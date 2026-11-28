@@ -173,21 +173,52 @@ def wanted(cfg: dict, wins: dict, now: float) -> list[dict]:
     second between reads, and each wobble would otherwise be a new event."""
     if not cfg.get("enabled"):
         return []
+    # A used-up weekly or 30-day window blocks the account until IT resets;
+    # the 5-hour reset in between frees nothing. Then that is the one reset.
+    blocked = _blocking(wins, now)
+    if blocked:
+        return [blocked]
     out = []
     for kind in ("five_hour", "thirty_day", "seven_day"):
         if kind == "thirty_day" and out:
             continue  # the 30-day window is the primary reset for Free
         if kind == "seven_day" and not cfg.get("weekly"):
             continue
-        w = (wins or {}).get(kind)
-        r = w.get("resets_at") if isinstance(w, dict) else None
-        try:
-            at = int(round(float(r) / 60.0) * 60) if r is not None else None
-        except (TypeError, ValueError, OverflowError):
-            at = None
+        at = _reset_at(wins, kind)
         if at and at > now:
             out.append({"kind": kind, "at": at})
     return out
+
+
+FULL = 0.995  # utilization is a 0-1 fraction; at the cap the account is out
+
+
+def _reset_at(wins: dict, kind: str) -> int | None:
+    w = (wins or {}).get(kind)
+    r = w.get("resets_at") if isinstance(w, dict) else None
+    try:
+        return int(round(float(r) / 60.0) * 60) if r is not None else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _blocking(wins: dict, now: float) -> dict | None:
+    """The latest future reset among used-up long windows, if it comes after
+    the 5-hour one (or there is no 5-hour one)."""
+    best = None
+    for kind in ("seven_day", "thirty_day"):
+        w = (wins or {}).get(kind)
+        try:
+            full = isinstance(w, dict) and float(w.get("utilization") or 0) >= FULL
+        except (TypeError, ValueError):
+            full = False
+        at = _reset_at(wins, kind) if full else None
+        if at and at > now and (not best or at > best["at"]):
+            best = {"kind": kind, "at": at}
+    five = _reset_at(wins, "five_hour")
+    if best and (not five or five <= now or best["at"] > five):
+        return best
+    return None
 
 
 def needs_read(cfg: dict, wins: dict, now: float, last_read: float) -> bool:
@@ -195,6 +226,8 @@ def needs_read(cfg: dict, wins: dict, now: float, last_read: float) -> bool:
     reset time does not move once its window is open."""
     if not cfg.get("enabled") or now - (last_read or 0) < READ_EVERY_S:
         return False
+    if _blocking(wins, now):
+        return False  # nothing changes until the long window resets
     have = {i["kind"] for i in wanted(cfg, wins, now)}
     if "thirty_day" in have:
         return False

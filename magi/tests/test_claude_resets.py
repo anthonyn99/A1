@@ -52,6 +52,26 @@ def test_weekly_only_when_asked():
     assert [i["kind"] for i in cr.wanted({**CFG, "weekly": True}, w, NOW)] == ["five_hour", "seven_day"]
 
 
+def test_a_used_up_week_is_the_reset_not_the_five_hour():
+    # Out of weekly messages: the 5-hour reset frees nothing, so the card
+    # shows the weekly reset (Codex said "resets Nov 30", card said today).
+    week = NOW + 86400 * 2 + 15
+    w = _wins(five=NOW + 3600, week=week)
+    w["seven_day"]["utilization"] = 1.0
+    assert cr.wanted(CFG, w, NOW) == [{"kind": "seven_day", "at": round(week / 60) * 60}]
+    # No 5-hour reading at all: still the weekly one.
+    assert cr.wanted(CFG, {"seven_day": w["seven_day"]}, NOW)[0]["kind"] == "seven_day"
+    # Nothing to read until it resets.
+    assert not cr.needs_read(CFG, {"seven_day": w["seven_day"]}, NOW, 0)
+    # A used-up 30-day window wins the same way.
+    t = {"five_hour": {"utilization": 0, "resets_at": NOW + 600},
+         "thirty_day": {"utilization": 1.0, "resets_at": NOW + 86400 * 9}}
+    assert [i["kind"] for i in cr.wanted(CFG, t, NOW)] == ["thirty_day"]
+    # Week not full: the 5-hour reset as before.
+    w["seven_day"]["utilization"] = 0.9
+    assert [i["kind"] for i in cr.wanted(CFG, w, NOW)] == ["five_hour"]
+
+
 def test_off_is_an_empty_list():
     assert cr.wanted({**CFG, "enabled": False}, _wins(five=NOW + 600), NOW) == []
 
