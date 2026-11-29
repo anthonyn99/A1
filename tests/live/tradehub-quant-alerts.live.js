@@ -152,7 +152,7 @@ const ok = (name, cond, extra) => {
   ok('a tapped alert, TradeHub already open on Portfolio: the open tab goes to the alert\'s place (Charts, AMD)', await until(`window._tbOps && window._tbOps.app && window._tbOps.app.page() === 'charts' && window._tbOps.charts && window._tbOps.charts.get().symbol === 'AMD'`, 10000), await js(`return window._tbOps && window._tbOps.app ? window._tbOps.app.page() : 'no ops';`));
   await js(`window.tbControlShow('alerts'); 1`); await tab('prompt'); await until(`document.querySelector('[data-tal-test]')`, 10000);
   await js(`document.querySelector('[data-tal-test]').click(); 1`);
-  ok('Send test names the devices that received it', await until(`/Test sent to 2 devices: Tony PC, Pixel 9/.test((document.querySelector('[data-tal-msg]')||{}).textContent||'')`, 4000) && api.posted.tests === 1);
+  ok('Send test names the devices that received it, in the bottom-middle notice (not at the top of the section)', await until(`/Test sent to 2 devices: Tony PC, Pixel 9/.test((document.querySelector('[data-tb-notice]')||{}).textContent||'') && !document.querySelector('[data-tal-msg]')`, 4000) && api.posted.tests === 1);
   // A new rule: price, PLTR above 30, holds.
   await js(`var f=document.querySelector('[data-tal-add]'); f.querySelector('[data-tal-fsym]').value='pltr'; f.querySelector('[data-tal-fprice]').value='30'; f.querySelector('[data-tal-fholds]').checked=true; f.querySelector('[data-tal-addbtn]').click(); 1`);
   ok('a new rule is added', await until(`[...document.querySelectorAll('[data-tal-rule]')].some(function(r){return /PLTR crosses above 30, holds two checks/.test(r.innerText);})`, 4000), JSON.stringify((api.posted.alerts || []).slice(-1)));
