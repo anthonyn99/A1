@@ -1,14 +1,14 @@
-// TradeHub Quant, Phase 8: Control ▸ Memory in the real page (A1-Priv
-// tradehub.html + TradeHub/ui/memory.js), quant-api played here (quant-mock.js).
+// TradeHub Quant: Control ▸ Memory in the real page (A1-Priv tradehub.html + TradeHub/ui/memory.js), quant-api played
+// here (quant-mock.js). ONE card since 2026-11-29 (was Archive, Memory, History and Search).
 //
 //   1. a Playbook page read through Notebook's API equals what the editor shows
-//   2. four cards on the grid: Archive, Memory, History, Search
-//   3. Archive (Google Drive until 2026-11-29): the newest backup, files, Download backup;
-//      the Playbook snapshot goes to the archive on a day a page changed
-//   4. Memory: Neo's proposal accepted (as Tony), a card added, edited, pinned, archived
-//   5. History: grouped by day, ticker and verdict filters, pin, delete
-//   6. Search: a card, a conversation and a Playbook page found; no task over 50 ms
-//   7. 1280, 820 and 390 px: no sideways scroll; no uncaught error
+//   2. one card: search, Remembers, Conversations, the archive line; no layout controls
+//   3. the archive line: kept nightly, the newest backup, files, Download; the Playbook snapshot on a day a page changed
+//   4. Remembers: Neo's suggestion kept (as Tony), a line added with Enter (kind guessed), edited in place, kind
+//      changed with a tap, pinned, forgotten with Undo, then for good; set-aside cards fold away with Restore
+//   5. Conversations: grouped by day, quick filters, pin, delete (in-row confirm), Continue
+//   6. Search: a card, a conversation and a Playbook page found; a card hit jumps to its row; no task over 50 ms
+//   7. 1280, 820 and 390 px: no sideways scroll; side by side when wide, a switch when narrow; no uncaught error
 //
 // Run: node tests/live/tradehub-quant-memory.live.js   (SHOTS_DIR=… for screenshots)
 'use strict';
@@ -32,6 +32,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   api.state.cards = [
     { id: 'mpinned001', kind: 'preference', text: 'Swing entries only after 10 AM', source: 'tony', created: CLOCK - 5 * DAY, lastUsed: CLOCK - DAY, pinned: true, state: 'active' },
     { id: 'mpropose01', kind: 'lesson', text: 'Volume must confirm a breakout before GO', source: 'neo', created: CLOCK - DAY, lastUsed: null, pinned: false, state: 'proposed' },
+    { id: 'maside0001', kind: 'pattern', text: 'Fade every gap above 3%', source: 'tony', created: CLOCK - 90 * DAY, lastUsed: CLOCK - 60 * DAY, pinned: false, state: 'archived' },
   ];
   api.state.convs = [
     { id: 'ctoday0001', title: 'Is NVDA a buy here?', created: CLOCK - 2 * 3600000, pinned: false, turns: [
@@ -54,7 +55,6 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   const { js, until, size, boot, tab, shot } = driver(c);
   const asked = (p, method) => api.asked.filter((x) => x.p === p && (!method || x.method === method)).length;
   const text = (sel) => js(`var e=document.querySelector(${JSON.stringify(sel)}); return e ? e.innerText : '';`);
-  const stubDialogs = (promptAnswer) => js(`window.uiConfirm=function(){return Promise.resolve(true);}; window.uiPrompt=function(){return Promise.resolve(${JSON.stringify(promptAnswer)});}; 1`);
 
   console.log('\nThe Playbook through Notebook\'s API');
   await size(1280, 900);
