@@ -67,48 +67,61 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   ok('a page read through Notebook.page equals what the editor shows', both.api && norm(both.api) === norm(both.editor) && /Never average down on a gap/.test(both.api) && both.title === 'Rules', JSON.stringify(both));
 
-  console.log('\nThe four cards');
+  console.log('\nOne card');
   await tab('prompt');   // Control's tab id
+  await js(`var b=document.querySelector('[data-ctl-sub="neo"]'); if(b) b.click(); 1`);
   ok('Control mounts Memory', await until(`document.querySelector('[data-memory]') && document.querySelector('[data-me-archive-state]')`, 20000));
-  ok('four cards on the grid: Archive, Memory, History, Search', await js(`return ['archive','memory','history','search'].every(function(id){return !!document.querySelector('[data-memory] .lay-card[data-card="'+id+'"]');});`));
-  // Tony 2026-11-27: just the Memory cards, nothing to add, remove, group or lay out.
+  ok('ONE card holding search, Remembers, Conversations and the archive line', await js(`var r=document.querySelector('[data-memory]'); return r.querySelectorAll('.lay-card').length === 1 && !!r.querySelector('.lay-card[data-card="memory"] [data-me-q]') && !!r.querySelector('[data-me-col="mem"]') && !!r.querySelector('[data-me-col="conv"]') && !!r.querySelector('footer[data-me-archive]');`));
   ok('...and no Add card, Layout menu, remove or group buttons', await js(`var r=document.querySelector('[data-memory]'); return !r.querySelector('[data-lay-reset]') && !r.querySelector('[data-lay-add]') && !r.querySelector('[data-lay-add-open]') && !r.querySelector('[data-act="hide"]') && !r.querySelector('[data-act="group"]');`));
   await shot('memory-1280');
 
-  console.log('\nArchive');
+  console.log('\nThe archive line');
   const dv = await text('[data-me-archive]');
-  ok('kept nightly, the newest backup, the file count; no Google anywhere', /Kept nightly/i.test(dv) && /Last backup/i.test(dv) && /51 KB/.test(dv) && /Files/i.test(dv) && !/Drive|Google|Connect/i.test(dv) && /d1-2026-11-12\.json\.gz/.test(await js(`return document.querySelector('[data-me-backup]').title;`)), dv);
+  ok('kept nightly, the newest backup, the file count; no Google anywhere', /kept nightly/i.test(dv) && /last backup/i.test(dv) && /51 KB/.test(dv) && /files/i.test(dv) && !/Drive|Google|Connect/i.test(dv) && /d1-2026-11-12\.json\.gz/.test(await js(`return document.querySelector('[data-me-backup]').title;`)), dv);
   ok('the Playbook snapshot goes to the archive on a day a page changed (once)', await until(`true`, 1500) && (api.posted.archive || []).some((x) => /^playbook\/\d{4}-\d{2}-\d{2}\.json$/.test(x.path) && /Never average down/.test(x.body)) && (api.posted.archive || []).length === 1, JSON.stringify((api.posted.archive || []).map((x) => x.path)));
   await js(`window.__dl=[]; var oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.download){ window.__dl.push(this.download); return; } return oc.call(this); }; document.querySelector('[data-me-download]').click(); 1`);
-  ok('Download backup fetches the newest backup as a file', await until(`window.__dl.length === 1`, 5000) && (await js(`return window.__dl[0];`)) === 'd1-2026-11-12.json.gz' && api.posted.downloads === 1);
+  ok('Download fetches the newest backup as a file', await until(`window.__dl.length === 1`, 5000) && (await js(`return window.__dl[0];`)) === 'd1-2026-11-12.json.gz' && api.posted.downloads === 1);
   ok('no /drive route is ever asked', !api.asked.some((x) => /^\/drive/.test(x.p)));
 
-  console.log('\nMemory');
-  ok('Neo\'s proposal is listed apart, with Accept', !!(await js(`return document.querySelector('[data-me-proposed] [data-me-card="mpropose01"] [data-me-accept]');`)));
+  console.log('\nRemembers');
+  ok('Neo\'s suggestion waits on top, with Keep', !!(await js(`return document.querySelector('[data-me-proposed] [data-me-card="mpropose01"] [data-me-accept]');`)));
   await js(`document.querySelector('[data-me-accept="mpropose01"]').click(); 1`);
-  ok('Accept makes it active, as Tony', await until(`document.querySelector('[data-me-active] [data-me-card="mpropose01"]')`, 5000) && (api.posted.patches || []).some((b) => b.state === 'active' && b.by === 'tony'));
-  await js(`document.querySelector('[data-me-text]').value='Earnings week: half size'; document.querySelector('[data-me-kind]').value='lesson'; document.querySelector('[data-me-addbtn]').click(); 1`);
-  ok('a card of Tony\'s own: active at once', await until(`[...document.querySelectorAll('[data-me-active] [data-me-card]')].some(function(e){return /Earnings week: half size/.test(e.innerText);})`, 5000) && api.posted.cards.some((x) => x.source === 'tony'));
-  await stubDialogs('Earnings week: quarter size');
-  const newId = api.state.cards.find((x) => /Earnings week/.test(x.text)).id;
-  await js(`document.querySelector('[data-me-edit="${newId}"]').click(); 1`);
-  ok('edit (in-page prompt)', await until(`/quarter size/.test(document.querySelector('[data-me-card="${newId}"]').innerText)`, 5000));
+  ok('Keep makes it active, as Tony', await until(`document.querySelector('[data-me-active] [data-me-card="mpropose01"]')`, 5000) && (api.posted.patches || []).some((b) => b.state === 'active' && b.by === 'tony'));
+  ok('no kind picker, no Remember / Edit / Archive buttons', await js(`return !document.querySelector('select[data-me-kind]') && !document.querySelector('[data-me-addbtn]') && !document.querySelector('button[data-me-archive]');`));
+  await js(`var i=document.querySelector('[data-me-text]'); i.value='Lesson: earnings week, half size'; i.closest('form').requestSubmit(); 1`);
+  ok('a line and Enter: active at once, its kind guessed (lesson)', await until(`[...document.querySelectorAll('[data-me-active] [data-me-card]')].some(function(e){return /earnings week, half size/.test(e.innerText);})`, 5000) && api.posted.cards.some((x) => x.source === 'tony' && x.kind === 'lesson'));
+  const newId = api.state.cards.find((x) => /earnings week/.test(x.text)).id;
+  await js(`var w=document.querySelector('[data-me-edit="${newId}"]'); w.click(); w.textContent='Lesson: earnings week, quarter size'; w.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); 1`);
+  ok('tap the words, type, Enter: edited in place', await until(`/quarter size/.test(document.querySelector('[data-me-card="${newId}"]').innerText)`, 5000) && (api.posted.patches || []).some((b) => /quarter size/.test(b.text || '')));
+  await js(`document.querySelector('[data-me-kind="${newId}"]').click(); 1`);
+  ok('tap the kind: it changes (lesson to fact)', await until(`/Fact/.test(document.querySelector('[data-me-kind="${newId}"]').innerText)`, 5000) && (api.posted.patches || []).some((b) => b.kind === 'fact'));
   await js(`document.querySelector('[data-me-pin="${newId}"]').click(); 1`);
   ok('pin', await until(`document.querySelector('[data-me-card="${newId}"]').classList.contains('is-pinned')`, 5000));
-  await js(`document.querySelector('[data-me-archive="mpropose01"]').click(); 1`);
-  ok('archive: out of the active list, back with "Show archived"', await until(`!document.querySelector('[data-me-active] [data-me-card="mpropose01"]')`, 5000) && await (async () => { await js(`document.querySelector('[data-me-showarch]').click(); 1`); return until(`document.querySelector('[data-me-archived] [data-me-card="mpropose01"]')`, 3000); })());
+  await js(`document.querySelector('[data-me-delete="mpropose01"]').click(); 1`);
+  ok('× forgets it at once, with Undo (nothing sent yet)', await until(`!document.querySelector('[data-me-active] [data-me-card="mpropose01"]') && document.querySelector('[data-me-undo="mpropose01"]')`, 3000) && asked('/memory/mpropose01', 'DELETE') === 0);
+  await js(`document.querySelector('[data-me-undo="mpropose01"] [data-me-undo-btn]').click(); 1`);
+  ok('Undo brings it back', await until(`document.querySelector('[data-me-active] [data-me-card="mpropose01"]')`, 3000));
+  await js(`document.querySelector('[data-me-delete="mpropose01"]').click(); 1`);
+  ok('...forgotten for good once the Undo time passes', await until(`!document.querySelector('[data-me-undo="mpropose01"]')`, 9000) && asked('/memory/mpropose01', 'DELETE') === 1);
+  await js(`document.querySelector('[data-me-showarch]').click(); 1`);
+  ok('set-aside cards fold away, with Restore', await until(`document.querySelector('[data-me-archived] [data-me-card="maside0001"] [data-me-restore]')`, 3000));
 
-  console.log('\nHistory');
-  ok('conversations grouped by day: Today, Yesterday', /TODAY[\s\S]*Is NVDA a buy here\?[\s\S]*YESTERDAY[\s\S]*Market open plan/i.test(await text('[data-me-hlist]')));
-  await js(`var i=document.querySelector('[data-me-htk]'); i.value='nvda'; i.dispatchEvent(new Event('input')); 1`);
-  ok('ticker filter', await until(`document.querySelectorAll('[data-me-conv]').length === 1 && document.querySelector('[data-me-conv="ctoday0001"]')`, 3000));
-  await js(`var i=document.querySelector('[data-me-htk]'); i.value=''; i.dispatchEvent(new Event('input')); var s=document.querySelector('[data-me-hv]'); s.value='GO'; s.dispatchEvent(new Event('change')); 1`);
-  ok('verdict filter', await until(`document.querySelectorAll('[data-me-conv]').length === 1 && document.querySelector('[data-me-conv="cyday00001"]')`, 3000));
-  await js(`var s=document.querySelector('[data-me-hv]'); s.value=''; s.dispatchEvent(new Event('change')); document.querySelector('[data-me-hpin="cyday00001"]').click(); 1`);
-  ok('pin a conversation', await until(`/Pinned/.test(document.querySelector('[data-me-conv="cyday00001"]').innerText)`, 5000));
-  ok('"Continue" on each conversation (it opens Neo Quant, Phase 9)', await js(`return !!document.querySelector('[data-me-hcont="ctoday0001"]') && !!document.querySelector('[data-me-hcont="cyday00001"]');`));
+  console.log('\nConversations');
+  ok('grouped by day: Today, Yesterday', /TODAY[\s\S]*Is NVDA a buy here\?[\s\S]*YESTERDAY[\s\S]*Market open plan/i.test(await text('[data-me-hlist]')), await text('[data-me-hlist]'));
+  ok('tickers and the verdict on the row', /NVDA/.test(await text('[data-me-conv="ctoday0001"]')) && /WATCH/.test(await text('[data-me-conv="ctoday0001"]')));
+  await js(`document.querySelector('[data-me-cf="today"]').click(); 1`);
+  ok('quick filter: Today', await until(`document.querySelectorAll('[data-me-conv]').length === 1 && document.querySelector('[data-me-conv="ctoday0001"]')`, 3000));
+  await js(`document.querySelector('[data-me-cf="all"]').click(); 1`);
+  await js(`document.querySelector('[data-me-hpin="cyday00001"]').click(); 1`);
+  ok('pin a conversation', await until(`document.querySelector('[data-me-hpin="cyday00001"]') && document.querySelector('[data-me-hpin="cyday00001"]').getAttribute('aria-pressed') === 'true'`, 5000));
+  await js(`document.querySelector('[data-me-cf="pinned"]').click(); 1`);
+  ok('quick filter: Pinned', await until(`document.querySelectorAll('[data-me-conv]').length === 1 && document.querySelector('[data-me-conv="cyday00001"]')`, 3000));
+  await js(`document.querySelector('[data-me-cf="all"]').click(); 1`);
+  ok('the row itself continues it in Neo Quant', await js(`var b=document.querySelector('button[data-me-hcont="ctoday0001"]'); return !!b && !b.disabled;`));
   await js(`document.querySelector('[data-me-hdel="ctoday0001"]').click(); 1`);
-  ok('delete one (after an in-page confirm)', await until(`!document.querySelector('[data-me-conv="ctoday0001"]')`, 5000));
+  ok('× asks in the row', await until(`document.querySelector('[data-me-conv="ctoday0001"] [data-me-hdel-yes]')`, 3000));
+  await js(`document.querySelector('[data-me-conv="ctoday0001"] [data-me-hdel-yes]').click(); 1`);
+  ok('delete one (in-row confirm, then Undo)', await until(`!document.querySelector('[data-me-conv="ctoday0001"]')`, 5000) && !!(await js(`return document.querySelector('[data-nq-undo-del="ctoday0001"]');`)));
 
   console.log('\nSearch');
   const search = async (q) => {
@@ -118,19 +131,31 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   };
   let hits = await search('discipline');
   ok('a Playbook page is found (read through Notebook\'s API)', hits.some(([k, t]) => k === 'playbook' && /discipline/i.test(t)), JSON.stringify(hits));
+  ok('...the lists give way to the results', await js(`return document.querySelector('.me-cols').hidden && !document.querySelector('[data-me-results]').hidden;`));
   hits = await search('swing entries');
-  ok('an active memory card is found (the archived one is not)', hits.some(([k, t]) => k === 'card' && /Swing entries only after 10 AM/.test(t)) && !(await search('confirm breakout before')).some(([k]) => k === 'card'), JSON.stringify(hits));
+  ok('an active memory card is found (a set-aside one is not)', hits.some(([k, t]) => k === 'card' && /Swing entries only after 10 AM/.test(t)) && !(await search('fade every gap')).some(([k]) => k === 'card'), JSON.stringify(hits));
   hits = await search('SPY');
   ok('a conversation turn is found by its ticker', hits.some(([k, t]) => k === 'turn' && /Market open plan/.test(t)), JSON.stringify(hits));
   hits = await search('zebra quantum');
   ok('nothing found says so', hits.length === 0 && !!(await js(`return document.querySelector('[data-me-nohit]');`)));
   const long = await js(`return JSON.stringify(window.__long||[]);`).then(JSON.parse);
   ok('no main-thread task over 50 ms while searching', long.every((x) => x[1] <= 50), JSON.stringify(long));
+  await search('swing entries');
+  await js(`document.querySelector('[data-me-hit="card:mpinned001"] .me-open').click(); 1`);
+  ok('a memory hit clears the search and finds its row', await until(`!document.querySelector('.me-cols').hidden && document.querySelector('[data-me-q]').value === '' && document.querySelector('[data-me-card="mpinned001"].is-found')`, 3000));
 
   console.log('\nLayouts');
   for (const [w, hgt] of [[1280, 900], [820, 1100], [390, 844]]) {
     await size(w, hgt); await sleep(500);
-    ok(`${w} px: no sideways scroll, the four cards there`, (await js(`return document.scrollingElement.scrollWidth <= window.innerWidth + 1;`)) && (await js(`return document.querySelectorAll('[data-memory] .lay-card').length;`)) === 4);
+    const lay = await js(`var m=document.querySelector('[data-me-col="mem"]').getBoundingClientRect(), c=document.querySelector('[data-me-col="conv"]'), cr=c.getBoundingClientRect(), seg=document.querySelector('.me-seg'); return JSON.stringify({ side: cr.width > 0 && Math.abs(cr.top - m.top) < 4 && cr.left > m.left, seg: getComputedStyle(seg).display !== 'none', conv: getComputedStyle(c).display !== 'none' });`).then(JSON.parse);
+    ok(`${w} px: no sideways scroll, one card`, (await js(`return document.scrollingElement.scrollWidth <= window.innerWidth + 1;`)) && (await js(`return document.querySelectorAll('[data-memory] .lay-card').length;`)) === 1);
+    if (w === 1280) ok('wide: Remembers and Conversations side by side, no switch', lay.side && !lay.seg, JSON.stringify(lay));
+    if (w === 390) {
+      ok('narrow: one list at a time behind the switch', lay.seg && !lay.conv, JSON.stringify(lay));
+      await js(`document.querySelector('[data-me-view="conv"]').click(); 1`);
+      ok('...the switch shows Conversations', await until(`getComputedStyle(document.querySelector('[data-me-col="conv"]')).display !== 'none' && getComputedStyle(document.querySelector('[data-me-col="mem"]')).display === 'none'`, 2000));
+      await js(`document.querySelector('[data-me-view="mem"]').click(); 1`);
+    }
     await js(`document.querySelector('[data-memory]').scrollIntoView({ block: 'start' }); 1`); await sleep(200);
     await shot('memory-' + w);
   }
