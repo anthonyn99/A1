@@ -68,11 +68,11 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   ok('a page read through Notebook.page equals what the editor shows', both.api && norm(both.api) === norm(both.editor) && /Never average down on a gap/.test(both.api) && both.title === 'Rules', JSON.stringify(both));
 
   console.log('\nOne card');
-  await tab('prompt');   // Control's tab id
-  await js(`var b=document.querySelector('[data-ctl-sub="neo"]'); if(b) b.click(); 1`);
-  ok('Control mounts Memory', await until(`document.querySelector('[data-memory]') && document.querySelector('[data-me-archive-state]')`, 20000));
-  ok('ONE card holding search, Remembers, Conversations and the archive line', await js(`var r=document.querySelector('[data-memory]'); return r.querySelectorAll('.lay-card').length === 1 && !!r.querySelector('.lay-card[data-card="memory"] [data-me-q]') && !!r.querySelector('[data-me-col="mem"]') && !!r.querySelector('[data-me-col="conv"]') && !!r.querySelector('section.me-arc[data-me-archive]');`));
-  ok('...and no Add card, Layout menu, remove or group buttons', await js(`var r=document.querySelector('[data-memory]'); return !r.querySelector('[data-lay-reset]') && !r.querySelector('[data-lay-add]') && !r.querySelector('[data-lay-add-open]') && !r.querySelector('[data-act="hide"]') && !r.querySelector('[data-act="group"]');`));
+  await tab('neo');   // Memory is a card of the Neo Quant tab since 2026-11-29 (was Control ▸ Neo Quant)
+  const MC = '.lay-card[data-card="memory"]';
+  ok('the Neo Quant tab mounts the Memory card', await until(`document.querySelector('.lay-card[data-card="memory"] [data-memory]') && document.querySelector('[data-me-archive-state]')`, 20000));
+  ok('ONE card holding search, Remembers, Conversations and the archive', await js(`var r=document.querySelector('.lay-card[data-card="memory"]'); return document.querySelectorAll('.lay-card[data-card="memory"]').length === 1 && !!r.querySelector('[data-me-q]') && !!r.querySelector('[data-me-col="mem"]') && !!r.querySelector('[data-me-col="conv"]') && !!r.querySelector('section.me-arc[data-me-archive]');`));
+  ok('...and Control has no Neo Quant or Neo Cortex section any more', await js(`return !document.querySelector('[data-ctl-sub="neo"]') && !document.querySelector('[data-ctl-sub="cortex"]') && !document.querySelector('[data-quant-memory]') && !document.querySelector('[data-quant-voice]');`));
   await shot('memory-1280');
 
   console.log('\nThe archive line');
@@ -81,7 +81,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   ok('the Playbook snapshot goes to the archive on a day a page changed (once)', await until(`true`, 1500) && (api.posted.archive || []).some((x) => /^playbook\/\d{4}-\d{2}-\d{2}\.json$/.test(x.path) && /Never average down/.test(x.body)) && (api.posted.archive || []).length === 1, JSON.stringify((api.posted.archive || []).map((x) => x.path)));
   await js(`window.__dl=[]; var oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.download){ window.__dl.push(this.download); return; } return oc.call(this); }; document.querySelector('[data-me-download]').click(); 1`);
   ok('Download fetches the newest backup as a file', await until(`window.__dl.length === 1`, 5000) && (await js(`return window.__dl[0];`)) === 'd1-2026-11-12.json.gz' && api.posted.downloads === 1);
-  ok('every button in the card is outlined', await js(`return [...document.querySelectorAll('[data-memory] .lay-body button')].filter(function(b){return b.offsetParent && !b.classList.contains('me-row-main');}).every(function(b){var c=getComputedStyle(b);return parseFloat(c.borderTopWidth)>0 && c.borderTopStyle!=='none';});`));
+  ok('every button in the card is outlined', await js(`return [...document.querySelectorAll('.lay-card[data-card="memory"] .lay-body button')].filter(function(b){return b.offsetParent && !b.classList.contains('me-row-main');}).every(function(b){var c=getComputedStyle(b);return parseFloat(c.borderTopWidth)>0 && c.borderTopStyle!=='none';});`));
   ok('no /drive route is ever asked', !api.asked.some((x) => /^\/drive/.test(x.p)));
 
   console.log('\nRemembers');
@@ -153,7 +153,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   for (const [w, hgt] of [[1280, 900], [820, 1100], [390, 844]]) {
     await size(w, hgt); await sleep(500);
     const lay = await js(`var m=document.querySelector('[data-me-col="mem"]').getBoundingClientRect(), c=document.querySelector('[data-me-col="conv"]'), cr=c.getBoundingClientRect(), seg=document.querySelector('.me-seg'); return JSON.stringify({ side: cr.width > 0 && Math.abs(cr.top - m.top) < 4 && cr.left > m.left, seg: getComputedStyle(seg).display !== 'none', conv: getComputedStyle(c).display !== 'none' });`).then(JSON.parse);
-    ok(`${w} px: no sideways scroll, one card`, (await js(`return document.scrollingElement.scrollWidth <= window.innerWidth + 1;`)) && (await js(`return document.querySelectorAll('[data-memory] .lay-card').length;`)) === 1);
+    ok(`${w} px: no sideways scroll, one card`, (await js(`return document.scrollingElement.scrollWidth <= window.innerWidth + 1;`)) && (await js(`return document.querySelectorAll('.lay-card[data-card="memory"]').length;`)) === 1);
     if (w === 1280) ok('wide: Remembers and Conversations side by side, no switch', lay.side && !lay.seg, JSON.stringify(lay));
     if (w === 390) {
       ok('narrow: one list at a time behind the switch', lay.seg && !lay.conv, JSON.stringify(lay));
@@ -161,7 +161,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
       ok('...the switch shows Conversations', await until(`getComputedStyle(document.querySelector('[data-me-col="conv"]')).display !== 'none' && getComputedStyle(document.querySelector('[data-me-col="mem"]')).display === 'none'`, 2000));
       await js(`document.querySelector('[data-me-view="mem"]').click(); 1`);
     }
-    await js(`document.querySelector('[data-memory]').scrollIntoView({ block: 'start' }); 1`); await sleep(200);
+    await js(`document.querySelector('.lay-card[data-card="memory"]').scrollIntoView({ block: 'start' }); 1`); await sleep(200);
     await shot('memory-' + w);
   }
   ok('no uncaught errors', errs.length === 0, errs.join(' | '));
