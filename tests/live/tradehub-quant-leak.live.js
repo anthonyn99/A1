@@ -28,7 +28,7 @@ const MIN = 60000;
   const { js, until, size, boot, tab } = driver(c);
   const metrics = async () => {
     for (let i = 0; i < 3; i++) { await c.send('HeapProfiler.collectGarbage'); await sleep(250); }
-    const m = (await c.send('Performance.getMetrics')).metrics, g = (k) => (m.find((x) => x.name === k) || {}).value || 0;
+    const m = (await c.send('Performance.getMetrics')).result.metrics, g = (k) => (m.find((x) => x.name === k) || {}).value || 0;
     return { heapMB: +(g('JSHeapUsedSize') / 1048576).toFixed(1), nodes: g('Nodes'), listeners: g('JSEventListeners') };
   };
 
