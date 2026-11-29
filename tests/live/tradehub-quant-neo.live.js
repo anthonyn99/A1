@@ -143,7 +143,7 @@ const ok = (name, cond, extra) => {
 
   console.log('\nThe Neo Quant tab');
   await tab('neo');
-  ok('the tab mounts its three cards', await until(`['chat','brief','changed'].every(function(id){return document.querySelector('[data-neo-tab] .lay-card[data-card="'+id+'"]');}) && !document.querySelector('[data-neo-tab] .lay-card[data-card="recent"]')`, 15000));
+  ok('the tab mounts its four cards (Memory since 2026-11-29)', await until(`['chat','brief','changed','memory'].every(function(id){return document.querySelector('[data-neo-tab] .lay-card[data-card="'+id+'"]');}) && !document.querySelector('[data-neo-tab] .lay-card[data-card="recent"]')`, 15000));
   ok('the dock steps aside there (the tab is the same conversation)', await js(`return document.querySelector('[data-nq-dock]').hidden && document.querySelector('[data-nq-launch]').hidden && !document.documentElement.classList.contains('nq-docked');`));
   ok('...which already holds the questions asked in the dock', await until(`document.querySelectorAll('[data-neo-tab] [data-nq-q]').length >= 4`, 3000));
   ok('the daily brief shows its timestamp and sections', await until(`/Constructive into the open/.test((document.querySelector('[data-nq-brief]')||{}).innerText||'') && document.querySelector('[data-nq-briefday]')`, 5000));
@@ -184,7 +184,7 @@ const ok = (name, cond, extra) => {
     await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.focus(); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     ok(`${w} px: Escape closes it`, await until(`document.querySelector('[data-nq-dock]').hidden && !document.querySelector('[data-nq-launch]').hidden`, 2000));
     await tab('neo'); await sleep(400);
-    ok(`${w} px: the Neo Quant tab, its three cards, no sideways scroll`, (await js(`return document.querySelectorAll('[data-neo-tab] .lay-card').length;`)) === 3 && (await js(`return document.scrollingElement.scrollWidth <= innerWidth + 1;`)));
+    ok(`${w} px: the Neo Quant tab, its four cards, no sideways scroll`, (await js(`return document.querySelectorAll('[data-neo-tab] .lay-card').length;`)) === 4 && (await js(`return document.scrollingElement.scrollWidth <= innerWidth + 1;`)));
     await shot('neo-tab-' + w);
   }
   ok('no uncaught errors', errs.length === 0, errs.join(' | '));
