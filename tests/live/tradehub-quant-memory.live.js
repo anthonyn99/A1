@@ -93,7 +93,8 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   ok('a line and Enter: active at once, its kind guessed (lesson)', await until(`[...document.querySelectorAll('[data-me-active] [data-me-card]')].some(function(e){return /earnings week, half size/.test(e.innerText);})`, 5000) && api.posted.cards.some((x) => x.source === 'tony' && x.kind === 'lesson'));
   const newId = api.state.cards.find((x) => /earnings week/.test(x.text)).id;
   await js(`var w=document.querySelector('[data-me-edit="${newId}"]'); w.click(); w.textContent='Lesson: earnings week, quarter size'; w.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); 1`);
-  const t0e = Date.now(); ok('tap the words, type, Enter: edited in place', await until(`/quarter size/.test(document.querySelector('[data-me-card="${newId}"]').innerText)`, 15000) && (api.posted.patches || []).some((b) => /quarter size/.test(b.text || '')), JSON.stringify({ row: await js(`var r=document.querySelector('[data-me-card="${newId}"]'); return r ? r.innerText : 'none';`), patches: api.posted.patches, ms: Date.now() - t0e, ae: await js(`return document.activeElement && document.activeElement.outerHTML.slice(0,120);`) }));
+  const edited = async () => { for (let i = 0; i < 100; i++) { if ((api.posted.patches || []).some((b) => /quarter size/.test(b.text || ''))) return true; await sleep(100); } return false; };
+  ok('tap the words, type, Enter: edited in place', await until(`/quarter size/.test(document.querySelector('[data-me-card="${newId}"]').innerText)`, 5000) && await edited());
   await js(`document.querySelector('[data-me-kind="${newId}"]').click(); 1`);
   ok('tap the kind: it changes (lesson to fact)', await until(`/Fact/.test(document.querySelector('[data-me-kind="${newId}"]').innerText)`, 5000) && (api.posted.patches || []).some((b) => b.kind === 'fact'));
   await js(`document.querySelector('[data-me-pin="${newId}"]').click(); 1`);
