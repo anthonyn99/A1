@@ -41,12 +41,18 @@ from ..settings import active_profile, api_token, data_dir
 ENDPOINT = "https://taskhub-reminders.av1.workers.dev"
 PROFILES = ("tony", "veda")
 AGENTS = ("claude", "codex")
-DEFAULTS = {"enabled": True, "notify": True, "weekly": False}
+DEFAULTS = {"enabled": True, "notify": True, "weekly": True}
+# Rev 2 (2026-11-29): weekly resets became the default for Claude and Codex,
+# on both profiles (Tony asked for both weekly cards on both TaskHubs). A
+# saved config from before then holds the old default "weekly": false, which
+# no one chose, so it is dropped on read; a choice made since then is kept.
+CONFIG_REV = 2
 CODEX_WINDOWS = {"5h": "five_hour", "7d": "seven_day", "30d": "thirty_day"}
 
 FIRST_TICK_S = 45
 TICK_S = 300
 READ_EVERY_S = 600          # a usage read, only while no future reset is known
+STALE_READ_S = 3600         # ...and hourly while only a 30-day reset is known
 POST_TIMEOUT_S = 15
 
 _locks = {agent: asyncio.Lock() for agent in AGENTS}
@@ -74,7 +80,10 @@ def _save(d: dict, agent: str) -> None:
 
 
 def config(agent: str = "claude") -> dict:
-    return clean({**DEFAULTS, **(_load(agent).get("config") or {})})
+    stored = dict(_load(agent).get("config") or {})
+    if int(stored.get("rev") or 0) < CONFIG_REV:
+        stored.pop("weekly", None)
+    return clean({**DEFAULTS, **stored})
 
 
 def clean(cfg: dict) -> dict:
@@ -83,10 +92,11 @@ def clean(cfg: dict) -> dict:
 
 def save_config(changes: dict, agent: str = "claude") -> dict:
     d = _load(agent)
-    d["config"] = clean({**config(agent), **{k: v for k, v in (changes or {}).items()
-                                        if k in DEFAULTS}})
+    cfg = clean({**config(agent), **{k: v for k, v in (changes or {}).items()
+                                     if k in DEFAULTS}})
+    d["config"] = {**cfg, "rev": CONFIG_REV}
     _save(d, agent)
-    return d["config"]
+    return cfg
 
 
 def state(agent: str = "claude") -> dict:
@@ -230,7 +240,11 @@ def needs_read(cfg: dict, wins: dict, now: float, last_read: float) -> bool:
         return False  # nothing changes until the long window resets
     have = {i["kind"] for i in wanted(cfg, wins, now)}
     if "thirty_day" in have:
-        return False
+        # Hourly, not never: a 30-day reading can be left over from the Free
+        # plan after an upgrade to Plus. While it stood, no read ever ran, so
+        # the 5-hour reading that retires it (stored_windows) never arrived
+        # and Veda's Codex cards stopped for up to a month.
+        return now - (last_read or 0) >= STALE_READ_S
     return "five_hour" not in have or (cfg.get("weekly") and "seven_day" not in have)
 
 
