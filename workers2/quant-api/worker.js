@@ -79,6 +79,7 @@ import { getSignals, postSignals, postGrades } from './lib/signals.js';
 import { getCalibration, putCalibration, getPaper, postPaper, deletePaper, listBacktests, getBacktest } from './lib/backtest.js';
 import { getDossier, getFundamentals, getIdeas, postIdeas, postShortVolume } from './lib/dossier.js';
 import * as drive from './lib/drive.js';
+import * as files from './lib/files.js';
 import * as mem from './lib/memory.js';
 import { getWanted, postWanted, deleteWanted } from './lib/wanted.js';
 import * as arc from './lib/archive.js';
@@ -211,6 +212,13 @@ async function route(req, env, url, ctx) {
   const df = /^\/drive\/f\/([\w-]{10,200})$/.exec(p);
   if (df && m === 'GET') return drive.getFile(env, df[1]);
   if (df && m === 'DELETE') return drive.deleteFile(env, df[1]);
+  // The file archive (lib/files.js, its own D1 database; replaced Drive 2026-11-29).
+  if (p === '/files/health' && m === 'GET') return files.health(env);
+  if (p === '/files/f' && m === 'PUT') return files.putRoute(env, req, url);
+  if (p === '/files/list' && m === 'GET') return files.list(env, url);
+  const ff = /^\/files\/f\/([\w-]{10,200})$/.exec(p);
+  if (ff && m === 'GET') return files.getFile(env, ff[1]);
+  if (ff && m === 'DELETE') return files.deleteFile(env, ff[1]);
   if (p === '/memory' && m === 'GET') return mem.getMemory(env, url);
   if (p === '/memory' && m === 'POST') return mem.postMemory(env, req);
   if (p === '/memory/used' && m === 'POST') return mem.usedMemory(env, req);
