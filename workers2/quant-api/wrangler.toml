@@ -13,6 +13,16 @@ database_name = "quant"
 database_id = "25323b25-f012-4320-85f3-2f1de7a0881c"
 migrations_dir = "migrations"
 
+# TradeHub's file archive (lib/files.js): backups, ledger months, old
+# conversations, calibration, briefs, Playbook snapshots. Its own database so
+# the main one's loss or restore never takes its backups along. Replaced
+# Google Drive on 2026-11-29.
+[[d1_databases]]
+binding = "ARCHIVE"
+database_name = "quant-archive"
+database_id = "8d3070ca-905b-426d-a885-6dfd54194ee0"
+migrations_dir = "migrations-archive"
+
 # The alert check (lib/alerts.js, Phase 14): every minute. Outside the New York
 # session (04:00 to 20:00 on a trading day), only standing push retries run.
 # Account 2's other workers have no cron (checked
