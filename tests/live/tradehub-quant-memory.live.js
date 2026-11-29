@@ -71,7 +71,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   await tab('prompt');   // Control's tab id
   await js(`var b=document.querySelector('[data-ctl-sub="neo"]'); if(b) b.click(); 1`);
   ok('Control mounts Memory', await until(`document.querySelector('[data-memory]') && document.querySelector('[data-me-archive-state]')`, 20000));
-  ok('ONE card holding search, Remembers, Conversations and the archive line', await js(`var r=document.querySelector('[data-memory]'); return r.querySelectorAll('.lay-card').length === 1 && !!r.querySelector('.lay-card[data-card="memory"] [data-me-q]') && !!r.querySelector('[data-me-col="mem"]') && !!r.querySelector('[data-me-col="conv"]') && !!r.querySelector('footer[data-me-archive]');`));
+  ok('ONE card holding search, Remembers, Conversations and the archive line', await js(`var r=document.querySelector('[data-memory]'); return r.querySelectorAll('.lay-card').length === 1 && !!r.querySelector('.lay-card[data-card="memory"] [data-me-q]') && !!r.querySelector('[data-me-col="mem"]') && !!r.querySelector('[data-me-col="conv"]') && !!r.querySelector('section.me-arc[data-me-archive]');`));
   ok('...and no Add card, Layout menu, remove or group buttons', await js(`var r=document.querySelector('[data-memory]'); return !r.querySelector('[data-lay-reset]') && !r.querySelector('[data-lay-add]') && !r.querySelector('[data-lay-add-open]') && !r.querySelector('[data-act="hide"]') && !r.querySelector('[data-act="group"]');`));
   await shot('memory-1280');
 
@@ -81,6 +81,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   ok('the Playbook snapshot goes to the archive on a day a page changed (once)', await until(`true`, 1500) && (api.posted.archive || []).some((x) => /^playbook\/\d{4}-\d{2}-\d{2}\.json$/.test(x.path) && /Never average down/.test(x.body)) && (api.posted.archive || []).length === 1, JSON.stringify((api.posted.archive || []).map((x) => x.path)));
   await js(`window.__dl=[]; var oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.download){ window.__dl.push(this.download); return; } return oc.call(this); }; document.querySelector('[data-me-download]').click(); 1`);
   ok('Download fetches the newest backup as a file', await until(`window.__dl.length === 1`, 5000) && (await js(`return window.__dl[0];`)) === 'd1-2026-11-12.json.gz' && api.posted.downloads === 1);
+  ok('every button in the card is outlined', await js(`return [...document.querySelectorAll('[data-memory] .lay-body button')].filter(function(b){return b.offsetParent && !b.classList.contains('me-row-main');}).every(function(b){var c=getComputedStyle(b);return parseFloat(c.borderTopWidth)>0 && c.borderTopStyle!=='none';});`));
   ok('no /drive route is ever asked', !api.asked.some((x) => /^\/drive/.test(x.p)));
 
   console.log('\nRemembers');
@@ -98,10 +99,14 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   await js(`document.querySelector('[data-me-pin="${newId}"]').click(); 1`);
   ok('pin', await until(`document.querySelector('[data-me-card="${newId}"]').classList.contains('is-pinned')`, 5000));
   await js(`document.querySelector('[data-me-delete="mpropose01"]').click(); 1`);
-  ok('× forgets it at once, with Undo (nothing sent yet)', await until(`!document.querySelector('[data-me-active] [data-me-card="mpropose01"]') && document.querySelector('[data-me-undo="mpropose01"]')`, 3000) && asked('/memory/mpropose01', 'DELETE') === 0);
+  ok('× asks first, in the row (Cancel keeps it)', await until(`document.querySelector('[data-me-card="mpropose01"] [data-me-yes]')`, 3000) && asked('/memory/mpropose01', 'DELETE') === 0);
+  await js(`document.querySelector('[data-me-card="mpropose01"] [data-me-no]').click(); 1`);
+  ok('...Cancel puts the row back', await until(`document.querySelector('[data-me-delete="mpropose01"]')`, 3000));
+  await js(`document.querySelector('[data-me-delete="mpropose01"]').click(); document.querySelector('[data-me-card="mpropose01"] [data-me-yes]').click(); 1`);
+  ok('Delete: gone at once, with Undo (nothing sent yet)', await until(`!document.querySelector('[data-me-active] [data-me-card="mpropose01"]') && document.querySelector('[data-me-undo="mpropose01"]')`, 3000) && asked('/memory/mpropose01', 'DELETE') === 0);
   await js(`document.querySelector('[data-me-undo="mpropose01"] [data-me-undo-btn]').click(); 1`);
   ok('Undo brings it back', await until(`document.querySelector('[data-me-active] [data-me-card="mpropose01"]')`, 3000));
-  await js(`document.querySelector('[data-me-delete="mpropose01"]').click(); 1`);
+  await js(`document.querySelector('[data-me-delete="mpropose01"]').click(); document.querySelector('[data-me-card="mpropose01"] [data-me-yes]').click(); 1`);
   ok('...forgotten for good once the Undo time passes', await until(`!document.querySelector('[data-me-undo="mpropose01"]')`, 9000) && asked('/memory/mpropose01', 'DELETE') === 1);
   await js(`document.querySelector('[data-me-showarch]').click(); 1`);
   ok('set-aside cards fold away, with Restore', await until(`document.querySelector('[data-me-archived] [data-me-card="maside0001"] [data-me-restore]')`, 3000));
@@ -119,8 +124,8 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   await js(`document.querySelector('[data-me-cf="all"]').click(); 1`);
   ok('the row itself continues it in Neo Quant', await js(`var b=document.querySelector('button[data-me-hcont="ctoday0001"]'); return !!b && !b.disabled;`));
   await js(`document.querySelector('[data-me-hdel="ctoday0001"]').click(); 1`);
-  ok('× asks in the row', await until(`document.querySelector('[data-me-conv="ctoday0001"] [data-me-hdel-yes]')`, 3000));
-  await js(`document.querySelector('[data-me-conv="ctoday0001"] [data-me-hdel-yes]').click(); 1`);
+  ok('× asks in the row', await until(`document.querySelector('[data-me-conv="ctoday0001"] [data-me-yes]')`, 3000));
+  await js(`document.querySelector('[data-me-conv="ctoday0001"] [data-me-yes]').click(); 1`);
   ok('delete one (in-row confirm, then Undo)', await until(`!document.querySelector('[data-me-conv="ctoday0001"]')`, 5000) && !!(await js(`return document.querySelector('[data-nq-undo-del="ctoday0001"]');`)));
 
   console.log('\nSearch');
