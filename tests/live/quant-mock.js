@@ -244,7 +244,7 @@ function toneWav(sec) {
 }
 const TONE = toneWav(0.45).toString('base64');
 
-/** Phase 8's routes over `state` (memory cards, conversations, Drive), or null for another path. */
+/** Phase 8's routes over `state` (memory cards, conversations, the archive), or null for another path. */
 function memoryRoutes(state, posted, req, u, p) {
   const body = () => { try { return JSON.parse(req.postData || 'null'); } catch (e) { return null; } };
   const conv = (c) => ({ id: c.id, title: c.title, created: c.created, pinned: !!c.pinned, updated: Math.max(c.created, ...c.turns.map((t) => t.at)), turns: c.turns.length,
@@ -266,11 +266,10 @@ function memoryRoutes(state, posted, req, u, p) {
   if (p === '/history/turn' && req.method === 'POST') { const b = body(); (posted.turns = posted.turns || []).push(b); let c = state.convs.find((x) => x.id === b.conv); if (!c) state.convs.push(c = { id: b.conv, title: b.title || b.turn.text.slice(0, 80), created: CLOCK, pinned: false, turns: [] }); c.turns.push({ id: 't' + c.turns.length + b.conv, at: b.turn.at || CLOCK, ...b.turn }); return { json: { ok: true, id: 't1', conv: b.conv } }; }
   if (hc && req.method === 'PATCH') { const b = body(), c = state.convs.find((x) => x.id === hc[1]); if (b.pinned != null) c.pinned = !!b.pinned; return { json: { ok: true } }; }
   if (hc && req.method === 'DELETE') { state.convs = state.convs.filter((x) => x.id !== hc[1]); return { json: { ok: true } }; }
-  if (p === '/drive/health') return { json: { ok: true, ...state.drive, files: state.drive.files.length } };
-  if (p === '/drive/connect') { posted.connect = (posted.connect || 0) + 1; return { json: { ok: true, url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=x' } }; }
-  if (p === '/drive/disconnect') { state.drive.connected = false; state.drive.email = null; return { json: { ok: true } }; }
-  if (p === '/drive/list') { const pre = 'TradeHub/' + (u.searchParams.get('prefix') || ''); return { json: { ok: true, files: state.drive.files.filter((f) => f.path.startsWith(pre)) } }; }
-  if (p === '/drive/f' && req.method === 'PUT') { const path = 'TradeHub/' + u.searchParams.get('path'); (posted.drive = posted.drive || []).push({ path, body: req.postData }); state.drive.files.push({ path, id: 'f' + state.drive.files.length + 'xxxxxxxxxx', size: (req.postData || '').length, at: CLOCK }); return { json: { ok: true, path, skipped: false } }; }
+  if (p === '/files/health') { const a = state.archive, bk = a.files.filter((f) => f.path.startsWith('backup/')).sort((x, y) => y.path.localeCompare(x.path))[0]; return { json: { ok: true, configured: a.configured, files: a.files.length, bytes: a.files.reduce((n, f) => n + f.size, 0), stored: a.files.reduce((n, f) => n + f.size, 0), last: bk ? { path: bk.path, size: bk.size, at: bk.at } : null } }; }
+  if (p === '/files/list') { const pre = u.searchParams.get('prefix') || ''; return { json: { ok: true, files: state.archive.files.filter((f) => f.path.startsWith(pre)) } }; }
+  if (p === '/files/f' && req.method === 'PUT') { const path = u.searchParams.get('path'); (posted.archive = posted.archive || []).push({ path, body: req.postData }); state.archive.files.push({ path, id: 'f' + state.archive.files.length + 'xxxxxxxxxx', size: (req.postData || '').length, at: CLOCK }); return { json: { ok: true, path, skipped: false } }; }
+  if (p.startsWith('/files/f/') && req.method === 'GET') { const f = state.archive.files.find((x) => x.id === p.split('/').pop()); posted.downloads = (posted.downloads || 0) + 1; return f ? { status: 200, body: 'gzbytes', headers: { 'content-type': 'application/gzip' } } : { status: 404, json: { ok: false } }; }
   return null;
 }
 
@@ -292,8 +291,8 @@ const ALERT_CFG = () => ({
 function quantApi() {
   const asked = [], posted = { snapshots: [], watchlists: [] };
   const state = { snapshot: FIXTURE, watchlist: WATCHLIST, quotes: true, drawings: {}, alerts: [], signals: [], calibration: null, paper: [], backtests: [], ideas: null, dossier: {},
-    // Phase 8: memory cards, conversations ({ id, title, created, pinned, turns: [] }), Drive.
-    cards: [], convs: [], drive: { configured: true, connected: false, email: null, files: [] },
+    // Phase 8: memory cards, conversations ({ id, title, created, pinned, turns: [] }), the archive.
+    cards: [], convs: [], archive: { configured: true, files: [] },
     // Phase 9: Neo Quant's planned answers, the stored brief, the snapshot before (What changed?), the browser units.
     ai: { plan: [], brief: null }, prevSnapshot: null,
     // Phase 9C: quant-api's /paper/… over Alpaca paper, played here.

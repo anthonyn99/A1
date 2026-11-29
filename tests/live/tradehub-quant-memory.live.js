@@ -1,10 +1,10 @@
-// TradeHub Quant, Phase 8: Control ▸ Memory & Drive in the real page (A1-Priv
+// TradeHub Quant, Phase 8: Control ▸ Memory in the real page (A1-Priv
 // tradehub.html + TradeHub/ui/memory.js), quant-api played here (quant-mock.js).
 //
 //   1. a Playbook page read through Notebook's API equals what the editor shows
-//   2. four cards on the grid: Drive, Memory, History, Search
-//   3. Drive: connected, its email, the newest backup; Disconnect, then Connect
-//      opens Google's page; the Playbook snapshot goes to Drive on a day a page changed
+//   2. four cards on the grid: Archive, Memory, History, Search
+//   3. Archive (Google Drive until 2026-11-29): the newest backup, files, Download backup;
+//      the Playbook snapshot goes to the archive on a day a page changed
 //   4. Memory: Neo's proposal accepted (as Tony), a card added, edited, pinned, archived
 //   5. History: grouped by day, ticker and verdict filters, pin, delete
 //   6. Search: a card, a conversation and a Playbook page found; no task over 50 ms
@@ -41,7 +41,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
       { id: 'tq2', at: CLOCK - DAY - 3600000, role: 'q', text: 'What is SPY doing into the open?', tickers: ['SPY'] },
       { id: 'ta2', at: CLOCK - DAY - 3500000, role: 'a', text: 'GO on the opening range breakout.', verdict: 'GO', tickers: ['SPY'] }] },
   ];
-  api.state.drive = { configured: true, connected: true, email: 'tony@example.com', files: [{ path: 'TradeHub/backup/d1-2026-11-12.json.gz', id: 'fbackup0001xx', size: 52_000, at: CLOCK - 6 * 3600000 }] };
+  api.state.archive = { configured: true, files: [{ path: 'backup/d1-2026-11-12.json.gz', id: 'fbackup0001xx', size: 52_000, at: CLOCK - 6 * 3600000 }] };
   const c = await connect({ mock: api.mock });
   const errs = [];
   await c.send('Page.enable'); await c.send('Runtime.enable');
@@ -69,21 +69,19 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
 
   console.log('\nThe four cards');
   await tab('prompt');   // Control's tab id
-  ok('Control mounts Memory & Drive', await until(`document.querySelector('[data-memory]') && document.querySelector('[data-me-drive-state]')`, 20000));
-  ok('four cards on the grid: Drive, Memory, History, Search', await js(`return ['drive','memory','history','search'].every(function(id){return !!document.querySelector('[data-memory] .lay-card[data-card="'+id+'"]');});`));
-  // Tony 2026-11-27: just the Memory & Drive cards, nothing to add, remove, group or lay out.
+  ok('Control mounts Memory', await until(`document.querySelector('[data-memory]') && document.querySelector('[data-me-archive-state]')`, 20000));
+  ok('four cards on the grid: Archive, Memory, History, Search', await js(`return ['archive','memory','history','search'].every(function(id){return !!document.querySelector('[data-memory] .lay-card[data-card="'+id+'"]');});`));
+  // Tony 2026-11-27: just the Memory cards, nothing to add, remove, group or lay out.
   ok('...and no Add card, Layout menu, remove or group buttons', await js(`var r=document.querySelector('[data-memory]'); return !r.querySelector('[data-lay-reset]') && !r.querySelector('[data-lay-add]') && !r.querySelector('[data-lay-add-open]') && !r.querySelector('[data-act="hide"]') && !r.querySelector('[data-act="group"]');`));
   await shot('memory-1280');
 
-  console.log('\nDrive');
-  const dv = await text('[data-me-drive]');
-  ok('connected, the account, the newest backup', /Connected/i.test(dv) && /tony@example\.com/.test(dv) && /Last backup/i.test(dv) && /51 KB/.test(dv) && /d1-2026-11-12\.json\.gz/.test(await js(`return document.querySelector('[data-me-backup]').title;`)), dv);
-  ok('the Playbook snapshot goes to Drive on a day a page changed (once)', await until(`true`, 1500) && (api.posted.drive || []).some((x) => /^TradeHub\/playbook\/\d{4}-\d{2}-\d{2}\.json$/.test(x.path) && /Never average down/.test(x.body)) && (api.posted.drive || []).length === 1, JSON.stringify((api.posted.drive || []).map((x) => x.path)));
-  await stubDialogs('');
-  await js(`document.querySelector('[data-me-disconnect]').click(); 1`);
-  ok('Disconnect (after an in-page confirm): the card says Not connected', await until(`/Not connected/i.test(document.querySelector('[data-me-drive]').innerText)`, 5000) && asked('/drive/disconnect', 'POST') === 1);
-  await js(`document.querySelector('[data-me-connect]').click(); 1`);
-  ok('Connect Drive opens Google\'s consent page in a new tab', await until(`window.__opened.length === 1`, 5000) && /accounts\.google\.com/.test(await js(`return window.__opened[0];`)));
+  console.log('\nArchive');
+  const dv = await text('[data-me-archive]');
+  ok('kept nightly, the newest backup, the file count; no Google anywhere', /Kept nightly/i.test(dv) && /Last backup/i.test(dv) && /51 KB/.test(dv) && /Files/i.test(dv) && !/Drive|Google|Connect/i.test(dv) && /d1-2026-11-12\.json\.gz/.test(await js(`return document.querySelector('[data-me-backup]').title;`)), dv);
+  ok('the Playbook snapshot goes to the archive on a day a page changed (once)', await until(`true`, 1500) && (api.posted.archive || []).some((x) => /^playbook\/\d{4}-\d{2}-\d{2}\.json$/.test(x.path) && /Never average down/.test(x.body)) && (api.posted.archive || []).length === 1, JSON.stringify((api.posted.archive || []).map((x) => x.path)));
+  await js(`window.__dl=[]; var oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.download){ window.__dl.push(this.download); return; } return oc.call(this); }; document.querySelector('[data-me-download]').click(); 1`);
+  ok('Download backup fetches the newest backup as a file', await until(`window.__dl.length === 1`, 5000) && (await js(`return window.__dl[0];`)) === 'd1-2026-11-12.json.gz' && api.posted.downloads === 1);
+  ok('no /drive route is ever asked', !api.asked.some((x) => /^\/drive/.test(x.p)));
 
   console.log('\nMemory');
   ok('Neo\'s proposal is listed apart, with Accept', !!(await js(`return document.querySelector('[data-me-proposed] [data-me-card="mpropose01"] [data-me-accept]');`)));
