@@ -146,9 +146,9 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   await js(`var i=document.querySelector('[data-neo-tab] [data-nq-input]'); i.value='Is NVDA a buy here?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
   ok('...typing still answers (and a typed reply is not spoken by default)', await untilNode(() => ai().length > af, 8000) && await until(`[...document.querySelectorAll('[data-neo-tab] [data-nq-a]')].pop().dataset.state==='done'`, 8000));
 
-  console.log('\nControl ▸ Neo Quant voice');
-  await goTab('prompt');
-  ok('the voice settings are in Control', await until(`document.querySelector('[data-nq-settings] [data-nq-voices]')`, 10000));
+  console.log('\nNeo Quant ▸ Settings (Voice; a popup on the tab since 2026-11-29, was Control ▸ Neo Quant)');
+  await js(`document.querySelector('[data-nq-settings-btn]').click(); 1`);
+  ok('the voice settings open from the Neo Quant tab\'s Settings button', await until(`document.querySelector('[data-nq-settings-pop] [data-nq-settings] [data-nq-voices]')`, 10000));
   const w0 = await js(`return window.__fakeFs.log.filter(function(l){ return /tradehub_neo/.test(l.path); }).length;`);
   await sleep(1800);
   ok('opening them writes nothing', (await js(`return window.__fakeFs.log.filter(function(l){ return /tradehub_neo/.test(l.path); }).length;`)) === w0);
@@ -164,7 +164,8 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   await shot('voice-settings');
   // The next spoken answer uses Ryan.
   const sR = speech().length;
-  await goTab('neo');
+  await js(`document.querySelector('[data-nq-settings-pop] [data-stp-close]').click(); 1`);
+  ok('× closes the Settings popup', await until(`!document.querySelector('[data-nq-settings-pop]')`, 3000));
   await turn('[data-neo-tab] [data-nq-talk]', 'after the change');
   ok('...the next answer is spoken in the chosen voice', speech().slice(sR).length > 0 && speech().slice(sR).every((b) => b.voice === 'en-GB-RyanNeural' || b.voice === 'en-GB-LibbyNeural'), JSON.stringify(speech().slice(sR).map((b) => b.voice)));
 
