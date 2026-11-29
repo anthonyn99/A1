@@ -106,7 +106,7 @@ const DOSSIER = {
   console.log('\nMarket stage');
   const st = await text('[data-iv-stage]');
   ok('stage, depth under the 252-day high and the close it is from', /Correction/.test(st) && /12\.3% under the 252-day high/.test(st) && /SPY/.test(st));
-  ok('the washout and every part of it', /Washout[\s\S]*61 of 100/.test(st) && /Members at 20-day lows[\s\S]*50 of 100/.test(st) && /VIX over its 3-month[\s\S]*yes/.test(st) && /Index RSI under 30[\s\S]*no/.test(st));
+  ok('the washout and every part of it', /Washout[\s\S]*61 of 100/i.test(st) && /Members at 20-day lows[\s\S]*50 of 100/.test(st) && /VIX over its 3-month[\s\S]*yes/.test(st) && /Index RSI under 30[\s\S]*no/.test(st));
   ok('the reversal evidence, each item dated', (await js(`return document.querySelectorAll('[data-iv-ev]').length;`)) === 3 && st.includes(day(3)) && /Follow-through day/.test(st) && /since the/i.test(st), st);
   ok('the sector funds\' depth', /Technology[\s\S]*15\.0%/.test(st));
 
