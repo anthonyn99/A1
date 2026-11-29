@@ -269,7 +269,7 @@ function memoryRoutes(state, posted, req, u, p) {
   if (p === '/files/health') { const a = state.archive, bk = a.files.filter((f) => f.path.startsWith('backup/')).sort((x, y) => y.path.localeCompare(x.path))[0]; return { json: { ok: true, configured: a.configured, files: a.files.length, bytes: a.files.reduce((n, f) => n + f.size, 0), stored: a.files.reduce((n, f) => n + f.size, 0), last: bk ? { path: bk.path, size: bk.size, at: bk.at } : null } }; }
   if (p === '/files/list') { const pre = u.searchParams.get('prefix') || ''; return { json: { ok: true, files: state.archive.files.filter((f) => f.path.startsWith(pre)) } }; }
   if (p === '/files/f' && req.method === 'PUT') { const path = u.searchParams.get('path'); (posted.archive = posted.archive || []).push({ path, body: req.postData }); state.archive.files.push({ path, id: 'f' + state.archive.files.length + 'xxxxxxxxxx', size: (req.postData || '').length, at: CLOCK }); return { json: { ok: true, path, skipped: false } }; }
-  if (p.startsWith('/files/f/') && req.method === 'GET') { const f = state.archive.files.find((x) => x.id === p.split('/').pop()); posted.downloads = (posted.downloads || 0) + 1; return f ? { status: 200, body: 'gzbytes', headers: { 'content-type': 'application/gzip' } } : { status: 404, json: { ok: false } }; }
+  if (p.startsWith('/files/f/') && req.method === 'GET') { const f = state.archive.files.find((x) => x.id === p.split('/').pop()); posted.downloads = (posted.downloads || 0) + 1; return f ? { status: 200, text: 'gzbytes' } : { status: 404, json: { ok: false } }; }
   return null;
 }
 
