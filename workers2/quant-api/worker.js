@@ -1,6 +1,6 @@
 // quant-api: TradeHub Quant's worker (A1-Priv docs/TradeHub/quant-plan.md).
 // One door for market data, the budget ledger, and (later phases) signals,
-// history, alerts and Drive. Everything it stores is in D1; it uses no KV.
+// history, alerts and its file archive. Everything it stores is in D1 (two databases); it uses no KV.
 //
 // Who may call it: Tony's Orca key, sent as `Authorization: Bearer orca_sk_…`.
 // The worker holds only the SHA-256 of the keys it accepts (secret
