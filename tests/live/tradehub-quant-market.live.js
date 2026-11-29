@@ -177,7 +177,10 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
   ok('...from daily bars, at most two requests a symbol', barCalls >= 110 && barCalls <= 2 * (118 + WATCHLIST.length), barCalls);
   ok('...posted once, and the watchlist sent for the runner', api.posted.snapshots.length === 1 && api.posted.watchlists.length === 1 && api.posted.watchlists[0].length === WATCHLIST.length);
   ok('...after claiming the slot, so no other device builds it too', api.posted.claims === 1, api.posted.claims);
-  ok('the morning is then marked done', await until(`localStorage.getItem('tb_morning_market_slot')`, 8000));
+  // 2026-11-27: no per-device 'morning done' flag any more (tb_morning_market_slot): the page asks quant-api whether the slot
+  // is stored and the claim keeps it to one build, so a second look a moment later builds nothing.
+  await sleep(1500);
+  ok('the morning is then done: nothing builds a second time', api.posted.snapshots.length === 1 && api.posted.claims === 1, JSON.stringify({ snapshots: api.posted.snapshots.length, claims: api.posted.claims }));
   const n0 = api.asked.length;
   await tab('market');
   ok('opening Market shows it at once', await until(`document.querySelector('[data-mk-score]') && document.querySelectorAll('[data-mk-sectors] .mk-tile').length === 12`, 8000));
