@@ -62,23 +62,26 @@ function fakeBot() {
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, size, boot, tab, shot } = driver(c);
-  const q = (sel) => `document.querySelector('[data-ctl-pane="cortex"] ${sel}')`;
+  const q = (sel) => `document.querySelector('[data-ncx-settings-pop] ${sel}')`;
   const setField = (key, v) => js(`var i=${q(`[data-ncx-field="${key}"]`)}; i.value='${v}'; i.dispatchEvent(new Event('change',{bubbles:true})); 1`);
 
   try {
-    console.log('\n1. The sub-tab and its groups (1280)');
+    console.log('\n1. Neo Cortex ▸ Settings (a popup on its tab since 2026-11-29, was Control ▸ Neo Cortex) and its groups (1280)');
     await size(1280 + 224, 900);
     await boot({ quant: true });
     await tab('prompt');
-    ok('Control has a Neo Cortex sub-tab', await until(`!!document.querySelector('[data-ctl-sub="cortex"]')`, 10000));
-    await js(`document.querySelector('[data-ctl-sub="cortex"]').click(); 1`);
-    ok('...it draws its groups: Status, Money, Styles, Shorts, Strategist, Lifecycle, Alerts, History', await until(`[...document.querySelectorAll('[data-ctl-pane="cortex"] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') === 'status,money,styles,shorts,strategist,lifecycle,alerts,history'`, 10000),
-      await js(`return [...document.querySelectorAll('[data-ctl-pane="cortex"] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') + ' | ' + (document.querySelector('[data-ctl-pane="cortex"]')||{}).innerText;`));
+    ok('Control has no Neo Cortex section any more', await until(`!!document.querySelector('[data-ctl-sub="alerts"]') && !document.querySelector('[data-ctl-sub="cortex"]')`, 10000));
+    await tab('cortex');
+    ok('the Neo Cortex tab has a Settings button', await until(`!!document.querySelector('[data-ncx-settings-btn]')`, 10000));
+    await js(`document.querySelector('[data-ncx-settings-btn]').click(); 1`);
+    ok('...it opens a popup with its header and ×', await until(`document.querySelector('[data-ncx-settings-pop]') && /Neo Cortex settings/.test(document.querySelector('[data-ncx-settings-pop] .stp-head').innerText) && document.querySelector('[data-ncx-settings-pop] [data-stp-close]')`, 8000));
+    ok('...it draws its groups: Status, Money, Styles, Shorts, Strategist, Lifecycle, Alerts, History', await until(`[...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') === 'status,money,styles,shorts,strategist,lifecycle,alerts,history'`, 10000),
+      await js(`return [...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') + ' | ' + (document.querySelector('[data-ncx-settings-pop]')||{}).innerText;`));
     // Screenshots only with SHOTS_DIR: the top, then scrolled to Lifecycle.
     await sleep(600); await shot('cortex-control-1280');
     await js(`${q('[data-ncx-group="shorts"]')}.scrollIntoView({block:'start'}); 1`); await sleep(200); await shot('cortex-control-1280-b');
     await js(`${q('[data-ncx-group="status"]')}.scrollIntoView({block:'start'}); 1`);
-    ok('...two columns on a wide screen', await js(`var c=${q('.ncx-col')}, d=document.querySelectorAll('[data-ctl-pane="cortex"] .ncx-col')[1]; return !!d && Math.abs(c.getBoundingClientRect().top - d.getBoundingClientRect().top) < 2 && d.getBoundingClientRect().left > c.getBoundingClientRect().right;`));
+    ok('...two columns on a wide screen', await js(`var c=${q('.ncx-col')}, d=document.querySelectorAll('[data-ncx-settings-pop] .ncx-col')[1]; return !!d && Math.abs(c.getBoundingClientRect().top - d.getBoundingClientRect().top) < 2 && d.getBoundingClientRect().left > c.getBoundingClientRect().right;`));
     ok('...mode Shadow pressed; Paper locked with the reason (0 of 2 shadow sessions)', await js(`var p=${q('[data-ncx-mode="paper"]')}; return ${q('[data-ncx-mode="shadow"]')}.getAttribute('aria-checked') === 'true' && p.disabled && /0 of 2/.test(${q('[data-ncx-group="status"]')}.innerText);`));
     ok('...the money fields show the plan\'s values as defaults (no ceiling)', await js(`return ${q('[data-ncx-field="limits.book"]')}.value === '5000' && /Default \\$5,000/.test(${q('[data-ncx-group="money"]')}.innerText) && /\\$12\\.50 to \\$62\\.50/.test(${q('[data-ncx-group="money"]')}.innerText);`));
 
@@ -110,7 +113,7 @@ function fakeBot() {
     ok('Research now asks quant-bot for a run', await until(`true`, 100) && await (async () => { for (let i = 0; i < 30 && !bot.research; i++) await sleep(100); return bot.research === 1; })());
 
     console.log('\n4. The kill switch and History');
-    await until(`!document.querySelector('[data-ctl-pane="cortex"] .ncx-busy') && !!document.querySelector('[data-ctl-pane="cortex"] [data-ncx="kill"]') && !document.querySelector('[data-ctl-pane="cortex"] [data-ncx="kill"]').disabled`, 8000);
+    await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy') && !!document.querySelector('[data-ncx-settings-pop] [data-ncx="kill"]') && !document.querySelector('[data-ncx-settings-pop] [data-ncx="kill"]').disabled`, 8000);
     await js(`${q('[data-ncx="kill"]')}.click(); 1`);
     ok('Kill asks first, in the pane', await until(`!!${q('[data-ncx-confirm="kill"]')}`, 3000) && bot.kills === 0);
     await js(`${q('[data-ncx-confirm="kill"] [data-ncx="cancel"]')}.click(); 1`);
@@ -125,8 +128,8 @@ function fakeBot() {
     console.log('\n5. Tablet and phone');
     for (const [w, label] of [[820, 'tablet'], [390, 'phone']]) {
       await size(w, 900); await sleep(500);
-      ok(`${label}: one column, nothing wider than the screen`, await js(`var cols=document.querySelectorAll('[data-ctl-pane="cortex"] .ncx-col'); var a=cols[0].getBoundingClientRect(), b=cols[1].getBoundingClientRect(); var wide=[...document.querySelectorAll('[data-ctl-pane="cortex"] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }); return b.top > a.bottom - 1 && wide.length === 0;`),
-        await js(`return [...document.querySelectorAll('[data-ctl-pane="cortex"] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).slice(0,4).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);}).join(' ');`));
+      ok(`${label}: one column, nothing wider than the screen`, await js(`var cols=document.querySelectorAll('[data-ncx-settings-pop] .ncx-col'); var a=cols[0].getBoundingClientRect(), b=cols[1].getBoundingClientRect(); var wide=[...document.querySelectorAll('[data-ncx-settings-pop] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }); return b.top > a.bottom - 1 && wide.length === 0;`),
+        await js(`return [...document.querySelectorAll('[data-ncx-settings-pop] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).slice(0,4).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);}).join(' ');`));
     }
     ok('no page errors', errs.length === 0, errs.join(' | '));
   } catch (e) { fail++; console.log('  FAIL crashed: ' + (e && e.stack || e) + '\n  page errors: ' + errs.slice(0, 5).join(' | ')); }
