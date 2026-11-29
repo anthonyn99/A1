@@ -134,7 +134,7 @@ def engine(tmp_path, monkeypatch):
     monkeypatch.setattr(cr, "account_slot", lambda agent: "default")
     monkeypatch.setattr(cr, "plan_of", lambda slot, agent: "pro")
     monkeypatch.setattr(cr, "label_of", lambda slot, agent: "Tony")
-    box = {"wins": _wins(five=NOW + 3600), "posts": [], "reads": 0}
+    box = {"wins": _wins(five=NOW + 3600, week=NOW + 86400 * 3), "posts": [], "reads": 0}
     monkeypatch.setattr(cr, "stored_windows", lambda slot, agent: box["wins"])
 
     def read(slot, agent):
@@ -155,7 +155,8 @@ def test_posts_only_on_change(engine):
     assert len(engine["posts"]) == 1
     assert engine["posts"][0][0] == "tony"
     assert engine["reads"] == 0                 # the reset was already known
-    engine["wins"] = _wins(five=NOW + 7200)     # a new window
+    assert [i["kind"] for i in engine["posts"][0][3]] == ["five_hour", "seven_day"]
+    engine["wins"] = _wins(five=NOW + 7200, week=NOW + 86400 * 3)     # a new window
     asyncio.run(cr.tick())
     assert len(engine["posts"]) == 2
     p = cr.panel()
