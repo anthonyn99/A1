@@ -34,6 +34,11 @@ function seed(id, verdict, o = {}) {
 
 (async () => {
   const api = quantApi();
+  // A small weekly-backtest table, so the Scorecard's "Measured on history" card draws (2026-11-29 redesign).
+  const cell = (n, wins, win, loss, mean, lo, hi, extra = {}) => ({ n, wins, hitRate: wins / n, avgWinR: win, avgLossR: loss, meanR: mean, ci: [lo, hi], curve: Array.from({ length: 20 }, (_, i) => [i, mean * i * 3 + Math.sin(i) * 0.4]), significant: false, small: n < 60, ...extra });
+  api.state.calibration = { fittedAt: CLOCK - 86400000, n: 3400, span: { from: CLOCK - 5 * 365 * 86400000, to: CLOCK - 86400000 }, oosFrom: CLOCK - 600 * 86400000, universe: 'the watchlist (14) and the S&P 100', weights: { orb: {} },
+    setups: { orb: { all: cell(2100, 1050, 0.85, 0.77, 0.04, 0.01, 0.07, { significant: true }), on: cell(1500, 760, 0.86, 0.76, 0.05, 0.01, 0.09), neutral: cell(300, 140, 0.8, 0.8, -0.02, -0.1, 0.06), off: cell(300, 150, 0.84, 0.78, 0.02, -0.06, 0.1) },
+      'vwap-reject': { all: cell(1250, 550, 1.1, 1.0, -0.07, -0.13, -0.02) }, 'failed-breakdown': { all: cell(50, 37, 0.45, 0.84, 0.12, -0.01, 0.24) } } };
   api.state.signals = [
     seed('sgo00001', 'GO'),
     seed('swatch001', 'WATCH', { symbol: 'AMD', setup: 'ma-pullback', horizon: 'swing', expires: CLOCK + 4 * 86400000 }),
@@ -96,6 +101,9 @@ function seed(id, verdict, o = {}) {
   await shot('scanner-ledger-1280');
   await js(`document.querySelector('[data-sc-view="score"]').click(); return 1;`);
   await sleep(200);
+  ok('Scorecard: a summary strip, then "Measured on history" with an EV range per setup and tinted equity curves (never black)', await js(`var e=document.querySelector('[data-sc-measured]'); if(!e) return false; var lines=[...e.querySelectorAll('.sc2-line')]; return document.querySelectorAll('.sc2-stat').length === 4 && e.querySelectorAll('.sc2-row:not(.sc2-rhead)').length === 3 && e.querySelectorAll('.sc2-ev-track').length === 3 && lines.length === 3 && lines.every(function(l){ var c=getComputedStyle(l); return c.fill === 'none' && c.stroke !== 'rgb(0, 0, 0)' && c.stroke !== 'none'; }) && /An edge/.test(e.textContent) && /Small sample/.test(e.textContent);`));
+  await js(`document.querySelector('[data-sc-exp="orb"]').click(); return 1;`);
+  ok('...+ opens a setup\'s regimes', await until(`document.querySelectorAll('[data-sc-measured] .sc2-row.is-sub').length === 3`, 2000));
   ok('Scorecard: per setup, the graded signal counted', await js(`var e=document.querySelector('[data-sc-score]'); return !!e && /Opening range breakout/.test(e.innerText) && /hit rate/i.test(e.innerText) && /[0-9]+%/.test(e.innerText);`), await js(`var e=document.querySelector('[data-sc-score]'); return e ? e.innerText.slice(0, 300) : 'none';`));
   await shot('scanner-score-1280');
   await js(`document.querySelector('[data-sc-view="board"]').click(); return 1;`);
