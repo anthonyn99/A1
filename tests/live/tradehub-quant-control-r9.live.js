@@ -43,6 +43,9 @@ const DESK_W = 1280 + 224;
   }
   await js(`document.querySelector('[data-ctl-sub="quant"]').click(); 1`); await sleep(900); await shot('control-quant-1280');
   ok('Quant: the switch and the data status together', await js(`var p=document.querySelector('[data-ctl-pane="quant"]'); return !!p.querySelector('.ctl-quant') && !!p.querySelector('.ctl-status');`));
+  ok('Quant: a pill switch, not a checkbox', await js(`var i=document.querySelector('.ctl-quant input'); return !!i && i.classList.contains('tb-sw') && i.getAttribute('role') === 'switch' && getComputedStyle(i).appearance === 'none';`));
+  await js(`document.querySelector('.ctl-quant .ctl-quant-txt').click(); 1`); await sleep(300);
+  ok('...pressing the card\'s words does not flip it (only the switch itself does)', await js(`return document.querySelector('.ctl-quant input').checked === true && !!document.querySelector('[data-ctl-sub="alerts"]');`));
   await js(`document.querySelector('[data-ctl-sub="alerts"]').click(); 1`); await sleep(300);
   // 2026-11-27: masonry columns (no hole beside a tall section): two columns, and sections in both.
   ok('Alerts: its sections in two masonry columns on a wide screen', await js(`var c=document.querySelector('[data-ctl-pane="alerts"] .tal-card'); var xs=[...c.querySelectorAll(':scope>.tal-sec')].map(function(s){return Math.round(s.getBoundingClientRect().left);}); return getComputedStyle(c).columnCount === '2' && new Set(xs).size === 2;`), await js(`var c=document.querySelector('[data-ctl-pane="alerts"] .tal-card'); return getComputedStyle(c).columnCount;`));
