@@ -156,11 +156,15 @@ const ok = (name, cond, extra) => {
   ok('history sidebar conversations have Continue', await until(`document.querySelector('[data-neo-tab] [data-nq-side] [data-nq-continue="cold000001"]')`, 5000));
   await shot('neo-tab-1280');
 
-  console.log('\nContinue from History');
-  await tab('prompt');
-  ok('Control ▸ Memory & Drive ▸ History now has Continue', await until(`document.querySelector('[data-me-hcont="cold000001"]')`, 15000));
+  console.log('\nContinue from the Memory card (a Neo Quant card since 2026-11-29)');
+  ok('the Memory card lists the conversation, its row continues it', await until(`document.querySelector('[data-neo-tab] .lay-card[data-card="memory"] [data-me-hcont="cold000001"]')`, 15000));
   await js(`document.querySelector('[data-me-hcont="cold000001"]').click(); 1`);
-  ok('Continue opens the dock with that conversation', await until(`!document.querySelector('[data-nq-dock]').hidden && /AMD into earnings/.test(document.querySelector('[data-nq-dock] [data-nq-list]').innerText) && /WAIT/.test(document.querySelector('[data-nq-dock] [data-nq-list]').innerText)`, 5000));
+  ok('Continue opens it in the Conversation card beside it', await until(`/AMD into earnings/.test(document.querySelector('[data-neo-tab] [data-nq-chat] [data-nq-list]').innerText) && /WAIT/.test(document.querySelector('[data-neo-tab] [data-nq-chat] [data-nq-list]').innerText)`, 5000));
+  await js(`document.querySelector('[data-nq-settings-btn]').click(); 1`);
+  ok('Settings opens Voice in a popup over the tab, with a header and ×', await until(`document.querySelector('[data-nq-settings-pop] [data-nq-voices]') && /Neo Quant settings/.test(document.querySelector('[data-nq-settings-pop] .stp-head').innerText) && document.querySelector('[data-nq-settings-pop] [data-stp-close]')`, 8000));
+  await shot('neo-settings-1280');
+  await js(`document.querySelector('[data-nq-settings-pop] [data-stp-close]').click(); 1`);
+  ok('...× closes it', await until(`!document.querySelector('[data-nq-settings-pop]')`, 3000));
   const n2 = ai().length;
   await ask('Has anything changed for it?');
   await doneA();
