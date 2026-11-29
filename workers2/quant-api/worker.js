@@ -42,7 +42,7 @@
 //   GET  /fundamentals?symbols     basic financials for the nightly ideas (at most 25 symbols)
 //   GET/POST /ideas                the nightly ideas
 //   POST /short-volume             FINRA short volume rows from the runner
-//   /drive/…                       Google Drive under TradeHub/ (lib/drive.js; /drive/callback needs no key)
+//   /files/…                       the file archive, its own D1 database (lib/files.js; replaced Google Drive 2026-11-29)
 //   /memory, /memory/:id, /memory/used   memory cards (lib/memory.js; Neo only proposes)
 //   /history, /history/:id, /history/turn   conversations, one row per turn
 //   GET /export/tables, GET /export, GET /history/old, POST /history/purge, POST /restore   (lib/archive.js)
@@ -78,7 +78,6 @@ import { fail, json } from './lib/http.js';
 import { getSignals, postSignals, postGrades } from './lib/signals.js';
 import { getCalibration, putCalibration, getPaper, postPaper, deletePaper, listBacktests, getBacktest } from './lib/backtest.js';
 import { getDossier, getFundamentals, getIdeas, postIdeas, postShortVolume } from './lib/dossier.js';
-import * as drive from './lib/drive.js';
 import * as files from './lib/files.js';
 import * as mem from './lib/memory.js';
 import { getWanted, postWanted, deleteWanted } from './lib/wanted.js';
@@ -143,8 +142,6 @@ async function route(req, env, url, ctx) {
     try { db = !!(await env.DB.prepare('SELECT 1 AS one').first()); } catch (e) {}
     return json({ ok: true, db, time: Date.now() });
   }
-  // Google sends the browser back here after the consent page: no Orca key on that request (its state is signed instead).
-  if (m === 'GET' && p === '/drive/callback') return drive.callback(env, url);
   // N8: Neo Cortex's alerts from quant-bot's outbox, authorised by the shared CORTEX_SECRET (quant-bot holds no Orca key).
   if (m === 'POST' && p === '/alerts/cortex') return cortexAlerts(env, req, Date.now());
   await auth(req, env);
@@ -203,15 +200,7 @@ async function route(req, env, url, ctx) {
   if (p === '/ideas' && m === 'GET') return getIdeas(env);
   if (p === '/ideas' && m === 'POST') return postIdeas(env, req);
   if (p === '/short-volume' && m === 'POST') return postShortVolume(env, req);
-  // Phase 8: Drive, memory, history, archives.
-  if (p === '/drive/health' && m === 'GET') return drive.health(env);
-  if (p === '/drive/connect' && m === 'POST') return drive.connect(env, url);
-  if (p === '/drive/disconnect' && m === 'POST') return drive.disconnect(env);
-  if (p === '/drive/f' && m === 'PUT') return drive.putRoute(env, req, url);
-  if (p === '/drive/list' && m === 'GET') return drive.list(env, url);
-  const df = /^\/drive\/f\/([\w-]{10,200})$/.exec(p);
-  if (df && m === 'GET') return drive.getFile(env, df[1]);
-  if (df && m === 'DELETE') return drive.deleteFile(env, df[1]);
+  // Phase 8: the archive, memory, history.
   // The file archive (lib/files.js, its own D1 database; replaced Drive 2026-11-29).
   if (p === '/files/health' && m === 'GET') return files.health(env);
   if (p === '/files/f' && m === 'PUT') return files.putRoute(env, req, url);

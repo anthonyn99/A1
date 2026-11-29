@@ -16,11 +16,10 @@ import { fail, json } from './http.js';
 import { bodyOf } from './charts.js';
 
 export const EXPORT_MAX = 500, RESTORE_MAX = 100, HISTORY_OLD_MAX = 50, RESTORE_CONFIRM = 'restore into an empty database';
-// Never exported or restored: Cloudflare's and SQLite's own, and the Drive token (sealed to this worker's key).
+// Never exported or restored: Cloudflare's and SQLite's own.
 const SKIP = new Set(['_cf_KV', 'sqlite_sequence', 'd1_migrations']);
 // `models` too: the worker reads the providers' lists again by itself.
 export const VOLATILE = new Set(['usage', 'provider_health', 'meta', 'models']);
-const META_SKIP = "k NOT LIKE 'drive:%'";
 const TABLE_RE = /^[a-z_][a-z0-9_]{0,40}$/;
 const batch = (env, stmts) => (env.DB.batch ? env.DB.batch(stmts) : (async () => { for (const s of stmts) await s.run(); })());
 
@@ -33,17 +32,16 @@ async function knownTable(env, t) {
   if (!TABLE_RE.test(String(t || '')) || !(await tableNames(env)).includes(t)) throw fail(400, 'no such table: ' + String(t).slice(0, 40));
   return t;
 }
-const where = (t) => (t === 'meta' ? ' WHERE ' + META_SKIP : '');
 
 export async function exportTables(env) {
   const out = [];
-  for (const t of await tableNames(env)) out.push({ table: t, rows: (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}${where(t)}`).first()).n, volatile: VOLATILE.has(t) });
+  for (const t of await tableNames(env)) out.push({ table: t, rows: (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first()).n, volatile: VOLATILE.has(t) });
   return json({ ok: true, tables: out });
 }
 export async function exportPage(env, url) {
   const t = await knownTable(env, url.searchParams.get('table'));
   const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0), limit = Math.max(1, Math.min(EXPORT_MAX, Number(url.searchParams.get('limit')) || EXPORT_MAX));
-  const rows = (await env.DB.prepare(`SELECT * FROM ${t}${where(t)} ORDER BY rowid LIMIT ? OFFSET ?`).bind(limit, offset).all()).results || [];
+  const rows = (await env.DB.prepare(`SELECT * FROM ${t} ORDER BY rowid LIMIT ? OFFSET ?`).bind(limit, offset).all()).results || [];
   return json({ ok: true, table: t, offset, rows, more: rows.length === limit });
 }
 
@@ -64,9 +62,8 @@ export async function restore(env, req) {
   const stmts = rows.map((r) => {
     const keys = cols.filter((c) => Object.prototype.hasOwnProperty.call(r, c));
     if (!keys.length) throw fail(400, 'a row has none of the columns of ' + t);
-    if (t === 'meta' && /^drive:/.test(String(r.k))) return null;
     return env.DB.prepare(`INSERT ${volatile ? 'OR IGNORE ' : ''}INTO ${t} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).bind(...keys.map((k) => (r[k] === undefined ? null : r[k])));
-  }).filter(Boolean);
+  });
   if (stmts.length) await batch(env, stmts);
   return json({ ok: true, table: t, added: stmts.length });
 }

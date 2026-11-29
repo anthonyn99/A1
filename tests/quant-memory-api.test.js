@@ -171,23 +171,22 @@ function realD1(dir = MIG) {
   console.log('\nBackup and restore');
   env = mkEnv();
   env.DB.sql.exec("INSERT INTO signals (id, symbol, setup, horizon, dir, at, expires, verdict, score, regime, by, created, body, status, done) VALUES ('sx1', 'NVDA', 'orb', 'day', 'long', 1, 2, 'GO', 80, 'On', 'page', 3, '{}', 'open', 0)");
-  env.DB.sql.exec("INSERT INTO meta (k, v, at) VALUES ('watchlist', '[\"NVDA\"]', 1), ('drive:token', 'v1.secret', 1)");
+  env.DB.sql.exec("INSERT INTO meta (k, v, at) VALUES ('watchlist', '[\"NVDA\"]', 1)");
   await call(env, '/memory', { method: 'POST', body: { card: { kind: 'fact', text: 'kept across a restore', source: 'tony' } } });
   await call(env, '/history/turn', { method: 'POST', body: { conv: 'crestore1', turn: { role: 'q', text: 'hello' } } });
   r = await call(env, '/export/tables');
   const tables = r.body.tables;
   ok('export lists every table (not Cloudflare\'s or SQLite\'s own)', tables.some((t) => t.table === 'signals' && t.rows === 1) && tables.some((t) => t.table === 'memory_cards') && !tables.some((t) => /^(_cf_KV|d1_migrations|sqlite_)/.test(t.table)));
-  ok('...the Drive token is never in a backup', tables.find((t) => t.table === 'meta').rows === 1);
   const dump = {};
   for (const t of tables) { dump[t.table] = []; for (let off = 0; ; off += 500) { const p = await call(env, `/export?table=${t.table}&offset=${off}`); dump[t.table].push(...p.body.rows); if (!p.body.more) break; } }
   const env2 = mkEnv();
-  // The new database is already alive: Drive connected (its token) and a usage row, as any worker call makes.
-  env2.DB.sql.exec("INSERT INTO meta (k, v, at) VALUES ('drive:token', 'v1.new', 5); INSERT INTO usage (day, service, n) VALUES ('2026-11-14', 'yahoo', 3)");
+  // The new database is already alive: its own meta row and a usage row, as any worker call makes.
+  env2.DB.sql.exec("INSERT INTO meta (k, v, at) VALUES ('alerts:tick', 'new', 5); INSERT INTO usage (day, service, n) VALUES ('2026-11-14', 'yahoo', 3)");
   ok('restore needs the typed confirmation', (await call(env2, '/restore', { method: 'POST', body: { table: 'signals', rows: dump.signals } })).status === 400);
   const codes = [];
   for (const [t, rows] of Object.entries(dump)) for (let i = 0; i < Math.max(1, rows.length); i += 100) codes.push((await call(env2, '/restore', { method: 'POST', body: { confirm: 'restore into an empty database', table: t, rows: rows.slice(i, i + 100), offset: i } })).status);
-  ok('...on a database already alive (Drive token, usage rows) every table restores (no false "not empty")', codes.every((s) => s === 200), codes.join());
-  ok('...its own Drive token is kept, never replaced from a backup', (await env2.DB.prepare("SELECT v FROM meta WHERE k = 'drive:token'").first()).v === 'v1.new');
+  ok('...on a database already alive (meta, usage rows) every table restores (no false "not empty")', codes.every((s) => s === 200), codes.join());
+  ok('...its own meta rows are kept, never replaced from a backup', (await env2.DB.prepare("SELECT v FROM meta WHERE k = 'alerts:tick'").first()).v === 'new');
   ok('at most 100 rows a call', (await call(mkEnv(), '/restore', { method: 'POST', body: { confirm: 'restore into an empty database', table: 'signals', rows: Array(101).fill({ id: 'x' }), offset: 0 } })).status === 400);
   // Every table reproduced; usage, provider_health and meta also hold what the new worker wrote itself, so there every backed-up row must be present.
   const same = await (async () => { for (const t of tables) { const a = (await call(env, `/export?table=${t.table}`)).body.rows, b = (await call(env2, `/export?table=${t.table}`)).body.rows; if (t.volatile ? !a.every((x) => b.some((y) => JSON.stringify(y) === JSON.stringify(x))) : JSON.stringify(a) !== JSON.stringify(b)) return t.table; } return true; })();
@@ -197,7 +196,7 @@ function realD1(dir = MIG) {
   ok('unknown tables are refused', (await call(env, '/export?table=sqlite_master')).status === 400 && (await call(env, '/export?table=drop%20table')).status === 400);
 
   console.log('\nFile rules');
-  const src = ['drive.js', 'memory.js', 'archive.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', f), 'utf8')).join('\n');
+  const src = ['files.js', 'memory.js', 'archive.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', f), 'utf8')).join('\n');
   ok('no KV anywhere in Phase 8\'s worker code', !/env\.(KV|[A-Z_]*KV)\b|\.put\(.*kv/i.test(src.replace(/no KV|never KV|not KV/gi, '')));
   const mig = fs.readFileSync(path.join(MIG, '0008_memory.sql'), 'utf8').replace(/--.*$/gm, '');
   ok('migration 0008 only adds', !/\b(DROP|ALTER|DELETE|UPDATE)\b/i.test(mig) && /CREATE TABLE IF NOT EXISTS memory_cards/.test(mig));
