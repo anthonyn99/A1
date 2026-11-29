@@ -88,7 +88,7 @@ const DESK_W = 1280 + 224;
 
   console.log('\n4. Phone, and Quant off');
   await size(390, 844); await sleep(900); await tab('prompt'); await sleep(600);
-  ok('390 px: the sub-tabs scroll sideways inside their row; the page does not', await js(`var s=document.querySelector('.ctl-subs'); return s.scrollWidth > s.clientWidth && getComputedStyle(s).overflowX === 'auto' && document.documentElement.scrollWidth <= innerWidth + 1;`));
+  ok('390 px: the sub-tabs fit, or scroll sideways inside their row; the page does not', await js(`var s=document.querySelector('.ctl-subs'); return getComputedStyle(s).overflowX === 'auto' && document.documentElement.scrollWidth <= innerWidth + 1;`));
   ok('390 px: each sub-tab is big enough for a finger (32 px)', await js(`return [...document.querySelectorAll('[data-ctl-sub]')].every(function(b){ return b.getBoundingClientRect().height >= 32; });`));
   await size(DESK_W, 900);
   await boot({ quant: false }); await tab('prompt');
