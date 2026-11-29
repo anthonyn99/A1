@@ -15,7 +15,7 @@ import pytest
 from magi.engine import claude_resets as cr
 
 NOW = 1_790_000_000.0
-CFG = dict(cr.DEFAULTS)
+CFG = {**cr.DEFAULTS, "weekly": False}   # the 5-hour-only baseline these tests grew on
 
 
 def _wins(five=None, week=None):
@@ -98,6 +98,31 @@ def test_config_round_trips_and_ignores_strangers(tmp_path, monkeypatch):
     assert cr.config() == cr.DEFAULTS
     cr.save_config({"weekly": True, "notify": False, "evil": "x"})
     assert cr.config() == {"enabled": True, "notify": False, "weekly": True}
+
+
+def test_weekly_is_on_by_default_and_old_configs_migrate(tmp_path, monkeypatch):
+    # Tony 2026-11-29: Claude and Codex weekly cards for Tony and Veda.
+    monkeypatch.setattr(cr, "data_dir", lambda: tmp_path)
+    assert cr.DEFAULTS["weekly"] is True
+    for agent in cr.AGENTS:
+        # A config saved before rev 2 holds the old default; it gives way.
+        (tmp_path / f"{agent}_resets.json").write_text(
+            '{"config": {"enabled": true, "notify": false, "weekly": false}}', encoding="utf-8")
+        assert cr.config(agent) == {"enabled": True, "notify": False, "weekly": True}
+        # A choice made since then sticks.
+        cr.save_config({"weekly": False}, agent)
+        assert cr.config(agent)["weekly"] is False
+        cr.save_config({"notify": True}, agent)
+        assert cr.config(agent) == {"enabled": True, "notify": True, "weekly": False}
+
+
+def test_a_known_thirty_day_reset_still_reads_hourly():
+    # A Free-plan 30-day reading left over after an upgrade must not stop
+    # the reads that would find the 5-hour window (Veda's Codex, 2026-11-29).
+    w = {"thirty_day": {"utilization": 0.1, "resets_at": NOW + 86400 * 9}}
+    assert not cr.needs_read(CFG, w, NOW, NOW - cr.READ_EVERY_S - 5)
+    assert not cr.needs_read(CFG, w, NOW, NOW - cr.STALE_READ_S + 5)
+    assert cr.needs_read(CFG, w, NOW, NOW - cr.STALE_READ_S - 5)
 
 
 @pytest.fixture
