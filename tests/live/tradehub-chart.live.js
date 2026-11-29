@@ -81,7 +81,9 @@ const CH = `${TAB}.active()`;
     // R7: Analysis and Key Stats read the open ticker's /summary (one call, kept 10 minutes on the page).
     '/summary',
     // Tony 2026-11-21: with it, the ticker's /splits (once; memoised 6 h in the gateway) so per-share figures fetched before a split are adjusted.
-    '/splits'].includes(p)) && visit.filter((p) => p === '/quotes').length <= 2 && visit.filter((p) => p === '/summary').length <= 1 && visit.filter((p) => p === '/splits').length <= 1, visit.join());
+    '/splits',
+    // T6 (2026-11-22): the chart draws your paper orders and position, one light read a minute at most (ui/chart-orders.js REREAD_MS).
+    '/trade/alpaca/account', '/trade/alpaca/positions', '/trade/alpaca/orders'].includes(p)) && ['account', 'positions', 'orders'].every((k) => visit.filter((p) => p === '/trade/alpaca/' + k).length <= 2) && visit.filter((p) => p === '/quotes').length <= 2 && visit.filter((p) => p === '/summary').length <= 1 && visit.filter((p) => p === '/splits').length <= 1, visit.join());
 
   console.log('\nZoom and pan');
   let s = await stage();
