@@ -1,10 +1,10 @@
-// quant-api, Phase 8 (A1-Priv docs/TradeHub/quant/phase-08.md): Google Drive
-// (connect, callback, the sealed token, refresh, upload, dedupe, revisions,
-// list, read, delete, disconnect), memory cards (Neo proposes, Tony accepts,
+// quant-api, Phase 8 (A1-Priv docs/TradeHub/quant/phase-08.md): the file
+// archive in its own D1 database (store, dedupe, chunks, gzip, list, read,
+// delete, orphaned chunks; it replaced Google Drive 2026-11-29), memory cards (Neo proposes, Tony accepts,
 // the 150 cap), conversation history (one row per turn), the archive
 // primitives (export, the 30-day move, purge) and restore into an empty
 // database. The worker runs against a REAL SQLite (node:sqlite) with every
-// migration applied, so the SQL itself is tested, and a fake Google.
+// migration applied, so the SQL itself is tested.
 //
 // Run: node tests/quant-memory-api.test.js
 'use strict';
@@ -20,11 +20,12 @@ const ok = (name, cond, extra) => {
   else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? '  -> ' + String(extra).slice(0, 400) : '')); }
 };
 const MIG = path.join(__dirname, '..', 'workers2', 'quant-api', 'migrations');
+const MIG_ARC = path.join(__dirname, '..', 'workers2', 'quant-api', 'migrations-archive');
 
 /** D1's API over node:sqlite, every migration applied. `db.writes` counts rows changed. */
-function realD1() {
+function realD1(dir = MIG) {
   const sql = new DatabaseSync(':memory:');
-  for (const f of fs.readdirSync(MIG).filter((x) => x.endsWith('.sql')).sort()) sql.exec(fs.readFileSync(path.join(MIG, f), 'utf8'));
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) sql.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
   const norm = (v) => (typeof v === 'boolean' ? (v ? 1 : 0) : v === undefined ? null : v);
   const stmt = (q, args = []) => ({
     bind: (...a) => stmt(q, a.map(norm)),
@@ -36,135 +37,66 @@ function realD1() {
   return db;
 }
 
-/* ── a fake Google ─────────────────────────────────────────────────────── */
-const G = { calls: [], files: new Map(), next: 1, refreshes: 0, revoked: 0, reset() { this.calls.length = 0; } };
-const res = (body, status = 200, headers = {}) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
-globalThis.fetch = async (url, init = {}) => {
-  const u = String(url), method = (init.method || 'GET').toUpperCase();
-  G.calls.push(method + ' ' + u.split('?')[0]);
-  if (u.startsWith('https://oauth2.googleapis.com/token')) {
-    const b = new URLSearchParams(String(init.body));
-    if (b.get('grant_type') === 'authorization_code') return b.get('code') === 'good' ? res({ access_token: 'at1', refresh_token: 'rt-secret-123', expires_in: 3600 }) : res({ error: 'invalid_grant' }, 400);
-    G.refreshes++;
-    return b.get('refresh_token') === 'rt-secret-123' ? res({ access_token: 'at' + (G.refreshes + 1), expires_in: 3600 }) : res({ error: 'invalid_grant' }, 400);
-  }
-  if (u.startsWith('https://oauth2.googleapis.com/revoke')) { G.revoked++; return res({}); }
-  if (u.startsWith('https://www.googleapis.com/oauth2/v2/userinfo')) return res({ email: 'tony@example.com' });
-  if (u.startsWith('https://upload.example/session/')) {   // the resumable session URL
-    const id = u.split('/').pop(), f = G.files.get(id);
-    f.body = Buffer.from(await new Response(init.body).arrayBuffer());
-    return res({ id });
-  }
-  const auth = new Headers(init.headers || {}).get('authorization') || '';
-  if (!/^Bearer at\d+$/.test(auth)) return res({ error: 'unauthenticated' }, 401);
-  if (u.startsWith('https://www.googleapis.com/drive/v3/files?fields=files')) {
-    const q = decodeURIComponent(u.split('q=')[1] || ''), name = /name = '([^']+)'/.exec(q)[1], parent = /'([^']+)' in parents/.exec(q)[1];
-    const hit = [...G.files.entries()].find(([, f]) => f.folder && !f.trashed && f.name === name && f.parent === parent);   // the query says trashed = false
-    return res({ files: hit ? [{ id: hit[0] }] : [] });
-  }
-  if (u.startsWith('https://www.googleapis.com/drive/v3/files?fields=id') && method === 'POST') {
-    const b = JSON.parse(init.body), id = 'fold' + (G.next++) + 'xxxxxxxx';
-    G.files.set(id, { folder: true, name: b.name, parent: b.parents[0] });
-    return res({ id });
-  }
-  if (u.startsWith('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable')) {
-    const b = JSON.parse(init.body), id = 'file' + (G.next++) + 'xxxxxxxx';
-    G.files.set(id, { name: b.name, parent: b.parents[0], revisions: 1, tag: !!(b.appProperties && b.appProperties.tradehub === '1') });
-    return new Response('', { status: 200, headers: { location: 'https://upload.example/session/' + id } });
-  }
-  if (u.startsWith('https://www.googleapis.com/drive/v3/files?pageSize=100')) {   // backups by TradeHub's app tag (a new database)
-    return res({ files: [...G.files.entries()].filter(([, f]) => !f.folder && !f.trashed && /^d1-/.test(f.name) && f.tag).map(([id, f]) => ({ id, name: f.name, size: String(f.body ? f.body.length : 0), mimeType: 'application/gzip', modifiedTime: '2026-11-13T00:00:00Z' })) });
-  }
-  const m = /\/files\/([\w-]+)/.exec(u), id = m && m[1], f = id && G.files.get(id);
-  if (method === 'GET' && u.includes('?fields=id,name,trashed')) return f ? res({ id, name: f.name, trashed: !!f.trashed, mimeType: 'application/octet-stream', appProperties: f.tag ? { tradehub: '1' } : {} }) : res({}, 404);
-  if (u.startsWith('https://www.googleapis.com/upload/drive/v3/files/') && method === 'PATCH') {
-    if (!f) return res({}, 404);
-    f.body = Buffer.from(await new Response(init.body).arrayBuffer()); f.revisions++;
-    return res({ id });
-  }
-  if (u.includes('alt=media')) return f ? new Response(f.body, { status: 200 }) : res({}, 404);
-  if (method === 'DELETE') { if (!f) return res({}, 404); G.files.delete(id); return new Response(null, { status: 204 }); }
-  return res({ error: 'unexpected ' + method + ' ' + u }, 500);
-};
-
 (async () => {
   const W = (await import(pathToFileURL(path.join(__dirname, '..', 'workers2', 'quant-api', 'worker.js')).href)).default;
-  const DR = await import(pathToFileURL(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', 'drive.js')).href);
+  const FL = await import(pathToFileURL(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', 'files.js')).href);
   const KEY = 'orca_sk_test_memory_0123456789', OTHER = 'orca_sk_test_vedas_9876543210';
   const hash = (k) => crypto.createHash('sha256').update(k).digest('hex');
-  const mkEnv = () => ({ DB: realD1(), ALLOWED_KEYS: hash(KEY), GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'csecret', DRIVE_KEY: crypto.randomBytes(32).toString('base64') });
-  const call = async (env, p, { method = 'GET', body, key = KEY, raw = false, type } = {}) => {
-    const headers = { ...(key ? { authorization: 'Bearer ' + key } : {}) };
+  const mkEnv = () => ({ DB: realD1(), ARCHIVE: realD1(MIG_ARC), ALLOWED_KEYS: hash(KEY) });
+  const call = async (env, p, { method = 'GET', body, key = KEY, raw = false, type, headers: extra = {}, bytes = false } = {}) => {
+    const headers = { ...(key ? { authorization: 'Bearer ' + key } : {}), ...extra };
     let b = body;
     if (body != null && !raw) { headers['content-type'] = 'application/json'; b = JSON.stringify(body); }
     if (type) headers['content-type'] = type;
     const r = await W.fetch(new Request('https://quant-api.test' + p, { method, headers, body: b }), env, null);
+    if (bytes) return { status: r.status, bytes: Buffer.from(await r.arrayBuffer()), headers: r.headers };
     const text = await r.text();
     let j = null; try { j = JSON.parse(text); } catch (e) {}
     return { status: r.status, body: j, text, headers: r.headers };
   };
   let env = mkEnv(), r;
 
-  console.log('\nGoogle Drive: connect');
-  r = await call(env, '/drive/health');
-  ok('health: set up, not connected yet', r.status === 200 && r.body.configured && !r.body.connected);
-  ok('a key quant-api does not accept is refused (another profile\'s)', (await call(env, '/drive/health', { key: OTHER })).status === 403 && (await call(env, '/drive/connect', { method: 'POST', key: OTHER })).status === 403);
-  r = await call(env, '/drive/connect', { method: 'POST' });
-  const consent = new URL(r.body.url), state = consent.searchParams.get('state');
-  ok('connect gives Google\'s consent page: drive.file + email, offline, back to /drive/callback', consent.host === 'accounts.google.com' && /drive\.file/.test(consent.searchParams.get('scope')) && consent.searchParams.get('access_type') === 'offline' && consent.searchParams.get('redirect_uri') === 'https://quant-api.test/drive/callback' && /^\d+\.[\w-]+$/.test(state));
-  r = await call(env, '/drive/callback?code=good&state=' + encodeURIComponent(state.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'))), { key: null });
-  ok('a tampered state: "Link expired", nothing kept', /Link expired/.test(r.text) && !(await env.DB.prepare("SELECT v FROM meta WHERE k = 'drive:token'").first()));
-  r = await call(env, `/drive/callback?code=good&state=${encodeURIComponent(state)}`, { key: null });
-  ok('the callback needs no Orca key (a browser tab) and connects', r.status === 200 && /Google Drive connected/.test(r.text) && /tony@example\.com/.test(r.text));
-  const sealed = (await env.DB.prepare("SELECT v FROM meta WHERE k = 'drive:token'").first()).v;
-  ok('the refresh token is kept in D1 sealed (AES-GCM), never in the clear', /^v1\./.test(sealed) && !sealed.includes('rt-secret-123') && (await DR.open(env, sealed)).refresh_token === 'rt-secret-123');
-  ok('...and nobody without DRIVE_KEY can open it', (await DR.open({ ...env, DRIVE_KEY: crypto.randomBytes(32).toString('base64') }, sealed)) === null);
-  r = await call(env, '/drive/health');
-  ok('health: connected, the account\'s email', r.body.connected && r.body.email === 'tony@example.com');
-
-  console.log('\nGoogle Drive: files');
-  G.reset();
-  r = await call(env, '/drive/f?path=ledger/2026-11.jsonl', { method: 'PUT', raw: true, body: '{"id":"s1"}\n' });
-  ok('a file lands under TradeHub/ledger/, folders made on the way', r.status === 200 && r.body.path === 'TradeHub/ledger/2026-11.jsonl' && !r.body.skipped && G.calls.filter((c) => c.startsWith('POST https://www.googleapis.com/drive/v3/files')).length === 2, JSON.stringify(r.body));
-  const fid = r.body.id;
-  ok('...the bytes are there', G.files.get(fid).body.toString() === '{"id":"s1"}\n');
-  G.reset();
-  r = await call(env, '/drive/f?path=ledger/2026-11.jsonl', { method: 'PUT', raw: true, body: '{"id":"s1"}\n' });
-  ok('the same content again: not uploaded (SHA-256 dedupe), no Drive call', r.body.skipped && G.calls.length === 0);
-  r = await call(env, '/drive/f?path=ledger/2026-11.jsonl', { method: 'PUT', raw: true, body: '{"id":"s1"}\n{"id":"s2"}\n' });
-  ok('new content at the same path: a new revision of the same file', !r.body.skipped && r.body.id === fid && G.files.get(fid).revisions === 2);
-  G.reset();
-  await call(env, '/drive/f?path=ledger/2026-10.jsonl', { method: 'PUT', raw: true, body: 'x' });
-  ok('a second file in a known folder: folders come from D1 (no lookup)', !G.calls.some((c) => /files$/.test(c) && c.startsWith('GET')));
-  ok('paths that climb or are odd are refused', (await call(env, '/drive/f?path=../x', { method: 'PUT', raw: true, body: 'x' })).status === 400 && (await call(env, '/drive/f?path=a/<b>', { method: 'PUT', raw: true, body: 'x' })).status === 400);
-  r = await call(env, '/drive/list?prefix=ledger/');
-  ok('list: from D1, newest name first', r.body.files.map((f) => f.path).join() === 'TradeHub/ledger/2026-11.jsonl,TradeHub/ledger/2026-10.jsonl');
-  r = await call(env, '/drive/f/' + fid);
-  ok('read a file back', r.status === 200 && r.text === '{"id":"s1"}\n{"id":"s2"}\n' && r.headers.get('x-path') === 'TradeHub/ledger/2026-11.jsonl');
-  DR.forget(); G.refreshes = 0;
-  r = await call(env, '/drive/f/' + fid);
-  ok('an expired access token is refreshed with the sealed refresh token', r.status === 200 && G.refreshes === 1);
-  r = await call(env, '/drive/f/' + fid, { method: 'DELETE' });
-  ok('delete: gone from Drive and from the list', r.status === 200 && !G.files.has(fid) && (await call(env, '/drive/list?prefix=ledger/')).body.files.length === 1);
-  ok('a file quant-api did not make cannot be read or deleted', (await call(env, '/drive/f/someoneelsesfile123', {})).status === 404 && (await call(env, '/drive/f/someoneelsesfile123', { method: 'DELETE' })).status === 404);
-  // Tony empties things in Drive by hand: a trashed folder and a trashed file are noticed, not written into.
-  r = await call(env, '/drive/f?path=backtests/a.json', { method: 'PUT', raw: true, body: '{"a":1}' });
-  const aId = r.body.id, btFolder = G.files.get(aId).parent;
-  G.files.get(btFolder).trashed = true; G.files.get(aId).trashed = true; DR.forgetSeen(); G.reset();
-  r = await call(env, '/drive/f?path=backtests/a.json', { method: 'PUT', raw: true, body: '{"a":1}' });
-  ok('a trashed file is uploaded afresh (not "skipped" into the trash), into a new folder', !r.body.skipped && r.body.id !== aId && G.files.get(r.body.id).parent !== btFolder && !G.files.get(G.files.get(r.body.id).parent).trashed);
-  const env0 = mkEnv(); env0.DRIVE_KEY = env.DRIVE_KEY;
-  await env0.DB.prepare("INSERT INTO meta (k, v, at) VALUES ('drive:token', ?, 1)").bind(sealed).run();
-  await call(env, '/drive/f?path=backup/d1-2026-11-13.json.gz', { method: 'PUT', raw: true, body: 'gz', type: 'application/gzip' });
-  r = await call(env0, '/drive/list?prefix=backup/&drive=1');
-  ok('a NEW database finds the backups in Drive by TradeHub\'s app tag', r.body.fromDrive && r.body.files.some((x) => /d1-2026-11-13\.json\.gz$/.test(x.path)), JSON.stringify(r.body));
-  r = await call(env0, '/drive/f/' + r.body.files[0].id);
-  ok('...and can read one (tagged as TradeHub\'s), so a restore by id works', r.status === 200 && r.text === 'gz', r.status + ' ' + r.text);
-  r = await call(env, '/drive/disconnect', { method: 'POST' });
-  ok('disconnect revokes the token and forgets it', r.status === 200 && G.revoked === 1 && !(await call(env, '/drive/health')).body.connected);
-  DR.forget();
-  ok('...then uploads say Drive is not connected (409)', (await call(env, '/drive/f?path=x/y.json', { method: 'PUT', raw: true, body: '{}' })).status === 409);
-  ok('without the secrets connect says what is missing', (await call({ ...env, GOOGLE_CLIENT_ID: '' }, '/drive/connect', { method: 'POST' })).status === 503);
+  console.log('\nThe file archive');
+  const zlib = require('zlib');
+  r = await call(env, '/files/health');
+  ok('health: set up, empty', r.status === 200 && r.body.configured && r.body.files === 0 && r.body.last === null);
+  ok('a key quant-api does not accept is refused (another profile\'s)', (await call(env, '/files/health', { key: OTHER })).status === 403 && (await call(env, '/files/list', { key: OTHER })).status === 403);
+  ok('no ARCHIVE binding: health says not set up, a write says why (503)', !(await call({ ...env, ARCHIVE: undefined }, '/files/health')).body.configured && (await call({ ...env, ARCHIVE: undefined }, '/files/f?path=a/b.json', { method: 'PUT', raw: true, body: '{}' })).status === 503);
+  r = await call(env, '/files/f?path=ledger/2026-11.jsonl', { method: 'PUT', raw: true, body: '{"id":"s1"}\n' });
+  ok('a file is stored at its path', r.status === 200 && r.body.path === 'ledger/2026-11.jsonl' && !r.body.skipped && /^f[0-9a-f]{20}$/.test(r.body.id), JSON.stringify(r.body));
+  const fid = r.body.id, aw0 = env.ARCHIVE.writes;
+  r = await call(env, '/files/f?path=TradeHub/ledger/2026-11.jsonl', { method: 'PUT', raw: true, body: '{"id":"s1"}\n' });
+  ok('the same content again (an old TradeHub/ prefix dropped): skipped, nothing written', r.body.skipped && r.body.id === fid && env.ARCHIVE.writes === aw0);
+  r = await call(env, '/files/f?path=ledger/2026-11.jsonl', { method: 'PUT', raw: true, body: '{"id":"s1"}\n{"id":"s2"}\n' });
+  ok('new content at the same path: same id, the old chunks removed', !r.body.skipped && r.body.id === fid && (await env.ARCHIVE.prepare('SELECT COUNT(*) AS n FROM chunks').first()).n === 1);
+  r = await call(env, '/files/f/' + fid);
+  ok('read it back', r.status === 200 && r.text === '{"id":"s1"}\n{"id":"s2"}\n' && r.headers.get('x-path') === 'ledger/2026-11.jsonl' && !r.headers.get('x-encoding'));
+  // Gzipped text from the runner: kept as sent, marked, handed back marked.
+  const gz = zlib.gzipSync(Buffer.from('{"a":1}\n'.repeat(500)));
+  r = await call(env, '/files/f?path=history/2026-10.jsonl', { method: 'PUT', raw: true, body: gz, type: 'application/x-ndjson', headers: { 'content-encoding': 'gzip' } });
+  const gid = r.body.id;
+  r = await call(env, '/files/f/' + gid, { bytes: true });
+  ok('gzipped text: stored as sent (small), x-encoding: gzip on the way out', r.headers.get('x-encoding') === 'gzip' && zlib.gunzipSync(r.bytes).toString().length === 4000 && r.bytes.length < 200);
+  // A file bigger than a chunk (1 MB) is split and joined again.
+  const big = crypto.randomBytes(FL.CHUNK * 2 + 123);
+  r = await call(env, '/files/f?path=backup/d1-2026-11-13.json.gz', { method: 'PUT', raw: true, body: big, type: 'application/gzip' });
+  const bid = r.body.id;
+  ok('a 2 MB file: three chunks', (await env.ARCHIVE.prepare('SELECT COUNT(*) AS n FROM chunks WHERE sha = ?').bind(r.body.sha).first()).n === 3);
+  r = await call(env, '/files/f/' + bid, { bytes: true });
+  ok('...joined back byte for byte', Buffer.compare(r.bytes, big) === 0);
+  await call(env, '/files/f?path=backup/copy.json.gz', { method: 'PUT', raw: true, body: big, type: 'application/gzip' });
+  ok('the same content under a second path is kept once', (await env.ARCHIVE.prepare('SELECT COUNT(*) AS n FROM chunks').first()).n === 5);
+  ok('paths that climb or are odd are refused', (await call(env, '/files/f?path=../x', { method: 'PUT', raw: true, body: 'x' })).status === 400 && (await call(env, '/files/f?path=a/<b>', { method: 'PUT', raw: true, body: 'x' })).status === 400);
+  r = await call(env, '/files/list?prefix=backup/');
+  ok('list: by prefix, newest name first', r.body.files.map((f) => f.path).join() === 'backup/d1-2026-11-13.json.gz,backup/copy.json.gz');
+  r = await call(env, '/files/health');
+  ok('health: count, bytes, and the newest backup', r.body.files === 4 && r.body.last.path === 'backup/d1-2026-11-13.json.gz' && r.body.stored > FL.CHUNK * 2);
+  r = await call(env, '/files/f/' + bid, { method: 'DELETE' });
+  ok('delete one of two paths: its chunks stay (the other names them)', r.status === 200 && (await env.ARCHIVE.prepare('SELECT COUNT(*) AS n FROM chunks').first()).n === 5);
+  await call(env, '/files/f/' + (await call(env, '/files/list?prefix=backup/')).body.files[0].id, { method: 'DELETE' });
+  ok('...delete the last: the chunks go too', (await env.ARCHIVE.prepare('SELECT COUNT(*) AS n FROM chunks').first()).n === 2);
+  ok('an unknown id: 404', (await call(env, '/files/f/fnosuchfile12345', {})).status === 404 && (await call(env, '/files/f/fnosuchfile12345', { method: 'DELETE' })).status === 404);
+  ok('its own database: the main one has no chunks table', !(await env.DB.prepare("SELECT name FROM sqlite_master WHERE name = 'chunks'").first()));
 
   console.log('\nMemory cards');
   env = mkEnv();
