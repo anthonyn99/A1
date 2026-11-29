@@ -34,18 +34,15 @@ const DESK_W = 1280 + 224;
   await size(DESK_W, 900);
   await boot({ quant: true });
   await tab('prompt');
-  ok('six sub-tabs: Watchlists, Prompts, Quant, Neo Quant, Neo Cortex, Alerts (Rules went in TR7, Neo Cortex came in N6)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Prompts|Quant|Neo Quant|Neo Cortex|Alerts'`, 10000),
+  ok('four sub-tabs: Watchlists, Prompts, Quant, Alerts (Rules went in TR7; Neo Quant and Neo Cortex moved to their own tabs 2026-11-29)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Prompts|Quant|Alerts'`, 10000),
     await js(`return [...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|');`));
   ok('...Watchlists first, only its section shown', (await shown()) === 'watchlists', await shown());
-  for (const [id, want] of [['prompts', 'prompts'], ['quant', 'quant'], ['neo', 'neo'], ['cortex', 'cortex'], ['alerts', 'alerts']]) {
+  for (const [id, want] of [['prompts', 'prompts'], ['quant', 'quant'], ['alerts', 'alerts']]) {
     await js(`document.querySelector('[data-ctl-sub="${id}"]').click(); 1`); await sleep(250);
     ok(`"${id}" shows only its section, its tab pressed`, (await shown()) === want && await js(`return document.querySelector('[data-ctl-sub="${id}"]').getAttribute('aria-selected') === 'true';`), await shown());
   }
   await js(`document.querySelector('[data-ctl-sub="quant"]').click(); 1`); await sleep(900); await shot('control-quant-1280');
   ok('Quant: the switch and the data status together', await js(`var p=document.querySelector('[data-ctl-pane="quant"]'); return !!p.querySelector('.ctl-quant') && !!p.querySelector('.ctl-status');`));
-  await js(`document.querySelector('[data-ctl-sub="neo"]').click(); 1`); await sleep(300);
-  await sleep(900); await shot('control-neo-1280');
-  ok('Neo Quant: voice and memory side by side on a wide screen', await js(`var p=document.querySelector('[data-ctl-pane="neo"]'), v=p.querySelector('.ctl-voice').getBoundingClientRect(), m=p.querySelector('.ctl-memory').getBoundingClientRect(); return Math.abs(v.top - m.top) < 2 && m.left > v.right;`));
   await js(`document.querySelector('[data-ctl-sub="alerts"]').click(); 1`); await sleep(300);
   // 2026-11-27: masonry columns (no hole beside a tall section): two columns, and sections in both.
   ok('Alerts: its sections in two masonry columns on a wide screen', await js(`var c=document.querySelector('[data-ctl-pane="alerts"] .tal-card'); var xs=[...c.querySelectorAll(':scope>.tal-sec')].map(function(s){return Math.round(s.getBoundingClientRect().left);}); return getComputedStyle(c).columnCount === '2' && new Set(xs).size === 2;`), await js(`var c=document.querySelector('[data-ctl-pane="alerts"] .tal-card'); return getComputedStyle(c).columnCount;`));
@@ -54,10 +51,12 @@ const DESK_W = 1280 + 224;
   await boot({ keep: true }); await tab('prompt');
   ok('the last sub-tab is remembered after a reload', await until(`document.querySelector('[data-ctl-sub="alerts"]') && document.querySelector('[data-ctl-sub="alerts"]').getAttribute('aria-selected') === 'true'`, 10000) && (await shown()) === 'alerts', await shown());
   await tab('market'); await sleep(500);
-  await js(`window.tbControlShow('cortex'); 1`); await tab('prompt');
-  ok('tbControlShow (the bell, Neo Quant) opens a section from another tab', await until(`(function(){ var b=document.querySelector('[data-ctl-sub="cortex"]'); return b && b.getAttribute('aria-selected') === 'true'; })()`, 8000));
-  const said = JSON.parse(await js(`var R=(await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await R.get('control').actions.section.run({ name: 'neo' }));`));
-  ok('Neo Quant: "open Control\'s voice settings" (control.section neo)', await until(`document.querySelector('[data-ctl-sub="neo"]').getAttribute('aria-selected') === 'true'`, 5000) && /neo/.test(said.shown || ''), JSON.stringify(said));
+  await js(`window.tbControlShow('quant'); 1`); await tab('prompt');
+  ok('tbControlShow (the bell, Neo Quant) opens a section from another tab', await until(`(function(){ var b=document.querySelector('[data-ctl-sub="quant"]'); return b && b.getAttribute('aria-selected') === 'true'; })()`, 8000));
+  const said = JSON.parse(await js(`var R=(await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await R.get('control').actions.section.run({ name: 'alerts' }));`));
+  ok('Neo Quant: "open Control\'s alerts" (control.section alerts)', await until(`document.querySelector('[data-ctl-sub="alerts"]').getAttribute('aria-selected') === 'true'`, 5000) && /alerts/.test(said.shown || ''), JSON.stringify(said));
+  await js(`window.tbControlShow('cortex'); 1`); await sleep(300);
+  ok('an old link to Control ▸ Neo Cortex or Neo Quant opens nothing (those sections moved)', !(await js(`return !!document.querySelector('[data-ctl-sub="cortex"]') || !!document.querySelector('[data-ctl-sub="neo"]');`)));
   await js(`document.querySelector('[data-ctl-sub="watchlists"]').click(); 1`); await sleep(400);
   ok('no stray "null" in Watchlists (a missing child used to print as text)', await js(`return !/\\bnull\\b/.test(document.querySelector('[data-ctl-pane="watchlists"]').innerText);`));
 
