@@ -94,6 +94,13 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
   ok('only Alpaca paper and data hosts, never a live trading host', hosts.every((h) => ['https://paper-api.alpaca.markets', 'https://data.alpaca.markets'].includes(h)) && !/api\.alpaca\.markets(?!\.)/.test(src.replace(/paper-api\.alpaca|data\.alpaca/g, '')), hosts.join(' '));
   ok('the public Worker API has no submit-order route', (await call(W, e, 'POST', '/v2/orders', {})).status >= 400);
 
+  console.log('\nCron weekdays (Cloudflare counts 1 = Sunday: "1-5" skipped every Friday until 2026-11-30)');
+  const root = path.join(__dirname, '..');
+  const tomls = ['workers', 'workers2', 'workers3'].flatMap((d) => fs.existsSync(path.join(root, d)) ? fs.readdirSync(path.join(root, d)).map((w) => path.join(root, d, w, 'wrangler.toml')).filter((f) => fs.existsSync(f)) : []);
+  const numbered = tomls.flatMap((f) => (fs.readFileSync(f, 'utf8').match(/^\s*crons\s*=.*$/gm) || []).flatMap((line) => [...line.matchAll(/"([^"]+)"/g)].map((m) => m[1]))
+    .filter((c) => { const dow = c.trim().split(/\s+/)[4]; return dow && /\d/.test(dow); }).map((c) => path.basename(path.dirname(f)) + ': ' + c));
+  ok('no worker cron names a weekday by number (use MON-FRI)', tomls.length > 3 && numbered.length === 0, numbered.join('; '));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
