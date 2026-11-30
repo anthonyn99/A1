@@ -237,3 +237,11 @@ test('outbox review: shadow verdict stages read right, Tony\'s settings saves st
   assert.equal(seen.length, 2);   // each run once
   assert.equal(conn.prepare('SELECT brief_day FROM bot_outbox').get().brief_day, MON);   // past the broken row of the 27th
 });
+
+test('outbox: a failed run from an earlier day (closed late) makes no push; today\'s failure still does', async () => {
+  const { runItem } = await import('../workers3/quant-bot/lib/outbox.js');
+  const old = { id: 'run-2026-11-27-postclose-x', session: 'postclose', day: '2026-11-27', outcome: 'failed', summary: 'Strategist did not finish', ended: 1 };
+  assert.equal(runItem(old, MON), null);
+  assert.equal(runItem({ ...old, day: MON }, MON).title, 'Neo Cortex: strategist did not run');
+  assert.equal(runItem({ ...old, outcome: 'ok', results: '[]' }, MON).title, 'Neo Cortex research ready');
+});
