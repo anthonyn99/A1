@@ -59,7 +59,7 @@ function fakeBot() {
         await c.send('Page.navigate', { url: PAGE + '#alert=cortex:' + route });
         await until("document.querySelector('.tb-navtab')", 20000);
         ok(`#alert=cortex:${route} lands on Neo Cortex`, await until(onCortex, 12000), await where());
-        ok(card === 'lab' ? '...and Claude's research opens (the Lab card is not on the tab by default)' : `...on its card (${card})`, await until(flashed(card), 6000), await where());
+        ok(card === 'lab' ? '...and the research opens (the Lab card is not on the tab by default)' : `...on its card (${card})`, await until(flashed(card), 6000), await where());
         await closeDrawer();
       }
       console.log(`${w}: TradeHub already open on Portfolio (the service worker posts the link)`);
@@ -69,8 +69,7 @@ function fakeBot() {
       ok('an open page goes to Neo Cortex and opens the research', await until(onCortex + ' && ' + flashed('lab'), 12000), await where());
       await closeDrawer();
     }
-    console.log('
-390: Display Mode on (it hides Neo Cortex): the tap asks first');
+    console.log('\n390: Display Mode on (it hides Neo Cortex): the tap asks first');
     await size(390, 860);
     await boot({ quant: true, ls: { tradehub_display_mode: '1' } });
     await c.send('Page.navigate', { url: PAGE + '#alert=cortex:lab' });
