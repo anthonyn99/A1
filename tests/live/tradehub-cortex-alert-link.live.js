@@ -74,12 +74,12 @@ function fakeBot() {
     await boot({ quant: true, ls: { tradehub_display_mode: '1' } });
     await c.send('Page.navigate', { url: PAGE + '#alert=cortex:lab' });
     await until("document.querySelector('.tb-navtab')", 20000);
-    ok('an in-page question, not a silent jump to Portfolio', await until(`!!document.getElementById('uim-overlay') && document.getElementById('uim-overlay').offsetParent !== null && /Display Mode/.test(document.getElementById('uim-overlay').innerText) && /Show Neo Cortex/i.test(document.getElementById('uim-ok').innerText)`, 12000), await where());
+    ok('an in-page question, not a silent jump to Portfolio', await until(`!!document.getElementById('uim-overlay') && getComputedStyle(document.getElementById('uim-overlay')).display !== 'none' && document.getElementById('uim-overlay').getBoundingClientRect().width > 0 && /Display Mode/.test(document.getElementById('uim-overlay').innerText) && /Show Neo Cortex/i.test(document.getElementById('uim-ok').innerText)`, 12000), await where());
     await js(`document.getElementById('uim-cancel').click(); return 1;`); await sleep(600);
     ok('Cancel keeps Display Mode on and stays off Neo Cortex', await js(`return document.documentElement.classList.contains('tb-privacy') && !(${onCortex});`), await where());
     await c.send('Page.navigate', { url: 'about:blank' }); await sleep(200);
     await c.send('Page.navigate', { url: PAGE + '#alert=cortex:lab' });
-    await until("document.getElementById('uim-ok') && document.getElementById('uim-overlay').offsetParent !== null", 15000);
+    await until("document.getElementById('uim-ok') && getComputedStyle(document.getElementById('uim-overlay')).display !== 'none' && document.getElementById('uim-overlay').getBoundingClientRect().width > 0", 15000);
     await js(`document.getElementById('uim-ok').click(); return 1;`);
     ok('Show Neo Cortex turns Display Mode off and opens the research', await until(`!document.documentElement.classList.contains('tb-privacy') && localStorage.getItem('tradehub_display_mode') === '0' && ${onCortex} && ${flashed('lab')}`, 12000), await where());
     ok('no page errors', errs.length === 0, errs.join(' | '));
