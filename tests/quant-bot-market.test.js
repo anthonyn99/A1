@@ -79,3 +79,9 @@ test('caches compact bars, requests only the increment and excludes premarket an
   assert.deepEqual(later.AMD.map((b) => b[0]), [at('09:30'), at('09:35')]);
   assert.equal(isFresh(objects(later.AMD).at(-1), '5m', at('09:45'), session), false);
 });
+
+test('refuses a redirect from Alpaca instead of following it', async () => {
+  const { paperBroker } = await alpaca;
+  const client = paperBroker(keys, async () => new Response(null, { status: 302, headers: { location: 'https://example.com/' } }));
+  await assert.rejects(client.account(), /Alpaca 302: unexpected redirect/);
+});
