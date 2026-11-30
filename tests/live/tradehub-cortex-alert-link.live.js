@@ -44,7 +44,10 @@ function fakeBot() {
   const { js, until, size, boot } = driver(c);
   const where = () => js(`var a=[...document.querySelectorAll('.tb-navtab.active')].find(function(b){return b.offsetParent;}); var t=document.querySelector('[data-cortex-tab]'); return (a ? a.getAttribute('data-navid') : '?') + ' | cortex tab shown: ' + !!(t && t.offsetParent) + ' | hash: ' + location.hash;`);
   const onCortex = `!!document.querySelector('[data-cortex-tab]') && !!document.querySelector('[data-cortex-tab]').offsetParent`;
-  const flashed = (id) => `!!document.querySelector('[data-cortex-tab] [data-ncx-card="${id}"]')`;
+  const flashed = (id) => id === 'lab'
+    ? `!!document.querySelector('[data-ncx-lab-drawer] [data-ncx-run]') && /RS momentum swing/.test(document.querySelector('[data-ncx-lab-drawer]').innerText)`
+    : `!!document.querySelector('[data-cortex-tab] [data-ncx-card="${id}"]')`;
+  const closeDrawer = () => js(`var b=document.querySelector('[data-ncx-drawer] [data-ncx="close"]'); if(b) b.click(); return 1;`);
 
   try {
     for (const w of [390, 1280]) {
@@ -56,14 +59,30 @@ function fakeBot() {
         await c.send('Page.navigate', { url: PAGE + '#alert=cortex:' + route });
         await until("document.querySelector('.tb-navtab')", 20000);
         ok(`#alert=cortex:${route} lands on Neo Cortex`, await until(onCortex, 12000), await where());
-        ok(`...on its card (${card})`, await until(flashed(card), 6000), await where());
+        ok(card === 'lab' ? '...and Claude's research opens (the Lab card is not on the tab by default)' : `...on its card (${card})`, await until(flashed(card), 6000), await where());
+        await closeDrawer();
       }
       console.log(`${w}: TradeHub already open on Portfolio (the service worker posts the link)`);
       await c.send('Page.navigate', { url: PAGE }); await until("document.querySelector('.tb-navtab')", 20000); await sleep(800);
       await js(`var t=[...document.querySelectorAll('.tb-navtab[data-navid="portfolio"]')].find(function(b){return b.offsetParent;}); if(t) t.click(); return 1;`); await sleep(400);
       await js(`location.hash='alert=cortex:lab'; return 1;`);
-      ok('an open page goes to Neo Cortex ▸ Lab', await until(onCortex + ' && ' + flashed('lab'), 12000), await where());
+      ok('an open page goes to Neo Cortex and opens the research', await until(onCortex + ' && ' + flashed('lab'), 12000), await where());
+      await closeDrawer();
     }
+    console.log('
+390: Display Mode on (it hides Neo Cortex): the tap asks first');
+    await size(390, 860);
+    await boot({ quant: true, ls: { tradehub_display_mode: '1' } });
+    await c.send('Page.navigate', { url: PAGE + '#alert=cortex:lab' });
+    await until("document.querySelector('.tb-navtab')", 20000);
+    ok('an in-page question, not a silent jump to Portfolio', await until(`!!document.getElementById('uim-overlay') && document.getElementById('uim-overlay').offsetParent !== null && /Display Mode/.test(document.getElementById('uim-overlay').innerText) && /Show Neo Cortex/i.test(document.getElementById('uim-ok').innerText)`, 12000), await where());
+    await js(`document.getElementById('uim-cancel').click(); return 1;`); await sleep(600);
+    ok('Cancel keeps Display Mode on and stays off Neo Cortex', await js(`return document.documentElement.classList.contains('tb-privacy') && !(${onCortex});`), await where());
+    await c.send('Page.navigate', { url: 'about:blank' }); await sleep(200);
+    await c.send('Page.navigate', { url: PAGE + '#alert=cortex:lab' });
+    await until("document.getElementById('uim-ok') && document.getElementById('uim-overlay').offsetParent !== null", 15000);
+    await js(`document.getElementById('uim-ok').click(); return 1;`);
+    ok('Show Neo Cortex turns Display Mode off and opens the research', await until(`!document.documentElement.classList.contains('tb-privacy') && localStorage.getItem('tradehub_display_mode') === '0' && ${onCortex} && ${flashed('lab')}`, 12000), await where());
     ok('no page errors', errs.length === 0, errs.join(' | '));
   } catch (e) { fail++; console.log('  FAIL threw: ' + (e.stack || e)); }
   console.log(`\n${pass} passed, ${fail} failed`);
