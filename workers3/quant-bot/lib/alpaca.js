@@ -19,8 +19,10 @@ export function paperBroker(env, fetchFn = fetch) {
     'content-type': 'application/json',
   };
   async function send(base, path, { method = 'GET', body: input } = {}) {
-    const response = await fetchFn(base + path, { method, headers, redirect: 'error', signal: AbortSignal.timeout(8000),
+    const response = await fetchFn(base + path, { method, headers, redirect: 'manual', signal: AbortSignal.timeout(8000),
       ...(input ? { body: JSON.stringify(input) } : {}) });
+    // Workers rejects redirect:'error' (needs a compat flag), so refuse any redirect here instead.
+    if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) throw new AlpacaError(response.status, 'unexpected redirect');
     if (response.status === 204) return [];
     const body = await response.json().catch(() => null);
     if (!response.ok) throw new AlpacaError(response.status, typeof body?.message === 'string' ? body.message.slice(0, 180) : '');

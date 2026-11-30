@@ -21,7 +21,7 @@ test('sends paper account reads only to the paper host and bars only to data', a
     const url = new URL(str);
     requests.push(url);
     assert.equal(opts.headers['APCA-API-KEY-ID'], keys.BOT_ALPACA_KEY);
-    assert.equal(opts.redirect, 'error');
+    assert.equal(opts.redirect, 'manual');
     if (url.origin === ALPACA_PAPER) return Response.json({});
     assert.equal(url.origin, ALPACA_DATA);
     assert.equal(url.searchParams.get('feed'), 'iex');
