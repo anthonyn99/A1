@@ -122,6 +122,17 @@ export function mergeRun(body, run) {
   return { ...body, claude: false, commentary: `Strategist did not run (${why}). ${body.headline} Approved strategies keep their current settings tomorrow.` };
 }
 
+/** A brief made from the template at 17:15 (no post-close run yet) takes in a run that finished later (the PC opened
+ *  late: Tony 2026-11-30), once, when it is read. The "Brief ready" push already went out and is not sent again. */
+export async function withLateRun(db, day, body) {
+  if (!body || !body.ready || body.claude) return body;
+  const run = await db.prepare("SELECT model, outcome, summary, results, ended FROM lab_runs WHERE day = ? AND session = 'postclose' AND ended IS NOT NULL AND outcome NOT IN ('running', 'failed') ORDER BY ended DESC LIMIT 1").bind(day).first();
+  if (!run || !run.summary) return body;
+  const next = { ...mergeRun(body, run), late: true };
+  await db.prepare('UPDATE bot_briefs SET body = ? WHERE day = ?').bind(JSON.stringify(next), day).run();
+  return next;
+}
+
 /** Is `day` the last trading day of its week? */
 export function lastOfWeek(day) {
   const [y, m, d] = day.split('-').map(Number), wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
