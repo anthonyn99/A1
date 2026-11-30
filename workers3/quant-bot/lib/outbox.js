@@ -36,7 +36,9 @@ export function eventItem(e) {
 }
 
 /** An ended lab run → "research ready" (or "did not run"). */
-export function runItem(r) {
+export function runItem(r, today = null) {
+  // A failed run closed late (a dead run from an earlier day, found the next time the PC ticks) is history, not news.
+  if (r.outcome === 'failed' && today && r.day && r.day < today) return null;
   let res = [];
   try { res = JSON.parse(r.results || '[]'); } catch (e) {}
   const passed = res.filter((x) => x.pass).length, refused = res.filter((x) => x.pass === false).length, retired = res.filter((x) => x.retire).length;
@@ -77,7 +79,7 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
   // ids already sent, so a late or retried post is still announced once.
   const [evs, runs, briefs] = await Promise.all([
     db.prepare('SELECT id, event_key, ts, kind, symbol, side, qty, price, strategy, why FROM bot_events WHERE id > ? ORDER BY id LIMIT ?').bind(cur.event_id, READ_MAX).all(),
-    db.prepare("SELECT id, session, outcome, summary, results, ended FROM lab_runs WHERE ended > ? AND outcome != 'running' ORDER BY ended LIMIT 30").bind(cur.run_end - RUN_LOOKBACK).all(),
+    db.prepare("SELECT id, session, day, outcome, summary, results, ended FROM lab_runs WHERE ended > ? AND outcome != 'running' ORDER BY ended LIMIT 30").bind(cur.run_end - RUN_LOOKBACK).all(),
     db.prepare('SELECT day, body FROM bot_briefs WHERE day > ? ORDER BY day LIMIT 5').bind(cur.brief_day).all(),
   ]);
   // An unreadable brief row is skipped (and passed), never left to stop every later alert.
@@ -92,7 +94,7 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
     runs_sent: [...runRows.map((r) => r.id), ...sentRuns].slice(0, 40),
   };
   // Never cut: at most READ_MAX events + 30 runs + 5 briefs (quant-api takes ITEMS_MAX 250 and folds a burst of trades).
-  const items = [...evRows.map(eventItem), ...runRows.map(runItem), ...ready.map(briefItem)].filter(Boolean);
+  const items = [...evRows.map(eventItem), ...runRows.map((r) => runItem(r, nyClock(at).date)), ...ready.map(briefItem)].filter(Boolean);
   if (next.event_id === cur.event_id && !runRows.length && next.brief_day === cur.brief_day) return { sent: 0, items: 0 };
   if (!items.length) { await save(next); return { sent: 0, items: 0 }; }
   if (!env.CORTEX_SECRET) { await save(next); return { skipped: 'CORTEX_SECRET is not set on quant-bot', items: items.length }; }
