@@ -5,7 +5,7 @@
 // Run: node tests/live/tradehub-cortex-alert-link.live.js   (own CDP_PORT)
 'use strict';
 const { connect, sleep } = require('./cdp.js');
-const { quantApi, driver, PAGE_SETUP, KEY, URL } = require('./quant-mock.js');
+const { quantApi, driver, PAGE_SETUP, KEY, URL: PAGE } = require('./quant-mock.js');
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => {
@@ -53,13 +53,13 @@ function fakeBot() {
       await boot({ quant: true });
       for (const [route, card] of [['lab', 'lab'], ['brief:2026-11-30', 'brief'], ['strategies', 'strategies']]) {
         await c.send('Page.navigate', { url: 'about:blank' }); await sleep(200);
-        await c.send('Page.navigate', { url: URL + '#alert=cortex:' + route });
+        await c.send('Page.navigate', { url: PAGE + '#alert=cortex:' + route });
         await until("document.querySelector('.tb-navtab')", 20000);
         ok(`#alert=cortex:${route} lands on Neo Cortex`, await until(onCortex, 12000), await where());
         ok(`...on its card (${card})`, await until(flashed(card), 6000), await where());
       }
       console.log(`${w}: TradeHub already open on Portfolio (the service worker posts the link)`);
-      await c.send('Page.navigate', { url: URL }); await until("document.querySelector('.tb-navtab')", 20000); await sleep(800);
+      await c.send('Page.navigate', { url: PAGE }); await until("document.querySelector('.tb-navtab')", 20000); await sleep(800);
       await js(`var t=[...document.querySelectorAll('.tb-navtab[data-navid="portfolio"]')].find(function(b){return b.offsetParent;}); if(t) t.click(); return 1;`); await sleep(400);
       await js(`location.hash='alert=cortex:lab'; return 1;`);
       ok('an open page goes to Neo Cortex ▸ Lab', await until(onCortex + ' && ' + flashed('lab'), 12000), await where());
