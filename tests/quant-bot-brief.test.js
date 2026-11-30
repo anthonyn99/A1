@@ -245,3 +245,19 @@ test('outbox: a failed run from an earlier day (closed late) makes no push; toda
   assert.equal(runItem({ ...old, day: MON }, MON).title, 'Neo Cortex: strategist did not run');
   assert.equal(runItem({ ...old, outcome: 'ok', results: '[]' }, MON).title, 'Neo Cortex research ready');
 });
+
+test('a post-close run that finishes after the 17:15 template (the PC opened late) fills the brief when it is read', async (t) => {
+  const { briefTick } = await brief;
+  const { conn, env, request } = await fixture(t);
+  setMode(conn, 'shadow');
+  assert.equal(await briefTick(env, ny(TUE, '17:15'), { broker: spyBroker(600, 600, TUE) }), 'ready');
+  assert.equal(read(conn, TUE).claude, false);
+  assert.equal((await request('/brief/' + TUE)).brief.claude, false);   // nothing later yet: the template stays
+  conn.prepare("INSERT INTO lab_runs (id, session, day, model, started, ended, outcome, summary, results) VALUES (?,?,?,?,?,?,?,?,?)")
+    .run('late', 'postclose', TUE, 'claude_code/sonnet', ny(TUE, '20:40'), ny(TUE, '20:48'), 'ok', 'Late but here: two swings pass.', JSON.stringify([{ id: 'swing-a', name: 'Swing A', pass: true }]));
+  const b = (await request('/brief/' + TUE)).brief;
+  assert.equal(b.claude, true); assert.equal(b.late, true);
+  assert.equal(b.commentary, 'Late but here: two swings pass.');
+  assert.deepEqual(b.lineup, [{ id: 'swing-a', name: 'Swing A' }]);
+  assert.equal(read(conn, TUE).claude, true);   // stored once, so the next read is plain
+});
