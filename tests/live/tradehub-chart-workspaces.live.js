@@ -26,10 +26,18 @@ const q = (value) => JSON.stringify(value);
   const quoted = (id) => `[data-card="${id}"]`;
   const palette = async (id, color) => {
     await click(quoted(id) + ' [data-cw-link]');
-    await check('group menu opens', 'document.querySelector(".cw-group-menu")');
+    await check('Eight named pastel swatches show their actual hex values', `
+      document.querySelectorAll('.cw-swatch').length === 8 &&
+      document.querySelector('[data-cw-color=blue] .cw-hex')?.textContent === '#A8CAFF' &&
+      getComputedStyle(document.querySelector('[data-cw-color=blue] .cw-swatch')).backgroundColor === 'rgb(168, 202, 255)' &&
+      parseFloat(getComputedStyle(document.querySelector('.cw-group-menu')).paddingTop) >= 14`);
+    if (id !== 'chart' && color === 'blue') await shot('workspace-group');
     await click(color ? '[data-cw-color="' + color + '"]' : '.cw-none');
   };
   const run = (action, data) => js(`return import('./TradeHub/neo/actions.js').then(r => r.createActions().run(${q(action)}, ${q(data)}));`);
+  const say = (text, mode = 'text', wait = true) => js(`const session = (await import('./TradeHub/neo/app.js')).getNeoApp().session;
+    const result = session.say(${q(text)}, {mode: ${q(mode)}});
+    return ${wait ? 'await result' : 'true'};`);
   const add = async (workspace, card, symbol) => {
     const result = await run('workspaces.addCard', { workspace, card, ...(symbol ? { symbol } : {}) });
     assert(result.ok, JSON.stringify(result));
@@ -59,6 +67,16 @@ const q = (value) => JSON.stringify(value);
       await js(`document.querySelector('[data-cw-tab="${id}"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return true;`);
       await check('Double-click starts rename', 'document.querySelector("[data-cw-name]")?.value === "Morning Grid"');
       await rename('Intraday');
+      await js(`document.querySelector('[data-cw-tab="${id}"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        document.querySelector('[data-cw-name]').value = 'Do not save'; return true;`);
+      await click('.cw-pane');
+      await check('An outside click cancels the draft and keeps the saved name', `!document.querySelector('[data-cw-name]') && document.querySelector('[data-cw-tab="${id}"]').textContent === 'Intraday'`);
+      await check('The selected subtab has solid purple fill', `(() => {
+        const el = document.querySelector('[data-cw-tab="${id}"]'), style = getComputedStyle(el);
+        const probe = document.createElement('span'); probe.style.color = 'var(--ac)'; el.append(probe);
+        const purple = getComputedStyle(probe).color; probe.remove();
+        return style.backgroundColor === purple && style.backgroundImage === 'none';
+      })()`);
       await click('[data-cw-add]');
       await check('Card picker opens to Charts', "document.querySelector('[data-cpk-add=\"charts:chart\"]')");
       await click('[data-cpk-add="charts:chart"]');
@@ -88,7 +106,6 @@ const q = (value) => JSON.stringify(value);
       assert(changed.ok, JSON.stringify(changed));
       await check('Neo replaces a chart ticker and linked cards follow', `${hasTicker(a, 'META')} && ${hasTicker(level, 'META')} && ${hasTicker(stats, 'META')}`);
       if (width === 1280) {
-        const say = (text, mode) => js(`return import('./TradeHub/neo/app.js').then(m => m.getNeoApp().session.say(${q(text)}, {mode: ${q(mode)}}));`);
         market.state.ai.plan.push({ text: 'DO: workspaces.ticker card=META symbol=MU workspace=Intraday kind=chart' });
         await say('Replace META with MU on the linked chart in Intraday', 'text');
         await check('Neo typed command reaches the right chart and its linked cards', hasTicker(a, 'MU'));
@@ -115,8 +132,10 @@ const q = (value) => JSON.stringify(value);
       if (width === 1280) {
         const made = await run('workspaces.create', { name: 'Twelve' });
         assert(made.ok, JSON.stringify(made));
-        const twelve = [];
-        for (const symbol of ['AMD','NVDA','MU','TSLA','META','PLTR','AAPL','MSFT','QQQ','SPY','AVGO','GOOG']) twelve.push(await add('Twelve','Chart',symbol));
+        const aiCalls = market.posted.ai?.length || 0;
+        await say('Add charts for AMD, NVDA, MU, TSLA, META, PLTR, AAPL, MSFT, QQQ, SPY, AVGO, and GOOG to this subtab');
+        await check('Neo adds a twelve-ticker list to the active subtab', `${ws}.querySelectorAll('[data-home-card=chart]').length === 12`);
+        const twelve = await js(`return [...${ws}.querySelectorAll('[data-home-card=chart]')].map(el => el.dataset.card);`);
         await check('Twelve chart modules fit in four columns at desktop width', `
           (() => { const grid = [...${ws}.querySelectorAll('[data-card]')]; return grid.length === 12 &&
           new Set(grid.slice(0,4).map(c => Math.round(c.getBoundingClientRect().top))).size === 1 &&
@@ -130,7 +149,38 @@ const q = (value) => JSON.stringify(value);
           ${node(twelve[0])}.querySelector('[data-ch-px]')?.textContent === '123.45' &&
           ${node(twelve[1])}.querySelector('[data-ch-px]')?.textContent === '456.78'`);
         await check('The chart grid shares one Alpaca connection in this window', "__ws.state.sockets.filter(s => s.alpaca && s.readyState === 1).length === 1");
+        await check('Compact cards show a single ticker header and separate OHLC row', `
+          (() => { const card = ${node(twelve[0])}, stage = card.querySelector('.ch-stage').getBoundingClientRect();
+          const metrics = card.querySelector('.cw-chart-metrics .ch-read').getBoundingClientRect(), range = card.querySelector('[data-cw-range]');
+          return card.querySelector('.ch-bottom [data-ch-ind]') && !!card.querySelector('.cw-chart-caption [data-ch-sym]') && metrics.bottom <= stage.top + 1 &&
+            stage.height >= card.clientHeight * .60 && range.offsetParent && !card.querySelector('.ch-bottom .ch-seg').offsetParent; })()`);
         await shot('workspaces-twelve');
+        await click(quoted(twelve[0]) + ' [data-ch-ind]');
+        await check('Compact indicator menu opens above the footer and within the card', `
+          (() => { const card = ${node(twelve[0])}, menu = card.querySelector('[data-ch-indmenu]');
+          const m = menu.getBoundingClientRect(), c = card.getBoundingClientRect(), footer = card.querySelector('.ch-bottom').getBoundingClientRect();
+          return !menu.hidden && m.width <= c.width && m.top >= c.top && m.bottom <= footer.top + 1; })()`);
+        await click(quoted(twelve[0]) + ' [data-ch-ind]');
+        const survivor = await add('Twelve', 'Watchlist');
+        await say('Remove chart number 2', 'voice', false);
+        await js(`const session = (await import('./TradeHub/neo/app.js')).getNeoApp().session; window.__chartSession = session; return true;`);
+        await check('The specific-chart confirmation names the exact subtab and ticker', `window.__chartSession.pending()?.q?.includes('Twelve (NVDA)')`);
+        await say('yes');
+        await check('Neo removes only the selected chart', `!${node(twelve[1])} && ${ws}.querySelectorAll('[data-home-card=chart]').length === 11`);
+        await say('Remove all charts on this subtab', 'text', false);
+        await check('Bulk removal asks once and states the count', `window.__chartSession.pending()?.q?.includes('Remove 11 charts from Twelve')`);
+        await say('no');
+        await check('Declining keeps all eleven charts', `!window.__chartSession.pending() && ${ws}.querySelectorAll('[data-home-card=chart]').length === 11`);
+        await say('Remove all charts on this subtab', 'text', false);
+        await check('Bulk removal confirmation returns', `window.__chartSession.pending()?.q?.includes('Remove 11 charts')`);
+        await click('[data-cw-tab="' + id + '"]');
+        await say('yes');
+        await check('Confirming after a tab switch keeps the other workspace intact', `${ws}.dataset.cwWorkspace === '${id}' && ${ws}.querySelectorAll('[data-home-card=chart]').length === 2`);
+        await js(`return window._tbOps.chartWorkspace.tabs().find(t => t.name === 'Twelve').id;`).then((bulkId) => click('[data-cw-tab="' + bulkId + '"]'));
+        await check('The original workspace retains its watchlist after removing every chart', `${node(survivor)} && !${ws}.querySelector('[data-home-card=chart]')`);
+        await say('Add two charts');
+        await check('Neo adds a count of default charts in one operation', `${ws}.querySelectorAll('[data-home-card=chart]').length === 2`);
+        assert.equal(market.posted.ai?.length || 0, aiCalls, 'explicit bulk commands should not call the model');
         await click('[data-cw-tab="' + id + '"]');
         await js(`window.open = (url, name, options) => (window.__detach = { url, name, options, focus() {} }); return true;`);
         await click('[data-cw-detach]');
@@ -140,6 +190,8 @@ const q = (value) => JSON.stringify(value);
         await c.send('Page.navigate', { url: URL + '?chartWorkspace=' + id });
         await check('Detached URL opens only its selected workspace', `document.querySelector('[data-detached]') && ${ws}?.dataset.cwWorkspace === '${id}' && !document.querySelector('.tb-navtab')`);
         await check('Detached workspace restores synced chart tickers', hasTicker(a, 'AAPL'));
+        await check('Detached mode has a single workspace toolbar and matching window title', `document.title === 'Intraday · TradeHub' &&
+          document.querySelector('.cw-window-brand')?.textContent === 'TradeHub' && document.querySelector('.cw-chrome [data-cw-add]') && !document.querySelector('[data-cw-detach]')`);
         await shot('workspaces-detached');
       }
     }
