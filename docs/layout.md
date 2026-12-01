@@ -80,7 +80,6 @@ follows the same rules (its own `docs/layout.md`).
 | `V1/shared/` | V1's design tokens. |
 | `V1/tools/` | Helper programs (`sos-browser`). |
 | `V1/workers/` | V1's Cloudflare workers. |
-| `V1/warden-update/` | TEMPORARY: Warden 1.1.1 hand-off for Veda's warden repo. Delete it (and its lines here and in `Rules/layout.json`) once applied. |
 
 `V1/package.json` stays at V1's top because the build and the V1 worker
 workflow run from there.
