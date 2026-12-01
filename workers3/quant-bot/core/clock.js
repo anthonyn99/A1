@@ -2,7 +2,7 @@
 // Market time. The exchange keeps New York time whatever zone the screen
 // shows, so sessions are worked out there and only display converts.
 // Pure: every function takes the moment as an argument.
-import { nyseHolidays, nyseHalfDays } from './holidays.js';
+import { nyseHolidays, nyseHalfDays, isTradingDay, addDays } from './holidays.js';
 
 const NY = 'America/New_York';
 const partsFmt = new Intl.DateTimeFormat('en-US', {
@@ -95,4 +95,20 @@ export const QUIET_POLL_MS = 300_000;
 export function pollMs(ms, active, quiet = QUIET_POLL_MS) {
   const y = Number(nyClock(ms).date.slice(0, 4));
   return session(ms, { holidays: nyseHolidays(y), halfDays: nyseHalfDays(y) }) === 'closed' ? quiet : active;
+}
+
+/** A daily bar's New York date (daily bars are stamped New York midnight; +12 h reads the day safely). */
+export const barDayOf = (t) => nyClock(t + 12 * 3_600_000).date;
+/** The last bars barHole reads by default (60 for the 60-day move, plus room). */
+export const HOLE_SPAN = 70;
+/** An NYSE trading day missing between two of the last `span` bars → that day, else null. Tony's SNDK,
+ *  2026-11-30: Nov 20-27 were missing from its daily bars after the split, so Nov 19 sat next to Nov 30 and
+ *  the Streaks card showed 7 down (−26.5%) for a stock up two days running (+22%). */
+export function barHole(bars, span = HOLE_SPAN) {
+  if (!bars) return null;
+  for (let i = Math.max(1, bars.length - span); i < bars.length; i++) {
+    const b = barDayOf(bars[i].t);
+    for (let d = addDays(barDayOf(bars[i - 1].t), 1), k = 0; d < b && k < 400; d = addDays(d, 1), k++) if (isTradingDay(d)) return d;
+  }
+  return null;
 }
