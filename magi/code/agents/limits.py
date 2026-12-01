@@ -35,9 +35,25 @@ def _load() -> dict:
 
 def _save(d: dict) -> None:
     p = _path()
-    tmp = p.with_suffix(".tmp")
+    # A tmp name of its own per write: two threads sharing one ".tmp" made
+    # replace() fail on Windows, and the Codex reading was lost every tick.
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(d, indent=1), encoding="utf-8")
     tmp.replace(p)
+
+
+# Every read-modify-write holds this. The Claude and Codex reset loops tick in
+# the same second (same start delay, same period), each in a worker thread;
+# without it the second save overwrote the first one's new readings.
+_lock = threading.RLock()
+
+
+def _locked(fn):
+    def run(*a, **k):
+        with _lock:
+            return fn(*a, **k)
+    run.__name__, run.__doc__ = fn.__name__, fn.__doc__
+    return run
 
 
 def key(agent: str, slot: str) -> str:
