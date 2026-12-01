@@ -1645,7 +1645,7 @@ RULES:
 6. Be INCLUSIVE — minor relevant article (impactScore 10-20) is better than dropping it.
 7. SCORE BY REAL MARKET IMPACT, not by whether the company is named. A sector-wide supply/pricing/policy shift that is actively moving the stock is major-to-critical (impactScore 70-95), even if our company is not in the headline. Do not under-score industry news just because it is indirect.
 8. primaryTicker is the story's SUBJECT — the company whose own board, CEO, earnings, guidance, deal, product, lawsuit or rating it is. A rival that merely benefits is an additionalTicker, never the primary. "Nvidia's board explores replacing Jensen Huang; traders rotate into AMD" → primaryTicker NVDA, additionalTickers [AMD].
-${SENTIMENT_RULES}
+${SENTIMENT_RULES}${FACT_RULES}
 SUMMARY FORMAT — 2-3 concise sentences, trader-focused:
 (1) What happened — lead with the subject company; key numbers, price targets, % moves, dollar amounts.
 (2) Why it matters + near-term price direction for the subject (e.g. "+2-5% pop", "modest pressure", "neutral until earnings"), and for any additional ticker that moves the other way, say so.
@@ -1659,26 +1659,64 @@ Events:
 ${JSON.stringify(events.map(ev => ({
   id: ev.id,
   candidateTickers: ev.candidateTickers,
-  sources: ev.sources.slice(0,3).map(s => ({
-    source: s.name,
-    headline: s.headline,
-    summary: (s.summary||'').slice(0,400),
-  }))
+  sources: promptSources(ev).map(s => s.summary ? ({ source: s.name, headline: s.headline, summary: s.summary }) : ({ source: s.name, headline: s.headline })),
+  ...(otherHeadlines(ev).length ? { otherHeadlines: otherHeadlines(ev) } : {}),
 })), null, 2)}`;
 }
+
+// What the AI reads for one event. Until 2026-12-01 it read only the 3 NEWEST
+// sources, and a big story's newest copies are the vaguest recaps: BE's +18% day on
+// SpaceX's 4.3 GW fuel-cell permit filing went in as "SpaceX Gives Bloom a Major
+// Boost" x2 + an unrelated Palo Alto headline, so the card said "could lead to a
+// boost" while "Why Did Bloom Energy Stock Jump 18%" and "SpaceX emerges as potential
+// major customer" sat unread further down. Now: up to 4 sources with their summary,
+// fact-bearing ones first (numbers, %, filing/contract words), and every other
+// distinct headline as a one-liner (cheap, and headlines carry the facts).
+const FACT_RX = /\d|%|\b(contract|agreement|agreed|signs?|signed|order|orders|filing|filed|files|permit|deal|award|awarded|approv\w*|guidance|beat|miss|upgrade|downgrade|acquir\w*|merger|stake|customer|supply)\b/i;
+function factWeight(s){
+  const t = (s.headline||'') + ' ' + (s.summary||'');
+  return (FACT_RX.test(s.headline||'') ? 2 : 0) + (FACT_RX.test(t) ? 1 : 0) + ((s.summary||'').length > 80 ? 1 : 0);
+}
+function promptSources(ev){
+  const srcs = (ev.sources||[]).map((s, i) => ({ s, i, w: factWeight(s) }));
+  srcs.sort((a,b) => b.w - a.w || a.i - b.i);     // ties keep newest-first
+  return srcs.slice(0, 4).map(({ s }) => ({ name: s.name, headline: s.headline, summary: (s.summary||'').slice(0,400) }));
+}
+function otherHeadlines(ev){
+  const used = new Set(promptSources(ev).map(s => normKey(s.headline).slice(0,70)));
+  const out = [];
+  for (const s of (ev.sources||[])){
+    const k = normKey(s.headline).slice(0,70);
+    if (!k || used.has(k)) continue;
+    used.add(k); out.push(s.headline);
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
+// How a summary states facts. The AI used to turn a hard fact into a maybe ("could
+// lead to a major boost") and say nothing of an 18% move printed in a headline.
+const FACT_RULES = `
+FACTS — read EVERY source and otherHeadline before writing; the most specific facts win:
+- Lead with the concrete event: the document or action (contract, order, regulatory filing, permit, guidance, rating change), the counterparty, and the numbers ($, GW, units, %, price target). Use facts from ANY headline or summary of the event, not just the first.
+- If a headline states the stock's move ("jumps 18%", "soars 18%", "falls 9% after hours"), state that move as fact in sentence (1), with the session it happened in when known.
+- Say exactly how firm it is, in plain words: "signed/agreed" only when a source says signed, agreed, awarded or ordered; "a filing/permit shows" for regulatory documents; "reportedly"/"Bloomberg reports" for unconfirmed reports; "analysts speculate" for opinion. Never shrink a confirmed fact into "could"/"may", and never inflate a filing, report or rumor into a signed deal.
+- If the stock moved 10% or more on this news, impactScore is at least 75.
+`;
 
 function buildNIMPrompt(events, wl, sectors){
   wl = wl || WATCHLIST; sectors = sectors || SECTORS;
   const lines = events.map(ev => {
-    const src = ev.sources.slice(0,2).map(s => `  - [${s.name}] ${s.headline}. ${(s.summary||'').slice(0,200)}`).join('\n');
-    return `EVENT_ID: ${ev.id}\nTICKERS: ${ev.candidateTickers.join(', ')}\nSOURCES:\n${src}`;
+    const src = promptSources(ev).slice(0,3).map(s => `  - [${s.name}] ${s.headline}. ${(s.summary||'').slice(0,200)}`).join('\n');
+    const more = otherHeadlines(ev).map(h => `  - ${h}`).join('\n');
+    return `EVENT_ID: ${ev.id}\nTICKERS: ${ev.candidateTickers.join(', ')}\nSOURCES:\n${src}${more ? `\nOTHER HEADLINES:\n${more}` : ''}`;
   }).join('\n\n---\n\n');
 
   return `Watchlist: ${wl.join(', ')}
 Sector map: ${Object.entries(sectors).map(([t,s])=>`${t}=${s}`).join(', ')}
 
 Analyze each news event below. INDUSTRY / SUPPLY-CHAIN / COMPETITOR / COMMODITY / MACRO news is RELEVANT even when it names none of the watchlist companies — a rival's capex cut, a supply glut/shortage, a commodity move, or an export control drives our names directly. If candidateTickers (TICKERS) is non-empty, primaryTicker MUST be one of them unless there is zero connection; only use "NONE" for true off-watchlist noise. Score by REAL market impact: a sector-wide shift actively moving the stock is major-to-critical (70-95) even if indirect. primaryTicker is the story's SUBJECT (whose CEO/board/earnings/deal/rating it is), not a rival that benefits.
-${SENTIMENT_RULES}
+${SENTIMENT_RULES}${FACT_RULES}
 For EACH event output one JSON object with EXACTLY these fields:
 - id: the EVENT_ID string
 - summary: 2-3 concise sentences — (1) what happened with key numbers/PTs, (2) why it matters + near-term price direction
