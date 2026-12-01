@@ -44,6 +44,7 @@ def key(agent: str, slot: str) -> str:
     return f"{agent}:{slot}"
 
 
+@_locked
 def mark(agent: str, slot: str, resets_at: float | None, reason: str = "") -> float:
     """Record a limit. Returns when it lifts."""
     until = resets_at if resets_at and resets_at > time.time() else time.time() + DEFAULT_BACKOFF_S
@@ -53,6 +54,7 @@ def mark(agent: str, slot: str, resets_at: float | None, reason: str = "") -> fl
     return until
 
 
+@_locked
 def clear(agent: str, slot: str) -> None:
     d = _load()
     if d.pop(key(agent, slot), None) is not None:
@@ -70,6 +72,7 @@ def blocked_until(agent: str, slot: str) -> float | None:
     return until
 
 
+@_locked
 def note_usage(agent: str, slot: str, window: str, utilization: float,
                resets_at: float | None) -> None:
     """Keep the latest utilisation an agent reported, for the UI.
@@ -84,6 +87,7 @@ def note_usage(agent: str, slot: str, window: str, utilization: float,
     _save(d)
 
 
+@_locked
 def note_account(agent: str, slot: str, info: dict) -> None:
     """What the provider says about the ACCOUNT, beside its windows: whether
     usage credits are on and not spent, the plan, whether it may send now.

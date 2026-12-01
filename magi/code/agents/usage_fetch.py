@@ -125,6 +125,23 @@ def _window_name(seconds: float) -> str:
     return f"{mins // 1440}d"
 
 
+def not_started(w: dict) -> bool:
+    """Codex reports a reset time even for a window nobody has opened: it is
+    simply now + the window's length, and it slides forward on every read.
+    Measured 2026-12-01: a 06:26:35 read said "resets 11:26:35" on an unused
+    5-hour window. Taken at face value, the kickstart thought the window was
+    already open ("You opened today's window yourself") and never sent, and
+    TaskHub got a reset card for a time that never came. An unused window has
+    no reset; its window opens with the first message."""
+    try:
+        used = float(w.get("used_percent") or 0)
+        left = float(w.get("reset_after_seconds"))
+        span = float(w.get("limit_window_seconds"))
+    except (TypeError, ValueError):
+        return False
+    return used <= 0 and span > 0 and left >= span - 2
+
+
 def parse_codex(body: dict) -> tuple[dict[str, dict], bool | None]:
     """-> (windows, allowed). A free account has one 30-day window; Plus has
     a five-hour primary and a weekly secondary."""
@@ -135,7 +152,7 @@ def parse_codex(body: dict) -> tuple[dict[str, dict], bool | None]:
         if isinstance(w, dict) and isinstance(w.get("used_percent"), (int, float)):
             out[_window_name(w.get("limit_window_seconds", 0))] = {
                 "utilization": float(w["used_percent"]) / 100.0,
-                "resets_at": _iso(w.get("reset_at"))}
+                "resets_at": None if not_started(w) else _iso(w.get("reset_at"))}
     allowed = None
     if "allowed" in rl or "limit_reached" in rl:
         allowed = bool(rl.get("allowed", True)) and not rl.get("limit_reached")
