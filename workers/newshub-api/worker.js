@@ -1376,8 +1376,12 @@ const MAX_SOURCES_PER_EVENT = 10;
 // number) — so genuinely distinct stories about the same company (SK Hynix IPO vs
 // SK Hynix HBM deal) and different analyst actions (Goldman $640 vs Stifel) stay
 // apart, while pure rewordings of one event collapse into a single multi-source card.
-const MERGE_STOP = new Set('the a an to in on of for and or at as is are its it has have had will be was were this that with from by up over into out new than more after before ahead amid set say says said could may can not no but how why what when who their they you your his her our we he she them then so if off per via'.split(' '));
-const MERGE_GENERIC = new Set('raises raised rises rise raise shares share record demand memory market markets price prices pricing chip chips stock stocks sector target targets billion million trillion offering deal deals report reports earnings growth giant firm maker makers plan plans launch launches company unveils buy sell hold rating ratings analyst analysts surge surges soar soars jump jumps fall falls drop drops gain gains debut open opens opening close closes week day quarter year years high low big data chipmaker semiconductor'.split(' '));
+const MERGE_STOP = new Set('the a an to in on of for and or at as is are its it has have had will be was were this that with from by up over into out new than more after before ahead amid set say says said could may can not no but how why what when who their they you your his her our we he she them then so if off per via did does do today now here heres'.split(' '));
+// Weekdays, months and move verbs are not "distinctive": "Why Did Palo Alto Stock Jump
+// 10% On Monday?" shared did/stock/jump/monday with "Why Did Bloom Energy Stock Jump
+// 18% On Monday?", "monday" passed as the strong token, and Palo Alto + Alphabet were
+// folded into BE's SpaceX card (2026-12-01).
+const MERGE_GENERIC = new Set('raises raised rises rise raise shares share record demand memory market markets price prices pricing chip chips stock stocks sector target targets billion million trillion offering deal deals report reports earnings growth giant firm maker makers plan plans launch launches company unveils buy sell hold rating ratings analyst analysts surge surges soar soars jump jumps fall falls drop drops gain gains debut open opens opening close closes week day quarter year years high low big data chipmaker semiconductor monday tuesday wednesday thursday friday saturday sunday weekend january february march april june july august september october november december decembers boost boosts popped pops climbs climb rallies rally plunges plunge slides slide tumbles tumble sinks sink skyrockets soared jumped jumping fell dropped session premarket'.split(' '));
 function nhTokens(text){
   const out = new Set();
   const parts = (text||'').toLowerCase().replace(/[^a-z0-9.\s$%]/g,' ').split(/\s+/);
