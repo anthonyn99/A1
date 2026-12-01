@@ -91,6 +91,12 @@ const mod = (f) => import(pathToFileURL(path.join(__dirname, '..', f)).href);
   ok('every adjusted /bars answer goes through resplit with the sources\' splits', /if \(adj && base0\.length > 1\) \{ try \{ base0 = resplit\(base0, await getSplits\(/.test(data));
   ok('GET /splits is behind the key (after auth)', worker.indexOf("p === '/splits'") > worker.indexOf('await auth(req, env);'));
 
+  console.log('holes in daily bars (Tony 2026-11-30: Alpaca had no SNDK daily bars for Nov 20-27 after the split)');
+  const Dt = await mod('workers2/quant-api/lib/data.js'), dayBar = (d) => bar(T.nyMidnight(d), 90);
+  ok('the trading days missing between two bars are named (Thanksgiving and the weekend are not)', JSON.stringify(Dt.dailyHoles(['2026-11-18', '2026-11-19', '2026-11-30'].map(dayBar))) === JSON.stringify(['2026-11-20', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-27']));
+  ok('a full run (a holiday and a weekend in it) has none', Dt.dailyHoles(['2026-11-24', '2026-11-25', '2026-11-27', '2026-11-30'].map(dayBar)).length === 0);
+  ok('getBars fills a non-Yahoo daily stretch\'s holes from Yahoo', /if \(s && s\.provider !== 'yahoo'\) await fillHoles\(L, env, sym, s, now, tried\)/.test(data));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
