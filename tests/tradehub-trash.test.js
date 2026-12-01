@@ -309,8 +309,12 @@ check('no trash document was added', !/tradeboard_trash/.test(SRC),
 // 10 = the 8 standing listeners + the Debrief's on-demand watches: the MAGI
 // answer (_fbWatchMagi, 2026-11-03) and the standing prompts' answers
 // (_fbWatchDebriefAuto, 2026-11-09), attached only while the Debrief needs them.
-check('no new snapshot listener was added', (SRC.match(/onSnapshot\(/g) || []).length === 10,
-      'the trash syncs on the listeners the watchlist and prompts already have (the Playbook\'s went with it to Notebook)');
+const workspaceWatch = extract('window._fbWatchChartWorkspace =', 'window._fbSaveChartWorkspace =');
+check('the workspace watcher listens only to the existing layout document',
+      (workspaceWatch.match(/onSnapshot\(/g) || []).length === 1 &&
+      /onSnapshot\(doc\(db, 'dashboards', 'tradehub_layout'\)/.test(workspaceWatch));
+check('trash continues to use the existing watchlist and prompt listeners',
+      (SRC.replace(workspaceWatch, '').match(/onSnapshot\(/g) || []).length === 10);
 
 section('The auto-purge does not cost a write when nothing expired');
 check('each sweep compares lengths before persisting',
