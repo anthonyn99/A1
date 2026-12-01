@@ -132,13 +132,13 @@ async function n10a({ js, until, tab }) {
         await js(`window.__alertToggleOld=document.querySelector('${sel}'); window.__alertToggleOld.click(); 1`);
         await until(`document.querySelector('${sel}') !== window.__alertToggleOld && document.querySelector('${sel}').checked`, 5000);
       }
-      const controlClick = await js(`var b=document.querySelector('[data-ctl-sub=neo]'); b.scrollIntoView({block:'nearest',inline:'nearest'});
+      const controlClick = await js(`var b=document.querySelector('[data-ctl-sub=prompts]'); b.scrollIntoView({block:'nearest',inline:'nearest'});
         var r=b.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2,purple:getComputedStyle(document.querySelector('.ctl-subs .is-on')).backgroundColor};`);
       const { x, y, purple } = controlClick;
       await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
       await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
       await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
-      const colorAfterClick = await js(`var b=document.querySelector('[data-ctl-sub=neo]'), css=getComputedStyle(b);
+      const colorAfterClick = await js(`var b=document.querySelector('[data-ctl-sub=prompts]'), css=getComputedStyle(b);
         return [b.getAttribute('aria-selected'), css.backgroundColor, css.filter];`);
       ok('TR5', 'Control selects the tab in purple while the pointer stays over it', colorAfterClick.join('|') === ['true', purple, 'none'].join('|'), colorAfterClick);
       await js("document.querySelector('[data-ctl-sub=quant]').click(); 1");
