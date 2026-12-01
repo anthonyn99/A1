@@ -32,7 +32,7 @@ const q = (value) => JSON.stringify(value);
       document.querySelector('[data-cw-color=blue]').getAttribute('aria-label') === 'Blue #A8CAFF' &&
       getComputedStyle(document.querySelector('[data-cw-color=blue] .cw-swatch')).backgroundColor === 'rgb(168, 202, 255)' &&
       [...document.querySelectorAll('.cw-group-menu, .cw-color, .cw-swatch')].every(el => getComputedStyle(el).backgroundImage === 'none') &&
-      !document.querySelector('.cw-group-menu svg') && getComputedStyle(document.querySelector('.cw-none .cw-blank')).backgroundImage.startsWith('radial-gradient')`);
+      !document.querySelector('.cw-group-menu svg') && getComputedStyle(document.querySelector('.cw-none .cw-blank')).backgroundColor === 'rgb(118, 118, 126)'`);
     if (id !== 'chart' && color === 'blue') await shot('workspace-group');
     await click(color ? '[data-cw-color="' + color + '"]' : '.cw-none');
   };
@@ -109,7 +109,7 @@ const q = (value) => JSON.stringify(value);
       await check('A chart keeps its own interval', `${node(a)}?.querySelector('[data-ch-tf]')?.value === '15m'`);
       await check('An ungrouped chart shows a plain grey ball, no icon', `(() => {
         const el = ${node(a)}.querySelector('[data-cw-link]'), dot = el.querySelector('.cw-dot');
-        return !el.textContent && !el.querySelector('svg') && dot.offsetWidth > 0 && getComputedStyle(dot).backgroundImage.startsWith('radial-gradient');
+        return !el.textContent && !el.querySelector('svg') && dot.offsetWidth > 0 && getComputedStyle(dot).backgroundColor === 'rgb(118, 118, 126)';
       })()`);
       await palette(a, 'blue');
       await check('The grouped chart shows its solid colour dot', `(() => {
