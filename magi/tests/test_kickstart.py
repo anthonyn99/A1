@@ -290,7 +290,7 @@ def test_next_sleep_wakes_just_after_the_wait(monkeypatch):
     assert ks.next_sleep(now=900.0) == ks.TICK_S
 
 
-def test_codex_shares_each_profiles_claude_time_and_keeps_its_own_settings(monkeypatch, tmp_path):
+def test_codex_starts_from_claudes_time_then_keeps_its_own_settings(monkeypatch, tmp_path):
     who = {"profile": "tony"}
     for p in ("tony", "veda"):
         (tmp_path / p).mkdir()
@@ -302,8 +302,11 @@ def test_codex_shares_each_profiles_claude_time_and_keeps_its_own_settings(monke
     assert ks.available("codex")
     assert ks.config("codex") == {**ks.DEFAULTS, "not_before": "07:45"}
     ks.save_config({"not_before": "08:10", "week_cap": 70}, "codex")
-    assert ks.config() == {**ks.DEFAULTS, "not_before": "08:10", "message": "claude"}
-    assert ks.config("codex")["week_cap"] == 70
+    # Separate since 2026-12-01: setting Codex's time leaves Claude's alone.
+    assert ks.config() == {**ks.DEFAULTS, "not_before": "07:45", "message": "claude"}
+    assert ks.config("codex") == {**ks.DEFAULTS, "not_before": "08:10", "week_cap": 70}
+    ks.save_config({"not_before": "05:30"})
+    assert ks.config("codex")["not_before"] == "08:10"
     who["profile"] = "veda"
     assert ks.available("codex") and ks.config("codex") == ks.DEFAULTS
     monkeypatch.setattr(claude_resets, "account_slot", lambda agent: None)

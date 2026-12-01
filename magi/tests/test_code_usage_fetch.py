@@ -114,3 +114,18 @@ def test_a_failed_read_changes_nothing(sandboxed, monkeypatch):
     monkeypatch.setattr(U, "_get", lambda url, h: None)
     assert U.refresh("claude", "work") == {}
     assert limits.usage("claude", "work")["five_hour"]["utilization"] == 0.5
+
+
+def test_codex_unused_window_has_no_reset():
+    """Codex says "resets in exactly one window" for a window nobody opened;
+    that is not a reset (2026-12-01: the kickstart never sent because of it)."""
+    body = {"plan_type": "plus", "rate_limit": {"allowed": True, "limit_reached": False,
+            "primary_window": {"used_percent": 0, "limit_window_seconds": 18000,
+                               "reset_after_seconds": 18000, "reset_at": 1796149595},
+            "secondary_window": {"used_percent": 16, "limit_window_seconds": 604800,
+                                 "reset_after_seconds": 594040, "reset_at": 1796744915}}}
+    w, _ = U.parse_codex(body)
+    assert w["5h"] == {"utilization": 0.0, "resets_at": None}
+    assert w["7d"]["resets_at"] == 1796744915.0
+    body["rate_limit"]["primary_window"].update(used_percent=0, reset_after_seconds=17990)
+    assert U.parse_codex(body)[0]["5h"]["resets_at"] == 1796149595.0  # opened 10 s ago
