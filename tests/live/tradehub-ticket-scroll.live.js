@@ -23,7 +23,10 @@ const ok = (name, cond, extra) => {
   await size(1280, 760);   // short: the Trade card scrolls
   await boot({ quant: true });
   await tab('trading');
-  const T = `document.querySelector('[data-paper-tab] [data-order-ticket]')`;
+  const T = `document.querySelector('.lay-card[data-card="trade"] [data-order-ticket]')`;
+  // The Trade card: Add card ▸ Trade (when the layout does not have it yet).
+  await until(`document.querySelector('[data-trading-tab] [data-lay-add]')`, 15000);
+  await js(`if(!${T}){ var s=document.querySelector('[data-trading-tab] [data-lay-add]'); s.value='trade'; s.dispatchEvent(new Event('change',{bubbles:true})); } 1`);
   ok('the Trade card has its ticket', await until(T, 15000));
   await js(`var i=${T}.querySelector('[data-ot-symbol]'); i.value='INTC'; i.dispatchEvent(new Event('input',{bubbles:true})); 1`);
   await js(`${T}.querySelector('[data-ot-type="limit"]').click(); 1`); await sleep(100);
