@@ -23,6 +23,8 @@ import { prepDay, BAR_MS } from './detect-day.js';
 import { nyClock, nyMidnight, CLOSE, HALF_CLOSE } from './clock.js';
 import { isTradingDay, addDays, nyseHalfDays } from './holidays.js';
 import { toWeekly, mondayOf } from './weekly.js';
+import { calStats } from './live-learn.js';
+export { calStats };   // lives in live-learn.js since 2026-12-01 (the live record is blended in there)
 
 export const WEIGHTS = { trend: 0.20, momentum: 0.12, rs: 0.14, volume: 0.14, vol: 0.06, structure: 0.14, regime: 0.14, event: 0.06 };
 export const FACTORS = Object.keys(WEIGHTS);
@@ -269,18 +271,6 @@ export function verdictOf({ score, rr, regimeScore, regimeMomentum = null, dir, 
 export const bucketOf = (score) => (!Number.isFinite(score) ? null : score >= 50 ? 'on' : score >= 35 ? 'neutral' : 'off');
 export const BUCKETS = ['on', 'neutral', 'off'];
 
-/** verdictOf's stats for `setup` from calibration `cal` in the regime scored
- *  `regimeScore`: that bucket's measured n, wins, average win and loss (net of
- *  costs, so costR = 0), the setup's own hit rate as the prior p₀, and
- *  `bucketN` (a bucket with no history falls back to the setup as a whole,
- *  with bucketN 0, so it can never make GO). Null when the setup was not measured. */
-export function calStats(cal, setup, regimeScore) {
-  const s = cal && cal.setups && cal.setups[setup];
-  if (!s || !s.all || !(s.all.n > 0)) return null;
-  const b = bucketOf(regimeScore), cell = b && s[b] && s[b].n > 0 ? s[b] : null, row = cell || s.all;
-  return { n: row.n, wins: row.wins, avgWinR: row.avgWinR || 0, avgLossR: row.avgLossR || 0, p0: s.all.wins / s.all.n, costR: 0,
-    bucketN: cell ? cell.n : 0, significant: !!row.significant };
-}
 /** The setup's fitted factor weights from `cal`, or null (the defaults stand). */
 export function calWeights(cal, setup) {
   const w = cal && cal.weights && cal.weights[setup];
