@@ -206,8 +206,11 @@ FULL = 0.995  # utilization is a 0-1 fraction; at the cap the account is out
 def _reset_at(wins: dict, kind: str) -> int | None:
     w = (wins or {}).get(kind)
     r = w.get("resets_at") if isinstance(w, dict) else None
+    # The minute each CLI itself shows: Codex drops the seconds (13:48:35 is
+    # "1:48 PM"; rounding put 1:49 on TaskHub, 2026-12-01), Claude's resets sit
+    # at XX:59:59.6 and read as the next minute. A 5 s nudge, then truncate.
     try:
-        return int(round(float(r) / 60.0) * 60) if r is not None else None
+        return int((float(r) + 5) // 60 * 60) if r is not None else None
     except (TypeError, ValueError, OverflowError):
         return None
 
