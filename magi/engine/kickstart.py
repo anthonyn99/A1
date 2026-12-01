@@ -93,10 +93,13 @@ def _save(d: dict, agent: str) -> None:
 
 
 def config(agent: str = "claude") -> dict:
-    cfg = clean({**DEFAULTS, **(_load(agent).get("config") or {})})
-    if agent == "codex":
-        cfg["not_before"] = config()["not_before"]
-    return cfg
+    """Each agent has its own settings (Tony, 2026-12-01: the same choices as
+    Claude's, set separately). Until Codex's Not before is set on its own, it
+    keeps the Claude time it used to share."""
+    saved = dict(_load(agent).get("config") or {})
+    if agent == "codex" and "not_before" not in saved:
+        saved["not_before"] = config()["not_before"]
+    return clean({**DEFAULTS, **saved})
 
 
 def state(agent: str = "claude") -> dict:
@@ -133,8 +136,6 @@ def clean(cfg: dict) -> dict:
 def save_config(changes: dict, agent: str = "claude") -> dict:
     d = _load(agent)
     cfg = clean({**config(agent), **(changes or {})})
-    if agent == "codex" and "not_before" in changes:
-        save_config({"not_before": cfg["not_before"]})
     d["config"] = cfg
     _save(d, agent)
     return cfg
@@ -424,9 +425,18 @@ async def send_codex(slot: str, message: str) -> dict:
             await s.wait()
             raise
     if done and code == 0:
+        sent_at = time.time()
         wins = await asyncio.to_thread(windows, slot, agent="codex") or {}
-        return {"ok": True, "window_resets_at": (wins.get(_codex_window(wins)) or {}).get("resets_at"),
-                "model": model}
+        win = _codex_window(wins)
+        resets = (wins.get(win) or {}).get("resets_at")
+        if not resets:
+            # The read came too soon to show the new window as used (an
+            # unused window carries no reset, usage_fetch.not_started): the
+            # window this message opened ends one window-length from now.
+            resets = sent_at + (30 * 86400 if win == "30d" else WINDOW_S)
+            limits.note_usage("codex", slot, win,
+                              float((wins.get(win) or {}).get("utilization") or 0), resets)
+        return {"ok": True, "window_resets_at": resets, "model": model}
     error = error or s.stalled or "\n".join(s.stderr_tail)
     if codex_cli.classify_failure(error) == Outcome.LIMITED:
         limits.mark("codex", slot, codex_cli.parse_reset(error), "kickstart")

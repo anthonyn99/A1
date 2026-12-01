@@ -7092,7 +7092,7 @@ const HOW = [
       "<b>Each unit&rsquo;s limits are in the Units sheet</b> (tap <b>Units</b> above the chips): its model, and <b>OK</b>, <b>Limited until</b> a time with a countdown, <b>Near limit</b>, <b>Fell back</b> or <b>Signed out</b>, with when it was last in a run and last checked. A chip with a red or amber dot is one of those. It is all from what the site showed during your runs and Brainstorm rounds &mdash; no browser is opened for it, and nothing checks on a timer. <b>Check now</b> opens that one unit&rsquo;s site (signed in as you, nothing sent) to look. Only <b>Claude (Pro)</b> has real numbers: it shares its allowance with Code Mode&rsquo;s Claude account, so it shows the same 5-hour and weekly bars. The other sites show no count, so none is invented. The Doctor&rsquo;s limit section reads the same verdict, and each person&rsquo;s engine keeps its own.",
       "<b>Choose each unit&rsquo;s model in the Units sheet</b>: a <b>Model</b> dropdown under Claude, Claude (Pro), Gemini and Grok, the only sites with a picker your accounts can use (ChatGPT, Perplexity and DeepSeek answer on their default). <b>Site default</b> is first and means MAGI leaves the site&rsquo;s picker alone. A choice is per person, kept on your own engine, and used by every turn that unit takes &mdash; council, chairman, Brainstorm and Studio. Before typing, the unit opens the site&rsquo;s menu, picks the model and checks the menu&rsquo;s own tick (sites remember a pick, so after the first time nothing is clicked). If the model is locked, gone, or the site will not switch, the run is <b>never failed</b>: the unit answers on what the site gives and its card says <b>Asked for X, got Y</b>. <b>Refresh models</b> opens that site once (nothing sent) to read what your account is offered, locked ones marked.",
       "<b>Effort and thinking are part of the pick.</b> Under the Model dropdown, Claude and Claude (Pro) have <b>Effort</b> (Low, Medium, High, Extra, Max), Gemini has <b>Extended thinking</b>, ChatGPT <b>Think</b> and DeepSeek <b>DeepThink</b> (On or Off). The same rules as the model: <b>Site default</b> leaves it as the site has it, the choice is checked on the site&rsquo;s own control before typing, and one that does not take never fails the run &mdash; the card says <b>Asked for &hellip;, left as the site had it</b>. Claude&rsquo;s and Gemini&rsquo;s model chip shows the result (&ldquo;Sonnet 5.5 High&rdquo;, &ldquo;Flash Extended&rdquo;).",
-      "<b>Daily kickstart</b> lives under <b>Claude (Pro)</b> and <b>ChatGPT</b> in Units. Each profile&rsquo;s signed-in Claude Code and Codex accounts share the <b>Not before</b> time (6 AM by default). At the first check after that time, the CLI sends the short message you set (<b>k</b> by default). An open window is allowed to reset first, and a window you opened yourself after that time counts as done. Usage caps apply to both the schedule and <b>Send now</b>. A login shared by both engines on one PC gets one automatic kickstart a day.",
+      "<b>Daily kickstart</b> lives under <b>Claude (Pro)</b> and <b>ChatGPT</b> in Units. Claude Code and Codex each have their own settings: on/off, <b>Not before</b> (6 AM by default), the usage cap and the message. At the first check after that time, the CLI sends the short message you set (<b>k</b> by default). An open window is allowed to reset first, and a window you opened yourself after that time counts as done. Usage caps apply to both the schedule and <b>Send now</b>. A login shared by both engines on one PC gets one automatic kickstart a day.",
       "<b>Reset times &rarr; TaskHub</b> (on the Claude row of the Units sheet, Tony&rsquo;s and Veda&rsquo;s engines): the engine reads Claude&rsquo;s next reset from your Code Mode sign-in and puts it on <b>your own</b> TaskHub &mdash; Tony&rsquo;s resets on Tony&rsquo;s, Veda&rsquo;s on Veda&rsquo;s &mdash; as an event in the week view, with a notification at the reset on your main devices. Each device shows it in its own time zone. When the next window opens, the old event and its notification are replaced; turning it off removes both. <b>Weekly reset too</b> (on by default, for Claude and Codex) adds the weekly limit&rsquo;s reset. It runs on the engine, so this page does not need to be open.",
     ],
   },
@@ -19751,7 +19751,7 @@ function unitKickBox(id) {
   const hd = el("div", "kick-hd");
   const sw = el("label", "kick-sw");
   sw.title = codex
-    ? "Start this account’s Codex usage window with a short CLI message. Uses the same start time as Claude."
+    ? "Start this account’s Codex five-hour window with a short Codex CLI message once a day."
     : "Start the five-hour window with a short Claude Code message once a day.";
   const cb = document.createElement("input");
   cb.type = "checkbox";
@@ -19781,7 +19781,6 @@ function unitKickBox(id) {
     tm.className = "kick-in kick-time";
     tm.value = k.not_before || "06:00";
     tm.disabled = off;
-    tm.title = "Shared by Claude and Codex kickstarts on this profile";
     tm.onchange = () => { if (tm.value) unitKickSave(id, { not_before: tm.value }); };
     nb.append(tm);
 
@@ -19840,11 +19839,7 @@ function refreshUnitKicks(force) {
 
 function unitKickTake(id, d) {
   const u = UNITS_USE.byId[id];
-  if (u && d?.kickstart) {
-    u.kickstart = d.kickstart;
-    const other = UNITS_USE.byId[id === "chatgpt" ? "claude-pro" : "chatgpt"]?.kickstart;
-    if (other) other.not_before = d.kickstart.not_before;
-  }
+  if (u && d?.kickstart) u.kickstart = d.kickstart;
 }
 
 async function unitKickPost(id, path, body) {
