@@ -457,19 +457,52 @@ progress: + checks: { [stepIndex]: true|false }, wrong: [{ b: stepIndex, q: 0 }]
   card. "Add all" on the recap adds a cloze card per takeaway.
 - `bd.setLessonFormat('v1')` brings back the v1 writer (the tests pin both).
 
-### Watch mode: a lesson as a narrated video (added 2026-12-01)
+### Watch: the lesson as an explainer video (2026-12-01)
 
-**Watch** (in the reader's top bar, or on a topic row, or the W key) plays any lesson,
-v1 or v2, as a narrated video. Each step is drawn with the reader's own rendering.
-Walkthrough frames and code lines advance with the voice. A check pauses, then its
-answer is revealed. The topic's key cards are read at the end. The voice is the
-browser's Web Speech API. If the browser has no voice, captions are shown instead.
-**Nothing new is stored.** `lesson-video.js` `scriptOf(topic, cards)` rebuilds
-the script from the lesson each time, so it always matches the lesson.
-`lesson-video-ui.js` is the player. As the video moves on, the reader's place and
-`progress` move with it, just as paging does, and the video counts as a lesson
-session. The only new key is the per-device `localStorage.studyos_video_v1`
-`{rate, cc}`. Writing it is best-effort, because the origin's storage may be full.
+**Watch** (the reader's top bar, a topic row, or the W key) plays a teacher-style
+explainer of the same lesson. It has a natural voice, captions, and visuals that move
+with the narration. The visuals are drawn from the lesson's own diagrams, code,
+figures and checks.
+
+```
+Watch -> explainer saved and current? -> play
+          no -> 1 AI request writes the script (lesson-video.js, checked against the lesson)
+                -> bridge POST /api/tts (edge-tts: Microsoft neural voices, free) -> one MP3 + word timings
+                -> MP3 in SosFileStore (this device) + studyos-files KV (other devices)
+```
+
+```
+Firestore studyos_explainers/{fileId}   (IndexedDB key 'exp:<fileId>'; breakdown.js loadExplainers)
+{ topics: { [topicId]: {
+    script: { v, title, scenes: [{ kind: title|keyterms|diagram|code|compare|figure|question|bullets,
+                                   step /* -1 = none */, terms, items,
+                                   lines: [{ say, frame?, highlight?, line?, reveal? }] }] },
+    lessonHash,                // ai.hash([lesson, gaps]): a rewritten lesson makes it stale
+    voice, lines: [{ s, d, w: [[t, d, text]] }],   // packLines: per line start/duration, word timings (ms)
+    audioKey, cloudKey,        // SosFileStore id / studyos-files key of the MP3
+    provider, model, savedAt } } }
+```
+
+- **The script teaches the same content.** `validateExplainer` requires every
+  lesson step to have a scene; at most 20% can be missing, or a repair ask is
+  sent. Every cue (a frame, a diagram id, a code line) must exist in the
+  lesson, and bad cues are dropped. The narration must be 350-1500 words.
+  The model only chooses visuals; StudyOS draws them (`explainer-stage.js`).
+- **Timing comes from the voice.** The bridge's MP3 is CBR 48 kbps (6 bytes per ms),
+  so the line starts add up with no drift. A question's answer line is
+  preceded by a 3.5 s think gap, during which the audio is paused.
+  `lesson-video-ui.js` runs on the audio's own clock. If the audio stalls for 4 s
+  or errors, it falls back to the wall clock with captions.
+- **Costs:** one AI request per topic, plus one if a repair is needed. The voice is
+  free. Each topic writes one KV value of about 2-3 MB. Watching again costs nothing.
+  "Remake" (on the end card, or offered when the lesson is stale) makes a new script.
+- **Without the bridge** (for example on a phone), an explainer recorded on the PC
+  plays from the cloud. If it has no recording yet, it plays with captions on the
+  wall clock.
+- Progress follows the video. The reader's place moves to the step being
+  taught, the end marks the topic done, and the video counts as a lesson
+  session. The per-device prefs are `localStorage.studyos_video_v1`
+  `{rate, cc, voice}`, saved on a best-effort basis.
 
 ### `FileEntry.study` — `{ status, done, total, updatedAt }`
 

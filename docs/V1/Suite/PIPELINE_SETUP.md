@@ -53,6 +53,12 @@ failure.
 > **Close that window when you're done.** A browser still holding the profile
 > makes the next run fail with `Opening in existing browser session`.
 
+**The explainer's voice** (Watch, `tts.py`) comes from `edge-tts`, installed by
+`requirements.txt`. It uses Microsoft's neural voices: free, no key, and no
+sign-in. Check it with `curl http://127.0.0.1:8781/health` (`"tts": true`). It
+connects over **IPv4 only**, because on Veda's network every IPv6 connection to
+`speech.platform.bing.com` is reset. Restart the bridge after installing it.
+
 ### Start it at logon (do this once, then forget it)
 
 ```bash

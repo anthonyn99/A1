@@ -61,6 +61,7 @@ from urllib.parse import urlparse
 import driver
 import launcher
 import pdfrender
+import tts
 
 HERE = Path(__file__).resolve().parent
 JOBS_FILE = HERE / "jobs.json"
@@ -895,7 +896,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/health":
             return self._send({"ok": True, "bridge": "sos-browser",
                                "driver": True, "jobs": len(_jobs),
-                               "modes": list(MODES), "convert": True})
+                               "modes": list(MODES), "convert": True, "tts": tts.available()})
         if p == "/api/apps":
             if not launcher.origin_allowed(self.headers.get("Origin")):
                 launcher.log("apps-refused", self.headers.get("Origin"), None)
@@ -909,6 +910,11 @@ class Handler(BaseHTTPRequestHandler):
                 launcher.log("running-refused", self.headers.get("Origin"), None)
                 return self._send({"ok": False, "error": "origin not allowed"}, 403)
             return self._send({"ok": True, "running": launcher.running()})
+        if p == "/api/tts/voices":
+            try:
+                return self._send({"ok": True, "voices": tts.voices(), "default": tts.DEFAULT_VOICE})
+            except tts.TTSError as e:
+                return self._send({"ok": False, "kind": e.kind, "error": str(e)}, 503)
         if p == "/api/ai/budget":
             # A subscription, not per-token billing. Reported as zero spend with
             # no cap so the UI's budget line stays truthful rather than fake.
@@ -1010,6 +1016,15 @@ class Handler(BaseHTTPRequestHandler):
 
         if p == "/api/convert/pdf":
             return self._convert(body)
+
+        if p == "/api/tts":
+            # The explainer's voice: lines of narration -> one MP3 + word timings (tts.py).
+            try:
+                out = tts.synth(body.get("lines") or [], body.get("voice") or tts.DEFAULT_VOICE)
+            except tts.TTSError as e:
+                return self._send({"ok": False, "kind": e.kind, "error": str(e)}, 400 if e.kind == "bad_request" else 503)
+            return self._send({"ok": True, "voice": out["voice"], "lines": out["lines"],
+                               "mp3B64": base64.b64encode(out["mp3"]).decode("ascii")})
 
         m = re.match(r"^/api/ai/jobs/([\w.-]+)/filed$", p)
         if m:

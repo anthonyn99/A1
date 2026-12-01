@@ -1,22 +1,22 @@
 /* ============================================================================
- * StudyOS — Watch mode player  (lesson-video.js scenes → stage + voice)
+ * StudyOS — the explainer player  (one MP3 + a timeline + the stage)
  * ============================================================================
- * lesson-ui.js owns the page (title, back, full screen, saving) and mounts
- * this into it. The player plays the scenes beat by beat: it draws the stage
- * (lesson-ui's own step rendering, given the beats' `show` so far), speaks
- * each sentence with the browser's voice, shows it as a caption, then waits
- * the beat's pause.
+ * lesson-ui.js owns the page and mounts this. The video is a timeline
+ * (lesson-video.js timelineOf): speech segments are spans of the MP3, think
+ * segments are silences before a question's answer. One clock drives it:
+ * the audio's own time while it speaks, the wall clock (× speed) while it
+ * thinks — so the picture can never drift from the voice. Seeking is exact
+ * either way.
  *
- * Voice: the Web Speech API, one utterance per sentence (Chrome cuts long
- * ones off). Pause is cancel + resume from the start of that sentence —
- * speechSynthesis.pause() is unreliable in Chrome. No voice at all → captions
- * only, timed at reading speed.
+ * No audio (made on the PC, the phone has not got it yet; or no voice at
+ * all): the same timeline runs on the wall clock with captions.
  *
- * Prefs (speed, captions) live in localStorage.studyos_video_v1 when the
- * origin has room (it is often full), else for this visit only.
+ * Prefs (speed, captions, voice) live in localStorage.studyos_video_v1 when
+ * the origin has room (it is often full), else for this visit only.
  * ------------------------------------------------------------------------- */
 
-import { sentences, estimateSeconds } from './lesson-video.js';
+import { timelineOf, at, sceneStart, fmt } from './lesson-video.js';
+import { createStage } from './explainer-stage.js';
 import { escapeHtml as esc } from './md.js';
 import { ic } from './icons.js';
 
@@ -24,273 +24,279 @@ const RATES = [0.75, 1, 1.25, 1.5, 2];
 const PREF_KEY = 'studyos_video_v1';
 let _prefs = null;
 
-function prefs() {
+export function prefs() {
   if (_prefs) return _prefs;
-  _prefs = { rate: 1, cc: true };
+  _prefs = { rate: 1, cc: true, voice: '' };
   try { Object.assign(_prefs, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (e) {}
   if (!RATES.includes(_prefs.rate)) _prefs.rate = 1;
   return _prefs;
 }
-function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(_prefs)); } catch (e) {} }
+export function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(_prefs)); } catch (e) {} }
 
-// ── Voice ─────────────────────────────────────────────────────────────────
-const synth = () => (typeof window !== 'undefined' && window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function' ? window.speechSynthesis : null);
+const speedup = () => (typeof window !== 'undefined' && window.__sosVideoSpeedup) || 1;   // tests run the clock fast
 
-/** The most natural English voice the browser has. */
-export function pickVoice(voices, lang = (typeof navigator !== 'undefined' && navigator.language) || 'en-US') {
-  const en = (voices || []).filter((v) => /^en\b|^en[-_]/i.test(v.lang || ''));
-  const pool = en.length ? en : (voices || []);
-  let best = null, top = -1;
-  for (const v of pool) {
-    const n = v.name || '';
-    const score = (/natural|neural/i.test(n) ? 4 : 0) + (/online/i.test(n) ? 2 : 0) + (/google/i.test(n) ? 2 : 0) +
-      ((v.lang || '').toLowerCase() === lang.toLowerCase() ? 1 : 0) + (v.default ? 0.5 : 0);
-    if (score > top) { top = score; best = v; }
-  }
-  return best;
+/** Lines with no recording: durations from reading speed, words spread evenly. */
+function silentVoice(script) {
+  return script.scenes.flatMap((s) => s.lines.map((l) => {
+    const ws = l.say.split(/\s+/).filter(Boolean);
+    const per = 380;
+    return { start: 0, dur: Math.max(1400, ws.length * per), words: ws.map((w, k) => ({ t: k * per, d: per - 40, text: w })) };
+  }));
 }
-
-let _voices = null;
-/** The voices, once the browser has loaded them (they arrive async). */
-function voicesReady() {
-  const s = synth();
-  if (!s) return Promise.resolve([]);
-  const now = s.getVoices() || [];
-  if (now.length) return Promise.resolve(now);
-  if (_voices) return _voices;
-  _voices = new Promise((res) => {
-    const done = () => { clearTimeout(t); s.removeEventListener && s.removeEventListener('voiceschanged', done); res(s.getVoices() || []); };
-    const t = setTimeout(done, 1500);
-    s.addEventListener && s.addEventListener('voiceschanged', done);
-  });
-  _voices.then((v) => { if (!v.length) _voices = null; });
-  return _voices;
-}
-
-const timeScale = () => (typeof window !== 'undefined' && window.__sosVideoTimeScale) || 1;   // tests run fast
 
 /**
  * Mount the player into `host`.
- * opts: { scenes, startAt, labelOf(scene) -> string,
- *         stage(scene, show) -> { html, cls }, after(stageEl, scene),
- *         onScene(scene, i), onEnd(), onExit(),
- *         endActions: [{ label, primary, run }] }
- * Returns { onKey(e) -> handled, destroy(), host, state() }.
+ * opts: { script, lesson, lines (the voice's [{start,dur,words}] or null), audio (Blob|null),
+ *         title, startScene, figureUrl(page), onScene(i), onEnd(), onExit(),
+ *         endActions: [{label, primary, run}], voices: [{id, name, locale}], voice, onVoice(id),
+ *         notice: '' }
+ * Returns { onKey(e), destroy(), host, state() }.
  */
 export function mount(host, opts) {
-  const scenes = opts.scenes || [];
+  const { script } = opts;
   const P = prefs();
-  const st = { i: Math.max(0, Math.min(scenes.length - 1, opts.startAt || 0)), b: 0, s: 0, playing: false, ended: false,
-    token: 0, voice: null, silent: false, drawn: '', caption: '', sceneAt: Date.now() };
-  let utter = null;          // kept referenced: Chrome drops onend of a collected utterance
+  const voiced = !!(opts.audio && opts.lines);
+  const tl = timelineOf(script, voiced ? opts.lines : silentVoice(script));
+  // clock: the wall clock drives the video (no audio, or the audio failed);
+  // lastA / movedAt: the audio's last time and when it last moved (a stall watchdog).
+  const st = { t: sceneStart(tl, opts.startScene || 0), playing: false, ended: false, scene: -1, capKey: '', last: 0, raf: 0,
+    clock: !voiced, lastA: -1, movedAt: 0 };
   let dead = false;
+  const audio = voiced ? new Audio() : null;
+  let url = '';
+  if (audio) {
+    url = URL.createObjectURL(opts.audio);
+    audio.src = url;
+    audio.preload = 'auto';
+    audio.playbackRate = P.rate;
+  }
 
+  const ticks = script.scenes.map((_, k) => sceneStart(tl, k) / Math.max(1, tl.total));
+  const voices = opts.voices || [];
   host.innerHTML = `
-    <div class="vid">
-      <div class="sl-count vid-count"><span data-vid-pos></span><span class="v2-type" data-vid-kind></span></div>
-      <div class="sl-card vid-stage" data-vid-stage inert></div>
-      <div class="vid-cap" data-vid-cap aria-live="polite"></div>
-      <div class="vid-seek" data-vid-seek>${scenes.map((s, k) => `<button data-vid-go="${k}" aria-label="Go to part ${k + 1}"><i></i></button>`).join('')}</div>
-      <div class="vid-ctl">
-        <button data-vid-prev aria-label="Previous part" title="Previous (←)">${ic('chevL')}</button>
-        <button class="vid-play" data-vid-play aria-label="Play" title="Play / pause (Space)"></button>
-        <button data-vid-next aria-label="Next part" title="Next (→)">${ic('chevR')}</button>
-        <span class="vid-sp"></span>
-        <button class="vid-txt" data-vid-rate title="Speed"></button>
-        <button class="vid-txt" data-vid-cc title="Captions"></button>
-        <button class="vid-txt" data-vid-exit title="Back to reading (Esc)">Exit</button>
+    <div class="vx">
+      <div class="vx-frame">
+        <div data-vx-stage></div>
+        <div class="vx-cap" data-vx-cap aria-live="off"></div>
+        <div class="vx-endcard" data-vx-end hidden></div>
+      </div>
+      ${opts.notice ? `<div class="vx-notice">${esc(opts.notice)}</div>` : ''}
+      <div class="vx-track" data-vx-seek role="slider" aria-label="Seek" tabindex="0" aria-valuemin="0" aria-valuemax="${Math.round(tl.total / 1000)}">
+        <div class="vx-fill"></div>${ticks.slice(1).map((x) => `<i style="left:${(x * 100).toFixed(2)}%"></i>`).join('')}
+      </div>
+      <div class="vx-ctl">
+        <button class="vx-play" data-vx-play aria-label="Play" title="Play / pause (Space)"></button>
+        <button data-vx-back aria-label="Back 10 seconds" title="Back 10 s (←)">−10</button>
+        <button data-vx-fwd aria-label="Forward 10 seconds" title="Forward 10 s (→)">+10</button>
+        <span class="vx-time" data-vx-time></span>
+        <span class="vx-sp"></span>
+        ${voices.length ? `<select data-vx-voice aria-label="Voice" title="Voice" style="width:auto;max-width:170px;flex:none">${voices.map((v) => `<option value="${esc(v.id)}"${v.id === opts.voice ? ' selected' : ''}>${esc(v.name)} · ${esc(v.locale.replace('en-', ''))}</option>`).join('')}</select>` : ''}
+        <button class="vx-txt" data-vx-rate title="Speed"></button>
+        <button class="vx-txt" data-vx-cc title="Captions">CC</button>
+        <button class="vx-txt" data-vx-exit title="Back to reading (Esc)">Exit</button>
       </div>
     </div>`;
-  const $ = (sel) => host.querySelector(sel);
-  const stageEl = $('[data-vid-stage]');
+  const $ = (s) => host.querySelector(s);
+  const stage = createStage($('[data-vx-stage]'), { script, lesson: opts.lesson, tl, title: opts.title, figureUrl: opts.figureUrl });
 
-  // ── Drawing ──
-  function showSoFar() {
-    const sc = scenes[st.i];
-    return Object.assign({}, ...sc.beats.slice(0, Math.min(st.b, sc.beats.length - 1) + 1).map((x) => x.show || {}));
-  }
-  function draw(force) {
-    if (st.ended) return;
-    const sc = scenes[st.i];
-    const show = showSoFar();
-    const key = st.i + '|' + JSON.stringify(show);
-    if (!force && key === st.drawn) return;
-    const newScene = !st.drawn.startsWith(st.i + '|');
-    st.drawn = key;
-    let out;
-    try { out = opts.stage(sc, show) || {}; } catch (e) { out = { html: '<div class="sl-muted">This part couldn’t be displayed.</div>' }; }
-    stageEl.className = `sl-card vid-stage ${out.cls || ''}${newScene ? ' sl-enter' : ''}`;
-    stageEl.innerHTML = out.html || '';
-    try { opts.after && opts.after(stageEl, sc); } catch (e) {}
-    const sel = stageEl.querySelector('.v2-line.sel, .vid-flash');
-    if (sel && sel.scrollIntoView && !newScene) sel.scrollIntoView({ block: 'nearest' });
-    paint();
-  }
-  function paint() {
-    const sc = scenes[st.i];
-    $('[data-vid-pos]').textContent = st.ended ? 'The end' : `Part ${st.i + 1} of ${scenes.length}`;
-    $('[data-vid-kind]').textContent = st.ended ? '' : (opts.labelOf ? opts.labelOf(sc) : '');
-    const play = $('[data-vid-play]');
-    play.innerHTML = st.playing ? ic('pause') : ic('play');
-    play.setAttribute('aria-label', st.playing ? 'Pause' : st.ended ? 'Replay' : 'Play');
-    $('[data-vid-rate]').textContent = `${P.rate}×`;
-    const cc = $('[data-vid-cc]');
-    cc.textContent = 'CC';
-    cc.setAttribute('aria-pressed', String(!!P.cc));
-    cc.classList.toggle('on', !!P.cc);
-    const cap = $('[data-vid-cap]');
-    cap.hidden = !P.cc || st.ended;
-    cap.textContent = st.caption;
-    host.querySelectorAll('[data-vid-go]').forEach((b, k) => {
-      const frac = k < st.i || st.ended ? 1 : k > st.i ? 0 : Math.min(1, st.b / Math.max(1, sc.beats.length));
-      b.classList.toggle('cur', k === st.i && !st.ended);
-      b.firstChild.style.width = `${Math.round(frac * 100)}%`;
-    });
-    $('[data-vid-prev]').disabled = st.i === 0 && !st.ended;
-    $('[data-vid-next]').disabled = st.ended;
-  }
-  function setCaption(text) { st.caption = text || ''; const cap = $('[data-vid-cap]'); if (cap) cap.textContent = st.caption; }
-
-  // ── Timing ──
-  const wait = (ms) => new Promise((res) => setTimeout(res, ms * timeScale()));
-
-  function speak(text) {
-    return new Promise((res) => {
-      let t = null;
-      const done = () => { clearTimeout(t); res(); };
-      const ms = estimateSeconds(text, P.rate) * 1000;
-      const s = synth();
-      if (!s || st.silent) { t = setTimeout(done, ms * timeScale()); return; }
-      const u = new window.SpeechSynthesisUtterance(text);
-      u.rate = P.rate;
-      if (st.voice) { u.voice = st.voice; u.lang = st.voice.lang; }
-      u.onend = done; u.onerror = done;
-      utter = u;
-      t = setTimeout(done, (ms * 2 + 4000) * timeScale());     // onend can go missing (Chrome)
-      s.speak(u);
-    });
-  }
-  function hush() { const s = synth(); if (s) { try { s.cancel(); } catch (e) {} } }
-
-  let _voiced = false;
-  async function ensureVoice() {
-    if (_voiced) return;
-    _voiced = true;
-    const voices = await voicesReady();
-    st.voice = pickVoice(voices);
-    st.silent = !synth() || !voices.length;
-    if (st.silent && window.showNotif) window.showNotif('info', 'Captions only', 'This browser has no voice to read the lesson, so it plays with captions.');
-  }
-
-  async function run() {
-    const tok = ++st.token;
-    st.playing = true; st.ended = false;
-    paint();
-    await ensureVoice();
-    if (tok !== st.token || dead) return;
-    while (tok === st.token && !dead) {
-      const sc = scenes[st.i];
-      const bt = sc && sc.beats[st.b];
-      if (!bt) {
-        if (st.i + 1 >= scenes.length) return end();
-        enter(st.i + 1);
-        continue;
-      }
-      draw();
-      const said = sentences(bt.say);
-      if (!said.length) setCaption('');
-      while (st.s < said.length) {
-        setCaption(said[st.s]);
-        await speak(said[st.s]);
-        if (tok !== st.token || dead) return;
-        st.s++;
-      }
-      if (bt.pauseMs) { await wait(bt.pauseMs / P.rate); if (tok !== st.token || dead) return; }
-      st.b++; st.s = 0;
-      paint();
+  // ── The clock ──
+  function seg() { return at(tl, st.t); }
+  function syncAudio(play) {
+    if (!audio || st.clock) return;
+    st.movedAt = performance.now();
+    const p = seg();
+    if (!p) return;
+    if (p.seg.kind === 'speech') {
+      const want = (p.seg.aStart + p.into) / 1000;
+      if (Math.abs(audio.currentTime - want) > 0.08) { try { audio.currentTime = want; } catch (e) {} }
+      if (play) audio.play().catch(() => blocked());
+    } else {
+      audio.pause();
+      const next = tl.segs[p.i + 1];
+      if (next && next.kind === 'speech') { try { audio.currentTime = next.aStart / 1000; } catch (e) {} }
     }
   }
+  /** The audio failed or stalled: the same timeline carries on, on the wall clock, with captions. */
+  function fallback(why) {
+    if (st.clock) return;
+    st.clock = true;
+    try { audio.pause(); } catch (e) {}
+    P.cc = true;
+    let n = $('.vx-notice');
+    if (!n) { n = document.createElement('div'); n.className = 'vx-notice'; $('.vx-frame').after(n); }
+    n.textContent = why;
+    paint();
+  }
+  /** The browser refused to start the audio without a click: show it paused. */
+  function blocked() { if (st.playing) { st.playing = false; paint(); } }
 
-  function enter(i) {
-    st.i = Math.max(0, Math.min(scenes.length - 1, i));
-    st.b = 0; st.s = 0; st.sceneAt = Date.now();
-    try { opts.onScene && opts.onScene(scenes[st.i], st.i); } catch (e) {}
-  }
-  function stop() { st.token++; hush(); st.playing = false; }
-  function pause() { stop(); paint(); }
-  function play() {
-    if (st.ended) { st.ended = false; st.drawn = ''; stageEl.setAttribute('inert', ''); enter(0); }
-    hush();
-    const tok = st.token;
-    setTimeout(() => { if (!dead && tok === st.token) run(); }, 60);     // Chrome drops a speak() right after cancel()
-    st.playing = true; paint();
-  }
-  function jump(i) {
-    const was = st.playing || st.ended;
-    stop();
-    st.ended = false;
-    enter(i);
-    const first = sentences((scenes[st.i].beats[0] || {}).say)[0] || '';
-    setCaption(first);
+  function tick(now) {
+    if (dead) return;
+    const dt = Math.min(250, now - (st.last || now));
+    st.last = now;
+    if (st.playing) {
+      const p = seg();
+      if (!st.clock && p && p.seg.kind === 'speech' && !audio.paused) {
+        const a = audio.currentTime;
+        if (a !== st.lastA) { st.lastA = a; st.movedAt = now; }
+        else if (now - st.movedAt > 4000) fallback('The audio stopped, so the video carries on with captions.');
+        st.t = p.seg.at + Math.max(0, a * 1000 - p.seg.aStart);
+      } else if (st.clock || (p && p.seg.kind === 'think')) {
+        st.t += dt * P.rate * speedup();
+      }
+      const np = seg();
+      if (!st.clock && p && np && np.seg !== p.seg) {
+        if (np.seg.kind === 'think') audio.pause();
+        else if (p.seg.kind === 'think') syncAudio(true);
+      }
+      if (st.t >= tl.total - 5) return end();
+    }
     draw();
-    if (was) play(); else paint();
+    st.raf = requestAnimationFrame(tick);
+  }
+
+  function draw() {
+    const p = seg();
+    if (!p || st.ended) return;
+    const sc = p.seg.scene;
+    if (sc !== st.scene) {
+      st.scene = sc;
+      try { opts.onScene && opts.onScene(sc); } catch (e) {}
+    }
+    const think = p.seg.kind === 'think' ? { left: p.seg.dur - p.into, dur: p.seg.dur } : null;
+    try { stage.show(sc, p.seg.line, st.t, think); } catch (e) { console.warn('[explainer] scene failed:', e && e.message); }
+    // Captions: the line, the spoken word marked.
+    const line = script.scenes[sc].lines[p.seg.line];
+    let wi = -1;
+    if (p.seg.kind === 'speech') (p.seg.words || []).forEach((w, k) => { if (w.t <= p.into) wi = k; });
+    const key = `${sc}:${p.seg.line}:${wi}:${think ? 1 : 0}`;
+    if (key !== st.capKey) {
+      st.capKey = key;
+      const cap = $('[data-vx-cap]');
+      if (think) cap.innerHTML = '<span class="vx-muted">Think about it…</span>';
+      else cap.innerHTML = markWord(line.say, p.seg.words || [], wi);
+    }
+    $('[data-vx-cap]').hidden = !P.cc;
+    $('.vx-fill').style.width = `${(st.t / Math.max(1, tl.total)) * 100}%`;
+    $('[data-vx-time]').textContent = `${fmt(st.t)} / ${fmt(tl.total)}`;
+  }
+
+  /** The caption with word `wi` (by the voice's word list) in bold. */
+  function markWord(text, ws, wi) {
+    if (wi < 0 || !ws[wi]) return esc(text);
+    const target = ws[wi].text;
+    // The voice's words follow the text in order: find the wi-th one.
+    let from = 0;
+    for (let k = 0; k <= wi; k++) {
+      const j = text.indexOf(ws[k].text, from);
+      if (j < 0) return esc(text);
+      if (k === wi) return `${esc(text.slice(0, j))}<b>${esc(target)}</b>${esc(text.slice(j + target.length))}`;
+      from = j + ws[k].text.length;
+    }
+    return esc(text);
+  }
+
+  function paint() {
+    const play = $('[data-vx-play]');
+    play.innerHTML = st.playing ? ic('pause') : ic('play');
+    play.setAttribute('aria-label', st.playing ? 'Pause' : st.ended ? 'Replay' : 'Play');
+    $('[data-vx-rate]').textContent = `${P.rate}×`;
+    const cc = $('[data-vx-cc]');
+    cc.classList.toggle('on', !!P.cc);
+    cc.setAttribute('aria-pressed', String(!!P.cc));
+    $('[data-vx-cap]').hidden = !P.cc || st.ended;
+  }
+
+  function play() {
+    if (st.ended) { st.ended = false; $('[data-vx-end]').hidden = true; st.t = 0; st.scene = -1; }
+    st.playing = true;
+    st.last = 0;
+    syncAudio(true);
+    paint();
+  }
+  function pause() { st.playing = false; if (audio) audio.pause(); paint(); }
+  function toggle() { if (st.playing) pause(); else play(); }
+  function seek(t) {
+    if (st.ended) { st.ended = false; $('[data-vx-end]').hidden = true; }
+    st.t = Math.max(0, Math.min(tl.total - 10, t));
+    syncAudio(st.playing);
+    draw();
+    paint();
   }
   function end() {
-    stop();
+    st.playing = false;
     st.ended = true;
-    st.caption = '';
-    stageEl.className = 'sl-card vid-stage vid-end sl-enter';
-    stageEl.removeAttribute('inert');
+    st.t = tl.total;
+    if (audio) audio.pause();
     const acts = opts.endActions || [];
-    stageEl.innerHTML = `<h2>That’s the lesson</h2>
-      <div class="sl-row">${acts.map((a, k) => `<button class="sl-inline-btn${a.primary ? ' primary' : ''}" data-vid-end="${k}">${esc(a.label)}</button>`).join('')}
-        <button class="sl-inline-btn" data-vid-replay>Watch again</button></div>`;
-    stageEl.querySelectorAll('[data-vid-end]').forEach((b) => b.addEventListener('click', () => acts[+b.dataset.vidEnd].run()));
-    stageEl.querySelector('[data-vid-replay]').addEventListener('click', play);
+    const box = $('[data-vx-end]');
+    box.innerHTML = `<h2>That’s the lesson</h2><div class="vx-endrow">${acts.map((a, k) =>
+      `<button class="sl-inline-btn${a.primary ? ' primary' : ''}" data-vx-act="${k}">${esc(a.label)}</button>`).join('')}
+      <button class="sl-inline-btn" data-vx-replay>Watch again</button></div>`;
+    box.hidden = false;
+    box.querySelectorAll('[data-vx-act]').forEach((b) => b.addEventListener('click', () => acts[+b.dataset.vxAct].run()));
+    box.querySelector('[data-vx-replay]').addEventListener('click', play);
+    $('.vx-fill').style.width = '100%';
+    $('[data-vx-time]').textContent = `${fmt(tl.total)} / ${fmt(tl.total)}`;
     paint();
     try { opts.onEnd && opts.onEnd(); } catch (e) {}
+    st.raf = requestAnimationFrame(tick);
   }
-  function prev() {
-    // Into a part: back to its start; at its start: the part before.
-    if (st.ended) return jump(scenes.length - 1);
-    jump(Date.now() - st.sceneAt > 2500 || st.b > 0 ? st.i : st.i - 1);
-  }
-  function next() { if (st.i + 1 >= scenes.length) { stop(); end(); } else jump(st.i + 1); }
-  function toggle() { if (st.playing) pause(); else play(); }
 
   // ── Controls ──
-  const on = (sel, fn) => host.querySelectorAll(sel).forEach((el) => el.addEventListener('click', fn));
-  on('[data-vid-play]', toggle);
-  on('[data-vid-prev]', prev);
-  on('[data-vid-next]', next);
-  on('[data-vid-go]', (e) => jump(Number(e.currentTarget.dataset.vidGo)));
-  on('[data-vid-rate]', () => {
+  const on = (sel, ev, fn) => { const el = $(sel); if (el) el.addEventListener(ev, fn); };
+  on('[data-vx-play]', 'click', toggle);
+  on('[data-vx-back]', 'click', () => seek(st.t - 10000));
+  on('[data-vx-fwd]', 'click', () => seek(st.t + 10000));
+  on('[data-vx-rate]', 'click', () => {
     P.rate = RATES[(RATES.indexOf(P.rate) + 1) % RATES.length];
     savePrefs();
-    // The sentence being read restarts at the new speed.
-    if (st.playing) { stop(); play(); } else paint();
+    if (audio) audio.playbackRate = P.rate;
+    paint();
   });
-  on('[data-vid-cc]', () => { P.cc = !P.cc; savePrefs(); paint(); });
-  on('[data-vid-exit]', () => { destroy(); opts.onExit && opts.onExit(); });
+  on('[data-vx-cc]', 'click', () => { P.cc = !P.cc; savePrefs(); paint(); });
+  on('[data-vx-exit]', 'click', () => { destroy(); opts.onExit && opts.onExit(); });
+  on('[data-vx-voice]', 'change', (e) => { P.voice = e.target.value; savePrefs(); pause(); opts.onVoice && opts.onVoice(e.target.value); });
+  const track = $('[data-vx-seek]');
+  const seekAt = (e) => { const r = track.getBoundingClientRect(); seek(((e.clientX - r.left) / Math.max(1, r.width)) * tl.total); };
+  track.addEventListener('pointerdown', (e) => {
+    seekAt(e);
+    track.setPointerCapture && track.setPointerCapture(e.pointerId);
+    const move = (ev) => seekAt(ev);
+    const up = () => { track.removeEventListener('pointermove', move); track.removeEventListener('pointerup', up); };
+    track.addEventListener('pointermove', move);
+    track.addEventListener('pointerup', up);
+  });
+  if (audio) {
+    audio.addEventListener('ended', () => { if (st.playing && !st.clock && tl.segs[tl.segs.length - 1].kind === 'speech') end(); });
+    audio.addEventListener('error', () => fallback('The audio could not be played here, so the video plays with captions.'));
+  }
 
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (e.target && /select/i.test(e.target.tagName || '')) return false;
     if (e.key === ' ' || e.key === 'k' || e.key === 'K') { e.preventDefault(); toggle(); return true; }
-    if (e.key === 'ArrowRight') { e.preventDefault(); next(); return true; }
-    if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); return true; }
+    if (e.key === 'ArrowRight' || e.key === 'l') { e.preventDefault(); seek(st.t + (e.key === 'l' ? 10000 : 5000)); return true; }
+    if (e.key === 'ArrowLeft' || e.key === 'j') { e.preventDefault(); seek(st.t - (e.key === 'j' ? 10000 : 5000)); return true; }
     if (e.key === 'Escape') { e.preventDefault(); destroy(); opts.onExit && opts.onExit(); return true; }
     return false;
   }
-  function destroy() { if (dead) return; stop(); dead = true; utter = null; }
+  function destroy() {
+    if (dead) return;
+    dead = true;
+    cancelAnimationFrame(st.raf);
+    if (audio) { audio.pause(); audio.removeAttribute('src'); try { audio.load(); } catch (e) {} }
+    if (url) URL.revokeObjectURL(url);
+  }
 
-  // Start: the first part on screen, then play. Priming the voice inside
-  // the click that opened the player unlocks speech on mobile browsers.
-  if (!scenes.length) { stageEl.innerHTML = '<div class="sl-muted">This lesson has nothing to play.</div>'; return { onKey: () => false, destroy, host, state: () => st }; }
-  try { const s = synth(); if (s) { const u = new window.SpeechSynthesisUtterance(''); u.volume = 0; s.speak(u); } } catch (e) {}
-  enter(st.i);
-  draw(true);
+  draw();
+  paint();
   play();
-  return { onKey, destroy, host, state: () => ({ i: st.i, b: st.b, playing: st.playing, ended: st.ended, caption: st.caption, scenes: scenes.length }) };
+  st.raf = requestAnimationFrame(tick);
+  return {
+    onKey, destroy, host, seek,
+    state: () => ({ t: st.t, total: tl.total, scene: st.scene, playing: st.playing, ended: st.ended, voiced, clock: st.clock }),
+  };
 }
 
-export default { mount, pickVoice };
+export default { mount, prefs };

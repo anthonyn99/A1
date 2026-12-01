@@ -937,82 +937,179 @@ console.log('\nv2 lessons');
   bms = await marks();
   t('B removes the step bookmark, the passage stays', bms.length === 1 && bms[0].text === 'The example tree', bms);
 
-  // ── Watch: the lesson as a narrated video ────────────────────────────
-  console.log('\nwatch mode');
+  // ── Watch: the explainer video ────────────────────────────────────────
+  console.log('\nwatch: the explainer video');
   await send('Page.bringToFront');
-  // A voice that records what it reads and ends after __speakMs; pauses shrink.
+  const key = (k) => evalJs(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true })); true;`);
+  const vmod = await import('../StudyOS/js/modules/lesson-video.js');
+  const { explainerFor } = await import('./fixtures/explainer.mjs');
+  const RAW = explainerFor(L3), RAW2 = explainerFor(L2);
+  const SCRIPT = vmod.validateExplainer(JSON.parse(JSON.stringify(RAW)), L3).value;
+  const KINDS = SCRIPT.scenes.map((s) => s.kind);
+  // A click the browser counts as the user's (audio may only start after one).
+  const gesture = (expr) => send('Runtime.evaluate', { expression: expr, userGesture: true, awaitPromise: true, returnByValue: true });
+  // The provider answers explainer asks with the fixture; the bridge's voice
+  // answers with silent MP3 frames (144 bytes = 24 ms each, like edge-tts);
+  // the cloud file store is recorded, never reached.
   await evalJs(`(function(){
-    window.__said = []; window.__speakMs = 5; window.__sosVideoTimeScale = 0.01;
-    var syn = { getVoices: function(){ return [{ name:'Test Natural', lang:'en-US', default:true }]; },
-      speak: function(u){ if (u.text) window.__said.push(u.text); setTimeout(function(){ u.onend && u.onend(); }, window.__speakMs); },
-      cancel: function(){}, addEventListener: function(){}, removeEventListener: function(){} };
-    Object.defineProperty(window, 'speechSynthesis', { value: syn, configurable: true });
-    window.SpeechSynthesisUtterance = function(t){ this.text = t; };
-    // What the stage showed, as it played.
-    window.__seen = { frames: {}, reveal: false, parts: {} };
-    new MutationObserver(function(){
-      var st = document.querySelector('#sos-lesson-root .vid-stage'); if (!st) return;
-      var fc = st.querySelector('.v2-fc'); if (fc) window.__seen.frames[fc.textContent] = 1;
-      if (st.querySelector('.v2-result')) window.__seen.reveal = true;
-      var pos = document.querySelector('#sos-lesson-root [data-vid-pos]'); if (pos) window.__seen.parts[pos.textContent] = 1;
-    }).observe(document.getElementById('sos-lesson-root'), { subtree: true, childList: true, characterData: true });
+    localStorage.setItem('studyos_ai_v1', JSON.stringify({ provider: 'openai', keys: { openai: 'sk-test' }, models: { openai: 'test-model' }, baseUrl: { openai: 'https://ai.test/v1' } }));
+    window.__exp = { ai: 0, tts: 0, ttsLines: 0, put: 0, bridge: true };
+    var RAW = ${JSON.stringify(RAW)}, RAW2 = ${JSON.stringify(RAW2)}, T2 = ${JSON.stringify(JSON.stringify(L2.title))};
+    var inner = window.fetch;
+    window.fetch = async function(url, init){
+      var u = String(url);
+      if (u.indexOf('https://ai.test/') === 0) {
+        var body = JSON.parse((init && init.body) || '{}');
+        var text = body.messages.map(function(m){ return typeof m.content === 'string' ? m.content : m.content.map(function(p){ return p.text || ''; }).join(''); }).join('');
+        if (/explainer video/.test(text)) {
+          window.__exp.ai++;
+          return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(text.indexOf(T2) >= 0 ? RAW2 : RAW) }, finish_reason: 'stop' }] }), { status: 200 });
+        }
+      }
+      if (u.indexOf('http://127.0.0.1:8781/') === 0) {
+        if (!window.__exp.bridge) throw new TypeError('Failed to fetch');
+        if (/\\/health$/.test(u)) return new Response(JSON.stringify({ ok: true, tts: true }), { status: 200 });
+        if (/\\/api\\/tts\\/voices$/.test(u)) return new Response(JSON.stringify({ ok: true, voices: [
+          { id: 'en-US-AvaMultilingualNeural', name: 'Ava', locale: 'en-US' }, { id: 'en-US-AndrewMultilingualNeural', name: 'Andrew', locale: 'en-US' }] }), { status: 200 });
+        if (/\\/api\\/tts$/.test(u)) {
+          window.__exp.tts++;
+          var req = JSON.parse(init.body);
+          window.__exp.ttsLines = req.lines.length;
+          window.__exp.voice = req.voice;
+          var frame = new Uint8Array(144); frame[0] = 0xFF; frame[1] = 0xF3; frame[2] = 0x64; frame[3] = 0xC4;
+          var lines = [], parts = [], start = 0;
+          req.lines.forEach(function(text){
+            var ws = text.split(/\\s+/).filter(Boolean), n = Math.max(4, ws.length);     // 1 frame a word
+            for (var k = 0; k < n; k++) parts.push(frame);
+            var dur = n * 24;
+            lines.push({ start: start, dur: dur, words: ws.map(function(w, j){ return { t: j * 24, d: 20, text: w }; }) });
+            start += dur;
+          });
+          var all = new Uint8Array(parts.length * 144); parts.forEach(function(p, k){ all.set(p, k * 144); });
+          var bin = ''; for (var i = 0; i < all.length; i++) bin += String.fromCharCode(all[i]);
+          return new Response(JSON.stringify({ ok: true, voice: req.voice, lines: lines, mp3B64: btoa(bin) }), { status: 200 });
+        }
+      }
+      if (u.indexOf('studyos-files') >= 0) {
+        if (init && init.method === 'PUT') window.__exp.put++;
+        return new Response(JSON.stringify({ ok: true }), { status: (init && (init.method === 'PUT' || init.method === 'DELETE')) ? 200 : 404 });
+      }
+      return inner(url, init);
+    };
   })(); true;`);
   await evalJs(`window.SOS.lessonUi.open('${V}', 't3', { block: 0 }); true;`);
   await wait(300);
-  t('the reader has a Watch button', await evalJs(`!!document.querySelector('#sos-lesson-root .sl-top [data-watch]')`));
-  await evalJs(`document.querySelector('#sos-lesson-root [data-watch]').click(); true;`);
-  t('Watch opens the player in the reader', await evalJs(`!!document.querySelector('#sos-lesson-root .vid-stage') && /Watching/.test(document.querySelector('#sos-lesson-root .sl-crumb').textContent)`));
-  const ended = await until(`!!document.querySelector('#sos-lesson-root .vid-end')`, 20000);
-  const w1 = await evalJs(`({ said: window.__said.slice(), seen: window.__seen,
-    prog: window.SOS.breakdown.peek('${V}').topics.find(function(x){ return x.id === 't3'; }).progress || {} })`);
-  t('it plays to the end', ended, w1.seen.parts);
-  t('it opens with the lesson title', /Searching/.test(w1.said[0] || ''), w1.said.slice(0, 2));
-  t('every part was on screen', Object.keys(w1.seen.parts).filter((x) => /^Part \d+ of 7$/.test(x)).length === 7, w1.seen.parts);
-  t('the walkthrough frames moved with the voice', ['1 / 3', '2 / 3', '3 / 3'].every((x) => w1.seen.frames[x]), w1.seen.frames);
-  t('a check asks, then shows its answer', w1.said.some((x) => /Quick check/.test(x)) && w1.said.some((x) => /The answer is/.test(x)) && w1.seen.reveal, w1.said.filter((x) => /check|answer/i.test(x)));
-  t('no markup was read aloud', w1.said.every((x) => !/\*\*|`|undefined/.test(x)), w1.said.filter((x) => /\*\*|`|undefined/.test(x)));
-  await wait(1700);           // the debounced progress save
+  await gesture(`document.querySelector('#sos-lesson-root [data-watch]').click(); true;`);
+  const madeCard = await until(`!!document.querySelector('#sos-lesson-root [data-vx-make]')`, 5000);
+  const card = await evalJs(`(document.querySelector('#sos-lesson-root .vx-make')||{}).textContent || ''`);
+  t('first Watch says what making the video costs', madeCard && /one request/.test(card) && /voice: free/i.test(card), card.slice(0, 300));
+  await gesture(`document.querySelector('#sos-lesson-root [data-vx-make]').click(); true;`);
+  const mounted = await until(`!!document.querySelector('#sos-lesson-root .vx-frame .vx-scene')`, 10000);
+  let ex = await evalJs(`window.__exp`);
+  t('it is made: one AI ask, one voice recording', mounted && ex.ai === 1 && ex.tts === 1, ex);
+  t('every line of the script is voiced, in her voice choice', ex.ttsLines === vmod.linesOf(SCRIPT).length && ex.voice === 'en-US-AvaMultilingualNeural', ex);
+  t('the MP3 goes to the cloud for her other devices', ex.put === 1, ex);
+  const saved = await evalJs(`window.SOS.breakdown.explainerOf('${V}', 't3')`);
+  t('the explainer is saved with its lesson and voice', saved && saved.script && saved.script.scenes.length === SCRIPT.scenes.length && !saved.stale && saved.lines.length === ex.ttsLines && !!saved.audioKey, saved && { scenes: saved.script && saved.script.scenes.length, stale: saved.stale });
+  t('the saved timings are compact', saved && Array.isArray(saved.lines[0].w), saved && saved.lines[0]);
+
+  const vx = () => evalJs(`(function(){ var r = document.getElementById('sos-lesson-root');
+    var sc = r.querySelector('.vx-scene'), p = r.querySelector('[data-vx-play]');
+    return { kind: sc ? (sc.className.match(/vk-(title|keyterms|diagram|code|compare|figure|question|bullets)/) || [])[1] : null,
+      time: (r.querySelector('[data-vx-time]')||{}).textContent, play: p && p.getAttribute('aria-label'),
+      cap: (r.querySelector('[data-vx-cap]')||{}).textContent, capWord: !!r.querySelector('[data-vx-cap] b'),
+      on: r.querySelectorAll('.vx-scene [data-k].on').length, hl: r.querySelectorAll('.vx-dia .dg-hl').length,
+      note: (r.querySelector('.vx-note')||{}).textContent, sel: !!r.querySelector('.vx-code-src .v2-line.sel'),
+      answer: !!(r.querySelector('.vx-answer') && !r.querySelector('.vx-answer').hidden), think: !!(r.querySelector('.vx-think') && !r.querySelector('.vx-think').hidden),
+      ended: !!(r.querySelector('[data-vx-end]') && !r.querySelector('[data-vx-end]').hidden) }; })()`);
+  let s0 = await vx();
+  t('it opens on the title scene, playing', s0.kind === 'title' && s0.play === 'Pause', s0);
+  // A headless browser takes a second or two to start its audio.
+  await until(`(document.querySelector('#sos-lesson-root [data-vx-time]')||{}).textContent !== ${JSON.stringify(s0.time)}`, 8000);
+  let s1 = await vx();
+  t('the clock runs and captions mark the spoken word', s1.time !== s0.time && s1.cap.length > 10 && s1.capWord, [s0.time, s1]);
+  // Seek by the scene ticks on the bar.
+  const seekScene = (k, frac = 0.02) => evalJs(`(function(){ var tr = document.querySelector('#sos-lesson-root [data-vx-seek]'), r = tr.getBoundingClientRect();
+    var ticks = [0].concat(Array.from(tr.querySelectorAll('i')).map(function(i){ return parseFloat(i.style.left) / 100; })), all = ticks.concat([1]);
+    var x = ticks[${k}] + (all[${k} + 1] - ticks[${k}]) * ${frac};
+    tr.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.left + r.width * x, pointerId: 1 }));
+    tr.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 })); return x; })()`);
+  await key(' '); await wait(150);
+  t('Space pauses', (await vx()).play === 'Play');
+  const want = (kind) => KINDS.indexOf(kind);
+  const walkScene = SCRIPT.scenes.findIndex((x) => x.kind === 'diagram' && L3.steps[x.step] && L3.steps[x.step].type === 'walkthrough');
+  await seekScene(walkScene, 0.3); await wait(200);
+  let sd = await vx();
+  t('the walkthrough scene draws the diagram with its highlights and frame note', sd.kind === 'diagram' && sd.hl > 0 && sd.note.length > 3, sd);
+  await seekScene(want('code'), 0.6); await wait(200);
+  let sc = await vx();
+  t('the code scene lights the line being explained', sc.kind === 'code' && sc.sel && /Line \d/.test(sc.note), sc);
+  await seekScene(want('bullets'), 0.98); await wait(200);
+  let sb = await vx();
+  t('the recap\'s points have built up by the end of its scene', sb.kind === 'bullets' && sb.on === SCRIPT.scenes[want('bullets')].items.length, sb);
+  await seekScene(want('bullets'), 0.0); await wait(200);
+  sb = await vx();
+  t('...and not at its start', sb.on < SCRIPT.scenes[want('bullets')].items.length, sb);
+  const q = want('question');
+  await seekScene(q, 0.62); await wait(200);
+  let sq = await vx();
+  t('a question counts down before its answer', sq.kind === 'question' && sq.think && !sq.answer, sq);
+  await seekScene(q, 0.995); await wait(200);
+  sq = await vx();
+  t('...then shows the answer', sq.kind === 'question' && sq.answer && !sq.think, sq);
+  await evalJs(`document.querySelector('#sos-lesson-root [data-vx-rate]').click(); true;`);
+  t('speed steps up and is remembered', await evalJs(`document.querySelector('#sos-lesson-root [data-vx-rate]').textContent === '1.25×' && JSON.parse(localStorage.getItem('studyos_video_v1')).rate === 1.25`));
+  await evalJs(`localStorage.removeItem('studyos_video_v1'); true;`);
+  await key('Escape'); await wait(300);
+  s = await read();
+  t('Esc returns to reading at the step the video was teaching', !(await evalJs(`!!document.querySelector('#sos-lesson-root .vx')`)) && new RegExp(`${SCRIPT.scenes[q].step + 1} of`).test(s.count), [s.count, SCRIPT.scenes[q].step]);
+
+  // Watching again: nothing is asked or recorded again.
+  await gesture(`document.querySelector('#sos-lesson-root [data-watch]').click(); true;`);
+  await until(`!!document.querySelector('#sos-lesson-root .vx-frame .vx-scene')`, 8000);
+  ex = await evalJs(`window.__exp`);
+  t('watching again costs nothing (no AI ask, no recording)', ex.ai === 1 && ex.tts === 1, ex);
+  t('it resumes at the step she was on', (await vx()).kind === 'question', await vx());
+  await evalJs(`window.__sosVideoSpeedup = 40; true;`);
+  await seekScene(KINDS.length - 1, 0.9);
+  if ((await vx()).play === 'Play') await key(' ');
+  const ended = await until(`!!(document.querySelector('#sos-lesson-root [data-vx-end]') && !document.querySelector('#sos-lesson-root [data-vx-end]').hidden)`, 15000);
+  t('it plays to the end card', ended, await vx());
+  t('the end card offers the next topic and a remake', await evalJs(`/next topic/i.test(document.querySelector('#sos-lesson-root [data-vx-end]').textContent) && /Remake/.test(document.querySelector('#sos-lesson-root [data-vx-end]').textContent)`));
+  await wait(1700);
   const prog = await evalJs(`window.SOS.breakdown.peek('${V}').topics.find(function(x){ return x.id === 't3'; }).progress || {}`);
   t('watching to the end finishes the topic', prog.done === true, prog);
-  t('the end offers the next topic', await evalJs(`/next topic/i.test(document.querySelector('#sos-lesson-root .vid-end').textContent)`));
-  await evalJs(`Array.from(document.querySelectorAll('#sos-lesson-root .vid-end [data-vid-end]')).find(function(b){ return /Back to the lesson/.test(b.textContent); }).click(); true;`);
+  await evalJs(`Array.from(document.querySelectorAll('#sos-lesson-root [data-vx-act]')).find(function(b){ return /Back to the lesson/.test(b.textContent); }).click(); true;`);
   await wait(200);
-  s = await read();
-  t('"Back to the lesson" returns to the reader where the video ended', !(await evalJs(`!!document.querySelector('#sos-lesson-root .vid')`)) && /Key cards/.test(s.type), s);
+  t('"Back to the lesson" returns to the reader', !(await evalJs(`!!document.querySelector('#sos-lesson-root .vx')`)));
 
-  // Pause, skip, exit — with a slower voice so the steps can be caught.
-  await evalJs(`window.__said = []; window.__speakMs = 400; true;`);
-  await evalJs(`window.SOS.lessonUi.open('${V}', 't2', { watch: true }); true;`);
-  await wait(250);
-  const key = (k) => evalJs(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true })); true;`);
-  const vstate = () => evalJs(`({ pos: document.querySelector('#sos-lesson-root [data-vid-pos]').textContent,
-    play: document.querySelector('#sos-lesson-root [data-vid-play]').getAttribute('aria-label'), n: window.__said.length,
-    cap: document.querySelector('#sos-lesson-root [data-vid-cap]').textContent })`);
-  let v = await vstate();
-  t('open(…, {watch:true}) starts playing at part 1', v.pos === 'Part 1 of 10' && v.play === 'Pause' && v.cap.length > 0, v);
-  await key(' ');
-  await wait(900);
-  const v2s = await vstate();
-  await wait(600);
-  v = await vstate();
-  t('Space pauses: nothing more is read', v.play === 'Play' && v.n === v2s.n, [v2s, v]);
-  await key('ArrowRight'); await wait(150);
-  v = await vstate();
-  t('→ skips to the next part, still paused', v.pos === 'Part 2 of 10' && v.play === 'Play', v);
-  await evalJs(`document.querySelector('#sos-lesson-root [data-vid-rate]').click(); true;`);
-  t('speed steps up and is remembered', await evalJs(`document.querySelector('#sos-lesson-root [data-vid-rate]').textContent === '1.25×' && JSON.parse(localStorage.getItem('studyos_video_v1')).rate === 1.25`));
-  await evalJs(`document.querySelector('#sos-lesson-root [data-vid-rate]').click(); document.querySelector('#sos-lesson-root [data-vid-rate]').click(); document.querySelector('#sos-lesson-root [data-vid-rate]').click(); document.querySelector('#sos-lesson-root [data-vid-rate]').click(); true;`);
+  // A rewritten lesson: the video is stale.
+  await evalJs(`window.SOS.breakdown.setExplainer('${V}', 't3', { lessonHash: 'old' }).then(function(){ return true; })`);
+  await gesture(`document.querySelector('#sos-lesson-root [data-watch]').click(); true;`);
+  t('a lesson changed since its video offers a remake', await until(`!!document.querySelector('#sos-lesson-root [data-vx-remake]') && !!document.querySelector('#sos-lesson-root [data-vx-old]')`, 5000));
   await key('Escape'); await wait(200);
-  s = await read();
-  t('Esc returns to reading at the step the video was on', /2 of 10/.test(s.count) && !(await evalJs(`!!document.querySelector('#sos-lesson-root .vid')`)), s);
-  await wait(1700);
+
+  // No bridge here (the phone): made on the PC, it plays with captions.
+  await evalJs(`window.__exp.bridge = false; true;`);
+  await evalJs(`window.SOS.lessonUi.open('${V}', 't2', { watch: true }); true;`);
+  await until(`!!document.querySelector('#sos-lesson-root [data-vx-make]')`, 5000);
+  t('without the bridge, the make card says where the voice is made', /not running here/.test(await evalJs(`document.querySelector('#sos-lesson-root .vx-make').textContent`)));
+  await gesture(`document.querySelector('#sos-lesson-root [data-vx-make]').click(); true;`);
+  await until(`!!document.querySelector('#sos-lesson-root .vx-frame .vx-scene')`, 10000);
+  const s2a = await vx();
+  await until(`(document.querySelector('#sos-lesson-root [data-vx-time]')||{}).textContent !== ${JSON.stringify(s2a.time)}`, 6000);
+  const s2b = await vx();
+  ex = await evalJs(`window.__exp`);
+  t('...it still plays, with captions, and records nothing', ex.ai === 2 && ex.tts === 1 && s2b.time !== s2a.time && s2b.cap.length > 0
+    && /captions/.test(await evalJs(`(document.querySelector('#sos-lesson-root .vx-notice')||{}).textContent || ''`)), [ex, s2a, s2b]);
+  await key('Escape'); await wait(200);
+  await evalJs(`window.__exp.bridge = true; window.__sosVideoSpeedup = 0; true;`);
 
   // The topic row's Watch box (the first document's panel, rendered above).
   const row = await evalJs(`(function(){ var b = document.querySelector('[data-bd-panel="${FID}"] [data-watch]'); if (!b) return false; b.click(); return true; })()`);
-  await wait(400);
-  t('the topic row\'s Watch opens the video', row && await evalJs(`!!document.querySelector('#sos-lesson-root .vid-stage')`), row);
-  await evalJs(`window.__speakMs = 5; (document.querySelector('#sos-lesson-root [data-vid-exit]')||{click:function(){}}).click(); localStorage.removeItem('studyos_video_v1'); true;`);
-  await wait(200);
+  await wait(600);
+  t('the topic row\'s Watch opens the video screen', row && await evalJs(`!!document.querySelector('#sos-lesson-root [data-vid-host]')`), row);
+  await key('Escape'); await wait(200);
 
   // Screenshots for a look: scratch dir from the env, never the repo.
   const dir = process.env.SOS_SHOTS;

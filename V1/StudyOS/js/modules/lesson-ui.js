@@ -14,8 +14,7 @@ import * as ai from './ai.js';
 import * as bd from './breakdown.js';
 import * as deck from './deck.js';
 import * as pipeline from './pipeline.js';
-import { renderMarkdown, renderCard, escapeHtml as esc, inline } from './md.js';
-import { clozeText } from './cards.js';
+import { renderMarkdown, escapeHtml as esc, inline } from './md.js';
 import { ensureStyle } from './study-style.js';
 import { findFile } from './breakdown-ui.js';
 import { ic } from './icons.js';
@@ -25,6 +24,7 @@ import { sheet } from './pipeline-ui.js';
 import * as bm from './bookmarks.js';
 import * as video from './lesson-video.js';
 import * as vidui from './lesson-video-ui.js';
+import * as vo from './voice.js';
 
 const LABEL = { read: 'Read', example: 'Worked example', steps: 'Step by step', check: 'Check yourself', recap: 'Recap',
   figure: 'Figure', source: 'From the document', cards: 'Key cards', pretest: 'Warm up', retry: 'Retry' };
@@ -158,6 +158,7 @@ export async function open(fileId, topicId, opts = {}) {
   flush();
   if (S && S.v) v2ui.stopPlay(S.v);
   stopWatch();
+  { const r = document.getElementById('sos-lesson-root'); if (r) delete r.dataset.watching; }
   // Opening the lesson is what lets its cards be introduced ("only introduce
   // cards from lessons I've read"): understanding first, then memory.
   deck.markLessonRead(doc.classId, bd.noteIdFor(fileId, topicId));
@@ -268,6 +269,7 @@ function render() {
   if (!root || !c) return;
   if (S.watch) return renderWatch(root, c);
   stopWatch();
+  delete root.dataset.watching;
   if (v2.isV2(c.topic.lesson)) return renderV2(root, c);
   root.style.removeProperty('--accent'); root.style.removeProperty('--accent2');
   const { doc, topic, blocks } = c;
@@ -455,10 +457,12 @@ function logLesson(doc) {
   } catch (e) {}
 }
 
-// ── Watch: the lesson as a narrated video (lesson-video.js / -ui.js) ──────
-/* The video is a mode of the reader: the stage draws each step with the
- * reader's own rendering, and as it plays the reader's place (and saved
- * progress) follows it, so Exit lands on the step she reached. */
+// ── Watch: the lesson as an explainer video ───────────────────────────────
+/* lesson-video.js (the script, checked against the lesson), voice.js (the
+ * bridge's natural voice, kept locally and in the cloud), lesson-video-ui.js
+ * (the player) and explainer-stage.js (the picture). The video is a mode of
+ * the reader: as it plays, the reader's place (and saved progress) follows
+ * the step being taught, so Exit lands where the video was. */
 function startWatch() {
   if (!S || S.watch) return;
   if (S.v) v2ui.stopPlay(S.v);
@@ -468,102 +472,157 @@ function startWatch() {
   window.scrollTo && window.scrollTo(0, 0);
 }
 function stopWatch() { if (S && S.player) { S.player.destroy(); S.player = null; } }
-function exitWatch() { stopWatch(); if (!S) return; S.watch = false; render(); window.scrollTo && window.scrollTo(0, 0); }
+function exitWatch() { stopWatch(); if (!S) return; S.watch = false; S.watchTok = (S.watchTok || 0) + 1; render(); window.scrollTo && window.scrollTo(0, 0); }
 
-/** The cards the video reads at the end: the topic's key cards, else its active ones. */
-function videoCards(doc) {
-  const list = topicCards(doc).filter((x) => deck.statusOf(x) === 'active');
-  const key = list.filter((x) => x.priority === 1);
-  return (key.length >= 3 ? key : list).slice(0, 8);
-}
-
-function watchStage(scene, show, cards) {
-  const c = cur();
-  if (!c) return { html: '' };
-  if (scene.kind === 'cards') {
-    const k = Math.max(0, Math.min(cards.length - 1, show.card || 0));
-    const card = cards[k] || {};
-    const q = String(card.q || ''), a = String(card.a || '');
-    const cloze = /\{\{[\s\S]+?\}\}/.test(q);
-    const back = show.side === 'back';
-    const front = cloze ? clozeText(q, 0, false, { marks: true }) : q;
-    const answer = cloze ? clozeText(q, 0, true, { marks: true }) + (a ? '\n\n' + a : '') : a;
-    return { cls: 'cards', html: `<h2>Key cards</h2><div class="vid-flash">
-      <div class="vid-side">${back ? 'Answer' : 'Question'} · ${k + 1} of ${cards.length}</div>
-      <div class="sl-prose">${renderCard(back && cloze ? answer : front)}</div>
-      ${back && !cloze ? `<div class="vid-back sl-prose">${renderCard(answer)}</div>` : ''}</div>` };
-  }
-  const screen = (S.pre || 0) + scene.block;
-  const item = c.blocks[screen];
-  if (!item) return { html: '' };
-  if (item.type) {
-    const V = v2ui.newState();
-    if (show.frame != null) V.frame[screen] = show.frame;
-    if (show.line != null) V.line[screen] = show.line;
-    if (show.reveal) V.done[screen] = 'revealed';
-    const ctx = { lesson: c.topic.lesson, topics: c.doc.topics, topicId: c.topic.id, V, sourceName: c.doc.sourceName };
-    return { cls: `v2 ${item.type}`, html: safeStep(item, screen, ctx) };
-  }
-  // v1: the reader's block, with steps shown / answers picked as the video
-  // reaches them. Her own answers in the reader are put back untouched.
-  const keep = { a: S.answers[screen], k: S.checked[screen], s: S.shown[screen] };
-  try {
-    if (item.kind === 'steps') S.shown[screen] = show.shown || 1;
-    if (item.kind === 'check') {
-      const picks = {};
-      (item.questions || []).forEach((q, qi) => { if (show.reveal != null && qi <= show.reveal) picks[qi] = q.answer; });
-      S.answers[screen] = picks;
-      S.checked[screen] = false;
-    }
-    return { cls: item.kind, html: blockHtml(item, screen, c.doc) };
-  } finally {
-    S.answers[screen] = keep.a; S.checked[screen] = keep.k; S.shown[screen] = keep.s;
-    for (const [m, v] of [[S.answers, keep.a], [S.checked, keep.k], [S.shown, keep.s]]) if (v === undefined) delete m[screen];
-  }
+/** A page of the document as an image (the reader's figure cache). */
+function figureUrl(page) {
+  if (!S) return Promise.reject(new Error('closed'));
+  prefetchFigures(S.fileId, [page]);
+  return _pageImg.get(`${S.fileId}:${page}`) || Promise.reject(new Error('unavailable'));
 }
 
 function renderWatch(root, c) {
-  // Already playing this topic: a progress save repaints the reader, which
-  // must not restart the video.
-  if (S.player && S.player.host && S.player.host.isConnected && root.contains(S.player.host)) return;
+  // Already showing this topic's video (or making it): a progress save
+  // repaints the reader, which must not restart anything.
+  const host0 = root.querySelector('[data-vid-host]');
+  if (host0 && root.dataset.watching === `${S.fileId}:${S.topicId}`) return;
   stopWatch();
   const { doc, topic } = c;
   const L = topic.lesson;
   const isv2 = v2.isV2(L);
   const accent = isv2 ? accentOf(doc) : '';
   for (const v of ['--accent', '--accent2']) { if (accent) root.style.setProperty(v, accent); else root.style.removeProperty(v); }
-  const ready = doc.topics.filter((t) => t.status === 'ready');
-  const nextT = ready[ready.findIndex((t) => t.id === topic.id) + 1];
   const where = findFile(doc.fileId);
   const clsName = where ? (where.cls.code || where.cls.name || '') : '';
   const title = (isv2 && L.title) || topic.title;
-  const sub = (isv2 && L.summary) || topic.summary;
+  root.dataset.watching = `${S.fileId}:${S.topicId}`;
   root.innerHTML = `
     <div class="sl-top">
       <button class="sl-back" data-back title="Back to the document">${ic('chevL')}<span>${esc(doc.sourceName || 'Document')}</span></button>
-      <div class="sl-top-r"><div class="sl-crumb">${esc(clsName)}${clsName ? ' · ' : ''}Topic ${doc.topics.indexOf(topic) + 1} of ${doc.topics.length} · Watching</div>${fullBtn()}</div>
+      <div class="sl-top-r"><div class="sl-crumb">${esc(clsName)}${clsName ? ' · ' : ''}Topic ${doc.topics.indexOf(topic) + 1} of ${doc.topics.length} · Video</div>${fullBtn()}</div>
     </div>
     <h1 class="sl-title">${esc(title)}</h1>
-    ${sub ? `<div class="sl-sub">${esc(sub)}</div>` : ''}
     <div data-vid-host></div>`;
   root.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => { stopWatch(); S.watch = false; backToDocument(doc); }));
   root.querySelectorAll('[data-full]').forEach((b) => b.addEventListener('click', () => setFull(!_full)));
-  const cards = videoCards(doc);
-  const scenes = video.scriptOf(topic, cards);
-  const at = Math.max(0, blockOf(S.screen));
-  const startAt = Math.max(0, scenes.findIndex((s) => s.block >= at));
+  S.watchTok = (S.watchTok || 0) + 1;
+  prepareWatch(root.querySelector('[data-vid-host]'), S.watchTok);
+}
+
+/** Is the watch screen this call drew still the one on screen? */
+function watchAlive(tok, fileId, topicId) {
+  return !!(S && S.watch && S.watchTok === tok && S.fileId === fileId && S.topicId === topicId);
+}
+
+/** The card shown while there is no video to play yet. */
+function watchCard(host, html) {
+  host.innerHTML = `<div class="vx-make">${html}</div>`;
+  host.querySelectorAll('[data-vx-lesson]').forEach((b) => b.addEventListener('click', () => exitWatch()));
+}
+function watchBusy(host, text) {
+  watchCard(host, `<div class="vx-busy"><span class="vx-spin" aria-hidden="true"></span><span>${esc(text)}</span></div>`);
+}
+
+async function prepareWatch(host, tok, { remake = false, note = '', voiceId = '' } = {}) {
+  const fileId = S.fileId, topicId = S.topicId;
+  const alive = () => watchAlive(tok, fileId, topicId) && host.isConnected;
+  watchBusy(host, 'Loading the video…');
+  let e = remake ? null : await bd.explainerOf(fileId, topicId).catch(() => null);
+  const canRec = await vo.canRecord();
+  if (!alive()) return;
+  const prov = ai.active();
+
+  // 1. No script yet (or a remake): one AI request writes it.
+  if (!e) {
+    if (!remake) return makeCard(host, tok, { canRec, prov });
+    watchBusy(host, `Writing the script with ${prov.label || 'your AI'}…`);
+    try { e = await bd.writeExplainer(fileId, topicId, { note }); }
+    catch (err) {
+      if (!alive()) return;
+      watchCard(host, `<h2>The script couldn’t be written</h2><p class="vx-p">${esc((err && err.message) || String(err))}</p>
+        <div class="vx-row"><button class="sl-inline-btn primary" data-vx-retry>Try again</button><button class="sl-inline-btn" data-vx-lesson>Back to the lesson</button></div>`);
+      host.querySelector('[data-vx-retry]').addEventListener('click', () => prepareWatch(host, tok, { remake: true, note }));
+      return;
+    }
+    if (!alive()) return;
+  } else if (e.stale && !S.watchOld) {
+    // The lesson was rewritten since: offer a new video, or the old one.
+    watchCard(host, `<h2>This lesson changed since its video was made</h2>
+      <p class="vx-p">Remake it to teach the new version (one request to ${esc(prov.label || 'your AI')}; the voice is free).</p>
+      <div class="vx-row"><button class="sl-inline-btn primary" data-vx-remake>Remake the video</button><button class="sl-inline-btn" data-vx-old>Play the old one</button></div>`);
+    host.querySelector('[data-vx-remake]').addEventListener('click', () => prepareWatch(host, tok, { remake: true }));
+    host.querySelector('[data-vx-old]').addEventListener('click', () => { S.watchOld = true; prepareWatch(host, tok); });
+    return;
+  }
+
+  // 2. The voice: recorded on this PC by the bridge, else fetched from the cloud.
+  const want = voiceId || prefsVoice();
+  let blob = null, notice = '';
+  if (e.audioKey && e.lines && (!voiceId || voiceId === e.voice)) blob = await vo.load(e.audioKey, e.cloudKey);
+  if (!alive()) return;
+  if (!blob && canRec) {
+    watchBusy(host, 'Recording the voice…');
+    try {
+      const r = await vo.record(video.linesOf(e.script), want);
+      const key = vo.audioKeyFor(fileId, topicId);
+      const { cloudKey } = await vo.store(key, r.blob);
+      const old = e.audioKey ? [e.audioKey, e.cloudKey] : null;
+      e = await bd.setExplainer(fileId, topicId, { voice: r.voice, lines: video.packLines(r.lines), audioKey: key, cloudKey });
+      if (old) vo.drop(old[0], old[1]);
+      blob = r.blob;
+      if (!cloudKey) notice = 'Saved on this device only: the cloud copy failed, so your other devices will play it with captions.';
+    } catch (err) {
+      notice = `The voice couldn’t be recorded (${(err && err.message) || err}). Playing with captions.`;
+    }
+    if (!alive()) return;
+  } else if (!blob) {
+    notice = 'The voice is recorded on your PC (with the StudyOS bridge running). Playing with captions until then.';
+  }
+  const voices = canRec ? await vo.voices() : [];
+  if (!alive()) return;
+  mountExplainer(host, tok, e, blob, notice, voices);
+}
+
+function prefsVoice() { return vidui.prefs().voice || vo.DEFAULT_VOICE; }
+
+/** First Watch of a topic: what making the video costs, then make it. */
+function makeCard(host, tok, { canRec, prov }) {
+  watchCard(host, `<h2>Make this lesson’s video</h2>
+    <p class="vx-p">A teacher-style explainer of this exact lesson: its steps, diagrams, code and checks, narrated in a natural voice.</p>
+    <ul class="vx-cost">
+      <li>The script: <b>one request</b> to ${esc(prov.label || 'your AI')}${prov.problem ? ` — <span class="vx-warn">${esc(prov.problem)}</span>` : ''}</li>
+      <li>The voice: free, recorded on ${canRec ? 'this PC' : 'your PC with the StudyOS bridge (not running here — it plays with captions until then)'}</li>
+      <li>Saved, so watching again costs nothing</li>
+    </ul>
+    <label class="vx-note-in">Note for the video <span class="sl-muted">— optional</span>
+      <input data-vx-note maxlength="300" placeholder="e.g. slower, more examples, focus on the code"></label>
+    <div class="vx-row"><button class="sl-inline-btn primary" data-vx-make ${prov.problem ? 'disabled' : ''}>Make the video</button>
+      <button class="sl-inline-btn" data-vx-lesson>Back to the lesson</button></div>`);
+  host.querySelector('[data-vx-make]').addEventListener('click', () => {
+    const note = (host.querySelector('[data-vx-note]').value || '').trim();
+    prepareWatch(host, tok, { remake: true, note });
+  });
+}
+
+function mountExplainer(host, tok, e, blob, notice, voices) {
+  const c = cur();
+  if (!c) return;
+  const { doc, topic } = c;
   const fileId = doc.fileId;
-  S.player = vidui.mount(root.querySelector('[data-vid-host]'), {
-    scenes, startAt,
-    labelOf: (sc) => (sc.kind === 'cards' ? 'Key cards' : v2ui.labelOf({ type: sc.kind }) || LABEL[sc.kind] || ''),
-    stage: (sc, show) => watchStage(sc, show, cards),
-    after: (el) => { const cc = cur(); if (cc) fillFigures(el, cc.blocks); },
-    onScene: (sc) => {
-      if (!S || S.fileId !== fileId) return;
-      S.screen = (S.pre || 0) + sc.block;
-      const cc = cur();
-      if (sc.kind === 'cards' && cc) logLesson(cc.doc);
-      queueSave({ block: sc.block, ...(sc.kind === 'cards' ? { done: true } : {}) });
+  const ready = doc.topics.filter((t) => t.status === 'ready');
+  const nextT = ready[ready.findIndex((t) => t.id === topic.id) + 1];
+  const at = Math.max(0, blockOf(S.screen));
+  const startScene = at > 0 ? Math.max(0, e.script.scenes.findIndex((s) => s.step >= at)) : 0;
+  const lines = blob ? video.unpackLines(e.lines) : null;
+  S.player = vidui.mount(host, {
+    script: e.script, lesson: topic.lesson, lines, audio: blob, title: topic.title, startScene, figureUrl, notice,
+    voices, voice: e.voice || prefsVoice(),
+    onVoice: (id) => { stopWatch(); prepareWatch(host, tok, { voiceId: id }); },
+    onScene: (si) => {
+      const sc = e.script.scenes[si];
+      if (!S || S.fileId !== fileId || !sc || sc.step < 0) return;
+      S.screen = (S.pre || 0) + sc.step;
+      queueSave({ block: sc.step });
     },
     onEnd: () => {
       if (!S || S.fileId !== fileId) return;
@@ -578,6 +637,7 @@ function renderWatch(root, c) {
     endActions: [
       ...(nextT ? [{ label: 'Watch the next topic', primary: true, run: () => { flush(); open(fileId, nextT.id, { watch: true }); } }] : []),
       { label: 'Back to the lesson', primary: !nextT, run: () => exitWatch() },
+      { label: 'Remake this video', run: async () => { stopWatch(); const canRec = await vo.canRecord(); if (watchAlive(tok, fileId, topic.id)) makeCard(host, tok, { canRec, prov: ai.active() }); } },
     ],
   });
 }
@@ -872,6 +932,7 @@ document.addEventListener('keydown', (e) => {
   if (S.watch) {
     if (S.player && S.player.onKey(e)) return;
     if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setFull(!_full); }
+    if (e.key === 'Escape' && !S.player) { e.preventDefault(); exitWatch(); }
     return;
   }
   if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); startWatch(); return; }

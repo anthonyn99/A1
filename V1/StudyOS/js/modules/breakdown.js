@@ -34,6 +34,7 @@ import * as fsrs from './fsrs.js';
 import * as pipeline from './pipeline.js';
 import { store } from './store.js';
 import * as v2 from './lesson-v2.js';
+import * as video from './lesson-video.js';
 
 export const STYLES = ['concept', 'procedure', 'applied', 'definitions'];
 export const KINDS = ['read', 'example', 'steps', 'check', 'recap', 'figure'];
@@ -1871,6 +1872,77 @@ Is it correct and does it capture the core idea? Reply with ONE JSON object and 
     key: `bdx:${fileId}:${topicId}:${ai.hash(text).slice(1, 9)}`, fileId,
   });
   return data;
+}
+
+// ── Explainer videos (Watch: lesson-video.js) ────────────────────────────
+/* One AI-written narration script per topic, plus where its voice is. In
+ * their own doc, studyos_explainers/{fileId} (IndexedDB 'exp:<fileId>'),
+ * like the previous versions: the topics doc keeps its room.
+ *   topics[topicId] = { script, lessonHash, voice, lines: [{start, dur, words}],
+ *                       audioKey, cloudKey, provider, model, savedAt }
+ * `lessonHash` says which lesson it explains: a rewritten lesson makes it stale. */
+const _exp = new Map();
+const expPath = (fileId) => 'studyos_explainers/' + fileId;
+function loadExplainers(fileId) {
+  if (!_exp.has(fileId)) {
+    _exp.set(fileId, (async () => {
+      let p = await idbGet('exp:' + fileId);
+      if (typeof window._fbLoadDoc === 'function') {
+        const remote = await window._fbLoadDoc(expPath(fileId)).catch(() => null);
+        if (remote && remote.topics && (!p || (remote.updatedAt || 0) > (p.updatedAt || 0))) p = remote;
+      }
+      return p && p.topics ? { ...p, fileId: 'exp:' + fileId } : { fileId: 'exp:' + fileId, topics: {} };
+    })());
+  }
+  return _exp.get(fileId);
+}
+function saveExplainers(fileId, p) {
+  p.updatedAt = Date.now();
+  idbPut(p);
+  if (typeof window._fbSaveDoc === 'function' && JSON.stringify(p).length <= DOC_LIMIT) window._fbSaveDoc(expPath(fileId), p);
+}
+/** Which lesson an explainer explains. */
+export const lessonHashOf = (topic) => ai.hash(JSON.stringify([topic && topic.lesson, (topic && topic.gaps) || []]));
+
+/** A topic's explainer: {..., stale} or null. */
+export async function explainerOf(fileId, topicId) {
+  const p = await loadExplainers(fileId);
+  const e = p.topics[topicId];
+  if (!e || !e.script) return null;
+  const doc = peek(fileId) || await load(fileId);
+  const topic = doc && doc.topics.find((t) => t.id === topicId);
+  return { ...e, stale: !!topic && e.lessonHash !== lessonHashOf(topic) };
+}
+/** Merge `patch` into a topic's explainer and save it. */
+export async function setExplainer(fileId, topicId, patch) {
+  const p = await loadExplainers(fileId);
+  p.topics[topicId] = { ...(p.topics[topicId] || {}), ...patch, savedAt: Date.now() };
+  saveExplainers(fileId, p);
+  return p.topics[topicId];
+}
+
+/**
+ * Write a topic's explainer script: ONE ask to her provider (a repair ask if
+ * it does not check out against the lesson). Saved with the lesson's hash;
+ * the voice is recorded separately (voice.js). Returns the saved entry.
+ */
+export async function writeExplainer(fileId, topicId, { note = '' } = {}) {
+  const doc = await load(fileId);
+  const topic = doc && doc.topics.find((t) => t.id === topicId);
+  if (!topic || !topic.lesson) throw new Error('This lesson is not loaded.');
+  const problem = ai.active().problem;
+  if (problem) throw new Error(problem);
+  const hash = lessonHashOf(topic);
+  const { data, provider, model } = await ai.generateJSON({
+    system: video.EXPLAINER_SYSTEM,
+    prompt: video.explainerPrompt(topic, note),
+    pdf: null, docText: '', schema: video.EXPLAINER_SCHEMA, maxTokens: 12000,
+    validate: (o) => video.validateExplainer(o, topic.lesson),
+    key: `bdv:${fileId}:${topicId}:${hash.slice(1, 9)}${note ? ':' + ai.hash(note).slice(1, 7) : ''}`, fileId,
+  });
+  // A new script: its old voice no longer matches it.
+  return setExplainer(fileId, topicId, { script: data, lessonHash: hash, provider: provider || '', model: model || '',
+    voice: '', lines: null, audioKey: '', cloudKey: '' });
 }
 
 /** Delete a breakdown: its topics everywhere, and its cards that were never
