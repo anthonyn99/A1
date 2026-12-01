@@ -226,6 +226,16 @@ const q = (value) => JSON.stringify(value);
         await check('Detached mode has a single workspace toolbar and matching window title', `document.title === 'Intraday · TradeHub' &&
           document.querySelector('.cw-window-brand')?.textContent === 'TradeHub' && document.querySelector('.cw-chrome [data-cw-add]') && !document.querySelector('[data-cw-detach]')`);
         await shot('workspaces-detached');
+        // The popped-out window is a copy beside the TradeHub tab: it must never answer or send the
+        // one-tab-per-page claim (tradehub.html head), or the tab it came from closes itself.
+        assert.deepEqual(await js(`let closed = false; window.close = () => { closed = true; };
+          const heard = [], bc = new BroadcastChannel('a1-single-tab');
+          bc.onmessage = (e) => heard.push(e.data);
+          bc.postMessage({ type: 'claim', page: 'tradehub.html', born: 0 });
+          bc.postMessage({ type: 'claim', page: 'tradehub.html', born: Date.now() * 2 });
+          await new Promise((r) => setTimeout(r, 400)); bc.close();
+          return { heard: heard.length, closed };`), { heard: 0, closed: false }, 'detached window took part in the one-tab claim');
+        console.log('  ok Detached window leaves the original TradeHub tab alone');
       }
     }
     console.log('\nChart workspace browser checks passed. ' + market.asked.filter((r) => r.p === '/bars').length + ' bar requests during all scenarios.');
