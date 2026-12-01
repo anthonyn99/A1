@@ -14,7 +14,8 @@ import * as ai from './ai.js';
 import * as bd from './breakdown.js';
 import * as deck from './deck.js';
 import * as pipeline from './pipeline.js';
-import { renderMarkdown, escapeHtml as esc, inline } from './md.js';
+import { renderMarkdown, renderCard, escapeHtml as esc, inline } from './md.js';
+import { clozeText } from './cards.js';
 import { ensureStyle } from './study-style.js';
 import { findFile } from './breakdown-ui.js';
 import { ic } from './icons.js';
@@ -22,6 +23,8 @@ import * as v2 from './lesson-v2.js';
 import * as v2ui from './lesson-v2-ui.js';
 import { sheet } from './pipeline-ui.js';
 import * as bm from './bookmarks.js';
+import * as video from './lesson-video.js';
+import * as vidui from './lesson-video-ui.js';
 
 const LABEL = { read: 'Read', example: 'Worked example', steps: 'Step by step', check: 'Check yourself', recap: 'Recap',
   figure: 'Figure', source: 'From the document', cards: 'Key cards', pretest: 'Warm up', retry: 'Retry' };
@@ -154,6 +157,7 @@ export async function open(fileId, topicId, opts = {}) {
   if (!topic || topic.status !== 'ready') return false;
   flush();
   if (S && S.v) v2ui.stopPlay(S.v);
+  stopWatch();
   // Opening the lesson is what lets its cards be introduced ("only introduce
   // cards from lessons I've read"): understanding first, then memory.
   deck.markLessonRead(doc.classId, bd.noteIdFor(fileId, topicId));
@@ -168,11 +172,11 @@ export async function open(fileId, topicId, opts = {}) {
     blocks.forEach((b, k) => { if ((b.kind === 'figure' || b.type === 'figure') && b.page && b.page <= opts.page) at = k; });
     if (at >= 0) resumeAt = at;
   }
-  const pre = opts.bookmark || opts.block != null || opts.page != null || opts.sheet ? [] : preScreens(topic);
+  const pre = opts.bookmark || opts.block != null || opts.page != null || opts.sheet || opts.watch ? [] : preScreens(topic);
   // A retry starts the sitting; a warm-up only ever shows on a first open.
   const screen = pre.length ? 0 : resumeAt;
   S = { fileId, topicId, screen, answers: {}, checked: {}, shown: {}, orig: {}, pre: pre.length, preScreens: pre,
-    openedAt: Date.now(), logged: false, sheet: !!opts.sheet && v2.isV2(topic.lesson) };
+    openedAt: Date.now(), logged: false, sheet: !!opts.sheet && v2.isV2(topic.lesson), watch: !!opts.watch };
   if (v2.isV2(topic.lesson)) S.v = v2ui.newState();
   prefetchFigures(fileId, figurePagesOf(topic).filter((n) => blocks.some((b) => (b.kind === 'figure' || b.type === 'figure') && b.page === n && !b.svg)));
   // A topic is opened from the list inside the module popup. Switching views
@@ -186,13 +190,14 @@ export async function open(fileId, topicId, opts = {}) {
 }
 
 /** Called by switchView when leaving the lesson view: persist where she is. */
-export function leave() { if (S && S.v) v2ui.stopPlay(S.v); flush(); setFull(false); }
+export function leave() { if (S && S.v) v2ui.stopPlay(S.v); stopWatch(); if (S) S.watch = false; flush(); setFull(false); }
 
 // ── Full screen: the shell steps away, and the browser's too when it allows ──
 /* The class hides StudyOS's sidebar and topbar (works everywhere); the
  * Fullscreen API is on the whole document, so dialogs and the selection bar
  * (appended to <body>) still show. Refused (iOS, no gesture) = class only. */
 let _full = false;
+const watchBtn = () => `<button class="sl-full-btn" data-watch title="Watch as a video (W)" aria-label="Watch this lesson as a video">${ic('play')}</button>`;
 const fullBtn = () => `<button class="sl-full-btn" data-full title="${_full ? 'Exit full screen (F)' : 'Full screen (F)'}" aria-label="${_full ? 'Exit full screen' : 'Full screen'}">${ic(_full ? 'shrink' : 'expand')}</button>`;
 
 // ── Bookmarks: a step, or a passage selected in one (bookmarks.js) ────────
@@ -261,6 +266,8 @@ function render() {
   const root = document.getElementById('sos-lesson-root');
   const c = cur();
   if (!root || !c) return;
+  if (S.watch) return renderWatch(root, c);
+  stopWatch();
   if (v2.isV2(c.topic.lesson)) return renderV2(root, c);
   root.style.removeProperty('--accent'); root.style.removeProperty('--accent2');
   const { doc, topic, blocks } = c;
@@ -277,7 +284,7 @@ function render() {
   root.innerHTML = `
     <div class="sl-top">
       <button class="sl-back" data-back title="Back to the document">${ic('chevL')}<span>${esc(doc.sourceName || 'Document')}</span></button>
-      <div class="sl-top-r"><div class="sl-crumb">${esc(clsName)}${clsName ? ' · ' : ''}Topic ${doc.topics.indexOf(topic) + 1} of ${doc.topics.length}</div>${bmBtn(c, screen)}${fullBtn()}</div>
+      <div class="sl-top-r"><div class="sl-crumb">${esc(clsName)}${clsName ? ' · ' : ''}Topic ${doc.topics.indexOf(topic) + 1} of ${doc.topics.length}</div>${watchBtn()}${bmBtn(c, screen)}${fullBtn()}</div>
     </div>
     <h1 class="sl-title">${esc(topic.title)}</h1>
     ${topic.summary ? `<div class="sl-sub">${esc(topic.summary)}</div>` : ''}
@@ -351,7 +358,7 @@ function renderV2(root, c) {
   root.innerHTML = `
     <div class="sl-top">
       <button class="sl-back" data-back title="Back to the document">${ic('chevL')}<span>${esc(doc.sourceName || 'Document')}</span></button>
-      <div class="sl-top-r"><div class="sl-crumb">${esc(clsName)}${clsName ? ' · ' : ''}Topic ${doc.topics.indexOf(topic) + 1} of ${doc.topics.length}</div>${bmBtn(c, screen)}${fullBtn()}</div>
+      <div class="sl-top-r"><div class="sl-crumb">${esc(clsName)}${clsName ? ' · ' : ''}Topic ${doc.topics.indexOf(topic) + 1} of ${doc.topics.length}</div>${watchBtn()}${bmBtn(c, screen)}${fullBtn()}</div>
     </div>
     <h1 class="sl-title">${esc(L.title || topic.title)}</h1>
     ${L.summary || topic.summary ? `<div class="sl-sub">${esc(L.summary || topic.summary)}</div>` : ''}
@@ -446,6 +453,133 @@ function logLesson(doc) {
     const sessions = window.SOS && window.SOS.sessions;
     if (sessions) sessions.log('lesson', { classId: doc.classId, startedAt: S.openedAt, durationMs: Date.now() - S.openedAt, completed: true });
   } catch (e) {}
+}
+
+// ── Watch: the lesson as a narrated video (lesson-video.js / -ui.js) ──────
+/* The video is a mode of the reader: the stage draws each step with the
+ * reader's own rendering, and as it plays the reader's place (and saved
+ * progress) follows it, so Exit lands on the step she reached. */
+function startWatch() {
+  if (!S || S.watch) return;
+  if (S.v) v2ui.stopPlay(S.v);
+  S.sheet = false;
+  S.watch = true;
+  render();
+  window.scrollTo && window.scrollTo(0, 0);
+}
+function stopWatch() { if (S && S.player) { S.player.destroy(); S.player = null; } }
+function exitWatch() { stopWatch(); if (!S) return; S.watch = false; render(); window.scrollTo && window.scrollTo(0, 0); }
+
+/** The cards the video reads at the end: the topic's key cards, else its active ones. */
+function videoCards(doc) {
+  const list = topicCards(doc).filter((x) => deck.statusOf(x) === 'active');
+  const key = list.filter((x) => x.priority === 1);
+  return (key.length >= 3 ? key : list).slice(0, 8);
+}
+
+function watchStage(scene, show, cards) {
+  const c = cur();
+  if (!c) return { html: '' };
+  if (scene.kind === 'cards') {
+    const k = Math.max(0, Math.min(cards.length - 1, show.card || 0));
+    const card = cards[k] || {};
+    const q = String(card.q || ''), a = String(card.a || '');
+    const cloze = /\{\{[\s\S]+?\}\}/.test(q);
+    const back = show.side === 'back';
+    const front = cloze ? clozeText(q, 0, false, { marks: true }) : q;
+    const answer = cloze ? clozeText(q, 0, true, { marks: true }) + (a ? '\n\n' + a : '') : a;
+    return { cls: 'cards', html: `<h2>Key cards</h2><div class="vid-flash">
+      <div class="vid-side">${back ? 'Answer' : 'Question'} · ${k + 1} of ${cards.length}</div>
+      <div class="sl-prose">${renderCard(back && cloze ? answer : front)}</div>
+      ${back && !cloze ? `<div class="vid-back sl-prose">${renderCard(answer)}</div>` : ''}</div>` };
+  }
+  const screen = (S.pre || 0) + scene.block;
+  const item = c.blocks[screen];
+  if (!item) return { html: '' };
+  if (item.type) {
+    const V = v2ui.newState();
+    if (show.frame != null) V.frame[screen] = show.frame;
+    if (show.line != null) V.line[screen] = show.line;
+    if (show.reveal) V.done[screen] = 'revealed';
+    const ctx = { lesson: c.topic.lesson, topics: c.doc.topics, topicId: c.topic.id, V, sourceName: c.doc.sourceName };
+    return { cls: `v2 ${item.type}`, html: safeStep(item, screen, ctx) };
+  }
+  // v1: the reader's block, with steps shown / answers picked as the video
+  // reaches them. Her own answers in the reader are put back untouched.
+  const keep = { a: S.answers[screen], k: S.checked[screen], s: S.shown[screen] };
+  try {
+    if (item.kind === 'steps') S.shown[screen] = show.shown || 1;
+    if (item.kind === 'check') {
+      const picks = {};
+      (item.questions || []).forEach((q, qi) => { if (show.reveal != null && qi <= show.reveal) picks[qi] = q.answer; });
+      S.answers[screen] = picks;
+      S.checked[screen] = false;
+    }
+    return { cls: item.kind, html: blockHtml(item, screen, c.doc) };
+  } finally {
+    S.answers[screen] = keep.a; S.checked[screen] = keep.k; S.shown[screen] = keep.s;
+    for (const [m, v] of [[S.answers, keep.a], [S.checked, keep.k], [S.shown, keep.s]]) if (v === undefined) delete m[screen];
+  }
+}
+
+function renderWatch(root, c) {
+  // Already playing this topic: a progress save repaints the reader, which
+  // must not restart the video.
+  if (S.player && S.player.host && S.player.host.isConnected && root.contains(S.player.host)) return;
+  stopWatch();
+  const { doc, topic } = c;
+  const L = topic.lesson;
+  const isv2 = v2.isV2(L);
+  const accent = isv2 ? accentOf(doc) : '';
+  for (const v of ['--accent', '--accent2']) { if (accent) root.style.setProperty(v, accent); else root.style.removeProperty(v); }
+  const ready = doc.topics.filter((t) => t.status === 'ready');
+  const nextT = ready[ready.findIndex((t) => t.id === topic.id) + 1];
+  const where = findFile(doc.fileId);
+  const clsName = where ? (where.cls.code || where.cls.name || '') : '';
+  const title = (isv2 && L.title) || topic.title;
+  const sub = (isv2 && L.summary) || topic.summary;
+  root.innerHTML = `
+    <div class="sl-top">
+      <button class="sl-back" data-back title="Back to the document">${ic('chevL')}<span>${esc(doc.sourceName || 'Document')}</span></button>
+      <div class="sl-top-r"><div class="sl-crumb">${esc(clsName)}${clsName ? ' · ' : ''}Topic ${doc.topics.indexOf(topic) + 1} of ${doc.topics.length} · Watching</div>${fullBtn()}</div>
+    </div>
+    <h1 class="sl-title">${esc(title)}</h1>
+    ${sub ? `<div class="sl-sub">${esc(sub)}</div>` : ''}
+    <div data-vid-host></div>`;
+  root.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => { stopWatch(); S.watch = false; backToDocument(doc); }));
+  root.querySelectorAll('[data-full]').forEach((b) => b.addEventListener('click', () => setFull(!_full)));
+  const cards = videoCards(doc);
+  const scenes = video.scriptOf(topic, cards);
+  const at = Math.max(0, blockOf(S.screen));
+  const startAt = Math.max(0, scenes.findIndex((s) => s.block >= at));
+  const fileId = doc.fileId;
+  S.player = vidui.mount(root.querySelector('[data-vid-host]'), {
+    scenes, startAt,
+    labelOf: (sc) => (sc.kind === 'cards' ? 'Key cards' : v2ui.labelOf({ type: sc.kind }) || LABEL[sc.kind] || ''),
+    stage: (sc, show) => watchStage(sc, show, cards),
+    after: (el) => { const cc = cur(); if (cc) fillFigures(el, cc.blocks); },
+    onScene: (sc) => {
+      if (!S || S.fileId !== fileId) return;
+      S.screen = (S.pre || 0) + sc.block;
+      const cc = cur();
+      if (sc.kind === 'cards' && cc) logLesson(cc.doc);
+      queueSave({ block: sc.block, ...(sc.kind === 'cards' ? { done: true } : {}) });
+    },
+    onEnd: () => {
+      if (!S || S.fileId !== fileId) return;
+      const cc = cur();
+      if (!cc) return;
+      logLesson(cc.doc);
+      const n = cc.blocks.length - (S.pre || 0);
+      S.screen = (S.pre || 0) + n;
+      queueSave({ block: n, done: true });
+    },
+    onExit: () => { S.player = null; exitWatch(); },
+    endActions: [
+      ...(nextT ? [{ label: 'Watch the next topic', primary: true, run: () => { flush(); open(fileId, nextT.id, { watch: true }); } }] : []),
+      { label: 'Back to the lesson', primary: !nextT, run: () => exitWatch() },
+    ],
+  });
 }
 
 function blockHtml(b, i, doc) {
@@ -578,6 +712,7 @@ function wire(root, c, screen, total) {
   on('[data-next]', () => go(screen + 1));
   on('[data-back]', () => backToDocument(c.doc));
   on('[data-full]', () => setFull(!_full));
+  on('[data-watch]', () => startWatch());
   on('[data-bookmark]', () => toggleStepBookmark());
   on('[data-topic]', (e) => { const id = e.currentTarget.dataset.topic; if (id) { flush(); open(c.doc.fileId, id); } });
   on('[data-step]', () => { S.shown[screen] = (S.shown[screen] || 1) + 1; render(); });
@@ -734,6 +869,12 @@ document.addEventListener('keydown', (e) => {
   if (!view || !view.classList.contains('active')) return;
   if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
   if (document.querySelector('.modal-overlay.open, .sos-modal.open')) return;
+  if (S.watch) {
+    if (S.player && S.player.onKey(e)) return;
+    if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setFull(!_full); }
+    return;
+  }
+  if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); startWatch(); return; }
   // v2: Space reveals a check, 1-9 pick an option (§4 keyboard).
   const c = cur();
   if (c && v2.isV2(c.topic.lesson) && !S.sheet && /^[ 1-9]$/.test(e.key)) {

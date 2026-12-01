@@ -457,6 +457,20 @@ progress: + checks: { [stepIndex]: true|false }, wrong: [{ b: stepIndex, q: 0 }]
   card. "Add all" on the recap adds a cloze card per takeaway.
 - `bd.setLessonFormat('v1')` brings back the v1 writer (the tests pin both).
 
+### Watch mode: a lesson as a narrated video (added 2026-12-01)
+
+**Watch** (in the reader's top bar, or on a topic row, or the W key) plays any lesson,
+v1 or v2, as a narrated video. Each step is drawn with the reader's own rendering.
+Walkthrough frames and code lines advance with the voice. A check pauses, then its
+answer is revealed. The topic's key cards are read at the end. The voice is the
+browser's Web Speech API. If the browser has no voice, captions are shown instead.
+**Nothing new is stored.** `lesson-video.js` `scriptOf(topic, cards)` rebuilds
+the script from the lesson each time, so it always matches the lesson.
+`lesson-video-ui.js` is the player. As the video moves on, the reader's place and
+`progress` move with it, just as paging does, and the video counts as a lesson
+session. The only new key is the per-device `localStorage.studyos_video_v1`
+`{rate, cc}`. Writing it is best-effort, because the origin's storage may be full.
+
 ### `FileEntry.study` — `{ status, done, total, updatedAt }`
 
 The row's summary ("Topics · 12"), so a file list never loads lessons. Plain

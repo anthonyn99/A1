@@ -62,6 +62,7 @@ var SOI = (function () {
     globe:    I('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18Z"/>'),
     monitor:  I('<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>'),
     play:     '<svg class="soi" viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l12-7.2a1 1 0 0 0 0-1.72l-12-7.2A1 1 0 0 0 7 4.8z"/></svg>',
+    pause:    '<svg class="soi" viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>',
     plus:     I('<path d="M12 5v14"/><path d="M5 12h14"/>', 2),
     arrowR:   I('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>', 1.8),
     chevR:    I('<path d="m9 18 6-6-6-6"/>', 1.8),

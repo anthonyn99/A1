@@ -141,6 +141,31 @@ li:hover > .sl-add, .sl-add:focus { opacity: 1; }
   .sl-prose { font-size: 15px; }
 }
 
+/* ── Watch mode: the lesson as a narrated video (lesson-video-ui.js) ─── */
+.vid-stage { min-height: 320px; }
+.vid-stage .sl-row, .vid-stage .sl-add, .vid-stage .v2-frames button, .vid-stage .v2-checkrow, .vid-stage .v2-explain,
+.vid-stage [data-v2again], .vid-stage input.v2-input:not([disabled]), .vid-stage .v2-mv, .vid-stage .sl-verdict { display: none !important; }
+.vid-stage.vid-end .sl-row { display: flex !important; }
+.vid-flash { border: 1px solid var(--border2); border-radius: 8px; padding: 18px 20px; max-width: 70ch; }
+.vid-side { font-size: 10.5px; letter-spacing: 1.1px; text-transform: uppercase; color: var(--text3); font-family: var(--mono); margin-bottom: 8px; }
+.vid-back { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
+.vid-cap { min-height: 3em; margin: 12px auto 0; max-width: 70ch; text-align: center; font-size: 15.5px; line-height: 1.5; color: var(--text); }
+.vid-seek { display: flex; gap: 3px; margin-top: 14px; }
+.vid-seek button { flex: 1; height: 14px; padding: 5px 0; border: none; cursor: pointer;
+  background: linear-gradient(var(--border2), var(--border2)) center / 100% 4px no-repeat; }
+.vid-seek button i { display: block; height: 4px; border-radius: 2px; background: var(--accent); width: 0; }
+.vid-seek button.cur i { background: var(--accent2, var(--accent)); }
+.vid-ctl { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.vid-ctl button { background: none; border: 1px solid var(--border2); color: var(--text2); border-radius: 6px; cursor: pointer; font-family: inherit;
+  min-width: 38px; height: 36px; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; padding: 0 10px; }
+.vid-ctl button:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
+.vid-ctl button:disabled { opacity: .4; cursor: default; }
+.vid-ctl .vid-play { background: var(--accent); border-color: var(--accent); color: var(--bg); min-width: 48px; }
+.vid-ctl .vid-txt { font-size: 12px; font-family: var(--mono); }
+.vid-ctl .vid-txt.on { color: var(--accent2, var(--accent)); border-color: var(--accent); }
+.vid-sp { flex: 1; }
+@media (max-width: 640px) { .vid-stage { min-height: 240px; } .vid-cap { font-size: 14.5px; } .vid-ctl button { padding: 0 8px; } }
+
 /* ── v2 lessons (steps, callouts, diagrams, code, checks) ────────────── */
 .sl-card.v2 .sl-prose { font-size: 16.5px; line-height: 1.6; max-width: 70ch; }
 .sl-card.v2 .sl-prose p { margin: 0 0 12px; }

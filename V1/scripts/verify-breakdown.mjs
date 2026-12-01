@@ -218,7 +218,7 @@ const panel = await evalJs(`(function(){
 })()`);
 t('the topics appear under the document', panel.hidden === false && panel.rows === 2, panel);
 t('in the document\'s order', panel.titles.join('|') === 'Candidate keys|Inner joins', panel.titles);
-t('each topic shows a Lesson box and a Flashcards box', panel.boxes.join('|') === 'Lesson+Flashcards|Lesson+Flashcards', panel.boxes);
+t('each topic shows Lesson, Watch and Flashcards boxes', panel.boxes.join('|') === 'Lesson+Watch+Flashcards|Lesson+Watch+Flashcards', panel.boxes);
 t('...and no card counts', panel.counts === false, panel);
 const topicStudy = await evalJs(`(async () => {
   const w = (ms) => new Promise(r => setTimeout(r, ms));
@@ -936,6 +936,83 @@ console.log('\nv2 lessons');
   await wait(150);
   bms = await marks();
   t('B removes the step bookmark, the passage stays', bms.length === 1 && bms[0].text === 'The example tree', bms);
+
+  // ── Watch: the lesson as a narrated video ────────────────────────────
+  console.log('\nwatch mode');
+  await send('Page.bringToFront');
+  // A voice that records what it reads and ends after __speakMs; pauses shrink.
+  await evalJs(`(function(){
+    window.__said = []; window.__speakMs = 5; window.__sosVideoTimeScale = 0.01;
+    var syn = { getVoices: function(){ return [{ name:'Test Natural', lang:'en-US', default:true }]; },
+      speak: function(u){ if (u.text) window.__said.push(u.text); setTimeout(function(){ u.onend && u.onend(); }, window.__speakMs); },
+      cancel: function(){}, addEventListener: function(){}, removeEventListener: function(){} };
+    Object.defineProperty(window, 'speechSynthesis', { value: syn, configurable: true });
+    window.SpeechSynthesisUtterance = function(t){ this.text = t; };
+    // What the stage showed, as it played.
+    window.__seen = { frames: {}, reveal: false, parts: {} };
+    new MutationObserver(function(){
+      var st = document.querySelector('#sos-lesson-root .vid-stage'); if (!st) return;
+      var fc = st.querySelector('.v2-fc'); if (fc) window.__seen.frames[fc.textContent] = 1;
+      if (st.querySelector('.v2-result')) window.__seen.reveal = true;
+      var pos = document.querySelector('#sos-lesson-root [data-vid-pos]'); if (pos) window.__seen.parts[pos.textContent] = 1;
+    }).observe(document.getElementById('sos-lesson-root'), { subtree: true, childList: true, characterData: true });
+  })(); true;`);
+  await evalJs(`window.SOS.lessonUi.open('${V}', 't3', { block: 0 }); true;`);
+  await wait(300);
+  t('the reader has a Watch button', await evalJs(`!!document.querySelector('#sos-lesson-root .sl-top [data-watch]')`));
+  await evalJs(`document.querySelector('#sos-lesson-root [data-watch]').click(); true;`);
+  t('Watch opens the player in the reader', await evalJs(`!!document.querySelector('#sos-lesson-root .vid-stage') && /Watching/.test(document.querySelector('#sos-lesson-root .sl-crumb').textContent)`));
+  const ended = await until(`!!document.querySelector('#sos-lesson-root .vid-end')`, 20000);
+  const w1 = await evalJs(`({ said: window.__said.slice(), seen: window.__seen,
+    prog: window.SOS.breakdown.peek('${V}').topics.find(function(x){ return x.id === 't3'; }).progress || {} })`);
+  t('it plays to the end', ended, w1.seen.parts);
+  t('it opens with the lesson title', /Searching/.test(w1.said[0] || ''), w1.said.slice(0, 2));
+  t('every part was on screen', Object.keys(w1.seen.parts).filter((x) => /^Part \d+ of 7$/.test(x)).length === 7, w1.seen.parts);
+  t('the walkthrough frames moved with the voice', ['1 / 3', '2 / 3', '3 / 3'].every((x) => w1.seen.frames[x]), w1.seen.frames);
+  t('a check asks, then shows its answer', w1.said.some((x) => /Quick check/.test(x)) && w1.said.some((x) => /The answer is/.test(x)) && w1.seen.reveal, w1.said.filter((x) => /check|answer/i.test(x)));
+  t('no markup was read aloud', w1.said.every((x) => !/\*\*|`|undefined/.test(x)), w1.said.filter((x) => /\*\*|`|undefined/.test(x)));
+  await wait(1700);           // the debounced progress save
+  const prog = await evalJs(`window.SOS.breakdown.peek('${V}').topics.find(function(x){ return x.id === 't3'; }).progress || {}`);
+  t('watching to the end finishes the topic', prog.done === true, prog);
+  t('the end offers the next topic', await evalJs(`/next topic/i.test(document.querySelector('#sos-lesson-root .vid-end').textContent)`));
+  await evalJs(`Array.from(document.querySelectorAll('#sos-lesson-root .vid-end [data-vid-end]')).find(function(b){ return /Back to the lesson/.test(b.textContent); }).click(); true;`);
+  await wait(200);
+  s = await read();
+  t('"Back to the lesson" returns to the reader where the video ended', !(await evalJs(`!!document.querySelector('#sos-lesson-root .vid')`)) && /Key cards/.test(s.type), s);
+
+  // Pause, skip, exit — with a slower voice so the steps can be caught.
+  await evalJs(`window.__said = []; window.__speakMs = 400; true;`);
+  await evalJs(`window.SOS.lessonUi.open('${V}', 't2', { watch: true }); true;`);
+  await wait(250);
+  const key = (k) => evalJs(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true })); true;`);
+  const vstate = () => evalJs(`({ pos: document.querySelector('#sos-lesson-root [data-vid-pos]').textContent,
+    play: document.querySelector('#sos-lesson-root [data-vid-play]').getAttribute('aria-label'), n: window.__said.length,
+    cap: document.querySelector('#sos-lesson-root [data-vid-cap]').textContent })`);
+  let v = await vstate();
+  t('open(…, {watch:true}) starts playing at part 1', v.pos === 'Part 1 of 10' && v.play === 'Pause' && v.cap.length > 0, v);
+  await key(' ');
+  await wait(900);
+  const v2s = await vstate();
+  await wait(600);
+  v = await vstate();
+  t('Space pauses: nothing more is read', v.play === 'Play' && v.n === v2s.n, [v2s, v]);
+  await key('ArrowRight'); await wait(150);
+  v = await vstate();
+  t('→ skips to the next part, still paused', v.pos === 'Part 2 of 10' && v.play === 'Play', v);
+  await evalJs(`document.querySelector('#sos-lesson-root [data-vid-rate]').click(); true;`);
+  t('speed steps up and is remembered', await evalJs(`document.querySelector('#sos-lesson-root [data-vid-rate]').textContent === '1.25×' && JSON.parse(localStorage.getItem('studyos_video_v1')).rate === 1.25`));
+  await evalJs(`document.querySelector('#sos-lesson-root [data-vid-rate]').click(); document.querySelector('#sos-lesson-root [data-vid-rate]').click(); document.querySelector('#sos-lesson-root [data-vid-rate]').click(); document.querySelector('#sos-lesson-root [data-vid-rate]').click(); true;`);
+  await key('Escape'); await wait(200);
+  s = await read();
+  t('Esc returns to reading at the step the video was on', /2 of 10/.test(s.count) && !(await evalJs(`!!document.querySelector('#sos-lesson-root .vid')`)), s);
+  await wait(1700);
+
+  // The topic row's Watch box (the first document's panel, rendered above).
+  const row = await evalJs(`(function(){ var b = document.querySelector('[data-bd-panel="${FID}"] [data-watch]'); if (!b) return false; b.click(); return true; })()`);
+  await wait(400);
+  t('the topic row\'s Watch opens the video', row && await evalJs(`!!document.querySelector('#sos-lesson-root .vid-stage')`), row);
+  await evalJs(`window.__speakMs = 5; (document.querySelector('#sos-lesson-root [data-vid-exit]')||{click:function(){}}).click(); localStorage.removeItem('studyos_video_v1'); true;`);
+  await wait(200);
 
   // Screenshots for a look: scratch dir from the env, never the repo.
   const dir = process.env.SOS_SHOTS;
