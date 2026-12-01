@@ -67,7 +67,7 @@ const ok = (name, cond, extra) => {
     const after = await js(`return ${P}.scrollTop;`);
     ok(`${what}: the scroll stays where it was`, before === after, before + ' -> ' + after);
   }
-  await js(`${P}.querySelector('[data-ot-close]').click(); 1`);
+  await js(`${P}.querySelector('[data-ot-cancel]').click(); 1`);
   const look = JSON.parse(await js(`var t=${T}, i=t.querySelector('[data-ot-limit]'), b=t.querySelector('[data-ot-step="limit+"]'); return JSON.stringify({font: parseFloat(getComputedStyle(i).fontSize), bw: b.getBoundingClientRect().width, bfont: parseFloat(getComputedStyle(b).fontSize)});`));
   ok('the numbers in the boxes are 14 px or more', look.font >= 14, JSON.stringify(look));
   ok('the − / + buttons are wider (40 px+) with a bigger sign', look.bw >= 40 && look.bfont >= 16, JSON.stringify(look));
