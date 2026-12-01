@@ -46,7 +46,7 @@ const ok = (name, cond, extra) => {
   // Analysis ▸ Debrief: the Neo Cortex tab goes in Display Mode.
   await js(`window._tbOps.app.go('analysis'); 1`).catch(() => {});
   const debriefTabs = () => js(`return JSON.stringify([...document.querySelectorAll('button')].map(function(b){return b.textContent.trim();}).filter(function(t){return t==='Neo Cortex'||t==='Catalysts'||t==='News Summary';}));`);
-  const opened = await js(`var o=window._tbOps&&window._tbOps.analysis; if(o&&o.debrief){o.debrief(true); return true;} return false;`).catch(() => false);
+  const opened = await js(`var o=window._tbOps&&window._tbOps.app; if(o&&o.debrief){o.debrief(true); return true;} return false;`).catch(() => false);
   if (!opened) await js(`var b=[...document.querySelectorAll('button')].find(function(x){return /Debrief/.test(x.textContent);}); if(b) b.click(); 1`);
   const got = await until(`[...document.querySelectorAll('button')].some(function(b){return b.textContent.trim()==='News Summary';})`, 8000);
   ok('the Debrief opens', got);
