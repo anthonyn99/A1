@@ -61,6 +61,10 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+# Console programs started from pythonw get a window of their own unless told
+# not to: each one flashed a CMD box and stole the keyboard (2026-12-01).
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 import winhide
 
 try:
@@ -437,7 +441,7 @@ def chrome_version() -> str:
     ):
         try:
             out = subprocess.run(["powershell", "-NoProfile", "-Command", cmd],
-                                 capture_output=True, text=True, timeout=10)
+                                 capture_output=True, text=True, timeout=10, creationflags=NO_WINDOW)
             v = (out.stdout or "").strip()
             if re.match(r"^\d+\.", v):
                 return v
@@ -668,7 +672,7 @@ def _profile_holder_pids(profile: Path) -> set[int]:
              "Get-CimInstance Win32_Process -Filter \"Name LIKE 'chrome%'\" | "
              "Where-Object { $_.CommandLine -like '*" + profile.name + "*' } | "
              "Select-Object -ExpandProperty ProcessId"],
-            capture_output=True, text=True, timeout=15)
+            capture_output=True, text=True, timeout=15, creationflags=NO_WINDOW)
         return {int(x) for x in out.stdout.split() if x.strip().isdigit()}
     except Exception:                               # noqa: BLE001
         return set()
@@ -724,7 +728,7 @@ def free_ram_mb() -> float:
         out = subprocess.run(
             ["powershell", "-NoProfile", "-Command",
              "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory"],
-            capture_output=True, text=True, timeout=15)
+            capture_output=True, text=True, timeout=15, creationflags=NO_WINDOW)
         kb = float(out.stdout.strip() or 0)
         return kb / 1024.0
     except Exception:                               # noqa: BLE001
@@ -2309,7 +2313,7 @@ class _RunLock:
             out = subprocess.run(
                 ["powershell", "-NoProfile", "-Command",
                  f"(Get-Process -Id {pid} -ErrorAction SilentlyContinue) -ne $null"],
-                capture_output=True, text=True, timeout=10)
+                capture_output=True, text=True, timeout=10, creationflags=NO_WINDOW)
             return "True" not in (out.stdout or "")
         except Exception:
             return True
