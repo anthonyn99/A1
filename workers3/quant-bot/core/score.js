@@ -38,6 +38,10 @@ export const EV_GO = 0.25, N_GO = 30, SCORE_GO = 65, T1_GO = 1.2, T1_NOGO = 0.8,
 // - a level nearer than T1_NOGO with T2 at least T2_ROOM R away is a level to break, so WATCH (watch for the break),
 //   not NO-GO.
 export const MOMENTUM_TURN = 50, EV_VETO_N = 20, T2_ROOM = 2;
+// A Medium or Strong level nearer than HURDLE_R of risk is not a target, it is a hurdle: after a sell-off old swing
+// highs crowd just overhead, and taking the nearest as T1 (0.1 to 0.5 R) made nearly every long NO-GO on the real
+// Nov 2026 board. Targets now start beyond it; the hurdle caps the verdict at WATCH ("needs a close above X first").
+export const HURDLE_R = 0.5;
 /** The regime's short-term momentum (0 to 100) from a live snapshot (parts.momentum) or a backtest day (momentum). */
 export const momentumOf = (rg) => (!rg ? null : Number.isFinite(rg.momentum) ? rg.momentum : rg.parts && Number.isFinite(rg.parts.momentum) ? rg.parts.momentum : null);
 export const ZONE_BELOW = 0.15, ZONE_ABOVE = 0.10, ZONE_WIDEN = 0.2;
@@ -113,7 +117,8 @@ export function expiryOf(cand) {
  *  VWAP or the setup's level when either is within 0.2 ATR of it. Stop: the
  *  invalidation ∓ 0.25 ATR, 0.6 to 2.2 ATR from the zone's middle. T1: the
  *  nearest opposing Medium or Strong level when it is nearer than 1 R, else
- *  1.5 R; T2: the next level beyond T1, else 3 R. */
+ *  1.5 R; T2: the next level beyond T1, else 3 R. Levels nearer than HURDLE_R are
+ *  skipped as targets; the nearest of them is `hurdle` (its price), else null. */
 export function planOf(cand, levels, a, vwapNow = null) {
   const long = cand.dir === 'long', sgn = long ? 1 : -1, t = cand.trigger;
   let lo = long ? t - ZONE_BELOW * a : t - ZONE_ABOVE * a, hi = long ? t + ZONE_ABOVE * a : t + ZONE_BELOW * a;
@@ -134,11 +139,13 @@ export function planOf(cand, levels, a, vwapNow = null) {
     .map((l) => ({ l, p: edge(l), d: (edge(l) - entry) * sgn }))
     .filter((x) => x.p * sgn > (long ? hi : -lo))
     .sort((x, y) => x.d - y.d);
+  const near = ahead.filter((x) => x.d < HURDLE_R * risk), hurdle = near.length ? near[0].p : null;
+  ahead.splice(0, near.length);
   let t1, next;
   if (ahead.length && ahead[0].d < risk) { t1 = ahead[0].p; next = ahead[1]; }
   else { t1 = entry + sgn * T1_NONE_R * risk; next = ahead.find((x) => x.d > T1_NONE_R * risk); }
   const t2 = next ? next.p : entry + sgn * T2_NONE_R * risk;
-  return { zone: [lo, hi], entry, stop, risk, targets: [t1, t2], rr: [(t1 - entry) * sgn / risk, (t2 - entry) * sgn / risk] };
+  return { zone: [lo, hi], entry, stop, risk, targets: [t1, t2], rr: [(t1 - entry) * sgn / risk, (t2 - entry) * sgn / risk], hurdle };
 }
 
 /** The eight factors, each 0 to 1 for the candidate's direction, with what
@@ -226,7 +233,8 @@ export const scoreOf = (f, w = WEIGHTS) => 100 * FACTORS.reduce((s, k) => s + w[
  *  score < 45 or T1 < 0.8 R with T2 under 2 R; WATCH between.
  *  Without it ("not yet backtested"): GO = score ≥ 72 and T1 ≥ 1.2 R; NO-GO =
  *  score < 45, a hostile regime or that T1; WATCH between. */
-export function verdictOf({ score, rr, regimeScore, regimeMomentum = null, dir }, stats = null) {
+export function verdictOf({ score, rr, regimeScore, regimeMomentum = null, dir, hurdle = null }, stats = null) {
+  const capped = hurdle != null;   // a level to clear first: at best WATCH
   const turning = Number.isFinite(regimeMomentum) && (dir === 'long' ? regimeMomentum >= MOMENTUM_TURN : regimeMomentum < MOMENTUM_TURN);
   const hostile = Number.isFinite(regimeScore) && !turning && (dir === 'long' ? regimeScore < HOSTILE : regimeScore > 100 - HOSTILE);
   const t1 = rr ? rr[0] : 0, t2 = rr ? rr[1] : 0;
@@ -239,10 +247,10 @@ export function verdictOf({ score, rr, regimeScore, regimeMomentum = null, dir }
     const sample = Number.isFinite(stats.bucketN) ? stats.bucketN : stats.n;
     const evBad = ev < 0 && stats.n >= EV_VETO_N;
     const verdict = evBad || hostile || score < NOGO_SCORE || t1Bad ? 'NO-GO'
-      : ev >= EV_GO && sample >= N_GO && stats.significant !== false && score >= SCORE_GO && t1 >= T1_GO ? 'GO' : 'WATCH';
+      : !capped && ev >= EV_GO && sample >= N_GO && stats.significant !== false && score >= SCORE_GO && t1 >= T1_GO ? 'GO' : 'WATCH';
     return { verdict, ev, p, n: stats.n, backtested: true };
   }
-  const verdict = score < NOGO_SCORE || hostile || t1Bad ? 'NO-GO' : score >= GO_SCORE && t1 >= T1_GO ? 'GO' : 'WATCH';
+  const verdict = score < NOGO_SCORE || hostile || t1Bad ? 'NO-GO' : !capped && score >= GO_SCORE && t1 >= T1_GO ? 'GO' : 'WATCH';
   return { verdict, ev: null, p: null, n: 0, backtested: false };
 }
 
@@ -350,7 +358,9 @@ export function evaluate(cand, ctx, stats = null) {
   const cal = ctx.calibration || null, regimeScore = ctx.regime ? ctx.regime.score : null;
   const score = scoreOf(factors, calWeights(cal, cand.setup) || WEIGHTS);
   const st = stats || calStats(cal, cand.setup, regimeScore);
-  const v = verdictOf({ score, rr: plan.rr, regimeScore, regimeMomentum: momentumOf(ctx.regime), dir: cand.dir }, st);
+  const v = verdictOf({ score, rr: plan.rr, regimeScore, regimeMomentum: momentumOf(ctx.regime), dir: cand.dir, hurdle: plan.hurdle }, st);
+  const notes = [...(cand.notes || [])];
+  if (plan.hurdle != null) notes.unshift(`needs a close ${cand.dir === 'long' ? 'above' : 'below'} ${plan.hurdle.toFixed(2)} first (a level under ${HURDLE_R} R away)`);
   return {
     id: signalId(ctx.symbol, cand.setup, cand.at), symbol: String(ctx.symbol).toUpperCase(),
     setup: cand.setup, horizon: cand.horizon, dir: cand.dir, at: cand.at,
@@ -359,7 +369,7 @@ export function evaluate(cand, ctx, stats = null) {
     score: Math.round(score * 10) / 10, factors: Object.fromEntries(FACTORS.map((k) => [k, r2(factors[k])])),
     verdict: v.verdict, ev: r2(v.ev), p: r2(v.p), n: v.n, backtested: v.backtested,
     edge: st && v.backtested ? { avgWinR: r2(st.avgWinR), avgLossR: r2(st.avgLossR), significant: st.significant !== false } : null,
-    why: whyOf(factors, detail, cand.dir), notes: cand.notes || [],
+    why: whyOf(factors, detail, cand.dir), notes, hurdle: r4(plan.hurdle),
     regime: ctx.regime ? ctx.regime.label || null : null,
     created: ctx.now == null ? null : ctx.now, status: 'open',
   };
