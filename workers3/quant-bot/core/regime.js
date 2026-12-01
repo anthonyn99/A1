@@ -38,7 +38,8 @@ export const labelOf = (score) => (Number.isFinite(score) ? LABELS.find(([min]) 
  *  `trend = 35·clamp(½ + d200/8%) + 35·clamp(½ + d50/6%) + 30·clamp((slope + 2%)/4%)`, d = c/SMA − 1, slope = `SMA50_t/SMA50_{t−10} − 1`.
  *  `momentum = 30·clamp(½ + d10/4%) + 20·clamp(½ + s10/3%) + 25·clamp(½ + roc5/6%) + 25·(c − low20)/(high20 − low20)`,
  *  s10 = `SMA10_t/SMA10_{t−5} − 1`, roc5 = `c_t/c_{t−5} − 1`.
- *  `breadth = 70·above50 + 30·[McClellan > 0]` (15 at zero or unknown).
+ *  `breadth = 35·above50 + 30·above20 + 20·adv5 + 15·[McClellan > 0]` (adv5 = the advancers' share of the last 5
+ *  sessions; McClellan 7.5 at zero or unknown); without above20/adv5, `70·above50 + 30·[McClellan > 0]`.
  *  `vol = 0.6·clamp((40 − VIX)/28)·100 + 0.4·(1 − 20-day percent rank of VIX)·100`.
  *  `credit = clamp(50 − 100·(spread_t − spread_{t−20}))`.
  *  `score = 0.28·trend + 0.22·momentum + 0.25·breadth + 0.17·vol + 0.08·credit`; null until the index has 200 bars. */
@@ -48,6 +49,7 @@ export function regimeSeries({ index, breadth, vix, credit } = {}) {
   // A list lined up on its end: the value for index bar i, or null (a gap in the data, a NaN, is null too).
   const lined = (list) => (list && list.length ? (i) => { let v = list[i - (N - list.length)]; if (v != null && typeof v === 'object') v = v.c; return Number.isFinite(v) ? v : null; } : null);
   const above = lined(breadth && breadth.above50), osc = lined(breadth && breadth.mcclellan), cr = lined(credit);
+  const above20 = lined(breadth && breadth.above20), adv5 = lined(breadth && breadth.adv5);
   const vx = lined(vix), vixList = vx ? Array.from({ length: N }, (_, i) => vx(i)) : null;
   const vixRank = vixList ? percentRank(vixList, 20) : null;
   const missing = [];
@@ -77,7 +79,14 @@ export function regimeSeries({ index, breadth, vix, credit } = {}) {
 
     let br = 50;
     const a = above ? above(i) : null;
-    if (a != null) { const o = osc ? osc(i) : null; br = 70 * clamp(a, 0, 1) + (o == null || o === 0 ? 15 : o > 0 ? 30 : 0); }
+    if (a != null) {
+      const o = osc ? osc(i) : null, mcPart = o == null || o === 0 ? 0.5 : o > 0 ? 1 : 0;
+      const a20 = above20 ? above20(i) : null, ad = adv5 ? adv5(i) : null;
+      // With the short-term reads (2026-12-01): 35 above the 50-day, 30 above the 20-day, 20 the week's advancers, 15
+      // McClellan's sign; without them (an older caller) the old 70 / 30.
+      br = a20 != null && ad != null ? 35 * clamp(a, 0, 1) + 30 * clamp(a20, 0, 1) + 20 * clamp(ad, 0, 1) + 15 * mcPart
+        : 70 * clamp(a, 0, 1) + 30 * mcPart;
+    }
 
     let vol = 50;
     const v = vx ? vx(i) : null;

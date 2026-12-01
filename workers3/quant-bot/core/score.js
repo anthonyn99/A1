@@ -233,10 +233,18 @@ export const scoreOf = (f, w = WEIGHTS) => 100 * FACTORS.reduce((s, k) => s + w[
  *  score < 45 or T1 < 0.8 R with T2 under 2 R; WATCH between.
  *  Without it ("not yet backtested"): GO = score ≥ 72 and T1 ≥ 1.2 R; NO-GO =
  *  score < 45, a hostile regime or that T1; WATCH between. */
-export function verdictOf({ score, rr, regimeScore, regimeMomentum = null, dir, hurdle = null }, stats = null) {
+/** A regime hostile to `dir`: under 30 for a long (over 70 for a short) with its momentum not turned the trade's way. */
+export function hostileOf(score, momentum, dir) {
+  if (!Number.isFinite(score)) return false;
+  const turning = Number.isFinite(momentum) && (dir === 'long' ? momentum >= MOMENTUM_TURN : momentum < MOMENTUM_TURN);
+  return !turning && (dir === 'long' ? score < HOSTILE : score > 100 - HOSTILE);
+}
+export function verdictOf({ score, rr, regimeScore, regimeMomentum = null, dir, hurdle = null, marketRegime = null, sectorRegime = null }, stats = null) {
   const capped = hurdle != null;   // a level to clear first: at best WATCH
-  const turning = Number.isFinite(regimeMomentum) && (dir === 'long' ? regimeMomentum >= MOMENTUM_TURN : regimeMomentum < MOMENTUM_TURN);
-  const hostile = Number.isFinite(regimeScore) && !turning && (dir === 'long' ? regimeScore < HOSTILE : regimeScore > 100 - HOSTILE);
+  const hostile = sectorRegime && Number.isFinite(sectorRegime.score) && marketRegime
+    // With the stock's own sector known (sector-regime.js): vetoed only when the market AND its sector are hostile.
+    ? hostileOf(marketRegime.score, marketRegime.momentum, dir) && hostileOf(sectorRegime.score, sectorRegime.momentum, dir)
+    : hostileOf(regimeScore, regimeMomentum, dir);
   const t1 = rr ? rr[0] : 0, t2 = rr ? rr[1] : 0;
   const t1Bad = t1 < T1_NOGO && !(t2 >= T2_ROOM);   // a near level with room beyond it is WATCH, not NO-GO
   if (stats && stats.n > 0) {
@@ -322,7 +330,12 @@ const PHRASE = {
   volume: (good, dir, d) => (d.rv == null ? (good ? 'accumulation behind it' : 'distribution against it') : (good ? '' : 'light ') + `volume ${d.rv.toFixed(1)}× usual`),
   vol: (good) => (good ? 'volatility in its normal range' : 'volatility at an extreme'),
   structure: (good, dir, d) => (d.room == null ? 'no strong level in the way' : good ? `${d.room.toFixed(1)} ATR of room to the next strong level` : `a strong level ${d.room.toFixed(1)} ATR ahead`),
-  regime: (good, dir, d) => (d.regime ? `regime ${d.regime.label} (${Math.round(d.regime.score)}${d.regime.phase ? ', ' + d.regime.phase.toLowerCase() : ''})${good ? '' : ' is against it'}` : 'regime not known'),
+  regime: (good, dir, d) => {
+    const r = d.regime, one = (x) => `${x.label} (${Math.round(x.score)}${x.phase ? ', ' + x.phase.toLowerCase() : ''})`;
+    if (!r) return 'regime not known';
+    if (r.sector && r.market) return `market ${one(r.market)}, ${r.sector.name} ${one(r.sector)}${good ? '' : ', against it'}`;
+    return `regime ${one(r)}${good ? '' : ' is against it'}`;
+  },
   event: (good, dir, d) => (d.event === undefined ? 'catalysts not known' : good ? 'no high-impact catalyst before it expires' : `${d.event} falls inside the window`),
 };
 /** The three strongest factors and the weakest, as plain phrases. */
@@ -358,7 +371,9 @@ export function evaluate(cand, ctx, stats = null) {
   const cal = ctx.calibration || null, regimeScore = ctx.regime ? ctx.regime.score : null;
   const score = scoreOf(factors, calWeights(cal, cand.setup) || WEIGHTS);
   const st = stats || calStats(cal, cand.setup, regimeScore);
-  const v = verdictOf({ score, rr: plan.rr, regimeScore, regimeMomentum: momentumOf(ctx.regime), dir: cand.dir, hurdle: plan.hurdle }, st);
+  const rg = ctx.regime || null;
+  const v = verdictOf({ score, rr: plan.rr, regimeScore, regimeMomentum: momentumOf(rg), dir: cand.dir, hurdle: plan.hurdle,
+    marketRegime: rg && rg.market ? rg.market : null, sectorRegime: rg && rg.sector ? rg.sector : null }, st);
   const notes = [...(cand.notes || [])];
   if (plan.hurdle != null) notes.unshift(`needs a close ${cand.dir === 'long' ? 'above' : 'below'} ${plan.hurdle.toFixed(2)} first (a level under ${HURDLE_R} R away)`);
   return {
@@ -370,7 +385,7 @@ export function evaluate(cand, ctx, stats = null) {
     verdict: v.verdict, ev: r2(v.ev), p: r2(v.p), n: v.n, backtested: v.backtested,
     edge: st && v.backtested ? { avgWinR: r2(st.avgWinR), avgLossR: r2(st.avgLossR), significant: st.significant !== false } : null,
     why: whyOf(factors, detail, cand.dir), notes, hurdle: r4(plan.hurdle),
-    regime: ctx.regime ? ctx.regime.label || null : null,
+    regime: ctx.regime ? ctx.regime.label || null : null, regimeScore: ctx.regime && Number.isFinite(ctx.regime.score) ? r2(ctx.regime.score) : null,
     created: ctx.now == null ? null : ctx.now, status: 'open',
   };
 }

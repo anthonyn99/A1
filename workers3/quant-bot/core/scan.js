@@ -7,6 +7,7 @@ import { detectDay, BAR_MS } from './detect-day.js';
 import { detectSwing, prepSwing, levelsAsOf } from './detect-swing.js';
 import { evaluate } from './score.js';
 import { withEventRisk } from './events.js';
+import { fitSector, sectorRegimeAt, blendRegime } from './sector-regime.js';
 import { nyClock, nyMidnight, CLOSE } from './clock.js';
 
 const DAY_MS = 86_400_000;
@@ -22,21 +23,33 @@ const dailyClosed = (b, now) => { const d = nyClock(b.t + 12 * 3_600_000).date; 
  *   now        only bars closed by then count; the signals' `created`
  *   regime     { score, label }, or (t, horizon) → it (a backtest: the regime as of
  *              the signal, never later)
+ *   sectors    { ETF: daily bars } of the sector funds (2026-12-01): the symbol is fitted to the fund that moves
+ *              it (sector-regime.js) and scored with the market's regime blended with that fund's; null = market only
  *   rs         { rank, vsSector, rank3m }, or (t, horizon) → it
  *   events, earnings (Set), eventEdge
  *   stats      { setup: stats } (score.js verdictOf), or
  *   calibration Phase 6's measured table (score.js calStats / calWeights)
  */
-export function scanSymbol({ symbol, m5 = [], daily = [], since = null, swingSince = null, now = Date.now(), regime = null, rs = null, events = null, earnings = null, eventEdge, stats = null, calibration = null }) {
+export function scanSymbol({ symbol, m5 = [], daily = [], since = null, swingSince = null, now = Date.now(), regime = null, sectors = null, rs = null, events = null, earnings = null, eventEdge, stats = null, calibration = null }) {
   const out = [], seen = new Set();
+  const fit = sectors && daily.length ? fitSector(daily, sectors, { symbol }) : null;
   const push = (s) => { if (s && !seen.has(s.id)) { seen.add(s.id); out.push(s); } };
   const ps = daily.length ? prepSwing(daily) : null;
   const ctx0 = { symbol, daily, events, eventEdge, now, calibration };
-  const regAt = (c) => (typeof regime === 'function' ? regime(c.at, c.horizon) : regime);
+  const marketAt = (c) => (typeof regime === 'function' ? regime(c.at, c.horizon) : regime);
+  const regAt = (c) => (fit ? blendRegime(marketAt(c), fit.sector ? sectorRegimeAt(fit.sector, sectors, c.at, c.horizon) : null) : marketAt(c));
   const rsAt = (c) => (typeof rs === 'function' ? rs(c.at, c.horizon) : rs);
   // Phase 13: each signal carries the first high-impact event inside its window
   // (`eventRisk`); a day signal inside 30 minutes before a release is WATCH at best.
-  const sig = (c, extra) => withEventRisk(evaluate(c, { ...ctx0, ...extra, regime: regAt(c), rs: rsAt(c) }, stats && stats[c.setup]), events, BAR_MS);
+  const sig = (c, extra) => {
+    const s = withEventRisk(evaluate(c, { ...ctx0, ...extra, regime: regAt(c), rs: rsAt(c) }, stats && stats[c.setup]), events, BAR_MS);
+    if (s && fit) {
+      s.sectorFit = { sym: fit.sector, corr: fit.corr, how: fit.how };
+      const r = s && regAt(c), sec = r && r.sector;
+      s.notes = [...(s.notes || []), sec ? `trades with ${sec.name} (${fit.sector}${fit.corr != null ? ', r ' + fit.corr.toFixed(2) : ''}): ${sec.label} ${Math.round(sec.score)}, ${String(sec.phase || '').toLowerCase()}` : fit.sector ? `trades with ${fit.sector}${fit.corr != null ? ' (r ' + fit.corr.toFixed(2) + ')' : ''}: its regime not known yet, scored on the market alone` : 'tracks no sector fund closely: scored on the market alone'];
+    }
+    return s;
+  };
 
   if (since != null && m5.length) {
     // Daily levels as of the session before each day: nothing of that day leaks in.
