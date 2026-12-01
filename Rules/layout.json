@@ -72,6 +72,7 @@
       "shared": "V1's design tokens",
       "tools": "V1's helper programs (sos-browser)",
       "workers": "V1's Cloudflare workers",
+      "warden-update": "TEMPORARY: Warden 1.1.1 hand-off for Veda's warden repo; delete with this line once applied",
       ".claude": "Claude Code settings"
     },
     "pages": {
