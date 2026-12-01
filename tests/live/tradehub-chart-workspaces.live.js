@@ -153,6 +153,11 @@ const q = (value) => JSON.stringify(value);
       await palette('chart', 'blue');
       await check('Overview follows a group from a different subtab', "document.querySelector('[data-charts]').__charts.active().get().symbol === 'AAPL'");
       await click('[data-cw-tab="' + id + '"]');
+      await check('Switching subtabs repaints both at once (no fade, no dark text on the one left)', `(() => {
+        const left = getComputedStyle(document.querySelector('[data-cw-tab=overview]')), on = getComputedStyle(document.querySelector('[data-cw-tab="${id}"]'));
+        return left.backgroundColor === 'rgba(0, 0, 0, 0)' && left.color !== on.color && parseFloat(left.transitionDuration) === 0;
+      })()`, 1);
+      await check('"+" stays the last button, so new buttons never slide under the cursor', "document.querySelector('.cw-actions > :last-child')?.matches('[data-cw-new]')");
       await check('Switching away kept the custom layout', `${ws}.querySelectorAll('[data-card]').length === 5`);
       await check('Page does not overflow horizontally', 'document.documentElement.scrollWidth <= innerWidth + 1');
       await shot('workspaces-' + width);
