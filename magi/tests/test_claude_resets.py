@@ -30,8 +30,15 @@ def _wins(five=None, week=None):
 def test_the_next_five_hour_reset_on_the_minute():
     r = NOW + 3600 + 29.6
     got = cr.wanted(CFG, _wins(five=r), NOW)
-    assert got == [{"kind": "five_hour", "at": round(r / 60) * 60}]
+    assert got == [{"kind": "five_hour", "at": (r + 5) // 60 * 60}]
     assert got[0]["at"] % 60 == 0
+
+
+def test_the_minute_each_cli_shows():
+    # Codex 13:48:35 reads "1:48 PM" (rounding said 1:49); Claude's XX:59:59.6 reads as the next minute.
+    base = 1_796_158_080  # a whole minute
+    assert cr._reset_at({"five_hour": {"resets_at": base + 35}}, "five_hour") == base
+    assert cr._reset_at({"five_hour": {"resets_at": base - 0.4}}, "five_hour") == base
 
 
 def test_sub_second_wobble_is_the_same_event():
@@ -58,7 +65,7 @@ def test_a_used_up_week_is_the_reset_not_the_five_hour():
     week = NOW + 86400 * 2 + 15
     w = _wins(five=NOW + 3600, week=week)
     w["seven_day"]["utilization"] = 1.0
-    assert cr.wanted(CFG, w, NOW) == [{"kind": "seven_day", "at": round(week / 60) * 60}]
+    assert cr.wanted(CFG, w, NOW) == [{"kind": "seven_day", "at": (week + 5) // 60 * 60}]
     # No 5-hour reading at all: still the weekly one.
     assert cr.wanted(CFG, {"seven_day": w["seven_day"]}, NOW)[0]["kind"] == "seven_day"
     # Nothing to read until it resets.
