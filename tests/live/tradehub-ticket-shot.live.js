@@ -46,7 +46,9 @@ const ok = (name, cond, extra) => {
     ok('the summary is rows: amount, buying power after, shares, reward to risk', await js(`return ${T}.querySelectorAll('.ot-figs .ot-kv').length === 4 && /Estimated amount/.test(${T}.querySelector('.ot-figs').innerText);`));
     ok('nothing sideways', await js(`var t=${T}; return t.scrollWidth <= t.clientWidth + 1;`));
     await shot(`ticket-${w}`);
+    ok('the popup has Cancel and no × beside it', await js(`return !!${T}.querySelector('[data-ot-cancel]') && !${T}.querySelector('.ot-x, [data-ot-close]');`));
     await js(`${T}.querySelector('[data-ot-cancel]').click(); 1`);
+    ok('Cancel closes the popup', await until(`!document.querySelector('.ot-scrim [data-order-ticket]')`, 2000));
   }
   // The narrow Trade card (Tony 2026-12-01: "the narrow version is completely unoptimized"): the ticket lays out by its
   // own width, so a 340 px and a 300 px ticket on a wide screen get the compact layout.
