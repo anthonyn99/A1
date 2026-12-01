@@ -2,7 +2,7 @@ import { nyClock } from '../core/clock.js';
 import { DAY_SETUPS } from '../core/detect-day.js';
 import { evalLast, warmupOf } from '../core/live-eval.js';
 import { entryPrices } from '../core/pilot.js';
-import { checkEntry, flattenDue, size, LIMITS } from '../core/risk-book.js';
+import { checkEntry, flattenDue, riskPct, size, LIMITS } from '../core/risk-book.js';
 import { isStop, isTarget, isTime, riskValueOf, ruleText, rulesOf } from '../core/strategy.js';
 import { evalRule, series } from '../core/strategy-rules.js';
 import { isFresh, withVolume } from './market.js';
@@ -84,11 +84,21 @@ export function riskPctOf(spec, conviction) {
 export function checkCandidate(p, exposure, limits = LIMITS, { session, earningsSoon = false } = {}) {
   const count = exposure.positions.filter((pos) => pos.strategy === p.strategy).length;
   if (count >= p.maxPositions) return { ok: false, why: 'Strategy position cap of ' + p.maxPositions };
-  const qty = size({ ...p, riskPctOverride: Number.isFinite(p.riskPct) ? p.riskPct : null }, exposure, limits).shares;
+  const riskPctOverride = Number.isFinite(p.riskPct) ? p.riskPct : null;
+  const sized = size({ ...p, riskPctOverride }, exposure, limits), qty = sized.shares;
   const result = checkEntry({ ...p, sym: p.symbol, qty }, exposure, limits, {
     nyMinutes: session.minutes, half: session.half, window: p.window, flattenBy: p.flattenBy, earningsSoon,
   });
+  // 2026-12-01: AMZN was journaled "not a whole number of shares" when the stop was wider than the risk allows.
+  if (!result.ok && qty < 1 && sized.capped.length) return { ok: false, qty, why: underOneShare(p, sized, riskPctOverride, limits) };
   return { ...result, qty };
+}
+
+function underOneShare(p, sized, riskPctOverride, limits) {
+  const why = sized.capped[0];
+  if (why !== 'under one share at this risk') return why === 'no valid stop' ? why : 'under one share: ' + why;
+  const pct = riskPctOverride != null ? Math.min(Math.max(riskPctOverride, limits.riskMinPct), limits.riskMaxPct) : riskPct(p.conviction, limits);
+  return `under one share: the stop is $${Math.abs(p.price - p.stop).toFixed(2)} away and ${+pct.toFixed(2)}% of the $${limits.book} book risks $${(limits.book * pct / 100).toFixed(2)}`;
 }
 
 export function exitReason(position, spec, bars, { now, session, daily, bench, volume } = {}) {

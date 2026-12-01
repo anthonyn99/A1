@@ -83,7 +83,8 @@ async function finishSession(db, at, session, previous) {
   const next = { ...previous, market: 'closed' };
   for (const field of ['halted', 'lastCheck', 'errors', 'killPending']) delete next[field];
   const statements = [db.prepare('UPDATE bot_state SET last_check = ?, snapshot = ? WHERE id = 1').bind(at, JSON.stringify(next))];
-  if (!previous.errors && !previous.halted && (previous.shadowSlots || []).length >= remainingSlots) {
+  // One missed checkpoint is tolerated, as in lifecycle.js sessionCovered (2026-12-01 lost only 10:01 ET and was not counted).
+  if (!previous.errors && !previous.halted && (previous.shadowSlots || []).length >= Math.max(1, remainingSlots - 1)) {
     statements.push(db.prepare('INSERT OR IGNORE INTO bot_shadow_sessions (day, checked) VALUES (?, ?)').bind(session.date, at));
   }
   await db.batch(statements);
