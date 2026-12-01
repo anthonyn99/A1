@@ -48,6 +48,27 @@ const ok = (name, cond, extra) => {
     await shot(`ticket-${w}`);
     await js(`${T}.querySelector('[data-ot-close]').click(); 1`);
   }
+  // The narrow Trade card (Tony 2026-12-01: "the narrow version is completely unoptimized"): the ticket lays out by its
+  // own width, so a 340 px and a 300 px ticket on a wide screen get the compact layout.
+  await size(1280, 960); await boot({ quant: true }); await tab('trading');
+  await until(`document.querySelector('[data-trading-tab] [data-lay-add]')`, 15000);
+  const C = `document.querySelector('.lay-card[data-card="trade"] [data-order-ticket]')`;
+  await js(`if(!${C}){ var s=document.querySelector('[data-trading-tab] [data-lay-add]'); s.value='trade'; s.dispatchEvent(new Event('change',{bubbles:true})); } 1`);
+  await until(C, 15000);
+  await js(`var i=${C}.querySelector('[data-ot-symbol]'); i.value='INTC'; i.dispatchEvent(new Event('input',{bubbles:true})); var t=${C}; if(!t.querySelector('[data-ot-sl]').checked) t.querySelector('[data-ot-sl]').click(); if(!t.querySelector('[data-ot-tp]').checked) t.querySelector('[data-ot-tp]').click(); 1`);
+  await sleep(400);
+  for (const w of [340, 300]) {
+    await js(`var t=${C}; t.style.width='${w}px'; t.style.maxWidth='${w}px'; 1`); await sleep(250);
+    const m = JSON.parse(await js(`var t=${C}, tr=t.getBoundingClientRect(), q=[].map.call(t.querySelectorAll('.ot-quick .ot-q'), function(b){return b.getBoundingClientRect();}),
+      sl=t.querySelector('[data-ot-leg="sl"]').getBoundingClientRect(), tp=t.querySelector('[data-ot-leg="tp"]').getBoundingClientRect(),
+      pin=t.querySelector('[data-ot-slPrice]'), types=[].map.call(t.querySelectorAll('[data-ot-type]'), function(b){return b.getBoundingClientRect();});
+      return JSON.stringify({ over: t.scrollWidth - t.clientWidth, quickIn: q.every(function(r){ return r.right <= tr.right + 0.5 && r.left >= tr.left - 0.5; }),
+        stacked: tp.top >= sl.bottom - 1, price: Math.round(pin.getBoundingClientRect().width), typesIn: types.every(function(r){ return r.right <= tr.right + 0.5; }) });`));
+    ok(`${w} px ticket: nothing sideways, every quick size and order type inside`, m.over <= 1 && m.quickIn && m.typesIn, JSON.stringify(m));
+    ok(`${w} px ticket: Stop loss and Take profit stacked, each price box wide enough to read (120 px+)`, m.stacked && m.price >= 120, JSON.stringify(m));
+    await js(`${C}.closest('.lay-card').scrollIntoView({block:'start'}); 1`);
+    await shot(`ticket-narrow-${w}`);
+  }
   ok('no page errors', !errs.length, errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   c.ws.close(); process.exit(fail ? 1 : 0);
