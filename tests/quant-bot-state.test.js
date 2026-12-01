@@ -219,6 +219,47 @@ test('a scheduled half-day shadow replay journals the signal and counts one comp
   assert.match(events[0].why, /observed 101/);
 });
 
+// 2026-12-01: the 10:01 ET checkpoint was lost, so 25 of 26 slots ran and the session never counted toward Paper.
+for (const [skipped, counted] of [[[2], 1], [[2, 5], 0]]) {
+  test(`a shadow session missing checkpoint(s) ${skipped} counts ${counted}`, async (t) => {
+    const { DB, conn, request } = await fixture(t);
+    conn.exec(fs.readFileSync(path.join(__dirname, '../workers3/quant-bot/migrations/0003_market_context.sql'), 'utf8'));
+    const { withDefaults } = await import('../workers3/quant-bot/core/strategy.js');
+    const { runShadow } = await import('../workers3/quant-bot/lib/shadow.js');
+    const { admit } = await import('../workers3/quant-bot/lib/lifecycle.js');
+    const spec = withDefaults({ v: 2, id: 'amd-swing', version: 1, name: 'AMD swing', thesis: 'Fixture thesis',
+      horizon: 'swing', timeframe: '1d', side: 'long', maxPositions: 6, universe: { symbols: ['AMD'] },
+      entry: { all: [{ ind: 'close', op: '>', than: 100 }] },
+      exit: { any: [{ stop: 'percent', value: 2 }, { target: 'r', value: 2 }, { bars: 3 }] },
+      sizing: { kind: 'fixedRisk', value: 0.25 } }, { today: '2026-11-27' }).spec;
+    conn.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(spec.id, spec.version, 'fixture', spec.name, 'gated', JSON.stringify(spec), '{}', '[]', now, now);
+    await admit({ DB }, Date.parse('2026-11-27T14:10:00Z'));
+    const open = Date.parse('2026-11-27T14:30:00Z'), close = Date.parse('2026-11-27T18:00:00Z');
+    let stamp = open;
+    const broker = {
+      clock: async () => ({ timestamp: new Date(stamp).toISOString(), is_open: stamp < close }),
+      calendar: async () => [{ date: '2026-11-27', open: '09:30', close: '13:00' }],
+      account: async () => ({ equity: '100000', last_equity: '100000', buying_power: '100000' }),
+      positions: async () => [], orders: async () => [],
+    };
+    const replay = (at) => { stamp = at; return runShadow({ DB }, at, async () => [], { broker }); };
+    for (let slot = 0; slot < 14; slot++) if (!skipped.includes(slot)) await replay(open + (slot * 15 + 1) * 60000);
+    await replay(close + 60000);
+    assert.equal((await (await request('/state')).json()).shadowSessions, counted);
+  });
+}
+
+test('a stop wider than the risk budget is journaled as under one share, with the numbers', async () => {
+  const { checkCandidate } = await import('../workers3/quant-bot/lib/evaluate.js');
+  const session = { minutes: 600, half: false };
+  const r = checkCandidate({ symbol: 'AMZN', strategy: 's', side: 'long', style: 'swing', maxPositions: 6, price: 258.13, stop: 240, conviction: 0 },
+    { book: 5000, positions: [], pending: [], dayPnl: 0, equity: 5000, peak: 5000 }, undefined, { session });
+  assert.equal(r.ok, false);
+  assert.equal(r.qty, 0);
+  assert.equal(r.why, 'under one share: the stop is $18.13 away and 0.25% of the $5000 book risks $12.50');
+});
+
 
 test('kill latches before contacting Alpaca and reports every surviving order and position', async (t) => {
   const { DB, request } = await fixture(t);
