@@ -93,7 +93,8 @@ globalThis.fetch = async (url, opts = {}) => {
       const jobs = []; env.DB.log = [];
       await Wk.scheduled({ scheduledTime: time }, env, { waitUntil(p) { jobs.push(p); } });
       await Promise.all(jobs);
-      ok(`cron on ${day}: only looks for pending standing retries`, jobs.length === 1 && env.DB.log.length === 1 && /FROM alert_fires/.test(env.DB.log[0]));
+      // 2 jobs: the alert check + the runner dispatch (2026-11-29; no token here, so it reads nothing). No order watch.
+      ok(`cron on ${day}: only looks for pending standing retries`, jobs.length === 2 && env.DB.log.length === 1 && /FROM alert_fires/.test(env.DB.log[0]));
     }
   }
 
