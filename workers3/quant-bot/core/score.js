@@ -30,6 +30,16 @@ export const FACTORS = Object.keys(WEIGHTS);
 export const GO_SCORE = 72, NOGO_SCORE = 45;
 // Once measured: expected value in R.
 export const EV_GO = 0.25, N_GO = 30, SCORE_GO = 65, T1_GO = 1.2, T1_NOGO = 0.8, HOSTILE = 30, SHRINK_K = 20;
+// 2026-12-01 (Tony: nothing in GO or WATCH for days while the market rose off its low). Three vetoes were too blunt:
+// - a hostile regime is hostile only when its short-term momentum agrees (a long in a Rebound is not vetoed, a short
+//   in a Pullback is not), MOMENTUM_TURN = the momentum part's midpoint;
+// - a negative EV from fewer than EV_VETO_N past signals is noise, not evidence: it can no longer make NO-GO on its
+//   own (GO still needs N_GO in the bucket, so such a setup tops out at WATCH);
+// - a level nearer than T1_NOGO with T2 at least T2_ROOM R away is a level to break, so WATCH (watch for the break),
+//   not NO-GO.
+export const MOMENTUM_TURN = 50, EV_VETO_N = 20, T2_ROOM = 2;
+/** The regime's short-term momentum (0 to 100) from a live snapshot (parts.momentum) or a backtest day (momentum). */
+export const momentumOf = (rg) => (!rg ? null : Number.isFinite(rg.momentum) ? rg.momentum : rg.parts && Number.isFinite(rg.parts.momentum) ? rg.parts.momentum : null);
 export const ZONE_BELOW = 0.15, ZONE_ABOVE = 0.10, ZONE_WIDEN = 0.2;
 export const STOP_PAD = 0.25, STOP_MIN = 0.6, STOP_MAX = 2.2;
 export const T1_NONE_R = 1.5, T2_NONE_R = 3;
@@ -211,24 +221,28 @@ export const scoreOf = (f, w = WEIGHTS) => 100 * FACTORS.reduce((s, k) => s + w[
  *  With `stats`: `p = (wins + 20·p₀)/(n + 20)`, `EV = p·avgWinR − (1−p)·avgLossR − costR`;
  *  GO = EV ≥ 0.25 R, n ≥ 30 in the signal's regime bucket, an edge the
  *  calibration found significant, score ≥ 65, T1 ≥ 1.2 R and a regime that is not
- *  hostile; NO-GO = EV < 0, a hostile regime (under 30 for a long, over 70 for
- *  a short), score < 45 or T1 < 0.8 R; WATCH between.
+ *  hostile; NO-GO = EV < 0 over at least 20 signals, a hostile regime (under 30 for
+ *  a long, over 70 for a short, unless its momentum has turned the trade's way),
+ *  score < 45 or T1 < 0.8 R with T2 under 2 R; WATCH between.
  *  Without it ("not yet backtested"): GO = score ≥ 72 and T1 ≥ 1.2 R; NO-GO =
- *  score < 45, a hostile regime or T1 < 0.8 R; WATCH between. */
-export function verdictOf({ score, rr, regimeScore, dir }, stats = null) {
-  const hostile = Number.isFinite(regimeScore) && (dir === 'long' ? regimeScore < HOSTILE : regimeScore > 100 - HOSTILE);
-  const t1 = rr ? rr[0] : 0;
+ *  score < 45, a hostile regime or that T1; WATCH between. */
+export function verdictOf({ score, rr, regimeScore, regimeMomentum = null, dir }, stats = null) {
+  const turning = Number.isFinite(regimeMomentum) && (dir === 'long' ? regimeMomentum >= MOMENTUM_TURN : regimeMomentum < MOMENTUM_TURN);
+  const hostile = Number.isFinite(regimeScore) && !turning && (dir === 'long' ? regimeScore < HOSTILE : regimeScore > 100 - HOSTILE);
+  const t1 = rr ? rr[0] : 0, t2 = rr ? rr[1] : 0;
+  const t1Bad = t1 < T1_NOGO && !(t2 >= T2_ROOM);   // a near level with room beyond it is WATCH, not NO-GO
   if (stats && stats.n > 0) {
     const p0 = Number.isFinite(stats.p0) ? stats.p0 : stats.wins / stats.n;
     const p = (stats.wins + SHRINK_K * p0) / (stats.n + SHRINK_K);
     const ev = p * stats.avgWinR - (1 - p) * stats.avgLossR - (stats.costR || 0);
     // A regime bucket with under 30 past signals, or an edge not told apart from chance, never makes GO.
     const sample = Number.isFinite(stats.bucketN) ? stats.bucketN : stats.n;
-    const verdict = ev < 0 || hostile || score < NOGO_SCORE || t1 < T1_NOGO ? 'NO-GO'
+    const evBad = ev < 0 && stats.n >= EV_VETO_N;
+    const verdict = evBad || hostile || score < NOGO_SCORE || t1Bad ? 'NO-GO'
       : ev >= EV_GO && sample >= N_GO && stats.significant !== false && score >= SCORE_GO && t1 >= T1_GO ? 'GO' : 'WATCH';
     return { verdict, ev, p, n: stats.n, backtested: true };
   }
-  const verdict = score < NOGO_SCORE || hostile || t1 < T1_NOGO ? 'NO-GO' : score >= GO_SCORE && t1 >= T1_GO ? 'GO' : 'WATCH';
+  const verdict = score < NOGO_SCORE || hostile || t1Bad ? 'NO-GO' : score >= GO_SCORE && t1 >= T1_GO ? 'GO' : 'WATCH';
   return { verdict, ev: null, p: null, n: 0, backtested: false };
 }
 
@@ -300,7 +314,7 @@ const PHRASE = {
   volume: (good, dir, d) => (d.rv == null ? (good ? 'accumulation behind it' : 'distribution against it') : (good ? '' : 'light ') + `volume ${d.rv.toFixed(1)}× usual`),
   vol: (good) => (good ? 'volatility in its normal range' : 'volatility at an extreme'),
   structure: (good, dir, d) => (d.room == null ? 'no strong level in the way' : good ? `${d.room.toFixed(1)} ATR of room to the next strong level` : `a strong level ${d.room.toFixed(1)} ATR ahead`),
-  regime: (good, dir, d) => (d.regime ? `regime ${d.regime.label} (${Math.round(d.regime.score)})${good ? '' : ' is against it'}` : 'regime not known'),
+  regime: (good, dir, d) => (d.regime ? `regime ${d.regime.label} (${Math.round(d.regime.score)}${d.regime.phase ? ', ' + d.regime.phase.toLowerCase() : ''})${good ? '' : ' is against it'}` : 'regime not known'),
   event: (good, dir, d) => (d.event === undefined ? 'catalysts not known' : good ? 'no high-impact catalyst before it expires' : `${d.event} falls inside the window`),
 };
 /** The three strongest factors and the weakest, as plain phrases. */
@@ -336,7 +350,7 @@ export function evaluate(cand, ctx, stats = null) {
   const cal = ctx.calibration || null, regimeScore = ctx.regime ? ctx.regime.score : null;
   const score = scoreOf(factors, calWeights(cal, cand.setup) || WEIGHTS);
   const st = stats || calStats(cal, cand.setup, regimeScore);
-  const v = verdictOf({ score, rr: plan.rr, regimeScore, dir: cand.dir }, st);
+  const v = verdictOf({ score, rr: plan.rr, regimeScore, regimeMomentum: momentumOf(ctx.regime), dir: cand.dir }, st);
   return {
     id: signalId(ctx.symbol, cand.setup, cand.at), symbol: String(ctx.symbol).toUpperCase(),
     setup: cand.setup, horizon: cand.horizon, dir: cand.dir, at: cand.at,
