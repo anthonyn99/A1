@@ -32,13 +32,13 @@ is a plan with phases, handed back and forth between Claude Code, Codex and Goog
 - A code review of your own diff before you call a phase done (Claude uses its `/code-review`; do the equivalent), and
   fix what it finds.
 
-## The plan page (artifact) and the Desktop copy
+## The plan page (artifact) and the repo copy
 
 The plan is also a page Tony reads: https://claude.ai/artifact/PhrgRdR8vw32JutAsgNgRR (section `#trading`, the block
 "Part 2 · Neo Cortex", one chip per N-phase). Only Claude can publish to claude.ai. So: **edit the same HTML at
-`C:\Users\antho\Desktop\TradeHub Quant Plan.html`** (change the phase's chip `In progress` → `Done …` and add a
+`C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-plan-page.html`** (change the phase's chip `In progress` → `Done …` and add a
 `<p class="done">` with what was built and tested, in plain words for Tony), and write in the hand-off log
-"artifact: Desktop copy updated, not yet published". The next Claude session publishes that file to the artifact.
+"artifact: repo copy updated, not yet published". The next Claude session publishes that file to the artifact.
 
 ## ORCA (the Claude Code lane, N2) and the bot worker
 
