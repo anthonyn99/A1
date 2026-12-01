@@ -54,6 +54,7 @@ window._docxCleanHTML = function(html) {
       });
     })(doc.body);
     _docxUnnestHeadings(doc.body);
+    _docxTrimBlockEdges(doc.body);
     return doc.body.innerHTML;
   } catch (e) {
     var d = document.createElement('div');
@@ -70,6 +71,46 @@ window._docxCleanHTML = function(html) {
 // text between them stays a heading of the same tag, and a run that is only
 // whitespace goes. Runs on paste and on every page load (_docxOnLoad), so a
 // stored page heals on its next save. Returns whether anything changed.
+// A cut/copied list item (or paragraph, heading) carries the whitespace that sat
+// between its marker and its text, and pasting that put a stray space before the
+// first letter of every bullet/number. Strip leading whitespace (spaces, nbsp,
+// zero-width) from the first text node of each line-like block, and trailing from
+// the last. <pre> is left alone.
+function _docxTrimBlockEdges(root) {
+  var LEAD = /^[\s ​﻿]+/, TRAIL = /[\s ​﻿]+$/;
+  function firstText(el, last) {
+    var kids = Array.prototype.slice.call(el.childNodes);
+    if (last) kids.reverse();
+    for (var i = 0; i < kids.length; i++) {
+      var k = kids[i];
+      if (k.nodeType === 3) {
+        if (!k.nodeValue.replace(LEAD, '')) continue;   // whitespace-only: keep looking past it
+        return k;
+      }
+      if (k.nodeType === 1) {
+        if (/^(UL|OL|IMG|INPUT|BR|TABLE|HR|PRE)$/.test(k.tagName) || (k.classList && k.classList.contains('docx-math'))) return null;
+        var t = firstText(k, last);
+        if (t) return t;
+      }
+    }
+    return null;
+  }
+  Array.prototype.slice.call(root.querySelectorAll('li,p,h1,h2,h3,h4,h5,h6,blockquote,div')).forEach(function (el) {
+    if (el.closest('pre')) return;
+    var f = firstText(el, false);
+    if (f) {
+      // Only trim if nothing but whitespace/empty inline wrappers precedes it.
+      f.nodeValue = f.nodeValue.replace(LEAD, '');
+    }
+    var l = firstText(el, true);
+    if (l) l.nodeValue = l.nodeValue.replace(TRAIL, '');
+  });
+  // Whitespace-only text nodes directly before a block's real text (e.g. "<li> <b>x</b>").
+  Array.prototype.slice.call(root.querySelectorAll('li,p,h1,h2,h3,h4,h5,h6')).forEach(function (el) {
+    while (el.firstChild && el.firstChild.nodeType === 3 && !el.firstChild.nodeValue.replace(LEAD, '') && el.childNodes.length > 1) el.removeChild(el.firstChild);
+  });
+}
+window._docxTrimBlockEdges = _docxTrimBlockEdges;
 var BLOCK = /^(UL|OL|P|BLOCKQUOTE|DIV|TABLE|PRE|H[1-6]|HR|DETAILS|FIGURE)$/;
 function _docxUnnestHeadings(root) {
   var changed = false;
@@ -5025,6 +5066,7 @@ function wireEditor(ctx) {
       while (holder.firstChild) shell.appendChild(holder.firstChild);
       holder.appendChild(shell);
     }
+    try { _docxTrimBlockEdges(holder); } catch (err) {}
     var md;
     try { md = _docxHtmlToMd(holder); } catch (err) { return; }   // fall back to the default copy
     if (!md) return;
