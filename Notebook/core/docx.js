@@ -5066,6 +5066,27 @@ function wireEditor(ctx) {
       while (holder.firstChild) shell.appendChild(holder.firstChild);
       holder.appendChild(shell);
     }
+    // Selecting one item's text from its start clones only the text, no <li>, so
+    // the bullet / number / checkbox was lost. Put the item and its list back.
+    if (!holder.querySelector('li')) {
+      var sn = range.startContainer, sli = sn && (sn.nodeType === 1 ? sn : sn.parentElement);
+      sli = sli && sli.closest ? sli.closest('li') : null;
+      if (sli && ed.contains(sli) && sli.parentNode && /^(UL|OL)$/.test(sli.parentNode.tagName)) {
+        var pre = document.createRange();
+        pre.selectNodeContents(sli);
+        pre.setEnd(range.startContainer, range.startOffset);
+        if (!pre.toString().replace(/[\s ​﻿]+/g, '')) {
+          var lp = sli.parentNode, sh2 = lp.cloneNode(false), li2 = sli.cloneNode(false);
+          if (lp.tagName === 'OL') {
+            var sibs = Array.prototype.filter.call(lp.children, function (c) { return c.tagName === 'LI'; });
+            sh2.setAttribute('start', (parseInt(lp.getAttribute('start'), 10) || 1) + Math.max(0, sibs.indexOf(sli)));
+          }
+          while (holder.firstChild) li2.appendChild(holder.firstChild);
+          sh2.appendChild(li2);
+          holder.appendChild(sh2);
+        }
+      }
+    }
     try { _docxTrimBlockEdges(holder); } catch (err) {}
     var md;
     try { md = _docxHtmlToMd(holder); } catch (err) { return; }   // fall back to the default copy
