@@ -121,6 +121,7 @@ export function edgeFromYahoo(bars, ybars, now, len) {
     const x = y.get(b.t);
     if (!x || !(x.h >= x.l) || !(x.o > 0) || !(x.c > 0)) continue;
     const closed = b.t + len <= now;
+    if (closed) b.ye = 1;   // the page's healer stops re-reading a closed edge bar once it has the market's prices
     const o = x.o, h = Math.max(b.h, x.h), l = Math.min(b.l, x.l), c = closed ? x.c : b.c;
     if (o !== b.o || h !== b.h || l !== b.l || c !== b.c) { b.o = o; b.h = Math.max(h, o, c); b.l = Math.min(l, o, c); b.c = c; n++; }
   }
