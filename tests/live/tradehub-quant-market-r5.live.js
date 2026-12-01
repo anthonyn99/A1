@@ -111,6 +111,23 @@ const NDX = { id: 'ndx', name: 'Nasdaq 100', bench: 'QQQ', n: 101, have: 101,
   const bad = JSON.parse(await js(`var R = (await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await R.get('market').actions.universe.run({ name: 'bananas' }));`));
   ok('...an unknown name gets the list of choices, the pick unchanged', /No universe called bananas\. Choices: S&P 100, Nasdaq 100, Semis/.test(bad.error || '') && await js(`return document.querySelector('[data-mk-universe]').value === 'XLV';`));
 
+  console.log('\nBroad rally in a choppy regime');
+  const chipRow = { ...FIXTURE.rows.NVDA, t: FIXTURE.barT, relVol: 2.5 };
+  api.state.snapshot = { ...FIXTURE, partial: true, memberRows: { ASML: chipRow },
+    rows: { ...FIXTURE.rows, SOXX: { ...FIXTURE.rows.SOXX, t: FIXTURE.barT, d1: .0522 } },
+    universes: { ndx: NDX, semis: { ...NDX, id: 'semis', name: 'Semis', bench: 'SOXX', n: 25, have: 25, rotation: [],
+      regime: { ...NDX.regime, label: 'Choppy', phase: 'Rebound', score: 43, since: 2 },
+      breadth: { ...NDX.breadth, members: 25, adv: 22, dec: 3, unch: 0 } } } };
+  await boot({ keep: true }); await tab('market'); await until(`document.querySelector('[data-mk-universe]')`, 15000);
+  await pick('semis');
+  ok('Semis shows a broad rally and keeps its separate regime score', await until(`document.querySelector('[data-mk-session="Broad rally"]') && document.querySelector('[data-mk-regime="Choppy"]')`, 8000)
+    && /Session so far/.test(await text('[data-mk-session]')) && /SOXX\s+\+5\.22%/.test(await text('[data-mk-session]')) && /22 up · 3 down/.test(await text('[data-mk-session]')), await text('[data-mk-session]'));
+  ok('strength, volume and stock streaks follow Semis', await js(`return [
+    document.querySelector('[data-mk-strength-of="semis"]'), document.querySelector('[data-mk-strength] tr[data-sym="ASML"]'),
+    document.querySelector('[data-mk-volume-of="semis"]'), document.querySelector('[data-mk-volume] [data-sym="ASML"]'),
+    document.querySelector('[data-mk-streak-group="universe"] [data-sym="ASML"]')
+  ].every(Boolean) && !document.querySelector('[data-mk-streak-group="universe"] [data-sym="AAPL"]');`));
+
   console.log('\nEvery width');
   for (const [w, hgt, name] of [[DESK_W, 900, 'desktop'], [TAB_W, 1000, 'tablet'], [390, 844, 'phone']]) {
     await size(w, hgt); await sleep(700);
