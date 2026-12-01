@@ -1904,11 +1904,12 @@ function saveExplainers(fileId, p) {
 /** Which lesson an explainer explains. */
 export const lessonHashOf = (topic) => ai.hash(JSON.stringify([topic && topic.lesson, (topic && topic.gaps) || []]));
 
-/** A topic's explainer: {..., stale} or null. */
-export async function explainerOf(fileId, topicId) {
+/** A topic's explainer: {..., stale} or null. `raw`: also an entry with no
+ *  script yet (the auto-maker's failure notes: failures, failedHash, error). */
+export async function explainerOf(fileId, topicId, { raw = false } = {}) {
   const p = await loadExplainers(fileId);
   const e = p.topics[topicId];
-  if (!e || !e.script) return null;
+  if (!e || (!e.script && !raw)) return null;
   const doc = peek(fileId) || await load(fileId);
   const topic = doc && doc.topics.find((t) => t.id === topicId);
   return { ...e, stale: !!topic && e.lessonHash !== lessonHashOf(topic) };
@@ -1942,7 +1943,7 @@ export async function writeExplainer(fileId, topicId, { note = '' } = {}) {
   });
   // A new script: its old voice no longer matches it.
   return setExplainer(fileId, topicId, { script: data, lessonHash: hash, provider: provider || '', model: model || '',
-    voice: '', lines: null, audioKey: '', cloudKey: '' });
+    voice: '', lines: null, audioKey: '', cloudKey: '', failures: 0, failedHash: '', error: '' });
 }
 
 /** Delete a breakdown: its topics everywhere, and its cards that were never

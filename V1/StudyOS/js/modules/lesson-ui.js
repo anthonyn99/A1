@@ -471,7 +471,7 @@ function startWatch() {
   render();
   window.scrollTo && window.scrollTo(0, 0);
 }
-function stopWatch() { if (S && S.player) { S.player.destroy(); S.player = null; } }
+function stopWatch() { if (S && S.player) { S.player.destroy(); S.player = null; } if (S && S.watchUnsub) { S.watchUnsub(); S.watchUnsub = null; } }
 function exitWatch() { stopWatch(); if (!S) return; S.watch = false; S.watchTok = (S.watchTok || 0) + 1; render(); window.scrollTo && window.scrollTo(0, 0); }
 
 /** A page of the document as an image (the reader's figure cache). */
@@ -523,54 +523,92 @@ function watchBusy(host, text) {
   watchCard(host, `<div class="vx-busy"><span class="vx-spin" aria-hidden="true"></span><span>${esc(text)}</span></div>`);
 }
 
-async function prepareWatch(host, tok, { remake = false, note = '', voiceId = '' } = {}) {
+/** The background maker (explainer-queue.js), once boot has loaded it. */
+const queue = () => (window.SOS && window.SOS.explainers) || null;
+
+/** Call `fn` once this lesson's video is made (or fails); returns an unsubscribe. */
+function onMade(fileId, topicId, fn) {
+  const h = (ev) => {
+    const d = ev.detail || {};
+    if (d.fileId !== fileId || d.topicId !== topicId) return;
+    if (d.state === 'done' || d.state === 'failed') { window.removeEventListener('sos-explainers', h); fn(d); }
+    else fn(d);
+  };
+  window.addEventListener('sos-explainers', h);
+  return () => window.removeEventListener('sos-explainers', h);
+}
+
+/* Videos are made automatically (explainer-queue.js): Watch plays one when
+ * it exists, and otherwise says where it is — being made here, on her PC,
+ * or failed — and opens it the moment it is done. */
+async function prepareWatch(host, tok, { voiceId = '' } = {}) {
   const fileId = S.fileId, topicId = S.topicId;
   const alive = () => watchAlive(tok, fileId, topicId) && host.isConnected;
+  if (S.watchUnsub) { S.watchUnsub(); S.watchUnsub = null; }
   watchBusy(host, 'Loading the video…');
-  let e = remake ? null : await bd.explainerOf(fileId, topicId).catch(() => null);
+  const raw = await bd.explainerOf(fileId, topicId, { raw: true }).catch(() => null);
+  const e = raw && raw.script ? raw : null;
   const canRec = await vo.canRecord();
   if (!alive()) return;
-  const prov = ai.active();
-
-  // 1. No script yet (or a remake): one AI request writes it.
-  if (!e) {
-    if (!remake) return makeCard(host, tok, { canRec, prov });
-    watchBusy(host, `Writing the script with ${prov.label || 'your AI'}…`);
-    try { e = await bd.writeExplainer(fileId, topicId, { note }); }
-    catch (err) {
+  const q = queue();
+  const qs = q ? q.status() : { maker: false };
+  const making = qs.current && qs.current.fileId === fileId && qs.current.topicId === topicId;
+  const again = () => { if (alive()) prepareWatch(host, tok); };
+  const follow = () => {
+    S.watchUnsub = onMade(fileId, topicId, (d) => {
       if (!alive()) return;
-      watchCard(host, `<h2>The script couldn’t be written</h2><p class="vx-p">${esc((err && err.message) || String(err))}</p>
-        <div class="vx-row"><button class="sl-inline-btn primary" data-vx-retry>Try again</button><button class="sl-inline-btn" data-vx-lesson>Back to the lesson</button></div>`);
-      host.querySelector('[data-vx-retry]').addEventListener('click', () => prepareWatch(host, tok, { remake: true, note }));
+      if (d.state === 'started') watchBusy(host, d.phase === 'voice' ? 'Recording the voice…' : 'Writing the script…');
+      else again();
+    });
+  };
+
+  // Not made yet, or made for an older version of the lesson.
+  const fresh = e && !e.stale && e.audioKey && e.lines;
+  if (!fresh && !(e && S.watchOld)) {
+    const failed = raw && raw.failures && !e;
+    if (canRec && (qs.maker || q)) {
+      if (making) watchBusy(host, qs.phase === 'voice' ? 'Recording the voice…' : 'Writing the script…');
+      else {
+        watchCard(host, `<h2>${failed ? 'This video couldn’t be made' : e && e.stale ? 'This lesson changed — its new video is on the way' : 'This video is on the way'}</h2>
+          <p class="vx-p">${failed ? esc(raw.error || 'The script didn’t check out against the lesson.') + ' It will be tried again when the lesson changes.'
+            : qs.waiting === 'ai' ? 'Videos are made automatically, but they’re waiting for your AI: check AI settings.'
+            : qs.waiting === 'busy' ? 'Videos are made automatically. Your AI was busy, so they carry on in a few minutes.'
+            : qs.waiting === 'breakdown' ? 'Videos are made automatically, after the breakdown that is running now.'
+            : `Videos are made automatically, one lesson at a time, on this PC.${qs.left > 1 ? ` ${qs.left} to go.` : ''}`}</p>
+          <div class="vx-row"><button class="sl-inline-btn primary" data-vx-now>${failed ? 'Try again now' : 'Make it now'}</button>
+            ${e ? '<button class="sl-inline-btn" data-vx-old>Play the old one</button>' : ''}
+            <button class="sl-inline-btn" data-vx-lesson>Back to the lesson</button></div>`);
+        host.querySelector('[data-vx-now]').addEventListener('click', () => {
+          if (q) q.prioritize(fileId, topicId, { remake: !!failed });
+          watchBusy(host, 'Starting…');
+        });
+        const old = host.querySelector('[data-vx-old]');
+        if (old) old.addEventListener('click', () => { S.watchOld = true; again(); });
+      }
+      follow();
       return;
     }
-    if (!alive()) return;
-  } else if (e.stale && !S.watchOld) {
-    // The lesson was rewritten since: offer a new video, or the old one.
-    watchCard(host, `<h2>This lesson changed since its video was made</h2>
-      <p class="vx-p">Remake it to teach the new version (one request to ${esc(prov.label || 'your AI')}; the voice is free).</p>
-      <div class="vx-row"><button class="sl-inline-btn primary" data-vx-remake>Remake the video</button><button class="sl-inline-btn" data-vx-old>Play the old one</button></div>`);
-    host.querySelector('[data-vx-remake]').addEventListener('click', () => prepareWatch(host, tok, { remake: true }));
-    host.querySelector('[data-vx-old]').addEventListener('click', () => { S.watchOld = true; prepareWatch(host, tok); });
-    return;
+    if (!e) {
+      // A phone (no bridge): the PC makes it.
+      watchCard(host, `<h2>This video isn’t made yet</h2>
+        <p class="vx-p">Videos are made automatically on your PC while StudyOS is open there with the bridge running. It will play here once it’s made.</p>
+        <div class="vx-row"><button class="sl-inline-btn" data-vx-lesson>Back to the lesson</button></div>`);
+      follow();
+      return;
+    }
   }
 
-  // 2. The voice: recorded on this PC by the bridge, else fetched from the cloud.
-  const want = voiceId || prefsVoice();
+  // Play: the recording from this device or the cloud; else captions.
   let blob = null, notice = '';
   if (e.audioKey && e.lines && (!voiceId || voiceId === e.voice)) blob = await vo.load(e.audioKey, e.cloudKey);
+  let entry = e;
   if (!alive()) return;
-  if (!blob && canRec) {
+  if ((!blob || voiceId) && canRec) {
     watchBusy(host, 'Recording the voice…');
     try {
-      const r = await vo.record(video.linesOf(e.script), want);
-      const key = vo.audioKeyFor(fileId, topicId);
-      const { cloudKey } = await vo.store(key, r.blob);
-      const old = e.audioKey ? [e.audioKey, e.cloudKey] : null;
-      e = await bd.setExplainer(fileId, topicId, { voice: r.voice, lines: video.packLines(r.lines), audioKey: key, cloudKey });
-      if (old) vo.drop(old[0], old[1]);
-      blob = r.blob;
-      if (!cloudKey) notice = 'Saved on this device only: the cloud copy failed, so your other devices will play it with captions.';
+      const r = await (q ? q.recordVoice : recordHere)(fileId, topicId, e, voiceId || prefsVoice());
+      entry = r.entry; blob = r.blob;
+      if (r.cloudFailed) notice = 'Saved on this device only: the cloud copy failed, so your other devices will play it with captions.';
     } catch (err) {
       notice = `The voice couldn’t be recorded (${(err && err.message) || err}). Playing with captions.`;
     }
@@ -580,29 +618,19 @@ async function prepareWatch(host, tok, { remake = false, note = '', voiceId = ''
   }
   const voices = canRec ? await vo.voices() : [];
   if (!alive()) return;
-  mountExplainer(host, tok, e, blob, notice, voices);
+  mountExplainer(host, tok, entry, blob, notice, voices);
+}
+
+/** Voice recording when the queue module has not loaded (it always has, after boot). */
+async function recordHere(fileId, topicId, e, voiceId) {
+  const r = await vo.record(video.linesOf(e.script), voiceId);
+  const key = vo.audioKeyFor(fileId, topicId);
+  const { cloudKey } = await vo.store(key, r.blob);
+  const entry = await bd.setExplainer(fileId, topicId, { voice: r.voice, lines: video.packLines(r.lines), audioKey: key, cloudKey });
+  return { entry, blob: r.blob, cloudFailed: !cloudKey };
 }
 
 function prefsVoice() { return vidui.prefs().voice || vo.DEFAULT_VOICE; }
-
-/** First Watch of a topic: what making the video costs, then make it. */
-function makeCard(host, tok, { canRec, prov }) {
-  watchCard(host, `<h2>Make this lesson’s video</h2>
-    <p class="vx-p">A teacher-style explainer of this exact lesson: its steps, diagrams, code and checks, narrated in a natural voice.</p>
-    <ul class="vx-cost">
-      <li>The script: <b>one request</b> to ${esc(prov.label || 'your AI')}${prov.problem ? ` — <span class="vx-warn">${esc(prov.problem)}</span>` : ''}</li>
-      <li>The voice: free, recorded on ${canRec ? 'this PC' : 'your PC with the StudyOS bridge (not running here — it plays with captions until then)'}</li>
-      <li>Saved, so watching again costs nothing</li>
-    </ul>
-    <label class="vx-note-in">Note for the video <span class="sl-muted">— optional</span>
-      <input data-vx-note maxlength="300" placeholder="e.g. slower, more examples, focus on the code"></label>
-    <div class="vx-row"><button class="sl-inline-btn primary" data-vx-make ${prov.problem ? 'disabled' : ''}>Make the video</button>
-      <button class="sl-inline-btn" data-vx-lesson>Back to the lesson</button></div>`);
-  host.querySelector('[data-vx-make]').addEventListener('click', () => {
-    const note = (host.querySelector('[data-vx-note]').value || '').trim();
-    prepareWatch(host, tok, { remake: true, note });
-  });
-}
 
 function mountExplainer(host, tok, e, blob, notice, voices) {
   const c = cur();
@@ -637,7 +665,17 @@ function mountExplainer(host, tok, e, blob, notice, voices) {
     endActions: [
       ...(nextT ? [{ label: 'Watch the next topic', primary: true, run: () => { flush(); open(fileId, nextT.id, { watch: true }); } }] : []),
       { label: 'Back to the lesson', primary: !nextT, run: () => exitWatch() },
-      { label: 'Remake this video', run: async () => { stopWatch(); const canRec = await vo.canRecord(); if (watchAlive(tok, fileId, topic.id)) makeCard(host, tok, { canRec, prov: ai.active() }); } },
+      ...(queue() && queue().status().maker ? [{ label: 'Remake this video', run: () => {
+        stopWatch();
+        queue().prioritize(fileId, topic.id, { remake: true });
+        watchBusy(host, 'Starting…');
+        S.watchOld = false;
+        S.watchUnsub = onMade(fileId, topic.id, (d) => {
+          if (!watchAlive(tok, fileId, topic.id)) return;
+          if (d.state === 'started') watchBusy(host, d.phase === 'voice' ? 'Recording the voice…' : 'Writing the script…');
+          else prepareWatch(host, tok);
+        });
+      } }] : []),
     ],
   });
 }

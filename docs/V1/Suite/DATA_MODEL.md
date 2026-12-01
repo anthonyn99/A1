@@ -465,8 +465,8 @@ with the narration. The visuals are drawn from the lesson's own diagrams, code,
 figures and checks.
 
 ```
-Watch -> explainer saved and current? -> play
-          no -> 1 AI request writes the script (lesson-video.js, checked against the lesson)
+made automatically (explainer-queue.js), for every ready lesson, one at a time:
+          1 AI request writes the script (lesson-video.js, checked against the lesson)
                 -> bridge POST /api/tts (edge-tts: Microsoft neural voices, free) -> one MP3 + word timings
                 -> MP3 in SosFileStore (this device) + studyos-files KV (other devices)
 ```
@@ -493,12 +493,24 @@ Firestore studyos_explainers/{fileId}   (IndexedDB key 'exp:<fileId>'; breakdown
   preceded by a 3.5 s think gap, during which the audio is paused.
   `lesson-video-ui.js` runs on the audio's own clock. If the audio stalls for 4 s
   or errors, it falls back to the wall clock with captions.
-- **Costs:** one AI request per topic, plus one if a repair is needed. The voice is
-  free. Each topic writes one KV value of about 2-3 MB. Watching again costs nothing.
-  "Remake" (on the end card, or offered when the lesson is stale) makes a new script.
-- **Without the bridge** (for example on a phone), an explainer recorded on the PC
-  plays from the cloud. If it has no recording yet, it plays with captions on the
-  wall clock.
+- **Made automatically** (`explainer-queue.js`, started by `boot.js`). The
+  maker runs only on a device whose bridge can record, in one tab there (a Web Lock),
+  so a phone never spends a request and two devices never make the same video. It
+  makes one lesson at a time, with a 15 s pause between lessons. It waits while any
+  topic breakdown runs. If the provider is busy or rate-limited, it waits
+  10 minutes. If there is a setup problem, it waits until the problem is fixed. A
+  lesson that fails twice (`failures`, `failedHash`, `error` on its entry) is left
+  alone until the lesson changes. A rewritten lesson (stale hash) is remade
+  automatically. Watch plays a video as soon as it exists. Until then it says the
+  video is on the way, with **Make it now** (`prioritize`), and it opens the video
+  the moment it is done. Window events `sos-explainers` report each video's
+  progress (`started`, `script`, `done`, `failed`), and a BroadcastChannel sends
+  them to her other tabs.
+- **Costs:** one AI request per lesson, plus one if a repair is needed. The voice
+  is free. Each lesson writes one KV value of about 2-3 MB. Watching again costs
+  nothing. "Remake this video" on the end card writes a new script.
+- **Without the bridge** (for example on a phone), a video made on the PC plays
+  from the cloud. If a lesson has no video yet, Watch says the PC makes it.
 - Progress follows the video. The reader's place moves to the step being
   taught, the end marks the topic done, and the video counts as a lesson
   session. The per-device prefs are `localStorage.studyos_video_v1`

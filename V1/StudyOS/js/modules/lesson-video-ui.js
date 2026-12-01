@@ -136,11 +136,12 @@ export function mount(host, opts) {
     st.last = now;
     if (st.playing) {
       const p = seg();
-      if (!st.clock && p && p.seg.kind === 'speech' && !audio.paused) {
+      if (!st.clock && p && p.seg.kind === 'speech') {
+        // The audio's own clock — unless it never starts or stops moving (4 s).
         const a = audio.currentTime;
-        if (a !== st.lastA) { st.lastA = a; st.movedAt = now; }
-        else if (now - st.movedAt > 4000) fallback('The audio stopped, so the video carries on with captions.');
-        st.t = p.seg.at + Math.max(0, a * 1000 - p.seg.aStart);
+        if (!audio.paused && a !== st.lastA) { st.lastA = a; st.movedAt = now; }
+        else if (now - st.movedAt > 4000) fallback('The audio didn’t play, so the video carries on with captions.');
+        if (!audio.paused && !st.clock) st.t = p.seg.at + Math.max(0, a * 1000 - p.seg.aStart);
       } else if (st.clock || (p && p.seg.kind === 'think')) {
         st.t += dt * P.rate * speedup();
       }

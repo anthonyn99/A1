@@ -168,6 +168,16 @@ window.SOS.store = store;
     _resuming = true; _resumeAt = Date.now();
     breakdown.resume().catch(() => {}).finally(() => { _resuming = false; });
   });
+  // Every ready lesson gets its explainer video, made in the background on
+  // the PC whose bridge can record it (explainer-queue.js). Late, once her
+  // classes and their file summaries have loaded.
+  let _explainersQueued = false;
+  store.onReady(() => {
+    if (_explainersQueued || window.__sosNoExplainers) return;
+    _explainersQueued = true;
+    setTimeout(() => import('./explainer-queue.js').then((q) => { window.SOS.explainers = q; q.start(); })
+      .catch((e) => console.warn('[StudyOS] explainer videos unavailable:', e && e.message)), 8000);
+  });
   // A lesson she opened before cards were gated on it still counts as read:
   // whenever a breakdown loads, its opened topics release their cards.
   window.addEventListener('sos-breakdown', (e) => {
