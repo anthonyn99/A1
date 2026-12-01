@@ -118,7 +118,7 @@ const PAGE_SETUP = `(() => {
   await size(1280, 900);
   await boot({ shrutiKey: KEY });
   ok('the status card appears in Control', await until(`document.querySelector('#tradeboard-root .ctl-status [data-qs]')`, 15000));
-  ok('...with every provider listed', await until(`document.querySelectorAll('[data-qs-providers] [data-provider]').length === 6`, 15000),
+  ok('...with every provider listed', await until(`document.querySelectorAll('[data-qs-providers] [data-provider]').length === 7`, 15000),
     await js(`var e=document.querySelector('.ctl-status'); return e ? e.innerText.slice(0,300) : 'none';`));
   ok('the key was read from dashboards/shruti and kept on this device', await js(`return localStorage.getItem('tradehub.orcaKey') === ${JSON.stringify(KEY)};`));
   ok('...and nothing was written to Shruti\'s doc', await js(`return !window.__fakeFs.log.some(function(w){ return /shruti/.test(w.path); });`));
@@ -168,7 +168,7 @@ const PAGE_SETUP = `(() => {
   await js(`var i=document.querySelector('[data-qs-keyform] input'); i.value='not-a-key'; i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); 1`);
   ok('a wrong key is refused with a reason', await until(`/orca_sk_/.test(document.querySelector('[data-qs-keyform] .qs-err').textContent)`, 3000));
   await js(`var i=document.querySelector('[data-qs-keyform] input'); i.value=${JSON.stringify(KEY)}; i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); 1`);
-  ok('pasting the key brings the card up and keeps the key on this device', await until(`document.querySelectorAll('[data-qs-providers] [data-provider]').length === 6`, 10000)
+  ok('pasting the key brings the card up and keeps the key on this device', await until(`document.querySelectorAll('[data-qs-providers] [data-provider]').length === 7`, 10000)
     && await js(`return localStorage.getItem('tradehub.orcaKey') === ${JSON.stringify(KEY)};`));
 
   console.log('\nSide effects');
