@@ -224,6 +224,13 @@ export function factorsOf(cand, ctx, plan, expires) {
 /** `100 · Σ wᵢ·fᵢ`. */
 export const scoreOf = (f, w = WEIGHTS) => 100 * FACTORS.reduce((s, k) => s + w[k] * (Number.isFinite(f[k]) ? f[k] : 0.5), 0);
 
+/** A regime hostile to `dir`: under 30 for a long (over 70 for a short) with its momentum not turned the trade's way. */
+export function hostileOf(score, momentum, dir) {
+  if (!Number.isFinite(score)) return false;
+  const turning = Number.isFinite(momentum) && (dir === 'long' ? momentum >= MOMENTUM_TURN : momentum < MOMENTUM_TURN);
+  return !turning && (dir === 'long' ? score < HOSTILE : score > 100 - HOSTILE);
+}
+
 /** GO / WATCH / NO-GO → `{ verdict, ev, p, n, backtested }`.
  *  With `stats`: `p = (wins + 20·p₀)/(n + 20)`, `EV = p·avgWinR − (1−p)·avgLossR − costR`;
  *  GO = EV ≥ 0.25 R, n ≥ 30 in the signal's regime bucket, an edge the
@@ -232,13 +239,8 @@ export const scoreOf = (f, w = WEIGHTS) => 100 * FACTORS.reduce((s, k) => s + w[
  *  a long, over 70 for a short, unless its momentum has turned the trade's way),
  *  score < 45 or T1 < 0.8 R with T2 under 2 R; WATCH between.
  *  Without it ("not yet backtested"): GO = score ≥ 72 and T1 ≥ 1.2 R; NO-GO =
- *  score < 45, a hostile regime or that T1; WATCH between. */
-/** A regime hostile to `dir`: under 30 for a long (over 70 for a short) with its momentum not turned the trade's way. */
-export function hostileOf(score, momentum, dir) {
-  if (!Number.isFinite(score)) return false;
-  const turning = Number.isFinite(momentum) && (dir === 'long' ? momentum >= MOMENTUM_TURN : momentum < MOMENTUM_TURN);
-  return !turning && (dir === 'long' ? score < HOSTILE : score > 100 - HOSTILE);
-}
+ *  score < 45, a hostile regime or that T1; WATCH between. With the stock's sector
+ *  known (marketRegime + sectorRegime), the regime is hostile only when both are. */
 export function verdictOf({ score, rr, regimeScore, regimeMomentum = null, dir, hurdle = null, marketRegime = null, sectorRegime = null }, stats = null) {
   const capped = hurdle != null;   // a level to clear first: at best WATCH
   const hostile = sectorRegime && Number.isFinite(sectorRegime.score) && marketRegime
