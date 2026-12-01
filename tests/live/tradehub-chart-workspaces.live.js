@@ -31,7 +31,8 @@ const q = (value) => JSON.stringify(value);
       !document.querySelector('.cw-group-menu').textContent.trim() &&
       document.querySelector('[data-cw-color=blue]').getAttribute('aria-label') === 'Blue #A8CAFF' &&
       getComputedStyle(document.querySelector('[data-cw-color=blue] .cw-swatch')).backgroundColor === 'rgb(168, 202, 255)' &&
-      [...document.querySelectorAll('.cw-group-menu, .cw-color, .cw-swatch')].every(el => getComputedStyle(el).backgroundImage === 'none')`);
+      [...document.querySelectorAll('.cw-group-menu, .cw-color, .cw-swatch')].every(el => getComputedStyle(el).backgroundImage === 'none') &&
+      !document.querySelector('.cw-group-menu svg') && getComputedStyle(document.querySelector('.cw-none .cw-blank')).backgroundImage.startsWith('radial-gradient')`);
     if (id !== 'chart' && color === 'blue') await shot('workspace-group');
     await click(color ? '[data-cw-color="' + color + '"]' : '.cw-none');
   };
@@ -106,11 +107,15 @@ const q = (value) => JSON.stringify(value);
       const view = await run('workspaces.chartView', { card: a, workspace: 'Intraday', tf: '15m' });
       assert(view.ok, JSON.stringify(view));
       await check('A chart keeps its own interval', `${node(a)}?.querySelector('[data-ch-tf]')?.value === '15m'`);
-      await palette(a, 'blue');
-      await check('The grouped chart replaces the link glyph with a solid dot', `(() => {
+      await check('An ungrouped chart shows a plain grey ball, no icon', `(() => {
         const el = ${node(a)}.querySelector('[data-cw-link]'), dot = el.querySelector('.cw-dot');
-        return !el.textContent && dot.offsetWidth > 0 && getComputedStyle(dot).backgroundColor === 'rgb(168, 202, 255)' &&
-          getComputedStyle(el.querySelector('.cw-group-glyph')).display === 'none';
+        return !el.textContent && !el.querySelector('svg') && dot.offsetWidth > 0 && getComputedStyle(dot).backgroundImage.startsWith('radial-gradient');
+      })()`);
+      await palette(a, 'blue');
+      await check('The grouped chart shows its solid colour dot', `(() => {
+        const el = ${node(a)}.querySelector('[data-cw-link]'), dot = el.querySelector('.cw-dot');
+        return !el.textContent && !el.querySelector('svg') && dot.offsetWidth > 0 && getComputedStyle(dot).backgroundColor === 'rgb(168, 202, 255)' &&
+          getComputedStyle(dot).backgroundImage === 'none';
       })()`);
       await click(quoted(a) + ' [data-cw-link] .cw-dot');
       await check('Clicking the dot opens the picker on its selected color', "document.querySelector('[data-cw-color=blue][aria-pressed=true]')");
