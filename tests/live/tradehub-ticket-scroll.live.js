@@ -49,6 +49,25 @@ const ok = (name, cond, extra) => {
     if (process.env.TICKET_DIAG && before !== after) console.log('     before ' + hb + '\n     after  ' + await heights());
     ok(`${what}: the scroll stays where it was`, before === after, before + ' -> ' + after);
   }
+  // The New order popup scrolls on its own in a short window: the same clicks, the same rule.
+  await js(`document.querySelector('[data-pp-new]').click(); 1`);
+  const P = `document.querySelector('.ot-scrim [data-order-ticket]')`;
+  ok('the New order popup opens', await until(P, 3000));
+  await js(`var i=${P}.querySelector('[data-ot-symbol]'); i.value='INTC'; i.dispatchEvent(new Event('input',{bubbles:true})); 1`);
+  await js(`${P}.querySelector('[data-ot-type="limit"]').click(); 1`); await sleep(100);
+  await js(`var t=${P}; if(!t.querySelector('[data-ot-sl]').checked) t.querySelector('[data-ot-sl]').click(); if(!t.querySelector('[data-ot-tp]').checked) t.querySelector('[data-ot-tp]').click(); 1`);
+  await sleep(500);
+  const scrolls = await js(`var p=${P}; p.scrollTop=Math.round((p.scrollHeight-p.clientHeight)/2); return p.scrollHeight > p.clientHeight + 4 ? p.scrollTop : -1;`);
+  ok('the popup scrolls (a short window)', scrolls > 0, scrolls);
+  for (const [what, sel] of [['popup: − / + on the take profit', '[data-ot-step="tpPrice+"]'], ['popup: − / + on the limit', '[data-ot-step="limit-"]'], ['popup: a quick size', '[data-ot-quick="100"]'], ['popup: +1', '[data-ot-quick="+1"]']]) {
+    const before = await js(`return ${P}.scrollTop;`);
+    const at = JSON.parse(await js(`var r=${P}.querySelector('${sel}').getBoundingClientRect(); return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2});`));
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await c.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+    await sleep(250);
+    const after = await js(`return ${P}.scrollTop;`);
+    ok(`${what}: the scroll stays where it was`, before === after, before + ' -> ' + after);
+  }
+  await js(`${P}.querySelector('[data-ot-close]').click(); 1`);
   const look = JSON.parse(await js(`var t=${T}, i=t.querySelector('[data-ot-limit]'), b=t.querySelector('[data-ot-step="limit+"]'); return JSON.stringify({font: parseFloat(getComputedStyle(i).fontSize), bw: b.getBoundingClientRect().width, bfont: parseFloat(getComputedStyle(b).fontSize)});`));
   ok('the numbers in the boxes are 14 px or more', look.font >= 14, JSON.stringify(look));
   ok('the − / + buttons are wider (40 px+) with a bigger sign', look.bw >= 40 && look.bfont >= 16, JSON.stringify(look));
