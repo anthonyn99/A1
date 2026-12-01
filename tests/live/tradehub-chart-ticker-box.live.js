@@ -23,7 +23,7 @@ const TAB = `document.querySelector('[data-charts]').__charts`, CH = `${TAB}.act
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, size, boot, tab } = driver(c);
   const type = async (text) => { for (const ch of text) await c.send('Input.dispatchKeyEvent', { type: 'char', text: ch }); };
-  const key = async (k, code, vk) => { await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk }); await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }); };
+  const key = async (k, code, vk) => { await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, ...(k === 'Enter' ? { text: '', unmodifiedText: '' } : {}) }); await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }); };
   const sel = (sym) => js(`return [...document.querySelectorAll('[data-charts] .is-on[data-sym]')].map(function(e){return e.dataset.sym;}).join(',');`);
 
   for (const [w, h] of [[1504, 900], [390, 844]]) {
