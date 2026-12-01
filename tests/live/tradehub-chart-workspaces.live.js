@@ -26,11 +26,12 @@ const q = (value) => JSON.stringify(value);
   const quoted = (id) => `[data-card="${id}"]`;
   const palette = async (id, color) => {
     await click(quoted(id) + ' [data-cw-link]');
-    await check('Eight named pastel swatches show their actual hex values', `
+    await check('The group picker shows eight solid swatches with no visible text', `
       document.querySelectorAll('.cw-swatch').length === 8 &&
-      document.querySelector('[data-cw-color=blue] .cw-hex')?.textContent === '#A8CAFF' &&
+      !document.querySelector('.cw-group-menu').textContent.trim() &&
+      document.querySelector('[data-cw-color=blue]').getAttribute('aria-label') === 'Blue #A8CAFF' &&
       getComputedStyle(document.querySelector('[data-cw-color=blue] .cw-swatch')).backgroundColor === 'rgb(168, 202, 255)' &&
-      parseFloat(getComputedStyle(document.querySelector('.cw-group-menu')).paddingTop) >= 14`);
+      [...document.querySelectorAll('.cw-group-menu, .cw-color, .cw-swatch')].every(el => getComputedStyle(el).backgroundImage === 'none')`);
     if (id !== 'chart' && color === 'blue') await shot('workspace-group');
     await click(color ? '[data-cw-color="' + color + '"]' : '.cw-none');
   };
@@ -58,6 +59,20 @@ const q = (value) => JSON.stringify(value);
       await tab('market');
       await check('TradeHub watchlist is first', "document.querySelector('[data-mk-universe]')?.options[0]?.value === 'mine'");
       await check('Market snapshot cards have their own matching color', "['regime','breadth','analogs'].every(id => document.querySelector('[data-card=' + id + ']')?.dataset.tickerGroup === 'market')");
+      await check('Market cards show solid color dots without labels', `['regime','breadth','analogs'].every(id => {
+        const dot = document.querySelector('[data-card=' + id + '] .cw-market-group .cw-dot');
+        return dot && !dot.parentElement.textContent && getComputedStyle(dot).backgroundColor === 'rgb(180, 222, 208)' && getComputedStyle(dot).backgroundImage === 'none';
+      })`);
+      if (width === 1280) {
+        await js(`const layout = (await import('./TradeHub/ui/layout.js')).liveLayouts.get('market');
+          window.__groupDotsLayout = layout.state(); layout.dispatch({type:'group', id:'regime', into:'sectors'});
+          layout.dispatch({type:'tab', id:'regime'}); return true;`);
+        await check('A Market group dot keeps its color when its card moves into a stack', `(() => {
+          const dot = document.querySelector('[data-card=sectors] .cw-market-group .cw-dot');
+          return dot && getComputedStyle(dot).backgroundColor === 'rgb(180, 222, 208)';
+        })()`);
+        await js(`(await import('./TradeHub/ui/layout.js')).liveLayouts.get('market').restore(window.__groupDotsLayout); return true;`);
+      }
       await tab('charts');
       await check('Chart Overview opens without a description', "document.querySelector('[data-cw-tab=overview]') && !document.querySelector('[data-charts] .tbx-head .ctl-meta')");
       await click('[data-cw-new]');
@@ -92,6 +107,14 @@ const q = (value) => JSON.stringify(value);
       assert(view.ok, JSON.stringify(view));
       await check('A chart keeps its own interval', `${node(a)}?.querySelector('[data-ch-tf]')?.value === '15m'`);
       await palette(a, 'blue');
+      await check('The grouped chart replaces the link glyph with a solid dot', `(() => {
+        const el = ${node(a)}.querySelector('[data-cw-link]'), dot = el.querySelector('.cw-dot');
+        return !el.textContent && dot.offsetWidth > 0 && getComputedStyle(dot).backgroundColor === 'rgb(168, 202, 255)' &&
+          getComputedStyle(el.querySelector('.cw-group-glyph')).display === 'none';
+      })()`);
+      await click(quoted(a) + ' [data-cw-link] .cw-dot');
+      await check('Clicking the dot opens the picker on its selected color', "document.querySelector('[data-cw-color=blue][aria-pressed=true]')");
+      await click('[data-cw-color=blue]');
       const rail = await add('Intraday', 'Watchlist');
       await palette(rail, 'blue');
       await click(quoted(rail) + ' [data-sym="NVDA"]');
