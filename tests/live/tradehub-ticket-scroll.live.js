@@ -39,11 +39,14 @@ const ok = (name, cond, extra) => {
   const pos = () => js(`return JSON.stringify(${scrollers}.map(function(x){ return Math.round(x.scrollTop); }));`);
   for (const [what, sel] of [['− / + on the take profit', '[data-ot-step="tpPrice+"]'], ['− / + on the stop loss', '[data-ot-step="slPrice-"]'], ['− / + on the limit', '[data-ot-step="limit+"]'], ['a quick size', '[data-ot-quick="50"]'], ['+1', '[data-ot-quick="+1"]'], ['the stop loss switch', '[data-ot-sl]']]) {
     const before = await pos();
+    const heights = () => js(`return [].map.call(${T}.children, function(e){ return (e.className.split(' ')[0] || e.tagName) + ':' + Math.round(e.getBoundingClientRect().height); }).join(' ');`);
+    const hb = process.env.TICKET_DIAG ? await heights() : '';
     // A real mouse click (it focuses the button first, as Tony's does).
     const at = JSON.parse(await js(`var b=${T}.querySelector('${sel}'); var r=(b.type==='checkbox'?b.parentElement:b).getBoundingClientRect(); return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2});`));
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await c.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
     await sleep(250);
     const after = await pos();
+    if (process.env.TICKET_DIAG && before !== after) console.log('     before ' + hb + '\n     after  ' + await heights());
     ok(`${what}: the scroll stays where it was`, before === after, before + ' -> ' + after);
   }
   const look = JSON.parse(await js(`var t=${T}, i=t.querySelector('[data-ot-limit]'), b=t.querySelector('[data-ot-step="limit+"]'); return JSON.stringify({font: parseFloat(getComputedStyle(i).fontSize), bw: b.getBoundingClientRect().width, bfont: parseFloat(getComputedStyle(b).fontSize)});`));
