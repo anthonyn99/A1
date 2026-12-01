@@ -12,6 +12,7 @@ import { getSplits, resplit } from './splits.js';
 import { BASE_TF, INTRADAY, aggregate, mergeBars, toTimeframe, within } from './bars.js';
 import { isTracker, isYield, yieldBars, yieldQuotes } from '../providers/trackers.js';
 import { nyClock } from './time.js';
+import { isTradingDay, addDays } from './holidays.js';
 
 /* ── quotes ─────────────────────────────────────────────────────────────── */
 export const QUOTE_CHAIN = [
@@ -105,6 +106,31 @@ async function stretch(L, env, names, sym, tf, from, to, adj, now, tried) {
   return null;
 }
 
+/** NYSE trading days missing between neighbouring daily bars ('YYYY-MM-DD', oldest first, at most `max`).
+ *  Daily bars are stamped New York midnight; +12 h reads the day safely. */
+export function dailyHoles(bars, max = 40) {
+  const out = [], day = (t) => nyClock(t + 12 * 3_600_000).date;
+  for (let i = 1; i < (bars || []).length && out.length < max; i++) {
+    const b = day(bars[i].t);
+    for (let d = addDays(day(bars[i - 1].t), 1); d < b && out.length < max; d = addDays(d, 1)) if (isTradingDay(d)) out.push(d);
+  }
+  return out;
+}
+/** A daily stretch from Alpaca (or Tiingo) with trading days missing inside it (Tony's SNDK, 2026-11-30: Alpaca
+ *  had no daily bars for Nov 20-27 after the 8-for-1 split, so Nov 19 sat next to Nov 30 and the Streaks card
+ *  read 7 down for a stock up two days running): those days come from Yahoo; the provider's own bars win. */
+async function fillHoles(L, env, sym, s, now, tried) {
+  const holes = dailyHoles(s.bars);
+  if (!holes.length) return;
+  const a = Date.parse(addDays(holes[0], -1) + 'T00:00:00Z'), b = Date.parse(addDays(holes[holes.length - 1], 2) + 'T00:00:00Z');
+  try {
+    const y = await yahoo.bars(L, env, sym, '1d', a, b, true, now);
+    const want = new Set(holes), add = (y || []).filter((x) => want.has(nyClock(x.t + 12 * 3_600_000).date));
+    tried.push({ provider: 'yahoo', filled: add.length, holes: holes.length });
+    if (add.length) { s.bars = mergeBars(add, s.bars); s.provider += '+yahoo'; }
+  } catch (e) { if (!(e instanceof ProviderError)) throw e; tried.push({ provider: 'yahoo', error: 'holes: ' + e.message }); }
+}
+
 /** { symbol, tf, bars, provider, complete, tried } or null when nobody answered. */
 export async function getBars(L, env, sym, tf, from, to, adj, now, { night = false } = {}) {
   const base = BASE_TF[tf] || tf, tried = [];
@@ -145,6 +171,7 @@ export async function getBars(L, env, sym, tf, from, to, adj, now, { night = fal
     if (to >= ALPACA_START) {
       const s = await stretch(L, env, CHAIN.daily, sym, base, Math.max(from, ALPACA_START), to, adj, now, tried);
       parts.push(s || { failed: true });
+      if (s && s.provider !== 'yahoo') await fillHoles(L, env, sym, s, now, tried);
     }
     if (!parts.some((p) => p.bars)) return null;
   }
