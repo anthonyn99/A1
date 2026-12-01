@@ -188,8 +188,12 @@ export class Timestamp { constructor(s, n) { this.seconds = s; this.nanoseconds 
 
 const notFound = () => Object.assign(new Error('No document to update'), { code: 'not-found' });
 function doSet(ref, data, opts) {
-  write(opts && opts.merge ? 'setMerge' : 'set', ref.path, data, () => {
-    if (opts && opts.merge) { if (!fs.docs[ref.path]) fs.docs[ref.path] = {}; mergeInto(fs.docs[ref.path], data); }
+  write(opts && (opts.merge || opts.mergeFields) ? 'setMerge' : 'set', ref.path, data, () => {
+    if (Array.isArray(opts?.mergeFields)) {
+      const target = fs.docs[ref.path] ||= {};
+      for (const path of opts.mergeFields) setPath(target, path, path.split('.').reduce((part, key) => part?.[key], data));
+    }
+    else if (opts && opts.merge) { if (!fs.docs[ref.path]) fs.docs[ref.path] = {}; mergeInto(fs.docs[ref.path], data); }
     else fs.docs[ref.path] = resolve(clone(data)) || {};
   });
 }

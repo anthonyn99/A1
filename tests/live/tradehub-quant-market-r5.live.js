@@ -49,7 +49,7 @@ const NDX = { id: 'ndx', name: 'Nasdaq 100', bench: 'QQQ', n: 101, have: 101,
   await boot({ quant: true });
   await tab('market');
   ok('the picker sits above the cards, on the S&P 100 by default', await until(`document.querySelector('[data-mk-score]') && document.querySelector('[data-mk-universe]') && document.querySelector('[data-mk-universe]').value === 'sp100'`, 15000));
-  ok('...grouped Indexes / S&P 500 sectors / Mine, 15 choices', await js(`var s=document.querySelector('[data-mk-universe]'); return s.options.length === 15 && [...s.querySelectorAll('optgroup')].map(function(g){return g.label;}).join() === 'Indexes,S&P 500 sectors,Mine';`));
+  ok('...grouped Mine / Indexes / S&P 500 sectors, 15 choices', await js(`var s=document.querySelector('[data-mk-universe]'); return s.options.length === 15 && [...s.querySelectorAll('optgroup')].map(function(g){return g.label;}).join() === 'Mine,Indexes,S&P 500 sectors';`));
   ok('the line says it: "Measuring S&P 100: 101 stocks …, trend of SPY"', /^Measuring S&P 100: \d+ stocks .*trend of SPY$/.test(await text('[data-mk-uni-line]')), await text('[data-mk-uni-line]'));
   ok('Regime: a row of S&P 100, Nasdaq 100 and Semis, the S&P 100 picked', await js(`var b=[...document.querySelectorAll('[data-mk-uni-row] [data-uni]')]; return b.map(function(x){return x.dataset.uni;}).join() === 'sp100,ndx,semis' && b[0].classList.contains('is-on') && /\\d/.test(b[0].querySelector('b').textContent) && b[1].querySelector('b').textContent === '—';`));
   ok('...and says what it is measured on, VIX and credit market-wide', /Measured on S&P 100: the trend of SPY, the breadth of its \d+ stocks; the VIX and credit are market-wide\./.test(await text('[data-mk-measured]')), await text('[data-mk-measured]'));
