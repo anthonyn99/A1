@@ -106,6 +106,37 @@ async function stretch(L, env, names, sym, tf, from, to, adj, now, tried) {
   return null;
 }
 
+/** The live edge's prices from the whole market (Tony 2026-12-01, INTC: "the green bar right at market open has wicks
+ *  up and down, but TradeHub shows a flat line"). Alpaca's free edge (the newest 16 minutes) is IEX's trades only, a
+ *  few percent of the market's: before the open a 5-minute bar can be one or two trades, drawn as a flat line, until
+ *  the SIP re-read 16 minutes later. Each edge bar takes Yahoo's open, high, low and close for the same bar start
+ *  (all exchanges, near live): open and close Yahoo's, high and low the wider of the two, the forming bar keeping
+ *  IEX's latest price as its close. Its volume stays marked 'iex' (Yahoo has none before and after the session), so the
+ *  page still re-reads it from SIP. Pure: Yahoo's bars → `bars` patched in place; returns how many changed. */
+export function edgeFromYahoo(bars, ybars, now, len) {
+  const y = new Map((ybars || []).map((b) => [b.t, b]));
+  let n = 0;
+  for (const b of bars) {
+    if (b.vx !== 'iex') continue;
+    const x = y.get(b.t);
+    if (!x || !(x.h >= x.l) || !(x.o > 0) || !(x.c > 0)) continue;
+    const closed = b.t + len <= now;
+    const o = x.o, h = Math.max(b.h, x.h), l = Math.min(b.l, x.l), c = closed ? x.c : b.c;
+    if (o !== b.o || h !== b.h || l !== b.l || c !== b.c) { b.o = o; b.h = Math.max(h, o, c); b.l = Math.min(l, o, c); b.c = c; n++; }
+  }
+  return n;
+}
+const BAR_LEN = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000, '1h': 3_600_000 };
+async function fillEdge(L, env, sym, tf, s, adj, now, tried) {
+  const first = s.bars.find((b) => b.vx === 'iex');
+  if (!first || !BAR_LEN[tf]) return;
+  try {
+    const y = await yahoo.bars(L, env, sym, tf, first.t, now, adj, now);
+    const n = y && y.length ? edgeFromYahoo(s.bars, y, now, BAR_LEN[tf]) : 0;
+    tried.push({ provider: 'yahoo', edge: n });
+  } catch (e) { if (!(e instanceof ProviderError)) throw e; tried.push({ provider: 'yahoo', edge: 0, error: e.message }); }
+}
+
 /** NYSE trading days missing between neighbouring daily bars ('YYYY-MM-DD', oldest first, at most `max`).
  *  Daily bars are stamped New York midnight; +12 h reads the day safely. */
 export function dailyHoles(bars, max = 40) {
@@ -162,6 +193,7 @@ export async function getBars(L, env, sym, tf, from, to, adj, now, { night = fal
     const s = await stretch(L, env, CHAIN.intraday, sym, base, from, to, adj, now, tried);
     if (s) parts.push(s);
     else return null;
+    if (s.provider === 'alpaca') await fillEdge(L, env, sym, base, s, adj, now, tried);
   } else {
     // Older than Alpaca's start: Yahoo, then Tiingo. From then on: Alpaca first.
     if (from < ALPACA_START) {
