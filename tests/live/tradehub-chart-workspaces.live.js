@@ -52,7 +52,7 @@ const q = (value) => JSON.stringify(value);
   const ws = "document.querySelector('[data-cw-workspace]')";
   const node = (id) => `document.querySelector(${q(quoted(id))})`;
   const hasTicker = (id, symbol) => `${node(id)}?.querySelector('[data-ch-sym]')?.textContent === ${q(symbol)}`;
-  async function checkWarmSets(first = null) {
+  async function checkWarmSets(first = null, waitForCacheExpiry = false) {
     const groups = [
       ['PFE', 'UNH', 'TMO', 'CVS', 'AZN', 'BMY', 'ABT', 'MRK'],
       ['CSCO', 'ORCL', 'NOW', 'IBM', 'CRM', 'UBER', 'SHOP', 'ADBE'],
@@ -71,30 +71,34 @@ const q = (value) => JSON.stringify(value);
         `${ws}?.dataset.cwWorkspace === ${q(id)} && ${ws}.querySelectorAll('[data-home-card=chart]').length === 8 &&
         ${ws}.__charts.charts().some(c => c.get().symbol === ${q(symbols[0])} && c.info().bars > 0)`, 20000);
     }
+    const loadedSymbols = new Set();
+    for (const { id, symbol } of sets) {
+      await click('[data-cw-tab="' + id + '"]');
+      const ready = await js(`window.__warmCharts ||= {};
+        const loaded = ${ws}.__charts.charts().filter(c => c.info().bars > 0);
+        if (!loaded.some(c => c.get().symbol === ${q(symbol)})) throw Error('Chart did not stay loaded: ' + ${q(symbol)});
+        window.__warmCharts[${q(id)}] = loaded;
+        return loaded.map(c => c.get().symbol);`);
+      ready.forEach((ticker) => loadedSymbols.add(ticker));
+    }
     const historyReads = () => market.asked.filter(({ p, q: query }) => {
       if (p !== '/bars') return false;
       const params = new URLSearchParams(query);
-      return params.get('tf') === '5m' && sets.some(({ symbol }) => symbol === params.get('symbol'));
+      return params.get('tf') === '5m' && loadedSymbols.has(params.get('symbol'));
     }).length;
-    for (const { id, symbol } of sets) {
-      await click('[data-cw-tab="' + id + '"]');
-      await js(`window.__warmCharts ||= {};
-        const chart = ${ws}.__charts.charts().find(c => c.get().symbol === ${q(symbol)});
-        if (!chart?.info().bars) throw Error('Chart did not stay loaded: ' + ${q(symbol)});
-        window.__warmCharts[${q(id)}] = chart; return true;`);
-    }
+    if (waitForCacheExpiry) await new Promise((resolve) => setTimeout(resolve, 13000));
     const before = historyReads();
+    const liveExtras = "(await import('./TradeHub/data/quant.js')).getQuant().extra";
     for (const { id, symbol } of sets) {
       await click('[data-cw-tab="' + id + '"]');
-      await check(symbol + ' keeps the same loaded chart when switching back',
-        `${ws}.dataset.cwWorkspace === ${q(id)} && ${ws}.__charts.charts().includes(window.__warmCharts[${q(id)}]) &&
-        window.__warmCharts[${q(id)}].info().bars > 0 &&
-        __ws.state.subs.has(${q(symbol)})`);
+      await check(symbol + ' set keeps all previously drawn charts and resumes live updates',
+        `${ws}.dataset.cwWorkspace === ${q(id)} && window.__warmCharts[${q(id)}].every(c => ${ws}.__charts.charts().includes(c) && c.info().bars > 0) &&
+        ${liveExtras}.has(${q(symbol)})`);
     }
     assert.equal(historyReads(), before, 'Warm set switches made extra history reads');
     const original = sets[0];
     await check('A parked set releases its chart subscription',
-      `(await import('./TradeHub/data/quant.js')).getQuant().extra.has(${q(original.symbol)}) === false`);
+      `!${liveExtras}.has(${q(original.symbol)})`);
   }
   try {
     for (const [width, height] of [[1280, 1024], [820, 1050], [390, 844]]) {
@@ -104,7 +108,7 @@ const q = (value) => JSON.stringify(value);
       if (process.env.TH_CHART_RETENTION_ONLY) {
         await tab('charts');
         await check('Charts opens', "document.querySelector('[data-cw-tab=overview]')");
-        await checkWarmSets();
+        await checkWarmSets(null, width === 1280);
         continue;
       }
       await tab('market');
