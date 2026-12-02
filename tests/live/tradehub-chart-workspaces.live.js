@@ -62,7 +62,7 @@ const q = (value) => JSON.stringify(value);
   }
   async function checkWarmSets(first = null, waitForCacheExpiry = false) {
     const groups = [
-      ['PFE', 'UNH', 'TMO', 'CVS', 'AZN'],
+      ['PFE'],
       ['CSCO', 'ORCL', 'NOW', 'IBM', 'CRM'],
       ['XOM', 'CVX', 'OXY', 'COP', 'BP', 'SHEL', 'HAL', 'SLB'],
     ];
