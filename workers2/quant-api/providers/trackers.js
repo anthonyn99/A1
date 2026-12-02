@@ -29,7 +29,7 @@ async function rates(L, syms, from, to) {
   return call(L, 'fred', 'https://fred.stlouisfed.org/graph/fredgraph.csv?' + p, { text: true, timeout: BARS_TIMEOUT });
 }
 
-/** Treasury's official annual CSV supplements a FRED series that has fallen behind. */
+/** Treasury's official annual CSV is the primary daily source. */
 export function readTreasuryCsv(csv, symbol) {
   const [head, ...rows] = String(csv || '').trim().split(/\r?\n/);
   const columns = (head || '').replace(/^\uFEFF/, '').split(',').map((x) => x.replace(/^"|"$/g, '').trim().toLowerCase());
@@ -45,7 +45,7 @@ const latest = (bars) => bars.at(-1)?.t || 0;
 const stale = (bars, now) => now - latest(bars) > 2 * DAY;
 const merge = (a, b) => [...new Map([...a, ...b].map((x) => [x.t, x])).values()].sort((x, y) => x.t - y.t);
 async function treasury(L, year) {
-  const url = `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/${year}/all?type=daily_treasury_yield_curve&field_tdr_date_value=${year}&page&_format=csv`;
+  const url = `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-${year}.csv`;
   return call(L, 'treasury', url, { text: true, timeout: BARS_TIMEOUT });
 }
 
