@@ -52,14 +52,14 @@ const q = (value) => JSON.stringify(value);
   const ws = "document.querySelector('[data-cw-workspace]')";
   const node = (id) => `document.querySelector(${q(quoted(id))})`;
   const hasTicker = (id, symbol) => `${node(id)}?.querySelector('[data-ch-sym]')?.textContent === ${q(symbol)}`;
-  async function checkWarmSets(width, first = null) {
+  async function checkWarmSets(first = null) {
     const groups = [
       ['PFE', 'UNH', 'TMO', 'CVS', 'AZN', 'BMY', 'ABT', 'MRK'],
       ['CSCO', 'ORCL', 'NOW', 'IBM', 'CRM', 'UBER', 'SHOP', 'ADBE'],
       ['XOM', 'CVX', 'OXY', 'COP', 'BP', 'SHEL', 'HAL', 'SLB'],
     ];
     const sets = first ? [first] : [];
-    for (const symbols of groups.slice(0, width === 1280 ? 2 : 3)) {
+    for (const symbols of groups.slice(0, first ? 2 : 3)) {
       const name = 'Warm ' + symbols[0];
       assert((await run('workspaces.create', { name })).ok);
       await say('Add charts for ' + symbols.join(', ') + ' to this subtab');
@@ -99,6 +99,12 @@ const q = (value) => JSON.stringify(value);
       console.log('\n' + width + ' px');
       await size(width, height);
       await boot({ watchlist: ['AMD', 'NVDA', 'AAPL', 'META'], docs: { 'dashboards/tradehub_layout': { marker: 'preserved' } } });
+      if (process.env.TH_CHART_RETENTION_ONLY) {
+        await tab('charts');
+        await check('Charts opens', "document.querySelector('[data-cw-tab=overview]')");
+        await checkWarmSets();
+        continue;
+      }
       await tab('market');
       await check('TradeHub watchlist is first', "document.querySelector('[data-mk-universe]')?.options[0]?.value === 'mine'");
       await check('Market snapshot cards have their own matching color', "['regime','breadth','analogs'].every(id => document.querySelector('[data-card=' + id + ']')?.dataset.tickerGroup === 'market')");
@@ -203,7 +209,7 @@ const q = (value) => JSON.stringify(value);
       await check('Switching away kept the custom layout', `${ws}.querySelectorAll('[data-card]').length === 5`);
       await check('Page does not overflow horizontally', 'document.documentElement.scrollWidth <= innerWidth + 1');
       await shot('workspaces-' + width);
-      if (width !== 1280) await checkWarmSets(width);
+      if (width !== 1280) await checkWarmSets();
 
       if (width === 1280) {
         const made = await run('workspaces.create', { name: 'Twelve' });
@@ -238,7 +244,7 @@ const q = (value) => JSON.stringify(value);
           return !menu.hidden && m.width <= c.width && m.top >= c.top && m.bottom <= footer.top + 1; })()`);
         await click(quoted(twelve[0]) + ' [data-ch-ind]');
         const twelveId = await js('return window._tbOps.chartWorkspace.current();');
-        await checkWarmSets(width, { id: twelveId, symbol: 'AMD' });
+        await checkWarmSets({ id: twelveId, symbol: 'AMD' });
         await click('[data-cw-tab="' + twelveId + '"]');
         const survivor = await add('Twelve', 'Watchlist');
         await say('Remove chart number 2', 'voice', false);
