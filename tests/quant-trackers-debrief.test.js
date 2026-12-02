@@ -41,6 +41,26 @@ test('Trackers bypass stock feeds and preserve original symbol, delay and source
   assert.equal((await getBars(ledger(), {}, 'DXY', '5m', now - 86_400_000, now, true, now)).bars[0].vx, 'none');
 });
 
+test('Treasury fills a FRED yield chart and quote that stopped on Nov 27', async (t) => {
+  const { getQuotes, getBars } = await load('lib/data.js');
+  const at = Date.parse('2026-12-02T15:00:00Z');
+  const old = 'observation_date,DGS2,DGS10\n2026-11-25,4.61,4.91\n2026-11-27,4.69,4.93';
+  const official = 'Date,1 Mo,2 Yr,10 Yr\n11/27/2026,4.30,4.69,4.93\n11/30/2026,4.31,4.74,4.98\n12/01/2026,4.30,4.84,5.06';
+  const called = [];
+  t.mock.method(globalThis, 'fetch', async (raw) => {
+    const u = new URL(raw); called.push(u.hostname);
+    return new Response(u.hostname === 'home.treasury.gov' ? official : old);
+  });
+  const q = await getQuotes(ledger(), {}, ['US2Y', 'US10Y'], at);
+  assert.equal(q.quotes.US2Y.price, 4.84);
+  assert.equal(q.quotes.US10Y.price, 5.06);
+  assert.equal(q.quotes.US2Y.provider, 'treasury');
+  const bars = await getBars(ledger(), {}, 'US10Y', '1d', at - 12 * 86_400_000, at, true, at);
+  assert.equal(bars.bars.at(-1).c, 5.06);
+  assert.equal(bars.provider, 'fred+treasury');
+  assert.ok(called.includes('fred.stlouisfed.org') && called.includes('home.treasury.gov'));
+});
+
 test('news rejects stale and invalid sources, deduplicates and checks numbers against cited headlines', async () => {
   const { readNewsRss, parseUpdates } = await load('lib/debrief-search.js');
   const date = new Date(now).toUTCString();
