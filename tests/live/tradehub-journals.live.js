@@ -14,10 +14,10 @@ const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle
     if (path.includes('alpaca')) {
       const [buy, sell] = fills('NVDA');
       return url.searchParams.get('cursor') === 'page2'
-        ? { json: { ok: true, fills: [sell] } }
-        : { json: { ok: true, fills: [buy], next: 'page2' } };
+        ? { json: { ok: true, attributed: true, fills: [{ ...sell, origin: 'manual' }] } }
+        : { json: { ok: true, attributed: true, fills: [{ ...buy, origin: 'auto' }], next: 'page2' } };
     }
-    return { json: { ok: true, fills: fills('TSLA') } };
+    return { json: { ok: true, attributed: true, fills: fills('TSLA').map((f) => ({ ...f, origin: 'manual' })) } };
   }
   if (!req.url.startsWith(BOT)) return api.mock.handle(req);
   if (req.method === 'OPTIONS') return { status: 204, text: '' };
@@ -35,17 +35,25 @@ const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle
     const { js, until, tab, size, boot, shot } = driver(c);
     const pick = (id) => js("document.getElementById('tbj-tab-" + id + "').click(); 1");
     const body = (text) => "document.getElementById('tbj-panel')?.textContent.includes(" + JSON.stringify(text) + ")";
+    const hasOrigin = (symbol, origin) => `[...document.querySelectorAll('#tbj-panel .tbj-tbl tbody tr, #tbj-panel .tbj-m')].some(r => r.querySelector('.sym')?.textContent === '${symbol}' && r.querySelector('[data-origin="${origin}"]'))`;
     const sendCsv = () => js(`const el=document.querySelector('#tbj-panel input[type=file]'); const data=new DataTransfer();
       data.items.add(new File([${JSON.stringify(csv)}],'paper.csv',{type:'text/csv'})); el.files=data.files; el.dispatchEvent(new Event('change',{bubbles:true})); 1`);
     for (const w of [1280, 820, 390]) {
       await size(w, w < 600 ? 844 : 900);
-      await boot({ watchlist: ['NVDA', 'AMD'], docs: { 'dashboards/tradeboard_watchlist': { tickers: ['NVDA', 'AMD'], wl2: { matchedOnce: 'test', follow: ['tradehub'] } } } });
+      await boot({ watchlist: ['NVDA', 'AMD'], docs: {
+        'dashboards/tradeboard_watchlist': { tickers: ['NVDA', 'AMD'], wl2: { matchedOnce: 'test', follow: ['tradehub'] } },
+        'dashboards/tradeboard_paper_journal': { synced: { webull: CLOCK }, fills: {
+          'webull:archived-test': { id: 'archived-test', symbol: 'F', at: Date.parse('2026-11-23T16:49:15Z'), side: 'buy', qty: 1, price: 11 },
+        } },
+      } });
       await tab('journal');
       assert(await until("document.getElementById('tbj-tab-live')?.getAttribute('aria-selected')==='true'"), 'Live Trades opens first');
       await pick('paper');
       assert(await until(body('NVDA') + '&&' + body('TSLA')), 'Paper shows both broker histories');
+      assert(await until(hasOrigin('NVDA', 'auto') + '&&' + hasOrigin('TSLA', 'manual') + '&&' + hasOrigin('F', 'auto')), 'Order origin labels survive a manual exit and show the archived November 23 test');
       await sendCsv();
       assert(await until(body('MSFT')), 'CSV shows only in Paper Trading');
+      assert(await until(hasOrigin('MSFT', 'manual')), 'CSV trades show as manual');
       assert(await js(`Object.values(__fakeFs.docs['dashboards/tradeboard_paper_journal']?.manual || {}).some(t => t.ticker === 'MSFT' && t.legs[0].datetime === '2026-11-12T16:00:00.000Z' && t.notes.includes('"two"'))`), 'CSV preserves the open timestamp and quoted multiline notes');
       await sendCsv();
       assert(await until("document.body.textContent.includes('1 duplicate')"), 'Reimport deduplicates');
