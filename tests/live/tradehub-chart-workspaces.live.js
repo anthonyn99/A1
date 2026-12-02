@@ -99,6 +99,15 @@ const q = (value) => JSON.stringify(value);
     const original = sets[0];
     await check('A parked set releases its chart subscription',
       `!${liveExtras}.has(${q(original.symbol)})`);
+    const last = sets.at(-1);
+    const beforeAway = historyReads();
+    await tab('market');
+    await check('Leaving Charts releases the active chart subscription',
+      `!${liveExtras}.has(${q(last.symbol)})`);
+    await tab('charts');
+    await check('Returning to Charts keeps every loaded chart instance',
+      `${ws}?.dataset.cwWorkspace === ${q(last.id)} && window.__warmCharts[${q(last.id)}].every(c => ${ws}.__charts.charts().includes(c) && c.info().bars > 0) && ${liveExtras}.has(${q(last.symbol)})`);
+    assert.equal(historyReads(), beforeAway, 'Returning to Charts made extra history reads');
   }
   try {
     for (const [width, height] of [[1280, 1024], [820, 1050], [390, 844]]) {
