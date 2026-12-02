@@ -4848,6 +4848,67 @@ async function handleIgPosts(body, env) {
   return json({ ok: true, cid, posts, out, miss });
 }
 
+// Playbook Content has its own collection list in Everwell's per-field settings
+// document. The 6 AM Mountain cron reads Instagram once for every linked
+// collection, then patches only this field. An unchanged check writes nothing.
+export function igMorningMerge(list, seen, at) {
+  let changed = false;
+  const next = (Array.isArray(list) ? list : []).map((it) => {
+    const cid = String(it?.igc?.cid || '');
+    if (!/^(\d{5,25}|all)$/.test(cid)) return it;
+    const old = Array.isArray(it.posts) ? it.posts : [];
+    const fresh = seen.filter((x) => cid === 'all' || x.ids.includes(cid));
+    const freshCodes = new Set(fresh.map((x) => x.q.c));
+    const dropped = new Set(seen.filter((x) => cid !== 'all' && !x.ids.includes(cid)).map((x) => x.q.c));
+    const oldCodes = new Set(old.map((x) => x.c));
+    const added = fresh.filter((x) => !oldCodes.has(x.q.c)).map((x) => x.q);
+    const kept = old.filter((x) => !dropped.has(x.c)).map((x) => freshCodes.has(x.c) ? fresh.find((f) => f.q.c === x.c).q : x);
+    if (!added.length && kept.length === old.length) return it;
+    changed = true;
+    const posts = added.concat(kept).slice(0, 600);
+    for (let i = posts.length - 1; i >= 0 && JSON.stringify(posts).length > 300000; i--) delete posts[i].m;
+    for (let i = posts.length - 1; i >= 0 && JSON.stringify(posts).length > 300000; i--) delete posts[i].i;
+    return { ...it, posts, igc: { ...it.igc, at } };
+  });
+  return { changed, next };
+}
+
+async function runTradeHubContentCron(env, at = Date.now()) {
+  if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_CLIENT_EMAIL || !env.FIREBASE_PRIVATE_KEY || !env.TOKEN_CACHE) return;
+  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', hour: 'numeric', hour12: false }).format(new Date(at)));
+  if (hour !== 6) return; // two UTC slots cover Mountain daylight and standard time
+  try {
+    const s = await env.TOKEN_CACHE.get(IG_SESS_KEY, 'json');
+    if (!s?.sid) return;
+    const token = await getGoogleAccessToken(env);
+    const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/dashboards/everwell_tony`;
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    if (!r.ok) throw new Error('settings read ' + r.status);
+    const doc = await r.json();
+    const list = fsDecode(doc.fields?.tradehubContent);
+    if (!Array.isArray(list) || !list.some((it) => /^(\d{5,25}|all)$/.test(String(it?.igc?.cid || '')))) return;
+    const seen = [], codes = new Set();
+    let cursor = '';
+    for (let page = 0; page < IG_QUICK_PAGES; page++) {
+      const t = await igApi('feed/saved/posts/' + (cursor ? '?max_id=' + encodeURIComponent(cursor) : ''), s);
+      if (!t.j) throw new Error('Instagram ' + (t.why || 'unavailable'));
+      for (const x of t.j.items || []) {
+        const m = x?.media || x, q = igPostOf(m);
+        if (q && !codes.has(q.c)) { codes.add(q.c); seen.push({ q, ids: (m.saved_collection_ids || []).map(String) }); }
+      }
+      cursor = t.j.more_available && t.j.next_max_id ? String(t.j.next_max_id) : '';
+      if (!cursor) break;
+    }
+    const out = igMorningMerge(list, seen, at);
+    if (!out.changed) return;
+    const patch = new URL(url);
+    patch.searchParams.set('updateMask.fieldPaths', 'tradehubContent');
+    if (doc.updateTime) patch.searchParams.set('currentDocument.updateTime', doc.updateTime);
+    const wr = await fetch(patch, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { tradehubContent: fsEncode(out.next) } }) });
+    if (!wr.ok) throw new Error('settings patch ' + wr.status);
+  } catch (e) { console.warn('[tradehub-content] 6 AM sync', e?.message || e); }
+}
+
 export default {
   async fetch(req, env, ctx) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors() });
@@ -4920,6 +4981,7 @@ export default {
 
   // Daily price-watch cron (see wrangler.toml [triggers]).
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runPriceWatchCron(env));
+    if (event.cron === '0 10 * * *') ctx.waitUntil(runPriceWatchCron(env));
+    else ctx.waitUntil(runTradeHubContentCron(env, event.scheduledTime));
   },
 };
