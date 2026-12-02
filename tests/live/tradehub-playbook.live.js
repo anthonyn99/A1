@@ -189,6 +189,10 @@ const worker = {
     await js(`document.querySelector('.tb-pb-subtabs button:nth-child(2)').click(); 1`);
     await until(`(function(){var f=document.querySelector('.tb-pb-content iframe'); return f&&f.contentDocument&&f.contentDocument.getElementById('mind-media')&&f.contentDocument.querySelector('[data-iglink]');})()`, 20000);
     ok('Content uses its own Everwell media board at ' + w + ' px', await js(`var f=document.querySelector('.tb-pb-content iframe'),d=f&&f.contentDocument; return !!(d&&d.documentElement.classList.contains('ew-content-embed')&&d.querySelector('[data-iglink]')&&!d.querySelector('#mind-quote').getBoundingClientRect().height);`));
+    if (w === 1280) {
+      await js(`var f=document.querySelector('.tb-pb-content iframe'),v=f.contentWindow; v.dispatchEvent(new v.CustomEvent('ew-settings-remote',{detail:{mindsetMedia:[{id:'mind-only',title:'Mindset only',url:'https://www.instagram.com/tony/saved/mind/179123456789/'}],tradehubContent:[{id:'trade-only',title:'TradeHub only',url:'https://www.instagram.com/tony/saved/trades/179987654321/'}]}})); 1`);
+      ok('a different Playbook collection stays separate from Mindset', await js(`var t=document.querySelector('.tb-pb-content iframe').contentDocument.getElementById('mind-media').innerText; return t.includes('TradeHub only')&&!t.includes('Mindset only');`));
+    }
     ok('Content fits the Playbook pane at ' + w + ' px', await js(`var f=document.querySelector('.tb-pb-content iframe'),r=f.getBoundingClientRect(); return r.width>200&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;`));
     await js(`document.querySelector('.tb-pb-subtabs button:first-child').click(); 1`);
     ok('Notebook returns with its pages at ' + w + ' px', await js(`return !!document.querySelector('.tb-pb-host #pb-root') && !document.querySelector('.tb-pb-host').hidden;`));
