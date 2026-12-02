@@ -1,0 +1,63 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { connect, sleep } = require('./cdp.js');
+const { quantApi, driver, PAGE_SETUP, CLOCK } = require('./quant-mock.js');
+const BOT = 'https://quant-bot.anthony-account-3.workers.dev';
+const api = quantApi();
+const csv = 'Date,Symbol,Status,Market,Side,Qty,Entry,Exit,Return ($),Open Date,Notes\r\n'
+  + '2026-11-12T18:00:00Z,MSFT,WIN,STOCK,LONG,2,100,105,10,2026-11-12T16:00:00Z,"First line\nLine ""two"""';
+const fills = (symbol) => [{ id: 'buy', at: CLOCK - 1e6, symbol, side: 'buy', qty: 2, price: 100 },
+  { id: 'sell', at: CLOCK - 1e5, symbol, side: 'sell', qty: 2, price: 103 }];
+const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle(req) {
+  const path = new URL(req.url).pathname;
+  if (req.method === 'GET' && /^\/trade\/(alpaca|webull)\/activities$/.test(path)) {
+    return { json: { ok: true, fills: fills(path.includes('alpaca') ? 'NVDA' : 'TSLA') } };
+  }
+  if (!req.url.startsWith(BOT)) return api.mock.handle(req);
+  if (req.method === 'OPTIONS') return { status: 204, text: '' };
+  if (path === '/trades') return { json: { trades: [{ id: 'bot', symbol: 'QQQ', side: 'long', strategy: 'test', status: 'closed', fills: fills('QQQ'), pnl: 6 }] } };
+  if (path === '/today') return { json: { events: [] } };
+  if (path === '/state') return { json: { market: 'closed' } };
+  return { json: {} };
+} };
+
+(async () => {
+  const c = await connect({ mock });
+  try {
+    await c.send('Page.enable'); await c.send('Runtime.enable');
+    await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
+    const { js, until, tab, size, boot, shot } = driver(c);
+    const pick = (id) => js("document.getElementById('tbj-tab-" + id + "').click(); 1");
+    const body = (text) => "document.getElementById('tbj-panel')?.textContent.includes(" + JSON.stringify(text) + ")";
+    const sendCsv = () => js(`const el=document.querySelector('#tbj-panel input[type=file]'); const data=new DataTransfer();
+      data.items.add(new File([${JSON.stringify(csv)}],'paper.csv',{type:'text/csv'})); el.files=data.files; el.dispatchEvent(new Event('change',{bubbles:true})); 1`);
+    for (const w of [1280, 820, 390]) {
+      await size(w, w < 600 ? 844 : 900);
+      await boot({ watchlist: ['NVDA', 'AMD'], docs: { 'dashboards/tradeboard_watchlist': { tickers: ['NVDA', 'AMD'], wl2: { matchedOnce: 'test', follow: ['tradehub'] } } } });
+      await tab('journal');
+      assert(await until("document.getElementById('tbj-tab-live')?.getAttribute('aria-selected')==='true'"), 'Live Trades opens first');
+      await pick('paper');
+      assert(await until(body('NVDA') + '&&' + body('TSLA')), 'Paper shows both broker histories');
+      await sendCsv();
+      assert(await until(body('MSFT')), 'CSV shows only in Paper Trading');
+      await sendCsv();
+      assert(await until("document.body.textContent.includes('1 duplicate')"), 'Reimport deduplicates');
+      await shot('journal-paper-' + w);
+      await pick('live');
+      assert(await until(body('Live Trades') + '&&!' + body('MSFT')), 'Live remains separate');
+      await pick('cortex');
+      assert(await until(body('QQQ') + "&&document.querySelector('[data-ncx-journal-events]')&&document.querySelector('.tbj-top')"), 'Cortex shows bot trades, equity and activity');
+      assert(await js("return !document.querySelector('#tbj-panel input[type=file], #tbj-panel [aria-label=Select], #tbj-panel [aria-label=Backups]') && !document.querySelector('#tbj-panel').textContent.includes('Manual Trade')"), 'Cortex is read-only');
+      await shot('journal-cortex-' + w);
+      await js("window._tbOps.app.display(true); 1");
+      assert(await until("!document.getElementById('tbj-tab-cortex') && !document.querySelector('[data-ncx-journal-events]') && document.getElementById('tbj-tab-live')?.getAttribute('aria-selected')==='true'"), 'Display Mode hides Cortex and returns to Live');
+      await js("window._tbOps.app.display(false); 1");
+      await tab('portfolio');
+      await js("window.dispatchEvent(new CustomEvent('fb-tb-watchlist-remote',{detail:{tickers:['QQQ','AAPL'],wl2:{matchedOnce:'test',follow:['tradehub']}}})); 1");
+      assert(await until("window.tbGetWatchlist().join()==='QQQ,AAPL'"));
+      for (let i = 0; i < 40 && api.state.watchlist.join() !== 'QQQ,AAPL'; i++) await sleep(100);
+      assert.equal(api.state.watchlist.join(), 'QQQ,AAPL', 'Worker receives edits while Market is closed');
+      console.log(w + ' px: Journal isolation, import, Display Mode and watchlist sync passed');
+    }
+  } finally { await c.close(); }
+})().catch((e) => { console.error(e); process.exitCode = 1; });
