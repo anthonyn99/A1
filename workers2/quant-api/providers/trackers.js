@@ -32,7 +32,7 @@ async function rates(L, syms, from, to) {
 /** Treasury's official annual CSV supplements a FRED series that has fallen behind. */
 export function readTreasuryCsv(csv, symbol) {
   const [head, ...rows] = String(csv || '').trim().split(/\r?\n/);
-  const columns = (head || '').split(',').map((x) => x.replace(/^"|"$/g, '').trim().toLowerCase());
+  const columns = (head || '').replace(/^\uFEFF/, '').split(',').map((x) => x.replace(/^"|"$/g, '').trim().toLowerCase());
   const col = columns.indexOf(TREASURY_COLUMN[symbol]?.toLowerCase());
   if (col < 1 || columns[0] !== 'date') return [];
   return rows.flatMap((row) => {
