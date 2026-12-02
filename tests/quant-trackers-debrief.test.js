@@ -79,6 +79,22 @@ test('current-month Treasury feed keeps yields current when the annual archive d
   assert.ok(paths.some((p) => p.endsWith('/current-month.csv')));
 });
 
+test('Treasury can supply today after the close while FRED still has yesterday', async (t) => {
+  const { getQuotes } = await load('lib/data.js');
+  const at = Date.parse('2026-12-02T21:30:00Z');
+  const called = [];
+  t.mock.method(globalThis, 'fetch', async (raw) => {
+    const u = new URL(raw); called.push(u.hostname);
+    return new Response(u.hostname === 'home.treasury.gov'
+      ? 'Date,"2 Yr","10 Yr"\n12/02/2026,4.86,5.08\n12/01/2026,4.84,5.06'
+      : 'observation_date,DGS2,DGS10\n2026-12-01,4.84,5.06');
+  });
+  const q = await getQuotes(ledger(), {}, ['US2Y', 'US10Y'], at);
+  assert.equal(q.quotes.US2Y.price, 4.86);
+  assert.equal(q.quotes.US10Y.provider, 'treasury');
+  assert.ok(called.includes('home.treasury.gov'));
+});
+
 test('news rejects stale and invalid sources, deduplicates and checks numbers against cited headlines', async () => {
   const { readNewsRss, parseUpdates } = await load('lib/debrief-search.js');
   const date = new Date(now).toUTCString();
