@@ -46,7 +46,12 @@ const stale = (bars, now) => now - latest(bars) > 2 * DAY;
 const merge = (a, b) => [...new Map([...a, ...b].map((x) => [x.t, x])).values()].sort((x, y) => x.t - y.t);
 async function treasury(L, year) {
   const url = `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-${year}.csv`;
-  return call(L, 'treasury', url, { text: true, timeout: BARS_TIMEOUT });
+  try { return await call(L, 'treasury', url, { text: true, timeout: BARS_TIMEOUT }); }
+  catch (e) {
+    // Treasury's current-month file is published separately from the annual archive.
+    const month = 'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/current-month/par-yield-curve/csv/current-month.csv';
+    return call(L, 'treasury-month', month, { text: true, timeout: BARS_TIMEOUT });
+  }
 }
 
 export async function yieldQuotes(L, syms, now) {

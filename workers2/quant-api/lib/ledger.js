@@ -19,7 +19,8 @@ export const CAPS = {
   'debrief-bing': 500,
   'debrief-gdelt': 150,
   fred: 400,        // free: 1,000 a day
-  treasury: 200,    // official daily yield CSV; used when FRED has not published the latest rates
+  treasury: 500,    // official daily yield CSV; used when FRED has not published the latest rates
+  'treasury-month': 500, // separate current-month file when the annual archive is unavailable
   sec: 2000,
   nasdaq: 2000,     // the dossier's analyst pages (no key)
   alphavantage: 20, // free: 25 a day
