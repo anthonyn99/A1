@@ -4903,8 +4903,9 @@ async function runTradeHubContentCron(env, at = Date.now()) {
     if (!out.changed) return;
     const patch = new URL(url);
     patch.searchParams.set('updateMask.fieldPaths', 'tradehubContent');
+    patch.searchParams.append('updateMask.fieldPaths', 'savedAt');
     if (doc.updateTime) patch.searchParams.set('currentDocument.updateTime', doc.updateTime);
-    const wr = await fetch(patch, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { tradehubContent: fsEncode(out.next) } }) });
+    const wr = await fetch(patch, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { tradehubContent: fsEncode(out.next), savedAt: fsEncode(Date.now()) } }) });
     if (!wr.ok) throw new Error('settings patch ' + wr.status);
   } catch (e) { console.warn('[tradehub-content] 6 AM sync', e?.message || e); }
 }
