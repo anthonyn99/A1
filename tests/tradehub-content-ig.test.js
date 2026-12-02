@@ -2,7 +2,11 @@
 const assert = require('node:assert/strict');
 
 (async () => {
-  const { igMorningMerge } = await import('../workers/personal-ai/worker.js');
+  const { igMorningMerge, igMorningDue } = await import('../workers/personal-ai/worker.js');
+  assert.equal(igMorningDue(Date.parse('2026-01-15T13:00:00Z')), true);
+  assert.equal(igMorningDue(Date.parse('2026-01-15T12:00:00Z')), false);
+  assert.equal(igMorningDue(Date.parse('2026-07-15T12:00:00Z')), true);
+  assert.equal(igMorningDue(Date.parse('2026-07-15T13:00:00Z')), false);
   const post = (c) => ({ c, k: 'r', m: [{ t: 'v', u: 'https://example.test/' + c }] });
   const list = [
     { id: 'playbook', title: 'Trading', igc: { cid: '179123456789', full: 42 }, posts: [post('AAAAA'), post('BBBBB')] },

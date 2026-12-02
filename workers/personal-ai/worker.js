@@ -4873,10 +4873,12 @@ export function igMorningMerge(list, seen, at) {
   return { changed, next };
 }
 
+export function igMorningDue(at) {
+  return Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', hour: 'numeric', hour12: false }).format(new Date(at))) === 6;
+}
 async function runTradeHubContentCron(env, at = Date.now()) {
   if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_CLIENT_EMAIL || !env.FIREBASE_PRIVATE_KEY || !env.TOKEN_CACHE) return;
-  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', hour: 'numeric', hour12: false }).format(new Date(at)));
-  if (hour !== 6) return; // two UTC slots cover Mountain daylight and standard time
+  if (!igMorningDue(at)) return; // two UTC slots cover Mountain daylight and standard time
   try {
     const s = await env.TOKEN_CACHE.get(IG_SESS_KEY, 'json');
     if (!s?.sid) return;
@@ -4920,7 +4922,7 @@ export default {
       return json({
         ok: true,
         service: 'personal-ai',
-        version: 52, // bump when verifying a deploy went live
+        version: 53, // bump when verifying a deploy went live
         features: ['list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'watch', 'watch-ingest', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
         quoteModels: { orca: QUOTE_ORCA_MODELS, gemini: QUOTE_GEMINI_MODELS },
         fuelModels: { orcaVision: FUEL_ORCA_VISION, orca: FUEL_ORCA_TEXT, gemini: FUEL_GEMINI_MODELS },
