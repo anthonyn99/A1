@@ -215,8 +215,10 @@ export async function activities(env, url, fetchFn) {
   if (cursor.length > 256) throw fail(400, 'Invalid activity cursor');
   const page = cursor ? '&page_token=' + encodeURIComponent(cursor) : '';
   const r = must(await alpaca(env, `/v2/account/activities/FILL?direction=desc&page_size=100${q}${page}`, {}, fetchFn), 'the activity') || [];
+  const journal = url.searchParams.get('journal') === '1';
+  const fills = r.map((f) => ({ id: f.id, at: Date.parse(f.transaction_time), order: f.order_id, symbol: f.symbol, side: f.side, qty: num(f.qty), price: num(f.price), type: f.type }));
   return json({ ok: true, paper: true, next: r.length === 100 ? r.at(-1).id : null,
-    fills: r.map((f) => ({ id: f.id, at: Date.parse(f.transaction_time), order: f.order_id, symbol: f.symbol, side: f.side, qty: num(f.qty), price: num(f.price), type: f.type })) });
+    ...(journal ? { attributed: true } : {}), fills: journal ? await attributePaperFills(env.DB, 'alpaca', fills) : fills });
 }
 export async function log(env, url) {
   const limit = Math.max(1, Math.min(500, Number(url.searchParams.get('limit')) || 200)), run = url.searchParams.get('run');
