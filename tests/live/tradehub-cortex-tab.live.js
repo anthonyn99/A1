@@ -69,11 +69,8 @@ function fakeBot() {
     await boot({ quant: true });
     ok('the sidebar has Neo Cortex', await until(`!![...document.querySelectorAll('.tb-navtab[data-navid="cortex"]')].find(function(b){return b.offsetParent;})`, 10000));
     await tab('cortex');
-    ok('four cards by default: Status, Today, Daily brief, Strategies', await until(`${card('status')} && ${card('today')} && ${card('brief')} && ${card('strategies')} && !${card('lab')}`, 10000));
+    ok('three cards by default: Status, Daily brief, Strategies', await until(`${card('status')} && !${card('today')} && ${card('brief')} && ${card('strategies')} && !${card('lab')}`, 10000));
     ok('Status: the pill, today\'s P&L and the deployed meter', await until(`/running · paper/i.test(${card('status')}.innerText) && /\\+\\$84\\.20/.test(${card('status')}.innerText) && /\\$1,940\\.00/.test(${card('status')}.innerText)`, 8000), await js(`return ${card('status')}.innerText;`));
-    ok('Today: three moves, newest first, chips Sell / Shadow / Buy, the shadow dimmed', await until(`document.querySelectorAll('[data-ncx-event]').length === 3`, 8000) &&
-      await js(`var r=[...document.querySelectorAll('[data-ncx-event]')]; return r.map(function(e){return e.querySelector('.ncx-chip').textContent;}).join() === 'Sell,Shadow,Buy' && r[1].classList.contains('is-faint');`),
-      await js(`return [...document.querySelectorAll('[data-ncx-event]')].map(function(e){return e.innerText.split('\\n').join(' ');}).join(' | ');`));
     ok('Strategies: both rows with stage and record', await js(`var t=${card('strategies')}.textContent; return /Semis opening-range breakout/.test(t) && /active/i.test(t) && /Trades\\s*14[\\s\\S]*Won\\s*64%[\\s\\S]*PF\\s*1\\.80/.test(t) && /Quality leaders/.test(t) && /shadow/i.test(t);`), await js(`return ${card('strategies')}.textContent;`));   // 2026-11-29: Trades / Won / PF tiles
     ok('Daily brief: says when it is written (no brief yet)', await js(`return /written after the close/i.test(${card('brief')}.innerText);`));
     // Tony 2026-11-27: the gold PAPER badge only came after opening Trading (paper.css); the tab loads it itself now.
@@ -82,12 +79,22 @@ function fakeBot() {
     ok('the header has Trading\'s Paper | Live switch: Paper on, Live waiting', await js(`var p=document.querySelector('[data-cortex-tab] [data-cortex-mode="paper"]'), l=document.querySelector('[data-cortex-tab] [data-cortex-mode="live"]'); return !!p && !!l && p.getAttribute('aria-pressed') === 'true' && l.disabled && !!p.closest('.tr-mode');`));
 
     console.log('\n2. Drawers');
+    const journal = async () => {
+      await js("window.tbJournalShow('cortex'); 1");
+      await tab('journal');
+      await until("document.querySelector('[data-ncx-journal-events]')");
+    };
+    await journal();
+    ok('Journal activity: three moves, newest first, chips Sell / Shadow / Buy, the shadow dimmed', await until(`document.querySelectorAll('[data-ncx-event]').length === 3`, 8000) &&
+      await js(`var r=[...document.querySelectorAll('[data-ncx-event]')]; return r.map(function(e){return e.querySelector('.ncx-chip').textContent;}).join() === 'Sell,Shadow,Buy' && r[1].classList.contains('is-faint');`),
+      await js(`return [...document.querySelectorAll('[data-ncx-event]')].map(function(e){return e.innerText.split('\\n').join(' ');}).join(' | ');`));
     await js(`document.querySelector('[data-ncx-event="1"]').click(); 1`);
     ok('a move opens its drawer: the reason, the thesis, the strategy', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && /opening range high 162\\.10/.test(d.innerText) && /Semis lead in risk-on/.test(d.innerText) && /Semis opening-range breakout · active/.test(d.innerText); })()`, 5000));
     ok('...with a small chart of the day (entry, stop and target lines)', await until(`!!document.querySelector('[data-ncx-drawer] .ncx-mc .ncx-mc-stop') && !!document.querySelector('[data-ncx-drawer] .ncx-mc .ncx-mc-target')`, 8000), await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? [...d.querySelectorAll('.ncx-mc *')].map(function(e){return e.tagName+'.'+(e.getAttribute('class')||'-');}).slice(0,12).join(' ') : 'none';`));
     ok('...A1\'s dim and blur behind it', await js(`var s=document.querySelector('[data-ncx-scrim]'); var cs=getComputedStyle(s); return /blur/.test(cs.backdropFilter || cs.webkitBackdropFilter || '');`));
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     ok('...Escape closes it', await until(`!document.querySelector('[data-ncx-drawer]')`, 3000));
+    await tab('cortex');
     await js(`document.querySelector('[data-ncx-strat="semis-orb"]').click(); 1`);
     ok('a strategy opens its drawer: rules in words, paper against backtest, the replay match', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && /orb setup fires/.test(d.querySelector('.ncx-section').innerText) && !/undefined|NaN/.test(d.innerText) && /87/.test(d.innerText) && /19 of 20 signals/.test(d.innerText); })()`, 6000),
       await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText : 'none';`));
@@ -95,6 +102,7 @@ function fakeBot() {
     ok('...Pause sends the stage change as Tony and closes', await until(`!document.querySelector('[data-ncx-drawer]')`, 5000) && bot.calls.some((x) => x.p === '/strategies/stage'));
 
     console.log('\n3. Reads: every 30 s with the ETag while open, none after leaving');
+    await journal();
     const t0 = reads('/today');
     await sleep(32000);
     ok('a second read came 30 s later, sending the ETag (answered 304)', reads('/today') > t0 && bot.calls.filter((x) => x.p === '/today').slice(-1)[0].inm === bot.calls.filter((x) => x.p === '/today')[0].inm || bot.calls.filter((x) => x.p === '/today').some((x) => x.inm), JSON.stringify(bot.calls.filter((x) => x.p === '/today')));
@@ -120,13 +128,13 @@ function fakeBot() {
     await tab('cortex');
     for (const [w, label] of [[820, 'tablet'], [390, 'phone']]) {
       await size(w, 900); await sleep(700);
-      ok(`${label}: every card fits the screen`, await js(`var wide=[...document.querySelectorAll('[data-cortex-tab] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }); return wide.length === 0 && !!${card('today')};`),
+      ok(`${label}: every card fits the screen`, await js(`var wide=[...document.querySelectorAll('[data-cortex-tab] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }); return wide.length === 0 && !!${card('status')};`),
         await js(`return [...document.querySelectorAll('[data-cortex-tab] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).slice(0,4).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);}).join(' ');`));
     }
     await tab('portfolio');
     ok('no page errors', errs.length === 0, errs.join(' | '));
   } catch (e) { fail++; console.log('  FAIL crashed: ' + (e && e.stack || e) + '\n  page errors: ' + errs.slice(0, 5).join(' | ')); }
   console.log(`\n${pass} passed, ${fail} failed`);
-  try { await c.close(); } catch (e) {}
+  try { await c.send('Page.navigate', { url: 'about:blank' }); } finally { c.ws.close(); }
   process.exit(fail ? 1 : 0);
 })();

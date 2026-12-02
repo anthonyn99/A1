@@ -201,7 +201,7 @@ async function census(c) {
     const detached = (snap) => [...snap].filter(([n]) => n.startsWith('Detached ')).reduce((n, [, e]) => n + e.n, 0);
     const open = async () => {
       await tab('cortex');
-      await must(`document.querySelector('[data-ncx-event]')`);
+      await must(`document.querySelector('[data-ncx-pill]')`);
       for (const id of ['lab', 'scorecard']) {
         await js(`const s = document.querySelector('[data-cortex-tab] [data-lay-add]'); if (Array.from(s.options).some(o => o.value === '${id}')) { s.value = '${id}'; s.dispatchEvent(new Event('change', { bubbles: true })); } 1`);
         await must(`document.querySelector('[data-ncx-card=${id}]')`);

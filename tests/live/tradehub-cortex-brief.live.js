@@ -78,7 +78,9 @@ function fakeBot() {
     ok('...no week block on an ordinary day', await js(`return !${card('brief')}.querySelector('[data-ncx-week]');`));
     await js(`var s=${card('brief')}.querySelector('[data-ncx-briefday]'); s.value=${JSON.stringify(FRI)}; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
     ok('the history picker: Friday\'s brief carries the week', await until(`!!${card('brief')}.querySelector('[data-ncx-week]') && /This week/i.test(${card('brief')}.innerText) && /\\+\\$240\\.50/.test(${card('brief')}.innerText)`, 8000), await js(`return ${card('brief')}.innerText;`));
-    ok('...and Today moved to that day too (one day for the tab)', await js(`return document.querySelector('[data-ncx-day]').value === ${JSON.stringify(FRI)};`));
+    await js("window.tbJournalShow('cortex'); 1");
+    await tab('journal');
+    ok('...and the Journal activity shares the chosen day', await until(`document.querySelector('[data-ncx-day]')?.value === ${JSON.stringify(FRI)}`));
 
     console.log('\n2. Deep links from a push');
     await tab('portfolio');
@@ -86,7 +88,7 @@ function fakeBot() {
     ok('cortex:brief:<day> opens the tab on that day\'s brief', await until(`!!document.querySelector('[data-cortex-tab]') && document.querySelector('[data-ncx-brief]') && document.querySelector('[data-ncx-brief]').getAttribute('data-ncx-brief') === ${JSON.stringify(bot.today)}`, 10000));
     await tab('portfolio');
     await route('cortex:today:' + bot.today + ':7');
-    ok('cortex:today:<day>:<id> opens that move\'s drawer', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && /Rejected at VWAP/.test(d.innerText); })()`, 10000));
+    ok('cortex:today:<day>:<id> opens the Journal and that move\'s drawer', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && document.querySelector('[data-ncx-journal-events]') && /Rejected at VWAP/.test(d.innerText); })()`, 10000));
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
 
@@ -133,6 +135,6 @@ function fakeBot() {
     ok('no page errors', errs.length === 0, errs.join(' | '));
   } catch (e) { fail++; console.log('  FAIL crashed: ' + (e && e.stack || e) + '\n  page errors: ' + errs.slice(0, 5).join(' | ')); }
   console.log(`\n${pass} passed, ${fail} failed`);
-  try { await c.close(); } catch (e) {}
+  try { await c.send('Page.navigate', { url: 'about:blank' }); } finally { c.ws.close(); }
   process.exit(fail ? 1 : 0);
 })();
