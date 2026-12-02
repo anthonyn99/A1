@@ -52,6 +52,48 @@ const q = (value) => JSON.stringify(value);
   const ws = "document.querySelector('[data-cw-workspace]')";
   const node = (id) => `document.querySelector(${q(quoted(id))})`;
   const hasTicker = (id, symbol) => `${node(id)}?.querySelector('[data-ch-sym]')?.textContent === ${q(symbol)}`;
+  async function checkWarmSets(width, first = null) {
+    const groups = [
+      ['PFE', 'UNH', 'TMO', 'CVS', 'AZN', 'BMY', 'ABT', 'MRK'],
+      ['CSCO', 'ORCL', 'NOW', 'IBM', 'CRM', 'UBER', 'SHOP', 'ADBE'],
+      ['XOM', 'CVX', 'OXY', 'COP', 'BP', 'SHEL', 'HAL', 'SLB'],
+    ];
+    const sets = first ? [first] : [];
+    for (const symbols of groups.slice(0, width === 1280 ? 2 : 3)) {
+      const name = 'Warm ' + symbols[0];
+      assert((await run('workspaces.create', { name })).ok);
+      await say('Add charts for ' + symbols.join(', ') + ' to this subtab');
+      const id = await js('return window._tbOps.chartWorkspace.current();');
+      sets.push({ id, symbol: symbols[0] });
+      await check(name + ' loads eight chart cards and draws its first chart',
+        `${ws}.querySelectorAll('[data-home-card=chart]').length === 8 &&
+        ${ws}.__charts.charts().some(c => c.get().symbol === ${q(symbols[0])} && c.info().bars > 0)`, 20000);
+    }
+    const historyReads = () => market.asked.filter(({ p, q: query }) => {
+      if (p !== '/bars') return false;
+      const params = new URLSearchParams(query);
+      return params.get('tf') === '5m' && sets.some(({ symbol }) => symbol === params.get('symbol'));
+    }).length;
+    for (const { id, symbol } of sets) {
+      await click('[data-cw-tab="' + id + '"]');
+      await js(`window.__warmCharts ||= {};
+        const chart = ${ws}.__charts.charts().find(c => c.get().symbol === ${q(symbol)});
+        if (!chart?.info().bars) throw Error('Chart did not stay loaded: ' + ${q(symbol)});
+        window.__warmCharts[${q(id)}] = chart; return true;`);
+    }
+    const before = historyReads();
+    for (const { id, symbol } of sets) {
+      await click('[data-cw-tab="' + id + '"]');
+      await check(symbol + ' keeps the same loaded chart when switching back',
+        `${ws}.dataset.cwWorkspace === ${q(id)} && ${ws}.__charts.charts().includes(window.__warmCharts[${q(id)}]) &&
+        window.__warmCharts[${q(id)}].info().bars > 0 &&
+        __ws.state.subs.has(${q(symbol)})`);
+    }
+    assert.equal(historyReads(), before, 'Warm set switches made extra history reads');
+    const original = sets[0];
+    await check('A parked set releases its chart subscription',
+      `(await import('./TradeHub/data/quant.js')).getQuant().extra.has(${q(original.symbol)}) === false`);
+  }
   try {
     for (const [width, height] of [[1280, 1024], [820, 1050], [390, 844]]) {
       console.log('\n' + width + ' px');
@@ -161,6 +203,7 @@ const q = (value) => JSON.stringify(value);
       await check('Switching away kept the custom layout', `${ws}.querySelectorAll('[data-card]').length === 5`);
       await check('Page does not overflow horizontally', 'document.documentElement.scrollWidth <= innerWidth + 1');
       await shot('workspaces-' + width);
+      if (width !== 1280) await checkWarmSets(width);
 
       if (width === 1280) {
         const made = await run('workspaces.create', { name: 'Twelve' });
@@ -194,6 +237,9 @@ const q = (value) => JSON.stringify(value);
           const m = menu.getBoundingClientRect(), c = card.getBoundingClientRect(), footer = card.querySelector('.ch-bottom').getBoundingClientRect();
           return !menu.hidden && m.width <= c.width && m.top >= c.top && m.bottom <= footer.top + 1; })()`);
         await click(quoted(twelve[0]) + ' [data-ch-ind]');
+        const twelveId = await js('return window._tbOps.chartWorkspace.current();');
+        await checkWarmSets(width, { id: twelveId, symbol: 'AMD' });
+        await click('[data-cw-tab="' + twelveId + '"]');
         const survivor = await add('Twelve', 'Watchlist');
         await say('Remove chart number 2', 'voice', false);
         await js(`const session = (await import('./TradeHub/neo/app.js')).getNeoApp().session; window.__chartSession = session; return true;`);
