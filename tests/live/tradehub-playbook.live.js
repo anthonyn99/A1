@@ -198,8 +198,14 @@ const worker = {
       const capture = await c.send('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(shotPath('tradehub-content-' + w), Buffer.from(capture.result.data, 'base64'));
     }
+    if (w === 1280) await js(`document.querySelector('.tb-pb-content iframe').contentWindow.EWMedia.claim(function(){},{title:'Test post',tab:'mindset'}); 1`);
     await js(`document.querySelector('.tb-pb-subtabs button:first-child').click(); 1`);
     ok('Notebook returns with its pages at ' + w + ' px', await js(`return !!document.querySelector('.tb-pb-host #pb-root') && !document.querySelector('.tb-pb-host').hidden;`));
+    if (w === 1280) {
+      ok('a playing Content post has accessible controls beside Notebook', await js(`return !!document.querySelector('.tb-pb-playing') && document.querySelector('.tb-pb-playing').innerText.includes('Test post');`));
+      await js(`document.querySelector('.tb-pb-playing button:last-child').click(); 1`);
+      ok('Stop in Notebook ends Content playback', await js(`return !document.querySelector('.tb-pb-playing') && !document.querySelector('.tb-pb-content iframe').contentWindow.EWMedia.now();`));
+    }
   }
   ok('no page errors', errs.length === 0, errs.join(' | '));
 
