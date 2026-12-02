@@ -211,8 +211,12 @@ export async function recentOrders(env, fetchFn = fetch) {
 export async function activities(env, url, fetchFn) {
   const after = url.searchParams.get('after');
   const q = after && /^[\d\-T:.Z]+$/.test(after) ? '&after=' + encodeURIComponent(after) : '';
-  const r = must(await alpaca(env, `/v2/account/activities/FILL?direction=desc&page_size=100${q}`, {}, fetchFn), 'the activity');
-  return json({ ok: true, paper: true, fills: (r || []).map((f) => ({ id: f.id, at: Date.parse(f.transaction_time), order: f.order_id, symbol: f.symbol, side: f.side, qty: num(f.qty), price: num(f.price), type: f.type })) });
+  const cursor = url.searchParams.get('cursor') || '';
+  if (cursor.length > 256) throw fail(400, 'Invalid activity cursor');
+  const page = cursor ? '&page_token=' + encodeURIComponent(cursor) : '';
+  const r = must(await alpaca(env, `/v2/account/activities/FILL?direction=desc&page_size=100${q}${page}`, {}, fetchFn), 'the activity') || [];
+  return json({ ok: true, paper: true, next: r.length === 100 ? r.at(-1).id : null,
+    fills: r.map((f) => ({ id: f.id, at: Date.parse(f.transaction_time), order: f.order_id, symbol: f.symbol, side: f.side, qty: num(f.qty), price: num(f.price), type: f.type })) });
 }
 export async function log(env, url) {
   const limit = Math.max(1, Math.min(500, Number(url.searchParams.get('limit')) || 200)), run = url.searchParams.get('run');

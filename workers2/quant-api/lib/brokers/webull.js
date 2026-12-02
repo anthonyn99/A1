@@ -130,7 +130,8 @@ export function ordersOut(groups) {
       qty: num(o.total_quantity), filled_qty: num(o.filled_quantity), filled_avg_price: num(o.filled_price), limit_price: num(o.limit_price), stop_price: num(o.stop_price),
       trail_price: o.trailing_type === 'AMOUNT' ? num(o.trailing_stop_step) : null, trail_percent: o.trailing_type === 'PERCENTAGE' ? num(o.trailing_stop_step) * 100 : null,
       status: STATUS_IN[o.status] || String(o.status || '').toLowerCase(), time_in_force: String(o.time_in_force || '').toLowerCase(), session: o.support_trading_session || null,
-      created_at: o.place_time_at || null, filled_at: o.filled_time_at || null, combo: o.combo_type || g.combo_type || 'NORMAL' }));
+      created_at: o.place_time_at || (Number(o.place_time) > 0 ? new Date(Number(o.place_time)).toISOString() : null),
+      filled_at: o.filled_time_at || (Number(o.filled_time) > 0 ? new Date(Number(o.filled_time)).toISOString() : null), combo: o.combo_type || g.combo_type || 'NORMAL' }));
     if (!legs.length) continue;
     const master = legs.find((l) => l.combo === 'MASTER') || legs[0];
     out.push({ ...master, order_class: g.combo_type && g.combo_type !== 'NORMAL' ? (legs.length === 3 ? 'bracket' : String(g.combo_type).toLowerCase()) : 'simple', combo_id: g.combo_order_id || null,
@@ -198,12 +199,20 @@ export async function orders(env, url, fetchFn = fetch) {
 }
 export async function activities(env, url, fetchFn = fetch) {
   const a = await pick(env, url, fetchFn);
+  const cursor = url.searchParams.get('cursor') || '';
+  const start = url.searchParams.get('start') || '';
+  if (cursor.length > 2048 || (start && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(start))) throw fail(400, 'Invalid history parameters');
+  const body = start || cursor ? await cached('journal:' + a.account_id + ':' + start + ':' + cursor, async () =>
+    must(await wb(env, 'GET', '/trading/orders/historical-orders/list', { query: { account_id: a.account_id,
+      ...(start ? { start_time: start } : {}), ...(cursor ? { pagination_key: cursor } : {}) } }, fetchFn), 'the order history')) : null;
+  const groups = body ? listOf(body) : await historyGroups(env, a, fetchFn);
   const fills = [];
-  for (const o of ordersOut(await historyGroups(env, a, fetchFn))) for (const x of [o, ...o.legs]) {
-    if (!(x.filled_qty > 0)) continue;
+  for (const o of ordersOut(groups)) for (const x of [o, ...o.legs]) {
+    if (!(x.filled_qty > 0) || !x.broker_id) continue;
     fills.push({ id: 'wb:' + x.broker_id, at: Date.parse(x.filled_at || x.created_at) || null, order: x.id, symbol: x.symbol, side: x.side, qty: x.filled_qty, price: x.filled_avg_price, type: x.status === 'filled' ? 'fill' : 'partial_fill' });
   }
-  return json({ ok: true, paper: true, broker: 'webull', fills: fills.sort((p, q) => (q.at || 0) - (p.at || 0)) });
+  return json({ ok: true, paper: true, broker: 'webull', next: body?.pagination_key || null,
+    fills: fills.sort((p, q) => (q.at || 0) - (p.at || 0)) });
 }
 
 /* ── writes ───────────────────────────────────────────────────────────────── */
