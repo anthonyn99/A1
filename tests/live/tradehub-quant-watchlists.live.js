@@ -136,6 +136,14 @@ const WB = [
   // (2.5 on this 1x headless screen), on Control (ui/dom.js) and on Portfolio's React head alike.
   const arrowW = (sel) => js(`var p=document.querySelector(${JSON.stringify(sel + ' svg path')}); return p ? getComputedStyle(p).strokeWidth : 'none';`);
   ok('the refresh arrow is thicker (Control): 2.5px on a 1x screen', (await arrowW('[data-wlm] .tb-refresh')) === '2.5px', await arrowW('[data-wlm] .tb-refresh'));
+  // 2026-12-02: a ticker added in Webull arrives on the refresh, past the worker's cache, and a toast names it.
+  WB[0].tickers.push({ symbol: 'PLTR', exchange: 'NYSE' });
+  const before = webullCalls;
+  await js(`${mgr('[data-wlm-refresh]')}.click(); 1`);
+  ok('refresh: reads Webull again and toasts the new ticker', await until(`/Main \\+PLTR/.test((document.querySelector('.tb-toast')||{}).textContent||'')`, 6000) && webullCalls === before + 1,
+    await js(`return (document.querySelector('.tb-toast')||{}).textContent||'no toast';`));
+  WB[0].tickers.pop();
+  await js(`${mgr('[data-wlm-refresh]')}.click(); 1`); await sleep(800);
   await tab('portfolio');
   await until(`document.querySelector('#tradeboard-root .tb-refresh-ic svg path')`, 8000);
   ok('…and on Portfolio\'s top-right refresh', (await arrowW('#tradeboard-root .tb-refresh-ic')) === '2.5px', await arrowW('#tradeboard-root .tb-refresh-ic'));
