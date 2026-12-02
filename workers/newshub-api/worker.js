@@ -315,6 +315,7 @@ function broadenByTheme(articles, wl){
 //
 // Sanitize an incoming ?tickers= list → uppercase, A-Z0-9./- only, deduped, capped.
 function parseTickers(raw){
+  if (raw === '') return [];
   if (!raw) return null;
   const out = [];
   const seen = new Set();
@@ -2938,8 +2939,8 @@ async function resolveCronWatchlist(env){
   try {
     const raw = await env.NEWSHUB_CACHE.get('wl:current');
     if (raw){ const j = JSON.parse(raw);
-      if (Array.isArray(j) && j.length) saved = j;
-      else if (Array.isArray(j?.tickers) && j.tickers.length) saved = j.tickers; }
+      if (Array.isArray(j)) saved = j;
+      else if (Array.isArray(j?.tickers)) saved = j.tickers; }
   } catch(e){}
   const isCustom = !!saved && wlHash(saved) !== wlHash(WATCHLIST);
   const wl = isCustom ? saved : WATCHLIST;
@@ -5205,11 +5206,10 @@ export default {
     // builds use the exact same list the app requests. Stored at KV 'wl:current'.
     if (url.pathname === '/watchlist'){
       if (req.method === 'POST'){
-        let tickers = [];
-        try { const b = await req.json(); tickers = Array.isArray(b.tickers) ? b.tickers : []; } catch(e){}
-        tickers = tickers.map(t => String(t||'').trim().toUpperCase()).filter(Boolean).slice(0, 80);
-        if (!tickers.length)
-          return new Response(JSON.stringify({ ok:false, error:'no tickers' }), { status:400, headers:{ ...cors(), 'Content-Type':'application/json' } });
+        const body = await req.json().catch(() => null);
+        if (!Array.isArray(body?.tickers))
+          return new Response(JSON.stringify({ ok:false, error:'tickers must be an array' }), { status:400, headers:{ ...cors(), 'Content-Type':'application/json' } });
+        const tickers = body.tickers.map(t => String(t||'').trim().toUpperCase()).filter(Boolean).slice(0, 80);
         await env.NEWSHUB_CACHE.put('wl:current', JSON.stringify(tickers));
         // Warm sector/alias classification for any non-static tickers in the
         // background so the next cron/news build already has them cached.
