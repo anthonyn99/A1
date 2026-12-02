@@ -26,6 +26,7 @@
 import { fail, json } from './http.js';
 import { bodyOf } from './charts.js';
 import { applyBook, overBook, orderValue } from './books.js';
+import { attributePaperFills } from './paper-authors.js';
 
 export const PAPER_HOST = 'https://paper-api.alpaca.markets';
 export const TYPES = ['market', 'limit', 'stop', 'stop_limit', 'trailing_stop'], SIDES = ['buy', 'sell'], TIFS = ['day', 'gtc'], CLASSES = ['simple', 'bracket', 'oco', 'oto'];

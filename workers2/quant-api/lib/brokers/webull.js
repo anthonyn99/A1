@@ -25,6 +25,7 @@ import { bodyOf } from '../charts.js';
 import { checkOrder } from '../paper.js';
 import { applyBook, overBook, orderValue } from '../books.js';
 import { signedHeaders } from './webull-sign.js';
+import { attributePaperFills } from '../paper-authors.js';
 
 export const WEBULL_HOST = 'https://api.sandbox.webull.com';
 export const READ_TTL = 3000;
@@ -227,13 +228,16 @@ export async function activities(env, url, fetchFn = fetch) {
     });
     ({ groups, next } = history);
   } else groups = await historyGroups(env, a, fetchFn);
+  const journal = url.searchParams.get('journal') === '1';
   const fills = [];
   for (const o of ordersOut(groups)) for (const x of [o, ...o.legs]) {
     if (!(x.filled_qty > 0) || !x.broker_id) continue;
-    fills.push({ id: 'wb:' + x.broker_id, at: Date.parse(x.filled_at || x.created_at) || null, order: x.id, symbol: x.symbol, side: x.side, qty: x.filled_qty, price: x.filled_avg_price, type: x.status === 'filled' ? 'fill' : 'partial_fill' });
+    fills.push({ id: 'wb:' + x.broker_id, at: Date.parse(x.filled_at || x.created_at) || null, order: journal ? x.broker_id : x.id,
+      ...(journal ? { client: x.id, combo: o.combo_id } : {}), symbol: x.symbol, side: x.side, qty: x.filled_qty, price: x.filled_avg_price, type: x.status === 'filled' ? 'fill' : 'partial_fill' });
   }
-  return json({ ok: true, paper: true, broker: 'webull', next,
-    fills: fills.sort((p, q) => (q.at || 0) - (p.at || 0)) });
+  fills.sort((p, q) => (q.at || 0) - (p.at || 0));
+  return json({ ok: true, paper: true, broker: 'webull', next, ...(journal ? { attributed: true } : {}),
+    fills: journal ? await attributePaperFills(env.DB, 'webull', fills) : fills });
 }
 
 /* ── writes ───────────────────────────────────────────────────────────────── */

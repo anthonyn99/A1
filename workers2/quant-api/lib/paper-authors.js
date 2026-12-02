@@ -5,7 +5,7 @@ export async function attributePaperFills(db, broker, fills) {
   const keysOf = (f) => [f.order, f.client, f.combo].filter(Boolean);
   const ids = JSON.stringify([...new Set(fills.flatMap(keysOf))]);
   const { results = [] } = await db.prepare(
-    "SELECT id, alpaca_id, who, reason FROM paper_orders WHERE broker = ? AND status != 'refused' AND " +
+    "SELECT id, alpaca_id, who FROM paper_orders WHERE broker = ? AND status != 'refused' AND " +
     "(id IN (SELECT value FROM json_each(?)) OR alpaca_id IN (SELECT value FROM json_each(?))) ORDER BY at"
   ).bind(broker, ids, ids).all();
   const byId = new Map();
