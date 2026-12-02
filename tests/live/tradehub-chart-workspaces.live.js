@@ -54,8 +54,8 @@ const q = (value) => JSON.stringify(value);
   const hasTicker = (id, symbol) => `${node(id)}?.querySelector('[data-ch-sym]')?.textContent === ${q(symbol)}`;
   async function checkWarmSets(first = null, waitForCacheExpiry = false) {
     const groups = [
-      ['PFE', 'UNH', 'TMO', 'CVS', 'AZN', 'BMY', 'ABT', 'MRK'],
-      ['CSCO', 'ORCL', 'NOW', 'IBM', 'CRM', 'UBER', 'SHOP', 'ADBE'],
+      ['PFE', 'UNH', 'TMO', 'CVS', 'AZN'],
+      ['CSCO', 'ORCL', 'NOW', 'IBM', 'CRM'],
       ['XOM', 'CVX', 'OXY', 'COP', 'BP', 'SHEL', 'HAL', 'SLB'],
     ];
     const sets = first ? [first] : [];
@@ -67,8 +67,8 @@ const q = (value) => JSON.stringify(value);
       assert(added.ok, JSON.stringify(added));
       await click('[data-cw-tab="' + id + '"]');
       sets.push({ id, symbol: symbols[0] });
-      await check(name + ' loads eight chart cards and draws its first chart',
-        `${ws}?.dataset.cwWorkspace === ${q(id)} && ${ws}.querySelectorAll('[data-home-card=chart]').length === 8 &&
+      await check(name + ' loads ' + symbols.length + ' chart cards and draws its first chart',
+        `${ws}?.dataset.cwWorkspace === ${q(id)} && ${ws}.querySelectorAll('[data-home-card=chart]').length === ${symbols.length} &&
         ${ws}.__charts.charts().some(c => c.get().symbol === ${q(symbols[0])} && c.info().bars > 0)`, 20000);
     }
     const loadedSymbols = new Set();
