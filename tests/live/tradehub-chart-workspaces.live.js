@@ -62,11 +62,13 @@ const q = (value) => JSON.stringify(value);
     for (const symbols of groups.slice(0, first ? 2 : 3)) {
       const name = 'Warm ' + symbols[0];
       assert((await run('workspaces.create', { name })).ok);
-      await say('Add charts for ' + symbols.join(', ') + ' to this subtab');
-      const id = await js('return window._tbOps.chartWorkspace.current();');
+      const id = await js(`return window._tbOps.chartWorkspace.tabs().find(t => t.name === ${q(name)}).id;`);
+      const added = await run('workspaces.fillCharts', { workspace: name, symbols: symbols.join(','), add: true });
+      assert(added.ok, JSON.stringify(added));
+      await click('[data-cw-tab="' + id + '"]');
       sets.push({ id, symbol: symbols[0] });
       await check(name + ' loads eight chart cards and draws its first chart',
-        `${ws}.querySelectorAll('[data-home-card=chart]').length === 8 &&
+        `${ws}?.dataset.cwWorkspace === ${q(id)} && ${ws}.querySelectorAll('[data-home-card=chart]').length === 8 &&
         ${ws}.__charts.charts().some(c => c.get().symbol === ${q(symbols[0])} && c.info().bars > 0)`, 20000);
     }
     const historyReads = () => market.asked.filter(({ p, q: query }) => {
