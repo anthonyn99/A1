@@ -97,7 +97,7 @@ async function stretch(L, env, names, sym, tf, from, to, adj, now, tried) {
       if (!b) { tried.push({ provider: n, error: 'does not serve ' + tf }); continue; }
       if (!b.length && n !== names[names.length - 1]) { tried.push({ provider: n, error: 'no bars' }); continue; }
       tried.push({ provider: n, answered: b.length });
-      return { bars: b, provider: n, clipped: !!b.clipped };
+      return { bars: b, provider: b.provider || n, clipped: !!b.clipped };
     } catch (e) {
       if (!(e instanceof ProviderError)) throw e;
       tried.push({ provider: n, error: e.message });

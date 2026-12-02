@@ -7,6 +7,8 @@ export const YAHOO_TRACKERS = Object.freeze({
 });
 const DELAY_MINUTES = { VIX: 15, DXY: 30, CLMAIN: 30, BZMAIN: 30, NQMAIN: 10, HGMAIN: 30 };
 const SERIES = { US2Y: 'DGS2', US10Y: 'DGS10' };
+const TREASURY_COLUMN = { US2Y: '2 Yr', US10Y: '10 Yr' };
+const DAY = 86_400_000;
 export const yahooDelay = (s) => (DELAY_MINUTES[s] || 0) * 60_000;
 export const isYield = (s) => Object.hasOwn(SERIES, s);
 export const isTracker = (s) => isYield(s) || Object.hasOwn(YAHOO_TRACKERS, s);
@@ -27,18 +29,49 @@ async function rates(L, syms, from, to) {
   return call(L, 'fred', 'https://fred.stlouisfed.org/graph/fredgraph.csv?' + p, { text: true, timeout: BARS_TIMEOUT });
 }
 
+/** Treasury's official annual CSV supplements a FRED series that has fallen behind. */
+export function readTreasuryCsv(csv, symbol) {
+  const [head, ...rows] = String(csv || '').trim().split(/\r?\n/);
+  const columns = (head || '').split(',').map((x) => x.replace(/^"|"$/g, '').trim().toLowerCase());
+  const col = columns.indexOf(TREASURY_COLUMN[symbol]?.toLowerCase());
+  if (col < 1 || columns[0] !== 'date') return [];
+  return rows.flatMap((row) => {
+    const cells = row.split(','), m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(cells[0]?.replace(/"/g, '').trim() || '');
+    const c = Number(cells[col]);
+    return m && c > 0 && Number.isFinite(c) ? [{ t: nyMidnight(`${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`), o: c, h: c, l: c, c, v: 0, vx: 'none' }] : [];
+  });
+}
+const latest = (bars) => bars.at(-1)?.t || 0;
+const stale = (bars, now) => now - latest(bars) > 2 * DAY;
+const merge = (a, b) => [...new Map([...a, ...b].map((x) => [x.t, x])).values()].sort((x, y) => x.t - y.t);
+async function treasury(L, year) {
+  const url = `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/${year}/all?type=daily_treasury_yield_curve&field_tdr_date_value=${year}&page&_format=csv`;
+  return call(L, 'treasury', url, { text: true, timeout: BARS_TIMEOUT });
+}
+
 export async function yieldQuotes(L, syms, now) {
-  const csv = await rates(L, syms, now - 12 * 86_400_000, now);
+  let csv = '';
+  try { csv = await rates(L, syms, now - 12 * DAY, now); } catch (e) { /* Treasury can answer when FRED cannot. */ }
+  const fred = Object.fromEntries(syms.map((s) => [s, readYieldCsv(csv, s)]));
+  let official = null;
+  if (syms.some((s) => stale(fred[s], now))) try { official = await treasury(L, nyDate(now).slice(0, 4)); } catch (e) { /* Keep the dated FRED read. */ }
   const quotes = {};
   for (const symbol of syms) {
-    const bars = readYieldCsv(csv, symbol), last = bars.at(-1);
+    const fresh = official ? readTreasuryCsv(official, symbol).filter((b) => b.t >= now - 12 * DAY && b.t <= now) : [];
+    const bars = merge(fred[symbol], fresh), last = bars.at(-1);
     if (last) quotes[symbol] = { symbol, price: last.c, prevClose: bars.at(-2)?.c ?? null,
-      t: last.t, heard: now, provider: 'fred', realtime: false, delayMs: 0, daily: true };
+      t: last.t, heard: now, provider: fresh.length && latest(fresh) >= latest(fred[symbol]) ? 'treasury' : 'fred', realtime: false, delayMs: 0, daily: true };
   }
   return quotes;
 }
 
-export async function yieldBars(L, env, sym, tf, from, to) {
+export async function yieldBars(L, env, sym, tf, from, to, _adj, now = Date.now()) {
   if (tf !== '1d') return null;
-  return readYieldCsv(await rates(L, [sym], from, to), sym);
+  let bars = [];
+  try { bars = readYieldCsv(await rates(L, [sym], from, to), sym); } catch (e) { /* Try the official release below. */ }
+  if (to >= now - 7 * DAY && stale(bars, Math.min(now, to))) try {
+    const official = readTreasuryCsv(await treasury(L, nyDate(now).slice(0, 4)), sym).filter((b) => b.t >= from && b.t <= to);
+    if (official.length) { bars = merge(bars, official); bars.provider = 'fred+treasury'; }
+  } catch (e) { /* Older FRED bars are still useful, and their dates stay visible. */ }
+  return bars;
 }
