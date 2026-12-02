@@ -282,9 +282,9 @@ async function census(c) {
     const step = async (k) => js(`
       var q=function(s){return document.querySelector(s);}, k=${k};
       var rows=[].slice.call(document.querySelectorAll('[data-ch-rail] > *')); if(rows.length) rows[k % rows.length].click();
-      var tf=q('[data-ch-tf]'); if(tf){ tf.value=['5m','15m','1h','4h','1d','5m'][k%6]; tf.dispatchEvent(new Event('change',{bubbles:true})); }
+      var tf=q('[data-ch-tf="'+['5m','15m','1h','4h','1d','5m'][k%6]+'"]'); if(tf) tf.click();
       var ty=q('[data-ch-type]'); if(ty){ ty.value=ty.options[k % ty.options.length].value; ty.dispatchEvent(new Event('change',{bubbles:true})); }
-      var r=document.querySelectorAll('[data-ch-range]'); if(r.length) r[k % r.length].click();
+      var r=q('[data-ch-range]'); if(r){ r.value=r.options[k % r.options.length].value; r.dispatchEvent(new Event('change',{bubbles:true})); }
       q('[data-ch-ind]').click();
       var boxes=[].slice.call(document.querySelectorAll('[data-ch-kind]')); if(boxes.length){ boxes[k % boxes.length].click(); } 1`);
     // Each round puts the indicator back as it was (the menu rebuilds its rows on a tick), so the chart

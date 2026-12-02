@@ -144,10 +144,10 @@ const DOSSIER = {
 
   console.log('\nChart presets');
   await js(`document.querySelector('[data-tkp] [data-ch-preset="weekly"]').click(); return 1;`);
-  ok('"Weekly": weekly bars with the 40- and 200-week averages', await until(`document.querySelector('[data-tkp] [data-ch-tf]').value === '1w' && document.querySelector('[data-tkp] [data-ch-preset="weekly"]').classList.contains('is-on')`, 5000)
+  ok('"Weekly": weekly bars with the 40- and 200-week averages', await until(`document.querySelector('[data-tkp] [data-ch-tf].is-on')?.dataset.chTf === '1w' && document.querySelector('[data-tkp] [data-ch-preset="weekly"]').classList.contains('is-on')`, 5000)
     && /wsma:40, wsma:200/.test(await js(`return document.querySelector('[data-tkp] [data-ch-ind]').title;`)));
   await js(`document.querySelector('[data-tkp] [data-ch-preset="monthly"]').click(); return 1;`);
-  ok('"Monthly": monthly bars, the same averages', await until(`document.querySelector('[data-tkp] [data-ch-tf]').value === '1mo' && document.querySelector('[data-tkp] [data-ch-preset="monthly"]').classList.contains('is-on')`, 5000));
+  ok('"Monthly": monthly bars, the same averages', await until(`document.querySelector('[data-tkp] [data-ch-tf].is-on')?.dataset.chTf === '1mo' && document.querySelector('[data-tkp] [data-ch-preset="monthly"]').classList.contains('is-on')`, 5000));
   await js(`document.querySelector('[data-tkp-close]').click(); return 1;`);
   ok('the Dossier button is on the ticker panel from anywhere (the board\'s signal)', await (async () => { await js(`document.querySelector('[data-iv-open="MSFT"]').click(); return 1;`); const r = await until(`document.querySelector('[data-tkp-dossier]')`, 5000); await js(`document.querySelector('[data-tkp-close]').click(); return 1;`); return r; })());
 

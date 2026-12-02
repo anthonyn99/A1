@@ -102,7 +102,7 @@ const WB = [
   await pickRail('wb:14');
   ok('Trackers retains all nine symbols in Webull app order', (await rail()) === 'US2Y,US10Y,CLMAIN,BZMAIN,VIX,DXY,SOXX,NQMAIN,HGMAIN', await rail());
   await js(`var c=document.querySelector('[data-charts]').__charts.active(); c.set({type:'candles',volume:true}); document.querySelector('[data-ch-rail] [data-sym="US2Y"]').click(); 1`);
-  ok('Treasury yield opens a daily chart, with intraday choices disabled', await until(`document.querySelector('[data-charts]').__charts.active().get().symbol==='US2Y' && document.querySelector('[data-ch-tf]').value==='1d' && document.querySelector('[data-ch-tf] option[value="5m"]').disabled`));
+  ok('Treasury yield opens a daily chart, with intraday choices disabled', await until(`document.querySelector('[data-charts]').__charts.active().get().symbol==='US2Y' && document.querySelector('[data-ch-tf].is-on')?.dataset.chTf==='1d' && document.querySelector('[data-ch-tf="5m"]').disabled`));
   ok('yields default to a line with candle types unavailable', await until(`document.querySelector('[data-charts]').__charts.active().get().type==='line' && !document.querySelector('[data-charts]').__charts.active().get().volume && document.querySelector('[data-ch-type] option[value="candles"]').disabled`));
   await js(`document.querySelector('[data-ch-rail] [data-sym="US10Y"]').click(); 1`);
   ok('the second Treasury yield also uses a line', await until(`document.querySelector('[data-charts]').__charts.active().get().symbol==='US10Y' && document.querySelector('[data-charts]').__charts.active().get().type==='line'`));

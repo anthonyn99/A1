@@ -46,8 +46,8 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
     ok(`${name}: the touch layout is on`, await until(`document.querySelector('[data-charts]').hasAttribute('data-touch') && document.querySelector('.ch-tools[data-touch]') && ${CH}.touch()`, 10000));
     ok(`${name}: the ticker, price and move sit in the tool row, on ONE line`, await js(`var hd=document.querySelector('.ch-tools .ch-main-row .ch-head'); if (!hd) return false; var r=hd.getBoundingClientRect(); return r.height <= 40 && /\\d/.test(hd.querySelector('[data-ch-px]').textContent);`),
       await js(`var hd=document.querySelector('.ch-head'); return hd ? hd.parentNode.className + ' h=' + hd.getBoundingClientRect().height : 'no head';`));
-    ok(`${name}: every range and the interval are at the bottom, under the chart`, await js(`var b=document.querySelector('[data-ch-bottom]'), s=document.querySelector('[data-ch-main] .ch-stage').getBoundingClientRect(); return !!b && !b.hidden && b.querySelectorAll('[data-ch-range]').length === 9 && !!b.querySelector('[data-ch-tf]') && b.getBoundingClientRect().top >= s.bottom - 1 && !document.querySelector('.ch-main-row [data-ch-range]');`));
-    ok(`${name}: the picked range is a filled pill`, await js(`var on=document.querySelector('[data-ch-bottom] [data-ch-range].is-on'); return !!on && getComputedStyle(on).backgroundColor !== 'rgba(0, 0, 0, 0)';`));
+    ok(`${name}: every interval and the range are at the bottom, under the chart`, await js(`var b=document.querySelector('[data-ch-bottom]'), s=document.querySelector('[data-ch-main] .ch-stage').getBoundingClientRect(); return !!b && !b.hidden && b.querySelectorAll('[data-ch-tf]').length === 9 && !!b.querySelector('[data-ch-range]') && b.getBoundingClientRect().top >= s.bottom - 1 && !document.querySelector('.ch-main-row [data-ch-tf]');`));
+    ok(`${name}: the picked interval is a filled pill`, await js(`var on=document.querySelector('[data-ch-bottom] [data-ch-tf].is-on'); return !!on && getComputedStyle(on).backgroundColor !== 'rgba(0, 0, 0, 0)';`));
     ok(`${name}: the indicators as one line ("Volume, …")`, await js(`var l=document.querySelector('[data-ch-indline]'); return !!l && !l.hidden && /^Volume/.test(l.innerText) && l.getBoundingClientRect().height <= 40;`), await js(`var l=document.querySelector('[data-ch-indline]'); return l ? l.innerText : 'none';`));
     ok(`${name}: the chart is edge to edge (no padding in its card)`, await js(`var b=document.querySelector('.lay-card[data-card="chart"] .lay-body'); return parseFloat(getComputedStyle(b).paddingLeft) === 0 && parseFloat(getComputedStyle(b).paddingRight) === 0;`));
     ok(`${name}: a narrow price axis, volume inside the price pane, RSI in a short pane of its own`, await until(`${CH}.chart().priceScale('right').width() < 70 && ${CH}.chart().panes().length === 2`, 8000),
@@ -73,8 +73,8 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   ok('phone: a tap on the line opens the indicators (add, remove, lengths)', await until(`!document.querySelector('[data-ch-indmenu]').hidden && document.querySelectorAll('[data-ch-indmenu] [data-ch-kind]').length >= 8`, 3000));
   await js(`document.querySelector('[data-ch-indline]').click(); 1`);
   ok('phone: a second tap closes it', await until(`document.querySelector('[data-ch-indmenu]').hidden`, 3000));
-  await js(`document.querySelector('[data-ch-bottom] [data-ch-range="1M"]').click(); 1`);
-  ok('phone: a range pill at the bottom changes the range (the interval stays)', await until(`${CH}.get().range === '1M'`, 5000) && (await opts()).tf === '5m', JSON.stringify(await opts()));
+  await js(`var s=document.querySelector('[data-ch-bottom] [data-ch-range]'); s.value='1M'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
+  ok('phone: the range menu at the bottom changes the range (the interval stays)', await until(`${CH}.get().range === '1M'`, 5000) && (await opts()).tf === '5m', JSON.stringify(await opts()));
 
   console.log('\n2. Gestures (real touch events)');
   await js(`${CH}.fit(); 1`); await still();
@@ -121,7 +121,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   await layoutChecks('tablet');
   await c.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await size(DESK_W, 900); await sleep(1500);
-  ok('desktop: exactly as before (ranges and interval back in the top row, no bottom bar, no indicators line)', await until(`!document.querySelector('[data-charts]').hasAttribute('data-touch') && document.querySelectorAll('.ch-main-row [data-ch-range]').length === 9 && document.querySelector('.ch-main-row [data-ch-tf]') && document.querySelector('[data-ch-bottom]').hidden && document.querySelector('[data-ch-indline]').hidden`, 8000));
+  ok('desktop: exactly as before (ranges and interval back in the top row, no bottom bar, no indicators line)', await until(`!document.querySelector('[data-charts]').hasAttribute('data-touch') && document.querySelectorAll('.ch-main-row [data-ch-tf]').length === 9 && document.querySelector('.ch-main-row [data-ch-range]') && document.querySelector('[data-ch-bottom]').hidden && document.querySelector('[data-ch-indline]').hidden`, 8000));
   ok('desktop: the header back over the chart, volume in its own pane, the wide price axis', await until(`!${CH}.touch() && document.querySelector('[data-ch-main] .ch > .ch-head') && ${CH}.chart().panes().length === 3 && ${CH}.chart().priceScale('right').width() >= 78`, 8000),
     await js(`return ${CH}.chart().panes().length + ' / ' + ${CH}.chart().priceScale('right').width();`));
   ok('desktop: lower panes named top left (B4, ask 27), no RSI band (touch only)', await js(`return !!document.querySelector('[data-ch-panelbl]');`));
@@ -129,7 +129,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   await size(390, 844); await sleep(1200);
   await tab('market'); await sleep(800);
   await js(`window._tbOps.market.open('NVDA'); 1`);
-  ok('the ticker panel on a phone: its chart takes the touch layout too', await until(`(function(){ var w=document.querySelector('.tkp-chartwrap'); if (!w) return false; var b=w.querySelector('[data-ch-bottom]'); return b && !b.hidden && b.querySelectorAll('[data-ch-range]').length === 9 && !w.querySelector('[data-ch-indline]').hidden; })()`, 15000),
+  ok('the ticker panel on a phone: its chart takes the touch layout too', await until(`(function(){ var w=document.querySelector('.tkp-chartwrap'); if (!w) return false; var b=w.querySelector('[data-ch-bottom]'); return b && !b.hidden && b.querySelectorAll('[data-ch-tf]').length === 9 && !w.querySelector('[data-ch-indline]').hidden; })()`, 15000),
     await js(`var w=document.querySelector('.tkp-chartwrap'); return w ? w.innerHTML.slice(0, 200) : 'no panel';`));
 
   ok('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));

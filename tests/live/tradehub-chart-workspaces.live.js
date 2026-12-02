@@ -160,7 +160,7 @@ const q = (value) => JSON.stringify(value);
       await check('Typing changes the first chart', hasTicker(a, 'AMD'));
       const view = await run('workspaces.chartView', { card: a, workspace: 'Intraday', tf: '15m' });
       assert(view.ok, JSON.stringify(view));
-      await check('A chart keeps its own interval', `${node(a)}?.querySelector('[data-ch-tf]')?.value === '15m'`);
+      await check('A chart keeps its own interval', `${node(a)}?.querySelector('[data-ch-tf].is-on')?.dataset.chTf === '15m'`);
       await check('An ungrouped chart shows a plain grey ball, no icon', `(() => {
         const el = ${node(a)}.querySelector('[data-cw-link]'), dot = el.querySelector('.cw-dot');
         return !el.textContent && !el.querySelector('svg') && dot.offsetWidth > 0 && getComputedStyle(dot).backgroundColor === 'rgb(118, 118, 126)';
@@ -239,7 +239,7 @@ const q = (value) => JSON.stringify(value);
         await check('The chart grid shares one Alpaca connection in this window', "__ws.state.sockets.filter(s => s.alpaca && s.readyState === 1).length === 1");
         await check('Compact cards show a single ticker header and separate OHLC row', `
           (() => { const card = ${node(twelve[0])}, stage = card.querySelector('.ch-stage').getBoundingClientRect();
-          const metrics = card.querySelector('.cw-chart-metrics .ch-read').getBoundingClientRect(), range = card.querySelector('[data-cw-range]');
+          const metrics = card.querySelector('.cw-chart-metrics .ch-read').getBoundingClientRect(), range = card.querySelector('[data-cw-tf]');
           return card.querySelector('.ch-bottom [data-ch-ind]') && !!card.querySelector('.cw-chart-caption [data-ch-sym]') && metrics.bottom <= stage.top + 1 &&
             stage.height >= card.clientHeight * .60 && range.offsetParent && !card.querySelector('.ch-bottom .ch-seg').offsetParent; })()`);
         await shot('workspaces-twelve');

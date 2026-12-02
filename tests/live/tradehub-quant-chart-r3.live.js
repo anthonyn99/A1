@@ -50,7 +50,7 @@ const sat = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16), r = (n >
   const stage = async () => JSON.parse(await js(`var b=document.querySelector('[data-ch-main] .ch-stage').getBoundingClientRect(); return JSON.stringify({l:b.left,t:b.top,w:b.width,h:b.height});`));
   const ready = async () => until(`document.querySelector('[data-charts]') && ${TAB} && ${CH} && ${CH}.info().bars > 0 && document.querySelector('[data-ch-main] [data-ch-note]').hidden`, 20000);
   const settled = async () => { await sleep(300); return until(`${CH}.info().bars > 0 && document.querySelector('[data-ch-main] [data-ch-note]').hidden`, 10000); };
-  const pickTf = (v) => js(`var s=document.querySelector('[data-ch-tf]'); s.value=${JSON.stringify(v)}; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
+  const pickTf = (v) => js(`document.querySelector('[data-ch-tf="' + ${JSON.stringify(v)} + '"]').click(); 1`);
   const wheel = async (n, dy, dx = 0) => { const s = await stage(); const x = s.l + s.w * 0.5, y = s.t + s.h * 0.4; for (let i = 0; i < n; i++) { await c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: dx, deltaY: dy }); await sleep(12); } await sleep(400); };
   // The chart's own bars only (the rail reads each ticker's daily bars for its rows and levels).
   // (and the levels' daily bars), so daily requests are not counted: a coarser step from 5 minutes is 15 first.
@@ -71,7 +71,7 @@ const sat = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16), r = (n >
   I = await info();
   ok('zooming out far at the data\'s edge keeps 5 minutes', I.tf === '5m' && I.range === '5D', I.tf + ' ' + I.range);
   ok('...and asks for no bars at another interval', otherTf('5m').length === 0, otherTf('5m').join(' | '));
-  ok('...the toolbar still says 5m', await js(`return document.querySelector('[data-ch-tf]').value === '5m';`));
+  ok('...the toolbar still says 5m', await js(`return document.querySelector('[data-ch-tf].is-on')?.dataset.chTf === '5m';`));
   { const s = await stage(), y = s.t + s.h * 0.4;
     for (let k = 0; k < 4; k++) {
       const x0 = s.l + s.w * 0.15;
@@ -86,14 +86,14 @@ const sat = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16), r = (n >
   I = await info();
   ok('wide drag-pans and a sideways wheel keep the interval and the range', I.tf === '5m' && I.range === '5D' && otherTf('5m').length === 0, I.tf + ' ' + I.range + ' ' + otherTf('5m').join(' | '));
   const ind0 = await js(`return JSON.stringify(${CH}.get().indicators);`);
-  await js(`document.querySelector('[data-ch-range="1M"]').click(); 1`); await settled();
+  await js(`var s=document.querySelector('[data-ch-range]'); s.value='1M'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`); await settled();
   I = await info();
   ok('a range click keeps the interval (1M stays at 5 minutes)', I.range === '1M' && I.tf === '5m', I.range + ' ' + I.tf);
-  await js(`document.querySelector('[data-ch-range="1Y"]').click(); 1`); await settled();
+  await js(`var s=document.querySelector('[data-ch-range]'); s.value='1Y'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`); await settled();
   I = await info();
   ok('...1Y too (the newest bars a load can hold; panning left loads more)', I.range === '1Y' && I.tf === '5m' && I.bars > 300, I.range + ' ' + I.tf + ' ' + I.bars);
   await pickTf('1h'); await settled();
-  await js(`document.querySelector('[data-ch-range="5D"]').click(); 1`); await settled();
+  await js(`var s=document.querySelector('[data-ch-range]'); s.value='5D'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`); await settled();
   I = await info();
   ok('an interval pick keeps the range; the next range click keeps 1 hour', I.range === '5D' && I.tf === '1h', I.range + ' ' + I.tf);
   await pickTf('1d'); await settled();
@@ -101,7 +101,7 @@ const sat = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16), r = (n >
   await js(`document.querySelector('[data-ch-preset="weekly"]').click(); 1`); await settled();
   I = await info();
   ok('the Weekly preset sets what it says (5Y, weekly bars)', I.range === '5Y' && I.tf === '1w');
-  await js(`document.querySelector('[data-ch-range="5D"]').click(); 1`); await settled();
+  await js(`var s=document.querySelector('[data-ch-range]'); s.value='5D'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`); await settled();
   await pickTf('5m'); await settled();
   await js(`${CH}.set({indicators: ${ind0}}); 1`); await settled();   // B4: an indicator may load its warm-up bars first
   I = await info();
