@@ -59,5 +59,7 @@ const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle
       assert.equal(api.state.watchlist.join(), 'QQQ,AAPL', 'Worker receives edits while Market is closed');
       console.log(w + ' px: Journal isolation, import, Display Mode and watchlist sync passed');
     }
-  } finally { await c.close(); }
-})().catch((e) => { console.error(e); process.exitCode = 1; });
+  } finally {
+    try { await c.send('Page.navigate', { url: 'about:blank' }); } finally { c.ws.close(); }
+  }
+})().catch((e) => { console.error(e); process.exit(1); });
