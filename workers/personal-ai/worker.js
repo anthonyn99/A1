@@ -4848,9 +4848,9 @@ async function handleIgPosts(body, env) {
   return json({ ok: true, cid, posts, out, miss });
 }
 
-// Playbook Content has its own collection list in Everwell's per-field settings
-// document. The 6 AM Mountain cron reads Instagram once for every linked
-// collection, then patches only this field. An unchanged check writes nothing.
+// Playbook Content has its own Firestore document. The 6 AM Mountain cron
+// reads Instagram once for every linked collection and patches only that list.
+// An unchanged check writes nothing.
 export function igMorningMerge(list, seen, at) {
   let changed = false;
   const next = (Array.isArray(list) ? list : []).map((it) => {
@@ -4883,11 +4883,12 @@ async function runTradeHubContentCron(env, at = Date.now()) {
     const s = await env.TOKEN_CACHE.get(IG_SESS_KEY, 'json');
     if (!s?.sid) return;
     const token = await getGoogleAccessToken(env);
-    const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/dashboards/everwell_tony`;
+    const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/dashboards/tradehub_content`;
     const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    if (r.status === 404) return;
     if (!r.ok) throw new Error('settings read ' + r.status);
     const doc = await r.json();
-    const list = fsDecode(doc.fields?.tradehubContent);
+    const list = fsDecode(doc.fields?.items);
     if (!Array.isArray(list) || !list.some((it) => /^(\d{5,25}|all)$/.test(String(it?.igc?.cid || '')))) return;
     const seen = [], codes = new Set();
     let cursor = '';
@@ -4904,10 +4905,10 @@ async function runTradeHubContentCron(env, at = Date.now()) {
     const out = igMorningMerge(list, seen, at);
     if (!out.changed) return;
     const patch = new URL(url);
-    patch.searchParams.set('updateMask.fieldPaths', 'tradehubContent');
+    patch.searchParams.set('updateMask.fieldPaths', 'items');
     patch.searchParams.append('updateMask.fieldPaths', 'savedAt');
     if (doc.updateTime) patch.searchParams.set('currentDocument.updateTime', doc.updateTime);
-    const wr = await fetch(patch, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { tradehubContent: fsEncode(out.next), savedAt: fsEncode(Date.now()) } }) });
+    const wr = await fetch(patch, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { items: fsEncode(out.next), savedAt: fsEncode(Date.now()) } }) });
     if (!wr.ok) throw new Error('settings patch ' + wr.status);
   } catch (e) { console.warn('[tradehub-content] 6 AM sync', e?.message || e); }
 }
@@ -4922,7 +4923,7 @@ export default {
       return json({
         ok: true,
         service: 'personal-ai',
-        version: 53, // bump when verifying a deploy went live
+        version: 54, // bump when verifying a deploy went live
         features: ['list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'watch', 'watch-ingest', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
         quoteModels: { orca: QUOTE_ORCA_MODELS, gemini: QUOTE_GEMINI_MODELS },
         fuelModels: { orcaVision: FUEL_ORCA_VISION, orca: FUEL_ORCA_TEXT, gemini: FUEL_GEMINI_MODELS },
