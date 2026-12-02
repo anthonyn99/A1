@@ -121,7 +121,7 @@ const NDX = { id: 'ndx', name: 'Nasdaq 100', bench: 'QQQ', n: 101, have: 101,
   await boot({ keep: true }); await tab('market'); await until(`document.querySelector('[data-mk-universe]')`, 15000);
   await pick('semis');
   ok('Semis shows a broad rally and keeps its separate regime score', await until(`document.querySelector('[data-mk-session="Broad rally"]') && document.querySelector('[data-mk-regime="Choppy"]')`, 8000)
-    && /Session so far/.test(await text('[data-mk-session]')) && /SOXX\s+\+5\.22%/.test(await text('[data-mk-session]')) && /22 up · 3 down/.test(await text('[data-mk-session]')), await text('[data-mk-session]'));
+    && /Nov 12 so far/.test(await text('[data-mk-session]')) && /SOXX vs prior close \+5\.22%/.test(await text('[data-mk-session]')) && /22 up · 3 down/.test(await text('[data-mk-session]')), await text('[data-mk-session]'));
   ok('strength, volume and stock streaks follow Semis', await js(`return [
     document.querySelector('[data-mk-strength-of="semis"]'), document.querySelector('[data-mk-strength] tr[data-sym="ASML"]'),
     document.querySelector('[data-mk-volume-of="semis"]'), document.querySelector('[data-mk-volume] [data-sym="ASML"]'),
