@@ -7,7 +7,7 @@
 //   GET    /trade/webull/account[?account=]   { account, accounts, kill }   (default: Individual Margin)
 //   GET    /trade/webull/positions             { positions }
 //   GET    /trade/webull/orders?status=open|closed|all
-//   GET    /trade/webull/activities            { fills }   (filled orders of the last 7 days)
+//   GET    /trade/webull/activities[?start=&cursor=]  { fills, next }  (default: last 7 days)
 //   POST   /trade/webull/orders                { order, who, reason? }   (Alpaca-shaped order in, Webull body out)
 //   PATCH  /trade/webull/orders/:id            { qty?, limit_price?, stop_price?, trail?, who }
 //   DELETE /trade/webull/orders/:id            cancel one (id = the client order id)
@@ -198,20 +198,40 @@ export async function orders(env, url, fetchFn = fetch) {
   return json({ ok: true, paper: true, broker: 'webull', orders: list });
 }
 export async function activities(env, url, fetchFn = fetch) {
-  const a = await pick(env, url, fetchFn);
   const cursor = url.searchParams.get('cursor') || '';
   const start = url.searchParams.get('start') || '';
-  if (cursor.length > 2048 || (start && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(start))) throw fail(400, 'Invalid history parameters');
-  const body = start || cursor ? await cached('journal:' + a.account_id + ':' + start + ':' + cursor, async () =>
-    must(await wb(env, 'GET', '/trading/orders/historical-orders/list', { query: { account_id: a.account_id,
-      ...(start ? { start_time: start } : {}), ...(cursor ? { pagination_key: cursor } : {}) } }, fetchFn), 'the order history')) : null;
-  const groups = body ? listOf(body) : await historyGroups(env, a, fetchFn);
+  const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+  const now = Date.now();
+  let end = new Date(now).toISOString(), page = cursor;
+  // Webull requires both bounds when a date range is specified. Keep the
+  // end bound in the continuation so a page uses exactly the original range.
+  if (cursor.startsWith('[')) {
+    try { [end, page] = JSON.parse(cursor); }
+    catch { throw fail(400, 'Invalid history cursor'); }
+    if (!start || typeof end !== 'string' || !iso.test(end) || !(Date.parse(end) <= now) ||
+        typeof page !== 'string' || !page) throw fail(400, 'Invalid history cursor');
+  }
+  if (page.length > 2048 || (start && (!iso.test(start) || !(Date.parse(start) < Date.parse(end))))) {
+    throw fail(400, 'Invalid history parameters');
+  }
+  const a = await pick(env, url, fetchFn);
+  let groups, next = null;
+  if (start || page) {
+    const history = await cached('journal:' + JSON.stringify([a.account_id, start, cursor]), async () => {
+      const query = { account_id: a.account_id, ...(start ? { start_time: start, end_time: end } : {}),
+        ...(page ? { pagination_key: page } : {}) };
+      const result = must(await wb(env, 'GET', '/trading/orders/historical-orders/list', { query }, fetchFn), 'the order history');
+      return { groups: listOf(result), next: result?.pagination_key
+        ? (start ? JSON.stringify([end, result.pagination_key]) : result.pagination_key) : null };
+    });
+    ({ groups, next } = history);
+  } else groups = await historyGroups(env, a, fetchFn);
   const fills = [];
   for (const o of ordersOut(groups)) for (const x of [o, ...o.legs]) {
     if (!(x.filled_qty > 0) || !x.broker_id) continue;
     fills.push({ id: 'wb:' + x.broker_id, at: Date.parse(x.filled_at || x.created_at) || null, order: x.id, symbol: x.symbol, side: x.side, qty: x.filled_qty, price: x.filled_avg_price, type: x.status === 'filled' ? 'fill' : 'partial_fill' });
   }
-  return json({ ok: true, paper: true, broker: 'webull', next: body?.pagination_key || null,
+  return json({ ok: true, paper: true, broker: 'webull', next,
     fills: fills.sort((p, q) => (q.at || 0) - (p.at || 0)) });
 }
 
