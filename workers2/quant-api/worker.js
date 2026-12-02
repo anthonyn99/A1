@@ -69,7 +69,7 @@ import { CAPS, Ledger, day, readLatency, median } from './lib/ledger.js';
 import { getQuotes, getBars, parseSymbols } from './lib/data.js';
 import { getSplits } from './lib/splits.js';
 import { debriefSearch } from './lib/debrief-search.js';
-import { isTracker } from './providers/trackers.js';
+import { isTracker, isYield } from './providers/trackers.js';
 import { TFS, INTRADAY } from './lib/bars.js';
 import { marketHours, nyMonthStart, nyMidnight } from './lib/time.js';
 import * as alpaca from './providers/alpaca.js';

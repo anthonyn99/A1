@@ -45,10 +45,11 @@ test('Treasury fills a FRED yield chart and quote that stopped on Nov 27', async
   const { getQuotes, getBars } = await load('lib/data.js');
   const at = Date.parse('2026-12-02T15:00:00Z');
   const old = 'observation_date,DGS2,DGS10\n2026-11-25,4.61,4.91\n2026-11-27,4.69,4.93';
-  const official = 'Date,1 Mo,2 Yr,10 Yr\n11/27/2026,4.30,4.69,4.93\n11/30/2026,4.31,4.74,4.98\n12/01/2026,4.30,4.84,5.06';
+  const official = 'Date,"1 Mo","2 Yr","10 Yr"\n12/01/2026,4.30,4.84,5.06\n11/30/2026,4.31,4.74,4.98\n11/27/2026,4.30,4.69,4.93';
   const called = [];
   t.mock.method(globalThis, 'fetch', async (raw) => {
     const u = new URL(raw); called.push(u.hostname);
+    if (u.hostname === 'home.treasury.gov') assert.equal(u.pathname, '/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-2026.csv');
     return new Response(u.hostname === 'home.treasury.gov' ? official : old);
   });
   const q = await getQuotes(ledger(), {}, ['US2Y', 'US10Y'], at);
