@@ -1,5 +1,5 @@
 // Free feeds for the non-equity instruments in Webull's Trackers list.
-import { call, BARS_TIMEOUT } from '../lib/net.js';
+import { call, noteBad, BARS_TIMEOUT } from '../lib/net.js';
 import { nyDate, nyMidnight } from '../lib/time.js';
 
 export const YAHOO_TRACKERS = Object.freeze({
@@ -29,7 +29,7 @@ async function rates(L, syms, from, to) {
   return call(L, 'fred', 'https://fred.stlouisfed.org/graph/fredgraph.csv?' + p, { text: true, timeout: BARS_TIMEOUT });
 }
 
-/** Treasury's official annual CSV is the primary daily source. */
+/** Read Treasury's official daily yield CSV, which arrives independently of FRED. */
 export function readTreasuryCsv(csv, symbol) {
   const [head, ...rows] = String(csv || '').trim().split(/\r?\n/);
   const columns = (head || '').replace(/^\uFEFF/, '').split(',').map((x) => x.replace(/^"|"$/g, '').trim().toLowerCase());
@@ -46,7 +46,11 @@ const stale = (bars, now) => now - latest(bars) > 2 * DAY;
 const merge = (a, b) => [...new Map([...a, ...b].map((x) => [x.t, x])).values()].sort((x, y) => x.t - y.t);
 async function treasury(L, year) {
   const url = `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-${year}.csv`;
-  try { return await call(L, 'treasury', url, { text: true, timeout: BARS_TIMEOUT }); }
+  try {
+    const csv = await call(L, 'treasury', url, { text: true, timeout: BARS_TIMEOUT });
+    if (!readTreasuryCsv(csv, 'US2Y').length) throw noteBad(L, 'treasury', 'CSV has no 2-year rates');
+    return csv;
+  }
   catch (e) {
     // Treasury's current-month file is published separately from the annual archive.
     const month = 'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/current-month/par-yield-curve/csv/current-month.csv';
