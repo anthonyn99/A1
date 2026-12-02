@@ -190,8 +190,10 @@ const worker = {
     await until(`(function(){var f=document.querySelector('.tb-pb-content iframe'); return f&&f.contentDocument&&f.contentDocument.getElementById('mind-media')&&f.contentDocument.querySelector('[data-iglink]');})()`, 20000);
     ok('Content uses its own Everwell media board at ' + w + ' px', await js(`var f=document.querySelector('.tb-pb-content iframe'),d=f&&f.contentDocument; return !!(d&&d.documentElement.classList.contains('ew-content-embed')&&d.querySelector('[data-iglink]')&&!d.querySelector('#mind-quote').getBoundingClientRect().height&&!d.querySelector('#ew-pane-mindset .ew-hero').getBoundingClientRect().height);`));
     if (w === 1280) {
-      await js(`var f=document.querySelector('.tb-pb-content iframe'),v=f.contentWindow; v.dispatchEvent(new v.CustomEvent('ew-settings-remote',{detail:{mindsetMedia:[{id:'mind-only',title:'Mindset only',url:'https://www.instagram.com/tony/saved/mind/179123456789/'}],tradehubContent:[{id:'trade-only',title:'TradeHub only',url:'https://www.instagram.com/tony/saved/trades/179987654321/'}]}})); 1`);
+      await js(`var f=document.querySelector('.tb-pb-content iframe'),v=f.contentWindow; v.EWSettings.set('tradehubContent',[{id:'trade-only',title:'TradeHub only',url:'https://www.instagram.com/tony/saved/trades/179987654321/'}]); v.dispatchEvent(new v.CustomEvent('ew-settings-remote',{detail:{mindsetMedia:[{id:'mind-only',title:'Mindset only',url:'https://www.instagram.com/tony/saved/mind/179123456789/'}]}})); 1`);
       ok('a different Playbook collection stays separate from Mindset', await js(`var t=document.querySelector('.tb-pb-content iframe').contentDocument.getElementById('mind-media').innerText; return t.includes('TradeHub only')&&!t.includes('Mindset only');`));
+      await sleep(900);
+      ok('Playbook collections save in their own document', await js(`var f=document.querySelector('.tb-pb-content iframe'),d=f.contentWindow.__fakeFs&&f.contentWindow.__fakeFs.docs['dashboards/tradehub_content']; return !!(d&&d.items&&d.items[0]&&d.items[0].title==='TradeHub only');`));
     }
     ok('Content fits the Playbook pane at ' + w + ' px', await js(`var f=document.querySelector('.tb-pb-content iframe'),r=f.getBoundingClientRect(); return r.width>200&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;`));
     if (w === 1280 || w === 390) {
