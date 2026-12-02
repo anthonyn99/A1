@@ -42,7 +42,7 @@ function realD1(skip = []) {
     const GROUP = (cid, status, tif = 'GTC', lp = '50.00') => ({ client_order_id: cid, combo_type: 'NORMAL', combo_order_id: 'OID' + cid, orders: [{ symbol: 'AAPL', side: 'BUY', status, fees: [], commission: {}, client_order_id: cid, order_type: 'LIMIT', instrument_type: 'EQUITY', order_id: 'OID' + cid, support_trading_session: 'CORE', entrust_type: 'QTY', total_quantity: '1', filled_quantity: '0', place_time_at: '2026-11-21T22:44:54.339Z', time_in_force: tif, limit_price: lp }] });
     const mkEnv = () => ({ DB: realD1(), WEBULL_PAPER_KEY: 'K', WEBULL_PAPER_SECRET: 'S' });
     const calls = [];
-    let open = [], positionsRaw = [], placeReply = { status: 200, body: { client_order_id: 'x', order_id: 'OIDx' } };
+    let open = [], positionsRaw = [], historyEnd = null, placeReply = { status: 200, body: { client_order_id: 'x', order_id: 'OIDx' } };
     const fake = async (u, init) => {
       const url = new URL(u); calls.push({ m: init.method, p: url.pathname, q: Object.fromEntries(url.searchParams), h: init.headers, b: init.body ? JSON.parse(init.body) : null });
       const R = (b, s = 200) => new Response(JSON.stringify(b), { status: s });
@@ -51,7 +51,16 @@ function realD1(skip = []) {
       if (url.pathname === '/openapi/assets/balance') return R(BAL);
       if (url.pathname === '/openapi/assets/positions') return R(positionsRaw);
       if (url.pathname === '/trading/orders/open-orders/list') return R({ data: open });
-      if (url.pathname === '/trading/orders/historical-orders/list') return R({ data: [GROUP('h1', 'CANCELLED'), { ...GROUP('h2', 'FILLED', 'DAY'), orders: [{ ...GROUP('h2', 'FILLED').orders[0], filled_quantity: '1', filled_price: '49.90', filled_time_at: '2026-11-20T15:00:00.000Z' }] }] });
+      if (url.pathname === '/trading/orders/historical-orders/list') {
+        const start = url.searchParams.get('start_time'), end = url.searchParams.get('end_time'), key = url.searchParams.get('pagination_key');
+        if (start && (!end || !(Date.parse(start) < Date.parse(end)))) return R({ message: 'Parameter error, invalid start_time,end_time, value: ' + start + ',' + end }, 417);
+        if (key && (key !== 'next+page=' || end !== historyEnd)) return R({ message: 'Invalid continuation range' }, 417);
+        if (start && !key) {
+          historyEnd = end;
+          return R({ data: [GROUP('h1', 'CANCELLED')], pagination_key: 'next+page=' });
+        }
+        return R({ data: [GROUP('h1', 'CANCELLED'), { ...GROUP('h2', 'FILLED', 'DAY'), orders: [{ ...GROUP('h2', 'FILLED').orders[0], filled_quantity: '1', filled_price: '49.90', filled_time_at: '2026-11-20T15:00:00.000Z' }] }] });
+      }
       if (url.pathname === '/trading/orders/get') return R(GROUP(url.searchParams.get('client_order_id'), 'SUBMITTED'));
       if (url.pathname === '/trading/orders/place') return R(placeReply.body, placeReply.status);
       if (url.pathname === '/trading/orders/replace' || url.pathname === '/trading/orders/cancel') return R({ client_order_id: 'x', order_id: 'OIDx' });
@@ -77,6 +86,17 @@ function realD1(skip = []) {
     ok('closed orders from the history: canceled and filled', cl.orders.map((o) => o.status).join() === 'canceled,filled');
     const fl = await body(await WB.activities(env, U(), fake));
     ok('fills: one per filled order, with its price', fl.fills.length === 1 && fl.fills[0].price === 49.9 && fl.fills[0].symbol === 'AAPL' && fl.fills[0].id === 'wb:OIDh2');
+    const start = '2018-05-21T00:00:00.000Z';
+    const query = new URLSearchParams({ start });
+    const firstPage = await body(await WB.activities(env, U('?' + query), fake));
+    const firstQuery = calls.at(-1).q;
+    ok('paper journal backfill sends Webull both UTC bounds', firstPage.next && firstPage.fills.length === 0 && firstQuery.start_time === start && Date.parse(firstQuery.end_time) > Date.parse(start));
+    query.set('cursor', firstPage.next);
+    const secondPage = await body(await WB.activities(env, U('?' + query), fake));
+    const secondQuery = calls.at(-1).q;
+    ok('paper journal continuation keeps both bounds and forwards the unmodified Webull cursor',
+      secondQuery.start_time === start && secondQuery.end_time === firstQuery.end_time && secondQuery.pagination_key === 'next+page=' &&
+      secondPage.next === null && secondPage.fills[0]?.id === 'wb:OIDh2');
     // Translation, pure.
     const simple = WB.webullBody({ symbol: 'AAPL', side: 'buy', type: 'limit', qty: 1, limit_price: 50, time_in_force: 'gtc' }, 'MRG1', 'c1');
     ok('a limit order becomes the body the sandbox took (NORMAL, EQUITY, US, CORE, QTY, strings)', JSON.stringify(simple) === JSON.stringify({ account_id: 'MRG1', new_orders: [{ client_order_id: 'c1', combo_type: 'NORMAL', symbol: 'AAPL', instrument_type: 'EQUITY', market: 'US', side: 'BUY', order_type: 'LIMIT', time_in_force: 'GTC', support_trading_session: 'CORE', entrust_type: 'QTY', quantity: '1', limit_price: '50' }] }), JSON.stringify(simple));

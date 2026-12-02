@@ -200,6 +200,7 @@ export async function orders(env, url, fetchFn = fetch) {
 export async function activities(env, url, fetchFn = fetch) {
   const cursor = url.searchParams.get('cursor') || '';
   const start = url.searchParams.get('start') || '';
+  if (cursor.length > 4096) throw fail(400, 'Invalid history cursor');
   const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
   const now = Date.now();
   let end = new Date(now).toISOString(), page = cursor;
