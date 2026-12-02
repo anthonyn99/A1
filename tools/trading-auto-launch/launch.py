@@ -207,6 +207,8 @@ DAILY_REMINDER_FETCH_ATTEMPTS = 3    # GET retries before showing the fallback n
 # ==============================================================================
 
 WEBULL_AUTO_ACTIONS = True
+WEBULL_WINDOW_WAIT = 60    # seconds the launch waits for WeBull's window before opening the browser tabs
+WEBULL_LATE_WAIT   = 180   # then the last step (tab/account switch) keeps looking this much longer
 WEBULL_ACTION_DELAY = 2    # seconds before clicking. WeBull opened first and has been up
                            # ~25s by the time this runs, so it's already loaded — small buffer only.
                            # Not the thing that decides whether the clicks land: the run waits for
@@ -674,17 +676,6 @@ def _place(hwnd, x: int, y: int, w: int, h: int):
                               _SWP_NOZORDER | _SWP_NOACTIVATE)
 
 
-def _wait_for_pid_window(pid: int, timeout: int = 40) -> int | None:
-    """Return first visible top-level HWND owned by pid, or None on timeout."""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        for hwnd in _all_visible_hwnds():
-            if _hwnd_pid(hwnd) == pid:
-                return hwnd
-        time.sleep(1)
-    return None
-
-
 def _wait_for_title_window(substr: str, timeout: int = 40) -> int | None:
     """Return first visible HWND whose title contains substr (case-insensitive)."""
     sub = substr.lower()
@@ -693,6 +684,27 @@ def _wait_for_title_window(substr: str, timeout: int = 40) -> int | None:
         for hwnd in _all_visible_hwnds():
             if sub in _hwnd_title(hwnd).lower():
                 return hwnd
+        time.sleep(1)
+    return None
+
+
+def _wait_for_webull_main(pid: int, timeout: int = 180, min_w: int = 600, min_h: int = 400) -> int | None:
+    """Return WeBull's main window: the largest visible window owned by `pid` or titled
+    'webull' that is at least min_w x min_h (never the small helper strip). None on timeout."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        best, best_area = None, 0
+        for hwnd in _all_visible_hwnds():
+            if _hwnd_pid(hwnd) != pid and "webull" not in _hwnd_title(hwnd).lower():
+                continue
+            r = _get_window_rect(hwnd)
+            if not r:
+                continue
+            w, h = r.right - r.left, r.bottom - r.top
+            if w >= min_w and h >= min_h and w * h > best_area:
+                best, best_area = hwnd, w * h
+        if best:
+            return best
         time.sleep(1)
     return None
 
@@ -848,15 +860,18 @@ def open_webull():
     log("Launching WeBull...")
     proc = subprocess.Popen([exe])
 
-    # WeBull (Electron) may hand off to a child process; try PID first, then title
-    hwnd = _wait_for_pid_window(proc.pid, timeout=30)
-    if hwnd is None:
-        log("PID lookup failed — searching by window title...")
-        hwnd = _wait_for_title_window("webull", timeout=20)
+    # WeBull (Electron) may hand off to a child process, so the main window is matched by
+    # PID OR title, and only a real app-sized one counts (it also shows a ~180x27 helper).
+    # Its start-up time keeps growing (13-24 s in November, 31 s on 1 Dec, over 50 s on
+    # 2 Dec, when the old 30+20 s cap gave up and the margin/Trackers switch was skipped),
+    # so it gets a generous WEBULL_WINDOW_WAIT.
+    started = time.time()
+    hwnd = _wait_for_webull_main(proc.pid, timeout=WEBULL_WINDOW_WAIT)
 
     if hwnd is None:
-        log("WARNING: WeBull window not found; it may not be positioned correctly.")
+        log(f"WARNING: WeBull window not found after {WEBULL_WINDOW_WAIT}s; it may not be positioned correctly.")
         return None
+    log(f"WeBull window up after {time.time() - started:.0f}s.")
 
     time.sleep(2)   # let WeBull finish painting before we resize it
     _place(hwnd, x, y, w, h)
@@ -1041,8 +1056,16 @@ def webull_post_launch(hwnd, initial_delay=None):
     if not WEBULL_AUTO_ACTIONS:
         return
     if not hwnd:
-        log("WeBull: window handle unknown — skipping tab/account switch.")
-        return
+        # The launch wait gave up; WeBull may still be on its way. One more patient look
+        # (the PID is unknown here, so title only) before skipping the switch.
+        hwnd = _wait_for_webull_main(-1, timeout=WEBULL_LATE_WAIT)
+        if not hwnd:
+            log(f"WeBull: window never appeared (waited {WEBULL_WINDOW_WAIT + WEBULL_LATE_WAIT}s) — "
+                "skipping tab/account switch.")
+            return
+        log("WeBull: window found late — placing it and doing the tab/account switch now.")
+        time.sleep(2)
+        _place(hwnd, *WEBULL_POS)
 
     wait = WEBULL_ACTION_DELAY if initial_delay is None else initial_delay
     time.sleep(wait)
