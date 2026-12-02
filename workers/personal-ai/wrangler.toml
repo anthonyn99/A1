@@ -15,7 +15,7 @@ compatibility_date = "2025-06-01"
 # in spring. This is a known, accepted tradeoff — NOT something to silently patch
 # each DST change. Revisit in November if the earlier fire time is a problem.
 [triggers]
-crons = ["0 10 * * *"]
+crons = ["0 10 * * *", "0 12 * * *", "0 13 * * *"]
 
 [vars]
 WORKER_ORIGIN = "https://personal-ai.av1.workers.dev"
