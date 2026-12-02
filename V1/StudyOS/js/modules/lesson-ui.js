@@ -16,7 +16,7 @@ import * as deck from './deck.js';
 import * as pipeline from './pipeline.js';
 import { renderMarkdown, escapeHtml as esc, inline } from './md.js';
 import { ensureStyle } from './study-style.js';
-import { findFile } from './breakdown-ui.js';
+import { findFile, printAllSheets } from './breakdown-ui.js';
 import { ic } from './icons.js';
 import * as v2 from './lesson-v2.js';
 import * as v2ui from './lesson-v2-ui.js';
@@ -335,6 +335,59 @@ function checkScore(topic) {
   return { right, total };
 }
 
+// ── The full cheat sheet (cheat-sheet.js) ─────────────────────────────────
+/* S.cs = { topicId, entry, state: 'loading' | 'writing' | 'idle' | 'error', error }.
+ * The lesson's own summary shows until the full sheet is there; a missing
+ * sheet, or one older than the lesson, is written on open (one AI request). */
+function sheetStatus() {
+  const cs = S && S.cs;
+  if (!cs) return '';
+  if (cs.state === 'writing') return `<div class="cs-status">${cs.entry ? 'Updating the cheat sheet for the rewritten lesson…' : 'Writing the full cheat sheet…'}</div>`;
+  if (cs.state === 'error') return `<div class="cs-status">Could not write the full cheat sheet: ${esc(cs.error)}<button class="sl-link" data-csretry>Try again</button></div>`;
+  return '';
+}
+
+function loadSheet(c, { force = false, note = '' } = {}) {
+  const { doc, topic } = c;
+  if (!force && S.cs && S.cs.topicId === topic.id) return;
+  const at = S;
+  const cs = S.cs = { topicId: topic.id, entry: S.cs && S.cs.topicId === topic.id ? S.cs.entry : null, state: 'loading' };
+  const live = () => S === at && S.cs === cs;
+  const repaint = () => { if (live() && S.sheet) render(); };
+  (async () => {
+    const e = force ? cs.entry : await bd.sheetOf(doc.fileId, topic.id).catch(() => null);
+    if (!live()) return;
+    cs.entry = e;
+    if (e && !e.stale && !force) { cs.state = 'idle'; repaint(); return; }
+    cs.state = 'writing';
+    repaint();
+    try { cs.entry = await bd.writeSheet(doc.fileId, topic.id, { note, fresh: force }); cs.state = 'idle'; }
+    catch (err) { cs.state = 'error'; cs.error = (err && err.message) || String(err); }
+    repaint();
+  })();
+}
+
+/** "Rewrite cheat sheet": an optional note, then one new ask. */
+function rewriteCheatSheet(c) {
+  const s = sheet('Rewrite the cheat sheet', `
+    <div style="font-size:13.5px;color:var(--text2);line-height:1.6;margin-bottom:12px">Writes this topic's cheat sheet again from the lesson. One AI request (two if it needs a repair).</div>
+    <div class="field"><label>Note <span style="color:var(--text3);font-weight:400">— optional</span></label>
+      <input id="sl-cs-note" placeholder="e.g. shorter, more detail, a comparison table" maxlength="300" style="width:100%">
+      <div class="sl-row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${['shorter', 'more detail', 'more examples', 'a comparison table']
+        .map((x) => `<button class="sl-link" data-cs-chip="${x}">${x}</button>`).join('')}</div></div>`, { wide: false });
+  const note = s.overlay.querySelector('#sl-cs-note');
+  s.overlay.querySelectorAll('[data-cs-chip]').forEach((b) => b.addEventListener('click', (e) => {
+    e.preventDefault();
+    note.value = note.value ? `${note.value}, ${b.dataset.csChip}` : b.dataset.csChip;
+  }));
+  const cancel = document.createElement('button');
+  cancel.className = 'btn'; cancel.textContent = 'Cancel'; cancel.onclick = s.close;
+  const go = document.createElement('button');
+  go.className = 'btn primary'; go.textContent = 'Rewrite';
+  go.onclick = () => { const text = note.value.trim(); s.close(); loadSheet(c, { force: true, note: text }); };
+  s.footer.append(cancel, go);
+}
+
 function renderV2(root, c) {
   const { doc, topic, blocks } = c;
   const L = topic.lesson;
@@ -353,7 +406,7 @@ function renderV2(root, c) {
   const sc = checkScore(topic);
   const label = S.sheet ? 'Cheat sheet' : item ? (item.type ? v2ui.labelOf(item) : (LABEL[item.kind] || '')) : 'Key cards';
   const ctx = { lesson: L, topics: doc.topics, topicId: topic.id, V: S.v || (S.v = v2ui.newState()), sourceName: doc.sourceName };
-  const inner = S.sheet ? `<h2>Cheat sheet</h2>${v2ui.cheatSheetHtml(topic)}`
+  const inner = S.sheet ? `<h2>Cheat sheet</h2>${sheetStatus()}${v2ui.cheatSheetHtml(topic, { entry: S.cs && S.cs.topicId === topic.id ? S.cs.entry : null })}`
     : item ? (item.type ? safeStep(item, screen, ctx) : blockHtml(item, screen, doc)) : cardsHtml(doc);
   const kind = S.sheet ? 'sheet' : item ? (item.type || item.kind) : 'cards';
 
@@ -380,8 +433,8 @@ function renderV2(root, c) {
       <button data-topic="${nextT ? esc(nextT.id) : ''}" ${nextT ? '' : 'style="visibility:hidden"'}>${nextT ? esc(nextT.title) : ''} ›</button>
     </div>
     <div class="sl-row" style="justify-content:center;margin-top:18px;gap:14px">
-      <button class="sl-link" data-rewrite>Rewrite this lesson</button>
-      ${S.sheet ? '' : '<button class="sl-link" data-v2opensheet>Cheat sheet</button>'}
+      ${S.sheet ? (S.cs && S.cs.state === 'writing' ? '' : '<button class="sl-link" data-csrewrite>Rewrite cheat sheet</button>')
+        : '<button class="sl-link" data-rewrite>Rewrite this lesson</button><button class="sl-link" data-v2opensheet>Cheat sheet</button>'}
       ${topic.needsReview ? '<span class="sl-muted" title="Some of the lesson rules could not be met after two repair asks">needs review</span>' : ''}
     </div>`;
 
@@ -390,7 +443,9 @@ function renderV2(root, c) {
   const openSheet = () => { v2ui.stopPlay(S.v); S.sheet = true; render(); window.scrollTo && window.scrollTo(0, 0); };
   on('[data-v2opensheet]', openSheet);
   on('[data-v2sheetclose]', () => { S.sheet = false; render(); });
-  on('[data-v2printall]', () => { if (!v2ui.printCheatSheets(doc)) window.showNotif && window.showNotif('alert', 'Pop-up blocked', 'Allow pop-ups to print the cheat sheets.'); });
+  on('[data-v2printall]', () => { if (!printAllSheets(doc)) window.showNotif && window.showNotif('alert', 'Pop-up blocked', 'Allow pop-ups to print the cheat sheets.'); });
+  on('[data-csretry]', () => loadSheet(c, { force: true }));
+  on('[data-csrewrite]', () => rewriteCheatSheet(c));
   if (item && item.type && !S.sheet) {
     v2ui.wireStep(root, item, screen, ctx, {
       rerender: () => render(),
@@ -401,7 +456,7 @@ function renderV2(root, c) {
     });
   }
   fillFigures(root, blocks);
-  if (S.sheet) return;
+  if (S.sheet) { loadSheet(c); return; }
   if (item && item._retryOf != null) return;           // a retry is not a place in the lesson
   if (!item) logLesson(doc);
   queueSave({ block: Math.max(0, blockOf(screen)), ...(item ? {} : { done: true }) });

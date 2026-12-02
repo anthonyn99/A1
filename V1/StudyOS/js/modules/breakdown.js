@@ -35,6 +35,7 @@ import * as pipeline from './pipeline.js';
 import { store } from './store.js';
 import * as v2 from './lesson-v2.js';
 import * as video from './lesson-video.js';
+import * as cs from './cheat-sheet.js';
 
 export const STYLES = ['concept', 'procedure', 'applied', 'definitions'];
 export const KINDS = ['read', 'example', 'steps', 'check', 'recap', 'figure'];
@@ -1311,6 +1312,8 @@ async function runInner(classId, moduleId, file, { fresh = false, instructions }
   summariseChecks(doc, ctx);
   delete doc.runningOn;
   save(doc);
+  // 4. The cheat sheets of the lessons just written.
+  if (!fatal) await writeSheets(doc);
   return doc;
 }
 
@@ -1723,6 +1726,7 @@ export async function regenerate(fileId, topicId, file, opts = {}) {
       summariseChecks(doc, ctx);
       save(doc);
     }
+    await writeSheets(doc, topic.id);
   })();
   _running.set(fileId, job);
   emit(fileId);
@@ -1777,6 +1781,7 @@ export function upgradeAll(fileId, file) {
     delete doc.runningOn;
     summariseChecks(doc, ctx);
     save(doc);
+    if (!fatal) await writeSheets(doc);
     return doc;
   })();
   _running.set(fileId, job);
@@ -1881,26 +1886,33 @@ Is it correct and does it capture the core idea? Reply with ONE JSON object and 
  *   topics[topicId] = { script, lessonHash, voice, lines: [{start, dur, words}],
  *                       audioKey, cloudKey, provider, model, savedAt }
  * `lessonHash` says which lesson it explains: a rewritten lesson makes it stale. */
-const _exp = new Map();
-const expPath = (fileId) => 'studyos_explainers/' + fileId;
-function loadExplainers(fileId) {
-  if (!_exp.has(fileId)) {
-    _exp.set(fileId, (async () => {
-      let p = await idbGet('exp:' + fileId);
-      if (typeof window._fbLoadDoc === 'function') {
-        const remote = await window._fbLoadDoc(expPath(fileId)).catch(() => null);
-        if (remote && remote.topics && (!p || (remote.updatedAt || 0) > (p.updatedAt || 0))) p = remote;
-      }
-      return p && p.topics ? { ...p, fileId: 'exp:' + fileId } : { fileId: 'exp:' + fileId, topics: {} };
-    })());
-  }
-  return _exp.get(fileId);
+/* A per-document side doc beside the topics doc (explainers, cheat sheets):
+ * Firestore `<path>/{fileId}` + IndexedDB '<prefix>:<fileId>', newest wins. */
+function sideDoc(prefix, path) {
+  const mem = new Map();
+  const load = (fileId) => {
+    if (!mem.has(fileId)) {
+      mem.set(fileId, (async () => {
+        let p = await idbGet(prefix + ':' + fileId);
+        if (typeof window._fbLoadDoc === 'function') {
+          const remote = await window._fbLoadDoc(path + '/' + fileId).catch(() => null);
+          if (remote && remote.topics && (!p || (remote.updatedAt || 0) > (p.updatedAt || 0))) p = remote;
+        }
+        return p && p.topics ? { ...p, fileId: prefix + ':' + fileId } : { fileId: prefix + ':' + fileId, topics: {} };
+      })());
+    }
+    return mem.get(fileId);
+  };
+  const save = (fileId, p) => {
+    p.updatedAt = Date.now();
+    idbPut(p);
+    if (typeof window._fbSaveDoc === 'function' && JSON.stringify(p).length <= DOC_LIMIT) window._fbSaveDoc(path + '/' + fileId, p);
+  };
+  return { load, save };
 }
-function saveExplainers(fileId, p) {
-  p.updatedAt = Date.now();
-  idbPut(p);
-  if (typeof window._fbSaveDoc === 'function' && JSON.stringify(p).length <= DOC_LIMIT) window._fbSaveDoc(expPath(fileId), p);
-}
+const _explainers = sideDoc('exp', 'studyos_explainers');
+const loadExplainers = _explainers.load;
+const saveExplainers = _explainers.save;
 /** Which lesson an explainer explains. */
 export const lessonHashOf = (topic) => ai.hash(JSON.stringify([topic && topic.lesson, (topic && topic.gaps) || []]));
 
@@ -1944,6 +1956,104 @@ export async function writeExplainer(fileId, topicId, { note = '' } = {}) {
   // A new script: its old voice no longer matches it.
   return setExplainer(fileId, topicId, { script: data, lessonHash: hash, provider: provider || '', model: model || '',
     voice: '', lines: null, audioKey: '', cloudKey: '', failures: 0, failedHash: '', error: '' });
+}
+
+// ── Cheat sheets (cheat-sheet.js) ────────────────────────────────────────
+/* One revision sheet per topic, written by its own ask from the finished
+ * lesson, in studyos_sheets/{fileId} (IndexedDB 'sheet:<fileId>'):
+ *   topics[topicId] = { sheet, lessonHash, provider, model, savedAt, lint }
+ * New v2 lessons get theirs at the end of their run; any other lesson the
+ * first time its sheet is opened or printed. */
+const _sheets = sideDoc('sheet', 'studyos_sheets');
+const _sheetJobs = new Map();
+
+/** A topic's full cheat sheet: {sheet, ..., stale} or null. */
+export async function sheetOf(fileId, topicId) {
+  const p = await _sheets.load(fileId);
+  const e = p.topics[topicId];
+  if (!e || !e.sheet) return null;
+  const doc = peek(fileId) || await load(fileId);
+  const topic = doc && doc.topics.find((t) => t.id === topicId);
+  return { ...e, stale: !!topic && e.lessonHash !== lessonHashOf(topic) };
+}
+
+/**
+ * Write a topic's cheat sheet: ONE ask, plus one fix ask when it leaves out
+ * checklist points or breaks the layout rules (the better of the two is kept).
+ * A second call while one runs gets the same job. `fresh`: a new answer,
+ * not the bridge's cached one (a rewrite she asked for).
+ */
+export function writeSheet(fileId, topicId, { note = '', fresh = false } = {}) {
+  const k = fileId + ':' + topicId;
+  if (_sheetJobs.has(k)) return _sheetJobs.get(k);
+  const job = (async () => {
+    const doc = await load(fileId);
+    const topic = doc && doc.topics.find((t) => t.id === topicId);
+    if (!topic || !topic.lesson) throw new Error('This lesson is not loaded.');
+    const problem = ai.active().problem;
+    if (problem) throw new ai.AIError(problem, { kind: 'setup' });
+    const hash = lessonHashOf(topic);
+    const cls = store.getClass(doc.classId);
+    const className = cls ? [cls.code, cls.name].filter(Boolean).join(' — ') : '';
+    const running = (v2.isV2(topic.lesson) && topic.lesson.runningExample) || null;
+    const validate = (o) => cs.validateSheet(o, { running, clean: cleanV2 });
+    // `fresh`: a rewrite she asked for — never the bridge's cached answer.
+    const key = `bds${cs.SHEET_V}:${fileId}:${topicId}:${hash.slice(1, 9)}${note ? ':n' + ai.hash(note).slice(1, 7) : ''}${fresh ? ':f' + Date.now().toString(36) : ''}`;
+    const got = await ai.generateJSON({ system: cs.SHEET_SYSTEM, prompt: cs.sheetPrompt(topic, { className, note }),
+      pdf: null, docText: '', schema: cs.SHEET_SCHEMA, validate, maxTokens: 16000, key, fileId });
+    let sheet = got.data;
+    let problems = cs.lintSheet(sheet, topic.key_points, tokensOf);
+    if (cs.needsFix(problems)) {
+      try {
+        const fixed = (await ai.generateJSON({ system: cs.SHEET_SYSTEM, prompt: cs.fixSheetPrompt(sheet, problems.filter((x) => x.reask)),
+          pdf: null, docText: '', schema: cs.SHEET_SCHEMA, validate, maxTokens: 16000, key: key + ':fix', fileId })).data;
+        const p2 = cs.lintSheet(fixed, topic.key_points, tokensOf);
+        if (cs.badness(p2) < cs.badness(problems)) { sheet = fixed; problems = p2; }
+      } catch (e) {
+        if (e && (e.kind === 'setup' || e.kind === 'auth')) throw e;
+        console.warn('[breakdown] cheat sheet fix ask failed:', e && e.message);
+      }
+    }
+    const p = await _sheets.load(fileId);
+    p.topics[topicId] = { sheet, lessonHash: hash, provider: got.provider || '', model: got.model || '', savedAt: Date.now(),
+      lint: problems.slice(0, 8).map((x) => x.note.slice(0, 300)) };
+    _sheets.save(fileId, p);
+    return { ...p.topics[topicId], stale: false };
+  })();
+  _sheetJobs.set(k, job);
+  const clear = () => _sheetJobs.delete(k);
+  job.then(clear, clear);
+  return job;
+}
+
+/** The end of a run: a sheet for every ready v2 lesson that has none, or one
+ *  older than its lesson. A sheet never fails its lesson; doc.sheets drives
+ *  the row's label. */
+async function writeSheets(doc, onlyId = null) {
+  const todo = [];
+  for (const t of doc.topics) {
+    if (t.status !== 'ready' || !v2.isV2(t.lesson) || (onlyId && t.id !== onlyId)) continue;
+    const e = await sheetOf(doc.fileId, t.id).catch(() => null);
+    if (!e || e.stale) todo.push(t);
+  }
+  if (!todo.length) return;
+  doc.sheets = { done: 0, total: todo.length };
+  save(doc);
+  emit(doc.fileId);
+  try {
+    for (const t of todo) {
+      try { await writeSheet(doc.fileId, t.id); }
+      catch (err) {
+        if (err && (err.kind === 'setup' || err.kind === 'auth')) break;
+        console.warn('[breakdown] could not write the cheat sheet:', err && err.message);
+      }
+      doc.sheets.done++;
+      emit(doc.fileId);
+    }
+  } finally {
+    delete doc.sheets;
+    save(doc);
+  }
 }
 
 /** Delete a breakdown: its topics everywhere, and its cards that were never

@@ -44,7 +44,7 @@ const EDGE = obj({ from: str, to: str, side: { type: 'string', enum: ['left', 'r
 const LINK = obj({ from: str, to: str, dir: { type: 'string', enum: ['next', 'prev'] } });
 const PATCH = obj({ nodes: arrOf(NODE), edges: arrOf(EDGE), links: arrOf(LINK), cells: strArr, items: strArr });
 const FRAME = obj({ highlight: strArr, labels: arrOf(LABEL), note: str, patch: PATCH });
-const DIAGRAM = obj({
+export const DIAGRAM = obj({
   id: str, kind: { type: 'string', enum: ['none', ...DIAGRAM_KINDS] }, caption: str,
   highlight: strArr, dim: strArr, labels: arrOf(LABEL), frames: arrOf(FRAME),
   root: str, nodes: arrOf(NODE), edges: arrOf(EDGE), showNulls: bool,
@@ -56,7 +56,7 @@ const DIAGRAM = obj({
   arrows: arrOf(obj({ from: str, to: str, label: str })), direction: { type: 'string', enum: ['TB', 'LR'] },
   events: arrOf(obj({ id: str, date: str, label: str })),
 });
-const CODE = obj({ language: str, source: str, annotations: arrOf(obj({ line: int, note: str, highlight: strArr })) });
+export const CODE = obj({ language: str, source: str, annotations: arrOf(obj({ line: int, note: str, highlight: strArr })) });
 const CHECK = obj({ format: { type: 'string', enum: CHECK_FORMATS }, prompt: str, options: strArr, answer: strArr, explanation: str, diagram: DIAGRAM });
 const PANEL = obj({ label: str, body: str, diagram: DIAGRAM, code: CODE });
 const STEP = obj({
@@ -446,7 +446,7 @@ export function normDiagram(raw, running = null, fallbackId = 'd') {
   return out;
 }
 
-function normCode(raw, allIds) {
+export function normCode(raw, allIds) {
   if (!raw || typeof raw !== 'object') return null;
   const source = String(raw.source == null ? '' : raw.source).replace(/\r\n?/g, '\n').replace(/\s+$/, '').slice(0, 4000);
   if (!source.trim()) return null;
@@ -686,7 +686,7 @@ export const needsFix = (problems) => problems.some((p) => p.reask);
 export const badness = (problems) => problems.reduce((k, p) => k + (p.reask ? 10 : 1), 0);
 
 // ── For the checks against the document ──────────────────────────────────
-function diagramText(d) {
+export function diagramText(d) {
   if (!d) return [];
   return [d.caption || '', ...(d.nodes || []).map((x) => x.value), ...(d.cells || []).map((x) => x || ''), ...(d.items || []),
     d.className || '', ...(d.fields || []).flatMap((f) => [f.name, f.value]), ...(d.headers || []), ...(d.rows || []).flat(),

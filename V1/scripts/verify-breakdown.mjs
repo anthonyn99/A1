@@ -812,11 +812,61 @@ console.log('\nv2 lessons');
   await wait(200);
   t('Add all makes a cloze card per takeaway', (await evalJs(`window.SOS.deck.byNotePrefix('bd1','topic_${V}_').length`)) === before2 + 5);
   await shot('9-recap');
+  // Sheet asks: answered with the fixture, after a beat (the lesson's own summary shows first).
+  const { TREENODE_SHEET } = await import('./fixtures/cheat-sheet.mjs');
+  await evalJs(`(function(){
+    localStorage.setItem('studyos_ai_v1', JSON.stringify({ provider: 'openai', keys: { openai: 'sk-test' }, models: { openai: 'test-model' }, baseUrl: { openai: 'https://ai.test/v1' } }));
+    var SHEET = ${JSON.stringify(TREENODE_SHEET)}; var inner = window.fetch; window.__sheetAsks = 0;
+    window.fetch = async function(url, init){
+      if (String(url).indexOf('https://ai.test/') === 0) {
+        var body = JSON.parse((init && init.body) || '{}');
+        var text = body.messages.map(function(m){ return typeof m.content === 'string' ? m.content : m.content.map(function(p){ return p.text || ''; }).join(''); }).join('');
+        if (/ONE-PAGE REVISION SHEET/.test(text)) {
+          window.__sheetAsks++; if (/THE STUDENT ASKED FOR THIS: shorter/.test(text)) window.__sheetNote = true;
+          await new Promise(function(r){ setTimeout(r, 600); });
+          return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(SHEET) }, finish_reason: 'stop' }] }), { status: 200 });
+        }
+      }
+      return inner(url, init);
+    };
+  })(); true;`);
   await evalJs(`document.querySelector('#sos-lesson-root [data-v2sheet]').click(); true;`);
   await wait(200);
   s = await read();
   t('the cheat sheet: diagram, bullets, code', s.type === 'Cheat sheet' && s.svg === 1 && /Missing child = null/.test(s.text) && await evalJs(`!!document.querySelector('#sos-lesson-root .v2-sheet .v2-code')`), s);
+  t('...while the full sheet is written', /Writing the full cheat sheet/.test(s.text), s.text);
+  await wait(1200);
+  s = await read();
+  const full = () => evalJs(`(function(){ var c = document.querySelector('#sos-lesson-root .sl-card');
+    return { tldr: !!c.querySelector('.cs-tldr'), secs: c.querySelectorAll('.cs-sec').length, dl: c.querySelectorAll('.cs-terms dt').length,
+      ol: c.querySelectorAll('ol.cs-list li').length, table: !!c.querySelector('.cs-table'), status: !!c.querySelector('.cs-status'), asks: window.__sheetAsks }; })()`);
+  let fs = await full();
+  t('the full sheet replaces it: tldr, sections, terms, steps, table', fs.tldr && fs.secs === 5 && fs.dl === 3 && fs.ol === 3 && fs.table && !fs.status && s.svg === 1, { fs, s });
+  t('...from one ask', fs.asks === 1, fs);
   await shot('10-sheet');
+  await evalJs(`document.querySelector('#sos-lesson-root [data-v2sheetclose]').click(); true;`);
+  await wait(150);
+  await evalJs(`window.SOS.lessonUi.open('${V}', 't2', { sheet: true }); true;`);
+  await wait(500);
+  fs = await full();
+  t('reopened: the saved sheet, no new ask', fs.tldr && fs.asks === 1, fs);
+  await evalJs(`document.querySelector('#sos-lesson-root [data-csrewrite]').click(); true;`);
+  await wait(200);
+  await evalJs(`(function(){ document.querySelector('#sl-cs-note').value = 'shorter'; var b = [...document.querySelectorAll('.modal-footer .btn.primary')].pop(); b.click(); })(); true;`);
+  await wait(1200);
+  fs = await full();
+  t('"Rewrite cheat sheet" asks again, with her note', fs.asks === 2 && fs.tldr && await evalJs('window.__sheetNote === true'), fs);
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await wait(300);
+  s = await read();
+  t('the sheet fits a phone', !s.overflow, s);
+  await shot('10b-sheet-mobile');
+  await send('Emulation.clearDeviceMetricsOverride');
+  await wait(200);
+  await evalJs(`window.SOS.lessonUi.open('${V}', 't2', { block: 8 }); true;`);
+  await wait(300);
+  await evalJs(`document.querySelector('#sos-lesson-root [data-v2opensheet]').click(); true;`);
+  await wait(200);
   await evalJs(`document.querySelector('#sos-lesson-root [data-v2sheetclose]').click(); true;`);
   await wait(150);
   await next(); s = await read();
@@ -897,7 +947,7 @@ console.log('\nv2 lessons');
   await evalJs(`(function(){ var b = document.querySelector('[data-bd-panel="${V}"] [data-sheet="t2"]'); if (b) b.click(); })(); true;`);
   await wait(400);
   s = await read();
-  t('a v2 row\'s Sheet button opens its cheat sheet', s.type === 'Cheat sheet' && /Missing child = null/.test(s.text), s);
+  t('a v2 row\'s Sheet button opens its (full) cheat sheet', s.type === 'Cheat sheet' && /Missing child/.test(s.text) && await evalJs(`!!document.querySelector('#sos-lesson-root .cs-tldr')`), s);
   t('no bookmark button on the cheat sheet', !(await evalJs(`!!document.querySelector('#sos-lesson-root [data-bookmark]')`)));
 
   console.log('\nbookmarks');

@@ -76,6 +76,7 @@ const reply = (obj) => new Response(JSON.stringify({ choices: [{ message: { cont
 
 const bd = await import(new URL('../StudyOS/js/modules/breakdown.js', import.meta.url).href);
 const ai = await import(new URL('../StudyOS/js/modules/ai.js', import.meta.url).href);
+const cs = await import(new URL('../StudyOS/js/modules/cheat-sheet.js', import.meta.url).href);
 const deck = await import(new URL('../StudyOS/js/modules/deck.js', import.meta.url).href);
 bd.setLessonFormat('v1'); // these cases pin the v1 lesson writer; v2 has its own section at the end
 
@@ -973,7 +974,9 @@ console.log('\nan empty answer is never "repaired" into a lesson');
 console.log('\nv2 — end to end');
 {
   const { TREENODE } = await import('./fixtures/lesson-v2.mjs');
+  const { TREENODE_SHEET } = await import('./fixtures/cheat-sheet.mjs');
   let nCard = 0;
+  let sheetMode = 'good', sheetAsks = 0, sheetFixes = 0;
   const WORDS = ['heap', 'graph', 'queue', 'stack', 'trie', 'hash', 'sort', 'merge', 'split', 'rotate', 'balance', 'height', 'depth', 'level', 'parent', 'sibling'];
   // Distinct cards per answer, so the class's near-duplicate filter keeps them.
   const cardsOnce = () => Array.from({ length: 4 }, () => { const w = WORDS[nCard % WORDS.length] + (nCard++); return { front: `Explain ${w} precisely?`, back: `${w} answer`, tag: 'definition' }; });
@@ -987,6 +990,12 @@ console.log('\nv2 — end to end');
   responder = (body) => {
     const text = body.messages.find((m) => m.role === 'user').content.map((p) => p.text || '').join('');
     if (/Break it into the TOPICS/.test(text)) return reply(TOPICS);
+    if (/ONE-PAGE REVISION SHEET/.test(text)) {
+      sheetAsks++;
+      if (sheetMode === 'broken') return reply({ nothing: 'useful' });
+      return reply(sheetMode === 'thin' ? { tldr: '', sections: [{ title: 'A', kind: 'points', items: [{ term: '', text: 'tiny' }] }] } : TREENODE_SHEET);
+    }
+    if (/revision sheet breaks some rules/.test(text)) { sheetFixes++; return reply(TREENODE_SHEET); }
     if (/breaks some rules/.test(text)) { fixes++; return reply(mode === 'stubborn' ? v2fix('Fixed?', noHook) : v2fix('Fixed')); }
     if (/visual learner/.test(text)) {
       const m = text.match(/TOPIC: (\w+)/);
@@ -1001,7 +1010,25 @@ console.log('\nv2 — end to end');
   t('a v2 breakdown finishes', d9.status === 'ready', { status: d9.status, error: d9.error, t: d9.topics.map((x) => x.error) });
   t('its lessons are version 2', d9.topics.every((x) => x.lesson && x.lesson.version === 2 && x.lesson.steps.length === 9));
   t('the v2 prompt asked for data diagrams', calls.some((c) => /Never output SVG/.test(JSON.stringify(c.body))));
-  t('a lesson that passes the lint needs no fix ask', fixes === 0 && calls.length === 3, calls.length);
+  t('a lesson that passes the lint needs no fix ask', fixes === 0 && calls.length - sheetAsks === 3, calls.length);
+  t('then one cheat sheet ask per lesson', sheetAsks === 2 && sheetFixes === 0, { sheetAsks, sheetFixes });
+  const e9 = await bd.sheetOf('f9', d9.topics[0].id);
+  t('the sheet is saved, current, with the running example filled in', e9 && !e9.stale && e9.sheet.sections.length === 3 && e9.sheet.diagram.nodes.length === 7, e9);
+  t('...in its own synced doc', docsSaved.some((d) => d.path === 'studyos_sheets/f9'));
+  t('...and the run cleared its label counter', !bd.peek('f9').sheets);
+  const n9 = sheetAsks;
+  await bd.run('c1', 'm1', F9);
+  t('a finished run does not ask for current sheets again', sheetAsks === n9, sheetAsks);
+  const fixable = sheetAsks;
+  sheetMode = 'thin';
+  const e9b = await bd.writeSheet('f9', d9.topics[1].id, { fresh: true });
+  t('a thin sheet gets ONE fix ask, and the better answer is kept', sheetAsks === fixable + 1 && sheetFixes === 1 && e9b.sheet.sections.length === 3, { sheetAsks, sheetFixes });
+  t('the real tokenizer finds a missing checklist point',
+    cs.missingPoints(e9b.sheet, ['TreeNode holds element, left and right', 'AVL rotations rebalance in 1.44 log n'], bd.tokensOf).join() === 'AVL rotations rebalance in 1.44 log n');
+  sheetMode = 'good';
+  const [ja, jb] = [bd.writeSheet('f9', d9.topics[1].id), bd.writeSheet('f9', d9.topics[1].id)];
+  t('two calls at once share one job', ja === jb);
+  await ja;
   t('not marked for review', d9.topics.every((x) => !x.needsReview));
   const c9 = deck.byNotePrefix('c1', bd.notePrefixFor('f9'));
   t('its flashcards joined the deck', c9.length === 8, c9.length);
@@ -1012,10 +1039,15 @@ console.log('\nv2 — end to end');
   await bd.regenerate('f9', d9.topics[0].id, F9, { note: 'more diagrams' });
   let t0 = bd.peek('f9').topics[0];
   t('a lesson without a hook gets ONE fix ask', fixes === 1, fixes);
+  t('the rewritten lesson got a new sheet', !(await bd.sheetOf('f9', d9.topics[0].id)).stale);
   t('...whose answer is kept', t0.lesson.title === 'Fixed' && t0.lesson.steps[0].type === 'hook' && !t0.needsReview, t0.lesson.title);
   t('her rewrite note reaches the prompt', calls.some((c) => /THE STUDENT ASKED FOR THIS REWRITE: more diagrams/.test(JSON.stringify(c.body))));
   mode = 'stubborn'; fixes = 0;
+  sheetMode = 'broken';
   await bd.regenerate('f9', d9.topics[0].id, F9);
+  t('a sheet that fails never fails its lesson', bd.peek('f9').topics[0].status === 'ready' && !bd.peek('f9').sheets);
+  t('...and its old sheet now reads as stale (written on the next open)', (await bd.sheetOf('f9', d9.topics[0].id)).stale === true);
+  sheetMode = 'good';
   t0 = bd.peek('f9').topics[0];
   t('at most 2 fix asks', fixes === 2, fixes);
   t('...then what is valid is saved, marked needs review', t0.status === 'ready' && t0.needsReview === true && t0.lesson.version === 2);

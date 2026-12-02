@@ -255,7 +255,10 @@ export function sheetOf(topic) {
   return { bullets: ((recap && recap.points) || []).slice(0, 6) };
 }
 
-export function cheatSheetHtml(topic, { interactive = true } = {}) {
+/** A topic's cheat sheet. `entry`: its full sheet (breakdown.sheetOf), when
+ *  there is one; otherwise the lesson's own summary, as before. */
+export function cheatSheetHtml(topic, { entry = null } = {}) {
+  if (entry && entry.sheet) return fullSheetHtml(entry.sheet);
   const cs = sheetOf(topic) || { bullets: [] };
   const cx = cs.complexities || [];
   return `<div class="v2-sheet">
@@ -264,31 +267,84 @@ export function cheatSheetHtml(topic, { interactive = true } = {}) {
     ${cs.code ? codeHtml(cs.code, { interactive: false }) : ''}
     ${cx.length ? `<table class="dg-table v2-bigo"><thead><tr><th>Operation</th><th>Best</th><th>Average</th><th>Worst</th></tr></thead><tbody>${
       cx.map((r) => `<tr><td>${esc(r.op)}</td><td>${esc(r.best || '—')}</td><td>${esc(r.avg || '—')}</td><td>${esc(r.worst)}</td></tr>`).join('')}</tbody></table>` : ''}
-    ${interactive ? '' : ''}
+  </div>`;
+}
+
+/** "mistake → what is right", with the mistake set apart. */
+function trapHtml(t) {
+  const at = t.indexOf('→');
+  if (at < 1) return short(t);
+  return `<span class="cs-wrong">${short(t.slice(0, at).trim())}</span> <span class="cs-arrow" aria-hidden="true">→</span> ${short(t.slice(at + 1).trim())}`;
+}
+
+function sectionHtml(sec) {
+  const items = sec.items || [];
+  let list;
+  if (sec.kind === 'terms') {
+    list = `<dl class="cs-terms">${items.map((i) => `<div><dt>${short(i.term)}</dt><dd>${short(i.text)}</dd></div>`).join('')}</dl>`;
+  } else {
+    const tag = sec.kind === 'steps' ? 'ol' : 'ul';
+    const label = (t) => `<b>${short(t)}${/[:.?!]$/.test(t) ? '' : ':'}</b> `;
+    list = `<${tag} class="cs-list">${items.map((i) => `<li>${i.term ? label(i.term) : ''}${short(i.text)}</li>`).join('')}</${tag}>`;
+  }
+  return `<section class="cs-sec"><h3>${short(sec.title)}</h3>${list}</section>`;
+}
+
+/** The full sheet: TL;DR, sections, the picture and table, code, traps, exam tips. */
+export function fullSheetHtml(sheet) {
+  const t = sheet.table;
+  const table = t ? `<figure class="cs-table">${t.title ? `<figcaption>${short(t.title)}</figcaption>` : ''}<div class="dg-tablewrap"><table class="dg-table">
+    <thead><tr>${t.headers.map((h) => `<th>${short(h)}</th>`).join('')}</tr></thead>
+    <tbody>${t.rows.map((r) => `<tr>${r.map((c) => `<td>${short(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></figure>` : '';
+  const dia = sheet.diagram ? `<figure class="cs-dia">${renderDiagram(sheet.diagram)}</figure>` : '';
+  const traps = (sheet.traps || []).length ? `<section class="cs-sec cs-note"><h3>Watch out</h3><ul class="cs-list">${sheet.traps.map((x) => `<li>${trapHtml(x)}</li>`).join('')}</ul></section>` : '';
+  const tips = (sheet.examTips || []).length ? `<section class="cs-sec cs-note"><h3>On the exam</h3><ul class="cs-list">${sheet.examTips.map((x) => `<li>${short(x)}</li>`).join('')}</ul></section>` : '';
+  return `<div class="v2-sheet cs">
+    ${sheet.tldr ? `<p class="cs-tldr">${short(sheet.tldr)}</p>` : ''}
+    <div class="cs-cols">${(sheet.sections || []).map(sectionHtml).join('')}</div>
+    ${dia || table ? `<div class="cs-vis${dia && table ? ' two' : ''}">${dia}${table}</div>` : ''}
+    ${sheet.code ? `<div class="cs-code">${codeHtml(sheet.code, { interactive: false })}</div>` : ''}
+    ${traps || tips ? `<div class="cs-cols cs-end">${traps}${tips}</div>` : ''}
   </div>`;
 }
 
 /** The print window's styles: the lesson's diagram and code rules on a light page. */
 export function printCss() {
   const v2css = (styleCss().split('/* ── v2 lessons')[1] || '').split('/* ── AI settings')[0].replace(/^[^\n]*\n/, '');
-  return `body{font:14px/1.55 system-ui,sans-serif;color:#1d1b20;background:#fff;margin:28px;max-width:820px}
+  return `body{font:13px/1.5 system-ui,sans-serif;color:#1d1b20;background:#fff;margin:28px;max-width:900px}
     :root{--text:#1d1b20;--text2:#3c3842;--text3:#6b6572;--bg:#fff;--bg2:#fff;--bg3:#f3f1f5;--bg4:#ece9ef;--border:#d9d4de;--border2:#c9c3cf;--accent:#7a5f8a;--accent2:#7a5f8a;--mono:ui-monospace,Consolas,monospace}
-    h1{font-size:22px;margin:0 0 18px}h2{font-size:17px;margin:26px 0 10px;break-after:avoid}section{break-inside:avoid;border-top:1px solid #ddd;padding-top:6px}
-    ${v2css}.hl-kw{color:#7b3fa0}.hl-type{color:#1f5f8f}.hl-str{color:#2d7a4f}.hl-num{color:#a35a12}.v2-sheet .dg-svg{max-height:260px}@media print{body{margin:0}}`;
+    h1{font-size:22px;margin:0 0 18px}h2{font-size:17px;margin:22px 0 8px;break-after:avoid}section.topic{break-inside:avoid;border-top:1px solid #ddd;padding-top:6px}
+    section.topic.full{break-inside:auto;break-before:page;border-top:none;padding-top:0}section.topic.full:first-of-type{break-before:auto}
+    ${v2css}.hl-kw{color:#7b3fa0}.hl-type{color:#1f5f8f}.hl-str{color:#2d7a4f}.hl-num{color:#a35a12}.v2-sheet .dg-svg{max-height:240px}
+    .cs-cols{columns:2 260px}.cs-sec{font-size:12.5px}.cs .v2-line{font-size:11.5px}.v2-prep{color:#6b6572;font-size:14px}
+    @media print{body{margin:0;max-width:none}}`;
 }
 
-/** Every ready topic's cheat sheet, in a new window, for print / save as PDF. */
-export function printCheatSheets(doc, css = printCss()) {
+/**
+ * Every ready topic's cheat sheet, for print / save as PDF. `w`: a window
+ * already opened (the caller opens it on the click, before any wait, or the
+ * pop-up is blocked); `entries`: topicId → full sheet entry.
+ */
+export function printCheatSheets(doc, { w = null, entries = {}, css = printCss() } = {}) {
   const topics = (doc.topics || []).filter((t) => t.status === 'ready' && t.lesson);
-  const w = window.open('', '_blank');
+  w = w || window.open('', '_blank');
   if (!w) return false;
-  const body = topics.map((t, k) => `<section><h2>${k + 1}. ${esc(t.title)}</h2>${cheatSheetHtml(t, { interactive: false })}</section>`).join('');
+  const body = topics.map((t, k) => {
+    const e = entries[t.id];
+    return `<section class="topic${e && e.sheet ? ' full' : ''}"><h2>${k + 1}. ${esc(t.title)}</h2>${cheatSheetHtml(t, { entry: e })}</section>`;
+  }).join('');
   w.document.open();
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(doc.sourceName || 'Cheat sheets')} — cheat sheets</title>
     <style>${css}</style></head><body class="v2-print"><h1>${esc(doc.sourceName || 'Cheat sheets')}</h1>${body}
     <script>window.onload = () => setTimeout(() => window.print(), 200);<\/script></body></html>`);
   w.document.close();
   return true;
+}
+
+/** The print window while sheets are still being written. */
+export function printWaitHtml(doc, done, total) {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Preparing cheat sheets</title><style>${printCss()}</style></head>
+    <body><h1>${esc(doc.sourceName || 'Cheat sheets')}</h1><p class="v2-prep">Writing cheat sheets… ${done} of ${total}. This window prints when they are ready.</p></body></html>`;
 }
 
 // ── Interaction ──────────────────────────────────────────────────────────
@@ -428,4 +484,4 @@ function togglePlay(V, i, step, card) {
 /** Fresh per-sitting state for a v2 lesson. */
 export const newState = () => ({ ans: {}, done: {}, frame: {}, line: {}, playing: null, timer: null, explain: null, explainText: '', addedAll: false });
 
-export default { stepHtml, wireStep, onKey, labelOf, grade, startOrder, clozeOf, cheatSheetHtml, printCheatSheets, sheetOf, newState, stopPlay, linkedDiagram, codeHtml, ICON };
+export default { stepHtml, wireStep, onKey, labelOf, grade, startOrder, clozeOf, cheatSheetHtml, fullSheetHtml, printCheatSheets, printWaitHtml, sheetOf, newState, stopPlay, linkedDiagram, codeHtml, ICON };

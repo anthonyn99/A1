@@ -17,7 +17,7 @@ import * as prompts from './prompts.js';
 import { ic } from './icons.js';
 import { isV2, STEP_LABEL } from './lesson-v2.js';
 import * as bm from './bookmarks.js';
-import { printCheatSheets } from './lesson-v2-ui.js';
+import { printCheatSheets, printWaitHtml } from './lesson-v2-ui.js';
 const _open = new Set();              // fileIds whose topic list is expanded
 
 /** A row's label, from the freshest thing known: the loaded doc, else the
@@ -28,12 +28,38 @@ function label(f) {
     ? { status: doc.status, total: doc.topics.length, done: doc.topics.filter(t => t.status === 'ready').length }
     : (doc ? null : f.study);
   if (doc && doc.upgrade) return `Upgrading ${doc.upgrade.done}/${doc.upgrade.total}`;
+  if (doc && doc.sheets) return `Cheat sheets ${doc.sheets.done}/${doc.sheets.total}`;
   if (bd.isRunning(f.id) || (st && st.status === 'running')) {
     return st && st.total ? `Writing ${st.done}/${st.total}` : 'Listing topics…';
   }
   if (!st || !st.total) return st && st.status === 'failed' ? 'Break down · retry' : 'Break down';
   if (st.done < st.total) return `Topics · ${st.done} of ${st.total}`;
   return `Topics · ${st.total}`;
+}
+
+/**
+ * Print every ready topic's cheat sheet, writing the ones still missing (or
+ * older than their lesson) first: one AI request each. The window opens on
+ * the click, before any wait, or the browser blocks it. False: blocked.
+ */
+export function printAllSheets(doc) {
+  const w = window.open('', '_blank');
+  if (!w) return false;
+  (async () => {
+    const topics = (doc.topics || []).filter((t) => t.status === 'ready' && t.lesson);
+    const entries = {};
+    for (const t of topics) entries[t.id] = await bd.sheetOf(doc.fileId, t.id).catch(() => null);
+    const todo = topics.filter((t) => !entries[t.id] || entries[t.id].stale);
+    let stop = !!ai.active().problem;
+    for (let k = 0; k < todo.length && !stop; k++) {
+      if (w.closed) return;
+      w.document.open(); w.document.write(printWaitHtml(doc, k, todo.length)); w.document.close();
+      try { entries[todo[k].id] = await bd.writeSheet(doc.fileId, todo[k].id); }
+      catch (e) { if (e && (e.kind === 'setup' || e.kind === 'auth')) stop = true; }
+    }
+    if (!w.closed) printCheatSheets(doc, { w, entries });
+  })();
+  return true;
 }
 
 const hasBreakdown = (f) => {
@@ -352,7 +378,7 @@ async function renderPanel(panel, cls, mod, f) {
           ${ok ? `<div class="bd-boxes">
             <button class="bd-box" data-lesson="${esc(t.id)}" title="${gaps ? `${gaps} line${gaps === 1 ? '' : 's'} of the document not fully taught — shown at the end of the lesson` : 'Open the lesson'}">Lesson</button>
             <button class="bd-box" data-watch="${esc(t.id)}" title="Watch the lesson as a narrated video">Watch</button>
-            ${isV2(t.lesson) ? `<button class="bd-box" data-sheet="${esc(t.id)}" title="The topic on one screen: diagram, key points, code, Big-O">Sheet</button>` : ''}
+            ${isV2(t.lesson) ? `<button class="bd-box" data-sheet="${esc(t.id)}" title="The topic on one page: key terms, rules, a diagram, traps and exam tips">Sheet</button>` : ''}
             <button class="bd-box" data-cards="${esc(t.id)}" ${tc.active ? '' : 'disabled'} title="${tc.active ? `Study this topic’s cards · ${tc.mastery}% mastered` : 'No cards in your reviews yet'}">${ring(tc.mastery)}Flashcards${tc.due ? '<span class="bd-dot" aria-label="cards due"></span>' : ''}</button>
             ${tc.suggested ? `<button class="bd-box bd-sugg" data-triage="${esc(t.id)}" title="${tc.suggested} suggested card${tc.suggested === 1 ? '' : 's'} held back — add the ones you want">+</button>` : ''}
           </div>` : `<div class="bd-badge${t.status === 'failed' ? ' fail' : ''}">${esc(badge)}</div>`}
@@ -440,7 +466,7 @@ async function renderPanel(panel, cls, mod, f) {
   });
   const sheets = panel.querySelector('[data-sheets]');
   if (sheets) sheets.addEventListener('click', () => {
-    if (!printCheatSheets(doc)) toast('alert', 'Pop-up blocked', 'Allow pop-ups to print the cheat sheets.');
+    if (!printAllSheets(doc)) toast('alert', 'Pop-up blocked', 'Allow pop-ups to print the cheat sheets.');
   });
   const cont = panel.querySelector('[data-continue]');
   if (cont) cont.addEventListener('click', () => start(cls, mod, f));

@@ -378,8 +378,32 @@ button.v2-chip { cursor: pointer; } button.v2-chip:hover { border-color: var(--a
 .v2-sheet-b { padding-left: 20px; margin: 6px 0 10px; font-size: 15.5px; line-height: 1.6; color: var(--text2); }
 .v2-bigo { margin-top: 12px; }
 .v2-print .v2-code { background: #f7f6f9; }
+/* the full cheat sheet (cheat-sheet.js) */
+.cs-tldr { font-size: 16px; line-height: 1.55; color: var(--text); margin: 2px 0 20px; padding-left: 12px; border-left: 3px solid var(--accent); }
+.cs-cols { columns: 2 260px; column-gap: 28px; }
+.cs-sec { break-inside: avoid; margin: 0 0 18px; }
+.cs-sec h3 { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--accent2, var(--accent)); margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.cs-terms { margin: 0; }
+.cs-terms div { padding: 4px 0; }
+.cs-terms dt { font-size: 14.5px; font-weight: 600; color: var(--text); }
+.cs-terms dd { margin: 1px 0 0; font-size: 14px; line-height: 1.5; color: var(--text2); }
+.cs-list { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.55; color: var(--text2); }
+.cs-list li { margin: 5px 0; }
+.cs-list b { color: var(--text); }
+ol.cs-list li::marker { font-family: var(--mono); font-size: 12px; color: var(--accent2, var(--accent)); }
+.cs-vis { display: grid; gap: 18px; margin: 10px 0 18px; }
+.cs-vis.two { grid-template-columns: 1fr 1fr; align-items: start; }
+.cs-vis figure { margin: 0; min-width: 0; }
+.cs-table figcaption { font-size: 12.5px; color: var(--text3); margin-bottom: 6px; }
+.cs-table .dg-table { width: 100%; min-width: 0; font-size: 13px; }
+.cs-code .v2-code { margin: 0 0 18px; }
+.cs-end { border-top: 1px solid var(--border); padding-top: 14px; }
+.cs-wrong { color: var(--text3); }
+.cs-arrow { color: var(--text3); }
+.cs-status { font-size: 13px; color: var(--text3); margin: -4px 0 14px; }
+.cs-status .sl-link { margin-left: 6px; }
 @media (max-width: 600px) {
-  .v2-compare { grid-template-columns: 1fr; }
+  .v2-compare, .cs-vis.two { grid-template-columns: 1fr; }
   .sl-card.v2 .sl-prose { font-size: 16px; }
   .v2-hook .sl-prose { font-size: 17px; }
   .v2-line { font-size: 12px; padding: 0 10px; }

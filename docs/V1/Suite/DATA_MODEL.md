@@ -457,6 +457,37 @@ progress: + checks: { [stepIndex]: true|false }, wrong: [{ b: stepIndex, q: 0 }]
   card. "Add all" on the recap adds a cloze card per takeaway.
 - `bd.setLessonFormat('v1')` brings back the v1 writer (the tests pin both).
 
+### Cheat sheets — a revision sheet per topic (2026-12-01)
+
+`lesson.cheatSheet` (above) is a by-product of the lesson ask and stays as
+the fallback. The full sheet is written by its OWN ask from the finished
+lesson (`lessonForPrompt`: every step + `topic.gaps`) and checked against the
+topic's checklist (`topic.key_points`). Code: `cheat-sheet.js` (schema,
+prompt, validator, lint), `lesson-v2-ui.js` (`fullSheetHtml`, print),
+`breakdown.js` (`sheetOf`, `writeSheet`).
+
+```
+Firestore studyos_sheets/{fileId}   (IndexedDB key 'sheet:<fileId>'; breakdown.js sideDoc)
+  { topics: { [topicId]: { sheet, lessonHash, provider, model, savedAt, lint: [note] } }, updatedAt }
+sheet: { tldr, sections: [{ title, kind: 'terms'|'points'|'steps', items: [{ term, text }] }],
+         diagram?: Diagram, table?: { title, headers, rows }, code?: {language, source},
+         traps: [], examTips: [] }
+doc: + sheets?: { done, total }   (the row label while a run writes them)
+```
+
+- **When.** A run, rewrite or upgrade writes the sheets of its v2 lessons at
+  the end (after the gap pass, so the sheet sees the final lesson). Any other
+  topic gets its sheet the first time it is opened or printed. `lessonHash`
+  (= `lessonHashOf`, the explainer's hash) marks a sheet stale once its lesson
+  changes; a stale one shows until the new one is written. A failed sheet
+  never fails its lesson.
+- **Lint + repair.** `lintSheet`: tldr present, 3-6 sections of 2-6 items,
+  items <= 25 words, balanced sections, a word budget that grows with the
+  checklist, and coverage: a checklist point with a missing number or under
+  half its words on the sheet is named in ONE fix ask; the better version is kept.
+- **Print** writes any missing sheets first (one ask each), then prints one
+  topic per page in two columns.
+
 ### Watch: the lesson as an explainer video (2026-12-01)
 
 **Watch** (the reader's top bar, a topic row, or the W key) plays a teacher-style
