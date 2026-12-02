@@ -39,7 +39,7 @@ export function readTreasuryCsv(csv, symbol) {
     const cells = row.split(','), m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(cells[0]?.replace(/"/g, '').trim() || '');
     const c = Number(cells[col]);
     return m && c > 0 && Number.isFinite(c) ? [{ t: nyMidnight(`${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`), o: c, h: c, l: c, c, v: 0, vx: 'none' }] : [];
-  });
+  }).sort((a, b) => a.t - b.t);
 }
 const latest = (bars) => bars.at(-1)?.t || 0;
 const stale = (bars, now) => now - latest(bars) > 2 * DAY;
