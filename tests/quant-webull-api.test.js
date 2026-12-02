@@ -97,6 +97,13 @@ function realD1(skip = []) {
     ok('paper journal continuation keeps both bounds and forwards the unmodified Webull cursor',
       secondQuery.start_time === start && secondQuery.end_time === firstQuery.end_time && secondQuery.pagination_key === 'next+page=' &&
       secondPage.next === null && secondPage.fills[0]?.id === 'wb:OIDh2');
+    const authorRow = env.DB.sql.prepare("INSERT INTO paper_orders (id,at,day,who,symbol,side,type,body,status,alpaca_id,broker) VALUES (?,?,'2026-11-20',?,'AAPL','buy','market','{}','new',?,?)");
+    authorRow.run('same-broker-id', 1, 'tony', 'OIDh2', 'alpaca');
+    authorRow.run('h2', 2, 'run', null, 'webull');
+    authorRow.run('replacement', 3, 'tony', 'OIDh2', 'webull');
+    const attributed = await body(await WB.activities(env, U('?journal=1'), fake));
+    ok('journal attributes a fill to its original broker order, ahead of later edits and other brokers',
+      attributed.attributed === true && attributed.fills[0]?.origin === 'manual');
     // Translation, pure.
     const simple = WB.webullBody({ symbol: 'AAPL', side: 'buy', type: 'limit', qty: 1, limit_price: 50, time_in_force: 'gtc' }, 'MRG1', 'c1');
     ok('a limit order becomes the body the sandbox took (NORMAL, EQUITY, US, CORE, QTY, strings)', JSON.stringify(simple) === JSON.stringify({ account_id: 'MRG1', new_orders: [{ client_order_id: 'c1', combo_type: 'NORMAL', symbol: 'AAPL', instrument_type: 'EQUITY', market: 'US', side: 'BUY', order_type: 'LIMIT', time_in_force: 'GTC', support_trading_session: 'CORE', entrust_type: 'QTY', quantity: '1', limit_price: '50' }] }), JSON.stringify(simple));
