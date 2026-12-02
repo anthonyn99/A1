@@ -47,7 +47,7 @@ const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle
       assert(await until(body('Live Trades') + '&&!' + body('MSFT')), 'Live remains separate');
       await pick('cortex');
       assert(await until(body('QQQ') + "&&document.querySelector('[data-ncx-journal-events]')&&document.querySelector('.tbj-top')"), 'Cortex shows bot trades, equity and activity');
-      assert(await js("return !document.querySelector('#tbj-panel input[type=file], #tbj-panel [aria-label=Select], #tbj-panel [aria-label=Backups]') && !document.querySelector('#tbj-panel').textContent.includes('Manual Trade')"), 'Cortex is read-only');
+      assert(await js("!document.querySelector('#tbj-panel input[type=file], #tbj-panel [aria-label=Select], #tbj-panel [aria-label=Backups]') && !document.querySelector('#tbj-panel').textContent.includes('Manual Trade')"), 'Cortex is read-only');
       await shot('journal-cortex-' + w);
       await js("window._tbOps.app.display(true); 1");
       assert(await until("!document.getElementById('tbj-tab-cortex') && !document.querySelector('[data-ncx-journal-events]') && document.getElementById('tbj-tab-live')?.getAttribute('aria-selected')==='true'"), 'Display Mode hides Cortex and returns to Live');
