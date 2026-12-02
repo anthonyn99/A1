@@ -62,6 +62,23 @@ test('Treasury fills a FRED yield chart and quote that stopped on Nov 27', async
   assert.ok(called.includes('fred.stlouisfed.org') && called.includes('home.treasury.gov'));
 });
 
+test('current-month Treasury feed keeps yields current when the annual archive disappears', async (t) => {
+  const { getQuotes } = await load('lib/data.js');
+  const at = Date.parse('2026-12-02T15:00:00Z');
+  const paths = [];
+  t.mock.method(globalThis, 'fetch', async (raw) => {
+    const u = new URL(raw);
+    paths.push(u.pathname);
+    if (u.hostname === 'fred.stlouisfed.org') return new Response('observation_date,DGS2,DGS10\n2026-11-27,4.69,4.93');
+    if (u.pathname.includes('daily-treasury-rate-archives')) return new Response('gone', { status: 404 });
+    return new Response('Date,"2 Yr","10 Yr"\n12/01/2026,4.84,5.06');
+  });
+  const q = await getQuotes(ledger(), {}, ['US2Y', 'US10Y'], at);
+  assert.equal(q.quotes.US2Y.price, 4.84);
+  assert.equal(q.quotes.US10Y.price, 5.06);
+  assert.ok(paths.some((p) => p.endsWith('/current-month.csv')));
+});
+
 test('news rejects stale and invalid sources, deduplicates and checks numbers against cited headlines', async () => {
   const { readNewsRss, parseUpdates } = await load('lib/debrief-search.js');
   const date = new Date(now).toUTCString();
