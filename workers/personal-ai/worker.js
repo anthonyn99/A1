@@ -4865,7 +4865,7 @@ export function igMorningMerge(list, seen, at) {
     const kept = old.filter((x) => !dropped.has(x.c)).map((x) => freshCodes.has(x.c) ? fresh.find((f) => f.q.c === x.c).q : x);
     if (!added.length && kept.length === old.length) return it;
     changed = true;
-    const posts = added.concat(kept).slice(0, 600);
+    const posts = added.concat(kept).slice(0, 600).map((x) => ({ ...x }));
     for (let i = posts.length - 1; i >= 0 && JSON.stringify(posts).length > 300000; i--) delete posts[i].m;
     for (let i = posts.length - 1; i >= 0 && JSON.stringify(posts).length > 300000; i--) delete posts[i].i;
     return { ...it, posts, igc: { ...it.igc, at } };
