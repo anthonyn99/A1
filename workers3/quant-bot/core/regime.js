@@ -36,7 +36,7 @@ export const labelOf = (score) => (Number.isFinite(score) ? LABELS.find(([min]) 
 
 /** The regime at every bar → `{ score, label, phase, parts: { trend, momentum, breadth, vol, credit }, missing }`.
  *  `trend = 35·clamp(½ + d200/8%) + 35·clamp(½ + d50/6%) + 30·clamp((slope + 2%)/4%)`, d = c/SMA − 1, slope = `SMA50_t/SMA50_{t−10} − 1`.
- *  `momentum = 30·clamp(½ + d10/4%) + 20·clamp(½ + s10/3%) + 25·clamp(½ + roc5/6%) + 25·(c − low20)/(high20 − low20)`,
+ *  `momentum = 30·clamp(½ + d10/4%) + 20·clamp(½ + s10/3%) + 25·clamp(½ + roc5/6%) + 5·(c − low20)/(high20 − low20) + 20·daily close location`,
  *  s10 = `SMA10_t/SMA10_{t−5} − 1`, roc5 = `c_t/c_{t−5} − 1`.
  *  `breadth = 35·above50 + 30·above20 + 20·adv5 + 15·[McClellan > 0]` (adv5 = the advancers' share of the last 5
  *  sessions; McClellan 7.5 at zero or unknown); without above20/adv5, `70·above50 + 30·[McClellan > 0]`.
@@ -72,10 +72,12 @@ export function regimeSeries({ index, breadth, vix, credit } = {}) {
     let lo = Infinity, hi = -Infinity;
     for (let j = Math.max(0, i - RANGE_BARS + 1); j <= i; j++) { if (c[j] < lo) lo = c[j]; if (c[j] > hi) hi = c[j]; }
     const s10back = ma10[i - S10_BARS];
+    const candle = index[i], closeLocation = candle.h > candle.l && Number.isFinite(candle.h) && Number.isFinite(candle.l)
+      ? clamp((c[i] - candle.l) / (candle.h - candle.l), 0, 1) : 0.5;
     const momentum = 30 * clamp(0.5 + (c[i] / ma10[i] - 1) / (2 * D10_FULL), 0, 1)
       + 20 * (s10back ? clamp(0.5 + (ma10[i] / s10back - 1) / (2 * S10_FULL), 0, 1) : 0.5)
       + 25 * clamp(0.5 + (c[i] / c[i - 5] - 1) / (2 * ROC5_FULL), 0, 1)
-      + 25 * (hi > lo ? (c[i] - lo) / (hi - lo) : 0.5);
+      + 5 * (hi > lo ? (c[i] - lo) / (hi - lo) : 0.5) + 20 * closeLocation;
 
     let br = 50;
     const a = above ? above(i) : null;

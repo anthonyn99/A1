@@ -33,7 +33,7 @@ export const UNIVERSES = [
 ];
 const BY_ID = new Map(UNIVERSES.map((u) => [u.id, u]));
 /** The universes the compact regime row always shows (the picked one is added). */
-export const ROW_IDS = ['sp100', 'ndx', 'semis'];
+export const ROW_IDS = ['sp100', 'ndx', 'semis', 'mine'];
 
 /** A plain stock symbol (no index '^', no future '=F', no crypto pair): what breadth can count. */
 export const isStock = (s) => /^[A-Z][A-Z0-9.\-]{0,9}$/.test(String(s || '')) && !/USD$|USDT$/.test(String(s));
