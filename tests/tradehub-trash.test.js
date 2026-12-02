@@ -314,7 +314,7 @@ check('the workspace watcher listens only to the existing layout document',
       (workspaceWatch.match(/onSnapshot\(/g) || []).length === 1 &&
       /onSnapshot\(doc\(db, 'dashboards', 'tradehub_layout'\)/.test(workspaceWatch));
 check('trash continues to use the existing watchlist and prompt listeners',
-      (SRC.replace(workspaceWatch, '').match(/onSnapshot\(/g) || []).length === 10);
+      (SRC.replace(workspaceWatch, '').replace(/window\._fbWatchPaperJournal[^\n]+/, '').match(/onSnapshot\(/g) || []).length === 10);
 
 section('The auto-purge does not cost a write when nothing expired');
 check('each sweep compares lengths before persisting',

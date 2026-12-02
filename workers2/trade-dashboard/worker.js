@@ -204,7 +204,7 @@ async function kvPut(env,k,v,ttl){ await env.TD_KV.put(k,JSON.stringify(v), ttl?
 /* Live watchlist — the Control-tab list the front-end pushes via POST /watchlist.
    Falls back to the hardcoded WATCHLIST until the first push. */
 async function currentWatchlist(env){
-  try{ const j=await env.TD_KV.get('wl:current','json'); if(Array.isArray(j)&&j.length) return j; }catch{}
+  try{ const j=await env.TD_KV.get('wl:current','json'); if(Array.isArray(j)) return j; }catch{}
   return WATCHLIST;
 }
 
@@ -350,9 +350,8 @@ async function handle(request, env, ctx){
   // Control-tab list. Stored in KV; read by currentWatchlist().
   if(path==='/watchlist'&&method==='POST'){
     const body=await request.json().catch(()=>({}));
-    let tickers=Array.isArray(body.tickers)?body.tickers:[];
-    tickers=tickers.map(t=>String(t||'').trim().toUpperCase()).filter(Boolean).slice(0,80);
-    if(!tickers.length) return json({ok:false,error:'no tickers'},400,request);
+    if(!Array.isArray(body.tickers)) return json({ok:false,error:'tickers must be an array'},400,request);
+    const tickers=body.tickers.map(t=>String(t||'').trim().toUpperCase()).filter(Boolean).slice(0,80);
     await env.TD_KV.put('wl:current',JSON.stringify(tickers));
     return json({ok:true,count:tickers.length},200,request);
   }
