@@ -9,9 +9,15 @@ const csv = 'Date,Symbol,Status,Market,Side,Qty,Entry,Exit,Return ($),Open Date,
 const fills = (symbol) => [{ id: 'buy', at: CLOCK - 1e6, symbol, side: 'buy', qty: 2, price: 100 },
   { id: 'sell', at: CLOCK - 1e5, symbol, side: 'sell', qty: 2, price: 103 }];
 const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle(req) {
-  const path = new URL(req.url).pathname;
+  const url = new URL(req.url), path = url.pathname;
   if (req.method === 'GET' && /^\/trade\/(alpaca|webull)\/activities$/.test(path)) {
-    return { json: { ok: true, fills: fills(path.includes('alpaca') ? 'NVDA' : 'TSLA') } };
+    if (path.includes('alpaca')) {
+      const [buy, sell] = fills('NVDA');
+      return url.searchParams.get('cursor') === 'page2'
+        ? { json: { ok: true, fills: [sell] } }
+        : { json: { ok: true, fills: [buy], next: 'page2' } };
+    }
+    return { json: { ok: true, fills: fills('TSLA') } };
   }
   if (!req.url.startsWith(BOT)) return api.mock.handle(req);
   if (req.method === 'OPTIONS') return { status: 204, text: '' };
@@ -40,6 +46,7 @@ const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle
       assert(await until(body('NVDA') + '&&' + body('TSLA')), 'Paper shows both broker histories');
       await sendCsv();
       assert(await until(body('MSFT')), 'CSV shows only in Paper Trading');
+      assert(await js(`Object.values(__fakeFs.docs['dashboards/tradeboard_paper_journal']?.manual || {}).some(t => t.ticker === 'MSFT' && t.legs[0].datetime === '2026-11-12T16:00:00.000Z' && t.notes.includes('"two"'))`), 'CSV preserves the open timestamp and quoted multiline notes');
       await sendCsv();
       assert(await until("document.body.textContent.includes('1 duplicate')"), 'Reimport deduplicates');
       await shot('journal-paper-' + w);
@@ -57,6 +64,10 @@ const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle
       assert(await until("window.tbGetWatchlist().join()==='QQQ,AAPL'"));
       for (let i = 0; i < 40 && api.state.watchlist.join() !== 'QQQ,AAPL'; i++) await sleep(100);
       assert.equal(api.state.watchlist.join(), 'QQQ,AAPL', 'Worker receives edits while Market is closed');
+      await js("window.dispatchEvent(new CustomEvent('fb-tb-watchlist-remote',{detail:{tickers:[],wl2:{matchedOnce:'test',follow:['tradehub']}}})); 1");
+      assert(await until('window.tbGetWatchlist().length === 0'), 'Clearing the list does not restore default tickers');
+      for (let i = 0; i < 40 && api.state.watchlist.length; i++) await sleep(100);
+      assert.equal(api.state.watchlist.length, 0, 'The worker also gets the empty list');
       console.log(w + ' px: Journal isolation, import, Display Mode and watchlist sync passed');
     }
   } finally {
