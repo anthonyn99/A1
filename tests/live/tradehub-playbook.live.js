@@ -183,6 +183,16 @@ const worker = {
   const s2 = await c.send('Page.captureScreenshot', { format: 'png' });
   fs.writeFileSync(shotPath('tradehub-playbook'), Buffer.from(s2.result.data, 'base64'));
   console.log('  shots ' + shotPath('tradehub-playbook') + ', ' + shotPath('tradehub-playbook-phone'));
+  console.log('\nPlaybook Content');
+  for (const w of [1280, 820, 390]) {
+    await size(w, w === 390 ? 844 : 900);
+    await js(`document.querySelector('.tb-pb-subtabs button:nth-child(2)').click(); 1`);
+    await until(`(function(){var f=document.querySelector('.tb-pb-content iframe'); return f&&f.contentDocument&&f.contentDocument.getElementById('mind-media')&&f.contentDocument.querySelector('[data-iglink]');})()`, 20000);
+    ok('Content uses its own Everwell media board at ' + w + ' px', await js(`var f=document.querySelector('.tb-pb-content iframe'),d=f&&f.contentDocument; return !!(d&&d.documentElement.classList.contains('ew-content-embed')&&d.querySelector('[data-iglink]')&&!d.querySelector('#mind-quote').getBoundingClientRect().height);`));
+    ok('Content fits the Playbook pane at ' + w + ' px', await js(`var f=document.querySelector('.tb-pb-content iframe'),r=f.getBoundingClientRect(); return r.width>200&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;`));
+    await js(`document.querySelector('.tb-pb-subtabs button:first-child').click(); 1`);
+    ok('Notebook returns with its pages at ' + w + ' px', await js(`return !!document.querySelector('.tb-pb-host #pb-root') && !document.querySelector('.tb-pb-host').hidden;`));
+  }
   ok('no page errors', errs.length === 0, errs.join(' | '));
 
   c.ws.close();
