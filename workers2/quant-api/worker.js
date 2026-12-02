@@ -470,8 +470,8 @@ async function quotes(env, url, ctx) {
   const syms = parseSymbols(url.searchParams.get('symbols'));
   if (!syms.length) throw fail(400, 'symbols= is needed');
   const now = Date.now();
-  const ttl = syms.every(isTracker) ? 60 : marketHours(now) ? 2 : 60;
-  const key = 'https://quant-api.cache/quotes?v=2&s=' + [...syms].sort().join(',');
+  const ttl = syms.every(isYield) ? 300 : syms.every(isTracker) ? 60 : marketHours(now) ? 2 : 60;
+  const key = 'https://quant-api.cache/quotes?v=3&s=' + [...syms].sort().join(',');
   const hit = await cacheGet(key);
   if (hit) return hit;
   const L = await Ledger.load(env, now);
@@ -509,8 +509,8 @@ async function bars(env, url, ctx) {
   // A range that ends before this New York month began never changes again,
   // raw. Split-adjusted history changes the day a split happens, so it is
   // kept for a day only.
-  const closed = to < nyMonthStart(now);
-  const key = `https://quant-api.cache/bars?v=2&s=${symbol}&tf=${tf}&from=${from}&to=${to}&adj=${adj ? 1 : 0}`;   // v=2 (BV): answers stored before the volume marks are asked again
+  const closed = to < nyMonthStart(now) && !(isYield(symbol) && to >= now - 7 * DAY);
+  const key = `https://quant-api.cache/bars?v=3&s=${symbol}&tf=${tf}&from=${from}&to=${to}&adj=${adj ? 1 : 0}`;
   const cacheKey = night ? key + '&night=1' : key;
   if (closed) { const hit = await cacheGet(cacheKey); if (hit) return hit; }
   const L = await Ledger.load(env, now);
