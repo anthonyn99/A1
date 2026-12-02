@@ -52,6 +52,14 @@ const q = (value) => JSON.stringify(value);
   const ws = "document.querySelector('[data-cw-workspace]')";
   const node = (id) => `document.querySelector(${q(quoted(id))})`;
   const hasTicker = (id, symbol) => `${node(id)}?.querySelector('[data-ch-sym]')?.textContent === ${q(symbol)}`;
+  async function checkOverviewReturn() {
+    await check('Overview chart has loaded', `document.querySelector('[data-charts]')?.__charts.active()?.info().bars > 0`, 20000);
+    await js(`window.__overviewChart = document.querySelector('[data-charts]').__charts.active(); return true;`);
+    await tab('market');
+    await tab('charts');
+    await check('Overview chart stays loaded after visiting Market',
+      `document.querySelector('[data-charts]')?.__charts.active() === window.__overviewChart && window.__overviewChart.info().bars > 0`);
+  }
   async function checkWarmSets(first = null, waitForCacheExpiry = false) {
     const groups = [
       ['PFE', 'UNH', 'TMO', 'CVS', 'AZN'],
@@ -117,6 +125,7 @@ const q = (value) => JSON.stringify(value);
       if (process.env.TH_CHART_RETENTION_ONLY) {
         await tab('charts');
         await check('Charts opens', "document.querySelector('[data-cw-tab=overview]')");
+        await checkOverviewReturn();
         await checkWarmSets(null, width === 1280);
         continue;
       }
@@ -139,6 +148,7 @@ const q = (value) => JSON.stringify(value);
       }
       await tab('charts');
       await check('Chart Overview opens without a description', "document.querySelector('[data-cw-tab=overview]') && !document.querySelector('[data-charts] .tbx-head .ctl-meta')");
+      await checkOverviewReturn();
       await click('[data-cw-new]');
       await check('New workspace opens blank', `${ws} && !${ws}.querySelector('[data-card]') && document.querySelector('[data-cw-name]')`);
       const id = await js(`return ${ws}.dataset.cwWorkspace;`);
