@@ -1,6 +1,6 @@
 // Free feeds for the non-equity instruments in Webull's Trackers list.
 import { call, noteBad, BARS_TIMEOUT } from '../lib/net.js';
-import { nyDate, nyMidnight } from '../lib/time.js';
+import { nyClock, nyDate, nyMidnight } from '../lib/time.js';
 
 export const YAHOO_TRACKERS = Object.freeze({
   VIX: '^VIX', DXY: 'DX-Y.NYB', CLMAIN: 'CL=F', BZMAIN: 'BZ=F', NQMAIN: 'NQ=F', HGMAIN: 'HG=F',
@@ -42,7 +42,11 @@ export function readTreasuryCsv(csv, symbol) {
   }).sort((a, b) => a.t - b.t);
 }
 const latest = (bars) => bars.at(-1)?.t || 0;
-const stale = (bars, now) => now - latest(bars) > 2 * DAY;
+const stale = (bars, now) => {
+  const last = latest(bars), clock = nyClock(now);
+  return !last || now - last > 2 * DAY ||
+    (clock.dow >= 1 && clock.dow <= 5 && clock.minutes >= 16 * 60 && nyDate(last) < clock.date);
+};
 const merge = (a, b) => [...new Map([...a, ...b].map((x) => [x.t, x])).values()].sort((x, y) => x.t - y.t);
 async function treasury(L, year) {
   const url = `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-${year}.csv`;
