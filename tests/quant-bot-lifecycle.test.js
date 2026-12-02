@@ -284,6 +284,22 @@ test('N7: /trades lists closed paper trades with P&L and R for the Scorecard', a
   assert.deepEqual(r.trades.map((x) => [x.symbol, x.pnl, x.r]), [['AMD', 10, 1], ['AMD', -5, -0.5]]);
 });
 
+test('the Cortex journal includes old closed trades and held trades with their original fills', async (t) => {
+  const { conn, request } = await fixture(t);
+  const old = Date.now() - 400 * 86_400_000;
+  addTrade(conn, 'keeper', 0, 10, { at: old });
+  const cid = 'nc-held-1-AMD-x';
+  conn.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status,why,spec) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .run(cid, 'AMD', 'held', 1, 'long', 'swing', 2, 100, 90, 130, old, old, 'held', 'fixture', '{}');
+  conn.prepare('INSERT INTO bot_fills (id,client_id,ts,qty,price,side) VALUES (?,?,?,?,?,?)').run('held-entry', cid, old, 2, 100, 'buy');
+  const journal = await request('/trades?journal=1');
+  const held = journal.trades.find((x) => x.id === cid);
+  assert.equal(held.status, 'held');
+  assert.deepEqual(held.fills, [{ id: 'held-entry', side: 'buy', at: old, qty: 2, price: 100 }]);
+  assert(journal.trades.some((x) => x.status === 'closed' && x.pnl === 10 && x.fills.length === 2));
+  assert.deepEqual((await request('/trades')).trades, []);
+});
+
 test('N7 review: /trades keeps a trade whose entry is older than the window (the window picks trades by their exit)', async (t) => {
   const { conn, request } = await fixture(t);
   const old = Date.now() - 70 * 86_400_000;

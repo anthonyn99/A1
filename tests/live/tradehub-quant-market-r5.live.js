@@ -79,7 +79,7 @@ const NDX = { id: 'ndx', name: 'Nasdaq 100', bench: 'QQQ', n: 101, have: 101,
   // The layout doc is read once a load (like Charts' settings): another device's pick shows at the next open.
   await js(`window.__fakeFs.remote('dashboards/tradehub_layout', Object.assign({}, window.__fakeFs.docs['dashboards/tradehub_layout'], { market_prefs: { universe: 'XLE' } })); localStorage.removeItem('tradehub_layout'); 1`);
   await boot({ keep: true }); await tab('market');
-  ok('picked on another device: this one opens on it (Energy)', await until(`document.querySelector('[data-mk-universe]').value === 'XLE' && /^Measuring Energy/.test(document.querySelector('[data-mk-uni-line]').innerText)`, 15000), await text('[data-mk-uni-line]'));
+  ok('picked on another device: this one opens on it (Energy)', await until(`document.querySelector('[data-mk-universe]')?.value === 'XLE' && /^Measuring Energy/.test(document.querySelector('[data-mk-uni-line]')?.innerText || '')`, 15000), await text('[data-mk-uni-line]'));
 
   console.log('\nOne the snapshot holds');
   api.state.snapshot = { ...FIXTURE, universes: { ndx: NDX } };
