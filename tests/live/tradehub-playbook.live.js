@@ -194,6 +194,10 @@ const worker = {
       ok('a different Playbook collection stays separate from Mindset', await js(`var t=document.querySelector('.tb-pb-content iframe').contentDocument.getElementById('mind-media').innerText; return t.includes('TradeHub only')&&!t.includes('Mindset only');`));
     }
     ok('Content fits the Playbook pane at ' + w + ' px', await js(`var f=document.querySelector('.tb-pb-content iframe'),r=f.getBoundingClientRect(); return r.width>200&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;`));
+    if (w === 1280 || w === 390) {
+      const capture = await c.send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(shotPath('tradehub-content-' + w), Buffer.from(capture.result.data, 'base64'));
+    }
     await js(`document.querySelector('.tb-pb-subtabs button:first-child').click(); 1`);
     ok('Notebook returns with its pages at ' + w + ' px', await js(`return !!document.querySelector('.tb-pb-host #pb-root') && !document.querySelector('.tb-pb-host').hidden;`));
   }
