@@ -32,7 +32,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
     const m = JSON.parse(ev.data);
     if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
   });
-  const { js, until, size, boot, tab } = driver(c);
+  const { js, until, size, boot, tab, shot } = driver(c);
   const card = (id) => `document.querySelector('.lay-card[data-card="${id}"]')`;
   const A = card('analysis'), K = card('stats'), H = card('heatmap');
   const addOpts = () => js(`var s=document.querySelector('[data-lay-add]'); return s ? [...s.options].map(function(o){return o.value;}).filter(Boolean).join(',') : '';`);
@@ -138,6 +138,8 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
       ok(`${name} ${t}: no sideways scroll, ${ids.join(' + ')} inside the page`, await js(`var W=document.documentElement.clientWidth; return document.documentElement.scrollWidth <= W + 1 && ${JSON.stringify(ids)}.every(function(id){ var e=document.querySelector('.lay-card[data-card="'+id+'"]'); var r=e.getBoundingClientRect(); return r.width > 200 && r.right <= W + 1; });`),
         await js(`return document.documentElement.scrollWidth + ' / ' + document.documentElement.clientWidth;`));
       if (t === 'charts') ok(`${name}: the valuation section and the headers fit the Analysis card`, await js(`var v=${A}.querySelector('[data-sk-val]'); if(!v) return false; var r=v.getBoundingClientRect(), c=${A}.getBoundingClientRect(); if ([...${A}.querySelectorAll('[data-sk-sec]')].some(function(e){var q=e.getBoundingClientRect(); return q.right > c.right + 1 || e.scrollWidth > e.clientWidth + 1;})) return false; return r.width > 150 && r.right <= c.right + 1 && [...v.querySelectorAll('.sk-val-lens b')].every(function(b){ return b.scrollWidth <= b.clientWidth + 1; });`));
+      if (t === 'charts') ok(`${name}: Analysis readings sit in shaded sections`, await js(`var p=[...${A}.querySelectorAll('.sk-panel')]; return p.length >= 3 && p.every(function(e){var s=getComputedStyle(e); return s.backgroundColor !== 'rgba(0, 0, 0, 0)' && parseFloat(s.borderTopWidth) >= 1 && parseFloat(s.borderTopLeftRadius) >= 6;}) && !!${A}.querySelector('[data-sk-val] [data-help-note]');`));
+      if (t === 'charts') await shot('analysis-shaded-' + name);
       if (t === 'charts') ok(`${name}: the stats' values do not spill out of their cells`, await js(`return [...${K}.querySelectorAll('.sk-stat b')].every(function(b){ return b.scrollWidth <= b.clientWidth + 1 || b.clientWidth > 50; });`));
       if (t === 'market') ok(`${name}: the heat map has tiles and a real size`, await until(`${H}.querySelector('[data-hm]').__hm.tiles().length > 400 && ${H}.querySelector('[data-hm-box]').getBoundingClientRect().height >= 170`, 8000), await js(`return ${H}.querySelector('[data-hm-box]').getBoundingClientRect().height;`));
     }
