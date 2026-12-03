@@ -16,6 +16,7 @@ test('Trackers bypass stock feeds and preserve original symbol, delay and source
   const { YAHOO_TRACKERS } = await load('providers/trackers.js');
   t.mock.method(globalThis, 'fetch', async (raw) => {
     const u = new URL(raw);
+    if (u.hostname === 'quote.cnbc.com') return new Response('down', { status: 503 });   // the live source down: the daily files answer
     if (u.hostname === 'fred.stlouisfed.org') return new Response(csv);
     assert.equal(u.hostname, 'query1.finance.yahoo.com');
     if (u.pathname.includes('/chart/')) {
@@ -48,7 +49,9 @@ test('Treasury fills a FRED yield chart and quote that stopped on Nov 27', async
   const official = 'Date,"1 Mo","2 Yr","10 Yr"\n12/01/2026,4.30,4.84,5.06\n11/30/2026,4.31,4.74,4.98\n11/27/2026,4.30,4.69,4.93';
   const called = [];
   t.mock.method(globalThis, 'fetch', async (raw) => {
-    const u = new URL(raw); called.push(u.hostname);
+    const u = new URL(raw);
+    if (u.hostname === 'quote.cnbc.com') return new Response('down', { status: 503 });   // the live source down: the daily files answer
+    called.push(u.hostname);
     if (u.hostname === 'home.treasury.gov') assert.equal(u.pathname, '/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-2026.csv');
     return new Response(u.hostname === 'home.treasury.gov' ? official : old);
   });
@@ -68,6 +71,7 @@ test('current-month Treasury feed keeps yields current when the annual archive d
   const paths = [];
   t.mock.method(globalThis, 'fetch', async (raw) => {
     const u = new URL(raw);
+    if (u.hostname === 'quote.cnbc.com') return new Response('down', { status: 503 });   // the live source down: the daily files answer
     paths.push(u.pathname);
     if (u.hostname === 'fred.stlouisfed.org') return new Response('observation_date,DGS2,DGS10\n2026-11-27,4.69,4.93');
     if (u.pathname.includes('daily-treasury-rate-archives')) return new Response('gone', { status: 404 });
@@ -84,7 +88,9 @@ test('Treasury can supply today after the close while FRED still has yesterday',
   const at = Date.parse('2026-12-02T21:30:00Z');
   const called = [];
   t.mock.method(globalThis, 'fetch', async (raw) => {
-    const u = new URL(raw); called.push(u.hostname);
+    const u = new URL(raw);
+    if (u.hostname === 'quote.cnbc.com') return new Response('down', { status: 503 });   // the live source down: the daily files answer
+    called.push(u.hostname);
     return new Response(u.hostname === 'home.treasury.gov'
       ? 'Date,"2 Yr","10 Yr"\n12/02/2026,4.86,5.08\n12/01/2026,4.84,5.06'
       : 'observation_date,DGS2,DGS10\n2026-12-01,4.84,5.06');
@@ -153,4 +159,32 @@ test('overlapping Debrief requests share one refresh and subsequent reads use th
   const cached = await (await debriefSearch({ DB }, req('Hormuz'))).json();
   assert.deepEqual(cached.result, first.result);
   assert.equal(calls, 1);
+});
+
+test('live yields: CNBC first (Tradeweb, no key), today\'s live bar on the daily chart, the daily files only when it fails', async (t) => {
+  const { getQuotes, getBars } = await load('lib/data.js');
+  const { readCnbc } = await load('providers/trackers.js');
+  const at = Date.parse('2026-12-03T15:00:00Z');
+  const cnbc = { FormattedQuoteResult: { FormattedQuote: [
+    { symbol: 'US10Y', last: '5.06%', previous_day_closing: '5.076%', open: '5.048%', high: '5.087%', low: '5.008%', last_time: '2026-12-03T09:48:47.000-0500', realTime: 'true' },
+    { symbol: 'US2Y', last: '4.841%', previous_day_closing: '4.86%', open: '4.85%', high: '4.87%', low: '4.83%', last_time: '2026-12-03T09:48:49.000-0500', realTime: 'true' }] } };
+  const hosts = [];
+  t.mock.method(globalThis, 'fetch', async (raw) => {
+    const u = new URL(raw); hosts.push(u.hostname);
+    if (u.hostname === 'quote.cnbc.com') return Response.json(cnbc);
+    if (u.hostname === 'fred.stlouisfed.org') return new Response('observation_date,DGS2,DGS10\n2026-12-01,4.84,5.06\n2026-12-02,4.86,5.076');
+    return new Response('gone', { status: 404 });
+  });
+  const q = await getQuotes(ledger(), {}, ['US2Y', 'US10Y'], at);
+  assert.equal(q.quotes.US10Y.price, 5.06); assert.equal(q.quotes.US10Y.prevClose, 5.076);
+  assert.equal(q.quotes.US2Y.price, 4.841);
+  assert.equal(q.quotes.US10Y.provider, 'cnbc'); assert.equal(q.quotes.US10Y.realtime, true); assert.equal(q.quotes.US10Y.daily, false);
+  assert.ok(!hosts.includes('fred.stlouisfed.org'), 'no FRED call when the live source answered');
+  const bars = await getBars(ledger(), {}, 'US10Y', '1d', at - 10 * 86_400_000, at, true, at);
+  assert.equal(bars.bars.at(-1).c, 5.06, 'the daily line ends on the live yield');
+  assert.equal(bars.bars.at(-2).c, 5.076);
+  assert.match(bars.provider, /fred\+cnbc/);
+  // A quote days old is not "live".
+  assert.deepEqual(readCnbc(cnbc, at + 10 * 86_400_000), {});
+  assert.deepEqual(readCnbc({ bad: true }, at), {});
 });
