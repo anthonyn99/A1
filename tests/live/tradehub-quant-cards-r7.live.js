@@ -38,6 +38,11 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   const addOpts = () => js(`var s=document.querySelector('[data-lay-add]'); return s ? [...s.options].map(function(o){return o.value;}).filter(Boolean).join(',') : '';`);
   const prefs = () => js(`return JSON.stringify((window.__fakeFs.docs['dashboards/tradehub_layout']||{}).market_prefs||null);`);
 
+  // 2026-12-03: Key Stats' valuation reads the dossier's 5-year P/E, EPS growth and free cash flow (core/valuation.js).
+  api.state.dossier.SNDK = { symbol: 'SNDK', asOf: CLOCK - 3600000, pending: [], failed: {}, calls: 0, parts: {
+    metric: { src: 'finnhub', at: CLOCK - 3600000, facts: { pe: 6.17, epsGrowth3y: 0.25, peHist: Array.from({ length: 20 }, (_, i) => ({ d: '2022-' + i, v: 8 + i })) } },
+    sec: { src: 'sec', at: CLOCK - 3600000, facts: { freeCashFlow: 9e9 } } } };
+
   console.log('\n1. Charts');
   await size(DESK_W, 1000);
   await boot({ quant: true });
@@ -49,6 +54,10 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   ok('...its source and when it was read', await js(`return /Source: Yahoo Finance · updated .+ \\(2h ago\\)/.test(${A}.querySelector('[data-sk-src]').innerText);`), await js(`return ${A}.querySelector('[data-sk-src]').innerText;`));
   ok('Key Stats: market cap $109.80B, P/E 6.17, float 140.39M, next earnings', await js(`var g=function(k){var e=${K}.querySelector('[data-sk-stat="'+k+'"]'); return e ? e.innerText : '';}; return /\\$109\\.80B/.test(g('marketCap')) && /6\\.17/.test(g('peTtm')) && /140\\.39M/.test(g('float')) && /01\\/28\\//.test(g('nextEarnings'));`),
     await js(`return ${K} ? ${K}.innerText.slice(0, 400) : 'no card';`));
+  ok('Key Stats: a valuation section with the overall word and its measures (2026-12-03)', await until(`(function(){var v=${K}.querySelector('[data-sk-val]'); return !!(v && v.querySelector('[data-sk-val-label]') && v.querySelectorAll('[data-sk-lens]').length >= 3);})()`, 15000),
+    await js(`var v=${K}.querySelector('[data-sk-val]'); return v ? v.innerText.slice(0, 400) : 'none';`));
+  ok('...cheap on every measure here: Undervalued, coloured', await js(`var v=${K}.querySelector('[data-sk-val]'); var l=v.querySelector('[data-sk-val-label]'); return v.getAttribute('data-sk-val') === 'cheap' && /Undervalued/.test(l.innerText) && getComputedStyle(l).color !== getComputedStyle(v.querySelector('.sk-val-lens b')).color;`),
+    await js(`var v=${K}.querySelector('[data-sk-val]'); return v ? v.getAttribute('data-sk-val') + ' ' + v.innerText.slice(0, 200) : 'none';`));
   ok('...the day from the chart\'s bars (open marked live), turnover worked out', await until(`(function(){var e=${K}.querySelector('[data-sk-stat="open"]'); var t=${K}.querySelector('[data-sk-stat="turnover"]'); return e && e.title === 'From live quote' && t && /\\$/.test(t.innerText);})()`, 15000),
     await js(`var e=${K}.querySelector('[data-sk-stat="open"]'); return e ? e.title + ' ' + e.innerText : 'none';`));
   ok('the Heat Map waits in "Add card"', /heatmap/.test(await addOpts()) && !(await js(`return !!${H};`)), await addOpts());
@@ -121,6 +130,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
       await until(ids.map((id) => card(id)).join(' && '), 10000);
       ok(`${name} ${t}: no sideways scroll, ${ids.join(' + ')} inside the page`, await js(`var W=document.documentElement.clientWidth; return document.documentElement.scrollWidth <= W + 1 && ${JSON.stringify(ids)}.every(function(id){ var e=document.querySelector('.lay-card[data-card="'+id+'"]'); var r=e.getBoundingClientRect(); return r.width > 200 && r.right <= W + 1; });`),
         await js(`return document.documentElement.scrollWidth + ' / ' + document.documentElement.clientWidth;`));
+      if (t === 'charts') ok(`${name}: the valuation section fits its card`, await js(`var v=${K}.querySelector('[data-sk-val]'); if(!v) return false; var r=v.getBoundingClientRect(), c=${K}.getBoundingClientRect(); return r.width > 150 && r.right <= c.right + 1 && [...v.querySelectorAll('.sk-val-lens b')].every(function(b){ return b.scrollWidth <= b.clientWidth + 1; });`));
       if (t === 'charts') ok(`${name}: the stats' values do not spill out of their cells`, await js(`return [...${K}.querySelectorAll('.sk-stat b')].every(function(b){ return b.scrollWidth <= b.clientWidth + 1 || b.clientWidth > 50; });`));
       if (t === 'market') ok(`${name}: the heat map has tiles and a real size`, await until(`${H}.querySelector('[data-hm]').__hm.tiles().length > 400 && ${H}.querySelector('[data-hm-box]').getBoundingClientRect().height >= 170`, 8000), await js(`return ${H}.querySelector('[data-hm-box]').getBoundingClientRect().height;`));
     }
