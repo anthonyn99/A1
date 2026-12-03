@@ -115,6 +115,7 @@ function fakeBot() {
     ok('Research now asks quant-bot for a run', await until(`true`, 100) && await (async () => { for (let i = 0; i < 30 && !bot.research; i++) await sleep(100); return bot.research === 1; })());
 
     console.log('\n3b. Paper, with its confirmation');
+    await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy') && !!${q('[data-ncx-mode="paper"]')}`, 8000); await sleep(300);
     await js(`${q('[data-ncx-mode="paper"]')}.click(); 1`);
     ok('Paper asks first', await until(`!!${q('[data-ncx-confirm="paper"]')}`, 3000));
     await js(`${q('[data-ncx-confirm="paper"] [data-ncx="yes"]')}.click(); 1`);
