@@ -77,6 +77,8 @@ export function readTreasuryCsv(csv, symbol) {
   }).sort((a, b) => a.t - b.t);
 }
 const latest = (bars) => bars.at(-1)?.t || 0;
+/** The weekday before 'YYYY-MM-DD' (Friday before a Monday). */
+const prevWeekday = (day) => { const d = new Date(day + 'T12:00:00Z'); do d.setUTCDate(d.getUTCDate() - 1); while (d.getUTCDay() === 0 || d.getUTCDay() === 6); return d.toISOString().slice(0, 10); };
 const stale = (bars, now) => {
   const last = latest(bars), clock = nyClock(now);
   return !last || now - last > 2 * DAY ||
@@ -140,8 +142,13 @@ export async function yieldBars(L, env, sym, tf, from, to, _adj, now = Date.now(
   if (to >= now - DAY) {
     const q = (await liveYields(L, now))[sym], day = q && nyDate(q.t);
     if (q && day && !bars.some((b) => nyDate(b.t) === day) && nyMidnight(day) >= from && nyMidnight(day) <= to) {
-      const provider = bars.provider;
-      bars = merge(bars, [{ t: nyMidnight(day), o: q.open || q.price, h: Math.max(q.high || q.price, q.price), l: Math.min(q.low || q.price, q.price), c: q.price, v: 0, vx: 'none', live: true }]);
+      const provider = bars.provider, add = [{ t: nyMidnight(day), o: q.open || q.price, h: Math.max(q.high || q.price, q.price), l: Math.min(q.low || q.price, q.price), c: q.price, v: 0, vx: 'none', live: true }];
+      // The session before, when neither file has it yet (FRED publishes a day late): CNBC's previous close.
+      const prev = prevWeekday(day);
+      if (q.prevClose && nyMidnight(prev) >= from && !bars.some((b) => nyDate(b.t) === prev) && (!bars.length || nyDate(bars.at(-1).t) < prev)) {
+        add.unshift({ t: nyMidnight(prev), o: q.prevClose, h: q.prevClose, l: q.prevClose, c: q.prevClose, v: 0, vx: 'none', live: true });
+      }
+      bars = merge(bars, add);
       bars.provider = (provider || 'fred') + '+cnbc';
     }
   }
