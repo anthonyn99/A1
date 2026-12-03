@@ -18,5 +18,7 @@ const { quantApi, driver, PAGE_SETUP, CLOCK } = require('./quant-mock.js');
   await sleep(4000);
   console.log('asked', JSON.stringify(api.asked.filter(function(x){return /dossier|summary/.test(JSON.stringify(x));}).slice(0,10)));
   console.log(await js(`var o=window._tbOps&&window._tbOps.charts&&window._tbOps.charts.stock&&window._tbOps.charts.stock.stats(); return JSON.stringify(o && o.model && o.model.valuation).slice(0,600);`));
+  console.log(await js("return fetch('TradeHub/ui/stock-cards.js',{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){return 'cards has dossier flag: ' + /dossier: kind/.test(t);});"));
+  console.log(await js("return JSON.stringify(performance.getEntriesByType('resource').filter(function(e){return /stock(-cards)?\.js|valuation/.test(e.name);}).map(function(e){return e.name.split('/').slice(-3).join('/') + ' ' + e.transferSize;}));"));
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
