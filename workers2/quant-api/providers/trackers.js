@@ -1,6 +1,41 @@
 // Free feeds for the non-equity instruments in Webull's Trackers list.
+// The 2- and 10-year yields (Tony 2026-12-03: "the Yield charts do not update in real time"): CNBC's quote service
+// first (Tradeweb's live yields, no key), kept LIVE_S in the edge cache so every device together makes about one call a
+// minute; FRED and Treasury's daily files (a day behind) when it does not answer, kept DAILY_S. The daily chart ends on
+// today's live yield until FRED publishes the day.
 import { call, noteBad, BARS_TIMEOUT } from '../lib/net.js';
 import { nyClock, nyDate, nyMidnight } from '../lib/time.js';
+
+export const LIVE_S = 60, DAILY_S = 900, LIVE_MAX_AGE = 4 * 86_400_000;
+const CNBC = 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=US2Y%7CUS10Y&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1';
+const edge = () => (typeof caches !== 'undefined' && caches.default) || null;
+const cacheGet = async (key) => { const c = edge(); if (!c) return null; const r = await c.match(key).catch(() => null); return r ? r.json() : null; };
+const cachePut = async (key, v, ttlS) => { const c = edge(); if (c) await c.put(key, new Response(JSON.stringify(v), { headers: { 'cache-control': 'public, max-age=' + ttlS } })).catch(() => {}); };
+const pctNum = (x) => { const v = Number(String(x == null ? '' : x).replace(/[%,\s]/g, '')); return String(x || '').trim() && Number.isFinite(v) && v > 0 ? v : null; };
+
+/** CNBC's quote answer → { US2Y, US10Y } live quotes (pure: the tests feed it). A quote older than LIVE_MAX_AGE is left out. */
+export function readCnbc(j, now) {
+  const list = (j && j.FormattedQuoteResult && j.FormattedQuoteResult.FormattedQuote) || [];
+  const out = {};
+  for (const q of list) {
+    if (!q || !isYield(q.symbol)) continue;
+    const price = pctNum(q.last), t = Date.parse(q.last_time || '');
+    if (!price || !Number.isFinite(t) || now - t > LIVE_MAX_AGE) continue;
+    out[q.symbol] = { symbol: q.symbol, price, prevClose: pctNum(q.previous_day_closing), open: pctNum(q.open), high: pctNum(q.high), low: pctNum(q.low),
+      t: Math.min(t, now), heard: now, provider: 'cnbc', realtime: q.realTime === 'true' || q.realTime === true, delayMs: 0, daily: false };
+  }
+  return out;
+}
+/** Both live yields, from the edge cache when under LIVE_S old, else one CNBC call → { US2Y?, US10Y? } (may be empty). */
+export async function liveYields(L, now) {
+  const key = 'https://quant-api.cache/yields-live';
+  const hit = await cacheGet(key);
+  if (hit && now - hit.at < LIVE_S * 1000) return hit.quotes || {};
+  let quotes = {};
+  try { quotes = readCnbc(await call(L, 'cnbc', CNBC, { headers: { 'user-agent': 'Mozilla/5.0', accept: 'application/json' } }), now); } catch (e) { /* FRED and Treasury below */ }
+  await cachePut(key, { at: now, quotes }, LIVE_S);
+  return quotes;
+}
 
 export const YAHOO_TRACKERS = Object.freeze({
   VIX: '^VIX', DXY: 'DX-Y.NYB', CLMAIN: 'CL=F', BZMAIN: 'BZ=F', NQMAIN: 'NQ=F', HGMAIN: 'HG=F',
