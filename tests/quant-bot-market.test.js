@@ -38,6 +38,21 @@ test('sends paper account reads only to the paper host and bars only to data', a
   assert.equal(requests.at(-1).searchParams.get('page_token'), 'fixture-page');
 });
 
+test('daily bars read SIP and end where the free plan allows; intraday stays on IEX', async () => {
+  const { paperBroker, SIP_DELAY } = await alpaca;
+  const seen = [];
+  const client = paperBroker(keys, async (str) => { seen.push(new URL(str)); return Response.json({ bars: {} }); });
+  const now = Date.now();
+  await client.bars(['MSFT'], '1d', now - 30 * 86_400_000, now);
+  assert.equal(seen[0].searchParams.get('feed'), 'sip');
+  assert.equal(seen[0].searchParams.get('timeframe'), '1Day');
+  assert.ok(Date.parse(seen[0].searchParams.get('end')) <= now - SIP_DELAY + 1000);
+  await client.bars(['MSFT'], '5m', now - 3_600_000, now);
+  assert.equal(seen[1].searchParams.get('feed'), 'iex');
+  assert.deepEqual(await client.bars(['MSFT'], '1d', now - 60_000, now), { MSFT: [] });
+  assert.equal(seen.length, 2);
+});
+
 test('broker clock and calendar distinguish half days, stale clocks and holidays', async () => {
   const { marketClock } = await market;
   let stamp = at('12:51'), read = 0, open = true;
