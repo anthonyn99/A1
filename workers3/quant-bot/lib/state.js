@@ -4,11 +4,12 @@ import { json } from './lab.js';
 import { LIFE_DEFAULTS, lifeSettings, patchLife } from './life-rules.js';
 
 const MODELS = new Set(['haiku', 'sonnet', 'opus', 'fable'].map((model) => 'claude_code/' + model));
-const MODES = ['off', 'shadow', 'paper'];
+// 'shadow' was retired 2026-12-03 (Tony): a stored shadow mode reads as off, so nothing starts ordering by itself.
+const MODES = ['off', 'paper'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const KINDS = new Set(['entry', 'exit', 'stop-move', 'skip', 'shadow', 'guard', 'edit', 'stage']);
+const KINDS = new Set(['entry', 'exit', 'stop-move', 'skip', 'guard', 'edit', 'stage']);
 export const DEFAULTS = {
-  mode: 'shadow',
+  mode: 'off',
   paused: false,
   limits: LIMITS,
   strategist: { premarket: 'claude_code/opus', postclose: 'claude_code/sonnet', instructions: '' },
@@ -21,7 +22,8 @@ export async function readSettings(db) {
   const row = await db.prepare('SELECT version, at, author, reason, body FROM bot_settings ORDER BY version DESC LIMIT 1').first();
   if (!row) return { version: 0, at: null, author: null, reason: null, settings: DEFAULTS };
   const body = JSON.parse(row.body);
-  return { version: row.version, at: row.at, author: row.author, reason: row.reason, settings: { ...DEFAULTS, ...body, lifecycle: lifeSettings(body.lifecycle) } };
+  const mode = MODES.includes(body.mode) ? body.mode : 'off';
+  return { version: row.version, at: row.at, author: row.author, reason: row.reason, settings: { ...DEFAULTS, ...body, mode, lifecycle: lifeSettings(body.lifecycle) } };
 }
 
 export async function getSettings({ DB }, url) {
@@ -34,7 +36,7 @@ export async function getSettings({ DB }, url) {
 function updatedSettings(current, patch) {
   if (Object.keys(patch).some((key) => !Object.hasOwn(DEFAULTS, key))) throw new Error('unknown setting');
   const next = { ...current, ...patch };
-  if (!MODES.includes(next.mode) || typeof next.paused !== 'boolean') throw new Error('mode must be off, shadow or paper and paused must be boolean');
+  if (!MODES.includes(next.mode) || typeof next.paused !== 'boolean') throw new Error('mode must be off or paper and paused must be boolean');
   if ('limits' in patch) {
     if (!object(patch.limits) || Object.keys(patch.limits).some((key) => !Object.hasOwn(LIMITS, key))) throw new Error('unknown risk limit');
     const risk = patch.limits;
@@ -77,10 +79,7 @@ export async function putSettings({ DB }, body, now = Date.now()) {
     if (tighten(current.settings.limits, next.limits).loosened.length) return error('only Tony can loosen limits', 403);
     if (JSON.stringify(next.lifecycle) !== JSON.stringify(current.settings.lifecycle)) return error('only Tony can change the lifecycle rules', 403);
   }
-  if (next.mode === 'paper' && current.settings.mode !== 'paper') {
-    const shadow = await DB.prepare('SELECT COUNT(*) AS count FROM bot_shadow_sessions').first();
-    if (body.confirmPaper !== true || Number(shadow.count) < 2) return error('paper needs two shadow sessions and Tony’s confirmation', 409);
-  }
+  if (next.mode === 'paper' && current.settings.mode !== 'paper' && body.confirmPaper !== true) return error('paper needs Tony’s confirmation', 409);
   const version = current.version + 1;
   const author = body.author, reason = body.reason.trim().slice(0, 500), stamp = JSON.stringify(next);
   const allowed = body.resume === true ? ' WHERE (SELECT kill_pending FROM bot_state WHERE id = 1) = 0' : '';
@@ -106,10 +105,8 @@ export async function readBotState(db) {
 }
 
 export async function getState({ DB }) {
-  const [status, settings, shadow] = await Promise.all([
-    readBotState(DB), readSettings(DB), DB.prepare('SELECT COUNT(*) AS count FROM bot_shadow_sessions').first(),
-  ]);
-  return json({ ok: true, ...status, mode: settings.settings.mode, paused: settings.settings.paused, settingsVersion: settings.version, shadowSessions: shadow.count,
+  const [status, settings] = await Promise.all([readBotState(DB), readSettings(DB)]);
+  return json({ ok: true, ...status, mode: settings.settings.mode, paused: settings.settings.paused, settingsVersion: settings.version,
     limits: { book: settings.settings.limits.book, maxDeployed: settings.settings.limits.maxDeployed } });
 }
 

@@ -306,7 +306,7 @@ export async function postReplay(env, body, at = Date.now()) {
     const row = rows.find((x) => x.id === r.id && x.version === r.version);
     if (!row) { out.push({ id: r.id, version: r.version, stage: null }); continue; }
     if (!covered.ok) { out.push({ id: r.id, version: r.version, stage: row.stage, unjudged: `the bot evaluated ${covered.slots} of ${covered.need} checkpoints` }); continue; }
-    const nums = r.signals ? `${r.matched} of ${r.signals} signals matched (${Math.round(r.matched / r.signals * 100)}%; ${r.missedLive} missed live, ${r.extraLive} extra)` : 'neither side fired';
+    if (errored) { out.push({ id: r.id, version: r.version, stage: row.stage, unjudged: 'the session had a data or broker error' }); continue; }
     if (['paper', 'active'].includes(row.stage)) {
       await db.prepare('UPDATE strategy_life SET matched = matched + ?, signals = signals + ?, updated = ? WHERE id = ? AND version = ?').bind(r.matched, r.signals, at, r.id, r.version).run();
       const cur = { ...row, signals: (Number(row.signals) || 0) + r.signals, matched: (Number(row.matched) || 0) + r.matched };
