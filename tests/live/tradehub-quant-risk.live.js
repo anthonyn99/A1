@@ -1,5 +1,5 @@
 // TradeHub Portfolio Risk and Journal Edge in the real page, using a played Webull portfolio and Journal.
-// Checks exposure, VaR, stops and sizing; Edge breakdown, patterns, Monte Carlo and reconciliation at three widths.
+// Checks exposure, VaR, stops and sizing; the single Edge breakdown at three widths.
 // Neo Quant can still open both views, and display mode masks private figures.
 //
 // Run: node tests/live/tradehub-quant-risk.live.js   (SHOTS_DIR=… for screenshots)
@@ -123,31 +123,20 @@ const PORTFOLIO = {
   await until(`document.querySelector('[data-journal-edge]')`, 6000);
   const swEdge = await swRight();
   ok('...on Trades it is the last thing at the right, where it sits on Edge', swTrades && swTrades.last && swEdge && Math.abs(swTrades.right - swEdge.right) <= 1, JSON.stringify({ swTrades, swEdge }));
-  ok('Edge draws its five cards', await until(`${E} && ${E}.querySelectorAll('.lay-card').length === 5`, 10000));
+  ok('Edge shows one full-width breakdown without cards', await until(`${E} && ${E}.querySelector('[data-ed-breakdown]') && !${E}.querySelector('.lay-card')`, 10000));
   ok('the breakdown: overall over his closed trades', await until(`document.querySelector('[data-ed-row="All trades"]')`, 8000), await text('[data-ed-breakdown]'));
   await js(`var s=document.querySelector('[data-ed-by]'); s.value='ticker'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
   ok('by ticker: every group under 20 trades is marked small', await until(`document.querySelectorAll('[data-ed-row]').length >= 4 && [...document.querySelectorAll('[data-ed-row]')].every(function(r){return r.classList.contains('is-small');})`, 3000), await text('[data-ed-table]'));
   await js(`var s=document.querySelector('[data-ed-by]'); s.value='tod'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
   ok('by time of day: New York half hours', await until(`document.querySelector('[data-ed-row="11:00 AM to 11:30 AM"]')`, 3000), await text('[data-ed-table]'));
-  ok('patterns: each a plain sentence, none reported under 10 trades', await until(`document.querySelector('[data-ed-patterns] [data-ed-quiet], [data-ed-patterns] [data-ed-pattern]')`, 8000), await text('[data-ed-patterns]'));
-  ok('Monte Carlo: the fan and the three numbers (computed in the worker)', await until(`document.querySelector('[data-ed-montecarlo] .rk-fan') && /A 10% drawdown/.test(document.querySelector('[data-ed-montecarlo]').innerText) && /Ruin at/.test(document.querySelector('[data-ed-montecarlo]').innerText)`, 15000), await text('[data-ed-montecarlo]'));
+  ok('Edge has no patterns, taken vs skipped, Monte Carlo, or reconciliation UI', await js(`return !${E}.querySelector('[data-ed-patterns], [data-ed-taken], [data-ed-montecarlo], [data-ed-reconcile]');`));
   await js(`window._tbOps.app.display(true); 1`); await sleep(300);
   const eLeaks = await js(LEAKS(E));
-  ok('every personal figure on the Edge cards is blurred too', eLeaks.length === 0, JSON.stringify(eLeaks.slice(0, 8)));
+  ok('every personal figure in the Edge breakdown is blurred too', eLeaks.length === 0, JSON.stringify(eLeaks.slice(0, 8)));
   await js(`window._tbOps.app.display(false); 1`);
   await shot('edge-1504');
 
-  console.log('\nJournal vs Webull');
-  await tab('journal');
-  await until(`document.querySelector('[data-ed-reconcile] [data-ed-recsum]')`, 10000);
-  const trade = (id) => js(`var d=window.__fakeFs.docs['dashboards/tradeboard_journal']; var t=Object.values(d).find(function(x){return x&&x.id===${JSON.stringify(id)};}); return JSON.stringify(t||null);`);
-  const SYN = `(function(){var d=window.__fakeFs.docs['dashboards/tradeboard_journal']; return Object.values(d).find(function(x){return x&&x.legs&&x.legs.some(function(l){return l._wbOrder==='w1';});});})()`;
-  ok('the synced leg is corrected to Webull\'s price (150.50) and logged on the trade', await until(`(function(){var t=${SYN}, l=t&&t.legs.find(function(x){return x._wbOrder==='w1';}); return l && l.price === 150.5 && t.corrections && t.corrections.length === 1 && t.corrections[0].from === 150.25 && l._corr && l._corr.length === 1;})()`, 10000), await js(`return JSON.stringify(${SYN});`));
-  ok('the typed leg is only flagged, with "Use Webull\'s value"', await js(`return !!document.querySelector('[data-ed-flag="man1:0:price"] [data-ed-usewb]');`) && JSON.parse(await trade('man1')).legs[0].price === 99, await text('[data-ed-reconcile]'));
-  const writesBefore = await js(`return window.__fakeFs.log.filter(function(l){return /tradeboard_journal$/.test(l.path);}).length;`);
-  await js(`document.querySelector('[data-ed-flag="man1:0:price"] [data-ed-usewb]').click(); 1`);
-  ok('"Use Webull\'s value": the typed leg now reads 98.50, logged as Tony\'s', await until(`(function(){var d=window.__fakeFs.docs['dashboards/tradeboard_journal']; var t=Object.values(d).find(function(x){return x&&x.id==='man1';}); return t && t.legs[0].price === 98.5 && t.corrections && t.corrections[0].by === 'tony';})()`, 6000), await trade('man1'));
-  ok('...one write, and every other trade unchanged', await js(`var d=window.__fakeFs.docs['dashboards/tradeboard_journal']; return Object.values(d).filter(function(x){return x&&x.corrections;}).length === 2 && !!d && Object.values(d).filter(function(x){return x&&x.corrections;}).some(function(x){return x.id==='man1';});`) && (await js(`return window.__fakeFs.log.filter(function(l){return /tradeboard_journal$/.test(l.path);}).length;`)) - writesBefore <= 1);
+  ok('opening Edge does not correct Journal trades', await js(`var d=window.__fakeFs.docs['dashboards/tradeboard_journal']; return Object.values(d).filter(function(x){return x&&x.corrections;}).length === 0;`));
 
   console.log('\nNeo Quant');
   await js(`import('./TradeHub/neo/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
@@ -169,8 +158,9 @@ const PORTFOLIO = {
     ok(`${w} px: Risk's cards tile (none overlap) and nothing scrolls sideways`, !(await js(`return ${overlap(R)};`)) && (await js(`return document.documentElement.scrollWidth <= window.innerWidth + 1;`)), await js(`return document.documentElement.scrollWidth + ' / ' + window.innerWidth;`));
     await shot('risk-' + w);
     await go('journal');
-    await until(`${E} && ${E}.querySelectorAll('.lay-card').length === 5`, 8000);
-    ok(`${w} px: Edge's cards tile and nothing scrolls sideways`, !(await js(`return ${overlap(E)};`)) && (await js(`return document.documentElement.scrollWidth <= window.innerWidth + 1;`)));
+    await until(`${E} && ${E}.querySelector('[data-ed-table]')`, 8000);
+    ok(`${w} px: Edge has no cards and nothing scrolls sideways`, !(await js(`return ${E}.querySelector('.lay-card');`)) && (await js(`return document.documentElement.scrollWidth <= window.innerWidth + 1;`)));
+    if (w === 390) ok('390 px: breakdown metrics show their labels', await js(`var c=${E}.querySelector('[data-ed-row] td'); return c && getComputedStyle(c).display==='flex' && getComputedStyle(c,'::before').content!=='none';`));
     await shot('edge-' + w);
   }
 
@@ -198,7 +188,7 @@ const PORTFOLIO = {
 
   console.log('\nSide effects');
   const long = longBefore.concat(await js(`return window.__long.filter(function(x){return x>200;});`));
-  ok('no main-thread task over 200 ms (Monte Carlo runs in the worker)', long.length === 0, JSON.stringify(long));
+  ok('no main-thread task over 200 ms', long.length === 0, JSON.stringify(long));
   ok('no page errors', errs.length === 0, errs.join(' | '));
 
   console.log(`\n${pass} passed, ${fail} failed`);
