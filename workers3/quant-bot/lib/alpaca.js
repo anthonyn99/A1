@@ -1,4 +1,7 @@
-// The bot uses a dedicated Alpaca account on the paper host, and IEX equity data.
+// The bot uses a dedicated Alpaca account on the paper host. Intraday bars come from IEX (live, free);
+// daily bars come from SIP, the whole market's tape, so the bot and the strategist's replay read the same closes.
+// The free plan refuses SIP's newest 15 minutes, so a daily request ends 16 minutes ago.
+export const SIP_DELAY = 16 * 60_000;
 export const ALPACA_PAPER = 'https://paper-api.alpaca.markets';
 export const ALPACA_DATA = 'https://data.alpaca.markets';
 export const BROKER_TF = { '5m': '5Min', '15m': '15Min', '1h': '1Hour', '1d': '1Day' };
@@ -62,11 +65,14 @@ export function paperBroker(env, fetchFn = fetch) {
     },
     async bars(symbols, tf, start, end) {
       if (!symbols.length || symbols.length > 40 || symbols.some((symbol) => !SYMBOL.test(symbol)) || !Object.hasOwn(BROKER_TF, tf) || start >= end) throw new Error('Invalid bars request');
+      const daily = tf === '1d';
+      if (daily) end = Math.min(end, Date.now() - SIP_DELAY);
+      const bars = Object.fromEntries(symbols.map((symbol) => [symbol, []]));
+      if (start >= end) return bars;
       const q = new URLSearchParams({
         symbols: symbols.join(','), timeframe: BROKER_TF[tf], start: new Date(start).toISOString(), end: new Date(end).toISOString(),
-        feed: 'iex', adjustment: 'split', limit: '10000',
+        feed: daily ? 'sip' : 'iex', adjustment: 'split', limit: '10000',
       });
-      const bars = Object.fromEntries(symbols.map((symbol) => [symbol, []]));
       for (let page = 0; page < 16; page++) {
         const body = await send(ALPACA_DATA, '/v2/stocks/bars?' + q);
         for (const symbol of symbols) {

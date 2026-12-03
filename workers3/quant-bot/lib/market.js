@@ -72,9 +72,10 @@ const firstAt = {
 export async function loadBars(broker, symbols, tf, now, session, cache) {
   const group = [...new Set(symbols)].sort();
   if (!group.length) return {};
-  const key = cacheKey('bars/' + tf + '/' + encodeURIComponent(group.join(',')));
+  // Daily bars moved from IEX to SIP on 3 Dec 2026; their own key keeps an IEX history from mixing in.
+  const key = cacheKey('bars/' + (tf === '1d' ? '1d-sip' : tf) + '/' + encodeURIComponent(group.join(',')));
   const cached = await read(cache, key);
-  // Read the newest completed bar once. The overlap includes an IEX bar that arrived late.
+  // Read the newest completed bar once. The overlap includes a bar that arrived late.
   const interval = (BAR_MINUTES[tf] || 1440) * MIN;
   const end = Math.floor((now - 10000) / interval) * interval;
   if (cached?.end === end) return cached.bars;
