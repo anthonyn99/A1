@@ -252,7 +252,7 @@ async function n10a({ js, until, tab }) {
       ok('TR7', 'Control Alerts still manages its own price alerts', await until("document.querySelector('[data-ctl-sub=alerts].is-on') && document.querySelector('[data-tal-control]')", 6000));
       await tab('journal');
       await js("window._tbOps.journal.view('edge'); 1");
-      ok('TR7', 'Journal Edge loads its analysis without the Rule checks card', await until("document.querySelector('[data-edge-view] [data-card=breakdown]') && !document.querySelector('[data-edge-view] [data-card=rules]')", 8000));
+      ok('TR7', 'Journal Edge loads its standalone breakdown without cards', await until("document.querySelector('[data-edge-view] [data-ed-breakdown]') && !document.querySelector('[data-edge-view] .lay-card')", 8000));
       ok('TR7', 'Neo Quant can still read Risk and Edge with the manual rule actions gone', await js("const {Registry}=await import('./TradeHub/neo/reg/index.js'); return !!Registry.reader('risk.now') && !!Registry.reader('risk.edge') && !Registry.reader('risk.rules') && !Registry.action('risk.openRules');"));
     }
 
@@ -933,7 +933,7 @@ async function n10a({ js, until, tab }) {
       const homeStyle = await chartStyle('.tb-mk-host');
       await tab('trading'); await setBrokerTo('alpaca'); await until(`${EQ}==='$100,000.00'`, 6000);
       ok('T9', 'Add card is a button that opens the popup', await openPk('[data-trading-tab]') && await until(`!!${PK}`, 3000));
-      ok('T9', '...a section per tab: Trading first ("This tab"), with Neo Cortex between Neo Quant and Risk', await js(`var t=[].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join(); return t==='trading,market,charts,scanner,invest,neo,cortex,risk,edge' && /This tab/.test(${PK}.querySelector('[data-cpk-tab="trading"]').textContent);`),
+      ok('T9', '...a section per card tab: Trading first ("This tab"), with Neo Cortex between Neo Quant and Risk', await js(`var t=[].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join(); return t==='trading,market,charts,scanner,invest,neo,cortex,risk' && /This tab/.test(${PK}.querySelector('[data-cpk-tab="trading"]').textContent);`),
         await js(`return [].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join();`));
       ok('T9', '...each card with one line on what it shows; the ones on the grid say so', await js(`var a=${PK}.querySelector('[data-cpk-item="trading:account"]'); return !!a && /On this tab/.test(a.textContent) && a.querySelector('.cpk-txt span').textContent.length > 20;`));
       ok('T9', '...the popup fits the screen' + (w < 600 ? ' as a bottom sheet, tabs as chips' : ', centred'), await js(`var r=${PK}.getBoundingClientRect(); return r.width <= innerWidth && ${w < 600 ? 'Math.abs(r.bottom - innerHeight) < 2 && getComputedStyle(' + PK + '.querySelector(".cpk-nav")).flexDirection==="row"' : 'r.left > 0 && r.top > 0'};`), await js(`return JSON.stringify(${PK}.getBoundingClientRect());`));
