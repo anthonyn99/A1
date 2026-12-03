@@ -94,8 +94,15 @@ const WB = [
 
   console.log('\n1280: Charts\' Watchlist card');
   await size(1280, 900);
+  // 2026-12-03 (Tony: "sometimes my Watchlist doesn't load the info"): a failed bars read used to leave the row's
+  // change and sparkline blank until a reload. SNDK's bars fail at first here, then come back.
+  api.state.barsFail = ['SNDK'];
   await boot({ quant: true, docs: R2_DOC() });
   await tab('charts');
+  const sndk = `(function(){var r=document.querySelector('[data-ch-rail] [data-sym="SNDK"]'); return r ? r.querySelector('[data-ch-chg]').textContent + '|' + r.querySelectorAll('svg *').length : 'none';})()`;
+  ok('a ticker whose bars fail shows no change yet (the others do)', await until(`/^—|/.test(${sndk}) && /%/.test(document.querySelector('[data-ch-rail] [data-sym="NVDA"] [data-ch-chg]').textContent)`, 15000), await js(`return ${sndk};`));
+  api.state.barsFail = [];
+  ok('...and fills in by itself once its bars come back (no reload)', await until(`/%/.test(${sndk})`, 12000), await js(`return ${sndk};`));
   ok('the rail shows Webull\'s Main by default', await until(`[...document.querySelectorAll('[data-ch-rail] .ch-row')].map(function(e){return e.dataset.sym;}).join()==='NVDA,SNDK,AMD'`, 15000), await rail());
   ok('the picker lists Webull\'s lists and Mine (My Positions is empty: hidden)', await js(`var s=document.querySelector('[data-ch-list]'); var o=[...s.options].map(function(x){return x.textContent;}); return !s.hidden && o.some(function(t){return /^Main \\(3\\)/.test(t);}) && o.some(function(t){return /^Cryptos/.test(t);}) && o.some(function(t){return /^TradeHub/.test(t);}) && !o.some(function(t){return /My Positions/.test(t);});`));
   ok('Webull was read once for the visit', webullCalls === 1, webullCalls);
