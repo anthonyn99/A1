@@ -47,16 +47,16 @@ async function fixture(t) {
   return { conn, DB, request };
 }
 
-test('requires Tony’s key on worker routes and defaults to shadow', async (t) => {
+test('requires Tony’s key on worker routes and defaults to off (no shadow mode since 2026-12-03)', async (t) => {
   const { request } = await fixture(t);
   for (const p of ['/settings', '/state', '/today?day=2026-11-27', '/brief/2026-11-27']) {
     assert.equal((await request(p, { secret: 'no' })).status, 401);
   }
   const settings = await (await request('/settings')).json();
   assert.equal(settings.version, 0);
-  assert.equal(settings.settings.mode, 'shadow');
+  assert.equal(settings.settings.mode, 'off');
   assert.equal(settings.settings.limits.maxDeployed, 3000);
-  assert.equal((await (await request('/state')).json()).shadowSessions, 0);
+  assert.equal((await (await request('/state')).json()).shadowSessions, undefined);
   assert.equal((await (await request('/brief/2026-11-27')).json()).brief, null);
 });
 
@@ -125,12 +125,11 @@ test('audits each valid settings version and rejects a stale update or unsafe li
   assert.equal((await (await request('/today?day=2026-11-27')).json()).events.length, 2);
 });
 
-test('paper needs two shadow sessions and explicit approval from Tony', async (t) => {
-  const { DB, conn, request } = await fixture(t);
+test('paper needs only Tony’s explicit approval (no shadow sessions since 2026-12-03); shadow mode is refused', async (t) => {
+  const { DB, request } = await fixture(t);
   const { putSettings } = await state;
   const body = { version: 0, author: 'tony', reason: 'Fixture confirmation', settings: { mode: 'paper' }, confirmPaper: true };
-  assert.equal((await putSettings({ DB }, body, now)).status, 409);
-  conn.exec("INSERT INTO bot_shadow_sessions (day, checked) VALUES ('2026-11-25', 1), ('2026-11-27', 1)");
+  assert.equal((await putSettings({ DB }, { ...body, settings: { mode: 'shadow' } }, now)).status, 400);
   assert.equal((await putSettings({ DB }, { ...body, confirmPaper: false }, now)).status, 409);
   assert.equal((await putSettings({ DB }, { ...body, author: 'claude' }, now)).status, 403);
   assert.equal((await putSettings({ DB }, body, now)).status, 200);
@@ -172,83 +171,6 @@ test('N9: /today keeps only the asked kinds, counts the whole day and tags bookk
   assert.equal(plain.events.length, 6); assert.equal(plain.counts, undefined);
 });
 
-
-test('a scheduled half-day shadow replay journals the signal and counts one completed session', async (t) => {
-  const { DB, conn, request } = await fixture(t);
-  conn.exec(fs.readFileSync(path.join(__dirname, '../workers3/quant-bot/migrations/0003_market_context.sql'), 'utf8'));
-  const { withDefaults } = await import('../workers3/quant-bot/core/strategy.js');
-  const { runShadow } = await import('../workers3/quant-bot/lib/shadow.js');
-  const spec = withDefaults({ v: 2, id: 'amd-swing', version: 1, name: 'AMD swing', thesis: 'Fixture thesis',
-    horizon: 'swing', timeframe: '1d', side: 'long', maxPositions: 6, universe: { symbols: ['AMD'] },
-    entry: { all: [{ ind: 'close', op: '>', than: 100 }] },
-    exit: { any: [{ stop: 'percent', value: 2 }, { target: 'r', value: 2 }, { bars: 3 }] },
-    sizing: { kind: 'fixedRisk', value: 0.25 } }, { today: '2026-11-27' }).spec;
-  conn.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(spec.id, spec.version, 'fixture', spec.name, 'gated', JSON.stringify(spec), '{}', '[]', now, now);
-  // N5: a gated strategy is admitted to shadow before the open (09:00-09:30 New York), then evaluated.
-  const { admit } = await import('../workers3/quant-bot/lib/lifecycle.js');
-  assert.deepEqual(await admit({ DB }, Date.parse('2026-11-27T14:10:00Z')), [['amd-swing', 1, 'shadow']]);
-  const open = Date.parse('2026-11-27T14:30:00Z'), close = Date.parse('2026-11-27T18:00:00Z');
-  const contextUpdate = { earnings: { AMD: { asOf: open, next: null } } };
-  const { putMarketContext } = await import('../workers3/quant-bot/lib/context.js');
-  assert.equal((await putMarketContext({ DB }, contextUpdate, open)).status, 200);
-  let stamp = open;
-  const broker = {
-    clock: async () => ({ timestamp: new Date(stamp).toISOString(), is_open: stamp < close }),
-    calendar: async () => [{ date: '2026-11-27', open: '09:30', close: '13:00' }],
-    account: async () => ({ equity: '100000', last_equity: '100000', buying_power: '100000' }),
-    positions: async () => [], orders: async () => [],
-  };
-  const dispatch = async () => stamp === open + 60000 ? [{ symbol: 'AMD', strategy: spec.id, version: spec.version,
-    side: 'long', style: 'swing', stage: 'gated', maxPositions: spec.maxPositions, price: 101, stop: 99,
-    why: 'Close above 100 (observed 101).', thesis: spec.thesis, barTime: open - 2 * 86400000 }] : [];
-  const replay = (at) => { stamp = at; return runShadow({ DB }, at, dispatch, { broker }); };
-  for (let minute = 1; minute < 210; minute += 15) await replay(open + minute * 60000);
-  await replay(close);
-  await replay(close + 60000);
-  const final = await (await request('/state')).json();
-  assert.equal(final.mode, 'shadow');
-  assert.equal(final.market, 'closed');
-  assert.equal(final.equity, 5000);
-  assert.equal(final.shadowSessions, 1);
-  const all = (await (await request('/today?day=2026-11-27')).json()).events;
-  assert.deepEqual(all.map((e) => e.kind), ['shadow', 'stage']);
-  const events = all.filter((e) => e.kind === 'shadow');
-  assert.equal(events[0].kind, 'shadow');
-  assert.equal(events[0].qty, 6);
-  assert.match(events[0].why, /observed 101/);
-});
-
-// 2026-12-01: the 10:01 ET checkpoint was lost, so 25 of 26 slots ran and the session never counted toward Paper.
-for (const [skipped, counted] of [[[2], 1], [[2, 5], 0]]) {
-  test(`a shadow session missing checkpoint(s) ${skipped} counts ${counted}`, async (t) => {
-    const { DB, conn, request } = await fixture(t);
-    conn.exec(fs.readFileSync(path.join(__dirname, '../workers3/quant-bot/migrations/0003_market_context.sql'), 'utf8'));
-    const { withDefaults } = await import('../workers3/quant-bot/core/strategy.js');
-    const { runShadow } = await import('../workers3/quant-bot/lib/shadow.js');
-    const { admit } = await import('../workers3/quant-bot/lib/lifecycle.js');
-    const spec = withDefaults({ v: 2, id: 'amd-swing', version: 1, name: 'AMD swing', thesis: 'Fixture thesis',
-      horizon: 'swing', timeframe: '1d', side: 'long', maxPositions: 6, universe: { symbols: ['AMD'] },
-      entry: { all: [{ ind: 'close', op: '>', than: 100 }] },
-      exit: { any: [{ stop: 'percent', value: 2 }, { target: 'r', value: 2 }, { bars: 3 }] },
-      sizing: { kind: 'fixedRisk', value: 0.25 } }, { today: '2026-11-27' }).spec;
-    conn.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(spec.id, spec.version, 'fixture', spec.name, 'gated', JSON.stringify(spec), '{}', '[]', now, now);
-    await admit({ DB }, Date.parse('2026-11-27T14:10:00Z'));
-    const open = Date.parse('2026-11-27T14:30:00Z'), close = Date.parse('2026-11-27T18:00:00Z');
-    let stamp = open;
-    const broker = {
-      clock: async () => ({ timestamp: new Date(stamp).toISOString(), is_open: stamp < close }),
-      calendar: async () => [{ date: '2026-11-27', open: '09:30', close: '13:00' }],
-      account: async () => ({ equity: '100000', last_equity: '100000', buying_power: '100000' }),
-      positions: async () => [], orders: async () => [],
-    };
-    const replay = (at) => { stamp = at; return runShadow({ DB }, at, async () => [], { broker }); };
-    for (let slot = 0; slot < 14; slot++) if (!skipped.includes(slot)) await replay(open + (slot * 15 + 1) * 60000);
-    await replay(close + 60000);
-    assert.equal((await (await request('/state')).json()).shadowSessions, counted);
-  });
-}
 
 test('a stop wider than the risk budget is journaled as under one share, with the numbers', async () => {
   const { checkCandidate } = await import('../workers3/quant-bot/lib/evaluate.js');
