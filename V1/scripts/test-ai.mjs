@@ -70,6 +70,24 @@ try { ai.extractJSON('no json here'); } catch (e) { threw = e; }
 t('no object is an AIError of kind bad_json', threw && threw.kind === 'bad_json', threw && threw.message);
 try { ai.extractJSON('[1,2]'); threw = null; } catch (e) { threw = e; }
 t('an array is refused (the caller wants an object)', !!threw);
+{
+  // The slips a long prose answer makes (the cheat sheet's "Expected ',' or ']'").
+  const q = ai.extractJSON('```json\n{"items": ["the "home" slot is taken", "next"], "n": 2}\n```');
+  t('an unescaped inner quote is mended', q.items[0] === 'the "home" slot is taken' && q.items[1] === 'next' && q.n === 2, q);
+  const c = ai.extractJSON('{"a": "say "hi", then go", "b": 1}');
+  t('...even one followed by a comma in prose', c.a === 'say "hi", then go' && c.b === 1, c);
+  const nl = ai.extractJSON('{"a": "line one\nline two", "b": "tab\there"}');
+  t('raw newlines and tabs in a string are mended', nl.a === 'line one\nline two' && nl.b === 'tab\there', nl);
+  const mc = ai.extractJSON('{"a": ["x" "y"] "b": {"c": 1} }');
+  t('a missing comma is put back', mc.a.join() === 'x,y' && mc.b.c === 1, mc);
+  const bs = ai.extractJSON('{"a": "k \\in S", "b": "\\u00e9"}');
+  t('a bad escape keeps its backslash; a good one stays', bs.a === 'k \\in S' && bs.b === 'é', bs);
+  const valid = '{"a":"x\\"y","b":[1,true,null,"z, w"],"c":{"d":"}"}}';
+  t('valid JSON is unchanged by the mend', ai.lenientJSON(valid) === valid, ai.lenientJSON(valid));
+  threw = null;
+  try { ai.extractJSON('{"a": }'); } catch (e) { threw = e; }
+  t('what cannot be mended still throws, with the strict error', threw && /invalid JSON/.test(threw.message), threw && threw.message);
+}
 
 // ── Settings ──────────────────────────────────────────────────────────────
 console.log('\nsettings');

@@ -186,7 +186,71 @@ export function extractJSON(text) {
       } catch (e) { lastErr = 'invalid JSON: ' + e.message; }
     }
   }
+  // Last resort: the same candidates, with the slips models make in long
+  // prose mended (an unescaped quote, a raw newline, a missing comma).
+  for (const c of cands) {
+    const a = c.indexOf('{'), b = c.lastIndexOf('}');
+    if (a < 0 || b <= a) continue;
+    try {
+      const v = JSON.parse(lenientJSON(c.slice(a, b + 1)));
+      if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+    } catch { /* keep the strict error: it names the real problem */ }
+  }
   throw new AIError(lastErr, { kind: 'bad_json' });
+}
+
+/**
+ * Mend almost-JSON in one pass: a `"` inside a string that is not followed by
+ * `,` `:` `}` `]` (or the end) is a literal quote and is escaped; raw newlines
+ * and tabs in strings are escaped; a bad escape keeps its backslash; curly
+ * quotes used as delimiters become `"`; a missing comma between two values is
+ * put back; trailing commas go. Valid JSON comes out unchanged.
+ */
+export function lenientJSON(src) {
+  const s = String(src);
+  let out = '', inStr = false;
+  const nextSig = (i) => { while (i < s.length && /\s/.test(s[i])) i++; return i; };
+  const closes = (i) => {          // does the quote at i end the string?
+    const j = nextSig(i + 1);
+    if (j >= s.length) return true;
+    const c = s[j];
+    if (c === '}' || c === ']' || c === ':' || (c === '"' && j > i + 1)) return true;   // `"x" "y"`: a comma is missing
+    if (c !== ',') return false;
+    const k = nextSig(j + 1);       // a comma inside prose is followed by a word
+    return k >= s.length || /["{[\]}\-\d]|t(?=rue)|f(?=alse)|n(?=ull)/.test(s.slice(k, k + 5));
+  };
+  const lastSig = () => { const m = out.match(/(\S)\s*$/); return m ? m[1] : ''; };
+  for (let i = 0; i < s.length; i++) {
+    let ch = s[i];
+    if (!inStr) {
+      if (ch === '“' || ch === '”') ch = '"';
+      if (ch === ',') {             // a trailing comma
+        const j = nextSig(i + 1);
+        if (s[j] === '}' || s[j] === ']') continue;
+      }
+      if ((ch === '"' || ch === '{' || ch === '[') && /["}\]\deul]/.test(lastSig())) out += ',';
+      if (ch === '"') inStr = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '\\') {
+      const n = s[i + 1];
+      if (n === 'u' && /^[0-9a-fA-F]{4}$/.test(s.slice(i + 2, i + 6))) { out += s.slice(i, i + 6); i += 5; }
+      else if (n && '"\\/bfnrt'.includes(n)) { out += ch + n; i++; }
+      else out += '\\\\';
+      continue;
+    }
+    if (ch === '"') {
+      if (closes(i)) { inStr = false; out += ch; } else out += '\\"';
+      continue;
+    }
+    if (ch === '\n') out += '\\n';
+    else if (ch === '\r') out += '\\r';
+    else if (ch === '\t') out += '\\t';
+    else if (ch < ' ') out += ' ';
+    else out += ch;
+  }
+  return out;
 }
 
 function balancedObject(s) {
