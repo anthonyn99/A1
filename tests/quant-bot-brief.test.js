@@ -99,12 +99,11 @@ test('Claude\'s post-close run merges in and makes it ready; a failed or missing
   assert.match(f.commentary, /^Strategist did not run \(ORCA is not answering\)\./);
 
   const three = await fixture(t);
-  setMode(three.conn, 'shadow');
-  three.conn.prepare("INSERT INTO bot_events (event_key, ts, day, kind, why) VALUES (?,?,?,?,?)").run('s1', ny(TUE, '10:00'), TUE, 'shadow', 'would buy');
+  setMode(three.conn, 'shadow');   // a stored shadow mode (retired 2026-12-03) reads as off
   assert.equal(await briefTick(three.env, ny(TUE, '17:20'), opts), 'ready');   // past the deadline at once: numbers and template together
   const s = read(three.conn, TUE);
-  assert.equal(s.pnl, null); assert.equal(s.shadow.decisions, 1);
-  assert.equal(s.headline, 'Shadow day: 1 decision logged, no orders sent.');
+  assert.equal(s.pnl, null); assert.equal(s.mode, 'off');
+  assert.equal(s.headline, 'Neo Cortex was off today.');
   assert.match(s.commentary, /no post-close run reached the bot/);
 });
 
@@ -249,7 +248,7 @@ test('outbox: a failed run from an earlier day (closed late) makes no push; toda
 test('a post-close run that finishes after the 17:15 template (the PC opened late) fills the brief when it is read', async (t) => {
   const { briefTick } = await brief;
   const { conn, env, request } = await fixture(t);
-  setMode(conn, 'shadow');
+  setMode(conn, 'paper');
   assert.equal(await briefTick(env, ny(TUE, '17:15'), { broker: spyBroker(600, 600, TUE) }), 'ready');
   assert.equal(read(conn, TUE).claude, false);
   assert.equal((await request('/brief/' + TUE)).brief.claude, false);   // nothing later yet: the template stays
