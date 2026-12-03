@@ -1,9 +1,10 @@
 // Neo Cortex's bot worker (A1-Priv docs/TradeHub/quant-trading.md §N4), account 3.
 // N0 (docs/TradeHub/quant/n4-00.md): the probes. N3 (n4-03.md): the strategist's lab and
-// strategies (lib/lab.js). N4 adds the shadow cron, portfolio risk checks and journal.
+// strategies (lib/lab.js). N4 adds the trading cron, portfolio risk checks and journal (shadow mode retired 2026-12-03).
 //   /settings, /state, /today, /brief/:date                     lib/state.js (Tony’s key)
 // N5 (n4-05.md): /lifecycle, /lifecycle/fires, /lifecycle/replay, /strategies/stage           lib/lifecycle.js
 // N8 (n4-08.md): GET /briefs (history), the brief written by the cron                          lib/brief.js
+// 2026-12-03: /knowledge, /content/studied (lessons from Tony's TradeHub Content)              lib/knowledge.js
 //   GET /alerts/probe   a dry alert batch to quant-api (nothing pushed); the outbox runs after each tick  lib/outbox.js
 //
 //   GET /health                       { ok, phase }
@@ -21,6 +22,7 @@ import { putMarketContext } from './lib/context.js';
 import { killBot } from './lib/kill.js';
 import { getLifecycle, getFires, postReplay, postStage, getTrades } from './lib/lifecycle.js';
 import { getBriefs } from './lib/brief.js';
+import { getKnowledge, postKnowledge, getStudied, postStudied } from './lib/knowledge.js';
 import { flushOutbox, probeAlerts } from './lib/outbox.js';
 import { ALPACA_PAPER, ALPACA_DATA } from './lib/alpaca.js';
 import { buildContexts } from './core/simulate.js';
@@ -145,6 +147,8 @@ const ROUTES = {
   'POST /lifecycle/replay': async (req, env) => postReplay(env, await req.json().catch(() => null)),
   'POST /strategies/stage': async (req, env) => postStage(env, await req.json().catch(() => null)),
   'GET /briefs': (req, env, url) => getBriefs(env, url),
+  'GET /knowledge': (req, env) => getKnowledge(env), 'POST /knowledge': async (req, env) => postKnowledge(env, await req.json().catch(() => null)),
+  'GET /content/studied': (req, env) => getStudied(env), 'POST /content/studied': async (req, env) => postStudied(env, await req.json().catch(() => null)),
   'GET /alerts/probe': (req, env) => probeAlerts(env),
 };
 
@@ -172,7 +176,7 @@ export default {
 async function handle(req, env) {
   {
     const url = new URL(req.url);
-    if (url.pathname === '/health') return json({ ok: true, worker: 'quant-bot', phase: 'N5 lifecycle' });
+    if (url.pathname === '/health') return json({ ok: true, worker: 'quant-bot', phase: 'paper-direct' });
     const tony = await keyOk(req, env);
     const brief = req.method === 'GET' && /^\/brief\/([^\/]+)$/.exec(url.pathname);
     const route = (brief && ((_req, bindings) => getBrief(bindings, brief[1]))) || ROUTES[`${req.method} ${url.pathname}`];
