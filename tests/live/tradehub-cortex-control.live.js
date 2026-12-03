@@ -1,6 +1,6 @@
 // Neo Cortex N6 (A1-Priv docs/TradeHub/quant/n4-06.md): Control ▸ Neo Cortex in the real page, quant-api, quant-bot
 // and ORCA played here. Groups, saving a limit, the ceiling, the strategist models, Research now, the kill switch's
-// confirmation, Paper locked until two shadow sessions, History with Undo, at 1280, 820 and 390.
+// confirmation, Paper behind its confirmation (no shadow stage since 2026-12-03), History with Undo, at 1280, 820 and 390.
 //
 // Run: node tests/live/tradehub-cortex-control.live.js   (own CDP_PORT)
 'use strict';
@@ -14,11 +14,11 @@ const ok = (name, cond, extra) => {
 };
 const BOT = 'https://quant-bot.anthony-account-3.workers.dev';
 const LIMITS = { book: 5000, maxDeployed: 3000, riskMinPct: 0.25, riskMaxPct: 1.25, maxPosition: 1500, maxPositions: 6, dailyLossPct: 3, drawdownPct: 10, shortsAllowed: true, maxShortExposure: 1500, stopRequired: true, styleShare: { day: 0.5, swing: 0.35, invest: 0.15 } };
-const LIFE = { shadowSessions: 1, maxLive: 6, matchMin: 90, trialMaxSessions: 20, keep: { minTrades: 15, minSessions: 5, minWinRate: 50, minPF: 1.1 }, kill: { wilsonUpper: 40, minTrades: 10, sleeveDD: 8, driftBand: 25, driftMinSignals: 10 } };
+const LIFE = { maxLive: 10, bumpAfter: 3, trialMaxSessions: 10, keep: { minTrades: 15, minSessions: 5, minWinRate: 50, minPF: 1.1 }, kill: { wilsonUpper: 40, minTrades: 10, sleeveDD: 8, driftBand: 25, driftMinSignals: 10 } };
 
 function fakeBot() {
-  const s = { versions: [], posted: [], kills: 0, research: 0, shadowSessions: 0 };
-  const current = () => s.versions.length ? s.versions[s.versions.length - 1] : { version: 0, at: null, author: null, reason: null, settings: { mode: 'shadow', paused: false, limits: LIMITS, strategist: { premarket: 'claude_code/opus', postclose: 'claude_code/sonnet', instructions: '' }, lifecycle: LIFE } };
+  const s = { versions: [], posted: [], kills: 0, research: 0 };
+  const current = () => s.versions.length ? s.versions[s.versions.length - 1] : { version: 0, at: null, author: null, reason: null, settings: { mode: 'off', paused: false, limits: LIMITS, strategist: { premarket: 'claude_code/opus', postclose: 'claude_code/sonnet', instructions: '' }, lifecycle: LIFE } };
   const merge = (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b)) o[k] = v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' ? merge(a[k], v) : v; return o; };
   s.handle = (req) => {
     const u = new URL(req.url), p = u.pathname, m = req.method, auth = req.headers.Authorization || req.headers.authorization || '';
@@ -32,11 +32,11 @@ function fakeBot() {
       if (body.version !== c.version) return { status: 409, json: { ok: false, error: 'the settings changed, reload and retry' } };
       const next = merge(c.settings, body.settings);
       if (next.limits.maxDeployed > next.limits.book || next.limits.maxPosition > next.limits.maxDeployed) return { status: 400, json: { ok: false, error: 'invalid risk limits: no leverage past the book' } };
-      if (next.mode === 'paper' && c.settings.mode !== 'paper' && (body.confirmPaper !== true || s.shadowSessions < 2)) return { status: 409, json: { ok: false, error: 'paper needs two shadow sessions and Tony’s confirmation' } };
+      if (next.mode === 'paper' && c.settings.mode !== 'paper' && body.confirmPaper !== true) return { status: 409, json: { ok: false, error: 'paper needs Tony’s confirmation' } };
       s.versions.push({ version: c.version + 1, at: Date.parse('2026-11-27T15:00:00Z') + s.versions.length * 60000, author: body.author, reason: body.reason, settings: next });
       return { json: { ok: true, version: c.version + 1, settings: next } };
     }
-    if (p === '/state') return { json: { ok: true, mode: current().settings.mode, paused: current().settings.paused, shadowSessions: s.shadowSessions, halted: s.kills ? 'Tony pressed the kill switch' : null, killPending: false, lastCheck: Date.parse('2026-11-27T14:45:00Z') } };
+    if (p === '/state') return { json: { ok: true, mode: current().settings.mode, paused: current().settings.paused, halted: s.kills ? 'Tony pressed the kill switch' : null, killPending: false, lastCheck: Date.parse('2026-11-27T14:45:00Z') } };
     if (p === '/lab/runs') return { json: { ok: true, runs: [{ id: 'run-1', session: 'premarket', day: '2026-11-27', started: Date.parse('2026-11-27T12:50:00Z'), outcome: 'ok', count: 2 }] } };
     if (p === '/research/request') { s.research++; return { json: { ok: true, id: 1 } }; }
     if (p === '/bot/kill') { if (body.confirm !== true) return { status: 400, json: { ok: false } }; s.kills++; return { json: { ok: true, halted: true, canceled: 0, closing: [], positions: [], orders: [], problems: [] } }; }
@@ -82,7 +82,9 @@ function fakeBot() {
     await js(`${q('[data-ncx-group="shorts"]')}.scrollIntoView({block:'start'}); 1`); await sleep(200); await shot('cortex-control-1280-b');
     await js(`${q('[data-ncx-group="status"]')}.scrollIntoView({block:'start'}); 1`);
     ok('...two columns on a wide screen', await js(`var c=${q('.ncx-col')}, d=document.querySelectorAll('[data-ncx-settings-pop] .ncx-col')[1]; return !!d && Math.abs(c.getBoundingClientRect().top - d.getBoundingClientRect().top) < 2 && d.getBoundingClientRect().left > c.getBoundingClientRect().right;`));
-    ok('...mode Shadow pressed; Paper locked with the reason (0 of 2 shadow sessions)', await js(`var p=${q('[data-ncx-mode="paper"]')}; return ${q('[data-ncx-mode="shadow"]')}.getAttribute('aria-checked') === 'true' && p.disabled && /0 of 2/.test(${q('[data-ncx-group="status"]')}.innerText);`));
+    ok('...two modes, Off pressed, no Shadow (2026-12-03); Paper is open', await js(`var p=${q('[data-ncx-mode="paper"]')}; return [...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-mode]')].map(function(b){return b.dataset.ncxMode;}).join(',') === 'off,paper' && ${q('[data-ncx-mode="off"]')}.getAttribute('aria-checked') === 'true' && !p.disabled;`));
+    ok('...the lifecycle shows the new rules (live at once, room after) and no shadow fields', await js(`var g=${q('[data-ncx-group="lifecycle"]')}; return !!g.querySelector('[data-ncx-field="lifecycle.maxLive"]') && !!g.querySelector('[data-ncx-field="lifecycle.bumpAfter"]') && !g.querySelector('[data-ncx-field="lifecycle.shadowSessions"]') && !g.querySelector('[data-ncx-field="lifecycle.matchMin"]');`),
+      await js(`return [...${q('[data-ncx-group="lifecycle"]')}.querySelectorAll('[data-ncx-field]')].map(function(e){return e.dataset.ncxField;}).join(',');`));
     ok('...the money fields show the plan\'s values as defaults (no ceiling)', await js(`return ${q('[data-ncx-field="limits.book"]')}.value === '5000' && /Default \\$5,000/.test(${q('[data-ncx-group="money"]')}.innerText) && /\\$12\\.50 to \\$62\\.50/.test(${q('[data-ncx-group="money"]')}.innerText);`));
 
     console.log('\n2. Saving');
@@ -112,6 +114,14 @@ function fakeBot() {
     await js(`${q('[data-ncx="research"]')}.click(); 1`);
     ok('Research now asks quant-bot for a run', await until(`true`, 100) && await (async () => { for (let i = 0; i < 30 && !bot.research; i++) await sleep(100); return bot.research === 1; })());
 
+    console.log('\n3b. Paper, with its confirmation');
+    await js(`${q('[data-ncx-mode="paper"]')}.click(); 1`);
+    ok('Paper asks first', await until(`!!${q('[data-ncx-confirm="paper"]')}`, 3000));
+    await js(`${q('[data-ncx-confirm="paper"] [data-ncx="yes"]')}.click(); 1`);
+    ok('...Start paper saves mode paper with the confirmation', await until(`${q('[data-ncx-mode="paper"]')} && ${q('[data-ncx-mode="paper"]')}.getAttribute('aria-checked') === 'true'`, 6000) && bot.posted.some((x) => x.p === '/settings' && x.body.settings && x.body.settings.mode === 'paper' && x.body.confirmPaper === true));
+    await js(`${q('[data-ncx-mode="off"]')}.click(); 1`);
+    await until(`${q('[data-ncx-mode="off"]')}.getAttribute('aria-checked') === 'true'`, 6000);
+
     console.log('\n4. The kill switch and History');
     await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy') && !!document.querySelector('[data-ncx-settings-pop] [data-ncx="kill"]') && !document.querySelector('[data-ncx-settings-pop] [data-ncx="kill"]').disabled`, 8000);
     await js(`${q('[data-ncx="kill"]')}.click(); 1`);
@@ -121,9 +131,10 @@ function fakeBot() {
     await js(`${q('[data-ncx="kill"]')}.click(); 1`); await until(`!!${q('[data-ncx-confirm="kill"] [data-ncx="yes"]')}`, 3000);
     await js(`${q('[data-ncx-confirm="kill"] [data-ncx="yes"]')}.click(); 1`);
     ok('...Kill now sends the confirmed kill and shows the halt and the report', await until(`/Halted: Tony pressed the kill switch/.test(${q('[data-ncx-group="status"]')}.innerText) && !!${q('[data-ncx-killreport]')}`, 6000) && bot.kills === 1);
-    ok('History lists the changes, newest first, by you', await js(`var t=${q('[data-ncx-group="history"]')}.innerText; return /v6/.test(t) && t.indexOf('v6') < t.indexOf('v1') && /You ·/.test(t);`));
+    ok('History lists the changes, newest first, by you', await js(`var t=${q('[data-ncx-group="history"]')}.innerText; return /v8/.test(t) && t.indexOf('v8') < t.indexOf('v1') && /You ·/.test(t);`));
     await js(`${q('[data-ncx="undo"]')}.click(); 1`);
-    ok('Undo saves the previous version\'s settings as a new version', await until(`/Version 7 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && (() => { const x = bot.posted.filter((y) => y.p === '/settings').pop(); return /undo v6/.test(x.body.reason) && x.body.settings.strategist.postclose === 'claude_code/sonnet'; })());
+    ok('Undo saves the previous version\'s settings as a new version (undoing Off puts Paper back, confirmed)', await until(`/Version 9 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && (() => { const x = bot.posted.filter((y) => y.p === '/settings').pop(); return /undo v8/.test(x.body.reason) && x.body.settings.mode === 'paper' && x.body.confirmPaper === true; })(),
+      JSON.stringify(bot.posted.filter((y) => y.p === '/settings').pop()));
 
     console.log('\n5. Tablet and phone');
     for (const [w, label] of [[820, 'tablet'], [390, 'phone']]) {
