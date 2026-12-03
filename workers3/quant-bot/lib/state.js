@@ -7,7 +7,7 @@ const MODELS = new Set(['haiku', 'sonnet', 'opus', 'fable'].map((model) => 'clau
 // 'shadow' was retired 2026-12-03 (Tony): a stored shadow mode reads as off, so nothing starts ordering by itself.
 const MODES = ['off', 'paper'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const KINDS = new Set(['entry', 'exit', 'stop-move', 'skip', 'guard', 'edit', 'stage']);
+const KINDS = new Set(['entry', 'exit', 'stop-move', 'skip', 'shadow', 'guard', 'edit', 'stage']);   // 'shadow': journal rows of days before 2026-12-03
 export const DEFAULTS = {
   mode: 'off',
   paused: false,

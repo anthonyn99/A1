@@ -1,14 +1,14 @@
 // Cloudflare entrypoint. The HTTP API remains independently testable with Node.
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 import api from './worker.js';
-import { inspectShard, runShadow } from './lib/shadow.js';
+import { inspectShard } from './lib/shard.js';
 import { paperBroker } from './lib/alpaca.js';
 import { loadVolume } from './lib/market.js';
 import { readSettings } from './lib/state.js';
 import { flattenPaper } from './lib/kill.js';
 import { paperCycle } from './lib/paper-cycle.js';
 import { runPaper } from './lib/paper-tick.js';
-import { admit, review } from './lib/lifecycle.js';
+import { admit, review, closeOf } from './lib/lifecycle.js';
 import { briefTick } from './lib/brief.js';
 import { flushOutbox } from './lib/outbox.js';
 import { nyClock } from './core/clock.js';
@@ -44,14 +44,16 @@ export class CortexExecution extends DurableObject {
   }
 }
 
-/** N5: admit waiting strategies to shadow before the open; review the day once after the close (lib/lifecycle.js).
- *  A failure here is logged and never stops the trading tick. */
+/** Admit waiting strategies straight to paper from 09:00 New York until 15 minutes before the close (every minute to
+ *  09:30, then every 5 minutes: a research run's picks start the same session); review the day once after the close
+ *  (lib/lifecycle.js). A failure here is logged and never stops the trading tick. */
 async function lifecycle(env, at) {
   const { date, minutes } = nyClock(at);
   if (!isTradingDay(date)) return;
   try {
-    if (minutes >= 9 * 60 && minutes <= 9 * 60 + 30) await admit(env, at);
-    else if (minutes >= 13 * 60 + 5) await review(env, at);
+    const close = closeOf(date);
+    if (minutes >= 9 * 60 && minutes <= close - 15 && (minutes <= 9 * 60 + 30 || minutes % 5 === 0)) await admit(env, at);
+    if (minutes >= 13 * 60 + 5) await review(env, at);
   } catch (e) { console.warn('Neo Cortex lifecycle:', e.message); }
 }
 
@@ -63,8 +65,7 @@ export default {
     const { settings } = await readSettings(env.DB);
     const inspect = (symbols, strategies, now, session, managed = []) => ctx.exports.CortexShard.inspect(symbols, strategies, now, session, managed);
     let outcome;
-    if (settings.mode === 'shadow') outcome = await runShadow(env, at, inspect);
-    else if (settings.mode === 'paper') {
+    if (settings.mode === 'paper') {
       outcome = await runPaper(env, at, inspect, (input) => env.EXECUTION.getByName('account').cycle(input));
     }
     if (outcome?.reason) console.warn('Neo Cortex:', outcome.reason);
