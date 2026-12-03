@@ -142,6 +142,9 @@ export async function admit(env, at) {
   let bumps = await bumpsToday(db, day);
   for (const r of waiting) {
     const older = rows.filter((o) => o.id === r.id && o.version < r.version && HOLDS_SLOT.includes(o.stage));
+    // The bot evaluates at most 40 symbols a tick (4 shards of 10): a strategy that would push the union past it waits.
+    const union = new Set([...symbolsBy].filter(([id]) => id !== r.id).flatMap(([, list]) => list).concat(r.spec.universe?.symbols || []));
+    if (union.size > BOT_MAX_SYMBOLS) continue;
     if (!older.length && holding.size >= Math.min(life.maxLive, MAX_LIVE)) {
       // Full: the weakest trial that has had its chance (bumpAfter sessions, no measured edge, a weaker backtest) goes.
       const weak = bumps < BUMPS_A_DAY && rows.filter((o) => o.stage === 'paper' && holding.has(o.id) && (Number(o.paper_days) || 0) >= life.bumpAfter
@@ -152,9 +155,6 @@ export async function admit(env, at) {
       holding.delete(weak.id); symbolsBy.delete(weak.id); weak.stage = 'retired'; bumps++;
       moved.push([weak.id, weak.version, 'retired']);
     }
-    // The bot evaluates at most 40 symbols a tick (4 shards of 10): a strategy that would push the union past it waits.
-    const union = new Set([...symbolsBy].filter(([id]) => id !== r.id).flatMap(([, list]) => list).concat(r.spec.universe?.symbols || []));
-    if (union.size > BOT_MAX_SYMBOLS) continue;
     for (const o of older) {
       if (await move(db, o, 'retired', `Replaced by version ${r.version}; its open positions keep their own stop and exits`, at)) moved.push([o.id, o.version, 'retired']);
     }
