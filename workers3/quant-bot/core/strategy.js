@@ -17,7 +17,8 @@
 // v2 (Neo Cortex, docs/TradeHub/quant/n4-01.md) adds, all optional for v1:
 //   id, version (immutable once published), thesis, invalidation, edge (words only),
 //   window: { start, end } 'HH:MM' New York (when entries may open), flattenBy 'HH:MM' (only earlier than
-//   the defaults), earningsBlackout (default true), sizing { kind: 'conviction', min, max } (% of the book).
+//   the defaults), earningsBlackout (default true), sizing { kind: 'conviction', min, max } (% of the book),
+//   sources: up to 5 lesson ids ('k-…', quant-bot /knowledge) a strategy learned from Tony's TradeHub Content (words only).
 // checkStrategy(spec, { bot: true }) also refuses what the bot must not or cannot run.
 import { INDICATORS, OP_TEXT, checkRule, argsOf } from './strategy-rules.js';
 import { SECTORS } from './universe.js';
@@ -174,6 +175,7 @@ function checkV2(spec, e) {
   if (spec.version != null && !(Number.isInteger(spec.version) && spec.version >= 1)) e.push('the version is a whole number from 1');
   for (const [k, n] of [['thesis', 600], ['invalidation', 300], ['edge', 200]]) if (spec[k] != null && (typeof spec[k] !== 'string' || spec[k].length > n)) e.push(`${k} is text of up to ${n} characters`);
   if (spec.earningsBlackout != null && typeof spec.earningsBlackout !== 'boolean') e.push('earningsBlackout is true or false');
+  if (spec.sources != null && (!Array.isArray(spec.sources) || spec.sources.length > 5 || spec.sources.some((x) => !/^k-[a-z0-9-]{3,40}$/.test(String(x))))) e.push('sources are up to 5 lesson ids such as k-opening-drive');
   const w = spec.window;
   if (w != null) {
     const a = hhmm(w.start), b = hhmm(w.end);
