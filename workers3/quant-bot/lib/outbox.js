@@ -10,7 +10,7 @@ export const READ_MAX = 200, RUN_LOOKBACK = 6 * 3_600_000;
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const px = (x) => (Number(x) >= 100 ? Number(x).toFixed(2) : String(Math.round(Number(x) * 10000) / 10000));
 
-/** A stage event's key → its stage: `stage-<id>-<ver>-<stage>-<ms>` (moves) or `…-<YYYY-MM-DD>` (shadow verdicts). */
+/** A stage event's key → its stage: `stage-<id>-<ver>-<stage>-<ms>` (moves) or `…-<YYYY-MM-DD>` (day verdicts of the retired shadow stage). */
 export function stageOf(key) {
   const m = /^stage-.+-\d+-([a-z]+)-(?:\d{4}-\d{2}-\d{2}|\d+)$/.exec(key || '');
   return m ? m[1] : 'changed';
@@ -85,7 +85,7 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
   // An unreadable brief row is skipped (and passed), never left to stop every later alert.
   const briefRows = (briefs.results || []).map((r) => { try { return JSON.parse(r.body); } catch (e) { return { day: r.day, broken: true }; } });
   const ready = briefRows.filter((b) => b.ready && !b.broken), passed = briefRows.filter((b) => b.ready || b.broken);
-  // Every new journal row moves the cursor, also those that make no alert (shadow, skip); at most READ_MAX a tick.
+  // Every new journal row moves the cursor, also those that make no alert (skip); at most READ_MAX a tick.
   const evRows = evs.results || [], runRows = (runs.results || []).filter((r) => !sentRuns.includes(r.id));
   const next = {
     event_id: evRows.length ? evRows[evRows.length - 1].id : cur.event_id,

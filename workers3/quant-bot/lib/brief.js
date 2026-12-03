@@ -66,7 +66,6 @@ export async function spyChange(broker, day, at) {
 
 /** The code-written headline. */
 export function headline(b) {
-  if (b.mode === 'shadow') return `Shadow day: ${b.shadow.decisions} decision${b.shadow.decisions === 1 ? '' : 's'} logged, no orders sent.`;
   if (b.mode === 'off') return 'Neo Cortex was off today.';
   const parts = [];
   if (b.pnl != null) parts.push(`${b.pnl >= 0 ? 'Up' : 'Down'} ${money(Math.abs(b.pnl))} (${pct(b.pnlPct)})` + (b.spyPct != null ? ` vs SPY ${pct(b.spyPct)}` : ''));
@@ -77,9 +76,8 @@ export function headline(b) {
 /** The brief's numbers for `day` (code only). */
 export async function buildNumbers(env, day, at, { broker = paperBroker(env) } = {}) {
   const db = env.DB, from = nyMidnight(day), to = from + 86_400_000;
-  const [{ settings }, state, trades, changes, shadowRow, review, eq] = await Promise.all([
+  const [{ settings }, state, trades, changes, review, eq] = await Promise.all([
     readSettings(db), readBotState(db), dayTrades(db, from, to), dayChanges(db, day),
-    db.prepare("SELECT COUNT(*) AS n FROM bot_events WHERE day = ? AND kind = 'shadow'").bind(day).first(),
     db.prepare('SELECT body FROM bot_reviews WHERE day = ?').bind(day).first(),
     db.prepare('SELECT slot, SUM(equity) AS pnl FROM bot_equity WHERE slot >= ? AND slot < ? GROUP BY slot ORDER BY slot').bind(from, to).all(),
   ]);
@@ -101,7 +99,7 @@ export async function buildNumbers(env, day, at, { broker = paperBroker(env) } =
   const body = {
     day, at, mode, book: L.book, maxDeployed: L.maxDeployed, equity: state.date === day && Number.isFinite(state.equity) ? r2(state.equity) : null,
     pnl, pnlPct, spyPct, vsSpy: pnlPct != null && spyPct != null ? r2(pnlPct - spyPct) : null,
-    ...t, perStrategy: [...per.values()], changes, shadow: { decisions: shadowRow?.n || 0 },
+    ...t, perStrategy: [...per.values()], changes,
     deployedPeak: r2(deployedPeak), riskUsedPct: L.maxDeployed ? r2(deployedPeak / L.maxDeployed * 100) : null,
     equityLine: (eq.results || []).map((r) => [r.slot, r2(L.book + r.pnl)]),
     commentary: null, lineup: [], retired: [], claude: null, ready: false, readyAt: null,
