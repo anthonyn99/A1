@@ -39,9 +39,11 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   const prefs = () => js(`return JSON.stringify((window.__fakeFs.docs['dashboards/tradehub_layout']||{}).market_prefs||null);`);
 
   // 2026-12-03: Key Stats' valuation reads the dossier's 5-year P/E, EPS growth and free cash flow (core/valuation.js).
-  api.state.dossier.SNDK = { symbol: 'SNDK', asOf: CLOCK - 3600000, pending: [], failed: {}, calls: 0, parts: {
+  const valDossier = (symbol) => ({ symbol, asOf: CLOCK - 3600000, pending: [], failed: {}, calls: 0, parts: {
     metric: { src: 'finnhub', at: CLOCK - 3600000, facts: { pe: 6.17, epsGrowth3y: 0.25, peHist: Array.from({ length: 20 }, (_, i) => ({ d: '2022-' + i, v: 8 + i })) } },
-    sec: { src: 'sec', at: CLOCK - 3600000, facts: { freeCashFlow: 9e9 } } } };
+    sec: { src: 'sec', at: CLOCK - 3600000, facts: { freeCashFlow: 9e9 } } } });
+  // Whatever ticker the chart opens on (the page's default).
+  for (const s of ['SPY', 'QQQ', 'NVDA', 'AAPL', 'SNDK', 'MSFT', 'TSLA', 'AMD']) api.state.dossier[s] = valDossier(s);
 
   console.log('\n1. Charts');
   await size(DESK_W, 1000);
@@ -55,7 +57,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   ok('Key Stats: market cap $109.80B, P/E 6.17, float 140.39M, next earnings', await js(`var g=function(k){var e=${K}.querySelector('[data-sk-stat="'+k+'"]'); return e ? e.innerText : '';}; return /\\$109\\.80B/.test(g('marketCap')) && /6\\.17/.test(g('peTtm')) && /140\\.39M/.test(g('float')) && /01\\/28\\//.test(g('nextEarnings'));`),
     await js(`return ${K} ? ${K}.innerText.slice(0, 400) : 'no card';`));
   ok('Key Stats: a valuation section with the overall word and its measures (2026-12-03)', await until(`(function(){var v=${K}.querySelector('[data-sk-val]'); return !!(v && v.querySelector('[data-sk-val-label]') && v.querySelectorAll('[data-sk-lens]').length >= 3);})()`, 15000),
-    await js(`var v=${K}.querySelector('[data-sk-val]'); return v ? v.innerText.slice(0, 400) : 'none';`));
+    await js(`var v=${K}.querySelector('[data-sk-val]'); var o=window._tbOps && window._tbOps.charts && window._tbOps.charts.stock && window._tbOps.charts.stock.stats(); return (v ? v.textContent.slice(0, 300) : 'none') + ' | ' + JSON.stringify(o && o.symbol);`));
   ok('...cheap on every measure here: Undervalued, coloured', await js(`var v=${K}.querySelector('[data-sk-val]'); var l=v.querySelector('[data-sk-val-label]'); return v.getAttribute('data-sk-val') === 'cheap' && /Undervalued/.test(l.innerText) && getComputedStyle(l).color !== getComputedStyle(v.querySelector('.sk-val-lens b')).color;`),
     await js(`var v=${K}.querySelector('[data-sk-val]'); return v ? v.getAttribute('data-sk-val') + ' ' + v.innerText.slice(0, 200) : 'none';`));
   ok('...the day from the chart\'s bars (open marked live), turnover worked out', await until(`(function(){var e=${K}.querySelector('[data-sk-stat="open"]'); var t=${K}.querySelector('[data-sk-stat="turnover"]'); return e && e.title === 'From live quote' && t && /\\$/.test(t.innerText);})()`, 15000),
