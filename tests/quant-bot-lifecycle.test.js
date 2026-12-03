@@ -229,10 +229,12 @@ test('settings: Tony changes the lifecycle rules inside their ranges; Claude can
   const put = (author, lifecycle, version) => request('/settings', { method: 'PUT', body: { version, author, reason: 'fixture', settings: { lifecycle } } });
   const before = await request('/settings');
   assert.equal(before.settings.lifecycle.keep.minPF, 1.1);
-  assert.equal((await put('tony', { maxLive: 7 }, 0)).status, 400);
-  assert.equal((await put('tony', { keep: { minTrades: 2.5 } }, 0)).status, 400);
-  assert.equal((await put('claude', { maxLive: 4 }, 0)).status, 403);
-  const ok = await put('tony', { maxLive: 4, kill: { sleeveDD: 6 } }, 0);
+  assert.equal((await put('tony', { maxLive: 13 }, 0)).status, 400);
+  assert.equal((await put('tony', { shadowSessions: 2, matchMin: 90 }, 0)).status, 200);   // retired settings: ignored, never an error
+  assert.equal((await request('/settings')).settings.lifecycle.shadowSessions, undefined);
+  assert.equal((await put('tony', { keep: { minTrades: 2.5 } }, 1)).status, 400);
+  assert.equal((await put('claude', { maxLive: 4 }, 1)).status, 403);
+  const ok = await put('tony', { maxLive: 4, kill: { sleeveDD: 6 } }, 1);
   assert.equal(ok.status, 200);
   const after = await request('/settings');
   assert.equal(after.settings.lifecycle.maxLive, 4);
@@ -280,6 +282,7 @@ test('admission keeps the union of symbols inside the 40 a tick can evaluate; he
     const s = spec(id, 1, { universe: { symbols } });
     conn.prepare("INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, report, created, updated) VALUES (?,1,?,?, 'gated', ?, '{}', '[]', '{}', ?, ?)").run(id, 'h' + id, id, JSON.stringify(s), at, at);
   };
+  setMode(conn, 'paper');
   put('wide-a', syms(0, 30), 30); put('wide-b', syms(30, 20), 20); put('small-c', syms(30, 5), 10);
   const moved = await admit(env, ny(FRI, '09:05'));
   assert.deepEqual(moved.map((m) => m[0]).sort(), ['small-c', 'wide-a']);   // wide-b would make 50 symbols
