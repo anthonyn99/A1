@@ -1,11 +1,14 @@
 // Neo Cortex N5 (A1-Priv docs/TradeHub/quant/n4-05.md): each strategy's life and the learning loop.
-//   gated → shadow (one session, never ordered) → paper (trial) → active, or killed / retired; paused holds a slot.
+//   gated → paper (trial) → active, or killed / retired; paused holds a slot. No shadow stage since 2026-12-03 (Tony:
+//   "get rid of shadow testing entirely"): the Neo Gate's backtest is the test, the paper trial is the proof.
 //
-//   admit(env, at)                     cron 09:00-09:30 New York: gated → shadow while slots are free; a newer
-//                                      version replaces the older one
-//   liveStrategies(db)                 what the bot evaluates: shadow, paper, active (with each one's conviction)
+//   admit(env, at)                     cron from 09:00 New York to 15 minutes before the close, every 5 minutes: gated →
+//                                      paper while slots are free; when full, a waiting strategy with a better backtest
+//                                      takes the slot of a trial with no measured edge after `bumpAfter` sessions; a
+//                                      newer version replaces the older one
+//   liveStrategies(db)                 what the bot evaluates: paper, active (with each one's conviction)
 //   review(env, at)                    cron once after the close: paper record → keep / retire / kill, conviction
-//   POST /lifecycle/replay             the PC's decision check (tools/strat/replay.mjs) → shadow → paper, drift kill
+//   POST /lifecycle/replay             the PC's decision check (tools/strat/replay.mjs): live vs backtest drift kill
 //   GET  /lifecycle/fires?day          the bars where the live bot fired, for that check
 //   GET  /lifecycle                    every strategy's row, the per-setup conviction table, the last review
 //   POST /strategies/stage             pause, resume, retire, kill (Tony any; Claude retire; Neo pause)
@@ -17,8 +20,12 @@ import { logEvent, readSettings } from './state.js';
 import { lifeSettings } from './life-rules.js';
 export { LIFE_DEFAULTS, LIFE_RANGES, lifeSettings, patchLife } from './life-rules.js';
 
-export const LIVE = ['shadow', 'paper', 'active'];
-const HOLDS_SLOT = ['shadow', 'paper', 'active', 'paused'];
+export const LIVE = ['paper', 'active'];
+const HOLDS_SLOT = ['paper', 'active', 'paused'];
+/** At most this many strategies are evaluated a tick (lifecycle maxLive's ceiling). */
+export const MAX_LIVE = 12;
+/** At most this many trials make room for newcomers in one day (no churn). */
+const BUMPS_A_DAY = 3;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[a-z0-9][a-z0-9-]{2,39}$/;
 const PRIOR_N = 20, E_FULL = 0.4, RAMP = 15;
@@ -82,7 +89,7 @@ async function rowsOf(db) {
   const { results } = await db.prepare(
     "SELECT s.id, s.version, s.stage, s.spec, s.report, s.updated, l.since, l.prior_stage, l.shadow_day, l.shadow_fails, l.paper_days, l.last_day, " +
     "l.signals, l.matched, l.conviction, l.trades AS life_trades FROM strategies s LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
-    "WHERE s.stage IN ('gated','shadow','paper','active','paused') ORDER BY s.updated DESC, s.id").all();
+    "WHERE s.stage IN ('gated','shadow','paper','active','paused') ORDER BY s.updated DESC, s.id").all();   // 'shadow': rows left from before 2026-12-03
   return results.map((r) => ({ ...r, spec: JSON.parse(r.spec), report: r.report ? JSON.parse(r.report) : null }));
 }
 
@@ -107,16 +114,21 @@ async function move(db, row, stage, why, at, life) {
   return res[0].meta.changes === 1;
 }
 
-/** Admission (n4-05.md): gated → shadow while slots are free, newest first. Idempotent; one read when idle. */
+/** Admission: gated → paper while slots are free, newest first; a full book rotates out its weakest trial. Idempotent;
+ *  one read when idle. */
 export async function admit(env, at) {
   const db = env.DB, day = nyClock(at).date;
   const { settings } = await readSettings(db);
-  if (!['shadow', 'paper'].includes(settings.mode)) return [];   // nothing runs today: no shadow session to admit to
+  if (settings.mode !== 'paper') return [];   // nothing trades: nothing to admit to
   const life = lifeSettings(settings.lifecycle);
   const rows = await rowsOf(db);
+  const moved = [];
+  // Rows still in the retired shadow stage start their paper trial now.
+  for (const r of rows.filter((x) => x.stage === 'shadow')) {
+    if (await move(db, r, 'paper', 'Shadow testing is retired: its paper trial starts now', at, { shadow_day: null })) { r.stage = 'paper'; moved.push([r.id, r.version, 'paper']); }
+  }
   const latest = new Map();
   for (const r of rows) if (!latest.has(r.id) || latest.get(r.id).version < r.version) latest.set(r.id, r);
-  const moved = [];
   // Older versions: a gated one under a newer version is superseded; a live one stays until its successor is admitted.
   for (const r of rows) {
     if (latest.get(r.id) === r || r.stage !== 'gated') continue;
@@ -124,45 +136,54 @@ export async function admit(env, at) {
   }
   const holding = new Set(rows.filter((r) => HOLDS_SLOT.includes(r.stage)).map((r) => r.id));
   const symbolsBy = new Map(rows.filter((r) => HOLDS_SLOT.includes(r.stage)).map((r) => [r.id, r.spec.universe?.symbols || []]));
-  const waiting = [...latest.values()].filter((r) => r.stage === 'gated' && checkStrategy(r.spec, { bot: true }).ok);
+  // Best backtest first (expectancy in R, then the newest), so a full book makes room for the strongest newcomer.
+  const btR = (r) => (Number.isFinite(r.report?.expectancyR) ? r.report.expectancyR : -1);
+  const waiting = [...latest.values()].filter((r) => r.stage === 'gated' && checkStrategy(r.spec, { bot: true }).ok).sort((a, b) => btR(b) - btR(a));
+  let bumps = await bumpsToday(db, day);
   for (const r of waiting) {
     const older = rows.filter((o) => o.id === r.id && o.version < r.version && HOLDS_SLOT.includes(o.stage));
-    if (!older.length && holding.size >= life.maxLive) break;
+    if (!older.length && holding.size >= Math.min(life.maxLive, MAX_LIVE)) {
+      // Full: the weakest trial that has had its chance (bumpAfter sessions, no measured edge, a weaker backtest) goes.
+      const weak = bumps < BUMPS_A_DAY && rows.filter((o) => o.stage === 'paper' && holding.has(o.id) && (Number(o.paper_days) || 0) >= life.bumpAfter
+        && !(Number(o.conviction) > 0) && btR(o) < btR(r)).sort((a, b) => btR(a) - btR(b))[0];
+      if (!weak) continue;
+      const n = Number(weak.life_trades) || 0;
+      if (!(await move(db, weak, 'retired', `Made room for ${r.id}: ${n} paper trade${n === 1 ? '' : 's'} in ${weak.paper_days} sessions and no measured edge yet; its open positions keep their own stop and exits`, at))) continue;
+      holding.delete(weak.id); symbolsBy.delete(weak.id); weak.stage = 'retired'; bumps++;
+      moved.push([weak.id, weak.version, 'retired']);
+    }
     // The bot evaluates at most 40 symbols a tick (4 shards of 10): a strategy that would push the union past it waits.
     const union = new Set([...symbolsBy].filter(([id]) => id !== r.id).flatMap(([, list]) => list).concat(r.spec.universe?.symbols || []));
     if (union.size > BOT_MAX_SYMBOLS) continue;
     for (const o of older) {
       if (await move(db, o, 'retired', `Replaced by version ${r.version}; its open positions keep their own stop and exits`, at)) moved.push([o.id, o.version, 'retired']);
     }
-    if (await move(db, r, 'shadow', `Admitted to shadow for the ${day} session: it is evaluated and logged, never ordered`, at, { shadow_day: day, conviction: 0 })) {
-      holding.add(r.id); symbolsBy.set(r.id, r.spec.universe?.symbols || []); moved.push([r.id, r.version, 'shadow']);
+    const bt = r.report && Number.isFinite(r.report.expectancyR) ? ` (backtest ${r.report.trades} trades, ${r.report.expectancyR.toFixed(2)} R a trade)` : '';
+    if (await move(db, r, 'paper', `Admitted to a paper trial on ${day}: it passed the Neo Gate${bt}`, at, { conviction: 0 })) {
+      holding.add(r.id); symbolsBy.set(r.id, r.spec.universe?.symbols || []); moved.push([r.id, r.version, 'paper']);
     }
-  }
-  // Another shadow session: one more was needed after a verdict (shadow_day cleared), or the day had no usable check
-  // (the PC was off, or the bot did not evaluate the whole session).
-  for (const r of rows) {
-    if (r.stage !== 'shadow' || (r.shadow_day && r.shadow_day >= day)) continue;
-    await db.prepare('UPDATE strategy_life SET shadow_day = ?, updated = ? WHERE id = ? AND version = ?').bind(day, at, r.id, r.version).run();
-    await logEvent(db, { key: ['stage', r.id, r.version, 'reshadow', day].join('-'), ts: at, kind: 'stage', strategy: r.id, version: r.version,
-      why: r.shadow_day ? `No usable decision check for ${r.shadow_day} (the PC was off or the session was not fully evaluated), so it shadows the ${day} session too`
-        : `It shadows the ${day} session: another shadow session is needed before its paper trial` });
-    moved.push([r.id, r.version, 'shadow again']);
   }
   return moved;
 }
 
-/** What the bot evaluates: per strategy, the newest version that is shadow, paper or active (a newer gated version does
- *  not stop it: it keeps running until its successor is admitted), with its conviction. */
-export async function liveStrategies(db, limit = 6) {
+/** How many trials made room for a newcomer today (their stage events say "Made room"). */
+async function bumpsToday(db, day) {
+  const row = await db.prepare("SELECT COUNT(*) AS n FROM bot_events WHERE day = ? AND kind = 'stage' AND why LIKE 'Made room for %'").bind(day).first();
+  return Number(row?.n) || 0;
+}
+
+/** What the bot evaluates: per strategy, the newest version that is paper or active (a newer gated version does not
+ *  stop it: it keeps running until its successor is admitted), with its conviction. */
+export async function liveStrategies(db, limit = MAX_LIVE) {
   const { results } = await db.prepare(
-    "SELECT s.id, s.version, s.stage, s.spec, l.conviction FROM strategies s JOIN (SELECT id, MAX(version) AS version FROM strategies WHERE stage IN ('shadow','paper','active') GROUP BY id) latest " +
+    "SELECT s.id, s.version, s.stage, s.spec, l.conviction FROM strategies s JOIN (SELECT id, MAX(version) AS version FROM strategies WHERE stage IN ('paper','active') GROUP BY id) latest " +
     "ON latest.id = s.id AND latest.version = s.version LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
     "ORDER BY s.updated DESC, s.id LIMIT 50").all();
   const out = [];
   for (const row of results) {
     const spec = JSON.parse(row.spec);
     if (!checkStrategy(spec, { bot: true }).ok) continue;
-    out.push({ id: row.id, version: row.version, stage: row.stage, spec, conviction: row.stage === 'shadow' ? 0 : Number(row.conviction) || 0 });
+    out.push({ id: row.id, version: row.version, stage: row.stage, spec, conviction: Number(row.conviction) || 0 });
     if (out.length >= limit) break;
   }
   return out;
@@ -236,7 +257,7 @@ export async function review(env, at, { force = false } = {}) {
   return body;
 }
 
-/** Bars where the live bot fired on `day`: shadow and post-fire skip events, and paper order intents. */
+/** Bars where the live bot fired on `day`: post-fire skip events (and shadow events of old days), and paper order intents. */
 export async function getFires({ DB }, url) {
   const day = url.searchParams.get('day');
   if (!DAY.test(day || '')) return bad('day is YYYY-MM-DD');
@@ -260,8 +281,9 @@ export function noteSlot(db, day, slot) {
   return db.prepare('INSERT OR IGNORE INTO bot_session_slots (day, slot) VALUES (?, ?)').bind(day, slot).run();
 }
 
-/** The PC's decision check for one day (tools/strat/replay.mjs). Applied once per strategy version and day; a day the
- *  bot did not fully evaluate (off, paused, halted, a guard) is recorded but judges nothing. */
+/** The PC's decision check for one day (tools/strat/replay.mjs): the live bot's decisions against the backtest's, the
+ *  drift kill for paper and active strategies. Applied once per strategy version and day; a day the bot did not fully
+ *  evaluate (off, paused, halted, a guard) is recorded but judges nothing. */
 export async function postReplay(env, body, at = Date.now()) {
   const db = env.DB;
   if (!body || !DAY.test(String(body.day || '')) || !Array.isArray(body.results) || body.results.length > 12) return bad('a replay needs a day and up to 12 results');
