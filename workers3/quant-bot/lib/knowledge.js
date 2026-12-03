@@ -40,7 +40,7 @@ export async function postKnowledge({ DB }, b, now = Date.now()) {
     'ON CONFLICT(id) DO UPDATE SET title = excluded.title, lesson = excluded.lesson, hypothesis = excluded.hypothesis, tags = excluded.tags, source_url = excluded.source_url, ' +
     'source_title = excluded.source_title, status = excluded.status, author = excluded.author, updated = excluded.updated')
     .bind(id, title, lesson, text(b.hypothesis, 1000), tags, b.source_url || null, text(b.source_title, 200), status, b.author, now, now).run();
-  return json({ ok: true, id, status });
+  return json({ ok: true, id });
 }
 
 export async function getStudied({ DB }) {
