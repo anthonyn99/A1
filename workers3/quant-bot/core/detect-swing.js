@@ -11,7 +11,7 @@
 //   levelsAt  (j) → core/levels.js levels() as of bar j; by default worked
 //             out here from the daily bars up to j (and their weekly vote).
 // Candidate = { setup, horizon: 'swing', dir, at, trigger, structure: { invalid, ref }, notes }.
-import { sma, atr, rsi } from './indicators.js';
+import { sma, atr } from './indicators.js';
 import { nyClock } from './clock.js';
 import { levels } from './levels.js';
 import { toWeekly } from './weekly.js';
@@ -23,15 +23,17 @@ export const GAP_MIN = 0.04, DRIFT_BARS = 10, HOLD_ATR = 0.25;
 export const RECLAIM_BARS = 3;
 // Short-term setups (2026-12-03, Tony: "every day 0 GO/WATCH ... look at what the stocks are doing short-term as well, to
 // catch rebounds, surges"). The five above fired 4 times in two weeks on his list; these read the last few days and are
-// the ideas Neo Cortex's library sweep found passing its Gate on five years of daily bars (tools/strat/library.mjs).
-//   oversold-bounce  RSI(2) at or under DIP_RSI2 while above the 200-day average: a sharp dip in an uptrend
-//   streak-rebound   STREAK_MIN or more lower closes, then a close above the day before's high
+// ideas Neo Cortex's library sweep found passing its Gate on five years of daily bars (tools/strat/library.mjs).
+//   streak-rebound   STREAK_MIN or more lower closes, then a close above the day before's high (above the 200-day)
 //   volume-surge     a close up at least SURGE_ATR ATRs on SURGE_VOL× its 50-day volume, near the high, over the 50-day
-export const DIP_RSI2 = 10, STREAK_MIN = 4, SURGE_ATR = 1.5, SURGE_VOL = 2;
-export const SWING_SETUPS = ['base-breakout', 'ma-pullback', 'rs-leader', 'earnings-drift', 'failed-breakdown', 'oversold-bounce', 'streak-rebound', 'volume-surge'];
+// Backtested through the Scanner's own plan (36 large caps, 4 years, costs in): streak-rebound +0.07 R a trade (n 74),
+// volume-surge +0.27 R (n 44, 68% winners). A plain RSI(2) dip buy made +0.04 R with 40% winners (n 254) under the
+// Scanner's stops and targets: too weak to show, so it is left to Neo Cortex's library, whose exits suit it.
+export const STREAK_MIN = 4, SURGE_ATR = 1.5, SURGE_VOL = 2;
+export const SWING_SETUPS = ['base-breakout', 'ma-pullback', 'rs-leader', 'earnings-drift', 'failed-breakdown', 'streak-rebound', 'volume-surge'];
 // A setup does not fire again this many bars after it fired.
 const QUIET = { 'base-breakout': 10, 'ma-pullback': PULL_BARS, 'rs-leader': 5, 'earnings-drift': DRIFT_BARS, 'failed-breakdown': RECLAIM_BARS,
-  'oversold-bounce': 3, 'streak-rebound': 5, 'volume-surge': 5 };
+  'streak-rebound': 5, 'volume-surge': 5 };
 
 const prepCache = new WeakMap();
 /** Drop the cached series of `bars` (core/backtest.js after each symbol: a prep holds the levels
@@ -46,7 +48,7 @@ export function prepSwing(bars) {
   const c = bars.map((b) => b.c), v = bars.map((b) => b.v);
   p = {
     bars, c,
-    atr: atr(bars, 14), sma20: sma(c, 20), sma50: sma(c, 50), sma200: sma(c, 200), rsi2: rsi(c, 2), vAvg: sma(v, VOL_AVG),
+    atr: atr(bars, 14), sma20: sma(c, 20), sma50: sma(c, 50), sma200: sma(c, 200), vAvg: sma(v, VOL_AVG),
     date: bars.map((b) => nyClock(b.t + 12 * 3_600_000).date),
     levels: new Map(), memo: new Map(),
   };
@@ -137,12 +139,6 @@ const DET = {
     }
     if (!best) return null;
     return cand(p, i, 'failed-breakdown', 'long', minLow(b, best.j0, i), best.l.price, [`lost Strong support ${best.l.price.toFixed(2)} and closed back above it`]);
-  },
-  'oversold-bounce'(p, i) {
-    const b = p.bars, r = p.rsi2[i];
-    if (r == null || p.sma200[i] == null || p.sma20[i] == null) return null;
-    if (!(r <= DIP_RSI2 && b[i].c > p.sma200[i])) return null;
-    return cand(p, i, 'oversold-bounce', 'long', minLow(b, i - 2, i), p.sma20[i], [`a sharp dip in an uptrend: RSI(2) ${r.toFixed(0)}, still above the 200-day average`]);
   },
   'streak-rebound'(p, i) {
     const b = p.bars;

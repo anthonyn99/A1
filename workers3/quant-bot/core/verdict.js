@@ -23,8 +23,8 @@ export const MOMENTUM_TURN = 50, EV_VETO_N = 20, T2_ROOM = 2;
 //   NO-GO  T1 too near, score under NOGO_TAPE, a measured EV under EV_VETO over EV_VETO_N signals, or the tape against
 //          the trade with weak momentum or the stock's own 3 days against it too;
 //   GO     the tape with it, momentum at least MOM_GO, T1 at least T1_GO, no hurdle and no EV veto;
-//   WATCH  between. Without SPY's bars the earlier rules stand (with the softer EV veto).
-// In that test GO made +0.27 R a signal (n 374), WATCH +0.28, NO-GO -0.07.
+//   WATCH  between. Without SPY's bars, and for swing setups, the earlier rules stand (with the softer EV veto).
+// In that test (day setups) GO made +0.27 R a signal (n 374), WATCH +0.28, NO-GO -0.07.
 export const TAPE_DAYS = 3, MOM_GO = 0.6, NOGO_TAPE = 40, EV_VETO = -0.10;
 /** The regime's short-term momentum (0 to 100) from a live snapshot (parts.momentum) or a backtest day (momentum). */
 export const momentumOf = (rg) => (!rg ? null : Number.isFinite(rg.momentum) ? rg.momentum : rg.parts && Number.isFinite(rg.parts.momentum) ? rg.parts.momentum : null);

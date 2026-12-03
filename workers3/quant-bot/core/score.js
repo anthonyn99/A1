@@ -25,9 +25,9 @@ import { nyClock, nyMidnight, CLOSE, HALF_CLOSE } from './clock.js';
 import { isTradingDay, addDays, nyseHalfDays } from './holidays.js';
 import { toWeekly, mondayOf } from './weekly.js';
 import { calStats } from './live-learn.js';
-export { calStats };
+export { calStats };   // lives in live-learn.js since 2026-12-01 (the live record is blended in there)
 import { GO_SCORE, EV_GO, T1_GO, T1_NOGO, T2_ROOM, MOMENTUM_TURN, TAPE_DAYS, momentumOf, tapeOf, hostileOf, verdictOf, evOf, tapeVerdict, NOGO_SCORE, N_GO, SCORE_GO, HOSTILE, SHRINK_K, EV_VETO_N, MOM_GO, NOGO_TAPE, EV_VETO } from './verdict.js';
-export * from './verdict.js';   // lives in live-learn.js since 2026-12-01 (the live record is blended in there)
+export * from './verdict.js';   // the verdict rules and the short-term tape (split out 2026-12-03)
 
 export const WEIGHTS = { trend: 0.20, momentum: 0.12, rs: 0.14, volume: 0.14, vol: 0.06, structure: 0.14, regime: 0.14, event: 0.06 };
 export const FACTORS = Object.keys(WEIGHTS);
@@ -321,7 +321,9 @@ export function evaluate(cand, ctx, stats = null) {
   const st = stats || calStats(cal, cand.setup, regimeScore);
   const rg = ctx.regime || null;
   const v = verdictOf({ score, rr: plan.rr, regimeScore, regimeMomentum: momentumOf(rg), dir: cand.dir, hurdle: plan.hurdle,
-    marketRegime: rg && rg.market ? rg.market : null, sectorRegime: rg && rg.sector ? rg.sector : null, tape, momentum: factors.momentum }, st);
+    // The tape rules for day setups only: on 4 years of swing trades they did not tell winners from losers (a rebound
+    // is against its own 3 days by design), so a swing signal keeps the earlier rules; its note still shows the tape.
+    marketRegime: rg && rg.market ? rg.market : null, sectorRegime: rg && rg.sector ? rg.sector : null, tape: day ? tape : null, momentum: factors.momentum }, st);
   const notes = [...(cand.notes || [])];
   if (tape.spy3 != null) {
     const pct = (x) => (x >= 0 ? '+' : '') + (x * 100).toFixed(1) + '%', sgn = cand.dir === 'long' ? 1 : -1;
