@@ -254,7 +254,6 @@ const ok = (name, cond, extra) => {
     ['Control ▸ Memory', async () => { await tab('prompt'); }, '[data-memory]', 4],
     ['Paper', async () => { await tab('trading'); }, '[data-lay="paper"]', 7],
     ['Portfolio ▸ Risk', async () => { await tab('portfolio'); await until(`[...document.querySelectorAll('.tbtabs [role=tab]')].some(function(b){return /^Risk/.test(b.textContent);})`, 8000); await js(`[...document.querySelectorAll('.tbtabs [role=tab]')].find(function(b){return /^Risk/.test(b.textContent);}).click(); 1`); }, '[data-risk-view]', 8],
-    ['Journal ▸ Edge', async () => { await tab('journal'); await until(`[...document.querySelectorAll('[data-journal-view] button')].some(function(b){return b.textContent==='Edge';})`, 8000); await js(`[...document.querySelectorAll('[data-journal-view] button')].find(function(b){return b.textContent==='Edge';}).click(); 1`); }, '[data-edge-view]', 5],
   ];
   for (const [name, go, root, n] of views) {
     await go();
@@ -262,6 +261,9 @@ const ok = (name, cond, extra) => {
     const r = await allHelp(root);
     ok(`${name}: every card has a "?" (${r})`, /^ok /.test(r) && Number(r.split(' ')[1]) >= n, r);
   }
+  await tab('journal');
+  await js(`[...document.querySelectorAll('[data-journal-view] button')].find(function(b){return b.textContent==='Edge';}).click(); 1`);
+  ok('Journal ▸ Edge is a standalone breakdown', await until(`document.querySelector('[data-edge-view] [data-ed-breakdown]') && !document.querySelector('[data-edge-view] .lay-card')`, 8000));
 
   console.log('\nSide effects');
   ok('no page errors', errs.length === 0, errs.join(' | '));
