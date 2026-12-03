@@ -97,7 +97,22 @@ async function treasury(L, year) {
   }
 }
 
+/** The yields' quotes: live from CNBC, else the latest daily close (FRED / Treasury, kept DAILY_S). */
 export async function yieldQuotes(L, syms, now) {
+  const live = await liveYields(L, now);
+  const quotes = {};
+  for (const s of syms) if (live[s]) quotes[s] = live[s];
+  const left = syms.filter((s) => !quotes[s]);
+  if (!left.length) return quotes;
+  const key = 'https://quant-api.cache/yields-daily/' + left.slice().sort().join(',');
+  const hit = await cacheGet(key);
+  if (hit && now - hit.at < DAILY_S * 1000) return { ...hit.quotes, ...quotes };
+  const daily = await dailyYieldQuotes(L, left, now);
+  await cachePut(key, { at: now, quotes: daily }, DAILY_S);
+  return { ...daily, ...quotes };
+}
+
+async function dailyYieldQuotes(L, syms, now) {
   let csv = '';
   try { csv = await rates(L, syms, now - 12 * DAY, now); } catch (e) { /* Treasury can answer when FRED cannot. */ }
   const fred = Object.fromEntries(syms.map((s) => [s, readYieldCsv(csv, s)]));
@@ -121,5 +136,14 @@ export async function yieldBars(L, env, sym, tf, from, to, _adj, now = Date.now(
     const official = readTreasuryCsv(await treasury(L, nyDate(now).slice(0, 4)), sym).filter((b) => b.t >= from && b.t <= to);
     if (official.length) { bars = merge(bars, official); bars.provider = 'fred+treasury'; }
   } catch (e) { /* Older FRED bars are still useful, and their dates stay visible. */ }
+  // Today's live yield as today's bar until FRED or Treasury publish the day (the chart's line ends where the yield is now).
+  if (to >= now - DAY) {
+    const q = (await liveYields(L, now))[sym], day = q && nyDate(q.t);
+    if (q && day && !bars.some((b) => nyDate(b.t) === day) && nyMidnight(day) >= from && nyMidnight(day) <= to) {
+      const provider = bars.provider;
+      bars = merge(bars, [{ t: nyMidnight(day), o: q.open || q.price, h: Math.max(q.high || q.price, q.price), l: Math.min(q.low || q.price, q.price), c: q.price, v: 0, vx: 'none', live: true }]);
+      bars.provider = (provider || 'fred') + '+cnbc';
+    }
+  }
   return bars;
 }
