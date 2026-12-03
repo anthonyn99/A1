@@ -380,8 +380,14 @@ button.v2-chip { cursor: pointer; } button.v2-chip:hover { border-color: var(--a
 .v2-print .v2-code { background: #f7f6f9; }
 /* the full cheat sheet (cheat-sheet.js) */
 .cs-tldr { font-size: 16px; line-height: 1.55; color: var(--text); margin: 2px 0 20px; padding-left: 12px; border-left: 3px solid var(--accent); }
-.cs-cols { columns: 2 260px; column-gap: 28px; }
-.cs-sec { break-inside: avoid; margin: 0 0 18px; }
+.cs-why { font-size: 14.5px; line-height: 1.6; color: var(--text2); margin: -8px 0 22px; }
+.cs-cols { max-width: 72ch; }
+.cs-cols.cs-end { max-width: none; columns: 2 260px; column-gap: 28px; }
+.cs-sec { break-inside: avoid; margin: 0 0 22px; }
+.cs-intro, .cs-intro p { font-size: 14.5px; line-height: 1.6; color: var(--text); margin: 0 0 8px; }
+.cs-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; font-size: 14px; line-height: 1.55; color: var(--text2); margin: 4px 0 8px; }
+.cs-we-title { font-size: 14.5px; font-weight: 600; color: var(--text); margin: 0 0 4px; }
+.cs-we-result { font-size: 14px; line-height: 1.55; color: var(--text); margin: 8px 0 0; }
 .cs-sec h3 { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--accent2, var(--accent)); margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
 .cs-terms { margin: 0; }
 .cs-terms div { padding: 4px 0; }
@@ -403,7 +409,8 @@ ol.cs-list li::marker { font-family: var(--mono); font-size: 12px; color: var(--
 .cs-status { font-size: 13px; color: var(--text3); margin: -4px 0 14px; }
 .cs-status .sl-link { margin-left: 6px; }
 @media (max-width: 600px) {
-  .v2-compare, .cs-vis.two { grid-template-columns: 1fr; }
+  .v2-compare, .cs-vis.two, .cs-cmp { grid-template-columns: 1fr; }
+  .cs-cols.cs-end { columns: 1; }
   .sl-card.v2 .sl-prose { font-size: 16px; }
   .v2-hook .sl-prose { font-size: 17px; }
   .v2-line { font-size: 12px; padding: 0 10px; }

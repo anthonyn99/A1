@@ -821,7 +821,7 @@ console.log('\nv2 lessons');
       if (String(url).indexOf('https://ai.test/') === 0) {
         var body = JSON.parse((init && init.body) || '{}');
         var text = body.messages.map(function(m){ return typeof m.content === 'string' ? m.content : m.content.map(function(p){ return p.text || ''; }).join(''); }).join('');
-        if (/ONE-PAGE REVISION SHEET/.test(text)) {
+        if (/STUDY GUIDE for this topic/.test(text)) {
           window.__sheetAsks++; if (/THE STUDENT ASKED FOR THIS: shorter/.test(text)) window.__sheetNote = true;
           await new Promise(function(r){ setTimeout(r, 600); });
           return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(SHEET) }, finish_reason: 'stop' }] }), { status: 200 });

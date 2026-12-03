@@ -990,12 +990,12 @@ console.log('\nv2 — end to end');
   responder = (body) => {
     const text = body.messages.find((m) => m.role === 'user').content.map((p) => p.text || '').join('');
     if (/Break it into the TOPICS/.test(text)) return reply(TOPICS);
-    if (/ONE-PAGE REVISION SHEET/.test(text)) {
+    if (/STUDY GUIDE for this topic/.test(text)) {
       sheetAsks++;
       if (sheetMode === 'broken') return reply({ nothing: 'useful' });
       return reply(sheetMode === 'thin' ? { tldr: '', sections: [{ title: 'A', kind: 'points', items: [{ term: '', text: 'tiny' }] }] } : TREENODE_SHEET);
     }
-    if (/revision sheet breaks some rules/.test(text)) { sheetFixes++; return reply(TREENODE_SHEET); }
+    if (/study guide breaks some rules/.test(text)) { sheetFixes++; return reply(TREENODE_SHEET); }
     if (/breaks some rules/.test(text)) { fixes++; return reply(mode === 'stubborn' ? v2fix('Fixed?', noHook) : v2fix('Fixed')); }
     if (/visual learner/.test(text)) {
       const m = text.match(/TOPIC: (\w+)/);
@@ -1013,8 +1013,9 @@ console.log('\nv2 — end to end');
   t('a lesson that passes the lint needs no fix ask', fixes === 0 && calls.length - sheetAsks === 3, calls.length);
   t('then one cheat sheet ask per lesson', sheetAsks === 2 && sheetFixes === 0, { sheetAsks, sheetFixes });
   const e9 = await bd.sheetOf('f9', d9.topics[0].id);
-  t('the sheet is saved, current, with the running example filled in', e9 && !e9.stale && e9.sheet.sections.length === 3 && e9.sheet.diagram.nodes.length === 7, e9);
+  t('the sheet is saved, current, with the running example filled in', e9 && !e9.stale && e9.sheet.sections.length === 4 && e9.sheet.diagram.nodes.length === 7, e9);
   t('...in its own synced doc', docsSaved.some((d) => d.path === 'studyos_sheets/f9'));
+  t('...stamped with the sheet spec, so an older spec reads as stale', e9.v === cs.SHEET_V && cs.SHEET_V === 2);
   t('...and the run cleared its label counter', !bd.peek('f9').sheets);
   const n9 = sheetAsks;
   await bd.run('c1', 'm1', F9);
@@ -1022,7 +1023,7 @@ console.log('\nv2 — end to end');
   const fixable = sheetAsks;
   sheetMode = 'thin';
   const e9b = await bd.writeSheet('f9', d9.topics[1].id, { fresh: true });
-  t('a thin sheet gets ONE fix ask, and the better answer is kept', sheetAsks === fixable + 1 && sheetFixes === 1 && e9b.sheet.sections.length === 3, { sheetAsks, sheetFixes });
+  t('a thin sheet gets ONE fix ask, and the better answer is kept', sheetAsks === fixable + 1 && sheetFixes === 1 && e9b.sheet.sections.length === 4, { sheetAsks, sheetFixes });
   t('the real tokenizer finds a missing checklist point',
     cs.missingPoints(e9b.sheet, ['TreeNode holds element, left and right', 'AVL rotations rebalance in 1.44 log n'], bd.tokensOf).join() === 'AVL rotations rebalance in 1.44 log n');
   sheetMode = 'good';

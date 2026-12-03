@@ -256,15 +256,46 @@ export function sheetOf(topic) {
 }
 
 /** A topic's cheat sheet. `entry`: its full sheet (breakdown.sheetOf), when
- *  there is one; otherwise the lesson's own summary, as before. */
+ *  there is one; otherwise a digest of the lesson itself (v2), or its recap (v1). */
 export function cheatSheetHtml(topic, { entry = null } = {}) {
   if (entry && entry.sheet) return fullSheetHtml(entry.sheet);
+  const L = topic && topic.lesson;
+  if (L && L.version === 2) return lessonDigestHtml(L);
   const cs = sheetOf(topic) || { bullets: [] };
-  const cx = cs.complexities || [];
   return `<div class="v2-sheet">
-    ${cs.diagram ? renderDiagram(cs.diagram) : ''}
     ${(cs.bullets || []).length ? `<ul class="v2-sheet-b">${cs.bullets.map((b) => `<li>${short(b)}</li>`).join('')}</ul>` : '<div class="sl-muted">No summary for this topic.</div>'}
-    ${cs.code ? codeHtml(cs.code, { interactive: false }) : ''}
+  </div>`;
+}
+
+/* The steps whose text the digest carries (a quiz or a hook adds nothing to revise). */
+const DIGEST_STEPS = ['concept', 'diagram', 'code', 'walkthrough', 'compare', 'trap', 'figure'];
+
+/** No full sheet yet: the whole lesson, condensed — summary, every teaching
+ *  step's text and key notes, the takeaways, then its picture, code and costs. */
+export function lessonDigestHtml(L) {
+  const cs = L.cheatSheet || {};
+  const cx = cs.complexities || [];
+  const note = (c) => `<li>${c.kind === 'trap' ? '<b>Watch out:</b> ' : ''}${short(c.text)}</li>`;
+  // A step's own picture, unless it only repeats the running example (shown once, below).
+  const pic = (x) => (x.diagram && (x.type === 'diagram' || x.type === 'figure') ? `<figure class="cs-dia">${renderDiagram(x.diagram)}</figure>` : '');
+  const steps = (L.steps || []).filter((x) => DIGEST_STEPS.includes(x.type) && (x.body || (x.callouts || []).length || x.compare || x.code || pic(x)));
+  const panel = (p) => (p && (p.label || p.body || p.code) ? `<div><b>${short(p.label)}</b>${p.body ? `<div>${md(p.body)}</div>` : ''}${p.code ? codeHtml(p.code, { interactive: false }) : ''}</div>` : '');
+  const stepHtml = (x) => {
+    const notes = (x.callouts || []).filter((c) => ['key', 'trap', 'exam', 'tip'].includes(c.kind));
+    const cmp = x.compare && (panel(x.compare.left) || panel(x.compare.right)) ? `<div class="cs-cmp">${panel(x.compare.left)}${panel(x.compare.right)}</div>` : '';
+    return `<section class="cs-sec"><h3>${short(x.heading)}</h3>${x.body ? `<div class="cs-intro">${md(x.body)}</div>` : ''}${pic(x)}${
+      x.code ? codeHtml({ ...x.code, annotations: [] }, { interactive: false }) : ''}${cmp}${
+      notes.length ? `<ul class="cs-list">${notes.map(note).join('')}</ul>` : ''}</section>`;
+  };
+  const recap = (L.steps || []).filter((x) => x.type === 'recap').flatMap((x) => x.takeaways || []);
+  const points = recap.length ? recap : (cs.bullets || []);
+  return `<div class="v2-sheet cs">
+    ${L.summary ? `<p class="cs-tldr">${short(L.summary)}</p>` : ''}
+    ${L.whyItMatters ? `<p class="cs-why">${short(L.whyItMatters)}</p>` : ''}
+    <div class="cs-cols">${steps.map(stepHtml).join('')}
+      ${points.length ? `<section class="cs-sec"><h3>Key points</h3><ul class="cs-list">${points.map((b) => `<li>${short(b)}</li>`).join('')}</ul></section>` : ''}</div>
+    ${cs.diagram ? `<figure class="cs-dia">${renderDiagram(cs.diagram)}</figure>` : ''}
+    ${cs.code && !steps.some((x) => x.code) ? `<div class="cs-code">${codeHtml(cs.code, { interactive: false })}</div>` : ''}
     ${cx.length ? `<table class="dg-table v2-bigo"><thead><tr><th>Operation</th><th>Best</th><th>Average</th><th>Worst</th></tr></thead><tbody>${
       cx.map((r) => `<tr><td>${esc(r.op)}</td><td>${esc(r.best || '—')}</td><td>${esc(r.avg || '—')}</td><td>${esc(r.worst)}</td></tr>`).join('')}</tbody></table>` : ''}
   </div>`;
@@ -287,22 +318,37 @@ function sectionHtml(sec) {
     const label = (t) => `<b>${short(t)}${/[:.?!]$/.test(t) ? '' : ':'}</b> `;
     list = `<${tag} class="cs-list">${items.map((i) => `<li>${i.term ? label(i.term) : ''}${short(i.text)}</li>`).join('')}</${tag}>`;
   }
-  return `<section class="cs-sec"><h3>${short(sec.title)}</h3>${list}</section>`;
+  return `<section class="cs-sec"><h3>${short(sec.title)}</h3>${sec.intro ? `<p class="cs-intro">${short(sec.intro)}</p>` : ''}${list}</section>`;
 }
 
-/** The full sheet: TL;DR, sections, the picture and table, code, traps, exam tips. */
+/** A worked example: its setup, the trace as numbered steps, the result. */
+function exampleHtml(we) {
+  if (!we) return '';
+  return `<section class="cs-sec cs-we"><h3>Worked example</h3>${we.title ? `<p class="cs-we-title">${short(we.title)}</p>` : ''}${
+    we.setup ? `<p class="cs-intro">${short(we.setup)}</p>` : ''}<ol class="cs-list">${we.steps.map((x) => `<li>${short(x)}</li>`).join('')}</ol>${
+    we.result ? `<p class="cs-we-result"><b>Result:</b> ${short(we.result)}</p>` : ''}</section>`;
+}
+
+/** The full sheet: TL;DR and why it matters, the sections (each opened by
+ *  its intro), the worked example beside the picture, the table, code, traps, exam tips. */
 export function fullSheetHtml(sheet) {
   const t = sheet.table;
   const table = t ? `<figure class="cs-table">${t.title ? `<figcaption>${short(t.title)}</figcaption>` : ''}<div class="dg-tablewrap"><table class="dg-table">
     <thead><tr>${t.headers.map((h) => `<th>${short(h)}</th>`).join('')}</tr></thead>
     <tbody>${t.rows.map((r) => `<tr>${r.map((c) => `<td>${short(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></figure>` : '';
   const dia = sheet.diagram ? `<figure class="cs-dia">${renderDiagram(sheet.diagram)}</figure>` : '';
+  const we = exampleHtml(sheet.workedExample);
+  // The worked example sits beside the picture it traces; with no example the table takes its place.
+  const pair = we ? [dia, we] : [dia, table];
+  const rest = we ? table : '';
+  const vis = (parts) => { const p = parts.filter(Boolean); return p.length ? `<div class="cs-vis${p.length === 2 ? ' two' : ''}">${p.join('')}</div>` : ''; };
   const traps = (sheet.traps || []).length ? `<section class="cs-sec cs-note"><h3>Watch out</h3><ul class="cs-list">${sheet.traps.map((x) => `<li>${trapHtml(x)}</li>`).join('')}</ul></section>` : '';
   const tips = (sheet.examTips || []).length ? `<section class="cs-sec cs-note"><h3>On the exam</h3><ul class="cs-list">${sheet.examTips.map((x) => `<li>${short(x)}</li>`).join('')}</ul></section>` : '';
   return `<div class="v2-sheet cs">
     ${sheet.tldr ? `<p class="cs-tldr">${short(sheet.tldr)}</p>` : ''}
+    ${sheet.whyItMatters ? `<p class="cs-why">${short(sheet.whyItMatters)}</p>` : ''}
     <div class="cs-cols">${(sheet.sections || []).map(sectionHtml).join('')}</div>
-    ${dia || table ? `<div class="cs-vis${dia && table ? ' two' : ''}">${dia}${table}</div>` : ''}
+    ${vis(pair)}${vis([rest])}
     ${sheet.code ? `<div class="cs-code">${codeHtml(sheet.code, { interactive: false })}</div>` : ''}
     ${traps || tips ? `<div class="cs-cols cs-end">${traps}${tips}</div>` : ''}
   </div>`;
@@ -316,7 +362,7 @@ export function printCss() {
     h1{font-size:22px;margin:0 0 18px}h2{font-size:17px;margin:22px 0 8px;break-after:avoid}section.topic{break-inside:avoid;border-top:1px solid #ddd;padding-top:6px}
     section.topic.full{break-inside:auto;break-before:page;border-top:none;padding-top:0}section.topic.full:first-of-type{break-before:auto}
     ${v2css}.hl-kw{color:#7b3fa0}.hl-type{color:#1f5f8f}.hl-str{color:#2d7a4f}.hl-num{color:#a35a12}.v2-sheet .dg-svg{max-height:240px}
-    .cs-cols{columns:2 260px}.cs-sec{font-size:12.5px}.cs .v2-line{font-size:11.5px}.v2-prep{color:#6b6572;font-size:14px}
+    .cs-cols{columns:2 260px;max-width:none}.cs-sec{font-size:12.5px}.cs-intro,.cs-intro p,.cs-why{font-size:12.5px}.cs .v2-line{font-size:11.5px}.v2-prep{color:#6b6572;font-size:14px}
     @media print{body{margin:0;max-width:none}}`;
 }
 
@@ -484,4 +530,4 @@ function togglePlay(V, i, step, card) {
 /** Fresh per-sitting state for a v2 lesson. */
 export const newState = () => ({ ans: {}, done: {}, frame: {}, line: {}, playing: null, timer: null, explain: null, explainText: '', addedAll: false });
 
-export default { stepHtml, wireStep, onKey, labelOf, grade, startOrder, clozeOf, cheatSheetHtml, fullSheetHtml, printCheatSheets, printWaitHtml, sheetOf, newState, stopPlay, linkedDiagram, codeHtml, ICON };
+export default { stepHtml, wireStep, onKey, labelOf, grade, startOrder, clozeOf, cheatSheetHtml, fullSheetHtml, lessonDigestHtml, printCheatSheets, printWaitHtml, sheetOf, newState, stopPlay, linkedDiagram, codeHtml, ICON };

@@ -1974,7 +1974,8 @@ export async function sheetOf(fileId, topicId) {
   if (!e || !e.sheet) return null;
   const doc = peek(fileId) || await load(fileId);
   const topic = doc && doc.topics.find((t) => t.id === topicId);
-  return { ...e, stale: !!topic && e.lessonHash !== lessonHashOf(topic) };
+  // A sheet written for an older spec (cs.SHEET_V) is rewritten like one for an older lesson.
+  return { ...e, stale: (e.v || 1) !== cs.SHEET_V || (!!topic && e.lessonHash !== lessonHashOf(topic)) };
 }
 
 /**
@@ -2002,12 +2003,13 @@ export function writeSheet(fileId, topicId, { note = '', fresh = false } = {}) {
     const got = await ai.generateJSON({ system: cs.SHEET_SYSTEM, prompt: cs.sheetPrompt(topic, { className, note }),
       pdf: null, docText: '', schema: cs.SHEET_SCHEMA, validate, maxTokens: 16000, key, fileId });
     let sheet = got.data;
-    let problems = cs.lintSheet(sheet, topic.key_points, tokensOf);
+    const lintOf = (x) => cs.lintSheet(x, topic.key_points, tokensOf, { lesson: topic.lesson });
+    let problems = lintOf(sheet);
     if (cs.needsFix(problems)) {
       try {
         const fixed = (await ai.generateJSON({ system: cs.SHEET_SYSTEM, prompt: cs.fixSheetPrompt(sheet, problems.filter((x) => x.reask)),
           pdf: null, docText: '', schema: cs.SHEET_SCHEMA, validate, maxTokens: 16000, key: key + ':fix', fileId })).data;
-        const p2 = cs.lintSheet(fixed, topic.key_points, tokensOf);
+        const p2 = lintOf(fixed);
         if (cs.badness(p2) < cs.badness(problems)) { sheet = fixed; problems = p2; }
       } catch (e) {
         if (e && (e.kind === 'setup' || e.kind === 'auth')) throw e;
@@ -2015,7 +2017,7 @@ export function writeSheet(fileId, topicId, { note = '', fresh = false } = {}) {
       }
     }
     const p = await _sheets.load(fileId);
-    p.topics[topicId] = { sheet, lessonHash: hash, provider: got.provider || '', model: got.model || '', savedAt: Date.now(),
+    p.topics[topicId] = { sheet, v: cs.SHEET_V, lessonHash: hash, provider: got.provider || '', model: got.model || '', savedAt: Date.now(),
       lint: problems.slice(0, 8).map((x) => x.note.slice(0, 300)) };
     _sheets.save(fileId, p);
     return { ...p.topics[topicId], stale: false };
