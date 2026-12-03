@@ -188,3 +188,17 @@ test('live yields: CNBC first (Tradeweb, no key), today\'s live bar on the daily
   assert.deepEqual(readCnbc(cnbc, at + 10 * 86_400_000), {});
   assert.deepEqual(readCnbc({ bad: true }, at), {});
 });
+
+test('live yields: the session FRED has not published yet comes from CNBC\'s previous close', async (t) => {
+  const { getBars } = await load('lib/data.js');
+  const at = Date.parse('2026-12-03T15:00:00Z');
+  const cnbc = { FormattedQuoteResult: { FormattedQuote: [{ symbol: 'US10Y', last: '5.06%', previous_day_closing: '5.076%', last_time: '2026-12-03T09:48:47.000-0500', realTime: 'true' }] } };
+  t.mock.method(globalThis, 'fetch', async (raw) => {
+    const u = new URL(raw);
+    if (u.hostname === 'quote.cnbc.com') return Response.json(cnbc);
+    if (u.hostname === 'fred.stlouisfed.org') return new Response('observation_date,DGS10\n2026-11-30,4.98\n2026-12-01,5.06');
+    return new Response('gone', { status: 404 });
+  });
+  const b = (await getBars(ledger(), {}, 'US10Y', '1d', at - 10 * 86_400_000, at, true, at)).bars;
+  assert.deepEqual(b.slice(-3).map((x) => x.c), [5.06, 5.076, 5.06]);
+});
