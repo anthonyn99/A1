@@ -26,16 +26,18 @@ const dailyClosed = (b, now) => { const d = nyClock(b.t + 12 * 3_600_000).date; 
  *   sectors    { ETF: daily bars } of the sector funds (2026-12-01): the symbol is fitted to the fund that moves
  *              it (sector-regime.js) and scored with the market's regime blended with that fund's; null = market only
  *   rs         { rank, vsSector, rank3m }, or (t, horizon) → it
+ *   spy        SPY's daily bars (2026-12-03): the short-term tape the verdict reads (score.js tapeOf) and relative
+ *              strength when no rank is known; null = the verdict without the tape
  *   events, earnings (Set), eventEdge
  *   stats      { setup: stats } (score.js verdictOf), or
  *   calibration Phase 6's measured table (score.js calStats / calWeights)
  */
-export function scanSymbol({ symbol, m5 = [], daily = [], since = null, swingSince = null, now = Date.now(), regime = null, sectors = null, rs = null, events = null, earnings = null, eventEdge, stats = null, calibration = null }) {
+export function scanSymbol({ symbol, m5 = [], daily = [], since = null, swingSince = null, now = Date.now(), regime = null, sectors = null, rs = null, spy = null, events = null, earnings = null, eventEdge, stats = null, calibration = null }) {
   const out = [], seen = new Set();
   const fit = sectors && daily.length ? fitSector(daily, sectors, { symbol }) : null;
   const push = (s) => { if (s && !seen.has(s.id)) { seen.add(s.id); out.push(s); } };
   const ps = daily.length ? prepSwing(daily) : null;
-  const ctx0 = { symbol, daily, events, eventEdge, now, calibration };
+  const ctx0 = { symbol, daily, spy: symbol === 'SPY' ? daily : spy, events, eventEdge, now, calibration };
   const marketAt = (c) => (typeof regime === 'function' ? regime(c.at, c.horizon) : regime);
   const regAt = (c) => (fit ? blendRegime(marketAt(c), fit.sector ? sectorRegimeAt(fit.sector, sectors, c.at, c.horizon) : null) : marketAt(c));
   const rsAt = (c) => (typeof rs === 'function' ? rs(c.at, c.horizon) : rs);

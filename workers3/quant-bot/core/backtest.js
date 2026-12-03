@@ -65,6 +65,7 @@ export function tradeSignal(sig, bars, { costs, regimeScore = null } = {}) {
  *   horizons      which setups: ['day', 'swing'] by default
  *   regimeAt      (t, horizon) → { score, label } as of then (never later), or null
  *   rsAt          (symbol) → (t, horizon) → { rank, vsSector, rank3m }, or null
+ *   spy           SPY's daily bars (the short-term tape, score.js tapeOf); by default barsBySymbol.SPY's
  *   sectors       { ETF: daily bars } of the sector funds: each symbol scored with its own sector's regime blended in,
  *                 as the live scan does (scan.js); null = the market's alone
  *   earnings      { SYM: ['YYYY-MM-DD', ...] }
@@ -74,7 +75,7 @@ export function tradeSignal(sig, bars, { costs, regimeScore = null } = {}) {
  * One open trade per symbol and setup: a signal before the last trade of its
  * setup has finished is skipped (counted in `skipped.busy`).
  */
-export function backtest({ barsBySymbol = {}, from = -Infinity, to = Infinity, horizons = ['day', 'swing'], regimeAt = null, rsAt = null, sectors = null,
+export function backtest({ barsBySymbol = {}, from = -Infinity, to = Infinity, horizons = ['day', 'swing'], regimeAt = null, rsAt = null, sectors = null, spy = null,
   earnings = {}, costs = {}, onProgress = null, keepSignals = false } = {}) {
   const trades = [], skipped = { zone: 0, busy: 0, open: 0 }, list = [];
   let signals = 0, done = 0, barsRead = 0;
@@ -88,7 +89,7 @@ export function backtest({ barsBySymbol = {}, from = -Infinity, to = Infinity, h
         symbol, m5, daily,
         since: horizons.includes('day') && m5.length ? Math.max(from, m5[0].t) : null,
         swingSince: horizons.includes('swing') && daily.length ? Math.max(from, daily[0].t) : null,
-        now: to, regime: regimeAt, sectors, rs: rsAt ? rsAt(symbol) : null, events: null,
+        now: to, regime: regimeAt, sectors, spy: spy || (barsBySymbol.SPY && barsBySymbol.SPY.daily) || null, rs: rsAt ? rsAt(symbol) : null, events: null,
         earnings: earnings[symbol] ? new Set(earnings[symbol]) : null,
       }).filter((s) => s.at >= from && s.at < to);
     } catch (e) { found = []; }
