@@ -269,7 +269,7 @@ export async function getFires({ DB }, url) {
 }
 
 /** Did the bot evaluate (almost) the whole session of `day`? Checkpoints are noted every 15 minutes while strategies
- *  were actually evaluated (lib/shadow.js, lib/paper-cycle.js); one miss is tolerated. → { ok, slots, need } */
+ *  were actually evaluated (lib/paper-cycle.js); one miss is tolerated. → { ok, slots, need } */
 export async function sessionCovered(db, day) {
   const need = Math.max(1, Math.ceil((closeOf(day) - 570) / 15) - 1);
   const row = await db.prepare('SELECT COUNT(*) AS n FROM bot_session_slots WHERE day = ?').bind(day).first();
@@ -306,32 +306,7 @@ export async function postReplay(env, body, at = Date.now()) {
     const row = rows.find((x) => x.id === r.id && x.version === r.version);
     if (!row) { out.push({ id: r.id, version: r.version, stage: null }); continue; }
     if (!covered.ok) { out.push({ id: r.id, version: r.version, stage: row.stage, unjudged: `the bot evaluated ${covered.slots} of ${covered.need} checkpoints` }); continue; }
-    const agree = r.signals === 0 || r.matched / r.signals * 100 >= life.matchMin;
     const nums = r.signals ? `${r.matched} of ${r.signals} signals matched (${Math.round(r.matched / r.signals * 100)}%; ${r.missedLive} missed live, ${r.extraLive} extra)` : 'neither side fired';
-    if (row.stage === 'shadow' && row.shadow_day === body.day) {
-      if (agree && !errored) {
-        await db.prepare('UPDATE strategy_life SET shadow_passes = shadow_passes + 1, updated = ? WHERE id = ? AND version = ?').bind(at, r.id, r.version).run();
-        const done = await db.prepare('SELECT shadow_passes AS n FROM strategy_life WHERE id = ? AND version = ?').bind(r.id, r.version).first();
-        if (Number(done?.n) >= life.shadowSessions) {
-          await move(db, row, 'paper', `Shadow session ${body.day} passed: ${nums}. Paper trial starts`, at, { shadow_day: null });
-          out.push({ id: r.id, version: r.version, stage: 'paper' });
-        } else {
-          await db.prepare('UPDATE strategy_life SET shadow_day = NULL, updated = ? WHERE id = ? AND version = ?').bind(at, r.id, r.version).run();
-          await logEvent(db, { key: ['stage', r.id, r.version, 'shadowpass', body.day].join('-'), ts: at, kind: 'stage', strategy: r.id, version: r.version,
-            why: `Shadow ${body.day} passed (${nums}): ${done?.n} of ${life.shadowSessions} sessions` });
-          out.push({ id: r.id, version: r.version, stage: 'shadow', passed: Number(done?.n) });
-        }
-      } else {
-        const fails = (Number(row.shadow_fails) || 0) + 1, why = errored ? `the ${body.day} session had a data or broker error` : `decisions disagreed: ${nums}`;
-        if (fails >= 2) { await move(db, row, 'retired', `Retired after two failed shadow sessions: ${why}`, at); out.push({ id: r.id, version: r.version, stage: 'retired' }); }
-        else {
-          await db.prepare('UPDATE strategy_life SET shadow_fails = ?, shadow_passes = 0, shadow_day = NULL, updated = ? WHERE id = ? AND version = ?').bind(fails, at, r.id, r.version).run();
-          await logEvent(db, { key: ['stage', r.id, r.version, 'shadowfail', body.day].join('-'), ts: at, kind: 'stage', strategy: r.id, version: r.version, why: `Shadow ${body.day} did not pass (${why}); it shadows one more session` });
-          out.push({ id: r.id, version: r.version, stage: 'shadow', failed: fails });
-        }
-      }
-      continue;
-    }
     if (['paper', 'active'].includes(row.stage)) {
       await db.prepare('UPDATE strategy_life SET matched = matched + ?, signals = signals + ?, updated = ? WHERE id = ? AND version = ?').bind(r.matched, r.signals, at, r.id, r.version).run();
       const cur = { ...row, signals: (Number(row.signals) || 0) + r.signals, matched: (Number(row.matched) || 0) + r.matched };
@@ -367,7 +342,7 @@ export async function postStage(env, body, at = Date.now()) {
     if (row.stage !== 'paused') return bad('only a paused strategy resumes', 409);
     ok = await move(db, row, row.prior_stage || 'paper', `Resumed (${why})`, at, { prior_stage: null });
   } else if (body.stage === 'paused') {
-    if (!LIVE.includes(row.stage)) return bad('only a shadow, paper or active strategy pauses', 409);
+    if (!LIVE.includes(row.stage)) return bad('only a paper or active strategy pauses', 409);
     ok = await move(db, row, 'paused', `Paused: no new entries; stops and exits keep working (${why})`, at, { prior_stage: row.stage });
   } else {
     ok = await move(db, row, body.stage, `${body.stage === 'killed' ? 'Killed' : 'Retired'} (${why}); open positions keep their own stop and exits`, at);
@@ -392,7 +367,7 @@ export async function getLifecycle({ DB }) {
     const nx = newest.get(r.id);
     const spec = JSON.parse(r.spec), report = r.report ? JSON.parse(r.report) : null, n = r.trades || 0;
     return { id: r.id, version: r.version, name: r.name, stage: r.stage, style: spec.horizon, side: spec.side, timeframe: spec.timeframe, symbols: spec.universe?.symbols || [],
-      since: r.since ?? r.updated, shadowDay: r.shadow_day, paperDays: r.paper_days || 0, trades: n, winRate: n ? r.wins / n : null,
+      since: r.since ?? r.updated, paperDays: r.paper_days || 0, trades: n, winRate: n ? r.wins / n : null,
       pf: r.gross_loss > 0 ? r.gross_win / r.gross_loss : null, pnl: r.pnl || 0, expectancyR: r.r_trades ? r.sum_r / r.r_trades : null,
       backtest: report && { trades: report.trades, winRate: report.winRate, pf: report.profitFactor, expectancyR: report.expectancyR },
       replay: { signals: r.signals || 0, matched: r.matched || 0 }, conviction: r.conviction || 0, why: r.why || null,
