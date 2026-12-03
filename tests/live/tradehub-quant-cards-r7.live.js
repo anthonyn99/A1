@@ -157,6 +157,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
       await js(`return ${A} ? ${A}.innerText.slice(0, 300) : 'no card';`));
     ok(`${name}: the upside is in the tens of percent, not thousands`, await js(`var t=${A}.querySelector('[data-sk-upside]').innerText; var n=parseFloat(t.replace(/[^0-9.-]/g,'')); return /to the average/.test(t) && Math.abs(n) < 1000;`), await js(`return ${A}.querySelector('[data-sk-upside]').innerText;`));
     ok(`${name}: the card's "?" note says split-adjusted (8-for-1, …)`, await js(`var n=${A}.querySelector('[data-sk-split]'); return !!n && /split-adjusted \\(8-for-1, [A-Z][a-z]{2} \\d+\\)/.test(n.textContent);`), await js(`var n=${A}.querySelector('[data-sk-split]'); return n ? n.textContent : 'none';`));
+    ok(`${name}: the split note sits inside Price target`, await js(`return !!${A}.querySelector('[data-sk-target] [data-sk-split]');`));
     ok(`${name}: no sideways scroll, the card inside the page`, await js(`var W=document.documentElement.clientWidth, r=${A}.getBoundingClientRect(); return document.documentElement.scrollWidth <= W + 1 && r.width > 200 && r.right <= W + 1;`));
   }
   // The mock's clock is 2026-11-12, so this split goes ex that day: Rosenblatt's change dated 11/12 is already on
