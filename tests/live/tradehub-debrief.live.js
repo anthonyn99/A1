@@ -249,6 +249,12 @@ const RUN = {
   await until("!document.querySelector('.dbr')", 3000);
   await js(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Debrief')?.click(); 1`);
   ok('reopening Debrief restores the report while Analysis sends to ChatGPT', await until(dailyReport, 6000));
+  await js(`__fakeFs.remote('dashboards/magi', {runs:[]}); 1`);
+  ok('an empty MAGI index snapshot does not erase a report already shown', await until(dailyReport, 3000));
+  await js(`document.querySelector('.dbr button[aria-label="Close debrief"]').click(); 1`);
+  await until("!document.querySelector('.dbr')", 3000);
+  await js(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Debrief')?.click(); 1`);
+  ok('the report survives reopening after an empty index snapshot', await until(dailyReport, 6000));
   await js(`__fakeFs.remote('dashboards/magi', {runs:[{id:'missing-body',question:${JSON.stringify(prompt.text)},created_at:new Date().toISOString()}]}); 1`);
   ok('a missing report body settles to an unavailable message', await until("document.querySelector('.dbr .tbx-empty')?.textContent.includes('Daily Report unavailable')", 3000));
 
