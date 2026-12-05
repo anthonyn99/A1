@@ -508,7 +508,12 @@ function driver(c) {
         sessionStorage.setItem('__fakefs_docs', ${JSON.stringify(JSON.stringify(seed))}); 1`);
     }
     await c.send('Page.navigate', { url: URL });
-    if (!(await until("document.querySelector('.tb-navtab')", 20000))) throw new Error('TradeHub did not render');
+    // A cold Chrome sometimes stalls on the first in-browser Babel download (cdnjs, ~3 MB; seen 2026-12-05: Babel never
+    // defined after 20 s, a reload fine): one reload before calling it a failure.
+    if (!(await until("document.querySelector('.tb-navtab')", 20000))) {
+      await c.send('Page.reload', { ignoreCache: false });
+      if (!(await until("document.querySelector('.tb-navtab')", 25000))) throw new Error('TradeHub did not render');
+    }
     await sleep(800);
   };
   const tab = async (id) => { await js(`var t=[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(function(b){return b.offsetParent;}); if(t) t.click(); return !!t;`); await sleep(350); };
