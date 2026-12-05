@@ -306,3 +306,31 @@ test('a half-day short flattens at 12:50 even when an evaluation shard fails', a
   const { events } = await (await request('/today?day=2026-11-27')).json();
   assert.match(events[0].why, /flatten time/);
 });
+
+test('a daily limit entry works 30 minutes from when it was placed, then is cancelled and journaled (NET, 2026-12-04)', async (t) => {
+  const { DB, conn, request } = await fixture(t);
+  conn.exec(fs.readFileSync(path.join(__dirname, '../workers3/quant-bot/migrations/0003_market_context.sql'), 'utf8'));
+  const { submitEntry, clientId } = await import('../workers3/quant-bot/lib/orders.js');
+  const { paperCycle } = await import('../workers3/quant-bot/lib/paper-cycle.js');
+  const placed = Date.parse('2026-11-27T14:31:00Z');
+  const plan = { strategy: 'net-swing', version: 1, symbol: 'NET', price: 373.65, stop: 326.08, target: null,
+    barTime: Date.parse('2026-11-26T05:00:00Z'), why: 'Fixture daily entry', thesis: 'Fixture', style: 'swing', side: 'long' };
+  await enableFixturePaper(conn, placed);
+  await submitEntry(DB, { submit: async () => ({ id: 'parent', status: 'new', filled_qty: '0', legs: [] }) }, plan, { spec: { id: plan.strategy, horizon: 'swing' } }, 1, placed);
+  const cancels = [];
+  const pending = { id: 'parent', client_order_id: clientId(plan), symbol: 'NET', side: 'buy', qty: '1', filled_qty: '0', status: 'new', legs: [] };
+  const broker = {
+    account: async () => ({ equity: '100000', last_equity: '100000', buying_power: '100000' }),
+    positions: async () => [], orders: async () => cancels.length ? [] : [pending], fills: async () => [],
+    orderByClient: async () => ({ ...pending, status: cancels.length ? 'canceled' : 'new' }),
+    cancel: async (id) => { cancels.push(id); return {}; },
+  };
+  const cycle = (at) => paperCycle({ DB }, { now: at, session: { date: '2026-11-27', minutes: 0, open: false, half: false, closeMin: 960 },
+    rows: [], outcomes: [], exits: [], dataError: null }, broker, () => at);
+  await cycle(placed + 60000);
+  assert.deepEqual(cancels, [], 'a daily entry is not cancelled a minute after it was placed');
+  await cycle(placed + 31 * 60000);
+  assert.deepEqual(cancels, ['parent']);
+  const { events } = await (await request('/today?day=2026-11-27')).json();
+  assert.match(events.find((e) => e.symbol === 'NET').why, /did not fill within 30 minutes/);
+});
