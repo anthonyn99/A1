@@ -66,6 +66,7 @@ const PORTFOLIO = {
   const c = await connect({ mock: api.mock });
   const errs = [];
   await c.send('Page.enable'); await c.send('Runtime.enable');
+  await c.send('Emulation.setTimezoneOverride', { timezoneId: 'America/Denver' });
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP + `;window.__long=[];try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){window.__long.push(Math.round(e.duration));});}).observe({type:'longtask',buffered:false});}catch(e){}` });
   c.ws.addEventListener('message', (ev) => {
     const m = JSON.parse(ev.data);
@@ -138,7 +139,13 @@ const PORTFOLIO = {
   await js(`var s=document.querySelector('[data-ed-by]'); s.value='ticker'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
   ok('by ticker: every group under 20 trades is marked small', await until(`document.querySelectorAll('[data-ed-row]').length >= 4 && [...document.querySelectorAll('[data-ed-row]')].every(function(r){return r.classList.contains('is-small');})`, 3000), await text('[data-ed-table]'));
   await js(`var s=document.querySelector('[data-ed-by]'); s.value='tod'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
-  ok('by time of day: New York half hours', await until(`document.querySelector('[data-ed-row="11:00 AM to 11:30 AM"]')`, 3000), await text('[data-ed-table]'));
+  ok('by time of day: Denver half hours', await until(`document.querySelector('[data-ed-row="9:00 AM to 9:30 AM"]')`, 3000), await text('[data-ed-table]'));
+  await c.send('Emulation.setTimezoneOverride', { timezoneId: 'Pacific/Auckland' });
+  await js("window.dispatchEvent(new Event('focus')); 1");
+  ok('the open Edge tab regroups after a device time-zone change',
+    await until(`document.querySelector('[data-ed-row="5:00 AM to 5:30 AM"]') && !document.querySelector('[data-ed-row="9:00 AM to 9:30 AM"]')`, 3000), await text('[data-ed-table]'));
+  await c.send('Emulation.setTimezoneOverride', { timezoneId: 'America/Denver' });
+  await js("window.dispatchEvent(new Event('focus')); 1");
   ok('Edge has no patterns, taken vs skipped, Monte Carlo, or reconciliation UI', await js(`return !${E}.querySelector('[data-ed-patterns], [data-ed-taken], [data-ed-montecarlo], [data-ed-reconcile]');`));
   await js(`window._tbOps.app.display(true); 1`); await sleep(300);
   const eLeaks = await js(LEAKS(E));
