@@ -122,6 +122,14 @@ test('audits each valid settings version and rejects a stale update or unsafe li
   assert.deepEqual(read.history.map((saved) => saved.version), [2, 1]);
   assert.equal(read.settings.limits.maxDeployed, 2500);
   assert.equal(read.settings.strategist.premarket, 'claude_code/haiku');
+  // Tony 2026-12-05: the Claude Free fallback's pickers. A settings row from before them reads the defaults.
+  assert.equal(read.settings.strategist.free_premarket, 'sonnet');
+  assert.equal(read.settings.strategist.free_postclose, 'sonnet');
+  assert.equal((await putSettings({ DB }, update(2, { strategist: { free_postclose: 'haiku' } }), now)).status, 200);
+  assert.equal((await putSettings({ DB }, update(3, { strategist: { free_premarket: 'claude_code/opus' } }), now)).status, 400);
+  assert.equal((await putSettings({ DB }, update(3, { strategist: { free_premarket: 'gpt' } }), now)).status, 400);
+  const after = (await (await request('/settings')).json()).settings.strategist;
+  assert.deepEqual([after.premarket, after.free_premarket, after.free_postclose], ['claude_code/haiku', 'sonnet', 'haiku']);
   assert.equal((await (await request('/today?day=2026-11-27')).json()).events.length, 2);
 });
 
