@@ -82,7 +82,7 @@ const ok = (name, cond, extra) => {
   for (const [w, h] of [[1280, 900], [820, 1180], [390, 844]]) {
     console.log(`\n${w} px: the drop preview is the landing`);
     await size(w === 1280 ? 1504 : w, h);
-    await boot({ quant: true });
+    try { await boot({ quant: true }); } catch (e) { console.log('ERRS', errs.join(' | ')); console.log(await js("return location.href + ' :: ' + document.body.innerText.slice(0,300)")); throw e; }
     await open();
     if (w === 390) {
       // The phone stack: A1Drag reorders it, and the preview is the landing.
