@@ -195,6 +195,18 @@ function caretRect(ed) {
   var r = document.createRange(), rects;
   try { r.setStart(node, off); r.collapse(true); rects = r.getClientRects(); } catch (e) { rects = []; }
   if (rects && rects.length) { var q = rects[rects.length - 1]; if (q.height) return { left: q.left, top: q.top, bottom: q.bottom, h: q.height }; }
+  // Chromium can return no rectangle for a collapsed range at a text boundary.
+  // Measure the adjacent character, not the entire node (which put the bar at
+  // the end of the paragraph even when the caret was in its middle).
+  if (node.nodeType === 3 && node.data.length) {
+    try {
+      var pos = Math.max(0, Math.min(off - (off > 0 ? 1 : 0), node.data.length - 1));
+      r.setStart(node, pos); r.setEnd(node, pos + 1);
+      var adjacent = r.getBoundingClientRect();
+      if (adjacent.height) return { left: off > 0 ? adjacent.right : adjacent.left,
+        top: adjacent.top, bottom: adjacent.bottom, h: adjacent.height };
+    } catch (e) {}
+  }
   // An empty line (<p><br></p>), or the caret between blocks.
   var el = node.nodeType === 1 ? (node.childNodes[off] || node.childNodes[off - 1] || node) : node.parentNode;
   if (el && el.nodeType === 3) {
@@ -395,7 +407,9 @@ function readCaret(S) {
   var c = caretRect(S.ed);
   if (!c) { S.caret = null; return null; }
   var wr = S.wrap.getBoundingClientRect();
-  S.caret = { x: c.left - wr.left, top: c.top - wr.top, bottom: c.bottom - wr.top, h: c.h };
+  var sel = window.getSelection();
+  var fs = sel && sel.focusNode ? fontOf(sel.focusNode).size : S.fs;
+  S.caret = { x: c.left - wr.left, top: c.top - wr.top, bottom: c.bottom - wr.top, h: c.h, fs: fs };
   S.atRule = Math.abs(S.caret.bottom - (S.rule - RULE_GAP)) < 4;
   return S.caret;
 }
