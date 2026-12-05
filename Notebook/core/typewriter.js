@@ -69,7 +69,7 @@ function injectCss(ctx) {
   var E = W + ' #' + ctx.edEl.id;
   var css = [
     A + ' { position: relative; isolation: isolate; overflow: hidden;',
-    '  background: #dbd5ce !important; }',
+    '  background: #d1cbc4 !important; }',
     // Faint paper tooth.
     A + '::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .05;',
     "  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\"); }",
@@ -133,21 +133,15 @@ function buildGlow(L, dpr) {
   var g = c.getContext('2d');
   g.scale(dpr, dpr);
   var sx = w / 2, sy = L * 1.15;
-  function pool(x, y, rx, ry, stops) {
-    g.save(); g.translate(x, y); g.scale(rx, ry);
-    var gradient = g.createRadialGradient(0, 0, 0, 0, 0, 1);
-    stops.forEach(function (stop) { gradient.addColorStop(stop[0], stop[1]); });
-    g.fillStyle = gradient; g.beginPath(); g.arc(0, 0, 1, 0, 2 * Math.PI); g.fill();
-    g.restore();
-  }
   // A feathered upward beam, narrow at the lamp and open across the page.
   g.save();
   g.filter = 'blur(32px)';
   var beam = g.createLinearGradient(0, sy - L, 0, sy);
   beam.addColorStop(0, 'rgba(255,240,218,0)');
-  beam.addColorStop(.32, 'rgba(255,239,212,.25)');
-  beam.addColorStop(.72, 'rgba(255,235,197,.48)');
-  beam.addColorStop(1, 'rgba(255,245,226,.66)');
+  beam.addColorStop(.22, 'rgba(255,240,219,.05)');
+  beam.addColorStop(.48, 'rgba(255,241,221,.16)');
+  beam.addColorStop(.72, 'rgba(255,244,227,.38)');
+  beam.addColorStop(1, 'rgba(255,250,240,.8)');
   g.fillStyle = beam;
   g.beginPath();
   g.moveTo(sx - 20, sy);
@@ -160,8 +154,9 @@ function buildGlow(L, dpr) {
   g.filter = 'blur(18px)';
   var coreBeam = g.createLinearGradient(0, sy - L * .84, 0, sy);
   coreBeam.addColorStop(0, 'rgba(255,243,221,0)');
-  coreBeam.addColorStop(.38, 'rgba(255,238,205,.4)');
-  coreBeam.addColorStop(1, 'rgba(255,249,232,.78)');
+  coreBeam.addColorStop(.32, 'rgba(255,243,220,.04)');
+  coreBeam.addColorStop(.62, 'rgba(255,245,224,.33)');
+  coreBeam.addColorStop(1, 'rgba(255,252,242,.95)');
   g.fillStyle = coreBeam;
   g.beginPath();
   g.moveTo(sx - 9, sy);
@@ -169,9 +164,6 @@ function buildGlow(L, dpr) {
   g.quadraticCurveTo(sx, sy - L * .87, sx + L * .55, sy - L * .58);
   g.lineTo(sx + 9, sy);
   g.closePath(); g.fill(); g.restore();
-  pool(sx, sy - L * .24, L * .22, L * .36, [
-    [0, 'rgba(255,236,196,.34)'], [.5, 'rgba(255,235,196,.16)'], [1, 'rgba(255,235,196,0)']
-  ]);
   // The falloff is radial, giving the light a soft arc before the top of the page.
   g.save();
   g.globalCompositeOperation = 'destination-in';
