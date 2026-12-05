@@ -1,0 +1,562 @@
+/* Notebook — Typewriter mode (Tony's side of the Page editor).
+
+   A second way to write in a Page, switched from the View menu or the ribbon's
+   typewriter button. The page becomes a sheet of cool grey paper with a dark
+   rule across it (the paper bail). The line being typed always sits on that
+   rule, and the paper feeds up as lines are added. A small T type bar stands at
+   the caret, a white carriage pill rides along the rule under it, and a warm
+   cone of lamp light rises from the pill and follows it. Each typed character
+   strikes in dark, fresh ink and settles to the page's grey. There are no
+   sounds.
+
+   Only Tony's side (an app registered with side: 'tony': MyJournal and every
+   Tony instance), and only the Page editor (not Journal Entries).
+
+   Typing cost (docs/Notebook/README.md "Typing cost on long pages"): the
+   editor's markup is never touched. The light, rule, pill, T and the fresh ink
+   are drawn on two canvases, so a keystroke writes no class, style or node
+   that would wake a page-wide observer. Styles are written only when the mode
+   switches or the box resizes. The animation loop runs only while something
+   moves, then stops.
+
+   docx.js calls Notebook.typewriter.attach(ctx) for each editor it builds and
+   onLoad(ctx) when a page loads; this file attaches to editors built before it
+   loaded through window._docxCtxs. */
+(function () {
+'use strict';
+if (!window.Notebook) return;
+if (window.Notebook.typewriter) return;
+
+var FONT_URL = 'https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&display=swap';
+var FONT = "'Courier Prime', 'Courier New', Courier, monospace";
+var INK = '#55585e';        // settled ink
+var FRESH = '#18191c';      // a character the moment it strikes
+var INK_LIFE = 2300;        // ms for fresh ink to settle
+var STRIKE = 80;            // ms for the strike itself
+
+var APPS = window.Notebook.docxApps;
+var STATES = [];
+
+function lsGet(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function key(app) { return 'docx_tw_' + app; }
+function isOn(app) { return lsGet(key(app)) === true; }
+function eligible(ctx) {
+  var cfg = APPS[ctx.app];
+  return !!(cfg && cfg.side === 'tony' && ctx.edEl && ctx.edEl.id === ctx.app + '-page-editor');
+}
+function stateOf(app) { for (var i = 0; i < STATES.length; i++) if (STATES[i].ctx.app === app) return STATES[i]; return null; }
+function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+function easeInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+
+var fontLinked = false;
+function linkFont() {
+  if (fontLinked) return; fontLinked = true;
+  if (document.querySelector('link[href*="family=Courier+Prime"]')) return;
+  var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = FONT_URL;
+  document.head.appendChild(l);
+}
+
+/* ── Styles: one block per app, scoped by ids so it outranks the editor's own
+   (#root .docx-wrap.docx-reflow .docx-sheet and the phone overrides). ── */
+function injectCss(ctx) {
+  var cfg = APPS[ctx.app];
+  var id = 'nbtw-css-' + ctx.app;
+  if (document.getElementById(id)) return;
+  var A = '#' + cfg.root + ' #' + ctx.area + '.nbtw-on';
+  var W = A + ' #' + ctx.wrapEl.id;
+  var E = W + ' #' + ctx.edEl.id;
+  var css = [
+    A + ' { position: relative; isolation: isolate; overflow: hidden;',
+    '  background: radial-gradient(120% 85% at 50% 74%, #ebecef 0%, #e1e3e7 46%, #d2d5db 100%) !important; }',
+    // Faint paper tooth.
+    A + '::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .05;',
+    "  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\"); }",
+    A + ' > .docx-toolbar, ' + A + ' .docx-ruler, ' + A + ' .docx-vruler, ' + A + ' .tj-drop-zone:not(.active) { display: none !important; }',
+    W + ' { position: relative; z-index: 1; background: transparent !important; padding: 0 !important;',
+    '  overflow-x: hidden !important; overflow-y: auto !important; scrollbar-width: none;',
+    '  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 64px, #000 calc(var(--nbtw-rule, 70%) - 1px), rgba(0,0,0,.2) calc(var(--nbtw-rule, 70%) + 10px), rgba(0,0,0,.2) 100%);',
+    '  mask-image: linear-gradient(to bottom, transparent 0, #000 64px, #000 calc(var(--nbtw-rule, 70%) - 1px), rgba(0,0,0,.2) calc(var(--nbtw-rule, 70%) + 10px), rgba(0,0,0,.2) 100%); }',
+    W + '::-webkit-scrollbar { display: none; }',
+    E + ' { zoom: 1 !important; width: min(64ch, calc(100% - 56px)) !important; max-width: none !important; min-height: 0 !important;',
+    '  margin: 0 auto !important; padding: var(--nbtw-pt, 300px) 0 var(--nbtw-pb, 200px) !important;',
+    '  background: transparent !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important;',
+    '  font-family: ' + FONT + ' !important; font-size: 17px !important; line-height: 1.8 !important; letter-spacing: .015em;',
+    '  color: ' + INK + ' !important; caret-color: transparent !important; outline: none !important;',
+    '  -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }',
+    E + ' * { font-family: inherit !important; color: inherit !important; letter-spacing: inherit; }',
+    E + ' h1 { font-size: 1.55em !important; font-weight: 700 !important; line-height: 1.35 !important; margin: .9em 0 .4em !important; }',
+    E + ' h2 { font-size: 1.3em !important; font-weight: 700 !important; line-height: 1.4 !important; margin: .8em 0 .35em !important; }',
+    E + ' h3 { font-size: 1.1em !important; font-weight: 700 !important; margin: .7em 0 .3em !important; }',
+    E + ' p { margin: 0 0 .15em !important; }',
+    E + ' a { text-decoration: underline; text-decoration-color: rgba(85,88,94,.45); text-underline-offset: 3px; }',
+    E + ' hr { background: none !important; height: 0 !important; border: 0 !important; border-top: 1px dashed rgba(60,62,68,.35) !important; margin: 1.2em 0 !important; }',
+    E + ' blockquote { background: none !important; border-left: 2px solid rgba(60,62,68,.3) !important; padding-left: 1em !important; font-style: italic; }',
+    E + ' pre, ' + E + ' code { background: rgba(40,42,48,.05) !important; border-color: rgba(40,42,48,.12) !important; }',
+    E + ' th, ' + E + ' td, ' + E + ' table { border-color: rgba(60,62,68,.3) !important; }',
+    E + ' th { background: rgba(40,42,48,.05) !important; }',
+    E + ' img { border-radius: 2px; }',
+    E + ' ::selection, ' + E + '::selection { background: rgba(240,196,120,.42) !important; color: #2a2b2e !important; }',
+    E + ':empty::before { content: "Begin typing." !important; color: rgba(85,88,94,.45) !important; font-family: ' + FONT + ' !important; }',
+    A + ' .nbtw-cv { position: absolute; pointer-events: none; display: none; }',
+    A + ' .nbtw-cv.nbtw-back { z-index: 0; }',
+    A + ' .nbtw-cv.nbtw-front { z-index: 2; }',
+    A + ' .nbtw-cv { display: block; }',
+    '#' + ctx.area + ' .nbtw-hud { display: none; }',
+    A + ' .nbtw-hud { display: flex; position: absolute; top: 14px; right: 18px; z-index: 3; align-items: center; gap: 12px;',
+    "  font: 500 11.5px/1 'Courier Prime', 'Courier New', monospace; letter-spacing: .04em; color: rgba(60,62,68,.62); user-select: none; }",
+    A + ' .nbtw-exit { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px;',
+    '  background: rgba(255,255,255,.35); border: 1px solid rgba(60,62,68,.22); color: rgba(45,47,52,.78); cursor: pointer;',
+    "  font: 500 11.5px/1 'Courier Prime', 'Courier New', monospace; letter-spacing: .04em; }",
+    A + ' .nbtw-exit:hover { background: rgba(255,255,255,.7); border-color: rgba(60,62,68,.4); color: #2a2b2e; }',
+    A + ' .nbtw-exit svg { width: 13px; height: 13px; }'
+  ].join('\n');
+  var st = document.createElement('style');
+  st.id = id; st.textContent = css;
+  document.head.appendChild(st);
+}
+
+/* ── The light: a cone sprite drawn once per size, then placed and tilted. ── */
+function buildGlow(L, dpr) {
+  var half = 36 * Math.PI / 180, soft = 22 * Math.PI / 180;
+  var w = Math.ceil(2 * L * Math.sin(half + soft) + 40), h = Math.ceil(L + 60);
+  var c = document.createElement('canvas');
+  c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
+  var g = c.getContext('2d');
+  g.scale(dpr, dpr);
+  var sx = w / 2, sy = L;   // the source: the pill, near the bottom of the sprite
+  var rg = g.createRadialGradient(sx, sy, 0, sx, sy, L);
+  rg.addColorStop(0, 'rgba(255,251,238,1)');
+  rg.addColorStop(0.06, 'rgba(255,248,226,.96)');
+  rg.addColorStop(0.2, 'rgba(255,240,206,.72)');
+  rg.addColorStop(0.42, 'rgba(250,231,190,.4)');
+  rg.addColorStop(0.68, 'rgba(244,230,204,.14)');
+  rg.addColorStop(1, 'rgba(240,230,210,0)');
+  g.fillStyle = rg;
+  g.fillRect(0, 0, w, h);
+  if (g.createConicGradient) {
+    // Narrow it to a cone with soft edges: keep only the angles around "up".
+    g.globalCompositeOperation = 'destination-in';
+    var cg = g.createConicGradient(-1.5 * Math.PI, sx, sy);
+    var T = 2 * Math.PI, a = half / T, b = (half + soft) / T;
+    cg.addColorStop(0, 'rgba(0,0,0,0)');
+    cg.addColorStop(0.5 - b, 'rgba(0,0,0,0)');
+    cg.addColorStop(0.5 - (a + b) / 2, 'rgba(0,0,0,.45)');
+    cg.addColorStop(0.5 - a, 'rgba(0,0,0,1)');
+    cg.addColorStop(0.5 + a, 'rgba(0,0,0,1)');
+    cg.addColorStop(0.5 + (a + b) / 2, 'rgba(0,0,0,.45)');
+    cg.addColorStop(0.5 + b, 'rgba(0,0,0,0)');
+    cg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = cg;
+    g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'source-over';
+  }
+  // The bright core right at the source.
+  var core = g.createRadialGradient(sx, sy, 0, sx, sy, 70);
+  core.addColorStop(0, 'rgba(255,252,240,.95)');
+  core.addColorStop(0.5, 'rgba(255,246,222,.4)');
+  core.addColorStop(1, 'rgba(255,244,220,0)');
+  g.fillStyle = core;
+  g.beginPath(); g.arc(sx, sy, 70, 0, 2 * Math.PI); g.fill();
+  return { c: c, w: w, h: h, sx: sx, sy: sy };
+}
+
+/* ── Caret geometry ── */
+function caretRect(ed) {
+  var sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return null;
+  var node = sel.focusNode, off = sel.focusOffset;
+  if (!node || !ed.contains(node)) return null;
+  var r = document.createRange(), rects;
+  try { r.setStart(node, off); r.collapse(true); rects = r.getClientRects(); } catch (e) { rects = []; }
+  if (rects && rects.length) { var q = rects[rects.length - 1]; if (q.height) return { left: q.left, top: q.top, bottom: q.bottom, h: q.height }; }
+  // An empty line (<p><br></p>), or the caret between blocks.
+  var el = node.nodeType === 1 ? (node.childNodes[off] || node.childNodes[off - 1] || node) : node.parentNode;
+  if (el && el.nodeType === 3) {
+    try { r.selectNodeContents(el); var tr = r.getClientRects(); if (tr.length) { var t0 = tr[tr.length - 1]; return { left: t0.right, top: t0.top, bottom: t0.bottom, h: t0.height }; } } catch (e) {}
+    el = el.parentNode;
+  }
+  if (!el || el.nodeType !== 1) return null;
+  var br = el.getBoundingClientRect();
+  var host = el.tagName === 'BR' ? el.parentNode : el;
+  var cs = getComputedStyle(host);
+  var lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) * 1.8) || 30;
+  var hb = host.getBoundingClientRect();
+  var left = el.tagName === 'BR' ? br.left : hb.left + (parseFloat(cs.paddingLeft) || 0);
+  var top = el.tagName === 'BR' ? br.top : hb.top + (parseFloat(cs.paddingTop) || 0);
+  if (el.tagName === 'BR' && !br.height) top = hb.top + (parseFloat(cs.paddingTop) || 0);
+  return { left: left, top: top, bottom: top + lh * 0.8, h: lh * 0.8 };
+}
+function fontOf(el) {
+  var cs = getComputedStyle(el.nodeType === 1 ? el : el.parentNode);
+  return { font: cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily, size: parseFloat(cs.fontSize) || 17 };
+}
+
+/* ── One editor's typewriter ── */
+function attach(ctx) {
+  if (!ctx || ctx._tw || !eligible(ctx)) return;
+  var area = document.getElementById(ctx.area);
+  if (!area) return;
+  injectCss(ctx);
+  var S = {
+    ctx: ctx, area: area, ed: ctx.edEl, wrap: ctx.wrapEl, on: false,
+    W: 0, H: 0, dpr: 1, ox: 0, oy: 0, rule: 0, lh: 30, fs: 17,
+    px: null, pxT: 0, caret: null, atRule: true,
+    feed: null, dip: 0, ghosts: [], glow: null, raf: 0, last: 0,
+    pointer: false, wcT: 0
+  };
+  ctx._tw = S;
+  STATES.push(S);
+
+  var back = document.createElement('canvas'); back.className = 'nbtw-cv nbtw-back';
+  var front = document.createElement('canvas'); front.className = 'nbtw-cv nbtw-front';
+  back.setAttribute('aria-hidden', 'true'); front.setAttribute('aria-hidden', 'true');
+  area.insertBefore(back, area.firstChild);
+  area.appendChild(front);
+  S.back = back; S.front = front; S.bx = back.getContext('2d'); S.fx = front.getContext('2d');
+
+  var hud = document.createElement('div'); hud.className = 'nbtw-hud';
+  hud.innerHTML = '<span class="nbtw-wc"></span>' +
+    '<button type="button" class="nbtw-exit" title="Back to the standard editor (Esc)">' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H4z"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>' +
+    'Standard view</button>';
+  area.appendChild(hud);
+  S.wc = hud.querySelector('.nbtw-wc');
+  hud.querySelector('.nbtw-exit').addEventListener('click', function () { set(ctx.app, false); });
+  hud.addEventListener('mousedown', function (e) { e.preventDefault(); });
+
+  // Events. Each only schedules work; nothing here writes to the DOM.
+  document.addEventListener('selectionchange', function () {
+    if (!S.on) return;
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !S.ed.contains(sel.focusNode)) return;
+    track(S, !S.pointer);
+  });
+  S.ed.addEventListener('input', function (e) {
+    if (!S.on) return;
+    var it = e.inputType || '';
+    if (/^insert(Text|ReplacementText|CompositionText|FromComposition)$/.test(it) && e.data) strike(S, e.data.length);
+    else if (/^delete/.test(it)) S.ghosts = S.ghosts.filter(function (g) { return ghostAt(g); });
+    else if (it === 'insertParagraph' || it === 'insertLineBreak') S.dip = performance.now();
+    refreshGhosts(S);
+    track(S, true);
+    clearTimeout(S.wcT); S.wcT = setTimeout(function () { wordCount(S); }, 700);
+  });
+  S.ed.addEventListener('keydown', function (e) {
+    if (!S.on || e.key !== 'Escape' || e.defaultPrevented) return;
+    if (document.querySelector('.docx-pop, .docx-modal, .ui-modal')) return;
+    set(ctx.app, false);
+  });
+  S.wrap.addEventListener('pointerdown', function () { S.pointer = true; }, true);
+  window.addEventListener('pointerup', function () { if (S.pointer) { S.pointer = false; if (S.on) track(S, true); } }, true);
+  S.wrap.addEventListener('scroll', function () { if (S.on) { readCaret(S); kick(S); } }, { passive: true });
+  if (window.ResizeObserver) new ResizeObserver(function () { if (S.on) { layout(S); track(S, false); } }).observe(S.wrap);
+
+  if (isOn(ctx.app)) apply(S, true, true);
+}
+
+function apply(S, on, quiet) {
+  S.on = on;
+  S.area.classList.toggle('nbtw-on', on);
+  if (!on) {
+    cancelAnimationFrame(S.raf); S.raf = 0;
+    S.ghosts = []; S.feed = null;
+    S.wrap.style.removeProperty('--nbtw-rule');
+    S.wrap.style.removeProperty('--nbtw-pt');
+    S.wrap.style.removeProperty('--nbtw-pb');
+    return;
+  }
+  linkFont();
+  layout(S);
+  if (document.fonts && document.fonts.load) document.fonts.load('17px "Courier Prime"').then(function () { if (S.on) { layout(S); track(S, false); } }, function () {});
+  wordCount(S);
+  if (!quiet) {
+    // Typewriter mode writes: switch the page to edit if it is in view mode.
+    if (S.ed.getAttribute('contenteditable') !== 'true') {
+      var cb = document.getElementById(S.ctx.app + '-btn-edit');
+      if (cb) { cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); }
+    }
+    try { S.ed.focus({ preventScroll: true }); } catch (e) { S.ed.focus(); }
+    var sel = window.getSelection();
+    if (sel && (!sel.rangeCount || !S.ed.contains(sel.focusNode))) {
+      var r = document.createRange(); r.selectNodeContents(S.ed); r.collapse(false);
+      sel.removeAllRanges(); sel.addRange(r);
+    }
+  }
+  S.px = null;
+  track(S, false, true);
+}
+
+// Measures the box. Writes styles only when a measure changed.
+function layout(S) {
+  var ar = S.area.getBoundingClientRect(), wr = S.wrap.getBoundingClientRect();
+  var W = Math.round(wr.width), H = Math.round(wr.height);
+  if (!W || !H) return false;
+  var dpr = Math.min(2, window.devicePixelRatio || 1);
+  var ox = Math.round(wr.left - ar.left), oy = Math.round(wr.top - ar.top);
+  var cs = getComputedStyle(S.ed);
+  S.fs = parseFloat(cs.fontSize) || 17;
+  S.lh = parseFloat(cs.lineHeight) || S.fs * 1.8;
+  var rule = Math.round(Math.max(Math.min(H * 0.7, H - 120), H * 0.45));
+  var sized = W !== S.W || H !== S.H || dpr !== S.dpr || ox !== S.ox || oy !== S.oy;
+  if (sized) {
+    S.W = W; S.H = H; S.dpr = dpr; S.ox = ox; S.oy = oy;
+    [S.back, S.front].forEach(function (c) {
+      c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+      c.style.left = ox + 'px'; c.style.top = oy + 'px'; c.style.width = W + 'px'; c.style.height = H + 'px';
+    });
+    S.glow = buildGlow(Math.round(Math.min(H * 1.05, 980)), dpr);
+  }
+  if (rule !== S.rule || sized) {
+    S.rule = rule;
+    var pt = Math.max(0, Math.round(rule - 6 - S.lh)), pb = Math.max(40, H - rule + 6);
+    S.wrap.style.setProperty('--nbtw-rule', rule + 'px');
+    S.wrap.style.setProperty('--nbtw-pt', pt + 'px');
+    S.wrap.style.setProperty('--nbtw-pb', pb + 'px');
+  }
+  return true;
+}
+
+function readCaret(S) {
+  var c = caretRect(S.ed);
+  if (!c) { S.caret = null; return null; }
+  var wr = S.wrap.getBoundingClientRect();
+  S.caret = { x: c.left - wr.left, top: c.top - wr.top, bottom: c.bottom - wr.top, h: c.h };
+  S.atRule = Math.abs(S.caret.bottom - (S.rule - 6)) < 4;
+  return S.caret;
+}
+
+// Follow the caret: slide the carriage to it and feed its line to the rule.
+function track(S, feed, instant) {
+  if (!S.W && !layout(S)) return;
+  var c = readCaret(S);
+  if (c) {
+    S.pxT = Math.max(0, Math.min(S.W, c.x));
+    if (S.px == null || instant) S.px = S.pxT;
+    if (feed !== false) {
+      var delta = c.bottom - (S.rule - 6);
+      if (Math.abs(delta) > 0.5) {
+        var from = S.wrap.scrollTop, to = Math.max(0, Math.min(S.wrap.scrollHeight - S.wrap.clientHeight, from + delta));
+        if (instant) { S.wrap.scrollTop = to; readCaret(S); }
+        else if (Math.abs(to - from) > 0.5) S.feed = { from: from, to: to, t0: performance.now(), dur: Math.abs(delta) > S.lh * 3 ? 320 : 210 };
+      }
+    }
+  } else if (S.px == null) { S.px = S.pxT = Math.round(S.W * 0.3); }
+  kick(S);
+}
+
+// Fresh ink for the n characters just typed before the caret.
+function strike(S, n) {
+  var sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+  var node = sel.focusNode, off = sel.focusOffset;
+  if (!node || node.nodeType !== 3) return;
+  var now = performance.now();
+  for (var i = Math.max(0, off - Math.min(n, 12)); i < off; i++) {
+    var ch = node.data.charAt(i);
+    if (!ch || /\s/.test(ch)) continue;
+    var f = fontOf(node);
+    S.ghosts.push({ node: node, off: i, ch: ch, font: f.font, size: f.size, t0: now, x: 0, y: 0, asc: 0, ok: false });
+  }
+  if (S.ghosts.length > 160) S.ghosts.splice(0, S.ghosts.length - 160);
+  S.dip = now;
+}
+function ghostAt(g) {
+  return !!(g.node && g.node.isConnected && g.node.data && g.node.data.charAt(g.off) === g.ch);
+}
+// Where each fresh character sits now (a word that wrapped took its letters along).
+function refreshGhosts(S) {
+  if (!S.ghosts.length) return;
+  var wr = S.wrap.getBoundingClientRect(), r = document.createRange(), st = S.wrap.scrollTop;
+  S.ghosts = S.ghosts.filter(function (g) {
+    if (!ghostAt(g)) return false;
+    try { r.setStart(g.node, g.off); r.setEnd(g.node, g.off + 1); } catch (e) { return false; }
+    var q = r.getBoundingClientRect();
+    if (!q.width && !q.height) return false;
+    if (!g.asc) { S.fx.font = g.font; var m = S.fx.measureText('Hg'); g.asc = m.fontBoundingBoxAscent || g.size * 0.8; g.desc = m.fontBoundingBoxDescent || g.size * 0.2; }
+    // Content coordinates, so the paper can feed under it.
+    g.x = q.left - wr.left;
+    g.y = (q.top - wr.top) + st + ((q.height - (g.asc + g.desc)) / 2) + g.asc;
+    g.ok = true;
+    return true;
+  });
+}
+
+function kick(S) {
+  if (S.raf || !S.on) return;
+  S.last = performance.now();
+  S.raf = requestAnimationFrame(function step(now) {
+    S.raf = 0;
+    if (!S.on) return;
+    var dt = Math.min(64, now - S.last); S.last = now;
+    var moving = false;
+    if (S.feed) {
+      var t = Math.min(1, (now - S.feed.t0) / S.feed.dur);
+      S.wrap.scrollTop = S.feed.from + (S.feed.to - S.feed.from) * easeInOut(t);
+      if (t >= 1) S.feed = null; else moving = true;
+      readCaret(S);
+    }
+    if (S.px != null && Math.abs(S.pxT - S.px) > 0.25) {
+      S.px += (S.pxT - S.px) * (1 - Math.exp(-dt / 58));
+      moving = true;
+    } else if (S.px != null) S.px = S.pxT;
+    if (now - S.dip < 140) moving = true;
+    S.ghosts = S.ghosts.filter(function (g) { return now - g.t0 < INK_LIFE; });
+    if (S.ghosts.length) moving = true;
+    draw(S, now);
+    if (moving) S.raf = requestAnimationFrame(step);
+  });
+}
+
+function draw(S, now) {
+  var W = S.W, H = S.H, d = S.dpr, rule = S.rule;
+  if (!W) return;
+  var px = S.px == null ? W * 0.3 : S.px, fs = S.fs;
+
+  // Back: the lamp light, under the text.
+  var b = S.bx;
+  b.setTransform(d, 0, 0, d, 0, 0);
+  b.clearRect(0, 0, W, H);
+  if (S.glow) {
+    var gl = S.glow, frac = px / W;
+    var tilt = (0.5 - frac) * 26 * Math.PI / 180;   // leans in toward the middle of the page
+    b.save();
+    b.translate(px + fs * 0.35, rule + 1);
+    b.rotate(tilt);
+    b.drawImage(gl.c, -gl.sx, -gl.sy, gl.w, gl.h);
+    b.restore();
+    // The light that spills under the rule.
+    var sp = b.createRadialGradient(px + fs * 0.35, rule + 4, 0, px + fs * 0.35, rule + 4, 120);
+    sp.addColorStop(0, 'rgba(255,249,232,.6)');
+    sp.addColorStop(1, 'rgba(255,246,226,0)');
+    b.save(); b.translate(0, 0); b.scale(1, 1);
+    b.fillStyle = sp;
+    b.beginPath(); b.ellipse(px + fs * 0.35, rule + 4, 130, 46, 0, 0, 2 * Math.PI); b.fill();
+    b.restore();
+  }
+
+  // Front: fresh ink, the rule, the type bar, the carriage.
+  var f = S.fx;
+  f.setTransform(d, 0, 0, d, 0, 0);
+  f.clearRect(0, 0, W, H);
+  var st = S.wrap.scrollTop;
+  for (var i = 0; i < S.ghosts.length; i++) {
+    var g = S.ghosts[i];
+    if (!g.ok) continue;
+    var age = now - g.t0;
+    var y = g.y - st;
+    if (y < -40 || y > H + 40) continue;
+    var a = age < 260 ? 1 : 1 - easeInOut(Math.min(1, (age - 260) / (INK_LIFE - 260)));
+    var s = age < STRIKE ? 1.12 - 0.12 * easeOut(age / STRIKE) : 1;
+    var dy = age < STRIKE ? -1.2 * (1 - easeOut(age / STRIKE)) : 0;
+    f.globalAlpha = a;
+    f.fillStyle = FRESH;
+    f.font = g.font;
+    f.textBaseline = 'alphabetic';
+    if (s !== 1) {
+      var cw = f.measureText(g.ch).width;
+      f.save();
+      f.translate(g.x + cw / 2, y + dy);
+      f.scale(s, s);
+      f.fillText(g.ch, -cw / 2, 0);
+      f.restore();
+    } else f.fillText(g.ch, g.x, y);
+  }
+  f.globalAlpha = 1;
+
+  // The rule: a thin dark rod with a highlight under it.
+  var rg = f.createLinearGradient(0, rule - 2.5, 0, rule + 2.5);
+  rg.addColorStop(0, '#5a5c62');
+  rg.addColorStop(0.45, '#25262a');
+  rg.addColorStop(1, '#3d3f44');
+  f.fillStyle = 'rgba(0,0,0,.07)';
+  f.fillRect(0, rule - 4, W, 1.5);
+  f.fillStyle = rg;
+  f.fillRect(0, rule - 2, W, 4);
+  f.fillStyle = 'rgba(255,255,255,.55)';
+  f.fillRect(0, rule + 2, W, 1);
+
+  // The T type bar at the caret, dipping a touch on each strike.
+  var c = S.caret;
+  if (c && S.ed.getAttribute('contenteditable') === 'true' && document.activeElement === S.ed) {
+    var dip = now - S.dip < 140 ? Math.sin(Math.min(1, (now - S.dip) / 140) * Math.PI) * 1.6 : 0;
+    var tx = Math.round(c.x) + 0.5, cross = Math.max(7, fs * 0.5);
+    var ty = c.top + c.h * 0.46 + dip;
+    var tb = S.atRule ? rule - 2 : c.bottom + 1;
+    if (ty < H && tb > 0 && tb > ty) {
+      f.fillStyle = '#26272b';
+      f.fillRect(tx - cross / 2, ty, cross, 2);
+      f.fillRect(tx - 0.8, ty + 1, 1.6, Math.max(2, tb - ty - 1));
+    }
+  }
+
+  // The carriage: a white pill on the rule with three small dots.
+  var pw = Math.max(34, fs * 2.5), ph = Math.max(13, fs * 0.92);
+  var cx = px + fs * 0.35, x0 = cx - pw / 2, y0 = rule - ph / 2 + 0.5, r = ph / 2;
+  f.save();
+  f.shadowColor = 'rgba(20,22,26,.26)'; f.shadowBlur = 7; f.shadowOffsetY = 1.5;
+  var pg = f.createLinearGradient(0, y0, 0, y0 + ph);
+  pg.addColorStop(0, '#ffffff');
+  pg.addColorStop(1, '#e6e7eb');
+  f.fillStyle = pg;
+  roundRect(f, x0, y0, pw, ph, r); f.fill();
+  f.restore();
+  f.strokeStyle = 'rgba(30,32,36,.12)'; f.lineWidth = 0.75;
+  roundRect(f, x0 + 0.4, y0 + 0.4, pw - 0.8, ph - 0.8, r - 0.4); f.stroke();
+  var dr = Math.max(1.4, ph * 0.13), dx0 = x0 + r + dr * 0.4, gap = dr * 3.1, dyc = y0 + ph / 2;
+  [['#f4f4f5', 'rgba(0,0,0,.2)'], ['#c9cacd', null], ['#3a3b3f', null]].forEach(function (p, k) {
+    f.beginPath(); f.arc(dx0 + k * gap, dyc, dr, 0, 2 * Math.PI);
+    f.fillStyle = p[0]; f.fill();
+    if (p[1]) { f.strokeStyle = p[1]; f.lineWidth = 0.6; f.stroke(); }
+  });
+}
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
+  g.lineTo(x + r, y + h); g.arc(x + r, y + r, r, Math.PI / 2, 1.5 * Math.PI); g.closePath();
+}
+
+function wordCount(S) {
+  if (!S.on || !S.wc) return;
+  var t = (S.ed.innerText || '').trim();
+  var n = t ? t.split(/\s+/).length : 0;
+  var s = n + (n === 1 ? ' word' : ' words');
+  if (S.wc.textContent !== s) S.wc.textContent = s;
+}
+
+function set(app, on) {
+  lsSet(key(app), !!on);
+  var S = stateOf(app);
+  if (!S) return;
+  if (!!on === S.on) return;
+  var keepCaret = !on && caretRect(S.ed);
+  apply(S, !!on, false);
+  if (!on) {
+    // Back in the standard editor, keep the caret's line in view.
+    var c = caretRect(S.ed);
+    if (c && keepCaret) {
+      var wr = S.wrap.getBoundingClientRect();
+      if (c.top < wr.top + 40 || c.bottom > wr.bottom - 40) S.wrap.scrollTop += (c.top - wr.top) - wr.height * 0.4;
+    }
+    try { S.ed.focus({ preventScroll: true }); } catch (e) {}
+  }
+}
+
+window.Notebook.typewriter = {
+  eligible: eligible,
+  attach: attach,
+  isOn: function (app) { var S = stateOf(app); return S ? S.on : isOn(app); },
+  set: set,
+  toggle: function (app) { set(app, !(stateOf(app) || {}).on); },
+  // A page was loaded into the editor: feed its last line (or the caret's) to the rule.
+  onLoad: function (ctx) {
+    var S = ctx && ctx._tw;
+    if (!S || !S.on) return;
+    S.ghosts = [];
+    var go = function () { if (!S.on) return; layout(S); wordCount(S); var c = readCaret(S); if (c) track(S, true, true); else { S.wrap.scrollTop = S.wrap.scrollHeight; S.px = null; track(S, false, true); } };
+    requestAnimationFrame(function () { requestAnimationFrame(go); });
+    setTimeout(go, 300);
+  }
+};
+(window._docxCtxs || []).forEach(attach);
+})();
