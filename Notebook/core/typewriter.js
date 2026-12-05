@@ -652,7 +652,11 @@ window.Notebook.typewriter = {
     // newly opened page with a real caret so its line can feed to the bail.
     if (S.ed.getAttribute('contenteditable') === 'true') {
       var sel = window.getSelection(), r = document.createRange();
-      r.selectNodeContents(S.ed); r.collapse(false);
+      var end = S.ed;
+      while (end.lastChild) end = end.lastChild;
+      if (end.nodeType === 3) r.setStart(end, end.length);
+      else if (end.tagName === 'BR') r.setStartBefore(end);
+      else { r.selectNodeContents(S.ed); r.collapse(false); }
       sel.removeAllRanges(); sel.addRange(r);
       try { S.ed.focus({ preventScroll: true }); } catch (e) { S.ed.focus(); }
     }
