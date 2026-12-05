@@ -93,7 +93,8 @@ const ok = (name, cond, extra) => {
     } else {
       // TR4 (Tony 2026-11-23, #7): drop anywhere; the others glide out of the way during the drag and sit exactly where
       // the preview showed them, the card lands on its outline, nothing overlaps, nothing floats over a hole.
-      const moves = w === 1280 ? [['volume', 'regime'], ['regime', 'streaks'], ['analogs', 'sectors']] : [['regime', 'sectors'], ['volume', 'regime']];
+      // 2026-12-05: Analogs onto Streaks (was Sectors): the third row is now too far from the first to hold both on a 900 px screen.
+      const moves = w === 1280 ? [['volume', 'regime'], ['regime', 'streaks'], ['analogs', 'streaks']] : [['regime', 'sectors'], ['volume', 'regime']];
       for (const [id, target] of moves) {
         const before = await rects();
         // Both ends on screen: the grab (its title) and the drop (the target's body), however far apart the layout puts
