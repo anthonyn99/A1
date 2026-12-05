@@ -29,11 +29,15 @@ export async function quotes(L, env, syms, now) {
   return out;
 }
 
+/** Alpaca hands back about two weeks a page whatever the limit (Tony 2026-12-04, TSLA 4H ending on June 5: ten pages
+ *  were ~155 days, and the rest was dropped as if complete). A stretch still holding a token after MAX_PAGES is marked
+ *  `clipped`, so the answer says complete: false and the page asks for it in smaller pieces. */
+export const MAX_PAGES = 24;
 async function page(L, env, sym, tf, from, to, adj, feed) {
   const out = [];
   const provider = feed === 'boats' ? 'alpaca-boats' : 'alpaca';
   let token = '';
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < MAX_PAGES; i++) {
     const u = `${BASE}/v2/stocks/${encodeURIComponent(sym)}/bars?timeframe=${TF[tf]}&start=${new Date(from).toISOString()}&end=${new Date(to).toISOString()}`
       + `&limit=10000&adjustment=${adj ? 'split' : 'raw'}&feed=${feed}&sort=asc${token ? '&page_token=' + encodeURIComponent(token) : ''}`;
     const j = await call(L, provider, u, { headers: headers(env), timeout: BARS_TIMEOUT });
@@ -46,6 +50,7 @@ async function page(L, env, sym, tf, from, to, adj, feed) {
     token = j.next_page_token;
     if (!token) break;
   }
+  if (token) out.clipped = true;
   return out;
 }
 
@@ -69,7 +74,7 @@ export async function bars(L, env, sym, tf, from, to, adj, now) {
   // ...and a SIP bar that runs past the edge (15m, 30m, 1h): its volume stops at the edge, so partial too.
   const len = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000, '1h': 3_600_000 }[tf];
   if (len) for (const b of sip) if (b.t + len > edge) b.vx = 'iex';
-  return mergeBars(sip, iex);
+  return Object.assign(mergeBars(sip, iex), { clipped: !!(sip.clipped || iex.clipped) });
 }
 
 /** Today's price and the previous session's close for many stocks (the heat map, B1): SNAP_CHUNK a call.

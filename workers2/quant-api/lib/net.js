@@ -31,11 +31,16 @@ export async function call(L, provider, url, { headers, timeout = QUOTE_TIMEOUT,
       if (!(ra >= 0 && ra <= 2)) break;
       await wait(ra * 1000);
     }
+    // 404 = no such symbol (Yahoo for a ticker it does not list): the provider answered, so it is not counted as
+    // failing. Three of those in a row used to skip Yahoo for everything, and every Yahoo-only chart (VIX, DXY,
+    // the futures) said "no provider answered" (Tony 2026-12-04).
+    if (r.status === 404) { L.note(provider, true, status, Date.now() - t0); throw new ProviderError(provider, 'HTTP 404 (not found)', 404); }
     if (!r.ok) throw new ProviderError(provider, 'HTTP ' + r.status, r.status);
     const out = text ? await r.text() : await r.json();
     L.note(provider, true, status, Date.now() - t0);
     return out;
   } catch (e) {
+    if (e instanceof ProviderError && e.status === 404) throw e;
     const msg = e.name === 'TimeoutError' ? 'timed out after ' + timeout + ' ms' : e.message || String(e);
     L.note(provider, false, status, Date.now() - t0, msg);
     throw e instanceof ProviderError ? e : new ProviderError(provider, msg, status);
