@@ -152,9 +152,9 @@ function fakeBot() {
     await js(`${q('[data-ncx="kill"]')}.click(); 1`); await until(`!!${q('[data-ncx-confirm="kill"] [data-ncx="yes"]')}`, 3000);
     await js(`${q('[data-ncx-confirm="kill"] [data-ncx="yes"]')}.click(); 1`);
     ok('...Kill now sends the confirmed kill and shows the halt and the report', await until(`/Halted: Tony pressed the kill switch/.test(${q('[data-ncx-group="status"]')}.innerText) && !!${q('[data-ncx-killreport]')}`, 6000) && bot.kills === 1);
-    ok('History lists the changes, newest first, by you', await js(`var t=${q('[data-ncx-group="history"]')}.innerText; return /v8/.test(t) && t.indexOf('v8') < t.indexOf('v1') && /You ·/.test(t);`));
+    ok('History lists the changes, newest first, by you', await js(`var t=${q('[data-ncx-group="history"]')}.innerText; return /v9/.test(t) && t.indexOf('v9') < t.indexOf('v1') && /You ·/.test(t);`));
     await js(`${q('[data-ncx="undo"]')}.click(); 1`);
-    ok('Undo saves the previous version\'s settings as a new version (undoing Off puts Paper back, confirmed)', await until(`/Version 9 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && (() => { const x = bot.posted.filter((y) => y.p === '/settings').pop(); return /undo v8/.test(x.body.reason) && x.body.settings.mode === 'paper' && x.body.confirmPaper === true; })(),
+    ok('Undo saves the previous version\'s settings as a new version (undoing Off puts Paper back, confirmed)', await until(`/Version 10 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && (() => { const x = bot.posted.filter((y) => y.p === '/settings').pop(); return /undo v9/.test(x.body.reason) && x.body.settings.mode === 'paper' && x.body.confirmPaper === true; })(),
       JSON.stringify(bot.posted.filter((y) => y.p === '/settings').pop()));
 
     console.log('\n5. Tablet and phone');
