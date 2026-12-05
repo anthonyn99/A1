@@ -329,8 +329,8 @@ test('a daily limit entry works 30 minutes from when it was placed, then is canc
     rows: [], outcomes: [], exits: [], dataError: null }, broker, () => at);
   await cycle(placed + 60000);
   assert.deepEqual(cancels, [], 'a daily entry is not cancelled a minute after it was placed');
-  console.log(await cycle(placed + 31 * 60000));
+  await cycle(placed + 31 * 60000);
   assert.deepEqual(cancels, ['parent']);
   const { events } = await (await request('/today?day=2026-11-27')).json();
-  assert.match(events.find((e) => e.symbol === 'NET').why, /did not fill within 30 minutes/);
+  assert.match(events.find((e) => e.sym === 'NET').why, /did not fill within 30 minutes/);
 });
