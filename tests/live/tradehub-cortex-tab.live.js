@@ -69,9 +69,9 @@ function fakeBot() {
     await boot({ quant: true });
     ok('the sidebar has Neo Cortex', await until(`!![...document.querySelectorAll('.tb-navtab[data-navid="cortex"]')].find(function(b){return b.offsetParent;})`, 10000));
     await tab('cortex');
-    ok('three cards by default: Status, Daily brief, Strategies', await until(`${card('status')} && !${card('today')} && ${card('brief')} && ${card('strategies')} && !${card('lab')}`, 10000));
+    ok('a static page (2026-12-04): Status, Daily brief, Strategies, Lab and Scorecard, no Add card or Layout', await until(`${card('status')} && !${card('today')} && ${card('brief')} && ${card('strategies')} && ${card('lab')} && ${card('scorecard')}`, 10000) && await js(`return !!document.querySelector('[data-cortex-tab] .sp-grid') && !document.querySelector('[data-cortex-tab] .lay-card, [data-cortex-tab] .lay-add');`));
     ok('Status: the pill, today\'s P&L and the deployed meter', await until(`/running · paper/i.test(${card('status')}.innerText) && /\\+\\$84\\.20/.test(${card('status')}.innerText) && /\\$1,940\\.00/.test(${card('status')}.innerText)`, 8000), await js(`return ${card('status')}.innerText;`));
-    ok('Strategies: both rows with stage and record', await js(`var t=${card('strategies')}.textContent; return /Semis opening-range breakout/.test(t) && /active/i.test(t) && /Trades\\s*14[\\s\\S]*Won\\s*64%[\\s\\S]*PF\\s*1\\.80/.test(t) && /Quality leaders/.test(t) && /shadow/i.test(t);`), await js(`return ${card('strategies')}.textContent;`));   // 2026-11-29: Trades / Won / PF tiles
+    ok('Strategies: both rows with stage and record', await js(`var t=${card('strategies')}.textContent; return /Semis opening-range breakout/.test(t) && /active/i.test(t) && /14 trades · 64% won · PF 1\\.80/.test(t) && /Quality leaders/.test(t) && /shadow/i.test(t);`), await js(`return ${card('strategies')}.textContent;`));   // 2026-12-04: one row each, the record in one line
     ok('Daily brief: says when it is written (no brief yet)', await js(`return /written after the close/i.test(${card('brief')}.innerText);`));
     // Tony 2026-11-27: the gold PAPER badge only came after opening Trading (paper.css); the tab loads it itself now.
     ok('the PAPER badge wears its outline, from the tab\'s own stylesheet', await js(`var b=document.querySelector('[data-cortex-tab] .pt-badge'), cs=getComputedStyle(b); return !!document.getElementById('tbq-paper-css') && cs.borderTopStyle === 'solid' && cs.fontWeight >= 700;`),
@@ -112,11 +112,11 @@ function fakeBot() {
     await sleep(33000);
     ok('after leaving the tab nothing more is read', bot.calls.length === t1, JSON.stringify(bot.calls.slice(t1)));
 
-    console.log('\n4. Lab and Scorecard (Add card), Display Mode');
-    const cat = JSON.parse(await js(`var C=await import('/A1/TradeHub/ui/card-catalog.js'); return JSON.stringify(C.TABS.find(function(t){return t.tab==='cortex';}).cards.map(function(c){return c.id;}));`));
-    ok('the card catalog offers Lab and Scorecard on every tab', cat.includes('lab') && cat.includes('scorecard'), JSON.stringify(cat));
+    console.log('\n4. Lab and Scorecard (on the page), Display Mode');
+    const cat = await js(`var C=await import('/A1/TradeHub/ui/card-catalog.js'); return !C.TABS.some(function(t){return t.tab==='cortex'||t.tab==='neo';});`);
+    ok('Add card offers no Neo Cortex or Neo Quant card (2026-12-04)', cat === true);
     const labHtml = await js(`var L=await import('/A1/TradeHub/ui/cortex-lab.js'); var el=document.createElement('div'); L.labCard(el, { runs: ${JSON.stringify((await (async () => [])()) || [])}.concat([{ id: 'r', session: 'premarket', model: 'm', started: Date.now(), outcome: 'ok', results: [{ id: 'x', name: 'Gap fade', pass: false, reasons: ['under the 30 trades'] }] }]) }); return el.innerText;`);
-    ok('...Lab lists a run with each proposal refused and why', /Before the open/.test(labHtml) && /Refused/.test(labHtml) && /under the 30 trades/.test(labHtml), labHtml);
+    ok('...Lab lists a run, the refused folded into one line, their reasons a click away', /Before the open/.test(labHtml) && /1 refused/.test(labHtml), labHtml);
     await tab('cortex');
     await until(`!!${card('status')}`, 6000);
     await js(`[...document.querySelectorAll('[aria-label="Display mode"]')].find(function(x){return x.offsetParent;}).click(); 1`);
