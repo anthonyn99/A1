@@ -318,7 +318,27 @@ function attach(ctx) {
     e.preventDefault(); e.stopPropagation();
     set(ctx.app, false);
   }, true);
-  S.wrap.addEventListener('pointerdown', function () { S.pointer = true; }, true);
+  S.wrap.addEventListener('pointerdown', function (e) {
+    S.pointer = true;
+    if (!S.on || e.button !== 0 || S.ed.getAttribute('contenteditable') !== 'true' || S.ed.contains(e.target)) return;
+    var box = S.ed.getBoundingClientRect();
+    if (e.clientX >= box.left && e.clientX <= box.right) return;
+    // Hit-test on the nearest edge of the editor, keeping the clicked row.
+    // The editor is deliberately narrow, but the paper beside it should still
+    // let a writer choose the beginning or end of that visual line.
+    var x = e.clientX < box.left ? box.left + 2 : box.right - 2;
+    var hit = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, e.clientY) : null;
+    if (!hit && document.caretPositionFromPoint) {
+      var pos = document.caretPositionFromPoint(x, e.clientY);
+      if (pos) { hit = document.createRange(); hit.setStart(pos.offsetNode, pos.offset); hit.collapse(true); }
+    }
+    if (!hit || !S.ed.contains(hit.startContainer)) return;
+    e.preventDefault();
+    try { S.ed.focus({ preventScroll: true }); } catch (err) { S.ed.focus(); }
+    var sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(hit);
+    track(S, false);
+  }, true);
   window.addEventListener('pointerup', function () { if (S.pointer) { S.pointer = false; if (S.on) track(S, true); } }, true);
   S.wrap.addEventListener('scroll', function () { if (S.on) { readCaret(S); kick(S); } }, { passive: true });
   if (window.ResizeObserver) new ResizeObserver(function () { if (S.on) { layout(S); track(S, false); } }).observe(S.wrap);
