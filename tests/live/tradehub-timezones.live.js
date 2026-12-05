@@ -34,7 +34,7 @@ const calendar = {
     const zoneShown = (zone) => until(`[...document.querySelectorAll('[data-tb-local-zone]')].some(el=>el.offsetParent&&el.dataset.tbLocalZone===${JSON.stringify(zone)})`);
     await size(1280, 900);
     await changeZone('America/Denver', false);
-    await boot({ quant: true, docs: { 'dashboards/tradeboard_journal': journal, 'dashboards/tradeboard_marketcal': calendar } });
+    await boot({ quant: true, docs: { 'dashboards/tradeboard_journal': journal, 'dashboards/market_calendar': calendar } });
     assert(await zoneShown('America/Denver'), 'Portfolio has a visible device zone');
 
     await tab('journal');
@@ -56,7 +56,7 @@ const calendar = {
     assert(await until(timed + "?.querySelector('.cat-time')?.textContent==='3:15 PM MST'"), 'Catalysts uses the published clock in Denver: ' + await js("return [...document.querySelectorAll('.cat-card')].slice(0,5).map(e=>e.textContent).join(' | ');"));
     assert(await until(untimed + " && !(" + untimed + ").querySelector('.cat-time')"), 'Date-only releases stay date-only');
     await changeZone('Pacific/Auckland');
-    assert(await until(timed + "?.querySelector('.cat-time')?.textContent.startsWith('11:15 AM ')"), 'Catalysts follows the same device zone');
+    assert(await until(timed + "?.querySelector('.cat-time')?.textContent.startsWith('11:15 AM ') && " + timed + "?.closest('[data-date]')?.dataset.date==='2026-11-13'"), 'A scheduled release crossing midnight moves to the next local day');
 
     await tab('charts');
     const chart = "document.querySelector('[data-charts]')?.__charts?.active()";
