@@ -58,6 +58,30 @@ async function main() {
     const typedShot = shotPath('notebook-typewriter-typed');
     fs.writeFileSync(typedShot, Buffer.from((await c.send('Page.captureScreenshot', { format:'png' })).result.data, 'base64'));
     console.log('  shot ' + typedShot);
+    const marginRow = JSON.parse(await js(`return JSON.stringify((() => {
+      const ed=document.getElementById('nb-page-editor'), p=document.createElement('p');
+      p.id='margin-click-line'; p.textContent='Choose either edge of this line.'; ed.appendChild(p);
+      const r=document.createRange(), sel=getSelection(); r.selectNodeContents(p); r.collapse(false);
+      sel.removeAllRanges(); sel.addRange(r); document.dispatchEvent(new Event('selectionchange'));
+      return {length:p.textContent.length};
+    })());`));
+    await sleep(500);
+    const marginBounds = JSON.parse(await js(`return JSON.stringify((() => {
+      const ed=document.getElementById('nb-page-editor'), p=document.getElementById('margin-click-line');
+      const text=document.createRange(); text.selectNodeContents(p);
+      const line=text.getBoundingClientRect(), box=ed.getBoundingClientRect();
+      return {left:box.left-80,right:box.right+80,y:line.top+line.height/2};
+    })());`));
+    for (const [side, x, expected] of [['left', marginBounds.left, 0], ['right', marginBounds.right, marginRow.length]]) {
+      await c.send('Input.dispatchMouseEvent', { type:'mousePressed', x, y:marginBounds.y, button:'left', clickCount:1 });
+      await c.send('Input.dispatchMouseEvent', { type:'mouseReleased', x, y:marginBounds.y, button:'left', clickCount:1 });
+      await sleep(250);
+      const offset = await js(`(() => { const p=document.getElementById('margin-click-line'), sel=getSelection(), r=document.createRange();
+        if (!p.contains(sel.focusNode)) return -1;
+        r.setStart(p,0); r.setEnd(sel.focusNode,sel.focusOffset); return r.toString().length; })()`);
+      ok('clicking the ' + side + ' paper margin places the caret on that line', offset === expected, JSON.stringify({offset,expected}));
+    }
+    await js("document.getElementById('margin-click-line').remove(); 1");
     for (const size of [12, 27]) {
       await js(`const ed = document.getElementById('nb-page-editor');
         const sample = document.createElement('span'); sample.style.fontSize = '${size}px';
