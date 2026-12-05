@@ -1,0 +1,90 @@
+// TradeHub's title screen (A1-Priv TradeHub/ui/intro.js, Tony 2026-12-04):
+//   1. a launch and a refresh never show it, and nothing of it is built
+//   2. the wordmark opens it; a click goes back to the tab that was open
+//   3. Enter/Escape leave it too; it opens again from the phone bar
+//   4. a closed title screen costs nothing: display:none, no running animation
+//
+// Run: node tests/live/tradehub-intro.live.js
+'use strict';
+const { connect, evalJs, sleep, shotPath } = require('./cdp.js');
+const { firebaseMock } = require('./fake-firebase.js');
+
+const ORIGIN = 'https://anthonyn99.github.io';
+const URL = ORIGIN + '/A1/tradehub.html';
+let pass = 0, fail = 0;
+const ok = (name, cond, extra) => {
+  if (cond) { pass++; console.log('  ok   ' + name); }
+  else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? '  -> ' + String(extra).slice(0, 400) : '')); }
+};
+const worker = {
+  patterns: ['https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*'],
+  handle(req) { return req.method === 'OPTIONS' ? { status: 204, text: '' } : { json: { ok: true } }; },
+};
+
+(async () => {
+  const c = await connect({ mock: firebaseMock(worker) });
+  const errs = [];
+  await c.send('Page.enable'); await c.send('Runtime.enable');
+  c.ws.addEventListener('message', (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+  });
+  const js = (e) => evalJs(c, e);
+  const until = async (expr, ms) => { for (let i = 0; i < (ms || 10000) / 200; i++) { if (await js(`return !!(${expr});`)) return true; await sleep(200); } return false; };
+  const shot = async (name) => { const r = await c.send('Page.captureScreenshot', { format: 'png' }); require('fs').writeFileSync(shotPath(name), Buffer.from(r.data, 'base64')); };
+  const TAB = (id) => `[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(b=>b.offsetParent)`;
+  const mark = `[...document.querySelectorAll('.tb-intro-btn')].find(b=>b.offsetParent)`;
+  const shown = `(function(){ var o=document.getElementById('tb-intro'); return !!(o && !o.hidden && getComputedStyle(o).display!=='none'); })()`;
+  const activeTab = `(document.querySelector('.tb-navtab.active')||{}).dataset?.navid`;
+
+  await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await c.send('Storage.clearDataForOrigin', { origin: ORIGIN, storageTypes: 'all' });
+  await c.send('Page.navigate', { url: ORIGIN + '/A1/Shared/tni.js' }); await sleep(400);
+  await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('a1_sweep_day:tradehub', new Date().toISOString().slice(0,10)); 1`);
+  await c.send('Page.navigate', { url: URL });
+  if (!(await until("document.querySelector('.tb-navtab')", 15000))) throw new Error('TradeHub did not render');
+  await sleep(1500);
+
+  console.log('\nA launch');
+  ok('the title screen is loaded but not shown', await js(`return !!window.tbIntro && !window.tbIntro.isOpen();`));
+  ok('nothing of it is built until it is opened', await js(`return !document.getElementById('tb-intro') && !document.getElementById('tb-intro-styles');`));
+
+  console.log('\nThe wordmark opens it; a click returns to the open tab');
+  await js(`var t=${TAB('journal')}; t&&t.click(); 1`);
+  await sleep(500);
+  const before = await js(`return ${activeTab};`);
+  await js(`${mark}.click(); 1`);
+  ok('the wordmark opens the title screen', await until(shown, 2000));
+  await sleep(2200);
+  await shot('tradehub-intro');
+  ok('it covers the app', await js(`var r=document.getElementById('tb-intro').getBoundingClientRect(); return r.width===innerWidth && r.height===innerHeight;`));
+  ok('TradeHub stays mounted underneath', await js(`return !!document.querySelector('.tb-navtab');`));
+  await js(`document.getElementById('tb-intro').click(); 1`);
+  ok('a click leaves it', await until(`!(${shown})`, 1500));
+  ok('back on the same tab (' + before + ')', (await js(`return ${activeTab};`)) === before);
+
+  console.log('\nKeys, and a refresh');
+  await js(`${mark}.click(); 1`); await until(shown, 1500);
+  await js(`document.getElementById('tb-intro').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
+  ok('Escape leaves it', await until(`!(${shown})`, 1500));
+  await js(`${mark}.click(); 1`); await until(shown, 1500);
+  await js(`document.getElementById('tb-intro').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); 1`);
+  ok('Enter leaves it', await until(`!(${shown})`, 1500));
+  ok('closed, it is display:none (no animation runs)', await js(`var o=document.getElementById('tb-intro'); return o.hidden && getComputedStyle(o).display==='none' && document.getAnimations().every(a=>!o.contains(a.effect&&a.effect.target));`));
+  await c.send('Page.reload'); await until("document.querySelector('.tb-navtab')", 15000); await sleep(1200);
+  ok('a refresh does not show it', !(await js(`return ${shown};`)));
+
+  console.log('\nThe phone bar');
+  await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await sleep(800);
+  await js(`${mark}.click(); 1`);
+  ok('the phone bar\'s wordmark opens it', await until(shown, 2000));
+  await sleep(2200); await shot('tradehub-intro-phone');
+  await js(`document.getElementById('tb-intro').click(); 1`);
+  ok('a tap leaves it', await until(`!(${shown})`, 1500));
+
+  ok('no page errors', errs.length === 0, errs.join(' | '));
+  console.log(`\n${pass} passed, ${fail} failed`);
+  c.close && c.close();
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
