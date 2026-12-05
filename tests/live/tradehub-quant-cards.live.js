@@ -246,14 +246,11 @@ const ok = (name, cond, extra) => {
 
   console.log('\nA "?" on every card of every card tab');
   const allHelp = (root) => js(`var r=document.querySelector(${JSON.stringify(root)}); if(!r) return 'no ' + ${JSON.stringify(root)}; var cs=[...r.querySelectorAll('.lay-card')]; if(!cs.length) return 'no cards'; var bad=cs.filter(function(e){ var q=e.querySelector('[data-lay-help]'); return !q || (q.getAttribute('title')||q._a1cTitle||'').length < 12; }).map(function(e){return e.dataset.card;}); return bad.length ? 'missing: '+bad.join() : 'ok '+cs.length;`);
+  // Scanner, Invest and Neo Quant are static pages and Risk is gone (2026-12-04): no cards there to check.
   const views = [
     ['Charts', async () => { await tab('charts'); }, '[data-charts]', 3],
-    ['Scanner board', async () => { await tab('scanner'); await js(`var b=document.querySelector('[data-sc-view="board"]'); if(b) b.click(); 1`); }, '.sc-board', 3],
-    ['Scanner ▸ Invest', async () => { await js(`document.querySelector('[data-sc-horizon="invest"]').click(); 1`); }, '[data-sc-horizon] ~ * .lay-grid, .sc-iv', 3],
-    ['Neo', async () => { await tab('neo'); }, '[data-lay="neo"]', 3],
     ['Control ▸ Memory', async () => { await tab('prompt'); }, '[data-memory]', 4],
     ['Paper', async () => { await tab('trading'); }, '[data-lay="paper"]', 7],
-    ['Portfolio ▸ Risk', async () => { await tab('portfolio'); await until(`[...document.querySelectorAll('.tbtabs [role=tab]')].some(function(b){return /^Risk/.test(b.textContent);})`, 8000); await js(`[...document.querySelectorAll('.tbtabs [role=tab]')].find(function(b){return /^Risk/.test(b.textContent);}).click(); 1`); }, '[data-risk-view]', 8],
   ];
   for (const [name, go, root, n] of views) {
     await go();
