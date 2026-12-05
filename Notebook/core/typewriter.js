@@ -226,7 +226,7 @@ function attach(ctx) {
     W: 0, H: 0, dpr: 1, ox: 0, oy: 0, rule: 0, lh: 30, fs: 17,
     px: null, pxT: 0, caret: null, atRule: true,
     feed: null, dip: 0, ghosts: [], glow: null, raf: 0, last: 0,
-    pointer: false, wcT: 0, full: null
+    pointer: false, wcT: 0, full: null, edit: null, fullState: null
   };
   ctx._tw = S;
   STATES.push(S);
@@ -240,6 +240,7 @@ function attach(ctx) {
 
   var hud = document.createElement('div'); hud.className = 'nbtw-hud';
   hud.innerHTML = '<span class="nbtw-wc"></span>' +
+    '<button type="button" class="nbtw-edit" data-no-hoverfx aria-label="View page"></button>' +
     '<button type="button" class="nbtw-full" data-no-hoverfx aria-label="Fill browser window" aria-pressed="false">' +
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg></button>' +
     '<button type="button" class="nbtw-exit" data-no-hoverfx aria-label="Standard view">' +
@@ -247,6 +248,27 @@ function attach(ctx) {
   area.appendChild(hud);
   S.wc = hud.querySelector('.nbtw-wc');
   hud.querySelector('.nbtw-exit').addEventListener('click', function () { set(ctx.app, false); });
+  S.edit = hud.querySelector('.nbtw-edit');
+  var editToggle = document.getElementById(ctx.app + '-btn-edit');
+  function editState() {
+    var editing = S.ed.getAttribute('contenteditable') === 'true';
+    var label = editing ? 'View page' : 'Edit page';
+    if (S.edit.getAttribute('aria-label') === label && S.edit.firstChild) return;
+    S.edit.setAttribute('aria-label', label);
+    S.edit.innerHTML = editing
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 20 4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z"/><path d="m14.5 7.5 3 3"/></svg>';
+  }
+  S.edit.addEventListener('click', function () {
+    if (!editToggle) return;
+    editToggle.checked = !editToggle.checked;
+    editToggle.dispatchEvent(new Event('change', { bubbles: true }));
+    editState();
+    if (editToggle.checked) { try { S.ed.focus({ preventScroll: true }); } catch (e) { S.ed.focus(); } track(S, true); }
+    else kick(S);
+  });
+  if (window.MutationObserver) new MutationObserver(editState).observe(S.ed, { attributes: true, attributeFilter: ['contenteditable'] });
+  editState();
   S.full = hud.querySelector('.nbtw-full');
   function fullState() {
     var full = S.area.classList.contains('nbtw-window');
@@ -254,6 +276,7 @@ function attach(ctx) {
     S.full.setAttribute('aria-label', full ? 'Restore editor size' : 'Fill browser window');
     if (S.on) requestAnimationFrame(function () { layout(S); track(S, false); });
   }
+  S.fullState = fullState;
   S.full.addEventListener('click', function () {
     S.area.classList.toggle('nbtw-window');
     fullState();
@@ -277,11 +300,18 @@ function attach(ctx) {
     track(S, true);
     clearTimeout(S.wcT); S.wcT = setTimeout(function () { wordCount(S); }, 700);
   });
-  S.ed.addEventListener('keydown', function (e) {
+  document.addEventListener('keydown', function (e) {
     if (!S.on || e.key !== 'Escape' || e.defaultPrevented) return;
     if (document.querySelector('.docx-pop, .docx-modal, .ui-modal')) return;
+    if (S.area.classList.contains('nbtw-window')) {
+      e.preventDefault(); e.stopPropagation();
+      S.area.classList.remove('nbtw-window'); S.fullState();
+      return;
+    }
+    if (!S.ed.contains(e.target)) return;
+    e.preventDefault(); e.stopPropagation();
     set(ctx.app, false);
-  });
+  }, true);
   S.wrap.addEventListener('pointerdown', function () { S.pointer = true; }, true);
   window.addEventListener('pointerup', function () { if (S.pointer) { S.pointer = false; if (S.on) track(S, true); } }, true);
   S.wrap.addEventListener('scroll', function () { if (S.on) { readCaret(S); kick(S); } }, { passive: true });
@@ -295,7 +325,7 @@ function apply(S, on, quiet) {
   S.area.classList.toggle('nbtw-on', on);
   if (!on) {
     S.area.classList.remove('nbtw-window');
-    if (S.full) fullState();
+    if (S.fullState) S.fullState();
     cancelAnimationFrame(S.raf); S.raf = 0;
     S.ghosts = []; S.feed = null;
     S.wrap.style.removeProperty('--nbtw-rule');
