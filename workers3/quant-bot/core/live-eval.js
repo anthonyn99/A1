@@ -15,7 +15,7 @@ import { rulesOf, isStop, isTarget, isTime } from './strategy.js';
 import { argsOf } from './strategy-rules.js';
 import { buildContexts, entrySeries } from './simulate.js';
 import { nyClock } from './clock.js';
-import { DAY_SETUPS } from './detect-day.js';
+import { RULE_DAY_SETUPS as DAY_SETUPS } from './detect-day.js';
 
 export const MIN_WINDOW = 30, SWING_SETUP_WINDOW = 260;   // no upper cap: a cut window would change the answer
 // Day setups rate volume against the same minute of the last 20 sessions (indicators.js relVolumeIntraday), so they

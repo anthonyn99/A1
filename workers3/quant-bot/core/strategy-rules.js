@@ -18,7 +18,7 @@ import { relStrength } from './strength.js';
 import { nyClock } from './clock.js';
 import { isTradingDay, addDays } from './holidays.js';
 import { prepSwing, levelsAsOf, detectSwing, SWING_SETUPS } from './detect-swing.js';
-import { detectDay, DAY_SETUPS } from './detect-day.js';
+import { detectDay, RULE_DAY_SETUPS as DAY_SETUPS } from './detect-day.js';
 import { LABELS } from './regime.js';
 
 const num = (name, def, min, max) => ({ name, type: 'number', def, min, max });

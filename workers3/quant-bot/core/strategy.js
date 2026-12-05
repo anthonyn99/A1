@@ -155,6 +155,16 @@ export const ID_RE = /^[a-z0-9][a-z0-9-]{2,39}$/, HHMM_RE = /^([01]\d|2[0-3]):[0
 export const FLATTEN = { long: '15:55', short: '15:50' }, FLATTEN_HALF = { long: '12:55', short: '12:50' };
 export const DAY_WINDOW = { start: '09:35', end: '15:30' };
 export const BOT_MAX_SYMBOLS = 40, BOT_MAX_POSITIONS = 6, BOT_RISK_BAND = { min: 0.25, max: 1.25 };
+/** Every Neo Cortex strategy trades Tony's CURRENT watchlist (Tony 2026-12-05: "all strats should be applicable to ANY
+ *  of my tickers, and the tickers should always update when I add or remove one"), plus the two index funds the
+ *  strategist's cache always holds. The stored spec keeps the symbols it was gated on; the bot, the gate and the
+ *  decision check swap them for this list when they read it. No watchlist known → the spec's own symbols. */
+export const FOLLOW_EXTRA = ['SPY', 'QQQ'];
+export function followWatchlist(spec, watchlist) {
+  const wl = (Array.isArray(watchlist) ? watchlist : []).map((s) => String(s).trim().toUpperCase()).filter((s) => SYM_RE.test(s) && !s.startsWith('^'));
+  if (!wl.length || !spec || typeof spec.universe !== 'object' || !spec.universe) return spec;
+  return { ...spec, universe: { ...spec.universe, symbols: [...new Set([...wl, ...FOLLOW_EXTRA])].slice(0, BOT_MAX_SYMBOLS) } };
+}
 /** Indicators and setups the bot cannot compute every minute (n4-01.md). */
 export const BOT_UNSUPPORTED = { 'level.nearestSupport': 'levels', 'level.nearestResistance': 'levels', daysToEarnings: 'earnings (the earnings blackout covers it)', 'breadth.above50': 'breadth',
   'regime.score': 'the regime per bar (choose strategies by the regime in the dossier instead)', 'regime.label': 'the regime per bar (choose strategies by the regime in the dossier instead)' };

@@ -24,6 +24,12 @@ export const SWEEP_ATR = 0.1;                            // a wick ≥ 0.1 daily
 export const EXPAND_RANGE = 1.8, EXPAND_RVOL = 2, RANGE_BARS = 20;
 export const PIVOT_W = 3;                                // a swing point = 3 bars each side
 export const DAY_SETUPS = ['orb', 'vwap-reclaim', 'vwap-reject', 'ema-reclaim', 'sweep', 'level-reaction', 'vol-expansion', 'divergence'];
+// Setups learned from Tony's TradeHub Content (2026-12-05, Trading strats collection): strategy rules only, never on the
+// Scanner (detectDay with no setup named runs DAY_SETUPS alone). orb-30: the first 30 minutes' range, a 5-minute close
+// outside it (no volume filter: the video used none). orb-retest: the 15-minute range, a close outside it, then the first
+// bar that comes back to the broken edge (within RETEST_ATR of a 5-minute ATR) and closes on the breakout side.
+export const ORB30_BARS = 6, RETEST_ATR = 0.25;
+export const RULE_DAY_SETUPS = [...DAY_SETUPS, 'orb-30', 'orb-retest'];
 
 const halfCache = new Map();
 const isHalf = (date) => {
@@ -99,6 +105,31 @@ const DET = {
     const mid = (hi + lo) / 2;
     if (b[k].c > hi) return cand(p, k, 'orb', 'long', mid, hi, [`closed above the opening range (${hi.toFixed(2)}) on ${rv.toFixed(1)}× volume`]);
     if (b[k].c < lo) return cand(p, k, 'orb', 'short', mid, lo, [`closed below the opening range (${lo.toFixed(2)}) on ${rv.toFixed(1)}× volume`]);
+    return null;
+  },
+  'orb-30'(p, k) {
+    const s = p.start[k], b = p.bars;
+    if (p.minute[s] !== OPEN || k < s + ORB30_BARS) return null;
+    let hi = -Infinity, lo = Infinity;
+    for (let j = s; j < s + ORB30_BARS; j++) { hi = Math.max(hi, b[j].h); lo = Math.min(lo, b[j].l); }
+    if (b[k].c > hi) return cand(p, k, 'orb-30', 'long', lo, hi, [`closed above the 30-minute opening range (${hi.toFixed(2)})`]);
+    if (b[k].c < lo) return cand(p, k, 'orb-30', 'short', hi, lo, [`closed below the 30-minute opening range (${lo.toFixed(2)})`]);
+    return null;
+  },
+  'orb-retest'(p, k) {
+    const s = p.start[k], b = p.bars, a = p.atr[k];
+    if (p.minute[s] !== OPEN || k < s + ORB_BARS + 1 || !(a > 0)) return null;
+    let hi = -Infinity, lo = Infinity;
+    for (let j = s; j < s + ORB_BARS; j++) { hi = Math.max(hi, b[j].h); lo = Math.min(lo, b[j].l); }
+    const tol = RETEST_ATR * a;
+    // The first close outside the range picks the side; bar k must be the first bar since then to come back to the edge.
+    let j = s + ORB_BARS;
+    while (j < k && b[j].c <= hi && b[j].c >= lo) j++;
+    if (j >= k) return null;
+    const long = b[j].c > hi;
+    for (let m = j + 1; m < k; m++) if (long ? b[m].l <= hi + tol : b[m].h >= lo - tol) return null;
+    if (long && b[k].l <= hi + tol && b[k].c > hi) return cand(p, k, 'orb-retest', 'long', lo, hi, [`broke above the opening range (${hi.toFixed(2)}) and held the retest`]);
+    if (!long && b[k].h >= lo - tol && b[k].c < lo) return cand(p, k, 'orb-retest', 'short', hi, lo, [`broke below the opening range (${lo.toFixed(2)}) and held the retest`]);
     return null;
   },
   'vwap-reclaim'(p, k) {
