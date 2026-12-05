@@ -3,6 +3,7 @@
 //   2. the wordmark opens it; a click goes back to the tab that was open
 //   3. Enter/Escape leave it too; it opens again from the phone bar
 //   4. a closed title screen costs nothing: display:none, no running animation
+//   5. the cursor lights the words, never the whole screen (Everwell's way)
 //
 // Run: node tests/live/tradehub-intro.live.js
 'use strict';
@@ -59,6 +60,14 @@ const worker = {
   await shot('tradehub-intro');
   ok('it covers the app', await js(`var r=document.getElementById('tb-intro').getBoundingClientRect(); return r.width===innerWidth && r.height===innerHeight;`));
   ok('TradeHub stays mounted underneath', await js(`return !!document.querySelector('.tb-navtab');`));
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 200 });
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 320, y: 210 });
+  await sleep(400);
+  ok('the cursor lifts the words (hoverfx on the see-through front), as Everwell does',
+    await js(`var f=document.querySelector('#tb-intro .tbi-front'); return /brightness/.test(f.style.filter) && getComputedStyle(f).backgroundColor==='rgba(0, 0, 0, 0)';`),
+    await js(`return document.querySelector('#tb-intro .tbi-front').style.filter;`));
+  ok('...never the screen: the backdrop has no filter', await js(`var o=document.getElementById('tb-intro'), b=o.querySelector('.tbi-bg'); return !o.style.filter && !b.style.filter;`));
+  await shot('tradehub-intro-hover');
   await js(`document.getElementById('tb-intro').click(); 1`);
   ok('a click leaves it', await until(`!(${shown})`, 1500));
   ok('back on the same tab (' + before + ')', (await js(`return ${activeTab};`)) === before);
