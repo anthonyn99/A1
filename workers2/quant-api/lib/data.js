@@ -89,13 +89,14 @@ const CHAIN = { intraday: ['alpaca', 'yahoo'], daily: ['alpaca', 'yahoo', 'tiing
 
 /** One stretch of history from the first provider in `names` that answers. */
 async function stretch(L, env, names, sym, tf, from, to, adj, now, tried) {
+  let empty = null;   // a provider that answered with no bars (a weekend-only piece): kept, if no one after it can answer
   for (const n of names) {
     const p = BARS[n];
     if (!p.has(env)) { tried.push({ provider: n, error: 'no key' }); continue; }
     try {
       const b = await p.bars(L, env, sym, tf, from, to, adj, now);
       if (!b) { tried.push({ provider: n, error: 'does not serve ' + tf }); continue; }
-      if (!b.length && n !== names[names.length - 1]) { tried.push({ provider: n, error: 'no bars' }); continue; }
+      if (!b.length && n !== names[names.length - 1]) { tried.push({ provider: n, error: 'no bars' }); empty = empty || { bars: b, provider: b.provider || n, clipped: !!b.clipped }; continue; }
       tried.push({ provider: n, answered: b.length });
       return { bars: b, provider: b.provider || n, clipped: !!b.clipped };
     } catch (e) {
@@ -103,7 +104,7 @@ async function stretch(L, env, names, sym, tf, from, to, adj, now, tried) {
       tried.push({ provider: n, error: e.message });
     }
   }
-  return null;
+  return empty;
 }
 
 /** The live edge's prices from the whole market (Tony 2026-12-01, INTC: "the green bar right at market open has wicks
