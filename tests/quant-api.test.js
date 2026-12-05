@@ -536,6 +536,12 @@ globalThis.fetch = async (url, init = {}) => {
   ok('...and comes back with the snapshot, for the runner', r.body.watchlist.join() === 'NVDA,AMD,BRK.B');
   r = await call(env, '/watchlist', { key: GOOD, method: 'POST', body: {} });
   ok('a watchlist with no symbols list: 400', r.status === 400);
+  // quant-bot reads it with the shared CORTEX_SECRET (Neo Cortex trades the current watchlist).
+  const cortexWl = (secret) => Wk.default.fetch(new Request('https://quant-api.test/cortex/watchlist', { headers: secret ? { 'x-cortex-secret': secret } : {} }), { ...env, CORTEX_SECRET: 's3cret' }, {}).then(async (x) => ({ status: x.status, body: await x.json().catch(() => null) }));
+  r = await cortexWl('s3cret');
+  ok('quant-bot reads the watchlist with the cortex secret', r.status === 200 && r.body.symbols.join() === 'NVDA,AMD,BRK.B' && Number.isFinite(r.body.at), r.body);
+  r = await cortexWl('wrong');
+  ok('...and not without it', r.status === 401 && (await cortexWl(null)).status === 401);
 
   console.log('\nDrawings and alerts (the Charts tab)');
   env = fullEnv();
