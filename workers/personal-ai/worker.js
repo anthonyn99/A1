@@ -4871,7 +4871,9 @@ export function contentPending(list, match, skip) {
 }
 async function handleContentNew(req, body, env) {
   const key = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
-  if (!env.CONTENT_KEY_HASH || !/^orca_sk_[\w-]{8,}$/.test(key) || (await sha256(key)) !== env.CONTENT_KEY_HASH) return json({ ok: false, error: 'bad-key' }, 403);
+  // Tony's Orca key: the one this worker already holds (TONY_ORCA_KEY), or one whose hash is CONTENT_KEY_HASH.
+  const h = /^orca_sk_[\w-]{8,}$/.test(key) ? await sha256(key) : null;
+  if (!h || !((env.TONY_ORCA_KEY && h === await sha256(env.TONY_ORCA_KEY)) || (env.CONTENT_KEY_HASH && h === env.CONTENT_KEY_HASH))) return json({ ok: false, error: 'bad-key' }, 403);
   if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_CLIENT_EMAIL || !env.FIREBASE_PRIVATE_KEY) return json({ ok: false, error: 'no-firestore' }, 500);
   const skip = (Array.isArray(body?.skip) ? body.skip : []).filter((c) => typeof c === 'string').slice(0, 5000);
   const limit = Math.max(1, Math.min(CONTENT_NEW_MAX, Number(body?.limit) || CONTENT_NEW_MAX));

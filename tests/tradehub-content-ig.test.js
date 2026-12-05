@@ -40,7 +40,7 @@ const assert = require('node:assert/strict');
   assert.equal(got.pending[0].cid, '179555555555');
   assert.deepEqual(contentPending(content, 'Trading Strats', []).pending.map((p) => p.c), ['SSSS1', 'SSSS2', 'SSSS3']);
   assert.deepEqual(contentPending(content, '.*(', []).cols.length, 2, 'a hostile match is reduced to plain words');
-  const call = (auth) => worker.fetch(new Request('https://w/ig/content/new', { method: 'POST', headers: auth ? { authorization: auth } : {}, body: '{"skip":[]}' }), { CONTENT_KEY_HASH: 'x' }, {});
+  const call = (auth) => worker.fetch(new Request('https://w/ig/content/new', { method: 'POST', headers: auth ? { authorization: auth } : {}, body: '{"skip":[]}' }), { CONTENT_KEY_HASH: 'x', TONY_ORCA_KEY: 'orca_sk_tonys-real-key' }, {});
   assert.equal((await call(null)).status, 403);
   assert.equal((await call('Bearer orca_sk_not-the-right-key')).status, 403);
   console.log('Content study feed: strategy collections only, studied skipped, repeats once, key required: passed.');
