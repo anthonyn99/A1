@@ -106,7 +106,7 @@ test('a daily entry limits 1% past the signal close (the backtest fills at the n
   const signal = candidate(row(make({ any: [{ stop: 'atr', value: 2 }] })), 'NET', input, { now: ny(monday, '09:31'), session });
   assert.equal(signal.price, Math.round(close * 1.01 * 100) / 100);
   assert.ok(signal.stop < close);
-  assert.match(signal.why, new RegExp('\$' + close.toFixed(2).replace('.', '\.')), 'the why names the signal close');
+  assert.ok(signal.why.includes('at $' + close.toFixed(2)), 'the why names the signal close');
   // A target inside the band keeps the plain close (the bracket must stay valid).
   const tight = candidate(row(make({ any: [{ stop: 'atr', value: 2 }, { target: 'percent', value: 0.5 }] })), 'NET', input, { now: ny(monday, '09:31'), session });
   assert.equal(tight.price, Math.round(close * 100) / 100);
