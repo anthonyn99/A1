@@ -1,0 +1,61 @@
+// Tony's Typewriter mode: real browser, fake Firestore, no production writes.
+// Run with a fresh CDP_PORT: node tests/live/notebook-typewriter.live.js
+'use strict';
+const { connect, evalJs, sleep, shotPath } = require('./cdp.js');
+const { firebaseMock } = require('./fake-firebase.js');
+const fs = require('fs');
+const URL = 'https://anthonyn99.github.io/A1/tests/live/fixtures/notebook-host.html';
+let pass = 0, fail = 0;
+function ok(name, value, detail) {
+  if (value) { pass++; console.log('  ok   ' + name); }
+  else { fail++; console.log('  FAIL ' + name + (detail ? ' — ' + detail : '')); }
+}
+async function main() {
+  const c = await connect({ mock: firebaseMock() });
+  const js = (expr) => evalJs(c, expr);
+  try {
+    await c.send('Page.enable'); await c.send('Runtime.enable');
+    await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+    await c.send('Page.navigate', { url: URL });
+    for (let i = 0; i < 50 && !(await js('return !!window.__hostReady')); i++) await sleep(200);
+    await js('window.__mountP = window.__mount().then(() => window.__mounted = true, e => window.__mountErr = String(e)); 1');
+    for (let i = 0; i < 75 && !(await js('return !!(window.__mounted || window.__mountErr)')); i++) await sleep(200);
+    const err = await js('return window.__mountErr || null');
+    if (err) throw Error(err);
+    await js("window.Notebook.open('nb', 'daily-reminder', {edit:true}); 1");
+    await sleep(500);
+    await js("window.Notebook.typewriter.set('nb', true); 1");
+    await sleep(500);
+    const box = await js(`return JSON.stringify((() => {
+      const s = window._docxCtxs.find(c => c.app === 'nb')._tw;
+      const cv = s.back, p = cv.getContext('2d').getImageData(Math.round(s.W / 2), Math.round(s.rule - 50), 1, 1).data;
+      return {on:s.on, ratio:s.rule/s.H, background:getComputedStyle(s.area).backgroundColor,
+        light:[...p], buttons:[...s.area.querySelectorAll('.nbtw-hud button')].map(b => ({label:b.getAttribute('aria-label'), text:b.textContent.trim()})),
+        editor:s.ed.getAttribute('contenteditable')};
+    })());`);
+    const b = JSON.parse(box);
+    ok('Tony’s Typewriter mode opens in edit mode', b.on && b.editor === 'true', box);
+    ok('warm paper and low rule', b.background === 'rgb(174, 155, 135)' && b.ratio > .76, box);
+    ok('lamp has visible colour on the paper', b.light[3] > 50 && b.light[0] > b.light[2], box);
+    ok('two clean icon buttons', b.buttons.length === 2 && b.buttons.every(x => !x.text) && b.buttons[1].label === 'Standard view', box);
+    const shot = shotPath('notebook-typewriter-desktop.png');
+    fs.writeFileSync(shot, Buffer.from((await c.send('Page.captureScreenshot', { format:'png' })).result.data, 'base64'));
+    console.log('  shot ' + shot);
+    const rect = JSON.parse(await js(`return JSON.stringify((() => { const r=document.querySelector('.nbtw-full').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })());`));
+    await c.send('Input.dispatchMouseEvent', { type:'mousePressed', x:rect.x, y:rect.y, button:'left', clickCount:1 });
+    await c.send('Input.dispatchMouseEvent', { type:'mouseReleased', x:rect.x, y:rect.y, button:'left', clickCount:1 });
+    await sleep(500);
+    ok('expand fills the screen', await js("return document.fullscreenElement?.classList.contains('nbtw-on') === true"));
+    await js('document.exitFullscreen(); 1');
+    await sleep(200);
+    await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
+    await sleep(500);
+    const phone = JSON.parse(await js(`return JSON.stringify((() => { const s=window._docxCtxs.find(c => c.app==='nb')._tw; return {w:s.W,h:s.H,ratio:s.rule/s.H,hud:s.area.querySelector('.nbtw-hud').getBoundingClientRect().right}; })());`));
+    ok('phone keeps the rule low and controls inside the window', phone.w > 300 && phone.ratio > .76 && phone.hud <= 390, JSON.stringify(phone));
+    await js("document.querySelector('.nbtw-exit').click(); 1");
+    ok('standard icon restores the editor', await js("return !window.Notebook.typewriter.isOn('nb')"));
+  } finally { c.ws.close(); }
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+}
+main().catch(e => { console.error(e); process.exit(1); });
