@@ -35,7 +35,7 @@ async function main() {
     })());`);
     const b = JSON.parse(box);
     ok('Tony’s Typewriter mode opens in edit mode', b.on && b.editor === 'true', box);
-    ok('warm paper and low rule', b.background === 'rgb(216, 204, 190)' && b.ratio > .76, box);
+    ok('warm off-white paper and low rule', b.background === 'rgb(219, 213, 206)' && b.ratio > .76, box);
     ok('lamp has visible warm colour on the paper', b.light[3] > 10 && b.light[0] > b.light[2], box);
     ok('clean icon controls', b.buttons.length === 3 && b.buttons.every(x => !x.text) && b.buttons[2].label === 'Standard view', box);
     const shot = shotPath('notebook-typewriter-desktop');
@@ -49,6 +49,24 @@ async function main() {
     const typedShot = shotPath('notebook-typewriter-typed');
     fs.writeFileSync(typedShot, Buffer.from((await c.send('Page.captureScreenshot', { format:'png' })).result.data, 'base64'));
     console.log('  shot ' + typedShot);
+    for (const size of [12, 27]) {
+      await js(`const ed = document.getElementById('nb-page-editor');
+        const sample = document.createElement('span'); sample.style.fontSize = '${size}px';
+        sample.textContent = 'Caret at this size'; ed.appendChild(sample);
+        const pick = document.createRange(), selection = getSelection();
+        pick.setStart(sample.firstChild, sample.firstChild.length); pick.collapse(true);
+        selection.removeAllRanges(); selection.addRange(pick); document.dispatchEvent(new Event('selectionchange')); 1`);
+      await sleep(450);
+      const caret = JSON.parse(await js(`return JSON.stringify((() => {
+        const s = window._docxCtxs.find(c => c.app === 'nb')._tw;
+        const node = s.ed.lastChild.firstChild, r = document.createRange();
+        r.setStart(node, node.length - 1); r.setEnd(node, node.length);
+        return {size:s.caret.fs, pill:s.px, expected:r.getBoundingClientRect().right - s.wrap.getBoundingClientRect().left};
+      })());`));
+      ok('carriage aligns beneath next character at ' + size + 'px', Math.abs(caret.size - size) < 1 && Math.abs(caret.pill - caret.expected) < 2, JSON.stringify(caret));
+      await js("const ed=document.getElementById('nb-page-editor'); ed.lastChild.remove(); const r=document.createRange(),sel=getSelection(); r.selectNodeContents(ed); r.collapse(false); sel.removeAllRanges(); sel.addRange(r); document.dispatchEvent(new Event('selectionchange')); 1");
+      await sleep(250);
+    }
     const rect = JSON.parse(await js(`return JSON.stringify((() => { const r=document.querySelector('.nbtw-full').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })());`));
     await c.send('Input.dispatchMouseEvent', { type:'mousePressed', x:rect.x, y:rect.y, button:'left', clickCount:1 });
     await c.send('Input.dispatchMouseEvent', { type:'mouseReleased', x:rect.x, y:rect.y, button:'left', clickCount:1 });
@@ -80,7 +98,7 @@ async function main() {
     await sleep(450);
     const bottom = JSON.parse(await js(`return JSON.stringify((() => { const s=window._docxCtxs.find(c => c.app==='nb')._tw; return {bottom:s.caret?.bottom,rule:s.rule,scroll:s.wrap.scrollTop,max:s.wrap.scrollHeight-s.wrap.clientHeight}; })());`));
     ok('last line can reach the rule without clipping', bottom.bottom < bottom.rule - 12 && bottom.bottom > bottom.rule - 35, JSON.stringify(bottom));
-    ok('below-rule preview remains visible but dim', await js("getComputedStyle(document.getElementById('nb-page-editor-wrap')).maskImage.includes('.48')"));
+    ok('below-rule preview remains visible but dim', await js("getComputedStyle(document.getElementById('nb-page-editor-wrap')).maskImage.includes('.38')"));
     await js(`const middle = document.getElementById('nb-page-editor').querySelectorAll('p')[20].firstChild;
       const pick = document.createRange(), selection = getSelection();
       pick.setStart(middle, middle.length); pick.collapse(true); selection.removeAllRanges(); selection.addRange(pick);
