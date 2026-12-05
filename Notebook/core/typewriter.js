@@ -69,15 +69,15 @@ function injectCss(ctx) {
   var E = W + ' #' + ctx.edEl.id;
   var css = [
     A + ' { position: relative; isolation: isolate; overflow: hidden;',
-    '  background: #d8ccbe !important; }',
+    '  background: #dbd5ce !important; }',
     // Faint paper tooth.
     A + '::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .05;',
     "  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\"); }",
     A + ' > .docx-toolbar, ' + A + ' .docx-ruler, ' + A + ' .docx-vruler, ' + A + ' .docx-scrollbar, ' + A + ' .docx-scrollbar-holder, ' + A + ' .tj-drop-zone:not(.active) { display: none !important; }',
     W + ' { position: relative; z-index: 1; background: transparent !important; padding: 0 !important;',
     '  overflow-x: hidden !important; overflow-y: auto !important; scrollbar-width: none;',
-    '  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(var(--nbtw-rule, 70%) - 2px), rgba(0,0,0,.48) calc(var(--nbtw-rule, 70%) + 42px), rgba(0,0,0,.48) 100%);',
-    '  mask-image: linear-gradient(to bottom, #000 0, #000 calc(var(--nbtw-rule, 70%) - 2px), rgba(0,0,0,.48) calc(var(--nbtw-rule, 70%) + 42px), rgba(0,0,0,.48) 100%); }',
+    '  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(var(--nbtw-rule, 70%) - 2px), rgba(0,0,0,.38) calc(var(--nbtw-rule, 70%) + 42px), rgba(0,0,0,.38) 100%);',
+    '  mask-image: linear-gradient(to bottom, #000 0, #000 calc(var(--nbtw-rule, 70%) - 2px), rgba(0,0,0,.38) calc(var(--nbtw-rule, 70%) + 42px), rgba(0,0,0,.38) 100%); }',
     W + '::-webkit-scrollbar { display: none; }',
     E + ' { zoom: 1 !important; width: min(64ch, calc(100% - 56px)) !important; max-width: none !important; min-height: 0 !important;',
     '  margin: 0 auto !important; padding: var(--nbtw-pt, 300px) 0 var(--nbtw-pb, 200px) !important;',
@@ -127,7 +127,7 @@ function injectCss(ctx) {
 
 /* ── A soft lamp sprite, drawn once per size and moved with the carriage. ── */
 function buildGlow(L, dpr) {
-  var w = Math.ceil(L * 1.8), h = Math.ceil(L * 1.5);
+  var w = Math.ceil(L * 2.2), h = Math.ceil(L * 1.5);
   var c = document.createElement('canvas');
   c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
   var g = c.getContext('2d');
@@ -145,14 +145,14 @@ function buildGlow(L, dpr) {
   g.filter = 'blur(32px)';
   var beam = g.createLinearGradient(0, sy - L, 0, sy);
   beam.addColorStop(0, 'rgba(250,206,130,0)');
-  beam.addColorStop(.32, 'rgba(249,204,126,.3)');
-  beam.addColorStop(.72, 'rgba(251,206,126,.62)');
-  beam.addColorStop(1, 'rgba(255,225,170,.76)');
+  beam.addColorStop(.32, 'rgba(255,215,129,.36)');
+  beam.addColorStop(.72, 'rgba(255,210,112,.7)');
+  beam.addColorStop(1, 'rgba(255,227,164,.8)');
   g.fillStyle = beam;
   g.beginPath();
   g.moveTo(sx - 20, sy);
-  g.lineTo(sx - L * .62, sy - L * .95);
-  g.lineTo(sx + L * .62, sy - L * .95);
+  g.lineTo(sx - L * .76, sy - L * .95);
+  g.lineTo(sx + L * .76, sy - L * .95);
   g.lineTo(sx + 20, sy);
   g.closePath(); g.fill(); g.restore();
   // A narrower center makes the direction of the light readable without a hard edge.
@@ -160,22 +160,22 @@ function buildGlow(L, dpr) {
   g.filter = 'blur(18px)';
   var coreBeam = g.createLinearGradient(0, sy - L * .84, 0, sy);
   coreBeam.addColorStop(0, 'rgba(255,222,154,0)');
-  coreBeam.addColorStop(.38, 'rgba(255,220,150,.48)');
-  coreBeam.addColorStop(1, 'rgba(255,238,200,.84)');
+  coreBeam.addColorStop(.38, 'rgba(255,221,139,.55)');
+  coreBeam.addColorStop(1, 'rgba(255,235,184,.88)');
   g.fillStyle = coreBeam;
   g.beginPath();
   g.moveTo(sx - 9, sy);
-  g.lineTo(sx - L * .35, sy - L * .84);
-  g.lineTo(sx + L * .35, sy - L * .84);
+  g.lineTo(sx - L * .46, sy - L * .84);
+  g.lineTo(sx + L * .46, sy - L * .84);
   g.lineTo(sx + 9, sy);
   g.closePath(); g.fill(); g.restore();
   pool(sx, sy - L * .24, L * .22, L * .36, [
-    [0, 'rgba(255,225,165,.46)'], [.5, 'rgba(255,220,154,.23)'], [1, 'rgba(255,220,154,0)']
+    [0, 'rgba(255,227,153,.54)'], [.5, 'rgba(255,220,145,.29)'], [1, 'rgba(255,220,145,0)']
   ]);
   // The falloff is radial, giving the light a soft arc before the top of the page.
   g.save();
   g.globalCompositeOperation = 'destination-in';
-  g.translate(sx, sy); g.scale(1.45, 1);
+  g.translate(sx, sy); g.scale(1.7, 1);
   var arc = g.createRadialGradient(0, 0, 0, 0, 0, L * .9);
   arc.addColorStop(0, 'rgba(0,0,0,1)');
   arc.addColorStop(.55, 'rgba(0,0,0,.96)');
