@@ -17,7 +17,7 @@ export const json = (body, status = 200) => new Response(JSON.stringify(body), {
 const bad = (message, status = 400) => json({ ok: false, error: message }, status);
 const parse = (s, d = null) => { try { return s == null ? d : JSON.parse(s); } catch { return d; } };
 const ID_RE = /^[a-z0-9][a-z0-9-]{2,39}$/, RUN_RE = /^[A-Za-z0-9_-]{6,64}$/, DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-export const SESSIONS = ['premarket', 'midday', 'postclose', 'now', 'sweep'], OUTCOMES = ['ok', 'no-edge', 'refused', 'failed', 'running'];
+export const SESSIONS = ['premarket', 'midday', 'postclose', 'now', 'sweep', 'study'], OUTCOMES = ['ok', 'no-edge', 'refused', 'failed', 'running'];
 
 function runRow(r, full) {
   return { id: r.id, session: r.session, day: r.day, model: r.model, started: r.started, ended: r.ended, outcome: r.outcome, summary: r.summary,
