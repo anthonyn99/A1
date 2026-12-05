@@ -145,13 +145,13 @@ editor, not Journal Entries. Veda's side has no switch and looks the same as bef
 
 - **Switch:** View ▸ Writing ▸ Standard / Typewriter, or the typewriter
   button in the ribbon. The icon at top right or Esc goes back; the adjacent
-  expand icon fills the screen and can restore the editor to its former size. The
+  expand icon fills the browser tab and can restore the editor to its former size. The
   choice is kept per app (`docx_tw_<app>` in localStorage). Turning it on puts
   the page in edit mode and the caret at the last line, unless a place in the
   text was already chosen.
-- **The look:** the ribbon and rulers hide. The page is dim, warm paper with a
-  smooth amber lamp pool that visibly lights the writing area. A dark rod sits
-  low across it (the paper bail). The line being typed sits on the rod
+- **The look:** the ribbon and rulers hide. The page is warm off-white paper with a
+  soft lamp beam shining upward from the carriage. A dark rod sits low across it
+  (the paper bail). The line being typed sits just above the rod
   and the paper feeds up as lines are added. A T type bar marks the caret, a
   white carriage pill with three dots rides the rod under it, and a warm cone
   of lamp light rises from the pill and follows it, leaning toward the middle.
