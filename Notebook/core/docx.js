@@ -3476,6 +3476,13 @@ function buildMenubar(ctx) {
     add(p, ['.docx-find-btn'], mi('Find & replace…', function() { frOpen(ctx, true); }, 'Ctrl+H'));
   });
   menu('View', function(p) {
+    var tw = window.Notebook.typewriter;
+    if (tw && tw.eligible(ctx)) {
+      p.appendChild(mlabel('Writing'));
+      p.appendChild(mi('Standard', function() { tw.set(app, false); }, null, !tw.isOn(app)));
+      p.appendChild(mi('Typewriter', function() { tw.set(app, true); }, null, tw.isOn(app)));
+      p.appendChild(msep());
+    }
     p.appendChild(mlabel('Layout'));
     p.appendChild(mi('Fit text to screen', function() { setReflow(app, !rfGet(app)); }, null, rfGet(app)));
     p.appendChild(mi('Page layout', function() { setReflow(app, false); }, null, !rfGet(app)));
@@ -3691,6 +3698,14 @@ function injectRibbonExtras(ctx) {
   startFrag.appendChild(redoB);
   startFrag.appendChild(printB);
   startFrag.appendChild(docxCopyAllBtn(ctx));
+  // Typewriter mode (Tony's Page only): core/typewriter.js decides who gets it.
+  if (APPS[ctx.app] && APPS[ctx.app].side === 'tony' && ctx.edEl.id === ctx.app + '-page-editor') {
+    var twB = ptBtn(svg(IC.typewriter), 'Typewriter mode');
+    twB.classList.add('docx-tw-btn');
+    twB.addEventListener('mousedown', function(e) { e.preventDefault(); });
+    twB.addEventListener('click', function() { if (window.Notebook.typewriter) window.Notebook.typewriter.toggle(ctx.app); });
+    startFrag.appendChild(twB);
+  }
   startFrag.appendChild(ptSep());
   var menubar = tb.querySelector('.docx-menubar');
   tb.insertBefore(startFrag, menubar ? menubar.nextSibling : tb.firstChild);
@@ -5119,6 +5134,8 @@ function wireEditor(ctx) {
 
 /* ═══════════ Init ═══════════ */
 var ALLCTX = [];
+// Typewriter mode (core/typewriter.js, loaded after this file) attaches to these.
+window._docxCtxs = ALLCTX;
 // ── Highlight palette: clamp fully on-screen no matter the screen size (item 7) ──
 function wireHighlightClamp(ctx) {
   var palette = ctx.tbEl.querySelector('.pt-hl-palette');
@@ -5523,6 +5540,7 @@ function initApp(app) {
     wireFileMenu(ctx);
     wireHighlightClamp(ctx);
     if (wcPinned(app)) mountWcPin(ctx);
+    if (window.Notebook.typewriter) window.Notebook.typewriter.attach(ctx);
     // Re-fit zoom when the wrap resizes (sidebar toggles, orientation change)
     // One pass per frame at most (a sidebar slide resizes it every frame).
     if (window.ResizeObserver) {
@@ -5575,6 +5593,7 @@ window._docxOnLoad = function(edId, docId) {
     }
     try { applyPageSetup(ctx.app); } catch (e) {}   // apply THIS page's own saved margins
     _docxRestoreScroll(ctx);                    // reopen at the last scroll position
+    if (window.Notebook.typewriter) window.Notebook.typewriter.onLoad(ctx);
   }
   // Re-render any saved math (and ensure the KaTeX stylesheet is loaded).
   if (window._docxRenderMath) { var el = $(edId); if (el && el.querySelector('.docx-math')) window._docxRenderMath(el); }
