@@ -69,7 +69,7 @@ function injectCss(ctx) {
   var E = W + ' #' + ctx.edEl.id;
   var css = [
     A + ' { position: relative; isolation: isolate; overflow: hidden;',
-    '  background: #ded6cb !important; }',
+    '  background: #d7d0c7 !important; }',
     // Faint paper tooth.
     A + '::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .05;',
     "  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\"); }",
@@ -151,8 +151,22 @@ function buildGlow(L, dpr) {
   g.lineTo(sx + L * .43, sy - L * .95);
   g.lineTo(sx + 20, sy);
   g.closePath(); g.fill(); g.restore();
-  pool(sx, sy - L * .34, L * .3, L * .47, [
-    [0, 'rgba(255,252,243,.72)'], [.5, 'rgba(255,249,235,.35)'], [1, 'rgba(255,246,228,0)']
+  // A narrower center makes the direction of the light readable without a hard edge.
+  g.save();
+  g.filter = 'blur(18px)';
+  var coreBeam = g.createLinearGradient(0, sy - L * .84, 0, sy);
+  coreBeam.addColorStop(0, 'rgba(255,253,247,0)');
+  coreBeam.addColorStop(.38, 'rgba(255,253,247,.52)');
+  coreBeam.addColorStop(1, 'rgba(255,254,249,.9)');
+  g.fillStyle = coreBeam;
+  g.beginPath();
+  g.moveTo(sx - 9, sy);
+  g.lineTo(sx - L * .23, sy - L * .84);
+  g.lineTo(sx + L * .23, sy - L * .84);
+  g.lineTo(sx + 9, sy);
+  g.closePath(); g.fill(); g.restore();
+  pool(sx, sy - L * .27, L * .22, L * .39, [
+    [0, 'rgba(255,252,243,.55)'], [.5, 'rgba(255,249,235,.26)'], [1, 'rgba(255,246,228,0)']
   ]);
   pool(sx, sy, 66, 28, [
     [0, 'rgba(255,253,245,.72)'], [.45, 'rgba(255,248,230,.35)'], [1, 'rgba(255,245,224,0)']

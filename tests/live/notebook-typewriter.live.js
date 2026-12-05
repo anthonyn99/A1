@@ -35,7 +35,7 @@ async function main() {
     })());`);
     const b = JSON.parse(box);
     ok('Tony’s Typewriter mode opens in edit mode', b.on && b.editor === 'true', box);
-    ok('warm off-white paper and low rule', b.background === 'rgb(222, 214, 203)' && b.ratio > .76, box);
+    ok('warm off-white paper and low rule', b.background === 'rgb(215, 208, 199)' && b.ratio > .76, box);
     ok('lamp has visible warm colour on the paper', b.light[3] > 10 && b.light[0] > b.light[2], box);
     ok('two clean icon buttons', b.buttons.length === 2 && b.buttons.every(x => !x.text) && b.buttons[1].label === 'Standard view', box);
     const shot = shotPath('notebook-typewriter-desktop');
