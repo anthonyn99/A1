@@ -82,7 +82,7 @@ const ok = (name, cond, extra) => {
   for (const [w, h] of [[1280, 900], [820, 1180], [390, 844]]) {
     console.log(`\n${w} px: the drop preview is the landing`);
     await size(w === 1280 ? 1504 : w, h);
-    try { await boot({ quant: true }); } catch (e) { console.log('ERRS', errs.join(' | ')); console.log(JSON.stringify(await c.send('Runtime.evaluate',{expression:"location.href + ' :: ' + document.body.innerText.slice(0,300)",returnByValue:true}))); throw e; }
+    try { await boot({ quant: true }); } catch (e) { console.log('ERRS', errs.join(' | ')); console.log(JSON.stringify(await c.send('Runtime.evaluate',{expression:"JSON.stringify({babel:typeof Babel, react:typeof React, root:(document.getElementById('tradeboard-root')||{}).innerHTML?.length, scripts:[...document.scripts].filter(s=>s.src).map(s=>s.src.slice(-60)), res: performance.getEntriesByType('resource').filter(r=>r.duration>3000||r.responseEnd===0).map(r=>r.name.slice(-70)+' '+Math.round(r.duration))})",returnByValue:true}))); throw e; }
     await open();
     if (w === 390) {
       // The phone stack: A1Drag reorders it, and the preview is the landing.
