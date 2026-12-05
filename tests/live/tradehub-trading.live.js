@@ -372,7 +372,7 @@ async function n10a({ js, until, tab }) {
       const RG = `document.querySelector('[data-trading-tab] .lay-card[data-card="regime"]')`;
       ok('T4', 'Regime added to Trading draws the market snapshot', await until(`!!${RG} && ${RG}.innerText.length > 40 && !/Reading the market|could not be drawn/.test(${RG}.innerText)`, 6000), await js(`return ${RG} ? ${RG}.innerText.slice(0, 200) : 'none';`));
       ok('T4', '...from the snapshot Market already read (no second /snapshot)', snapReads() === reads0, snapReads() - reads0);
-      ok('T4', '...its "?" never says "picked above" off Market (Regime's text, shortened 2026-12-02, no longer names it)', await js(`var b=${RG}.querySelector('[data-lay-help]'); return !!b && b.title.length > 40 && !/picked above/.test(b.title);`));
+      ok('T4', '...its "?" never says "picked above" off Market (the Regime text, shortened 2026-12-02, no longer names it)', await js(`var b=${RG}.querySelector('[data-lay-help]'); return !!b && b.title.length > 40 && !/picked above/.test(b.title);`));
       await js(`var s=${ADD}; s.value='sectors'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
       const SC = `document.querySelector('[data-trading-tab] .lay-card[data-card="sectors"]')`;
       ok('T4', 'Sectors added too: its tiles, live prices on the shared feed', await until(`!!${SC} && ${SC}.querySelectorAll('[data-sym]').length >= 11`, 5000));
