@@ -150,6 +150,17 @@ const PORTFOLIO = {
 
   ok('opening Edge does not correct Journal trades', await js(`var d=window.__fakeFs.docs['dashboards/tradeboard_journal']; return Object.values(d).filter(function(x){return x&&x.corrections;}).length === 0;`));
 
+  await js("var s=window._tbJournalStore; window.__edgeLoad=window._fbLoadTBJournal; window._fbLoadTBJournal=async()=>({ok:true,trades:s.trades}); s.lastJobAt=0; s.setLoading(true); 1");
+  ok('Edge reports a pending Journal read and hides its old metrics',
+    await until("document.querySelector('.ed-empty')?.textContent==='Loading Journal…' && document.querySelector('.ed-top').hidden", 3000));
+  await js("var s=window._tbJournalStore; s.loadError='Fixture read failed'; s.setLoading(false); 1");
+  ok('a failed read has an error and Retry instead of an empty Journal',
+    await until("document.querySelector('.ed-empty')?.textContent.includes('Fixture read failed') && document.querySelector('.ed-retry')", 3000));
+  await js("document.querySelector('.ed-retry').click(); 1");
+  ok('retry clears the error and restores the table from the Journal',
+    await until("document.querySelector('[data-ed-table]') && !document.querySelector('.ed-retry')", 3000));
+  await js("window._fbLoadTBJournal=window.__edgeLoad; delete window.__edgeLoad; 1");
+
   console.log('\nNeo Quant');
   await js(`import('./TradeHub/neo/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
   await until(`window.__tbNeoApp && window.__tbNeoApp.session`, 10000);
@@ -158,7 +169,7 @@ const PORTFOLIO = {
   await js(`window.__tbNeoApp.session.say('my edge'); 1`);
   ok('"my edge" → Journal ▸ Edge', await until(`window._tbOps.app.page()==='journal' && document.querySelector('[data-edge-view]')`, 8000));
   console.log('\nWidths');
-  for (const [w, hgt] of [[1504, 950], [820, 1100], [390, 844]]) {
+  for (const [w, hgt] of [[1504, 950], [1280, 950], [820, 1100], [390, 844]]) {
     await size(w, hgt);
     await sleep(300);
     const drawer = w < 600;
