@@ -73,7 +73,7 @@ function fakeBot() {
     await boot({ quant: true });
     await tab('cortex');
     ok('the brief: Ready, the day\'s P&L against SPY, trades, risk used', await until(`${card('brief')} && /Ready/i.test(${card('brief')}.innerText) && /\\+\\$84\\.20/.test(${card('brief')}.innerText) && /SPY \\+0\\.41%/.test(${card('brief')}.innerText) && /\\$1,940\\.00/.test(${card('brief')}.innerText)`, 10000), await js(`return ${card('brief')} && ${card('brief')}.innerText;`));
-    ok('...best and worst, what changed, each strategy', await js(`var t=${card('brief')}.innerText; return /AMD · \\+\\$31\\.80 \\(2\\.0R\\)/.test(t) && /gap-fade/.test(t) && /killed/i.test(t) && /semis-orb/.test(t) && /4 today/.test(t);`), await js(`return ${card('brief')}.innerText;`));
+    ok('...best and worst, what changed, what traded, strategy names as words (2026-12-04)', await js(`var t=${card('brief')}.innerText; return /AMD · \\+\\$31\\.80 \\(2\\.0R\\)/.test(t) && /Gap Fade/.test(t) && /killed/i.test(t) && /Semis (ORB|opening-range breakout)/.test(t) && /4 trades/.test(t) && !/semis-orb|gap-fade/.test(t);`), await js(`return ${card('brief')}.innerText;`));
     ok('...Claude\'s review and tomorrow\'s line-up', await js(`var t=${card('brief')}.innerText; return /Claude's review/i.test(t) && /half size until 10:00/.test(t) && /Semis ORB v2/.test(t);`));
     ok('...no week block on an ordinary day', await js(`return !${card('brief')}.querySelector('[data-ncx-week]');`));
     await js(`var s=${card('brief')}.querySelector('[data-ncx-briefday]'); s.value=${JSON.stringify(FRI)}; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);

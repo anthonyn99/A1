@@ -45,7 +45,7 @@ function fakeBot() {
   const where = () => js(`var a=[...document.querySelectorAll('.tb-navtab.active')].find(function(b){return b.offsetParent;}); var t=document.querySelector('[data-cortex-tab]'); return (a ? a.getAttribute('data-navid') : '?') + ' | cortex tab shown: ' + !!(t && t.offsetParent) + ' | hash: ' + location.hash;`);
   const onCortex = `!!document.querySelector('[data-cortex-tab]') && !!document.querySelector('[data-cortex-tab]').offsetParent`;
   const flashed = (id) => id === 'lab'
-    ? `!!document.querySelector('[data-ncx-lab-drawer] [data-ncx-run]') && /RS momentum swing/.test(document.querySelector('[data-ncx-lab-drawer]').innerText)`
+    ? `!!document.querySelector('[data-cortex-tab] [data-ncx-card="lab"] [data-ncx-run]') && /RS momentum swing/.test(document.querySelector('[data-cortex-tab] [data-ncx-card="lab"]').innerText)`   // the Lab is on the page since 2026-12-04
     : `!!document.querySelector('[data-cortex-tab] [data-ncx-card="${id}"]')`;
   const closeDrawer = () => js(`var b=document.querySelector('[data-ncx-drawer] [data-ncx="close"]'); if(b) b.click(); return 1;`);
 
@@ -59,7 +59,7 @@ function fakeBot() {
         await c.send('Page.navigate', { url: PAGE + '#alert=cortex:' + route });
         await until("document.querySelector('.tb-navtab')", 20000);
         ok(`#alert=cortex:${route} lands on Neo Cortex`, await until(onCortex, 12000), await where());
-        ok(card === 'lab' ? '...and the research opens (the Lab card is not on the tab by default)' : `...on its card (${card})`, await until(flashed(card), 6000), await where());
+        ok(card === 'lab' ? '...and the research opens (the Lab section on the page)' : `...on its card (${card})`, await until(flashed(card), 6000), await where());
         await closeDrawer();
       }
       console.log(`${w}: TradeHub already open on Portfolio (the service worker posts the link)`);
