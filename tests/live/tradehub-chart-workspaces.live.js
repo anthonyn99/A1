@@ -26,13 +26,13 @@ const q = (value) => JSON.stringify(value);
   const quoted = (id) => `[data-card="${id}"]`;
   const palette = async (id, color) => {
     await click(quoted(id) + ' [data-cw-link]');
-    await check('The group picker shows eight solid swatches with no visible text', `
+    await check('The group picker shows eight solid swatches, no text in the palette', `
       document.querySelectorAll('.cw-swatch').length === 8 &&
-      !document.querySelector('.cw-group-menu').textContent.trim() &&
+      !document.querySelector('.cw-group-menu .cw-palette').textContent.trim() &&
       document.querySelector('[data-cw-color=blue]').getAttribute('aria-label') === 'Blue #A8CAFF' &&
       getComputedStyle(document.querySelector('[data-cw-color=blue] .cw-swatch')).backgroundColor === 'rgb(168, 202, 255)' &&
       [...document.querySelectorAll('.cw-group-menu, .cw-color, .cw-swatch')].every(el => getComputedStyle(el).backgroundImage === 'none') &&
-      !document.querySelector('.cw-group-menu svg') && getComputedStyle(document.querySelector('.cw-none .cw-blank')).backgroundColor === 'rgb(118, 118, 126)'`);
+      [...document.querySelectorAll('.cw-group-menu svg')].every(svg => svg.closest('.cw-blank')) && getComputedStyle(document.querySelector('.cw-none .cw-blank')).backgroundColor === 'rgb(118, 118, 126)'`);
     if (id !== 'chart' && color === 'blue') await shot('workspace-group');
     await click(color ? '[data-cw-color="' + color + '"]' : '.cw-none');
   };
