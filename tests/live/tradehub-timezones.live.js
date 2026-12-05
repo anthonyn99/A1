@@ -40,7 +40,12 @@ const calendar = {
     await tab('journal');
     const rowTime = "Array.from(document.querySelectorAll('#tbj-panel tbody tr')).find(row=>row.querySelector('.sym')?.textContent==='NVDA')?.cells[0].textContent";
     assert(await until(rowTime + "==='10:45 AM MST'"), 'Journal closes carry the actual Denver clock and zone');
+    await js("Array.from(document.querySelectorAll('#tbj-panel tbody tr')).find(row=>row.querySelector('.sym')?.textContent==='NVDA').click(); 1");
+    const fillTime = "document.querySelector('.tb-modal-inner input[type=datetime-local]')?.value";
+    assert(await until(fillTime + "==='2026-11-12T09:30'"), 'The open fill editor starts in Denver');
     await changeZone('Pacific/Auckland');
+    assert(await until(fillTime + "==='2026-11-13T05:30'"), 'The open fill editor re-displays the same instant in Auckland');
+    await js("document.querySelector('.tb-modal-inner button[aria-label=Close]').click(); 1");
     assert(await zoneShown('Pacific/Auckland'), 'The app refreshes its zone on focus');
     assert(await until(rowTime + "?.startsWith('6:45 AM ') && document.querySelector('#tbj-panel').textContent.includes('Fri, Nov 13')"), 'Journal date and time update together');
     await js("Array.from(document.querySelectorAll('[data-journal-view] button')).find(b=>b.textContent==='Edge').click(); 1");
