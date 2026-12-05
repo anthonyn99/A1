@@ -493,7 +493,7 @@ function draw(S, now) {
     var gl = S.glow, frac = px / W;
     var tilt = (0.5 - frac) * 26 * Math.PI / 180;   // leans in toward the middle of the page
     b.save();
-    b.translate(px + fs * 0.35, rule + 1);
+    b.translate(px, rule + 1);
     b.rotate(tilt);
     b.drawImage(gl.c, -gl.sx, -gl.sy, gl.w, gl.h);
     b.restore();
@@ -540,24 +540,22 @@ function draw(S, now) {
   f.fillStyle = 'rgba(255,255,255,.55)';
   f.fillRect(0, rule + 2, W, 1);
 
-  // The T type bar at the caret, dipping a touch on each strike.
+  var pw = Math.max(44, fs * 2.8), ph = Math.max(16, fs * .98);
+  var cx = px, x0 = cx - pw / 2, y0 = rule - ph / 2 + 0.5, r = ph / 2;
+
+  // The type bar starts under the glyphs and meets the lamp carriage.
   var c = S.caret;
   if (c && S.ed.getAttribute('contenteditable') === 'true' && document.activeElement === S.ed) {
     var dip = now - S.dip < 140 ? Math.sin(Math.min(1, (now - S.dip) / 140) * Math.PI) * 1.6 : 0;
-    var tx = Math.round(c.x) + 0.5, cross = 7;
-    var ty = c.top - 5 + dip;
-    var tb = Math.min(c.bottom, rule - RULE_GAP + 2);
-    if (ty < H && tb > 0 && tb > ty) {
-      f.fillStyle = '#30251d';
-      // The cap sits above the glyphs; the stem is a thin caret at their boundary.
-      f.fillRect(tx - cross / 2, ty, cross, 1.5);
-      f.fillRect(tx - 0.65, ty + 1.5, 1.3, Math.max(2, tb - ty - 1.5));
+    var tx = Math.round(c.x) + 0.5, ty = c.bottom + 1 + dip, tb = y0 - 1;
+    if (ty < H && tb > ty && Math.abs(c.bottom - (rule - RULE_GAP)) < 12) {
+      f.strokeStyle = '#40332a'; f.lineWidth = 1.35; f.lineCap = 'round';
+      f.beginPath(); f.moveTo(tx - 3.5, ty); f.lineTo(tx + 3.5, ty); f.stroke();
+      f.beginPath(); f.moveTo(tx, ty + 1); f.lineTo(cx, tb); f.stroke();
     }
   }
 
   // The lamp carriage: a quiet porcelain capsule with a fine metal edge.
-  var pw = Math.max(44, fs * 2.8), ph = Math.max(16, fs * .98);
-  var cx = px + fs * 0.35, x0 = cx - pw / 2, y0 = rule - ph / 2 + 0.5, r = ph / 2;
   f.save();
   f.shadowColor = 'rgba(47,36,26,.24)'; f.shadowBlur = 8; f.shadowOffsetY = 2;
   var pg = f.createLinearGradient(0, y0, 0, y0 + ph);
