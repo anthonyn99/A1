@@ -6,7 +6,7 @@
 //
 // Run: node tests/live/tradehub-intro.live.js
 'use strict';
-const { connect, evalJs, sleep, shotPath } = require('./cdp.js');
+const { connect, evalJs, sleep, SHOTS } = require('./cdp.js');
 const { firebaseMock } = require('./fake-firebase.js');
 
 const ORIGIN = 'https://anthonyn99.github.io';
@@ -31,7 +31,7 @@ const worker = {
   });
   const js = (e) => evalJs(c, e);
   const until = async (expr, ms) => { for (let i = 0; i < (ms || 10000) / 200; i++) { if (await js(`return !!(${expr});`)) return true; await sleep(200); } return false; };
-  const shot = async (name) => { const r = await c.send('Page.captureScreenshot', { format: 'png' }); require('fs').writeFileSync(shotPath(name), Buffer.from(r.data, 'base64')); };
+  const shot = async (name) => { const r = await c.send('Page.captureScreenshot', { format: 'png' }); require('fs').writeFileSync(require('path').join(SHOTS, name + '.png'), Buffer.from(r.result.data, 'base64')); };
   const TAB = (id) => `[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(b=>b.offsetParent)`;
   const mark = `[...document.querySelectorAll('.tb-intro-btn')].find(b=>b.offsetParent)`;
   const shown = `(function(){ var o=document.getElementById('tb-intro'); return !!(o && !o.hidden && getComputedStyle(o).display!=='none'); })()`;
