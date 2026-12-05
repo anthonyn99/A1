@@ -72,7 +72,7 @@ function injectCss(ctx) {
     // Faint paper tooth.
     A + '::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .05;',
     "  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\"); }",
-    A + ' > .docx-toolbar, ' + A + ' .docx-ruler, ' + A + ' .docx-vruler, ' + A + ' .tj-drop-zone:not(.active) { display: none !important; }',
+    A + ' > .docx-toolbar, ' + A + ' .docx-ruler, ' + A + ' .docx-vruler, ' + A + ' .docx-scrollbar, ' + A + ' .docx-scrollbar-holder, ' + A + ' .tj-drop-zone:not(.active) { display: none !important; }',
     W + ' { position: relative; z-index: 1; background: transparent !important; padding: 0 !important;',
     '  overflow-x: hidden !important; overflow-y: auto !important; scrollbar-width: none;',
     '  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 64px, #000 calc(var(--nbtw-rule, 70%) - 1px), rgba(0,0,0,.2) calc(var(--nbtw-rule, 70%) + 10px), rgba(0,0,0,.2) 100%);',
@@ -118,7 +118,7 @@ function injectCss(ctx) {
 
 /* ── The light: a cone sprite drawn once per size, then placed and tilted. ── */
 function buildGlow(L, dpr) {
-  var half = 21 * Math.PI / 180, soft = 15 * Math.PI / 180;
+  var half = 25 * Math.PI / 180, soft = 19 * Math.PI / 180;
   var w = Math.ceil(2 * L * Math.sin(half + soft) + 40), h = Math.ceil(L + 60);
   var c = document.createElement('canvas');
   c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
