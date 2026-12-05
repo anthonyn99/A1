@@ -118,11 +118,11 @@ const PORTFOLIO = {
   await tab('journal');
   ok('the Journal has a Trades | Edge switch', await until(`document.querySelector('[data-journal-view]')`, 6000));
   const pltrTime = "[...document.querySelectorAll('.tbj-tbl tbody tr')].find(row=>row.querySelector('.sym')?.textContent==='PLTR')?.cells[0].textContent";
-  ok('Trades renders the close time in Denver', await until(pltrTime + "==='9:45 AM'", 3000));
+  ok('Trades renders the close time in Denver', await until(pltrTime + "==='9:45 AM MST'", 3000));
   await c.send('Emulation.setTimezoneOverride', { timezoneId: 'Pacific/Auckland' });
   await js("window.dispatchEvent(new Event('focus')); 1");
   ok('open Trades refreshes its displayed date and time when the device zone changes',
-    await until(pltrTime + "==='5:45 AM' && document.querySelector('.tbj-tbl').textContent.includes('Fri, Nov 13')", 3000));
+    await until(pltrTime + "?.startsWith('5:45 AM ') && document.querySelector('.tbj-tbl').textContent.includes('Fri, Nov 13')", 3000));
   await c.send('Emulation.setTimezoneOverride', { timezoneId: 'America/Denver' });
   await js("window.dispatchEvent(new Event('focus')); 1");
   // At the very right of the header in both views (Tony, 2026-11-17).

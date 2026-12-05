@@ -201,7 +201,7 @@ const RUN = {
     const g3 = await geo();
     ok('another tab: the dialog keeps its size and place', g3.card[0] === g1.card[0] && g3.card[1] === g1.card[1], JSON.stringify([g1.card, g3.card]));
     await js(`document.querySelector('.dbr [data-dkey="summary"]')?.click(); 1`);
-    ok('Debrief News Summary places the build in the pinned header', await until("document.querySelector('.dbr-head .dbr-dates').textContent==='Built Thu, Nov 12, 2026, 1:48 PM'"));
+    ok('Debrief News Summary places the build in the pinned header', await until("document.querySelector('.dbr-head .dbr-dates').textContent==='Built '+window.tbWhen.when(new Date(2026,10,12,13,48),{year:'always'})"));
     await js(`document.querySelector('.dbr [data-dkey="magi"]')?.click(); 1`);
     ok('Daily Report remains available with an empty report', await until("document.querySelector('.dbr .tbx-empty')?.textContent.includes('No answer from MAGI yet')", 3000));
     ok('the selected report tab is visible without widening the page', await js(`
@@ -216,7 +216,7 @@ const RUN = {
       h2.__root.render(React.createElement(window.tbNewsSummary.Overlay,{onClose:function(){}, summary:null, loading:true, error:'', generatedAt:new Date(2026,10,12,13,48).getTime(), eventCount:42})); 1`);
     await sleep(300);
     const meta = await js(`return document.querySelector('.nhs-head .nhs-meta').textContent;`);
-    ok('News Summary uses the shared timestamp style', meta === 'Built Thu, Nov 12, 2026, 1:48 PM', meta);
+    ok('News Summary uses the shared timestamp style', meta === await js("return 'Built '+window.tbWhen.when(new Date(2026,10,12,13,48),{year:'always'});"), meta);
     await shot(`summary-${tag}-meta`);
     await js(`var h2=document.getElementById('__sum'); h2.__root.unmount(); h2.remove(); 1`);
     await js(`window.MagiBrief.setView('brief'); 1`);

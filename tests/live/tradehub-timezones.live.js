@@ -46,9 +46,9 @@ const calendar = {
     await js("Array.from(document.querySelectorAll('[data-journal-view] button')).find(b=>b.textContent==='Edge').click(); 1");
     await until("window._tbOps?.edge?.get().n===1");
     await js("window._tbOps.edge.by('dow'); 1");
-    assert(await until("document.querySelector('[data-ed-row="Friday"]')"), 'Edge groups by the entry day in Auckland');
+    assert(await until(`document.querySelector('[data-ed-row="Friday"]')`), 'Edge groups by the entry day in Auckland');
     await changeZone('America/Denver');
-    assert(await until("document.querySelector('[data-ed-row="Thursday"]')"), 'Edge regroups as soon as the device zone changes');
+    assert(await until(`document.querySelector('[data-ed-row="Thursday"]')`), 'Edge regroups as soon as the device zone changes');
 
     await tab('catalysts');
     const timed = "Array.from(document.querySelectorAll('.cat-card')).find(e=>e.textContent.includes('Late Test Release'))";
