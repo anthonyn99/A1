@@ -68,7 +68,7 @@ function injectCss(ctx) {
   var E = W + ' #' + ctx.edEl.id;
   var css = [
     A + ' { position: relative; isolation: isolate; overflow: hidden;',
-    '  background: radial-gradient(120% 85% at 50% 74%, #ebecef 0%, #e1e3e7 46%, #d2d5db 100%) !important; }',
+    '  background: radial-gradient(125% 90% at 50% 78%, #e3e5e9 0%, #d9dce1 48%, #c9ccd3 100%) !important; }',
     // Faint paper tooth.
     A + '::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .05;',
     "  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\"); }",
@@ -118,7 +118,7 @@ function injectCss(ctx) {
 
 /* ── The light: a cone sprite drawn once per size, then placed and tilted. ── */
 function buildGlow(L, dpr) {
-  var half = 36 * Math.PI / 180, soft = 22 * Math.PI / 180;
+  var half = 21 * Math.PI / 180, soft = 15 * Math.PI / 180;
   var w = Math.ceil(2 * L * Math.sin(half + soft) + 40), h = Math.ceil(L + 60);
   var c = document.createElement('canvas');
   c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
@@ -126,12 +126,12 @@ function buildGlow(L, dpr) {
   g.scale(dpr, dpr);
   var sx = w / 2, sy = L;   // the source: the pill, near the bottom of the sprite
   var rg = g.createRadialGradient(sx, sy, 0, sx, sy, L);
-  rg.addColorStop(0, 'rgba(255,251,238,1)');
-  rg.addColorStop(0.06, 'rgba(255,248,226,.96)');
-  rg.addColorStop(0.2, 'rgba(255,240,206,.72)');
-  rg.addColorStop(0.42, 'rgba(250,231,190,.4)');
-  rg.addColorStop(0.68, 'rgba(244,230,204,.14)');
-  rg.addColorStop(1, 'rgba(240,230,210,0)');
+  rg.addColorStop(0, 'rgba(255,252,240,1)');
+  rg.addColorStop(0.08, 'rgba(255,248,222,1)');
+  rg.addColorStop(0.26, 'rgba(254,238,196,.86)');
+  rg.addColorStop(0.5, 'rgba(250,232,192,.52)');
+  rg.addColorStop(0.76, 'rgba(246,234,212,.2)');
+  rg.addColorStop(1, 'rgba(244,236,220,0)');
   g.fillStyle = rg;
   g.fillRect(0, 0, w, h);
   if (g.createConicGradient) {
@@ -277,8 +277,13 @@ function apply(S, on, quiet) {
       if (cb) { cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); }
     }
     try { S.ed.focus({ preventScroll: true }); } catch (e) { S.ed.focus(); }
-    var sel = window.getSelection();
-    if (sel && (!sel.rangeCount || !S.ed.contains(sel.focusNode))) {
+    // Load the paper at the last line, unless a place in the text was chosen.
+    var sel = window.getSelection(), atStart = false;
+    if (sel && sel.rangeCount && sel.isCollapsed && S.ed.contains(sel.focusNode)) {
+      var pre = document.createRange(); pre.selectNodeContents(S.ed); pre.setEnd(sel.focusNode, sel.focusOffset);
+      atStart = !pre.toString().length;
+    }
+    if (sel && (!sel.rangeCount || !S.ed.contains(sel.focusNode) || atStart)) {
       var r = document.createRange(); r.selectNodeContents(S.ed); r.collapse(false);
       sel.removeAllRanges(); sel.addRange(r);
     }
@@ -305,7 +310,7 @@ function layout(S) {
       c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
       c.style.left = ox + 'px'; c.style.top = oy + 'px'; c.style.width = W + 'px'; c.style.height = H + 'px';
     });
-    S.glow = buildGlow(Math.round(Math.min(H * 1.05, 980)), dpr);
+    S.glow = buildGlow(Math.round(Math.min(H * 1.2, 1100)), dpr);
   }
   if (rule !== S.rule || sized) {
     S.rule = rule;
@@ -489,7 +494,7 @@ function draw(S, now) {
   }
 
   // The carriage: a white pill on the rule with three small dots.
-  var pw = Math.max(34, fs * 2.5), ph = Math.max(13, fs * 0.92);
+  var pw = Math.max(40, fs * 3), ph = Math.max(15, fs * 1.06);
   var cx = px + fs * 0.35, x0 = cx - pw / 2, y0 = rule - ph / 2 + 0.5, r = ph / 2;
   f.save();
   f.shadowColor = 'rgba(20,22,26,.26)'; f.shadowBlur = 7; f.shadowOffsetY = 1.5;
