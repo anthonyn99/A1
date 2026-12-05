@@ -314,6 +314,23 @@ async function n10a({ js, until, tab }) {
       await otPress('[data-ot-step="limit+"]'); const up1 = await js(`return ${OT}.querySelector('[data-ot-limit]').value;`);
       await otPress('[data-ot-step="limit-"]'); const dn1 = await js(`return ${OT}.querySelector('[data-ot-limit]').value;`);
       ok('T3', 'price steppers move the limit a cent', up1 === '140.01' && dn1 === '140.00', up1 + ' / ' + dn1);
+      // Tony 2026-12-05: hovering a Stop loss / Take profit box or its + lit the − too (a <label> passes its hover to its
+      // first control), and the clearbox × shifted the centred price. Each price row is a plain group now, with no ×.
+      if (w >= 600) {
+        ok('T3', 'the price rows are groups, never labels', await js(`return [...${OT}.querySelectorAll('[data-ot-step]')].every(function(b){ var f=b.closest('.ot-field'); return f && f.tagName==='DIV' && f.getAttribute('role')==='group' && !b.closest('label'); });`));
+        for (const [key, target] of [['tpPrice', 'input'], ['slPrice', 'input'], ['tpPrice', '+']]) {
+          const pt = await js(`var f=${OT}.querySelector('[data-ot-${key}]').closest('.ot-field'), el=${JSON.stringify(target)}==='input' ? f.querySelector('input') : f.querySelector('[data-ot-step="${key}+"]'); el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(); return JSON.stringify({x:r.left+r.width/2, y:r.top+r.height/2});`);
+          const { x, y } = JSON.parse(pt);
+          await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await sleep(250);
+          ok('T3', `hovering the ${key === 'tpPrice' ? 'Take profit' : 'Stop loss'} ${target === 'input' ? 'box' : '+'} lights nothing else (no −, no other leg)`,
+            await js(`return [...${OT}.querySelectorAll('[data-ot-step]')].filter(function(b){return b.matches(':hover');}).map(function(b){return b.dataset.otStep;}).join()===${JSON.stringify(target === '+' ? key + '+' : '')};`),
+            await js(`return [...${OT}.querySelectorAll(':hover')].map(function(e){return e.tagName+(e.dataset.otStep?'['+e.dataset.otStep+']':'');}).join(' ');`));
+          if (target === 'input') ok('T3', `...and no clear × over the ${key === 'tpPrice' ? 'Take profit' : 'Stop loss'} price (it stays centred, unshifted)`,
+            await js(`var i=${OT}.querySelector('[data-ot-${key}]'); return !!i.value && !i.hasAttribute('data-tb-clearbox') && !document.querySelector('.tb-clearbox.is-on') && getComputedStyle(i).paddingRight===getComputedStyle(i).paddingLeft;`),
+            await js(`var i=${OT}.querySelector('[data-ot-${key}]'); return getComputedStyle(i).paddingLeft+' / '+getComputedStyle(i).paddingRight+' x:'+!!document.querySelector('.tb-clearbox.is-on');`));
+        }
+        await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+      }
       ok('T3', 'Take profit / Stop loss show the $ at each and the reward to risk; cost and buying power after', await js(`var t=${OT}; return t.querySelector('[data-ot-tpgain]').textContent==='+$100.00' && t.querySelector('[data-ot-slloss]').textContent==='−$50.00' && t.querySelector('[data-ot-rr]').textContent==='Reward to risk 2.00' && t.querySelector('[data-ot-cost]').textContent==='$1,400.00' && /\\$/.test(t.querySelector('[data-ot-bp]').textContent);`), await js(`return ${OT}.innerText.slice(0, 500);`));
       await shot('t3-ticket-' + w);
       const before = (api.posted.pp || []).filter(([m, p]) => m === 'POST' && /orders$/.test(p)).length;
