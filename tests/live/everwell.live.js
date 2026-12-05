@@ -99,6 +99,12 @@ const mock = {
   ok('the intro reads Everwell / Mind. Health. Faith.', await js(`return /Everwell/.test(document.querySelector('.ew-intro-word').textContent) && document.querySelector('.ew-intro-sub').textContent === 'Mind. Health. Faith.';`));
   ok('the backdrop is animating the intro scene', await js(`const s = EWBackdrop.state(); return s.scene === 'intro' && s.running && s.frames > 5;`));
   ok('Tony loads Firebase (the fake)', reqs.some((u) => u.includes('/firebasejs/')));
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 200, y: 200 });
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 220, y: 210 });
+  await sleep(500);
+  ok('the cursor on the intro turns its words a lighter purple, not white (no brightness lift)',
+    await js(`const o = document.getElementById('ew-intro-overlay'); return o.matches(':hover') && !o.style.filter && getComputedStyle(o.querySelector('.ew-intro-word')).color === 'rgb(233, 217, 248)';`),
+    await js(`const o = document.getElementById('ew-intro-overlay'); return o.style.filter + ' | ' + getComputedStyle(o.querySelector('.ew-intro-word')).color;`));
   await tapIntro();
   ok('a tap leaves the intro for the app', (await appOn()) && !(await introUp()));
   ok('seven tabs in the agreed order', (await js(`return [...document.querySelectorAll('.ew-tab')].map(b => b.dataset.id).join();`)) === 'dashboard,fitness,nutrition,prayer,mindset,goals,focus');
