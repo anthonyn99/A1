@@ -18,6 +18,8 @@ import { BOT_MAX_SYMBOLS, checkStrategy, rulesOf } from '../core/strategy.js';
 import { json } from './lab.js';
 import { logEvent, readSettings } from './state.js';
 import { lifeSettings } from './life-rules.js';
+import { following, readWatchlist } from './watchlist.js';
+import { followWatchlist } from '../core/strategy.js';
 export { LIFE_DEFAULTS, LIFE_RANGES, lifeSettings, patchLife } from './life-rules.js';
 
 export const LIVE = ['paper', 'active'];
@@ -121,7 +123,7 @@ export async function admit(env, at) {
   const { settings } = await readSettings(db);
   if (settings.mode !== 'paper') return [];   // nothing trades: nothing to admit to
   const life = lifeSettings(settings.lifecycle);
-  const rows = await rowsOf(db);
+  const rows = await following(db, await rowsOf(db));   // every strategy trades the current watchlist (lib/watchlist.js)
   const moved = [];
   // Rows still in the retired shadow stage start their paper trial now.
   for (const r of rows.filter((x) => x.stage === 'shadow')) {
@@ -186,7 +188,7 @@ export async function liveStrategies(db, limit = MAX_LIVE) {
     out.push({ id: row.id, version: row.version, stage: row.stage, spec, conviction: Number(row.conviction) || 0 });
     if (out.length >= limit) break;
   }
-  return out;
+  return following(db, out);   // every strategy trades the current watchlist (lib/watchlist.js)
 }
 
 export const closeOf = (day) => (nyseHalfDays(Number(day.slice(0, 4))).has(day) ? 13 * 60 : 16 * 60);
@@ -359,6 +361,7 @@ export async function getLifecycle({ DB }) {
     "SELECT s.id, s.version, s.name, s.stage, s.spec, s.report, s.updated, l.since, l.shadow_day, l.shadow_fails, l.paper_days, l.trades, l.wins, l.gross_win, l.gross_loss, " +
     "l.sum_r, l.r_trades, l.pnl, l.peak, l.signals, l.matched, l.conviction, l.why FROM strategies s " +
     "LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version ORDER BY s.updated DESC LIMIT 300").all();
+  const wl = await readWatchlist(DB);
   // One row per strategy: its running (or paused) version, else its newest; a waiting newer version is named in `next`.
   const pick = new Map(), newest = new Map();
   const rank = (r) => (HOLDS_SLOT.includes(r.stage) ? 1e6 : 0) + r.version;
@@ -368,7 +371,7 @@ export async function getLifecycle({ DB }) {
   }
   const strategies = [...pick.values()].slice(0, 100).map((r) => {
     const nx = newest.get(r.id);
-    const spec = JSON.parse(r.spec), report = r.report ? JSON.parse(r.report) : null, n = r.trades || 0;
+    const spec = followWatchlist(JSON.parse(r.spec), wl && wl.symbols), report = r.report ? JSON.parse(r.report) : null, n = r.trades || 0;
     return { id: r.id, version: r.version, name: r.name, stage: r.stage, style: spec.horizon, side: spec.side, timeframe: spec.timeframe, symbols: spec.universe?.symbols || [],
       since: r.since ?? r.updated, paperDays: r.paper_days || 0, trades: n, winRate: n ? r.wins / n : null,
       pf: r.gross_loss > 0 ? r.gross_win / r.gross_loss : null, pnl: r.pnl || 0, expectancyR: r.r_trades ? r.sum_r / r.r_trades : null,

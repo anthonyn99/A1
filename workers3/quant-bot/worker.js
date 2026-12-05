@@ -5,6 +5,7 @@
 // N5 (n4-05.md): /lifecycle, /lifecycle/fires, /lifecycle/replay, /strategies/stage           lib/lifecycle.js
 // N8 (n4-08.md): GET /briefs (history), the brief written by the cron                          lib/brief.js
 // 2026-12-03: /knowledge, /content/studied (lessons from Tony's TradeHub Content)              lib/knowledge.js
+// 2026-12-05: GET /watchlist (what every strategy trades: Tony's current watchlist)             lib/watchlist.js
 //   GET /alerts/probe   a dry alert batch to quant-api (nothing pushed); the outbox runs after each tick  lib/outbox.js
 //
 //   GET /health                       { ok, phase }
@@ -23,6 +24,7 @@ import { killBot } from './lib/kill.js';
 import { getLifecycle, getFires, postReplay, postStage, getTrades } from './lib/lifecycle.js';
 import { getBriefs } from './lib/brief.js';
 import { getKnowledge, postKnowledge, getStudied, postStudied } from './lib/knowledge.js';
+import { getWatchlist } from './lib/watchlist.js';
 import { flushOutbox, probeAlerts } from './lib/outbox.js';
 import { ALPACA_PAPER, ALPACA_DATA } from './lib/alpaca.js';
 import { buildContexts } from './core/simulate.js';
@@ -147,6 +149,7 @@ const ROUTES = {
   'POST /lifecycle/replay': async (req, env) => postReplay(env, await req.json().catch(() => null)),
   'POST /strategies/stage': async (req, env) => postStage(env, await req.json().catch(() => null)),
   'GET /briefs': (req, env, url) => getBriefs(env, url),
+  'GET /watchlist': (req, env) => getWatchlist(env),
   'GET /knowledge': (req, env) => getKnowledge(env), 'POST /knowledge': async (req, env) => postKnowledge(env, await req.json().catch(() => null)),
   'GET /content/studied': (req, env) => getStudied(env), 'POST /content/studied': async (req, env) => postStudied(env, await req.json().catch(() => null)),
   'GET /alerts/probe': (req, env) => probeAlerts(env),

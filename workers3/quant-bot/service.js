@@ -11,6 +11,7 @@ import { runPaper } from './lib/paper-tick.js';
 import { admit, review, closeOf } from './lib/lifecycle.js';
 import { briefTick } from './lib/brief.js';
 import { flushOutbox } from './lib/outbox.js';
+import { refreshWatchlist } from './lib/watchlist.js';
 import { nyClock } from './core/clock.js';
 import { isTradingDay } from './core/holidays.js';
 
@@ -61,6 +62,9 @@ export default {
   ...api,
   async scheduled(controller, env, ctx) {
     const at = controller.scheduledTime;
+    // Tony's current watchlist first (every 30 minutes of a session; one read otherwise), so admit and the tick use it.
+    const wl = await refreshWatchlist(env, at);
+    if (wl.startsWith('error')) console.warn('Neo Cortex watchlist:', wl);
     await lifecycle(env, at);
     const { settings } = await readSettings(env.DB);
     const inspect = (symbols, strategies, now, session, managed = []) => ctx.exports.CortexShard.inspect(symbols, strategies, now, session, managed);
