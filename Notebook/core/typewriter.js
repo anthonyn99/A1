@@ -119,48 +119,32 @@ function injectCss(ctx) {
   document.head.appendChild(st);
 }
 
-/* ── The light: a cone sprite drawn once per size, then placed and tilted. ── */
+/* ── A soft lamp sprite, drawn once per size and moved with the carriage. ── */
 function buildGlow(L, dpr) {
-  var half = 25 * Math.PI / 180, soft = 19 * Math.PI / 180;
-  var w = Math.ceil(2 * L * Math.sin(half + soft) + 40), h = Math.ceil(L + 60);
+  var w = Math.ceil(L * 1.25), h = Math.ceil(L + 80);
   var c = document.createElement('canvas');
   c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
   var g = c.getContext('2d');
   g.scale(dpr, dpr);
-  var sx = w / 2, sy = L;   // the source: the pill, near the bottom of the sprite
-  var rg = g.createRadialGradient(sx, sy, 0, sx, sy, L);
-  rg.addColorStop(0, 'rgba(255,252,240,1)');
-  rg.addColorStop(0.08, 'rgba(255,248,222,1)');
-  rg.addColorStop(0.26, 'rgba(254,238,196,.86)');
-  rg.addColorStop(0.5, 'rgba(250,232,192,.52)');
-  rg.addColorStop(0.76, 'rgba(246,234,212,.2)');
-  rg.addColorStop(1, 'rgba(244,236,220,0)');
-  g.fillStyle = rg;
-  g.fillRect(0, 0, w, h);
-  if (g.createConicGradient) {
-    // Narrow it to a cone with soft edges: keep only the angles around "up".
-    g.globalCompositeOperation = 'destination-in';
-    var cg = g.createConicGradient(-1.5 * Math.PI, sx, sy);
-    var T = 2 * Math.PI, a = half / T, b = (half + soft) / T;
-    cg.addColorStop(0, 'rgba(0,0,0,0)');
-    cg.addColorStop(0.5 - b, 'rgba(0,0,0,0)');
-    cg.addColorStop(0.5 - (a + b) / 2, 'rgba(0,0,0,.45)');
-    cg.addColorStop(0.5 - a, 'rgba(0,0,0,1)');
-    cg.addColorStop(0.5 + a, 'rgba(0,0,0,1)');
-    cg.addColorStop(0.5 + (a + b) / 2, 'rgba(0,0,0,.45)');
-    cg.addColorStop(0.5 + b, 'rgba(0,0,0,0)');
-    cg.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = cg;
-    g.fillRect(0, 0, w, h);
-    g.globalCompositeOperation = 'source-over';
+  var sx = w / 2, sy = L;
+  function pool(x, y, rx, ry, stops) {
+    g.save(); g.translate(x, y); g.scale(rx, ry);
+    var gradient = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    stops.forEach(function (stop) { gradient.addColorStop(stop[0], stop[1]); });
+    g.fillStyle = gradient; g.beginPath(); g.arc(0, 0, 1, 0, 2 * Math.PI); g.fill();
+    g.restore();
   }
-  // The bright core right at the source.
-  var core = g.createRadialGradient(sx, sy, 0, sx, sy, 70);
-  core.addColorStop(0, 'rgba(255,252,240,.95)');
-  core.addColorStop(0.5, 'rgba(255,246,222,.4)');
-  core.addColorStop(1, 'rgba(255,244,220,0)');
-  g.fillStyle = core;
-  g.beginPath(); g.arc(sx, sy, 70, 0, 2 * Math.PI); g.fill();
+  // A broad amber wash makes the surrounding paper visibly darker than the lit page.
+  pool(sx, sy - L * 0.49, L * 0.6, L * 0.58, [
+    [0, 'rgba(255,221,157,.62)'], [.52, 'rgba(255,214,145,.32)'], [1, 'rgba(255,207,137,0)']
+  ]);
+  // The smaller pool lights the typed line and the paper directly above it.
+  pool(sx, sy - L * 0.17, L * 0.31, L * 0.34, [
+    [0, 'rgba(255,246,218,.95)'], [.4, 'rgba(255,232,180,.6)'], [1, 'rgba(255,217,151,0)']
+  ]);
+  pool(sx, sy, 94, 62, [
+    [0, 'rgba(255,251,232,1)'], [.45, 'rgba(255,241,204,.64)'], [1, 'rgba(255,225,169,0)']
+  ]);
   return { c: c, w: w, h: h, sx: sx, sy: sy };
 }
 
@@ -206,7 +190,7 @@ function attach(ctx) {
     W: 0, H: 0, dpr: 1, ox: 0, oy: 0, rule: 0, lh: 30, fs: 17,
     px: null, pxT: 0, caret: null, atRule: true,
     feed: null, dip: 0, ghosts: [], glow: null, raf: 0, last: 0,
-    pointer: false, wcT: 0
+    pointer: false, wcT: 0, full: null
   };
   ctx._tw = S;
   STATES.push(S);
@@ -220,12 +204,25 @@ function attach(ctx) {
 
   var hud = document.createElement('div'); hud.className = 'nbtw-hud';
   hud.innerHTML = '<span class="nbtw-wc"></span>' +
-    '<button type="button" class="nbtw-exit" title="Back to the standard editor (Esc)">' +
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H4z"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>' +
-    'Standard view</button>';
+    '<button type="button" class="nbtw-full" title="Fill the window" aria-label="Fill the window" aria-pressed="false">' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg></button>' +
+    '<button type="button" class="nbtw-exit" title="Standard view (Esc)" aria-label="Standard view">' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M12 9h6M12 13h6"/></svg></button>';
   area.appendChild(hud);
   S.wc = hud.querySelector('.nbtw-wc');
   hud.querySelector('.nbtw-exit').addEventListener('click', function () { set(ctx.app, false); });
+  S.full = hud.querySelector('.nbtw-full');
+  S.full.addEventListener('click', function () {
+    if (document.fullscreenElement === S.area) document.exitFullscreen();
+    else if (S.area.requestFullscreen) S.area.requestFullscreen().catch(function () {});
+  });
+  document.addEventListener('fullscreenchange', function () {
+    var full = document.fullscreenElement === S.area;
+    S.full.setAttribute('aria-pressed', String(full));
+    S.full.setAttribute('aria-label', full ? 'Return to window' : 'Fill the window');
+    S.full.title = full ? 'Return to window' : 'Fill the window';
+    if (S.on) requestAnimationFrame(function () { layout(S); track(S, false); });
+  });
   hud.addEventListener('mousedown', function (e) { e.preventDefault(); });
 
   // Events. Each only schedules work; nothing here writes to the DOM.
@@ -262,6 +259,7 @@ function apply(S, on, quiet) {
   S.on = on;
   S.area.classList.toggle('nbtw-on', on);
   if (!on) {
+    if (document.fullscreenElement === S.area) document.exitFullscreen();
     cancelAnimationFrame(S.raf); S.raf = 0;
     S.ghosts = []; S.feed = null;
     S.wrap.style.removeProperty('--nbtw-rule');
@@ -305,7 +303,7 @@ function layout(S) {
   var cs = getComputedStyle(S.ed);
   S.fs = parseFloat(cs.fontSize) || 17;
   S.lh = parseFloat(cs.lineHeight) || S.fs * 1.8;
-  var rule = Math.round(Math.max(Math.min(H * 0.7, H - 120), H * 0.45));
+  var rule = Math.round(Math.max(Math.min(H * 0.82, H - 72), H * 0.55));
   var sized = W !== S.W || H !== S.H || dpr !== S.dpr || ox !== S.ox || oy !== S.oy;
   if (sized) {
     S.W = W; S.H = H; S.dpr = dpr; S.ox = ox; S.oy = oy;
@@ -313,7 +311,7 @@ function layout(S) {
       c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
       c.style.left = ox + 'px'; c.style.top = oy + 'px'; c.style.width = W + 'px'; c.style.height = H + 'px';
     });
-    S.glow = buildGlow(Math.round(Math.min(H * 1.2, 1100)), dpr);
+    S.glow = buildGlow(Math.round(Math.min(H * 1.25, 1200)), dpr);
   }
   if (rule !== S.rule || sized) {
     S.rule = rule;
@@ -452,7 +450,7 @@ function draw(S, now) {
     var age = now - g.t0;
     var y = g.y - st;
     if (y < -40 || y > H + 40) continue;
-    var a = age < 260 ? 1 : 1 - easeInOut(Math.min(1, (age - 260) / (INK_LIFE - 260)));
+    var a = age < 100 ? 1 : 1 - easeInOut(Math.min(1, (age - 100) / (INK_LIFE - 100)));
     var s = age < STRIKE ? 1.12 - 0.12 * easeOut(age / STRIKE) : 1;
     var dy = age < STRIKE ? -1.2 * (1 - easeOut(age / STRIKE)) : 0;
     f.globalAlpha = a;
@@ -486,13 +484,14 @@ function draw(S, now) {
   var c = S.caret;
   if (c && S.ed.getAttribute('contenteditable') === 'true' && document.activeElement === S.ed) {
     var dip = now - S.dip < 140 ? Math.sin(Math.min(1, (now - S.dip) / 140) * Math.PI) * 1.6 : 0;
-    var tx = Math.round(c.x) + 0.5, cross = Math.max(7, fs * 0.5);
-    var ty = c.top + c.h * 0.46 + dip;
-    var tb = S.atRule ? rule - 2 : c.bottom + 1;
+    var tx = Math.round(c.x) + 0.5, cross = 7;
+    var ty = c.top - 5 + dip;
+    var tb = Math.min(c.bottom, rule - 3);
     if (ty < H && tb > 0 && tb > ty) {
-      f.fillStyle = '#26272b';
-      f.fillRect(tx - cross / 2, ty, cross, 2);
-      f.fillRect(tx - 0.8, ty + 1, 1.6, Math.max(2, tb - ty - 1));
+      f.fillStyle = '#30251d';
+      // The cap sits above the glyphs; the stem is a thin caret at their boundary.
+      f.fillRect(tx - cross / 2, ty, cross, 1.5);
+      f.fillRect(tx - 0.65, ty + 1.5, 1.3, Math.max(2, tb - ty - 1.5));
     }
   }
 
