@@ -82,7 +82,7 @@ const ok = (name, cond, extra) => {
   for (const [w, h] of [[1280, 900], [820, 1180], [390, 844]]) {
     console.log(`\n${w} px: the drop preview is the landing`);
     await size(w === 1280 ? 1504 : w, h);
-    try { await boot({ quant: true }); } catch (e) { console.log("  (boot retry)"); await boot({ quant: true }); }
+    await boot({ quant: true });
     await open();
     if (w === 390) {
       // The phone stack: A1Drag reorders it, and the preview is the landing.
@@ -93,12 +93,18 @@ const ok = (name, cond, extra) => {
     } else {
       // TR4 (Tony 2026-11-23, #7): drop anywhere; the others glide out of the way during the drag and sit exactly where
       // the preview showed them, the card lands on its outline, nothing overlaps, nothing floats over a hole.
-      const moves = w === 1280 ? [['volume', 'regime'], ['regime', 'streaks'], ['analogs', 'sectors']] : [['regime', 'sectors'], ['volume', 'regime']];
+      // 2026-12-05: Analogs onto Streaks (was Sectors): the third row is now too far from the first to hold both on a 900 px screen.
+      const moves = w === 1280 ? [['volume', 'regime'], ['regime', 'streaks'], ['analogs', 'streaks']] : [['regime', 'sectors'], ['volume', 'regime']];
       for (const [id, target] of moves) {
         const before = await rects();
-        await scrollTo(target);
-        await scrollTo(id);
+        // Both ends on screen: the grab (its title) and the drop (the target's body), however far apart the layout puts
+        // them (2026-12-05: Volume moved to the third row, so "scroll to the card" left Regime's body above the screen and
+        // the mouse never moved).
+        await js(`var a=document.querySelector('[data-mk] .lay-card[data-card="${id}"] .lay-title').getBoundingClientRect(), b=document.querySelector('[data-mk] .lay-card[data-card="${target}"] .lay-body').getBoundingClientRect();
+          var mid=((a.top+a.height/2)+(b.top+b.height/2))/2, p=${G}.parentElement; while(p && p!==document.body){ var o=getComputedStyle(p).overflowY; if((o==='auto'||o==='scroll') && p.scrollHeight>p.clientHeight+1) break; p=p.parentElement; }
+          (p && p!==document.body ? p : document.scrollingElement).scrollBy(0, mid - innerHeight/2); 1`); await sleep(250);
         const a = await centre(`[data-mk] .lay-card[data-card="${id}"] .lay-title`), t2 = await centre(`[data-mk] .lay-card[data-card="${target}"] .lay-body`);
+        if (Math.min(a.y, t2.y) < 0 || Math.max(a.y, t2.y) > (w === 1280 ? 900 : 1180)) console.log(`  (note: ${id} → ${target} cannot both be on screen: ${Math.round(a.y)} / ${Math.round(t2.y)})`);
         await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: a.x, y: a.y });
         await press(a.x, a.y); await moveTo(a, { x: t2.x, y: t2.y }); await sleep(450);
         const ghost = await js(`var g=${G}.querySelector('.lay-ghost'); if(!g || g.hidden) return 'null'; var b=g.getBoundingClientRect(), gr=${G}.getBoundingClientRect(); return JSON.stringify([Math.round(b.left-gr.left), Math.round(b.top-gr.top), Math.round(b.width), Math.round(b.height)]);`).then(JSON.parse);
@@ -138,6 +144,7 @@ const ok = (name, cond, extra) => {
       // Free placement reaches a spot off screen: held at the top edge, the page scrolls and the outline climbs.
       const sc = `(function(){ var p=${G}.parentElement; while(p && p!==document.body){ var o=getComputedStyle(p).overflowY; if((o==='auto'||o==='scroll') && p.scrollHeight>p.clientHeight+1) return p; p=p.parentElement; } return document.scrollingElement; })()`;
       await js(`document.querySelector('[data-mk] .lay-card[data-card="macro"]').scrollIntoView({block:'end'}); 1`); await sleep(300);
+      console.log("KEYS", Object.keys(await rects()).join(","), await js(`return [...document.querySelectorAll("[data-mk] .lay-card")].map(function(e){return e.dataset.card+(e.hidden?"(h)":"")+"@"+e.parentElement.className.slice(0,20);}).join(",");`));
       const top0 = (await rects()).macro[1], s0 = await js(`return ${sc}.scrollTop;`);
       const m = await centre('[data-mk] .lay-card[data-card="macro"] .lay-title');
       await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: m.x, y: m.y });
