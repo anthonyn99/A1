@@ -4894,7 +4894,7 @@ async function handleContentNew(req, body, env) {
       const m = t.j.items && t.j.items[0], q = igPostOf(m);
       if (!q) { out.push(c); return; }
       posts.push({ c, cid, u: q.u, k: q.k, d: q.d, caption: String((m.caption && m.caption.text) || '').slice(0, 2200),
-        videos: q.m.filter((z) => z.t === 'v' && z.u).map((z) => z.u) });
+        videos: q.m.filter((z) => z.t === 'v' && z.u).map((z) => z.u), images: q.m.filter((z) => z.t === 'i' && z.u).map((z) => z.u) });
     };
     for (let i = 0; i < want.length; i += IG_POSTS_AT_ONCE) await Promise.all(want.slice(i, i + IG_POSTS_AT_ONCE).map(one));
     if (!posts.length && !out.length && why.length) return json({ ok: false, error: why.includes('expired') ? 'expired' : why.includes('checkpoint') ? 'checkpoint' : why[0], collections: cols, pending: pending.length });
