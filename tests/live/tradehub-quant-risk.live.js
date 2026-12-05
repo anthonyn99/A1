@@ -125,6 +125,16 @@ const PORTFOLIO = {
   ok('...on Trades it is the last thing at the right, where it sits on Edge', swTrades && swTrades.last && swEdge && Math.abs(swTrades.right - swEdge.right) <= 1, JSON.stringify({ swTrades, swEdge }));
   ok('Edge shows one full-width breakdown without cards', await until(`${E} && ${E}.querySelector('[data-ed-breakdown]') && !${E}.querySelector('.lay-card')`, 10000));
   ok('the breakdown: overall over his closed trades', await until(`document.querySelector('[data-ed-row="All trades"]')`, 8000), await text('[data-ed-breakdown]'));
+  const edgeExpected = { Trades: '47', 'Win rate': '70%', 'Profit factor': '3.75', 'Avg win': '$159.32',
+    'Avg loss': '−$100.20', 'Avg win R': '+1.80 R', 'Avg loss R': '−1.00 R', Expectancy: '$82.02',
+    'Exp. R': '+0.91 R', 'R trades': '44', 'Largest win': '$199.80', 'Largest loss': '−$100.20',
+    'Avg hold': '1.9 h', Fees: '$8.00' };
+  const readEdgeMetrics = () => js("return Object.fromEntries([...document.querySelectorAll('[data-ed-row] td')].map(c=>[c.dataset.label,c.textContent.trim()]));");
+  const values = await readEdgeMetrics();
+  ok('all table metrics agree with the hand-calculated journal fixture',
+    Object.entries(edgeExpected).every(([name, value]) => values[name] === value), JSON.stringify(values));
+  ok('the summary, graph and Neo reader use the same realized net and expectancy',
+    await js("var e=window._tbOps.edge.get().overall; var root=document.querySelector('[data-edge-view]'); return Math.abs(e.total-3854.75)<1e-9 && root.querySelector('[data-ed-figs] .s').textContent.includes('$3,854.75') && root.querySelector('.ed-bar-v').textContent==='$82.02';"));
   await js(`var s=document.querySelector('[data-ed-by]'); s.value='ticker'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
   ok('by ticker: every group under 20 trades is marked small', await until(`document.querySelectorAll('[data-ed-row]').length >= 4 && [...document.querySelectorAll('[data-ed-row]')].every(function(r){return r.classList.contains('is-small');})`, 3000), await text('[data-ed-table]'));
   await js(`var s=document.querySelector('[data-ed-by]'); s.value='tod'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
@@ -133,6 +143,8 @@ const PORTFOLIO = {
   await js(`window._tbOps.app.display(true); 1`); await sleep(300);
   const eLeaks = await js(LEAKS(E));
   ok('every personal figure in the Edge breakdown is blurred too', eLeaks.length === 0, JSON.stringify(eLeaks.slice(0, 8)));
+  ok('display mode hides the lengths of Edge bars and the win/loss split',
+    await js("return [...document.querySelectorAll('[data-edge-view] .ed-bar-track, [data-edge-view] .tbf-split')].every(e=>getComputedStyle(e).opacity==='0');"));
   await js(`window._tbOps.app.display(false); 1`);
   await shot('edge-1504');
 
