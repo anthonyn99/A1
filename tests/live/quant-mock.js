@@ -309,7 +309,9 @@ function quantApi() {
       if (req.url.includes('orca.vedapatel05')) {
         const ou = new global.URL(req.url);
         (posted.orca = posted.orca || []).push({ p: ou.pathname, method: req.method, body: req.postData || null });
-        if (ou.pathname === '/v1/models') return { json: { object: 'list', data: state.orca.models } };
+        if (ou.pathname === '/v1/models') return { json: { object: 'list', data: state.orca.models, ...(state.orca.free ? { claude_free: state.orca.free } : {}) } };
+        // The Claude Code list and the Claude Free account's claude.ai menu, re-read on the PC (Neo Cortex's Refresh).
+        if (ou.pathname === '/v1/models/refresh' || ou.pathname === '/v1/models/refresh-free') return { json: { ok: true } };
         if (ou.pathname === '/v1/chat/completions') return { json: { choices: [{ message: { content: 'VERDICT: WAIT. From a browser unit.\nWHY: Nothing more to add.' } }] } };
         // Phase 10: the voice (Edge with word timings; Aura without).
         if (ou.pathname === '/v1/audio/speech') { const b = JSON.parse(req.postData || '{}'), w = String(b.input || '').split(/\s+/).filter(Boolean); return { json: { format: 'mp3', engine: b.model === 'aura' ? 'aura' : 'edge', voice: b.voice, words: b.model === 'aura' ? null : w.map((x, i) => [i * 0.04, 0.04, x]), audio: TONE } }; }

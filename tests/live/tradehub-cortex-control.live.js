@@ -52,6 +52,9 @@ function fakeBot() {
     { id: 'claude_code/sonnet', backend_type: 'cli', resolved_label: 'Sonnet 5.5', needs_credits: false, routable: true },
     { id: 'claude_code/haiku', backend_type: 'cli', resolved_label: 'Haiku 5.5', needs_credits: false, routable: true },
     { id: 'claude_code/fable', backend_type: 'cli', resolved_label: 'Fable 5.2', needs_credits: true, routable: true }];
+  // The Claude Free account's own claude.ai menu, as ORCA read it on the PC (2026-12-05).
+  api.state.orca.free = { fetched_at: Date.now() / 1000, models: [{ label: 'Fable 5.2', family: 'fable', available: false },
+    { label: 'Opus 5.5', family: 'opus', available: false }, { label: 'Sonnet 5.5', family: 'sonnet', available: true }, { label: 'Haiku 5.5', family: 'haiku', available: true }] };
   const base = api.mock.handle.bind(api.mock);
   const mock = Object.assign(Object.create(Object.getPrototypeOf(api.mock)), api.mock, { patterns: [...api.mock.patterns, BOT + '/*'], handle: (req) => (req.url.startsWith(BOT) ? bot.handle(req) : base(req)) });
   const c = await connect({ mock });
@@ -111,6 +114,23 @@ function fakeBot() {
     ok('...the last run is shown', await js(`return /Last run: Before the open, .* · ok · 2 proposals/.test(${q('[data-ncx-lastrun]')}.innerText);`), await js(`return ${q('[data-ncx-lastrun]')}.innerText;`));
     await setField('strategist.postclose', 'claude_code/opus');
     ok('...picking a model saves it', await until(`/Version 6 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.strategist && x.body.settings.strategist.postclose === 'claude_code/opus'));
+    // Tony 2026-12-05: the Claude Free fallback has its own two pickers, from the Free account's menu.
+    ok('the Claude Free fallback has its pickers: the Free menu, models it can\'t use shown but not offered', await until(`(function(){
+      var a = ${q('[data-ncx-field="strategist.free_premarket"]')}, b = ${q('[data-ncx-field="strategist.free_postclose"]')};
+      if (!a || !b || !${q('[data-ncx-free]')}) return false;
+      var o = [...a.options].map(function(x){ return x.value + (x.disabled ? '-' : '+'); }).join(',');
+      return o === 'fable-,opus-,sonnet+,haiku+' && a.value === 'sonnet' && /Opus 5\.5 · needs a paid plan/.test(a.innerText);
+    })()`, 6000), await js(`var a=${q('[data-ncx-field="strategist.free_premarket"]')}; return a ? [...a.options].map(function(x){return x.value+':'+x.disabled}).join(',') : 'none';`));
+    ok('...and says when the Free menu was read', await js(`return /Claude Free read /.test(${q('[data-ncx-group="strategist"]')}.innerText);`), await js(`return ${q('[data-ncx-group="strategist"]')}.innerText;`));
+    await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy')`, 8000); await sleep(300);
+    await setField('strategist.free_postclose', 'haiku');
+    ok('...picking a Free model saves it', await until(`true`, 100) && await (async () => { for (let i = 0; i < 60 && !bot.posted.some((x) => x.body.settings && x.body.settings.strategist && x.body.settings.strategist.free_postclose === 'haiku'); i++) await sleep(100); return bot.posted.some((x) => x.body.settings && x.body.settings.strategist && x.body.settings.strategist.free_postclose === 'haiku'); })());
+    await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy')`, 8000); await sleep(300);
+    const before = (api.posted.orca || []).length;
+    await js(`${q('[data-ncx="refresh"]')}.click(); 1`);
+    ok('Refresh models re-reads both lists on the PC (Claude Pro and Claude Free)', await (async () => { for (let i = 0; i < 60; i++) { const ps = (api.posted.orca || []).slice(before).map((x) => x.method + ' ' + x.p); if (ps.includes('POST /v1/models/refresh') && ps.includes('POST /v1/models/refresh-free') && ps.includes('GET /v1/models')) return true; await sleep(100); } return false; })(),
+      JSON.stringify((api.posted.orca || []).slice(before).map((x) => x.method + ' ' + x.p)));
+    await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy')`, 8000); await sleep(300);
     await js(`${q('[data-ncx="research"]')}.click(); 1`);
     ok('Research now asks quant-bot for a run', await until(`true`, 100) && await (async () => { for (let i = 0; i < 30 && !bot.research; i++) await sleep(100); return bot.research === 1; })());
 
