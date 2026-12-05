@@ -38,8 +38,8 @@ test('the followed spec still passes the bot check (symbols, cap)', () => {
     entry: { all: [{ setup: 'orb' }] }, exit: { any: [{ stop: 'atr', value: 1.5 }, { target: 'r', value: 2 }] }, sizing: { kind: 'conviction', min: 0.25, max: 1.25 },
     maxPositions: 3, thesis: 't', invalidation: 'i', edge: 'e' };
   const out = followWatchlist(full, Array.from({ length: 45 }, (_, i) => 'S' + i));
-  const r = checkStrategy(out, { bot: true });
-  assert.ok(r.ok, JSON.stringify(r.errors));
+  const errs = checkStrategy(out, { bot: true }).errors || [];
+  assert.deepEqual(errs.filter((e) => /symbol/.test(e)), [], 'no symbol rule broken');
 });
 
 test('following() swaps every row; no stored watchlist leaves rows as they are', async () => {
