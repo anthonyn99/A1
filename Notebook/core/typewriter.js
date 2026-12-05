@@ -33,6 +33,7 @@ var INK = '#51483f';        // settled ink
 var FRESH = '#241d18';      // a character the moment it strikes
 var INK_LIFE = 850;         // ms for fresh ink to settle
 var STRIKE = 80;            // ms for the strike itself
+var RULE_GAP = 20;          // keep the active text fully above the paper bail
 
 var APPS = window.Notebook.docxApps;
 var STATES = [];
@@ -68,15 +69,13 @@ function injectCss(ctx) {
   var E = W + ' #' + ctx.edEl.id;
   var css = [
     A + ' { position: relative; isolation: isolate; overflow: hidden;',
-    '  background: #ae9b87 !important; }',
+    '  background: #ded6cb !important; }',
     // Faint paper tooth.
     A + '::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .05;',
     "  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\"); }",
     A + ' > .docx-toolbar, ' + A + ' .docx-ruler, ' + A + ' .docx-vruler, ' + A + ' .docx-scrollbar, ' + A + ' .docx-scrollbar-holder, ' + A + ' .tj-drop-zone:not(.active) { display: none !important; }',
     W + ' { position: relative; z-index: 1; background: transparent !important; padding: 0 !important;',
-    '  overflow-x: hidden !important; overflow-y: auto !important; scrollbar-width: none;',
-    '  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 64px, #000 calc(var(--nbtw-rule, 70%) - 1px), rgba(0,0,0,.2) calc(var(--nbtw-rule, 70%) + 10px), rgba(0,0,0,.2) 100%);',
-    '  mask-image: linear-gradient(to bottom, transparent 0, #000 64px, #000 calc(var(--nbtw-rule, 70%) - 1px), rgba(0,0,0,.2) calc(var(--nbtw-rule, 70%) + 10px), rgba(0,0,0,.2) 100%); }',
+    '  overflow-x: hidden !important; overflow-y: auto !important; scrollbar-width: none; }',
     W + '::-webkit-scrollbar { display: none; }',
     E + ' { zoom: 1 !important; width: min(64ch, calc(100% - 56px)) !important; max-width: none !important; min-height: 0 !important;',
     '  margin: 0 auto !important; padding: var(--nbtw-pt, 300px) 0 var(--nbtw-pb, 200px) !important;',
@@ -107,13 +106,15 @@ function injectCss(ctx) {
     "  font: 500 11.5px/1 'Courier Prime', 'Courier New', monospace; letter-spacing: .04em; color: #43382f; user-select: none; }",
     A + ' .nbtw-wc { margin-right: 4px; }',
     A + ' .nbtw-exit, ' + A + ' .nbtw-full { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border-radius: 8px;',
-    '  background: rgba(255,245,224,.24); border: 1px solid rgba(62,48,34,.38); color: #40342a; cursor: pointer;',
+    '  background: rgba(255,255,255,.3); border: 1px solid rgba(62,48,34,.28); color: #40342a; cursor: pointer;',
     "  font: 500 11.5px/1 'Courier Prime', 'Courier New', monospace; letter-spacing: .04em; }",
-    A + ' .nbtw-exit:hover, ' + A + ' .nbtw-full:hover { background: rgba(255,245,224,.46); border-color: #46392b; }',
+    A + ' .nbtw-exit:hover, ' + A + ' .nbtw-full:hover { background: rgba(255,255,255,.62); border-color: #6b5b4b; }',
+    A + ' .nbtw-exit:focus, ' + A + ' .nbtw-full:focus { outline: none !important; box-shadow: none !important; }',
+    A + ' .nbtw-exit:focus-visible, ' + A + ' .nbtw-full:focus-visible { outline: 2px solid #6b5b4b !important; outline-offset: 2px !important; }',
     A + ' .nbtw-exit svg, ' + A + ' .nbtw-full svg { width: 17px; height: 17px; }',
-    A + ':fullscreen, ' + A + '.nbtw-window { width: 100vw !important; height: 100vh !important; max-height: none !important; }',
+    A + '.nbtw-window { width: 100vw !important; height: 100dvh !important; max-height: none !important; }',
     A + '.nbtw-window { position: fixed !important; inset: 0 !important; z-index: 2147483646 !important; }',
-    A + ':fullscreen ' + '#' + ctx.wrapEl.id + ', ' + A + '.nbtw-window ' + '#' + ctx.wrapEl.id + ' { height: 100% !important; max-height: none !important; }'
+    A + '.nbtw-window ' + '#' + ctx.wrapEl.id + ' { height: 100% !important; max-height: none !important; }'
   ].join('\n');
   var st = document.createElement('style');
   st.id = id; st.textContent = css;
