@@ -940,9 +940,9 @@ async function n10a({ js, until, tab }) {
       await shot('t9-picker-' + w);
       ok('T9', 'Trading\'s own hidden card (Trade) comes back', await pkAdd('trading:trade') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="trade"]')`, 3000));
       await pkTab('market');
-      ok('T9', 'Market ▸ Breadth added to Trading: the Market card itself, drawn inside', await pkAdd('market:breadth') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="x-market-breadth"]  .lay-body')?.textContent.trim()`, 8000));
-      ok('T9', 'a second Market card (Sectors) is drawn by the same Market module: one holder, two cards', await pkAdd('market:sectors') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="x-market-sectors"]  .lay-body')?.textContent.trim()`, 8000)
-        && await js(`return document.querySelectorAll('.lay-portal-holder[data-portal-tab="market"]').length === 1;`), await js(`return document.querySelectorAll('.lay-portal-holder').length;`));
+      ok('T9', 'Market ▸ Breadth (a card Trading holds, hidden) comes back in place, not as a copy', await pkAdd('market:breadth') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="breadth"]') && !document.querySelector('[data-card="x-market-breadth"]')`, 8000));
+      await pkTab('charts');
+      ok('T9', 'Charts ▸ Levels added to Trading: the Charts card itself, drawn inside (Risk gone 2026-12-04, Charts is the other tab left)', await pkAdd('charts:levels') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="x-charts-levels"] .lay-body')?.textContent.trim()`, 10000));
       await pkTab('charts');
       ok('T9', 'Charts ▸ Chart added: a live chart on Trading', await pkAdd('charts:chart') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="x-charts-chart"] canvas')`, 10000));
       const tradingStyle = await chartStyle('[data-portal-tab="charts"]');
@@ -953,17 +953,15 @@ async function n10a({ js, until, tab }) {
       await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); 1`);
       ok('T9', 'Escape closes it', await until(`!${PK}`, 1500));
       ok('T9', 'a card from another tab never takes over Neo Quant\'s hook for its tab (no _tbOps.market while Market is not open)', await js(`return !(window._tbOps && window._tbOps.market);`));
-      ok('T9', '...each added card shows its home tab\'s title', await js(`var c=document.querySelector('[data-card="x-market-breadth"]'); return /Breadth/.test(c.querySelector('.lay-title').textContent);`));
-      await js(`document.querySelectorAll('.ot-scrim').forEach(function(s){s.remove();}); document.querySelector('[data-card="x-market-breadth"]').scrollIntoView({block:'start'}); 1`); await new Promise((r) => setTimeout(r, 1500));
+      ok('T9', '...each added card shows its home tab\'s title', await js(`var c=document.querySelector('[data-card="x-charts-levels"]'); return /Levels/.test(c.querySelector('.lay-title').textContent);`));
+      await js(`document.querySelectorAll('.ot-scrim').forEach(function(s){s.remove();}); document.querySelector('[data-card="x-charts-levels"]').scrollIntoView({block:'start'}); 1`); await new Promise((r) => setTimeout(r, 1500));
       await shot('t9-cards-' + w);
       await boot({ quant: true, keep: true }); await tab('trading');
-      ok('T9', 'after a reload the cards from other tabs are still there (saved with the layout)', await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="x-market-breadth"]') && !!document.querySelector('[data-trading-tab] .lay-card[data-card="x-charts-chart"]')`, 10000));
-      await js(`var d=document.querySelector('[data-card="x-market-sectors"] [data-act="hide"]'); if(d) d.click(); 1`);
-      await js(`var b=document.querySelector('[data-card="x-market-breadth"] [data-act="hide"]'); b.click(); 1`);
-      ok('T9', '× takes a card from another tab off this tab (gone, not parked)', await until(`!document.querySelector('[data-card="x-market-breadth"]')`, 3000));
-      ok('T9', '...the last Market card gone: the Market module goes too', await until(`!document.querySelector('.lay-portal-holder[data-portal-tab="market"]')`, 3000));
-      await openPk('[data-trading-tab]'); await until(`!!${PK}`, 3000); await pkTab('market');
-      ok('T9', '...and the popup offers it again', await js(`var b=${PK}.querySelector('[data-cpk-add="market:breadth"]'); return !!b && !b.disabled && b.textContent==='Add';`));
+      ok('T9', 'after a reload the cards from other tabs are still there (saved with the layout)', await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="x-charts-levels"]') && !!document.querySelector('[data-trading-tab] .lay-card[data-card="x-charts-chart"]')`, 10000));
+      await js(`var b=document.querySelector('[data-card="x-charts-levels"] [data-act="hide"]'); b.click(); 1`);
+      ok('T9', '× takes a card from another tab off this tab (gone, not parked)', await until(`!document.querySelector('[data-card="x-charts-levels"]')`, 3000));
+      await openPk('[data-trading-tab]'); await until(`!!${PK}`, 3000); await pkTab('charts');
+      ok('T9', '...and the popup offers it again', await js(`var b=${PK}.querySelector('[data-cpk-add="charts:levels"]'); return !!b && !b.disabled && b.textContent==='Add';`));
       await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); 1`);
       await js(`var b=document.querySelector('[data-card="x-charts-chart"] [data-act="hide"]'); if(b) b.click(); var t=document.querySelector('[data-trading-tab] .lay-card[data-card="trade"] [data-act="hide"]'); if(t) t.click(); var g=document.querySelector('[data-trading-tab] .lay-card[data-card="regime"] [data-act="hide"]'); if(g) g.click(); 1`);
       // Another tab: Trading's Account on Market.
