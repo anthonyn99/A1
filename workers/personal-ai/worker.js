@@ -4848,6 +4848,60 @@ async function handleIgPosts(body, env) {
   return json({ ok: true, cid, posts, out, miss });
 }
 
+// POST /ig/content/new {match?, skip, limit?} (Bearer: Tony's Orca key, its
+// SHA-256 in the CONTENT_KEY_HASH secret) → { ok, collections, posts, pending, out, miss }.
+// Neo Cortex's study job on Tony's PC (A1-Priv tools/strat/study.mjs, 2026-12-05):
+// the posts of TradeHub Content's strategy collection(s) (title matches `match`,
+// default "strat") that are not in `skip` (already studied), newest first, with
+// a fresh signed-in video link and the FULL caption (a reel's rules are often
+// written there). One Firestore read; Instagram is asked only for new posts, so a
+// morning with nothing new costs one read. No browser, no Everwell page.
+const CONTENT_NEW_MAX = 12;
+export function contentPending(list, match, skip) {
+  const re = new RegExp(String(match || 'strat').replace(/[^\w ]/g, '').trim() || 'strat', 'i');
+  const done = new Set(skip), cols = [], pending = [], seen = new Set();
+  for (const it of Array.isArray(list) ? list : []) {
+    const cid = String(it?.igc?.cid || '');
+    if (!/^(\d{5,25}|all)$/.test(cid) || !re.test(String(it.title || it.name || ''))) continue;
+    const codes = (Array.isArray(it.posts) ? it.posts : []).map((p) => p && p.c).filter((c) => typeof c === 'string' && /^[A-Za-z0-9_-]{5,40}$/.test(c));
+    cols.push({ title: String(it.title || it.name || ''), cid, posts: codes.length, at: Number(it.igc.at) || null });
+    for (const c of codes) if (!done.has(c) && !seen.has(c)) { seen.add(c); pending.push({ c, cid }); }
+  }
+  return { cols, pending };
+}
+async function handleContentNew(req, body, env) {
+  const key = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  if (!env.CONTENT_KEY_HASH || !/^orca_sk_[\w-]{8,}$/.test(key) || (await sha256(key)) !== env.CONTENT_KEY_HASH) return json({ ok: false, error: 'bad-key' }, 403);
+  if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_CLIENT_EMAIL || !env.FIREBASE_PRIVATE_KEY) return json({ ok: false, error: 'no-firestore' }, 500);
+  const skip = (Array.isArray(body?.skip) ? body.skip : []).filter((c) => typeof c === 'string').slice(0, 5000);
+  const limit = Math.max(1, Math.min(CONTENT_NEW_MAX, Number(body?.limit) || CONTENT_NEW_MAX));
+  const token = await getGoogleAccessToken(env);
+  const r = await fetch(`https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/dashboards/tradehub_content`, { headers: { Authorization: `Bearer ${token}` } });
+  if (r.status === 404) return json({ ok: true, collections: [], posts: [], pending: 0, out: [], miss: [] });
+  if (!r.ok) return json({ ok: false, error: 'content-read ' + r.status }, 502);
+  const doc = await r.json();
+  const { cols, pending } = contentPending(fsDecode(doc.fields?.items), body?.match, skip);
+  const want = pending.slice(0, limit), posts = [], out = [], miss = [];
+  if (want.length) {
+    let s = null; try { s = env.TOKEN_CACHE ? await env.TOKEN_CACHE.get(IG_SESS_KEY, 'json') : null; } catch (e) {}
+    if (!s?.sid) return json({ ok: false, error: 'not-connected', collections: cols, pending: pending.length });
+    const why = [];
+    const one = async ({ c, cid }) => {
+      const t = await igApi('media/' + igCodeToId(c) + '/info/', s);
+      if (!t.j) { if (t.why === 'gone') out.push(c); else { miss.push(c); why.push(t.why); } return; }
+      const m = t.j.items && t.j.items[0], q = igPostOf(m);
+      if (!q) { out.push(c); return; }
+      posts.push({ c, cid, u: q.u, k: q.k, d: q.d, caption: String((m.caption && m.caption.text) || '').slice(0, 2200),
+        videos: q.m.filter((z) => z.t === 'v' && z.u).map((z) => z.u) });
+    };
+    for (let i = 0; i < want.length; i += IG_POSTS_AT_ONCE) await Promise.all(want.slice(i, i + IG_POSTS_AT_ONCE).map(one));
+    if (!posts.length && !out.length && why.length) return json({ ok: false, error: why.includes('expired') ? 'expired' : why.includes('checkpoint') ? 'checkpoint' : why[0], collections: cols, pending: pending.length });
+    const order = new Map(want.map((x, i) => [x.c, i]));
+    posts.sort((a, b) => order.get(a.c) - order.get(b.c));
+  }
+  return json({ ok: true, collections: cols, posts, pending: pending.length, out, miss });
+}
+
 // Playbook Content has its own Firestore document. The 6 AM Mountain cron
 // reads Instagram once for every linked collection and patches only that list.
 // An unchanged check writes nothing.
@@ -4923,8 +4977,8 @@ export default {
       return json({
         ok: true,
         service: 'personal-ai',
-        version: 54, // bump when verifying a deploy went live
-        features: ['list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'watch', 'watch-ingest', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
+        version: 55, // bump when verifying a deploy went live
+        features: ['content-new','list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'watch', 'watch-ingest', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
         quoteModels: { orca: QUOTE_ORCA_MODELS, gemini: QUOTE_GEMINI_MODELS },
         fuelModels: { orcaVision: FUEL_ORCA_VISION, orca: FUEL_ORCA_TEXT, gemini: FUEL_GEMINI_MODELS },
         orcaKey: !!env.TONY_ORCA_KEY,
@@ -4978,6 +5032,7 @@ export default {
       if (path === '/ig/collection')  return handleIgCollection(body, env);
       if (path === '/ig/disconnect')  return handleIgDisconnect(body, env);
       if (path === '/ig/posts')       return handleIgPosts(body, env);
+      if (path === '/ig/content/new') return handleContentNew(req, body, env);
     }
 
     return json({ ok: false, error: 'not found' }, 404);
