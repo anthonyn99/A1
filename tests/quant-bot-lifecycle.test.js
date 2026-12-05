@@ -255,7 +255,7 @@ test('fires: shadow and post-fire skip events and paper intents, by bar, for the
   assert.equal((await request('/lifecycle/fires?day=nope')).status, 400);
 });
 
-test('fires: a daily paper trade placed today on the previous session's bar counts for today, not that bar's day', async (t) => {
+test('fires: a daily paper trade placed today on the previous session bar counts for today (MSFT, 2026-12-04)', async (t) => {
   const { conn, request } = await fixture(t);
   const prevBar = ny(FRI, '00:00') - 86_400_000, placed = ny(FRI, '09:31');
   conn.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status,why,spec) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
