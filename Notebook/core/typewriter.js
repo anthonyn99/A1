@@ -101,7 +101,7 @@ function injectCss(ctx) {
     E + ':empty::before { content: "Begin typing." !important; color: rgba(85,88,94,.45) !important; font-family: ' + FONT + ' !important; }',
     '#' + ctx.area + ' .nbtw-cv { position: absolute; pointer-events: none; display: none; }',
     A + ' .nbtw-cv { display: block; }',
-    A + ' .nbtw-cv.nbtw-back { z-index: 0; mix-blend-mode: screen; }',
+    A + ' .nbtw-cv.nbtw-back { z-index: 0; }',
     A + ' .nbtw-cv.nbtw-front { z-index: 2; }',
     '#' + ctx.area + ' .nbtw-hud { display: none; }',
     A + ' .nbtw-hud { display: flex; position: absolute; top: 14px; right: 18px; z-index: 3; align-items: center; gap: 8px;',
