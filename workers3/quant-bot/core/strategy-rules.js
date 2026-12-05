@@ -100,20 +100,35 @@ export function series(S, ind, args) {
   return S.cache.get(key);
 }
 
-/** The Phase 5 setup `name` firing on each bar for `dir` (1 = it fired). */
+/** The Phase 5 setup `name` firing on each bar for `dir` (1 = it fired). Also caches where each firing is proven wrong
+ *  (its structure.invalid: the opposite range edge for orb, orb-30 and orb-retest), read by setupInvalid. */
 export function setupSeries(S, name, dir = 'long') {
   const key = 'setup:' + name + ':' + dir;
   if (S.cache.has(key)) return S.cache.get(key);
-  const out = new Uint8Array(S.bars.length);
+  const out = new Uint8Array(S.bars.length), inv = new Float64Array(S.bars.length).fill(NaN);
+  const mark = (i, c) => { if (c.setup === name && c.dir === dir) { out[i] = 1; const v = c.structure && c.structure.invalid; if (Number.isFinite(v)) inv[i] = v; } };
   if (SWING_SETUPS.includes(name) && DAILY.has(S.tf)) {
     const earnings = S.earnings || null;
-    for (let i = S.lastSetupOnly ? Math.max(1, S.bars.length - 1) : 1; i < S.bars.length; i++) for (const c of detectSwing({ symbol: S.symbol, bars: { '1d': S.bars }, i, earnings, rs: S.rank3m ? { rank3m: S.rank3m } : null })) if (c.setup === name && c.dir === dir) out[i] = 1;
+    for (let i = S.lastSetupOnly ? Math.max(1, S.bars.length - 1) : 1; i < S.bars.length; i++) for (const c of detectSwing({ symbol: S.symbol, bars: { '1d': S.bars }, i, earnings, rs: S.rank3m ? { rank3m: S.rank3m } : null })) mark(i, c);
   } else if (DAY_SETUPS.includes(name) && S.tf === '5m') {
     const lv = name === 'sweep' || name === 'level-reaction' ? dayLevels(S) : () => null;
-    for (let i = S.lastSetupOnly ? S.bars.length - 1 : 0; i < S.bars.length; i++) for (const c of detectDay({ symbol: S.symbol, setup: name, bars: { '5m': S.bars }, i, levels: lv(i) })) if (c.setup === name && c.dir === dir) out[i] = 1;
+    for (let i = S.lastSetupOnly ? S.bars.length - 1 : 0; i < S.bars.length; i++) for (const c of detectDay({ symbol: S.symbol, setup: name, bars: { '5m': S.bars }, i, levels: lv(i) })) mark(i, c);
   }
   S.cache.set(key, out);
+  S.cache.set('setupinv:' + name + ':' + dir, inv);
   return out;
+}
+
+/** Per bar, the price where the setup that fired there is proven wrong (NaN where it did not fire): a "setup" stop. */
+export function setupInvalid(S, name, dir = 'long') {
+  setupSeries(S, name, dir);
+  return S.cache.get('setupinv:' + name + ':' + dir);
+}
+
+/** The first setup an entry names (all/any, one level of groups), or null: what a "setup" stop reads. */
+export function setupOf(entry) {
+  const walk = (list) => { for (const r of list || []) { if (!r) continue; if (r.setup != null) return r.setup; const g = walk(r.all || r.any); if (g) return g; } return null; };
+  return entry ? walk(entry.all) || walk(entry.any) : null;
 }
 
 /** For intraday bars: (i) → the daily levels as of the session before bar i's. */

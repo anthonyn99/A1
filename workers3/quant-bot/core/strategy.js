@@ -11,7 +11,8 @@
 //   side: 'long' | 'short' | 'both', sizing: { kind: 'equal' | 'fixedRisk' | 'percent', value },
 //   maxPositions?, rebalance?: 'none' | 'weekly' | 'monthly',
 //   costs?: { slippageCents, fees: 'webull' | 'none' }, benchmark?: 'SPY' }
-// Rule: core/strategy-rules.js. Stop = { stop: 'atr' | 'percent' | 'level', value };
+// Rule: core/strategy-rules.js. Stop = { stop: 'atr' | 'percent' | 'level' | 'setup', value } ('setup': where the entry's setup
+// is proven wrong, e.g. the opposite opening-range edge; no value);
 // Target = { target: 'r' | 'percent' | 'level', value }; TimeExit = { bars }.
 //
 // v2 (Neo Cortex, docs/TradeHub/quant/n4-01.md) adds, all optional for v1:
@@ -20,7 +21,7 @@
 //   the defaults), earningsBlackout (default true), sizing { kind: 'conviction', min, max } (% of the book),
 //   sources: up to 5 lesson ids ('k-…', quant-bot /knowledge) a strategy learned from Tony's TradeHub Content (words only).
 // checkStrategy(spec, { bot: true }) also refuses what the bot must not or cannot run.
-import { INDICATORS, OP_TEXT, checkRule, argsOf } from './strategy-rules.js';
+import { INDICATORS, OP_TEXT, checkRule, argsOf, setupOf } from './strategy-rules.js';
 import { SECTORS } from './universe.js';
 
 export const STRATEGY_V = 1, STRATEGY_V2 = 2;
@@ -123,7 +124,8 @@ export function checkStrategy(spec, { bot = false } = {}) {
     if (ex.filter(isStop).length > 1 || ex.filter(isTarget).length > 1 || ex.filter(isTime).length > 1) e.push('at most one stop, one target and one time exit');
     for (const x of ex) {
       if (isStop(x)) {
-        if (!['atr', 'percent', 'level'].includes(x.stop)) e.push('a stop is atr, percent or level');
+        if (!['atr', 'percent', 'level', 'setup'].includes(x.stop)) e.push('a stop is atr, percent, level or setup');
+        else if (x.stop === 'setup') { if (!setupOf(en)) e.push('a setup stop needs a setup in the entry (it sits where that setup is proven wrong)'); }
         else if (x.stop !== 'level' && !(x.value > 0 && x.value <= (x.stop === 'atr' ? 20 : 90))) e.push(`a ${x.stop} stop needs a value above 0 and up to ${x.stop === 'atr' ? 20 : 90}`);
       } else if (isTarget(x)) {
         if (!['r', 'percent', 'level'].includes(x.target)) e.push('a target is r, percent or level');
@@ -274,7 +276,7 @@ export function ruleText(r) {
 const joinWords = (list, word) => (list.length <= 1 ? list.join('') : list.slice(0, -1).join(', ') + ` ${word} ` + list[list.length - 1]);
 const groupText = (list, word) => joinWords(list.map((r) => (r.any ? '(' + joinWords(r.any.map(ruleText), 'or') + ')' : r.all ? '(' + joinWords(r.all.map(ruleText), 'and') + ')' : ruleText(r))), word);
 function exitText(x) {
-  if (isStop(x)) return x.stop === 'atr' ? `a ${fmtNum(x.value)} ATR stop` : x.stop === 'percent' ? `a ${fmtNum(x.value)}% stop` : 'a stop under the nearest support';
+  if (isStop(x)) return x.stop === 'atr' ? `a ${fmtNum(x.value)} ATR stop` : x.stop === 'percent' ? `a ${fmtNum(x.value)}% stop` : x.stop === 'setup' ? 'a stop where the setup is proven wrong' : 'a stop under the nearest support';
   if (isTarget(x)) return x.target === 'r' ? `a ${fmtNum(x.value)} R target` : x.target === 'percent' ? `a ${fmtNum(x.value)}% target` : 'a target at the nearest resistance';
   if (isTime(x)) return `after ${x.bars} bar${x.bars === 1 ? '' : 's'}`;
   return 'when ' + ruleText(x);

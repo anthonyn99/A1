@@ -17,7 +17,7 @@
 //   limits    { maxPositions, maxPositionPct, maxOrdersDay, dailyLossPct, maxDrawdownPct }
 //   guard(run, { dayPnl, peak, equity }) → 'ok' | 'pause' | 'stop'   the loss limits
 import { entrySeries, STOP_PAD_ATR, FALLBACK_STOP_ATR } from './simulate.js';
-import { series } from './strategy-rules.js';
+import { series, setupInvalid, setupOf } from './strategy-rules.js';
 import { atr } from './indicators.js';
 import { isStop, isTarget, isTime, riskValueOf } from './strategy.js';
 import { clientId, entryOrder, MAX_ORDER_SHARE } from './venue.js';
@@ -64,13 +64,14 @@ export function decide(spec, { contexts = {}, run = 'r0000', held = {}, equity =
 }
 
 /** Stop and target prices computed at the signal bar's close. */
-export function entryPrices(S, i, side, { stopX, targetX }) {
+export function entryPrices(S, i, side, { stopX, targetX, entry = null }) {
   const b = S.bars[i], px = b.c, a = atr(S.bars, 14)[i], long = side === 'long', sgn = long ? 1 : -1;
   let stop = null;
   if (stopX) {
     if (stopX.stop === 'atr' && a) stop = px - sgn * stopX.value * a;
     else if (stopX.stop === 'percent') stop = px * (1 - sgn * stopX.value / 100);
     else if (stopX.stop === 'level') { const lv = long ? series(S, 'level.nearestSupport')[i] : series(S, 'level.nearestResistance')[i]; stop = lv != null && a ? lv - sgn * STOP_PAD_ATR * a : a ? px - sgn * FALLBACK_STOP_ATR * a : null; }
+    else if (stopX.stop === 'setup') { const name = setupOf(entry), lv = name ? setupInvalid(S, name, side)[i] : NaN; stop = Number.isFinite(lv) ? lv : a ? px - sgn * FALLBACK_STOP_ATR * a : null; }
     if (stop != null && (long ? stop >= px : stop <= px)) stop = null;
   }
   const riskPS = stop != null ? Math.abs(px - stop) : 0;
@@ -85,7 +86,7 @@ export function entryPrices(S, i, side, { stopX, targetX }) {
 
 /** Size the manual paper pilot entry from its prices and allocation limits. */
 export function planEntry(spec, S, i, side, { stopX, targetX, equity, limits = {} }) {
-  const { price: px, stop, target, riskPS } = entryPrices(S, i, side, { stopX, targetX });
+  const { price: px, stop, target, riskPS } = entryPrices(S, i, side, { stopX, targetX, entry: spec.entry });
   const k = spec.sizing.kind, v = riskValueOf(spec.sizing);
   let sh = k === 'equal' ? equity / spec.maxPositions / px : k === 'percent' ? equity * v / 100 / px : riskPS > 0 ? equity * v / 100 / riskPS : 0;
   sh = Math.min(sh, equity / px);

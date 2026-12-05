@@ -12,7 +12,7 @@
 // costs on every fill, and rebalancing (open positions resized to their
 // target at the first bar of each week or month). A day strategy is flat at
 // each session's close.
-import { seriesContext, evalRule, mirrorRule, marginOf, series } from './strategy-rules.js';
+import { seriesContext, evalRule, mirrorRule, marginOf, series, setupInvalid, setupOf } from './strategy-rules.js';
 import { atr } from './indicators.js';
 import { feesOf } from './costs.js';
 import { nyClock } from './clock.js';
@@ -134,6 +134,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
     P[sym] = { S, entry, exitR, atr: atr(S.bars, 14), lastOfSession, ptr: 0,
       sup: stopX && stopX.stop === 'level' ? series(S, 'level.nearestSupport') : null, res: (stopX && stopX.stop === 'level') || (targetX && targetX.target === 'level') ? series(S, 'level.nearestResistance') : null };
     if (targetX && targetX.target === 'level' && !P[sym].sup) P[sym].sup = series(S, 'level.nearestSupport');
+    if (stopX && stopX.stop === 'setup' && setupOf(spec.entry)) { P[sym].inv = {}; for (const side of sides) P[sym].inv[side] = setupInvalid(S, setupOf(spec.entry), side); }
   }
 
   const times = [...new Set(syms.flatMap((s) => contexts[s].t.filter((t) => t >= from && t < to)))].sort((a, b) => a - b);
@@ -168,6 +169,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
       if (stopX.stop === 'atr' && a) stop = px - sgn * stopX.value * a;
       else if (stopX.stop === 'percent') stop = px * (1 - sgn * stopX.value / 100);
       else if (stopX.stop === 'level') { const lv = long ? p.sup && p.sup[iSig] : p.res && p.res[iSig]; stop = lv != null && a ? lv - sgn * STOP_PAD_ATR * a : a ? px - sgn * FALLBACK_STOP_ATR * a : null; }
+      else if (stopX.stop === 'setup') { const lv = p.inv && p.inv[side] ? p.inv[side][iSig] : NaN; stop = Number.isFinite(lv) ? lv : a ? px - sgn * FALLBACK_STOP_ATR * a : null; }
       if (stop != null && (long ? stop >= px : stop <= px)) stop = null;
     }
     const riskPS = stop != null ? Math.abs(px - stop) : 0;
