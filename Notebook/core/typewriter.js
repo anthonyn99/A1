@@ -69,7 +69,7 @@ function injectCss(ctx) {
   var E = W + ' #' + ctx.edEl.id;
   var css = [
     A + ' { position: relative; isolation: isolate; overflow: hidden;',
-    '  background: #d1cbc4 !important; }',
+    '  background: #cbc5be !important; }',
     // Faint paper tooth.
     A + '::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .05;',
     "  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\"); }",
@@ -127,7 +127,7 @@ function injectCss(ctx) {
 
 /* ── A soft lamp sprite, drawn once per size and moved with the carriage. ── */
 function buildGlow(L, dpr) {
-  var w = Math.ceil(L * 2.2), h = Math.ceil(L * 1.5);
+  var w = Math.ceil(L * 2.7), h = Math.ceil(L * 1.5);
   var c = document.createElement('canvas');
   c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
   var g = c.getContext('2d');
@@ -145,8 +145,8 @@ function buildGlow(L, dpr) {
   g.fillStyle = beam;
   g.beginPath();
   g.moveTo(sx - 20, sy);
-  g.lineTo(sx - L * .94, sy - L * .65);
-  g.quadraticCurveTo(sx, sy - L * 1.08, sx + L * .94, sy - L * .65);
+  g.lineTo(sx - L * 1.16, sy - L * .65);
+  g.quadraticCurveTo(sx, sy - L * 1.08, sx + L * 1.16, sy - L * .65);
   g.lineTo(sx + 20, sy);
   g.closePath(); g.fill(); g.restore();
   // A narrower center makes the direction of the light readable without a hard edge.
@@ -160,8 +160,8 @@ function buildGlow(L, dpr) {
   g.fillStyle = coreBeam;
   g.beginPath();
   g.moveTo(sx - 9, sy);
-  g.lineTo(sx - L * .55, sy - L * .58);
-  g.quadraticCurveTo(sx, sy - L * .87, sx + L * .55, sy - L * .58);
+  g.lineTo(sx - L * .68, sy - L * .58);
+  g.quadraticCurveTo(sx, sy - L * .87, sx + L * .68, sy - L * .58);
   g.lineTo(sx + 9, sy);
   g.closePath(); g.fill(); g.restore();
   // The falloff is radial, giving the light a soft arc before the top of the page.
@@ -647,8 +647,16 @@ window.Notebook.typewriter = {
   onLoad: function (ctx) {
     var S = ctx && ctx._tw;
     if (!S || !S.on) return;
-    S.ghosts = [];
-    var go = function () { if (!S.on) return; layout(S); wordCount(S); var c = readCaret(S); if (c) track(S, true, true); else { S.wrap.scrollTop = S.wrap.scrollHeight; S.px = null; track(S, false, true); } };
+    S.ghosts = []; S.feed = null; S.caret = null; S.px = null;
+    // Replacing innerHTML detaches the old selection's text node. Start the
+    // newly opened page with a real caret so its line can feed to the bail.
+    if (S.ed.getAttribute('contenteditable') === 'true') {
+      var sel = window.getSelection(), r = document.createRange();
+      r.selectNodeContents(S.ed); r.collapse(false);
+      sel.removeAllRanges(); sel.addRange(r);
+      try { S.ed.focus({ preventScroll: true }); } catch (e) { S.ed.focus(); }
+    }
+    var go = function () { if (!S.on) return; layout(S); wordCount(S); track(S, true, true); };
     requestAnimationFrame(function () { requestAnimationFrame(go); });
     setTimeout(go, 300);
   }
