@@ -35,7 +35,7 @@ async function main() {
     })());`);
     const b = JSON.parse(box);
     ok('Tony’s Typewriter mode opens in edit mode', b.on && b.editor === 'true', box);
-    ok('warm paper and low rule', b.background === 'rgb(174, 155, 135)' && b.ratio > .76, box);
+    ok('warm off-white paper and low rule', b.background === 'rgb(222, 214, 203)' && b.ratio > .76, box);
     ok('lamp has visible warm colour on the paper', b.light[3] > 10 && b.light[0] > b.light[2], box);
     ok('two clean icon buttons', b.buttons.length === 2 && b.buttons.every(x => !x.text) && b.buttons[1].label === 'Standard view', box);
     const shot = shotPath('notebook-typewriter-desktop');
@@ -53,13 +53,21 @@ async function main() {
     await c.send('Input.dispatchMouseEvent', { type:'mousePressed', x:rect.x, y:rect.y, button:'left', clickCount:1 });
     await c.send('Input.dispatchMouseEvent', { type:'mouseReleased', x:rect.x, y:rect.y, button:'left', clickCount:1 });
     await sleep(500);
-    ok('expand fills the screen', await js("document.fullscreenElement?.classList.contains('nbtw-on') === true || document.querySelector('.nbtw-on.nbtw-window')?.getBoundingClientRect().width >= innerWidth"));
-    await js("if (document.fullscreenElement) document.exitFullscreen(); else document.querySelector('.nbtw-full').click(); 1");
+    ok('expand fills only the browser tab', await js("!document.fullscreenElement && document.querySelector('.nbtw-on.nbtw-window')?.getBoundingClientRect().width >= innerWidth"));
+    await js("document.querySelector('.nbtw-full').click(); 1");
     await sleep(200);
     await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
     await sleep(500);
     const phone = JSON.parse(await js(`return JSON.stringify((() => { const s=window._docxCtxs.find(c => c.app==='nb')._tw; return {w:s.W,h:s.H,ratio:s.rule/s.H,hud:s.area.querySelector('.nbtw-hud').getBoundingClientRect().right}; })());`));
     ok('phone keeps the rule low and controls inside the window', phone.w > 300 && phone.ratio > .76 && phone.hud <= 390, JSON.stringify(phone));
+    await js(`const ed = document.getElementById('nb-page-editor');
+      ed.insertAdjacentHTML('beforeend', Array.from({length:30}, (_,i) => '<p>Line ' + i + ' reaches the end of the page.</p>').join(''));
+      const last = ed.lastElementChild.firstChild, sel = getSelection(), range = document.createRange();
+      range.setStart(last, last.length); range.collapse(true); sel.removeAllRanges(); sel.addRange(range);
+      document.dispatchEvent(new Event('selectionchange')); 1`);
+    await sleep(450);
+    const bottom = JSON.parse(await js(`return JSON.stringify((() => { const s=window._docxCtxs.find(c => c.app==='nb')._tw; return {bottom:s.caret?.bottom,rule:s.rule,scroll:s.wrap.scrollTop,max:s.wrap.scrollHeight-s.wrap.clientHeight}; })());`));
+    ok('last line can reach the rule without clipping', bottom.bottom < bottom.rule - 12 && bottom.bottom > bottom.rule - 35, JSON.stringify(bottom));
     await js("document.querySelector('.nbtw-exit').click(); 1");
     ok('standard icon restores the editor', await js("!window.Notebook.typewriter.isOn('nb')"));
   } finally { c.ws.close(); }
