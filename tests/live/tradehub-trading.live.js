@@ -945,7 +945,6 @@ async function n10a({ js, until, tab }) {
       ok('T9', 'Charts ▸ Levels added to Trading: the Charts card itself, drawn inside (Risk gone 2026-12-04, Charts is the other tab left)', await pkAdd('charts:levels') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="x-charts-levels"] .lay-body')?.textContent.trim()`, 10000));
       await pkTab('charts');
       ok('T9', 'Charts ▸ Chart added: a live chart on Trading', await pkAdd('charts:chart') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="x-charts-chart"] canvas')`, 10000));
-      console.log('DBG', await js(`var c=document.querySelector('[data-card="x-charts-chart"]'); return c ? c.textContent.slice(0,500) + ' canv=' + c.querySelectorAll('canvas').length : 'none:' + [].map.call(document.querySelectorAll('[data-trading-tab] .lay-card'),function(e){return e.dataset.card;}).join();`));
       const tradingStyle = await chartStyle('[data-portal-tab="charts"]');
       ok('T9', 'Trading and Charts use the same chart colors, axes, and candles', !!homeStyle && JSON.stringify(homeStyle) === JSON.stringify(tradingStyle), JSON.stringify({ homeStyle, tradingStyle }));
       await pkTab('market');
