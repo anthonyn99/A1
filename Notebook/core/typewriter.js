@@ -151,8 +151,8 @@ function buildGlow(L, dpr) {
   g.fillStyle = beam;
   g.beginPath();
   g.moveTo(sx - 20, sy);
-  g.lineTo(sx - L * .43, sy - L * .95);
-  g.lineTo(sx + L * .43, sy - L * .95);
+  g.lineTo(sx - L * .62, sy - L * .95);
+  g.lineTo(sx + L * .62, sy - L * .95);
   g.lineTo(sx + 20, sy);
   g.closePath(); g.fill(); g.restore();
   // A narrower center makes the direction of the light readable without a hard edge.
@@ -165,22 +165,24 @@ function buildGlow(L, dpr) {
   g.fillStyle = coreBeam;
   g.beginPath();
   g.moveTo(sx - 9, sy);
-  g.lineTo(sx - L * .23, sy - L * .84);
-  g.lineTo(sx + L * .23, sy - L * .84);
+  g.lineTo(sx - L * .35, sy - L * .84);
+  g.lineTo(sx + L * .35, sy - L * .84);
   g.lineTo(sx + 9, sy);
   g.closePath(); g.fill(); g.restore();
   pool(sx, sy - L * .24, L * .22, L * .36, [
     [0, 'rgba(255,225,165,.46)'], [.5, 'rgba(255,220,154,.23)'], [1, 'rgba(255,220,154,0)']
   ]);
   // The falloff is radial, giving the light a soft arc before the top of the page.
+  g.save();
   g.globalCompositeOperation = 'destination-in';
-  var arc = g.createRadialGradient(sx, sy, 0, sx, sy, L * .9);
+  g.translate(sx, sy); g.scale(1.45, 1);
+  var arc = g.createRadialGradient(0, 0, 0, 0, 0, L * .9);
   arc.addColorStop(0, 'rgba(0,0,0,1)');
   arc.addColorStop(.55, 'rgba(0,0,0,.96)');
   arc.addColorStop(.78, 'rgba(0,0,0,.45)');
   arc.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = arc; g.fillRect(0, 0, w, h);
-  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = arc; g.fillRect(-w, -h, w * 2, h * 2);
+  g.restore();
   return { c: c, w: w, h: h, sx: sx, sy: sy };
 }
 
