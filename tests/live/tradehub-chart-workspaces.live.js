@@ -133,7 +133,7 @@ const q = (value) => JSON.stringify(value);
       await check('TradeHub watchlist is first', "document.querySelector('[data-mk-universe]')?.options[0]?.value === 'mine'");
       await check('Market snapshot cards have their own matching color', "['regime','breadth','analogs'].every(id => document.querySelector('[data-card=' + id + ']')?.dataset.tickerGroup === 'market')");
       await check('Market cards show solid color dots without labels', `['regime','breadth','analogs'].every(id => {
-        const dot = document.querySelector('[data-card=' + id + '] .cw-market-group .cw-dot');
+        const dot = document.querySelector('[data-card=' + id + '] .cw-link[data-cw-link=market] .cw-dot');
         return dot && !dot.parentElement.textContent && getComputedStyle(dot).backgroundColor === 'rgb(180, 222, 208)' && getComputedStyle(dot).backgroundImage === 'none';
       })`);
       if (width === 1280) {
