@@ -96,9 +96,14 @@ const ok = (name, cond, extra) => {
       const moves = w === 1280 ? [['volume', 'regime'], ['regime', 'streaks'], ['analogs', 'sectors']] : [['regime', 'sectors'], ['volume', 'regime']];
       for (const [id, target] of moves) {
         const before = await rects();
-        await scrollTo(target);
-        await scrollTo(id);
+        // Both ends on screen: the grab (its title) and the drop (the target's body), however far apart the layout puts
+        // them (2026-12-05: Volume moved to the third row, so "scroll to the card" left Regime's body above the screen and
+        // the mouse never moved).
+        await js(`var a=document.querySelector('[data-mk] .lay-card[data-card="${id}"] .lay-title').getBoundingClientRect(), b=document.querySelector('[data-mk] .lay-card[data-card="${target}"] .lay-body').getBoundingClientRect();
+          var mid=((a.top+a.height/2)+(b.top+b.height/2))/2, p=${G}.parentElement; while(p && p!==document.body){ var o=getComputedStyle(p).overflowY; if((o==='auto'||o==='scroll') && p.scrollHeight>p.clientHeight+1) break; p=p.parentElement; }
+          (p && p!==document.body ? p : document.scrollingElement).scrollBy(0, mid - innerHeight/2); 1`); await sleep(250);
         const a = await centre(`[data-mk] .lay-card[data-card="${id}"] .lay-title`), t2 = await centre(`[data-mk] .lay-card[data-card="${target}"] .lay-body`);
+        if (Math.min(a.y, t2.y) < 0 || Math.max(a.y, t2.y) > (w === 1280 ? 900 : 1180)) console.log(`  (note: ${id} → ${target} cannot both be on screen: ${Math.round(a.y)} / ${Math.round(t2.y)})`);
         await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: a.x, y: a.y });
         await press(a.x, a.y); await moveTo(a, { x: t2.x, y: t2.y }); await sleep(450);
         const ghost = await js(`var g=${G}.querySelector('.lay-ghost'); if(!g || g.hidden) return 'null'; var b=g.getBoundingClientRect(), gr=${G}.getBoundingClientRect(); return JSON.stringify([Math.round(b.left-gr.left), Math.round(b.top-gr.top), Math.round(b.width), Math.round(b.height)]);`).then(JSON.parse);
