@@ -141,9 +141,9 @@ function buildGlow(L, dpr) {
   g.filter = 'blur(32px)';
   var beam = g.createLinearGradient(0, sy - L, 0, sy);
   beam.addColorStop(0, 'rgba(255,248,232,0)');
-  beam.addColorStop(.32, 'rgba(255,247,225,.2)');
-  beam.addColorStop(.72, 'rgba(255,246,222,.45)');
-  beam.addColorStop(1, 'rgba(255,251,237,.6)');
+  beam.addColorStop(.32, 'rgba(255,251,242,.32)');
+  beam.addColorStop(.72, 'rgba(255,250,237,.66)');
+  beam.addColorStop(1, 'rgba(255,253,245,.8)');
   g.fillStyle = beam;
   g.beginPath();
   g.moveTo(sx - 20, sy);
@@ -151,8 +151,8 @@ function buildGlow(L, dpr) {
   g.lineTo(sx + L * .43, sy - L * .95);
   g.lineTo(sx + 20, sy);
   g.closePath(); g.fill(); g.restore();
-  pool(sx, sy - L * .22, L * .32, L * .34, [
-    [0, 'rgba(255,250,237,.42)'], [.5, 'rgba(255,246,226,.2)'], [1, 'rgba(255,244,225,0)']
+  pool(sx, sy - L * .34, L * .3, L * .47, [
+    [0, 'rgba(255,252,243,.72)'], [.5, 'rgba(255,249,235,.35)'], [1, 'rgba(255,246,228,0)']
   ]);
   pool(sx, sy, 66, 28, [
     [0, 'rgba(255,253,245,.72)'], [.45, 'rgba(255,248,230,.35)'], [1, 'rgba(255,245,224,0)']
@@ -443,12 +443,6 @@ function draw(S, now) {
     b.rotate(tilt);
     b.drawImage(gl.c, -gl.sx, -gl.sy, gl.w, gl.h);
     b.restore();
-    // The light that spills under the rule.
-    var sp = b.createRadialGradient(px + fs * 0.35, rule + 4, 0, px + fs * 0.35, rule + 4, 120);
-    sp.addColorStop(0, 'rgba(255,249,232,.28)');
-    sp.addColorStop(1, 'rgba(255,246,226,0)');
-    b.fillStyle = sp;
-    b.beginPath(); b.ellipse(px + fs * 0.35, rule + 4, 82, 24, 0, 0, 2 * Math.PI); b.fill();
   }
 
   // Front: fresh ink, the rule, the type bar, the carriage.
