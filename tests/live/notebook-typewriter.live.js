@@ -84,8 +84,8 @@ async function main() {
     const previewShot = shotPath('notebook-typewriter-preview');
     fs.writeFileSync(previewShot, Buffer.from((await c.send('Page.captureScreenshot', { format:'png' })).result.data, 'base64'));
     console.log('  shot ' + previewShot);
-    await js("document.querySelector('.nbtw-exit').click(); 1");
-    ok('standard icon restores the editor', await js("!window.Notebook.typewriter.isOn('nb')"));
+    await js("document.querySelector('.nbtw-full').click(); document.querySelector('.nbtw-exit').click(); 1");
+    ok('standard icon exits cleanly from full-window mode', await js("!window.Notebook.typewriter.isOn('nb') && !document.querySelector('.nbtw-window')"));
   } finally { c.ws.close(); }
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
