@@ -3,7 +3,8 @@
 //   2. the wordmark opens it; a click goes back to the tab that was open
 //   3. Enter/Escape leave it too; it opens again from the phone bar
 //   4. a closed title screen costs nothing: display:none, no running animation
-//   5. the cursor turns the words a lighter purple, never white, never the screen
+//   5. the cursor never changes the words' colours (never white, Tony 2026-12-05): a soft glow only, never the screen
+//   6. the 2026-12-05 backdrop: one canvas that draws (candles, line), the caption in capitals, no frames while closed
 //
 // Run: node tests/live/tradehub-intro.live.js
 'use strict';
@@ -59,13 +60,17 @@ const worker = {
   await sleep(2200);
   await shot('tradehub-intro');
   ok('it covers the app', await js(`var r=document.getElementById('tb-intro').getBoundingClientRect(); return r.width===innerWidth && r.height===innerHeight;`));
+  ok('the caption reads in capitals', (await js(`return document.querySelector('#tb-intro .tbi-sub').innerText;`)) === 'YOUR TRADING, CENTRALIZED');
+  ok('the backdrop is one canvas, animating while open', await js(`return document.querySelectorAll('#tb-intro canvas').length===1 && window.tbIntro._animating();`));
+  ok('the canvas has drawn the tape (lit pixels in the lower band)', await js(`var cv=document.querySelector('#tb-intro canvas'), x=cv.getContext('2d'), d=x.getImageData(0, Math.round(cv.height*.58), cv.width, Math.round(cv.height*.34)).data, lit=0; for (var i=0;i<d.length;i+=4*7) if (d[i]+d[i+1]+d[i+2] > 200) lit++; return lit > 40;`));
+  const before0 = await js(`return getComputedStyle(document.querySelector('#tb-intro .tbi-word')).backgroundImage;`);
   ok('TradeHub stays mounted underneath', await js(`return !!document.querySelector('.tb-navtab');`));
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 200 });
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 320, y: 210 });
   await sleep(400);
-  ok('the cursor turns the words a lighter purple, not white',
-    await js(`var f=document.querySelector('#tb-intro .tbi-front'); return f.matches(':hover') && getComputedStyle(f.querySelector('.tbi-word')).color==='rgb(234, 223, 252)' && getComputedStyle(f.querySelector('.tbi-cta')).color==='rgb(192, 174, 234)';`),
-    await js(`return getComputedStyle(document.querySelector('#tb-intro .tbi-word')).color;`));
+  ok('the cursor never changes the words' colours: a soft lavender glow only',
+    await js(`var f=document.querySelector('#tb-intro .tbi-front'), w=getComputedStyle(f.querySelector('.tbi-word')); return f.matches(':hover') && w.backgroundImage===${JSON.stringify(before0)} && /drop-shadow/.test(w.filter) && getComputedStyle(f.querySelector('.tbi-cta')).color==='rgb(149, 143, 160)';`),
+    await js(`var w=getComputedStyle(document.querySelector('#tb-intro .tbi-word')); return w.backgroundImage+' | '+w.filter;`));
   ok('...by colour alone: no brightness filter on the words or the screen', await js(`var o=document.getElementById('tb-intro'); return !o.style.filter && !o.querySelector('.tbi-front').style.filter && !o.querySelector('.tbi-bg').style.filter;`));
   await shot('tradehub-intro-hover');
   await js(`document.getElementById('tb-intro').click(); 1`);
@@ -80,6 +85,7 @@ const worker = {
   await js(`document.getElementById('tb-intro').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); 1`);
   ok('Enter leaves it', await until(`!(${shown})`, 1500));
   ok('closed, it is display:none (no animation runs)', await js(`var o=document.getElementById('tb-intro'); return o.hidden && getComputedStyle(o).display==='none' && document.getAnimations().every(a=>!o.contains(a.effect&&a.effect.target));`));
+  ok('closed, the canvas schedules no frames', await js(`return !window.tbIntro._animating();`));
   await c.send('Page.reload'); await until("document.querySelector('.tb-navtab')", 15000); await sleep(1200);
   ok('a refresh does not show it', !(await js(`return ${shown};`)));
 
