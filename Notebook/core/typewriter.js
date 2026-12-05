@@ -136,16 +136,26 @@ function buildGlow(L, dpr) {
     g.fillStyle = gradient; g.beginPath(); g.arc(0, 0, 1, 0, 2 * Math.PI); g.fill();
     g.restore();
   }
-  // A broad amber wash makes the surrounding paper visibly darker than the lit page.
-  pool(sx, sy - L * 0.49, L * 0.6, L * 0.58, [
-    [0, 'rgba(255,221,157,.46)'], [.52, 'rgba(255,214,145,.23)'], [1, 'rgba(255,207,137,0)']
+  // A feathered upward beam, narrow at the lamp and open across the page.
+  g.save();
+  g.filter = 'blur(32px)';
+  var beam = g.createLinearGradient(0, sy - L, 0, sy);
+  beam.addColorStop(0, 'rgba(255,248,232,0)');
+  beam.addColorStop(.32, 'rgba(255,247,225,.2)');
+  beam.addColorStop(.72, 'rgba(255,246,222,.45)');
+  beam.addColorStop(1, 'rgba(255,251,237,.6)');
+  g.fillStyle = beam;
+  g.beginPath();
+  g.moveTo(sx - 20, sy);
+  g.lineTo(sx - L * .43, sy - L * .95);
+  g.lineTo(sx + L * .43, sy - L * .95);
+  g.lineTo(sx + 20, sy);
+  g.closePath(); g.fill(); g.restore();
+  pool(sx, sy - L * .22, L * .32, L * .34, [
+    [0, 'rgba(255,250,237,.42)'], [.5, 'rgba(255,246,226,.2)'], [1, 'rgba(255,244,225,0)']
   ]);
-  // The smaller pool lights the typed line and the paper directly above it.
-  pool(sx, sy - L * 0.17, L * 0.31, L * 0.34, [
-    [0, 'rgba(255,246,218,.78)'], [.4, 'rgba(255,232,180,.44)'], [1, 'rgba(255,217,151,0)']
-  ]);
-  pool(sx, sy, 78, 36, [
-    [0, 'rgba(255,251,232,.85)'], [.45, 'rgba(255,241,204,.45)'], [1, 'rgba(255,225,169,0)']
+  pool(sx, sy, 66, 28, [
+    [0, 'rgba(255,253,245,.72)'], [.45, 'rgba(255,248,230,.35)'], [1, 'rgba(255,245,224,0)']
   ]);
   return { c: c, w: w, h: h, sx: sx, sy: sy };
 }
@@ -206,29 +216,24 @@ function attach(ctx) {
 
   var hud = document.createElement('div'); hud.className = 'nbtw-hud';
   hud.innerHTML = '<span class="nbtw-wc"></span>' +
-    '<button type="button" class="nbtw-full" title="Fill the window" aria-label="Fill the window" aria-pressed="false">' +
+    '<button type="button" class="nbtw-full" data-no-hoverfx aria-label="Fill browser window" aria-pressed="false">' +
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg></button>' +
-    '<button type="button" class="nbtw-exit" title="Standard view (Esc)" aria-label="Standard view">' +
+    '<button type="button" class="nbtw-exit" data-no-hoverfx aria-label="Standard view">' +
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M12 9h6M12 13h6"/></svg></button>';
   area.appendChild(hud);
   S.wc = hud.querySelector('.nbtw-wc');
   hud.querySelector('.nbtw-exit').addEventListener('click', function () { set(ctx.app, false); });
   S.full = hud.querySelector('.nbtw-full');
   function fullState() {
-    var full = document.fullscreenElement === S.area || S.area.classList.contains('nbtw-window');
+    var full = S.area.classList.contains('nbtw-window');
     S.full.setAttribute('aria-pressed', String(full));
-    S.full.setAttribute('aria-label', full ? 'Return to window' : 'Fill the window');
-    S.full.title = full ? 'Return to window' : 'Fill the window';
+    S.full.setAttribute('aria-label', full ? 'Restore editor size' : 'Fill browser window');
     if (S.on) requestAnimationFrame(function () { layout(S); track(S, false); });
   }
   S.full.addEventListener('click', function () {
-    if (document.fullscreenElement === S.area) document.exitFullscreen();
-    else if (S.area.classList.contains('nbtw-window')) S.area.classList.remove('nbtw-window');
-    else if (S.area.requestFullscreen) S.area.requestFullscreen().catch(function () { S.area.classList.add('nbtw-window'); fullState(); });
-    else { S.area.classList.add('nbtw-window'); fullState(); }
+    S.area.classList.toggle('nbtw-window');
     fullState();
   });
-  document.addEventListener('fullscreenchange', fullState);
   hud.addEventListener('mousedown', function (e) { e.preventDefault(); });
 
   // Events. Each only schedules work; nothing here writes to the DOM.
@@ -265,7 +270,6 @@ function apply(S, on, quiet) {
   S.on = on;
   S.area.classList.toggle('nbtw-on', on);
   if (!on) {
-    if (document.fullscreenElement === S.area) document.exitFullscreen();
     S.area.classList.remove('nbtw-window');
     if (S.full) fullState();
     cancelAnimationFrame(S.raf); S.raf = 0;
