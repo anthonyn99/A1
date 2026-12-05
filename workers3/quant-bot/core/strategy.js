@@ -160,6 +160,7 @@ export const BOT_MAX_SYMBOLS = 40, BOT_MAX_POSITIONS = 6, BOT_RISK_BAND = { min:
  *  strategist's cache always holds. The stored spec keeps the symbols it was gated on; the bot, the gate and the
  *  decision check swap them for this list when they read it. No watchlist known → the spec's own symbols. */
 export const FOLLOW_EXTRA = ['SPY', 'QQQ'];
+/** The spec with its universe swapped for the watchlist plus FOLLOW_EXTRA (at most BOT_MAX_SYMBOLS). */
 export function followWatchlist(spec, watchlist) {
   const wl = (Array.isArray(watchlist) ? watchlist : []).map((s) => String(s).trim().toUpperCase()).filter((s) => SYM_RE.test(s) && !s.startsWith('^'));
   if (!wl.length || !spec || typeof spec.universe !== 'object' || !spec.universe) return spec;
