@@ -101,6 +101,7 @@ Notebook/
   core/plans.js       Plans: the engine (window.PlansCore = Notebook.plans) and its two-sided store
   core/docx.js        the DOCX editor; per-app config through Notebook.registerDocx
   core/mobile.js      phones and tablets: the list/editor screens, the editor bar, the docked ribbon
+  core/typewriter.js  Typewriter mode: Tony's Page only (paper, rule, carriage, lamp light, fresh ink)
   apps/myjournal.*    MyJournal (written for key tj)
   apps/brainstorm.*   Brainstorm Journal (key bj)
 tni.js                the suite's icon set (root; index loads it, Notebook loads it when a host has none)
@@ -134,6 +135,33 @@ Mind Map, Notes, Cornell) becomes a page the first time an app meets it,
 - The converted entry is saved as a normal edit (a new revision).
 - `tests/live/notebook-pageonly.live.js` proves it on both sides, with the real
   drawing engines.
+
+## Typewriter mode
+
+Since 2026-12-04 (Tony, from a reel of a writing app's typewriter mode). A
+second way to write in a Page, on **Tony's side only** (every app registered
+with `side: 'tony'`: MyJournal and every Tony instance) and only in the Page
+editor, not Journal Entries. Veda's side has no switch and looks the same as before.
+
+- **Switch:** View ▸ Writing ▸ Standard / Typewriter, or the typewriter
+  button in the ribbon. **Standard view** (top right) or Esc goes back. The
+  choice is kept per app (`docx_tw_<app>` in localStorage). Turning it on puts
+  the page in edit mode and the caret at the last line, unless a place in the
+  text was already chosen.
+- **The look:** the ribbon and rulers hide. The page is cool grey paper with a
+  dark rod across it (the paper bail). The line being typed sits on the rod
+  and the paper feeds up as lines are added. A T type bar marks the caret, a
+  white carriage pill with three dots rides the rod under it, and a warm cone
+  of lamp light rises from the pill and follows it, leaning toward the middle.
+  Each character strikes in dark ink and settles to grey over about 2 s. Text
+  is Courier Prime. Word count is at the top right. There are no sounds.
+- **Typing cost:** the page's markup is never touched. Light, rod, pill, T and
+  the fresh ink are drawn on two canvases. Styles are written only when the
+  mode switches or the box resizes. The animation loop stops when nothing moves.
+  Saving, undo and AI tools see the same page as in the standard editor.
+- docx.js calls `Notebook.typewriter.attach(ctx)` for each editor and
+  `onLoad(ctx)` when a page loads. `window._docxCtxs` lets the module attach to
+  editors built before it loaded.
 
 ## Phones and tablets
 
