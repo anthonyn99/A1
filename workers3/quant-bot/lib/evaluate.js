@@ -8,6 +8,8 @@ import { evalRule, series } from '../core/strategy-rules.js';
 import { isFresh, withVolume } from './market.js';
 
 const SHARD = 10;
+/** How far past the signal close a daily entry's limit may fill (1%: matches the backtest's next-open fill on most gaps). */
+export const DAILY_BAND = 0.01;
 const r2 = (value) => Math.round(value * 100) / 100;
 const leaves = (block) => (block?.all || block?.any) ? [...(block.all || []), ...(block.any || [])].flatMap(leaves) : block ? [block] : [];
 
@@ -64,7 +66,12 @@ export function candidate(row, sym, data, { now, session }) {
   const stopX = exits.find(isStop), targetX = exits.find(isTarget);
   const plan = entryPrices(context, context.bars.length - 1, spec.side, { stopX, targetX });
   if (!(plan.stop > 0)) return { skip: 'The rule fired, but the stop price is unavailable', barTime: bar.t };
-  const stop = r2(plan.stop), target = plan.target == null ? null : r2(plan.target), price = r2(plan.price);
+  const stop = r2(plan.stop), target = plan.target == null ? null : r2(plan.target);
+  // Tony 2026-12-04: the backtest fills a daily signal at the next OPEN, but a limit at the signal close never fills on a
+  // gap up (NET). A daily entry's limit sits DAILY_BAND past the close; size and R read this price, so the risk stays
+  // inside the budget at the worst fill. Not when the band would reach a target.
+  const sgn = spec.side === 'short' ? -1 : 1, banded = r2(plan.price * (1 + sgn * (tf === '1d' ? DAILY_BAND : 0)));
+  const price = target != null && sgn * (target - banded) < 0.01 ? r2(plan.price) : banded;
   const why = explain(context, spec, bar, session) + ', stop $' + stop.toFixed(2) +
     (target == null ? '' : ', target $' + target.toFixed(2)) + '.';
   return { symbol: sym, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style: spec.horizon,
