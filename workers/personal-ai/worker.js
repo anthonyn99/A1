@@ -4856,6 +4856,7 @@ async function handleIgPosts(body, env) {
 // a fresh signed-in video link and the FULL caption (a reel's rules are often
 // written there). One Firestore read; Instagram is asked only for new posts, so a
 // morning with nothing new costs one read. No browser, no Everwell page.
+// {peek: true}: the pending codes alone ({ codes }), with no Instagram call at all.
 const CONTENT_NEW_MAX = 12;
 export function contentPending(list, match, skip) {
   const re = new RegExp(String(match || 'strat').replace(/[^\w ]/g, '').trim() || 'strat', 'i');
@@ -4883,6 +4884,8 @@ async function handleContentNew(req, body, env) {
   if (!r.ok) return json({ ok: false, error: 'content-read ' + r.status }, 502);
   const doc = await r.json();
   const { cols, pending } = contentPending(fsDecode(doc.fields?.items), body?.match, skip);
+  // peek: the pending codes only, no Instagram call (the PC keeps what it already looked up, so a retry never asks again).
+  if (body?.peek === true) return json({ ok: true, collections: cols, codes: pending.map((x) => x.c), pending: pending.length });
   const want = pending.slice(0, limit), posts = [], out = [], miss = [];
   if (want.length) {
     let s = null; try { s = env.TOKEN_CACHE ? await env.TOKEN_CACHE.get(IG_SESS_KEY, 'json') : null; } catch (e) {}
