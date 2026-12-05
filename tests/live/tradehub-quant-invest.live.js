@@ -98,7 +98,7 @@ const DOSSIER = {
   await until(`document.querySelector('[data-sc-lane="go"]')`, 8000);
   ok('the board shows day and swing setups only: the invest signal is not on a lane', !(await js(`return !!document.querySelector('[data-sc-sig="sinv0001"]');`)));
   await js(`window.__long=[]; document.querySelector('[data-sc-horizon="invest"]').click(); return 1;`);
-  ok('Invest: three cards on the fluid grid (Market stage, Accumulate, Ideas)', await until(`document.querySelector('[data-invest]') && ['stage','plan','ideas'].every(function(id){return !!document.querySelector('.lay-card[data-card="'+id+'"]');})`, 8000));
+  ok('Invest: three sections of the static page (2026-12-04) (Market stage, Accumulate, Ideas)', await until(`document.querySelector('[data-invest]') && ['stage','plan','ideas'].every(function(id){return !!document.querySelector('.sp-card[data-card="'+id+'"]');})`, 8000));
   ok('...the direction and setup filters step aside', !(await js(`return !!document.querySelector('[data-sc-dir]') || !!document.querySelector('[data-sc-setup]');`)));
   ok('the ideas are read once (GET /ideas)', await until(`document.querySelector('[data-iv-idea]')`, 8000) && asked('/ideas', 'GET') === 1);
   await shot('invest-1280');
