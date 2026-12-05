@@ -1,7 +1,7 @@
 /* Notebook — Typewriter mode (Tony's side of the Page editor).
 
    A second way to write in a Page, switched from the View menu or the ribbon's
-   typewriter button. The page becomes a sheet of cool grey paper with a dark
+   typewriter button. The page becomes a sheet of warm paper with a dark
    rule across it (the paper bail). The line being typed always sits on that
    rule, and the paper feeds up as lines are added. A small T type bar stands at
    the caret, a white carriage pill rides along the rule under it, and a warm
@@ -29,9 +29,9 @@ if (window.Notebook.typewriter) return;
 
 var FONT_URL = 'https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&display=swap';
 var FONT = "'Courier Prime', 'Courier New', Courier, monospace";
-var INK = '#55585e';        // settled ink
-var FRESH = '#18191c';      // a character the moment it strikes
-var INK_LIFE = 2300;        // ms for fresh ink to settle
+var INK = '#51483f';        // settled ink
+var FRESH = '#241d18';      // a character the moment it strikes
+var INK_LIFE = 850;         // ms for fresh ink to settle
 var STRIKE = 80;            // ms for the strike itself
 
 var APPS = window.Notebook.docxApps;
@@ -68,7 +68,7 @@ function injectCss(ctx) {
   var E = W + ' #' + ctx.edEl.id;
   var css = [
     A + ' { position: relative; isolation: isolate; overflow: hidden;',
-    '  background: radial-gradient(125% 90% at 50% 78%, #e3e5e9 0%, #d9dce1 48%, #c9ccd3 100%) !important; }',
+    '  background: #ae9b87 !important; }',
     // Faint paper tooth.
     A + '::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .05;',
     "  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\"); }",
@@ -100,16 +100,19 @@ function injectCss(ctx) {
     E + ':empty::before { content: "Begin typing." !important; color: rgba(85,88,94,.45) !important; font-family: ' + FONT + ' !important; }',
     '#' + ctx.area + ' .nbtw-cv { position: absolute; pointer-events: none; display: none; }',
     A + ' .nbtw-cv { display: block; }',
-    A + ' .nbtw-cv.nbtw-back { z-index: 0; }',
+    A + ' .nbtw-cv.nbtw-back { z-index: 0; mix-blend-mode: screen; }',
     A + ' .nbtw-cv.nbtw-front { z-index: 2; }',
     '#' + ctx.area + ' .nbtw-hud { display: none; }',
-    A + ' .nbtw-hud { display: flex; position: absolute; top: 14px; right: 18px; z-index: 3; align-items: center; gap: 12px;',
-    "  font: 500 11.5px/1 'Courier Prime', 'Courier New', monospace; letter-spacing: .04em; color: rgba(60,62,68,.62); user-select: none; }",
-    A + ' .nbtw-exit { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px;',
-    '  background: rgba(255,255,255,.35); border: 1px solid rgba(60,62,68,.22); color: rgba(45,47,52,.78); cursor: pointer;',
+    A + ' .nbtw-hud { display: flex; position: absolute; top: 14px; right: 18px; z-index: 3; align-items: center; gap: 8px;',
+    "  font: 500 11.5px/1 'Courier Prime', 'Courier New', monospace; letter-spacing: .04em; color: #43382f; user-select: none; }",
+    A + ' .nbtw-wc { margin-right: 4px; }',
+    A + ' .nbtw-exit, ' + A + ' .nbtw-full { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border-radius: 8px;',
+    '  background: rgba(255,245,224,.24); border: 1px solid rgba(62,48,34,.38); color: #40342a; cursor: pointer;',
     "  font: 500 11.5px/1 'Courier Prime', 'Courier New', monospace; letter-spacing: .04em; }",
-    A + ' .nbtw-exit:hover { background: rgba(255,255,255,.7); border-color: rgba(60,62,68,.4); color: #2a2b2e; }',
-    A + ' .nbtw-exit svg { width: 13px; height: 13px; }'
+    A + ' .nbtw-exit:hover, ' + A + ' .nbtw-full:hover { background: rgba(255,245,224,.46); border-color: #46392b; }',
+    A + ' .nbtw-exit svg, ' + A + ' .nbtw-full svg { width: 17px; height: 17px; }',
+    A + ':fullscreen { width: 100vw !important; height: 100vh !important; }',
+    A + ':fullscreen ' + '#' + ctx.wrapEl.id + ' { height: 100% !important; max-height: none !important; }'
   ].join('\n');
   var st = document.createElement('style');
   st.id = id; st.textContent = css;
