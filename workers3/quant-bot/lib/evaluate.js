@@ -1,5 +1,5 @@
 import { nyClock } from '../core/clock.js';
-import { DAY_SETUPS } from '../core/detect-day.js';
+import { RULE_DAY_SETUPS as DAY_SETUPS } from '../core/detect-day.js';
 import { evalLast, warmupOf } from '../core/live-eval.js';
 import { entryPrices } from '../core/pilot.js';
 import { checkEntry, flattenDue, riskPct, size, LIMITS } from '../core/risk-book.js';
