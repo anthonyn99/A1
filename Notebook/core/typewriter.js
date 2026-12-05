@@ -98,10 +98,10 @@ function injectCss(ctx) {
     E + ' img { border-radius: 2px; }',
     E + ' ::selection, ' + E + '::selection { background: rgba(240,196,120,.42) !important; color: #2a2b2e !important; }',
     E + ':empty::before { content: "Begin typing." !important; color: rgba(85,88,94,.45) !important; font-family: ' + FONT + ' !important; }',
-    A + ' .nbtw-cv { position: absolute; pointer-events: none; display: none; }',
+    '#' + ctx.area + ' .nbtw-cv { position: absolute; pointer-events: none; display: none; }',
+    A + ' .nbtw-cv { display: block; }',
     A + ' .nbtw-cv.nbtw-back { z-index: 0; }',
     A + ' .nbtw-cv.nbtw-front { z-index: 2; }',
-    A + ' .nbtw-cv { display: block; }',
     '#' + ctx.area + ' .nbtw-hud { display: none; }',
     A + ' .nbtw-hud { display: flex; position: absolute; top: 14px; right: 18px; z-index: 3; align-items: center; gap: 12px;',
     "  font: 500 11.5px/1 'Courier Prime', 'Courier New', monospace; letter-spacing: .04em; color: rgba(60,62,68,.62); user-select: none; }",
@@ -429,10 +429,8 @@ function draw(S, now) {
     var sp = b.createRadialGradient(px + fs * 0.35, rule + 4, 0, px + fs * 0.35, rule + 4, 120);
     sp.addColorStop(0, 'rgba(255,249,232,.6)');
     sp.addColorStop(1, 'rgba(255,246,226,0)');
-    b.save(); b.translate(0, 0); b.scale(1, 1);
     b.fillStyle = sp;
     b.beginPath(); b.ellipse(px + fs * 0.35, rule + 4, 130, 46, 0, 0, 2 * Math.PI); b.fill();
-    b.restore();
   }
 
   // Front: fresh ink, the rule, the type bar, the carriage.
