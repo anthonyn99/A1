@@ -111,8 +111,9 @@ function injectCss(ctx) {
     "  font: 500 11.5px/1 'Courier Prime', 'Courier New', monospace; letter-spacing: .04em; }",
     A + ' .nbtw-exit:hover, ' + A + ' .nbtw-full:hover { background: rgba(255,245,224,.46); border-color: #46392b; }',
     A + ' .nbtw-exit svg, ' + A + ' .nbtw-full svg { width: 17px; height: 17px; }',
-    A + ':fullscreen { width: 100vw !important; height: 100vh !important; }',
-    A + ':fullscreen ' + '#' + ctx.wrapEl.id + ' { height: 100% !important; max-height: none !important; }'
+    A + ':fullscreen, ' + A + '.nbtw-window { width: 100vw !important; height: 100vh !important; max-height: none !important; }',
+    A + '.nbtw-window { position: fixed !important; inset: 0 !important; z-index: 2147483646 !important; }',
+    A + ':fullscreen ' + '#' + ctx.wrapEl.id + ', ' + A + '.nbtw-window ' + '#' + ctx.wrapEl.id + ' { height: 100% !important; max-height: none !important; }'
   ].join('\n');
   var st = document.createElement('style');
   st.id = id; st.textContent = css;
@@ -121,12 +122,12 @@ function injectCss(ctx) {
 
 /* ── A soft lamp sprite, drawn once per size and moved with the carriage. ── */
 function buildGlow(L, dpr) {
-  var w = Math.ceil(L * 1.25), h = Math.ceil(L + 80);
+  var w = Math.ceil(L * 1.8), h = Math.ceil(L * 1.5);
   var c = document.createElement('canvas');
   c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
   var g = c.getContext('2d');
   g.scale(dpr, dpr);
-  var sx = w / 2, sy = L;
+  var sx = w / 2, sy = L * 1.15;
   function pool(x, y, rx, ry, stops) {
     g.save(); g.translate(x, y); g.scale(rx, ry);
     var gradient = g.createRadialGradient(0, 0, 0, 0, 0, 1);
@@ -136,14 +137,14 @@ function buildGlow(L, dpr) {
   }
   // A broad amber wash makes the surrounding paper visibly darker than the lit page.
   pool(sx, sy - L * 0.49, L * 0.6, L * 0.58, [
-    [0, 'rgba(255,221,157,.62)'], [.52, 'rgba(255,214,145,.32)'], [1, 'rgba(255,207,137,0)']
+    [0, 'rgba(255,221,157,.46)'], [.52, 'rgba(255,214,145,.23)'], [1, 'rgba(255,207,137,0)']
   ]);
   // The smaller pool lights the typed line and the paper directly above it.
   pool(sx, sy - L * 0.17, L * 0.31, L * 0.34, [
-    [0, 'rgba(255,246,218,.95)'], [.4, 'rgba(255,232,180,.6)'], [1, 'rgba(255,217,151,0)']
+    [0, 'rgba(255,246,218,.78)'], [.4, 'rgba(255,232,180,.44)'], [1, 'rgba(255,217,151,0)']
   ]);
-  pool(sx, sy, 94, 62, [
-    [0, 'rgba(255,251,232,1)'], [.45, 'rgba(255,241,204,.64)'], [1, 'rgba(255,225,169,0)']
+  pool(sx, sy, 78, 36, [
+    [0, 'rgba(255,251,232,.85)'], [.45, 'rgba(255,241,204,.45)'], [1, 'rgba(255,225,169,0)']
   ]);
   return { c: c, w: w, h: h, sx: sx, sy: sy };
 }
@@ -212,17 +213,21 @@ function attach(ctx) {
   S.wc = hud.querySelector('.nbtw-wc');
   hud.querySelector('.nbtw-exit').addEventListener('click', function () { set(ctx.app, false); });
   S.full = hud.querySelector('.nbtw-full');
-  S.full.addEventListener('click', function () {
-    if (document.fullscreenElement === S.area) document.exitFullscreen();
-    else if (S.area.requestFullscreen) S.area.requestFullscreen().catch(function () {});
-  });
-  document.addEventListener('fullscreenchange', function () {
-    var full = document.fullscreenElement === S.area;
+  function fullState() {
+    var full = document.fullscreenElement === S.area || S.area.classList.contains('nbtw-window');
     S.full.setAttribute('aria-pressed', String(full));
     S.full.setAttribute('aria-label', full ? 'Return to window' : 'Fill the window');
     S.full.title = full ? 'Return to window' : 'Fill the window';
     if (S.on) requestAnimationFrame(function () { layout(S); track(S, false); });
+  }
+  S.full.addEventListener('click', function () {
+    if (document.fullscreenElement === S.area) document.exitFullscreen();
+    else if (S.area.classList.contains('nbtw-window')) S.area.classList.remove('nbtw-window');
+    else if (S.area.requestFullscreen) S.area.requestFullscreen().catch(function () { S.area.classList.add('nbtw-window'); fullState(); });
+    else { S.area.classList.add('nbtw-window'); fullState(); }
+    fullState();
   });
+  document.addEventListener('fullscreenchange', fullState);
   hud.addEventListener('mousedown', function (e) { e.preventDefault(); });
 
   // Events. Each only schedules work; nothing here writes to the DOM.
@@ -260,6 +265,8 @@ function apply(S, on, quiet) {
   S.area.classList.toggle('nbtw-on', on);
   if (!on) {
     if (document.fullscreenElement === S.area) document.exitFullscreen();
+    S.area.classList.remove('nbtw-window');
+    if (S.full) fullState();
     cancelAnimationFrame(S.raf); S.raf = 0;
     S.ghosts = []; S.feed = null;
     S.wrap.style.removeProperty('--nbtw-rule');
@@ -433,10 +440,10 @@ function draw(S, now) {
     b.restore();
     // The light that spills under the rule.
     var sp = b.createRadialGradient(px + fs * 0.35, rule + 4, 0, px + fs * 0.35, rule + 4, 120);
-    sp.addColorStop(0, 'rgba(255,249,232,.6)');
+    sp.addColorStop(0, 'rgba(255,249,232,.28)');
     sp.addColorStop(1, 'rgba(255,246,226,0)');
     b.fillStyle = sp;
-    b.beginPath(); b.ellipse(px + fs * 0.35, rule + 4, 130, 46, 0, 0, 2 * Math.PI); b.fill();
+    b.beginPath(); b.ellipse(px + fs * 0.35, rule + 4, 82, 24, 0, 0, 2 * Math.PI); b.fill();
   }
 
   // Front: fresh ink, the rule, the type bar, the carriage.
