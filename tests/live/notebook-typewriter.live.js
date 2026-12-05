@@ -35,7 +35,7 @@ async function main() {
     })());`);
     const b = JSON.parse(box);
     ok('Tony’s Typewriter mode opens in edit mode', b.on && b.editor === 'true', box);
-    ok('slightly deeper warm paper and low rule', b.background === 'rgb(209, 203, 196)' && b.ratio > .76, box);
+    ok('slightly deeper warm paper and low rule', b.background === 'rgb(203, 197, 190)' && b.ratio > .76, box);
     ok('lamp has visible warm colour on the paper', b.light[3] > 10 && b.light[0] > b.light[2], box);
     const falloff = JSON.parse(await js(`return JSON.stringify((() => {
       const s=window._docxCtxs.find(c => c.app==='nb')._tw, g=s.back.getContext('2d');
@@ -118,6 +118,32 @@ async function main() {
     await c.send('Input.dispatchKeyEvent', { type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 });
     ok('Escape restores size and keeps Typewriter mode', await js("!document.querySelector('.nbtw-on.nbtw-window') && window.Notebook.typewriter.isOn('nb')"));
     ok('edit control hides outside full-window mode', await js("getComputedStyle(document.querySelector('.nbtw-edit')).display === 'none'"));
+    await js(`const ed=document.getElementById('nb-page-editor');
+      ed.innerHTML='<p>Another page.</p>'; window._docxOnLoad(ed.id,'another-page'); 1`);
+    await sleep(350);
+    await js(`const ed=document.getElementById('nb-page-editor');
+      ed.innerHTML='<p>Returning to this page restores the typing position.</p>';
+      window._docxOnLoad(ed.id,'daily-reminder'); 1`);
+    await sleep(450);
+    const reopened = JSON.parse(await js(`return JSON.stringify((() => {
+      const s=window._docxCtxs.find(c=>c.app==='nb')._tw, sel=getSelection();
+      return {selected:s.ed.contains(sel.focusNode),focused:document.activeElement===s.ed,
+        bottom:s.caret?.bottom,rule:s.rule,x:s.caret?.x,pill:s.px};
+    })());`));
+    ok('reopening an entry restores its cursor and feeds the line to the rule',
+      reopened.selected && reopened.focused && Math.abs(reopened.bottom-(reopened.rule-20))<4 && Math.abs(reopened.x-reopened.pill)<2,
+      JSON.stringify(reopened));
+    await c.send('Input.dispatchKeyEvent', { type:'keyDown', key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
+    await c.send('Input.dispatchKeyEvent', { type:'keyUp', key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
+    await sleep(450);
+    const entered = JSON.parse(await js(`return JSON.stringify((() => {
+      const s=window._docxCtxs.find(c=>c.app==='nb')._tw;
+      return {bottom:s.caret?.bottom,rule:s.rule,x:s.caret?.x,pill:s.px,
+        last:s.ed.lastElementChild?.outerHTML};
+    })());`));
+    ok('Enter puts the next empty line above the rule with its cursor aligned',
+      Math.abs(entered.bottom-(entered.rule-20))<4 && Math.abs(entered.x-entered.pill)<2 && entered.last?.includes('br'),
+      JSON.stringify(entered));
     await sleep(200);
     await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
     await sleep(500);
