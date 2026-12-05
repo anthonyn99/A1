@@ -28,7 +28,7 @@ async function main() {
     await sleep(500);
     const box = await js(`return JSON.stringify((() => {
       const s = window._docxCtxs.find(c => c.app === 'nb')._tw;
-      const cv = s.back, p = cv.getContext('2d').getImageData(Math.round(s.W / 2), Math.round(s.rule - 50), 1, 1).data;
+      const cv = s.back, p = cv.getContext('2d').getImageData(Math.round(s.px), Math.round(s.rule - 120), 1, 1).data;
       return {on:s.on, ratio:s.rule/s.H, background:getComputedStyle(s.area).backgroundColor,
         light:[...p], buttons:[...s.area.querySelectorAll('.nbtw-hud button')].map(b => ({label:b.getAttribute('aria-label'), text:b.textContent.trim()})),
         editor:s.ed.getAttribute('contenteditable')};
@@ -54,6 +54,7 @@ async function main() {
     await c.send('Input.dispatchMouseEvent', { type:'mouseReleased', x:rect.x, y:rect.y, button:'left', clickCount:1 });
     await sleep(500);
     ok('expand fills only the browser tab', await js("!document.fullscreenElement && document.querySelector('.nbtw-on.nbtw-window')?.getBoundingClientRect().width >= innerWidth"));
+    ok('hover has no host accent ring', await js("!document.querySelector('.nbtw-full').classList.contains('hoverfx-ol') && !document.querySelector('.nbtw-full').style.outline"));
     await js("document.querySelector('.nbtw-full').click(); 1");
     await sleep(200);
     await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
