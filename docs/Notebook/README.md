@@ -144,16 +144,18 @@ with `side: 'tony'`: MyJournal and every Tony instance) and only in the Page
 editor, not Journal Entries. Veda's side has no switch and looks the same as before.
 
 - **Switch:** View ▸ Writing ▸ Standard / Typewriter, or the typewriter
-  button in the ribbon. **Standard view** (top right) or Esc goes back. The
+  button in the ribbon. The icon at top right or Esc goes back; the adjacent
+  expand icon fills the screen and can restore the editor to its former size. The
   choice is kept per app (`docx_tw_<app>` in localStorage). Turning it on puts
   the page in edit mode and the caret at the last line, unless a place in the
   text was already chosen.
-- **The look:** the ribbon and rulers hide. The page is cool grey paper with a
-  dark rod across it (the paper bail). The line being typed sits on the rod
+- **The look:** the ribbon and rulers hide. The page is dim, warm paper with a
+  smooth amber lamp pool that visibly lights the writing area. A dark rod sits
+  low across it (the paper bail). The line being typed sits on the rod
   and the paper feeds up as lines are added. A T type bar marks the caret, a
   white carriage pill with three dots rides the rod under it, and a warm cone
   of lamp light rises from the pill and follows it, leaning toward the middle.
-  Each character strikes in dark ink and settles to grey over about 2 s. Text
+  Each character strikes in dark ink and settles to warm brown in under a second. Text
   is Courier Prime. Word count is at the top right. There are no sounds.
 - **Typing cost:** the page's markup is never touched. Light, rod, pill, T and
   the fresh ink are drawn on two canvases. Styles are written only when the
