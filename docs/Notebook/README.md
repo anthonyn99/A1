@@ -151,9 +151,10 @@ editor, not Journal Entries. Veda's side has no switch and looks the same as bef
   buttons hide until the window size is restored. The
   choice is kept per app (`docx_tw_<app>` in localStorage). Turning it on puts
   the page in edit mode and the caret at the last line, unless a place in the
-  text was already chosen.
+  text was already chosen. Reopening a Page restores a live caret at its last
+  line and feeds that line above the rod.
 - **The look:** the ribbon and rulers hide. The page is neutral warm off-white paper with a
-  wide warm-white lamp beam with a soft gold tint, shining upward from the carriage and fading in a curved arc.
+  wide cream-yellow lamp beam with a soft gold tint, shining upward from the carriage and fading in a curved arc.
   A dark rod sits low across it (the paper bail). The line being typed sits just above the rod
   and the paper feeds up as lines are added. A T type bar starts under the text
   and connects to a porcelain carriage pill with three dots on the rod. Text
