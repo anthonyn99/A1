@@ -3,7 +3,11 @@ import { nyClock } from '../core/clock.js';
 import { json } from './lab.js';
 import { LIFE_DEFAULTS, lifeSettings, patchLife } from './life-rules.js';
 
-const MODELS = new Set(['haiku', 'sonnet', 'opus', 'fable'].map((model) => 'claude_code/' + model));
+const FAMILIES = ['haiku', 'sonnet', 'opus', 'fable'];
+const MODELS = new Set(FAMILIES.map((model) => 'claude_code/' + model));
+// The Claude Free fallback's picks (Tony 2026-12-05): a family claude.ai's own model menu is set to (ORCA's
+// orca.web_model). Whether the Free plan offers it is ORCA's to say at run time; the strategist then asks on the default.
+const FREE_MODELS = new Set(FAMILIES);
 // 'shadow' was retired 2026-12-03 (Tony): a stored shadow mode reads as off, so nothing starts ordering by itself.
 const MODES = ['off', 'paper'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -12,7 +16,7 @@ export const DEFAULTS = {
   mode: 'off',
   paused: false,
   limits: LIMITS,
-  strategist: { premarket: 'claude_code/opus', postclose: 'claude_code/sonnet', instructions: '' },
+  strategist: { premarket: 'claude_code/opus', postclose: 'claude_code/sonnet', free_premarket: 'sonnet', free_postclose: 'sonnet', instructions: '' },
   lifecycle: LIFE_DEFAULTS,
 };
 const error = (message, status = 400) => json({ ok: false, error: message }, status);
@@ -23,7 +27,7 @@ export async function readSettings(db) {
   if (!row) return { version: 0, at: null, author: null, reason: null, settings: DEFAULTS };
   const body = JSON.parse(row.body);
   const mode = MODES.includes(body.mode) ? body.mode : 'off';
-  return { version: row.version, at: row.at, author: row.author, reason: row.reason, settings: { ...DEFAULTS, ...body, mode, lifecycle: lifeSettings(body.lifecycle) } };
+  return { version: row.version, at: row.at, author: row.author, reason: row.reason, settings: { ...DEFAULTS, ...body, mode, strategist: { ...DEFAULTS.strategist, ...(object(body.strategist) ? body.strategist : {}) }, lifecycle: lifeSettings(body.lifecycle) } };
 }
 
 export async function getSettings({ DB }, url) {
@@ -58,9 +62,11 @@ function updatedSettings(current, patch) {
   if ('strategist' in patch) {
     if (!object(patch.strategist) || Object.keys(patch.strategist).some((key) => !Object.hasOwn(DEFAULTS.strategist, key))) throw new Error('unknown strategist setting');
     next.strategist = { ...current.strategist, ...patch.strategist };
+    next.strategist = { ...DEFAULTS.strategist, ...next.strategist };
     if (!MODELS.has(next.strategist.premarket) || !MODELS.has(next.strategist.postclose) ||
+        !FREE_MODELS.has(next.strategist.free_premarket) || !FREE_MODELS.has(next.strategist.free_postclose) ||
         typeof next.strategist.instructions !== 'string' || next.strategist.instructions.length > 4000) {
-      throw new Error('choose a Claude Code model and use up to 4,000 characters of instructions');
+      throw new Error('choose a Claude Code model, a Claude Free model, and use up to 4,000 characters of instructions');
     }
   }
   return next;
