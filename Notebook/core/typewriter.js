@@ -144,10 +144,10 @@ function buildGlow(L, dpr) {
   g.save();
   g.filter = 'blur(32px)';
   var beam = g.createLinearGradient(0, sy - L, 0, sy);
-  beam.addColorStop(0, 'rgba(255,248,232,0)');
-  beam.addColorStop(.32, 'rgba(255,251,242,.32)');
-  beam.addColorStop(.72, 'rgba(255,250,237,.66)');
-  beam.addColorStop(1, 'rgba(255,253,245,.8)');
+  beam.addColorStop(0, 'rgba(250,206,130,0)');
+  beam.addColorStop(.32, 'rgba(249,204,126,.3)');
+  beam.addColorStop(.72, 'rgba(251,206,126,.62)');
+  beam.addColorStop(1, 'rgba(255,225,170,.76)');
   g.fillStyle = beam;
   g.beginPath();
   g.moveTo(sx - 20, sy);
@@ -159,9 +159,9 @@ function buildGlow(L, dpr) {
   g.save();
   g.filter = 'blur(18px)';
   var coreBeam = g.createLinearGradient(0, sy - L * .84, 0, sy);
-  coreBeam.addColorStop(0, 'rgba(255,253,247,0)');
-  coreBeam.addColorStop(.38, 'rgba(255,253,247,.52)');
-  coreBeam.addColorStop(1, 'rgba(255,254,249,.9)');
+  coreBeam.addColorStop(0, 'rgba(255,222,154,0)');
+  coreBeam.addColorStop(.38, 'rgba(255,220,150,.48)');
+  coreBeam.addColorStop(1, 'rgba(255,238,200,.84)');
   g.fillStyle = coreBeam;
   g.beginPath();
   g.moveTo(sx - 9, sy);
@@ -169,9 +169,18 @@ function buildGlow(L, dpr) {
   g.lineTo(sx + L * .23, sy - L * .84);
   g.lineTo(sx + 9, sy);
   g.closePath(); g.fill(); g.restore();
-  pool(sx, sy - L * .27, L * .22, L * .39, [
-    [0, 'rgba(255,252,243,.55)'], [.5, 'rgba(255,249,235,.26)'], [1, 'rgba(255,246,228,0)']
+  pool(sx, sy - L * .24, L * .22, L * .36, [
+    [0, 'rgba(255,225,165,.46)'], [.5, 'rgba(255,220,154,.23)'], [1, 'rgba(255,220,154,0)']
   ]);
+  // The falloff is radial, giving the light a soft arc before the top of the page.
+  g.globalCompositeOperation = 'destination-in';
+  var arc = g.createRadialGradient(sx, sy, 0, sx, sy, L * .9);
+  arc.addColorStop(0, 'rgba(0,0,0,1)');
+  arc.addColorStop(.55, 'rgba(0,0,0,.96)');
+  arc.addColorStop(.78, 'rgba(0,0,0,.45)');
+  arc.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = arc; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'source-over';
   return { c: c, w: w, h: h, sx: sx, sy: sy };
 }
 
@@ -338,7 +347,7 @@ function layout(S) {
       c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
       c.style.left = ox + 'px'; c.style.top = oy + 'px'; c.style.width = W + 'px'; c.style.height = H + 'px';
     });
-    S.glow = buildGlow(Math.round(Math.min(H * 1.25, 1200)), dpr);
+    S.glow = buildGlow(Math.round(Math.min(H * .7, 650)), dpr);
   }
   if (rule !== S.rule || sized) {
     S.rule = rule;
