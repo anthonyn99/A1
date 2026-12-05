@@ -35,9 +35,9 @@ async function main() {
     })());`);
     const b = JSON.parse(box);
     ok('Tony’s Typewriter mode opens in edit mode', b.on && b.editor === 'true', box);
-    ok('warm off-white paper and low rule', b.background === 'rgb(215, 208, 199)' && b.ratio > .76, box);
+    ok('warm paper and low rule', b.background === 'rgb(216, 204, 190)' && b.ratio > .76, box);
     ok('lamp has visible warm colour on the paper', b.light[3] > 10 && b.light[0] > b.light[2], box);
-    ok('two clean icon buttons', b.buttons.length === 2 && b.buttons.every(x => !x.text) && b.buttons[1].label === 'Standard view', box);
+    ok('clean icon controls', b.buttons.length === 3 && b.buttons.every(x => !x.text) && b.buttons[2].label === 'Standard view', box);
     const shot = shotPath('notebook-typewriter-desktop');
     fs.writeFileSync(shot, Buffer.from((await c.send('Page.captureScreenshot', { format:'png' })).result.data, 'base64'));
     console.log('  shot ' + shot);
@@ -54,8 +54,15 @@ async function main() {
     await c.send('Input.dispatchMouseEvent', { type:'mouseReleased', x:rect.x, y:rect.y, button:'left', clickCount:1 });
     await sleep(500);
     ok('expand fills only the browser tab', await js("!document.fullscreenElement && document.querySelector('.nbtw-on.nbtw-window')?.getBoundingClientRect().width >= innerWidth"));
+    ok('full-window edit control appears', await js("getComputedStyle(document.querySelector('.nbtw-edit')).display !== 'none'"));
+    await js("document.querySelector('.nbtw-edit').click(); 1");
+    ok('edit control switches to view', await js("document.getElementById('nb-page-editor').getAttribute('contenteditable') === 'false'"));
+    await js("document.querySelector('.nbtw-edit').click(); 1");
+    ok('edit control switches back to writing', await js("document.getElementById('nb-page-editor').getAttribute('contenteditable') === 'true'"));
     ok('hover has no host accent ring', await js("!document.querySelector('.nbtw-full').classList.contains('hoverfx-ol') && !document.querySelector('.nbtw-full').style.outline"));
-    await js("document.querySelector('.nbtw-full').click(); 1");
+    await c.send('Input.dispatchKeyEvent', { type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 });
+    await c.send('Input.dispatchKeyEvent', { type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 });
+    ok('Escape restores size and keeps Typewriter mode', await js("!document.querySelector('.nbtw-on.nbtw-window') && window.Notebook.typewriter.isOn('nb')"));
     await sleep(200);
     await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
     await sleep(500);
@@ -69,6 +76,7 @@ async function main() {
     await sleep(450);
     const bottom = JSON.parse(await js(`return JSON.stringify((() => { const s=window._docxCtxs.find(c => c.app==='nb')._tw; return {bottom:s.caret?.bottom,rule:s.rule,scroll:s.wrap.scrollTop,max:s.wrap.scrollHeight-s.wrap.clientHeight}; })());`));
     ok('last line can reach the rule without clipping', bottom.bottom < bottom.rule - 12 && bottom.bottom > bottom.rule - 35, JSON.stringify(bottom));
+    ok('below-rule preview remains visible but dim', await js("getComputedStyle(document.getElementById('nb-page-editor-wrap')).maskImage.includes('.48')"));
     await js("document.querySelector('.nbtw-exit').click(); 1");
     ok('standard icon restores the editor', await js("!window.Notebook.typewriter.isOn('nb')"));
   } finally { c.ws.close(); }
