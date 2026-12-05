@@ -144,6 +144,20 @@ async function main() {
     ok('Enter puts the next empty line above the rule with its cursor aligned',
       Math.abs(entered.bottom-(entered.rule-20))<4 && Math.abs(entered.x-entered.pill)<2 && entered.last?.includes('br'),
       JSON.stringify(entered));
+    for (let i=0; i<16; i++) {
+      await c.send('Input.dispatchKeyEvent', { type:'keyDown', key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
+      await c.send('Input.dispatchKeyEvent', { type:'keyUp', key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
+    }
+    await c.send('Input.insertText', { text:'Writing after the page feeds.' });
+    await sleep(550);
+    const fed = JSON.parse(await js(`return JSON.stringify((() => {
+      const s=window._docxCtxs.find(c=>c.app==='nb')._tw;
+      return {bottom:s.caret?.bottom,rule:s.rule,x:s.caret?.x,pill:s.px,
+        scroll:s.wrap.scrollTop,max:s.wrap.scrollHeight-s.wrap.clientHeight};
+    })());`));
+    ok('rapid Enter and typing keep the active line above the rule',
+      Math.abs(fed.bottom-(fed.rule-20))<4 && Math.abs(fed.x-fed.pill)<2 && fed.scroll>0,
+      JSON.stringify(fed));
     await sleep(200);
     await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
     await sleep(500);
