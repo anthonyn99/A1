@@ -146,6 +146,13 @@ async function route(req, env, url, ctx) {
   }
   // N8: Neo Cortex's alerts from quant-bot's outbox, authorised by the shared CORTEX_SECRET (quant-bot holds no Orca key).
   if (m === 'POST' && p === '/alerts/cortex') return cortexAlerts(env, req, Date.now());
+  // Neo Cortex trades Tony's CURRENT watchlist (2026-12-05): quant-bot reads it here every 30 minutes of a session.
+  if (m === 'GET' && p === '/cortex/watchlist') {
+    if (!env.CORTEX_SECRET) throw fail(503, 'CORTEX_SECRET is not set on quant-api');
+    if (!same(req.headers.get('x-cortex-secret') || '', env.CORTEX_SECRET)) throw fail(401, 'bad secret');
+    const wl = await readWatchlist(env);
+    return json({ ok: true, symbols: wl ? wl.symbols : null, at: wl ? wl.at : null });
+  }
   await auth(req, env);
   if (m === 'GET' && p === '/whoami') return json({ ok: true });
   if (m === 'GET' && p === '/usage') return usage(env);
