@@ -55,6 +55,9 @@ async function main() {
     await sleep(500);
     ok('expand fills only the browser tab', await js("!document.fullscreenElement && document.querySelector('.nbtw-on.nbtw-window')?.getBoundingClientRect().width >= innerWidth"));
     ok('full-window edit control appears', await js("getComputedStyle(document.querySelector('.nbtw-edit')).display !== 'none'"));
+    const windowShot = shotPath('notebook-typewriter-window');
+    fs.writeFileSync(windowShot, Buffer.from((await c.send('Page.captureScreenshot', { format:'png' })).result.data, 'base64'));
+    console.log('  shot ' + windowShot);
     await js("document.querySelector('.nbtw-edit').click(); 1");
     ok('edit control switches to view', await js("document.getElementById('nb-page-editor').getAttribute('contenteditable') === 'false'"));
     await js("document.querySelector('.nbtw-edit').click(); 1");
@@ -63,6 +66,7 @@ async function main() {
     await c.send('Input.dispatchKeyEvent', { type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 });
     await c.send('Input.dispatchKeyEvent', { type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 });
     ok('Escape restores size and keeps Typewriter mode', await js("!document.querySelector('.nbtw-on.nbtw-window') && window.Notebook.typewriter.isOn('nb')"));
+    ok('edit control hides outside full-window mode', await js("getComputedStyle(document.querySelector('.nbtw-edit')).display === 'none'"));
     await sleep(200);
     await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
     await sleep(500);
@@ -77,6 +81,9 @@ async function main() {
     const bottom = JSON.parse(await js(`return JSON.stringify((() => { const s=window._docxCtxs.find(c => c.app==='nb')._tw; return {bottom:s.caret?.bottom,rule:s.rule,scroll:s.wrap.scrollTop,max:s.wrap.scrollHeight-s.wrap.clientHeight}; })());`));
     ok('last line can reach the rule without clipping', bottom.bottom < bottom.rule - 12 && bottom.bottom > bottom.rule - 35, JSON.stringify(bottom));
     ok('below-rule preview remains visible but dim', await js("getComputedStyle(document.getElementById('nb-page-editor-wrap')).maskImage.includes('.48')"));
+    const previewShot = shotPath('notebook-typewriter-preview');
+    fs.writeFileSync(previewShot, Buffer.from((await c.send('Page.captureScreenshot', { format:'png' })).result.data, 'base64'));
+    console.log('  shot ' + previewShot);
     await js("document.querySelector('.nbtw-exit').click(); 1");
     ok('standard icon restores the editor', await js("!window.Notebook.typewriter.isOn('nb')"));
   } finally { c.ws.close(); }
