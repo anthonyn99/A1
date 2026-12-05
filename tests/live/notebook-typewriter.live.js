@@ -81,6 +81,10 @@ async function main() {
     const bottom = JSON.parse(await js(`return JSON.stringify((() => { const s=window._docxCtxs.find(c => c.app==='nb')._tw; return {bottom:s.caret?.bottom,rule:s.rule,scroll:s.wrap.scrollTop,max:s.wrap.scrollHeight-s.wrap.clientHeight}; })());`));
     ok('last line can reach the rule without clipping', bottom.bottom < bottom.rule - 12 && bottom.bottom > bottom.rule - 35, JSON.stringify(bottom));
     ok('below-rule preview remains visible but dim', await js("getComputedStyle(document.getElementById('nb-page-editor-wrap')).maskImage.includes('.48')"));
+    await js(`const middle = ed.querySelectorAll('p')[20].firstChild, pick = document.createRange();
+      pick.setStart(middle, middle.length); pick.collapse(true); sel.removeAllRanges(); sel.addRange(pick);
+      document.dispatchEvent(new Event('selectionchange')); 1`);
+    await sleep(450);
     const previewShot = shotPath('notebook-typewriter-preview');
     fs.writeFileSync(previewShot, Buffer.from((await c.send('Page.captureScreenshot', { format:'png' })).result.data, 'base64'));
     console.log('  shot ' + previewShot);
