@@ -75,7 +75,7 @@ function seed(id, verdict, o = {}) {
   ok('GO, WATCH and NO-GO lanes, each with its stored signal', (await laneIds('go')).includes('sgo00001') && (await laneIds('watch')).includes('swatch001') && (await laneIds('nogo')).includes('snogo0001'));
   ok('...a finished signal is not on the board', !(await laneIds('go')).includes('sold00001'));
   ok('each card: its plan as tiles (entry, stop, target 1 and 2 with their R, score, expiry), why, "not yet backtested"', await js(`var e=document.querySelector('[data-sc-sig="sgo00001"]'), t=e.textContent; return e.querySelectorAll('.sc-tile').length >= 7 && /Entry/.test(t) && /163[.]90 – 164[.]15/.test(t) && /Stop/.test(t) && /Target 1164[.]701[.]6 R/.test(t) && /Target 2165[.]303[.]0 R/.test(t) && /Score78 . 100/.test(t) && /Expires/.test(t) && /Volume 2[.]1/.test(t) && !!e.querySelector('[data-sc-nobt]');`));
-  ok('...the verdict lanes are coloured cards on the fluid grid', await js(`return ['go','watch','nogo'].every(function(id){return !!document.querySelector('.lay-card[data-card="'+id+'"]');});`));
+  ok('...the verdict lanes are coloured sections on the static board (no Add card)', await js(`return ['go','watch','nogo'].every(function(id){return !!document.querySelector('.sp-card[data-card="'+id+'"]');});`));
 
   console.log('\nFilters and views');
   await js(`document.querySelector('[data-sc-horizon="swing"]').click(); return 1;`);
@@ -140,10 +140,10 @@ function seed(id, verdict, o = {}) {
     await sleep(600);
     ok(`${name} (${w}): no sideways scroll`, await js(`return document.documentElement.scrollWidth <= window.innerWidth + 1;`));
     if (name === 'phone') {
-      ok('phone: the lanes are tabs, one lane shown', await js(`var t=document.querySelector('[data-sc-lanetabs]'); var shown=['go','watch','nogo'].filter(function(id){var c=document.querySelector('.lay-card[data-card="'+id+'"]'); return c && getComputedStyle(c).display!=='none';}); return !!t && t.offsetParent!==null && shown.length===1;`));
+      ok('phone: the lanes are tabs, one lane shown', await js(`var t=document.querySelector('[data-sc-lanetabs]'); var shown=['go','watch','nogo'].filter(function(id){var c=document.querySelector('.sp-card[data-card="'+id+'"]'); return c && getComputedStyle(c).display!=='none';}); return !!t && t.offsetParent!==null && shown.length===1;`));
       await js(`document.querySelector('[data-sc-lanetab="nogo"]').click(); return 1;`);
       await sleep(150);
-      ok('...a lane tab shows that lane', await js(`var c=document.querySelector('.lay-card[data-card="nogo"]'); return getComputedStyle(c).display!=='none' && getComputedStyle(document.querySelector('.lay-card[data-card="go"]')).display==='none';`));
+      ok('...a lane tab shows that lane', await js(`var c=document.querySelector('.sp-card[data-card="nogo"]'); return getComputedStyle(c).display!=='none' && getComputedStyle(document.querySelector('.sp-card[data-card="go"]')).display==='none';`));
     }
     if (process.env.SHOTS_DIR) await shot(`scanner-${w}`);
   }
