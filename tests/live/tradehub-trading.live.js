@@ -101,10 +101,12 @@ async function n10a({ js, until, tab }) {
       await tab('catalysts');
       const toggle = "document.querySelector('.tbx-actions [aria-expanded][title*=\"MAGI\"]').click(); 1";
       await js(toggle);
-      ok('TR5', 'Debrief slides into view with outlined groups', await until("document.querySelector('.dbf-slide.is-open')") && await js("const p=document.querySelector('.dbf-slide'); const g=getComputedStyle(p.querySelector('.dbf-sec')); return getComputedStyle(p).transitionProperty==='grid-template-rows' && g.borderTopWidth==='1px' && g.borderRadius==='10px';"));
+      // Debrief became a popup on 2026-12-02 (it was a slide-down panel): the dialog with outlined groups, and Escape closes it.
+      ok('TR5', 'Debrief opens as a popup with outlined groups', await until("document.querySelector('.dbf-modal[role=dialog]')") && await js("const p=document.querySelector('.dbf-modal'); const g=getComputedStyle(p.querySelector('.dbf-sec')); return p.getAttribute('aria-label')==='Debrief in MAGI' && g.borderTopWidth==='1px' && g.borderRadius==='10px' && !!p.closest('.dbf-overlay');"),
+        await js("const p=document.querySelector('.dbf-modal'); return p ? getComputedStyle(p.querySelector('.dbf-sec')||p).borderRadius : 'no popup';"));
       await shot('tr5-debrief-' + w);
-      await js(toggle);
-      ok('TR5', 'Debrief closes to zero height', await until("document.querySelector('.dbf-slide').getBoundingClientRect().height===0", 1200));
+      await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1");
+      ok('TR5', 'Escape closes the Debrief popup', await until("!document.querySelector('.dbf-modal')", 1500));
 
       await tab('market');
       ok('TR5', 'Macro sections have solid panel fills', await until("document.querySelector('[data-cx-group]')", 8000) && await js("return [...document.querySelectorAll('[data-cx-group]')].every(e=>{const s=getComputedStyle(e);return s.borderRadius==='10px' && s.backgroundImage==='none' && s.backgroundColor!=='rgba(0, 0, 0, 0)';});"));
