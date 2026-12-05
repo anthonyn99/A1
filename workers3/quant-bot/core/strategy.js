@@ -240,6 +240,9 @@ function checkBot(spec, e) {
  *  differ here, or the "edit" changed nothing. FNV-1a over canonical JSON, hex. */
 export function specHash(spec) {
   const skip = new Set('name thesis invalidation edge version from to'.split(' '));   // words, and the backtest span
+  // A Neo Cortex (v2) strategy trades Tony's current watchlist whatever symbols it carries (followWatchlist), so its
+  // symbols are not part of its rules: a watchlist change must never make a "new version" of every strategy.
+  if (spec && spec.v === STRATEGY_V2) skip.add('universe');
   const canon = (x) => (Array.isArray(x) ? '[' + x.map(canon).join(',') + ']' : x && typeof x === 'object'
     ? '{' + Object.keys(x).filter((k) => x[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + canon(x[k])).join(',') + '}' : JSON.stringify(x));
   const s = canon(Object.fromEntries(Object.entries(spec || {}).filter(([k]) => !skip.has(k))));
