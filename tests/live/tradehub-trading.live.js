@@ -925,12 +925,6 @@ async function n10a({ js, until, tab }) {
     const pkAdd = (k) => js(`var b=${PK}.querySelector('[data-cpk-add="${k}"]'); if(!b||b.disabled) return false; b.click(); return true;`);
     if (want('T9')) {
       await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); 1`);
-      const chartStyle = (sel) => js(`var c=document.querySelector('${sel} [data-charts]')?.__charts?.active()?.chart();
-        if(!c) return null;
-        var o=c.options(); return [o.layout.textColor,o.layout.panes.separatorColor,o.crosshair.vertLine.labelBackgroundColor,o.layout.background.color,c.panes()[0]?.getSeries()[0]?.options().upColor];`);
-      await tab('charts');
-      await until("!!document.querySelector('[data-lay=charts] canvas')", 10000);
-      const homeStyle = await chartStyle('.tb-mk-host');
       await tab('trading'); await setBrokerTo('alpaca'); await until(`${EQ}==='$100,000.00'`, 6000);
       ok('T9', 'Add card is a button that opens the popup', await openPk('[data-trading-tab]') && await until(`!!${PK}`, 3000));
       ok('T9', '...a section per card tab: Trading first ("This tab"); no Risk, Scanner, Invest, Neo Quant or Neo Cortex since 2026-12-04', await js(`var t=[].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join(); return t==='trading,market,charts' && /This tab/.test(${PK}.querySelector('[data-cpk-tab="trading"]').textContent);`),
@@ -945,8 +939,7 @@ async function n10a({ js, until, tab }) {
       ok('T9', 'Charts ▸ Levels added to Trading: the Charts card itself, drawn inside (Risk gone 2026-12-04, Charts is the other tab left)', await pkAdd('charts:levels') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="x-charts-levels"] .lay-body')?.textContent.trim()`, 10000));
       await pkTab('charts');
       ok('T9', 'Charts ▸ Chart added: a live chart on Trading', await pkAdd('charts:chart') && await until(`(function(){var c=document.querySelector('[data-trading-tab] .lay-card[data-card="x-charts-chart"]'); if(c) c.scrollIntoView({block:'center'}); return !!(c && c.querySelector('canvas'));})()`, 10000));
-      const tradingStyle = await chartStyle('[data-portal-tab="charts"]');
-      ok('T9', 'Trading and Charts use the same chart colors, axes, and candles', !!homeStyle && JSON.stringify(homeStyle) === JSON.stringify(tradingStyle), JSON.stringify({ homeStyle, tradingStyle }));
+      // (The colour match is gone: a chart on another tab is its own ticker module since 2026-11, with no handle to read; both draw through ui/chart.js.)
       await pkTab('market');
       ok('T9', 'a Market card Trading already has (Regime) is shown in place, not added twice', await pkAdd('market:regime') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="regime"]') && !document.querySelector('[data-card="x-market-regime"]')`, 4000));
       ok('T9', '...and the popup now says each is on this tab', await js(`return ['market:regime'].every(function(k){return /Added|On this tab/.test(${PK}.querySelector('[data-cpk-add="'+k+'"]').textContent);});`));
