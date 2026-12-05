@@ -130,7 +130,7 @@ test('audits each valid settings version and rejects a stale update or unsafe li
   assert.equal((await putSettings({ DB }, update(3, { strategist: { free_premarket: 'gpt' } }), now)).status, 400);
   const after = (await (await request('/settings')).json()).settings.strategist;
   assert.deepEqual([after.premarket, after.free_premarket, after.free_postclose], ['claude_code/haiku', 'sonnet', 'haiku']);
-  assert.equal((await (await request('/today?day=2026-11-27')).json()).events.length, 2);
+  assert.equal((await (await request('/today?day=2026-11-27')).json()).events.length, 3);   // three saves
 });
 
 test('paper needs only Tony’s explicit approval (no shadow sessions since 2026-12-03); shadow mode is refused', async (t) => {
