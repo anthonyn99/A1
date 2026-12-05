@@ -58,7 +58,7 @@ function linkFont() {
 }
 
 /* ── Styles: one block per app, scoped by ids so it outranks the editor's own
-   (#root .docx-wrap.docx-reflow .docx-sheet and the phone overrides). ── */
+   (its reflow and phone rules use ids too). ── */
 function injectCss(ctx) {
   var cfg = APPS[ctx.app];
   var id = 'nbtw-css-' + ctx.app;
