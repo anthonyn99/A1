@@ -165,7 +165,8 @@ async function n10a({ js, until, tab }) {
       } else ok('TR5', 'Neo Quant sidebar toggle stays in the same spot while open', false);
 
       await tab('neo');
-      ok('TR5', 'Neo Quant has the shorter header and prompt and no Recent conversations card', await until("document.querySelector('[data-neo-tab] [data-nq-input]')", 5000) && await js("const n=document.querySelector('[data-neo-tab]'); return n.querySelector('.ctl-meta').textContent==='Market and trading analysis' && n.querySelector('[data-nq-input]').placeholder==='Ask Neo Quant…' && !n.querySelector('[data-card=recent]');"));
+      // The header's subtitle went 2026-12-01 (just the name and its halo now).
+      ok('TR5', 'Neo Quant has the short header (no subtitle) and prompt and no Recent conversations card', await until("document.querySelector('[data-neo-tab] [data-nq-input]')", 5000) && await js("const n=document.querySelector('[data-neo-tab]'); return n.querySelector('.tbx-head .nq-name').textContent==='Neo Quant' && !n.querySelector('.tbx-head .ctl-meta') && n.querySelector('[data-nq-input]').placeholder==='Ask Neo Quant…' && !n.querySelector('[data-card=recent]');"));
       await js("const b=document.querySelector('[data-neo-tab] [data-nq-side-btn]'); if (b.getAttribute('aria-expanded')==='false') b.click(); 1");
       ok('TR5', 'The sidebar lists the seeded conversation', await until("document.querySelector('[data-neo-tab] [data-nq-continue=tr5-history]')", 5000));
       ok('TR5', 'Neo Quant shows a pin icon, concise help and centered prompts', await js("const n=document.querySelector('[data-neo-tab]'); const pin=n.querySelector('[data-nq-pin]'), copy=n.querySelector('.nq-empty'); return !!pin?.querySelector('svg') && pin.getAttribute('aria-label')==='Pin conversation' && copy?.querySelector('p')?.textContent==='Ask about markets, signals or your trades.' && getComputedStyle(copy.querySelector('.nq-acts')).justifyContent==='center';"));
