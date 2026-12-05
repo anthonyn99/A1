@@ -126,10 +126,10 @@ function fakeBot() {
     await setField('strategist.free_postclose', 'haiku');
     ok('...picking a Free model saves it', await until(`true`, 100) && await (async () => { for (let i = 0; i < 60 && !bot.posted.some((x) => x.body.settings && x.body.settings.strategist && x.body.settings.strategist.free_postclose === 'haiku'); i++) await sleep(100); return bot.posted.some((x) => x.body.settings && x.body.settings.strategist && x.body.settings.strategist.free_postclose === 'haiku'); })());
     await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy')`, 8000); await sleep(300);
-    const before = (api.posted.orca || []).length;
+    const orcaBefore = (api.posted.orca || []).length;
     await js(`${q('[data-ncx="refresh"]')}.click(); 1`);
-    ok('Refresh models re-reads both lists on the PC (Claude Pro and Claude Free)', await (async () => { for (let i = 0; i < 60; i++) { const ps = (api.posted.orca || []).slice(before).map((x) => x.method + ' ' + x.p); if (ps.includes('POST /v1/models/refresh') && ps.includes('POST /v1/models/refresh-free') && ps.includes('GET /v1/models')) return true; await sleep(100); } return false; })(),
-      JSON.stringify((api.posted.orca || []).slice(before).map((x) => x.method + ' ' + x.p)));
+    ok('Refresh models re-reads both lists on the PC (Claude Pro and Claude Free)', await (async () => { for (let i = 0; i < 60; i++) { const ps = (api.posted.orca || []).slice(orcaBefore).map((x) => x.method + ' ' + x.p); if (ps.includes('POST /v1/models/refresh') && ps.includes('POST /v1/models/refresh-free') && ps.includes('GET /v1/models')) return true; await sleep(100); } return false; })(),
+      JSON.stringify((api.posted.orca || []).slice(orcaBefore).map((x) => x.method + ' ' + x.p)));
     await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy')`, 8000); await sleep(300);
     await js(`${q('[data-ncx="research"]')}.click(); 1`);
     ok('Research now asks quant-bot for a run', await until(`true`, 100) && await (async () => { for (let i = 0; i < 30 && !bot.research; i++) await sleep(100); return bot.research === 1; })());
