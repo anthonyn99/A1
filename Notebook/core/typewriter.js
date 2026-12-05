@@ -407,7 +407,7 @@ function layout(S) {
   }
   if (rule !== S.rule || sized) {
     S.rule = rule;
-    var pt = Math.max(0, Math.round(rule - RULE_GAP - S.lh)), pb = Math.max(80, H - rule + RULE_GAP + 64);
+    var pt = Math.max(0, Math.round(rule - RULE_GAP - S.lh + S.fs * .42)), pb = Math.max(80, H - rule + RULE_GAP + 64);
     S.wrap.style.setProperty('--nbtw-rule', rule + 'px');
     S.wrap.style.setProperty('--nbtw-pt', pt + 'px');
     S.wrap.style.setProperty('--nbtw-pb', pb + 'px');
