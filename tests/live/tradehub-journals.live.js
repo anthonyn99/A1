@@ -58,6 +58,10 @@ const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle
       await sendCsv();
       assert(await until("document.body.textContent.includes('1 duplicate')"), 'Reimport deduplicates');
       await shot('journal-paper-' + w);
+      const pickView = (label) => js("Array.from(document.querySelectorAll('[data-journal-view] button')).find(b=>b.textContent===" + JSON.stringify(label) + ").click(); 1");
+      await pickView('Edge');
+      assert(await until("window._tbOps?.edge?.get().section==='paper' && window._tbOps.edge.get().n===3 && window._tbOps.edge.get().overall.total===22 && document.querySelector('.ed-bar-v')?.textContent==='$7.33'"), 'Paper Edge measures both broker closes and the CSV trade, excluding the open lot');
+      await pickView('Trades');
       await pick('live');
       assert(await until(body('Live Trades') + '&&!' + body('MSFT')), 'Live remains separate');
       await pick('cortex');
@@ -76,7 +80,7 @@ const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle
       assert(await until('window.tbGetWatchlist().length === 0'), 'Clearing the list does not restore default tickers');
       for (let i = 0; i < 40 && api.state.watchlist.length; i++) await sleep(100);
       assert.equal(api.state.watchlist.length, 0, 'The worker also gets the empty list');
-      console.log(w + ' px: Journal isolation, import, Display Mode and watchlist sync passed');
+      console.log(w + ' px: Journal isolation, Paper Edge, import, Display Mode and watchlist sync passed');
     }
   } finally {
     try { await c.send('Page.navigate', { url: 'about:blank' }); } finally { c.ws.close(); }
