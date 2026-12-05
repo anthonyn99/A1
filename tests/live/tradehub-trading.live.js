@@ -940,7 +940,6 @@ async function n10a({ js, until, tab }) {
       await shot('t9-picker-' + w);
       ok('T9', 'Trading\'s own hidden card (Trade) comes back', await pkAdd('trading:trade') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="trade"]')`, 3000));
       await pkTab('market');
-      await js(`window.__w=[]; var o=console.warn; console.warn=function(){window.__w.push([].map.call(arguments,function(x){return String(x&&x.stack||x);}).join(' ')); o.apply(console,arguments);}; 1`); await pkAdd('market:breadth'); await new Promise(r=>setTimeout(r,3000)); console.log('DBG', await js(`return JSON.stringify(window.__w);`));
       ok('T9', 'Market ▸ Breadth added to Trading: the Market card itself, drawn inside', await pkAdd('market:breadth') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="x-market-breadth"]  .lay-body')?.textContent.trim()`, 8000));
       ok('T9', 'a second Market card (Sectors) is drawn by the same Market module: one holder, two cards', await pkAdd('market:sectors') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="x-market-sectors"]  .lay-body')?.textContent.trim()`, 8000)
         && await js(`return document.querySelectorAll('.lay-portal-holder[data-portal-tab="market"]').length === 1;`), await js(`return document.querySelectorAll('.lay-portal-holder').length;`));
