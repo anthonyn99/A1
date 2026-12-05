@@ -76,7 +76,7 @@ async function main() {
       await c.send('Input.dispatchMouseEvent', { type:'mousePressed', x, y:marginBounds.y, button:'left', clickCount:1 });
       await c.send('Input.dispatchMouseEvent', { type:'mouseReleased', x, y:marginBounds.y, button:'left', clickCount:1 });
       await sleep(250);
-      const offset = await js(`(() => { const p=document.getElementById('margin-click-line'), sel=getSelection(), r=document.createRange();
+      const offset = await js(`return (() => { const p=document.getElementById('margin-click-line'), sel=getSelection(), r=document.createRange();
         if (!p.contains(sel.focusNode)) return -1;
         r.setStart(p,0); r.setEnd(sel.focusNode,sel.focusOffset); return r.toString().length; })()`);
       ok('clicking the ' + side + ' paper margin places the caret on that line', offset === expected, JSON.stringify({offset,expected}));
