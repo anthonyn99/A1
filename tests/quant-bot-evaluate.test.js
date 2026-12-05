@@ -89,3 +89,25 @@ test('the cached opening-range decision agrees with the full evaluator across 25
   assert.equal(full.fire, true);
   assert.equal(increment.fire, full.fire);
 });
+
+test('a daily entry limits 1% past the signal close (the backtest fills at the next open), a 5m entry at the close', async () => {
+  const { candidate, DAILY_BAND } = await evaluate;
+  const { withDefaults } = await strategy;
+  assert.equal(DAILY_BAND, 0.01);
+  const monday = '2026-11-30', session = { date: monday, minutes: 571, openMin: 570, closeMin: 960, half: false };
+  const days = Array.from({ length: 120 }, (_, i) => ny(monday, '00:00') - (120 - i) * 86_400_000)
+    .map((t, i) => ({ t, o: 100 + i * 0.1, h: 101 + i * 0.1, l: 99 + i * 0.1, c: 100 + i * 0.1, v: 1e6 }));
+  days[days.length - 1].t = ny('2026-11-27', '00:00');
+  const close = days.at(-1).c;
+  const make = (exit) => withDefaults({ id: 'daily-fixture', name: 'Daily fixture', horizon: 'swing', timeframe: '1d',
+    universe: { symbols: ['NET'] }, side: 'long', entry: { all: [{ ind: 'close', op: '>', than: 1 }] }, exit }, { today: monday }).spec;
+  const row = (spec) => ({ id: 'daily-fixture', version: 1, stage: 'paper', spec });
+  const input = { bars: { '1d': { NET: days } } };
+  const signal = candidate(row(make({ any: [{ stop: 'atr', value: 2 }] })), 'NET', input, { now: ny(monday, '09:31'), session });
+  assert.equal(signal.price, Math.round(close * 1.01 * 100) / 100);
+  assert.ok(signal.stop < close);
+  assert.match(signal.why, new RegExp('\$' + close.toFixed(2).replace('.', '\.')), 'the why names the signal close');
+  // A target inside the band keeps the plain close (the bracket must stay valid).
+  const tight = candidate(row(make({ any: [{ stop: 'atr', value: 2 }, { target: 'percent', value: 0.5 }] })), 'NET', input, { now: ny(monday, '09:31'), session });
+  assert.equal(tight.price, Math.round(close * 100) / 100);
+});
