@@ -35,8 +35,17 @@ async function main() {
     })());`);
     const b = JSON.parse(box);
     ok('Tony’s Typewriter mode opens in edit mode', b.on && b.editor === 'true', box);
-    ok('warm off-white paper and low rule', b.background === 'rgb(219, 213, 206)' && b.ratio > .76, box);
+    ok('slightly deeper warm paper and low rule', b.background === 'rgb(209, 203, 196)' && b.ratio > .76, box);
     ok('lamp has visible warm colour on the paper', b.light[3] > 10 && b.light[0] > b.light[2], box);
+    const falloff = JSON.parse(await js(`return JSON.stringify((() => {
+      const s=window._docxCtxs.find(c => c.app==='nb')._tw, g=s.back.getContext('2d');
+      return [30,150,300,420].map(up => {
+        let alpha=0;
+        for (let dx=-75; dx<=75; dx+=5) alpha=Math.max(alpha,g.getImageData(Math.round(s.px+dx),Math.round(s.rule-up),1,1).data[3]);
+        return alpha;
+      });
+    })());`));
+    ok('lamp is brightest at the carriage and fades upward', falloff[0] > falloff[1] && falloff[1] > falloff[2] && falloff[2] >= falloff[3], JSON.stringify(falloff));
     ok('clean icon controls', b.buttons.length === 3 && b.buttons.every(x => !x.text) && b.buttons[2].label === 'Standard view', box);
     const shot = shotPath('notebook-typewriter-desktop');
     fs.writeFileSync(shot, Buffer.from((await c.send('Page.captureScreenshot', { format:'png' })).result.data, 'base64'));
