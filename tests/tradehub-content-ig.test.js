@@ -25,4 +25,23 @@ const assert = require('node:assert/strict');
   assert.deepEqual(list[0].posts.map((x) => x.c), ['AAAAA', 'BBBBB']);
   assert.equal(igMorningMerge(result.next, seen, 101).changed, false);
   console.log('Playbook 6 AM Instagram merge: added, moved, unchanged and source isolation passed.');
+
+  // /ig/content/new: only the strategy collection(s), studied posts skipped, a post in two of them once, newest first.
+  const { contentPending, default: worker } = await import('../workers/personal-ai/worker.js');
+  const content = [
+    { title: 'Trading', igc: { cid: '179123456789' }, posts: [post('AAAAA'), post('BBBBB')] },
+    { title: 'Trading Strats', igc: { cid: '179555555555', at: 7 }, posts: [post('SSSS1'), post('SSSS2'), post('SSSS3'), { c: 'bad!' }] },
+    { title: 'More strategies', igc: { cid: '179666666666' }, posts: [post('SSSS2'), post('SSSS4')] },
+    { title: 'Strat link, no collection', url: 'https://youtube.com/x' },
+  ];
+  const got = contentPending(content, undefined, ['SSSS1']);
+  assert.deepEqual(got.cols.map((c) => [c.title, c.posts]), [['Trading Strats', 3], ['More strategies', 2]]);
+  assert.deepEqual(got.pending.map((p) => p.c), ['SSSS2', 'SSSS3', 'SSSS4']);
+  assert.equal(got.pending[0].cid, '179555555555');
+  assert.deepEqual(contentPending(content, 'Trading Strats', []).pending.map((p) => p.c), ['SSSS1', 'SSSS2', 'SSSS3']);
+  assert.deepEqual(contentPending(content, '.*(', []).cols.length, 2, 'a hostile match is reduced to plain words');
+  const call = (auth) => worker.fetch(new Request('https://w/ig/content/new', { method: 'POST', headers: auth ? { authorization: auth } : {}, body: '{"skip":[]}' }), { CONTENT_KEY_HASH: 'x' }, {});
+  assert.equal((await call(null)).status, 403);
+  assert.equal((await call('Bearer orca_sk_not-the-right-key')).status, 403);
+  console.log('Content study feed: strategy collections only, studied skipped, repeats once, key required: passed.');
 })().catch((e) => { console.error(e); process.exitCode = 1; });
