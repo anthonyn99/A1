@@ -53,7 +53,7 @@ const calendar = {
     await tab('catalysts');
     const timed = "Array.from(document.querySelectorAll('.cat-card')).find(e=>e.textContent.includes('Late Test Release'))";
     const untimed = "Array.from(document.querySelectorAll('.cat-card')).find(e=>e.textContent.includes('Untimed Test Release'))";
-    assert(await until(timed + "?.querySelector('.cat-time')?.textContent==='3:15 PM MST'"), 'Catalysts uses the published clock in Denver');
+    assert(await until(timed + "?.querySelector('.cat-time')?.textContent==='3:15 PM MST'"), 'Catalysts uses the published clock in Denver: ' + await js("return [...document.querySelectorAll('.cat-card')].slice(0,5).map(e=>e.textContent).join(' | ');"));
     assert(await until(untimed + " && !(" + untimed + ").querySelector('.cat-time')"), 'Date-only releases stay date-only');
     await changeZone('Pacific/Auckland');
     assert(await until(timed + "?.querySelector('.cat-time')?.textContent.startsWith('11:15 AM ')"), 'Catalysts follows the same device zone');
