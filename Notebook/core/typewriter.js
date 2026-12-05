@@ -327,7 +327,7 @@ function layout(S) {
   }
   if (rule !== S.rule || sized) {
     S.rule = rule;
-    var pt = Math.max(0, Math.round(rule - 6 - S.lh)), pb = Math.max(40, H - rule + 6);
+    var pt = Math.max(0, Math.round(rule - RULE_GAP - S.lh)), pb = Math.max(80, H - rule + RULE_GAP + 64);
     S.wrap.style.setProperty('--nbtw-rule', rule + 'px');
     S.wrap.style.setProperty('--nbtw-pt', pt + 'px');
     S.wrap.style.setProperty('--nbtw-pb', pb + 'px');
@@ -340,7 +340,7 @@ function readCaret(S) {
   if (!c) { S.caret = null; return null; }
   var wr = S.wrap.getBoundingClientRect();
   S.caret = { x: c.left - wr.left, top: c.top - wr.top, bottom: c.bottom - wr.top, h: c.h };
-  S.atRule = Math.abs(S.caret.bottom - (S.rule - 6)) < 4;
+  S.atRule = Math.abs(S.caret.bottom - (S.rule - RULE_GAP)) < 4;
   return S.caret;
 }
 
@@ -352,7 +352,7 @@ function track(S, feed, instant) {
     S.pxT = Math.max(0, Math.min(S.W, c.x));
     if (S.px == null || instant) S.px = S.pxT;
     if (feed !== false) {
-      var delta = c.bottom - (S.rule - 6);
+      var delta = c.bottom - (S.rule - RULE_GAP);
       if (Math.abs(delta) > 0.5) {
         var from = S.wrap.scrollTop, to = Math.max(0, Math.min(S.wrap.scrollHeight - S.wrap.clientHeight, from + delta));
         if (instant) { S.wrap.scrollTop = to; readCaret(S); }
@@ -498,7 +498,7 @@ function draw(S, now) {
     var dip = now - S.dip < 140 ? Math.sin(Math.min(1, (now - S.dip) / 140) * Math.PI) * 1.6 : 0;
     var tx = Math.round(c.x) + 0.5, cross = 7;
     var ty = c.top - 5 + dip;
-    var tb = Math.min(c.bottom, rule - 3);
+    var tb = Math.min(c.bottom, rule - RULE_GAP + 2);
     if (ty < H && tb > 0 && tb > ty) {
       f.fillStyle = '#30251d';
       // The cap sits above the glyphs; the stem is a thin caret at their boundary.
