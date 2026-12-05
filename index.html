@@ -189,6 +189,8 @@ html,body{height:100%;}
   position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;z-index:10001;
   display:none;justify-content:flex-end;pointer-events:none;
 }
+/* Tony's Typewriter fills the tab; keep the program switcher off its controls. */
+html:has(#tj-page-area.nbtw-window) #tony-app-nav{visibility:hidden!important;pointer-events:none!important;}
 /* inner wrapper caps at 2000px so buttons don't drift past content edge */
 #tony-app-nav-inner{
   max-width:2000px;width:100%;
