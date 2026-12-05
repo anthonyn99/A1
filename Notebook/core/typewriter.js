@@ -563,11 +563,13 @@ function draw(S, now) {
   var c = S.caret;
   if (c && S.ed.getAttribute('contenteditable') === 'true' && document.activeElement === S.ed) {
     var dip = now - S.dip < 140 ? Math.sin(Math.min(1, (now - S.dip) / 140) * Math.PI) * 1.6 : 0;
-    var tx = Math.round(c.x) + 0.5, ty = c.bottom + 1 + dip, tb = y0 - 1;
+    var tx = Math.round(cx) + 0.5;
+    var glyphPad = Math.max(2, (c.h - c.fs) / 2);
+    var ty = c.bottom - glyphPad + 1 + dip, tb = y0 - 1;
     if (ty < H && tb > ty && Math.abs(c.bottom - (rule - RULE_GAP)) < 12) {
       f.strokeStyle = '#40332a'; f.lineWidth = 1.35; f.lineCap = 'round';
       f.beginPath(); f.moveTo(tx - 3.5, ty); f.lineTo(tx + 3.5, ty); f.stroke();
-      f.beginPath(); f.moveTo(tx, ty + 1); f.lineTo(cx, tb); f.stroke();
+      f.beginPath(); f.moveTo(tx, ty + 1); f.lineTo(tx, tb); f.stroke();
     }
   }
 
