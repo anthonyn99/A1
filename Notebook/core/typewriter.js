@@ -507,24 +507,26 @@ function draw(S, now) {
     }
   }
 
-  // The carriage: a white pill on the rule with three small dots.
-  var pw = Math.max(40, fs * 3), ph = Math.max(15, fs * 1.06);
+  // The lamp carriage: a quiet porcelain capsule with a fine metal edge.
+  var pw = Math.max(44, fs * 2.8), ph = Math.max(16, fs * .98);
   var cx = px + fs * 0.35, x0 = cx - pw / 2, y0 = rule - ph / 2 + 0.5, r = ph / 2;
   f.save();
-  f.shadowColor = 'rgba(20,22,26,.26)'; f.shadowBlur = 7; f.shadowOffsetY = 1.5;
+  f.shadowColor = 'rgba(47,36,26,.24)'; f.shadowBlur = 8; f.shadowOffsetY = 2;
   var pg = f.createLinearGradient(0, y0, 0, y0 + ph);
-  pg.addColorStop(0, '#ffffff');
-  pg.addColorStop(1, '#e6e7eb');
+  pg.addColorStop(0, '#fffefa');
+  pg.addColorStop(.55, '#f5f1e9');
+  pg.addColorStop(1, '#e8e0d5');
   f.fillStyle = pg;
   roundRect(f, x0, y0, pw, ph, r); f.fill();
   f.restore();
-  f.strokeStyle = 'rgba(30,32,36,.12)'; f.lineWidth = 0.75;
+  f.strokeStyle = 'rgba(72,57,43,.28)'; f.lineWidth = 0.75;
   roundRect(f, x0 + 0.4, y0 + 0.4, pw - 0.8, ph - 0.8, r - 0.4); f.stroke();
-  var dr = Math.max(1.4, ph * 0.13), dx0 = x0 + r + dr * 0.4, gap = dr * 3.1, dyc = y0 + ph / 2;
-  [['#f4f4f5', 'rgba(0,0,0,.2)'], ['#c9cacd', null], ['#3a3b3f', null]].forEach(function (p, k) {
-    f.beginPath(); f.arc(dx0 + k * gap, dyc, dr, 0, 2 * Math.PI);
-    f.fillStyle = p[0]; f.fill();
-    if (p[1]) { f.strokeStyle = p[1]; f.lineWidth = 0.6; f.stroke(); }
+  f.strokeStyle = 'rgba(255,255,255,.8)'; f.lineWidth = .8;
+  f.beginPath(); f.moveTo(x0 + r, y0 + 2); f.lineTo(x0 + pw - r, y0 + 2); f.stroke();
+  var dr = 1.5, gap = 6.5, dyc = y0 + ph / 2;
+  ['#c2b8ab', '#9a8270', '#51483f'].forEach(function (colour, k) {
+    f.beginPath(); f.arc(cx + (k - 1) * gap, dyc, dr, 0, 2 * Math.PI);
+    f.fillStyle = colour; f.fill();
   });
 }
 function roundRect(g, x, y, w, h, r) {
