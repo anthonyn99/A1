@@ -17,10 +17,10 @@ async function main() {
     await c.send('Page.enable'); await c.send('Runtime.enable');
     await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
     await c.send('Page.navigate', { url: URL });
-    for (let i = 0; i < 50 && !(await js('return !!window.__hostReady')); i++) await sleep(200);
+    for (let i = 0; i < 50 && !(await js('!!window.__hostReady')); i++) await sleep(200);
     await js('window.__mountP = window.__mount().then(() => window.__mounted = true, e => window.__mountErr = String(e)); 1');
-    for (let i = 0; i < 75 && !(await js('return !!(window.__mounted || window.__mountErr)')); i++) await sleep(200);
-    const err = await js('return window.__mountErr || null');
+    for (let i = 0; i < 75 && !(await js('!!(window.__mounted || window.__mountErr)')); i++) await sleep(200);
+    const err = await js('window.__mountErr || null');
     if (err) throw Error(err);
     await js("window.Notebook.open('nb', 'daily-reminder', {edit:true}); 1");
     await sleep(500);
@@ -45,7 +45,7 @@ async function main() {
     await c.send('Input.dispatchMouseEvent', { type:'mousePressed', x:rect.x, y:rect.y, button:'left', clickCount:1 });
     await c.send('Input.dispatchMouseEvent', { type:'mouseReleased', x:rect.x, y:rect.y, button:'left', clickCount:1 });
     await sleep(500);
-    ok('expand fills the screen', await js("return document.fullscreenElement?.classList.contains('nbtw-on') === true"));
+    ok('expand fills the screen', await js("document.fullscreenElement?.classList.contains('nbtw-on') === true"));
     await js('document.exitFullscreen(); 1');
     await sleep(200);
     await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
@@ -53,7 +53,7 @@ async function main() {
     const phone = JSON.parse(await js(`return JSON.stringify((() => { const s=window._docxCtxs.find(c => c.app==='nb')._tw; return {w:s.W,h:s.H,ratio:s.rule/s.H,hud:s.area.querySelector('.nbtw-hud').getBoundingClientRect().right}; })());`));
     ok('phone keeps the rule low and controls inside the window', phone.w > 300 && phone.ratio > .76 && phone.hud <= 390, JSON.stringify(phone));
     await js("document.querySelector('.nbtw-exit').click(); 1");
-    ok('standard icon restores the editor', await js("return !window.Notebook.typewriter.isOn('nb')"));
+    ok('standard icon restores the editor', await js("!window.Notebook.typewriter.isOn('nb')"));
   } finally { c.ws.close(); }
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
