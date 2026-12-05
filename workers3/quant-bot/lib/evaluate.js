@@ -64,7 +64,7 @@ export function candidate(row, sym, data, { now, session }) {
   if (!result.fire) return null;
   const context = result.context, exits = spec.exit.any;
   const stopX = exits.find(isStop), targetX = exits.find(isTarget);
-  const plan = entryPrices(context, context.bars.length - 1, spec.side, { stopX, targetX });
+  const plan = entryPrices(context, context.bars.length - 1, spec.side, { stopX, targetX, entry: spec.entry });
   if (!(plan.stop > 0)) return { skip: 'The rule fired, but the stop price is unavailable', barTime: bar.t };
   const stop = r2(plan.stop), target = plan.target == null ? null : r2(plan.target);
   // Tony 2026-12-04: the backtest fills a daily signal at the next OPEN, but a limit at the signal close never fills on a
