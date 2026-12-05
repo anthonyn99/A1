@@ -957,6 +957,22 @@ async function n10a({ js, until, tab }) {
       await pkTab('charts');
       ok('T9', 'Charts ▸ Chart added: a live chart on Trading', await pkAdd('charts:chart') && await until(`(function(){var c=document.querySelector('[data-trading-tab] .lay-card[data-card="x-charts-chart"]'); if(c) c.scrollIntoView({block:'center'}); return !!(c && c.querySelector('canvas'));})()`, 10000));
       // (The colour match is gone: a chart on another tab is its own ticker module since 2026-11, with no handle to read; both draw through ui/chart.js.)
+      // Tony 2026-12-05 "Watchlist still misses showing data at times": the Watchlist card on Trading read nothing itself and
+      // waited for live ticks. Now it reads bars (change, sparkline) and a quote seed, and its header has a refresh.
+      api.state.quotes = false;   // the quote provider down: the bars alone must still fill the rows
+      await pkTab('charts');
+      const RAIL = `document.querySelector('[data-trading-tab] .lay-card[data-card="x-charts-rail"]')`;
+      await pkAdd('charts:rail');
+      const railRows = `[...(${RAIL}||document.createElement('i')).querySelectorAll('.ch-row:not(.is-nodata)')]`;
+      ok('T9', 'Charts ▸ Watchlist on Trading fills its rows from the bars with no stream and no quotes (a change and a sparkline per row)',
+        await until(`(function(){var c=${RAIL}; if(c) c.scrollIntoView({block:'center'}); var r=${railRows}; return r.length>0 && r.every(function(x){return /%/.test(x.querySelector('[data-ch-chg]').textContent) && !!x.querySelector('.ch-spark polyline');});})()`, 12000),
+        await js(`return ${railRows}.map(function(x){return x.innerText.replace(/\\s+/g,' ');}).slice(0,4).join(' | ');`));
+      ok('T9', '...its header has the Charts refresh button (↻)', await js(`var c=${RAIL}; return !!c && !!c.querySelector('.lay-head [data-lay-refresh], [data-lay-refresh]');`));
+      api.state.quotes = true;
+      await js(`${RAIL}.querySelector('[data-lay-refresh]').click(); 1`);
+      ok('T9', '...a press reads again: every row gets its price from the quote seed', await until(`(function(){var r=${railRows}; return r.length>0 && r.every(function(x){return /\\d/.test(x.querySelector('[data-ch-px]').textContent);}) && !${RAIL}.querySelector('[data-lay-refresh]').classList.contains('is-busy');})()`, 8000),
+        await js(`return ${railRows}.map(function(x){return x.querySelector('[data-ch-px]').textContent;}).join(',');`));
+      await shot('t9-watchlist-' + w);
       await pkTab('market');
       ok('T9', 'a Market card Trading already has (Regime) is shown in place, not added twice', await pkAdd('market:regime') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="regime"]') && !document.querySelector('[data-card="x-market-regime"]')`, 4000));
       ok('T9', '...and the popup now says each is on this tab', await js(`return ['market:regime'].every(function(k){return /Added|On this tab/.test(${PK}.querySelector('[data-cpk-add="'+k+'"]').textContent);});`));
