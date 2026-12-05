@@ -141,7 +141,7 @@ const q = (value) => JSON.stringify(value);
           window.__groupDotsLayout = layout.state(); layout.dispatch({type:'group', id:'regime', into:'sectors'});
           layout.dispatch({type:'tab', id:'regime'}); return true;`);
         await check('A Market group dot keeps its color when its card moves into a stack', `(() => {
-          const dot = document.querySelector('[data-card=sectors] .cw-market-group .cw-dot');
+          const dot = document.querySelector('[data-card=sectors] .cw-link[data-cw-link=market] .cw-dot');
           return dot && getComputedStyle(dot).backgroundColor === 'rgb(180, 222, 208)';
         })()`);
         await js(`(await import('./TradeHub/ui/layout.js')).liveLayouts.get('market').restore(window.__groupDotsLayout); return true;`);
