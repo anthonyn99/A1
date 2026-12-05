@@ -255,6 +255,15 @@ test('fires: shadow and post-fire skip events and paper intents, by bar, for the
   assert.equal((await request('/lifecycle/fires?day=nope')).status, 400);
 });
 
+test('fires: a daily paper trade placed today on the previous session's bar counts for today, not that bar's day', async (t) => {
+  const { conn, request } = await fixture(t);
+  const prevBar = ny(FRI, '00:00') - 86_400_000, placed = ny(FRI, '09:31');
+  conn.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status,why,spec) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .run('nc-daily-1-MSFT-' + prevBar, 'MSFT', 's-daily', 1, 'long', 'swing', 1, 456.4, 421.36, null, prevBar, placed, 'held', 'fixture', '{}');
+  const { fires } = await request('/lifecycle/fires?day=' + FRI);
+  assert.deepEqual(fires.map((f) => [f.strategy, f.symbol, f.bar_time]), [['s-daily', 'MSFT', prevBar]]);
+});
+
 test('a newer gated version never hides the running one; Claude retires the running version; admission needs a running bot', async (t) => {
   const { conn, env, request } = await fixture(t);
   const { liveStrategies, admit, getLifecycle } = await life;

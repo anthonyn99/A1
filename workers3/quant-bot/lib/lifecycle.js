@@ -257,14 +257,17 @@ export async function review(env, at, { force = false } = {}) {
   return body;
 }
 
-/** Bars where the live bot fired on `day`: post-fire skip events (and shadow events of old days), and paper order intents. */
+/** Bars where the live bot fired on `day`: post-fire skip events (and shadow events of old days), and paper order intents.
+ *  Intents are picked by when the bot placed them, not by their bar: a daily strategy acts at 9:31 on the previous
+ *  session's bar, so a bar_time window on `day` dropped every daily paper trade and the replay scored it "missed live"
+ *  (MSFT, 2026-12-04). */
 export async function getFires({ DB }, url) {
   const day = url.searchParams.get('day');
   if (!DAY.test(day || '')) return bad('day is YYYY-MM-DD');
   const from = nyMidnight(day), to = from + 86_400_000;
   const { results } = await DB.prepare(
     'SELECT strategy, version, symbol, bar_time FROM bot_events WHERE day = ? AND fired = 1 AND bar_time IS NOT NULL AND strategy IS NOT NULL ' +
-    'UNION SELECT strategy, version, symbol, bar_time FROM bot_order_intents WHERE bar_time >= ? AND bar_time < ?').bind(day, from, to).all();
+    'UNION SELECT strategy, version, symbol, bar_time FROM bot_order_intents WHERE requested >= ? AND requested < ?').bind(day, from, to).all();
   return json({ ok: true, day, fires: results });
 }
 
