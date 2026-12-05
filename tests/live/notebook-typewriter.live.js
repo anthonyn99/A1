@@ -41,6 +41,14 @@ async function main() {
     const shot = shotPath('notebook-typewriter-desktop');
     fs.writeFileSync(shot, Buffer.from((await c.send('Page.captureScreenshot', { format:'png' })).result.data, 'base64'));
     console.log('  shot ' + shot);
+    await c.send('Input.insertText', { text: 'The warm light follows every word.' });
+    await sleep(120);
+    ok('fresh ink appears where new text was typed', await js("window._docxCtxs.find(c => c.app === 'nb')._tw.ghosts.length > 0"));
+    await sleep(950);
+    ok('fresh ink settles promptly', await js("window._docxCtxs.find(c => c.app === 'nb')._tw.ghosts.length === 0"));
+    const typedShot = shotPath('notebook-typewriter-typed');
+    fs.writeFileSync(typedShot, Buffer.from((await c.send('Page.captureScreenshot', { format:'png' })).result.data, 'base64'));
+    console.log('  shot ' + typedShot);
     const rect = JSON.parse(await js(`return JSON.stringify((() => { const r=document.querySelector('.nbtw-full').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })());`));
     await c.send('Input.dispatchMouseEvent', { type:'mousePressed', x:rect.x, y:rect.y, button:'left', clickCount:1 });
     await c.send('Input.dispatchMouseEvent', { type:'mouseReleased', x:rect.x, y:rect.y, button:'left', clickCount:1 });
