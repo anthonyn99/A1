@@ -2,6 +2,7 @@ import { nyClock } from '../core/clock.js';
 import { RULE_DAY_SETUPS as DAY_SETUPS } from '../core/detect-day.js';
 import { evalLast, warmupOf } from '../core/live-eval.js';
 import { entryPrices } from '../core/pilot.js';
+import { liquidityOf } from '../core/costs.js';
 import { checkEntry, flattenDue, riskPct, size, LIMITS } from '../core/risk-book.js';
 import { isStop, isTarget, isTime, riskValueOf, ruleText, rulesOf } from '../core/strategy.js';
 import { evalRule, series } from '../core/strategy-rules.js';
@@ -76,7 +77,9 @@ export function candidate(row, sym, data, { now, session }) {
     (target == null ? '' : ', target $' + target.toFixed(2)) + '.';
   return { symbol: sym, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style: spec.horizon,
     price, stop, target, why, thesis: spec.thesis || null, barTime: bar.t, window: spec.window, flattenBy: spec.flattenBy,
-    maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction) };
+    maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction),
+    // Skills Q7: the stock's liquidity from its daily bars, so risk-book refuses a stop inside the estimated spread.
+    liquidity: liquidityOf(daily) };
 }
 
 /** The % of the book this trade risks (N5): a conviction sizing reads the strategy's measured conviction inside the
@@ -94,7 +97,7 @@ export function checkCandidate(p, exposure, limits = LIMITS, { session, earnings
   const riskPctOverride = Number.isFinite(p.riskPct) ? p.riskPct : null;
   const sized = size({ ...p, riskPctOverride }, exposure, limits), qty = sized.shares;
   const result = checkEntry({ ...p, sym: p.symbol, qty }, exposure, limits, {
-    nyMinutes: session.minutes, half: session.half, window: p.window, flattenBy: p.flattenBy, earningsSoon,
+    nyMinutes: session.minutes, half: session.half, window: p.window, flattenBy: p.flattenBy, earningsSoon, liquidity: p.liquidity || null,
   });
   // 2026-12-01: AMZN was journaled "not a whole number of shares" when the stop was wider than the risk allows.
   if (!result.ok && qty < 1 && sized.capped.length) return { ok: false, qty, why: underOneShare(p, sized, riskPctOverride, limits) };
