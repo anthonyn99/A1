@@ -128,39 +128,79 @@ async function move(db, row, stage, why, at, life) {
   return res[0].meta.changes === 1;
 }
 
-/** Admission: gated → paper while slots are free, newest first; a full book rotates out its weakest trial. Idempotent;
- *  one read when idle. */
+/** A shadow record's totals (shadow_open, written by the PC) → its numbers. */
+export function shadowStats(t) {
+  const trades = Number(t?.trades) || 0, wins = Number(t?.wins) || 0, gw = Number(t?.gross_win) || 0, gl = Number(t?.gross_loss) || 0;
+  return { days: Number(t?.days) || 0, trades, wins, winRate: trades ? wins / trades : null, pf: gl > 0 ? gw / gl : gw > 0 ? Infinity : null, pnl: Number(t?.pnl) || 0 };
+}
+/** Can the bot trade this spec on paper, inside Tony's limits? → null, or why not (a buy at the close stays in shadow). */
+export function paperBlock(spec, limits) {
+  if (isLane(spec)) return null;
+  const c = checkStrategy(spec, { bot: true });
+  if (!c.ok) return 'the bot cannot trade it as written (' + (c.errors || [])[0] + '), so it stays in shadow';
+  return null;
+}
+/** The shadow stage's verdict on a shadow record (2026-12-05 night, Tony: "ensure all new strats are tried on shadow first
+ *  before moving to paper") → { promote, stop, need }. Promoted on its own forward record: `minTrades` closed shadow trades
+ *  (or `minSessions` sessions with 10), profit factor `minPF`, win rate `minWinRate`, a profit. Stopped only on evidence. */
+export function shadowVerdict(st, life) {
+  const k = life.shadow, pfText = st.pf == null ? 'n/a' : st.pf === Infinity ? 'no losses' : st.pf.toFixed(2);
+  const nums = `${st.trades} shadow trades in ${st.days} sessions, PF ${pfText}, ${st.winRate == null ? 'n/a' : pct(st.winRate)} won, ${st.pnl >= 0 ? '+' : '−'}$${Math.abs(st.pnl).toFixed(2)}`;
+  const need = `moves to paper at ${k.minTrades} trades (or ${k.minSessions} sessions and 10 trades) with PF ${k.minPF}, ${k.minWinRate}% won and a profit`;
+  const judged = st.trades >= k.minTrades || (st.days >= k.minSessions && st.trades >= 10);
+  if (judged && st.pf >= k.minPF && st.winRate * 100 >= k.minWinRate && st.pnl > 0) return { promote: true, stop: null, need, nums };
+  if (st.days >= k.failMinSessions && st.trades >= k.failMinTrades && st.pf != null && st.pf < k.failPF && st.pnl < 0) return { promote: false, stop: `Stopped in shadow: ${nums}; under PF ${k.failPF} after ${k.failMinSessions}+ sessions`, need, nums };
+  if (st.days >= k.rareSessions && st.trades < 5) return { promote: false, stop: `Stopped in shadow: too rare to judge (${st.trades} trades in ${st.days} sessions)`, need, nums };
+  return { promote: false, stop: null, need, nums };
+}
+async function shadowTotals(db) {
+  const { results } = await db.prepare('SELECT id, version, days, trades, wins, gross_win, gross_loss, pnl FROM shadow_open').all();
+  return new Map(results.map((r) => [r.id + ':' + r.version, r]));
+}
+
+/** Admission (2026-12-05 night): every new strategy goes into shadow (no slot, no orders, uncapped); a shadow strategy
+ *  whose own shadow record earns it moves to a paper trial while slots are free (best shadow profit factor first); when
+ *  full, it takes the slot of a trial with no measured edge after `bumpAfter` sessions; a newer version replaces the older
+ *  one when it is promoted. Idempotent; one read when idle. */
 export async function admit(env, at) {
   const db = env.DB, day = nyClock(at).date;
   const { settings } = await readSettings(db);
   if (settings.mode !== 'paper') return [];   // nothing trades: nothing to admit to
   const life = lifeSettings(settings.lifecycle);
-  // Every strategy trades the current watchlist (lib/watchlist.js). Shadow strategies stay in shadow (Tony decides when
-  // one goes to paper) and Scanner lanes take no slot: neither is admitted or counted here.
-  const rows = (await following(db, await rowsOf(db))).filter((r) => r.stage !== 'shadow' && !isLane(r.spec));
+  // Every strategy trades the current watchlist (lib/watchlist.js). Scanner lanes take no slot and have no shadow.
+  const rows = (await following(db, await rowsOf(db))).filter((r) => !isLane(r.spec));
   const moved = [];
   const latest = new Map();
   for (const r of rows) if (!latest.has(r.id) || latest.get(r.id).version < r.version) latest.set(r.id, r);
-  // Older versions: a gated one under a newer version is superseded; a live one stays until its successor is admitted.
+  // Older versions: a waiting or shadow one under a newer version is superseded; a live one stays until its successor is promoted.
   for (const r of rows) {
-    if (latest.get(r.id) === r || r.stage !== 'gated') continue;
-    if (await move(db, r, 'retired', `Superseded by version ${latest.get(r.id).version} before it ran`, at)) moved.push([r.id, r.version, 'retired']);
+    if (latest.get(r.id) === r || !['gated', 'shadow'].includes(r.stage)) continue;
+    if (await move(db, r, 'retired', `Superseded by version ${latest.get(r.id).version} before it ran on paper`, at)) { moved.push([r.id, r.version, 'retired']); r.stage = 'retired'; }
+  }
+  // Every waiting strategy that runs goes into shadow first.
+  for (const r of latest.values()) {
+    if (r.stage !== 'gated' || !checkStrategy(r.spec, { bot: true, shadow: true }).ok) continue;
+    const bt = r.report && Number.isFinite(r.report.expectancyR) ? ` (backtest ${r.report.trades} trades, ${r.report.expectancyR.toFixed(2)} R a trade)` : '';
+    if (await move(db, r, 'shadow', `Into shadow on ${day}: every signal, no orders, no limit${bt}; it moves to paper when its shadow record earns it`, at)) { moved.push([r.id, r.version, 'shadow']); r.stage = 'shadow'; }
   }
   const holding = new Set(rows.filter((r) => HOLDS_SLOT.includes(r.stage)).map((r) => r.id));
   const symbolsBy = new Map(rows.filter((r) => HOLDS_SLOT.includes(r.stage)).map((r) => [r.id, r.spec.universe?.symbols || []]));
-  // Best backtest first (expectancy in R, then the newest), so a full book makes room for the strongest newcomer.
+  const totals = await shadowTotals(db);
   const btR = (r) => (Number.isFinite(r.report?.expectancyR) ? r.report.expectancyR : -1);
-  const waiting = [...latest.values()].filter((r) => r.stage === 'gated' && checkStrategy(r.spec, { bot: true }).ok).sort((a, b) => btR(b) - btR(a));
+  const ready = [...latest.values()].filter((r) => r.stage === 'shadow' && !paperBlock(r.spec, settings.limits))
+    .map((r) => ({ r, st: shadowStats(totals.get(r.id + ':' + r.version)) })).map((x) => ({ ...x, v: shadowVerdict(x.st, life) })).filter((x) => x.v.promote)
+    .sort((a, b) => (b.st.pf === Infinity ? 99 : b.st.pf) - (a.st.pf === Infinity ? 99 : a.st.pf));
   let bumps = await bumpsToday(db, day);
-  for (const r of waiting) {
+  for (const { r, v } of ready) {
     const older = rows.filter((o) => o.id === r.id && o.version < r.version && HOLDS_SLOT.includes(o.stage));
     // The bot evaluates at most 40 symbols a tick (4 shards of 10): a strategy that would push the union past it waits.
     const union = new Set([...symbolsBy].filter(([id]) => id !== r.id).flatMap(([, list]) => list).concat(r.spec.universe?.symbols || []));
     if (union.size > BOT_MAX_SYMBOLS) continue;
     if (!older.length && holding.size >= Math.min(life.maxLive, MAX_LIVE)) {
-      // Full: the weakest trial that has had its chance (bumpAfter sessions, no measured edge, a weaker backtest) goes.
+      // Full: the weakest trial that has had its chance (bumpAfter sessions, no measured edge) makes room for a strategy
+      // whose shadow record has proved itself.
       const weak = bumps < BUMPS_A_DAY && rows.filter((o) => o.stage === 'paper' && holding.has(o.id) && (Number(o.paper_days) || 0) >= life.bumpAfter
-        && !(Number(o.conviction) > 0) && btR(o) < btR(r)).sort((a, b) => btR(a) - btR(b))[0];
+        && !(Number(o.conviction) > 0)).sort((a, b) => btR(a) - btR(b))[0];
       if (!weak) continue;
       const n = Number(weak.life_trades) || 0;
       if (!(await move(db, weak, 'retired', `Made room for ${r.id}: ${n} paper trade${n === 1 ? '' : 's'} in ${weak.paper_days} sessions and no measured edge yet; its open positions keep their own stop and exits`, at))) continue;
@@ -170,8 +210,7 @@ export async function admit(env, at) {
     for (const o of older) {
       if (await move(db, o, 'retired', `Replaced by version ${r.version}; its open positions keep their own stop and exits`, at)) moved.push([o.id, o.version, 'retired']);
     }
-    const bt = r.report && Number.isFinite(r.report.expectancyR) ? ` (backtest ${r.report.trades} trades, ${r.report.expectancyR.toFixed(2)} R a trade)` : '';
-    if (await move(db, r, 'paper', `Admitted to a paper trial on ${day}: it passed the Neo Gate${bt}`, at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
+    if (await move(db, r, 'paper', `To a paper trial on ${day}, held to your risk limits as if live: its shadow record earned it (${v.nums})`, at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
       holding.add(r.id); symbolsBy.set(r.id, r.spec.universe?.symbols || []); moved.push([r.id, r.version, 'paper']);
     }
   }
