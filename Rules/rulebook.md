@@ -65,3 +65,11 @@ doc disagree, this file wins.
 21. One shared piece for each job, never a copy inside a program: locks are
     Guardian, devices are Beacon, journals are Notebook, the app switcher is
     LifeHub.
+
+## Usage
+
+22. Whenever a new program or feature is built, optimize ALL usage of metered
+    services (Cloudflare requests, KV and D1 reads/writes, Firebase, API
+    calls, and the like) so rate limits are not hit fast and nothing leaks:
+    cache, batch, debounce, skip unchanged writes, no polling loops, no retry
+    storms. Always, with no exceptions.
