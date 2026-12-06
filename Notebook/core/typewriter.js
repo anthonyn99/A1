@@ -140,9 +140,9 @@ function buildGlow(L, dpr) {
   beam.addColorStop(0, 'rgba(255,235,199,0)');
   beam.addColorStop(.18, 'rgba(255,235,200,.07)');
   beam.addColorStop(.38, 'rgba(255,236,202,.22)');
-  beam.addColorStop(.58, 'rgba(255,238,207,.48)');
-  beam.addColorStop(.78, 'rgba(255,243,217,.78)');
-  beam.addColorStop(1, 'rgba(255,250,228,1)');
+  beam.addColorStop(.58, 'rgba(255,238,198,.48)');
+  beam.addColorStop(.78, 'rgba(255,242,206,.78)');
+  beam.addColorStop(1, 'rgba(255,249,217,1)');
   g.fillStyle = beam;
   g.beginPath();
   g.moveTo(sx - 20, sy);
@@ -156,8 +156,8 @@ function buildGlow(L, dpr) {
   var coreBeam = g.createLinearGradient(0, sy - L, 0, sy);
   coreBeam.addColorStop(0, 'rgba(255,238,207,0)');
   coreBeam.addColorStop(.32, 'rgba(255,238,207,.22)');
-  coreBeam.addColorStop(.62, 'rgba(255,244,220,.8)');
-  coreBeam.addColorStop(1, 'rgba(255,253,239,1)');
+  coreBeam.addColorStop(.62, 'rgba(255,243,209,.8)');
+  coreBeam.addColorStop(1, 'rgba(255,251,228,1)');
   g.fillStyle = coreBeam;
   g.beginPath();
   g.moveTo(sx - 9, sy);
@@ -168,7 +168,7 @@ function buildGlow(L, dpr) {
   // The falloff is radial, giving the light a soft arc before the top of the page.
   g.save();
   g.globalCompositeOperation = 'destination-in';
-  g.translate(sx, sy); g.scale(1.6, 1);
+  g.translate(sx, sy); g.scale(1, 1);
   var arc = g.createRadialGradient(0, 0, 0, 0, 0, L * 1.15);
   arc.addColorStop(0, 'rgba(0,0,0,1)');
   arc.addColorStop(.25, 'rgba(0,0,0,1)');
