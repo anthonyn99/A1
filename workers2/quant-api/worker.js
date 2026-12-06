@@ -29,6 +29,7 @@
 //   GET  /drawings?symbol=X        { symbol, drawings, at }   Tony's drawings on that chart
 //   PUT  /drawings                 { symbol, drawings }       replace them (at most 200, 64 KB)
 //   POST /alerts/cortex            N8: Neo Cortex alerts from quant-bot (x-cortex-secret, no Orca key)   lib/cortex-alerts.js
+//   GET  /cortex/signals?since     open GO / WATCH day and swing signals for Neo Cortex's Scanner lanes (x-cortex-secret)   lib/signals.js
 //   /alerts, /alerts/…             alert rules of every kind, the fires (the bell), config, catalysts,
 //                                  a test push, the check on demand (lib/alerts.js; Phase 14)
 //   GET  /signals?since&status&symbol&limit   { signals }   the scanner's ledger, newest first (lib/signals.js)
@@ -75,7 +76,7 @@ import { marketHours, nyMonthStart, nyMidnight } from './lib/time.js';
 import * as alpaca from './providers/alpaca.js';
 import { finnhub, publicCom, tiingo } from './providers/others.js';
 import { fail, json } from './lib/http.js';
-import { getSignals, postSignals, postGrades } from './lib/signals.js';
+import { getSignals, postSignals, postGrades, cortexSignals } from './lib/signals.js';
 import { getCalibration, putCalibration, getPaper, postPaper, deletePaper, listBacktests, getBacktest } from './lib/backtest.js';
 import { getDossier, getFundamentals, getIdeas, postIdeas, postShortVolume } from './lib/dossier.js';
 import * as files from './lib/files.js';
@@ -152,6 +153,12 @@ async function route(req, env, url, ctx) {
     if (!same(req.headers.get('x-cortex-secret') || '', env.CORTEX_SECRET)) throw fail(401, 'bad secret');
     const wl = await readWatchlist(env);
     return json({ ok: true, symbols: wl ? wl.symbols : null, at: wl ? wl.at : null });
+  }
+  // The Scanner lanes (2026-12-05 evening): quant-bot reads fresh GO and WATCH signals here every minute of a session.
+  if (m === 'GET' && p === '/cortex/signals') {
+    if (!env.CORTEX_SECRET) throw fail(503, 'CORTEX_SECRET is not set on quant-api');
+    if (!same(req.headers.get('x-cortex-secret') || '', env.CORTEX_SECRET)) throw fail(401, 'bad secret');
+    return cortexSignals(env, url);
   }
   await auth(req, env);
   if (m === 'GET' && p === '/whoami') return json({ ok: true });

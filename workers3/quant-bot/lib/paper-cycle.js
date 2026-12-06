@@ -73,14 +73,16 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
       // An unfilled entry works for 30 minutes from when it was PLACED. It counted from the signal bar until 2026-12-04:
       // a daily strategy's bar is the previous session's, so every daily limit entry was cancelled on the next minute
       // (NET, 9:32 ET), silently. The cancel is journaled now.
-      const stale = scheduledAt - (row.requested || row.bar_time) > 30 * MIN;
+      // A Scanner swing lane's zone entry (lib/scanner.js) may take longer to trade into: it works 3 hours.
+      const works = String(row.strategy).startsWith('scanner-') && row.style === 'swing' ? 180 : 30;
+      const stale = scheduledAt - (row.requested || row.bar_time) > works * MIN;
       if ((why || stale) && pending && ['working','held'].includes(row.status) &&
           Number(pending.qty) > Number(pending.filled_qty || 0) && pending.id) {
         await broker.cancel(pending.id);
         if (!why && !(Number(pending.filled_qty) > 0)) {
           await logEvent(db, { key: 'unfilled-' + row.client_id, ts: scheduledAt, kind: 'skip', symbol: row.symbol, side: row.side,
             strategy: row.strategy, version: row.version, barTime: row.bar_time, fired: true,
-            why: `The limit entry at $${Number(row.entry_price).toFixed(2)} did not fill within 30 minutes, so it was cancelled.` });
+            why: `The limit entry at $${Number(row.entry_price).toFixed(2)} did not fill within ${works === 180 ? '3 hours' : '30 minutes'}, so it was cancelled.` });
         }
       }
       if (why && raw.has(row.symbol)) await closeIntent(db, broker, row, why, scheduledAt, orders);

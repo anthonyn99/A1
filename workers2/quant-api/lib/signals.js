@@ -54,6 +54,15 @@ export async function getSignals(env, url) {
   return json({ ok: true, signals: rows.map(rowOut) });
 }
 
+/** GET /cortex/signals: the open GO and WATCH day and swing signals since `since` (default 5 days), newest first, for
+ *  quant-bot's Scanner lanes (it trades them on paper). One read. */
+export async function cortexSignals(env, url) {
+  const now = Date.now(), since = Math.max(Number(url.searchParams.get('since')) || now - 5 * DAY, now - 10 * DAY);
+  const rows = (await env.DB.prepare("SELECT * FROM signals WHERE at >= ? AND done = 0 AND verdict IN ('GO','WATCH') AND horizon IN ('day','swing') AND expires > ? ORDER BY at DESC LIMIT 300")
+    .bind(since, now).all()).results || [];
+  return json({ ok: true, signals: rows.map(rowOut) });
+}
+
 /** One signal from the page, checked → the row's values, or a thrown 400. */
 export function checkSignal(s) {
   if (!s || typeof s !== 'object') throw fail(400, 'a signal must be an object');
