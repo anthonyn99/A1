@@ -29,13 +29,31 @@ export function nyClock(ms) {
 
 export const PRE_OPEN = 4 * 60, OPEN = 9 * 60 + 30, CLOSE = 16 * 60, POST_CLOSE = 20 * 60;
 export const HALF_CLOSE = 13 * 60, HALF_POST_CLOSE = 17 * 60;
+/** The 23-hour market (from Sunday 2026-12-06, 21:00 New York; Batch 5 D2, quant-desk.md): Nasdaq, NYSE Arca,
+ *  Cboe EDGX, MEMX and 24X trade an overnight session 21:00-04:00 on the nights before a trading day (Sunday to
+ *  Thursday), after the 20:00-21:00 break. Overnight takes limit orders only (no stops, no market orders). */
+export const OVERNIGHT_OPEN = 21 * 60, OVERNIGHT_START = '2026-12-06';
+/** The trading day changes at 20:00 New York: a trade from 20:00 on belongs to the next day's session. */
+export const TRADE_DAY_ROLL = 20 * 60;
 
-/** 'pre' | 'regular' | 'post' | 'closed' for US stocks at `ms`.
+const tradingOn = (date, holidays) => {
+  const [y, m, d] = date.split('-').map(Number), w = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return w !== 0 && w !== 6 && !(holidays ? holidays.has(date) : nyseHolidays(y).has(date));
+};
+
+/** 'pre' | 'regular' | 'post' | 'closed' for US stocks at `ms`, and 'overnight' when `overnight: true` is passed
+ *  (21:00-04:00 leading into a trading day, from 2026-12-06). Callers that do not ask for it see the overnight
+ *  hours as 'closed', exactly as before, so a poll or a job never wakes up all night by accident (rule 22).
  *  `holidays`: a Set of 'YYYY-MM-DD' full closures; `halfDays`: a Set of dates
  *  that close at 13:00, with after hours ending at 17:00 (both come from the
  *  Catalysts calendar). */
-export function session(ms, { holidays, halfDays } = {}) {
+export function session(ms, { holidays, halfDays, overnight = false } = {}) {
   const c = nyClock(ms);
+  if (overnight) {
+    // Before 04:00 the night belongs to today's session; from 21:00 on, to tomorrow's.
+    if (c.minutes < PRE_OPEN && c.date > OVERNIGHT_START && tradingOn(c.date, holidays)) return 'overnight';
+    if (c.minutes >= OVERNIGHT_OPEN && c.date >= OVERNIGHT_START && tradingOn(addDays(c.date, 1), holidays)) return 'overnight';
+  }
   if (c.dow === 0 || c.dow === 6) return 'closed';
   if (holidays && holidays.has(c.date)) return 'closed';
   const half = !!(halfDays && halfDays.has(c.date)), close = half ? HALF_CLOSE : CLOSE;
@@ -43,6 +61,32 @@ export function session(ms, { holidays, halfDays } = {}) {
   if (c.minutes < OPEN) return 'pre';
   if (c.minutes < close) return 'regular';
   return 'post';
+}
+
+/** The session at `ms` with the NYSE calendar, overnight included: what a screen shows. */
+export function marketSession(ms) {
+  const y = Number(nyClock(ms).date.slice(0, 4));
+  const holidays = new Set([...nyseHolidays(y), ...nyseHolidays(y + 1)]);
+  return session(ms, { holidays, halfDays: nyseHalfDays(y), overnight: true });
+}
+
+/** The trade date of a moment ('YYYY-MM-DD'): the industry's 20:00-to-20:00 day, named for the trading day it
+ *  leads into (a Monday 22:00 trade is dated Tuesday and settles Wednesday; a Sunday 21:00 trade is Monday's; the
+ *  night before a holiday leads into the next trading day). From 2026-12-06 on; before that the calendar date. */
+export function tradeDate(ms) {
+  const c = nyClock(ms);
+  if (!(c.minutes >= TRADE_DAY_ROLL && c.date >= OVERNIGHT_START)) return c.date;
+  let d = addDays(c.date, 1);
+  for (let i = 0; i < 10 && !tradingOn(d); i++) d = addDays(d, 1);
+  return d;
+}
+
+/** What a session takes (exchange rules for the 23-hour market): regular takes every order type; pre and post
+ *  take limit orders only (extended hours); overnight takes limit orders only and no stop of any kind; closed none. */
+export function sessionOrders(sess) {
+  if (sess === 'regular') return { market: true, limit: true, stop: true, trailing: true, extended: false };
+  if (sess === 'pre' || sess === 'post' || sess === 'overnight') return { market: false, limit: true, stop: false, trailing: false, extended: true };
+  return { market: false, limit: false, stop: false, trailing: false, extended: false };
 }
 
 /** 00:00 in New York on `date` ('YYYY-MM-DD'), as ms. At 05:00 UTC New York
