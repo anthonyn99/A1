@@ -319,7 +319,14 @@ export async function review(env, at, { force = false } = {}) {
     if (verdict) await move(db, cur, verdict.stage, verdict.why, at);
     out.push({ id: row.id, version: row.version, stage: verdict ? verdict.stage : row.stage, ...(({ rs, sdR, ...x }) => x)(st), pf: st.pf === Infinity ? null : st.pf, paperDays, conviction: conv.conviction, why: verdict?.why || null });
   }
-  const body = { day, strategies: out };
+  // Shadow records (2026-12-05 night): stopped only on evidence (shadowVerdict); the promotions happen in admit.
+  const totals = await shadowTotals(db), shadows = [];
+  for (const row of (await rowsOf(db)).filter((r) => r.stage === 'shadow' && !isLane(r.spec))) {
+    const st = shadowStats(totals.get(row.id + ':' + row.version)), v = shadowVerdict(st, life);
+    if (v.stop) await move(db, row, 'retired', v.stop, at);
+    shadows.push({ id: row.id, version: row.version, stage: v.stop ? 'retired' : 'shadow', trades: st.trades, days: st.days, pnl: Math.round(st.pnl * 100) / 100, why: v.stop || null });
+  }
+  const body = { day, strategies: out, shadows };
   await db.prepare('INSERT OR IGNORE INTO bot_reviews (day, at, body) VALUES (?, ?, ?)').bind(day, at, JSON.stringify(body)).run();
   return body;
 }
