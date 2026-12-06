@@ -127,12 +127,12 @@ function injectCss(ctx) {
 
 /* ── A soft lamp sprite, drawn once per size and moved with the carriage. ── */
 function buildGlow(L, dpr) {
-  var w = Math.ceil(L * 2.7), h = Math.ceil(L * 1.5);
+  var w = Math.ceil(L * 2.7), h = Math.ceil(L * 1.7);
   var c = document.createElement('canvas');
   c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
   var g = c.getContext('2d');
   g.scale(dpr, dpr);
-  var sx = w / 2, sy = L * 1.15;
+  var sx = w / 2, sy = L * 1.3;
   // A feathered upward beam, narrow at the lamp and open across the page.
   g.save();
   g.filter = 'blur(32px)';
