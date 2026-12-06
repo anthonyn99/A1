@@ -95,6 +95,7 @@ export async function getShadow({ DB }) {
     const recent = days.flatMap((d) => d.list || []).sort((a, b) => (b.exitT || 0) - (a.exitT || 0)).slice(0, 100);
     out.push({ id: s.id, version: s.version, name: s.name, stage: s.stage, twin: s.stage !== 'shadow', since: s.stage === 'shadow' ? s.since ?? s.updated : s.trial_from ?? s.since ?? s.updated,
       why: s.why || null, thesis: spec.thesis || null, style: spec.horizon || null, side: spec.side || null, timeframe: spec.timeframe || null,
+      entryAt: spec.entryAt || 'open', exitAtOpen: ((spec.exit && spec.exit.any) || []).some((x) => x && x.bars != null && x.at === 'open'),
       asOf: s.as_of || null, live: !!s.live,
       backtest: s.report ? (({ trades, winRate, profitFactor, expectancy, cagr, maxDD }) => ({ trades, winRate, pf: profitFactor, expectancy, cagr, maxDD }))(JSON.parse(s.report)) : null,
       summary: summaryOf(days, open), open, recent, days: days.slice(-90).reverse() });
