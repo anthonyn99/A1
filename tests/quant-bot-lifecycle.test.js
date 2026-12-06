@@ -416,7 +416,7 @@ test('any capital: the sizing scales with the book and a new book rebases the dr
 // 2026-12-05 evening (Tony): shadow is back, stopped strategies are inactive (never deleted) and can be reactivated, and
 // the Scanner's GO and WATCH signals trade on paper through four lanes seeded by migration 0012.
 const overnightSpec = () => spec('overnight-hold', 1, { horizon: 'swing', timeframe: '1d', entryAt: 'close', window: undefined, flattenBy: undefined,
-  exit: { any: [{ stop: 'percent', value: 10 }, { bars: 1, at: 'open' }] }, sizing: { kind: 'equal' }, maxPositions: 40, universe: { symbols: ['AMD', 'MU'] } });
+  exit: { any: [{ stop: 'percent', value: 10 }, { bars: 1, at: 'open' }] }, sizing: { kind: 'equal' }, maxPositions: 40, universe: { symbols: ['AMD', 'MU'] }, entry: { all: [{ ind: 'close', op: '>', than: 0 }] } });
 
 test('shadow: a buy-at-the-close strategy is published to shadow only, gets its daily record, never a paper slot', async (t) => {
   const { conn, env, request } = await fixture(t);
