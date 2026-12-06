@@ -76,7 +76,7 @@ export function summaryOf(days, open = []) {
     peak = Math.max(peak, pnl); dd = Math.max(dd, peak - pnl);
   }
   const openPnl = open.reduce((a, p) => a + p.pnl, 0);
-  return { days: days.length, upDays: up, trades, wins, winRate: trades ? wins / trades : null, pf: gl > 0 ? r2(gw / gl) : gw > 0 ? null : null,
+  return { days: days.length, upDays: up, trades, wins, winRate: trades ? wins / trades : null, pf: gl > 0 ? r2(gw / gl) : null,
     pnl: r2(pnl), avg: trades ? r2(pnl / trades) : null, drawdown: r2(dd), open: open.length, openPnl: r2(openPnl), total: r2(pnl + openPnl),
     first: days[0]?.day || null, last: days.at(-1)?.day || null };
 }

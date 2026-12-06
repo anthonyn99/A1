@@ -410,7 +410,8 @@ async function reactivate(db, body, version, at) {
   if (!ok) return bad('the strategy changed, reload and retry', 409);
   await db.prepare('UPDATE strategy_life SET signals = 0, matched = 0, trades = 0, wins = 0, gross_win = 0, gross_loss = 0, sum_r = 0, r_trades = 0, pnl = 0, peak = 0, updated = ? WHERE id = ? AND version = ?')
     .bind(at, row.id, row.version).run();
-  if (to === 'shadow') await db.prepare('DELETE FROM shadow_days WHERE id = ? AND version = ?').bind(row.id, row.version).run();
+  // A fresh trial or shadow starts a fresh shadow record (the twin of a trial included).
+  await db.batch([db.prepare('DELETE FROM shadow_days WHERE id = ? AND version = ?').bind(row.id, row.version), db.prepare('DELETE FROM shadow_open WHERE id = ? AND version = ?').bind(row.id, row.version)]);
   return json({ ok: true, id: row.id, version: row.version, stage: to });
 }
 
