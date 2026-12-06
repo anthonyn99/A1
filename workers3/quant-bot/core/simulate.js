@@ -110,10 +110,12 @@ const periodOf = (t, kind, intraday) => (kind === 'weekly' ? mondayOf(t) : nyClo
  *   from, to   ms: bars outside are not traded (the indicators still see the history before `from`)
  *   sectorOf   { SYM: ETF } (each trade's sector)
  *   onProgress ({ share }) about every 5% of the timeline
+ *   uncapped   { notional } (shadow only, 2026-12-05 night, Tony: "Do unlimited shadow trades, whatever is being tested,
+ *              uncapped"): every signal is taken, no position cap, no cash limit, each position about `notional` dollars
  * Trade = { symbol, sector, side, entryT, entry, exitT, exit, shares, pnl, ret, r, bars, reason, regime, stop, target }
  *   reason: stop | target | time | rule | session | end;  r = pnl over the risk taken (null with no stop)
  */
-export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sectorOf = {}, capital = CAPITAL, onProgress = null } = {}) {
+export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sectorOf = {}, capital = CAPITAL, onProgress = null, uncapped = null } = {}) {
   const syms = Object.keys(contexts), intraday = spec.timeframe !== '1d', day = spec.horizon === 'day';
   const ex = (spec.exit && spec.exit.any) || [];
   const stopX = ex.find(isStop), targetX = ex.find(isTarget), timeX = ex.find(isTime), ruleX = ex.filter((x) => !isStop(x) && !isTarget(x) && !isTime(x));
@@ -159,6 +161,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
     pendOut.delete(sym);
   }
   function targetShares(px, riskPS, eq) {
+    if (uncapped) return Math.max(1, Math.floor(uncapped.notional / px));
     const k = spec.sizing.kind, v = riskValueOf(spec.sizing);
     let sh = k === 'equal' ? eq / spec.maxPositions / px : k === 'percent' ? eq * v / 100 / px : riskPS > 0 ? eq * v / 100 / riskPS : 0;
     sh = Math.min(sh, eq / px);   // no leverage
@@ -183,7 +186,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
       else if (targetX.target === 'level') { const lv = long ? p.res && p.res[iSig] : p.sup && p.sup[iSig]; if (lv != null && (long ? lv > px : lv < px)) target = lv; }
     }
     let shares = targetShares(px, riskPS, eq);
-    shares = Math.min(shares, Math.floor(free() / px));
+    if (!uncapped) shares = Math.min(shares, Math.floor(free() / px));
     if (shares < 1) return false;
     const entryFee = !long && fees ? feesOf('sell', shares, px) : 0;
     if (long) cash -= shares * px; else cash += shares * px - entryFee;
@@ -241,7 +244,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
     // A signal is good for its symbol's NEXT bar only (other symbols' times in between do not count).
     for (const [sym] of here) pendIn.delete(sym);
     for (const c of cands) {
-      if (pos.size >= spec.maxPositions) break;
+      if (!uncapped && pos.size >= spec.maxPositions) break;
       const b = P[c.sym].S.bars[c.i];
       if (open(c.sym, c.side, b, c.iSig, eqPrev, c.i)) intrabar(c.sym, b);
     }
@@ -269,7 +272,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
     // Entries at this close (entryAt 'close'), the strongest first; a position opened here has no bar of its own yet.
     atCloseIn.sort((x, y) => y.rank - x.rank || x.sym.localeCompare(y.sym));
     for (const c of atCloseIn) {
-      if (pos.size >= spec.maxPositions) break;
+      if (!uncapped && pos.size >= spec.maxPositions) break;
       const b = P[c.sym].S.bars[c.i];
       open(c.sym, c.side, b, c.iSig, eqPrev, c.i, b.c);
     }
