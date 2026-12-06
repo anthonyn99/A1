@@ -35,7 +35,7 @@ async function main() {
     })());`);
     const b = JSON.parse(box);
     ok('Tony’s Typewriter mode opens in edit mode', b.on && b.editor === 'true', box);
-    ok('slightly deeper warm paper and low rule', b.background === 'rgb(203, 197, 190)' && b.ratio > .76, box);
+    ok('slightly desaturated paper and low rule', b.background === 'rgb(203, 199, 195)' && b.ratio > .76, box);
     ok('lamp has visible warm colour on the paper', b.light[3] > 10 && b.light[0] > b.light[2], box);
     const falloff = JSON.parse(await js(`return JSON.stringify((() => {
       const s=window._docxCtxs.find(c => c.app==='nb')._tw, g=s.back.getContext('2d');
