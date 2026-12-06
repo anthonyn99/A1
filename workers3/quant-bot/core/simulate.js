@@ -12,6 +12,8 @@
 // costs on every fill, and rebalancing (open positions resized to their
 // target at the first bar of each week or month). A day strategy is flat at
 // each session's close.
+// entryAt 'close' (daily bars, 2026-12-05): the signal fills at its own bar's close (a market-on-close order), and a time
+// exit `at: 'open'` leaves at the open N bars after the entry bar: { bars: 1, at: 'open' } is the overnight hold.
 import { seriesContext, evalRule, mirrorRule, marginOf, series, setupInvalid, setupOf } from './strategy-rules.js';
 import { atr } from './indicators.js';
 import { feesOf } from './costs.js';
@@ -118,6 +120,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
   const slip = ((spec.costs && spec.costs.slippageCents) || 0) / 100, fees = !spec.costs || spec.costs.fees !== 'none';
   const sides = spec.side === 'both' ? ['long', 'short'] : [spec.side];
   const lead = firstRule(spec.entry || {});
+  const atClose = spec.entryAt === 'close' && !intraday, outAtOpen = !!(timeX && timeX.at === 'open');
 
   // Per symbol: entries per side, exit rules per side, ATR, the session's last bar.
   const P = {};
@@ -161,9 +164,9 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
     sh = Math.min(sh, eq / px);   // no leverage
     return Math.floor(sh);
   }
-  function open(sym, side, b, iSig, eq) {
+  function open(sym, side, b, iSig, eq, iBar, at = b.o) {
     const p = P[sym], a = p.atr[iSig], long = side === 'long', sgn = long ? 1 : -1;
-    const px = long ? buy(b.o) : sell(b.o);
+    const px = long ? buy(at) : sell(at);
     let stop = null;
     if (stopX) {
       if (stopX.stop === 'atr' && a) stop = px - sgn * stopX.value * a;
@@ -185,8 +188,8 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
     const entryFee = !long && fees ? feesOf('sell', shares, px) : 0;
     if (long) cash -= shares * px; else cash += shares * px - entryFee;
     const reg = p.S.regime && p.S.regime.label ? p.S.regime.label[iSig] : null;
-    lastClose.set(sym, b.o);   // marked at its fill until this bar closes
-    pos.set(sym, { side, shares, entry: px, entryT: b.t, stop, target, riskPS, bars: 0, entryFee: long ? 0 : entryFee, realized: 0, regime: reg });
+    lastClose.set(sym, at);   // marked at its fill until this bar closes
+    pos.set(sym, { side, shares, entry: px, entryT: b.t, ie: iBar, stop, target, riskPS, bars: 0, entryFee: long ? 0 : entryFee, realized: 0, regime: reg });
     return true;
   }
   /** Stop and target inside bar b (the stop first; a gap through either fills at the open). */
@@ -228,8 +231,9 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
     }
     // Exits at the open (a rule that fired at the last close), then stops and targets.
     for (const [sym, i] of here) {
-      const b = P[sym].S.bars[i];
-      if (pos.has(sym) && pendOut.has(sym)) close(sym, b.o, T, 'rule');
+      const b = P[sym].S.bars[i], q = pos.get(sym);
+      if (q && pendOut.has(sym)) close(sym, b.o, T, 'rule');
+      else if (q && outAtOpen && i - q.ie >= timeX.bars) close(sym, b.o, T, 'time');
       else intrabar(sym, b);
     }
     // Entries signalled at the last close, the strongest first.
@@ -239,8 +243,9 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
     for (const c of cands) {
       if (pos.size >= spec.maxPositions) break;
       const b = P[c.sym].S.bars[c.i];
-      if (open(c.sym, c.side, b, c.iSig, eqPrev)) intrabar(c.sym, b);
+      if (open(c.sym, c.side, b, c.iSig, eqPrev, c.i)) intrabar(c.sym, b);
     }
+    const atCloseIn = [];
     // The close: time and session exits, then tomorrow's signals.
     for (const [sym, i] of here) {
       const p = P[sym], b = p.S.bars[i];
@@ -248,17 +253,25 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
       const q = pos.get(sym);
       if (q) {
         q.bars++;
-        if (timeX && q.bars >= timeX.bars) close(sym, b.c, T, 'time');
+        if (timeX && !outAtOpen && q.bars >= timeX.bars) close(sym, b.c, T, 'time');
         else if (day && p.lastOfSession[i]) close(sym, b.c, T, 'session');
         else if (p.exitR[q.side] && p.exitR[q.side][i]) pendOut.add(sym);
       } else if (!(day && p.lastOfSession[i])) {
         for (const side of sides) if (p.entry[side][i]) {
           const m = marginOf(p.S, side === 'short' && spec.side === 'both' ? mirrorRule(lead) : lead, i);
-          pendIn.set(sym, { side, iSig: i, rank: m });
+          if (atClose) atCloseIn.push({ sym, i, side, iSig: i, rank: m });
+          else pendIn.set(sym, { side, iSig: i, rank: m });
           break;
         }
       }
       p.ptr++;
+    }
+    // Entries at this close (entryAt 'close'), the strongest first; a position opened here has no bar of its own yet.
+    atCloseIn.sort((x, y) => y.rank - x.rank || x.sym.localeCompare(y.sym));
+    for (const c of atCloseIn) {
+      if (pos.size >= spec.maxPositions) break;
+      const b = P[c.sym].S.bars[c.i];
+      open(c.sym, c.side, b, c.iSig, eqPrev, c.i, b.c);
     }
     eqPrev = value();
     equity.push([T, eqPrev]);

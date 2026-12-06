@@ -13,13 +13,16 @@
 //   costs?: { slippageCents, fees: 'webull' | 'none' }, benchmark?: 'SPY' }
 // Rule: core/strategy-rules.js. Stop = { stop: 'atr' | 'percent' | 'level' | 'setup', value } ('setup': where the entry's setup
 // is proven wrong, e.g. the opposite opening-range edge; no value);
-// Target = { target: 'r' | 'percent' | 'level', value }; TimeExit = { bars }.
+// Target = { target: 'r' | 'percent' | 'level', value }; TimeExit = { bars, at?: 'close' | 'open' } ('open': out at the open
+// of the Nth bar after the entry bar, e.g. a night's hold; default the Nth bar's close).
 //
 // v2 (Neo Cortex, docs/TradeHub/quant/n4-01.md) adds, all optional for v1:
 //   id, version (immutable once published), thesis, invalidation, edge (words only),
 //   window: { start, end } 'HH:MM' New York (when entries may open), flattenBy 'HH:MM' (only earlier than
 //   the defaults), earningsBlackout (default true), sizing { kind: 'conviction', min, max } (% of the book),
-//   sources: up to 5 lesson ids ('k-…', quant-bot /knowledge) a strategy learned from Tony's TradeHub Content (words only).
+//   sources: up to 5 lesson ids ('k-…', quant-bot /knowledge) a strategy learned from Tony's TradeHub Content (words only),
+//   entryAt: 'open' (default: the bar after the signal, at its open) | 'close' (daily bars only: filled at the signal bar's
+//   own close, a market-on-close order; with { bars: 1, at: 'open' } it is the overnight hold, Tony 2026-12-05).
 // checkStrategy(spec, { bot: true }) also refuses what the bot must not or cannot run.
 import { INDICATORS, OP_TEXT, checkRule, argsOf, setupOf } from './strategy-rules.js';
 import { SECTORS } from './universe.js';
@@ -76,13 +79,13 @@ export const isStop = (x) => !!(x && x.stop != null), isTarget = (x) => !!(x && 
 
 /** Every reason `spec` cannot run, in words a person can read → `{ ok, errors }`.
  *  Check a spec after withDefaults (a missing field is a default, not an error). */
-export function checkStrategy(spec, { bot = false } = {}) {
+export function checkStrategy(spec, { bot = false, shadow = false } = {}) {
   const e = [];
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return { ok: false, errors: ['a strategy must be an object'] };
   if (spec.v !== STRATEGY_V && spec.v !== STRATEGY_V2) e.push(`version must be ${STRATEGY_V} or ${STRATEGY_V2}`);
   if (spec.v === STRATEGY_V2) checkV2(spec, e);
   else if (spec.sizing && spec.sizing.kind === 'conviction') e.push('conviction sizing needs a v2 strategy');
-  if (bot) checkBot(spec, e);
+  if (bot) checkBot(spec, e, shadow);
   if (typeof spec.name !== 'string' || !spec.name.trim() || spec.name.length > 80) e.push('the name must be 1 to 80 characters');
   if (!HORIZONS.includes(spec.horizon)) e.push(`horizon must be ${HORIZONS.join(', ')}`);
   if (!TIMEFRAMES.includes(spec.timeframe)) e.push(`timeframe must be ${TIMEFRAMES.join(', ')}`);
@@ -133,6 +136,7 @@ export function checkStrategy(spec, { bot = false } = {}) {
         if (x.target === 'r' && !ex.some(isStop)) e.push('an R target needs a stop (R is the distance to the stop)');
       } else if (isTime(x)) {
         if (!(Number.isInteger(x.bars) && x.bars >= 1 && x.bars <= 5000)) e.push('a time exit is a whole number of bars from 1 to 5000');
+        if (x.at != null && !['close', 'open'].includes(x.at)) e.push('a time exit is at the close or the open of its last bar');
       } else for (const why of checkRule(x, tf)) e.push('exit: ' + why);
     }
   }
@@ -188,6 +192,8 @@ function checkV2(spec, e) {
   if (spec.version != null && !(Number.isInteger(spec.version) && spec.version >= 1)) e.push('the version is a whole number from 1');
   for (const [k, n] of [['thesis', 600], ['invalidation', 300], ['edge', 200]]) if (spec[k] != null && (typeof spec[k] !== 'string' || spec[k].length > n)) e.push(`${k} is text of up to ${n} characters`);
   if (spec.earningsBlackout != null && typeof spec.earningsBlackout !== 'boolean') e.push('earningsBlackout is true or false');
+  if (spec.entryAt != null && !['open', 'close'].includes(spec.entryAt)) e.push('entryAt is open or close');
+  else if (spec.entryAt === 'close' && spec.timeframe !== '1d') e.push('an entry at the close is for daily bars (a market-on-close order)');
   if (spec.sources != null && (!Array.isArray(spec.sources) || spec.sources.length > 5 || spec.sources.some((x) => !/^k-[a-z0-9-]{3,40}$/.test(String(x))))) e.push('sources are up to 5 lesson ids such as k-opening-drive');
   const w = spec.window;
   if (w != null) {
@@ -214,7 +220,7 @@ export function rulesOf(spec) {
   return out;
 }
 
-function checkBot(spec, e) {
+function checkBot(spec, e, shadow = false) {
   if (spec.v !== STRATEGY_V2) e.push('the bot runs v2 strategies only');
   if (!ID_RE.test(String(spec.id || '')) || !(Number.isInteger(spec.version) && spec.version >= 1)) e.push('the bot needs an id and a version');
   if (spec.side === 'both') e.push('the bot books one side per strategy: write a long and a short strategy');
@@ -226,12 +232,14 @@ function checkBot(spec, e) {
   if ((u.lists && u.lists.length) || (u.sectors && u.sectors.length)) e.push('the bot trades named symbols only (publishing resolves the watchlist)');
   if (!(Array.isArray(u.symbols) && u.symbols.length)) e.push('the bot needs symbols');
   else if (u.symbols.length > BOT_MAX_SYMBOLS) e.push(`the bot trades at most ${BOT_MAX_SYMBOLS} symbols per strategy`);
-  if (Number.isInteger(spec.maxPositions) && spec.maxPositions > BOT_MAX_POSITIONS) e.push(`at most ${BOT_MAX_POSITIONS} positions (the risk book's cap)`);
+  if (Number.isInteger(spec.maxPositions) && spec.maxPositions > (shadow ? BOT_MAX_SYMBOLS : BOT_MAX_POSITIONS)) e.push(`at most ${BOT_MAX_POSITIONS} positions (the risk book's cap)`);
   const s = spec.sizing || {};
   if (s.kind === 'conviction') { if (!(s.min >= BOT_RISK_BAND.min && s.max <= BOT_RISK_BAND.max)) e.push(`conviction sizing stays inside ${BOT_RISK_BAND.min}-${BOT_RISK_BAND.max}% of the book`); }
   else if (s.kind === 'fixedRisk') { if (!(s.value >= BOT_RISK_BAND.min && s.value <= BOT_RISK_BAND.max)) e.push(`fixed risk stays inside ${BOT_RISK_BAND.min}-${BOT_RISK_BAND.max}% of the book`); }
-  else e.push('the bot sizes by conviction (or a fixed risk inside the band)');
+  else if (!(shadow && (s.kind === 'equal' || s.kind === 'percent'))) e.push('the bot sizes by conviction (or a fixed risk inside the band)');
   if (spec.rebalance && spec.rebalance !== 'none') e.push('the bot does not rebalance');
+  // Shadow only for now (Tony 2026-12-05: "dont paper trade this yet just shadow"): no market-on-close orders in the bot.
+  if (spec.entryAt === 'close' && !shadow) e.push('the bot does not place entries at the close yet: a close entry runs in shadow only');
   for (const r of rulesOf(spec)) {
     if (r.setup != null && BOT_UNSUPPORTED_SETUPS.includes(r.setup)) e.push(`the bot cannot run the ${r.setup} setup`);
     if (r.ind && BOT_UNSUPPORTED[r.ind]) e.push(`the bot cannot compute ${BOT_UNSUPPORTED[r.ind]} every minute (${r.ind})`);
@@ -278,7 +286,7 @@ const groupText = (list, word) => joinWords(list.map((r) => (r.any ? '(' + joinW
 function exitText(x) {
   if (isStop(x)) return x.stop === 'atr' ? `a ${fmtNum(x.value)} ATR stop` : x.stop === 'percent' ? `a ${fmtNum(x.value)}% stop` : x.stop === 'setup' ? 'a stop where the setup is proven wrong' : 'a stop under the nearest support';
   if (isTarget(x)) return x.target === 'r' ? `a ${fmtNum(x.value)} R target` : x.target === 'percent' ? `a ${fmtNum(x.value)}% target` : 'a target at the nearest resistance';
-  if (isTime(x)) return `after ${x.bars} bar${x.bars === 1 ? '' : 's'}`;
+  if (isTime(x)) return x.at === 'open' ? (x.bars === 1 ? 'the next open' : `the open ${x.bars} bars later`) : `after ${x.bars} bar${x.bars === 1 ? '' : 's'}`;
   return 'when ' + ruleText(x);
 }
 /** The whole spec as one paragraph a person can check. */
@@ -292,7 +300,7 @@ export function describeParts(spec) {
   const en = spec.entry || {}, parts = [];
   if (en.all && en.all.length) parts.push(groupText(en.all, 'and'));
   if (en.any && en.any.length) parts.push((en.all && en.all.length ? 'and any of: ' : '') + groupText(en.any, 'or'));
-  const verb = spec.side === 'short' ? 'sell short' : 'buy';
+  const verb = (spec.side === 'short' ? 'sell short' : 'buy') + (spec.entryAt === 'close' ? ' at the close' : '');
   const ex = ((spec.exit && spec.exit.any) || []).map(exitText);
   const s = spec.sizing || {};
   const size = s.kind === 'conviction' ? `Risk ${fmtNum(s.min)}% to ${fmtNum(s.max)}% of the book a trade, more as measured conviction rises`

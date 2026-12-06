@@ -17,7 +17,12 @@ import { streak } from './streaks.js';
 import { relStrength } from './strength.js';
 import { nyClock } from './clock.js';
 import { isTradingDay, addDays } from './holidays.js';
-import { prepSwing, levelsAsOf, detectSwing, SWING_SETUPS } from './detect-swing.js';
+import { prepSwing, levelsAsOf, detectSwing, SWING_SETUPS as SCANNER_SWING } from './detect-swing.js';
+import { demandZones } from './supply-demand.js';
+/** Swing setups a rule may name: the Scanner's, plus rule-only ones the Scanner does not show (2026-12-05 evening: the
+ *  supply and demand zones of Tony's YouTube playlist, core/supply-demand.js). */
+export const RULE_SWING_SETUPS = [...SCANNER_SWING, 'demand-zone'];
+const SWING_SETUPS = RULE_SWING_SETUPS;
 import { detectDay, RULE_DAY_SETUPS as DAY_SETUPS } from './detect-day.js';
 import { LABELS } from './regime.js';
 
@@ -107,7 +112,10 @@ export function setupSeries(S, name, dir = 'long') {
   if (S.cache.has(key)) return S.cache.get(key);
   const out = new Uint8Array(S.bars.length), inv = new Float64Array(S.bars.length).fill(NaN);
   const mark = (i, c) => { if (c.setup === name && c.dir === dir) { out[i] = 1; const v = c.structure && c.structure.invalid; if (Number.isFinite(v)) inv[i] = v; } };
-  if (SWING_SETUPS.includes(name) && DAILY.has(S.tf)) {
+  if (name === 'demand-zone' && DAILY.has(S.tf)) {
+    const z = demandZones(S.bars, dir);
+    for (let i = S.lastSetupOnly ? Math.max(1, S.bars.length - 1) : 1; i < S.bars.length; i++) if (z.fire[i]) mark(i, { setup: name, dir, structure: { invalid: z.invalid[i] } });
+  } else if (SWING_SETUPS.includes(name) && DAILY.has(S.tf)) {
     const earnings = S.earnings || null;
     for (let i = S.lastSetupOnly ? Math.max(1, S.bars.length - 1) : 1; i < S.bars.length; i++) for (const c of detectSwing({ symbol: S.symbol, bars: { '1d': S.bars }, i, earnings, rs: S.rank3m ? { rank3m: S.rank3m } : null })) mark(i, c);
   } else if (DAY_SETUPS.includes(name) && S.tf === '5m') {

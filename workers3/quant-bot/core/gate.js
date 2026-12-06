@@ -90,7 +90,11 @@ export function clampSpec(raw, L = LIMITS, ctx = {}) {
   if (spec.horizon === 'swing' && !spec.exit.any.some(isTime)) { spec.exit.any.push({ bars: DEFAULT_SWING_HOLD }); edit('exit.time', null, `${DEFAULT_SWING_HOLD} bars`, 'a swing needs a longest hold'); }
   const lo = Math.max(L.riskMinPct, BOT_RISK_BAND.min), hi = Math.min(L.riskMaxPct, BOT_RISK_BAND.max);
   const s = spec.sizing || {};
-  if (s.kind === 'conviction') {
+  // A shadow strategy places no order (Tony 2026-12-05): it keeps an equal or percent split, so its daily results read in
+  // plain dollars; it is sized by the band like any other the day it goes to paper.
+  if (ctx.shadow && (s.kind === 'equal' || (s.kind === 'percent' && s.value > 0 && s.value <= 100))) {
+    // kept
+  } else if (s.kind === 'conviction') {
     const nmin = Math.min(Math.max(+s.min || lo, lo), hi), nmax = Math.min(Math.max(+s.max || hi, nmin), hi);
     if (nmin !== s.min || nmax !== s.max) { edit('sizing', `${s.min}-${s.max}%`, `${nmin}-${nmax}%`, `risk per trade stays inside your ${lo}-${hi}% band`); spec.sizing = { kind: 'conviction', min: nmin, max: nmax }; }
   } else if (s.kind === 'fixedRisk' && s.value >= lo && s.value <= hi) {
@@ -99,7 +103,9 @@ export function clampSpec(raw, L = LIMITS, ctx = {}) {
     edit('sizing', s.kind ? `${s.kind} ${s.value ?? ''}`.trim() : null, `conviction ${lo}-${hi}%`, 'the bot sizes by measured conviction inside your band');
     spec.sizing = { kind: 'conviction', min: lo, max: hi };
   }
-  if (!(Number.isInteger(spec.maxPositions) && spec.maxPositions <= L.maxPositions)) {
+  if (ctx.shadow && Number.isInteger(spec.maxPositions) && spec.maxPositions >= 1 && spec.maxPositions <= BOT_MAX_SYMBOLS) {
+    // a shadow book may hold a position in every symbol it follows (no orders, no broker caps)
+  } else if (!(Number.isInteger(spec.maxPositions) && spec.maxPositions <= L.maxPositions)) {
     edit('maxPositions', spec.maxPositions ?? null, Math.min(L.maxPositions, Number.isInteger(spec.maxPositions) ? spec.maxPositions : L.maxPositions), `at most ${L.maxPositions} positions`);
     spec.maxPositions = Math.min(L.maxPositions, Number.isInteger(spec.maxPositions) && spec.maxPositions > 0 ? spec.maxPositions : L.maxPositions);
   }
@@ -114,7 +120,7 @@ export function clampSpec(raw, L = LIMITS, ctx = {}) {
     if (dropped.length) { edit('universe', dropped.join(', '), 'dropped', `earnings inside the ${hold}-day hold`); syms = syms.filter((x) => !dropped.includes(x)); }
   }
   spec.universe = { symbols: syms };
-  const chk = checkStrategy(spec, { bot: true });
+  const chk = checkStrategy(spec, { bot: true, shadow: !!ctx.shadow });
   return { spec, edits, refused: chk.ok ? [] : chk.errors };
 }
 
