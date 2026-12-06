@@ -125,61 +125,53 @@ function injectCss(ctx) {
   document.head.appendChild(st);
 }
 
-/* ── A soft lamp sprite, drawn once per size and moved with the carriage. ── */
-function buildGlow(L, dpr) {
-  var w = Math.ceil(L * 2.7), h = Math.ceil(L * 2.05);
+/* ── The lamp light, drawn once per size and moved with the carriage. Like a
+   desk lamp on the page: a fan of light opening from the pill (its tip is the
+   pill's width), about 110 degrees across, closed at the top by a round arch
+   with a soft but clear edge. White and brightest at the pill, it turns warm
+   cream and dims as it spreads out to the arch. ── */
+var LAMP_HALF = 56 * Math.PI / 180;   // half the fan's angle, from straight up
+function buildGlow(R, hw, dpr) {
+  var pad = 30;
+  var w = Math.ceil(2 * R + pad * 2), h = Math.ceil(R + pad * 2);
   var c = document.createElement('canvas');
   c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
   var g = c.getContext('2d');
   g.scale(dpr, dpr);
-  var sx = w / 2, sy = L * 1.55;
-  // A feathered upward beam, narrow at the lamp and open across the page.
+  var sx = w / 2, sy = R + pad;
+  function fan() {
+    g.beginPath();
+    g.moveTo(sx - hw, sy);
+    g.arc(sx, sy, R, -Math.PI / 2 - LAMP_HALF, -Math.PI / 2 + LAMP_HALF);
+    g.lineTo(sx + hw, sy);
+    g.closePath();
+  }
+  // The fan: white at the pill, cream through the middle, a faint warm yellow
+  // under the arch, then the arch's edge.
   g.save();
-  g.filter = 'blur(32px)';
-  var beam = g.createLinearGradient(0, sy - L * 1.55, 0, sy);
-  beam.addColorStop(0, 'rgba(255,235,199,0)');
-  beam.addColorStop(.18, 'rgba(255,237,208,.1)');
-  beam.addColorStop(.38, 'rgba(255,239,211,.28)');
-  beam.addColorStop(.58, 'rgba(255,240,205,.45)');
-  beam.addColorStop(.78, 'rgba(255,244,215,.7)');
-  beam.addColorStop(.9, 'rgba(255,247,223,.76)');
-  beam.addColorStop(1, 'rgba(255,250,229,1)');
-  g.fillStyle = beam;
-  g.beginPath();
-  g.moveTo(sx - 20, sy);
-  g.lineTo(sx - L * 1.16, sy - L * .72);
-  g.quadraticCurveTo(sx, sy - L * 2.6, sx + L * 1.16, sy - L * .72);
-  g.lineTo(sx + 20, sy);
-  g.closePath(); g.fill(); g.restore();
-  // A narrower center makes the direction of the light readable without a hard edge.
-  g.save();
-  g.filter = 'blur(18px)';
-  var coreBeam = g.createLinearGradient(0, sy - L, 0, sy);
-  coreBeam.addColorStop(0, 'rgba(255,240,216,0)');
-  coreBeam.addColorStop(.32, 'rgba(255,241,216,.22)');
-  coreBeam.addColorStop(.62, 'rgba(255,245,220,.65)');
-  coreBeam.addColorStop(.9, 'rgba(255,249,229,.7)');
-  coreBeam.addColorStop(1, 'rgba(255,251,232,.9)');
-  g.fillStyle = coreBeam;
-  g.beginPath();
-  g.moveTo(sx - 9, sy);
-  g.lineTo(sx - L * .68, sy - L * .58);
-  g.quadraticCurveTo(sx, sy - L * .87, sx + L * .68, sy - L * .58);
-  g.lineTo(sx + 9, sy);
-  g.closePath(); g.fill(); g.restore();
-  // The falloff is radial, giving the light a soft arc before the top of the page.
-  g.save();
-  g.globalCompositeOperation = 'destination-in';
-  g.translate(sx, sy); g.scale(.8, 1);
-  var arc = g.createRadialGradient(0, 0, 0, 0, 0, L * 1.35);
-  arc.addColorStop(0, 'rgba(0,0,0,1)');
-  arc.addColorStop(.25, 'rgba(0,0,0,1)');
-  arc.addColorStop(.5, 'rgba(0,0,0,.85)');
-  arc.addColorStop(.75, 'rgba(0,0,0,.45)');
-  arc.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = arc; g.fillRect(-w, -h, w * 2, h * 2);
+  g.filter = 'blur(' + Math.round(Math.max(8, R * .03)) + 'px)';
+  var light = g.createRadialGradient(sx, sy, 0, sx, sy, R);
+  light.addColorStop(0, 'rgba(255,255,253,1)');
+  light.addColorStop(.1, 'rgba(255,254,247,.97)');
+  light.addColorStop(.28, 'rgba(255,249,231,.84)');
+  light.addColorStop(.5, 'rgba(255,242,212,.66)');
+  light.addColorStop(.75, 'rgba(255,235,191,.5)');
+  light.addColorStop(.92, 'rgba(253,229,178,.4)');
+  light.addColorStop(1, 'rgba(252,226,170,.06)');
+  g.fillStyle = light;
+  fan(); g.fill();
   g.restore();
-  return { c: c, w: w, h: h, sx: sx, sy: sy };
+  // The hot spot just above the bulb, kept inside the fan.
+  g.save();
+  g.globalCompositeOperation = 'source-atop';
+  g.translate(sx, sy); g.scale(1.45, 1);
+  var hot = g.createRadialGradient(0, 0, 0, 0, 0, R * .34);
+  hot.addColorStop(0, 'rgba(255,255,255,.95)');
+  hot.addColorStop(.45, 'rgba(255,255,252,.55)');
+  hot.addColorStop(1, 'rgba(255,253,245,0)');
+  g.fillStyle = hot; g.fillRect(-R, -R, R * 2, R * 2);
+  g.restore();
+  return { c: c, w: w, h: h, sx: sx, sy: sy, R: R };
 }
 
 /* ── Caret geometry ── */
@@ -407,7 +399,7 @@ function layout(S) {
       c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
       c.style.left = ox + 'px'; c.style.top = oy + 'px'; c.style.width = W + 'px'; c.style.height = H + 'px';
     });
-    S.glow = buildGlow(Math.round(Math.min(H * .7, 650)), dpr);
+    S.glow = buildGlow(Math.round(Math.max(200, Math.min(H * .4, W * .42, 520))), Math.round(Math.max(44, S.fs * 2.8) * .4), dpr);
   }
   if (rule !== S.rule || sized) {
     S.rule = rule;
@@ -517,16 +509,17 @@ function draw(S, now) {
   if (!W) return;
   var px = S.px == null ? W * 0.3 : S.px, fs = S.fs;
 
-  // Back: the lamp light, under the text.
+  // Back: the lamp light, under the text. It leans a little toward the near
+  // edge of the page, and nothing of it shows below the rule.
   var b = S.bx;
   b.setTransform(d, 0, 0, d, 0, 0);
   b.clearRect(0, 0, W, H);
   if (S.glow) {
     var gl = S.glow, frac = px / W;
-    var tilt = (0.5 - frac) * 26 * Math.PI / 180;   // leans in toward the middle of the page
     b.save();
-    b.translate(px, rule + 1);
-    b.rotate(tilt);
+    b.beginPath(); b.rect(0, 0, W, rule); b.clip();
+    b.translate(px, rule);
+    b.rotate((frac - 0.5) * 40 * Math.PI / 180);
     b.drawImage(gl.c, -gl.sx, -gl.sy, gl.w, gl.h);
     b.restore();
   }
