@@ -202,35 +202,51 @@ export async function liveStrategies(db, limit = MAX_LIVE) {
 
 export const closeOf = (day) => (nyseHalfDays(Number(day.slice(0, 4))).has(day) ? 13 * 60 : 16 * 60);
 
-/** The kill rules on a paper record → the reason, or null. */
+/** The 90% upper bound of the average R (one-sided, z 1.645), or null under 2 trades with an R. */
+export const meanRUpper = (st) => (st.rTrades > 1 && st.sdR != null ? st.meanR + 1.645 * st.sdR / Math.sqrt(st.rTrades) : null);
+
+/** The stop rules on a paper record → the reason, or null. Each needs evidence, not a bad week (2026-12-05 evening):
+ *  the win rate's 90% upper bound under its own backtest's win rate less 10 points (and under kill.wilsonUpper), the
+ *  average R's 90% upper bound under zero, the sleeve's drawdown, live-vs-backtest drift, and (a kept strategy) its
+ *  last kill.recentN trades averaging under kill.recentMinR. Stopped = inactive: Tony can reactivate it. */
 export function killReason(st, row, life, limits) {
   const k = life.kill;
   if (st.trades >= k.minTrades) {
-    const up = wilsonUpper(st.wins, st.trades);
-    if (up * 100 < k.wilsonUpper) return `Killed: win rate ${pct(st.winRate)} over ${st.trades} trades; even its 90% upper bound ${pct(up)} is under ${k.wilsonUpper}%`;
+    const up = wilsonUpper(st.wins, st.trades), btWin = Number.isFinite(row.report?.winRate) ? row.report.winRate * 100 : null;
+    const bar = btWin == null ? k.wilsonUpper : Math.min(k.wilsonUpper, btWin - 10);
+    if (up * 100 < bar) return `Stopped: win rate ${pct(st.winRate)} over ${st.trades} trades; even its 90% upper bound ${pct(up)} is under ${Math.round(bar)}%` + (btWin == null ? '' : ` (its backtest won ${Math.round(btWin)}%)`);
+    const ru = meanRUpper(st);
+    if (st.rTrades >= k.minTrades && ru != null && ru < 0) return `Stopped: it loses ${Math.abs(st.meanR).toFixed(2)} R a trade over ${st.rTrades} trades; even the 90% upper bound (${ru.toFixed(2)} R) is a loss`;
   }
   const sleeve = sleeveOf(row.spec, limits);
   if (sleeve > 0 && st.drawdown > sleeve * k.sleeveDD / 100) {
-    return `Killed: the sleeve fell $${st.drawdown.toFixed(2)} from its peak, over ${k.sleeveDD}% of its $${sleeve.toFixed(0)} sleeve`;
+    return `Stopped: the sleeve fell $${st.drawdown.toFixed(2)} from its peak, over ${k.sleeveDD}% of its $${sleeve.toFixed(0)} sleeve`;
   }
   const signals = Number(row.signals) || 0, matched = Number(row.matched) || 0;
   if (signals >= k.driftMinSignals && (signals - matched) / signals * 100 > k.driftBand) {
-    return `Killed: live decisions disagreed with the backtest on ${signals - matched} of ${signals} signals (over ${k.driftBand}%)`;
+    return `Stopped: live decisions disagreed with the backtest on ${signals - matched} of ${signals} signals (over ${k.driftBand}%)`;
+  }
+  if (row.stage === 'active' && (st.rs || []).length >= Math.max(k.recentN, 30)) {
+    const last = st.rs.slice(-k.recentN), m = last.reduce((a, b) => a + b, 0) / last.length;
+    if (m < k.recentMinR) return `Stopped: it stopped working: its last ${last.length} trades averaged ${m.toFixed(2)} R (under ${k.recentMinR} R)`;
   }
   return null;
 }
 
-/** The keep rule at the end of a trial → { stage, why } or null (still on trial). */
+/** The keep rule at the end of a trial → { stage, why } or null (still on trial). Judged on 20 trades, or 10 sessions
+ *  and 10 trades; kept on its profit factor and average R, with a win rate floor that only catches the absurd. */
 export function trialVerdict(st, paperDays, life) {
   const k = life.keep;
-  const judged = st.trades >= k.minTrades || (paperDays >= k.minSessions && st.trades >= 5);
-  const nums = `win rate ${st.winRate == null ? 'n/a' : pct(st.winRate)}, PF ${st.pf == null ? 'n/a' : st.pf === Infinity ? 'no losses' : st.pf.toFixed(2)}, ${st.trades} trades in ${paperDays} sessions`;
+  const judged = st.trades >= k.minTrades || (paperDays >= k.minSessions && st.trades >= 10);
+  const nums = `win rate ${st.winRate == null ? 'n/a' : pct(st.winRate)}, PF ${st.pf == null ? 'n/a' : st.pf === Infinity ? 'no losses' : st.pf.toFixed(2)}, `
+    + `${st.meanR == null ? '' : st.meanR.toFixed(2) + ' R a trade, '}${st.trades} trades in ${paperDays} sessions`;
+  const needs = `needs PF ${k.minPF}, ${k.minExpectancyR} R a trade and a ${k.minWinRate}% win rate`;
   if (judged) {
-    return st.winRate * 100 >= k.minWinRate && st.pf >= k.minPF
-      ? { stage: 'active', why: `Kept after its trial: ${nums} (needs ${k.minWinRate}% and ${k.minPF})` }
-      : { stage: 'retired', why: `Retired: the trial did not earn its place: ${nums} (needs ${k.minWinRate}% and ${k.minPF})` };
+    return st.pf >= k.minPF && (st.meanR == null || st.meanR >= k.minExpectancyR) && st.winRate * 100 >= k.minWinRate
+      ? { stage: 'active', why: `Kept after its trial: ${nums} (${needs})` }
+      : { stage: 'retired', why: `Stopped: the trial did not earn its place: ${nums} (${needs})` };
   }
-  if (paperDays >= life.trialMaxSessions && st.trades < 5) return { stage: 'retired', why: `Retired: too rare to judge: ${st.trades} trades in ${paperDays} sessions` };
+  if (paperDays >= life.trialMaxSessions && st.trades < 10) return { stage: 'retired', why: `Stopped: too rare to judge: ${st.trades} trades in ${paperDays} sessions` };
   return null;
 }
 
@@ -244,7 +260,7 @@ export async function review(env, at, { force = false } = {}) {
   const rows = (await rowsOf(db)).filter((r) => ['paper', 'active', 'paused'].includes(r.stage) && (r.stage !== 'paused' || ['paper', 'active'].includes(r.prior_stage)));
   const out = [];
   for (const row of rows) {
-    const st = statsOf(await tradesOf(db, row.id, row.version));
+    const st = statsOf(await tradesOf(db, row.id, row.version, row.trial_from));
     const tradedToday = row.stage !== 'paused' && (row.since == null || row.since < nyMidnight(day) + closeOf(day) * 60000) && row.last_day !== day;
     const paperDays = (Number(row.paper_days) || 0) + (tradedToday ? 1 : 0);
     const conv = convictionOf(st, row.report?.expectancyR);
