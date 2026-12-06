@@ -106,9 +106,24 @@ async function main() {
     await sleep(500);
     ok('expand fills only the browser tab', await js("!document.fullscreenElement && document.querySelector('.nbtw-on.nbtw-window')?.getBoundingClientRect().width >= innerWidth"));
     ok('full-window edit control appears', await js("getComputedStyle(document.querySelector('.nbtw-edit')).display !== 'none'"));
+    const pill = JSON.parse(await js(`return JSON.stringify((() => {
+      const s=window._docxCtxs.find(c=>c.app==='nb')._tw;
+      return [...s.front.getContext('2d').getImageData(Math.round(s.px+12),Math.round(s.rule),1,1).data];
+    })());`));
+    ok('carriage pill is warm tan', pill[0]>pill[1]+10 && pill[1]>pill[2]+10 && pill[1]<215, JSON.stringify(pill));
+    await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1200, deviceScaleFactor: 1, mobile: false });
+    await sleep(450);
+    const arch = JSON.parse(await js(`return JSON.stringify((() => {
+      const s=window._docxCtxs.find(c=>c.app==='nb')._tw, g=s.back.getContext('2d');
+      const L=Math.min(s.H*.7,650), y=Math.round(s.rule-L*1.05), x=Math.round(s.px), edge=Math.round(L*.5);
+      return [x-edge,x,x+edge].map(px=>g.getImageData(px,y,1,1).data[3]);
+    })());`));
+    ok('light reaches a high, rounded arch', arch[1]>10 && arch[1]>arch[0]*1.8 && arch[1]>arch[2]*1.8, JSON.stringify(arch));
     const windowShot = shotPath('notebook-typewriter-window');
     fs.writeFileSync(windowShot, Buffer.from((await c.send('Page.captureScreenshot', { format:'png' })).result.data, 'base64'));
     console.log('  shot ' + windowShot);
+    await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
     await js("document.querySelector('.nbtw-edit').click(); 1");
     ok('edit control switches to view', await js("document.getElementById('nb-page-editor').getAttribute('contenteditable') === 'false'"));
     await js("document.querySelector('.nbtw-edit').click(); 1");
