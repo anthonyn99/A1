@@ -55,6 +55,16 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
       assert.ok(await until('sample().bars > narrow'), 'zoom out adds visible candles');
       await js("window.previousInterval = sample(); chartUnderTest.set({ tf: chartUnderTest.get().tf === '1h' ? '15m' : '1h' });");
       assert.ok(await until('sample()?.available && sample().bars !== previousInterval.bars', 20000), 'interval change rebuilds the profile');
+      await js("Array.from(document.querySelectorAll('[data-ch-ind],.ch-indline')).find(b=>b.getBoundingClientRect().width).click();");
+      const plot = await js(`const chart = ${ch};
+        chart.el.querySelector('[data-ch-box]').scrollIntoView({ block: 'center' });
+        const r = chart.el.querySelector('[data-ch-box]').getBoundingClientRect();
+        return { x: Math.round(r.x + chart.geo.width() * .8), y: Math.round(r.y + chart.geo.y(chart.info().volumeProfile.poc)) };`);
+      await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: plot.x, y: plot.y });
+      assert.ok(await until(`!${ch}.el.querySelector('[data-ch-profile-hover]').hidden`, 2000), 'hovering the point of control displays its volume');
+      assert.match(await js(`return ${ch}.el.querySelector('[data-ch-profile-hover]').textContent;`), /^Volume: [\d,.]+[KMB]?$/);
+      await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: plot.x - 500, y: plot.y });
+      assert.ok(await js(`return ${ch}.el.querySelector('[data-ch-profile-hover]').hidden;`), 'moving off the profile hides the readout');
       await js('cb.click();');
       assert.ok(await until(ch + '.info().volumeProfile == null', 5000));
       if (width === 1280) {
