@@ -412,3 +412,93 @@ test('any capital: the sizing scales with the book and a new book rebases the dr
   assert.equal(after.risk.state, 'ok');                                            // not a 60% "drawdown"
   assert.equal(after.book, 2000);
 });
+
+// 2026-12-05 evening (Tony): shadow is back, stopped strategies are inactive (never deleted) and can be reactivated, and
+// the Scanner's GO and WATCH signals trade on paper through four lanes seeded by migration 0012.
+const overnightSpec = () => spec('overnight-hold', 1, { horizon: 'swing', timeframe: '1d', entryAt: 'close', window: undefined, flattenBy: undefined,
+  exit: { any: [{ stop: 'percent', value: 10 }, { bars: 1, at: 'open' }] }, sizing: { kind: 'equal' }, maxPositions: 40, universe: { symbols: ['AMD', 'MU'] } });
+
+test('shadow: a buy-at-the-close strategy is published to shadow only, gets its daily record, never a paper slot', async (t) => {
+  const { conn, env, request } = await fixture(t);
+  const { admit, liveStrategies } = await life;
+  const s = overnightSpec();
+  assert.equal((await request('/strategies', { method: 'POST', body: { id: s.id, version: 1, spec: s, gate: { pass: true } } })).status, 422);   // the bot cannot trade it
+  const pub = await request('/strategies', { method: 'POST', body: { id: s.id, version: 1, spec: s, shadow: true, report: { trades: 40956, winRate: 0.502, profitFactor: 1.058 } } });
+  assert.equal(pub.status, 200, JSON.stringify(pub)); assert.equal(pub.stage, 'shadow');
+  setMode(conn, 'paper');
+  assert.deepEqual(await admit(env, ny(MON, '09:05')), []);
+  assert.deepEqual(await liveStrategies(env.DB), []);
+  const day = (d, pnl, equity, trades = []) => ({ day: d, pnl, equity, trades, holding: d === MON ? ['AMD'] : [] });
+  const t1 = { symbol: 'AMD', side: 'long', entry: 100, exit: 101, pnl: 12.5, ret: 0.01, reason: 'time' }, t2 = { symbol: 'MU', side: 'long', entry: 50, exit: 49.5, pnl: -5, ret: -0.01, reason: 'time' };
+  assert.equal((await request('/shadow/days', { method: 'POST', body: { id: s.id, version: 1, days: [day(FRI, 7.5, 5007.5, [t1, t2]), day(MON, 0, 5007.5)] } })).status, 200);
+  assert.equal((await request('/shadow/days', { method: 'POST', body: { id: s.id, version: 1, days: [{ day: 'nope' }] } })).status, 400);
+  assert.equal((await request('/shadow/days', { method: 'POST', body: { id: 'strat-none', version: 1, days: [] } })).status, 404);
+  const sh = await request('/shadow');
+  assert.equal(sh.strategies.length, 1);
+  const one = sh.strategies[0];
+  assert.deepEqual(one.days.map((d) => [d.day, d.trades, d.wins, d.pnl]), [[MON, 0, 0, 0], [FRI, 2, 1, 7.5]]);   // newest first
+  assert.deepEqual(one.days[0].holding, ['AMD']);
+  assert.equal(one.summary.pnl, 7.5); assert.equal(one.summary.trades, 2); assert.equal(one.summary.pf, 2.5); assert.equal(one.summary.upDays, 1);
+  assert.equal(one.backtest.trades, 40956);
+  // the whole record is re-sent each time: it replaces, never doubles
+  await request('/shadow/days', { method: 'POST', body: { id: s.id, version: 1, days: [day(FRI, 7.5, 5007.5, [t1, t2]), day(MON, 0, 5007.5)] } });
+  assert.equal((await request('/shadow')).strategies[0].days.length, 2);
+  // Tony stops it: inactive; reactivated, it goes back to shadow with a fresh record
+  assert.equal((await request('/strategies/stage', { method: 'POST', body: { id: s.id, stage: 'paused', why: 'x', author: 'tony' } })).status, 409);
+  assert.equal((await request('/strategies/stage', { method: 'POST', body: { id: s.id, stage: 'retired', why: 'enough', author: 'tony' } })).status, 200);
+  assert.equal((await request('/shadow/days', { method: 'POST', body: { id: s.id, version: 1, days: [] } })).status, 409);
+  assert.equal((await request('/shadow')).strategies.length, 0);
+  const back = await request('/strategies/stage', { method: 'POST', body: { id: s.id, stage: 'reactivate', why: 'try again', author: 'tony' } });
+  assert.equal(back.stage, 'shadow');
+  assert.equal((await request('/shadow')).strategies[0].days.length, 0);
+});
+
+test('reactivate: only an inactive strategy, a fresh trial from that moment; Tony and the PC may, Claude may not', async (t) => {
+  const { conn, env, request } = await fixture(t);
+  const { admit, review } = await life;
+  setMode(conn, 'paper');
+  addStrategy(conn, 'comeback', { stage: 'paper' });
+  for (let i = 0; i < 15; i++) addTrade(conn, 'comeback', i, i < 1 ? 5 : -2);
+  await review(env, ny(FRI, '13:06'));
+  assert.equal(stageOf(conn, 'comeback'), 'killed');
+  const stage = (author, s = 'reactivate') => request('/strategies/stage', { method: 'POST', body: { id: 'comeback', stage: s, why: 'fixture', author } });
+  assert.equal((await stage('claude')).status, 403);
+  const r = await stage('tony');
+  assert.equal(r.stage, 'gated');
+  assert.equal((await stage('cortex')).status, 409);                               // not inactive any more
+  assert.match(conn.prepare("SELECT why FROM strategy_life WHERE id = 'comeback'").get().why, /^Reactivated \(Tony: fixture\): waiting for a paper slot/);
+  assert.equal(conn.prepare("SELECT trades FROM strategy_life WHERE id = 'comeback'").get().trades, 0);
+  const moved = await admit(env, ny(MON, '09:05'));
+  assert.ok(moved.some((m) => m[0] === 'comeback' && m[2] === 'paper'));
+  // the old 15 losing trades are before trial_from: the next review sees a clean record and stops nothing
+  cover(conn, MON);
+  await review(env, ny(MON, '16:06'));
+  assert.equal(stageOf(conn, 'comeback'), 'paper');
+  const view = await request('/lifecycle');
+  const c = view.strategies.find((s) => s.id === 'comeback');
+  assert.equal(c.trades, 0); assert.equal(c.inactive, false);
+  assert.equal((await request('/strategies/stage', { method: 'POST', body: { id: 'nobody', stage: 'reactivate', why: 'x', author: 'tony' } })).status, 404);
+});
+
+test('Scanner lanes: seeded on paper, outside the slot pool; GO and WATCH signals become entries at T1, stale or graded ones do not', async (t) => {
+  const { DB } = await fixture(t);
+  const { scannerLanes, laneSkip, laneCandidate } = await import('../workers3/quant-bot/lib/scanner.js');
+  const lanes = await scannerLanes(DB);
+  assert.deepEqual(lanes.map((l) => l.id).sort(), ['scanner-go-day', 'scanner-go-swing', 'scanner-watch-day', 'scanner-watch-swing']);
+  assert.ok(lanes.every((l) => l.stage === 'paper' && l.spec.source === 'scanner'));
+  const goDay = lanes.find((l) => l.id === 'scanner-go-day'), goSwing = lanes.find((l) => l.id === 'scanner-go-swing');
+  const at = ny(MON, '10:00'), session = { date: MON, minutes: 10 * 60 + 10, openMin: 9 * 60 + 30 };
+  const sig = { id: 'x1', symbol: 'AMD', verdict: 'GO', horizon: 'day', dir: 'long', setup: 'orb', score: 81, entry: 100, stop: 98, targets: [104, 108], at, expires: at + 3_600_000, status: 'open' };
+  assert.equal(laneSkip(goDay, sig, { now: at + 6 * 60_000, session }), null);
+  assert.equal(laneSkip(goDay, { ...sig, verdict: 'WATCH' }, { now: at + 6 * 60_000, session }), 'other lane');
+  assert.equal(laneSkip(goDay, sig, { now: at + 40 * 60_000, session }), 'stale');
+  assert.equal(laneSkip(goDay, { ...sig, status: 'hit_t1' }, { now: at + 6 * 60_000, session }), 'already graded');
+  const c = laneCandidate(goDay, sig);
+  assert.deepEqual([c.symbol, c.side, c.price, c.stop, c.target, c.strategy], ['AMD', 'long', 100, 98, 104, 'scanner-go-day']);
+  assert.match(c.why, /^Scanner GO: orb long on AMD/);
+  // a swing signal from the last close trades in the first two hours of the next session; a short swing never
+  const sw = { ...sig, horizon: 'swing', at: ny(FRI, '16:00'), expires: ny(MON, '16:00') + 86_400_000 * 5 };
+  assert.equal(laneSkip(goSwing, sw, { now: at, session }), null);
+  assert.equal(laneSkip(goSwing, { ...sw, dir: 'short' }, { now: at, session }), 'a short is a day trade only');
+  assert.equal(laneSkip(goSwing, sw, { now: at, session: { ...session, minutes: 13 * 60 } }), 'past its first two hours');
+});
