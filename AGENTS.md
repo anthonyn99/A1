@@ -14,8 +14,9 @@ TradeHub lives in the private repo `C:\Users\antho\Desktop\A1-Priv` (its worker 
 is a plan with phases, handed back and forth between Claude Code, Codex and Google Antigravity.
 
 1. `git pull` in both `C:\Users\antho\Desktop\A1` and `C:\Users\antho\Desktop\A1-Priv` (Tony and Veda both push).
-2. Read `C:\Users\antho\Desktop\A1-Priv\AGENTS.md`, then **§0 of the plan named there** (today:
-   `A1-Priv\docs\TradeHub\quant-trading.md`, Part 2 Neo Cortex N0-N10). §0 names the NEXT phase; its spec is
+2. Read `C:\Users\antho\Desktop\A1-Priv\AGENTS.md`, then **§0 of the plan named there** (today, since 2026-12-06:
+   `A1-Priv\docs\TradeHub\quant-desk.md`, Batch 5 "The Desk" D0-D10, also started by "continue Desk"; its phases
+   carry their own Progress lists. Before it: `quant-trading.md`, Part 2 Neo Cortex N0-N10). §0 names the NEXT phase; its spec is
    `quant/n4-NN.md` (Progress checklist = where the last agent stopped); §3 has Tony's asks
    word for word; the "Hand-off log" says who did what last.
 3. Build the phase it names, exactly as specified; keep going phase after phase until the batch is done (Tony's word),
