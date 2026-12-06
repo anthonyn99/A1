@@ -13,7 +13,7 @@ const ok = (name, cond, extra) => {
   if (cond) { pass++; console.log('  ok   ' + name); }
   else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? '  -> ' + String(extra).slice(0, 600) : '')); }
 };
-const TABS = (process.env.TABS || 'market,charts,scanner,paper,portfolio,journal,catalysts,control').split(',');
+const TABS = (process.env.TABS || 'market,charts,scanner,trading,portfolio,journal,catalysts,prompt').split(',');
 
 (async () => {
   const api = quantApi();
