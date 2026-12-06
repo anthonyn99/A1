@@ -1028,297 +1028,7 @@ if (window.Beacon) Beacon.mount('mylist', {
 </script>
 
 
-<!-- ── Install PriceWatch (same package-in-the-browser flow as Index's "Install
-        Vault"; a page can't install an extension, so it hands you a zip) ── -->
-<div id="pwx-overlay" onclick="if(event.target===this)pwxClose()">
-  <div id="pwx-box">
-    <h3>Install PriceWatch</h3>
-    <p class="pwx-lead">
-      PriceWatch is the browser extension that reads <b>real</b> prices off each store's own
-      search page, using this browser's normal session — no server, no paid data API. Browsers
-      won't let a website install an extension silently, so this packages the latest source and
-      walks you through the one-time load.
-    </p>
-    <ol>
-      <li>
-        <div style="flex:1;min-width:0;">
-          <div style="font-weight:800;margin-bottom:7px;">Download the extension</div>
-          <button class="btn solid sm" onclick="pwxDownload(this)"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:15px;height:15px;display:block;flex-shrink:0;"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></button>
-          <div class="pwx-sub">Always packages the newest files straight from GitHub.</div>
-          <div id="pwx-pkg"></div>
-        </div>
-      </li>
-      <li><div style="flex:1;min-width:0;"><b>Unzip it</b> to a folder you'll keep (e.g. Documents).
-        The extension runs from that folder — don't delete it afterwards.</div></li>
-      <li>
-        <div style="flex:1;min-width:0;">
-          <div style="margin-bottom:7px;">Open your browser's extensions page
-            (<b id="pwx-browser" style="color:var(--accent)">Chrome</b> — a click can't open it, so copy &amp; paste):</div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <code id="pwx-exturl">chrome://extensions</code>
-            <button class="btn sm" onclick="pwxCopyUrl()">Copy</button>
-          </div>
-          <div id="pwx-ff" style="display:none;margin-top:7px;font-size:11.5px;color:#e0a060;line-height:1.5;">
-            
-            <code>externally_connectable</code>. Use Chrome, Brave, Edge or Opera.
-          </div>
-        </div>
-      </li>
-      <li><div style="flex:1;min-width:0;">Turn on <b>Developer mode</b> (toggle, top-right of that page).</div></li>
-      <li><div style="flex:1;min-width:0;">Click <b>Load unpacked</b> and select the unzipped
-        <b>PriceWatch</b> folder.</div></li>
-      <li><div style="flex:1;min-width:0;">Come back here and reload — the strip under your stores
-        should turn into <b>PriceWatch active</b>. Tracking or checking an item now opens each
-        store in a background tab, reads the price, and closes it.</div></li>
-      <li class="plain">
-        <div class="pwx-foot">
-          <b style="color:var(--text)">Already installed?</b> Unpacked extensions don't self-update.
-          Download again, replace the old <code style="padding:1px 5px;">PriceWatch</code> folder in place,
-          then hit <b>Reload</b> 
-          <br><br>
-          <b style="color:var(--text)">Note:</b> stores are checked at most once every few hours each,
-          one tab at a time, so the traffic looks like ordinary browsing. A store that shows a bot
-          check is skipped and backed off — never retried in a loop.
-        </div>
-      </li>
-    </ol>
-    <div style="display:flex;justify-content:flex-end;margin-top:6px;">
-      <button class="btn sm" onclick="pwxClose()">Done</button>
-    </div>
-  </div>
-</div>
-
 <div class="toast" id="toast"></div>
-
-<script>
-/* ── PriceWatch extension packaging + guided setup ───────────────────────────
-   Same mechanism as Index's "Install Vault" (index.html), pointed at
-   PriceWatch/ instead of Vault/: a page cannot install an extension, so we
-   fetch the source, build a Store-method ZIP entirely in the browser (no
-   library, no CDN — this app stays a single self-contained file) and hand it
-   over with Load-Unpacked steps.
-
-   NOTHING here enumerates filenames. The shipped set is discovered at click
-   time, so adding / renaming a parser module needs no edit to this file:
-
-     1. the GitHub tree of PriceWatch/ at HEAD → every file that exists;
-     2. plus a walk of manifest.json → popup.html → importScripts(), which is
-        what pulls in parsers/*.js (they're injected dynamically, so nothing in
-        the manifest references them — background.js importScripts() them
-        precisely so this walk, and the service worker, both see them).
-
-   Contents come from this origin first, falling back to raw.githubusercontent
-   per file — which covers a file already on main but not yet republished to
-   Pages. */
-(function(){
-  var PW_REPO='anthonyn99/A1', PW_REF='main', PW_DIR='PriceWatch';
-  var RAW_BASE='https://raw.githubusercontent.com/'+PW_REPO+'/'+PW_REF+'/'+PW_DIR+'/';
-  var TREE_API='https://api.github.com/repos/'+PW_REPO+'/git/trees/'+PW_REF+'?recursive=1';
-
-  /* Everything under PriceWatch/ ships EXCEPT these, so a future file is
-     included by default and never has to be registered anywhere. */
-  var SKIP=[/(^|\/)\./, /\.test\.js$/, /(^|\/)node_modules\//, /(^|\/)package(-lock)?\.json$/];
-  function skip(p){ return SKIP.some(function(re){ return re.test(p); }); }
-  var SOFT_EXTRAS=['README.md'];   // only consulted on the manifest-walk fallback
-
-  function norm(p){ return String(p||'').replace(/^\.?\//,'').split('?')[0].split('#')[0]; }
-
-  var crcT=(function(){ var t=new Uint32Array(256);
-    for(var n=0;n<256;n++){ var c=n; for(var k=0;k<8;k++) c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1); t[n]=c>>>0; }
-    return t; })();
-  function crc32(u8){ var c=0xFFFFFFFF;
-    for(var i=0;i<u8.length;i++) c=crcT[(c^u8[i])&0xFF]^(c>>>8);
-    return (c^0xFFFFFFFF)>>>0; }
-
-  // Minimal ZIP, Store method (no compression). files: [{name, data:Uint8Array}]
-  function buildZip(files){
-    var enc=new TextEncoder(), chunks=[], central=[], offset=0;
-    function u16(n){ return [n&0xFF,(n>>>8)&0xFF]; }
-    function u32(n){ return [n&0xFF,(n>>>8)&0xFF,(n>>>16)&0xFF,(n>>>24)&0xFF]; }
-    // A real DOS timestamp — a zeroed one (day 0 / month 0) makes Windows
-    // Explorer's built-in "Extract All" balk on some builds.
-    var now=new Date();
-    var dTime=((now.getHours()&31)<<11)|((now.getMinutes()&63)<<5)|((now.getSeconds()/2)&31);
-    var dDate=(((now.getFullYear()-1980)&127)<<9)|(((now.getMonth()+1)&15)<<5)|(now.getDate()&31);
-    files.forEach(function(f){
-      var name=enc.encode(f.name), data=f.data, crc=crc32(data), size=data.length;
-      var lh=new Uint8Array([].concat(
-        u32(0x04034b50),u16(20),u16(0x0800),u16(0),u16(dTime),u16(dDate),
-        u32(crc),u32(size),u32(size),u16(name.length),u16(0)));
-      chunks.push(lh,name,data);
-      central.push(new Uint8Array([].concat(
-        u32(0x02014b50),u16(20),u16(20),u16(0x0800),u16(0),u16(dTime),u16(dDate),
-        u32(crc),u32(size),u32(size),u16(name.length),u16(0),u16(0),u16(0),u16(0),u32(0),
-        u32(offset))), name);
-      offset+=lh.length+name.length+data.length;
-    });
-    var cdStart=offset, cdSize=0;
-    central.forEach(function(c){ chunks.push(c); cdSize+=c.length; });
-    chunks.push(new Uint8Array([].concat(
-      u32(0x06054b50),u16(0),u16(0),u16(central.length/2),u16(central.length/2),
-      u32(cdSize),u32(cdStart),u16(0))));
-    return new Blob(chunks,{type:'application/zip'});
-  }
-
-  function pwxToast(msg){
-    var t=document.getElementById('toast'); if(!t) return;
-    t.textContent=msg; t.className='toast show';
-    setTimeout(function(){ t.className='toast'; }, 3200);
-  }
-
-  function browserInfo(){
-    var ua=navigator.userAgent;
-    if(navigator.brave) return {name:'Brave', url:'brave://extensions'};
-    if(/Edg\//.test(ua)) return {name:'Edge', url:'edge://extensions'};
-    if(/OPR\//.test(ua)) return {name:'Opera', url:'opera://extensions'};
-    if(/Firefox\//.test(ua)) return {name:'Firefox', url:'about:debugging#/runtime/this-firefox', firefox:true};
-    return {name:'Chrome', url:'chrome://extensions'};
-  }
-
-  window.pwxOpen=function(){
-    var info=browserInfo();
-    document.getElementById('pwx-browser').textContent=info.name;
-    document.getElementById('pwx-exturl').textContent=info.url;
-    document.getElementById('pwx-ff').style.display=info.firefox?'block':'none';
-    document.getElementById('pwx-overlay').classList.add('show');
-  };
-  window.pwxClose=function(){ document.getElementById('pwx-overlay').classList.remove('show'); };
-  window.pwxCopyUrl=function(){
-    var u=document.getElementById('pwx-exturl').textContent;
-    ((navigator.clipboard&&navigator.clipboard.writeText(u))||Promise.reject())
-      .then(function(){ pwxToast('Copied — paste into a new tab'); })
-      .catch(function(){ pwxToast('Copy failed — type it manually'); });
-  };
-
-  /* ── Discovery ─────────────────────────────────────────────────────────── */
-  function listFromGitHub(){
-    return fetch(TREE_API,{cache:'no-store'}).then(function(r){
-      if(!r.ok) throw new Error('tree API '+r.status);
-      return r.json();
-    }).then(function(j){
-      if(j.truncated) throw new Error('tree truncated');
-      var pre=PW_DIR+'/';
-      var files=(j.tree||[]).filter(function(n){ return n.type==='blob' && n.path.slice(0,pre.length)===pre; })
-                            .map(function(n){ return n.path.slice(pre.length); })
-                            .filter(function(p){ return !skip(p); });
-      if(!files.length) throw new Error('no files under '+pre);
-      return {files:files, sha:String(j.sha||'').slice(0,7)};
-    });
-  }
-  function refsFromManifest(m){
-    var out=[];
-    function push(v){ if(typeof v==='string'&&v&&!/^(https?:|data:|\/\/)/.test(v)) out.push(norm(v)); }
-    function icons(o){ if(o&&typeof o==='object') Object.keys(o).forEach(function(k){ push(o[k]); }); else push(o); }
-    var b=m.background||{};
-    push(b.service_worker); (b.scripts||[]).forEach(push); push(b.page);
-    var act=m.action||m.browser_action||{};
-    push(act.default_popup); icons(act.default_icon); icons(m.icons);
-    push(m.options_page); push((m.options_ui||{}).page); push(m.devtools_page);
-    (m.content_scripts||[]).forEach(function(cs){ (cs.js||[]).forEach(push); (cs.css||[]).forEach(push); });
-    (m.web_accessible_resources||[]).forEach(function(w){
-      if(typeof w==='string') push(w); else (w.resources||[]).forEach(push);
-    });
-    return out.filter(function(p){ return p && !/[*?]/.test(p); });
-  }
-  function refsFromHtml(txt){
-    var out=[], re=/<script[^>]+src\s*=\s*["']([^"']+)["']|<link[^>]+href\s*=\s*["']([^"']+)["']/gi, m;
-    while((m=re.exec(txt))){
-      var v=m[1]||m[2];
-      if(v&&!/^(https?:|data:|\/\/|#)/.test(v)) out.push(norm(v));
-    }
-    return out;
-  }
-  function refsFromWorker(txt){
-    var out=[], re=/importScripts\s*\(([^)]*)\)/g, m;
-    while((m=re.exec(txt))) (m[1].match(/["']([^"']+)["']/g)||[]).forEach(function(s){
-      var v=norm(s.slice(1,-1)); if(v&&!/^(https?:|\/\/)/.test(v)) out.push(v);
-    });
-    return out;
-  }
-
-  /* ── Fetch ─────────────────────────────────────────────────────────────── */
-  // This origin first (fast, no rate limit), then raw@main — which is what
-  // serves a file that landed on main before Pages republished.
-  function get(path){
-    var bust='?_='+Date.now(), urls=[PW_DIR+'/'+path+bust, RAW_BASE+path+bust], i=0;
-    function next(){
-      if(i>=urls.length) return Promise.resolve(null);
-      return fetch(urls[i++],{cache:'no-store'})
-        .then(function(r){ return r.ok ? r.arrayBuffer().then(function(b){ return new Uint8Array(b); }) : next(); })
-        .catch(next);
-    }
-    return next();
-  }
-
-  function collect(){
-    return listFromGitHub().then(
-      function(g){ return {listed:g.files, src:'GitHub@'+PW_REF+(g.sha?' '+g.sha:'')}; },
-      function(e){ return {listed:null, src:'manifest walk ('+e.message+')'}; }
-    ).then(function(seed){
-      var files={}, order=[], seen={}, warn=[], version='';
-      // Seed with the full listing when we have it, else just the manifest —
-      // the walk below expands either into the complete dependency set.
-      var queue=(seed.listed||['manifest.json']).map(function(p){ return {p:norm(p), req:true, from:'listing'}; });
-      if(!seed.listed) SOFT_EXTRAS.forEach(function(p){ queue.push({p:p, req:false, from:'extras'}); });
-
-      function step(){
-        if(!queue.length) return Promise.resolve();
-        var it=queue.shift();
-        if(!it.p||seen[it.p]||skip(it.p)) return step();
-        seen[it.p]=1;
-        return get(it.p).then(function(data){
-          if(!data){
-            if(it.req) throw new Error(it.p+' unavailable (referenced by '+it.from+')');
-            warn.push(it.p); return step();
-          }
-          files[it.p]=data; order.push(it.p);
-          function add(r){ queue.push({p:r, req:true, from:it.p}); }
-          if(it.p==='manifest.json'){
-            var m, txt=new TextDecoder().decode(data);
-            try{ m=JSON.parse(txt); }catch(e){ throw new Error('manifest.json is not valid JSON'); }
-            refsFromManifest(m).forEach(add);
-            version=m.version||'';
-          } else if(/\.html?$/i.test(it.p)) refsFromHtml(new TextDecoder().decode(data)).forEach(add);
-          else if(/\.js$/i.test(it.p))      refsFromWorker(new TextDecoder().decode(data)).forEach(add);
-          return step();
-        });
-      }
-      return step().then(function(){
-        if(!files['manifest.json']) throw new Error('manifest.json missing');
-        return {files:files, version:version, src:seed.src, warn:warn};
-      });
-    });
-  }
-
-  window.pwxDownload=function(btn){
-    var orig=btn.textContent;
-    btn.disabled=true; btn.textContent='Packaging…';
-    var note=document.getElementById('pwx-pkg');
-    // Returns the chain so a caller (or a test) can await the packaging.
-    return collect().then(function(r){
-      // Nest under PriceWatch/ so any extraction style yields the folder step 5 names.
-      var entries=Object.keys(r.files).sort().map(function(name){
-        return {name:PW_DIR+'/'+name, data:r.files[name]};
-      });
-      var url=URL.createObjectURL(buildZip(entries));
-      var fname='PriceWatch-extension'+(r.version?'-'+r.version:'')+'.zip';
-      var a=document.createElement('a');
-      a.href=url; a.download=fname;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function(){ URL.revokeObjectURL(url); },5000);
-      pwxToast(fname+' — '+entries.length+' files');
-      if(note){
-        note.style.display='block';
-        note.textContent='Packaged '+entries.length+' files'+(r.version?' · v'+r.version:'')+
-          ' · from '+r.src+(r.warn.length?' · skipped '+r.warn.join(', '):'');
-      }
-    }).catch(function(e){
-      pwxToast('Couldn’t package PriceWatch: '+e.message);
-      if(note){ note.style.display='block'; note.textContent='Failed: '+e.message; }
-    }).then(function(){ btn.disabled=false; btn.textContent=orig; });
-  };
-})();
-</script>
 
 <!-- ── Firebase (same project as Index) ── -->
 <script type="module">
@@ -1509,56 +1219,6 @@ if (window.Beacon) Beacon.mount('mylist', {
     }, (err) => { console.warn("Events snapshot err", err); });
   });
 
-  // ── Price Watch (per profile) — Tony lives in dashboards/pricewatch, Veda in
-  //    dashboards/pricewatch-veda. Mirrors the REC_DOCS pattern exactly: same
-  //    1200ms debounce-save, same ml-syncing/ml-saved/ml-error events, and a
-  //    per-profile onSnapshot dispatching ml-pricewatch-update. The daily cron
-  //    worker writes back to these same docs. ──
-  const PW_DOCS = { tony: doc(db, "dashboards/pricewatch"), veda: doc(db, "dashboards/pricewatch-veda") };
-  const pwSaveTimers = { tony:null, veda:null };
-  const pwLastOwnSaveAt = { tony:0, veda:0 };
-  // The pricewatch doc holds BOTH the tracked items and the per-profile `stores`
-  // list. Loads/saves return {items, stores}; store-list edits can save immediately
-  // (skip the 1200ms debounce) so they propagate in real time across devices.
-  window._mlLoadPriceWatch = async (profile) => {
-    const ref = PW_DOCS[profile]; if(!ref) return { items:[], stores:null, drops:[] };
-    try {
-      await _whenAuthed(); const snap = await getDoc(ref);
-      if(!snap.exists()) return { items:[], stores:null, drops:[] };
-      const d = snap.data();
-      return { items: Array.isArray(d.items)?d.items:[], stores: Array.isArray(d.stores)?d.stores:null, drops: Array.isArray(d.drops)?d.drops:[] };
-    } catch(e){ console.warn("PriceWatch load failed:", e); return { items:[], stores:null, drops:[] }; }
-  };
-  // merge:true + write ONLY provided array fields — so a normal items/stores save
-  // never wipes the cron-written `drops` (the "dropped while away" banner), and
-  // clearing drops (payload.drops=[]) leaves items/stores untouched.
-  window._mlSavePriceWatch = (profile, payload, immediate) => {
-    const ref = PW_DOCS[profile]; if(!ref) return;
-    pwLastOwnSaveAt[profile] = Date.now();
-    window.dispatchEvent(new CustomEvent("ml-syncing"));
-    const doSave = async () => {
-      try {
-        pwLastOwnSaveAt[profile] = Date.now();
-        const body = { savedAt: Date.now() };
-        if (payload && Array.isArray(payload.items))  body.items  = payload.items;
-        if (payload && Array.isArray(payload.stores)) body.stores = payload.stores;
-        if (payload && Array.isArray(payload.drops))  body.drops  = payload.drops;
-        await setDoc(ref, body, { merge: true });
-        pwLastOwnSaveAt[profile] = Date.now();
-        window.dispatchEvent(new CustomEvent("ml-saved"));
-      } catch(e){ console.warn("PriceWatch save failed:", e); window.dispatchEvent(new CustomEvent("ml-error")); }
-    };
-    if (pwSaveTimers[profile]) clearTimeout(pwSaveTimers[profile]);
-    if (immediate) { pwSaveTimers[profile]=null; doSave(); }
-    else pwSaveTimers[profile] = setTimeout(doSave, 1200);
-  };
-  ["tony","veda"].forEach((profile) => {
-    onSnapshot(PW_DOCS[profile], (snap) => {
-      if (Date.now() - pwLastOwnSaveAt[profile] < 8000) return;
-      if (snap.exists()) { const d = snap.data(); window.dispatchEvent(new CustomEvent("ml-pricewatch-update", { detail: { profile: profile, items: Array.isArray(d.items)?d.items:[], stores: Array.isArray(d.stores)?d.stores:null, drops: Array.isArray(d.drops)?d.drops:[] } })); }
-    }, (err) => { console.warn("PriceWatch snapshot err", err); });
-  });
-
   // ── FCM token refresh (shared with TaskHub) ──────────────────────────────────
   // MyList had no FCM code, so this device's push token was only ever refreshed by
   // opening TaskHub — if the token rotated while the user was in MyList, price-drop
@@ -1638,9 +1298,6 @@ if (window.Beacon) Beacon.mount('mylist', {
             swReg.showNotification(d.title||'TradeHub alert',{ body:(d.body&&d.body!==d.title?d.body:''), tag:String(d.tag||'tbq'), renotify:true, data:{ kind:'quant', url:d.url } });
             return;
           }
-          if(!/^pw/.test(String(d.id||''))) return;   // only OUR price-drop / test messages
-          swReg.showNotification('MyList', { body:(d.body||d.title||'Price drop'), tag:String(d.id||'pw'), renotify:true, requireInteraction:true,
-            icon:'data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2096%2096%27%3E%3Crect%20width%3D%2796%27%20height%3D%2796%27%20rx%3D%2722%27%20fill%3D%27%23c0aeea%27/%3E%3Ctext%20x%3D%2750%25%27%20y%3D%2768%25%27%20text-anchor%3D%27middle%27%20font-size%3D%2752%27%3E%F0%9F%92%B8%3C/text%3E%3C/svg%3E' });
         }catch(e){}
       });
     }catch(e){ console.warn('MyList FCM init', e); }
@@ -1667,7 +1324,7 @@ var selectMode = false;
 var selected = {};
 var booted = false;
 // recipes (per profile — Tony & Veda each have their own unique set)
-var view = 'lists';              // 'lists' | 'recipes' | 'watch' | 'events'
+var view = 'lists';              // 'lists' | 'recipes' | 'events'
 var recipesStore = { tony:[], veda:[] };   // each profile's recipes, kept separate
 var recipes = [];                // alias → active profile's recipes (via setRecipes)
 var recDetailId = null;
@@ -1680,116 +1337,10 @@ var eventsStore = { tony:[], veda:[] };
 var events = [];                 // alias → active profile's events (via setEvents)
 var eventsLoaded = { tony:false, veda:false };
 function setEvents(arr){ events = arr; if(activeProfile) eventsStore[activeProfile] = arr; }
-// Price Watch (per profile). Items priced at every ENABLED store; each item keeps a
-// per-store breakdown + a computed daily best. Doc dashboards/pricewatch[-veda] =
-// { items, stores }. The store list is dynamic (add/remove retailers at runtime).
-var DEFAULT_STORES = [
-  { key:'kroger', name:'Kroger', type:'kroger' },
-  { key:'kingsoopers', name:'King Soopers', type:'kroger' },
-  { key:'walmart', name:'Walmart', domain:'walmart.com', type:'ai' },
-  { key:'amazon', name:'Amazon', domain:'amazon.com', type:'ai' },
-  { key:'cvs', name:'CVS', domain:'cvs.com', type:'ai' },
-  { key:'walgreens', name:'Walgreens', domain:'walgreens.com', type:'ai' }
-];
-var pwStore = { tony:[], veda:[] };            // tracked items per profile
-var pwStoresState = { tony:null, veda:null };  // per-profile store list (null → DEFAULT_STORES)
-var pwDropsState = { tony:[], veda:[] };        // "prices dropped while you were away" — shown until dismissed (X)
-var pwLoaded = { tony:false, veda:false };
-var pwExpandedId = null;      // which watch row is expanded to show breakdown/history
-var pwManageOpen = false;     // store-manager panel open
-var pwBusy = {};             // { watchItemId: true } for every item queued/checking (multiple at once)
-var _pwQ = [];               // FIFO of watch-item ids waiting to be checked
-var _pwRunning = false;      // a check is currently in flight (queue drains sequentially — safe for the one-tab-at-a-time scraper and the shared Gemini quota)
-var pwSort = localStorage.getItem('ml_pw_sort') || 'name';   // persisted sort key
-// Coalesced render + debounced save — lets the eye/watch toggle be clicked on ANY
-// item at ANY rate without dropping clicks or lagging on a big list.
+// Coalesced render: lets rapid async updates (link lookups) repaint once per frame.
 var _renderRAF = 0;
 function renderSoon(){ if(_renderRAF) return; _renderRAF = requestAnimationFrame(function(){ _renderRAF=0; render(); }); }
-var _pwPersistT = null;
-function pwPersistSoon(){ if(_pwPersistT) clearTimeout(_pwPersistT); _pwPersistT = setTimeout(function(){ _pwPersistT=null; persistWatch(); persist(); }, 200); }
-// Search state persists PER PROFILE — survives tab switches; resets only on a new
-// search or Clear.
-var pwCandByProfile = { tony:null, veda:null };     // {draft,res} pending confirm
-var pwAddingByProfile = { tony:false, veda:false };  // search in flight
-var pwFormByProfile = { tony:{name:'',brand:'',qty:'',url:''}, veda:{name:'',brand:'',qty:'',url:''} };
-function pwCand(){ return activeProfile ? pwCandByProfile[activeProfile] : null; }
-function pwSetCand(v){ if(activeProfile) pwCandByProfile[activeProfile]=v; }
-function pwAddingNow(){ return activeProfile ? pwAddingByProfile[activeProfile] : false; }
-function pwSetAdding(v){ if(activeProfile) pwAddingByProfile[activeProfile]=v; }
-function pwForm(){ return (activeProfile && pwFormByProfile[activeProfile]) || {name:'',brand:'',qty:'',url:''}; }
-function pwStores(){ var s = activeProfile ? pwStoresState[activeProfile] : null; return (Array.isArray(s) && s.length) ? s : DEFAULT_STORES; }
-function pwStoreObj(key){ return pwStores().filter(function(x){return x.key===key;})[0] || null; }
-function pwVerified(key){ var o=pwStoreObj(key); return o ? o.type==='kroger' : (key==='kroger'||key==='kingsoopers'); }
-function pwStoreLabel(key){ var o=pwStoreObj(key); return o ? o.name : String(key||''); }
-function pwItems(){ return (activeProfile && pwStore[activeProfile]) || []; }
-// Today's date as the DEVICE sees it. priceHistory rows are labelled with a plain
-// YYYY-MM-DD and read back as "the day this price was seen", so it has to be the
-// local calendar day - toISOString() would hand back the UTC date, which is already
-// tomorrow anywhere west of Greenwich by late afternoon, stamping an evening check
-// with tomorrow's date and splitting one day's history across two rows. Same
-// parts-based approach evParse() uses below; correct in every timezone.
-function pwToday(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
-function persistWatch(){ if(window._mlSavePriceWatch && activeProfile) window._mlSavePriceWatch(activeProfile, { items: pwItems().map(sanitize), stores: pwStoresState[activeProfile] }); }
-function persistStores(){ if(window._mlSavePriceWatch && activeProfile) window._mlSavePriceWatch(activeProfile, { items: pwItems().map(sanitize), stores: pwStoresState[activeProfile] }, true); }
-function pwFind(id){ return pwItems().filter(function(x){return x.id===id;})[0]; }
 function normNm(s){ return String(s==null?'':s).toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim(); }
-// "Prices dropped while you were away" — recorded by the daily cron / background
-// check into the pricewatch doc; shown in-app until the user taps X.
-function pwDrops(){ return (activeProfile && Array.isArray(pwDropsState[activeProfile])) ? pwDropsState[activeProfile] : []; }
-function pwClearDrops(){ if(!activeProfile) return; pwDropsState[activeProfile]=[]; if(window._mlSavePriceWatch) window._mlSavePriceWatch(activeProfile, { drops: [] }, true); render(); }
-function pwDropsBannerHtml(){
-  var drops=pwDrops(); if(!drops.length) return '';
-  var h='<div class="pw-drops"><div class="pw-drops-head"><span class="pw-drops-title">'+MLI.tag+' '+drops.length+' price drop'+(drops.length!==1?'s':'')+' while you were away</span>'
-    +'<button class="pw-drops-x" onclick="ML.pwClearDrops()" title="Dismiss">'+MLI.x+'</button></div>';
-  drops.slice().reverse().forEach(function(d){
-    var prev=(typeof d.prevPrice==='number')?d.prevPrice:parseFloat(d.prevPrice);
-    var nw=(typeof d.newPrice==='number')?d.newPrice:parseFloat(d.newPrice);
-    var est=(d.source==='ai-estimated')?' <span class="pw-drops-est">· worth double-checking</span>':'';
-    h+='<div class="pw-drops-row"><b>'+esc(d.itemName||'Item')+'</b>: <span class="pw-drops-old">$'+(isFinite(prev)?prev.toFixed(2):'?')+'</span> → <b class="pw-drops-new">$'+(isFinite(nw)?nw.toFixed(2):'?')+'</b> <span class="pw-drops-at">at '+esc(d.storeName||d.store||'')+'</span>'+est+'</div>';
-  });
-  h+='</div>';
-  return h;
-}
-// ── Local OS notification fallback (no FCM) ──────────────────────────────────
-// When a drop arrives via Firestore onSnapshot WHILE MyList is open, draw a real
-// OS notification locally — the way TaskHub's in-app poll does. This gives the
-// desktop a notification even on a browser where FCM push is broken (e.g. this
-// Brave profile: getToken times out on fcmregistrations). Only fires for genuinely
-// NEW drops (not the ones already present at load — those are in the banner), for
-// the active profile, and only when FCM ISN'T delivering on this device (so a
-// working-FCM device isn't double-notified).
-var pwSeenDrops = { tony:{}, veda:{} };
-var pwDropsSeeded = { tony:false, veda:false };
-var PW_ICON = 'data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2096%2096%27%3E%3Crect%20width%3D%2796%27%20height%3D%2796%27%20rx%3D%2722%27%20fill%3D%27%23c0aeea%27/%3E%3Ctext%20x%3D%2750%25%27%20y%3D%2768%25%27%20text-anchor%3D%27middle%27%20font-size%3D%2752%27%3E%F0%9F%92%B8%3C/text%3E%3C/svg%3E';
-function pwFcmWorks(){ return typeof window._mlFcmStatus==='string' && /token OK/.test(window._mlFcmStatus); }
-function pwLocalNotify(body){
-  try{
-    if(!('Notification' in window) || Notification.permission!=='granted') return;
-    if(navigator.serviceWorker && navigator.serviceWorker.getRegistration){
-      navigator.serviceWorker.getRegistration('./').then(function(reg){
-        if(reg && reg.showNotification) reg.showNotification('MyList', { body:body, tag:'pwdrop_'+Date.now(), icon:PW_ICON, requireInteraction:true });
-        else { try{ new Notification('MyList',{ body:body, icon:PW_ICON }); }catch(e){} }
-      }).catch(function(){ try{ new Notification('MyList',{ body:body }); }catch(e){} });
-    } else { try{ new Notification('MyList',{ body:body }); }catch(e){} }
-  }catch(e){}
-}
-function pwDropKey(d){ return String((d&&(d.ts||((d.id||'')+'_'+(d.date||''))))||''); }
-function pwProcessDrops(profile, drops){
-  drops = Array.isArray(drops)?drops:[];
-  var seen = pwSeenDrops[profile] || (pwSeenDrops[profile]={});
-  var firstTime = !pwDropsSeeded[profile];
-  drops.forEach(function(d){
-    var k=pwDropKey(d); if(!k || seen[k]) return; seen[k]=1;
-    if(firstTime) return;                 // already present at load → banner shows it, don't toast
-    if(profile!==activeProfile) return;   // only the profile you're using
-    if(pwFcmWorks()) return;              // working FCM already delivers on this device
-    var prev=(typeof d.prevPrice==='number')?d.prevPrice:parseFloat(d.prevPrice);
-    var nw=(typeof d.newPrice==='number')?d.newPrice:parseFloat(d.newPrice);
-    var est=(d.source==='ai-estimated')?' — worth double-checking':'';
-    pwLocalNotify((d.itemName||'Item')+': $'+(isFinite(prev)?prev.toFixed(2):'?')+' → $'+(isFinite(nw)?nw.toFixed(2):'?')+' at '+(d.storeName||d.store||'')+est);
-  });
-  pwDropsSeeded[profile]=true;
-}
 
 function uid(){ return Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4); }
 function $(id){ return document.getElementById(id); }
@@ -1868,17 +1419,6 @@ function boot(){
       });
     });
   }
-  if(window._mlLoadPriceWatch){
-    ['tony','veda'].forEach(function(p){
-      window._mlLoadPriceWatch(p).then(function(res){
-        pwStore[p]=(res&&res.items)||[]; pwStoresState[p]=(res&&res.stores)||null; pwDropsState[p]=(res&&res.drops)||[]; pwLoaded[p]=true;
-        pwProcessDrops(p, pwDropsState[p]);   // seed the seen-set at load (no notification for existing drops)
-        // Re-render on ANY view (Lists shows inline watch prices too) so watched
-        // items don't stay blank until a manual tab switch after a refresh.
-        if(activeProfile===p) render();
-      });
-    });
-  }
   window._mlLoad().then(function(d){
     if(d) applyRemote(d);
     // Never report "Synced" for a read that failed. The old unconditional 'ok'
@@ -1902,15 +1442,6 @@ window.addEventListener('ml-events-update', function(e){
   if(!p||!eventsStore.hasOwnProperty(p)) return;
   eventsStore[p]=evNormAll(ee); eventsLoaded[p]=true;
   if(activeProfile===p){ events=eventsStore[p]; if(view==='events') render(); }
-});
-window.addEventListener('ml-pricewatch-update', function(e){
-  var p=e.detail&&e.detail.profile, items=(e.detail&&Array.isArray(e.detail.items))?e.detail.items:[];
-  if(!p||!pwStore.hasOwnProperty(p)) return;
-  pwStore[p]=items; pwStoresState[p]=(e.detail&&Array.isArray(e.detail.stores))?e.detail.stores:pwStoresState[p]; pwLoaded[p]=true;
-  if(e.detail&&Array.isArray(e.detail.drops)){ pwDropsState[p]=e.detail.drops; pwProcessDrops(p, pwDropsState[p]); }   // live drops → local OS notification if FCM is down
-  // Re-render on ANY view so Lists' inline watch prices refresh live (from the
-  // daily cron or another device) — not only when the Price Watch tab is open.
-  if(activeProfile===p) render();
 });
 function pData(){ return state[activeProfile] || {lists:[]}; }
 function lists(){ return pData().lists; }
@@ -2312,8 +1843,6 @@ function delItem(id){
   var l=curList(); if(!l) return; var it=l.items.filter(function(x){return x.id===id;})[0]; if(!it) return;
   confirmAsk('Delete "'+it.name+'"?', function(){
     pushUndo(l);
-    // Remove any linked Price Watch entry so it doesn't orphan in the watch box.
-    if(it.watchId && activeProfile){ pwStore[activeProfile]=pwItems().filter(function(x){return x.id!==it.watchId;}); persistWatch(); }
     l.items=l.items.filter(function(x){return x.id!==id;}); persist(); render();
   });
 }
@@ -2546,28 +2075,10 @@ function applyParsed(l, d){
              done: (typeof p.done==='boolean')?p.done:(prev?prev.done:false) };
     var when = p.when || (prev && prev.when) || '';
     if(when) o.when = String(when);
-    // PRESERVE the Price Watch link (the worker strips non-standard fields, so we
-    // re-attach it from the matched previous item). Store/reorder/unrelated edits
-    // keep the same item identity → keep watching + its cached prices.
-    if(prev && prev.watchId) o.watchId = prev.watchId;
     var lk = cleanLink(p.link) || (prev && cleanLink(prev.link));
     if(lk) o.link = lk;
     return o;
   }).filter(function(x){return x.name;});
-  // Keep each linked watch entry's name/qty in step with its (possibly renamed)
-  // list item WITHOUT touching its fetched prices, so it keeps monitoring the right
-  // product with no manual re-enable. Guarded on pwLoaded so we never unlink just
-  // because the watch data hasn't finished loading yet.
-  if(activeProfile && pwLoaded[activeProfile]){
-    var wDirty=false;
-    l.items.forEach(function(it){
-      if(!it.watchId) return;
-      var w=pwItems().filter(function(x){return x.id===it.watchId;})[0];
-      if(!w){ delete it.watchId; return; }
-      if(w.itemName!==it.name || (w.qty||'')!==(it.qty||'')){ w.itemName=it.name; w.qty=it.qty||''; wDirty=true; }
-    });
-    if(wDirty) persistWatch();
-  }
   // Worker output is authoritative for stores — replacing (not merging) lets
   // voice commands REMOVE and RENAME stores, not just add them.
   l.stores=[];
@@ -2681,9 +2192,6 @@ function setView(v){
   if(viewHidden(v)) v='lists';
   view=v; recDetailId=null; recEditingStep=null; manualOpen=false; if(evEditingId!==null) evCloseModal(); render(); window.scrollTo(0,0);
 }
-// NOTE: Price Watch search state (form + results) is deliberately NOT reset here —
-// it persists per profile across tab switches; only a new search or Clear resets it.
-
 // ── recipe undo / redo (per profile; covers manual AND voice/AI changes) ──
 var recUndoStack={}, recRedoStack={};
 function recSnap(){ return JSON.parse(JSON.stringify(recipes||[])); }
@@ -3103,8 +2611,8 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape' && $('ev-m
 // ── View switcher: draggable, per-profile tab order ──────────────────────────
 // Tony and Veda each keep their own arrangement in their own half of the mylist
 // doc, so reordering one profile's header never disturbs the other's.
-var VIEW_LABELS = { lists:'Lists', recipes:'Recipes', events:'Events', watch:'Price Watch' };
-var VIEW_DEFAULT_ORDER = ['lists','recipes','events','watch'];
+var VIEW_LABELS = { lists:'Lists', recipes:'Recipes', events:'Events' };
+var VIEW_DEFAULT_ORDER = ['lists','recipes','events'];
 // ── Views a profile may see ─────────────────────────────────────────────────────
 // Tony's Recipes moved to Everwell (everwell.html → Nutrition), which is now
 // the ONLY owner of dashboards/mealsuite. Veda's recipes never moved — they still
@@ -3508,15 +3016,6 @@ function render(){
     $('list-view').innerHTML = renderEventsView();
     return;
   }
-  // ── Price Watch view (both profiles) ──
-  if(view==='watch'){
-    $('lists-row').style.display='none';
-    $('float-voice').classList.remove('show');   // no voice on this view
-    $('sel-bar').classList.remove('show');
-    var mfb=$('manual-fab'); if(mfb) mfb.style.display='none'; var mpp=$('manual-pop'); if(mpp) mpp.classList.remove('show');
-    $('list-view').innerHTML = pwDropsBannerHtml() + renderWatchView();
-    return;
-  }
   $('lists-row').style.display='';
   renderListsBar();
   // voice/type bar is available within a profile, but hidden during Select mode
@@ -3524,7 +3023,7 @@ function render(){
   var l=curList(); var v=$('list-view');
   var ft=$('float-text'); if(ft) ft.placeholder = l ? LTof(l).bar : 'Type what you need…';
   if(!l){
-    v.innerHTML=pwDropsBannerHtml()+'<div class="card"><div class="empty">No lists yet.<br><br>'
+    v.innerHTML='<div class="card"><div class="empty">No lists yet.<br><br>'
       +'Tap the <b>mic</b> or type in the bar below and just say what you need — the AI will create your list for you.<br><br>'
       +'<button class="btn solid" onclick="ML.addList()">+ Create a blank list</button></div></div>';
     updateSelBar(); return;
@@ -3532,7 +3031,7 @@ function render(){
   localStorage.setItem('ml_last_list_'+activeProfile,l.id);
   var stores=l.stores||[]; var items=l.items||[]; var doneCount=items.filter(function(x){return x.done;}).length;
 
-  var h=pwDropsBannerHtml();
+  var h='';
   // header
   h+='<div class="card list-head-card">';
   h+='<div class="list-head"><input class="ttl" id="list-title" value="'+esc(l.name)+'" onchange="ML.renameList(\''+l.id+'\',this.value)">'
@@ -3666,8 +3165,6 @@ function itemHtml(it){
     +linkThumbHtml(it)
     +'<div class="body"><div class="nm">'+esc(it.name)+'</div>'+itemSubHtml(it)+'</div>'
     +'<div class="acts">'
-      +pwWatchToggleBtn(it)
-      +pwCheckBtn(it)
       +'<button class="ib" onclick="ML.startEdit(\''+it.id+'\')" title="Edit"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>'
       +'<button class="ib del" onclick="ML.delItem(\''+it.id+'\')" title="Delete"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>'
     +'</div></div>';
@@ -3679,535 +3176,9 @@ function itemSubHtml(it){
   sub+=linkChipHtml(it);
   var s = sub?'<div class="sub">'+sub+'</div>':'';
   if(it.desc) s+='<div class="desc">'+esc(it.desc)+'</div>';
-  s += itemWatchLine(it);
   return s;
 }
-// ── Integrated Price Watch: enable price tracking on a list item directly. It
-// creates a linked entry in the SAME Price Watch box (dashboards/pricewatch),
-// seeded from the item, so it shows in the Price Watch tab and is tracked by the
-// daily cron — no re-typing. ──
-function pwWatchForItem(it){ return (it && it.watchId) ? pwItems().filter(function(x){return x.id===it.watchId;})[0] : null; }
-function itemWatchLine(it){
-  var w=pwWatchForItem(it);
-  if(!w) return '';
-  if(typeof w.bestPrice==='number')
-    return '<div class="li-watch-line"><span class="eye">'+MLI.eye+'</span> best <b>$'+w.bestPrice.toFixed(2)+'</b> <span class="li-watch-at">at '+esc(pwStoreLabel(w.bestStore))+'</span></div>';
-  return '<div class="li-watch-line"><span class="eye">'+MLI.eye+'</span> <span class="li-watch-at">watching — no price yet</span></div>';
-}
-function pwWatchToggleBtn(it){
-  var on=!!pwWatchForItem(it);
-  // Price tracking belongs to shopping lists; an item already being watched keeps
-  // its button wherever it lives so the watch can still be turned off.
-  if(!on && !it.watchId && !LTof(curList()).watch) return '';
-  return '<button class="ib li-watch-btn'+(on?' on':'')+'" onclick="event.stopPropagation();ML.pwToggleListWatch(\''+it.id+'\')" title="'+(on?'Stop watching price':'Watch this item\'s price')+'">'
-    +'<svg width="15" height="15" viewBox="0 0 24 24" fill="'+(on?'currentColor':'none')+'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3" fill="'+(on?'var(--surface)':'none')+'"/></svg></button>';
-}
-function pwToggleListWatch(itemId){
-  var l=curList(); if(!l) return;
-  var it=(l.items||[]).filter(function(x){return x.id===itemId;})[0]; if(!it) return;
-  var w=pwWatchForItem(it);
-  if(w){
-    if(activeProfile) pwStore[activeProfile]=pwItems().filter(function(x){return x.id!==w.id;});
-    delete it.watchId;
-  } else {
-    var wid=uid();
-    pwItems().push({ id:wid, itemName:it.name, qty:it.qty||'', brandLock:'', productRef:{ url:'' },
-      perStoreBreakdown:[], priceHistory:[], bestPrice:null, bestStore:null, lastChecked:null, createdAt:Date.now(),
-      fromList:{ listId:l.id, itemId:it.id } });
-    it.watchId=wid;
-  }
-  // Instant, rate-independent: mutate state now, coalesce the redraw to one frame
-  // and debounce the (heavy) save — so mashing the eye on many items never drops a
-  // click or waits. The filled/empty eye is the feedback (no per-click toast).
-  renderSoon(); pwPersistSoon();
-}
-// "Check now" button on a watched list item — runs the same all-store check as the
-// Price Watch tab (updates the linked watch entry, so the inline price refreshes).
-function pwCheckBtn(it){
-  var w=pwWatchForItem(it); if(!w) return '';
-  var busy = !!pwBusy[w.id];
-  return '<button class="ib li-check-btn" onclick="event.stopPropagation();ML.pwCheckListItem(\''+it.id+'\')"'+(busy?' disabled':'')+' title="Check prices now">'
-    +(busy?'<span class="li-spin">…</span>':'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>')+'</button>';
-}
-function pwCheckListItem(listItemId){
-  var l=curList(); if(!l) return;
-  var it=(l.items||[]).filter(function(x){return x.id===listItemId;})[0]; if(!it) return;
-  var w=pwWatchForItem(it); if(!w){ toast('Enable watch first', true); return; }
-  pwCheckNow(w.id);   // shared check flow; render() updates the inline price line
-}
 function toggleManual(){ if(!manualVisible()) return; manualOpen=!manualOpen; renderManualPop(); }
-
-// ════════ PRICE WATCH (each item priced at all 6 stores) ════════
-// Three trust tiers, strongest first: a Kroger Products API number (verified),
-// a price the PriceWatch extension actually read off the store's own search
-// page in this browser (live), and a Gemini-grounded guess (estimated).
-//
-// `source` comes off a BREAKDOWN ENTRY. It's optional because one caller — the
-// store chips in the manage panel — badges a STORE with no result behind it
-// yet; that case falls through to the store-type default, which is the old
-// behaviour verbatim.
-function pwBadge(store, source){
-  if(source==='live-scrape')  return '<span class="pw-badge live">'+MLI.check+'live</span>';
-  if(source==='verified')     return '<span class="pw-badge verified">'+MLI.check+'verified</span>';
-  if(source==='ai-estimated') return '<span class="pw-badge est">'+MLI.search+'estimated</span>';
-  if(source==='unsupported')  return '<span class="pw-badge na">no scraper</span>';
-  if(source==='blocked')      return '<span class="pw-badge na">bot check</span>';
-  if(source==='rate-limited') return '<span class="pw-badge na">cooling down</span>';
-  return pwVerified(store) ? '<span class="pw-badge verified">'+MLI.check+'verified</span>' : '<span class="pw-badge est">'+MLI.search+'estimated</span>';
-}
-// The breakdown entry behind an item's best price — lets the row header badge
-// reflect how that number was actually obtained.
-function pwBestEntry(it){
-  return ((it && it.perStoreBreakdown) || []).filter(function(x){ return x.store===it.bestStore; })[0] || null;
-}
-function pwDateShort(iso){ try{ var d=new Date(iso); return (d.getMonth()+1)+'/'+d.getDate(); }catch(e){ return ''; } }
-// Day-over-day change in an item's BEST price (last two dated checks).
-function pwDelta(it){
-  var hs=(it.priceHistory||[]).filter(function(h){ return typeof h.bestPrice==='number'; });
-  if(hs.length<2) return null;
-  var cur=hs[hs.length-1].bestPrice, prev=hs[hs.length-2].bestPrice, d=cur-prev;
-  if(Math.abs(d)<0.005) return {dir:'flat',amt:0};
-  return { dir:d<0?'down':'up', amt:Math.abs(d) };
-}
-
-// ── Sort (persisted) ──
-function pwSetSort(key){ pwSort=key; try{ localStorage.setItem('ml_pw_sort', key); }catch(e){} render(); }
-function pwNum(v){ return typeof v==='number' ? v : Infinity; }        // unpriced sinks on price sort
-function pwTime(iso){ var t=Date.parse(iso||''); return isNaN(t)?0:t; }
-function pwDropVal(it){ var d=pwDelta(it); return (d&&d.dir==='down')?d.amt:0; }
-function pwSortItems(items){
-  var arr=items.slice();
-  arr.sort(function(a,b){
-    if(pwSort==='price')   return pwNum(a.bestPrice)-pwNum(b.bestPrice);
-    if(pwSort==='qty')     return String(a.qty||'').localeCompare(String(b.qty||''), undefined, {numeric:true});
-    if(pwSort==='checked') return pwTime(b.lastChecked)-pwTime(a.lastChecked);
-    if(pwSort==='drop')    return pwDropVal(b)-pwDropVal(a);
-    return normNm(a.itemName).localeCompare(normNm(b.itemName)); // 'name' default
-  });
-  return arr;
-}
-function pwSortControlHtml(){
-  var opts=[['name','Name'],['price','Price'],['qty','Quantity'],['checked','Last checked'],['drop','Biggest drop']];
-  return '<div class="pw-sort"><span class="pw-sort-lbl">Sort</span><select onchange="ML.pwSetSort(this.value)">'
-    +opts.map(function(o){ return '<option value="'+o[0]+'"'+(pwSort===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select></div>';
-}
-
-function renderWatchView(){
-  var f=pwForm(), stores=pwStores();
-  var h='';
-  // ── Store manager (add/remove retailers — synced instantly, applies to all searches) ──
-  h+='<div class="card pw-stores">';
-  h+='<div class="pw-stores-head"><span class="pw-add-title">Stores ('+stores.length+')</span>'
-    +'<button class="btn ghost sm" onclick="ML.pwToggleManage()">'+(pwManageOpen?'Done':'Manage')+'</button></div>';
-  h+='<div class="pw-store-chips">'+stores.map(function(s){
-      return '<span class="pw-store-chip">'+esc(s.name)+' '+pwBadge(s.key)
-        +(pwManageOpen?'<span class="x" onclick="ML.pwRemoveStore(\''+s.key+'\')" title="Remove">×</span>':'')+'</span>';
-    }).join('')+'</div>';
-  if(pwManageOpen){
-    h+='<div class="pw-store-add"><input id="pw-store-name" placeholder="Store name (e.g. Target)"><input id="pw-store-domain" placeholder="website (e.g. target.com)" onkeydown="if(event.key===\'Enter\')ML.pwAddStore()"><button class="btn solid sm" onclick="ML.pwAddStore()">Add</button></div>';
-    h+='<div class="pw-store-note">Every search uses the enabled stores above. A store is scraped live if the PriceWatch extension has a module for its website, and AI-searched otherwise.</div>';
-  }
-  h+=pwExtStripHtml();
-  h+='</div>';
-  // ── Search card (searches ALL enabled stores; inputs persist after search) ──
-  h+='<div class="card pw-add">';
-  h+='<div class="pw-add-title">Search a product to watch</div>';
-  h+='<div class="add-grid">';
-  h+='<label class="field"><span class="lbl">Item name</span><input id="pw-name" value="'+esc(f.name)+'" oninput="ML.pwFormInput()" placeholder="e.g. La Roche-Posay face wash"></label>';
-  h+='<div class="row2">';
-  h+='<label class="field"><span class="lbl">Brand (optional)</span><input id="pw-brand" value="'+esc(f.brand)+'" oninput="ML.pwFormInput()" placeholder="blank = any brand"></label>';
-  h+='<label class="field"><span class="lbl">Quantity (optional)</span><input id="pw-qty" value="'+esc(f.qty)+'" oninput="ML.pwFormInput()" placeholder="e.g. 2 boxes"></label>';
-  h+='</div>';
-  h+='<label class="field"><span class="lbl">Product link (optional)</span><input id="pw-url" value="'+esc(f.url)+'" oninput="ML.pwFormInput()" placeholder="https://… (hint for the AI-search stores)"></label>';
-  h+='<div class="actions">'
-    +(pwAddingNow()?'<button class="btn solid" disabled>Searching '+stores.length+' stores…</button>':'<button class="btn solid" onclick="ML.pwAddFind()">Search</button>')
-    +((pwCand()||f.name||f.brand||f.qty||f.url)?'<button class="btn ghost" onclick="ML.pwClearSearch()">Clear</button>':'')
-    +'</div>';
-  h+='</div>';
-  if(pwCand()) h+=pwCandidatesHtml();
-  h+='</div>';
-  // ── Watch list ──
-  var items=pwItems();
-  if(!items.length){ h+='<div class="card"><div class="empty">No price watches yet.<br><br>Search a product above and pick one to track — it\'ll be priced at every enabled store daily, and you\'ll get a push when the best price drops by more than $1.</div></div>'; return h; }
-  h+='<div class="items-head"><span class="ih-title">Watching '+items.length+' item'+(items.length!==1?'s':'')+'</span>'+pwSortControlHtml()+'</div>';
-  h+='<div class="pw-list">'+pwSortItems(items).map(pwRowHtml).join('')+'</div>';
-  return h;
-}
-// Per-store breakdown rows (shared by the confirm panel and the row detail). Driven
-// by the breakdown entries themselves so it covers any dynamically-added store.
-function pwBreakdownRows(breakdown, bestStore){
-  return (breakdown||[]).map(function(e){
-    var price=(typeof e.price==='number')?('$'+e.price.toFixed(2)):'—';
-    var isBest = bestStore===e.store && typeof e.price==='number';
-    var link=(e.url)?' <a href="'+esc(e.url)+'" target="_blank" rel="noopener" class="pw-link" onclick="event.stopPropagation()">'+MLI.external+'</a>':'';
-    // `note` explains an empty cell (no scraper for that domain, bot check,
-    // cooling down) instead of leaving a bare dash.
-    var note=(typeof e.price!=='number' && e.note)?'<span class="pw-bd-note">'+esc(e.note)+'</span>':'';
-    return '<div class="pw-bd-row'+(isBest?' best':'')+'"><span class="pw-bd-store">'+esc(e.storeName||pwStoreLabel(e.store))+' '+pwBadge(e.store, e.source)+note+'</span><span class="pw-bd-price">'+price+'</span>'+link+'</div>';
-  }).join('');
-}
-function pwCandidatesHtml(){
-  var c=pwCand(); if(!c) return '';
-  var res=c.res, total=(res&&res.storeCount)||pwStores().length;
-  var h='<div class="pw-confirm">';
-  if(res && res.ok && res.foundCount>0){
-    var summary='Found at '+res.foundCount+' of '+total+' stores · cheapest <b>$'+res.bestPrice.toFixed(2)+'</b> at '+esc(pwStoreLabel(res.bestStore))+(res.bestBrand?(' ('+esc(res.bestBrand)+')'):'');
-    h+='<div class="pw-confirm-h">'+summary+'</div>';
-    h+='<div class="pw-confirm-actions"><button class="btn solid sm" onclick="ML.pwTrack()">Track cheapest (any brand)</button><button class="btn ghost sm" onclick="ML.pwCancelAdd()">Cancel</button></div>';
-    h+='<div class="pw-confirm-sub">…or pick a specific product to track:</div>';
-    (res.breakdown||[]).forEach(function(e){
-      var vs=e.variants||[];
-      if(!vs.length) return;
-      h+='<div class="pw-vgroup"><div class="pw-vstore">'+esc(e.storeName||pwStoreLabel(e.store))+' '+pwBadge(e.store, e.source)+'</div>';
-      vs.forEach(function(v,i){
-        var sub=[v.brand,v.size].filter(Boolean).join(' · ');
-        var link=(v.url)?' <a href="'+esc(v.url)+'" target="_blank" rel="noopener" class="pw-link" onclick="event.stopPropagation()">'+MLI.external+'</a>':'';
-        h+='<div class="pw-variant"><div class="pw-variant-info"><div class="pw-variant-title">'+esc(v.title||c.draft.itemName)+'</div>'
-          +'<div class="pw-variant-sub"><span class="pw-variant-price">$'+v.price.toFixed(2)+'</span>'+(sub?' · '+esc(sub):'')+link+'</div></div>'
-          +'<button class="btn ghost sm" onclick="ML.pwTrackVariant(\''+e.store+'\','+i+')">Track</button></div>';
-      });
-      h+='</div>';
-    });
-  } else {
-    var msg=(res&&res.error)?('Lookup issue — '+esc(res.error)+'.'):'No sourced price found at any enabled store right now.';
-    h+='<div class="pw-confirm-h">'+msg+' You can still watch it — the daily check keeps trying.</div>';
-    h+='<div class="pw-confirm-foot"><button class="btn ghost sm" onclick="ML.pwCancelAdd()">Cancel</button><button class="btn solid sm" onclick="ML.pwSaveAnyway()">Watch anyway</button></div>';
-  }
-  h+='</div>';
-  return h;
-}
-// Strip the per-store variants list before persisting (they're for the confirm UI
-// only); keep the slim entry incl. pins so later checks anchor to the product.
-function pwSlim(breakdown){
-  return (breakdown||[]).map(function(e){
-    // Matches the worker's slimBreakdown(): storeName + note are kept so a
-    // stored breakdown can still label itself and explain an empty cell.
-    var o={ store:e.store, source:e.source };
-    if(e.storeName) o.storeName=e.storeName;
-    if(typeof e.price==='number') o.price=e.price;
-    if(e.url) o.url=e.url;
-    if(e.krogerProductId) o.krogerProductId=e.krogerProductId;
-    if(e.brand) o.brand=e.brand;
-    if(e.foundTitle) o.foundTitle=e.foundTitle;
-    if(e.note) o.note=e.note;
-    return o;
-  });
-}
-// Track ONE specific variant: pins brand/title/url so future checks anchor to it.
-function pwTrackVariant(store, i){
-  var c=pwCand(); if(!c) return;
-  var res=c.res, draft=c.draft;
-  var e=(res.breakdown||[]).filter(function(x){return x.store===store;})[0];
-  var v=e && e.variants && e.variants[i]; if(!v) return;
-  var today=pwToday();
-  var it={ id:uid(), itemName:draft.itemName, qty:draft.qty||'', brandLock:(v.brand||draft.brandLock||''),
-    productRef:{ url:v.url||((draft.productRef&&draft.productRef.url)||''), foundTitle:v.title||'', krogerProductId:v.krogerProductId||'' },
-    perStoreBreakdown:pwSlim(res.breakdown), priceHistory:[], bestPrice:v.price, bestStore:store, lastChecked:new Date().toISOString(), createdAt:Date.now() };
-  // Anchor the picked store's slim entry to the exact chosen variant.
-  var seed=it.perStoreBreakdown.filter(function(x){return x.store===store;})[0];
-  if(seed){ seed.price=v.price; if(v.url)seed.url=v.url; if(v.title)seed.foundTitle=v.title; if(v.krogerProductId)seed.krogerProductId=v.krogerProductId; if(v.brand)seed.brand=v.brand; }
-  it.priceHistory.push({ date:today, bestPrice:it.bestPrice, bestStore:it.bestStore, breakdown:it.perStoreBreakdown });
-  pwItems().push(it); persistWatch();
-  pwSetCand(null); pwClearForm(); pwExpandedId=null; render(); toast('Tracking '+(v.title||it.itemName));
-}
-function pwRowHtml(it){
-  var expanded = pwExpandedId===it.id;
-  var price = (typeof it.bestPrice==='number') ? ('$'+it.bestPrice.toFixed(2)) : '—';
-  var be = pwBestEntry(it);
-  var atStore = (typeof it.bestPrice==='number') ? ('best at '+esc(pwStoreLabel(it.bestStore))+' '+pwBadge(it.bestStore, be&&be.source)) : (it.lastChecked?'no price found':'not checked yet');
-  var d=pwDelta(it), delta='';
-  if(d && d.dir==='down') delta='<span class="pw-delta down">▼$'+d.amt.toFixed(2)+'</span>';
-  else if(d && d.dir==='up') delta='<span class="pw-delta up">▲$'+d.amt.toFixed(2)+'</span>';
-  var checked = it.lastChecked ? ('checked '+pwDateShort(it.lastChecked)) : 'never checked';
-  var h='<div class="pw-row'+(expanded?' open':'')+'" data-id="'+it.id+'">';
-  h+='<div class="pw-main" onclick="ML.pwToggle(\''+it.id+'\')">';
-  h+='<div class="pw-info"><div class="pw-name">'+esc(it.itemName)+(it.qty?' <span class="pw-qty">×'+esc(it.qty)+'</span>':'')+(it.brandLock?'<span class="pw-brand">'+MLI.lock+esc(it.brandLock)+'</span>':'')+(it.fromList?'<span class="pw-brand">'+MLI.tag+'from list</span>':'')+'</div>';
-  h+='<div class="pw-meta">'+atStore+' · '+esc(checked)+'</div></div>';
-  h+='<div class="pw-priceblock"><div class="pw-price">'+price+'</div>'+delta+'</div>';
-  h+='</div>';
-  h+='<div class="pw-acts"><button class="btn ghost sm" onclick="ML.pwCheckNow(\''+it.id+'\')"'+(pwBusy[it.id]?' disabled':'')+'>'+(pwBusy[it.id]?'Checking…':'Check now')+'</button>'
-    +'<button class="ib del" onclick="ML.pwDelete(\''+it.id+'\')" title="Remove">'+MLI.x+'</button></div>';
-  if(expanded) h+=pwDetailHtml(it);
-  h+='</div>';
-  return h;
-}
-function pwDetailHtml(it){
-  var h='<div class="pw-detail">';
-  h+='<div class="pw-bd-h">Today · all stores</div>';
-  h+='<div class="pw-bd">'+((it.perStoreBreakdown&&it.perStoreBreakdown.length)?pwBreakdownRows(it.perStoreBreakdown, it.bestStore):'<div class="pw-hist-empty">Not checked yet — tap “Check now”.</div>')+'</div>';
-  var hs=(it.priceHistory||[]).slice().reverse();
-  if(hs.length){
-    h+='<div class="pw-bd-h">History (daily best)</div><div class="pw-hist">';
-    hs.forEach(function(e){
-      var p=(typeof e.bestPrice==='number')?('$'+e.bestPrice.toFixed(2)):'unavailable';
-      h+='<div class="pw-hist-row"><span class="pw-hist-date">'+esc(e.date||'')+'</span><span class="pw-hist-price">'+esc(p)+'</span><span class="pw-hist-note">'+(e.bestStore?esc(pwStoreLabel(e.bestStore)):'')+'</span></div>';
-    });
-    h+='</div>';
-  }
-  h+='</div>';
-  return h;
-}
-function pwToggle(id){ pwExpandedId=(pwExpandedId===id)?null:id; render(); }
-// Send the minimal item the worker needs (name, brandLock, product-link hint, and
-// prior breakdown so per-store pins carry forward), plus the enabled store list.
-function pwProbe(o){ return { name:o.itemName, brandLock:o.brandLock||'', productRef:{ url:(o.productRef&&o.productRef.url)||'' }, perStoreBreakdown:o.perStoreBreakdown||[] }; }
-
-// ════════ PriceWatch browser extension bridge ════════
-// The extension opens each store's real search page in THIS browser's session
-// and reads the rendered prices — no server, no data API. It's addressed by a
-// PINNED id (manifest "key"), so the same id is valid on every machine even
-// though it's loaded unpacked.
-//
-// The store list is never duplicated inside the extension: pwStores() is read
-// at call time and shipped with every message, so adding or removing a retailer
-// in Manage Stores takes effect on the very next check with no rebuild.
-var PW_EXT_ID = 'oinemolmfefbaifalljkflfaleapihco';
-var pwExtInfo = null;   // null = not probed yet · false = not installed · object = installed
-
-// Resolves null when the extension isn't there. chrome.runtime.sendMessage to a
-// missing id sets lastError instead of throwing, and reading it is what stops
-// the "Unchecked runtime.lastError" console noise.
-function pwExtSend(msg, timeoutMs){
-  return new Promise(function(resolve){
-    if(!(window.chrome && chrome.runtime && chrome.runtime.sendMessage)) return resolve(null);
-    var done=false;
-    var t=setTimeout(function(){ if(!done){ done=true; resolve(null); } }, timeoutMs||8000);
-    try{
-      chrome.runtime.sendMessage(PW_EXT_ID, msg, function(res){
-        if(done) return;
-        done=true; clearTimeout(t);
-        resolve(chrome.runtime.lastError ? null : (res||null));
-      });
-    }catch(e){ if(!done){ done=true; clearTimeout(t); resolve(null); } }
-  });
-}
-var pwExtProbing=false;
-function pwExtDetect(){
-  if(pwExtProbing) return Promise.resolve(pwExtInfo);
-  pwExtProbing=true;
-  return pwExtSend({type:'PW_PING'}, 2500).then(function(res){
-    pwExtProbing=false;
-    var was=pwExtInfo;
-    pwExtInfo=(res&&res.ok)?res:false;
-    if(was===null && view==='watch') render();   // first probe resolved — swap the status strip in
-    return pwExtInfo;
-  });
-}
-// Status strip under the store chips. Kicks off the one-time probe on first
-// paint of the Price Watch tab; pwExtDetect() re-renders when it lands.
-function pwExtStripHtml(){
-  if(pwExtInfo===null){
-    pwExtDetect();
-    return '<div class="pw-ext"><span class="pw-ext-txt">Checking for the PriceWatch extension…</span></div>';
-  }
-  if(pwExtInfo===false){
-    return '<div class="pw-ext"><span class="pw-ext-txt"><span class="pw-dot">'+MLI.puzzle+'</span> <b>PriceWatch extension not installed</b> — prices are AI estimates. Install it to read real prices off each store\'s own page, in this browser.</span>'
-      +'<button class="btn sm" onclick="ML.pwExtInstall()">Install</button></div>';
-  }
-  var doms=pwExtInfo.domains||[];
-  return '<div class="pw-ext on"><span class="pw-ext-txt"><span class="pw-dot">'+MLI.puzzle+'</span> <b>PriceWatch v'+esc(pwExtInfo.version||'?')+' active</b> — live scraping for '+esc(doms.join(', '))
-    +'. Other stores stay AI-estimated. Min '+esc(String(pwExtInfo.minIntervalHours||3))+'h between checks per store.</span>'
-    +'<button class="btn sm" onclick="ML.pwExtInstall()">Update</button></div>';
-}
-function pwExtInstall(){ if(window.pwxOpen) window.pwxOpen(); }
-function pwWorkerCheck(item, stores, endpoint){
-  return fetch(API+endpoint,{ method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({ profile:activeProfile, item:pwProbe(item), stores:stores }) })
-    .then(function(r){ return r.json(); });
-}
-// Merge a worker fill-in into a scrape result: a real price from the worker
-// replaces an empty scrape cell, and the scrape's reason is kept alongside.
-function pwMergeBreakdown(primary, fill){
-  var byKey={};
-  ((fill&&fill.breakdown)||[]).forEach(function(e){ byKey[e.store]=e; });
-  var merged=(primary.breakdown||[]).map(function(e){
-    var f=byKey[e.store];
-    if(f && typeof f.price==='number' && typeof e.price!=='number'){
-      var o={}; for(var k in f) o[k]=f[k];
-      if(e.note) o.note=e.note;
-      return o;
-    }
-    return e;
-  });
-  var best=null;
-  merged.forEach(function(e){ if(typeof e.price==='number' && (best===null||e.price<best.price)) best=e; });
-  return { ok:true, via:'hybrid', breakdown:merged,
-    bestPrice:best?best.price:null, bestStore:best?best.store:null,
-    bestStoreName:best?(best.storeName||best.store):null, bestBrand:best?(best.brand||''):'',
-    foundCount:merged.filter(function(e){ return typeof e.price==='number'; }).length,
-    storeCount:merged.length, stores:primary.stores };
-}
-// One entry point for both /watch/resolve (search) and /watch/check (recheck).
-//
-// Extension installed → scrape live, then ask the worker to fill ONLY the
-// stores the scrape couldn't do (no parser module, bot check, cooling down), so
-// installing it never LOSES the AI-estimated coverage that exists today. Kroger
-// banners are excluded from the fill because the extension already routed them
-// through the worker's API path.
-//
-// Extension absent → the worker path, exactly as before.
-// Client-side twin of the worker's guardOutliers — the interactive scrape+merge
-// path assembles the breakdown IN THE BROWSER (bypassing the worker), so a
-// mis-parsed price ($4.98→$498) is scrubbed here too before it's shown/stored.
-function pwGuardRes(res){
-  if(!res || !Array.isArray(res.breakdown)) return res;
-  var priced=res.breakdown.filter(function(e){ return typeof e.price==='number' && e.price>0; });
-  if(priced.length<3) return res;
-  var sorted=priced.map(function(e){ return e.price; }).sort(function(a,b){ return a-b; });
-  var median=sorted[Math.floor(sorted.length/2)];
-  if(!(median>0)) return res;
-  var changed=false;
-  res.breakdown.forEach(function(e){
-    if(typeof e.price==='number' && e.price>median*10){
-      changed=true; e.note='dropped $'+e.price+' — looked mis-read'; e.source='unavailable';
-      delete e.price; delete e.url; delete e.krogerProductId; delete e.foundTitle; delete e.brand;
-      if(Array.isArray(e.variants)) e.variants=e.variants.filter(function(v){ return !(typeof v.price==='number' && v.price>median*10); });
-    }
-  });
-  if(changed){
-    var rb=null; res.breakdown.forEach(function(e){ if(typeof e.price==='number' && (rb===null||e.price<rb.price)) rb=e; });
-    res.bestPrice=rb?rb.price:null; res.bestStore=rb?rb.store:null; res.bestStoreName=rb?(rb.storeName||rb.store):null;
-    res.foundCount=res.breakdown.filter(function(e){ return typeof e.price==='number'; }).length;
-  }
-  return res;
-}
-function pwFetchCheck(item, endpoint){ return pwFetchCheckRaw(item, endpoint).then(pwGuardRes); }
-function pwFetchCheckRaw(item, endpoint){
-  var stores=pwStores();
-  if(pwExtInfo===false) return pwWorkerCheck(item, stores, endpoint);
-  return (pwExtInfo ? Promise.resolve(pwExtInfo) : pwExtDetect()).then(function(info){
-    if(!info) return pwWorkerCheck(item, stores, endpoint);
-    // Generous timeout: stores are scraped one tab at a time with a randomised
-    // gap between them, so a six-store check is legitimately slow.
-    return pwExtSend({ type:'PW_CHECK', profile:activeProfile, item:pwProbe(item), stores:stores }, 300000)
-      .then(function(res){
-        if(!res || !res.ok) return pwWorkerCheck(item, stores, endpoint);
-        pwExtSend({ type:'PW_SET_PROFILE', profile:activeProfile }, 2000);
-        var gaps=(res.breakdown||[]).filter(function(e){
-          if(typeof e.price==='number') return false;
-          var so=pwStoreObj(e.store);
-          return !!so && so.type!=='kroger';
-        }).map(function(e){ return pwStoreObj(e.store); });
-        if(!gaps.length) return res;
-        return pwWorkerCheck(item, gaps, endpoint)
-          .then(function(fill){ return pwMergeBreakdown(res, fill); })
-          .catch(function(){ return res; });
-      });
-  });
-}
-// oninput keeps the form state current WITHOUT re-rendering (no focus loss); value=
-// repopulates it on the next render, so inputs survive a search & tab switches.
-function pwFormInput(){
-  if(!activeProfile) return;
-  var f=pwFormByProfile[activeProfile];
-  if($('pw-name')) f.name=$('pw-name').value;
-  if($('pw-brand')) f.brand=$('pw-brand').value;
-  if($('pw-qty')) f.qty=$('pw-qty').value;
-  if($('pw-url')) f.url=$('pw-url').value;
-}
-function pwClearForm(){ if(activeProfile) pwFormByProfile[activeProfile]={name:'',brand:'',qty:'',url:''}; }
-function pwClearSearch(){ pwSetCand(null); pwSetAdding(false); pwClearForm(); render(); }
-function pwAddFind(){
-  pwFormInput();
-  var f=pwForm();
-  var name=(f.name||'').trim();
-  if(!name){ toast('Enter an item name', true); return; }
-  var draft={ itemName:name, qty:(f.qty||'').trim(), brandLock:(f.brand||'').trim(), productRef:{ url:(f.url||'').trim() } };
-  pwSetAdding(true); pwSetCand(null); render();
-  pwFetchCheck(draft, '/watch/resolve')
-    .then(function(res){ pwSetAdding(false); pwSetCand({ draft:draft, res:res||{ok:false} }); render(); })
-    .catch(function(){ pwSetAdding(false); pwSetCand({ draft:draft, res:{ok:false,error:'network error'} }); render(); });
-}
-function pwNewItem(draft, res, today){
-  var it={ id:uid(), itemName:draft.itemName, qty:draft.qty||'', brandLock:draft.brandLock||'',
-    productRef:{ url:(draft.productRef&&draft.productRef.url)||'' },
-    perStoreBreakdown:[], priceHistory:[], bestPrice:null, bestStore:null, lastChecked:null, createdAt:Date.now() };
-  if(res && res.ok && typeof res.bestPrice==='number'){
-    var slim=pwSlim(res.breakdown);
-    it.perStoreBreakdown=slim;
-    it.bestPrice=res.bestPrice; it.bestStore=res.bestStore;
-    it.lastChecked=new Date().toISOString();
-    it.priceHistory.push({ date:today, bestPrice:res.bestPrice, bestStore:res.bestStore, breakdown:slim });
-  }
-  return it;
-}
-function pwTrack(){
-  var c=pwCand(); if(!c) return;
-  var it=pwNewItem(c.draft, c.res, pwToday());
-  pwItems().push(it); persistWatch();
-  pwSetCand(null); pwClearForm(); pwExpandedId=null; render(); toast('Now watching '+it.itemName);
-}
-function pwSaveAnyway(){
-  var c=pwCand(); if(!c) return;
-  var it=pwNewItem(c.draft, {ok:false}, pwToday());
-  pwItems().push(it); persistWatch(); pwSetCand(null); pwClearForm(); render(); toast('Watch added — no price yet');
-}
-function pwCancelAdd(){ pwSetCand(null); pwSetAdding(false); render(); }
-function pwApplyResult(it, res){
-  var today=pwToday();
-  it.perStoreBreakdown = pwSlim(res.breakdown);
-  it.bestPrice = (typeof res.bestPrice==='number') ? res.bestPrice : null;
-  it.bestStore = res.bestStore || null;
-  it.lastChecked = new Date().toISOString();
-  if(!Array.isArray(it.priceHistory)) it.priceHistory=[];
-  it.priceHistory.push({ date:today, bestPrice:it.bestPrice, bestStore:it.bestStore, breakdown:it.perStoreBreakdown });
-}
-// Check ANY number of items: each click queues its item (shows a spinner right
-// away); the queue drains one at a time — safe for the one-tab-at-a-time scraper
-// and the shared Gemini quota — while letting you fire off many at once.
-function pwCheckNow(id){
-  var it=pwFind(id); if(!it) return;
-  if(pwBusy[id]) return;          // already queued/checking
-  pwBusy[id]=true; _pwQ.push(id);
-  renderSoon(); pwDrainQueue();
-}
-function pwDrainQueue(){
-  if(_pwRunning) return;
-  var id;
-  while(_pwQ.length){ id=_pwQ.shift(); if(pwFind(id)) break; if(id!=null) delete pwBusy[id]; id=undefined; }
-  if(id==null){ return; }
-  var it=pwFind(id);
-  _pwRunning=true;
-  pwFetchCheck(it, '/watch/check')
-    .then(function(res){
-      if(!res || res.ok===false){ toast((res&&res.error)?(it.itemName+': '+res.error):(it.itemName+': check failed'), true); }
-      else {
-        pwApplyResult(it, res); persistWatch();
-        if(typeof res.bestPrice==='number') toast(it.itemName+': best $'+res.bestPrice.toFixed(2)+' at '+pwStoreLabel(res.bestStore));
-        else toast(it.itemName+': no price found', true);
-      }
-    })
-    .catch(function(){ toast(it.itemName+': check failed', true); })
-    .then(function(){ delete pwBusy[id]; _pwRunning=false; renderSoon(); pwDrainQueue(); });
-}
-function pwDelete(id){
-  var it=pwFind(id); if(!it) return;
-  confirmAsk('Remove the price watch for “'+it.itemName+'”?', function(){
-    if(activeProfile) pwStore[activeProfile]=pwItems().filter(function(x){ return x.id!==id; });
-    if(pwExpandedId===id) pwExpandedId=null;
-    persistWatch(); render();
-  }, 'Remove');
-}
-// ── Store management (dynamic, synced instantly) ──
-function pwToggleManage(){ pwManageOpen=!pwManageOpen; render(); }
-function pwAddStore(){
-  if(!activeProfile) return;
-  var name=(($('pw-store-name')&&$('pw-store-name').value)||'').trim();
-  var domain=(($('pw-store-domain')&&$('pw-store-domain').value)||'').trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/.*$/,'');
-  if(!name){ toast('Enter a store name', true); return; }
-  if(!domain || domain.indexOf('.')<0){ toast('Enter the store website (e.g. target.com)', true); return; }
-  var key=name.toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,40) || domain.replace(/[^a-z0-9]+/g,'').slice(0,40);
-  var cur=pwStores().slice();
-  if(cur.some(function(s){ return s.key===key || s.domain===domain; })){ toast('That store is already added'); return; }
-  cur.push({ key:key, name:name.slice(0,40), domain:domain, type:'ai' });
-  pwStoresState[activeProfile]=cur; persistStores(); render(); toast('Added '+name);
-}
-function pwRemoveStore(key){
-  if(!activeProfile) return;
-  var cur=pwStores().filter(function(s){ return s.key!==key; });
-  if(!cur.length){ toast('Keep at least one store', true); return; }
-  pwStoresState[activeProfile]=cur; persistStores(); render();
-}
 
 window.ML = {
   chooseProfile:chooseProfile, toggleFav:toggleFav, goProfileSelect:goProfileSelect,
@@ -4223,9 +3194,6 @@ window.ML = {
   recUndo:recUndo, recRedo:recRedo,
   recEditStep:recEditStep, recAddStep:recAddStep, recSaveStep:recSaveStep, recCancelStep:recCancelStep, recDeleteStep:recDeleteStep,
   evRerender:evRerender, evSetSort:evSetSort, evOpenAdd:evOpenAdd, evOpenEdit:evOpenEdit, evSave:evSave, evDelete:evDelete, evCloseModal:evCloseModal,
-  pwAddFind:pwAddFind, pwTrack:pwTrack, pwTrackVariant:pwTrackVariant, pwSaveAnyway:pwSaveAnyway, pwCancelAdd:pwCancelAdd, pwCheckNow:pwCheckNow, pwDelete:pwDelete, pwToggle:pwToggle, pwSetSort:pwSetSort,
-  pwFormInput:pwFormInput, pwClearSearch:pwClearSearch, pwToggleManage:pwToggleManage, pwAddStore:pwAddStore, pwRemoveStore:pwRemoveStore, pwToggleListWatch:pwToggleListWatch, pwCheckListItem:pwCheckListItem, pwClearDrops:pwClearDrops,
-  pwExtInstall:pwExtInstall,
   openDevicePicker:openDevicePicker, closeDevicePicker:closeDevicePicker, pickDevice:pickDevice,
   manageLock:manageLock,
   // Beacon (in <head>) asks whose lists are open: null while the picker is up.
