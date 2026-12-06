@@ -138,10 +138,10 @@ function buildGlow(L, dpr) {
   g.filter = 'blur(32px)';
   var beam = g.createLinearGradient(0, sy - L, 0, sy);
   beam.addColorStop(0, 'rgba(255,235,199,0)');
-  beam.addColorStop(.22, 'rgba(255,235,200,.05)');
-  beam.addColorStop(.48, 'rgba(255,236,202,.16)');
-  beam.addColorStop(.72, 'rgba(255,238,207,.55)');
-  beam.addColorStop(1, 'rgba(255,241,215,.94)');
+  beam.addColorStop(.22, 'rgba(255,235,200,.1)');
+  beam.addColorStop(.48, 'rgba(255,236,202,.32)');
+  beam.addColorStop(.72, 'rgba(255,238,207,.78)');
+  beam.addColorStop(1, 'rgba(255,241,215,1)');
   g.fillStyle = beam;
   g.beginPath();
   g.moveTo(sx - 20, sy);
@@ -154,9 +154,9 @@ function buildGlow(L, dpr) {
   g.filter = 'blur(18px)';
   var coreBeam = g.createLinearGradient(0, sy - L * .84, 0, sy);
   coreBeam.addColorStop(0, 'rgba(255,238,207,0)');
-  coreBeam.addColorStop(.32, 'rgba(255,238,207,.04)');
-  coreBeam.addColorStop(.62, 'rgba(255,240,211,.5)');
-  coreBeam.addColorStop(1, 'rgba(255,244,222,.98)');
+  coreBeam.addColorStop(.32, 'rgba(255,238,207,.12)');
+  coreBeam.addColorStop(.62, 'rgba(255,240,211,.72)');
+  coreBeam.addColorStop(1, 'rgba(255,244,222,1)');
   g.fillStyle = coreBeam;
   g.beginPath();
   g.moveTo(sx - 9, sy);

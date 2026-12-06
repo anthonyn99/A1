@@ -63,6 +63,12 @@ export function paperBroker(env, fetchFn = fetch) {
       if (!SYMBOL.test(symbol)) throw new Error('Invalid asset symbol');
       return send(ALPACA_PAPER, '/v2/assets/' + encodeURIComponent(symbol));
     },
+    /** The last IEX trade of each symbol → { SYM: price } (the Scanner lanes check a signal is not already past). */
+    async latest(symbols) {
+      if (!symbols.length || symbols.length > 40 || symbols.some((symbol) => !SYMBOL.test(symbol))) throw new Error('Invalid latest-trade request');
+      const body = await send(ALPACA_DATA, '/v2/stocks/trades/latest?' + new URLSearchParams({ symbols: symbols.join(','), feed: 'iex' }));
+      return Object.fromEntries(Object.entries(body.trades || {}).map(([sym, t]) => [sym, Number(t && t.p)]).filter(([, p]) => p > 0));
+    },
     async bars(symbols, tf, start, end) {
       if (!symbols.length || symbols.length > 40 || symbols.some((symbol) => !SYMBOL.test(symbol)) || !Object.hasOwn(BROKER_TF, tf) || start >= end) throw new Error('Invalid bars request');
       const daily = tf === '1d';
