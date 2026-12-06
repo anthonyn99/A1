@@ -4248,15 +4248,9 @@ export default {
         recipeEditModels: RECIPE_EDIT_MODELS,
         recipeVoiceModels: RECIPE_VOICE_MODELS,
         taskhubModels: TASKHUB_MODELS,
-        watchAiModels: WATCH_AI_MODELS,
         tonyKey: !!env.TONY_GEMINI_KEY,
         vedaKey: !!env.VEDA_GEMINI_KEY,
         firestore: !!(env.FIREBASE_PROJECT_ID && env.FIREBASE_CLIENT_EMAIL && env.FIREBASE_PRIVATE_KEY),
-        krogerConfigured: !!(env.KROGER_CLIENT_ID && env.KROGER_CLIENT_SECRET),
-        krogerLocations: {
-          tony:  { kingsoopers: !!env.KINGSOOPERS_LOCATION_ID_TONY, kroger: !!env.KROGER_LOCATION_ID_TONY },
-          veda:  { kingsoopers: !!env.KINGSOOPERS_LOCATION_ID_VEDA, kroger: !!env.KROGER_LOCATION_ID_VEDA },
-        },
         time: new Date().toISOString(),
       });
     }
