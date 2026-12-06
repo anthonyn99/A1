@@ -420,7 +420,8 @@ function layout(S) {
       c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
       c.style.left = ox + 'px'; c.style.top = oy + 'px'; c.style.width = W + 'px'; c.style.height = H + 'px';
     });
-    S.glow = buildGlow(Math.round(Math.min(H * .7, 650)), dpr);
+    // As tall as the page allows, with the arch just below its top edge.
+    S.glow = buildGlow(Math.round(Math.min(rule * .66, 650)), dpr);
   }
   if (rule !== S.rule || sized) {
     S.rule = rule;
