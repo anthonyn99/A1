@@ -15,7 +15,7 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
       const ch = "document.querySelector('[data-charts]').__charts.active()";
       await until(ch + '.info().bars > 0', 25000);
       await js("var btn=Array.from(document.querySelectorAll('[data-ch-ind],.ch-indline')).find(b=>b.getBoundingClientRect().width);btn.click();");
-      await js("var cb=Array.from(document.querySelectorAll('[data-ch-kind=volumeProfile]')).find(b=>b.closest('[data-ch-indmenu]').hidden===false);if(!cb.checked) cb.click();");
+      await js("window.cb=Array.from(document.querySelectorAll('[data-ch-kind=volumeProfile]')).find(b=>b.closest('[data-ch-indmenu]').hidden===false);if(!cb.checked) cb.click();");
       await until(ch + '.info().volumeProfile?.available', 15000);
       await js("var rows=cb.closest('[data-ch-indmenu]').querySelector('[data-profile-setting=rows]'); rows.value=24;rows.dispatchEvent(new Event('change'));");
       assert.equal(await js('return '+ch+'.info().volumeProfile.resolution;'),24);
@@ -26,3 +26,4 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
     }
   } finally { c.ws.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
