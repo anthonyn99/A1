@@ -130,7 +130,6 @@ function injectCss(ctx) {
    pill's width), about 110 degrees across, closed at the top by a round arch
    with a soft but clear edge. White and brightest at the pill, it turns warm
    cream and dims as it spreads out to the arch. ── */
-var LAMP_HALF = 56 * Math.PI / 180;   // half the fan's angle, from straight up
 function buildGlow(R, hw, dpr) {
   var pad = 30;
   var w = Math.ceil(2 * R + pad * 2), h = Math.ceil(R + pad * 2);
@@ -139,11 +138,14 @@ function buildGlow(R, hw, dpr) {
   var g = c.getContext('2d');
   g.scale(dpr, dpr);
   var sx = w / 2, sy = R + pad;
+  // Sides that flare out low along the rule, shoulders that roll into the arch.
   function fan() {
     g.beginPath();
     g.moveTo(sx - hw, sy);
-    g.arc(sx, sy, R, -Math.PI / 2 - LAMP_HALF, -Math.PI / 2 + LAMP_HALF);
-    g.lineTo(sx + hw, sy);
+    g.quadraticCurveTo(sx - R * .5, sy - R * .1, sx - R * .8, sy - R * .48);
+    g.bezierCurveTo(sx - R * .97, sy - R * .76, sx - R * .55, sy - R * 1.02, sx, sy - R);
+    g.bezierCurveTo(sx + R * .55, sy - R * 1.02, sx + R * .97, sy - R * .76, sx + R * .8, sy - R * .48);
+    g.quadraticCurveTo(sx + R * .5, sy - R * .1, sx + hw, sy);
     g.closePath();
   }
   // The fan: white at the pill, cream through the middle, a faint warm yellow
