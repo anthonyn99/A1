@@ -35,7 +35,8 @@ const FIRST = 'syntax-check.js';
 
 const files = [
   ...(fs.existsSync(path.join(DIR, FIRST)) ? [FIRST] : []),
-  ...fs.readdirSync(DIR).filter((f) => f.endsWith('.test.js')).sort(),
+  // .test.mjs too: the worker suites are ES modules (they import worker.js).
+  ...fs.readdirSync(DIR).filter((f) => f.endsWith('.test.js') || f.endsWith('.test.mjs')).sort(),
 ];
 
 const failed = [];
