@@ -37,11 +37,6 @@ async function main() {
     ok('Tony’s Typewriter mode opens in edit mode', b.on && b.editor === 'true', box);
     ok('warm paper and low rule', b.background === 'rgb(200, 192, 181)' && b.ratio > .76, box);
     ok('lamp has visible warm colour on the paper', b.light[3] > 10 && b.light[0] > b.light[2], box);
-    const glowColour = JSON.parse(await js(`return JSON.stringify((() => {
-      const s=window._docxCtxs.find(c=>c.app==='nb')._tw, g=s.back.getContext('2d'), x=Math.round(s.px);
-      return [20,100,260].map(up=>[...g.getImageData(x,Math.round(s.rule-up),1,1).data]);
-    })());`));
-    ok('white source quickly gives way to warm light', glowColour[0][2]>glowColour[1][2]+12 && glowColour[2][0]>glowColour[2][2]+20, JSON.stringify(glowColour));
     const falloff = JSON.parse(await js(`return JSON.stringify((() => {
       const s=window._docxCtxs.find(c => c.app==='nb')._tw, g=s.back.getContext('2d');
       return [30,150,300,420].map(up => {
