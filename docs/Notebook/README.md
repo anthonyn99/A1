@@ -154,10 +154,11 @@ editor, not Journal Entries. Veda's side has no switch and looks the same as bef
   text was already chosen. Reopening a Page restores a live caret at its last
   line and feeds that line above the rod.
 - **The look:** the ribbon and rulers hide. The page is neutral warm off-white paper with a
-  wide cream-yellow lamp beam with a soft gold tint, shining upward from the carriage and fading in a curved arc.
+  broad cream-yellow lamp beam with a soft gold tint, brightest above the carriage and fading outward in a curved arc.
   A dark rod sits low across it (the paper bail). The line being typed sits just above the rod
   and the paper feeds up as lines are added. A T type bar starts under the text
-  and connects to a porcelain carriage pill with three dots on the rod. Text
+  and connects to a porcelain carriage pill with three dots on the rod. It rests
+  just below the text and springs upward on each keystroke. Text
   below the rod remains visible as a dim preview.
   Each character strikes in dark ink and settles to warm brown in under a second. Text
   is Courier Prime. Word count is at the top right. There are no sounds.

@@ -447,11 +447,12 @@ function track(S, feed, instant) {
 
 // Fresh ink for the n characters just typed before the caret.
 function strike(S, n) {
+  var now = performance.now();
+  S.dip = now;
   var sel = window.getSelection();
   if (!sel || !sel.rangeCount) return;
   var node = sel.focusNode, off = sel.focusOffset;
   if (!node || node.nodeType !== 3) return;
-  var now = performance.now();
   for (var i = Math.max(0, off - Math.min(n, 12)); i < off; i++) {
     var ch = node.data.charAt(i);
     if (!ch || /\s/.test(ch)) continue;
@@ -459,7 +460,6 @@ function strike(S, n) {
     S.ghosts.push({ node: node, off: i, ch: ch, font: f.font, size: f.size, t0: now, x: 0, y: 0, asc: 0, ok: false });
   }
   if (S.ghosts.length > 160) S.ghosts.splice(0, S.ghosts.length - 160);
-  S.dip = now;
 }
 function ghostAt(g) {
   return !!(g.node && g.node.isConnected && g.node.data && g.node.data.charAt(g.off) === g.ch);
