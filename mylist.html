@@ -1088,7 +1088,7 @@ if (window.Beacon) Beacon.mount('mylist', {
   };
   // `immediate` skips the 1200ms debounce — used for discrete one-shot changes
   // (tab reordering) where the debounce would only delay the cross-device echo.
-  // Same flag, same meaning as _mlSavePriceWatch's.
+  // (no debounce on an immediate save).
   window._mlSave = (payload, immediate) => {
     // Never overwrite a document we were never able to read (see _mlLoadOk).
     if (!window._mlLoadOk) {
@@ -1229,12 +1229,12 @@ if (window.Beacon) Beacon.mount('mylist', {
   // only refresh when permission is already granted. A foreground onMessage handler
   // draws the drop even when a MyList tab is focused (the SW background handler
   // doesn't run then — which is why the earlier desktop test showed nothing).
-  const PW_VAPID = 'BFCxQOzVGu7pcftOtBrRY3IN9OuAWoiuYYO6lULbwzlF3hDTRVzNrW_uDvGDX1F4jZfVLXKxxsIj20sH8UZwmN8';
-  function _pwDeviceId(){ let id=localStorage.getItem('th_device_id'); if(!id){ id='dev_'+Math.random().toString(36).slice(2)+Date.now().toString(36); localStorage.setItem('th_device_id',id); } return id; }
-  let _pwMessaging=null, _pwSwReg=null;
+  const FCM_VAPID = 'BFCxQOzVGu7pcftOtBrRY3IN9OuAWoiuYYO6lULbwzlF3hDTRVzNrW_uDvGDX1F4jZfVLXKxxsIj20sH8UZwmN8';
+  function _fcmDeviceId(){ let id=localStorage.getItem('th_device_id'); if(!id){ id='dev_'+Math.random().toString(36).slice(2)+Date.now().toString(36); localStorage.setItem('th_device_id',id); } return id; }
+  let _fcmMessaging=null, _fcmSwReg=null;
   // getToken can HANG on Brave desktop (the fcmregistrations API is 403-blocked, so
   // it never resolves) — bound it so status reports a clear reason instead of 'init'.
-  function _pwGetTokenTimed(messaging, opts, ms){
+  function _fcmGetTokenTimed(messaging, opts, ms){
     return Promise.race([ getToken(messaging, opts),
       new Promise((_,rej)=>setTimeout(()=>rej(new Error('getToken timed out — Brave push not registering (fcmregistrations blocked)')), ms||15000)) ]);
   }
@@ -1244,7 +1244,7 @@ if (window.Beacon) Beacon.mount('mylist', {
   // device that isn't receiving pushes; it returns the new token tail.
   window._mlFcmReset = async function(hard){
     try{
-      if(_pwMessaging){ try{ await deleteToken(_pwMessaging); }catch(e){} }
+      if(_fcmMessaging){ try{ await deleteToken(_fcmMessaging); }catch(e){} }
       if(hard){
         // Delete Firebase's Installations + Messaging IndexedDB so getToken mints a
         // BRAND-NEW installation on reload — sidesteps a 403 on the registrations
@@ -1255,11 +1255,11 @@ if (window.Beacon) Beacon.mount('mylist', {
         window._mlFcmStatus='hard reset — reload the page now';
         return 'CLEARED Firebase push cache — now hard-reload the page (Ctrl+Shift+R). It will mint a fresh token; then ask to re-test.';
       }
-      if(!_pwMessaging || !_pwSwReg) return 'FCM not initialized on this device (see _mlFcmStatus)';
-      const token = await _pwGetTokenTimed(_pwMessaging,{ vapidKey:PW_VAPID, serviceWorkerRegistration:_pwSwReg },15000);
+      if(!_fcmMessaging || !_fcmSwReg) return 'FCM not initialized on this device (see _mlFcmStatus)';
+      const token = await _fcmGetTokenTimed(_fcmMessaging,{ vapidKey:FCM_VAPID, serviceWorkerRegistration:_fcmSwReg },15000);
       if(!token) return 'no token after reset (push blocked?)';
       const mainDash = localStorage.getItem('td6_mainDash')||'all';
-      await setDoc(doc(db,'fcm_tokens',_pwDeviceId()),{ token, updatedAt:Date.now(), ua:navigator.userAgent.slice(0,80), mainDash },{ merge:true });
+      await setDoc(doc(db,'fcm_tokens',_fcmDeviceId()),{ token, updatedAt:Date.now(), ua:navigator.userAgent.slice(0,80), mainDash },{ merge:true });
       window._mlFcmStatus = 'RESET token OK …'+token.slice(-10)+' mainDash='+mainDash;
       if(/tjutO03_fM$/.test(token)) return 'still the same stale token …'+token.slice(-10)+' — run  await _mlFcmReset("hard")  then reload';
       return 'fresh token registered …'+token.slice(-10)+' — ask to re-test';
@@ -1268,25 +1268,25 @@ if (window.Beacon) Beacon.mount('mylist', {
   // Diagnostic: read `window._mlFcmStatus` in the desktop console to see exactly
   // what happened (token tail + permission, or the reason it bailed).
   window._mlFcmStatus = 'init';
-  (async function pwFcmInit(){
+  (async function mlFcmInit(){
     try{
       if(!('Notification' in window)){ window._mlFcmStatus='no Notification API'; return; }
       if(Notification.permission!=='granted'){ window._mlFcmStatus='permission='+Notification.permission+' (not granted — allow notifications)'; return; }
       if(!('serviceWorker' in navigator)){ window._mlFcmStatus='no serviceWorker'; return; }
       let messaging=null; try{ messaging=getMessaging(app); }catch(e){ window._mlFcmStatus='getMessaging failed (Brave push off?): '+(e&&e.message||e); return; }
       if(!messaging){ window._mlFcmStatus='messaging unsupported'; return; }
-      _pwMessaging=messaging;
+      _fcmMessaging=messaging;
       const swReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js',{scope:'./'}).catch(()=>null)
                  || await navigator.serviceWorker.getRegistration('./').catch(()=>null);
       if(!swReg){ window._mlFcmStatus='SW registration failed'; return; }
-      _pwSwReg=swReg;
+      _fcmSwReg=swReg;
       await _whenAuthed();
       let token=null;
-      try{ token = await _pwGetTokenTimed(messaging,{ vapidKey:PW_VAPID, serviceWorkerRegistration:swReg },15000); }
+      try{ token = await _fcmGetTokenTimed(messaging,{ vapidKey:FCM_VAPID, serviceWorkerRegistration:swReg },15000); }
       catch(e){ window._mlFcmStatus='getToken ERROR (Brave push likely broken): '+((e&&e.code?e.code+' ':'')+(e&&e.message||e)); return; }
       if(!token){ window._mlFcmStatus='getToken returned EMPTY (push blocked)'; return; }
       const mainDash = localStorage.getItem('td6_mainDash') || 'all';
-      try{ await setDoc(doc(db,'fcm_tokens',_pwDeviceId()),{ token, updatedAt:Date.now(), ua:navigator.userAgent.slice(0,80), mainDash },{ merge:true }); window._mlFcmStatus='token OK …'+token.slice(-10)+' mainDash='+mainDash+' perm=granted'; try{ if(window.Beacon) Beacon.refresh('mylist'); }catch(e){} }
+      try{ await setDoc(doc(db,'fcm_tokens',_fcmDeviceId()),{ token, updatedAt:Date.now(), ua:navigator.userAgent.slice(0,80), mainDash },{ merge:true }); window._mlFcmStatus='token OK …'+token.slice(-10)+' mainDash='+mainDash+' perm=granted'; try{ if(window.Beacon) Beacon.refresh('mylist'); }catch(e){} }
       catch(e){ window._mlFcmStatus='token OK but fcm_tokens write blocked: '+(e&&e.message||e); }
       try{ const sw=(swReg.active||swReg.waiting)||navigator.serviceWorker.controller; if(sw) sw.postMessage({ type:'th-set-maindash', mainDash:mainDash }); }catch(e){}
       onMessage(messaging,(payload)=>{
@@ -1768,7 +1768,7 @@ function healApply(job, d){
     || (d.name && normNm(it.name)!==normNm(d.name) && normNm(it.name).slice(-normNm(d.name).length)===normNm(d.name) && /^(member|great value|kirkland|good gather|market pantry|equate|up up)/.test(normNm(it.name)));
   // The same page already on the list under its proper name → this is a leftover copy.
   var twin=(l.items||[]).filter(function(x){ return x!==it && x.link && x.link.url===job.url; })[0];
-  if(urlNamed && twin && !it.pendingName && !it.done && !it.qty && !it.desc && !it.watchId){
+  if(urlNamed && twin && !it.pendingName && !it.done && !it.qty && !it.desc){
     l.items=l.items.filter(function(x){ return x!==it; });
     persist(); renderSoon(); return;
   }
