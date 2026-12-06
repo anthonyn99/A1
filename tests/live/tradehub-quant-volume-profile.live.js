@@ -62,7 +62,7 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
         return { x: Math.round(r.x + chart.geo.width() * .8), y: Math.round(r.y + chart.geo.y(chart.info().volumeProfile.poc)) };`);
       await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: plot.x, y: plot.y });
       assert.ok(await until(`!${ch}.el.querySelector('[data-ch-profile-hover]').hidden`, 2000), 'hovering the point of control displays its volume');
-      assert.match(await js(`return ${ch}.el.querySelector('[data-ch-profile-hover]').textContent;`), /^Volume: [\d,.]+[KMB]?$/);
+      assert.match(await js(`return ${ch}.el.querySelector('[data-ch-profile-hover]').textContent;`), /^Vol: [\d,.]+[KMB]?$/);
       await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: plot.x - 500, y: plot.y });
       assert.ok(await js(`return ${ch}.el.querySelector('[data-ch-profile-hover]').hidden;`), 'moving off the profile hides the readout');
       await js('cb.click();');
