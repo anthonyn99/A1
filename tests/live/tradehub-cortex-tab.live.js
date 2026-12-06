@@ -16,7 +16,8 @@ const BOT = 'https://quant-bot.anthony-account-3.workers.dev';
 
 function fakeBot() {
   const s = { calls: [], kills: 0 };
-  const now = Date.now(), day = new Date(now - 5 * 3600000).toISOString().slice(0, 10);
+  // Keep the chart fixture on a session even when the browser suite runs on a weekend.
+  const day = '2026-11-30', now = Date.parse(day + 'T16:30:00Z');
   const events = [
     { id: 3, ts: now - 600000, kind: 'exit', sym: 'AMD', side: 'long', qty: 6, price: 167.7, strategy: 'semis-orb', version: 1, why: 'Target hit (2R). Alpaca accepted the exit.', thesis: 'Semis lead in risk-on' },
     { id: 2, ts: now - 1800000, kind: 'shadow', sym: 'MSFT', side: 'long', qty: 2, price: 410, strategy: 'quality', version: 1, why: 'Close above the 50-day at $410.00, stop $401.80, target $426.40.', thesis: null },
