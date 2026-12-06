@@ -115,8 +115,11 @@ async function main() {
     await sleep(450);
     const arch = JSON.parse(await js(`return JSON.stringify((() => {
       const s=window._docxCtxs.find(c=>c.app==='nb')._tw, g=s.back.getContext('2d');
-      const L=Math.min(s.H*.7,650), y=Math.round(s.rule-L*1.05), x=Math.round(s.px), edge=Math.round(L*.5);
-      return [x-edge,x,x+edge].map(px=>g.getImageData(px,y,1,1).data[3]);
+      // Under the arch it is lit; level with it but past the round shoulders it is not.
+      const R=s.glow.R, y=Math.round(s.rule-R*.8), x=Math.round(s.px), edge=Math.round(R*.9);
+      let mid=0; for (let dx=-R*.25; dx<=R*.25; dx+=4) mid=Math.max(mid,g.getImageData(Math.round(x+dx),y,1,1).data[3]);
+      const side=px=>px<0||px>=s.W?0:g.getImageData(px,y,1,1).data[3];
+      return [side(x-edge),mid,side(x+edge)];
     })());`));
     ok('light reaches a high, rounded arch', arch[1]>10 && arch[1]>arch[0]*1.8 && arch[1]>arch[2]*1.8, JSON.stringify(arch));
     const windowShot = shotPath('notebook-typewriter-window');
