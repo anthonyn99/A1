@@ -69,7 +69,7 @@ function injectCss(ctx) {
   var E = W + ' #' + ctx.edEl.id;
   var css = [
     A + ' { position: relative; isolation: isolate; overflow: hidden;',
-    '  background: #cbc7c3 !important; }',
+    '  background: #cbc5be !important; }',
     // Faint paper tooth.
     A + '::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .05;',
     "  background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E\"); }",
@@ -140,8 +140,8 @@ function buildGlow(L, dpr) {
   beam.addColorStop(0, 'rgba(255,235,199,0)');
   beam.addColorStop(.22, 'rgba(255,235,200,.05)');
   beam.addColorStop(.48, 'rgba(255,236,202,.16)');
-  beam.addColorStop(.72, 'rgba(255,238,207,.43)');
-  beam.addColorStop(1, 'rgba(255,241,215,.85)');
+  beam.addColorStop(.72, 'rgba(255,238,207,.55)');
+  beam.addColorStop(1, 'rgba(255,241,215,.94)');
   g.fillStyle = beam;
   g.beginPath();
   g.moveTo(sx - 20, sy);
@@ -155,8 +155,8 @@ function buildGlow(L, dpr) {
   var coreBeam = g.createLinearGradient(0, sy - L * .84, 0, sy);
   coreBeam.addColorStop(0, 'rgba(255,238,207,0)');
   coreBeam.addColorStop(.32, 'rgba(255,238,207,.04)');
-  coreBeam.addColorStop(.62, 'rgba(255,240,211,.38)');
-  coreBeam.addColorStop(1, 'rgba(255,244,222,.95)');
+  coreBeam.addColorStop(.62, 'rgba(255,240,211,.5)');
+  coreBeam.addColorStop(1, 'rgba(255,244,222,.98)');
   g.fillStyle = coreBeam;
   g.beginPath();
   g.moveTo(sx - 9, sy);
