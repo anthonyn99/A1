@@ -7,6 +7,13 @@ lists what each level may hold, and `tests/layout.test.js` (part of `npm test`)
 fails as soon as anything is left anywhere else. Set up on 2026-11-03; A1-Priv
 follows the same rules (its own `docs/layout.md`).
 
+The rules themselves, in plain words, are Tony's rulebook,
+[`Rules/rulebook.md`](../Rules/rulebook.md) (rules 7 to 10 cover where files
+go). In short: **every program has one folder holding all of its code**;
+only its docs, tests and scripts, its workers, files two or more programs
+load, and things that must sit elsewhere to work (each listed below with its
+reason) live outside it.
+
 ## Adding something
 
 - **A new program**: its page at the root (`name.html`), listed under `pages`
@@ -16,10 +23,15 @@ follows the same rules (its own `docs/layout.md`).
   `Guardian/guardian.js` and LifeHub from `LifeHub/lifehub.js`.
 - **A file every program loads** goes in `Shared/`. A program's own script
   goes in that program's folder.
-- **A rule a program reads** (trash registry, Firestore rules, this layout)
-  goes in `Rules/`.
-- **A test** goes in `tests/` (`tests/live/` when it drives a browser). Shruti
-  and the MAGI engine keep their suites in their own folders.
+- **A rule** goes in `Rules/`: Tony's plain-language ones in `rulebook.md`,
+  the ones a program reads (trash registry, Firestore rules, this layout) as
+  their own files.
+- **A test** goes in `tests/` (`tests/live/` when it drives a browser), never
+  beside the code it tests: `tests/run-all.js` only runs what is in `tests/`
+  (`*.test.js` and `*.test.mjs`). Shruti, the MAGI engine and V1 keep their
+  suites in their own folders, with their own runners.
+- **A Claude skill** lives in A1-Priv `Skills/` (it backs up every skill on
+  the PC by itself); a skill for one repo goes in that repo's `.claude/skills/`.
 - **A doc, plan or README** goes in `docs/`, in the project's subfolder.
 - **A script someone runs** (by hand or from a scheduled task) goes in `tools/`.
 - **Veda's programs** follow the same rules inside `V1/` (below).
@@ -53,7 +65,7 @@ follows the same rules (its own `docs/layout.md`).
 | `magi/` | MAGI's engine, a Python package run as `python -m magi` by scheduled tasks on both PCs (so its modules stay where they are). |
 | `Notebook/` | The journals and the DOCX editor (`docs/Notebook/README.md`). |
 | `PriceWatch/` | The Price Watch extension. Brave loads it unpacked from this folder, so its own files stay flat as `manifest.json` names them. |
-| `Rules/` | Machine-read rules: `cleanup-rules.json` (the trash registry, read by `Shared/sweep.js`, `magi/sweep.py` and the tests), `firestore.rules`, `layout.json`. |
+| `Rules/` | Every rule, in one folder. `rulebook.md`: Tony's plain-language rules for A1 and A1-Priv, which he edits by hand; both CLAUDE.md files load it and AGENTS.md / GEMINI.md name it (`tests/layout.test.js` checks). The machine-read rules: `cleanup-rules.json` (the trash registry, read by `Shared/sweep.js`, `magi/sweep.py` and the tests), `firestore.rules`, `layout.json`. |
 | `Shared/` | Files every program loads: `scrollbar.js`, `popups.js`, `controls.js`, `dragsort.js`, `resizegrip.js`, `hoverfx.js`, `apphead.js`, `profilepick.js`, `tabsync.js`, `sweep.js`, `tni.js`, `catdebrief.js`, `magibrief.js` (generated from magi.html by `tools/build-magibrief.js`; never edit it). A1-Priv and StudyOS load them by URL (`https://anthonyn99.github.io/A1/Shared/...`). |
 | `Shield/` | The Shield desktop agent in `desktop/` (Tauri; its installer workflow builds from there). |
 | `Shruti/` | Everything of Shruti but its page: its modules in `app/`, books, media, tools, tests, docs, worker. |
