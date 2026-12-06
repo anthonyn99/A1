@@ -157,7 +157,7 @@ editor, not Journal Entries. Veda's side has no switch and looks the same as bef
   wide cream-yellow lamp beam with a soft gold tint, shining upward from the carriage and fading in a curved arc.
   A dark rod sits low across it (the paper bail). The line being typed sits just above the rod
   and the paper feeds up as lines are added. A T type bar rests just below the
-  text, springs upward on each keystroke, and connects to a porcelain carriage
+  text, springs upward on each keystroke, and connects to a tan carriage
   pill with three dots on the rod. Text
   below the rod remains visible as a dim preview.
   Each character strikes in dark ink and settles to warm brown in under a second. Text

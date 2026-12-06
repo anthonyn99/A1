@@ -127,19 +127,19 @@ function injectCss(ctx) {
 
 /* ── A soft lamp sprite, drawn once per size and moved with the carriage. ── */
 function buildGlow(L, dpr) {
-  var w = Math.ceil(L * 2.7), h = Math.ceil(L * 1.7);
+  var w = Math.ceil(L * 2.7), h = Math.ceil(L * 2.05);
   var c = document.createElement('canvas');
   c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
   var g = c.getContext('2d');
   g.scale(dpr, dpr);
-  var sx = w / 2, sy = L * 1.3;
+  var sx = w / 2, sy = L * 1.55;
   // A feathered upward beam, narrow at the lamp and open across the page.
   g.save();
   g.filter = 'blur(32px)';
-  var beam = g.createLinearGradient(0, sy - L * 1.35, 0, sy);
+  var beam = g.createLinearGradient(0, sy - L * 1.55, 0, sy);
   beam.addColorStop(0, 'rgba(255,235,199,0)');
-  beam.addColorStop(.18, 'rgba(255,235,200,.07)');
-  beam.addColorStop(.38, 'rgba(255,236,202,.22)');
+  beam.addColorStop(.18, 'rgba(255,235,200,.1)');
+  beam.addColorStop(.38, 'rgba(255,236,202,.28)');
   beam.addColorStop(.58, 'rgba(255,238,198,.48)');
   beam.addColorStop(.78, 'rgba(255,242,206,.78)');
   beam.addColorStop(1, 'rgba(255,249,217,1)');
@@ -147,7 +147,7 @@ function buildGlow(L, dpr) {
   g.beginPath();
   g.moveTo(sx - 20, sy);
   g.lineTo(sx - L * 1.16, sy - L * .72);
-  g.quadraticCurveTo(sx, sy - L * 1.85, sx + L * 1.16, sy - L * .72);
+  g.quadraticCurveTo(sx, sy - L * 2.6, sx + L * 1.16, sy - L * .72);
   g.lineTo(sx + 20, sy);
   g.closePath(); g.fill(); g.restore();
   // A narrower center makes the direction of the light readable without a hard edge.
@@ -168,8 +168,8 @@ function buildGlow(L, dpr) {
   // The falloff is radial, giving the light a soft arc before the top of the page.
   g.save();
   g.globalCompositeOperation = 'destination-in';
-  g.translate(sx, sy);
-  var arc = g.createRadialGradient(0, 0, 0, 0, 0, L * 1.15);
+  g.translate(sx, sy); g.scale(.8, 1);
+  var arc = g.createRadialGradient(0, 0, 0, 0, 0, L * 1.35);
   arc.addColorStop(0, 'rgba(0,0,0,1)');
   arc.addColorStop(.25, 'rgba(0,0,0,1)');
   arc.addColorStop(.5, 'rgba(0,0,0,.85)');
@@ -587,22 +587,22 @@ function draw(S, now) {
     }
   }
 
-  // The lamp carriage: a quiet porcelain capsule with a fine metal edge.
+  // The lamp carriage: a warm tan capsule with a fine metal edge.
   f.save();
   f.shadowColor = 'rgba(47,36,26,.24)'; f.shadowBlur = 8; f.shadowOffsetY = 2;
   var pg = f.createLinearGradient(0, y0, 0, y0 + ph);
-  pg.addColorStop(0, '#fffefa');
-  pg.addColorStop(.55, '#f5f1e9');
-  pg.addColorStop(1, '#e8e0d5');
+  pg.addColorStop(0, '#e9dbc8');
+  pg.addColorStop(.55, '#d7bfa1');
+  pg.addColorStop(1, '#bea07d');
   f.fillStyle = pg;
   roundRect(f, x0, y0, pw, ph, r); f.fill();
   f.restore();
-  f.strokeStyle = 'rgba(72,57,43,.28)'; f.lineWidth = 0.75;
+  f.strokeStyle = 'rgba(86,61,40,.42)'; f.lineWidth = 0.75;
   roundRect(f, x0 + 0.4, y0 + 0.4, pw - 0.8, ph - 0.8, r - 0.4); f.stroke();
-  f.strokeStyle = 'rgba(255,255,255,.8)'; f.lineWidth = .8;
+  f.strokeStyle = 'rgba(255,246,231,.65)'; f.lineWidth = .8;
   f.beginPath(); f.moveTo(x0 + r, y0 + 2); f.lineTo(x0 + pw - r, y0 + 2); f.stroke();
   var dr = 1.5, gap = 6.5, dyc = y0 + ph / 2;
-  ['#c2b8ab', '#9a8270', '#51483f'].forEach(function (colour, k) {
+  ['#f5e5cd', '#8f7152', '#584332'].forEach(function (colour, k) {
     f.beginPath(); f.arc(cx + (k - 1) * gap, dyc, dr, 0, 2 * Math.PI);
     f.fillStyle = colour; f.fill();
   });
