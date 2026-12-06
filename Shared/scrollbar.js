@@ -438,6 +438,9 @@
           for (var j = 0; j < hits.length; j++) {
             var t = hits[j];
             if (t.closest && t.closest('.vc-rail')) continue;
+            // A card's resize edge (resizegrip.js) is transparent and sits over the box's right 7px, where the thumb
+            // draws: it covers nothing, so it must not hide the bar (the Filings card lost its bar, 2026-12-06).
+            if (t.classList && t.classList.contains('a1-edge')) continue;
             hide = !(t === el || el.contains(t));
             break;
           }
