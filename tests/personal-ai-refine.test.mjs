@@ -2,14 +2,14 @@
 // AI tools): the real fetch handler of worker.js against a fake Gemini and a
 // fake Workers AI binding. No network.
 //
-// Run: node workers/personal-ai/refine.test.mjs
+// Run: node tests/personal-ai-refine.test.mjs
 import { readFileSync, writeFileSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
 
 const SP = mkdtempSync(join(tmpdir(), 'refinetest-'));
-writeFileSync(SP + '/_w.mjs', readFileSync(new URL('./worker.js', import.meta.url), 'utf8'));
+writeFileSync(SP + '/_w.mjs', readFileSync(new URL('../workers/personal-ai/worker.js', import.meta.url), 'utf8'));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CALLS = [];

@@ -155,7 +155,7 @@ events: guardian:unlock / guardian:lock / guardian:change on window
 
 ## Verification
 - Every phase:
-  - `npm test`, including the new Guardian unit and wiring tests and `workers/taskhub-reminders/auth.test.mjs`.
+  - `npm test`, including the new Guardian unit and wiring tests and `tests/taskhub-reminders-auth.test.mjs`.
   - `node tests/live/guardian.live.js`.
   - The program's own live tests: notebook-baseline, magi-guard, lifehub-wiring and the rewritten lock-bio-binding.
   - The verify skill on index.

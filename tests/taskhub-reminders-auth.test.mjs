@@ -6,7 +6,7 @@ import { join } from 'path';
 import { pathToFileURL } from 'url';
 
 const SP = mkdtempSync(join(tmpdir(), 'authtest-'));
-let src = readFileSync(new URL('./worker.js', import.meta.url), 'utf8');
+let src = readFileSync(new URL('../workers/taskhub-reminders/worker.js', import.meta.url), 'utf8');
 src = src.replace(/^export default \{[\s\S]*?\n\};/m, '');
 src += '\nexport { handleAuth };\n';
 writeFileSync(SP + '/_w.mjs', src);

@@ -1,14 +1,14 @@
 // GET /quote/daily (Everwell's quote of the day): the real fetch handler of
 // worker.js against a fake KV and a fake upstream (ORCA + Gemini). No network.
 //
-// Run: node workers/personal-ai/quote.test.mjs
+// Run: node tests/personal-ai-quote.test.mjs
 import { readFileSync, writeFileSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
 
 const SP = mkdtempSync(join(tmpdir(), 'quotetest-'));
-writeFileSync(SP + '/_w.mjs', readFileSync(new URL('./worker.js', import.meta.url), 'utf8'));
+writeFileSync(SP + '/_w.mjs', readFileSync(new URL('../workers/personal-ai/worker.js', import.meta.url), 'utf8'));
 
 // Upstream script: each test sets ORCA(req) / GEMINI(req) to a response.
 let ORCA = null, GEMINI = null;

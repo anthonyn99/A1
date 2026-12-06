@@ -3067,7 +3067,7 @@ is not a unit (Tony, 2026-10-28). Only with the worker unreachable does the
 engine refine, on a ticked
 browser unit (`skip_api=1`, so its own `magi/.env` key is not used). The prompt
 lives in the worker and in `engine/refine.py`; `test_refine.py` fails if they
-drift. Tests: `workers/personal-ai/refine.test.mjs`, `tests/magi-refine.test.js`,
+drift. Tests: `tests/personal-ai-refine.test.mjs`, `tests/magi-refine.test.js`,
 `tests/live/magi-refine.live.js`.
 
 ---

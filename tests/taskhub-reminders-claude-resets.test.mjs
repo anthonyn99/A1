@@ -10,7 +10,7 @@ import { pathToFileURL } from 'url';
 import assert from 'assert/strict';
 
 const SP = mkdtempSync(join(tmpdir(), 'crtest-'));
-let src = readFileSync(new URL('./worker.js', import.meta.url), 'utf8');
+let src = readFileSync(new URL('../workers/taskhub-reminders/worker.js', import.meta.url), 'utf8');
 src = src.replace('async function getGoogleAccessToken(env) {',
                   "async function getGoogleAccessToken(env) { return 'svc';");
 src += '\nexport { magiResetList };\n';

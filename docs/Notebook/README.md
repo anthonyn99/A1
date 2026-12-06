@@ -420,7 +420,7 @@ nothing: the worker prefers an answer that kept every number, URL and quote and
 is not padded far past the original's length. Every tool sends existing
 bold/italic/underline/strikethrough/code as inline tags so they survive. A saved
 prompt that is word for word an old default moves to the new default; an edited
-one is kept. Tests: `workers/personal-ai/refine.test.mjs`,
+one is kept. Tests: `tests/personal-ai-refine.test.mjs`,
 `tests/notebook-ai-restore.test.js`, `tests/notebook-ai-format-words.test.js`.
 
 ## Plans

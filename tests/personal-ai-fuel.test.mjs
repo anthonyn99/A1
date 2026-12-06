@@ -1,14 +1,14 @@
 // POST /fuel/plan (Everwell's nutrition plan): the real fetch handler of
 // worker.js against a fake upstream (ORCA + Gemini). No network.
 //
-// Run: node workers/personal-ai/fuel.test.mjs
+// Run: node tests/personal-ai-fuel.test.mjs
 import { readFileSync, writeFileSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
 
 const SP = mkdtempSync(join(tmpdir(), 'fueltest-'));
-writeFileSync(SP + '/_w.mjs', readFileSync(new URL(process.env.PA_WORKER_FILE || './worker.js', import.meta.url), 'utf8'));
+writeFileSync(SP + '/_w.mjs', readFileSync(new URL(process.env.PA_WORKER_FILE || '../workers/personal-ai/worker.js', import.meta.url), 'utf8'));
 
 // Upstream script: each test sets ORCA(body) / GEMINI(body) to a response.
 let ORCA = null, GEMINI = null;

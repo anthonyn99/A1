@@ -6,7 +6,7 @@
 // freely. AI Format may only change layout.
 //
 // The fix has three layers: the prompt locks the words, the worker prefers the
-// model answer that kept them (formatWordDrift, workers/personal-ai/refine.test.mjs),
+// model answer that kept them (formatWordDrift, tests/personal-ai-refine.test.mjs),
 // and the editor puts back any word that still changed (aiKeepWording, in
 // Notebook/core/docx.js). This pins the editor's layer, lifted straight out of
 // the shipping file and run in jsdom. It also pins that old saved default

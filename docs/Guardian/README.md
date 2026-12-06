@@ -164,7 +164,7 @@ Helpers:
   - `guardian-priv` (A1-Priv)
   - `guardian-orca` (needs `../ORCA`)
 - `node tests/guardian-wiring.test.js`: every host loads the one unpinned file, and nothing else builds a lock.
-- `node workers/taskhub-reminders/auth.test.mjs`: the `status-many` route.
+- `node tests/taskhub-reminders-auth.test.mjs`: the `status-many` route.
 
 Test infrastructure:
 - `tests/live/cdp.js` answers `status-many` with "no locks" unless a test supplies an answer, so no test depends on the real lock records.
