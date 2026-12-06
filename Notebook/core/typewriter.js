@@ -142,7 +142,8 @@ function buildGlow(L, dpr) {
   beam.addColorStop(.38, 'rgba(255,239,211,.28)');
   beam.addColorStop(.58, 'rgba(255,240,205,.45)');
   beam.addColorStop(.78, 'rgba(255,244,215,.7)');
-  beam.addColorStop(1, 'rgba(255,250,229,.82)');
+  beam.addColorStop(.9, 'rgba(255,247,223,.76)');
+  beam.addColorStop(1, 'rgba(255,250,229,.95)');
   g.fillStyle = beam;
   g.beginPath();
   g.moveTo(sx - 20, sy);
@@ -157,7 +158,8 @@ function buildGlow(L, dpr) {
   coreBeam.addColorStop(0, 'rgba(255,240,216,0)');
   coreBeam.addColorStop(.32, 'rgba(255,241,216,.22)');
   coreBeam.addColorStop(.62, 'rgba(255,245,220,.65)');
-  coreBeam.addColorStop(1, 'rgba(255,251,232,.72)');
+  coreBeam.addColorStop(.9, 'rgba(255,249,229,.7)');
+  coreBeam.addColorStop(1, 'rgba(255,251,232,.85)');
   g.fillStyle = coreBeam;
   g.beginPath();
   g.moveTo(sx - 9, sy);
