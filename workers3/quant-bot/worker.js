@@ -233,6 +233,7 @@ async function handle(req, env) {
       }
       if (url.pathname === '/probe/d1') { const r = await env.DB.prepare('select 1 as one').first(); return json({ ok: true, d1: r }); }
       if (url.pathname === '/probe/alpaca') return await probeAlpaca(env, url);
+      if (url.pathname === '/probe/overnight') return await probeOvernight(env, url);
       return json({ error: 'not found' }, 404);
     } catch (e) { return json({ error: String(e && e.message || e) }, 500); }
   }
