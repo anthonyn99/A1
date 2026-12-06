@@ -8,7 +8,7 @@ main = "worker.js"
 compatibility_date = "2025-06-01"
 
 [triggers]
-# 12:00 and 13:00 UTC (6 AM Mountain through DST); see runTradeHubContentCron.
+# Two UTC slots cover Mountain daylight and standard time; see runTradeHubContentCron.
 crons = ["0 12 * * *", "0 13 * * *"]
 
 [vars]
