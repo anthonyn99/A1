@@ -110,7 +110,7 @@ async function main() {
       const s=window._docxCtxs.find(c=>c.app==='nb')._tw;
       return [...s.front.getContext('2d').getImageData(Math.round(s.px+12),Math.round(s.rule),1,1).data];
     })());`));
-    ok('carriage pill is warm tan', pill[0]>pill[1]+10 && pill[1]>pill[2]+10 && pill[1]<215, JSON.stringify(pill));
+    ok('carriage pill is light tan', pill[0]>pill[1]+10 && pill[1]>pill[2]+10 && pill[1]>=205 && pill[1]<235, JSON.stringify(pill));
     await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1200, deviceScaleFactor: 1, mobile: false });
     await sleep(450);
     const arch = JSON.parse(await js(`return JSON.stringify((() => {

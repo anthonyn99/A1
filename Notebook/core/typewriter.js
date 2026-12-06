@@ -587,19 +587,19 @@ function draw(S, now) {
     }
   }
 
-  // The lamp carriage: a warm tan capsule with a fine metal edge.
+  // The lamp carriage: a light tan capsule with a fine metal edge.
   f.save();
   f.shadowColor = 'rgba(47,36,26,.24)'; f.shadowBlur = 8; f.shadowOffsetY = 2;
   var pg = f.createLinearGradient(0, y0, 0, y0 + ph);
-  pg.addColorStop(0, '#e9dbc8');
-  pg.addColorStop(.55, '#d7bfa1');
-  pg.addColorStop(1, '#bea07d');
+  pg.addColorStop(0, '#f4e9da');
+  pg.addColorStop(.55, '#e8d5bb');
+  pg.addColorStop(1, '#d5b994');
   f.fillStyle = pg;
   roundRect(f, x0, y0, pw, ph, r); f.fill();
   f.restore();
-  f.strokeStyle = 'rgba(86,61,40,.42)'; f.lineWidth = 0.75;
+  f.strokeStyle = 'rgba(86,61,40,.32)'; f.lineWidth = 0.75;
   roundRect(f, x0 + 0.4, y0 + 0.4, pw - 0.8, ph - 0.8, r - 0.4); f.stroke();
-  f.strokeStyle = 'rgba(255,246,231,.65)'; f.lineWidth = .8;
+  f.strokeStyle = 'rgba(255,246,231,.75)'; f.lineWidth = .8;
   f.beginPath(); f.moveTo(x0 + r, y0 + 2); f.lineTo(x0 + pw - r, y0 + 2); f.stroke();
   var dr = 1.5, gap = 6.5, dyc = y0 + ph / 2;
   ['#f5e5cd', '#8f7152', '#584332'].forEach(function (colour, k) {
