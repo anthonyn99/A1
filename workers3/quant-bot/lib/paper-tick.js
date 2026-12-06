@@ -6,8 +6,9 @@ import { marketClock } from './market.js';
 import { liveIntents } from './orders.js';
 import { stagedStrategies } from './shard.js';
 import { notePaperFailure } from './paper-cycle.js';
+import { scannerLanes, scannerOutcomes } from './scanner.js';
 
-export async function runPaper(env, now, inspect, execute, { broker = paperBroker(env), cache = globalThis.caches?.default } = {}) {
+export async function runPaper(env, now, inspect, execute, { broker = paperBroker(env), cache = globalThis.caches?.default, fetchFn = fetch } = {}) {
   const clock = nyClock(now);
   if (!isTradingDay(clock.date) || clock.minutes < 570 || clock.minutes > 970) return { skipped: 'outside-session' };
   let session, rows, intents;
@@ -23,9 +24,16 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
   }));
   const active = rows.filter((row) => ['paper', 'active'].includes(row.stage));
   const groups = shardsFor(active, held).slice(0, 4);
-  const inspected = session.open ? await Promise.allSettled(groups.map((group) => inspect(group, active, now, session, held))) : [];
+  // The Scanner lanes (lib/scanner.js): candidates from the signal ledger, beside the shards. A failed ledger read only
+  // means no lane entry this minute; it is never a data error for the rule strategies.
+  const lanes = session.open ? await scannerLanes(env.DB).catch(() => []) : [];
+  const [inspected, scanned] = await Promise.all([
+    session.open ? Promise.allSettled(groups.map((group) => inspect(group, active, now, session, held))) : [],
+    scannerOutcomes(env, lanes, now, session, { broker, fetchFn }),
+  ]);
+  if (scanned.error) console.warn('Neo Cortex Scanner lanes:', scanned.error);
   const outcomes = inspected.flatMap((part) => part.status === 'fulfilled' ? part.value : []);
   const failed = inspected.find((part) => part.status === 'rejected');
-  return execute({ now, session, rows: active, dataError: failed ? String(failed.reason?.message || failed.reason) : null,
-    outcomes: failed ? [] : outcomes.filter((result) => !result.exit), exits: outcomes.filter((result) => result.exit) });
+  return execute({ now, session, rows: [...active, ...lanes], dataError: failed ? String(failed.reason?.message || failed.reason) : null,
+    outcomes: failed ? [] : outcomes.filter((result) => !result.exit).concat(scanned.outcomes), exits: outcomes.filter((result) => result.exit) });
 }
