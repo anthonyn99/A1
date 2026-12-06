@@ -15,6 +15,13 @@ export const LIFE_DEFAULTS = Object.freeze({
   maxLive: 12, trialMaxSessions: 25, bumpAfter: 8,
   keep: Object.freeze({ minTrades: 20, minSessions: 10, minWinRate: 30, minPF: 1.15, minExpectancyR: 0.05 }),
   kill: Object.freeze({ wilsonUpper: 40, minTrades: 15, sleeveDD: 10, driftBand: 35, driftMinSignals: 15, recentN: 20, recentMinR: -0.1 }),
+  // 2026-12-05 night (Tony: "ensure all new strats are tried on shadow first before moving to paper ... test anything and
+  // everything in shadow, it's Neo Cortex's playground"): every new strategy starts in shadow (uncapped, no orders) and
+  // moves to paper when its OWN forward shadow record earns it: `minTrades` closed shadow trades (or `minSessions` sessions
+  // with 10 trades), profit factor `minPF`, win rate `minWinRate`, a profit. It is stopped in shadow only on evidence:
+  // after `failMinSessions` sessions and `failMinTrades` trades with a profit factor under `failPF` and a loss, or nearly no
+  // trades (under 5) after `rareSessions` sessions.
+  shadow: Object.freeze({ minTrades: 20, minSessions: 10, minPF: 1.15, minWinRate: 30, failPF: 0.9, failMinTrades: 30, failMinSessions: 10, rareSessions: 40 }),
 });
 // [min, max, whole number?] for each setting Tony may change (N6's Control).
 export const LIFE_RANGES = {
@@ -23,12 +30,14 @@ export const LIFE_RANGES = {
   'keep.minExpectancyR': [-1, 2, false],
   'kill.wilsonUpper': [0, 100, false], 'kill.minTrades': [5, 100, true], 'kill.sleeveDD': [1, 50, false],
   'kill.driftBand': [5, 100, false], 'kill.driftMinSignals': [3, 100, true], 'kill.recentN': [10, 100, true], 'kill.recentMinR': [-2, 1, false],
+  'shadow.minTrades': [5, 200, true], 'shadow.minSessions': [1, 60, true], 'shadow.minPF': [0.5, 5, false], 'shadow.minWinRate': [0, 100, false],
+  'shadow.failPF': [0, 2, false], 'shadow.failMinTrades': [5, 500, true], 'shadow.failMinSessions': [1, 120, true], 'shadow.rareSessions': [5, 250, true],
 };
 /** Settings the shadow stage had: dropped on read and ignored in a patch (an old page may still send them). */
 const RETIRED = ['shadowSessions', 'matchMin'];
 /** Lifecycle settings with every default filled in. */
 export function lifeSettings(stored = {}) {
-  const out = { ...LIFE_DEFAULTS, ...stored, keep: { ...LIFE_DEFAULTS.keep, ...(stored.keep || {}) }, kill: { ...LIFE_DEFAULTS.kill, ...(stored.kill || {}) } };
+  const out = { ...LIFE_DEFAULTS, ...stored, keep: { ...LIFE_DEFAULTS.keep, ...(stored.keep || {}) }, kill: { ...LIFE_DEFAULTS.kill, ...(stored.kill || {}) }, shadow: { ...LIFE_DEFAULTS.shadow, ...(stored.shadow || {}) } };
   for (const k of RETIRED) delete out[k];
   return out;
 }
@@ -39,7 +48,7 @@ export function patchLife(current, patch) {
   const next = lifeSettings(current);
   for (const [k, v] of Object.entries(patch)) {
     if (RETIRED.includes(k)) continue;
-    if (k === 'keep' || k === 'kill') {
+    if (k === 'keep' || k === 'kill' || k === 'shadow') {
       if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('lifecycle.' + k + ' must be an object');
       for (const [kk, vv] of Object.entries(v)) { check(k + '.' + kk, vv); next[k] = { ...next[k], [kk]: vv }; }
     } else { check(k, v); next[k] = v; }
