@@ -133,7 +133,11 @@ here in full and wins over any older doc:
   "next Trading phase" = read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-trading.md`, build the phase it
   names, and update the plan artifact's `#trading` section at each phase's start and
-  end.** The plan stays
+  end.** **Batch 5 "The Desk" (2026-12-06, D0-D10: Neo Cortex as a team of agents,
+  sub-tabs, scalping, trailing stops, every timeframe, 23-hour market): "continue Desk" /
+  "continue Quant" = read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-desk.md`;
+  after EVERY sub-step tick its Progress list, log it, and publish the artifact's `#desk`
+  section + the repo copy, so Codex/Antigravity/another account can pick up.** The plan stays
   in private A1-Priv (A1 is public). Otherwise read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-plan.md` (what is left
   with Tony, what to do with a new ask) and `quant-README.md` beside it (the
