@@ -24,8 +24,14 @@ function fakeBot() {
   ];
   const life = { ok: true, strategies: [
     { id: 'semis-orb', version: 1, name: 'Semis opening-range breakout', stage: 'active', style: 'day', side: 'long', timeframe: '5m', symbols: ['AMD', 'NVDA'], trades: 14, winRate: 0.64, pf: 1.8, pnl: 212.4, expectancyR: 0.4, backtest: { trades: 87, winRate: 0.58, pf: 1.5, expectancyR: 0.33 }, replay: { signals: 20, matched: 19 }, conviction: 0.62, why: 'Kept after its trial', setups: ['orb'] },
-    { id: 'quality', version: 1, name: 'Quality leaders, trend', stage: 'shadow', style: 'swing', side: 'long', timeframe: '1d', symbols: ['MSFT'], trades: 0, winRate: null, pf: null, pnl: 0, expectancyR: null, backtest: { trades: 40, winRate: 0.55, pf: 1.3, expectancyR: 0.2 }, replay: { signals: 0, matched: 0 }, conviction: 0, why: 'Admitted to shadow', setups: [] }],
+    { id: 'quality', version: 1, name: 'Quality leaders, trend', stage: 'shadow', style: 'swing', side: 'long', timeframe: '1d', symbols: ['MSFT'], trades: 0, winRate: null, pf: null, pnl: 0, expectancyR: null, backtest: { trades: 40, winRate: 0.55, pf: 1.3, expectancyR: 0.2 }, replay: { signals: 0, matched: 0 }, conviction: 0, why: 'Admitted to shadow', setups: [] },
+    // 2026-12-05 evening: a stopped strategy is inactive (never deleted), with Reactivate
+    { id: 'gap-go', version: 2, name: 'Gap and go', stage: 'killed', inactive: true, canReactivate: true, source: 'content', style: 'day', side: 'long', timeframe: '5m', symbols: ['AMD'], trades: 15, winRate: 0.07, pf: 0.2, pnl: -48.5, since: now - 86400000, backtest: { trades: 61, winRate: 0.44, pf: 1.3, expectancyR: 0.2 }, replay: { signals: 0, matched: 0 }, conviction: 0, why: 'Stopped: win rate 6.7% over 15 trades; even its 90% upper bound 27.0% is under 34%', setups: [] }],
     setups: [], review: null };
+  const shadow = { ok: true, strategies: [{ id: 'quality', version: 1, name: 'Quality leaders, trend', since: now - 3 * 86400000, thesis: 'Buy the close, sell the open', backtest: { trades: 40956, winRate: 0.502, pf: 1.058 },
+    summary: { days: 2, upDays: 1, trades: 3, wins: 2, winRate: 2 / 3, pf: 2.5, pnl: 7.5, ret: 0.0015, drawdown: 5 },
+    days: [{ day: day, trades: 1, wins: 0, pnl: -5, equity: 5007.5, list: [{ symbol: 'MU', side: 'long', entry: 50, exit: 49.5, pnl: -5, ret: -0.01 }], holding: ['AMD', 'NVDA'] },
+      { day: '2026-11-27', trades: 2, wins: 2, pnl: 12.5, equity: 5012.5, list: [{ symbol: 'AMD', side: 'long', entry: 100, exit: 101, pnl: 10, ret: 0.01 }, { symbol: 'NVDA', side: 'long', entry: 180, exit: 180.5, pnl: 2.5, ret: 0.0028 }], holding: [] }] }] };
   s.handle = (req) => {
     const u = new URL(req.url), p = u.pathname, auth = req.headers.Authorization || req.headers.authorization || '';
     if (req.method === 'OPTIONS') return { status: 204, text: '' };
@@ -38,11 +44,12 @@ function fakeBot() {
       return { json: { ok: true, day, events }, headers: { etag: tag } };
     }
     if (p === '/lifecycle') return { json: life };
+    if (p === '/shadow') return { json: shadow };
     if (p === '/lab/runs') return { json: { ok: true, runs: [{ id: 'run-1', session: 'premarket', model: 'claude_code/opus', started: now - 7200000, outcome: 'ok', trials: 3, summary: 'Semis lead; one breakout proposed.', results: [{ id: 'semis-orb', name: 'Semis ORB', pass: true, version: 1, published: true, edits: [{ field: 'exit.stop', why: 'added a 1.5 ATR stop' }] }, { id: 'gap-fade', name: 'Gap fade', pass: false, reasons: ['under the 30 trades the gate needs'], edits: [] }] }] } };
     if (p.startsWith('/brief/')) return { json: { ok: true, brief: null } };
     if (p === '/strategies') return { json: { ok: true, strategies: [{ id: 'semis-orb', version: 1, spec: { v: 2, id: 'semis-orb', version: 1, name: 'Semis ORB', horizon: 'day', side: 'long', timeframe: '5m', universe: { symbols: ['AMD'] }, entry: { all: [{ setup: 'orb' }] }, exit: { any: [{ stop: 'atr', value: 1.5 }, { target: 'r', value: 2 }] }, sizing: { kind: 'conviction', min: 0.25, max: 1 } } }] } };
     if (p === '/trades') return { json: { ok: true, trades: [{ id: 'a', strategy: 'semis-orb', symbol: 'AMD', side: 'long', opened: now - 3600000, closed: now - 600000, pnl: 31.8, r: 2 }] } };
-    if (p === '/strategies/stage') return { json: { ok: true, stage: 'paused' } };
+    if (p === '/strategies/stage') { const b = JSON.parse(req.postData || '{}'); s.stages = (s.stages || []).concat(b); return { json: { ok: true, stage: b.stage === 'reactivate' ? 'gated' : 'paused' } }; }
     return { status: 404, json: { ok: false, error: 'no route ' + p } };
   };
   return s;
@@ -69,9 +76,17 @@ function fakeBot() {
     await boot({ quant: true });
     ok('the sidebar has Neo Cortex', await until(`!![...document.querySelectorAll('.tb-navtab[data-navid="cortex"]')].find(function(b){return b.offsetParent;})`, 10000));
     await tab('cortex');
-    ok('a static page (2026-12-04): Status, Daily brief, Strategies, Lab and Scorecard, no Add card or Layout', await until(`${card('status')} && !${card('today')} && ${card('brief')} && ${card('strategies')} && ${card('lab')} && ${card('scorecard')}`, 10000) && await js(`return !!document.querySelector('[data-cortex-tab] .sp-grid') && !document.querySelector('[data-cortex-tab] .lay-card, [data-cortex-tab] .lay-add');`));
+    ok('a static page (2026-12-04): Status, Daily brief, Strategies, Shadow, Inactive, Lab and Scorecard, no Add card or Layout', await until(`${card('status')} && !${card('today')} && ${card('brief')} && ${card('strategies')} && ${card('shadow')} && ${card('inactive')} && ${card('lab')} && ${card('scorecard')}`, 10000) && await js(`return !!document.querySelector('[data-cortex-tab] .sp-grid') && !document.querySelector('[data-cortex-tab] .lay-card, [data-cortex-tab] .lay-add');`));
     ok('Status: the pill, today\'s P&L and the deployed meter', await until(`/running · paper/i.test(${card('status')}.innerText) && /\\+\\$84\\.20/.test(${card('status')}.innerText) && /\\$1,940\\.00/.test(${card('status')}.innerText)`, 8000), await js(`return ${card('status')}.innerText;`));
-    ok('Strategies: both rows with stage and record', await js(`var t=${card('strategies')}.textContent; return /Semis opening-range breakout/.test(t) && /active/i.test(t) && /14 trades · 64% won · PF 1\\.80/.test(t) && /Quality leaders/.test(t) && /shadow/i.test(t);`), await js(`return ${card('strategies')}.textContent;`));   // 2026-12-04: one row each, the record in one line
+    ok('Strategies: the running one with its stage and record', await js(`var t=${card('strategies')}.textContent; return /Semis opening-range breakout/.test(t) && /active/i.test(t) && /14 trades · 64% won · PF 1\\.80/.test(t) && !/Quality leaders/.test(t) && !/Gap and go/.test(t);`), await js(`return ${card('strategies')}.textContent;`));   // 2026-12-05 evening: shadow and inactive have their own sections
+    ok('Shadow: totals, the backtest, what it holds tonight and one row a day, newest first', await until(`/Quality leaders/.test(${card('shadow')}.innerText)`, 8000) && await js(`var t=${card('shadow')}.innerText, rows=document.querySelectorAll('[data-ncx-shadow-row]'); return /\\+\\$7\\.50/.test(t) && /1 up of 2/.test(t) && /40,956 trades, PF 1\\.06/.test(t) && /holding tonight: AMD, NVDA/.test(t) && rows.length === 2 && /−\\$5\\.00/.test(rows[0].innerText) && !/undefined|NaN/.test(t);`), await js(`return ${card('shadow')}.innerText;`));
+    await js(`document.querySelector('[data-ncx-shadow-row="2026-11-27"]').click(); 1`);
+    ok('...a day opens its trades (no orders placed)', await until(`(function(){ var d=document.querySelector('[data-ncx-shadow-day="2026-11-27"]'); return d && /AMD/.test(d.innerText) && /NVDA/.test(d.innerText) && /No order was placed/.test(d.innerText); })()`, 5000), await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText : 'none';`));
+    await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
+    await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
+    ok('Inactive: the stopped strategy, why it stopped, its record, Details and Reactivate', await js(`var t=${card('inactive')}.innerText; return /Gap and go/.test(t) && /Stopped: win rate 6\\.7%/.test(t) && /15 trades/.test(t) && /61 trades/.test(t) && !!document.querySelector('[data-ncx-inactive-strat="gap-go"] [data-ncx="reactivate"]');`), await js(`return ${card('inactive')}.innerText;`));
+    await js(`document.querySelector('[data-ncx-inactive-strat="gap-go"] [data-ncx="reactivate"]').click(); 1`);
+    ok('...Reactivate sends it back as Tony for a fresh trial', await until(`/Waiting for a slot/.test(document.querySelector('[data-ncx-inactive-strat="gap-go"]').innerText)`, 5000) && (bot.stages || []).some((b) => b.id === 'gap-go' && b.stage === 'reactivate' && b.author === 'tony'), JSON.stringify(bot.stages));
     ok('Daily brief: says when it is written (no brief yet)', await js(`return /written after the close/i.test(${card('brief')}.innerText);`));
     // Tony 2026-11-27: the gold PAPER badge only came after opening Trading (paper.css); the tab loads it itself now.
     ok('the PAPER badge wears its outline, from the tab\'s own stylesheet', await js(`var b=document.querySelector('[data-cortex-tab] .pt-badge'), cs=getComputedStyle(b); return !!document.getElementById('tbq-paper-css') && cs.borderTopStyle === 'solid' && cs.fontWeight >= 700;`),
