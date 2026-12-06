@@ -489,6 +489,29 @@ test('shadow: a buy-at-the-close strategy goes to shadow, gets its daily record,
   assert.equal(again.days.length, 0); assert.equal(again.open.length, 0);
 });
 
+test('short admission requires a profitable cutoff-verified shadow record', async (t) => {
+  const { conn, env, request } = await fixture(t);
+  const { admit } = await life;
+  setMode(conn, 'paper');
+  const s = spec('short-proof', 1, { side: 'short' });
+  const pub = await request('/strategies', { method: 'POST', body: { id: s.id, version: 1, spec: s, gate: { pass: true } } });
+  assert.equal(pub.stage, 'shadow');
+  earn(conn, s.id);
+  assert.deepEqual(await admit(env, ny(MON, '09:05')), [], 'legacy totals do not qualify');
+  const trade = (pnl, exitT) => ({ symbol: 'AMD', side: 'short', entry: 100, exit: 100 - pnl,
+    pnl, ret: pnl / 100, entryT: ny(FRI, '12:40'), exitT });
+  const post = (wins, exitT) => request('/shadow/days', { method: 'POST', body: {
+    id: s.id, version: 1, intradayVerified: true, asOf: ny(FRI, '13:15'),
+    days: [{ day: FRI, pnl: 0, equity: 0, trades: Array.from({ length: 30 }, (_, i) => trade(i < wins ? 2 : -3, exitT)) }],
+  } });
+  assert.equal((await post(20, ny(FRI, '12:51'))).status, 400);
+  assert.equal((await post(20, ny(MON, '09:45'))).status, 400);
+  assert.equal((await post(15, ny(FRI, '12:50'))).status, 200);
+  assert.deepEqual(await admit(env, ny(MON, '09:10')), [], 'same-session losses do not qualify');
+  assert.equal((await post(24, ny(FRI, '12:50'))).status, 200);
+  assert.deepEqual(await admit(env, ny(MON, '09:15')), [[s.id, 1, 'paper']]);
+});
+
 test('shadow is the playground: a spec that failed the Gate shadows, earns paper on its forward record; a failing record is stopped on evidence; the uncapped twin of a paper trial is listed', async (t) => {
   const { conn, env, request } = await fixture(t);
   const { admit, review, shadowVerdict, shadowStats, lifeSettings } = await life;

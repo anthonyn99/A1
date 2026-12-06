@@ -155,8 +155,12 @@ export function shadowVerdict(st, life) {
   if (st.days >= k.rareSessions && st.trades < 5) return { promote: false, stop: `Stopped in shadow: too rare to judge (${st.trades} trades in ${st.days} sessions)`, need, nums };
   return { promote: false, stop: null, need, nums };
 }
+function eligibleShadow(spec, total) {
+  return spec.side !== 'short' || total?.intraday_verified === 1 ? total : null;
+}
+
 async function shadowTotals(db) {
-  const { results } = await db.prepare('SELECT id, version, days, trades, wins, gross_win, gross_loss, pnl FROM shadow_open').all();
+  const { results } = await db.prepare('SELECT id, version, days, trades, wins, gross_win, gross_loss, pnl, intraday_verified FROM shadow_open').all();
   return new Map(results.map((r) => [r.id + ':' + r.version, r]));
 }
 
@@ -190,7 +194,7 @@ export async function admit(env, at) {
   const totals = await shadowTotals(db);
   const btR = (r) => (Number.isFinite(r.report?.expectancyR) ? r.report.expectancyR : -1);
   const ready = [...latest.values()].filter((r) => r.stage === 'shadow')
-    .map((r) => ({ r, st: shadowStats(totals.get(r.id + ':' + r.version)) })).map((x) => ({ ...x, v: shadowVerdict(x.st, life) }))
+    .map((r) => ({ r, st: shadowStats(eligibleShadow(r.spec, totals.get(r.id + ':' + r.version))) })).map((x) => ({ ...x, v: shadowVerdict(x.st, life) }))
     .filter((x) => x.v.promote && !paperBlock(x.r.spec, settings.limits))
     .sort((a, b) => (b.st.pf === Infinity ? 99 : b.st.pf) - (a.st.pf === Infinity ? 99 : a.st.pf));
   let bumps = await bumpsToday(db, day);
@@ -325,7 +329,7 @@ export async function review(env, at, { force = false } = {}) {
   // Shadow records (2026-12-05 night): stopped only on evidence (shadowVerdict); the promotions happen in admit.
   const totals = await shadowTotals(db), shadows = [];
   for (const row of (await rowsOf(db)).filter((r) => r.stage === 'shadow' && !isLane(r.spec))) {
-    const st = shadowStats(totals.get(row.id + ':' + row.version)), v = shadowVerdict(st, life);
+    const st = shadowStats(eligibleShadow(row.spec, totals.get(row.id + ':' + row.version))), v = shadowVerdict(st, life);
     if (v.stop) await move(db, row, 'retired', v.stop, at);
     shadows.push({ id: row.id, version: row.version, stage: v.stop ? 'retired' : 'shadow', trades: st.trades, days: st.days, pnl: Math.round(st.pnl * 100) / 100, why: v.stop || null });
   }
@@ -465,7 +469,9 @@ async function reactivate(db, body, version, at) {
 
 /** A shadow strategy's progress toward paper, for the tab: its record, what it needs, and whether the bot can trade it. */
 export function shadowView(spec, total, life, limits) {
-  const st = shadowStats(total), v = shadowVerdict(st, life), block = paperBlock(spec, limits);
+  const eligible = eligibleShadow(spec, total);
+  const st = shadowStats(eligible), v = shadowVerdict(st, life);
+  const block = paperBlock(spec, limits) || (spec.side === 'short' && !eligible ? 'Waiting for a verified same-session short record.' : null);
   return { days: st.days, trades: st.trades, winRate: st.winRate, pf: st.pf === Infinity ? null : st.pf, pnl: Math.round(st.pnl * 100) / 100,
     ready: v.promote && !block, need: v.need, paperBlock: block };
 }

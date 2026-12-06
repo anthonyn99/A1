@@ -19,7 +19,9 @@ import { atr } from './indicators.js';
 import { feesOf } from './costs.js';
 import { nyClock } from './clock.js';
 import { mondayOf } from './weekly.js';
-import { CAPITAL, isStop, isTarget, isTime, riskValueOf } from './strategy.js';
+import { CAPITAL, DAY_WINDOW, STRATEGY_V2, hhmm, isStop, isTarget, isTime, riskValueOf } from './strategy.js';
+import { flattenMinute } from './risk-book.js';
+import { nyseHalfDays } from './holidays.js';
 
 export const STOP_PAD_ATR = 0.25, FALLBACK_STOP_ATR = 2;
 
@@ -115,8 +117,25 @@ const periodOf = (t, kind, intraday) => (kind === 'weekly' ? mondayOf(t) : nyClo
  * Trade = { symbol, sector, side, entryT, entry, exitT, exit, shares, pnl, ret, r, bars, reason, regime, stop, target }
  *   reason: stop | target | time | rule | session | end;  r = pnl over the risk taken (null with no stop)
  */
-export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sectorOf = {}, capital = CAPITAL, onProgress = null, uncapped = null } = {}) {
+export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf = Infinity, sectorOf = {}, capital = CAPITAL, onProgress = null, uncapped = null } = {}) {
   const syms = Object.keys(contexts), intraday = spec.timeframe !== '1d', day = spec.horizon === 'day';
+  const shortDay = spec.v === STRATEGY_V2 && day && spec.side === 'short' && intraday;
+  const barMinutes = ({ '5m': 5, '15m': 15, '1h': 60 })[spec.timeframe];
+  const { start: entryStart, end: entryEnd } = spec.window || DAY_WINDOW;
+  const windowStart = hhmm(entryStart), windowEnd = hhmm(entryEnd);
+  const halfDays = new Map(), clocks = new Map();
+  function shortClock(t) {
+    if (clocks.has(t)) return clocks.get(t);
+    const { date, minutes } = nyClock(t), year = Number(date.slice(0, 4));
+    if (!halfDays.has(year)) halfDays.set(year, nyseHalfDays(year));
+    const cutoff = flattenMinute('short', { half: halfDays.get(year).has(date), flattenBy: spec.flattenBy });
+    const end = t + barMinutes * 60_000;
+    const bar = { date, end, usable: minutes >= 570 && minutes + barMinutes <= cutoff && end <= asOf,
+      entry: minutes >= windowStart && minutes < windowEnd,
+      last: minutes + 2 * barMinutes > cutoff, cutoffPassed: asOf >= t + (cutoff - minutes) * 60_000 };
+    clocks.set(t, bar);
+    return bar;
+  }
   const ex = (spec.exit && spec.exit.any) || [];
   const stopX = ex.find(isStop), targetX = ex.find(isTarget), timeX = ex.find(isTime), ruleX = ex.filter((x) => !isStop(x) && !isTarget(x) && !isTime(x));
   const slip = ((spec.costs && spec.costs.slippageCents) || 0) / 100, fees = !spec.costs || spec.costs.fees !== 'none';
@@ -135,7 +154,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
       exitR[side] = ruleX.length ? entrySeries(S, { any: ruleX }, side, mirror) : null;
     }
     const lastOfSession = new Uint8Array(n);
-    if (day) for (let i = 0; i < n; i++) lastOfSession[i] = i === n - 1 || nyClock(S.t[i + 1]).date !== nyClock(S.t[i]).date ? 1 : 0;
+    if (day && !shortDay) for (let i = 0; i < n; i++) lastOfSession[i] = i === n - 1 || nyClock(S.t[i + 1]).date !== nyClock(S.t[i]).date ? 1 : 0;
     P[sym] = { S, entry, exitR, atr: atr(S.bars, 14), lastOfSession, ptr: 0,
       sup: stopX && stopX.stop === 'level' ? series(S, 'level.nearestSupport') : null, res: (stopX && stopX.stop === 'level') || (targetX && targetX.target === 'level') ? series(S, 'level.nearestResistance') : null };
     if (targetX && targetX.target === 'level' && !P[sym].sup) P[sym].sup = series(S, 'level.nearestSupport');
@@ -145,7 +164,8 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
   const times = [...new Set(syms.flatMap((s) => contexts[s].t.filter((t) => t >= from && t < to)))].sort((a, b) => a - b);
   for (const sym of syms) { const t = contexts[sym].t; let p = 0; while (p < t.length && t[p] < from) p++; P[sym].ptr = p; }
 
-  let cash = capital;
+  let cash = capital, unpriced = 0;
+  const lastShortMark = new Map();
   const pos = new Map(), pendIn = new Map(), pendOut = new Set(), lastClose = new Map(), trades = [], equity = [], exposure = [];
   const buy = (px) => px + slip, sell = (px) => Math.max(0.0001, px - slip);
 
@@ -178,6 +198,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
       else if (stopX.stop === 'setup') { const lv = p.inv && p.inv[side] ? p.inv[side][iSig] : NaN; stop = Number.isFinite(lv) ? lv : a ? px - sgn * FALLBACK_STOP_ATR * a : null; }
       if (stop != null && (long ? stop >= px : stop <= px)) stop = null;
     }
+    if (shortDay && !(stop > px)) return false;
     const riskPS = stop != null ? Math.abs(px - stop) : 0;
     let target = null;
     if (targetX) {
@@ -214,6 +235,11 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
   for (let d = 0; d < times.length; d++) {
     const T = times[d], here = [];
     for (const sym of syms) { const p = P[sym]; if (p.ptr < p.S.t.length && p.S.t[p.ptr] === T) here.push([sym, p.ptr]); }
+    const shortBar = shortDay ? shortClock(T) : null;
+    if (shortBar && !shortBar.usable) {
+      for (const [sym] of here) { pendIn.delete(sym); P[sym].ptr++; }
+      continue;
+    }
     // Rebalance at the open of a new week or month.
     if (spec.rebalance && spec.rebalance !== 'none') {
       const per = periodOf(T, spec.rebalance, intraday);
@@ -246,6 +272,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
     for (const c of cands) {
       if (!uncapped && pos.size >= spec.maxPositions) break;
       const b = P[c.sym].S.bars[c.i];
+      if (shortBar && (!shortBar.entry || shortClock(P[c.sym].S.t[c.iSig]).date !== shortBar.date)) continue;
       if (open(c.sym, c.side, b, c.iSig, eqPrev, c.i)) intrabar(c.sym, b);
     }
     const atCloseIn = [];
@@ -253,13 +280,19 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
     for (const [sym, i] of here) {
       const p = P[sym], b = p.S.bars[i];
       lastClose.set(sym, b.c);
+      if (shortBar) lastShortMark.set(sym, shortBar.end);
       const q = pos.get(sym);
       if (q) {
         q.bars++;
-        if (timeX && !outAtOpen && q.bars >= timeX.bars) close(sym, b.c, T, 'time');
-        else if (day && p.lastOfSession[i]) close(sym, b.c, T, 'session');
+        if (timeX && !outAtOpen && q.bars >= timeX.bars) close(sym, b.c, shortBar?.end ?? T, 'time');
+        else if (shortBar?.last) close(sym, b.c, shortBar.end, 'session');
+        else if (shortBar?.cutoffPassed && (i + 1 >= p.S.t.length || p.S.t[i + 1] >= to ||
+          shortClock(p.S.t[i + 1]).date !== shortBar.date || !shortClock(p.S.t[i + 1]).usable)) {
+          unpriced++;
+          close(sym, b.c, shortBar.end, 'unpriced');
+        } else if (!shortDay && day && p.lastOfSession[i]) close(sym, b.c, T, 'session');
         else if (p.exitR[q.side] && p.exitR[q.side][i]) pendOut.add(sym);
-      } else if (!(day && p.lastOfSession[i])) {
+      } else if (!(day && p.lastOfSession[i]) && !shortBar?.last) {
         for (const side of sides) if (p.entry[side][i]) {
           const m = marginOf(p.S, side === 'short' && spec.side === 'both' ? mirrorRule(lead) : lead, i);
           if (atClose) atCloseIn.push({ sym, i, side, iSig: i, rank: m });
@@ -281,9 +314,11 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, sect
     exposure.push([T, pos.size]);
     if (onProgress && d >= nextTick) { onProgress({ share: d / times.length }); nextTick = d + Math.max(1, Math.floor(times.length / 20)); }
   }
-  for (const sym of [...pos.keys()]) close(sym, lastClose.get(sym), times[times.length - 1], 'end');
+  for (const sym of pos.keys()) {
+    close(sym, lastClose.get(sym), shortDay ? lastShortMark.get(sym) : times.at(-1), 'end');
+  }
   if (equity.length) { eqPrev = value(); equity[equity.length - 1] = [equity[equity.length - 1][0], eqPrev]; }
-  return { trades, equity, exposure, capital, start: times[0] == null ? null : times[0], end: times.length ? times[times.length - 1] : null, symbols: syms.length };
+  return { trades, equity, exposure, capital, unpriced, start: times[0] == null ? null : times[0], end: times.length ? times[times.length - 1] : null, symbols: syms.length };
 }
 
 /** A buy-and-hold curve on `times`: `capital` split equally over `barsList`

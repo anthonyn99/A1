@@ -64,6 +64,7 @@ export function regate(spec, gate, limits = LIMITS) {
   const why = [];
   const chk = checkStrategy(spec, { bot: true });
   if (!chk.ok) why.push(...chk.errors);
+  if (spec.side === 'short' && limits.shortsAllowed === false) why.push('shorts are switched off for paper trading');
   const c = clampSpec(spec, limits, {});
   const real = c.edits.filter((e) => e.field !== 'v');
   if (real.length) why.push('not inside the limits: ' + real.map((e) => `${e.field} (${e.why})`).join('; '));

@@ -1,4 +1,5 @@
 import { flattenDue } from '../core/risk-book.js';
+import { nyClock } from '../core/clock.js';
 import { reconcile, deployedOf } from './reconcile.js';
 import { activeProtection, closeIntent, liveIntents, paperEntries, restoreProtection, syncIntents } from './orders.js';
 import { logEvent, readBotState, readSettings } from './state.js';
@@ -67,8 +68,10 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
     const working = new Map(orders.map((order) => [order.client_order_id, order]));
     let protective = true;
     for (const row of refreshed) {
+      const carry = row.side === 'short' && nyClock(row.opened || row.requested).date < session.date;
       const time = isTimed(row, session) || (session.closedForDay && row.style === 'day');
-      const why = time ? 'The position reached its session flatten time' : exitReasons.get(row.client_id);
+      if (carry) protective = false;
+      const why = carry ? 'A short carried past its entry session; covering immediately' : time ? 'The position reached its session flatten time' : exitReasons.get(row.client_id);
       const pending = working.get(row.client_id);
       // An unfilled entry works for 30 minutes from when it was PLACED. It counted from the signal bar until 2026-12-04:
       // a daily strategy's bar is the previous session's, so every daily limit entry was cancelled on the next minute
@@ -78,7 +81,15 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
       const stale = scheduledAt - (row.requested || row.bar_time) > works * MIN;
       if ((why || stale) && pending && ['working','held'].includes(row.status) &&
           Number(pending.qty) > Number(pending.filled_qty || 0) && pending.id) {
-        await broker.cancel(pending.id);
+        try { if (pending.status !== 'pending_cancel') await broker.cancel(pending.id); }
+        catch (error) {
+          if (row.side !== 'short') throw error;
+          protective = false;
+          await logEvent(db, { key: 'short-cancel-' + row.client_id + '-' + Math.floor(scheduledAt / (15 * MIN)),
+            ts: scheduledAt, kind: 'guard', symbol: row.symbol, side: row.side, strategy: row.strategy, version: row.version,
+            why: 'Could not cancel the remaining short entry: ' + error.message });
+        }
+        if (row.side === 'short' && why) { protective = false; continue; } // confirm the remainder is gone before covering
         if (!why && !(Number(pending.filled_qty) > 0)) {
           await logEvent(db, { key: 'unfilled-' + row.client_id, ts: scheduledAt, kind: 'skip', symbol: row.symbol, side: row.side,
             strategy: row.strategy, version: row.version, barTime: row.bar_time, fired: true,

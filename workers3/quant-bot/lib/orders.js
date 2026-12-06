@@ -19,7 +19,7 @@ function limitOrder(p, qty, id) {
     throw new Error('The limit entry and protective orders need valid prices at least one cent apart');
   }
   return { symbol: p.symbol, qty: String(qty), side: OPEN_ACTION[p.side], position_intent: OPEN_ACTION[p.side] + '_to_open',
-    type: 'limit', time_in_force: 'gtc', client_order_id: id, limit_price: p.price.toFixed(2),
+    type: 'limit', time_in_force: p.side === 'short' ? 'day' : 'gtc', client_order_id: id, limit_price: p.price.toFixed(2),
     order_class: p.target == null ? 'oto' : 'bracket', stop_loss: { stop_price: p.stop.toFixed(2) },
     ...(p.target == null ? {} : { take_profit: { limit_price: p.target.toFixed(2) } }) };
 }

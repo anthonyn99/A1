@@ -15,6 +15,9 @@ export const GATE = Object.freeze({ minTrades: 30, minPF: 1.2, maxDD: 0.15, minD
 export const DEFAULT_STOP = Object.freeze({ stop: 'atr', value: 1.5 }), DEFAULT_SWING_HOLD = 10;
 const EULER = 0.5772156649015329;
 
+/** The minimum execution costs for the historical Gate and the forward short replay. */
+export const shortCosts = (costs) => ({ slippageCents: Math.max(1, Number(costs?.slippageCents) || 0), fees: 'webull' });
+
 /* ── statistics ─────────────────────────────────────────────────────────── */
 /** The standard normal CDF (Abramowitz-Stegun 7.1.26 through erf; |error| < 1.5e-7). */
 export function normCdf(x) {
@@ -85,6 +88,13 @@ export function clampSpec(raw, L = LIMITS, ctx = {}) {
     if (!spec.timeframe || spec.timeframe === '1d') { edit('timeframe', spec.timeframe, '5m', 'a day trade needs intraday bars'); spec.timeframe = '5m'; }
   }
   if (spec.side === 'short' && L.shortsAllowed === false) return { spec, edits, refused: ['shorts are switched off'] };
+  if (spec.side === 'short') {
+    const costs = shortCosts(spec.costs);
+    if (costs.slippageCents !== spec.costs.slippageCents || costs.fees !== spec.costs.fees) {
+      edit('costs', spec.costs, costs, 'shorts must show an edge after fees and at least one cent of slippage per share each way');
+      spec.costs = costs;
+    }
+  }
   spec.exit = spec.exit && Array.isArray(spec.exit.any) ? spec.exit : { any: [] };
   if (!spec.exit.any.some(isStop)) { spec.exit.any.unshift({ ...DEFAULT_STOP }); edit('exit.stop', null, '1.5 ATR', 'every position has a stop resting at the broker'); }
   if (spec.horizon === 'swing' && !spec.exit.any.some(isTime)) { spec.exit.any.push({ bars: DEFAULT_SWING_HOLD }); edit('exit.time', null, `${DEFAULT_SWING_HOLD} bars`, 'a swing needs a longest hold'); }

@@ -109,15 +109,15 @@ export function size({ price, stop, conviction = null, style = 'day', side = 'lo
   return { shares, riskUsd: +(shares * dist).toFixed(2), notional: +(shares * price).toFixed(2), riskPct: +pct.toFixed(4), capped };
 }
 
-/** Is the day over for this position? Long day trades by 15:55, shorts by 15:50 (half days 12:55 / 12:50); a spec's
- *  earlier flattenBy wins. Swing and invest positions never flatten on time. */
-export function flattenDue(p, nyMinutes, { half = false, flattenBy = null } = {}) {
-  if (p.style !== 'day' && p.side !== 'short') return false;
+/** The New York minute by which a day trade must be flat. An earlier strategy cutoff wins. */
+export function flattenMinute(side, { half = false, flattenBy = null } = {}) {
   const table = half ? FLATTEN_HALF : FLATTEN;
-  let at = hhmm(p.side === 'short' ? table.short : table.long);
-  const own = hhmm(flattenBy);
-  if (own != null && own < at) at = own;
-  return nyMinutes >= at;
+  return Math.min(hhmm(side === 'short' ? table.short : table.long), hhmm(flattenBy) ?? Infinity);
+}
+
+/** Is it time to close this short or day trade? */
+export function flattenDue(p, nyMinutes, options) {
+  return (p.style === 'day' || p.side === 'short') && nyMinutes >= flattenMinute(p.side, options);
 }
 
 /** The loss guards → { state: 'ok' | 'pause' | 'halt', why }. Halt wins: no new entries until Tony resumes. */

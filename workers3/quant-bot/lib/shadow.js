@@ -11,6 +11,9 @@
 //   POST /shadow/days  { id, version, days: [{ day, trades: [...], holding: [...], pnl, equity }], open: [...], asOf, live }
 //   GET  /shadow       every shadow record (shadow stage first, then the twins): summary, open positions, last 90 days
 import { json } from './lab.js';
+import { nyClock, nyMidnight } from '../core/clock.js';
+import { nyseHalfDays } from '../core/holidays.js';
+import { flattenMinute } from '../core/risk-book.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/, ID = /^[a-z0-9][a-z0-9-]{2,39}$/;
 const MAX_DAYS = 400, MAX_LIST = 400;
@@ -44,6 +47,13 @@ export function checkOpen(list) {
   return out;
 }
 
+function shortBounds(day, flattenBy, halfDays) {
+  const year = Number(day.slice(0, 4));
+  if (!halfDays.has(year)) halfDays.set(year, nyseHalfDays(year));
+  const midnight = nyMidnight(day);
+  return [midnight + 570 * 60_000, midnight + flattenMinute('short', { half: halfDays.get(year).has(day), flattenBy }) * 60_000];
+}
+
 export async function postShadowDays(env, b, at = Date.now()) {
   if (!b || !ID.test(String(b.id || '')) || !Number.isInteger(b.version) || !Array.isArray(b.days) || b.days.length > MAX_DAYS) return bad(`id, version and up to ${MAX_DAYS} days are needed`);
   const row = await env.DB.prepare('SELECT stage, spec FROM strategies WHERE id = ? AND version = ?').bind(b.id, b.version).first();
@@ -54,17 +64,34 @@ export async function postShadowDays(env, b, at = Date.now()) {
   const open = checkOpen(b.open);
   if (typeof open === 'string') return bad(open);
   const asOf = Number.isFinite(b.asOf) ? b.asOf : at;
+  const spec = JSON.parse(row.spec);
+  let verified = 0;
+  if (spec.side === 'short') {
+    const halfDays = new Map();
+    for (const d of days) {
+      const [start, cutoff] = shortBounds(d.day, spec.flattenBy, halfDays);
+      if (d.trades.some((t) => t.side !== 'short' || !Number.isFinite(t.entryT) || !Number.isFinite(t.exitT) ||
+        t.entryT < start || t.exitT < t.entryT || t.exitT > Math.min(cutoff, asOf) || t.reason === 'end' || t.reason === 'unpriced')) {
+        return bad('short shadow trades need a verified entry and cover in the same session by the cutoff');
+      }
+    }
+    const [start, cutoff] = shortBounds(nyClock(asOf).date, spec.flattenBy, halfDays);
+    if (open.some((p) => p.side !== 'short' || !Number.isFinite(p.entryT) || !Number.isFinite(p.markT) ||
+      p.entryT < start || p.markT < p.entryT || p.markT > asOf || asOf >= cutoff)) return bad('open shadow shorts must be in the current session before the cutoff');
+    verified = b.intradayVerified === true ? 1 : 0;
+  }
   // The whole record is re-sent each time (deterministic from the bars): replace it, so a revised bar revises the day.
-  const stmts = [env.DB.prepare('DELETE FROM shadow_days WHERE id = ? AND version = ?').bind(b.id, b.version)];
+  const fresh = 'NOT EXISTS (SELECT 1 FROM shadow_open WHERE id = ? AND version = ? AND at > ?)';
+  const stmts = [env.DB.prepare('DELETE FROM shadow_days WHERE id = ? AND version = ? AND ' + fresh).bind(b.id, b.version, b.id, b.version, asOf)];
   for (const d of days) {
-    stmts.push(env.DB.prepare('INSERT INTO shadow_days (id, version, day, at, trades, wins, pnl, equity, body) VALUES (?,?,?,?,?,?,?,?,?)')
-      .bind(b.id, b.version, d.day, at, d.trades.length, d.wins, d.pnl, d.equity, JSON.stringify({ trades: d.trades, holding: d.holding })));
+    stmts.push(env.DB.prepare('INSERT INTO shadow_days (id, version, day, at, trades, wins, pnl, equity, body) SELECT ?,?,?,?,?,?,?,?,? WHERE ' + fresh)
+      .bind(b.id, b.version, d.day, at, d.trades.length, d.wins, d.pnl, d.equity, JSON.stringify({ trades: d.trades, holding: d.holding }), b.id, b.version, asOf));
   }
   const t = totalsOf(days);
-  stmts.push(env.DB.prepare('INSERT INTO shadow_open (id, version, at, live, body, days, trades, wins, gross_win, gross_loss, pnl) VALUES (?,?,?,?,?,?,?,?,?,?,?) ' +
+  stmts.push(env.DB.prepare('INSERT INTO shadow_open (id, version, at, live, body, days, trades, wins, gross_win, gross_loss, pnl, intraday_verified) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ' +
     'ON CONFLICT(id, version) DO UPDATE SET at = excluded.at, live = excluded.live, body = excluded.body, days = excluded.days, trades = excluded.trades, wins = excluded.wins, ' +
-    'gross_win = excluded.gross_win, gross_loss = excluded.gross_loss, pnl = excluded.pnl')
-    .bind(b.id, b.version, asOf, b.live ? 1 : 0, JSON.stringify(open), t.days, t.trades, t.wins, t.grossWin, t.grossLoss, t.pnl));
+    'gross_win = excluded.gross_win, gross_loss = excluded.gross_loss, pnl = excluded.pnl, intraday_verified = excluded.intraday_verified WHERE excluded.at >= shadow_open.at')
+    .bind(b.id, b.version, asOf, b.live ? 1 : 0, JSON.stringify(open), t.days, t.trades, t.wins, t.grossWin, t.grossLoss, t.pnl, verified));
   await env.DB.batch(stmts);
   return json({ ok: true, id: b.id, version: b.version, days: days.length, open: open.length });
 }
