@@ -3,17 +3,26 @@
 // 2026-12-03 (Tony: no shadow testing, far faster strategy testing): the shadow stage and its match rule are gone; more
 // strategies run at once (maxLive 10, up to 12), trials are judged sooner, and a trial with no measured edge after
 // `bumpAfter` sessions makes room for a waiting strategy with a better backtest.
+// 2026-12-05 evening (Tony: "ensure the failure threshold for each strat makes sense. Be reasonable"): the old rules judged
+// a trial on 5 trades in 3 sessions and asked every strategy for a 50% win rate, which retires a sound 3 R strategy that
+// wins 35% of the time and keeps nothing that has not had luck. Now a trial is judged on 20 trades (or 10 sessions and
+// 10 trades) by its profit factor and its average R, the win rate floor is a sanity floor (30%), and the early stop
+// needs evidence: the win rate's 90% upper bound under the strategy's OWN backtest win rate less 10 points (and under
+// 40%), or the average R's 90% upper bound below zero, after 15 trades. A kept strategy that stops working (its last
+// `recentN` trades average under `recentMinR`) is stopped too. A stopped strategy is inactive, never deleted: Tony
+// reactivates it for a fresh trial (lib/lifecycle.js postStage 'reactivate'), and the PC re-tests inactive ones weekly.
 export const LIFE_DEFAULTS = Object.freeze({
-  maxLive: 10, trialMaxSessions: 10, bumpAfter: 3,
-  keep: Object.freeze({ minTrades: 10, minSessions: 3, minWinRate: 50, minPF: 1.1 }),
-  kill: Object.freeze({ wilsonUpper: 40, minTrades: 10, sleeveDD: 8, driftBand: 25, driftMinSignals: 10 }),
+  maxLive: 12, trialMaxSessions: 25, bumpAfter: 8,
+  keep: Object.freeze({ minTrades: 20, minSessions: 10, minWinRate: 30, minPF: 1.15, minExpectancyR: 0.05 }),
+  kill: Object.freeze({ wilsonUpper: 40, minTrades: 15, sleeveDD: 10, driftBand: 35, driftMinSignals: 15, recentN: 20, recentMinR: -0.1 }),
 });
 // [min, max, whole number?] for each setting Tony may change (N6's Control).
 export const LIFE_RANGES = {
   maxLive: [1, 12, true], trialMaxSessions: [3, 60, true], bumpAfter: [1, 20, true],
   'keep.minTrades': [5, 100, true], 'keep.minSessions': [1, 30, true], 'keep.minWinRate': [0, 100, false], 'keep.minPF': [0.5, 5, false],
+  'keep.minExpectancyR': [-1, 2, false],
   'kill.wilsonUpper': [0, 100, false], 'kill.minTrades': [5, 100, true], 'kill.sleeveDD': [1, 50, false],
-  'kill.driftBand': [5, 100, false], 'kill.driftMinSignals': [3, 100, true],
+  'kill.driftBand': [5, 100, false], 'kill.driftMinSignals': [3, 100, true], 'kill.recentN': [10, 100, true], 'kill.recentMinR': [-2, 1, false],
 };
 /** Settings the shadow stage had: dropped on read and ignored in a patch (an old page may still send them). */
 const RETIRED = ['shadowSessions', 'matchMin'];

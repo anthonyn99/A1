@@ -49,7 +49,7 @@ export function summaryOf(days, start = 5000) {
     for (const t of d.list || []) { if (t.pnl > 0) gw += t.pnl; else gl -= t.pnl; }
     const eq = start + pnl; peak = Math.max(peak, eq); dd = Math.max(dd, peak - eq);
   }
-  return { days: days.length, upDays: up, trades, wins, winRate: trades ? wins / trades : null, pf: gl > 0 ? r2(gw / gl) : gw > 0 ? null : null,
+  return { days: days.length, upDays: up, trades, wins, winRate: trades ? wins / trades : null, pf: gl > 0 ? r2(gw / gl) : null,
     pnl: r2(pnl), ret: Math.round(pnl / start * 1e4) / 1e4, drawdown: r2(dd), first: days[0]?.day || null, last: days.at(-1)?.day || null };
 }
 
