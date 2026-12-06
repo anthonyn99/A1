@@ -196,7 +196,7 @@ test('review: keep, stop, the evidence-based stops, conviction logged, once a da
   for (let i = 0; i < 4; i++) addTrade(conn, 'deepdd', i, -45);                    // -$180 > 10% of the $1,500 day sleeve
   assert.equal(await review(env, ny(FRI, '12:59')), null);   // before the half day's close + 5
   const out = await review(env, ny(FRI, '13:06'));
-  assert.equal(out.strategies.length, 5);
+  assert.equal(out.strategies.filter((x) => !x.id.startsWith('scanner-')).length, 5);   // + the 4 Scanner lanes, judged the same way
   assert.equal(stageOf(conn, 'keeper'), 'active');
   assert.equal(stageOf(conn, 'loser'), 'retired');
   assert.equal(stageOf(conn, 'coldhand'), 'killed');
