@@ -86,6 +86,20 @@
       "origin": "a1"
     },
     {
+      "id": "mylist-pricewatch-leftovers",
+      "store": "localStorage",
+      "program": "index",
+      "category": "unused",
+      "capDays": 0,
+      "exact": [
+        "ml_pw_sort"
+      ],
+      "prefix": [],
+      "owner": "mylist.html Price Watch tab (removed 2026-12-06)",
+      "reason": "The Price Watch tab's saved sort order. The tab, its extension and its worker routes are gone, so nothing reads this key. MyList shares index's origin, so index's sweep clears it.",
+      "delete": false
+    },
+    {
       "id": "myjournal-docs-doc",
       "store": "firestore",
       "program": "index",
