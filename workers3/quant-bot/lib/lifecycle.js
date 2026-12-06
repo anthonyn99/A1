@@ -484,7 +484,7 @@ export async function getLifecycle({ DB }) {
     if (!pick.has(r.id) || rank(r) > rank(pick.get(r.id))) pick.set(r.id, r);
     if (!newest.has(r.id) || r.version > newest.get(r.id).version) newest.set(r.id, r);
   }
-  const totals = await shadowTotals(DB), life = lifeSettings((await readSettings(DB)).settings.lifecycle), limits = (await readSettings(DB)).settings.limits;
+  const { settings } = await readSettings(DB), totals = await shadowTotals(DB), life = lifeSettings(settings.lifecycle), limits = settings.limits;
   const strategies = [...pick.values()].slice(0, 300).map((r) => {
     const nx = newest.get(r.id);
     const spec = followWatchlist(JSON.parse(r.spec), wl && wl.symbols), report = r.report ? JSON.parse(r.report) : null, n = r.trades || 0;
