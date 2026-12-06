@@ -24,16 +24,16 @@ ALTER TABLE strategy_life ADD COLUMN trial_from INTEGER;
 -- Their spec is not a rule spec (source 'scanner'): the Scanner decides the entry, the stop and target 1.
 INSERT OR IGNORE INTO strategies (id, version, hash, name, stage, spec, gate, edits, report, run_id, created, updated) VALUES
  ('scanner-go-day', 1, 'scanner-go-day-1', 'Scanner GO, day trades', 'paper',
-  '{"v":2,"id":"scanner-go-day","version":1,"name":"Scanner GO, day trades","source":"scanner","scanner":{"verdicts":["GO"],"horizon":"day"},"horizon":"day","timeframe":"5m","side":"long","universe":{"symbols":[]},"entry":{},"exit":{"any":[{"stop":"setup"},{"target":"r","value":1}]},"sizing":{"kind":"conviction","min":0.25,"max":0.75},"maxPositions":3,"thesis":"The Scanner''s GO day setups, entered at its entry price with its stop and target 1, flat by the close."}',
-  '{"pass":true,"reasons":[],"scanner":true}', '[]', NULL, NULL, 1765000000000, 1765000000000),
+  '{"v":2,"id":"scanner-go-day","version":1,"name":"Scanner GO, day trades","source":"scanner","scanner":{"verdicts":["GO"],"horizon":"day"},"horizon":"day","timeframe":"5m","side":"both","universe":{"symbols":[]},"entry":{},"exit":{"any":[{"stop":"setup"},{"target":"r","value":1}]},"sizing":{"kind":"conviction","min":0.25,"max":0.75},"maxPositions":3,"thesis":"The Scanner''s GO day setups, entered at its entry price with its stop and target 1, flat by the close."}',
+  '{"pass":true,"reasons":[],"scanner":true}', '[]', NULL, NULL, 1796428800000, 1796428800000),
  ('scanner-watch-day', 1, 'scanner-watch-day-1', 'Scanner WATCH, day trades', 'paper',
-  '{"v":2,"id":"scanner-watch-day","version":1,"name":"Scanner WATCH, day trades","source":"scanner","scanner":{"verdicts":["WATCH"],"horizon":"day"},"horizon":"day","timeframe":"5m","side":"long","universe":{"symbols":[]},"entry":{},"exit":{"any":[{"stop":"setup"},{"target":"r","value":1}]},"sizing":{"kind":"conviction","min":0.25,"max":0.75},"maxPositions":3,"thesis":"The Scanner''s WATCH day setups, entered at its entry price with its stop and target 1, flat by the close."}',
-  '{"pass":true,"reasons":[],"scanner":true}', '[]', NULL, NULL, 1765000000000, 1765000000000),
+  '{"v":2,"id":"scanner-watch-day","version":1,"name":"Scanner WATCH, day trades","source":"scanner","scanner":{"verdicts":["WATCH"],"horizon":"day"},"horizon":"day","timeframe":"5m","side":"both","universe":{"symbols":[]},"entry":{},"exit":{"any":[{"stop":"setup"},{"target":"r","value":1}]},"sizing":{"kind":"conviction","min":0.25,"max":0.75},"maxPositions":3,"thesis":"The Scanner''s WATCH day setups, entered at its entry price with its stop and target 1, flat by the close."}',
+  '{"pass":true,"reasons":[],"scanner":true}', '[]', NULL, NULL, 1796428800000, 1796428800000),
  ('scanner-go-swing', 1, 'scanner-go-swing-1', 'Scanner GO, swing trades', 'paper',
   '{"v":2,"id":"scanner-go-swing","version":1,"name":"Scanner GO, swing trades","source":"scanner","scanner":{"verdicts":["GO"],"horizon":"swing"},"horizon":"swing","timeframe":"1d","side":"long","universe":{"symbols":[]},"entry":{},"exit":{"any":[{"stop":"setup"},{"target":"r","value":1},{"bars":10}]},"sizing":{"kind":"conviction","min":0.25,"max":0.75},"maxPositions":3,"thesis":"The Scanner''s GO swing setups (longs), entered at its entry price with its stop and target 1, out by its expiry."}',
-  '{"pass":true,"reasons":[],"scanner":true}', '[]', NULL, NULL, 1765000000000, 1765000000000),
+  '{"pass":true,"reasons":[],"scanner":true}', '[]', NULL, NULL, 1796428800000, 1796428800000),
  ('scanner-watch-swing', 1, 'scanner-watch-swing-1', 'Scanner WATCH, swing trades', 'paper',
   '{"v":2,"id":"scanner-watch-swing","version":1,"name":"Scanner WATCH, swing trades","source":"scanner","scanner":{"verdicts":["WATCH"],"horizon":"swing"},"horizon":"swing","timeframe":"1d","side":"long","universe":{"symbols":[]},"entry":{},"exit":{"any":[{"stop":"setup"},{"target":"r","value":1},{"bars":10}]},"sizing":{"kind":"conviction","min":0.25,"max":0.75},"maxPositions":3,"thesis":"The Scanner''s WATCH swing setups (longs), entered at its entry price with its stop and target 1, out by its expiry."}',
-  '{"pass":true,"reasons":[],"scanner":true}', '[]', NULL, NULL, 1765000000000, 1765000000000);
+  '{"pass":true,"reasons":[],"scanner":true}', '[]', NULL, NULL, 1796428800000, 1796428800000);
 INSERT OR IGNORE INTO strategy_life (id, version, stage, since, trial_from, updated)
- SELECT id, version, 'paper', 1765000000000, 1765000000000, 1765000000000 FROM strategies WHERE id LIKE 'scanner-%' AND version = 1;
+ SELECT id, version, 'paper', 1796428800000, 1796428800000, 1796428800000 FROM strategies WHERE id LIKE 'scanner-%' AND version = 1;
