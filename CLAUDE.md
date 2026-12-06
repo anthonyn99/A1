@@ -1,5 +1,18 @@
 # A1
 
+**The rulebook comes first:** [Rules/rulebook.md](Rules/rulebook.md), Tony's
+plain-language rules for A1 and A1-Priv. He edits it by hand; it is loaded
+here in full and wins over any older doc:
+
+@Rules/rulebook.md
+
+- **Skills** ("reinstall all skills", a new skill, a new PC): every Claude
+  skill, plugin and plugin fix lives in A1-Priv `Skills/`
+  (`C:\Users\antho\Desktop\A1-Priv\Skills\README.txt`). "Reinstall all
+  skills" = run `node C:\Users\antho\Desktop\A1-Priv\Skills\install.mjs`
+  and report what it did. A user-level SessionStart hook runs its
+  `collect.mjs` every session, so a newly installed skill reaches GitHub by
+  itself; a new project skill goes in that repo's `.claude/skills/`.
 - **Where every file goes** (any new program, file or folder, here or in
   A1-Priv): follow [docs/layout.md](docs/layout.md). Every program's page sits
   at the top (A1's root, A1-Priv's root, V1's top for Veda's programs);
