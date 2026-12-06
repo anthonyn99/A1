@@ -18,7 +18,7 @@
 // stopped (killed or retired) strategy is "inactive" and Tony can reactivate it for a fresh trial (trial_from).
 import { nyClock, nyMidnight } from '../core/clock.js';
 import { isTradingDay, nyseHalfDays } from '../core/holidays.js';
-import { BOT_MAX_SYMBOLS, checkStrategy, rulesOf } from '../core/strategy.js';
+import { BOT_MAX_SYMBOLS, checkStrategy, describe, rulesOf } from '../core/strategy.js';
 import { json } from './lab.js';
 import { logEvent, readSettings } from './state.js';
 import { lifeSettings } from './life-rules.js';
@@ -120,6 +120,7 @@ function moveStatements(db, row, stage, why, at, life = {}) {
       .bind(['stage', row.id, row.version, stage, at].join('-'), at, day, row.id, row.version, why),
   ];
 }
+const safeDescribe = (spec) => { try { return describe(spec); } catch { return null; } };
 const lifeOf = (row) => Object.fromEntries(['prior_stage', 'shadow_day', 'shadow_fails', 'paper_days', 'last_day', 'conviction', 'trial_from'].filter((k) => row[k] != null).map((k) => [k, row[k]]));
 
 async function move(db, row, stage, why, at, life) {
@@ -277,7 +278,7 @@ export async function review(env, at, { force = false } = {}) {
     let verdict = killed ? { stage: 'killed', why: killed } : null;
     if (!verdict && row.stage === 'paper') verdict = trialVerdict(st, paperDays, life);
     if (verdict) await move(db, cur, verdict.stage, verdict.why, at);
-    out.push({ id: row.id, version: row.version, stage: verdict ? verdict.stage : row.stage, ...st, pf: st.pf === Infinity ? null : st.pf, paperDays, conviction: conv.conviction, why: verdict?.why || null });
+    out.push({ id: row.id, version: row.version, stage: verdict ? verdict.stage : row.stage, ...(({ rs, sdR, ...x }) => x)(st), pf: st.pf === Infinity ? null : st.pf, paperDays, conviction: conv.conviction, why: verdict?.why || null });
   }
   const body = { day, strategies: out };
   await db.prepare('INSERT OR IGNORE INTO bot_reviews (day, at, body) VALUES (?, ?, ?)').bind(day, at, JSON.stringify(body)).run();
@@ -352,21 +353,30 @@ export async function postReplay(env, body, at = Date.now()) {
   return json({ ok: true, day: body.day, results: out });
 }
 
-const WHO = { tony: ['paused', 'resume', 'retired', 'killed'], claude: ['retired'], neo: ['paused'] };
-/** Tony, Claude or Neo moves one strategy by hand (n4-05.md "Rules"). */
+const WHO = { tony: ['paused', 'resume', 'retired', 'killed', 'reactivate'], claude: ['retired'], neo: ['paused'], cortex: ['reactivate'] };
+/** Where a reactivated strategy goes: a Scanner lane straight to a paper trial, a rule strategy the bot can trade back to
+ *  the waiting list (admit gives it a slot and a fresh trial), one only shadow can run (a close entry) back to shadow. */
+export function reactivateTo(spec) {
+  if (isLane(spec)) return 'paper';
+  if (checkStrategy(spec, { bot: true }).ok) return 'gated';
+  return checkStrategy(spec, { bot: true, shadow: true }).ok ? 'shadow' : null;
+}
+/** Tony, Claude or Neo moves one strategy by hand (n4-05.md "Rules"); the PC's weekly re-test reactivates (author cortex). */
 export async function postStage(env, body, at = Date.now()) {
   const db = env.DB;
   const allowed = WHO[body?.author];
-  if (!allowed || !ID.test(String(body.id || '')) || typeof body.why !== 'string' || !body.why.trim()) return bad('id, stage, why and author (tony, claude or neo) are needed');
+  if (!allowed || !ID.test(String(body.id || '')) || typeof body.why !== 'string' || !body.why.trim()) return bad('id, stage, why and author (tony, claude, neo or cortex) are needed');
   if (!allowed.includes(body.stage)) return bad(`${body.author} may only ${allowed.join(' or ')} a strategy`, 403);
   const version = body.version == null ? null : Number(body.version);
   if (version != null && !Number.isInteger(version)) return bad('version must be a whole number');
+  if (body.stage === 'reactivate') return reactivate(db, body, version, at);
   // Without a version: the running (or paused) version first, a waiting gated one only when nothing runs.
   const rank = (r) => (HOLDS_SLOT.includes(r.stage) ? 1e6 : 0) + r.version;
-  const rows = (await rowsOf(db)).filter((r) => r.id === body.id && (version == null || r.version === version) && HOLDS_SLOT.concat('gated').includes(r.stage));
+  const rows = (await rowsOf(db)).filter((r) => r.id === body.id && (version == null || r.version === version) && HOLDS_SLOT.concat('gated', 'shadow').includes(r.stage));
   const row = rows.sort((a, b) => rank(b) - rank(a))[0];
-  if (!row) return bad('no running or waiting strategy ' + body.id, 404);
-  const who = { tony: 'Tony', claude: 'Claude', neo: 'Neo Quant' }[body.author], why = `${who}: ${body.why.trim().slice(0, 300)}`;
+  if (!row) return bad('no running, shadow or waiting strategy ' + body.id, 404);
+  if (row.stage === 'shadow' && !['retired', 'killed'].includes(body.stage)) return bad('a shadow strategy can only be stopped (retire it)', 409);
+  const who = WHO_NAME[body.author], why = `${who}: ${body.why.trim().slice(0, 300)}`;
   let ok;
   if (body.stage === 'resume') {
     if (row.stage !== 'paused') return bad('only a paused strategy resumes', 409);
@@ -380,10 +390,34 @@ export async function postStage(env, body, at = Date.now()) {
   return ok ? json({ ok: true, id: row.id, version: row.version, stage: body.stage === 'resume' ? row.prior_stage || 'paper' : body.stage }) : bad('the strategy changed, reload and retry', 409);
 }
 
+const WHO_NAME = { tony: 'Tony', claude: 'Claude', neo: 'Neo Quant', cortex: 'Neo Cortex' };
+
+/** An inactive (killed or retired) strategy back for a fresh trial: its newest version, unless a newer one already runs or
+ *  waits. Its trial record starts again (trades before trial_from no longer count; drift counters and conviction reset). */
+async function reactivate(db, body, version, at) {
+  const { results } = await db.prepare("SELECT s.id, s.version, s.stage, s.spec, s.report, s.updated, l.paper_days, l.conviction FROM strategies s " +
+    "LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version WHERE s.id = ? ORDER BY s.version DESC").bind(body.id).all();
+  if (!results.length) return bad('no strategy ' + body.id, 404);
+  const live = results.find((r) => !INACTIVE.includes(r.stage));
+  if (live) return bad(`${body.id} version ${live.version} is ${live.stage}: only an inactive strategy is reactivated`, 409);
+  const row = version == null ? results[0] : results.find((r) => r.version === version);
+  if (!row) return bad(`no version ${version} of ${body.id}`, 404);
+  const spec = JSON.parse(row.spec), to = reactivateTo(spec);
+  if (!to) return bad(`${body.id} no longer passes the strategy checks: it cannot run again as written`, 409);
+  const why = `Reactivated (${WHO_NAME[body.author]}: ${body.why.trim().slice(0, 300)}): ` + (to === 'gated' ? 'waiting for a paper slot, then a fresh trial' : to === 'paper' ? 'a fresh paper trial starts now' : 'back in shadow');
+  const r = { ...row, spec };
+  const ok = await move(db, r, to, why, at, { prior_stage: null, paper_days: 0, last_day: null, conviction: 0, trial_from: to === 'paper' ? at : null });
+  if (!ok) return bad('the strategy changed, reload and retry', 409);
+  await db.prepare('UPDATE strategy_life SET signals = 0, matched = 0, trades = 0, wins = 0, gross_win = 0, gross_loss = 0, sum_r = 0, r_trades = 0, pnl = 0, peak = 0, updated = ? WHERE id = ? AND version = ?')
+    .bind(at, row.id, row.version).run();
+  if (to === 'shadow') await db.prepare('DELETE FROM shadow_days WHERE id = ? AND version = ?').bind(row.id, row.version).run();
+  return json({ ok: true, id: row.id, version: row.version, stage: to });
+}
+
 /** Every strategy's life, the per-setup conviction table and the last review. */
 export async function getLifecycle({ DB }) {
   const { results } = await DB.prepare(
-    "SELECT s.id, s.version, s.name, s.stage, s.spec, s.report, s.updated, l.since, l.shadow_day, l.shadow_fails, l.paper_days, l.trades, l.wins, l.gross_win, l.gross_loss, " +
+    "SELECT s.id, s.version, s.name, s.stage, s.spec, s.report, s.updated, l.since, l.trial_from, l.shadow_day, l.shadow_fails, l.paper_days, l.trades, l.wins, l.gross_win, l.gross_loss, " +
     "l.sum_r, l.r_trades, l.pnl, l.peak, l.signals, l.matched, l.conviction, l.why FROM strategies s " +
     "LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version ORDER BY s.updated DESC LIMIT 300").all();
   const wl = await readWatchlist(DB);
@@ -402,6 +436,8 @@ export async function getLifecycle({ DB }) {
       pf: r.gross_loss > 0 ? r.gross_win / r.gross_loss : null, pnl: r.pnl || 0, expectancyR: r.r_trades ? r.sum_r / r.r_trades : null,
       backtest: report && { trades: report.trades, winRate: report.winRate, pf: report.profitFactor, expectancyR: report.expectancyR },
       replay: { signals: r.signals || 0, matched: r.matched || 0 }, conviction: r.conviction || 0, why: r.why || null,
+      source: spec.source || (spec.sources && spec.sources.length ? 'content' : 'strategist'), inactive: INACTIVE.includes(r.stage), trialFrom: r.trial_from || null,
+      thesis: spec.thesis || null, describe: isLane(spec) ? spec.thesis || null : safeDescribe(spec), canReactivate: INACTIVE.includes(r.stage) && !!reactivateTo(spec) && !results.some((x) => x.id === r.id && x.version > r.version && !INACTIVE.includes(x.stage)),
       setups: [...new Set(rulesOf(spec).map((x) => x.setup).filter(Boolean))],
       next: nx.version > r.version ? { version: nx.version, stage: nx.stage } : null };
   });
