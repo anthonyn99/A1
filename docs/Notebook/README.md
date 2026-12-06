@@ -154,7 +154,8 @@ editor, not Journal Entries. Veda's side has no switch and looks the same as bef
   text was already chosen. Reopening a Page restores a live caret at its last
   line and feeds that line above the rod.
 - **The look:** the ribbon and rulers hide. The page is muted warm paper with a
-  wide cream-yellow lamp beam with a soft gold tint, shining upward from the carriage and fading in a curved arc.
+  lamp light that starts near white at the carriage, warms to cream yellow as it rises,
+  and fades in a curved arc.
   A dark rod sits low across it (the paper bail). The line being typed sits just above the rod
   and the paper feeds up as lines are added. A T type bar rests just below the
   text, springs upward on each keystroke, and connects to a tan carriage
