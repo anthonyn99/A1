@@ -1,20 +1,23 @@
 // Neo Cortex N5 (A1-Priv docs/TradeHub/quant/n4-05.md): each strategy's life and the learning loop.
-//   gated → paper (trial) → active, or killed / retired; paused holds a slot. No shadow stage since 2026-12-03 (Tony:
-//   "get rid of shadow testing entirely"): the Neo Gate's backtest is the test, the paper trial is the proof.
+//   new → shadow → paper (trial) → active, or killed / retired; paused holds a slot. (2026-12-03 to 12-05 there was no
+//   shadow stage; see 2026-12-05 below.)
 //
 //   admit(env, at)                     cron from 09:00 New York to 15 minutes before the close, every 5 minutes: gated →
-//                                      paper while slots are free; when full, a waiting strategy with a better backtest
-//                                      takes the slot of a trial with no measured edge after `bumpAfter` sessions; a
-//                                      newer version replaces the older one
+//                                      shadow; shadow → paper when its shadow record earns it and a slot is free; when
+//                                      full, it takes the slot of a trial with no measured edge after `bumpAfter`
+//                                      sessions; a newer version replaces the older one when it is promoted
 //   liveStrategies(db)                 what the bot evaluates: paper, active (with each one's conviction)
-//   review(env, at)                    cron once after the close: paper record → keep / retire / kill, conviction
+//   review(env, at)                    cron once after the close: paper record → keep / retire / kill, conviction;
+//                                      shadow record → stopped on evidence
 //   POST /lifecycle/replay             the PC's decision check (tools/strat/replay.mjs): live vs backtest drift kill
 //   GET  /lifecycle/fires?day          the bars where the live bot fired, for that check
 //   GET  /lifecycle                    every strategy's row, the per-setup conviction table, the last review
 //   POST /strategies/stage             pause, resume, retire, kill, reactivate (Tony any; Claude retire; Neo pause;
 //                                      the PC's weekly re-test, author cortex, reactivate)
-// 2026-12-05 evening: shadow is a stage again, but only for what the bot does not trade (lib/shadow.js; no slot, never
-// promoted by itself); the Scanner lanes (lib/scanner.js, spec source 'scanner') trade on paper without a slot; a
+// 2026-12-05 evening: shadow is a stage again (lib/shadow.js); the same night (Tony: "ensure all new strats are tried on
+// shadow first before moving to paper ... test anything and everything in shadow, it's Neo Cortex's playground") the
+// pipeline is new → shadow (uncapped, no orders, no slot; even a spec that failed the Neo Gate) → paper (held to Tony's risk
+// limits as if live) when its own shadow record earns it (shadowVerdict) → active, or stopped. The Scanner lanes (lib/scanner.js, spec source 'scanner') trade on paper without a slot; a
 // stopped (killed or retired) strategy is "inactive" and Tony can reactivate it for a fresh trial (trial_from).
 import { nyClock, nyMidnight } from '../core/clock.js';
 import { isTradingDay, nyseHalfDays } from '../core/holidays.js';
@@ -400,11 +403,10 @@ export async function postReplay(env, body, at = Date.now()) {
 }
 
 const WHO = { tony: ['paused', 'resume', 'retired', 'killed', 'reactivate'], claude: ['retired'], neo: ['paused'], cortex: ['reactivate'] };
-/** Where a reactivated strategy goes: a Scanner lane straight to a paper trial, a rule strategy the bot can trade back to
- *  the waiting list (admit gives it a slot and a fresh trial), one only shadow can run (a close entry) back to shadow. */
+/** Where a reactivated strategy goes: a Scanner lane straight to a paper trial; every rule strategy back to shadow first
+ *  (2026-12-05 night: shadow first, paper when its shadow record earns it). */
 export function reactivateTo(spec) {
   if (isLane(spec)) return 'paper';
-  if (checkStrategy(spec, { bot: true }).ok) return 'gated';
   return checkStrategy(spec, { bot: true, shadow: true }).ok ? 'shadow' : null;
 }
 /** Tony, Claude or Neo moves one strategy by hand (n4-05.md "Rules"); the PC's weekly re-test reactivates (author cortex). */
@@ -450,7 +452,7 @@ async function reactivate(db, body, version, at) {
   if (!row) return bad(`no version ${version} of ${body.id}`, 404);
   const spec = JSON.parse(row.spec), to = reactivateTo(spec);
   if (!to) return bad(`${body.id} no longer passes the strategy checks: it cannot run again as written`, 409);
-  const why = `Reactivated (${WHO_NAME[body.author]}: ${body.why.trim().slice(0, 300)}): ` + (to === 'gated' ? 'waiting for a paper slot, then a fresh trial' : to === 'paper' ? 'a fresh paper trial starts now' : 'back in shadow');
+  const why = `Reactivated (${WHO_NAME[body.author]}: ${body.why.trim().slice(0, 300)}): ` + (to === 'paper' ? 'a fresh paper trial starts now' : 'back in shadow first, then paper when its shadow record earns it');
   const r = { ...row, spec };
   const ok = await move(db, r, to, why, at, { prior_stage: null, paper_days: 0, last_day: null, conviction: 0, trial_from: to === 'paper' ? at : null });
   if (!ok) return bad('the strategy changed, reload and retry', 409);
@@ -459,6 +461,13 @@ async function reactivate(db, body, version, at) {
   // A fresh trial or shadow starts a fresh shadow record (the twin of a trial included).
   await db.batch([db.prepare('DELETE FROM shadow_days WHERE id = ? AND version = ?').bind(row.id, row.version), db.prepare('DELETE FROM shadow_open WHERE id = ? AND version = ?').bind(row.id, row.version)]);
   return json({ ok: true, id: row.id, version: row.version, stage: to });
+}
+
+/** A shadow strategy's progress toward paper, for the tab: its record, what it needs, and whether the bot can trade it. */
+export function shadowView(spec, total, life, limits) {
+  const st = shadowStats(total), v = shadowVerdict(st, life), block = paperBlock(spec, limits);
+  return { days: st.days, trades: st.trades, winRate: st.winRate, pf: st.pf === Infinity ? null : st.pf, pnl: Math.round(st.pnl * 100) / 100,
+    ready: v.promote && !block, need: v.need, paperBlock: block };
 }
 
 /** Every strategy's life, the per-setup conviction table and the last review. */
@@ -475,7 +484,8 @@ export async function getLifecycle({ DB }) {
     if (!pick.has(r.id) || rank(r) > rank(pick.get(r.id))) pick.set(r.id, r);
     if (!newest.has(r.id) || r.version > newest.get(r.id).version) newest.set(r.id, r);
   }
-  const strategies = [...pick.values()].slice(0, 100).map((r) => {
+  const totals = await shadowTotals(DB), life = lifeSettings((await readSettings(DB)).settings.lifecycle), limits = (await readSettings(DB)).settings.limits;
+  const strategies = [...pick.values()].slice(0, 300).map((r) => {
     const nx = newest.get(r.id);
     const spec = followWatchlist(JSON.parse(r.spec), wl && wl.symbols), report = r.report ? JSON.parse(r.report) : null, n = r.trades || 0;
     return { id: r.id, version: r.version, name: r.name, stage: r.stage, style: spec.horizon, side: spec.side, timeframe: spec.timeframe, symbols: spec.universe?.symbols || [],
@@ -486,6 +496,7 @@ export async function getLifecycle({ DB }) {
       source: spec.source || (spec.sources && spec.sources.length ? 'content' : 'strategist'), inactive: INACTIVE.includes(r.stage), trialFrom: r.trial_from || null,
       thesis: spec.thesis || null, describe: isLane(spec) ? spec.thesis || null : safeDescribe(spec), canReactivate: INACTIVE.includes(r.stage) && !!reactivateTo(spec) && !results.some((x) => x.id === r.id && x.version > r.version && !INACTIVE.includes(x.stage)),
       setups: [...new Set(rulesOf(spec).map((x) => x.setup).filter(Boolean))],
+      shadow: r.stage === 'shadow' ? shadowView(spec, totals.get(r.id + ':' + r.version), life, limits) : null,
       next: nx.version > r.version ? { version: nx.version, stage: nx.stage } : null };
   });
   const by = new Map();
