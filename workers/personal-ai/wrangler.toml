@@ -7,33 +7,14 @@ account_id = "b9a33dd573c14d5f446516ea8b46285f"
 main = "worker.js"
 compatibility_date = "2025-06-01"
 
-# ── Price Watch daily cron ───────────────────────────────────────────────────
-# 10:00 UTC. DST CAVEAT (Cloudflare Cron Triggers run on FIXED UTC and never
-# shift for daylight saving): "0 10 * * *" is 4:00am Mountain / 6:00am Eastern
-# WHILE DST is in effect (~mid-March to early November). After clocks fall back
-# it fires at 3:00am MT / 5:00am ET instead, and returns to 4/6 when DST resumes
-# in spring. This is a known, accepted tradeoff — NOT something to silently patch
-# each DST change. Revisit in November if the earlier fire time is a problem.
 [triggers]
-crons = ["0 10 * * *", "0 12 * * *", "0 13 * * *"]
+# 12:00 and 13:00 UTC (6 AM Mountain through DST); see runTradeHubContentCron.
+crons = ["0 12 * * *", "0 13 * * *"]
 
 [vars]
 WORKER_ORIGIN = "https://personal-ai.av1.workers.dev"
-# Kroger store location IDs — PER PROFILE (not secrets). Var name is
-# <BANNER>_LOCATION_ID_<PROFILE>. Tony shops CO (King Soopers), Veda shops GA
-# (Kroger), so only the banner that actually exists near each ZIP is set; the
-# other combo intentionally stays unset → that store reports "unavailable".
-# Resolved from the Locations API on 2026-07-17:
-#   Tony  80504 → King Soopers – Pace Street, Longmont
-#   Veda  30144 → Kroger – Shiloh Square, Kennesaw
-KINGSOOPERS_LOCATION_ID_TONY = "62000102"
-KROGER_LOCATION_ID_VEDA      = "01100446"
-# (KROGER_LOCATION_ID_TONY and KINGSOOPERS_LOCATION_ID_VEDA are deliberately
-#  unset — no such store exists near those ZIPs.)
-
-# ── KV: shared with taskhub-reminders (price-watch uses distinct keys:
-#    pw_gat, kroger_tok, pw_cron_cursor — so it can't clobber the reminders
-#    worker's 'gat' entry). ─────────────────────────────────────────────────────
+# ── KV: shared with taskhub-reminders (this worker's keys are distinct, e.g.
+#    pai_gat, so it can't clobber the reminders worker's 'gat' entry). ─────────
 # ── Workers AI: Cloudflare's own models (Llama 4 Scout, Mistral Small) as the
 #    non-Google fallback in the Refine and Notebook AI-tool chains (cfOnce in
 #    worker.js). No key; the account's free daily allowance. ────────────────
@@ -60,14 +41,7 @@ id = "b51e916cf3bf4f37ad146af5ca031575"
 #
 # This worker REPLACES the old mylist-api / taskhub-voice / journal-ai workers.
 #
-# ── Price Watch secrets (feature 5) ──────────────────────────────────────────
-# Firebase service account — SAME account taskhub-reminders uses; re-put here so
-# this worker can read/write Firestore and send FCM for the price-drop cron:
+# ── Firestore secrets (service account, same one taskhub-reminders uses) ──────
 #   wrangler secret put FIREBASE_PROJECT_ID
 #   wrangler secret put FIREBASE_CLIENT_EMAIL
 #   wrangler secret put FIREBASE_PRIVATE_KEY
-# Kroger Products API (register a free app at developer.kroger.com — MANUAL step;
-# no billing needed). Until both are set the Kroger module reports "unavailable":
-#   wrangler secret put KROGER_CLIENT_ID
-#   wrangler secret put KROGER_CLIENT_SECRET
-# (Kroger store LOCATION IDs are non-secret vars — see [vars] above.)
