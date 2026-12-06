@@ -64,7 +64,7 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
   const clamped = G.clampSpec(raw, undefined, { today: '2026-11-27' }).spec;
   const post = (spec, gate = { pass: true, reasons: [] }) => call(W, e, 'POST', '/strategies', { id: spec.id, version: spec.version, spec, gate, edits: [], report: { trades: 40 }, run_id: run.id });
   const r1 = await j(await post(clamped));
-  ok('a clamped spec that passed its gate is stored as gated', r1.ok && r1.stage === 'gated' && r1.hash.length === 8, JSON.stringify(r1));
+  ok('a clamped spec that passed its gate is stored in shadow first (2026-12-05 night)', r1.ok && r1.stage === 'shadow' && r1.gate.pass === true && r1.hash.length === 8, JSON.stringify(r1));
   ok('posting the same version again is fine (same rules)', (await j(await post(clamped))).same === true);
   const changed = { ...clamped, exit: { any: [{ stop: 'atr', value: 2 }, { target: 'r', value: 2 }] } };
   const r2 = await j(await post(changed));
@@ -73,9 +73,9 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
   const list = (await j(await call(W, e, 'GET', '/strategies'))).strategies.filter((s) => s.spec.source !== 'scanner');   // the seeded Scanner lanes (0012)
   ok('/strategies lists the newest version of each', list.length === 1 && list[0].version === 2 && list[0].spec.exit.any[0].value === 2);
   const loose = await j(await post({ ...clamped, id: 'loose-one', version: 1, maxPositions: 9 }));
-  ok('a spec outside the limits is refused on receipt, with the reason', loose.status === 422 && loose.reasons.some((x) => /maxPositions|positions/.test(x)), JSON.stringify(loose));
+  ok('a spec outside the limits goes to shadow too, with the reason it cannot go to paper yet', loose.ok && loose.stage === 'shadow' && loose.gate.reasons.some((x) => /maxPositions|positions/.test(x)), JSON.stringify(loose));
   const failed = await j(await post({ ...clamped, id: 'failed-gate', version: 1 }, { pass: false, reasons: ['22 trades'] }));
-  ok('a spec whose gate failed is refused', failed.status === 422 && failed.reasons.includes('its gate did not pass'));
+  ok('a spec whose gate failed is shadowed (the playground), never refused', failed.ok && failed.stage === 'shadow' && failed.gate.reasons.includes('its gate did not pass'), JSON.stringify(failed));
   ok('a spec with no stop is refused (the bot check)', (await j(await post({ ...clamped, id: 'no-stop', version: 1, exit: { any: [{ target: 'r', value: 2 }] } }))).status === 422);
   ok('id and version must match the spec', (await call(W, e, 'POST', '/strategies', { id: 'semis-vwap', version: 5, spec: clamped, gate: { pass: true } })).status === 400);
 
