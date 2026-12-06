@@ -11,7 +11,11 @@
 //   POST /lifecycle/replay             the PC's decision check (tools/strat/replay.mjs): live vs backtest drift kill
 //   GET  /lifecycle/fires?day          the bars where the live bot fired, for that check
 //   GET  /lifecycle                    every strategy's row, the per-setup conviction table, the last review
-//   POST /strategies/stage             pause, resume, retire, kill (Tony any; Claude retire; Neo pause)
+//   POST /strategies/stage             pause, resume, retire, kill, reactivate (Tony any; Claude retire; Neo pause;
+//                                      the PC's weekly re-test, author cortex, reactivate)
+// 2026-12-05 evening: shadow is a stage again, but only for what the bot does not trade (lib/shadow.js; no slot, never
+// promoted by itself); the Scanner lanes (lib/scanner.js, spec source 'scanner') trade on paper without a slot; a
+// stopped (killed or retired) strategy is "inactive" and Tony can reactivate it for a fresh trial (trial_from).
 import { nyClock, nyMidnight } from '../core/clock.js';
 import { isTradingDay, nyseHalfDays } from '../core/holidays.js';
 import { BOT_MAX_SYMBOLS, checkStrategy, rulesOf } from '../core/strategy.js';
@@ -23,6 +27,9 @@ import { followWatchlist } from '../core/strategy.js';
 export { LIFE_DEFAULTS, LIFE_RANGES, lifeSettings, patchLife } from './life-rules.js';
 
 export const LIVE = ['paper', 'active'];
+export const INACTIVE = ['killed', 'retired'];
+/** A Scanner lane (lib/scanner.js): traded from the signal ledger, not by rules; it takes no rule-strategy slot. */
+export const isLane = (spec) => !!spec && spec.source === 'scanner';
 const HOLDS_SLOT = ['paper', 'active', 'paused'];
 /** At most this many strategies are evaluated a tick (lifecycle maxLive's ceiling). */
 export const MAX_LIVE = 12;
@@ -54,10 +61,11 @@ export function convictionOf({ rTrades = 0, sumR = 0 } = {}, backtestR = null) {
 export const sleeveOf = (spec, limits) => limits.maxDeployed * (limits.styleShare?.[spec.horizon] ?? 1);
 
 /** Closed paper trades of one strategy version, from its order intents and fills, oldest first. */
-export async function tradesOf(db, id, version) {
+export async function tradesOf(db, id, version, from = 0) {
+  // Only trades of the current trial (trial_from: admitted to paper, or reactivated): an old record never judges a new one.
   const { results } = await db.prepare(
     "SELECT o.client_id, o.side, o.entry_price, o.stop, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
-    "WHERE o.strategy = ? AND o.version = ? AND o.status = 'closed' ORDER BY f.ts").bind(id, version).all();
+    "WHERE o.strategy = ? AND o.version = ? AND o.status = 'closed' AND o.requested >= ? ORDER BY f.ts").bind(id, version, Number(from) || 0).all();
   const by = new Map();
   for (const r of results) {
     const t = by.get(r.client_id) || { id: r.client_id, side: r.side, entry: r.entry_price, stop: r.stop, opened: 0, cash: 0, at: 0 };
@@ -75,21 +83,23 @@ export async function tradesOf(db, id, version) {
 
 /** Trades → the numbers the rules read. */
 export function statsOf(trades) {
-  let pnl = 0, peak = 0, dd = 0, wins = 0, gw = 0, gl = 0, sumR = 0, rTrades = 0;
+  let pnl = 0, peak = 0, dd = 0, wins = 0, gw = 0, gl = 0, sumR = 0, sumR2 = 0, rTrades = 0;
+  const rs = [];
   for (const t of trades) {
     pnl += t.pnl; peak = Math.max(peak, pnl); dd = Math.max(dd, peak - pnl);
     if (t.pnl > 0) { wins++; gw += t.pnl; } else gl += -t.pnl;
-    if (Number.isFinite(t.r)) { sumR += t.r; rTrades++; }
+    if (Number.isFinite(t.r)) { sumR += t.r; sumR2 += t.r * t.r; rTrades++; rs.push(t.r); }
   }
-  const n = trades.length;
+  const n = trades.length, meanR = rTrades ? sumR / rTrades : null;
+  const sdR = rTrades > 1 ? Math.sqrt(Math.max(0, (sumR2 - rTrades * meanR * meanR) / (rTrades - 1))) : null;
   return { trades: n, wins, winRate: n ? wins / n : null, pf: gl > 0 ? gw / gl : gw > 0 ? Infinity : null, grossWin: r2(gw), grossLoss: r2(gl),
-    pnl: r2(pnl), peak: r2(peak), drawdown: r2(dd), sumR, rTrades };
+    pnl: r2(pnl), peak: r2(peak), drawdown: r2(dd), sumR, rTrades, meanR, sdR, rs };
 }
 
 /** Every strategy row that holds or wants a slot, all versions, with its life row. */
 async function rowsOf(db) {
   const { results } = await db.prepare(
-    "SELECT s.id, s.version, s.stage, s.spec, s.report, s.updated, l.since, l.prior_stage, l.shadow_day, l.shadow_fails, l.paper_days, l.last_day, " +
+    "SELECT s.id, s.version, s.stage, s.spec, s.report, s.updated, l.since, l.prior_stage, l.shadow_day, l.shadow_fails, l.paper_days, l.last_day, l.trial_from, " +
     "l.signals, l.matched, l.conviction, l.trades AS life_trades FROM strategies s LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
     "WHERE s.stage IN ('gated','shadow','paper','active','paused') ORDER BY s.updated DESC, s.id").all();   // 'shadow': rows left from before 2026-12-03
   return results.map((r) => ({ ...r, spec: JSON.parse(r.spec), report: r.report ? JSON.parse(r.report) : null }));
@@ -98,18 +108,19 @@ async function rowsOf(db) {
 /** One stage move: the strategy, its life row and a `stage` event, together. */
 function moveStatements(db, row, stage, why, at, life = {}) {
   const day = nyClock(at).date;
-  const fields = { prior_stage: null, shadow_day: null, shadow_fails: 0, paper_days: 0, last_day: null, ...lifeOf(row), ...life };
+  const fields = { prior_stage: null, shadow_day: null, shadow_fails: 0, paper_days: 0, last_day: null, trial_from: null, ...lifeOf(row), ...life };
   return [
     db.prepare('UPDATE strategies SET stage = ?, updated = ? WHERE id = ? AND version = ? AND stage = ?').bind(stage, at, row.id, row.version, row.stage),
-    db.prepare('INSERT INTO strategy_life (id, version, stage, since, prior_stage, shadow_day, shadow_fails, paper_days, last_day, conviction, why, updated) ' +
-      'SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE changes() = 1 ON CONFLICT(id, version) DO UPDATE SET stage = excluded.stage, since = excluded.since, prior_stage = excluded.prior_stage, ' +
-      'shadow_day = excluded.shadow_day, shadow_fails = excluded.shadow_fails, paper_days = excluded.paper_days, last_day = excluded.last_day, why = excluded.why, updated = excluded.updated')
-      .bind(row.id, row.version, stage, at, fields.prior_stage, fields.shadow_day, fields.shadow_fails, fields.paper_days, fields.last_day, fields.conviction ?? 0, why, at),
+    db.prepare('INSERT INTO strategy_life (id, version, stage, since, prior_stage, shadow_day, shadow_fails, paper_days, last_day, conviction, why, updated, trial_from) ' +
+      'SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE changes() = 1 ON CONFLICT(id, version) DO UPDATE SET stage = excluded.stage, since = excluded.since, prior_stage = excluded.prior_stage, ' +
+      'shadow_day = excluded.shadow_day, shadow_fails = excluded.shadow_fails, paper_days = excluded.paper_days, last_day = excluded.last_day, why = excluded.why, updated = excluded.updated, ' +
+      'trial_from = excluded.trial_from, conviction = excluded.conviction')
+      .bind(row.id, row.version, stage, at, fields.prior_stage, fields.shadow_day, fields.shadow_fails, fields.paper_days, fields.last_day, fields.conviction ?? 0, why, at, fields.trial_from),
     db.prepare("INSERT OR IGNORE INTO bot_events (event_key, ts, day, kind, strategy, version, why) SELECT ?, ?, ?, 'stage', ?, ?, ? WHERE changes() = 1")
       .bind(['stage', row.id, row.version, stage, at].join('-'), at, day, row.id, row.version, why),
   ];
 }
-const lifeOf = (row) => Object.fromEntries(['prior_stage', 'shadow_day', 'shadow_fails', 'paper_days', 'last_day', 'conviction'].filter((k) => row[k] != null).map((k) => [k, row[k]]));
+const lifeOf = (row) => Object.fromEntries(['prior_stage', 'shadow_day', 'shadow_fails', 'paper_days', 'last_day', 'conviction', 'trial_from'].filter((k) => row[k] != null).map((k) => [k, row[k]]));
 
 async function move(db, row, stage, why, at, life) {
   const res = await db.batch(moveStatements(db, row, stage, why, at, life));
@@ -123,12 +134,10 @@ export async function admit(env, at) {
   const { settings } = await readSettings(db);
   if (settings.mode !== 'paper') return [];   // nothing trades: nothing to admit to
   const life = lifeSettings(settings.lifecycle);
-  const rows = await following(db, await rowsOf(db));   // every strategy trades the current watchlist (lib/watchlist.js)
+  // Every strategy trades the current watchlist (lib/watchlist.js). Shadow strategies stay in shadow (Tony decides when
+  // one goes to paper) and Scanner lanes take no slot: neither is admitted or counted here.
+  const rows = (await following(db, await rowsOf(db))).filter((r) => r.stage !== 'shadow' && !isLane(r.spec));
   const moved = [];
-  // Rows still in the retired shadow stage start their paper trial now.
-  for (const r of rows.filter((x) => x.stage === 'shadow')) {
-    if (await move(db, r, 'paper', 'Shadow testing is retired: its paper trial starts now', at, { shadow_day: null })) { r.stage = 'paper'; moved.push([r.id, r.version, 'paper']); }
-  }
   const latest = new Map();
   for (const r of rows) if (!latest.has(r.id) || latest.get(r.id).version < r.version) latest.set(r.id, r);
   // Older versions: a gated one under a newer version is superseded; a live one stays until its successor is admitted.
@@ -161,7 +170,7 @@ export async function admit(env, at) {
       if (await move(db, o, 'retired', `Replaced by version ${r.version}; its open positions keep their own stop and exits`, at)) moved.push([o.id, o.version, 'retired']);
     }
     const bt = r.report && Number.isFinite(r.report.expectancyR) ? ` (backtest ${r.report.trades} trades, ${r.report.expectancyR.toFixed(2)} R a trade)` : '';
-    if (await move(db, r, 'paper', `Admitted to a paper trial on ${day}: it passed the Neo Gate${bt}`, at, { conviction: 0 })) {
+    if (await move(db, r, 'paper', `Admitted to a paper trial on ${day}: it passed the Neo Gate${bt}`, at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
       holding.add(r.id); symbolsBy.set(r.id, r.spec.universe?.symbols || []); moved.push([r.id, r.version, 'paper']);
     }
   }
@@ -184,7 +193,7 @@ export async function liveStrategies(db, limit = MAX_LIVE) {
   const out = [];
   for (const row of results) {
     const spec = JSON.parse(row.spec);
-    if (!checkStrategy(spec, { bot: true }).ok) continue;
+    if (isLane(spec) || !checkStrategy(spec, { bot: true }).ok) continue;   // lanes: lib/scanner.js
     out.push({ id: row.id, version: row.version, stage: row.stage, spec, conviction: Number(row.conviction) || 0 });
     if (out.length >= limit) break;
   }
