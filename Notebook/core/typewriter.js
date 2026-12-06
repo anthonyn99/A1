@@ -127,51 +127,51 @@ function injectCss(ctx) {
 
 /* ── A soft lamp sprite, drawn once per size and moved with the carriage. ── */
 function buildGlow(L, dpr) {
-  var w = Math.ceil(L * 2.7), h = Math.ceil(L * 1.5);
+  var w = Math.ceil(L * 3.2), h = Math.ceil(L * 1.5);
   var c = document.createElement('canvas');
   c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr);
   var g = c.getContext('2d');
   g.scale(dpr, dpr);
   var sx = w / 2, sy = L * 1.15;
-  // A feathered upward beam, narrow at the lamp and open across the page.
+  // A broad upward beam, bright by the lamp and feathered across the paper.
   g.save();
-  g.filter = 'blur(32px)';
+  g.filter = 'blur(38px)';
   var beam = g.createLinearGradient(0, sy - L, 0, sy);
   beam.addColorStop(0, 'rgba(255,235,199,0)');
-  beam.addColorStop(.22, 'rgba(255,235,200,.05)');
-  beam.addColorStop(.48, 'rgba(255,236,202,.16)');
-  beam.addColorStop(.72, 'rgba(255,238,207,.38)');
-  beam.addColorStop(1, 'rgba(255,241,215,.8)');
+  beam.addColorStop(.22, 'rgba(255,235,200,.1)');
+  beam.addColorStop(.48, 'rgba(255,236,202,.34)');
+  beam.addColorStop(.72, 'rgba(255,238,207,.68)');
+  beam.addColorStop(1, 'rgba(255,241,215,.98)');
   g.fillStyle = beam;
   g.beginPath();
   g.moveTo(sx - 20, sy);
-  g.lineTo(sx - L * 1.16, sy - L * .65);
-  g.quadraticCurveTo(sx, sy - L * 1.08, sx + L * 1.16, sy - L * .65);
+  g.lineTo(sx - L * 1.4, sy - L * .65);
+  g.quadraticCurveTo(sx, sy - L * 1.12, sx + L * 1.4, sy - L * .65);
   g.lineTo(sx + 20, sy);
   g.closePath(); g.fill(); g.restore();
-  // A narrower center makes the direction of the light readable without a hard edge.
+  // A soft center keeps the paper directly above the lamp brightest.
   g.save();
-  g.filter = 'blur(18px)';
+  g.filter = 'blur(25px)';
   var coreBeam = g.createLinearGradient(0, sy - L * .84, 0, sy);
   coreBeam.addColorStop(0, 'rgba(255,238,207,0)');
-  coreBeam.addColorStop(.32, 'rgba(255,238,207,.04)');
-  coreBeam.addColorStop(.62, 'rgba(255,240,211,.33)');
-  coreBeam.addColorStop(1, 'rgba(255,244,222,.95)');
+  coreBeam.addColorStop(.32, 'rgba(255,238,207,.1)');
+  coreBeam.addColorStop(.62, 'rgba(255,240,211,.52)');
+  coreBeam.addColorStop(1, 'rgba(255,244,222,.98)');
   g.fillStyle = coreBeam;
   g.beginPath();
   g.moveTo(sx - 9, sy);
-  g.lineTo(sx - L * .68, sy - L * .58);
-  g.quadraticCurveTo(sx, sy - L * .87, sx + L * .68, sy - L * .58);
+  g.lineTo(sx - L * .85, sy - L * .58);
+  g.quadraticCurveTo(sx, sy - L * .9, sx + L * .85, sy - L * .58);
   g.lineTo(sx + 9, sy);
   g.closePath(); g.fill(); g.restore();
   // The falloff is radial, giving the light a soft arc before the top of the page.
   g.save();
   g.globalCompositeOperation = 'destination-in';
-  g.translate(sx, sy); g.scale(1.9, 1);
-  var arc = g.createRadialGradient(0, 0, 0, 0, 0, L * .96);
+  g.translate(sx, sy); g.scale(2.1, 1);
+  var arc = g.createRadialGradient(0, 0, 0, 0, 0, L * 1.02);
   arc.addColorStop(0, 'rgba(0,0,0,1)');
-  arc.addColorStop(.55, 'rgba(0,0,0,.96)');
-  arc.addColorStop(.78, 'rgba(0,0,0,.45)');
+  arc.addColorStop(.42, 'rgba(0,0,0,1)');
+  arc.addColorStop(.72, 'rgba(0,0,0,.68)');
   arc.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = arc; g.fillRect(-w, -h, w * 2, h * 2);
   g.restore();
@@ -574,10 +574,10 @@ function draw(S, now) {
   // The type bar starts under the glyphs and meets the lamp carriage.
   var c = S.caret;
   if (c && S.ed.getAttribute('contenteditable') === 'true' && document.activeElement === S.ed) {
-    var dip = now - S.dip < 140 ? Math.sin(Math.min(1, (now - S.dip) / 140) * Math.PI) * 1.6 : 0;
+    var lift = now - S.dip < 140 ? Math.sin(Math.min(1, (now - S.dip) / 140) * Math.PI) * 3.2 : 0;
     var tx = Math.round(cx) + 0.5;
     var glyphPad = Math.max(2, (c.h - c.fs) / 2);
-    var ty = c.bottom - glyphPad + 1 + dip, tb = y0 - 1;
+    var ty = c.bottom - glyphPad + 2 - lift, tb = y0 - 1;
     if (ty < H && tb > ty && Math.abs(c.bottom - (rule - RULE_GAP)) < 12) {
       f.strokeStyle = '#40332a'; f.lineWidth = 1.35; f.lineCap = 'round';
       f.beginPath(); f.moveTo(tx - 3.5, ty); f.lineTo(tx + 3.5, ty); f.stroke();
