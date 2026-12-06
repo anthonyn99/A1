@@ -1,7 +1,9 @@
 # GEMINI.md (Google Antigravity and any Gemini agent)
 
 **Read `AGENTS.md` in this repo first and follow it exactly**: it is the shared instruction file for every agent that
-is not Claude Code (Codex, Antigravity), and it points at `CLAUDE.md`, whose rules apply to you as written.
+is not Claude Code (Codex, Antigravity), and it points at `CLAUDE.md`, whose rules apply to you as written. Before
+anything else read Tony's rulebook, `C:\Users\antho\Desktop\A1\Rules\rulebook.md` (his plain-language rules for A1 and
+A1-Priv; it wins over older docs).
 
 TradeHub Quant is handed back and forth between **Claude Code, Codex and Antigravity**. Tony starts any of the three with
 "continue TradeHub Quant" (or "continue Quant"). The plan is `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-trading.md`:

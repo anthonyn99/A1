@@ -4,6 +4,9 @@ Codex and Google Antigravity read this file (Antigravity through `GEMINI.md`); C
 in full, it applies to you exactly as written** (where a file goes, the shared modules, the theme rules, never changing
 Veda's side, and so on). This file only adds what an agent that is not Claude Code needs.
 
+**Read `Rules/rulebook.md` first, every session:** Tony's plain-language rules for A1 and A1-Priv. He edits it by
+hand, and it wins over any older doc.
+
 ## "continue TradeHub Quant" (also "continue Quant", "next Trading phase", "continue")
 
 TradeHub lives in the private repo `C:\Users\antho\Desktop\A1-Priv` (its worker `workers2/quant-api`, the bot worker
