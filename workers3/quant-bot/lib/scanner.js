@@ -1,0 +1,84 @@
+// The Scanner lanes (Tony 2026-12-05 evening: "see the stuff in Scanner: Go and Watch? Neo Cortex should enter those
+// positions too ... some of them hit T1 before. So, Neo Cortex should also trade those on paper").
+// Four lanes, each a strategy row with spec.source 'scanner' (migration 0012): GO and WATCH, day and swing. They take no
+// rule-strategy slot and never go through the shards: each minute of a session the bot reads quant-api's signal ledger
+// (GET /cortex/signals, the shared CORTEX_SECRET; the page, Tony's PC every 5 minutes and the runner's close job fill it)
+// and turns each fresh signal of a lane's verdict into an entry candidate with the Scanner's own prices: a limit at its
+// entry, a stop resting at the broker at its stop, target 1 as the take-profit. Day trades are flat by the session
+// flatten; swing trades leave at their time exit. Everything after the candidate is the rule strategies' path: the
+// risk book, the earnings guard, the caps, the journal, and the same keep / stop rules judge each lane's record.
+import { nyClock } from '../core/clock.js';
+import { DAY_WINDOW } from '../core/strategy.js';
+import { riskPctOf } from './evaluate.js';
+import { QUANT_API } from './outbox.js';
+
+/** A day signal is taken within this long after its bar closed; a swing signal in its first session's first two hours. */
+export const DAY_FRESH_MS = 20 * 60_000, SWING_FIRST_MIN = 120, BAR_MS = 5 * 60_000;
+const r2 = (x) => Math.round(x * 100) / 100;
+
+/** The lanes that trade now: paper or active, newest version of each. */
+export async function scannerLanes(db) {
+  const { results } = await db.prepare(
+    "SELECT s.id, s.version, s.stage, s.spec, l.conviction FROM strategies s LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
+    "WHERE s.stage IN ('paper','active') AND s.id LIKE 'scanner-%' ORDER BY s.id").all();
+  return results.map((r) => ({ id: r.id, version: r.version, stage: r.stage, spec: JSON.parse(r.spec), conviction: Number(r.conviction) || 0 })).filter((r) => r.spec.source === 'scanner');
+}
+
+/** Is signal `s` one `lane` takes at `now`? → null (yes) or the reason it is not. */
+export function laneSkip(lane, s, { now, session }) {
+  const want = lane.spec.scanner || {};
+  if (!(want.verdicts || []).includes(s.verdict) || s.horizon !== want.horizon) return 'other lane';
+  if (s.done || !['open', undefined, null].includes(s.status)) return 'already graded';
+  if (!(s.entry > 0) || !(s.stop > 0) || !Array.isArray(s.targets) || !(s.targets[0] > 0)) return 'no prices';
+  if (now >= s.expires) return 'expired';
+  if (s.horizon === 'day') {
+    if (nyClock(s.at).date !== session.date) return 'not today';
+    if (now - (s.at + BAR_MS) > DAY_FRESH_MS) return 'stale';
+  } else {
+    if (s.dir === 'short') return 'a short is a day trade only';
+    if (nyClock(s.at + 12 * 3_600_000).date >= session.date) return 'not closed yet';
+    if (session.minutes - session.openMin > SWING_FIRST_MIN) return 'past its first two hours';
+    if (now - s.at > 4 * 86_400_000) return 'stale';
+  }
+  return null;
+}
+
+/** A taken signal → the entry candidate paperEntries reads (the rule strategies' shape). */
+export function laneCandidate(lane, s) {
+  const target = r2(s.targets[0]), stop = r2(s.stop), price = r2(s.entry);
+  const day = lane.spec.horizon === 'day';
+  return {
+    symbol: s.symbol, strategy: lane.id, version: lane.version, stage: lane.stage, side: s.dir, style: lane.spec.horizon,
+    price, stop, target, barTime: s.at, window: day ? { ...DAY_WINDOW } : undefined, flattenBy: undefined,
+    maxPositions: lane.spec.maxPositions, riskPct: riskPctOf(lane.spec, lane.conviction), thesis: lane.spec.thesis || null,
+    why: `Scanner ${s.verdict}: ${s.setup} ${s.dir} on ${s.symbol} (score ${Math.round(Number(s.score) || 0)}), entry $${price.toFixed(2)}, stop $${stop.toFixed(2)}, target 1 $${target.toFixed(2)}.`,
+  };
+}
+
+/** Fresh GO / WATCH signals from quant-api → the lanes' candidates (and skips worth a journal line). Never throws: a failed
+ *  read is { error } and the rule strategies trade on. */
+export async function scannerOutcomes(env, lanes, now, session, { broker, fetchFn = fetch } = {}) {
+  if (!lanes.length || !session.open || !env.CORTEX_SECRET) return { outcomes: [] };
+  let signals;
+  try {
+    const since = now - 5 * 86_400_000;
+    const r = await fetchFn((env.QUANT_API_URL || QUANT_API) + '/cortex/signals?since=' + since, { headers: { 'x-cortex-secret': env.CORTEX_SECRET } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) return { outcomes: [], error: 'quant-api /cortex/signals ' + r.status };
+    signals = Array.isArray(j.signals) ? j.signals : [];
+  } catch (e) { return { outcomes: [], error: String(e && e.message || e) }; }
+  const picks = [];
+  for (const s of signals) for (const lane of lanes) if (!laneSkip(lane, s, { now, session })) picks.push(laneCandidate(lane, s));
+  if (!picks.length) return { outcomes: [] };
+  // Already past its stop or target 1 (the signal waited for a ledger write): no chase, one journal line.
+  let last = {};
+  try { last = broker && broker.latest ? await broker.latest([...new Set(picks.map((p) => p.symbol))].slice(0, 40)) : {}; } catch { last = {}; }
+  const outcomes = picks.map((p) => {
+    const px = last[p.symbol], long = p.side === 'long';
+    if (px > 0 && (long ? px <= p.stop || px >= p.target : px >= p.stop || px <= p.target)) {
+      return { ...p, skip: `Already past the Scanner's ${(long ? px <= p.stop : px >= p.stop) ? 'stop' : 'target 1'} ($${px.toFixed(2)}) when the signal reached Neo Cortex` };
+    }
+    return p;
+  });
+  return { outcomes };
+}
