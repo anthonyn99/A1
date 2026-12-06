@@ -8,6 +8,7 @@
 // Limits are Tony's (Neo Cortex ▸ Settings, N6): any book and caps that pass checkLimits (LIMITS are only the defaults).
 // Claude and Neo chat can only tighten the current ones (tighten()).
 import { FLATTEN, FLATTEN_HALF, hhmm, BOT_RISK_BAND } from './strategy.js';
+import { slipPerShare } from './costs.js';
 
 export const LIMITS = Object.freeze({
   book: 5000, maxDeployed: 3000, riskMinPct: 0.25, riskMaxPct: 1.25, maxPosition: 1500, maxPositions: 6,
@@ -85,6 +86,15 @@ export const styleDeployed = (state, style) => (state.positions || []).filter((p
 /** Dollars lost if every stop filled (a position with no stop counts whole). */
 export const openRisk = (state) => (state.positions || []).reduce((a, p) => a + (p.stop != null ? Math.abs(p.qty) * Math.abs(p.price - p.stop) : notional(p)), 0);
 
+/** Skills Q7 (docs/TradeHub/quant-skills-upgrade.md; day-trader-skill trader-risk and trader-exit). MIN_RR: a target
+ *  closer than this many R is refused (a level target can sit right above the entry). STOP_SPREADS: a stop closer than
+ *  this many estimated spreads (costs.js: the liquidity tier's half spread plus impact, both ways) is noise, not a stop.
+ *  Both bind rarely on purpose: the backtest does not apply them, so a tight one would part live from tested. */
+export const MIN_RR = 1, STOP_SPREADS = 1;
+/** Today's risk at the stops: the open risk of the trades that must be flat by the close (day trades and shorts; a
+ *  swing or invest position's risk is overnight and the drawdown halt watches it). */
+export const dayRisk = (state) => openRisk({ positions: (state.positions || []).filter((p) => p.style === 'day' || p.side === 'short') });
+
 /** The dollars still free for a new position of this style and side, and which cap binds. */
 export function room(state, { style, side }, L = LIMITS) {
   const caps = [['position', L.maxPosition], ['deployed', L.maxDeployed - deployed(state)]];
@@ -105,6 +115,11 @@ export function size({ price, stop, conviction = null, style = 'day', side = 'lo
   const r = room(state, { style, side }, L);
   const maxByRoom = Math.floor(r.dollars / price);
   if (maxByRoom < shares) { shares = maxByRoom; capped.push(r.binding); }
+  // Q7: a day trade or short also fits what is left of the daily loss limit at the stops (checkEntry refuses the rest).
+  if (style === 'day' || side === 'short') {
+    const left = L.book * L.dailyLossPct / 100 - Math.max(0, -(state.dayPnl || 0)) - dayRisk(state), maxByDay = Math.floor(Math.max(0, left) / dist + 1e-9);
+    if (maxByDay < shares) { shares = maxByDay; capped.push('daily loss budget'); }
+  }
   if (shares < 1) return { shares: 0, riskUsd: 0, notional: 0, capped: capped.length ? capped : ['under one share at this risk'] };
   return { shares, riskUsd: +(shares * dist).toFixed(2), notional: +(shares * price).toFixed(2), riskPct: +pct.toFixed(4), capped };
 }
@@ -132,8 +147,8 @@ export function guard(state, L = LIMITS) {
 }
 
 /**
- * Can this entry go out? order = { sym, side, qty, price, stop, style, strategy }; ctx = { nyMinutes, half, window,
- * flattenBy, earningsSoon } → { ok, why }. `why` is the first reason in words (it goes to the journal as a skip).
+ * Can this entry go out? order = { sym, side, qty, price, stop, target?, style, strategy }; ctx = { nyMinutes, half, window,
+ * flattenBy, earningsSoon, liquidity? (costs.js liquidityOf) } → { ok, why }. `why` is the first reason in words (it goes to the journal as a skip).
  */
 export function checkEntry(o, state, L = LIMITS, ctx = {}) {
   const no = (why) => ({ ok: false, why });
@@ -163,6 +178,20 @@ export function checkEntry(o, state, L = LIMITS, ctx = {}) {
   if (o.stop > 0) {
     const risk = o.qty * Math.abs(o.price - o.stop), most = L.book * L.riskMaxPct / 100;
     if (risk > most + 0.005) return no(`risks $${risk.toFixed(2)}, over ${L.riskMaxPct}% of the book ($${most.toFixed(2)})`);
+  }
+  // Q7: the day's loss so far, plus what today's open trades lose if every stop fills, plus this one, must fit the daily
+  // loss limit: a day can no longer pass it with every stop honoured (a gap through a stop still can).
+  if (o.stop > 0 && (o.style === 'day' || o.side === 'short')) {
+    const budget = L.book * L.dailyLossPct / 100, lost = Math.max(0, -(state.dayPnl || 0)), open = dayRisk(state), risk = o.qty * Math.abs(o.price - o.stop);
+    if (lost + open + risk > budget + 0.005) return no(`today's loss $${lost.toFixed(2)} + open risk $${open.toFixed(2)} + this trade's $${risk.toFixed(2)} would pass the ${L.dailyLossPct}% daily limit ($${budget.toFixed(2)}) if every stop hit`);
+  }
+  if (o.stop > 0 && o.target > 0) {
+    const rr = Math.abs(o.target - o.price) / Math.abs(o.price - o.stop);
+    if ((long ? o.target <= o.price : o.target >= o.price) || rr < MIN_RR - 1e-9) return no(`the target is ${rr.toFixed(2)}R away, under the ${MIN_RR}R minimum`);
+  }
+  if (o.stop > 0) {
+    const spread = 2 * slipPerShare(o.price, ctx.liquidity || null, { notional: o.qty * o.price });
+    if (Math.abs(o.price - o.stop) < STOP_SPREADS * spread - 1e-9) return no(`the stop is $${Math.abs(o.price - o.stop).toFixed(2)} away, inside the estimated spread ($${spread.toFixed(2)})`);
   }
   if (ctx.earningsSoon) return no(`${o.sym} reports earnings today or next trading day (blackout)`);
   if (ctx.nyMinutes != null) {
