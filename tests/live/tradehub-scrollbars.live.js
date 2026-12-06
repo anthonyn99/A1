@@ -77,9 +77,15 @@ const botStub = (req) => {
         const v = b.v;   // a box that scrolls both ways is checked on its vertical axis
         if (!v && b.hgt < 120 && (touch || !b.strip)) { console.log(`  --   ${b.card || '?'} (${b.cls}): a short sideways strip, no bar by A1's design${touch ? '' : ' (no data-sb-strip)'}`); continue; }
         await js(`${sel}.scrollIntoView({block:'center', inline:'nearest'}); 1`); await sleep(250);
-        const r = JSON.parse(await js(`var r=${sel}.getBoundingClientRect(); return JSON.stringify({l:r.left,t:r.top,w:r.width,h:r.height});`));
-        const x0 = r.l + r.w * 0.5, y0 = Math.max(r.t + 10, Math.min(r.t + r.h * 0.5, H - 20));
-        if (y0 < 0 || y0 > H) { console.log(`  --   ${b.card || '?'} (${b.cls}): off screen`); continue; }
+        // A spot inside the box whose nearest scroller IS the box: a wheel or a swipe over an inner list (Neo Quant's
+        // chat, a journal table) scrolls that list, as it should, and says nothing about this box's bar.
+        const spot = JSON.parse(await js(`var el=${sel}, r=el.getBoundingClientRect(), ax=${v ? "'v'" : "'h'"};
+          function scroller(n){ for(; n && n!==document.body; n=n.parentElement){ var cs=getComputedStyle(n); if(ax==='v' ? (/(auto|scroll)/.test(cs.overflowY) && n.scrollHeight>n.clientHeight+4) : (/(auto|scroll)/.test(cs.overflowX) && n.scrollWidth>n.clientWidth+4)) return n; } return null; }
+          var t0=Math.max(r.top,0), b0=Math.min(r.bottom, innerHeight), l0=Math.max(r.left,0), r0=Math.min(r.right, innerWidth);
+          for (var iy=1; iy<8; iy++) for (var ix=1; ix<6; ix++) { var x=l0+(r0-l0)*ix/6, y=t0+(b0-t0)*iy/8; var hit=document.elementFromPoint(x,y); if (hit && scroller(hit)===el && !hit.closest('input,textarea,canvas,[contenteditable="true"]')) return JSON.stringify({x:x,y:y}); }
+          return JSON.stringify(null);`));
+        if (!spot) { console.log(`  --   ${b.card || '?'} (${b.cls}): every spot of it is an inner scroller or a control; checked through those`); continue; }
+        const x0 = spot.x, y0 = spot.y;
         if (touch) {
           const dx = v ? 0 : -60, dy = v ? -60 : 0;
           await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0, id: 1 }] });
@@ -89,7 +95,7 @@ const botStub = (req) => {
           await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0, y: y0 });
           await c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: x0, y: y0, deltaX: v ? 0 : 120, deltaY: v ? 120 : 0 });
         }
-        await sleep(220);
+        await sleep(400);
         const res = JSON.parse(await js(`var el=${sel}, er=el.getBoundingClientRect(), axis=${v ? "'v'" : "'h'"}, cs=getComputedStyle(el);
           var native = axis==='v' ? (el.offsetWidth - el.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth)) : (el.offsetHeight - el.clientHeight - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth));
           var rails=[...document.querySelectorAll('.vc-rail.' + axis)].filter(function(x){ return x.classList.contains('on') && getComputedStyle(x).display !== 'none'; }).map(function(x){ return x.getBoundingClientRect(); })
