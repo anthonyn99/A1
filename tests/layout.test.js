@@ -74,6 +74,25 @@ ok('docs/layout.md describes every V1 folder', undocV1.length === 0, undocV1.joi
 const claude = fs.readFileSync(path.join(ROOT, 'CLAUDE.md'), 'utf8');
 ok('CLAUDE.md points every new file at docs/layout.md', /docs\/layout\.md/.test(claude));
 
+// Tony's rulebook (Rules/rulebook.md) is read by every agent in both repos:
+// both CLAUDE.md files import it, AGENTS.md and GEMINI.md name it.
+ok('Rules/rulebook.md exists', fs.existsSync(path.join(ROOT, 'Rules', 'rulebook.md')));
+ok('CLAUDE.md loads the rulebook (@Rules/rulebook.md)', /^@Rules\/rulebook\.md\s*$/m.test(claude));
+for (const f of ['AGENTS.md', 'GEMINI.md']) {
+  ok(f + ' names the rulebook', /Rules[\\/]rulebook\.md/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
+}
+const PRIV = path.join(ROOT, '..', 'A1-Priv');
+if (fs.existsSync(path.join(PRIV, 'CLAUDE.md'))) {   // A1-Priv sits beside A1 on Tony's PCs, not in CI
+  ok('A1-Priv CLAUDE.md loads the rulebook (@../A1/Rules/rulebook.md)',
+    /^@\.\.\/A1\/Rules\/rulebook\.md\s*$/m.test(fs.readFileSync(path.join(PRIV, 'CLAUDE.md'), 'utf8')));
+}
+
+// Tests live in tests/ so tests/run-all.js runs them (a test beside its code
+// was never run: 8 worker suites sat in workers/ until 2026-12-06, one failing).
+// Shruti, the MAGI engine and V1 keep their own suites with their own runners.
+const strayTests = files.filter((f) => /(\.test\.m?js|\.live\.js)$/.test(f) && !/^(tests|Shruti|magi|V1|node_modules)\//.test(f));
+ok('no test suite outside tests/', strayTests.length === 0, strayTests.join(', ') + ' — move it into tests/ (run-all.js picks up *.test.js and *.test.mjs)');
+
 // ORCA (Veda's repo) still loads these three from the old root address until
 // its templates switch to Shared/. Until then they must be exact copies, so a
 // change to Shared/ can never leave ORCA on a stale file.
