@@ -32,3 +32,37 @@ export function roundTripPerShare(price, { slippageCents = SLIPPAGE_CENTS, fees 
 export function costInR(price, riskPerShare, costs) {
   return riskPerShare > 0 ? roundTripPerShare(price, costs) / riskPerShare : 0;
 }
+
+/* ── liquidity-aware slippage (docs/TradeHub/quant-skills-upgrade.md, Q2) ───────────────────────────────────────────
+ * One cent a share is right for a $40 stock and far too kind to a $700 one, and to a thin name. The half-spread an order
+ * that executes at once gives up, by the stock's 20-day average dollar volume (ADV), plus the square-root market impact
+ * (machine-learning-for-trading ch. 18: impact = η·σ·√(Q / ADV)). The tiers are quoted US spreads in basis points of
+ * price, halved; the daily-bar spread estimators (Corwin-Schultz, Roll, Abdi-Ranaldo) were measured on the cache
+ * 2026-12-06 and rejected: they put SPY at 19-65 bp and AAPL at 56 bp, against a real ~1 bp. */
+export const HALF_SPREAD_TIERS = Object.freeze([[5e9, 0.5], [1e9, 1], [2e8, 2.5], [5e7, 5], [1e7, 10], [0, 20]]);
+export const IMPACT_ETA = 0.1, LIQ_DAYS = 20;
+
+/** A stock's liquidity from its daily bars → { adv (dollars a day), sigma (daily return sd), halfSpreadBps } or null. */
+export function liquidityOf(daily, days = LIQ_DAYS) {
+  const b = (daily || []).filter((x) => x && x.c > 0 && x.v > 0).slice(-(days + 1));
+  if (b.length < Math.min(days, 10) + 1) return null;
+  const last = b.slice(1), adv = last.reduce((s, x) => s + x.c * x.v, 0) / last.length;
+  const r = last.map((x, i) => x.c / b[i].c - 1), m = r.reduce((s, x) => s + x, 0) / r.length;
+  const sigma = Math.sqrt(r.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, r.length - 1));
+  return { adv, sigma, halfSpreadBps: HALF_SPREAD_TIERS.find(([lo]) => adv >= lo)[1] };
+}
+
+/** Dollars a share one fill gives up: the half-spread plus the impact of `notional` dollars, never under the floor. */
+export function slipPerShare(price, liq, { slippageCents = SLIPPAGE_CENTS, notional = 1000 } = {}) {
+  const floor = Math.max(0, slippageCents) / 100;
+  if (!(price > 0) || !liq || !(liq.adv > 0)) return floor;
+  const impactBps = IMPACT_ETA * (liq.sigma || 0.02) * Math.sqrt(Math.max(0, notional) / liq.adv) * 1e4;
+  return Math.max(floor, price * (liq.halfSpreadBps + impactBps) / 1e4);
+}
+
+/** { SYM: liquidityOf(daily[SYM]) } for the symbols that have enough bars. */
+export function liquidityMap(dailyBySym) {
+  const out = {};
+  for (const [s, d] of Object.entries(dailyBySym || {})) { const l = liquidityOf(d); if (l) out[s] = l; }
+  return out;
+}

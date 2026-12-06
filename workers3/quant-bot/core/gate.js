@@ -11,7 +11,9 @@
 import { checkStrategy, withDefaults, isStop, isTime, BOT_MAX_SYMBOLS, BOT_RISK_BAND, STRATEGY_V2 } from './strategy.js';
 import { LIMITS } from './risk-book.js';
 
-export const GATE = Object.freeze({ minTrades: 30, minPF: 1.2, maxDD: 0.15, minDSR: 0.5, maxCorr: 0.7, minOverlap: 20 });
+// maxMcDD and minFoldShare (skills upgrade Q3): the 95th-percentile drawdown of 2,000 reshuffled trade orders, and the
+// share of time folds (with 3+ trades) that made money; each judged only when the report carries it.
+export const GATE = Object.freeze({ minTrades: 30, minPF: 1.2, maxDD: 0.15, minDSR: 0.5, maxCorr: 0.7, minOverlap: 20, maxMcDD: 0.3, minFoldShare: 0.5 });
 export const DEFAULT_STOP = Object.freeze({ stop: 'atr', value: 1.5 }), DEFAULT_SWING_HOLD = 10;
 const EULER = 0.5772156649015329;
 
@@ -136,7 +138,7 @@ export function clampSpec(raw, L = LIMITS, ctx = {}) {
 
 /* ── the pass gate ──────────────────────────────────────────────────────── */
 /**
- * report = { trades, profitFactor, oosExpectancy, oosCagr, maxDD (negative), fragile, dsr, maxCorr } → { pass, reasons }.
+ * report = { trades, profitFactor, oosExpectancy, oosCagr, maxDD (negative), fragile, dsr, maxCorr, mc?, foldShare? } → { pass, reasons }.
  * Each failed rule is one reason with the number that failed it.
  */
 export function passGate(rep, G = GATE) {
@@ -149,5 +151,9 @@ export function passGate(rep, G = GATE) {
   if (rep.fragile) why.push('fragile: a nearby setting stops it working');
   if (!(rep.dsr >= G.minDSR)) why.push(`deflated Sharpe ${f2(rep.dsr)}, under ${G.minDSR} for the variants tried`);
   if (rep.maxCorr != null && rep.maxCorr > G.maxCorr) why.push(`${f2(rep.maxCorr)} correlated with an active strategy (over ${G.maxCorr})`);
+  if (G.maxMcDD != null && rep.mc && Number.isFinite(rep.mc.p95DD) && rep.mc.p95DD > G.maxMcDD)
+    why.push(`in 1 of 20 reshuffled trade orders the drawdown reaches ${(rep.mc.p95DD * 100).toFixed(1)}%, over ${G.maxMcDD * 100}%`);
+  if (G.minFoldShare != null && rep.foldCounted >= 3 && Number.isFinite(rep.foldShare) && rep.foldShare < G.minFoldShare)
+    why.push(`made money in only ${rep.foldPositive} of ${rep.foldCounted} time periods (an edge from one stretch)`);
   return { pass: !why.length, reasons: why };
 }

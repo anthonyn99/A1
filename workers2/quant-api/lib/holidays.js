@@ -39,7 +39,9 @@ export const SPECIAL_CLOSURES = Object.freeze(['2012-10-29', '2012-10-30', '2018
  *  (last Monday of May), Juneteenth (from 2022), Independence Day, Labor Day
  *  (1st Monday of September), Thanksgiving (4th Thursday of November),
  *  Christmas; fixed dates as `observed`; plus SPECIAL_CLOSURES. */
+const HOLIDAYS = new Map(), HALF_DAYS = new Map();   // built once per year (callers only read the Sets)
 export function nyseHolidays(year) {
+  if (HOLIDAYS.has(year)) return HOLIDAYS.get(year);
   const [em, ed] = easter(year), gf = new Date(Date.UTC(year, em - 1, ed - 2));
   const days = [
     observed(year, 1, 1),
@@ -54,18 +56,22 @@ export function nyseHolidays(year) {
     observed(year, 12, 25),
     ...SPECIAL_CLOSURES.filter((d) => d.startsWith(year + '-')),
   ];
-  return new Set(days.filter(Boolean));
+  const set = new Set(days.filter(Boolean));
+  HOLIDAYS.set(year, set);
+  return set;
 }
 
 /** The days the NYSE closes at 13:00 in `year` → a Set: the day after
  *  Thanksgiving, Christmas Eve and 3 July, each when it is a weekday that is
  *  not itself a holiday. */
 export function nyseHalfDays(year) {
+  if (HALF_DAYS.has(year)) return HALF_DAYS.get(year);
   const closed = nyseHolidays(year), out = new Set();
   for (const d of [iso(year, 11, nth(year, 11, 4, 4) + 1), iso(year, 12, 24), iso(year, 7, 3)]) {
     const [y, m, day] = d.split('-').map(Number), w = dow(y, m, day);
     if (w !== 0 && w !== 6 && !closed.has(d)) out.add(d);
   }
+  HALF_DAYS.set(year, out);
   return out;
 }
 
