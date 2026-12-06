@@ -60,10 +60,20 @@ export async function postShadowDays(env, b, at = Date.now()) {
     stmts.push(env.DB.prepare('INSERT INTO shadow_days (id, version, day, at, trades, wins, pnl, equity, body) VALUES (?,?,?,?,?,?,?,?,?)')
       .bind(b.id, b.version, d.day, at, d.trades.length, d.wins, d.pnl, d.equity, JSON.stringify({ trades: d.trades, holding: d.holding })));
   }
-  stmts.push(env.DB.prepare('INSERT INTO shadow_open (id, version, at, live, body) VALUES (?,?,?,?,?) ON CONFLICT(id, version) DO UPDATE SET at = excluded.at, live = excluded.live, body = excluded.body')
-    .bind(b.id, b.version, asOf, b.live ? 1 : 0, JSON.stringify(open)));
+  const t = totalsOf(days);
+  stmts.push(env.DB.prepare('INSERT INTO shadow_open (id, version, at, live, body, days, trades, wins, gross_win, gross_loss, pnl) VALUES (?,?,?,?,?,?,?,?,?,?,?) ' +
+    'ON CONFLICT(id, version) DO UPDATE SET at = excluded.at, live = excluded.live, body = excluded.body, days = excluded.days, trades = excluded.trades, wins = excluded.wins, ' +
+    'gross_win = excluded.gross_win, gross_loss = excluded.gross_loss, pnl = excluded.pnl')
+    .bind(b.id, b.version, asOf, b.live ? 1 : 0, JSON.stringify(open), t.days, t.trades, t.wins, t.grossWin, t.grossLoss, t.pnl));
   await env.DB.batch(stmts);
   return json({ ok: true, id: b.id, version: b.version, days: days.length, open: open.length });
+}
+
+/** Checked days → the totals kept beside the open positions (shadow_open), read by the lifecycle. */
+export function totalsOf(days) {
+  let trades = 0, wins = 0, grossWin = 0, grossLoss = 0, pnl = 0;
+  for (const d of days) for (const t of d.trades) { trades++; pnl += t.pnl; if (t.pnl > 0) { wins++; grossWin += t.pnl; } else grossLoss -= t.pnl; }
+  return { days: days.length, trades, wins, grossWin: r2(grossWin), grossLoss: r2(grossLoss), pnl: r2(pnl) };
 }
 
 /** The days of one record (oldest first) and its open positions → its summary. */
