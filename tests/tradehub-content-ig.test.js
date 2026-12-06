@@ -43,5 +43,19 @@ const assert = require('node:assert/strict');
   const call = (auth) => worker.fetch(new Request('https://w/ig/content/new', { method: 'POST', headers: auth ? { authorization: auth } : {}, body: '{"skip":[]}' }), { CONTENT_KEY_HASH: 'x', TONY_ORCA_KEY: 'orca_sk_tonys-real-key' }, {});
   assert.equal((await call(null)).status, 403);
   assert.equal((await call('Bearer orca_sk_not-the-right-key')).status, 403);
-  console.log('Content study feed: strategy collections only, studied skipped, repeats once, key required: passed.');
+  // 2026-12-05 evening: YouTube playlists and videos in Content whose title names strategies feed the study too.
+  const { contentYouTube } = await import('../workers/personal-ai/worker.js');
+  assert.deepEqual(contentYouTube([
+    { title: 'Trading Strats YT', url: 'https://www.youtube.com/playlist?list=PLZ6rxvRnkTAQ' },
+    { title: 'Strats one video', url: 'https://youtu.be/e-QmGJU1XYc' },
+    { title: 'Strat short', url: 'https://www.youtube.com/shorts/AAAAAAAAAAA' },
+    { title: 'Cooking', url: 'https://www.youtube.com/playlist?list=PLcookingcooking' },
+    { title: 'Strats elsewhere', url: 'https://vimeo.com/123' },
+    { title: 'Strats bad', url: 'not a url' },
+  ]), [
+    { title: 'Trading Strats YT', list: 'PLZ6rxvRnkTAQ', video: null },
+    { title: 'Strats one video', list: null, video: 'e-QmGJU1XYc' },
+    { title: 'Strat short', list: null, video: 'AAAAAAAAAAA' },
+  ]);
+  console.log('Content study feed: strategy collections only, studied skipped, repeats once, key required, YouTube playlists: passed.');
 })().catch((e) => { console.error(e); process.exitCode = 1; });

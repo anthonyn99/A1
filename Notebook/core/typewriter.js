@@ -141,8 +141,8 @@ function buildGlow(L, dpr) {
   beam.addColorStop(.18, 'rgba(255,235,200,.1)');
   beam.addColorStop(.38, 'rgba(255,236,202,.28)');
   beam.addColorStop(.58, 'rgba(255,236,191,.48)');
-  beam.addColorStop(.78, 'rgba(255,244,217,.78)');
-  beam.addColorStop(1, 'rgba(255,253,242,1)');
+  beam.addColorStop(.78, 'rgba(255,239,198,.78)');
+  beam.addColorStop(1, 'rgba(255,246,209,1)');
   g.fillStyle = beam;
   g.beginPath();
   g.moveTo(sx - 20, sy);
@@ -156,8 +156,8 @@ function buildGlow(L, dpr) {
   var coreBeam = g.createLinearGradient(0, sy - L, 0, sy);
   coreBeam.addColorStop(0, 'rgba(255,238,207,0)');
   coreBeam.addColorStop(.32, 'rgba(255,238,207,.22)');
-  coreBeam.addColorStop(.62, 'rgba(255,249,232,.8)');
-  coreBeam.addColorStop(1, 'rgba(255,254,248,1)');
+  coreBeam.addColorStop(.62, 'rgba(255,240,200,.8)');
+  coreBeam.addColorStop(1, 'rgba(255,248,219,1)');
   g.fillStyle = coreBeam;
   g.beginPath();
   g.moveTo(sx - 9, sy);
@@ -165,6 +165,16 @@ function buildGlow(L, dpr) {
   g.quadraticCurveTo(sx, sy - L * .87, sx + L * .68, sy - L * .58);
   g.lineTo(sx + 9, sy);
   g.closePath(); g.fill(); g.restore();
+  // The near-white source lasts only around the carriage; the beam beyond it stays warm.
+  g.save();
+  g.translate(sx, sy - 4); g.scale(1.15, 1);
+  var source = g.createRadialGradient(0, 0, 0, 0, 0, L * .14);
+  source.addColorStop(0, 'rgba(255,255,250,.95)');
+  source.addColorStop(.35, 'rgba(255,255,250,.65)');
+  source.addColorStop(.65, 'rgba(255,255,250,.18)');
+  source.addColorStop(1, 'rgba(255,255,250,0)');
+  g.fillStyle = source; g.fillRect(-L * .2, -L * .16, L * .4, L * .32);
+  g.restore();
   // The falloff is radial, giving the light a soft arc before the top of the page.
   g.save();
   g.globalCompositeOperation = 'destination-in';
