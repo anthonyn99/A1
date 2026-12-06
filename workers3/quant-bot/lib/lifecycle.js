@@ -19,7 +19,7 @@
 import { nyClock, nyMidnight } from '../core/clock.js';
 import { isTradingDay, nyseHalfDays } from '../core/holidays.js';
 import { BOT_MAX_SYMBOLS, checkStrategy, describe, rulesOf } from '../core/strategy.js';
-import { json } from './lab.js';
+import { json, regate } from './lab.js';
 import { logEvent, readSettings } from './state.js';
 import { lifeSettings } from './life-rules.js';
 import { following, readWatchlist } from './watchlist.js';
@@ -136,9 +136,8 @@ export function shadowStats(t) {
 /** Can the bot trade this spec on paper, inside Tony's limits? → null, or why not (a buy at the close stays in shadow). */
 export function paperBlock(spec, limits) {
   if (isLane(spec)) return null;
-  const c = checkStrategy(spec, { bot: true });
-  if (!c.ok) return 'the bot cannot trade it as written (' + (c.errors || [])[0] + '), so it stays in shadow';
-  return null;
+  const why = regate(spec, { pass: true }, limits);   // the bot check and Tony's limits (a shadow spec skipped both)
+  return why.length ? 'the bot cannot trade it on paper as written (' + why[0] + '), so it stays in shadow' : null;
 }
 /** The shadow stage's verdict on a shadow record (2026-12-05 night, Tony: "ensure all new strats are tried on shadow first
  *  before moving to paper") → { promote, stop, need }. Promoted on its own forward record: `minTrades` closed shadow trades
@@ -187,8 +186,9 @@ export async function admit(env, at) {
   const symbolsBy = new Map(rows.filter((r) => HOLDS_SLOT.includes(r.stage)).map((r) => [r.id, r.spec.universe?.symbols || []]));
   const totals = await shadowTotals(db);
   const btR = (r) => (Number.isFinite(r.report?.expectancyR) ? r.report.expectancyR : -1);
-  const ready = [...latest.values()].filter((r) => r.stage === 'shadow' && !paperBlock(r.spec, settings.limits))
-    .map((r) => ({ r, st: shadowStats(totals.get(r.id + ':' + r.version)) })).map((x) => ({ ...x, v: shadowVerdict(x.st, life) })).filter((x) => x.v.promote)
+  const ready = [...latest.values()].filter((r) => r.stage === 'shadow')
+    .map((r) => ({ r, st: shadowStats(totals.get(r.id + ':' + r.version)) })).map((x) => ({ ...x, v: shadowVerdict(x.st, life) }))
+    .filter((x) => x.v.promote && !paperBlock(x.r.spec, settings.limits))
     .sort((a, b) => (b.st.pf === Infinity ? 99 : b.st.pf) - (a.st.pf === Infinity ? 99 : a.st.pf));
   let bumps = await bumpsToday(db, day);
   for (const { r, v } of ready) {
