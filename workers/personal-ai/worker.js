@@ -4857,7 +4857,24 @@ async function handleIgPosts(body, env) {
 // written there). One Firestore read; Instagram is asked only for new posts, so a
 // morning with nothing new costs one read. No browser, no Everwell page.
 // {peek: true}: the pending codes alone ({ codes }), with no Instagram call at all.
+// `youtube` (2026-12-05 evening, Tony: "wire my new Trading Strats YT playlist to Watch For Me as well"): the YouTube
+// playlists and videos of the same Content whose title matches, [{ title, list, video }]; the PC lists a playlist's
+// videos itself (GET /yt/playlist) and studies the ones it has not studied, so nothing here asks YouTube.
 const CONTENT_NEW_MAX = 12;
+export function contentYouTube(list, match) {
+  const re = new RegExp(String(match || 'strat').replace(/[^\w ]/g, '').trim() || 'strat', 'i'), out = [];
+  for (const it of Array.isArray(list) ? list : []) {
+    if (!it || !re.test(String(it.title || it.name || ''))) continue;
+    let u; try { u = new URL(String(it.url || '')); } catch (e) { continue; }
+    const h = u.hostname.replace(/^(www|m)\./, '');
+    if (h !== 'youtube.com' && h !== 'youtu.be' && h !== 'music.youtube.com') continue;
+    const list = u.searchParams.get('list'), sh = u.pathname.match(/^\/(?:shorts|embed|live)\/([A-Za-z0-9_-]{11})/);
+    const video = h === 'youtu.be' ? (u.pathname.match(/^\/([A-Za-z0-9_-]{11})/) || [])[1] || null : sh ? sh[1] : /^[A-Za-z0-9_-]{11}$/.test(u.searchParams.get('v') || '') ? u.searchParams.get('v') : null;
+    const okList = /^[A-Za-z0-9_-]{10,64}$/.test(list || '') ? list : null;
+    if (okList || video) out.push({ title: String(it.title || it.name || '').slice(0, 120), list: okList, video: okList ? null : video });
+  }
+  return out;
+}
 export function contentPending(list, match, skip) {
   const re = new RegExp(String(match || 'strat').replace(/[^\w ]/g, '').trim() || 'strat', 'i');
   const done = new Set(skip), cols = [], pending = [], seen = new Set();
@@ -4880,12 +4897,13 @@ async function handleContentNew(req, body, env) {
   const limit = Math.max(1, Math.min(CONTENT_NEW_MAX, Number(body?.limit) || CONTENT_NEW_MAX));
   const token = await getGoogleAccessToken(env);
   const r = await fetch(`https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/dashboards/tradehub_content`, { headers: { Authorization: `Bearer ${token}` } });
-  if (r.status === 404) return json({ ok: true, collections: [], posts: [], pending: 0, out: [], miss: [] });
+  if (r.status === 404) return json({ ok: true, collections: [], youtube: [], posts: [], pending: 0, out: [], miss: [] });
   if (!r.ok) return json({ ok: false, error: 'content-read ' + r.status }, 502);
   const doc = await r.json();
-  const { cols, pending } = contentPending(fsDecode(doc.fields?.items), body?.match, skip);
+  const items = fsDecode(doc.fields?.items);
+  const { cols, pending } = contentPending(items, body?.match, skip), youtube = contentYouTube(items, body?.match);
   // peek: the pending codes only, no Instagram call (the PC keeps what it already looked up, so a retry never asks again).
-  if (body?.peek === true) return json({ ok: true, collections: cols, codes: pending.map((x) => x.c), pending: pending.length });
+  if (body?.peek === true) return json({ ok: true, collections: cols, youtube, codes: pending.map((x) => x.c), pending: pending.length });
   const want = pending.slice(0, limit), posts = [], out = [], miss = [];
   if (want.length) {
     let s = null; try { s = env.TOKEN_CACHE ? await env.TOKEN_CACHE.get(IG_SESS_KEY, 'json') : null; } catch (e) {}
