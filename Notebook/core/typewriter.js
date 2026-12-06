@@ -136,27 +136,28 @@ function buildGlow(L, dpr) {
   // A feathered upward beam, narrow at the lamp and open across the page.
   g.save();
   g.filter = 'blur(32px)';
-  var beam = g.createLinearGradient(0, sy - L, 0, sy);
+  var beam = g.createLinearGradient(0, sy - L * 1.35, 0, sy);
   beam.addColorStop(0, 'rgba(255,235,199,0)');
-  beam.addColorStop(.22, 'rgba(255,235,200,.1)');
-  beam.addColorStop(.48, 'rgba(255,236,202,.32)');
-  beam.addColorStop(.72, 'rgba(255,238,207,.78)');
-  beam.addColorStop(1, 'rgba(255,241,215,1)');
+  beam.addColorStop(.18, 'rgba(255,235,200,.07)');
+  beam.addColorStop(.38, 'rgba(255,236,202,.22)');
+  beam.addColorStop(.58, 'rgba(255,238,207,.48)');
+  beam.addColorStop(.78, 'rgba(255,243,217,.78)');
+  beam.addColorStop(1, 'rgba(255,250,228,1)');
   g.fillStyle = beam;
   g.beginPath();
   g.moveTo(sx - 20, sy);
-  g.lineTo(sx - L * 1.16, sy - L * .65);
-  g.quadraticCurveTo(sx, sy - L * 1.08, sx + L * 1.16, sy - L * .65);
+  g.lineTo(sx - L * 1.16, sy - L * .72);
+  g.quadraticCurveTo(sx, sy - L * 1.85, sx + L * 1.16, sy - L * .72);
   g.lineTo(sx + 20, sy);
   g.closePath(); g.fill(); g.restore();
   // A narrower center makes the direction of the light readable without a hard edge.
   g.save();
   g.filter = 'blur(18px)';
-  var coreBeam = g.createLinearGradient(0, sy - L * .84, 0, sy);
+  var coreBeam = g.createLinearGradient(0, sy - L, 0, sy);
   coreBeam.addColorStop(0, 'rgba(255,238,207,0)');
-  coreBeam.addColorStop(.32, 'rgba(255,238,207,.12)');
-  coreBeam.addColorStop(.62, 'rgba(255,240,211,.72)');
-  coreBeam.addColorStop(1, 'rgba(255,244,222,1)');
+  coreBeam.addColorStop(.32, 'rgba(255,238,207,.22)');
+  coreBeam.addColorStop(.62, 'rgba(255,244,220,.8)');
+  coreBeam.addColorStop(1, 'rgba(255,253,239,1)');
   g.fillStyle = coreBeam;
   g.beginPath();
   g.moveTo(sx - 9, sy);
@@ -167,11 +168,12 @@ function buildGlow(L, dpr) {
   // The falloff is radial, giving the light a soft arc before the top of the page.
   g.save();
   g.globalCompositeOperation = 'destination-in';
-  g.translate(sx, sy); g.scale(1.9, 1);
-  var arc = g.createRadialGradient(0, 0, 0, 0, 0, L * .96);
+  g.translate(sx, sy); g.scale(1.6, 1);
+  var arc = g.createRadialGradient(0, 0, 0, 0, 0, L * 1.15);
   arc.addColorStop(0, 'rgba(0,0,0,1)');
-  arc.addColorStop(.55, 'rgba(0,0,0,.96)');
-  arc.addColorStop(.78, 'rgba(0,0,0,.45)');
+  arc.addColorStop(.25, 'rgba(0,0,0,1)');
+  arc.addColorStop(.5, 'rgba(0,0,0,.85)');
+  arc.addColorStop(.75, 'rgba(0,0,0,.45)');
   arc.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = arc; g.fillRect(-w, -h, w * 2, h * 2);
   g.restore();
