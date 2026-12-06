@@ -474,7 +474,7 @@ test('shadow: a buy-at-the-close strategy goes to shadow, gets its daily record,
   assert.equal(one.summary.open, 1); assert.equal(one.summary.openPnl, 9); assert.equal(one.summary.total, 16.5);
   assert.equal(one.backtest.trades, 40956);
   // the totals the lifecycle reads come from the record itself
-  assert.deepEqual(conn.prepare("SELECT days, trades, wins, gross_win, gross_loss, pnl FROM shadow_open WHERE id = 'overnight-hold'").get(), { days: 2, trades: 2, wins: 1, gross_win: 12.5, gross_loss: 5, pnl: 7.5 });
+  assert.deepEqual({ ...conn.prepare("SELECT days, trades, wins, gross_win, gross_loss, pnl FROM shadow_open WHERE id = 'overnight-hold'").get() }, { days: 2, trades: 2, wins: 1, gross_win: 12.5, gross_loss: 5, pnl: 7.5 });
   // the whole record is re-sent each time: it replaces, never doubles
   await post({ days: [day(FRI, 7.5, 7.5, [t1, t2]), day(MON, 0, 7.5)], open });
   assert.equal((await request('/shadow')).strategies[0].days.length, 2);
