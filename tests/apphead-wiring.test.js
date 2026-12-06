@@ -38,7 +38,6 @@ const PAGES = {
 // is its start-screen button), but Shield still uses the shared pill.
 const PILL_ONLY = ['shield.html'];
 const COPIES = [
-  ['PriceWatch', 'popup.html', 'pricewatch'],
   ['Vault', 'popup.html', 'vault'],
   [path.join('V1', 'Launcher'), 'popup.html', null],
 ];

@@ -37,7 +37,6 @@ const PAGES = [
 // Folders that ship their own copy, and the page in each that loads it.
 const COPIES = [
   ['Vault', 'popup.html'],
-  ['PriceWatch', 'popup.html'],
   [path.join('V1', 'Launcher'), 'popup.html'],
   [path.join('Shield', 'desktop', 'ui'), 'index.html'],
 ];

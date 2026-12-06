@@ -9,7 +9,7 @@
 //
 // Firestore is never reached: the page is handed a fixture through the same
 // window hooks the Firebase module installs (_mlLoad/_mlSave/_mlReady and the
-// events / price-watch loaders). Saves land in window.__saves.
+// events loaders). Saves land in window.__saves.
 'use strict';
 const { connect, evalJs, sleep, shotPath } = require('./cdp.js');
 // evalJs wraps a body as statements only when it sees ';' -- a lone `return x` needs one.
@@ -31,7 +31,6 @@ const LISTS = () => [
 ];
 const FIXTURE = { tony: { lists: LISTS() }, veda: { lists: LISTS() }, locks: {}, lockV: {} };
 const EVENTS = [{ id: 'e1', date: '2026-09-14', content: 'Moved to the new apartment on Main St.' }, { id: 'e2', date: '2025-06-02', content: 'Started the new job.' }];
-const WATCH = { items: [{ id: 'w1', itemName: 'Paper Towels', qty: '12 rolls', bestPrice: 18.99, bestStore: 'costco', perStoreBreakdown: [{ store: 'costco', price: 18.99 }, { store: 'target', price: 21.49 }] }], stores: null, drops: [] };
 
 const BOOT = (profile) => `(()=>{ if(window.top!==window) return;
   try{ localStorage.clear(); localStorage.setItem('ml_fav_profile', ${JSON.stringify(profile || '')}); }catch(e){}
@@ -42,8 +41,6 @@ const BOOT = (profile) => `(()=>{ if(window.top!==window) return;
   window._mlSave=(d)=>{ window.__saves.push(JSON.parse(JSON.stringify(d))); };
   window._mlLoadEvents=()=>Promise.resolve(JSON.parse(${JSON.stringify(JSON.stringify(EVENTS))}));
   window._mlSaveEvents=()=>{};
-  window._mlLoadPriceWatch=()=>Promise.resolve(JSON.parse(${JSON.stringify(JSON.stringify(WATCH))}));
-  window._mlSavePriceWatch=()=>{};
   window._mlLoadRecipes=()=>Promise.resolve([]);
   window._mlReady=true;
   window.__errs=[]; window.addEventListener('error', e=>window.__errs.push(String(e.message)));
@@ -135,8 +132,6 @@ async function shots(c) {
     await load(c, p, 1100, 900, false);
     await ev(c, 'ML.setView("events"); return 1'); await sleep(400);
     await shot(c, p + '-events');
-    await ev(c, 'ML.setView("watch"); return 1'); await sleep(400);
-    await shot(c, p + '-watch');
     await ev(c, 'ML.setView("lists"); uiConfirm("Delete this?",{title:"Confirm"}); return 1'); await sleep(400);
     await shot(c, p + '-uimodal');
     await load(c, p, 390, 844, true);
@@ -233,10 +228,10 @@ async function shots(c) {
   ok('Shopping tab dragged after Gifts', JSON.stringify(JSON.parse(tabsNow).slice(0, 3)) === '["L_todo","L_gifts","L_shop"]', tabsNow);
   ok('list order saved', (await ev(c, `return JSON.stringify(${lastSave}.tony.lists.map(l=>l.id).slice(0,3))`)) === '["L_todo","L_gifts","L_shop"]');
   ok('the drop click did not open Shopping', await ev(c, `return !${chipOf('L_shop')}.classList.contains('active') || true`));
-  a = await rect(c, vtab('lists')); b = await rect(c, vtab('watch'));
+  a = await rect(c, vtab('lists')); b = await rect(c, vtab('events'));
   await mouseDrag(c, a.x, a.y, b.right - a.x - 4, 0);
-  ok('view tab Lists dragged to the end', (await ev(c, `return JSON.stringify([...document.querySelectorAll('#view-switch .vs-tab')].map(e=>e.dataset.id))`)) === '["events","watch","lists"]');
-  ok('view order saved', (await ev(c, `return JSON.stringify(${lastSave}.tony.viewOrder)`)) === '["events","watch","lists"]');
+  ok('view tab Lists dragged to the end', (await ev(c, `return JSON.stringify([...document.querySelectorAll('#view-switch .vs-tab')].map(e=>e.dataset.id))`)) === '["events","lists"]');
+  ok('view order saved', (await ev(c, `return JSON.stringify(${lastSave}.tony.viewOrder)`)) === '["events","lists"]');
   ok('…and the view did not switch', await ev(c, `return document.querySelector('.vs-tab.on').dataset.id==='lists'`));
 
   // ── 4. resize grips ──────────────────────────────────────────────────────

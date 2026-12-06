@@ -27,7 +27,7 @@ Rules:
 - Everwell keeps its own pill: it is the design the others copy. Shield and
   Everwell draw their own mark. Notebook styles its pills itself (an instance's
   host may not load apphead.js), in the same design.
-- The extensions (PriceWatch, Vault, V1/Launcher) carry byte-identical copies.
+- The extensions (Vault, V1/Launcher) carry byte-identical copies.
   [tests/apphead-wiring.test.js](../../tests/apphead-wiring.test.js) enforces the
   copies, that every program loads the file and shows its mark, and that no
   old indicator is left.

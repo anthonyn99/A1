@@ -35,7 +35,7 @@ const MYLIST_BOOT = (profile) => `(()=>{ if(window.top!==window) return;
   window._mlLoad=()=>Promise.resolve({tony:{lists:L},veda:{lists:L},locks:{},lockV:{}});
   window._mlLoadOk=true; window._mlSave=()=>{};
   window._mlLoadEvents=()=>Promise.resolve([]); window._mlSaveEvents=()=>{};
-  window._mlLoadPriceWatch=()=>Promise.resolve({items:[],stores:null,drops:[]}); window._mlSavePriceWatch=()=>{};
+ 
   window._mlLoadRecipes=()=>Promise.resolve([]); window._mlReady=true;
 })();`;
 
@@ -160,11 +160,9 @@ async function scan(c, label, scope) {
     const prof = await evalJs(c, "document.body.getAttribute('data-profile')||''");
     ok('mylist: profile is ' + who, prof === who, prof);
     const r = await probe(c, '#lists-bar', '<span class="list-chip"><span class="cnt">12</span></span>', '.cnt');
-    const p = await probe(c, 'body', '<div class="pw-price">$18.99</div>', '.pw-price');
     if (who === 'tony') {
       await bodyTabular(c, 'mylist Tony');
       ok('mylist Tony: list count is Inter 500 tabular', isNum(r), JSON.stringify(r));
-      ok('mylist Tony: price is Inter 500 tabular', isNum(p), JSON.stringify(p));
       await scan(c, 'mylist Tony', '#app');
     } else {
       ok('mylist Veda: list count keeps her Plex Mono', /Plex Mono/.test(r.ff) && !/tabular/.test(r.fvn), JSON.stringify(r));

@@ -64,7 +64,6 @@ reason) live outside it.
 | `LifeHub/` | The app switcher, `lifehub.js`, loaded from this path by every host. |
 | `magi/` | MAGI's engine, a Python package run as `python -m magi` by scheduled tasks on both PCs (so its modules stay where they are). |
 | `Notebook/` | The journals and the DOCX editor (`docs/Notebook/README.md`). |
-| `PriceWatch/` | The Price Watch extension. Brave loads it unpacked from this folder, so its own files stay flat as `manifest.json` names them. |
 | `Rules/` | Every rule, in one folder. `rulebook.md`: Tony's plain-language rules for A1 and A1-Priv, which he edits by hand; both CLAUDE.md files load it and AGENTS.md / GEMINI.md name it (`tests/layout.test.js` checks). The machine-read rules: `cleanup-rules.json` (the trash registry, read by `Shared/sweep.js`, `magi/sweep.py` and the tests), `firestore.rules`, `layout.json`. |
 | `Shared/` | Files every program loads: `scrollbar.js`, `popups.js`, `controls.js`, `dragsort.js`, `resizegrip.js`, `hoverfx.js`, `apphead.js`, `profilepick.js`, `tabsync.js`, `sweep.js`, `tni.js`, `catdebrief.js`, `magibrief.js` (generated from magi.html by `tools/build-magibrief.js`; never edit it). A1-Priv and StudyOS load them by URL (`https://anthonyn99.github.io/A1/Shared/...`). |
 | `Shield/` | The Shield desktop agent in `desktop/` (Tauri; its installer workflow builds from there). |

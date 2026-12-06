@@ -12,7 +12,7 @@ in folders; where everything goes is [docs/layout.md](docs/layout.md)
 | Page | Program |
 | --- | --- |
 | `index.html` | **TaskHub** — the suite shell and profile gate (Tony / Veda): weekly grid, daily habits, goals, MyJournal, ProView, Plans, Veda's Links and Rules |
-| `mylist.html` | **MyList** — shopping list with Price Watch |
+| `mylist.html` | **MyList** — shopping lists, recipes and events |
 | `shield.html` | **Shield** — front end for the desktop agent (`Shield/desktop/`) |
 | `magi.html` | **MAGI** — multi-model council: one question to ChatGPT/Claude/Gemini/DeepSeek, one synthesised verdict. The engine beside it (`magi/`, `docs/MAGI/magi.md`) runs on each PC |
 | `shruti.html` | **Shruti** — read, listen, watch and study a book a chapter at a time (`Shruti/docs/README.md`) |
@@ -40,7 +40,6 @@ junction to `A1-Priv\Vault`, so Brave's unpacked extension keeps its path. See
 | `Guardian/`, `LifeHub/`, `Notebook/` | The one lock, the app switcher and the journals (`docs/Guardian/`, `docs/LifeHub/`, `docs/Notebook/`) |
 | `Rules/` | Machine-read rules: `cleanup-rules.json` (the trash registry), `firestore.rules`, `layout.json` |
 | `TaskHub/` | TaskHub's own scripts |
-| `PriceWatch/` | Price Watch browser extension — reads store pages for MyList |
 | `workers/`, `workers2/` | Cloudflare Workers on accounts 1 and 2, deployed on push by `.github/workflows/` |
 | `tests/` | Node test suites — `npm test` |
 | `tools/` | Scripts run by hand or by a scheduled task (App Check, backups, `trading-auto-launch/`) |

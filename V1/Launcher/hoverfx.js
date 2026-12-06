@@ -64,7 +64,7 @@
  * like StudyOS"). Keyboard focus gets a 2px ring in her accent. No press sink.
  * The accent is --fx-ac on the subtree (default her mauve #8D769A).
  *
- * The extensions (Vault/, PriceWatch/, V1/Launcher/) cannot reach outside their
+ * The extensions (Vault/, V1/Launcher/) cannot reach outside their
  * own folder, so each carries a byte-identical copy. tests/hoverfx-wiring.test.js
  * fails if a copy drifts.
  */
