@@ -64,7 +64,7 @@ export function session(ms, { holidays, halfDays, overnight = false } = {}) {
 }
 
 /** The session at `ms` with the NYSE calendar, overnight included: what a screen shows. */
-export function marketSession(ms) {
+export function sessionAt(ms) {
   const y = Number(nyClock(ms).date.slice(0, 4));
   const holidays = new Set([...nyseHolidays(y), ...nyseHolidays(y + 1)]);
   return session(ms, { holidays, halfDays: nyseHalfDays(y), overnight: true });
