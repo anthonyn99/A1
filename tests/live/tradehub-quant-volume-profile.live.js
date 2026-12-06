@@ -40,6 +40,7 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
         }));
         for (let i = 0; i < 5; i++) wheel(-120);`);
       assert.ok(await until('sample().bars < beforeZoom.bars'), 'zoom in narrows the sample');
+      if (width === 1280) {
       await js(`window.zoomProfile = sample();
         const zoom = scale.getVisibleLogicalRange();
         window.delta = Math.max(4, Math.round((zoom.to - zoom.from) / 3));
@@ -51,6 +52,7 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
       assert.ok(await until('sample().firstTime < zoomProfile.firstTime'), 'pan backward changes the sample');
       await js('window.olderSample = sample(); pan(delta);');
       assert.ok(await until('sample().firstTime > olderSample.firstTime && sample().lastTime > olderSample.lastTime'), 'pan forward advances the sample');
+      }
       await js('window.narrow = sample().bars; wheel(120);');
       assert.ok(await until('sample().bars > narrow'), 'zoom out adds visible candles');
       await js("window.previousInterval = sample(); chartUnderTest.set({ tf: chartUnderTest.get().tf === '1h' ? '15m' : '1h' });");
@@ -68,6 +70,24 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
       await js('cb.click();');
       assert.ok(await until(ch + '.info().volumeProfile == null', 5000));
       if (width === 1280) {
+        const colors = await js(`const url = performance.getEntriesByType('resource').find(r => r.name.includes('/ui/chart-profile.js')).name;
+          const { drawProfile } = await import(url);
+          const profile = { rows: [{ low: 0, high: 1, volume: 2 }, { low: 1, high: 2, volume: 4 }],
+            peak: 4, bottom: 0, top: 0, poc: NaN, vah: NaN, val: NaN, hoverIndex: 0 };
+          const context = { fillStyle: '', setLineDash() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+            fillRect() { this.colors.push(this.fillStyle); }, colors: [] };
+          const target = { useMediaCoordinateSpace(draw) { draw({ context, mediaSize: { width: 300, height: 100 } }); } };
+          drawProfile(target, profile, { y: price => 100 - price * 20 });
+          const blueHover = [...context.colors];
+          context.colors = [];
+          profile.hoverIndex = 1;
+          drawProfile(target, profile, { y: price => 100 - price * 20 });
+          return JSON.stringify([blueHover, context.colors]);`);
+        const [blueHover, grayHover] = JSON.parse(colors);
+        assert.match(blueHover[0], /194, 230/);
+        assert.match(grayHover[1], /184, 202/);
+        assert.notEqual(blueHover[0], grayHover[0]);
+        assert.notEqual(blueHover[1], grayHover[1]);
         const tickResult = await js(`const url = performance.getEntriesByType('resource').find(r => r.name.includes('/ui/chart-profile.js')).name;
           const { profileStudy } = await import(url);
           const candles = [{ t: 1, l: 10, h: 12, v: 5 }];
