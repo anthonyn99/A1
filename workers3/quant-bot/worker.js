@@ -6,7 +6,7 @@
 // N8 (n4-08.md): GET /briefs (history), the brief written by the cron                          lib/brief.js
 // 2026-12-03: /knowledge, /content/studied (lessons from Tony's TradeHub Content)              lib/knowledge.js
 // 2026-12-05: GET /watchlist (what every strategy trades: Tony's current watchlist)             lib/watchlist.js
-// 2026-12-05 evening: GET /shadow, POST /shadow/days (shadow strategies' daily results)         lib/shadow.js
+// 2026-12-05 evening: GET /shadow, POST /shadow/days (shadow records, uncapped, with open positions) lib/shadow.js
 //   Scanner lanes (GO / WATCH signals on paper, from quant-api's ledger)                        lib/scanner.js
 //   GET /alerts/probe   a dry alert batch to quant-api (nothing pushed); the outbox runs after each tick  lib/outbox.js
 //
