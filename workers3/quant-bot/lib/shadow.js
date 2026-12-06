@@ -1,69 +1,103 @@
 // Neo Cortex shadow (back 2026-12-05 evening, Tony: "bring back Shadow trading, shadow this strat over time, make sure i
-// can clearly see the daily shadow results in Neo Cortex tab, dont paper trade this yet just shadow").
-// A shadow strategy places no order. Tony's PC runs the backtest engine on the real bars after each close (A1-Priv
-// tools/strat/shadow.mjs: this worker's 10 ms CPU plan cannot) and writes one row per day: the trades that closed that
-// day as if on the $5,000 book, and what it holds into the next session. The PC re-sends the whole record since the
-// strategy entered shadow, so a day it missed (PC off) is filled in by the next run.
-//   POST /shadow/days  { id, version, days: [{ day, trades: [...], holding: [...], pnl, equity }] }   (Tony's key)
-//   GET  /shadow       every shadow strategy: its summary and its last 90 days
+// can clearly see the daily shadow results in Neo Cortex tab, dont paper trade this yet just shadow"; uncapped the same
+// night: "have unlimited shadow entries open and being worked on ... Do unlimited shadow trades, whatever is being tested,
+// uncapped").
+// A shadow record places no order. Tony's PC runs the backtest engine on the real bars, uncapped (every signal, no position
+// or cash limit, about $1,000 a position), every 15 minutes in the session and after the close (A1-Priv
+// tools/strat/shadow.mjs: this worker's 10 ms CPU plan cannot), for every strategy in the shadow stage and as an uncapped
+// TWIN of every strategy on test (paper, active, waiting). It writes one row per day (the trades that closed that day) and
+// the open positions marked to the latest 5-minute close. The PC re-sends the whole record each time, so a day it missed
+// (PC off) is filled in by the next run.
+//   POST /shadow/days  { id, version, days: [{ day, trades: [...], holding: [...], pnl, equity }], open: [...], asOf, live }
+//   GET  /shadow       every shadow record (shadow stage first, then the twins): summary, open positions, last 90 days
 import { json } from './lab.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/, ID = /^[a-z0-9][a-z0-9-]{2,39}$/;
-const MAX_DAYS = 400;
+const MAX_DAYS = 400, MAX_LIST = 400;
+export const SHADOW_STAGES = ['shadow', 'paper', 'active', 'gated'];
 const bad = (message, status = 400) => json({ ok: false, error: message }, status);
 const r2 = (x) => Math.round(x * 100) / 100;
+const num = (x) => (x == null || x === '' ? null : Number.isFinite(+x) ? +x : NaN);
+const sym = (x) => String(x || '').slice(0, 12);
+
+const tradeOf = (t) => ({ symbol: sym(t.symbol), side: t.side === 'short' ? 'short' : 'long', shares: num(t.shares), entry: +t.entry, exit: +t.exit, entryT: num(t.entryT), exitT: num(t.exitT),
+  pnl: r2(+t.pnl), ret: Math.round(+t.ret * 1e5) / 1e5, reason: String(t.reason || '').slice(0, 12), stop: num(t.stop), target: num(t.target) });
+const okTrade = (t) => t.symbol && [t.entry, t.exit, t.pnl, t.ret].every(Number.isFinite) && [t.shares, t.entryT, t.exitT, t.stop, t.target].every((x) => x === null || Number.isFinite(x));
 
 /** One day from the PC, checked → its row values, or a reason. */
 export function checkDay(d) {
   if (!d || !DAY.test(String(d.day || ''))) return 'each day needs day YYYY-MM-DD';
-  if (!Array.isArray(d.trades) || d.trades.length > 60 || !Array.isArray(d.holding || []) || (d.holding || []).length > 60) return 'trades and holding are lists of up to 60';
+  if (!Array.isArray(d.trades) || d.trades.length > MAX_LIST || !Array.isArray(d.holding || []) || (d.holding || []).length > MAX_LIST) return `trades and holding are lists of up to ${MAX_LIST}`;
   if (![d.pnl, d.equity].every(Number.isFinite)) return 'pnl and equity are numbers';
-  const trades = d.trades.map((t) => ({ symbol: String(t.symbol || '').slice(0, 12), side: t.side === 'short' ? 'short' : 'long', entry: +t.entry, exit: +t.exit, pnl: r2(+t.pnl), ret: Math.round(+t.ret * 1e5) / 1e5, reason: String(t.reason || '').slice(0, 12) }));
-  if (trades.some((t) => !t.symbol || ![t.entry, t.exit, t.pnl, t.ret].every(Number.isFinite))) return 'each trade needs symbol, entry, exit, pnl and ret';
-  return { day: d.day, trades, holding: (d.holding || []).map((s) => String(s).slice(0, 12)), pnl: r2(d.pnl), equity: r2(d.equity), wins: trades.filter((t) => t.pnl > 0).length };
+  const trades = d.trades.map(tradeOf);
+  if (!trades.every(okTrade)) return 'each trade needs symbol, entry, exit, pnl and ret';
+  return { day: d.day, trades, holding: (d.holding || []).map(sym), pnl: r2(d.pnl), equity: r2(d.equity), wins: trades.filter((t) => t.pnl > 0).length };
+}
+
+/** The open positions from the PC, checked → the list, or a reason. */
+export function checkOpen(list) {
+  if (list == null) return [];
+  if (!Array.isArray(list) || list.length > MAX_LIST) return `open is a list of up to ${MAX_LIST}`;
+  const out = list.map((p) => ({ symbol: sym(p.symbol), side: p.side === 'short' ? 'short' : 'long', shares: num(p.shares), entry: +p.entry, entryT: num(p.entryT), mark: +p.mark, markT: num(p.markT),
+    pnl: r2(+p.pnl), ret: Math.round(+p.ret * 1e5) / 1e5, stop: num(p.stop), target: num(p.target) }));
+  if (!out.every((p) => p.symbol && [p.entry, p.mark, p.pnl, p.ret].every(Number.isFinite) && [p.shares, p.entryT, p.markT, p.stop, p.target].every((x) => x === null || Number.isFinite(x)))) return 'each open position needs symbol, entry, mark, pnl and ret';
+  return out;
 }
 
 export async function postShadowDays(env, b, at = Date.now()) {
   if (!b || !ID.test(String(b.id || '')) || !Number.isInteger(b.version) || !Array.isArray(b.days) || b.days.length > MAX_DAYS) return bad(`id, version and up to ${MAX_DAYS} days are needed`);
-  const row = await env.DB.prepare('SELECT stage FROM strategies WHERE id = ? AND version = ?').bind(b.id, b.version).first();
+  const row = await env.DB.prepare('SELECT stage, spec FROM strategies WHERE id = ? AND version = ?').bind(b.id, b.version).first();
   if (!row) return bad('no strategy ' + b.id + ' version ' + b.version, 404);
-  if (row.stage !== 'shadow') return bad(`${b.id} is ${row.stage}, not in shadow`, 409);
+  if (!SHADOW_STAGES.includes(row.stage)) return bad(`${b.id} is ${row.stage}: only a shadow strategy or one on test is shadowed`, 409);
   const days = [];
   for (const d of b.days) { const c = checkDay(d); if (typeof c === 'string') return bad(c); days.push(c); }
+  const open = checkOpen(b.open);
+  if (typeof open === 'string') return bad(open);
+  const asOf = Number.isFinite(b.asOf) ? b.asOf : at;
   // The whole record is re-sent each time (deterministic from the bars): replace it, so a revised bar revises the day.
   const stmts = [env.DB.prepare('DELETE FROM shadow_days WHERE id = ? AND version = ?').bind(b.id, b.version)];
   for (const d of days) {
     stmts.push(env.DB.prepare('INSERT INTO shadow_days (id, version, day, at, trades, wins, pnl, equity, body) VALUES (?,?,?,?,?,?,?,?,?)')
       .bind(b.id, b.version, d.day, at, d.trades.length, d.wins, d.pnl, d.equity, JSON.stringify({ trades: d.trades, holding: d.holding })));
   }
+  stmts.push(env.DB.prepare('INSERT INTO shadow_open (id, version, at, live, body) VALUES (?,?,?,?,?) ON CONFLICT(id, version) DO UPDATE SET at = excluded.at, live = excluded.live, body = excluded.body')
+    .bind(b.id, b.version, asOf, b.live ? 1 : 0, JSON.stringify(open)));
   await env.DB.batch(stmts);
-  return json({ ok: true, id: b.id, version: b.version, days: days.length });
+  return json({ ok: true, id: b.id, version: b.version, days: days.length, open: open.length });
 }
 
-/** The days of one strategy (oldest first) → its summary. */
-export function summaryOf(days, start = 5000) {
-  let pnl = 0, peak = start, dd = 0, trades = 0, wins = 0, gw = 0, gl = 0, up = 0;
+/** The days of one record (oldest first) and its open positions → its summary. */
+export function summaryOf(days, open = []) {
+  let pnl = 0, peak = 0, dd = 0, trades = 0, wins = 0, gw = 0, gl = 0, up = 0;
   for (const d of days) {
     pnl += d.pnl; trades += d.trades; wins += d.wins;
     if (d.pnl > 0) up++;
     for (const t of d.list || []) { if (t.pnl > 0) gw += t.pnl; else gl -= t.pnl; }
-    const eq = start + pnl; peak = Math.max(peak, eq); dd = Math.max(dd, peak - eq);
+    peak = Math.max(peak, pnl); dd = Math.max(dd, peak - pnl);
   }
-  return { days: days.length, upDays: up, trades, wins, winRate: trades ? wins / trades : null, pf: gl > 0 ? r2(gw / gl) : null,
-    pnl: r2(pnl), ret: Math.round(pnl / start * 1e4) / 1e4, drawdown: r2(dd), first: days[0]?.day || null, last: days.at(-1)?.day || null };
+  const openPnl = open.reduce((a, p) => a + p.pnl, 0);
+  return { days: days.length, upDays: up, trades, wins, winRate: trades ? wins / trades : null, pf: gl > 0 ? r2(gw / gl) : gw > 0 ? null : null,
+    pnl: r2(pnl), avg: trades ? r2(pnl / trades) : null, drawdown: r2(dd), open: open.length, openPnl: r2(openPnl), total: r2(pnl + openPnl),
+    first: days[0]?.day || null, last: days.at(-1)?.day || null };
 }
 
 export async function getShadow({ DB }) {
-  const { results: strategies } = await DB.prepare("SELECT s.id, s.version, s.name, s.spec, s.report, s.updated, l.since, l.why FROM strategies s " +
-    "LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version WHERE s.stage = 'shadow' ORDER BY s.updated DESC LIMIT 20").all();
+  // The shadow stage, and the twins: the newest version on test that the PC has written a record for.
+  const { results: strategies } = await DB.prepare("SELECT s.id, s.version, s.name, s.stage, s.spec, s.report, s.updated, l.since, l.trial_from, l.why, o.at AS as_of, o.live, o.body AS open FROM strategies s " +
+    "LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version LEFT JOIN shadow_open o ON o.id = s.id AND o.version = s.version " +
+    "WHERE s.stage = 'shadow' OR (s.stage IN ('paper','active','gated') AND (o.id IS NOT NULL OR EXISTS (SELECT 1 FROM shadow_days d WHERE d.id = s.id AND d.version = s.version))) " +
+    "ORDER BY CASE s.stage WHEN 'shadow' THEN 0 ELSE 1 END, s.updated DESC LIMIT 200").all();
   const out = [];
   for (const s of strategies) {
     const { results } = await DB.prepare('SELECT day, at, trades, wins, pnl, equity, body FROM shadow_days WHERE id = ? AND version = ? ORDER BY day').bind(s.id, s.version).all();
     const days = results.map((r) => { const b = JSON.parse(r.body); return { day: r.day, at: r.at, trades: r.trades, wins: r.wins, pnl: r.pnl, equity: r.equity, list: b.trades, holding: b.holding }; });
-    const spec = JSON.parse(s.spec);
-    out.push({ id: s.id, version: s.version, name: s.name, since: s.since ?? s.updated, why: s.why || null, thesis: spec.thesis || null,
+    const spec = JSON.parse(s.spec), open = s.open ? JSON.parse(s.open) : [];
+    const recent = days.flatMap((d) => d.list || []).sort((a, b) => (b.exitT || 0) - (a.exitT || 0)).slice(0, 100);
+    out.push({ id: s.id, version: s.version, name: s.name, stage: s.stage, twin: s.stage !== 'shadow', since: s.stage === 'shadow' ? s.since ?? s.updated : s.trial_from ?? s.since ?? s.updated,
+      why: s.why || null, thesis: spec.thesis || null, style: spec.horizon || null, side: spec.side || null, timeframe: spec.timeframe || null,
+      asOf: s.as_of || null, live: !!s.live,
       backtest: s.report ? (({ trades, winRate, profitFactor, expectancy, cagr, maxDD }) => ({ trades, winRate, pf: profitFactor, expectancy, cagr, maxDD }))(JSON.parse(s.report)) : null,
-      summary: summaryOf(days), days: days.slice(-90).reverse() });
+      summary: summaryOf(days, open), open, recent, days: days.slice(-90).reverse() });
   }
   return json({ ok: true, strategies: out });
 }
