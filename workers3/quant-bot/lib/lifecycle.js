@@ -343,7 +343,7 @@ export async function postReplay(env, body, at = Date.now()) {
       const cur = { ...row, signals: (Number(row.signals) || 0) + r.signals, matched: (Number(row.matched) || 0) + r.matched };
       const k = life.kill, sig = cur.signals;
       if (sig >= k.driftMinSignals && (sig - cur.matched) / sig * 100 > k.driftBand) {
-        await move(db, cur, 'killed', `Killed: live decisions disagreed with the backtest on ${sig - cur.matched} of ${sig} signals (over ${k.driftBand}%)`, at);
+        await move(db, cur, 'killed', `Stopped: live decisions disagreed with the backtest on ${sig - cur.matched} of ${sig} signals (over ${k.driftBand}%)`, at);
         out.push({ id: r.id, version: r.version, stage: 'killed' });
       } else out.push({ id: r.id, version: r.version, stage: row.stage });
       continue;

@@ -71,37 +71,53 @@ test('wilson bound, conviction and the trial rules are pure numbers', async () =
   assert.equal(c.e, 0.257); assert.equal(c.conviction, 0.643);
   assert.equal(convictionOf({ rTrades: 40, sumR: 40 }, 0.3).conviction, 1);
   assert.equal(convictionOf({ rTrades: 20, sumR: -10 }, 0.3).conviction, 0);
+  // 2026-12-05 evening: judged on 20 trades (or 10 sessions and 10 trades), kept on PF and average R; a 35% winner at 3 R stays.
   const L = lifeSettings();
-  assert.equal(trialVerdict({ trades: 4, wins: 3, winRate: 0.75, pf: 3 }, 4, L), null);
-  assert.equal(trialVerdict({ trades: 15, wins: 9, winRate: 0.6, pf: 1.4 }, 6, L).stage, 'active');
-  assert.equal(trialVerdict({ trades: 6, wins: 2, winRate: 0.33, pf: 0.7 }, 5, L).stage, 'retired');
-  assert.match(trialVerdict({ trades: 2, wins: 1, winRate: 0.5, pf: 1 }, 20, L).why, /too rare/);
+  assert.equal(trialVerdict({ trades: 15, wins: 9, winRate: 0.6, pf: 1.4, meanR: 0.2 }, 6, L), null);
+  assert.equal(trialVerdict({ trades: 20, wins: 9, winRate: 0.45, pf: 1.4, meanR: 0.2 }, 12, L).stage, 'active');
+  assert.equal(trialVerdict({ trades: 20, wins: 7, winRate: 0.35, pf: 1.6, meanR: 0.4 }, 12, L).stage, 'active');
+  assert.equal(trialVerdict({ trades: 12, wins: 6, winRate: 0.5, pf: 1.3, meanR: 0.1 }, 10, L).stage, 'active');
+  const lost = trialVerdict({ trades: 20, wins: 8, winRate: 0.4, pf: 0.8, meanR: -0.1 }, 12, L);
+  assert.equal(lost.stage, 'retired'); assert.match(lost.why, /^Stopped: the trial did not earn its place/);
+  assert.equal(trialVerdict({ trades: 20, wins: 10, winRate: 0.5, pf: 1.2, meanR: 0.01 }, 12, L).stage, 'retired');   // under 0.05 R
+  assert.match(trialVerdict({ trades: 3, wins: 1, winRate: 0.33, pf: 1 }, 25, L).why, /too rare/);
+  // the early stop needs evidence, measured against the strategy's own backtest
+  const { killReason, statsOf } = await life;
+  const limits = { maxDeployed: 3000, styleShare: { day: 0.5 } };
+  const row = (report = {}) => ({ spec: { horizon: 'day' }, report, signals: 0, matched: 0, stage: 'paper' });
+  const cold = { trades: 15, wins: 1, winRate: 1 / 15, rTrades: 0, drawdown: 0 };
+  assert.match(killReason(cold, row(), L, limits), /^Stopped: win rate 6\.7% over 15 trades/);
+  assert.equal(killReason(cold, row({ winRate: 0.25 }), L, limits), null);                     // a 25% backtest winner is not judged on 40%
+  assert.equal(killReason({ ...cold, trades: 14 }, row(), L, limits), null);                   // too few trades
+  const rs = Array.from({ length: 20 }, (_, i) => (i % 2 ? -0.6 : -0.4));
+  const st = { ...statsOf(rs.map((r) => ({ pnl: r * 10, risk: 10 }))), trades: 20, wins: 9, winRate: 0.45, drawdown: 0 };
+  if (st.rTrades) assert.match(killReason(st, row(), L, limits) || '', /loses|win rate/);
 });
 
 /** quant-bot's mode: admission needs paper (2026-12-03: no shadow stage, no shadow mode). */
 const setMode = (conn, mode) => conn.prepare("INSERT INTO bot_settings (version, at, author, reason, body) VALUES ((SELECT COALESCE(MAX(version), 0) + 1 FROM bot_settings), 1, 'tony', 'fixture', ?)").run(JSON.stringify({ mode, paused: false }));
 
-test('admission: straight to paper, ten slots by best backtest, a newer version replaces the older, idempotent, only in paper mode', async (t) => {
+test('admission: straight to paper, twelve slots by best backtest, a newer version replaces the older, idempotent, only in paper mode', async (t) => {
   const { conn, env } = await fixture(t);
   const { admit, liveStrategies } = await life;
-  for (let i = 0; i < 12; i++) addStrategy(conn, 'strat-' + i, { at: 100 + i });
+  for (let i = 0; i < 14; i++) addStrategy(conn, 'strat-' + i, { at: 100 + i });
   assert.deepEqual(await admit(env, ny(FRI, '09:05')), []);   // mode off: nothing to admit to
   setMode(conn, 'paper');
   const moved = await admit(env, ny(FRI, '09:05'));
-  assert.equal(moved.length, 10);
-  assert.equal(stageOf(conn, 'strat-0'), 'gated');           // the oldest wait: ten slots
-  assert.equal(stageOf(conn, 'strat-11'), 'paper');
-  assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'strat-11'").get().why, /Admitted to a paper trial on 2026-11-27: it passed the Neo Gate \(backtest 80 trades, 0\.30 R a trade\)/);
+  assert.equal(moved.length, 12);
+  assert.equal(stageOf(conn, 'strat-0'), 'gated');           // the oldest wait: twelve slots
+  assert.equal(stageOf(conn, 'strat-13'), 'paper');
+  assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'strat-13'").get().why, /Admitted to a paper trial on 2026-11-27: it passed the Neo Gate \(backtest 80 trades, 0\.30 R a trade\)/);
   assert.deepEqual(await admit(env, ny(FRI, '09:06')), []);  // idempotent
   const live = await liveStrategies(env.DB);
-  assert.equal(live.length, 10);
+  assert.equal(live.length, 12);
   assert.ok(live.every((r) => r.stage === 'paper' && r.conviction === 0));
   // a new version of a running strategy takes its slot without waiting
-  addStrategy(conn, 'strat-11', { version: 2, at: 500 });
+  addStrategy(conn, 'strat-13', { version: 2, at: 500 });
   const next = await admit(env, ny(MON, '09:10'));
-  assert.deepEqual(next.filter((m) => m[0] === 'strat-11'), [['strat-11', 1, 'retired'], ['strat-11', 2, 'paper']]);
+  assert.deepEqual(next.filter((m) => m[0] === 'strat-13'), [['strat-13', 1, 'retired'], ['strat-13', 2, 'paper']]);
   assert.equal(stageOf(conn, 'strat-0'), 'gated');
-  const ev = conn.prepare("SELECT why FROM bot_events WHERE kind = 'stage' AND strategy = 'strat-11' ORDER BY id").all().map((r) => r.why);
+  const ev = conn.prepare("SELECT why FROM bot_events WHERE kind = 'stage' AND strategy = 'strat-13' ORDER BY id").all().map((r) => r.why);
   assert.match(ev.at(-2), /Replaced by version 2/);
   // a gated version under a newer gated version is superseded; a freed slot is taken mid-session
   addStrategy(conn, 'strat-x', { version: 1, at: 600 }); addStrategy(conn, 'strat-x', { version: 2, at: 601 });
@@ -111,34 +127,35 @@ test('admission: straight to paper, ten slots by best backtest, a newer version 
   assert.equal(stageOf(conn, 'strat-x', 2), 'paper');
 });
 
-test('admission: a full book makes room for a better backtest, only after bumpAfter sessions with no edge, three a day; old shadow rows start paper', async (t) => {
+test('admission: a full book makes room for a better backtest, only after bumpAfter sessions with no edge, three a day; shadow rows stay in shadow', async (t) => {
   const { conn, env } = await fixture(t);
   const { admit } = await life;
   setMode(conn, 'paper');
-  for (let i = 0; i < 10; i++) addStrategy(conn, 'run-' + i, { at: 100 + i, report: { expectancyR: 0.1 + i / 100, trades: 50 } });
+  for (let i = 0; i < 12; i++) addStrategy(conn, 'run-' + i, { at: 100 + i, report: { expectancyR: 0.1 + i / 100, trades: 50 } });
   await admit(env, ny(FRI, '09:05'));
   addStrategy(conn, 'better', { at: 900, report: { expectancyR: 0.5, trades: 60 } });
   assert.deepEqual(await admit(env, ny(FRI, '10:00')), []);          // nobody has had their chance yet
-  conn.prepare("UPDATE strategy_life SET paper_days = 3 WHERE id IN ('run-0', 'run-1')").run();
+  conn.prepare("UPDATE strategy_life SET paper_days = 8 WHERE id IN ('run-0', 'run-1')").run();
   conn.prepare("UPDATE strategy_life SET conviction = 0.2 WHERE id = 'run-0'").run();   // run-0 has a measured edge: kept
   const moved = await admit(env, ny(MON, '10:00'));
   assert.deepEqual(moved, [['run-1', 1, 'retired'], ['better', 1, 'paper']]);
-  assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'run-1' AND why LIKE 'Made room%'").get().why, /Made room for better: 0 paper trades in 3 sessions/);
+  assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'run-1' AND why LIKE 'Made room%'").get().why, /Made room for better: 0 paper trades in 8 sessions/);
   assert.equal(stageOf(conn, 'run-0'), 'paper');
   // a worse backtest never bumps anyone
   addStrategy(conn, 'worse', { at: 901, report: { expectancyR: 0.05, trades: 60 } });
-  conn.prepare("UPDATE strategy_life SET paper_days = 5").run();
+  conn.prepare("UPDATE strategy_life SET paper_days = 9").run();
   conn.prepare("UPDATE strategy_life SET conviction = 0").run();
   assert.deepEqual(await admit(env, ny(MON, '10:05')), []);
   // at most three a day
   for (let i = 0; i < 4; i++) addStrategy(conn, 'top-' + i, { at: 950 + i, report: { expectancyR: 0.9, trades: 60 } });
   const bumped = (await admit(env, ny(MON, '10:10'))).filter((m) => m[2] === 'paper');
   assert.equal(bumped.length, 2);                                       // run-1 already made room today
-  // a row left in the retired shadow stage starts its paper trial
-  addStrategy(conn, 'old-shadow', { at: 990, stage: 'shadow' });
+  // since 2026-12-05 evening shadow is back: a shadow strategy stays there until Tony decides (no slot, no admission)
+  addStrategy(conn, 'a-shadow', { at: 990, stage: 'shadow' });
   conn.prepare("UPDATE strategies SET stage = 'retired' WHERE id IN ('top-0','top-1','top-2','top-3')").run();
   const fixed = await admit(env, ny(MON, '10:15'));
-  assert.ok(fixed.some((m) => m[0] === 'old-shadow' && m[2] === 'paper'));
+  assert.ok(!fixed.some((m) => m[0] === 'a-shadow'));
+  assert.equal(stageOf(conn, 'a-shadow'), 'shadow');
 });
 
 test('replay: drift kills a paper strategy, a partly evaluated or errored day judges nothing', async (t) => {
@@ -154,7 +171,7 @@ test('replay: drift kills a paper strategy, a partly evaluated or errored day ju
   cover(conn, FRI, 14);
   const res = await request('/lifecycle/replay', { method: 'POST', body: { day: FRI, results: [
     { id: 'good-one', version: 1, signals: 10, matched: 9, missedLive: 1, extraLive: 0 },
-    { id: 'bad-one', version: 1, signals: 12, matched: 5, missedLive: 4, extraLive: 3 },
+    { id: 'bad-one', version: 1, signals: 20, matched: 10, missedLive: 6, extraLive: 4 },   // 50% off, over 35% of 15+
   ] } });
   assert.equal(res.status, 200);
   assert.equal(stageOf(conn, 'good-one'), 'paper');
@@ -168,15 +185,15 @@ test('replay: drift kills a paper strategy, a partly evaluated or errored day ju
   assert.equal((await request('/lifecycle/replay', { method: 'POST', body: { day: MON, results: [{ id: 'x', version: 1, signals: 1, matched: 2, missedLive: 0, extraLive: 0 }] } })).status, 400);
 });
 
-test('review: keep, retire, three kill rules, conviction logged, once a day and only after the close', async (t) => {
+test('review: keep, stop, the evidence-based stops, conviction logged, once a day and only after the close', async (t) => {
   const { conn, env, request } = await fixture(t);
   const { review } = await life;
   for (const id of ['keeper', 'loser', 'coldhand', 'deepdd', 'drifter']) { addStrategy(conn, id, { stage: 'paper' }); }
   conn.prepare("UPDATE strategies SET stage = 'active' WHERE id = 'drifter'").run();
-  for (let i = 0; i < 15; i++) addTrade(conn, 'keeper', i, i < 10 ? 10 : -5);       // 67%, PF 4, +0.50 R a trade
-  for (let i = 0; i < 15; i++) addTrade(conn, 'loser', i, i < 6 ? 5 : -5);         // 40%, PF 0.67: Wilson upper 61% (no kill)
-  for (let i = 0; i < 12; i++) addTrade(conn, 'coldhand', i, i < 1 ? 5 : -2);      // 1 of 12: upper 30% < 40%
-  for (let i = 0; i < 3; i++) addTrade(conn, 'deepdd', i, -45);                    // -$135 > 8% of the $1,500 day sleeve
+  for (let i = 0; i < 20; i++) addTrade(conn, 'keeper', i, i < 13 ? 10 : -5);       // 65%, PF 3.71, +0.48 R a trade
+  for (let i = 0; i < 20; i++) addTrade(conn, 'loser', i, i < 8 ? 5 : -5);         // 40%, PF 0.67: no early stop, the trial fails
+  for (let i = 0; i < 15; i++) addTrade(conn, 'coldhand', i, i < 1 ? 5 : -2);      // 1 of 15: upper bound under 40%
+  for (let i = 0; i < 4; i++) addTrade(conn, 'deepdd', i, -45);                    // -$180 > 10% of the $1,500 day sleeve
   assert.equal(await review(env, ny(FRI, '12:59')), null);   // before the half day's close + 5
   const out = await review(env, ny(FRI, '13:06'));
   assert.equal(out.strategies.length, 5);
@@ -187,20 +204,23 @@ test('review: keep, retire, three kill rules, conviction logged, once a day and 
   assert.equal(stageOf(conn, 'drifter'), 'active');
   assert.equal(await review(env, ny(FRI, '13:30')), null);   // once a day
   const keeper = conn.prepare("SELECT * FROM strategy_life WHERE id = 'keeper'").get();
-  assert.equal(keeper.trades, 15); assert.equal(keeper.wins, 10); assert.equal(keeper.paper_days, 1);
+  assert.equal(keeper.trades, 20); assert.equal(keeper.wins, 13); assert.equal(keeper.paper_days, 1);
   assert.ok(keeper.conviction > 0.5);
   const why = conn.prepare("SELECT why FROM bot_events WHERE kind = 'stage' AND strategy = 'keeper' ORDER BY id").all().map((r) => r.why);
-  assert.match(why[0], /Conviction 0\.00 → 0\.\d\d: 15 paper trades at 0\.50 R, backtest 0\.30 R, shrunk to 0\.30 R/);
+  assert.match(why[0], /Conviction 0\.00 → 0\.\d\d: 20 paper trades at 0\.4\d R, backtest 0\.30 R, shrunk to 0\.\d\d R/);
   assert.match(why[1], /Kept after its trial/);
-  assert.match(conn.prepare("SELECT why FROM strategy_life WHERE id = 'coldhand'").get().why, /90% upper bound 30\.1%/);
-  assert.match(conn.prepare("SELECT why FROM strategy_life WHERE id = 'deepdd'").get().why, /\$135\.00 from its peak, over 8% of its \$1500 sleeve/);
-  // the drift rule: an active strategy whose live decisions disagree on over 25% of 10+ signals
+  assert.match(conn.prepare("SELECT why FROM strategy_life WHERE id = 'coldhand'").get().why, /^Stopped: win rate 6\.7% over 15 trades; even its 90% upper bound \d+\.\d% is under 40%/);
+  assert.match(conn.prepare("SELECT why FROM strategy_life WHERE id = 'loser'").get().why, /^Stopped: the trial did not earn its place/);
+  assert.match(conn.prepare("SELECT why FROM strategy_life WHERE id = 'deepdd'").get().why, /\$180\.00 from its peak, over 10% of its \$1500 sleeve/);
+  // the drift rule: an active strategy whose live decisions disagree on over 35% of 15+ signals
   cover(conn, FRI, 14);
-  await request('/lifecycle/replay', { method: 'POST', body: { day: FRI, results: [{ id: 'drifter', version: 1, signals: 12, matched: 8, missedLive: 4, extraLive: 0 }] } });
+  await request('/lifecycle/replay', { method: 'POST', body: { day: FRI, results: [{ id: 'drifter', version: 1, signals: 20, matched: 12, missedLive: 8, extraLive: 0 }] } });
   assert.equal(stageOf(conn, 'drifter'), 'killed');
   const view = await request('/lifecycle');
   const k = view.strategies.find((s) => s.id === 'keeper');
-  assert.equal(k.trades, 15); assert.ok(Math.abs(k.winRate - 2 / 3) < 1e-9); assert.equal(k.pf, 4); assert.equal(k.backtest.expectancyR, 0.3);
+  assert.equal(k.trades, 20); assert.ok(Math.abs(k.winRate - 0.65) < 1e-9); assert.ok(Math.abs(k.pf - 130 / 35) < 0.01); assert.equal(k.backtest.expectancyR, 0.3);
+  assert.equal(view.strategies.find((s) => s.id === 'loser').inactive, true);
+  assert.equal(view.strategies.find((s) => s.id === 'loser').canReactivate, true);
   assert.equal(view.review.day, FRI);
   assert.ok(view.setups.length >= 1);
 });
@@ -228,7 +248,9 @@ test('settings: Tony changes the lifecycle rules inside their ranges; Claude can
   const { request } = await fixture(t);
   const put = (author, lifecycle, version) => request('/settings', { method: 'PUT', body: { version, author, reason: 'fixture', settings: { lifecycle } } });
   const before = await request('/settings');
-  assert.equal(before.settings.lifecycle.keep.minPF, 1.1);
+  assert.equal(before.settings.lifecycle.keep.minPF, 1.15);
+  assert.equal(before.settings.lifecycle.keep.minExpectancyR, 0.05);
+  assert.equal(before.settings.lifecycle.kill.recentN, 20);
   assert.equal((await put('tony', { maxLive: 13 }, 0)).status, 400);
   assert.equal((await put('tony', { shadowSessions: 2, matchMin: 90 }, 0)).status, 200);   // retired settings: ignored, never an error
   assert.equal((await request('/settings')).settings.lifecycle.shadowSessions, undefined);
@@ -271,7 +293,7 @@ test('a newer gated version never hides the running one; Claude retires the runn
   addStrategy(conn, 'runner', { version: 2, stage: 'gated', at: 20 });
   assert.deepEqual((await liveStrategies(env.DB)).map((r) => [r.id, r.version]), [['runner', 1]]);
   const view = await (await getLifecycle(env)).json();
-  assert.deepEqual(view.strategies.map((s) => [s.id, s.version, s.next]), [['runner', 1, { version: 2, stage: 'gated' }]]);
+  assert.deepEqual(view.strategies.filter((s) => s.source !== 'scanner').map((s) => [s.id, s.version, s.next]), [['runner', 1, { version: 2, stage: 'gated' }]]);
   const res = await request('/strategies/stage', { method: 'POST', body: { id: 'runner', stage: 'retired', why: 'edge gone', author: 'claude' } });
   assert.equal(res.version, 1);
   assert.equal(stageOf(conn, 'runner', 1), 'retired');

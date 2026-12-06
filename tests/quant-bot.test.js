@@ -70,7 +70,7 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
   const r2 = await j(await post(changed));
   ok('the same version with other rules is refused: publish version + 1', r2.status === 409 && /version 2/.test(r2.error), JSON.stringify(r2));
   ok('version 2 with the new rules is stored', (await j(await post({ ...changed, version: 2 }))).ok);
-  const list = (await j(await call(W, e, 'GET', '/strategies'))).strategies;
+  const list = (await j(await call(W, e, 'GET', '/strategies'))).strategies.filter((s) => s.spec.source !== 'scanner');   // the seeded Scanner lanes (0012)
   ok('/strategies lists the newest version of each', list.length === 1 && list[0].version === 2 && list[0].spec.exit.any[0].value === 2);
   const loose = await j(await post({ ...clamped, id: 'loose-one', version: 1, maxPositions: 9 }));
   ok('a spec outside the limits is refused on receipt, with the reason', loose.status === 422 && loose.reasons.some((x) => /maxPositions|positions/.test(x)), JSON.stringify(loose));
