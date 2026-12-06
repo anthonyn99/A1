@@ -116,6 +116,39 @@ async function probeAlpaca(env, url) {
   });
 }
 
+/** Batch 5 D2 (quant-desk.md): the 23-hour market, read-only. What Alpaca's clock says (v2 and v3), which symbols it
+ *  marks overnight-tradable, and which free data feeds carry bars outside 04:00-20:00 New York. */
+async function probeOvernight(env, url) {
+  if (!env.BOT_ALPACA_KEY || !env.BOT_ALPACA_SECRET) return json({ ok: false, error: 'BOT_ALPACA_KEY / BOT_ALPACA_SECRET are not set on quant-bot' }, 503);
+  const syms = (url.searchParams.get('symbols') || 'SPY,QQQ,SOXX,INTC,NVDA,AMD').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z0-9][A-Z0-9.\-]{0,9}$/.test(s)).slice(0, 20);
+  const hours = Math.min(96, Math.max(1, Number(url.searchParams.get('hours')) || 30));
+  const start = encodeURIComponent(new Date(Date.now() - hours * 3_600_000).toISOString());
+  const sym = encodeURIComponent(syms[0] || 'SPY');
+  const feeds = ['iex', 'sip', 'boats', 'overnight'];
+  const [c2, c3, ...rest] = await Promise.all([
+    alpaca(env, ALPACA_PAPER, '/v2/clock'), alpaca(env, ALPACA_PAPER, '/v3/clock'),
+    ...feeds.map((f) => alpaca(env, ALPACA_DATA, `/v2/stocks/bars?symbols=${sym}&timeframe=1Min&feed=${f}&limit=10000&start=${start}`)),
+    ...syms.map((s) => alpaca(env, ALPACA_PAPER, '/v2/assets/' + encodeURIComponent(s))),
+  ]);
+  const barsBy = rest.slice(0, feeds.length), assets = rest.slice(feeds.length);
+  // New York minute of each bar: overnight = 20:00-04:00 (Alpaca's overnight session; exchanges trade 21:00-04:00).
+  const nyMin = (iso) => { const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(iso)); const g = (t) => Number(p.find((x) => x.type === t).value); return g('hour') * 60 + g('minute'); };
+  const summary = (r) => {
+    const list = r.body && r.body.bars ? Object.values(r.body.bars)[0] || [] : null;
+    if (!list) return { status: r.status, error: r.body && (r.body.message || r.body.error) || null };
+    const night = list.filter((b) => { const m = nyMin(b.t); return m >= 20 * 60 || m < 4 * 60; });
+    return { status: r.status, n: list.length, overnight: night.length, first: list[0] && list[0].t, last: list.length ? list[list.length - 1].t : null, lastNight: night.length ? night[night.length - 1].t : null };
+  };
+  return json({
+    ok: c2.status === 200,
+    at: new Date().toISOString(),
+    clockV2: { status: c2.status, body: c2.body },
+    clockV3: { status: c3.status, body: c3.body },
+    bars: Object.fromEntries(feeds.map((f, i) => [f, summary(barsBy[i])])),
+    assets: assets.map((x, i) => ({ sym: syms[i], status: x.status, tradable: x.body && x.body.tradable, overnight_tradable: x.body && x.body.overnight_tradable, overnight_halted: x.body && x.body.overnight_halted, shortable: x.body && x.body.shortable, attributes: x.body && x.body.attributes })),
+  });
+}
+
 export async function sha256Hex(s) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
