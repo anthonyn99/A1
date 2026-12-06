@@ -173,7 +173,7 @@ function buildGlow(L, dpr) {
   source.addColorStop(.35, 'rgba(255,255,250,.65)');
   source.addColorStop(.65, 'rgba(255,255,250,.18)');
   source.addColorStop(1, 'rgba(255,255,250,0)');
-  g.fillStyle = source; g.fillRect(-L * .2, -L * .16, L * .4, L * .32);
+  g.fillStyle = source; g.fillRect(-L * .2, -L * .16, L * .4, L * .16);
   g.restore();
   // The falloff is radial, giving the light a soft arc before the top of the page.
   g.save();
