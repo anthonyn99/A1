@@ -9,7 +9,7 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
     await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP + `
       const fill = CanvasRenderingContext2D.prototype.fillRect;
       CanvasRenderingContext2D.prototype.fillRect = function(x, y, w, h) {
-        if (/0\\.76\\)$/.test(this.fillStyle) && w > 5 && h > 0 && this.canvas.closest('[data-ch-box]')) window.profilePainted = true;
+        if (this.fillStyle === 'rgba(0, 153, 193, 0.44)' && w > 5 && h > 0 && this.canvas.closest('[data-ch-box]')) window.profilePainted = true;
         return fill.call(this, x, y, w, h);
       };` });
     const { js, until, size, boot, tab } = driver(c);
@@ -18,18 +18,63 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
       await boot({ quant: true });
       await tab('charts');
       const ch = "document.querySelector('[data-charts]').__charts.active()";
-      await until(ch + '.info().bars > 0', 25000);
+      assert.ok(await until("document.querySelector('[data-charts]')?.__charts?.active()?.info().bars > 0", 30000), 'chart loaded');
       await js("var btn=Array.from(document.querySelectorAll('[data-ch-ind],.ch-indline')).find(b=>b.getBoundingClientRect().width);btn.click();");
       await js("window.cb=Array.from(document.querySelectorAll('[data-ch-kind=volumeProfile]')).find(b=>b.closest('[data-ch-indmenu]').hidden===false);if(!cb.checked) cb.click();");
-      await until(ch + '.info().volumeProfile?.available', 15000);
+      assert.ok(await until(ch + '.info().volumeProfile?.available', 15000), 'profile ready');
       await js("var rows=cb.closest('[data-ch-indmenu]').querySelector('[data-profile-setting=rows]'); rows.value=24;rows.dispatchEvent(new Event('change'));");
-      await until('window.profilePainted === true', 5000);
-      await js("var input=cb.closest('[data-ch-indmenu]').querySelector('[data-profile-setting=lookback]'); input.value=40;input.dispatchEvent(new Event('change'));");
-      assert.equal(await js('return '+ch+'.info().volumeProfile.lookback;'),40);
+      assert.ok(await until('window.profilePainted === true', 5000), 'blue value-area rows drawn');
+      await js("var input=cb.closest('[data-ch-indmenu]').querySelector('[data-profile-setting=valueArea]'); input.value=40;input.dispatchEvent(new Event('change'));");
+      assert.equal(await js('return '+ch+'.info().volumeProfile.valueArea;'),40);
       assert.equal(await js('return '+ch+'.info().volumeProfile.resolution;'),24);
       assert.ok(await js("var el="+ch+".el.querySelector('[data-ch-profile]');return !el.hidden && el.getBoundingClientRect().right<=innerWidth+1 && el.innerText.includes('POC');"));
+      assert.ok(await until(ch + ".el.querySelectorAll('.ch-tag[data-kind=profile]:not([style*=\"display: none\"])').length > 0"), 'axis prices drawn');
+      await js(`window.chartUnderTest = ${ch};
+        window.sample = () => chartUnderTest.info().volumeProfile;
+        window.scale = chartUnderTest.chart().timeScale();
+        window.beforeZoom = sample();
+        const box = chartUnderTest.el.querySelector('[data-ch-box]');
+        const rect = box.getBoundingClientRect();
+        window.wheel = deltaY => box.dispatchEvent(new WheelEvent('wheel', {
+          clientX: rect.x + rect.width / 2, clientY: rect.y + 60, deltaY, bubbles: true, cancelable: true,
+        }));
+        for (let i = 0; i < 5; i++) wheel(-120);`);
+      assert.ok(await until('sample().bars < beforeZoom.bars'), 'zoom in narrows the sample');
+      await js(`window.zoomProfile = sample();
+        const zoom = scale.getVisibleLogicalRange();
+        window.delta = Math.max(4, Math.round((zoom.to - zoom.from) / 3));
+        window.pan = distance => {
+          const view = scale.getVisibleLogicalRange();
+          scale.setVisibleLogicalRange({ from: view.from + distance, to: view.to + distance });
+        };
+        pan(-delta);`);
+      assert.ok(await until('sample().firstTime < zoomProfile.firstTime'), 'pan backward changes the sample');
+      await js('window.olderSample = sample(); pan(delta);');
+      assert.ok(await until('sample().firstTime > olderSample.firstTime && sample().lastTime > olderSample.lastTime'), 'pan forward advances the sample');
+      await js('window.narrow = sample().bars; wheel(120);');
+      assert.ok(await until('sample().bars > narrow'), 'zoom out adds visible candles');
+      await js("window.previousInterval = sample(); chartUnderTest.set({ tf: chartUnderTest.get().tf === '1h' ? '15m' : '1h' });");
+      assert.ok(await until('sample()?.available && sample().bars !== previousInterval.bars', 20000), 'interval change rebuilds the profile');
       await js('cb.click();');
-      await until(ch + '.info().volumeProfile == null', 5000);
+      assert.ok(await until(ch + '.info().volumeProfile == null', 5000));
+      if (width === 1280) {
+        const tickResult = await js(`const url = performance.getEntriesByType('resource').find(r => r.name.includes('/ui/chart-profile.js')).name;
+          const { profileStudy } = await import(url);
+          const candles = [{ t: 1, l: 10, h: 12, v: 5 }];
+          let paints = 0;
+          const study = profileStudy({ options: () => ({ symbol: 'SPY', indicators: [{ type: 'volumeProfile' }] }),
+            series: () => candles, primitive: () => ({ set: () => paints++ }), paintTags: () => {} });
+          study.paint(true);
+          candles[0].v += 10;
+          study.schedule();
+          candles[0].v += 15;
+          study.schedule();
+          await new Promise(requestAnimationFrame);
+          const result = [study.info().total, paints];
+          study.clear();
+          return JSON.stringify(result);`);
+        assert.deepEqual(JSON.parse(tickResult), [30, 2], 'live changes within a candle share one frame');
+      }
       console.log(width+'px passed');
     }
   } finally { c.ws.close(); }

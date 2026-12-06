@@ -3,12 +3,20 @@
 // and the swing detectors. Pure.
 import { nyClock } from './clock.js';
 
+const mondayByDate = new Map();
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 
 /** The Monday ('YYYY-MM-DD') of the New York week holding bar time `t`. */
 export function mondayOf(t) {
-  const c = nyClock(t + 12 * HOUR), d = new Date(c.date + 'T12:00:00Z');
-  return new Date(d.getTime() - ((c.dow + 6) % 7) * DAY).toISOString().slice(0, 10);
+  const c = nyClock(t + 12 * HOUR);
+  let monday = mondayByDate.get(c.date);
+  if (monday === undefined) {
+    const noon = Date.parse(c.date + 'T12:00:00Z');
+    monday = new Date(noon - ((c.dow + 6) % 7) * DAY).toISOString().slice(0, 10);
+    if (mondayByDate.size >= 8192) mondayByDate.clear();
+    mondayByDate.set(c.date, monday);
+  }
+  return monday;
 }
 
 /** Weekly bars from daily ones: a week = Monday to Friday in New York, opened
