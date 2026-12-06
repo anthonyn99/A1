@@ -80,12 +80,14 @@ const botStub = (req) => {
         // A spot inside the box whose nearest scroller IS the box: a wheel or a swipe over an inner list (Neo Quant's
         // chat, a journal table) scrolls that list, as it should, and says nothing about this box's bar.
         const spot = JSON.parse(await js(`var el=${sel}, r=el.getBoundingClientRect(), ax=${v ? "'v'" : "'h'"};
-          function scroller(n){ for(; n && n!==document.body; n=n.parentElement){ var cs=getComputedStyle(n); if(ax==='v' ? (/(auto|scroll)/.test(cs.overflowY) && n.scrollHeight>n.clientHeight+4) : (/(auto|scroll)/.test(cs.overflowX) && n.scrollWidth>n.clientWidth+4)) return n; } return null; }
+          function scroller(n){ for(; n && n!==document.body; n=n.parentElement){ var cs=getComputedStyle(n); if(ax==='v' ? (/(auto|scroll)/.test(cs.overflowY) && n.scrollHeight>n.clientHeight+4) : (/(auto|scroll)/.test(cs.overflowX) && n.scrollWidth>n.clientWidth+4)) return n; if(/(auto|scroll)/.test(ax==='v'?cs.overflowY:cs.overflowX) && /(contain|none)/.test(ax==='v'?cs.overscrollBehaviorY:cs.overscrollBehaviorX)) return n; } return null; }
           var t0=Math.max(r.top,0), b0=Math.min(r.bottom, innerHeight), l0=Math.max(r.left,0), r0=Math.min(r.right, innerWidth);
           for (var iy=1; iy<8; iy++) for (var ix=1; ix<6; ix++) { var x=l0+(r0-l0)*ix/6, y=t0+(b0-t0)*iy/8; var hit=document.elementFromPoint(x,y); if (hit && scroller(hit)===el && !hit.closest('input,textarea,canvas,[contenteditable="true"]')) return JSON.stringify({x:x,y:y}); }
           return JSON.stringify(null);`));
         if (!spot) { console.log(`  --   ${b.card || '?'} (${b.cls}): every spot of it is an inner scroller or a control; checked through those`); continue; }
         const x0 = spot.x, y0 = spot.y;
+        // A box already at its end (a page that opened scrolled down) is put back at its start, so the gesture moves it.
+        await js(`var el=${sel}; if (${v ? 'el.scrollTop >= el.scrollHeight - el.clientHeight - 2' : 'el.scrollLeft >= el.scrollWidth - el.clientWidth - 2'}) { el.scrollTop = 0; el.scrollLeft = 0; } 1`); await sleep(1300);
         if (touch) {
           const dx = v ? 0 : -60, dy = v ? -60 : 0;
           await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0, id: 1 }] });
