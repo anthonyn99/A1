@@ -29,12 +29,16 @@ function observed(y, m, d) {
   return m === 1 && d === 1 ? null : iso(y, m, d - 1);
 }
 
+/** Closures the rules cannot know: national days of mourning and emergencies (NYSE notices). A new one goes here the day
+ *  it is announced. The bar audit (core/bar-audit.js) found 2025-01-09 missing from every daily series. */
+export const SPECIAL_CLOSURES = Object.freeze(['2012-10-29', '2012-10-30', '2018-12-05', '2025-01-09']);
+
 /** The days the NYSE is closed all day in `year` → a Set of 'YYYY-MM-DD':
  *  New Year's Day, Martin Luther King Jr. Day (3rd Monday of January),
  *  Washington's Birthday (3rd Monday of February), Good Friday, Memorial Day
  *  (last Monday of May), Juneteenth (from 2022), Independence Day, Labor Day
  *  (1st Monday of September), Thanksgiving (4th Thursday of November),
- *  Christmas; fixed dates as `observed`. */
+ *  Christmas; fixed dates as `observed`; plus SPECIAL_CLOSURES. */
 export function nyseHolidays(year) {
   const [em, ed] = easter(year), gf = new Date(Date.UTC(year, em - 1, ed - 2));
   const days = [
@@ -48,6 +52,7 @@ export function nyseHolidays(year) {
     iso(year, 9, nth(year, 9, 1, 1)),
     iso(year, 11, nth(year, 11, 4, 4)),
     observed(year, 12, 25),
+    ...SPECIAL_CLOSURES.filter((d) => d.startsWith(year + '-')),
   ];
   return new Set(days.filter(Boolean));
 }
