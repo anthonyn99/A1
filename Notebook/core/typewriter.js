@@ -168,7 +168,7 @@ function buildGlow(L, dpr) {
   // The falloff is radial, giving the light a soft arc before the top of the page.
   g.save();
   g.globalCompositeOperation = 'destination-in';
-  g.translate(sx, sy); g.scale(1, 1);
+  g.translate(sx, sy);
   var arc = g.createRadialGradient(0, 0, 0, 0, 0, L * 1.15);
   arc.addColorStop(0, 'rgba(0,0,0,1)');
   arc.addColorStop(.25, 'rgba(0,0,0,1)');
