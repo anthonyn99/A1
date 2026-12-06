@@ -79,6 +79,7 @@ import { fail, json } from './lib/http.js';
 import { getSignals, postSignals, postGrades, cortexSignals } from './lib/signals.js';
 import { getCalibration, putCalibration, getPaper, postPaper, deletePaper, listBacktests, getBacktest } from './lib/backtest.js';
 import { getDossier, getFundamentals, getIdeas, postIdeas, postShortVolume } from './lib/dossier.js';
+import { getFilings } from './lib/filings.js';
 import * as files from './lib/files.js';
 import * as mem from './lib/memory.js';
 import { getWanted, postWanted, deleteWanted } from './lib/wanted.js';
@@ -213,6 +214,8 @@ async function route(req, env, url, ctx) {
   if (p === '/backtests' && m === 'GET') return listBacktests(env);
   if (p === '/dossier' && m === 'GET') return getDossier(env, url, ctx, later);
   if (p === '/fundamentals' && m === 'GET') return getFundamentals(env, url, ctx, later);
+  // SEC 8-K catalysts (skills upgrade Q5): each symbol's recent 8-Ks, tagged by item, 2 hours in D1.
+  if (p === '/filings' && m === 'GET') return getFilings(env, url, ctx, later);
   if (p === '/ideas' && m === 'GET') return getIdeas(env);
   if (p === '/ideas' && m === 'POST') return postIdeas(env, req);
   if (p === '/short-volume' && m === 'POST') return postShortVolume(env, req);
