@@ -19,7 +19,8 @@ import { call, noteBad, BARS_TIMEOUT } from '../lib/net.js';
 
 const FH = 'https://finnhub.io/api/v1';
 const NQ = 'https://api.nasdaq.com/api/analyst';
-export const SEC_UA = 'TradeHub personal research (quant-api worker)';
+// SEC's fair-access policy refuses (HTTP 403) a User-Agent without a contact email (2026-12-06; Tony chose this address).
+export const SEC_UA = 'TradeHub research ashtayray1@gmail.com';
 const NQ_HEADERS = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36', accept: 'application/json' };
 const DAY = 86_400_000;
 const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
