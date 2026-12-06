@@ -78,21 +78,23 @@ export async function postStrategy(env, b, now = Date.now()) {
   const hash = specHash(b.spec);
   if (b.hash && b.hash !== hash) return bad('the hash does not match the spec');
   const { readSettings } = await import('./state.js');
-  // A shadow strategy (2026-12-05 evening) places no order: it is checked as a strategy only the shadow stage may run (a
-  // close entry, an equal split) instead of re-gated, and it is stored in shadow, where it stays until Tony moves it.
-  const shadow = b.shadow === true;
-  const why = shadow ? (checkStrategy(b.spec, { bot: true, shadow: true }).errors || []) : regate(b.spec, b.gate, (await readSettings(env.DB)).settings.limits);
-  if (why.length) return json({ ok: false, error: shadow ? 'not a strategy the shadow stage can run' : 'refused by the Gate on receipt', reasons: why }, 422);
+  // Every new strategy starts in shadow (2026-12-05 night, Tony: "ensure all new strats are tried on shadow first before
+  // moving to paper ... test anything and everything in shadow, it's Neo Cortex's playground"): no order, no slot, every
+  // signal (A1-Priv tools/strat/shadow.mjs). One that failed the Neo Gate or sits outside the limits is shadowed too, so it
+  // proves itself forward; paper later needs its shadow record AND the bot check inside the limits (lifecycle paperBlock).
+  // Refused only when it cannot run at all.
+  const runs = checkStrategy(b.spec, { bot: true, shadow: true }).errors || [];
+  if (runs.length) return json({ ok: false, error: 'not a strategy Neo Cortex can run', reasons: runs }, 422);
+  const gateWhy = regate(b.spec, b.gate, (await readSettings(env.DB)).settings.limits);
   const have = await env.DB.prepare('SELECT hash FROM strategies WHERE id = ? AND version = ?').bind(b.id, b.version).first();
   if (have) return have.hash === hash ? json({ ok: true, id: b.id, version: b.version, same: true }) : bad(`version ${b.version} of ${b.id} is already stored with other rules: publish version ${b.version + 1}`, 409);
   await env.DB.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, report, run_id, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(b.id, b.version, hash, String(b.spec.name || b.id).slice(0, 80), shadow ? 'shadow' : 'gated', JSON.stringify(b.spec), JSON.stringify(b.gate || { pass: false, reasons: ['shadow only'] }), JSON.stringify(b.edits || []),
+    .bind(b.id, b.version, hash, String(b.spec.name || b.id).slice(0, 80), 'shadow', JSON.stringify(b.spec), JSON.stringify(b.gate || { pass: false, reasons: ['not gated'] }), JSON.stringify(b.edits || []),
       b.report ? JSON.stringify(b.report) : null, b.run_id || null, now, now).run();
-  if (shadow) {
-    await env.DB.prepare('INSERT INTO strategy_life (id, version, stage, since, why, updated) VALUES (?,?,?,?,?,?) ON CONFLICT(id, version) DO NOTHING')
-      .bind(b.id, b.version, 'shadow', now, String(b.why || 'In shadow: no orders; its daily results are worked out on the real bars after each close').slice(0, 300), now).run();
-  }
-  return json({ ok: true, id: b.id, version: b.version, hash, stage: shadow ? 'shadow' : 'gated' });
+  const why = b.why || (gateWhy.length ? `Into shadow: ${gateWhy[0]}; it can still prove itself forward` : 'Into shadow: it passed the Neo Gate; it moves to paper when its shadow record earns it');
+  await env.DB.prepare('INSERT INTO strategy_life (id, version, stage, since, why, updated) VALUES (?,?,?,?,?,?) ON CONFLICT(id, version) DO NOTHING')
+    .bind(b.id, b.version, 'shadow', now, String(why).slice(0, 300), now).run();
+  return json({ ok: true, id: b.id, version: b.version, hash, stage: 'shadow', gate: gateWhy.length ? { pass: false, reasons: gateWhy } : { pass: true } });
 }
 
 export async function getRequest(env) {
