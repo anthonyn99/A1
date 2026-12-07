@@ -23,6 +23,7 @@ import { CAPITAL, DAY_WINDOW, STRATEGY_V2, hhmm, isStop, isTarget, isTime, riskV
 import { flattenMinute } from './risk-book.js';
 import { nyseHalfDays } from './holidays.js';
 import { regimeAt, regimeAllows } from './desk-regime.js';
+import { nextStop, extremes } from './trail.js';
 
 export const STOP_PAD_ATR = 0.25, FALLBACK_STOP_ATR = 2;
 
@@ -119,7 +120,8 @@ const periodOf = (t, kind, intraday) => (kind === 'weekly' ? mondayOf(t) : nyClo
  *              it opened in, and a spec with `regimes` opens only on the days listed
  *   liquidity  { SYM: costs.liquidityOf(daily) } (skills upgrade Q2): each fill gives up the stock's half-spread and impact
  *              (costs.slipPerShare), never less than the spec's slippage; without it every stock slips the spec's cents
- * Trade = { symbol, sector, side, entryT, entry, exitT, exit, shares, pnl, ret, r, bars, reason, regime, deskRegime, stop, target }
+ * Trade = { symbol, sector, side, entryT, entry, exitT, exit, shares, pnl, ret, r, bars, reason, regime, deskRegime, stop, stop0, target }
+ *   (stop = where the stop ended, stop0 = where it started: they differ when `exit.trail` moved it, core/trail.js)
  *   reason: stop | target | time | rule | session | end;  r = pnl over the risk taken (null with no stop)
  */
 export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf = Infinity, sectorOf = {}, capital = CAPITAL, onProgress = null, uncapped = null, liquidity = null, deskRegime = null } = {}) {
@@ -142,6 +144,8 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     return bar;
   }
   const ex = (spec.exit && spec.exit.any) || [];
+  const trail = spec.exit && Array.isArray(spec.exit.trail) && spec.exit.trail.length ? spec.exit.trail : null;
+  const chand = trail && trail.find((t) => t.kind === 'chandelier');
   const stopX = ex.find(isStop), targetX = ex.find(isTarget), timeX = ex.find(isTime), ruleX = ex.filter((x) => !isStop(x) && !isTarget(x) && !isTime(x));
   const slip = ((spec.costs && spec.costs.slippageCents) || 0) / 100, fees = !spec.costs || spec.costs.fees !== 'none';
   const sides = spec.side === 'both' ? ['long', 'short'] : [spec.side];
@@ -163,6 +167,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     P[sym] = { S, entry, exitR, atr: atr(S.bars, 14), lastOfSession, ptr: 0,
       sup: stopX && stopX.stop === 'level' ? series(S, 'level.nearestSupport') : null, res: (stopX && stopX.stop === 'level') || (targetX && targetX.target === 'level') ? series(S, 'level.nearestResistance') : null };
     if (targetX && targetX.target === 'level' && !P[sym].sup) P[sym].sup = series(S, 'level.nearestSupport');
+    if (chand) { const x = extremes(S.bars, chand.length || 22); P[sym].hiN = x.hi; P[sym].loN = x.lo; }
     if (stopX && stopX.stop === 'setup' && setupOf(spec.entry)) { P[sym].inv = {}; for (const side of sides) P[sym].inv[side] = setupInvalid(S, setupOf(spec.entry), side); }
   }
 
@@ -183,7 +188,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     if (long) cash += q.shares * fill - fee; else cash -= q.shares * fill;
     const pnl = (long ? fill - q.entry : q.entry - fill) * q.shares - fee - q.entryFee + q.realized;
     trades.push({ symbol: sym, sector: sectorOf[sym] || null, side: q.side, entryT: q.entryT, entry: q.entry, exitT: t, exit: fill, shares: q.shares,
-      pnl, ret: pnl / (q.entry * q.shares), r: q.riskPS > 0 ? pnl / (q.riskPS * q.shares) : null, bars: q.bars, reason, regime: q.regime, deskRegime: q.deskRegime, stop: q.stop, target: q.target,
+      pnl, ret: pnl / (q.entry * q.shares), r: q.riskPS > 0 ? pnl / (q.riskPS * q.shares) : null, bars: q.bars, reason, regime: q.regime, deskRegime: q.deskRegime, stop: q.stop, stop0: q.stop0, target: q.target,
       // Q3: the worst and best the trade saw while open, in R (MAE/MFE; null with no stop).
       maeR: q.riskPS > 0 ? Math.max(0, (long ? q.entry - q.lo : q.hi - q.entry) / q.riskPS) : null,
       mfeR: q.riskPS > 0 ? Math.max(0, (long ? q.hi - q.entry : q.entry - q.lo) / q.riskPS) : null });
@@ -226,7 +231,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     const reg = p.S.regime && p.S.regime.label ? p.S.regime.label[iSig] : null;
     const dreg = deskRegime ? regimeAt(deskRegime, b.t) : null;
     lastClose.set(sym, at);   // marked at its fill until this bar closes
-    pos.set(sym, { side, shares, entry: px, entryT: b.t, ie: iBar, stop, target, riskPS, bars: 0, entryFee: long ? 0 : entryFee, realized: 0, regime: reg, deskRegime: dreg, hi: px, lo: px });
+    pos.set(sym, { side, shares, entry: px, entryT: b.t, ie: iBar, stop, target, riskPS, bars: 0, entryFee: long ? 0 : entryFee, realized: 0, regime: reg, deskRegime: dreg, hi: px, lo: px, stop0: stop });
     return true;
   }
   /** Stop and target inside bar b (the stop first; a gap through either fills at the open). */
@@ -302,6 +307,8 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
       const q = pos.get(sym);
       if (q) {
         q.bars++;
+        // D5: the trail moves the stop at this close, from this bar; it applies from the next bar (core/trail.js).
+        if (trail && q.stop != null && q.riskPS > 0) { const n = nextStop({ side: q.side, entry: q.entry, risk: q.riskPS, stop: q.stop, hi: q.hi, lo: q.lo }, trail, { atr: p.atr[i], hiN: p.hiN && p.hiN[i], loN: p.loN && p.loN[i] }, b.c); if (n.why) q.stop = n.stop; }
         if (timeX && !outAtOpen && q.bars >= timeX.bars) close(sym, b.c, shortBar?.end ?? T, 'time');
         else if (shortBar?.last) close(sym, b.c, shortBar.end, 'session');
         else if (shortBar?.cutoffPassed && (i + 1 >= p.S.t.length || p.S.t[i + 1] >= to ||
