@@ -48,8 +48,8 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
   ok('Control has the switch, unticked', await until(`document.querySelector('.ctl-quant input[type=checkbox]') && !document.querySelector('.ctl-quant input[type=checkbox]').checked`, 8000));
   ok('...and no data status card', await js(`return !document.querySelector('.ctl-status');`));
   await sleep(1500);
-  // The shared clock and Beacon run on the base page even when Quant modules are off.
-  const offMods = await js(`return performance.getEntriesByType('resource').map(function(r){return r.name;}).filter(function(n){return n.indexOf('/A1/TradeHub/') >= 0 && n.indexOf('/TradeHub/data/push.js') < 0 && n.indexOf('/TradeHub/core/when.js') < 0 && n.indexOf('/TradeHub/ui/local-time.js') < 0;}).join(' ');`);
+  // The shared clock, Beacon, the device class (Batch 6) and the title screen run on the base page even when Quant modules are off.
+  const offMods = await js(`return performance.getEntriesByType('resource').map(function(r){return r.name;}).filter(function(n){return n.indexOf('/A1/TradeHub/') >= 0 && n.indexOf('/TradeHub/data/push.js') < 0 && n.indexOf('/TradeHub/core/when.js') < 0 && n.indexOf('/TradeHub/ui/local-time.js') < 0 && n.indexOf('/TradeHub/ui/device.js') < 0 && n.indexOf('/TradeHub/ui/intro.js') < 0;}).join(' ');`);
   ok('only shared page modules were loaded', offMods === '', offMods);
   ok('no quant-api call was made', api.asked.length === 0, paths().join());
   ok('tabs change with no motion class on the app', await js(`return !document.querySelector('.tbq-on');`));
