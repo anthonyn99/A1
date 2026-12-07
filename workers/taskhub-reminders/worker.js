@@ -1571,6 +1571,9 @@ async function handleAuth(path, request, env, origin) {
     if (wait) return throttled(wait, origin);
     const lock = await getJSON(env, key);
     if (!lock) return json({ ok: false, noLock: true }, origin);
+    // A profile lock mints passes, so its code must never reach the page: no
+    // relay fallback for it (set BREVO_API_KEY if this ever answers mail-down).
+    const passLock = !body.profile && isPassLock(body.journal, body.entryId);
     const code = genResetCode();
     const codeRec = await makeHash(code);
     const box = mailboxFor(env, body);
@@ -1580,6 +1583,7 @@ async function handleAuth(path, request, env, origin) {
     // the worker, which is the outcome worth having.
     const sent = await serverSideSend(env, box, m.subject, m.message);
     const delivered = !!(sent && sent.ok);
+    if (!delivered && passLock) { await guessFail(env, mk); return json({ ok: false, error: 'mail-down' }, origin); }
 
     await env.TOKEN_CACHE.put('reset:' + key,
       JSON.stringify({ code: codeRec, exp: Date.now() + RESET_TTL * 1000, tries: 0 }),
@@ -1616,6 +1620,7 @@ async function handleAuth(path, request, env, origin) {
     } else {
       newRec.hint = typeof body.hint === 'string' ? body.hint : '';
       await env.TOKEN_CACHE.put(jKey(body.journal, body.entryId), JSON.stringify(newRec));
+      if (isPassLock(body.journal, body.entryId)) await revokePassSessions(env, passOwnerOf(body.entryId));
     }
     await env.TOKEN_CACHE.delete('reset:' + key);
     // The password just changed, so any lockout earned by guessing the OLD one
@@ -2662,24 +2667,9 @@ async function saSigningKey(env) {
     throw new Error('FIREBASE_PRIVATE_KEY empty/too short after parsing — re-upload the secret');
   }
   const keyBytes = Uint8Array.from(atob(pemBody), c => c.charCodeAt(0));
-  const key      = await crypto.subtle.importKey('pkcs8', keyBytes.buffer,
+  _saKey = await crypto.subtle.importKey('pkcs8', keyBytes.buffer,
     { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
-  const sig      = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(payload));
-  const jwt      = `${payload}.${b64url(sig)}`;
-  const res      = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${jwt}`
-  });
-  if (!res.ok) throw new Error(`Token exchange failed: ${await res.text()}`);
-  const j = await res.json();
-
-  const entry = { token: j.access_token, expiresAt: now + 3600 };
-  _memToken   = entry;
-  if (env.TOKEN_CACHE) {
-    try { await env.TOKEN_CACHE.put('gat', JSON.stringify(entry), { expirationTtl: 3300 }); }
-    catch (e) { console.warn('KV write error:', e.message); }
-  }
-  return entry.token;
+  return _saKey;
 }
 
 function b64url(data) {
