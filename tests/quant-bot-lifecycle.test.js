@@ -624,6 +624,4 @@ test('Batch 5 D4: a strategy the Critic flagged moves to paper only on a stronge
   assert.equal(stageOf(conn, 'flag-1'), 'shadow');
   assert.equal(stageOf(conn, 'flag-2'), 'paper');
   assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'flag-2' AND why LIKE 'To a paper%'").get().why, /strong enough to override the Critic's flag \(regime: loses in chop\)/);
-  const list = await (async () => { const { request } = { request: null }; return null; })();
-  void list;
 });
