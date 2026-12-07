@@ -41,9 +41,9 @@ async function updateOrder(db, row, order) {
 export async function submitEntry(db, broker, p, row, qty, now) {
   const id = clientId(p), order = limitOrder(p, qty, id);
   const add = await db.prepare(
-    "INSERT OR IGNORE INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status,why,thesis,spec) " +
-    "SELECT ?,?,?,?,?,?,?,?,?,?,?,?,'reserved',?,?,? WHERE EXISTS (SELECT 1 FROM bot_state WHERE id = 1 AND halted IS NULL AND kill_pending = 0) AND EXISTS (SELECT 1 FROM (SELECT body FROM bot_settings ORDER BY version DESC LIMIT 1) WHERE json_extract(body, '$.mode') = 'paper' AND json_extract(body, '$.paused') = 0)"
-  ).bind(id, p.symbol, p.strategy, p.version, p.side, p.style, qty, p.price, p.stop, p.target, p.barTime, now, p.why, p.thesis ?? null, JSON.stringify(row.spec)).run();
+    "INSERT OR IGNORE INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status,why,thesis,spec,stop0) " +
+    "SELECT ?,?,?,?,?,?,?,?,?,?,?,?,'reserved',?,?,?,? WHERE EXISTS (SELECT 1 FROM bot_state WHERE id = 1 AND halted IS NULL AND kill_pending = 0) AND EXISTS (SELECT 1 FROM (SELECT body FROM bot_settings ORDER BY version DESC LIMIT 1) WHERE json_extract(body, '$.mode') = 'paper' AND json_extract(body, '$.paused') = 0)"
+  ).bind(id, p.symbol, p.strategy, p.version, p.side, p.style, qty, p.price, p.stop, p.target, p.barTime, now, p.why, p.thesis ?? null, JSON.stringify(row.spec), p.stop).run();
   if (!add.meta.changes) return { ok: false, why: 'The signal already has an order, the symbol is reserved, or the bot is halted' };
   const saved = { client_id: id, requested: now };
   let accepted;
@@ -168,6 +168,35 @@ export async function restoreProtection(db, broker, row, at, position, orders) {
   await db.prepare('UPDATE bot_order_intents SET order_body = ? WHERE client_id = ?').bind(JSON.stringify(history), row.client_id).run();
   await logEvent(db, { key: 'protect-' + placed.id, ts: at, kind: 'stop-move', symbol: row.symbol,
     side: row.side, qty, price: row.stop, strategy: row.strategy, version: row.version, why: 'Replaced a missing broker stop at the original risk price.' });
+  return true;
+}
+
+/** D5: move the resting stop to `t.stop` (a trailing stop or breakeven, worked out by the shard: lib/evaluate.js trailFor).
+ *  Only toward profit and only when the protection check passed this tick. Alpaca replaces the stop leg (a new order id,
+ *  kept in the leg history so the protection check still knows it); a failure keeps the old stop and is journaled. */
+export async function trailIntent(db, broker, row, t, at, orders) {
+  const long = row.side === 'long', cur = Number(row.stop);
+  if (!(t.stop > 0) || !(long ? t.stop > cur : t.stop < cur)) return false;
+  const known = idsFor(row);
+  const leg = orders.flatMap(legs).find((o) => isClose(o, row) && (o.type === 'stop' || o.type === 'stop_limit') && known.has(o.id) && WORKING.has(o.status) && o.status !== 'pending_replace');
+  const word = t.why === 'breakeven' ? 'breakeven' : t.why === 'lock' ? 'a locked-in profit' : 'the trailing stop';
+  if (!leg) {
+    await logEvent(db, { key: 'trail-wait-' + row.client_id + '-' + Math.floor(at / (15 * MIN)), ts: at, kind: 'guard', symbol: row.symbol, side: row.side,
+      strategy: row.strategy, version: row.version, why: `Could not move the stop to ${t.stop.toFixed(2)} (${word}): no working stop order found yet; it stays at ${cur.toFixed(2)}` });
+    return false;
+  }
+  let placed;
+  try { placed = await broker.replace(leg.id, { stop_price: t.stop.toFixed(2) }); }
+  catch (e) {
+    await logEvent(db, { key: 'trail-error-' + row.client_id + '-' + Math.floor(at / (15 * MIN)), ts: at, kind: 'guard', symbol: row.symbol, side: row.side,
+      strategy: row.strategy, version: row.version, why: `Alpaca could not move the stop to ${t.stop.toFixed(2)} (${word}): ${e.message}; it stays at ${cur.toFixed(2)}` });
+    return false;
+  }
+  const history = row.order_body ? JSON.parse(row.order_body) : {};
+  if (placed && placed.id) history.legs = [...(history.legs || []), placed];
+  await db.prepare('UPDATE bot_order_intents SET stop = ?, stop0 = COALESCE(stop0, ?), order_body = ? WHERE client_id = ?').bind(t.stop, cur, JSON.stringify(history), row.client_id).run();
+  await logEvent(db, { key: 'trail-' + row.client_id + '-' + t.stop.toFixed(2), ts: at, kind: 'stop-move', symbol: row.symbol, side: row.side, qty: row.qty,
+    price: t.stop, strategy: row.strategy, version: row.version, why: `Stop trailed to ${t.stop.toFixed(2)} (${word}), from ${cur.toFixed(2)}` });
   return true;
 }
 

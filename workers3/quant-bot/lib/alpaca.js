@@ -47,6 +47,8 @@ export function paperBroker(env, fetchFn = fetch) {
       .catch((e) => { if (e.status === 404) return null; throw e; }),
     orderByClient: (id) => send(ALPACA_PAPER, '/v2/orders:by_client_order_id?client_order_id=' + encodeURIComponent(id)).catch((e) => { if (e.status === 404) return null; throw e; }),
     cancel: (id) => send(ALPACA_PAPER, '/v2/orders/' + encodeURIComponent(id), { method: 'DELETE' }),
+    // D5: move a resting stop (a bracket's stop leg too). Alpaca answers with the replacing order (a new id).
+    replace: (id, body) => send(ALPACA_PAPER, '/v2/orders/' + encodeURIComponent(id), { method: 'PATCH', body }),
     position: (symbol) => {
       if (!SYMBOL.test(symbol)) throw new Error('Invalid position symbol');
       return send(ALPACA_PAPER, '/v2/positions/' + encodeURIComponent(symbol)).catch((e) => { if (e.status === 404) return null; throw e; });
