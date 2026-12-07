@@ -97,7 +97,8 @@ async function makeFixture() {
 const STUBS = {
   'firebase-app.js': 'export const initializeApp = () => ({});',
   'firebase-app-check.js': 'export const initializeAppCheck = () => ({}); export class ReCaptchaV3Provider {} export const getToken = async () => ({ token: "tok" });',
-  'firebase-auth.js': 'export const getAuth = () => ({}); export const signInAnonymously = async () => ({});',
+  // Already signed in with a Guardian pass, so Guardian.pass.signIn carries on.
+  'firebase-auth.js': 'const U = { uid: "a1-tony", isAnonymous: false }; export const getAuth = () => ({ currentUser: U, authStateReady: async () => {} }); export const signInWithCustomToken = async () => ({ user: U }); export const onAuthStateChanged = () => () => {}; export const signOut = async () => {};',
   'firebase-firestore.js': `
     export const getFirestore = () => ({});
     export const doc = (db, p) => p;
