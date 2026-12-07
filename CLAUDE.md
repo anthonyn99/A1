@@ -77,6 +77,12 @@ here in full and wins over any older doc:
   Never build a lock in a program; declare one. The contract is
   [docs/Guardian/README.md](docs/Guardian/README.md) (hosts must load the file
   unpinned; legacy adoption is retired after 2026-11-10 by its checklist).
+  **The Guardian pass** (2026-12-07, README "The pass"): Firestore,
+  personal-ai and file-store uploads admit only a device that proved a
+  profile password. A page signs in with `Guardian.pass.signIn(auth)`, never
+  `signInAnonymously`; a worker call goes through `Guardian.pass.fetch`; a
+  worker checks it with the shared `workers/_shared/a1pass.js`
+  (`tools/sync-a1pass.js`); PC scripts use A1-Priv `tools/pc-pass.mjs`.
 - **Beacon — the device manager** ("devices", "remove a device", "which
   devices get notifications", a new program with profiles or notifications):
   [Beacon/beacon.js](Beacon/beacon.js) + its panel `beacon-ui.js`. A program
