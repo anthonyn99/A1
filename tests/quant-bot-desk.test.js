@@ -131,7 +131,7 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
   const e3 = env(), ev = e3.DB.sql.prepare("INSERT INTO bot_events (event_key, ts, day, kind, symbol, side, qty, price, strategy, version, why) VALUES (?,?,?,?,?,?,?,?,?,?,?)");
   ok('no events at all: one read, nothing written but the cursor', (await F.feedEvents(e3, now)).events === 0);
   const spec = { side: 'long', timeframe: '5m', horizon: 'day', entry: { all: [{ ind: 'rsi', args: [14], op: '<', than: 30 }] }, exit: { any: [{ stop: 'atr', value: 1.5 }] } };
-  ins.run('dead-a', 1, 'hd', 'Dead A', 'retired', JSON.stringify(spec), '{"pass":true}', '[]', 1, 1);
+  e3.DB.sql.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?)').run('dead-a', 1, 'hd', 'Dead A', 'retired', JSON.stringify(spec), '{"pass":true}', '[]', 1, 1);
   ev.run('entry-1', now, today, 'entry', 'INTC', 'buy', 10, 55.2, 'orb-a', 1, 'ORB fired');
   ev.run('guard-1', now, today, 'guard', 'AMD', null, null, null, null, null, 'daily loss limit near');
   ev.run('stage-orb-a-1-paper-' + now, now, today, 'stage', null, null, null, null, 'orb-a', 1, 'shadow record earned it');

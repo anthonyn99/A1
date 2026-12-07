@@ -2265,7 +2265,7 @@ async function handleAI(path, body, env, origin) {
 // its latest historyId; we always ask Gmail what actually changed.
 async function handlePubSub(request, env, origin) {
   const url = new URL(request.url);
-  if (!env.PUBSUB_TOKEN || url.searchParams.get('token') !== env.PUBSUB_TOKEN) {
+  if (!env.PUBSUB_TOKEN || !safeEq(url.searchParams.get('token'), env.PUBSUB_TOKEN)) {
     return new Response('forbidden', { status: 403 });
   }
   const body = await request.json().catch(() => ({}));
@@ -2606,3 +2606,14 @@ export default {
     ctx.waitUntil(runCron(env));
   }
 };
+
+// Constant-time string compare for secrets (security pass 2026-12-07): a
+// plain === stops at the first differing character, which leaks how much of
+// a guess was right through the response time.
+function safeEq(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !b) return false;
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+  let d = x.length ^ y.length;
+  for (let i = 0; i < y.length; i++) d |= (x[i] || 0) ^ y[i];
+  return d === 0;
+}

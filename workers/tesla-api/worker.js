@@ -567,7 +567,7 @@ async function refreshToken(env, t) {
 
 // ── helpers ─────────────────────────────────────────────────────────────
 function requireAdmin(url, env) {
-  return !!env.TESLA_ADMIN_KEY && url.searchParams.get('key') === env.TESLA_ADMIN_KEY;
+  return !!env.TESLA_ADMIN_KEY && safeEq(url.searchParams.get('key'), env.TESLA_ADMIN_KEY);
 }
 
 async function postForm(url, fields) {
@@ -626,3 +626,14 @@ const US_STATE_ABBR = {
   Tennessee:'TN',Texas:'TX',Utah:'UT',Vermont:'VT',Virginia:'VA',Washington:'WA',
   'West Virginia':'WV',Wisconsin:'WI',Wyoming:'WY','District of Columbia':'DC',
 };
+
+// Constant-time string compare for secrets (security pass 2026-12-07): a
+// plain === stops at the first differing character, which leaks how much of
+// a guess was right through the response time.
+function safeEq(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !b) return false;
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+  let d = x.length ^ y.length;
+  for (let i = 0; i < y.length; i++) d |= (x[i] || 0) ^ y[i];
+  return d === 0;
+}

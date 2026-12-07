@@ -49,7 +49,7 @@ export default {
       return json({ error: "not found" }, 404);
     }
 
-    if (!env.VAULT_KEY || request.headers.get("X-Vault-Key") !== env.VAULT_KEY) {
+    if (!env.VAULT_KEY || !safeEq(request.headers.get("X-Vault-Key"), env.VAULT_KEY)) {
       return json({ error: "unauthorized" }, 401);
     }
 
@@ -194,4 +194,15 @@ function b64url(data) {
   const b = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
   let s = ""; b.forEach(x => s += String.fromCharCode(x));
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+// Constant-time string compare for secrets (security pass 2026-12-07): a
+// plain === stops at the first differing character, which leaks how much of
+// a guess was right through the response time.
+function safeEq(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !b) return false;
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+  let d = x.length ^ y.length;
+  for (let i = 0; i < y.length; i++) d |= (x[i] || 0) ^ y[i];
+  return d === 0;
 }

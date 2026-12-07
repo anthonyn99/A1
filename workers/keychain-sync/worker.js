@@ -81,7 +81,7 @@ export default {
     const expected = url.pathname === "/links"
       ? (env.LINKS_KEY || env.VAULT_KEY)
       : env.VAULT_KEY;
-    if (!expected || request.headers.get("X-Vault-Key") !== expected) {
+    if (!expected || !safeEq(request.headers.get("X-Vault-Key"), expected)) {
       return json({ error: "unauthorized" }, 401);
     }
 
@@ -231,4 +231,15 @@ function b64url(data) {
   const b = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
   let s = ""; b.forEach(x => s += String.fromCharCode(x));
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+// Constant-time string compare for secrets (security pass 2026-12-07): a
+// plain === stops at the first differing character, which leaks how much of
+// a guess was right through the response time.
+function safeEq(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !b) return false;
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+  let d = x.length ^ y.length;
+  for (let i = 0; i < y.length; i++) d |= (x[i] || 0) ^ y[i];
+  return d === 0;
 }
