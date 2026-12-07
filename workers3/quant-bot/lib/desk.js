@@ -67,34 +67,46 @@ export function checkBatch(b) {
   return null;
 }
 
+/** An agent's row. Only a changed status, or a changed message once `gapMs` has passed since the last write, is written
+ *  (a job that reports "ok, nothing new" again costs no row); last_run alone refreshes every 30 minutes. */
+export function agentStmt(db, a, now, gapMs = 0) {
+  return db.prepare('INSERT INTO desk_agents (id, status, last_run, last_msg, updated) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET ' +
+    'status = excluded.status, last_run = excluded.last_run, last_msg = excluded.last_msg, updated = excluded.updated ' +
+    'WHERE desk_agents.status IS NOT excluded.status OR (desk_agents.last_msg IS NOT excluded.last_msg AND excluded.updated - desk_agents.updated >= ?) ' +
+    'OR excluded.last_run - desk_agents.last_run > 1800000')
+    .bind(a.id, a.status, now, text(a.msg, 300), now, gapMs);
+}
+/** A board task: running → done updates the one row (created kept, finished stamped once). */
+export function taskStmt(db, t, now) {
+  const fin = t.status === 'done' || t.status === 'failed' ? now : null;
+  return db.prepare('INSERT INTO desk_tasks (id, agent, kind, subject, source, status, created, finished, result, link) VALUES (?,?,?,?,?,?,?,?,?,?) ' +
+    'ON CONFLICT(id) DO UPDATE SET status = excluded.status, subject = excluded.subject, finished = COALESCE(desk_tasks.finished, excluded.finished), ' +
+    'result = COALESCE(excluded.result, desk_tasks.result), link = COALESCE(excluded.link, desk_tasks.link) ' +
+    'WHERE desk_tasks.status IS NOT excluded.status OR desk_tasks.result IS NOT COALESCE(excluded.result, desk_tasks.result)')
+    .bind(t.id, t.agent, t.kind, text(t.subject, 200), t.source || null, t.status, t.created || now, fin, text(t.result, 600), text(t.link, 300));
+}
+/** A brain entry: a repeat (the same kind and hash) bumps the count and takes the newest words and numbers. */
+export function brainStmt(db, x, now) {
+  return db.prepare('INSERT INTO brain (id, kind, family, hash, title, body, metrics, source, count, first_at, at) VALUES (?,?,?,?,?,?,?,?,1,?,?) ' +
+    'ON CONFLICT(id) DO UPDATE SET count = brain.count + 1, title = excluded.title, body = COALESCE(excluded.body, brain.body), ' +
+    'metrics = COALESCE(excluded.metrics, brain.metrics), source = COALESCE(excluded.source, brain.source), family = COALESCE(excluded.family, brain.family), at = excluded.at')
+    .bind(`${x.kind}:${x.hash}`, x.kind, text(x.family, 40), x.hash, text(x.title, 200), text(x.body, 2000),
+      x.metrics && typeof x.metrics === 'object' ? JSON.stringify(x.metrics).slice(0, 2000) : null, text(x.source, 40), now, now);
+}
+/** A checked batch → its statements (with the old-task prune when tasks are written). */
+export function batchStatements(db, b, now) {
+  const st = [...(b.agents || []).map((a) => agentStmt(db, a, now, a.gapMs || 0)), ...(b.tasks || []).map((t) => taskStmt(db, t, now)), ...(b.brain || []).map((x) => brainStmt(db, x, now))];
+  if ((b.tasks || []).length) st.push(db.prepare('DELETE FROM desk_tasks WHERE created < ?').bind(now - KEEP_TASK_MS));
+  return st;
+}
+/** Written by the feed (lib/desk-feed.js): the next GET /desk reads fresh. */
+export const deskChanged = () => { held = null; };
+
 /** One job run's report: agents, tasks and brain entries in one D1 batch. Nothing to write → no write. */
 export async function postBatch(env, b, now = Date.now()) {
   const why = checkBatch(b);
   if (why) return bad(why);
-  const db = env.DB, st = [];
-  for (const a of b.agents || []) {
-    // Only a changed status or message is written (a job that reports "ok, nothing new" again costs no row).
-    st.push(db.prepare('INSERT INTO desk_agents (id, status, last_run, last_msg, updated) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET ' +
-      'status = excluded.status, last_run = excluded.last_run, last_msg = excluded.last_msg, updated = excluded.updated ' +
-      'WHERE desk_agents.status IS NOT excluded.status OR desk_agents.last_msg IS NOT excluded.last_msg OR excluded.last_run - desk_agents.last_run > 1800000')
-      .bind(a.id, a.status, now, text(a.msg, 300), now));
-  }
-  for (const t of b.tasks || []) {
-    const fin = t.status === 'done' || t.status === 'failed' ? now : null;
-    st.push(db.prepare('INSERT INTO desk_tasks (id, agent, kind, subject, source, status, created, finished, result, link) VALUES (?,?,?,?,?,?,?,?,?,?) ' +
-      'ON CONFLICT(id) DO UPDATE SET status = excluded.status, subject = excluded.subject, finished = COALESCE(desk_tasks.finished, excluded.finished), ' +
-      'result = COALESCE(excluded.result, desk_tasks.result), link = COALESCE(excluded.link, desk_tasks.link) ' +
-      'WHERE desk_tasks.status IS NOT excluded.status OR desk_tasks.result IS NOT COALESCE(excluded.result, desk_tasks.result)')
-      .bind(t.id, t.agent, t.kind, text(t.subject, 200), t.source || null, t.status, now, fin, text(t.result, 600), text(t.link, 300)));
-  }
-  for (const x of b.brain || []) {
-    // A repeat (the same kind and hash) bumps the count and takes the newest words and numbers.
-    st.push(db.prepare('INSERT INTO brain (id, kind, family, hash, title, body, metrics, source, count, first_at, at) VALUES (?,?,?,?,?,?,?,?,1,?,?) ' +
-      'ON CONFLICT(id) DO UPDATE SET count = brain.count + 1, title = excluded.title, body = COALESCE(excluded.body, brain.body), ' +
-      'metrics = COALESCE(excluded.metrics, brain.metrics), source = COALESCE(excluded.source, brain.source), family = COALESCE(excluded.family, brain.family), at = excluded.at')
-      .bind(`${x.kind}:${x.hash}`, x.kind, text(x.family, 40), x.hash, text(x.title, 200), text(x.body, 2000),
-        x.metrics && typeof x.metrics === 'object' ? JSON.stringify(x.metrics).slice(0, 2000) : null, text(x.source, 40), now, now));
-  }
+  const st = batchStatements(env.DB, b, now);
   if (!st.length) return json({ ok: true, wrote: 0 });
   if ((b.tasks || []).length) st.push(db.prepare('DELETE FROM desk_tasks WHERE created < ?').bind(now - KEEP_TASK_MS));
   await db.batch(st);
