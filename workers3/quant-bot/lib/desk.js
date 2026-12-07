@@ -12,7 +12,7 @@ import { nyClock, nyMidnight } from '../core/clock.js';
 
 export const AGENTS = [
   { id: 'scout', name: 'Scout', letter: 'S', group: 'research', role: 'Finds and invents strategies: its own ideas, yours, your Content, the library' },
-  { id: 'researcher', name: 'Researcher', letter: 'R', group: 'research', role: 'Scours the internet through Orca for any trading data' },
+  { id: 'researcher', name: 'Researcher', letter: 'R', group: 'research', role: 'Searches the web news four times a day; confirms each fact with two outlets' },
   { id: 'quant', name: 'Quant', letter: 'Q', group: 'build', role: 'Turns an idea into a strategy and backtests it' },
   { id: 'critic', name: 'Critic', letter: 'C', group: 'build', role: 'Tries to kill every strategy that passes the Gate' },
   { id: 'regime', name: 'Regime', letter: 'M', group: 'build', role: 'Reads the market every morning and tags the day' },
