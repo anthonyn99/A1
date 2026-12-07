@@ -19819,7 +19819,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
      OurJournal) and their Firestore adapters, loaded in place by notebook.js.
      MyJournal itself still lives below until Phase 3
      (docs/Notebook/plan.md). ── -->
-<script src="Notebook/notebook.js?v=2cfb7377a9"></script>
+<script src="Notebook/notebook.js?v=6c5ee13fe7"></script>
 
 <!-- ── Brainstorm Journal: Notebook's brainstorm app (Notebook/apps/brainstorm.*). ── -->
 <script>Notebook.mount({ profile: 'veda' });</script>
@@ -20231,7 +20231,7 @@ async function send(extra,opts){
   var tz='';try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone;}catch(e){}
   var body=Object.assign({profile:profile(),today:today,weekday:weekday,tz:tz,state:b.getState()},extra);
   try{
-    var r=await fetch(WORKER+'/taskhub/parse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    var r=await Guardian.pass.fetch(WORKER+'/taskhub/parse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     var j=await r.json();
     if(j.ok&&Array.isArray(j.actions)){
       var held=(opts&&typeof opts.hold==='function')?opts.hold(j.actions,b.getState(),j):null;
@@ -22544,7 +22544,7 @@ window._sosLaunchClassClick = function(classId, className){
       weekday: now.toLocaleDateString('en-US', { weekday: 'long' }),
       apps: Array.isArray(window._vdPcApps) ? window._vdPcApps : []
     };
-    return fetch(WORKER, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    return Guardian.pass.fetch(WORKER, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function(r){ return r.json(); })
       .then(function(j){
         if (!j || !j.ok || !j.kit) throw new Error((j && j.error) || 'prep failed');
@@ -22879,7 +22879,7 @@ window._sosLaunchClassClick = function(classId, className){
       weekday: now.toLocaleDateString('en-US', { weekday: 'long' }),
       apps: Array.isArray(window._thPcApps) ? window._thPcApps : []
     };
-    return fetch(WORKER, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    return Guardian.pass.fetch(WORKER, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function(r){ return r.json(); })
       .then(function(j){
         if (!j || !j.ok || !j.kit) throw new Error((j && j.error) || 'prep failed');

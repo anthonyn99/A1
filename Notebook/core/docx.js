@@ -2468,7 +2468,7 @@ function _aiPostFormat(app, text, prompt, tool) {
   var ac = new AbortController();
   var timedOut = false;
   var timer = setTimeout(function() { timedOut = true; ac.abort(); }, AI_TIMEOUT_MS);
-  return fetch(AI_FORMAT_ENDPOINT, {
+  return Guardian.pass.fetch(AI_FORMAT_ENDPOINT, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

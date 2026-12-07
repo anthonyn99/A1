@@ -1601,7 +1601,7 @@ function healPump(){
 // quota, with the worker only parsing the HTML. Resolves the preview or null.
 function readLink(url){
   var good=function(d){ return (d && d.ok && d.read && d.link) ? d : null; };
-  return fetch(API+'/link/preview?url='+encodeURIComponent(url)).then(function(r){ return r.json(); }).catch(function(){ return null; })
+  return Guardian.pass.fetch(API+'/link/preview?url='+encodeURIComponent(url)).then(function(r){ return r.json(); }).catch(function(){ return null; })
     .then(function(d){
       if(good(d)) return d;
       var amazon=/(^|\.)amazon\.|(^|\.)amzn\.to$|(^|\.)a\.co$/.test(linkHost(url));
@@ -1609,7 +1609,7 @@ function readLink(url){
       return fetch('https://r.jina.ai/'+url, { headers:hdr }).then(function(r){ return r.ok ? r.text() : ''; })
         .then(function(html){
           if(!html) return null;
-          return fetch(API+'/link/parse', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ url:url, html:html }) })
+          return Guardian.pass.fetch(API+'/link/parse', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ url:url, html:html }) })
             .then(function(r){ return r.json(); }).then(good);
         }).catch(function(){ return null; });
     });
@@ -1903,7 +1903,7 @@ async function sendToAI(payloadExtra){
     var body=Object.assign({ profile:activeProfile, mode:'edit', items:(l&&l.items)||[], stores:(l&&l.stores)||[],
       listType: l ? listType(l) : 'other', listName: l ? l.name : '',
       today: new Date().toLocaleDateString('en-US',{ weekday:'short', month:'short', day:'numeric', year:'numeric' }) }, payloadExtra);
-    var r=await fetch(API+'/list/parse',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+    var r=await Guardian.pass.fetch(API+'/list/parse',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
     var d=await r.json();
     if(d.ok && Array.isArray(d.items)){
       var lst=ensureList(d.listType);
@@ -2096,7 +2096,7 @@ async function sendRecipeToAI(payloadExtra){
   try{
     var openIndex = recDetailId ? (recipes.map(function(r){return r.id;}).indexOf(recDetailId)+1) : 0;
     var body=Object.assign({ profile:activeProfile, recipes:recipes.map(recForAI), openIndex:openIndex }, payloadExtra);
-    var r=await fetch(API+'/recipe/parse',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+    var r=await Guardian.pass.fetch(API+'/recipe/parse',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
     var d=await r.json();
     if(d.ok && Array.isArray(d.recipes)){
       if(d.ops>0){

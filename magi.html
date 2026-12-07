@@ -10182,7 +10182,7 @@ async function refineText(q, units, kind = "") {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), REFINE_TIMEOUT_MS);
     try {
-      const res = await fetch(REFINE_API, {
+      const res = await Guardian.pass.fetch(REFINE_API, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ profile: PROFILE.id, question: q, kind }),
