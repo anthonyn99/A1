@@ -102,13 +102,13 @@ export async function postBatch(env, b, now = Date.now()) {
   return json({ ok: true, wrote: st.length });
 }
 
-/** The research funnel: tested (backtests run), passed (stored strategies, i.e. Gate passes), flagged (by the Critic),
+/** The research funnel (the Scanner's paper lanes are not research and are left out): tested (backtests run), passed (stored strategies, i.e. Gate passes), flagged (by the Critic),
  *  shadow, paper, active, dead (killed, retired, graveyard), each with today's change (New York date). */
 export async function funnel(db, now = Date.now()) {
   const day = nyClock(now).date, start = nyMidnight(day);
   const [tested, stages, dead, flagged] = await Promise.all([
     db.prepare('SELECT COALESCE(SUM(trials), 0) AS n, COALESCE(SUM(CASE WHEN day = ? THEN trials ELSE 0 END), 0) AS today FROM lab_runs').bind(day).first(),
-    db.prepare('SELECT stage, COUNT(*) AS n, SUM(CASE WHEN updated >= ? THEN 1 ELSE 0 END) AS moved, SUM(CASE WHEN created >= ? THEN 1 ELSE 0 END) AS made FROM strategies GROUP BY stage').bind(start, start).all(),
+    db.prepare('SELECT stage, COUNT(*) AS n, SUM(CASE WHEN updated >= ? THEN 1 ELSE 0 END) AS moved, SUM(CASE WHEN created >= ? THEN 1 ELSE 0 END) AS made FROM strategies WHERE id NOT LIKE 'scanner-%' GROUP BY stage').bind(start, start).all(),
     db.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN at >= ? THEN 1 ELSE 0 END) AS today FROM brain WHERE kind = 'graveyard'").bind(start).first(),
     db.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN updated >= ? THEN 1 ELSE 0 END) AS today FROM strategies WHERE gate LIKE '%\"critic\":{\"pass\":false%'").bind(start).first(),
   ]);
