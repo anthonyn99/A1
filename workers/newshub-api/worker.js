@@ -3372,7 +3372,7 @@ function geminiBody(model, prompt){
   return { contents: [{ parts: [{ text: prompt }] }], generationConfig: gc };
 }
 
-async function callGemini(model, prompt, env, ctx, blockKey){
+async function callGemini(model, prompt, env, ctx, blockKey, signal){
   // Two transient failure classes get retried (NOT dropped):
   //  • 429 RPM — per-minute rate (free tier). Brief backoff, retry. Only a DAILY
   //    quota 429 earns the long KV block.
@@ -3383,23 +3383,27 @@ async function callGemini(model, prompt, env, ctx, blockKey){
   const body = JSON.stringify(geminiBody(model, prompt));
   let r, lastBody = '';
   for (let attempt = 0; attempt < 4; attempt++){
-    if (!aiCallBudgetLeft()) return null; // hard subrequest cap reached — don't fire
-    countAICall();
-    r = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body });
+    if (!signal){
+      if (!aiCallBudgetLeft()) return null;
+      countAICall();
+    }
+    r = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body, signal });
     if (r.status === 429){
       lastBody = (await r.text()).slice(0, 500);
       const isDaily = /per day|PerDay|daily limit|quota.*exhaust|FreeTier.*Day/i.test(lastBody);
       if (isDaily){
         console.warn(`Gemini ${model} 429 DAILY quota — blocking ${QUOTA_COOLDOWN}s`);
-        await env.NEWSHUB_CACHE.put('quota_block:'+model, '1', { expirationTtl: QUOTA_COOLDOWN }).catch(()=>{});
+        await env.NEWSHUB_CACHE.put(blockKey, '1', { expirationTtl: QUOTA_COOLDOWN }).catch(()=>{});
         return null;
       }
+      if (signal) return null; // the feed's next pass can use a different model
       if (!aiBudgetLeft() || !aiCallBudgetLeft()) return null; // out of build/subrequest budget — don't retry
       console.warn(`Gemini ${model} 429 RPM (attempt ${attempt+1}/4) — backing off`);
       await new Promise(res => setTimeout(res, 1000 * (attempt + 1))); // 1s,2s,3s
       continue;
     }
     if (r.status === 503 || r.status === 500 || r.status === 502 || r.status === 504){
+      if (signal) return null;
       if (!aiBudgetLeft() || !aiCallBudgetLeft()) return null; // out of build/subrequest budget — don't retry
       console.warn(`Gemini ${model} ${r.status} overload (attempt ${attempt+1}/4) — backing off`);
       await new Promise(res => setTimeout(res, 1000 * (attempt + 1))); // 1s,2s,3s
@@ -3413,7 +3417,7 @@ async function callGemini(model, prompt, env, ctx, blockKey){
   const j = await r.json();
   const cand = j.candidates?.[0];
   const finish = cand?.finishReason;
-  let text = cand?.content?.parts?.[0]?.text || '';
+  let text = (cand?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
   if (!text){ console.error(`Gemini ${model} empty content, finishReason=${finish}`); return null; }
   if (finish && finish !== 'STOP') console.warn(`Gemini ${model} finishReason=${finish} (may be truncated)`);
   text = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
@@ -3545,7 +3549,7 @@ async function mapLimit(items, limit, fn){
 
 // Call ONE chain entry on ONE batch. Returns a validated array tagged with
 // __model, or null on any failure (quota / bad schema / timeout / no key).
-async function callModel(entry, batch, env, ctx, wl, sectors){
+async function callModel(entry, batch, env, ctx, wl, sectors, signal){
   const { provider, model } = entry;
   const blockKey = provider === 'nim'
     ? 'quota_block:nim:' + model.replace('/','_')
@@ -3553,7 +3557,9 @@ async function callModel(entry, batch, env, ctx, wl, sectors){
   let parsed;
   try {
     if (provider === 'gemini'){
-      parsed = await withTimeout(callGemini(model, buildGeminiPrompt(batch, wl, sectors), env, ctx, blockKey), AI_CALL_TIMEOUT, `gemini/${model}`);
+      parsed = signal
+        ? await callGemini(model, buildGeminiPrompt(batch, wl, sectors), env, ctx, blockKey, signal)
+        : await withTimeout(callGemini(model, buildGeminiPrompt(batch, wl, sectors), env, ctx, blockKey), AI_CALL_TIMEOUT, `gemini/${model}`);
     } else {
       if (!env.NVIDIA_API_KEY){ console.error('NVIDIA_API_KEY not set — skipping NIM'); return null; }
       parsed = await withTimeout(callNIM(model, buildNIMPrompt(batch, wl, sectors), env, ctx, blockKey), AI_CALL_TIMEOUT, `nim/${model}`);
@@ -3566,9 +3572,10 @@ async function callModel(entry, batch, env, ctx, wl, sectors){
   // so one malformed first item dropped 6 good events to raw, causing the
   // intermittent "0 enriched → degraded" runs. Now a bad item is skipped while
   // the rest survive.
-  const valid = parsed.filter(o => o && required.every(k => k in o));
+  const expected = new Set(batch.map(e => e.id));
+  const valid = parsed.filter(o => o && typeof o === 'object' && expected.has(o.id) && required.every(k => k in o));
   if (!valid.length){
-    console.error(`${provider}/${model} no valid items (sample missing: [${parsed[0]?required.filter(k=>!(k in parsed[0])).join(','):'empty'}])`);
+    console.error(`${provider}/${model} no valid verdicts for the requested events`);
     return null;
   }
   valid.__model = (provider === 'nim' ? 'nim:' : '') + model;
@@ -3583,7 +3590,7 @@ function scoreImportance(ev){
   const ageH = (Date.now() - (ev.ts || 0)) / 3600000;
   s += Math.max(0, 36 - ageH);                          // recency bonus (≤36h)
   const hl = ev.sources?.[0]?.headline || '';
-  if (IMPORTANT_KW.test(hl)) s += 25;                   // catalyst keywords
+  if (ev.sources?.some(src => IMPORTANT_KW.test(src.headline || ''))) s += 25;
   if (/\$\d|\d+\s?%/.test(hl)) s += 10;                 // concrete numbers / PT / %
   // SEC 8-K filings are material by definition — make sure they survive selection
   // even when phrased without catalyst keywords. Earnings/M&A/exec/restatement
