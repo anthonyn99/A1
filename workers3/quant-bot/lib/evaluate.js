@@ -6,6 +6,7 @@ import { liquidityOf } from '../core/costs.js';
 import { checkEntry, flattenDue, riskPct, size, LIMITS } from '../core/risk-book.js';
 import { isStop, isTarget, isTime, riskValueOf, ruleText, rulesOf, timeframesOf } from '../core/strategy.js';
 import { isIntraday } from '../core/timeframes.js';
+import { styleOf } from '../core/scalp.js';
 import { evalRule, series } from '../core/strategy-rules.js';
 import { isFresh, withVolume } from './market.js';
 import { atr } from '../core/indicators.js';
@@ -84,7 +85,7 @@ export function candidate(row, sym, data, { now, session }) {
   const price = target != null && sgn * (target - banded) < 0.01 ? r2(plan.price) : banded;
   const why = explain(context, spec, bar, session) + ', stop $' + stop.toFixed(2) +
     (target == null ? '' : ', target $' + target.toFixed(2)) + '.';
-  return { symbol: sym, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style: spec.horizon,
+  return { symbol: sym, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style: styleOf(spec),
     price, stop, target, why, thesis: spec.thesis || null, barTime: bar.t, window: spec.window, flattenBy: spec.flattenBy,
     maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction),
     // Skills Q7: the stock's liquidity from its daily bars, so risk-book refuses a stop inside the estimated spread.

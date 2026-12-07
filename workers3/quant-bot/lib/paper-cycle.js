@@ -1,4 +1,5 @@
 import { flattenDue } from '../core/risk-book.js';
+import { dayStyle } from '../core/scalp.js';
 import { nyClock } from '../core/clock.js';
 import { reconcile, deployedOf } from './reconcile.js';
 import { closeIntent, liveIntents, paperEntries, restoreProtection, syncIntents, trailIntent } from './orders.js';
@@ -69,7 +70,7 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
     let protective = true;
     for (const row of refreshed) {
       const carry = row.side === 'short' && nyClock(row.opened || row.requested).date < session.date;
-      const time = isTimed(row, session) || (session.closedForDay && row.style === 'day');
+      const time = isTimed(row, session) || (session.closedForDay && dayStyle(row.style));
       if (carry) protective = false;
       const why = carry ? 'A short carried past its entry session; covering immediately' : time ? 'The position reached its session flatten time' : exitReasons.get(row.client_id);
       const pending = working.get(row.client_id);

@@ -156,5 +156,7 @@ export function passGate(rep, G = GATE) {
     why.push(`in 1 of 20 reshuffled trade orders the drawdown reaches ${(rep.mc.p95DD * 100).toFixed(1)}%, over ${G.maxMcDD * 100}%`);
   if (G.minFoldShare != null && rep.foldCounted >= 3 && Number.isFinite(rep.foldShare) && rep.foldShare < G.minFoldShare)
     why.push(`made money in only ${rep.foldPositive} of ${rep.foldCounted} time periods (an edge from one stretch)`);
+  // D6: a scalp (core/scalp.js scalpGate) must make money in both halves of its trades.
+  if (G.bothHalves && !(Array.isArray(rep.halves) && rep.halves.every((x) => x > 0))) why.push('a scalp must make money in both halves of its trades' + (Array.isArray(rep.halves) ? ` (average ${f2(rep.halves[0])} then ${f2(rep.halves[1])} a trade)` : ''));
   return { pass: !why.length, reasons: why };
 }

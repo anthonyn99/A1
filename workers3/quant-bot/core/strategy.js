@@ -33,6 +33,7 @@ import { familyHash, FAMILIES, familyOf } from './family.js';
 import { DESK_REGIMES, REGIME_TEXT } from './desk-regime.js';
 import { checkTrail, trailText } from './trail.js';
 import { ALL_TFS, TF_WORDS, isIntraday } from './timeframes.js';
+import { checkStyle, scalpHold } from './scalp.js';
 
 export const STRATEGY_V = 1, STRATEGY_V2 = 2;
 export const SESSIONS = ['regular', 'pre', 'post', 'overnight'];
@@ -79,6 +80,8 @@ export function withDefaults(spec = {}, { today = null } = {}) {
     // v2: the earnings blackout is on unless switched off; a day strategy opens entries 09:35-15:30 unless told.
     if (out.earningsBlackout == null) { out.earningsBlackout = true; assumed.push('earningsBlackout'); }
     if (out.window == null && out.horizon === 'day' && isIntraday(out.timeframe)) { out.window = { ...DAY_WINDOW }; assumed.push('window'); }
+    const hold = scalpHold(out);   // D6: a scalp with no time exit holds about 30 minutes
+    if (hold) { out.exit = { ...out.exit, any: [...((out.exit && out.exit.any) || []), hold] }; assumed.push('exit.bars'); }
   }
   return { spec: out, assumed };
 }
@@ -133,6 +136,7 @@ export function checkStrategy(spec, { bot = false, shadow = false, approvedSessi
 
   const ex = spec.exit && spec.exit.any;
   for (const why of checkTrail(spec.exit && spec.exit.trail, { hasStop: Array.isArray(ex) && ex.some(isStop) })) e.push(why);   // D5
+  for (const why of checkStyle(spec)) e.push(why);   // D6: the scalp style
   if (!Array.isArray(ex) || !ex.length) e.push('an exit is needed (a stop, a target, a number of bars or a rule)');
   else {
     if (ex.filter(isStop).length > 1 || ex.filter(isTarget).length > 1 || ex.filter(isTime).length > 1) e.push('at most one stop, one target and one time exit');
@@ -319,7 +323,7 @@ export const PART_FIELDS = ['horizon side timeframe', 'exit', 'sizing maxPositio
 /** describe()'s five sentences: what and when, exits, sizing, universe and span, costs. */
 export function describeParts(spec) {
   const side = spec.side === 'long' ? 'long only' : spec.side === 'short' ? 'short only' : 'long and short';
-  const hz = spec.horizon === 'day' ? 'Day trades' : spec.horizon === 'invest' ? 'Investing' : 'Swing trades';
+  const hz = spec.style === 'scalp' ? 'Scalps' : spec.horizon === 'day' ? 'Day trades' : spec.horizon === 'invest' ? 'Investing' : 'Swing trades';
   const en = spec.entry || {}, parts = [];
   if (en.all && en.all.length) parts.push(groupText(en.all, 'and'));
   if (en.any && en.any.length) parts.push((en.all && en.all.length ? 'and any of: ' : '') + groupText(en.any, 'or'));

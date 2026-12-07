@@ -4,16 +4,18 @@
 // made by tools/sync-core.mjs), the backtest and the page share it.
 //
 // state = { equity, peak, dayPnl, halted?, paused?, positions: [{ sym, side: 'long'|'short', qty, price, stop,
-//           style: 'day'|'swing'|'invest', strategy }] }   price = the latest price (or the entry before one)
+//           style: 'day'|'scalp'|'swing'|'invest', strategy }] }   price = the latest price (or the entry before one)
 // Limits are Tony's (Neo Cortex ▸ Settings, N6): any book and caps that pass checkLimits (LIMITS are only the defaults).
 // Claude and Neo chat can only tighten the current ones (tighten()).
 import { FLATTEN, FLATTEN_HALF, hhmm, BOT_RISK_BAND } from './strategy.js';
 import { slipPerShare } from './costs.js';
+import { dayStyle } from './scalp.js';
 
 export const LIMITS = Object.freeze({
   book: 5000, maxDeployed: 3000, riskMinPct: 0.25, riskMaxPct: 1.25, maxPosition: 1500, maxPositions: 6,
   dailyLossPct: 3, drawdownPct: 10, shortsAllowed: true, maxShortExposure: 1500, stopRequired: true,
-  styleShare: Object.freeze({ day: 0.5, swing: 0.35, invest: 0.15 }),
+  // D6: scalps (core/scalp.js) are day trades with their own share of the deployed cap.
+  styleShare: Object.freeze({ day: 0.5, swing: 0.35, invest: 0.15, scalp: 0.2 }),
 });
 // For each limit: does a SMALLER number make it stricter? (all of them do; shortsAllowed: false is stricter.)
 const CAPS = ['book', 'maxDeployed', 'riskMinPct', 'riskMaxPct', 'maxPosition', 'maxPositions', 'dailyLossPct', 'drawdownPct', 'maxShortExposure'];
@@ -93,7 +95,7 @@ export const openRisk = (state) => (state.positions || []).reduce((a, p) => a + 
 export const MIN_RR = 1, STOP_SPREADS = 1;
 /** Today's risk at the stops: the open risk of the trades that must be flat by the close (day trades and shorts; a
  *  swing or invest position's risk is overnight and the drawdown halt watches it). */
-export const dayRisk = (state) => openRisk({ positions: (state.positions || []).filter((p) => p.style === 'day' || p.side === 'short') });
+export const dayRisk = (state) => openRisk({ positions: (state.positions || []).filter((p) => dayStyle(p.style) || p.side === 'short') });
 
 /** The dollars still free for a new position of this style and side, and which cap binds. */
 export function room(state, { style, side }, L = LIMITS) {
@@ -116,7 +118,7 @@ export function size({ price, stop, conviction = null, style = 'day', side = 'lo
   const maxByRoom = Math.floor(r.dollars / price);
   if (maxByRoom < shares) { shares = maxByRoom; capped.push(r.binding); }
   // Q7: a day trade or short also fits what is left of the daily loss limit at the stops (checkEntry refuses the rest).
-  if (style === 'day' || side === 'short') {
+  if (dayStyle(style) || side === 'short') {
     const left = L.book * L.dailyLossPct / 100 - Math.max(0, -(state.dayPnl || 0)) - dayRisk(state), maxByDay = Math.floor(Math.max(0, left) / dist + 1e-9);
     if (maxByDay < shares) { shares = maxByDay; capped.push('daily loss budget'); }
   }
@@ -132,7 +134,7 @@ export function flattenMinute(side, { half = false, flattenBy = null } = {}) {
 
 /** Is it time to close this short or day trade? */
 export function flattenDue(p, nyMinutes, options) {
-  return (p.style === 'day' || p.side === 'short') && nyMinutes >= flattenMinute(p.side, options);
+  return (dayStyle(p.style) || p.side === 'short') && nyMinutes >= flattenMinute(p.side, options);
 }
 
 /** The loss guards → { state: 'ok' | 'pause' | 'halt', why }. Halt wins: no new entries until Tony resumes. */
@@ -160,9 +162,9 @@ export function checkEntry(o, state, L = LIMITS, ctx = {}) {
   const long = o.side === 'long';
   if (o.side === 'short') {
     if (!L.shortsAllowed) return no('shorts are switched off');
-    if (o.style !== 'day') return no('a short is a day trade only');
+    if (!dayStyle(o.style)) return no('a short is a day trade only');
   }
-  if (L.stopRequired || o.style === 'day' || o.side === 'short') {
+  if (L.stopRequired || dayStyle(o.style) || o.side === 'short') {
     if (!(o.stop > 0)) return no('every position needs a stop');
     if (long ? o.stop >= o.price : o.stop <= o.price) return no(`the stop ${o.stop} is on the wrong side of ${o.price}`);
   }
@@ -181,7 +183,7 @@ export function checkEntry(o, state, L = LIMITS, ctx = {}) {
   }
   // Q7: the day's loss so far, plus what today's open trades lose if every stop fills, plus this one, must fit the daily
   // loss limit: a day can no longer pass it with every stop honoured (a gap through a stop still can).
-  if (o.stop > 0 && (o.style === 'day' || o.side === 'short')) {
+  if (o.stop > 0 && (dayStyle(o.style) || o.side === 'short')) {
     const budget = L.book * L.dailyLossPct / 100, lost = Math.max(0, -(state.dayPnl || 0)), open = dayRisk(state), risk = o.qty * Math.abs(o.price - o.stop);
     if (lost + open + risk > budget + 0.005) return no(`today's loss $${lost.toFixed(2)} + open risk $${open.toFixed(2)} + this trade's $${risk.toFixed(2)} would pass the ${L.dailyLossPct}% daily limit ($${budget.toFixed(2)}) if every stop hit`);
   }

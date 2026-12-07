@@ -25,6 +25,7 @@ import { nyseHalfDays } from './holidays.js';
 import { regimeAt, regimeAllows } from './desk-regime.js';
 import { nextStop, extremes } from './trail.js';
 import { TF_MIN, isIntraday } from './timeframes.js';
+import { costXOf } from './scalp.js';
 
 export const STOP_PAD_ATR = 0.25, FALLBACK_STOP_ATR = 2;
 
@@ -181,7 +182,8 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
   const lastShortMark = new Map();
   const pos = new Map(), pendIn = new Map(), pendOut = new Set(), lastClose = new Map(), trades = [], equity = [], exposure = [];
   const slipCents = (spec.costs && spec.costs.slippageCents) || 0, notional = uncapped ? uncapped.notional : capital / Math.max(1, spec.maxPositions || 1);
-  const slipOf = (sym, px) => (liquidity && liquidity[sym] ? slipPerShare(px, liquidity[sym], { slippageCents: slipCents, notional }) : slip);
+  // D6: a scalp pays every fill's slippage x1.5 (core/scalp.js costXOf), as the Gate judges it.
+  const costX = costXOf(spec), slipOf = (sym, px) => costX * (liquidity && liquidity[sym] ? slipPerShare(px, liquidity[sym], { slippageCents: slipCents, notional }) : slip);
   const buy = (px, sym) => px + slipOf(sym, px), sell = (px, sym) => Math.max(0.0001, px - slipOf(sym, px));
 
   function close(sym, px, t, reason) {
