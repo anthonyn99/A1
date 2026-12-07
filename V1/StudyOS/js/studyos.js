@@ -2038,15 +2038,19 @@ let _sosCloudWarned = false;
 // One PUT with a bounded retry. The key is derived from the fileId, so every
 // request here is idempotent — a retry can never duplicate or corrupt.
 // The files Worker refuses a listing (/keys, /usage) or a DELETE without the
-// App Check token this page mints (security pass 2026-12-07).
+// App Check token this page mints (security pass 2026-12-07), and an upload
+// without the Guardian pass (docs/Guardian/README.md, "The pass"); both ride on
+// every call that changes or lists files.
 async function _sosAcHeaders() {
-  try { const t = window._fbAppCheckToken && await window._fbAppCheckToken(); return t ? { 'X-Firebase-AppCheck': t } : {}; }
-  catch (_) { return {}; }
+  const h = {};
+  try { const p = window.Guardian && await Guardian.pass.ensure({ owner: 'veda' }); if (p) h['X-A1-Pass'] = p; } catch (_) {}
+  try { const t = window._fbAppCheckToken && await window._fbAppCheckToken(); if (t) h['X-Firebase-AppCheck'] = t; } catch (_) {}
+  return h;
 }
 
 async function _sosPut(url, body, headers, _attempt) {
   try {
-    const resp = await fetch(url, { method: 'PUT', headers: headers || {}, body });
+    const resp = await fetch(url, { method: 'PUT', headers: Object.assign({}, headers || {}, await _sosAcHeaders()), body });
     if (!resp.ok) {
       const err = new Error('upload ' + resp.status);
       err.status = resp.status;
