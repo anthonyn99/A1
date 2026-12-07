@@ -22,7 +22,7 @@ export async function todayRegime(env, date, now, { broker, fresh = false } = {}
   // A failed read is kept for this isolate only (no write), so the next isolate or tick tries again, never in a loop.
   if (!r) return (memo = { date, label: null });
   const out = { date, ...r };
-  const msg = `Today: ${REGIME_TEXT[r.label] || r.label} (${r.label}, ${r.since} day${r.since === 1 ? '' : 's'}; SPY 20-day volatility ${Math.round((r.rv || 0) * 100)}%, ${String(r.phase || '').toLowerCase()})`;
+  const msg = `Today: ${REGIME_TEXT[r.label] || r.label} (${r.label}, ${r.since} day${r.since === 1 ? '' : 's'}; SPY 20-day volatility ${(Math.round((r.rv || 0) * 1000) / 10).toFixed(1)}%, ${String(r.phase || '').toLowerCase()})`;
   await env.DB.prepare('INSERT INTO bot_meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at').bind(KEY, JSON.stringify(out), now).run();
   await postBatch(env, { agents: [{ id: 'regime', status: 'ok', msg }],
     brain: [{ kind: 'regime', hash: date, family: r.label, title: msg, source: 'regime', metrics: { label: r.label, since: r.since, rv: r.rv, phase: r.phase, asOf: r.asOf } }] }, now).catch((e) => console.warn('Desk regime post:', e.message));
