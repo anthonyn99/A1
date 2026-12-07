@@ -248,6 +248,7 @@ export async function place(env, req, { fetchFn = fetch, now = Date.now(), price
   const b = await bodyOf(req, 8000), o = b && b.order, who = whoOf(b);
   const reason = String((b && b.reason) || '').trim().slice(0, 400);
   if (who !== 'tony' && !reason) throw fail(400, 'an order from a strategy or Neo Quant carries its reason');
+  if (o && o.session != null) throw fail(422, 'Alpaca has no separate Overnight or 24 hours session: extended hours already reach overnight');
   const runId = b && b.run ? String(b.run) : null;
   if (runId && !RUN_RE.test(runId)) throw fail(400, 'not a run id');
   // "closing" lifts the kill switch and the size caps, so it is CHECKED against the real position, never trusted.
