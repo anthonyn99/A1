@@ -87,7 +87,7 @@ export function candidate(row, sym, data, { now, session }) {
   const sgn = spec.side === 'short' ? -1 : 1, banded = r2(plan.price * (1 + sgn * (isIntraday(tf) ? 0 : DAILY_BAND)));
   const price = target != null && sgn * (target - banded) < 0.01 ? r2(plan.price) : banded;
   const why = explain(context, spec, bar, session) + ', stop $' + stop.toFixed(2) +
-    (target == null ? '' : ', target $' + target.toFixed(2)) + '.';
+    (target == null ? '' : ', target $' + target.toFixed(2)) + '.' + (row.sizeX < 1 ? ` Size x${row.sizeX} after a losing streak.` : '');
   return { symbol: sym, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style: styleOf(spec),
     price, stop, target, why, thesis: spec.thesis || null, barTime: bar.t, window: spec.window, flattenBy: spec.flattenBy,
     maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction), ...(row.sizeX < 1 ? { sizeX: row.sizeX } : {}),
