@@ -24,7 +24,7 @@ import { getSettings, putSettings, getState, getToday, getBrief } from './lib/st
 import { getAccount } from './lib/account.js';
 import { putMarketContext } from './lib/context.js';
 import { killBot } from './lib/kill.js';
-import { getLifecycle, getFires, postReplay, postStage, getTrades } from './lib/lifecycle.js';
+import { getLifecycle, getFires, postReplay, postStage, postSessions, getTrades } from './lib/lifecycle.js';
 import { getBriefs } from './lib/brief.js';
 import { getKnowledge, postKnowledge, getStudied, postStudied } from './lib/knowledge.js';
 import { getWatchlist } from './lib/watchlist.js';
@@ -186,6 +186,7 @@ const ROUTES = {
   'GET /lifecycle': (req, env) => getLifecycle(env), 'GET /trades': (req, env, url) => getTrades(env, url), 'GET /lifecycle/fires': (req, env, url) => getFires(env, url),
   'POST /lifecycle/replay': async (req, env) => postReplay(env, await req.json().catch(() => null)),
   'POST /strategies/stage': async (req, env) => postStage(env, await req.json().catch(() => null)),
+  'POST /strategies/sessions': async (req, env) => postSessions(env, await req.json().catch(() => null)),   // D9: Tony's Allow extended hours
   'GET /briefs': (req, env, url) => getBriefs(env, url),
   'GET /watchlist': (req, env) => getWatchlist(env),
   'GET /shadow': (req, env) => getShadow(env), 'POST /shadow/days': async (req, env) => postShadowDays(env, await req.json().catch(() => null)),
