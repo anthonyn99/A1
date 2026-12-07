@@ -628,6 +628,13 @@ globalThis.fetch = async (url, init = {}) => {
   ok('status=open lists only what is still running', r.body.signals.length === 1 && r.body.signals[0].id === 'sdef456');
   r = await call(env, '/signals?status=done', { key: GOOD });
   ok('status=done lists the finished, with the grade merged in', r.body.signals.length === 1 && r.body.signals[0].mfe === 1.8 && r.body.signals[0].status === 'target1');
+  ok('a grade without mfe0 stores none (only stopped signals carry it)', !('mfe0' in r.body.signals[0]));
+  // Batch 5 D8b: a stopped signal's best excursion before its stop bar is kept (the Scanner's learned levels read it).
+  await call(env, '/grades', { key: GOOD, method: 'POST', body: { grades: [{ id: 'sdef456', status: 'stopped', done: true, r: -1, mfe: 1.4, mae: 1, mfe0: 1.2, bars: 4 }] } });
+  r = await call(env, '/signals?status=done', { key: GOOD });
+  ok('mfe0 is stored and read back with the grade', r.body.signals.find((x) => x.id === 'sdef456').mfe0 === 1.2);
+  r = await call(env, '/signals?status=open', { key: GOOD });
+  ok('...and status=open still lists what is running (none left now)', r.body.signals.length === 0);
   r = await call(env, '/signals?symbol=AMD', { key: GOOD });
   ok('symbol= filters', r.body.signals.length === 0);
   const badSig = [];
