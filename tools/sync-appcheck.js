@@ -39,6 +39,8 @@ const TARGETS = [
   'workers/studyos-ai/worker.js',
   'workers2/trade-dashboard/worker.js',
   'workers2/index-backups/worker.js',
+  'workers/studyos-files/worker.js',
+  'V1/workers/studyos-files/worker.js',
 ];
 
 const body = fs.readFileSync(SRC, 'utf8').trim();
