@@ -17,14 +17,16 @@
 import { seriesContext, evalRule, mirrorRule, marginOf, series, setupInvalid, setupOf } from './strategy-rules.js';
 import { atr } from './indicators.js';
 import { feesOf, slipPerShare } from './costs.js';
-import { nyClock, OPEN } from './clock.js';
+import { nyClock, OPEN, tradeDate } from './clock.js';
 import { mondayOf } from './weekly.js';
-import { CAPITAL, DAY_WINDOW, STRATEGY_V2, hhmm, isStop, isTarget, isTime, riskValueOf } from './strategy.js';
+import { CAPITAL, DAY_WINDOW, STRATEGY_V2, hhmm, isStop, isTarget, isTime, riskValueOf, sessionsOf } from './strategy.js';
 import { flattenMinute } from './risk-book.js';
 import { nyseHalfDays } from './holidays.js';
 import { regimeAt, regimeAllows } from './desk-regime.js';
 import { nextStop, extremes } from './trail.js';
-import { TF_MIN, isIntraday } from './timeframes.js';
+import { TF_MIN, isIntraday, sessionCut, barSessions } from './timeframes.js';
+/** D8: a fill outside regular hours gives up a wider spread (pre and post x2, overnight x4, D2's probe: overnight quotes are wide). */
+export const EXT_SPREAD = Object.freeze({ pre: 2, post: 2, overnight: 4 });
 import { costXOf } from './scalp.js';
 
 export const STOP_PAD_ATR = 0.25, FALLBACK_STOP_ATR = 2;
@@ -94,14 +96,17 @@ function closesOn(bars, ref) {
 export function buildContexts(spec, { bars = {}, daily = {}, bench = null, sectorBars = {}, sectorOf = {}, regime = null, breadth = null, earnings = {}, rank3m = null, htf = {}, leader = null, lastSetupOnly = false } = {}) {
   const tf = spec.timeframe, intraday = isIntraday(tf), out = {};
   const regDaily = regime ? regime.t.map((t) => ({ t })) : null;
+  // D8: only the bars of the spec's sessions (regular hours unless it names more), its own, its higher timeframes', its leader's.
+  const sess = sessionsOf(spec), cut = (x, f = tf) => (isIntraday(f) && x ? sessionCut(x, sess) : x);
+  const lead = cut(leader);
   for (const sym of Object.keys(bars)) {
-    const b = bars[sym];
+    const b = cut(bars[sym]);
     if (!b || !b.length) continue;
     const S = seriesContext(b, {
       tf, symbol: sym, bench: closesOn(b, bench), sector: sectorOf[sym] && sectorBars[sectorOf[sym]] ? closesOn(b, sectorBars[sectorOf[sym]]) : null,
       regime: regime ? { score: lineUp(b, regDaily, regime.score, intraday), label: lineUp(b, regDaily, regime.label, intraday) } : null,
       breadth: breadth ? lineUp(b, breadth.t.map((t) => ({ t })), breadth.above50, intraday) : null,
-      earnings: earnings[sym] || null, daily: intraday ? daily[sym] || null : b, htf: (htf && htf[sym]) || null, lead: leader, lastSetupOnly,
+      earnings: earnings[sym] || null, daily: intraday ? daily[sym] || null : b, htf: htf && htf[sym] ? Object.fromEntries(Object.entries(htf[sym]).map(([k, v]) => [k, cut(v, k)])) : null, lead, lastSetupOnly,
     });
     if (rank3m) S.rank3m = rank3m(sym);
     out[sym] = S;
@@ -156,6 +161,8 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
   const sides = spec.side === 'both' ? ['long', 'short'] : [spec.side];
   const lead = firstRule(spec.entry || {});
   const atClose = spec.entryAt === 'close' && !intraday, outAtOpen = !!(timeX && timeX.at === 'open');
+  const ext = intraday && sessionsOf(spec).some((x) => x !== 'regular');   // D8: extended sessions: limit-only, wider spread
+  let xNow = 1;   // the spread multiplier of the bar being filled
 
   // Per symbol: entries per side, exit rules per side, ATR, the session's last bar.
   const P = {};
@@ -168,8 +175,8 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
       exitR[side] = ruleX.length ? entrySeries(S, { any: ruleX }, side, mirror) : null;
     }
     const lastOfSession = new Uint8Array(n);
-    if (day && !shortDay) for (let i = 0; i < n; i++) lastOfSession[i] = i === n - 1 || nyClock(S.t[i + 1]).date !== nyClock(S.t[i]).date ? 1 : 0;
-    P[sym] = { S, entry, exitR, atr: atr(S.bars, 14), lastOfSession, ptr: 0,
+    if (day && !shortDay) for (let i = 0; i < n; i++) lastOfSession[i] = i === n - 1 || tradeDate(S.t[i + 1]) !== tradeDate(S.t[i]) ? 1 : 0;   // D8: the 20:00 trade date
+    P[sym] = { S, entry, exitR, atr: atr(S.bars, 14), lastOfSession, ptr: 0, xs: ext ? barSessions(S.bars).map((x) => EXT_SPREAD[x] || 1) : null,
       sup: stopX && stopX.stop === 'level' ? series(S, 'level.nearestSupport') : null, res: (stopX && stopX.stop === 'level') || (targetX && targetX.target === 'level') ? series(S, 'level.nearestResistance') : null };
     if (targetX && targetX.target === 'level' && !P[sym].sup) P[sym].sup = series(S, 'level.nearestSupport');
     if (chand) { const x = extremes(S.bars, chand.length || 22); P[sym].hiN = x.hi; P[sym].loN = x.lo; }
@@ -184,7 +191,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
   const pos = new Map(), pendIn = new Map(), pendOut = new Set(), lastClose = new Map(), trades = [], equity = [], exposure = [];
   const slipCents = (spec.costs && spec.costs.slippageCents) || 0, notional = uncapped ? uncapped.notional : capital / Math.max(1, spec.maxPositions || 1);
   // D6: a scalp pays every fill's slippage x1.5 (core/scalp.js costXOf), as the Gate judges it.
-  const costX = costXOf(spec), slipOf = (sym, px) => costX * (liquidity && liquidity[sym] ? slipPerShare(px, liquidity[sym], { slippageCents: slipCents, notional }) : slip);
+  const costX = costXOf(spec), slipOf = (sym, px) => costX * xNow * (liquidity && liquidity[sym] ? slipPerShare(px, liquidity[sym], { slippageCents: slipCents, notional }) : slip);
   const buy = (px, sym) => px + slipOf(sym, px), sell = (px, sym) => Math.max(0.0001, px - slipOf(sym, px));
 
   function close(sym, px, t, reason) {
@@ -263,6 +270,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
   let prevPeriod = null, eqPrev = capital, nextTick = 0;
   for (let d = 0; d < times.length; d++) {
     const T = times[d], here = [];
+    xNow = 1;
     for (const sym of syms) { const p = P[sym]; if (p.ptr < p.S.t.length && p.S.t[p.ptr] === T) here.push([sym, p.ptr]); }
     const shortBar = shortDay ? shortClock(T) : null;
     if (shortBar && !shortBar.usable) {
@@ -290,6 +298,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     // Exits at the open (a rule that fired at the last close), then stops and targets.
     for (const [sym, i] of here) {
       const b = P[sym].S.bars[i], q = pos.get(sym);
+      xNow = P[sym].xs ? P[sym].xs[i] : 1;
       if (q && pendOut.has(sym)) close(sym, b.o, T, 'rule');
       else if (q && outAtOpen && i - q.ie >= timeX.bars) close(sym, b.o, T, 'time');
       else intrabar(sym, b);
@@ -302,12 +311,17 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
       if (!uncapped && pos.size >= spec.maxPositions) break;
       const b = P[c.sym].S.bars[c.i];
       if (shortBar && (!shortBar.entry || shortClock(P[c.sym].S.t[c.iSig]).date !== shortBar.date)) continue;
-      if (open(c.sym, c.side, b, c.iSig, eqPrev, c.i)) intrabar(c.sym, b);
+      // D8: outside regular hours an entry is a limit at the signal's close: no fill unless the bar trades through it.
+      let at = b.o;
+      xNow = P[c.sym].xs ? P[c.sym].xs[c.i] : 1;
+      if (xNow > 1) { const lim = P[c.sym].S.c[c.iSig]; if (c.side === 'long' ? b.l > lim : b.h < lim) continue; at = c.side === 'long' ? Math.min(b.o, lim) : Math.max(b.o, lim); }
+      if (open(c.sym, c.side, b, c.iSig, eqPrev, c.i, at)) intrabar(c.sym, b);
     }
     const atCloseIn = [];
     // The close: time and session exits, then tomorrow's signals.
     for (const [sym, i] of here) {
       const p = P[sym], b = p.S.bars[i];
+      xNow = p.xs ? p.xs[i] : 1;
       lastClose.set(sym, b.c);
       if (shortBar) lastShortMark.set(sym, shortBar.end);
       const q = pos.get(sym);
@@ -345,6 +359,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     exposure.push([T, pos.size]);
     if (onProgress && d >= nextTick) { onProgress({ share: d / times.length }); nextTick = d + Math.max(1, Math.floor(times.length / 20)); }
   }
+  xNow = 1;
   for (const sym of pos.keys()) {
     close(sym, lastClose.get(sym), shortDay ? lastShortMark.get(sym) : times.at(-1), 'end');
   }

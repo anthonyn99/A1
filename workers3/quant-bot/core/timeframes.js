@@ -11,8 +11,8 @@
 // A higher timeframe read from a lower one (`tf` on a rule reference) sees only its last CLOSED bar (alignClosed): an
 // intraday bar counts once its end is at or before the end of the bar being evaluated; a daily bar only from the next
 // trade date (the 20:00 roll), a weekly bar only from the next week, so nothing peeks.
-import { nyClock, OPEN, CLOSE, HALF_CLOSE, tradeDate, barDayOf } from './clock.js';
-import { nyseHalfDays } from './holidays.js';
+import { nyClock, OPEN, CLOSE, HALF_CLOSE, tradeDate, barDayOf, session } from './clock.js';
+import { nyseHalfDays, nyseHolidays } from './holidays.js';
 import { mondayOf, toWeekly } from './weekly.js';
 
 export const TF_MIN = Object.freeze({ '1m': 1, '2m': 2, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240, '1d': 1440, '1w': 10080 });
@@ -56,6 +56,24 @@ export function regularOnly(bars) {
     if (!halfDays.has(y)) halfDays.set(y, nyseHalfDays(y));
     return minutes < (halfDays.get(y).has(date) ? HALF_CLOSE : CLOSE);
   });
+}
+
+const sessYears = new Map();
+/** The session each bar starts in: 'pre' | 'regular' | 'post' | 'overnight' | 'closed' (clock.js session, NYSE calendar). */
+export function barSessions(bars) {
+  return (bars || []).map((b) => {
+    const y = Number(nyClock(b.t).date.slice(0, 4));
+    if (!sessYears.has(y)) sessYears.set(y, { holidays: new Set([...nyseHolidays(y), ...nyseHolidays(y + 1)]), halfDays: nyseHalfDays(y), overnight: true });
+    return session(b.t, sessYears.get(y));
+  });
+}
+
+/** The bars inside a strategy's `sessions` (Batch 5 D8): regular hours alone for a regular spec, exactly as the bot sees
+ *  them (Alpaca IEX); pre, post or overnight bars too only for a spec that names them. */
+export function sessionCut(bars, sessions = ['regular']) {
+  if (!sessions || (sessions.length === 1 && sessions[0] === 'regular')) return regularOnly(bars);
+  const want = new Set(sessions), s = barSessions(bars);
+  return (bars || []).filter((_, i) => want.has(s[i]));
 }
 
 /** For each bar time in `t` (timeframe `tf`) → the index in `hiT` (timeframe `hiTf`) of the last CLOSED higher bar, or
