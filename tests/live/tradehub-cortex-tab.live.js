@@ -105,6 +105,8 @@ function fakeBot() {
       await js(`return document.querySelector('[data-ncx-subs]').outerHTML.slice(0, 400);`));
     ok('Overview: Status, Daily brief and Lab, a static page, the other sections not drawn', await until(`${card('status')} && ${card('brief')} && ${card('lab')} && !${card('strategies')} && !${card('shadow')} && !${card('scorecard')} && !${card('today')}`, 10000) && await js(`return !!document.querySelector('[data-cortex-tab] .sp-grid[data-ncx-subpage="overview"]') && !document.querySelector('[data-cortex-tab] .lay-card, [data-cortex-tab] .lay-add');`));
     const sub = async (id) => { await js(`document.querySelector('[data-ncx-sub="${id}"]').click(); 1`); await until(`!!document.querySelector('[data-ncx-subpage="${id}"]')`, 4000); };
+    // D9_SHOTS=<folder>: a full-page picture of a sub-tab for the visual pass.
+    const shot = async (name) => { if (!process.env.D9_SHOTS) return; await sleep(600); const m = await c.send('Page.getLayoutMetrics'); const hgt = Math.min(4000, Math.ceil(m.result.cssContentSize.height)); const r = await c.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: m.result.cssLayoutViewport.clientWidth, height: hgt, scale: 1 } }); require('fs').writeFileSync(require('path').join(process.env.D9_SHOTS, name + '.png'), Buffer.from(r.result.data, 'base64')); };
     ok('Status: the pill, today\'s P&L and the deployed meter', await until(`/running · paper/i.test(${card('status')}.innerText) && /\\+\\$84\\.20/.test(${card('status')}.innerText) && /\\$1,940\\.00/.test(${card('status')}.innerText)`, 8000), await js(`return ${card('status')}.innerText;`));
     ok('Status band: On paper and In shadow counts', await js(`var t=${card('status')}.innerText; return /On paper/i.test(t) && /In shadow/i.test(t) && !/Waiting/i.test(t);`), await js(`return ${card('status')}.innerText;`));
     ok('Daily brief: says when it is written (no brief yet)', await js(`return /written after the close/i.test(${card('brief')}.innerText);`));
@@ -142,11 +144,13 @@ function fakeBot() {
     const r0 = bot.calls.length;
     await sub('desk');
     ok('Desk: agents grouped (Research, Build and test), letter, role, status as a word, done/open, last run, last message', await until(`document.querySelectorAll('[data-ncx-agent]').length === 2`, 6000) && await js(`var a=document.querySelector('[data-ncx-agent="scout"]'), t=a.textContent; return /Research/i.test(document.querySelector('[data-ncx-group="research"]').textContent) && /^S$/.test(a.querySelector('.nc-badge').textContent) && /Waiting/.test(t) && /14 done today/.test(t) && /2 open/.test(t) && /Last run /.test(t) && /SOXX lead/.test(t) && /Nothing reported yet/.test(document.querySelector('[data-ncx-agent="critic"]').textContent);`), await js(`var a=document.querySelector('[data-ncx-agent="scout"]'); return 'agentHTML:' + (a && a.outerHTML.slice(0,700)) + ' | display:' + (a && getComputedStyle(a).display) + ' | h:' + (a && a.getBoundingClientRect().height);`));
+    await shot('desk-1280');
     ok('...and while the Desk is open the tab\'s own store does not read (only /desk)', bot.calls.slice(r0).every((x) => x.p === '/desk'), JSON.stringify(bot.calls.slice(r0).map((x) => x.p)));
     await js(`var i=document.querySelector('[data-ncx-idea]'); i.value='Fade the open gap on SMH'; document.querySelector('[data-ncx="idea"]').click(); 1`);
     ok('...Give Scout an idea sends it and says so', await until(`/Queued for Scout/.test(document.querySelector('[data-ncx-idea-note]').textContent)`, 4000) && (bot.ideas || []).some((x) => x.text === 'Fade the open gap on SMH'));
     await sub('board');
     ok('Board: four columns with the tasks in each, your idea marked from you', await until(`document.querySelectorAll('[data-ncx-col]').length === 4 && document.querySelectorAll('[data-ncx-task]').length === 4`, 6000) && await js(`var c=function(id){return document.querySelector('[data-ncx-col="'+id+'"]').innerText;}; return /CPI spike/.test(c('queued')) && /from you/.test(c('queued')) && /SOXX lead v3/.test(c('running')) && /Running/.test(c('running')) && /kept version 2/.test(c('done')) && /SEC answered 429/.test(c('failed'));`));
+    await shot('board-1280');
     await js(`document.querySelector('[data-ncx-board-agent="tony"]').click(); 1`);
     ok('...the Yours filter keeps only your tasks', await until(`document.querySelectorAll('[data-ncx-task]').length === 1 && !!document.querySelector('[data-ncx-task="t1"]')`, 3000));
     await js(`document.querySelector('[data-ncx-board-agent="all"]').click(); var q=document.querySelector('[data-ncx-board-q]'); q.value='8-K'; q.dispatchEvent(new Event('input',{bubbles:true})); 1`);
@@ -154,10 +158,12 @@ function fakeBot() {
     await sub('funnel');
     ok('Funnel: the big number, one labelled bar per stage with today\'s change, Dead in grey', await until(`document.querySelectorAll('[data-ncx-stage]').length === 5`, 6000) && await js(`var t=document.querySelector('[data-ncx-funnel-card]').innerText; return /1,989/.test(t) && /\\+12 today/.test(t) && /Passed the Gate/.test(t) && document.querySelector('[data-ncx-stage="dead"]').classList.contains('is-dead') && /1,862/.test(document.querySelector('[data-ncx-stage="dead"]').innerText);`));
     ok('...the graveyard lists why ideas died', await until(`document.querySelectorAll('[data-ncx-grave] [data-ncx-brain-item]').length === 2`, 5000) && await js(`return /edge gone after costs/.test(document.querySelector('[data-ncx-grave]').innerText) && /2 times/.test(document.querySelector('[data-ncx-grave]').innerText);`));
+    await shot('funnel-1280');
     await js(`var q=document.querySelector('[data-ncx-brain-q="graveyard"]'); q.value='gap'; q.dispatchEvent(new Event('input',{bubbles:true})); 1`);
     ok('...its search asks the brain once, after typing stops', await until(`document.querySelectorAll('[data-ncx-grave] [data-ncx-brain-item]').length === 1`, 4000) && (bot.brainQ || []).filter((x) => x === 'graveyard:gap').length === 1, JSON.stringify(bot.brainQ));
     await sub('brain');
     ok('Brain: counts by kind, the lessons over time line, the lessons list', await until(`!!document.querySelector('[data-ncx-brain-count="lesson"]') && document.querySelectorAll('[data-ncx-brain-list="lesson"] [data-ncx-brain-item]').length === 2 && !!document.querySelector('[data-ncx-growth] svg polyline.line')`, 6000) && await js(`return /12/.test(document.querySelector('[data-ncx-brain-count="lesson"]').innerText) && /40/.test(document.querySelector('[data-ncx-brain-count="graveyard"]').innerText) && /stop too tight/.test(document.querySelector('[data-ncx-brainpage]').innerText);`), await js(`return (document.querySelector('[data-ncx-brainpage]')||{}).innerText;`));
+    await shot('brain-1280');
     await js(`document.querySelector('[data-ncx-brain-kind="graveyard"]').click(); 1`);
     ok('...the Graveyard pill switches the list', await until(`document.querySelectorAll('[data-ncx-brain-list="graveyard"] [data-ncx-brain-item]').length === 2`, 4000));
     await sub('strategies');
