@@ -91,7 +91,7 @@ async function load(c, w, h, mobile, keepStorage) {
 // Scroll a thing into the middle of the view before measuring it.
 const see = (c, js) => evalJs(c, `var e=(${js}); if(e) e.scrollIntoView({block:'center'}); 1`).then(() => sleep(300));
 // The phone's tabs live in the bottom bar + its More sheet (Batch 6 M3): open More first.
-const openDrawer = async (c) => { await evalJs(c, "var m=document.querySelector('.tb-mobile-header'); if(m&&!m.classList.contains('is-open')) document.querySelector('[data-bnav="more"]').click(); 1"); await sleep(400); };
+const openDrawer = async (c) => { await evalJs(c, "var m=document.querySelector('.tb-mobile-header'); if(m&&!m.classList.contains('is-open')) document.querySelector('[data-bnav=more]').click(); 1"); await sleep(400); };
 async function goTo(c, scope, id) {
   // R9: Control opens on its Watchlists section; the prompt checks here need Prompts.
   if (id === 'prompt') await evalJs(c, `window.tbControlShow && window.tbControlShow('prompts'); 1`);
