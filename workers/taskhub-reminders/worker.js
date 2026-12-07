@@ -1688,6 +1688,54 @@ async function handleAuth(path, request, env, origin) {
 const jKey = (journal, entryId) => `jlock:${journal}:${entryId}`;
 const pKey = (profile) => `profilepw:${profile}`;
 
+// ── Guardian pass helpers (see /auth/pass) ──────────────────────────────────
+const PASS_LOCKS = { tony: 'profile_tony', veda: 'profile_veda' };
+const PASS_TTL = 30 * 86400;
+const isPassLock = (journal, entryId) => journal === 'applock' && Object.values(PASS_LOCKS).includes(entryId);
+const passOwnerOf = (entryId) => Object.keys(PASS_LOCKS).find((o) => PASS_LOCKS[o] === entryId);
+
+async function passMint(env, owner, ver, ttl = PASS_TTL, kind) {
+  const now = Math.floor(Date.now() / 1000);
+  const p = { o: owner, v: ver, iat: now, exp: now + ttl };
+  if (kind) p.k = kind;
+  const body = b64url(JSON.stringify(p));
+  const sig = await crypto.subtle.sign('HMAC', await a1passKey(env.PASS_SECRET), new TextEncoder().encode('a1p.' + body));
+  return 'a1p.' + body + '.' + b64url(sig);
+}
+
+// A Firebase custom token (uid a1-<owner>, claim a1=<owner>), signed with the
+// service account this worker already holds. Spark plan, no extra API.
+async function firebaseCustomToken(env, owner) {
+  const now = Math.floor(Date.now() / 1000);
+  const payload = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + b64url(JSON.stringify({
+    iss: env.FIREBASE_CLIENT_EMAIL, sub: env.FIREBASE_CLIENT_EMAIL,
+    aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
+    iat: now, exp: now + 3600, uid: 'a1-' + owner, claims: { a1: owner },
+  }));
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', await saSigningKey(env), new TextEncoder().encode(payload));
+  return payload + '.' + b64url(sig);
+}
+
+async function passIssue(env, owner, ver) {
+  if (!env.PASS_SECRET) return { ok: false, error: 'PASS_SECRET not set' };
+  return { ok: true, owner, pass: await passMint(env, owner, ver), token: await firebaseCustomToken(env, owner) };
+}
+
+// A profile password changed: sign every device of that person out of
+// Firebase (their refresh tokens stop working), so each must prove the new
+// password, exactly as Guardian re-locks every device on a password change.
+async function revokePassSessions(env, owner) {
+  if (!owner) return;
+  try {
+    const t = await getGoogleAccessToken(env);
+    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/accounts:update`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ localId: 'a1-' + owner, validSince: String(Math.floor(Date.now() / 1000)) }),
+    });
+    if (!r.ok) console.warn('[pass] revoke ' + owner + ' ' + r.status);
+  } catch (e) { console.warn('[pass] revoke failed', e.message); }
+}
+
 async function getJSON(env, key) {
   try { return await env.TOKEN_CACHE.get(key, 'json'); } catch { return null; }
 }
