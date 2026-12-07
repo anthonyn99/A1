@@ -1,7 +1,7 @@
 import { flattenDue } from '../core/risk-book.js';
 import { nyClock } from '../core/clock.js';
 import { reconcile, deployedOf } from './reconcile.js';
-import { activeProtection, closeIntent, liveIntents, paperEntries, restoreProtection, syncIntents } from './orders.js';
+import { closeIntent, liveIntents, paperEntries, restoreProtection, syncIntents } from './orders.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { readMarketContext } from './context.js';
 import { noteSlot } from './lifecycle.js';
@@ -97,8 +97,11 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
         }
       }
       if (why && raw.has(row.symbol)) await closeIntent(db, broker, row, why, scheduledAt, orders);
-      else if (raw.has(row.symbol) && !activeProtection(row, orders)) {
-        protective = (await restoreProtection(db, broker, row, scheduledAt)) && protective;
+      else if (raw.has(row.symbol) && !await restoreProtection(db, broker, row, scheduledAt, raw.get(row.symbol), orders)) {
+        protective = false;
+        await logEvent(db, { key: 'pending-stop-' + row.client_id + '-' + Math.floor(scheduledAt / (15 * MIN)),
+          ts: scheduledAt, kind: 'guard', symbol: row.symbol, side: row.side, strategy: row.strategy, version: row.version,
+          why: 'Waiting to confirm a protective stop for the full Alpaca position. New entries remain paused.' });
       }
     }
     if (dataError) {
@@ -108,7 +111,7 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
     await markRisk(db, session, status, book, config.settings.limits, scheduledAt);
     const marketCurrent = session.open && clock() - scheduledAt < MIN;
     const managed = new Set(refreshed.map((row) => row.symbol));
-    if (marketCurrent && protective && !status.halted && !config.settings.paused && status.errors < 3 && book.risk.state === 'ok' &&
+    if (marketCurrent && protective && !status.halted && !config.settings.paused && book.risk.state === 'ok' &&
         positions.every((row) => managed.has(row.symbol))) {
       await paperEntries(db, broker, outcomes, rows, { ...book, positions: [...book.positions, ...book.pending] }, calendar, session, scheduledAt);
       if (rows.length && (session.minutes - session.openMin) % 15 === 1) await noteSlot(db, session.date, Math.floor((session.minutes - session.openMin) / 15));

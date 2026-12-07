@@ -43,6 +43,8 @@ export function paperBroker(env, fetchFn = fetch) {
     positions: () => send(ALPACA_PAPER, '/v2/positions'),
     orders: () => send(ALPACA_PAPER, '/v2/orders?status=open&nested=true&limit=500'),
     submit: (body) => send(ALPACA_PAPER, '/v2/orders', { method: 'POST', body }),
+    orderWithLegs: (id) => send(ALPACA_PAPER, '/v2/orders/' + encodeURIComponent(id) + '?nested=true')
+      .catch((e) => { if (e.status === 404) return null; throw e; }),
     orderByClient: (id) => send(ALPACA_PAPER, '/v2/orders:by_client_order_id?client_order_id=' + encodeURIComponent(id)).catch((e) => { if (e.status === 404) return null; throw e; }),
     cancel: (id) => send(ALPACA_PAPER, '/v2/orders/' + encodeURIComponent(id), { method: 'DELETE' }),
     position: (symbol) => {

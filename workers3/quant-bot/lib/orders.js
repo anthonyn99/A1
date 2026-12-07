@@ -6,6 +6,7 @@ import { earningsGuard } from './context.js';
 const OPEN = "'reserved','working','held','closing'";
 const ENDED = new Set(['canceled', 'expired', 'rejected', 'suspended', 'done_for_day']);
 const WORKING = new Set(['accepted', 'new', 'partially_filled', 'pending_new', 'held', 'pending_cancel', 'pending_replace']);
+const ACTIVE = new Set(['accepted', 'new', 'partially_filled', 'pending_new', 'pending_replace']);
 const OPEN_ACTION = { long: 'buy', short: 'sell' };
 const CLOSE_ACTION = { long: 'sell', short: 'buy' };
 const MIN = 60000;
@@ -66,6 +67,8 @@ export async function submitEntry(db, broker, p, row, qty, now) {
 const legs = (order) => [order, ...(order?.legs || [])].filter(Boolean);
 const isClose = (o, row) => o.symbol === row.symbol && o.side === CLOSE_ACTION[row.side];
 const idsFor = (row) => new Set([row.broker_id, row.close_id, ...legs(row.order_body ? JSON.parse(row.order_body) : null).map((o) => o.id)].filter(Boolean));
+const orderRemaining = (order) => Number(order.qty) - Number(order.filled_qty || 0);
+const quantityHeld = (error) => error.status === 403 && /insufficient qty available/i.test(error.message);
 
 export async function syncIntents(db, broker, rows, held, open, now) {
   const openByClient = new Map(open.map((o) => [o.client_order_id, o]));
@@ -107,27 +110,56 @@ export async function syncIntents(db, broker, rows, held, open, now) {
   return active;
 }
 
-export function activeProtection(row, orders) {
-  return orders.flatMap(legs).some((o) => isClose(o, row) && WORKING.has(o.status) && !['held','pending_cancel'].includes(o.status) && (o.type === 'stop' || o.type === 'stop_limit' || o.type === 'market'));
+export function activeProtection(row, orders, position) {
+  const closing = orders.flatMap(legs).filter((o) => isClose(o, row));
+  const stop = (o) => o.type === 'stop' || o.type === 'stop_limit';
+  const qty = Math.abs(Number(position.qty));
+  if (!(qty > 0)) return false;
+  if (closing.some((o) => (stop(o) || o.type === 'market') && ACTIVE.has(o.status) && orderRemaining(o) >= qty)) return true;
+  // Alpaca routes the take-profit first on a filled bracket and monitors the
+  // linked stop in "held" status until triggered. A held stop on an unfilled
+  // parent, or without a working take-profit in its group, is insufficient.
+  const known = idsFor(row);
+  return closing.some((o) => stop(o) && o.status === 'held' && o.group_id && known.has(o.id) &&
+    orderRemaining(o) >= qty && closing.some((target) => target.group_id === o.group_id &&
+      target.type === 'limit' && ACTIVE.has(target.status) && orderRemaining(target) >= qty));
 }
 
-export async function restoreProtection(db, broker, row, at) {
-  const [position, orders] = await Promise.all([broker.position(row.symbol), broker.orders()]);
-  if (!position || activeProtection(row, orders)) return true;
+export async function restoreProtection(db, broker, row, at, position, orders) {
+  if (activeProtection(row, orders, position)) return true;
   const parent = orders.find((order) => order.client_order_id === row.client_id && Number(order.qty) > Number(order.filled_qty || 0));
   if (parent) {
     if (parent.status !== 'pending_cancel') await broker.cancel(parent.id);
     return false;
   }
+  const history = row.order_body ? JSON.parse(row.order_body) : {};
+  if (row.target != null && row.broker_id) {
+    // The open-order list can omit the held stop or its filled parent. Read
+    // the original bracket before attempting to place any replacement.
+    const bracket = await broker.orderWithLegs(row.broker_id);
+    if (bracket?.status === 'filled' && activeProtection(row, [bracket], position)) return true;
+    if (bracket) orders = [bracket, ...orders];
+  }
   if (orders.flatMap(legs).some((o) => isClose(o, row) && ['held','pending_cancel'].includes(o.status))) return false;
-  const qty = Math.abs(Number(position.qty));
+  // Recheck the position before placing an order. Only request a stop when
+  // the full position is available, and let in-flight orders settle naturally.
+  const current = await broker.position(row.symbol);
+  if (!current) return true;
+  const qty = Math.abs(Number(current.qty));
   if (!(qty > 0)) return true;
+  if (current.side !== row.side) return false;
+  if (current.qty_available != null && Math.abs(Number(current.qty_available)) < qty) return false;
   const side = CLOSE_ACTION[row.side];
   const cid = 'stop-' + row.client_id + '-' + Math.floor(at / MIN);
-  const placed = await broker.submit({ symbol: row.symbol, qty: String(qty), side, position_intent: side + '_to_close',
-    type: 'stop', time_in_force: 'gtc', stop_price: Number(row.stop).toFixed(2), client_order_id: cid });
+  let placed;
+  try {
+    placed = await broker.submit({ symbol: row.symbol, qty: String(qty), side, position_intent: side + '_to_close',
+      type: 'stop', time_in_force: 'gtc', stop_price: Number(row.stop).toFixed(2), client_order_id: cid });
+  } catch (error) {
+    if (quantityHeld(error)) return false;
+    throw error;
+  }
   if (!placed.id) throw new Error('Alpaca did not confirm the replacement stop');
-  const history = row.order_body ? JSON.parse(row.order_body) : {};
   history.legs = [...(history.legs || []), placed];
   await db.prepare('UPDATE bot_order_intents SET order_body = ? WHERE client_id = ?').bind(JSON.stringify(history), row.client_id).run();
   await logEvent(db, { key: 'protect-' + placed.id, ts: at, kind: 'stop-move', symbol: row.symbol,
@@ -149,7 +181,10 @@ export async function closeIntent(db, broker, row, reason, at, orders) {
       await broker.cancel(protection[0].id);
       try { result = await broker.close(row.symbol); }
       catch (retry) {
-        try { await restoreProtection(db, broker, row, at); }
+        try {
+          const [position, open] = await Promise.all([broker.position(row.symbol), broker.orders()]);
+          if (position) await restoreProtection(db, broker, row, at, position, open);
+        }
         catch (protect) { throw new Error(retry.message + '. Could not restore the stop: ' + protect.message); }
         throw retry;
       }
