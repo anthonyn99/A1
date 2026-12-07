@@ -159,8 +159,7 @@ const NOW = Date.UTC(2026, 10, 23, 15, 0);   // Monday 10:00 New York
   const noKeys = await W.watch({ DB: realD1() }, NOW, { send, fetchFn: fakeFetch });
   ok('no broker keys: nothing to watch', noKeys.skipped === 'no broker to watch');
 
-  console.log('
-Overnight (Batch 5 D2, the 23-hour market): armed by an order that may fill then, cleared when none is open');
+  console.log('\nOvernight (Batch 5 D2, the 23-hour market): armed by an order that may fill then, cleared when none is open');
   const N = await import(pathToFileURL(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', 'night-watch.js')).href);
   const ny = (y, mo, d, hh, mm) => Date.UTC(y, mo - 1, d, hh + 5, mm);   // December: New York = UTC-5
   ok('day hours: Monday 10:00 yes, 20:30 and 02:00 no, Saturday 10:00 no', N.dayHours(ny(2026, 12, 7, 10, 0)) && !N.dayHours(ny(2026, 12, 7, 20, 30)) && !N.dayHours(ny(2026, 12, 8, 2, 0)) && !N.dayHours(ny(2026, 12, 12, 10, 0)));
@@ -177,7 +176,7 @@ Overnight (Batch 5 D2, the 23-hour market): armed by an order that may fill then
   ok('...and no longer a day later', !(await N.nightArmed(nenv, t22 + 86_400_001)));
   await N.disarmNight(nenv);
   ok('disarmed: not armed', !(await N.nightArmed(nenv, t22 + 60_000)));
-  ok('the watch reports each broker's open orders (the cron disarms on all zero)', /open: openCount\(orders\)/.test(fs.readFileSync(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', 'order-watch.js'), 'utf8'))
+  ok('the watch reports each broker\'s open orders (the cron disarms on all zero)', /open: openCount\(orders\)/.test(fs.readFileSync(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', 'order-watch.js'), 'utf8'))
     && /nightArmed\(env, t\)[\s\S]{0,200}every\(\(x\) => x\.open === 0\)[\s\S]{0,40}disarmNight/.test(fs.readFileSync(path.join(__dirname, '..', 'workers2', 'quant-api', 'worker.js'), 'utf8')));
 
   console.log(`\n${pass} passed, ${fail} failed`);
