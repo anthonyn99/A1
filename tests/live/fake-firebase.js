@@ -128,10 +128,14 @@ export const setLogLevel = () => {};
 export const _getProvider = (app, name) => ({ isInitialized: () => (name === 'firestore' ? fs.fsInit : true) });
 
 // ── firebase-auth ──
-const USER = { uid: 'fake-uid', isAnonymous: true };
+// Signed in already with a Guardian pass (uid a1-<owner>, see Guardian.pass),
+// so pages carry straight on, as on a device that proved its password.
+const USER = { uid: 'a1-tony', isAnonymous: false };
 const AUTH = { currentUser: USER, authStateReady: () => Promise.resolve() };
 export const getAuth = () => AUTH;
 export const signInAnonymously = () => Promise.resolve({ user: USER });
+export const signInWithCustomToken = () => Promise.resolve({ user: USER });
+export const signOut = () => Promise.resolve();
 export const onAuthStateChanged = (a, cb) => { setTimeout(() => cb(USER), 0); return () => {}; };
 
 // ── firebase-app-check ──
