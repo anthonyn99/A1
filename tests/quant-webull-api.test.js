@@ -112,6 +112,9 @@ function realD1(skip = []) {
     const tr = WB.webullBody({ symbol: 'AAPL', side: 'sell', type: 'trailing_stop', qty: 1, trail_percent: 2, time_in_force: 'day' }, 'MRG1', 'c3');
     ok('a 2% trailing stop: PERCENTAGE with step 0.02; extended hours → session ALL', tr.new_orders[0].trailing_type === 'PERCENTAGE' && tr.new_orders[0].trailing_stop_step === '0.02'
       && WB.webullBody({ symbol: 'AAPL', side: 'buy', type: 'limit', qty: 1, limit_price: 5, time_in_force: 'day', extended_hours: true }, 'M', 'c4').new_orders[0].support_trading_session === 'ALL');
+    // Batch 5 D2 (the 23-hour market): Overnight → NIGHT, 24 hours → ALL_DAY, nothing named → CORE.
+    const sess = (x) => WB.webullBody({ symbol: 'AAPL', side: 'buy', type: 'limit', qty: 1, limit_price: 5, time_in_force: 'day', ...x }, 'M', 'c5').new_orders[0].support_trading_session;
+    ok('the Overnight session goes as NIGHT, 24 hours as ALL_DAY, plain as CORE', sess({ extended_hours: true, session: 'night' }) === 'NIGHT' && sess({ extended_hours: true, session: 'all_day' }) === 'ALL_DAY' && sess({}) === 'CORE');
     // Placing: checked, logged BEFORE it is sent, then sent with the category header.
     WB.clearCache(); calls.length = 0;
     env = mkEnv();

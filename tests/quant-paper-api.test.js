@@ -216,7 +216,9 @@ const tryCall = async (fn) => { try { return { ok: true, body: await read(await 
   const VN = await import(pathToFileURL(path.join(PRIV, 'TradeHub', 'core', 'venue.js')).href);
   const table = [order, { ...order, qty: 0 }, { ...order, type: 'market', limit_price: null }, { ...order, type: 'stop', stop_price: 99 }, { ...order, type: 'trailing_stop', trail_percent: 60 }, { ...order, extended_hours: true },
     { ...order, type: 'market', extended_hours: true }, { ...order, qty: 1.5 }, { ...order, type: 'market', qty: 1.5 }, { ...order, notional: 500, qty: null }, { ...order, qty: 400 }, bracket, { ...bracket, take_profit: { limit_price: 90 } },
-    { ...order, side: 'sell', order_class: 'bracket', take_profit: { limit_price: 90 }, stop_loss: { stop_price: 105 } }, { ...order, client_order_id: 'x y' }, { ...order, symbol: 'brk.b' }];
+    { ...order, side: 'sell', order_class: 'bracket', take_profit: { limit_price: 90 }, stop_loss: { stop_price: 105 } }, { ...order, client_order_id: 'x y' }, { ...order, symbol: 'brk.b' },
+    { ...order, extended_hours: true, session: 'night' }, { ...order, extended_hours: true, session: 'all_day' }, { ...order, session: 'night' }, { ...order, extended_hours: true, session: 'overnight' },
+    { ...bracket, extended_hours: true, session: 'night' }, { ...order, type: 'market', extended_hours: true, session: 'all_day' }];
   const ctxs = [{ price: 101, equity: 100000 }, { price: 101, stale: true }, { kill: true }, { kill: true, closing: true }];
   const differ = [];
   table.forEach((o, i) => ctxs.forEach((c, j) => { const a = P.checkOrder(o, c), b = VN.checkOrder(o, c); if (a.ok !== b.ok || a.errors.join() !== b.errors.join()) differ.push(i + '/' + j); }));
