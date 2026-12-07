@@ -126,7 +126,7 @@ function fakeBot() {
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
     await sub('strategies');
-    await js(`var p=document.querySelector('[data-ncx-sub="strategies"]'); p.focus(); p.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})); 1`);
+    await js(`var p=document.querySelector('[data-ncx-sub="strategies"]'); p.focus(); p.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true})); 1`);
     ok('...the arrow keys move along the pills', await until(`!!document.querySelector('[data-ncx-subpage="shadow"]') && document.activeElement === document.querySelector('[data-ncx-sub="shadow"]')`, 3000));
     await sub('strategies');
     ok('Inactive: the stopped strategy, why it stopped, its record, Details and Reactivate', await js(`var t=${card('inactive')}.innerText; return /Gap and go/.test(t) && /Stopped: win rate 6\\.7%/.test(t) && /15 trades/.test(t) && /61 trades/.test(t) && !!document.querySelector('[data-ncx-inactive-strat="gap-go"] [data-ncx="reactivate"]');`), await js(`return ${card('inactive')}.innerText;`));
@@ -141,7 +141,7 @@ function fakeBot() {
     console.log('\n1b. Desk, Board, Funnel, Brain (D9)');
     const r0 = bot.calls.length;
     await sub('desk');
-    ok('Desk: agents grouped (Research, Build and test), letter, role, status as a word, done/open, last run, last message', await until(`document.querySelectorAll('[data-ncx-agent]').length === 2`, 6000) && await js(`var a=document.querySelector('[data-ncx-agent="scout"]'), t=a.innerText; return /Research/i.test(document.querySelector('[data-ncx-group="research"]').innerText) && /^S$/.test(a.querySelector('.nc-badge').textContent) && /Waiting/.test(t) && /14 done today/.test(t) && /2 open/.test(t) && /3h ago/.test(t) && /SOXX lead/.test(t) && /Nothing reported yet/.test(document.querySelector('[data-ncx-agent="critic"]').innerText);`), await js(`return document.querySelector('[data-ncx-desk]').innerText.slice(0,400);`));
+    ok('Desk: agents grouped (Research, Build and test), letter, role, status as a word, done/open, last run, last message', await until(`document.querySelectorAll('[data-ncx-agent]').length === 2`, 6000) && await js(`var a=document.querySelector('[data-ncx-agent="scout"]'), t=a.innerText; return /Research/i.test(document.querySelector('[data-ncx-group="research"]').innerText) && /^S$/.test(a.querySelector('.nc-badge').textContent) && /Waiting/.test(t) && /14 done today/.test(t) && /2 open/.test(t) && /3h ago/.test(t) && /SOXX lead/.test(t) && /Nothing reported yet/.test(document.querySelector('[data-ncx-agent="critic"]').innerText);`), await js(`var a=document.querySelector('[data-ncx-agent="scout"]'); return 'agentText:' + (a && a.innerText.slice(0,300)) + ' | display:' + (a && getComputedStyle(a).display) + ' | h:' + (a && a.getBoundingClientRect().height);`));
     ok('...and while the Desk is open the tab\'s own store does not read (only /desk)', bot.calls.slice(r0).every((x) => x.p === '/desk'), JSON.stringify(bot.calls.slice(r0).map((x) => x.p)));
     await js(`var i=document.querySelector('[data-ncx-idea]'); i.value='Fade the open gap on SMH'; document.querySelector('[data-ncx="idea"]').click(); 1`);
     ok('...Give Scout an idea sends it and says so', await until(`/Queued for Scout/.test(document.querySelector('[data-ncx-idea-note]').textContent)`, 4000) && (bot.ideas || []).some((x) => x.text === 'Fade the open gap on SMH'));
@@ -160,7 +160,7 @@ function fakeBot() {
     ok('Brain: counts by kind, the lessons over time line, the lessons list', await until(`!!document.querySelector('[data-ncx-brain-count="lesson"]') && document.querySelectorAll('[data-ncx-brain-list="lesson"] [data-ncx-brain-item]').length === 2 && !!document.querySelector('[data-ncx-growth] svg polyline.line')`, 6000) && await js(`return /12/.test(document.querySelector('[data-ncx-brain-count="lesson"]').innerText) && /40/.test(document.querySelector('[data-ncx-brain-count="graveyard"]').innerText) && /stop too tight/.test(document.querySelector('[data-ncx-brainpage]').innerText);`), await js(`return (document.querySelector('[data-ncx-brainpage]')||{}).innerText;`));
     await js(`document.querySelector('[data-ncx-brain-kind="graveyard"]').click(); 1`);
     ok('...the Graveyard pill switches the list', await until(`document.querySelectorAll('[data-ncx-brain-list="graveyard"] [data-ncx-brain-item]').length === 2`, 4000));
-    await sub('overview');
+    await sub('strategies');
 
     console.log('\n2. Drawers');
     const journal = async () => {
