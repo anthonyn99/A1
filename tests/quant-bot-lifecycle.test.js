@@ -618,7 +618,7 @@ test('Batch 5 D4: a strategy the Critic flagged moves to paper only on a stronge
   for (const id of ['flag-1', 'flag-2']) conn.prepare('UPDATE strategies SET gate = ? WHERE id = ?').run(JSON.stringify({ pass: true, reasons: [], critic: { pass: false, cause: 'regime: loses in chop', tests: [] } }), id);
   await admit(env, ny(FRI, '09:05'));
   earn(conn, 'clean-1'); earn(conn, 'flag-1');                                       // 25 trades, PF 1.6
-  earn(conn, 'flag-2', { trades: 45, wins: 25, pf: 1.6 });
+  earn(conn, 'flag-2', { trades: 65, wins: 36, pf: 1.6 });                        // a flagged day strategy: 2 x 30 (D8)
   await admit(env, ny(FRI, '09:10'));
   assert.equal(stageOf(conn, 'clean-1'), 'paper');
   assert.equal(stageOf(conn, 'flag-1'), 'shadow');
