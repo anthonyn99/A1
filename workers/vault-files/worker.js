@@ -16,6 +16,11 @@
 //   DELETE /<bucket>/f/<key>   → remove
 //   GET    /health             → status
 //
+// PUT and DELETE need the Guardian pass (X-A1-Pass, workers/_shared/a1pass.js):
+// only a device that proved a profile password can add or remove files. GET
+// stays open: a file is fetched by a key only its owner knows, from <img>,
+// <a href> and download links that cannot carry a header.
+//
 // KV free plan: value ≤ 25 MB, 1 GB total, ~1000 writes/day per namespace.
 //
 // Bindings (wrangler.toml): KEYCHAIN, LINKS  (one KV namespace each)
@@ -82,7 +87,7 @@ function cors() {
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-File-Name',
+    'Access-Control-Allow-Headers': 'Content-Type, X-File-Name, X-A1-Pass',
     'Access-Control-Max-Age': '86400',
     // A stored file is served back with the type its uploader chose, so an
     // HTML or SVG upload must never run script here (security pass 2026-12-07).
@@ -120,6 +125,10 @@ export default {
       if (!KV) return json({ ok: false, error: bindingName + ' namespace not bound' }, 500);
       const key = safeKey(decodeURIComponent(m[2]));
       if (!key) return json({ ok: false, error: 'bad key' }, 400);
+      if (req.method === 'PUT' || req.method === 'DELETE') {
+        const deny = await requireA1Pass(req, env, cors());
+        if (deny) return deny;
+      }
 
       if (req.method === 'PUT') {
         const buf = await req.arrayBuffer();
