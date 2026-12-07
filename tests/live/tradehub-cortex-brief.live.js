@@ -28,7 +28,8 @@ function fakeBot() {
     deployedPeak: 1940, riskUsedPct: 64.67, shadow: { decisions: 0 },
     headline: 'Up $84.20 (+1.68%) vs SPY +0.41% · 7 trades, 5 won.', commentary: 'The semis breakout keeps working while semis lead. CPI tomorrow: half size until 10:00.',
     claude: true, lineup: [{ id: 'orb2', name: 'Semis ORB v2' }], retired: [], ready: true, readyAt: now - 3000000,
-    ...(day === FRI ? { week: { from: '2026-11-16', to: FRI, days: 5, pnl: 240.5, trades: 22, wins: 14, winRate: 14 / 22, pf: 1.9, best: { symbol: 'MU', pnl: 48, day: '2026-11-18' }, worst: { symbol: 'TSLA', pnl: -20, day: '2026-11-17' } } } : {}),
+    ...(day === FRI ? { week: { from: '2026-11-16', to: FRI, days: 5, pnl: 240.5, trades: 22, wins: 14, winRate: 14 / 22, pf: 1.9, best: { symbol: 'MU', pnl: 48, day: '2026-11-18' }, worst: { symbol: 'TSLA', pnl: -20, day: '2026-11-17' },
+      learned: { summary: 'Found 1 repeated mistake; tried 1 fix: 1 kept for shadow, 0 dropped.', lessons: 12, mistakes: [{ title: 'Semis ORB: stop too tight', n: 14, costR: 3.1 }], kept: [{ title: 'Semis ORB: wider stop kept', why: 'kept as version 2' }], dropped: [], size: [] } } } : {}),
   });
   s.handle = (req) => {
     const u = new URL(req.url), p = u.pathname, auth = req.headers.Authorization || req.headers.authorization || '';
@@ -78,6 +79,7 @@ function fakeBot() {
     ok('...no week block on an ordinary day', await js(`return !${card('brief')}.querySelector('[data-ncx-week]');`));
     await js(`var s=${card('brief')}.querySelector('[data-ncx-briefday]'); s.value=${JSON.stringify(FRI)}; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
     ok('the history picker: Friday\'s brief carries the week', await until(`!!${card('brief')}.querySelector('[data-ncx-week]') && /This week/i.test(${card('brief')}.innerText) && /\\+\\$240\\.50/.test(${card('brief')}.innerText)`, 8000), await js(`return ${card('brief')}.innerText;`));
+    ok('...and its "What I learned" review (D8b), the lists one click away', await js(`var el=${card('brief')}.querySelector('[data-ncx-learned]'), d=el && el.querySelector('details'); return !!d && /What I learned/i.test(el.innerText) && /1 repeated mistake/.test(el.innerText) && /12 lessons/.test(el.innerText) && /stop too tight \\(14 trades, cost 3\\.1R\\)/.test(d.textContent) && /wider stop kept/.test(d.textContent);`), await js(`var el=${card('brief')}.querySelector('[data-ncx-learned]'); return el ? el.innerHTML : 'none';`));
     await js("window.tbJournalShow('cortex'); 1");
     await tab('journal');
     ok('...and the Journal activity shares the chosen day', await until(`document.querySelector('[data-ncx-day]')?.value === ${JSON.stringify(FRI)}`));
