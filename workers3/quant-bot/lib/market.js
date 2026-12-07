@@ -136,7 +136,8 @@ async function loadBuilt(broker, group, tf, now, session, cache) {
     const last = result[symbol][result[symbol].length - 1];
     if (last) next = Math.min(next, last[0] + w);
   }
-  await put(cache, key, { end, next: Number.isFinite(next) ? Math.max(next, start, now - 5 * DAY) : start,   // a stale symbol never drags the window back bars: result }, 3 * 24 * 3600);
+  // A stale symbol never drags the window back more than five days.
+  await put(cache, key, { end, next: Number.isFinite(next) ? Math.max(next, start, now - 5 * DAY) : start, bars: result }, 3 * 24 * 3600);
   return result;
 }
 
