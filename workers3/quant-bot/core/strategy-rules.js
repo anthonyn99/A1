@@ -35,6 +35,8 @@ import { toWeekly } from './weekly.js';
 const num = (name, def, min, max) => ({ name, type: 'number', def, min, max });
 const choice = (name, def, values) => ({ name, type: 'choice', def, values });
 const len = (def, min = 2, max = 400) => num('length', def, min, max);
+/** The highest (max) or lowest value of xs over the n bars BEFORE each bar (null for the first n): a breakout's level. */
+const prior = (xs, n, max) => { const out = new Array(xs.length).fill(null), q = []; for (let i = 0; i < xs.length; i++) { while (q.length && q[0] < i - n) q.shift(); if (i >= n) out[i] = xs[q[0]]; while (q.length && (max ? xs[q[q.length - 1]] <= xs[i] : xs[q[q.length - 1]] >= xs[i])) q.pop(); q.push(i); } return out; };
 const DAILY = new Set(['1d', '1w']);   // not intraday (the swing setups read daily bars only: S.tf === '1d')
 // The earnings history lives in the Catalysts calendar (Firestore, recent dates
 // only), so a backtest has no past earnings dates to read yet.
@@ -64,6 +66,8 @@ export const INDICATORS = {
   'macd.hist': { text: 'MACD histogram', args: [num('fast', 12, 2, 100), num('slow', 26, 3, 200), num('signal', 9, 2, 50)], kind: 'number', fn: (S, a) => macd(S.c, ...a).hist },
   relVolume: { text: 'relative volume', args: [len(20)], kind: 'number', fn: (S, [n]) => relVolume(S.bars, n, { floor: true }) },   // BV: a floor on partial bars
   streak: { text: 'the up/down streak', args: [], kind: 'number', fn: (S) => streak(S.c) },
+  highest: { text: 'the highest high of the bars before', args: [len(20, 1, 400)], kind: 'price', fn: (S, [n]) => prior(S.h, n, true) },
+  lowest: { text: 'the lowest low of the bars before', args: [len(20, 1, 400)], kind: 'price', fn: (S, [n]) => prior(S.l, n, false) },
   relStrength: { text: 'relative strength', args: [len(20, 1, 400), choice('vs', 'SPY', ['SPY', 'sector'])], kind: 'fraction',
     fn: (S, [n, vs]) => { const b = vs === 'sector' ? S.sector : S.bench; return b ? relStrength(S.c, b, n) : S.c.map(() => null); } },
   'regime.score': { text: 'the regime score', args: [], kind: 'number', fn: (S) => (S.regime ? S.regime.score : S.c.map(() => null)) },
@@ -113,7 +117,7 @@ export function series(S, ind, args) {
 }
 
 /** Indicators a higher-timeframe reference may read: the ones made from the bars alone. */
-export const HTF_INDICATORS = ['close', 'open', 'high', 'low', 'volume', 'sma', 'ema', 'rsi', 'atr', 'adx', 'bollinger.upper', 'bollinger.lower', 'bollinger.mid', 'vwap', 'roc', 'macd', 'macd.signal', 'macd.hist', 'relVolume', 'streak'];
+export const HTF_INDICATORS = ['close', 'open', 'high', 'low', 'volume', 'sma', 'ema', 'rsi', 'atr', 'adx', 'bollinger.upper', 'bollinger.lower', 'bollinger.mid', 'vwap', 'roc', 'macd', 'macd.signal', 'macd.hist', 'relVolume', 'streak', 'highest', 'lowest'];
 
 /** The context of a higher timeframe `tf` of S (cached): S.htf[tf], else built from S.daily for 1d and 1w; null when
  *  there are no such bars (every reference to it reads null, so its rules never hold). */
