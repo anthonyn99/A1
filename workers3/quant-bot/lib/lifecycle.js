@@ -69,7 +69,9 @@ export const sleeveOf = (spec, limits) => limits.maxDeployed * (limits.styleShar
 export async function tradesOf(db, id, version, from = 0) {
   // Only trades of the current trial (trial_from: admitted to paper, or reactivated): an old record never judges a new one.
   const { results } = await db.prepare(
-    "SELECT o.client_id, o.side, o.entry_price, o.stop, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    // R is measured against the stop the order OPENED with (stop0): a trailed stop moved `stop` (D5), which once shrank the
+    // risk and inflated R (D8 found it).
+    "SELECT o.client_id, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
     "WHERE o.strategy = ? AND o.version = ? AND o.status = 'closed' AND o.requested >= ? ORDER BY f.ts").bind(id, version, Number(from) || 0).all();
   const by = new Map();
   for (const r of results) {
