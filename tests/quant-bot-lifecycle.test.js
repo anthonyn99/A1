@@ -625,3 +625,32 @@ test('Batch 5 D4: a strategy the Critic flagged moves to paper only on a stronge
   assert.equal(stageOf(conn, 'flag-2'), 'paper');
   assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'flag-2' AND why LIKE 'To a paper%'").get().why, /strong enough to override the Critic's flag \(regime: loses in chop\)/);
 });
+
+test('Batch 5 D8: promotion to paper follows the style (swing 20, day 30, scalp 100 or 10 sessions with 60), with a progress share for the tab', async () => {
+  const { shadowVerdict, shadowView } = await life;
+  const { lifeSettings, patchLife } = await import('../workers3/quant-bot/lib/life-rules.js');
+  const L = lifeSettings({});
+  const st = (trades, days = 5) => ({ trades, days, pf: 1.5, winRate: 0.5, pnl: 50 });
+  const swing = { horizon: 'swing', timeframe: '1d' }, day = { horizon: 'day', timeframe: '5m' }, scalp = { horizon: 'day', timeframe: '1m', style: 'scalp' };
+  assert.equal(shadowVerdict(st(20), L, null, swing).promote, true);
+  assert.equal(shadowVerdict(st(20), L, null, day).promote, false);
+  assert.equal(shadowVerdict(st(30), L, null, day).promote, true);
+  assert.equal(shadowVerdict(st(99), L, null, scalp).promote, false);
+  assert.equal(shadowVerdict(st(100), L, null, scalp).promote, true);
+  assert.equal(shadowVerdict(st(59, 12), L, null, scalp).promote, false);          // ten sessions, but under 60 trades
+  assert.equal(shadowVerdict(st(60, 10), L, null, scalp).promote, true);
+  assert.equal(shadowVerdict(st(10, 10), L, null, day).promote, true);             // day and swing keep 10 sessions with 10
+  assert.match(shadowVerdict(st(1), L, null, scalp).need, /at 100 trades \(or 10 sessions and 60 trades\)/);
+  assert.equal(shadowVerdict(st(1), L, null, scalp).style, 'scalp');
+  assert.equal(shadowVerdict(st(15), L, null, day).progress, 0.5);
+  assert.equal(shadowVerdict(st(30, 5), L, null, scalp).progress, 0.5);            // sessions 5/10 and trades 30/60: 0.5
+  assert.equal(shadowVerdict(st(500), L, null, scalp).progress, 1);
+  assert.equal(shadowVerdict(st(50), L, { pass: false, cause: 'x' }, scalp).progress, 0.25);   // flagged: 200 trades, no sessions route
+  const P = patchLife({}, { shadow: { scalpTrades: 150, dayTrades: 40 } });
+  assert.equal(shadowVerdict(st(120), P, null, scalp).promote, false);
+  assert.equal(shadowVerdict(st(40), P, null, day).promote, true);
+  assert.throws(() => patchLife({}, { shadow: { scalpTrades: 5 } }), /scalpTrades/);
+  const v = shadowView(day, { days: 4, trades: 15, wins: 8, gross_win: 150, gross_loss: 100, pnl: 50 }, L, {});
+  assert.equal(v.progress, 0.5);
+  assert.equal(v.style, 'day');
+});
