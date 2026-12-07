@@ -21,6 +21,7 @@ const pct = (x) => Math.round(x * 100) + '%';
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : 'n/a');
 const clamp = (x) => Math.max(0, Math.min(1, x));
 
+/** Scores one strategy against every paper-to-live check and lists each one with its value and what it needs. */
 export function readiness({ style = 'swing', need = null, paper = {}, shadow = null, slip = null, replay = null, sessions = 0, critic = null, trail = null } = {}) {
   const items = [], add = (key, label, pass, value, needText, part, scored = true) => items.push({ key, label, pass, value, need: needText, part: pass == null ? null : clamp(part), scored });
   const n = paper.trades || 0, want = need || READY_TRADES[style] || 20;
