@@ -105,6 +105,36 @@ const CLICK_SUB = (i) => `
     await sleep(1500);
     const ids = JSON.parse(await js(`return JSON.stringify([...new Set([...document.querySelectorAll('.tb-navtab')].map(function(b){return b.dataset.navid;}))]);`)).filter((t) => !SKIP_TABS.has(t));
     ok(`${key}: every tab is in the nav (${ids.length})`, ids.length >= 11, ids.join(','));
+    ok(`${key}: html[data-dev="${dev}"] (ui/device.js)`, (await js(`return document.documentElement.dataset.dev;`)) === dev, await js(`return document.documentElement.dataset.dev;`));
+    // M3, the shell of each class.
+    const shell = JSON.parse(await js(`
+      var vis = function (e) { if (!e) return false; var r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+      var bar = document.querySelector('.tb-bbar'), side = document.querySelector('.tb-desktop-header'), top = document.querySelector('.tb-mtop');
+      var pl = document.querySelector('.tb-mtop-pl'), tabs = bar ? [...bar.querySelectorAll('.tb-bbar-tab')] : [];
+      return JSON.stringify({ bar: vis(bar), tabs: tabs.length, tabMin: Math.min.apply(null, tabs.map(function (t) { var r = t.getBoundingClientRect(); return Math.min(r.width, r.height); }).concat([999])),
+        barBottom: bar ? Math.round(bar.getBoundingClientRect().bottom) : 0, top: vis(top), zoneInTop: !!(top && top.querySelector('[data-tb-local-zone]')),
+        nameCut: pl ? pl.scrollWidth > pl.clientWidth + 1 : null, side: vis(side), sideW: side ? Math.round(side.getBoundingClientRect().width) : 0,
+        sidePos: side ? getComputedStyle(side).position : '', paneLeft: Math.round((document.querySelector('.tb-scroll-visible') || document.body).getBoundingClientRect().left) });`));
+    if (dev === 'phone') {
+      ok(`${key}: the phone shell: top bar + bottom bar (4 tabs + More, each >= 44 px), no side panel`, shell.top && shell.bar && shell.tabs === 5 && shell.tabMin >= 44 && !shell.side && shell.barBottom === hgt, JSON.stringify(shell));
+      ok(`${key}: the top bar has no time zone and the tab's name is whole`, !shell.zoneInTop && shell.nameCut === false, JSON.stringify(shell));
+      await js(`document.querySelector('[data-bnav="more"]').click(); return 1;`); await sleep(400);
+      const more = JSON.parse(await js(`var s=document.querySelector('.tb-more'), r=s.getBoundingClientRect(), bar=document.querySelector('.tb-bbar').getBoundingClientRect();
+        return JSON.stringify({ open: getComputedStyle(s).visibility === 'visible', tiles: s.querySelectorAll('.tb-navtab').length, zone: !!s.querySelector('[data-tb-local-zone]'),
+          rows: s.querySelectorAll('.tb-side-row').length, above: r.bottom <= bar.top + 1, fits: r.top >= 0 });`));
+      ok(`${key}: More opens above the bar with every tab, the time zone and the controls`, more.open && more.tiles >= 12 && more.zone && more.rows >= 4 && more.above && more.fits, JSON.stringify(more));
+      await js(`document.querySelector('.tb-mobile-header .tb-scrim').click(); return 1;`); await sleep(300);
+      ok(`${key}: a tap outside shuts it`, await js(`return getComputedStyle(document.querySelector('.tb-more')).visibility === 'hidden';`));
+    } else if (dev === 'tablet') {
+      ok(`${key}: the tablet shell: the 60 px rail, no bottom bar, no phone top bar`, shell.side && shell.sideW === 60 && !shell.bar && !shell.top, JSON.stringify(shell));
+      await js(`document.querySelector('.tb-desktop-header .tb-side-toggle').click(); return 1;`); await sleep(450);
+      const open = JSON.parse(await js(`var s=document.querySelector('.tb-desktop-header'); return JSON.stringify({ w: Math.round(s.getBoundingClientRect().width), scrim: !!document.querySelector('.tb-rail-scrim'), paneLeft: Math.round(document.querySelector('.tb-scroll-visible').getBoundingClientRect().left) });`));
+      ok(`${key}: opened, the panel lies over the page (the page does not move)`, open.w > 200 && open.scrim && open.paneLeft === shell.paneLeft, JSON.stringify([shell.paneLeft, open]));
+      await js(`document.querySelector('.tb-rail-scrim').click(); return 1;`); await sleep(450);
+      ok(`${key}: a tap outside shuts it back to the rail`, await js(`return Math.round(document.querySelector('.tb-desktop-header').getBoundingClientRect().width) === 60 && !document.querySelector('.tb-rail-scrim');`));
+    } else {
+      ok(`${key}: the desktop shell: the side panel, no bottom bar`, shell.side && !shell.bar && !shell.top && shell.sidePos !== 'fixed', JSON.stringify(shell));
+    }
     for (const id of ids) {
       await js(`var b=[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(function(x){return x.offsetParent;}) || document.querySelector('.tb-navtab[data-navid="${id}"]'); if(b) b.click(); return 1;`);
       await sleep(1300);
