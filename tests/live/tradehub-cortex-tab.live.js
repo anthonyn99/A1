@@ -140,6 +140,7 @@ function fakeBot() {
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     ok('...Escape closes it', await until(`!document.querySelector('[data-ncx-drawer]')`, 3000));
     await tab('cortex');
+    ok('back on the tab, the sub-tab last open comes back (saved per device)', await until(`!!document.querySelector('[data-ncx-subpage="strategies"]') && document.querySelector('[data-ncx-sub="strategies"]').classList.contains('is-on')`, 6000));
     await js(`document.querySelector('[data-ncx-strat="semis-orb"]').click(); 1`);
     ok('a strategy opens its drawer: rules in words, paper against backtest, the replay match', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && /orb setup fires/.test(d.querySelector('.ncx-section').innerText) && !/undefined|NaN/.test(d.innerText) && /87/.test(d.innerText) && /19 of 20 signals/.test(d.innerText); })()`, 6000),
       await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText : 'none';`));
@@ -163,6 +164,7 @@ function fakeBot() {
     const labHtml = await js(`var L=await import('/A1/TradeHub/ui/cortex-lab.js'); var el=document.createElement('div'); L.labCard(el, { runs: ${JSON.stringify((await (async () => [])()) || [])}.concat([{ id: 'r', session: 'premarket', model: 'm', started: Date.now(), outcome: 'ok', results: [{ id: 'x', name: 'Gap fade', pass: false, reasons: ['under the 30 trades'] }] }]) }); return el.innerText;`);
     ok('...Lab lists a run, the refused folded into one line, their reasons a click away', /Before the open/.test(labHtml) && /1 refused/.test(labHtml), labHtml);
     await tab('cortex');
+    await sub('overview');
     await until(`!!${card('status')}`, 6000);
     await js(`[...document.querySelectorAll('[aria-label="Display mode"]')].find(function(x){return x.offsetParent;}).click(); 1`);
     ok('P2-21: in Display Mode the tab leaves the sidebar and the page goes to Portfolio', await until(`!document.querySelector('[data-cortex-tab]')`, 5000) && !(await navHas()));
