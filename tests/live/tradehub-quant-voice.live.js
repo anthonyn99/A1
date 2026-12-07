@@ -60,7 +60,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   const speech = () => (api.posted.orca || []).filter((x) => x.p === '/v1/audio/speech').map((x) => JSON.parse(x.body || '{}'));
   const micLive = () => js(`return window.__streams.some(function(s){ return s.getTracks().some(function(t){ return t.readyState === 'live'; }); });`);
   const mode = () => js(`var m=document.querySelector('[data-nq-mic]')||document.querySelector('[data-nq-talk]'); return m ? m.dataset.mode || 'off' : 'none';`);
-  const goTab = async (id) => js(`(function(){ var vis=function(b){ return b.offsetParent; }; var t=[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(vis); if(!t){ var bg=document.querySelector('.tb-mtop-burger'); if(bg) bg.click(); } return 1; })()`).then(() => sleep(250)).then(() => js(`var t=[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(function(b){return b.offsetParent;}); if(t) t.click(); return !!t;`)).then(async (r) => { await sleep(450); return r; });
+  const goTab = async (id) => js(`(function(){ var vis=function(b){ return b.offsetParent; }; var t=[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(vis); if(!t){ var bg=document.querySelector('[data-bnav="more"]'); if(bg) bg.click(); } return 1; })()`).then(() => sleep(250)).then(() => js(`var t=[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(function(b){return b.offsetParent;}); if(t) t.click(); return !!t;`)).then(async (r) => { await sleep(450); return r; });
 
   /** One spoken turn from the button `sel`: → what happened. */
   async function turn(sel, label) {
