@@ -371,7 +371,7 @@ function quantApi() {
         const live = (state.alertFires || []).filter((f) => !f.cleared).sort((a, b) => b.id - a.id);
         const rows = live.filter((f) => f.id < before && (!ks.length || ks.includes(f.kind)) && (q.get('unread') !== '1' || !f.seen));
         (posted.firesAsked = posted.firesAsked || []).push(u.search);
-        return { json: { ok: true, fires: rows.slice(0, n).map((f) => ({ ...f, test: f.rule_id === 'test' })), more: rows.length > n, unseen: live.filter((f) => !f.seen).length } };
+        return { json: { ok: true, fires: rows.slice(0, n).map((f) => ({ ...f, test: f.rule_id === 'test' })), more: rows.length > n, unseen: live.filter((f) => !f.seen).length, config: state.alertCfg || ALERT_CFG() } };
       }
       if (p === '/alerts/seen') {
         const b = req.postData ? JSON.parse(req.postData) : {};
@@ -384,7 +384,19 @@ function quantApi() {
         (posted.clears = posted.clears || []).push(b);
         return { json: { ok: true, unseen: (state.alertFires || []).filter((f) => !f.cleared && !f.seen).length } };
       }
-      if (p === '/alerts/config' && req.method === 'PUT') { state.alertCfg = JSON.parse(req.postData).config; (posted.alertCfg = posted.alertCfg || []).push(state.alertCfg); return { json: { ok: true, config: state.alertCfg } }; }
+      if (p === '/alerts/config' && req.method === 'PUT') {
+        // As quant-api: { patch } merges only the changed fields (a null removes one); { config } replaces. posted = the result.
+        const b = JSON.parse(req.postData);
+        if (b.patch) {
+          const next = { ...(state.alertCfg || ALERT_CFG()) };
+          for (const [k, v] of Object.entries(b.patch)) {
+            if (v && typeof v === 'object') { next[k] = { ...next[k], ...v }; for (const kk of Object.keys(v)) if (v[kk] === null) delete next[k][kk]; }
+            else next[k] = v;
+          }
+          state.alertCfg = next;
+        } else state.alertCfg = b.config;
+        (posted.alertCfg = posted.alertCfg || []).push(state.alertCfg); return { json: { ok: true, config: state.alertCfg } };
+      }
       if (p === '/alerts/config') return { json: { ok: true, config: state.alertCfg || ALERT_CFG() } };
       if (p === '/alerts/catalysts') { (posted.catalysts = posted.catalysts || []).push(JSON.parse(req.postData).items); return { json: { ok: true } }; }
       if (p === '/alerts/test') { posted.tests = (posted.tests || 0) + 1; return { json: state.pushTest || { ok: true, sent: 2, failed: 0, devices: ['Tony PC', 'Pixel 9'] } }; }
