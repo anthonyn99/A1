@@ -152,8 +152,20 @@ async function handleAuth(path, request, env, origin) {
 
   const { journal, entryId, password, hint } = body;
 
+  // Security pass 2026-12-07: set-lock used to overwrite an EXISTING password
+  // with no proof of the old one (anyone could take the lock over), and the
+  // verify/remove/hint routes had no limit on wrong guesses. Changing a
+  // password still works exactly as the page does it: remove-lock with the
+  // current password first, then set-lock.
+  const gKey = 'fail:' + (journal && entryId ? jKey(journal, entryId) : 'none');
+  if (/^\/auth\/journal\/(verify|remove-lock|update-hint)$/.test(path)) {
+    const wait = await sosGuessBlocked(env, gKey);
+    if (wait) return json({ ok: false, error: 'throttled', retryAfter: wait }, origin, env, 429);
+  }
+
   if (path === '/auth/journal/set-lock') {
     if (!journal || !entryId || !password) return json({ ok: false, error: 'missing fields' }, origin, env, 400);
+    if (await getJSON(env, jKey(journal, entryId))) return json({ ok: false, error: 'needs-current' }, origin, env, 409);
     const rec = await makeHash(password);
     rec.hint = typeof hint === 'string' ? hint : '';
     await env.TOKEN_CACHE.put(jKey(journal, entryId), JSON.stringify(rec));
@@ -164,14 +176,16 @@ async function handleAuth(path, request, env, origin) {
     if (!journal || !entryId || !password) return json({ ok: false }, origin, env);
     const rec = await getJSON(env, jKey(journal, entryId));
     if (!rec) return json({ ok: false, noLock: true }, origin, env);
-    return json({ ok: await verifyHash(password, rec) }, origin, env);
+    const good = await verifyHash(password, rec);
+    if (good) await env.TOKEN_CACHE.delete(gKey).catch(() => {}); else await sosGuessFail(env, gKey);
+    return json({ ok: good }, origin, env);
   }
 
   if (path === '/auth/journal/remove-lock') {
     if (!journal || !entryId || !password) return json({ ok: false }, origin, env);
     const rec = await getJSON(env, jKey(journal, entryId));
     if (!rec) return json({ ok: true }, origin, env);          // already gone
-    if (!(await verifyHash(password, rec))) return json({ ok: false }, origin, env);
+    if (!(await verifyHash(password, rec))) { await sosGuessFail(env, gKey); return json({ ok: false }, origin, env); }
     await env.TOKEN_CACHE.delete(jKey(journal, entryId));
     return json({ ok: true }, origin, env);
   }
@@ -179,7 +193,7 @@ async function handleAuth(path, request, env, origin) {
   if (path === '/auth/journal/update-hint') {
     if (!journal || !entryId || !password) return json({ ok: false }, origin, env);
     const rec = await getJSON(env, jKey(journal, entryId));
-    if (!rec || !(await verifyHash(password, rec))) return json({ ok: false }, origin, env);
+    if (!rec || !(await verifyHash(password, rec))) { if (rec) await sosGuessFail(env, gKey); return json({ ok: false }, origin, env); }
     rec.hint = typeof hint === 'string' ? hint : '';
     await env.TOKEN_CACHE.put(jKey(journal, entryId), JSON.stringify(rec));
     return json({ ok: true }, origin, env);
@@ -198,11 +212,31 @@ async function handleAuth(path, request, env, origin) {
     const key  = jKey(journal, entryId);
     const lock = await getJSON(env, key);
     if (!lock) return json({ ok: false, noLock: true }, origin, env);
+    // The code is emailed FROM HERE and never returned (security pass
+    // 2026-12-07): handing it to the caller so the page could mail it meant
+    // anyone could request a code, read it, and set a new password. One
+    // request a minute, so nobody can flood the inbox or the Formspree quota.
+    const prev = await getJSON(env, 'reset:' + key);
+    if (prev && prev.at && Date.now() - prev.at < 60 * 1000) return json({ ok: false, error: 'throttled', retryAfter: 60 }, origin, env, 429);
     const code = genResetCode();
     await env.TOKEN_CACHE.put('reset:' + key,
-      JSON.stringify({ code: await makeHash(code), exp: Date.now() + RESET_TTL * 1000, tries: 0 }),
+      JSON.stringify({ code: await makeHash(code), exp: Date.now() + RESET_TTL * 1000, tries: 0, at: Date.now() }),
       { expirationTtl: RESET_TTL });
-    return json({ ok: true, code }, origin, env);
+    const label = 'StudyOS';
+    let emailed = false;
+    try {
+      const r = await fetch(RESET_MAIL_ENDPOINT, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          subject: label + ' — Password Reset Code', _subject: label + ' — Password Reset Code',
+          message: 'Your password reset code for ' + label + ' is:\n\n    ' + code
+            + '\n\nEnter this code in ' + label + ' to set a new password. It expires in 15 minutes.'
+            + '\nIf you did not request this, you can ignore this email.\n\n— ' + label,
+        }),
+      });
+      emailed = r.ok;
+    } catch (_) {}
+    return json({ ok: emailed, emailed, error: emailed ? undefined : 'mail-failed' }, origin, env);
   }
 
   if (path === '/auth/reset/confirm') {
@@ -235,6 +269,25 @@ async function handleAuth(path, request, env, origin) {
   }
 
   return json({ ok: false, error: 'unknown route' }, origin, env, 404);
+}
+
+// StudyOS's Formspree form (public, the same one config.js names): it delivers
+// to the form owner's inbox, so no address has to live here.
+const RESET_MAIL_ENDPOINT = 'https://formspree.io/f/xrenqnrp';
+
+// Brute-force budget per lock: 8 wrong answers, then 15 minutes of refusals.
+// Written only on a failure, so normal unlocking costs no KV writes.
+const SOS_GUESS_MAX = 8, SOS_GUESS_WINDOW = 15 * 60;
+async function sosGuessBlocked(env, k) {
+  const r = await getJSON(env, k);
+  if (r && r.until && Date.now() < r.until) return Math.max(1, Math.ceil((r.until - Date.now()) / 1000));
+  return 0;
+}
+async function sosGuessFail(env, k) {
+  const r = await getJSON(env, k);
+  const n = ((r && r.n) || 0) + 1;
+  const until = n >= SOS_GUESS_MAX ? Date.now() + SOS_GUESS_WINDOW * 1000 : 0;
+  try { await env.TOKEN_CACHE.put(k, JSON.stringify({ n, until }), { expirationTtl: SOS_GUESS_WINDOW }); } catch (_) {}
 }
 
 /* ══ PASSWORD HASHING ════════════════════════════════════════════════════ */
