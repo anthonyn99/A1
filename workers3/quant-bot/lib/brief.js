@@ -18,7 +18,7 @@ const pct = (x) => (x > 0 ? '+' : '') + x.toFixed(2) + '%';
 /** Closed paper trades whose last fill landed in [from, to): { id, symbol, strategy, version, side, pnl, r, at }. */
 export async function dayTrades(db, from, to) {
   const { results } = await db.prepare(
-    "SELECT o.client_id, o.symbol, o.strategy, o.version, o.side, o.entry_price, o.stop, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    "SELECT o.client_id, o.symbol, o.strategy, o.version, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
     "WHERE o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills WHERE ts >= ? AND ts < ?) ORDER BY f.ts").bind(from, to).all();
   const by = new Map();
   for (const r of results) {
