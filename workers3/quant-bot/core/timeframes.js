@@ -16,6 +16,7 @@ export const TF_MIN = Object.freeze({ '1m': 1, '2m': 2, '5m': 5, '15m': 15, '30m
 export const ALL_TFS = Object.freeze(Object.keys(TF_MIN));
 /** Where each timeframe's bars come from: itself (a feed) or the base it is built from. */
 export const BASE_OF = Object.freeze({ '1m': '1m', '2m': '1m', '5m': '5m', '15m': '15m', '30m': '5m', '1h': '1h', '2h': '5m', '4h': '5m', '1d': '1d', '1w': '1d' });
+/** Is `tf` an intraday timeframe (1m to 4h)? */
 export const isIntraday = (tf) => TF_MIN[tf] != null && TF_MIN[tf] < 1440;
 export const TF_WORDS = Object.freeze({ '1m': '1-minute bars', '2m': '2-minute bars', '5m': '5-minute bars', '15m': '15-minute bars', '30m': '30-minute bars',
   '1h': 'hourly bars', '2h': '2-hour bars', '4h': '4-hour bars', '1d': 'daily bars', '1w': 'weekly bars' });
