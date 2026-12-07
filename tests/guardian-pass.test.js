@@ -35,6 +35,7 @@ const OTHER_PROJECT = {
   'index.html': 1,                 // neo-tradeboard app (tradeboard-6b2ea)
   'V1/tradeboard.html': 1,         // TBAuth (tradeboard-6b2ea)
   'V1/finance.html': 1,            // tradeboard-6b2ea
+  'V1/StudyOS/js/taskmirror.js': 1, // only for a SEPARATE mirror project (config taskMirror.firebase, null today)
 };
 const SKIP = /(^|[\\/])(node_modules|\.git|\.deploy|tests|dist|docs|_archive)([\\/]|$)/;
 function walk(dir, base, out) {
@@ -126,7 +127,7 @@ ok('every worker carries the current workers/_shared/a1pass.js', synced);
 
   // ── 5. callers of personal-ai go through Guardian.pass ────────────────────
   const callers = [
-    [ROOT, 'index.html', /fetch\(WORKER(\+'\/taskhub\/parse'|, \{ method: 'POST')/g],
+    [ROOT, 'index.html', /[^.]fetch\(WORKER(\+'\/taskhub\/parse'|, \{ method: 'POST')/g],
     [ROOT, 'mylist.html', /[^.]fetch\(API\+'\/(link|list|recipe)/g],
     [ROOT, 'magi.html', /[^.]fetch\(REFINE_API/g],
     [ROOT, 'Notebook/core/docx.js', /[^.]fetch\(AI_FORMAT_ENDPOINT/g],
