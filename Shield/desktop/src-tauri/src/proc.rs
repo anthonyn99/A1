@@ -1275,7 +1275,21 @@ pub fn open_class_web_grouped(urls: &[String]) -> Result<(), String> {
 
 #[cfg(test)]
 mod open_target_tests {
-    use super::is_web_url;
+    use super::{is_local_path, is_web_url};
+
+    #[test]
+    fn local_drive_paths_only() {
+        assert!(is_local_path(r"C:\Program Files\App\app.exe"));
+        assert!(is_local_path(r"D:/Games/x.lnk"));
+        assert!(!is_local_path(r"\\attacker\share\evil.exe"));
+        assert!(!is_local_path(r"\\attacker@SSL\dav\evil.exe"));
+        assert!(!is_local_path(r"\\?\C:\Windows\x.exe"));
+        assert!(!is_local_path(r"//attacker/share/evil.exe"));
+        assert!(!is_local_path(r"C:\x & calc.exe"));
+        assert!(!is_local_path("C:\\x\r\nevil"));
+        assert!(!is_local_path(r"relative\path.exe"));
+        assert!(!is_local_path("https://example.com"));
+    }
 
     #[test]
     fn accepts_http_and_https_in_any_case() {
