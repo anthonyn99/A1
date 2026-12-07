@@ -4,7 +4,7 @@
 export const SIP_DELAY = 16 * 60_000;
 export const ALPACA_PAPER = 'https://paper-api.alpaca.markets';
 export const ALPACA_DATA = 'https://data.alpaca.markets';
-export const BROKER_TF = { '5m': '5Min', '15m': '15Min', '1h': '1Hour', '1d': '1Day' };
+export const BROKER_TF = { '1m': '1Min', '5m': '5Min', '15m': '15Min', '1h': '1Hour', '1d': '1Day' };
 const SYMBOL = /^[A-Z][A-Z0-9.-]{0,9}$/;
 
 export class AlpacaError extends Error {

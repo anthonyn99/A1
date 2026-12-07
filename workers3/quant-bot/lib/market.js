@@ -1,9 +1,13 @@
 import { nyClock, nyMidnight } from '../core/clock.js';
 import { isTradingDay, nyseHalfDays } from '../core/holidays.js';
+import { BASE_OF, aggregate } from '../core/timeframes.js';
+import { mondayOf } from '../core/weekly.js';
 
 const MIN = 60000, DAY = 1440 * MIN;
-export const KEEP = { '5m': 120, '15m': 120, '1h': 120, '1d': 300 };
-export const BAR_MINUTES = { '5m': 5, '15m': 15, '1h': 60 };
+// Batch 5 D6: every timeframe. 1m, 5m, 15m, 1h and 1d come from Alpaca; 2m, 30m, 2h and 4h are BUILT from 1m or 5m bars
+// and 1w from the daily ones, with core/timeframes.js aggregate (anchored at 09:30), as the backtest builds them.
+export const KEEP = { '1m': 120, '2m': 120, '5m': 120, '15m': 120, '30m': 120, '1h': 120, '2h': 120, '4h': 120, '1d': 300, '1w': 60 };
+export const BAR_MINUTES = { '1m': 1, '2m': 2, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240 };
 const START = 9 * 60 + 30;
 const CLOSE = 16 * 60, HALF = 13 * 60;
 const halfByYear = new Map(), tradingDays = new Map();
@@ -65,13 +69,25 @@ function validBar(t, tf, now, session) {
 }
 
 const firstAt = {
-  '5m': 8 * DAY, '15m': 12 * DAY, '1h': 40 * DAY, '1d': 600 * DAY,
+  '5m': 8 * DAY, '15m': 12 * DAY, '30m': 20 * DAY, '1h': 40 * DAY, '2h': 50 * DAY, '4h': 95 * DAY, '1d': 600 * DAY,
 };
+/** The first bar to fetch with no cache: 1m, 2m and 5m start at the open two sessions back; the rest a fixed span. */
+function initialOf(tf, now, session) {
+  if (!['1m', '2m', '5m'].includes(tf)) return now - firstAt[tf];
+  let morning = nyMidnight(session.date);
+  for (let count = 0; count < 2;) {
+    morning = nyMidnight(nyClock(morning - MIN).date);
+    if (tradingOn(nyClock(morning).date)) count++;
+  }
+  return morning + START * MIN;
+}
 
 /** A cache entry is a compact range for one fixed symbol group and timeframe. */
 export async function loadBars(broker, symbols, tf, now, session, cache) {
   const group = [...new Set(symbols)].sort();
   if (!group.length) return {};
+  if (tf === '1w') return weekly(await loadBars(broker, group, '1d', now, session, cache), session);
+  if (BASE_OF[tf] !== tf) return loadBuilt(broker, group, tf, now, session, cache);
   // Daily bars moved from IEX to SIP on 3 Dec 2026; their own key keeps an IEX history from mixing in.
   const key = cacheKey('bars/' + (tf === '1d' ? '1d-sip' : tf) + '/' + encodeURIComponent(group.join(',')));
   const cached = await read(cache, key);
@@ -79,16 +95,7 @@ export async function loadBars(broker, symbols, tf, now, session, cache) {
   const interval = (BAR_MINUTES[tf] || 1440) * MIN;
   const end = Math.floor((now - 10000) / interval) * interval;
   if (cached?.end === end) return cached.bars;
-  let initial = now - firstAt[tf];
-  if (tf === '5m') {
-    let morning = nyMidnight(session.date);
-    for (let count = 0; count < 2;) {
-      morning = nyMidnight(nyClock(morning - MIN).date);
-      if (tradingOn(nyClock(morning).date)) count++;
-    }
-    initial = morning + START * MIN;
-  }
-  const start = cached ? cached.end - interval : initial;
+  const start = cached ? cached.end - interval : initialOf(tf, now, session);
   const fresh = await broker.bars(group, tf, start, Math.max(start + 1, now));
   const result = {};
   for (const symbol of group) {
@@ -100,11 +107,45 @@ export async function loadBars(broker, symbols, tf, now, session, cache) {
   return result;
 }
 
+/** Weekly bars from the cached daily ones: only weeks before this one (a week is complete once it is over). */
+function weekly(daily, session) {
+  const thisWeek = mondayOf(nyMidnight(session.date)), out = {};
+  for (const [symbol, rows] of Object.entries(daily)) {
+    const built = aggregate(objects(rows), '1w').filter((b) => mondayOf(b.t) < thisWeek);
+    out[symbol] = built.slice(-KEEP['1w']).map((b) => [b.t, b.o, b.h, b.l, b.c, b.v]);
+  }
+  return out;
+}
+
+/** A built intraday timeframe (2m, 30m, 2h, 4h): its own cache holds CLOSED buckets only; each read fetches the base
+ *  bars from the end of the newest closed bucket (the forming one is rebuilt whole), at most once per base bar. */
+async function loadBuilt(broker, group, tf, now, session, cache) {
+  const base = BASE_OF[tf], w = BAR_MINUTES[tf] * MIN, key = cacheKey('bars/' + tf + '/' + encodeURIComponent(group.join(',')));
+  const cached = await read(cache, key);
+  const interval = BAR_MINUTES[base] * MIN, end = Math.floor((now - 10000) / interval) * interval;
+  if (cached?.end === end) return cached.bars;
+  const start = cached?.next ?? initialOf(tf, now, session);
+  const fresh = await broker.bars(group, base, start, Math.max(start + 1, now));
+  const result = {};
+  let next = Infinity;
+  for (const symbol of group) {
+    const byTime = new Map((cached?.bars?.[symbol] || []).map((b) => [b[0], b]));
+    const baseBars = (fresh[symbol] || []).filter((b) => nyClock(b[0]).minutes >= START);
+    for (const b of aggregate(objects(baseBars), tf)) if (validBar(b.t, tf, now, session)) byTime.set(b.t, [b.t, b.o, b.h, b.l, b.c, b.v]);
+    result[symbol] = [...byTime.values()].sort((a, b) => a[0] - b[0]).slice(-KEEP[tf]);
+    const last = result[symbol][result[symbol].length - 1];
+    if (last) next = Math.min(next, last[0] + w);
+  }
+  await put(cache, key, { end, next: Number.isFinite(next) ? Math.max(next, start) : start, bars: result }, 3 * 24 * 3600);
+  return result;
+}
+
 export const objects = (bars) => (bars || []).map(([t, o, h, l, c, v]) => ({ t, o, h, l, c, v }));
 
 export function isFresh(bar, tf, now, session) {
   if (!bar) return false;
   const date = nyClock(bar.t).date;
+  if (tf === '1w') return mondayOf(bar.t) < mondayOf(nyMidnight(session.date)) && mondayOf(bar.t) >= mondayOf(nyMidnight(session.date) - 7 * DAY);
   if (tf === '1d') {
     let yesterday = nyMidnight(session.date) - MIN;
     while (!tradingOn(nyClock(yesterday).date)) yesterday -= DAY;
