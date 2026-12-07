@@ -2518,6 +2518,10 @@ export default {
       if (path === '/pubsub/push') return await handlePubSub(request, env, origin);
       if (path.startsWith('/lock/')) return await handleLock(path, request, env, origin);
       if (path === '/cron') {
+        // Manual runs only, for checking by hand: the real schedule is the
+        // scheduled() handler below. A run spends Gmail, Gemini and KV quota,
+        // so it needs an unlocked session's ?token= (security pass 2026-12-07).
+        if (!(await tokenValid(env, url.searchParams.get('token')))) return json({ ok: false, error: 'locked' }, origin, 401);
         const force = url.searchParams.get('force') === '1';
         // Forced runs are awaited so the caller sees what actually happened;
         // the scheduled path stays fire-and-forget so the cron tick returns fast.
