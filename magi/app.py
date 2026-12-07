@@ -311,10 +311,16 @@ async def _require_token(request: Request, call_next):
                 return JSONResponse({"detail": "not from a coding agent's process"},
                                     status_code=403)
     token = _required_token()
-    if token and _arrived_over_the_tunnel(request):
+    if _arrived_over_the_tunnel(request):
         # CORS preflight carries no custom headers by design -- rejecting it
         # would break every cross-origin call before the real request is sent.
         if request.method != "OPTIONS" and request.url.path.startswith("/api/"):
+            # Fail CLOSED (security pass 2026-12-07): a tunnel with no token set
+            # used to leave the whole API -- live accounts, coding agents with a
+            # shell -- open to anyone holding the URL. Local use is unaffected.
+            if not token:
+                return JSONResponse({"detail": "the tunnel is closed until MAGI_API_TOKEN is set"},
+                                    status_code=503)
             sent = request.headers.get("X-MAGI-Token") or request.query_params.get("token", "")
             # compare_digest avoids leaking the token's length/prefix through
             # response timing.
