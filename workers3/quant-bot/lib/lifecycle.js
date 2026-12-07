@@ -20,7 +20,8 @@
 // limits as if live) when its own shadow record earns it (shadowVerdict) → active, or stopped. The Scanner lanes (lib/scanner.js, spec source 'scanner') trade on paper without a slot; a
 // stopped (killed or retired) strategy is "inactive" and Tony can reactivate it for a fresh trial (trial_from).
 import { nyClock, nyMidnight } from '../core/clock.js';
-import { styleOf } from '../core/scalp.js';
+import { styleOf, costXOf } from '../core/scalp.js';
+import { readiness } from '../core/readiness.js';
 import { isTradingDay, nyseHalfDays } from '../core/holidays.js';
 import { BOT_MAX_SYMBOLS, checkStrategy, describe, rulesOf } from '../core/strategy.js';
 import { json, regate } from './lab.js';
@@ -497,6 +498,39 @@ export function shadowView(spec, total, life, limits, critic = null) {
 }
 
 /** Every strategy's life, the per-setup conviction table and the last review. */
+/** Batch 5 D8: the paper detail live readiness reads, for every strategy holding a slot, in ONE query (the tab reads
+ *  /lifecycle when it opens, not on its 30-second tick): each closed trial trade's R against its opening stop, the
+ *  opening fill's adverse slippage against the signal price, and whether a trailed stop moved. → Map id:version → detail. */
+export async function paperDetail(db, rows) {
+  const out = new Map();
+  if (!rows.length) return out;
+  const ids = [...new Set(rows.map((r) => r.id))].slice(0, 40);
+  const { results } = await db.prepare(
+    'SELECT o.client_id, o.strategy, o.version, o.side, o.entry_price, o.stop, o.stop0, o.requested, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id ' +
+    `WHERE o.status = 'closed' AND o.strategy IN (${ids.map(() => '?').join(',')}) ORDER BY f.ts`).bind(...ids).all();
+  const from = new Map(rows.map((r) => [r.id + ':' + r.version, Number(r.trial_from) || 0])), by = new Map();
+  for (const r of results) {
+    const key = r.strategy + ':' + r.version;
+    if (!from.has(key) || r.requested < from.get(key)) continue;
+    const t = by.get(r.client_id) || { key, side: r.side, entry: r.entry_price, stop0: r.stop0 ?? r.stop, moved: r.stop0 != null && r.stop !== r.stop0, opened: 0, cash: 0, openCost: 0 };
+    const opens = (r.side === 'long') === (r.fside === 'buy');
+    if (opens) { t.opened += r.qty; t.openCost += r.qty * r.price; }
+    t.cash += (r.fside === 'sell' ? 1 : -1) * r.qty * r.price;
+    by.set(r.client_id, t);
+  }
+  for (const t of by.values()) {
+    if (!(t.opened > 0)) continue;
+    const d = out.get(t.key) || { rs: [], slipSum: 0, fills: 0, moved: 0, trades: 0 };
+    const risk = Math.abs(t.entry - t.stop0) * t.opened, avgIn = t.openCost / t.opened;
+    if (risk > 0) d.rs.push(t.cash / risk);
+    d.slipSum += (t.side === 'long' ? avgIn - t.entry : t.entry - avgIn); d.fills++;
+    if (t.moved) d.moved++;
+    d.trades++;
+    out.set(t.key, d);
+  }
+  return out;
+}
+
 export async function getLifecycle({ DB }) {
   const { results } = await DB.prepare(
     "SELECT s.id, s.version, s.name, s.stage, s.spec, s.report, s.updated, " + CRITIC_COLS + ", l.since, l.trial_from, l.shadow_day, l.shadow_fails, l.paper_days, l.trades, l.wins, l.gross_win, l.gross_loss, " +
@@ -511,6 +545,8 @@ export async function getLifecycle({ DB }) {
     if (!newest.has(r.id) || r.version > newest.get(r.id).version) newest.set(r.id, r);
   }
   const { settings } = await readSettings(DB), totals = await shadowTotals(DB), life = lifeSettings(settings.lifecycle), limits = settings.limits;
+  const onPaper = [...pick.values()].filter((r) => HOLDS_SLOT.includes(r.stage));
+  const detail = await paperDetail(DB, onPaper);
   const strategies = [...pick.values()].slice(0, 300).map((r) => {
     const nx = newest.get(r.id);
     const spec = followWatchlist(JSON.parse(r.spec), wl && wl.symbols), report = r.report ? JSON.parse(r.report) : null, n = r.trades || 0;
@@ -523,6 +559,7 @@ export async function getLifecycle({ DB }) {
       thesis: spec.thesis || null, describe: isLane(spec) ? spec.thesis || null : safeDescribe(spec), canReactivate: INACTIVE.includes(r.stage) && !!reactivateTo(spec) && !results.some((x) => x.id === r.id && x.version > r.version && !INACTIVE.includes(x.stage)),
       setups: [...new Set(rulesOf(spec).map((x) => x.setup).filter(Boolean))],
       shadow: r.stage === 'shadow' ? shadowView(spec, totals.get(r.id + ':' + r.version), life, limits, criticOf(r)) : null, critic: criticOf(r),
+      readiness: HOLDS_SLOT.includes(r.stage) && !isLane(spec) ? readinessOf(r, spec, detail.get(r.id + ':' + r.version), totals.get(r.id + ':' + r.version), life) : null,
       next: nx.version > r.version ? { version: nx.version, stage: nx.stage } : null };
   });
   const by = new Map();
