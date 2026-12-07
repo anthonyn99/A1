@@ -25,6 +25,7 @@ import { nyClock, nyMidnight, CLOSE, HALF_CLOSE } from './clock.js';
 import { isTradingDay, addDays, nyseHalfDays } from './holidays.js';
 import { toWeekly, mondayOf } from './weekly.js';
 import { calStats } from './live-learn.js';
+import { levelsOf } from './learned-levels.js';
 export { calStats };   // lives in live-learn.js since 2026-12-01 (the live record is blended in there)
 import { GO_SCORE, EV_GO, T1_GO, T1_NOGO, T2_ROOM, MOMENTUM_TURN, TAPE_DAYS, momentumOf, tapeOf, hostileOf, verdictOf, evOf, tapeVerdict, NOGO_SCORE, N_GO, SCORE_GO, HOSTILE, SHRINK_K, EV_VETO_N, MOM_GO, NOGO_TAPE, EV_VETO } from './verdict.js';
 export * from './verdict.js';   // the verdict rules and the short-term tape (split out 2026-12-03)
@@ -109,8 +110,10 @@ export function expiryOf(cand) {
  *  invalidation ∓ 0.25 ATR, 0.6 to 2.2 ATR from the zone's middle. T1: the
  *  nearest opposing Medium or Strong level when it is nearer than 1 R, else
  *  1.5 R; T2: the next level beyond T1, else 3 R. Levels nearer than HURDLE_R are
- *  skipped as targets; the nearest of them is `hurdle` (its price), else null. */
-export function planOf(cand, levels, a, vwapNow = null) {
+ *  skipped as targets; the nearest of them is `hurdle` (its price), else null.
+ *  `learned` (D8b, core/learned-levels.js): the setup's stop and T1 distances x stopX and t1X (each 0.6 to 1), applied
+ *  after the rule above, so a learned level only ever tightens what the rule found. */
+export function planOf(cand, levels, a, vwapNow = null, learned = null) {
   const long = cand.dir === 'long', sgn = long ? 1 : -1, t = cand.trigger;
   let lo = long ? t - ZONE_BELOW * a : t - ZONE_ABOVE * a, hi = long ? t + ZONE_ABOVE * a : t + ZONE_BELOW * a;
   for (const x of [vwapNow, cand.structure && cand.structure.ref]) {
@@ -136,6 +139,10 @@ export function planOf(cand, levels, a, vwapNow = null) {
   if (ahead.length && ahead[0].d < risk) { t1 = ahead[0].p; next = ahead[1]; }
   else { t1 = entry + sgn * T1_NONE_R * risk; next = ahead.find((x) => x.d > T1_NONE_R * risk); }
   const t2 = next ? next.p : entry + sgn * T2_NONE_R * risk;
+  if (learned) {
+    const risk2 = risk * learned.stopX, t1b = entry + (t1 - entry) * learned.t1X;
+    return { zone: [lo, hi], entry, stop: entry - sgn * risk2, risk: risk2, targets: [t1b, t2], rr: [(t1b - entry) * sgn / risk2, (t2 - entry) * sgn / risk2], hurdle };
+  }
   return { zone: [lo, hi], entry, stop, risk, targets: [t1, t2], rr: [(t1 - entry) * sgn / risk, (t2 - entry) * sgn / risk], hurdle };
 }
 
@@ -313,7 +320,8 @@ export function evaluate(cand, ctx, stats = null) {
   if (day) { const p = prepDay(ctx.main), k = p.at[ctx.i]; a = p.atr[k]; vwapNow = p.vwap[k]; }
   else a = series(ctx.main).atr[ctx.i];
   if (!a) return null;
-  const plan = planOf(cand, ctx.levels, a, vwapNow), expires = expiryOf(cand);
+  const learned = levelsOf(ctx.calibration, cand.setup);
+  const plan = planOf(cand, ctx.levels, a, vwapNow, learned), expires = expiryOf(cand);
   const tape = tapeOf(cand, ctx);
   const { factors, detail } = factorsOf(cand, ctx, plan, expires, tape);
   const cal = ctx.calibration || null, regimeScore = ctx.regime ? ctx.regime.score : null;
@@ -329,6 +337,7 @@ export function evaluate(cand, ctx, stats = null) {
     const pct = (x) => (x >= 0 ? '+' : '') + (x * 100).toFixed(1) + '%', sgn = cand.dir === 'long' ? 1 : -1;
     notes.push(`last ${TAPE_DAYS} sessions: SPY ${pct(tape.spy3)}${tape.own3 != null ? `, ${String(ctx.symbol).toUpperCase()} ${pct(tape.own3)}` : ''} (${tape.spy3 * sgn > 0 ? 'the tape is with it' : tape.spy3 * sgn < 0 ? 'the tape is against it' : 'a flat tape'})`);
   }
+  if (learned) notes.push('levels learned from its own record: ' + [learned.stopX < 1 ? `stop ${Math.round((1 - learned.stopX) * 100)}% tighter` : null, learned.t1X < 1 ? `first target ${Math.round((1 - learned.t1X) * 100)}% nearer` : null].filter(Boolean).join(', '));
   if (plan.hurdle != null) notes.unshift(`needs a close ${cand.dir === 'long' ? 'above' : 'below'} ${plan.hurdle.toFixed(2)} first (a level under ${HURDLE_R} R away)`);
   return {
     id: signalId(ctx.symbol, cand.setup, cand.at), symbol: String(ctx.symbol).toUpperCase(),
@@ -338,7 +347,7 @@ export function evaluate(cand, ctx, stats = null) {
     score: Math.round(score * 10) / 10, factors: Object.fromEntries(FACTORS.map((k) => [k, r2(factors[k])])),
     verdict: v.verdict, ev: r2(v.ev), p: r2(v.p), n: v.n, backtested: v.backtested,
     edge: st && v.backtested ? { avgWinR: r2(st.avgWinR), avgLossR: r2(st.avgLossR), significant: st.significant !== false } : null,
-    why: whyOf(factors, detail, cand.dir), notes, hurdle: r4(plan.hurdle),
+    why: whyOf(factors, detail, cand.dir), notes, hurdle: r4(plan.hurdle), ...(learned ? { learned } : {}),
     tape: tape.spy3 == null ? null : { spy3: r4(tape.spy3), own3: r4(tape.own3) },
     regime: ctx.regime ? ctx.regime.label || null : null, regimeScore: ctx.regime && Number.isFinite(ctx.regime.score) ? r2(ctx.regime.score) : null,
     created: ctx.now == null ? null : ctx.now, status: 'open',

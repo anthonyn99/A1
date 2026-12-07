@@ -7,6 +7,8 @@
 //           target2 | stopped | expired
 //   done    true once nothing can change any more
 //   mfe/mae the best and worst excursion after the entry, in R (positive numbers)
+//   mfe0    (stopped only, D8b) the best excursion BEFORE the stop bar: what core/learned-levels.js reads to tell whether a
+//           nearer target would have been reached first (a bar spanning both counts as stopped, as here)
 //   r       the result in R: −1 stopped, T1's R:R at target1, T2's at target2,
 //           where price stood at expiry when it expired after an entry; null
 //           when it was never entered.
@@ -48,16 +50,17 @@ export function grade(sig, bars, now = Infinity) {
       out.bars = 1;
       out.mfe = Math.max(0, (long ? hi - entry : entry - lo) / R);
       out.mae = Math.max(0, (long ? entry - lo : hi - entry) / R);
-      if (long ? lo <= stop : hi >= stop) return finish('stopped', b.t, -1);
+      if (long ? lo <= stop : hi >= stop) { out.mfe0 = 0; return finish('stopped', b.t, -1); }
       lastClose = b.c;
       continue;
     }
     out.bars++;
+    const pre = out.mfe;
     out.mfe = Math.max(out.mfe, (long ? hi - entry : entry - lo) / R);
     out.mae = Math.max(out.mae, (long ? entry - lo : hi - entry) / R);
     lastClose = b.c;
     if (!hit1) {
-      if (long ? lo <= stop : hi >= stop) return finish('stopped', b.t, -1);
+      if (long ? lo <= stop : hi >= stop) { out.mfe0 = r2(pre); return finish('stopped', b.t, -1); }
       if (long ? hi >= t1 : lo <= t1) {
         hit1 = true; out.status = 'target1';
         if (long ? hi >= t2 : lo <= t2) return finish('target2', b.t, (t2 - entry) * sgn / R);
