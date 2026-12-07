@@ -1,0 +1,189 @@
+// The Desk (Batch 5 D3, A1-Priv docs/TradeHub/quant-desk.md; migration 0015): Neo Cortex as a team of ten agents, each
+// with one job, all reporting to one board and sharing one brain.
+//   POST /desk/batch { agents?: [{ id, status, msg? }], tasks?: [{ id, agent, kind, subject, source?, status, result?, link? }],
+//                      brain?: [{ kind, hash, title, family?, body?, metrics?, source? }] }   one call per job run
+//   GET  /desk                         the agents (with done today / open), the last 150 tasks, the funnel, brain counts
+//   GET  /brain?kind=&q=&limit=        the brain, newest first (the Funnel's searchable graveyard; Scout's digest)
+//   POST /desk/idea { text, author? }  Tony's idea for Scout: its own research request (kind 'idea'), and a board task
+// Writes skip what did not change (an agent row whose status and message are the same is not rewritten; rulebook 22).
+// GET /desk is held 30 s per isolate and answers 304 to a matching If-None-Match, so an open tab costs almost nothing.
+import { json } from './lab.js';
+import { nyClock, nyMidnight } from '../core/clock.js';
+
+export const AGENTS = [
+  { id: 'scout', name: 'Scout', letter: 'S', group: 'research', role: 'Finds and invents strategies: its own ideas, yours, your Content, the library' },
+  { id: 'researcher', name: 'Researcher', letter: 'R', group: 'research', role: 'Scours the internet through Orca for any trading data' },
+  { id: 'quant', name: 'Quant', letter: 'Q', group: 'build', role: 'Turns an idea into a strategy and backtests it' },
+  { id: 'critic', name: 'Critic', letter: 'C', group: 'build', role: 'Tries to kill every strategy that passes the Gate' },
+  { id: 'regime', name: 'Regime', letter: 'M', group: 'build', role: 'Reads the market every morning and tags the day' },
+  { id: 'shadow', name: 'Shadow', letter: 'W', group: 'forward', role: 'Forward-tests everything, without limits' },
+  { id: 'guardian', name: 'Guardian', letter: 'G', group: 'execution', role: 'Guards the money: risk book, budget, kill switch' },
+  { id: 'trader', name: 'Trader', letter: 'T', group: 'execution', role: 'Places, manages and trails the orders' },
+  { id: 'librarian', name: 'Librarian', letter: 'L', group: 'memory', role: 'Keeps the brain: lessons and the graveyard' },
+  { id: 'reporter', name: 'Reporter', letter: 'P', group: 'memory', role: 'Writes the brief and sends the alerts' },
+];
+export const GROUPS = [['research', 'Research'], ['build', 'Build and test'], ['forward', 'Forward test'], ['execution', 'Execution'], ['memory', 'Memory and report']];
+const AGENT_IDS = new Set(AGENTS.map((a) => a.id));
+export const AGENT_STATUS = ['idle', 'running', 'ok', 'waiting', 'failed', 'off'];
+export const TASK_STATUS = ['queued', 'running', 'done', 'failed', 'blocked'];
+export const TASK_KINDS = ['idea', 'backtest', 'critic', 'shadow', 'order', 'sweep', 'question', 'brief', 'study', 'retest', 'scan', 'review', 'regime', 'lesson', 'alert'];
+export const SOURCES = ['self', 'tony', 'content', 'library', 'web', 'worker'];
+export const BRAIN_KINDS = ['lesson', 'graveyard', 'regime', 'fact'];
+const TASK_ID = /^[\w:.\-]{1,96}$/, HASH = /^[\w:.\-]{4,96}$/;
+const MAX = { agents: AGENTS.length, tasks: 60, brain: 60 };
+export const KEEP_TASK_MS = 60 * 86_400_000, DESK_TTL_MS = 30_000, TASKS_SHOWN = 150;
+
+const bad = (message, status = 400) => json({ ok: false, error: message }, status);
+const text = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
+const parse = (s) => { try { return s == null ? null : JSON.parse(s); } catch { return null; } };
+
+let held = null;   // { at, etag, body }: this isolate's last GET /desk
+export const dropDeskCache = () => { held = null; };
+
+/** Every reason a batch is refused, in words, or null. */
+export function checkBatch(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return 'a batch is an object';
+  for (const k of ['agents', 'tasks', 'brain']) {
+    if (b[k] != null && !Array.isArray(b[k])) return `${k} is a list`;
+    if ((b[k] || []).length > MAX[k]) return `at most ${MAX[k]} ${k} in one batch`;
+  }
+  for (const a of b.agents || []) {
+    if (!a || !AGENT_IDS.has(a.id)) return `an agent is one of ${[...AGENT_IDS].join(', ')}`;
+    if (!AGENT_STATUS.includes(a.status)) return `an agent's status is ${AGENT_STATUS.join(', ')}`;
+  }
+  for (const t of b.tasks || []) {
+    if (!t || !TASK_ID.test(String(t.id || ''))) return 'a task needs an id (letters, digits, : . - _; up to 96)';
+    if (!AGENT_IDS.has(t.agent)) return `task ${t.id}: the agent is one of ${[...AGENT_IDS].join(', ')}`;
+    if (!TASK_KINDS.includes(t.kind)) return `task ${t.id}: the kind is ${TASK_KINDS.join(', ')}`;
+    if (!TASK_STATUS.includes(t.status)) return `task ${t.id}: the status is ${TASK_STATUS.join(', ')}`;
+    if (!text(t.subject, 200)) return `task ${t.id}: a subject is needed`;
+    if (t.source != null && !SOURCES.includes(t.source)) return `task ${t.id}: the source is ${SOURCES.join(', ')}`;
+  }
+  for (const x of b.brain || []) {
+    if (!x || !BRAIN_KINDS.includes(x.kind)) return `a brain entry's kind is ${BRAIN_KINDS.join(', ')}`;
+    if (!HASH.test(String(x.hash || ''))) return 'a brain entry needs a hash (4 to 96 letters, digits, : . - _)';
+    if (!text(x.title, 200)) return 'a brain entry needs a title';
+  }
+  return null;
+}
+
+/** One job run's report: agents, tasks and brain entries in one D1 batch. Nothing to write → no write. */
+export async function postBatch(env, b, now = Date.now()) {
+  const why = checkBatch(b);
+  if (why) return bad(why);
+  const db = env.DB, st = [];
+  for (const a of b.agents || []) {
+    // Only a changed status or message is written (a job that reports "ok, nothing new" again costs no row).
+    st.push(db.prepare('INSERT INTO desk_agents (id, status, last_run, last_msg, updated) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET ' +
+      'status = excluded.status, last_run = excluded.last_run, last_msg = excluded.last_msg, updated = excluded.updated ' +
+      'WHERE desk_agents.status IS NOT excluded.status OR desk_agents.last_msg IS NOT excluded.last_msg OR excluded.last_run - desk_agents.last_run > 1800000')
+      .bind(a.id, a.status, now, text(a.msg, 300), now));
+  }
+  for (const t of b.tasks || []) {
+    const fin = t.status === 'done' || t.status === 'failed' ? now : null;
+    st.push(db.prepare('INSERT INTO desk_tasks (id, agent, kind, subject, source, status, created, finished, result, link) VALUES (?,?,?,?,?,?,?,?,?,?) ' +
+      'ON CONFLICT(id) DO UPDATE SET status = excluded.status, subject = excluded.subject, finished = COALESCE(desk_tasks.finished, excluded.finished), ' +
+      'result = COALESCE(excluded.result, desk_tasks.result), link = COALESCE(excluded.link, desk_tasks.link) ' +
+      'WHERE desk_tasks.status IS NOT excluded.status OR desk_tasks.result IS NOT COALESCE(excluded.result, desk_tasks.result)')
+      .bind(t.id, t.agent, t.kind, text(t.subject, 200), t.source || null, t.status, now, fin, text(t.result, 600), text(t.link, 300)));
+  }
+  for (const x of b.brain || []) {
+    // A repeat (the same kind and hash) bumps the count and takes the newest words and numbers.
+    st.push(db.prepare('INSERT INTO brain (id, kind, family, hash, title, body, metrics, source, count, first_at, at) VALUES (?,?,?,?,?,?,?,?,1,?,?) ' +
+      'ON CONFLICT(id) DO UPDATE SET count = brain.count + 1, title = excluded.title, body = COALESCE(excluded.body, brain.body), ' +
+      'metrics = COALESCE(excluded.metrics, brain.metrics), source = COALESCE(excluded.source, brain.source), family = COALESCE(excluded.family, brain.family), at = excluded.at')
+      .bind(`${x.kind}:${x.hash}`, x.kind, text(x.family, 40), x.hash, text(x.title, 200), text(x.body, 2000),
+        x.metrics && typeof x.metrics === 'object' ? JSON.stringify(x.metrics).slice(0, 2000) : null, text(x.source, 40), now, now));
+  }
+  if (!st.length) return json({ ok: true, wrote: 0 });
+  if ((b.tasks || []).length) st.push(db.prepare('DELETE FROM desk_tasks WHERE created < ?').bind(now - KEEP_TASK_MS));
+  await db.batch(st);
+  held = null;
+  return json({ ok: true, wrote: st.length });
+}
+
+/** The research funnel: tested (backtests run), passed (stored strategies, i.e. Gate passes), flagged (by the Critic),
+ *  shadow, paper, active, dead (killed, retired, graveyard), each with today's change (New York date). */
+export async function funnel(db, now = Date.now()) {
+  const day = nyClock(now).date, start = nyMidnight(day);
+  const [tested, stages, dead, flagged] = await Promise.all([
+    db.prepare('SELECT COALESCE(SUM(trials), 0) AS n, COALESCE(SUM(CASE WHEN day = ? THEN trials ELSE 0 END), 0) AS today FROM lab_runs').bind(day).first(),
+    db.prepare('SELECT stage, COUNT(*) AS n, SUM(CASE WHEN updated >= ? THEN 1 ELSE 0 END) AS moved, SUM(CASE WHEN created >= ? THEN 1 ELSE 0 END) AS made FROM strategies GROUP BY stage').bind(start, start).all(),
+    db.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN at >= ? THEN 1 ELSE 0 END) AS today FROM brain WHERE kind = 'graveyard'").bind(start).first(),
+    db.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN updated >= ? THEN 1 ELSE 0 END) AS today FROM strategies WHERE gate LIKE '%\"critic\":{\"pass\":false%'").bind(start).first(),
+  ]);
+  const by = Object.fromEntries((stages.results || []).map((r) => [r.stage, r]));
+  const n = (s, k = 'n') => Number((by[s] || {})[k] || 0);
+  const passed = (stages.results || []).reduce((a, r) => a + Number(r.n || 0), 0), passedToday = (stages.results || []).reduce((a, r) => a + Number(r.made || 0), 0);
+  return {
+    day,
+    stages: [
+      { id: 'tested', label: 'Tested', n: Number(tested.n), today: Number(tested.today) },
+      { id: 'passed', label: 'Passed the Gate', n: passed, today: passedToday },
+      { id: 'flagged', label: 'Flagged by Critic', n: Number(flagged.n || 0), today: Number(flagged.today || 0) },
+      { id: 'shadow', label: 'In shadow', n: n('shadow') + n('gated'), today: n('shadow', 'moved') + n('gated', 'moved') },
+      { id: 'paper', label: 'On paper', n: n('paper'), today: n('paper', 'moved') },
+      { id: 'active', label: 'Active', n: n('active'), today: n('active', 'moved') },
+      { id: 'dead', label: 'Dead', n: n('killed') + n('retired') + Number(dead.n || 0), today: n('killed', 'moved') + n('retired', 'moved') + Number(dead.today || 0) },
+    ],
+  };
+}
+
+async function etagOf(s) {
+  const b = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s));
+  return '"' + [...new Uint8Array(b)].slice(0, 10).map((x) => x.toString(16).padStart(2, '0')).join('') + '"';
+}
+
+export async function getDesk(req, env, now = Date.now()) {
+  if (!held || now - held.at > DESK_TTL_MS) {
+    const db = env.DB, start = nyMidnight(nyClock(now).date);
+    const [agents, tasks, counts, brain, fun] = await Promise.all([
+      db.prepare('SELECT id, status, last_run, last_msg FROM desk_agents').all(),
+      db.prepare('SELECT id, agent, kind, subject, source, status, created, finished, result, link FROM desk_tasks ORDER BY created DESC LIMIT ?').bind(TASKS_SHOWN).all(),
+      db.prepare("SELECT agent, SUM(CASE WHEN status = 'done' AND finished >= ? THEN 1 ELSE 0 END) AS done, SUM(CASE WHEN status IN ('queued','running') THEN 1 ELSE 0 END) AS open FROM desk_tasks WHERE created >= ? OR status IN ('queued','running') GROUP BY agent").bind(start, start - 7 * 86_400_000).all(),
+      db.prepare('SELECT kind, COUNT(*) AS n, MAX(at) AS last FROM brain GROUP BY kind').all(),
+      funnel(db, now),
+    ]);
+    const row = new Map((agents.results || []).map((r) => [r.id, r])), cnt = new Map((counts.results || []).map((r) => [r.agent, r]));
+    const body = JSON.stringify({
+      ok: true, at: now, groups: GROUPS.map(([id, label]) => ({ id, label })),
+      agents: AGENTS.map((a) => {
+        const r = row.get(a.id) || {}, c = cnt.get(a.id) || {};
+        return { ...a, status: r.status || 'idle', lastRun: r.last_run || null, lastMsg: r.last_msg || null, done: Number(c.done || 0), open: Number(c.open || 0) };
+      }),
+      tasks: (tasks.results || []).map((t) => ({ ...t })),
+      funnel: fun,
+      brain: Object.fromEntries((brain.results || []).map((r) => [r.kind, { n: Number(r.n), last: r.last }])),
+    });
+    held = { at: now, body, etag: await etagOf(body) };
+  }
+  const hdr = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', etag: held.etag };
+  if (req && req.headers && req.headers.get('if-none-match') === held.etag) return new Response(null, { status: 304, headers: hdr });
+  return new Response(held.body, { status: 200, headers: hdr });
+}
+
+/** The brain, newest first: ?kind=graveyard&q=breakout&limit=50 (the Funnel's searchable graveyard, Scout's digest). */
+export async function getBrain(env, url) {
+  const kind = url.searchParams.get('kind'), q = text(url.searchParams.get('q'), 60), limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100));
+  if (kind != null && !BRAIN_KINDS.includes(kind)) return bad(`kind is ${BRAIN_KINDS.join(', ')}`);
+  const where = [], args = [];
+  if (kind) { where.push('kind = ?'); args.push(kind); }
+  if (q) { where.push('(title LIKE ? OR body LIKE ? OR family LIKE ?)'); const like = `%${q.replace(/[%_]/g, '')}%`; args.push(like, like, like); }
+  const { results } = await env.DB.prepare(`SELECT * FROM brain ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY at DESC LIMIT ?`).bind(...args, limit).all();
+  return json({ ok: true, items: (results || []).map((r) => ({ id: r.id, kind: r.kind, family: r.family, hash: r.hash, title: r.title, body: r.body, metrics: parse(r.metrics), source: r.source, count: r.count, firstAt: r.first_at, at: r.at })) });
+}
+
+/** Tony's idea for Scout (the Desk's "Give Scout an idea" box, or Claude's tools/strat/idea.mjs): a research request of
+ *  kind 'idea' (Scout takes open requests first) and a queued board task tagged tony. */
+export async function postIdea(env, b, now = Date.now()) {
+  const idea = text(b && b.text, 500);
+  if (!idea || idea.length < 8) return bad('an idea is 8 to 500 characters');
+  const dup = await env.DB.prepare("SELECT id FROM research_requests WHERE kind = 'idea' AND claimed_at IS NULL AND note = ?").bind(idea).first();
+  if (dup) return json({ ok: true, id: dup.id, already: true });
+  const r = await env.DB.prepare("INSERT INTO research_requests (at, note, kind) VALUES (?, ?, 'idea')").bind(now, idea).run();
+  const id = Number(r.meta && (r.meta.last_row_id ?? r.meta.lastInsertRowid));
+  await env.DB.prepare("INSERT INTO desk_tasks (id, agent, kind, subject, source, status, created) VALUES (?, 'scout', 'idea', ?, 'tony', 'queued', ?) ON CONFLICT(id) DO NOTHING")
+    .bind('idea:' + id, idea.slice(0, 200), now).run();
+  held = null;
+  return json({ ok: true, id });
+}
