@@ -1639,7 +1639,9 @@ function linkThumbHtml(it){
   return '<img class="lk-thumb" src="'+esc(lk.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">';
 }
 function linkChipHtml(it){
-  var lk=it.link; if(!lk || !lk.url) return '';
+  // Only web links become a live chip: a javascript: URL from a paste or the AI
+  // parser must never run on click (security pass 2026-12-07).
+  var lk=it.link; if(!lk || !lk.url || !/^https?:\/\//i.test(String(lk.url).trim())) return '';
   var ext='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
   return '<a class="lk-chip" href="'+esc(lk.url)+'" target="_blank" rel="noopener noreferrer" title="'+esc(lk.title||lk.url)+'" onclick="event.stopPropagation()">'+ext+'<span>'+esc(lk.site||linkHost(lk.url)||'Link')+'</span></a>'
     +(lk.price?'<span class="lk-price">'+esc(lk.price)+'</span>':'');
