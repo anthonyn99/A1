@@ -346,9 +346,16 @@ export async function seenFires(env, req, now = Date.now()) {
 export async function getConfig(env) {
   try { return json({ ok: true, config: await readCfg(env) }); } catch (e) { if (noTable(e)) return json({ ok: true, config: configOf({}) }); throw e; }
 }
-/** PUT /alerts/config { config }: stored checked, over the defaults. One write. */
+/** PUT /alerts/config { patch } merges just the changed fields in D1. { config } replaces the settings. */
 export async function putConfig(env, req) {
   const b = await bodyOf(req, 12_000);
+  if (b && b.patch && typeof b.patch === 'object' && !Array.isArray(b.patch)) {
+    const patch = Object.fromEntries(Object.entries(b.patch).filter(([k]) => Object.hasOwn(DEFAULT_CFG, k)));
+    const row = await env.DB.prepare(`INSERT INTO meta (k, v, at) VALUES ('alert_cfg', json_patch(?, ?), ?)
+      ON CONFLICT (k) DO UPDATE SET v = json_patch(meta.v, ?), at = excluded.at RETURNING v`)
+      .bind(JSON.stringify(DEFAULT_CFG), JSON.stringify(patch), Date.now(), JSON.stringify(patch)).first();
+    return json({ ok: true, config: configOf(parse(row.v, {})) });
+  }
   if (!b || typeof b.config !== 'object' || !b.config || Array.isArray(b.config)) throw fail(400, 'config is needed');
   const c = configOf(b.config);
   await putMeta(env, 'alert_cfg', JSON.stringify(c), Date.now()).run();
@@ -400,6 +407,35 @@ export async function testPush(env, now = Date.now()) {
   return json({ ok: r.ok, sent: r.sent || 0, failed: r.failed || 0, devices: r.devices || [], ...(r.ms ? { ms: r.ms } : {}), ...(r.error ? { error: r.error } : {}) });
 }
 export const pageUrl = (route) => PAGE_URL + '#alert=' + route;
+
+function deliveryHold(cfg, item, rule, now) {
+  if (!rule.enabled || cfg.kinds[item.kind] === false) return 'alerts switched off';
+  if (item.kind === 'cortex') {
+    // Existing failed sends have only the trigger key and link. New items also carry their original subtype.
+    const key = item.key.split(':')[1];
+    const route = (item.url || '').split('#alert=cortex:')[1]?.split(':')[0];
+    const type = item.type || ({ run: 'research', brief: 'brief', sum: 'trades' }[key]) ||
+      ({ today: 'trades', strategies: 'changes', status: 'guards', lab: 'research', brief: 'brief' }[route]);
+    if (cfg.cortex[type] === false) return 'alerts switched off';
+  }
+  if (item.kind === 'order') {
+    const broker = item.key.split(':')[0];
+    const event = /:(filled|partial|canceled|rejected)(?::[^:]*)?$/.exec(item.key)?.[1];
+    if (cfg.trading[broker] === false || cfg.trading[event] === false) return 'alerts switched off';
+  }
+  if (isMuted(cfg, item.symbol, now)) return 'muted';
+  if (rule.quiet) return 'quiet rule';
+  if (isQuiet(cfg, now)) return 'quiet hours';
+  if (cfg.marketOnly[item.kind] && !inSession(now)) return 'outside market hours';
+  return null;
+}
+
+// A broker read, quote fetch or earlier send may have started before the latest settings edit.
+async function deliverySettings(env, id) {
+  const row = await env.DB.prepare(`SELECT (SELECT v FROM meta WHERE k = 'alert_cfg') AS config,
+    (SELECT json_object('active', active, 'quiet', quiet, 'at', at) FROM alerts WHERE id = ?) AS rule`).bind(id).first();
+  return { cfg: configOf(parse(row.config, {})), rule: parse(row.rule, null) };
+}
 
 /** B10: one example of every kind, in the words the real alert uses, marked "[Test]". */
 export const TEST_KINDS = [
@@ -461,11 +497,13 @@ export async function fire(env, items, cfg, now, { send = push } = {}) {
     const priced = it.kind === 'price';
     if (priced && seenRule.has(r.id)) continue;
     if (priced && r.firedAt && r.cooldownMin > 0 && now - r.firedAt < r.cooldownMin * 60_000) continue;
-    let why = null;
-    if (isMuted(cfg, it.symbol, now)) why = 'muted';
-    else if (r.quiet) why = 'quiet rule';
-    else if (isQuiet(cfg, now)) why = 'quiet hours';
-    else if (cfg.marketOnly[it.kind] && !inSession(now)) why = 'outside market hours';
+    const latest = await deliverySettings(env, r.id);
+    const current = r.id.startsWith('std:') ? r : {
+      enabled: !!latest.rule && latest.rule.active !== 0 && latest.rule.at === r.at,
+      quiet: !!latest.rule?.quiet,
+    };
+    const why = deliveryHold(latest.cfg, it, current, now);
+    if (why === 'alerts switched off') continue;
     const ins = await env.DB.prepare('INSERT INTO alert_fires (rule_id, trigger_key, at, kind, symbol, title, body, url, pushed, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?) ON CONFLICT (rule_id, trigger_key) DO NOTHING')
       .bind(r.id, it.key, now, it.kind, it.symbol || null, clip(it.title, 140), clip(it.body, 400), it.url || PAGE_URL, why).run();
     if (!ins || !ins.meta || ins.meta.changes !== 1) {          // fired for this trigger before
@@ -479,9 +517,9 @@ export async function fire(env, items, cfg, now, { send = push } = {}) {
     let res = null;
     if (!why) {
       // A tag per rule AND trigger: each new alert is its own notification (one tag a rule made a new one replace the last).
-      const msg = { title: it.title, body: it.body, url: it.url, tag: 'tbq-' + tagOf(r.id + '|' + it.key), card: !!cfg.cards[it.kind], kind: it.kind };
+      const msg = { title: it.title, body: it.body, url: it.url, tag: 'tbq-' + tagOf(r.id + '|' + it.key), card: !!latest.cfg.cards[it.kind], kind: it.kind };
       res = await send(env, msg);
-      if (!res.ok) st.retry = { key: it.key, ...msg };
+      if (!res.ok) st.retry = { key: it.key, symbol: it.symbol, ...msg };
       await env.DB.prepare('UPDATE alert_fires SET pushed = ?, why = ?, devices = ? WHERE rule_id = ? AND trigger_key = ?')
         .bind(res.ok ? 1 : 0, res.ok ? null : clip(res.error, 200), JSON.stringify(res.devices || []), r.id, it.key).run();
     }
@@ -496,35 +534,44 @@ async function retry(env, rules, now, send) {
   for (const r of rules) {
     const m = r.state && r.state.retry;
     if (!m) continue;
-    const res = await send(env, m);
+    const latest = await deliverySettings(env, r.id);
+    const row = m.symbol === undefined ? await env.DB.prepare('SELECT symbol FROM alert_fires WHERE rule_id = ? AND trigger_key = ?').bind(r.id, m.key).first() : null;
+    const why = deliveryHold(latest.cfg, { ...m, kind: r.kind, symbol: row ? row.symbol : m.symbol }, {
+      enabled: !!latest.rule && latest.rule.active !== 0 && latest.rule.at === r.at,
+      quiet: !!latest.rule?.quiet,
+    }, now);
     const st = { ...r.state }; delete st.retry;
     r.state = st;
-    await env.DB.prepare('UPDATE alerts SET state = ? WHERE id = ?').bind(JSON.stringify(st), r.id).run();
+    const claim = await env.DB.prepare("UPDATE alerts SET state = ? WHERE id = ? AND at IS ? AND json_extract(state, '$.retry.key') = ?")
+      .bind(JSON.stringify(st), r.id, r.at, m.key).run();
+    if (claim.meta.changes !== 1) continue;
+    const res = why ? null : await send(env, { ...m, card: !!latest.cfg.cards[r.kind] });
     await env.DB.prepare('UPDATE alert_fires SET pushed = ?, why = ?, devices = ? WHERE rule_id = ? AND trigger_key = ?')
-      .bind(res.ok ? 1 : 0, res.ok ? null : clip('retried: ' + (res.error || ''), 200), JSON.stringify(res.devices || []), r.id, m.key).run();
-    out.push({ rule: r.id, retried: true, pushed: !!res.ok });
+      .bind(why ? null : res.ok ? 1 : 0, why || (res.ok ? null : clip('retried: ' + (res.error || ''), 200)), JSON.stringify(res?.devices || []), r.id, m.key).run();
+    if (res) out.push({ rule: r.id, retried: true, pushed: !!res.ok });
   }
   return out;
 }
 
 /** Standing rules have no alerts row. Claim each failed fire before sending so overlapping runs cannot resend it twice. */
-async function retryStanding(env, now, send, cfg) {
+async function retryStanding(env, now, send) {
   const pending = "pushed = 0 AND rule_id LIKE 'std:%' AND COALESCE(why, '') NOT LIKE 'retried:%' AND COALESCE(why, '') NOT IN ('muted', 'quiet rule', 'quiet hours', 'outside market hours')";
   let rows;
   try {
-    rows = (await env.DB.prepare(`SELECT id, rule_id, trigger_key, title, body, url, kind FROM alert_fires WHERE at BETWEEN ? AND ? AND ${pending} ORDER BY at, id LIMIT 10`)
+    rows = (await env.DB.prepare(`SELECT id, rule_id, trigger_key, title, body, url, kind, symbol FROM alert_fires WHERE at BETWEEN ? AND ? AND ${pending} ORDER BY at, id LIMIT 10`)
       .bind(now - 30 * 60_000, now).all()).results || [];
   } catch (e) { if (noTable(e)) return []; throw e; }
   if (!rows.length) return [];
-  cfg ||= await readCfg(env);
   const out = [];
   for (const r of rows) {
     const claim = await env.DB.prepare(`UPDATE alert_fires SET why = 'retried: delivery unconfirmed' WHERE id = ? AND ${pending}`).bind(r.id).run();
     if (claim.meta.changes !== 1) continue;
-    const res = await send(env, { title: r.title, body: r.body, url: r.url, kind: r.kind, card: !!cfg.cards[r.kind], tag: 'tbq-' + tagOf(r.rule_id + '|' + r.trigger_key) });
+    const cfg = await readCfg(env);
+    const why = deliveryHold(cfg, { ...r, key: r.trigger_key }, { enabled: true }, now);
+    const res = why ? null : await send(env, { title: r.title, body: r.body, url: r.url, kind: r.kind, card: !!cfg.cards[r.kind], tag: 'tbq-' + tagOf(r.rule_id + '|' + r.trigger_key) });
     await env.DB.prepare('UPDATE alert_fires SET pushed = ?, why = ?, devices = ? WHERE id = ?')
-      .bind(res.ok ? 1 : 0, res.ok ? null : clip('retried: ' + (res.error || ''), 200), JSON.stringify(res.devices || []), r.id).run();
-    out.push({ rule: r.rule_id, retried: true, pushed: !!res.ok });
+      .bind(why ? null : res.ok ? 1 : 0, why || (res.ok ? null : clip('retried: ' + (res.error || ''), 200)), JSON.stringify(res?.devices || []), r.id).run();
+    if (res) out.push({ rule: r.rule_id, retried: true, pushed: !!res.ok });
   }
   return out;
 }
@@ -582,7 +629,7 @@ export async function check(env, now = Date.now(), { force = false, send = push 
   const items = [], writes = [];
   const out = { rules: rules.length, quotes: 0, fired: [], retried: [] };
   out.retried = await retry(env, rules.filter((r) => r.state && r.state.retry), now, send);
-  out.retried.push(...await retryStanding(env, now, send, cfg));
+  out.retried.push(...await retryStanding(env, now, send));
   if (!rules.length) return out.retried.length ? out : { rules: 0, fired: [] };
   const live = rules.filter((r) => r.kind !== 'signal' && r.kind !== 'graded' && r.kind !== 'regime');
   // Price rules: one batched quote call for their symbols (the Phase 1 chain). The
