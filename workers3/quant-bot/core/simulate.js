@@ -93,11 +93,12 @@ function closesOn(bars, ref) {
  *              1w fall back to `daily` when absent
  *   leader     the spec's leader's bars on the same timeframe (core/leader.js; rules with src 'lead' and lag.ret)
  */
-export function buildContexts(spec, { bars = {}, daily = {}, bench = null, sectorBars = {}, sectorOf = {}, regime = null, breadth = null, earnings = {}, rank3m = null, htf = {}, leader = null, lastSetupOnly = false } = {}) {
+export function buildContexts(spec, { bars = {}, daily = {}, bench = null, sectorBars = {}, sectorOf = {}, regime = null, breadth = null, earnings = {}, rank3m = null, htf = {}, leader = null, lastSetupOnly = false, cutSessions = true } = {}) {
   const tf = spec.timeframe, intraday = isIntraday(tf), out = {};
   const regDaily = regime ? regime.t.map((t) => ({ t })) : null;
   // D8: only the bars of the spec's sessions (regular hours unless it names more), its own, its higher timeframes', its leader's.
-  const sess = sessionsOf(spec), cut = (x, f = tf) => (isIntraday(f) && x ? sessionCut(x, sess) : x);
+  // cutSessions false: bars already cut (the bot's are Alpaca IEX, regular hours only; the cut would cost it ~3 ms a tick).
+  const sess = sessionsOf(spec), cut = (x, f = tf) => (cutSessions && isIntraday(f) && x ? sessionCut(x, sess) : x);
   const lead = cut(leader);
   for (const sym of Object.keys(bars)) {
     const b = cut(bars[sym]);

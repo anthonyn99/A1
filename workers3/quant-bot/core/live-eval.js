@@ -61,13 +61,14 @@ export function windowStart(bars, need, intraday) {
   return s;
 }
 
-/** Does the spec's entry (or its exit rules) fire on the last bar of `bars`? */
-export function evalLast(spec, bars, { daily = null, bench = null, regime = null, htf = null, lead = null, side = 'long', rules = 'entry', mirror = false, dayVolume = false, withContext = false } = {}) {
+/** Does the spec's entry (or its exit rules) fire on the last bar of `bars`? `cutSessions` (D8): cut the bars to the spec's
+ *  sessions first; off by default, since the bot's bars are Alpaca IEX regular hours already. */
+export function evalLast(spec, bars, { daily = null, bench = null, regime = null, htf = null, lead = null, side = 'long', rules = 'entry', mirror = false, dayVolume = false, withContext = false, cutSessions = false } = {}) {
   const n = bars.length;
   if (!n) return { fire: false, i: -1, from: 0 };
   const intraday = isIntraday(spec.timeframe);
   const from = windowStart(bars, warmupOf(spec, { dayVolume }), intraday), win = from ? bars.slice(from) : bars;
-  const ctx = buildContexts(spec, { bars: { X: win }, daily: daily ? { X: daily } : {}, bench, regime, htf: htf ? { X: htf } : {}, leader: lead, lastSetupOnly: true }).X;
+  const ctx = buildContexts(spec, { bars: { X: win }, daily: daily ? { X: daily } : {}, bench, regime, htf: htf ? { X: htf } : {}, leader: lead, lastSetupOnly: true, cutSessions }).X;
   const block = rules === 'exit' ? { any: ((spec.exit && spec.exit.any) || []).filter((x) => !isStop(x) && !isTarget(x) && !isTime(x)) } : spec.entry || {};
   const s = entrySeries(ctx, block, side, mirror);
   return { fire: !!s[win.length - 1], i: n - 1, from, ...(withContext ? { context: ctx } : {}) };
