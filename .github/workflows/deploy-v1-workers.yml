@@ -172,6 +172,20 @@ jobs:
           if [ -f package-lock.json ]; then npm ci; else npm install; fi
           echo "wrangler in use: $(npx --no-install wrangler --version)"
 
+      # The Guardian pass key (docs/Guardian/README.md, "The pass"): Veda's
+      # studyos-files checks the pass StudyOS sends, signed with the same key
+      # Tony's workers hold. Only this route can reach Veda's account.
+      - name: Guardian pass key
+        if: matrix.dir == 'V1/workers/studyos-files'
+        working-directory: ${{ matrix.dir }}
+        env:
+          PASS_SECRET: ${{ secrets.PASS_SECRET }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$PASS_SECRET" ]; then echo "PASS_SECRET repo secret not set; skipping"; exit 0; fi
+          printf '%s' "$PASS_SECRET" | npx --no-install wrangler secret put PASS_SECRET
+
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
         with:
