@@ -73,7 +73,7 @@ const q = (value) => JSON.stringify(value);
     await say('Change charts 1 and 3 to 15 minutes');
     await check('Text edits only the numbered charts', `${view(0)}?.tf === '15m' && ${view(2)}?.tf === '15m' && !${view(1)}?.tf`);
     await check('The first chart has loaded its new timeframe', `${card(0)}?.info().ready && ${card(0)}.get().tf === '15m' && ${span(0)} > 12`);
-    const before = await js(`return ${span(0)};`);
+    const before = await js(`await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); return ${span(0)};`);
     await say('Zoom in on chart 1', 'voice');
     await check('A voice command zooms the numbered chart', `${span(0)} < ${before * 0.8}`);
     const undone = await say('Undo');
@@ -99,6 +99,16 @@ const q = (value) => JSON.stringify(value);
     console.log('  ok the viewport command leaves off-screen chart settings alone');
 
     if (await js('return innerWidth;') > 1000) {
+      market.state.drawings.SPY = [{ id: 'spy-ray', kind: 'ray', extend: false, pts: [{ t: 1796390400000, p: 545 }, { t: 1796400400000, p: 550 }] }];
+      market.state.drawings.QQQ = [{ id: 'qqq-ray', kind: 'ray', extend: false, pts: [{ t: 1796390400000, p: 505 }, { t: 1796400400000, p: 510 }] }];
+      const drawing = await run('workspaces.drawCharts', { workspace: 'Trackers', charts: 'SPY,QQQ', operation: 'extend', kind: 'ray' });
+      assert(drawing.ok, JSON.stringify(drawing));
+      const waitUntil = Date.now() + 5500;
+      while (Date.now() < waitUntil && !['SPY', 'QQQ'].every(s => market.state.drawings[s]?.[0]?.extend)) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      assert(['SPY', 'QQQ'].every(s => market.state.drawings[s]?.[0]?.extend));
+      console.log('  ok a drawing edit saves on both chosen charts in an unopened subtab');
       await click('[data-cw-tab="' + trackers.id + '"]');
       const target = `window._tbOps.chartWorkspace.chartAt(${q(trackers.id)}, ${q(trackers.cards[0])})`;
       await check('The named chart opens with its saved timeframe', `${target}?.info().ready && ${target}.get().tf === '1h'`);
@@ -364,6 +374,9 @@ const q = (value) => JSON.stringify(value);
         await check('Detached workspace restores synced chart tickers', hasTicker(a, 'AAPL'));
         await check('Detached mode has a single workspace toolbar and matching window title', `document.title === 'Intraday · TradeHub' &&
           document.querySelector('.cw-window-brand')?.textContent === 'TradeHub' && document.querySelector('.cw-chrome [data-cw-add]') && !document.querySelector('[data-cw-detach]')`);
+        await check('Detached Charts have the Neo Quant dock', "document.querySelector('[data-nq-launch]')");
+        await say('Set all charts to 1 hour');
+        await check('Neo Quant edits the detached subtab', "window._tbOps.charts.get().tf === '1h'");
         await shot('workspaces-detached');
         // The popped-out window is a copy beside the TradeHub tab: it must never answer or send the
         // one-tab-per-page claim (tradehub.html head), or the tab it came from closes itself.
