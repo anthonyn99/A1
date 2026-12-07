@@ -93,3 +93,23 @@ test('a strategy is due the minute after its bar closes', async () => {
   assert.ok(due(s('2026-11-24', 571), '1d'));
   assert.ok(due(s('2026-01-20', 571), '1w'), 'Tuesday after a Monday holiday');
 });
+
+test('a 5m strategy with a 30m filter: the bot fires only with the 30m bars, as the backtest does', async () => {
+  const { candidate, htfOf } = await import('../workers3/quant-bot/lib/evaluate.js');
+  const { withDefaults } = await import('../workers3/quant-bot/core/strategy.js');
+  const { aggregate } = await import('../workers3/quant-bot/core/timeframes.js');
+  const day = (date, start, slope) => rows(date, 5).map((r, k) => { const p = start + k * slope; return { t: r[0], o: p, h: p + 0.2, l: p - 0.2, c: p + 0.1, v: 1000 }; });
+  const m5 = [...day('2026-12-07', 120, -0.1), ...day('2026-12-08', 112, 0.15)].filter((b) => b.t < at('2026-12-08', '11:00'));
+  const m30 = aggregate(m5, '30m');
+  const spec = withDefaults({ v: 2, name: 'mtf-bot', side: 'long', horizon: 'day', timeframe: '5m', universe: { symbols: ['X'] },
+    entry: { all: [{ ind: 'close', op: '>', than: { ind: 'ema', args: [3], tf: '30m' } }, { ind: 'close', tf: '30m', op: '>', than: 113 }] },
+    exit: { any: [{ stop: 'atr', value: 1.5 }, { bars: 3 }] }, window: { start: '09:30', end: '15:30' }, sizing: { kind: 'fixedRisk', value: 1 }, maxPositions: 1 }, { today: '2026-12-08' }).spec;
+  const now = at('2026-12-08', '11:00') + 30_000, sess = session('2026-12-08', 660);
+  const row = { id: 'mtf-bot', version: 1, spec };
+  assert.deepEqual(Object.keys(htfOf(spec, 'X', { bars: { '30m': { X: m30 } } })), ['30m']);
+  assert.equal(htfOf({ ...spec, entry: { all: [{ ind: 'rsi', op: '<', than: 30 }] } }, 'X', { bars: {} }), null);
+  const without = candidate(row, 'X', { bars: { '5m': { X: m5 } } }, { now, session: sess });
+  assert.equal(without, null, 'no 30m bars: the filter never holds');
+  const withBars = candidate(row, 'X', { bars: { '5m': { X: m5 }, '30m': { X: m30 } } }, { now, session: sess });
+  assert.ok(withBars && !withBars.skip, JSON.stringify(withBars));
+});
