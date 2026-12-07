@@ -964,6 +964,109 @@ def _ps_out(script: str, timeout: int = 20, input_text: str | None = None) -> st
         return ""
 
 
+_PS_BRAVE_ADDRESS = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$AE = [System.Windows.Automation.AutomationElement]
+$DESC = [System.Windows.Automation.TreeScope]::Descendants
+$tabType = New-Object System.Windows.Automation.PropertyCondition(
+    $AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::TabItem)
+$addressName = New-Object System.Windows.Automation.PropertyCondition(
+    $AE::NameProperty, 'Address and search bar')
+function Get-Address($window) {
+    $edit = $window.FindFirst($DESC, $addressName)
+    if ($edit -and $edit.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit) {
+        $edit
+    }
+}
+function Get-Page($value) {
+    if (-not $value) { return }
+    if ($value -notmatch '^[a-z]+://') { $value = 'https://' + $value }
+    $parsed = [Uri]$value
+    if ($parsed.Scheme -eq 'https') { $parsed }
+}
+$page = [Uri][Console]::ReadLine()
+"""
+
+_PS_BRAVE_FIND_TAB = _PS_BRAVE_ADDRESS + r"""
+$tabTitle = [Console]::ReadLine()
+$uncertain = $false
+foreach ($hwnd in ([Console]::ReadLine() -split ' ')) {
+    try {
+        $window = $AE::FromHandle([IntPtr][long]$hwnd)
+        foreach ($tab in $window.FindAll($DESC, $tabType)) {
+            if ($tab.Current.Name -notmatch ('(?:^|\s)' + $tabTitle + '(?:$|\s+-)')) { continue }
+            $selection = $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+            if (-not $selection.Current.IsSelected) { $selection.Select() }
+            $address = Get-Address $window
+            if (-not $address) { $uncertain = $true; continue }
+            $pattern = $address.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+            for ($i = 0; $i -lt 5; $i++) {
+                $current = Get-Page $pattern.Current.Value
+                if ($selection.Current.IsSelected -and $current -and
+                    $current.GetLeftPart([UriPartial]::Path) -ceq $page.GetLeftPart([UriPartial]::Path)) {
+                    $hwnd
+                    exit
+                }
+                Start-Sleep -Milliseconds 60
+            }
+        }
+    } catch { $uncertain = $true }
+}
+if ($uncertain) { 'blocked' } else { 'missing' }
+"""
+
+_PS_BRAVE_SET_FRAGMENT = _PS_BRAVE_ADDRESS + r"""
+$hwnd = [IntPtr][long][Console]::ReadLine()
+$fragment = [Console]::ReadLine()
+$window = $AE::FromHandle($hwnd)
+$address = Get-Address $window
+if (-not $address) { exit }
+$value = $address.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+$current = Get-Page $value.Current.Value
+if (-not $current -or $current.GetLeftPart([UriPartial]::Path) -cne $page.GetLeftPart([UriPartial]::Path)) { exit }
+$destination = $current.GetLeftPart([UriPartial]::Query) + $fragment
+if ($current.AbsoluteUri -ceq $destination) { 'sent'; exit }
+Add-Type -AssemblyName System.Windows.Forms
+$address.SetFocus()
+$value.SetValue($destination)
+if (-not $address.Current.HasKeyboardFocus -or $value.Current.Value -cne $destination) { exit }
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+'sent'
+"""
+
+
+def _find_brave_tab(url: str, title: str) -> int | None:
+    """Select an existing app tab, including inactive tabs in other windows."""
+    windows = sorted(_all_brave_hwnds())
+    if not windows:
+        return None
+    primary = _primary_brave_hwnd()
+    if primary in windows:
+        windows.remove(primary)
+        windows.insert(0, primary)
+    handles = " ".join(map(str, windows))
+    result = _ps_out(_PS_BRAVE_FIND_TAB, input_text=f"{url}\n{title}\n{handles}\n")
+    if result == "missing":
+        return None
+    if result.isdigit() and int(result) in windows:
+        return int(result)
+    raise RuntimeError("Brave tab lookup could not be verified")
+
+
+def _reuse_brave_tab(url: str, title: str) -> int | None:
+    """Focus the matching tab and deliver a fragment using its current page URL."""
+    base, mark, fragment = url.partition("#")
+    hwnd = _find_brave_tab(base, title)
+    if hwnd is None:
+        return None
+    if not _focus_window(hwnd):
+        raise RuntimeError(f"Could not focus the open {title} tab")
+    if mark and _ps_out(_PS_BRAVE_SET_FRAGMENT, input_text=f"{base}\n{hwnd}\n#{fragment}\n") != "sent":
+        raise RuntimeError(f"Could not deliver the request to the open {title} tab")
+    return hwnd
+
+
 def _wb_current_account() -> str:
     """WeBull's own label for the live account, e.g. 'Individual Cash(CVX2HTH9)'."""
     return next(iter(_ps_out(_PS_WB_ACCOUNT).splitlines()), "").strip()
