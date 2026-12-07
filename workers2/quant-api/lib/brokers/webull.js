@@ -23,6 +23,7 @@
 import { fail, json } from '../http.js';
 import { bodyOf } from '../charts.js';
 import { checkOrder } from '../paper.js';
+import { armNight } from '../night-watch.js';
 import { applyBook, overBook, orderValue } from '../books.js';
 import { signedHeaders } from './webull-sign.js';
 import { attributePaperFills } from '../paper-authors.js';
@@ -325,6 +326,7 @@ export async function place(env, req, url, { fetchFn = fetch, now = Date.now(), 
   await env.DB.prepare('UPDATE paper_orders SET alpaca_id = ?, status = ?, error = ? WHERE id = ?')
     .bind(r.ok ? (r.body.order_id || r.body.combo_order_id || null) : null, r.ok ? 'new' : 'refused', r.ok ? null : String((r.body && r.body.message) || r.status).slice(0, 300), cid).run().catch(() => {});
   const ok = must(r, 'the order');
+  await armNight(env, o, now);   // Batch 5 D2: an Overnight / 24 hours order keeps the order watch on overnight
   // A combo's entry is listed under its own id (cid + 'm'), so that is the id handed back (TR1: one id for one order).
   return json({ ok: true, paper: true, broker: 'webull', order: { id: !body.client_combo_order_id ? cid : o.order_class === 'oco' ? cid + 'p' : cid + 'm', broker_id: ok.order_id || null, combo_id: ok.combo_order_id || null, symbol: o.symbol, side: o.side, type: o.type, qty: num(o.qty), status: 'new' } });
 }

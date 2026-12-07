@@ -10,6 +10,7 @@
 import { configOf, fire, standingRules, ruleOf, push, PAGE_URL } from './alerts.js';
 import * as paper from './paper.js';
 import * as webull from './brokers/webull.js';
+import { openCount } from './night-watch.js';
 
 export const BROKERS = { alpaca: { label: 'Alpaca', ready: (env) => !!(env.ALPACA_KEY && env.ALPACA_SECRET), read: paper.recentOrders },
   webull: { label: 'Webull', ready: (env) => !!(env.WEBULL_PAPER_KEY && env.WEBULL_PAPER_SECRET), read: webull.recentOrders } };
@@ -67,7 +68,7 @@ export async function watch(env, now = Date.now(), { send = push, fetchFn = fetc
     try { orders = await BROKERS[b].read(env, fetchFn); } catch (e) { out.brokers[b] = { error: e.message || String(e) }; continue; }
     const evs = eventsOf(orders), s = seenOf.get('orderwatch:' + b), had = s && !s.paused ? s.keys : null;
     const fresh = had ? evs.filter((e) => !had.includes(e.key)) : [];
-    out.brokers[b] = { events: fresh.length, learned: !had };
+    out.brokers[b] = { events: fresh.length, learned: !had, open: openCount(orders) };
     if (had && !fresh.length) continue;   // nothing new: no write
     // Every key the broker shows now is kept (else a long history re-alerts each minute); older ones fill up to SEEN_MAX.
     const now_ = evs.map((e) => e.key), cur = new Set(now_);

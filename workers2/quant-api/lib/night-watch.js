@@ -1,0 +1,30 @@
+// The order watch overnight (Batch 5 D2, the 23-hour market; A1-Priv docs/TradeHub/quant-desk.md).
+// The cron watches paper orders 04:00-20:00 New York on trading days. Outside those hours an order can still fill in the
+// overnight session (21:00-04:00), so placing one that may work then arms the watch, and the watch disarms itself once
+// no order is open: overnight reads happen only while such an order exists (rulebook 22, no idle polling).
+import { nyClock } from './time.js';
+import { isTradingDay } from './holidays.js';
+
+export const NIGHT_KEY = 'orderwatch:night';
+const DAY = 86_400_000;
+const OPEN = new Set(['new', 'accepted', 'pending_new', 'partially_filled', 'held', 'pending_replace', 'pending_cancel', 'accepted_for_bidding', 'calculated']);
+
+/** 04:00-20:00 New York on a trading day: the hours the cron already watches. */
+export function dayHours(ms) { const c = nyClock(ms); return c.minutes >= 240 && c.minutes < 1200 && isTradingDay(c.date); }
+/** How long an order placed at `ms` may work: a day (an overnight DAY order lives to 8 PM next day), past closed days. */
+export function nightUntil(ms) { let u = ms + DAY; while (!isTradingDay(nyClock(u).date)) u += DAY; return u; }
+/** Does this order arm the watch? A Webull Overnight / 24 hours order always; an extended-hours order placed after hours. */
+export const armsNight = (o, ms) => !!(o && (o.session === 'night' || o.session === 'all_day' || (o.extended_hours && !dayHours(ms))));
+/** Open orders (and legs) in a broker's list. */
+export const openCount = (orders) => (orders || []).filter((o) => OPEN.has(String((o && o.status) || '').toLowerCase())).length;
+
+export async function armNight(env, o, ms) {
+  if (!armsNight(o, ms)) return false;
+  await env.DB.prepare('INSERT INTO meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at').bind(NIGHT_KEY, String(nightUntil(ms)), ms).run().catch(() => {});
+  return true;
+}
+export async function nightArmed(env, ms) {
+  const r = await env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind(NIGHT_KEY).first().catch(() => null);
+  return !!(r && Number(r.v) > ms);
+}
+export const disarmNight = (env) => env.DB.prepare('DELETE FROM meta WHERE k = ?').bind(NIGHT_KEY).run().catch(() => {});

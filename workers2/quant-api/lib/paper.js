@@ -27,6 +27,7 @@ import { fail, json } from './http.js';
 import { bodyOf } from './charts.js';
 import { applyBook, overBook, orderValue } from './books.js';
 import { attributePaperFills } from './paper-authors.js';
+import { armNight } from './night-watch.js';
 
 export const PAPER_HOST = 'https://paper-api.alpaca.markets';
 export const TYPES = ['market', 'limit', 'stop', 'stop_limit', 'trailing_stop'], SIDES = ['buy', 'sell'], TIFS = ['day', 'gtc'], CLASSES = ['simple', 'bracket', 'oco', 'oto'];
@@ -285,7 +286,9 @@ export async function place(env, req, { fetchFn = fetch, now = Date.now(), price
   // A retried tick sends the same client id: Alpaca refuses the duplicate, which is not an error.
   if (!r.ok && r.status === 422 && /client_order_id/i.test(JSON.stringify(r.body || ''))) return json({ ok: true, duplicate: true, id });
   await db(env.DB.prepare('UPDATE paper_orders SET alpaca_id = ?, status = ?, error = ? WHERE id = ?').bind(r.ok ? r.body.id : null, r.ok ? r.body.status : 'refused', r.ok ? null : String((r.body && r.body.message) || r.status).slice(0, 300), id).run());
-  return json({ ok: true, paper: true, order: must(r, 'the order') });
+  const placed = must(r, 'the order');
+  await armNight(env, o, now);   // Batch 5 D2: an order that may fill overnight keeps the order watch on then
+  return json({ ok: true, paper: true, order: placed });
 }
 /** PATCH an order: the order AS CHANGED passes every check again (its rules, the kill switch, 25% of equity, its run's limits). */
 export async function replace(env, req, id, { fetchFn = fetch, priceOf = null, now = Date.now(), book = null } = {}) {
