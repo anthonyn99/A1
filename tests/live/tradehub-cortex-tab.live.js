@@ -237,11 +237,19 @@ function fakeBot() {
 
     console.log('\n5. Tablet and phone');
     await tab('cortex');
+    // D9 / A22: every sub-tab on a tablet and a phone: nothing past the screen's edge (the pill bar and a wide table
+    // scroll sideways inside their own box, by design), the pill bar itself inside the screen.
+    const SUBS_ALL = ['overview', 'desk', 'board', 'funnel', 'shadow', 'strategies', 'brain', 'brief'];
     for (const [w, label] of [[820, 'tablet'], [390, 'phone']]) {
       await size(w, 900); await sleep(700);
-      ok(`${label}: every card fits the screen (the pill bar scrolls sideways inside it)`, await js(`var wide=[...document.querySelectorAll('[data-cortex-tab] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('[data-ncx-subs]'); }); var bar=document.querySelector('[data-ncx-subs]').getBoundingClientRect(); return wide.length === 0 && bar.right <= innerWidth + 1 && !!${card('status')};`),
-        await js(`return [...document.querySelectorAll('[data-cortex-tab] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('[data-ncx-subs]'); }).slice(0,4).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);}).join(' ');`));
-      await shot('overview-' + label);
+      const bad = [];
+      for (const id of SUBS_ALL) {
+        await sub(id); await sleep(500);
+        const wide = await js(`var bar=document.querySelector('[data-ncx-subs]').getBoundingClientRect(); var w=[...document.querySelectorAll('[data-cortex-tab] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('[data-ncx-subs], .nc-tscroll'); }); return (bar.right > innerWidth + 1 ? ['pill bar'] : []).concat(w.slice(0,3).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);})).join(' ');`);
+        if (wide) bad.push(id + ': ' + wide);
+        await shot(id + '-' + label);
+      }
+      ok(`${label}: every sub-tab fits the screen (${SUBS_ALL.length} checked)`, bad.length === 0, bad.join(' | '));
     }
     await tab('portfolio');
     ok('no page errors', errs.length === 0, errs.join(' | '));
