@@ -40,7 +40,9 @@ const PROMPTS = [
 ];
 
 const tabs = (c, sel) => evalJs(c, `return JSON.stringify([...document.querySelectorAll('${sel} .tb-navtab')].map(b=>b.dataset.navid));`).then(JSON.parse);
-const savedNav = (c) => evalJs(c, "return localStorage.getItem('tb_nav_order_v1')||'null';").then(JSON.parse);
+// The saved order also keeps tabs that are not on screen (Neo Cortex with Quant off, P2-21's privacy tabs), each where it
+// was: compare only the tabs shown.
+const savedNav = (c) => evalJs(c, "var s=JSON.parse(localStorage.getItem('tb_nav_order_v1')||'null'); if(!s) return 'null'; var shown=new Set([...document.querySelectorAll('.tb-navtab')].map(function(b){return b.dataset.navid;})); return JSON.stringify(s.filter(function(id){return shown.has(id);}));").then(JSON.parse);
 const chips = (c) => evalJs(c, "return JSON.stringify([...document.querySelectorAll('.tb-pchip')].map(b=>b.dataset.dkey));").then(JSON.parse);
 const savedPrompts = (c) => evalJs(c, "return JSON.stringify((JSON.parse(localStorage.getItem('tradeboard_prompts_v2')||'[]')).map(p=>p.id));").then(JSON.parse);
 const rect = async (c, js) => JSON.parse(await evalJs(c, `return JSON.stringify((() => { const e = (${js}); if (!e) return null; const b = e.getBoundingClientRect(); return {x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, left: b.left, right: b.right, top: b.top, bottom: b.bottom}; })());`));
