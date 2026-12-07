@@ -720,7 +720,7 @@
         off = authM.onAuthStateChanged(auth, function (u) { if (u) done(); });
       });
     }
-    if (!auth.currentUser) await authM.signInAnonymously(auth);
+    if (window.Guardian && Guardian.pass) await Guardian.pass.signIn(auth, authM);
     return { db: db, fs: fs };
   }
 

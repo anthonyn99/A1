@@ -10914,7 +10914,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
-  import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
+  import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
   import { initializeAppCheck, ReCaptchaV3Provider, getToken as getAppCheckToken } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app-check.js";
   import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, persistentSingleTabManager, terminate, clearIndexedDbPersistence, doc, setDoc, updateDoc, runTransaction, onSnapshot, getDoc, getDocFromServer, getDocFromCache, deleteField, deleteDoc, collection, getDocs, query, orderBy, limit, startAt, startAfter, endBefore, documentId } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
   import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-storage.js";
@@ -10954,7 +10954,9 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
   const auth = getAuth(app);
   let _authResolve; window._fbAuthReady = new Promise(res => { _authResolve = res; });
   onAuthStateChanged(auth, (user) => { if (user) { try { _authResolve && _authResolve(); } catch(e){} } });
-  signInAnonymously(auth).catch(e => console.warn("Anon auth failed:", e));
+  // The Guardian pass (docs/Guardian/README.md): the database admits only a
+  // device that proved a profile password once.
+  Promise.resolve().then(() => Guardian.pass.signIn(auth)).catch(e => console.warn("Pass sign-in failed:", e));
 
   // iOS home-screen PWAs (WebKit) are the slow case. The multi-tab persistence
   // manager does cross-tab leader election through an IndexedDB "primary lease".
@@ -18283,7 +18285,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
     new Promise(res=>{const off=onAuthStateChanged(fcmAuth,u=>{if(u){off();res();}});}),
     new Promise(res=>setTimeout(res,5000))
   ]);
-  signInAnonymously(fcmAuth).catch(e => console.warn("FCM anon auth failed:", e));
+  Promise.resolve().then(() => Guardian.pass.signIn(fcmAuth)).catch(e => console.warn("FCM pass sign-in failed:", e));
   let messaging=null;
   try{messaging=getMessaging(fbApp);}catch(e){console.warn('FCM init failed:',e);}
 

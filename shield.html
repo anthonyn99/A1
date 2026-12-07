@@ -1343,7 +1343,7 @@ initializeAppCheck(fbApp, { provider: new ReCaptchaV3Provider('6LeUyAstAAAAAEciR
 const fbAuth = getAuth(fbApp);
 let _authResolve; const authReady = new Promise(res => { _authResolve = res; });
 onAuthStateChanged(fbAuth, u => { if (u) _authResolve(); });
-signInAnonymously(fbAuth).catch(e => console.warn('[Shield] Anon auth failed:', e));
+Promise.resolve().then(() => Guardian.pass.signIn(fbAuth)).catch(e => console.warn('[Shield] pass sign-in failed:', e));
 
 // memoryLocalCache, deliberately. Every page in the suite shares ONE Firestore
 // IndexedDB cache (same origin, same projectId) and index.html is its single

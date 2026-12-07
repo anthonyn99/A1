@@ -85,7 +85,7 @@ export function firebase() {
     catch (e) { console.warn('App Check init', e); }
     const auth = authM.getAuth(app);
     const authed = new Promise((res) => authM.onAuthStateChanged(auth, (u) => { if (u) res(); }));
-    authM.signInAnonymously(auth).catch((e) => console.warn('Anonymous sign-in failed', e));
+    Promise.resolve().then(() => Guardian.pass.signIn(auth, authM)).catch((e) => console.warn('Pass sign-in failed', e));
     await Promise.race([authed, new Promise((r) => setTimeout(r, 4000))]);
     // Memory cache: every A1 page shares one IndexedDB cache, and TaskHub takes
     // its lease back on wake (shared-firestore-cache-lease).

@@ -24708,7 +24708,7 @@ function cloudInit() {
         let done = false;
         const settle = (v) => { if (!done) { done = true; res(v); } };
         onAuthStateChanged(auth, (u) => { if (u) settle(true); });
-        signInAnonymously(auth).catch((e) => { console.warn("[magi] anon auth:", e); settle(false); });
+        Promise.resolve().then(() => Guardian.pass.signIn(auth)).then((u) => { if (!u) settle(false); }, (e) => { console.warn("[magi] pass sign-in:", e); settle(false); });
         // Must ALWAYS settle: History awaits this, and a promise that merely
         // never resolves would leave the list spinning with no explanation.
         setTimeout(() => settle(false), 8000);
