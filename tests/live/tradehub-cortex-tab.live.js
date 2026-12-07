@@ -164,7 +164,8 @@ function fakeBot() {
     const labHtml = await js(`var L=await import('/A1/TradeHub/ui/cortex-lab.js'); var el=document.createElement('div'); L.labCard(el, { runs: ${JSON.stringify((await (async () => [])()) || [])}.concat([{ id: 'r', session: 'premarket', model: 'm', started: Date.now(), outcome: 'ok', results: [{ id: 'x', name: 'Gap fade', pass: false, reasons: ['under the 30 trades'] }] }]) }); return el.innerText;`);
     ok('...Lab lists a run, the refused folded into one line, their reasons a click away', /Before the open/.test(labHtml) && /1 refused/.test(labHtml), labHtml);
     await tab('cortex');
-    await sub('overview');
+    ok('a deep link names a sub-tab (cortex:shadow) and opens it', await js(`var m=await import('/A1/TradeHub/ui/cortex.js'); return await m.openRoute('shadow');`) === true && await js(`return !!document.querySelector('[data-ncx-subpage="shadow"]');`));
+    ok('...and a card link (cortex:status) opens the sub-tab that holds it', await js(`var m=await import('/A1/TradeHub/ui/cortex.js'); return await m.openRoute('status');`) === true && await js(`return !!document.querySelector('[data-ncx-subpage="overview"]');`));
     await until(`!!${card('status')}`, 6000);
     await js(`[...document.querySelectorAll('[aria-label="Display mode"]')].find(function(x){return x.offsetParent;}).click(); 1`);
     ok('P2-21: in Display Mode the tab leaves the sidebar and the page goes to Portfolio', await until(`!document.querySelector('[data-cortex-tab]')`, 5000) && !(await navHas()));
