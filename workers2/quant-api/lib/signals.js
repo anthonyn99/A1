@@ -7,7 +7,8 @@
 //   POST /signals { signals: [Signal] }     at most 100 a call; a signal whose id
 //        is already stored is left exactly as it is (no write); at most 600 NEW
 //        signals stored in any 24 hours
-//   POST /grades  { grades: [{ id, status, done, r, taken, triggeredAt, closedAt, mfe, mae, bars, m1?, m3?, m6? }] }
+//   POST /grades  { grades: [{ id, status, done, r, taken, triggeredAt, closedAt, mfe, mae, bars, mfe0?, m1?, m3?, m6? }] }
+//        (mfe0, Batch 5 D8b: a stopped signal's best excursion before its stop bar; the Scanner's learned levels read it)
 //        (horizon 'invest', Phase 7: accumulation tranches, graded at 1, 3 and 6 months)
 //        at most 200 a call; a finished grade is never changed again
 //
@@ -118,6 +119,7 @@ export async function postGrades(env, req, after) {
     if (!g || !ID_RE.test(String(g.id || '')) || !STATUSES.includes(g.status)) throw fail(400, 'a grade needs an id and a known status');
     // An invest signal (Phase 7) also carries its return at 1, 3 and 6 months.
     const grade = JSON.stringify({ triggeredAt: fin(g.triggeredAt), closedAt: fin(g.closedAt), mfe: fin(g.mfe), mae: fin(g.mae), bars: fin(g.bars),
+      ...(Number.isFinite(g.mfe0) ? { mfe0: g.mfe0 } : {}),
       ...(g.m1 != null || g.m3 != null || g.m6 != null ? { m1: fin(g.m1), m3: fin(g.m3), m6: fin(g.m6) } : {}) });
     const taken = g.taken == null ? null : String(g.taken).slice(0, 64);
     return env.DB.prepare('UPDATE signals SET status = ?, done = ?, r = ?, taken = COALESCE(?, taken), graded_at = ?, grade = ? WHERE id = ? AND done = 0')
