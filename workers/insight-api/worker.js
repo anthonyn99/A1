@@ -196,6 +196,22 @@ async function dropStaleToken(env, token) {
   await env.INSIGHT_KV.delete('locktok:' + token).catch(() => {});
 }
 
+// Brute-force budget for /lock/session: 8 wrong answers, then 15 minutes of
+// refusals. Written only on a failure, so normal use costs no KV writes.
+const LOCK_FAIL_KEY = 'fail:lock';
+const LOCK_GUESS_MAX = 8, LOCK_GUESS_WINDOW = 15 * 60;
+async function lockGuessBlocked(env) {
+  const r = await env.INSIGHT_KV.get(LOCK_FAIL_KEY, 'json').catch(() => null);
+  if (r && r.until && Date.now() < r.until) return Math.max(1, Math.ceil((r.until - Date.now()) / 1000));
+  return 0;
+}
+async function lockGuessFail(env) {
+  const r = await env.INSIGHT_KV.get(LOCK_FAIL_KEY, 'json').catch(() => null);
+  const n = ((r && r.n) || 0) + 1;
+  const until = n >= LOCK_GUESS_MAX ? Date.now() + LOCK_GUESS_WINDOW * 1000 : 0;
+  await env.INSIGHT_KV.put(LOCK_FAIL_KEY, JSON.stringify({ n, until }), { expirationTtl: LOCK_GUESS_WINDOW }).catch(() => {});
+}
+
 async function verifyLockOrToken(env, body) {
   if (body && body.token) return tokenValid(env, body.token);
   return verifyLock(env, body && body.lock);
@@ -641,9 +657,16 @@ export default {
       if (path === '/lock/session' && request.method === 'POST') {
         let body = {};
         try { body = await request.json(); } catch { body = {}; }
+        // Same budget Guardian enforces (security pass 2026-12-07): this
+        // endpoint checked the password with no limit, so it was an unthrottled
+        // side door for guessing it. 8 wrong answers lock it for 15 minutes.
+        const wait = await lockGuessBlocked(env);
+        if (wait) return json({ ok: false, error: 'throttled', retryAfter: wait }, origin, 429);
         if (!(await verifyLock(env, body.password))) {
+          await lockGuessFail(env);
           return json({ ok: false, error: 'wrong password' }, origin, 401);
         }
+        await env.INSIGHT_KV.delete(LOCK_FAIL_KEY).catch(() => {});
         const v = await lockVersion(env);
         if (!v) return json({ ok: false, error: 'no password set' }, origin, 401);
         const token = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '');
@@ -784,6 +807,14 @@ export default {
       if (path === '/sync' && request.method === 'POST') {
         const blocked = secretsGate(env, origin);
         if (blocked) return blocked;
+        // A full sync spends Plaid calls and KV/Firestore writes, so only an
+        // unlocked device may start one (security pass 2026-12-07). The daily
+        // cron calls runFullSync directly and is unaffected.
+        let sbody = {};
+        try { sbody = await request.json(); } catch { sbody = {}; }
+        if (!(await tokenValid(env, sbody.token))) {
+          return json({ ok: false, error: 'app lock required', lockRequired: true }, origin, 401);
+        }
         return json(await runFullSync(env, 'manual'), origin);
       }
 

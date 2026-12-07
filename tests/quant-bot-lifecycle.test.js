@@ -594,3 +594,36 @@ test('Scanner lanes: seeded on paper, outside the slot pool; GO and WATCH signal
   assert.equal(laneSkip(goSwing, { ...sw, dir: 'short' }, { now: at, session }), 'a short is a day trade only');
   assert.equal(laneSkip(goSwing, sw, { now: at, session: { ...session, minutes: 13 * 60 } }), 'past its first two hours');
 });
+
+test('Batch 5 D4: a strategy the Critic flagged moves to paper only on a stronger shadow record (twice the trades, PF +0.15), and the reason says so', async (t) => {
+  const { conn, env } = await fixture(t);
+  const { admit, shadowVerdict, criticOf, CRITIC_OVERRIDE } = await life;
+  const { lifeSettings } = await import('../workers3/quant-bot/lib/life-rules.js');
+  const L = lifeSettings({});
+  const st = (trades, pf, days = 12) => ({ trades, days, pf, winRate: 0.5, pnl: 100 });
+  const flag = { pass: false, cause: 'costs: doubled costs wipe it out' };
+  assert.equal(shadowVerdict(st(25, 1.6), L).promote, true);
+  assert.equal(shadowVerdict(st(25, 1.6), L, flag).promote, false);                 // 25 < 40
+  assert.equal(shadowVerdict(st(40, 1.25), L, flag).promote, false);                // PF under 1.30
+  assert.equal(shadowVerdict(st(12, 1.6, 30), L, flag).promote, false);             // no sessions shortcut
+  assert.equal(shadowVerdict(st(40, 1.6), L, flag).overrode, true);
+  assert.match(shadowVerdict(st(1, 1), L, flag).need, /at 40 trades with PF 1\.3, 30% won and a profit \(stricter: the Critic flagged it, costs: doubled costs wipe it out\)/);
+  assert.equal(shadowVerdict(st(25, 1.6), L, { pass: true }).promote, true);        // clean: the usual rule
+  assert.deepEqual(criticOf({ critic_pass: 0, critic_cause: 'pbo: x' }), { pass: false, cause: 'pbo: x' });
+  assert.deepEqual(criticOf({}), { pass: null, cause: null });
+  assert.equal(CRITIC_OVERRIDE.tradesX, 2);
+
+  setMode(conn, 'paper');
+  addStrategy(conn, 'clean-1', { at: 100 }); addStrategy(conn, 'flag-1', { at: 101 }); addStrategy(conn, 'flag-2', { at: 102 });
+  for (const id of ['flag-1', 'flag-2']) conn.prepare('UPDATE strategies SET gate = ? WHERE id = ?').run(JSON.stringify({ pass: true, reasons: [], critic: { pass: false, cause: 'regime: loses in chop', tests: [] } }), id);
+  await admit(env, ny(FRI, '09:05'));
+  earn(conn, 'clean-1'); earn(conn, 'flag-1');                                       // 25 trades, PF 1.6
+  earn(conn, 'flag-2', { trades: 45, wins: 25, pf: 1.6 });
+  await admit(env, ny(FRI, '09:10'));
+  assert.equal(stageOf(conn, 'clean-1'), 'paper');
+  assert.equal(stageOf(conn, 'flag-1'), 'shadow');
+  assert.equal(stageOf(conn, 'flag-2'), 'paper');
+  assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'flag-2' AND why LIKE 'To a paper%'").get().why, /strong enough to override the Critic's flag \(regime: loses in chop\)/);
+  const list = await (async () => { const { request } = { request: null }; return null; })();
+  void list;
+});
