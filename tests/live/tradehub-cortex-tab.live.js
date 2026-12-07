@@ -24,7 +24,7 @@ function fakeBot() {
     { id: 1, ts: now - 3600000, kind: 'entry', sym: 'AMD', side: 'long', qty: 6, price: 162.4, strategy: 'semis-orb', version: 1, why: 'opening range high 162.10 on 2.10× volume at $162.40, stop $159.75, target $167.70.', thesis: 'Semis lead in risk-on' },
   ];
   const life = { ok: true, strategies: [
-    { id: 'semis-orb', version: 1, name: 'Semis opening-range breakout', stage: 'active', style: 'day', side: 'long', timeframe: '5m', symbols: ['AMD', 'NVDA'], trades: 14, winRate: 0.64, pf: 1.8, pnl: 212.4, expectancyR: 0.4, backtest: { trades: 87, winRate: 0.58, pf: 1.5, expectancyR: 0.33 }, replay: { signals: 20, matched: 19 }, conviction: 0.62, why: 'Kept after its trial', setups: ['orb'] },
+    { id: 'semis-orb', version: 1, name: 'Semis opening-range breakout', stage: 'active', sessions: ['regular', 'overnight'], approvedSessions: [], style: 'day', side: 'long', timeframe: '5m', symbols: ['AMD', 'NVDA'], trades: 14, winRate: 0.64, pf: 1.8, pnl: 212.4, expectancyR: 0.4, backtest: { trades: 87, winRate: 0.58, pf: 1.5, expectancyR: 0.33 }, replay: { signals: 20, matched: 19 }, conviction: 0.62, why: 'Kept after its trial', setups: ['orb'] },
     { id: 'quality', version: 1, name: 'Quality leaders, trend', stage: 'shadow', style: 'swing', side: 'long', timeframe: '1d', symbols: ['MSFT'], trades: 0, winRate: null, pf: null, pnl: 0, expectancyR: null, backtest: { trades: 40, winRate: 0.55, pf: 1.3, expectancyR: 0.2 }, replay: { signals: 0, matched: 0 }, conviction: 0, why: 'Admitted to shadow', setups: [], shadow: { days: 2, trades: 3, winRate: 2 / 3, pf: 2.5, pnl: 7.5, ready: false, need: 'needs 17 more closed trades', paperBlock: 'it buys at the close' } },
     // 2026-12-05 evening: a stopped strategy is inactive (never deleted), with Reactivate
     { id: 'gap-go', version: 2, name: 'Gap and go', stage: 'killed', inactive: true, canReactivate: true, source: 'content', style: 'day', side: 'long', timeframe: '5m', symbols: ['AMD'], trades: 15, winRate: 0.07, pf: 0.2, pnl: -48.5, since: now - 86400000, backtest: { trades: 61, winRate: 0.44, pf: 1.3, expectancyR: 0.2 }, replay: { signals: 0, matched: 0 }, conviction: 0, why: 'Stopped: win rate 6.7% over 15 trades; even its 90% upper bound 27.0% is under 34%', setups: [] }],
@@ -58,6 +58,7 @@ function fakeBot() {
     if (p.startsWith('/brief/')) return { json: { ok: true, brief: null } };
     if (p === '/strategies') return { json: { ok: true, strategies: [{ id: 'semis-orb', version: 1, spec: { v: 2, id: 'semis-orb', version: 1, name: 'Semis ORB', horizon: 'day', side: 'long', timeframe: '5m', universe: { symbols: ['AMD'] }, entry: { all: [{ setup: 'orb' }] }, exit: { any: [{ stop: 'atr', value: 1.5 }, { target: 'r', value: 2 }] }, sizing: { kind: 'conviction', min: 0.25, max: 1 } } }] } };
     if (p === '/trades') return { json: { ok: true, trades: [{ id: 'a', strategy: 'semis-orb', symbol: 'AMD', side: 'long', opened: now - 3600000, closed: now - 600000, pnl: 31.8, r: 2 }] } };
+    if (p === '/strategies/sessions') { s.sessions = (s.sessions || []).concat(JSON.parse(req.postData || '{}')); return { json: { ok: true } }; }
     if (p === '/strategies/stage') { const b = JSON.parse(req.postData || '{}'); s.stages = (s.stages || []).concat(b); return { json: { ok: true, stage: b.stage === 'reactivate' ? 'gated' : 'paused' } }; }
     return { status: 404, json: { ok: false, error: 'no route ' + p } };
   };
@@ -144,6 +145,9 @@ function fakeBot() {
     await js(`document.querySelector('[data-ncx-strat="semis-orb"]').click(); 1`);
     ok('a strategy opens its drawer: rules in words, paper against backtest, the replay match', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && /orb setup fires/.test(d.querySelector('.ncx-section').innerText) && !/undefined|NaN/.test(d.innerText) && /87/.test(d.innerText) && /19 of 20 signals/.test(d.innerText); })()`, 6000),
       await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText : 'none';`));
+    ok('...Extended hours (D9): the switch is off, saying it trades regular hours only until allowed', await js(`var c=document.querySelector('[data-ncx-sessions="semis-orb"]'); return !!c && !c.checked && /regular hours only/i.test(document.querySelector('[data-ncx-sessions-sec]').innerText) && /overnight/i.test(document.querySelector('[data-ncx-sessions-sec]').innerText);`));
+    await js(`document.querySelector('[data-ncx-sessions="semis-orb"]').click(); 1`);
+    ok('...turning it on asks first, in the page; Allow sends overnight as the approval', await until(`!!document.querySelector('.ui-modal, [role="alertdialog"], .uim-box')`, 3000) && await (async () => { await js(`var b=[...document.querySelectorAll('button')].find(function(x){return x.textContent.trim()==='Allow' && x.offsetParent;}); b && b.click(); 1`); for (let i = 0; i < 20 && !(bot.sessions || []).length; i++) await sleep(150); return (bot.sessions || []).some((b) => b.id === 'semis-orb' && b.sessions.join() === 'overnight'); })(), JSON.stringify(bot.sessions));
     await js(`document.querySelector('[data-ncx="stage-paused"]').click(); 1`);
     ok('...Pause sends the stage change as Tony and closes', await until(`!document.querySelector('[data-ncx-drawer]')`, 5000) && bot.calls.some((x) => x.p === '/strategies/stage'));
 
