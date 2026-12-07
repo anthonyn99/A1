@@ -22,9 +22,10 @@ export const costXOf = (spec) => (spec && spec.style === 'scalp' ? SCALP.costX :
 
 const timeExit = (spec) => ((spec.exit && Array.isArray(spec.exit.any) ? spec.exit.any : []).find((x) => x && typeof x === 'object' && Number.isFinite(x.bars)));
 
-/** A scalp with no time exit gets one of about 30 minutes (withDefaults) → the exit to add, or null. */
-export function scalpHold(spec) {
-  if (!spec || spec.style !== 'scalp' || !TF_MIN[spec.timeframe] || timeExit(spec)) return null;
+/** A scalp with no time exit (or only the default exits' one, `assumed`) gets one of about 30 minutes (withDefaults)
+ *  → the exit to put in, or null. */
+export function scalpHold(spec, assumed = false) {
+  if (!spec || spec.style !== 'scalp' || !TF_MIN[spec.timeframe] || (timeExit(spec) && !assumed)) return null;
   return { bars: Math.max(1, Math.round(SCALP.defaultHoldMin / TF_MIN[spec.timeframe])) };
 }
 

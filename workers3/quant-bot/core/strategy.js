@@ -80,8 +80,8 @@ export function withDefaults(spec = {}, { today = null } = {}) {
     // v2: the earnings blackout is on unless switched off; a day strategy opens entries 09:35-15:30 unless told.
     if (out.earningsBlackout == null) { out.earningsBlackout = true; assumed.push('earningsBlackout'); }
     if (out.window == null && out.horizon === 'day' && isIntraday(out.timeframe)) { out.window = { ...DAY_WINDOW }; assumed.push('window'); }
-    const hold = scalpHold(out);   // D6: a scalp with no time exit holds about 30 minutes
-    if (hold) { out.exit = { ...out.exit, any: [...((out.exit && out.exit.any) || []), hold] }; assumed.push('exit.bars'); }
+    const hold = scalpHold(out, assumed.includes('exit'));   // D6: a scalp with no time exit of its own holds about 30 minutes
+    if (hold) { out.exit = { ...out.exit, any: [...((out.exit && out.exit.any) || []).filter((x) => !isTime(x)), hold] }; assumed.push('exit.bars'); }
   }
   return { spec: out, assumed };
 }
