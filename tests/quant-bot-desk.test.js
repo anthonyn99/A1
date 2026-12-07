@@ -104,6 +104,50 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
   ok('a second "Research now" is still the same request', (await j(await call(W, e, 'POST', '/research/request', {}))).already === true);
   ok('the runner takes the oldest open request first (the idea)', (await j(await call(W, e, 'GET', '/research/request'))).request.kind === 'idea');
 
+  console.log('\nThe feed: runs');
+  const F = await import(pathToFileURL(path.join(WDIR, 'lib', 'desk-feed.js')).href);
+  const ST = await import(pathToFileURL(path.join(WDIR, 'core', 'strategy.js')).href);
+  const rec = { id: 'run-2026-12-07-premarket-abc', session: 'premarket', day: '2026-12-07', outcome: 'ok', summary: 'Two ideas passed.\nMore words.',
+    results: [{ id: 'orb-a', version: 1, name: 'ORB A', pass: true, published: true, report: { trades: 212, profitFactor: 1.31 } },
+      { id: 'rsi-b', version: 1, name: 'RSI B', pass: false, reasons: ['profit factor 0.9 after costs'], report: { trades: 80, profitFactor: 0.9, expectancyR: -0.05 }, fhash: 'f0a1b2c3d', family: 'mean-revert' },
+      { retire: 'old-x', why: 'thesis broke' }] };
+  let rb = F.runReport(rec);
+  ok('a finished run: Scout ok with the first line, a run task, a Quant task per proposal', rb.agents[0].id === 'scout' && rb.agents[0].status === 'ok' && rb.agents[0].msg === 'Two ideas passed.'
+    && rb.tasks.length === 3 && rb.tasks.filter((t) => t.agent === 'quant').length === 2);
+  ok('a pass says so; a failure gives the first reason', /Passed the Gate: 212 trades, PF 1.31, into shadow/.test(rb.tasks[1].result) && rb.tasks[2].status === 'failed' && /profit factor 0.9/.test(rb.tasks[2].result));
+  ok('the Gate death goes to the graveyard by family hash, and the Librarian says so', rb.brain.length === 1 && rb.brain[0].hash === 'f0a1b2c3d' && rb.brain[0].family === 'mean-revert' && rb.agents.some((a) => a.id === 'librarian'));
+  ok('a running run: Scout running, no Quant tasks yet', (rb = F.runReport({ ...rec, outcome: 'running', results: undefined })).agents[0].status === 'running' && rb.tasks.length === 1 && rb.tasks[0].status === 'running');
+  ok('the library sweep belongs to Quant: one summary task, no graveyard', (rb = F.runReport({ ...rec, session: 'sweep' })).agents[0].id === 'quant' && rb.tasks.length === 1 && rb.tasks[0].source === 'library' && !rb.brain.length);
+  ok("waiting for Claude's reset reads as waiting, not failed", F.runReport({ ...rec, outcome: 'failed', usage: { limited: 'claude', resume_at: 9 } }).agents[0].status === 'waiting');
+  ok('a run on your idea is tagged tony and closes the idea task', (rb = F.runReport({ ...rec, session: 'now' }, { idea: { id: 7, note: 'Short INTC on SOXX weakness' } })).tasks.some((t) => t.id === 'idea:7' && t.status === 'done') && rb.tasks[0].source === 'tony');
+  const e2 = env();
+  e2.DB.sql.exec("INSERT INTO research_requests (at, note, kind, claimed_at, run_id) VALUES (1, 'Fade the gap on CPI days', 'idea', 2, 'run-2026-12-07-now-1')");
+  await call(W, e2, 'POST', '/desk/idea', { text: 'placeholder idea for the id' });
+  await call(W, e2, 'POST', '/lab/runs', { id: 'run-2026-12-07-now-1', session: 'now', day: '2026-12-07', started: 1, outcome: 'ok', summary: 'Tested it.', trials: 3, results: rec.results });
+  d = await j(await call(W, e2, 'GET', '/desk'));
+  ok('POST /lab/runs feeds the Desk in the same request (no extra call from the PC)', d.agents.find((a) => a.id === 'scout').lastMsg === 'Tested it.' && d.tasks.some((t) => t.id === 'idea:1' && t.status === 'done') && d.brain.graveyard.n === 1);
+
+  console.log('\nThe feed: the tick');
+  const e3 = env(), ev = e3.DB.sql.prepare("INSERT INTO bot_events (event_key, ts, day, kind, symbol, side, qty, price, strategy, version, why) VALUES (?,?,?,?,?,?,?,?,?,?,?)");
+  ok('no events at all: one read, nothing written but the cursor', (await F.feedEvents(e3, now)).events === 0);
+  const spec = { side: 'long', timeframe: '5m', horizon: 'day', entry: { all: [{ ind: 'rsi', args: [14], op: '<', than: 30 }] }, exit: { any: [{ stop: 'atr', value: 1.5 }] } };
+  ins.run('dead-a', 1, 'hd', 'Dead A', 'retired', JSON.stringify(spec), '{"pass":true}', '[]', 1, 1);
+  ev.run('entry-1', now, today, 'entry', 'INTC', 'buy', 10, 55.2, 'orb-a', 1, 'ORB fired');
+  ev.run('guard-1', now, today, 'guard', 'AMD', null, null, null, null, null, 'daily loss limit near');
+  ev.run('stage-orb-a-1-paper-' + now, now, today, 'stage', null, null, null, null, 'orb-a', 1, 'shadow record earned it');
+  ev.run('stage-dead-a-1-retired-' + now, now, today, 'stage', null, null, null, null, 'dead-a', 1, 'Stopped in shadow: PF 0.7 after 12 sessions');
+  ev.run('stage-old-1-retired-' + now, now, today, 'stage', null, null, null, null, 'dead-a', 1, 'Superseded by version 2 before it ran on paper');
+  ev.run('brief-1', now, today, 'brief', null, null, null, null, null, null, 'brief ready');
+  const fe = await F.feedEvents(e3, now);
+  ok('six events → six tasks; one real death in the graveyard (a superseded version is not a death)', fe.events === 6 && fe.tasks === 6 && fe.graveyard === 1, JSON.stringify(fe));
+  d = await j(await call(W, e3, 'GET', '/desk'));
+  const ag = (id) => d.agents.find((a) => a.id === id);
+  ok('Trader, Guardian, Librarian and Reporter carry their latest line', /Entered buy 10 INTC at \$55.20/.test(ag('trader').lastMsg) && /promoted to paper/.test(ag('guardian').lastMsg) && ag('reporter').lastMsg === 'Daily brief for ' + today && ag('librarian').status === 'ok');
+  const gy = (await j(await call(W, e3, 'GET', '/brain?kind=graveyard'))).items[0];
+  ok('the death is filed by the shared family hash, with its family and cause', gy.hash === ST.familyHash(spec) && gy.family === 'mean-revert' && gy.source === 'shadow' && /PF 0.7/.test(gy.body));
+  ok('the next tick reads only new events', (await F.feedEvents(e3, now)).events === 0);
+  ok('stageOfKey reads the new stage from a key with dashes in the id', F.stageOfKey('stage-soxx-lead-roc-3-shadow-179') === 'shadow');
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
