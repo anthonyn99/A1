@@ -209,7 +209,7 @@ function cors() {
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-File-Name, X-Firebase-AppCheck',
+    'Access-Control-Allow-Headers': 'Content-Type, X-File-Name, X-Firebase-AppCheck, X-A1-Pass',
     'Access-Control-Max-Age': '86400',
     // A stored file is served back with the type its uploader chose, so an
     // HTML or SVG upload must never run script here (security pass 2026-12-07).
@@ -248,13 +248,19 @@ export default {
 
     // Listing every file and deleting are what a stranger would use to copy or
     // wipe StudyOS, so they need the App Check token StudyOS's page mints
-    // (security pass 2026-12-07). Reading or writing ONE file by its key stays
-    // open: the PC's reels harvester has no App Check, and a key is known only
-    // to whoever saved it. The reel_ listing holds public Instagram thumbnails.
+    // (security pass 2026-12-07). Uploads need the Guardian pass (X-A1-Pass,
+    // workers/_shared/a1pass.js): StudyOS's page sends it, and the PC's reels
+    // harvester sends its PC pass (~/.a1/pc-pass). Reading ONE file by its key
+    // stays open: a key is known only to whoever saved it, and <img>/<a> links
+    // cannot send a header. The reel_ listing holds public Instagram thumbnails.
     const needsAppCheck = path === '/usage' || req.method === 'DELETE' ||
       (path === '/keys' && url.searchParams.get('prefix') !== 'reel_');
     if (needsAppCheck) {
       const deny = await requireAppCheck(req, cors());
+      if (deny) return deny;
+    }
+    if (req.method === 'PUT') {
+      const deny = await requireA1Pass(req, env, cors());
       if (deny) return deny;
     }
 
