@@ -153,18 +153,24 @@ export function paperBlock(spec, limits) {
 }
 /** The shadow stage's verdict on a shadow record (2026-12-05 night, Tony: "ensure all new strats are tried on shadow first
  *  before moving to paper") → { promote, stop, need }. Promoted on its own forward record: `minTrades` closed shadow trades
- *  (or `minSessions` sessions with 10), profit factor `minPF`, win rate `minWinRate`, a profit. Stopped only on evidence. */
-export function shadowVerdict(st, life, critic = null) {
-  const flagged = !!(critic && critic.pass === false);
-  const k = flagged ? { ...life.shadow, minTrades: life.shadow.minTrades * CRITIC_OVERRIDE.tradesX, minPF: Math.round((life.shadow.minPF + CRITIC_OVERRIDE.pfPlus) * 100) / 100 } : life.shadow, pfText = st.pf == null ? 'n/a' : st.pf === Infinity ? 'no losses' : st.pf.toFixed(2);
+ *  (or `minSessions` sessions with 10), profit factor `minPF`, win rate `minWinRate`, a profit. Stopped only on evidence.
+ *  Batch 5 D8: the count follows the spec's style (swing `minTrades`, day `dayTrades`, scalp `scalpTrades` or `minSessions`
+ *  sessions with `scalpSessionTrades`), and `progress` (0 to 1) is how far it is toward paper, for the tab's bar. */
+export const styleOf = (spec) => (spec && spec.style === 'scalp' ? 'scalp' : spec && spec.horizon === 'day' ? 'day' : 'swing');
+export function shadowVerdict(st, life, critic = null, spec = null) {
+  const flagged = !!(critic && critic.pass === false), style = styleOf(spec), S = life.shadow;
+  const base = { ...S, minTrades: (style === 'scalp' ? S.scalpTrades : style === 'day' ? S.dayTrades : S.minTrades) || S.minTrades, sessTrades: style === 'scalp' ? S.scalpSessionTrades || 60 : 10 };
+  const k = flagged ? { ...base, minTrades: base.minTrades * CRITIC_OVERRIDE.tradesX, minPF: Math.round((base.minPF + CRITIC_OVERRIDE.pfPlus) * 100) / 100 } : base, pfText = st.pf == null ? 'n/a' : st.pf === Infinity ? 'no losses' : st.pf.toFixed(2);
   const nums = `${st.trades} shadow trades in ${st.days} sessions, PF ${pfText}, ${st.winRate == null ? 'n/a' : pct(st.winRate)} won, ${st.pnl >= 0 ? '+' : '−'}$${Math.abs(st.pnl).toFixed(2)}`;
-  const need = `moves to paper at ${k.minTrades} trades` + (flagged ? '' : ` (or ${k.minSessions} sessions and 10 trades)`) + ` with PF ${k.minPF}, ${k.minWinRate}% won and a profit` + (flagged ? ` (stricter: the Critic flagged it, ${critic.cause || 'see the Critic notes'})` : '');
+  const need = `moves to paper at ${k.minTrades} trades` + (flagged ? '' : ` (or ${k.minSessions} sessions and ${k.sessTrades} trades)`) + ` with PF ${k.minPF}, ${k.minWinRate}% won and a profit` + (flagged ? ` (stricter: the Critic flagged it, ${critic.cause || 'see the Critic notes'})` : '');
   // A flagged strategy has no sessions shortcut: only the full, stricter trade count overrides the Critic.
-  const judged = st.trades >= k.minTrades || (!flagged && st.days >= k.minSessions && st.trades >= 10);
-  if (judged && st.pf >= k.minPF && st.winRate * 100 >= k.minWinRate && st.pnl > 0) return { promote: true, stop: null, need, nums, overrode: flagged };
-  if (st.days >= k.failMinSessions && st.trades >= k.failMinTrades && st.pf != null && st.pf < k.failPF && st.pnl < 0) return { promote: false, stop: `Stopped in shadow: ${nums}; under PF ${k.failPF} after ${k.failMinSessions}+ sessions`, need, nums };
-  if (st.days >= k.rareSessions && st.trades < 5) return { promote: false, stop: `Stopped in shadow: too rare to judge (${st.trades} trades in ${st.days} sessions)`, need, nums };
-  return { promote: false, stop: null, need, nums };
+  const judged = st.trades >= k.minTrades || (!flagged && st.days >= k.minSessions && st.trades >= k.sessTrades);
+  const progress = Math.round(Math.min(1, Math.max(st.trades / k.minTrades, flagged ? 0 : Math.min(st.days / k.minSessions, st.trades / k.sessTrades))) * 100) / 100;
+  const x = { need, nums, style, progress };
+  if (judged && st.pf >= k.minPF && st.winRate * 100 >= k.minWinRate && st.pnl > 0) return { promote: true, stop: null, ...x, overrode: flagged };
+  if (st.days >= k.failMinSessions && st.trades >= k.failMinTrades && st.pf != null && st.pf < k.failPF && st.pnl < 0) return { promote: false, stop: `Stopped in shadow: ${nums}; under PF ${k.failPF} after ${k.failMinSessions}+ sessions`, ...x };
+  if (st.days >= k.rareSessions && st.trades < 5) return { promote: false, stop: `Stopped in shadow: too rare to judge (${st.trades} trades in ${st.days} sessions)`, ...x };
+  return { promote: false, stop: null, ...x };
 }
 function eligibleShadow(spec, total) {
   return spec.side !== 'short' || total?.intraday_verified === 1 ? total : null;
@@ -205,7 +211,7 @@ export async function admit(env, at) {
   const totals = await shadowTotals(db);
   const btR = (r) => (Number.isFinite(r.report?.expectancyR) ? r.report.expectancyR : -1);
   const ready = [...latest.values()].filter((r) => r.stage === 'shadow')
-    .map((r) => ({ r, st: shadowStats(eligibleShadow(r.spec, totals.get(r.id + ':' + r.version))) })).map((x) => ({ ...x, v: shadowVerdict(x.st, life, criticOf(x.r)) }))
+    .map((r) => ({ r, st: shadowStats(eligibleShadow(r.spec, totals.get(r.id + ':' + r.version))) })).map((x) => ({ ...x, v: shadowVerdict(x.st, life, criticOf(x.r), x.r.spec) }))
     .filter((x) => x.v.promote && !paperBlock(x.r.spec, settings.limits))
     .sort((a, b) => (b.st.pf === Infinity ? 99 : b.st.pf) - (a.st.pf === Infinity ? 99 : a.st.pf));
   let bumps = await bumpsToday(db, day);
@@ -340,7 +346,7 @@ export async function review(env, at, { force = false } = {}) {
   // Shadow records (2026-12-05 night): stopped only on evidence (shadowVerdict); the promotions happen in admit.
   const totals = await shadowTotals(db), shadows = [];
   for (const row of (await rowsOf(db)).filter((r) => r.stage === 'shadow' && !isLane(r.spec))) {
-    const st = shadowStats(eligibleShadow(row.spec, totals.get(row.id + ':' + row.version))), v = shadowVerdict(st, life, criticOf(row));
+    const st = shadowStats(eligibleShadow(row.spec, totals.get(row.id + ':' + row.version))), v = shadowVerdict(st, life, criticOf(row), row.spec);
     if (v.stop) await move(db, row, 'retired', v.stop, at);
     shadows.push({ id: row.id, version: row.version, stage: v.stop ? 'retired' : 'shadow', trades: st.trades, days: st.days, pnl: Math.round(st.pnl * 100) / 100, why: v.stop || null });
   }
@@ -483,10 +489,10 @@ async function reactivate(db, body, version, at) {
 /** A shadow strategy's progress toward paper, for the tab: its record, what it needs, and whether the bot can trade it. */
 export function shadowView(spec, total, life, limits, critic = null) {
   const eligible = eligibleShadow(spec, total);
-  const st = shadowStats(eligible), v = shadowVerdict(st, life, critic);
+  const st = shadowStats(eligible), v = shadowVerdict(st, life, critic, spec);
   const block = paperBlock(spec, limits) || (spec.side === 'short' && !eligible ? 'Waiting for a verified same-session short record.' : null);
   return { days: st.days, trades: st.trades, winRate: st.winRate, pf: st.pf === Infinity ? null : st.pf, pnl: Math.round(st.pnl * 100) / 100,
-    ready: v.promote && !block, need: v.need, paperBlock: block };
+    ready: v.promote && !block, need: v.need, paperBlock: block, style: v.style, progress: v.progress };
 }
 
 /** Every strategy's life, the per-setup conviction table and the last review. */
