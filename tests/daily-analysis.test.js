@@ -29,7 +29,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-analysis-'));
 let n = 0;
 
 /** Run the daily analysis against the real module with `now` as the local clock. */
-function run({ now, ran = null, cfg, magiUp = true, test = false, tradehubOpen = false, braveOpen = false }) {
+function run({ now, ran = null, cfg, magiUp = true, test = false, tradehubOpen = false, braveOpen = false, magiOpen = false, magiBlocked = false, morning = false }) {
   const state = path.join(TMP, 'state' + (++n));
   if (ran) fs.writeFileSync(state, ran);
   const prog = `
@@ -63,7 +63,14 @@ al._wait_for_magi_engine = lambda *a, **k: ${magiUp ? 'True' : 'False'}
 class P:
     def __init__(self, args): opened.append(args)
 al.subprocess.Popen = P
-al._find_open_tradehub_window = lambda *a, **k: ${tradehubOpen ? 4242 : 'None'}
+reused, placed = [], []
+al._find_brave_tab = lambda base, title: {"TradeHub": ${tradehubOpen ? 4242 : 'None'}, "MAGI": ${magiOpen ? 4243 : 'None'}}[title]
+def ps_out(script, **kw):
+    reused.append(kw['input_text'].splitlines())
+    return '' if ${magiBlocked ? 'True' : 'False'} else 'sent'
+al._ps_out = ps_out
+al._place = lambda hwnd, *pos: placed.append(hwnd)
+al._open_browser_window = lambda brave, url, pos: opened.append([brave, url])
 focused = []
 al._focus_window = lambda h: focused.append(h) or True
 al._primary_brave_hwnd = lambda: ${braveOpen ? 777 : 'None'}
@@ -71,9 +78,12 @@ al._all_brave_hwnds = lambda: set()
 al._wait_for_new_brave_window = lambda *a, **k: None
 gate = []
 al.daily_reminder_gate = lambda: gate.append(1) or False
-al.run_daily_analysis(test=${test ? 'True' : 'False'})
+if ${morning ? 'True' : 'False'}:
+    al.open_tradehub(debrief=True)
+else:
+    al.run_daily_analysis(test=${test ? 'True' : 'False'})
 st = al.ANALYSIS_STATE_FILE.read_text().strip() if al.ANALYSIS_STATE_FILE.exists() else None
-print(json.dumps({"opened": opened, "focused": focused, "marked": st, "gate": len(gate), "logs": logs}))
+print(json.dumps({"opened": opened, "focused": focused, "reused": reused, "placed": placed, "marked": st, "gate": len(gate), "logs": logs}))
 `;
   const r = spawnSync('python', ['-c', prog], { encoding: 'utf8' });
   if (r.status !== 0) return { err: (r.stderr || '').trim().split('\n').slice(-3).join(' | ') };
@@ -163,6 +173,21 @@ console.log('\nIt is its own task, and the morning flow no longer sends the prom
   ok('uninstall removes it too', /_remove_task\(ANALYSIS_TASK_NAME\)/.test(SRC));
   ok('the task description has no apostrophe to break the PowerShell string', !/"Sends[^"]*'/.test(SRC));
   ok('--analysis is wired to run_daily_analysis', /elif args\.analysis:\n\s+run_daily_analysis\(\)/.test(SRC));
+}
+
+console.log('\nExisting app tabs');
+{
+  const a = run({ now: '2026-11-02T06:00:00', cfg: MAGI, tradehubOpen: true, magiOpen: true });
+  ok('an existing MAGI tab gets the daily handoff without opening a duplicate', a.opened.length === 1 &&
+    a.focused.includes(4243) && a.reused[0][1] === '4243' && decode(a.reused[0][2]).q === 'Daily prompt' &&
+    a.marked === '2026-11-02', JSON.stringify(a));
+  const b = run({ now: '2026-11-02T06:00:00', cfg: { ...MAGI, searches: [] }, magiOpen: true, magiBlocked: true });
+  ok('a failed handoff leaves the day open and creates no duplicate', b.opened.length === 0 && b.marked === null);
+  const c = run({ now: '2026-11-02T06:00:00', cfg: MAGI, morning: true, tradehubOpen: true });
+  ok('the morning launch focuses the existing TradeHub tab and arms its Debrief', c.opened.length === 0 &&
+    c.focused.join() === '4242' && c.placed.join() === '4242' && c.reused[0][2] === '#tbdebrief', JSON.stringify(c));
+  const d = run({ now: '2026-11-02T06:00:00', cfg: MAGI, morning: true });
+  ok('the morning launch opens one TradeHub tab when absent', d.opened.length === 1 && /tradehub\.html#tbdebrief$/.test(d.opened[0][1]));
 }
 
 fs.rmSync(TMP, { recursive: true, force: true });
