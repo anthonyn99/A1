@@ -1189,7 +1189,10 @@ function lockDevice(reason) {
   } catch (e) {}
   lockNow(Object.keys(DEFS).filter(function (id) { return cacheGet(DEFS[id]).h === true; }));
   // Removed from Beacon: the device loses its pass too (Firebase and the workers).
-  if (reason === 'removed') { sDel('gd.pass'); cookieSet('pass', null); PASS_TOKEN = null; }
+  if (reason === 'removed') {
+    sDel('gd.pass'); cookieSet('pass', null); PASS_TOKEN = null;
+    PASS_WATCHED.forEach(function (w) { try { w.m.signOut(w.auth); } catch (e) {} });
+  }
   emit('device-locked', { reason: reason || 'manual' });
 }
 
@@ -1335,8 +1338,8 @@ function passSignIn(auth, authM, opts) {
 // old page signed in anonymously over the pass): sign back in, at most once a minute.
 var PASS_WATCHED = [];
 function passWatch(auth, m, opts) {
-  if (PASS_WATCHED.indexOf(auth) >= 0) return;
-  PASS_WATCHED.push(auth);
+  if (PASS_WATCHED.some(function (w) { return w.auth === auth; })) return;
+  PASS_WATCHED.push({ auth: auth, m: m });
   var last = 0;
   m.onAuthStateChanged(auth, function (u) {
     if (passOk(u) || Date.now() - last < 60000) return;
