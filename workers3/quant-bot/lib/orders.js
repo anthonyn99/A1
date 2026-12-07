@@ -182,21 +182,21 @@ export async function trailIntent(db, broker, row, t, at, orders) {
   const word = t.why === 'breakeven' ? 'breakeven' : t.why === 'lock' ? 'a locked-in profit' : 'the trailing stop';
   if (!leg) {
     await logEvent(db, { key: 'trail-wait-' + row.client_id + '-' + Math.floor(at / (15 * MIN)), ts: at, kind: 'guard', symbol: row.symbol, side: row.side,
-      strategy: row.strategy, version: row.version, why: `Could not move the stop to ${t.stop.toFixed(2)} (${word}): no working stop order found yet; it stays at ${cur.toFixed(2)}` });
+      strategy: row.strategy, version: row.version, why: `Could not move the stop to $${t.stop.toFixed(2)} (${word}): no working stop order found yet; it stays at $${cur.toFixed(2)}` });
     return false;
   }
   let placed;
   try { placed = await broker.replace(leg.id, { stop_price: t.stop.toFixed(2) }); }
   catch (e) {
     await logEvent(db, { key: 'trail-error-' + row.client_id + '-' + Math.floor(at / (15 * MIN)), ts: at, kind: 'guard', symbol: row.symbol, side: row.side,
-      strategy: row.strategy, version: row.version, why: `Alpaca could not move the stop to ${t.stop.toFixed(2)} (${word}): ${e.message}; it stays at ${cur.toFixed(2)}` });
+      strategy: row.strategy, version: row.version, why: `Alpaca could not move the stop to $${t.stop.toFixed(2)} (${word}): ${e.message}; it stays at $${cur.toFixed(2)}` });
     return false;
   }
   const history = row.order_body ? JSON.parse(row.order_body) : {};
   if (placed && placed.id) history.legs = [...(history.legs || []), placed];
   await db.prepare('UPDATE bot_order_intents SET stop = ?, stop0 = COALESCE(stop0, ?), order_body = ? WHERE client_id = ?').bind(t.stop, cur, JSON.stringify(history), row.client_id).run();
   await logEvent(db, { key: 'trail-' + row.client_id + '-' + t.stop.toFixed(2), ts: at, kind: 'stop-move', symbol: row.symbol, side: row.side, qty: row.qty,
-    price: t.stop, strategy: row.strategy, version: row.version, why: `Stop trailed to ${t.stop.toFixed(2)} (${word}), from ${cur.toFixed(2)}` });
+    price: t.stop, strategy: row.strategy, version: row.version, why: `Stop trailed to $${t.stop.toFixed(2)} (${word}), from $${cur.toFixed(2)}` });
   return true;
 }
 
