@@ -7,7 +7,7 @@ main = "service.js"
 compatibility_date = "2026-01-01"
 
 [triggers]
-crons = ["* 13-21 * * MON-FRI", "*/5 0-9,22 * * MON-FRI"]   # names, not numbers: Cloudflare counts 1 = Sunday, so "1-5" skipped Fridays. N8: 22:xx UTC reaches the brief's 17:15 ET deadline in winter
+crons = ["* 13-21 * * MON-FRI", "*/5 0-9,22 * * MON-FRI"]   # D9: 00-09 UTC = the overnight mental stop only (Sun-Thu nights; service.js returns at once otherwise). Names, not numbers: Cloudflare counts 1 = Sunday, so "1-5" skipped Fridays. N8: 22:xx UTC reaches the brief's 17:15 ET deadline in winter
 
 [[durable_objects.bindings]]
 name = "EXECUTION"
