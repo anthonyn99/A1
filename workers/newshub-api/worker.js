@@ -3372,7 +3372,7 @@ function geminiBody(model, prompt){
   return { contents: [{ parts: [{ text: prompt }] }], generationConfig: gc };
 }
 
-async function callGemini(model, prompt, env, ctx, blockKey, signal){
+async function callGemini(model, prompt, env, ctx, blockKey, request){
   // Two transient failure classes get retried (NOT dropped):
   //  • 429 RPM — per-minute rate (free tier). Brief backoff, retry. Only a DAILY
   //    quota 429 earns the long KV block.
@@ -3381,6 +3381,7 @@ async function callGemini(model, prompt, env, ctx, blockKey, signal){
   //    to `!r.ok → null` and silently drop the batch → whole build went RAW.
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_KEY}`;
   const body = JSON.stringify(geminiBody(model, prompt));
+  const signal = request?.signal;
   let r, lastBody = '';
   for (let attempt = 0; attempt < 4; attempt++){
     if (!signal){
@@ -3390,10 +3391,12 @@ async function callGemini(model, prompt, env, ctx, blockKey, signal){
     r = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body, signal });
     if (r.status === 429){
       lastBody = (await r.text()).slice(0, 500);
-      const isDaily = /per day|PerDay|daily limit|quota.*exhaust|FreeTier.*Day/i.test(lastBody);
+      const isDaily = /per day|PerDay|daily limit|FreeTier.*Day/i.test(lastBody);
       if (isDaily){
         console.warn(`Gemini ${model} 429 DAILY quota — blocking ${QUOTA_COOLDOWN}s`);
-        await env.NEWSHUB_CACHE.put(blockKey, '1', { expirationTtl: QUOTA_COOLDOWN }).catch(()=>{});
+        if (!request || request.markDailyBlock(model)){
+          await env.NEWSHUB_CACHE.put(blockKey, '1', { expirationTtl: QUOTA_COOLDOWN }).catch(()=>{});
+        }
         return null;
       }
       if (signal) return null; // the feed's next pass can use a different model
@@ -3549,7 +3552,7 @@ async function mapLimit(items, limit, fn){
 
 // Call ONE chain entry on ONE batch. Returns a validated array tagged with
 // __model, or null on any failure (quota / bad schema / timeout / no key).
-async function callModel(entry, batch, env, ctx, wl, sectors, signal){
+async function callModel(entry, batch, env, ctx, wl, sectors, request){
   const { provider, model } = entry;
   const blockKey = provider === 'nim'
     ? 'quota_block:nim:' + model.replace('/','_')
@@ -3557,15 +3560,15 @@ async function callModel(entry, batch, env, ctx, wl, sectors, signal){
   let parsed;
   try {
     if (provider === 'gemini'){
-      parsed = signal
-        ? await callGemini(model, buildGeminiPrompt(batch, wl, sectors), env, ctx, blockKey, signal)
+      parsed = request
+        ? await callGemini(model, buildGeminiPrompt(batch, wl, sectors), env, ctx, blockKey, request)
         : await withTimeout(callGemini(model, buildGeminiPrompt(batch, wl, sectors), env, ctx, blockKey), AI_CALL_TIMEOUT, `gemini/${model}`);
     } else {
       if (!env.NVIDIA_API_KEY){ console.error('NVIDIA_API_KEY not set — skipping NIM'); return null; }
       parsed = await withTimeout(callNIM(model, buildNIMPrompt(batch, wl, sectors), env, ctx, blockKey), AI_CALL_TIMEOUT, `nim/${model}`);
     }
   } catch(e){ console.error(`callModel ${provider}/${model} threw:`, e.message); return null; }
-  if (!parsed || !parsed.length) return null;
+  if (!Array.isArray(parsed) || !parsed.length) return null;
   const required = ['id','summary','sentiment','impactScore','primaryTicker'];
   // Validate PER-ELEMENT and keep the good ones. Previously we checked only
   // parsed[0] and nuked the ENTIRE batch if that single element was incomplete —
@@ -3676,14 +3679,20 @@ async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArti
   const budget = aiSubBudgetFor(wl);
   const deadline = Date.now() + AI_PHASE_BUDGET_MS;
   const attempts = {};
+  const dailyBlocked = new Set();
+  function markDailyBlock(model){
+    if (dailyBlocked.has(model)) return false;
+    dailyBlocked.add(model);
+    return true;
+  }
   let used = 0;
   async function ask(entry, batch){
     const ms = Math.min(AI_CALL_TIMEOUT, deadline - Date.now());
-    if (ms <= 0 || used >= budget) return null;
+    if (ms <= 0 || used >= budget || dailyBlocked.has(entry.model)) return null;
     used++;
     const stats = attempts[entry.model] ??= { calls: 0, verdicts: 0 };
     stats.calls++;
-    const out = await callModel(entry, batch, env, ctx, wl, sectors, AbortSignal.timeout(ms));
+    const out = await callModel(entry, batch, env, ctx, wl, sectors, { signal: AbortSignal.timeout(ms), markDailyBlock });
     stats.verdicts += new Set((out || []).map(o => o.id)).size;
     return out;
   }
@@ -3698,13 +3707,15 @@ async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArti
 
     // Rebatch only missing IDs. Prefer a different model that has delivered
     // verdicts in this build and give the highest-impact omissions first dibs.
-    const recovery = [...avail].sort((a,b) => Number(!!attempts[b.model]?.verdicts) - Number(!!attempts[a.model]?.verdicts));
+    const recovery = avail.filter(e => !dailyBlocked.has(e.model))
+      .sort((a,b) => Number(!!attempts[b.model]?.verdicts) - Number(!!attempts[a.model]?.verdicts));
     const byModel = new Map();
     batches.forEach((b, i) => {
       const answered = new Set((outputs[i] || []).map(o => o.id));
       const missing = b.filter(e => !answered.has(e.id));
       if (!missing.length) return;
-      const model = recovery.find(entry => entry !== assigned[i]) || assigned[i];
+      const model = recovery.find(entry => entry !== assigned[i]) || recovery[0];
+      if (!model) return;
       if (!byModel.has(model)) byModel.set(model, []);
       byModel.get(model).push(...missing);
     });
@@ -3875,7 +3886,10 @@ async function aiAnalyzeWindow(env, ctx, eventsSubset, wl, sectors){
   for (const entry of AI_CHAIN){
     if (entry.slow) continue;
     if (entry.provider === 'nim' && !env.NVIDIA_API_KEY) continue;
-    try { if (await env.NEWSHUB_CACHE.get(blockKeyFor(entry))) continue; } catch(e){}
+    const blockKey = entry.provider === 'nim'
+      ? 'quota_block:nim:' + entry.model.replace('/','_')
+      : 'quota_block:' + entry.model;
+    try { if (await env.NEWSHUB_CACHE.get(blockKey)) continue; } catch(e){}
     avail.push(entry);
   }
 
@@ -4861,11 +4875,7 @@ async function checkRateLimit(env){
   return { blocked: false, count, secSinceLast };
 }
 
-// Clear all local quota_block cooldown flags. Called on explicit user Force
-// fresh so stale blocks (from a prior 503/429 storm, or re-set on every retry
-// of a still-capped model) can't keep the build stuck on degraded RAW after the
-// upstream daily quotas have actually reset. NOT called on normal cache-miss
-// builds — those should respect live blocks so we don't hammer capped providers.
+// Explicit administrative reset. News builds respect provider cooldowns.
 async function clearQuotaBlocks(env){
   const deletes = [];
   for (const m of GEMINI_CHAIN) deletes.push(env.NEWSHUB_CACHE.delete('quota_block:'+m).catch(()=>{}));
