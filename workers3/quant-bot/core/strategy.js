@@ -29,6 +29,7 @@
 // checkStrategy(spec, { bot: true }) also refuses what the bot must not or cannot run.
 import { INDICATORS, OP_TEXT, checkRule, argsOf, setupOf } from './strategy-rules.js';
 import { SECTORS } from './universe.js';
+import { familyHash, FAMILIES, familyOf } from './family.js';
 
 export const STRATEGY_V = 1, STRATEGY_V2 = 2;
 export const SESSIONS = ['regular', 'pre', 'post', 'overnight'];
@@ -274,7 +275,7 @@ export function specHash(spec) {
 }
 
 // Batch 5 D3: the graveyard's family hash and the family names live in family.js (re-exported here).
-export { familyHash, FAMILIES, familyOf } from './family.js';
+export { familyHash, FAMILIES, familyOf };
 
 /* ── plain words ─────────────────────────────────────────────────────────── */
 const fmtNum = (x) => (Number.isInteger(x) ? String(x) : String(Math.round(x * 1000) / 1000));
