@@ -1188,6 +1188,8 @@ function lockDevice(reason) {
     });
   } catch (e) {}
   lockNow(Object.keys(DEFS).filter(function (id) { return cacheGet(DEFS[id]).h === true; }));
+  // Removed from Beacon: the device loses its pass too (Firebase and the workers).
+  if (reason === 'removed') { sDel('gd.pass'); cookieSet('pass', null); PASS_TOKEN = null; }
   emit('device-locked', { reason: reason || 'manual' });
 }
 
@@ -1375,8 +1377,6 @@ var pass = {
   url: function (u) { var t = passGet(); return t ? u + (u.indexOf('?') >= 0 ? '&' : '?') + 'ap=' + encodeURIComponent(t) : u; },
   drop: function () { passSet(null); PASS_TOKEN = null; }
 };
-// Another tab got the pass: Firebase in this tab shares the origin's session
-// already; only the token cache needs nothing.
 
 window.Guardian = {
   version: 1,
