@@ -3004,6 +3004,20 @@ def thumb_exists(key: str) -> bool:
         return False
 
 
+def _pc_pass_header() -> dict:
+    """The Guardian pass for scripts on this PC: the file store takes an upload
+    only with one (A1 docs/Guardian/README.md, "The pass"). A1_PASS wins, else
+    ~/.a1/pc-pass, written by `node A1-Priv/tools/pc-pass.mjs mint`."""
+    tok = os.environ.get("A1_PASS", "").strip()
+    if not tok:
+        try:
+            with open(os.path.join(os.path.expanduser("~"), ".a1", "pc-pass"), encoding="utf-8") as fh:
+                tok = fh.read().strip()
+        except OSError:
+            tok = ""
+    return {"X-A1-Pass": tok} if tok else {}
+
+
 def upload_thumb(key: str, src: str) -> bool:
     """Copy one IG thumbnail into KV. False on any failure.
 
@@ -3025,7 +3039,7 @@ def upload_thumb(key: str, src: str) -> bool:
         put = urllib.request.Request(
             f"{FILES_API}/f/{key}", data=body, method="PUT",
             headers={"Content-Type": mime, "User-Agent": REELS_UA,
-                     "X-File-Name": key + ".jpg"})
+                     "X-File-Name": key + ".jpg", **_pc_pass_header()})
         with urllib.request.urlopen(put, timeout=60) as r:
             return r.status == 200
     except Exception:
