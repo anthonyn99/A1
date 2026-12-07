@@ -60,6 +60,12 @@ for (let i = 260; i >= 1; i--) { px *= 1.001 + (i % 2 ? 0.002 : -0.002); spy.pus
   R.resetRegimeMemo();
   const bad = await R.todayRegime(env2, '2026-12-08', now, { broker: { async bars() { throw new Error('alpaca down'); } } });
   ok('a failed read blocks nothing and stores nothing', bad.label === null && !env2.DB.sql.prepare("SELECT v FROM bot_meta WHERE k = 'desk:regime'").get());
+  let tries = 0;
+  const flaky = { async bars() { tries++; return { SPY: spy }; } };
+  await R.todayRegime(env2, '2026-12-08', now + 60_000, { broker: flaky });
+  ok('the same isolate does not retry within 15 minutes of a failure', tries === 0);
+  const back = await R.todayRegime(env2, '2026-12-08', now + 16 * 60_000, { broker: flaky });
+  ok('it retries after 15 minutes and recovers', tries === 1 && back.label === 'trend-up');
 
   // paper-tick: a strategy outside today's regime is not inspected for entries; the rest are, and held positions keep exits.
   const T = await import(pathToFileURL(path.join(WDIR, 'lib', 'paper-tick.js')).href);
