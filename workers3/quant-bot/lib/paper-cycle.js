@@ -1,7 +1,7 @@
 import { flattenDue } from '../core/risk-book.js';
 import { nyClock } from '../core/clock.js';
 import { reconcile, deployedOf } from './reconcile.js';
-import { closeIntent, liveIntents, paperEntries, restoreProtection, syncIntents } from './orders.js';
+import { closeIntent, liveIntents, paperEntries, restoreProtection, syncIntents, trailIntent } from './orders.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { readMarketContext } from './context.js';
 import { noteSlot } from './lifecycle.js';
@@ -54,7 +54,7 @@ async function markRisk(db, session, status, book, limits, at) {
 }
 
 export async function paperCycle(env, input, broker, clock = Date.now) {
-  const { now: scheduledAt, session, outcomes, exits, rows, dataError } = input;
+  const { now: scheduledAt, session, outcomes, exits, rows, dataError, trails = [] } = input;
   const db = env.DB, config = await readSettings(db);
   const status = await readBotState(db);
   if (config.settings.mode !== 'paper' || status.killPending) return { skipped: 'mode-or-kill' };
@@ -64,7 +64,7 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
     ]);
     const refreshed = await syncIntents(db, broker, known, positions, orders, scheduledAt);
     const book = reconcile(account, positions, orders, refreshed, { ...status, dayPaused: status.pauseDay === session.date }, config.settings.limits);
-    const raw = bySymbol(positions), exitReasons = new Map(exits.map((row) => [row.id, row.why]));
+    const raw = bySymbol(positions), exitReasons = new Map(exits.map((row) => [row.id, row.why])), trailTo = new Map(trails.map((row) => [row.id, row]));
     const working = new Map(orders.map((order) => [order.client_order_id, order]));
     let protective = true;
     for (const row of refreshed) {
@@ -97,7 +97,10 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
         }
       }
       if (why && raw.has(row.symbol)) await closeIntent(db, broker, row, why, scheduledAt, orders);
-      else if (raw.has(row.symbol) && !await restoreProtection(db, broker, row, scheduledAt, raw.get(row.symbol), orders)) {
+      else if (raw.has(row.symbol) && await restoreProtection(db, broker, row, scheduledAt, raw.get(row.symbol), orders)) {
+        // D5: protected this tick, so the stop may move toward profit (a trailing stop or breakeven).
+        if (trailTo.has(row.client_id) && row.status === 'held') await trailIntent(db, broker, row, trailTo.get(row.client_id), scheduledAt, orders);
+      } else if (raw.has(row.symbol)) {
         protective = false;
         await logEvent(db, { key: 'pending-stop-' + row.client_id + '-' + Math.floor(scheduledAt / (15 * MIN)),
           ts: scheduledAt, kind: 'guard', symbol: row.symbol, side: row.side, strategy: row.strategy, version: row.version,

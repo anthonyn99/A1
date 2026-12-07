@@ -7,6 +7,8 @@ import { checkEntry, flattenDue, riskPct, size, LIMITS } from '../core/risk-book
 import { isStop, isTarget, isTime, riskValueOf, ruleText, rulesOf } from '../core/strategy.js';
 import { evalRule, series } from '../core/strategy-rules.js';
 import { isFresh, withVolume } from './market.js';
+import { atr } from '../core/indicators.js';
+import { replayTrail, extremes, minMove } from '../core/trail.js';
 
 const SHARD = 10;
 /** How far past the signal close a daily entry's limit may fill (1%: matches the backtest's next-open fill on most gaps). */
@@ -109,6 +111,25 @@ function underOneShare(p, sized, riskPctOverride, limits) {
   if (why !== 'under one share at this risk') return why === 'no valid stop' ? why : 'under one share: ' + why;
   const pct = riskPctOverride != null ? Math.min(Math.max(riskPctOverride, limits.riskMinPct), limits.riskMaxPct) : riskPct(p.conviction, limits);
   return `under one share: the stop is $${Math.abs(p.price - p.stop).toFixed(2)} away and ${+pct.toFixed(2)}% of the $${limits.book} book risks $${(limits.book * pct / 100).toFixed(2)}`;
+}
+
+/** D5: where a held position's stop should be now → { stop, why } or null. The trail is replayed over the bars since the
+ *  entry bar exactly as the backtest moves it (core/trail.js), from the stop the order opened with (stop0); a move under
+ *  max(a cent, 0.1 ATR) is not worth a broker replace. position = { side, entry, stop, stop0, opened }. */
+export function trailFor(position, spec, bars, { now, session } = {}) {
+  const trail = spec && spec.exit && spec.exit.trail;
+  if (!Array.isArray(trail) || !trail.length || !(position.entry > 0) || !(position.stop > 0)) return null;
+  const raw = bars || [], last = raw.at(-1);
+  if (!isFresh(last, spec.timeframe, now, session)) return null;
+  let i0 = -1;
+  for (let i = 0; i < raw.length; i++) if (raw[i].t <= position.opened) i0 = i;
+  if (i0 < 0) return null;
+  const A = atr(raw, 14), ch = trail.find((t) => t.kind === 'chandelier'), x = ch ? extremes(raw, ch.length || 22) : null;
+  const r = replayTrail(raw.slice(i0), { side: position.side, entry: position.entry, stop: position.stop0 > 0 ? position.stop0 : position.stop }, trail,
+    { atrs: A.slice(i0), hiN: x ? x.hi.slice(i0) : [], loN: x ? x.lo.slice(i0) : [] });
+  if (r.stopped != null || !r.why) return null;   // already through its stop (the broker's stop handles it), or nothing to move
+  const long = position.side !== 'short', better = long ? r.stop - position.stop : position.stop - r.stop;
+  return better >= minMove(A.at(-1)) - 1e-9 ? { stop: r.stop, why: r.why } : null;
 }
 
 export function exitReason(position, spec, bars, { now, session, daily, bench, volume } = {}) {

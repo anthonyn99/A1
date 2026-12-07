@@ -23,6 +23,7 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
   if (session.openMin == null || (!session.open && !session.closedForDay)) return { skipped: 'market-unavailable' };
   const held = intents.filter((row) => ['held', 'closing'].includes(row.status)).map((row) => ({
     id: row.client_id, sym: row.symbol, side: row.side, style: row.style, opened: row.opened || row.requested, spec: JSON.parse(row.spec),
+    entry: Number(row.entry_price), stop: Number(row.stop), stop0: row.stop0 == null ? Number(row.stop) : Number(row.stop0),
   }));
   const active = rows.filter((row) => ['paper', 'active'].includes(row.stage));
   const groups = shardsFor(active, held).slice(0, 4);
@@ -41,5 +42,6 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
   const outcomes = inspected.flatMap((part) => part.status === 'fulfilled' ? part.value : []);
   const failed = inspected.find((part) => part.status === 'rejected');
   return execute({ now, session, rows: [...active, ...lanes], dataError: failed ? String(failed.reason?.message || failed.reason) : null,
-    outcomes: failed ? [] : outcomes.filter((result) => !result.exit).concat(scanned.outcomes), exits: outcomes.filter((result) => result.exit) });
+    outcomes: failed ? [] : outcomes.filter((result) => !result.exit && !result.trail).concat(scanned.outcomes), exits: outcomes.filter((result) => result.exit),
+    trails: failed ? [] : outcomes.filter((result) => result.trail) });
 }
