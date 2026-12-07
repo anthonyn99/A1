@@ -167,7 +167,7 @@ export default {
     // workers.dev hostname. Nothing in the apps calls them; they are operator
     // tools, so they take the operator's key, exactly like /fixdashboards.
     if (path === '/remindersdebug' || path === '/notifdebug') {
-      if (!env.AUTH_SETUP_KEY || url.searchParams.get('key') !== env.AUTH_SETUP_KEY) {
+      if (!env.AUTH_SETUP_KEY || !safeEq(url.searchParams.get('key'), env.AUTH_SETUP_KEY)) {
         return json({ ok: false, error: 'unauthorized' }, origin, 401);
       }
     }
@@ -904,7 +904,7 @@ async function handleFixDashboards(request, env, origin) {
   try { body = await request.json(); } catch { body = {}; }
   const url = new URL(request.url);
   const dryRun = body.dry === true || url.searchParams.get('dry') === '1';
-  if (!env.AUTH_SETUP_KEY || body.key !== env.AUTH_SETUP_KEY) {
+  if (!env.AUTH_SETUP_KEY || !safeEq(body.key, env.AUTH_SETUP_KEY)) {
     return json({ ok: false, error: 'unauthorized' }, origin, 401);
   }
 
@@ -1496,7 +1496,7 @@ async function handleAuth(path, request, env, origin) {
   // Seed/reset a profile password. Gated by AUTH_SETUP_KEY (call via curl).
   if (path === '/auth/profile/setup') {
     const { profile, password, key } = body;
-    if (!env.AUTH_SETUP_KEY || key !== env.AUTH_SETUP_KEY) return json({ ok: false, error: 'unauthorized' }, origin, 401);
+    if (!env.AUTH_SETUP_KEY || !safeEq(key, env.AUTH_SETUP_KEY)) return json({ ok: false, error: 'unauthorized' }, origin, 401);
     if (!profile || !password) return json({ ok: false, error: 'missing fields' }, origin, 400);
     await env.TOKEN_CACHE.put(pKey(profile), JSON.stringify(await makeHash(password)));
     return json({ ok: true }, origin);
@@ -1916,6 +1916,17 @@ function hintMail(label, hint, appName) {
       '\n\nThis is only the reminder you saved — your password itself is never ' +
       'stored and cannot be emailed.\n\n— ' + app,
   };
+}
+
+// Constant-time string compare for secrets (security pass 2026-12-07): a
+// plain === stops at the first differing character, which leaks how much of
+// a guess was right through the response time.
+function safeEq(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !b) return false;
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+  let d = x.length ^ y.length;
+  for (let i = 0; i < y.length; i++) d |= (x[i] || 0) ^ y[i];
+  return d === 0;
 }
 
 // ── Brute-force throttle ────────────────────────────────────────────────────
