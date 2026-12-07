@@ -207,7 +207,7 @@ function cors() {
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, X-A1-Pass',
   };
 }
 function json(obj, status = 200) {
@@ -4288,7 +4288,7 @@ export default {
       return json({
         ok: true,
         service: 'personal-ai',
-        version: 55, // bump when verifying a deploy went live
+        version: 56, // bump when verifying a deploy went live
         features: ['content-new','list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
         quoteModels: { orca: QUOTE_ORCA_MODELS, gemini: QUOTE_GEMINI_MODELS },
         fuelModels: { orcaVision: FUEL_ORCA_VISION, orca: FUEL_ORCA_TEXT, gemini: FUEL_GEMINI_MODELS },
@@ -4309,11 +4309,20 @@ export default {
       });
     }
 
-    if (req.method === 'GET' && path === '/quote/daily') return handleQuote(url, env);
-    if (req.method === 'GET' && path === '/yt/playlist') return handleYtPlaylist(url, ctx);
+    // Open: relays of PUBLIC Instagram media, loaded straight by <img>/<video>
+    // tags, which cannot send a header. No AI, no key, nothing of ours.
     if (req.method === 'GET' && path === '/ig/media') return handleIgMedia(url, ctx);
     if (req.method === 'GET' && path === '/ig/thumb') return handleIgThumb(url, req, ctx);
     if (req.method === 'GET' && path === '/ig/px') return handleIgPx(url, req, ctx);
+
+    // Everything else spends our Gemini / ORCA allowance or reads for us, so it
+    // needs the Guardian pass (X-A1-Pass; workers/_shared/a1pass.js): a device
+    // that proved a profile password, or a script holding the PC pass.
+    const deny = await requireA1Pass(req, env, cors());
+    if (deny) return deny;
+
+    if (req.method === 'GET' && path === '/quote/daily') return handleQuote(url, env);
+    if (req.method === 'GET' && path === '/yt/playlist') return handleYtPlaylist(url, ctx);
     if (req.method === 'GET' && path === '/link/preview') return handleLinkPreview(url);
 
     if (req.method === 'POST') {
