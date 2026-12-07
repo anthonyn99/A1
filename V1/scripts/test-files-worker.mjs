@@ -4,6 +4,19 @@
 // never wrote (2026-09-30). Runs the real worker.js against an in-memory KV.
 import worker from '../workers/studyos-files/worker.js';
 
+// Listing and DELETE need an App Check token (security pass 2026-12-07). The
+// test signs its own with a throwaway RSA key and serves that key as the JWKS,
+// so the worker's real verifier runs end to end with no network.
+const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+const jwk = { ...(await crypto.subtle.exportKey('jwk', kp.publicKey)), kid: 'test' };
+globalThis.fetch = async (u) => { if (String(u).includes('firebaseappcheck.googleapis.com/v1/jwks')) return new Response(JSON.stringify({ keys: [jwk] })); throw new Error('no network in this test: ' + u); };
+const b64u = (b) => Buffer.from(b).toString('base64url');
+const now = Math.floor(Date.now() / 1000);
+const h64 = b64u(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'test' }));
+const p64 = b64u(JSON.stringify({ iss: 'https://firebaseappcheck.googleapis.com/982539604706', aud: ['projects/982539604706'], iat: now, exp: now + 600 }));
+const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', kp.privateKey, new TextEncoder().encode(h64 + '.' + p64));
+const AC = { 'X-Firebase-AppCheck': h64 + '.' + p64 + '.' + b64u(new Uint8Array(sig)) };
+
 let pass = 0, fail = 0;
 const t = (name, cond, extra) => {
   if (cond) { pass++; console.log('  ok   ' + name); }
@@ -27,11 +40,22 @@ function memKV() {
     },
   };
 }
-const call = (env, method, path, body, headers) =>
+const raw = (env, method, path, body, headers) =>
   worker.fetch(new Request('https://w.test' + path, { method, body, headers }), env);
+const call = (env, method, path, body, headers) => raw(env, method, path, body, { ...AC, ...(headers || {}) });
 const bytes = n => new Uint8Array(n).fill(7);
 
 const env = { FILES: memKV() };
+
+console.log('\nstrangers cannot list or delete');
+await call(env, 'PUT', '/f/sf_gate', bytes(2));
+t('GET /keys without App Check is 401', (await raw(env, 'GET', '/keys')).status === 401);
+t('GET /usage without App Check is 401', (await raw(env, 'GET', '/usage')).status === 401);
+t('DELETE without App Check is 401', (await raw(env, 'DELETE', '/f/sf_gate')).status === 401 && env.FILES.m.has('sf_gate'));
+t('a forged signature is 401', (await raw(env, 'GET', '/keys', null, { 'X-Firebase-AppCheck': AC['X-Firebase-AppCheck'].slice(0, -6) + 'AAAAAA' })).status === 401);
+t('reading one file by key stays open (PC harvester)', (await raw(env, 'GET', '/f/sf_gate')).status === 200);
+t('the reel_ thumbnail listing stays open', (await raw(env, 'GET', '/keys?prefix=reel_')).status === 200);
+await call(env, 'DELETE', '/f/sf_gate');
 
 console.log('\nparts with NO manifest (upload stopped or was cancelled)');
 for (let i = 0; i < 3; i++) await call(env, 'PUT', '/p/sf_vid/' + i, bytes(10));
