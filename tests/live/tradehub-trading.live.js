@@ -118,8 +118,11 @@ async function n10a({ js, until, tab }) {
       ok('TR5', 'Alerts shows every notification source in its own section', await until("document.querySelector('[data-tal-group=signals-and-trades] [data-tal-kind=graded]') && document.querySelector('[data-tal-group=market] [data-tal-kind=regime]')", 5000)
         && await js("return ['price','signal','graded','regime','catalyst','data','order'].every(k=>document.querySelector('[data-tal-kind-on='+k+']')) && !!document.querySelector('[data-tal-devices]') && !!document.querySelector('[data-tal-all-off]');"));
       ok('TR5', 'Alerts fits without horizontal clipping', await js("const e=document.querySelector('[data-tal-control]'), p=document.querySelector('[data-ctl-pane=alerts]'); return e && p && e.scrollWidth <= e.clientWidth+2 && p.scrollWidth <= p.clientWidth+2;"));
+      // Each tap is saved in order; the page redraws when a save lands, so a switch is taken only once saves are settled.
+      const settled = () => until(`!/Saving alert settings/.test((document.querySelector('[data-tal-control]')||{}).innerText||'')`, 5000);
       for (const kind of ['regime', 'order']) {
         const sel = `[data-tal-kind-on=${kind}]`;
+        await settled();
         const alertBefore = await js(`var e=document.querySelector('${sel}'); e.scrollIntoView({block:'${kind === 'order' ? 'end' : 'center'}'}); e.focus({preventScroll:true});
           window.__alertToggleOld=e;
           var scrolls=[document.scrollingElement,...(function*(n){while(n){if(n.scrollHeight>n.clientHeight+2)yield n;n=n.parentElement;}})(e.parentElement)];
@@ -131,8 +134,10 @@ async function n10a({ js, until, tab }) {
           var scrolls=[document.scrollingElement,...(function*(n){while(n){if(n.scrollHeight>n.clientHeight+2)yield n;n=n.parentElement;}})(e.parentElement)];
           return {top:e.getBoundingClientRect().top, scrolls:scrolls.map(n=>n.scrollTop),focused:document.activeElement===e};`);
         ok('TR5', `switching ${kind} notifications keeps the viewport and focus still`, alertAfter.focused && Math.abs(alertAfter.top-alertBefore.top)<=2 && alertBefore.scrolls.length===alertAfter.scrolls.length && alertBefore.scrolls.every((v,i)=>Math.abs(v-alertAfter.scrolls[i])<=2), {before:alertBefore,after:alertAfter});
+        await settled();
         await js(`window.__alertToggleOld=document.querySelector('${sel}'); window.__alertToggleOld.click(); 1`);
         await until(`document.querySelector('${sel}') !== window.__alertToggleOld && document.querySelector('${sel}').checked`, 5000);
+        await settled();
       }
       const controlClick = await js(`var b=document.querySelector('[data-ctl-sub=prompts]'); b.scrollIntoView({block:'nearest',inline:'nearest'});
         var r=b.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2,purple:getComputedStyle(document.querySelector('.ctl-subs .is-on')).backgroundColor};`);
