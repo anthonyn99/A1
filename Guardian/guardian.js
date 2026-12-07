@@ -1201,8 +1201,186 @@ window.addEventListener('storage', function (e) {
   Object.keys(DEFS).forEach(function (id) { var d = DEFS[id]; if (e.key === 'gd.u.' + d.key && e.newValue == null) lockNow(id); });
 });
 
+/* ── The Guardian pass ─────────────────────────────────────────────────────
+   Firestore and the personal-ai / file workers let in only a device that has
+   proved Tony's or Veda's profile password (the TaskHub profile lock) once.
+   The worker answers /auth/pass with `pass` (a signed device token, 30 days,
+   renewed silently, void when that password changes) and `token` (a Firebase
+   custom token with the claim a1=<owner> that firestore.rules require).
+     Guardian.pass.signIn(auth[, authModule][, {owner}])  — every page, in
+       place of signInAnonymously: keeps the a1 session Firebase already has,
+       renews it from the stored pass, or asks for the password once.
+     Guardian.pass.headers()  — {'X-A1-Pass': pass} for the workers ({} if none).
+     Guardian.pass.ensure({owner})  — a pass, asking once if this device has none.
+   The pass lives in every store plus a 400-day cookie, like the unlock
+   markers, so Veda's storage-blocked Brave keeps it too. */
+var PASS_LOCK = { tony: 'profile_tony', veda: 'profile_veda' };
+var FB_AUTH_URL = 'https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js';
+var PASS_TOKEN = null;       // {token, at}: a fresh custom token, good for ~1 h
+var PASS_ASK = null;         // the one password prompt in flight
+var PASS_REFRESH = null;     // the one /auth/pass/refresh in flight
+var PASS_SIGNIN = [];        // [{auth, p}] sign-ins in flight
+function passGet() { return sGet('gd.pass') || cookieGet('pass'); }
+function passSet(t) {
+  if (t) { sSet('gd.pass', t); cookieSet('pass', t); }
+  else { sDel('gd.pass'); cookieSet('pass', null); }
+}
+function passInfo(t) {
+  try { var p = JSON.parse(new TextDecoder().decode(new Uint8Array(unb64u(String(t).split('.')[1])))); return p && p.o ? p : null; }
+  catch (e) { return null; }
+}
+function passTook(r) {
+  if (!(r && r.ok && r.pass)) return false;
+  passSet(r.pass);
+  PASS_TOKEN = r.token ? { token: r.token, at: Date.now() } : null;
+  emit('pass', { owner: r.owner });
+  return true;
+}
+function passDef(owner) {
+  var id = '__pass_' + owner;
+  if (!DEFS[id]) define(id, {
+    owner: owner, kind: 'profile', entryId: PASS_LOCK[owner], appName: 'A1',
+    label: 'Sign in this device',
+    backend: Object.assign({}, workerBackend, {
+      verify: function (d, pw) {
+        return post('/auth/pass', { owner: owner, password: pw }).then(function (r) {
+          if (r && r.error === 'no-pass-lock') return { ok: false };
+          passTook(r);
+          return r;
+        });
+      }
+    })
+  });
+  return DEFS[id];
+}
+// "Whose device is this?" when the page serves both people (TaskHub, ORCA).
+function passWho() {
+  var d = def('__pass_who');
+  d.label = 'Sign in this device';
+  return open(d, function (dd, card) {
+    if (OPEN) OPEN.escapable = true;
+    var pick = function (o) { return function () { settle(o); }; };
+    fill(card, header(d, 'lock', 'A1', 'Your data now opens only on devices that have proved a profile password, once. Whose password will you use?')
+      .concat([h('div', { 'class': 'body' }, [B('pri', null, 'Tony', pick('tony')), B('pri', null, 'Veda', pick('veda'))]),
+        footer('Not now', function () { settle(null); })]));
+  }, { cancelValue: null });
+}
+function passAsk(owner) {
+  if (PASS_ASK) return PASS_ASK;
+  var known = owner || (passInfo(passGet() || '') || {}).o || null;
+  var run = function () {
+    if (OPEN) return afterClose().then(run);      // never knock another card away
+    return (known ? Promise.resolve(known) : passWho()).then(function (o) {
+      if (!o) return false;
+      var d = passDef(o);
+      return open(d, function (dd, card) {
+        scrUnlock(d, card, { purpose: 'verify', title: OWNERS[o] + "'s profile password",
+          message: 'Enter ' + OWNERS[o] + "'s TaskHub profile password. This device stays signed in until that password changes." });
+      }, { cancelValue: null }).then(function (v) { return typeof v === 'string' && !!passGet(); });
+    });
+  };
+  PASS_ASK = run().then(function (v) { PASS_ASK = null; return v; }, function () { PASS_ASK = null; return false; });
+  return PASS_ASK;
+}
+// A fresh custom token from the stored pass. 'none' when there is no usable
+// pass (ask for the password), null when the worker can't be reached (don't).
+function passRefresh() {
+  var t = passGet();
+  if (!t) return Promise.resolve('none');
+  if (PASS_REFRESH) return PASS_REFRESH;
+  PASS_REFRESH = post('/auth/pass/refresh', { pass: t }).then(function (r) {
+    if (passTook(r)) return PASS_TOKEN.token;
+    if (r && (r.error === 'changed' || r.error === 'bad-pass')) { passSet(null); return 'none'; }
+    return null;
+  }, function () { return null; }).then(function (v) { PASS_REFRESH = null; return v; });
+  return PASS_REFRESH;
+}
+function passToken(opts) {
+  if (PASS_TOKEN && Date.now() - PASS_TOKEN.at < 50 * 60 * 1000) { var t = PASS_TOKEN.token; PASS_TOKEN = null; return Promise.resolve(t); }
+  return passRefresh().then(function (tok) {
+    if (tok !== 'none') return tok;
+    if (opts && opts.prompt === false) return null;
+    return passAsk(opts && opts.owner).then(function (ok) {
+      if (!ok || !PASS_TOKEN) return null;
+      var t2 = PASS_TOKEN.token; PASS_TOKEN = null; return t2;
+    });
+  });
+}
+function passOk(u) { return !!(u && !u.isAnonymous && /^a1-(tony|veda)$/.test(u.uid)); }
+function passSignIn(auth, authM, opts) {
+  if (authM && !authM.signInWithCustomToken && !opts) { opts = authM; authM = null; }
+  opts = opts || {};
+  for (var i = 0; i < PASS_SIGNIN.length; i++) if (PASS_SIGNIN[i].auth === auth) return PASS_SIGNIN[i].p;
+  var mod = authM && authM.signInWithCustomToken ? Promise.resolve(authM) : import(FB_AUTH_URL);
+  var p = mod.then(function (m) {
+    var ready = auth.authStateReady ? auth.authStateReady() : Promise.resolve();
+    return ready.then(function () {
+      passWatch(auth, m, opts);
+      if (passOk(auth.currentUser)) return auth.currentUser;
+      return passToken(opts).then(function (tok) {
+        if (!tok) return null;
+        return m.signInWithCustomToken(auth, tok).then(function (c) { return c.user; });
+      });
+    });
+  });
+  var entry = { auth: auth, p: p };
+  PASS_SIGNIN.push(entry);
+  var done = function () { PASS_SIGNIN = PASS_SIGNIN.filter(function (e) { return e !== entry; }); };
+  p.then(done, done);
+  return p;
+}
+// Signed out later (the profile password changed on another device, or an
+// old page signed in anonymously over the pass): sign back in, at most once a minute.
+var PASS_WATCHED = [];
+function passWatch(auth, m, opts) {
+  if (PASS_WATCHED.indexOf(auth) >= 0) return;
+  PASS_WATCHED.push(auth);
+  var last = 0;
+  m.onAuthStateChanged(auth, function (u) {
+    if (passOk(u) || Date.now() - last < 60000) return;
+    if (!u && !passGet() && !last) return;     // first load with no pass: signIn() is already asking
+    last = Date.now();
+    setTimeout(function () { passSignIn(auth, m, opts).catch(function () {}); }, 0);
+  });
+}
+function passEnsure(opts) {
+  opts = opts || {};
+  var t = passGet(), p = t && passInfo(t);
+  if (p && p.exp * 1000 - Date.now() > 7 * 86400000) return Promise.resolve(t);
+  if (p && p.exp * 1000 > Date.now()) { passRefresh(); return Promise.resolve(t); }   // renew in the background
+  return passRefresh().then(function (r) {
+    if (r && r !== 'none') return passGet();
+    if (r === null && t) return t;             // offline: try the old one
+    if (opts.prompt === false) return null;
+    return passAsk(opts.owner).then(function (ok) { return ok ? passGet() : null; });
+  });
+}
+var pass = {
+  signIn: passSignIn,
+  ensure: passEnsure,
+  get: function () { return passGet() || null; },
+  owner: function () { var p = passInfo(passGet() || ''); return p ? p.o : null; },
+  headers: function () { var t = passGet(); return t ? { 'X-A1-Pass': t } : {}; },
+  // fetch() that carries the pass, asking for it once if the device has none.
+  fetch: function (url, init, opts) {
+    return passEnsure(opts).then(function (t) {
+      init = Object.assign({}, init || {});
+      var hd = new Headers(init.headers || {});
+      if (t) hd.set('X-A1-Pass', t);
+      init.headers = hd;
+      return fetch(url, init);
+    });
+  },
+  // ?ap=<pass> for an <img>/<video> URL, which can't send a header.
+  url: function (u) { var t = passGet(); return t ? u + (u.indexOf('?') >= 0 ? '&' : '?') + 'ap=' + encodeURIComponent(t) : u; },
+  drop: function () { passSet(null); PASS_TOKEN = null; }
+};
+// Another tab got the pass: Firebase in this tab shares the origin's session
+// already; only the token cache needs nothing.
+
 window.Guardian = {
   version: 1,
+  pass: pass,
   define: define,
   defs: function () { return Object.keys(DEFS).map(function (k) { return Object.assign({}, DEFS[k]); }); },
   label: function (id) { return def(id).label; },
