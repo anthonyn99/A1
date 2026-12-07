@@ -24,7 +24,7 @@ import { styleOf, costXOf } from '../core/scalp.js';
 import { readiness } from '../core/readiness.js';
 import { sizeFactor } from '../core/size-learn.js';
 import { isTradingDay, nyseHalfDays } from '../core/holidays.js';
-import { BOT_MAX_SYMBOLS, checkStrategy, describe, rulesOf } from '../core/strategy.js';
+import { BOT_MAX_SYMBOLS, checkStrategy, describe, rulesOf, sessionsOf } from '../core/strategy.js';
 import { json, regate } from './lab.js';
 import { logEvent, readSettings } from './state.js';
 import { lifeSettings } from './life-rules.js';
@@ -254,17 +254,39 @@ async function bumpsToday(db, day) {
  *  stop it: it keeps running until its successor is admitted), with its conviction. */
 export async function liveStrategies(db, limit = MAX_LIVE) {
   const { results } = await db.prepare(
-    "SELECT s.id, s.version, s.stage, s.spec, l.conviction, l.size_x FROM strategies s JOIN (SELECT id, MAX(version) AS version FROM strategies WHERE stage IN ('paper','active') GROUP BY id) latest " +
-    "ON latest.id = s.id AND latest.version = s.version LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
+    "SELECT s.id, s.version, s.stage, s.spec, l.conviction, l.size_x, a.sessions AS approved FROM strategies s JOIN (SELECT id, MAX(version) AS version FROM strategies WHERE stage IN ('paper','active') GROUP BY id) latest " +
+    "ON latest.id = s.id AND latest.version = s.version LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version LEFT JOIN strategy_approvals a ON a.id = s.id " +
     "ORDER BY s.updated DESC, s.id LIMIT 50").all();
   const out = [];
   for (const row of results) {
     const spec = JSON.parse(row.spec);
-    if (isLane(spec) || !checkStrategy(spec, { bot: true }).ok) continue;   // lanes: lib/scanner.js
+    if (isLane(spec) || !checkStrategy(spec, { bot: true, approvedSessions: approvedOf(row.approved) }).ok) continue;   // lanes: lib/scanner.js; sessions: Tony's switch (D9)
     out.push({ id: row.id, version: row.version, stage: row.stage, spec, conviction: Number(row.conviction) || 0, sizeX: Number(row.size_x) || 1 });
     if (out.length >= limit) break;
   }
   return following(db, out);   // every strategy trades the current watchlist (lib/watchlist.js)
+}
+
+/** D9: Tony's approved sessions (strategy_approvals.sessions JSON) → an array, [] when none or unreadable. */
+export function approvedOf(json) { try { const a = JSON.parse(json || '[]'); return Array.isArray(a) ? a.filter((x) => EXTENDED.includes(x)) : []; } catch (e) { return []; } }
+export const EXTENDED = ['pre', 'post', 'overnight'];
+
+/** POST /strategies/sessions { id, sessions, why }: Tony's "Allow extended hours" switch for a strategy (every version).
+ *  sessions ⊆ pre | post | overnight; [] takes the approval back (regular hours only). Journaled as an edit. */
+export async function postSessions(env, body, at = Date.now()) {
+  const db = env.DB;
+  if (!ID.test(String(body?.id || '')) || !Array.isArray(body.sessions) || body.sessions.some((x) => !EXTENDED.includes(x))) return bad('id and sessions (pre, post, overnight; [] for regular hours only) are needed');
+  const row = await db.prepare('SELECT id FROM strategies WHERE id = ? LIMIT 1').bind(body.id).first();
+  if (!row) return bad('no strategy ' + body.id, 404);
+  const sessions = EXTENDED.filter((x) => body.sessions.includes(x)), why = String(body.why || '').trim().slice(0, 300) || null;
+  const before = approvedOf((await db.prepare('SELECT sessions FROM strategy_approvals WHERE id = ?').bind(body.id).first())?.sessions);
+  if (before.join() === sessions.join()) return json({ ok: true, id: body.id, sessions, unchanged: true });
+  if (sessions.length) await db.prepare('INSERT INTO strategy_approvals (id, sessions, author, why, at) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET sessions = excluded.sessions, author = excluded.author, why = excluded.why, at = excluded.at').bind(body.id, JSON.stringify(sessions), 'tony', why, at).run();
+  else await db.prepare('DELETE FROM strategy_approvals WHERE id = ?').bind(body.id).run();
+  const words = { pre: 'pre-market', post: 'after hours', overnight: 'overnight' };
+  await logEvent(db, { key: ['sessions', body.id, at].join('-'), ts: at, kind: 'edit', strategy: body.id,
+    why: sessions.length ? `Tony allowed extended hours: ${sessions.map((x) => words[x]).join(', ')}${why ? ' (' + why + ')' : ''}` : `Tony took back extended hours: regular hours only${why ? ' (' + why + ')' : ''}` });
+  return json({ ok: true, id: body.id, sessions });
 }
 
 export const closeOf = (day) => (nyseHalfDays(Number(day.slice(0, 4))).has(day) ? 13 * 60 : 16 * 60);
@@ -564,6 +586,7 @@ export async function getLifecycle({ DB }) {
     if (!newest.has(r.id) || r.version > newest.get(r.id).version) newest.set(r.id, r);
   }
   const { settings } = await readSettings(DB), totals = await shadowTotals(DB), life = lifeSettings(settings.lifecycle), limits = settings.limits;
+  const approvals = new Map(((await DB.prepare('SELECT id, sessions FROM strategy_approvals').all()).results || []).map((a) => [a.id, approvedOf(a.sessions)]));
   const onPaper = [...pick.values()].filter((r) => HOLDS_SLOT.includes(r.stage));
   const detail = await paperDetail(DB, onPaper);
   const strategies = [...pick.values()].slice(0, 300).map((r) => {
@@ -577,6 +600,7 @@ export async function getLifecycle({ DB }) {
       source: spec.source || (spec.sources && spec.sources.length ? 'content' : 'strategist'), inactive: INACTIVE.includes(r.stage), trialFrom: r.trial_from || null,
       thesis: spec.thesis || null, describe: isLane(spec) ? spec.thesis || null : safeDescribe(spec), canReactivate: INACTIVE.includes(r.stage) && !!reactivateTo(spec) && !results.some((x) => x.id === r.id && x.version > r.version && !INACTIVE.includes(x.stage)),
       setups: [...new Set(rulesOf(spec).map((x) => x.setup).filter(Boolean))],
+      sessions: sessionsOf(spec), approvedSessions: approvals.get(r.id) || [],
       shadow: r.stage === 'shadow' ? shadowView(spec, totals.get(r.id + ':' + r.version), life, limits, criticOf(r)) : null, critic: criticOf(r),
       readiness: HOLDS_SLOT.includes(r.stage) && !isLane(spec) ? readinessOf(r, spec, detail.get(r.id + ':' + r.version), totals.get(r.id + ':' + r.version), life) : null,
       next: nx.version > r.version ? { version: nx.version, stage: nx.stage } : null };
