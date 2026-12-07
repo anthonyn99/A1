@@ -130,7 +130,7 @@ export function ordersOut(groups) {
       id: o.client_order_id || g.client_order_id, broker_id: o.order_id, symbol: o.symbol, side: String(o.side || '').toLowerCase(), type: TYPE_IN[o.order_type] || String(o.order_type || '').toLowerCase(),
       qty: num(o.total_quantity), filled_qty: num(o.filled_quantity), filled_avg_price: num(o.filled_price), limit_price: num(o.limit_price), stop_price: num(o.stop_price),
       trail_price: o.trailing_type === 'AMOUNT' ? num(o.trailing_stop_step) : null, trail_percent: o.trailing_type === 'PERCENTAGE' ? num(o.trailing_stop_step) * 100 : null,
-      status: STATUS_IN[o.status] || String(o.status || '').toLowerCase(), time_in_force: String(o.time_in_force || '').toLowerCase(), session: o.support_trading_session || null,
+      status: STATUS_IN[o.status] || String(o.status || '').toLowerCase(), time_in_force: String(o.time_in_force || '').toLowerCase(), ...sessionIn(o.support_trading_session),
       created_at: o.place_time_at || (Number(o.place_time) > 0 ? new Date(Number(o.place_time)).toISOString() : null),
       filled_at: o.filled_time_at || (Number(o.filled_time) > 0 ? new Date(Number(o.filled_time)).toISOString() : null), combo: o.combo_type || g.combo_type || 'NORMAL' }));
     if (!legs.length) continue;
@@ -238,6 +238,12 @@ export async function activities(env, url, fetchFn = fetch) {
   fills.sort((p, q) => (q.at || 0) - (p.at || 0));
   return json({ ok: true, paper: true, broker: 'webull', next, ...(journal ? { attributed: true } : {}),
     fills: journal ? await attributePaperFills(env.DB, 'webull', fills) : fills });
+}
+
+/** Webull's support_trading_session in the shared order shape (Batch 5 D2): ALL = extended hours; NIGHT / ALL_DAY are named too. */
+export function sessionIn(s) {
+  const v = String(s || 'CORE').toUpperCase();
+  return v === 'NIGHT' ? { extended_hours: true, session: 'night' } : v === 'ALL_DAY' ? { extended_hours: true, session: 'all_day' } : v === 'ALL' ? { extended_hours: true } : {};
 }
 
 /* ── writes ───────────────────────────────────────────────────────────────── */
