@@ -3,14 +3,14 @@
 // played here (quant-mock.js).
 //
 //   1. the Paper tab: the account with the PAPER badge, positions with P&L, working and
-//      filled orders, the activity log, strategies on paper; its cards tile
+//      filled orders, the activity timeline (by day); its cards tile
 //   2. the order ticket: a bad order says why and cannot be sent; every type changes the
 //      fields; Take profit + Stop loss (a bracket, $ at each, reward to risk); Review reads
 //      it back (PAPER · Alpaca) before it goes; it lands as Tony's
 //   3. a working order: a new price, Cancel
 //   4. a Scanner signal's "Place on paper": the ticket with its bracket prefilled
-//   5. an existing run on the Paper tab; pause; live vs backtest
-//   6. the kill switch: every order cancelled, every run paused, new orders refused
+//   5. the activity timeline; the strategy cards are gone (2026-12-07: Neo Cortex has them)
+//   6. the kill switch: every order cancelled, new orders refused
 //   7. 1280, 820, 390 px: no sideways scroll; no task over 50 ms; no uncaught error
 //
 // Run: node tests/live/tradehub-quant-paper.live.js   (SHOTS_DIR=… for screenshots)
