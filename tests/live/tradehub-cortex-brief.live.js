@@ -97,6 +97,7 @@ function fakeBot() {
 
     console.log('\n3. Control ▸ Alerts ▸ Neo Cortex');
     await tab('cortex');
+    await until(`!!document.querySelector('[data-ncx-sub="overview"]')`, 8000); await js(`document.querySelector('[data-ncx-sub="overview"]').click(); 1`);   // the tab remembers the Brief sub-tab
     await until(`!!${card('status')} && !!${card('status')}.querySelector('[data-ncx="alerts"]')`, 8000);
     await js(`${card('status')}.querySelector('[data-ncx="alerts"]').click(); 1`);
     ok('the Status card\'s Alerts button lands on the Neo Cortex section', await until(`(function(){ var b=document.querySelector('[data-al-cortex]'); if(!b) return false; var r=b.getBoundingClientRect(); return r.height>0 && r.top < innerHeight && r.bottom > 0; })()`, 8000));
