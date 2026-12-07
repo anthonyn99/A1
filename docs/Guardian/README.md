@@ -129,6 +129,45 @@ Events on `window`: `guardian:ready`, `guardian:open` / `guardian:close`, `guard
   - If a lock is removed while its card is up, the card closes and lets you in.
 - **Mail.** The worker picks Tony's (`xeedkebo`) or Veda's (`xzdlwaqg`) Formspree and inbox from `owner`. Guardian posts the relay envelope itself when the worker can't send it.
 
+## The pass (since 2026-12-07)
+
+Locks hide things inside a page. The pass is what keeps strangers out of the data itself: the Firestore database, the AI helpers (`personal-ai`) and uploads to the file stores (`vault-files`, both `studyos-files`) let in only a device that has proved **Tony's or Veda's TaskHub profile password** (`profile_tony` / `profile_veda`) once.
+
+**How a device gets it.**
+- The first time a page on a site needs it, Guardian shows "Sign in this device": whose password (Tony or Veda; a page that knows its owner skips that), then the password. It has the hint and reset links like every lock card.
+- The worker (`taskhub-reminders` `/auth/pass`, throttled like every password check) answers two things:
+  - `pass`: a signed device token `a1p.<payload>.<sig>` (HMAC-SHA256 with the `PASS_SECRET` every checking worker holds), good for 30 days and renewed silently by `/auth/pass/refresh`, which refuses it once that profile password has changed.
+  - `token`: a Firebase custom token for uid `a1-<owner>` with the claim `a1 = 'tony' | 'veda'`. `Rules/firestore.rules` require that claim.
+- The page signs in with it and reloads once (listeners started while signed out never restart). After that it is silent: Firebase keeps the session, and a browser that can't keep it (Veda's storage-blocked Brave) renews from the stored pass on each load. Each site is its own origin, so a device signs in once on `anthonyn99.github.io`, once on `a1-priv.av1.workers.dev`, and once on MAGI's local console.
+- The pass is kept like the unlock markers: every store plus a 400-day cookie (`gdu.pass`).
+
+**When it ends.** Changing or resetting a profile password signs every one of that person's devices out of Firebase (`accounts:update validSince`) and voids their passes; each asks once for the new password. Removing a device in Beacon drops its pass and signs it out. A profile lock can't be removed (the worker answers `pass-lock`), can't be created without a pass or the operator's setup key, and its reset code is never handed to the page.
+
+**In a page.**
+
+| call | what it does |
+|---|---|
+| `Guardian.pass.signIn(auth[, authModule][, {owner}])` | in place of `signInAnonymously`: keeps an `a1-` session, renews it from the pass, or asks |
+| `Guardian.pass.fetch(url, init[, {owner}])` | `fetch` with the `X-A1-Pass` header, asking once if the device has no pass. Every call to personal-ai uses it |
+| `Guardian.pass.ensure({owner})` | the pass (string), asking once if needed; for XHR uploads |
+| `Guardian.pass.headers()` / `.get()` / `.owner()` / `.drop()` | the header, the raw pass, whose it is, forget it |
+
+Events: `guardian:pass` when a device gets or renews one.
+
+**In a worker.** Paste nothing: `workers/_shared/a1pass.js` is the one check (`readA1Pass`, `requireA1Pass`), copied into each worker by `node tools/sync-a1pass.js`. Never put the pass in a URL.
+
+| worker | needs the pass for | stays open |
+|---|---|---|
+| personal-ai | every AI route, `/link/preview`, `/yt/playlist`, `/ig/connect|collection|posts|disconnect`, `/ig/content/new` | `/health`; `/ig/media`, `/ig/thumb`, `/ig/px` (relays of public Instagram media that `<img>`/`<video>` load directly) |
+| vault-files | `PUT`, `DELETE` | `GET` one file by its key |
+| studyos-files (both) | `PUT` (listing and delete still need App Check) | `GET` one file by its key; the `reel_` listing |
+
+**Scripts on the PC** (A1-Priv `tools/everwell-ig.mjs`, `tools/strat/study.mjs`, V1 `tools/sos-browser/driver.py`) send a "pc" pass from `~/.a1/pc-pass` (or `A1_PASS`). Write or renew it, 400 days, with `node A1-Priv/tools/pc-pass.mjs mint`; it signs with `~/.a1/pass-secret`, the same key the workers hold. A pc pass works on the workers, never for Firestore.
+
+**The key.** `PASS_SECRET` is a worker secret on taskhub-reminders, personal-ai, vault-files and studyos-files (account 1). Veda's `studyos-files` gets it from the `PASS_SECRET` repo secret through `deploy-v1-workers.yml`; until that secret exists, her uploads are not checked. A copy sits in `~/.a1/pass-secret` on Tony's PC. To rotate it: put a new value on every worker (and the repo secret), then re-mint the PC pass; every device asks once more.
+
+**Publishing the rules.** `Rules/firestore.rules` is published by hand from `Rules/`: `npx firebase-tools deploy --only firestore:rules --project task-dashboard-d2b53`.
+
 ## Legacy adoption — keep until 2026-11-10, then retire
 
 The first time Guardian meets a lock on a device, the program's old record decides. That way the switch asked nobody for a password and kept every fingerprint (the credential ids are reused). Adoption runs once per lock per device (`gd.a.<key>`), so "Lock this device now" is never undone by it.
@@ -165,6 +204,7 @@ Helpers:
   - `guardian-orca` (needs `../ORCA`)
 - `node tests/guardian-wiring.test.js`: every host loads the one unpinned file, and nothing else builds a lock.
 - `node tests/taskhub-reminders-auth.test.mjs`: the `status-many` route.
+- `node tests/guardian-pass.test.js`: no page signs in anonymously on the main project, the rules require the claim, every worker carries the current pass check and it refuses forged, expired and foreign passes, and every personal-ai call carries the pass. Sandbox suites stand Guardian in with `tests/guardian-stub.js`; worker suites wrap the worker with `tests/pass-worker.mjs`.
 
 Test infrastructure:
 - `tests/live/cdp.js` answers `status-many` with "no locks" unless a test supplies an answer, so no test depends on the real lock records.

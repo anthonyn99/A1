@@ -14,11 +14,13 @@ There is nothing to deploy and no rules step in the migration.
 
 ## Why nothing needs adding
 
-The Index project's rules end with an authenticated catch-all:
+The Index project's rules (A1 `Rules/firestore.rules`) end with a catch-all
+that, since 2026-12-07, needs the Guardian pass (A1 `docs/Guardian/README.md`,
+"The pass"): a device that proved Veda's or Tony's profile password once.
 
 ```
 match /{document=**} {
-  allow read, write: if request.auth != null;
+  allow read, write: if member();   // request.auth.token.a1 in ['tony', 'veda']
 }
 ```
 
@@ -36,8 +38,9 @@ Every path StudyOS touches is already covered by it:
 | `dashboards/studyos_sessions` | study sessions (focus timer and reviews) |
 | `studyos_topics/{fileId}` | topic breakdown: topics, lessons, reading progress — one doc per document |
 
-StudyOS signs in anonymously, so `request.auth != null` is satisfied and all of
-these read and write normally with no rules change at all.
+StudyOS signs in with the pass (`Guardian.pass.signIn` in
+`js/firebase-sync.js`), so all of these read and write normally with no
+StudyOS-specific rule.
 
 > The two `studyos_`-prefixed collections are namespaced away from Index's own
 > `reminders` and `fcm_tokens` deliberately — Index runs its own cron over
