@@ -13,7 +13,9 @@ var DOCX_EMOJI = { smile:'😄', smiley:'😃', grin:'😁', laughing:'😆', wi
 
 if (!window._mdToHtml) {
 window._mdToHtml = function(md) {
-  var esc = function(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); };
+  // Quotes too: a URL is placed inside href="…", and an unescaped " in one
+  // ([x](https://a"onmouseover="…)) broke out of it (security pass 2026-12-07).
+  var esc = function(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); };
   md = String(md == null ? '' : md).replace(/\r\n?/g, '\n');
 
   var codeBlocks = [], mathBlocks = [], refs = {}, footnotes = {}, footnoteOrder = [];
