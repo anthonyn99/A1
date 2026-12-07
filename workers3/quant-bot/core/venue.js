@@ -18,6 +18,9 @@ export const TYPES = ['market', 'limit', 'stop', 'stop_limit', 'trailing_stop'],
 export const MAX_ORDER_SHARE = 0.25;
 /** The sessions an order may name beyond extended hours (Webull's NIGHT and ALL_DAY; Alpaca's extended hours already reach overnight). */
 export const ORDER_SESSIONS = ['night', 'all_day'];
+/** The order ticket's session pills per broker (shown on a limit day order). */
+export const SESSION_PILLS = { alpaca: [['core', 'Regular hours'], ['ext', 'Extended + overnight']],
+  webull: [['core', 'Regular'], ['ext', 'Extended'], ['night', 'Overnight'], ['all_day', '24 hours']] };
 export const VENUE_METHODS = ['account', 'positions', 'orders', 'place', 'cancel', 'replace', 'close', 'activity', 'kill', 'runs', 'startRun', 'changeRun'];
 export const TYPE_TEXT = { market: 'market', limit: 'limit', stop: 'stop', stop_limit: 'stop-limit', trailing_stop: 'trailing stop' };
 const SYM_RE = /^[A-Z][A-Z0-9.]{0,9}$/, ID_RE = /^[\w-]{1,64}$/;
