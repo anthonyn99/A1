@@ -89,8 +89,9 @@ function closesOn(bars, ref) {
  *   earnings   { SYM: ['YYYY-MM-DD'] }; rank3m (SYM) → (i) → rank (rs-leader)
  *   htf        { SYM: { tf: Bar[] } } the higher timeframes the rules read (strategy.js timeframesOf; Batch 5 D6); 1d and
  *              1w fall back to `daily` when absent
+ *   leader     the spec's leader's bars on the same timeframe (core/leader.js; rules with src 'lead' and lag.ret)
  */
-export function buildContexts(spec, { bars = {}, daily = {}, bench = null, sectorBars = {}, sectorOf = {}, regime = null, breadth = null, earnings = {}, rank3m = null, htf = {}, lastSetupOnly = false } = {}) {
+export function buildContexts(spec, { bars = {}, daily = {}, bench = null, sectorBars = {}, sectorOf = {}, regime = null, breadth = null, earnings = {}, rank3m = null, htf = {}, leader = null, lastSetupOnly = false } = {}) {
   const tf = spec.timeframe, intraday = isIntraday(tf), out = {};
   const regDaily = regime ? regime.t.map((t) => ({ t })) : null;
   for (const sym of Object.keys(bars)) {
@@ -100,7 +101,7 @@ export function buildContexts(spec, { bars = {}, daily = {}, bench = null, secto
       tf, symbol: sym, bench: closesOn(b, bench), sector: sectorOf[sym] && sectorBars[sectorOf[sym]] ? closesOn(b, sectorBars[sectorOf[sym]]) : null,
       regime: regime ? { score: lineUp(b, regDaily, regime.score, intraday), label: lineUp(b, regDaily, regime.label, intraday) } : null,
       breadth: breadth ? lineUp(b, breadth.t.map((t) => ({ t })), breadth.above50, intraday) : null,
-      earnings: earnings[sym] || null, daily: intraday ? daily[sym] || null : b, htf: (htf && htf[sym]) || null, lastSetupOnly,
+      earnings: earnings[sym] || null, daily: intraday ? daily[sym] || null : b, htf: (htf && htf[sym]) || null, lead: leader, lastSetupOnly,
     });
     if (rank3m) S.rank3m = rank3m(sym);
     out[sym] = S;

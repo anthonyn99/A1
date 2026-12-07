@@ -9,9 +9,10 @@
 //                                       day setups 21 whole sessions (their volume baseline)
 //   windowStart(bars, need, intraday)   where the window starts: `need` bars back, moved to a session's first bar
 //                                       and never later than the previous session's first bar (VWAP, gaps)
-//   evalLast(spec, bars, { daily, bench, regime, htf, side, rules }) → { fire: bool, i, from }   rules: 'entry' | 'exit'
+//   evalLast(spec, bars, { daily, bench, regime, htf, lead, side, rules }) → { fire: bool, i, from }   rules: 'entry' | 'exit'
 //                                       bench = SPY's bars (relative strength), regime = { t, score, label } (daily)
 //                                       htf = { tf: Bar[] } the higher timeframes the rules read (Batch 5 D6)
+//                                       lead = the leader's bars on the same timeframe (core/leader.js)
 import { rulesOf, isStop, isTarget, isTime } from './strategy.js';
 import { isIntraday } from './timeframes.js';
 import { argsOf } from './strategy-rules.js';
@@ -61,12 +62,12 @@ export function windowStart(bars, need, intraday) {
 }
 
 /** Does the spec's entry (or its exit rules) fire on the last bar of `bars`? */
-export function evalLast(spec, bars, { daily = null, bench = null, regime = null, htf = null, side = 'long', rules = 'entry', mirror = false, dayVolume = false, withContext = false } = {}) {
+export function evalLast(spec, bars, { daily = null, bench = null, regime = null, htf = null, lead = null, side = 'long', rules = 'entry', mirror = false, dayVolume = false, withContext = false } = {}) {
   const n = bars.length;
   if (!n) return { fire: false, i: -1, from: 0 };
   const intraday = isIntraday(spec.timeframe);
   const from = windowStart(bars, warmupOf(spec, { dayVolume }), intraday), win = from ? bars.slice(from) : bars;
-  const ctx = buildContexts(spec, { bars: { X: win }, daily: daily ? { X: daily } : {}, bench, regime, htf: htf ? { X: htf } : {}, lastSetupOnly: true }).X;
+  const ctx = buildContexts(spec, { bars: { X: win }, daily: daily ? { X: daily } : {}, bench, regime, htf: htf ? { X: htf } : {}, leader: lead, lastSetupOnly: true }).X;
   const block = rules === 'exit' ? { any: ((spec.exit && spec.exit.any) || []).filter((x) => !isStop(x) && !isTarget(x) && !isTime(x)) } : spec.entry || {};
   const s = entrySeries(ctx, block, side, mirror);
   return { fire: !!s[win.length - 1], i: n - 1, from, ...(withContext ? { context: ctx } : {}) };

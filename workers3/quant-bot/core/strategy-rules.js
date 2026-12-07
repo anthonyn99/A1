@@ -15,6 +15,7 @@
 //         Either side may name a higher timeframe (Batch 5 D6): { ind, args, tf: '1h' } reads the 1-hour series as of its
 //         last CLOSED bar (core/timeframes.js alignClosed). A rule whose sides share that timeframe is decided on the
 //         higher bars (a 1h cross stays true until the next hour closes); a mixed rule compares values bar by bar.
+//         { ind, args, src: 'lead' } reads the strategy's leader (core/leader.js) on the same timeframe, by bar time.
 import { sma, ema, rsi, atr, adx, bollinger, vwap, roc, macd, relVolume } from './indicators.js';
 import { streak } from './streaks.js';
 import { relStrength } from './strength.js';
@@ -28,7 +29,7 @@ export const RULE_SWING_SETUPS = [...SCANNER_SWING, 'demand-zone'];
 const SWING_SETUPS = RULE_SWING_SETUPS;
 import { detectDay, RULE_DAY_SETUPS as DAY_SETUPS } from './detect-day.js';
 import { LABELS } from './regime.js';
-import { ALL_TFS, higherTf, isIntraday, alignClosed } from './timeframes.js';
+import { ALL_TFS, higherTf, isIntraday, alignClosed, alignSame } from './timeframes.js';
 import { toWeekly } from './weekly.js';
 
 const num = (name, def, min, max) => ({ name, type: 'number', def, min, max });
@@ -72,6 +73,7 @@ export const INDICATORS = {
   'level.nearestResistance': { text: 'the nearest resistance', args: [], kind: 'price', fn: (S) => nearestLevels(S).resistance },
   gapPct: { text: 'the opening gap', args: [], kind: 'fraction', fn: (S) => gapSeries(S) },
   dayOfWeek: { text: 'the day of the week (1 Monday to 5 Friday)', args: [], kind: 'number', fn: (S) => S.t.map((t) => nyClock(S.daily === S.bars ? t + 12 * 3_600_000 : t).dow) },
+  'lag.ret': { text: 'the leader\'s return minus this stock\'s', args: [len(5, 1, 100)], kind: 'fraction', needs: 'leader', fn: (S, [n]) => lagRet(S, n) },
   daysToEarnings: { text: 'trading days to the next earnings report', args: [], kind: 'number', fn: (S) => daysToEarnings(S), unavailable: NO_EARNINGS },
 };
 export const UNAVAILABLE_SETUPS = { 'earnings-drift': NO_EARNINGS };
@@ -89,9 +91,9 @@ export const LEVEL_STEP = 5;   // daily levels for level.* are worked out again 
  * earnings = a Set of 'YYYY-MM-DD'; daily = the symbol's daily bars (for an
  * intraday run's levels and setups; the bars themselves on a daily run).
  */
-export function seriesContext(bars, { tf = '1d', symbol = '', bench = null, sector = null, regime = null, breadth = null, earnings = null, daily = null, htf = null, lastSetupOnly = false } = {}) {
+export function seriesContext(bars, { tf = '1d', symbol = '', bench = null, sector = null, regime = null, breadth = null, earnings = null, daily = null, htf = null, lead = null, lastSetupOnly = false } = {}) {
   return {
-    bars, tf, symbol, htf, t: bars.map((b) => b.t), o: bars.map((b) => b.o), h: bars.map((b) => b.h), l: bars.map((b) => b.l), c: bars.map((b) => b.c), v: bars.map((b) => b.v),
+    bars, tf, symbol, htf, lead, t: bars.map((b) => b.t), o: bars.map((b) => b.o), h: bars.map((b) => b.h), l: bars.map((b) => b.l), c: bars.map((b) => b.c), v: bars.map((b) => b.v),
     bench, sector, regime, breadth, earnings: earnings ? new Set(earnings) : null,
     daily: DAILY.has(tf) ? bars : daily, lastSetupOnly, cache: new Map(),
   };
@@ -125,18 +127,39 @@ function higher(S, tf) {
   return S.cache.get(key);
 }
 
-/** Values on a higher context's bars → on S's bars, each from its last closed bar (null before the first). */
+/** The leader's context on S's timeframe (cached), lined up by exact bar time; null with no leader bars. */
+function leader(S) {
+  if (!S.cache.has('ctx:lead')) {
+    const H = S.lead && S.lead.length ? seriesContext(S.lead, { tf: S.tf, symbol: 'lead' }) : null;
+    S.cache.set('ctx:lead', H ? { H, at: alignSame(S.t, H.t) } : null);
+  }
+  return S.cache.get('ctx:lead');
+}
+const onOther = (S, x) => x.src === 'lead' || !!(x.tf && x.tf !== S.tf);
+const otherKey = (x) => (x.src === 'lead' ? 'lead' : 'tf:' + x.tf);
+const otherOf = (S, x) => (x.src === 'lead' ? leader(S) : higher(S, x.tf));
+
+/** The leader's n-bar return minus the stock's own, bar by bar (null where either is missing). */
+function lagRet(S, n) {
+  const L = leader(S), out = new Array(S.bars.length).fill(null);
+  if (!L) return out;
+  const lc = lined(S, L, L.H.c);
+  for (let i = n; i < out.length; i++) if (lc[i] != null && lc[i - n] != null && S.c[i - n]) out[i] = lc[i] / lc[i - n] - S.c[i] / S.c[i - n];
+  return out;
+}
+
+/** Values on another context's bars (higher or leader) → on S's bars, through its line-up (null where none). */
 function lined(S, h, values) {
   const out = new Array(S.bars.length);
   for (let i = 0; i < out.length; i++) out[i] = h.at[i] >= 0 ? values[h.at[i]] : null;
   return out;
 }
 
-/** The series a reference reads on S: its own timeframe, or a higher one lined up as of its last closed bar (cached). */
+/** The series a reference reads on S: its own, a higher timeframe's as of its last closed bar, or the leader's (cached). */
 export function refSeries(S, ref) {
-  if (!ref.tf || ref.tf === S.tf) return series(S, ref.ind, ref.args);
-  const key = 'tf:' + ref.tf + ':' + ref.ind + '(' + argsOf(ref.ind, ref.args).join(',') + ')';
-  if (!S.cache.has(key)) { const h = higher(S, ref.tf); S.cache.set(key, h ? lined(S, h, series(h.H, ref.ind, ref.args)) : S.c.map(() => null)); }
+  if (!onOther(S, ref)) return series(S, ref.ind, ref.args);
+  const key = otherKey(ref) + ':' + ref.ind + '(' + argsOf(ref.ind, ref.args).join(',') + ')';
+  if (!S.cache.has(key)) { const h = otherOf(S, ref); S.cache.set(key, h ? lined(S, h, series(h.H, ref.ind, ref.args)) : S.c.map(() => null)); }
   return S.cache.get(key);
 }
 
@@ -248,6 +271,11 @@ export function checkRef(x, tf) {
   if (!x || typeof x !== 'object') return 'a series must be { ind, args }';
   const spec = INDICATORS[x.ind];
   if (!spec) return `"${x.ind}" is not an indicator TradeHub knows (${Object.keys(INDICATORS).join(', ')})`;
+  if (x.src != null) {
+    if (x.src !== 'lead') return `"${x.src}" is not a source (src: "lead" reads the leader)`;
+    if (x.tf != null && x.tf !== tf) return 'the leader is read on the strategy\'s own timeframe';
+    if (!HTF_INDICATORS.includes(x.ind)) return `\`${x.ind}\` cannot be read on the leader (${HTF_INDICATORS.join(', ')} can)`;
+  }
   if (x.tf != null && x.tf !== tf) {
     if (!ALL_TFS.includes(x.tf)) return `"${x.tf}" is not a timeframe (${ALL_TFS.join(', ')})`;
     if (!higherTf(x.tf, tf)) return `\`${x.ind}\` on ${x.tf} must be a higher timeframe than the strategy's ${tf}`;
@@ -277,7 +305,7 @@ export function checkRule(rule, tf = '1d') {
   if (rule.setup != null) {
     if (!SETUPS.includes(rule.setup)) return [`"${rule.setup}" is not a setup (${SETUPS.join(', ')})`];
     if (UNAVAILABLE_SETUPS[rule.setup]) return [`the ${rule.setup} setup cannot be backtested: ${UNAVAILABLE_SETUPS[rule.setup]}`];
-    if (rule.tf != null) return ['a setup runs on the strategy\'s own timeframe'];
+    if (rule.tf != null || rule.src != null) return ['a setup runs on the strategy\'s own bars and timeframe'];
     if (SWING_SETUPS.includes(rule.setup) && tf !== '1d') return [`the ${rule.setup} setup runs on daily bars`];
     if (DAY_SETUPS.includes(rule.setup) && tf !== '5m') return [`the ${rule.setup} setup runs on 5-minute bars`];
     return [];
@@ -303,10 +331,10 @@ export function checkRule(rule, tf = '1d') {
 export function evalRule(S, rule, dir = 'long') {
   if (rule.setup != null) return setupSeries(S, rule.setup, dir);
   const t = rule.than, ref = t && typeof t === 'object' && !Array.isArray(t) ? t : null;
-  if (rule.tf && rule.tf !== S.tf && (!ref || ref.tf === rule.tf)) {   // decided on the higher bars, then lined up
-    const h = higher(S, rule.tf), out = new Uint8Array(S.bars.length);
+  if (onOther(S, rule) && (!ref || (onOther(S, ref) && otherKey(ref) === otherKey(rule)))) {   // decided there, then lined up
+    const h = otherOf(S, rule), out = new Uint8Array(S.bars.length);
     if (!h) return out;
-    const strip = ({ tf, ...rest }) => rest;
+    const strip = ({ tf, src, ...rest }) => rest;
     const yes = evalRule(h.H, { ...strip(rule), than: ref ? strip(ref) : t }, dir);
     for (let i = 0; i < out.length; i++) out[i] = h.at[i] >= 0 ? yes[h.at[i]] : 0;
     return out;

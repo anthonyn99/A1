@@ -34,6 +34,7 @@ import { DESK_REGIMES, REGIME_TEXT } from './desk-regime.js';
 import { checkTrail, trailText } from './trail.js';
 import { ALL_TFS, TF_WORDS, isIntraday } from './timeframes.js';
 import { checkStyle, scalpHold } from './scalp.js';
+import { checkLeader, leaderOf } from './leader.js';
 
 export const STRATEGY_V = 1, STRATEGY_V2 = 2;
 export const SESSIONS = ['regular', 'pre', 'post', 'overnight'];
@@ -136,7 +137,7 @@ export function checkStrategy(spec, { bot = false, shadow = false, approvedSessi
 
   const ex = spec.exit && spec.exit.any;
   for (const why of checkTrail(spec.exit && spec.exit.trail, { hasStop: Array.isArray(ex) && ex.some(isStop) })) e.push(why);   // D5
-  for (const why of checkStyle(spec)) e.push(why);   // D6: the scalp style
+  for (const why of [...checkStyle(spec), ...checkLeader(spec, rulesOf(spec))]) e.push(why);   // D6: the scalp style, the leader
   if (!Array.isArray(ex) || !ex.length) e.push('an exit is needed (a stop, a target, a number of bars or a rule)');
   else {
     if (ex.filter(isStop).length > 1 || ex.filter(isTarget).length > 1 || ex.filter(isTime).length > 1) e.push('at most one stop, one target and one time exit');
@@ -296,7 +297,7 @@ export function refText(x) {
   const spec = INDICATORS[x.ind];
   if (!spec) return String(x.ind);
   const a = argsOf(x.ind, x.args);
-  return spec.text + (a.length ? ` (${a.map((v) => (typeof v === 'number' ? fmtNum(v) : 'vs ' + v)).join(', ')})` : '') + (x.tf ? ` on ${TF_TEXT[x.tf] || x.tf}` : '');
+  return (x.src === 'lead' ? 'the leader\'s ' : '') + spec.text + (a.length ? ` (${a.map((v) => (typeof v === 'number' ? fmtNum(v) : 'vs ' + v)).join(', ')})` : '') + (x.tf ? ` on ${TF_TEXT[x.tf] || x.tf}` : '');
 }
 const valText = (ind, v) => (INDICATORS[ind] && INDICATORS[ind].kind === 'fraction' ? fmtNum(v * 100) + '%' : fmtNum(v));
 /** One rule in words. */
@@ -339,7 +340,7 @@ export function describeParts(spec) {
     `${hz}, ${side}, on ${TF_TEXT[spec.timeframe] || spec.timeframe}: ${verb} when ${parts.join(' ') || 'nothing'}` + (spec.side === 'both' ? ' (and sell short when the opposite holds)' : '') + (Array.isArray(spec.regimes) && spec.regimes.length ? `, only in ${joinWords(spec.regimes.map((x) => REGIME_TEXT[x] || x), 'or')}` : '') + '.',
     `Exit at ${joinWords(ex, 'or')}${ex.length > 1 ? ', whichever comes first' : ''}` + (spec.exit && spec.exit.trail && spec.exit.trail.length ? `; ${trailText(spec.exit.trail)}` : '') + '.',
     `${size}, at most ${spec.maxPositions} position${spec.maxPositions === 1 ? '' : 's'} at once` + (spec.rebalance && spec.rebalance !== 'none' ? `, resized ${spec.rebalance}` : '') + '.',
-    `Universe: ${joinWords(names, 'and')}, ${span}.`,
+    `Universe: ${joinWords(names, 'and')}, ${span}.` + (leaderOf(spec) ? ` Leader: ${leaderOf(spec)}.` : ''),
     `Costs: ${fmtNum(c.slippageCents)} cent${c.slippageCents === 1 ? '' : 's'} a share each way${c.fees === 'webull' ? ' plus Webull\'s fees' : ''}. Compared with ${spec.benchmark}.`,
   ];
 }
