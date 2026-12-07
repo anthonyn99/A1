@@ -11,11 +11,13 @@
 // Webull stays read-only everywhere.
 //
 // Order (Alpaca's own shape): { symbol, side: 'buy'|'sell', type, time_in_force: 'day'|'gtc',
-//   qty? | notional?, limit_price?, stop_price?, trail_percent? | trail_price?, extended_hours?,
+//   qty? | notional?, limit_price?, stop_price?, trail_percent? | trail_price?, extended_hours?, session?: 'night'|'all_day',
 //   order_class?: 'simple'|'bracket'|'oco'|'oto', take_profit?: { limit_price }, stop_loss?: { stop_price, limit_price? },
 //   client_order_id? }
 export const TYPES = ['market', 'limit', 'stop', 'stop_limit', 'trailing_stop'], SIDES = ['buy', 'sell'], TIFS = ['day', 'gtc'], CLASSES = ['simple', 'bracket', 'oco', 'oto'];
 export const MAX_ORDER_SHARE = 0.25;
+/** The sessions an order may name beyond extended hours (Webull's NIGHT and ALL_DAY; Alpaca's extended hours already reach overnight). */
+export const ORDER_SESSIONS = ['night', 'all_day'];
 export const VENUE_METHODS = ['account', 'positions', 'orders', 'place', 'cancel', 'replace', 'close', 'activity', 'kill', 'runs', 'startRun', 'changeRun'];
 export const TYPE_TEXT = { market: 'market', limit: 'limit', stop: 'stop', stop_limit: 'stop-limit', trailing_stop: 'trailing stop' };
 const SYM_RE = /^[A-Z][A-Z0-9.]{0,9}$/, ID_RE = /^[\w-]{1,64}$/;
@@ -49,6 +51,17 @@ export function checkOrder(o, { price = null, stale = false, equity = null, kill
   if (type === 'market' && stale) e.push('no market order while the price is stale');
   const cls = o.order_class || 'simple';
   if (!CLASSES.includes(cls)) e.push('the order class is simple, bracket, oco or oto');
+  // The 23-hour market (Batch 5 D2): Webull's Overnight (NIGHT, 8 PM-4 AM New York) and 24 hours (ALL_DAY) sessions
+  // take a plain limit day order for whole shares, sent with extended hours (no stop or target legs, no market order).
+  if (o.session != null) {
+    if (!ORDER_SESSIONS.includes(o.session)) e.push('the session is night or all_day, or left out');
+    else {
+      if (!o.extended_hours) e.push('the Overnight and 24 hours sessions go with extended hours');
+      if (!(type === 'limit' && o.time_in_force === 'day')) e.push('the Overnight and 24 hours sessions take limit day orders only');
+      if (cls !== 'simple') e.push('the Overnight and 24 hours sessions take a plain limit order, without a stop loss or take profit');
+      if (qty != null && pos(qty) && !Number.isInteger(qty)) e.push('the Overnight and 24 hours sessions take whole shares only');
+    }
+  }
   const ref = lp || (type === 'market' ? price : sp) || price;
   if (cls === 'bracket') {
     const tp = num(o.take_profit && o.take_profit.limit_price), sl = num(o.stop_loss && o.stop_loss.stop_price);
@@ -73,7 +86,9 @@ export function orderText(o) {
   const how = o.type === 'market' ? 'at market' : o.type === 'limit' ? `with a limit at ${px(num(o.limit_price))}` : o.type === 'stop' ? `on a stop at ${px(num(o.stop_price))}`
     : o.type === 'stop_limit' ? `on a stop at ${px(num(o.stop_price))}, limit ${px(num(o.limit_price))}` : `with a trailing stop ${o.trail_percent != null ? o.trail_percent + '%' : '$' + o.trail_price} behind`;
   const legs = o.order_class === 'bracket' ? `, then a target at ${px(num(o.take_profit.limit_price))} and a stop at ${px(num(o.stop_loss.stop_price))}` : '';
-  const tif = o.time_in_force === 'gtc' ? 'good till cancelled' : 'for today' + (o.extended_hours ? ', extended hours too' : '');
+  const tif = o.time_in_force === 'gtc' ? 'good till cancelled'
+    : o.session === 'night' ? 'in the overnight session (8 PM to 4 AM New York)' : o.session === 'all_day' ? 'for 24 hours (8 PM to 8 PM New York)'
+    : 'for today' + (o.extended_hours ? ', extended hours too' : '');
   return `PAPER: ${side} ${size} ${o.symbol} ${how}${legs}, ${tif}.`;
 }
 
@@ -107,7 +122,7 @@ export const CAPABILITIES = {
     extended: 'limit day orders', sessions: ['core', 'extended'], clientIdMax: 64, defaultCapital: 100000, runs: true,
     note: 'Alpaca paper: fills against live quotes; brackets, OCO, OTO; trailing stops on single orders.' },
   webull: { label: 'Webull', types: TYPES, tifs: TIFS, classes: CLASSES, fractional: false, notional: false, trailingTifs: ['day'],
-    extended: 'limit orders', sessions: ['core', 'all'], clientIdMax: 32, defaultCapital: 1000000, runs: false,
+    extended: 'limit orders', sessions: ['core', 'all', 'night', 'all_day'], clientIdMax: 32, defaultCapital: 1000000, runs: false,
     note: 'Webull paper (sandbox): day orders and brackets go in only during market hours; a GTC order can be placed, changed and cancelled any time; trailing stops are day orders.' },
   cortex: { label: 'Neo Cortex', readOnly: true, types: [], tifs: [], classes: [], fractional: false, notional: false, trailingTifs: [],
     extended: false, sessions: [], clientIdMax: 0, runs: false },
@@ -131,6 +146,7 @@ export function checkFor(broker, o, ctx = {}) {
     const qty = num(o.qty);
     if (!cap.notional && o.notional != null) e.push(`${cap.label} takes a share count, not a dollar amount`);
     if (!cap.fractional && qty != null && pos(qty) && !Number.isInteger(qty)) e.push(`${cap.label} paper takes whole shares only`);
+    if (o.session != null && ORDER_SESSIONS.includes(o.session) && !cap.sessions.includes(o.session)) e.push(`${cap.label} has no separate ${o.session === 'night' ? 'Overnight' : '24 hours'} session: Extended reaches overnight`);
     if (o.type === 'trailing_stop' && !cap.trailingTifs.includes(o.time_in_force)) e.push(`${cap.label} takes trailing stops as ${cap.trailingTifs.join(' or ')} orders only`);
     if (o.client_order_id != null && (String(o.client_order_id).length > cap.clientIdMax || (broker === 'webull' && !/^[A-Za-z0-9]+$/.test(String(o.client_order_id))))) e.push(`${cap.label}'s order id is up to ${cap.clientIdMax} ${broker === 'webull' ? 'letters and digits' : 'characters'}`);
   }
