@@ -4,7 +4,8 @@ import { evalLast, warmupOf } from '../core/live-eval.js';
 import { entryPrices } from '../core/pilot.js';
 import { liquidityOf } from '../core/costs.js';
 import { checkEntry, flattenDue, riskPct, size, LIMITS } from '../core/risk-book.js';
-import { isStop, isTarget, isTime, riskValueOf, ruleText, rulesOf } from '../core/strategy.js';
+import { isStop, isTarget, isTime, riskValueOf, ruleText, rulesOf, timeframesOf } from '../core/strategy.js';
+import { isIntraday } from '../core/timeframes.js';
 import { evalRule, series } from '../core/strategy-rules.js';
 import { isFresh, withVolume } from './market.js';
 import { atr } from '../core/indicators.js';
@@ -47,6 +48,12 @@ function explain(context, spec, bar, session) {
   return (trueRules.length ? trueRules.join(', ') + ' at ' : 'Entry conditions met at ') + '$' + bar.c.toFixed(2);
 }
 
+/** The higher timeframes a spec's rules read, from the shard's bars (Batch 5 D6): { tf: Bar[] }, null when none. */
+export function htfOf(spec, sym, data) {
+  const tfs = timeframesOf(spec);
+  return tfs.length ? Object.fromEntries(tfs.map((x) => [x, data.bars?.[x]?.[sym] || []])) : null;
+}
+
 /** Evaluation is pure. The coordinator owns broker access and reconciles caps before acting. */
 export function candidate(row, sym, data, { now, session }) {
   const { spec } = row;
@@ -63,7 +70,7 @@ export function candidate(row, sym, data, { now, session }) {
   if (bars.length < need) return { skip: 'Needs ' + (Number.isFinite(need) ? need : 'unbounded') + ' bars for this strategy', barTime: bar.t };
   const daily = data.bars?.['1d']?.[sym];
   const bench = data.bars?.[tf]?.SPY;
-  const result = evalLast(spec, bars, { dayVolume, side: spec.side, daily, bench, withContext: true });
+  const result = evalLast(spec, bars, { dayVolume, side: spec.side, daily, bench, htf: htfOf(spec, sym, data), withContext: true });
   if (!result.fire) return null;
   const context = result.context, exits = spec.exit.any;
   const stopX = exits.find(isStop), targetX = exits.find(isTarget);
@@ -73,7 +80,7 @@ export function candidate(row, sym, data, { now, session }) {
   // Tony 2026-12-04: the backtest fills a daily signal at the next OPEN, but a limit at the signal close never fills on a
   // gap up (NET). A daily entry's limit sits DAILY_BAND past the close; size and R read this price, so the risk stays
   // inside the budget at the worst fill. Not when the band would reach a target.
-  const sgn = spec.side === 'short' ? -1 : 1, banded = r2(plan.price * (1 + sgn * (tf === '1d' ? DAILY_BAND : 0)));
+  const sgn = spec.side === 'short' ? -1 : 1, banded = r2(plan.price * (1 + sgn * (isIntraday(tf) ? 0 : DAILY_BAND)));
   const price = target != null && sgn * (target - banded) < 0.01 ? r2(plan.price) : banded;
   const why = explain(context, spec, bar, session) + ', stop $' + stop.toFixed(2) +
     (target == null ? '' : ', target $' + target.toFixed(2)) + '.';
@@ -132,7 +139,7 @@ export function trailFor(position, spec, bars, { now, session } = {}) {
   return better >= minMove(A.at(-1)) - 1e-9 ? { stop: r.stop, why: r.why } : null;
 }
 
-export function exitReason(position, spec, bars, { now, session, daily, bench, volume } = {}) {
+export function exitReason(position, spec, bars, { now, session, daily, bench, volume, htf = null } = {}) {
   if (flattenDue(position, session.minutes, { half: session.half, flattenBy: spec.flattenBy })) return 'Session flatten due';
   const raw = bars || [], last = raw.at(-1);
   if (!isFresh(last, spec.timeframe, now, session) || last.t < position.opened) return null;
@@ -140,6 +147,6 @@ export function exitReason(position, spec, bars, { now, session, daily, bench, v
   if (maxBars && raw.filter((bar) => bar.t >= position.opened).length >= maxBars) return 'Maximum hold of ' + maxBars + ' bars reached';
   const dayVolume = usesDaySetup(spec), input = dayVolume && volume ? withVolume(raw, session.date, volume) : raw;
   if (input.length < warmupOf(spec, { dayVolume }) || (dayVolume && input.at(-1).closedRvol == null)) return null;
-  const result = evalLast(spec, input, { side: position.side, daily, bench, dayVolume, rules: 'exit' });
+  const result = evalLast(spec, input, { side: position.side, daily, bench, htf, dayVolume, rules: 'exit' });
   return result.fire ? 'Exit rule fired at $' + last.c.toFixed(2) : null;
 }

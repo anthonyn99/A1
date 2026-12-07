@@ -3,7 +3,8 @@
 // (Was lib/shadow.js; the shadow tick it also held was retired 2026-12-03.)
 import { liveStrategies } from './lifecycle.js';
 import { paperBroker } from './alpaca.js';
-import { candidate, exitReason, trailFor, usesDaySetup } from './evaluate.js';
+import { candidate, exitReason, trailFor, usesDaySetup, htfOf } from './evaluate.js';
+import { timeframesOf } from '../core/strategy.js';
 import { loadBars, loadVolume, objects, BAR_MINUTES } from './market.js';
 import { addDays, isTradingDay } from '../core/holidays.js';
 import { nyMidnight } from '../core/clock.js';
@@ -36,6 +37,7 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   if (!all.length) return [];
   const tf = new Set(all.map(({ spec }) => spec.timeframe));
   if (all.some(({ spec }) => usesDaySetup(spec))) tf.add('1d');
+  for (const { spec } of all) for (const x of timeframesOf(spec)) tf.add(x);   // D6: the higher timeframes the rules read
   const groups = await Promise.all([...tf].map(async (frame) => {
     const bars = await loadBars(broker, [...symbols, 'SPY'], frame, now, session, cache);
     return [frame, Object.fromEntries(Object.entries(bars).map(([symbol, values]) => [symbol, objects(values)]))];
@@ -54,7 +56,7 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   for (const row of exits) {
     const symbol = row.sym, frame = row.spec.timeframe;
     const why = exitReason(row, row.spec, data.bars[frame]?.[symbol], {
-      now, session, daily: data.bars['1d']?.[symbol], bench: data.bars[frame]?.SPY, volume: volume[symbol],
+      now, session, daily: data.bars['1d']?.[symbol], bench: data.bars[frame]?.SPY, volume: volume[symbol], htf: htfOf(row.spec, symbol, data),
     });
     if (why) outcomes.push({ exit: true, id: row.id, why });
     else {
