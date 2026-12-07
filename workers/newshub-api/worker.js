@@ -3391,7 +3391,7 @@ async function callGemini(model, prompt, env, ctx, blockKey, request){
     r = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body, signal });
     if (r.status === 429){
       lastBody = (await r.text()).slice(0, 500);
-      const isDaily = /per day|PerDay|daily limit|FreeTier.*Day/i.test(lastBody);
+      const isDaily = /per[ _-]?day|daily limit|FreeTier.*Day/i.test(lastBody);
       if (isDaily){
         console.warn(`Gemini ${model} 429 DAILY quota — blocking ${QUOTA_COOLDOWN}s`);
         if (!request || request.markDailyBlock(model)){
@@ -3679,6 +3679,7 @@ async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArti
   const budget = aiSubBudgetFor(wl);
   const deadline = Date.now() + AI_PHASE_BUDGET_MS;
   const attempts = {};
+  let analysisStats = {};
   const dailyBlocked = new Set();
   function markDailyBlock(model){
     if (dailyBlocked.has(model)) return false;
@@ -3726,7 +3727,7 @@ async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArti
 
     const succeeded = outputs.filter(Boolean).length;
     const sample = outputs.findIndex(Boolean);
-    await env.NEWSHUB_CACHE.put('stage:aistats', JSON.stringify({
+    analysisStats = {
       availModels: avail.map(a => a.model), attempts, batches: batches.length,
       succeeded, failed: batches.length - succeeded, subrequestsUsed: used,
       subrequestBudget: budget, budgetMs: AI_PHASE_BUDGET_MS, at: Date.now(),
@@ -3735,7 +3736,7 @@ async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArti
       dbgSample: outputs[sample]?.slice(0,2) || null,
       dbgExpectedIds: batches[sample]?.map(e => e.id).slice(0,5) || null,
       dbgReturnedIds: outputs[sample]?.map(o => o.id).slice(0,5) || null,
-    }), { expirationTtl: DIAG_TTL }).catch(()=>{});
+    };
   }
 
   // ── Merge AI output back onto events ─────────────────────────────────────
@@ -3854,15 +3855,9 @@ async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArti
   // AI produced essentially nothing.
   const aiCount = enriched.filter(e=>e.aiAnalyzed).length;
   const degraded = aiCount < 3;
-  // Append merge results to the AI stats breadcrumb.
-  try {
-    const sampleOut = outputs[0] ? outputs[0].slice(0,2) : null;
-    const sampleEvIds = (batches[0]||[]).slice(0,2).map(e=>e.id);
-    const prev = JSON.parse(await env.NEWSHUB_CACHE.get('stage:aistats') || '{}');
-    prev.enrichedAI = aiCount; prev.rawFallback = rawCount; prev.totalOut = enriched.length;
-    prev.sampleAiOutput = sampleOut; prev.sampleEventIds = sampleEvIds;
-    await env.NEWSHUB_CACHE.put('stage:aistats', JSON.stringify(prev), { expirationTtl: DIAG_TTL });
-  } catch(e){}
+  await env.NEWSHUB_CACHE.put('stage:aistats', JSON.stringify({
+    ...analysisStats, at: Date.now(), enrichedAI: aiCount, rawFallback: rawCount, totalOut: enriched.length,
+  }), { expirationTtl: DIAG_TTL }).catch(()=>{});
   // articleCount is the fetch phase's raw yield. A build with 0 events AND 0
   // articles failed at fetch (sources blocked/starved); 0 events with articles > 0
   // means clustering/AI dropped everything. Without it the two are indistinguishable

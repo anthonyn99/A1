@@ -5,9 +5,8 @@ On every market weekday (Mon–Fri, skipping NYSE holidays), the FIRST time you
 wake / unlock / boot your laptop at or after 6 AM in this PC's own time zone, it
 first makes you confirm your Daily Reminder, and only then opens:
   - WeBull Desktop   →  left   panel
-  - TradeHub         →  middle panel  (a tab in the Brave window you already have
-                        open, moved to the middle panel; only if Brave has no
-                        window at all does this open one)
+  - TradeHub         →  middle panel  (focus the existing tab or open one when
+                        absent, then move its window to the middle panel)
   - TaskHub          →  right  panel  (Brave app shortcut)
 
 THE ANALYSIS TAB IS NOT PART OF THIS FLOW ANY MORE. The prompt you picked in
@@ -109,9 +108,9 @@ TRADEHUB_URL = "https://a1-priv.av1.workers.dev/tradehub.html"
 #  WHICH DESTINATION: TradeHub → Analysis → "AI destination" pushes its aiUrl (and,
 #  for MAGI, the ticked units) alongside the prompt. Nothing to configure here.
 #
-#  MAGI — THE DEFAULT PATH. When Analysis is set to the council, the prompt is not
-#  typed into anything: magi.html is opened with the prompt and the unit list in the
-#  URL FRAGMENT, and it convenes on arrival. A fragment never reaches a server, so a
+#  MAGI — THE DEFAULT PATH. The existing console receives the prompt and unit list
+#  in its URL fragment. When absent, MAGI opens with that fragment and convenes.
+#  A fragment never reaches a server, so a
 #  long prompt cannot 431, nothing extra is stored to carry it, and no extension is
 #  involved at all. The MAGI engine must be running on this PC (it starts at logon).
 #
@@ -535,10 +534,7 @@ _SWP_NOACTIVATE = 0x0010
 _SPI_GETWORKAREA = 0x0030
 _DWMWA_EXTENDED_FRAME_BOUNDS = 9
 _VK_MENU         = 0x12   # ALT
-# The keyboard VKs that used to live here (RETURN/TAB/SHIFT/CONTROL/ESCAPE/V/9) went
-# with the ChatGPT paste automation — see the note above _is_ai_url. The only
-# keystroke left is a lone Alt tap in _focus_window_patient, which releases the
-# foreground lock and types nothing into anything.
+# Used by _focus_window_patient to release the Windows foreground lock.
 _MOUSEEVENTF_LEFTDOWN = 0x0002
 _MOUSEEVENTF_LEFTUP   = 0x0004
 _CF_UNICODETEXT  = 13
@@ -1664,7 +1660,7 @@ def _focus_window_patient(hwnd, timeout: float = 12.0) -> bool:
         time.sleep(0.4)
 
 
-#  ── No keyboard automation lives here any more ──────────────────────────────
+#  ── The Vault extension owns chat-composer automation ───────────────────────
 #  The old flow was: Ctrl+9 / Ctrl+Tab to find the ChatGPT tab, Shift+Esc to focus
 #  its composer, Ctrl+V, Enter. Shift+Esc is BRAVE'S OWN Task Manager shortcut —
 #  the browser eats it before the page ever sees it, so the Task Manager opened
@@ -1753,8 +1749,8 @@ def open_ai_prompt() -> bool:
     send), False when it could not be, so the day stays unmarked and the next
     trigger tries again.
 
-    MAGI: nothing is typed. The console opens with the prompt and the ticked units
-    in the url FRAGMENT and convenes on arrival; a fragment never reaches a server,
+    MAGI: the console receives the prompt and ticked units in the URL fragment.
+    It reuses the existing tab and queues behind a running council. A fragment never reaches a server,
     so a long prompt cannot 431. A CHAT SITE: the tab opens with the #tbauto marker
     and the Vault extension fetches this same prompt, types it in and sends it (see
     the AI ANALYSIS AUTOMATION block for why nothing else works in Brave).
