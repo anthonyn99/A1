@@ -245,6 +245,7 @@ test('review: keep, stop, the evidence-based stops, conviction logged, once a da
   assert.equal(stageOf(conn, 'drifter'), 'killed');
   const view = await request('/lifecycle');
   const k = view.strategies.find((s) => s.id === 'keeper');
+  assert.equal(k.sizeX, 0.5);   // D8b: the view carries its size factor
   assert.equal(k.trades, 20); assert.ok(Math.abs(k.winRate - 0.65) < 1e-9); assert.ok(Math.abs(k.pf - 130 / 35) < 0.01); assert.equal(k.backtest.expectancyR, 0.3);
   assert.equal(view.strategies.find((s) => s.id === 'loser').inactive, true);
   assert.equal(view.strategies.find((s) => s.id === 'loser').canReactivate, true);

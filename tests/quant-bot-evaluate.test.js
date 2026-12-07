@@ -57,6 +57,11 @@ test('batches up to ten symbols and sizes a fresh signal against the common risk
   const band = { ...spec, sizing: { kind: 'conviction', min: 0.25, max: 1 } };
   assert.equal(checkCandidate(candidate({ ...row, spec: band, conviction: 0 }, 'AMD', input, { now, session }), risk, undefined, { session }).qty, 12);
   assert.equal(checkCandidate(candidate({ ...row, spec: band, conviction: 0.5 }, 'AMD', input, { now, session }), risk, undefined, { session }).qty, 29);
+  // D8b: after a losing streak the review's size factor shrinks the shares (never under one) and the why says so.
+  const small = candidate({ ...row, spec: band, conviction: 0.5, sizeX: 0.5 }, 'AMD', input, { now, session });
+  assert.equal(checkCandidate(small, risk, undefined, { session }).qty, 14);
+  assert.match(small.why, /Size x0.5 after a losing streak./);
+  assert.equal(candidate({ ...row, spec: band, conviction: 0.5, sizeX: 1 }, 'AMD', input, { now, session }).sizeX, undefined);
   assert.equal(candidate({ ...row, spec: band, conviction: 0.5 }, 'AMD', input, { now, session }).riskPct, 0.625);
   assert.equal(checkCandidate(signal, risk, undefined, { session, earningsSoon: true }).ok, false);
   assert.match(checkCandidate(signal, { ...risk, positions: [{ sym: 'AMD', strategy: 'someone-else', qty: 1, price: 51, style: 'day', side: 'long' }] }, undefined, { session }).why, /one strategy per symbol/);
