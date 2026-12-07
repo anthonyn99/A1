@@ -906,9 +906,13 @@ async function n10a({ js, until, tab }) {
       ok('T7', '...and Webull off', ((api.posted.alertCfg || []).slice(-1)[0] || {}).trading.webull === false);
       await js(`document.querySelector('[data-tal-kind-on="order"]').click(); 1`);
       ok('T7', 'the kind off: the Trading switches dim and say why', await until(`/Off: switch on/.test(document.querySelector('[data-al-trading]').innerText) && document.querySelector('[data-al-trading] [data-al-trading-on="filled"]').disabled`, 3000));
+      const settled7 = () => until(`!/Saving alert settings/.test((document.querySelector('[data-tal-control]')||{}).innerText||'')`, 5000);
+      await settled7();
       await js(`document.querySelector('[data-tal-kind-on="order"]').click(); 1`); await until(`!document.querySelector('[data-al-trading] [data-al-trading-on="filled"]').disabled`, 3000);
-      await js(`document.querySelector('[data-al-trading] [data-al-trading-on="webull"]').click(); 1`); await new Promise((r) => setTimeout(r, 800));
-      await js(`document.querySelector('[data-al-trading] [data-al-trading-on="canceled"]').click(); 1`); await new Promise((r) => setTimeout(r, 800));
+      await settled7();
+      await js(`document.querySelector('[data-al-trading] [data-al-trading-on="webull"]').click(); 1`); await settled7();
+      await js(`document.querySelector('[data-al-trading] [data-al-trading-on="canceled"]').click(); 1`); await settled7();
+      ok('T7', 'every tap saved in order: the kind back on, Webull on, Cancelled off', await until(`true`, 100) && (() => { const c = (api.posted.alertCfg || []).slice(-1)[0] || {}; return c.kinds && c.kinds.order === true && c.trading.webull === true && c.trading.canceled === false; })(), JSON.stringify((api.posted.alertCfg || []).slice(-1)));
       // A fill's notification opens Trading on its broker.
       await js(`location.hash = '#alert=trading:webull'; 1`);
       ok('T7', 'an order alert\'s link opens Trading on that broker (Webull)', await until(`!!document.querySelector('[data-trading-tab]') && (document.querySelector('[data-trade-broker]')||{}).value==='webull'`, 8000));
