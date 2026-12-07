@@ -4,7 +4,7 @@
 // switches (cfg.cortex: trades, changes, guards, research, brief; Control ▸ Alerts ▸ Neo Cortex) decide what is pushed;
 // more than BURST trades in one minute become one summary push. Then lib/alerts.js fire(): once per key, quiet hours,
 // the bell (alert_fires), the push to Tony's devices.
-import { readCfg, fire, standingRules, push, pageUrl, tagOf } from './alerts.js';
+import { readCfg, fire, standingRules, push, pageUrl, tagOf, isMuted } from './alerts.js';
 import { json, fail } from './http.js';
 
 export const TYPES = ['trades', 'changes', 'guards', 'research', 'brief'];
@@ -54,11 +54,13 @@ export async function cortexAlerts(env, req, now = Date.now(), { send = push } =
   const items = itemsOf(body);
   const cfg = await readCfg(env);
   if (cfg.kinds.cortex === false) return json({ ok: true, skipped: 'Neo Cortex alerts are off', fired: [] });
-  const wanted = fold(items.filter((x) => cfg.cortex[x.type] !== false), cfg.quiet.tz);
+  const eligible = items.filter((x) => cfg.cortex[x.type] !== false);
+  const muted = eligible.filter((x) => isMuted(cfg, x.symbol, now));
+  const wanted = [...fold(eligible.filter((x) => !isMuted(cfg, x.symbol, now)), cfg.quiet.tz), ...muted];
   // { dry: true }: quant-bot's probe (GET /alerts/probe there): the secret, the items and the switches, nothing pushed or kept.
   if (body.dry === true) return json({ ok: true, dry: true, received: items.length, would: wanted.map((x) => x.title) });
   if (!wanted.length) return json({ ok: true, fired: [], received: items.length });
   const rule = standingRules(cfg, [], ['cortex'])[0];
-  const fired = await fire(env, wanted.map((x) => ({ rule, key: 'cx:' + x.key, kind: 'cortex', symbol: x.symbol, title: x.title, body: x.body, url: pageUrl(x.route) })), cfg, now, { send });
+  const fired = await fire(env, wanted.map((x) => ({ rule, key: 'cx:' + x.key, kind: 'cortex', type: x.type, symbol: x.symbol, title: x.title, body: x.body, url: pageUrl(x.route) })), cfg, now, { send });
   return json({ ok: true, fired, received: items.length });
 }

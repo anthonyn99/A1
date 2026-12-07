@@ -408,7 +408,8 @@ async function handleQuantPush(request, env, origin, ctx) {
   // (dashboards/tradehub_push_tony, TradeHub/data/push.js), read on EVERY push (one document) so a switch or a new
   // registration counts at once. While none is registered, TaskHub's devices, as before (cached as before).
   const reg = await quantRegistered(baseUrl, authHdr);
-  const useReg = !!(reg && reg.registered > 0);
+  if (!reg) return json({ ok: false, error: 'TradeHub device settings could not be read' }, origin, 502);
+  const useReg = reg.registered > 0;
   const cached = !useReg && !!(_quantDev && _quantDev.source === 'taskhub' && Date.now() - _quantDev.at < QUANT_DEV_MS && _quantDev.docs.length);
   if (useReg) {
     const names0 = _quantDev && _quantDev.names && Date.now() - _quantDev.at < QUANT_DEV_MS ? _quantDev.names : await quantDeviceNames(baseUrl, authHdr);
