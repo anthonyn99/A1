@@ -41,6 +41,11 @@ export function runReport(rec, { idea = null } = {}) {
           expectancyR: Number.isFinite(rep.expectancyR) ? rep.expectancyR : null, day: rec.day, regime: r.regime || null, id: r.id } });
     }
   }
+  // D4: the Critic's verdict on each Gate pass (the run's rows carry { pass, cause }).
+  const judged = rows.filter((r) => r.pass && r.critic);
+  for (const r of judged) out.tasks.push({ id: `cr:${rec.id}:${r.id}:${r.version}`.slice(0, 96), agent: 'critic', kind: 'critic', source, status: 'done', link: r.id,
+    subject: String(r.name || r.id).slice(0, 200), result: r.critic.pass ? 'Clean: every test with enough data passed' : `Flagged: ${String(r.critic.cause || '').slice(0, 300)} (still shadows; paper needs a stronger record)` });
+  if (judged.length) { const fl = judged.filter((r) => !r.critic.pass).length; out.agents.push({ id: 'critic', status: 'ok', msg: `${judged.length} Gate pass${judged.length === 1 ? '' : 'es'} checked from the ${label.toLowerCase()} run: ${judged.length - fl} clean, ${fl} flagged` }); }
   if (out.brain.length) out.agents.push({ id: 'librarian', status: 'ok', msg: `Graveyard: ${out.brain.length} more from the ${label.toLowerCase()} run, so they are never tried again` });
   return out;
 }
