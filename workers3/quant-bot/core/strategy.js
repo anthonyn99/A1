@@ -23,11 +23,17 @@
 //   sources: up to 5 lesson ids ('k-…', quant-bot /knowledge) a strategy learned from Tony's TradeHub Content (words only),
 //   entryAt: 'open' (default: the bar after the signal, at its open) | 'close' (daily bars only: filled at the signal bar's
 //   own close, a market-on-close order; with { bars: 1, at: 'open' } it is the overnight hold, Tony 2026-12-05).
+//   sessions: which sessions it may trade, of 'regular' | 'pre' | 'post' | 'overnight' (Batch 5 D2, the 23-hour market;
+//   default ['regular']). Shadow may test any; the bot trades beyond regular hours only in the sessions Tony approved for
+//   that strategy (checkStrategy's approvedSessions, read from his switch in Control, never from the spec itself).
 // checkStrategy(spec, { bot: true }) also refuses what the bot must not or cannot run.
 import { INDICATORS, OP_TEXT, checkRule, argsOf, setupOf } from './strategy-rules.js';
 import { SECTORS } from './universe.js';
 
 export const STRATEGY_V = 1, STRATEGY_V2 = 2;
+export const SESSIONS = ['regular', 'pre', 'post', 'overnight'];
+/** The sessions a spec trades (Batch 5 D2): its own list, else regular hours. */
+export const sessionsOf = (spec) => (spec && Array.isArray(spec.sessions) && spec.sessions.length ? spec.sessions : ['regular']);
 export const HORIZONS = ['day', 'swing', 'invest'], TIMEFRAMES = ['1d', '1h', '15m', '5m'], SIDES = ['long', 'short', 'both'];
 export const SIZINGS = ['equal', 'fixedRisk', 'percent', 'conviction'], REBALANCES = ['none', 'weekly', 'monthly'], LISTS = ['watchlist', 'sp100', 'sectors', 'indexes'];
 export const SECTOR_FUNDS = SECTORS.map((s) => s.sym);
@@ -79,13 +85,13 @@ export const isStop = (x) => !!(x && x.stop != null), isTarget = (x) => !!(x && 
 
 /** Every reason `spec` cannot run, in words a person can read → `{ ok, errors }`.
  *  Check a spec after withDefaults (a missing field is a default, not an error). */
-export function checkStrategy(spec, { bot = false, shadow = false } = {}) {
+export function checkStrategy(spec, { bot = false, shadow = false, approvedSessions = [] } = {}) {
   const e = [];
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return { ok: false, errors: ['a strategy must be an object'] };
   if (spec.v !== STRATEGY_V && spec.v !== STRATEGY_V2) e.push(`version must be ${STRATEGY_V} or ${STRATEGY_V2}`);
   if (spec.v === STRATEGY_V2) checkV2(spec, e);
   else if (spec.sizing && spec.sizing.kind === 'conviction') e.push('conviction sizing needs a v2 strategy');
-  if (bot) checkBot(spec, e, shadow);
+  if (bot) checkBot(spec, e, shadow, approvedSessions);
   if (typeof spec.name !== 'string' || !spec.name.trim() || spec.name.length > 80) e.push('the name must be 1 to 80 characters');
   if (!HORIZONS.includes(spec.horizon)) e.push(`horizon must be ${HORIZONS.join(', ')}`);
   if (!TIMEFRAMES.includes(spec.timeframe)) e.push(`timeframe must be ${TIMEFRAMES.join(', ')}`);
@@ -194,6 +200,8 @@ function checkV2(spec, e) {
   if (spec.earningsBlackout != null && typeof spec.earningsBlackout !== 'boolean') e.push('earningsBlackout is true or false');
   if (spec.entryAt != null && !['open', 'close'].includes(spec.entryAt)) e.push('entryAt is open or close');
   else if (spec.entryAt === 'close' && spec.timeframe !== '1d') e.push('an entry at the close is for daily bars (a market-on-close order)');
+  if (spec.sessions != null && (!Array.isArray(spec.sessions) || !spec.sessions.length || spec.sessions.some((x) => !SESSIONS.includes(x)) || new Set(spec.sessions).size !== spec.sessions.length)) e.push(`sessions is a list of ${SESSIONS.join(', ')}`);
+  if (spec.approved != null) e.push('an approval is Tony\'s, set in Control, never written in a strategy');
   if (spec.sources != null && (!Array.isArray(spec.sources) || spec.sources.length > 5 || spec.sources.some((x) => !/^k-[a-z0-9-]{3,40}$/.test(String(x))))) e.push('sources are up to 5 lesson ids such as k-opening-drive');
   const w = spec.window;
   if (w != null) {
@@ -220,7 +228,10 @@ export function rulesOf(spec) {
   return out;
 }
 
-function checkBot(spec, e, shadow = false) {
+function checkBot(spec, e, shadow = false, approvedSessions = []) {
+  // Tony 2026-12-06: shadow tests any session; paper (and later live) stays in regular hours until he approves each strategy.
+  const beyond = sessionsOf(spec).filter((x) => x !== 'regular' && !(approvedSessions || []).includes(x));
+  if (!shadow && beyond.length) e.push(`the bot trades ${beyond.join(' and ')} only once Tony approves it for this strategy (shadow may test it now)`);
   if (spec.v !== STRATEGY_V2) e.push('the bot runs v2 strategies only');
   if (!ID_RE.test(String(spec.id || '')) || !(Number.isInteger(spec.version) && spec.version >= 1)) e.push('the bot needs an id and a version');
   if (spec.side === 'both') e.push('the bot books one side per strategy: write a long and a short strategy');
