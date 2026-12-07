@@ -17,7 +17,7 @@
 import { seriesContext, evalRule, mirrorRule, marginOf, series, setupInvalid, setupOf } from './strategy-rules.js';
 import { atr } from './indicators.js';
 import { feesOf, slipPerShare } from './costs.js';
-import { nyClock } from './clock.js';
+import { nyClock, OPEN } from './clock.js';
 import { mondayOf } from './weekly.js';
 import { CAPITAL, DAY_WINDOW, STRATEGY_V2, hhmm, isStop, isTarget, isTime, riskValueOf } from './strategy.js';
 import { flattenMinute } from './risk-book.js';
@@ -132,7 +132,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     if (!halfDays.has(year)) halfDays.set(year, nyseHalfDays(year));
     const cutoff = flattenMinute('short', { half: halfDays.get(year).has(date), flattenBy: spec.flattenBy });
     const end = t + barMinutes * 60_000;
-    const bar = { date, end, usable: minutes >= 570 && minutes + barMinutes <= cutoff && end <= asOf,
+    const bar = { date, end, usable: minutes >= OPEN && minutes + barMinutes <= cutoff && end <= asOf,
       entry: minutes >= windowStart && minutes < windowEnd,
       last: minutes + 2 * barMinutes > cutoff, cutoffPassed: asOf >= t + (cutoff - minutes) * 60_000 };
     clocks.set(t, bar);
