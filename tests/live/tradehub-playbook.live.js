@@ -160,16 +160,16 @@ const worker = {
   ok('the phone header names the open page', await js(`var a=document.querySelector('#pb-entries-list .entry-item.active .entry-item-title'); return !!a && a.textContent.trim() === 'Rules' && document.getElementById('pb-mobile-title').value === 'Rules';`),
     await js(`return JSON.stringify([document.getElementById('pb-mobile-title').value, (document.querySelector('#pb-entries-list .entry-item.active .entry-item-title')||{}).innerText]);`));
   ok('the bottom bar sits inside the Playbook, not on the page', await js(`var b=document.getElementById('pb-bottom-bar'), r=document.getElementById('pb-root').getBoundingClientRect(), q=b.getBoundingClientRect(); return getComputedStyle(b).display === 'none' || (q.bottom <= r.bottom + 1 && q.top >= r.top);`));
-  // One drawer at a time (Tony, 2026-11-16): TradeHub's menu and the Playbook's page list.
+  // One drawer at a time (Tony, 2026-11-16): TradeHub's menu (the More sheet since Batch 6 M3) and the Playbook's page list.
   const drawers = `return JSON.stringify({ tb: !!document.querySelector('.tb-mobile-header.is-open'), pb: !!document.querySelector('#pb-sidebar.pb-open') });`;
   await js(`window._pbSetDrawer(true); 1`); await sleep(400);
   const openPage0 = await js(`var a=document.querySelector('#pb-entries-list .entry-item.active'); return a ? a.dataset.entryId : '';`);
-  await js(`document.querySelector('.tb-mtop-burger').click(); 1`); await sleep(500);
+  await js(`document.querySelector('[data-bnav="more"]').click(); 1`); await sleep(500);
   // Since 2026-11-18 a phone's page list is a SCREEN (Notebook's nb-shell), not a drawer: Notebook.closeDrawer
   // leaves it alone (closing it opened a page behind TradeHub's menu). TradeHub's menu opens on top of it instead.
   if (await js(`return document.getElementById('pb-root').classList.contains('nb-shell');`)) {
     ok('opening TradeHub\'s menu puts it on top of the Playbook\'s page list (a phone screen, not closed)', JSON.parse(await js(drawers)).tb &&
-      await js(`var d=document.querySelector('.tb-mobile-header.is-open .tb-drawer').getBoundingClientRect(); var e=document.elementFromPoint(d.left+d.width/2, d.top+d.height/2); return !!(e && e.closest('.tb-drawer'));`), await js(drawers));
+      await js(`var d=document.querySelector('.tb-mobile-header.is-open .tb-more').getBoundingClientRect(); var e=document.elementFromPoint(d.left+d.width/2, d.top+d.height/2); return !!(e && e.closest('.tb-more'));`), await js(drawers));
     ok('...and no page was opened behind it', (await js(`var a=document.querySelector('#pb-entries-list .entry-item.active'); return a ? a.dataset.entryId : '';`)) === openPage0);
   } else {
     ok('opening TradeHub\'s menu closes the Playbook\'s page list', await js(drawers) === '{"tb":true,"pb":false}', await js(drawers));

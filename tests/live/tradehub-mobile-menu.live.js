@@ -1,4 +1,4 @@
-// TradeHub on a phone: its menu (the three lines) must not open a Playbook entry
+// TradeHub on a phone: its menu (the bottom bar's More since Batch 6 M3; the three lines before) must not open a Playbook entry
 // (Tony, 2026-11-18: "when I tap 3 lines to get the side panel, it goes into a
 // journal entry"). The menu asks Notebook to close its drawer so the two never
 // overlap; on a phone Notebook's list is a screen, not a drawer, and closing it
@@ -49,7 +49,7 @@ const worker = {
   const cls = () => js(`return document.getElementById('pb-root').className;`);
   const active = () => js(`var a=document.querySelector('#pb-entries-list .entry-item.active'); return a ? a.getAttribute('data-entry-id') : null;`);
   const menu = async () => {
-    await js(`document.querySelector('.tb-mtop-burger').click(); 1`); await sleep(600);
+    await js(`document.querySelector('[data-bnav="more"]').click(); 1`); await sleep(600);
     const open = await js(`return document.querySelector('.tb-mobile-header').classList.contains('is-open');`);
     const during = await cls();
     await js(`document.querySelector('.tb-mobile-header .tb-scrim').click(); 1`); await sleep(600);
