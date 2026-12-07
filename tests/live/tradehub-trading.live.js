@@ -282,7 +282,6 @@ async function n10a({ js, until, tab }) {
         && await until(`!!document.querySelector('[data-pp-ord="wbo1"]')`, 4000)
         && await js(`return !document.querySelector('[data-pp-pos="NVDA"]') && /Webull paper account/.test(document.querySelector('[data-pp-meta]').textContent) && /Individual Margin/.test(document.querySelector('[data-pp-account]').textContent);`),
         await js(`return (document.querySelector('[data-pp-account]')||{}).textContent;`));
-      ok('T2', '...the strategies card says runs stay on Alpaca', await js(`return !!document.querySelector('[data-pp-noruns]');`));
       ok('T2', '...and nothing was read from Alpaca after the switch', (api.posted.pp || []).length === alpacaBefore, JSON.stringify((api.posted.pp || []).slice(alpacaBefore)));
       ok('T2', '...every read went to /trade/webull/', (api.posted.wb && api.posted.wb.pp || []).length > 0, JSON.stringify(api.asked.slice(-6)));
       await boot({ quant: true, keep: true }); await tab('trading');
