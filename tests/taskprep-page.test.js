@@ -58,6 +58,7 @@ function sandbox(opts) {
   ctx.dispatchEvent = ev => events.push(ev);
   ctx.open = (url) => { order.push('open:' + url); return null; };
   Object.defineProperty(ctx.location, 'href', { set: v => order.push('nav:' + v), get: () => '' });
+  if (!ctx.Guardian) ctx.Guardian = require('./guardian-stub')(ctx);
   vm.createContext(ctx);
   vm.runInContext(opts.js || js, ctx);
   return { W: ctx, events, order, store };

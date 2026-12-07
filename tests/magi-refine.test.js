@@ -47,6 +47,7 @@ function load({ profile = 'tony', up = true, worker, engine }) {
       return { ok: r.status === 200, status: r.status, json: async () => r.body };
     },
   };
+  if (!sb.Guardian) sb.Guardian = require('./guardian-stub')(sb);
   vm.createContext(sb);
   vm.runInContext(code + '\nthis.refineText = refineText; this.refineLossNote = refineLossNote;', sb);
   return { sb, calls };

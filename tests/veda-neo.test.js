@@ -39,6 +39,7 @@ const wsrc = fs.readFileSync(path.join(ROOT, 'workers', 'personal-ai', 'worker.j
   .replace(/^export default\s*\{/m, 'const __workerDefault = {')
   .replace(/^export (?=(?:async )?function |const |let )/gm, '');
 const wctx = { console, URL, Response: function (b) { this.body = b; }, fetch: () => Promise.reject(new Error('no network in tests')), setTimeout, clearTimeout, AbortController };
+if (!wctx.Guardian) wctx.Guardian = require('./guardian-stub')(wctx);
 vm.createContext(wctx);
 vm.runInContext(wsrc + '\n;globalThis.__T = { buildTaskPrompt, handleTaskhub, ACTION_SCHEMA };', wctx);
 const W = wctx.__T;
@@ -142,6 +143,7 @@ section('worker: state shaping');
     };
     ctx.window = ctx; ctx._activeProfile = profile;   // the context IS window, like a page
     if (profile === 'veda') ctx._vdVoice = bridge; else ctx._thVoice = bridge;
+    if (!ctx.Guardian) ctx.Guardian = require('./guardian-stub')(ctx);
     vm.createContext(ctx);
     vm.runInContext(engine, ctx);
     return { THV: ctx._THV, win: ctx };
@@ -463,6 +465,7 @@ section('worker: state shaping');
   actx.document = { hidden: false, addEventListener() {}, createElement: el, head: el(), body: el() };
   actx.window = actx; actx.dispatchEvent = () => {};
   actx._activeProfile = 'tony';
+  if (!actx.Guardian) actx.Guardian = require('./guardian-stub')(actx);
   vm.createContext(actx);
   vm.runInContext(asrc, actx);
   const N = actx._vdNeo;
@@ -679,6 +682,7 @@ section('worker: state shaping');
     };
     pctx._tnOpenTab = (u, k) => { tabs.push([u, k]); return {}; };
     pctx._gotoWarden = () => { warden++; };
+    if (!pctx.Guardian) pctx.Guardian = require('./guardian-stub')(pctx);
     vm.createContext(pctx);
     vm.runInContext(psrc, pctx);
     const R = pctx._vdNeoPrograms;

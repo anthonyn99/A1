@@ -68,6 +68,7 @@ function makePage(opts) {
   ctx.window = ctx;
   ctx._activeProfile = opts.profile === undefined ? 'tony' : opts.profile;
   Object.assign(ctx, opts.win || {});
+  if (!ctx.Guardian) ctx.Guardian = require('./guardian-stub')(ctx);
   vm.createContext(ctx);
   vm.runInContext(src, ctx);
   return { ctx, store, counts, N: ctx._thNeo, T: ctx._thNeo._test };
@@ -229,6 +230,7 @@ function makePage(opts) {
     ctx2._thNeo = { talk: () => calls.push('talk'), openAsk: () => calls.push('ask'), setOn: on => calls.push('off:' + on) };
     ctx2._vdNeo = { setOn: on => calls.push('VEDA:' + on) };
     ctx2._openSettings = p => calls.push('settings:' + p);
+    if (!ctx2.Guardian) ctx2.Guardian = require('./guardian-stub')(ctx2);
     vm.createContext(ctx2);
     vm.runInContext(engine, ctx2);
     const THV = ctx2._THV;
@@ -265,6 +267,7 @@ function makePage(opts) {
       .replace(/^export default\s*\{/m, 'const __workerDefault = {')
       .replace(/^export (?=(?:async )?function |const |let )/gm, '');
     const wctx = { console, URL, Response: function (b) { this.body = b; }, fetch: () => Promise.reject(new Error('no network in tests')), setTimeout, clearTimeout, AbortController };
+    if (!wctx.Guardian) wctx.Guardian = require('./guardian-stub')(wctx);
     vm.createContext(wctx);
     vm.runInContext(wsrc + '\n;globalThis.__T = { buildTaskPrompt, handleTaskhub };', wctx);
     const W = wctx.__T;
