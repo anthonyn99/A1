@@ -1,6 +1,7 @@
 // N8: the daily brief (A1-Priv docs/TradeHub/quant/n4-08.md). Numbers by code at the close + 20 (16:20, 13:20 on a
 // half day); Claude's review merged from the post-close strategist run (lab_runs) as soon as it lands; a plain template
-// at the close + 75 (17:15) if it never does. The week's last trading day also carries the week's roll-up.
+// at the close + 75 (17:15) if it never does. The week's last trading day also carries the week's roll-up and the
+// weekly "what I learned" review (lib/learned.js, D8b).
 // Cost: one D1 read a tick from the close + 20 until the brief is ready, two writes and one Alpaca read a day.
 import { nyClock, nyMidnight } from '../core/clock.js';
 import { isTradingDay, addDays } from '../core/holidays.js';
@@ -9,6 +10,7 @@ import { readSettings, readBotState } from './state.js';
 import { paperBroker } from './alpaca.js';
 import { json } from './lab.js';
 import { stageOf } from './outbox.js';
+import { learnedWeek } from './learned.js';
 
 export const NUMBERS_AFTER = 20, CLAUDE_DEADLINE = 75;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -182,6 +184,7 @@ export async function briefTick(env, at, opts = {}) {
       const monday = addDays(day, -((new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7));
       const { results } = await db.prepare('SELECT body FROM bot_briefs WHERE day >= ? AND day < ? ORDER BY day').bind(monday, day).all();
       body.week = { from: monday, to: day, ...rollup([...results.map((r) => JSON.parse(r.body)), body]) };
+      body.week.learned = await learnedWeek(db, monday, day).catch(() => null);
     }
   } else if (!made) return null;
   await db.prepare('INSERT INTO bot_briefs (day, at, body) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET at = excluded.at, body = excluded.body').bind(day, at, JSON.stringify(body)).run();
