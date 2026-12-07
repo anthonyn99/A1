@@ -7,6 +7,8 @@ import { liveIntents } from './orders.js';
 import { stagedStrategies } from './shard.js';
 import { notePaperFailure } from './paper-cycle.js';
 import { scannerLanes, scannerOutcomes } from './scanner.js';
+import { todayRegime } from './regime.js';
+import { regimeAllows } from '../core/desk-regime.js';
 
 export async function runPaper(env, now, inspect, execute, { broker = paperBroker(env), cache = globalThis.caches?.default, fetchFn = fetch } = {}) {
   const clock = nyClock(now);
@@ -24,11 +26,15 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
   }));
   const active = rows.filter((row) => ['paper', 'active'].includes(row.stage));
   const groups = shardsFor(active, held).slice(0, 4);
+  // D4: today's Desk regime (worked out once a date, lib/regime.js). A strategy whose `regimes` leave it out opens nothing
+  // today; its held positions still get their exits (the shards read `held` for those). An unknown regime blocks nothing.
+  const regime = await todayRegime(env, clock.date, now, { broker }).catch(() => ({ label: null }));
+  const entryRows = active.filter((row) => regimeAllows(row.spec, regime.label));
   // The Scanner lanes (lib/scanner.js): candidates from the signal ledger, beside the shards. A failed ledger read only
   // means no lane entry this minute; it is never a data error for the rule strategies.
   const lanes = session.open ? await scannerLanes(env.DB).catch(() => []) : [];
   const [inspected, scanned] = await Promise.all([
-    session.open ? Promise.allSettled(groups.map((group) => inspect(group, active, now, session, held))) : [],
+    session.open ? Promise.allSettled(groups.map((group) => inspect(group, entryRows, now, session, held))) : [],
     scannerOutcomes(env, lanes, now, session, { broker, fetchFn }),
   ]);
   if (scanned.error) console.warn('Neo Cortex Scanner lanes:', scanned.error);
