@@ -143,13 +143,14 @@ const q = (value) => JSON.stringify(value);
         input.value = ${q(spoken)}; input.dispatchEvent(new Event('input', { bubbles: true }));
         document.querySelector('[data-nq-send]').click(); return true;`);
       await check('The exact dock message sets all sixteen charts to 5D, including cards below the fold',
-        `(await import('./TradeHub/data/chart-workspace.js')).chartWorkspace().get() &&
-         ${q(grid.cards)}.every(id => {
-           const p = JSON.parse(localStorage.getItem('tradehub_chart_workspace') || '{}')['prefs_' + id];
-           const pending = JSON.parse(sessionStorage.getItem('tradehub_chart_workspace_pending') || '{}')['prefs_' + id];
-           const saved = pending || p;
-           return saved?.range === '5D' && (saved.tf || '5m') === '5m';
-         })`);
+        `(await (async () => {
+           const { chartWorkspace, prefsKey } = await import('./TradeHub/data/chart-workspace.js');
+           const state = chartWorkspace().get();
+           return ${q(grid.cards)}.every(id => {
+             const saved = state[prefsKey(id)];
+             return saved?.range === '5D' && (saved.tf || '5m') === '5m';
+           });
+         })())`);
       await check('The chart toolbar shows a 5D range with its original 5m candle interval',
         `document.querySelector(${q(quoted(grid.cards[0]) + ' [data-ch-range]')})?.value === '5D' &&
          window._tbOps.chartWorkspace.chartAt(${q(grid.id)}, ${q(grid.cards[0])})?.get().tf === '5m'`);
