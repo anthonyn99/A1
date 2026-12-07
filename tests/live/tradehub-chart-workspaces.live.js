@@ -76,8 +76,11 @@ const q = (value) => JSON.stringify(value);
     const before = await js(`return ${span(0)};`);
     await say('Zoom in on chart 1', 'voice');
     await check('A voice command zooms the numbered chart', `${span(0)} < ${before * 0.8}`);
-    await say('Undo');
-    await check('One undo restores the chart’s previous zoom', `Math.abs(${span(0)} - ${before}) < 1`);
+    const undone = await say('Undo');
+    if (!await until(`Math.abs(${span(0)} - ${before}) < 1`, 5000)) {
+      assert.fail(JSON.stringify({ before, after: await js(`return ${span(0)};`), undone: undone?.text }));
+    }
+    console.log('  ok One undo restores the chart’s previous zoom');
     await say('Swap NVDA with AMD on charts 1-2');
     await check('Neo Quant exchanges tickers in the chosen chart cards', hasTicker(set.cards[0], 'AMD'));
     await say('Change all charts in Trackers to 1 hour');
