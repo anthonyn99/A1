@@ -173,6 +173,9 @@
     resetRequest: function () {
       return post('/auth/reset/request', {}).then(function (r) {
         if (r && r.noLock) return { ok: false, noLock: true };
+        // Since 2026-12-07 the worker emails the code itself and never sends it
+        // here (security pass): a page that could read it, anyone could.
+        if (r && r.ok && r.emailed && !r.code) return { ok: true, emailed: true, to: FORM.ownerEmail };
         if (!r || !r.ok || !r.code) return { ok: false };
         return mail(LABEL + ' — Password Reset Code',
           'Your password reset code for ' + LABEL + ' is:\n\n    ' + r.code
