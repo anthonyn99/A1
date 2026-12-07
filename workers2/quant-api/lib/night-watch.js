@@ -11,6 +11,13 @@ const OPEN = new Set(['new', 'accepted', 'pending_new', 'partially_filled', 'hel
 
 /** 04:00-20:00 New York on a trading day: the hours the cron already watches. */
 export function dayHours(ms) { const c = nyClock(ms); return c.minutes >= 240 && c.minutes < 1200 && isTradingDay(c.date); }
+/** 20:00-04:00 on a night that leads into a trading day (the break and the overnight session): the only time the armed
+ *  watch is even looked up, so a weekend or holiday minute costs no read at all. */
+export function nightWindow(ms) {
+  const c = nyClock(ms);
+  if (c.minutes >= 1200) return isTradingDay(nyClock(ms + 5 * 3600_000).date);   // after 20:00: is tomorrow a trading day?
+  return c.minutes < 240 && isTradingDay(c.date);
+}
 /** How long an order placed at `ms` may work: a day (an overnight DAY order lives to 8 PM next day), past closed days. */
 export function nightUntil(ms) { let u = ms + DAY; while (!isTradingDay(nyClock(u).date)) u += DAY; return u; }
 /** Does this order arm the watch? A Webull Overnight / 24 hours order always; an extended-hours order placed after hours. */

@@ -96,7 +96,7 @@ import { getOptions, getMacro, getMacroDates, getEarnings, postEarningsFetch } f
 import { DRAWINGS_KEEP_MS, getDrawings, putDrawings } from './lib/charts.js';
 import * as alerts from './lib/alerts.js';
 import * as orderWatch from './lib/order-watch.js';
-import { nightArmed, disarmNight } from './lib/night-watch.js';
+import { nightWindow, nightArmed, disarmNight } from './lib/night-watch.js';
 import { cortexAlerts } from './lib/cortex-alerts.js';
 import { dispatch } from './lib/dispatch.js';   // 2026-11-29: starts the GitHub runner on time (its own cron ran hours late)
 import { getSummary, getHeatmap } from './lib/stock.js';
@@ -136,7 +136,7 @@ export default {
     if (!alerts.inSession(t)) {
       // Batch 5 D2: overnight, the order watch runs only while an order placed for the night may still fill; it disarms
       // once every broker it read shows no open order.
-      if (await nightArmed(env, t)) ctx.waitUntil(orderWatch.watch(env, t).then((r) => (r && (!r.brokers || Object.values(r.brokers).every((x) => x.open === 0)) ? disarmNight(env) : null))
+      if (nightWindow(t) && await nightArmed(env, t)) ctx.waitUntil(orderWatch.watch(env, t).then((r) => (r && (!r.brokers || Object.values(r.brokers).every((x) => x.open === 0)) ? disarmNight(env) : null))
         .catch((e) => console.warn('order watch (night):', e.message || e)));
       return;
     }

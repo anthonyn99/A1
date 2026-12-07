@@ -167,6 +167,9 @@ const NOW = Date.UTC(2026, 10, 23, 15, 0);   // Monday 10:00 New York
     N.armsNight({ extended_hours: true }, ny(2026, 12, 7, 22, 0)) && !N.armsNight({ extended_hours: true }, ny(2026, 12, 7, 10, 0)) && !N.armsNight({}, ny(2026, 12, 7, 22, 0))
     && N.armsNight({ extended_hours: true, session: 'night' }, ny(2026, 12, 7, 10, 0)) && N.armsNight({ extended_hours: true, session: 'all_day' }, ny(2026, 12, 7, 10, 0)));
   ok('armed for a day; placed Friday night it lasts to Monday (no Saturday or Sunday trading day)', N.nightUntil(ny(2026, 12, 7, 22, 0)) === ny(2026, 12, 8, 22, 0) && new Date(N.nightUntil(ny(2026, 12, 11, 22, 0))).getUTCDay() === 2);
+  ok('the night window: Monday 22:00 and Tuesday 03:00 yes; Monday 10:00, Friday 22:00, Saturday 02:00 and Christmas Eve 22:00 no; Sunday 21:30 yes',
+    N.nightWindow(ny(2026, 12, 7, 22, 0)) && N.nightWindow(ny(2026, 12, 8, 3, 0)) && !N.nightWindow(ny(2026, 12, 7, 10, 0)) && !N.nightWindow(ny(2026, 12, 11, 22, 0))
+    && !N.nightWindow(ny(2026, 12, 12, 2, 0)) && !N.nightWindow(ny(2026, 12, 24, 22, 0)) && N.nightWindow(ny(2026, 12, 6, 21, 30)));
   ok('open orders counted (new, partly filled, held), finished ones not', N.openCount([{ status: 'new' }, { status: 'partially_filled' }, { status: 'held' }, { status: 'filled' }, { status: 'canceled' }]) === 3 && N.openCount(null) === 0);
   const nd = realD1(), nenv = { DB: nd }, t22 = ny(2026, 12, 7, 22, 0);
   ok('not armed at first', !(await N.nightArmed(nenv, t22)));
@@ -177,7 +180,7 @@ const NOW = Date.UTC(2026, 10, 23, 15, 0);   // Monday 10:00 New York
   await N.disarmNight(nenv);
   ok('disarmed: not armed', !(await N.nightArmed(nenv, t22 + 60_000)));
   ok('the watch reports each broker\'s open orders (the cron disarms on all zero)', /open: openCount\(orders\)/.test(fs.readFileSync(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', 'order-watch.js'), 'utf8'))
-    && /nightArmed\(env, t\)[\s\S]{0,200}every\(\(x\) => x\.open === 0\)[\s\S]{0,40}disarmNight/.test(fs.readFileSync(path.join(__dirname, '..', 'workers2', 'quant-api', 'worker.js'), 'utf8')));
+    && /nightWindow\(t\) && await nightArmed\(env, t\)[\s\S]{0,200}every\(\(x\) => x\.open === 0\)[\s\S]{0,40}disarmNight/.test(fs.readFileSync(path.join(__dirname, '..', 'workers2', 'quant-api', 'worker.js'), 'utf8')));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
