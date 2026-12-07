@@ -114,6 +114,15 @@ test('news rejects stale and invalid sources, deduplicates and checks numbers ag
   assert.deepEqual(parseUpdates(update('Wire reports 3 sailors.', [2]), sources), []);
 });
 
+test('Bing items name their real outlet and address, not bing.com', async () => {
+  const { readNewsRss } = await load('lib/debrief-search.js');
+  const date = new Date(now).toUTCString();
+  const wrapped = 'http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;url=https%3a%2f%2fwww.reuters.com%2fmarkets%2fmu-1&amp;c=1';
+  const [s] = readNewsRss(`<rss><item><title>Micron falls</title><link>${wrapped}</link><pubDate>${date}</pubDate><News:Source>Reuters</News:Source></item></rss>`, now);
+  assert.equal(s.publisher, 'Reuters');
+  assert.equal(s.url, 'https://www.reuters.com/markets/mu-1');
+});
+
 test('a failed Google News read falls back to Bing RSS before GDELT', async (t) => {
   const { fetchSources } = await load('lib/debrief-search.js');
   const called = [];
