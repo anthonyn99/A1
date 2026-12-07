@@ -7,6 +7,7 @@ import { checkEntry, flattenDue, riskPct, size, LIMITS } from '../core/risk-book
 import { isStop, isTarget, isTime, riskValueOf, ruleText, rulesOf, timeframesOf } from '../core/strategy.js';
 import { isIntraday } from '../core/timeframes.js';
 import { styleOf } from '../core/scalp.js';
+import { scaleShares } from '../core/size-learn.js';
 import { leaderOf } from '../core/leader.js';
 import { evalRule, series } from '../core/strategy-rules.js';
 import { isFresh, withVolume } from './market.js';
@@ -89,7 +90,7 @@ export function candidate(row, sym, data, { now, session }) {
     (target == null ? '' : ', target $' + target.toFixed(2)) + '.';
   return { symbol: sym, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style: styleOf(spec),
     price, stop, target, why, thesis: spec.thesis || null, barTime: bar.t, window: spec.window, flattenBy: spec.flattenBy,
-    maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction),
+    maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction), ...(row.sizeX < 1 ? { sizeX: row.sizeX } : {}),
     // Skills Q7: the stock's liquidity from its daily bars, so risk-book refuses a stop inside the estimated spread.
     liquidity: liquidityOf(daily) };
 }
@@ -107,7 +108,8 @@ export function checkCandidate(p, exposure, limits = LIMITS, { session, earnings
   const count = exposure.positions.filter((pos) => pos.strategy === p.strategy).length;
   if (count >= p.maxPositions) return { ok: false, why: 'Strategy position cap of ' + p.maxPositions };
   const riskPctOverride = Number.isFinite(p.riskPct) ? p.riskPct : null;
-  const sized = size({ ...p, riskPctOverride }, exposure, limits), qty = sized.shares;
+  // D8b: after a losing streak the review set a size factor under 1 (core/size-learn.js): fewer shares, never under one.
+  const sized = size({ ...p, riskPctOverride }, exposure, limits), qty = scaleShares(sized.shares, p.sizeX);
   const result = checkEntry({ ...p, sym: p.symbol, qty }, exposure, limits, {
     nyMinutes: session.minutes, half: session.half, window: p.window, flattenBy: p.flattenBy, earningsSoon, liquidity: p.liquidity || null,
   });

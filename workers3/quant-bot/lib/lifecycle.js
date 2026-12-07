@@ -22,6 +22,7 @@
 import { nyClock, nyMidnight } from '../core/clock.js';
 import { styleOf, costXOf } from '../core/scalp.js';
 import { readiness } from '../core/readiness.js';
+import { sizeFactor } from '../core/size-learn.js';
 import { isTradingDay, nyseHalfDays } from '../core/holidays.js';
 import { BOT_MAX_SYMBOLS, checkStrategy, describe, rulesOf } from '../core/strategy.js';
 import { json, regate } from './lab.js';
@@ -115,7 +116,7 @@ export const CRITIC_OVERRIDE = Object.freeze({ tradesX: 2, pfPlus: 0.15 });
 async function rowsOf(db) {
   const { results } = await db.prepare(
     "SELECT s.id, s.version, s.stage, s.spec, s.report, s.updated, " + CRITIC_COLS + ", l.since, l.prior_stage, l.shadow_day, l.shadow_fails, l.paper_days, l.last_day, l.trial_from, " +
-    "l.signals, l.matched, l.conviction, l.trades AS life_trades FROM strategies s LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
+    "l.signals, l.matched, l.conviction, l.size_x, l.trades AS life_trades FROM strategies s LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
     "WHERE s.stage IN ('gated','shadow','paper','active','paused') ORDER BY s.updated DESC, s.id").all();   // 'shadow': rows left from before 2026-12-03
   return results.map((r) => ({ ...r, spec: JSON.parse(r.spec), report: r.report ? JSON.parse(r.report) : null }));
 }
@@ -253,14 +254,14 @@ async function bumpsToday(db, day) {
  *  stop it: it keeps running until its successor is admitted), with its conviction. */
 export async function liveStrategies(db, limit = MAX_LIVE) {
   const { results } = await db.prepare(
-    "SELECT s.id, s.version, s.stage, s.spec, l.conviction FROM strategies s JOIN (SELECT id, MAX(version) AS version FROM strategies WHERE stage IN ('paper','active') GROUP BY id) latest " +
+    "SELECT s.id, s.version, s.stage, s.spec, l.conviction, l.size_x FROM strategies s JOIN (SELECT id, MAX(version) AS version FROM strategies WHERE stage IN ('paper','active') GROUP BY id) latest " +
     "ON latest.id = s.id AND latest.version = s.version LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
     "ORDER BY s.updated DESC, s.id LIMIT 50").all();
   const out = [];
   for (const row of results) {
     const spec = JSON.parse(row.spec);
     if (isLane(spec) || !checkStrategy(spec, { bot: true }).ok) continue;   // lanes: lib/scanner.js
-    out.push({ id: row.id, version: row.version, stage: row.stage, spec, conviction: Number(row.conviction) || 0 });
+    out.push({ id: row.id, version: row.version, stage: row.stage, spec, conviction: Number(row.conviction) || 0, sizeX: Number(row.size_x) || 1 });
     if (out.length >= limit) break;
   }
   return following(db, out);   // every strategy trades the current watchlist (lib/watchlist.js)
@@ -326,14 +327,19 @@ export async function review(env, at, { force = false } = {}) {
   const rows = (await rowsOf(db)).filter((r) => ['paper', 'active', 'paused'].includes(r.stage) && (r.stage !== 'paused' || ['paper', 'active'].includes(r.prior_stage)));
   const out = [];
   for (const row of rows) {
-    const st = statsOf(await tradesOf(db, row.id, row.version, row.trial_from));
+    const trades = await tradesOf(db, row.id, row.version, row.trial_from), st = statsOf(trades);
+    const sx = sizeFactor(trades.map((t) => t.r));   // D8b: smaller after a losing streak, back up a win at a time
     const tradedToday = row.stage !== 'paused' && (row.since == null || row.since < nyMidnight(day) + closeOf(day) * 60000) && row.last_day !== day;
     const paperDays = (Number(row.paper_days) || 0) + (tradedToday ? 1 : 0);
     const conv = convictionOf(st, row.report?.expectancyR);
     const before = Number(row.conviction) || 0;
     await db.prepare('INSERT INTO strategy_life (id, version, stage, since, updated) VALUES (?,?,?,?,?) ON CONFLICT(id, version) DO NOTHING').bind(row.id, row.version, row.stage, row.updated, at).run();
-    await db.prepare('UPDATE strategy_life SET trades = ?, wins = ?, gross_win = ?, gross_loss = ?, sum_r = ?, r_trades = ?, pnl = ?, peak = ?, paper_days = ?, last_day = ?, conviction = ?, updated = ? WHERE id = ? AND version = ?')
-      .bind(st.trades, st.wins, st.grossWin, st.grossLoss, st.sumR, st.rTrades, st.pnl, st.peak, paperDays, tradedToday ? day : row.last_day, conv.conviction, at, row.id, row.version).run();
+    await db.prepare('UPDATE strategy_life SET trades = ?, wins = ?, gross_win = ?, gross_loss = ?, sum_r = ?, r_trades = ?, pnl = ?, peak = ?, paper_days = ?, last_day = ?, conviction = ?, size_x = ?, updated = ? WHERE id = ? AND version = ?')
+      .bind(st.trades, st.wins, st.grossWin, st.grossLoss, st.sumR, st.rTrades, st.pnl, st.peak, paperDays, tradedToday ? day : row.last_day, conv.conviction, sx.x, at, row.id, row.version).run();
+    if (sx.x !== (Number(row.size_x) || 1)) {
+      await logEvent(db, { key: ['size', row.id, row.version, day].join('-'), ts: at, kind: 'stage', strategy: row.id, version: row.version,
+        why: sx.x < (Number(row.size_x) || 1) ? `Trading smaller from tomorrow: ${sx.why}` : `Size back up: ${sx.why}` });
+    }
     if (Math.abs(conv.conviction - before) >= 0.05) {
       await logEvent(db, { key: ['conviction', row.id, row.version, day].join('-'), ts: at, kind: 'stage', strategy: row.id, version: row.version,
         why: `Conviction ${before.toFixed(2)} → ${conv.conviction.toFixed(2)}: ${st.rTrades} paper trades at ${conv.ePaper == null ? 'n/a' : conv.ePaper.toFixed(2)} R, backtest ${Number.isFinite(row.report?.expectancyR) ? row.report.expectancyR.toFixed(2) : 'n/a'} R, shrunk to ${conv.e.toFixed(2)} R` });
@@ -547,7 +553,7 @@ export function readinessOf(r, spec, d, total, life) {
 export async function getLifecycle({ DB }) {
   const { results } = await DB.prepare(
     "SELECT s.id, s.version, s.name, s.stage, s.spec, s.report, s.updated, " + CRITIC_COLS + ", l.since, l.trial_from, l.shadow_day, l.shadow_fails, l.paper_days, l.trades, l.wins, l.gross_win, l.gross_loss, " +
-    "l.sum_r, l.r_trades, l.pnl, l.peak, l.signals, l.matched, l.conviction, l.why FROM strategies s " +
+    "l.sum_r, l.r_trades, l.pnl, l.peak, l.signals, l.matched, l.conviction, l.size_x, l.why FROM strategies s " +
     "LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version ORDER BY s.updated DESC LIMIT 300").all();
   const wl = await readWatchlist(DB);
   // One row per strategy: its running (or paused) version, else its newest; a waiting newer version is named in `next`.
@@ -567,7 +573,7 @@ export async function getLifecycle({ DB }) {
       since: r.since ?? r.updated, paperDays: r.paper_days || 0, trades: n, winRate: n ? r.wins / n : null,
       pf: r.gross_loss > 0 ? r.gross_win / r.gross_loss : null, pnl: r.pnl || 0, expectancyR: r.r_trades ? r.sum_r / r.r_trades : null,
       backtest: report && { trades: report.trades, winRate: report.winRate, pf: report.profitFactor, expectancyR: report.expectancyR },
-      replay: { signals: r.signals || 0, matched: r.matched || 0 }, conviction: r.conviction || 0, why: r.why || null,
+      replay: { signals: r.signals || 0, matched: r.matched || 0 }, conviction: r.conviction || 0, sizeX: Number(r.size_x) || 1, why: r.why || null,
       source: spec.source || (spec.sources && spec.sources.length ? 'content' : 'strategist'), inactive: INACTIVE.includes(r.stage), trialFrom: r.trial_from || null,
       thesis: spec.thesis || null, describe: isLane(spec) ? spec.thesis || null : safeDescribe(spec), canReactivate: INACTIVE.includes(r.stage) && !!reactivateTo(spec) && !results.some((x) => x.id === r.id && x.version > r.version && !INACTIVE.includes(x.stage)),
       setups: [...new Set(rulesOf(spec).map((x) => x.setup).filter(Boolean))],
