@@ -32,7 +32,7 @@ import { SECTORS } from './universe.js';
 import { familyHash, FAMILIES, familyOf } from './family.js';
 import { DESK_REGIMES, REGIME_TEXT } from './desk-regime.js';
 import { checkTrail, trailText } from './trail.js';
-import { ALL_TFS, TF_WORDS, isIntraday } from './timeframes.js';
+import { ALL_TFS, TF_WORDS, TF_MIN, isIntraday } from './timeframes.js';
 import { checkStyle, scalpHold } from './scalp.js';
 import { checkLeader, leaderOf } from './leader.js';
 
@@ -177,6 +177,9 @@ export const ID_RE = /^[a-z0-9][a-z0-9-]{2,39}$/, HHMM_RE = /^([01]\d|2[0-3]):[0
 export const FLATTEN = { long: '15:55', short: '15:50' }, FLATTEN_HALF = { long: '12:55', short: '12:50' };
 export const DAY_WINDOW = { start: '09:35', end: '15:30' };
 export const BOT_MAX_SYMBOLS = 40, BOT_MAX_POSITIONS = 6, BOT_RISK_BAND = { min: 0.25, max: 1.25 };
+/** D6: a 1- or 2-minute strategy is read every minute or two, so it trades at most 12 symbols (the bot's CPU). */
+export const FAST_MAX_SYMBOLS = 12;
+const maxSymbols = (spec) => (spec && TF_MIN[spec.timeframe] < 5 ? FAST_MAX_SYMBOLS : BOT_MAX_SYMBOLS);
 /** Every Neo Cortex strategy trades Tony's CURRENT watchlist (Tony 2026-12-05: "all strats should be applicable to ANY
  *  of my tickers, and the tickers should always update when I add or remove one"), plus the two index funds the
  *  strategist's cache always holds. The stored spec keeps the symbols it was gated on; the bot, the gate and the
@@ -186,7 +189,7 @@ export const FOLLOW_EXTRA = ['SPY', 'QQQ'];
 export function followWatchlist(spec, watchlist) {
   const wl = (Array.isArray(watchlist) ? watchlist : []).map((s) => String(s).trim().toUpperCase()).filter((s) => SYM_RE.test(s) && !s.startsWith('^'));
   if (!wl.length || !spec || typeof spec.universe !== 'object' || !spec.universe) return spec;
-  return { ...spec, universe: { ...spec.universe, symbols: [...new Set([...wl, ...FOLLOW_EXTRA])].slice(0, BOT_MAX_SYMBOLS) } };
+  return { ...spec, universe: { ...spec.universe, symbols: [...new Set([...wl, ...FOLLOW_EXTRA])].slice(0, maxSymbols(spec)) } };
 }
 /** Indicators and setups the bot cannot compute every minute (n4-01.md). */
 export const BOT_UNSUPPORTED = { 'level.nearestSupport': 'levels', 'level.nearestResistance': 'levels', daysToEarnings: 'earnings (the earnings blackout covers it)', 'breadth.above50': 'breadth',
@@ -256,7 +259,7 @@ function checkBot(spec, e, shadow = false, approvedSessions = []) {
   const u = spec.universe && typeof spec.universe === 'object' ? spec.universe : {};
   if ((u.lists && u.lists.length) || (u.sectors && u.sectors.length)) e.push('the bot trades named symbols only (publishing resolves the watchlist)');
   if (!(Array.isArray(u.symbols) && u.symbols.length)) e.push('the bot needs symbols');
-  else if (u.symbols.length > BOT_MAX_SYMBOLS) e.push(`the bot trades at most ${BOT_MAX_SYMBOLS} symbols per strategy`);
+  else if (u.symbols.length > maxSymbols(spec)) e.push(`the bot trades at most ${maxSymbols(spec)} symbols per ${maxSymbols(spec) < BOT_MAX_SYMBOLS ? spec.timeframe + ' ' : ''}strategy`);
   if (Number.isInteger(spec.maxPositions) && spec.maxPositions > (shadow ? BOT_MAX_SYMBOLS : BOT_MAX_POSITIONS)) e.push(`at most ${BOT_MAX_POSITIONS} positions (the risk book's cap)`);
   const s = spec.sizing || {};
   if (s.kind === 'conviction') { if (!(s.min >= BOT_RISK_BAND.min && s.max <= BOT_RISK_BAND.max)) e.push(`conviction sizing stays inside ${BOT_RISK_BAND.min}-${BOT_RISK_BAND.max}% of the book`); }
