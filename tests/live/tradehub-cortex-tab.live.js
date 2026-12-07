@@ -233,8 +233,8 @@ function fakeBot() {
     await tab('cortex');
     for (const [w, label] of [[820, 'tablet'], [390, 'phone']]) {
       await size(w, 900); await sleep(700);
-      ok(`${label}: every card fits the screen`, await js(`var wide=[...document.querySelectorAll('[data-cortex-tab] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }); return wide.length === 0 && !!${card('status')};`),
-        await js(`return [...document.querySelectorAll('[data-cortex-tab] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).slice(0,4).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);}).join(' ');`));
+      ok(`${label}: every card fits the screen (the pill bar scrolls sideways inside it)`, await js(`var wide=[...document.querySelectorAll('[data-cortex-tab] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('[data-ncx-subs]'); }); var bar=document.querySelector('[data-ncx-subs]').getBoundingClientRect(); return wide.length === 0 && bar.right <= innerWidth + 1 && !!${card('status')};`),
+        await js(`return [...document.querySelectorAll('[data-cortex-tab] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('[data-ncx-subs]'); }).slice(0,4).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);}).join(' ');`));
       await shot('overview-' + label);
     }
     await tab('portfolio');
