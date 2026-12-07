@@ -79,7 +79,23 @@ window._mdToHtml = function(md) {
     // emoji shortcodes
     t = t.replace(/:([a-z0-9_+-]+):/g, function(m, name){ return DOCX_EMOJI[name] || m; });
     // restore whitelisted inline HTML tags the author wrote
-    t = t.replace(new RegExp('&lt;(/?)(' + SAFE_HTML + ')((?:\\s[^&]*?)?)\\s*(/?)&gt;', 'gi'), function(m, slash, tag, attrs, sc){ attrs = attrs.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&'); return '<' + slash + tag + attrs + sc + '>'; });
+    // Only harmless attributes come back, and href only with a safe URL: an
+    // author's <span onmouseover=…> or <a href=javascript:…> used to pass
+    // through untouched (security pass 2026-12-07).
+    t = t.replace(new RegExp('&lt;(/?)(' + SAFE_HTML + ')((?:\\s[^&]*?)?)\\s*(/?)&gt;', 'gi'), function(m, slash, tag, attrs, sc){
+      attrs = attrs.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&');
+      var kept = '';
+      attrs.replace(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g, function(_, name, val){
+        name = name.toLowerCase();
+        if (!/^(href|title|class|style|target|rel|lang|dir|data-[a-z0-9-]+)$/.test(name)) return '';
+        var v = val == null ? '' : val.replace(/^["']|["']$/g, '');
+        if (name === 'href' && !okUrl(v)) return '';
+        if (name === 'style' && /expression|javascript:|url\s*\(/i.test(v)) return '';
+        kept += ' ' + name + '="' + esc(v) + '"';
+        return '';
+      });
+      return '<' + slash + tag + (slash ? '' : kept) + sc + '>';
+    });
     // restore escapes / inline code
     t = t.replace(/e(\d+)/g, function(_, n){ return esc(escd[+n]); });
     t = t.replace(/c(\d+)/g, function(_, n){ return '<code>' + codes[+n] + '</code>'; });
