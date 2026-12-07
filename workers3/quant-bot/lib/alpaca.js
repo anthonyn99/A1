@@ -73,7 +73,7 @@ export function paperBroker(env, fetchFn = fetch) {
       const body = await send(ALPACA_DATA, '/v2/stocks/trades/latest?' + new URLSearchParams({ symbols: symbols.join(','), feed: 'iex' }));
       return Object.fromEntries(Object.entries(body.trades || {}).map(([sym, t]) => [sym, Number(t && t.p)]).filter(([, p]) => p > 0));
     },
-    async bars(symbols, tf, start, end) {
+    async bars(symbols, tf, start, end, feedOverride = null) {   // feedOverride: 'sip' for the overnight guard (lib/night-guard.js)
       if (!symbols.length || symbols.length > 40 || symbols.some((symbol) => !SYMBOL.test(symbol)) || !Object.hasOwn(BROKER_TF, tf) || start >= end) throw new Error('Invalid bars request');
       const daily = tf === '1d';
       if (daily) end = Math.min(end, Date.now() - SIP_DELAY);
@@ -81,7 +81,7 @@ export function paperBroker(env, fetchFn = fetch) {
       if (start >= end) return bars;
       const q = new URLSearchParams({
         symbols: symbols.join(','), timeframe: BROKER_TF[tf], start: new Date(start).toISOString(), end: new Date(end).toISOString(),
-        feed: daily ? 'sip' : 'iex', adjustment: 'split', limit: '10000',
+        feed: feedOverride === 'sip' ? 'sip' : daily ? 'sip' : 'iex', adjustment: 'split', limit: '10000',
       });
       for (let page = 0; page < 16; page++) {
         const body = await send(ALPACA_DATA, '/v2/stocks/bars?' + q);

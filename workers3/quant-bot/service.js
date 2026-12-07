@@ -13,6 +13,7 @@ import { briefTick } from './lib/brief.js';
 import { flushOutbox } from './lib/outbox.js';
 import { refreshWatchlist } from './lib/watchlist.js';
 import { feedEvents } from './lib/desk-feed.js';
+import { nightGuard } from './lib/night-guard.js';
 import { nyClock } from './core/clock.js';
 import { isTradingDay } from './core/holidays.js';
 
@@ -63,6 +64,12 @@ export default {
   ...api,
   async scheduled(controller, env, ctx) {
     const at = controller.scheduledTime;
+    // D9: the overnight runs (00:00-09:59 UTC, every 5 minutes) do only the overnight mental stop, and nothing else.
+    if (new Date(at).getUTCHours() < 10) {
+      const night = await nightGuard(env, at, paperBroker(env));
+      if (night && (night.acted || night.error)) { try { await flushOutbox(env, at); } catch (e) { console.warn('Neo Cortex alerts:', e.message); } }
+      return;
+    }
     // Tony's current watchlist first (every 30 minutes of a session; one read otherwise), so admit and the tick use it.
     const wl = await refreshWatchlist(env, at);
     if (wl.startsWith('error')) console.warn('Neo Cortex watchlist:', wl);
