@@ -386,9 +386,7 @@ function quantApi() {
       }
       if (p === '/alerts/config' && req.method === 'PUT') {
         // As quant-api: { patch } merges only the changed fields (a null removes one); { config } replaces. posted = the result.
-        const b = JSON.parse(req.postData);
-        if (process.env.DEBUG_ALERTCFG) console.log('[alertcfg PUT]', req.postData);
-        if (b.patch) {
+        const b = JSON.parse(req.postData);        if (b.patch) {
           const next = { ...(state.alertCfg || ALERT_CFG()) };
           for (const [k, v] of Object.entries(b.patch)) {
             if (v && typeof v === 'object') { next[k] = { ...next[k], ...v }; for (const kk of Object.keys(v)) if (v[kk] === null) delete next[k][kk]; }
