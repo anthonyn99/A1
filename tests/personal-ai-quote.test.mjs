@@ -25,7 +25,8 @@ globalThis.fetch = async (url, opts) => {
   if (u.startsWith('https://generativelanguage.googleapis.com/')) { CALLS.push({ to: 'gemini', model: u.split('/models/')[1].split(':')[0] }); return GEMINI(body); }
   throw new Error('unexpected fetch ' + u);
 };
-const { default: worker } = await import(pathToFileURL(SP + '/_w.mjs').href);
+const { withPass } = await import('./pass-worker.mjs');
+const worker = withPass((await import(pathToFileURL(SP + '/_w.mjs').href)).default);
 
 const store = new Map(); let puts = 0;
 const KV = { get: async (k, t) => { const v = store.get(k); return v == null ? null : (t === 'json' ? JSON.parse(v) : v); }, put: async (k, v) => { puts++; store.set(k, v); } };
