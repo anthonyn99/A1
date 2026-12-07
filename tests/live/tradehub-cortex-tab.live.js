@@ -247,6 +247,7 @@ function fakeBot() {
         await sub(id); await sleep(500);
         const wide = await js(`var bar=document.querySelector('[data-ncx-subs]').getBoundingClientRect(); var w=[...document.querySelectorAll('[data-cortex-tab] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('[data-ncx-subs], .nc-tscroll'); }); return (bar.right > innerWidth + 1 ? ['pill bar'] : []).concat(w.slice(0,3).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);})).join(' ');`);
         if (wide) bad.push(id + ': ' + wide);
+        if (!(await js(`var p=document.querySelector('[data-ncx-subs]').getBoundingClientRect(), r=document.querySelector('[data-ncx-sub].is-on').getBoundingClientRect(); return r.left >= p.left - 1 && r.right <= p.right + 1;`))) bad.push(id + ': its pill is scrolled out of view');
         await shot(id + '-' + label);
       }
       ok(`${label}: every sub-tab fits the screen (${SUBS_ALL.length} checked)`, bad.length === 0, bad.join(' | '));
