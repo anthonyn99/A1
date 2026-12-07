@@ -277,6 +277,19 @@ def save_state(d: dict) -> None:
     tmp.replace(p)
 
 
+def keep_local(body: dict) -> None:
+    """The newest answer of each job, kept beside the state on this PC (autoprompts-<job>.json), so Neo Cortex's
+    knowledge pack (A1-Priv tools/strat/knowledge.mjs, Batch 5 D3) reads Tony's Movers / Next week answers without a
+    network call. Never raises: TradeHub's own copy is the push."""
+    try:
+        p = data_dir() / f"autoprompts-{body['job']}.json"
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(body, indent=1), encoding="utf-8")
+        tmp.replace(p)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 # ── the network: config in, result out ──────────────────────────────────────
 
 def fetch_config() -> dict | None:
@@ -332,6 +345,7 @@ async def run_job(job: str, key: str, *, start_run, get_run, is_done, available,
     if not responded:
         return {"ok": False, "error": "no unit answered", "run_id": run_id, "at": int(time.time() * 1000)}
     body = result_body(job, key, prompt, run)
+    keep_local(body)
     ok, err = await asyncio.to_thread(push, body)
     return {"ok": ok, "error": err, "run_id": run_id, "units": units, "src": prompt["src"],
             "responded": responded, "at": int(time.time() * 1000),
