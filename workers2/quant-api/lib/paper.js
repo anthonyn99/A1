@@ -31,6 +31,7 @@ import { attributePaperFills } from './paper-authors.js';
 export const PAPER_HOST = 'https://paper-api.alpaca.markets';
 export const TYPES = ['market', 'limit', 'stop', 'stop_limit', 'trailing_stop'], SIDES = ['buy', 'sell'], TIFS = ['day', 'gtc'], CLASSES = ['simple', 'bracket', 'oco', 'oto'];
 export const WHO = ['tony', 'run', 'neo'], RUN_STATES = ['running', 'paused', 'stopped'];
+export const ORDER_SESSIONS = ['night', 'all_day'];   // Webull's NIGHT and ALL_DAY (Batch 5 D2); Alpaca refuses them in place()
 export const MAX_ORDER_SHARE = 0.25;   // no order larger than 25% of the account's equity
 export const DEFAULT_LIMITS = { maxPositions: 5, maxPositionPct: 20, maxOrdersDay: 20, dailyLossPct: 3, maxDrawdownPct: 15 };
 const SYM_RE = /^[A-Z][A-Z0-9.]{0,9}$/, ID_RE = /^[\w-]{1,64}$/, RUN_RE = /^r[a-z0-9]{4,20}$/;

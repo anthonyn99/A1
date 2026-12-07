@@ -243,7 +243,8 @@ export async function activities(env, url, fetchFn = fetch) {
 /* ── writes ───────────────────────────────────────────────────────────────── */
 /** An Alpaca-shaped order (core/venue.js) → Webull's new_orders. Pure; exported for the tests. */
 export function webullBody(o, accountId, cid) {
-  const tif = String(o.time_in_force || 'day').toUpperCase(), session = o.extended_hours ? 'ALL' : 'CORE';
+  // support_trading_session: CORE (regular), ALL (pre + after hours), NIGHT (8 PM-4 AM New York), ALL_DAY (8 PM-8 PM, since 2026-11-28).
+  const tif = String(o.time_in_force || 'day').toUpperCase(), session = o.session === 'all_day' ? 'ALL_DAY' : o.session === 'night' ? 'NIGHT' : o.extended_hours ? 'ALL' : 'CORE';
   const leg = (x, combo, id) => {
     const l = { client_order_id: id, combo_type: combo, symbol: o.symbol, instrument_type: 'EQUITY', market: 'US', side: String(x.side).toUpperCase(), order_type: TYPE_OUT[x.type],
       time_in_force: tif, support_trading_session: session, entrust_type: 'QTY', quantity: String(num(x.qty)) };
