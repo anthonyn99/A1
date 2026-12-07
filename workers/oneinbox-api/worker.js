@@ -198,7 +198,17 @@ async function handleLock(path, request, env, origin) {
   const body = await request.json().catch(() => ({}));
 
   if (path === '/lock/session') {
-    if (!(await verifyLock(env, body.password))) return json({ ok: false }, origin, 401);
+    // Same budget Guardian enforces (security pass 2026-12-07): this checked
+    // the password with no limit. 8 wrong answers lock it for 15 minutes;
+    // written only on a failure, so normal use costs no KV writes.
+    const fr = await env.OI_KV.get('oi:fail:lock', 'json').catch(() => null);
+    if (fr && fr.until && Date.now() < fr.until) return json({ ok: false, error: 'throttled', retryAfter: Math.ceil((fr.until - Date.now()) / 1000) }, origin, 429);
+    if (!(await verifyLock(env, body.password))) {
+      const n = ((fr && fr.n) || 0) + 1;
+      await env.OI_KV.put('oi:fail:lock', JSON.stringify({ n, until: n >= 8 ? Date.now() + 15 * 60 * 1000 : 0 }), { expirationTtl: 15 * 60 }).catch(() => {});
+      return json({ ok: false }, origin, 401);
+    }
+    if (fr) await env.OI_KV.delete('oi:fail:lock').catch(() => {});
     const v = await lockVersion(env);
     const token = b64url(crypto.getRandomValues(new Uint8Array(24)));
     await env.OI_KV.put('oi:locktok:' + token, JSON.stringify({ v, at: Date.now() }));
