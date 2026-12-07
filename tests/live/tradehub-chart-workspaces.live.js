@@ -99,8 +99,13 @@ const q = (value) => JSON.stringify(value);
     console.log('  ok the viewport command leaves off-screen chart settings alone');
 
     if (await js('return innerWidth;') > 1000) {
-      market.state.drawings.SPY = [{ id: 'spy-ray', kind: 'ray', extend: false, pts: [{ t: 1796390400000, p: 545 }, { t: 1796400400000, p: 550 }] }];
-      market.state.drawings.QQQ = [{ id: 'qqq-ray', kind: 'ray', extend: false, pts: [{ t: 1796390400000, p: 505 }, { t: 1796400400000, p: 510 }] }];
+      await js(`const {getDrawings} = await import('./TradeHub/data/drawings.js');
+        const {getQuant} = await import('./TradeHub/data/quant.js');
+        for (const [symbol, price] of [['SPY', 545], ['QQQ', 505]]) {
+          getDrawings(getQuant().gateway).save(symbol, [{ id: symbol + '-ray', kind: 'ray', extend: false,
+            pts: [{ t: 1796390400000, p: price }, { t: 1796400400000, p: price + 5 }] }]);
+        }
+        return true;`);
       const drawing = await run('workspaces.drawCharts', { workspace: 'Trackers', charts: 'SPY,QQQ', operation: 'extend', kind: 'ray' });
       assert(drawing.ok, JSON.stringify(drawing));
       const waitUntil = Date.now() + 5500;
@@ -108,7 +113,7 @@ const q = (value) => JSON.stringify(value);
         await new Promise(resolve => setTimeout(resolve, 100));
       }
       assert(['SPY', 'QQQ'].every(s => market.state.drawings[s]?.[0]?.extend));
-      console.log('  ok a drawing edit saves on both chosen charts in an unopened subtab');
+      console.log('  ok a drawing edit saves on both chosen charts in an inactive subtab');
       await click('[data-cw-tab="' + trackers.id + '"]');
       const target = `window._tbOps.chartWorkspace.chartAt(${q(trackers.id)}, ${q(trackers.cards[0])})`;
       await check('The named chart opens with its saved timeframe', `${target}?.info().ready && ${target}.get().tf === '1h'`);
