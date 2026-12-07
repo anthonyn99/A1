@@ -44,12 +44,16 @@ window._mdToHtml = function(md) {
     var codes = [];
     t = t.replace(/`([^`]+)`/g, function(_, c){ codes.push(esc(c)); return 'c' + (codes.length - 1) + ''; });
     t = esc(t);
+    // Only web, mail, page-relative and inline-image URLs become live: a
+    // javascript: link from pasted or AI-written markdown never runs (security
+    // pass 2026-12-07). Anything else keeps its text and loses the link.
+    var okUrl = function(u, img){ u = String(u || '').replace(/&amp;/g, '&').trim(); return /^(https?:|mailto:|#|\/(?!\/)|\.)/i.test(u) || (img && /^(data:image\/(png|jpe?g|gif|webp);|blob:)/i.test(u)); };
     // images
-    t = t.replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, '<img src="$2" alt="$1" style="max-width:100%;">');
+    t = t.replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, function(m, alt, u){ return okUrl(u, true) ? '<img src="' + u + '" alt="' + alt + '" style="max-width:100%;">' : alt; });
     // inline links
-    t = t.replace(/\[([^\]]+)\]\(([^)\s]+)[^)]*\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    t = t.replace(/\[([^\]]+)\]\(([^)\s]+)[^)]*\)/g, function(m, txt, u){ return okUrl(u) ? '<a href="' + u + '" target="_blank" rel="noopener">' + txt + '</a>' : txt; });
     // reference links  [text][id]  and  [text][]
-    t = t.replace(/\[([^\]]+)\]\[([^\]]*)\]/g, function(m, txt, id){ var u = refs[(id || txt).toLowerCase().trim()]; return u ? '<a href="' + u + '" target="_blank" rel="noopener">' + txt + '</a>' : m; });
+    t = t.replace(/\[([^\]]+)\]\[([^\]]*)\]/g, function(m, txt, id){ var u = refs[(id || txt).toLowerCase().trim()]; return u && okUrl(u) ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + txt + '</a>' : (u ? txt : m); });
     // emails  <a@b.c>
     t = t.replace(/&lt;([^@\s]+@[^@\s]+\.[^@\s]+)&gt;/g, '<a href="mailto:$1">$1</a>');
     // bare URLs
