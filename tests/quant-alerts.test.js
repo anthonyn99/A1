@@ -672,6 +672,21 @@ globalThis.fetch = async (url, opts = {}) => {
     const firstSuccess = e4.DB.writes;
     await cron(afterHours + 60_000);
     ok('N10: first-attempt success uses the existing writes and the retry pass writes nothing', firstSuccess - beforeSuccess === 3 && e4.DB.writes === firstSuccess && get('first-success').pushed === 1);
+
+    // 2026-12-07 (Tony: unticked "Trades", a trade still arrived): a tick counts for everything not yet sent.
+    W.pushFail = true;
+    await CX.cortexAlerts(e4, new Request('https://quant-api.test/alerts/cortex', {
+      method: 'POST', headers: { 'x-cortex-secret': e4.CORTEX_SECRET }, body: JSON.stringify({ items: [it('ev:late', 'trades')] }),
+    }), MON_10);
+    W.pushFail = false;
+    await call(e4, 'PUT', '/alerts/config', { patch: { cortex: { trades: false } } });
+    const beforeOff = W.pushes.length;
+    await A.check(e4, MON_10 + 60_000);
+    ok('unticked after a failed send: the retry never goes out', W.pushes.length === beforeOff && get('ev:late').why === 'alerts switched off');
+    await call(e4, 'PUT', '/alerts/config', { patch: { cortex: { brief: false } } });
+    const merged = (await call(e4, 'GET', '/alerts/config')).body.config.cortex;
+    ok('a patch changes only its own tick (two devices never overwrite each other)', merged.trades === false && merged.brief === false && merged.guards === true);
+    ok('the bell check carries the settings', (await call(e4, 'GET', '/alerts/fires')).body.config.cortex.trades === false);
   }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');

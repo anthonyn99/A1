@@ -309,7 +309,8 @@ export async function getFires(env, url) {
     // id order is arrival order (AUTOINCREMENT), so before= pages cleanly even when two fires share a millisecond.
     const rows = (await env.DB.prepare('SELECT * FROM alert_fires WHERE ' + where.join(' AND ') + ' ORDER BY id DESC LIMIT ?').bind(...args, n + 1).all()).results || [];
     const u = await env.DB.prepare('SELECT COUNT(*) AS n FROM alert_fires WHERE seen = 0').first();
-    return json({ ok: true, fires: rows.slice(0, n).map(fireOut), unseen: (u && u.n) || 0, more: rows.length > n });
+    // The settings ride along (one row), so an open page shows another device's ticks within its next bell check.
+    return json({ ok: true, fires: rows.slice(0, n).map(fireOut), unseen: (u && u.n) || 0, more: rows.length > n, config: await readCfg(env) });
   } catch (e) { if (noTable(e)) return json({ ok: true, fires: [], unseen: 0, more: false, missing: true }); throw e; }
 }
 const idsOf = (b) => (Array.isArray(b && b.ids) ? b.ids.map(Number).filter((x) => Number.isInteger(x) && x > 0).slice(0, 500) : null);
