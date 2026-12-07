@@ -163,6 +163,8 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
   const lead = firstRule(spec.entry || {});
   const atClose = spec.entryAt === 'close' && !intraday, outAtOpen = !!(timeX && timeX.at === 'open');
   const ext = intraday && sessionsOf(spec).some((x) => x !== 'regular');   // D8: extended sessions: limit-only, wider spread
+  // D8: the entry window binds every intraday entry (the bot's risk book refuses one outside it, long or short), at the fill.
+  const winOn = intraday && !!spec.window, inWindow = (t) => { const m = nyClock(t).minutes; return m >= windowStart && m < windowEnd; };
   let xNow = 1;   // the spread multiplier of the bar being filled
 
   // Per symbol: entries per side, exit rules per side, ATR, the session's last bar.
@@ -313,6 +315,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
       const b = P[c.sym].S.bars[c.i];
       if (shortBar && (!shortBar.entry || shortClock(P[c.sym].S.t[c.iSig]).date !== shortBar.date)) continue;
       // D8: outside regular hours an entry is a limit at the signal's close: no fill unless the bar trades through it.
+      if (winOn && !shortBar && !inWindow(b.t)) continue;
       let at = b.o;
       xNow = P[c.sym].xs ? P[c.sym].xs[c.i] : 1;
       if (xNow > 1) { const lim = P[c.sym].S.c[c.iSig]; if (c.side === 'long' ? b.l > lim : b.h < lim) continue; at = c.side === 'long' ? Math.min(b.o, lim) : Math.max(b.o, lim); }

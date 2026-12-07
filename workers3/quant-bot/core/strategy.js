@@ -223,7 +223,11 @@ function checkV2(spec, e) {
     const a = hhmm(w.start), b = hhmm(w.end);
     if (!isIntraday(spec.timeframe)) e.push('an entry window is for intraday strategies');
     else if (a == null || b == null) e.push('the entry window is { start, end } as HH:MM New York time');
-    else if (a >= b || a < 9 * 60 + 30 || b > 16 * 60) e.push('the entry window must run forwards inside 09:30-16:00');
+    else {   // D8: inside the spec's sessions (pre from 04:00, post to 20:00, overnight any minute)
+      const ss = sessionsOf(spec), on = ss.includes('overnight'), lo = on ? 0 : ss.includes('pre') ? 4 * 60 : 9 * 60 + 30, hi = on ? 24 * 60 : ss.includes('post') ? 20 * 60 : 16 * 60;
+      const t = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      if (a >= b || a < lo || b > hi) e.push(`the entry window must run forwards inside ${t(lo)}-${t(hi)}`);
+    }
   }
   if (spec.flattenBy != null) {
     const f = hhmm(spec.flattenBy), lim = hhmm(spec.side === 'short' ? FLATTEN.short : FLATTEN.long);
