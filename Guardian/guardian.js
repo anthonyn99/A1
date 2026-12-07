@@ -1225,6 +1225,7 @@ var PASS_TOKEN = null;       // {token, at}: a fresh custom token, good for ~1 h
 var PASS_ASK = null;         // the one password prompt in flight
 var PASS_REFRESH = null;     // the one /auth/pass/refresh in flight
 var PASS_SIGNIN = [];        // [{auth, p}] sign-ins in flight
+var PASS_PROMPTED = false;   // this page asked for the password (then reloads once signed in)
 function passGet() { return sGet('gd.pass') || cookieGet('pass'); }
 function passSet(t) {
   if (t) { sSet('gd.pass', t); cookieSet('pass', t); }
@@ -1281,7 +1282,11 @@ function passAsk(owner) {
       return open(d, function (dd, card) {
         scrUnlock(d, card, { purpose: 'verify', title: OWNERS[o] + "'s profile password",
           message: 'Enter ' + OWNERS[o] + "'s TaskHub profile password. This device stays signed in until that password changes." });
-      }, { cancelValue: null }).then(function (v) { return typeof v === 'string' && !!passGet(); });
+      }, { cancelValue: null }).then(function (v) {
+        var ok = typeof v === 'string' && !!passGet();
+        if (ok) PASS_PROMPTED = true;
+        return ok;
+      });
     });
   };
   PASS_ASK = run().then(function (v) { PASS_ASK = null; return v; }, function () { PASS_ASK = null; return false; });
@@ -1324,7 +1329,12 @@ function passSignIn(auth, authM, opts) {
       if (passOk(auth.currentUser)) return auth.currentUser;
       return passToken(opts).then(function (tok) {
         if (!tok) return null;
-        return m.signInWithCustomToken(auth, tok).then(function (c) { return c.user; });
+        return m.signInWithCustomToken(auth, tok).then(function (c) {
+          // Listeners the page started while signed out have already failed
+          // and never restart, so a page that had to ask reloads once, signed in.
+          if (PASS_PROMPTED && opts.reload !== false) setTimeout(function () { location.reload(); }, 50);
+          return c.user;
+        });
       });
     });
   });
