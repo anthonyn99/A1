@@ -12,6 +12,7 @@ const px = (x) => (Number(x) >= 100 ? Number(x).toFixed(2) : String(Math.round(N
 
 /** A stage event's key → its stage: `stage-<id>-<ver>-<stage>-<ms>` (moves) or `…-<YYYY-MM-DD>` (day verdicts of the retired shadow stage). */
 export function stageOf(key) {
+  if (String(key || '').startsWith('size-')) return 'size';   // D8b: a size step (lifecycle review), not a stage move
   const m = /^stage-.+-\d+-([a-z]+)-(?:\d{4}-\d{2}-\d{2}|\d+)$/.exec(key || '');
   return m ? m[1] : 'changed';
 }
@@ -22,6 +23,9 @@ export function eventItem(e) {
     const verb = e.kind === 'entry' ? (e.side === 'short' ? 'Short' : 'Buy') : (e.side === 'short' ? 'Cover' : 'Sell');
     return { key: 'ev:' + e.id, type: 'trades', ts: e.ts, symbol: e.symbol || null,
       title: clip(`Neo Cortex: ${verb} ${e.qty ?? ''} ${e.symbol || ''}${e.price ? ' at ' + px(e.price) : ''}`.replace(/\s+/g, ' '), 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
+  }
+  if (e.kind === 'stage' && String(e.event_key).startsWith('size-')) {
+    return { key: 'ev:' + e.id, type: 'changes', ts: e.ts, title: clip(`Neo Cortex: ${e.strategy || 'a strategy'} ${/^Size back up/.test(e.why || '') ? 'size back up' : 'trading smaller'}`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
   }
   // Tony's own settings saves (key settings-<version>) are his doing, not a strategy change: no alert.
   if ((e.kind === 'stage' && !String(e.event_key).startsWith('conviction-')) || (e.kind === 'edit' && !String(e.event_key).startsWith('settings-'))) {
