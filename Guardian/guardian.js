@@ -1386,8 +1386,6 @@ var pass = {
       return fetch(url, init);
     });
   },
-  // ?ap=<pass> for an <img>/<video> URL, which can't send a header.
-  url: function (u) { var t = passGet(); return t ? u + (u.indexOf('?') >= 0 ? '&' : '?') + 'ap=' + encodeURIComponent(t) : u; },
   drop: function () { passSet(null); PASS_TOKEN = null; }
 };
 

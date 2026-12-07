@@ -33,8 +33,8 @@
  * with the PASS_SECRET every worker that checks it holds. Checking it costs no
  * KV read and no network: a forged or expired pass fails here.
  *
- * Pages send it as the X-A1-Pass header; an <img>/<video> URL, which can't
- * carry a header, as ?ap=<pass>.
+ * Pages send it as the X-A1-Pass header (Guardian.pass.fetch / .headers()).
+ * Never in a URL: a URL lands in caches, logs and history.
  *
  * Canonical copy: workers/_shared/a1pass.js
  * Injected into each worker by tools/sync-a1pass.js — edit HERE, never in a
@@ -67,12 +67,9 @@ async function readA1Pass(token, env) {
     return p;
   } catch (e) { return null; }
 }
-function a1passFrom(req, url) {
-  return req.headers.get('X-A1-Pass') || (url ? url.searchParams.get('ap') : '') || '';
-}
 // null when the request carries a valid pass, else the 401 to return.
-async function requireA1Pass(req, env, corsHeaders, url) {
-  if (await readA1Pass(a1passFrom(req, url), env)) return null;
+async function requireA1Pass(req, env, corsHeaders) {
+  if (await readA1Pass(req.headers.get('X-A1-Pass') || '', env)) return null;
   return new Response(JSON.stringify({ ok: false, error: 'pass-required' }), {
     status: 401, headers: { 'Content-Type': 'application/json', ...(corsHeaders || {}) },
   });
