@@ -156,7 +156,6 @@ export function paperBlock(spec, limits) {
  *  (or `minSessions` sessions with 10), profit factor `minPF`, win rate `minWinRate`, a profit. Stopped only on evidence.
  *  Batch 5 D8: the count follows the spec's style (swing `minTrades`, day `dayTrades`, scalp `scalpTrades` or `minSessions`
  *  sessions with `scalpSessionTrades`), and `progress` (0 to 1) is how far it is toward paper, for the tab's bar. */
-export const styleOf = (spec) => (spec && spec.style === 'scalp' ? 'scalp' : spec && spec.horizon === 'day' ? 'day' : 'swing');
 export function shadowVerdict(st, life, critic = null, spec = null) {
   const flagged = !!(critic && critic.pass === false), style = styleOf(spec), S = life.shadow;
   const base = { ...S, minTrades: (style === 'scalp' ? S.scalpTrades : style === 'day' ? S.dayTrades : S.minTrades) || S.minTrades, sessTrades: style === 'scalp' ? S.scalpSessionTrades || 60 : 10 };
