@@ -1339,21 +1339,25 @@ def _open_browser_window(browser: str, url: str, pos: list):
 
 
 def open_tradehub(debrief: bool = False):
-    """Open TradeHub in the Brave window you already have open (a new one only if
-    Brave has none) and return that window's HWND, so the AI + search tabs are
-    opened INTO the same window.
+    """Focus TradeHub or open it if absent. The morning run arms its Debrief."""
+    url = TRADEHUB_URL + ("#tbdebrief" if debrief else "")
+    try:
+        hwnd = _reuse_brave_tab(url, "TradeHub")
+    except RuntimeError as e:
+        log(str(e))
+        return None
+    if hwnd:
+        _place(hwnd, *TRADEHUB_POS)
+        log("Reusing the open TradeHub tab.")
+        return hwnd
 
-    `debrief` (the morning run): open it as tradehub.html#tbdebrief, which makes
-    TradeHub switch to Analysis with its Debrief open once this morning's news,
-    summary, Catalysts and (MAGI only) the council's answer are in (see
-    _tbDebriefWait there)."""
     brave = _find_brave()
     if not brave:
         log("ERROR: Brave not found. Set BRAVE_EXE_OVERRIDE at the top of this file.")
         return None
 
     log("Opening TradeHub..." + (" (Analysis → Debrief once the morning is in)" if debrief else ""))
-    return _open_browser_window(brave, TRADEHUB_URL + ("#tbdebrief" if debrief else ""), TRADEHUB_POS)
+    return _open_browser_window(brave, url, TRADEHUB_POS)
 
 
 def open_taskhub_app():
@@ -1652,7 +1656,10 @@ def _analysis_window():
     open, else the browser window you already have (_primary_brave_hwnd: the one in
     front, else the largest; never TaskHub's app window). None when Brave has no
     window at all -- only then does the daily analysis open one of its own."""
-    return _find_open_tradehub_window(timeout=2) or _primary_brave_hwnd()
+    try:
+        return _find_brave_tab(TRADEHUB_URL, "TradeHub") or _primary_brave_hwnd()
+    except RuntimeError:
+        return _primary_brave_hwnd()
 
 
 def open_analysis_searches(brave: str, cfg: dict):
@@ -1740,22 +1747,26 @@ def open_ai_prompt() -> bool:
         return True
     if _set_clipboard_text(prompt):
         log(f"Daily analysis: prompt '{name}' ({len(prompt)} chars) copied to the clipboard.")
-    # Into the window already open, like the searches: focusing it is what makes
-    # `brave <url>` put the tab there rather than in whichever window was last used.
-    target_hwnd = _analysis_window()
-    if target_hwnd:
-        _focus_window(target_hwnd)
     if use_magi:
         if not _wait_for_magi_engine():
             log(f"Daily analysis: the MAGI engine did not answer within {MAGI_ENGINE_WAIT}s — "
-                "opening MAGI anyway (it starts at logon; see docs/MAGI/magi.md).")
-        subprocess.Popen([brave, _magi_link(ai_url, prompt, magi_units)])
-        log(f"Daily analysis: MAGI opened with '{name}' and {len(magi_units)} unit(s) "
-            f"({', '.join(magi_units)}) — it convenes on arrival.")
+                "sending the handoff anyway.")
+        url = _magi_link(ai_url, prompt, magi_units)
+        try:
+            if _reuse_brave_tab(url, "MAGI"):
+                log(f"Daily analysis: sent '{name}' to the open MAGI tab.")
+                return True
+        except RuntimeError as e:
+            log(str(e))
+            return False
     else:
-        subprocess.Popen([brave, _mark_autosubmit(ai_url)])
-        log(f"Daily analysis: {_host_of(ai_url) or 'AI'} opened with the #tbauto marker — the "
-            "Vault extension types the prompt in and sends it.")
+        url = _mark_autosubmit(ai_url)
+    # Focus the window where a new destination tab belongs when needed.
+    target_hwnd = _analysis_window()
+    if target_hwnd:
+        _focus_window(target_hwnd)
+    subprocess.Popen([brave, url])
+    log(f"Daily analysis: opened the {_host_of(ai_url) or 'AI'} tab for '{name}'.")
     return True
 
 
@@ -2455,13 +2466,6 @@ def daily_reminder_gate() -> bool:
 # Main routine
 # ──────────────────────────────────────────────────────────────────────────────
 
-def _find_open_tradehub_window(timeout: int = 10) -> int | None:
-    """The already-open TradeHub Brave window (for --from-tradehub deploys and the
-    daily analysis's search tabs). Matches only a real Brave window, never an
-    editor tab that merely has 'tradehub' in its title."""
-    return _find_brave_window_by_title("tradehub", timeout=timeout)
-
-
 def _launch_all(test: bool, from_tradehub: bool = False):
     label = " [DEPLOY-FROM-TRADEHUB]" if from_tradehub else (" [TEST]" if test else "")
     log("=== Trading Auto Launch starting ===" + label)
@@ -2476,19 +2480,7 @@ def _launch_all(test: bool, from_tradehub: bool = False):
     _apply_work_area()   # size windows to the taskbar-free height before opening them
     webull_hwnd = open_webull()
 
-    if from_tradehub:
-        # Deployed from the TradeHub button: TradeHub is ALREADY open (it's the page
-        # that launched us). Reuse that window instead of opening a new one.
-        tradehub_hwnd = _find_open_tradehub_window()
-        if tradehub_hwnd:
-            _place(tradehub_hwnd, *TRADEHUB_POS)     # move it to the middle panel
-            log("Deploy-from-TradeHub: reusing the already-open TradeHub window.")
-        else:
-            log("Deploy-from-TradeHub: couldn't find the open TradeHub window — "
-                "opening a fresh one instead.")
-            tradehub_hwnd = open_tradehub()
-    else:
-        tradehub_hwnd = open_tradehub(debrief=True)
+    open_tradehub(debrief=not from_tradehub)
 
     time.sleep(1.5)
     open_taskhub_app()
