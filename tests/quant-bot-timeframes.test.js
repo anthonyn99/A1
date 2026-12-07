@@ -1,0 +1,95 @@
+// Batch 5 D6 (A1-Priv docs/TradeHub/quant-desk.md): the bot reads every timeframe. 1m comes from Alpaca; 2m, 30m, 2h
+// and 4h are built from 1m or 5m bars with the backtest's own aggregate (anchored at 09:30), kept as CLOSED buckets in
+// their own cache and topped up from the newest closed bucket only; 1w is built from the daily bars, finished weeks only;
+// a strategy is due the minute after its bar closes (1w on the first trading day of the week).
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+
+const market = import('../workers3/quant-bot/lib/market.js');
+const shard = import('../workers3/quant-bot/lib/shard.js');
+const alpaca = import('../workers3/quant-bot/lib/alpaca.js');
+const MIN = 60_000;
+const at = (date, time) => Date.parse(date + 'T' + time + ':00-05:00');
+const memoryCache = () => {
+  const store = new Map();
+  return { match: async (req) => store.get(req.url)?.clone(), put: async (req, response) => store.set(req.url, response.clone()) };
+};
+const session = (date, minutes) => ({ date, minutes, openMin: 570, closeMin: 960, open: true });
+// A 5m (or 1m) bar row every `step` minutes of the regular session of `date`, up to `until` (exclusive).
+const rows = (date, step, until = at(date, '16:00')) => {
+  const out = [];
+  for (let t = at(date, '09:30'), k = 0; t < until; t += step * MIN, k++) out.push([t, 100 + k, 101 + k, 99 + k, 100.5 + k, 10]);
+  return out;
+};
+
+test('1m is an Alpaca timeframe', async () => {
+  const { BROKER_TF } = await alpaca;
+  assert.equal(BROKER_TF['1m'], '1Min');
+  assert.equal(BROKER_TF['4h'], undefined);
+});
+
+test('4h is built from 5m bars at the open; only closed buckets are kept; a re-read fetches from the newest one', async () => {
+  const { loadBars } = await market;
+  const date = '2026-12-08', calls = [];
+  const all = [...rows('2026-12-04', 5), ...rows('2026-12-07', 5), ...rows(date, 5)];
+  const broker = { bars: async (group, tf, start, end) => { calls.push({ tf, start, end }); return Object.fromEntries(group.map((s) => [s, all.filter((r) => r[0] >= start && r[0] + 5 * MIN <= end)])); } };
+  const cache = memoryCache();
+  let now = at(date, '13:31');
+  const first = await loadBars(broker, ['AAA'], '4h', now, session(date, 811), cache);
+  assert.equal(calls[0].tf, '5m');
+  const times = first.AAA.map((b) => new Date(b[0]).toISOString().slice(11, 16));
+  // 14:30Z = 09:30 New York; the 13:30 bucket of the 8th is still forming at 13:31, so it is not kept.
+  assert.ok(first.AAA.length >= 5);
+  assert.equal(times.at(-1), '14:30');
+  assert.equal(first.AAA.at(-1)[4], all.find((r) => r[0] === at(date, '13:25'))[4]);
+  assert.equal(new Set(times).size <= 2, true, times.join(' '));
+  now = at(date, '16:01');
+  const second = await loadBars(broker, ['AAA'], '4h', now, session(date, 961), cache);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].start, at(date, '13:30'), 'fetches from the end of the newest closed bucket');
+  assert.equal(second.AAA.at(-1)[0], at(date, '13:30'));
+  assert.equal(second.AAA.at(-1)[4], all.at(-1)[4]);
+  await loadBars(broker, ['AAA'], '4h', now + 20_000, session(date, 961), cache);
+  assert.equal(calls.length, 2, 'no second read inside the same base bar');
+});
+
+test('2m comes from 1m; 30m from 5m', async () => {
+  const { loadBars } = await market;
+  const date = '2026-12-08';
+  const one = rows(date, 1, at(date, '10:00')), five = rows(date, 5, at(date, '10:30'));
+  const broker = { bars: async (group, tf) => Object.fromEntries(group.map((s) => [s, tf === '1m' ? one : five])) };
+  const two = await loadBars(broker, ['AAA'], '2m', at(date, '10:00') + 20_000, session(date, 600), memoryCache());
+  assert.equal(two.AAA.length, 15);
+  assert.equal(two.AAA[0][2], 102, 'the high of the first two minutes');
+  const thirty = await loadBars(broker, ['AAA'], '30m', at(date, '10:30') + 20_000, session(date, 630), memoryCache());
+  assert.equal(thirty.AAA.length, 2);
+  assert.equal(thirty.AAA[1][0], at(date, '10:00'));
+});
+
+test('1w is built from the daily bars, finished weeks only', async () => {
+  const { loadBars, isFresh } = await market;
+  const days = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07'];
+  const daily = days.map((d, k) => [Date.parse(d + 'T05:00:00Z'), 10 + k, 12 + k, 9 + k, 11 + k, 1]);
+  const broker = { bars: async (group) => Object.fromEntries(group.map((s) => [s, daily])) };
+  const now = at('2026-12-08', '09:31');
+  const w = await loadBars(broker, ['AAA'], '1w', now, session('2026-12-08', 571), memoryCache());
+  assert.equal(w.AAA.length, 1, 'the week of the 7th is not over');
+  assert.equal(w.AAA[0][2], 16);
+  assert.ok(isFresh({ t: w.AAA[0][0] }, '1w', now, session('2026-12-08', 571)));
+  assert.ok(!isFresh({ t: Date.parse('2026-11-23T05:00:00Z') }, '1w', now, session('2026-12-08', 571)));
+});
+
+test('a strategy is due the minute after its bar closes', async () => {
+  const { due } = await shard;
+  const s = (date, m) => session(date, m);
+  assert.ok(due(s('2026-12-08', 572), '1m') && due(s('2026-12-08', 600), '1m') && !due(s('2026-12-08', 571), '1m'));
+  assert.ok(due(s('2026-12-08', 573), '2m') && !due(s('2026-12-08', 574), '2m'));
+  assert.ok(due(s('2026-12-08', 601), '30m') && !due(s('2026-12-08', 616), '30m'));
+  assert.ok(due(s('2026-12-08', 811), '4h') && !due(s('2026-12-08', 691), '4h'));
+  assert.ok(due(s('2026-12-08', 691), '2h'));
+  assert.ok(due(s('2026-12-07', 571), '1w'), 'Monday');
+  assert.ok(!due(s('2026-12-08', 571), '1w'), 'Tuesday');
+  assert.ok(due(s('2026-11-24', 571), '1d'));
+  assert.ok(due(s('2026-01-20', 571), '1w'), 'Tuesday after a Monday holiday');
+});
