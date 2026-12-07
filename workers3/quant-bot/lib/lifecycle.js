@@ -540,7 +540,7 @@ export async function getTrades({ DB }, url) {
   const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 30, 1), 365), since = Date.now() - days * 86_400_000;
   const journal = url.searchParams.get('journal') === '1';
   const { results } = await DB.prepare(
-    "SELECT o.client_id, o.strategy, o.version, o.symbol, o.side, o.entry_price, o.stop, o.opened, o.status, f.id AS fill_id, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    "SELECT o.client_id, o.strategy, o.version, o.symbol, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.opened, o.status, f.id AS fill_id, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
     (journal ? "WHERE (o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills GROUP BY client_id HAVING MAX(ts) >= ?)) OR o.status IN ('working','held','closing') " :
       "WHERE o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills GROUP BY client_id HAVING MAX(ts) >= ? ORDER BY MAX(ts) DESC LIMIT 1000) ") +
     "ORDER BY f.ts, f.id").bind(journal ? 0 : since).all();
