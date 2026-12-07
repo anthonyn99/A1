@@ -166,6 +166,9 @@ const NOW = Date.UTC(2026, 10, 23, 15, 0);   // Monday 10:00 New York
   ok('an extended-hours order at 22:00 arms; the same at 10:00 does not; a plain order never; Webull Overnight / 24 hours always',
     N.armsNight({ extended_hours: true }, ny(2026, 12, 7, 22, 0)) && !N.armsNight({ extended_hours: true }, ny(2026, 12, 7, 10, 0)) && !N.armsNight({}, ny(2026, 12, 7, 22, 0))
     && N.armsNight({ extended_hours: true, session: 'night' }, ny(2026, 12, 7, 10, 0)) && N.armsNight({ extended_hours: true, session: 'all_day' }, ny(2026, 12, 7, 10, 0)));
+  ok('an extended-hours GTC order arms the watch even placed in the day, for up to 90 days; a plain GTC does not',
+    N.armsNight({ extended_hours: true, time_in_force: 'gtc' }, ny(2026, 12, 7, 10, 0)) && !N.armsNight({ time_in_force: 'gtc' }, ny(2026, 12, 7, 10, 0))
+    && N.nightUntil(ny(2026, 12, 7, 10, 0), { time_in_force: 'gtc' }) === ny(2026, 12, 7, 10, 0) + 90 * 86400000);
   ok('armed for a day; placed Friday night it lasts to Monday (no Saturday or Sunday trading day)', N.nightUntil(ny(2026, 12, 7, 22, 0)) === ny(2026, 12, 8, 22, 0) && new Date(N.nightUntil(ny(2026, 12, 11, 22, 0))).getUTCDay() === 2);
   ok('the night window: Monday 22:00 and Tuesday 03:00 yes; Monday 10:00, Friday 22:00, Saturday 02:00 and Christmas Eve 22:00 no; Sunday 21:30 yes',
     N.nightWindow(ny(2026, 12, 7, 22, 0)) && N.nightWindow(ny(2026, 12, 8, 3, 0)) && !N.nightWindow(ny(2026, 12, 7, 10, 0)) && !N.nightWindow(ny(2026, 12, 11, 22, 0))
