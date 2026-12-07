@@ -236,6 +236,64 @@ async function enableFixturePaper(conn, at) {
   conn.prepare('INSERT INTO bot_settings (version, at, author, reason, body) VALUES (1, ?, ?, ?, ?)').run(at, 'tony', 'Fixture paper mode', JSON.stringify({ ...DEFAULTS, mode: 'paper' }));
 }
 
+test('a filled Alpaca bracket with a held stop clears the guard and admits a fresh paper entry', async (t) => {
+  const { DB, conn } = await fixture(t);
+  const { submitEntry, clientId } = await import('../workers3/quant-bot/lib/orders.js');
+  const { paperCycle } = await import('../workers3/quant-bot/lib/paper-cycle.js');
+  const { putMarketContext } = await import('../workers3/quant-bot/lib/context.js');
+  const moment = Date.parse('2026-12-07T14:35:00Z');
+  const held = { strategy: 'snow-swing', version: 1, symbol: 'SNOW', price: 295, stop: 258, target: 362,
+    barTime: moment - 300000, why: 'Bracket fixture', style: 'swing', side: 'long' };
+  const closing = { symbol: 'SNOW', side: 'sell', qty: '1', filled_qty: '0', group_id: 'snow-bracket' };
+  const target = { ...closing, id: 'target', type: 'limit', status: 'new' };
+  const stop = { ...closing, id: 'stop', type: 'stop', status: 'held' };
+  const parent = { id: 'parent', client_order_id: clientId(held), status: 'filled', qty: '1', filled_qty: '1', legs: [target, stop] };
+  await enableFixturePaper(conn, moment);
+  await submitEntry(DB, { submit: async () => parent }, held, { spec: { id: held.strategy, horizon: 'swing' } }, 1, moment - 60000);
+  await putMarketContext({ DB }, { earnings: { AMD: { next: null, asOf: moment } } }, moment);
+  conn.exec('UPDATE bot_state SET errors = 3 WHERE id = 1');
+  const position = { symbol: 'SNOW', side: 'long', qty: '1', qty_available: '0', current_price: '295' };
+  const submitted = [];
+  let readParent = 0;
+  const broker = {
+    account: async () => ({ equity: '100000', last_equity: '100000', buying_power: '100000' }),
+    positions: async () => [position],
+    orders: async () => [target], // Alpaca may omit the held leg in the open list
+    fills: async () => [],
+    orderWithLegs: async (id) => { assert.equal(id, 'parent'); readParent++; return parent; },
+    submit: async (body) => { submitted.push(body); return { id: 'new-entry', status: 'new', filled_qty: '0' }; },
+  };
+  const next = { strategy: 'amd-swing', symbol: 'AMD', version: 1, price: 20, stop: 18, target: 24,
+    style: 'swing', side: 'long', barTime: moment - 60000, why: 'Fresh entry fixture', maxPositions: 6 };
+  const inputs = { now: moment, session: { date: '2026-12-07', minutes: 575, openMin: 570, open: true, half: false, closeMin: 960 },
+    rows: [{ id: next.strategy, version: 1, stage: 'paper', spec: { id: next.strategy, horizon: 'swing' } }],
+    outcomes: [next], exits: [], dataError: null };
+  assert.deepEqual(await paperCycle({ DB }, inputs, broker, () => moment), { checked: true });
+  assert.equal(readParent, 1);
+  assert.equal((await (await state).readBotState(DB)).errors, 0);
+  assert.deepEqual(submitted.map(o => [o.symbol, o.position_intent]), [['AMD', 'buy_to_open']]);
+
+  const { activeProtection, restoreProtection } = await import('../workers3/quant-bot/lib/orders.js');
+  const row = conn.prepare('SELECT * FROM bot_order_intents WHERE symbol = ?').get('SNOW');
+  assert.equal(activeProtection(row, [target, stop], position), true);
+  assert.equal(activeProtection(row, [stop], position), false);
+  assert.equal(activeProtection(row, [target, { ...stop, group_id: 'another-bracket' }], position), false);
+  assert.equal(activeProtection(row, [target, stop], { ...position, qty: '2' }), false);
+  assert.equal(activeProtection(row, [{ ...parent, status: 'partially_filled', qty: '2' }], position), false);
+  assert.equal(await restoreProtection(DB, {
+    orderWithLegs: async () => ({ ...parent, legs: [target] }),
+    position: async () => position,
+    submit: async () => assert.fail('Alpaca still has the shares reserved'),
+  }, row, moment, position, [target]), false);
+  assert.equal(await restoreProtection(DB, {
+    orderWithLegs: async () => ({ ...parent, legs: [] }),
+    position: async () => ({ ...position, qty_available: '1' }),
+    submit: async () => {
+      throw Object.assign(new Error('Alpaca 403: insufficient qty available for order'), { status: 403 });
+    },
+  }, row, moment, position, []), false);
+});
+
 test('paper submissions use a stable id, reserve the symbol once and stop on the durable latch', async (t) => {
   const { DB, conn } = await fixture(t);
   const { submitEntry, clientId, liveIntents } = await import('../workers3/quant-bot/lib/orders.js');

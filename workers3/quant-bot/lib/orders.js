@@ -111,6 +111,7 @@ export async function syncIntents(db, broker, rows, held, open, now) {
 }
 
 export function activeProtection(row, orders, position) {
+  if (position.side !== row.side) return false;
   const closing = orders.flatMap(legs).filter((o) => isClose(o, row));
   const stop = (o) => o.type === 'stop' || o.type === 'stop_limit';
   const qty = Math.abs(Number(position.qty));
@@ -119,7 +120,10 @@ export function activeProtection(row, orders, position) {
   // Alpaca routes the take-profit first on a filled bracket and monitors the
   // linked stop in "held" status until triggered. A held stop on an unfilled
   // parent, or without a working take-profit in its group, is insufficient.
+  if (orders.some((o) => o.client_order_id === row.client_id && o.status !== 'filled' && orderRemaining(o) > 0)) return false;
   const known = idsFor(row);
+  const parent = orders.find((o) => o.id === row.broker_id && o.status === 'filled');
+  for (const leg of parent?.legs || []) known.add(leg.id);
   return closing.some((o) => stop(o) && o.status === 'held' && o.group_id && known.has(o.id) &&
     orderRemaining(o) >= qty && closing.some((target) => target.group_id === o.group_id &&
       target.type === 'limit' && ACTIVE.has(target.status) && orderRemaining(target) >= qty));
