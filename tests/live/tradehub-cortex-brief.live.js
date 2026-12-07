@@ -73,6 +73,7 @@ function fakeBot() {
     await size(1280 + 224, 900);
     await boot({ quant: true });
     await tab('cortex');
+    await until(`!!document.querySelector('[data-ncx-sub="brief"]')`, 10000); await js(`document.querySelector('[data-ncx-sub="brief"]').click(); 1`);   // D9: the whole brief is its own sub-tab
     ok('the brief: Ready, the day\'s P&L against SPY, trades, risk used', await until(`${card('brief')} && /Ready/i.test(${card('brief')}.innerText) && /\\+\\$84\\.20/.test(${card('brief')}.innerText) && /SPY \\+0\\.41%/.test(${card('brief')}.innerText) && /\\$1,940\\.00/.test(${card('brief')}.innerText)`, 10000), await js(`return ${card('brief')} && ${card('brief')}.innerText;`));
     ok('...best and worst, what changed, what traded, strategy names as words (2026-12-04)', await js(`var t=${card('brief')}.innerText; return /AMD · \\+\\$31\\.80 \\(2\\.0R\\)/.test(t) && /Gap Fade/.test(t) && /killed/i.test(t) && /Semis (ORB|opening-range breakout)/.test(t) && /4 trades/.test(t) && !/semis-orb|gap-fade/.test(t);`), await js(`return ${card('brief')}.innerText;`));
     ok('...Claude\'s review and tomorrow\'s line-up', await js(`var t=${card('brief')}.innerText; return /Claude's review/i.test(t) && /half size until 10:00/.test(t) && /Semis ORB v2/.test(t);`));
@@ -128,6 +129,7 @@ function fakeBot() {
     console.log('\n5. Tablet and phone');
     await js(`var h=document.getElementById('__dbr'); if(h&&h.__root){h.__root.unmount();h.remove();} 1`);
     await tab('cortex');
+    await until(`!!document.querySelector('[data-ncx-sub="brief"]')`, 10000); await js(`document.querySelector('[data-ncx-sub="brief"]').click(); 1`);   // D9: the whole brief is its own sub-tab
     for (const [w, label] of [[820, 'tablet'], [390, 'phone']]) {
       await size(w, 900); await sleep(700);
       ok(`${label}: the brief card fits the screen`, await js(`var wide=[...document.querySelectorAll('[data-ncx-card="brief"] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }); return wide.length === 0 && !!${card('brief')};`),
