@@ -2621,6 +2621,30 @@ async function getGoogleAccessToken(env) {
     scope: 'https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/datastore'
   }));
   const payload  = `${header}.${claim}`;
+  const key      = await saSigningKey(env);
+  const sig      = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(payload));
+  const jwt      = `${payload}.${b64url(sig)}`;
+  const res      = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${jwt}`
+  });
+  if (!res.ok) throw new Error(`Token exchange failed: ${await res.text()}`);
+  const j = await res.json();
+
+  const entry = { token: j.access_token, expiresAt: now + 3600 };
+  _memToken   = entry;
+  if (env.TOKEN_CACHE) {
+    try { await env.TOKEN_CACHE.put('gat', JSON.stringify(entry), { expirationTtl: 3300 }); }
+    catch (e) { console.warn('KV write error:', e.message); }
+  }
+  return entry.token;
+}
+
+// The service account's RS256 signing key (Google access tokens and the
+// Guardian pass's Firebase custom tokens), imported once per isolate.
+let _saKey = null;
+async function saSigningKey(env) {
+  if (_saKey) return _saKey;
   // Robust PEM parsing. The stored secret can arrive in several broken shapes:
   //   • real newlines (correct)             • literal "\n" two-char sequences
   //   • base64url chars (-/_) instead of +/   • stray wrapping quotes
