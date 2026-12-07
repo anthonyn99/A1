@@ -7,6 +7,7 @@ import { checkEntry, flattenDue, riskPct, size, LIMITS } from '../core/risk-book
 import { isStop, isTarget, isTime, riskValueOf, ruleText, rulesOf, timeframesOf } from '../core/strategy.js';
 import { isIntraday } from '../core/timeframes.js';
 import { styleOf } from '../core/scalp.js';
+import { leaderOf } from '../core/leader.js';
 import { evalRule, series } from '../core/strategy-rules.js';
 import { isFresh, withVolume } from './market.js';
 import { atr } from '../core/indicators.js';
@@ -71,7 +72,8 @@ export function candidate(row, sym, data, { now, session }) {
   if (bars.length < need) return { skip: 'Needs ' + (Number.isFinite(need) ? need : 'unbounded') + ' bars for this strategy', barTime: bar.t };
   const daily = data.bars?.['1d']?.[sym];
   const bench = data.bars?.[tf]?.SPY;
-  const result = evalLast(spec, bars, { dayVolume, side: spec.side, daily, bench, htf: htfOf(spec, sym, data), withContext: true });
+  const lead = leaderOf(spec) ? data.bars?.[tf]?.[leaderOf(spec)] || [] : null;   // D6: the leader, same timeframe
+  const result = evalLast(spec, bars, { dayVolume, side: spec.side, daily, bench, htf: htfOf(spec, sym, data), lead, withContext: true });
   if (!result.fire) return null;
   const context = result.context, exits = spec.exit.any;
   const stopX = exits.find(isStop), targetX = exits.find(isTarget);
@@ -140,7 +142,7 @@ export function trailFor(position, spec, bars, { now, session } = {}) {
   return better >= minMove(A.at(-1)) - 1e-9 ? { stop: r.stop, why: r.why } : null;
 }
 
-export function exitReason(position, spec, bars, { now, session, daily, bench, volume, htf = null } = {}) {
+export function exitReason(position, spec, bars, { now, session, daily, bench, volume, htf = null, lead = null } = {}) {
   if (flattenDue(position, session.minutes, { half: session.half, flattenBy: spec.flattenBy })) return 'Session flatten due';
   const raw = bars || [], last = raw.at(-1);
   if (!isFresh(last, spec.timeframe, now, session) || last.t < position.opened) return null;
@@ -148,6 +150,6 @@ export function exitReason(position, spec, bars, { now, session, daily, bench, v
   if (maxBars && raw.filter((bar) => bar.t >= position.opened).length >= maxBars) return 'Maximum hold of ' + maxBars + ' bars reached';
   const dayVolume = usesDaySetup(spec), input = dayVolume && volume ? withVolume(raw, session.date, volume) : raw;
   if (input.length < warmupOf(spec, { dayVolume }) || (dayVolume && input.at(-1).closedRvol == null)) return null;
-  const result = evalLast(spec, input, { side: position.side, daily, bench, htf, dayVolume, rules: 'exit' });
+  const result = evalLast(spec, input, { side: position.side, daily, bench, htf, lead, dayVolume, rules: 'exit' });
   return result.fire ? 'Exit rule fired at $' + last.c.toFixed(2) : null;
 }

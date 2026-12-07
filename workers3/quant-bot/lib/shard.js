@@ -5,6 +5,7 @@ import { liveStrategies } from './lifecycle.js';
 import { paperBroker } from './alpaca.js';
 import { candidate, exitReason, trailFor, usesDaySetup, htfOf } from './evaluate.js';
 import { timeframesOf } from '../core/strategy.js';
+import { leaderOf } from '../core/leader.js';
 import { loadBars, loadVolume, objects, BAR_MINUTES } from './market.js';
 import { addDays, isTradingDay } from '../core/holidays.js';
 import { nyMidnight } from '../core/clock.js';
@@ -38,8 +39,10 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   const tf = new Set(all.map(({ spec }) => spec.timeframe));
   if (all.some(({ spec }) => usesDaySetup(spec) || spec.timeframe === '1w')) tf.add('1d');   // a weekly strategy's liquidity reads daily bars
   for (const { spec } of all) for (const x of timeframesOf(spec)) tf.add(x);   // D6: the higher timeframes the rules read
+  // D6: a strategy's leader is read on its own timeframe, so its bars join that timeframe's group (one read per tick).
+  const leaders = (frame) => all.filter(({ spec }) => spec.timeframe === frame && leaderOf(spec)).map(({ spec }) => leaderOf(spec));
   const groups = await Promise.all([...tf].map(async (frame) => {
-    const bars = await loadBars(broker, [...symbols, 'SPY'], frame, now, session, cache);
+    const bars = await loadBars(broker, [...symbols, 'SPY', ...leaders(frame)], frame, now, session, cache);
     return [frame, Object.fromEntries(Object.entries(bars).map(([symbol, values]) => [symbol, objects(values)]))];
   }));
   const volumeSymbols = symbols.filter((symbol) => all.some(({ spec }) => spec.universe.symbols.includes(symbol) && usesDaySetup(spec)));
@@ -56,7 +59,7 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   for (const row of exits) {
     const symbol = row.sym, frame = row.spec.timeframe;
     const why = exitReason(row, row.spec, data.bars[frame]?.[symbol], {
-      now, session, daily: data.bars['1d']?.[symbol], bench: data.bars[frame]?.SPY, volume: volume[symbol], htf: htfOf(row.spec, symbol, data),
+      now, session, daily: data.bars['1d']?.[symbol], bench: data.bars[frame]?.SPY, volume: volume[symbol], htf: htfOf(row.spec, symbol, data), lead: leaderOf(row.spec) ? data.bars[frame]?.[leaderOf(row.spec)] || [] : null,
     });
     if (why) outcomes.push({ exit: true, id: row.id, why });
     else {
