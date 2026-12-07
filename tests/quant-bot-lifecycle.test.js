@@ -688,3 +688,28 @@ test('Batch 5 D8: every paper strategy carries a live-readiness score and checkl
   assert.equal(it('live').pass, null);
   assert.ok(rd.readiness.score > 0 && rd.readiness.score < 60, String(rd.readiness.score));
 });
+
+test('D9: Tony\'s Allow extended hours switch lets a strategy with extended sessions onto paper, and takes it back', async (t) => {
+  const { liveStrategies } = await life;
+  const { conn, env, request } = await fixture(t);
+  const s = spec('night-owl', 1, { sessions: ['regular', 'overnight'] });
+  conn.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, report, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .run('night-owl', 1, 'h-night', 'night-owl', 'paper', JSON.stringify(s), '{"pass":true}', '[]', '{}', 1, 1);
+  addStrategy(conn, 'day-only', { stage: 'paper' });
+  assert.deepEqual((await liveStrategies(env.DB)).map((r) => r.id).sort(), ['day-only'], 'overnight without the switch: not traded');
+  const lc = await request('/lifecycle');
+  const owl = lc.strategies.find((x) => x.id === 'night-owl');
+  assert.deepEqual(owl.sessions, ['regular', 'overnight']); assert.deepEqual(owl.approvedSessions, []);
+  assert.equal((await request('/strategies/sessions', { method: 'POST', body: { id: 'night-owl', sessions: ['lunch'] } })).status, 400);
+  assert.equal((await request('/strategies/sessions', { method: 'POST', body: { id: 'nobody-here', sessions: ['overnight'] } })).status, 404);
+  const on = await request('/strategies/sessions', { method: 'POST', body: { id: 'night-owl', sessions: ['overnight'], why: 'asked on the page' } });
+  assert.equal(on.status, 200); assert.deepEqual(on.sessions, ['overnight']);
+  assert.deepEqual((await liveStrategies(env.DB)).map((r) => r.id).sort(), ['day-only', 'night-owl'], 'approved: traded');
+  assert.deepEqual((await request('/lifecycle')).strategies.find((x) => x.id === 'night-owl').approvedSessions, ['overnight']);
+  assert.equal((await request('/strategies/sessions', { method: 'POST', body: { id: 'night-owl', sessions: ['overnight'] } })).unchanged, true, 'the same answer writes nothing');
+  const ev = conn.prepare("SELECT why, kind FROM bot_events WHERE event_key LIKE 'sessions-night-owl-%' ORDER BY ts").all();
+  assert.equal(ev.length, 1); assert.equal(ev[0].kind, 'edit'); assert.match(ev[0].why, /^Tony allowed extended hours: overnight \(asked on the page\)$/);
+  await request('/strategies/sessions', { method: 'POST', body: { id: 'night-owl', sessions: [] } });
+  assert.deepEqual((await liveStrategies(env.DB)).map((r) => r.id).sort(), ['day-only'], 'taken back: regular hours only');
+  assert.equal(conn.prepare("SELECT COUNT(*) AS n FROM strategy_approvals").get().n, 0);
+});
