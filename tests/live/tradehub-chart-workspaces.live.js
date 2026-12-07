@@ -98,6 +98,12 @@ const q = (value) => JSON.stringify(value);
     assert.deepEqual(volumes, set.cards.map(id => visible.includes(id)));
     console.log('  ok the viewport command leaves off-screen chart settings alone');
 
+    const spoken = 'Change the time frame to five day for all these charts.';
+    const beforeAI = market.posted.ai?.length || 0;
+    await say(spoken, 'voice');
+    await check('The reported voice wording sets 5D on the whole subtab', `${view(0)}?.range === '5D' && ${view(1)}?.range === '5D' && ${view(2)}?.range === '5D'`);
+    assert.equal(market.posted.ai?.length || 0, beforeAI);
+
     if (await js('return innerWidth;') > 1000) {
       await js(`const {getDrawings} = await import('./TradeHub/data/drawings.js');
         const {getQuant} = await import('./TradeHub/data/quant.js');
@@ -123,6 +129,32 @@ const q = (value) => JSON.stringify(value);
       await click('[data-cw-tab="' + trackers.id + '"]');
       await check('A queued viewport edit applies when the named chart becomes active',
         `(() => {const v = ${target}?.info().view; return v && v.to-v.from < ${width * 0.9};})()`);
+
+      const grid = await make('Set 1', 'XOM,CVX,SOXX,DRAM,SNDK,MU,INTC,WDC,AMD,TSM,SKHY,MRVL,CRDO,PLTR,NVDA,ANT');
+      assert.equal(grid.cards.length, 16);
+      await check('The wide grid starts on 5m candles and a 1D range',
+        `window._tbOps.chartWorkspace.chartAt(${q(grid.id)},${q(grid.cards[0])})?.get().tf === '5m' &&
+         document.querySelector(${q(quoted(grid.cards[0]) + ' [data-ch-range]')})?.value === '1D'`);
+      const noProvider = { fail: [{ provider: 'groq', model: 'openai/gpt-oss-120b', error: 'HTTP 413' }] };
+      market.state.ai.plan.push(noProvider);
+      await click('[data-nq-launch]');
+      await check('Neo Quant opens its actual chat composer', "document.querySelector('[data-nq-input]')");
+      await js(`const input = document.querySelector('[data-nq-input]');
+        input.value = ${q(spoken)}; input.dispatchEvent(new Event('input', { bubbles: true }));
+        document.querySelector('[data-nq-send]').click(); return true;`);
+      await check('The exact dock message sets all sixteen charts to 5D, including cards below the fold',
+        `(await import('./TradeHub/data/chart-workspace.js')).chartWorkspace().get() &&
+         ${q(grid.cards)}.every(id => {
+           const p = JSON.parse(localStorage.getItem('tradehub_chart_workspace') || '{}')['prefs_' + id];
+           const pending = JSON.parse(sessionStorage.getItem('tradehub_chart_workspace_pending') || '{}')['prefs_' + id];
+           const saved = pending || p;
+           return saved?.range === '5D' && (saved.tf || '5m') === '5m';
+         })`);
+      await check('The chart toolbar shows a 5D range with its original 5m candle interval',
+        `document.querySelector(${q(quoted(grid.cards[0]) + ' [data-ch-range]')})?.value === '5D' &&
+         window._tbOps.chartWorkspace.chartAt(${q(grid.id)}, ${q(grid.cards[0])})?.get().tf === '5m'`);
+      assert.equal(market.posted.ai?.length || 0, beforeAI, 'chart commands must not request AI');
+      assert.equal(market.state.ai.plan.pop(), noProvider, 'the injected Groq failure was never needed');
     }
   }
   async function checkOverviewReturn() {
