@@ -2037,6 +2037,13 @@ let _sosCloudWarned = false;
 
 // One PUT with a bounded retry. The key is derived from the fileId, so every
 // request here is idempotent — a retry can never duplicate or corrupt.
+// The files Worker refuses a listing (/keys, /usage) or a DELETE without the
+// App Check token this page mints (security pass 2026-12-07).
+async function _sosAcHeaders() {
+  try { const t = window._fbAppCheckToken && await window._fbAppCheckToken(); return t ? { 'X-Firebase-AppCheck': t } : {}; }
+  catch (_) { return {}; }
+}
+
 async function _sosPut(url, body, headers, _attempt) {
   try {
     const resp = await fetch(url, { method: 'PUT', headers: headers || {}, body });
@@ -2152,7 +2159,7 @@ const SosCloud = {
     let ok = true;
     for (const b of bases) {
       try {
-        const r = await fetch(b + '/f/' + encodeURIComponent(fileId), { method: 'DELETE' });
+        const r = await fetch(b + '/f/' + encodeURIComponent(fileId), { method: 'DELETE', headers: await _sosAcHeaders() });
         if (!r.ok) ok = false;
       } catch (_) { ok = false; }
     }
@@ -2163,7 +2170,7 @@ const SosCloud = {
   },
   async usage() {
     _sosRequireCloud();
-    const r = await fetch(SOS_CLOUD_BASE + '/usage');
+    const r = await fetch(SOS_CLOUD_BASE + '/usage', { headers: await _sosAcHeaders() });
     if (!r.ok) throw new Error('usage ' + r.status);
     return r.json();
   },
@@ -3250,7 +3257,7 @@ window._a1SweepCloud = window._a1SweepCloud || {};
 window._a1SweepCloud['studyos-orphan-cloud-files'] = {
   ready: () => !!(SOS_CLOUD_BASE && window._fbSosServerSeen && window._fbSosServerSeen()),
   list: async (capDays) => {
-    const r = await fetch(SOS_CLOUD_BASE + '/keys');
+    const r = await fetch(SOS_CLOUD_BASE + '/keys', { headers: await _sosAcHeaders() });
     if (!r.ok) throw new Error('keys ' + r.status);
     const files = ((await r.json()) || {}).files || [];
     const size = {};
@@ -3272,7 +3279,7 @@ window._a1SweepCloud['studyos-orphan-cloud-files'] = {
 async function _sosCloudOrphansNow() {
   if (!SOS_CLOUD_BASE) throw new Error('no files Worker configured');
   if (!(window._fbSosServerSeen && window._fbSosServerSeen())) throw new Error('wait until StudyOS has synced with the server');
-  const r = await fetch(SOS_CLOUD_BASE + '/keys');
+  const r = await fetch(SOS_CLOUD_BASE + '/keys', { headers: await _sosAcHeaders() });
   if (!r.ok) throw new Error('GET /keys ' + r.status + ' (deploy the updated studyos-files Worker)');
   const refs = _sosReferencedFileIds(), now = Date.now();
   return (((await r.json()) || {}).files || []).filter(f => {

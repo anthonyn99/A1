@@ -117,7 +117,7 @@ export async function drop(key, cloudKey) {
   const fs = files();
   if (fs && key) { try { await fs.delete(key); } catch (e) {} }
   const base = cloud();
-  if (base && cloudKey) { try { await fetch(`${base}/f/${encodeURIComponent(cloudKey)}`, { method: 'DELETE' }); } catch (e) {} }
+  if (base && cloudKey) { try { await fetch(`${base}/f/${encodeURIComponent(cloudKey)}`, { method: 'DELETE', headers: await (async () => { try { const t = window._fbAppCheckToken && await window._fbAppCheckToken(); return t ? { 'X-Firebase-AppCheck': t } : {}; } catch (_) { return {}; } })() }); } catch (e) {} }
 }
 
 export default { canRecord, voices, record, store, load, drop, audioKeyFor, DEFAULT_VOICE };
