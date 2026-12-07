@@ -4,17 +4,28 @@
 import { liveStrategies } from './lifecycle.js';
 import { paperBroker } from './alpaca.js';
 import { candidate, exitReason, trailFor, usesDaySetup } from './evaluate.js';
-import { loadBars, loadVolume, objects } from './market.js';
+import { loadBars, loadVolume, objects, BAR_MINUTES } from './market.js';
+import { addDays, isTradingDay } from '../core/holidays.js';
+import { nyMidnight } from '../core/clock.js';
+import { mondayOf } from '../core/weekly.js';
 
 /** What the bot evaluates: the newest paper or active version of each strategy (lib/lifecycle.js). */
 export const stagedStrategies = (db) => liveStrategies(db);
 
-const due = (session, tf) => {
+/** Is a strategy on `tf` due this minute: the minute after one of its bars closes (D6: every timeframe). 1h stays on the
+ *  clock hour (Alpaca's hourly bars); the built ones (2m, 30m, 2h, 4h) are anchored at the open; 1w runs on the first
+ *  trading day of the week. */
+export const due = (session, tf) => {
   if (tf === '1d') return session.minutes === session.openMin + 1;
+  if (tf === '1w') return session.minutes === session.openMin + 1 && firstDayOfWeek(session.date);
   if (tf === '1h') return session.minutes % 60 === 1;
-  const width = tf === '15m' ? 15 : 5;
-  return session.minutes > session.openMin && (session.minutes - session.openMin) > width && (session.minutes - session.openMin) % width === 1;
+  const width = BAR_MINUTES[tf] || 5, k = session.minutes - session.openMin;
+  return k > width && (width === 1 || k % width === 1);
 };
+function firstDayOfWeek(date) {
+  for (let d = addDays(date, -1); mondayOf(nyMidnight(d)) === mondayOf(nyMidnight(date)); d = addDays(d, -1)) if (isTradingDay(d)) return false;
+  return true;
+}
 
 /** Called as a named Worker entrypoint, with at most ten symbols and no broker writes. */
 export async function inspectShard(env, symbols, rows, now, session, { cache = globalThis.caches?.default, broker = paperBroker(env), volumeOf, managed = [] } = {}) {
