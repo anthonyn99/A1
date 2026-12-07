@@ -82,7 +82,7 @@ window._mdToHtml = function(md) {
     // Only harmless attributes come back, and href only with a safe URL: an
     // author's <span onmouseover=…> or <a href=javascript:…> used to pass
     // through untouched (security pass 2026-12-07).
-    t = t.replace(new RegExp('&lt;(/?)(' + SAFE_HTML + ')((?:\\s[^&]*?)?)\\s*(/?)&gt;', 'gi'), function(m, slash, tag, attrs, sc){
+    t = t.replace(new RegExp('&lt;(/?)(' + SAFE_HTML + ')((?:\\s(?:[^&]|&quot;|&#39;|&amp;)*?)?)\\s*(/?)&gt;', 'gi'), function(m, slash, tag, attrs, sc){
       attrs = attrs.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&');
       var kept = '';
       attrs.replace(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g, function(_, name, val){
@@ -209,8 +209,29 @@ window._mdToHtml = function(md) {
     footnoteOrder.forEach(function(id){ html += '<li id="docx-fn-' + encodeURIComponent(id) + '">' + inline(footnotes[id] || '') + '</li>'; });
     html += '</ol>';
   }
-  return html + '<p><br></p>';
+  return _mdClean(html + '<p><br></p>');
 };
+
+// Last line of defence for everything above (security pass 2026-12-07): raw
+// HTML lines pass through by design, so the finished HTML is parsed in an inert
+// <template> (nothing loads or runs there) and every executable piece removed.
+// The KaTeX/code placeholders are plain text, so the math pass still works.
+var MD_DROP = 'script,iframe,frame,frameset,object,embed,applet,base,meta,link,form,portal,noscript,template';
+function _mdClean(html) {
+  var tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  var f = tpl.content;
+  f.querySelectorAll(MD_DROP).forEach(function(n){ n.remove(); });
+  f.querySelectorAll('*').forEach(function(n){
+    Array.prototype.slice.call(n.attributes).forEach(function(a){
+      var name = a.name.toLowerCase(), v = a.value.replace(/[\s\u0000-\u001f]+/g, '').toLowerCase();
+      if (name.indexOf('on') === 0 || name === 'srcdoc' || name === 'formaction') { n.removeAttribute(a.name); return; }
+      if (/^(href|src|action|xlink:href|background|poster|data)$/.test(name) &&
+          (/^(javascript|vbscript):/.test(v) || (v.indexOf('data:') === 0 && !/^data:image\/(png|jpe?g|gif|webp);/.test(v)))) n.removeAttribute(a.name);
+    });
+  });
+  return tpl.innerHTML;
+}
 }
 // ── Convert raw markdown tables left inside an already-rendered editor ─────
 if (!window._renderMdTables) {
