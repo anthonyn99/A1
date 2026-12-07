@@ -4,7 +4,7 @@
 const sessionsOf = (s) => (Array.isArray(s.sessions) && s.sessions.length ? s.sessions : ['regular']);   // strategy.js's rule
 
 /** Batch 5 D3, the graveyard: a hash of what makes two strategies "the same idea" (side, timeframe, horizon, entry and
- *  exit rules, entry timing, sessions), with every number bucketed on a log scale (±12%), so RSI 14 and RSI 15, or a
+ *  exit rules, entry timing, sessions, regimes), with every number bucketed on a log scale (±12%), so RSI 14 and RSI 15, or a
  *  1.5 and 1.6 ATR stop, collide, while RSI 14 and RSI 20 do not. Sizing, limits, names and symbols are left out.
  *  Shared by the PC's Quant (refuses a repeat death) and quant-bot (writes the death). 'f' + 8 hex digits. */
 export function familyHash(spec) {
@@ -13,7 +13,7 @@ export function familyHash(spec) {
   const canon = (x) => (Array.isArray(x) ? '[' + x.map(canon).join(',') + ']' : x && typeof x === 'object'
     ? '{' + Object.keys(x).filter((k) => x[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + canon(x[k])).join(',') + '}'
     : typeof x === 'number' ? String(bucket(x)) : JSON.stringify(x));
-  const str = canon({ side: s.side, timeframe: s.timeframe, horizon: s.horizon, entry: s.entry, exit: s.exit, entryAt: s.entryAt, sessions: sessionsOf(s), style: s.style, leader: s.leader });
+  const str = canon({ side: s.side, timeframe: s.timeframe, horizon: s.horizon, entry: s.entry, exit: s.exit, entryAt: s.entryAt, sessions: sessionsOf(s), style: s.style, leader: s.leader, regimes: s.regimes });
   let h = 0x811c9dc5;
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return 'f' + h.toString(16).padStart(8, '0');

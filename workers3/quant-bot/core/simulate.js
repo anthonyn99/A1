@@ -22,6 +22,7 @@ import { mondayOf } from './weekly.js';
 import { CAPITAL, DAY_WINDOW, STRATEGY_V2, hhmm, isStop, isTarget, isTime, riskValueOf } from './strategy.js';
 import { flattenMinute } from './risk-book.js';
 import { nyseHalfDays } from './holidays.js';
+import { regimeAt, regimeAllows } from './desk-regime.js';
 
 export const STOP_PAD_ATR = 0.25, FALLBACK_STOP_ATR = 2;
 
@@ -114,12 +115,14 @@ const periodOf = (t, kind, intraday) => (kind === 'weekly' ? mondayOf(t) : nyClo
  *   onProgress ({ share }) about every 5% of the timeline
  *   uncapped   { notional } (shadow only, 2026-12-05 night, Tony: "Do unlimited shadow trades, whatever is being tested,
  *              uncapped"): every signal is taken, no position cap, no cash limit, each position about `notional` dollars
+ *   deskRegime core/desk-regime.js deskRegimeSeries(SPY daily) (Batch 5 D4): each trade is labelled with the Desk regime
+ *              it opened in, and a spec with `regimes` opens only on the days listed
  *   liquidity  { SYM: costs.liquidityOf(daily) } (skills upgrade Q2): each fill gives up the stock's half-spread and impact
  *              (costs.slipPerShare), never less than the spec's slippage; without it every stock slips the spec's cents
- * Trade = { symbol, sector, side, entryT, entry, exitT, exit, shares, pnl, ret, r, bars, reason, regime, stop, target }
+ * Trade = { symbol, sector, side, entryT, entry, exitT, exit, shares, pnl, ret, r, bars, reason, regime, deskRegime, stop, target }
  *   reason: stop | target | time | rule | session | end;  r = pnl over the risk taken (null with no stop)
  */
-export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf = Infinity, sectorOf = {}, capital = CAPITAL, onProgress = null, uncapped = null, liquidity = null } = {}) {
+export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf = Infinity, sectorOf = {}, capital = CAPITAL, onProgress = null, uncapped = null, liquidity = null, deskRegime = null } = {}) {
   const syms = Object.keys(contexts), intraday = spec.timeframe !== '1d', day = spec.horizon === 'day';
   const shortDay = spec.v === STRATEGY_V2 && day && spec.side === 'short' && intraday;
   const barMinutes = ({ '5m': 5, '15m': 15, '1h': 60 })[spec.timeframe];
@@ -180,7 +183,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     if (long) cash += q.shares * fill - fee; else cash -= q.shares * fill;
     const pnl = (long ? fill - q.entry : q.entry - fill) * q.shares - fee - q.entryFee + q.realized;
     trades.push({ symbol: sym, sector: sectorOf[sym] || null, side: q.side, entryT: q.entryT, entry: q.entry, exitT: t, exit: fill, shares: q.shares,
-      pnl, ret: pnl / (q.entry * q.shares), r: q.riskPS > 0 ? pnl / (q.riskPS * q.shares) : null, bars: q.bars, reason, regime: q.regime, stop: q.stop, target: q.target,
+      pnl, ret: pnl / (q.entry * q.shares), r: q.riskPS > 0 ? pnl / (q.riskPS * q.shares) : null, bars: q.bars, reason, regime: q.regime, deskRegime: q.deskRegime, stop: q.stop, target: q.target,
       // Q3: the worst and best the trade saw while open, in R (MAE/MFE; null with no stop).
       maeR: q.riskPS > 0 ? Math.max(0, (long ? q.entry - q.lo : q.hi - q.entry) / q.riskPS) : null,
       mfeR: q.riskPS > 0 ? Math.max(0, (long ? q.hi - q.entry : q.entry - q.lo) / q.riskPS) : null });
@@ -195,6 +198,8 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     return Math.floor(sh);
   }
   function open(sym, side, b, iSig, eq, iBar, at = b.o) {
+    // D4: a spec with `regimes` opens only on days whose Desk regime (as of the previous close) is listed.
+    if (deskRegime && spec.regimes && !regimeAllows(spec, regimeAt(deskRegime, b.t))) return false;
     const p = P[sym], a = p.atr[iSig], long = side === 'long', sgn = long ? 1 : -1;
     const px = long ? buy(at, sym) : sell(at, sym);
     let stop = null;
@@ -219,8 +224,9 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     const entryFee = !long && fees ? feesOf('sell', shares, px) : 0;
     if (long) cash -= shares * px; else cash += shares * px - entryFee;
     const reg = p.S.regime && p.S.regime.label ? p.S.regime.label[iSig] : null;
+    const dreg = deskRegime ? regimeAt(deskRegime, b.t) : null;
     lastClose.set(sym, at);   // marked at its fill until this bar closes
-    pos.set(sym, { side, shares, entry: px, entryT: b.t, ie: iBar, stop, target, riskPS, bars: 0, entryFee: long ? 0 : entryFee, realized: 0, regime: reg, hi: px, lo: px });
+    pos.set(sym, { side, shares, entry: px, entryT: b.t, ie: iBar, stop, target, riskPS, bars: 0, entryFee: long ? 0 : entryFee, realized: 0, regime: reg, deskRegime: dreg, hi: px, lo: px });
     return true;
   }
   /** Stop and target inside bar b (the stop first; a gap through either fills at the open). */
