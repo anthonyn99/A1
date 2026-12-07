@@ -951,16 +951,16 @@ foreach ($w in $tops) {
 """
 
 
-def _ps_out(script: str, timeout: int = 20) -> str:
+def _ps_out(script: str, timeout: int = 20, input_text: str | None = None) -> str:
     """Run a PowerShell snippet, return stdout. '' on any failure — every caller treats
     an empty result as "UI Automation unavailable" and falls back."""
     try:
         r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                           capture_output=True, text=True, timeout=timeout,
+                           capture_output=True, text=True, input=input_text, timeout=timeout,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return (r.stdout or "").strip()
     except Exception as e:
-        log(f"WeBull: UI Automation call failed ({type(e).__name__}: {e}).")
+        log(f"UI Automation call failed ({type(e).__name__}).")
         return ""
 
 
