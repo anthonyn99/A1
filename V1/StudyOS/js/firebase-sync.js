@@ -38,7 +38,7 @@
  * ------------------------------------------------------------------------- */
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js';
-import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js';
+import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js';
 import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/12.12.0/firebase-app-check.js';
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentSingleTabManager,
@@ -122,10 +122,10 @@ if (!window.STUDYOS_CONFIG_READY || !window.STUDYOS_CONFIG_READY('firebase')) {
   let _authResolve;
   window._fbAuthReady = new Promise((res) => { _authResolve = res; });
   onAuthStateChanged(auth, (user) => { if (user) { try { _authResolve && _authResolve(true); } catch (e) {} } });
-  signInAnonymously(auth).catch((e) => {
-    console.error('[StudyOS] Anonymous auth failed:', e && e.code,
-      '\n→ Firebase console → Authentication → Sign-in method → enable "Anonymous".');
-  });
+  // The Guardian pass (docs/Guardian/README.md): the database admits only a
+  // device that proved a profile password once (Veda's, on StudyOS).
+  Promise.resolve().then(() => window.Guardian.pass.signIn(auth, { owner: 'veda' }))
+    .catch((e) => console.error('[StudyOS] pass sign-in failed:', e && (e.code || e.message)));
 
   /* ── Firestore with offline persistence: SINGLE-tab, on every platform ─────
    *   • Never the multi-tab manager. It coordinates tabs through localStorage,
