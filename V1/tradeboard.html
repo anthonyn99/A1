@@ -24,6 +24,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
+<!-- Guardian: the lock, and the pass the database asks for (docs/Guardian/README.md). -->
+<script src="https://anthonyn99.github.io/A1/Guardian/guardian.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>TradeBoard</title>
 <!-- Mobile/PWA: installable, dark status bar, content draws under the Dynamic
@@ -3900,7 +3902,7 @@ window.NotebookFirebase = () => _tbNbFirebase || (_tbNbFirebase = (async () => {
   try { acMod.initializeAppCheck(app, { provider: new acMod.ReCaptchaV3Provider(TB_NB_RECAPTCHA), isTokenAutoRefreshEnabled: true }); }
   catch (e) { console.warn("Strats: App Check init skipped:", e); }
   const auth = authMod.getAuth(app);
-  await authMod.signInAnonymously(auth);
+  await Guardian.pass.signIn(auth, authMod, { owner: 'veda' });
   return { db: fsMod.getFirestore(app), fs: fsMod };
 })().catch(e => { _tbNbFirebase = null; throw e; }));
 

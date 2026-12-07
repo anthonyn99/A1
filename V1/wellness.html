@@ -292,6 +292,8 @@ body { max-width: 2000px; margin-inline: auto; }
 <!-- A1's popups (popups.js): every popup backdrop dims and blurs like TaskHub's,
      a click outside closes it, a drag that ends outside never does. -->
 <script src="https://anthonyn99.github.io/A1/Shared/popups.js"></script>
+<!-- Guardian: the lock, and the pass the database asks for (docs/Guardian/README.md). -->
+<script src="https://anthonyn99.github.io/A1/Guardian/guardian.js"></script>
 </head>
 <body>
 
@@ -486,7 +488,7 @@ body { max-width: 2000px; margin-inline: auto; }
    here and consistent with vedasdash / veda_links / journal.
    ══════════════════════════════════════════════════════════════════════════ */
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
-import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app-check.js";
 import { initializeFirestore, persistentLocalCache, persistentSingleTabManager,
          doc, collection, setDoc, getDoc, getDocs, addDoc, deleteDoc, updateDoc,
@@ -533,8 +535,8 @@ const authReady = new Promise(res => {
   _authResolve = ok => { if (!_authSettled){ _authSettled = true; res(ok); } };
 });
 onAuthStateChanged(auth, u => { if (u) _authResolve(true); });
-signInAnonymously(auth).catch(e => {
-  console.warn('[wellness] Anon auth failed:', e);
+Promise.resolve().then(() => Guardian.pass.signIn(auth, { owner: 'veda' })).then(u => { if (!u) _authResolve(false); }, e => {
+  console.warn('[wellness] pass sign-in failed:', e);
   _authResolve(false);
 });
 // Backstop: if neither path fires (network black hole), give up waiting.
