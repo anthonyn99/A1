@@ -159,6 +159,27 @@ const NOW = Date.UTC(2026, 10, 23, 15, 0);   // Monday 10:00 New York
   const noKeys = await W.watch({ DB: realD1() }, NOW, { send, fetchFn: fakeFetch });
   ok('no broker keys: nothing to watch', noKeys.skipped === 'no broker to watch');
 
+  console.log('
+Overnight (Batch 5 D2, the 23-hour market): armed by an order that may fill then, cleared when none is open');
+  const N = await import(pathToFileURL(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', 'night-watch.js')).href);
+  const ny = (y, mo, d, hh, mm) => Date.UTC(y, mo - 1, d, hh + 5, mm);   // December: New York = UTC-5
+  ok('day hours: Monday 10:00 yes, 20:30 and 02:00 no, Saturday 10:00 no', N.dayHours(ny(2026, 12, 7, 10, 0)) && !N.dayHours(ny(2026, 12, 7, 20, 30)) && !N.dayHours(ny(2026, 12, 8, 2, 0)) && !N.dayHours(ny(2026, 12, 12, 10, 0)));
+  ok('an extended-hours order at 22:00 arms; the same at 10:00 does not; a plain order never; Webull Overnight / 24 hours always',
+    N.armsNight({ extended_hours: true }, ny(2026, 12, 7, 22, 0)) && !N.armsNight({ extended_hours: true }, ny(2026, 12, 7, 10, 0)) && !N.armsNight({}, ny(2026, 12, 7, 22, 0))
+    && N.armsNight({ extended_hours: true, session: 'night' }, ny(2026, 12, 7, 10, 0)) && N.armsNight({ extended_hours: true, session: 'all_day' }, ny(2026, 12, 7, 10, 0)));
+  ok('armed for a day; placed Friday night it lasts to Monday (no Saturday or Sunday trading day)', N.nightUntil(ny(2026, 12, 7, 22, 0)) === ny(2026, 12, 8, 22, 0) && new Date(N.nightUntil(ny(2026, 12, 11, 22, 0))).getUTCDay() === 2);
+  ok('open orders counted (new, partly filled, held), finished ones not', N.openCount([{ status: 'new' }, { status: 'partially_filled' }, { status: 'held' }, { status: 'filled' }, { status: 'canceled' }]) === 3 && N.openCount(null) === 0);
+  const nd = realD1(), nenv = { DB: nd }, t22 = ny(2026, 12, 7, 22, 0);
+  ok('not armed at first', !(await N.nightArmed(nenv, t22)));
+  ok('a day-hours plain order does not write', !(await N.armNight(nenv, { type: 'limit' }, ny(2026, 12, 7, 10, 0))) && nd.writes === 0);
+  await N.armNight(nenv, { extended_hours: true }, t22);
+  ok('an overnight order arms it (one write), and it reads armed through the night', nd.writes === 1 && await N.nightArmed(nenv, t22 + 3600_000) && await N.nightArmed(nenv, ny(2026, 12, 8, 3, 59)));
+  ok('...and no longer a day later', !(await N.nightArmed(nenv, t22 + 86_400_001)));
+  await N.disarmNight(nenv);
+  ok('disarmed: not armed', !(await N.nightArmed(nenv, t22 + 60_000)));
+  ok('the watch reports each broker's open orders (the cron disarms on all zero)', /open: openCount\(orders\)/.test(fs.readFileSync(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', 'order-watch.js'), 'utf8'))
+    && /nightArmed\(env, t\)[\s\S]{0,200}every\(\(x\) => x\.open === 0\)[\s\S]{0,40}disarmNight/.test(fs.readFileSync(path.join(__dirname, '..', 'workers2', 'quant-api', 'worker.js'), 'utf8')));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
