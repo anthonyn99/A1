@@ -9,9 +9,11 @@
 //                                       day setups 21 whole sessions (their volume baseline)
 //   windowStart(bars, need, intraday)   where the window starts: `need` bars back, moved to a session's first bar
 //                                       and never later than the previous session's first bar (VWAP, gaps)
-//   evalLast(spec, bars, { daily, bench, regime, side, rules }) → { fire: bool, i, from }   rules: 'entry' | 'exit'
+//   evalLast(spec, bars, { daily, bench, regime, htf, side, rules }) → { fire: bool, i, from }   rules: 'entry' | 'exit'
 //                                       bench = SPY's bars (relative strength), regime = { t, score, label } (daily)
+//                                       htf = { tf: Bar[] } the higher timeframes the rules read (Batch 5 D6)
 import { rulesOf, isStop, isTarget, isTime } from './strategy.js';
+import { isIntraday } from './timeframes.js';
 import { argsOf } from './strategy-rules.js';
 import { buildContexts, entrySeries } from './simulate.js';
 import { nyClock } from './clock.js';
@@ -21,13 +23,13 @@ export const MIN_WINDOW = 30, SWING_SETUP_WINDOW = 260;   // no upper cap: a cut
 // Day setups rate volume against the same minute of the last 20 sessions (indicators.js relVolumeIntraday), so they
 // need 21 whole sessions. N4 carries that baseline from a once-a-day computation instead (n4-01.md); until then the
 // window is honest and long.
-export const DAY_SETUP_SESSIONS = 21, BARS_PER_SESSION = { '5m': 78, '15m': 26, '1h': 7 };
+export const DAY_SETUP_SESSIONS = 21, BARS_PER_SESSION = { '1m': 390, '2m': 195, '5m': 78, '15m': 26, '30m': 13, '1h': 7, '2h': 4, '4h': 2 };
 // Smoothed indicators (EMA-style recursion) carry their whole past; x4 their length leaves < e^-8 of the start in them.
 const SMOOTHED = new Set(['ema', 'rsi', 'atr', 'adx']);
 
 /** The look-back one rule reference needs. */
 function needOf(r, tf, dayVolume) {
-  if (r.setup != null) return DAY_SETUPS.includes(r.setup) && tf !== '1d' ? (dayVolume ? 82 : DAY_SETUP_SESSIONS * (BARS_PER_SESSION[tf] || 78)) : SWING_SETUP_WINDOW;
+  if (r.setup != null) return DAY_SETUPS.includes(r.setup) && isIntraday(tf) ? (dayVolume ? 82 : DAY_SETUP_SESSIONS * (BARS_PER_SESSION[tf] || 78)) : SWING_SETUP_WINDOW;
   if (!r.ind) return 0;
   if (r.ind === 'streak') return Infinity;   // a run of up or down closes has no fixed length
   const a = argsOf(r.ind, r.args);
@@ -59,12 +61,12 @@ export function windowStart(bars, need, intraday) {
 }
 
 /** Does the spec's entry (or its exit rules) fire on the last bar of `bars`? */
-export function evalLast(spec, bars, { daily = null, bench = null, regime = null, side = 'long', rules = 'entry', mirror = false, dayVolume = false, withContext = false } = {}) {
+export function evalLast(spec, bars, { daily = null, bench = null, regime = null, htf = null, side = 'long', rules = 'entry', mirror = false, dayVolume = false, withContext = false } = {}) {
   const n = bars.length;
   if (!n) return { fire: false, i: -1, from: 0 };
-  const intraday = spec.timeframe !== '1d';
+  const intraday = isIntraday(spec.timeframe);
   const from = windowStart(bars, warmupOf(spec, { dayVolume }), intraday), win = from ? bars.slice(from) : bars;
-  const ctx = buildContexts(spec, { bars: { X: win }, daily: daily ? { X: daily } : {}, bench, regime, lastSetupOnly: true }).X;
+  const ctx = buildContexts(spec, { bars: { X: win }, daily: daily ? { X: daily } : {}, bench, regime, htf: htf ? { X: htf } : {}, lastSetupOnly: true }).X;
   const block = rules === 'exit' ? { any: ((spec.exit && spec.exit.any) || []).filter((x) => !isStop(x) && !isTarget(x) && !isTime(x)) } : spec.entry || {};
   const s = entrySeries(ctx, block, side, mirror);
   return { fire: !!s[win.length - 1], i: n - 1, from, ...(withContext ? { context: ctx } : {}) };

@@ -32,17 +32,18 @@ import { SECTORS } from './universe.js';
 import { familyHash, FAMILIES, familyOf } from './family.js';
 import { DESK_REGIMES, REGIME_TEXT } from './desk-regime.js';
 import { checkTrail, trailText } from './trail.js';
+import { ALL_TFS, TF_WORDS, isIntraday } from './timeframes.js';
 
 export const STRATEGY_V = 1, STRATEGY_V2 = 2;
 export const SESSIONS = ['regular', 'pre', 'post', 'overnight'];
 /** The sessions a spec trades (Batch 5 D2): its own list, else regular hours. */
 export const sessionsOf = (spec) => (spec && Array.isArray(spec.sessions) && spec.sessions.length ? spec.sessions : ['regular']);
-export const HORIZONS = ['day', 'swing', 'invest'], TIMEFRAMES = ['1d', '1h', '15m', '5m'], SIDES = ['long', 'short', 'both'];
+export const HORIZONS = ['day', 'swing', 'invest'], TIMEFRAMES = ALL_TFS, SIDES = ['long', 'short', 'both'];
 export const SIZINGS = ['equal', 'fixedRisk', 'percent', 'conviction'], REBALANCES = ['none', 'weekly', 'monthly'], LISTS = ['watchlist', 'sp100', 'sectors', 'indexes'];
 export const SECTOR_FUNDS = SECTORS.map((s) => s.sym);
 export const MAX_YEARS_DAILY = 20, INTRADAY_START = '2016-01-04', CAPITAL = 100_000;
 const SYM_RE = /^\^?[A-Z0-9][A-Z0-9.\-]{0,9}$/, DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TF_TEXT = { '1d': 'daily bars', '1h': 'hourly bars', '15m': '15-minute bars', '5m': '5-minute bars' };
+const TF_TEXT = TF_WORDS;   // every timeframe, Batch 5 D6 (core/timeframes.js)
 const LIST_TEXT = { watchlist: 'the watchlist', sp100: 'the S&P 100', sectors: 'the sector funds', indexes: 'the index funds' };
 
 /** What a spec gets for every field it leaves out ("do whatever is best"). */
@@ -77,7 +78,7 @@ export function withDefaults(spec = {}, { today = null } = {}) {
   if (out.v === STRATEGY_V2) {
     // v2: the earnings blackout is on unless switched off; a day strategy opens entries 09:35-15:30 unless told.
     if (out.earningsBlackout == null) { out.earningsBlackout = true; assumed.push('earningsBlackout'); }
-    if (out.window == null && out.horizon === 'day' && out.timeframe !== '1d') { out.window = { ...DAY_WINDOW }; assumed.push('window'); }
+    if (out.window == null && out.horizon === 'day' && isIntraday(out.timeframe)) { out.window = { ...DAY_WINDOW }; assumed.push('window'); }
   }
   return { spec: out, assumed };
 }
@@ -98,8 +99,8 @@ export function checkStrategy(spec, { bot = false, shadow = false, approvedSessi
   if (typeof spec.name !== 'string' || !spec.name.trim() || spec.name.length > 80) e.push('the name must be 1 to 80 characters');
   if (!HORIZONS.includes(spec.horizon)) e.push(`horizon must be ${HORIZONS.join(', ')}`);
   if (!TIMEFRAMES.includes(spec.timeframe)) e.push(`timeframe must be ${TIMEFRAMES.join(', ')}`);
-  else if (spec.horizon === 'day' && spec.timeframe === '1d') e.push('a day strategy needs intraday bars (5m, 15m or 1h)');
-  else if (spec.horizon === 'invest' && spec.timeframe !== '1d') e.push('an invest strategy runs on daily bars');
+  else if (spec.horizon === 'day' && !isIntraday(spec.timeframe)) e.push('a day strategy needs intraday bars (1m to 4h)');
+  else if (spec.horizon === 'invest' && isIntraday(spec.timeframe)) e.push('an invest strategy runs on daily or weekly bars');
   const u = spec.universe;
   if (!hasUniverse(u)) e.push('the universe needs symbols, sectors or lists');
   else {
@@ -110,7 +111,7 @@ export function checkStrategy(spec, { bot = false, shadow = false, approvedSessi
   if (spec.from !== 'max' && !(typeof spec.from === 'string' && DATE_RE.test(spec.from))) e.push('from must be a date (YYYY-MM-DD) or "max"');
   if (spec.to != null && !(typeof spec.to === 'string' && DATE_RE.test(spec.to))) e.push('to must be a date (YYYY-MM-DD)');
   if (DATE_RE.test(spec.from || '') && DATE_RE.test(spec.to || '') && spec.from >= spec.to) e.push('from must be before to');
-  if (spec.timeframe !== '1d' && DATE_RE.test(spec.from || '') && spec.from < INTRADAY_START) e.push(`intraday history starts ${INTRADAY_START}`);
+  if (isIntraday(spec.timeframe) && DATE_RE.test(spec.from || '') && spec.from < INTRADAY_START) e.push(`intraday history starts ${INTRADAY_START}`);
 
   const tf = spec.timeframe, en = spec.entry;
   const rulesIn = (list, inner) => {
@@ -212,7 +213,7 @@ function checkV2(spec, e) {
   const w = spec.window;
   if (w != null) {
     const a = hhmm(w.start), b = hhmm(w.end);
-    if (spec.timeframe === '1d') e.push('an entry window is for intraday strategies');
+    if (!isIntraday(spec.timeframe)) e.push('an entry window is for intraday strategies');
     else if (a == null || b == null) e.push('the entry window is { start, end } as HH:MM New York time');
     else if (a >= b || a < 9 * 60 + 30 || b > 16 * 60) e.push('the entry window must run forwards inside 09:30-16:00');
   }
@@ -233,6 +234,8 @@ export function rulesOf(spec) {
   list(spec.exit && spec.exit.any).filter((x) => !isStop(x) && !isTarget(x) && !isTime(x)).forEach(add);
   return out;
 }
+/** The higher timeframes the spec's rules read (Batch 5 D6): what a caller loads beside the spec's own bars. */
+export const timeframesOf = (spec) => [...new Set(rulesOf(spec).map((r) => r.tf).filter((tf) => tf && tf !== spec.timeframe))];
 
 function checkBot(spec, e, shadow = false, approvedSessions = []) {
   // Tony 2026-12-06: shadow tests any session; paper (and later live) stays in regular hours until he approves each strategy.
@@ -289,7 +292,7 @@ export function refText(x) {
   const spec = INDICATORS[x.ind];
   if (!spec) return String(x.ind);
   const a = argsOf(x.ind, x.args);
-  return spec.text + (a.length ? ` (${a.map((v) => (typeof v === 'number' ? fmtNum(v) : 'vs ' + v)).join(', ')})` : '');
+  return spec.text + (a.length ? ` (${a.map((v) => (typeof v === 'number' ? fmtNum(v) : 'vs ' + v)).join(', ')})` : '') + (x.tf ? ` on ${TF_TEXT[x.tf] || x.tf}` : '');
 }
 const valText = (ind, v) => (INDICATORS[ind] && INDICATORS[ind].kind === 'fraction' ? fmtNum(v * 100) + '%' : fmtNum(v));
 /** One rule in words. */

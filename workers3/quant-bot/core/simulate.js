@@ -24,6 +24,7 @@ import { flattenMinute } from './risk-book.js';
 import { nyseHalfDays } from './holidays.js';
 import { regimeAt, regimeAllows } from './desk-regime.js';
 import { nextStop, extremes } from './trail.js';
+import { TF_MIN, isIntraday } from './timeframes.js';
 
 export const STOP_PAD_ATR = 0.25, FALLBACK_STOP_ATR = 2;
 
@@ -85,9 +86,11 @@ function closesOn(bars, ref) {
  *   regime     { t, score, label } on daily bars (core/regime.js regimeSeries + times)
  *   breadth    { t, above50 } on daily bars
  *   earnings   { SYM: ['YYYY-MM-DD'] }; rank3m (SYM) → (i) → rank (rs-leader)
+ *   htf        { SYM: { tf: Bar[] } } the higher timeframes the rules read (strategy.js timeframesOf; Batch 5 D6); 1d and
+ *              1w fall back to `daily` when absent
  */
-export function buildContexts(spec, { bars = {}, daily = {}, bench = null, sectorBars = {}, sectorOf = {}, regime = null, breadth = null, earnings = {}, rank3m = null, lastSetupOnly = false } = {}) {
-  const tf = spec.timeframe, intraday = tf !== '1d', out = {};
+export function buildContexts(spec, { bars = {}, daily = {}, bench = null, sectorBars = {}, sectorOf = {}, regime = null, breadth = null, earnings = {}, rank3m = null, htf = {}, lastSetupOnly = false } = {}) {
+  const tf = spec.timeframe, intraday = isIntraday(tf), out = {};
   const regDaily = regime ? regime.t.map((t) => ({ t })) : null;
   for (const sym of Object.keys(bars)) {
     const b = bars[sym];
@@ -96,7 +99,7 @@ export function buildContexts(spec, { bars = {}, daily = {}, bench = null, secto
       tf, symbol: sym, bench: closesOn(b, bench), sector: sectorOf[sym] && sectorBars[sectorOf[sym]] ? closesOn(b, sectorBars[sectorOf[sym]]) : null,
       regime: regime ? { score: lineUp(b, regDaily, regime.score, intraday), label: lineUp(b, regDaily, regime.label, intraday) } : null,
       breadth: breadth ? lineUp(b, breadth.t.map((t) => ({ t })), breadth.above50, intraday) : null,
-      earnings: earnings[sym] || null, daily: intraday ? daily[sym] || null : b, lastSetupOnly,
+      earnings: earnings[sym] || null, daily: intraday ? daily[sym] || null : b, htf: (htf && htf[sym]) || null, lastSetupOnly,
     });
     if (rank3m) S.rank3m = rank3m(sym);
     out[sym] = S;
@@ -125,9 +128,9 @@ const periodOf = (t, kind, intraday) => (kind === 'weekly' ? mondayOf(t) : nyClo
  *   reason: stop | target | time | rule | session | end;  r = pnl over the risk taken (null with no stop)
  */
 export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf = Infinity, sectorOf = {}, capital = CAPITAL, onProgress = null, uncapped = null, liquidity = null, deskRegime = null } = {}) {
-  const syms = Object.keys(contexts), intraday = spec.timeframe !== '1d', day = spec.horizon === 'day';
+  const syms = Object.keys(contexts), intraday = isIntraday(spec.timeframe), day = spec.horizon === 'day';
   const shortDay = spec.v === STRATEGY_V2 && day && spec.side === 'short' && intraday;
-  const barMinutes = ({ '5m': 5, '15m': 15, '1h': 60 })[spec.timeframe];
+  const barMinutes = TF_MIN[spec.timeframe];
   const { start: entryStart, end: entryEnd } = spec.window || DAY_WINDOW;
   const windowStart = hhmm(entryStart), windowEnd = hhmm(entryEnd);
   const halfDays = new Map(), clocks = new Map();

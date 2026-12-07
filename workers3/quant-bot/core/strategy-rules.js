@@ -12,6 +12,9 @@
 //         than = a number, [lo, hi] for 'between', a label for 'is', a bar
 //         count for 'rising' / 'falling' (default 1), or { ind, args } (another series)
 //       | { setup: '<detector>' } (a Phase 5 setup firing on that bar)
+//         Either side may name a higher timeframe (Batch 5 D6): { ind, args, tf: '1h' } reads the 1-hour series as of its
+//         last CLOSED bar (core/timeframes.js alignClosed). A rule whose sides share that timeframe is decided on the
+//         higher bars (a 1h cross stays true until the next hour closes); a mixed rule compares values bar by bar.
 import { sma, ema, rsi, atr, adx, bollinger, vwap, roc, macd, relVolume } from './indicators.js';
 import { streak } from './streaks.js';
 import { relStrength } from './strength.js';
@@ -25,11 +28,13 @@ export const RULE_SWING_SETUPS = [...SCANNER_SWING, 'demand-zone'];
 const SWING_SETUPS = RULE_SWING_SETUPS;
 import { detectDay, RULE_DAY_SETUPS as DAY_SETUPS } from './detect-day.js';
 import { LABELS } from './regime.js';
+import { ALL_TFS, higherTf, isIntraday, alignClosed } from './timeframes.js';
+import { toWeekly } from './weekly.js';
 
 const num = (name, def, min, max) => ({ name, type: 'number', def, min, max });
 const choice = (name, def, values) => ({ name, type: 'choice', def, values });
 const len = (def, min = 2, max = 400) => num('length', def, min, max);
-const DAILY = new Set(['1d']);
+const DAILY = new Set(['1d', '1w']);   // not intraday (the swing setups read daily bars only: S.tf === '1d')
 // The earnings history lives in the Catalysts calendar (Firestore, recent dates
 // only), so a backtest has no past earnings dates to read yet.
 const NO_EARNINGS = 'earnings history is not available to the backtester yet';
@@ -84,9 +89,9 @@ export const LEVEL_STEP = 5;   // daily levels for level.* are worked out again 
  * earnings = a Set of 'YYYY-MM-DD'; daily = the symbol's daily bars (for an
  * intraday run's levels and setups; the bars themselves on a daily run).
  */
-export function seriesContext(bars, { tf = '1d', symbol = '', bench = null, sector = null, regime = null, breadth = null, earnings = null, daily = null, lastSetupOnly = false } = {}) {
+export function seriesContext(bars, { tf = '1d', symbol = '', bench = null, sector = null, regime = null, breadth = null, earnings = null, daily = null, htf = null, lastSetupOnly = false } = {}) {
   return {
-    bars, tf, symbol, t: bars.map((b) => b.t), o: bars.map((b) => b.o), h: bars.map((b) => b.h), l: bars.map((b) => b.l), c: bars.map((b) => b.c), v: bars.map((b) => b.v),
+    bars, tf, symbol, htf, t: bars.map((b) => b.t), o: bars.map((b) => b.o), h: bars.map((b) => b.h), l: bars.map((b) => b.l), c: bars.map((b) => b.c), v: bars.map((b) => b.v),
     bench, sector, regime, breadth, earnings: earnings ? new Set(earnings) : null,
     daily: DAILY.has(tf) ? bars : daily, lastSetupOnly, cache: new Map(),
   };
@@ -105,6 +110,36 @@ export function series(S, ind, args) {
   return S.cache.get(key);
 }
 
+/** Indicators a higher-timeframe reference may read: the ones made from the bars alone. */
+export const HTF_INDICATORS = ['close', 'open', 'high', 'low', 'volume', 'sma', 'ema', 'rsi', 'atr', 'adx', 'bollinger.upper', 'bollinger.lower', 'bollinger.mid', 'vwap', 'roc', 'macd', 'macd.signal', 'macd.hist', 'relVolume', 'streak'];
+
+/** The context of a higher timeframe `tf` of S (cached): S.htf[tf], else built from S.daily for 1d and 1w; null when
+ *  there are no such bars (every reference to it reads null, so its rules never hold). */
+function higher(S, tf) {
+  const key = 'ctx:' + tf;
+  if (!S.cache.has(key)) {
+    const bars = (S.htf && S.htf[tf]) || (tf === '1d' && S.tf !== '1d' ? S.daily : tf === '1w' && S.daily ? toWeekly(S.daily) : null);
+    const H = bars && bars.length ? seriesContext(bars, { tf, symbol: S.symbol, daily: S.daily }) : null;
+    S.cache.set(key, H ? { H, at: alignClosed(S.t, S.tf, H.t, tf) } : null);
+  }
+  return S.cache.get(key);
+}
+
+/** Values on a higher context's bars → on S's bars, each from its last closed bar (null before the first). */
+function lined(S, h, values) {
+  const out = new Array(S.bars.length);
+  for (let i = 0; i < out.length; i++) out[i] = h.at[i] >= 0 ? values[h.at[i]] : null;
+  return out;
+}
+
+/** The series a reference reads on S: its own timeframe, or a higher one lined up as of its last closed bar (cached). */
+export function refSeries(S, ref) {
+  if (!ref.tf || ref.tf === S.tf) return series(S, ref.ind, ref.args);
+  const key = 'tf:' + ref.tf + ':' + ref.ind + '(' + argsOf(ref.ind, ref.args).join(',') + ')';
+  if (!S.cache.has(key)) { const h = higher(S, ref.tf); S.cache.set(key, h ? lined(S, h, series(h.H, ref.ind, ref.args)) : S.c.map(() => null)); }
+  return S.cache.get(key);
+}
+
 /** The Phase 5 setup `name` firing on each bar for `dir` (1 = it fired). Also caches where each firing is proven wrong
  *  (its structure.invalid: the opposite range edge for orb, orb-30 and orb-retest), read by setupInvalid. */
 export function setupSeries(S, name, dir = 'long') {
@@ -112,10 +147,10 @@ export function setupSeries(S, name, dir = 'long') {
   if (S.cache.has(key)) return S.cache.get(key);
   const out = new Uint8Array(S.bars.length), inv = new Float64Array(S.bars.length).fill(NaN);
   const mark = (i, c) => { if (c.setup === name && c.dir === dir) { out[i] = 1; const v = c.structure && c.structure.invalid; if (Number.isFinite(v)) inv[i] = v; } };
-  if (name === 'demand-zone' && DAILY.has(S.tf)) {
+  if (name === 'demand-zone' && S.tf === '1d') {
     const z = demandZones(S.bars, dir);
     for (let i = S.lastSetupOnly ? Math.max(1, S.bars.length - 1) : 1; i < S.bars.length; i++) if (z.fire[i]) mark(i, { setup: name, dir, structure: { invalid: z.invalid[i] } });
-  } else if (SWING_SETUPS.includes(name) && DAILY.has(S.tf)) {
+  } else if (SWING_SETUPS.includes(name) && S.tf === '1d') {
     const earnings = S.earnings || null;
     for (let i = S.lastSetupOnly ? Math.max(1, S.bars.length - 1) : 1; i < S.bars.length; i++) for (const c of detectSwing({ symbol: S.symbol, bars: { '1d': S.bars }, i, earnings, rs: S.rank3m ? { rank3m: S.rank3m } : null })) mark(i, c);
   } else if (DAY_SETUPS.includes(name) && S.tf === '5m') {
@@ -213,7 +248,12 @@ export function checkRef(x, tf) {
   if (!x || typeof x !== 'object') return 'a series must be { ind, args }';
   const spec = INDICATORS[x.ind];
   if (!spec) return `"${x.ind}" is not an indicator TradeHub knows (${Object.keys(INDICATORS).join(', ')})`;
-  if (spec.needs === 'intraday' && DAILY.has(tf)) return `\`${x.ind}\` needs an intraday timeframe`;
+  if (x.tf != null && x.tf !== tf) {
+    if (!ALL_TFS.includes(x.tf)) return `"${x.tf}" is not a timeframe (${ALL_TFS.join(', ')})`;
+    if (!higherTf(x.tf, tf)) return `\`${x.ind}\` on ${x.tf} must be a higher timeframe than the strategy's ${tf}`;
+    if (!HTF_INDICATORS.includes(x.ind)) return `\`${x.ind}\` cannot be read on another timeframe (${HTF_INDICATORS.join(', ')} can)`;
+  }
+  if (spec.needs === 'intraday' && !isIntraday(x.tf || tf)) return `\`${x.ind}\` needs an intraday timeframe`;
   if (spec.unavailable) return `\`${x.ind}\` cannot be backtested: ${spec.unavailable}`;
   const want = spec.args, got = x.args == null ? [] : x.args;
   if (!Array.isArray(got)) return `\`${x.ind}\` takes its arguments as a list`;
@@ -237,7 +277,8 @@ export function checkRule(rule, tf = '1d') {
   if (rule.setup != null) {
     if (!SETUPS.includes(rule.setup)) return [`"${rule.setup}" is not a setup (${SETUPS.join(', ')})`];
     if (UNAVAILABLE_SETUPS[rule.setup]) return [`the ${rule.setup} setup cannot be backtested: ${UNAVAILABLE_SETUPS[rule.setup]}`];
-    if (SWING_SETUPS.includes(rule.setup) && !DAILY.has(tf)) return [`the ${rule.setup} setup runs on daily bars`];
+    if (rule.tf != null) return ['a setup runs on the strategy\'s own timeframe'];
+    if (SWING_SETUPS.includes(rule.setup) && tf !== '1d') return [`the ${rule.setup} setup runs on daily bars`];
     if (DAY_SETUPS.includes(rule.setup) && tf !== '5m') return [`the ${rule.setup} setup runs on 5-minute bars`];
     return [];
   }
@@ -261,8 +302,17 @@ export function checkRule(rule, tf = '1d') {
 /** A rule as yes/no per bar (Uint8Array, 1 = true) on S, for `dir` (a setup rule's side). */
 export function evalRule(S, rule, dir = 'long') {
   if (rule.setup != null) return setupSeries(S, rule.setup, dir);
-  const n = S.bars.length, out = new Uint8Array(n), a = series(S, rule.ind, rule.args), t = rule.than;
-  const b = t && typeof t === 'object' && !Array.isArray(t) ? series(S, t.ind, t.args) : null;
+  const t = rule.than, ref = t && typeof t === 'object' && !Array.isArray(t) ? t : null;
+  if (rule.tf && rule.tf !== S.tf && (!ref || ref.tf === rule.tf)) {   // decided on the higher bars, then lined up
+    const h = higher(S, rule.tf), out = new Uint8Array(S.bars.length);
+    if (!h) return out;
+    const strip = ({ tf, ...rest }) => rest;
+    const yes = evalRule(h.H, { ...strip(rule), than: ref ? strip(ref) : t }, dir);
+    for (let i = 0; i < out.length; i++) out[i] = h.at[i] >= 0 ? yes[h.at[i]] : 0;
+    return out;
+  }
+  const n = S.bars.length, out = new Uint8Array(n), a = refSeries(S, rule);
+  const b = ref ? refSeries(S, ref) : null;
   const B = (i) => (b ? b[i] : t);
   const ok = (x) => x != null && Number.isFinite(x);
   for (let i = 0; i < n; i++) {
@@ -292,7 +342,7 @@ export function mirrorRule(rule) {
  *  mirror for <), else 0. A strategy ranks candidates by its first rule's margin. */
 export function marginOf(S, rule, i) {
   if (!rule || rule.setup != null || !['>', '<', 'crossesAbove', 'crossesBelow'].includes(rule.op)) return 0;
-  const a = series(S, rule.ind, rule.args)[i], t = rule.than, b = t && typeof t === 'object' ? series(S, t.ind, t.args)[i] : t;
+  const a = refSeries(S, rule)[i], t = rule.than, b = t && typeof t === 'object' ? refSeries(S, t)[i] : t;
   if (a == null || b == null || !b) return 0;
   const m = (a - b) / Math.abs(b);
   return rule.op === '<' || rule.op === 'crossesBelow' ? -m : m;

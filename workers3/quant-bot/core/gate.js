@@ -10,6 +10,7 @@
 //   correlation(a, b)            → Pearson of two [[t, r]] daily return series on their common days (null under 20)
 import { checkStrategy, withDefaults, isStop, isTime, BOT_MAX_SYMBOLS, BOT_RISK_BAND, STRATEGY_V2 } from './strategy.js';
 import { LIMITS } from './risk-book.js';
+import { isIntraday } from './timeframes.js';
 
 // maxMcDD and minFoldShare (skills upgrade Q3): the 95th-percentile drawdown of 2,000 reshuffled trade orders, and the
 // share of time folds (with 3+ trades) that made money; each judged only when the report carries it.
@@ -87,7 +88,7 @@ export function clampSpec(raw, L = LIMITS, ctx = {}) {
   if (spec.side === 'short' && spec.horizon !== 'day') {
     edit('horizon', spec.horizon, 'day', 'a short is a day trade only (your rule)');
     spec.horizon = 'day';
-    if (!spec.timeframe || spec.timeframe === '1d') { edit('timeframe', spec.timeframe, '5m', 'a day trade needs intraday bars'); spec.timeframe = '5m'; }
+    if (!spec.timeframe || !isIntraday(spec.timeframe)) { edit('timeframe', spec.timeframe, '5m', 'a day trade needs intraday bars'); spec.timeframe = '5m'; }
   }
   if (spec.side === 'short' && L.shortsAllowed === false) return { spec, edits, refused: ['shorts are switched off'] };
   if (spec.side === 'short') {
