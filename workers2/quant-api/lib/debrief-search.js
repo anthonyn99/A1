@@ -22,6 +22,13 @@ const link = (value) => {
   try { const u = new URL(value); return /^https?:$/.test(u.protocol) && !u.username && !u.password ? u.href : ''; } catch { return ''; }
 };
 
+export function unwrap(value) {
+  try {
+    const u = new URL(value), inner = /(^|\.)bing\.com$/i.test(u.hostname) && u.searchParams.get('url');
+    return inner && link(inner) ? link(inner) : value;
+  } catch { return value; }
+}
+
 export function selectSources(rows, now) {
   const urls = new Set(), titles = new Set(), out = [];
   for (const row of rows.slice().sort((a, b) => b.at - a.at)) {
@@ -37,9 +44,10 @@ export function selectSources(rows, now) {
 export function readNewsRss(xml, now) {
   if (!/<rss\b/i.test(xml)) throw new Error('Invalid news feed');
   return selectSources(Array.from(xml.matchAll(/<item>([\s\S]*?)<\/item>/g), ([, item]) => {
-    const publisher = tag(item, 'source'), title = tag(item, 'title'), tail = ' - ' + publisher;
+    // Bing names the outlet in News:Source and wraps the story in its own apiclick redirect.
+    const publisher = tag(item, 'source') || tag(item, 'News:Source'), title = tag(item, 'title'), tail = ' - ' + publisher;
     return { title: publisher && title.endsWith(tail) ? title.slice(0, -tail.length) : title,
-      publisher, url: tag(item, 'link'), at: Date.parse(tag(item, 'pubDate')) };
+      publisher, url: unwrap(tag(item, 'link')), at: Date.parse(tag(item, 'pubDate')) };
   }), now);
 }
 
