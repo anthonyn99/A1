@@ -26,6 +26,12 @@ cd ..\..\tools\sos-browser
 setx REELS_KEY "<that same value>"     # then reopen the terminal
 ```
 
+Thumbnail uploads to `studyos-files` also need the Guardian pass for scripts
+(A1 `docs/Guardian/README.md`, "The pass"): `~/.a1/pc-pass`, or `A1_PASS`.
+On Tony's PC it is already there; renew it with
+`node A1-Priv/tools/pc-pass.mjs mint`. Without it the reels still publish,
+only their thumbnails are skipped.
+
 ## Everyday
 
 ```powershell
