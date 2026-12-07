@@ -286,6 +286,16 @@ const RUN = {
   ok('Deploy arms the wait and the Debrief opens on the page already open, no reload', await until("document.querySelector('.dbr')", 8000), String(t0));
   ok('...and the request is used up once it opened (a reload does not open it again)', !(await js(`return sessionStorage.getItem('tb_debrief_wait');`)));
 
+  await js(`document.querySelector('.dbr button[aria-label="Close debrief"]').click(); 1`);
+  await until("!document.querySelector('.dbr')", 3000);
+  await js(`window.__morningPage = true;
+    window.addEventListener('tb-debrief-arm', () => {
+      window.__morningArmed = !!sessionStorage.getItem('tb_debrief_wait');
+    }, { once: true });
+    location.hash = '#tbdebrief'; 1`);
+  ok('the morning fragment arms Debrief in the existing TradeHub page',
+    await until("window.__morningPage && window.__morningArmed && !location.hash"));
+
   const real = errs.filter((e) => !/firebase|gstatic|googleapis|Failed to fetch|NetworkError|recaptcha|appCheck|App Check|finnhub|workers\.dev/i.test(e));
   ok('no page errors', !real.length, real.join(' | '));
   console.log(`\n  screenshots: ${SHOTS}`);

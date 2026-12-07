@@ -986,9 +986,11 @@ function Get-Page($value) {
     if ($parsed.Scheme -eq 'https') { $parsed }
 }
 function Initialize-Keyboard {
-    Add-Type -AssemblyName System.Windows.Forms
-    Add-Type -Name BrowserWindow -Namespace MorningLaunch -MemberDefinition '
-        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();'
+    if (-not ('MorningLaunch.BrowserWindow' -as [type])) {
+        Add-Type -AssemblyName System.Windows.Forms
+        Add-Type -Name BrowserWindow -Namespace MorningLaunch -MemberDefinition '
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();'
+    }
 }
 $page = [Uri][Console]::ReadLine()
 """
