@@ -40,9 +40,14 @@ const assert = require('node:assert/strict');
   assert.equal(got.pending[0].cid, '179555555555');
   assert.deepEqual(contentPending(content, 'Trading Strats', []).pending.map((p) => p.c), ['SSSS1', 'SSSS2', 'SSSS3']);
   assert.deepEqual(contentPending(content, '.*(', []).cols.length, 2, 'a hostile match is reduced to plain words');
-  const call = (auth) => worker.fetch(new Request('https://w/ig/content/new', { method: 'POST', headers: auth ? { authorization: auth } : {}, body: '{"skip":[]}' }), { CONTENT_KEY_HASH: 'x', TONY_ORCA_KEY: 'orca_sk_tonys-real-key' }, {});
-  assert.equal((await call(null)).status, 403);
-  assert.equal((await call('Bearer orca_sk_not-the-right-key')).status, 403);
+  // The Guardian pass first (no pass: 401), then the content key (403).
+  const crypto = await import('node:crypto');
+  const pb = Buffer.from(JSON.stringify({ o: 'tony', v: 'pc', iat: 1, exp: 4e9, k: 'pc' })).toString('base64url');
+  const pcPass = 'a1p.' + pb + '.' + crypto.createHmac('sha256', 'test-pass').update('a1p.' + pb).digest('base64url');
+  const call = (auth, pass) => worker.fetch(new Request('https://w/ig/content/new', { method: 'POST', headers: { ...(auth ? { authorization: auth } : {}), ...(pass ? { 'X-A1-Pass': pass } : {}) }, body: '{"skip":[]}' }), { CONTENT_KEY_HASH: 'x', TONY_ORCA_KEY: 'orca_sk_tonys-real-key', PASS_SECRET: 'test-pass' }, {});
+  assert.equal((await call('Bearer orca_sk_tonys-real-key')).status, 401, 'no pass: refused before anything else');
+  assert.equal((await call(null, pcPass)).status, 403);
+  assert.equal((await call('Bearer orca_sk_not-the-right-key', pcPass)).status, 403);
   // 2026-12-05 evening: YouTube playlists and videos in Content whose title names strategies feed the study too.
   const { contentYouTube } = await import('../workers/personal-ai/worker.js');
   assert.deepEqual(contentYouTube([
