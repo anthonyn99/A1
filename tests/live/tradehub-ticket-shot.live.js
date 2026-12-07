@@ -50,6 +50,26 @@ const ok = (name, cond, extra) => {
     await js(`${T}.querySelector('[data-ot-cancel]').click(); 1`);
     ok('Cancel closes the popup', await until(`!document.querySelector('.ot-scrim [data-order-ticket]')`, 2000));
   }
+  // Batch 5 D2 (the 23-hour market): Webull's ticket offers Regular | Extended | Overnight | 24 hours on a limit day order;
+  // Overnight / 24 hours drop the Stop loss and Take profit (a plain limit order there) and fit at phone width.
+  for (const w of [1280, 390]) {
+    await size(w, w < 600 ? 844 : 960); await boot({ quant: true }); await tab('trading');
+    await until(`document.querySelector('[data-trade-broker]') && document.querySelector('[data-pp-new]')`, 15000);
+    await js(`var s=document.querySelector('[data-trade-broker]'); s.value='webull'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
+    await sleep(600);
+    await js(`document.querySelector('[data-pp-new]').click(); 1`);
+    await until(T, 3000);
+    await setField('symbol', 'INTC'); await press('[data-ot-type="limit"]'); await setField('limit', '60.10');
+    const pills = await js(`return [].map.call(${T}.querySelectorAll('[data-ot-session]'), function(b){ return b.dataset.otSession + ':' + b.textContent; }).join('|');`);
+    ok(`${w} px Webull: four session pills`, pills === 'core:Regular|ext:Extended|night:Overnight|all_day:24 hours', pills);
+    await press('[data-ot-session="night"]'); await sleep(150);
+    ok(`${w} px Webull Overnight: no Stop loss / Take profit, nothing sideways, every pill inside`, await js(`var t=${T}, tr=t.getBoundingClientRect(); return !t.querySelector('[data-ot-sl]') && t.scrollWidth <= t.clientWidth + 1
+      && [].every.call(t.querySelectorAll('[data-ot-session]'), function(b){ var r=b.getBoundingClientRect(); return r.right <= tr.right + 0.5 && r.left >= tr.left - 0.5; });`));
+    await shot(`ticket-webull-night-${w}`);
+    await js(`${T}.querySelector('[data-ot-cancel]').click(); 1`);
+    await js(`var s=document.querySelector('[data-trade-broker]'); s.value='alpaca'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
+    await sleep(300);
+  }
   // The narrow Trade card (Tony 2026-12-01: "the narrow version is completely unoptimized"): the ticket lays out by its
   // own width, so a 340 px and a 300 px ticket on a wide screen get the compact layout.
   await size(1280, 960); await boot({ quant: true }); await tab('trading');
