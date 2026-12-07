@@ -100,10 +100,17 @@ export function statsOf(trades) {
     pnl: r2(pnl), peak: r2(peak), drawdown: r2(dd), sumR, rTrades, meanR, sdR, rs };
 }
 
+// Batch 5 D4: the Critic's verdict, read out of the stored gate (two small values, not the whole gate text).
+const CRITIC_COLS = "json_extract(s.gate, '$.critic.pass') AS critic_pass, json_extract(s.gate, '$.critic.cause') AS critic_cause";
+/** A row's Critic verdict → { pass: true | false | null (not run), cause }. */
+export const criticOf = (r) => ({ pass: r.critic_pass == null ? null : !!r.critic_pass, cause: r.critic_cause || null });
+/** A strategy the Critic flagged moves to paper only on a stronger shadow record: twice the trades, profit factor +0.15. */
+export const CRITIC_OVERRIDE = Object.freeze({ tradesX: 2, pfPlus: 0.15 });
+
 /** Every strategy row that holds or wants a slot, all versions, with its life row. */
 async function rowsOf(db) {
   const { results } = await db.prepare(
-    "SELECT s.id, s.version, s.stage, s.spec, s.report, s.updated, l.since, l.prior_stage, l.shadow_day, l.shadow_fails, l.paper_days, l.last_day, l.trial_from, " +
+    "SELECT s.id, s.version, s.stage, s.spec, s.report, s.updated, " + CRITIC_COLS + ", l.since, l.prior_stage, l.shadow_day, l.shadow_fails, l.paper_days, l.last_day, l.trial_from, " +
     "l.signals, l.matched, l.conviction, l.trades AS life_trades FROM strategies s LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
     "WHERE s.stage IN ('gated','shadow','paper','active','paused') ORDER BY s.updated DESC, s.id").all();   // 'shadow': rows left from before 2026-12-03
   return results.map((r) => ({ ...r, spec: JSON.parse(r.spec), report: r.report ? JSON.parse(r.report) : null }));
@@ -146,12 +153,14 @@ export function paperBlock(spec, limits) {
 /** The shadow stage's verdict on a shadow record (2026-12-05 night, Tony: "ensure all new strats are tried on shadow first
  *  before moving to paper") → { promote, stop, need }. Promoted on its own forward record: `minTrades` closed shadow trades
  *  (or `minSessions` sessions with 10), profit factor `minPF`, win rate `minWinRate`, a profit. Stopped only on evidence. */
-export function shadowVerdict(st, life) {
-  const k = life.shadow, pfText = st.pf == null ? 'n/a' : st.pf === Infinity ? 'no losses' : st.pf.toFixed(2);
+export function shadowVerdict(st, life, critic = null) {
+  const flagged = !!(critic && critic.pass === false);
+  const k = flagged ? { ...life.shadow, minTrades: life.shadow.minTrades * CRITIC_OVERRIDE.tradesX, minPF: Math.round((life.shadow.minPF + CRITIC_OVERRIDE.pfPlus) * 100) / 100 } : life.shadow, pfText = st.pf == null ? 'n/a' : st.pf === Infinity ? 'no losses' : st.pf.toFixed(2);
   const nums = `${st.trades} shadow trades in ${st.days} sessions, PF ${pfText}, ${st.winRate == null ? 'n/a' : pct(st.winRate)} won, ${st.pnl >= 0 ? '+' : '−'}$${Math.abs(st.pnl).toFixed(2)}`;
-  const need = `moves to paper at ${k.minTrades} trades (or ${k.minSessions} sessions and 10 trades) with PF ${k.minPF}, ${k.minWinRate}% won and a profit`;
-  const judged = st.trades >= k.minTrades || (st.days >= k.minSessions && st.trades >= 10);
-  if (judged && st.pf >= k.minPF && st.winRate * 100 >= k.minWinRate && st.pnl > 0) return { promote: true, stop: null, need, nums };
+  const need = `moves to paper at ${k.minTrades} trades` + (flagged ? '' : ` (or ${k.minSessions} sessions and 10 trades)`) + ` with PF ${k.minPF}, ${k.minWinRate}% won and a profit` + (flagged ? ` (stricter: the Critic flagged it, ${critic.cause || 'see the Critic notes'})` : '');
+  // A flagged strategy has no sessions shortcut: only the full, stricter trade count overrides the Critic.
+  const judged = st.trades >= k.minTrades || (!flagged && st.days >= k.minSessions && st.trades >= 10);
+  if (judged && st.pf >= k.minPF && st.winRate * 100 >= k.minWinRate && st.pnl > 0) return { promote: true, stop: null, need, nums, overrode: flagged };
   if (st.days >= k.failMinSessions && st.trades >= k.failMinTrades && st.pf != null && st.pf < k.failPF && st.pnl < 0) return { promote: false, stop: `Stopped in shadow: ${nums}; under PF ${k.failPF} after ${k.failMinSessions}+ sessions`, need, nums };
   if (st.days >= k.rareSessions && st.trades < 5) return { promote: false, stop: `Stopped in shadow: too rare to judge (${st.trades} trades in ${st.days} sessions)`, need, nums };
   return { promote: false, stop: null, need, nums };
@@ -195,7 +204,7 @@ export async function admit(env, at) {
   const totals = await shadowTotals(db);
   const btR = (r) => (Number.isFinite(r.report?.expectancyR) ? r.report.expectancyR : -1);
   const ready = [...latest.values()].filter((r) => r.stage === 'shadow')
-    .map((r) => ({ r, st: shadowStats(eligibleShadow(r.spec, totals.get(r.id + ':' + r.version))) })).map((x) => ({ ...x, v: shadowVerdict(x.st, life) }))
+    .map((r) => ({ r, st: shadowStats(eligibleShadow(r.spec, totals.get(r.id + ':' + r.version))) })).map((x) => ({ ...x, v: shadowVerdict(x.st, life, criticOf(x.r)) }))
     .filter((x) => x.v.promote && !paperBlock(x.r.spec, settings.limits))
     .sort((a, b) => (b.st.pf === Infinity ? 99 : b.st.pf) - (a.st.pf === Infinity ? 99 : a.st.pf));
   let bumps = await bumpsToday(db, day);
@@ -218,7 +227,7 @@ export async function admit(env, at) {
     for (const o of older) {
       if (await move(db, o, 'retired', `Replaced by version ${r.version}; its open positions keep their own stop and exits`, at)) moved.push([o.id, o.version, 'retired']);
     }
-    if (await move(db, r, 'paper', `To a paper trial on ${day}, held to your risk limits as if live: its shadow record earned it (${v.nums})`, at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
+    if (await move(db, r, 'paper', `To a paper trial on ${day}, held to your risk limits as if live: its shadow record earned it (${v.nums})` + (v.overrode ? `, strong enough to override the Critic's flag (${criticOf(r).cause || 'see the Critic notes'})` : ''), at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
       holding.add(r.id); symbolsBy.set(r.id, r.spec.universe?.symbols || []); moved.push([r.id, r.version, 'paper']);
     }
   }
@@ -330,7 +339,7 @@ export async function review(env, at, { force = false } = {}) {
   // Shadow records (2026-12-05 night): stopped only on evidence (shadowVerdict); the promotions happen in admit.
   const totals = await shadowTotals(db), shadows = [];
   for (const row of (await rowsOf(db)).filter((r) => r.stage === 'shadow' && !isLane(r.spec))) {
-    const st = shadowStats(eligibleShadow(row.spec, totals.get(row.id + ':' + row.version))), v = shadowVerdict(st, life);
+    const st = shadowStats(eligibleShadow(row.spec, totals.get(row.id + ':' + row.version))), v = shadowVerdict(st, life, criticOf(row));
     if (v.stop) await move(db, row, 'retired', v.stop, at);
     shadows.push({ id: row.id, version: row.version, stage: v.stop ? 'retired' : 'shadow', trades: st.trades, days: st.days, pnl: Math.round(st.pnl * 100) / 100, why: v.stop || null });
   }
@@ -471,9 +480,9 @@ async function reactivate(db, body, version, at) {
 }
 
 /** A shadow strategy's progress toward paper, for the tab: its record, what it needs, and whether the bot can trade it. */
-export function shadowView(spec, total, life, limits) {
+export function shadowView(spec, total, life, limits, critic = null) {
   const eligible = eligibleShadow(spec, total);
-  const st = shadowStats(eligible), v = shadowVerdict(st, life);
+  const st = shadowStats(eligible), v = shadowVerdict(st, life, critic);
   const block = paperBlock(spec, limits) || (spec.side === 'short' && !eligible ? 'Waiting for a verified same-session short record.' : null);
   return { days: st.days, trades: st.trades, winRate: st.winRate, pf: st.pf === Infinity ? null : st.pf, pnl: Math.round(st.pnl * 100) / 100,
     ready: v.promote && !block, need: v.need, paperBlock: block };
@@ -482,7 +491,7 @@ export function shadowView(spec, total, life, limits) {
 /** Every strategy's life, the per-setup conviction table and the last review. */
 export async function getLifecycle({ DB }) {
   const { results } = await DB.prepare(
-    "SELECT s.id, s.version, s.name, s.stage, s.spec, s.report, s.updated, l.since, l.trial_from, l.shadow_day, l.shadow_fails, l.paper_days, l.trades, l.wins, l.gross_win, l.gross_loss, " +
+    "SELECT s.id, s.version, s.name, s.stage, s.spec, s.report, s.updated, " + CRITIC_COLS + ", l.since, l.trial_from, l.shadow_day, l.shadow_fails, l.paper_days, l.trades, l.wins, l.gross_win, l.gross_loss, " +
     "l.sum_r, l.r_trades, l.pnl, l.peak, l.signals, l.matched, l.conviction, l.why FROM strategies s " +
     "LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version ORDER BY s.updated DESC LIMIT 300").all();
   const wl = await readWatchlist(DB);
@@ -505,7 +514,7 @@ export async function getLifecycle({ DB }) {
       source: spec.source || (spec.sources && spec.sources.length ? 'content' : 'strategist'), inactive: INACTIVE.includes(r.stage), trialFrom: r.trial_from || null,
       thesis: spec.thesis || null, describe: isLane(spec) ? spec.thesis || null : safeDescribe(spec), canReactivate: INACTIVE.includes(r.stage) && !!reactivateTo(spec) && !results.some((x) => x.id === r.id && x.version > r.version && !INACTIVE.includes(x.stage)),
       setups: [...new Set(rulesOf(spec).map((x) => x.setup).filter(Boolean))],
-      shadow: r.stage === 'shadow' ? shadowView(spec, totals.get(r.id + ':' + r.version), life, limits) : null,
+      shadow: r.stage === 'shadow' ? shadowView(spec, totals.get(r.id + ':' + r.version), life, limits, criticOf(r)) : null, critic: criticOf(r),
       next: nx.version > r.version ? { version: nx.version, stage: nx.stage } : null };
   });
   const by = new Map();
