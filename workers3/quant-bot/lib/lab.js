@@ -12,6 +12,7 @@
 import { clampSpec } from '../core/gate.js';
 import { checkStrategy, specHash } from '../core/strategy.js';
 import { LIMITS } from '../core/risk-book.js';
+import { feedRun } from './desk-feed.js';
 
 export const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const bad = (message, status = 400) => json({ ok: false, error: message }, status);
@@ -49,6 +50,8 @@ export async function postRun(env, b) {
     ON CONFLICT(id) DO UPDATE SET ended = excluded.ended, outcome = excluded.outcome, summary = excluded.summary, results = excluded.results, trials = excluded.trials, usage = excluded.usage, model = excluded.model`)
     .bind(b.id, b.session, b.day, b.model || null, Number(b.started) || Date.now(), b.ended || null, b.outcome, String(b.summary || '').slice(0, 4000), results,
       Number.isFinite(b.trials) ? b.trials : null, b.usage ? JSON.stringify(b.usage) : null).run();
+  // Batch 5 D3: the run reports to the Desk from this same request (Scout / Quant tasks, Gate deaths to the graveyard).
+  await feedRun(env, b).catch((e) => console.warn('desk feed (run):', e.message));
   return json({ ok: true, id: b.id });
 }
 

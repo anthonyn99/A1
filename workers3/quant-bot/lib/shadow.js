@@ -11,6 +11,7 @@
 //   POST /shadow/days  { id, version, days: [{ day, trades: [...], holding: [...], pnl, equity }], open: [...], asOf, live }
 //   GET  /shadow       every shadow record (shadow stage first, then the twins): summary, open positions, last 90 days
 import { json } from './lab.js';
+import { feedAgent } from './desk-feed.js';
 import { nyClock, nyMidnight } from '../core/clock.js';
 import { nyseHalfDays } from '../core/holidays.js';
 import { flattenMinute } from '../core/risk-book.js';
@@ -93,6 +94,7 @@ export async function postShadowDays(env, b, at = Date.now()) {
     'gross_win = excluded.gross_win, gross_loss = excluded.gross_loss, pnl = excluded.pnl, intraday_verified = excluded.intraday_verified WHERE excluded.at >= shadow_open.at')
     .bind(b.id, b.version, asOf, b.live ? 1 : 0, JSON.stringify(open), t.days, t.trades, t.wins, t.grossWin, t.grossLoss, t.pnl, verified));
   await env.DB.batch(stmts);
+  await feedAgent(env, { id: 'shadow', status: 'ok', msg: `Forward-testing; latest: ${b.id} with ${days.length} sessions on record and ${open.length} open` }, at).catch(() => {});   // D3
   return json({ ok: true, id: b.id, version: b.version, days: days.length, open: open.length });
 }
 

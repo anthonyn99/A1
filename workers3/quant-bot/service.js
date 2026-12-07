@@ -12,6 +12,7 @@ import { admit, review, closeOf } from './lib/lifecycle.js';
 import { briefTick } from './lib/brief.js';
 import { flushOutbox } from './lib/outbox.js';
 import { refreshWatchlist } from './lib/watchlist.js';
+import { feedEvents } from './lib/desk-feed.js';
 import { nyClock } from './core/clock.js';
 import { isTradingDay } from './core/holidays.js';
 
@@ -79,5 +80,7 @@ export default {
     }
     // N8: what happened this tick goes to quant-api as alerts (lib/outbox.js), in every mode (a kill while off too).
     try { const out = await flushOutbox(env, at); if (out.error) console.warn('Neo Cortex alerts:', out.error); } catch (e) { console.warn('Neo Cortex alerts:', e.message); }
+    // Batch 5 D3: what the tick did reaches the Desk (one read of new events; nothing written when nothing happened).
+    try { await feedEvents(env, at); } catch (e) { console.warn('Neo Cortex desk:', e.message); }
   },
 };

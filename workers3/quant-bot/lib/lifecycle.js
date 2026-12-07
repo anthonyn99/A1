@@ -27,6 +27,7 @@ import { logEvent, readSettings } from './state.js';
 import { lifeSettings } from './life-rules.js';
 import { following, readWatchlist } from './watchlist.js';
 import { followWatchlist } from '../core/strategy.js';
+import { feedAgent } from './desk-feed.js';
 export { LIFE_DEFAULTS, LIFE_RANGES, lifeSettings, patchLife } from './life-rules.js';
 
 export const LIVE = ['paper', 'active'];
@@ -403,6 +404,8 @@ export async function postReplay(env, body, at = Date.now()) {
     }
     out.push({ id: r.id, version: r.version, stage: row.stage });
   }
+  const sig = body.results.reduce((a, r) => a + r.signals, 0), hit = body.results.reduce((a, r) => a + r.matched, 0);
+  await feedAgent(env, { id: 'trader', status: 'ok', msg: `Decision check ${body.day}: live matched the backtest on ${hit} of ${sig} signals` }, at).catch(() => {});   // D3
   return json({ ok: true, day: body.day, results: out });
 }
 
