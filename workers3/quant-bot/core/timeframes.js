@@ -1,9 +1,11 @@
 // COPY of A1-Priv TradeHub/core/timeframes.js, made by A1-Priv tools/sync-core.mjs. Edit the original, then run it again.
 // TradeHub core: every timeframe (Batch 5 D6, docs/TradeHub/quant-desk.md). Pure.
 //
-// Ten timeframes. Five come straight from the data feeds (BASE: 1m, 5m, 15m, 1h, 1d, as before); the rest are BUILT
-// here from a base, the same way on the PC and in the bot, so a backtest and the bot never see differently cut bars:
-//   2m ← 1m;  30m, 2h, 4h ← 5m (anchored at the 09:30 open, so 4h = 09:30-13:30 and 13:30-16:00);  1w ← 1d (Monday weeks).
+// Ten timeframes. Six come straight from the data feeds (1m, 5m, 15m, 30m, 1h, 1d); the rest are BUILT here from a base,
+// the same way on the PC and in the bot, so a backtest and the bot never see differently cut bars:
+//   2m ← 1m;  2h, 4h ← 30m (anchored at the 09:30 open, so 4h = 09:30-13:30 and 13:30-16:00);  1w ← 1d (Monday weeks).
+// (2h and 4h come from 30m, not 5m: a sixth of the bars to fetch, parse and bucket, inside the bot's 10 ms of CPU, and
+// the PC keeps two years of 30m where it keeps 60 days of 5m.)
 // Intraday buckets restart each New York day and never span two days; extended-hours bars bucket on the same grid.
 //
 // A higher timeframe read from a lower one (`tf` on a rule reference) sees only its last CLOSED bar (alignClosed): an
@@ -15,7 +17,7 @@ import { mondayOf, toWeekly } from './weekly.js';
 export const TF_MIN = Object.freeze({ '1m': 1, '2m': 2, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240, '1d': 1440, '1w': 10080 });
 export const ALL_TFS = Object.freeze(Object.keys(TF_MIN));
 /** Where each timeframe's bars come from: itself (a feed) or the base it is built from. */
-export const BASE_OF = Object.freeze({ '1m': '1m', '2m': '1m', '5m': '5m', '15m': '15m', '30m': '5m', '1h': '1h', '2h': '5m', '4h': '5m', '1d': '1d', '1w': '1d' });
+export const BASE_OF = Object.freeze({ '1m': '1m', '2m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '2h': '30m', '4h': '30m', '1d': '1d', '1w': '1d' });
 /** Is `tf` an intraday timeframe (1m to 4h)? */
 export const isIntraday = (tf) => TF_MIN[tf] != null && TF_MIN[tf] < 1440;
 export const TF_WORDS = Object.freeze({ '1m': '1-minute bars', '2m': '2-minute bars', '5m': '5-minute bars', '15m': '15-minute bars', '30m': '30-minute bars',
@@ -23,11 +25,11 @@ export const TF_WORDS = Object.freeze({ '1m': '1-minute bars', '2m': '2-minute b
 /** Is `hi` a strictly higher timeframe than `lo`? */
 export const higherTf = (hi, lo) => TF_MIN[hi] != null && TF_MIN[lo] != null && TF_MIN[hi] > TF_MIN[lo];
 
-/** Base bars (oldest first) → bars of `tf`. A built bar: first open, highest high, lowest low, last close, summed volume,
- *  stamped at its bucket's start. Unchanged when `tf` is its own base. */
+/** Finer bars (oldest first) → bars of `tf`: intraday buckets on the 09:30 grid, Monday weeks for 1w (daily bars are
+ *  returned as they are). A built bar: first open, highest high, lowest low, last close, summed volume, stamped at its
+ *  bucket's start. */
 export function aggregate(bars, tf) {
-  const base = BASE_OF[tf];
-  if (!base || base === tf || !bars || !bars.length) return bars || [];
+  if (!TF_MIN[tf] || !bars || !bars.length || tf === '1d') return bars || [];
   if (tf === '1w') return toWeekly(bars);
   const w = TF_MIN[tf], out = [];
   let key = null, cur = null;

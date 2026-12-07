@@ -4,8 +4,9 @@ import { BASE_OF, aggregate } from '../core/timeframes.js';
 import { mondayOf } from '../core/weekly.js';
 
 const MIN = 60000, DAY = 1440 * MIN;
-// Batch 5 D6: every timeframe. 1m, 5m, 15m, 1h and 1d come from Alpaca; 2m, 30m, 2h and 4h are BUILT from 1m or 5m bars
-// and 1w from the daily ones, with core/timeframes.js aggregate (anchored at 09:30), as the backtest builds them.
+// Batch 5 D6: every timeframe. 1m, 5m, 15m, 30m, 1h and 1d come from Alpaca; 2m is BUILT from 1m, 2h and 4h from 30m
+// (95 days of 30m bars is one page; of 5m it would be six and blow the 10 ms CPU), 1w from the daily ones, all with
+// core/timeframes.js aggregate (anchored at 09:30), as the backtest builds them.
 export const KEEP = { '1m': 120, '2m': 120, '5m': 120, '15m': 120, '30m': 120, '1h': 120, '2h': 120, '4h': 120, '1d': 300, '1w': 60 };
 export const BAR_MINUTES = { '1m': 1, '2m': 2, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240 };
 const START = 9 * 60 + 30;
@@ -117,7 +118,7 @@ function weekly(daily, session) {
   return out;
 }
 
-/** A built intraday timeframe (2m, 30m, 2h, 4h): its own cache holds CLOSED buckets only; each read fetches the base
+/** A built intraday timeframe (2m, 2h, 4h): its own cache holds CLOSED buckets only; each read fetches the base
  *  bars from the end of the newest closed bucket (the forming one is rebuilt whole), at most once per base bar. */
 async function loadBuilt(broker, group, tf, now, session, cache) {
   const base = BASE_OF[tf], w = BAR_MINUTES[tf] * MIN, key = cacheKey('bars/' + tf + '/' + encodeURIComponent(group.join(',')));
