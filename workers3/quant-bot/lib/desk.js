@@ -108,8 +108,7 @@ export async function postBatch(env, b, now = Date.now()) {
   if (why) return bad(why);
   const st = batchStatements(env.DB, b, now);
   if (!st.length) return json({ ok: true, wrote: 0 });
-  if ((b.tasks || []).length) st.push(db.prepare('DELETE FROM desk_tasks WHERE created < ?').bind(now - KEEP_TASK_MS));
-  await db.batch(st);
+  await env.DB.batch(st);
   held = null;
   return json({ ok: true, wrote: st.length });
 }

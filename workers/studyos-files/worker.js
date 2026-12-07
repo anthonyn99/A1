@@ -155,7 +155,7 @@ function cors() {
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-File-Name',
+    'Access-Control-Allow-Headers': 'Content-Type, X-File-Name, X-Firebase-AppCheck',
     'Access-Control-Max-Age': '86400',
   };
 }
@@ -187,6 +187,18 @@ export default {
     }
 
     if (!env.FILES) return json({ ok: false, error: 'KV namespace FILES not bound' }, 500);
+
+    // Listing every file and deleting are what a stranger would use to copy or
+    // wipe StudyOS, so they need the App Check token StudyOS's page mints
+    // (security pass 2026-12-07). Reading or writing ONE file by its key stays
+    // open: the PC's reels harvester has no App Check, and a key is known only
+    // to whoever saved it. The reel_ listing holds public Instagram thumbnails.
+    const needsAppCheck = path === '/usage' || req.method === 'DELETE' ||
+      (path === '/keys' && url.searchParams.get('prefix') !== 'reel_');
+    if (needsAppCheck) {
+      const deny = await requireAppCheck(req, cors());
+      if (deny) return deny;
+    }
 
     // ── Storage usage (drives the client's capacity indicator) ─────────────
     // Sizes come from the metadata written on every put, so this never has to
