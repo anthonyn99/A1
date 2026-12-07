@@ -36,7 +36,7 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   const all = [...work, ...exits];
   if (!all.length) return [];
   const tf = new Set(all.map(({ spec }) => spec.timeframe));
-  if (all.some(({ spec }) => usesDaySetup(spec))) tf.add('1d');
+  if (all.some(({ spec }) => usesDaySetup(spec) || spec.timeframe === '1w')) tf.add('1d');   // a weekly strategy's liquidity reads daily bars
   for (const { spec } of all) for (const x of timeframesOf(spec)) tf.add(x);   // D6: the higher timeframes the rules read
   const groups = await Promise.all([...tf].map(async (frame) => {
     const bars = await loadBars(broker, [...symbols, 'SPY'], frame, now, session, cache);
