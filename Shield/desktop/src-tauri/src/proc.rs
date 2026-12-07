@@ -1006,10 +1006,31 @@ mod tests {
 /// a document as at an .exe. `Command::new(path).spawn()` only covers the last
 /// of those — CreateProcess cannot run a shortcut or a document directly. `cmd
 /// /C start` invokes the shell's own "open" verb, which resolves all three.
+/// True only for a plain path on a local drive, like `C:\Apps\x.exe`.
+///
+/// Paths reach the agent from synced documents (TaskHub's links, launch
+/// manifests), and a network path such as `\\host\share\evil.exe` or
+/// `\\host@SSL\dav\x.exe` passes `exists()` whenever the share answers, which
+/// would let whoever wrote the document run their own program here (security
+/// pass 2026-12-07). Device paths (`\\?\`, `\\.\`) and anything carrying a
+/// control or cmd special character are refused for the same reason.
+pub(crate) fn is_local_path(path: &str) -> bool {
+    let p = path.trim();
+    let b = p.as_bytes();
+    b.len() >= 3
+        && b[0].is_ascii_alphabetic()
+        && b[1] == b':'
+        && (b[2] == b'\\' || b[2] == b'/')
+        && !p.chars().any(|c| c.is_control() || matches!(c, '&' | '|' | '<' | '>' | '^' | '%' | '"'))
+}
+
 pub fn open_path(path: &str) -> Result<(), String> {
     use std::process::Command;
     if path.trim().is_empty() {
         return Err("empty path".into());
+    }
+    if !is_local_path(path) {
+        return Err("not a local path".into());
     }
     if !std::path::Path::new(path).exists() {
         return Err("notfound".into());
@@ -1347,6 +1368,12 @@ pub fn launch(items: &[(String, Vec<LaunchItem>)]) -> Vec<LaunchResult> {
                 continue;
             }
             seen.push(l.path.clone());
+            // Same rule as open_path: a manifest is synced data, so only a
+            // program on a local drive is ever started from it.
+            if !is_local_path(&l.path) {
+                last_err = "not a local path".into();
+                continue;
+            }
             if !std::path::Path::new(&l.path).exists() {
                 last_err = "executable no longer exists".into();
                 continue;
