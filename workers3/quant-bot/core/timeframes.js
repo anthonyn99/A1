@@ -11,7 +11,8 @@
 // A higher timeframe read from a lower one (`tf` on a rule reference) sees only its last CLOSED bar (alignClosed): an
 // intraday bar counts once its end is at or before the end of the bar being evaluated; a daily bar only from the next
 // trade date (the 20:00 roll), a weekly bar only from the next week, so nothing peeks.
-import { nyClock, OPEN, tradeDate, barDayOf } from './clock.js';
+import { nyClock, OPEN, CLOSE, HALF_CLOSE, tradeDate, barDayOf } from './clock.js';
+import { nyseHalfDays } from './holidays.js';
 import { mondayOf, toWeekly } from './weekly.js';
 
 export const TF_MIN = Object.freeze({ '1m': 1, '2m': 2, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240, '1d': 1440, '1w': 10080 });
@@ -43,6 +44,18 @@ export function aggregate(bars, tf) {
   }
   if (cur) out.push(cur);
   return out;
+}
+
+/** Regular-session bars only (09:30 to the close, 13:00 on a half day): what a built timeframe is cut from on the PC, as
+ *  the bot (Alpaca IEX, regular hours) cuts it, so the two never see different 2h or 4h bars. */
+const halfDays = new Map();
+export function regularOnly(bars) {
+  return (bars || []).filter((b) => {
+    const { date, minutes } = nyClock(b.t), y = Number(date.slice(0, 4));
+    if (minutes < OPEN) return false;
+    if (!halfDays.has(y)) halfDays.set(y, nyseHalfDays(y));
+    return minutes < (halfDays.get(y).has(date) ? HALF_CLOSE : CLOSE);
+  });
 }
 
 /** For each bar time in `t` (timeframe `tf`) → the index in `hiT` (timeframe `hiTf`) of the last CLOSED higher bar, or
