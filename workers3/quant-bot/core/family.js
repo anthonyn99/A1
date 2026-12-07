@@ -24,7 +24,7 @@ export const FAMILIES = ['trend', 'mean-revert', 'breakout', 'scalp', 'leader', 
 export function familyOf(spec) {
   const s = spec || {}, j = JSON.stringify([s.entry, s.exit]).toLowerCase();
   if (s.style === 'scalp') return 'scalp';
-  if (s.leader || /"lead\./.test(j)) return 'leader';
+  if (s.leader || /"src":"lead"|"lag\.ret"/.test(j)) return 'leader';   // D6: core/leader.js
   if (/"tf\(/.test(j) || /"tf":"/.test(j)) return 'multi-tf';
   if (s.earningsBlackout === false || /earnings|gap|catalyst|event/.test(j) || s.entryAt === 'close') return 'event';
   if (/breakout|orb|opening-range|donchian|"high"|range/.test(j)) return 'breakout';

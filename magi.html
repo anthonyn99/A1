@@ -24667,7 +24667,7 @@ function cloudInit() {
   CLOUD.ready = (async () => {
     try {
       const V = "https://www.gstatic.com/firebasejs/12.12.0";
-      const [{ initializeApp, getApps }, { getAuth, signInAnonymously, onAuthStateChanged },
+      const [{ initializeApp, getApps }, { getAuth, onAuthStateChanged },
              { initializeAppCheck, ReCaptchaV3Provider }, fs] = await Promise.all([
         import(`${V}/firebase-app.js`),
         import(`${V}/firebase-auth.js`),
