@@ -1648,7 +1648,7 @@ RULES:
 4. When candidateTickers is non-empty, primaryTicker MUST be one of them unless the story has truly zero connection to any. Only use "NONE" for genuine off-watchlist noise.
 5. Analyst upgrades/downgrades, price target changes, earnings previews, product news — ALL keep their ticker even if minor.
 6. Be INCLUSIVE — minor relevant article (impactScore 10-20) is better than dropping it.
-7. SCORE BY REAL MARKET IMPACT, not by whether the company is named. A sector-wide supply/pricing/policy shift that is actively moving the stock is major-to-critical (impactScore 70-95), even if our company is not in the headline. Do not under-score industry news just because it is indirect.
+7. Confirmed termination of consequential merger or acquisition talks is at least important (60). Losing a reported deal premium is bearish for the target. Judge the other party separately and use the reported facts and price reaction. SCORE BY REAL MARKET IMPACT, not by whether the company is named. A sector-wide supply/pricing/policy shift that is actively moving the stock is major-to-critical (impactScore 70-95), even if our company is not in the headline. Do not under-score industry news just because it is indirect.
 8. primaryTicker is the story's SUBJECT — the company whose own board, CEO, earnings, guidance, deal, product, lawsuit or rating it is. A rival that merely benefits is an additionalTicker, never the primary. "Nvidia's board explores replacing Jensen Huang; traders rotate into AMD" → primaryTicker NVDA, additionalTickers [AMD].
 ${SENTIMENT_RULES}${FACT_RULES}
 SUMMARY FORMAT — 2-3 concise sentences, trader-focused:
@@ -3641,6 +3641,12 @@ function selectTopEvents(events, max, perTickerCap){
   return out;
 }
 
+function batchEvents(events){
+  const batches = [];
+  for (let i=0; i<events.length; i+=BATCH_SIZE) batches.push(events.slice(i, i+BATCH_SIZE));
+  return batches;
+}
+
 async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArticles){
   wl = wl || WATCHLIST; sectors = sectors || SECTORS;
   const wlSet = new Set(wl);
@@ -3652,146 +3658,72 @@ async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArti
   // Rank by importance with per-ticker coverage; cap to control AI cost + time.
   events = selectTopEvents(events, MAX_EVENTS, PER_TICKER_CAP);
 
-  // Split into batches.
-  const batches = [];
-  for (let i=0; i<events.length; i+=BATCH_SIZE) batches.push(events.slice(i, i+BATCH_SIZE));
-
-  // ── DISTRIBUTE: spread batches across ALL available models (round-robin) ──
-  // The old design locked ONE model and threw every batch at it — fatal on
-  // free-tier per-minute (RPM) limits, where 9 rapid calls to a single model
-  // 429 after the first one or two. Instead we fan batches out across every
-  // non-blocked model in the chain, so each model only sees ~1-2 calls and stays
-  // under its RPM. Effective throughput = sum of all models' RPM.
+  // Selection guarantees ticker coverage. Sort those picks so the highest
+  // impact events get the first slots in both AI passes.
+  const priority = new Map(events.map(e => [e.id, scoreImportance(e)]));
+  events.sort((a,b) => priority.get(b.id) - priority.get(a.id) || b.ts - a.ts);
+  const batches = batchEvents(events);
   const outputs = new Array(batches.length).fill(null);
-  const blockKeyFor = (entry) => entry.provider === 'nim'
-    ? 'quota_block:nim:' + entry.model.replace('/','_')
-    : 'quota_block:' + entry.model;
-
-  // Figure out which models are currently usable (not KV-blocked, key present).
-  // Slow models (e.g. 70B at ~107s/batch) are excluded from the primary pool and
-  // only used in the salvage fallback below.
   const avail = [];
-  for (const entry of AI_CHAIN){
-    if (entry.slow) continue;
-    if (entry.provider === 'nim' && !env.NVIDIA_API_KEY) continue;
-    try { if (await env.NEWSHUB_CACHE.get(blockKeyFor(entry))) continue; } catch(e){}
-    avail.push(entry);
+  if (env.GEMINI_KEY && batches.length){
+    for (const entry of AI_CHAIN){
+      if (entry.provider !== 'gemini') continue;
+      try { if (await env.NEWSHUB_CACHE.get('quota_block:' + entry.model)) continue; } catch(e){}
+      avail.push(entry);
+    }
   }
 
-  if (batches.length && avail.length){
-    // Start the AI-phase clock — retries/salvage stop launching past this.
-    _aiDeadline = Date.now() + AI_PHASE_BUDGET_MS;
-    _aiSubrequests = 0; // reset the hard subrequest counter for this build's AI phase
-    _aiUseReserve = false;  // the omission pass opens the reserve; start closed
-    _aiSubBudget = aiSubBudgetFor(wl);
-    // ── First pass: send EVERY batch to the STRONGEST available model. ──
-    // The old design round-robined batches across the WHOLE chain
-    // (avail[i % avail.length]), so 4 of every 5 batches landed on weak fallback
-    // models (flash-lite / 2.0-flash / 1.5-flash / 8B-NIM) that truncate or
-    // mis-id the 8-event JSON → only the one batch that hit the strong primary
-    // came back complete, leaving ~8/40 events analyzed and the rest stuck as RAW.
-    // The strong primary returns all 8 verdicts per batch reliably (~7s each), and
-    // a handful of parallel calls stay under its RPM, so first-pass coverage jumps
-    // to ~full. Weak models are now reserved for the salvage passes below, applied
-    // only to batches the primary actually dropped.
-    const primary = avail[0];
-    const jobs = batches.map((b, i) => ({ b, i }));
-    const ran = await mapLimit(
-      jobs, AI_CONCURRENCY,
-      j => callModel(primary, j.b, env, ctx, wl, sectors).catch(() => null)
-    );
-    ran.forEach((out, k) => { if (out){ outputs[jobs[k].i] = out; } });
+  const budget = aiSubBudgetFor(wl);
+  const deadline = Date.now() + AI_PHASE_BUDGET_MS;
+  const attempts = {};
+  let used = 0;
+  async function ask(entry, batch){
+    const ms = Math.min(AI_CALL_TIMEOUT, deadline - Date.now());
+    if (ms <= 0 || used >= budget) return null;
+    used++;
+    const stats = attempts[entry.model] ??= { calls: 0, verdicts: 0 };
+    stats.calls++;
+    const out = await callModel(entry, batch, env, ctx, wl, sectors, AbortSignal.timeout(ms));
+    stats.verdicts += new Set((out || []).map(o => o.id)).size;
+    return out;
+  }
 
-    // ── Salvage pass: retry any dropped batches on the FALLBACK models.
-    // Cycle through the rest of the chain (avail[round], avail[round+1]…) so a
-    // batch the primary dropped (503/RPM blip) still gets a different model.
-    // Stops early if we're out of build budget (a 503 storm shouldn't run us past
-    // the Worker limit — better to cache a partial-analyzed result than be killed).
-    let dropped = batches.map((b, i) => ({ b, i })).filter(x => !outputs[x.i]);
-    for (let round = 1; round <= 2 && dropped.length && avail.length > 1 && aiBudgetLeft(); round++){
-      const retried = await mapLimit(
-        dropped, AI_CONCURRENCY,
-        x => callModel(avail[(x.i + round) % avail.length], x.b, env, ctx, wl, sectors).catch(() => null)
-      );
-      retried.forEach((out, k) => { if (out){ outputs[dropped[k].i] = out; } });
-      dropped = batches.map((b, i) => ({ b, i })).filter(x => !outputs[x.i]);
-    }
+  if (avail.length){
+    // Spread the first wave across the fast models. Each batch makes one call.
+    const fast = avail.filter(e => e.model !== 'gemini-3.5-flash');
+    const first = fast.length ? fast : avail;
+    const assigned = batches.map((_, i) => first[i % first.length]);
+    const initial = await mapLimit(batches, AI_CONCURRENCY, (b, i) => ask(assigned[i], b));
+    initial.forEach((out, i) => { outputs[i] = out; });
 
-    // ── Omission-retry pass ──────────────────────────────────────────────────
-    // Models routinely return a verdict for only SOME events in a batch and
-    // silently omit the rest, leaving real news stuck as RAW even though the batch
-    // "succeeded". Collect every event that has no verdict yet, re-batch them, and
-    // re-run on a DIFFERENT model. We skip events already resolved (enriched OR
-    // returned as NONE) so we don't burn the budget re-asking noise.
-    //
-    // This is the single highest-value pass in the phase — omission, not failure,
-    // is what actually produces RAW cards on a healthy day — so it gets its own
-    // reserved slice of the subrequest budget (see AI_OMISSION_RESERVE). Before
-    // that reserve existed the first pass's RPM retries could spend the whole
-    // ceiling and this block was skipped outright.
-    _aiUseReserve = true;
-    let omitMissing = 0, omitRecovered = 0, omitRounds = 0, omitSkip = null;
-    for (let round = 0; round < 2; round++){
-      if (!aiBudgetLeft()){ omitSkip = omitSkip || 'deadline'; break; }
-      if (!aiCallBudgetLeft()){ omitSkip = omitSkip || 'subrequests'; break; }
-      const haveVerdict = new Set();
-      for (const bi of Object.keys(outputs)){
-        const out = outputs[bi]; if (!out) continue;
-        for (const o of out) haveVerdict.add(o.id); // NONE verdicts count → not re-asked
-      }
-      const missing = events.filter(ev => !haveVerdict.has(ev.id));
-      if (round === 0) omitMissing = missing.length;
-      if (!missing.length) break;
-      omitRounds++;
-      const retryBatches = [];
-      for (let i=0;i<missing.length;i+=BATCH_SIZE) retryBatches.push(missing.slice(i,i+BATCH_SIZE));
-      // A different model each round: the one that just dropped these events is
-      // the least likely to return them on a re-ask.
-      const model = avail[(2 + round) % avail.length];
-      const retried = await mapLimit(retryBatches, AI_CONCURRENCY,
-        b => callModel(model, b, env, ctx, wl, sectors).catch(()=>null));
-      let gained = 0;
-      retryBatches.forEach((b, k) => {
-        const idx = batches.length;
-        batches.push(b);
-        if (retried[k] && retried[k].length){ outputs[idx] = retried[k]; gained += retried[k].length; }
-      });
-      omitRecovered += gained;
-      if (!gained) break; // model isn't returning these — a third ask won't either
-    }
-    _aiUseReserve = false;
+    // Rebatch only missing IDs. Prefer a different model that has delivered
+    // verdicts in this build and give the highest-impact omissions first dibs.
+    const recovery = [...avail].sort((a,b) => Number(!!attempts[b.model]?.verdicts) - Number(!!attempts[a.model]?.verdicts));
+    const byModel = new Map();
+    batches.forEach((b, i) => {
+      const answered = new Set((outputs[i] || []).map(o => o.id));
+      const missing = b.filter(e => !answered.has(e.id));
+      if (!missing.length) return;
+      const model = recovery.find(entry => entry !== assigned[i]) || assigned[i];
+      if (!byModel.has(model)) byModel.set(model, []);
+      byModel.get(model).push(...missing);
+    });
+    const jobs = [...byModel].flatMap(([model, missing]) => batchEvents(missing).map(batch => ({ model, batch })));
+    jobs.sort((a,b) => priority.get(b.batch[0].id) - priority.get(a.batch[0].id));
+    const retried = await mapLimit(jobs, AI_CONCURRENCY, j => ask(j.model, j.batch));
+    jobs.forEach((j, i) => { batches.push(j.batch); outputs.push(retried[i]); });
 
-    _aiDeadline = 0; // reset
-    const aiSubUsed = _aiSubrequests;
-    _aiSubrequests = 0; // reset
-    // Breadcrumb: how the AI phase actually went (visible via /_stage-debug).
-    const succeeded = Object.keys(outputs).length;
-    // Capture a real sample of what the AI returned + the event ids we expected,
-    // so an id-mismatch (AI echoes wrong ids → merge finds nothing → all raw) is
-    // visible.
-    let dbgSample = null, dbgExpectedIds = null, dbgReturnedIds = null;
-    try {
-      const firstKey = Object.keys(outputs)[0];
-      if (firstKey != null && outputs[firstKey]){
-        dbgSample = outputs[firstKey].slice(0,2);
-        dbgReturnedIds = outputs[firstKey].map(o=>o.id).slice(0,5);
-        dbgExpectedIds = (batches[firstKey]||[]).map(e=>e.id).slice(0,5);
-      }
-    } catch(e){}
+    const succeeded = outputs.filter(Boolean).length;
+    const sample = outputs.findIndex(Boolean);
     await env.NEWSHUB_CACHE.put('stage:aistats', JSON.stringify({
-      availModels: avail.map(a=>a.model||a.provider), batches: batches.length,
-      succeeded, failed: batches.length - succeeded, subrequestsUsed: aiSubUsed,
-      subrequestBudget: _aiSubBudget, omissionReserve: AI_OMISSION_RESERVE,
-      budgetMs: AI_PHASE_BUDGET_MS, concurrency: AI_CONCURRENCY, at: Date.now(),
-      // Why events ended up RAW. A healthy build shows failed:0 AND
-      // omittedAfterFirstPass ≈ omissionRecovered. omissionSkipped tells you the
-      // pass never ran — 'subrequests' means the first pass ate the whole budget
-      // (the 2026-08-21 failure), 'deadline' means the phase ran out of wall clock.
-      // None of these are API quota exhaustion; that shows up as failed > 0 plus a
-      // 'cooling-down' entry in /health modelStatus.
-      omittedAfterFirstPass: omitMissing, omissionRecovered: omitRecovered,
-      omissionRounds: omitRounds, omissionSkipped: omitSkip,
-      dbgSample, dbgExpectedIds, dbgReturnedIds,
+      availModels: avail.map(a => a.model), attempts, batches: batches.length,
+      succeeded, failed: batches.length - succeeded, subrequestsUsed: used,
+      subrequestBudget: budget, budgetMs: AI_PHASE_BUDGET_MS, at: Date.now(),
+      omittedAfterFirstPass: jobs.reduce((n, j) => n + j.batch.length, 0),
+      omissionRecovered: retried.reduce((n, out) => n + (out?.length || 0), 0),
+      dbgSample: outputs[sample]?.slice(0,2) || null,
+      dbgExpectedIds: batches[sample]?.map(e => e.id).slice(0,5) || null,
+      dbgReturnedIds: outputs[sample]?.map(o => o.id).slice(0,5) || null,
     }), { expirationTtl: DIAG_TTL }).catch(()=>{});
   }
 
@@ -3799,11 +3731,9 @@ async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArti
   const enriched = [];
   const modelsUsed = new Set();
   const aiRejectedIds = new Set();   // events the AI SAW and judged not relevant (NONE)
-  const aiProcessedBatch = new Set(); // batch indices the AI actually returned output for
   for (let bi=0; bi<batches.length; bi++){
     const out = outputs[bi];
     if (!out || !out.length) continue;
-    aiProcessedBatch.add(bi);
     if (out.__model) modelsUsed.add(out.__model);
     const map = new Map(out.map(o => [o.id, o]));
     for (const ev of batches[bi]){
@@ -4962,7 +4892,7 @@ async function bumpRateLimit(env){
 // ─── Cron: News pre-warm ──────────────────────────────────────────────────
 // Runs ALONE in its cron invocation (see scheduled()) so it owns the outbound
 // connection budget and all 50 subrequests. retry=true is the 06:10 rebuild of a
-// raw 06:00 build: always rich, quota blocks cleared, like a Force fresh.
+// raw 06:00 build: always rich and respects model cooldowns.
 async function cronPrewarmNews(env, ctx, retry){
   const richKey = 'cron:rich:' + new Date().toISOString().slice(0,13);
   const already = retry ? null : await env.NEWSHUB_CACHE.get(richKey).catch(()=>null);
@@ -4978,12 +4908,6 @@ async function cronPrewarmNews(env, ctx, retry){
     JSON.stringify({ at: Date.now(), rich: useLimited, wl: wl.length }),
     { expirationTtl: 7*86400 }).catch(()=>{}));
   try {
-    // Clear stale model cooldowns BEFORE building. Force-fresh has always done
-    // this (see /news), but the cron — the one build that runs cold at the top
-    // of the day — did not. A quota_block written by yesterday's 429 storm made
-    // the whole AI chain look unavailable, so every batch fell back to raw and
-    // the 6am build came out degraded with no AI summaries at all.
-    await clearQuotaBlocks(env);
     const body = await buildAndCache(env, ctx, useLimited, wl, sectors, cacheKey, lockKey);
     let events = 0, articles = null, degraded = null;
     try { const j = JSON.parse(body); events = (j.events||[]).length; articles = j.articleCount ?? null; degraded = !!j.degraded; } catch(e){}
@@ -6035,10 +5959,8 @@ export default {
     }
 
     // ── Check if a build is already in progress ────────────────────────────
-    // Force-fresh is an explicit user override: it steals any existing lock and
-    // rebuilds, so a stale/abandoned lock (crashed build) can't pin the feed on a
-    // degraded RAW doc for the full 180s lock TTL. Normal refresh still waits.
-    const buildLock = fresh ? null : await env.NEWSHUB_CACHE.get(lockKey).catch(()=>null);
+    // A fresh request also joins an in-flight build to avoid spending quota twice.
+    const buildLock = await env.NEWSHUB_CACHE.get(lockKey).catch(()=>null);
     if (buildLock){
       // Real news to show while the build runs → hand it over, flagged building.
       // An EMPTY cached doc is not worth showing: answer 202 instead, so the
@@ -6054,7 +5976,6 @@ export default {
     // ── Kick off async build ───────────────────────────────────────────────
     if (fresh){
       await bumpRateLimit(env);     // only force-fresh counts against the daily cap
-      await clearQuotaBlocks(env);  // wipe stale model cooldowns so a real retry can use the full AI chain (fixes "quota exhausted / RAW" that survives past the upstream daily reset)
     }
     // Lock auto-expires if a build crashes. Staged builds run several sequential
     // self-invocations, so they get a longer lease than a single inline build.
