@@ -985,31 +985,51 @@ function Get-Page($value) {
     $parsed = [Uri]$value
     if ($parsed.Scheme -eq 'https') { $parsed }
 }
+function Initialize-Keyboard {
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -Name BrowserWindow -Namespace MorningLaunch -MemberDefinition '
+        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();'
+}
 $page = [Uri][Console]::ReadLine()
 """
 
 _PS_BRAVE_FIND_TAB = _PS_BRAVE_ADDRESS + r"""
 $tabTitle = [Console]::ReadLine()
+$allowKeys = [Console]::ReadLine() -eq 'activate'
 $uncertain = $false
 foreach ($hwnd in ([Console]::ReadLine() -split ' ')) {
     try {
         $window = $AE::FromHandle([IntPtr][long]$hwnd)
         foreach ($tab in $window.FindAll($DESC, $tabType)) {
-            if ($tab.Current.Name -notmatch ('(?:^|\s)' + $tabTitle + '(?:$|\s+-)')) { continue }
-            $selection = $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
-            if (-not $selection.Current.IsSelected) { $selection.Select() }
+            if ($tab.Current.Name -notmatch ('\b' + $tabTitle + '\b')) { continue }
+            $selection = $null
+            try {
+                $selection = $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+                if (-not $selection.Current.IsSelected) { $selection.Select() }
+            } catch { }
+            if (-not $selection -or -not $selection.Current.IsSelected) {
+                if (-not $allowKeys) { "activate $hwnd"; exit }
+                Initialize-Keyboard
+                $tab.SetFocus()
+                if (-not $tab.Current.HasKeyboardFocus -or
+                    [MorningLaunch.BrowserWindow]::GetForegroundWindow() -ne [IntPtr][long]$hwnd) {
+                    $uncertain = $true
+                    continue
+                }
+                [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+            }
             $address = Get-Address $window
             if (-not $address) { $uncertain = $true; continue }
             $pattern = $address.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
             for ($i = 0; $i -lt 5; $i++) {
                 $current = Get-Page $pattern.Current.Value
-                if ($selection.Current.IsSelected -and $current -and
-                    $current.GetLeftPart([UriPartial]::Path) -ceq $page.GetLeftPart([UriPartial]::Path)) {
+                if ($current -and $current.GetLeftPart([UriPartial]::Path) -ceq $page.GetLeftPart([UriPartial]::Path)) {
                     $hwnd
                     exit
                 }
                 Start-Sleep -Milliseconds 60
             }
+            if (-not $selection -or -not $selection.Current.IsSelected) { $uncertain = $true }
         }
     } catch { $uncertain = $true }
 }
@@ -1027,10 +1047,12 @@ $current = Get-Page $value.Current.Value
 if (-not $current -or $current.GetLeftPart([UriPartial]::Path) -cne $page.GetLeftPart([UriPartial]::Path)) { exit }
 $destination = $current.GetLeftPart([UriPartial]::Query) + $fragment
 if ($current.AbsoluteUri -ceq $destination) { 'sent'; exit }
-Add-Type -AssemblyName System.Windows.Forms
+Initialize-Keyboard
+if ([MorningLaunch.BrowserWindow]::GetForegroundWindow() -ne $hwnd) { exit }
 $address.SetFocus()
 $value.SetValue($destination)
-if (-not $address.Current.HasKeyboardFocus -or $value.Current.Value -cne $destination) { exit }
+if (-not $address.Current.HasKeyboardFocus -or $value.Current.Value -cne $destination -or
+    [MorningLaunch.BrowserWindow]::GetForegroundWindow() -ne $hwnd) { exit }
 [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
 'sent'
 """
@@ -1045,13 +1067,25 @@ def _find_brave_tab(url: str, title: str) -> int | None:
     if primary in windows:
         windows.remove(primary)
         windows.insert(0, primary)
-    handles = " ".join(map(str, windows))
-    result = _ps_out(_PS_BRAVE_FIND_TAB, input_text=f"{url}\n{title}\n{handles}\n")
-    if result == "missing":
-        return None
-    if result.isdigit() and int(result) in windows:
-        return int(result)
-    raise RuntimeError("Brave tab lookup could not be verified")
+    while windows:
+        handles = " ".join(map(str, windows))
+        result = _ps_out(_PS_BRAVE_FIND_TAB, input_text=f"{url}\n{title}\nselect\n{handles}\n")
+        if result.startswith("activate "):
+            candidate = result.removeprefix("activate ")
+            if not candidate.isdigit() or int(candidate) not in windows or not _focus_window(int(candidate)):
+                raise RuntimeError(f"Could not activate a Brave window to look for {title}")
+            windows.remove(int(candidate))
+            result = _ps_out(_PS_BRAVE_FIND_TAB, input_text=f"{url}\n{title}\nactivate\n{candidate}\n")
+            if result == "missing":
+                continue
+            if result == candidate:
+                return int(candidate)
+        if result == "missing":
+            return None
+        if result.isdigit() and int(result) in windows:
+            return int(result)
+        raise RuntimeError(f"Brave could not verify the {title} tab")
+    return None
 
 
 def _reuse_brave_tab(url: str, title: str) -> int | None:
