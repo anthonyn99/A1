@@ -157,6 +157,10 @@ function cors() {
     'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, X-File-Name, X-Firebase-AppCheck',
     'Access-Control-Max-Age': '86400',
+    // A stored file is served back with the type its uploader chose, so an
+    // HTML or SVG upload must never run script here (security pass 2026-12-07).
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "script-src 'none'; object-src 'none'; base-uri 'none'",
   };
 }
 function json(obj, status = 200) {
