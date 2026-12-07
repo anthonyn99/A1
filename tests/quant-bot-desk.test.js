@@ -115,6 +115,10 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
   ok('a finished run: Scout ok with the first line, a run task, a Quant task per proposal', rb.agents[0].id === 'scout' && rb.agents[0].status === 'ok' && rb.agents[0].msg === 'Two ideas passed.'
     && rb.tasks.length === 3 && rb.tasks.filter((t) => t.agent === 'quant').length === 2);
   ok('a pass says so; a failure gives the first reason', /Passed the Gate: 212 trades, PF 1.31, into shadow/.test(rb.tasks[1].result) && rb.tasks[2].status === 'failed' && /profit factor 0.9/.test(rb.tasks[2].result));
+  const rc = F.runReport({ ...rec, results: [{ ...rec.results[0], critic: { pass: false, cause: 'costs: doubled costs wipe it out' } }, { ...rec.results[0], id: 'orb-c', critic: { pass: true, cause: null } }] });
+  const crit = rc.tasks.filter((t) => t.agent === 'critic');
+  ok('D4: each Gate pass gets a Critic task (flagged with its cause, or clean) and the Critic a line', crit.length === 2 && /^Flagged: costs: doubled costs/.test(crit[0].result) && /^Clean/.test(crit[1].result)
+    && crit[0].kind === 'critic' && rc.agents.some((a) => a.id === 'critic' && /2 Gate passes checked .*1 clean, 1 flagged/.test(a.msg)));
   ok('the Gate death goes to the graveyard by family hash, and the Librarian says so', rb.brain.length === 1 && rb.brain[0].hash === 'f0a1b2c3d' && rb.brain[0].family === 'mean-revert' && rb.agents.some((a) => a.id === 'librarian'));
   ok('a running run: Scout running, no Quant tasks yet', (rb = F.runReport({ ...rec, outcome: 'running', results: undefined })).agents[0].status === 'running' && rb.tasks.length === 1 && rb.tasks[0].status === 'running');
   ok('the library sweep belongs to Quant: one summary task, no graveyard', (rb = F.runReport({ ...rec, session: 'sweep' })).agents[0].id === 'quant' && rb.tasks.length === 1 && rb.tasks[0].source === 'library' && !rb.brain.length);
