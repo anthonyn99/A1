@@ -654,3 +654,33 @@ test('Batch 5 D8: promotion to paper follows the style (swing 20, day 30, scalp 
   assert.equal(v.progress, 0.5);
   assert.equal(v.style, 'day');
 });
+
+test('Batch 5 D8: every paper strategy carries a live-readiness score and checklist; paper R uses the stop the order opened with', async (t) => {
+  const { conn, request } = await fixture(t);
+  const { tradesOf } = await life;
+  addStrategy(conn, 'rd-1', { stage: 'paper' });
+  addStrategy(conn, 'sh-1', { stage: 'shadow' });
+  conn.prepare('INSERT INTO strategy_life (id, version, stage, since, trial_from, paper_days, trades, wins, gross_win, gross_loss, pnl, signals, matched, updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run('rd-1', 1, 'paper', 1, 0, 4, 3, 2, 30, 10, 20, 12, 12, 1);
+  addTrade(conn, 'rd-1', 1, 15); addTrade(conn, 'rd-1', 2, 15); addTrade(conn, 'rd-1', 3, -10);
+  // A trailed trade: opened with a $10 stop (stop0 90), the trail moved it to 99; R is +2 on the opening risk, not +20.
+  conn.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,stop0,target,bar_time,requested,status,why,spec) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .run('nc-tr', 'AMD', 'rd-1', 1, 'long', 'day', 1, 100, 99, 90, 130, 50, 50, 'closed', 'fixture', '{}');
+  conn.prepare('INSERT INTO bot_fills (id,client_id,ts,qty,price,side) VALUES (?,?,?,?,?,?)').run('f-o-tr', 'nc-tr', 50, 1, 100.02, 'buy');
+  conn.prepare('INSERT INTO bot_fills (id,client_id,ts,qty,price,side) VALUES (?,?,?,?,?,?)').run('f-c-tr', 'nc-tr', 51, 1, 120.02, 'sell');
+  const tr = (await tradesOf({ prepare: (s) => ({ bind: (...a) => ({ all: async () => ({ results: conn.prepare(s).all(...a) }) }) }) }, 'rd-1', 1)).find((x) => x.id === 'nc-tr');
+  assert.equal(Math.round(tr.r * 100) / 100, 2);
+  const res = await request('/lifecycle');
+  assert.equal(res.ok, true);
+  const rd = res.strategies.find((s) => s.id === 'rd-1'), sh = res.strategies.find((s) => s.id === 'sh-1');
+  assert.ok(rd.readiness && Array.isArray(rd.readiness.items), 'a paper strategy has readiness');
+  assert.equal(sh.readiness, null);
+  assert.equal(rd.readiness.ready, false);
+  const it = (k) => rd.readiness.items.find((x) => x.key === k);
+  assert.equal(it('trades').pass, false);                                   // 3 of the 30 a day strategy needs
+  assert.match(it('trades').need, /30 for a day strategy/);
+  assert.equal(it('missed').pass, true);                                    // 12 of 12 replayed signals caught
+  assert.equal(it('losses').pass, null);                                    // one loss: too few to judge
+  assert.equal(it('live').pass, null);
+  assert.ok(rd.readiness.score > 0 && rd.readiness.score < 60, String(rd.readiness.score));
+});
