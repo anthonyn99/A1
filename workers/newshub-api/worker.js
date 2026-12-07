@@ -3699,9 +3699,11 @@ async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArti
   }
 
   if (avail.length){
-    // Spread the first wave across the fast models. Each batch makes one call.
-    const fast = avail.filter(e => e.model !== 'gemini-3.5-flash');
-    const first = fast.length ? fast : avail;
+    // Use the higher-quota Lite models for the first wave. Keep 2.5 Flash
+    // available for the separate News Summary and for recovery when needed.
+    // Each batch makes one call, even if the model is overloaded.
+    const lite = avail.filter(e => e.model.endsWith('-flash-lite'));
+    const first = lite.length ? lite : avail.slice(0, 1);
     const assigned = batches.map((_, i) => first[i % first.length]);
     const initial = await mapLimit(batches, AI_CONCURRENCY, (b, i) => ask(assigned[i], b));
     initial.forEach((out, i) => { outputs[i] = out; });

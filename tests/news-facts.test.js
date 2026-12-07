@@ -111,6 +111,7 @@ async function testPipeline() {
     check('the recovered merger card is AI-analyzed, bearish and important',
       card?.aiAnalyzed && card.sentiment.label === 'bear' && card.impact.tier === 'important');
     check('the 35-ticker build stays within its existing 12-call budget', calls.length <= 12, calls.length);
+    check('the healthy Lite fallback leaves the Summary model quota alone', !calls.some(c => c.model === 'gemini-2.5-flash'));
     check('a daily-limited model is skipped on the next build', await env.NEWSHUB_CACHE.get('quota_block:gemini-3.1-flash-lite') === '1');
     calls.length = 0;
     await W.runPipeline(env, {}, true, watched, {}, articles);
