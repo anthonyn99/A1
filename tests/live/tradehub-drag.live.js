@@ -189,7 +189,7 @@ async function gripChecks(c, name, boxJs, key, reopen) {
   ok('mouse drag moves Journal after Playbook', JSON.stringify(t1) === JSON.stringify(want), JSON.stringify(t1));
   ok('order saved (tb_nav_order_v1)', JSON.stringify(await savedNav(c)) === JSON.stringify(want), JSON.stringify(await savedNav(c)));
   ok('the drop did not navigate', (await evalJs(c, `var e=${tab(DESK, 'portfolio')}; return e.classList.contains('active') && getComputedStyle(e).color==='rgb(192, 174, 234)';`)));
-  ok('phone tabs (the drawer) follow the new order', JSON.stringify(await tabs(c, MOB)) === JSON.stringify(want));
+  ok('phone tabs (the More sheet) follow the new order', JSON.stringify(await tabs(c, MOB)) === JSON.stringify(want));
   const n = await rect(c, tab(DESK, 'news'));
   await click(c, n.x, n.y);
   ok('a plain click navigates', (await evalJs(c, `var e=${tab(DESK, 'news')}; return e.classList.contains('active') && getComputedStyle(e).color==='rgb(192, 174, 234)';`)));
@@ -208,9 +208,10 @@ async function gripChecks(c, name, boxJs, key, reopen) {
   const m0 = await tabs(c, MOB);
   const ma = await rect(c, tab(MOB, 'journal')), mb = await rect(c, tab(MOB, 'catalysts'));
   await touchDrag(c, ma.x, ma.y, 0, mb.bottom - ma.y - 4, 0);
-  ok('a quick swipe does not reorder (it scrolls the drawer)', JSON.stringify(await tabs(c, MOB)) === JSON.stringify(m0), JSON.stringify(await tabs(c, MOB)));
+  ok('a quick swipe does not reorder (it scrolls the More sheet)', JSON.stringify(await tabs(c, MOB)) === JSON.stringify(m0), JSON.stringify(await tabs(c, MOB)));
   const ma2 = await rect(c, tab(MOB, 'journal')), mb2 = await rect(c, tab(MOB, 'catalysts'));
-  await touchDrag(c, ma2.x, ma2.y, 0, mb2.bottom - ma2.y - 4, 420);
+  // Batch 6 M3: the phone's tabs are tiles in the More sheet (A1Drag's grid axis): drop Journal past Catalysts' middle.
+  await touchDrag(c, ma2.x, ma2.y, mb2.right - 6 - ma2.x, mb2.y - ma2.y, 420);
   const m1 = await tabs(c, MOB);
   const mwant = m0.filter((x) => x !== 'journal'); mwant.splice(mwant.indexOf('catalysts') + 1, 0, 'journal');
   ok('a held finger drags Journal after Catalysts', JSON.stringify(m1) === JSON.stringify(mwant), JSON.stringify(m1));
