@@ -87,7 +87,75 @@ export function candidate(row, sym, data, { now, session }) {
   const sgn = spec.side === 'short' ? -1 : 1, banded = r2(plan.price * (1 + sgn * (isIntraday(tf) ? 0 : DAILY_BAND)));
   const price = target != null && sgn * (target - banded) < 0.01 ? r2(plan.price) : banded;
   const why = explain(context, spec, bar, session) + ', stop $' + stop.toFixed(2) +
-    (target == null ? '' : ', target $' + target.toFixed(2)) + '.';
+    (target == null ? '' : ', target 
+  return { symbol: sym, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style: styleOf(spec),
+    price, stop, target, why, thesis: spec.thesis || null, barTime: bar.t, window: spec.window, flattenBy: spec.flattenBy,
+    maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction), ...(row.sizeX < 1 ? { sizeX: row.sizeX } : {}),
+    // Skills Q7: the stock's liquidity from its daily bars, so risk-book refuses a stop inside the estimated spread.
+    liquidity: liquidityOf(daily) };
+}
+
+/** The % of the book this trade risks (N5): a conviction sizing reads the strategy's measured conviction inside the
+ *  spec's own band; risk-book.size then keeps it inside Tony's band and every cap. */
+export function riskPctOf(spec, conviction) {
+  const sizing = spec.sizing || {};
+  if (sizing.kind !== 'conviction' && sizing.kind !== 'fixedRisk') return null;
+  const value = riskValueOf({ ...sizing, conviction: Number.isFinite(conviction) ? conviction : 0 });
+  return Number.isFinite(value) ? value : null;
+}
+
+export function checkCandidate(p, exposure, limits = LIMITS, { session, earningsSoon = false } = {}) {
+  const count = exposure.positions.filter((pos) => pos.strategy === p.strategy).length;
+  if (count >= p.maxPositions) return { ok: false, why: 'Strategy position cap of ' + p.maxPositions };
+  const riskPctOverride = Number.isFinite(p.riskPct) ? p.riskPct : null;
+  // D8b: after a losing streak the review set a size factor under 1 (core/size-learn.js): fewer shares, never under one.
+  const sized = size({ ...p, riskPctOverride }, exposure, limits), qty = scaleShares(sized.shares, p.sizeX);
+  const result = checkEntry({ ...p, sym: p.symbol, qty }, exposure, limits, {
+    nyMinutes: session.minutes, half: session.half, window: p.window, flattenBy: p.flattenBy, earningsSoon, liquidity: p.liquidity || null,
+  });
+  // 2026-12-01: AMZN was journaled "not a whole number of shares" when the stop was wider than the risk allows.
+  if (!result.ok && qty < 1 && sized.capped.length) return { ok: false, qty, why: underOneShare(p, sized, riskPctOverride, limits) };
+  return { ...result, qty };
+}
+
+function underOneShare(p, sized, riskPctOverride, limits) {
+  const why = sized.capped[0];
+  if (why !== 'under one share at this risk') return why === 'no valid stop' ? why : 'under one share: ' + why;
+  const pct = riskPctOverride != null ? Math.min(Math.max(riskPctOverride, limits.riskMinPct), limits.riskMaxPct) : riskPct(p.conviction, limits);
+  return `under one share: the stop is $${Math.abs(p.price - p.stop).toFixed(2)} away and ${+pct.toFixed(2)}% of the $${limits.book} book risks $${(limits.book * pct / 100).toFixed(2)}`;
+}
+
+/** D5: where a held position's stop should be now → { stop, why } or null. The trail is replayed over the bars since the
+ *  entry bar exactly as the backtest moves it (core/trail.js), from the stop the order opened with (stop0); a move under
+ *  max(a cent, 0.1 ATR) is not worth a broker replace. position = { side, entry, stop, stop0, opened }. */
+export function trailFor(position, spec, bars, { now, session } = {}) {
+  const trail = spec && spec.exit && spec.exit.trail;
+  if (!Array.isArray(trail) || !trail.length || !(position.entry > 0) || !(position.stop > 0)) return null;
+  const raw = bars || [], last = raw.at(-1);
+  if (!isFresh(last, spec.timeframe, now, session)) return null;
+  let i0 = -1;
+  for (let i = 0; i < raw.length; i++) if (raw[i].t <= position.opened) i0 = i;
+  if (i0 < 0) return null;
+  const A = atr(raw, 14), ch = trail.find((t) => t.kind === 'chandelier'), x = ch ? extremes(raw, ch.length || 22) : null;
+  const r = replayTrail(raw.slice(i0), { side: position.side, entry: position.entry, stop: position.stop0 > 0 ? position.stop0 : position.stop }, trail,
+    { atrs: A.slice(i0), hiN: x ? x.hi.slice(i0) : [], loN: x ? x.lo.slice(i0) : [] });
+  if (r.stopped != null || !r.why) return null;   // already through its stop (the broker's stop handles it), or nothing to move
+  const long = position.side !== 'short', better = long ? r.stop - position.stop : position.stop - r.stop;
+  return better >= minMove(A.at(-1)) - 1e-9 ? { stop: r.stop, why: r.why } : null;
+}
+
+export function exitReason(position, spec, bars, { now, session, daily, bench, volume, htf = null, lead = null } = {}) {
+  if (flattenDue(position, session.minutes, { half: session.half, flattenBy: spec.flattenBy })) return 'Session flatten due';
+  const raw = bars || [], last = raw.at(-1);
+  if (!isFresh(last, spec.timeframe, now, session) || last.t < position.opened) return null;
+  const maxBars = spec.exit.any.find(isTime)?.bars;
+  if (maxBars && raw.filter((bar) => bar.t >= position.opened).length >= maxBars) return 'Maximum hold of ' + maxBars + ' bars reached';
+  const dayVolume = usesDaySetup(spec), input = dayVolume && volume ? withVolume(raw, session.date, volume) : raw;
+  if (input.length < warmupOf(spec, { dayVolume }) || (dayVolume && input.at(-1).closedRvol == null)) return null;
+  const result = evalLast(spec, input, { side: position.side, daily, bench, htf, lead, dayVolume, rules: 'exit' });
+  return result.fire ? 'Exit rule fired at $' + last.c.toFixed(2) : null;
+}
+ + target.toFixed(2)) + '.' + (row.sizeX < 1 ? ` Size x${row.sizeX} after a losing streak.` : '');
   return { symbol: sym, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style: styleOf(spec),
     price, stop, target, why, thesis: spec.thesis || null, barTime: bar.t, window: spec.window, flattenBy: spec.flattenBy,
     maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction), ...(row.sizeX < 1 ? { sizeX: row.sizeX } : {}),
