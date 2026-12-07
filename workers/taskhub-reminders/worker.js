@@ -1363,11 +1363,48 @@ async function handleAuth(path, request, env, origin) {
   // the time it lands here the record is already gone and nothing needs to
   // change client-side; `current` is offered for a caller that would rather
   // rotate in one step.
+  // ── GUARDIAN PASS ────────────────────────────────────────────────────────
+  // The Firestore rules and the personal-ai / file workers accept only a
+  // device that has proved a profile password (Tony's or Veda's TaskHub
+  // profile lock, PASS_LOCKS). /auth/pass checks it once per device and hands
+  // back two things: `pass`, an HMAC-signed device token (30 days, renewed by
+  // /auth/pass/refresh, void once that profile password changes) that the
+  // workers check offline, and `token`, a Firebase custom token whose claim
+  // a1=<owner> is what firestore.rules require. Guardian.pass does the rest.
+  if (path === '/auth/pass') {
+    const owner = body.owner;
+    const lockId = PASS_LOCKS[owner];
+    if (!lockId || !body.password) return json({ ok: false, error: 'missing fields' }, origin, 400);
+    const k = jKey('applock', lockId);
+    const wait = await guessBlocked(env, k);
+    if (wait) return throttled(wait, origin);
+    const rec = await getJSON(env, k);
+    if (!rec) return json({ ok: false, error: 'no-pass-lock' }, origin);
+    if (!(await verifyHash(body.password, rec))) { await guessFail(env, k); return json({ ok: false }, origin); }
+    await guessClear(env, k);
+    return json(await passIssue(env, owner, await lockVer(rec)), origin);
+  }
+  if (path === '/auth/pass/refresh') {
+    const p = await readA1Pass(body.pass, env);
+    if (!p || p.k === 'pc') return json({ ok: false, error: 'bad-pass' }, origin);
+    const rec = await getJSON(env, jKey('applock', PASS_LOCKS[p.o]));
+    if (!rec || (await lockVer(rec)) !== p.v) return json({ ok: false, error: 'changed' }, origin);
+    return json(await passIssue(env, p.o, p.v), origin);
+  }
+
   if (path === '/auth/journal/set-lock') {
     const { journal, entryId, password, hint, current } = body;
     if (!journal || !entryId || !password) return json({ ok: false, error: 'missing fields' }, origin, 400);
     const k = jKey(journal, entryId);
     const existing = await getJSON(env, k);
+    // A profile lock is what a pass is minted from, so creating one where none
+    // exists (the open first-run path below) would let anyone mint a pass.
+    // It takes a valid pass or the operator's setup key instead.
+    if (!existing && isPassLock(journal, entryId)) {
+      const okPass = await readA1Pass(body.pass, env);
+      const okKey = env.AUTH_SETUP_KEY && safeEq(body.setupKey, env.AUTH_SETUP_KEY);
+      if (!(okPass && okPass.k !== 'pc') && !okKey) return json({ ok: false, error: 'pass-required' }, origin, 403);
+    }
     if (existing) {
       const wait = await guessBlocked(env, k);
       if (wait) return throttled(wait, origin);
@@ -1380,6 +1417,7 @@ async function handleAuth(path, request, env, origin) {
     const rec = await makeHash(password);
     rec.hint = typeof hint === 'string' ? hint : '';
     await env.TOKEN_CACHE.put(k, JSON.stringify(rec));
+    if (existing && isPassLock(journal, entryId)) await revokePassSessions(env, passOwnerOf(entryId));
     return json({ ok: true }, origin);
   }
 
@@ -1400,6 +1438,9 @@ async function handleAuth(path, request, env, origin) {
     const { journal, entryId, password } = body;
     if (!journal || !entryId || !password) return json({ ok: false }, origin);
     const k = jKey(journal, entryId);
+    // Every device's pass hangs on the profile locks; removing one would leave
+    // it open for anyone to re-create (see set-lock). Change it instead.
+    if (isPassLock(journal, entryId)) return json({ ok: false, error: 'pass-lock' }, origin, 403);
     const wait = await guessBlocked(env, k);
     if (wait) return throttled(wait, origin);
     const rec = await getJSON(env, k);
