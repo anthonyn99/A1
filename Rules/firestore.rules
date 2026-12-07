@@ -2,43 +2,27 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Reminder docs — written by the client (anonymous auth) and read/cleaned
-    // by the Cloud Worker (service account bypasses rules). THIS match was
-    // missing, so client writes to /reminders were default-denied and no push
-    // ever fired on any device.
-    match /reminders/{id} {
-      allow read, write: if request.auth != null;
+    // ── The Guardian pass (docs/Guardian/README.md, "The pass") ─────────────
+    // Signing in anonymously no longer opens anything. A device is let in only
+    // after it has proved Tony's or Veda's profile password once: the
+    // taskhub-reminders worker (/auth/pass) then mints a Firebase custom token
+    // for uid a1-<owner> carrying the claim a1 = 'tony' | 'veda', and
+    // Guardian.pass.signIn() signs the page in with it. App Check is still
+    // enforced on top, so the request must also come from one of our sites.
+    //
+    // The workers (taskhub-reminders, personal-ai, insight-api, ...) use the
+    // service account, which bypasses these rules entirely.
+    function member() {
+      return request.auth != null
+        && request.auth.token.a1 in ['tony', 'veda'];
     }
 
-    // Device push tokens (this one already worked).
-    match /fcm_tokens/{id} {
-      allow read, write: if request.auth != null;
-    }
-
-    // App data (Tony + Veda dashboards, journals, links, etc.)
-    match /dashboards/{doc=**} {
-      allow read, write: if request.auth != null;
-    }
-
-    // Insight (personal finance) — dashboards/insight + subcollections:
-    //   plaid_transactions/  — written by the insight-api worker (service
-    //                          account bypasses rules); the UI treats
-    //                          source:'plaid' docs as strictly read-only
-    //   accounts/            — live balances, worker-written
-    //   manual_transactions/ — client-editable (manual + CSV imports)
-    // Covered by the /dashboards catch-all above (auth-gated). NOTE: because
-    // overlapping matches OR together, a stricter client-write ban here would
-    // be moot while the catch-alls exist — full rules-level hardening is the
-    // step-7 security pass, alongside the app-lock gate.
-
-    // Anything else still requires auth — keeps your hardened posture intact.
-    // NOTE: StudyOS documents (incl. file metadata: name/size/mime/storageUrl)
-    // live under this catch-all, so the cross-device file sync needs no
-    // dedicated Firestore rule. The file *blobs* are NOT in Firebase (Storage
-    // needs the paid Blaze plan) — they live in Cloudflare Workers KV via the
-    // free `studyos-files` worker (workers/studyos-files).
+    // Everything: TaskHub and journal dashboards, reminders, push tokens,
+    // StudyOS, Insight's manual transactions, MAGI's history. Tony and Veda
+    // share documents (OurJournal, the reminders cron), so either pass opens
+    // every path; per-person separation stays with Guardian's locks.
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if member();
     }
   }
 }
