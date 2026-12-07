@@ -13572,7 +13572,8 @@ function _kcMakeCloud(bucket) {
     async upload(key, file) {
       if (file.size > KC_CLOUD_MAX) { const e = new Error('too-large'); e.tooLarge = true; throw e; }
       const u = base + encodeURIComponent(key);
-      const resp = await fetch(u, {
+      // Uploads carry the Guardian pass (vault-files refuses them otherwise).
+      const resp = await Guardian.pass.fetch(u, {
         method: 'PUT',
         headers: {
           'Content-Type': file.type || 'application/octet-stream',
@@ -13583,7 +13584,7 @@ function _kcMakeCloud(bucket) {
       if (!resp.ok) throw new Error('upload ' + resp.status);
       return u;
     },
-    async remove(key) { if (!key) return; try { await fetch(base + encodeURIComponent(key), { method: 'DELETE' }); } catch (_) {} },
+    async remove(key) { if (!key) return; try { await Guardian.pass.fetch(base + encodeURIComponent(key), { method: 'DELETE' }); } catch (_) {} },
   };
 }
 window.KcCloud   = _kcMakeCloud('keychain'); // Tony's Keychain
