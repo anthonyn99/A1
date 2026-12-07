@@ -52,6 +52,61 @@ const q = (value) => JSON.stringify(value);
   const ws = "document.querySelector('[data-cw-workspace]')";
   const node = (id) => `document.querySelector(${q(quoted(id))})`;
   const hasTicker = (id, symbol) => `${node(id)}?.querySelector('[data-ch-sym]')?.textContent === ${q(symbol)}`;
+  async function checkNeoBatch() {
+    await tab('charts');
+    await check('Overview chart is ready for Neo Quant', "window._tbOps.chartWorkspace.chartAt('overview','charts_chart')?.info().bars > 0");
+    await say('Make all charts 15 minutes');
+    await check('The Overview takes the same bulk interval command', "window._tbOps.charts.get().tf === '15m'");
+
+    const make = async (name, symbols) => {
+      assert((await run('workspaces.create', { name })).ok);
+      const id = await js(`return window._tbOps.chartWorkspace.current();`);
+      const cards = (await run('workspaces.addCharts', { symbols })).data.ids;
+      return { id, cards };
+    };
+    const trackers = await make('Trackers', 'SPY,QQQ,US10Y');
+    const set = await make('Set 2', 'NVDA,AMD,AAPL');
+    const card = (n) => `window._tbOps.chartWorkspace.chartAt(${q(set.id)}, ${q(set.cards[n])})`;
+    const span = (n) => `(() => {const v = ${card(n)}?.info().view; return v && v.to-v.from})()`;
+    const view = (n) => `(await import('./TradeHub/data/chart-workspace.js')).chartWorkspace().get()[${q('prefs_' + set.cards[n])}]`;
+    await check('The first chart of Set 2 has loaded', `${card(0)}?.info().ready && ${card(0)}.info().bars > 0`);
+    await say('Change charts 1 and 3 to 15 minutes');
+    await check('Text edits only the numbered charts', `${view(0)}?.tf === '15m' && ${view(2)}?.tf === '15m' && !${view(1)}?.tf`);
+    await check('The first chart has loaded its new timeframe', `${card(0)}?.info().ready && ${card(0)}.get().tf === '15m' && ${span(0)} > 12`);
+    const before = await js(`return ${span(0)};`);
+    await say('Zoom in on chart 1', 'voice');
+    await check('A voice command zooms the numbered chart', `${span(0)} < ${before * 0.8}`);
+    await say('Undo');
+    await check('One undo restores the chart’s previous zoom', `Math.abs(${span(0)} - ${before}) < 1`);
+    await say('Swap NVDA with AMD on charts 1-2');
+    await check('Neo Quant exchanges tickers in the chosen chart cards', hasTicker(set.cards[0], 'AMD'));
+    await say('Change all charts in Trackers to 1 hour');
+    await check('A named subtab edit stays on the current subtab', `window._tbOps.chartWorkspace.current() === ${q(set.id)}`);
+    const values = await js(`const {chartWorkspace} = await import('./TradeHub/data/chart-workspace.js');
+      const state = chartWorkspace().get();
+      return ${q(trackers.cards)}.map(id => state['prefs_' + id]?.tf || null);`);
+    assert.deepEqual(values, ['1h', '1h', null], 'Trackers should honor the daily-only Treasury chart');
+    const visible = await js(`return window._tbOps.chartWorkspace.onScreen();`);
+    assert(visible.includes(set.cards[0]));
+    await say('Show volume on all charts on screen');
+    const volumes = await js(`const {chartWorkspace} = await import('./TradeHub/data/chart-workspace.js');
+      const state = chartWorkspace().get();
+      return ${q(set.cards)}.map(id => state['prefs_' + id]?.volume === true);`);
+    assert.deepEqual(volumes, set.cards.map(id => visible.includes(id)));
+    console.log('  ok the viewport command leaves off-screen chart settings alone');
+
+    if (await js('return innerWidth;') > 1000) {
+      await click('[data-cw-tab="' + trackers.id + '"]');
+      const target = `window._tbOps.chartWorkspace.chartAt(${q(trackers.id)}, ${q(trackers.cards[0])})`;
+      await check('The named chart opens with its saved timeframe', `${target}?.info().ready && ${target}.get().tf === '1h'`);
+      const width = await js(`const v = ${target}.info().view; return v.to-v.from;`);
+      await click('[data-cw-tab="' + set.id + '"]');
+      await say('Zoom in on chart 1 in Trackers');
+      await click('[data-cw-tab="' + trackers.id + '"]');
+      await check('A queued viewport edit applies when the named chart becomes active',
+        `(() => {const v = ${target}?.info().view; return v && v.to-v.from < ${width * 0.9};})()`);
+    }
+  }
   async function checkOverviewReturn() {
     await check('Overview chart has loaded', `document.querySelector('[data-charts]')?.__charts.active()?.info().bars > 0`, 20000);
     await js(`window.__overviewChart = document.querySelector('[data-charts]').__charts.active(); return true;`);
@@ -122,6 +177,10 @@ const q = (value) => JSON.stringify(value);
       console.log('\n' + width + ' px');
       await size(width, height);
       await boot({ watchlist: ['AMD', 'NVDA', 'AAPL', 'META'], docs: { 'dashboards/tradehub_layout': { marker: 'preserved' } } });
+      if (process.env.TH_NEO_CHART_BATCH_ONLY) {
+        await checkNeoBatch();
+        continue;
+      }
       if (process.env.TH_CHART_RETENTION_ONLY) {
         await tab('charts');
         await check('Charts opens', "document.querySelector('[data-cw-tab=overview]')");
