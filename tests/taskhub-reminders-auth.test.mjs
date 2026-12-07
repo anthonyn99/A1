@@ -186,7 +186,9 @@ t('reset still reachable while password is locked out', r.body.ok === true, r.bo
 console.log('\n6. owner routing — every Veda lock must reach Veda');
 const route = async (body) => {
   MAILS.length = 0;
-  await call('/auth/journal/set-lock', { ...body, password: 'p', hint: 'h' });
+  // setupKey: a profile lock (profile_tony/veda) mints Guardian passes, so
+  // creating one takes a pass or the operator's key.
+  await call('/auth/journal/set-lock', { ...body, password: 'p', hint: 'h', setupKey: 'testkey' });
   await call('/auth/journal/hint', { ...body, appName: 'X' });
   return MAILS[0] && MAILS[0].to;
 };

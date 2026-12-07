@@ -2,6 +2,7 @@
 // worker.js against a fake upstream (ORCA + Gemini). No network.
 //
 // Run: node tests/personal-ai-fuel.test.mjs
+import { withPass } from './pass-worker.mjs';
 import { readFileSync, writeFileSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -34,7 +35,7 @@ globalThis.fetch = async (url, opts) => {
   throw new Error('unexpected fetch ' + u);
 };
 const mod = await import(pathToFileURL(SP + '/_w.mjs').href);
-const worker = mod.default;
+const worker = withPass(mod.default);
 
 const ENV = { TONY_ORCA_KEY: 'orca_sk_test', TONY_GEMINI_KEY: 'gk_test' };
 const PERSON = { name: 'Tony', stats: { sex: 'male', age: 27, heightIn: 70, weightLb: 175, goal: 'recomp', dayActivity: 'desk', diet: 'No pork' } };

@@ -2,7 +2,9 @@
 // Synthetic pages in the embed's three shapes (reel/video, carousel, plain
 // photo); no network and no real Instagram content.
 // Run: node tests/personal-ai-ig.test.mjs
-import worker, { igContext, igMedia, igParseSession, igPostOf, igWhy, igCodeToId } from '../workers/personal-ai/worker.js';
+import { withPass } from './pass-worker.mjs';
+import rawWorker, { igContext, igMedia, igParseSession, igPostOf, igWhy, igCodeToId } from '../workers/personal-ai/worker.js';
+const worker = withPass(rawWorker);
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? '  -> ' + JSON.stringify(extra) : '')); } };

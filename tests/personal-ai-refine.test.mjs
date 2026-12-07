@@ -3,6 +3,7 @@
 // fake Workers AI binding. No network.
 //
 // Run: node tests/personal-ai-refine.test.mjs
+import { withPass } from './pass-worker.mjs';
 import { readFileSync, writeFileSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -42,7 +43,7 @@ const AI = { run: async (model, input) => {
   return { response: o.text };
 } };
 const W = await import(pathToFileURL(SP + '/_w.mjs').href);
-const worker = W.default;
+const worker = withPass(W.default);
 const ENV = { TONY_GEMINI_KEY: 'tony-key', VEDA_GEMINI_KEY: 'veda-key', AI };
 const post = async (path, body, env = ENV) => {
   const r = await worker.fetch(new Request('https://personal-ai.av1.workers.dev' + path, { method: 'POST', body: JSON.stringify(body) }), env);
