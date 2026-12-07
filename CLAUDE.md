@@ -143,7 +143,10 @@ here in full and wins over any older doc:
   sub-tabs, scalping, trailing stops, every timeframe, 23-hour market): "continue Desk" /
   "continue Quant" = read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-desk.md`;
   after EVERY sub-step tick its Progress list, log it, and publish the artifact's `#desk`
-  section + the repo copy, so Codex/Antigravity/another account can pick up.** The plan stays
+  section + the repo copy, so Codex/Antigravity/another account can pick up.** **Batch 6
+  "Mobile & Tablet" (2026-12-07, M0-M9: TradeHub redesigned for phone and tablet, Neo Cortex excluded): "continue
+  mobile" = read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\mobile-overhaul.md`, build the phase it names;
+  after every sub-step tick it, log it, and publish the artifact's `#mobile` section + the repo copy.** The plan stays
   in private A1-Priv (A1 is public). Otherwise read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-plan.md` (what is left
   with Tony, what to do with a new ask) and `quant-README.md` beside it (the
