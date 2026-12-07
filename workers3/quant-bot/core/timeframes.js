@@ -46,9 +46,9 @@ export function aggregate(bars, tf) {
   return out;
 }
 
+const halfDays = new Map();
 /** Regular-session bars only (09:30 to the close, 13:00 on a half day): what a built timeframe is cut from on the PC, as
  *  the bot (Alpaca IEX, regular hours) cuts it, so the two never see different 2h or 4h bars. */
-const halfDays = new Map();
 export function regularOnly(bars) {
   return (bars || []).filter((b) => {
     const { date, minutes } = nyClock(b.t), y = Number(date.slice(0, 4));
