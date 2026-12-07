@@ -531,6 +531,19 @@ export async function paperDetail(db, rows) {
   return out;
 }
 
+/** One paper strategy's live readiness (core/readiness.js): its life row, its paper detail and its shadow twin's record.
+ *  The trade count it needs is the one its style needs to leave shadow (life.shadow, by style). */
+export function readinessOf(r, spec, d, total, life) {
+  const style = styleOf(spec) || 'swing', S = life.shadow, n = r.trades || 0;
+  const need = style === 'scalp' ? S.scalpTrades : style === 'day' ? S.dayTrades : S.minTrades;
+  const model = ((spec.costs && spec.costs.slippageCents) || 0) / 100 * costXOf(spec);
+  const pf = r.gross_loss > 0 ? r.gross_win / r.gross_loss : r.gross_win > 0 ? Infinity : null;
+  return readiness({ style, need, sessions: r.paper_days || 0, critic: criticOf(r), replay: { signals: r.signals || 0, matched: r.matched || 0 },
+    paper: { trades: n, wins: r.wins || 0, pf, pnl: r.pnl || 0, rs: d ? d.rs : [] }, shadow: total ? shadowStats(total) : null,
+    slip: d && d.fills ? { fills: d.fills, avg: d.slipSum / d.fills, model } : null,
+    trail: spec.exit && Array.isArray(spec.exit.trail) && spec.exit.trail.length ? { on: true, moved: d ? d.moved : 0, trades: d ? d.trades : 0 } : null });
+}
+
 export async function getLifecycle({ DB }) {
   const { results } = await DB.prepare(
     "SELECT s.id, s.version, s.name, s.stage, s.spec, s.report, s.updated, " + CRITIC_COLS + ", l.since, l.trial_from, l.shadow_day, l.shadow_fails, l.paper_days, l.trades, l.wins, l.gross_win, l.gross_loss, " +
