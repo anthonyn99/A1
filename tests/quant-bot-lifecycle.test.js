@@ -231,8 +231,11 @@ test('review: keep, stop, the evidence-based stops, conviction logged, once a da
   assert.equal(keeper.trades, 20); assert.equal(keeper.wins, 13); assert.equal(keeper.paper_days, 1);
   assert.ok(keeper.conviction > 0.5);
   const why = conn.prepare("SELECT why FROM bot_events WHERE kind = 'stage' AND strategy = 'keeper' ORDER BY id").all().map((r) => r.why);
-  assert.match(why[0], /Conviction 0\.00 → 0\.\d\d: 20 paper trades at 0\.4\d R, backtest 0\.30 R, shrunk to 0\.\d\d R/);
-  assert.match(why[1], /Kept after its trial/);
+  assert.ok(why.some((w) => /Conviction 0\.00 → 0\.\d\d: 20 paper trades at 0\.4\d R, backtest 0\.30 R, shrunk to 0\.\d\d R/.test(w)), why.join(' | '));
+  assert.match(why.at(-1), /Kept after its trial/);
+  // D8b: its last 7 trades lost (3.5R below its best), so it trades at half size until it wins again (core/size-learn.js).
+  assert.equal(keeper.size_x, 0.5);
+  assert.ok(why.some((w) => /^Trading smaller from tomorrow: size x0\.5: 7 losses in a row, 3\.5R below its best/.test(w)), why.join(' | '));
   assert.match(conn.prepare("SELECT why FROM strategy_life WHERE id = 'coldhand'").get().why, /^Stopped: win rate 6\.7% over 15 trades; even its 90% upper bound \d+\.\d% is under 40%/);
   assert.match(conn.prepare("SELECT why FROM strategy_life WHERE id = 'loser'").get().why, /^Stopped: the trial did not earn its place/);
   assert.match(conn.prepare("SELECT why FROM strategy_life WHERE id = 'deepdd'").get().why, /\$180\.00 from its peak, over 10% of its \$1500 sleeve/);
