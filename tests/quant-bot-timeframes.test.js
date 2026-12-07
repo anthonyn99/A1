@@ -113,3 +113,21 @@ test('a 5m strategy with a 30m filter: the bot fires only with the 30m bars, as 
   const withBars = candidate(row, 'X', { bars: { '5m': { X: m5 }, '30m': { X: m30 } } }, { now, session: sess });
   assert.ok(withBars && !withBars.skip, JSON.stringify(withBars));
 });
+
+test('a SOXX-led strategy: the bot reads the leader from the same timeframe group', async () => {
+  const { candidate } = await import('../workers3/quant-bot/lib/evaluate.js');
+  const { withDefaults } = await import('../workers3/quant-bot/core/strategy.js');
+  const t0 = at('2026-12-08', '09:30');
+  const mk = (n, f) => Array.from({ length: n }, (_, k) => { const p = f(k); return { t: t0 + k * 5 * MIN, o: p, h: p + 0.1, l: p - 0.1, c: p, v: 1000 }; });
+  const intc = [...mk(78, (k) => 40 + k * 0.01).map((b) => ({ ...b, t: b.t - 86_400_000 })), ...mk(19, (k) => 41 + k * 0.01)];
+  const soxx = [...mk(78, () => 200).map((b) => ({ ...b, t: b.t - 86_400_000 })), ...mk(19, (k) => (k === 18 ? 203 : 200))];
+  const spec = withDefaults({ v: 2, name: 'lead-bot', side: 'long', horizon: 'day', timeframe: '5m', universe: { symbols: ['INTC'] }, leader: { symbol: 'SOXX' },
+    entry: { all: [{ ind: 'roc', args: [1], src: 'lead', op: '>', than: 0.004 }] }, exit: { any: [{ stop: 'atr', value: 1.5 }, { bars: 2 }] },
+    window: { start: '09:30', end: '15:30' }, sizing: { kind: 'fixedRisk', value: 1 }, maxPositions: 1 }, { today: '2026-12-08' }).spec;
+  const now = intc.at(-1).t + 5 * MIN + 30_000, sess = session('2026-12-08', 571 + 19 * 5);
+  const row = { id: 'lead-bot', version: 1, spec };
+  assert.equal(candidate(row, 'INTC', { bars: { '5m': { INTC: intc } } }, { now, session: sess }), null, 'no leader bars: no signal');
+  const fired = candidate(row, 'INTC', { bars: { '5m': { INTC: intc, SOXX: soxx } } }, { now, session: sess });
+  assert.ok(fired && !fired.skip, JSON.stringify(fired));
+  assert.equal(candidate(row, 'INTC', { bars: { '5m': { INTC: intc, SOXX: soxx.slice(0, -1) } } }, { now, session: sess }), null, 'the leader\'s newest bar missing: no signal');
+});
