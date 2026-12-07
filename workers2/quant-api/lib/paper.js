@@ -65,6 +65,17 @@ export function checkOrder(o, { price = null, stale = false, equity = null, kill
   if (type === 'market' && stale) e.push('no market order while the price is stale');
   const cls = o.order_class || 'simple';
   if (!CLASSES.includes(cls)) e.push('the order class is simple, bracket, oco or oto');
+  // The 23-hour market (Batch 5 D2): Webull's Overnight (NIGHT, 8 PM-4 AM New York) and 24 hours (ALL_DAY) sessions
+  // take a plain limit day order for whole shares, sent with extended hours (no stop or target legs, no market order).
+  if (o.session != null) {
+    if (!ORDER_SESSIONS.includes(o.session)) e.push('the session is night or all_day, or left out');
+    else {
+      if (!o.extended_hours) e.push('the Overnight and 24 hours sessions go with extended hours');
+      if (!(type === 'limit' && o.time_in_force === 'day')) e.push('the Overnight and 24 hours sessions take limit day orders only');
+      if (cls !== 'simple') e.push('the Overnight and 24 hours sessions take a plain limit order, without a stop loss or take profit');
+      if (qty != null && pos(qty) && !Number.isInteger(qty)) e.push('the Overnight and 24 hours sessions take whole shares only');
+    }
+  }
   const ref = lp || (type === 'market' ? price : sp) || price;
   if (cls === 'bracket') {
     const tp = num(o.take_profit && o.take_profit.limit_price), sl = num(o.stop_loss && o.stop_loss.stop_price);
