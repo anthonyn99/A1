@@ -103,10 +103,10 @@ export async function getRequest(env) {
   return json({ ok: true, request: r || null });
 }
 export async function postRequest(env, b, now = Date.now()) {
-  const open = await env.DB.prepare('SELECT id FROM research_requests WHERE claimed_at IS NULL LIMIT 1').first();
+  const open = await env.DB.prepare("SELECT id FROM research_requests WHERE claimed_at IS NULL AND kind = 'run' LIMIT 1").first();   // ideas queue apart (D3)
   if (open) return json({ ok: true, id: open.id, already: true });
   await env.DB.prepare('INSERT INTO research_requests (at, note) VALUES (?, ?)').bind(now, String((b && b.note) || '').slice(0, 500)).run();
-  const r = await env.DB.prepare('SELECT id FROM research_requests WHERE claimed_at IS NULL ORDER BY id DESC LIMIT 1').first();
+  const r = await env.DB.prepare("SELECT id FROM research_requests WHERE claimed_at IS NULL AND kind = 'run' ORDER BY id DESC LIMIT 1").first();
   return json({ ok: true, id: r.id });
 }
 export async function claimRequest(env, b, now = Date.now()) {

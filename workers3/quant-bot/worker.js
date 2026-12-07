@@ -6,6 +6,7 @@
 // N8 (n4-08.md): GET /briefs (history), the brief written by the cron                          lib/brief.js
 // 2026-12-03: /knowledge, /content/studied (lessons from Tony's TradeHub Content)              lib/knowledge.js
 // 2026-12-05: GET /watchlist (what every strategy trades: Tony's current watchlist)             lib/watchlist.js
+// 2026-12-07 (Batch 5 D3): GET /desk, POST /desk/batch, GET /brain, POST /desk/idea                lib/desk.js
 // 2026-12-05 evening: GET /shadow, POST /shadow/days (shadow records, uncapped, with open positions) lib/shadow.js
 //   Scanner lanes (GO / WATCH signals on paper, from quant-api's ledger)                        lib/scanner.js
 //   GET /alerts/probe   a dry alert batch to quant-api (nothing pushed); the outbox runs after each tick  lib/outbox.js
@@ -29,6 +30,7 @@ import { getKnowledge, postKnowledge, getStudied, postStudied } from './lib/know
 import { getWatchlist } from './lib/watchlist.js';
 import { getShadow, postShadowDays } from './lib/shadow.js';
 import { flushOutbox, probeAlerts } from './lib/outbox.js';
+import { getDesk, postBatch, getBrain, postIdea } from './lib/desk.js';
 import { ALPACA_PAPER, ALPACA_DATA } from './lib/alpaca.js';
 import { buildContexts } from './core/simulate.js';
 import { decide } from './core/pilot.js';
@@ -190,6 +192,9 @@ const ROUTES = {
   'GET /knowledge': (req, env) => getKnowledge(env), 'POST /knowledge': async (req, env) => postKnowledge(env, await req.json().catch(() => null)),
   'GET /content/studied': (req, env) => getStudied(env), 'POST /content/studied': async (req, env) => postStudied(env, await req.json().catch(() => null)),
   'GET /alerts/probe': (req, env) => probeAlerts(env),
+  // Batch 5 D3: the Desk (agents, board, funnel, brain), lib/desk.js.
+  'GET /desk': (req, env) => getDesk(req, env), 'POST /desk/batch': async (req, env) => postBatch(env, await req.json().catch(() => null)),
+  'GET /brain': (req, env, url) => getBrain(env, url), 'POST /desk/idea': async (req, env) => postIdea(env, await req.json().catch(() => null)),
 };
 
 // N6: TradeHub's page calls quant-bot directly (Control ▸ Neo Cortex, N7's tab); the same origins as quant-api.
