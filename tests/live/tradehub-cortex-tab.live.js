@@ -54,6 +54,20 @@ function fakeBot() {
     }
     if (p === '/lifecycle') return { json: life };
     if (p === '/shadow') return { json: shadow };
+    if (p === '/desk') { s.deskReads = (s.deskReads || 0) + 1; return { json: { ok: true, at: now, groups: [{ id: 'research', label: 'Research' }, { id: 'build', label: 'Build and test' }],
+      agents: [{ id: 'scout', name: 'Scout', letter: 'S', group: 'research', role: 'Finds and invents strategies', status: 'waiting', lastRun: now - 3 * 3600000, lastMsg: 'Wrote 4 variants of the SOXX lead scalp.', done: 14, open: 2 },
+        { id: 'critic', name: 'Critic', letter: 'C', group: 'build', role: 'Tries to kill every strategy', status: 'running', lastRun: now - 60000, lastMsg: null, done: 3, open: 1 }],
+      tasks: [{ id: 't1', agent: 'scout', kind: 'idea', subject: 'Fade the CPI spike in TLT', source: 'tony', status: 'queued', created: now - 600000 },
+        { id: 't2', agent: 'critic', kind: 'critic', subject: 'Kill-test SOXX lead v3', source: 'self', status: 'running', created: now - 240000 },
+        { id: 't3', agent: 'scout', kind: 'review', subject: 'Fix a repeated mistake: Semis ORB', source: 'self', status: 'done', created: now - 7200000, finished: now - 7000000, result: 'kept version 2' },
+        { id: 't4', agent: 'critic', kind: 'critic', subject: 'Read 8-K filings', source: 'self', status: 'failed', created: now - 9000000, finished: now - 8900000, result: 'SEC answered 429' }],
+      funnel: { day: '2026-11-30', stages: [{ id: 'tested', label: 'Tested', n: 1989, today: 12 }, { id: 'passed', label: 'Passed the Gate', n: 121, today: 2 }, { id: 'shadow', label: 'In shadow', n: 118, today: 2 }, { id: 'paper', label: 'On paper', n: 6, today: 0 }, { id: 'dead', label: 'Dead', n: 1862, today: 10 }] },
+      brain: { lesson: { n: 12, last: now - 3600000 }, graveyard: { n: 40, last: now - 7200000 } } }, headers: { etag: '"desk-1"' } }; }
+    if (p === '/brain') { const k = u.searchParams.get('kind'), q = u.searchParams.get('q') || ''; s.brainQ = (s.brainQ || []).concat(k + ':' + q);
+      const items = k === 'graveyard' ? [{ id: 'g1', kind: 'graveyard', title: 'RSI-2 reversal on QQQ', body: 'Critic: edge gone after costs', count: 1, at: now - 86400000, firstAt: now - 86400000 }, { id: 'g2', kind: 'graveyard', title: 'Gap Fade v2', body: 'Shadow: best case 38% won', count: 2, at: now - 2 * 86400000, firstAt: now - 3 * 86400000 }]
+        : [{ id: 'l1', kind: 'lesson', title: 'Semis ORB: stop too tight', body: 'on 14 of 22 trades', count: 1, at: now - 3600000, firstAt: now - 5 * 86400000 }, { id: 'l2', kind: 'lesson', title: 'VWAP: first hour', body: 'on 11 trades', count: 1, at: now - 7200000, firstAt: now - 2 * 86400000 }];
+      return { json: { ok: true, items: items.filter((x) => !q || x.title.toLowerCase().includes(q.toLowerCase())) } }; }
+    if (p === '/desk/idea') { s.ideas = (s.ideas || []).concat(JSON.parse(req.postData || '{}')); return { json: { ok: true, id: 9 } }; }
     if (p === '/lab/runs') return { json: { ok: true, runs: [{ id: 'run-1', session: 'premarket', model: 'claude_code/opus', started: now - 7200000, outcome: 'ok', trials: 3, summary: 'Semis lead; one breakout proposed.', results: [{ id: 'semis-orb', name: 'Semis ORB', pass: true, version: 1, published: true, edits: [{ field: 'exit.stop', why: 'added a 1.5 ATR stop' }] }, { id: 'gap-fade', name: 'Gap fade', pass: false, reasons: ['under the 30 trades the gate needs'], edits: [] }] }] } };
     if (p.startsWith('/brief/')) return { json: { ok: true, brief: null } };
     if (p === '/strategies') return { json: { ok: true, strategies: [{ id: 'semis-orb', version: 1, spec: { v: 2, id: 'semis-orb', version: 1, name: 'Semis ORB', horizon: 'day', side: 'long', timeframe: '5m', universe: { symbols: ['AMD'] }, entry: { all: [{ setup: 'orb' }] }, exit: { any: [{ stop: 'atr', value: 1.5 }, { target: 'r', value: 2 }] }, sizing: { kind: 'conviction', min: 0.25, max: 1 } } }] } };
@@ -87,7 +101,7 @@ function fakeBot() {
     ok('the sidebar has Neo Cortex', await until(`!![...document.querySelectorAll('.tb-navtab[data-navid="cortex"]')].find(function(b){return b.offsetParent;})`, 10000));
     await tab('cortex');
     // D9: sub-tabs, each a static page; only the one on screen is drawn.
-    ok('a pill bar of sub-tabs (D9): Overview open by default, a tablist Neo nav can read', await until(`!!document.querySelector('[data-ncx-subs][role="tablist"]')`, 10000) && await js(`var b=[...document.querySelectorAll('[data-ncx-subs] [role="tab"]')]; return b.map(function(x){return x.dataset.neoNav;}).join() === 'Overview,Strategies,Shadow' && b[0].classList.contains('is-on') && b[0].getAttribute('aria-selected') === 'true' && b[1].getAttribute('aria-selected') === 'false';`),
+    ok('a pill bar of sub-tabs (D9): Overview open by default, a tablist Neo nav can read', await until(`!!document.querySelector('[data-ncx-subs][role="tablist"]')`, 10000) && await js(`var b=[...document.querySelectorAll('[data-ncx-subs] [role="tab"]')]; return b.map(function(x){return x.dataset.neoNav;}).join() === 'Overview,Desk,Board,Funnel,Shadow,Strategies,Brain' && b[0].classList.contains('is-on') && b[0].getAttribute('aria-selected') === 'true' && b[1].getAttribute('aria-selected') === 'false';`),
       await js(`return document.querySelector('[data-ncx-subs]').outerHTML.slice(0, 400);`));
     ok('Overview: Status, Daily brief and Lab, a static page, the other sections not drawn', await until(`${card('status')} && ${card('brief')} && ${card('lab')} && !${card('strategies')} && !${card('shadow')} && !${card('scorecard')} && !${card('today')}`, 10000) && await js(`return !!document.querySelector('[data-cortex-tab] .sp-grid[data-ncx-subpage="overview"]') && !document.querySelector('[data-cortex-tab] .lay-card, [data-cortex-tab] .lay-add');`));
     const sub = async (id) => { await js(`document.querySelector('[data-ncx-sub="${id}"]').click(); 1`); await until(`!!document.querySelector('[data-ncx-subpage="${id}"]')`, 4000); };
@@ -123,6 +137,30 @@ function fakeBot() {
     ok('the PAPER badge wears its outline, from the tab\'s own stylesheet', await js(`var b=document.querySelector('[data-cortex-tab] .pt-badge'), cs=getComputedStyle(b); return !!document.getElementById('tbq-paper-css') && cs.borderTopStyle === 'solid' && cs.fontWeight >= 700;`),
       await js(`var cs=getComputedStyle(document.querySelector('[data-cortex-tab] .pt-badge')); return cs.borderTopStyle + ' ' + cs.fontWeight;`));
     ok('the header has Trading\'s Paper | Live switch: Paper on, Live waiting', await js(`var p=document.querySelector('[data-cortex-tab] [data-cortex-mode="paper"]'), l=document.querySelector('[data-cortex-tab] [data-cortex-mode="live"]'); return !!p && !!l && p.getAttribute('aria-pressed') === 'true' && l.disabled && !!p.closest('.tr-mode');`));
+
+    console.log('\n1b. Desk, Board, Funnel, Brain (D9)');
+    const r0 = bot.calls.length;
+    await sub('desk');
+    ok('Desk: agents grouped (Research, Build and test), letter, role, status as a word, done/open, last run, last message', await until(`document.querySelectorAll('[data-ncx-agent]').length === 2`, 6000) && await js(`var a=document.querySelector('[data-ncx-agent="scout"]'), t=a.innerText; return /Research/i.test(document.querySelector('[data-ncx-group="research"]').innerText) && /^S$/.test(a.querySelector('.nc-badge').textContent) && /Waiting/.test(t) && /14 done today/.test(t) && /2 open/.test(t) && /3h ago/.test(t) && /SOXX lead/.test(t) && /Nothing reported yet/.test(document.querySelector('[data-ncx-agent="critic"]').innerText);`), await js(`return document.querySelector('[data-ncx-desk]').innerText.slice(0,400);`));
+    ok('...and while the Desk is open the tab\'s own store does not read (only /desk)', bot.calls.slice(r0).every((x) => x.p === '/desk'), JSON.stringify(bot.calls.slice(r0).map((x) => x.p)));
+    await js(`var i=document.querySelector('[data-ncx-idea]'); i.value='Fade the open gap on SMH'; document.querySelector('[data-ncx="idea"]').click(); 1`);
+    ok('...Give Scout an idea sends it and says so', await until(`/Queued for Scout/.test(document.querySelector('[data-ncx-idea-note]').textContent)`, 4000) && (bot.ideas || []).some((x) => x.text === 'Fade the open gap on SMH'));
+    await sub('board');
+    ok('Board: four columns with the tasks in each, your idea marked from you', await until(`document.querySelectorAll('[data-ncx-col]').length === 4 && document.querySelectorAll('[data-ncx-task]').length === 4`, 6000) && await js(`var c=function(id){return document.querySelector('[data-ncx-col="'+id+'"]').innerText;}; return /CPI spike/.test(c('queued')) && /from you/.test(c('queued')) && /SOXX lead v3/.test(c('running')) && /Running/.test(c('running')) && /kept version 2/.test(c('done')) && /SEC answered 429/.test(c('failed'));`));
+    await js(`document.querySelector('[data-ncx-board-agent="tony"]').click(); 1`);
+    ok('...the Yours filter keeps only your tasks', await until(`document.querySelectorAll('[data-ncx-task]').length === 1 && !!document.querySelector('[data-ncx-task="t1"]')`, 3000));
+    await js(`document.querySelector('[data-ncx-board-agent="all"]').click(); var q=document.querySelector('[data-ncx-board-q]'); q.value='8-K'; q.dispatchEvent(new Event('input',{bubbles:true})); 1`);
+    ok('...search narrows the board and keeps the focus in the box', await until(`document.querySelectorAll('[data-ncx-task]').length === 1 && !!document.querySelector('[data-ncx-task="t4"]') && document.activeElement === document.querySelector('[data-ncx-board-q]')`, 3000));
+    await sub('funnel');
+    ok('Funnel: the big number, one labelled bar per stage with today\'s change, Dead in grey', await until(`document.querySelectorAll('[data-ncx-stage]').length === 5`, 6000) && await js(`var t=document.querySelector('[data-ncx-funnel-card]').innerText; return /1,989/.test(t) && /\\+12 today/.test(t) && /Passed the Gate/.test(t) && document.querySelector('[data-ncx-stage="dead"]').classList.contains('is-dead') && /1,862/.test(document.querySelector('[data-ncx-stage="dead"]').innerText);`));
+    ok('...the graveyard lists why ideas died', await until(`document.querySelectorAll('[data-ncx-grave] [data-ncx-brain-item]').length === 2`, 5000) && await js(`return /edge gone after costs/.test(document.querySelector('[data-ncx-grave]').innerText) && /2 times/.test(document.querySelector('[data-ncx-grave]').innerText);`));
+    await js(`var q=document.querySelector('[data-ncx-brain-q="graveyard"]'); q.value='gap'; q.dispatchEvent(new Event('input',{bubbles:true})); 1`);
+    ok('...its search asks the brain once, after typing stops', await until(`document.querySelectorAll('[data-ncx-grave] [data-ncx-brain-item]').length === 1`, 4000) && (bot.brainQ || []).filter((x) => x === 'graveyard:gap').length === 1, JSON.stringify(bot.brainQ));
+    await sub('brain');
+    ok('Brain: counts by kind, the lessons over time line, the lessons list', await until(`!!document.querySelector('[data-ncx-brain-count="lesson"]') && document.querySelectorAll('[data-ncx-brain-list="lesson"] [data-ncx-brain-item]').length === 2 && !!document.querySelector('[data-ncx-growth] svg polyline.line')`, 6000) && await js(`return /12/.test(document.querySelector('[data-ncx-brain-count="lesson"]').innerText) && /40/.test(document.querySelector('[data-ncx-brain-count="graveyard"]').innerText) && /stop too tight/.test(document.querySelector('[data-ncx-brainpage]').innerText);`), await js(`return (document.querySelector('[data-ncx-brainpage]')||{}).innerText;`));
+    await js(`document.querySelector('[data-ncx-brain-kind="graveyard"]').click(); 1`);
+    ok('...the Graveyard pill switches the list', await until(`document.querySelectorAll('[data-ncx-brain-list="graveyard"] [data-ncx-brain-item]').length === 2`, 4000));
+    await sub('overview');
 
     console.log('\n2. Drawers');
     const journal = async () => {
