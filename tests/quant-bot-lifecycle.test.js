@@ -381,10 +381,15 @@ test('the Cortex journal includes old closed trades and held trades with their o
   conn.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status,why,spec) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
     .run(cid, 'AMD', 'held', 1, 'long', 'swing', 2, 100, 90, 130, old, old, 'held', 'fixture', '{}');
   conn.prepare('INSERT INTO bot_fills (id,client_id,ts,qty,price,side) VALUES (?,?,?,?,?,?)').run('held-entry', cid, old, 2, 100, 'buy');
+  conn.prepare('INSERT INTO bot_events (event_key,ts,day,kind,symbol,strategy,version,why) VALUES (?,?,?,?,?,?,?,?)').run('stop-held-1', old + 60_000, '2025-01-02', 'stop-move', 'AMD', 'held', 1, 'Trail to break-even at +1R');
+  conn.prepare('INSERT INTO bot_events (event_key,ts,day,kind,symbol,strategy,version,why) VALUES (?,?,?,?,?,?,?,?)').run('stop-other', old + 60_000, '2025-01-02', 'stop-move', 'MSFT', 'held', 1, 'not this trade');
   const journal = await request('/trades?journal=1');
   const held = journal.trades.find((x) => x.id === cid);
   assert.equal(held.status, 'held');
   assert.deepEqual(held.fills, [{ id: 'held-entry', side: 'buy', at: old, qty: 2, price: 100 }]);
+  // D9 (A20): every stored field for the journal: the target, why it entered, its stop moves (this ticker's only), no exit yet
+  assert.equal(held.target, 130); assert.equal(held.why, 'fixture'); assert.equal(held.stopNow, 90); assert.equal(held.exitWhy, null);
+  assert.deepEqual(held.stopMoves, [{ at: old + 60_000, why: 'Trail to break-even at +1R' }]);
   assert(journal.trades.some((x) => x.status === 'closed' && x.pnl === 10 && x.fills.length === 2));
   assert.deepEqual((await request('/trades')).trades, []);
 });
@@ -469,6 +474,14 @@ test('shadow: a buy-at-the-close strategy goes to shadow, gets its daily record,
   assert.equal((await request('/shadow/days', { method: 'POST', body: { id: 'strat-none', version: 1, days: [] } })).status, 404);
   const sh = await request('/shadow');
   assert.equal(sh.strategies.length, 1);
+  // D9 (A20): the journal's Shadow sub-tab pages every shadow trade by whole days, newest first, open positions on page one
+  const all = await request('/shadow/trades');
+  assert.deepEqual(all.trades.map((x) => [x.symbol, x.strategy, x.day]), [['AMD', s.id, FRI], ['MU', s.id, FRI]]); assert.equal(all.next, null);
+  assert.deepEqual(all.open.map((p) => [p.symbol, p.strategy, p.mark]), [['AMD', s.id, 106]]); assert.equal(all.trades[0].reason, 'time');
+  const p1 = await request('/shadow/trades?days=1');
+  assert.equal(p1.trades.length, 0); assert.equal(p1.next, MON);   // Monday closed nothing
+  const p2 = await request('/shadow/trades?days=1&before=' + MON);
+  assert.equal(p2.trades.length, 2); assert.equal(p2.next, null); assert.deepEqual(p2.open, []);
   const one = sh.strategies[0];
   assert.equal(one.twin, false); assert.equal(one.live, true); assert.equal(one.asOf, ny(MON, '15:56')); assert.equal(one.entryAt, 'close'); assert.equal(one.exitAtOpen, true);
   assert.deepEqual(one.days.map((d) => [d.day, d.trades, d.wins, d.pnl]), [[MON, 0, 0, 0], [FRI, 2, 1, 7.5]]);   // newest first
