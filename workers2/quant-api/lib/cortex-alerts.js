@@ -2,7 +2,8 @@
 // lib/outbox.js). POST /alerts/cortex { items: [{ key, type, ts, title, body, route, symbol? }] } with the shared secret
 // in `x-cortex-secret` (CORTEX_SECRET on both workers; no Orca key: quant-bot holds none). The kind `cortex` and its
 // switches (cfg.cortex, one per TYPES entry; Control ▸ Alerts ▸ Neo Cortex) decide what is pushed;
-// more than BURST trades in one minute become one summary push. Then lib/alerts.js fire(): once per key, quiet hours,
+// more than BURST trades in one minute become one summary push. A fire's key starts cx:<type>: (D9b), so the bell
+// can show one Neo Cortex type (GET /alerts/fires?cx=trail,guards). Then lib/alerts.js fire(): once per key, quiet hours,
 // the bell (alert_fires), the push to Tony's devices.
 import { readCfg, fire, standingRules, push, pageUrl, tagOf, isMuted } from './alerts.js';
 import { json, fail } from './http.js';
@@ -61,6 +62,6 @@ export async function cortexAlerts(env, req, now = Date.now(), { send = push } =
   if (body.dry === true) return json({ ok: true, dry: true, received: items.length, would: wanted.map((x) => x.title) });
   if (!wanted.length) return json({ ok: true, fired: [], received: items.length });
   const rule = standingRules(cfg, [], ['cortex'])[0];
-  const fired = await fire(env, wanted.map((x) => ({ rule, key: 'cx:' + x.key, kind: 'cortex', type: x.type, symbol: x.symbol, title: x.title, body: x.body, url: pageUrl(x.route) })), cfg, now, { send });
+  const fired = await fire(env, wanted.map((x) => ({ rule, key: 'cx:' + x.type + ':' + x.key, kind: 'cortex', type: x.type, symbol: x.symbol, title: x.title, body: x.body, url: pageUrl(x.route) })), cfg, now, { send });
   return json({ ok: true, fired, received: items.length });
 }

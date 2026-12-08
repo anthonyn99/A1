@@ -8,7 +8,7 @@
 //   POST   /alerts { alert }        add or change one (same id); at most 200
 //   DELETE /alerts?id=              remove one
 //   POST   /alerts/order { ids }    Tony's order (Control ▸ Alerts, A1 drag)
-//   GET    /alerts/fires?limit=50[&before=id][&kinds=a,b][&unread=1]   { fires, unseen, more }   newest first: the
+//   GET    /alerts/fires?limit=50[&before=id][&kinds=a,b][&cx=trail,guards][&unread=1]   { fires, unseen, unseenCx, more }   newest first: the
 //                                    notification center (C3: pages back with before=, every alert AND every test send)
 //   POST   /alerts/seen { upTo? | ids? }   marked read: up to what the page showed, or just those (one, a group)
 //   POST   /alerts/clear { ids | all }     cleared from the center (kept as a tombstone, so it can never fire again)
@@ -294,7 +294,12 @@ export async function orderAlerts(env, req) {
 // would let the same signal or catalyst push again. Test sends are kept too, under rule TEST_RULE.
 export const CLEARED = 2, TEST_RULE = 'test', KEEP_DAYS = 45, KEEP_MIN = 500, KEEP_MAX = 5000;
 const FIRE_KINDS = [...KINDS, 'test'];
-const fireOut = (r) => ({ ...r, devices: parse(r.devices, []), seen: !!r.seen, test: r.rule_id === TEST_RULE });
+// D9b: a Neo Cortex fire's type is in its key (cx:<type>:...; lib/cortex-alerts.js), null on older fires.
+const cxOf = (r) => (r.kind === 'cortex' ? (/^cx:([a-z]+):/.exec(r.trigger_key || '') || [])[1] || null : null);
+const fireOut = (r) => ({ ...r, devices: parse(r.devices, []), seen: !!r.seen, test: r.rule_id === TEST_RULE, cx: cxOf(r) });
+// The unread count, and how many of them are Neo Cortex's (Display Mode leaves those out of the bell's number).
+const UNSEEN_SQL = "SELECT COUNT(*) AS n, COALESCE(SUM(kind = 'cortex'), 0) AS c FROM alert_fires WHERE seen = 0";
+const unseenOut = (u) => ({ unseen: (u && u.n) || 0, unseenCx: (u && u.c) || 0 });
 /** GET /alerts/fires?limit=50[&before=<id>][&kinds=price,signal][&unread=1]: newest first, the unread count, and
  *  `more` when an older page is there (the center asks for it with before = the last id it has). */
 export async function getFires(env, url) {
@@ -302,17 +307,19 @@ export async function getFires(env, url) {
   const n = Math.max(1, Math.min(FIRES_MAX, Number(q.get('limit')) || 50));
   const before = Number(q.get('before'));
   const kinds = String(q.get('kinds') || '').split(',').map((k) => k.trim()).filter((k) => FIRE_KINDS.includes(k));
+  const cx = String(q.get('cx') || '').split(',').map((k) => k.trim()).filter((k) => /^[a-z]{1,12}$/.test(k)).slice(0, 10);
   const where = ['seen < ' + CLEARED], args = [];
   if (Number.isFinite(before) && before > 0) { where.push('id < ?'); args.push(before); }
   if (kinds.length) { where.push('kind IN (' + kinds.map(() => '?').join(',') + ')'); args.push(...kinds); }
+  if (cx.length) { where.push("kind = 'cortex' AND (" + cx.map(() => 'trigger_key LIKE ?').join(' OR ') + ')'); args.push(...cx.map((k) => 'cx:' + k + ':%')); }
   if (q.get('unread') === '1') where.push('seen = 0');
   try {
     // id order is arrival order (AUTOINCREMENT), so before= pages cleanly even when two fires share a millisecond.
     const rows = (await env.DB.prepare('SELECT * FROM alert_fires WHERE ' + where.join(' AND ') + ' ORDER BY id DESC LIMIT ?').bind(...args, n + 1).all()).results || [];
-    const u = await env.DB.prepare('SELECT COUNT(*) AS n FROM alert_fires WHERE seen = 0').first();
+    const u = await env.DB.prepare(UNSEEN_SQL).first();
     // The settings ride along (one row), so an open page shows another device's ticks within its next bell check.
-    return json({ ok: true, fires: rows.slice(0, n).map(fireOut), unseen: (u && u.n) || 0, more: rows.length > n, config: await readCfg(env) });
-  } catch (e) { if (noTable(e)) return json({ ok: true, fires: [], unseen: 0, more: false, missing: true }); throw e; }
+    return json({ ok: true, fires: rows.slice(0, n).map(fireOut), ...unseenOut(u), more: rows.length > n, config: await readCfg(env) });
+  } catch (e) { if (noTable(e)) return json({ ok: true, fires: [], unseen: 0, unseenCx: 0, more: false, missing: true }); throw e; }
 }
 const idsOf = (b) => (Array.isArray(b && b.ids) ? b.ids.map(Number).filter((x) => Number.isInteger(x) && x > 0).slice(0, 500) : null);
 /** The trim (runs with seen/clear): rows older than KEEP_DAYS go once more than KEEP_MIN are kept; never more than KEEP_MAX. */
@@ -328,8 +335,8 @@ export async function clearFires(env, req, now = Date.now()) {
   const stmts = [b.all === true ? env.DB.prepare('UPDATE alert_fires SET seen = ? WHERE seen < ?').bind(CLEARED, CLEARED)
     : env.DB.prepare('UPDATE alert_fires SET seen = ? WHERE id IN (' + ids.map(() => '?').join(',') + ')').bind(CLEARED, ...ids), ...trimStmts(env, now)];
   try { if (env.DB.batch) await env.DB.batch(stmts); else for (const x of stmts) await x.run(); } catch (e) { if (noTable(e)) throw notYet(); throw e; }
-  const u = await env.DB.prepare('SELECT COUNT(*) AS n FROM alert_fires WHERE seen = 0').first();
-  return json({ ok: true, cleared: b.all === true ? 'all' : ids.length, unseen: (u && u.n) || 0 });
+  const u = await env.DB.prepare(UNSEEN_SQL).first();
+  return json({ ok: true, cleared: b.all === true ? 'all' : ids.length, ...unseenOut(u) });
 }
 /** POST /alerts/seen: marked read (one write; also the trim, C3: at least KEEP_DAYS days of history). */
 export async function seenFires(env, req, now = Date.now()) {
