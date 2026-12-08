@@ -3,6 +3,7 @@
 //   const bot = fakeBot(); mock.handle = (req) => req.url.startsWith(BOT) ? bot.handle(req) : base(req)
 // bot.calls lists every request ({ p, inm }); other fields record what the page sent (kills, stages, ideas, ...).
 'use strict';
+const { KEY } = require('./quant-mock.js');
 const BOT = 'https://quant-bot.anthony-account-3.workers.dev';
 
 function fakeBot() {
