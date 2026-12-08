@@ -11,8 +11,11 @@
 // 40%), or the average R's 90% upper bound below zero, after 15 trades. A kept strategy that stops working (its last
 // `recentN` trades average under `recentMinR`) is stopped too. A stopped strategy is inactive, never deleted: Tony
 // reactivates it for a fresh trial (lib/lifecycle.js postStage 'reactivate'), and the PC re-tests inactive ones weekly.
+// Batch 7 F4 (docs/TradeHub/quant-roles.md): each desk's Trader has its own strategy slots (`slots`, inside maxLive):
+// a desk's shadow strategy takes a paper slot only from its own desk, and makes room only by bumping a trial of its own desk.
 export const LIFE_DEFAULTS = Object.freeze({
   maxLive: 12, trialMaxSessions: 25, bumpAfter: 8,
+  slots: Object.freeze({ day: 4, swing: 3, invest: 2, scalp: 3 }),
   keep: Object.freeze({ minTrades: 20, minSessions: 10, minWinRate: 30, minPF: 1.15, minExpectancyR: 0.05 }),
   kill: Object.freeze({ wilsonUpper: 40, minTrades: 15, sleeveDD: 10, driftBand: 35, driftMinSignals: 15, recentN: 20, recentMinR: -0.1 }),
   // 2026-12-05 night (Tony: "ensure all new strats are tried on shadow first before moving to paper ... test anything and
@@ -30,6 +33,7 @@ export const LIFE_DEFAULTS = Object.freeze({
 // [min, max, whole number?] for each setting Tony may change (N6's Control).
 export const LIFE_RANGES = {
   maxLive: [1, 12, true], trialMaxSessions: [3, 60, true], bumpAfter: [1, 20, true],
+  'slots.day': [0, 12, true], 'slots.swing': [0, 12, true], 'slots.invest': [0, 12, true], 'slots.scalp': [0, 12, true],
   'keep.minTrades': [5, 100, true], 'keep.minSessions': [1, 30, true], 'keep.minWinRate': [0, 100, false], 'keep.minPF': [0.5, 5, false],
   'keep.minExpectancyR': [-1, 2, false],
   'kill.wilsonUpper': [0, 100, false], 'kill.minTrades': [5, 100, true], 'kill.sleeveDD': [1, 50, false],
@@ -41,7 +45,7 @@ export const LIFE_RANGES = {
 const RETIRED = ['shadowSessions', 'matchMin'];
 /** Lifecycle settings with every default filled in. */
 export function lifeSettings(stored = {}) {
-  const out = { ...LIFE_DEFAULTS, ...stored, keep: { ...LIFE_DEFAULTS.keep, ...(stored.keep || {}) }, kill: { ...LIFE_DEFAULTS.kill, ...(stored.kill || {}) }, shadow: { ...LIFE_DEFAULTS.shadow, ...(stored.shadow || {}) } };
+  const out = { ...LIFE_DEFAULTS, ...stored, keep: { ...LIFE_DEFAULTS.keep, ...(stored.keep || {}) }, kill: { ...LIFE_DEFAULTS.kill, ...(stored.kill || {}) }, shadow: { ...LIFE_DEFAULTS.shadow, ...(stored.shadow || {}) }, slots: { ...LIFE_DEFAULTS.slots, ...(stored.slots || {}) } };
   for (const k of RETIRED) delete out[k];
   return out;
 }
@@ -52,7 +56,7 @@ export function patchLife(current, patch) {
   const next = lifeSettings(current);
   for (const [k, v] of Object.entries(patch)) {
     if (RETIRED.includes(k)) continue;
-    if (k === 'keep' || k === 'kill' || k === 'shadow') {
+    if (k === 'keep' || k === 'kill' || k === 'shadow' || k === 'slots') {
       if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('lifecycle.' + k + ' must be an object');
       for (const [kk, vv] of Object.entries(v)) { check(k + '.' + kk, vv); next[k] = { ...next[k], [kk]: vv }; }
     } else { check(k, v); next[k] = v; }

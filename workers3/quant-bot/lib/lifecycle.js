@@ -28,6 +28,7 @@ import { BOT_MAX_SYMBOLS, checkStrategy, describe, rulesOf, sessionsOf } from '.
 import { json, regate } from './lab.js';
 import { logEvent, readSettings } from './state.js';
 import { lifeSettings } from './life-rules.js';
+import { roleOf } from '../core/roles.js';
 import { following, readWatchlist } from './watchlist.js';
 import { followWatchlist } from '../core/strategy.js';
 import { feedAgent } from './desk-feed.js';
@@ -193,7 +194,8 @@ async function shadowTotals(db) {
 /** Admission (2026-12-05 night): every new strategy goes into shadow (no slot, no orders, uncapped); a shadow strategy
  *  whose own shadow record earns it moves to a paper trial while slots are free (best shadow profit factor first); when
  *  full, it takes the slot of a trial with no measured edge after `bumpAfter` sessions; a newer version replaces the older
- *  one when it is promoted. Idempotent; one read when idle. */
+ *  one when it is promoted. Idempotent; one read when idle. Batch 7 F4: each desk has its own slots (life.slots): a
+ *  strategy waits while its desk is full, and makes room only by bumping a trial of its own desk. */
 export async function admit(env, at) {
   const db = env.DB, day = nyClock(at).date;
   const { settings } = await readSettings(db);
@@ -216,6 +218,8 @@ export async function admit(env, at) {
     if (await move(db, r, 'shadow', `Into shadow on ${day}: every signal, no orders, no limit${bt}; it moves to paper when its shadow record earns it`, at)) { moved.push([r.id, r.version, 'shadow']); r.stage = 'shadow'; }
   }
   const holding = new Set(rows.filter((r) => HOLDS_SLOT.includes(r.stage)).map((r) => r.id));
+  const deskOf = new Map(rows.map((r) => [r.id, roleOf(r.spec)]));
+  const used = (desk) => [...holding].filter((id) => deskOf.get(id) === desk).length;
   const symbolsBy = new Map(rows.filter((r) => HOLDS_SLOT.includes(r.stage)).map((r) => [r.id, r.spec.universe?.symbols || []]));
   const totals = await shadowTotals(db);
   const btR = (r) => (Number.isFinite(r.report?.expectancyR) ? r.report.expectancyR : -1);
@@ -229,11 +233,12 @@ export async function admit(env, at) {
     // The bot evaluates at most 40 symbols a tick (4 shards of 10): a strategy that would push the union past it waits.
     const union = new Set([...symbolsBy].filter(([id]) => id !== r.id).flatMap(([, list]) => list).concat(r.spec.universe?.symbols || []));
     if (union.size > BOT_MAX_SYMBOLS) continue;
-    if (!older.length && holding.size >= Math.min(life.maxLive, MAX_LIVE)) {
+    const desk = roleOf(r.spec), deskFull = used(desk) >= (life.slots[desk] ?? 0);
+    if (!older.length && (deskFull || holding.size >= Math.min(life.maxLive, MAX_LIVE))) {
       // Full: the weakest trial that has had its chance (bumpAfter sessions, no measured edge) makes room for a strategy
-      // whose shadow record has proved itself.
+      // whose shadow record has proved itself; a full desk bumps only its own trials.
       const weak = bumps < BUMPS_A_DAY && rows.filter((o) => o.stage === 'paper' && holding.has(o.id) && (Number(o.paper_days) || 0) >= life.bumpAfter
-        && !(Number(o.conviction) > 0)).sort((a, b) => btR(a) - btR(b))[0];
+        && !(Number(o.conviction) > 0) && (!deskFull || deskOf.get(o.id) === desk)).sort((a, b) => btR(a) - btR(b))[0];
       if (!weak) continue;
       const n = Number(weak.life_trades) || 0;
       if (!(await move(db, weak, 'retired', `Made room for ${r.id}: ${n} paper trade${n === 1 ? '' : 's'} in ${weak.paper_days} sessions and no measured edge yet; its open positions keep their own stop and exits`, at))) continue;
