@@ -406,3 +406,41 @@ test('a daily limit entry works 30 minutes from when it was placed, then is canc
   const { events } = await (await request('/today?day=2026-11-27')).json();
   assert.match(events.find((e) => e.sym === 'NET').why, /did not fill within 30 minutes/);
 });
+
+test('a flatten blocked by the resting stop cancels every leg, waits for Alpaca, then closes (CRDO, 2026-12-08)', async (t) => {
+  const { DB, conn } = await fixture(t);
+  const { submitEntry, liveIntents, closeIntent } = await import('../workers3/quant-bot/lib/orders.js');
+  const at = Date.parse('2026-12-08T20:50:00Z');
+  const plan = { strategy: 'scanner-go-day', version: 1, symbol: 'CRDO', price: 101, stop: 104, target: 95,
+    barTime: at - 60 * 60000, why: 'Fixture short', thesis: 'Fixture', style: 'day', side: 'short' };
+  await enableFixturePaper(conn, at);
+  const stop = { id: 'stop-leg', symbol: 'CRDO', side: 'buy', type: 'stop', qty: '16', filled_qty: '0', status: 'held' };
+  const take = { id: 'take-leg', symbol: 'CRDO', side: 'buy', type: 'limit', qty: '16', filled_qty: '0', status: 'new' };
+  await submitEntry(DB, { submit: async () => ({ id: 'parent', status: 'filled', filled_qty: '16', legs: [stop, take] }) },
+    plan, { spec: { id: plan.strategy, horizon: 'day', side: 'short' } }, 16, at - 50 * 60000);
+  const held = () => Object.assign(new Error('Alpaca 403: insufficient qty available for order (requested: 16, available: 0)'), { status: 403 });
+  for (const lagging of [false, true]) {
+    const row = (await liveIntents(DB))[0];
+    const cancels = [];
+    let closes = 0, reads = 0;
+    const broker = {
+      close: async () => { closes++; if (closes === 1 || (lagging && reads < 99)) throw held(); return { id: 'closing' }; },
+      cancel: async (id) => { cancels.push(id); if (id === 'take-leg') throw Object.assign(new Error('not cancelable'), { status: 422 }); return {}; },
+      orderWithLegs: async (id) => { reads++; return { id, status: lagging ? 'pending_cancel' : reads > 2 ? 'canceled' : 'pending_cancel' }; },
+      position: async () => assert.fail('no stop is restored while the cancels are pending'),
+    };
+    await closeIntent(DB, broker, row, 'The position reached its session flatten time', at, [{ id: 'parent', symbol: 'CRDO', side: 'sell', status: 'filled', legs: [stop, take] }]);
+    assert.deepEqual(cancels, ['stop-leg', 'take-leg']);
+    const events = conn.prepare("SELECT kind, why FROM bot_events WHERE symbol = 'CRDO' ORDER BY ts").all();
+    if (lagging) {
+      assert.equal(closes, 2);
+      assert.equal(events.filter((e) => e.kind === 'guard').length, 0, 'a cancel still settling raises no guard alert');
+    } else {
+      assert.equal(closes, 2);
+      assert.equal((await liveIntents(DB))[0].status, 'closing');
+      assert.match(events.at(-1).why, /Alpaca accepted the exit/);
+      conn.prepare("UPDATE bot_order_intents SET status = 'held', close_id = NULL").run();
+      conn.prepare('DELETE FROM bot_events').run();
+    }
+  }
+});
