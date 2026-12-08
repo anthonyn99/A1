@@ -1,5 +1,6 @@
 // The Desk (Batch 5 D3; A1-Priv docs/TradeHub/quant-desk.md): quant-bot's agents, board, funnel, brain and Tony's ideas
-// (workers3/quant-bot/lib/desk.js, migration 0015), on a REAL SQLite D1 with every migration.
+// (workers3/quant-bot/lib/desk.js, migration 0015), on a REAL SQLite D1 with every migration. Batch 7 F2
+// (quant-roles.md, migration 0019): four desks, each with its own Scout and Trader, every task tagged with its desk.
 //
 // Run: node tests/quant-bot-desk.test.js
 'use strict';
@@ -32,6 +33,7 @@ const KEY = 'orca_sk_test_tony_key_desk_1';
 const env = () => ({ DB: realD1(), ALLOWED_KEYS: createHash('sha256').update(KEY).digest('hex') });
 const call = (W, e, method, p, body, headers = {}) => W.default.fetch(new Request('https://quant-bot.test' + p, { method, headers: { authorization: 'Bearer ' + KEY, ...headers }, body: body ? JSON.stringify(body) : undefined }), e);
 const j = async (r) => ({ status: r.status, ...(await r.json()) });
+const ag2 = (d, id) => d.agents.find((a) => a.id === id);
 
 (async () => {
   const W = await import(pathToFileURL(path.join(WDIR, 'worker.js')).href);
@@ -39,35 +41,38 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
   const e = env();
 
   console.log('\nThe agents');
-  ok('ten agents, one job each, in five groups', D.AGENTS.length === 10 && new Set(D.AGENTS.map((a) => a.letter)).size === 10 && D.AGENTS.every((a) => D.GROUPS.some(([g]) => g === a.group)));
+  ok('sixteen agents, one job each, in three groups', D.AGENTS.length === 16 && new Set(D.AGENTS.map((a) => a.id)).size === 16 && D.AGENTS.every((a) => D.GROUPS.some(([g]) => g === a.group)));
+  ok('a Scout and a Trader for each desk, named for it', ['day', 'swing', 'invest', 'scalp'].every((r) => D.AGENTS.some((a) => a.id === 'scout-' + r && a.desk === r && a.group === 'scouts') && D.AGENTS.some((a) => a.id === 'trader-' + r && a.desk === r && a.group === 'traders'))
+    && D.AGENTS.find((a) => a.id === 'scout-invest').name === 'Invest Scout' && D.AGENTS.find((a) => a.id === 'trader-scalp').name === 'Scalp Trader');
+  ok('the eight shared agents serve every desk (no desk of their own)', D.AGENTS.filter((a) => a.group === 'shared' && a.desk === null).length === 8 && !D.AGENTS.some((a) => a.id === 'scout' || a.id === 'trader'));
   let d = await j(await call(W, e, 'GET', '/desk'));
-  ok('an empty desk: every agent idle, no tasks, a zero funnel', d.ok && d.agents.length === 10 && d.agents.every((a) => a.status === 'idle' && a.done === 0) && d.tasks.length === 0 && d.funnel.stages.every((s) => s.n === 0));
+  ok('an empty desk: every agent idle, no tasks, a zero funnel', d.ok && d.agents.length === 16 && d.agents.every((a) => a.status === 'idle' && a.done === 0) && d.tasks.length === 0 && d.funnel.stages.every((s) => s.n === 0));
   ok('no key → 401', (await W.default.fetch(new Request('https://quant-bot.test/desk'), e)).status === 401);
 
   console.log('\nOne batch per job run');
-  const b1 = { agents: [{ id: 'scout', status: 'running', msg: 'Pre-market run: reading the dossier' }],
+  const b1 = { agents: [{ id: 'scout-day', status: 'running', msg: 'Pre-market run: reading the dossier' }],
     tasks: [{ id: 'run-1:a', agent: 'quant', kind: 'backtest', subject: 'Opening-range breakout, 5m', source: 'self', status: 'running' }],
     brain: [{ kind: 'graveyard', hash: 'g-breakout-abc1', title: 'ORB 5m long, stop 1 ATR', family: 'breakout', body: 'Gate: profit factor 0.91 after costs', metrics: { pf: 0.91, trades: 140 }, source: 'gate' }] };
   ok('a batch writes', (await j(await call(W, e, 'POST', '/desk/batch', b1))).wrote === 4);   // + the old-task prune
   d = await j(await call(W, e, 'GET', '/desk'));
-  ok('a write drops the held answer: the desk shows it at once', d.agents.find((a) => a.id === 'scout').status === 'running' && d.tasks.length === 1 && d.brain.graveyard.n === 1);
+  ok('a write drops the held answer: the desk shows it at once', d.agents.find((a) => a.id === 'scout-day').status === 'running' && d.tasks.length === 1 && d.brain.graveyard.n === 1);
   const before = e.DB.writes();
-  await call(W, e, 'POST', '/desk/batch', { agents: [{ id: 'scout', status: 'running', msg: 'Pre-market run: reading the dossier' }] });
+  await call(W, e, 'POST', '/desk/batch', { agents: [{ id: 'scout-day', status: 'running', msg: 'Pre-market run: reading the dossier' }] });
   ok('the same status and message again writes no row (rulebook 22)', e.DB.writes() === before);
-  await call(W, e, 'POST', '/desk/batch', { agents: [{ id: 'scout', status: 'ok', msg: '2 of 6 passed' }], tasks: [{ id: 'run-1:a', agent: 'quant', kind: 'backtest', subject: 'Opening-range breakout, 5m', status: 'done', result: 'PF 1.31, 212 trades' }] });
+  await call(W, e, 'POST', '/desk/batch', { agents: [{ id: 'scout-day', status: 'ok', msg: '2 of 6 passed' }], tasks: [{ id: 'run-1:a', agent: 'quant', kind: 'backtest', subject: 'Opening-range breakout, 5m', status: 'done', result: 'PF 1.31, 212 trades' }] });
   d = await j(await call(W, e, 'GET', '/desk'));
   const t = d.tasks[0];
   ok('running → done updates the one task, stamps finished, keeps created', d.tasks.length === 1 && t.status === 'done' && t.finished > 0 && t.result === 'PF 1.31, 212 trades' && t.source === 'self');
-  ok('done today is counted on the agent card', d.agents.find((a) => a.id === 'quant').done === 1 && d.agents.find((a) => a.id === 'scout').lastMsg === '2 of 6 passed');
+  ok('done today is counted on the agent card', d.agents.find((a) => a.id === 'quant').done === 1 && d.agents.find((a) => a.id === 'scout-day').lastMsg === '2 of 6 passed');
   await call(W, e, 'POST', '/desk/batch', { brain: [{ kind: 'graveyard', hash: 'g-breakout-abc1', title: 'ORB 5m long, stop 1 ATR', body: 'Shadow: lost 9 of 12' }] });
   const g = (await j(await call(W, e, 'GET', '/brain?kind=graveyard'))).items;
   ok('the same death again bumps one graveyard row, newest words kept, numbers kept', g.length === 1 && g[0].count === 2 && g[0].body === 'Shadow: lost 9 of 12' && g[0].metrics.pf === 0.91 && g[0].family === 'breakout');
   ok('the graveyard is searchable', (await j(await call(W, e, 'GET', '/brain?q=ORB'))).items.length === 1 && (await j(await call(W, e, 'GET', '/brain?q=pullback'))).items.length === 0);
   ok('an unknown brain kind is refused', (await call(W, e, 'GET', '/brain?kind=gossip')).status === 400);
-  for (const [b, why] of [[{ agents: [{ id: 'boss', status: 'ok' }] }, 'agent'], [{ agents: [{ id: 'scout', status: 'great' }] }, 'status'],
-    [{ tasks: [{ id: 'x y', agent: 'scout', kind: 'idea', subject: 's', status: 'queued' }] }, 'task id'], [{ tasks: [{ id: 'x', agent: 'scout', kind: 'party', subject: 's', status: 'queued' }] }, 'kind'],
-    [{ tasks: [{ id: 'x', agent: 'scout', kind: 'idea', subject: '', status: 'queued' }] }, 'subject'], [{ brain: [{ kind: 'lesson', hash: 'ab', title: 't' }] }, 'hash'],
-    [{ tasks: Array.from({ length: 61 }, (_, i) => ({ id: 't' + i, agent: 'scout', kind: 'idea', subject: 's', status: 'queued' })) }, 'too many'], [[1], 'not an object']]) {
+  for (const [b, why] of [[{ agents: [{ id: 'boss', status: 'ok' }] }, 'agent'], [{ agents: [{ id: 'scout-day', status: 'great' }] }, 'status'],
+    [{ tasks: [{ id: 'x y', agent: 'scout-day', kind: 'idea', subject: 's', status: 'queued' }] }, 'task id'], [{ tasks: [{ id: 'x', agent: 'scout-day', kind: 'party', subject: 's', status: 'queued' }] }, 'kind'],
+    [{ tasks: [{ id: 'x', agent: 'scout-day', kind: 'idea', subject: '', status: 'queued' }] }, 'subject'], [{ brain: [{ kind: 'lesson', hash: 'ab', title: 't' }] }, 'hash'],
+    [{ tasks: Array.from({ length: 61 }, (_, i) => ({ id: 't' + i, agent: 'scout-day', kind: 'idea', subject: 's', status: 'queued' })) }, 'too many'], [[1], 'not an object']]) {
     ok(`a bad batch is refused (${why})`, (await call(W, e, 'POST', '/desk/batch', b)).status === 400);
   }
   ok('an empty batch writes nothing', (await j(await call(W, e, 'POST', '/desk/batch', {}))).wrote === 0);
@@ -91,14 +96,18 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
   const r1 = await call(W, e, 'GET', '/desk'), tag = r1.headers.get('etag');
   ok('an etag comes with the desk', /^"[0-9a-f]{20}"$/.test(tag || ''));
   ok('If-None-Match with it → 304, no body', (await call(W, e, 'GET', '/desk', null, { 'if-none-match': tag })).status === 304);
-  e.DB.sql.exec("INSERT INTO desk_tasks (id, agent, kind, subject, status, created) VALUES ('sneak','scout','idea','x','queued'," + now + ')');
+  e.DB.sql.exec("INSERT INTO desk_tasks (id, agent, kind, subject, status, created) VALUES ('sneak','scout-day','idea','x','queued'," + now + ')');
   ok('within 30 s the held answer is served (no reads)', (await j(await call(W, e, 'GET', '/desk'))).tasks.length === 1);
 
   console.log("\nTony's ideas");
   const i1 = await j(await call(W, e, 'POST', '/desk/idea', { text: 'Short INTC when SOXX breaks its morning low' }));
-  ok('an idea is a request of its own and a queued Scout task tagged tony', i1.ok && i1.id > 0 && (await j(await call(W, e, 'GET', '/desk'))).tasks.some((x) => x.id === 'idea:' + i1.id && x.source === 'tony' && x.status === 'queued' && x.agent === 'scout'));
+  ok('an idea is a request of its own and a queued Scout task tagged tony', i1.ok && i1.id > 0 && (await j(await call(W, e, 'GET', '/desk'))).tasks.some((x) => x.id === 'idea:' + i1.id && x.source === 'tony' && x.status === 'queued' && x.agent === 'scout-day' && x.role === 'day'));
   ok('the same idea twice is one request', (await j(await call(W, e, 'POST', '/desk/idea', { text: 'Short INTC when SOXX breaks its morning low' }))).already === true);
   ok('too short is refused', (await call(W, e, 'POST', '/desk/idea', { text: 'buy' })).status === 400);
+  const i2 = await j(await call(W, e, 'POST', '/desk/idea', { text: 'Buy quality names on a 10% dip and hold', role: 'invest' }));
+  ok('Batch 7: an idea for a named desk goes to that desk\'s Scout', i2.role === 'invest' && (await j(await call(W, e, 'GET', '/desk'))).tasks.some((x) => x.id === 'idea:' + i2.id && x.agent === 'scout-invest'));
+  ok('an unknown desk is refused', (await call(W, e, 'POST', '/desk/idea', { text: 'Buy crypto on Mondays please', role: 'crypto' })).status === 400);
+  ok('no desk named: guessed from the words', D.guessDesk('scalp INTC off the open') === 'scalp' && D.guessDesk('swing NVDA for a few weeks') === 'swing' && D.guessDesk('long-term dividend buys') === 'invest' && D.guessDesk('fade the gap') === 'day');
   const rn = await j(await call(W, e, 'POST', '/research/request', { note: 'CPI tomorrow' }));
   ok('"Research now" still queues while an idea waits (ideas queue apart)', rn.ok && !rn.already && rn.id !== i1.id);
   ok('a second "Research now" is still the same request', (await j(await call(W, e, 'POST', '/research/request', {}))).already === true);
@@ -112,7 +121,7 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
       { id: 'rsi-b', version: 1, name: 'RSI B', pass: false, reasons: ['profit factor 0.9 after costs'], report: { trades: 80, profitFactor: 0.9, expectancyR: -0.05 }, fhash: 'f0a1b2c3d', family: 'mean-revert' },
       { retire: 'old-x', why: 'thesis broke' }] };
   let rb = F.runReport(rec);
-  ok('a finished run: Scout ok with the first line, a run task, a Quant task per proposal', rb.agents[0].id === 'scout' && rb.agents[0].status === 'ok' && rb.agents[0].msg === 'Two ideas passed.'
+  ok('a finished run: Scout ok with the first line, a run task, a Quant task per proposal', rb.agents[0].id === 'scout-day' && rb.agents[0].status === 'ok' && rb.agents[0].msg === 'Two ideas passed.'
     && rb.tasks.length === 3 && rb.tasks.filter((t) => t.agent === 'quant').length === 2);
   ok('a pass says so; a failure gives the first reason', /Passed the Gate: 212 trades, PF 1.31, into shadow/.test(rb.tasks[1].result) && rb.tasks[2].status === 'failed' && /profit factor 0.9/.test(rb.tasks[2].result));
   const rc = F.runReport({ ...rec, results: [{ ...rec.results[0], critic: { pass: false, cause: 'costs: doubled costs wipe it out' } }, { ...rec.results[0], id: 'orb-c', critic: { pass: true, cause: null } }] });
@@ -123,13 +132,18 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
   ok('a running run: Scout running, no Quant tasks yet', (rb = F.runReport({ ...rec, outcome: 'running', results: undefined })).agents[0].status === 'running' && rb.tasks.length === 1 && rb.tasks[0].status === 'running');
   ok('the library sweep belongs to Quant: one summary task, no graveyard', (rb = F.runReport({ ...rec, session: 'sweep' })).agents[0].id === 'quant' && rb.tasks.length === 1 && rb.tasks[0].source === 'library' && !rb.brain.length);
   ok("waiting for Claude's reset reads as waiting, not failed", F.runReport({ ...rec, outcome: 'failed', usage: { limited: 'claude', resume_at: 9 } }).agents[0].status === 'waiting');
+  ok('Batch 7: each session\'s run goes to its desk\'s Scout (midday Scalp, post-close Swing)', F.runReport({ ...rec, session: 'midday' }).agents[0].id === 'scout-scalp' && F.runReport({ ...rec, session: 'postclose' }).agents[0].id === 'scout-swing' && F.runReport({ ...rec, session: 'postclose' }).tasks[0].role === 'swing');
+  ok('a run that names its desk wins (the Invest Scout\'s Saturday run)', F.runReport({ ...rec, session: 'now', role: 'invest' }).agents[0].id === 'scout-invest');
+  const mixed = F.runReport({ ...rec, session: 'study', results: [{ id: 'a', version: 1, pass: true, report: { role: 'swing', trades: 30, profitFactor: 1.4 } }, { id: 'b', version: 1, pass: false, report: { role: 'swing' } }, { id: 'c', version: 1, pass: false, spec: { horizon: 'day', timeframe: '1m', style: 'scalp' } }] });
+  ok('a study run goes to the desk most of its proposals belong to; each backtest carries its own desk', mixed.agents[0].id === 'scout-swing' && mixed.tasks.filter((t) => t.agent === 'quant').map((t) => t.role).join() === 'swing,swing,scalp');
+  ok('a run on your idea goes to the idea\'s desk', F.runReport({ ...rec, session: 'now' }, { idea: { id: 8, note: 'Scalp SOXX bursts', role: 'scalp' } }).agents[0].id === 'scout-scalp');
   ok('a run on your idea is tagged tony and closes the idea task', (rb = F.runReport({ ...rec, session: 'now' }, { idea: { id: 7, note: 'Short INTC on SOXX weakness' } })).tasks.some((t) => t.id === 'idea:7' && t.status === 'done') && rb.tasks[0].source === 'tony');
   const e2 = env();
   e2.DB.sql.exec("INSERT INTO research_requests (at, note, kind, claimed_at, run_id) VALUES (1, 'Fade the gap on CPI days', 'idea', 2, 'run-2026-12-07-now-1')");
   await call(W, e2, 'POST', '/desk/idea', { text: 'placeholder idea for the id' });
   await call(W, e2, 'POST', '/lab/runs', { id: 'run-2026-12-07-now-1', session: 'now', day: '2026-12-07', started: 1, outcome: 'ok', summary: 'Tested it.', trials: 3, results: rec.results });
   d = await j(await call(W, e2, 'GET', '/desk'));
-  ok('POST /lab/runs feeds the Desk in the same request (no extra call from the PC)', d.agents.find((a) => a.id === 'scout').lastMsg === 'Tested it.' && d.tasks.some((t) => t.id === 'idea:1' && t.status === 'done') && d.brain.graveyard.n === 1);
+  ok('POST /lab/runs feeds the Desk in the same request (no extra call from the PC)', d.agents.find((a) => a.id === 'scout-day').lastMsg === 'Tested it.' && d.tasks.some((t) => t.id === 'idea:1' && t.status === 'done') && d.brain.graveyard.n === 1);
 
   console.log('\nThe feed: the tick');
   const e3 = env(), ev = e3.DB.sql.prepare("INSERT INTO bot_events (event_key, ts, day, kind, symbol, side, qty, price, strategy, version, why) VALUES (?,?,?,?,?,?,?,?,?,?,?)");
@@ -146,10 +160,38 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
   ok('six events → six tasks; one real death in the graveyard (a superseded version is not a death)', fe.events === 6 && fe.tasks === 6 && fe.graveyard === 1, JSON.stringify(fe));
   d = await j(await call(W, e3, 'GET', '/desk'));
   const ag = (id) => d.agents.find((a) => a.id === id);
-  ok('Trader, Guardian, Librarian and Reporter carry their latest line', /Entered buy 10 INTC at \$55.20/.test(ag('trader').lastMsg) && /promoted to paper/.test(ag('guardian').lastMsg) && ag('reporter').lastMsg === 'Daily brief for ' + today && ag('librarian').status === 'ok');
+  ok('Trader, Guardian, Librarian and Reporter carry their latest line', /Entered buy 10 INTC at \$55.20/.test(ag('trader-day').lastMsg) && /promoted to paper/.test(ag('guardian').lastMsg) && ag('reporter').lastMsg === 'Daily brief for ' + today && ag('librarian').status === 'ok');
   const gy = (await j(await call(W, e3, 'GET', '/brain?kind=graveyard'))).items[0];
   ok('the death is filed by the shared family hash, with its family and cause', gy.hash === ST.familyHash(spec) && gy.family === 'mean-revert' && gy.source === 'shadow' && /PF 0.7/.test(gy.body));
   ok('the next tick reads only new events', (await F.feedEvents(e3, now)).events === 0);
+  const scalpSpec = { side: 'short', timeframe: '1m', horizon: 'day', style: 'scalp', entry: { all: [] }, exit: { any: [{ bars: 10 }] } };
+  e3.DB.sql.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?)').run('soxx-s', 2, 'hs', 'SOXX scalp', 'paper', JSON.stringify(scalpSpec), '{"pass":true}', '[]', 1, 1);
+  ev.run('exit-9', now, today, 'exit', 'MU', 'buy', 5, 101.5, 'soxx-s', 2, 'leader flipped');
+  await F.feedEvents(e3, now + 1);
+  d = await j(await call(W, e3, 'GET', '/desk'));
+  const sx = d.tasks.find((t) => /MU/.test(t.subject));
+  ok('Batch 7: an order goes to the Trader of its strategy\'s desk, tagged with the desk', sx && sx.agent === 'trader-scalp' && sx.role === 'scalp' && /Exited buy 5 MU/.test(ag2(d, 'trader-scalp').lastMsg));
+
+  console.log('\nMigration 0019: the old Scout and Trader tasks move to their desks');
+  {
+    const { DatabaseSync } = require('node:sqlite');
+    const sql = new DatabaseSync(':memory:');
+    const files = fs.readdirSync(path.join(WDIR, 'migrations')).filter((x) => x.endsWith('.sql')).sort();
+    for (const m of files.filter((x) => x < '0019')) sql.exec(fs.readFileSync(path.join(WDIR, 'migrations', m), 'utf8'));
+    const ins = sql.prepare('INSERT INTO desk_tasks (id, agent, kind, subject, status, created, link) VALUES (?,?,?,?,?,?,?)');
+    ins.run('run:a', 'scout', 'idea', 'Midday run', 'done', 1, null); ins.run('run:b', 'scout', 'idea', 'Post-close run', 'done', 1, null); ins.run('run:c', 'scout', 'idea', 'Pre-market run', 'done', 1, null);
+    sql.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?)').run('sw', 1, 'h', 'Sw', 'paper', JSON.stringify({ horizon: 'swing', side: 'long', timeframe: '1d' }), '{}', '[]', 1, 1);
+    sql.prepare('INSERT INTO bot_events (event_key, ts, day, kind, strategy, version) VALUES (?,?,?,?,?,?)').run('e-1', 1, '2026-12-07', 'entry', 'sw', 1);
+    const evId = sql.prepare('SELECT id FROM bot_events').get().id;
+    ins.run('ev:' + evId, 'trader', 'order', 'Entered buy 3 X', 'done', 1, null); ins.run('ev:999999', 'trader', 'order', 'Order', 'done', 1, null); ins.run('bt:r:sw:1', 'quant', 'backtest', 'Sw', 'done', 1, 'sw');
+    sql.prepare("INSERT INTO desk_agents (id, status, last_run, updated) VALUES ('scout','ok',1,1), ('trader','ok',1,1), ('quant','ok',1,1)").run();
+    sql.exec(fs.readFileSync(path.join(WDIR, 'migrations', files.find((x) => x.startsWith('0019'))), 'utf8'));
+    const row = (id) => sql.prepare('SELECT agent, role FROM desk_tasks WHERE id = ?').get(id);
+    ok('runs move by session: midday to Scalp, post-close to Swing, pre-market to Day', row('run:a').agent === 'scout-scalp' && row('run:b').agent === 'scout-swing' && row('run:c').agent === 'scout-day' && row('run:c').role === 'day');
+    ok('an order moves to its strategy\'s Trader; one with no strategy to the Day Trader', row('ev:' + evId).agent === 'trader-swing' && row('ev:999999').agent === 'trader-day');
+    ok('a backtest takes its strategy\'s desk', row('bt:r:sw:1').role === 'swing');
+    ok('the old Scout and Trader rows are gone; the rest stay', sql.prepare('SELECT COUNT(*) AS n FROM desk_agents').get().n === 1);
+  }
   ok('stageOfKey reads the new stage from a key with dashes in the id', F.stageOfKey('stage-soxx-lead-roc-3-shadow-179') === 'shadow');
 
   console.log(`\n${pass} passed, ${fail} failed`);
