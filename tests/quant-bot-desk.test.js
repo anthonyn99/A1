@@ -145,6 +145,23 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   d = await j(await call(W, e2, 'GET', '/desk'));
   ok('POST /lab/runs feeds the Desk in the same request (no extra call from the PC)', d.agents.find((a) => a.id === 'scout-day').lastMsg === 'Tested it.' && d.tasks.some((t) => t.id === 'idea:1' && t.status === 'done') && d.brain.graveyard.n === 1);
 
+  console.log('\nBatch 7 F3: runs carry their desk; hand-offs between Scouts');
+  const e4 = env();
+  ok('a hand-off is a Board task for the other desk\'s Scout, with no research request (no extra Claude run)', (await j(await call(W, e4, 'POST', '/desk/handoff', { from: 'day', role: 'swing', text: 'SMH pullbacks to the 20-day look strong', run: 'run-x', i: 0 }))).id === 'ho:run-x:0'
+    && e4.DB.sql.prepare('SELECT COUNT(*) n FROM research_requests').get().n === 0
+    && (await j(await call(W, e4, 'GET', '/desk'))).tasks.some((t) => t.id === 'ho:run-x:0' && t.agent === 'scout-swing' && t.kind === 'handoff' && t.source === 'scout-day' && t.status === 'queued' && t.role === 'swing'));
+  ok('a hand-off to its own desk, an unknown desk or a short note is refused', (await call(W, e4, 'POST', '/desk/handoff', { from: 'day', role: 'day', text: 'my own desk idea here' })).status === 400
+    && (await call(W, e4, 'POST', '/desk/handoff', { from: 'day', role: 'crypto', text: 'an unknown desk here' })).status === 400 && (await call(W, e4, 'POST', '/desk/handoff', { from: 'day', role: 'swing', text: 'short' })).status === 400);
+  ok('the invest session is a lab session; a bad role is refused', (await call(W, e4, 'POST', '/lab/runs', { id: 'run-2026-12-09-invest-1', session: 'invest', role: 'crypto', day: '2026-12-09', started: 5, outcome: 'running' })).status === 400);
+  await call(W, e4, 'POST', '/lab/runs', { id: 'run-2026-12-09-postclose-1', session: 'postclose', role: 'swing', day: '2026-12-09', started: Date.now() + 1000, outcome: 'running' });
+  ok('a run still going leaves the hand-off queued', (await j(await call(W, e4, 'GET', '/desk'))).tasks.some((t) => t.id === 'ho:run-x:0' && t.status === 'queued'));
+  await call(W, e4, 'POST', '/lab/runs', { id: 'run-2026-12-09-postclose-1', session: 'postclose', role: 'swing', day: '2026-12-09', started: Date.now() + 1000, outcome: 'no-edge', summary: 'Tested the hand-off.', results: [] });
+  const lr = await j(await call(W, e4, 'GET', '/lab/runs?day=2026-12-09'));
+  ok('the run keeps its desk (the Lab names "Swing Scout")', lr.runs[0].role === 'swing');
+  ok('its finished run marks the hand-offs it read as done', (await j(await call(W, e4, 'GET', '/desk'))).tasks.some((t) => t.id === 'ho:run-x:0' && t.status === 'done' && /read by run-2026-12-09-postclose-1/.test(t.result)));
+  await call(W, e4, 'POST', '/research/request', { note: 'go', role: 'scalp' });
+  ok('Research now may name a desk', (await j(await call(W, e4, 'GET', '/research/request'))).request.role === 'scalp' && (await call(W, e4, 'POST', '/research/request', { role: 'crypto' })).status !== 500);
+
   console.log('\nThe feed: the tick');
   const e3 = env(), ev = e3.DB.sql.prepare("INSERT INTO bot_events (event_key, ts, day, kind, symbol, side, qty, price, strategy, version, why) VALUES (?,?,?,?,?,?,?,?,?,?,?)");
   ok('no events at all: one read, nothing written but the cursor', (await F.feedEvents(e3, now)).events === 0);
