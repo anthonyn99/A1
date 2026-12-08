@@ -1,5 +1,6 @@
 // TradeHub Paper | Live, the look (A1-Priv TradeHub/ui/live-mode.js, Tony 2026-12-08): on Trading and Neo Cortex the Live
-// button spills the Live look out from the switch like ink (a view transition masked by the ink paint worklet), the
+// button spills the Live backdrop out from the switch like ink (the ink paint worklet masking the backdrop alone, so the
+// page never freezes), the
 // main pane gets an Everwell-style moving backdrop, the PAPER pill turns into LIVE (under construction), the cards keep
 // Paper's colours; Trading in Live refuses every order (New order, the ticket, the chart's order menu); Neo Cortex in Live
 // changes the pill only. Paper spills the Paper look back. In memory only: a reload is Paper again.
@@ -46,10 +47,11 @@ const ok = (name, cond, extra) => {
     const bgPaper = await cardBg(`${T} .lay-card`);
     await startFps();
     await js(`document.querySelector('${T} [data-trade-mode="live"]').click(); return 1;`);
-    ok('the ink starts (a view transition over the main pane only)', await until(`document.documentElement.classList.contains('tbx-inking') && document.querySelector('.tb-main').style.viewTransitionName === 'tbx-ink'`, 1500));
+    ok('the ink starts on the backdrop alone (no snapshot of the page)', await until(`document.querySelector('.tbx-live-bg.tbx-ink-in') && document.querySelector('.tbx-live-bg').getAnimations().length === 1`, 1500) && await js(`return !document.querySelector('[style*="view-transition"]');`));
+    ok('the page answers at once while the ink spreads (a card is under the pointer, not a frozen snapshot)', await js(`var c=document.querySelector('${T} .lay-card'); var r=c.getBoundingClientRect(); var e=document.elementFromPoint(r.left+r.width/2, r.top+20); return !!e && c.contains(e);`));
     let at = 0;
     for (const ms of [150, 350, 600, 900, 1300, 1800]) { await sleep(ms - at); at = ms; await shot('live-ink-' + ms); }
-    ok('the ink is done within 2.6 s and leaves nothing behind', await until(`!document.documentElement.classList.contains('tbx-inking') && !document.querySelector('.tb-main').style.viewTransitionName && !document.documentElement.style.getPropertyValue('--ink-x')`, 2600));
+    ok('the ink is done within 2.6 s and leaves nothing behind', await until(`!(!!document.querySelector('.tbx-live-bg.tbx-ink-in,.tbx-live-bg.tbx-ink-out')) && document.querySelector('.tbx-live-bg') && !document.querySelector('.tbx-live-bg').style.getPropertyValue('--ink-x') && document.querySelector('.tbx-live-bg').getAnimations().length === 0`, 2600));
     const f1 = await fps();
     ok('the page kept drawing smoothly during the ink (median frame under 25 ms)', f1.p50 && f1.p50 < 25, JSON.stringify(f1));
     console.log('       frames during the ink: ' + JSON.stringify(f1));
@@ -62,7 +64,7 @@ const ok = (name, cond, extra) => {
     await shot('live-on');
     await js(`document.querySelector('${T} [data-trade-mode="live"]').click(); return 1;`);
     await sleep(120);
-    ok('pressing Live again does nothing (rulebook 18)', await js(`return !document.documentElement.classList.contains('tbx-inking') && document.querySelectorAll('.tbx-live-bg').length===1;`));
+    ok('pressing Live again does nothing (rulebook 18)', await js(`return !(!!document.querySelector('.tbx-live-bg.tbx-ink-in,.tbx-live-bg.tbx-ink-out')) && document.querySelectorAll('.tbx-live-bg').length===1;`));
 
     console.log('\n2. Trading in Live refuses every order');
     ok('New order is greyed and disabled', await js(`var b=document.querySelector('${T} [data-pp-new]'); return !!b && b.disabled && getComputedStyle(b).pointerEvents==='none';`));
@@ -77,26 +79,37 @@ const ok = (name, cond, extra) => {
     await tab('portfolio');
     ok('another tab has no backdrop and no isolation layer', await until(`!document.querySelector('.tbx-live-bg') && !document.querySelector('.tbx-live-host')`, 3000));
     await tab('trading');
-    ok('back on Trading: Live at once, with its backdrop and no ink', await until(`document.querySelector('${T}[data-tb-live]') && document.querySelector('.tbx-live-bg')`, 8000) && await js(`return !document.documentElement.classList.contains('tbx-inking');`));
+    ok('back on Trading: Live at once, with its backdrop and no ink', await until(`document.querySelector('${T}[data-tb-live]') && document.querySelector('.tbx-live-bg')`, 8000) && await js(`return !(!!document.querySelector('.tbx-live-bg.tbx-ink-in,.tbx-live-bg.tbx-ink-out'));`));
 
     console.log('\n4. Live to Paper');
     await startFps();
     await js(`document.querySelector('${T} [data-trade-mode="paper"]').click(); return 1;`);
-    ok('the ink runs back', await until(`document.documentElement.classList.contains('tbx-inking')`, 1500));
+    ok('the ink runs back', await until(`!!document.querySelector('.tbx-live-bg.tbx-ink-in,.tbx-live-bg.tbx-ink-out')`, 1500));
     await sleep(500); await shot('paper-ink-500');
-    ok('done: Paper look, no backdrop, PAPER pill, orders allowed', await until(`!document.documentElement.classList.contains('tbx-inking')`, 2600)
+    ok('done: Paper look, no backdrop, PAPER pill, orders allowed', await until(`!(!!document.querySelector('.tbx-live-bg.tbx-ink-in,.tbx-live-bg.tbx-ink-out'))`, 2600)
       && await js(`return !document.querySelector('${T}').hasAttribute('data-tb-live') && !document.querySelector('.tbx-live-bg') && !document.querySelector('.tbx-live-host') && document.querySelector('${T} [data-mode-badge]').textContent==='PAPER' && !document.querySelector('${T} [data-pp-new]').disabled;`));
     const pos2 = await js(`return JSON.stringify([...document.querySelectorAll('${T} .lay-card')].slice(0,4).map(function(e){var r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height];}));`);
     ok('nothing moved by a pixel across the switch (rulebook 18)', pos1 === pos2, pos1 + ' / ' + pos2);
     console.log('       frames during the ink back: ' + JSON.stringify(await fps()));
+
+    console.log('\n4b. Pressed again mid-way, the ink runs back');
+    await js(`document.querySelector('${T} [data-trade-mode="live"]').click(); return 1;`);
+    await sleep(500);
+    await js(`document.querySelector('${T} [data-trade-mode="paper"]').click(); return 1;`);
+    ok('the same ink runs backwards (no second backdrop, no jump)', await js(`var b=document.querySelectorAll('.tbx-live-bg'); if (b.length!==1) return false; var a=b[0].getAnimations()[0]; return !!a && a.playbackRate < 0;`));
+    ok('and when it is back in the switch the backdrop is gone, Paper', await until(`!document.querySelector('.tbx-live-bg') && !document.querySelector('${T}').hasAttribute('data-tb-live')`, 2500));
 
     console.log('\n5. Neo Cortex: the pill and the backdrop only');
     await tab('cortex');
     ok('Neo Cortex is up with PAPER', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000));
     const before = await js(`return document.querySelector('${N} [data-ncx-meta]') ? document.querySelector('${N} [data-ncx-meta]').textContent : '';`);
     await js(`document.querySelector('${N} [data-cortex-mode="live"]').click(); return 1;`);
-    await sleep(900); await shot('cortex-ink-900');
-    ok('Neo Cortex goes Live: its own network backdrop, LIVE (under construction)', await until(`!document.documentElement.classList.contains('tbx-inking') && document.querySelector('.tbx-live-bg[data-live-bg="cortex"]')`, 2600)
+    await sleep(300);
+    await js(`[...document.querySelectorAll('${N} [data-ncx-sub]')][1].click(); return 1;`);
+    ok('a sub-tab pressed during the ink opens at once', await js(`return [...document.querySelectorAll('${N} [data-ncx-sub]')][1].classList.contains('is-on') && !!document.querySelector('.tbx-live-bg.tbx-ink-in');`));
+    await js(`[...document.querySelectorAll('${N} [data-ncx-sub]')][0].click(); return 1;`);
+    await sleep(600); await shot('cortex-ink-900');
+    ok('Neo Cortex goes Live: its own network backdrop, LIVE (under construction)', await until(`!(!!document.querySelector('.tbx-live-bg.tbx-ink-in,.tbx-live-bg.tbx-ink-out')) && document.querySelector('.tbx-live-bg[data-live-bg="cortex"]')`, 2600)
       && await js(`return document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)';`));
     ok('everything else on Neo Cortex is untouched (still paper and shadow)', await js(`return (document.querySelector('${N} [data-ncx-meta]') ? document.querySelector('${N} [data-ncx-meta]').textContent : '') === ${JSON.stringify(before)};`));
     ok('Neo Cortex Live does not lock Trading', await js(`return import(UI+'live-mode.js').then(function(m){ return !m.tradeLocked(); });`));
@@ -105,14 +118,14 @@ const ok = (name, cond, extra) => {
     console.log('\n6. No leaks: ten switches back and forth, then the backdrop left running');
     const heap = async () => { await c.send('HeapProfiler.collectGarbage'); await sleep(300); await c.send('HeapProfiler.collectGarbage'); const r = await c.send('Runtime.getHeapUsage'); return r.result.usedSize; };
     const canvases = () => js(`return document.querySelectorAll('canvas').length;`);
-    const sw = async (m) => { await js(`document.querySelector('${N} [data-cortex-mode="${m}"]').click(); return 1;`); await until(`document.querySelector('${N}') && document.querySelector('${N}').hasAttribute('data-tb-live') === ${m === 'live'} && !document.documentElement.classList.contains('tbx-inking')`, 4000); };
+    const sw = async (m) => { await js(`document.querySelector('${N} [data-cortex-mode="${m}"]').click(); return 1;`); await until(`document.querySelector('${N}') && document.querySelector('${N}').hasAttribute('data-tb-live') === ${m === 'live'} && !(!!document.querySelector('.tbx-live-bg.tbx-ink-in,.tbx-live-bg.tbx-ink-out'))`, 4000); };
     await sw('paper');
     const cv0 = await canvases(), h0 = await heap();
     for (let i = 0; i < 10; i++) { await sw('live'); await sw('paper'); }
     const cv1 = await canvases(), h1 = await heap();
     console.log('       heap before ' + (h0 / 1048576).toFixed(1) + ' MB, after 10 round trips ' + (h1 / 1048576).toFixed(1) + ' MB');
     ok('ten round trips leave no canvas behind', cv1 === cv0, cv0 + ' -> ' + cv1);
-    ok('ten round trips leave no ink animation or layer behind', await js(`return document.getAnimations().length === 0 && !document.querySelector('.tbx-live-host,.tbx-vt') && !document.querySelector('[style*="view-transition-name"]');`));
+    ok('ten round trips leave no backdrop or layer behind', await js(`return !document.querySelector('.tbx-live-bg,.tbx-live-host');`));
     ok('the heap does not grow with switching (under 3 MB after ten round trips)', h1 - h0 < 3 * 1048576, ((h1 - h0) / 1048576).toFixed(2) + ' MB');
     await sw('live');
     await sleep(3000);
