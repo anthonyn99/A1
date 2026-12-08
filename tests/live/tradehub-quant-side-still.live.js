@@ -1,5 +1,5 @@
-// Neo Quant's conversation sidebar slides without shaking anything (Tony 2026-12-01): while it slides in and out, in the
-// desktop dock AND on the Neo Quant tab, the chat's buttons and text keep the exact same place every animation frame.
+// Neo Quant's conversation sidebar slides without shaking anything (Tony 2026-12-01): while it slides in and out in the
+// desktop dock (the only place Neo Quant lives since 2026-12-08), the chat's buttons and text keep the exact same place every animation frame.
 // It used to animate widths (the dock's, the frame's), which re-laid the chat out at a sub-pixel offset every frame.
 //
 // Run: CDP_PORT=93xx node tests/live/tradehub-quant-side-still.live.js
@@ -52,17 +52,6 @@ const still = (r) => Object.entries(r).every(([, v]) => v.length <= 2);
   const w = JSON.parse(await js(`return JSON.stringify({open:${D}.getBoundingClientRect().width, clip:getComputedStyle(${D}).clipPath});`));
   ok('dock: it ends wide and unclipped', w.open > 550 && (w.clip === 'none' || !w.clip), JSON.stringify(w));
 
-  await tab('neo'); await sleep(800);
-  const T = `document.querySelector('#tradeboard-root [data-nq-shell]:not(.nq-dock [data-nq-shell])')`;
-  const has = await until(`${T} && ${T}.querySelector('[data-nq-side-btn]')`, 8000);
-  ok('the Neo Quant tab has the sidebar button', has);
-  if (has) {
-    if (!(await isOpen(T))) { await js(`${T}.querySelector('[data-nq-side-btn]').click(); 1`); await sleep(400); }
-    const shutT = JSON.parse(await js(sample(T))); await sleep(200);
-    ok('tab: closing it re-lays the chat out at most once, never frame by frame', still(shutT), JSON.stringify(shutT));
-    const openT = JSON.parse(await js(sample(T))); await sleep(200);
-    ok('tab: opening it the same', still(openT), JSON.stringify(openT));
-  }
   ok('no page errors', !errs.length, errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   c.ws.close(); process.exit(fail ? 1 : 0);
