@@ -7,13 +7,13 @@
 //   dispatch(env, ms, fetchFn) → { sent } | { skipped } | { error }
 // Off until the secret GH_DISPATCH_TOKEN is set (a fine-grained token for anthonyn99/A1-Priv, Actions: read and write).
 // Each job is asked for once a trading day: a meta row `dispatch:<day>:<job>` claims it (a failed ask lets it go, so the
-// next minute tries again, for up to SPAN_MIN minutes). Cost: no read outside the job windows, one write a job a day.
+// next minute tries again, for up to SPAN_MIN minutes). Cost: no read outside the job windows, one write a job a day (five jobs).
 import { nyClock } from './time.js';
 import { isTradingDay } from './holidays.js';
 
 export const REPO = 'anthonyn99/A1-Priv', WORKFLOW = 'quant-runner.yml', SPAN_MIN = 20;
 // [the runner's job, minutes after New York midnight]: a minute or two after each slot (TradeHub/core/slots.js SLOTS).
-export const JOBS = [['premarket', 8 * 60 + 31], ['midday', 12 * 60 + 31], ['close', 16 * 60 + 12], ['ideas', 20 * 60 + 32]];
+export const JOBS = [['premarket', 8 * 60 + 31], ['open30', 10 * 60 + 1], ['midday', 12 * 60 + 31], ['close', 16 * 60 + 12], ['ideas', 20 * 60 + 32]];
 
 /** The job due at `ms` (New York), or null. */
 export function dueJob(ms) {
