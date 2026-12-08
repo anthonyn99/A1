@@ -54,7 +54,7 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
   ok('a second beat updates the same row (no growth)', e.DB.sql.prepare("SELECT COUNT(*) n FROM bot_meta WHERE k LIKE 'host:%'").get().n === 2);
 
   console.log('\nLeases');
-  const t0 = 1_800_000_000_000;
+  const t0 = Date.now() - 10 * 86400_000;   // in the past, so these leases are long expired for GET /host below
   let l = await j(await H.postLease(e.env || e, { host: 'vm', job: 'scout', ttl: 2700 }, t0));
   ok('the first host takes the lease', l.ok && l.granted === true && l.holder === 'vm' && l.until === t0 + 2700_000);
   l = await j(await H.postLease(e, { host: 'pc', job: 'scout', ttl: 2700 }, t0 + 60_000));
