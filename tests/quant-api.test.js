@@ -422,13 +422,20 @@ globalThis.fetch = async (url, init = {}) => {
   ok('...and the two meet without doubles', r.body.bars.every((b, i, a) => i === 0 || b.t > a[i - 1].t));
   W.reset();
   r = await call(env, `/bars?symbol=NVDA&tf=4h&from=${NOW - 3 * DAY}&to=${NOW}`, { key: GOOD });
-  ok('4-hour bars are built from hourly ones on 04:00/08:00/12:00/16:00 New York', r.status === 200 && r.body.bars.length > 0
-    && r.body.bars.every((b) => [240, 480, 720, 960].includes(T.nyClock(b.t).minutes)), JSON.stringify(r.body.bars.slice(0, 3).map((b) => T.nyClock(b.t))));
+  // 2026-12-07 (the 23-hour market): overnight hours get their own 20:00 and 00:00 buckets, as the page builds them,
+  // never folded into 04:00 or 16:00.
+  ok('4-hour bars are built from hourly ones on New York 00/04/08/12/16/20, overnight hours in their own buckets', r.status === 200 && r.body.bars.length > 0
+    && r.body.bars.every((b) => [0, 240, 480, 720, 960, 1200].includes(T.nyClock(b.t).minutes))
+    && [240, 480, 720, 960].every((m) => r.body.bars.some((b) => T.nyClock(b.t).minutes === m)), JSON.stringify(r.body.bars.slice(0, 3).map((b) => T.nyClock(b.t))));
+  ok('...and a 4-hour bar holds only its own four hours (the 04:00 bar opens at 04:00, not at midnight)', (() => {
+    const pre = r.body.bars.find((b) => T.nyClock(b.t).minutes === 240), mid = r.body.bars.find((b) => T.nyClock(b.t).minutes === 0 && b.t + 4 * 3600000 === (pre && pre.t));
+    return !!pre && (!mid || mid.c !== pre.c || mid.o !== pre.o);
+  })());
   W.reset();
   const nightRoute = `/bars?symbol=NVDA&tf=4h&night=1&from=${NOW - 3 * DAY}&to=${NOW}`;
   r = await call(env, nightRoute, { key: GOOD });
   const boats = W.calls.filter((u) => u.includes('feed=boats'));
-  ok('Night adds distinct 00:00 and 20:00 BOATS buckets and follows the delay', r.status === 200 && r.body.night === 'delayed'
+  ok('Night keeps the 00:00 and 20:00 buckets and follows the delay', r.status === 200 && r.body.night === 'delayed'
     && r.body.bars.some((b) => T.nyClock(b.t).minutes === 0) && r.body.bars.some((b) => T.nyClock(b.t).minutes === 1200)
     && boats.length === 1 && Date.parse(new URL(boats[0]).searchParams.get('end')) <= NOW - 15 * 60_000);
   W.reset(); env = fullEnv(); W.status['alpaca-boats'] = 403;
