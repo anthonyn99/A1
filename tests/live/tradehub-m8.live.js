@@ -65,11 +65,11 @@ const ok = (name, cond, extra) => {
   const ab = await headButtons();
   ok('Analysis: every head button finger-sized, no sideways scroll', ab.length >= 2 && ab.every((h) => h >= 44) && (await sideways()) <= 0, JSON.stringify(ab));
   await js(`${VIS} [...document.querySelectorAll('button')].find(function(b){ return vis(b) && /Debrief/.test(b.textContent) && b.closest('.tbx-actions'); }).click(); return 1;`);
-  await until(`!!document.querySelector('.dbf-modal')`, 8000); await sleep(600);
-  const db = JSON.parse(await js(`${VIS} var m=document.querySelector('.dbf-modal'), r=m.getBoundingClientRect(); var small=[...m.querySelectorAll('button')].filter(vis).filter(function(b){ return b.getBoundingClientRect().height < 32; }).map(function(b){ return (b.textContent||b.getAttribute('aria-label')||'').trim().slice(0,16) + ':' + Math.round(b.getBoundingClientRect().height); });
+  await until(`!!document.querySelector('.tb-modal-inner .nhs-head')`, 8000); await sleep(600);
+  const db = JSON.parse(await js(`${VIS} var m=document.querySelector('.tb-modal-inner'), r=m.getBoundingClientRect(); var small=[...m.querySelectorAll('button')].filter(vis).filter(function(b){ return b.getBoundingClientRect().height < 32; }).map(function(b){ return (b.textContent||b.getAttribute('aria-label')||'').trim().slice(0,16) + ':' + Math.round(b.getBoundingClientRect().height); });
     return JSON.stringify({ w: Math.round(r.width), h: Math.round(r.height), iw: innerWidth, ih: innerHeight, side: m.scrollWidth - m.clientWidth, small: small });`));
   ok('Debrief fills the screen, nothing runs off its side, no button under 32 px', db.w === db.iw && db.h >= db.ih - 1 && db.side <= 0 && db.small.length === 0, JSON.stringify(db));
-  await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); var x=document.querySelector('.dbf-modal [aria-label="Close"], .dbf-modal .dbf-x'); if (x) x.click(); return 1;`); await sleep(400);
+  await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); var x=document.querySelector('.tb-modal-inner .tb-x-close'); if (x) x.click(); return 1;`); await sleep(400);
   const ps = await settings();
   ok('a tab\'s Settings fills the screen', ps.l === 0 && ps.w === ps.iw && ps.t === 0 && ps.h >= ps.ih - 1, JSON.stringify(ps));
   const pp = await picker();
