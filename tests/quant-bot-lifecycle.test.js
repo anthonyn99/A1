@@ -826,7 +826,7 @@ test('shadow writes (2026-12-08): one request a pass, only changed days written,
   const r1 = await get();
   const body = await r1.json(), tag = r1.headers.get('etag');
   const one = body.strategies.find((s) => s.id === 'sa-one');
-  assert.equal(one.summary.pnl, 3); assert.equal(one.summary.days, 1); assert.equal(body.cap, 400);
+  assert.equal(one.summary.pnl, 13); assert.equal(one.summary.days, 1); assert.equal(one.days.length, 1); assert.equal(body.cap, 400);   // the summary the PC sent
   assert.equal((await get(tag)).status, 304);
   await batch([{ id: 'sa-two', version: 1, days: [day(MON, 2)], open: [], asOf: ny(MON, '15:45') }]);
   assert.equal((await get(tag)).status, 200);
