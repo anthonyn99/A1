@@ -97,8 +97,7 @@ const ok = (name, cond, extra) => {
     console.log('\n4b. Pressed again mid-way, the ink runs back');
     await js(`document.querySelector('${T} [data-trade-mode="live"]').click(); return 1;`);
     await sleep(500);
-    await js(`document.querySelector('${T} [data-trade-mode="paper"]').click(); return 1;`);
-    ok('the same ink runs backwards (no second backdrop, no jump)', await js(`var b=document.querySelectorAll('.tbx-live-bg'); if (b.length!==1) return false; var a=b[0].getAnimations()[0]; return !!a && a.playbackRate < 0;`));
+    ok('the same ink runs backwards (no second backdrop, no jump)', await js(`document.querySelector('${T} [data-trade-mode="paper"]').click(); var b=document.querySelectorAll('.tbx-live-bg'); if (b.length!==1) return false; var a=b[0].getAnimations()[0]; return !!a && a.playbackRate < 0 && document.querySelector('${T} .tb-card').getAnimations({subtree:true}).some(function(x){return x.playbackRate<0;});`));
     ok('and when it is back in the switch the backdrop is gone, Paper', await until(`!document.querySelector('.tbx-live-bg') && !document.querySelector('${T}').hasAttribute('data-tb-live')`, 2500));
 
     console.log('\n5. Neo Cortex: the pill and the backdrop only');
