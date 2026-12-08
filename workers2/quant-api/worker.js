@@ -303,9 +303,20 @@ function alertsRoute(req, env, url, p, m) {
 }
 
 /* ── /snapshot, /watchlist ──────────────────────────────────────────────── */
-export const SLOT_NAMES = ['premarket', 'open30', 'midday', 'close', 'nightly'];
-// Minutes after New York midnight each slot is due (A1-Priv TradeHub/core/slots.js SLOTS).
-export const SLOT_MIN = { premarket: 510, open30: 600, midday: 750, close: 970, nightly: 1230 };
+// Minutes after New York midnight each slot is due (A1-Priv TradeHub/core/slots.js SLOTS): since 2026-12-08 a build
+// every half hour of the session, 10:00 (open30) to 3:30 (12:30 keeps its old name, midday).
+export const SLOT_MIN = { premarket: 510, open30: 600, h1030: 630, h1100: 660, h1130: 690, h1200: 720, midday: 750,
+  h1300: 780, h1330: 810, h1400: 840, h1430: 870, h1500: 900, h1530: 930, close: 970, nightly: 1230 };
+export const SLOT_NAMES = Object.keys(SLOT_MIN);
+/** The session's half-hour builds: worth having only on their own day, so a past day's are deleted (putSnapshot). */
+export const INTRADAY = SLOT_NAMES.filter((s) => SLOT_MIN[s] >= 600 && SLOT_MIN[s] < 960);
+/** A slot's name for people: 'pre-market', '10:30 AM ET', 'close', 'nightly'. */
+export function slotText(slot) {
+  if (slot === 'premarket') return 'pre-market';
+  if (!INTRADAY.includes(slot)) return slot;
+  const m = SLOT_MIN[slot], h = Math.floor(m / 60);
+  return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'} ET`;
+}
 export const CLAIM_MS = 10 * 60_000;   // how long a device's claim to build a slot holds
 /** When `slot` of New York day `day` is due (ms). */
 export const slotDue = (day, slot) => nyMidnight(day) + SLOT_MIN[slot] * 60_000;
@@ -359,9 +370,15 @@ async function putSnapshot(env, req, ctx) {
   await env.DB.prepare('INSERT INTO snapshots (day, slot, due, at, by, body) VALUES (?, ?, ?, ?, ?, ?) '
     + 'ON CONFLICT (day, slot) DO UPDATE SET due = excluded.due, at = excluded.at, by = excluded.by, body = excluded.body')
     .bind(s.day, s.slot, Math.round(s.due), now, s.by === 'runner' ? 'runner' : 'page', out).run();
+  // The day's first build (premarket, or the close when the runner missed it) deletes the past days' half-hour builds:
+  // the premarket, close and nightly stay as the record. One statement a day, over a table of a few hundred rows.
+  if (s.slot === 'premarket' || s.slot === 'close') {
+    await env.DB.prepare(`DELETE FROM snapshots WHERE day < ? AND slot IN (${INTRADAY.map(() => '?').join(',')})`).bind(s.day, ...INTRADAY).run()
+      .catch((e) => console.warn('snapshot cleanup:', e.message || e));
+  }
   let was = null;
   if (before) { try { was = regimeLabel(JSON.parse(before.body).regime); } catch (e) {} }
-  if (label && was && was !== label) await later(ctx, alerts.raise(env, 'regime', [{ from: was, to: label, day: s.day, slot: s.slot }]).catch((e) => console.warn('regime alerts:', e.message || e)));
+  if (label && was && was !== label) await later(ctx, alerts.raise(env, 'regime', [{ from: was, to: label, day: s.day, slot: s.slot, when: slotText(s.slot) }]).catch((e) => console.warn('regime alerts:', e.message || e)));
   return json({ ok: true, day: s.day, slot: s.slot });
 }
 /** A snapshot's regime label ('Risk-on', …), from its regime object or string. */

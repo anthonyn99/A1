@@ -730,8 +730,10 @@ export async function raise(env, kind, events, now = Date.now(), { send = push }
       items.push({ rule: r, key: 'gr:' + e.id + ':' + e.status, kind, symbol: e.symbol, title: `${e.symbol} ${hit}`,
         body: `The ${e.setup} signal you took${Number.isFinite(e.r) ? ': ' + (e.r > 0 ? '+' : '') + Math.round(e.r * 100) / 100 + 'R' : ''}`, url: pageUrl('signal:' + e.id) });
     } else if (kind === 'regime') {
-      items.push({ rule: r, key: 'rg:' + e.day + ':' + e.slot + ':' + e.to, kind, symbol: null, title: `Regime: ${e.from} → ${e.to}`,
-        body: `At the ${e.slot} snapshot`, url: pageUrl('market') });
+      // One alert per change per day (2026-12-08): with a build every half hour a label near a boundary could flip
+      // back and forth, and each flip would ring again.
+      items.push({ rule: r, key: 'rg:' + e.day + ':' + e.from + '>' + e.to, kind, symbol: null, title: `Regime: ${e.from} → ${e.to}`,
+        body: `At the ${e.when || e.slot} snapshot`, url: pageUrl('market') });
     }
   }
   return fire(env, items, cfg, now, { send });
