@@ -200,6 +200,17 @@ export async function trailIntent(db, broker, row, t, at, orders) {
   return true;
 }
 
+/** Waits (about 2 s at most, only on the rare exit-blocked path) until Alpaca reports every cancelled order ended. */
+async function cancelsSettled(broker, orders, tries = 6, pause = 350) {
+  if (!broker.orderWithLegs) return true;
+  for (let i = 0; i < tries; i++) {
+    const now = await Promise.all(orders.map((o) => broker.orderWithLegs(o.id).catch(() => ({ status: 'unknown' }))));
+    if (now.every((o) => !o || ENDED.has(o.status) || o.status === 'filled')) return true;
+    if (i < tries - 1) await new Promise((done) => setTimeout(done, pause));
+  }
+  return false;
+}
+
 export async function closeIntent(db, broker, row, reason, at, orders) {
   const live = orders.flatMap(legs);
   const workingClose = live.find((o) => isClose(o, row) && (o.id === row.close_id || o.type === 'market'));
@@ -211,9 +222,19 @@ export async function closeIntent(db, broker, row, reason, at, orders) {
       if (error.status !== 403 || !/available|held|qty|quantity/i.test(error.message)) throw error;
       const protection = live.filter((order) => isClose(order, row) && idsFor(row).has(order.id) && WORKING.has(order.status));
       if (!protection.length) throw error;
-      await broker.cancel(protection[0].id);
+      // The resting stop / take-profit holds the shares. Cancel every leg, then wait for Alpaca to confirm: a cancel
+      // is asynchronous, and closing straight after it failed with "available: 0" (CRDO, 2026-12-08, closed a minute later).
+      const fresh = protection.some((order) => order.status !== 'pending_cancel');
+      for (const order of protection) {
+        if (order.status === 'pending_cancel') continue;
+        try { await broker.cancel(order.id); }
+        catch (e) { if (![404, 422].includes(e.status)) throw e; } // a bracket's sibling leg goes with the first
+      }
+      const released = await cancelsSettled(broker, protection);
       try { result = await broker.close(row.symbol); }
       catch (retry) {
+        // Cancels issued this tick and not yet confirmed: the next minute's check closes it, no alarm.
+        if (fresh && !released && quantityHeld(retry)) return;
         try {
           const [position, open] = await Promise.all([broker.position(row.symbol), broker.orders()]);
           if (position) await restoreProtection(db, broker, row, at, position, open);
