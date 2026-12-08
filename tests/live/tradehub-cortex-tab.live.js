@@ -206,12 +206,12 @@ function fakeBot() {
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`); await sleep(300);
     await js(`var b=[...document.querySelectorAll('button')].find(function(x){return x.offsetParent && /^(Close|Cancel)$/.test(x.textContent.trim());}); if(b) b.click(); 1`); await sleep(300);
     ok('Journal activity (Paper): the bot\'s moves without the shadow, newest first, Sell / Buy', await until(`document.querySelectorAll('[data-ncx-event]').length === 2`, 8000) &&
-      await js(`var r=[...document.querySelectorAll('[data-ncx-event]')]; return r.map(function(e){return e.querySelector('.ncx-chip').textContent;}).join() === 'Sell,Buy';`),
+      await js(`var r=[...document.querySelectorAll('[data-ncx-event]')]; return r.map(function(e){return e.dataset.ncxChip;}).join() === 'Sell,Buy';`),
       await js(`return [...document.querySelectorAll('[data-ncx-event]')].map(function(e){return e.innerText.split('\\n').join(' ');}).join(' | ');`));
     await journal('shadow');
     ok('Journal ▸ Shadow: every shadow trade, page after page (two pages read once), the open one too', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 4 && /WMT/.test(j.innerText) && /MSFT/.test(j.innerText); })()`, 8000) && JSON.stringify(bot.shadowPages) === '["first","2026-11-12"]',
       JSON.stringify(bot.shadowPages) + ' ' + await js(`var j=document.querySelector('[data-ncx-journal]'); return j ? j.innerText.slice(0, 300) : 'none';`));
-    ok('...its Activity holds only the shadow\'s moves', await until(`document.querySelectorAll('[data-ncx-event]').length === 1`, 6000) && await js(`return document.querySelector('[data-ncx-event] .ncx-chip').textContent === 'Shadow';`));
+    ok('...its Activity holds only the shadow\'s moves', await until(`document.querySelectorAll('[data-ncx-event]').length === 1`, 6000) && await js(`return document.querySelector('[data-ncx-journal] [data-ncx-event]').dataset.ncxChip === 'Shadow';`));
     await shot('journal-1280');
     await journal('paper');
     await journal('shadow');
