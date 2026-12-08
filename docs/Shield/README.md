@@ -113,7 +113,10 @@ human at a real desktop:
    `https://anthonyn99.github.io/*`. This is the one piece of the design not
    already proven elsewhere in this repo, and it is enforced at *runtime* — a
    clean compile says nothing about it. If commands come back *"not allowed"*,
-   that file is where to look. Fallback: proxy the auth-Worker calls through
+   that file is where to look. Tauri matches the request's **origin only**
+   (no path), so never scope it to `/A1/`: on 2026-12-07 that refused every
+   command and left Emergency stuck on. The main window's navigation guard
+   (`allowed_nav` in lib.rs) is what keeps other github.io repos out. Fallback: proxy the auth-Worker calls through
    Rust (`reqwest` has no CORS) and bundle the UI locally, which costs the
    single-copy benefit and nothing else.
 2. **Graceful close.** `WM_CLOSE` to every visible top-level window, then
