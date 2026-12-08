@@ -28,7 +28,11 @@ const BAR = `var bars=[...document.querySelectorAll('#tradeboard-root [role=tabl
 
 (async () => {
   const api = quantApi();
-  const c = await connect({ mock: api.mock });
+  // Catalysts' macro-schedule note answers after a real network's 250 ms, so a note that waits on it shows up late
+  // (the dead-still check below catches a tab that asks again on every visit).
+  const mock = { ...api.mock, handle: (req) => (/\/macro-schedule/.test(req.url)
+    ? new Promise((r) => setTimeout(() => r({ json: { ok: true, status: { official: {}, warnings: [], estimates: [] } } }), 250)) : api.mock.handle(req)) };
+  const c = await connect({ mock });
   const errs = [];
   await c.send('Page.enable'); await c.send('Runtime.enable');
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
