@@ -295,3 +295,19 @@ test('a post-close run that finishes after the 17:15 template (the PC opened lat
   assert.deepEqual(b.lineup, [{ id: 'swing-a', name: 'Swing A' }]);
   assert.equal(read(conn, TUE).claude, true);   // stored once, so the next read is plain
 });
+
+test('Tony 2026-12-07: a failed try followed by one that worked is said plainly (tries: failed, at, why, okAt)', async (t) => {
+  const { briefTick, failedTries } = await brief;
+  const { conn, env, DB } = await fixture(t);
+  setMode(conn, 'paper');
+  const opts = { broker: spyBroker(600, 600, MON) };
+  await briefTick(env, ny(MON, '16:20'), opts);
+  const ins = conn.prepare("INSERT INTO lab_runs (id, session, day, model, started, ended, outcome, summary, results) VALUES (?,?,?,?,?,?,?,?,?)");
+  ins.run('f1', 'postclose', MON, 'claude_code/opus', ny(MON, '16:25'), ny(MON, '16:38'), 'failed', 'Strategist did not run: the strategist did not answer with the JSON proposal It tries again within 5 minutes (try 1 of 3).', '[]');
+  ins.run('ok2', 'postclose', MON, 'claude_code/opus', ny(MON, '16:40'), ny(MON, '16:50'), 'no-edge', 'Nothing new passed the Gate today.', '[]');
+  assert.equal(await briefTick(env, ny(MON, '16:51'), opts), 'ready');
+  const b = read(conn, MON);
+  assert.equal(b.claude, true);
+  assert.deepEqual(b.tries, { failed: 1, at: ny(MON, '16:25'), why: 'the strategist did not answer with the JSON proposal', okAt: ny(MON, '16:50') });
+  assert.equal(await failedTries(DB, TUE), null, 'a day with no failure has no tries');
+});
