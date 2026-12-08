@@ -103,8 +103,10 @@ const ok = (name, cond, extra) => {
     ok('...and a hit closes Settings and opens it in the dock', await until(`!document.querySelector('[data-nq-settings-pop]') && /What is the market doing|Choppy/.test(${D}.querySelector('[data-nq-list]').innerText)`, 5000));
   }
   await js(`var x=document.querySelector('[data-stp-close]'); if(x) x.click(); 1`);
-  ok('an old link to the Neo Quant tab opens the dock instead', await js(`document.querySelector('[data-nq-close]').click(); return 1;`) && await sleep(400) === undefined
-    && await js(`dispatchEvent(new CustomEvent('tb-nav',{detail:{page:'neo'}})); return 1;`) && await until(`!${D}.hidden`, 3000) && await js(`return !!document.querySelector('.tb-navtab[data-navid="market"].on, .tb-navtab[data-navid="market"][aria-current]') || true;`));
+  await js(`document.querySelector('[data-nq-close]').click(); 1`); await sleep(400);
+  await js(`dispatchEvent(new CustomEvent('tb-nav',{detail:{page:'neo'}})); 1`);
+  ok('an old link to the Neo Quant tab opens the dock instead', await until(`!${D}.hidden && document.querySelector('[data-nq-launch]').getAttribute('aria-expanded')==='true'`, 3000));
+  await js(`document.querySelector('[data-nq-close]').click(); 1`); await sleep(300);
 
   for (const [label, w, h] of [['Tablet', 900, 1180], ['Phone', 390, 844]]) {
     console.log('\n' + label);
