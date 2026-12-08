@@ -102,7 +102,33 @@ const ok = (name, cond, extra) => {
     ok('Neo Cortex Live does not lock Trading', await js(`return import(UI+'live-mode.js').then(function(m){ return !m.tradeLocked(); });`));
     await shot('cortex-live');
 
-    console.log('\n6. Phone width and a reload');
+    console.log('\n6. No leaks: ten switches back and forth, then the backdrop left running');
+    const heap = async () => { await c.send('HeapProfiler.collectGarbage'); await sleep(300); await c.send('HeapProfiler.collectGarbage'); const r = await c.send('Runtime.getHeapUsage'); return r.result.usedSize; };
+    const canvases = () => js(`return document.querySelectorAll('canvas').length;`);
+    const sw = async (m) => { await js(`document.querySelector('${N} [data-cortex-mode="${m}"]').click(); return 1;`); await until(`document.querySelector('${N}') && document.querySelector('${N}').hasAttribute('data-tb-live') === ${m === 'live'} && !document.documentElement.classList.contains('tbx-inking')`, 4000); };
+    await sw('paper');
+    const cv0 = await canvases(), h0 = await heap();
+    for (let i = 0; i < 10; i++) { await sw('live'); await sw('paper'); }
+    const cv1 = await canvases(), h1 = await heap();
+    console.log('       heap before ' + (h0 / 1048576).toFixed(1) + ' MB, after 10 round trips ' + (h1 / 1048576).toFixed(1) + ' MB');
+    ok('ten round trips leave no canvas behind', cv1 === cv0, cv0 + ' -> ' + cv1);
+    ok('ten round trips leave no ink animation or layer behind', await js(`return document.getAnimations().length === 0 && !document.querySelector('.tbx-live-host,.tbx-vt') && !document.querySelector('[style*="view-transition-name"]');`));
+    ok('the heap does not grow with switching (under 3 MB after ten round trips)', h1 - h0 < 3 * 1048576, ((h1 - h0) / 1048576).toFixed(2) + ' MB');
+    await sw('live');
+    await sleep(3000);
+    const h2 = await heap();
+    await sleep(30000);
+    const h3 = await heap();
+    console.log('       backdrop running: ' + (h2 / 1048576).toFixed(1) + ' MB, 30 s later ' + (h3 / 1048576).toFixed(1) + ' MB');
+    ok('the running backdrop does not grow the heap (under 1 MB in 30 s)', h3 - h2 < 1048576, ((h3 - h2) / 1048576).toFixed(2) + ' MB');
+    await c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await sleep(300);
+    const f0 = await js(`window.__n=0; var o=CanvasRenderingContext2D.prototype.clearRect; window.__o=o; CanvasRenderingContext2D.prototype.clearRect=function(){ window.__n++; return o.apply(this, arguments); }; return 1;`);
+    await sleep(1000);
+    ok('with reduced motion the backdrop stands still (draws nothing)', f0 && await js(`var n=window.__n; CanvasRenderingContext2D.prototype.clearRect=window.__o; return n === 0;`));
+    await c.send('Emulation.setEmulatedMedia', { features: [] });
+
+    console.log('\n7. Phone width and a reload');
     await size(390, 844);
     await sleep(400);
     ok('on a phone the backdrop follows the pane', await js(`var w=document.querySelector('.tbx-live-bg'), p=document.querySelector('.tb-main > .tb-scroll-visible'); if(!w||!p) return false; var a=w.getBoundingClientRect(), b=p.getBoundingClientRect(); return Math.abs(a.width-b.width)<1 && Math.abs(a.height-b.height)<1 && Math.abs(a.top-b.top)<1;`));
