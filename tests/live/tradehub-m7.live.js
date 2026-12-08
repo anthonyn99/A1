@@ -31,7 +31,7 @@ const ok = (name, cond, extra) => {
   const left = (id) => tab(id).then(() => sleep(1800)).then(() => js(`${VIS} var e=[...document.querySelectorAll('h2, .tbx-title')].find(vis); return e ? Math.round(e.getBoundingClientRect().left) : -1;`));
   const launchOnTop = () => js(`${VIS} var l=document.querySelector('[data-nq-launch]'); if(!vis(l)) return JSON.stringify({ shown: false }); var r=l.getBoundingClientRect(), top=document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     var fab=[...document.querySelectorAll('.nb-fab')].find(vis), f=fab && fab.getBoundingClientRect();
-    return JSON.stringify({ shown: true, top: !!top && l.contains(top), clear: !f || f.bottom <= r.top || f.top >= r.bottom || f.right <= r.left || f.left >= r.right });`).then(JSON.parse);
+    return JSON.stringify({ shown: true, lr: [Math.round(r.top), Math.round(r.bottom), Math.round(r.left)], fr: f ? [Math.round(f.top), Math.round(f.bottom), Math.round(f.left)] : null, ih: innerHeight, top: !!top && l.contains(top), clear: !f || f.bottom <= r.top || f.top >= r.bottom || f.right <= r.left || f.left >= r.right });`).then(JSON.parse);
   const playbook = async () => { await tab('playbook'); await until(`!!document.querySelector('.tb-pb-host .nb-shell')`, 15000); await sleep(1500); };
 
   /* ── phone ── */
