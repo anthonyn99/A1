@@ -26,7 +26,9 @@ const ok = (name, cond, extra) => {
   await c.send('Page.enable'); await c.send('Runtime.enable');
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
-  const { js, until, size, boot, tab, shot } = driver(c);
+  const d = driver(c), { until, size, boot, tab, shot } = d;
+  // The page's own copy of TradeHub's modules (wherever the page loaded them from), for checks from code.
+  const js = (e) => d.js(`var UI=(performance.getEntriesByType('resource').map(function(x){return x.name;}).find(function(n){return /\/TradeHub\/ui\/live-mode\.js/.test(n);})||'').replace(/live-mode\.js.*$/,''); ` + e);
   const T = '[data-trading-tab]', N = '[data-cortex-tab]';
   const cardBg = (sel) => js(`var e=document.querySelector('${sel}'); return e ? getComputedStyle(e).backgroundColor : null;`);
   // Frames drawn by the page while the ink runs (requestAnimationFrame keeps running under a view transition).
@@ -67,9 +69,9 @@ const ok = (name, cond, extra) => {
     await js(`var b=document.querySelector('${T} [data-pp-new]'); b.disabled=false; b.click(); b.disabled=true; return 1;`);
     await sleep(200);
     ok('even a forced click opens no ticket', await js(`return !document.querySelector('[data-ot-scrim="ticket"]');`));
-    ok('a ticket asked for from code opens none either', await js(`return import('/TradeHub/ui/order-ticket.js').then(function(m){ var r=m.openOrderTicket({ paper: { broker:'alpaca' } }); return r===null && !document.querySelector('[data-ot-scrim="ticket"]'); });`));
-    ok('the chart order menu greys its order rows and keeps Alert here', await js(`return import('/TradeHub/ui/chart-order-menu.js').then(function(m){ var o=m.openOrderMenu({ x:200, y:200, symbol:'AAPL', price:100, last:101, broker:'alpaca', locked:true }); var el=o.el, rows=[...el.querySelectorAll('[data-com]')]; var good = el.querySelector('[data-cho-locked]') && rows.filter(function(r){return r.disabled;}).length===rows.length-1 && !el.querySelector('[data-com="alert"]').disabled && /LIVE/.test(el.querySelector('.pt-badge').textContent); o.close(); return !!good; });`));
-    ok('the chart lines know about the lock (tradeLocked)', await js(`return import('/TradeHub/ui/live-mode.js').then(function(m){ return m.tradeLocked() && m.getMode('trading')==='live' && m.getMode('cortex')==='paper'; });`));
+    ok('a ticket asked for from code opens none either', await js(`return import(UI+'order-ticket.js').then(function(m){ var r=m.openOrderTicket({ paper: { broker:'alpaca' } }); return r===null && !document.querySelector('[data-ot-scrim="ticket"]'); });`));
+    ok('the chart order menu: red LIVE · Alpaca tag, order rows greyed, Alert here kept', await js(`return import(UI+'chart-order-menu.js').then(function(m){ var o=m.openOrderMenu({ x:200, y:200, symbol:'AAPL', price:100, last:101, broker:'alpaca', locked:true }); var el=o.el, rows=[...el.querySelectorAll('[data-com]')]; var good = el.querySelector('[data-cho-locked]') && rows.filter(function(r){return r.disabled;}).length===rows.length-1 && !el.querySelector('[data-com="alert"]').disabled && /^LIVE · Alpaca$/.test(el.querySelector('.pt-badge').textContent) && getComputedStyle(el.querySelector('.pt-badge')).color==='rgb(240, 112, 127)'; o.close(); return !!good; });`));
+    ok('the chart lines know about the lock (tradeLocked)', await js(`return import(UI+'live-mode.js').then(function(m){ return m.tradeLocked() && m.getMode('trading')==='live' && m.getMode('cortex')==='paper'; });`));
 
     console.log('\n3. Leaving and coming back: instant, no ink');
     await tab('portfolio');
@@ -97,7 +99,7 @@ const ok = (name, cond, extra) => {
     ok('Neo Cortex goes Live: its own network backdrop, LIVE (under construction)', await until(`!document.documentElement.classList.contains('tbx-inking') && document.querySelector('.tbx-live-bg[data-live-bg="cortex"]')`, 2600)
       && await js(`return document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)';`));
     ok('everything else on Neo Cortex is untouched (still paper and shadow)', await js(`return (document.querySelector('${N} [data-ncx-meta]') ? document.querySelector('${N} [data-ncx-meta]').textContent : '') === ${JSON.stringify(before)};`));
-    ok('Neo Cortex Live does not lock Trading', await js(`return import('/TradeHub/ui/live-mode.js').then(function(m){ return !m.tradeLocked(); });`));
+    ok('Neo Cortex Live does not lock Trading', await js(`return import(UI+'live-mode.js').then(function(m){ return !m.tradeLocked(); });`));
     await shot('cortex-live');
 
     console.log('\n6. Phone width and a reload');
