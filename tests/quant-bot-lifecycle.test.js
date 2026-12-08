@@ -672,6 +672,28 @@ test('Batch 5 D8: promotion to paper follows the style (swing 20, day 30, scalp 
   assert.equal(v.style, 'day');
 });
 
+test('Batch 7 F1: an invest strategy moves to paper at 8 shadow trades (or 30 sessions with 5), and is never stopped as too rare', async () => {
+  const { shadowVerdict } = await life;
+  const { lifeSettings, patchLife } = await import('../workers3/quant-bot/lib/life-rules.js');
+  const L = lifeSettings({});
+  const st = (trades, days = 5, over = {}) => ({ trades, days, pf: 1.5, winRate: 0.5, pnl: 50, ...over });
+  const invest = { horizon: 'invest', timeframe: '1d' };
+  assert.equal(shadowVerdict(st(7), L, null, invest).promote, false);
+  assert.equal(shadowVerdict(st(8), L, null, invest).promote, true);
+  assert.equal(shadowVerdict(st(4, 40), L, null, invest).promote, false);           // 40 sessions, under 5 trades
+  assert.equal(shadowVerdict(st(5, 30), L, null, invest).promote, true);
+  assert.equal(shadowVerdict(st(5, 12), L, null, invest).promote, false);           // swing's 10 sessions do not apply
+  assert.equal(shadowVerdict(st(2, 120, { pnl: 5 }), L, null, invest).stop, null);   // rare by design: never "too rare"
+  assert.match(shadowVerdict(st(1), L, null, invest).need, /at 8 trades \(or 30 sessions and 5 trades\)/);
+  assert.equal(shadowVerdict(st(4), L, null, invest).progress, 0.5);
+  assert.equal(shadowVerdict(st(8), L, { pass: false, cause: 'x' }, invest).promote, false);   // flagged: 16 trades
+  assert.equal(shadowVerdict(st(16), L, { pass: false, cause: 'x' }, invest).promote, true);
+  assert.equal(shadowVerdict(st(20), L, null, { horizon: 'swing', timeframe: '1d' }).promote, true);   // swing unchanged
+  assert.equal(shadowVerdict(st(2, 41), L, null, { horizon: 'swing', timeframe: '1d' }).stop, 'Stopped in shadow: too rare to judge (2 trades in 41 sessions)');
+  assert.equal(shadowVerdict(st(10), patchLife({}, { shadow: { investTrades: 12 } }), null, invest).promote, false);
+  assert.throws(() => patchLife({}, { shadow: { investTrades: 1 } }), /investTrades/);
+});
+
 test('Batch 5 D8: every paper strategy carries a live-readiness score and checklist; paper R uses the stop the order opened with', async (t) => {
   const { conn, request } = await fixture(t);
   const { tradesOf } = await life;
