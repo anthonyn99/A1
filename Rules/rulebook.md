@@ -73,3 +73,12 @@ doc disagree, this file wins.
     calls, and the like) so rate limits are not hit fast and nothing leaks:
     cache, batch, debounce, skip unchanged writes, no polling loops, no retry
     storms. Always, with no exceptions.
+
+## Devices
+
+23. Everything lives on GitHub, so any PC or device can pick up the work.
+    Only what must not be there (secrets, machine settings, rebuildable
+    caches) stays local, and each such item has an easy way back on a new
+    device: a setup script plus a list of what is local and why (TradeHub:
+    A1-Priv `docs/TradeHub/new-pc.md` and `tools/pc-setup.ps1`). Anything new
+    that lives only on a PC joins that list in the same change.
