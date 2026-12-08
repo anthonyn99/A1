@@ -51,6 +51,7 @@ function fakeBot() {
     }
     if (p === '/lifecycle') return { json: life };
     if (p === '/shadow') return { json: shadow };
+    if (p === '/host') { s.hostReads = (s.hostReads || 0) + 1; return { json: { ok: true, cutover: [], beats: { pc: { at: now - 120000, jobs: ['scout'] } }, leases: {} } }; }   // F10: the PC beats, the VM is not up yet
     if (p === '/desk') { s.deskReads = (s.deskReads || 0) + 1; return { json: { ok: true, at: now, groups: [{ id: 'scouts', label: 'Scouts' }, { id: 'traders', label: 'Traders' }, { id: 'shared', label: 'Shared' }],
       agents: [{ id: 'scout-scalp', name: 'Scalp Scout', letter: 'S', group: 'scouts', desk: 'scalp', role: 'Hunts scalps, both sides', status: 'waiting', lastRun: now - 3 * 3600000, lastMsg: 'Wrote 4 variants of the SOXX lead scalp.', done: 14, open: 2, host: 'pc' },
         { id: 'trader-scalp', name: 'Scalp Trader', letter: 'S', group: 'traders', desk: 'scalp', role: 'Trades the scalps all session', status: 'ok', lastRun: now - 720000, lastMsg: 'Covered 30 SOXX at $221.18, +$18.40 in 6 min.', done: 5, open: 0, host: 'live' },
