@@ -59,7 +59,7 @@ const ok = (name, cond, extra) => {
   ok('Journal and Portfolio line up with every other tab', jl === ref && pf === ref, JSON.stringify({ scanner: ref, journal: jl, portfolio: pf }));
   await playbook();
   const tl = await launchOnTop();
-  ok('Playbook: the launcher on top of the Notebook', tl.shown && tl.top, JSON.stringify(tl));
+  ok('Playbook: the launcher on top of the Notebook and clear of its + button', tl.shown && tl.top && tl.clear, JSON.stringify(tl));
 
   /* ── desktop ── */
   console.log('\n3. Desktop (1280)');
