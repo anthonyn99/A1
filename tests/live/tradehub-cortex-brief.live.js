@@ -28,6 +28,7 @@ function fakeBot() {
     deployedPeak: 1940, riskUsedPct: 64.67, shadow: { decisions: 0 },
     headline: 'Up $84.20 (+1.68%) vs SPY +0.41% · 7 trades, 5 won.', commentary: 'The semis breakout keeps working while semis lead. CPI tomorrow: half size until 10:00.',
     claude: true, lineup: [{ id: 'orb2', name: 'Semis ORB v2' }], retired: [], ready: true, readyAt: now - 3000000,
+    ...(day === today ? { tries: { failed: 1, at: now - 4000000, why: 'the strategist did not answer with the JSON proposal', okAt: now - 3100000 } } : {}),
     ...(day === FRI ? { week: { from: '2026-11-16', to: FRI, days: 5, pnl: 240.5, trades: 22, wins: 14, winRate: 14 / 22, pf: 1.9, best: { symbol: 'MU', pnl: 48, day: '2026-11-18' }, worst: { symbol: 'TSLA', pnl: -20, day: '2026-11-17' },
       learned: { summary: 'Found 1 repeated mistake; tried 1 fix: 1 kept for shadow, 0 dropped.', lessons: 12, mistakes: [{ title: 'Semis ORB: stop too tight', n: 14, costR: 3.1 }], kept: [{ title: 'Semis ORB: wider stop kept', why: 'kept as version 2' }], dropped: [], size: [] } } } : {}),
   });
@@ -77,6 +78,7 @@ function fakeBot() {
     ok('the brief: Ready, the day\'s P&L against SPY, trades, risk used', await until(`${card('brief')} && /Ready/i.test(${card('brief')}.innerText) && /\\+\\$84\\.20/.test(${card('brief')}.innerText) && /SPY \\+0\\.41%/.test(${card('brief')}.innerText) && /\\$1,940\\.00/.test(${card('brief')}.innerText)`, 10000), await js(`return ${card('brief')} && ${card('brief')}.innerText;`));
     ok('...best and worst, what changed, what traded, strategy names as words (2026-12-04)', await js(`var t=${card('brief')}.innerText; return /AMD · \\+\\$31\\.80 \\(2\\.0R\\)/.test(t) && /Gap Fade/.test(t) && /killed/i.test(t) && /Semis (ORB|opening-range breakout)/.test(t) && /4 trades/.test(t) && !/semis-orb|gap-fade/.test(t);`), await js(`return ${card('brief')}.innerText;`));
     ok('...Claude\'s review and tomorrow\'s line-up', await js(`var t=${card('brief')}.innerText; return /Claude's review/i.test(t) && /half size until 10:00/.test(t) && /Semis ORB v2/.test(t);`));
+    ok('...a failed try made up by a later one says so plainly (Tony 2026-12-07)', await js(`var x=${card('brief')}.querySelector('[data-ncx-tries="ok"]'); return !!x && /Worked on try 2/.test(x.innerText) && /Try 1 failed at .+ (the strategist did not answer with the JSON proposal); try 2 worked at /.test(x.innerText);`), await js(`var x=${card('brief')}.querySelector('[data-ncx-tries]'); return x ? x.innerText : 'none';`));
     ok('...no week block on an ordinary day', await js(`return !${card('brief')}.querySelector('[data-ncx-week]');`));
     await js(`var s=${card('brief')}.querySelector('[data-ncx-briefday]'); s.value=${JSON.stringify(FRI)}; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
     ok('the history picker: Friday\'s brief carries the week', await until(`!!${card('brief')}.querySelector('[data-ncx-week]') && /This week/i.test(${card('brief')}.innerText) && /\\+\\$240\\.50/.test(${card('brief')}.innerText)`, 8000), await js(`return ${card('brief')}.innerText;`));
