@@ -85,7 +85,7 @@ function fakeBot() {
     await js(`${q('[data-ncx-group="shorts"]')}.scrollIntoView({block:'start'}); 1`); await sleep(200); await shot('cortex-control-1280-b');
     await js(`${q('[data-ncx-group="status"]')}.scrollIntoView({block:'start'}); 1`);
     ok('...two columns on a wide screen', await js(`var c=${q('.ncx-col')}, d=document.querySelectorAll('[data-ncx-settings-pop] .ncx-col')[1]; return !!d && Math.abs(c.getBoundingClientRect().top - d.getBoundingClientRect().top) < 2 && d.getBoundingClientRect().left > c.getBoundingClientRect().right;`));
-    ok('...two modes, Off pressed, no Shadow (2026-12-03); Paper is open', await js(`var p=${q('[data-ncx-mode="paper"]')}; return [...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-mode]')].map(function(b){return b.dataset.ncxMode;}).join(',') === 'off,paper' && ${q('[data-ncx-mode="off"]')}.getAttribute('aria-checked') === 'true' && !p.disabled;`));
+    ok('...no Off/Paper switch (Tony 2026-12-07); a stored mode of off offers Turn back on', await js(`return !document.querySelector('[data-ncx-settings-pop] [data-ncx-mode]') && !!${q('[data-ncx="turn-on"]')} && !${q('[data-ncx-status]')};`));
     ok('...the lifecycle shows the new rules (live at once, room after) and no shadow fields', await js(`var g=${q('[data-ncx-group="lifecycle"]')}; return !!g.querySelector('[data-ncx-field="lifecycle.maxLive"]') && !!g.querySelector('[data-ncx-field="lifecycle.bumpAfter"]') && !g.querySelector('[data-ncx-field="lifecycle.shadowSessions"]') && !g.querySelector('[data-ncx-field="lifecycle.matchMin"]');`),
       await js(`return [...${q('[data-ncx-group="lifecycle"]')}.querySelectorAll('[data-ncx-field]')].map(function(e){return e.dataset.ncxField;}).join(',');`));
     ok('...the money fields show the plan\'s values as defaults (no ceiling)', await js(`return ${q('[data-ncx-field="limits.book"]')}.value === '5000' && /Default \\$5,000/.test(${q('[data-ncx-group="money"]')}.innerText) && /\\$12\\.50 to \\$62\\.50/.test(${q('[data-ncx-group="money"]')}.innerText);`));
@@ -134,14 +134,12 @@ function fakeBot() {
     await js(`${q('[data-ncx="research"]')}.click(); 1`);
     ok('Research now asks quant-bot for a run', await until(`true`, 100) && await (async () => { for (let i = 0; i < 30 && !bot.research; i++) await sleep(100); return bot.research === 1; })());
 
-    console.log('\n3b. Paper, with its confirmation');
-    await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy') && !!${q('[data-ncx-mode="paper"]')}`, 8000); await sleep(300);
-    await js(`${q('[data-ncx-mode="paper"]')}.click(); 1`);
-    ok('Paper asks first', await until(`!!${q('[data-ncx-confirm="paper"]')}`, 3000));
+    console.log('\n3b. Turn back on, with its confirmation');
+    await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy') && !!${q('[data-ncx="turn-on"]')}`, 8000); await sleep(300);
+    await js(`${q('[data-ncx="turn-on"]')}.click(); 1`);
+    ok('Turn back on asks first', await until(`!!${q('[data-ncx-confirm="paper"]')}`, 3000));
     await js(`${q('[data-ncx-confirm="paper"] [data-ncx="yes"]')}.click(); 1`);
-    ok('...Start paper saves mode paper with the confirmation', await until(`${q('[data-ncx-mode="paper"]')} && ${q('[data-ncx-mode="paper"]')}.getAttribute('aria-checked') === 'true'`, 6000) && bot.posted.some((x) => x.p === '/settings' && x.body.settings && x.body.settings.mode === 'paper' && x.body.confirmPaper === true));
-    await js(`${q('[data-ncx-mode="off"]')}.click(); 1`);
-    await until(`${q('[data-ncx-mode="off"]')}.getAttribute('aria-checked') === 'true'`, 6000);
+    ok('...it saves mode paper with the confirmation, and the status reads Shadow + Paper with no switch', await until(`!!${q('[data-ncx-status="on"]')} && /Shadow \\+ Paper/.test(${q('[data-ncx-status="on"]')}.textContent) && !${q('[data-ncx="turn-on"]')}`, 6000) && bot.posted.some((x) => x.p === '/settings' && x.body.settings && x.body.settings.mode === 'paper' && x.body.confirmPaper === true));
 
     console.log('\n4. The kill switch and History');
     await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy') && !!document.querySelector('[data-ncx-settings-pop] [data-ncx="kill"]') && !document.querySelector('[data-ncx-settings-pop] [data-ncx="kill"]').disabled`, 8000);
