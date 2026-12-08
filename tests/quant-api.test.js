@@ -94,6 +94,7 @@ function fakeDb() {
       }
       if (/^INSERT INTO meta/.test(sql)) { kv.set(args[0], args[1]); kvAt.set(args[0], args[2]); return {}; }
       if (/^INSERT INTO bars_meta/.test(sql)) { meta.set(args[0] + '|' + args[1], { first_t: args[2], last_t: args[3], provider: args[4] }); return {}; }
+      if (/^DELETE FROM snapshots WHERE day < \? AND slot IN/.test(sql)) { for (const [k, x] of snapshots) if (x.day < args[0] && args.slice(1).includes(x.slot)) snapshots.delete(k); return {}; }
       if (/^INSERT INTO snapshots/.test(sql)) { snapshots.set(args[0] + '|' + args[1], { day: args[0], slot: args[1], due: args[2], at: args[3], by: args[4], body: args[5] }); return {}; }
       if (/^INSERT INTO corrections/.test(sql)) { corrections.push({ id: corrections.length + 1, at: args[0], kind: args[1], symbol: args[2], field: args[3], old_v: args[4], new_v: args[5], source: args[6], note: args[7] }); return {}; }
       if (/^INSERT INTO drawings/.test(sql)) { const old = drawings.get(args[0]); drawings.set(args[0], { symbol: args[0], body: args[1], at: args[2], gone_at: old && !/gone_at = NULL'?s*$|gone_at = NULL/.test(sql.split('DO UPDATE')[1] || '') ? old.gone_at : null }); return {}; }
@@ -545,6 +546,16 @@ globalThis.fetch = async (url, init = {}) => {
   r = await call(env, '/snapshot?day=2026-11-11', { key: GOOD });
   ok('the sender\'s due is not trusted: it is worked out from day and slot', r.body.snapshot.day === '2026-11-11' && env.DB.snapshots.get('2026-11-09|premarket').due === Date.parse('2026-11-09T13:30:00Z'));
   env.DB.snapshots.delete('2026-11-09|premarket');
+  // 2026-12-08: a build every half hour; the next day's premarket deletes the day before's half-hour builds only.
+  env.DB.snapshots.set('2026-11-11|h1030', { day: '2026-11-11', slot: 'h1030', due: Wk.slotDue('2026-11-11', 'h1030'), at: 1, by: 'runner', body: '{}' });
+  env.DB.snapshots.set('2026-11-11|close', { day: '2026-11-11', slot: 'close', due: Wk.slotDue('2026-11-11', 'close'), at: 1, by: 'runner', body: '{}' });
+  await call(env, '/snapshot', { key: GOOD, method: 'POST', body: { snapshot: snap({ day: '2026-11-12', slot: 'h1100' }) } });
+  ok('a half-hour build is kept under its slot', env.DB.snapshots.has('2026-11-12|h1100') && env.DB.snapshots.has('2026-11-11|h1030'));
+  await call(env, '/snapshot', { key: GOOD, method: 'POST', body: { snapshot: snap({ day: '2026-11-13', slot: 'premarket' }) } });
+  ok('the next premarket deletes the past days' half-hour builds and keeps the premarket, close and nightly', !env.DB.snapshots.has('2026-11-12|h1100') && !env.DB.snapshots.has('2026-11-11|h1030')
+    && env.DB.snapshots.has('2026-11-11|close') && env.DB.snapshots.has('2026-11-11|premarket') && env.DB.snapshots.has('2026-11-10|nightly') && env.DB.snapshots.has('2026-11-13|premarket'));
+  ok('slot names for people', Wk.slotText('h1330') === '1:30 PM ET' && Wk.slotText('midday') === '12:30 PM ET' && Wk.slotText('premarket') === 'pre-market');
+  for (const k of ['2026-11-11|close', '2026-11-13|premarket']) env.DB.snapshots.delete(k);
   ok('slotDue is New York time, summer and winter', Wk.slotDue('2026-11-12', 'close') === Date.parse('2026-11-12T21:10:00Z') && Wk.slotDue('2026-07-14', 'nightly') === Date.parse('2026-07-15T00:30:00Z'));
   r = await call(env, '/snapshot/claim', { key: GOOD, method: 'POST', body: { day: '2026-11-12', slot: 'midday' } });
   ok('the first device to claim a missing slot may build it', r.status === 200 && r.body.granted === true);
