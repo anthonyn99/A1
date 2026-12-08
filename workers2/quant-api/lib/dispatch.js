@@ -53,7 +53,8 @@ export async function dispatch(env, ms = Date.now(), fetchFn = fetch) {
     });
   } catch (e) { await let_go(); return { error: 'network: ' + (e.message || e), job: due.job }; }
   if (res.status !== 204) { await let_go(); return { error: 'GitHub ' + res.status, job: due.job }; }
-  // The claims older than a week go (five rows a trading day).
-  await env.DB.prepare("DELETE FROM meta WHERE k LIKE 'dispatch:%' AND at < ?").bind(ms - 7 * 86_400_000).run().catch(() => {});
+  remember(key);
+  // The claims older than a week go (fifteen rows a trading day), once a day with the premarket job.
+  if (due.job === 'premarket') await env.DB.prepare("DELETE FROM meta WHERE k LIKE 'dispatch:%' AND at < ?").bind(ms - 7 * 86_400_000).run().catch(() => {});
   return { sent: due.job, day: due.day };
 }
