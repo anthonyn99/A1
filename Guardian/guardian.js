@@ -571,6 +571,9 @@ var CSS = [
 'input.big{text-align:center;letter-spacing:3px;padding:13px 46px}',
 'input:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--ring)}',
 'input.bad{border-color:var(--red)}',
+/* Edge/WebView2 draws its own black reveal eye inside a password field, next
+   to ours (seen in the Shield agent window). Ours is the only one. */
+'input::-ms-reveal,input::-ms-clear{display:none}',
 '.eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:36px;height:36px;background:none;border:0;color:var(--txm);cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;border-radius:var(--rb);-webkit-tap-highlight-color:transparent;touch-action:manipulation}',
 '.eye:hover{color:var(--txd)}.eye[aria-pressed=true]{color:var(--ac)}.eye svg{width:17px;height:17px}',
 /* Touch screens: a 44px target for the eye. */
