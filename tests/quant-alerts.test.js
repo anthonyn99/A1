@@ -641,7 +641,7 @@ globalThis.fetch = async (url, opts = {}) => {
     const write = (key, at = afterHours) => CX.cortexAlerts(e4, new Request('https://quant-api.test/alerts/cortex', {
       method: 'POST', headers: { 'x-cortex-secret': e4.CORTEX_SECRET }, body: JSON.stringify({ items: [it(key, 'brief')] }),
     }), at);
-    const get = (key) => e4.DB.sql.prepare('SELECT pushed, why, devices FROM alert_fires WHERE trigger_key = ?').get('cx:brief:' + key);
+    const get = (key) => e4.DB.sql.prepare('SELECT pushed, why, devices FROM alert_fires WHERE trigger_key LIKE ?').get('cx:%:' + key);
     const cron = async (now) => {
       const jobs = [];
       await Wk.scheduled({ scheduledTime: now }, e4, { waitUntil(p) { jobs.push(p); } });
