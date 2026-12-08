@@ -164,6 +164,14 @@ globalThis.fetch = async (url, init = {}) => {
     for (const s of q.get('symbols').split(',')) out[s] = { latestTrade: { p: 50 + s.length, t: new Date(NOW - 1000).toISOString(), s: 10 }, latestQuote: { bp: 49, ap: 51 } };
     return res(out);
   }
+  // Alpaca's multi-symbol bars (the overnight quotes): two minutes up to the asked end; QUIET has no overnight print.
+  if (p === 'alpaca' && u.includes('/v2/stocks/bars?symbols=')) {
+    const end = Date.parse(q.get('end'));
+    W.nightAsk = { start: Date.parse(q.get('start')), end, feed: q.get('feed') };
+    return res({ bars: Object.fromEntries(q.get('symbols').split(',').filter((x) => x !== 'QUIET').map((x) => [x, [
+      { t: new Date(end - 120000).toISOString(), o: 77, h: 78, l: 76, c: 77.5, v: 10 },
+      { t: new Date(end - 60000).toISOString(), o: 77.5, h: 78, l: 77, c: 77.7, v: 12 }]])), next_page_token: null });
+  }
   if ((p === 'alpaca' || p === 'alpaca-boats') && u.includes('/bars')) {
     const tf = q.get('timeframe'), start = Date.parse(q.get('start')), end = Date.parse(q.get('end'));
     let ts;
@@ -298,6 +306,21 @@ globalThis.fetch = async (url, init = {}) => {
   r = await call(env, '/quotes?symbols=NVDA', { key: GOOD });
   ok('everyone down: 503 with the list tried, and no quote at all', r.status === 503 && !r.body.quotes
     && r.body.tried.map((t) => t.provider).join() === 'alpaca,public,finnhub,yahoo', JSON.stringify(r.body));
+  // The overnight session (2026-12-07): no live feed carries it; prices come from free SIP minute bars, 15 minutes late.
+  {
+    const clock = Date.now, NIGHT = Date.UTC(2026, 11, 8, 7, 0, 0);   // Tuesday 02:00 New York
+    W.reset(); env = fullEnv(); Date.now = () => NIGHT;
+    try { r = await call(env, '/quotes?symbols=NVDA,QUIET', { key: GOOD }); } finally { Date.now = clock; }
+    const qn = r.body.quotes && r.body.quotes.NVDA;
+    ok('overnight: a stock\'s price is its newest SIP minute bar, marked delayed, never live', r.status === 200 && qn && qn.provider === 'alpaca-sip' && qn.price === 77.7
+      && qn.realtime === false && qn.delayMs >= 15 * 60000 && qn.session === 'overnight', JSON.stringify(r.body));
+    ok('...read from SIP up to the free plan\'s 15-minute edge, one call for all the symbols', W.nightAsk && W.nightAsk.feed === 'sip'
+      && W.nightAsk.end <= NIGHT - 15 * 60000 && W.calls.filter((u) => u.includes('/v2/stocks/bars?symbols=')).length === 1);
+    ok('...a stock with no overnight print keeps its last price', r.body.quotes.QUIET && r.body.quotes.QUIET.provider === 'alpaca');
+    W.reset(); env = fullEnv(); Date.now = () => Date.UTC(2026, 11, 12, 7, 0, 0);   // Saturday 02:00: no session
+    try { r = await call(env, '/quotes?symbols=NVDA,AMD', { key: GOOD }); } finally { Date.now = clock; }
+    ok('...and a weekend night asks nothing extra', r.status === 200 && !W.calls.some((u) => u.includes('/v2/stocks/bars?symbols=')) && r.body.quotes.NVDA.provider === 'alpaca');
+  }
   W.reset();
   r = await call({ DB: fakeDb(), ALLOWED_KEYS: hash }, '/quotes?symbols=NVDA', { key: GOOD });
   ok('no keys set: the keyed sources are passed over as "no key", Yahoo answers', r.status === 200 && r.body.quotes.NVDA.provider === 'yahoo'
