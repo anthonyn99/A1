@@ -131,6 +131,11 @@ const ok = (name, cond, extra) => {
     ok('...its search asks the brain once, after typing stops', await until(`document.querySelectorAll('[data-ncx-grave] [data-ncx-brain-item]').length === 1`, 4000) && (bot.brainQ || []).filter((x) => x === 'graveyard:gap').length === 1, JSON.stringify(bot.brainQ));
     await sub('brain');
     ok('Brain: counts by kind, the lessons over time line, the lessons list', await until(`!!document.querySelector('[data-ncx-brain-count="lesson"]') && document.querySelectorAll('[data-ncx-brain-list="lesson"] [data-ncx-brain-item]').length === 2 && !!document.querySelector('[data-ncx-growth] svg polyline.line')`, 6000) && await js(`return /12/.test(document.querySelector('[data-ncx-brain-count="lesson"]').innerText) && /40/.test(document.querySelector('[data-ncx-brain-count="graveyard"]').innerText) && /stop too tight/.test(document.querySelector('[data-ncx-brainpage]').innerText);`), await js(`return (document.querySelector('[data-ncx-brainpage]')||{}).innerText;`));
+    ok('...F10: the counts ride on the pills; each entry a two-line card', await js(`return !!document.querySelector('[data-ncx-brain-kind="lesson"] [data-ncx-brain-count="lesson"]') && !!document.querySelector('[data-ncx-brain-list="lesson"] .nc-bcard .nc-bcard-t');`));
+    await js(`document.querySelector('[data-ncx-brain-list="lesson"] [data-ncx-brain-item]').click(); 1`);
+    ok('...a card opens its full text in a drawer', await until(`!!document.querySelector('[data-ncx-drawer] [data-ncx-brainfull]')`, 4000), await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText : 'none';`));
+    await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
+    await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
     await shot('brain-1280');
     await js(`document.querySelector('[data-ncx-brain-kind="graveyard"]').click(); 1`);
     ok('...the Graveyard pill switches the list', await until(`document.querySelectorAll('[data-ncx-brain-list="graveyard"] [data-ncx-brain-item]').length === 2`, 4000));
