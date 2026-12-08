@@ -180,6 +180,13 @@ const ok = (name, cond, extra) => {
     ok('Add card offers no Neo Cortex or Neo Quant card (2026-12-04)', cat === true);
     const labHtml = await js(`var L=await import('/A1/TradeHub/ui/cortex-lab.js'); var el=document.createElement('div'); L.labCard(el, { runs: ${JSON.stringify((await (async () => [])()) || [])}.concat([{ id: 'r', session: 'premarket', model: 'm', started: Date.now(), outcome: 'ok', results: [{ id: 'x', name: 'Gap fade', pass: false, reasons: ['under the 30 trades'] }] }]) }); return el.innerText;`);
     ok('...Lab lists a run, the refused folded into one line, their reasons a click away', /Before the open/.test(labHtml) && /1 refused/.test(labHtml), labHtml);
+    // Tony 2026-12-07: a failed try made up by a later run of the same session that day is folded into it, said plainly.
+    const tries = JSON.parse(await js(`var L=await import('/A1/TradeHub/ui/cortex-lab.js'); var el=document.createElement('div'); var t=Date.now();
+      L.labCard(el, { runs: [{ id: 'run-2026-12-07-postclose-b', session: 'postclose', model: 'claude_code/opus', started: t - 1500000, outcome: 'no-edge', results: [] },
+        { id: 'run-2026-12-07-postclose-a', session: 'postclose', model: 'claude_code/opus', started: t - 3000000, outcome: 'failed', summary: 'Strategist did not run: the strategist did not answer with the JSON proposal It tries again within 5 minutes (try 1 of 3).', results: [] },
+        { id: 'run-2026-12-07-premarket-a', session: 'premarket', model: 'claude_code/opus', started: t - 9000000, outcome: 'failed', summary: 'Strategist did not run: ORCA is not answering', results: [] }] });
+      return JSON.stringify({ runs: el.querySelectorAll('[data-ncx-run]').length, failedPills: [...el.querySelectorAll('.nc-pill.is-bad')].length, tries: (el.querySelector('[data-ncx-tries]')||{}).innerText || '' });`));
+    ok('...a failed try followed by one that worked: one card, "Worked on try 2", why try 1 failed; an unretried failure stays red', tries.runs === 2 && tries.failedPills === 1 && /Worked on try 2/.test(tries.tries) && /Try 1 failed at .+\(the strategist did not answer with the JSON proposal\); this run worked/.test(tries.tries), JSON.stringify(tries));
     await tab('cortex');
     ok('a deep link names a sub-tab (cortex:shadow) and opens it', await js(`var m=await import('/A1/TradeHub/ui/cortex.js'); return await m.openRoute('shadow');`) === true && await js(`return !!document.querySelector('[data-ncx-subpage="shadow"]');`));
     ok('...and a card link (cortex:status) opens the sub-tab that holds it', await js(`var m=await import('/A1/TradeHub/ui/cortex.js'); return await m.openRoute('status');`) === true && await js(`return !!document.querySelector('[data-ncx-subpage="overview"]');`));
