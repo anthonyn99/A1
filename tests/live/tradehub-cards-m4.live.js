@@ -88,7 +88,8 @@ const ok = (name, cond, extra) => {
   await set(1280, 800, false);
   await boot({ quant: true }); await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(1200);
   const t3 = await tools(CARD);
-  ok('no "..." menu; collapse, group and remove as they were (26 px)', !t3.more && t3.fold && t3.group && t3.hide && t3.size === 26, JSON.stringify(t3));
+  const coarse = await js(`return matchMedia('(pointer: coarse)').matches;`);   // the emulator's finger can linger after the touch screens
+  ok('no "..." menu; collapse, group and remove as they were (26 px, 34 with a finger)', !t3.more && t3.fold && t3.group && t3.hide && t3.size === (coarse ? 34 : 26), JSON.stringify(t3) + ' coarse ' + coarse);
 
   ok('no page errors', !errs.length, errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
