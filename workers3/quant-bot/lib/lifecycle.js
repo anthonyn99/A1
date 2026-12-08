@@ -567,7 +567,7 @@ export async function paperDetail(db, rows) {
  *  The trade count it needs is the one its style needs to leave shadow (life.shadow, by style). */
 export function readinessOf(r, spec, d, total, life) {
   const style = styleOf(spec) || 'swing', S = life.shadow, n = r.trades || 0;
-  const need = style === 'scalp' ? S.scalpTrades : style === 'day' ? S.dayTrades : S.minTrades;
+  const need = style === 'scalp' ? S.scalpTrades : style === 'day' ? S.dayTrades : style === 'invest' ? S.investTrades || 8 : S.minTrades;
   const model = ((spec.costs && spec.costs.slippageCents) || 0) / 100 * costXOf(spec);
   const pf = r.gross_loss > 0 ? r.gross_win / r.gross_loss : r.gross_win > 0 ? Infinity : null;
   return readiness({ style, need, sessions: r.paper_days || 0, critic: criticOf(r), replay: { signals: r.signals || 0, matched: r.matched || 0 },
