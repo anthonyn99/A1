@@ -4,6 +4,7 @@
 // bot.calls lists every request ({ p, inm }); other fields record what the page sent (kills, stages, ideas, ...).
 'use strict';
 const { KEY } = require('./quant-mock.js');
+const { DEFAULTS } = require('../../workers3/quant-bot/lib/state.js');   // the bot's own settings (an ES module, read by require)
 const BOT = 'https://quant-bot.anthony-account-3.workers.dev';
 
 function fakeBot() {
@@ -38,6 +39,7 @@ function fakeBot() {
     if (req.method === 'OPTIONS') return { status: 204, text: '' };
     s.calls.push({ p, inm: req.headers['If-None-Match'] || req.headers['if-none-match'] || null, at: Date.now() });
     if (auth !== 'Bearer ' + KEY) return { status: 401, json: { error: 'unauthorized' } };
+    if (p === '/settings' && req.method === 'GET') return { json: { ok: true, version: 3, history: [], settings: DEFAULTS } };
     if (p === '/state') return { json: { ok: true, mode: 'paper', paused: false, market: 'open', equity: 5084.2, dayPnl: 84.2, deployed: 1940, positions: [{ sym: 'NVDA' }], shadowSessions: 2, halted: null, lastCheck: now - 60000 } };
     if (p === '/today') {
       const tag = '"neo-' + day + '-0-3"';
