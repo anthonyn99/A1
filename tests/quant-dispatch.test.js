@@ -25,6 +25,9 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
   ok('a minute before: nothing', D.dueJob(t('2026-11-30T13:30:00Z')) === null);
   ok('a Sunday: nothing', D.dueJob(t('2026-11-29T13:31:00Z')) === null);
   ok('Thanksgiving: nothing', D.dueJob(t('2026-11-26T21:12:00Z')) === null);
+  ok('a snapshot every half hour of the session, 10:01 to 15:31 (2026-12-08)', ['15:01', '15:31', '17:31', '20:31'].map((x) => D.dueJob(t('2026-11-30T' + x + ':00Z')).job).join() === 'open30,h1030,midday,h1530'
+    && D.dueJob(t('2026-11-30T15:21:00Z')) === null);
+  ok('a half day: no half-hour build after its 13:00 close', D.dueJob(t('2026-11-27T17:31:00Z')).job === 'midday' && D.dueJob(t('2026-11-27T18:31:00Z')) === null && D.dueJob(t('2026-11-27T21:12:00Z')).job === 'close');
   ok('the ideas at 20:32, the close at 16:12', D.dueJob(t('2026-12-01T01:32:00Z')).job === 'ideas' && D.dueJob(t('2026-11-30T21:12:00Z')).job === 'close');
 
   console.log('\nAsking GitHub');
