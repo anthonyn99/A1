@@ -28,7 +28,6 @@ import { BOT_MAX_SYMBOLS, checkStrategy, describe, rulesOf, sessionsOf } from '.
 import { json, regate } from './lab.js';
 import { logEvent, readSettings } from './state.js';
 import { lifeSettings } from './life-rules.js';
-import { roleOf } from '../core/roles.js';
 import { following, readWatchlist } from './watchlist.js';
 import { followWatchlist } from '../core/strategy.js';
 import { feedAgent } from './desk-feed.js';
