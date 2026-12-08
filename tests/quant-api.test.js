@@ -552,7 +552,7 @@ globalThis.fetch = async (url, init = {}) => {
   await call(env, '/snapshot', { key: GOOD, method: 'POST', body: { snapshot: snap({ day: '2026-11-12', slot: 'h1100' }) } });
   ok('a half-hour build is kept under its slot', env.DB.snapshots.has('2026-11-12|h1100') && env.DB.snapshots.has('2026-11-11|h1030'));
   await call(env, '/snapshot', { key: GOOD, method: 'POST', body: { snapshot: snap({ day: '2026-11-13', slot: 'premarket' }) } });
-  ok('the next premarket deletes the past days' half-hour builds and keeps the premarket, close and nightly', !env.DB.snapshots.has('2026-11-12|h1100') && !env.DB.snapshots.has('2026-11-11|h1030')
+  ok('the next premarket deletes the past days\' half-hour builds and keeps the premarket, close and nightly', !env.DB.snapshots.has('2026-11-12|h1100') && !env.DB.snapshots.has('2026-11-11|h1030')
     && env.DB.snapshots.has('2026-11-11|close') && env.DB.snapshots.has('2026-11-11|premarket') && env.DB.snapshots.has('2026-11-10|nightly') && env.DB.snapshots.has('2026-11-13|premarket'));
   ok('slot names for people', Wk.slotText('h1330') === '1:30 PM ET' && Wk.slotText('midday') === '12:30 PM ET' && Wk.slotText('premarket') === 'pre-market');
   for (const k of ['2026-11-11|close', '2026-11-13|premarket']) env.DB.snapshots.delete(k);
