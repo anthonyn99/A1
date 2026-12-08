@@ -163,6 +163,16 @@ const ok = (name, cond, extra) => {
     await tab('portfolio'); await tab('cortex');
     ok('back on the tab, the sub-tab last open comes back (saved per device)', await until(`!!document.querySelector('[data-ncx-subpage="journal"]') && document.querySelector('[data-ncx-sub="journal"]').classList.contains('is-on')`, 6000));
     await sub('strategies');
+    ok('Strategies (F10): grouped by desk, each with its slots used', await until(`!!document.querySelector('[data-ncx-strat-desk="day"]') && !!document.querySelector('[data-ncx-strat-desk="scalp"]') && !document.querySelector('[data-ncx-strat-desk="swing"]')`, 6000)
+      && await js(`return /1 of 4 slots/.test(document.querySelector('[data-ncx-strat-desk="day"]').innerText) && /1 of 3 slots/.test(document.querySelector('[data-ncx-strat-desk="scalp"]').innerText);`),
+      await js(`var b=document.querySelector('[data-ncx-subpage="strategies"]'); return b ? b.innerText.slice(0, 400) : 'none';`));
+    ok('...a dense row: name, bars and side chips, trades, win, P&L; no trades said once', await js(`var a=document.querySelector('[data-ncx-strat="semis-orb"]').innerText, z=document.querySelector('[data-ncx-strat="vwap-scalp"]').innerText; return /5m/.test(a) && /Long/.test(a) && /\\+\\$212\\.40/.test(a) && /64%/.test(a) && /No trades yet/.test(z) && !/\\$0\\.00/.test(z) && /2m/.test(z);`));
+    ok('...shadow and inactive strategies stay out of the list', await js(`return !document.querySelector('[data-ncx-strats] [data-ncx-strat="quality"]') && !document.querySelector('[data-ncx-strats] [data-ncx-strat="gap-go"]');`));
+    await js(`document.querySelector('[data-ncx-deskpick="scalp"]').click(); 1`);
+    ok('...the Scalp pill shows only the Scalp desk, saved per device', await until(`!document.querySelector('[data-ncx-strat-desk="day"]') && !!document.querySelector('[data-ncx-strat-desk="scalp"]')`, 3000) && await js(`return localStorage.getItem('tradehub_cortex_desk') === 'scalp';`));
+    await shot('strategies-1280');
+    await js(`document.querySelector('[data-ncx-deskpick="all"]').click(); 1`);
+    await until(`!!document.querySelector('[data-ncx-strat="semis-orb"]')`, 3000);
     await js(`document.querySelector('[data-ncx-strat="semis-orb"]').click(); 1`);
     ok('a strategy opens its drawer: rules in words, paper against backtest, the replay match', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && /orb setup fires/.test(d.querySelector('.ncx-section').innerText) && !/undefined|NaN/.test(d.innerText) && /87/.test(d.innerText) && /19 of 20 signals/.test(d.innerText); })()`, 6000),
       await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText : 'none';`));
