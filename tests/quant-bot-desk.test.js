@@ -92,6 +92,19 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   ok('flagged by the Critic is read from the gate record', s.flagged.n === 1);
   ok('shadow / paper / dead counted, dead includes the graveyard', s.shadow.n === 1 && s.paper.n === 1 && s.dead.n === 2 && s.dead.today === 2);
 
+  console.log('\nBatch 7 F9: the four desks and where each agent runs');
+  ok('GET /desk carries the four desks with their slots, and a host on every agent', d.desks.map((x) => x.id).join() === 'day,swing,invest,scalp' && d.desks[0].slots === 4 && d.agents.every((a) => ['vm', 'pc', 'live', 'bot'].includes(a.host)) && d.hosts && Array.isArray(d.hosts.cutover));
+  const T0 = 1_000_000_000_000, fresh = { cutover: ['scout', 'web'], beats: { vm: { at: T0 - 60_000 }, live: { at: T0 - 30_000 } } };
+  const A = (id) => D.AGENTS.find((a) => a.id === id);
+  ok('a Scout runs on the VM once scout is cut over and the VM beats; on the PC otherwise', D.hostOfAgent(A('scout-day'), fresh, T0) === 'vm' && D.hostOfAgent(A('scout-day'), { ...fresh, cutover: [] }, T0) === 'pc' && D.hostOfAgent(A('scout-day'), { ...fresh, beats: { vm: { at: T0 - 21 * 60_000 } } }, T0) === 'pc');
+  ok('the Researcher follows web, Shadow follows shadow', D.hostOfAgent(A('researcher'), fresh, T0) === 'vm' && D.hostOfAgent(A('shadow'), fresh, T0) === 'pc');
+  ok('Day and Scalp Traders on the Live Desk while it beats; Swing, Invest and Guardian on quant-bot', D.hostOfAgent(A('trader-scalp'), fresh, T0) === 'live' && D.hostOfAgent(A('trader-day'), { ...fresh, beats: { live: { at: T0 - 4 * 60_000 } } }, T0) === 'bot' && D.hostOfAgent(A('trader-swing'), fresh, T0) === 'bot' && D.hostOfAgent(A('guardian'), fresh, T0) === 'bot');
+  const sp = (horizon, tf, extra = {}) => JSON.stringify({ horizon, timeframe: tf, ...extra });
+  const nums = D.deskNumbers([{ id: 'd1', stage: 'paper', spec: sp('day', '15m') }, { id: 'd2', stage: 'shadow', spec: sp('day', '5m') }, { id: 's1', stage: 'active', spec: sp('swing', '1d') }, { id: 'lane', stage: 'paper', spec: sp('swing', '1d', { source: 'scanner' }) }],
+    { day: 4, swing: 3, invest: 2, scalp: 3 }, [{ strategy: 'd1', pnl: 10.5 }, { strategy: 'd1', pnl: -2.25 }, { strategy: 's1', pnl: 3 }, { strategy: 'gone', pnl: 99 }]);
+  const by = Object.fromEntries(nums.map((x) => [x.id, x]));
+  ok('deskNumbers: live of slots, shadow, today\'s P&L by desk; a Scanner lane holds no slot', by.day.live === 1 && by.day.shadow === 1 && by.day.pnl === 8.25 && by.day.trades === 2 && by.swing.live === 1 && by.swing.pnl === 3 && by.invest.slots === 2);
+
   console.log('\nHeld 30 s, and 304 when unchanged');
   const r1 = await call(W, e, 'GET', '/desk'), tag = r1.headers.get('etag');
   ok('an etag comes with the desk', /^"[0-9a-f]{20}"$/.test(tag || ''));
