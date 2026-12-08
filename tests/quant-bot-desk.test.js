@@ -91,6 +91,16 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   ok('passed = stored strategies; today = made today', s.passed.n === 3 && s.passed.today === 1);
   ok('flagged by the Critic is read from the gate record', s.flagged.n === 1);
   ok('shadow / paper / dead counted, dead includes the graveyard', s.shadow.n === 1 && s.paper.n === 1 && s.dead.n === 2 && s.dead.today === 2);
+  // F10: by desk. A run's desk is its role; a strategy's is roleOf its spec; a run or spec without one counts in the total only.
+  e.DB.sql.exec(`INSERT INTO lab_runs (id, session, day, started, outcome, trials, role) VALUES ('r3','midday','${today}',${now},'ok',10,'scalp')`);
+  ins.run('d', 1, 'h4', 'D', 'shadow', '{"style":"scalp","horizon":"day","timeframe":"2m"}', '{"pass":true}', '[]', now, now);
+  ins.run('e', 1, 'h5', 'E', 'paper', '{"horizon":"swing","timeframe":"1d"}', '{"pass":true}', '[]', now, now);
+  D.dropDeskCache();
+  d = await j(await call(W, e, 'GET', '/desk'));
+  const s2 = Object.fromEntries(d.funnel.stages.map((x) => [x.id, x]));
+  ok('F10: each stage splits by desk (runs by role, strategies by roleOf their spec)', s2.tested.n === 75 && s2.tested.by.scalp === 10 && s2.tested.by.day === 0
+    && s2.shadow.n === 2 && s2.shadow.by.scalp === 1 && s2.paper.by.swing === 1 && s2.passed.by.scalp === 1 && s2.passed.n === 5, JSON.stringify(s2));
+  ok('F10: died says who ended the graveyard\'s ideas, by source', Array.isArray(d.funnel.died) && d.funnel.died.every((x) => x.source && x.n > 0), JSON.stringify(d.funnel.died));
 
   console.log('\nBatch 7 F9: the four desks and where each agent runs');
   ok('GET /desk carries the four desks with their slots, and a host on every agent', d.desks.map((x) => x.id).join() === 'day,swing,invest,scalp' && d.desks[0].slots === 4 && d.agents.every((a) => ['vm', 'pc', 'live', 'bot'].includes(a.host)) && d.hosts && Array.isArray(d.hosts.cutover));
