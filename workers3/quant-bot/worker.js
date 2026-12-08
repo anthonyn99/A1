@@ -27,7 +27,7 @@ import { putMarketContext } from './lib/context.js';
 import { killBot } from './lib/kill.js';
 import { getLifecycle, getFires, postReplay, postStage, postSessions, getTrades } from './lib/lifecycle.js';
 import { getBriefs } from './lib/brief.js';
-import { getKnowledge, postKnowledge, getStudied, postStudied } from './lib/knowledge.js';
+import { getKnowledge, postKnowledge, getStudied, postStudied, getMagi, postMagi } from './lib/knowledge.js';
 import { getWatchlist } from './lib/watchlist.js';
 import { getShadow, postShadowDays, getShadowTrades } from './lib/shadow.js';
 import { flushOutbox, probeAlerts } from './lib/outbox.js';
@@ -201,6 +201,7 @@ const ROUTES = {
   'POST /desk/handoff': async (req, env) => postHandoff(env, await req.json().catch(() => null)),
   'GET /host': (req, env) => getHosts(env), 'POST /host/beat': async (req, env) => postBeat(env, await req.json().catch(() => null)),   // F7: PC + VM
   'POST /host/lease': async (req, env) => postLease(env, await req.json().catch(() => null)), 'POST /host/cutover': async (req, env) => postCutover(env, await req.json().catch(() => null)),
+  'GET /magi': (req, env) => getMagi(env), 'POST /magi': async (req, env) => postMagi(env, await req.json().catch(() => null)),   // F7: MAGI's answers for the VM
 };
 
 // N6: TradeHub's page calls quant-bot directly (Control ▸ Neo Cortex, N7's tab); the same origins as quant-api.

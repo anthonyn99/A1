@@ -55,3 +55,26 @@ export async function postStudied({ DB }, b, now = Date.now()) {
     .bind(b.url, text(b.title, 200), now, lessons, text(b.note, 500)).run();
   return json({ ok: true, url: b.url });
 }
+
+// MAGI's two standing answers (Batch 7 F7), mirrored here by the PC's tick when they change, so a Scout on the Oracle VM
+// reads them too (the engine keeps them on the PC: A1 magi/data/tony/autoprompts-<job>.json). bot_meta `magi:<job>`,
+// the compact form the knowledge pack uses (A1-Priv tools/strat/knowledge.mjs magiCompact), at most 16 KB each.
+//   GET  /magi                          { ok, movers: { at, data } | null, weekly: ... }
+//   POST /magi { job, at, data }        upsert one
+export const MAGI_JOBS = ['movers', 'weekly'];
+export async function getMagi({ DB }) {
+  const { results = [] } = await DB.prepare("SELECT k, v, at FROM bot_meta WHERE k IN ('magi:movers', 'magi:weekly')").all();
+  const out = { ok: true, movers: null, weekly: null };
+  for (const r of results) { try { out[r.k.slice(5)] = { at: Number(r.at), data: JSON.parse(r.v) }; } catch { /* bad row: none */ } }
+  return json(out);
+}
+export async function postMagi({ DB }, b) {
+  if (!b || !MAGI_JOBS.includes(b.job)) return bad('job is movers or weekly');
+  const at = Number(b.at);
+  if (!Number.isFinite(at) || at <= 0) return bad('at is when MAGI answered (ms)');
+  if (!b.data || typeof b.data !== 'object') return bad('data is the compact answer');
+  const v = JSON.stringify(b.data);
+  if (v.length > 16384) return bad('data is over 16 KB', 413);
+  await DB.prepare('INSERT INTO bot_meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at').bind('magi:' + b.job, v, Math.round(at)).run();
+  return json({ ok: true, job: b.job });
+}
