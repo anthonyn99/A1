@@ -194,7 +194,7 @@ test('outbox D9b: overnight trades, trailed stops, promotions, stopped strategie
   assert.equal(eventItem({ id: 2, ts: ny(MON, '18:30'), kind: 'exit', side: 'long', qty: 3, symbol: 'AMD', price: 161 }).title, 'Neo Cortex (outside hours): Sell 3 AMD at 161.00');
   const tr = e('stop-move', { event_key: 'trail-c1-163.40', symbol: 'AMD', side: 'long', price: 163.4, why: 'Stop trailed to $163.40 (the trailing stop), from $160.00' });
   assert.deepEqual([tr.type, tr.title, tr.route.startsWith('cortex:today:')], ['trail', 'Neo Cortex: AMD stop raised to 163.40', true]);
-  assert.equal(e('stop-move', { event_key: 'trail-c2-99.00', symbol: 'TSM', side: 'short', price: 99 }).title, 'Neo Cortex: TSM stop lowered to 99.00');
+  assert.equal(e('stop-move', { event_key: 'trail-c2-99.00', symbol: 'TSM', side: 'short', price: 99 }).title, 'Neo Cortex: TSM stop lowered to 99');
   assert.equal(e('stop-move', { event_key: 'protect-o9', symbol: 'AMD' }).type, 'guards');   // a replaced missing stop: a guard
   assert.deepEqual([e('stage', { event_key: 'stage-orb-2-paper-9', strategy: 'orb' }).type, e('stage', { event_key: 'stage-orb-2-paper-9', strategy: 'orb' }).title], ['promote', 'Neo Cortex: orb promoted to paper']);
   assert.equal(e('stage', { event_key: 'stage-orb-2-active-9', strategy: 'orb' }).title, 'Neo Cortex: orb kept after its trial');

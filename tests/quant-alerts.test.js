@@ -691,7 +691,7 @@ globalThis.fetch = async (url, opts = {}) => {
     // D9b: five more switches (overnight trades, trailed stops, promotions, strategy stopped, Tony's idea finished).
     const e5 = { ...mkEnv(), CORTEX_SECRET: 'cx-secret' };
     ok('D9b: the ten Neo Cortex types, every one on by default', CX.TYPES.join() === 'trades,overnight,trail,promote,stopped,changes,guards,idea,research,brief' &&
-      CX.TYPES.every((k) => (A.DEFAULT_CFG || {}).cortex ? A.DEFAULT_CFG.cortex[k] === true : true) && CX.TYPES.every(async () => true), CX.TYPES.join());
+      CX.TYPES.every((k) => A.DEFAULT_CFG.cortex[k] === true), CX.TYPES.join());
     const cfg5 = (await call(e5, 'GET', '/alerts/config')).body.config.cortex;
     ok('...and the config carries each of them, on', CX.TYPES.every((k) => cfg5[k] === true), JSON.stringify(cfg5));
     r = await post({ items: [it('ev:n1', 'overnight', { ts: MON_10 + 1 }), it('ev:t1', 'trail', { ts: MON_10 + 2 }), it('ev:p1', 'promote', { ts: MON_10 + 3 }), it('ev:s1', 'stopped', { ts: MON_10 + 4 }), it('idea:i1', 'idea', { ts: MON_10 + 5, route: 'cortex:board' })] }, 'cx-secret', e5);
