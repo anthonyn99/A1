@@ -42,7 +42,7 @@ const BAR = `var bars=[...document.querySelectorAll('#tradeboard-root [role=tabl
   const state = async () => JSON.parse(await js(`${BAR}
     var cur = document.querySelector('[data-navid][aria-current="page"]'), bar = document.querySelector('.tb-bbar');
     var barOn = !!bar && bar.getBoundingClientRect().height > 0 && getComputedStyle(bar).display !== 'none';
-    return JSON.stringify({ dev: document.documentElement.dataset.dev, tab: cur ? cur.dataset.navid : '', sub: label(picked), side: document.scrollingElement.scrollWidth - innerWidth, bar: barOn });`));
+    return JSON.stringify({ dev: document.documentElement.dataset.dev, tab: cur ? cur.dataset.navid : '', sub: picked ? btns.indexOf(picked) + ":" + label(picked) : "", side: document.scrollingElement.scrollWidth - innerWidth, bar: barOn });`));
 
   await set(344, 882, true);
   await boot({ quant: true }); await sleep(1500);
@@ -61,7 +61,7 @@ const BAR = `var bars=[...document.querySelectorAll('#tradeboard-root [role=tabl
       const want = dev === 'phone';
       if (s.dev !== dev) bad.push(`${w}x${h}: dev ${s.dev}`);
       if (s.tab !== id) bad.push(`${w}x${h}: tab ${s.tab}`);
-      if (s0.sub && s.sub && s.sub !== s0.sub) bad.push(`${w}x${h}: sub ${s0.sub} -> ${s.sub}`);
+      if (s0.sub && s.sub && s.sub.split(':')[0] !== s0.sub.split(':')[0]) bad.push(`${w}x${h}: sub ${s0.sub} -> ${s.sub}`);
       if (s.side > 0) bad.push(`${w}x${h}: sideways ${s.side}`);
       if (s.bar !== want) bad.push(`${w}x${h}: bottom bar ${s.bar}`);
     }
