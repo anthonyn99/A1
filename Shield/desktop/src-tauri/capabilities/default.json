@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Lets the Shield UI, served from GitHub Pages, drive the local agent. Tauri v2 subjects remote origins to ACL resolution, so without a matching entry in remote.urls the page gets no IPC at all and every command is refused. The path pattern MUST be /** - a single /* does not match a nested path like /A1/shield.html, which is exactly how this failed the first time. Both forms are listed so a pattern-matcher change in a future Tauri release cannot silently take the agent offline. Scoped to the A1 repo's pages since the 2026-12-07 security pass: the whole github.io origin also covered every other repo published there, any of which could have driven launch/kill/lock on this PC.",
+  "description": "Lets the Shield UI, served from GitHub Pages, drive the local agent. Tauri v2 subjects remote origins to ACL resolution, so without a matching entry in remote.urls the page gets no IPC at all and every command is refused. Tauri tests the request's ORIGIN only (https://anthonyn99.github.io/, no path), so a pattern scoped to /A1/ never matches: on 2026-12-07 that refused every command and left Emergency stuck on. Keeping other github.io repos away from the agent is done instead by the main window's navigation guard in lib.rs, which only lets it load pages under /A1/.",
   "windows": ["main"],
   "remote": {
     "urls": [
-      "https://anthonyn99.github.io/A1/**",
-      "https://anthonyn99.github.io/A1/*"
+      "https://anthonyn99.github.io/**",
+      "https://anthonyn99.github.io/*",
+      "https://anthonyn99.github.io"
     ]
   },
   "permissions": [

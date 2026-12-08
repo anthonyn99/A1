@@ -11,6 +11,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Shield",
         "url": "https://anthonyn99.github.io/A1/shield.html",
         "width": 520,

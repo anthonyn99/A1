@@ -773,6 +773,46 @@ fn open_from_link(url: &url::Url) {
     }
 }
 
+// ── window ──────────────────────────────────────────────────────────────────
+
+/// Whether the main window may load `url`.
+///
+/// Tauri grants IPC by origin only, so every page on anthonyn99.github.io gets
+/// the agent's commands once it is in this window. This guard is what keeps
+/// pages from other repos published there out of it: the window loads A1's
+/// pages and the bundled offline page, nothing else.
+fn allowed_nav(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "https" => url.host_str() == Some("anthonyn99.github.io") && url.path().starts_with("/A1/"),
+        "tauri" => true,
+        "http" => url.host_str() == Some("tauri.localhost"),
+        _ => false,
+    }
+}
+
+/// Build the main window from tauri.conf.json (where it is `create: false`)
+/// with the navigation guard attached; a config-created window cannot take one.
+fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
+    let cfg = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .cloned()
+        .ok_or_else(|| tauri::Error::WindowNotFound)?;
+    tauri::WebviewWindowBuilder::from_config(app, &cfg)?
+        .on_navigation(|url| {
+            let ok = allowed_nav(url);
+            if !ok {
+                log_event("nav-blocked", url.as_str());
+            }
+            ok
+        })
+        .build()?;
+    Ok(())
+}
+
 // ── tray + hotkeys ──────────────────────────────────────────────────────────
 
 fn show_window(app: &AppHandle) {
@@ -971,6 +1011,7 @@ pub fn run() {
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
+            create_main_window(&handle)?;
             let s = state::load();
             log_event("start", "window hidden; tray only");
             build_tray(&handle)?;
