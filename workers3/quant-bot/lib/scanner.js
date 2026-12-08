@@ -7,12 +7,15 @@
 // entry, a stop resting at the broker at its stop, target 1 as the take-profit. Day trades are flat by the session
 // flatten; swing trades leave at their time exit. Everything after the candidate is the rule strategies' path: the
 // risk book, the earnings guard, the caps, the journal, and the same keep / stop rules judge each lane's record.
+// Batch 7 F4 (migration 0021): a fifth lane, scanner-invest, takes the Scanner's Invest accumulate tranches (horizon
+// 'invest', from the nightly ideas job) for the Invest Trader, on the swing rules below (the session after the close, its
+// first two hours, long only). Each lane's orders reach its desk's Trader on the Desk by the lane spec's horizon.
 import { nyClock } from '../core/clock.js';
 import { DAY_WINDOW } from '../core/strategy.js';
 import { riskPctOf } from './evaluate.js';
 import { QUANT_API } from './outbox.js';
 
-/** A day signal is taken within this long after its bar closed; a swing signal in its first session's first two hours. */
+/** A day signal is taken within this long after its bar closed; a swing or invest signal in its first session's first two hours. */
 export const DAY_FRESH_MS = 20 * 60_000, SWING_FIRST_MIN = 120, BAR_MS = 5 * 60_000;
 const r2 = (x) => Math.round(x * 100) / 100;
 
@@ -35,7 +38,7 @@ export function laneSkip(lane, s, { now, session }) {
     if (nyClock(s.at).date !== session.date) return 'not today';
     if (now - (s.at + BAR_MS) > DAY_FRESH_MS) return 'stale';
   } else {
-    if (s.dir === 'short') return 'a short is a day trade only';
+    if (s.dir === 'short') return 'a short is a day trade only';   // swing and invest lanes are long only
     if (nyClock(s.at + 12 * 3_600_000).date >= session.date) return 'not closed yet';
     if (session.minutes - session.openMin > SWING_FIRST_MIN) return 'past its first two hours';
     if (now - s.at > 4 * 86_400_000) return 'stale';

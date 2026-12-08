@@ -618,7 +618,7 @@ test('Scanner lanes: seeded on paper, outside the slot pool; GO and WATCH signal
   const { DB } = await fixture(t);
   const { scannerLanes, laneSkip, laneCandidate } = await import('../workers3/quant-bot/lib/scanner.js');
   const lanes = await scannerLanes(DB);
-  assert.deepEqual(lanes.map((l) => l.id).sort(), ['scanner-go-day', 'scanner-go-swing', 'scanner-watch-day', 'scanner-watch-swing']);
+  assert.deepEqual(lanes.map((l) => l.id).sort(), ['scanner-go-day', 'scanner-go-swing', 'scanner-invest', 'scanner-watch-day', 'scanner-watch-swing']);
   assert.ok(lanes.every((l) => l.stage === 'paper' && l.spec.source === 'scanner'));
   const goDay = lanes.find((l) => l.id === 'scanner-go-day'), goSwing = lanes.find((l) => l.id === 'scanner-go-swing');
   const at = ny(MON, '10:00'), session = { date: MON, minutes: 10 * 60 + 10, openMin: 9 * 60 + 30 };
@@ -635,6 +635,16 @@ test('Scanner lanes: seeded on paper, outside the slot pool; GO and WATCH signal
   assert.equal(laneSkip(goSwing, sw, { now: at, session }), null);
   assert.equal(laneSkip(goSwing, { ...sw, dir: 'short' }, { now: at, session }), 'a short is a day trade only');
   assert.equal(laneSkip(goSwing, sw, { now: at, session: { ...session, minutes: 13 * 60 } }), 'past its first two hours');
+  // Batch 7 F4: the Invest lane takes the Scanner's accumulate tranche the session after the close, for the Invest Trader
+  const inv = lanes.find((l) => l.id === 'scanner-invest');
+  const tr = { ...sig, symbol: 'SPY', horizon: 'invest', setup: 'accumulate', entry: 600, stop: 570, targets: [660, 690], at: ny(FRI, '16:00'), expires: ny(FRI, '16:00') + 183 * 86_400_000 };
+  assert.equal(laneSkip(inv, tr, { now: at, session }), null);
+  assert.equal(laneSkip(goSwing, tr, { now: at, session }), 'other lane', 'a swing lane never takes an invest tranche');
+  assert.equal(laneSkip(inv, sw, { now: at, session }), 'other lane', '...nor the Invest lane a swing setup');
+  const ic = laneCandidate(inv, tr);
+  assert.deepEqual([ic.symbol, ic.side, ic.style, ic.price, ic.stop, ic.target, ic.window], ['SPY', 'long', 'invest', 600, 570, 660, undefined], 'the invest share of the risk book, no day window');
+  const { roleOf } = await import('../workers3/quant-bot/core/roles.js');
+  assert.deepEqual(lanes.map((l) => [l.id, roleOf(l.spec)]).sort(), [['scanner-go-day', 'day'], ['scanner-go-swing', 'swing'], ['scanner-invest', 'invest'], ['scanner-watch-day', 'day'], ['scanner-watch-swing', 'swing']], 'each lane belongs to its desk\'s Trader');
 });
 
 test('Batch 5 D4: a strategy the Critic flagged moves to paper only on a stronger shadow record (twice the trades, PF +0.15), and the reason says so', async (t) => {
