@@ -10,7 +10,7 @@
 // 2026-12-08 (Batch 7 F3): POST /desk/handoff (a Scout's idea for another desk's Scout)        lib/desk.js
 // 2026-12-08 (Batch 7 F7): GET /host, POST /host/beat|lease|cutover (PC + Oracle VM)          lib/hosts.js
 //   GET /magi, POST /magi (MAGI's standing answers, mirrored by the PC for the VM)            lib/knowledge.js
-// 2026-12-08 (Batch 7 F8): POST /trader/intent (the Live Desk's Day/Scalp decisions -> the same cycle)  lib/live-intent.js
+// 2026-12-08 (Batch 7 F8): POST /trader/intent, GET /trader/live (the Live Desk's Day/Scalp rows + decisions) lib/live-intent.js
 // 2026-12-05 evening: GET /shadow, POST /shadow/days (shadow records, uncapped, with open positions) lib/shadow.js
 //   Scanner lanes (GO / WATCH signals on paper, from quant-api's ledger)                        lib/scanner.js
 //   GET /alerts/probe   a dry alert batch to quant-api (nothing pushed); the outbox runs after each tick  lib/outbox.js
