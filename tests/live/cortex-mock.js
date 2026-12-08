@@ -49,8 +49,11 @@ function fakeBot() {
     if (p === '/lifecycle') return { json: life };
     if (p === '/shadow') return { json: shadow };
     if (p === '/desk') { s.deskReads = (s.deskReads || 0) + 1; return { json: { ok: true, at: now, groups: [{ id: 'scouts', label: 'Scouts' }, { id: 'traders', label: 'Traders' }, { id: 'shared', label: 'Shared' }],
-      agents: [{ id: 'scout-scalp', name: 'Scalp Scout', letter: 'S', group: 'scouts', desk: 'scalp', role: 'Hunts scalps, both sides', status: 'waiting', lastRun: now - 3 * 3600000, lastMsg: 'Wrote 4 variants of the SOXX lead scalp.', done: 14, open: 2 },
-        { id: 'critic', name: 'Critic', letter: 'C', group: 'shared', desk: null, role: 'Tries to kill every strategy', status: 'running', lastRun: now - 60000, lastMsg: null, done: 3, open: 1 }],
+      agents: [{ id: 'scout-scalp', name: 'Scalp Scout', letter: 'S', group: 'scouts', desk: 'scalp', role: 'Hunts scalps, both sides', status: 'waiting', lastRun: now - 3 * 3600000, lastMsg: 'Wrote 4 variants of the SOXX lead scalp.', done: 14, open: 2, host: 'pc' },
+        { id: 'trader-scalp', name: 'Scalp Trader', letter: 'S', group: 'traders', desk: 'scalp', role: 'Trades the scalps all session', status: 'ok', lastRun: now - 720000, lastMsg: 'Covered 30 SOXX at $221.18, +$18.40 in 6 min.', done: 5, open: 0, host: 'live' },
+        { id: 'critic', name: 'Critic', letter: 'C', group: 'shared', desk: null, role: 'Tries to kill every strategy', status: 'running', lastRun: now - 60000, lastMsg: null, done: 3, open: 1, host: 'pc' }],
+      desks: [{ id: 'day', live: 3, slots: 4, shadow: 9, pnl: 42.1, trades: 2 }, { id: 'swing', live: 2, slots: 3, shadow: 14, pnl: -8.35, trades: 1 }, { id: 'invest', live: 0, slots: 2, shadow: 5, pnl: 0, trades: 0 }, { id: 'scalp', live: 2, slots: 3, shadow: 11, pnl: 18.4, trades: 3 }],
+      hosts: { cutover: [], beats: { pc: { at: now - 120000, jobs: ['scout', 'shadow'] }, live: { at: now - 30000, jobs: ['live-desk'] } } },
       tasks: [{ id: 't1', agent: 'scout-scalp', kind: 'idea', subject: 'Fade the CPI spike in TLT', source: 'tony', status: 'queued', created: now - 600000 },
         { id: 't2', agent: 'critic', kind: 'critic', subject: 'Kill-test SOXX lead v3', source: 'self', status: 'running', created: now - 240000 },
         { id: 't3', agent: 'scout-scalp', kind: 'review', subject: 'Fix a repeated mistake: Semis ORB', source: 'self', status: 'done', created: now - 7200000, finished: now - 7000000, result: 'kept version 2' },
