@@ -206,6 +206,36 @@ const ok = (name, cond, extra) => {
       }
       ok(`${label}: every sub-tab fits the screen (${SUBS_ALL.length} checked)`, bad.length === 0, bad.join(' | '));
     }
+
+    console.log('\n6. Stillness, no shift, switch timing (desktop, tablet, phone)');
+    // Rulebook 18: a sub-tab appears at once and dead still (no fade, slide or stagger), the header and the pill bar do
+    // not move by a pixel, and the pill already open does nothing.
+    const ORDER = ['desk', 'board', 'funnel', 'shadow', 'strategies', 'journal', 'brain', 'brief', 'overview'];
+    const fixed = `JSON.stringify(['[data-ncx-subs]', '[data-cortex-tab] > .tbx-head'].map(function(q){ var r=document.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }))`;
+    const running = `document.getAnimations().filter(function(x){ var t=x.effect && x.effect.target; return x.playState === 'running' && t && t.closest && t.closest('[data-cortex-tab]'); }).map(function(x){ var t=x.effect.target; return (x.animationName || x.transitionProperty || 'anim') + '@' + t.tagName.toLowerCase() + '.' + String(t.className).split(' ')[0]; })`;
+    for (const [w, label] of [[1280 + 224, 'desktop'], [820, 'tablet'], [390, 'phone']]) {
+      await size(w, 900); await sleep(700);
+      await sub('overview'); await js(`var s=document.querySelector('[data-cortex-tab]').closest('.tb-scroll-visible') || document.scrollingElement; s.scrollTop = 0; 1`); await sleep(600);
+      const at0 = await js(`return ${fixed};`);
+      const moved = [], anim = [], slow = [];
+      for (const id of ORDER) {
+        const r = JSON.parse(await js(`var t0=performance.now(); document.querySelector('[data-ncx-sub="${id}"]').click(); var ms=performance.now()-t0; return JSON.stringify({ ms: Math.round(ms), now: !!document.querySelector('[data-ncx-subpage="${id}"]'), anim: ${running} });`));
+        const t1 = Date.now();
+        const shown = r.now || await until(`!!document.querySelector('[data-ncx-subpage="${id}"]')`, 3000);
+        const wait = r.now ? 0 : Date.now() - t1;
+        if (!shown || r.ms > 120 || wait > 1200) slow.push(id + ' ' + r.ms + ' ms' + (r.now ? '' : ' + ' + wait + ' ms to draw'));
+        await sleep(80);
+        const later = await js(`return JSON.stringify(${running});`);
+        if (r.anim.length || JSON.parse(later).length) anim.push(id + ': ' + r.anim.concat(JSON.parse(later)).join(','));
+        const at = await js(`return ${fixed};`);
+        if (at !== at0) moved.push(id + ' ' + at);
+      }
+      ok(`${label}: each sub-tab is on screen at once (the click under 120 ms; a view that reads its module within 1.2 s)`, !slow.length, slow.join(' | '));
+      ok(`${label}: dead still, no animation or transition when it appears`, !anim.length, anim.join(' | '));
+      ok(`${label}: the header and the pill bar never move (${at0})`, !moved.length, moved.join(' | '));
+      await js(`document.querySelector('[data-ncx-subpage="overview"]').__mark = 1; document.querySelector('[data-ncx-sub="overview"]').click(); 1`); await sleep(150);
+      ok(`${label}: the pill already open does nothing (the same page, not drawn again)`, await js(`return document.querySelector('[data-ncx-subpage="overview"]').__mark === 1;`));
+    }
     await tab('portfolio');
     ok('no page errors', errs.length === 0, errs.join(' | '));
   } catch (e) { fail++; console.log('  FAIL crashed: ' + (e && e.stack || e) + '\n  page errors: ' + errs.slice(0, 5).join(' | ')); }
