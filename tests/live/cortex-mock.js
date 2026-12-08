@@ -48,12 +48,12 @@ function fakeBot() {
     }
     if (p === '/lifecycle') return { json: life };
     if (p === '/shadow') return { json: shadow };
-    if (p === '/desk') { s.deskReads = (s.deskReads || 0) + 1; return { json: { ok: true, at: now, groups: [{ id: 'research', label: 'Research' }, { id: 'build', label: 'Build and test' }],
-      agents: [{ id: 'scout', name: 'Scout', letter: 'S', group: 'research', role: 'Finds and invents strategies', status: 'waiting', lastRun: now - 3 * 3600000, lastMsg: 'Wrote 4 variants of the SOXX lead scalp.', done: 14, open: 2 },
-        { id: 'critic', name: 'Critic', letter: 'C', group: 'build', role: 'Tries to kill every strategy', status: 'running', lastRun: now - 60000, lastMsg: null, done: 3, open: 1 }],
-      tasks: [{ id: 't1', agent: 'scout', kind: 'idea', subject: 'Fade the CPI spike in TLT', source: 'tony', status: 'queued', created: now - 600000 },
+    if (p === '/desk') { s.deskReads = (s.deskReads || 0) + 1; return { json: { ok: true, at: now, groups: [{ id: 'scouts', label: 'Scouts' }, { id: 'traders', label: 'Traders' }, { id: 'shared', label: 'Shared' }],
+      agents: [{ id: 'scout-scalp', name: 'Scalp Scout', letter: 'S', group: 'scouts', desk: 'scalp', role: 'Hunts scalps, both sides', status: 'waiting', lastRun: now - 3 * 3600000, lastMsg: 'Wrote 4 variants of the SOXX lead scalp.', done: 14, open: 2 },
+        { id: 'critic', name: 'Critic', letter: 'C', group: 'shared', desk: null, role: 'Tries to kill every strategy', status: 'running', lastRun: now - 60000, lastMsg: null, done: 3, open: 1 }],
+      tasks: [{ id: 't1', agent: 'scout-scalp', kind: 'idea', subject: 'Fade the CPI spike in TLT', source: 'tony', status: 'queued', created: now - 600000 },
         { id: 't2', agent: 'critic', kind: 'critic', subject: 'Kill-test SOXX lead v3', source: 'self', status: 'running', created: now - 240000 },
-        { id: 't3', agent: 'scout', kind: 'review', subject: 'Fix a repeated mistake: Semis ORB', source: 'self', status: 'done', created: now - 7200000, finished: now - 7000000, result: 'kept version 2' },
+        { id: 't3', agent: 'scout-scalp', kind: 'review', subject: 'Fix a repeated mistake: Semis ORB', source: 'self', status: 'done', created: now - 7200000, finished: now - 7000000, result: 'kept version 2' },
         { id: 't4', agent: 'critic', kind: 'critic', subject: 'Read 8-K filings', source: 'self', status: 'failed', created: now - 9000000, finished: now - 8900000, result: 'SEC answered 429' }],
       funnel: { day: '2026-11-30', stages: [{ id: 'tested', label: 'Tested', n: 1989, today: 12 }, { id: 'passed', label: 'Passed the Gate', n: 121, today: 2 }, { id: 'shadow', label: 'In shadow', n: 118, today: 2 }, { id: 'paper', label: 'On paper', n: 6, today: 0 }, { id: 'dead', label: 'Dead', n: 1862, today: 10 }] },
       brain: { lesson: { n: 12, last: now - 3600000 }, graveyard: { n: 40, last: now - 7200000 } } }, headers: { etag: '"desk-1"' } }; }
@@ -61,7 +61,7 @@ function fakeBot() {
       const items = k === 'graveyard' ? [{ id: 'g1', kind: 'graveyard', title: 'RSI-2 reversal on QQQ', body: 'Critic: edge gone after costs', count: 1, at: now - 86400000, firstAt: now - 86400000 }, { id: 'g2', kind: 'graveyard', title: 'Gap Fade v2', body: 'Shadow: best case 38% won', count: 2, at: now - 2 * 86400000, firstAt: now - 3 * 86400000 }]
         : [{ id: 'l1', kind: 'lesson', title: 'Semis ORB: stop too tight', body: 'on 14 of 22 trades', count: 1, at: now - 3600000, firstAt: now - 5 * 86400000 }, { id: 'l2', kind: 'lesson', title: 'VWAP: first hour', body: 'on 11 trades', count: 1, at: now - 7200000, firstAt: now - 2 * 86400000 }];
       return { json: { ok: true, items: items.filter((x) => !q || x.title.toLowerCase().includes(q.toLowerCase())) } }; }
-    if (p === '/desk/idea') { s.ideas = (s.ideas || []).concat(JSON.parse(req.postData || '{}')); return { json: { ok: true, id: 9 } }; }
+    if (p === '/desk/idea') { s.ideas = (s.ideas || []).concat(JSON.parse(req.postData || '{}')); const b = JSON.parse(req.postData || '{}'); return { json: { ok: true, id: 9, role: b.role || 'day' } }; }
     if (p === '/lab/runs') return { json: { ok: true, runs: [{ id: 'run-1', session: 'premarket', model: 'claude_code/opus', started: now - 7200000, outcome: 'ok', trials: 3, summary: 'Semis lead; one breakout proposed.', results: [{ id: 'semis-orb', name: 'Semis ORB', pass: true, version: 1, published: true, edits: [{ field: 'exit.stop', why: 'added a 1.5 ATR stop' }] }, { id: 'gap-fade', name: 'Gap fade', pass: false, reasons: ['under the 30 trades the gate needs'], edits: [] }] }] } };
     if (p.startsWith('/brief/')) return { json: { ok: true, brief: null } };
     // D9 Overview: the equity line walks back from today's equity by each session's P&L (5084.20 now, 84.20 today, no brief yet).
