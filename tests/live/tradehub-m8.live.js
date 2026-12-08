@@ -1,5 +1,5 @@
 // TradeHub Batch 6 M8 (A1-Priv docs/TradeHub/mobile-overhaul.md): Control, News, Analysis and the popups on each device.
-//   phone (390):    Control's sub-tabs are 40 px and scroll sideways; a watchlist tile's small x answers a finger 10 px
+//   phone (390):    Control's sub-tabs and list buttons are 40 px, the sub-tabs scroll sideways; Analysis' chips 40 px; a watchlist tile's small x answers a finger 10 px
 //                   around it; News' icon refresh is a square; every head button is finger-sized and nothing scrolls
 //                   sideways on Control, News or Analysis; a tab's Settings fills the screen; Add card rises from the bottom
 //   tablet (820):   Settings and Add card open centred, wholly on screen, over the dimmed backdrop
@@ -56,6 +56,8 @@ const ok = (name, cond, extra) => {
     return JSON.stringify({ size: Math.round(r.width), left: at(-14, 0), below: at(0, 14), right: at(12, 0) });`));
   ok('...a tile\'s small x answers a finger 10 px around it', x.left && x.below, JSON.stringify(x));
   ok('...nothing scrolls sideways', (await sideways()) <= 0);
+  const wl = JSON.parse(await js(`${VIS} return JSON.stringify([...document.querySelectorAll('.wlm .tbx-ib')].filter(vis).map(function(b){ var r=b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));`));
+  ok('...the list manager's buttons are 40 px, its refresh a square', wl.length >= 4 && wl.every((d) => d[1] >= 40 && d[0] >= 40), JSON.stringify(wl));
   await tab('news'); await until(`!!document.querySelector('[aria-label="Refresh the news"]')`, 10000); await sleep(500);
   const nr = JSON.parse(await js(RECT('[aria-label="Refresh the news"]')));
   ok('News: the icon refresh is a square, at least 40 px', Math.abs(nr.w - nr.h) <= 2 && nr.h >= 40, JSON.stringify(nr));
@@ -64,6 +66,8 @@ const ok = (name, cond, extra) => {
   await tab('analysis'); await sleep(1500);
   const ab = await headButtons();
   ok('Analysis: every head button finger-sized, no sideways scroll', ab.length >= 2 && ab.every((h) => h >= 44) && (await sideways()) <= 0, JSON.stringify(ab));
+  const chips = JSON.parse(await js(`${VIS} return JSON.stringify([...document.querySelectorAll('.ana-chip')].filter(vis).map(function(b){ return Math.round(b.getBoundingClientRect().height); }));`));
+  ok('...its prompt chips are 40 px', chips.length >= 1 && chips.every((h) => h >= 40), JSON.stringify(chips));
   await js(`${VIS} [...document.querySelectorAll('button')].find(function(b){ return vis(b) && /Debrief/.test(b.textContent) && b.closest('.tbx-actions'); }).click(); return 1;`);
   await until(`!!document.querySelector('.tb-modal-inner .nhs-head')`, 8000); await sleep(600);
   const db = JSON.parse(await js(`${VIS} var m=document.querySelector('.tb-modal-inner'), r=m.getBoundingClientRect(); var small=[...m.querySelectorAll('button')].filter(vis).filter(function(b){ return b.getBoundingClientRect().height < 32; }).map(function(b){ return (b.textContent||b.getAttribute('aria-label')||'').trim().slice(0,16) + ':' + Math.round(b.getBoundingClientRect().height); });
