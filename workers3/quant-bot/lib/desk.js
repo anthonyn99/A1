@@ -75,6 +75,7 @@ export function checkBatch(b) {
     if (!TASK_STATUS.includes(t.status)) return `task ${t.id}: the status is ${TASK_STATUS.join(', ')}`;
     if (!text(t.subject, 200)) return `task ${t.id}: a subject is needed`;
     if (t.source != null && !SOURCES.includes(t.source)) return `task ${t.id}: the source is ${SOURCES.join(', ')}`;
+    if (t.role != null && !ROLES.includes(t.role)) return `task ${t.id}: the desk is ${ROLES.join(', ')}`;
   }
   for (const x of b.brain || []) {
     if (!x || !BRAIN_KINDS.includes(x.kind)) return `a brain entry's kind is ${BRAIN_KINDS.join(', ')}`;
@@ -96,11 +97,11 @@ export function agentStmt(db, a, now, gapMs = 0) {
 /** A board task: running → done updates the one row (created kept, finished stamped once). */
 export function taskStmt(db, t, now) {
   const fin = t.status === 'done' || t.status === 'failed' ? now : null;
-  return db.prepare('INSERT INTO desk_tasks (id, agent, kind, subject, source, status, created, finished, result, link) VALUES (?,?,?,?,?,?,?,?,?,?) ' +
+  return db.prepare('INSERT INTO desk_tasks (id, agent, kind, subject, source, status, created, finished, result, link, role) VALUES (?,?,?,?,?,?,?,?,?,?,?) ' +
     'ON CONFLICT(id) DO UPDATE SET status = excluded.status, subject = excluded.subject, finished = COALESCE(desk_tasks.finished, excluded.finished), ' +
-    'result = COALESCE(excluded.result, desk_tasks.result), link = COALESCE(excluded.link, desk_tasks.link) ' +
+    'result = COALESCE(excluded.result, desk_tasks.result), link = COALESCE(excluded.link, desk_tasks.link), role = COALESCE(excluded.role, desk_tasks.role) ' +
     'WHERE desk_tasks.status IS NOT excluded.status OR desk_tasks.result IS NOT COALESCE(excluded.result, desk_tasks.result)')
-    .bind(t.id, t.agent, t.kind, text(t.subject, 200), t.source || null, t.status, t.created || now, fin, text(t.result, 600), text(t.link, 300));
+    .bind(t.id, t.agent, t.kind, text(t.subject, 200), t.source || null, t.status, t.created || now, fin, text(t.result, 600), text(t.link, 300), ROLES.includes(t.role) ? t.role : null);
 }
 /** A brain entry: a repeat (the same kind and hash) bumps the count and takes the newest words and numbers. */
 export function brainStmt(db, x, now) {
@@ -167,7 +168,7 @@ export async function getDesk(req, env, now = Date.now()) {
     const db = env.DB, start = nyMidnight(nyClock(now).date);
     const [agents, tasks, counts, brain, fun] = await Promise.all([
       db.prepare('SELECT id, status, last_run, last_msg FROM desk_agents').all(),
-      db.prepare('SELECT id, agent, kind, subject, source, status, created, finished, result, link FROM desk_tasks ORDER BY created DESC LIMIT ?').bind(TASKS_SHOWN).all(),
+      db.prepare('SELECT id, agent, kind, subject, source, status, created, finished, result, link, role FROM desk_tasks ORDER BY created DESC LIMIT ?').bind(TASKS_SHOWN).all(),
       db.prepare("SELECT agent, SUM(CASE WHEN status = 'done' AND finished >= ? THEN 1 ELSE 0 END) AS done, SUM(CASE WHEN status IN ('queued','running') THEN 1 ELSE 0 END) AS open FROM desk_tasks WHERE created >= ? OR status IN ('queued','running') GROUP BY agent").bind(start, start - 7 * 86_400_000).all(),
       db.prepare('SELECT kind, COUNT(*) AS n, MAX(at) AS last FROM brain GROUP BY kind').all(),
       funnel(db, now),
