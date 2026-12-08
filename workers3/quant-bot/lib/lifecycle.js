@@ -162,7 +162,11 @@ export function paperBlock(spec, limits) {
  *  sessions with `scalpSessionTrades`), and `progress` (0 to 1) is how far it is toward paper, for the tab's bar. */
 export function shadowVerdict(st, life, critic = null, spec = null) {
   const flagged = !!(critic && critic.pass === false), style = styleOf(spec), S = life.shadow;
-  const base = { ...S, minTrades: (style === 'scalp' ? S.scalpTrades : style === 'day' ? S.dayTrades : S.minTrades) || S.minTrades, sessTrades: style === 'scalp' ? S.scalpSessionTrades || 60 : 10 };
+  // Batch 7 F1: invest has its own count and session window (core/roles.js; it trades rarely and holds for weeks).
+  const inv = style === 'invest';
+  const base = { ...S, minTrades: (style === 'scalp' ? S.scalpTrades : style === 'day' ? S.dayTrades : inv ? S.investTrades : S.minTrades) || S.minTrades,
+    sessTrades: style === 'scalp' ? S.scalpSessionTrades || 60 : inv ? S.investSessionTrades || 5 : 10,
+    minSessions: inv ? S.investSessions || 30 : S.minSessions, rareSessions: inv ? Infinity : S.rareSessions };
   const k = flagged ? { ...base, minTrades: base.minTrades * CRITIC_OVERRIDE.tradesX, minPF: Math.round((base.minPF + CRITIC_OVERRIDE.pfPlus) * 100) / 100 } : base, pfText = st.pf == null ? 'n/a' : st.pf === Infinity ? 'no losses' : st.pf.toFixed(2);
   const nums = `${st.trades} shadow trades in ${st.days} sessions, PF ${pfText}, ${st.winRate == null ? 'n/a' : pct(st.winRate)} won, ${st.pnl >= 0 ? '+' : '−'}$${Math.abs(st.pnl).toFixed(2)}`;
   const need = `moves to paper at ${k.minTrades} trades` + (flagged ? '' : ` (or ${k.minSessions} sessions and ${k.sessTrades} trades)`) + ` with PF ${k.minPF}, ${k.minWinRate}% won and a profit` + (flagged ? ` (stricter: the Critic flagged it, ${critic.cause || 'see the Critic notes'})` : '');
