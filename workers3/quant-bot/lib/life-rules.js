@@ -23,7 +23,9 @@ export const LIFE_DEFAULTS = Object.freeze({
   // trades (under 5) after `rareSessions` sessions.
   // Batch 5 D8: by style. `minTrades` is a swing strategy's count; a day trade needs `dayTrades`, a scalp `scalpTrades`
   // (or `minSessions` sessions with `scalpSessionTrades`: scalps trade often, so ten sessions must carry real numbers).
-  shadow: Object.freeze({ minTrades: 20, dayTrades: 30, scalpTrades: 100, scalpSessionTrades: 60, minSessions: 10, minPF: 1.15, minWinRate: 30, failPF: 0.9, failMinTrades: 30, failMinSessions: 10, rareSessions: 40 }),
+  // Batch 7 F1: an invest strategy trades rarely and holds for weeks: `investTrades` closed trades, or `investSessions`
+  // sessions with `investSessionTrades`; it is never stopped as "too rare" (it trades rarely by design).
+  shadow: Object.freeze({ minTrades: 20, dayTrades: 30, scalpTrades: 100, scalpSessionTrades: 60, investTrades: 8, investSessions: 30, investSessionTrades: 5, minSessions: 10, minPF: 1.15, minWinRate: 30, failPF: 0.9, failMinTrades: 30, failMinSessions: 10, rareSessions: 40 }),
 });
 // [min, max, whole number?] for each setting Tony may change (N6's Control).
 export const LIFE_RANGES = {
@@ -32,7 +34,7 @@ export const LIFE_RANGES = {
   'keep.minExpectancyR': [-1, 2, false],
   'kill.wilsonUpper': [0, 100, false], 'kill.minTrades': [5, 100, true], 'kill.sleeveDD': [1, 50, false],
   'kill.driftBand': [5, 100, false], 'kill.driftMinSignals': [3, 100, true], 'kill.recentN': [10, 100, true], 'kill.recentMinR': [-2, 1, false],
-  'shadow.minTrades': [5, 200, true], 'shadow.dayTrades': [5, 300, true], 'shadow.scalpTrades': [20, 1000, true], 'shadow.scalpSessionTrades': [10, 500, true], 'shadow.minSessions': [1, 60, true], 'shadow.minPF': [0.5, 5, false], 'shadow.minWinRate': [0, 100, false],
+  'shadow.minTrades': [5, 200, true], 'shadow.dayTrades': [5, 300, true], 'shadow.scalpTrades': [20, 1000, true], 'shadow.scalpSessionTrades': [10, 500, true], 'shadow.investTrades': [3, 100, true], 'shadow.investSessions': [5, 250, true], 'shadow.investSessionTrades': [1, 100, true],'shadow.minSessions': [1, 60, true], 'shadow.minPF': [0.5, 5, false], 'shadow.minWinRate': [0, 100, false],
   'shadow.failPF': [0, 2, false], 'shadow.failMinTrades': [5, 500, true], 'shadow.failMinSessions': [1, 120, true], 'shadow.rareSessions': [5, 250, true],
 };
 /** Settings the shadow stage had: dropped on read and ignored in a patch (an old page may still send them). */
