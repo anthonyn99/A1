@@ -12,12 +12,13 @@ const r2 = (x) => Math.round(x * 100) / 100;
  * @returns {{days: number, upDays: number, trades: number, wins: number, grossWin: number, grossLoss: number, pnl: number, drawdown: number, first: string|null, last: string|null}}
  */
 export function recordSummary(days) {
-  let trades = 0, wins = 0, grossWin = 0, grossLoss = 0, pnl = 0, peak = 0, drawdown = 0, upDays = 0;
+  // pnl is the sum of the closed trades (what the lifecycle judges); up days and drawdown follow each day's own pnl.
+  let trades = 0, wins = 0, grossWin = 0, grossLoss = 0, pnl = 0, curve = 0, peak = 0, drawdown = 0, upDays = 0;
   for (const d of days || []) {
-    for (const t of d.trades || []) { trades++; if (t.pnl > 0) { wins++; grossWin += t.pnl; } else grossLoss -= t.pnl; }
-    pnl += d.pnl;
+    for (const t of d.trades || []) { trades++; pnl += t.pnl; if (t.pnl > 0) { wins++; grossWin += t.pnl; } else grossLoss -= t.pnl; }
+    curve += d.pnl;
     if (d.pnl > 0) upDays++;
-    peak = Math.max(peak, pnl); drawdown = Math.max(drawdown, peak - pnl);
+    peak = Math.max(peak, curve); drawdown = Math.max(drawdown, peak - curve);
   }
   const list = days || [];
   return { days: list.length, upDays, trades, wins, grossWin: r2(grossWin), grossLoss: r2(grossLoss), pnl: r2(pnl), drawdown: r2(drawdown),
