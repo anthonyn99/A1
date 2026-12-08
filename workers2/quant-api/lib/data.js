@@ -12,6 +12,7 @@ import { getSplits, resplit } from './splits.js';
 import { BASE_TF, INTRADAY, mergeBars, toTimeframe, within } from './bars.js';
 import { isTracker, isYield, yieldBars, yieldQuotes } from '../providers/trackers.js';
 import { nyClock } from './time.js';
+import { overnightSession } from './night-watch.js';
 import { isTradingDay, addDays } from './holidays.js';
 
 /* ── quotes ─────────────────────────────────────────────────────────────── */
@@ -55,6 +56,19 @@ export async function getQuotes(L, env, asked, now) {
     } catch (e) {
       if (!(e instanceof ProviderError)) throw e;
       tried.push({ provider: p.name, error: e.message });
+    }
+  }
+  // The overnight session (2026-12-07): no live feed carries it, so the exchanges' overnight prints come from free SIP
+  // minute bars, 15 minutes late, and replace any older price (the 8 PM one from IEX).
+  if (syms.length && overnightSession(now) && alpaca.has(env)) {
+    try {
+      const got = await alpaca.nightQuotes(L, env, syms, now);
+      let n = 0;
+      for (const s of syms) if (got[s] && (!quotes[s] || !(quotes[s].t >= got[s].t))) { quotes[s] = got[s]; n++; }
+      tried.push({ provider: 'alpaca-sip', answered: n });
+    } catch (e) {
+      if (!(e instanceof ProviderError)) throw e;
+      tried.push({ provider: 'alpaca-sip', error: e.message });
     }
   }
   for (const [provider, symbols, fetchQuotes] of [['fred', yields, () => yieldQuotes(L, yields, now)],

@@ -54,6 +54,33 @@ async function page(L, env, sym, tf, from, to, adj, feed) {
   return out;
 }
 
+/** Overnight prices (the 23-hour market, 2026-12-07): IEX, the free live feed, has no overnight session, but free SIP
+ *  carries the exchanges' overnight minute bars 15 minutes late (probed 2026-12-06). One multi-symbol call reads the
+ *  last hour up to the free plan's edge; each symbol's newest bar's close is its price, stamped at that bar's end and
+ *  marked delayed (realtime false, delayMs SIP_LAG), so the page labels it DELAYED, never LIVE. Symbols with no
+ *  overnight print in that hour are left out (their last price stands). */
+export const NIGHT_LOOKBACK_MS = 60 * 60_000;
+export async function nightQuotes(L, env, syms, now) {
+  const list = syms.filter(canQuote), out = {};
+  if (!list.length || !has(env)) return out;
+  const end = now - SIP_LAG, start = end - NIGHT_LOOKBACK_MS;
+  let token = '';
+  for (let i = 0; i < 3; i++) {
+    const u = `${BASE}/v2/stocks/bars?symbols=${encodeURIComponent(list.join(','))}&timeframe=1Min&start=${new Date(start).toISOString()}&end=${new Date(end).toISOString()}`
+      + `&limit=10000&adjustment=raw&feed=sip&sort=asc${token ? '&page_token=' + encodeURIComponent(token) : ''}`;
+    const j = await call(L, 'alpaca', u, { headers: headers(env), timeout: BARS_TIMEOUT });
+    if (!j || (j.bars != null && typeof j.bars !== 'object')) throw noteBad(L, 'alpaca', 'overnight bars in an unknown shape');
+    for (const [s, arr] of Object.entries(j.bars || {})) {
+      const b = Array.isArray(arr) ? arr[arr.length - 1] : null, t = b ? Date.parse(b.t) + 60_000 : NaN;
+      if (!b || !(b.c > 0) || !Number.isFinite(t) || (out[s] && out[s].t >= t)) continue;
+      out[s] = { symbol: s, price: b.c, t, heard: now, provider: 'alpaca-sip', realtime: false, delayMs: SIP_LAG, session: 'overnight' };
+    }
+    token = j.next_page_token;
+    if (!token) break;
+  }
+  return out;
+}
+
 /** Delayed Blue Ocean overnight bars. This feed has its own health and budget. */
 export function overnightBars(L, env, sym, tf, from, to, adj, now) {
   if (!has(env) || !TF[tf] || tf === '1d' || !canQuote(sym)) return null;

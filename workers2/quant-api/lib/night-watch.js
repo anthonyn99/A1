@@ -18,6 +18,13 @@ export function nightWindow(ms) {
   if (c.minutes >= 1200) return isTradingDay(nyClock(ms + 5 * 3600_000).date);   // after 20:00: is tomorrow a trading day?
   return c.minutes < 240 && isTradingDay(c.date);
 }
+/** 21:00-04:00 New York on a night that leads into a trading day: the exchanges' overnight session (from 2026-12-06). */
+export const OVERNIGHT_START = '2026-12-06';
+export function overnightSession(ms) {
+  const c = nyClock(ms);
+  if (c.minutes >= 1260) return c.date >= OVERNIGHT_START && isTradingDay(nyClock(ms + 5 * 3600_000).date);
+  return c.minutes < 240 && c.date > OVERNIGHT_START && isTradingDay(c.date);
+}
 /** How long an order placed at `ms` may work: a day (an overnight DAY order lives to 8 PM next day), past closed days;
  *  a GTC order for up to 90 days (the watch still disarms itself the first night no order is open). */
 export function nightUntil(ms, o = null) {
