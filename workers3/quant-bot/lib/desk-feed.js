@@ -69,7 +69,7 @@ export function runReport(rec, { idea = null } = {}) {
 const statements = (db, b, now) => [...b.agents.map((a) => agentStmt(db, a, now, a.gapMs || 0)), ...b.tasks.map((t) => taskStmt(db, t, now)), ...b.brain.map((x) => brainStmt(db, x, now))];
 
 export async function feedRun(env, rec, now = Date.now()) {
-  const idea = rec.session === 'now' ? await env.DB.prepare("SELECT id, note FROM research_requests WHERE run_id = ? AND kind = 'idea'").bind(rec.id).first().catch(() => null) : null;
+  const idea = rec.session === 'now' ? await env.DB.prepare("SELECT id, note, role FROM research_requests WHERE run_id = ? AND kind = 'idea'").bind(rec.id).first().catch(() => null) : null;
   const b = runReport(rec, { idea });
   await env.DB.batch(statements(env.DB, b, now));
   deskChanged();
@@ -79,14 +79,16 @@ export async function feedRun(env, rec, now = Date.now()) {
 /** The new stage of a stage event: its key is stage-<id>-<version>-<stage>-<at>. */
 export const stageOfKey = (key) => { const p = String(key || '').split('-'); return p.length >= 5 ? p[p.length - 2] : null; };
 
-/** bot_events rows → the Desk batch (pure). `specs`: Map 'id:version' → { spec, name } for the deaths. */
+/** bot_events rows → the Desk batch (pure). `specs`: Map 'id:version' → { spec, name } for every strategy the events name
+ *  (the deaths' graveyard, and Batch 7: the desk whose Trader an order belongs to). */
 export function eventsReport(events, { specs = new Map() } = {}) {
   const out = { agents: [], tasks: [], brain: [] }, last = new Map();
   for (const e of events) {
     const who = e.strategy ? ` (${e.strategy})` : '', size = e.qty != null ? ` ${e.qty}` : '', px = e.price != null ? ` at $${Number(e.price).toFixed(2)}` : '';
+    const sp = e.strategy ? (specs.get(e.strategy + ':' + e.version) || {}).spec : null, desk = sp ? roleOf(sp) : null;
     let t = null;
     if (e.kind === 'entry' || e.kind === 'exit' || e.kind === 'order' || e.kind === 'refused') {
-      t = { agent: 'trader', kind: 'order', status: e.kind === 'refused' ? 'failed' : 'done',
+      t = { agent: traderOf(desk), kind: 'order', status: e.kind === 'refused' ? 'failed' : 'done',
         subject: `${e.kind === 'entry' ? 'Entered' : e.kind === 'exit' ? 'Exited' : e.kind === 'refused' ? 'Refused' : 'Order'} ${e.side || ''}${size} ${e.symbol || ''}${px}${who}`.replace(/\s+/g, ' ').trim() };
     } else if (e.kind === 'guard' || e.kind === 'kill') {
       t = { agent: 'guardian', kind: 'review', status: e.kind === 'kill' ? 'failed' : 'done', subject: e.kind === 'kill' ? 'Kill switch' : `Guard${e.symbol ? ' ' + e.symbol : ''}${who}` };
@@ -108,7 +110,7 @@ export function eventsReport(events, { specs = new Map() } = {}) {
       }
     }
     if (!t) continue;
-    t = { id: 'ev:' + e.id, created: e.ts, result: String(e.why || '').slice(0, 600) || null, ...t };
+    t = { id: 'ev:' + e.id, created: e.ts, result: String(e.why || '').slice(0, 600) || null, role: desk, ...t };
     out.tasks.push(t);
     last.set(t.agent, t);
   }
@@ -123,9 +125,10 @@ export async function feedEvents(env, now = Date.now()) {
   if (from == null) { const m = await db.prepare('SELECT MAX(id) AS m FROM bot_events').first(); from = Math.max(0, Number((m && m.m) || 0) - 50); }   // first run: the last 50
   const { results } = await db.prepare('SELECT id, event_key, ts, day, kind, symbol, side, qty, price, strategy, version, why FROM bot_events WHERE id > ? ORDER BY id LIMIT ?').bind(from, EVENTS_MAX).all();
   if (!results.length) { if (!cur) await db.prepare('INSERT INTO bot_meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at').bind(EVENTS_KEY, String(from), now).run(); return { events: 0 }; }
-  const deaths = results.filter((e) => e.kind === 'stage' && e.strategy);
+  // Every strategy the events name, once each (the deaths' graveyard; Batch 7: which desk's Trader an order belongs to).
+  const named = [...new Map(results.filter((e) => e.strategy).map((e) => [e.strategy + ':' + e.version, e])).values()];
   const specs = new Map();
-  for (const e of deaths.slice(0, 40)) {
+  for (const e of named.slice(0, 40)) {
     const r = await db.prepare('SELECT spec, name FROM strategies WHERE id = ? AND version = ?').bind(e.strategy, e.version).first().catch(() => null);
     if (r) { let spec = null; try { spec = JSON.parse(r.spec); } catch { /* bad row */ } specs.set(e.strategy + ':' + e.version, { spec, name: r.name }); }
   }
