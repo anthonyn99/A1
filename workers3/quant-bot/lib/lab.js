@@ -60,9 +60,13 @@ export async function postRun(env, b) {
 
 export async function getStrategies(env, url) {
   const stage = url.searchParams.get('stage');
-  const q = `SELECT s.* FROM strategies s JOIN (SELECT id, MAX(version) v FROM strategies GROUP BY id) m ON m.id = s.id AND m.v = s.version ${stage ? 'WHERE s.stage = ?' : ''} ORDER BY s.updated DESC LIMIT 200`;
+  // Each strategy's newest version: every one still in play, uncapped (2026-12-08: a hidden page size once dropped shadow
+  // strategies), and the newest 200 stopped ones; ?stage= one stage.
+  const q = `SELECT s.* FROM strategies s JOIN (SELECT id, MAX(version) v FROM strategies GROUP BY id) m ON m.id = s.id AND m.v = s.version ${stage ? 'WHERE s.stage = ?' : ''} ORDER BY s.updated DESC`;
   const { results } = await (stage ? env.DB.prepare(q).bind(stage) : env.DB.prepare(q)).all();
-  return json({ ok: true, strategies: results.map(stratRow) });
+  let stopped = 0;
+  const kept = results.filter((r) => !['killed', 'retired'].includes(r.stage) || ++stopped <= 200);
+  return json({ ok: true, strategies: kept.map(stratRow) });
 }
 
 /** The Gate's second run, on receipt: the stored spec must already be inside the limits and pass the bot check. */

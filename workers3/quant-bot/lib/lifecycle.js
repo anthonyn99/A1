@@ -37,6 +37,7 @@ export { LIFE_DEFAULTS, LIFE_RANGES, lifeSettings, patchLife } from './life-rule
 
 export const LIVE = ['paper', 'active'];
 export const INACTIVE = ['killed', 'retired'];
+const INACTIVE_SHOWN = 200;   // stopped strategies listed on /lifecycle and /strategies, newest first
 /** A Scanner lane (lib/scanner.js): traded from the signal ledger, not by rules; it takes no rule-strategy slot. */
 export const isLane = (spec) => !!spec && spec.source === 'scanner';
 const HOLDS_SLOT = ['paper', 'active', 'paused'];
@@ -593,7 +594,11 @@ export async function getLifecycle({ DB }) {
   const { results } = await DB.prepare(
     "SELECT s.id, s.version, s.name, s.stage, s.spec, s.report, s.updated, " + CRITIC_COLS + ", l.since, l.trial_from, l.shadow_day, l.shadow_fails, l.paper_days, l.trades, l.wins, l.gross_win, l.gross_loss, " +
     "l.sum_r, l.r_trades, l.pnl, l.peak, l.signals, l.matched, l.conviction, l.size_x, l.why FROM strategies s " +
-    "LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version ORDER BY s.updated DESC LIMIT 300").all();
+    "LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
+    // Every strategy still in play, uncapped (2026-12-08: a hidden page size once dropped shadow strategies); of the
+    // stopped ones, the newest INACTIVE_SHOWN.
+    "WHERE s.stage NOT IN ('killed','retired') OR s.rowid IN (SELECT rowid FROM strategies WHERE stage IN ('killed','retired') ORDER BY updated DESC LIMIT " + INACTIVE_SHOWN + ") " +
+    "ORDER BY s.updated DESC").all();
   const wl = await readWatchlist(DB);
   // One row per strategy: its running (or paused) version, else its newest; a waiting newer version is named in `next`.
   const pick = new Map(), newest = new Map();
@@ -606,7 +611,7 @@ export async function getLifecycle({ DB }) {
   const approvals = new Map(((await DB.prepare('SELECT id, sessions FROM strategy_approvals').all()).results || []).map((a) => [a.id, approvedOf(a.sessions)]));
   const onPaper = [...pick.values()].filter((r) => HOLDS_SLOT.includes(r.stage));
   const detail = await paperDetail(DB, onPaper);
-  const strategies = [...pick.values()].slice(0, 300).map((r) => {
+  const strategies = [...pick.values()].map((r) => {
     const nx = newest.get(r.id);
     const spec = followWatchlist(JSON.parse(r.spec), wl && wl.symbols), report = r.report ? JSON.parse(r.report) : null, n = r.trades || 0;
     return { id: r.id, version: r.version, name: r.name, stage: r.stage, style: styleOf(spec), side: spec.side, timeframe: spec.timeframe, symbols: spec.universe?.symbols || [],
