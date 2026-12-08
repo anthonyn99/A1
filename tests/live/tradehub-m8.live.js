@@ -57,7 +57,7 @@ const ok = (name, cond, extra) => {
   ok('...a tile\'s small x answers a finger 10 px around it', x.left && x.below, JSON.stringify(x));
   ok('...nothing scrolls sideways', (await sideways()) <= 0);
   const wl = JSON.parse(await js(`${VIS} return JSON.stringify([...document.querySelectorAll('.wlm .tbx-ib')].filter(vis).map(function(b){ var r=b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));`));
-  ok('...the list manager's buttons are 40 px, its refresh a square', wl.length >= 4 && wl.every((d) => d[1] >= 40 && d[0] >= 40), JSON.stringify(wl));
+  ok('...the list manager buttons are 40 px, its refresh a square', wl.length >= 4 && wl.every((d) => d[1] >= 40 && d[0] >= 40), JSON.stringify(wl));
   await tab('news'); await until(`!!document.querySelector('[aria-label="Refresh the news"]')`, 10000); await sleep(500);
   const nr = JSON.parse(await js(RECT('[aria-label="Refresh the news"]')));
   ok('News: the icon refresh is a square, at least 40 px', Math.abs(nr.w - nr.h) <= 2 && nr.h >= 40, JSON.stringify(nr));
