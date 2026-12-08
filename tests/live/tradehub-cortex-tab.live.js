@@ -148,6 +148,12 @@ const ok = (name, cond, extra) => {
     await journal('paper');
     ok('Neo Cortex ▸ Journal ▸ Paper: TradeHub\'s journal table, read only, the AMD trade', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 1 && /AMD/.test(j.querySelector('tbody').innerText) && !/Manual Trade/.test(j.innerText); })()`, 8000),
       await js(`var j=document.querySelector('[data-ncx-journal]'); return j ? j.innerText.slice(0, 400) : 'none';`));
+    await js(`document.querySelector('[data-ncx-subpage="journal"] [data-ncx-deskpick="scalp"]').click(); 1`);
+    ok('Journal (F10): the Scalp pill hides the Day trade (semis-orb is a Day strategy)', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 0; })()`, 6000));
+    await js(`document.querySelector('[data-ncx-subpage="journal"] [data-ncx-deskpick="day"]').click(); 1`);
+    ok('...the Day pill shows it again', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 1; })()`, 6000));
+    await js(`document.querySelector('[data-ncx-subpage="journal"] [data-ncx-deskpick="all"]').click(); 1`);
+    await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 1; })()`, 6000);
     await js(`document.querySelector('[data-ncx-journal] tbody tr:not(.tbj-day)').click(); 1`);
     ok('...the trade window carries what the bot knew: why in, the target, the stop move, why out, R', await until(`(function(){ var t=[...document.querySelectorAll('textarea')].map(function(x){return x.value;}).join(' ') + ' ' + document.body.innerText; return /Why: Broke the opening range high/.test(t) && /Target 170\\.00/.test(t) && /Stop moved .*Trailed under the 5-minute low/.test(t) && /Exit: Trailing stop hit/.test(t) && /R 2\\.00/.test(t); })()`, 6000));
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`); await sleep(300);
