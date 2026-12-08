@@ -54,6 +54,8 @@ const ok = (name, cond, extra) => {
   await js(`document.activeElement.blur(); return 1;`); await sleep(400);
   const kb2 = JSON.parse(await js(`${VIS} return JSON.stringify({ kb: document.documentElement.hasAttribute('data-kb'), bar: vis(document.querySelector('.tb-bbar')) });`));
   ok('...and when typing ends the bar comes back', !kb2.kb && kb2.bar, JSON.stringify(kb2));
+  const bar = JSON.parse(await js(`var b=document.querySelector('.tb-bbar'), s=getComputedStyle(b); return JSON.stringify({ h: Math.round(b.getBoundingClientRect().height), bg: s.backgroundColor, bt: s.borderTopStyle, bottom: Math.round(b.getBoundingClientRect().bottom), ih: innerHeight });`));
+  ok('...whole: 58 px tall, its own surface and top line, on the bottom edge', bar.h >= 58 && bar.bg !== 'rgba(0, 0, 0, 0)' && bar.bt === 'solid' && bar.bottom === bar.ih, JSON.stringify(bar));
   await trading();
   const pf = await fit(['account']);
   ok('Trading: the Account card shows all it holds, no big empty band under it', pf.account && pf.account.clip <= 2 && pf.account.band < 140, JSON.stringify(pf));
