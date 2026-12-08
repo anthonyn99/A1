@@ -1,5 +1,7 @@
 // Display Mode hides Neo Cortex everywhere it can show (Tony 2026-12-01): its tab in Analysis ▸ Debrief, and in the
 // Alerts popup its filter and every Neo Cortex alert (Clear all then clears only what is shown). Off again, all return.
+// D9b: the bell's own Neo Cortex section (All + one filter per group of types, ?cx=), the bell's number without Neo
+// Cortex in Display Mode, Mark all read touching only what is shown, and Control ▸ Alerts' Neo Cortex pane hidden.
 //
 // Run: CDP_PORT=93xx node tests/live/tradehub-display-cortex.live.js
 'use strict';
@@ -42,7 +44,36 @@ const ok = (name, cond, extra) => {
   await setDisplay(false); await sleep(500);
   const r2 = JSON.parse(await js(`return JSON.stringify({ filters: [...document.querySelectorAll('[data-tal-filter]')].map(function(b){return b.dataset.talFilter;}), text: document.querySelector('[data-tal-list]').innerText });`));
   ok('Display Mode off with the popup open: the filter and the alerts come back', r2.filters.includes('cortex') && /Neo Cortex bought NVDA/.test(r2.text), JSON.stringify(r2));
+  // D9b: the Neo Cortex section of the rail, with Display Mode off.
+  const sec = JSON.parse(await js(`var s=document.querySelector('[data-tal-cx-section]'); return JSON.stringify({ shown: !!s && !s.hidden && s.getBoundingClientRect().height>0, head: s && (s.querySelector('.tac-fhead')||{}).textContent, keys: s ? [...s.querySelectorAll('[data-tal-filter]')].map(function(b){return b.dataset.talFilter;}) : [] });`));
+  ok('D9b: the bell has a Neo Cortex section: All and four groups of its alerts', sec.shown && sec.head === 'Neo Cortex' && sec.keys.join() === 'cortex,cx-trades,cx-stops,cx-strats,cx-ideas', JSON.stringify(sec));
+  await js(`document.querySelector('[data-tal-filter="cx-stops"]').click(); 1`);
+  await until(`(document.querySelector('[data-tal-list] [data-tal-fire]')||{}).textContent && /MU stop raised/.test(document.querySelector('[data-tal-list] .tac-main').innerText) && !/bought NVDA/.test(document.querySelector('[data-tal-list] .tac-main').innerText)`, 5000);
+  const stops = await js(`return document.querySelector('[data-tal-list] .tac-main').innerText;`);
+  ok('...Stops and guards shows only the trailed stop', /MU stop raised/.test(stops) && !/bought NVDA|brief ready|AMD/.test(stops), stops);
+  ok('...asked quant-api for those types (cx=trail,guards)', api.posted.firesAsked.some((q) => /cx=trail%2Cguards|cx=trail,guards/.test(q)), api.posted.firesAsked.slice(-2).join(' '));
+  ok('...the bell\\'s number counts every unread alert with Display Mode off (3)", await js(`return document.querySelector('${bell} [data-tal-count]').textContent;`) === '3');
+  // Display Mode on with the center open: the section goes, the numbers leave Neo Cortex out, the filter falls back to All.
+  await setDisplay(true); await sleep(500);
+  const dm = JSON.parse(await js(`var s=document.querySelector('[data-tal-cx-section]'); return JSON.stringify({ gone: !s || s.hidden || s.getBoundingClientRect().height===0, pressed: (document.querySelector('[data-tal-filter][aria-pressed="true"]')||{}).dataset, badge: document.querySelector('[data-tal-new]').textContent, bell: document.querySelector('${bell} [data-tal-count]').textContent });`));
+  ok('Display Mode: the Neo Cortex section is gone and the filter is back on All', dm.gone && dm.pressed && dm.pressed.talFilter === 'all', JSON.stringify(dm));
+  ok('...the bell and the center say 1 unread (AMD), not 3', dm.bell === '1' && /^1 unread/.test(dm.badge), JSON.stringify(dm));
+  const seen0 = (api.posted.seenBodies || []).length;
+  await js(`document.querySelector('[data-tal-readall]').click(); 1`);
+  await sleep(500);
+  const sb = (api.posted.seenBodies || []).slice(seen0);
+  ok('...Mark all read marks only what is shown (AMD by id, never up to an id)', sb.length === 1 && Array.isArray(sb[0].ids) && sb[0].ids.join() === '2' && sb[0].upTo == null, JSON.stringify(sb));
+  ok('...and the Neo Cortex alerts stay unread', api.state.alertFires.filter((f) => f.kind === 'cortex' && !f.seen).length === 2);
   await js(`document.querySelector('[data-tal-close]').click(); 1`); await sleep(200);
+
+  // Control ▸ Alerts: the Neo Cortex pane hides in Display Mode, and the types count leaves it out.
+  await js(`var A=await import('/A1/TradeHub/ui/alerts.js'); A.routeAlert('alerts'); return 1;`);
+  await until(`!!document.querySelector('[data-tal-group="neo-cortex"]')`, 8000); await sleep(300);
+  const ctl = JSON.parse(await js(`var g=document.querySelector('[data-tal-group="neo-cortex"]'); return JSON.stringify({ h: g.getBoundingClientRect().height, meta: (document.querySelector('.tal-top .ctl-meta')||{}).textContent });`));
+  ok('Control ▸ Alerts in Display Mode: no Neo Cortex pane, the count is of 7 types', ctl.h === 0 && / of 7 types/.test(ctl.meta), JSON.stringify(ctl));
+  await setDisplay(false); await sleep(400);
+  const ctl2 = JSON.parse(await js(`var g=document.querySelector('[data-tal-group="neo-cortex"]'); return JSON.stringify({ h: g.getBoundingClientRect().height, meta: (document.querySelector('.tal-top .ctl-meta')||{}).textContent });`));
+  ok('...Display Mode off: the pane is back and the count is of 8', ctl2.h > 0 && / of 8 types/.test(ctl2.meta), JSON.stringify(ctl2));
 
   // Analysis ▸ Debrief: the Neo Cortex tab goes in Display Mode.
   await js(`window._tbOps.app.go('analysis'); 1`).catch(() => {});
