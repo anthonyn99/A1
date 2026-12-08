@@ -8,7 +8,9 @@ const MIN = 60000, DAY = 1440 * MIN;
 // (95 days of 30m bars is one page; of 5m it would be six and blow the 10 ms CPU), 1w from the daily ones, all with
 // core/timeframes.js aggregate (anchored at 09:30), as the backtest builds them.
 export const KEEP = { '1m': 120, '2m': 120, '5m': 120, '15m': 120, '30m': 120, '1h': 120, '2h': 120, '4h': 120, '1d': 300, '1w': 60 };
-export const BAR_MINUTES = { '1m': 1, '2m': 2, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240 };
+// BAR_MINUTES, isFresh, minuteVolume and withVolume live in core/live-signal.js (Batch 7 F8), shared with the Live Desk.
+import { BAR_MINUTES, minuteVolume } from '../core/live-signal.js';
+export { BAR_MINUTES, isFresh, minuteVolume, withVolume } from '../core/live-signal.js';
 const START = 9 * 60 + 30;
 const CLOSE = 16 * 60, HALF = 13 * 60;
 const halfByYear = new Map(), tradingDays = new Map();
@@ -144,33 +146,6 @@ async function loadBuilt(broker, group, tf, now, session, cache) {
 
 export const objects = (bars) => (bars || []).map(([t, o, h, l, c, v]) => ({ t, o, h, l, c, v }));
 
-export function isFresh(bar, tf, now, session) {
-  if (!bar) return false;
-  const date = nyClock(bar.t).date;
-  if (tf === '1w') return mondayOf(bar.t) < mondayOf(nyMidnight(session.date)) && mondayOf(bar.t) >= mondayOf(nyMidnight(session.date) - 7 * DAY);
-  if (tf === '1d') {
-    let yesterday = nyMidnight(session.date) - MIN;
-    while (!tradingOn(nyClock(yesterday).date)) yesterday -= DAY;
-    return date === nyClock(yesterday).date;
-  }
-  return date === session.date && now - bar.t <= (BAR_MINUTES[tf] + 3) * MIN;
-}
-
-/** Same-minute data for the nineteen previous closed bars that make a 20-session relative-volume ratio. */
-export function minuteVolume(history, before) {
-  const samples = new Map();
-  for (const [t, , , , , volume] of history) {
-    const { date, minutes } = nyClock(t);
-    if (date >= before || !tradingOn(date) || minutes < START || minutes + 5 > closeOn(date)) continue;
-    let values = samples.get(minutes);
-    if (!values) samples.set(minutes, values = []);
-    values.push(volume);
-    if (values.length > 19) values.shift();
-  }
-  return Object.fromEntries([...samples].filter(([, values]) => values.length === 19)
-    .map(([minute, values]) => [minute, values.reduce((sum, value) => sum + value, 0)]));
-}
-
 export async function loadVolume(broker, symbols, date, cache) {
   const group = [...new Set(symbols)].sort();
   if (!group.length) return {};
@@ -189,11 +164,3 @@ export async function loadVolume(broker, symbols, date, cache) {
   return result;
 }
 
-export function withVolume(bars, date, minuteSums) {
-  return bars.map((bar) => {
-    const t = nyClock(bar.t);
-    if (t.date !== date) return bar;
-    const past = minuteSums[t.minutes];
-    return { ...bar, closedRvol: Number.isFinite(past) && past + bar.v > 0 ? bar.v * 20 / (past + bar.v) : null };
-  });
-}
