@@ -165,7 +165,7 @@ globalThis.fetch = async (url, init = {}) => {
     let ts;
     if (tf === '1Day') ts = weekdays([new Date(start).getUTCFullYear(), new Date(start).getUTCMonth(), new Date(start).getUTCDate()], [new Date(end).getUTCFullYear(), new Date(end).getUTCMonth(), new Date(end).getUTCDate()]).map(nyMid).filter((t) => t >= start - DAY && t <= end);
     else { const step = { '1Min': 60000, '5Min': 300000, '1Hour': 3600000 }[tf] || 60000; ts = []; for (let t = Math.ceil(start / step) * step; t <= end; t += step) ts.push(t); }
-    return res({ bars: ts.map((t) => ({ t: new Date(t).toISOString(), o: px(t), h: px(t) + 1, l: px(t) - 1, c: px(t) + 0.5, v: q.get('feed') === 'iex' ? 7 : 1000 })), next_page_token: null });
+    return res({ bars: ts.map((t) => ({ t: new Date(t).toISOString(), o: px(t), h: px(t) + 1, l: px(t) - 1, c: px(t) + 0.5, v: q.get('feed') === 'iex' ? 7 : q.get('feed') === 'boats' ? 5 : 1000 })), next_page_token: null });
   }
   if (p === 'public' && u.includes('access-tokens')) return res({ accessToken: 'tok' });
   if (p === 'public' && u.includes('/trading/account')) return res({ accounts: [{ accountId: 'acct1' }] });
@@ -438,6 +438,10 @@ globalThis.fetch = async (url, init = {}) => {
   ok('Night keeps the 00:00 and 20:00 buckets and follows the delay', r.status === 200 && r.body.night === 'delayed'
     && r.body.bars.some((b) => T.nyClock(b.t).minutes === 0) && r.body.bars.some((b) => T.nyClock(b.t).minutes === 1200)
     && boats.length === 1 && Date.parse(new URL(boats[0]).searchParams.get('end')) <= NOW - 15 * 60_000);
+  W.reset();
+  r = await call(env, `/bars?symbol=NVDA&tf=1h&night=1&from=${NOW - 3 * DAY}&to=${NOW - DAY}`, { key: GOOD });
+  const nightHours = r.body.bars.filter((b) => { const m = T.nyClock(b.t).minutes; return m < 240 || m >= 1260; });
+  ok('overnight: the exchanges\' own SIP bars win over Blue Ocean\'s (one venue) where both have the hour', r.status === 200 && nightHours.length > 0 && nightHours.every((b) => b.v === 1000), JSON.stringify(nightHours.slice(0, 2)));
   W.reset(); env = fullEnv(); W.status['alpaca-boats'] = 403;
   r = await call(env, nightRoute, { key: GOOD });
   ok('An overnight entitlement refusal keeps the main chart bars and says they lack overnight coverage', r.status === 200
