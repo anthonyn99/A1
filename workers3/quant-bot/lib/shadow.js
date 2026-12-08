@@ -10,6 +10,7 @@
 // (PC off) is filled in by the next run.
 //   POST /shadow/days  { id, version, days: [{ day, trades: [...], holding: [...], pnl, equity }], open: [...], asOf, live }
 //   GET  /shadow       every shadow record (shadow stage first, then the twins): summary, open positions, last 90 days
+//   GET  /shadow/trades every shadow trade, a page of whole days at a time (the Neo Cortex journal's Shadow sub-tab)
 import { json } from './lab.js';
 import { feedAgent } from './desk-feed.js';
 import { nyClock, nyMidnight } from '../core/clock.js';
@@ -140,4 +141,34 @@ export async function getShadow({ DB }) {
       summary: summaryOf(days, open), open, recent, days: days.slice(-90).reverse() });
   }
   return json({ ok: true, strategies: out });
+}
+
+/** Batch 5 D9 (A20): every shadow trade for the Neo Cortex journal's Shadow sub-tab, newest day first, none dropped: a page
+ *  is `days` whole days (never half a day, so the next page starts cleanly), the first page also carries every open
+ *  position. Two or three reads a page; the tab asks page after page only while its Journal is open.
+ *  GET /shadow/trades?before=YYYY-MM-DD&days=N → { trades: [...], open: [...] (first page), next: 'YYYY-MM-DD' | null } */
+export async function getShadowTrades({ DB }, url) {
+  const b = url.searchParams.get('before') || '', before = DAY.test(b) ? b : null;
+  const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 30, 1), 120);
+  const { results: dl } = await DB.prepare('SELECT DISTINCT day FROM shadow_days' + (before ? ' WHERE day < ?' : '') + ' ORDER BY day DESC LIMIT ?')
+    .bind(...(before ? [before, days + 1] : [days + 1])).all();
+  const page = dl.slice(0, days).map((r) => r.day), next = dl.length > days ? page[page.length - 1] : null;
+  const trades = [];
+  if (page.length) {
+    const { results } = await DB.prepare('SELECT d.id, d.version, d.day, d.body, s.name FROM shadow_days d LEFT JOIN strategies s ON s.id = d.id AND s.version = d.version WHERE d.day <= ? AND d.day >= ? ORDER BY d.day DESC, d.id')
+      .bind(page[0], page[page.length - 1]).all();
+    for (const r of results) {
+      let body = null; try { body = JSON.parse(r.body); } catch (e) { continue; }
+      for (const t of (body && body.trades) || []) trades.push({ ...t, strategy: r.id, version: r.version, name: r.name || r.id, day: r.day });
+    }
+  }
+  const open = [];
+  if (!before) {
+    const { results } = await DB.prepare('SELECT o.id, o.version, o.at, o.body, s.name FROM shadow_open o LEFT JOIN strategies s ON s.id = o.id AND s.version = o.version').all();
+    for (const r of results) {
+      let list = null; try { list = JSON.parse(r.body); } catch (e) { continue; }
+      for (const p of Array.isArray(list) ? list : []) open.push({ ...p, strategy: r.id, version: r.version, name: r.name || r.id, asOf: r.at });
+    }
+  }
+  return json({ ok: true, trades, open, next });
 }

@@ -28,7 +28,7 @@ import { getLifecycle, getFires, postReplay, postStage, postSessions, getTrades 
 import { getBriefs } from './lib/brief.js';
 import { getKnowledge, postKnowledge, getStudied, postStudied } from './lib/knowledge.js';
 import { getWatchlist } from './lib/watchlist.js';
-import { getShadow, postShadowDays } from './lib/shadow.js';
+import { getShadow, postShadowDays, getShadowTrades } from './lib/shadow.js';
 import { flushOutbox, probeAlerts } from './lib/outbox.js';
 import { getDesk, postBatch, getBrain, postIdea } from './lib/desk.js';
 import { ALPACA_PAPER, ALPACA_DATA } from './lib/alpaca.js';
@@ -189,7 +189,7 @@ const ROUTES = {
   'POST /strategies/sessions': async (req, env) => postSessions(env, await req.json().catch(() => null)),   // D9: Tony's Allow extended hours
   'GET /briefs': (req, env, url) => getBriefs(env, url),
   'GET /watchlist': (req, env) => getWatchlist(env),
-  'GET /shadow': (req, env) => getShadow(env), 'POST /shadow/days': async (req, env) => postShadowDays(env, await req.json().catch(() => null)),
+  'GET /shadow': (req, env) => getShadow(env), 'GET /shadow/trades': (req, env, url) => getShadowTrades(env, url), 'POST /shadow/days': async (req, env) => postShadowDays(env, await req.json().catch(() => null)),
   'GET /knowledge': (req, env) => getKnowledge(env), 'POST /knowledge': async (req, env) => postKnowledge(env, await req.json().catch(() => null)),
   'GET /content/studied': (req, env) => getStudied(env), 'POST /content/studied': async (req, env) => postStudied(env, await req.json().catch(() => null)),
   'GET /alerts/probe': (req, env) => probeAlerts(env),

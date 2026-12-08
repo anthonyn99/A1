@@ -615,28 +615,43 @@ export async function getLifecycle({ DB }) {
   return json({ ok: true, strategies, setups, review: last ? { day: last.day, at: last.at, ...JSON.parse(last.body) } : null });
 }
 
-/** Closed paper trades of every strategy (N7 Scorecard): symbol, side, open and close time, P&L and R. */
+/** Closed paper trades of every strategy (N7 Scorecard): symbol, side, open and close time, P&L and R. With journal=1 (the
+ *  Neo Cortex journal's Paper sub-tab, D9 A20: every stored field) also the open ones, each fill, the target, the stop now,
+ *  why it entered, the thesis, why it left and every stop move (one more read: the exit and stop-move events). */
 export async function getTrades({ DB }, url) {
   const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 30, 1), 365), since = Date.now() - days * 86_400_000;
   const journal = url.searchParams.get('journal') === '1';
   const { results } = await DB.prepare(
-    "SELECT o.client_id, o.strategy, o.version, o.symbol, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.opened, o.status, f.id AS fill_id, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    "SELECT o.client_id, o.strategy, o.version, o.symbol, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.stop AS stop_now, o.target, o.why, o.thesis, o.opened, o.status, f.id AS fill_id, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
     (journal ? "WHERE (o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills GROUP BY client_id HAVING MAX(ts) >= ?)) OR o.status IN ('working','held','closing') " :
       "WHERE o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills GROUP BY client_id HAVING MAX(ts) >= ? ORDER BY MAX(ts) DESC LIMIT 1000) ") +
     "ORDER BY f.ts, f.id").bind(journal ? 0 : since).all();
   const by = new Map();
   for (const r of results) {
-    const t = by.get(r.client_id) || { id: r.client_id, strategy: r.strategy, version: r.version, symbol: r.symbol, side: r.side, entry: r.entry_price, stop: r.stop, opened: r.opened, qty: 0, cash: 0, closed: 0, status: r.status, fills: [] };
+    const t = by.get(r.client_id) || { id: r.client_id, strategy: r.strategy, version: r.version, symbol: r.symbol, side: r.side, entry: r.entry_price, stop: r.stop, stopNow: r.stop_now, target: r.target, why: r.why, thesis: r.thesis, opened: r.opened, qty: 0, cash: 0, closed: 0, status: r.status, fills: [] };
     if ((r.side === 'long') === (r.fside === 'buy')) t.qty += r.qty;
     t.cash += (r.fside === 'sell' ? 1 : -1) * r.qty * r.price;
     t.closed = Math.max(t.closed, r.ts);
     if (journal) t.fills.push({ id: r.fill_id, side: r.fside, at: r.ts, qty: r.qty, price: r.price });
     by.set(r.client_id, t);
   }
-  const trades = [...by.values()].filter((t) => t.qty > 0).map((t) => {
-    const risk = Math.abs(t.entry - t.stop) * t.qty;
+  const list = [...by.values()].filter((t) => t.qty > 0);
+  // The journal's exit reasons and stop moves: one read of those events since the oldest trade, matched by strategy,
+  // ticker and time (a move between the opening and ten minutes after the last fill belongs to the trade).
+  const moves = new Map();
+  if (journal && list.length) {
+    const from = Math.min(...list.map((t) => t.opened || t.closed || Date.now()));
+    const { results: ev } = await DB.prepare("SELECT ts, kind, symbol, strategy, version, why FROM bot_events WHERE kind IN ('exit','stop-move') AND strategy IS NOT NULL AND ts >= ? ORDER BY ts").bind(from).all();
+    for (const t of list) {
+      const end = t.status === 'closed' ? t.closed + 600_000 : Infinity;
+      moves.set(t.id, ev.filter((e) => e.strategy === t.strategy && e.symbol === t.symbol && e.ts >= (t.opened || 0) && e.ts <= end));
+    }
+  }
+  const trades = list.map((t) => {
+    const risk = Math.abs(t.entry - t.stop) * t.qty, ev = moves.get(t.id) || [], exit = ev.filter((e) => e.kind === 'exit').pop();
     return { id: t.id, strategy: t.strategy, version: t.version, symbol: t.symbol, side: t.side, opened: t.opened, closed: t.closed, pnl: Math.round(t.cash * 100) / 100, r: risk > 0 ? t.cash / risk : null,
-      ...(journal ? { status: t.status, stop: t.stop, fills: t.fills } : {}) };
+      ...(journal ? { status: t.status, stop: t.stop, stopNow: t.stopNow, target: t.target, entry: t.entry, why: t.why, thesis: t.thesis, exitWhy: exit ? exit.why : null,
+        stopMoves: ev.filter((e) => e.kind === 'stop-move').map((e) => ({ at: e.ts, why: e.why })), fills: t.fills } : {}) };
   });
   return json({ ok: true, days, trades });
 }
