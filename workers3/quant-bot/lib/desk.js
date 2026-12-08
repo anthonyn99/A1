@@ -136,29 +136,38 @@ export async function postBatch(env, b, now = Date.now()) {
 }
 
 /** The research funnel (the Scanner's paper lanes are not research and are left out): tested (backtests run), passed (stored strategies, i.e. Gate passes), flagged (by the Critic),
- *  shadow, paper, active, dead (killed, retired, graveyard), each with today's change (New York date). */
+ *  shadow, paper, active, dead (killed, retired, graveyard), each with today's change (New York date). Batch 7 F10: each
+ *  stage also carries `by` {day, swing, invest, scalp} (a strategy's desk is roleOf its spec, a run's its `role`; a run
+ *  from before the desks, and a graveyard row, has none), and `died` says who ended the graveyard's ideas, by source. */
 export async function funnel(db, now = Date.now()) {
   const day = nyClock(now).date, start = nyMidnight(day);
   const [tested, stages, dead, flagged] = await Promise.all([
-    db.prepare('SELECT COALESCE(SUM(trials), 0) AS n, COALESCE(SUM(CASE WHEN day = ? THEN trials ELSE 0 END), 0) AS today FROM lab_runs').bind(day).first(),
-    db.prepare('SELECT stage, COUNT(*) AS n, SUM(CASE WHEN updated >= ? THEN 1 ELSE 0 END) AS moved, SUM(CASE WHEN created >= ? THEN 1 ELSE 0 END) AS made FROM strategies WHERE id NOT LIKE \'scanner-%\' GROUP BY stage').bind(start, start).all(),
-    db.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN at >= ? THEN 1 ELSE 0 END) AS today FROM brain WHERE kind = 'graveyard'").bind(start).first(),
-    db.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN updated >= ? THEN 1 ELSE 0 END) AS today FROM strategies WHERE gate LIKE '%\"critic\":{\"pass\":false%'").bind(start).first(),
+    db.prepare('SELECT role, COALESCE(SUM(trials), 0) AS n, COALESCE(SUM(CASE WHEN day = ? THEN trials ELSE 0 END), 0) AS today FROM lab_runs GROUP BY role').bind(day).all(),
+    db.prepare("SELECT stage, json_extract(spec, '$.style') AS style, json_extract(spec, '$.horizon') AS horizon, COUNT(*) AS n, SUM(CASE WHEN updated >= ? THEN 1 ELSE 0 END) AS moved, SUM(CASE WHEN created >= ? THEN 1 ELSE 0 END) AS made, SUM(CASE WHEN gate LIKE '%\"critic\":{\"pass\":false%' THEN 1 ELSE 0 END) AS flagged, SUM(CASE WHEN gate LIKE '%\"critic\":{\"pass\":false%' AND updated >= ? THEN 1 ELSE 0 END) AS flaggedToday FROM strategies WHERE id NOT LIKE 'scanner-%' GROUP BY stage, style, horizon").bind(start, start, start).all(),
+    db.prepare("SELECT source, COUNT(*) AS n, SUM(CASE WHEN at >= ? THEN 1 ELSE 0 END) AS today FROM brain WHERE kind = 'graveyard' GROUP BY source").bind(start).all(),
+    Promise.resolve(null),
   ]);
-  const by = Object.fromEntries((stages.results || []).map((r) => [r.stage, r]));
-  const n = (s, k = 'n') => Number((by[s] || {})[k] || 0);
-  const passed = (stages.results || []).reduce((a, r) => a + Number(r.n || 0), 0), passedToday = (stages.results || []).reduce((a, r) => a + Number(r.made || 0), 0);
+  void flagged;
+  const zero = () => Object.fromEntries(ROLES.map((r) => [r, 0]));
+  const stage = () => ({ n: 0, today: 0, by: zero() });
+  const add = (x, role, n, today) => { x.n += n; x.today += today; if (role && x.by[role] != null) x.by[role] += n; };
+  const t = stage(), passed = stage(), fl = stage(), sh = stage(), pa = stage(), ac = stage(), de = stage();
+  for (const r of tested.results || []) add(t, r.role, Number(r.n || 0), Number(r.today || 0));
+  for (const r of stages.results || []) {
+    const role = roleOf({ style: r.style, horizon: r.horizon }), n = Number(r.n || 0), moved = Number(r.moved || 0);
+    add(passed, role, n, Number(r.made || 0));
+    add(fl, role, Number(r.flagged || 0), Number(r.flaggedToday || 0));
+    const into = r.stage === 'shadow' || r.stage === 'gated' ? sh : r.stage === 'paper' ? pa : r.stage === 'active' ? ac : r.stage === 'killed' || r.stage === 'retired' ? de : null;
+    if (into) add(into, role, n, moved);
+  }
+  const died = (dead.results || []).map((r) => ({ source: r.source || 'other', n: Number(r.n || 0), today: Number(r.today || 0) })).filter((x) => x.n).sort((a, b) => b.n - a.n);
+  for (const d of died) add(de, null, d.n, d.today);
+  const row = (id, label, x) => ({ id, label, ...x });
   return {
     day,
-    stages: [
-      { id: 'tested', label: 'Tested', n: Number(tested.n), today: Number(tested.today) },
-      { id: 'passed', label: 'Passed the Gate', n: passed, today: passedToday },
-      { id: 'flagged', label: 'Flagged by Critic', n: Number(flagged.n || 0), today: Number(flagged.today || 0) },
-      { id: 'shadow', label: 'In shadow', n: n('shadow') + n('gated'), today: n('shadow', 'moved') + n('gated', 'moved') },
-      { id: 'paper', label: 'On paper', n: n('paper'), today: n('paper', 'moved') },
-      { id: 'active', label: 'Active', n: n('active'), today: n('active', 'moved') },
-      { id: 'dead', label: 'Dead', n: n('killed') + n('retired') + Number(dead.n || 0), today: n('killed', 'moved') + n('retired', 'moved') + Number(dead.today || 0) },
-    ],
+    stages: [row('tested', 'Tested', t), row('passed', 'Passed the Gate', passed), row('flagged', 'Flagged by Critic', fl), row('shadow', 'In shadow', sh),
+      row('paper', 'On paper', pa), row('active', 'Active', ac), row('dead', 'Dead', de)],
+    died,
   };
 }
 
