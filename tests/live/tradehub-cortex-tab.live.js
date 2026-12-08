@@ -5,7 +5,7 @@
 // Run: node tests/live/tradehub-cortex-tab.live.js   (own CDP_PORT; about 2 minutes: it waits out two 30 s reads)
 'use strict';
 const { connect, sleep } = require('./cdp.js');
-const { quantApi, driver, PAGE_SETUP, KEY } = require('./quant-mock.js');
+const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
 const { BOT, fakeBot } = require('./cortex-mock.js');
 
 let pass = 0, fail = 0;
