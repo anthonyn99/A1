@@ -1,0 +1,89 @@
+// The Live Desk's decisions (Batch 7 F8; A1-Priv docs/TradeHub/quant-roles.md). The Day and Scalp Traders watch every
+// ticker's live bars on the Oracle VM (A1-Priv tools/strat/live-desk.mjs) and evaluate their strategies on each closed bar
+// with the bot's own code (core/live-signal.js). They DECIDE there; quant-bot still PLACES: an intent comes here and goes
+// through the same serial execution cycle as the cron (lib/paper-cycle.js: one risk book, one order path, one journal).
+//
+//   POST /trader/intent { outcomes: [candidate], exits: [{ id, why }], trails: [{ id, stop, why }] }
+//
+// Nothing the VM sends is trusted beyond the market facts it saw: each candidate must name a Day or Scalp strategy that is
+// on paper now, at its current version, trading that symbol on its own side, with a bar that just closed; the strategy's
+// own fields (caps, window, flatten time, risk) are taken from quant-bot's row, never from the request.
+// While the Live Desk beats (bot_meta host:live under 3 minutes old), the cron stops evaluating Day and Scalp entries
+// (lib/paper-tick.js) and keeps everything else (protection, flatten, exits, the kill switch); when it goes quiet, the
+// cron evaluates them again by itself.
+import { json } from './lab.js';
+import { paperBroker } from './alpaca.js';
+import { marketClock } from './market.js';
+import { liveIntents } from './orders.js';
+import { stagedStrategies } from './shard.js';
+import { todayRegime } from './regime.js';
+import { regimeAllows } from '../core/desk-regime.js';
+import { styleOf } from '../core/scalp.js';
+import { BAR_MINUTES, riskPctOf } from '../core/live-signal.js';
+
+export const LIVE_FRESH_MS = 3 * 60_000;
+export const LIVE_STYLES = ['day', 'scalp'];
+const MAX = 40;
+const bad = (error) => json({ ok: false, error }, 400);
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : null);
+
+/** Is the Live Desk beating (its last beat under 3 minutes old)? An unreadable table counts as not. */
+export async function liveFresh(env, now) {
+  const row = await env.DB.prepare("SELECT at FROM bot_meta WHERE k = 'host:live'").first().catch(() => null);
+  return !!(row && now - Number(row.at) < LIVE_FRESH_MS);
+}
+
+/** One VM candidate → the candidate the cycle acts on, or { refuse }. `rows` = the strategies on paper now. */
+export function trustedCandidate(c, rows, now) {
+  if (!c || typeof c !== 'object') return { refuse: 'not an object' };
+  const row = rows.find((r) => r.id === c.strategy);
+  if (!row) return { refuse: `${c.strategy}: not on paper` };
+  if (row.version !== c.version) return { refuse: `${c.strategy}: version ${c.version} is not the live ${row.version}` };
+  const spec = row.spec, style = styleOf(spec);
+  if (!LIVE_STYLES.includes(style)) return { refuse: `${c.strategy}: a ${style} strategy is the cron's (the Live Desk trades Day and Scalp)` };
+  if (!spec.universe.symbols.includes(c.symbol)) return { refuse: `${c.strategy}: ${c.symbol} is not in its universe` };
+  if (c.side !== spec.side) return { refuse: `${c.strategy}: side ${c.side} is not its ${spec.side}` };
+  const barTime = num(c.barTime), price = num(c.price), stop = num(c.stop), target = c.target == null ? null : num(c.target);
+  const width = BAR_MINUTES[spec.timeframe];
+  if (!width) return { refuse: `${c.strategy}: timeframe ${spec.timeframe} is not intraday` };
+  if (barTime == null || barTime > now || now - barTime > (width + 3) * 60_000) return { refuse: `${c.strategy}: the bar is not the one that just closed` };
+  if (!(price > 0) || !(stop > 0) || (c.target != null && !(target > 0))) return { refuse: `${c.strategy}: prices must be positive numbers` };
+  const long = spec.side !== 'short';
+  if (long ? !(stop < price) : !(stop > price)) return { refuse: `${c.strategy}: the stop is on the wrong side of the price` };
+  if (Math.abs(price - stop) / price > 0.2) return { refuse: `${c.strategy}: a stop over 20% away` };
+  if (target != null && (long ? !(target > price) : !(target < price))) return { refuse: `${c.strategy}: the target is on the wrong side of the price` };
+  const liquidity = c.liquidity && typeof c.liquidity === 'object' ? c.liquidity : null;
+  return { symbol: c.symbol, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style,
+    price, stop, target, why: (text(c.why, 600) || 'Entry conditions met') + ' (Live Desk)', thesis: spec.thesis || null, barTime,
+    window: spec.window, flattenBy: spec.flattenBy, maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction),
+    ...(row.sizeX < 1 ? { sizeX: row.sizeX } : {}), liquidity, live: true };
+}
+
+/** POST /trader/intent. `execute` = the serial cycle (the CortexExecution Durable Object). */
+export async function postIntent(env, b, { now = Date.now(), broker = paperBroker(env), cache = globalThis.caches?.default, execute = (input) => env.EXECUTION.getByName('account').cycle(input) } = {}) {
+  if (!b || typeof b !== 'object') return bad('an intent is an object');
+  const outcomes = Array.isArray(b.outcomes) ? b.outcomes : [], exits = Array.isArray(b.exits) ? b.exits : [], trails = Array.isArray(b.trails) ? b.trails : [];
+  if (outcomes.length + exits.length + trails.length === 0) return bad('nothing to do');
+  if (outcomes.length + exits.length + trails.length > MAX) return bad(`at most ${MAX} items`);
+  const [session, rows, intents] = await Promise.all([marketClock(broker, now, cache), stagedStrategies(env.DB), liveIntents(env.DB)]);
+  if (!session.open) return json({ ok: true, skipped: 'market closed' });
+  const active = rows.filter((r) => ['paper', 'active'].includes(r.stage));
+  const regime = await todayRegime(env, session.date, now, { broker }).catch(() => ({ label: null }));
+  const allowed = active.filter((r) => regimeAllows(r.spec, regime.label));
+  const refused = [], good = [];
+  for (const c of outcomes) {
+    const t = trustedCandidate(c, allowed, now);
+    if (t.refuse) refused.push(active.some((r) => r.id === c?.strategy) && !allowed.some((r) => r.id === c?.strategy) ? `${c.strategy}: today's regime leaves it out` : t.refuse);
+    else good.push(t);
+  }
+  // Exits and trails only for Day and Scalp positions the bot holds.
+  const held = new Map(intents.filter((r) => ['held', 'closing'].includes(r.status) && LIVE_STYLES.includes(r.style)).map((r) => [r.client_id, r]));
+  const goodExits = exits.filter((x) => x && held.has(x.id)).map((x) => ({ id: x.id, exit: true, why: (text(x.why, 300) || 'Exit rule fired') + ' (Live Desk)' }));
+  const goodTrails = trails.filter((x) => x && held.has(x.id) && num(x.stop) > 0).map((x) => ({ id: x.id, trail: true, stop: x.stop, why: (text(x.why, 300) || 'Trailing stop') + ' (Live Desk)' }));
+  if (exits.length > goodExits.length) refused.push(`${exits.length - goodExits.length} exit(s) for positions the bot does not hold`);
+  if (trails.length > goodTrails.length) refused.push(`${trails.length - goodTrails.length} trail(s) for positions the bot does not hold`);
+  if (!good.length && !goodExits.length && !goodTrails.length) return json({ ok: true, acted: false, refused });
+  const result = await execute({ now, session, rows: active, dataError: null, outcomes: good, exits: goodExits, trails: goodTrails });
+  return json({ ok: true, acted: true, entries: good.length, exits: goodExits.length, trails: goodTrails.length, refused, result: result || null });
+}
