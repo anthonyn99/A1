@@ -6,19 +6,25 @@
 // or cash limit, about $1,000 a position), every 15 minutes in the session and after the close (A1-Priv
 // tools/strat/shadow.mjs: this worker's 10 ms CPU plan cannot), for every strategy in the shadow stage and as an uncapped
 // TWIN of every strategy on test (paper, active, waiting). It writes one row per day (the trades that closed that day) and
-// the open positions marked to the latest 5-minute close. The PC re-sends the whole record each time, so a day it missed
-// (PC off) is filled in by the next run.
-//   POST /shadow/days  { id, version, days: [{ day, trades: [...], holding: [...], pnl, equity }], open: [...], asOf, live }
-//   GET  /shadow       every shadow record (shadow stage first, then the twins): summary, open positions, last 90 days
+// the open positions marked to the latest 5-minute close. Since 2026-12-08 (Tony: "do fixes 1-3 together, and have a
+// healthy cap") the PC sends, in one request a pass, only the records and days that changed since its last send; a
+// record it has no memory of goes whole (a reset), so a day it missed (PC off) is still filled in by the next run.
+//   GET  /shadow/list   what the PC shadows: every twin, and the oldest SHADOW_CAP shadow-stage strategies, with specs
+//   POST /shadow/days   one whole record { id, version, days, open, asOf, live }, or { records: [...] } (checkRecord)
+//   GET  /shadow        every shadow record (shadow stage first, then the twins): summary, open positions, last 90
+//                       sessions; 304 when nothing changed
 //   GET  /shadow/trades every shadow trade, a page of whole days at a time (the Neo Cortex journal's Shadow sub-tab)
 import { json } from './lab.js';
 import { feedAgent } from './desk-feed.js';
+import { readWatchlist } from './watchlist.js';
 import { nyClock, nyMidnight } from '../core/clock.js';
 import { nyseHalfDays } from '../core/holidays.js';
 import { flattenMinute } from '../core/risk-book.js';
+import { followWatchlist } from '../core/strategy.js';
+import { recordSummary, checkSummary } from '../core/shadow-sum.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/, ID = /^[a-z0-9][a-z0-9-]{2,39}$/;
-const MAX_DAYS = 400, MAX_LIST = 400;
+const MAX_DAYS = 400, MAX_LIST = 400, MAX_RECORDS = 100;
 export const SHADOW_STAGES = ['shadow', 'paper', 'active', 'gated'];
 const bad = (message, status = 400) => json({ ok: false, error: message }, status);
 const r2 = (x) => Math.round(x * 100) / 100;

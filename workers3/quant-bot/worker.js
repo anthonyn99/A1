@@ -11,7 +11,8 @@
 // 2026-12-08 (Batch 7 F7): GET /host, POST /host/beat|lease|cutover (PC + Oracle VM)          lib/hosts.js
 //   GET /magi, POST /magi (MAGI's standing answers, mirrored by the PC for the VM)            lib/knowledge.js
 // 2026-12-08 (Batch 7 F8): POST /trader/intent, GET /trader/live (the Live Desk's Day/Scalp rows + decisions) lib/live-intent.js
-// 2026-12-05 evening: GET /shadow, POST /shadow/days (shadow records, uncapped, with open positions) lib/shadow.js
+// 2026-12-05 evening: GET /shadow, POST /shadow/days (shadow records, uncapped, with open positions) lib/shadow.js;
+// 2026-12-08: GET /shadow/list (what the PC shadows, SHADOW_CAP), POST /shadow/days takes a batch of changed records
 //   Scanner lanes (GO / WATCH signals on paper, from quant-api's ledger)                        lib/scanner.js
 //   GET /alerts/probe   a dry alert batch to quant-api (nothing pushed); the outbox runs after each tick  lib/outbox.js
 //
@@ -32,7 +33,7 @@ import { getLifecycle, getFires, postReplay, postStage, postSessions, getTrades 
 import { getBriefs } from './lib/brief.js';
 import { getKnowledge, postKnowledge, getStudied, postStudied, getMagi, postMagi } from './lib/knowledge.js';
 import { getWatchlist } from './lib/watchlist.js';
-import { getShadow, postShadowDays, getShadowTrades } from './lib/shadow.js';
+import { getShadow, getShadowList, postShadowDays, getShadowTrades } from './lib/shadow.js';
 import { flushOutbox, probeAlerts } from './lib/outbox.js';
 import { getDesk, postBatch, getBrain, postIdea, postHandoff } from './lib/desk.js';
 import { getHosts, postBeat, postLease, postCutover } from './lib/hosts.js';
@@ -195,7 +196,7 @@ const ROUTES = {
   'POST /strategies/sessions': async (req, env) => postSessions(env, await req.json().catch(() => null)),   // D9: Tony's Allow extended hours
   'GET /briefs': (req, env, url) => getBriefs(env, url),
   'GET /watchlist': (req, env) => getWatchlist(env),
-  'GET /shadow': (req, env) => getShadow(env), 'GET /shadow/trades': (req, env, url) => getShadowTrades(env, url), 'POST /shadow/days': async (req, env) => postShadowDays(env, await req.json().catch(() => null)),
+  'GET /shadow': (req, env) => getShadow(env, req), 'GET /shadow/list': (req, env) => getShadowList(env), 'GET /shadow/trades': (req, env, url) => getShadowTrades(env, url), 'POST /shadow/days': async (req, env) => postShadowDays(env, await req.json().catch(() => null)),
   'GET /knowledge': (req, env) => getKnowledge(env), 'POST /knowledge': async (req, env) => postKnowledge(env, await req.json().catch(() => null)),
   'GET /content/studied': (req, env) => getStudied(env), 'POST /content/studied': async (req, env) => postStudied(env, await req.json().catch(() => null)),
   'GET /alerts/probe': (req, env) => probeAlerts(env),
