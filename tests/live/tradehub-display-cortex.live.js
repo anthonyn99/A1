@@ -52,7 +52,7 @@ const ok = (name, cond, extra) => {
   const stops = await js(`return document.querySelector('[data-tal-list] .tac-main').innerText;`);
   ok('...Stops and guards shows only the trailed stop', /MU stop raised/.test(stops) && !/bought NVDA|brief ready|AMD/.test(stops), stops);
   ok('...asked quant-api for those types (cx=trail,guards)', api.posted.firesAsked.some((q) => /cx=trail%2Cguards|cx=trail,guards/.test(q)), api.posted.firesAsked.slice(-2).join(' '));
-  ok('...the bell\\'s number counts every unread alert with Display Mode off (3)", await js(`return document.querySelector('${bell} [data-tal-count]').textContent;`) === '3');
+  ok("...the bell's number counts every unread alert with Display Mode off (3)", await js(`return document.querySelector('${bell} [data-tal-count]').textContent;`) === '3');
   // Display Mode on with the center open: the section goes, the numbers leave Neo Cortex out, the filter falls back to All.
   await setDisplay(true); await sleep(500);
   const dm = JSON.parse(await js(`var s=document.querySelector('[data-tal-cx-section]'); return JSON.stringify({ gone: !s || s.hidden || s.getBoundingClientRect().height===0, pressed: (document.querySelector('[data-tal-filter][aria-pressed="true"]')||{}).dataset, badge: document.querySelector('[data-tal-new]').textContent, bell: document.querySelector('${bell} [data-tal-count]').textContent });`));
