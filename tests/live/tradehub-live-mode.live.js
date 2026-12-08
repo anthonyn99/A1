@@ -28,7 +28,7 @@ const ok = (name, cond, extra) => {
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const d = driver(c), { until, size, boot, tab, shot } = d;
   // The page's own copy of TradeHub's modules (wherever the page loaded them from), for checks from code.
-  const js = (e) => d.js(`var UI=(performance.getEntriesByType('resource').map(function(x){return x.name;}).find(function(n){return /\/TradeHub\/ui\/live-mode\.js/.test(n);})||'').replace(/live-mode\.js.*$/,''); ` + e);
+  const js = (e) => d.js(`var UI=(performance.getEntriesByType('resource').map(function(x){return x.name;}).find(function(n){return n.indexOf('/TradeHub/ui/live-mode.js')>=0;})||'').split('live-mode.js')[0]; ` + e);
   const T = '[data-trading-tab]', N = '[data-cortex-tab]';
   const cardBg = (sel) => js(`var e=document.querySelector('${sel}'); return e ? getComputedStyle(e).backgroundColor : null;`);
   // Frames drawn by the page while the ink runs (requestAnimationFrame keeps running under a view transition).
