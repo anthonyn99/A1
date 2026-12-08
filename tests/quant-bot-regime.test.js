@@ -72,7 +72,7 @@ for (let i = 260; i >= 1; i--) { px *= 1.001 + (i % 2 ? 0.002 : -0.002); spy.pus
   const D = await import(pathToFileURL(path.join(WDIR, 'core', 'desk-regime.js')).href);
   ok('regimeAllows in the bot is the core rule', D.regimeAllows({ regimes: ['chop'] }, 'trend-up') === false && D.regimeAllows({}, 'trend-up'));
   const src = fs.readFileSync(path.join(WDIR, 'lib', 'paper-tick.js'), 'utf8');
-  ok('paper-tick inspects entries only for strategies today\'s regime allows', /entryRows = active\.filter\(\(row\) => regimeAllows\(row\.spec, regime\.label\)\)/.test(src)
+  ok('paper-tick inspects entries only for strategies today\'s regime allows', /entryRows = active\.filter\(\(row\) => regimeAllows\(row\.spec, regime\.label\)( && [^\n]*)?\);/.test(src)
     && /inspect\(group, entryRows, now, session, held\)/.test(src) && typeof T.runPaper === 'function');
   ok('held positions still reach the shards for exits (held is passed whole)', /shardsFor\(active, held\)/.test(src));
 
