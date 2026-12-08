@@ -1,5 +1,5 @@
 // TradeHub Batch 6 M6 (A1-Priv docs/TradeHub/mobile-overhaul.md): Neo Quant, Trading and Alerts on each device.
-//   phone (390):    Neo Quant's composer buttons on one row; typing (the keyboard up, device.js data-kb) puts the bottom
+//   phone (390):    Neo Quant's composer buttons on one row; typing (the keyboard up: focus + a shorter window, device.js data-kb) puts the bottom
 //                   bar and the launchers aside and the question box stays on screen, and they come back after; Trading's
 //                   Account shows all it holds without an empty band; New order opens as a bottom sheet; the bell opens
 //                   the alerts full screen with finger-sized buttons
@@ -49,8 +49,12 @@ const ok = (name, cond, extra) => {
     return JSON.stringify({ n: kids.length, rows: new Set(kids.map(function(e){ var r=e.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 8); })).size, right: Math.round(Math.max.apply(null, kids.map(function(e){ return e.getBoundingClientRect().right; }))), aw: Math.round(a.getBoundingClientRect().right) });`));
   ok('Neo Quant: the composer\'s buttons on ONE row (Send no longer on a row of its own)', acts.rows === 1 && acts.n >= 4 && acts.right <= acts.aw + 1, JSON.stringify(acts));
   await js(`${VIS} var i=[...document.querySelectorAll('.nq-input')].find(vis); i.focus(); return 1;`); await sleep(400);
+  await set(390, 500, true); await sleep(500);   // the keyboard comes up: the window shrinks (resizes-content)
   const kb = JSON.parse(await js(`${VIS} var i=[...document.querySelectorAll('.nq-input')].find(vis), r=i.getBoundingClientRect(); return JSON.stringify({ kb: document.documentElement.hasAttribute('data-kb'), bar: vis(document.querySelector('.tb-bbar')), launch: [...document.querySelectorAll('.nq-launch')].some(vis), bottom: Math.round(r.bottom), ih: innerHeight });`));
   ok('typing: data-kb on <html>, the bottom bar and the launchers step aside, the question box stays on screen', kb.kb && !kb.bar && !kb.launch && kb.bottom <= kb.ih, JSON.stringify(kb));
+  await set(390, 844, true); await sleep(500);   // Android's back / iOS's Done: the keyboard goes, the field keeps the focus
+  const kbBack = JSON.parse(await js(`${VIS} return JSON.stringify({ kb: document.documentElement.hasAttribute('data-kb'), bar: vis(document.querySelector('.tb-bbar')), focused: document.activeElement && document.activeElement.classList.contains('nq-input') });`));
+  ok('...the keyboard closed with the box still focused: the bar comes back (M9 review)', !kbBack.kb && kbBack.bar && kbBack.focused, JSON.stringify(kbBack));
   await js(`document.activeElement.blur(); return 1;`); await sleep(400);
   const kb2 = JSON.parse(await js(`${VIS} return JSON.stringify({ kb: document.documentElement.hasAttribute('data-kb'), bar: vis(document.querySelector('.tb-bbar')) });`));
   ok('...and when typing ends the bar comes back', !kb2.kb && kb2.bar, JSON.stringify(kb2));
