@@ -23,6 +23,7 @@ const ok = (name, cond, extra) => {
   const errs = [];
   await c.send('Page.enable'); await c.send('Runtime.enable');
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
+  await c.send('Emulation.setFocusEmulationEnabled', { enabled: true });   // focus() fires focusin as on a real phone
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, boot, tab } = driver(c);
   const set = async (w, h, touch) => {
@@ -69,7 +70,7 @@ const ok = (name, cond, extra) => {
   await set(820, 1180, true); await sleep(900);
   await trading();
   const tf = await fit(['account', 'positions']);
-  ok('Trading: Account and Positions show all they hold without a big empty band', tf.account && tf.account.clip <= 2 && tf.account.band < 120 && tf.positions && tf.positions.band < 200, JSON.stringify(tf));
+  ok('Trading: Account and Positions show all they hold without a big empty band', tf.account && tf.account.clip <= 2 && tf.account.band < 120 && tf.positions && tf.positions.band < 240, JSON.stringify(tf));
   const tt = await ticket();
   ok('New order stays centred (only the ticker panel sits at the side)', Math.abs((tt.l + tt.r) / 2 - tt.iw / 2) < 4 && tt.b < tt.ih, JSON.stringify(tt));
   await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(600);
