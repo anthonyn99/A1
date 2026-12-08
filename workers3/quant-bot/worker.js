@@ -32,6 +32,7 @@ import { getWatchlist } from './lib/watchlist.js';
 import { getShadow, postShadowDays, getShadowTrades } from './lib/shadow.js';
 import { flushOutbox, probeAlerts } from './lib/outbox.js';
 import { getDesk, postBatch, getBrain, postIdea, postHandoff } from './lib/desk.js';
+import { getHosts, postBeat, postLease, postCutover } from './lib/hosts.js';
 import { ALPACA_PAPER, ALPACA_DATA } from './lib/alpaca.js';
 import { buildContexts } from './core/simulate.js';
 import { decide } from './core/pilot.js';
@@ -198,6 +199,8 @@ const ROUTES = {
   'GET /desk': (req, env) => getDesk(req, env), 'POST /desk/batch': async (req, env) => postBatch(env, await req.json().catch(() => null)),
   'GET /brain': (req, env, url) => getBrain(env, url), 'POST /desk/idea': async (req, env) => postIdea(env, await req.json().catch(() => null)),
   'POST /desk/handoff': async (req, env) => postHandoff(env, await req.json().catch(() => null)),
+  'GET /host': (req, env) => getHosts(env), 'POST /host/beat': async (req, env) => postBeat(env, await req.json().catch(() => null)),   // F7: PC + VM
+  'POST /host/lease': async (req, env) => postLease(env, await req.json().catch(() => null)), 'POST /host/cutover': async (req, env) => postCutover(env, await req.json().catch(() => null)),
 };
 
 // N6: TradeHub's page calls quant-bot directly (Control ▸ Neo Cortex, N7's tab); the same origins as quant-api.
