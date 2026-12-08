@@ -309,11 +309,11 @@ export const SLOT_MIN = { premarket: 510, open30: 600, h1030: 630, h1100: 660, h
   h1300: 780, h1330: 810, h1400: 840, h1430: 870, h1500: 900, h1530: 930, close: 970, nightly: 1230 };
 export const SLOT_NAMES = Object.keys(SLOT_MIN);
 /** The session's half-hour builds: worth having only on their own day, so a past day's are deleted (putSnapshot). */
-export const INTRADAY = SLOT_NAMES.filter((s) => SLOT_MIN[s] >= 600 && SLOT_MIN[s] < 960);
+export const INTRADAY_SLOTS = SLOT_NAMES.filter((s) => SLOT_MIN[s] >= 600 && SLOT_MIN[s] < 960);
 /** A slot's name for people: 'pre-market', '10:30 AM ET', 'close', 'nightly'. */
 export function slotText(slot) {
   if (slot === 'premarket') return 'pre-market';
-  if (!INTRADAY.includes(slot)) return slot;
+  if (!INTRADAY_SLOTS.includes(slot)) return slot;
   const m = SLOT_MIN[slot], h = Math.floor(m / 60);
   return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'} ET`;
 }
@@ -373,7 +373,7 @@ async function putSnapshot(env, req, ctx) {
   // The day's first build (premarket, or the close when the runner missed it) deletes the past days' half-hour builds:
   // the premarket, close and nightly stay as the record. One statement a day, over a table of a few hundred rows.
   if (s.slot === 'premarket' || s.slot === 'close') {
-    await env.DB.prepare(`DELETE FROM snapshots WHERE day < ? AND slot IN (${INTRADAY.map(() => '?').join(',')})`).bind(s.day, ...INTRADAY).run()
+    await env.DB.prepare(`DELETE FROM snapshots WHERE day < ? AND slot IN (${INTRADAY_SLOTS.map(() => '?').join(',')})`).bind(s.day, ...INTRADAY_SLOTS).run()
       .catch((e) => console.warn('snapshot cleanup:', e.message || e));
   }
   let was = null;
