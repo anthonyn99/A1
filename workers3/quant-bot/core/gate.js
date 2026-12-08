@@ -158,5 +158,11 @@ export function passGate(rep, G = GATE) {
     why.push(`made money in only ${rep.foldPositive} of ${rep.foldCounted} time periods (an edge from one stretch)`);
   // D6: a scalp (core/scalp.js scalpGate) must make money in both halves of its trades.
   if (G.bothHalves && !(Array.isArray(rep.halves) && rep.halves.every((x) => x > 0))) why.push('a scalp must make money in both halves of its trades' + (Array.isArray(rep.halves) ? ` (average ${f2(rep.halves[0])} then ${f2(rep.halves[1])} a trade)` : ''));
+  // Batch 7 F1: an invest strategy (core/roles.js investGate) must beat SPY held over the same days, overall and lately.
+  if (G.beatBench) {
+    const x = rep.excess, p = (v) => (v * 100).toFixed(2) + '%';
+    if (!x) why.push('an invest strategy must be compared with SPY over the same days (no trade could be priced against it)');
+    else if (!(x.mean > 0) || (x.oos != null && !(x.oos > 0))) why.push(`did not beat SPY held over the same days (${p(x.mean)} a trade${x.oos != null ? `, ${p(x.oos)} in the newest 30%` : ''})`);
+  }
   return { pass: !why.length, reasons: why };
 }
