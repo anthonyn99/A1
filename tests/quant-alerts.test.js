@@ -526,6 +526,9 @@ globalThis.fetch = async (url, opts = {}) => {
     ok('...and the standing rule is never written to the rules table', e.DB.sql.prepare("SELECT COUNT(*) AS n FROM alerts").get().n === 0);
     const r1 = await A.raise(e, 'regime', [{ from: 'Constructive', to: 'Risk-off', day: '2026-11-16', slot: 'midday' }], MON_10);
     ok('...a regime change too', r1.length === 1 && r1[0].rule === 'std:regime');
+    // 2026-12-08: a build every half hour; a label flipping back to Risk-off later that day rings once, not per flip.
+    const r2 = await A.raise(e, 'regime', [{ from: 'Constructive', to: 'Risk-off', day: '2026-11-16', slot: 'h1400', when: '2:00 PM ET' }], MON_10 + 3600_000);
+    ok('...the same change again that day: nothing', r2.length === 0, JSON.stringify(r2));
     const now = Date.now();
     await call(e, 'PUT', '/alerts/catalysts', { items: [{ id: 'cpi-b10', t: now + 10 * 60000, title: 'CPI', symbols: ['NVDA'], impact: 'high' }] });
     const c = await A.check(e, now, { force: true });
