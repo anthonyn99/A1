@@ -101,6 +101,12 @@ const KEY = 'orca_sk_test_tony_key_live_1';
     /entryRows = active\.filter\(\(row\) => regimeAllows\(row\.spec, regime\.label\) && !\(live && LIVE_STYLES\.includes\(styleOf\(row\.spec\)\)\)\)/.test(tick)
     && /inspect\(group, entryRows, now, session, held\)/.test(tick));
 
+  console.log('What the Live Desk reads');
+  db.sql.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, report, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .run('gated-c', 1, 'h-c', 'gated-c', 'gated', JSON.stringify(spec('gated-c')), '{"pass":true}', '[]', '{}', 1, 1);
+  const lv = await (await L.getLive(env, { now: NOW, broker: broker() })).json();
+  ok('GET /trader/live: the paper Day/Scalp rows the cron trades, nothing gated', lv.ok && lv.strategies.length === 1 && lv.strategies[0].id === 'day-a' && lv.strategies[0].version === 2 && lv.date === DAY, JSON.stringify(lv).slice(0, 200));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((err) => { console.error(err); process.exit(1); });
