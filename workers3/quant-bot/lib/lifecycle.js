@@ -634,7 +634,7 @@ export async function getLifecycle({ DB }) {
   }
   const setups = [...by.values()].map((a) => ({ setup: a.setup, strategies: a.strategies, trades: a.trades, conviction: Math.round(a.weighted / a.weight * 1000) / 1000 }));
   const last = await DB.prepare('SELECT day, at, body FROM bot_reviews ORDER BY day DESC LIMIT 1').first();
-  return json({ ok: true, strategies, setups, review: last ? { day: last.day, at: last.at, ...JSON.parse(last.body) } : null });
+  return json({ ok: true, strategies, setups, slots: life.slots, review: last ? { day: last.day, at: last.at, ...JSON.parse(last.body) } : null });   // slots: each desk's Trader (F10 Strategies)
 }
 
 /** Closed paper trades of every strategy (N7 Scorecard): symbol, side, open and close time, P&L and R. With journal=1 (the
