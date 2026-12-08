@@ -125,6 +125,10 @@ function fakeDb() {
 
 /* ── the outside world, played here ─────────────────────────────────────── */
 const DAY = 86400000;
+// The clock runs from a fixed weekday midday (Wednesday 2026-12-02, 12:00 New York), so the session-dependent paths
+// (the overnight quotes since 2026-12-07) never change with the hour the suite happens to run at.
+const REAL_NOW = Date.now, CLOCK0 = REAL_NOW(), FIXED0 = Date.UTC(2026, 11, 2, 17, 0, 0);
+Date.now = () => FIXED0 + (REAL_NOW() - CLOCK0);
 const NOW = Date.now();
 // Daily bars every weekday between two dates, priced from the date so two sources agree.
 function weekdays(from, to) { const out = []; for (let t = Date.UTC(...from); t <= Date.UTC(...to); t += DAY) { const d = new Date(t).getUTCDay(); if (d > 0 && d < 6) out.push(t); } return out; }
