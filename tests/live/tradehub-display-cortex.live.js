@@ -15,9 +15,10 @@ const ok = (name, cond, extra) => {
   const api = quantApi();
   const U = 'https://a1-priv.av1.workers.dev/tradehub.html#alert=';
   api.state.alertFires = [
-    { id: 3, rule_id: 'std:cortex', at: CLOCK - 60000, kind: 'cortex', symbol: 'NVDA', title: 'Neo Cortex bought NVDA', body: 'paper', url: U + 'cortex', pushed: 1, devices: [], seen: false },
+    { id: 4, rule_id: 'std:cortex', at: CLOCK - 30000, kind: 'cortex', symbol: 'MU', title: 'Neo Cortex: MU stop raised to 101.20', body: 'trail', url: U + 'cortex', pushed: 1, devices: [], seen: false, cx: 'trail' },
+    { id: 3, rule_id: 'std:cortex', at: CLOCK - 60000, kind: 'cortex', symbol: 'NVDA', title: 'Neo Cortex bought NVDA', body: 'paper', url: U + 'cortex', pushed: 1, devices: [], seen: false, cx: 'trades' },
     { id: 2, rule_id: 'r2', at: CLOCK - 120000, kind: 'price', symbol: 'AMD', title: 'AMD crossed 150', body: '', url: U + 'chart:AMD', pushed: 1, devices: [], seen: false },
-    { id: 1, rule_id: 'std:cortex', at: CLOCK - 180000, kind: 'cortex', symbol: null, title: 'Neo Cortex brief ready', body: '', url: U + 'cortex', pushed: 1, devices: [], seen: true },
+    { id: 1, rule_id: 'std:cortex', at: CLOCK - 180000, kind: 'cortex', symbol: null, title: 'Neo Cortex brief ready', body: '', url: U + 'cortex', pushed: 1, devices: [], seen: true, cx: 'brief' },
   ];
   const c = await connect({ mock: api.mock });
   const errs = [];
