@@ -141,13 +141,11 @@ export async function postBatch(env, b, now = Date.now()) {
  *  from before the desks, and a graveyard row, has none), and `died` says who ended the graveyard's ideas, by source. */
 export async function funnel(db, now = Date.now()) {
   const day = nyClock(now).date, start = nyMidnight(day);
-  const [tested, stages, dead, flagged] = await Promise.all([
+  const [tested, stages, dead] = await Promise.all([
     db.prepare('SELECT role, COALESCE(SUM(trials), 0) AS n, COALESCE(SUM(CASE WHEN day = ? THEN trials ELSE 0 END), 0) AS today FROM lab_runs GROUP BY role').bind(day).all(),
     db.prepare("SELECT stage, json_extract(spec, '$.style') AS style, json_extract(spec, '$.horizon') AS horizon, COUNT(*) AS n, SUM(CASE WHEN updated >= ? THEN 1 ELSE 0 END) AS moved, SUM(CASE WHEN created >= ? THEN 1 ELSE 0 END) AS made, SUM(CASE WHEN gate LIKE '%\"critic\":{\"pass\":false%' THEN 1 ELSE 0 END) AS flagged, SUM(CASE WHEN gate LIKE '%\"critic\":{\"pass\":false%' AND updated >= ? THEN 1 ELSE 0 END) AS flaggedToday FROM strategies WHERE id NOT LIKE 'scanner-%' GROUP BY stage, style, horizon").bind(start, start, start).all(),
     db.prepare("SELECT source, COUNT(*) AS n, SUM(CASE WHEN at >= ? THEN 1 ELSE 0 END) AS today FROM brain WHERE kind = 'graveyard' GROUP BY source").bind(start).all(),
-    Promise.resolve(null),
   ]);
-  void flagged;
   const zero = () => Object.fromEntries(ROLES.map((r) => [r, 0]));
   const stage = () => ({ n: 0, today: 0, by: zero() });
   const add = (x, role, n, today) => { x.n += n; x.today += today; if (role && x.by[role] != null) x.by[role] += n; };
