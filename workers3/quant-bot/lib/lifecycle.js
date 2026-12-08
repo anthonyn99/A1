@@ -31,6 +31,8 @@ import { lifeSettings } from './life-rules.js';
 import { following, readWatchlist } from './watchlist.js';
 import { followWatchlist } from '../core/strategy.js';
 import { feedAgent } from './desk-feed.js';
+import { traderOf } from './desk.js';
+import { roleOf } from '../core/roles.js';
 export { LIFE_DEFAULTS, LIFE_RANGES, lifeSettings, patchLife } from './life-rules.js';
 
 export const LIVE = ['paper', 'active'];
