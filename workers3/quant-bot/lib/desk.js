@@ -9,20 +9,37 @@
 // GET /desk is held 30 s per isolate and answers 304 to a matching If-None-Match, so an open tab costs almost nothing.
 import { json } from './lab.js';
 import { nyClock, nyMidnight } from '../core/clock.js';
+import { ROLES, scoutName, traderName } from '../core/roles.js';
 
+// Batch 7 F2 (A1-Priv docs/TradeHub/quant-roles.md): four desks (Day, Swing, Invest, Scalp), each a Scout that hunts only
+// its kind of strategy and a Trader that trades only that kind (core/roles.js), plus eight agents that serve every desk.
+// `desk` is the agent's desk (null for the shared ones); `job` is its one line.
+const SCOUT_JOB = { day: 'Hunts intraday longs and shorts, flat by the close', swing: 'Hunts multi-day long setups', invest: 'Hunts long-horizon positions that beat SPY', scalp: 'Hunts scalps of an hour or less, both sides' };
+const TRADER_JOB = { day: 'Trades the day strategies: enters, trails, flattens by the close', swing: 'Trades the swing strategies: holds for days, trails, exits on time', invest: 'Trades the invest strategies and the Scanner\'s Invest picks', scalp: 'Trades the scalps all session, both sides' };
 export const AGENTS = [
-  { id: 'scout', name: 'Scout', letter: 'S', group: 'research', role: 'Finds and invents strategies: its own ideas, yours, your Content, the library' },
-  { id: 'researcher', name: 'Researcher', letter: 'R', group: 'research', role: 'Searches the web news four times a day; confirms each fact with two outlets' },
-  { id: 'quant', name: 'Quant', letter: 'Q', group: 'build', role: 'Turns an idea into a strategy and backtests it' },
-  { id: 'critic', name: 'Critic', letter: 'C', group: 'build', role: 'Tries to kill every strategy that passes the Gate' },
-  { id: 'regime', name: 'Regime', letter: 'M', group: 'build', role: 'Reads the market every morning and tags the day' },
-  { id: 'shadow', name: 'Shadow', letter: 'W', group: 'forward', role: 'Forward-tests everything, without limits' },
-  { id: 'guardian', name: 'Guardian', letter: 'G', group: 'execution', role: 'Guards the money: risk book, budget, kill switch' },
-  { id: 'trader', name: 'Trader', letter: 'T', group: 'execution', role: 'Places, manages and trails the orders' },
-  { id: 'librarian', name: 'Librarian', letter: 'L', group: 'memory', role: 'Keeps the brain: lessons and the graveyard' },
-  { id: 'reporter', name: 'Reporter', letter: 'P', group: 'memory', role: 'Writes the brief and sends the alerts' },
+  ...ROLES.map((r) => ({ id: 'scout-' + r, name: scoutName(r), letter: r[0].toUpperCase(), group: 'scouts', desk: r, role: SCOUT_JOB[r] })),
+  ...ROLES.map((r) => ({ id: 'trader-' + r, name: traderName(r), letter: r[0].toUpperCase(), group: 'traders', desk: r, role: TRADER_JOB[r] })),
+  { id: 'researcher', name: 'Researcher', letter: 'R', group: 'shared', desk: null, role: 'Searches the web news four times a day; confirms each fact with two outlets' },
+  { id: 'quant', name: 'Quant', letter: 'Q', group: 'shared', desk: null, role: 'Turns an idea into a strategy and backtests it' },
+  { id: 'critic', name: 'Critic', letter: 'C', group: 'shared', desk: null, role: 'Tries to kill every strategy that passes the Gate' },
+  { id: 'regime', name: 'Regime', letter: 'M', group: 'shared', desk: null, role: 'Reads the market every morning and tags the day' },
+  { id: 'shadow', name: 'Shadow', letter: 'W', group: 'shared', desk: null, role: 'Forward-tests everything, without limits' },
+  { id: 'guardian', name: 'Guardian', letter: 'G', group: 'shared', desk: null, role: 'Guards the money: risk book, budget, kill switch' },
+  { id: 'librarian', name: 'Librarian', letter: 'L', group: 'shared', desk: null, role: 'Keeps the brain: lessons and the graveyard' },
+  { id: 'reporter', name: 'Reporter', letter: 'P', group: 'shared', desk: null, role: 'Writes the brief and sends the alerts' },
 ];
-export const GROUPS = [['research', 'Research'], ['build', 'Build and test'], ['forward', 'Forward test'], ['execution', 'Execution'], ['memory', 'Memory and report']];
+export const GROUPS = [['scouts', 'Scouts'], ['traders', 'Traders'], ['shared', 'Shared']];
+/** The desk's Scout / Trader agent id ('scout-day', 'trader-scalp'); an unknown desk → the Day desk's. */
+export const scoutOf = (role) => 'scout-' + (ROLES.includes(role) ? role : 'day');
+export const traderOf = (role) => 'trader-' + (ROLES.includes(role) ? role : 'day');
+/** A best guess at which desk Tony's idea is for, from its words (the Desk's box can also name the desk). */
+export function guessDesk(textIn) {
+  const t = String(textIn || '').toLowerCase();
+  if (/\bscalp/.test(t)) return 'scalp';
+  if (/\b(invest|long[- ]term|buy and hold|dividend|accumulat|months?)\b/.test(t)) return 'invest';
+  if (/\b(swing|multi[- ]day|overnight hold|weeks?|days? hold)\b/.test(t)) return 'swing';
+  return 'day';
+}
 const AGENT_IDS = new Set(AGENTS.map((a) => a.id));
 export const AGENT_STATUS = ['idle', 'running', 'ok', 'waiting', 'failed', 'off'];
 export const TASK_STATUS = ['queued', 'running', 'done', 'failed', 'blocked'];
@@ -184,17 +201,19 @@ export async function getBrain(env, url) {
   return json({ ok: true, items: (results || []).map((r) => ({ id: r.id, kind: r.kind, family: r.family, hash: r.hash, title: r.title, body: r.body, metrics: parse(r.metrics), source: r.source, count: r.count, firstAt: r.first_at, at: r.at })) });
 }
 
-/** Tony's idea for Scout (the Desk's "Give Scout an idea" box, or Claude's tools/strat/idea.mjs): a research request of
- *  kind 'idea' (Scout takes open requests first) and a queued board task tagged tony. */
+/** Tony's idea (the Desk's idea box, or Claude's tools/strat/idea.mjs): a research request of kind 'idea' for one desk's
+ *  Scout (`role`, else guessed from the words), which it takes before its own research, and a queued board task tagged tony. */
 export async function postIdea(env, b, now = Date.now()) {
   const idea = text(b && b.text, 500);
   if (!idea || idea.length < 8) return bad('an idea is 8 to 500 characters');
-  const dup = await env.DB.prepare("SELECT id FROM research_requests WHERE kind = 'idea' AND claimed_at IS NULL AND note = ?").bind(idea).first();
-  if (dup) return json({ ok: true, id: dup.id, already: true });
-  const r = await env.DB.prepare("INSERT INTO research_requests (at, note, kind) VALUES (?, ?, 'idea')").bind(now, idea).run();
+  if (b.role != null && !ROLES.includes(b.role)) return bad(`the desk is one of ${ROLES.join(', ')}`);
+  const role = b.role || guessDesk(idea);
+  const dup = await env.DB.prepare("SELECT id, role FROM research_requests WHERE kind = 'idea' AND claimed_at IS NULL AND note = ?").bind(idea).first();
+  if (dup) return json({ ok: true, id: dup.id, role: dup.role || role, already: true });
+  const r = await env.DB.prepare("INSERT INTO research_requests (at, note, kind, role) VALUES (?, ?, 'idea', ?)").bind(now, idea, role).run();
   const id = Number(r.meta && (r.meta.last_row_id ?? r.meta.lastInsertRowid));
-  await env.DB.prepare("INSERT INTO desk_tasks (id, agent, kind, subject, source, status, created) VALUES (?, 'scout', 'idea', ?, 'tony', 'queued', ?) ON CONFLICT(id) DO NOTHING")
-    .bind('idea:' + id, idea.slice(0, 200), now).run();
+  await env.DB.prepare("INSERT INTO desk_tasks (id, agent, kind, subject, source, status, created, role) VALUES (?, ?, 'idea', ?, 'tony', 'queued', ?, ?) ON CONFLICT(id) DO NOTHING")
+    .bind('idea:' + id, scoutOf(role), idea.slice(0, 200), now, role).run();
   held = null;
-  return json({ ok: true, id });
+  return json({ ok: true, id, role });
 }
