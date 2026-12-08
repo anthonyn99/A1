@@ -427,10 +427,7 @@ globalThis.fetch = async (url, init = {}) => {
   ok('4-hour bars are built from hourly ones on New York 00/04/08/12/16/20, overnight hours in their own buckets', r.status === 200 && r.body.bars.length > 0
     && r.body.bars.every((b) => [0, 240, 480, 720, 960, 1200].includes(T.nyClock(b.t).minutes))
     && [240, 480, 720, 960].every((m) => r.body.bars.some((b) => T.nyClock(b.t).minutes === m)), JSON.stringify(r.body.bars.slice(0, 3).map((b) => T.nyClock(b.t))));
-  ok('...and a 4-hour bar holds only its own four hours (the 04:00 bar opens at 04:00, not at midnight)', (() => {
-    const pre = r.body.bars.find((b) => T.nyClock(b.t).minutes === 240), mid = r.body.bars.find((b) => T.nyClock(b.t).minutes === 0 && b.t + 4 * 3600000 === (pre && pre.t));
-    return !!pre && (!mid || mid.c !== pre.c || mid.o !== pre.o);
-  })());
+  ok('...and a 4-hour bar holds only its own four hours (no 8-hour 04:00 or 16:00 bar)', r.body.bars.every((b) => b.v <= 4 * 1000), JSON.stringify(r.body.bars.map((b) => b.v)));
   W.reset();
   const nightRoute = `/bars?symbol=NVDA&tf=4h&night=1&from=${NOW - 3 * DAY}&to=${NOW}`;
   r = await call(env, nightRoute, { key: GOOD });
