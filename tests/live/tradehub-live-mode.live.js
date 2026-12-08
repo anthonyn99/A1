@@ -1,0 +1,118 @@
+// TradeHub Paper | Live, the look (A1-Priv TradeHub/ui/live-mode.js, Tony 2026-12-08): on Trading and Neo Cortex the Live
+// button spills the Live look out from the switch like ink (a view transition masked by the ink paint worklet), the
+// main pane gets an Everwell-style moving backdrop, the PAPER pill turns into LIVE (under construction), the cards keep
+// Paper's colours; Trading in Live refuses every order (New order, the ticket, the chart's order menu); Neo Cortex in Live
+// changes the pill only. Paper spills the Paper look back. In memory only: a reload is Paper again.
+//
+// Run: node tests/live/tradehub-live-mode.live.js   (own CDP_PORT; SHOTS_DIR=<dir> keeps frames of the ink)
+'use strict';
+const { connect, sleep } = require('./cdp.js');
+const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
+const { BOT, fakeBot } = require('./cortex-mock.js');
+
+let pass = 0, fail = 0;
+const ok = (name, cond, extra) => {
+  if (cond) { pass++; console.log('  ok   ' + name); }
+  else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? '  -> ' + String(extra).slice(0, 500) : '')); }
+};
+
+(async () => {
+  const api = quantApi(), bot = fakeBot();
+  const base = api.mock.handle.bind(api.mock);
+  const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle: (req) => (req.url.startsWith(BOT) ? bot.handle(req) : base(req)) };
+  const c = await connect({ mock });
+  const errs = [];
+  await c.send('Network.enable'); await c.send('Network.clearBrowserCache');
+  await c.send('Page.enable'); await c.send('Runtime.enable');
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
+  c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
+  const { js, until, size, boot, tab, shot } = driver(c);
+  const T = '[data-trading-tab]', N = '[data-cortex-tab]';
+  const cardBg = (sel) => js(`var e=document.querySelector('${sel}'); return e ? getComputedStyle(e).backgroundColor : null;`);
+  // Frames drawn by the page while the ink runs (requestAnimationFrame keeps running under a view transition).
+  const startFps = () => js(`window.__fr=[]; (function f(t){ window.__fr.push(t); if (window.__fr.length < 400) requestAnimationFrame(f); })(performance.now()); return 1;`);
+  const fps = () => js(`var a=window.__fr||[]; if (a.length<3) return {n:a.length}; var gaps=[]; for (var i=1;i<a.length;i++) gaps.push(a[i]-a[i-1]); gaps.sort(function(x,y){return x-y;}); return {n:a.length, ms:Math.round(a[a.length-1]-a[0]), p50:+gaps[gaps.length>>1].toFixed(1), worst:+gaps[gaps.length-1].toFixed(1)};`);
+
+  try {
+    console.log('\n1. Trading: Paper to Live (1440)');
+    await size(1440, 900);
+    await boot({ quant: true });
+    await tab('trading');
+    ok('the Trading tab is up with PAPER', await until(`document.querySelector('${T} [data-mode-badge]') && document.querySelector('${T} [data-mode-badge]').textContent === 'PAPER'`, 15000));
+    ok('the Live button can be pressed now', await js(`var l=document.querySelector('${T} [data-trade-mode="live"]'); return !!l && !l.disabled && l.getAttribute('aria-pressed')==='false';`));
+    ok('the browser has what the ink needs (paint worklet + view transitions)', await js(`return !!(CSS.paintWorklet && document.startViewTransition);`));
+    const bgPaper = await cardBg(`${T} .lay-card`);
+    await startFps();
+    await js(`document.querySelector('${T} [data-trade-mode="live"]').click(); return 1;`);
+    ok('the ink starts (a view transition over the main pane only)', await until(`document.documentElement.classList.contains('tbx-inking') && document.querySelector('.tb-main').style.viewTransitionName === 'tbx-ink'`, 1500));
+    for (const ms of [250, 550, 900, 1400]) { await sleep(ms === 250 ? 250 : ms - [250, 550, 900, 1400][[250, 550, 900, 1400].indexOf(ms) - 1]); await shot('live-ink-' + ms); }
+    ok('the ink is done within 2.6 s and leaves nothing behind', await until(`!document.documentElement.classList.contains('tbx-inking') && !document.querySelector('.tb-main').style.viewTransitionName && !document.documentElement.style.getPropertyValue('--ink-x')`, 2600));
+    const f1 = await fps();
+    ok('the page kept drawing smoothly during the ink (median frame under 25 ms)', f1.p50 && f1.p50 < 25, JSON.stringify(f1));
+    console.log('       frames during the ink: ' + JSON.stringify(f1));
+    ok('Live is pressed, the tab carries the Live look', await js(`return document.querySelector('${T}').hasAttribute('data-tb-live') && document.querySelector('${T} [data-trade-mode="live"]').getAttribute('aria-pressed')==='true' && document.querySelector('${T} [data-trade-mode="paper"]').getAttribute('aria-pressed')==='false';`));
+    ok('the pill reads LIVE (under construction)', await js(`var b=document.querySelector('${T} [data-mode-badge]'); return !!b.querySelector('[data-live-pill]') && b.textContent === 'LIVE(under construction)';`));
+    ok('the cards keep Paper\'s colours', (await cardBg(`${T} .lay-card`)) === bgPaper, bgPaper);
+    ok('the moving backdrop covers exactly the main pane, under the cards, never in the way', await js(`var w=document.querySelector('.tbx-live-bg[data-live-bg="trading"]'), p=document.querySelector('.tb-main > .tb-scroll-visible'); if(!w||!p) return false; var a=w.getBoundingClientRect(), b=p.getBoundingClientRect(); var cs=getComputedStyle(w); return Math.abs(a.left-b.left)<1 && Math.abs(a.top-b.top)<1 && Math.abs(a.width-b.width)<1 && Math.abs(a.height-b.height)<1 && cs.pointerEvents==='none' && cs.zIndex==='-1' && w.querySelectorAll('canvas').length===2;`));
+    ok('the backdrop is visible between the cards (a pixel of the pane is not the plain ground)', await js(`var cv=document.querySelector('.tbx-live-bg canvas'); var x=cv.getContext('2d').getImageData(cv.width>>1, cv.height>>1, 1, 1).data; return x[0]!==26 || x[1]!==26 || x[2]!==29;`));
+    const pos1 = await js(`return JSON.stringify([...document.querySelectorAll('${T} .lay-card')].slice(0,4).map(function(e){var r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height];}));`);
+    await shot('live-on');
+    await js(`document.querySelector('${T} [data-trade-mode="live"]').click(); return 1;`);
+    await sleep(120);
+    ok('pressing Live again does nothing (rulebook 18)', await js(`return !document.documentElement.classList.contains('tbx-inking') && document.querySelectorAll('.tbx-live-bg').length===1;`));
+
+    console.log('\n2. Trading in Live refuses every order');
+    ok('New order is greyed and disabled', await js(`var b=document.querySelector('${T} [data-pp-new]'); return !!b && b.disabled && getComputedStyle(b).pointerEvents==='none';`));
+    await js(`var b=document.querySelector('${T} [data-pp-new]'); b.disabled=false; b.click(); b.disabled=true; return 1;`);
+    await sleep(200);
+    ok('even a forced click opens no ticket', await js(`return !document.querySelector('[data-ot-scrim="ticket"]');`));
+    ok('a ticket asked for from code opens none either', await js(`return import('/TradeHub/ui/order-ticket.js').then(function(m){ var r=m.openOrderTicket({ paper: { broker:'alpaca' } }); return r===null && !document.querySelector('[data-ot-scrim="ticket"]'); });`));
+    ok('the chart order menu greys its order rows and keeps Alert here', await js(`return import('/TradeHub/ui/chart-order-menu.js').then(function(m){ var o=m.openOrderMenu({ x:200, y:200, symbol:'AAPL', price:100, last:101, broker:'alpaca', locked:true }); var el=o.el, rows=[...el.querySelectorAll('[data-com]')]; var good = el.querySelector('[data-cho-locked]') && rows.filter(function(r){return r.disabled;}).length===rows.length-1 && !el.querySelector('[data-com="alert"]').disabled && /LIVE/.test(el.querySelector('.pt-badge').textContent); o.close(); return !!good; });`));
+    ok('the chart lines know about the lock (tradeLocked)', await js(`return import('/TradeHub/ui/live-mode.js').then(function(m){ return m.tradeLocked() && m.getMode('trading')==='live' && m.getMode('cortex')==='paper'; });`));
+
+    console.log('\n3. Leaving and coming back: instant, no ink');
+    await tab('portfolio');
+    ok('another tab has no backdrop and no isolation layer', await until(`!document.querySelector('.tbx-live-bg') && !document.querySelector('.tbx-live-host')`, 3000));
+    await tab('trading');
+    ok('back on Trading: Live at once, with its backdrop and no ink', await until(`document.querySelector('${T}[data-tb-live]') && document.querySelector('.tbx-live-bg')`, 8000) && await js(`return !document.documentElement.classList.contains('tbx-inking');`));
+
+    console.log('\n4. Live to Paper');
+    await startFps();
+    await js(`document.querySelector('${T} [data-trade-mode="paper"]').click(); return 1;`);
+    ok('the ink runs back', await until(`document.documentElement.classList.contains('tbx-inking')`, 1500));
+    await sleep(500); await shot('paper-ink-500');
+    ok('done: Paper look, no backdrop, PAPER pill, orders allowed', await until(`!document.documentElement.classList.contains('tbx-inking')`, 2600)
+      && await js(`return !document.querySelector('${T}').hasAttribute('data-tb-live') && !document.querySelector('.tbx-live-bg') && !document.querySelector('.tbx-live-host') && document.querySelector('${T} [data-mode-badge]').textContent==='PAPER' && !document.querySelector('${T} [data-pp-new]').disabled;`));
+    const pos2 = await js(`return JSON.stringify([...document.querySelectorAll('${T} .lay-card')].slice(0,4).map(function(e){var r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height];}));`);
+    ok('nothing moved by a pixel across the switch (rulebook 18)', pos1 === pos2, pos1 + ' / ' + pos2);
+    console.log('       frames during the ink back: ' + JSON.stringify(await fps()));
+
+    console.log('\n5. Neo Cortex: the pill and the backdrop only');
+    await tab('cortex');
+    ok('Neo Cortex is up with PAPER', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000));
+    const before = await js(`return document.querySelector('${N} [data-ncx-meta]') ? document.querySelector('${N} [data-ncx-meta]').textContent : '';`);
+    await js(`document.querySelector('${N} [data-cortex-mode="live"]').click(); return 1;`);
+    await sleep(900); await shot('cortex-ink-900');
+    ok('Neo Cortex goes Live: its own network backdrop, LIVE (under construction)', await until(`!document.documentElement.classList.contains('tbx-inking') && document.querySelector('.tbx-live-bg[data-live-bg="cortex"]')`, 2600)
+      && await js(`return document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)';`));
+    ok('everything else on Neo Cortex is untouched (still paper and shadow)', await js(`return (document.querySelector('${N} [data-ncx-meta]') ? document.querySelector('${N} [data-ncx-meta]').textContent : '') === ${JSON.stringify(before)};`));
+    ok('Neo Cortex Live does not lock Trading', await js(`return import('/TradeHub/ui/live-mode.js').then(function(m){ return !m.tradeLocked(); });`));
+    await shot('cortex-live');
+
+    console.log('\n6. Phone width and a reload');
+    await size(390, 844);
+    await sleep(400);
+    ok('on a phone the backdrop follows the pane', await js(`var w=document.querySelector('.tbx-live-bg'), p=document.querySelector('.tb-main > .tb-scroll-visible'); if(!w||!p) return false; var a=w.getBoundingClientRect(), b=p.getBoundingClientRect(); return Math.abs(a.width-b.width)<1 && Math.abs(a.height-b.height)<1 && Math.abs(a.top-b.top)<1;`));
+    await shot('cortex-live-phone');
+    await size(1440, 900);
+    await c.send('Page.reload', {});
+    await until(`document.querySelector('.tb-navtab')`, 20000); await sleep(800);
+    await tab('cortex');
+    ok('a reload is Paper again (the mode is never kept)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000) && await js(`return !document.querySelector('.tbx-live-bg');`));
+
+    ok('no page errors', errs.length === 0, errs.join(' | '));
+  } catch (e) { ok('the run finished', false, e.stack); }
+  console.log(`\n${pass} passed, ${fail} failed`);
+  try { c.ws.close(); } catch (e) {}
+  process.exit(fail ? 1 : 0);
+})();
