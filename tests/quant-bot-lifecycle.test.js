@@ -783,3 +783,68 @@ test('D9: Tony\'s Allow extended hours switch lets a strategy with extended sess
   assert.deepEqual((await liveStrategies(env.DB)).map((r) => r.id).sort(), ['day-only'], 'taken back: regular hours only');
   assert.equal(conn.prepare("SELECT COUNT(*) AS n FROM strategy_approvals").get().n, 0);
 });
+
+test('shadow writes (2026-12-08): one request a pass, only changed days written, drops and resets, a bad record refused alone, the cap, and a 304 when nothing changed', async (t) => {
+  const { conn, env, request } = await fixture(t);
+  const { default: app } = await worker;
+  for (const id of ['sa-one', 'sa-two', 'sa-three']) addStrategy(conn, id, { stage: 'shadow' });
+  addStrategy(conn, 'sa-paper', { stage: 'paper' });
+  const tr = (pnl) => ({ symbol: 'AMD', side: 'long', entry: 100, exit: 100 + pnl / 10, pnl, ret: pnl / 1000, reason: 'target' });
+  const day = (d, pnl, trades = [tr(pnl)]) => ({ day: d, pnl, equity: pnl, trades, holding: [] });
+  const batch = (records) => request('/shadow/days', { method: 'POST', body: { records } });
+  // first pass: whole records (resets) for two strategies in ONE request; a third with a bad day is refused alone
+  const first = await batch([{ id: 'sa-one', version: 1, days: [day(FRI, 10), day(MON, -4)], open: [], asOf: ny(MON, '15:00') },
+    { id: 'sa-two', version: 1, days: [day(FRI, 5)], open: [], asOf: ny(MON, '15:00') },
+    { id: 'sa-three', version: 1, days: [{ day: 'nope' }] }, { id: 'sa-none', version: 1, days: [] }]);
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.results.map((r) => [r.id, r.ok, r.status || null]), [['sa-one', true, null], ['sa-two', true, null], ['sa-three', false, 400], ['sa-none', false, 404]]);
+  const at = (id) => conn.prepare('SELECT day, at, pnl FROM shadow_days WHERE id = ? ORDER BY day').all(id).map((r) => ({ ...r }));
+  assert.deepEqual(at('sa-one').map((r) => [r.day, r.pnl]), [[FRI, 10], [MON, -4]]);
+  const kept = conn.prepare("SELECT days, trades, wins, gross_win, gross_loss, pnl, summary FROM shadow_open WHERE id = 'sa-one'").get();
+  assert.deepEqual([kept.days, kept.trades, kept.wins, kept.gross_win, kept.gross_loss, kept.pnl], [2, 2, 1, 10, 4, 6]);
+  assert.deepEqual(JSON.parse(kept.summary), { upDays: 1, drawdown: 4, first: FRI, last: MON });
+  // the next pass sends only Monday's change, with the summary of the whole record; Friday's row is not rewritten
+  const friAt = at('sa-one')[0].at;
+  const summary = { days: 2, upDays: 2, trades: 2, wins: 2, grossWin: 13, grossLoss: 0, pnl: 13, drawdown: 0, first: FRI, last: MON };
+  const second = await batch([{ id: 'sa-one', version: 1, reset: false, days: [day(MON, 3)], drop: [], summary, open: [], asOf: ny(MON, '15:15') }]);
+  assert.equal(second.results[0].ok, true);
+  assert.deepEqual(at('sa-one').map((r) => [r.day, r.pnl]), [[FRI, 10], [MON, 3]]);
+  assert.equal(at('sa-one')[0].at, friAt);
+  assert.equal(conn.prepare("SELECT pnl FROM shadow_open WHERE id = 'sa-one'").get().pnl, 13);
+  // changed days need their summary
+  assert.equal((await batch([{ id: 'sa-one', version: 1, reset: false, days: [], open: [], asOf: ny(MON, '15:20') }])).results[0].status, 400);
+  // a dropped day is deleted; an older pass never overwrites a newer one
+  await batch([{ id: 'sa-one', version: 1, reset: false, days: [], drop: [FRI], summary: { ...summary, days: 1, first: MON }, open: [], asOf: ny(MON, '15:30') }]);
+  assert.deepEqual(at('sa-one').map((r) => r.day), [MON]);
+  await batch([{ id: 'sa-one', version: 1, days: [day(FRI, 99), day(MON, 99)], open: [], asOf: ny(MON, '15:10') }]);
+  assert.deepEqual(at('sa-one').map((r) => [r.day, r.pnl]), [[MON, 3]]);
+  // a reset replaces: a day it no longer carries goes
+  await batch([{ id: 'sa-two', version: 1, days: [day(MON, 1)], open: [], asOf: ny(MON, '15:30') }]);
+  assert.deepEqual(at('sa-two').map((r) => r.day), [MON]);
+  // GET /shadow: the kept summary, then a 304 while nothing changes
+  const get = (etag) => app.fetch(new Request('https://example.com/shadow', { headers: { authorization: 'Bearer ' + key, ...(etag ? { 'if-none-match': etag } : {}) } }), env);
+  const r1 = await get();
+  const body = await r1.json(), tag = r1.headers.get('etag');
+  const one = body.strategies.find((s) => s.id === 'sa-one');
+  assert.equal(one.summary.pnl, 3); assert.equal(one.summary.days, 1); assert.equal(body.cap, 400);
+  assert.equal((await get(tag)).status, 304);
+  await batch([{ id: 'sa-two', version: 1, days: [day(MON, 2)], open: [], asOf: ny(MON, '15:45') }]);
+  assert.equal((await get(tag)).status, 200);
+  // GET /shadow/list: every twin and the shadow strategies, oldest first, with specs
+  const list = await request('/shadow/list');
+  assert.deepEqual(list.strategies.map((s) => [s.id, s.stage]), [['sa-paper', 'paper'], ['sa-one', 'shadow'], ['sa-three', 'shadow'], ['sa-two', 'shadow']]);
+  assert.ok(list.strategies.every((s) => s.spec && s.spec.universe && Array.isArray(s.symbols)));
+  assert.deepEqual(list.waiting, []);
+});
+
+test('shadow cap: past SHADOW_CAP shadow strategies, the newest wait their turn (twins never count)', async (t) => {
+  const { conn, request } = await fixture(t);
+  const { SHADOW_CAP } = await import('../workers3/quant-bot/lib/shadow.js');
+  assert.equal(SHADOW_CAP, 400);
+  for (let i = 0; i < SHADOW_CAP + 3; i++) addStrategy(conn, 'cap-' + String(i).padStart(3, '0'), { stage: 'shadow', at: 1000 + i });
+  addStrategy(conn, 'cap-paper', { stage: 'paper', at: 99999 });
+  const list = await request('/shadow/list');
+  assert.equal(list.strategies.filter((s) => s.stage === 'shadow').length, SHADOW_CAP);
+  assert.ok(list.strategies.some((s) => s.id === 'cap-paper'));
+  assert.deepEqual(list.waiting, ['cap-400', 'cap-401', 'cap-402']);
+});
