@@ -18,7 +18,9 @@
 //   POST   /alerts/check?force=1    run the check now (the cron's work; force = also outside a session)
 //
 // The check (cron, every minute): returns at once unless New York is in a
-// session (04:00 to 20:00 on a trading day). Then ONE read of the enabled rules,
+// session (04:00 to 20:00 on a trading day), or, for price rules only, in the
+// overnight session (21:00 to 04:00 before a trading day, from 2026-12-06: prices
+// then are free SIP's, 15 minutes late). Then ONE read of the enabled rules,
 // ONE read of the config + catalysts + provider health + today's usage, at most
 // ONE batched quote call (the Phase 1 chain) for the symbols of enabled price
 // rules, and evaluation in memory. D1 writes happen only when an alert fires,
@@ -31,6 +33,7 @@ import { nyClock } from './time.js';
 import { isTradingDay } from './holidays.js';
 import { Ledger, CAPS, day as utcDay } from './ledger.js';
 import { getQuotes } from './data.js';
+import { overnightSession } from './night-watch.js';
 
 export const KINDS = ['price', 'signal', 'graded', 'regime', 'catalyst', 'data', 'order', 'cortex'];   // N8: cortex = Neo Cortex (quant-bot's outbox, lib/cortex-alerts.js). T7: order = a paper order filled, partly filled, cancelled or rejected (lib/order-watch.js)
 export const DIRS = ['above', 'below', 'cross', 'enter'];
@@ -435,7 +438,7 @@ function deliveryHold(cfg, item, rule, now) {
   if (isMuted(cfg, item.symbol, now)) return 'muted';
   if (rule.quiet) return 'quiet rule';
   if (isQuiet(cfg, now)) return 'quiet hours';
-  if (cfg.marketOnly[item.kind] && !inSession(now)) return 'outside market hours';
+  if (cfg.marketOnly[item.kind] && !inSession(now) && !(item.kind === 'price' && overnightSession(now))) return 'outside market hours';   // the overnight session counts for prices
   return null;
 }
 
@@ -610,7 +613,8 @@ function priceItem(r, q, ev) {
 }
 /** The cron's work. → { skipped } or { rules, quotes, fired, writes }. */
 export async function check(env, now = Date.now(), { force = false, send = push } = {}) {
-  if (!force && !inSession(now)) {
+  const night = !force && !inSession(now) && overnightSession(now);   // overnight: price rules only
+  if (!force && !inSession(now) && !night) {
     const retried = await retryStanding(env, now, send);
     return retried.length ? { skipped: 'closed', retried } : { skipped: 'closed' };
   }
@@ -640,10 +644,10 @@ export async function check(env, now = Date.now(), { force = false, send = push 
   out.retried = await retry(env, rules.filter((r) => r.state && r.state.retry), now, send);
   out.retried.push(...await retryStanding(env, now, send));
   if (!rules.length) return out.retried.length ? out : { rules: 0, fired: [] };
-  const live = rules.filter((r) => r.kind !== 'signal' && r.kind !== 'graded' && r.kind !== 'regime');
+  const live = rules.filter((r) => r.kind !== 'signal' && r.kind !== 'graded' && r.kind !== 'regime' && (!night || r.kind === 'price'));
   // Price rules: one batched quote call for their symbols (the Phase 1 chain). The
   // ledger is read with the context above and not written back: these calls are
-  // at most 960 a day and are not counted in /usage.
+  // at most 960 a day in the day session plus ~420 overnight (two Alpaca calls each then) and are not counted in /usage.
   const pr = cfg.kinds.price === false ? [] : live.filter((r) => r.kind === 'price' && r.symbol);
   if (pr.length) {
     const syms = [...new Set(pr.map((r) => r.symbol))].slice(0, 60);
