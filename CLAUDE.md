@@ -147,7 +147,11 @@ here in full and wins over any older doc:
   "Mobile & Tablet" (2026-12-07, M0-M9: TradeHub redesigned for phone and tablet, Neo Cortex excluded): "continue
   mobile" = read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\mobile-overhaul.md`, build the phase it names;
   after every sub-step tick it, log it, and publish the artifact's `#mobile` section + the repo copy. COMPLETE
-  2026-12-07 (optional follow-ups in its §0).** The plan stays
+  2026-12-07 (optional follow-ups in its §0).** **Batch 7 "The Four Desks" (2026-12-08, F0-F11: Day / Swing / Invest /
+  Scalp Scouts and Traders, Neo Cortex on an Oracle Always Free VM + a Live Desk for Day and Scalp, the Desk's "where it
+  runs", the Neo Cortex redesign): "continue Desks" / "continue Quant" = read §0 of
+  `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-roles.md`; after every sub-step tick its §3, log it, and publish
+  the artifact's `#roles` section + the repo copy. Tony 2026-12-08: build phase to phase in one go, testing each.** The plan stays
   in private A1-Priv (A1 is public). Otherwise read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-plan.md` (what is left
   with Tony, what to do with a new ask) and `quant-README.md` beside it (the
