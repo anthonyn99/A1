@@ -204,6 +204,19 @@ export async function getBrain(env, url) {
 
 /** Tony's idea (the Desk's idea box, or Claude's tools/strat/idea.mjs): a research request of kind 'idea' for one desk's
  *  Scout (`role`, else guessed from the words), which it takes before its own research, and a queued board task tagged tony. */
+/** Batch 7 F3 (B9, teamwork): a Scout's idea for another desk, a Board task for that desk's Scout, read in its next run
+ *  (no research request, so it never spends a Claude run of its own). { from, role, text, run } → { ok, id }. */
+export async function postHandoff(env, b, now = Date.now()) {
+  const note = text(b && b.text, 300);
+  if (!note || note.length < 8) return bad('a hand-off is 8 to 300 characters');
+  if (!ROLES.includes(b.role) || !ROLES.includes(b.from) || b.role === b.from) return bad(`from and role are two different desks: ${ROLES.join(', ')}`);
+  const run = String(b.run || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64), id = 'ho:' + (run || now) + ':' + String(Number(b.i) || 0);
+  await env.DB.prepare("INSERT INTO desk_tasks (id, agent, kind, subject, source, status, created, role) VALUES (?, ?, 'handoff', ?, ?, 'queued', ?, ?) ON CONFLICT(id) DO NOTHING")
+    .bind(id, scoutOf(b.role), note, scoutOf(b.from), now, b.role).run();
+  held = null;
+  return json({ ok: true, id });
+}
+
 export async function postIdea(env, b, now = Date.now()) {
   const idea = text(b && b.text, 500);
   if (!idea || idea.length < 8) return bad('an idea is 8 to 500 characters');

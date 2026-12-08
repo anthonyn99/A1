@@ -196,6 +196,7 @@ const ROUTES = {
   // Batch 5 D3: the Desk (agents, board, funnel, brain), lib/desk.js.
   'GET /desk': (req, env) => getDesk(req, env), 'POST /desk/batch': async (req, env) => postBatch(env, await req.json().catch(() => null)),
   'GET /brain': (req, env, url) => getBrain(env, url), 'POST /desk/idea': async (req, env) => postIdea(env, await req.json().catch(() => null)),
+  'POST /desk/handoff': async (req, env) => postHandoff(env, await req.json().catch(() => null)),
 };
 
 // N6: TradeHub's page calls quant-bot directly (Control ▸ Neo Cortex, N7's tab); the same origins as quant-api.

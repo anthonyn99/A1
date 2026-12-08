@@ -19,7 +19,7 @@ const pf = (x) => (x == null ? 'n/a' : x === Infinity || x > 99 ? 'no losses' : 
 
 /** Batch 7: the desk each scheduled session belongs to (Tony 2026-12-08: Day before the open, Scalp at midday, Swing
  *  after the close; Invest on Saturday and Wednesday after the close, named by the run itself). */
-export const SESSION_DESK = { premarket: 'day', midday: 'scalp', postclose: 'swing' };
+export const SESSION_DESK = { premarket: 'day', midday: 'scalp', postclose: 'swing', invest: 'invest' };
 /** A result row's desk: its own, its report's, or its spec's. */
 export const rowDesk = (r) => { const d = r && (r.role || (r.report && r.report.role) || (r.spec && roleOf(r.spec))); return ROLES.includes(d) ? d : null; };
 /** A run's desk: the run's own `role`, else its session's, else the desk most of its proposals belong to, else Day. */
@@ -71,7 +71,11 @@ const statements = (db, b, now) => [...b.agents.map((a) => agentStmt(db, a, now,
 export async function feedRun(env, rec, now = Date.now()) {
   const idea = rec.session === 'now' ? await env.DB.prepare("SELECT id, note, role FROM research_requests WHERE run_id = ? AND kind = 'idea'").bind(rec.id).first().catch(() => null) : null;
   const b = runReport(rec, { idea });
-  await env.DB.batch(statements(env.DB, b, now));
+  const stmts = statements(env.DB, b, now);
+  // Batch 7 F3: a finished run of a desk's Scout has read the hand-offs other Scouts left it (context/desk-notes.json).
+  const desk = rec.outcome !== 'running' && rec.outcome !== 'failed' && ROLES.includes(rec.role) ? rec.role : null;
+  if (desk) stmts.push(env.DB.prepare("UPDATE desk_tasks SET status = 'done', finished = ?, result = ? WHERE kind = 'handoff' AND status = 'queued' AND role = ? AND created < ?").bind(now, 'read by ' + rec.id, desk, Number(rec.started) || now));
+  await env.DB.batch(stmts);
   deskChanged();
   return b;
 }

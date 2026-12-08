@@ -7,21 +7,23 @@
 //   POST /strategies                    a gated spec: the Gate runs AGAIN here (clamp must change nothing, the bot
 //                                       check must pass, its gate must say pass); a stored version never changes
 //   GET  /research/request              the oldest unclaimed request, or null
-//   POST /research/request { note }     ask for a run now (Control's "Research now", N6)
+//   POST /research/request { note, role? } ask for a run now (Control's "Research now", N6); role = which desk's Scout
+//                                       (Batch 7 F3; none = the desk with the fewest live strategies, research.mjs)
 //   POST /research/claim { id, run_id } the runner took it
 import { clampSpec } from '../core/gate.js';
 import { checkStrategy, specHash } from '../core/strategy.js';
 import { LIMITS } from '../core/risk-book.js';
 import { feedRun } from './desk-feed.js';
+import { ROLES } from '../core/roles.js';
 
 export const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const bad = (message, status = 400) => json({ ok: false, error: message }, status);
 const parse = (s, d = null) => { try { return s == null ? d : JSON.parse(s); } catch { return d; } };
 const ID_RE = /^[a-z0-9][a-z0-9-]{2,39}$/, RUN_RE = /^[A-Za-z0-9_-]{6,64}$/, DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-export const SESSIONS = ['premarket', 'midday', 'postclose', 'now', 'sweep', 'study'], OUTCOMES = ['ok', 'no-edge', 'refused', 'failed', 'running'];
+export const SESSIONS = ['premarket', 'midday', 'postclose', 'invest', 'now', 'sweep', 'study'], OUTCOMES = ['ok', 'no-edge', 'refused', 'failed', 'running'];
 
 function runRow(r, full) {
-  return { id: r.id, session: r.session, day: r.day, model: r.model, started: r.started, ended: r.ended, outcome: r.outcome, summary: r.summary,
+  return { id: r.id, session: r.session, role: r.role || null, day: r.day, model: r.model, started: r.started, ended: r.ended, outcome: r.outcome, summary: r.summary,
     trials: r.trials, usage: parse(r.usage), ...(full ? { results: parse(r.results, []) } : { count: (parse(r.results, []) || []).length }) };
 }
 function stratRow(r) {
@@ -44,12 +46,13 @@ export async function postRun(env, b) {
   if (!SESSIONS.includes(b.session)) return bad('session is ' + SESSIONS.join(', '));
   if (!DAY_RE.test(String(b.day || ''))) return bad('day is YYYY-MM-DD');
   if (!OUTCOMES.includes(b.outcome)) return bad('outcome is ' + OUTCOMES.join(', '));
+  if (b.role != null && !ROLES.includes(b.role)) return bad('role is ' + ROLES.join(', '));
   const results = JSON.stringify(Array.isArray(b.results) ? b.results.slice(0, 40) : []);
   if (results.length > 400_000) return bad('results are over 400 KB');
-  await env.DB.prepare(`INSERT INTO lab_runs (id, session, day, model, started, ended, outcome, summary, results, trials, usage) VALUES (?,?,?,?,?,?,?,?,?,?,?)
-    ON CONFLICT(id) DO UPDATE SET ended = excluded.ended, outcome = excluded.outcome, summary = excluded.summary, results = excluded.results, trials = excluded.trials, usage = excluded.usage, model = excluded.model`)
+  await env.DB.prepare(`INSERT INTO lab_runs (id, session, day, model, started, ended, outcome, summary, results, trials, usage, role) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET role = COALESCE(excluded.role, role), ended = excluded.ended, outcome = excluded.outcome, summary = excluded.summary, results = excluded.results, trials = excluded.trials, usage = excluded.usage, model = excluded.model`)
     .bind(b.id, b.session, b.day, b.model || null, Number(b.started) || Date.now(), b.ended || null, b.outcome, String(b.summary || '').slice(0, 4000), results,
-      Number.isFinite(b.trials) ? b.trials : null, b.usage ? JSON.stringify(b.usage) : null).run();
+      Number.isFinite(b.trials) ? b.trials : null, b.usage ? JSON.stringify(b.usage) : null, b.role || null).run();
   // Batch 5 D3: the run reports to the Desk from this same request (Scout / Quant tasks, Gate deaths to the graveyard).
   await feedRun(env, b).catch((e) => console.warn('desk feed (run):', e.message));
   return json({ ok: true, id: b.id });
@@ -108,7 +111,9 @@ export async function getRequest(env) {
 export async function postRequest(env, b, now = Date.now()) {
   const open = await env.DB.prepare("SELECT id FROM research_requests WHERE claimed_at IS NULL AND kind = 'run' LIMIT 1").first();   // ideas queue apart (D3)
   if (open) return json({ ok: true, id: open.id, already: true });
-  await env.DB.prepare('INSERT INTO research_requests (at, note) VALUES (?, ?)').bind(now, String((b && b.note) || '').slice(0, 500)).run();
+  const role = b && b.role != null ? b.role : null;
+  if (role != null && !ROLES.includes(role)) return bad('role is ' + ROLES.join(', '));
+  await env.DB.prepare('INSERT INTO research_requests (at, note, role) VALUES (?, ?, ?)').bind(now, String((b && b.note) || '').slice(0, 500), role).run();
   const r = await env.DB.prepare("SELECT id FROM research_requests WHERE claimed_at IS NULL AND kind = 'run' ORDER BY id DESC LIMIT 1").first();
   return json({ ok: true, id: r.id });
 }
