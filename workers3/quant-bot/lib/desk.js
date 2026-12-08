@@ -1,10 +1,10 @@
-// The Desk (Batch 5 D3, A1-Priv docs/TradeHub/quant-desk.md; migration 0015): Neo Cortex as a team of ten agents, each
-// with one job, all reporting to one board and sharing one brain.
-//   POST /desk/batch { agents?: [{ id, status, msg? }], tasks?: [{ id, agent, kind, subject, source?, status, result?, link? }],
+// The Desk (Batch 5 D3, A1-Priv docs/TradeHub/quant-desk.md; migration 0015; four desks since Batch 7 F2, migration
+// 0019): Neo Cortex as a team of sixteen agents, each with one job, all reporting to one board and sharing one brain.
+//   POST /desk/batch { agents?: [{ id, status, msg? }], tasks?: [{ id, agent, kind, subject, source?, status, result?, link?, role? }],
 //                      brain?: [{ kind, hash, title, family?, body?, metrics?, source? }] }   one call per job run
 //   GET  /desk                         the agents (with done today / open), the last 150 tasks, the funnel, brain counts
 //   GET  /brain?kind=&q=&limit=        the brain, newest first (the Funnel's searchable graveyard; Scout's digest)
-//   POST /desk/idea { text, author? }  Tony's idea for Scout: its own research request (kind 'idea'), and a board task
+//   POST /desk/idea { text, role?, author? }  Tony's idea for a desk's Scout: its own research request (kind 'idea'), and a board task
 // Writes skip what did not change (an agent row whose status and message are the same is not rewritten; rulebook 22).
 // GET /desk is held 30 s per isolate and answers 304 to a matching If-None-Match, so an open tab costs almost nothing.
 import { json } from './lab.js';
