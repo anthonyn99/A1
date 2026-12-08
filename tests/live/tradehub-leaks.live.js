@@ -16,7 +16,8 @@
 // pan to the chart's cap. Every sample also prints the committed heap (JSHeapTotalSize, closer to the
 // browser's figure Tony read) beside the used heap, and the work-out counts the stream connections made.
 // SOAK_MIN=60 runs the TR8 Trading / Charts / Market loop with a snapshot every 15 minutes.
-// LEAK_MIN=60 TABS=cortex runs the N10 journal polling and card cleanup check.
+// LEAK_MIN=60 TABS=cortex runs the N10 journal polling and cleanup check on the D9 tab: its sub-tabs, the Journal's
+// Paper and Shadow, the Settings popup.
 // Run: CDP_PORT=93xx node tests/live/tradehub-leaks.live.js
 'use strict';
 const { connect, sleep } = require('./cdp.js');
@@ -46,6 +47,7 @@ function cortexMock(api, settings) {
     '/settings': { version: 0, history: [], settings },
     '/lifecycle': { strategies: [] }, '/lab/runs': { runs: [{ id: 'r1', session: 'premarket', started: CLOCK, outcome: 'ok' }] },
     '/briefs': { briefs: [] }, '/trades': { trades: [{ strategy: 'test', symbol: 'NVDA', opened: CLOCK, pnl: 12, r: 0.5 }] },
+    '/shadow': { strategies: [] }, '/shadow/trades': { trades: [], open: [], next: null }, '/strategies': { strategies: [] },
   };
   const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle(req) {
     if (!req.url.startsWith(BOT + '/')) return api.mock.handle(req);
@@ -199,24 +201,24 @@ async function census(c) {
     const click = (s) => js(`document.querySelector(${JSON.stringify(s)}).click(); 1`);
     const must = async (expr) => { if (!await until(expr, 8000)) throw new Error('Missing: ' + expr); };
     const detached = (snap) => [...snap].filter(([n]) => n.startsWith('Detached ')).reduce((n, [, e]) => n + e.n, 0);
+    const sub = async (id) => { await click(`[data-ncx-sub=${id}]`); await must(`document.querySelector('[data-ncx-subpage=${id}]')`); };
+    const kind = async (k) => { await click(`[data-ncx-jkind=${k}]`); await must(`document.querySelector('[data-ncx-jkind=${k}]').classList.contains('is-on') && document.querySelector('[data-ncx-journal] [data-ncx-journal-events]')`); };
+    // Every sub-tab that reads the tab's store, ending on the Journal (Paper), whose Activity keeps polling.
     const open = async () => {
       await tab('cortex');
-      await must(`document.querySelector('[data-ncx-pill]')`);
-      for (const id of ['lab', 'scorecard']) {
-        await js(`const s = document.querySelector('[data-cortex-tab] [data-lay-add]'); if (Array.from(s.options).some(o => o.value === '${id}')) { s.value = '${id}'; s.dispatchEvent(new Event('change', { bubbles: true })); } 1`);
-        await must(`document.querySelector('[data-ncx-card=${id}]')`);
-      }
-      await must(`document.querySelector('[data-ncx-runs]') && document.querySelector('[data-ncx-vs]')`);
+      await must(`document.querySelector('[data-ncx-subs]')`);
+      await sub('overview'); await must(`document.querySelector('[data-ncx-pill]') && document.querySelector('[data-ncx-runs]')`);
+      await sub('shadow'); await sub('strategies');
+      await sub('brief'); await must(`document.querySelector('[data-ncx-vs]')`);
+      await sub('journal'); await kind('paper');
     };
     const exercise = async () => {
-      for (const id of ['lab', 'scorecard']) {
-        const s = `[data-cortex-tab] [data-card=${id}] [data-act=collapse]`;
-        await click(s); await sleep(400); await click(s);
-      }
-      await tab('prompt');
-      await must(`document.querySelector('[data-ctl-sub=cortex]')`);
-      await click('[data-ctl-sub=cortex]');
-      await must(`document.querySelector('[data-cortex-control] [data-ncx-group=money]')`);
+      await kind('shadow'); await sleep(400); await kind('paper');
+      await click('[data-ncx-settings-btn]');
+      await must(`document.querySelector('[data-ncx-settings-pop] [data-ncx-group=money]')`);
+      await click('[data-ncx-settings-pop] [data-stp-close]');
+      await must(`!document.querySelector('[data-ncx-settings-pop]')`);
+      await tab('prompt'); await must(app('prompt'));
     };
     const park = async () => {
       await tab('portfolio'); await must(app('portfolio'));
