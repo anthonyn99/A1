@@ -9,6 +9,8 @@ import { notePaperFailure } from './paper-cycle.js';
 import { scannerLanes, scannerOutcomes } from './scanner.js';
 import { todayRegime } from './regime.js';
 import { regimeAllows } from '../core/desk-regime.js';
+import { styleOf } from '../core/scalp.js';
+import { liveFresh, LIVE_STYLES } from './live-intent.js';
 
 export async function runPaper(env, now, inspect, execute, { broker = paperBroker(env), cache = globalThis.caches?.default, fetchFn = fetch } = {}) {
   const clock = nyClock(now);
@@ -30,7 +32,10 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
   // D4: today's Desk regime (worked out once a date, lib/regime.js). A strategy whose `regimes` leave it out opens nothing
   // today; its held positions still get their exits (the shards read `held` for those). An unknown regime blocks nothing.
   const regime = await todayRegime(env, clock.date, now, { broker }).catch(() => ({ label: null }));
-  const entryRows = active.filter((row) => regimeAllows(row.spec, regime.label));
+  // Batch 7 F8: while the Live Desk beats, it decides Day and Scalp entries on live bars (POST /trader/intent); the cron
+  // keeps their exits, trails, protection and flatten, and takes their entries back the minute the Live Desk goes quiet.
+  const live = await liveFresh(env, now);
+  const entryRows = active.filter((row) => regimeAllows(row.spec, regime.label) && !(live && LIVE_STYLES.includes(styleOf(row.spec))));
   // The Scanner lanes (lib/scanner.js): candidates from the signal ledger, beside the shards. A failed ledger read only
   // means no lane entry this minute; it is never a data error for the rule strategies.
   const lanes = session.open ? await scannerLanes(env.DB).catch(() => []) : [];
