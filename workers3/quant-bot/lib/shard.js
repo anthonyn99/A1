@@ -6,10 +6,7 @@ import { paperBroker } from './alpaca.js';
 import { candidate, exitReason, trailFor, usesDaySetup, htfOf } from './evaluate.js';
 import { timeframesOf } from '../core/strategy.js';
 import { leaderOf } from '../core/leader.js';
-import { loadBars, loadVolume, objects, BAR_MINUTES } from './market.js';
-import { addDays, isTradingDay } from '../core/holidays.js';
-import { nyMidnight } from '../core/clock.js';
-import { mondayOf } from '../core/weekly.js';
+import { loadBars, loadVolume, objects } from './market.js';
 
 // `due` (is a strategy's bar just closed) lives in core/live-signal.js (Batch 7 F8), shared with the Live Desk.
 export { due } from '../core/live-signal.js';

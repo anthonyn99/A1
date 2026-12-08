@@ -1,18 +1,5 @@
-import { nyClock } from '../core/clock.js';
-import { RULE_DAY_SETUPS as DAY_SETUPS } from '../core/detect-day.js';
-import { evalLast, warmupOf } from '../core/live-eval.js';
-import { entryPrices } from '../core/pilot.js';
-import { liquidityOf } from '../core/costs.js';
-import { checkEntry, flattenDue, riskPct, size, LIMITS } from '../core/risk-book.js';
-import { isStop, isTarget, isTime, riskValueOf, ruleText, rulesOf, timeframesOf } from '../core/strategy.js';
-import { isIntraday } from '../core/timeframes.js';
-import { styleOf } from '../core/scalp.js';
+import { checkEntry, riskPct, size, LIMITS } from '../core/risk-book.js';
 import { scaleShares } from '../core/size-learn.js';
-import { leaderOf } from '../core/leader.js';
-import { evalRule, series } from '../core/strategy-rules.js';
-import { isFresh, withVolume } from './market.js';
-import { atr } from '../core/indicators.js';
-import { replayTrail, extremes, minMove } from '../core/trail.js';
 
 const SHARD = 10;
 // Batch 7 F8: the pure live signal (candidate, exits, trails, freshness) moved to core/live-signal.js, shared with the
