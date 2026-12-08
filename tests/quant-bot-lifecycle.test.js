@@ -45,8 +45,8 @@ function spec(id, version = 1, extra = {}) {
     window: { start: '09:35', end: '15:30' }, flattenBy: null, earningsBlackout: true, from: 'max', to: FRI, rebalance: 'none',
     costs: { slippageCents: 1, fees: 'webull' }, benchmark: 'SPY', ...extra };
 }
-function addStrategy(conn, id, { version = 1, stage = 'gated', at = 1, report = { expectancyR: 0.3, trades: 80 } } = {}) {
-  const s = spec(id, version);
+function addStrategy(conn, id, { version = 1, stage = 'gated', at = 1, report = { expectancyR: 0.3, trades: 80 }, extra = {} } = {}) {
+  const s = spec(id, version, extra);
   conn.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, report, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
     .run(id, version, 'h-' + id + version, id, stage, JSON.stringify(s), '{"pass":true}', '[]', JSON.stringify(report), at, at);
 }
@@ -110,14 +110,16 @@ test('wilson bound, conviction and the trial rules are pure numbers', async () =
 });
 
 /** quant-bot's mode: admission needs paper (2026-12-03: no shadow stage, no shadow mode). */
-const setMode = (conn, mode) => conn.prepare("INSERT INTO bot_settings (version, at, author, reason, body) VALUES ((SELECT COALESCE(MAX(version), 0) + 1 FROM bot_settings), 1, 'tony', 'fixture', ?)").run(JSON.stringify({ mode, paused: false }));
+// Batch 7 F4: `lifecycle` (optional) is stored with it, e.g. { slots: { day: 12 } } for a test of the twelve-slot pool.
+const setMode = (conn, mode, lifecycle = null) => conn.prepare("INSERT INTO bot_settings (version, at, author, reason, body) VALUES ((SELECT COALESCE(MAX(version), 0) + 1 FROM bot_settings), 1, 'tony', 'fixture', ?)").run(JSON.stringify({ mode, paused: false, ...(lifecycle ? { lifecycle } : {}) }));
+const ONE_DESK = { slots: { day: 12 } };   // these older tests fill the whole pool from the Day desk
 
 test('admission (2026-12-05 night): every new strategy into shadow; paper only on an earned shadow record, twelve slots, best shadow PF first; a newer version replaces the older when promoted', async (t) => {
   const { conn, env } = await fixture(t);
   const { admit, liveStrategies } = await life;
   for (let i = 0; i < 14; i++) addStrategy(conn, 'strat-' + i, { at: 100 + i });
   assert.deepEqual(await admit(env, ny(FRI, '09:05')), []);   // mode off: nothing to admit to
-  setMode(conn, 'paper');
+  setMode(conn, 'paper', ONE_DESK);
   const first = await admit(env, ny(FRI, '09:05'));
   assert.equal(first.length, 14); assert.ok(first.every((m) => m[2] === 'shadow'));
   assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'strat-13'").get().why, /^Into shadow on 2026-11-27: every signal, no orders, no limit \(backtest 80 trades, 0\.30 R a trade\)/);
@@ -153,10 +155,32 @@ test('admission (2026-12-05 night): every new strategy into shadow; paper only o
   await admit(env, ny(MON, '13:25'));
   assert.equal(stageOf(conn, 'strat-x', 2), 'paper');
 });
+test('Batch 7 F4: each desk has its own slots; a full desk waits or bumps only its own trial, never another desk\'s', async (t) => {
+  const { conn, env } = await fixture(t);
+  const { admit } = await life;
+  setMode(conn, 'paper', { slots: { day: 1, swing: 1, invest: 0, scalp: 0 } });
+  const swing = { horizon: 'swing', timeframe: '1d', window: null };
+  addStrategy(conn, 'day-a', { at: 100, report: { expectancyR: 0.1, trades: 50 } }); addStrategy(conn, 'day-b', { at: 101 }); addStrategy(conn, 'swing-a', { at: 102, extra: swing });
+  await toPaper(conn, env, ['day-a', 'swing-a'], ny(FRI, '09:05'));
+  assert.equal(stageOf(conn, 'day-a'), 'paper'); assert.equal(stageOf(conn, 'swing-a'), 'paper');
+  earn(conn, 'day-b', { pf: 3 });
+  assert.deepEqual((await admit(env, ny(FRI, '10:00'))).filter((m) => m[2] !== 'shadow'), [], 'the Day desk is full: day-b waits, though the pool has room');
+  conn.prepare("UPDATE strategy_life SET paper_days = 8, conviction = 0").run();
+  assert.deepEqual(await admit(env, ny(MON, '10:00')), [['day-a', 1, 'retired'], ['day-b', 1, 'paper']], 'it bumps the Day trial, not the Swing one');
+  assert.equal(stageOf(conn, 'swing-a'), 'paper');
+  addStrategy(conn, 'inv-a', { at: 103, extra: { horizon: 'invest', timeframe: '1d', window: null } });
+  await admit(env, ny(MON, '10:05')); earn(conn, 'inv-a', { pf: 3 });
+  assert.deepEqual((await admit(env, ny(MON, '10:06'))).filter((m) => m[2] !== 'shadow'), [], 'a desk with no slots never takes paper or bumps another desk');
+  const { lifeSettings, patchLife } = await import(pathToFileURL(path.join(WDIR, 'lib', 'life-rules.js')).href);
+  assert.deepEqual(lifeSettings({}).slots, { day: 4, swing: 3, invest: 2, scalp: 3 }, 'defaults: twelve slots over four desks');
+  assert.equal(patchLife({}, { slots: { scalp: 5 } }).slots.scalp, 5);
+  assert.throws(() => patchLife({}, { slots: { crypto: 2 } }), /unknown lifecycle setting: slots\.crypto/);
+  assert.throws(() => patchLife({}, { slots: { day: 13 } }), /from 0 to 12/);
+});
 test('admission: a full book makes room for an earned shadow record, only after bumpAfter sessions with no edge, three a day', async (t) => {
   const { conn, env } = await fixture(t);
   const { admit } = await life;
-  setMode(conn, 'paper');
+  setMode(conn, 'paper', ONE_DESK);
   for (let i = 0; i < 12; i++) addStrategy(conn, 'run-' + i, { at: 100 + i, report: { expectancyR: 0.1 + i / 100, trades: 50 } });
   await toPaper(conn, env, Array.from({ length: 12 }, (_, i) => 'run-' + i), ny(FRI, '09:05'));
   assert.equal(stageOf(conn, 'run-11'), 'paper');
