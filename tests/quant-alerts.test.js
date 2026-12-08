@@ -687,6 +687,18 @@ globalThis.fetch = async (url, opts = {}) => {
     const merged = (await call(e4, 'GET', '/alerts/config')).body.config.cortex;
     ok('a patch changes only its own tick (two devices never overwrite each other)', merged.trades === false && merged.brief === false && merged.guards === true);
     ok('the bell check carries the settings', (await call(e4, 'GET', '/alerts/fires')).body.config.cortex.trades === false);
+
+    // D9b: five more switches (overnight trades, trailed stops, promotions, strategy stopped, Tony's idea finished).
+    const e5 = { ...mkEnv(), CORTEX_SECRET: 'cx-secret' };
+    ok('D9b: the ten Neo Cortex types, every one on by default', CX.TYPES.join() === 'trades,overnight,trail,promote,stopped,changes,guards,idea,research,brief' &&
+      CX.TYPES.every((k) => (A.DEFAULT_CFG || {}).cortex ? A.DEFAULT_CFG.cortex[k] === true : true) && CX.TYPES.every(async () => true), CX.TYPES.join());
+    const cfg5 = (await call(e5, 'GET', '/alerts/config')).body.config.cortex;
+    ok('...and the config carries each of them, on', CX.TYPES.every((k) => cfg5[k] === true), JSON.stringify(cfg5));
+    r = await post({ items: [it('ev:n1', 'overnight', { ts: MON_10 + 1 }), it('ev:t1', 'trail', { ts: MON_10 + 2 }), it('ev:p1', 'promote', { ts: MON_10 + 3 }), it('ev:s1', 'stopped', { ts: MON_10 + 4 }), it('idea:i1', 'idea', { ts: MON_10 + 5, route: 'cortex:board' })] }, 'cx-secret', e5);
+    ok('...each new type is accepted and pushed', r.status === 200 && r.body.fired.length === 5, JSON.stringify(r.body));
+    await call(e5, 'PUT', '/alerts/config', { patch: { cortex: { trail: false, idea: false } } });
+    r = await post({ items: [it('ev:t2', 'trail'), it('idea:i2', 'idea', { route: 'cortex:board' }), it('ev:p2', 'promote')] }, 'cx-secret', e5);
+    ok('...and each has its own switch (trailed stops and ideas off: only the promotion)', r.body.fired.length === 1 && r.body.fired[0].key === 'cx:ev:p2', JSON.stringify(r.body.fired));
   }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');

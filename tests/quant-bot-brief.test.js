@@ -173,7 +173,7 @@ test('outbox: the first flush only learns; then new moves, changes, guards, runs
   const items = sent[0].body.items;
   assert.deepEqual(items.map((i) => [i.type, i.title]), [
     ['trades', 'Neo Cortex: Short 5 NVDA at 168.60'], ['trades', 'Neo Cortex: Cover 5 NVDA at 166.10'],
-    ['changes', 'Neo Cortex: gap-fade → killed'], ['guards', 'Neo Cortex: kill switch pressed'],
+    ['stopped', 'Neo Cortex: gap-fade stopped (killed)'], ['guards', 'Neo Cortex: kill switch pressed'],
     ['research', 'Neo Cortex research ready'], ['brief', 'Neo Cortex brief ready']]);
   assert.match(items[0].route, /^cortex:today:2026-11-30:\d+$/);
   assert.equal(items[0].body, 'Rejected at VWAP');
@@ -181,6 +181,41 @@ test('outbox: the first flush only learns; then new moves, changes, guards, runs
   assert.equal(items[5].route, 'cortex:brief:' + MON);
   assert.deepEqual(await flushOutbox(env, ny(MON, '16:34'), { fetchFn }), { sent: 0, items: 0 });   // nothing twice
   assert.equal(sent.length, 1);
+});
+
+test('outbox D9b: overnight trades, trailed stops, promotions, stopped strategies and Tony\'s finished ideas have their own types', async (t) => {
+  const { flushOutbox, eventItem, offHours } = await import('../workers3/quant-bot/lib/outbox.js');
+  assert.equal(offHours(ny(MON, '10:00')), false);
+  assert.equal(offHours(ny(MON, '09:29')), true);
+  assert.equal(offHours(ny(MON, '16:00')), true);
+  assert.equal(offHours(ny(MON, '02:00')), true);
+  const e = (kind, extra) => eventItem({ id: 1, ts: ny(MON, '10:00'), kind, ...extra });
+  assert.deepEqual([e('entry', { side: 'long', qty: 3, symbol: 'AMD', price: 160 }).type, eventItem({ id: 2, ts: ny(MON, '18:30'), kind: 'entry', side: 'long', qty: 3, symbol: 'AMD', price: 160 }).type], ['trades', 'overnight']);
+  assert.equal(eventItem({ id: 2, ts: ny(MON, '18:30'), kind: 'exit', side: 'long', qty: 3, symbol: 'AMD', price: 161 }).title, 'Neo Cortex (outside hours): Sell 3 AMD at 161.00');
+  const tr = e('stop-move', { event_key: 'trail-c1-163.40', symbol: 'AMD', side: 'long', price: 163.4, why: 'Stop trailed to $163.40 (the trailing stop), from $160.00' });
+  assert.deepEqual([tr.type, tr.title, tr.route.startsWith('cortex:today:')], ['trail', 'Neo Cortex: AMD stop raised to 163.40', true]);
+  assert.equal(e('stop-move', { event_key: 'trail-c2-99.00', symbol: 'TSM', side: 'short', price: 99 }).title, 'Neo Cortex: TSM stop lowered to 99.00');
+  assert.equal(e('stop-move', { event_key: 'protect-o9', symbol: 'AMD' }).type, 'guards');   // a replaced missing stop: a guard
+  assert.deepEqual([e('stage', { event_key: 'stage-orb-2-paper-9', strategy: 'orb' }).type, e('stage', { event_key: 'stage-orb-2-paper-9', strategy: 'orb' }).title], ['promote', 'Neo Cortex: orb promoted to paper']);
+  assert.equal(e('stage', { event_key: 'stage-orb-2-active-9', strategy: 'orb' }).title, 'Neo Cortex: orb kept after its trial');
+  assert.deepEqual([e('stage', { event_key: 'stage-orb-2-retired-9', strategy: 'orb' }).type, e('stage', { event_key: 'stage-orb-2-paused-9', strategy: 'orb' }).type], ['stopped', 'changes']);
+  // Tony's idea, finished on the Desk: one item, once.
+  const { conn, env } = await fixture(t);
+  env.CORTEX_SECRET = 's';
+  const sent = [];
+  const fetchFn = async (url, init) => { sent.push(JSON.parse(init.body).items); return new Response('{"ok":true,"fired":[{}]}', { status: 200 }); };
+  await flushOutbox(env, ny(MON, '10:00'), { fetchFn });   // learn
+  const task = (id, status, finished, source = 'tony') => conn.prepare("INSERT INTO desk_tasks (id, agent, kind, subject, source, status, created, finished, result) VALUES (?, 'scout', 'idea', ?, ?, ?, ?, ?, ?)")
+    .run(id, 'Fade the CPI spike in TLT', source, status, ny(MON, '09:00'), finished, status === 'done' ? 'kept 1 of 3 variants' : null);
+  task('idea:1', 'done', ny(MON, '10:05'));
+  task('idea:2', 'running', null);
+  task('idea:3', 'done', ny(MON, '10:05'), 'self');   // Scout's own idea: not Tony's news
+  assert.deepEqual(await flushOutbox(env, ny(MON, '10:06'), { fetchFn }), { sent: 1, items: 1 });
+  assert.deepEqual(sent[0].map((i) => [i.type, i.title, i.body, i.route]), [['idea', 'Neo Cortex: your idea was tested', 'Fade the CPI spike in TLT: kept 1 of 3 variants', 'cortex:board']]);
+  assert.deepEqual(await flushOutbox(env, ny(MON, '10:07'), { fetchFn }), { sent: 0, items: 0 });   // once
+  conn.prepare("UPDATE desk_tasks SET status = 'failed', finished = ? WHERE id = 'idea:2'").run(ny(MON, '10:08'));
+  await flushOutbox(env, ny(MON, '10:09'), { fetchFn });
+  assert.equal(sent[1][0].title, 'Neo Cortex: your idea could not be tested');
 });
 
 test('outbox: a 5xx, a network error or a secret mismatch keeps the cursor (tried again), a 400 moves on; no secret = nothing sent', async (t) => {
