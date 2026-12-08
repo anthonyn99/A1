@@ -248,6 +248,19 @@ globalThis.fetch = async (url, opts = {}) => {
     ok('after the cooldown, still past it: it fires (the cross was kept, not lost)', x.fired.length === 1 && x.fired[0].rule === id);
   }
 
+  console.log('\nthe overnight session (2026-12-07)');
+  {
+    const e = mkEnv(), TUE_2 = NY(2026, 12, 8, 2), SAT_2 = NY(2026, 12, 12, 2);   // Tuesday 02:00 (overnight), Saturday 02:00 (none)
+    await call(e, 'POST', '/alerts', { alert: { symbol: 'TSLA', price: 400, params: { dir: 'above' } } });
+    const n0 = W.pushes.length;
+    W.now = TUE_2; W.prices = { TSLA: 399 }; await A.check(e, TUE_2);
+    W.now = TUE_2 + 60000; W.prices = { TSLA: 401 }; const x = await A.check(e, TUE_2 + 60000);
+    ok('a price alert runs in the overnight session and is pushed ("market hours only" counts it)', x.fired.length === 1 && x.fired[0].pushed !== null && !x.fired[0].why && W.pushes.length === n0 + 1, JSON.stringify(x.fired));
+    W.now = SAT_2; const y = await A.check(e, SAT_2);
+    ok('...a weekend night stays closed', y.skipped === 'closed');
+    W.now = MON_10;
+  }
+
   console.log('\nquiet, mute, market hours only, kinds off');
   {
     const e = mkEnv();
