@@ -626,7 +626,7 @@ globalThis.fetch = async (url, opts = {}) => {
     // The switches: Control ▸ Alerts ▸ Neo Cortex.
     await call(e, 'PUT', '/alerts/config', { config: { cortex: { trades: false } } });
     r = await post({ items: [it('ev:9', 'trades'), it('brief:2026-11-16', 'brief', { route: 'cortex:brief:2026-11-16' })] });
-    ok('trades switched off: only the brief is pushed', r.body.fired.length === 1 && r.body.fired[0].key === 'cx:brief:2026-11-16', JSON.stringify(r.body.fired));
+    ok('trades switched off: only the brief is pushed', r.body.fired.length === 1 && r.body.fired[0].key === 'cx:brief:brief:2026-11-16', JSON.stringify(r.body.fired));
     ok('the config round-trips the cortex section (defaults on for the rest)', (await call(e, 'GET', '/alerts/config')).body.config.cortex.brief === true && (await call(e, 'GET', '/alerts/config')).body.config.cortex.trades === false);
     await call(e, 'PUT', '/alerts/config', { config: { kinds: { cortex: false } } });
     r = await post({ items: [it('ev:10', 'guards')] });
@@ -641,7 +641,7 @@ globalThis.fetch = async (url, opts = {}) => {
     const write = (key, at = afterHours) => CX.cortexAlerts(e4, new Request('https://quant-api.test/alerts/cortex', {
       method: 'POST', headers: { 'x-cortex-secret': e4.CORTEX_SECRET }, body: JSON.stringify({ items: [it(key, 'brief')] }),
     }), at);
-    const get = (key) => e4.DB.sql.prepare('SELECT pushed, why, devices FROM alert_fires WHERE trigger_key = ?').get('cx:' + key);
+    const get = (key) => e4.DB.sql.prepare('SELECT pushed, why, devices FROM alert_fires WHERE trigger_key = ?').get('cx:brief:' + key);
     const cron = async (now) => {
       const jobs = [];
       await Wk.scheduled({ scheduledTime: now }, e4, { waitUntil(p) { jobs.push(p); } });
@@ -698,7 +698,15 @@ globalThis.fetch = async (url, opts = {}) => {
     ok('...each new type is accepted and pushed', r.status === 200 && r.body.fired.length === 5, JSON.stringify(r.body));
     await call(e5, 'PUT', '/alerts/config', { patch: { cortex: { trail: false, idea: false } } });
     r = await post({ items: [it('ev:t2', 'trail'), it('idea:i2', 'idea', { route: 'cortex:board' }), it('ev:p2', 'promote')] }, 'cx-secret', e5);
-    ok('...and each has its own switch (trailed stops and ideas off: only the promotion)', r.body.fired.length === 1 && r.body.fired[0].key === 'cx:ev:p2', JSON.stringify(r.body.fired));
+    ok('...and each has its own switch (trailed stops and ideas off: only the promotion)', r.body.fired.length === 1 && r.body.fired[0].key === 'cx:promote:ev:p2', JSON.stringify(r.body.fired));
+    // D9b box 2: the bell's Neo Cortex section filters by type, and Display Mode's count leaves Neo Cortex out.
+    let f5 = (await call(e5, 'GET', '/alerts/fires?kinds=cortex&cx=trail,guards')).body;
+    ok('...the bell shows one type: ?cx=trail,guards is only the trailed stop', f5.fires.length === 1 && f5.fires[0].cx === 'trail' && f5.fires[0].trigger_key === 'cx:trail:ev:t1', JSON.stringify(f5.fires.map((x) => x.trigger_key)));
+    f5 = (await call(e5, 'GET', '/alerts/fires?cx=promote,stopped')).body;
+    ok('...promotions and stopped strategies together', f5.fires.map((x) => x.cx).sort().join() === 'promote,promote,stopped', JSON.stringify(f5.fires.map((x) => x.cx)));
+    ok('...a bad cx word is dropped, never put in the query', (await call(e5, 'GET', "/alerts/fires?cx=x')--,TRAIL")).status === 200);
+    f5 = (await call(e5, 'GET', '/alerts/fires')).body;
+    ok('...the unread count says how many are Neo Cortex\'s (Display Mode subtracts them)', f5.unseen === 6 && f5.unseenCx === 6, f5.unseen + '/' + f5.unseenCx);
   }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
