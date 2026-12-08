@@ -365,13 +365,13 @@ function quantApi() {
         });
         return { json: { ok: true, alerts: out, config: state.alertCfg || ALERT_CFG() } };
       }
-      // C3: the notification center pages (before=), filters (kinds=, unread=1), marks read (ids / upTo) and clears.
+      // C3: the notification center pages (before=), filters (kinds=, cx= (D9b), unread=1), marks read (ids / upTo) and clears.
       if (p === '/alerts/fires') {
-        const q = u.searchParams, n = Number(q.get('limit')) || 50, before = Number(q.get('before')) || Infinity, ks = (q.get('kinds') || '').split(',').filter(Boolean);
+        const q = u.searchParams, n = Number(q.get('limit')) || 50, before = Number(q.get('before')) || Infinity, ks = (q.get('kinds') || '').split(',').filter(Boolean), cx = (q.get('cx') || '').split(',').filter(Boolean);
         const live = (state.alertFires || []).filter((f) => !f.cleared).sort((a, b) => b.id - a.id);
-        const rows = live.filter((f) => f.id < before && (!ks.length || ks.includes(f.kind)) && (q.get('unread') !== '1' || !f.seen));
+        const rows = live.filter((f) => f.id < before && (!ks.length || ks.includes(f.kind)) && (!cx.length || (f.kind === 'cortex' && cx.includes(f.cx))) && (q.get('unread') !== '1' || !f.seen));
         (posted.firesAsked = posted.firesAsked || []).push(u.search);
-        return { json: { ok: true, fires: rows.slice(0, n).map((f) => ({ ...f, test: f.rule_id === 'test' })), more: rows.length > n, unseen: live.filter((f) => !f.seen).length, config: state.alertCfg || ALERT_CFG() } };
+        return { json: { ok: true, fires: rows.slice(0, n).map((f) => ({ ...f, test: f.rule_id === 'test' })), more: rows.length > n, unseen: live.filter((f) => !f.seen).length, unseenCx: live.filter((f) => !f.seen && f.kind === 'cortex').length, config: state.alertCfg || ALERT_CFG() } };
       }
       if (p === '/alerts/seen') {
         const b = req.postData ? JSON.parse(req.postData) : {};
