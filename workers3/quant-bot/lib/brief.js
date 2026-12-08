@@ -110,16 +110,27 @@ export async function buildNumbers(env, day, at, { broker = paperBroker(env) } =
   return body;
 }
 
-/** Claude's post-close run → { commentary, lineup, retired, claude }, or the template's when it failed or never came. */
-export function mergeRun(body, run) {
+/** The day's failed post-close tries before `until` (the run the brief uses; null = all) → { failed, at, why } or null.
+ *  Tony 2026-12-07: a blocked try followed by one that worked must say so plainly in the Brief. */
+export async function failedTries(db, day, until = null) {
+  const { results } = await db.prepare("SELECT started, summary FROM lab_runs WHERE day = ? AND session = 'postclose' AND outcome = 'failed' AND ended IS NOT NULL" + (until ? ' AND ended <= ?' : '') + ' ORDER BY started')
+    .bind(...(until ? [day, until] : [day])).all();
+  if (!results || !results.length) return null;
+  const last = results[results.length - 1];
+  return { failed: results.length, at: results[0].started, why: String(last.summary || '').replace(/^Strategist did not run:?\s*/i, '').replace(/\s*It tries again within.*$/, '').slice(0, 200) };
+}
+
+/** Claude's post-close run → { commentary, lineup, retired, claude }, or the template's when it failed or never came.
+ *  `fails` (failedTries): the tries that failed first; with a good run the brief says it came on a later try. */
+export function mergeRun(body, run, fails = null) {
   if (run && run.outcome !== 'failed' && run.summary) {
     const res = (() => { try { return JSON.parse(run.results || '[]'); } catch (e) { return []; } })();
-    return { ...body, commentary: run.summary, claude: true, model: run.model || null,
+    return { ...body, commentary: run.summary, claude: true, model: run.model || null, tries: fails ? { ...fails, okAt: run.ended || null } : null,
       lineup: res.filter((x) => x.pass).map((x) => ({ id: x.id, name: x.name || x.id })).slice(0, 12),
       retired: res.filter((x) => x.retire).map((x) => ({ id: x.retire, why: x.why })).slice(0, 6) };
   }
   const why = run && run.outcome === 'failed' ? String(run.summary || 'Strategist did not run.').replace(/^Strategist did not run:?\s*/i, '') : 'no post-close run reached the bot by 5:15 PM (the PC was off or Claude\'s limit was reached)';
-  return { ...body, claude: false, commentary: `Strategist did not run (${why}). ${body.headline} Approved strategies keep their current settings tomorrow.` };
+  return { ...body, claude: false, tries: fails, commentary: `Strategist did not run (${why}). ${body.headline} Approved strategies keep their current settings tomorrow.` };
 }
 
 /** A brief made from the template at 17:15 (no post-close run yet) takes in a run that finished later (the PC opened
@@ -128,7 +139,7 @@ export async function withLateRun(db, day, body) {
   if (!body || !body.ready || body.claude) return body;
   const run = await db.prepare("SELECT model, outcome, summary, results, ended FROM lab_runs WHERE day = ? AND session = 'postclose' AND ended IS NOT NULL AND outcome NOT IN ('running', 'failed') ORDER BY ended DESC LIMIT 1").bind(day).first();
   if (!run || !run.summary) return body;
-  const next = { ...mergeRun(body, run), late: true };
+  const next = { ...mergeRun(body, run, await failedTries(db, day, run.ended).catch(() => null)), late: true };
   await db.prepare('UPDATE bot_briefs SET body = ? WHERE day = ?').bind(JSON.stringify(next), day).run();
   return next;
 }
@@ -176,8 +187,8 @@ export async function briefTick(env, at, opts = {}) {
   if (!body) { body = await buildNumbers(env, day, at, opts); made = true; }
   const run = await db.prepare("SELECT model, outcome, summary, results, ended FROM lab_runs WHERE day = ? AND session = 'postclose' AND ended IS NOT NULL AND outcome != 'running' ORDER BY ended DESC LIMIT 1").bind(day).first();
   let done = null;
-  if (run && run.outcome !== 'failed') done = mergeRun(body, run);
-  else if (minutes >= close + CLAUDE_DEADLINE) done = mergeRun(body, run);
+  if (run && run.outcome !== 'failed') done = mergeRun(body, run, await failedTries(db, day, run.ended).catch(() => null));
+  else if (minutes >= close + CLAUDE_DEADLINE) done = mergeRun(body, run, await failedTries(db, day).catch(() => null));
   if (done) {
     body = { ...done, ready: true, readyAt: at };
     if (lastOfWeek(day)) {
