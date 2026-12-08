@@ -81,8 +81,7 @@ function fakeBot() {
     await js(`var s=${card('brief')}.querySelector('[data-ncx-briefday]'); s.value=${JSON.stringify(FRI)}; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
     ok('the history picker: Friday\'s brief carries the week', await until(`!!${card('brief')}.querySelector('[data-ncx-week]') && /This week/i.test(${card('brief')}.innerText) && /\\+\\$240\\.50/.test(${card('brief')}.innerText)`, 8000), await js(`return ${card('brief')}.innerText;`));
     ok('...and its "What I learned" review (D8b), the lists one click away', await js(`var el=${card('brief')}.querySelector('[data-ncx-learned]'), d=el && el.querySelector('details'); return !!d && /What I learned/i.test(el.innerText) && /1 repeated mistake/.test(el.innerText) && /12 lessons/.test(el.innerText) && /stop too tight \\(14 trades, cost 3\\.1R\\)/.test(d.textContent) && /wider stop kept/.test(d.textContent);`), await js(`var el=${card('brief')}.querySelector('[data-ncx-learned]'); return el ? el.innerHTML : 'none';`));
-    await js("window.tbJournalShow('cortex'); 1");
-    await tab('journal');
+    await js(`document.querySelector('[data-ncx-sub="journal"]').click(); 1`);
     ok('...and the Journal activity shares the chosen day', await until(`document.querySelector('[data-ncx-day]')?.value === ${JSON.stringify(FRI)}`));
 
     console.log('\n2. Deep links from a push');
@@ -91,7 +90,7 @@ function fakeBot() {
     ok('cortex:brief:<day> opens the tab on that day\'s brief', await until(`!!document.querySelector('[data-cortex-tab]') && document.querySelector('[data-ncx-brief]') && document.querySelector('[data-ncx-brief]').getAttribute('data-ncx-brief') === ${JSON.stringify(bot.today)}`, 10000));
     await tab('portfolio');
     await route('cortex:today:' + bot.today + ':7');
-    ok('cortex:today:<day>:<id> opens the Journal and that move\'s drawer', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && document.querySelector('[data-ncx-journal-events]') && /Rejected at VWAP/.test(d.innerText); })()`, 10000));
+    ok('cortex:today:<day>:<id> opens Neo Cortex ▸ Journal and that move\'s drawer', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && document.querySelector('[data-ncx-journal-events]') && /Rejected at VWAP/.test(d.innerText); })()`, 10000));
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
 
