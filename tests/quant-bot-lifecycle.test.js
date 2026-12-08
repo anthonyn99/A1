@@ -172,7 +172,7 @@ test('Batch 7 F4: each desk has its own slots; a full desk waits or bumps only i
   addStrategy(conn, 'inv-a', { at: 103, extra: { ...daily, horizon: 'invest' } });
   await admit(env, ny(MON, '10:05')); earn(conn, 'inv-a', { pf: 3 });
   assert.deepEqual((await admit(env, ny(MON, '10:06'))).filter((m) => m[2] !== 'shadow'), [], 'a desk with no slots never takes paper or bumps another desk');
-  const { lifeSettings, patchLife } = await import(pathToFileURL(path.join(WDIR, 'lib', 'life-rules.js')).href);
+  const { lifeSettings, patchLife } = await import('../workers3/quant-bot/lib/life-rules.js');
   assert.deepEqual(lifeSettings({}).slots, { day: 4, swing: 3, invest: 2, scalp: 3 }, 'defaults: twelve slots over four desks');
   assert.equal(patchLife({}, { slots: { scalp: 5 } }).slots.scalp, 5);
   assert.throws(() => patchLife({}, { slots: { crypto: 2 } }), /unknown lifecycle setting: slots\.crypto/);
