@@ -2971,8 +2971,13 @@ function runEmergency(source, byName, scope){
 function exitEmergency(){
   setLocalEmg({ active:false, at:now(), source:'local', scope:'local', v:0 });
   S.report = null;
+  // A refusal is said out loud: the page clearing its own screen while the
+  // agent keeps enforcing is exactly how Emergency stayed on, unseen, on
+  // 2026-12-07 (the agent refused every command).
   var p = caps().kill
-    ? Agent.invoke('sh_emergency_off', {}).catch(function(){})
+    ? Agent.invoke('sh_emergency_off', {}).catch(function(e){
+        toast('The Shield agent did not turn Emergency off: ' + errText(e), true);
+      })
     : Promise.resolve();
   return p.then(function(){
     writeMine('local', { active:false, at:now(), source:'local' }, true).catch(function(){});
