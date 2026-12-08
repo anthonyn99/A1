@@ -9,7 +9,7 @@ import * as cryptoData from '../providers/crypto.js';
 import { isCrypto } from './crypto.js';
 import { ProviderError } from './net.js';
 import { getSplits, resplit } from './splits.js';
-import { BASE_TF, INTRADAY, aggregate, mergeBars, toTimeframe, within } from './bars.js';
+import { BASE_TF, INTRADAY, mergeBars, toTimeframe, within } from './bars.js';
 import { isTracker, isYield, yieldBars, yieldQuotes } from '../providers/trackers.js';
 import { nyClock } from './time.js';
 import { isTradingDay, addDays } from './holidays.js';
@@ -229,8 +229,10 @@ export async function getBars(L, env, sym, tf, from, to, adj, now, { night = fal
         const m = nyClock(b.t).minutes;
         return m < 240 || m >= 1200;
       });
-      const bucket = (t) => t - (nyClock(t).minutes % 240) * 60_000;
-      bars = mergeBars(bars, tf === '4h' ? aggregate(eligible, bucket) : eligible);
+      // The exchanges' own overnight bars (free SIP carries them since 2026-12-06) win over Blue Ocean's, one venue
+      // of many; BOATS fills only what SIP has not (20:00-21:00, before the exchanges open, and anything SIP lacks).
+      const have = new Set(base0.map((b) => b.t)), extra = eligible.filter((b) => !have.has(b.t));
+      bars = toTimeframe(mergeBars(base0, extra), tf);
       nightStatus = overnight == null ? 'unavailable' : eligible.length ? 'delayed' : 'empty';
       tried.push({ provider: 'alpaca-boats', answered: eligible.length });
     } catch (e) {

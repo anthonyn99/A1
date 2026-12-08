@@ -57,9 +57,9 @@ export function weekKey(t) {
 export const monthKey = (t) => nyMidnight(nyDate(t).slice(0, 8) + '01');
 export function fourHourKey(t) {
   const c = nyClock(t);
-  // Anything outside 04:00-20:00 (overnight prints) joins the nearest bucket of its day.
-  const start = Math.min(960, Math.max(240, 240 + Math.floor((c.minutes - 240) / 240) * 240));
-  return nyMidnight(c.date) + start * 60_000;
+  // New York 00/04/08/12/16/20: the 23-hour market's overnight hours (2026-12-06 on) get their own 20:00 and 00:00
+  // buckets, as the page builds them (TradeHub ui/chart-parts.js barStart), never folded into pre-market or after hours.
+  return nyMidnight(c.date) + Math.floor(c.minutes / 240) * 240 * 60_000;
 }
 /** Bars of `base` turned into `tf` (only the pairs in BASE_TF). */
 export function toTimeframe(bars, tf, { crypto = false, continuous = false } = {}) {
