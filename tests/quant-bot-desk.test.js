@@ -181,7 +181,7 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
     const ins = sql.prepare('INSERT INTO desk_tasks (id, agent, kind, subject, status, created, link) VALUES (?,?,?,?,?,?,?)');
     ins.run('run:a', 'scout', 'idea', 'Midday run', 'done', 1, null); ins.run('run:b', 'scout', 'idea', 'Post-close run', 'done', 1, null); ins.run('run:c', 'scout', 'idea', 'Pre-market run', 'done', 1, null);
     sql.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?)').run('sw', 1, 'h', 'Sw', 'paper', JSON.stringify({ horizon: 'swing', side: 'long', timeframe: '1d' }), '{}', '[]', 1, 1);
-    sql.prepare('INSERT INTO bot_events (event_key, ts, day, kind, strategy, version) VALUES (?,?,?,?,?,?)').run('e-1', 1, '2026-12-07', 'entry', 'sw', 1);
+    sql.prepare('INSERT INTO bot_events (event_key, ts, day, kind, strategy, version, why) VALUES (?,?,?,?,?,?,?)').run('e-1', 1, '2026-12-07', 'entry', 'sw', 1, 'x');
     const evId = sql.prepare('SELECT id FROM bot_events').get().id;
     ins.run('ev:' + evId, 'trader', 'order', 'Entered buy 3 X', 'done', 1, null); ins.run('ev:999999', 'trader', 'order', 'Order', 'done', 1, null); ins.run('bt:r:sw:1', 'quant', 'backtest', 'Sw', 'done', 1, 'sw');
     sql.prepare("INSERT INTO desk_agents (id, status, last_run, updated) VALUES ('scout','ok',1,1), ('trader','ok',1,1), ('quant','ok',1,1)").run();
