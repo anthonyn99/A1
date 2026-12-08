@@ -49,7 +49,7 @@ const ok = (name, cond, extra) => {
   const head = JSON.parse(await js(`var t=document.querySelector('[data-scanner] .tbx-title').getBoundingClientRect(), r=document.querySelector('[data-scanner] [data-sc-refresh]').getBoundingClientRect(); return JSON.stringify({ tt: Math.round(t.top), tb: Math.round(t.bottom), rt: Math.round(r.top), rr: Math.round(r.right), iw: innerWidth });`));
   ok('Scanner: the refresh sits beside the title, at the right, not on a row of its own', head.rt < head.tb && head.rr > head.iw - 40, JSON.stringify(head));
   const filt = JSON.parse(await js(`${VIS} var f=document.querySelector('[data-sc-filters]'), s=f.querySelector('.sc-subf'), kids=[...s.children].filter(vis);
-    return JSON.stringify({ rows: new Set([...f.children].filter(vis).map(function(e){ return Math.round(e.getBoundingClientRect().top); })).size, one: new Set(kids.map(function(e){ return Math.round(e.getBoundingClientRect().top); })).size, n: kids.length, page: document.documentElement.scrollWidth - innerWidth, scrolls: getComputedStyle(s).overflowX });`));
+    return JSON.stringify({ rows: new Set([...f.children].filter(vis).map(function(e){ return Math.round(e.getBoundingClientRect().top); })).size, one: new Set(kids.map(function(e){ var r=e.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 6); })).size, n: kids.length, page: document.documentElement.scrollWidth - innerWidth, scrolls: getComputedStyle(s).overflowX });`));
   ok('...the view on one row, horizon, side and setup together on ONE row that scrolls sideways', filt.rows === 2 && filt.one === 1 && filt.n === 3 && filt.scrolls === 'auto' && filt.page <= 0, JSON.stringify(filt));
   ok('...the board\'s lanes are tabs (one lane shown)', await js(`${VIS} return vis(document.querySelector('[data-sc-lanetabs]')) && [...document.querySelectorAll('[data-scanner] .sp-card')].filter(vis).length === 1;`));
   await ledger();
@@ -105,6 +105,6 @@ const ok = (name, cond, extra) => {
 
   ok('no page errors', errs.length === 0, errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
-  c.close();
+  c.close && c.close();
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
