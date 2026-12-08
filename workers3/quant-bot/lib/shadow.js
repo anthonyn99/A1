@@ -173,9 +173,12 @@ export function viewSummary(sum, open = []) {
 export const SHADOW_CAP = 400;
 
 /** GET /shadow/list: what the PC shadows, uncapped by any page size: every strategy on test (its twin) and the oldest
- *  SHADOW_CAP strategies in the shadow stage, each with its spec (following the watchlist) → { strategies, waiting, cap }. */
+ *  SHADOW_CAP strategies in the shadow stage, each with its spec (following the watchlist) and what is kept of its record
+ *  (`kept`: when it was last written and how many days; a host whose memory disagrees sends it whole)
+ *  → { strategies, waiting, cap }. */
 export async function getShadowList({ DB }) {
-  const { results } = await DB.prepare("SELECT s.id, s.version, s.stage, s.spec, s.updated, l.since, l.trial_from FROM strategies s LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
+  const { results } = await DB.prepare("SELECT s.id, s.version, s.stage, s.spec, s.updated, l.since, l.trial_from, o.at AS kept_at, o.days AS kept_days FROM strategies s " +
+    "LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version LEFT JOIN shadow_open o ON o.id = s.id AND o.version = s.version " +
     "WHERE s.stage IN ('shadow','paper','active','gated') ORDER BY CASE s.stage WHEN 'shadow' THEN 1 ELSE 0 END, COALESCE(l.since, s.updated), s.id").all();
   const wl = await readWatchlist(DB);
   const strategies = [], waiting = [];
@@ -186,7 +189,7 @@ export async function getShadowList({ DB }) {
     if (r.stage === 'shadow' && ++shadows > SHADOW_CAP) { waiting.push(r.id); continue; }
     const followed = followWatchlist(spec, wl && wl.symbols);
     strategies.push({ id: r.id, version: r.version, stage: r.stage, source: spec.source || null, since: r.since ?? r.updated, trialFrom: r.trial_from || null,
-      symbols: followed.universe?.symbols || [], spec });
+      symbols: followed.universe?.symbols || [], spec, kept: r.kept_at == null ? null : { at: r.kept_at, days: r.kept_days } });
   }
   return json({ ok: true, strategies, waiting, cap: SHADOW_CAP });
 }
