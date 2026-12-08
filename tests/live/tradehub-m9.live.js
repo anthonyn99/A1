@@ -81,9 +81,9 @@ const BAR = `var bars=[...document.querySelectorAll('#tradeboard-root [role=tabl
   }
   ok('Neo Quant: a half-typed question is still there after every fold and turn', typed === 'What is NVDA doing today' && keep.every((v) => v === typed), JSON.stringify({ typed, keep }));
 
-  // A return to a tab is dead still (rulebook 18): no layout shift after its third frame. Charts is left out: the chart
-  // library sizes itself from its own ResizeObserver one frame late (known, M9 log).
-  await js(`window.__ls = []; new PerformanceObserver(function(l){ l.getEntries().forEach(function(e){ window.__ls.push({ v: e.value, at: e.startTime, n: (e.sources||[]).map(function(s){ var n=s.node; return n && n.nodeType===1 ? n.tagName + '.' + String(n.className).split(' ')[0] : '?'; }).join(',') }); }); }).observe({ type: 'layout-shift' }); return 1;`);
+  // A return to a tab is dead still (rulebook 18): nothing in the page moves once it is drawn (its nodes are new, so
+  // any shift of them is a jump); only the fixed bars (Neo launchers, top bar name) change with the tab. Charts is left out: the chart library sizes itself from its own ResizeObserver one frame late (known, M9 log).
+  await js(`window.__ls = []; new PerformanceObserver(function(l){ l.getEntries().forEach(function(e){ var src=(e.sources||[]).map(function(s){ var n=s.node; return n && n.nodeType===1 ? n : n && n.parentElement; }); window.__ls.push({ v: e.value, at: e.startTime, bar: src.length > 0 && src.every(function(x){ return x && x.closest('.nq-dock-root,.tb-mtop,.tb-bbar'); }), n: src.map(function(x){ return x ? x.tagName + '.' + String(x.className).split(' ')[0] : '?'; }).join(',') }); }); }).observe({ type: 'layout-shift' }); return 1;`);
   const late = [];
   for (const id of TABS.filter((t) => t !== 'charts')) {
     await tab(id); await sleep(1500);   // the visit before (the fold steps above were each tab's first)
@@ -91,10 +91,10 @@ const BAR = `var bars=[...document.querySelectorAll('#tradeboard-root [role=tabl
     await js(`window.__ls.length = 0; window.__t0 = performance.now(); window.__fr = []; var t=[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(function(b){return b.offsetParent;}); if (t) t.click();
       var k=0; (function f(){ window.__fr.push(performance.now()); if (++k < 6) requestAnimationFrame(f); })(); return 1;`);
     await sleep(1500);
-    const r = JSON.parse(await js(`var f3 = window.__fr[3] || 0; return JSON.stringify(window.__ls.filter(function(e){ return e.at > f3 + 1 && e.v > 0.0005; }).map(function(e){ return e.n + ':' + e.v.toFixed(3) + '@' + Math.round(e.at - window.__t0); }));`));
+    const r = JSON.parse(await js(`return JSON.stringify(window.__ls.filter(function(e){ return !e.bar && e.v > 0.0005; }).map(function(e){ return e.n + ':' + e.v.toFixed(3) + '@' + Math.round(e.at - window.__t0); }));`));
     if (r.length) late.push(id + ' ' + r.join(' '));
   }
-  ok('a return to any tab is dead still: nothing shifts after its third frame (Charts excepted)', !late.length, late.join(' | '));
+  ok('a return to any tab is dead still: nothing but the fixed bars moves (Charts excepted)', !late.length, late.join(' | '));
 
   ok('no page errors', errs.length === 0, errs.slice(0, 4).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
