@@ -1,6 +1,7 @@
 // N8: Neo Cortex's alerts (A1-Priv docs/TradeHub/quant/n4-08.md). After each cron tick the outbox reads what is new
-// since its cursor (bot_outbox): journal moves (paper entries and exits), strategy changes, guards and the kill switch,
-// ended strategist runs and a ready brief, and hands them to quant-api in ONE request (POST /alerts/cortex, secret
+// since its cursor (bot_outbox): journal moves (paper entries and exits, overnight ones apart), trailed stops, promotions,
+// strategies stopped, other strategy changes, guards and the kill switch, Tony's finished Desk ideas (D9b), ended
+// strategist runs and a ready brief, and hands them to quant-api in ONE request (POST /alerts/cortex, secret
 // CORTEX_SECRET on both workers). quant-api owns the switches (Control ▸ Alerts ▸ Neo Cortex), quiet hours, the bell and
 // the push to Tony's devices. Nothing new = reads only; the cursor moves only after quant-api answered.
 import { nyClock } from '../core/clock.js';
@@ -17,12 +18,26 @@ export function stageOf(key) {
   return m ? m[1] : 'changed';
 }
 
-/** A journal row → an alert item, or null when it is not one Tony hears about. */
+/** A time outside the regular session (9:30 AM to 4 PM New York, Monday to Friday): pre-market, after hours, overnight. */
+export function offHours(ms) {
+  const c = nyClock(ms);
+  return c.dow === 0 || c.dow === 6 || c.minutes < 570 || c.minutes >= 960;
+}
+const PROMOTED = new Set(['paper', 'active']), STOPPED = new Set(['killed', 'retired']);
+
+/** A journal row → an alert item, or null when it is not one Tony hears about. Each item's type is one of the
+ *  switches in Control ▸ Alerts ▸ Neo Cortex (quant-api lib/cortex-alerts.js TYPES). */
 export function eventItem(e) {
   if (e.kind === 'entry' || e.kind === 'exit') {
     const verb = e.kind === 'entry' ? (e.side === 'short' ? 'Short' : 'Buy') : (e.side === 'short' ? 'Cover' : 'Sell');
-    return { key: 'ev:' + e.id, type: 'trades', ts: e.ts, symbol: e.symbol || null,
-      title: clip(`Neo Cortex: ${verb} ${e.qty ?? ''} ${e.symbol || ''}${e.price ? ' at ' + px(e.price) : ''}`.replace(/\s+/g, ' '), 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
+    const night = offHours(e.ts);   // D9b: trades outside regular hours have their own switch
+    return { key: 'ev:' + e.id, type: night ? 'overnight' : 'trades', ts: e.ts, symbol: e.symbol || null,
+      title: clip(`Neo Cortex${night ? ' (outside hours)' : ''}: ${verb} ${e.qty ?? ''} ${e.symbol || ''}${e.price ? ' at ' + px(e.price) : ''}`.replace(/\s+/g, ' '), 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
+  }
+  if (e.kind === 'stop-move') {   // D9b: a trailed stop (orders.js trailIntent, key trail-…); a replaced missing stop is a guard
+    if (!String(e.event_key || '').startsWith('trail-')) return { key: 'ev:' + e.id, type: 'guards', ts: e.ts, symbol: e.symbol || null, title: clip(`Neo Cortex: ${e.symbol || ''} stop replaced`, 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
+    return { key: 'ev:' + e.id, type: 'trail', ts: e.ts, symbol: e.symbol || null,
+      title: clip(`Neo Cortex: ${e.symbol || ''} stop ${e.side === 'short' ? 'lowered' : 'raised'}${e.price ? ' to ' + px(e.price) : ''}`, 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
   }
   if (e.kind === 'stage' && String(e.event_key).startsWith('size-')) {
     return { key: 'ev:' + e.id, type: 'changes', ts: e.ts, title: clip(`Neo Cortex: ${e.strategy || 'a strategy'} ${/^Size back up/.test(e.why || '') ? 'size back up' : 'trading smaller'}`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
@@ -30,6 +45,9 @@ export function eventItem(e) {
   // Tony's own settings saves (key settings-<version>) are his doing, not a strategy change: no alert.
   if ((e.kind === 'stage' && !String(e.event_key).startsWith('conviction-')) || (e.kind === 'edit' && !String(e.event_key).startsWith('settings-'))) {
     const stage = e.kind === 'edit' ? 'edited' : stageOf(e.event_key);
+    // D9b: a promotion (earned paper, kept after its trial) and a strategy stopped (retired, killed) have their own switches.
+    if (PROMOTED.has(stage)) return { key: 'ev:' + e.id, type: 'promote', ts: e.ts, title: clip(`Neo Cortex: ${e.strategy || 'a strategy'} ${stage === 'paper' ? 'promoted to paper' : 'kept after its trial'}`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
+    if (STOPPED.has(stage)) return { key: 'ev:' + e.id, type: 'stopped', ts: e.ts, title: clip(`Neo Cortex: ${e.strategy || 'a strategy'} stopped (${stage})`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
     return { key: 'ev:' + e.id, type: 'changes', ts: e.ts, title: clip(`Neo Cortex: ${e.strategy || 'a strategy'} ${stage === 'edited' ? 'edited' : '→ ' + stage}`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
   }
   if (e.kind === 'guard') {
@@ -53,6 +71,11 @@ export function runItem(r, today = null) {
     body: clip(failed ? r.summary : `${when}: ${passed} passed, ${refused} refused${retired ? ', ' + retired + ' retired' : ''}${r.outcome === 'no-edge' ? ' (no edge today)' : ''}.`, 400),
     route: 'cortex:lab' };
 }
+
+/** D9b: an idea Tony gave Scout on the Desk, finished (desk_tasks kind 'idea', source 'tony'). */
+export const ideaItem = (t) => ({ key: 'idea:' + t.id, type: 'idea', ts: t.finished,
+  title: t.status === 'done' ? 'Neo Cortex: your idea was tested' : 'Neo Cortex: your idea could not be tested',
+  body: clip(t.subject + (t.result ? ': ' + t.result : ''), 400), route: 'cortex:board' });
 
 export const briefItem = (b) => ({ key: 'brief:' + b.day, type: 'brief', ts: b.readyAt || b.at, title: 'Neo Cortex brief ready', body: clip(b.headline, 400), route: 'cortex:brief:' + b.day });
 
@@ -81,10 +104,12 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
   try { sentRuns = JSON.parse(cur.runs_sent || '[]'); } catch (e) {}
   // A run's `ended` comes from the PC, not from insert order: look back RUN_LOOKBACK past the newest one sent and skip the
   // ids already sent, so a late or retried post is still announced once.
-  const [evs, runs, briefs] = await Promise.all([
+  const [evs, runs, briefs, ideas] = await Promise.all([
     db.prepare('SELECT id, event_key, ts, kind, symbol, side, qty, price, strategy, why FROM bot_events WHERE id > ? ORDER BY id LIMIT ?').bind(cur.event_id, READ_MAX).all(),
     db.prepare("SELECT id, session, day, outcome, summary, results, ended FROM lab_runs WHERE ended > ? AND outcome != 'running' ORDER BY ended LIMIT 30").bind(cur.run_end - RUN_LOOKBACK).all(),
     db.prepare('SELECT day, body FROM bot_briefs WHERE day > ? ORDER BY day LIMIT 5').bind(cur.brief_day).all(),
+    // Tony's ideas finished since the last batch went out (bot_outbox.at); quant-api fires each key once anyway.
+    db.prepare("SELECT id, subject, status, result, finished FROM desk_tasks WHERE kind = 'idea' AND source = 'tony' AND status IN ('done','failed') AND finished > ? ORDER BY finished LIMIT 10").bind(cur.at).all(),
   ]);
   // An unreadable brief row is skipped (and passed), never left to stop every later alert.
   const briefRows = (briefs.results || []).map((r) => { try { return JSON.parse(r.body); } catch (e) { return { day: r.day, broken: true }; } });
@@ -98,8 +123,9 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
     runs_sent: [...runRows.map((r) => r.id), ...sentRuns].slice(0, 40),
   };
   // Never cut: at most READ_MAX events + 30 runs + 5 briefs (quant-api takes ITEMS_MAX 250 and folds a burst of trades).
-  const items = [...evRows.map(eventItem), ...runRows.map((r) => runItem(r, nyClock(at).date)), ...ready.map(briefItem)].filter(Boolean);
-  if (next.event_id === cur.event_id && !runRows.length && next.brief_day === cur.brief_day) return { sent: 0, items: 0 };
+  const ideaRows = ideas.results || [];
+  const items = [...evRows.map(eventItem), ...runRows.map((r) => runItem(r, nyClock(at).date)), ...ideaRows.map(ideaItem), ...ready.map(briefItem)].filter(Boolean);
+  if (next.event_id === cur.event_id && !runRows.length && !ideaRows.length && next.brief_day === cur.brief_day) return { sent: 0, items: 0 };
   if (!items.length) { await save(next); return { sent: 0, items: 0 }; }
   if (!env.CORTEX_SECRET) { await save(next); return { skipped: 'CORTEX_SECRET is not set on quant-bot', items: items.length }; }
   let res;
