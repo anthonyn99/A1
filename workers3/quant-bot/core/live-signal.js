@@ -40,6 +40,7 @@ function closeOn(date) {
   return halfByYear.get(year).has(date) ? HALF : CLOSE;
 }
 
+/** Is `bar` the newest closed bar of `tf` the strategy may act on now (today, within its width + 3 minutes; daily = the last session; weekly = last week). */
 export function isFresh(bar, tf, now, session) {
   if (!bar) return false;
   const date = nyClock(bar.t).date;
@@ -67,6 +68,7 @@ export function minuteVolume(history, before) {
     .map(([minute, values]) => [minute, values.reduce((sum, value) => sum + value, 0)]));
 }
 
+/** Today's bars with closedRvol: the bar's volume against the same minute of the 19 sessions before (minuteVolume). */
 export function withVolume(bars, date, minuteSums) {
   return bars.map((bar) => {
     const t = nyClock(bar.t);
@@ -97,6 +99,7 @@ export const DAILY_BAND = 0.01;
 const r2 = (value) => Math.round(value * 100) / 100;
 const leaves = (block) => (block?.all || block?.any) ? [...(block.all || []), ...(block.any || [])].flatMap(leaves) : block ? [block] : [];
 
+/** A 5-minute strategy whose rules use a day setup (opening range and the like): it reads relative volume. */
 export const usesDaySetup = (spec) => spec.timeframe === '5m' && rulesOf(spec).some((r) => DAY_SETUPS.includes(r.setup));
 
 function explain(context, spec, bar, session) {
@@ -191,6 +194,7 @@ export function trailFor(position, spec, bars, { now, session } = {}) {
   return better >= minMove(A.at(-1)) - 1e-9 ? { stop: r.stop, why: r.why } : null;
 }
 
+/** Why a held position should close on this bar (flatten, time exit, an exit rule), or null. */
 export function exitReason(position, spec, bars, { now, session, daily, bench, volume, htf = null, lead = null } = {}) {
   if (flattenDue(position, session.minutes, { half: session.half, flattenBy: spec.flattenBy })) return 'Session flatten due';
   const raw = bars || [], last = raw.at(-1);
