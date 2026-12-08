@@ -39,7 +39,7 @@ function fakeBot() {
     if (auth !== 'Bearer ' + KEY) return { status: 401, json: { error: 'unauthorized' } };
     if (p === '/state') return { json: { ok: true, mode: 'paper', paused: false, market: 'closed', equity: 5084.2, dayPnl: 84.2, deployed: 0, positions: [], shadowSessions: 2, halted: null, lastCheck: now - 60000, limits: { book: 5000, maxDeployed: 3000 } } };
     if (p === '/today') return { json: { ok: true, day: u.searchParams.get('day'), events: u.searchParams.get('day') === today ? events : events }, headers: { etag: '"x-' + u.searchParams.get('day') + '"' } };
-    if (p === '/lifecycle') return { json: { ok: true, strategies: [], setups: [], review: null } };
+    if (p === '/lifecycle') return { json: { ok: true, strategies: [{ id: 'semis-orb', version: 1, name: 'Semis opening-range breakout', stage: 'active', style: 'day', side: 'long', timeframe: '5m', trades: 15, pnl: 212.4 }], setups: [], review: null } };   // F10: semis-orb is a Day strategy
     if (p === '/lab/runs') return { json: { ok: true, runs: [] } };
     if (p === '/briefs') return { json: { ok: true, briefs: [{ day: today, ready: true, headline: 'h', week: false }, { day: FRI, ready: true, headline: 'h', week: true }] } };
     if (p.startsWith('/brief/')) return { json: { ok: true, day: p.slice(7), brief: brief(p.slice(7)) } };
