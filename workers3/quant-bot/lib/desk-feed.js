@@ -8,31 +8,47 @@
 //   feedAgent(env, a)      one agent's line (Shadow after a shadow post, Trader after the decision check), at most one
 //                          changed message every 15 minutes
 // A feed failure is logged by the caller and never fails the request or the tick that carried it.
-import { agentStmt, taskStmt, brainStmt, deskChanged } from './desk.js';
+import { agentStmt, taskStmt, brainStmt, deskChanged, scoutOf, traderOf } from './desk.js';
 import { familyHash, familyOf } from '../core/strategy.js';
+import { ROLES, roleOf } from '../core/roles.js';
 
 export const LABEL = { premarket: 'Pre-market', midday: 'Midday', postclose: 'Post-close', now: 'On-demand', study: 'Content study', sweep: 'Library sweep' };
 export const EVENTS_KEY = 'desk:events', EVENTS_MAX = 200, FEED_GAP_MS = 15 * 60_000;
 const firstLine = (s, n = 200) => String(s || '').split('\n').map((x) => x.trim()).find(Boolean)?.slice(0, n) || null;
 const pf = (x) => (x == null ? 'n/a' : x === Infinity || x > 99 ? 'no losses' : Number(x).toFixed(2));
 
+/** Batch 7: the desk each scheduled session belongs to (Tony 2026-12-08: Day before the open, Scalp at midday, Swing
+ *  after the close; Invest on Saturday and Wednesday after the close, named by the run itself). */
+export const SESSION_DESK = { premarket: 'day', midday: 'scalp', postclose: 'swing' };
+/** A result row's desk: its own, its report's, or its spec's. */
+export const rowDesk = (r) => { const d = r && (r.role || (r.report && r.report.role) || (r.spec && roleOf(r.spec))); return ROLES.includes(d) ? d : null; };
+/** A run's desk: the run's own `role`, else its session's, else the desk most of its proposals belong to, else Day. */
+export function runDesk(rec, idea = null) {
+  if (ROLES.includes(rec.role)) return rec.role;
+  if (idea && ROLES.includes(idea.role)) return idea.role;
+  if (SESSION_DESK[rec.session]) return SESSION_DESK[rec.session];
+  const n = {};
+  for (const r of Array.isArray(rec.results) ? rec.results : []) { const d = rowDesk(r); if (d) n[d] = (n[d] || 0) + 1; }
+  return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || 'day';
+}
+
 /** A lab run record → the Desk batch (pure). `idea`: the research request of kind 'idea' this run claimed, if any. */
 export function runReport(rec, { idea = null } = {}) {
-  const label = LABEL[rec.session] || rec.session, sweep = rec.session === 'sweep';
-  const agent = sweep ? 'quant' : 'scout', source = sweep ? 'library' : rec.session === 'study' ? 'content' : idea ? 'tony' : 'self';
+  const label = LABEL[rec.session] || rec.session, sweep = rec.session === 'sweep', desk = sweep ? null : runDesk(rec, idea);
+  const agent = sweep ? 'quant' : scoutOf(desk), source = sweep ? 'library' : rec.session === 'study' ? 'content' : idea ? 'tony' : 'self';
   const running = rec.outcome === 'running', waiting = !running && rec.outcome === 'failed' && !!(rec.usage && (rec.usage.limited || rec.usage.resume_at));
   const status = running ? 'running' : waiting ? 'waiting' : rec.outcome === 'failed' ? 'failed' : 'ok';
   const summary = firstLine(rec.summary, 300);
   const out = { agents: [{ id: agent, status, msg: running ? `${label} run started` : summary || `${label} run: ${rec.outcome}` }], tasks: [], brain: [] };
   const taskStatus = running ? 'running' : status === 'failed' ? 'failed' : status === 'waiting' ? 'blocked' : 'done';
-  out.tasks.push({ id: 'run:' + rec.id, agent, kind: sweep ? 'sweep' : rec.session === 'study' ? 'study' : 'idea', source, status: taskStatus,
+  out.tasks.push({ id: 'run:' + rec.id, agent, kind: sweep ? 'sweep' : rec.session === 'study' ? 'study' : 'idea', source, status: taskStatus, role: desk,
     subject: `${label} run` + (idea ? ': ' + String(idea.note || '').slice(0, 150) : ''), result: running ? null : summary, link: rec.id });
-  if (idea) out.tasks.push({ id: 'idea:' + idea.id, agent: 'scout', kind: 'idea', source: 'tony', status: taskStatus, subject: String(idea.note || 'Your idea').slice(0, 200), result: running ? null : summary, link: rec.id });
+  if (idea) out.tasks.push({ id: 'idea:' + idea.id, agent, kind: 'idea', source: 'tony', status: taskStatus, role: desk, subject: String(idea.note || 'Your idea').slice(0, 200), result: running ? null : summary, link: rec.id });
   if (running || sweep) return out;   // the sweep tests hundreds of library variants daily: one summary task, no graveyard
   const rows = (Array.isArray(rec.results) ? rec.results : []).filter((r) => r && 'pass' in r).slice(0, 20);
   for (const r of rows) {
     const rep = r.report || {}, nums = rep.trades != null ? `${rep.trades} trades, PF ${pf(rep.profitFactor)}` : 'no trades';
-    out.tasks.push({ id: `bt:${rec.id}:${r.id}:${r.version}`.slice(0, 96), agent: 'quant', kind: 'backtest', source, status: r.pass ? 'done' : 'failed',
+    out.tasks.push({ id: `bt:${rec.id}:${r.id}:${r.version}`.slice(0, 96), agent: 'quant', kind: 'backtest', source, status: r.pass ? 'done' : 'failed', role: rowDesk(r),
       subject: String(r.name || r.id).slice(0, 200), link: r.id,
       result: r.pass ? `Passed the Gate: ${nums}${r.published ? ', into shadow' : r.unchanged ? ' (already stored)' : ''}` : `Failed the Gate: ${(r.reasons || [])[0] || 'no reason given'} (${nums})` });
     if (!r.pass && /^f[0-9a-f]{8}$/.test(String(r.fhash || ''))) {
@@ -43,7 +59,7 @@ export function runReport(rec, { idea = null } = {}) {
   }
   // D4: the Critic's verdict on each Gate pass (the run's rows carry { pass, cause }).
   const judged = rows.filter((r) => r.pass && r.critic);
-  for (const r of judged) out.tasks.push({ id: `cr:${rec.id}:${r.id}:${r.version}`.slice(0, 96), agent: 'critic', kind: 'critic', source, status: 'done', link: r.id,
+  for (const r of judged) out.tasks.push({ id: `cr:${rec.id}:${r.id}:${r.version}`.slice(0, 96), agent: 'critic', kind: 'critic', source, status: 'done', link: r.id, role: rowDesk(r),
     subject: String(r.name || r.id).slice(0, 200), result: r.critic.pass ? 'Clean: every test with enough data passed' : `Flagged: ${String(r.critic.cause || '').slice(0, 300)} (still shadows; paper needs a stronger record)` });
   if (judged.length) { const fl = judged.filter((r) => !r.critic.pass).length; out.agents.push({ id: 'critic', status: 'ok', msg: `${judged.length} Gate pass${judged.length === 1 ? '' : 'es'} checked from the ${label.toLowerCase()} run: ${judged.length - fl} clean, ${fl} flagged` }); }
   if (out.brain.length) out.agents.push({ id: 'librarian', status: 'ok', msg: `Graveyard: ${out.brain.length} more from the ${label.toLowerCase()} run, so they are never tried again` });
