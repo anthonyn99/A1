@@ -105,6 +105,9 @@ function fakeBot() {
     await until(`/Version 3 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000);
     await setField('limits.styleShare.invest', 0);
     ok('a style at 0% is saved as a share of 0 (long-term off)', await until(`/Version 4 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.limits && x.body.settings.limits.styleShare && x.body.settings.limits.styleShare.invest === 0));
+    ok('Batch 7 F4: the Traders table has all four desks, Scalp\'s share included, each with its slots', await js(`var g=${q('[data-ncx-group="styles"]')}; return /Traders/.test(g.innerText) && ['day','swing','invest','scalp'].every(function(k){return g.querySelector('[data-ncx-field="limits.styleShare.'+k+'"]') && g.querySelector('[data-ncx-field="lifecycle.slots.'+k+'"]');});`));
+    await setField('lifecycle.slots.scalp', 5);
+    ok('...a desk\'s slots are saved in the lifecycle settings', await until(`/Version 5 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.lifecycle && x.body.settings.lifecycle.slots && x.body.settings.lifecycle.slots.scalp === 5));
     await setField('lifecycle.kill.sleeveDD', 6);
     ok('a lifecycle rule saves as a nested patch', await until(`/Version 5 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.lifecycle && x.body.settings.lifecycle.kill && x.body.settings.lifecycle.kill.sleeveDD === 6));
 
