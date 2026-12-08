@@ -159,7 +159,8 @@ test('Batch 7 F4: each desk has its own slots; a full desk waits or bumps only i
   const { conn, env } = await fixture(t);
   const { admit } = await life;
   setMode(conn, 'paper', { slots: { day: 1, swing: 1, invest: 0, scalp: 0 } });
-  const swing = { horizon: 'swing', timeframe: '1d', window: null };
+  const daily = { timeframe: '1d', window: null, entry: { all: [{ ind: 'close', op: '>', than: { ind: 'sma', args: [20] } }] }, exit: { any: [{ stop: 'atr', value: 2 }, { target: 'r', value: 2 }, { bars: 10 }] } };
+  const swing = { ...daily, horizon: 'swing' };
   addStrategy(conn, 'day-a', { at: 100, report: { expectancyR: 0.1, trades: 50 } }); addStrategy(conn, 'day-b', { at: 101 }); addStrategy(conn, 'swing-a', { at: 102, extra: swing });
   await toPaper(conn, env, ['day-a', 'swing-a'], ny(FRI, '09:05'));
   assert.equal(stageOf(conn, 'day-a'), 'paper'); assert.equal(stageOf(conn, 'swing-a'), 'paper');
@@ -168,7 +169,7 @@ test('Batch 7 F4: each desk has its own slots; a full desk waits or bumps only i
   conn.prepare("UPDATE strategy_life SET paper_days = 8, conviction = 0").run();
   assert.deepEqual(await admit(env, ny(MON, '10:00')), [['day-a', 1, 'retired'], ['day-b', 1, 'paper']], 'it bumps the Day trial, not the Swing one');
   assert.equal(stageOf(conn, 'swing-a'), 'paper');
-  addStrategy(conn, 'inv-a', { at: 103, extra: { horizon: 'invest', timeframe: '1d', window: null } });
+  addStrategy(conn, 'inv-a', { at: 103, extra: { ...daily, horizon: 'invest' } });
   await admit(env, ny(MON, '10:05')); earn(conn, 'inv-a', { pf: 3 });
   assert.deepEqual((await admit(env, ny(MON, '10:06'))).filter((m) => m[2] !== 'shadow'), [], 'a desk with no slots never takes paper or bumps another desk');
   const { lifeSettings, patchLife } = await import(pathToFileURL(path.join(WDIR, 'lib', 'life-rules.js')).href);
