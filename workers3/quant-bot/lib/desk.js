@@ -2,14 +2,18 @@
 // 0019): Neo Cortex as a team of sixteen agents, each with one job, all reporting to one board and sharing one brain.
 //   POST /desk/batch { agents?: [{ id, status, msg? }], tasks?: [{ id, agent, kind, subject, source?, status, result?, link?, role? }],
 //                      brain?: [{ kind, hash, title, family?, body?, metrics?, source? }] }   one call per job run
-//   GET  /desk                         the agents (with done today / open), the last 150 tasks, the funnel, brain counts
+//   GET  /desk                         the agents (with done today / open, where each runs), the four desks' numbers, the
+//                                      hosts' beats, the last 150 tasks, the funnel, brain counts
 //   GET  /brain?kind=&q=&limit=        the brain, newest first (the Funnel's searchable graveyard; Scout's digest)
 //   POST /desk/idea { text, role?, author? }  Tony's idea for a desk's Scout: its own research request (kind 'idea'), and a board task
 // Writes skip what did not change (an agent row whose status and message are the same is not rewritten; rulebook 22).
 // GET /desk is held 30 s per isolate and answers 304 to a matching If-None-Match, so an open tab costs almost nothing.
 import { json } from './lab.js';
 import { nyClock, nyMidnight } from '../core/clock.js';
-import { ROLES, scoutName, traderName } from '../core/roles.js';
+import { ROLES, roleOf, scoutName, traderName } from '../core/roles.js';
+import { readSettings } from './state.js';
+import { lifeSettings } from './life-rules.js';
+import { dayTrades } from './brief.js';
 
 // Batch 7 F2 (A1-Priv docs/TradeHub/quant-roles.md): four desks (Day, Swing, Invest, Scalp), each a Scout that hunts only
 // its kind of strategy and a Trader that trades only that kind (core/roles.js), plus eight agents that serve every desk.
@@ -158,6 +162,34 @@ export async function funnel(db, now = Date.now()) {
   };
 }
 
+// Batch 7 F9: where each agent runs. A Scout (and the Quant, Critic and Librarian, which work inside its runs) runs on the
+// Oracle VM once the `scout` job is cut over and the VM beats; the Researcher follows `web`, Shadow `shadow`; the Day and
+// Scalp Traders run on the Live Desk while it beats (else quant-bot's cron); the rest are quant-bot's own crons.
+export const VM_FRESH_MS = 20 * 60_000, LIVE_FRESH_MS = 3 * 60_000;
+const JOB_OF = { researcher: 'web', quant: 'scout', critic: 'scout', librarian: 'scout', shadow: 'shadow' };
+/** An agent → 'vm' | 'pc' | 'live' | 'bot', from the cut-over list and the hosts' last beats. */
+export function hostOfAgent(a, { cutover = [], beats = {} } = {}, now = Date.now()) {
+  const vm = beats.vm && now - beats.vm.at <= VM_FRESH_MS, live = beats.live && now - beats.live.at <= LIVE_FRESH_MS;
+  const job = a.group === 'scouts' ? 'scout' : JOB_OF[a.id];
+  if (job) return vm && cutover.includes(job) ? 'vm' : 'pc';
+  if (a.group === 'traders' && (a.desk === 'day' || a.desk === 'scalp') && live) return 'live';
+  return 'bot';
+}
+/** The four desks' numbers: live strategies of their slots, how many shadow, today's closed P&L. */
+export function deskNumbers(strategies, slots, trades) {
+  const role = new Map(), out = Object.fromEntries(ROLES.map((r) => [r, { id: r, live: 0, slots: Number(slots[r]) || 0, shadow: 0, pnl: 0, trades: 0 }]));
+  for (const s of strategies) {
+    let spec = null; try { spec = JSON.parse(s.spec); } catch { continue; }
+    const r = roleOf(spec);
+    role.set(s.id, r);
+    if (!r || spec.source === 'scanner') continue;
+    if (s.stage === 'paper' || s.stage === 'active') out[r].live++;
+    else if (s.stage === 'shadow' || s.stage === 'gated') out[r].shadow++;
+  }
+  for (const t of trades) { const r = role.get(t.strategy); if (r && out[r]) { out[r].pnl = Math.round((out[r].pnl + t.pnl) * 100) / 100; out[r].trades++; } }
+  return ROLES.map((r) => out[r]);
+}
+
 async function etagOf(s) {
   const b = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s));
   return '"' + [...new Uint8Array(b)].slice(0, 10).map((x) => x.toString(16).padStart(2, '0')).join('') + '"';
@@ -166,20 +198,33 @@ async function etagOf(s) {
 export async function getDesk(req, env, now = Date.now()) {
   if (!held || now - held.at > DESK_TTL_MS) {
     const db = env.DB, start = nyMidnight(nyClock(now).date);
-    const [agents, tasks, counts, brain, fun] = await Promise.all([
+    const [agents, tasks, counts, brain, fun, strats, meta, settings, trades] = await Promise.all([
       db.prepare('SELECT id, status, last_run, last_msg FROM desk_agents').all(),
       db.prepare('SELECT id, agent, kind, subject, source, status, created, finished, result, link, role FROM desk_tasks ORDER BY created DESC LIMIT ?').bind(TASKS_SHOWN).all(),
       db.prepare("SELECT agent, SUM(CASE WHEN status = 'done' AND finished >= ? THEN 1 ELSE 0 END) AS done, SUM(CASE WHEN status IN ('queued','running') THEN 1 ELSE 0 END) AS open FROM desk_tasks WHERE created >= ? OR status IN ('queued','running') GROUP BY agent").bind(start, start - 7 * 86_400_000).all(),
       db.prepare('SELECT kind, COUNT(*) AS n, MAX(at) AS last FROM brain GROUP BY kind').all(),
       funnel(db, now),
+      db.prepare("SELECT id, stage, spec FROM strategies WHERE stage IN ('shadow','gated','paper','active')").all(),
+      db.prepare("SELECT k, v, at FROM bot_meta WHERE k >= 'host' AND k < 'hosu'").all(),
+      readSettings(db),
+      dayTrades(db, start, start + 86_400_000),
     ]);
+    const beats = {};
+    let cutover = [];
+    for (const r of meta.results || []) {
+      if (r.k === 'hosts:cutover') cutover = parse(r.v) || [];
+      else if (r.k.startsWith('host:')) beats[r.k.slice(5)] = { at: Number(r.at), ...(parse(r.v) || {}) };
+    }
+    const hosts = { cutover: Array.isArray(cutover) ? cutover : [], beats };
     const row = new Map((agents.results || []).map((r) => [r.id, r])), cnt = new Map((counts.results || []).map((r) => [r.agent, r]));
     const body = JSON.stringify({
       ok: true, at: now, groups: GROUPS.map(([id, label]) => ({ id, label })),
       agents: AGENTS.map((a) => {
         const r = row.get(a.id) || {}, c = cnt.get(a.id) || {};
-        return { ...a, status: r.status || 'idle', lastRun: r.last_run || null, lastMsg: r.last_msg || null, done: Number(c.done || 0), open: Number(c.open || 0) };
+        return { ...a, status: r.status || 'idle', lastRun: r.last_run || null, lastMsg: r.last_msg || null, done: Number(c.done || 0), open: Number(c.open || 0), host: hostOfAgent(a, hosts, now) };
       }),
+      desks: deskNumbers(strats.results || [], lifeSettings(settings.settings.lifecycle).slots, trades),
+      hosts,
       tasks: (tasks.results || []).map((t) => ({ ...t })),
       funnel: fun,
       brain: Object.fromEntries((brain.results || []).map((r) => [r.kind, { n: Number(r.n), last: r.last }])),
