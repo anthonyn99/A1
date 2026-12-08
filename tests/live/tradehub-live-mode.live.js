@@ -45,7 +45,8 @@ const ok = (name, cond, extra) => {
     await startFps();
     await js(`document.querySelector('${T} [data-trade-mode="live"]').click(); return 1;`);
     ok('the ink starts (a view transition over the main pane only)', await until(`document.documentElement.classList.contains('tbx-inking') && document.querySelector('.tb-main').style.viewTransitionName === 'tbx-ink'`, 1500));
-    for (const ms of [250, 550, 900, 1400]) { await sleep(ms === 250 ? 250 : ms - [250, 550, 900, 1400][[250, 550, 900, 1400].indexOf(ms) - 1]); await shot('live-ink-' + ms); }
+    let at = 0;
+    for (const ms of [150, 350, 600, 900, 1300, 1800]) { await sleep(ms - at); at = ms; await shot('live-ink-' + ms); }
     ok('the ink is done within 2.6 s and leaves nothing behind', await until(`!document.documentElement.classList.contains('tbx-inking') && !document.querySelector('.tb-main').style.viewTransitionName && !document.documentElement.style.getPropertyValue('--ink-x')`, 2600));
     const f1 = await fps();
     ok('the page kept drawing smoothly during the ink (median frame under 25 ms)', f1.p50 && f1.p50 < 25, JSON.stringify(f1));
