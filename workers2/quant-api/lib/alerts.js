@@ -46,8 +46,9 @@ export const DEFAULT_CFG = Object.freeze({
   cards: { price: false, signal: false, graded: true, regime: false, catalyst: true, data: false, order: false, cortex: false },
   // T7: which order events and which brokers alert (Control ▸ Alerts ▸ Trading). His own cancels stay quiet by default.
   trading: { filled: true, partial: true, canceled: false, rejected: true, alpaca: true, webull: true },
-  // N8: which Neo Cortex alerts are pushed (Control ▸ Alerts ▸ Neo Cortex); all on by default.
-  cortex: { trades: true, changes: true, guards: true, research: true, brief: true },
+  // N8: which Neo Cortex alerts are pushed (Control ▸ Alerts ▸ Neo Cortex); all on by default. D9b added overnight,
+  // trail, promote, stopped and idea (lib/cortex-alerts.js TYPES; quant-bot lib/outbox.js makes the items).
+  cortex: { trades: true, overnight: true, trail: true, promote: true, stopped: true, changes: true, guards: true, idea: true, research: true, brief: true },
   speak: true,                           // the page speaks a new alert when voice allows it
 });
 const ID_RE = /^[\w-]{1,64}$/, HHMM = /^([01]\d|2[0-3]):[0-5]\d$/, SETUP_RE = /^[a-z][a-z-]{1,23}$/;
