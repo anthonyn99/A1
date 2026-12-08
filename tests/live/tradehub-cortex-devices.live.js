@@ -61,7 +61,9 @@ const MEASURE = (touch, scope) => `
     const leaf = ctl || (!e.children.length && (e.textContent || '').trim());
     if (!leaf) return;
     if ((r.right > W + 1 || r.left < -1) && !scrollsX(e)) over.push(label(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + '/' + W);
-    if (${touch} && ctl && e.type !== 'hidden' && e.type !== 'range' && (r.width < ${SMALL} || r.height < ${SMALL})) {
+    // a checkbox is hit through its label; A1's resize grip (Shared/resizegrip.js) is 38 px everywhere, a corner handle
+    const hit = /^(checkbox|radio)$/.test(e.type) && e.closest('label') ? e.closest('label').getBoundingClientRect() : r;
+    if (${touch} && ctl && !e.classList.contains('a1-grip') && e.type !== 'hidden' && e.type !== 'range' && (hit.width < ${SMALL} || hit.height < ${SMALL})) {
       const k = label(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height);
       if (seen.has(k)) return; seen.add(k);
       (e.closest('[data-ncx-journal] .tbp') && !e.closest('[data-ncx-journal-events]') ? table : small).push(k);
