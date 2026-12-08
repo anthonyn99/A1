@@ -83,6 +83,10 @@ const BAR = `var bars=[...document.querySelectorAll('#tradeboard-root [role=tabl
     await set(w, h, touch); await sleep(900);
     keep.push(await js(`var t=document.querySelector('[data-nq-input]') || document.querySelector('.nq-compose textarea') || document.querySelector('#tradeboard-root textarea'); return t ? t.value : '(none)';`));
   }
+  await set(390, 844, true); await sleep(900);
+  await js(`var s=document.querySelector('.tb-scroll-visible'); if (s) s.scrollTop = 0; return 1;`); await sleep(300);
+  const fit = JSON.parse(await js(`var a=document.querySelector('.nq-compose-acts').getBoundingClientRect(), b=document.querySelector('.tb-bbar').getBoundingClientRect(); return JSON.stringify({ acts: Math.round(a.bottom), bar: Math.round(b.top) });`));
+  ok('Neo Quant on a phone: the question box and its buttons end above the bottom bar, unscrolled', fit.acts <= fit.bar, JSON.stringify(fit));
   ok('Neo Quant: a half-typed question is still there after every fold and turn', typed === 'What is NVDA doing today' && keep.every((v) => v === typed), JSON.stringify({ typed, keep }));
 
   // A return to a tab is dead still (rulebook 18): nothing in the page moves once it is drawn (its nodes are new, so
