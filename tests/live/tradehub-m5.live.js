@@ -2,6 +2,7 @@
 //   phone (390):    Scanner's refresh sits beside its title; the view on one row and the other filters on ONE row that
 //                   scrolls sideways; the board's lanes are tabs; the Ledger is two-line rows with no sideways table;
 //                   the Scorecard's verdict heads never overlap; a signal opens full screen
+//                   Market's Regime, Breadth and Sectors show all they hold
 //   tablet (820):   the board shows ONE lane (its tabs above), the lane's signals in a grid; the Ledger is two lines
 //                   with every field; a signal opens as a panel down the right side; Market's cards show all they hold
 //   desktop (1280): the three lanes side by side, no lane tabs; the Ledger is the table (44 px rows, its head)
@@ -63,6 +64,9 @@ const ok = (name, cond, extra) => {
   const pb = JSON.parse(await js(BOX));
   ok('a signal opens full screen', pb.l === 0 && pb.w === pb.iw && pb.t <= 0, JSON.stringify(pb));
   await shut();
+  await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(1500);
+  const pclip = JSON.parse(await js(`var o={}; ['regime','breadth','sectors'].forEach(function(id){ var b=document.querySelector('[data-mk] .lay-card[data-card="'+id+'"] .lay-body'); if (b) o[id]=b.scrollHeight - b.clientHeight; }); return JSON.stringify(o);`));
+  ok('Market (phone): Regime, Breadth and Sectors show all they hold', Object.keys(pclip).length === 3 && Object.values(pclip).every((v) => v <= 2), JSON.stringify(pclip));
 
   /* ── tablet ── */
   console.log('\n2. Tablet (820)');
@@ -86,7 +90,7 @@ const ok = (name, cond, extra) => {
   await shut();
   await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(1500);
   const clip = JSON.parse(await js(`var o={}; ['regime','breadth','sectors'].forEach(function(id){ var b=document.querySelector('[data-mk] .lay-card[data-card="'+id+'"] .lay-body'); if (b) o[id]=b.scrollHeight - b.clientHeight; }); return JSON.stringify(o);`));
-  ok('Market (tablet): Regime, Breadth and Sectors show all they hold', Object.values(clip).every((v) => v <= 2), JSON.stringify(clip));
+  ok('Market (tablet): Regime, Breadth and Sectors show all they hold', Object.keys(clip).length === 3 && Object.values(clip).every((v) => v <= 2), JSON.stringify(clip));
 
   /* ── desktop ── */
   console.log('\n3. Desktop (1280)');
