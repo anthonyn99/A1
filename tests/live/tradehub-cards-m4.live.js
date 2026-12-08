@@ -66,6 +66,11 @@ const ok = (name, cond, extra) => {
   await openMenu();
   await js(`document.querySelector('[data-lay-cmenu]') && document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})); return 1;`); await sleep(250);
   ok('a tap outside shuts the menu', await js(`return !document.querySelector('[data-lay-cmenu]');`));
+  await openMenu(); await openMenu();
+  ok('"..." tapped again shuts its menu, never a second one (M9 review)', await js(`return document.querySelectorAll('[data-lay-cmenu]').length === 0;`), await js(`return document.querySelectorAll('[data-lay-cmenu]').length;`));
+  await openMenu();
+  ok('...and a third tap opens it again', await js(`return document.querySelectorAll('[data-lay-cmenu]').length === 1;`));
+  await js(`document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})); return 1;`); await sleep(250);
   // A held finger on the second card's head drags it above the first.
   const order0 = await js(`return [...document.querySelectorAll('[data-mk] .lay-card')].filter(function(e){return e.offsetParent;}).map(function(e){return e.dataset.card;}).join(',');`);
   const pts = JSON.parse(await js(`var cs=[...document.querySelectorAll('[data-mk] .lay-card')].filter(function(e){return e.offsetParent;}); cs[0].scrollIntoView({block:'start'}); var a=cs[1].querySelector('.lay-title').getBoundingClientRect(), b=cs[0].getBoundingClientRect(); return JSON.stringify({x:a.left+20,y:a.top+a.height/2,ty:b.top+8});`));
