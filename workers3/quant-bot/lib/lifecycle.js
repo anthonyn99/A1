@@ -454,8 +454,15 @@ export async function postReplay(env, body, at = Date.now()) {
     }
     out.push({ id: r.id, version: r.version, stage: row.stage });
   }
-  const sig = body.results.reduce((a, r) => a + r.signals, 0), hit = body.results.reduce((a, r) => a + r.matched, 0);
-  await feedAgent(env, { id: 'trader', status: 'ok', msg: `Decision check ${body.day}: live matched the backtest on ${hit} of ${sig} signals` }, at).catch(() => {});   // D3
+  // D3, by desk since Batch 7 F2: each Trader's line says how its own strategies' live decisions matched the backtest.
+  const byDesk = new Map();
+  for (const r of body.results) {
+    const row = rows.find((x) => x.id === r.id && x.version === r.version), d = row ? roleOf(row.spec) : null;
+    if (!d) continue;
+    const c = byDesk.get(d) || { sig: 0, hit: 0 };
+    c.sig += r.signals; c.hit += r.matched; byDesk.set(d, c);
+  }
+  for (const [d, c] of byDesk) await feedAgent(env, { id: traderOf(d), status: 'ok', msg: `Decision check ${body.day}: live matched the backtest on ${c.hit} of ${c.sig} signals` }, at).catch(() => {});
   return json({ ok: true, day: body.day, results: out });
 }
 

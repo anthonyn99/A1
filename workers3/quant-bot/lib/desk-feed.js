@@ -128,9 +128,10 @@ export async function feedEvents(env, now = Date.now()) {
   // Every strategy the events name, once each (the deaths' graveyard; Batch 7: which desk's Trader an order belongs to).
   const named = [...new Map(results.filter((e) => e.strategy).map((e) => [e.strategy + ':' + e.version, e])).values()];
   const specs = new Map();
-  for (const e of named.slice(0, 40)) {
-    const r = await db.prepare('SELECT spec, name FROM strategies WHERE id = ? AND version = ?').bind(e.strategy, e.version).first().catch(() => null);
-    if (r) { let spec = null; try { spec = JSON.parse(r.spec); } catch { /* bad row */ } specs.set(e.strategy + ':' + e.version, { spec, name: r.name }); }
+  const keys = named.slice(0, 60).map((e) => e.strategy + ':' + e.version);
+  if (keys.length) {
+    const { results: rows } = await db.prepare(`SELECT id, version, spec, name FROM strategies WHERE (id || ':' || version) IN (${keys.map(() => '?').join(',')})`).bind(...keys).all().catch(() => ({ results: [] }));
+    for (const r of rows || []) { let spec = null; try { spec = JSON.parse(r.spec); } catch { /* bad row */ } specs.set(r.id + ':' + r.version, { spec, name: r.name }); }
   }
   const b = eventsReport(results, { specs });
   const st = statements(db, b, now);
