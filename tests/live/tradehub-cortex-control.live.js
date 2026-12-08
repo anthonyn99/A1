@@ -78,8 +78,11 @@ function fakeBot() {
     ok('the Neo Cortex tab has a Settings button', await until(`!!document.querySelector('[data-ncx-settings-btn]')`, 10000));
     await js(`document.querySelector('[data-ncx-settings-btn]').click(); 1`);
     ok('...it opens a popup with its header and ×', await until(`document.querySelector('[data-ncx-settings-pop]') && /Neo Cortex settings/.test(document.querySelector('[data-ncx-settings-pop] .stp-head').innerText) && document.querySelector('[data-ncx-settings-pop] [data-stp-close]')`, 8000));
-    ok('...it draws its groups: Status, Money, Styles, Shorts, Strategist, Lifecycle, Alerts, History', await until(`[...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') === 'status,money,styles,shorts,strategist,lifecycle,alerts,history'`, 10000),
+    ok('...it draws its groups (F10: Money and Traders first, then Status; the rest folded)', await until(`[...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') === 'money,styles,status,shorts,strategist,lifecycle,alerts,history'`, 10000) && await js(`return ['shorts','strategist','lifecycle','alerts','history'].every(function(k){ var g=document.querySelector('[data-ncx-settings-pop] [data-ncx-group="'+k+'"]'); return g.tagName === 'DETAILS' && !g.open; }) && document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-trader]').length === 4;`),
       await js(`return [...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') + ' | ' + (document.querySelector('[data-ncx-settings-pop]')||{}).innerText;`));
+    await shot('cortex-control-folded-1280');
+    // F10: open every fold (each remembers it is open across redraws), so the checks below read their text.
+    await js(`document.querySelectorAll('[data-ncx-settings-pop] details.ncx-fold').forEach(function(d){ d.open = true; }); 1`); await sleep(100);
     // Screenshots only with SHOTS_DIR: the top, then scrolled to Lifecycle.
     await sleep(600); await shot('cortex-control-1280');
     await js(`${q('[data-ncx-group="shorts"]')}.scrollIntoView({block:'start'}); 1`); await sleep(200); await shot('cortex-control-1280-b');
