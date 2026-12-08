@@ -8,6 +8,8 @@
 // 2026-12-05: GET /watchlist (what every strategy trades: Tony's current watchlist)             lib/watchlist.js
 // 2026-12-07 (Batch 5 D3): GET /desk, POST /desk/batch, GET /brain, POST /desk/idea                lib/desk.js
 // 2026-12-08 (Batch 7 F3): POST /desk/handoff (a Scout's idea for another desk's Scout)        lib/desk.js
+// 2026-12-08 (Batch 7 F7): GET /host, POST /host/beat|lease|cutover (PC + Oracle VM)          lib/hosts.js
+//   GET /magi, POST /magi (MAGI's standing answers, mirrored by the PC for the VM)            lib/knowledge.js
 // 2026-12-05 evening: GET /shadow, POST /shadow/days (shadow records, uncapped, with open positions) lib/shadow.js
 //   Scanner lanes (GO / WATCH signals on paper, from quant-api's ledger)                        lib/scanner.js
 //   GET /alerts/probe   a dry alert batch to quant-api (nothing pushed); the outbox runs after each tick  lib/outbox.js
