@@ -86,7 +86,7 @@ const ok = (name, cond, extra) => {
     // Tony 2026-11-27: the gold PAPER badge only came after opening Trading (paper.css); the tab loads it itself now.
     ok('the PAPER badge wears its outline, from the tab\'s own stylesheet', await js(`var b=document.querySelector('[data-cortex-tab] .pt-badge'), cs=getComputedStyle(b); return !!document.getElementById('tbq-paper-css') && cs.borderTopStyle === 'solid' && cs.fontWeight >= 700;`),
       await js(`var cs=getComputedStyle(document.querySelector('[data-cortex-tab] .pt-badge')); return cs.borderTopStyle + ' ' + cs.fontWeight;`));
-    ok('the header has Trading\'s Paper | Live switch: Paper on, Live waiting', await js(`var p=document.querySelector('[data-cortex-tab] [data-cortex-mode="paper"]'), l=document.querySelector('[data-cortex-tab] [data-cortex-mode="live"]'); return !!p && !!l && p.getAttribute('aria-pressed') === 'true' && l.disabled && !!p.closest('.tr-mode');`));
+    ok('the header has Trading\'s Paper | Live switch: Paper on, Live beside it (its look: tradehub-live-mode.live.js)', await js(`var p=document.querySelector('[data-cortex-tab] [data-cortex-mode="paper"]'), l=document.querySelector('[data-cortex-tab] [data-cortex-mode="live"]'); return !!p && !!l && p.getAttribute('aria-pressed') === 'true' && l.getAttribute('aria-pressed') === 'false' && !!p.closest('.tr-mode');`));
 
     console.log('\n1b. Desk, Board, Funnel, Brain (D9)');
     const r0 = bot.calls.length;

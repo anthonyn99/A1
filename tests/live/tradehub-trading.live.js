@@ -2,7 +2,7 @@
 // Written in T0 to FAIL ON PURPOSE: each check is tagged with the phase that makes it pass (T2-T7),
 // and each phase's session turns its checks green. Selectors here are the contract those phases build to:
 //   T2  the nav tab "Trading" (data-navid="trading"; the old #paper links still land there), the header's
-//       Paper | Live switch ([data-trade-mode="paper"] on, [data-trade-mode="live"] dimmed and disabled),
+//       Paper | Live switch ([data-trade-mode="paper"] on; Live switches the look only, tests/live/tradehub-live-mode.live.js),
 //       the broker dropdown ([data-trade-broker]), cards reading only that broker
 //   T3  "New Order" ([data-trade-new]) opens the ticket ([data-order-ticket]) with type pills
 //       ([data-ot-type] x5) and Review → Confirm; the Trade card (.lay-card[data-card="trade"], Add card ▸ Trade) is the same ticket
@@ -42,7 +42,7 @@ async function n10a({ js, until, tab }) {
   await tab('trading');
   ok('N10A', 'the broker list is Alpaca and Webull, without Neo Cortex', await until(`Array.from(document.querySelector('[data-trade-broker]')?.options || [], o => o.textContent).join() === 'Alpaca,Webull'`),
     await js(`return Array.from(document.querySelector('[data-trade-broker]')?.options || [], o => o.textContent).join();`));
-  ok('N10A', 'the header keeps Paper | Live (Live waiting)', await js(`var l=document.querySelector('[data-trading-tab] [data-trade-mode="live"]'); return !!l && l.disabled && document.querySelector('[data-trading-tab] [data-trade-mode="paper"]').getAttribute('aria-pressed') === 'true';`));
+  ok('N10A', 'the header keeps Paper | Live (Paper on)', await js(`var l=document.querySelector('[data-trading-tab] [data-trade-mode="live"]'); return !!l && document.querySelector('[data-trading-tab] [data-trade-mode="paper"]').getAttribute('aria-pressed') === 'true';`));
   await tab('portfolio');
 }
 
@@ -268,14 +268,16 @@ async function n10a({ js, until, tab }) {
     // T2: the Trading tab
     ok('T2', 'the nav says "Trading" (no "Paper" tab left)', await js(`return !!document.querySelector('.tb-navtab[data-navid="trading"]') && !document.querySelector('.tb-navtab[data-navid="paper"]');`));
     await tab('trading');
-    ok('T2', 'Paper | Live in the header: Paper on, Live dimmed and not pressable', await until(vis('[data-trade-mode="paper"]'), 4000)
-      && await js(`var l=document.querySelector('[data-trade-mode="live"]'); return !!l && (l.disabled || l.getAttribute('aria-disabled')==='true') && document.querySelector('[data-trade-mode="paper"]').getAttribute('aria-pressed')==='true';`));
+    ok('T2', 'Paper | Live in the header: Paper on, Live beside it', await until(vis('[data-trade-mode="paper"]'), 4000)
+      && await js(`var l=document.querySelector('[data-trade-mode="live"]'); return !!l && l.getAttribute('aria-pressed')==='false' && document.querySelector('[data-trade-mode="paper"]').getAttribute('aria-pressed')==='true';`));
     ok('T2', 'the broker dropdown offers Alpaca and Webull', await js(`var b=document.querySelector('[data-trade-broker]'); return !!b && /Alpaca/.test(b.innerText||b.textContent) ;`));
     ok('T2', 'no sideways scroll', await js(`return document.documentElement.scrollWidth <= window.innerWidth + 1;`));
     if (want('T2')) {
       ok('T2', 'Alpaca by default: its account and its NVDA position; the header says Alpaca', await until(`(document.querySelector('[data-pp-equity]')||{}).textContent==='$100,000.00'`, 6000)
         && await js(`return !!document.querySelector('[data-pp-pos="NVDA"]') && /Alpaca paper account/.test(document.querySelector('[data-pp-meta]').textContent);`));
-      ok('T2', 'pressing Live does nothing (still Paper)', await js(`document.querySelector('[data-trade-mode="live"]').click(); return document.querySelector('[data-trade-mode="paper"]').getAttribute('aria-pressed')==='true';`));
+      // Live switches only the look and locks ordering (tests/live/tradehub-live-mode.live.js); back to Paper for the rest.
+      ok('T2', 'pressing Live locks ordering; Paper gives it back', await js(`document.querySelector('[data-trade-mode="live"]').click(); var locked=document.querySelector('[data-trading-tab]').hasAttribute('data-tb-live'); document.querySelector('[data-trade-mode="paper"]').click(); return locked && document.querySelector('[data-trade-mode="paper"]').getAttribute('aria-pressed')==='true';`));
+      await sleep(2300);   // the ink back to Paper
       const alpacaBefore = (api.posted.pp || []).length;
       await js(`var s=document.querySelector('[data-trade-broker]'); s.value='webull'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
       ok('T2', 'Webull: its own account ($1,000,000, Individual Margin) and its own working order; no Alpaca position shows', await until(`(document.querySelector('[data-pp-equity]')||{}).textContent==='$1,000,000.00'`, 6000)
