@@ -9,9 +9,11 @@
 //   mfe/mae the best and worst excursion after the entry, in R (positive numbers)
 //   mfe0    (stopped only, D8b) the best excursion BEFORE the stop bar: what core/learned-levels.js reads to tell whether a
 //           nearer target would have been reached first (a bar spanning both counts as stopped, as here)
-//   r       the result in R: −1 stopped, T1's R:R at target1, T2's at target2,
-//           where price stood at expiry when it expired after an entry; null
-//           when it was never entered.
+//   r       the result in R: −1 stopped; where price stood at expiry when it expired after an entry; null when it
+//           was never entered. Once T1 is reached it is a real scale-out (D10, 2026-12-07): half is out at T1 and
+//           half rides on, out at T2 (target2), back at the entry (target1, the second half 0) or where price stood
+//           at expiry (target1). Before D10 a reached T1 was credited whole with T1, or whole with T2: optimistic.
+//           Grades stored before then keep their old r.
 // The rules: entered when a bar trades inside the zone; then the first of the
 // stop and T1, and a bar that spans both counts as stopped (the cautious
 // reading), as does the entry bar itself touching the stop (T1 on the entry
@@ -35,6 +37,7 @@ export function grade(sig, bars, now = Infinity) {
   // Bars that stop short of the expiry cannot say how it ended: such a grade stays open.
   const covered = (bars || []).some((b) => b.t + step >= sig.expires);
   let lastClose = null, hit1 = false;
+  const half = (x) => ((t1 - entry) * sgn / R + x) / 2;   // the scale-out: half at T1, half at x (in R)
   const finish = (status, t, r) => {
     out.status = status; out.done = true; out.closedAt = t; out.r = r == null ? null : r2(r);
     out.mfe = r2(out.mfe); out.mae = r2(out.mae);
@@ -63,17 +66,17 @@ export function grade(sig, bars, now = Infinity) {
       if (long ? lo <= stop : hi >= stop) { out.mfe0 = r2(pre); return finish('stopped', b.t, -1); }
       if (long ? hi >= t1 : lo <= t1) {
         hit1 = true; out.status = 'target1';
-        if (long ? hi >= t2 : lo <= t2) return finish('target2', b.t, (t2 - entry) * sgn / R);
+        if (long ? hi >= t2 : lo <= t2) return finish('target2', b.t, half((t2 - entry) * sgn / R));
       }
       continue;
     }
-    if (long ? hi >= t2 : lo <= t2) return finish('target2', b.t, (t2 - entry) * sgn / R);
-    if (long ? lo <= entry : hi >= entry) return finish('target1', b.t, (t1 - entry) * sgn / R);
+    if (long ? hi >= t2 : lo <= t2) return finish('target2', b.t, half((t2 - entry) * sgn / R));
+    if (long ? lo <= entry : hi >= entry) return finish('target1', b.t, half(0));
   }
   out.mfe = r2(out.mfe); out.mae = r2(out.mae);
   if (now < sig.expires || !covered) return out;   // still running, or the bars to the expiry are not in yet
   if (!out.triggeredAt) return finish('expired', sig.expires, null);
-  if (hit1) return finish('target1', sig.expires, (t1 - entry) * sgn / R);
+  if (hit1) return finish('target1', sig.expires, half(lastClose == null ? 0 : (lastClose - entry) * sgn / R));
   return finish('expired', sig.expires, lastClose == null ? 0 : (lastClose - entry) * sgn / R);
 }
 
