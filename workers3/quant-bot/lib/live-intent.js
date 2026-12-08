@@ -87,3 +87,15 @@ export async function postIntent(env, b, { now = Date.now(), broker = paperBroke
   const result = await execute({ now, session, rows: active, dataError: null, outcomes: good, exits: goodExits, trails: goodTrails });
   return json({ ok: true, acted: true, entries: good.length, exits: goodExits.length, trails: goodTrails.length, refused, result: result || null });
 }
+
+/** GET /trader/live: what the Live Desk evaluates, the SAME rows the cron would (lib/lifecycle.js liveStrategies: newest
+ *  paper/active versions, on Tony's current watchlist), kept to Day and Scalp and to today's regime. The Live Desk reads
+ *  it every 15 minutes of a session. → { ok, date, regime, strategies: [{ id, version, stage, spec }] } */
+export async function getLive(env, { now = Date.now(), broker = paperBroker(env) } = {}) {
+  const rows = await stagedStrategies(env.DB);
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(now));
+  const regime = await todayRegime(env, date, now, { broker }).catch(() => ({ label: null }));
+  const strategies = rows.filter((r) => ['paper', 'active'].includes(r.stage) && LIVE_STYLES.includes(styleOf(r.spec)) && regimeAllows(r.spec, regime.label))
+    .map((r) => ({ id: r.id, version: r.version, stage: r.stage, spec: r.spec }));
+  return json({ ok: true, date, regime: regime.label || null, strategies });
+}
