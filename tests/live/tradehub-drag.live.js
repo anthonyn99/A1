@@ -264,7 +264,8 @@ async function gripChecks(c, name, boxJs, key, reopen) {
   const dp = await rect(c, depJs);
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: dp.x, y: dp.y }); await sleep(300);
   // Analysis redesign (2026-10-27): Deploy is a MAGI button in the header; hover lights its outline.
-  const depOn = await evalJs(c, `var s=getComputedStyle(${depJs}); return s.borderTopColor;`);
+  // hoverfx draws its ring as an outline over the border (since 2026-12-06), so either one in the accent counts.
+  const depOn = await evalJs(c, `var s=getComputedStyle(${depJs}); return s.outlineStyle !== 'none' && s.outlineColor === 'rgb(192, 174, 234)' ? s.outlineColor : s.borderTopColor;`);
   ok('Deploy hover: the accent outline', depOn === 'rgb(192, 174, 234)', depOn);
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: dp.x, y: dp.bottom + 120 });
   const depOff = await evalJs(c, `var s=getComputedStyle(${depJs}); return s.backgroundColor+' | '+s.transitionProperty;`);
