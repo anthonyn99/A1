@@ -204,10 +204,11 @@ async function n10a({ js, until, tab }) {
       await js(ch + ".set({tf:'5m'}); 1");
       await until(ch + "?.get().tf==='5m' && document.querySelector('[data-ch-note]').hidden", 12000);
       await click('data-ch-display');
+      // Night is on by default since 2026-12-07 (the 23-hour market): off first, so the daytime count has no overnight bars.
+      if (await js('return !!' + ch + '.get().night;')) { await click('data-ch-tg', 'night'); await until('!' + ch + '?.get().night', 5000); await sleep(1500); }
       const daytime = await js('return ' + ch + '.info().bars;');
       await click('data-ch-tg', 'night');
       ok('TR6', 'Night loads and draws overnight bars', await until(ch + '?.get().night && ' + ch + '?.info().bars > ' + daytime, 10000));
-      if (!(await js(ch + '?.get().night'))) console.log('DBG night', await js("var _=1;return JSON.stringify({tg:[...document.querySelectorAll('[data-ch-tg]')].map(b=>b.dataset.chTg+':'+(b.getAttribute('aria-pressed')||b.checked)), night:" + ch + ".get().night, bars:" + ch + ".info().bars, daytime:" + daytime + "})"));
       await click('data-ch-tg', 'night');
       await until(ch + '?.info().bars===' + daytime, 9000);
       await click('data-ch-tg', 'ext');
