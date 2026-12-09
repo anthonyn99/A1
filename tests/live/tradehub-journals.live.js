@@ -64,10 +64,8 @@ const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle
       await pickView('Trades');
       await pick('live');
       assert(await until(body('Live Trades') + '&&!' + body('MSFT')), 'Live remains separate');
-      await pick('cortex');
-      assert(await until(body('QQQ') + "&&document.querySelector('[data-ncx-journal-events]')&&document.querySelector('.tbj-top')"), 'Cortex shows bot trades, equity and activity');
-      assert(await js("!document.querySelector('#tbj-panel input[type=file], #tbj-panel [aria-label=Select], #tbj-panel [aria-label=Backups]') && !document.querySelector('#tbj-panel').textContent.includes('Manual Trade')"), 'Cortex is read-only');
-      await shot('journal-cortex-' + w);
+      // D9 (2026-12-06): Neo Cortex's journal moved to the Neo Cortex tab's Journal sub-tab; the Journal has Live and Paper only.
+      assert(await js("!document.getElementById('tbj-tab-cortex') && !document.querySelector('#tbj-panel [data-ncx-journal-events]')"), 'The Journal has no Neo Cortex section');
       await js("window._tbOps.app.display(true); 1");
       assert(await until("!document.getElementById('tbj-tab-cortex') && !document.querySelector('[data-ncx-journal-events]') && document.getElementById('tbj-tab-live')?.getAttribute('aria-selected')==='true'"), 'Display Mode hides Cortex and returns to Live');
       await js("window._tbOps.app.display(false); 1");
