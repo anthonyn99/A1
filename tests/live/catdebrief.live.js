@@ -209,10 +209,10 @@ const CFG = { tony: { units: ['grok'] }, veda: { units: ['gemini', 'claude'] }, 
     await sleep(300);
     ok('the preview fills the template in', await js(`var p=document.querySelector('pre'); return !!p && /^[A-Z]+ earnings just came out\\. Give me the results/.test(p.textContent);`), await js(`var p=document.querySelector('pre'); return p && p.textContent.slice(0,80);`));
     await shot('tradehub-desktop-edited');
-    await js(`[...document.querySelectorAll('button')].find(b=>/Reset to default/.test(b.textContent)).click(); 1`);
+    await js(`[...document.querySelectorAll('button')].find(b=>/Restore default/.test(b.textContent)).click(); 1`);
     await sleep(1800);
     d = JSON.parse(await js(`return JSON.stringify(__fakeFs.docs['dashboards/catalyst_debrief']);`));
-    ok('Reset to default stores it empty again', d.templates.earnings === '', d.templates.earnings);
+    ok('Restore default stores it empty again', d.templates.earnings === '', d.templates.earnings);
 
     // "Set as default" (2026-10-14): the prompt becomes what Reset restores.
     const type = (v) => js(`var ta=document.querySelector('textarea[aria-label="Earnings debrief template"]'); var set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set; set.call(ta,${JSON.stringify(v)}); ta.dispatchEvent(new Event('input',{bubbles:true})); 1`);
@@ -230,9 +230,9 @@ const CFG = { tony: { units: ['grok'] }, veda: { units: ['gemini', 'claude'] }, 
     await shot('tradehub-set-default');
     await type('A one-off edit');
     await sleep(300);
-    await press('/Reset to default/');
+    await press('/Restore default/');
     await sleep(1800);
-    ok('Reset to default restores the one Tony set', await tplVal() === 'My default for {ticker}', await tplVal());
+    ok('Restore default restores the one Tony set', await tplVal() === 'My default for {ticker}', await tplVal());
     ok('…then offers Reset to built-in', await js(`return [...document.querySelectorAll('button')].some(b=>/Reset to built-in/.test(b.textContent)&&!b.disabled);`));
     await press('/Reset to built-in/');
     await sleep(1800);
