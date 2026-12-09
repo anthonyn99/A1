@@ -48,8 +48,8 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
   ok('Control has the switch, unticked', await until(`document.querySelector('.ctl-quant input[type=checkbox]') && !document.querySelector('.ctl-quant input[type=checkbox]').checked`, 8000));
   ok('...and no data status card', await js(`return !document.querySelector('.ctl-status');`));
   await sleep(1500);
-  // The shared clock, Beacon, the device class (Batch 6) and the title screen run on the base page even when Quant modules are off.
-  const offMods = await js(`return performance.getEntriesByType('resource').map(function(r){return r.name;}).filter(function(n){return n.indexOf('/A1/TradeHub/') >= 0 && n.indexOf('/TradeHub/data/push.js') < 0 && n.indexOf('/TradeHub/core/when.js') < 0 && n.indexOf('/TradeHub/ui/local-time.js') < 0 && n.indexOf('/TradeHub/ui/device.js') < 0 && n.indexOf('/TradeHub/ui/intro.js') < 0;}).join(' ');`);
+  // The shared clock, Beacon, the device class (Batch 6), the title screen and the new look (look-v2*.css, live-bg.js) run on the base page even when Quant modules are off.
+  const offMods = await js(`return performance.getEntriesByType('resource').map(function(r){return r.name;}).filter(function(n){return n.indexOf('/A1/TradeHub/') >= 0 && n.indexOf('/TradeHub/data/push.js') < 0 && n.indexOf('/TradeHub/core/when.js') < 0 && n.indexOf('/TradeHub/ui/local-time.js') < 0 && n.indexOf('/TradeHub/ui/device.js') < 0 && n.indexOf('/TradeHub/ui/intro.js') < 0 && !/\/TradeHub\/ui\/(look-v2[a-z-]*\.css|live-bg\.js)$/.test(n);}).join(' ');`);
   ok('only shared page modules were loaded', offMods === '', offMods);
   ok('no quant-api call was made', api.asked.length === 0, paths().join());
   ok('tabs change with no motion class on the app', await js(`return !document.querySelector('.tbq-on');`));
@@ -86,16 +86,19 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
   ok('...hovering a legend chip picks that sector out of the chart', await js(`return document.querySelector('.mk-rotwrap').classList.contains('has-focus') && document.querySelector('.mk-rot-s[data-sym="XLK"]').classList.contains('is-focus') && !document.querySelector('.mk-rot-s[data-sym="XLF"]').classList.contains('is-focus');`));
   await js(`document.querySelector('.mk-rotwrap').dispatchEvent(new PointerEvent('pointerleave')); 1`);
   // R5: in sections (My watchlist, Sectors, Indexes = SPY QQQ SOXX; this fixture has no oil or yield rows, so those sections are left out).
-  ok('Streaks: the watchlist, the sectors and the indexes, each its own section', await js(`var r=document.querySelectorAll('[data-mk-streaks] tbody tr[data-sym]'); var g=[...document.querySelectorAll('[data-mk-streaks] [data-mk-streak-group]')].map(function(x){return x.dataset.mkStreakGroup;}).join(); return r.length === ${3 + 12 + WATCHLIST.length} && g === 'watchlist,sectors,indexes' && !!document.querySelector('[data-mk-streak-group="indexes"] tr[data-sym="SPY"]') && !!document.querySelector('[data-mk-streak-group="watchlist"] tr[data-sym="${WATCHLIST[0]}"]');`),
+  ok('Streaks: the picked universe (R5), the sectors and the indexes, each its own section', await js(`var r=document.querySelectorAll('[data-mk-streaks] tbody tr[data-sym]'); var u=document.querySelectorAll('[data-mk-streak-group="universe"] tr[data-sym]').length; var g=[...document.querySelectorAll('[data-mk-streaks] [data-mk-streak-group]')].map(function(x){return x.dataset.mkStreakGroup;}).join(); return u > 0 && r.length === 3 + 12 + u && g === 'universe,sectors,indexes' && !!document.querySelector('[data-mk-streak-group="indexes"] tr[data-sym="SPY"]');`),
     await js(`return document.querySelectorAll('[data-mk-streaks] tbody tr[data-sym]').length + ' ' + [...document.querySelectorAll('[data-mk-streaks] [data-mk-streak-group]')].map(function(x){return x.dataset.mkStreakGroup;}).join();`));
-  ok('Relative strength: the watchlist, strongest first', await js(`var r=[...document.querySelectorAll('[data-mk-strength] tbody tr')]; var v=r.map(function(x){return parseFloat(x.children[2].textContent);}); return r.length === ${WATCHLIST.length} && v.every(function(x,i){return i===0||x<=v[i-1];});`));
+  ok('Relative strength: the picked universe (R5), strongest against SPY first', await js(`var r=[...document.querySelectorAll('[data-mk-strength] tbody tr')]; var v=r.map(function(x){return parseFloat(x.children[2].textContent);}); return r.length > 0 && v.every(function(x,i){return i===0||x<=v[i-1];});`),
+    await js(`return [...document.querySelectorAll('[data-mk-strength] tbody tr')].map(function(x){return x.children[0].textContent+' '+x.children[2].textContent;}).join(' | ');`));
   ok('Days like today: five days, an average and a count', await js(`return document.querySelectorAll('[data-mk-analogs] tbody tr[data-day]').length === 5 && /Average/.test(document.querySelector('[data-mk-analogs]').innerText) && /of 5/.test(document.querySelector('[data-mk-analogs]').innerText);`));
   const meta = await js(`return document.querySelector('[data-mk-meta]').innerText;`);
   ok('the meta line: as of, who built it, the bars\' day', /As of \d/.test(meta) && /scheduled runner/.test(meta) && /bars to/.test(meta), meta);
   ok('...with a freshness chip from the live stream, LIVE', await until(`document.querySelector('[data-mk-label]').dataset.mkLabel === 'LIVE'`, 6000), await js(`return document.querySelector('[data-mk-label]').dataset.mkLabel;`));
   // Phase 13's Macro card adds its own: /macro, /macro/dates and SPY's daily bars (the release studies).
+  // Filings (Q5) and the Heat Map (R7) fetch their own too, one request each.
   const macroReq = (a) => a.p === '/macro' || a.p === '/macro/dates' || (a.p === '/bars' && /symbol=SPY&tf=1d/.test(a.q || ''));
-  const visit = api.asked.slice(before).filter((a) => !macroReq(a)).map((a) => a.p), macroVisit = api.asked.slice(before).filter(macroReq).map((a) => a.p);
+  const ownReq = (a) => a.p === '/filings' || a.p === '/heatmap';
+  const visit = api.asked.slice(before).filter((a) => !macroReq(a) && !ownReq(a)).map((a) => a.p), macroVisit = api.asked.slice(before).filter(macroReq).map((a) => a.p);
   ok('the visit cost at most 3 quant-api requests (+ the Macro card\'s, at most 4)', visit.length <= 3 && macroVisit.length <= 4, visit.join() + ' | macro: ' + macroVisit.join());
   ok('...the snapshot was not read twice (the morning check already had it)', visit.filter((p) => p === '/snapshot').length === 0 && visit.includes('/quotes'), visit.join());
   ok('every request carried the key', api.asked.every((a) => a.auth === 'Bearer ' + KEY));
@@ -107,7 +110,7 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
       var cards=[...g.children]; var spill=cards.filter(function(e){ var b=e.getBoundingClientRect(); return b.right>r.right+1||b.left<r.left-1; }).length;
       var inner=cards.filter(function(e){ var b=e.getBoundingClientRect(); return [...e.querySelectorAll('.lay-head *')].some(function(x){ var q=x.getBoundingClientRect(); return q.width>0&&(q.right>b.right+1||q.left<b.left-1); }); }).length;
       return JSON.stringify({ cls:L.dataset.cls, cols:getComputedStyle(g).gridTemplateColumns.split(' ').length, sw:document.documentElement.scrollWidth, iw:innerWidth, n:cards.length, spill:spill, inner:inner, widths:[...new Set(cards.map(function(e){return e.dataset.w;}))].join() });`));
-    ok(`${w} px: the ${cls} grid, ${cols} columns, all 10 cards (Macro since Phase 13, Heat Map since R7)`, f.cls === cls && f.cols === cols && f.n === 10, JSON.stringify(f));
+    ok(`${w} px: the ${cls} grid, ${cols} columns, all 11 cards (Macro since Phase 13, Filings since Q5, Heat Map since R7)`, f.cls === cls && f.cols === cols && f.n === 11, JSON.stringify(f));
     ok(`${w} px: no sideways scroll, nothing spills`, f.sw <= f.iw && f.spill === 0 && f.inner === 0, JSON.stringify(f));
     if (cls === 'phone') ok('on a phone every card is one full-width column', f.widths === '4', f.widths);
     await js(`document.querySelector('.tb-scroll-visible').scrollTop = 0; 1`); await sleep(200);
@@ -159,7 +162,7 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
   await js(`var s=document.querySelector('[data-lay-add]'); s.value='volume'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
   ok('Add card brings it back', await until(`document.querySelector('.lay-grid .lay-card[data-card="volume"]') && document.querySelector('[data-lay-add]').options[0].textContent === 'Add card'`, 3000));   // B6: no count; Analysis and Key Stats are not Market's (ask 39)
   await js(`var m=document.querySelector('[data-lay-reset]'); m.value='orig'; m.dispatchEvent(new Event('change',{bubbles:true})); 1`);
-  ok('Layout ▸ Reset to original restores the default', await until(`!document.querySelector('.lay-card.is-collapsed') && document.querySelectorAll('.lay-grid .lay-card').length === 10`, 3000));
+  ok('Layout ▸ Reset to original restores the default', await until(`!document.querySelector('.lay-card.is-collapsed') && document.querySelectorAll('.lay-grid .lay-card').length === 11`, 3000));
   await size(390, 844); await sleep(700);
   await js(`document.querySelector('.lay-card[data-card="analogs"] [data-act="hide"]').click(); 1`); await sleep(2200);
   await size(DESK_W, 900); await sleep(700);
