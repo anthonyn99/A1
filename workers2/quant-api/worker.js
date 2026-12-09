@@ -25,6 +25,7 @@
 //   POST /snapshot                 { snapshot }  kept under its (day, slot); from the runner or the page
 //   POST /snapshot/claim           { day, slot } → { granted }  one device builds a slot the runner missed
 //   POST /watchlist                { symbols }   the watchlist the runner builds the snapshot for
+//   GET/POST /cortex/list          the watchlist Neo Cortex watches (Neo Cortex settings; lib/cortex-list.js)
 //                                  (it also marks the drawings of symbols that left it; 30 days gone = deleted)
 //   GET  /drawings?symbol=X        { symbol, drawings, at }   Tony's drawings on that chart
 //   PUT  /drawings                 { symbol, drawings }       replace them (at most 200, 64 KB)
@@ -98,6 +99,7 @@ import * as alerts from './lib/alerts.js';
 import * as orderWatch from './lib/order-watch.js';
 import { nightWindow, nightArmed, disarmNight } from './lib/night-watch.js';
 import { cortexAlerts } from './lib/cortex-alerts.js';
+import { freshPick, getCortexList, putCortexList, parsePick } from './lib/cortex-list.js';   // the watchlist Neo Cortex watches (2026-12-09)
 import { dispatch } from './lib/dispatch.js';   // 2026-11-29: starts the GitHub runner on time (its own cron ran hours late)
 import { getSummary, getHeatmap } from './lib/stock.js';
 
@@ -155,12 +157,15 @@ async function route(req, env, url, ctx) {
   }
   // N8: Neo Cortex's alerts from quant-bot's outbox, authorised by the shared CORTEX_SECRET (quant-bot holds no Orca key).
   if (m === 'POST' && p === '/alerts/cortex') return cortexAlerts(env, req, Date.now());
-  // Neo Cortex trades Tony's CURRENT watchlist (2026-12-05): quant-bot reads it here every 30 minutes of a session.
+  // Neo Cortex trades Tony's CURRENT watchlist (2026-12-05): quant-bot reads it here every 15 minutes of a session. Since
+  // 2026-12-09 that is the list picked in Neo Cortex settings (lib/cortex-list.js; a Webull list read fresh), else the followed lists.
   if (m === 'GET' && p === '/cortex/watchlist') {
     if (!env.CORTEX_SECRET) throw fail(503, 'CORTEX_SECRET is not set on quant-api');
     if (!same(req.headers.get('x-cortex-secret') || '', env.CORTEX_SECRET)) throw fail(401, 'bad secret');
+    const pick = await freshPick(env, Date.now());
+    if (pick) return json({ ok: true, symbols: pick.symbols, at: pick.at, list: { id: pick.id, name: pick.name } });
     const wl = await readWatchlist(env);
-    return json({ ok: true, symbols: wl ? wl.symbols : null, at: wl ? wl.at : null });
+    return json({ ok: true, symbols: wl ? wl.symbols : null, at: wl ? wl.at : null, list: null });
   }
   // The Scanner lanes (2026-12-05 evening): quant-bot reads fresh GO and WATCH signals here every minute of a session.
   if (m === 'GET' && p === '/cortex/signals') {
@@ -171,6 +176,8 @@ async function route(req, env, url, ctx) {
   await auth(req, env);
   if (m === 'GET' && p === '/whoami') return json({ ok: true });
   if (m === 'GET' && p === '/usage') return usage(env);
+  if (m === 'GET' && p === '/cortex/list') return getCortexList(env);
+  if (m === 'POST' && p === '/cortex/list') return putCortexList(env, req);
   if (m === 'POST' && p === '/debrief/search') return debriefSearch(env, req);
   if (m === 'GET' && p === '/quotes') return quotes(env, url, ctx);
   if (m === 'GET' && p === '/bars') return bars(env, url, ctx);
@@ -341,8 +348,13 @@ async function getSnapshot(env, url) {
       : await env.DB.prepare('SELECT * FROM snapshots ORDER BY due DESC LIMIT 1').first();
   let snapshot = null;
   if (row) { try { snapshot = JSON.parse(row.body); } catch (e) {} }
-  const wl = await readWatchlist(env);
-  return json({ ok: true, snapshot, watchlist: wl ? wl.symbols : null, watchlistAt: wl ? wl.at : null });
+  // The followed lists and Neo Cortex's pick in one read (the runner's dossier trades the pick: lib/cortex-list.js).
+  const metas = (await env.DB.prepare("SELECT k, v, at FROM meta WHERE k IN ('watchlist', 'cortex-list')").all()).results || [];
+  const wlRow = metas.find((x) => x.k === 'watchlist'), pick = parsePick(metas.find((x) => x.k === 'cortex-list'));
+  let wl = null;
+  if (wlRow) { try { const a = JSON.parse(wlRow.v); if (Array.isArray(a)) wl = { symbols: a, at: wlRow.at }; } catch (e) {} }
+  return json({ ok: true, snapshot, watchlist: wl ? wl.symbols : null, watchlistAt: wl ? wl.at : null,
+    cortexWatchlist: pick ? pick.symbols : null, cortexList: pick ? { id: pick.id, name: pick.name, at: pick.at } : null });
 }
 /** POST /snapshot { snapshot }: keep it under its (day, slot). One write. When
  *  its regime label differs from the snapshot before it, the regime alerts are

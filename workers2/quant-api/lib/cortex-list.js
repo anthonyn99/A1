@@ -11,6 +11,7 @@
 //   POST /cortex/list { id, name, symbols } | { id: null }   { ok, pick }   (Tony's key)  pick a list, or back to followed
 // quant-api /cortex/watchlist (quant-bot, every 15 minutes of a session) and /snapshot (the runner, the page) answer
 // with the pick's symbols when one is set.
+import { fail, json } from './http.js';
 
 export const CORTEX_MAX = 60;   // a Webull list can hold hundreds; the bot's shards are sized for about this many
 export const RECHECK_MS = 15 * 60_000;
@@ -70,11 +71,11 @@ export async function freshPick(env, now = Date.now(), { fetchFn = fetch } = {})
   } catch (e) { return pick; }
 }
 
-export async function getCortexList(env, json) {
+export async function getCortexList(env) {
   return json({ ok: true, pick: await readPick(env), max: CORTEX_MAX });
 }
 
-export async function putCortexList(env, req, json, fail, now = Date.now()) {
+export async function putCortexList(env, req, now = Date.now()) {
   let b;
   try { b = await req.json(); } catch (e) { throw fail(400, 'a JSON body is needed'); }
   if (b && b.id == null) {
