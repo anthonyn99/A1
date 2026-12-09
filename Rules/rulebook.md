@@ -88,3 +88,24 @@ doc disagree, this file wins.
     added outside its own tree. Caches and lists held in memory have a cap.
     Nothing keeps a closed screen's elements alive. Animations pause when
     the tab is hidden. Applies to every edit, in every program, both sides.
+
+## TradeHub and Iris
+
+23. **TradeHub — Iris always keeps up.** Any change to TradeHub (a feature
+    added, removed, edited, renamed, moved or restyled, or a change to how
+    it works or is built) reviews, updates and tests Iris's side of it in
+    the same change: its readers, its actions, its `data-iris` controls and
+    its tests. Iris must always know and be able to use the current
+    TradeHub, within its restrictions. No TradeHub update may leave Iris
+    outdated, incomplete, broken or disconnected. Contract: A1-Priv
+    `docs/TradeHub/iris/README.md` (until it exists: `docs/TradeHub/iris.md`).
+24. **Iris — never deletes.** Iris may never have or use any way to delete,
+    permanently remove or trash data, records, content, settings or parts
+    of the app. Every delete is done by hand. This covers voice, text,
+    direct and indirect actions, bulk actions, multi-step plans, undo and
+    redo, and every future Iris feature, and it is enforced where actions
+    run, not only in prompts. Opening a Trash to look is allowed; deleting
+    from it is not. The one exception (Tony, 2026-12-09): Iris may undo
+    something it created itself within the last minute, while it is still
+    empty and untouched. This rule wins over every other Iris rule or
+    capability.
