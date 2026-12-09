@@ -1,6 +1,6 @@
 // TradeHub Quant, Phase 13 in the real page (A1-Priv tradehub.html + TradeHub/),
 // quant-api played here (quant-mock.js):
-//   1. Neo Quant's motion (Tony, 2026-11-16): on a desktop the panel slides in while
+//   1. Iris's motion (Tony, 2026-11-16): on a desktop the panel slides in while
 //      the page narrows in step, by transforms only, no opacity anywhere on the dock,
 //      ≤ ⅓ s; open and close end in exactly the static layout (no pixel left over);
 //      pressing again mid-motion reverses from where it is; reduced motion is instant;

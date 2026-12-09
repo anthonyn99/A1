@@ -116,7 +116,7 @@ export async function getState({ DB }) {
     limits: { book: settings.settings.limits.book, maxDeployed: settings.settings.limits.maxDeployed } });
 }
 
-// The day's journal, newest first, at most 200 rows. Options (N9, Neo Quant's reader): kinds=entry,exit,… keeps only
+// The day's journal, newest first, at most 200 rows. Options (N9, Iris's reader): kinds=entry,exit,… keeps only
 // those kinds (so a busy shadow day cannot push the trades out); counts=1 adds the whole day's count by kind. A row's
 // tag marks bookkeeping that is not a strategy change: 'conviction' (the nightly update) or 'settings' (a settings save).
 export async function getToday(req, { DB }, url, now = Date.now()) {

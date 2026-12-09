@@ -27,7 +27,7 @@ const ok = (name, cond, extra) => {
   let DAY3 = '';
   const seedState = () => {
     api.state.alerts = [
-      { id: 'r1', symbol: 'NVDA', kind: 'price', price: 170.6, params: { dir: 'above', holds: true }, note: 'set by Neo Quant', created: now - 5000 },
+      { id: 'r1', symbol: 'NVDA', kind: 'price', price: 170.6, params: { dir: 'above', holds: true }, note: 'set by Iris', created: now - 5000 },
       { id: 'r2', symbol: 'AMD', kind: 'level', price: 150.25, level: 'R1 Strong', created: now - 4000 },
       { id: 'r3', symbol: null, kind: 'signal', params: { setup: 'orb' }, created: now - 3000 },
     ];

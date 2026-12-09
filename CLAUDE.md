@@ -123,19 +123,19 @@ here in full and wins over any older doc:
   phase, the Part 2 hand-off block and log; TR1-TR8 are complete) and build from there, updating §0 after every step. Codex reads [AGENTS.md](AGENTS.md), Antigravity
   [GEMINI.md](GEMINI.md). Claude also publishes `A1-Priv\docs\TradeHub\quant-plan-page.html` to the plan artifact when the log says
   Codex or Antigravity updated it.
-- **TradeHub Quant / Neo Quant** ("continue Quant", "next Quant phase", the
-  AI quant, Market / Charts / Scanner / Neo Quant tabs): TradeHub is in
+- **TradeHub Quant / Iris** ("continue Quant", "next Quant phase", the
+  AI quant, Market / Charts / Scanner / Iris tabs): TradeHub is in
   A1-Priv, and so is the plan. **All phases built; Phase 15 (the final test)
   run 2026-11-17; the switch is on by default.** **Refinements Batch 1
   (2026-11-18, phases R0-R10 plus R7B, R8 removed by Tony 2026-11-19):** **COMPLETE
   2026-11-19** (§0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-refine-1.md`
   and `quant/r1-10.md` list what is left with Tony). Refinements Batch 2
   (2026-11-20/21, B0-B11): **COMPLETE 2026-11-21** (quant-refine-2.md). **Batch 3
-  (2026-11-21): "Neo Quant Go" or "continue Quant" = read §0 of
+  (2026-11-21): "Iris Go" or "continue Quant" = read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-refine-3.md` and build its
   phases C1-C4 in order** (the work stays on Tony's account; the one plan artifact
   is named in quant-refine-2.md §0). Batch 3 COMPLETE 2026-11-21. **Batch 4, Trading
-  app + Neo Cortex (was "Neo Quant Autopilot"; 2026-11-21, phases T0-T9 then N0-N10, Part 2 refined with Tony 2026-11-24; Part 1 T0-T9 COMPLETE 2026-11-22): "continue Quant" /
+  app + Neo Cortex (was "Iris Autopilot"; 2026-11-21, phases T0-T9 then N0-N10, Part 2 refined with Tony 2026-11-24; Part 1 T0-T9 COMPLETE 2026-11-22): "continue Quant" /
   "next Trading phase" = read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-trading.md`, build the phase it
   names, and update the plan artifact's `#trading` section at each phase's start and

@@ -1,6 +1,6 @@
 // TradeHub Batch 6 M7 (A1-Priv docs/TradeHub/mobile-overhaul.md): Portfolio, Journal, Catalysts and the Playbook host.
 //   phone (390):    Catalysts' icon-only refresh stays a square (it was stretched as wide as a worded button); the
-//                   Journal's trade dialog fills the screen; on the Playbook the Neo Quant launchers are on top of the
+//                   Journal's trade dialog fills the screen; on the Playbook the Iris launchers are on top of the
 //                   Notebook (its list sheet hid them) and clear of its round + button
 //   tablet (820):   Journal and Portfolio line up with every other tab; the Playbook's launchers on top
 //   desktop (1280): Journal and Portfolio as before (their 28 px inset kept)
@@ -50,7 +50,7 @@ const ok = (name, cond, extra) => {
   await js(`var o=document.querySelector('.tb-modal-overlay'); if (o) { var x=o.querySelector('[aria-label="Close"],.tb-modal-x'); if (x) x.click(); } return 1;`); await sleep(300);
   await playbook();
   const pl = await launchOnTop();
-  ok('Playbook: the Neo Quant launcher is on top of the Notebook and clear of its + button', pl.shown && pl.top && pl.clear, JSON.stringify(pl));
+  ok('Playbook: the Iris launcher is on top of the Notebook and clear of its + button', pl.shown && pl.top && pl.clear, JSON.stringify(pl));
 
   /* ── tablet ── */
   console.log('\n2. Tablet (820)');

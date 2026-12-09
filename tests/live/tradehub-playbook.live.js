@@ -97,7 +97,7 @@ const worker = {
   ok('the Daily Reminder has no trash button; Rules does', R[0].del === false && R[1].del === true);
   await js(`document.querySelector('#pb-entries-list .entry-item[data-entry-id="daily-reminder"] .entry-item-title').click(); 1`); await sleep(600);
   ok('its content is the old page', /discipline/.test(await js(`return (document.getElementById('pb-page-editor')||{}).innerHTML || '';`)));
-  // The page fits a narrowed box and grows back when the box does (the Neo Quant dock opening and closing
+  // The page fits a narrowed box and grows back when the box does (the Iris dock opening and closing
   // beside it: the shrunk fit was never undone, 2026-11-15).
   const zoomNow = () => js(`var w=[...document.querySelectorAll('#pb-root [style*="--docx-zoom"]')].find(e=>e.getClientRects().length); return w ? parseFloat(w.style.getPropertyValue('--docx-zoom')) : null;`);
   await js(`localStorage.removeItem('docx_zoom_pb'); window.dispatchEvent(new Event('resize')); 1`); await sleep(300);

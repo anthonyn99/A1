@@ -1,10 +1,10 @@
-// TradeHub Batch 6 M6 (A1-Priv docs/TradeHub/mobile-overhaul.md): Neo Quant, Trading and Alerts on each device.
-//   phone (390):    Neo Quant's composer buttons on one row; typing (the keyboard up: focus + a shorter window, device.js data-kb) puts the bottom
+// TradeHub Batch 6 M6 (A1-Priv docs/TradeHub/mobile-overhaul.md): Iris, Trading and Alerts on each device.
+//   phone (390):    Iris's composer buttons on one row; typing (the keyboard up: focus + a shorter window, device.js data-kb) puts the bottom
 //                   bar and the launchers aside and the question box stays on screen, and they come back after; Trading's
 //                   Account shows all it holds without an empty band; New order opens as a bottom sheet; the bell opens
 //                   the alerts full screen with finger-sized buttons
 //   tablet (820):   Trading's Account and Positions without empty bands; New order and the card picker stay centred (only
-//                   the ticker panel sits at the side); the Neo Quant dock is a slide-over at the right
+//                   the ticker panel sits at the side); the Iris dock is a slide-over at the right
 //   desktop (1280): Trading's header on one row; New order centred; the dock beside the tab
 // Run: node tests/live/tradehub-m6.live.js   (own CDP_PORT)
 'use strict';
@@ -47,7 +47,7 @@ const ok = (name, cond, extra) => {
   await tab('neo'); await until(`!!document.querySelector('.nq-tab .nq-input, [data-neo] .nq-input, .nq-input')`, 15000); await sleep(800);
   const acts = JSON.parse(await js(`${VIS} var a=[...document.querySelectorAll('.nq-compose-acts')].find(vis); var kids=[...a.children].filter(vis);
     return JSON.stringify({ n: kids.length, rows: new Set(kids.map(function(e){ var r=e.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 8); })).size, right: Math.round(Math.max.apply(null, kids.map(function(e){ return e.getBoundingClientRect().right; }))), aw: Math.round(a.getBoundingClientRect().right) });`));
-  ok('Neo Quant: the composer\'s buttons on ONE row (Send no longer on a row of its own)', acts.rows === 1 && acts.n >= 4 && acts.right <= acts.aw + 1, JSON.stringify(acts));
+  ok('Iris: the composer\'s buttons on ONE row (Send no longer on a row of its own)', acts.rows === 1 && acts.n >= 4 && acts.right <= acts.aw + 1, JSON.stringify(acts));
   await js(`${VIS} var i=[...document.querySelectorAll('.nq-input')].find(vis); i.focus(); return 1;`); await sleep(400);
   await set(390, 500, true); await sleep(500);   // the keyboard comes up: the window shrinks (resizes-content)
   const kb = JSON.parse(await js(`${VIS} var i=[...document.querySelectorAll('.nq-input')].find(vis), r=i.getBoundingClientRect(); return JSON.stringify({ kb: document.documentElement.hasAttribute('data-kb'), bar: vis(document.querySelector('.tb-bbar')), launch: [...document.querySelectorAll('.nq-launch')].some(vis), bottom: Math.round(r.bottom), ih: innerHeight });`));
@@ -82,7 +82,7 @@ const ok = (name, cond, extra) => {
   await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(600);
   await js(`document.querySelector('[data-nq-launch]').click(); return 1;`); await sleep(900);
   const dk = JSON.parse(await js(`var d=document.querySelector('.nq-dock'), r=d.getBoundingClientRect(); return JSON.stringify({ size: d.dataset.size, r: Math.round(r.right), w: Math.round(r.width), iw: innerWidth, scrim: !document.querySelector('.nq-scrim').hidden });`));
-  ok('the Neo Quant dock is a slide-over at the right, over a scrim', dk.size === 'tablet' && dk.r >= dk.iw - 14 && dk.w <= 440 && dk.scrim, JSON.stringify(dk));
+  ok('the Iris dock is a slide-over at the right, over a scrim', dk.size === 'tablet' && dk.r >= dk.iw - 14 && dk.w <= 440 && dk.scrim, JSON.stringify(dk));
   await js(`document.querySelector('[data-nq-launch]').click(); return 1;`); await sleep(700);
 
   /* ── desktop ── */

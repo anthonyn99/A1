@@ -4,7 +4,7 @@
 // who/why/run; refused orders never reach Alpaca; a duplicate client id (a retried
 // tick) is "already sent"; replace, cancel, close; a rejection and a 429 are
 // passed on with Alpaca's reason; the kill switch cancels everything and pauses
-// every run, and then only closing orders go out; runs start, pause, stop; Neo
+// every run, and then only closing orders go out; runs start, pause, stop; Iris
 // Quant and strategies can tighten limits but never loosen them or add capital;
 // a run's orders a day and its position limit; fills kept once; equity rows;
 // checkOrder here and A1-Priv core/venue.js agree on a table of orders.
@@ -101,7 +101,7 @@ const tryCall = async (fn) => { try { return { ok: true, body: await read(await 
   r = await tryCall(() => P.place(env, req({ order: { ...order, qty: 300 }, who: 'tony' }), { priceOf: async () => 101 }));
   ok('...over 25% of the account is refused (equity from Alpaca)', !r.ok && /25%/.test(r.error));
   r = await tryCall(() => P.place(env, req({ order, who: 'neo' })));
-  ok('Neo Quant\'s order without a reason is refused', !r.ok && r.status === 400 && /reason/.test(r.error));
+  ok('Iris\'s order without a reason is refused', !r.ok && r.status === 400 && /reason/.test(r.error));
   r = await tryCall(() => P.place(env, req({ order, who: 'mallory' })));
   ok('an unknown author is refused', !r.ok && r.status === 400);
   const dupBody = { order: { ...order, client_order_id: 'rabc0001-NVDA-20261113-buy' }, who: 'tony' };
@@ -142,7 +142,7 @@ const tryCall = async (fn) => { try { return { ok: true, body: await read(await 
   r = await tryCall(() => P.place(env, req({ order: { ...order, qty: 5, client_order_id: run + '-NVDA-9-buy' }, who: 'run', reason: 'entry', run }), { priceOf: async () => 101 }));
   ok('a run\'s orders a day are capped (2 here)', !r.ok && /2 orders today/.test(r.error));
   r = await tryCall(() => P.changeRun(env, req({ limits: { maxPositions: 10 }, who: 'neo' }, 'PATCH'), run));
-  ok('Neo Quant cannot loosen a limit', !r.ok && r.status === 403 && /never loosen/.test(r.error));
+  ok('Iris cannot loosen a limit', !r.ok && r.status === 403 && /never loosen/.test(r.error));
   r = await tryCall(() => P.changeRun(env, req({ capital: 50000, who: 'neo' }, 'PATCH'), run));
   ok('...nor give a run more capital', !r.ok && r.status === 403);
   r = await tryCall(() => P.changeRun(env, req({ limits: { maxPositions: 2 }, who: 'neo' }, 'PATCH'), run));

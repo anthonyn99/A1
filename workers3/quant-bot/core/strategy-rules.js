@@ -5,7 +5,7 @@
 // causal (its value at bar i reads bars ≤ i only; tested per indicator).
 //
 // A strategy is DATA: nothing here runs text as code. This file is the ONE
-// list of indicators: the builder's menus and Neo Quant's prompt (Phase 9B)
+// list of indicators: the builder's menus and Iris's prompt (Phase 9B)
 // both read INDICATORS from here.
 //
 // Rule  = { ind, args?: [numbers or choices, in the order listed], op, than }

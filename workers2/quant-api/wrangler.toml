@@ -34,7 +34,7 @@ crons = ["* * * * *"]
 #   ALLOWED_KEYS   comma-separated SHA-256 hex of the Orca keys that may call
 #                  this worker. Unset = every request but /health is refused.
 #   FINNHUB_KEY    market data (the same service newshub-api uses on account 1)
-#   GROQ_KEY       Neo Quant's fast AI lane, and its hearing (Groq Whisper, lib/hear.js)
+#   GROQ_KEY       Iris's fast AI lane, and its hearing (Groq Whisper, lib/hear.js)
 # Read by the data gateway when set (each source is skipped without its key):
 #   ALPACA_KEY, ALPACA_SECRET   Alpaca PAPER key (the paper account TradeHub trades in, lib/paper.js; also the worker's
 #                               market data; never handed to the page)
@@ -44,14 +44,14 @@ crons = ["* * * * *"]
 #   PUBLIC_KEY                  Public.com API secret (PUBLIC_ACCOUNT_ID optional)
 #   TIINGO_KEY                  the second source for daily history
 #   ALPHAVANTAGE_KEY            the dossier's second source for price targets (at most 20 calls a day)
-#   GEMINI_KEY                  Neo Quant's specialist (search, images, long reads; lib/gemini.js)
-# Neo Quant's other fast-lane providers, each skipped without its key (lib/ai.js):
+#   GEMINI_KEY                  Iris's specialist (search, images, long reads; lib/gemini.js)
+# Iris's other fast-lane providers, each skipped without its key (lib/ai.js):
 #   CEREBRAS_KEY, OPENROUTER_KEY, MISTRAL_KEY, GITHUB_MODELS_KEY, NVIDIA_KEY
 #   HEAR_SECRET                 the key quant-hear (account 3) expects; the same value is set there
 #   PUSH_SECRET                 the alert check's key to taskhub-reminders /quant-push (account 1);
 #                               the same value is QUANT_PUSH_SECRET there
 
-# Neo Quant's hearing backup: Workers AI Whisper on account 3 (A1 workers3/quant-hear),
+# Iris's hearing backup: Workers AI Whisper on account 3 (A1 workers3/quant-hear),
 # so this worker needs no `AI` binding (that would also add Workers AI chat to the answer chain).
 [vars]
 HEAR_URL = "https://quant-hear.anthony-account-3.workers.dev"

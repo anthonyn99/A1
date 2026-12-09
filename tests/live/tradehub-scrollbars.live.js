@@ -77,7 +77,7 @@ const botStub = (req) => {
         const v = b.v;   // a box that scrolls both ways is checked on its vertical axis
         if (!v && b.hgt < 120 && (touch || !b.strip)) { console.log(`  --   ${b.card || '?'} (${b.cls}): a short sideways strip, no bar by A1's design${touch ? '' : ' (no data-sb-strip)'}`); continue; }
         await js(`${sel}.scrollIntoView({block:'center', inline:'nearest'}); 1`); await sleep(250);
-        // A spot inside the box whose nearest scroller IS the box: a wheel or a swipe over an inner list (Neo Quant's
+        // A spot inside the box whose nearest scroller IS the box: a wheel or a swipe over an inner list (Iris's
         // chat, a journal table) scrolls that list, as it should, and says nothing about this box's bar.
         const spot = JSON.parse(await js(`var el=${sel}, r=el.getBoundingClientRect(), ax=${v ? "'v'" : "'h'"};
           function scroller(n){ for(; n && n!==document.body; n=n.parentElement){ var cs=getComputedStyle(n); if(ax==='v' ? (/(auto|scroll)/.test(cs.overflowY) && n.scrollHeight>n.clientHeight+4) : (/(auto|scroll)/.test(cs.overflowX) && n.scrollWidth>n.clientWidth+4)) return n; if(/(auto|scroll)/.test(ax==='v'?cs.overflowY:cs.overflowX) && /(contain|none)/.test(ax==='v'?cs.overscrollBehaviorY:cs.overscrollBehaviorX)) return n; } return null; }

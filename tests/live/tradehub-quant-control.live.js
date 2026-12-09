@@ -1,4 +1,4 @@
-// TradeHub Quant, Phase 11: Neo Quant operates TradeHub, in the real page (A1-Priv
+// TradeHub Quant, Phase 11: Iris operates TradeHub, in the real page (A1-Priv
 // tradehub.html + TradeHub/neo/registry.js, actions.js, commands.js, session.js,
 // canvas.js, reg/*), quant-api played here (quant-mock.js), Chrome's fake mic.
 //
@@ -6,13 +6,13 @@
 //      heard (/ai/hear plays the transcript), an instant command run (no AI call), its line
 //      spoken, the mic released; Market, Charts (a ticker, an interval, zoom), Scanner ▸ Ledger,
 //      News for a ticker and its Summary, Portfolio ▸ Activity, Journal, Catalysts, Analysis ▸
-//      Debrief, Playbook, Paper, Control, the Neo Quant tab, "go back"
+//      Debrief, Playbook, Paper, Control, the Iris tab, "go back"
 //   2. typed in the dock: a watchlist change and its Undo; a confirm action (No leaves it, Yes
 //      runs it); display mode; "what can you do here?"
 //   3. a control ask through the fast lane: DO lines run step by step (Charts layout, Journal
 //      search, News filter, Analysis units), each undone; a bad step fed back once; CANNOT goes
 //      to the wanted list (quant-api /wanted)
-//   4. the Neo canvas: a dossier card on Charts (marked with a Halo), a risk card in the dock
+//   4. the Iris canvas: a dossier card on Charts (marked with a Halo), a risk card in the dock
 //      (Portfolio has no grid), pinned → survives a reload, dismissed → gone, at 1280, 820, 390
 //   5. no sideways scroll at any width, no uncaught error, no order route ever called
 //
@@ -82,7 +82,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   console.log('\nA spoken session across every tab (no reload)');
   await size(1280, 900);
   await boot({ quant: true });
-  ok('Neo Quant\'s hooks are up: TradeHub\'s own and the open tab\'s', await until(`window._tbOps && window._tbOps.app && window._tbOps.portfolio`, 15000));
+  ok('Iris\'s hooks are up: TradeHub\'s own and the open tab\'s', await until(`window._tbOps && window._tbOps.app && window._tbOps.portfolio`, 15000));
   await until(`document.querySelector('[data-nq-mic]') && !document.querySelector('[data-nq-mic]').hidden`, 15000);
   await js(`window.__neo = function(){ return window.__tbNeoApp; }; 1`);
   // The app is the one getNeoApp made; reach it through the dock's chat (the module keeps one).
@@ -162,7 +162,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   await dockAsk('show me the options chain for NVDA');
   ok('CANNOT: said plainly, and sent to the wanted list (quant-api /wanted)', await until(`/can't do that yet \\(options chains\\)/.test([...document.querySelectorAll('[data-nq-dock] [data-nq-a]')].pop().innerText)`, 8000) && (api.posted.wanted || []).some((w) => w.what === 'options chains' && w.kind === 'control'));
 
-  console.log('\nThe Neo canvas');
+  console.log('\nThe Iris canvas');
   for (const [w, h] of [[1504, 900], [820, 1000], [390, 844]]) {
     await size(w, h);
     await js(`window.__tbNeoApp.session.say('go to charts'); 1`);

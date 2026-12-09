@@ -20,7 +20,7 @@
 //   POST   /paper/kill                  { on: true|false } true: cancel every open order, pause every run
 //   GET    /paper/runs                  { runs }
 //   POST   /paper/runs                  { name, spec, capital, limits, who } → { run }   start one
-//   PATCH  /paper/runs/:id              { state?, limits?, capital?, who }   pause / resume / stop; Neo can never loosen a limit
+//   PATCH  /paper/runs/:id              { state?, limits?, capital?, who }   pause / resume / stop; Iris can never loosen a limit
 //   POST   /paper/fills                 { fills }   reconciled fills (the runner), kept once each
 //   POST   /paper/equity                { rows: [{ run, day, equity }] }   one row a run a day
 import { fail, json } from './http.js';
@@ -112,7 +112,7 @@ export function alpacaBody(o) {
   return out;
 }
 
-/** Neo Quant may tighten a run's limits, never loosen them → the limits it tried to loosen. */
+/** Iris may tighten a run's limits, never loosen them → the limits it tried to loosen. */
 export function loosened(oldL, newL) {
   const bad = [];
   for (const k of Object.keys(DEFAULT_LIMITS)) {
@@ -248,7 +248,7 @@ export async function log(env, url) {
 export async function place(env, req, { fetchFn = fetch, now = Date.now(), priceOf = null, book = null } = {}) {
   const b = await bodyOf(req, 8000), o = b && b.order, who = whoOf(b);
   const reason = String((b && b.reason) || '').trim().slice(0, 400);
-  if (who !== 'tony' && !reason) throw fail(400, 'an order from a strategy or Neo Quant carries its reason');
+  if (who !== 'tony' && !reason) throw fail(400, 'an order from a strategy or Iris carries its reason');
   if (o && o.session != null) throw fail(422, 'Alpaca has no separate Overnight or 24 hours session: extended hours already reach overnight');
   const runId = b && b.run ? String(b.run) : null;
   if (runId && !RUN_RE.test(runId)) throw fail(400, 'not a run id');
@@ -488,7 +488,7 @@ export async function changeRun(env, req, id) {
   }
   if (b.limits != null) {
     const old = JSON.parse(run.limits || '{}'), next = limitsOf({ ...old, ...b.limits });
-    if (who !== 'tony') { const bad = loosened(old, b.limits); if (bad.length) throw fail(403, 'Neo Quant and strategies can tighten limits, never loosen them (' + bad.join(', ') + ')'); }
+    if (who !== 'tony') { const bad = loosened(old, b.limits); if (bad.length) throw fail(403, 'Iris and strategies can tighten limits, never loosen them (' + bad.join(', ') + ')'); }
     sets.push('limits = ?'); vals.push(JSON.stringify(next));
   }
   if (b.capital != null) {

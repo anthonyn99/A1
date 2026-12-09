@@ -1,4 +1,4 @@
--- Neo Quant's "wanted" list (A1-Priv docs/TradeHub/quant/phase-11.md, "Guarantees"):
+-- Iris's "wanted" list (A1-Priv docs/TradeHub/quant/phase-11.md, "Guarantees"):
 -- what Tony asked for that no registered action or rule can do yet, shown in
 -- Control ▸ Data & AI status. One row per thing wanted; asking again counts it.
 -- Only adds a table.

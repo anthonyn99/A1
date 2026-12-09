@@ -65,7 +65,7 @@ const throwsOf = async (fn) => { try { await fn(); return null; } catch (e) { re
     let j = await body(await call(null, '/book', 'GET'));
     ok('GET: no book yet; the default capital is said', j.book === null && j.defaults.capital === 100000);
     let e = await throwsOf(() => call({ capital: 25000, who: 'neo' }));
-    ok('Neo Quant cannot set the book (403)', e && e.status === 403, e && e.message);
+    ok('Iris cannot set the book (403)', e && e.status === 403, e && e.message);
     e = await throwsOf(() => call({ capital: 50, who: 'tony' }));
     ok('capital under $1,000 is refused', e && e.status === 400 && /between/.test(e.message));
     j = await body(await call({ capital: 25000, who: 'tony' }));

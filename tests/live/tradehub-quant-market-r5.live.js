@@ -6,7 +6,7 @@
 //   3. one the snapshot holds costs no request
 //   4. the choice is synced (market_prefs in the layout doc, the sync pill) and kept across a reload
 //   5. Sectors: All / My sectors, tied to the picker; Streaks follows it
-//   6. Neo Quant picks a universe by name
+//   6. Iris picks a universe by name
 //   7. 1280, 820 and 390 px: no sideways scroll, the row stays in its card
 //
 // Run: node tests/live/tradehub-quant-market-r5.live.js   (own CDP_PORT)
@@ -99,13 +99,13 @@ const NDX = { id: 'ndx', name: 'Nasdaq 100', bench: 'QQQ', n: 101, have: 101,
   await js(`document.querySelector('[data-mk-sectors-mode="all"]').click(); 1`);
   ok('All sectors brings the 12 back', await until(`document.querySelectorAll('[data-mk-sectors="all"] .mk-tile').length === 12`, 3000));
 
-  console.log('\nMy watchlist, and Neo Quant');
+  console.log('\nMy watchlist, and Iris');
   api.asked.length = 0;
   await pick('mine');
   ok('My watchlist is measured from its own stocks against SPY', await until(`/^My watchlist · \\d+ stocks/.test((document.querySelector('[data-mk-breadth-of]')||{}).innerText||'') && /trend of SPY/.test(document.querySelector('[data-mk-uni-line]').innerText)`, 20000), await text('[data-mk-uni-line]'));
   ok('...no crypto or index symbol asked as a member', !bars().some((s) => /USD$|^\^(?!VIX)/.test(s)), bars().join());
   const said = JSON.parse(await js(`var R = (await import('/A1/TradeHub/neo/registry.js')).Registry; var r = await R.get('market').actions.universe.run({ name: 'health care' }); return JSON.stringify(r);`));
-  ok('Neo Quant: "health care" → the tab measures Health Care', await until(`document.querySelector('[data-mk-universe]').value === 'XLV'`, 5000) && /Health Care/.test(said.shown || ''), JSON.stringify(said));
+  ok('Iris: "health care" → the tab measures Health Care', await until(`document.querySelector('[data-mk-universe]').value === 'XLV'`, 5000) && /Health Care/.test(said.shown || ''), JSON.stringify(said));
   const reader = JSON.parse(await js(`var R = (await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await R.get('market').readers.universe.read());`));
   ok('...and can read what is measured', reader.id === 'XLV' && reader.bench === 'XLV' && reader.members > 50, JSON.stringify(reader).slice(0, 200));
   const bad = JSON.parse(await js(`var R = (await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await R.get('market').actions.universe.run({ name: 'bananas' }));`));

@@ -1,4 +1,4 @@
-// workers3/quant-hear (Cloudflare account 3): Neo Quant's hearing backup.
+// workers3/quant-hear (Cloudflare account 3): Iris's hearing backup.
 // The shared key is required (compared whole), bad bodies are refused before
 // Workers AI is asked, a good clip goes to Whisper with the hint, Workers AI
 // failing (the free allowance spent) is a 502 with its reason, nothing else

@@ -1,18 +1,18 @@
-// TradeHub Quant, Phase 10: Neo Quant's voice in the real page (A1-Priv
+// TradeHub Quant, Phase 10: Iris's voice in the real page (A1-Priv
 // tradehub.html + TradeHub/neo/voice.js), with Chrome's fake microphone playing
 // a WAV of "Is Nvidia a buy here?" (System.Speech) and quant-api + ORCA played
 // by quant-mock.js.
 //
 //   1. nothing is asked of the microphone, quant-api's hearing or ORCA's voice before a press
-//   2. Talk on every tab at 1280, 820 and 390: the mic button (the composer's on the Neo
+//   2. Talk on every tab at 1280, 820 and 390: the mic button (the composer's on the Iris
 //      Quant tab) records, the pink dot shows, silence sends the clip to /ai/hear (opus),
 //      the question is asked, the answer is spoken (ORCA /v1/audio/speech, Emily by default, worded
 //      for the ear, citations gone), words light up, and the mic track is stopped after
 //   3. hands-free: two turns, then it stops on its own and releases the mic
 //   4. the hearing chain failing: a clear note, the typed path still answers
-//   5. Control ▸ Neo Quant voice: a voice picked and the speed changed → ONE write to
+//   5. Control ▸ Iris voice: a voice picked and the speed changed → ONE write to
 //      dashboards/tradehub_neo, 1.5 s later; nothing written while nothing changes
-//   6. "Hey Neo" stays off: Vosk is never loaded; no uncaught error
+//   6. "Hey Iris" stays off: Vosk is never loaded; no uncaught error
 //
 // Windows only (the WAV comes from System.Speech). Run: node tests/live/tradehub-quant-voice.live.js
 'use strict';
@@ -146,9 +146,9 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   await js(`var i=document.querySelector('[data-neo-tab] [data-nq-input]'); i.value='Is NVDA a buy here?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
   ok('...typing still answers (and a typed reply is not spoken by default)', await untilNode(() => ai().length > af, 8000) && await until(`[...document.querySelectorAll('[data-neo-tab] [data-nq-a]')].pop().dataset.state==='done'`, 8000));
 
-  console.log('\nNeo Quant ▸ Settings (Voice; a popup on the tab since 2026-11-29, was Control ▸ Neo Quant)');
+  console.log('\nIris ▸ Settings (Voice; a popup on the tab since 2026-11-29, was Control ▸ Iris)');
   await js(`document.querySelector('[data-nq-settings-btn]').click(); 1`);
-  ok('the voice settings open from the Neo Quant tab\'s Settings button', await until(`document.querySelector('[data-nq-settings-pop] [data-nq-settings] [data-nq-voices]')`, 10000));
+  ok('the voice settings open from the Iris tab\'s Settings button', await until(`document.querySelector('[data-nq-settings-pop] [data-nq-settings] [data-nq-voices]')`, 10000));
   const w0 = await js(`return window.__fakeFs.log.filter(function(l){ return /tradehub_neo/.test(l.path); }).length;`);
   await sleep(1800);
   ok('opening them writes nothing', (await js(`return window.__fakeFs.log.filter(function(l){ return /tradehub_neo/.test(l.path); }).length;`)) === w0);
@@ -170,7 +170,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   ok('...the next answer is spoken in the chosen voice', speech().slice(sR).length > 0 && speech().slice(sR).every((b) => b.voice === 'en-GB-RyanNeural' || b.voice === 'en-GB-LibbyNeural'), JSON.stringify(speech().slice(sR).map((b) => b.voice)));
 
   console.log('\nWake phrase, errors');
-  ok('"Hey Neo" is off by default: Vosk was never loaded', await js(`return !window.Vosk && ![...document.scripts].some(function(s){ return /vosk/.test(s.src); });`));
+  ok('"Hey Iris" is off by default: Vosk was never loaded', await js(`return !window.Vosk && ![...document.scripts].some(function(s){ return /vosk/.test(s.src); });`));
   ok('no uncaught errors', errs.length === 0, errs.join(' | '));
 
   console.log(`\n${pass} passed, ${fail} failed`);

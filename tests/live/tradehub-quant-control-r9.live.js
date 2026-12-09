@@ -1,6 +1,6 @@
 // TradeHub Quant refinements R9 (A1-Priv docs/TradeHub/quant/r1-09.md): Control's
 // sub-tabs, the popup audit (the calendar first, the Alerts popup rebuilt), A1's
-// resize grip on the text boxes, the thicker Neo Quant and mic buttons, and the
+// resize grip on the text boxes, the thicker Iris and mic buttons, and the
 // Notebook Trash's "Restore selected" hover, in the real page, quant-api played here.
 //
 // Run: node tests/live/tradehub-quant-control-r9.live.js   (own CDP_PORT)
@@ -34,7 +34,7 @@ const DESK_W = 1280 + 224;
   await size(DESK_W, 900);
   await boot({ quant: true });
   await tab('prompt');
-  ok('four sub-tabs: Watchlists, Prompts, Quant, Alerts (Rules went in TR7; Neo Quant and Neo Cortex moved to their own tabs 2026-11-29)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Prompts|Quant|Alerts'`, 10000),
+  ok('four sub-tabs: Watchlists, Prompts, Quant, Alerts (Rules went in TR7; Iris and Neo Cortex moved to their own tabs 2026-11-29)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Prompts|Quant|Alerts'`, 10000),
     await js(`return [...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|');`));
   ok('...Watchlists first, only its section shown', (await shown()) === 'watchlists', await shown());
   for (const [id, want] of [['prompts', 'prompts'], ['quant', 'quant'], ['alerts', 'alerts']]) {
@@ -55,11 +55,11 @@ const DESK_W = 1280 + 224;
   ok('the last sub-tab is remembered after a reload', await until(`document.querySelector('[data-ctl-sub="alerts"]') && document.querySelector('[data-ctl-sub="alerts"]').getAttribute('aria-selected') === 'true'`, 10000) && (await shown()) === 'alerts', await shown());
   await tab('market'); await sleep(500);
   await js(`window.tbControlShow('quant'); 1`); await tab('prompt');
-  ok('tbControlShow (the bell, Neo Quant) opens a section from another tab', await until(`(function(){ var b=document.querySelector('[data-ctl-sub="quant"]'); return b && b.getAttribute('aria-selected') === 'true'; })()`, 8000));
+  ok('tbControlShow (the bell, Iris) opens a section from another tab', await until(`(function(){ var b=document.querySelector('[data-ctl-sub="quant"]'); return b && b.getAttribute('aria-selected') === 'true'; })()`, 8000));
   const said = JSON.parse(await js(`var R=(await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await R.get('control').actions.section.run({ name: 'alerts' }));`));
-  ok('Neo Quant: "open Control\'s alerts" (control.section alerts)', await until(`document.querySelector('[data-ctl-sub="alerts"]').getAttribute('aria-selected') === 'true'`, 5000) && /alerts/.test(said.shown || ''), JSON.stringify(said));
+  ok('Iris: "open Control\'s alerts" (control.section alerts)', await until(`document.querySelector('[data-ctl-sub="alerts"]').getAttribute('aria-selected') === 'true'`, 5000) && /alerts/.test(said.shown || ''), JSON.stringify(said));
   await js(`window.tbControlShow('cortex'); 1`); await sleep(300);
-  ok('an old link to Control ▸ Neo Cortex or Neo Quant opens nothing (those sections moved)', !(await js(`return !!document.querySelector('[data-ctl-sub="cortex"]') || !!document.querySelector('[data-ctl-sub="neo"]');`)));
+  ok('an old link to Control ▸ Neo Cortex or Iris opens nothing (those sections moved)', !(await js(`return !!document.querySelector('[data-ctl-sub="cortex"]') || !!document.querySelector('[data-ctl-sub="neo"]');`)));
   await js(`document.querySelector('[data-ctl-sub="watchlists"]').click(); 1`); await sleep(400);
   ok('no stray "null" in Watchlists (a missing child used to print as text)', await js(`return !/\\bnull\\b/.test(document.querySelector('[data-ctl-pane="watchlists"]').innerText);`));
 
@@ -82,9 +82,9 @@ const DESK_W = 1280 + 224;
 
   console.log('\n3. Text boxes, buttons, Notebook');
   await js(`document.querySelector('[data-nq-launch]').click(); 1`);
-  ok('Neo Quant\'s question box has A1\'s resize grip', await until(`(function(){ var g=document.querySelector('.nq-compose .a1-grip-wrap > .a1-grip'); return g && !!document.querySelector('.nq-compose .a1-grip-wrap > [data-nq-input]'); })()`, 6000));
+  ok('Iris\'s question box has A1\'s resize grip', await until(`(function(){ var g=document.querySelector('.nq-compose .a1-grip-wrap > .a1-grip'); return g && !!document.querySelector('.nq-compose .a1-grip-wrap > [data-nq-input]'); })()`, 6000));
   await js(`var x=document.querySelector('[data-nq-close]'); if(x) x.click(); 1`); await sleep(300);
-  ok('the Neo Quant and mic buttons: heavier strokes and a 2 px border', await js(`var l=document.querySelector('[data-nq-launch]'), m=document.querySelector('[data-nq-mic]'); var ring=l.querySelector('svg circle'), mp=m.querySelector('svg path'); return parseFloat(getComputedStyle(l).borderTopWidth) === 2 && parseFloat(getComputedStyle(m).borderTopWidth) === 2 && parseFloat(getComputedStyle(ring).strokeWidth) >= 4.4 && parseFloat(getComputedStyle(mp).strokeWidth) >= 2.2;`),
+  ok('the Iris and mic buttons: heavier strokes and a 2 px border', await js(`var l=document.querySelector('[data-nq-launch]'), m=document.querySelector('[data-nq-mic]'); var ring=l.querySelector('svg circle'), mp=m.querySelector('svg path'); return parseFloat(getComputedStyle(l).borderTopWidth) === 2 && parseFloat(getComputedStyle(m).borderTopWidth) === 2 && parseFloat(getComputedStyle(ring).strokeWidth) >= 4.4 && parseFloat(getComputedStyle(mp).strokeWidth) >= 2.2;`),
     await js(`var l=document.querySelector('[data-nq-launch]'); return getComputedStyle(l).borderTopWidth + ' ' + getComputedStyle(l.querySelector('svg circle')).strokeWidth;`));
   const nb = await js(`var r=await fetch('/A1/Notebook/notebook.css'); return await r.text();`);
   ok('Notebook (both sides): the primary button, Trash\'s "Restore selected" included, has a hover and a press', /\.docx-btn\.pri:not\(:disabled\):hover \{ filter: brightness\(1\.1\)/.test(nb) && /\.docx-btn\.pri:not\(:disabled\):active \{[^}]*translateY\(1px\)/.test(nb));
@@ -95,7 +95,7 @@ const DESK_W = 1280 + 224;
   ok('390 px: each sub-tab is big enough for a finger (32 px)', await js(`return [...document.querySelectorAll('[data-ctl-sub]')].every(function(b){ return b.getBoundingClientRect().height >= 32; });`));
   await size(DESK_W, 900);
   await boot({ quant: false }); await tab('prompt');
-  ok('Quant off: Watchlists, Prompts, Quant and Alerts (no Neo Quant, no Neo Cortex)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Prompts|Quant|Alerts'`, 10000),
+  ok('Quant off: Watchlists, Prompts, Quant and Alerts (no Iris, no Neo Cortex)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Prompts|Quant|Alerts'`, 10000),
     await js(`return [...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|');`));
 
   ok('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));

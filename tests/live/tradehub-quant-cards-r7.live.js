@@ -6,7 +6,7 @@
 //      sectors, synced in market_prefs; a tile click opens Charts on it
 //   3. Paper: the cards follow the position
 //   4. Yahoo down: the heat map says so; the cards fall back or say there is no coverage
-//   5. Neo Quant reads them and sets the heat map
+//   5. Iris reads them and sets the heat map
 //   6. 1280, 820 and 390 px: no sideways scroll, the cards inside the grid
 //   7. A split (Tony 2026-11-21): targets read before an 8-for-1 are divided (3,000 → 375), at every width
 //
@@ -118,7 +118,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   ok('Analysis with no Yahoo and no dossier: one plain line', await until(`${A} && /No analyst coverage found for/.test(${A}.innerText)`, 15000), await js(`return ${A} ? ${A}.innerText : 'no card';`));
   api.state.heatDown = false; api.state.summaryDown = false;
 
-  console.log('\n5. Neo Quant');
+  console.log('\n5. Iris');
   await boot({ keep: true }); await tab('charts');
   await until(`${A} && ${A}.querySelector('[data-sk-rec]')`, 15000);
   const rd = JSON.parse(await js(`var R=(await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await R.get('stock').readers.analysis.read({}));`));

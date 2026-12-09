@@ -2,7 +2,7 @@ name: Deploy Account-3 Workers
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Deploys every worker under workers3/ to the THIRD Cloudflare account
-# ("Anthony Account 3", made 2026-11-15 for Neo Quant's hearing backup,
+# ("Anthony Account 3", made 2026-11-15 for Iris's hearing backup,
 # workers3/quant-hear). The folder decides the account, as for workers/ and
 # workers2/ (see deploy-workers2.yml for why). Workers are discovered, not
 # listed: a new folder with a wrangler.toml deploys with no change here.

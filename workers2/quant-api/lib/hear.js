@@ -1,4 +1,4 @@
-// Neo Quant's hearing (A1-Priv docs/TradeHub/quant/phase-10.md).
+// Iris's hearing (A1-Priv docs/TradeHub/quant/phase-10.md).
 //
 //   POST /ai/hear { audio: base64, mime: 'audio/webm;codecs=opus', watchlist?: ['NVDA', …] }
 //        → { ok, text, provider, model, ms, tried }   (text '' = nobody spoke)
@@ -22,14 +22,14 @@ export const GROQ_MODEL = 'whisper-large-v3-turbo', WAI_MODEL = '@cf/openai/whis
 export const TIMEOUT_MS = 15_000;
 // A Whisper segment this sure that nobody spoke is dropped (Whisper writes "Thank you." over silence).
 export const NO_SPEECH = 0.8;
-export const TERMS = ['VWAP', 'ATR', 'RSI', 'MACD', 'EMA', 'SMA', 'GO', 'NO-GO', 'WATCH', 'R1', 'S1', 'stop', 'target', 'breakout', 'pullback', 'premarket', 'Neo Quant'];
+export const TERMS = ['VWAP', 'ATR', 'RSI', 'MACD', 'EMA', 'SMA', 'GO', 'NO-GO', 'WATCH', 'R1', 'S1', 'stop', 'target', 'breakout', 'pullback', 'premarket', 'Iris'];
 const TYPES = { webm: 'webm', ogg: 'ogg', mp4: 'm4a', m4a: 'm4a', mpeg: 'mp3', mp3: 'mp3', wav: 'wav', 'x-wav': 'wav', flac: 'flac' };
 const SYM = /^[A-Z][A-Z.]{0,5}$/;
 
 /** The words the transcriber is told to expect (Whisper reads at most ~224 tokens of it). */
 export function hint(watchlist = []) {
   const syms = [...new Set((Array.isArray(watchlist) ? watchlist : []).map((s) => String(s).toUpperCase()).filter((s) => SYM.test(s)))].slice(0, 40);
-  return ('A trader talking to Neo Quant about stocks. Terms: ' + TERMS.join(', ') + '.' + (syms.length ? ' Tickers: ' + syms.join(', ') + '.' : '')).slice(0, 700);
+  return ('A trader talking to Iris about stocks. Terms: ' + TERMS.join(', ') + '.' + (syms.length ? ' Tickers: ' + syms.join(', ') + '.' : '')).slice(0, 700);
 }
 /** The clip's type → the file extension Groq reads the format from, or null when it is not audio we take. */
 export function extOf(mime) {
@@ -75,7 +75,7 @@ async function groq(env, L, clip) {
 }
 // Workers AI Whisper. Normally through A1 workers3/quant-hear on Cloudflare account 3 (HEAR_URL +
 // HEAR_SECRET; its own allowance), so quant-api needs no `AI` binding: that binding would also turn on
-// Workers AI's chat model in Neo Quant's answer chain (lib/ai.js PROVIDERS) and meter account 2.
+// Workers AI's chat model in Iris's answer chain (lib/ai.js PROVIDERS) and meter account 2.
 async function workersAi(env, L, clip) {
   const svc = 'whisper-workersai';
   const remote = !!(env.HEAR_URL && env.HEAR_SECRET);

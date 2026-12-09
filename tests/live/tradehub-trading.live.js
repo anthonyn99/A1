@@ -11,7 +11,7 @@
 //   T6  the chart's right-click menu ([data-chart-order-menu]), order lines ([data-cho-line]) dragged or typed with a confirmation
 //       ([data-chart-order-dialog]), exits on a position, each broker its own lines, press and hold on a phone
 //   T9  Add card opens a popup with every tab's cards ([data-card-picker]); another tab's card runs on the grid as x-<tab>-<card>
-//   T8  Neo Quant's trading readers (each broker by name, the chart's order lines, the trade alerts' switches); no order action
+//   T8  Iris's trading readers (each broker by name, the chart's order lines, the trade alerts' switches); no order action
 //   TR4 tab groups on Trading (menu and drag), the Trade card short, Levels narrow, the Add card popup (search, remove)
 //   TR3 positions, working orders (brackets with their legs), fills and the activity as boxes; squeezed narrow
 //   TR2 the ticket's solid sides, drag, the confirmation (Don't remind me, Turn on), the chart's market buy, the Account card
@@ -160,22 +160,22 @@ async function n10a({ js, until, tab }) {
         await js(`document.querySelector('${dockToggle}').click(); 1`);
         await sleep(260);
         const opened = await js(`var e=document.querySelector('${dockToggle}'), r=e.getBoundingClientRect(); return [r.x,r.y,e.getAttribute('aria-expanded')];`);
-        ok('TR5', 'Neo Quant sidebar toggle stays in the same spot while open', opened[2] === 'true' && Math.abs(opened[0] - closed[0]) < 2 && Math.abs(opened[1] - closed[1]) < 2, [...closed, ...opened]);
+        ok('TR5', 'Iris sidebar toggle stays in the same spot while open', opened[2] === 'true' && Math.abs(opened[0] - closed[0]) < 2 && Math.abs(opened[1] - closed[1]) < 2, [...closed, ...opened]);
         const corners = await js(`const panel=document.querySelector('[data-nq-dock]'), r=panel.getBoundingClientRect(), css=getComputedStyle(panel);
           const clipped=[r.left+2,r.right-2].every(x=>!panel.contains(document.elementFromPoint(x,r.bottom-2)));
           return {clipped,pink:[css.borderBottomColor,css.borderLeftColor,css.borderRightColor].every(c=>c==='rgb(240, 179, 203)')};`);
-        ok('TR5', 'the Neo Quant contents respect both rounded pink bottom corners', corners.clipped && corners.pink, corners);
+        ok('TR5', 'the Iris contents respect both rounded pink bottom corners', corners.clipped && corners.pink, corners);
         await js("document.querySelector('[data-nq-close]').click(); 1");
         await sleep(260);
-      } else ok('TR5', 'Neo Quant sidebar toggle stays in the same spot while open', false);
+      } else ok('TR5', 'Iris sidebar toggle stays in the same spot while open', false);
 
-      // Neo Quant is the dock only since 2026-12-08 (the tab went): the same checks, in the dock.
+      // Iris is the dock only since 2026-12-08 (the tab went): the same checks, in the dock.
       const D = '[data-nq-dock]';
       await js("var b=document.querySelector('[data-nq-launch]'); if (b.getAttribute('aria-expanded')!=='true') b.click(); 1");
-      ok('TR5', 'the Neo Quant dock has its name, the prompt and no Recent conversations card', await until(`document.querySelector('${D} [data-nq-input]')`, 5000) && await js(`const n=document.querySelector('${D}'); return n.querySelector('.nq-dock-head .nq-name').textContent==='Neo Quant' && n.querySelector('[data-nq-input]').placeholder==='Ask Neo Quant…' && !n.querySelector('[data-card=recent]');`));
+      ok('TR5', 'the Iris dock has its name, the prompt and no Recent conversations card', await until(`document.querySelector('${D} [data-nq-input]')`, 5000) && await js(`const n=document.querySelector('${D}'); return n.querySelector('.nq-dock-head .nq-name').textContent==='Iris' && n.querySelector('[data-nq-input]').placeholder==='Ask Iris…' && !n.querySelector('[data-card=recent]');`));
       await js(`const b=document.querySelector('${D} [data-nq-side-btn]'); if (b.getAttribute('aria-expanded')==='false') b.click(); 1`);
       ok('TR5', 'The sidebar lists the seeded conversation', await until(`document.querySelector('${D} [data-nq-continue=tr5-history]')`, 5000));
-      ok('TR5', 'Neo Quant shows a pin icon and concise help', await js(`const n=document.querySelector('${D}'); const pin=n.querySelector('[data-nq-pin]'), copy=n.querySelector('.nq-empty'); return !!pin?.querySelector('svg') && (pin.getAttribute('aria-label')||'').indexOf('Pin')===0 && copy?.querySelector('p')?.textContent==='Ask about markets, signals or your trades.';`),
+      ok('TR5', 'Iris shows a pin icon and concise help', await js(`const n=document.querySelector('${D}'); const pin=n.querySelector('[data-nq-pin]'), copy=n.querySelector('.nq-empty'); return !!pin?.querySelector('svg') && (pin.getAttribute('aria-label')||'').indexOf('Pin')===0 && copy?.querySelector('p')?.textContent==='Ask about markets, signals or your trades.';`),
         await js(`const n=document.querySelector('${D}'); const pin=n.querySelector('[data-nq-pin]'), copy=n.querySelector('.nq-empty'); return JSON.stringify({ pin: !!pin, svg: !!pin?.querySelector('svg'), label: pin?.getAttribute('aria-label'), copy: copy?.querySelector('p')?.textContent });`));
       ok('TR5', 'Search filters titles and Pin updates the conversation', await js(`const s=document.querySelector('${D} [data-nq-side-search]'); s.value='nothing matches'; s.dispatchEvent(new Event('input')); const filtered=!document.querySelector('${D} [data-nq-continue=tr5-history]'); s.value='AMD'; s.dispatchEvent(new Event('input')); document.querySelector('${D} [data-nq-pin=tr5-history]').click(); return filtered;`) && await until(`document.querySelector('${D} [data-nq-pin=tr5-history]')?.getAttribute('aria-pressed')==='true'`, 5000));
       await js(`document.querySelector('${D} [data-nq-continue=tr5-history]').click(); 1`);
@@ -266,7 +266,7 @@ async function n10a({ js, until, tab }) {
       await tab('journal');
       await js("window._tbOps.journal.view('edge'); 1");
       ok('TR7', 'Journal Edge loads its standalone breakdown without cards', await until("document.querySelector('[data-edge-view] [data-ed-breakdown]') && !document.querySelector('[data-edge-view] .lay-card')", 8000));
-      ok('TR7', 'Neo Quant can still read Edge (Risk removed 2026-12-04) with the manual rule actions gone', await js("const {Registry}=await import('./TradeHub/neo/reg/index.js'); return !!Registry.reader('edge.edge') && !Registry.reader('risk.now') && !Registry.reader('risk.rules') && !Registry.action('risk.openRules');"));
+      ok('TR7', 'Iris can still read Edge (Risk removed 2026-12-04) with the manual rule actions gone', await js("const {Registry}=await import('./TradeHub/neo/reg/index.js'); return !!Registry.reader('edge.edge') && !Registry.reader('risk.now') && !Registry.reader('risk.rules') && !Registry.action('risk.openRules');"));
     }
 
     if (['TR5', 'TR6', 'TR7'].some(want) && ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'TR1', 'TR2', 'TR3', 'TR4'].some(want)) await boot({ quant: true });
@@ -927,29 +927,29 @@ async function n10a({ js, until, tab }) {
       ok('T7', 'no sideways scroll', await js(`return document.documentElement.scrollWidth <= window.innerWidth + 1;`));
     }
 
-    // T8: Neo Quant knows the trading app (A1-Priv TradeHub/neo/reg/trading.js), and places nothing.
+    // T8: Iris knows the trading app (A1-Priv TradeHub/neo/reg/trading.js), and places nothing.
     const REG = (expr) => js(`var R=(await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await (${expr}));`).then((s) => { try { return JSON.parse(s); } catch (e) { return { error: String(s) }; } });
     if (want('T8')) {
       await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); 1`);
       await tab('trading'); await setBrokerTo('alpaca'); await until(`${EQ}==='$100,000.00'`, 6000);
       const st = await REG(`R.get('trading').readers.status.read()`);
-      ok('T8', 'Neo reads the chosen broker: Alpaca, its account ($100,000) and its NVDA position', st.broker === 'alpaca' && st.account && st.account.equity === 100000 && st.positions.some((p) => p.symbol === 'NVDA' && p.qty === 10), JSON.stringify(st).slice(0, 300));
+      ok('T8', 'Iris reads the chosen broker: Alpaca, its account ($100,000) and its NVDA position', st.broker === 'alpaca' && st.account && st.account.equity === 100000 && st.positions.some((p) => p.symbol === 'NVDA' && p.qty === 10), JSON.stringify(st).slice(0, 300));
       const wb = await REG(`R.get('trading').readers.broker.read({ broker: 'webull' })`);
       ok('T8', '...and Webull by name: its own account and its AAPL order, no Alpaca position', wb.broker === 'webull' && wb.account.equity === 1000000 && wb.orders.some((o) => o.id === 'wbo1' && o.price === 50) && !wb.positions.some((p) => p.symbol === 'NVDA'), JSON.stringify(wb).slice(0, 300));
       ok('T8', '...the broker shown did not change (reading is not switching)', await js(`return document.querySelector('[data-trade-broker]').value==='alpaca';`));
       await tab('charts'); await js(`window._tbOps.charts.open('NVDA'); 1`);
       await until(`!!document.querySelector('[data-lay="charts"] .ch [data-cho-line="pos"]')`, 8000);
       const ln = await REG(`R.get('trading').readers.lines.read()`);
-      ok('T8', 'Neo reads the chart\'s order lines: NVDA, the long position at 160', ln.symbol === 'NVDA' && ln.lines.some((l) => l.role === 'pos' && l.price === 160 && l.qty === 10), JSON.stringify(ln));
+      ok('T8', 'Iris reads the chart\'s order lines: NVDA, the long position at 160', ln.symbol === 'NVDA' && ln.lines.some((l) => l.role === 'pos' && l.price === 160 && l.qty === 10), JSON.stringify(ln));
       const al = await REG(`R.get('trading').readers.alerts.read()`);
-      ok('T8', 'Neo reads the trade alerts\' switches (cancelled off by default)', al.on === true && al.switches.filled === true && al.switches.canceled === false, JSON.stringify(al));
+      ok('T8', 'Iris reads the trade alerts\' switches (cancelled off by default)', al.on === true && al.switches.filled === true && al.switches.canceled === false, JSON.stringify(al));
       const posts = (api.posted.pp || []).filter(([m]) => m !== 'GET').length;
       const did = await REG(`R.get('alerts').actions.trading.run({ what: 'rejected', on: false })`);
-      ok('T8', 'Neo switches a trade alert off (rejected): saved; no order went anywhere', /rejected off/.test(did.shown) && ((api.posted.alertCfg || []).slice(-1)[0] || {}).trading.rejected === false && (api.posted.pp || []).filter(([m]) => m !== 'GET').length === posts, JSON.stringify(did));
+      ok('T8', 'Iris switches a trade alert off (rejected): saved; no order went anywhere', /rejected off/.test(did.shown) && ((api.posted.alertCfg || []).slice(-1)[0] || {}).trading.rejected === false && (api.posted.pp || []).filter(([m]) => m !== 'GET').length === posts, JSON.stringify(did));
       await REG(`R.get('alerts').actions.trading.run({ what: 'rejected', on: true })`);
       ok('T8', 'the trading entry has no order, cancel, book or kill action', await REG(`Object.keys(R.get('trading').actions)`).then((k) => k.join() === 'refresh,broker,alerts'));
       await REG(`R.get('trading').actions.alerts.run({})`);
-      ok('T8', 'Neo opens Control ▸ Alerts ▸ Trading', await until(`(function(){var e=document.querySelector('[data-al-trading]'); if(!e) return false; var r=e.getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight - 40;})()`, 5000));
+      ok('T8', 'Iris opens Control ▸ Alerts ▸ Trading', await until(`(function(){var e=document.querySelector('[data-al-trading]'); if(!e) return false; var r=e.getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight - 40;})()`, 5000));
       ok('T8', 'no sideways scroll', await js(`return document.documentElement.scrollWidth <= window.innerWidth + 1;`));
     }
 
@@ -962,7 +962,7 @@ async function n10a({ js, until, tab }) {
       await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); 1`);
       await tab('trading'); await setBrokerTo('alpaca'); await until(`${EQ}==='$100,000.00'`, 6000);
       ok('T9', 'Add card is a button that opens the popup', await openPk('[data-trading-tab]') && await until(`!!${PK}`, 3000));
-      ok('T9', '...a section per card tab: Trading first ("This tab"); no Risk, Scanner, Invest, Neo Quant or Neo Cortex since 2026-12-04', await js(`var t=[].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join(); return t==='trading,market,charts' && /This tab/.test(${PK}.querySelector('[data-cpk-tab="trading"]').textContent);`),
+      ok('T9', '...a section per card tab: Trading first ("This tab"); no Risk, Scanner, Invest, Iris or Neo Cortex since 2026-12-04', await js(`var t=[].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join(); return t==='trading,market,charts' && /This tab/.test(${PK}.querySelector('[data-cpk-tab="trading"]').textContent);`),
         await js(`return [].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join();`));
       ok('T9', '...each card with one line on what it shows; the ones on the grid say so', await js(`var a=${PK}.querySelector('[data-cpk-item="trading:account"]'); return !!a && /On this tab/.test(a.textContent) && a.querySelector('.cpk-txt span').textContent.length > 20;`));
       ok('T9', '...the popup fits the screen' + (w < 600 ? ' as a bottom sheet, tabs as chips' : ', centred'), await js(`var r=${PK}.getBoundingClientRect(); return r.width <= innerWidth && ${w < 600 ? 'Math.abs(r.bottom - innerHeight) < 2 && getComputedStyle(' + PK + '.querySelector(".cpk-nav")).flexDirection==="row"' : 'r.left > 0 && r.top > 0'};`), await js(`return JSON.stringify(${PK}.getBoundingClientRect());`));
@@ -996,7 +996,7 @@ async function n10a({ js, until, tab }) {
       ok('T9', '...and the popup now says each is on this tab', await js(`return ['market:regime'].every(function(k){return /Added|On this tab/.test(${PK}.querySelector('[data-cpk-add="'+k+'"]').textContent);});`));
       await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); 1`);
       ok('T9', 'Escape closes it', await until(`!${PK}`, 1500));
-      ok('T9', 'a card from another tab never takes over Neo Quant\'s hook for its tab (no _tbOps.market while Market is not open)', await js(`return !(window._tbOps && window._tbOps.market);`));
+      ok('T9', 'a card from another tab never takes over Iris\'s hook for its tab (no _tbOps.market while Market is not open)', await js(`return !(window._tbOps && window._tbOps.market);`));
       ok('T9', '...each added card shows its home tab\'s title', await js(`var c=document.querySelector('[data-card="x-charts-levels"]'); return /Levels/.test(c.querySelector('.lay-title').textContent);`));
       await js(`document.querySelectorAll('.ot-scrim').forEach(function(s){s.remove();}); document.querySelector('[data-card="x-charts-levels"]').scrollIntoView({block:'start'}); 1`); await new Promise((r) => setTimeout(r, 1500));
       await shot('t9-cards-' + w);

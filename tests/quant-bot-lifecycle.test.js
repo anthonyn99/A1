@@ -278,7 +278,7 @@ test('review: keep, stop, the evidence-based stops, conviction logged, once a da
   assert.ok(view.setups.length >= 1);
 });
 
-test('stage route: Tony any, Claude retire only, Neo pause only; resume returns to the prior stage', async (t) => {
+test('stage route: Tony any, Claude retire only, Iris pause only; resume returns to the prior stage', async (t) => {
   const { conn, request } = await fixture(t);
   addStrategy(conn, 'mover', { stage: 'active' });
   const stage = (author, s, why = 'fixture') => request('/strategies/stage', { method: 'POST', body: { id: 'mover', stage: s, why, author } });

@@ -1,4 +1,4 @@
--- quant-api, Phase 9 (Neo Quant, the assistant). Only ADDS, like every migration here.
+-- quant-api, Phase 9 (Iris, the assistant). Only ADDS, like every migration here.
 -- (The spec named it 0008_ai.sql; 0008 went to memory first.)
 
 -- The AI models in use (A1-Priv docs/TradeHub/quant/phase-09.md). Nothing is
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS evals (
 );
 CREATE INDEX IF NOT EXISTS evals_provider ON evals (provider, at);
 
--- What Neo Quant wrote ahead of time: the daily brief (kind 'daily', by the
+-- What Iris wrote ahead of time: the daily brief (kind 'daily', by the
 -- runner's premarket job) and "What changed?" (kind 'changed'). One row per
 -- New York day and kind; the Markdown copy goes to Drive (TradeHub/briefs/).
 CREATE TABLE IF NOT EXISTS briefs (

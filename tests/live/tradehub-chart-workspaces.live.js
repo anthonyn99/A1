@@ -54,7 +54,7 @@ const q = (value) => JSON.stringify(value);
   const hasTicker = (id, symbol) => `${node(id)}?.querySelector('[data-ch-sym]')?.textContent === ${q(symbol)}`;
   async function checkNeoBatch() {
     await tab('charts');
-    await check('Overview chart is ready for Neo Quant', "window._tbOps.chartWorkspace.chartAt('overview','charts_chart')?.info().bars > 0");
+    await check('Overview chart is ready for Iris', "window._tbOps.chartWorkspace.chartAt('overview','charts_chart')?.info().bars > 0");
     await say('Make all charts 15 minutes');
     await check('The Overview takes the same bulk interval command', "window._tbOps.charts.get().tf === '15m'");
 
@@ -82,7 +82,7 @@ const q = (value) => JSON.stringify(value);
     }
     console.log('  ok One undo restores the chart’s previous zoom');
     await say('Swap NVDA with AMD on charts 1-2');
-    await check('Neo Quant exchanges tickers in the chosen chart cards', hasTicker(set.cards[0], 'AMD'));
+    await check('Iris exchanges tickers in the chosen chart cards', hasTicker(set.cards[0], 'AMD'));
     await say('Change all charts in Trackers to 1 hour');
     await check('A named subtab edit stays on the current subtab', `window._tbOps.chartWorkspace.current() === ${q(set.id)}`);
     const values = await js(`const {chartWorkspace} = await import('./TradeHub/data/chart-workspace.js');
@@ -138,7 +138,7 @@ const q = (value) => JSON.stringify(value);
       const noProvider = { fail: [{ provider: 'groq', model: 'openai/gpt-oss-120b', error: 'HTTP 413' }] };
       market.state.ai.plan.push(noProvider);
       await click('[data-nq-launch]');
-      await check('Neo Quant opens its actual chat composer', "document.querySelector('[data-nq-input]')");
+      await check('Iris opens its actual chat composer', "document.querySelector('[data-nq-input]')");
       await js(`const input = document.querySelector('[data-nq-input]');
         input.value = ${q(spoken)}; input.dispatchEvent(new Event('input', { bubbles: true }));
         document.querySelector('[data-nq-send]').click(); return true;`);
@@ -312,18 +312,18 @@ const q = (value) => JSON.stringify(value);
       const stats = await add('Intraday', 'Key Stats');
       const group = await run('workspaces.group', { cards: [level, stats].join(','), color: 'blue' });
       assert(group.ok, JSON.stringify(group));
-      await check('Neo links Levels and Key Stats', `${node(level)}?.dataset.tickerGroup === 'blue' && ${node(stats)}?.dataset.tickerGroup === 'blue'`);
+      await check('Iris links Levels and Key Stats', `${node(level)}?.dataset.tickerGroup === 'blue' && ${node(stats)}?.dataset.tickerGroup === 'blue'`);
       const changed = await run('workspaces.ticker', { card: 'NVDA', symbol: 'META', workspace: 'Intraday', kind: 'chart' });
       assert(changed.ok, JSON.stringify(changed));
-      await check('Neo replaces a chart ticker and linked cards follow', `${hasTicker(a, 'META')} && ${hasTicker(level, 'META')} && ${hasTicker(stats, 'META')}`);
+      await check('Iris replaces a chart ticker and linked cards follow', `${hasTicker(a, 'META')} && ${hasTicker(level, 'META')} && ${hasTicker(stats, 'META')}`);
       if (width === 1280) {
         market.state.ai.plan.push({ text: 'DO: workspaces.ticker card=META symbol=MU workspace=Intraday kind=chart' });
         await say('Replace META with MU on the linked chart in Intraday', 'text');
-        await check('Neo typed command reaches the right chart and its linked cards', hasTicker(a, 'MU'));
+        await check('Iris typed command reaches the right chart and its linked cards', hasTicker(a, 'MU'));
         assert(market.posted.ai.some(({ body }) => body.system.includes('Current interface data') && body.system.includes('Intraday')));
         market.state.ai.plan.push({ text: 'DO: workspaces.recolor from=blue to=mint' });
         await say('Recolor the blue group to mint', 'voice');
-        await check('Neo voice transcript recolors the whole group', `[${node(a)}, ${node(level)}, ${node(stats)}].every(c => c.dataset.tickerGroup === 'mint')`);
+        await check('Iris voice transcript recolors the whole group', `[${node(a)}, ${node(level)}, ${node(stats)}].every(c => c.dataset.tickerGroup === 'mint')`);
         assert((await run('workspaces.recolor', { from: 'mint', to: 'blue' })).ok);
         assert((await run('workspaces.ticker', { card: a, symbol: 'META' })).ok);
       }
@@ -351,7 +351,7 @@ const q = (value) => JSON.stringify(value);
         assert(made.ok, JSON.stringify(made));
         const aiCalls = market.posted.ai?.length || 0;
         await say('Add charts for AMD, NVDA, MU, TSLA, META, PLTR, AAPL, MSFT, QQQ, SPY, AVGO, and GOOG to this subtab');
-        await check('Neo adds a twelve-ticker list to the active subtab', `${ws}.querySelectorAll('[data-home-card=chart]').length === 12`);
+        await check('Iris adds a twelve-ticker list to the active subtab', `${ws}.querySelectorAll('[data-home-card=chart]').length === 12`);
         const twelve = await js(`return [...${ws}.querySelectorAll('[data-home-card=chart]')].map(el => el.dataset.card);`);
         await check('Twelve chart modules fit in four columns at desktop width', `
           (() => { const grid = [...${ws}.querySelectorAll('[data-card]')]; return grid.length === 12 &&
@@ -386,7 +386,7 @@ const q = (value) => JSON.stringify(value);
         await js(`const session = (await import('./TradeHub/neo/app.js')).getNeoApp().session; window.__chartSession = session; return true;`);
         await check('The specific-chart confirmation names the exact subtab and ticker', `window.__chartSession.pending()?.q?.includes('Twelve (NVDA)')`);
         await say('yes');
-        await check('Neo removes only the selected chart', `!${node(twelve[1])} && ${ws}.querySelectorAll('[data-home-card=chart]').length === 11`);
+        await check('Iris removes only the selected chart', `!${node(twelve[1])} && ${ws}.querySelectorAll('[data-home-card=chart]').length === 11`);
         await say('Remove all charts on this subtab', 'text', false);
         await check('Bulk removal asks once and states the count', `window.__chartSession.pending()?.q?.includes('Remove 11 charts from Twelve')`);
         await say('no');
@@ -399,7 +399,7 @@ const q = (value) => JSON.stringify(value);
         await js(`return window._tbOps.chartWorkspace.tabs().find(t => t.name === 'Twelve').id;`).then((bulkId) => click('[data-cw-tab="' + bulkId + '"]'));
         await check('The original workspace retains its watchlist after removing every chart', `${node(survivor)} && !${ws}.querySelector('[data-home-card=chart]')`);
         await say('Add two charts');
-        await check('Neo adds a count of default charts in one operation', `${ws}.querySelectorAll('[data-home-card=chart]').length === 2`);
+        await check('Iris adds a count of default charts in one operation', `${ws}.querySelectorAll('[data-home-card=chart]').length === 2`);
         assert.equal(market.posted.ai?.length || 0, aiCalls, 'explicit bulk commands should not call the model');
         await click('[data-cw-tab="' + id + '"]');
         await js(`window.open = (url, name, options) => (window.__detach = { url, name, options, focus() {} }); return true;`);
@@ -412,9 +412,9 @@ const q = (value) => JSON.stringify(value);
         await check('Detached workspace restores synced chart tickers', hasTicker(a, 'AAPL'));
         await check('Detached mode has a single workspace toolbar and matching window title', `document.title === 'Intraday · TradeHub' &&
           document.querySelector('.cw-window-brand')?.textContent === 'TradeHub' && document.querySelector('.cw-chrome [data-cw-add]') && !document.querySelector('[data-cw-detach]')`);
-        await check('Detached Charts have the Neo Quant dock', "document.querySelector('[data-nq-launch]')");
+        await check('Detached Charts have the Iris dock', "document.querySelector('[data-nq-launch]')");
         await say('Set all charts to 1 hour');
-        await check('Neo Quant edits the detached subtab', "window._tbOps.charts.get().tf === '1h'");
+        await check('Iris edits the detached subtab', "window._tbOps.charts.get().tf === '1h'");
         await shot('workspaces-detached');
         // The popped-out window is a copy beside the TradeHub tab: it must never answer or send the
         // one-tab-per-page claim (tradehub.html head), or the tab it came from closes itself.

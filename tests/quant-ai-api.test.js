@@ -1,4 +1,4 @@
-// quant-api, Phase 9 (A1-Priv docs/TradeHub/quant/phase-09.md): Neo Quant's
+// quant-api, Phase 9 (A1-Priv docs/TradeHub/quant/phase-09.md): Iris's
 // fast lane (every provider failing in turn, a mid-stream cut, all failed, the
 // order by measured latency, the eval bar, a retired model), Gemini's ladder
 // (every status on every rung, the daily budget, a retired model, a capability
@@ -118,14 +118,14 @@ function readSse(text) {
     let j = null; try { j = JSON.parse(text); } catch (e) {}
     return { status: r.status, body: j, text, type: r.headers.get('content-type') || '', sse: readSse(text) };
   };
-  const ASK = { system: 'You are Neo Quant.', facts: [{ id: 'F1', text: 'NVDA last 164.00 (Alpaca, DELAYED)', pack: 'ticker' }, { id: 'F2', text: 'Account value $52,310.11', pack: 'portfolio' }, { id: 'F3', text: 'Win rate 54%', private: true }], messages: [{ role: 'user', content: 'Is NVDA a buy?' }] };
+  const ASK = { system: 'You are Iris.', facts: [{ id: 'F1', text: 'NVDA last 164.00 (Alpaca, DELAYED)', pack: 'ticker' }, { id: 'F2', text: 'Account value $52,310.11', pack: 'portfolio' }, { id: 'F3', text: 'Win rate 54%', private: true }], messages: [{ role: 'user', content: 'Is NVDA a buy?' }] };
   const usage = async (env) => Object.fromEntries(((await env.DB.prepare('SELECT service, n FROM usage').all()).results || []).map((r) => [r.service, r.n]));
   const health = async (env, p) => env.DB.prepare('SELECT * FROM provider_health WHERE provider = ?').bind(p).first();
   let env, r;
 
   console.log('\nThe prompt');
   let p = AI.buildPrompt(ASK);
-  ok('facts go under the system text as [F1] lines', /^You are Neo Quant\.\n\nFACT SHEET\n\[F1\] NVDA last 164\.00.*\n\[F2\] Account value/.test(p.system) && p.messages.length === 1 && p.maxTokens === 700 && p.temperature === 0.2);
+  ok('facts go under the system text as [F1] lines', /^You are Iris\.\n\nFACT SHEET\n\[F1\] NVDA last 164\.00.*\n\[F2\] Account value/.test(p.system) && p.messages.length === 1 && p.maxTokens === 700 && p.temperature === 0.2);
   p = AI.buildPrompt(ASK, { stripPrivate: true });
   ok('for Gemini: a private fact and every portfolio / journal fact are left out', /\[F1\]/.test(p.system) && !/52,310|Win rate/.test(p.system) && p.stripped === 2);
   const bad = (b) => { try { AI.buildPrompt(b); return 0; } catch (e) { return e.status; } };

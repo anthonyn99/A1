@@ -44,15 +44,15 @@
 //   GET/POST /ideas                the nightly ideas
 //   POST /short-volume             FINRA short volume rows from the runner
 //   /files/…                       the file archive, its own D1 database (lib/files.js; replaced Google Drive 2026-11-29)
-//   /memory, /memory/:id, /memory/used   memory cards (lib/memory.js; Neo only proposes)
+//   /memory, /memory/:id, /memory/used   memory cards (lib/memory.js; Iris only proposes)
 //   /history, /history/:id, /history/turn   conversations, one row per turn
 //   GET /export/tables, GET /export, GET /history/old, POST /history/purge, POST /restore   (lib/archive.js)
-//   POST /ai/chat                  Neo Quant's fast lane, streamed (lib/ai.js)
+//   POST /ai/chat                  Iris's fast lane, streamed (lib/ai.js)
 //   POST /ai/gemini, /ai/gemini/discover   Gemini's ladder for search, images, long reads (lib/gemini.js)
-//   POST /ai/hear                  Neo Quant's hearing: Groq Whisper → Workers AI → Gemini audio (lib/hear.js)
+//   POST /ai/hear                  Iris's hearing: Groq Whisper → Workers AI → Gemini audio (lib/hear.js)
 //   GET  /ai/models, GET/POST /ai/evals    the model table and the graded question set's scores
 //   GET/POST /brief                the daily brief and "What changed?" (lib/brief.js)
-//   GET/POST/DELETE /wanted        what Neo Quant was asked for and cannot do yet (lib/wanted.js)
+//   GET/POST/DELETE /wanted        what Iris was asked for and cannot do yet (lib/wanted.js)
 //   GET  /options?symbol=X         CBOE's delayed chain (compact) + our IV log; ≤ 2 CBOE calls a symbol a day (lib/context.js)
 //   GET  /macro                    rates, credit, the dollar and oil from FRED (no key), refreshed ≤ every 6 h
 //   GET  /macro/dates              past release days per kind (FRED's release calendar, 2025 on) for the event studies
@@ -253,11 +253,11 @@ async function route(req, env, url, ctx) {
   if (p === '/export/tables' && m === 'GET') return arc.exportTables(env);
   if (p === '/export' && m === 'GET') return arc.exportPage(env, url);
   if (p === '/restore' && m === 'POST') return arc.restore(env, req);
-  // Phase 11: what Neo Quant was asked for and cannot do yet (Control shows it).
+  // Phase 11: what Iris was asked for and cannot do yet (Control shows it).
   if (p === '/wanted' && m === 'GET') return getWanted(env);
   if (p === '/wanted' && m === 'POST') return postWanted(env, req);
   if (p === '/wanted' && m === 'DELETE') return deleteWanted(env, url);
-  // Phase 9: Neo Quant's AI lanes, the model table, evals, briefs.
+  // Phase 9: Iris's AI lanes, the model table, evals, briefs.
   if (p === '/ai/chat' && m === 'POST') return ai.chat(env, req, ctx);
   if (p === '/ai/gemini' && m === 'POST') return gem.gemini(env, req, ctx);
   if (p === '/ai/gemini/discover' && m === 'POST') return gem.discoverRoute(env);

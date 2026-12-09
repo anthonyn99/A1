@@ -1,5 +1,5 @@
-// Neo Quant's conversation sidebar slides without shaking anything (Tony 2026-12-01): while it slides in and out in the
-// desktop dock (the only place Neo Quant lives since 2026-12-08), the chat's buttons and text keep the exact same place every animation frame.
+// Iris's conversation sidebar slides without shaking anything (Tony 2026-12-01): while it slides in and out in the
+// desktop dock (the only place Iris lives since 2026-12-08), the chat's buttons and text keep the exact same place every animation frame.
 // It used to animate widths (the dock's, the frame's), which re-laid the chat out at a sub-pixel offset every frame.
 //
 // Run: CDP_PORT=93xx node tests/live/tradehub-quant-side-still.live.js

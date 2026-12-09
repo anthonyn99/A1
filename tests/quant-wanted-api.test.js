@@ -1,5 +1,5 @@
 // quant-api, Phase 11 (A1-Priv docs/TradeHub/quant/phase-11.md, "Guarantees"):
-// Neo Quant's "wanted" list, GET / POST / DELETE /wanted. One row per thing
+// Iris's "wanted" list, GET / POST / DELETE /wanted. One row per thing
 // wanted (asking again counts it and keeps the newest words), newest first,
 // capped; one row or all deleted; before migration 0011 is applied GET answers
 // an empty list marked missing and a write answers 503; the Orca key required.

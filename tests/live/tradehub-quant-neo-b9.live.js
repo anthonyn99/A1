@@ -1,6 +1,6 @@
 // TradeHub Quant Batch 2, B9 (Tony's pick 2026-11-20: option B's answer, option A's lighter grey, option C's sidebar):
 //   the conversation sidebar collapses fully and expands from its button, remembered after a reload; an × on a
-//   conversation asks first, deletes, and Undo brings it back (ask 22); Recent conversations on the Neo Quant tab too.
+//   conversation asks first, deletes, and Undo brings it back (ask 22); Recent conversations on the Iris tab too.
 //
 // Run: CDP_PORT=93xx node tests/live/tradehub-quant-neo-b9.live.js
 'use strict';

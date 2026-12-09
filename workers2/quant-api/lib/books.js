@@ -91,7 +91,7 @@ export async function bookRoute(env, req, broker, rest, m, { rawAccount, flatten
   if (rest === '/book' && m === 'GET') return json({ ok: true, broker, book: await readBook(env, broker), defaults: { capital: DEFAULT_CAPITAL[broker] } });
   if (m !== 'PUT' && m !== 'POST') throw fail(405, 'GET, PUT or POST');
   const b = (await bodyOf(req, 1000)) || {};
-  // Only Tony sets the book: Neo Quant never changes capital or buying power (§1 rule 6).
+  // Only Tony sets the book: Iris never changes capital or buying power (§1 rule 6).
   if (b.who !== 'tony') throw fail(403, 'only you can change the book (who: tony)');
   const was = await readBook(env, broker);
   if (rest === '/book' && m === 'PUT') {

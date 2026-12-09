@@ -1,5 +1,5 @@
 name = "quant-hear"
-# Neo Quant's hearing backup (worker.js): Workers AI Whisper on Cloudflare
+# Iris's hearing backup (worker.js): Workers AI Whisper on Cloudflare
 # "Anthony Account 3", called only by quant-api (account 2, lib/hear.js).
 # Deploys via .github/workflows/deploy-workers3.yml; no account_id here on purpose.
 main = "worker.js"

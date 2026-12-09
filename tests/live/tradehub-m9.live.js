@@ -3,7 +3,7 @@
 //   scrolled; then the screen goes unfolded (690x829), phone sideways (844x390), iPad (820x1180), desktop (1280x800)
 //   and back to a phone (390x844), live, with no reload. After every step: html[data-dev] is the step's class, the
 //   same tab and sub-tab are open, the page never scrolls sideways, the bottom bar is there only on a phone, and
-//   nothing threw. Neo Quant's half-typed question survives every step too.
+//   nothing threw. Iris's half-typed question survives every step too.
 // Run: node tests/live/tradehub-m9.live.js   (own CDP_PORT)
 'use strict';
 const { connect, sleep } = require('./cdp.js');
@@ -73,7 +73,7 @@ const BAR = `var bars=[...document.querySelectorAll('#tradeboard-root [role=tabl
     ok(`${id}${s0.sub ? ' (' + s0.sub + ')' : ''}: unfold, sideways, iPad, desktop, phone again: same tab and sub-tab, right shell, no sideways scroll, no error`, !bad.length && !e.length, JSON.stringify({ bad, e: e.slice(0, 3) }));
   }
 
-  // Neo Quant (its dock since the tab went, 2026-12-08): a half-typed question survives folding, unfolding and rotating.
+  // Iris (its dock since the tab went, 2026-12-08): a half-typed question survives folding, unfolding and rotating.
   await set(390, 844, true); await sleep(500);
   await tab('portfolio'); await sleep(800);
   await js(`var b=document.querySelector('[data-nq-launch]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return 1;`);
@@ -88,11 +88,11 @@ const BAR = `var bars=[...document.querySelectorAll('#tradeboard-root [role=tabl
   await set(390, 844, true); await sleep(900);
   await js(`var s=document.querySelector('.tb-scroll-visible'); if (s) s.scrollTop = 0; return 1;`); await sleep(300);
   const fit = JSON.parse(await js(`var a=document.querySelector('.nq-compose-acts').getBoundingClientRect(), b=document.querySelector('.tb-bbar').getBoundingClientRect(); return JSON.stringify({ acts: Math.round(a.bottom), bar: Math.round(b.height ? b.top : innerHeight) });`));
-  ok('Neo Quant on a phone: the question box and its buttons end above the bottom bar (or the screen edge while the bar steps aside), unscrolled', fit.acts <= fit.bar, JSON.stringify(fit));
-  ok('Neo Quant: a half-typed question is still there after every fold and turn', typed === 'What is NVDA doing today' && keep.every((v) => v === typed), JSON.stringify({ typed, keep }));
+  ok('Iris on a phone: the question box and its buttons end above the bottom bar (or the screen edge while the bar steps aside), unscrolled', fit.acts <= fit.bar, JSON.stringify(fit));
+  ok('Iris: a half-typed question is still there after every fold and turn', typed === 'What is NVDA doing today' && keep.every((v) => v === typed), JSON.stringify({ typed, keep }));
 
   // A return to a tab is dead still (rulebook 18): nothing in the page moves once it is drawn (its nodes are new, so
-  // any shift of them is a jump); only the fixed bars (Neo launchers, top bar name) change with the tab. Charts is left out: the chart library sizes itself from its own ResizeObserver one frame late (known, M9 log).
+  // any shift of them is a jump); only the fixed bars (Iris launchers, top bar name) change with the tab. Charts is left out: the chart library sizes itself from its own ResizeObserver one frame late (known, M9 log).
   await js(`window.__ls = []; new PerformanceObserver(function(l){ l.getEntries().forEach(function(e){ var src=(e.sources||[]).map(function(s){ var n=s.node; return n && n.nodeType===1 ? n : n && n.parentElement; }); window.__ls.push({ v: e.value, at: e.startTime, bar: src.length > 0 && src.every(function(x){ return x && x.closest('.nq-dock-root,.tb-mtop,.tb-bbar'); }), n: src.map(function(x){ return x ? x.tagName + '.' + String(x.className).split(' ')[0] : '?'; }).join(',') }); }); }).observe({ type: 'layout-shift' }); return 1;`);
   const late = [];
   for (const id of TABS.filter((t) => t !== 'charts')) {

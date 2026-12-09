@@ -1,4 +1,4 @@
-// Gemini, Neo Quant's specialist (A1-Priv docs/TradeHub/quant/phase-09.md).
+// Gemini, Iris's specialist (A1-Priv docs/TradeHub/quant/phase-09.md).
 //
 //   POST /ai/gemini { job, system, facts, messages, images?, max_tokens?, stream? }
 //        job: search (grounded in Google Search) | image | long (the weekly read)

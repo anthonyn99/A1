@@ -9,7 +9,7 @@
 //   3. Layout ▸ Save as my default / Reset to my default / Reset to original,
 //      kept in dashboards/tradehub_layout[tab].mine[cls]
 //   4. a "?" on every card of every card tab (Market, Charts, Scanner board,
-//      Invest, Backtest, Neo, Memory, Paper, Risk, Edge): hover title, tap bubble
+//      Invest, Backtest, Iris, Memory, Paper, Risk, Edge): hover title, tap bubble
 //   5. refresh buttons are the icon, labelled
 //
 // Run: CDP_PORT=93xx node tests/live/tradehub-quant-cards.live.js
@@ -252,8 +252,8 @@ const ok = (name, cond, extra) => {
 
   console.log('\nA "?" on every card of every card tab');
   const allHelp = (root) => js(`var r=document.querySelector(${JSON.stringify(root)}); if(!r) return 'no ' + ${JSON.stringify(root)}; var cs=[...r.querySelectorAll('.lay-card')]; if(!cs.length) return 'no cards'; var bad=cs.filter(function(e){ var q=e.querySelector('[data-lay-help]'); return !q || (q.getAttribute('title')||q._a1cTitle||'').length < 12; }).map(function(e){return e.dataset.card;}); return bad.length ? 'missing: '+bad.join() : 'ok '+cs.length;`);
-  // Scanner, Invest and Neo Quant are static pages and Risk is gone (2026-12-04): no cards there to check. Memory left
-  // Control for Neo Quant's static page (2026-11-29), so it has no card either.
+  // Scanner, Invest and Iris are static pages and Risk is gone (2026-12-04): no cards there to check. Memory left
+  // Control for Iris's static page (2026-11-29), so it has no card either.
   const views = [
     ['Charts', async () => { await tab('charts'); }, '[data-charts]', 3],
     ['Paper', async () => { await tab('trading'); }, '[data-lay="paper"]', 7],

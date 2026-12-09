@@ -1,6 +1,6 @@
 // quant-api, Phase 8 (A1-Priv docs/TradeHub/quant/phase-08.md): the file
 // archive in its own D1 database (store, dedupe, chunks, gzip, list, read,
-// delete, orphaned chunks; it replaced Google Drive 2026-11-29), memory cards (Neo proposes, Tony accepts,
+// delete, orphaned chunks; it replaced Google Drive 2026-11-29), memory cards (Iris proposes, Tony accepts,
 // the 150 cap), conversation history (one row per turn), the archive
 // primitives (export, the 30-day move, purge) and restore into an empty
 // database. The worker runs against a REAL SQLite (node:sqlite) with every
@@ -102,9 +102,9 @@ function realD1(dir = MIG) {
   env = mkEnv();
   r = await call(env, '/memory', { method: 'POST', body: { card: { kind: 'lesson', text: 'Do not chase a gap over 3% at the open', source: 'neo', evidence: 't123' } } });
   const proposed = r.body.id;
-  ok('Neo\'s card is stored as PROPOSED', r.body.state === 'proposed');
+  ok('Iris\'s card is stored as PROPOSED', r.body.state === 'proposed');
   r = await call(env, '/memory/' + proposed, { method: 'PATCH', body: { state: 'active', by: 'neo' } });
-  ok('Neo cannot make a card active (403)', r.status === 403);
+  ok('Iris cannot make a card active (403)', r.status === 403);
   r = await call(env, '/memory/' + proposed, { method: 'PATCH', body: { state: 'active', by: 'tony' } });
   ok('Tony accepts it: active', r.status === 200 && (await call(env, '/memory?state=active')).body.cards.some((c) => c.id === proposed));
   await call(env, '/memory/' + proposed, { method: 'PATCH', body: { text: 'Do not chase a gap over 3% in the first 5 minutes', pinned: true } });

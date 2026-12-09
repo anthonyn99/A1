@@ -1,4 +1,4 @@
-// Neo Quant's "wanted" list (A1-Priv docs/TradeHub/quant/phase-11.md): what
+// Iris's "wanted" list (A1-Priv docs/TradeHub/quant/phase-11.md): what
 // Tony asked for that it cannot do yet. D1 table `wanted` (migrations/0011_wanted.sql).
 //
 //   GET    /wanted                      { wanted: [{ what, words, kind, at, count }], missing? }  newest first

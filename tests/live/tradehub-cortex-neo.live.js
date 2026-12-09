@@ -1,7 +1,7 @@
-// Neo Cortex N9 (A1-Priv docs/TradeHub/quant/n4-09.md): Neo Quant reads Neo Cortex and takes its two actions in the
+// Neo Cortex N9 (A1-Priv docs/TradeHub/quant/n4-09.md): Iris reads Neo Cortex and takes its two actions in the
 // real page, quant-api and quant-bot played here. The page's own registry answers status, today, why, brief and
 // strategy from the bot; "what did Neo Cortex do today?" brings the journal into the fact sheet; pause and the kill
-// switch ask Yes / No in the dock first, No sends nothing, Yes sends the pause as Neo Quant's and the kill confirmed.
+// switch ask Yes / No in the dock first, No sends nothing, Yes sends the pause as Iris's and the kill confirmed.
 //
 // Run: node tests/live/tradehub-cortex-neo.live.js   (own CDP_PORT; TH_PAGE_FILE=<copy> to try an unshipped page)
 'use strict';
@@ -68,7 +68,7 @@ function fakeBot() {
       await size(w + (w > 1000 ? 224 : 0), 900);
       await boot({ quant: true });
       await js(`import('./TradeHub/neo/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
-      ok('Neo Quant is up', await until(`window.__tbNeoApp && window.__tbNeoApp.session && window.__tbNeoApp.registry.get('cortex')`, 15000));
+      ok('Iris is up', await until(`window.__tbNeoApp && window.__tbNeoApp.session && window.__tbNeoApp.registry.get('cortex')`, 15000));
       if (w === 1280) {
         const reg = await js(`var e=window.__tbNeoApp.registry.get('cortex'); return JSON.stringify({ r: Object.keys(e.readers).sort(), a: Object.keys(e.actions).sort(), c: [e.actions.pause.confirm, e.actions.kill.confirm] });`);
         ok('the page\'s entry: six readers, four actions, pause and kill ask first', reg === JSON.stringify({ r: ['brief', 'settings', 'status', 'strategy', 'today', 'why'], a: ['kill', 'open', 'pause', 'research'], c: [true, true] }), reg);
@@ -99,7 +99,7 @@ function fakeBot() {
       await js(`document.querySelector('[data-nq-dock] [data-nq-confirm-yes]').click(); 1`);
       const pz = JSON.parse(await js(`return JSON.stringify(await window.__tbPause);`));
       const sent = bot.posts.find((x) => x[0] === '/strategies/stage');
-      ok('pause, Yes: sent as Neo Quant\'s with the version, no Undo', pz.ok && !pz.undoable && sent && sent[1].author === 'neo' && sent[1].stage === 'paused' && sent[1].version === 1 && sent[1].id === 'vwap-rej', JSON.stringify([pz, sent]));
+      ok('pause, Yes: sent as Iris\'s with the version, no Undo', pz.ok && !pz.undoable && sent && sent[1].author === 'neo' && sent[1].stage === 'paused' && sent[1].version === 1 && sent[1].id === 'vwap-rej', JSON.stringify([pz, sent]));
       if (w === 1280) {
         await js(`window.__tbKill = window.__tbNeoApp.session.actions.run('cortex.kill', {}, { who: 'tony' }); 1`);
         await until(asking, 6000);

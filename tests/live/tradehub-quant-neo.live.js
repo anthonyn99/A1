@@ -1,4 +1,4 @@
-// TradeHub Quant, Phase 9: Neo Quant in the real page (A1-Priv tradehub.html +
+// TradeHub Quant, Phase 9: Iris in the real page (A1-Priv tradehub.html +
 // TradeHub/neo/), quant-api and ORCA played here (quant-mock.js).
 //
 //   1. the dock on every tab: the Halo launcher, Ctrl+K, a panel beside the tab on a desktop
@@ -10,10 +10,10 @@
 //      otherwise the units only on a press: a press lists them, another asks one
 //   6. research goes to Gemini with search, with no account figure on its sheet
 //   7. Deep dive hands the question to MAGI
-//   8. the Neo Quant tab: the same conversation, the brief, What changed?, the history sidebar;
+//   8. the Iris tab: the same conversation, the brief, What changed?, the history sidebar;
 //      the dock steps aside there; its cards tile
 //   9. Control ▸ Memory & Drive ▸ History: Continue opens the conversation in the dock
-//  10. the pink only on Neo Quant's surfaces; 1280, 820, 390 px (panel, slide-over, sheet);
+//  10. the pink only on Iris's surfaces; 1280, 820, 390 px (panel, slide-over, sheet);
 //      no task over 50 ms while an answer streams; no uncaught error
 //
 // Run: node tests/live/tradehub-quant-neo.live.js   (SHOTS_DIR=… for screenshots;
@@ -62,7 +62,7 @@ const ok = (name, cond, extra) => {
   await boot({ quant: true });
   await tab('market');
   ok('the Halo launcher is there on the Market tab', await until(`document.querySelector('[data-nq-launch]') && !document.querySelector('[data-nq-launch]').hidden`, 15000));
-  ok('the nav has a Neo Quant tab', await js(`return !!document.querySelector('.tb-navtab[data-navid="neo"]');`));
+  ok('the nav has an Iris tab', await js(`return !!document.querySelector('.tb-navtab[data-navid="neo"]');`));
   ok('no AI call, no ORCA call before anything is asked', ai().length === 0 && orca().length === 0);
   await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true})); 1`);
   ok('Ctrl+K opens it: a panel beside the tab on a desktop (the page narrows)', await until(`document.querySelector('[data-nq-dock]') && !document.querySelector('[data-nq-dock]').hidden && document.querySelector('[data-nq-dock]').dataset.size==='desktop' && document.documentElement.classList.contains('nq-docked')`, 5000)
@@ -74,7 +74,7 @@ const ok = (name, cond, extra) => {
   await ask('Is NVDA a buy here?');
   ok('the answer streams in and finishes', await doneA());
   const req = ai()[0] && ai()[0].body;
-  ok('one fast-lane call, with the system prompt and the packs the question needs', ai().length === 1 && ai()[0].p === '/ai/chat' && /You are Neo Quant/.test(req.system) && req.facts.some((f) => f.pack === 'ticker' && /NVDA/.test(f.text)) && req.facts.some((f) => f.pack === 'market') && req.facts.some((f) => f.pack === 'now'), JSON.stringify(req && req.facts.map((f) => f.pack)));
+  ok('one fast-lane call, with the system prompt and the packs the question needs', ai().length === 1 && ai()[0].p === '/ai/chat' && /You are Iris/.test(req.system) && req.facts.some((f) => f.pack === 'ticker' && /NVDA/.test(f.text)) && req.facts.some((f) => f.pack === 'market') && req.facts.some((f) => f.pack === 'now'), JSON.stringify(req && req.facts.map((f) => f.pack)));
   ok('...the question is the last message', req.messages[req.messages.length - 1].content === 'Is NVDA a buy here?');
   const a1 = await js(`var a=${lastA()}; return JSON.stringify({ chip: (a.querySelector('[data-nq-verdict]')||{}).textContent, secs: [...a.querySelectorAll('.nq-sec')].map(function(s){return s.dataset.sec;}), cites: a.querySelectorAll('[data-nq-cite]').length, struck: !!a.querySelector('[data-nq-struck]') });`).then(JSON.parse);
   // B9: the VERDICT line is the headline beside the chip (data-nq-headline), so the sections below are WHY, RISK, WATCH.
@@ -141,7 +141,7 @@ const ok = (name, cond, extra) => {
   await js(`window.__opened=[]; ${lastA()}.querySelector('[data-nq-deep]').click(); 1`);
   ok('Deep dive hands the question to MAGI (#tb=)', await until(`window.__opened.some(function(o){return /#tb=/.test(o[0]) || /magi/i.test(o[1]);})`, 3000), await js(`return JSON.stringify(window.__opened);`));
 
-  console.log('\nThe Neo Quant tab');
+  console.log('\nThe Iris tab');
   await tab('neo');
   ok('the tab mounts its four sections, a static page since 2026-12-04 (Memory since 2026-11-29)', await until(`['chat','brief','changed','memory'].every(function(id){return document.querySelector('[data-neo-tab] .sp-card[data-card="'+id+'"]');}) && !document.querySelector('[data-neo-tab] .sp-card[data-card="recent"]')`, 15000));
   ok('the dock steps aside there (the tab is the same conversation)', await js(`return document.querySelector('[data-nq-dock]').hidden && document.querySelector('[data-nq-launch]').hidden && !document.documentElement.classList.contains('nq-docked');`));
@@ -156,12 +156,12 @@ const ok = (name, cond, extra) => {
   ok('history sidebar conversations have Continue', await until(`document.querySelector('[data-neo-tab] [data-nq-side] [data-nq-continue="cold000001"]')`, 5000));
   await shot('neo-tab-1280');
 
-  console.log('\nContinue from the Memory card (a Neo Quant card since 2026-11-29)');
+  console.log('\nContinue from the Memory card (an Iris card since 2026-11-29)');
   ok('the Memory card lists the conversation, its row continues it', await until(`document.querySelector('[data-neo-tab] .sp-card[data-card="memory"] [data-me-hcont="cold000001"]')`, 15000));
   await js(`document.querySelector('[data-me-hcont="cold000001"]').click(); 1`);
   ok('Continue opens it in the Conversation card beside it', await until(`/AMD into earnings/.test(document.querySelector('[data-neo-tab] [data-nq-chat] [data-nq-list]').innerText) && /WAIT/.test(document.querySelector('[data-neo-tab] [data-nq-chat] [data-nq-list]').innerText)`, 5000));
   await js(`document.querySelector('[data-nq-settings-btn]').click(); 1`);
-  ok('Settings opens Voice in a popup over the tab, with a header and ×', await until(`document.querySelector('[data-nq-settings-pop] [data-nq-voices]') && /Neo Quant settings/.test(document.querySelector('[data-nq-settings-pop] .stp-head').innerText) && document.querySelector('[data-nq-settings-pop] [data-stp-close]')`, 8000));
+  ok('Settings opens Voice in a popup over the tab, with a header and ×', await until(`document.querySelector('[data-nq-settings-pop] [data-nq-voices]') && /Iris settings/.test(document.querySelector('[data-nq-settings-pop] .stp-head').innerText) && document.querySelector('[data-nq-settings-pop] [data-stp-close]')`, 8000));
   await shot('neo-settings-1280');
   await js(`document.querySelector('[data-nq-settings-pop] [data-stp-close]').click(); 1`);
   ok('...× closes it', await until(`!document.querySelector('[data-nq-settings-pop]')`, 3000));
@@ -172,7 +172,7 @@ const ok = (name, cond, extra) => {
 
   console.log('\nThe pink, the layouts');
   const pink = await js(`var bad=[]; document.querySelectorAll('body *').forEach(function(e){ var s=getComputedStyle(e); var hit=[s.color,s.backgroundColor,s.borderTopColor,s.borderLeftColor,s.outlineColor].some(function(v){return /240, 179, 203/.test(v);}) && !(s.borderTopStyle==='none' && !/240, 179, 203/.test(s.color+s.backgroundColor+s.borderLeftColor)); if(hit && !e.closest('.nq-dock-root,[data-neo-tab],.nq-halo,[data-nq-settings]')) bad.push(e.tagName+'.'+e.className); }); return JSON.stringify(bad.slice(0,8));`).then(JSON.parse);
-  ok('the pink appears only on Neo Quant\'s surfaces', pink.length === 0, JSON.stringify(pink));
+  ok('the pink appears only on Iris\'s surfaces', pink.length === 0, JSON.stringify(pink));
   for (const [w, hgt, kind] of [[1280, 900, 'desktop'], [820, 1100, 'tablet'], [390, 844, 'phone']]) {
     await size(w, hgt); await sleep(400);
     await tab('market');
@@ -184,7 +184,7 @@ const ok = (name, cond, extra) => {
     await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.focus(); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     ok(`${w} px: Escape closes it`, await until(`document.querySelector('[data-nq-dock]').hidden && !document.querySelector('[data-nq-launch]').hidden`, 2000));
     await tab('neo'); await sleep(400);
-    ok(`${w} px: the Neo Quant tab, its four cards, no sideways scroll`, (await js(`return document.querySelectorAll('[data-neo-tab] .sp-card').length;`)) === 4 && (await js(`return document.scrollingElement.scrollWidth <= innerWidth + 1;`)));
+    ok(`${w} px: the Iris tab, its four cards, no sideways scroll`, (await js(`return document.querySelectorAll('[data-neo-tab] .sp-card').length;`)) === 4 && (await js(`return document.scrollingElement.scrollWidth <= innerWidth + 1;`)));
     await shot('neo-tab-' + w);
   }
   ok('no uncaught errors', errs.length === 0, errs.join(' | '));

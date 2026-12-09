@@ -1,4 +1,4 @@
-// Neo Quant's fast lane (A1-Priv docs/TradeHub/quant/phase-09.md).
+// Iris's fast lane (A1-Priv docs/TradeHub/quant/phase-09.md).
 //
 //   POST /ai/chat { system, facts, messages, max_tokens?, temperature?, stream?, provider?, job? }
 //        facts: [{ id: 'F1', text, private? }]   messages: [{ role: 'user'|'assistant', content }]

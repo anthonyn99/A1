@@ -1,7 +1,7 @@
 // TradeHub Quant Batch 2, B7's last asks (A1-Priv docs/TradeHub/quant/r2-07.md):
 //   [11] an × on every text box: shown with text, one press clears it (React's state too) and the focus stays;
 //        a box with its own clear button (the Journal's search) shows only that one.
-//   [7]  Neo Quant opens ABOVE its launchers; they stay where they were; the same Halo closes it (1280, 820, 390).
+//   [7]  Iris opens ABOVE its launchers; they stay where they were; the same Halo closes it (1280, 820, 390).
 //   [8]  the page's content and A1's scrollbar end above the launchers.
 //
 // Run: CDP_PORT=93xx node tests/live/tradehub-quant-chrome-b7.live.js
@@ -76,14 +76,14 @@ const ok = (name, cond, extra) => {
     await js(`var b=document.querySelector('.tbj-search button[aria-label="Clear search"]'); b && b.click(); 1`);
   } else ok('Journal search found', false);
 
-  // Neo Quant's composer (a textarea, plain DOM): the × at its top right.
+  // Iris's composer (a textarea, plain DOM): the × at its top right.
   await tab('market');
   await js(`var d=document.querySelector('[data-nq-dock]'); if(d.hidden) document.querySelector('[data-nq-launch]').click(); 1`);
   await until(`!document.querySelector('[data-nq-dock]').hidden && document.querySelector('[data-nq-dock] [data-nq-input]')`, 8000);
   await sleep(500);
   await typeInto('[data-nq-dock] [data-nq-input]', 'Is NVDA a buy here?');
   const nx = await xBtn(), nb = await rect('[data-nq-dock] [data-nq-input]');
-  ok('Neo Quant\'s composer shows the × at its top right', nx && nx.r <= nb.r && nx.t >= nb.t && nx.t <= nb.t + 12, JSON.stringify({ nx, nb }));
+  ok('Iris\'s composer shows the × at its top right', nx && nx.r <= nb.r && nx.t >= nb.t && nx.t <= nb.t + 12, JSON.stringify({ nx, nb }));
   if (nx) await click(nx.l + nx.w / 2, nx.t + nx.h / 2);
   await sleep(300);
   ok('...one press clears it, the focus stays', await js(`var e=document.querySelector('[data-nq-dock] [data-nq-input]'); return e.value==='' && document.activeElement===e;`));

@@ -82,7 +82,7 @@ function walkDaily(sym, from, to) {
   return out;
 }
 
-/* ── Phase 9: Neo Quant's AI routes ───────────────────────────────────────
+/* ── Phase 9: Iris's AI routes ───────────────────────────────────────
    state.ai.plan: a queue of answers for /ai/chat and /ai/gemini, used in order:
      { text }                     streamed as two chunks, then done
      { fail: [{provider, why}] }  a fail event (nobody answered)
@@ -293,7 +293,7 @@ function quantApi() {
   const state = { snapshot: FIXTURE, watchlist: WATCHLIST, quotes: true, drawings: {}, alerts: [], signals: [], calibration: null, paper: [], backtests: [], ideas: null, dossier: {},
     // Phase 8: memory cards, conversations ({ id, title, created, pinned, turns: [] }), the archive.
     cards: [], convs: [], archive: { configured: true, files: [] },
-    // Phase 9: Neo Quant's planned answers, the stored brief, the snapshot before (What changed?), the browser units.
+    // Phase 9: Iris's planned answers, the stored brief, the snapshot before (What changed?), the browser units.
     ai: { plan: [], brief: null }, prevSnapshot: null,
     // Phase 9C: quant-api's /paper/… over Alpaca paper, played here.
     pp: { kill: false, defaultCapital: 100000, book: null, account: { equity: 100000, last_equity: 99600, cash: 98000, buying_power: 392000, daytrade_count: 0 }, positions: [{ symbol: 'NVDA', qty: 10, side: 'long', avg: 160, price: 164, value: 1640, pnl: 40, pnlPct: 0.025, dayPnl: 12 }],

@@ -1,6 +1,6 @@
 // Display Mode hides Neo Cortex everywhere it can show (Tony 2026-12-01): its tab in Analysis ▸ Debrief, and in the
 // Alerts popup its filter and every Neo Cortex alert (Clear all then clears only what is shown). Off again, all return.
-// D9b: the bell's own Neo Cortex section (All + one filter per group of types, ?cx=), the bell's number without Neo
+// D9b: the bell's own Neo Cortex section (All + one filter per group of types, ?cx=), the bell's number without Iris
 // Cortex in Display Mode, Mark all read touching only what is shown, and Control ▸ Alerts' Neo Cortex pane hidden.
 //
 // Run: CDP_PORT=93xx node tests/live/tradehub-display-cortex.live.js

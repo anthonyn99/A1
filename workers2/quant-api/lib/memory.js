@@ -5,7 +5,7 @@
 //   POST   /memory { card: { kind, text, source, evidence? } }
 //          source 'neo' is always stored as PROPOSED; only Tony's cards are active at once
 //   PATCH  /memory/:id { text?, kind?, pinned?, state?, by }
-//          state 'active' needs by: 'tony' (Neo can never activate a card)
+//          state 'active' needs by: 'tony' (Iris can never activate a card)
 //   DELETE /memory/:id
 //   POST   /memory/used { ids }      last-used times (one batch)
 //   GET    /history?since&limit      conversations, newest first, with turn counts and tickers
@@ -58,7 +58,7 @@ export async function postMemory(env, req) {
   // The source must be said: a card that does not say whose it is is refused, never taken as Tony's.
   if (c.source !== 'neo' && c.source !== 'tony') throw fail(400, 'card.source must be tony or neo');
   const source = c.source, text = checkText(c.text), id = newId('m'), now = Date.now();
-  // Neo only proposes; Tony's own card is active at once (and counts as just used, so the cap never archives it at once).
+  // Iris only proposes; Tony's own card is active at once (and counts as just used, so the cap never archives it at once).
   const state = source === 'neo' ? 'proposed' : 'active';
   const stmts = [env.DB.prepare('INSERT INTO memory_cards (id, kind, text, source, evidence, created, last_used, pinned, state) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)')
     .bind(id, c.kind, text, source, c.evidence ? String(c.evidence).slice(0, 80) : null, now, state === 'active' ? now : null, state)];

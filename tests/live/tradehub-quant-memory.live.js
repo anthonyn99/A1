@@ -4,7 +4,7 @@
 //   1. a Playbook page read through Notebook's API equals what the editor shows
 //   2. one card: search, Remembers, Conversations, the archive line; no layout controls
 //   3. the archive line: kept nightly, the newest backup, files, Download; the Playbook snapshot on a day a page changed
-//   4. Remembers: Neo's suggestion kept (as Tony), a line added with Enter (kind guessed), edited in place, kind
+//   4. Remembers: Iris's suggestion kept (as Tony), a line added with Enter (kind guessed), edited in place, kind
 //      changed with a tap, pinned, forgotten with Undo, then for good; set-aside cards fold away with Restore
 //   5. Conversations: grouped by day, quick filters, pin, delete (in-row confirm), Continue
 //   6. Search: a card, a conversation and a Playbook page found; a card hit jumps to its row; no task over 50 ms
@@ -68,11 +68,11 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   ok('a page read through Notebook.page equals what the editor shows', both.api && norm(both.api) === norm(both.editor) && /Never average down on a gap/.test(both.api) && both.title === 'Rules', JSON.stringify(both));
 
   console.log('\nOne card');
-  await tab('neo');   // Memory is a card of the Neo Quant tab since 2026-11-29 (was Control ▸ Neo Quant)
+  await tab('neo');   // Memory is a card of the Iris tab since 2026-11-29 (was Control ▸ Iris)
   const MC = '.sp-card[data-card="memory"]';
-  ok('the Neo Quant tab mounts the Memory card', await until(`document.querySelector('.sp-card[data-card="memory"] [data-memory]') && document.querySelector('[data-me-archive-state]')`, 20000));
+  ok('the Iris tab mounts the Memory card', await until(`document.querySelector('.sp-card[data-card="memory"] [data-memory]') && document.querySelector('[data-me-archive-state]')`, 20000));
   ok('ONE card holding search, Remembers, Conversations and the archive', await js(`var r=document.querySelector('.sp-card[data-card="memory"]'); return document.querySelectorAll('.sp-card[data-card="memory"]').length === 1 && !!r.querySelector('[data-me-q]') && !!r.querySelector('[data-me-col="mem"]') && !!r.querySelector('[data-me-col="conv"]') && !!r.querySelector('section.me-arc[data-me-archive]');`));
-  ok('...and Control has no Neo Quant or Neo Cortex section any more', await js(`return !document.querySelector('[data-ctl-sub="neo"]') && !document.querySelector('[data-ctl-sub="cortex"]') && !document.querySelector('[data-quant-memory]') && !document.querySelector('[data-quant-voice]');`));
+  ok('...and Control has no Iris or Neo Cortex section any more', await js(`return !document.querySelector('[data-ctl-sub="neo"]') && !document.querySelector('[data-ctl-sub="cortex"]') && !document.querySelector('[data-quant-memory]') && !document.querySelector('[data-quant-voice]');`));
   await shot('memory-1280');
 
   console.log('\nThe archive line');
@@ -85,7 +85,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   ok('no /drive route is ever asked', !api.asked.some((x) => /^\/drive/.test(x.p)));
 
   console.log('\nRemembers');
-  ok('Neo\'s suggestion waits on top, with Keep', !!(await js(`return document.querySelector('[data-me-proposed] [data-me-card="mpropose01"] [data-me-accept]');`)));
+  ok('Iris\'s suggestion waits on top, with Keep', !!(await js(`return document.querySelector('[data-me-proposed] [data-me-card="mpropose01"] [data-me-accept]');`)));
   await js(`document.querySelector('[data-me-accept="mpropose01"]').click(); 1`);
   ok('Keep makes it active, as Tony', await until(`document.querySelector('[data-me-active] [data-me-card="mpropose01"]')`, 5000) && (api.posted.patches || []).some((b) => b.state === 'active' && b.by === 'tony'));
   ok('no kind picker, no Remember / Edit / Archive buttons', await js(`return !document.querySelector('select[data-me-kind]') && !document.querySelector('[data-me-addbtn]') && !document.querySelector('button[data-me-archive]');`));
@@ -123,7 +123,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   await js(`document.querySelector('[data-me-cf="pinned"]').click(); 1`);
   ok('quick filter: Pinned', await until(`document.querySelectorAll('[data-me-conv]').length === 1 && document.querySelector('[data-me-conv="cyday00001"]')`, 3000));
   await js(`document.querySelector('[data-me-cf="all"]').click(); 1`);
-  ok('the row itself continues it in Neo Quant', await js(`var b=document.querySelector('button[data-me-hcont="ctoday0001"]'); return !!b && !b.disabled;`));
+  ok('the row itself continues it in Iris', await js(`var b=document.querySelector('button[data-me-hcont="ctoday0001"]'); return !!b && !b.disabled;`));
   await js(`document.querySelector('[data-me-hdel="ctoday0001"]').click(); 1`);
   ok('× asks in the row', await until(`document.querySelector('[data-me-conv="ctoday0001"] [data-me-yes]')`, 3000));
   await js(`document.querySelector('[data-me-conv="ctoday0001"] [data-me-yes]').click(); 1`);

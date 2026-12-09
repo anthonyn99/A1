@@ -899,7 +899,7 @@ function zGet(app) {
 // Does the zoom follow the box? Yes unless Tony picked a fixed zoom. Asking
 // zGet() === 'fit' was wrong: once the box widened again it answered 1, so the
 // shrunk fit was never undone (TradeHub's Playbook stayed squeezed after the
-// Neo Quant dock closed, 2026-11-15).
+// Iris dock closed, 2026-11-15).
 function zAuto(app) { var z = lsGet('docx_zoom_' + app, null); return z === null || z === 'fit'; }
 function applyZoom(app) {
   var cfg = APPS[app], z = zGet(app), ps = psGet(app);

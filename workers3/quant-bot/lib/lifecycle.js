@@ -12,7 +12,7 @@
 //   POST /lifecycle/replay             the PC's decision check (tools/strat/replay.mjs): live vs backtest drift kill
 //   GET  /lifecycle/fires?day          the bars where the live bot fired, for that check
 //   GET  /lifecycle                    every strategy's row, the per-setup conviction table, the last review
-//   POST /strategies/stage             pause, resume, retire, kill, reactivate (Tony any; Claude retire; Neo pause;
+//   POST /strategies/stage             pause, resume, retire, kill, reactivate (Tony any; Claude retire; Iris pause;
 //                                      the PC's weekly re-test, author cortex, reactivate)
 // 2026-12-05 evening: shadow is a stage again (lib/shadow.js); the same night (Tony: "ensure all new strats are tried on
 // shadow first before moving to paper ... test anything and everything in shadow, it's Neo Cortex's playground") the
@@ -480,7 +480,7 @@ export function reactivateTo(spec) {
   if (isLane(spec)) return 'paper';
   return checkStrategy(spec, { bot: true, shadow: true }).ok ? 'shadow' : null;
 }
-/** Tony, Claude or Neo moves one strategy by hand (n4-05.md "Rules"); the PC's weekly re-test reactivates (author cortex). */
+/** Tony, Claude or Iris moves one strategy by hand (n4-05.md "Rules"); the PC's weekly re-test reactivates (author cortex). */
 export async function postStage(env, body, at = Date.now()) {
   const db = env.DB;
   const allowed = WHO[body?.author];
@@ -509,7 +509,7 @@ export async function postStage(env, body, at = Date.now()) {
   return ok ? json({ ok: true, id: row.id, version: row.version, stage: body.stage === 'resume' ? row.prior_stage || 'paper' : body.stage }) : bad('the strategy changed, reload and retry', 409);
 }
 
-const WHO_NAME = { tony: 'Tony', claude: 'Claude', neo: 'Neo Quant', cortex: 'Neo Cortex' };
+const WHO_NAME = { tony: 'Tony', claude: 'Claude', neo: 'Iris', cortex: 'Neo Cortex' };
 
 /** An inactive (killed or retired) strategy back for a fresh trial: its newest version, unless a newer one already runs or
  *  waits. Its trial record starts again (trades before trial_from no longer count; drift counters and conviction reset). */

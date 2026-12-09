@@ -37,7 +37,7 @@ const ok = (name, cond, extra) => {
     ok('the sidebar has Neo Cortex', await until(`!![...document.querySelectorAll('.tb-navtab[data-navid="cortex"]')].find(function(b){return b.offsetParent;})`, 10000));
     await tab('cortex');
     // D9: sub-tabs, each a static page; only the one on screen is drawn.
-    ok('a pill bar of sub-tabs (D9): Overview open by default, a tablist Neo nav can read', await until(`!!document.querySelector('[data-ncx-subs][role="tablist"]')`, 10000) && await js(`var b=[...document.querySelectorAll('[data-ncx-subs] [role="tab"]')]; return b.map(function(x){return x.dataset.neoNav;}).join() === 'Overview,Desk,Board,Funnel,Shadow,Strategies,Journal,Brain,Brief' && b[0].classList.contains('is-on') && b[0].getAttribute('aria-selected') === 'true' && b[1].getAttribute('aria-selected') === 'false';`),
+    ok('a pill bar of sub-tabs (D9): Overview open by default, a tablist Iris nav can read', await until(`!!document.querySelector('[data-ncx-subs][role="tablist"]')`, 10000) && await js(`var b=[...document.querySelectorAll('[data-ncx-subs] [role="tab"]')]; return b.map(function(x){return x.dataset.neoNav;}).join() === 'Overview,Desk,Board,Funnel,Shadow,Strategies,Journal,Brain,Brief' && b[0].classList.contains('is-on') && b[0].getAttribute('aria-selected') === 'true' && b[1].getAttribute('aria-selected') === 'false';`),
       await js(`return document.querySelector('[data-ncx-subs]').outerHTML.slice(0, 400);`));
     ok('Overview (D9): the strip, Equity, Today, moves, Daily brief and Lab on the 12-column grid, the other sections not drawn', await until(`${card('status')} && ${card('equity')} && ${card('kpis')} && ${card('moves')} && ${card('briefline')} && ${card('lab')} && !${card('brief')} && !${card('strategies')} && !${card('shadow')} && !${card('scorecard')} && !${card('today')}`, 10000) && await js(`return !!document.querySelector('[data-cortex-tab] .nc-grid[data-ncx-subpage="overview"]') && !document.querySelector('[data-cortex-tab] .lay-card, [data-cortex-tab] .lay-add');`));
     const sub = async (id) => { await js(`document.querySelector('[data-ncx-sub="${id}"]').click(); 1`); await until(`!!document.querySelector('[data-ncx-subpage="${id}"]')`, 4000); };
@@ -218,7 +218,7 @@ const ok = (name, cond, extra) => {
 
     console.log('\n4. Lab and Scorecard (on the page), Display Mode');
     const cat = await js(`var C=await import('/A1/TradeHub/ui/card-catalog.js'); return !C.TABS.some(function(t){return t.tab==='cortex'||t.tab==='neo';});`);
-    ok('Add card offers no Neo Cortex or Neo Quant card (2026-12-04)', cat === true);
+    ok('Add card offers no Neo Cortex or Iris card (2026-12-04)', cat === true);
     const labHtml = await js(`var L=await import('/A1/TradeHub/ui/cortex-lab.js'); var el=document.createElement('div'); L.labCard(el, { runs: ${JSON.stringify((await (async () => [])()) || [])}.concat([{ id: 'r', session: 'premarket', model: 'm', started: Date.now(), outcome: 'ok', results: [{ id: 'x', name: 'Gap fade', pass: false, reasons: ['under the 30 trades'] }] }]) }); return el.innerText;`);
     ok('...Lab lists a run, the refused folded into one line, their reasons a click away', /Before the open/.test(labHtml) && /1 refused/.test(labHtml), labHtml);
     // Tony 2026-12-07: a failed try made up by a later run of the same session that day is folded into it, said plainly.

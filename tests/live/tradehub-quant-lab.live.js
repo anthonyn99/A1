@@ -1,4 +1,4 @@
-// Read-only Strategy Lab history through the real Neo Quant dock.
+// Read-only Strategy Lab history through the real Iris dock.
 'use strict';
 const assert = require('node:assert/strict');
 const { connect } = require('./cdp.js');

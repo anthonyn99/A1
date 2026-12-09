@@ -1,4 +1,4 @@
-// Tony 2026-11-21: Neo Quant's backend picker (A1-Priv TradeHub/neo/backend.js) in the real page, quant-api
+// Tony 2026-11-21: Iris's backend picker (A1-Priv TradeHub/neo/backend.js) in the real page, quant-api
 // and Orca played here: the chip beside Send, its menu (Auto, the providers with a key, Gemini, the browser
 // units that are up), a pick sent with the next typed question, Escape and a click outside close it, the menu
 // inside the screen at 1280, 820 and 390 px.

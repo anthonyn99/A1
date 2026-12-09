@@ -1,6 +1,6 @@
 // Neo Cortex N8 (A1-Priv docs/TradeHub/quant/n4-08.md): the daily brief and Neo Cortex's alerts in the real page,
 // quant-api and quant-bot played here. The Daily brief card (numbers, Claude's review, tomorrow, the week) and its
-// history picker; the deep links a push carries (cortex:brief:<day>, cortex:today:<day>:<id>); Control ▸ Alerts ▸ Neo
+// history picker; the deep links a push carries (cortex:brief:<day>, cortex:today:<day>:<id>); Control ▸ Alerts ▸ Iris
 // Cortex and the Status card's Alerts button; the bell's Neo Cortex filter; Analysis ▸ Debrief ▸ Neo Cortex; three widths.
 //
 // Run: node tests/live/tradehub-cortex-brief.live.js   (own CDP_PORT; TH_PAGE_FILE=<copy> to try an unshipped page)

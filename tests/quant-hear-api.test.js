@@ -1,4 +1,4 @@
-// quant-api, Phase 10 (A1-Priv docs/TradeHub/quant/phase-10.md): Neo Quant's
+// quant-api, Phase 10 (A1-Priv docs/TradeHub/quant/phase-10.md): Iris's
 // hearing, POST /ai/hear. The chain Groq Whisper → Workers AI Whisper → Gemini
 // audio, each rung failing in turn; all failing says what was tried; the hint
 // carries the watchlist; Whisper's silence segments dropped; the ledger counts

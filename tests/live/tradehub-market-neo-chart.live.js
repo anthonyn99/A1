@@ -1,4 +1,4 @@
-// Regression for cached Market cards, offscreen Neo reads/navigation and chart studies.
+// Regression for cached Market cards, offscreen Iris reads/navigation and chart studies.
 'use strict';
 const assert = require('node:assert/strict');
 const { connect } = require('./cdp.js');
@@ -29,9 +29,9 @@ const { quantApi, driver, PAGE_SETUP, CLOCK, FIXTURE } = require('./quant-mock.j
       await js("window.dispatchEvent(new CustomEvent('fb-tb-marketcal-remote',{detail:{generatedAt:Date.now(),events:[{name:'Test CPI release',date:" + JSON.stringify(day) + ",kind:'macro',time:'08:30'}]}})); 1");
       await until("document.querySelector('[data-nq-launch]')", 10000);
       await js("if(" + dock + ".hidden) document.querySelector('[data-nq-launch]').click(); 1");
-      assert.ok(await until(dock + ".querySelector('[data-nq-input]')", 10000), 'Neo opens');
+      assert.ok(await until(dock + ".querySelector('[data-nq-input]')", 10000), 'Iris opens');
       await send('What is the market regime and upcoming macros?');
-      assert.ok(await until(answer + "?.dataset.state === 'done'", 13000), 'Neo answers from offscreen stores');
+      assert.ok(await until(answer + "?.dataset.state === 'done'", 13000), 'Iris answers from offscreen stores');
       const asked = api.posted.ai?.filter((a) => a.p === '/ai/chat').at(-1);
       assert.ok(asked?.body?.facts?.some((x) => /Market regime/i.test(x.text)), 'regime is in the fact sheet');
       assert.ok(asked.body.facts.some((x) => /Test CPI release/i.test(x.text)), 'macro event is in the same fact sheet');
@@ -57,7 +57,7 @@ const { quantApi, driver, PAGE_SETUP, CLOCK, FIXTURE } = require('./quant-mock.j
       if (width === 1044) assert.ok(await js("var a=document.querySelector('[data-ch-rail]'); return a.classList.contains('tb-scroll-thin') && getComputedStyle(a).overflowX === 'auto' && a.scrollWidth > a.clientWidth;"), 'desktop pointer can reach the horizontal scrollbar');
       await tab('market');
       assert.ok(await until("document.querySelector('[data-mk-score]') && !document.querySelector('[data-mk] .mk-empty')?.textContent.includes('Reading the market')", 4000), 'Market returns with cached figures');
-      console.log('Market, Neo and Charts passed at ' + width + ' px');
+      console.log('Market, Iris and Charts passed at ' + width + ' px');
     }
     assert.deepEqual(errors, []);
   } finally { c.ws.close(); }

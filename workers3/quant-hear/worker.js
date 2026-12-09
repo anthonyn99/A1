@@ -1,4 +1,4 @@
-// quant-hear: Neo Quant's hearing backup, on Cloudflare account 3 (Tony, 2026-11-15).
+// quant-hear: Iris's hearing backup, on Cloudflare account 3 (Tony, 2026-11-15).
 //
 //   POST /whisper { audio: base64, initial_prompt?, language? }   header x-hear-key: HEAR_SECRET
 //        → { ok, text, segments: [{ text, no_speech_prob }] }
@@ -8,7 +8,7 @@
 // the hearing chain, after Groq Whisper failed. It is its own account so its
 // Workers AI allowance (10,000 neurons a day; a 3 s clip is about 2) is never
 // shared, and so quant-api needs no `AI` binding (that binding would also turn
-// on Workers AI's chat model in Neo Quant's answer chain). It stores nothing.
+// on Workers AI's chat model in Iris's answer chain). It stores nothing.
 //
 // Secret (wrangler secret put HEAR_SECRET, account 3): the same value as quant-api's HEAR_SECRET.
 export const MODEL = '@cf/openai/whisper-large-v3-turbo';

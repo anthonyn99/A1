@@ -5,7 +5,7 @@
 //   1. Rotation: the sector funds against SPY, 5-day tails by default, worded axes,
 //      the ranked list with each name's week move
 //   2. the 5 / 10 / 20 switch redraws the tails and is synced (market_prefs.rotTail)
-//   3. Semis: its stocks against SOXX once measured; Neo Quant sets the tail
+//   3. Semis: its stocks against SOXX once measured; Iris sets the tail
 //   4. Macro: next up, four groups each with one line of meaning
 //   5. 1280, 820 and 390 px: no sideways scroll, the list stays in its card
 //
@@ -58,13 +58,13 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   await boot({ keep: true }); await tab('market');
   ok('...and kept after a reload', await until(`${R} && ${R}.querySelector('[data-mk-rot-tail="10"]') && ${R}.querySelector('[data-mk-rot-tail="10"]').getAttribute('aria-pressed') === 'true'`, 15000));
 
-  console.log('\n3. Semis, and Neo Quant');
+  console.log('\n3. Semis, and Iris');
   await js(`var s=document.querySelector('[data-mk-universe]'); s.value='semis'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
   ok('once measured, Rotation draws Semis\' own stocks against SOXX', await until(`/Semis: its \\d+ most traded stocks against SOXX/.test(${R}.querySelector('[data-mk-rot-of]').innerText) && [...${R}.querySelectorAll('.mk-rot-ax')].some(function(e){return /Stronger than SOXX/.test(e.textContent);})`, 25000),
     await js(`return ${R}.querySelector('[data-mk-rot-of]').innerText + ' / ' + ${R}.querySelector('.mk-rotnote').innerText;`));
   ok('...at most 20 of them, the list matching the chart', await js(`var n=${R}.querySelectorAll('.mk-rot-s').length; return n > 0 && n <= 20 && ${R}.querySelectorAll('.mk-rotlg-row').length === n;`), await js(`return ${R}.querySelectorAll('.mk-rot-s').length;`));
   const said = JSON.parse(await js(`var Rg = (await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await Rg.get('market').actions.rotationTail.run({ days: 20 }));`));
-  ok('Neo Quant: "20-day tails" sets the switch', await until(`${R}.querySelector('[data-mk-rot-tail="20"]').getAttribute('aria-pressed') === 'true'`, 3000) && /20 days/.test(said.shown || ''), JSON.stringify(said));
+  ok('Iris: "20-day tails" sets the switch', await until(`${R}.querySelector('[data-mk-rot-tail="20"]').getAttribute('aria-pressed') === 'true'`, 3000) && /20 days/.test(said.shown || ''), JSON.stringify(said));
 
   console.log('\n4. Macro');
   const M = `document.querySelector('.lay-card[data-card="macro"]')`;

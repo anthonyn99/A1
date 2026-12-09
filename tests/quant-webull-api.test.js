@@ -128,7 +128,7 @@ function realD1(skip = []) {
     ok('an order over 25% of the account is refused by the shared check, and never sent', e1 && e1.status === 422 && /25%/.test(e1.message) && !calls.some((c) => c.b && c.b.new_orders && c.b.new_orders[0].client_order_id === 'tok2'));
     let e2 = null;
     try { await WB.place(env, req({ order: { ...order, client_order_id: 'tok3' }, who: 'neo' }), U(), { fetchFn: fake }); } catch (x) { e2 = x; }
-    ok('Neo Quant or a strategy must give a reason', e2 && e2.status === 400 && /reason/.test(e2.message));
+    ok('Iris or a strategy must give a reason', e2 && e2.status === 400 && /reason/.test(e2.message));
     let e3 = null;
     try { await WB.place(env, req({ order: { ...order, type: 'trailing_stop', trail_percent: 2, limit_price: undefined, side: 'sell', client_order_id: 'tok4' }, who: 'tony', closing: false }), U(), { fetchFn: fake, priceOf: async () => 270 }); } catch (x) { e3 = x; }
     ok('a GTC trailing stop is refused before it is sent (Webull: day only)', e3 && e3.status === 422 && /day orders only/.test(e3.message));

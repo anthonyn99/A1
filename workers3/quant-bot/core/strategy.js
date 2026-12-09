@@ -326,7 +326,7 @@ function exitText(x) {
 }
 /** The whole spec as one paragraph a person can check. */
 export const describe = (spec) => describeParts(spec).join(' ');
-/** The fields each sentence of describeParts() speaks for (Neo Quant marks a sentence "(default)" by them). */
+/** The fields each sentence of describeParts() speaks for (Iris marks a sentence "(default)" by them). */
 export const PART_FIELDS = ['horizon side timeframe', 'exit', 'sizing maxPositions rebalance', 'universe from to', 'costs benchmark'].map((s) => s.split(' '));
 /** describe()'s five sentences: what and when, exits, sizing, universe and span, costs. */
 export function describeParts(spec) {

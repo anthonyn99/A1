@@ -1,8 +1,8 @@
 // Tony 2026-11-21, two phone fixes (A1-Priv TradeHub):
 //   1. dragging a card's TOP edge down shrinks it from the top (its bottom stays put, the page scrolls by the change;
 //      before, the top stayed and the bottom rose: "shrinks it from bottom up") (ui/layout.js)
-//   2. in Neo Quant, a swipe down with nothing left to scroll never pulls the page to refresh: the page refuses
-//      overscroll while Neo Quant is on screen, and its scrollers contain their own (neo/neo.css)
+//   2. in Iris, a swipe down with nothing left to scroll never pulls the page to refresh: the page refuses
+//      overscroll while Iris is on screen, and its scrollers contain their own (neo/neo.css)
 //
 // Run: node tests/live/tradehub-quant-phone-b11.live.js   (own CDP_PORT)
 'use strict';
@@ -43,8 +43,8 @@ const ok = (name, cond, extra) => {
   ok(`${id}: it got shorter`, r1.h < r0.h - 40, JSON.stringify([r0, r1]));
   ok('...from the top: its bottom stayed where it was (within one grid row) and its top came down', Math.abs(r1.b - r0.b) <= 30 && r1.t > r0.t + 40, JSON.stringify([r0, r1]));
 
-  console.log('\n2. Neo Quant never pulls the page to refresh');
-  ok('Neo Quant shut: the page keeps its normal overscroll', await js(`return getComputedStyle(document.documentElement).overscrollBehaviorY !== 'none';`));
+  console.log('\n2. Iris never pulls the page to refresh');
+  ok('Iris shut: the page keeps its normal overscroll', await js(`return getComputedStyle(document.documentElement).overscrollBehaviorY !== 'none';`));
   await js(`document.querySelector('[data-nq-launch]').click(); 1`);
   await until(`!document.querySelector('[data-nq-dock]').hidden`, 8000); await sleep(500);
   ok('the dock open: the page refuses overscroll (no pull to refresh)', await js(`return getComputedStyle(document.documentElement).overscrollBehaviorY === 'none' && getComputedStyle(document.body).overscrollBehaviorY === 'none';`), await js(`return getComputedStyle(document.documentElement).overscrollBehaviorY;`));
@@ -52,7 +52,7 @@ const ok = (name, cond, extra) => {
   await js(`var x=document.querySelector('[data-nq-dock] [data-nq-close]')||document.querySelector('[data-nq-launch]'); x.click(); 1`); await sleep(500);
   ok('the dock shut again: normal overscroll back', await js(`return document.querySelector('[data-nq-dock]').hidden ? getComputedStyle(document.documentElement).overscrollBehaviorY !== 'none' : true;`));
   await tab('neo'); await sleep(1500);
-  ok('the Neo Quant tab: the page refuses overscroll too', await js(`return !!document.querySelector('[data-nq-shell]') && getComputedStyle(document.documentElement).overscrollBehaviorY === 'none';`), await js(`return getComputedStyle(document.documentElement).overscrollBehaviorY + ' / shell ' + !!document.querySelector('[data-nq-shell]');`));
+  ok('the Iris tab: the page refuses overscroll too', await js(`return !!document.querySelector('[data-nq-shell]') && getComputedStyle(document.documentElement).overscrollBehaviorY === 'none';`), await js(`return getComputedStyle(document.documentElement).overscrollBehaviorY + ' / shell ' + !!document.querySelector('[data-nq-shell]');`));
   await tab('market'); await sleep(800);
   ok('...and back on Market, normal again', await js(`return getComputedStyle(document.documentElement).overscrollBehaviorY !== 'none';`));
 

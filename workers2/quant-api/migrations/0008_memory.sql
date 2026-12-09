@@ -1,8 +1,8 @@
 -- quant-api, Phase 8 (memory cards, conversation history, Drive files). Only ADDS, like every migration here.
 -- (The spec named it 0007_memory.sql; 0007 went to the dossier first.)
 
--- Memory cards (A1-Priv docs/TradeHub/quant/phase-08.md): what Neo Quant knows
--- about Tony. Neo may only PROPOSE a card; Tony makes it active. At most 150
+-- Memory cards (A1-Priv docs/TradeHub/quant/phase-08.md): what Iris knows
+-- about Tony. Iris may only PROPOSE a card; Tony makes it active. At most 150
 -- active; the least recently used unpinned ones are archived.
 CREATE TABLE IF NOT EXISTS memory_cards (
   id         TEXT PRIMARY KEY,

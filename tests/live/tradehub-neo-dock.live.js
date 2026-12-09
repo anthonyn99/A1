@@ -1,4 +1,4 @@
-// Neo Quant is only the dock (Tony 2026-12-08): no Neo Quant tab; the dock lies OVER the page (it never narrows it);
+// Iris is only the dock (Tony 2026-12-08): no Iris tab; the dock lies OVER the page (it never narrows it);
 // the start screen has the daily brief and What changed? as shortcut buttons; the sidebar holds every conversation with
 // Memory's features (filters, turns, tickers, verdicts, pin, delete with Undo, Delete all) and a Settings button that
 // opens Memory (search everything, add something to remember) and Voice in a popup. Desktop, tablet and phone.
@@ -41,7 +41,7 @@ const ok = (name, cond, extra) => {
   console.log('\nDesktop');
   await size(1504, 900);
   await boot({ quant: true }); await tab('market');
-  ok('there is no Neo Quant tab', await js(`return !document.querySelector('.tb-navtab[data-navid="neo"]') && !document.querySelector('[data-neo-tab]');`));
+  ok('there is no Iris tab', await js(`return !document.querySelector('.tb-navtab[data-navid="neo"]') && !document.querySelector('[data-neo-tab]');`));
   const before = await pageRect();
   ok('the launcher opens the dock', await openDock());
   await sleep(500);
@@ -105,7 +105,7 @@ const ok = (name, cond, extra) => {
   await js(`var x=document.querySelector('[data-stp-close]'); if(x) x.click(); 1`);
   await js(`document.querySelector('[data-nq-close]').click(); 1`); await sleep(400);
   await js(`dispatchEvent(new CustomEvent('tb-nav',{detail:{page:'neo'}})); 1`);
-  ok('an old link to the Neo Quant tab opens the dock instead', await until(`!${D}.hidden && document.querySelector('[data-nq-launch]').getAttribute('aria-expanded')==='true'`, 3000));
+  ok('an old link to the Iris tab opens the dock instead', await until(`!${D}.hidden && document.querySelector('[data-nq-launch]').getAttribute('aria-expanded')==='true'`, 3000));
   await js(`document.querySelector('[data-nq-close]').click(); 1`); await sleep(300);
 
   for (const [label, w, h] of [['Tablet', 900, 1180], ['Phone', 390, 844]]) {

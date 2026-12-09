@@ -2,7 +2,7 @@
 // After a warm-up round, the same work is repeated many times; then, after garbage collection, the JS heap, the DOM
 // node count and the event listener count must be back near where the warm-up left them:
 //   the ticker panel opened from a Scanner signal (Overview, Dossier, back) and closed; the Scanner's four views;
-//   Neo Quant's Settings popup (Voice) opened and closed; Neo Cortex's Settings popup opened and closed;
+//   Iris's Settings popup (Voice) opened and closed; Neo Cortex's Settings popup opened and closed;
 //   the Memory card's tab visited; a bottom-middle notice shown.
 // Run: node tests/live/tradehub-quant-leak.live.js   (own CDP_PORT)
 'use strict';

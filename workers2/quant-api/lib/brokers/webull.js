@@ -302,7 +302,7 @@ async function closes(env, a, o, fetchFn) {
 export async function place(env, req, url, { fetchFn = fetch, now = Date.now(), priceOf = null, book = null } = {}) {
   const b = await bodyOf(req, 8000), o = b && b.order, who = whoOf(b);
   const reason = String((b && b.reason) || '').trim().slice(0, 400);
-  if (who !== 'tony' && !reason) throw fail(400, 'an order from a strategy or Neo Quant carries its reason');
+  if (who !== 'tony' && !reason) throw fail(400, 'an order from a strategy or Iris carries its reason');
   if (o && o.notional != null) throw fail(422, 'Webull paper takes share quantities here, not a dollar amount');
   const a = await pick(env, url, fetchFn);
   const closing = !!(b && b.closing) && o && SYM_RE.test(String(o.symbol || '')) && await closes(env, a, o, fetchFn);

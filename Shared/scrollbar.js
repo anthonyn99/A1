@@ -313,7 +313,7 @@
       }
     }
     if (!isDoc) m.grip = gripStop(el, rect);
-    // A floating button over the box's right edge (TradeHub's Neo Quant launchers) marks itself
+    // A floating button over the box's right edge (TradeHub's Iris launchers) marks itself
     // data-sb-bottom: the vertical bar (only: a sideways bar stays at the bottom) ends 6px above the highest one showing.
     var stop = Infinity, fl = doc.querySelectorAll('[data-sb-bottom]');
     for (var fi = 0; fi < fl.length; fi++) {

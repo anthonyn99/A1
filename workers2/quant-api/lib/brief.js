@@ -1,4 +1,4 @@
-// What Neo Quant wrote ahead of time (A1-Priv docs/TradeHub/quant/phase-09.md):
+// What Iris wrote ahead of time (A1-Priv docs/TradeHub/quant/phase-09.md):
 // the daily brief (the runner's premarket job) and "What changed?". D1 `briefs`.
 //
 //   GET  /brief?kind=daily[&day=YYYY-MM-DD]   the newest one up to that New York day → { brief } (null when none)

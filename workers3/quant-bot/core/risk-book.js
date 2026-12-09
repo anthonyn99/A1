@@ -6,7 +6,7 @@
 // state = { equity, peak, dayPnl, halted?, paused?, positions: [{ sym, side: 'long'|'short', qty, price, stop,
 //           style: 'day'|'scalp'|'swing'|'invest', strategy }] }   price = the latest price (or the entry before one)
 // Limits are Tony's (Neo Cortex ▸ Settings, N6): any book and caps that pass checkLimits (LIMITS are only the defaults).
-// Claude and Neo chat can only tighten the current ones (tighten()).
+// Claude and Iris chat can only tighten the current ones (tighten()).
 import { FLATTEN, FLATTEN_HALF, hhmm, BOT_RISK_BAND } from './strategy.js';
 import { slipPerShare } from './costs.js';
 import { dayStyle } from './scalp.js';
