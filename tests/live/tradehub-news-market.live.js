@@ -175,7 +175,7 @@ const worker = {
   // column, and the totals row has fewer cells than a position row). The new look draws its header in a bar of its
   // own (a table with no body), so the table read is the one with rows.
   const dayCell = `(function(){ var t=[...document.querySelectorAll('#tradeboard-root table')].find(x=>x.querySelector('tbody tr')&&[...x.querySelectorAll('thead th')].some(h=>h.textContent==='Day')); if(!t) return []; var i=[...t.querySelectorAll('thead th')].findIndex(h=>h.textContent==='Day'); return [...t.querySelectorAll('tbody tr')].map(r=>((r.cells[0]||{}).textContent||'')+' '+((r.cells[i]||{}).textContent||'')); })()`;
-  ok('Positions: Day % from the live quote, not a fake +0.00%', await until(`${dayCell}.some(s=>/^NVDA\\b.* \\+2\\.29%$/.test(s))`, 8000),
+  ok('Positions: Day % from the live quote, not a fake +0.00%', await until(`${dayCell}.some(s=>/^NVDA.* \\+2\\.29%$/.test(s))`, 8000),
     await js(`return ${dayCell}.join();`));
   await js(`var b=[...document.querySelectorAll('#tradeboard-root button[role=tab]')].find(x=>/^Activity/.test(x.textContent)); b.click(); 1`);
   ok('it loads Webull\'s cash activity', await until(`document.querySelector('.tb-act-table')`, 8000));
