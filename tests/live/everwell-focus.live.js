@@ -59,6 +59,7 @@ const mock = {
   handle(req) {
     const u = new URL(req.url);
     if (u.hostname === 'personal-ai.av1.workers.dev') {
+      if (req.method === 'OPTIONS') return { status: 204, text: '' };   // the pass header's preflight is not an ask
       if (u.pathname !== '/yt/playlist') return { json: { ok: false, error: 'unavailable' } };   // the quote: use the local line
       const id = u.searchParams.get('list'); lists.push(id); if (u.searchParams.get('fresh') === '1') freshAsks.push(id);
       return { json: PLAYLISTS[id] ? { ok: true, list: id, title: 'x', videos: PLAYLISTS[id], more: false } : { ok: false, error: 'unavailable' } };
