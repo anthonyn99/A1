@@ -104,7 +104,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
     ['open my playbook', async () => (await page()) === 'playbook'],
     ['go to paper trading', async () => (await page()) === 'trading'],
     ['open settings', async () => (await page()) === 'prompt'],
-    ['go to neo quant', async () => (await page()) === 'neo'],
+    ['go to iris', async () => (await page()) === 'neo'],
     ['go back', async () => (await page()) === 'prompt'],
   ];
   const visited = new Set();
