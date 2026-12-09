@@ -1,7 +1,7 @@
 // TradeHub additions of 2026-11-03, end to end. Real tradehub.html (TH_PAGE_FILE
 // serves a work-in-progress copy), fake Firestore, fake workers.
 //
-//   1. News: the market strip (futures, 10Y, oil, VIX, dollar) with sparklines;
+//   1. News (its market strip left on 2026-12-06; the test checks it stays gone):
 //      a "Held" badge on stories about Webull positions, those stories first by
 //      impact, and a Held filter; each ticker's earnings as a chip that opens
 //      Catalysts; extended-hours moves; Webull asked for quotes once, then left
@@ -131,11 +131,8 @@ const worker = {
   await c.send('Page.navigate', { url: URL_ });
   if (!(await until("document.querySelector('.tb-navtab')", 20000))) throw new Error('TradeHub did not render');
   await tab('news');
-  ok('the market strip: eight tiles', await until(`document.querySelectorAll('.nh-mkt-t').length===8`, 10000), await js(`return document.querySelectorAll('.nh-mkt-t').length`));
-  ok('desktop: four by two', await js(`var t=[...document.querySelectorAll('.nh-mkt-t')].map(e=>Math.round(e.getBoundingClientRect().top)); return t[0]===t[3]&&t[4]>t[0]&&t[4]===t[7];`));
-  const strip = await js(`return [...document.querySelectorAll('.nh-mkt-t')].map(t=>t.innerText.replace(/\\s+/g,' ')).join(' | ');`);
-  ok('…labels, values and changes', /S&P fut -0\.47% 7,561\.00/i.test(strip) && /10Y yield \+1\.19% 4\.95%/i.test(strip) && /WTI oil \+0\.62% \$96\.69/i.test(strip) && /Brent oil -0\.43% \$103\.15/i.test(strip) && /Semis \(SOXX\) \+2\.50% 465\.00/i.test(strip), strip);
-  ok('…each with a sparkline', await js(`return [...document.querySelectorAll('.nh-mkt-t')].every(t=>t.querySelector('svg.nh-spark polyline'))`));
+  // The market strip left News on 2026-12-06 (docs/TradeHub/market-data.md; the Charts tab has those charts).
+  ok('no market strip on News (removed 2026-12-06)', await js(`return !document.querySelector('.nh-mkt, .nh-mkt-t');`));
   ok('…coloured by the move (down = red)', await js(`return document.querySelector('.nh-mkt-t .d').style.color.indexOf('tbr')>=0`));
   await until(`document.querySelector('.nh-held')`, 8000);
   const order = await js(`return [...document.querySelectorAll('.nh-ev .nh-tk')].map(x=>x.textContent).join(',');`);
@@ -202,8 +199,6 @@ const worker = {
   await js(`document.querySelector('.tb-act').scrollIntoView(); 1`); await sleep(300);
   await shot('activity-phone');
   await tab('news'); await sleep(500);
-  ok('News: no market value is cut off', await js(`return [...document.querySelectorAll('.nh-mkt-t b, .nh-mkt-t .l')].every(e=>e.scrollWidth<=e.clientWidth+1);`), await js(`return [...document.querySelectorAll('.nh-mkt-t b, .nh-mkt-t .l')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent).join();`));
-  ok('News: the market strip is four by two', await js(`var t=[...document.querySelectorAll('.nh-mkt-t')].map(e=>Math.round(e.getBoundingClientRect().top)); return t[0]===t[3]&&t[4]>t[0]&&t[4]===t[7]`));
   { const sw = await sideways(); ok('News: nothing scrolls sideways', !sw, sw); }
   await js(`var p=document.querySelector('.tb-scroll-visible'); if(p) p.scrollTop=0; 1`); await sleep(300);
   await shot('news-market-phone');
