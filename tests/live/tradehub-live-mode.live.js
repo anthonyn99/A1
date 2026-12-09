@@ -166,8 +166,7 @@ const ok = (name, cond, extra) => {
     await tab('cortex');
     ok('a reload is Paper again (the mode is never kept)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000) && await js(`return !document.querySelector('.tbx-live-bg');`));
 
-    console.log('
-8. The new look: a ripple out from the switch, the pills change, nothing else');
+    console.log('\n8. The new look: a ripple out from the switch, the pills change, nothing else');
     await boot({ quant: true });
     ok('the new look is on', await js(`return document.documentElement.classList.contains('tb-v2');`));
     await tab('trading');
