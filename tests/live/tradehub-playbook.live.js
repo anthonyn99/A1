@@ -186,7 +186,7 @@ const worker = {
   console.log('\nPlaybook Content');
   for (const w of [1280, 820, 390]) {
     await size(w, w === 390 ? 844 : 900);
-    await js(`document.querySelector('.tb-pb-subtabs button:nth-child(2)').click(); 1`);
+    await js(`document.querySelector('.tb-pb-subtabs [data-seg="content"]').click(); 1`);
     await until(`(function(){var f=document.querySelector('.tb-pb-content iframe'); return f&&f.contentDocument&&f.contentDocument.getElementById('mind-media')&&f.contentDocument.querySelector('[data-iglink]');})()`, 20000);
     ok('Content uses its own Everwell media board at ' + w + ' px', await js(`var f=document.querySelector('.tb-pb-content iframe'),d=f&&f.contentDocument; return !!(d&&d.documentElement.classList.contains('ew-content-embed')&&d.querySelector('[data-iglink]')&&!d.querySelector('#mind-quote').getBoundingClientRect().height&&!d.querySelector('#ew-pane-mindset .ew-hero').getBoundingClientRect().height);`));
     if (w === 1280) {
@@ -201,7 +201,7 @@ const worker = {
       fs.writeFileSync(shotPath('tradehub-content-' + w), Buffer.from(capture.result.data, 'base64'));
     }
     if (w === 1280) await js(`document.querySelector('.tb-pb-content iframe').contentWindow.EWMedia.claim(function(){},{title:'Test post',tab:'mindset'}); 1`);
-    await js(`document.querySelector('.tb-pb-subtabs button:first-child').click(); 1`);
+    await js(`document.querySelector('.tb-pb-subtabs [data-seg="notebook"]').click(); 1`);
     ok('Notebook returns with its pages at ' + w + ' px', await js(`return !!document.querySelector('.tb-pb-host #pb-root') && !document.querySelector('.tb-pb-host').hidden;`));
     if (w === 1280) {
       ok('a playing Content post has accessible controls beside Notebook', await js(`return !!document.querySelector('.tb-pb-playing') && document.querySelector('.tb-pb-playing').innerText.includes('Test post');`));
