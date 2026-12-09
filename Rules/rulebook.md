@@ -59,6 +59,10 @@ doc disagree, this file wins.
 19. One shared piece for each job, never a copy inside a program: locks are
     Guardian, devices are Beacon, journals are Notebook, the app switcher is
     LifeHub.
+23. Colours on Tony's side: gray, purple and the new pinks (#F0B3CB and
+    #F7D3E1) are the palette. The pinks are tertiary colours, sprinkled through
+    every tab (TradeHub's included): a highlight, a ring, a label, never the
+    main fill.
 
 ## Usage
 
