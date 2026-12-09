@@ -141,7 +141,7 @@ const RUN = {
     ok('each unit that answered is drawn in Brief too', r.unitsBrief === 2, r.unitsBrief);
     ok('no answer is left in TradeHub’s old markdown', r.oldDoc === 0, r.oldDoc);
     // The headline is MAGI's display font in the classic look, Geist in TradeHub's new look (Tony removed the MAGI-look rule, 2026-12-09).
-    ok('the brief's look reaches it (its headline font, rounded cards)', /Manrope|Geist/.test(r.headFont) && (r.styled === '12px' || r.styled === '11px'), r.headFont + ' ' + r.styled);
+    ok('the brief look reaches it (its headline font, rounded cards)', /Manrope|Geist/.test(r.headFont) && (r.styled === '12px' || r.styled === '11px'), r.headFont + ' ' + r.styled);
     ok('the Brief / Text switch shows Brief chosen', r.seg === 'Brief*,Text', r.seg);
 
     // Stays in place: one size; the overlay and card never scroll, the body does.
