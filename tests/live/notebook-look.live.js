@@ -99,6 +99,7 @@ async function hover(c, js, K) {
     if (v.result.result.value) out.push(v.result.result.value);
   }
   const b = JSON.parse(await js(`const b = [...document.querySelectorAll('#${K}-root .docx-toolbar button')].find(x => x.offsetParent && x.textContent.trim() === 'B');
+    b.scrollIntoView({ block: 'center' });   // a host's fixed top bar (Everwell's) may cover the ribbon's first row
     const r = b.getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]);`));
   const at = `document.elementFromPoint(${b[0]}, ${b[1]}).closest('button')`;
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b[0], y: b[1] }); await sleep(300);
