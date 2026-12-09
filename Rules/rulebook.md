@@ -99,13 +99,11 @@ doc disagree, this file wins.
     TradeHub, within its restrictions. No TradeHub update may leave Iris
     outdated, incomplete, broken or disconnected. Contract: A1-Priv
     `docs/TradeHub/iris/README.md` (until it exists: `docs/TradeHub/iris.md`).
-24. **Iris — never deletes.** Iris may never have or use any way to delete,
-    permanently remove or trash data, records, content, settings or parts
-    of the app. Every delete is done by hand. This covers voice, text,
-    direct and indirect actions, bulk actions, multi-step plans, undo and
-    redo, and every future Iris feature, and it is enforced where actions
-    run, not only in prompts. Opening a Trash to look is allowed; deleting
-    from it is not. The one exception (Tony, 2026-12-09): Iris may undo
-    something it created itself within the last minute, while it is still
-    empty and untouched. This rule wins over every other Iris rule or
-    capability.
+24. **Iris — deletes only safely.** Iris may delete what TradeHub lets
+    Tony delete, but every delete, by voice or text, single or bulk, in a
+    plan or a redo: asks Yes in the page first and names exactly what goes;
+    can be undone (back from Trash or a saved snapshot); and is never
+    permanent: Iris never empties a Trash, deletes from a Trash, or deletes
+    without a way back. This is enforced where actions run, not only in
+    prompts. Undoing something Iris created counts as a delete under this
+    rule. This rule wins over every other Iris rule or capability.
