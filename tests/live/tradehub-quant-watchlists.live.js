@@ -152,8 +152,10 @@ const WB = [
   WB[0].tickers.pop();
   await js(`${mgr('[data-wlm-refresh]')}.click(); 1`); await sleep(800);
   await tab('portfolio');
-  await until(`document.querySelector('#tradeboard-root .tb-refresh-ic svg path')`, 8000);
-  ok('…and on Portfolio\'s top-right refresh', (await arrowW('#tradeboard-root .tb-refresh-ic')) === '2.5px', await arrowW('#tradeboard-root .tb-refresh-ic'));
+  // The classic look's button is .tb-refresh-ic, the new look's .tbv2-btn.tb-refresh-arrow: both found by their label.
+  const PR = '#tradeboard-root [aria-label="Refresh the portfolio"]';
+  await until(`document.querySelector(${JSON.stringify(PR + ' svg path')})`, 8000);
+  ok('…and on Portfolio\'s top-right refresh', (await arrowW(PR)) === '2.5px', await arrowW(PR));
   await tab('prompt');
   await until(`document.querySelector('[data-wlm] .ctl-tk')`, 8000);
   {
@@ -236,7 +238,7 @@ const WB = [
   ok('TradeHub Quant off: News and the workers use the TradeHub list (as before Phase 1), not the saved followed copy', await until(`tbGetWatchlist().indexOf('SNDK')<0 && tbGetWatchlist().length>0`, 6000) && /SNDK/.test(fBefore), await js(`return tbGetWatchlist().join();`));
   await tab('prompt');
   // The shared clock, Beacon and the title screen (ui/intro.js, 2026-12-04) run on the base page even when Quant modules are off.
-  ok('...and Control has the old single-list editor, only shared page modules load', await until(`document.querySelector('.ctl-wl .ctl-tk')`, 8000) && await js(`return !document.querySelector('[data-wlm]') && !performance.getEntriesByType('resource').some(function(r){return /\\/TradeHub\\//.test(r.name) && r.name.indexOf('/TradeHub/data/push.js') < 0 && r.name.indexOf('/TradeHub/core/when.js') < 0 && r.name.indexOf('/TradeHub/ui/local-time.js') < 0 && r.name.indexOf('/TradeHub/ui/intro.js') < 0;});`));
+  ok('...and Control has the old single-list editor, only shared page modules load', await until(`document.querySelector('.ctl-wl .ctl-tk')`, 8000) && await js(`return !document.querySelector('[data-wlm]') && !performance.getEntriesByType('resource').some(function(r){return /\\/TradeHub\\//.test(r.name) && r.name.indexOf('/TradeHub/data/push.js') < 0 && r.name.indexOf('/TradeHub/core/when.js') < 0 && r.name.indexOf('/TradeHub/ui/local-time.js') < 0 && r.name.indexOf('/TradeHub/ui/intro.js') < 0 && r.name.indexOf('/TradeHub/ui/look-v2') < 0 && r.name.indexOf('/TradeHub/ui/live-bg.js') < 0 && r.name.indexOf('/TradeHub/ui/device.js') < 0;});`));
 
   for (const [w, hgt] of [[820, 1000], [390, 844]]) {
     console.log(`\n${w}: the rail and the manager`);
