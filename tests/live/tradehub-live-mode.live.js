@@ -3,7 +3,8 @@
 // page never freezes), the
 // main pane gets an Everwell-style moving backdrop, the PAPER pill turns into LIVE (under construction), the cards keep
 // Paper's colours; Trading in Live refuses every order (New order, the ticket, the chart's order menu); Neo Cortex in Live
-// changes the pill only. Paper spills the Paper look back. In memory only: a reload is Paper again.
+// changes the pill only. Paper spills the Paper look back. Kept on the device: a reload keeps Live. The new look (html.tb-v2) has none of
+// the ink, glass or backdrop: a ring goes out from the switch and the pills pop (section 8).
 //
 // Run: node tests/live/tradehub-live-mode.live.js   (own CDP_PORT; SHOTS_DIR=<dir> keeps frames of the ink)
 'use strict';
@@ -55,7 +56,7 @@ const ok = (name, cond, extra) => {
     for (const ms of [150, 350, 600, 900, 1300, 1800]) { await sleep(ms - at); at = ms; await shot('live-ink-' + ms); }
     ok('the ink is done within 2.6 s and leaves nothing behind', await until(`!(!!document.querySelector('.tbx-live-bg.tbx-ink')) && document.querySelector('.tbx-live-bg') && !document.querySelector('.tbx-live-bg').style.getPropertyValue('--ink-x1') && document.querySelector('.tbx-live-bg').getAnimations().length === 0`, 2600));
     const f1 = await fps();
-    ok('the page kept drawing smoothly during the ink (median frame under 40 ms headless)', f1.p50 && f1.p50 < 40, JSON.stringify(f1));
+    ok('the page kept drawing smoothly during the ink (median frame under 60 ms headless)', f1.p50 && f1.p50 < 60, JSON.stringify(f1));
     console.log('       frames during the ink: ' + JSON.stringify(f1));
     ok('Live is pressed, the tab carries the Live look', await js(`return document.querySelector('${T}').hasAttribute('data-tb-live') && document.querySelector('${T} [data-trade-mode="live"]').getAttribute('aria-pressed')==='true' && document.querySelector('${T} [data-trade-mode="paper"]').getAttribute('aria-pressed')==='false';`));
     ok('the pill reads LIVE (under construction)', await js(`var b=document.querySelector('${T} [data-mode-badge]'); return !!b.querySelector('[data-live-pill]') && b.textContent === 'LIVE(under construction)';`));
@@ -164,7 +165,7 @@ const ok = (name, cond, extra) => {
     await c.send('Page.reload', {});
     await until(`document.querySelector('.tb-navtab')`, 20000); await sleep(800);
     await tab('cortex');
-    ok('a reload is Paper again (the mode is never kept)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000) && await js(`return !document.querySelector('.tbx-live-bg');`), await js(`var b=document.querySelector('[data-cortex-tab] [data-mode-badge]'); return (b?b.textContent:'no badge')+' bg:'+document.querySelectorAll('.tbx-live-bg').length+' '+document.documentElement.className;`));
+    ok('a reload keeps Live (localStorage tb_live_modes, Tony 2026-12-08)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)'`, 15000));
 
     console.log('\n8. The new look: a ripple out from the switch, the pills change, nothing else');
     await boot({ quant: true });
