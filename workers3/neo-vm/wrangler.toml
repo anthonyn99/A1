@@ -1,0 +1,18 @@
+name = "neo-vm"
+# Asks Oracle for Neo Cortex's free Arm VM every 15 minutes while Tony's PC is off (worker.js; A1-Priv
+# docs/TradeHub/quant-roles.md F5). Account 3; deploys via .github/workflows/deploy-workers3.yml, else by hand:
+# CLOUDFLARE_ACCOUNT_ID=<account 3> npx wrangler deploy. No account_id here on purpose.
+main = "worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = false
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+# Logs kept so a run can be read later (free plan allowance).
+[observability]
+enabled = true
+
+# Secrets (wrangler secret put <NAME>, CLOUDFLARE_ACCOUNT_ID = account 3); never in this public repo:
+#   OCI_KEY   the Oracle API signing key, PKCS#8 PEM
+#   OCI_CFG   JSON { tenancy, user, fingerprint, region, subnet, sshKey }
