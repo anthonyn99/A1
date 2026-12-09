@@ -385,14 +385,15 @@ store named `tony_journal`. An unprefixed name would be shared by every instance
 
 ### A host's look (look, Notebook.look)
 
-A host may skin its instance's shell (the list, title bar, buttons, page and ribbon)
-to match its own look, never what a page says or how its text is formatted. Pass
+A host may skin its instance's page list (the sidebar) to match its own look; the
+title bar, the View/Edit switch, the ribbon and the page stay MyJournal's, and what a
+page says never changes. Pass
 `look: 'lumen'` or `look: 'off'` at mount: either loads `apps/lumen.css`, rewritten
 to the instance's key, and every rule in it needs the root's `nb-look-lumen` class.
 `Notebook.look(key, 'lumen' | 'off')` turns that class on and off while the
 instance runs (TradeHub calls it when its sidebar's New look row changes). A mount
 without `look` never loads the sheet and keeps MyJournal's look exactly. lumen is
-TradeHub's: Geist, sharp 12px corners, glass, the 10% pink focus ring.
+TradeHub's list: Geist, sharp corners, a purple chosen page, the pink focus ring.
 
 ## Data layout
 
