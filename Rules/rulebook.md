@@ -82,3 +82,15 @@ doc disagree, this file wins.
     device: a setup script plus a list of what is local and why (TradeHub:
     A1-Priv `docs/TradeHub/new-pc.md` and `tools/pc-setup.ps1`). Anything new
     that lives only on a PC joins that list in the same change.
+
+## Memory
+
+24. No UI change may leak memory in the browser tab. A tab left open for
+    days must use no more memory than it did after its first minute.
+    Anything a screen starts, it stops when it closes or unmounts:
+    animation frames, timers and intervals, event listeners, observers
+    (Resize, Intersection, Mutation), media queries, sockets and
+    subscriptions, canvases and their contexts, object URLs, and nodes it
+    added outside its own tree. Caches and lists held in memory have a cap.
+    Nothing keeps a closed screen's elements alive. Animations pause when
+    the tab is hidden. Applies to every edit, in every program, both sides.
