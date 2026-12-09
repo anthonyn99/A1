@@ -277,7 +277,9 @@ async function servePagesFromWorkingCopy(ws, send, mock) {
     // of everwell.html, tradehub.html or Veda's tradeboard.html (outside the
     // repos, so the auto-deploy never ships it half-built) in its place.
     const wip = (served === 'everwell.html' && process.env.EW_PAGE_FILE) || (served === 'tradehub.html' && process.env.TH_PAGE_FILE)
-      || (rel === 'V1/tradeboard.html' && process.env.TB_PAGE_FILE);
+      || (rel === 'V1/tradeboard.html' && process.env.TB_PAGE_FILE)
+      // CDP_WIP_DIR: a folder mirroring the served tree (A1-Priv paths, e.g. TradeHub/ui/x.js) whose files win.
+      || (process.env.CDP_WIP_DIR && fs.existsSync(path.join(process.env.CDP_WIP_DIR, rel)) && path.join(process.env.CDP_WIP_DIR, rel));
     const file = wip ? path.resolve(wip) : path.resolve(base, rel);
     if (!wip && (!file.startsWith(base + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile())) {
       send('Fetch.continueRequest', { requestId });
