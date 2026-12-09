@@ -18,6 +18,7 @@ import { leaderOf } from './leader.js';
 import { evalRule, series } from './strategy-rules.js';
 import { atr } from './indicators.js';
 import { replayTrail, extremes, minMove } from './trail.js';
+import { tapeNow, entryCheck } from './desk-tape.js';
 
 export const BAR_MINUTES = { '1m': 1, '2m': 2, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240 };
 
@@ -128,7 +129,11 @@ export function htfOf(spec, sym, data) {
   return tfs.length ? Object.fromEntries(tfs.map((x) => [x, data.bars?.[x]?.[sym] || []])) : null;
 }
 
-/** Evaluation is pure. The coordinator owns broker access and reconciles caps before acting. */
+/** Evaluation is pure. The coordinator owns broker access and reconciles caps before acting. When `session.regime` is
+ *  given (the Desk regime label, or null when unknown), the entry also passes core/desk-tape.js entryCheck on the session
+ *  so far, read from SPY's bars on the same timeframe (else `session.tape`, the caller's read: the bot's 1-minute bars do
+ *  not reach yesterday's close): `tapes` hold, and a Day or Scalp strategy the regime leaves out
+ *  still fires when the session backs its side. Without `session.regime` the caller has filtered by regime itself. */
 export function candidate(row, sym, data, { now, session }) {
   const { spec } = row;
   const tf = spec.timeframe;
@@ -147,6 +152,13 @@ export function candidate(row, sym, data, { now, session }) {
   const lead = leaderOf(spec) ? data.bars?.[tf]?.[leaderOf(spec)] || [] : null;   // D6: the leader, same timeframe
   const result = evalLast(spec, bars, { dayVolume, side: spec.side, daily, bench, htf: htfOf(spec, sym, data), lead, withContext: true });
   if (!result.fire) return null;
+  let lifted = null;
+  if (session && 'regime' in session) {
+    const tape = isIntraday(tf) ? tapeNow(bench, BAR_MINUTES[tf], now) || session.tape || null : null;
+    const chk = entryCheck(spec, spec.side, session.regime, tape);
+    if (!chk.ok) return { skip: 'Not today: ' + chk.why, barTime: bar.t };
+    if (chk.lifted) lifted = chk.why;
+  }
   const context = result.context, exits = spec.exit.any;
   const stopX = exits.find(isStop), targetX = exits.find(isTarget);
   const plan = entryPrices(context, context.bars.length - 1, spec.side, { stopX, targetX, entry: spec.entry });
@@ -158,7 +170,7 @@ export function candidate(row, sym, data, { now, session }) {
   const sgn = spec.side === 'short' ? -1 : 1, banded = r2(plan.price * (1 + sgn * (isIntraday(tf) ? 0 : DAILY_BAND)));
   const price = target != null && sgn * (target - banded) < 0.01 ? r2(plan.price) : banded;
   const why = explain(context, spec, bar, session) + ', stop $' + stop.toFixed(2) +
-    (target == null ? '' : ', target $' + target.toFixed(2)) + '.' + (row.sizeX < 1 ? ` Size x${row.sizeX} after a losing streak.` : '');
+    (target == null ? '' : ', target $' + target.toFixed(2)) + '.' + (lifted ? ` Opened on the session: ${lifted}.` : '') + (row.sizeX < 1 ? ` Size x${row.sizeX} after a losing streak.` : '');
   return { symbol: sym, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style: styleOf(spec),
     price, stop, target, why, thesis: spec.thesis || null, barTime: bar.t, window: spec.window, flattenBy: spec.flattenBy,
     maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction), ...(row.sizeX < 1 ? { sizeX: row.sizeX } : {}),

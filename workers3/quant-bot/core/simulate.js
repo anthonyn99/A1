@@ -22,7 +22,8 @@ import { mondayOf } from './weekly.js';
 import { CAPITAL, DAY_WINDOW, STRATEGY_V2, hhmm, isStop, isTarget, isTime, riskValueOf, sessionsOf } from './strategy.js';
 import { flattenMinute } from './risk-book.js';
 import { nyseHalfDays } from './holidays.js';
-import { regimeAt, regimeAllows } from './desk-regime.js';
+import { regimeAt } from './desk-regime.js';
+import { tapeAt, entryCheck } from './desk-tape.js';
 import { nextStop, extremes } from './trail.js';
 import { TF_MIN, isIntraday, sessionCut, barSessions } from './timeframes.js';
 /** D8: a fill outside regular hours gives up a wider spread (pre and post x2, overnight x4, D2's probe: overnight quotes are wide). */
@@ -129,13 +130,16 @@ const periodOf = (t, kind, intraday) => (kind === 'weekly' ? mondayOf(t) : nyClo
  *              uncapped"): every signal is taken, no position cap, no cash limit, each position about `notional` dollars
  *   deskRegime core/desk-regime.js deskRegimeSeries(SPY daily) (Batch 5 D4): each trade is labelled with the Desk regime
  *              it opened in, and a spec with `regimes` opens only on the days listed
+ *   deskTape   core/desk-tape.js deskTapeSeries(SPY on the spec's intraday frame) (Tony 2026-12-09): each trade is labelled
+ *              with the session it opened in; a spec with `tapes` opens only in those, and a Day or Scalp spec whose
+ *              `regimes` leave the day out still opens when the session backs its side (desk-tape.js entryCheck)
  *   liquidity  { SYM: costs.liquidityOf(daily) } (skills upgrade Q2): each fill gives up the stock's half-spread and impact
  *              (costs.slipPerShare), never less than the spec's slippage; without it every stock slips the spec's cents
- * Trade = { symbol, sector, side, entryT, entry, exitT, exit, shares, pnl, ret, r, bars, reason, regime, deskRegime, stop, stop0, target }
+ * Trade = { symbol, sector, side, entryT, entry, exitT, exit, shares, pnl, ret, r, bars, reason, regime, deskRegime, deskTape, stop, stop0, target }
  *   (stop = where the stop ended, stop0 = where it started: they differ when `exit.trail` moved it, core/trail.js)
  *   reason: stop | target | time | rule | session | end;  r = pnl over the risk taken (null with no stop)
  */
-export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf = Infinity, sectorOf = {}, capital = CAPITAL, onProgress = null, uncapped = null, liquidity = null, deskRegime = null } = {}) {
+export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf = Infinity, sectorOf = {}, capital = CAPITAL, onProgress = null, uncapped = null, liquidity = null, deskRegime = null, deskTape = null } = {}) {
   const syms = Object.keys(contexts), intraday = isIntraday(spec.timeframe), day = spec.horizon === 'day';
   const shortDay = spec.v === STRATEGY_V2 && day && spec.side === 'short' && intraday;
   const barMinutes = TF_MIN[spec.timeframe];
@@ -204,7 +208,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     if (long) cash += q.shares * fill - fee; else cash -= q.shares * fill;
     const pnl = (long ? fill - q.entry : q.entry - fill) * q.shares - fee - q.entryFee + q.realized;
     trades.push({ symbol: sym, sector: sectorOf[sym] || null, side: q.side, entryT: q.entryT, entry: q.entry, exitT: t, exit: fill, shares: q.shares,
-      pnl, ret: pnl / (q.entry * q.shares), r: q.riskPS > 0 ? pnl / (q.riskPS * q.shares) : null, bars: q.bars, reason, regime: q.regime, deskRegime: q.deskRegime, stop: q.stop, stop0: q.stop0, target: q.target,
+      pnl, ret: pnl / (q.entry * q.shares), r: q.riskPS > 0 ? pnl / (q.riskPS * q.shares) : null, bars: q.bars, reason, regime: q.regime, deskRegime: q.deskRegime, deskTape: q.deskTape, stop: q.stop, stop0: q.stop0, target: q.target,
       // Q3: the worst and best the trade saw while open, in R (MAE/MFE; null with no stop).
       maeR: q.riskPS > 0 ? Math.max(0, (long ? q.entry - q.lo : q.hi - q.entry) / q.riskPS) : null,
       mfeR: q.riskPS > 0 ? Math.max(0, (long ? q.hi - q.entry : q.entry - q.lo) / q.riskPS) : null });
@@ -219,8 +223,10 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     return Math.floor(sh);
   }
   function open(sym, side, b, iSig, eq, iBar, at = b.o) {
-    // D4: a spec with `regimes` opens only on days whose Desk regime (as of the previous close) is listed.
-    if (deskRegime && spec.regimes && !regimeAllows(spec, regimeAt(deskRegime, b.t))) return false;
+    // D4: a spec with `regimes` opens only on days whose Desk regime (as of the previous close) is listed; since
+    // 2026-12-09 the session so far (SPY bars closed by this fill) can open a Day or Scalp trade the regime leaves out.
+    const dreg = deskRegime ? regimeAt(deskRegime, b.t) : null, dtape = deskTape ? tapeAt(deskTape, b.t) : null;
+    if ((spec.regimes && deskRegime) || spec.tapes) { if (!entryCheck(spec, side, dreg, dtape).ok) return false; }
     const p = P[sym], a = p.atr[iSig], long = side === 'long', sgn = long ? 1 : -1;
     const px = long ? buy(at, sym) : sell(at, sym);
     let stop = null;
@@ -245,9 +251,8 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     const entryFee = !long && fees ? feesOf('sell', shares, px) : 0;
     if (long) cash -= shares * px; else cash += shares * px - entryFee;
     const reg = p.S.regime && p.S.regime.label ? p.S.regime.label[iSig] : null;
-    const dreg = deskRegime ? regimeAt(deskRegime, b.t) : null;
     lastClose.set(sym, at);   // marked at its fill until this bar closes
-    pos.set(sym, { side, shares, entry: px, entryT: b.t, ie: iBar, stop, target, riskPS, bars: 0, entryFee: long ? 0 : entryFee, realized: 0, regime: reg, deskRegime: dreg, hi: px, lo: px, stop0: stop });
+    pos.set(sym, { side, shares, entry: px, entryT: b.t, ie: iBar, stop, target, riskPS, bars: 0, entryFee: long ? 0 : entryFee, realized: 0, regime: reg, deskRegime: dreg, deskTape: dtape ? dtape.label : null, hi: px, lo: px, stop0: stop });
     return true;
   }
   /** Stop and target inside bar b (the stop first; a gap through either fills at the open). */

@@ -31,6 +31,7 @@ import { INDICATORS, OP_TEXT, checkRule, argsOf, setupOf } from './strategy-rule
 import { SECTORS } from './universe.js';
 import { familyHash, FAMILIES, familyOf } from './family.js';
 import { DESK_REGIMES, REGIME_TEXT } from './desk-regime.js';
+import { DESK_TAPES, TAPE_TEXT } from './desk-tape.js';
 import { checkTrail, trailText } from './trail.js';
 import { ALL_TFS, TF_WORDS, TF_MIN, isIntraday } from './timeframes.js';
 import { checkStyle, scalpHold } from './scalp.js';
@@ -216,6 +217,9 @@ function checkV2(spec, e) {
   if (spec.sessions != null && (!Array.isArray(spec.sessions) || !spec.sessions.length || spec.sessions.some((x) => !SESSIONS.includes(x)) || new Set(spec.sessions).size !== spec.sessions.length)) e.push(`sessions is a list of ${SESSIONS.join(', ')}`);
   // D4: the Desk regimes it may open trades in (core/desk-regime.js); exits are never blocked.
   if (spec.regimes != null && (!Array.isArray(spec.regimes) || !spec.regimes.length || spec.regimes.length >= DESK_REGIMES.length || spec.regimes.some((x) => !DESK_REGIMES.includes(x)) || new Set(spec.regimes).size !== spec.regimes.length)) e.push(`regimes is a list of some (not all) of ${DESK_REGIMES.join(', ')}`);
+  // The tape (core/desk-tape.js): today's session so far, for intraday strategies only.
+  if (spec.tapes != null && (!Array.isArray(spec.tapes) || !spec.tapes.length || spec.tapes.length >= DESK_TAPES.length || spec.tapes.some((x) => !DESK_TAPES.includes(x)) || new Set(spec.tapes).size !== spec.tapes.length)) e.push(`tapes is a list of some (not all) of ${DESK_TAPES.join(', ')}`);
+  else if (spec.tapes != null && !isIntraday(spec.timeframe)) e.push('tapes are for intraday bars (the session so far)');
   if (spec.approved != null) e.push('an approval is Tony\'s, set in Control, never written in a strategy');
   if (spec.sources != null && (!Array.isArray(spec.sources) || spec.sources.length > 5 || spec.sources.some((x) => !/^k-[a-z0-9-]{3,40}$/.test(String(x))))) e.push('sources are up to 5 lesson ids such as k-opening-drive');
   const w = spec.window;
@@ -344,7 +348,7 @@ export function describeParts(spec) {
   const span = (spec.from === 'max' ? 'from the earliest bar' : `from ${spec.from}`) + (spec.to ? ` to ${spec.to}` : ' to today');
   const c = spec.costs || {};
   return [
-    `${hz}, ${side}, on ${TF_TEXT[spec.timeframe] || spec.timeframe}: ${verb} when ${parts.join(' ') || 'nothing'}` + (spec.side === 'both' ? ' (and sell short when the opposite holds)' : '') + (Array.isArray(spec.regimes) && spec.regimes.length ? `, only in ${joinWords(spec.regimes.map((x) => REGIME_TEXT[x] || x), 'or')}` : '') + '.',
+    `${hz}, ${side}, on ${TF_TEXT[spec.timeframe] || spec.timeframe}: ${verb} when ${parts.join(' ') || 'nothing'}` + (spec.side === 'both' ? ' (and sell short when the opposite holds)' : '') + (Array.isArray(spec.regimes) && spec.regimes.length ? `, only in ${joinWords(spec.regimes.map((x) => REGIME_TEXT[x] || x), 'or')}` : '') + (Array.isArray(spec.tapes) && spec.tapes.length ? `, only during ${joinWords(spec.tapes.map((x) => TAPE_TEXT[x] || x), 'or')}` : '') + '.',
     `Exit at ${joinWords(ex, 'or')}${ex.length > 1 ? ', whichever comes first' : ''}` + (spec.exit && spec.exit.trail && spec.exit.trail.length ? `; ${trailText(spec.exit.trail)}` : '') + '.',
     `${size}, at most ${spec.maxPositions} position${spec.maxPositions === 1 ? '' : 's'} at once` + (spec.rebalance && spec.rebalance !== 'none' ? `, resized ${spec.rebalance}` : '') + '.',
     `Universe: ${joinWords(names, 'and')}, ${span}.` + (leaderOf(spec) ? ` Leader: ${leaderOf(spec)}.` : ''),
