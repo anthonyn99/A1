@@ -60,7 +60,12 @@
  *                          others slide to their spots, and the row glides to
  *                          its own. A caller that lays rows out itself (cards
  *                          of different spans) answers from that same layout,
- *                          so the preview is always where the drop lands
+ *                          so the preview is always where the drop lands.
+ *                          Not given, a grid of cards that differ in size is
+ *                          measured by the browser itself (a hidden copy of
+ *                          the list in the would-be order), so the drop lands
+ *                          where the redraw keeps it; a grid of equal cards
+ *                          keeps the plain model
  *   })
  *   A1Drag.grip(label)     a grip button (⋮⋮) with that aria-label
  *   A1Drag.order(orders, from, to, step)
@@ -342,8 +347,81 @@
       }
       var free = !!me.o.free;
       // The caller's own layout (cards of different spans), one answer per slot for this drag.
-      var slotCache = {}, slotsAt = grid && me.o.slots ? function (k) {
-        if (!slotCache[k]) { var a = null; try { a = me.o.slots(from, k); } catch (err) { console.error(err); } slotCache[k] = a || []; }
+      // No caller layout, and cards that are not all one size (a wide video
+      // beside tall reels, a dense grid that backfills): once a card moves, the
+      // others reflow to spots the old boxes never held, so gliding to boxes[to]
+      // landed the card in one place and the redraw then jumped it to another.
+      // The browser lays it out instead: a hidden stand-in of the list, its
+      // rows copied in the would-be order, measured once per slot (cached) and
+      // removed when the drag ends. Ids stay,
+      // so rules written against them still apply; the stand-in sits after the
+      // list, so a lookup by id still finds the real one first.
+      var probe = null, probeKids = null, probeRows = null;
+      var mixed = grid && !me.o.slots && n > 1 && n <= 200 && boxes.some(function (b) {
+        return Math.abs(b.w - boxes[0].w) > 0.5 || Math.abs(b.h - boxes[0].h) > 0.5;
+      });
+      var probeSlots = function (f, k) {
+        if (!probe) {
+          probe = list.cloneNode(false);
+          probe.classList.remove('dsort-on', 'dsort-nt');
+          probe.setAttribute('aria-hidden', 'true');
+          var lb = list.getBoundingClientRect(), ps = probe.style;
+          ps.setProperty('position', 'absolute', 'important');
+          ps.setProperty('visibility', 'hidden', 'important');
+          ps.setProperty('pointer-events', 'none', 'important');
+          ps.left = '0'; ps.top = '0'; ps.margin = '0'; ps.transform = 'none';
+          ps.boxSizing = 'border-box'; ps.width = lb.width + 'px';
+          ps.height = 'auto'; ps.maxHeight = 'none'; ps.overflow = 'visible';
+          probeKids = []; probeRows = [];
+          // A row is copied whole, so text and stretch lay it out as they do
+          // the real one; what would load or play in a copy (frames, videos,
+          // images) is a plain box of its size, and form fields lose their
+          // names (a copied checked radio would uncheck the real one). Sizes are
+          // layout sizes, not the lifted row's scaled box.
+          var MEDIA = 'iframe, video, audio, img, canvas, object, embed';
+          var box = function (src, cls) {
+            var d = document.createElement('div'), cs = getComputedStyle(src), ds = d.style;
+            if (cls) d.className = src.getAttribute('class') || '';
+            ds.display = cs.display === 'inline' ? 'inline-block' : cs.display;
+            ds.boxSizing = 'border-box';
+            ds.width = (src.offsetWidth || src.getBoundingClientRect().width) + 'px';
+            ds.height = (src.offsetHeight || src.getBoundingClientRect().height) + 'px';
+            return d;
+          };
+          Array.prototype.forEach.call(list.children, function (c) {
+            var ri = rows.indexOf(c), d;
+            if (c.matches(MEDIA)) d = box(c, true);
+            else if (ri < 0) { d = c.cloneNode(false); var ds0 = d.style; ds0.boxSizing = 'border-box'; ds0.width = c.offsetWidth + 'px'; ds0.height = c.offsetHeight + 'px'; }
+            else {
+              d = c.cloneNode(true);
+              var om = c.querySelectorAll(MEDIA), cm = d.querySelectorAll(MEDIA);
+              for (var mi = 0; mi < cm.length; mi++) { var st = box(om[mi], true); cm[mi].parentNode.replaceChild(st, cm[mi]); }
+              Array.prototype.forEach.call(d.querySelectorAll('[name]'), function (f) { f.removeAttribute('name'); });
+              d.style.width = boxes[ri].w + 'px';
+            }
+            d.classList.remove('dsort-drag', 'dsort-settle', 'dsort-chip', 'dsort-src', 'dsort-hole', 'dsort-flat');
+            d.style.transform = 'none'; d.style.transition = 'none'; d.style.left = ''; d.style.top = '';
+            probeKids.push({ el: d, row: ri });
+            if (ri >= 0) probeRows[ri] = d;
+            probe.appendChild(d);
+          });
+          list.parentNode.insertBefore(probe, list.nextSibling);
+        }
+        // The rows in their would-be order fill the rows' places; anything else stays put.
+        var ord = rows.map(function (r, i) { return i; });
+        ord.splice(k, 0, ord.splice(f, 1)[0]);
+        var q = 0;
+        probeKids.forEach(function (pk) { probe.appendChild(pk.row >= 0 ? probeRows[ord[q++]] : pk.el); });
+        var pb = probe.getBoundingClientRect();
+        return rows.map(function (r, i) {
+          var b = probeRows[i].getBoundingClientRect();
+          return { x: b.left - pb.left, y: b.top - pb.top };
+        });
+      };
+      var dropProbe = function () { if (probe && probe.parentNode) probe.parentNode.removeChild(probe); probe = probeKids = probeRows = null; };
+      var slotFn = me.o.slots || (mixed ? probeSlots : null);
+      var slotCache = {}, slotsAt = grid && slotFn ? function (k) {
+        if (!slotCache[k]) { var a = null; try { a = slotFn(from, k); } catch (err) { console.error(err); } slotCache[k] = a || []; }
         return slotCache[k];
       } : null;
       var lb0 = list.getBoundingClientRect();
@@ -713,7 +791,7 @@
         window.removeEventListener('pointercancel', up);
         window.removeEventListener('keydown', key, true);
         if (raf) cancelAnimationFrame(raf);
-        if (!live) return;                                  // a click, not a drag
+        if (!live) { dropProbe(); return; }                 // a click, not a drag
         if (ev.type === 'pointercancel') cancelled = true;
         if (!cancelled && me.o.onOutsideDrop) {
           lastX = ev.clientX; lastY = ev.clientY;
@@ -757,6 +835,7 @@
               dy: lbn.top - list.scrollTop + boxes[from].y + (X ? 0 : v) - r0.top };
           } else land = X ? { dx: v, dy: 0 } : { dx: 0, dy: v };
         }
+        dropProbe();
         if (to < 0 && !cross) to = from;
         var mover = copy || fly ? ghost : row;
         mover.classList.add('dsort-settle');
