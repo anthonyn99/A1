@@ -33,6 +33,7 @@ function fakeDb() {
       if (/^SELECT 1/.test(sql)) return { one: 1 };
       if (/FROM usage WHERE day = \? AND service = \?/.test(sql)) { const n = usage.get(args[0] + '|' + args[1]); return n == null ? null : { n }; }
       if (/FROM bars_meta/.test(sql)) return meta.get(args[0] + '|' + args[1]) || null;
+      if (/FROM meta WHERE k = 'cortex-list'/.test(sql)) return kv.has('cortex-list') ? { v: kv.get('cortex-list'), at: 1 } : null;
       if (/FROM meta WHERE k = 'watchlist'/.test(sql)) return kv.has('watchlist') ? { v: kv.get('watchlist'), at: 1 } : null;
       if (/^INSERT INTO meta.*RETURNING at/.test(sql)) {
         const [key, value, at, day, slot, expired] = args;
