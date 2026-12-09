@@ -114,7 +114,10 @@ async function hover(c, js, K) {
 const HOSTS = [
   { name: 'Everwell', key: 'ewn', missing: [/#K-btn-lock/, /#K-fullscreen-btn/],
     async open(c, js, until) {
-      await js(`localStorage.clear(); sessionStorage.clear(); sessionStorage.setItem('__fakefs_docs', JSON.stringify({ 'dashboards/everwell_notes': { _order: ['prayer'], e_prayer: ${JSON.stringify(entry('prayer', 'Prayer'))} } })); return 1;`);
+      // A device that already proved Tony's profile password (Guardian pass, 2026-12-07; as everwell.live.js): without it
+      // Guardian's "Sign in this device" card covers the page and takes every real mouse event.
+      await js(`localStorage.clear(); sessionStorage.clear(); sessionStorage.setItem('__fakefs_docs', JSON.stringify({ 'dashboards/everwell_notes': { _order: ['prayer'], e_prayer: ${JSON.stringify(entry('prayer', 'Prayer'))} } }));
+        localStorage.setItem('gd.pass', 'x.' + btoa(JSON.stringify({ o: 'tony' })).split('=').join('').split('+').join('-').split('/').join('_') + '.test'); return 1;`);
       await c.send('Page.navigate', { url: BASE + 'everwell.html' }); await sleep(2800);
       await js(`document.getElementById('ew-intro-overlay').click(); return 1;`); await sleep(1500);
       await js(`window.Notebook && 1; EWApp.go('prayer'); return 1;`); await sleep(800);
