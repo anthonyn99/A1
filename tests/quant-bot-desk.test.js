@@ -58,7 +58,7 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   ok('a write drops the held answer: the desk shows it at once', d.agents.find((a) => a.id === 'scout-day').status === 'running' && d.tasks.length === 1 && d.brain.graveyard.n === 1);
   const before = e.DB.writes();
   await call(W, e, 'POST', '/desk/batch', { agents: [{ id: 'scout-day', status: 'running', msg: 'Pre-market run: reading the dossier' }] });
-  ok('the same status and message again writes no row (rulebook 22)', e.DB.writes() === before);
+  ok('the same status and message again writes no row (rulebook 20)', e.DB.writes() === before);
   await call(W, e, 'POST', '/desk/batch', { agents: [{ id: 'scout-day', status: 'ok', msg: '2 of 6 passed' }], tasks: [{ id: 'run-1:a', agent: 'quant', kind: 'backtest', subject: 'Opening-range breakout, 5m', status: 'done', result: 'PF 1.31, 212 trades' }] });
   d = await j(await call(W, e, 'GET', '/desk'));
   const t = d.tasks[0];

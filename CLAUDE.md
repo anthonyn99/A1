@@ -159,7 +159,7 @@ here in full and wins over any older doc:
   (`workers2/quant-api`, account 2, D1 only, no KV), the worker's test
   (`tests/quant-api.test.js`) and the live tests (`tests/live/tradehub-quant-*`,
   `tradehub-playbook-switch`).
-- **A new PC** ("I switched PCs", "set up TradeHub here"; rulebook 23): clone A1 and A1-Priv side by side, then run
+- **A new PC** ("I switched PCs", "set up TradeHub here"; rulebook 21): clone A1 and A1-Priv side by side, then run
   `C:\Users\antho\Desktop\A1-Priv\tools\pc-setup.ps1`; what stays local and why is A1-Priv
   `docs/TradeHub/new-pc.md` (keep it true: anything new that lives only on a PC joins it in the same change).
 - **Every doc, plan and README goes in [docs/](docs/)**, whatever project it
