@@ -25,7 +25,10 @@ const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
 
 export async function importKey(pem) {
-  const body = String(pem).replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+  // Only what sits between the markers: Oracle's key files end with an extra "OCI_API_KEY" line.
+  const m = /-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/.exec(String(pem));
+  if (!m) throw new Error('OCI_KEY is not a PKCS#8 PEM');
+  const body = m[1].replace(/\s+/g, '');
   const der = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
   return crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
 }
