@@ -8,8 +8,9 @@
 //
 // Each run: one GET for an existing neo-cortex VM. None (or only TERMINATED ones): the newest Ubuntu 24.04 Arm image,
 // the availability domains, then one launch per domain until one takes. "Out of host capacity" tries the next domain;
-// 429 ends the round. Once the VM exists the check runs only in the run starting on the hour (24 Oracle reads a day):
-// if Oracle ever terminates the VM, this worker grabs a new slot by itself. A STOPPED VM is left alone.
+// 429 ends the round. Once the VM exists a run is that one read and nothing else (Oracle reads are free; no
+// Cloudflare storage is used): if Oracle ever terminates the VM, this worker grabs a new slot by itself. A STOPPED VM
+// is left alone.
 //
 // Secrets (wrangler secret put, CLOUDFLARE_ACCOUNT_ID = account 3; none in this public repo):
 //   OCI_KEY   the API signing key, PKCS#8 PEM (the PC's ~/.oci/oci_api_key.pem)
@@ -64,7 +65,7 @@ export function launchBody(cfg, ad, imageId) {
 }
 
 // One run. `call(method, url, body)` returns { status, json, text }; `log` records a line. Returns what happened.
-export async function runOnce(cfg, call, { minute = new Date().getUTCMinutes(), log = console.log } = {}) {
+export async function runOnce(cfg, call, { log = console.log } = {}) {
   const core = `https://iaas.${cfg.region}.oraclecloud.com/20160918`;
   const idn = `https://identity.${cfg.region}.oraclecloud.com/20160918`;
   const ten = encodeURIComponent(cfg.tenancy);
@@ -91,20 +92,13 @@ export async function runOnce(cfg, call, { minute = new Date().getUTCMinutes(), 
   return 'no-capacity';
 }
 
-// Once a VM exists only the run on the hour checks; the state lives in Oracle itself, so no storage is used.
-export function shouldCheck(minute, lastSeen) { return lastSeen !== 'exists' || minute < 15; }
-
-let lastSeen = null; // per isolate only: a fresh isolate checks once, then the hour rule applies
-
 export default {
-  async scheduled(event, env) {
+  async scheduled(_event, env) {
     let cfg;
     try { cfg = JSON.parse(env.OCI_CFG || ''); } catch { cfg = null; }
     if (!cfg || !env.OCI_KEY || !cfg.tenancy || !cfg.user || !cfg.fingerprint || !cfg.region || !cfg.subnet || !cfg.sshKey) {
       console.log('neo-vm: OCI_KEY / OCI_CFG not set; nothing done'); return;
     }
-    const minute = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
-    if (!shouldCheck(minute, lastSeen)) return;
     const key = await importKey(env.OCI_KEY);
     const call = async (method, url, body) => {
       const res = await fetch(url, await signedRequest(cfg, key, method, url, body));
@@ -112,7 +106,7 @@ export default {
       let json = null; try { json = JSON.parse(text); } catch {}
       return { status: res.status, json, text };
     };
-    lastSeen = await runOnce(cfg, call, { minute, log: (m) => console.log('neo-vm: ' + m) });
+    await runOnce(cfg, call, { log: (m) => console.log('neo-vm: ' + m) });
   },
   async fetch() { return new Response('Not found', { status: 404 }); },
 };
