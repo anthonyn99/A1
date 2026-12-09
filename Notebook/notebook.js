@@ -438,13 +438,22 @@ function instanceCss(cfg) {
 // how a program drifts from the others: refuse it. A new setting is added
 // here, documented in docs/Notebook/README.md, and defaults so that every
 // other program keeps working unchanged.
-var OPTIONS = { profile: 1, app: 1, key: 1, store: 1, container: 1, mode: 1, title: 1, templates: 1, features: 1, pinned: 1, onSave: 1, onReady: 1, done: 1, sideNote: 1, folder: 1, displayDates: 1 };
+var OPTIONS = { profile: 1, app: 1, key: 1, store: 1, container: 1, mode: 1, title: 1, templates: 1, features: 1, pinned: 1, onSave: 1, onReady: 1, done: 1, sideNote: 1, folder: 1, displayDates: 1, look: 1 };
+// A host's skin for its instance (look option, Notebook.look): lumen is TradeHub's new look (apps/lumen.css); off is
+// MyJournal's own. The sheet loads only for a mount that passes look, and only applies while the root has its class.
+var LOOKS = { lumen: 1, off: 1 };
+function applyLook(cfg) {
+  var root = document.getElementById(cfg.key + '-root');
+  if (root) root.classList.toggle('nb-look-lumen', cfg.look === 'lumen');
+  return !!root;
+}
 var FEATURES = { ourjournal: 1, locks: 1, sidebar: 1 };
 function checkOptions(cfg) {
   // side is mount's own (Notebook.side of the profile), not a host's option.
   Object.keys(cfg).forEach(function (k) { if (!OPTIONS[k] && k !== 'side') throw new Error('Notebook.mount: unknown option ' + k); });
   Object.keys(cfg.features || {}).forEach(function (k) { if (!FEATURES[k]) throw new Error('Notebook.mount: unknown feature ' + k); });
   if (cfg.mode && cfg.mode !== 'inline' && cfg.mode !== 'overlay') throw new Error('Notebook.mount: mode is inline or overlay');
+  if (cfg.look != null && !LOOKS[cfg.look]) throw new Error('Notebook.mount: look is lumen or off');
 }
 
 // Veda's faces, for a host that does not load them (index.html does).
@@ -516,11 +525,12 @@ function instantiate(cfg) {
   return helpers()
     .then(function () { return load('core'); })
     .then(function () { return load('docx'); })
-    .then(function () { return Promise.all([fetchText(spec.css), fetchText(spec.js), fetchText('core/fb.js')].concat(spec.sheets.map(fetchText))); })
+    .then(function () { return Promise.all([fetchText(spec.css), fetchText(spec.js), fetchText('core/fb.js')].concat(spec.sheets.map(fetchText)).concat(cfg.look != null ? [fetchText('apps/lumen.css')] : [])); })
     .then(function (t) {
       var st = document.createElement('style');
       st.setAttribute('data-notebook', K);
-      st.textContent = instanceSheet(t[0], t.slice(3), cfg);
+      var lookCss = cfg.look != null ? rewrite(t.pop(), cfg) : '';
+      st.textContent = instanceSheet(t[0], t.slice(3), cfg) + (lookCss ? '\n' + lookCss : '');
       document.head.appendChild(st);
       // The app builds its markup right before its own script element, so the
       // element goes where the markup should: the host's container. The engines
@@ -604,7 +614,7 @@ window.Notebook = {
     // its failed promise, and every later mount() got that same failure back
     // until the page was reloaded.
     var self = this;
-    return (cfg._ready = instantiate(cfg).then(function (r) { addDone(cfg); if (window.NotebookMobile) window.NotebookMobile.wire(cfg.key); return r; }, function (e) {
+    return (cfg._ready = instantiate(cfg).then(function (r) { addDone(cfg); applyLook(cfg); if (window.NotebookMobile) window.NotebookMobile.wire(cfg.key); return r; }, function (e) {
       if (self.mounts[cfg.key] === cfg) delete self.mounts[cfg.key];
       [].forEach.call(document.querySelectorAll('[data-notebook="' + cfg.key + '"]'), function (n) { n.remove(); });
       var root = document.getElementById(cfg.key + '-root');
@@ -616,6 +626,14 @@ window.Notebook = {
   // markup, e.g. TradeHub's React tab), or set it aside, hidden and still
   // running, while the host's spot for it is gone. Both return false when
   // nothing is mounted under `key` yet. A host never moves `#<key>-root` itself.
+  // Switch an instance's look (lumen or off) while it runs, e.g. when the host's own look changes. Only a mount that
+  // passed look has the lumen sheet; false when nothing is mounted under key.
+  look: function (key, value) {
+    var cfg = this.mounts[key];
+    if (!cfg || !LOOKS[value]) return false;
+    cfg.look = value;
+    return applyLook(cfg);
+  },
   attach: function (key, container) {
     var root = document.getElementById(key + '-root');
     if (!root || !this.mounts[key] || !container) return false;
