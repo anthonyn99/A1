@@ -15,9 +15,14 @@ const { execSync, spawn } = require('child_process');
  *  just its pages (own = false: a browser shared with other runs). CDP_KEEP=1 skips it. */
 function watch(port, own = true) {
   if (process.env.CDP_KEEP) return;
+  // Windows: a detached node gets a console of its own, and with Windows Terminal as the default terminal that is a
+  // visible empty window per run (windowsHide does not reach it; 2026-12-09 dozens piled up). conhost --headless gives
+  // it a console no one sees (memory no-console-flash).
+  const args = [__filename, String(process.pid), String(port), own ? '1' : '0'];
+  const conhost = process.platform === 'win32' && require('path').join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'conhost.exe');
   try {
-    spawn(process.execPath, [__filename, String(process.pid), String(port), own ? '1' : '0'],
-      { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    if (conhost && require('fs').existsSync(conhost)) spawn(conhost, ['--headless', process.execPath, ...args], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    else spawn(process.execPath, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   } catch (e) {}
 }
 module.exports = { watch };
