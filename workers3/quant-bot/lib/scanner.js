@@ -11,6 +11,7 @@
 // 'invest', from the nightly ideas job) for the Invest Trader, on the swing rules below (the session after the close, its
 // first two hours, long only). Each lane's orders reach its desk's Trader on the Desk by the lane spec's horizon.
 import { nyClock } from '../core/clock.js';
+import { readWatchlist } from './watchlist.js';
 import { DAY_WINDOW } from '../core/strategy.js';
 import { riskPctOf } from './evaluate.js';
 import { QUANT_API } from './outbox.js';
@@ -70,6 +71,10 @@ export async function scannerOutcomes(env, lanes, now, session, { broker, fetchF
     if (!r.ok || !j.ok) return { outcomes: [], error: 'quant-api /cortex/signals ' + r.status };
     signals = Array.isArray(j.signals) ? j.signals : [];
   } catch (e) { return { outcomes: [], error: String(e && e.message || e) }; }
+  // Only the list Neo Cortex watches (Neo Cortex settings, 2026-12-09; lib/watchlist.js): the Scanner also scans the lists
+  // TradeHub follows, and a signal on a ticker outside the picked list is not Neo Cortex's to trade.
+  const wl = await readWatchlist(env.DB).catch(() => null), mine = wl ? new Set(wl.symbols) : null;
+  if (mine) signals = signals.filter((s) => mine.has(String(s.symbol || '').toUpperCase()));
   const picks = [];
   for (const s of signals) for (const lane of lanes) if (!laneSkip(lane, s, { now, session })) picks.push(laneCandidate(lane, s));
   if (!picks.length) return { outcomes: [] };
