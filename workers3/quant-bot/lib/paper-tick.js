@@ -9,6 +9,7 @@ import { notePaperFailure } from './paper-cycle.js';
 import { scannerLanes, scannerOutcomes } from './scanner.js';
 import { todayRegime } from './regime.js';
 import { regimeAllows } from '../core/desk-regime.js';
+import { tapeCanLift } from '../core/desk-tape.js';
 import { styleOf } from '../core/scalp.js';
 import { liveFresh, LIVE_STYLES } from './live-intent.js';
 
@@ -35,12 +36,15 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
   // Batch 7 F8: while the Live Desk beats, it decides Day and Scalp entries on live bars (POST /trader/intent); the cron
   // keeps their exits, trails, protection and flatten, and takes their entries back the minute the Live Desk goes quiet.
   const live = await liveFresh(env, now);
-  const entryRows = active.filter((row) => regimeAllows(row.spec, regime.label) && !(live && LIVE_STYLES.includes(styleOf(row.spec))));
+  // 2026-12-09: a Day or Scalp strategy the regime leaves out stays in, and candidate() (core/live-signal.js) opens it only
+  // when the session so far backs its side (core/desk-tape.js); every entry also passes its `tapes` there.
+  const entryRows = active.filter((row) => (regimeAllows(row.spec, regime.label) || tapeCanLift(row.spec)) && !(live && LIVE_STYLES.includes(styleOf(row.spec))));
+  const entrySession = { ...session, regime: regime.label || null };
   // The Scanner lanes (lib/scanner.js): candidates from the signal ledger, beside the shards. A failed ledger read only
   // means no lane entry this minute; it is never a data error for the rule strategies.
   const lanes = session.open ? await scannerLanes(env.DB).catch(() => []) : [];
   const [inspected, scanned] = await Promise.all([
-    session.open ? Promise.allSettled(groups.map((group) => inspect(group, entryRows, now, session, held))) : [],
+    session.open ? Promise.allSettled(groups.map((group) => inspect(group, entryRows, now, entrySession, held))) : [],
     scannerOutcomes(env, lanes, now, session, { broker, fetchFn }),
   ]);
   if (scanned.error) console.warn('Neo Cortex Scanner lanes:', scanned.error);

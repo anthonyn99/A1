@@ -18,6 +18,7 @@ import { liveIntents } from './orders.js';
 import { stagedStrategies } from './shard.js';
 import { todayRegime } from './regime.js';
 import { regimeAllows } from '../core/desk-regime.js';
+import { tapeCanLift } from '../core/desk-tape.js';
 import { styleOf } from '../core/scalp.js';
 import { BAR_MINUTES, riskPctOf } from '../core/live-signal.js';
 
@@ -70,7 +71,8 @@ export async function postIntent(env, b, { now = Date.now(), broker = paperBroke
   if (!session.open) return json({ ok: true, skipped: 'market closed' });
   const active = rows.filter((r) => ['paper', 'active'].includes(r.stage));
   const regime = await todayRegime(env, session.date, now, { broker }).catch(() => ({ label: null }));
-  const allowed = active.filter((r) => regimeAllows(r.spec, regime.label));
+  // A Day or Scalp strategy the regime leaves out may still fire: the Live Desk's candidate() weighed the session so far.
+  const allowed = active.filter((r) => regimeAllows(r.spec, regime.label) || tapeCanLift(r.spec));
   const refused = [], good = [];
   for (const c of outcomes) {
     const t = trustedCandidate(c, allowed, now);
@@ -89,13 +91,14 @@ export async function postIntent(env, b, { now = Date.now(), broker = paperBroke
 }
 
 /** GET /trader/live: what the Live Desk evaluates, the SAME rows the cron would (lib/lifecycle.js liveStrategies: newest
- *  paper/active versions, on Tony's current watchlist), kept to Day and Scalp and to today's regime. The Live Desk reads
- *  it every 15 minutes of a session. → { ok, date, regime, strategies: [{ id, version, stage, spec }] } */
+ *  paper/active versions, on Tony's current watchlist), kept to Day and Scalp. The regime no longer drops one here: the
+ *  Live Desk passes `regime` to candidate(), which weighs it against the session so far at each bar (core/desk-tape.js).
+ *  The Live Desk reads it every 15 minutes of a session. → { ok, date, regime, strategies: [{ id, version, stage, spec }] } */
 export async function getLive(env, { now = Date.now(), broker = paperBroker(env) } = {}) {
   const rows = await stagedStrategies(env.DB);
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(now));
   const regime = await todayRegime(env, date, now, { broker }).catch(() => ({ label: null }));
-  const strategies = rows.filter((r) => ['paper', 'active'].includes(r.stage) && LIVE_STYLES.includes(styleOf(r.spec)) && regimeAllows(r.spec, regime.label))
+  const strategies = rows.filter((r) => ['paper', 'active'].includes(r.stage) && LIVE_STYLES.includes(styleOf(r.spec)) && (regimeAllows(r.spec, regime.label) || tapeCanLift(r.spec)))
     .map((r) => ({ id: r.id, version: r.version, stage: r.stage, spec: r.spec }));
   return json({ ok: true, date, regime: regime.label || null, strategies });
 }
