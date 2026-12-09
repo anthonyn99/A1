@@ -26,7 +26,7 @@ export const AGENTS = [
   { id: 'researcher', name: 'Researcher', letter: 'R', group: 'shared', desk: null, role: 'Searches the web news four times a day; confirms each fact with two outlets' },
   { id: 'quant', name: 'Quant', letter: 'Q', group: 'shared', desk: null, role: 'Turns an idea into a strategy and backtests it' },
   { id: 'critic', name: 'Critic', letter: 'C', group: 'shared', desk: null, role: 'Tries to kill every strategy that passes the Gate' },
-  { id: 'regime', name: 'Regime', letter: 'M', group: 'shared', desk: null, role: 'Reads the market every morning and tags the day' },
+  { id: 'regime', name: 'Regime', letter: 'M', group: 'shared', desk: null, role: 'Tags the day at the open (regime), then reads the session as it goes' },
   { id: 'shadow', name: 'Shadow', letter: 'W', group: 'shared', desk: null, role: 'Forward-tests everything, without limits' },
   { id: 'guardian', name: 'Guardian', letter: 'G', group: 'shared', desk: null, role: 'Guards the money: risk book, budget, kill switch' },
   { id: 'librarian', name: 'Librarian', letter: 'L', group: 'shared', desk: null, role: 'Keeps the brain: lessons and the graveyard' },
