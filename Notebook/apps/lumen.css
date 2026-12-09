@@ -1,0 +1,60 @@
+/* Notebook's "lumen" look (mount option look: 'lumen'; TradeHub's new look, 2026-12-09).
+   Only an instance that asks for it loads this sheet, and every rule needs the root's nb-look-lumen class, which
+   Notebook.look(key, value) turns on and off; every other host keeps MyJournal's look exactly. Written for the tj
+   source and rewritten to the instance's key like the app's own sheet. It re-skins the shell (list, title bar,
+   buttons, the page, the ribbon); what a page says, and how its own text is formatted, never changes. */
+
+#tj-root.nb-look-lumen{
+  --nbl-font:'Geist','Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --nbl-ink:#f4f2f7;--nbl-ink2:#bcb8c6;--nbl-ink3:#918d9b;
+  --nbl-line:rgba(255,255,255,.075);--nbl-line-hi:rgba(255,255,255,.13);
+  --nbl-ac:#c0aeea;--nbl-pink:#F0B3CB;--nbl-pink-l:#F7D3E1;
+  --nbl-ease:cubic-bezier(.23,1,.32,1);
+  --suite-glow:0 0 0 1px rgba(192,174,234,.12),0 6px 22px -8px rgba(192,174,234,.42);
+  font-family:var(--nbl-font);background:rgba(36,35,42,.55);border:1px solid var(--nbl-line);border-radius:12px;overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+#tj-root.nb-look-lumen :is(button,input,select,textarea){font-family:var(--nbl-font);}
+#tj-root.nb-look-lumen :is(button,[role=button],input,select):focus-visible{outline:2px solid var(--nbl-pink);outline-offset:2px;}
+
+/* The list */
+#tj-root.nb-look-lumen #tj-sidebar{background:rgba(255,255,255,.025);border-right:1px solid var(--nbl-line);}
+#tj-root.nb-look-lumen #tj-new-entry-btn{height:36px;border-radius:9px;border:1px solid var(--nbl-line-hi);background:rgba(255,255,255,.035);color:var(--nbl-ink);
+  font-size:13px;font-weight:500;letter-spacing:-.005em;text-transform:none;transition:background-color .16s ease,border-color .16s ease,box-shadow .2s ease,transform .16s var(--nbl-ease);}
+#tj-root.nb-look-lumen #tj-new-entry-btn:hover{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.22);}
+#tj-root.nb-look-lumen #tj-new-entry-btn:active{transform:scale(.97);}
+#tj-root.nb-look-lumen .search-wrap{border-radius:9px;}
+#tj-root.nb-look-lumen #tj-search-box{height:36px;border-radius:9px;background:rgba(0,0,0,.2);border:1px solid var(--nbl-line-hi);color:var(--nbl-ink);font-size:13.5px;transition:border-color .16s ease,box-shadow .16s ease;}
+#tj-root.nb-look-lumen #tj-search-box:focus{border-color:rgba(240,179,203,.6);box-shadow:0 0 0 3px rgba(240,179,203,.12);outline:none;}
+#tj-root.nb-look-lumen .entry-item{border-radius:9px;border:1px solid transparent;box-shadow:none;transition:background-color .14s ease,border-color .14s ease;}
+#tj-root.nb-look-lumen .entry-item:hover{background:rgba(255,255,255,.04);}
+#tj-root.nb-look-lumen .entry-item.active{background:rgba(192,174,234,.1);border-color:rgba(192,174,234,.3);box-shadow:none;}
+#tj-root.nb-look-lumen .entry-item.active::before{display:none;}
+#tj-root.nb-look-lumen .entry-item-title{font-size:13.5px;font-weight:600;letter-spacing:-.01em;color:var(--nbl-ink);}
+#tj-root.nb-look-lumen .entry-item-meta{font-size:12px;color:var(--nbl-ink3);}
+#tj-root.nb-look-lumen .template-badge{font-size:11px;font-weight:500;letter-spacing:0;text-transform:none;border:0;border-radius:999px;padding:1px 8px;background:rgba(255,255,255,.06);color:var(--nbl-ink3);}
+#tj-root.nb-look-lumen .entry-item.active .template-badge{background:rgba(240,179,203,.12);color:var(--nbl-pink-l);}
+#tj-root.nb-look-lumen .entry-pin{color:var(--nbl-ink3);}
+#tj-root.nb-look-lumen #tj-trash-btn{font-size:13px;color:var(--nbl-ink3);border-top:1px solid var(--nbl-line);}
+#tj-root.nb-look-lumen #tj-trash-btn:hover{color:var(--nbl-ink);}
+
+/* The title bar */
+#tj-root.nb-look-lumen #tj-toolbar{background:rgba(12,11,16,.3);border-bottom:1px solid var(--nbl-line);}
+#tj-root.nb-look-lumen #tj-fullscreen-btn{border-radius:8px;border:1px solid var(--nbl-line-hi);background:rgba(255,255,255,.035);color:var(--nbl-ink2);}
+#tj-root.nb-look-lumen #tj-entry-title-input{font-family:var(--nbl-font);font-size:16px;font-weight:600;letter-spacing:-.02em;color:var(--nbl-ink);}
+#tj-root.nb-look-lumen .nb-done-note{font-size:12.5px;color:var(--nbl-ink3);}
+#tj-root.nb-look-lumen .mode-toggle-wrap{border-radius:8px;border:1px solid var(--nbl-line-hi);background:rgba(255,255,255,.03);}
+#tj-root.nb-look-lumen .mode-toggle-label{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--nbl-ink3);}
+#tj-root.nb-look-lumen .tb-btn{border-radius:8px;border:1px solid var(--nbl-line-hi);background:rgba(255,255,255,.035);color:var(--nbl-ink);
+  font-size:12.5px;font-weight:500;letter-spacing:0;text-transform:none;transition:background-color .16s ease,border-color .16s ease,box-shadow .2s ease,transform .16s var(--nbl-ease);}
+#tj-root.nb-look-lumen .tb-btn:hover{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.22);}
+#tj-root.nb-look-lumen .tb-btn:active{transform:scale(.97);}
+
+/* The page */
+#tj-root.nb-look-lumen #tj-content-area{background:transparent;}
+#tj-root.nb-look-lumen .docx-sheet{border-radius:10px;border:1px solid var(--nbl-line);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 24px 60px -30px rgba(0,0,0,.7);}
+
+/* The ribbon (editing) */
+#tj-root.nb-look-lumen .docx-toolbar{background:rgba(12,11,16,.3);border-bottom:1px solid var(--nbl-line);}
+#tj-root.nb-look-lumen .docx-toolbar :is(button,select){border-radius:7px;}
+#tj-root.nb-look-lumen .docx-toolbar button:hover{background:rgba(255,255,255,.06);}
