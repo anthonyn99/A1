@@ -42,33 +42,27 @@ doc disagree, this file wins.
 
 12. The interface stops growing at 2000px wide; only the background goes
     further. Fixed bars must repeat the cap.
-13. Tony's side wears MAGI's look: dark surfaces, purple accent `#c0aeea`,
-    gold only where it means something (stars, warnings, money in, progress),
-    no gradients, Inter with even-width numbers.
-14. No emojis anywhere. Icons are clean outline SVGs. Each item in a list or
+13. No emojis anywhere. Icons are clean outline SVGs. Each item in a list or
     grid gets its own outlined card.
-15. Every button has an outline. Every delete asks first, in the page itself.
+14. Every button has an outline. Every delete asks first, in the page itself.
     A tab's settings sit behind an outlined Settings button that opens a popup.
-16. Nothing drawn by the browser: no native alert/confirm/prompt (use the
+15. Nothing drawn by the browser: no native alert/confirm/prompt (use the
     in-page dialogs), and A1's own dropdowns, date pickers, checkboxes and
     scrollbar (`Shared/controls.js`, `Shared/scrollbar.js`).
-17. Popups: dimmed, blurred backdrop from `Shared/popups.js`; a click outside
+16. Popups: dimmed, blurred backdrop from `Shared/popups.js`; a click outside
     closes them, a drag that ends outside never does.
-18. Motion: a new tab or screen appears instantly and dead still (no fades,
-    no slide-in, no stagger). Clicking the tab already open does nothing.
-    Nothing shifts by even a pixel when you drag or switch modes.
-19. Hover effects come from `Shared/hoverfx.js` only. Drag and resize use
+17. Hover effects come from `Shared/hoverfx.js` only. Drag and resize use
     `Shared/dragsort.js` and `Shared/resizegrip.js` (hold to drag, no grip
     dots); a resize grip never covers content.
-20. Dates and times read like `Thursday, November 12, 1:48 PM`, with
+18. Dates and times read like `Thursday, November 12, 1:48 PM`, with
     "4h ago" beside them. 12-hour clock, never 24-hour.
-21. One shared piece for each job, never a copy inside a program: locks are
+19. One shared piece for each job, never a copy inside a program: locks are
     Guardian, devices are Beacon, journals are Notebook, the app switcher is
     LifeHub.
 
 ## Usage
 
-22. Whenever a new program or feature is built, optimize ALL usage of metered
+20. Whenever a new program or feature is built, optimize ALL usage of metered
     services (Cloudflare requests, KV and D1 reads/writes, Firebase, API
     calls, and the like) so rate limits are not hit fast and nothing leaks:
     cache, batch, debounce, skip unchanged writes, no polling loops, no retry
@@ -76,7 +70,7 @@ doc disagree, this file wins.
 
 ## Devices
 
-23. Everything lives on GitHub, so any PC or device can pick up the work.
+21. Everything lives on GitHub, so any PC or device can pick up the work.
     Only what must not be there (secrets, machine settings, rebuildable
     caches) stays local, and each such item has an easy way back on a new
     device: a setup script plus a list of what is local and why (TradeHub:
@@ -85,7 +79,7 @@ doc disagree, this file wins.
 
 ## Memory
 
-24. No UI change may leak memory in the browser tab. A tab left open for
+22. No UI change may leak memory in the browser tab. A tab left open for
     days must use no more memory than it did after its first minute.
     Anything a screen starts, it stops when it closes or unmounts:
     animation frames, timers and intervals, event listeners, observers
