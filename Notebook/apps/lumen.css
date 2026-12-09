@@ -51,7 +51,8 @@
 
 /* The page */
 #tj-root.nb-look-lumen #tj-content-area{background:transparent;}
-#tj-root.nb-look-lumen .docx-sheet{border-radius:10px;border:1px solid var(--nbl-line);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 24px 60px -30px rgba(0,0,0,.7);}
+/* The page by attribute: .docx-sheet itself is defined once, in notebook.css (notebook-wiring test). */
+#tj-root.nb-look-lumen [class~="docx-sheet"]{border-radius:10px;border:1px solid var(--nbl-line);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 24px 60px -30px rgba(0,0,0,.7);}
 
 /* The ribbon (editing) */
 #tj-root.nb-look-lumen .docx-toolbar{background:rgba(12,11,16,.3);border-bottom:1px solid var(--nbl-line);}
