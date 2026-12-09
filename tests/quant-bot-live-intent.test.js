@@ -98,7 +98,7 @@ const KEY = 'orca_sk_test_tony_key_live_1';
   ok('a beat four minutes old: quiet (the cron takes Day/Scalp back)', !(await L.liveFresh(env, NOW + 3 * 60_000)));
   const tick = fs.readFileSync(path.join(WDIR, 'lib', 'paper-tick.js'), 'utf8');
   ok('the tick filters only Day/Scalp ENTRIES, never the held positions\' exits',
-    /entryRows = active\.filter\(\(row\) => regimeAllows\(row\.spec, regime\.label\) && !\(live && LIVE_STYLES\.includes\(styleOf\(row\.spec\)\)\)\)/.test(tick)
+    /entryRows = active\.filter\(\(row\) => \(regimeAllows\(row\.spec, regime\.label\) \|\| tapeCanLift\(row\.spec\)\) && !\(live && LIVE_STYLES\.includes\(styleOf\(row\.spec\)\)\)\)/.test(tick)
     && /inspect\(group, entryRows, now, session, held\)/.test(tick));
 
   console.log('What the Live Desk reads');

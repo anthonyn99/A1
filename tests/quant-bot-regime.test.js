@@ -72,8 +72,10 @@ for (let i = 260; i >= 1; i--) { px *= 1.001 + (i % 2 ? 0.002 : -0.002); spy.pus
   const D = await import(pathToFileURL(path.join(WDIR, 'core', 'desk-regime.js')).href);
   ok('regimeAllows in the bot is the core rule', D.regimeAllows({ regimes: ['chop'] }, 'trend-up') === false && D.regimeAllows({}, 'trend-up'));
   const src = fs.readFileSync(path.join(WDIR, 'lib', 'paper-tick.js'), 'utf8');
-  ok('paper-tick inspects entries only for strategies today\'s regime allows', /entryRows = active\.filter\(\(row\) => regimeAllows\(row\.spec, regime\.label\)( && [^\n]*)?\);/.test(src)
-    && /inspect\(group, entryRows, now, session, held\)/.test(src) && typeof T.runPaper === 'function');
+  // 2026-12-09: a Day or Scalp strategy outside the regime stays in; candidate() opens it only when the session backs it.
+  ok('paper-tick inspects entries for strategies today\'s regime allows, plus Day/Scalp the session may open', /entryRows = active\.filter\(\(row\) => \(regimeAllows\(row\.spec, regime\.label\) \|\| tapeCanLift\(row\.spec\)\)( && [^\n]*)?\);/.test(src)
+    && /entrySession = \{ \.\.\.session, regime: regime\.label \|\| null, tape \}/.test(src)
+    && /inspect\(group, entryRows, now, entrySession, held\)/.test(src) && typeof T.runPaper === 'function');
   ok('held positions still reach the shards for exits (held is passed whole)', /shardsFor\(active, held\)/.test(src));
 
   console.log(`\nquant-bot-regime: ${pass} passed, ${fail} failed`);
