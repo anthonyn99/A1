@@ -55,6 +55,7 @@ function fakeDb() {
       if (/^SELECT id, name, created, spec, summary FROM backtests/.test(sql)) return { results: [...backtests.values()].sort((a, b) => b.created - a.created).slice(0, args[0]) };
       if (/FROM usage WHERE day = \?/.test(sql)) return { results: [...usage].filter(([k]) => k.startsWith(args[0] + '|')).map(([k, n]) => ({ service: k.split('|')[1], n })).sort((a, b) => a.service.localeCompare(b.service)) };
       if (/FROM provider_health/.test(sql)) return { results: [...health.values()].map((h) => ({ ...h })) };
+      if (/FROM meta WHERE k IN \('watchlist', 'cortex-list'\)/.test(sql)) return { results: ['watchlist', 'cortex-list'].filter((k) => kv.has(k)).map((k) => ({ k, v: kv.get(k), at: 1 })) };
       if (/FROM meta WHERE k LIKE/.test(sql)) return { results: [...kv].filter(([k]) => k.startsWith('lat:')).map(([k, v]) => ({ k, v })) };
       if (/FROM corrections/.test(sql)) return { results: corrections.slice().reverse().slice(0, args[0]) };
       if (/FROM alerts WHERE symbol = \?/.test(sql)) return { results: [...alerts.values()].filter((a) => a.symbol === args[0]).sort((a, b) => b.created - a.created) };
