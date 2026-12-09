@@ -1,7 +1,7 @@
-// Tony's TradeHub watchlist, the universe of every Neo Cortex strategy (Tony 2026-12-05: "all strats should be applicable to
+// The watchlist Neo Cortex watches (picked in Neo Cortex settings since 2026-12-09, else the lists TradeHub follows), the universe of every Neo Cortex strategy (Tony 2026-12-05: "all strats should be applicable to
 // ANY of my tickers, and the tickers considered should always update when I add or remove one"). quant-api holds the list
-// the page last sent (meta row `watchlist`); the bot copies it into bot_meta once every 30 minutes of a trading day
-// (GET quant-api /cortex/watchlist, the shared CORTEX_SECRET), so a ticker added in TradeHub is traded within half an hour
+// the page last sent (meta row `watchlist`); the bot copies it into bot_meta once every 15 minutes of a trading day
+// (GET quant-api /cortex/watchlist, the shared CORTEX_SECRET), so a ticker added (or a new list picked) is traded within 15 minutes
 // and one removed stops opening trades (its open positions keep their own stop and exits: they are managed by intent,
 // not by universe). core/strategy.js followWatchlist swaps a spec's symbols for this list wherever the bot reads it.
 //   GET /watchlist   { ok, symbols, at }   what the bot trades now (the decision check and the page read it)
@@ -10,7 +10,7 @@ import { isTradingDay } from '../core/holidays.js';
 import { followWatchlist } from '../core/strategy.js';
 import { QUANT_API } from './outbox.js';
 
-export const REFRESH_MS = 30 * 60_000;
+export const REFRESH_MS = 15 * 60_000;
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 /** The stored watchlist → { symbols, at } or null (no table yet reads as null: the specs' own symbols apply). */
@@ -29,7 +29,7 @@ export async function following(db, rows) {
   return wl ? rows.map((r) => ({ ...r, spec: followWatchlist(r.spec, wl.symbols) })) : rows;
 }
 
-/** Copies quant-api's watchlist when the stored one is over 30 minutes old, 08:30-16:00 New York on a trading day.
+/** Copies quant-api's watchlist when the stored one is over 15 minutes old, 08:30-16:00 New York on a trading day.
  *  → 'same' | 'changed' | 'skipped' | 'error: …'. Never throws (the trading tick goes on with the last list). */
 export async function refreshWatchlist(env, at, { fetchFn = fetch } = {}) {
   const { date, minutes } = nyClock(at);
