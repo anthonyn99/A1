@@ -64,12 +64,13 @@ const worker = {
   ok('the backdrop is one canvas, animating while open', await js(`return document.querySelectorAll('#tb-intro canvas').length===1 && window.tbIntro._animating();`));
   ok('the canvas has drawn the tape (lit pixels in the lower band)', await js(`var cv=document.querySelector('#tb-intro canvas'), x=cv.getContext('2d'), d=x.getImageData(0, Math.round(cv.height*.58), cv.width, Math.round(cv.height*.34)).data, lit=0; for (var i=0;i<d.length;i+=4*7) if (d[i]+d[i+1]+d[i+2] > 200) lit++; return lit > 40;`));
   const before0 = await js(`return getComputedStyle(document.querySelector('#tb-intro .tbi-word')).backgroundImage;`);
+  const cta0 = await js(`return getComputedStyle(document.querySelector('#tb-intro .tbi-cta')).color;`);
   ok('TradeHub stays mounted underneath', await js(`return !!document.querySelector('.tb-navtab');`));
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 200 });
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 320, y: 210 });
   await sleep(400);
-  ok('the cursor never changes the words colours: a soft lavender glow only',
-    await js(`var f=document.querySelector('#tb-intro .tbi-front'), w=getComputedStyle(f.querySelector('.tbi-word')); return f.matches(':hover') && w.backgroundImage===${JSON.stringify(before0)} && /drop-shadow/.test(w.filter) && getComputedStyle(f.querySelector('.tbi-cta')).color==='rgb(149, 143, 160)';`),
+  ok('the cursor never changes the words colours: a soft glow only',
+    await js(`var f=document.querySelector('#tb-intro .tbi-front'), w=getComputedStyle(f.querySelector('.tbi-word')); return f.matches(':hover') && w.backgroundImage===${JSON.stringify(before0)} && /drop-shadow/.test(w.filter) && getComputedStyle(f.querySelector('.tbi-cta')).color===${JSON.stringify(cta0)};`),
     await js(`var w=getComputedStyle(document.querySelector('#tb-intro .tbi-word')); return w.backgroundImage+' | '+w.filter;`));
   ok('...by colour alone: no brightness filter on the words or the screen', await js(`var o=document.getElementById('tb-intro'); return !o.style.filter && !o.querySelector('.tbi-front').style.filter && !o.querySelector('.tbi-bg').style.filter;`));
   await shot('tradehub-intro-hover');
