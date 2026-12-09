@@ -83,7 +83,10 @@ const mock = {
   const fresh = async (opts) => {
     opts = opts || {};
     await c.send('Page.navigate', { url: BASE + 'LifeHub/lifehub.js' }); await sleep(300);
+    // A device that already proved Tony's profile password (Guardian pass, 2026-12-07): without one Guardian's full-screen
+    // "Sign in this device" card sits over the page and swallows every real mouse and touch event.
     await js(`localStorage.clear(); sessionStorage.clear(); document.cookie.split(';').forEach(k => document.cookie = k.split('=')[0].trim() + '=; path=/; max-age=0');
+      localStorage.setItem('gd.pass', 'x.' + btoa(JSON.stringify({ o: 'tony' })).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_') + '.test');
       ${opts.seed || ''} return 1;`);
     reqs.length = 0;
     await c.send('Page.navigate', { url: PAGE }); await sleep(opts.wait || 2500);
