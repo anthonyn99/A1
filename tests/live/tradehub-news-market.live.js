@@ -133,7 +133,6 @@ const worker = {
   await tab('news');
   // The market strip left News on 2026-12-06 (docs/TradeHub/market-data.md; the Charts tab has those charts).
   ok('no market strip on News (removed 2026-12-06)', await js(`return !document.querySelector('.nh-mkt, .nh-mkt-t');`));
-  ok('…coloured by the move (down = red)', await js(`return document.querySelector('.nh-mkt-t .d').style.color.indexOf('tbr')>=0`));
   await until(`document.querySelector('.nh-held')`, 8000);
   const order = await js(`return [...document.querySelectorAll('.nh-ev .nh-tk')].map(x=>x.textContent).join(',');`);
   ok('the held story (NVDA, major) comes before a bigger one about MU', order.startsWith('NVDA,MU'), order);
