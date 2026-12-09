@@ -164,7 +164,7 @@ const ok = (name, cond, extra) => {
     await c.send('Page.reload', {});
     await until(`document.querySelector('.tb-navtab')`, 20000); await sleep(800);
     await tab('cortex');
-    ok('a reload is Paper again (the mode is never kept)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000) && await js(`return !document.querySelector('.tbx-live-bg');`));
+    ok('a reload is Paper again (the mode is never kept)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000) && await js(`return !document.querySelector('.tbx-live-bg');`), await js(`var b=document.querySelector('[data-cortex-tab] [data-mode-badge]'); return (b?b.textContent:'no badge')+' bg:'+document.querySelectorAll('.tbx-live-bg').length+' '+document.documentElement.className;`));
 
     console.log('\n8. The new look: a ripple out from the switch, the pills change, nothing else');
     await boot({ quant: true });
@@ -172,6 +172,7 @@ const ok = (name, cond, extra) => {
     await tab('trading');
     ok('Trading is up with PAPER', await until(`document.querySelector('${T} [data-mode-badge]') && document.querySelector('${T} [data-mode-badge]').textContent === 'PAPER'`, 15000));
     const posV = () => js(`return JSON.stringify([...document.querySelectorAll('${T} .lay-card')].slice(0,4).map(function(e){var r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height];}));`);
+    await sleep(1500);   // the tab's cards finish coming in first
     const pv1 = await posV();
     const bgV = await cardBg(`${T} .lay-card`);
     await js(`document.querySelector('${T} [data-trade-mode="live"]').click(); return 1;`);
