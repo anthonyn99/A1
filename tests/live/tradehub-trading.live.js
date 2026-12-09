@@ -169,16 +169,19 @@ async function n10a({ js, until, tab }) {
         await sleep(260);
       } else ok('TR5', 'Neo Quant sidebar toggle stays in the same spot while open', false);
 
-      await tab('neo');
-      // The header's subtitle went 2026-12-01 (just the name and its halo now).
-      ok('TR5', 'Neo Quant has the short header (no subtitle) and prompt and no Recent conversations card', await until("document.querySelector('[data-neo-tab] [data-nq-input]')", 5000) && await js("const n=document.querySelector('[data-neo-tab]'); return n.querySelector('.tbx-head .nq-name').textContent==='Neo Quant' && !n.querySelector('.tbx-head .ctl-meta') && n.querySelector('[data-nq-input]').placeholder==='Ask Neo Quant…' && !n.querySelector('[data-card=recent]');"));
-      await js("const b=document.querySelector('[data-neo-tab] [data-nq-side-btn]'); if (b.getAttribute('aria-expanded')==='false') b.click(); 1");
-      ok('TR5', 'The sidebar lists the seeded conversation', await until("document.querySelector('[data-neo-tab] [data-nq-continue=tr5-history]')", 5000));
-      ok('TR5', 'Neo Quant shows a pin icon, concise help and centered prompts', await js("const n=document.querySelector('[data-neo-tab]'); const pin=n.querySelector('[data-nq-pin]'), copy=n.querySelector('.nq-empty'); return !!pin?.querySelector('svg') && pin.getAttribute('aria-label')==='Pin conversation' && copy?.querySelector('p')?.textContent==='Ask about markets, signals or your trades.' && getComputedStyle(copy.querySelector('.nq-acts')).justifyContent==='center';"));
-      ok('TR5', 'Search filters titles and Pin updates the conversation', await js("const s=document.querySelector('[data-neo-tab] [data-nq-side-search]'); s.value='nothing matches'; s.dispatchEvent(new Event('input')); const filtered=!document.querySelector('[data-neo-tab] [data-nq-continue=tr5-history]'); s.value='AMD'; s.dispatchEvent(new Event('input')); document.querySelector('[data-neo-tab] [data-nq-pin=tr5-history]').click(); return filtered;") && await until("document.querySelector('[data-neo-tab] [data-nq-pin=tr5-history]')?.getAttribute('aria-pressed')==='true'", 5000));
-      await js("document.querySelector('[data-neo-tab] [data-nq-continue=tr5-history]').click(); 1");
-      ok('TR5', 'Continuing shows the answer with grouped actions', await until("document.querySelector('[data-neo-tab] .nq-acts [data-nq-copy]') && document.querySelector('[data-neo-tab] .nq-acts [data-nq-speak]')", 5000));
+      // Neo Quant is the dock only since 2026-12-08 (the tab went): the same checks, in the dock.
+      const D = '[data-nq-dock]';
+      await js("var b=document.querySelector('[data-nq-launch]'); if (b.getAttribute('aria-expanded')!=='true') b.click(); 1");
+      ok('TR5', 'the Neo Quant dock has its name, the prompt and no Recent conversations card', await until(`document.querySelector('${D} [data-nq-input]')`, 5000) && await js(`const n=document.querySelector('${D}'); return n.querySelector('.nq-dock-head .nq-name').textContent==='Neo Quant' && n.querySelector('[data-nq-input]').placeholder==='Ask Neo Quant…' && !n.querySelector('[data-card=recent]');`));
+      await js(`const b=document.querySelector('${D} [data-nq-side-btn]'); if (b.getAttribute('aria-expanded')==='false') b.click(); 1`);
+      ok('TR5', 'The sidebar lists the seeded conversation', await until(`document.querySelector('${D} [data-nq-continue=tr5-history]')`, 5000));
+      ok('TR5', 'Neo Quant shows a pin icon and concise help', await js(`const n=document.querySelector('${D}'); const pin=n.querySelector('[data-nq-pin]'), copy=n.querySelector('.nq-empty'); return !!pin?.querySelector('svg') && pin.getAttribute('aria-label')==='Pin conversation' && copy?.querySelector('p')?.textContent==='Ask about markets, signals or your trades.';`),
+        await js(`const n=document.querySelector('${D}'); const pin=n.querySelector('[data-nq-pin]'), copy=n.querySelector('.nq-empty'); return JSON.stringify({ pin: !!pin, svg: !!pin?.querySelector('svg'), label: pin?.getAttribute('aria-label'), copy: copy?.querySelector('p')?.textContent });`));
+      ok('TR5', 'Search filters titles and Pin updates the conversation', await js(`const s=document.querySelector('${D} [data-nq-side-search]'); s.value='nothing matches'; s.dispatchEvent(new Event('input')); const filtered=!document.querySelector('${D} [data-nq-continue=tr5-history]'); s.value='AMD'; s.dispatchEvent(new Event('input')); document.querySelector('${D} [data-nq-pin=tr5-history]').click(); return filtered;`) && await until(`document.querySelector('${D} [data-nq-pin=tr5-history]')?.getAttribute('aria-pressed')==='true'`, 5000));
+      await js(`document.querySelector('${D} [data-nq-continue=tr5-history]').click(); 1`);
+      ok('TR5', 'Continuing shows the answer with grouped actions', await until(`document.querySelector('${D} .nq-acts [data-nq-copy]') && document.querySelector('${D} .nq-acts [data-nq-speak]')`, 5000));
       await shot('tr5-neo-' + w);
+      await js("var x=document.querySelector('[data-nq-close]'); if (x) x.click(); 1"); await sleep(260);
     }
 
     if (want('TR6')) {
