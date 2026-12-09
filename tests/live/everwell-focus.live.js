@@ -354,7 +354,7 @@ const mock = {
   await sleep(1500);
   ok('…and the expanded list is saved with the item (it syncs)', await js(`const p = __fakeFs.docs['dashboards/everwell_tony'].focusMedia.find(x => x.id === 'p1'); return p.expanded === true && p.videos.length === 3 && p.videos[1].id === 'listvideo02';`));
   await js(`${q('[data-id="p1~listvideo02"] [data-play]')}.click(); return 1;`); await sleep(1200);
-  ok('a video in the group plays inside its playlist (the next one follows)', await js(`const f = ${q('[data-id="p1~listvideo02"] iframe')}; return !!f && /embed\\/listvideo02\\?.*&list=PLgoodlist01/.test(f.src);`));
+  ok('a video in the group plays inside its playlist (the next one follows)', await js(`const f = ${q('[data-id="p1~listvideo02"] iframe')}; return !!f && /embed\\/listvideo02\\?.*&playlist=listvideo02,blockedvid1$/.test(f.src);`));   // the queue starts with this video (2026-10-20)
   await js(`${q('[data-id="p1~blockedvid1"] [data-play]')}.click(); return 1;`); await sleep(1800);
   ok('one plays at a time, and a blocked one in the group shows its note', (await js(`const m = ${q('[data-id="p1~blockedvid1"] .media-msg')}; return m ? m.dataset.msg : '';`)) === 'blocked' && await js(`return !document.querySelector('#focus-grid iframe');`));
   ok('videos in a group have no remove button of their own', await js(`return !${q('.media-group .media-grid [data-rm]')};`));
@@ -393,7 +393,7 @@ const mock = {
   await js(`EWFocus.resync(); return 1;`); await sleep(1500);
   ok('re-sync keeps Tony\'s order, a video new on YouTube on top', (await order()) === 'listvideo00,listvideo02,blockedvid1,listvideo01', await order());
   await js(`${q('[data-id="p1~listvideo02"] [data-play]')}.click(); return 1;`); await sleep(1000);
-  ok('a video then plays the rest in Tony\'s order, not YouTube\'s', await js(`const f = ${q('[data-id="p1~listvideo02"] iframe')}; return !!f && /embed\\/listvideo02\\?.*&playlist=blockedvid1,listvideo01$/.test(f.src) && !/&list=/.test(f.src);`),
+  ok('a video then plays the rest in Tony\'s order, not YouTube\'s', await js(`const f = ${q('[data-id="p1~listvideo02"] iframe')}; return !!f && /embed\\/listvideo02\\?.*&playlist=listvideo02,blockedvid1,listvideo01$/.test(f.src) && !/&list=/.test(f.src);`),
     await js(`const f = ${q('[data-id="p1~listvideo02"] iframe')}; return f ? f.src : 'none';`));
   ok('…with the playlist\'s previous / next still on it', await js(`return !!${q('[data-id="p1~listvideo02"] [data-vp="next"]')};`));
   await js(`${q('[data-id="p1~listvideo02"] [data-stop]')}.click(); return 1;`); await sleep(500);
