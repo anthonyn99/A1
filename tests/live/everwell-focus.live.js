@@ -344,6 +344,8 @@ const mock = {
   await js(`EWApp.go('focus'); return 1;`); await sleep(1200);
   const q = (s) => `document.querySelector('${s}')`;
   ok('playlists get an Expand button; a plain video does not', await js(`return !!${q('[data-id="p1"] [data-expand]')} && !!${q('[data-id="p2"] [data-expand]')} && !${q('[data-id="v1"] [data-expand]')};`));
+  ok('the Expand button is an icon, no words (Tony 2026-12-09)', await js(`const b = ${q('[data-id="p1"] [data-expand]')}; return !!b.querySelector('svg') && b.textContent.trim() === '' && /Expand/.test(b.getAttribute('aria-label'));`));
+  ok('a playlist keeps its first video as its picture, asked once (a list YouTube refuses gets none)', await js(`const f = __fakeFs.docs['dashboards/everwell_tony'].focusMedia; return f.find(x => x.id === 'p1').cover === 'listvideo01' && !f.find(x => x.id === 'p2').cover;`) && lists.filter((x) => x === 'PLgoodlist01').length === 1, lists);
   await js(`${q('[data-id="p1"] [data-expand]')}.click(); return 1;`); await sleep(1200);
   ok('Expand lays each video out as its own tile, in a full-width group', await js(`const g = ${q('.media-group[data-id="p1"]')}; return !!g && g.querySelectorAll('.media-tile').length === 3 && /3 videos/.test(g.textContent) && getComputedStyle(g).gridColumnStart === '1';`),
     await js(`return document.getElementById('focus-grid').innerHTML.slice(0, 300);`));
