@@ -16,7 +16,7 @@ const ok = (name, cond, extra) => {
 };
 
 const STEPS = [[690, 829, true, 'tablet'], [844, 390, true, 'phone'], [820, 1180, true, 'tablet'], [1280, 800, false, 'desktop'], [390, 844, true, 'phone']];
-const TABS = ['portfolio', 'market', 'charts', 'scanner', 'neo', 'trading', 'journal', 'catalysts', 'playbook', 'news', 'analysis', 'prompt'];
+const TABS = ['portfolio', 'market', 'charts', 'scanner', 'trading', 'journal', 'catalysts', 'playbook', 'news', 'analysis', 'prompt'];
 
 // The page's first sub-tab bar (as tradehub-devices finds it) and the picked one in it.
 const BAR = `var bars=[...document.querySelectorAll('#tradeboard-root [role=tablist], #tradeboard-root .sc-seg')].filter(function(b){
@@ -73,9 +73,11 @@ const BAR = `var bars=[...document.querySelectorAll('#tradeboard-root [role=tabl
     ok(`${id}${s0.sub ? ' (' + s0.sub + ')' : ''}: unfold, sideways, iPad, desktop, phone again: same tab and sub-tab, right shell, no sideways scroll, no error`, !bad.length && !e.length, JSON.stringify({ bad, e: e.slice(0, 3) }));
   }
 
-  // Neo Quant: a half-typed question survives folding, unfolding and rotating.
+  // Neo Quant (its dock since the tab went, 2026-12-08): a half-typed question survives folding, unfolding and rotating.
   await set(390, 844, true); await sleep(500);
-  await tab('neo'); await until(`!!document.querySelector('[data-nq-input], .nq-input textarea, textarea')`, 15000); await sleep(800);
+  await tab('portfolio'); await sleep(800);
+  await js(`var b=document.querySelector('[data-nq-launch]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return 1;`);
+  await until(`!!document.querySelector('[data-nq-input], .nq-input textarea, textarea')`, 15000); await sleep(800);
   const typed = await js(`var t=document.querySelector('[data-nq-input]') || document.querySelector('.nq-compose textarea') || document.querySelector('#tradeboard-root textarea');
     if (!t) return ''; var set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set; set.call(t,'What is NVDA doing today'); t.dispatchEvent(new Event('input',{bubbles:true})); return t.value;`);
   const keep = [];
