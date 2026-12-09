@@ -87,7 +87,8 @@ const mock = {
   await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   const fresh = async (seed) => {
     await c.send('Page.navigate', { url: BASE + 'LifeHub/lifehub.js' }); await sleep(300);
-    await js(`localStorage.clear(); sessionStorage.clear(); ${seed || ''} return 1;`);
+    // a Guardian pass (2026-12-07): without one the lock covers the page and pass.fetch never sends
+    await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('gd.pass', 'x.' + btoa(JSON.stringify({ o: 'tony' })).split('=').join('').split('+').join('-').split('/').join('_') + '.test'); ${seed || ''} return 1;`);
     await c.send('Page.navigate', { url: PAGE }); await sleep(2800);
   };
   const tile = (n) => `document.querySelector('#focus-grid .media-tile:nth-child(${n})')`;
