@@ -3,13 +3,18 @@
 //
 // The Desk regime (core/desk-regime.js) is set by the PREVIOUS close, so it can say "a choppy market" or "risk-off" on a
 // day the session is plainly advancing. Day and Scalp trade the session in front of them, so every agent reads both: the
-// regime for the backdrop, the tape for today. One of five words for today's session so far, from SPY's regular-hours
+// regime for the backdrop, the tape for today. One of five words for today's session so far, from the funds' regular-hours
 // bars ONLY (no breadth: the backtest has no past breadth), so the backtest, the shadow, the bot and the Live Desk agree:
 //   rally      SPY up 0.75% or more (vs the previous close), not fading
 //   advancing  up more than 0.15%, not fading
 //   mixed      flat, or a reversal against the day (up on the day but 0.25% or more under today's open, or the mirror)
 //   declining  down more than 0.15%, not bouncing
 //   selloff    down 0.75% or more, not bouncing
+// Each ticker reads ITS OWN market (Tony 2026-12-09, later): SPY always, the Nasdaq 100 (QQQ) when it is a Nasdaq 100
+// stock, and its own sector fund (SOXX for chips, XLF for banks, ...), never a sector it is not in. The funds' moves are
+// averaged (equal weights) and labelled as above: NVDA reads SPY + QQQ + SOXX, JPM reads SPY + XLF, a fund reads SPY and
+// itself, a ticker with no known sector reads SPY alone. tapeFunds() names them; tickerTape() blends one moment's reads;
+// tapeBook() does it at any past time for the backtest and the shadow.
 // When SPY is within 0.15% of the previous close, the move since today's open decides (a gap down bought back up is an
 // advancing session). The label at time t reads only SPY bars that CLOSED by t, on t's own New York date (no peeking);
 // before the first bar of the day closes there is no tape (null) and the regime alone decides.
@@ -23,6 +28,9 @@
 import { nyClock, OPEN, CLOSE } from './clock.js';
 import { roleOf } from './roles.js';
 import { regimeAllows, REGIME_TEXT } from './desk-regime.js';
+import { SECTORS } from './universe.js';
+import { NDX } from './universe-members.js';
+import { sectorOf } from './universes.js';
 
 export const DESK_TAPES = ['rally', 'advancing', 'mixed', 'declining', 'selloff'];
 export const TAPE_TEXT = { rally: 'a rally', advancing: 'an advancing session', mixed: 'a mixed session', declining: 'a declining session', selloff: 'a selloff' };
@@ -82,13 +90,84 @@ export function tapeNow(bars, tfMin, t) {
   return tapeAt(deskTapeSeries(bars.slice(i + 1), tfMin), t);
 }
 
+/** The funds a session is read on. */
+export const MARKET_FUND = 'SPY', NASDAQ_FUND = 'QQQ';
+export const TAPE_FUNDS = [MARKET_FUND, NASDAQ_FUND, ...SECTORS.map((x) => x.sym)];
+const FUND_SET = new Set(TAPE_FUNDS), NDX_SET = new Set(NDX);
+export const FUND_NAME = { SPY: 'S&P 500', QQQ: 'Nasdaq 100', ...Object.fromEntries(SECTORS.map((x) => [x.sym, x.name])) };
+
+/** The funds `sym`'s session is read on: ['SPY', 'QQQ'?, its sector fund?] (a fund: SPY and itself). */
+export function tapeFunds(sym) {
+  const s = String(sym || '').toUpperCase(), out = [MARKET_FUND];
+  if (FUND_SET.has(s)) { if (s !== MARKET_FUND) out.push(s); return out; }
+  if (NDX_SET.has(s)) out.push(NASDAQ_FUND);
+  const sec = sectorOf(s);
+  if (sec && !out.includes(sec)) out.push(sec);
+  return out;
+}
+/** Every fund a list of tickers needs (SPY first, then sorted). */
+export function fundsFor(symbols = []) {
+  const set = new Set([MARKET_FUND]);
+  for (const x of symbols || []) for (const f of tapeFunds(x)) set.add(f);
+  return [MARKET_FUND, ...[...set].filter((x) => x !== MARKET_FUND).sort()];
+}
+
+/** `sym`'s tape from one moment's fund reads ({ SPY: tape, QQQ: tape, ... }) → { label, move, intraday, asOf, funds }
+ *  (funds: the reads blended, by fund), or null when SPY is unread. A fund with no read is left out of the average. */
+export function tickerTape(sym, reads) {
+  if (!reads) return null;
+  const used = tapeFunds(sym).filter((f) => reads[f] && Number.isFinite(reads[f].move) && Number.isFinite(reads[f].intraday));
+  if (!used.includes(MARKET_FUND)) return null;
+  let move = 0, intraday = 0, asOf = 0;
+  const funds = {};
+  for (const f of used) { const r = reads[f]; move += r.move; intraday += r.intraday; asOf = Math.max(asOf, r.asOf || 0); funds[f] = { label: r.label, move: r.move, intraday: r.intraday }; }
+  move /= used.length; intraday /= used.length;
+  return { label: tapeLabel(move, intraday), move, intraday, asOf: asOf || null, funds };
+}
+
+/** The funds' bars ({ SPY: bars, QQQ: bars, ... }, one intraday frame) → each fund's tape now. */
+export function fundTapesNow(barsByFund, tfMin, t) {
+  const out = {};
+  for (const [f, bars] of Object.entries(barsByFund || {})) { const r = tapeNow(bars, tfMin, t); if (r) out[f] = r; }
+  return out;
+}
+
+/** Past tapes per ticker for the backtest and the shadow: the funds' bars → { at(sym, t), funds }. */
+export function tapeBook(barsByFund, tfMin) {
+  const series = {};
+  for (const [f, bars] of Object.entries(barsByFund || {})) if (Array.isArray(bars) && bars.length) series[f] = deskTapeSeries(bars, tfMin);
+  return {
+    funds: Object.keys(series),
+    at(sym, t) {
+      const reads = {};
+      for (const f of tapeFunds(sym)) { const r = series[f] ? tapeAt(series[f], t) : null; if (r) reads[f] = r; }
+      return tickerTape(sym, reads);
+    },
+  };
+}
+/** A trade's tape at `t` from what the caller holds: a tapeBook (per ticker), or one SPY series (the old form). */
+export const tapeOf = (deskTape, sym, t) => !deskTape ? null : typeof deskTape.at === 'function' ? deskTape.at(sym, t) : tapeAt(deskTape, t);
+
+/** `sym`'s tape now for the bot and the Live Desk: each of its funds read from the frame's bars the caller holds
+ *  (`barsTf` = { SPY: bars, QQQ: bars, ... }), else from `session.fundTapes` (the caller's own read, e.g. the bot's 5m
+ *  read of every fund the watchlist needs), else SPY from `session.tape`. */
+export function liveTape(sym, barsTf, tfMin, t, session = null) {
+  const reads = {};
+  for (const f of tapeFunds(sym)) {
+    const r = (barsTf && barsTf[f] ? tapeNow(barsTf[f], tfMin, t) : null) || (session && session.fundTapes && session.fundTapes[f]) || (f === MARKET_FUND && session && session.tape) || null;
+    if (r) reads[f] = r;
+  }
+  return tickerTape(sym, reads);
+}
+
 /** Does a strategy open a `side` trade now? → { ok, lifted, why }. `lifted`: the regime left it out, the tape opened it. */
 export function entryCheck(spec, side, regime, tape) {
   const tl = tape && typeof tape === 'object' ? tape.label : tape || null;
   if (spec && Array.isArray(spec.tapes) && spec.tapes.length && tl && !spec.tapes.includes(tl)) return { ok: false, lifted: false, why: `today's tape is ${TAPE_TEXT[tl] || tl}; it trades only in ${spec.tapes.map((x) => TAPE_TEXT[x] || x).join(' or ')}` };
   if (regimeAllows(spec, regime)) return { ok: true, lifted: false, why: null };
   const s = side === 'short' ? 'short' : 'long';
-  if (tl && TAPE_ROLES.includes(roleOf(spec)) && BACKS[s].includes(tl)) return { ok: true, lifted: true, why: `the regime is ${REGIME_TEXT[regime] || regime}, but today is ${TAPE_TEXT[tl]}, which backs a ${s}` };
+  const on = tape && tape.funds && Object.keys(tape.funds).length > 1 ? ` on ${Object.keys(tape.funds).map((f) => FUND_NAME[f] || f).join(' + ')}` : '';
+  if (tl && TAPE_ROLES.includes(roleOf(spec)) && BACKS[s].includes(tl)) return { ok: true, lifted: true, why: `the regime is ${REGIME_TEXT[regime] || regime}, but today is ${TAPE_TEXT[tl]}${on}, which backs a ${s}` };
   return { ok: false, lifted: false, why: `today's regime (${REGIME_TEXT[regime] || regime}) leaves it out${tl ? ` and ${TAPE_TEXT[tl] || tl} does not back a ${s}` : ''}` };
 }
 
@@ -96,9 +175,12 @@ export function entryCheck(spec, side, regime, tape) {
  *  strategy in the morning's list and decides at the bar, with the tape. */
 export const tapeCanLift = (spec) => TAPE_ROLES.includes(roleOf(spec));
 
-/** One line for the agents: "an advancing session (SPY +0.65% on the day, +0.30% since the open)". */
+/** One line for the agents: "an advancing session (SPY +0.65% on the day, +0.30% since the open)", or for a ticker's
+ *  blended tape "an advancing session (S&P 500 +0.10%, Nasdaq 100 +0.40%, Semiconductors +1.20% on the day)". */
 export function tapeText(tape) {
   if (!tape || !tape.label) return 'no session read yet (before the first bar closes)';
   const p = (x) => (x >= 0 ? '+' : '') + (x * 100).toFixed(2) + '%';
+  const fs = tape.funds ? Object.keys(tape.funds) : [];
+  if (fs.length > 1) return `${TAPE_TEXT[tape.label] || tape.label} (${fs.map((f) => `${FUND_NAME[f] || f} ${p(tape.funds[f].move)}`).join(', ')} on the day)`;
   return `${TAPE_TEXT[tape.label] || tape.label} (SPY ${p(tape.move)} on the day, ${p(tape.intraday)} since the open)`;
 }

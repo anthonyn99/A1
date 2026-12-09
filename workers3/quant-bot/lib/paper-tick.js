@@ -40,8 +40,9 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
   // 2026-12-09: a Day or Scalp strategy the regime leaves out stays in, and candidate() (core/live-signal.js) opens it only
   // when the session so far backs its side (core/desk-tape.js); every entry also passes its `tapes` there.
   const entryRows = active.filter((row) => (regimeAllows(row.spec, regime.label) || tapeCanLift(row.spec)) && !(live && LIVE_STYLES.includes(styleOf(row.spec))));
-  const tape = session.open ? await todayTape(env, now, session, { broker, cache, regime: regime.label }).catch(() => null) : null;
-  const entrySession = { ...session, regime: regime.label || null, tape };
+  // Each ticker's session is read on its own funds (SPY, QQQ, its sector fund): every fund the entry rows' tickers need, one read.
+  const read = session.open ? await todayTape(env, now, session, { broker, cache, regime: regime.label, symbols: [...new Set(entryRows.flatMap((row) => row.spec.universe?.symbols || []))] }).catch(() => null) : null;
+  const entrySession = { ...session, regime: regime.label || null, tape: read ? read.tape : null, fundTapes: read ? read.fundTapes : {} };
   // The Scanner lanes (lib/scanner.js): candidates from the signal ledger, beside the shards. A failed ledger read only
   // means no lane entry this minute; it is never a data error for the rule strategies.
   const lanes = session.open ? await scannerLanes(env.DB).catch(() => []) : [];

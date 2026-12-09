@@ -23,7 +23,7 @@ import { CAPITAL, DAY_WINDOW, STRATEGY_V2, hhmm, isStop, isTarget, isTime, riskV
 import { flattenMinute } from './risk-book.js';
 import { nyseHalfDays } from './holidays.js';
 import { regimeAt } from './desk-regime.js';
-import { tapeAt, entryCheck } from './desk-tape.js';
+import { tapeOf, entryCheck } from './desk-tape.js';
 import { nextStop, extremes } from './trail.js';
 import { TF_MIN, isIntraday, sessionCut, barSessions } from './timeframes.js';
 /** D8: a fill outside regular hours gives up a wider spread (pre and post x2, overnight x4, D2's probe: overnight quotes are wide). */
@@ -130,8 +130,9 @@ const periodOf = (t, kind, intraday) => (kind === 'weekly' ? mondayOf(t) : nyClo
  *              uncapped"): every signal is taken, no position cap, no cash limit, each position about `notional` dollars
  *   deskRegime core/desk-regime.js deskRegimeSeries(SPY daily) (Batch 5 D4): each trade is labelled with the Desk regime
  *              it opened in, and a spec with `regimes` opens only on the days listed
- *   deskTape   core/desk-tape.js deskTapeSeries(SPY on the spec's intraday frame) (Tony 2026-12-09): each trade is labelled
- *              with the session it opened in; a spec with `tapes` opens only in those, and a Day or Scalp spec whose
+ *   deskTape   core/desk-tape.js tapeBook(the funds' bars on the spec's intraday frame) (Tony 2026-12-09): each trade is
+ *              labelled with ITS TICKER's session (SPY + QQQ + its sector fund, desk-tape.js tapeFunds); an older caller's
+ *              deskTapeSeries(SPY) still works (every ticker reads SPY); a spec with `tapes` opens only in those, and a Day or Scalp spec whose
  *              `regimes` leave the day out still opens when the session backs its side (desk-tape.js entryCheck)
  *   liquidity  { SYM: costs.liquidityOf(daily) } (skills upgrade Q2): each fill gives up the stock's half-spread and impact
  *              (costs.slipPerShare), never less than the spec's slippage; without it every stock slips the spec's cents
@@ -224,8 +225,8 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
   }
   function open(sym, side, b, iSig, eq, iBar, at = b.o) {
     // D4: a spec with `regimes` opens only on days whose Desk regime (as of the previous close) is listed; since
-    // 2026-12-09 the session so far (SPY bars closed by this fill) can open a Day or Scalp trade the regime leaves out.
-    const dreg = deskRegime ? regimeAt(deskRegime, b.t) : null, dtape = deskTape ? tapeAt(deskTape, b.t) : null;
+    // 2026-12-09 the session so far (the ticker's funds' bars closed by this fill) can open a Day or Scalp trade the regime leaves out.
+    const dreg = deskRegime ? regimeAt(deskRegime, b.t) : null, dtape = tapeOf(deskTape, sym, b.t);
     if ((spec.regimes && deskRegime) || spec.tapes) { if (!entryCheck(spec, side, dreg, dtape).ok) return false; }
     const p = P[sym], a = p.atr[iSig], long = side === 'long', sgn = long ? 1 : -1;
     const px = long ? buy(at, sym) : sell(at, sym);
