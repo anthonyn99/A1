@@ -147,6 +147,11 @@ const ok = (name, cond, extra) => {
     await shot('brain-1280');
     await js(`document.querySelector('[data-ncx-brain-kind="graveyard"]').click(); 1`);
     ok('...the Graveyard pill switches the list', await until(`document.querySelectorAll('[data-ncx-brain-list="graveyard"] [data-ncx-brain-item]').length === 2`, 4000));
+    ok('NC9: the Memory card holds its list in sections (Today, This week, Earlier) that scroll inside the card, and every card\'s text is behind a "?"',
+      await js(`var p=document.querySelector('[data-ncx-brainpage]'), l=p.querySelector('.nc-bsecs'), c=p.querySelector('.nc-brain-card');
+        return !!l && l.querySelectorAll('.nc-bsec .nc-bsec-h').length >= 1 && getComputedStyle(l).overflowY === 'auto' && c.getBoundingClientRect().height <= Math.max(420, innerHeight - 200)
+          && p.querySelectorAll('[data-ncx-brain-about] .tbh-btn, [data-ncx-brain-about] button').length === 3 && !/Each one learned from its own trades/.test(p.innerText);`),
+      await js(`var p=document.querySelector('[data-ncx-brainpage]'); return p ? p.innerHTML.slice(0, 300) : 'none';`));
     await sub('strategies');
 
     console.log('\n2. Drawers');
