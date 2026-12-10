@@ -14,6 +14,7 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
   await until(`document.querySelector('[data-nq-dock]') && !document.querySelector('[data-nq-dock]').hidden`, 8000);
   await sleep(2500);
   if (process.env.HASOFF) console.log('removed:', await js(`var n=0, re=new RegExp(${JSON.stringify(process.env.HASOFF)}); function walk(list){ for (var i=list.length-1;i>=0;i--){ var r=list[i]; if (r.cssRules && !r.selectorText) walk(r.cssRules); else if (r.selectorText && re.test(r.selectorText)) { (r.parentRule||r.parentStyleSheet).deleteRule(i); n++; } } } for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch(e){} } return n;`));
+  if (process.env.HASLIST) console.log(await js(`var out=[]; function walk(list,h){ for (var i=0;i<list.length;i++){ var r=list[i]; if (r.cssRules && !r.selectorText) walk(r.cssRules,h); else if (r.selectorText && /:has\\(/.test(r.selectorText) && !/#tradeboard-root:has\\(/.test(r.selectorText)) out.push((h||'inline').split('/').pop()+' :: '+r.selectorText.slice(0,150)); } } for (const sh of document.styleSheets) { try { walk(sh.cssRules, sh.href); } catch(e){} } return out.join('\\n');`));
   await js('window.__long=[]; 1');
   const evs = []; c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Tracing.dataCollected') evs.push(...m.params.value); });
   await c.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents' });
