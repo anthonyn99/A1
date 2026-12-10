@@ -115,6 +115,11 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   const by = Object.fromEntries(nums.map((x) => [x.id, x]));
   ok('deskNumbers: live of slots, shadow, today\'s P&L by desk; a Scanner lane holds no slot', by.day.live === 1 && by.day.shadow === 1 && by.day.pnl === 8.25 && by.day.trades === 2 && by.swing.live === 1 && by.swing.pnl === 3 && by.invest.slots === 2);
 
+  // Batch 10 (Tony 2026-12-10: "Swing Trader says Live 6 of 3"): an id counts once however many versions it has; paused holds a slot; over = past the cap.
+  const n2 = Object.fromEntries(D.deskNumbers([{ id: 'w1', stage: 'paper', spec: sp('swing', '1d') }, { id: 'w1', stage: 'active', spec: sp('swing', '1d') }, { id: 'w2', stage: 'paused', spec: sp('swing', '1d') },
+    { id: 'w3', stage: 'paper', spec: sp('swing', '1d') }, { id: 'w4', stage: 'paper', spec: sp('swing', '1d') }, { id: 'w5', stage: 'shadow', spec: sp('swing', '1d') }, { id: 'w4', stage: 'shadow', spec: sp('swing', '1d') }], { day: 4, swing: 3, invest: 2, scalp: 3 }, []).map((x) => [x.id, x]));
+  ok('deskNumbers: one count per strategy id, paused holds a slot, a newer version in shadow is not counted twice, over = past the slots', n2.swing.live === 4 && n2.swing.over === 1 && n2.swing.shadow === 1 && n2.day.over === 0, JSON.stringify(n2.swing));
+
   console.log('\nHeld 30 s, and 304 when unchanged');
   const r1 = await call(W, e, 'GET', '/desk'), tag = r1.headers.get('etag');
   ok('an etag comes with the desk', /^"[0-9a-f]{20}"$/.test(tag || ''));
