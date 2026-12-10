@@ -245,6 +245,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64').rep
   const a = await pt('.igc-cell[data-id="col1~VIDaaaa1"]'), b = await pt('.igc-cell[data-id="col1~PICaaaa3"]');
   const mouse = (type, x, y) => c.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   await mouse('mousePressed', a.x, a.y); await sleep(350);
+  if (process.env.EW_DBG) console.log('DBG', JSON.stringify(a), JSON.stringify(b), await js(`const e=document.elementFromPoint(${a.x},${a.y}); return e ? e.className + ' < ' + (e.closest('.igc-cell')||{}).className + ' sorted=' + !!e.closest('[data-sorted]') : 'none';`));
   for (let i = 1; i <= 16; i++) { await mouse('mouseMoved', a.x + (b.x - a.x + 30) * i / 16, a.y + (b.y - a.y) * i / 16); await sleep(16); }
   await sleep(200); await mouse('mouseReleased', b.x + 30, b.y); await sleep(1800);
   let mm = await media();
