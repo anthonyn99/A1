@@ -102,7 +102,7 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx-wherecard]').scrollIntoView({block:'end'}); document.querySelectorAll('.tbq-pane,.tb-main,.tb-shell main').forEach(function(e){ e.scrollTop=e.scrollHeight; }); return 1;`);
     await sleep(600);
     const f0 = await js(`return globalThis._tbOps.cortexDesk.frames();`); await sleep(900);
-    const off = await js(`var r=document.querySelector('[data-ncx-office]').getBoundingClientRect(); return { n: globalThis._tbOps.cortexDesk.frames() - ${'${f0}'}, out: r.bottom < 0 || r.top > innerHeight };`);
+    const off = await js(`var r=document.querySelector('[data-ncx-office]').getBoundingClientRect(); return { n: globalThis._tbOps.cortexDesk.frames() - ${f0}, out: r.bottom < 0 || r.top > innerHeight };`);
     ok('scrolled out of sight: the office draws no frames', off.out && off.n <= 1, JSON.stringify(off));
     await js(`document.querySelector('[data-ncx-office-card]').scrollIntoView(); return 1;`); await sleep(300);
     const gl0 = await js(`return JSON.stringify(window.__gl);`);
