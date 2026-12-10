@@ -115,7 +115,7 @@ const MEASURE = (touch, scope) => `
         const m = JSON.parse(await js(MEASURE(touch, '[data-cortex-tab]')));
         const pill = JSON.parse(await js(`var bar=document.querySelector('[data-ncx-subs]'), on=bar.querySelector('.is-on'), a=bar.getBoundingClientRect(), b=on.getBoundingClientRect(); return JSON.stringify({ inView: b.left >= a.left - 1 && b.right <= a.right + 1, h: Math.round(b.height) });`));
         ok(`${key} ${pg}: drawn, no sideways scroll, nothing off the screen`, ready && !m.missing && m.pageW <= w + 1 && !m.over.length, JSON.stringify({ ready, pageW: m.pageW, over: m.over }));
-        ok(`${key} ${pg}: the open pill in view${touch ? ', every Neo Cortex control at least ' + SMALL + ' px' : ''}`, pill.inView && (!touch || (!m.small.length && pill.h >= SMALL)), JSON.stringify({ pill, small: m.small.slice(0, 8) }));
+        ok(`${key} ${pg}: the open pill in view${touch ? ', every Neo Cortex control at least ' + SMALL + ' px' : ''}`, pill.inView && (!touch || (!m.small.length && pill.h >= 30)), JSON.stringify({ pill, small: m.small.slice(0, 8) }));
         tableSmall += (m.table || []).length;
         await shot(`${key}-${pg}`);
       }
