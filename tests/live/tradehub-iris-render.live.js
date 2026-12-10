@@ -60,6 +60,8 @@ const REPLY = [
   ok('the answer finishes', fin, await js(`var a=[...document.querySelectorAll('[data-nq-a]')].pop(); return JSON.stringify({n: document.querySelectorAll('[data-nq-a]').length, st: a && a.dataset.state, t: a && a.textContent.slice(0,300)});`));
   if (!fin) { console.log('posted ai:', JSON.stringify((api.posted.ai || []).map((x) => x.p))); process.exit(1); }
   const A = `[...document.querySelectorAll('[data-nq-a]')].pop()`;
+  const FIRST = await js(`return ${A}.dataset.nqA;`);
+  const A1 = `document.querySelector('[data-nq-a="${FIRST}"]')`;
   const blocks = await js(`var a=${A}; return JSON.stringify(['metrics','status','table','compare','card','more'].map(function(b){return a.querySelectorAll('[data-nq-block="'+b+'"]').length;}).concat([a.querySelectorAll('.nq-list').length, a.querySelectorAll('.nq-metric').length, a.querySelectorAll('.nq-status').length]));`).then(JSON.parse);
   ok('the blocks draw: tiles, chips, a table, a comparison, a card, a "more"; lists; two tiles and two chips', blocks.slice(0, 6).every((n) => n === 1) && blocks[6] >= 2 && blocks[7] === 2 && blocks[8] === 2, JSON.stringify(blocks));
   ok('"more" starts closed', await js(`return ${A}.querySelector('[data-nq-block="more"]').open === false;`));
@@ -73,7 +75,7 @@ const REPLY = [
   await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value='Why are semis down today?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
   await until(`(function(){var all=document.querySelectorAll('[data-nq-a]'), a=all[all.length-1]; return all.length > ${before} && a && /done|failed/.test(a.dataset.state);})()`, 15000);
   const chips = await js(`var a=${A}; return JSON.stringify([...a.querySelectorAll('[data-nq-sources] .nq-src')].map(function(x){return [x.querySelector('b') && x.querySelector('b').textContent, x.getAttribute('href'), x.getAttribute('target')];}));`).then(JSON.parse);
-  ok('web sources show as chips: the site, then the title, each opening in a new tab', chips.length === 2 && chips[0][0] === 'reuters.com' && chips[1][0] === 'apnews.com' && chips.every((x) => x[2] === '_blank'), JSON.stringify(chips));
+  ok('web sources show as chips: the site, then the title, each opening in a new tab', chips.length === 2 && chips[0][0] === 'reuters.com' && chips[1][0] === 'apnews.com' && chips.every((x) => x[2] === '_blank'), JSON.stringify(chips) + ' ' + await js(`var a=${A}; return a.dataset.state + ' | ' + a.textContent.slice(0, 400);`));
   const asked = (api.posted.ai || []).slice(-1)[0];
   ok('...the question went to Gemini (the search lane)', asked && asked.p === '/ai/gemini', asked && asked.p);
 
@@ -91,10 +93,10 @@ const REPLY = [
   // Memory (rule 22): re-render the conversation thirty times (a citation toggled open and shut); listeners and nodes hold.
   await size(1600, 1000); await sleep(500);
   const metrics = async () => { await c.send('HeapProfiler.collectGarbage'); const r = await c.send('Performance.getMetrics'); const g = (n) => (r.metrics.find((x) => x.name === n) || {}).value; return { nodes: g('Nodes'), listeners: g('JSEventListeners') }; };
-  await js(`${A}.querySelector('[data-nq-cite]').click(); 1`); await sleep(150);
-  await js(`${A}.querySelector('[data-nq-cite]').click(); 1`); await sleep(150);
+  await js(`${A1}.querySelector('[data-nq-cite]').click(); 1`); await sleep(150);
+  await js(`${A1}.querySelector('[data-nq-cite]').click(); 1`); await sleep(150);
   const m0 = await metrics();
-  for (let k = 0; k < 30; k++) { await js(`var b=${A}.querySelector('[data-nq-cite]'); if(b) b.click(); 1`); await sleep(60); }
+  for (let k = 0; k < 30; k++) { await js(`var b=${A1}.querySelector('[data-nq-cite]'); if(b) b.click(); 1`); await sleep(60); }
   await sleep(400);
   const m1 = await metrics();
   ok(`thirty re-renders: no extra listeners (${m0.listeners} → ${m1.listeners}) or nodes (${m0.nodes} → ${m1.nodes})`, m1.listeners - m0.listeners <= 20 && m1.nodes - m0.nodes <= 400, JSON.stringify({ m0, m1 }));
