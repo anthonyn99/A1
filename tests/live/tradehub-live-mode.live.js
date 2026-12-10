@@ -118,10 +118,11 @@ const ok = (name, cond, extra) => {
     await tab('cortex');
     ok('Neo Cortex is up with PAPER', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000));
     const before = await js(`return document.querySelector('${N} [data-ncx-meta]') ? document.querySelector('${N} [data-ncx-meta]').textContent : '';`);
-    await js(`document.querySelector('${N} [data-cortex-mode="live"]').click(); return 1;`);
+    await js(`return import(UI+'live-mode.js').then(function(m){ m.setMode('cortex','live'); return 1; });`);
     await sleep(300);
     await js(`[...document.querySelectorAll('${N} [data-ncx-sub]')][1].click(); return 1;`);
-    ok('a sub-tab pressed during the ink opens at once', await js(`return [...document.querySelectorAll('${N} [data-ncx-sub]')][1].classList.contains('is-on') && !!document.querySelector('.tbx-live-bg.tbx-ink');`));
+    // Tony 2026-12-10: Neo Cortex has no Paper | Live switch; its badge follows setMode (a Live switch in its settings later), at once, no ink.
+    ok('Neo Cortex has no Paper | Live switch; a sub-tab pressed right after the change opens at once', await js(`return !document.querySelector('${N} [data-cortex-mode]') && [...document.querySelectorAll('${N} [data-ncx-sub]')][1].classList.contains('is-on');`));
     await js(`[...document.querySelectorAll('${N} [data-ncx-sub]')][0].click(); return 1;`);
     await sleep(600); await shot('cortex-ink-900');
     ok('Neo Cortex goes Live: its own network backdrop, LIVE (under construction)', await until(`!(!!document.querySelector('.tbx-live-bg.tbx-ink')) && document.querySelector('.tbx-live-bg[data-live-bg="cortex"]')`, 2600)
@@ -133,7 +134,7 @@ const ok = (name, cond, extra) => {
     console.log('\n6. No leaks: ten switches back and forth, then the backdrop left running');
     const heap = async () => { await c.send('HeapProfiler.collectGarbage'); await sleep(300); await c.send('HeapProfiler.collectGarbage'); const r = await c.send('Runtime.getHeapUsage'); return r.result.usedSize; };
     const canvases = () => js(`return document.querySelectorAll('canvas').length;`);
-    const sw = async (m) => { await js(`document.querySelector('${N} [data-cortex-mode="${m}"]').click(); return 1;`); await until(`document.querySelector('${N}') && document.querySelector('${N}').hasAttribute('data-tb-live') === ${m === 'live'} && !(!!document.querySelector('.tbx-live-bg.tbx-ink'))`, 4000); };
+    const sw = async (m) => { await js(`return import(UI+'live-mode.js').then(function(x){ x.setMode('cortex','${m}'); return 1; });`); await until(`document.querySelector('${N}') && document.querySelector('${N}').hasAttribute('data-tb-live') === ${m === 'live'} && !(!!document.querySelector('.tbx-live-bg.tbx-ink'))`, 4000); };
     await sw('paper');
     const cv0 = await canvases(), h0 = await heap();
     for (let i = 0; i < 10; i++) { await sw('live'); await sw('paper'); }
@@ -192,7 +193,7 @@ const ok = (name, cond, extra) => {
     ok('fast presses: nothing drawn, the last press wins', await js(`return !document.querySelector('.tbx-ripple') && document.querySelector('${T} [data-mode-badge]').textContent==='PAPER';`));
     await tab('cortex');
     ok('Neo Cortex: PAPER', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000));
-    await js(`document.querySelector('${N} [data-cortex-mode="live"]').click(); return 1;`);
+    await js(`return import(UI+'live-mode.js').then(function(m){ m.setMode('cortex','live'); return 1; });`);
     await sleep(60);
     ok('Neo Cortex Live: the LIVE pill only, no ring or backdrop', await js(`return !document.querySelector('.tbx-ripple') && document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)' && !document.querySelector('.tbx-live-bg:not(.tbv2-bg-host>*)');`));
     await tab('portfolio');
