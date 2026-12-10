@@ -81,8 +81,9 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx-agents]').scrollIntoView(); return 1;`); await sleep(400); await shot('office-cards');
 
     console.log('\n4. Iris reads and drives the office');
-    const reg = await js(`return import('${'./TradeHub/iris/reg/index.js'}').then(function(m){ window.__R=m.Registry; return 1; }).catch(function(e){ return 'no: '+e.message; });`);
-    if (reg !== 1) ok('the registry loads', false, reg);
+    await js(`import('./TradeHub/iris/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); return 1;`);
+    ok('Iris is up', await until(`window.__tbNeoApp && window.__tbNeoApp.registry && window.__tbNeoApp.registry.get('cortex')`, 15000));
+    await js(`window.__R = window.__tbNeoApp.registry; return 1;`);
     const read = await js(`var e=window.__R.get('cortex'); return e.readers.desk.read({}).then(function(r){ return JSON.stringify({ s: r.summary, n: r.rooms.length, ids: r.roomIds, first: r.rooms[0].room, z: r.zoomed }); }).catch(function(e){ return 'err '+e.message; });`);
     ok('the desk reader: a summary first, the seven rooms, which one is zoomed', /"n":7/.test(read) && /agents in 7 rooms/.test(read) && /"first":"Day desk"/.test(read), read);
     const one = await js(`return window.__R.get('cortex').readers.desk.read({ room: 'the research lab' }).then(function(r){ return JSON.stringify(r); }).catch(function(e){ return 'err '+e.message; });`);
