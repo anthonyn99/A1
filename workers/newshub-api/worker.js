@@ -2945,14 +2945,19 @@ function calEventId(ev){
 // Control-tab list) to POST /watchlist → stored at KV 'wl:current'. Cron reads
 // it and replicates the /news + /calendar key logic EXACTLY, so the warmed
 // cache lands on the same key the app will request. Falls back to WATCHLIST.
-async function resolveCronWatchlist(env){
-  let saved = null;
+// The list TradeHub last pushed to /watchlist (KV 'wl:current'), or null.
+async function readSavedWatchlist(env){
   try {
     const raw = await env.NEWSHUB_CACHE.get('wl:current');
     if (raw){ const j = JSON.parse(raw);
-      if (Array.isArray(j)) saved = j;
-      else if (Array.isArray(j?.tickers)) saved = j.tickers; }
+      if (Array.isArray(j)) return j;
+      if (Array.isArray(j?.tickers)) return j.tickers; }
   } catch(e){}
+  return null;
+}
+
+async function resolveCronWatchlist(env){
+  const saved = await readSavedWatchlist(env);
   const isCustom = !!saved && wlHash(saved) !== wlHash(WATCHLIST);
   const wl = isCustom ? saved : WATCHLIST;
   return {
@@ -5158,7 +5163,11 @@ export default {
         if (!Array.isArray(body?.tickers))
           return new Response(JSON.stringify({ ok:false, error:'tickers must be an array' }), { status:400, headers:{ ...cors(), 'Content-Type':'application/json' } });
         const tickers = body.tickers.map(t => String(t||'').trim().toUpperCase()).filter(Boolean).slice(0, 80);
-        await env.NEWSHUB_CACHE.put('wl:current', JSON.stringify(tickers));
+        // Every TradeHub load pushes once; most pushes repeat the stored list, so
+        // a write happens only when it actually changed (account 1's KV budget).
+        const next = JSON.stringify(tickers);
+        const prev = await env.NEWSHUB_CACHE.get('wl:current').catch(() => null);
+        if (prev !== next) await env.NEWSHUB_CACHE.put('wl:current', next);
         // Warm sector/alias classification for any non-static tickers in the
         // background so the next cron/news build already has them cached.
         const unknown = tickers.filter(t => !SECTOR_LOOKUP[t]);
@@ -5931,8 +5940,13 @@ export default {
 
     // Intraday refresh (see INTRADAY_REFRESH_MS): during the regular session a
     // build older than 45 min is rebuilt on the ordinary path below.
+    // Only for the watchlist TradeHub last pushed (wl:current): a stray list (a
+    // headless test page left running on a fixture watchlist, 2026-12-10) gets its
+    // cached build back instead of a real rebuild every 45 min. One KV read, and
+    // only when a rebuild would otherwise be due.
     const intradayDue = url.searchParams.get('intraday') === '1' && cachedHasEvents
-      && isRegularSessionET(Date.now()) && Date.now() - cachedGen > INTRADAY_REFRESH_MS;
+      && isRegularSessionET(Date.now()) && Date.now() - cachedGen > INTRADAY_REFRESH_MS
+      && wlHash(wl) === wlHash((await readSavedWatchlist(env)) || WATCHLIST);
 
     // Cache hit with REAL news → return immediately (free, no rate limit).
     if (!fresh && cachedRaw && cachedHasEvents && !intradayDue){
