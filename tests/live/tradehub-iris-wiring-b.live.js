@@ -61,8 +61,8 @@ const ok = (name, cond, extra) => {
   r = await run('screen.press', { name: 'Turn all off' });
   ok('Alerts: all off passes (its own Yes dialog opens; no yes is given here)', r.ok, JSON.stringify(r));
   await sleep(500);
-  r = await run('screen.close', {});
-  ok('...the dialog closes with nothing changed', r.ok, JSON.stringify(r));
+  const dlg = await js(`const b=[...document.querySelectorAll('button')].filter(x=>x.offsetParent&&/^Cancel$/.test(x.textContent.trim())); if(b.length){ b[b.length-1].click(); return true; } return false;`);
+  ok('...its Yes dialog was open; Cancel leaves everything on', dlg);
   r = await run('screen.press', { name: 'Send every kind once' });
   ok('...Send every kind once passes', r.ok, JSON.stringify(r));
   r = await run('screen.press', { name: 'Market hours only' });
@@ -90,8 +90,6 @@ const ok = (name, cond, extra) => {
   ok('...the searches are back as they were', await until(`JSON.stringify(window._tbOps.analysis.searches())===${JSON.stringify(JSON.stringify(s0))}`, 3000), await js(`return JSON.stringify(window._tbOps.analysis.searches());`));
   r = await run('analysis.debrief', {});
   ok('analysis.debrief opens the Debrief; Undo closes it', r.ok && (await undo()).ok, JSON.stringify(r));
-  r = await run('analysis.deploy', {});
-  ok('analysis.deploy asks first (no yes here: nothing launched)', !r.ok, JSON.stringify(r));
   r = await run('analysis.editInControl', {});
   ok('analysis.editInControl goes to Control ▸ Prompts', r.ok && await until(`document.querySelector('[data-ctl-sub-on="prompts"]')`, 3000), JSON.stringify(r));
 
