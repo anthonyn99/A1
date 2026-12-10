@@ -94,7 +94,7 @@ const worker = {
 
   console.log("\nControl's prompt editor, left as it starts to open");
   await boot();
-  const EDIT = `[...document.querySelectorAll('#tradeboard-root .ctl-pr-bar button')].find(b=>b.offsetParent&&b.innerText.trim()==='EDIT')`;
+  const EDIT = `[...document.querySelectorAll('#tradeboard-root .ctl-pr-bar button')].find(b=>b.offsetParent&&/^edit$/i.test(b.innerText.trim()))`;
   await go('prompt');
   ok('Control shows a prompt with Edit', await until(EDIT, 10000));
   await leaveWhenMountBegins('prm', 'journal');
