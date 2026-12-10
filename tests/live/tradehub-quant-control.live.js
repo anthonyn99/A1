@@ -197,7 +197,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   await js(`window.__tbNeoApp && window.__tbNeoApp.session && window.__tbNeoApp.session.say('go to charts'); 1`);
   await until(`window.__tbNeoApp && window.__tbNeoApp.session`, 10000);
   await js(`window.__tbNeoApp.session.say('go to charts'); 1`);
-  ok('after a reload only the pinned card comes back on Charts (the session\'s others cleared)', await until(`document.querySelectorAll('[data-lay="charts"] .nq-cv-host').length===1 && document.querySelector('[data-nq-cv-pin="${keep.id}"]')`, 15000), await js(`return document.querySelectorAll('[data-lay="charts"] .nq-cv-host').length;`));
+  ok('after a reload only the pinned card comes back on Charts (the session\'s others cleared)', await until(`document.querySelectorAll('[data-lay="charts"] .nq-cv-host').length===1 && document.querySelector('[data-nq-cv-pin="${keep.id}"]')`, 15000), await js(`var d=JSON.parse(localStorage.getItem('tradehub_layout')||'{}'); return JSON.stringify({ hosts: document.querySelectorAll('[data-lay="charts"] .nq-cv-host').length, ls: d.neo_canvas || null, pinned: window.__tbNeoApp.canvas.pinned().length, cards: window.__tbNeoApp.canvas.cards(), page: window._tbOps.app.page(), lay: !!document.querySelector('[data-lay="charts"]') });`));
   await js(`document.querySelector('[data-nq-cv-dismiss="${keep.id}"]').click(); 1`);
   ok('Dismiss: gone from the grid and from the saved layout', await until(`!document.querySelector('[data-lay="charts"] .nq-cv-host')`, 4000) && await js(`var d=JSON.parse(localStorage.getItem('tradehub_layout')||'{}'); return !(d.neo_canvas && d.neo_canvas.cards.length);`));
 
