@@ -63,7 +63,10 @@ const MEASURE = (touch, scope) => `
     if (!leaf) return;
     if ((r.right > W + 1 || r.left < -1) && !scrollsX(e)) over.push(label(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + '/' + W);
     // a checkbox is hit through its label; A1's resize grip (Shared/resizegrip.js) is 38 px everywhere, a corner handle
-    const hit = /^(checkbox|radio)$/.test(e.type) && e.closest('label') ? e.closest('label').getBoundingClientRect() : r;
+    // TradeHub's "?" (tbHelpTip, .tbv2-help) is a 20-24 px circle hit through its ::after, 10 px out on every side
+    const pad = e.classList.contains('tbv2-help') ? 20 : 0;
+    const hit0 = /^(checkbox|radio)$/.test(e.type) && e.closest('label') ? e.closest('label').getBoundingClientRect() : r;
+    const hit = { width: hit0.width + pad, height: hit0.height + pad };
     if (${touch} && ctl && !e.classList.contains('a1-grip') && e.type !== 'hidden' && e.type !== 'range' && (hit.width < (e.closest(THIN) ? 30 : ${SMALL}) || hit.height < (e.closest(THIN) ? 30 : ${SMALL}))) {
       const k = label(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height);
       if (seen.has(k)) return; seen.add(k);
