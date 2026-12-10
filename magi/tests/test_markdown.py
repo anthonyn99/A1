@@ -341,3 +341,14 @@ def test_deepseek_banner_outside_the_pre_is_not_a_paragraph(page):
 def test_a_sentence_beside_a_pre_is_kept(page):
     md = render(page, "<div>Run this first:<pre>make test</pre></div>")
     assert "Run this first:" in md and "```\nmake test\n```" in md, md
+
+
+def test_chart_svg_labels_are_not_read(page):
+    # An SVG element's tagName is lowercase, so 'SVG' in the skip list never
+    # matched and ChatGPT's chart axis came through as "3.5%3.85%...2026..."
+    # (2026-12-09).
+    md = render(page, "<p>Rates stay high.</p><div class='chart'><svg><g><text>3.5%</text>"
+                      "<text>3.85%</text><text>2026</text><text>2027</text></g></svg></div>"
+                      "<p>Next point.</p>")
+    assert "3.85%" not in md and "2026" not in md
+    assert "Rates stay high." in md and "Next point." in md
