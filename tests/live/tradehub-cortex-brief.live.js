@@ -142,12 +142,13 @@ function fakeBot() {
         await js(`return [...document.querySelectorAll('[data-ncx-card="brief"] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).slice(0,4).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);}).join(' ');`));
     }
     // Tony 2026-12-10: cut-off text shows its whole text in A1's tooltip on hover (TradeHub/ui/cut-tip.js).
+    await size(520, 900); await sleep(700);   // the Scorecard's strategy names are cut off at this width
     const cut = JSON.parse(await js(`var e=[...document.querySelectorAll('[data-ncx-card="brief"] *')].find(function(e){var s=getComputedStyle(e);return s.textOverflow==='ellipsis'&&e.scrollWidth>e.clientWidth+1&&!e.hasAttribute('title');}); if(!e) return 'null'; window.__cut=e; var r=e.getBoundingClientRect(); return JSON.stringify({x:r.left+4,y:r.top+r.height/2,t:e.textContent.replace(/\\s+/g,' ').trim()});`));
     if (cut) {
       await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cut.x, y: cut.y });
       ok('hovering cut-off text shows its whole text in A1\'s tooltip', await until(`(document.querySelector('.a1c-tip')||{}).textContent === ${JSON.stringify(cut.t)}`, 3000), await js(`return (document.querySelector('.a1c-tip')||{}).textContent || 'no tip';`));
       await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
-    } else ok('the phone brief has cut-off text to hover', false, 'none found');
+    } else ok('the brief has cut-off text to hover at 520 px', false, 'none found');
     await tab('portfolio');
     ok('no page errors', errs.length === 0, errs.join(' | '));
   } catch (e) { fail++; console.log('  FAIL crashed: ' + (e && e.stack || e) + '\n  page errors: ' + errs.slice(0, 5).join(' | ')); }
