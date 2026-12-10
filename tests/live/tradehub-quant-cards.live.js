@@ -242,8 +242,11 @@ const ok = (name, cond, extra) => {
   ok('Save as my default: "Reset to my default" turns on, and the menu says nothing of its own', await js(`return !document.querySelector('[data-mk] [data-lay-reset] option[value="mine"]').disabled && !/Saved as my default/.test(document.querySelector('[data-mk] [data-lay-reset] option[value=""]').textContent);`));
   ok('...and the one sync pill says Synced (B7)', await until(`(function(){var p=[].slice.call(document.querySelectorAll('.a1-sync')).find(function(e){return e.offsetParent;}); return !!p && p.getAttribute('data-sync')==='ok' && /Synced/.test(p.textContent);})()`, 5000), await js(`var p=document.querySelector('[data-mk] [data-lay-sync]'); return p ? p.outerHTML.slice(0,200) : 'no pill';`));
   ok('...and is kept beside the layouts in dashboards/tradehub_layout (market.mine.desktop)', await until(`(function(){ var d=(window.__fakeFs.docs['dashboards/tradehub_layout']||{}).market; return d && d.mine && d.mine.desktop && d.mine.desktop.hidden.indexOf('volume')>=0 && d.mine.desktop.span.breadth.w===${Number(mineSpan.split('x')[0])}; })()`, 5000), await js(`return JSON.stringify((window.__fakeFs.docs['dashboards/tradehub_layout']||{}).market||null).slice(0,600);`) + ' want ' + mineSpan + ' ' + mineOrder);
-  await menu('orig'); await sleep(500);
-  ok('Reset to original: every card back at its first spot and size', JSON.stringify(await rects()) === JSON.stringify(orig));
+  await menu('orig');
+  // The cards glide home (smooth motion since 2026-12-09): wait for them to settle before comparing.
+  let back = null;
+  for (let i = 0; i < 20 && JSON.stringify(back = await rects()) !== JSON.stringify(orig); i++) await sleep(150);
+  ok('Reset to original: every card back at its first spot and size', JSON.stringify(back) === JSON.stringify(orig), JSON.stringify(back) + ' vs ' + JSON.stringify(orig));
   await menu('mine'); await sleep(500);
   ok('Reset to my default: the saved layout again', (await order()) === mineOrder && (await span('breadth')) === mineSpan && !(await js(`return !!document.querySelector('[data-mk] .lay-card[data-card="volume"]');`)));
   await sleep(1800);
