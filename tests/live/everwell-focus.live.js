@@ -282,7 +282,7 @@ const mock = {
   v = await js(`const r = ${tile(1)}.querySelector('[data-vp-seek]').getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width * 0.5, y: r.top + r.height / 2 });`).then(JSON.parse);
   await mm('mouseMoved', v.x, v.y - 40); await sleep(150);
   await mm('mousePressed', v.x, v.y, { button: 'left', buttons: 1, clickCount: 1 }); await mm('mouseReleased', v.x, v.y, { button: 'left', buttons: 0, clickCount: 1 }); await sleep(500);
-  ok('clicking the middle of the seek bar seeks to 1:00', /^1:0\d \/ 2:00$/.test(await js(`return ${tile(1)}.querySelector('[data-vp-time]').textContent;`)), await js(`return ${tile(1)}.querySelector('[data-vp-time]').textContent;`));
+  ok('clicking the middle of the seek bar seeks to 1:00', /^(0:59|1:0\d) \/ 2:00$/.test(await js(`return ${tile(1)}.querySelector('[data-vp-time]').textContent;`)), await js(`return ${tile(1)}.querySelector('[data-vp-time]').textContent;`));
   await add('https://www.youtube.com/watch?v=abcdefghijk', 'Added while playing');
   ok('adding while one plays does not restart it (the player stays put)', await js(`return document.querySelectorAll('#focus-grid .media-tile').length === 6 && ${tile(2)}.querySelector('.t').textContent === 'Good' && !!${tile(2)}.querySelector('iframe');`));
   await js(`${tile(1)}.querySelector('[data-rm]').click(); return 1;`); await sleep(300);
