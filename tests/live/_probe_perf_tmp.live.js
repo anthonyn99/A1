@@ -14,16 +14,16 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
   await until(`document.querySelector('[data-nq-dock]') && !document.querySelector('[data-nq-dock]').hidden`, 8000);
   await sleep(2500);
   await js('window.__long=[]; 1');
-  await c.send('Profiler.enable'); await c.send('Profiler.setSamplingInterval', { interval: 200 }); await c.send('Profiler.start');
+  const evs = []; c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Tracing.dataCollected') evs.push(...m.params.value); });
+  await c.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents' });
   await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value='Is NVDA a buy here?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
   await until(`(function(){var a=[...document.querySelectorAll('[data-nq-a]')].pop(); return a && /done|failed/.test(a.dataset.state);})()`, 15000);
   await sleep(500);
-  const r = await c.send('Profiler.stop'); const prof = (r.result || r).profile;
+  await c.send('Tracing.end'); await sleep(2500);
   console.log('long:', await js(`return JSON.stringify(window.__long);`));
-  const self = new Map(), byId = new Map(prof.nodes.map((n) => [n.id, n]));
-  const dt = prof.timeDeltas; const counts = new Map();
-  prof.samples.forEach((id, k) => counts.set(id, (counts.get(id) || 0) + (dt[k] || 0)));
-  for (const [id, us] of counts) { const n = byId.get(id); const cf = n.callFrame; const key = (cf.functionName || '(anon)') + ' ' + cf.url.split('/').slice(-2).join('/') + ':' + cf.lineNumber; self.set(key, (self.get(key) || 0) + us); }
-  console.log([...self].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => (v / 1000).toFixed(1) + 'ms ' + k).join('\n'));
+  const sum = new Map(), big = [];
+  for (const e of evs) if (e.ph === 'X' && e.dur) { sum.set(e.name, (sum.get(e.name) || 0) + e.dur); if (e.dur > 40000 && /Layout|UpdateLayoutTree|Paint|Layerize|PrePaint|FunctionCall|RunTask|ParseHTML|Commit/.test(e.name)) big.push([e.name, Math.round(e.dur/1000), JSON.stringify(e.args && (e.args.data || e.args.beginData) || {}).slice(0, 160)]); }
+  console.log([...sum].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => (v / 1000).toFixed(0) + 'ms ' + k).join('\n'));
+  console.log(big.slice(0, 25).map((x) => x.join(' | ')).join('\n'));
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
