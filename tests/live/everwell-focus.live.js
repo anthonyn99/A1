@@ -204,6 +204,25 @@ const mock = {
     ok('…and at the end the video goes back to the start (0:0x / 2:00), still playing', /^0:0\d \/ 2:00$/.test(rt), rt); }
   await js(`${tile(1)}.querySelector('[data-vp="repeat"]').click(); return 1;`); await sleep(200);
   ok('…and off again (forgotten)', await js(`return !${tile(1)}.querySelector('[data-vp="repeat"]').classList.contains('on') && localStorage.getItem('ew_vp_repeat') === null;`));
+  // Skip 10 s (Tony, 2026-12-10): two buttons, and a double tap on either side with a finger (more taps add more).
+  { const secs = () => js(`const m = ${tile(1)}.querySelector('[data-vp-time]').textContent.match(/(\\d+):(\\d+)/); return +m[1] * 60 + +m[2];`);
+    const s0 = await secs();
+    await js(`${tile(1)}.querySelector('[data-vp="fwd"]').click(); return 1;`); await sleep(300);
+    const s1 = await secs(), fl = await js(`return ${tile(1)}.querySelector('[data-vp-skip]').textContent;`);
+    ok('Forward 10 s jumps ahead and flashes "+10 s"', s1 - s0 >= 9 && s1 - s0 <= 12 && fl === '+10 s', s0 + ' -> ' + s1 + ' ' + fl);
+    await sleep(1000);
+    await js(`${tile(1)}.querySelector('[data-vp="back"]').click(); return 1;`); await sleep(300);
+    const s2 = await secs();
+    ok('…Back 10 s jumps back', s1 - s2 >= 8 && s1 - s2 <= 11, s1 + ' -> ' + s2);
+    await sleep(1000);
+    const tap = (x) => js(`const h = ${tile(1)}.querySelector('[data-vp-hit]'), r = h.getBoundingClientRect(); h.dispatchEvent(new PointerEvent('click', { pointerType: 'touch', clientX: r.left + r.width * ${x}, clientY: r.top + r.height / 2, bubbles: true })); return 1;`);
+    const s3 = await secs(); await tap(0.85); await tap(0.85); await sleep(100); await tap(0.85); await sleep(300);
+    const s4 = await secs(), fl2 = await js(`return ${tile(1)}.querySelector('[data-vp-skip]').textContent;`);
+    ok('a finger double-tapping the right side skips 10 s; a third tap makes it 20 s', s4 - s3 >= 19 && s4 - s3 <= 23 && fl2 === '+20 s', s3 + ' -> ' + s4 + ' ' + fl2);
+    await sleep(1000);
+    const s5 = await secs(); await tap(0.15); await tap(0.15); await sleep(300);
+    ok('…and the left side skips back', s5 - await secs() >= 8, s5);
+    await sleep(800); }
   // Lighter controls (Tony, 2026-10-12: the cursor lagged while a video played): the dot moves by transform, nothing redraws while they are hidden.
   ok('the seek dot moves by transform (no layout), from a measured track', await js(`const k = ${tile(1)}.querySelector('.vp-knob'); return k.style.left === '' && /px$/.test(k.style.getPropertyValue('--kx'));`));
   // The "now playing" pill plays and pauses it from another tab.
