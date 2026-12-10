@@ -44,7 +44,10 @@ const ok = (name, cond, extra) => {
   console.log('\n1. Phone (390)');
   await set(390, 844, true);
   await boot({ quant: true });
-  await tab('neo'); await until(`!!document.querySelector('.nq-tab .nq-input, [data-neo] .nq-input, .nq-input')`, 15000); await sleep(800);
+  // Iris is the dock since 2026-12-08 (no Iris tab): open it from its launcher.
+  await until(`[...document.querySelectorAll('[data-nq-launch]')].some(function(x){ return x.getClientRects().length; })`, 15000);
+  await js(`var d=document.querySelector('[data-nq-dock]'); if (!d || d.hidden) { var l=[...document.querySelectorAll('[data-nq-launch]')].find(function(x){ return x.getClientRects().length; }); if (l) l.click(); } return 1;`);
+  await until(`[...document.querySelectorAll('.nq-input')].some(function(x){ return x.getClientRects().length; })`, 15000); await sleep(800);
   const acts = JSON.parse(await js(`${VIS} var a=[...document.querySelectorAll('.nq-compose-acts')].find(vis); var kids=[...a.children].filter(vis);
     return JSON.stringify({ n: kids.length, rows: new Set(kids.map(function(e){ var r=e.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 8); })).size, right: Math.round(Math.max.apply(null, kids.map(function(e){ return e.getBoundingClientRect().right; }))), aw: Math.round(a.getBoundingClientRect().right) });`));
   ok('Iris: the composer\'s buttons on ONE row (Send no longer on a row of its own)', acts.rows === 1 && acts.n >= 4 && acts.right <= acts.aw + 1, JSON.stringify(acts));
