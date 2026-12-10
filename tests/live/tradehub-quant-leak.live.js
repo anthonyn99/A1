@@ -45,11 +45,14 @@ const MIN = 60000;
     await js(`document.querySelector('[data-tkp-close]').click(); 1`);
     await until(`!document.querySelector('[data-tkp]')`, 3000);
     for (const v of ['ledger', 'score', 'paper', 'board']) { await js(`document.querySelector('[data-sc-view="${v}"]').click(); 1`); await sleep(120); }
-    await tab('neo');
-    await until(`document.querySelector('[data-nq-settings-btn]')`, 15000);
-    await js(`document.querySelector('[data-nq-settings-btn]').click(); 1`);
+    // Iris is the dock only (2026-12-08): open it, its sidebar, Settings, then close it all again.
+    await js(`var d=document.querySelector('[data-nq-dock]'); if(d.hidden) document.querySelector('[data-nq-launch]').click(); 1`);
+    await until(`!document.querySelector('[data-nq-dock]').hidden && document.querySelector('[data-nq-dock] [data-nq-side-btn]')`, 15000);
+    await js(`var s=document.querySelector('[data-nq-dock] [data-nq-side-btn]'); if(s.getAttribute('aria-expanded')!=='true') s.click(); 1`); await sleep(350);
+    await js(`var b=document.querySelector('[data-nq-dock] [data-nq-settings-btn]'); if(b) b.click(); 1`);
     await until(`document.querySelector('[data-nq-settings-pop] [data-nq-voices]')`, 8000);
-    await js(`document.querySelector('[data-stp-close]').click(); 1`);
+    await js(`var x=document.querySelector('[data-stp-close]'); if(x) x.click(); 1`); await sleep(200);
+    await js(`var d=document.querySelector('[data-nq-dock]'); if(!d.hidden) document.querySelector('[data-nq-close]').click(); 1`);
     await tab('cortex');
     await until(`document.querySelector('[data-ncx-settings-btn]')`, 15000);
     await js(`document.querySelector('[data-ncx-settings-btn]').click(); 1`); await sleep(500);
