@@ -1,13 +1,12 @@
 // TradeHub Quant, Phase 13 in the real page (A1-Priv tradehub.html + TradeHub/),
 // quant-api played here (quant-mock.js):
-//   1. Iris's motion (Tony, 2026-11-16): on a desktop the panel slides in while
-//      the page narrows in step, by transforms only, no opacity anywhere on the dock,
-//      ≤ ⅓ s; open and close end in exactly the static layout (no pixel left over);
-//      pressing again mid-motion reverses from where it is; reduced motion is instant;
-//      the Halo glows as it arrives
-//   2. at 4x CPU throttle on the Journal and Charts: the frames while it moves, and the
-//      chart re-laid out once (its width takes two values, never in between)
-//   3. tablet 820 (slide-over) and phone 390 (bottom sheet, swipe down closes it)
+//   1. Iris's motion (since 2026-12-08 the dock lies over the page, which never moves; since 2026-12-09 it pops out
+//      of the Iris circle and back into it, TradeHub/iris/dock-motion.js): only transform, clip-path and opacity
+//      move, open 260 ms, close 190 ms; open and close end in exactly the static layout (no pixel left over);
+//      pressing again mid-motion reverses from where it is; reduced motion is instant; the Halo glows as it arrives
+//   2. at 4x CPU throttle on the Journal and Charts: the motion never waits for the page, and the page never
+//      re-lays out (the chart keeps one width)
+//   3. tablet 820 (slide-over) and phone 390 (bottom sheet, swipe down closes it), each popping from the circle
 //   4. the Market tab's Macro card (curves, spreads, the next releases with a study)
 //   5. the ticker panel's context strip: next catalyst + impact, expected move, IV rank,
 //      put/call, short volume; every options figure says "15 min delayed"
@@ -63,7 +62,7 @@ const SAMPLER = `(() => {
   const cardAnims = () => js(`return JSON.stringify(document.getAnimations().filter(function(a){ var t=a.effect&&a.effect.target, pg=document.querySelector('#tradeboard-root .tb-scroll-visible'); return t&&pg&&pg.contains(t); }).map(function(a){ var k=a.effect.getKeyframes(); return { props: Object.keys(Object.assign.apply(null,[{}].concat(k))).filter(function(x){return ['offset','easing','composite','computedOffset'].indexOf(x)<0;}), ms: a.effect.getComputedTiming().duration }; }));`).then(JSON.parse);
   const press = () => js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true})); 1`);
 
-  console.log('\n1. Desktop: the panel slides in, the page narrows in step');
+  console.log('\n1. Desktop: the panel pops out of the circle, over a page that never moves');
   await size(1504, 900);
   // A CPI release in two days and NVDA's report next week, so the strip has a next catalyst.
   const dayAt = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
@@ -80,7 +79,7 @@ const SAMPLER = `(() => {
   await press(); await until(`!${isOpen}`, 3000); await sleep(150);
   const closed1 = await geo();
   ok('reduced motion: opening is instant (no animation on the dock or the page)', animsReduced.length === 0 && open0.transform === 'none', JSON.stringify(animsReduced));
-  ok('static layouts: docked page narrower by the panel, closed page back to full', open0.docked && open0.page[1] < closed0.page[1] - 300 && closed1.page[1] === closed0.page[1], JSON.stringify([closed0.page, open0.page, closed1.page]));
+  ok('static layouts: the page keeps its place and width, open or closed (the dock lies over it)', JSON.stringify(open0.page) === JSON.stringify(closed0.page) && JSON.stringify(closed1.page) === JSON.stringify(closed0.page), JSON.stringify([closed0.page, open0.page, closed1.page]));
   await reduced(false);
 
   // The real motion.
@@ -102,10 +101,11 @@ const SAMPLER = `(() => {
   await js(`window.__mo.on=false; 1`);
   const open1 = await geo(), panOpen = await js(`return JSON.stringify(window.__mo.pan);`).then(JSON.parse);
   const dockA = mid.filter((a) => a.on === 'dock'), cardA = midCards;
-  ok('the panel moves by a transform from off the screen to its place', dockA.length === 1 && dockA[0].props.join() === 'transform' && panOpen.length >= 3 && panOpen[0][0] > 100 && panOpen[panOpen.length - 1][0] === 0, JSON.stringify({ dockA, pan: panOpen.slice(0, 4).concat(panOpen.slice(-2)) }));
-  ok('the page\'s cards move in step, by transforms only (FLIP)', cardA.length >= 1 && cardA.every((a) => a.props.join() === 'transform'), JSON.stringify(cardA.slice(0, 3)));
-  ok('nothing on the dock animates opacity; it stays fully opaque all the way', mid.every((a) => !a.props.includes('opacity') || a.on === 'scrim') && panOpen.every((x) => x[2] === '1'), JSON.stringify(mid.map((a) => a.props)));
-  ok('open: 200 ms (never over ⅓ s)', dockA[0] && dockA[0].ms === 200);
+  const POP = ['clipPath', 'opacity', 'transform'];
+  ok('the panel pops from the circle to its place: transform, clip-path and opacity only', dockA.length === 1 && dockA[0].props.slice().sort().join() === POP.join() && panOpen.length >= 3 && panOpen[0][0] > 20 && panOpen[panOpen.length - 1][0] === 0, JSON.stringify({ dockA, pan: panOpen.slice(0, 4).concat(panOpen.slice(-2)) }));
+  ok('the page\'s cards never move (nothing on them animates a place or a size)', cardA.every((a) => !a.props.some((p) => /transform|translate|scale|left|top|width|height|margin/i.test(p))), JSON.stringify(cardA.slice(0, 3)));
+  ok('the panel is fully opaque from its first third on, and at rest', panOpen.slice(Math.ceil(panOpen.length / 2)).every((x) => x[2] === '1'), JSON.stringify(panOpen.map((x) => x[2])));
+  ok('open: 260 ms (never over ⅓ s)', dockA[0] && dockA[0].ms === 260, JSON.stringify(dockA));
   ok('open ends in exactly the static open layout (no pixel left over)', JSON.stringify([open1.dock, open1.page, open1.cards, open1.transform]) === JSON.stringify([open0.dock, open0.page, open0.cards, 'none']), JSON.stringify([open0, open1]));
   const glowEnd = await js(`return document.querySelector('[data-nq-dock]').classList.contains('nq-arrive');`);
   const clsSeq = await js(`window.__dockMO.disconnect(); return JSON.stringify(window.__dockCls);`).then(JSON.parse);
@@ -116,7 +116,7 @@ const SAMPLER = `(() => {
   await sleep(300);
   const closed2 = await geo();
   const dockC = closing.filter((a) => a.on === 'dock');
-  ok('close: slides back out, 160 ms (a little faster than open)', dockC.length === 1 && dockC[0].ms === 160 && dockC[0].props.join() === 'transform', JSON.stringify(dockC));
+  ok('close: back into the circle, 190 ms (a little faster than open)', dockC.length === 1 && dockC[0].ms === 190 && dockC[0].props.slice().sort().join() === POP.join(), JSON.stringify(dockC));
   ok('close ends in exactly the static closed layout', closed2.hidden && !closed2.docked && JSON.stringify([closed2.page, closed2.cards]) === JSON.stringify([closed0.page, closed0.cards]), JSON.stringify([closed0, closed2]));
 
   console.log('\nMid-motion: pressing again reverses from where it is');
@@ -174,7 +174,7 @@ const SAMPLER = `(() => {
   await until(`document.querySelector('#tradeboard-root .tv-lightweight-charts, #tradeboard-root [data-ch-main] canvas')`, 10000); await sleep(800);
   const tc = await trace('Charts');
   ok('Charts at 4x: the slide never waits for the charts\' re-layout (within 200 ms even here)', tc.runs.every((r) => r.start <= 200), JSON.stringify(tc.runs.map((r) => r.start)));
-  ok('the chart is re-laid out once each way: its width takes two values, never one in between', tc.runs.every((r) => r.widths.length <= 2), JSON.stringify(tc.runs.map((r) => r.widths)));
+  ok('the chart is never re-laid out: it keeps one width while the dock comes and goes', tc.runs.every((r) => r.widths.length <= 1), JSON.stringify(tc.runs.map((r) => r.widths)));
   await c.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   // Full speed: the slide is on its way in the very next frame (2 frames at most).
   const full = [];
@@ -202,7 +202,7 @@ const SAMPLER = `(() => {
     await sleep(400);
     const en = await geo();
     const dk = a.find((x) => x.on === 'dock'), sc = a.find((x) => x.on === 'scrim');
-    ok(`${w} px: the ${sz === 'phone' ? 'sheet springs up' : 'slide-over slides in'} (transform), the backdrop dims with it`, dk && dk.props.join() === 'transform' && sc && sc.props.join() === 'opacity' && en.scrim, JSON.stringify(a));
+    ok(`${w} px: the ${sz === 'phone' ? 'sheet' : 'slide-over'} pops from the circle (transform, clip-path, opacity), the backdrop dims with it`, dk && dk.props.slice().sort().join() === POP.join() && sc && sc.props.join() === 'opacity' && en.scrim, JSON.stringify(a));
     ok(`${w} px: it ends in the static layout`, JSON.stringify(en.dock) === JSON.stringify(st.dock) && en.transform === 'none', JSON.stringify([st.dock, en.dock, en.transform]));
     if (sz === 'phone') {
       // A downward swipe on the sheet's head follows the finger and closes it.
