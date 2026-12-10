@@ -100,16 +100,17 @@ const ok = (name, cond, extra) => {
     await countFrames(); await sleep(700);
     ok('on screen: the office animates (frames run)', (await js(`return window.__rafN;`)) > 5);
     await js(`document.querySelector('[data-ncx-wherecard]').scrollIntoView({block:'end'}); document.querySelectorAll('.tbq-pane,.tb-main,.tb-shell main').forEach(function(e){ e.scrollTop=e.scrollHeight; }); return 1;`);
-    await sleep(600); await countFrames(); await sleep(800);
-    const off = await js(`var r=document.querySelector('[data-ncx-office]').getBoundingClientRect(); return { n: window.__rafN, out: r.bottom < 0 || r.top > innerHeight };`);
-    ok('scrolled out of sight: the frames stop', !off.out || off.n <= 3, JSON.stringify(off));
+    await sleep(600);
+    const f0 = await js(`return globalThis._tbOps.cortexDesk.frames();`); await sleep(900);
+    const off = await js(`var r=document.querySelector('[data-ncx-office]').getBoundingClientRect(); return { n: globalThis._tbOps.cortexDesk.frames() - ${'${f0}'}, out: r.bottom < 0 || r.top > innerHeight };`);
+    ok('scrolled out of sight: the office draws no frames', off.out && off.n <= 1, JSON.stringify(off));
     await js(`document.querySelector('[data-ncx-office-card]').scrollIntoView(); return 1;`); await sleep(300);
     const gl0 = await js(`return JSON.stringify(window.__gl);`);
     for (let i = 0; i < 4; i++) { await sub('Board'); await sleep(300); await sub('Desk'); await until(`!!document.querySelector('[data-ncx-office] canvas')`, 15000); await sleep(400); }
     await sub('Board'); await sleep(500);
     ok('on another sub-tab: no office, no Iris hooks for it', await js(`return !document.querySelector('[data-ncx-office],[data-ncx-office-room]') && !(globalThis._tbOps && globalThis._tbOps.cortexDesk);`));
     const gl = await js(`return window.__gl;`);
-    ok('every WebGL context the office made was given back (lost) when it closed', gl.made >= 5 && gl.lost >= gl.made - 0, gl0 + ' -> ' + JSON.stringify(gl));
+    ok('every WebGL context the Desk made (its probe and its office) was given back when it closed', gl.made >= 10 && gl.lost === gl.made, gl0 + ' -> ' + JSON.stringify(gl));
     await countFrames(); await sleep(700);
     ok('no frames left running for the office', (await js(`return window.__rafN;`)) < 50);
 
