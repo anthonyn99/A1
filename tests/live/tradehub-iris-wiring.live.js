@@ -33,7 +33,13 @@ const ok = (name, cond, extra) => {
 
   console.log('\nPortfolio');
   await tab('portfolio'); await sleep(1200);
-  let r = await run('portfolio.details', {});
+  let r = await run('portfolio.view', { view: 'orders' });
+  ok('portfolio.view: Open Orders; Undo goes back to Positions', r.ok && await until(`window._tbOps.portfolio.get().view==='orders'`, 2000) && (await undo()).ok && await until(`window._tbOps.portfolio.get().view==='positions'`, 2000), JSON.stringify(r));
+  r = await run('portfolio.view', { view: 'history' });
+  ok('portfolio.view: History', r.ok && await until(`window._tbOps.portfolio.get().view==='history'`, 2000), JSON.stringify(r));
+  r = await run('portfolio.refresh', {});
+  ok('portfolio.refresh runs', r.ok, JSON.stringify(r));
+  r = await run('portfolio.details', {});
   ok('portfolio.details runs (Account details opens when Webull has figures)', r.ok, JSON.stringify(r));
   ok('...the hook reads it back open; Undo shuts it', await js(`return !!window._tbOps.portfolio.get().details;`) && (await undo()).ok && !(await js(`return !!window._tbOps.portfolio.get().details;`)));
   r = await run('portfolio.activityTab', { tab: 'dividends', range: '90D' });
@@ -66,8 +72,15 @@ const ok = (name, cond, extra) => {
   r = await run('journal.curve', { range: '3M', table: true });
   ok('journal.curve: 3M and the table open', r.ok && await until(`${Q('.tb-eq-rng.on')} && ${Q('.tb-eq-rng.on')}.textContent==='3M' && ${Q('.tb-eq-tog')}.getAttribute('aria-expanded')==='true'`, 2000), JSON.stringify(r));
   ok('...Undo: All and the table collapsed', (await undo()).ok && await until(`${Q('.tb-eq-rng.on')}.textContent==='All' && ${Q('.tb-eq-tog')}.getAttribute('aria-expanded')==='false'`, 2000));
+  r = await run('journal.section', { section: 'paper' });
+  ok('journal.section: Paper Trading, then Live Trades', r.ok && await until(`window._tbOps.journal && window._tbOps.journal.section()==='paper'`, 3000) && (await run('journal.section', { section: 'live' })).ok && await until(`window._tbOps.journal.section()==='live'`, 3000), JSON.stringify(r));
+  r = await run('journal.refresh', {});
+  ok('journal.refresh runs', r.ok, JSON.stringify(r));
   r = await run('journal.view', { view: 'edge' });
   ok('journal.view: Edge', r.ok && await until(`window._tbOps.journal.viewNow()==='edge'`, 2000), JSON.stringify(r));
+  r = await run('edge.by', { by: 'ticker' });
+  ok('edge.by: View by ticker', r.ok && await until(`window._tbOps.edge && window._tbOps.edge.get().by==='ticker'`, 3000), JSON.stringify(r));
+  await undo();
   r = await run('journal.curve', { range: '1M' });
   ok('...journal.curve from Edge goes back to Trades first', r.ok && await until(`window._tbOps.journal.viewNow()==='trades' && ${Q('.tb-eq-rng.on')} && ${Q('.tb-eq-rng.on')}.textContent==='1M'`, 4000), JSON.stringify(r));
 
@@ -79,6 +92,8 @@ const ok = (name, cond, extra) => {
   r = await run('catalysts.debriefPanel', {});
   ok('catalysts.debriefPanel opens Debrief', r.ok && await until(`window._tbOps.catalysts.debriefOpenNow()===true`, 2000), JSON.stringify(r));
   ok('...Undo closes it', (await undo()).ok && await until(`window._tbOps.catalysts.debriefOpenNow()===false`, 2000));
+  r = await run('catalysts.refresh', {});
+  ok('catalysts.refresh runs', r.ok, JSON.stringify(r));
   const per = await read('catalysts.period', { period: 'month' });
   ok('catalysts.period reads a month (items, or "none" said plainly)', Array.isArray(per.items) || per.none, JSON.stringify(per).slice(0, 300));
 
@@ -86,6 +101,10 @@ const ok = (name, cond, extra) => {
   await tab('news'); await sleep(1500);
   r = await run('news.panel', {});
   ok('news.panel opens the Filters panel; Undo shuts it', r.ok && await js(`return window._tbOps.news.panelOpen()===true;`) && (await undo()).ok && await js(`return window._tbOps.news.panelOpen()===false;`), JSON.stringify(r));
+  r = await run('news.summary', {});
+  ok('news.summary opens the Summary; Undo closes it', r.ok && (await undo()).ok, JSON.stringify(r));
+  r = await run('news.filter', { sentiment: 'bullish', impact: 'critical', hours: '24' });
+  ok('news.filter: bullish, critical, last 24 h (combined)', r.ok && await js(`const g=window._tbOps.news.get(); return g.sentiment==='bull' && g.impact==='critical' && g.hours===24;`), JSON.stringify(r));
   r = await run('news.filter', { held: true, sort: 'latest' });
   ok('news.filter: held only, latest first', r.ok && await js(`const g=window._tbOps.news.get(); return g.held===true && g.sort==='time';`), JSON.stringify(r));
   r = await run('news.clear', {});
