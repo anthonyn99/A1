@@ -98,6 +98,9 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx="read-brief"]').click(); 1`);
     ok('Brief sub-tab (D9): Read the brief opens it, with the brief and the Scorecard', await until(`!!document.querySelector('[data-ncx-subpage="brief"]') && !!${card('brief')} && !!${card('scorecard')} && /written after the close/i.test(${card('brief')}.innerText)`, 4000));
     ok('Scorecard: against the backtest only, no row comparing the Webull journal (Tony 2026-12-05)', await until(`!!document.querySelector('[data-ncx-vs]')`, 8000) && await js(`var t=${card('scorecard')}.innerText; return !/Webull journal/.test(t) && !/and you/i.test(t) && !document.querySelector('.ncx-you');`), await js(`return ${card('scorecard')}.innerText;`));
+    ok('NC10: the Scorecard is section cards, each with a heading and its row count (Against the backtest, then By setup, By ticker, By hour of entry)',
+      await until(`(function(){ var v=document.querySelector('[data-ncx-vs]'); return !!v && v.classList.contains('nc-scsec') && !!v.querySelector('.nc-scsec-h .nc-col-n') && document.querySelectorAll('.nc-scgrid > .nc-scsec').length === 3; })()`, 8000),
+      await js(`var v=document.querySelector('[data-ncx-vs]'); return v ? v.parentNode.innerText.slice(0, 300) : 'none';`));
     await shot('brief-1280');
     // Tony 2026-11-27: the gold PAPER badge only came after opening Trading (paper.css); the tab loads it itself now.
     ok('the PAPER badge wears its outline, from the tab\'s own stylesheet', await js(`var b=document.querySelector('[data-cortex-tab] .pt-badge'), cs=getComputedStyle(b); return !!document.getElementById('tbq-paper-css') && cs.borderTopStyle === 'solid' && cs.fontWeight >= 700;`),
