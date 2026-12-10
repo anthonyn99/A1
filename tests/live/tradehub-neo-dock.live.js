@@ -46,6 +46,8 @@ const ok = (name, cond, extra) => {
   ok('the launcher opens the dock', await openDock());
   await sleep(500);
   ok('...over the page: the page keeps its width and place, no backdrop on a desktop', (await pageRect()) === before && await js(`return document.querySelector('[data-nq-scrim]').hidden;`), before + ' vs ' + (await pageRect()));
+  ok('with no conversations the sidebar foot holds only Settings, no stray "null" (Batch 10 NC12 bug)', await js(`var f=${D}.querySelector('.nq-side-foot'); return !!f && !/null/.test(f.textContent) && !!f.querySelector('[data-nq-settings-btn]');`),
+    await js(`var f=${D}.querySelector('.nq-side-foot'); return f ? f.textContent : 'none';`));
   ok('the start screen has the two report shortcuts and questions to try', await js(`return !!${D}.querySelector('[data-nq-short-brief]') && !!${D}.querySelector('[data-nq-short-changed]') && ${D}.querySelectorAll('[data-nq-tip]').length >= 3;`));
   await sideOpen(false);
   await shot('neo-desktop-start');
