@@ -103,6 +103,7 @@ const TABS = ['portfolio', 'journal', 'playbook', 'prompt', 'catalysts', 'news',
   console.log('\nRefused where actions run');
   await tab('market'); await sleep(2000);
   r = await run('screen.press', { name: 'Remove Regime' });
+  if (!r.ok && !/deletes only/.test(r.shown || '')) console.log('    DEBUG', await js(`const S = await import(new URL('TradeHub/iris/screen.js', location.href).href); return JSON.stringify(S.controls(document).filter(c => /regime/i.test(c.label + ' ' + c.card)).map(c => [c.label, c.kind, c.card]));`), await js(`return JSON.stringify([...document.querySelectorAll('[aria-label="Remove Regime"], [title="Remove Regime"]')].map(e => [e.tagName, e.getAttribute('aria-label'), e.getBoundingClientRect().width, getComputedStyle(e).visibility, getComputedStyle(e).display]));`));
   ok('a delete-labelled control ("Remove Regime") is refused, pointing to Iris\'s delete actions', !r.ok && /deletes only through its own delete actions/.test(r.shown) && await js(`return !!document.querySelector('[data-card="regime"], [aria-label="Regime"]');`), JSON.stringify(r));
   await tab('trading'); await sleep(2500);
   r = await run('screen.press', { name: 'Order' });
