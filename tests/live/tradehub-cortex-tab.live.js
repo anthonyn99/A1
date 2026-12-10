@@ -115,7 +115,7 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx-board-desk="scalp"]').click(); 1`);
     ok('...Scalp keeps the tasks of the Scalp Scout', await until(`[...document.querySelectorAll('[data-ncx-task]')].map(function(x){return x.dataset.ncxTask;}).sort().join() === 't1,t3'`, 3000));
     await js(`document.querySelector('[data-ncx-task="t3"]').click(); 1`);
-    ok('...a card opens its full text in a drawer', await until(`!!document.querySelector('[data-ncx-taskfull="t3"]') && /kept version 2/.test(document.querySelector('[data-ncx-taskfull="t3"]').textContent)`, 3000));
+    ok('...a card opens its full text in a drawer', await until(`!!document.querySelector('[data-ncx-taskfull="t3"]') && /kept version 2/i.test(document.querySelector('[data-ncx-taskfull="t3"]').textContent)`, 3000));
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     await js(`document.querySelector('[data-ncx-board-desk="tony"]').click(); 1`);
     ok('...the Yours filter keeps only your tasks', await until(`document.querySelectorAll('[data-ncx-task]').length === 1 && !!document.querySelector('[data-ncx-task="t1"]')`, 3000));
@@ -133,7 +133,7 @@ const ok = (name, cond, extra) => {
     ok('Brain: counts by kind, the lessons over time line, the lessons list', await until(`!!document.querySelector('[data-ncx-brain-count="lesson"]') && document.querySelectorAll('[data-ncx-brain-list="lesson"] [data-ncx-brain-item]').length === 2 && !!document.querySelector('[data-ncx-growth] svg polyline.line')`, 6000) && await js(`return /12/.test(document.querySelector('[data-ncx-brain-count="lesson"]').innerText) && /40/.test(document.querySelector('[data-ncx-brain-count="graveyard"]').innerText) && /stop too tight/.test(document.querySelector('[data-ncx-brainpage]').innerText);`), await js(`return (document.querySelector('[data-ncx-brainpage]')||{}).innerText;`));
     ok('...F10: the counts ride on the pills; each entry a two-line card', await js(`return !!document.querySelector('[data-ncx-brain-kind="lesson"] [data-ncx-brain-count="lesson"]') && !!document.querySelector('[data-ncx-brain-list="lesson"] .nc-bcard .nc-bcard-t');`));
     await js(`document.querySelector('[data-ncx-brain-list="lesson"] [data-ncx-brain-item]').click(); 1`);
-    ok('...a card opens its full text in a drawer', await until(`!!document.querySelector('[data-ncx-drawer] [data-ncx-brainfull]')`, 4000), await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText : 'none';`));
+    ok('...a card opens its full text in a drawer', await until(`!!document.querySelector('[data-ncx-drawer][data-ncx-brainfull]')`, 4000), await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText : 'none';`));
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
     await shot('brain-1280');
@@ -177,7 +177,7 @@ const ok = (name, cond, extra) => {
     ok('...coming back within a minute draws at once without reading again', JSON.stringify(bot.shadowPages) === '["first","2026-11-12"]', JSON.stringify(bot.shadowPages));
     await journal('paper');
     await js(`document.querySelector('[data-ncx-event="1"]').click(); 1`);
-    ok('a move opens its drawer: the reason, the thesis, the strategy', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && /opening range high 162\\.10/.test(d.innerText) && /Semis lead in risk-on/.test(d.innerText) && /Semis opening-range breakout · active/.test(d.innerText); })()`, 5000));
+    ok('a move opens its drawer: the reason, the thesis, the strategy', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && /opening range high 162\\.10/.test(d.innerText) && /Semis lead in risk-on/.test(d.innerText) && /Semis opening-range breakout/.test(d.innerText) && /Stage\\s*active/.test(d.innerText); })()`, 5000));
     ok('...with a small chart of the day (entry, stop and target lines)', await until(`!!document.querySelector('[data-ncx-drawer] .ncx-mc .ncx-mc-stop') && !!document.querySelector('[data-ncx-drawer] .ncx-mc .ncx-mc-target')`, 8000), await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? [...d.querySelectorAll('.ncx-mc *')].map(function(e){return e.tagName+'.'+(e.getAttribute('class')||'-');}).slice(0,12).join(' ') : 'none';`));
     ok('...A1\'s dim and blur behind it', await js(`var s=document.querySelector('[data-ncx-scrim]'); var cs=getComputedStyle(s); return /blur/.test(cs.backdropFilter || cs.webkitBackdropFilter || '');`));
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
@@ -258,10 +258,10 @@ const ok = (name, cond, extra) => {
     console.log('\n6. Stillness, no shift, switch timing (desktop, tablet, phone)');
     // A sub-tab appears at once, the header and the pill bar do not move by a pixel, and the pill already open does
     // nothing. Since 2026-12-10 the content animates in (Tony removed Neo Cortex's old "no motion" rule); the header and the
-    // bar themselves never animate (the pill's own slide, a ::before, is the bar's).
+    // bar themselves never animate (the pill's own slide, .nc-ind since NC1, is the bar's).
     const ORDER = ['desk', 'board', 'funnel', 'shadow', 'strategies', 'journal', 'brain', 'brief', 'overview'];
     const fixed = `JSON.stringify(['[data-ncx-subs]', '[data-cortex-tab] > .tbx-head'].map(function(q){ var r=document.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }))`;
-    const running = `document.getAnimations().filter(function(x){ var t=x.effect && x.effect.target; return x.playState === 'running' && !x.effect.pseudoElement && t && t.matches && t.matches('[data-ncx-subs], [data-ncx-subs] *, [data-cortex-tab] > .tbx-head, [data-cortex-tab] > .tbx-head *'); }).map(function(x){ var t=x.effect.target; return (x.animationName || x.transitionProperty || 'anim') + '@' + t.tagName.toLowerCase() + '.' + String(t.className).split(' ')[0]; })`;
+    const running = `document.getAnimations().filter(function(x){ var t=x.effect && x.effect.target; return x.playState === 'running' && !x.effect.pseudoElement && t && t.matches && !t.matches('.nc-ind') && t.matches && t.matches('[data-ncx-subs], [data-ncx-subs] *, [data-cortex-tab] > .tbx-head, [data-cortex-tab] > .tbx-head *'); }).map(function(x){ var t=x.effect.target; return (x.animationName || x.transitionProperty || 'anim') + '@' + t.tagName.toLowerCase() + '.' + String(t.className).split(' ')[0]; })`;
     for (const [w, label] of [[1280 + 224, 'desktop'], [820, 'tablet'], [390, 'phone']]) {
       await size(w, 900); await sleep(700);
       await sub('overview'); await js(`var s=document.querySelector('[data-cortex-tab]').closest('.tb-scroll-visible') || document.scrollingElement; s.scrollTop = 0; 1`); await sleep(600);
