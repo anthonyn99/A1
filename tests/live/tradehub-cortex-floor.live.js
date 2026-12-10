@@ -45,7 +45,7 @@ const ok = (name, cond, extra) => {
     console.log('\n2. Picking a desk');
     await js(`document.querySelector('[data-ncx-floor-node^="desk-"]').click(); return 1;`);
     ok('a click on a plate opens that desk\'s details', await until(`document.querySelector('[data-ncx-floor-detail^="desk-"]')`, 3000));
-    ok('the plate is marked as chosen', await js(`return document.querySelector('[data-ncx-floor-node^="desk-"]').classList.contains('is-on');`));
+    ok('the plate is marked as chosen', await until(`document.querySelector('[data-ncx-floor-node^="desk-"]').classList.contains('is-on')`, 2000));
     await js(`var x=[...document.querySelectorAll('button')].find(function(b){return /close/i.test(b.getAttribute('aria-label')||'') && b.offsetParent;}); if(x) x.click(); else document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`);
     await sleep(400);
 
