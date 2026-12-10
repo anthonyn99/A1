@@ -1,7 +1,7 @@
 // TradeHub Batch 6 M7 (A1-Priv docs/TradeHub/mobile-overhaul.md): Portfolio, Journal, Catalysts and the Playbook host.
 //   phone (390):    Catalysts' icon-only refresh stays a square (it was stretched as wide as a worded button); the
-//                   Journal's trade dialog fills the screen; on the Playbook the Iris launchers are on top of the
-//                   Notebook (its list sheet hid them) and clear of its round + button
+//                   Journal's trade dialog fills the screen; the Playbook shows no Iris launcher (Tony 2026-12-08), so
+//                   Notebook's round + button is clear
 //   tablet (820):   Journal and Portfolio line up with every other tab; the Playbook's launchers on top
 //   desktop (1280): Journal and Portfolio as before (their 28 px inset kept)
 // Run: node tests/live/tradehub-m7.live.js   (own CDP_PORT)
