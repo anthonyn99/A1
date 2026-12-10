@@ -126,7 +126,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   };
   let hits = await search('discipline');
   ok('a Playbook page is found (read through Notebook\'s API)', hits.some(([k, t]) => k === 'playbook' && /discipline/i.test(t)), JSON.stringify(hits));
-  ok('...the lists give way to the results', await js(`return document.querySelector('.me-cols').hidden && !document.querySelector('[data-me-results]').hidden;`));
+  ok('...the lists give way to the results', await js(`return document.querySelector('[data-me-col="mem"]').hidden && !document.querySelector('[data-me-results]').hidden;`));
   hits = await search('swing entries');
   ok('an active memory card is found (a set-aside one is not)', hits.some(([k, t]) => k === 'card' && /Swing entries only after 10 AM/.test(t)) && !(await search('fade every gap')).some(([k]) => k === 'card'), JSON.stringify(hits));
   hits = await search('SPY');
@@ -137,7 +137,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   ok('no main-thread task over 50 ms while searching', long.every((x) => x[1] <= 50), JSON.stringify(long));
   await search('swing entries');
   await js(`document.querySelector('[data-me-hit="card:mpinned001"] .me-open').click(); 1`);
-  ok('a memory hit clears the search and finds its row', await until(`!document.querySelector('.me-cols').hidden && document.querySelector('[data-me-q]').value === '' && document.querySelector('[data-me-card="mpinned001"].is-found')`, 3000));
+  ok('a memory hit clears the search and finds its row', await until(`!document.querySelector('[data-me-col="mem"]').hidden && document.querySelector('[data-me-q]').value === '' && document.querySelector('[data-me-card="mpinned001"].is-found')`, 3000));
 
   console.log('\nLayouts');
   for (const [w, hgt] of [[1280, 900], [820, 1100], [390, 844]]) {
