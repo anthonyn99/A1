@@ -237,15 +237,16 @@ const SAMPLER = `(() => {
   await js(`var b=document.querySelector('[data-tkp-close]'); if(b) b.click(); 1`);
 
   console.log('\n6. Charts ▸ Options');
+  // textContent, not innerText: a card off the screen skips its painting (content-visibility, L15), so its innerText is empty.
   await tab('charts');
   await until(`document.querySelector('#tradeboard-root [data-ch-tg="options"]')`, 8000);
   const before = (api.state.optionsAsked || 0);
   await js(`document.querySelector('#tradeboard-root [data-ch-tg="options"]').click(); 1`);
-  ok('the Options toggle draws the options levels, marked delayed', await until(`/\\(delayed\\)/.test(document.querySelector('#tradeboard-root [data-lay="charts"], #tradeboard-root .ch').innerText)`, 8000),
+  ok('the Options toggle draws the options levels, marked delayed', await until(`/\\(delayed\\)/.test(document.querySelector('#tradeboard-root [data-lay="charts"], #tradeboard-root .ch').textContent)`, 8000),
     await js(`return [...document.querySelectorAll('#tradeboard-root .ch-tag, #tradeboard-root [data-ch-tag]')].map(function(x){return x.textContent;}).join(' | ').slice(0,300);`));
   ok('one /options request for the symbol', (api.state.optionsAsked || 0) - before <= 1);
   await js(`document.querySelector('#tradeboard-root [data-ch-tg="options"]').click(); 1`);
-  ok('off again: the options levels go', await until(`!/\\(delayed\\)/.test(document.querySelector('#tradeboard-root [data-lay="charts"], #tradeboard-root .ch').innerText)`, 4000));
+  ok('off again: the options levels go', await until(`!/\\(delayed\\)/.test(document.querySelector('#tradeboard-root [data-lay="charts"], #tradeboard-root .ch').textContent)`, 4000));
 
   ok('no uncaught error', errs.length === 0, errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
