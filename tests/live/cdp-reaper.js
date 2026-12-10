@@ -15,15 +15,13 @@ const { execSync, spawn } = require('child_process');
  *  just its pages (own = false: a browser shared with other runs). CDP_KEEP=1 skips it. */
 function watch(port, own = true) {
   if (process.env.CDP_KEEP) return;
-  // Windows: a detached node gets a console of its own, and with Windows Terminal as the default terminal that is a
-  // visible empty window per run (windowsHide does not reach it; 2026-12-09 dozens piled up). conhost --headless gives
-  // it a console no one sees (memory no-console-flash).
+  // A plain detached node: on Windows that is DETACHED_PROCESS, no console at all, so no window. What showed
+  // windows (2026-12-09) was the console tools it runs (powershell, taskkill) each getting a NEW console; every
+  // execSync below passes windowsHide (CREATE_NO_WINDOW) for that. Never wrap this in `conhost --headless`: from
+  // a detached parent conhost exits at once without starting node, so from 2026-12-09 to 12-10 no watchdog ran and
+  // killed runs left their TradeHub pages polling the real newshub-api (account 1's KV alert). tests/cdp-reaper.test.js.
   const args = [__filename, String(process.pid), String(port), own ? '1' : '0'];
-  const conhost = process.platform === 'win32' && require('path').join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'conhost.exe');
-  try {
-    if (conhost && require('fs').existsSync(conhost)) spawn(conhost, ['--headless', process.execPath, ...args], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-    else spawn(process.execPath, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-  } catch (e) {}
+  try { spawn(process.execPath, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch (e) {}
 }
 module.exports = { watch };
 const [parent, port, own] = require.main === module ? process.argv.slice(2).map(Number) : [];
@@ -36,7 +34,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { 
 function browserPids() {
   const ps = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'remote-debugging-port=${port}( |$)' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.ProcessId }`;
   try {
-    const out = execSync(`powershell -NoProfile -Command "${ps}"`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000 });
+    const out = execSync(`powershell -NoProfile -Command "${ps}"`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000, windowsHide: true });
     return out.split(/\s+/).map(Number).filter((n) => n > 0);
   } catch (e) { return []; }
 }
@@ -44,7 +42,7 @@ function browserPids() {
 async function reap() {
   if (own) {
     for (const pid of browserPids()) {
-      try { execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore', timeout: 10000 }); } catch (e) {}
+      try { execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore', timeout: 10000, windowsHide: true }); } catch (e) {}
     }
   } else {
     let list = [];
