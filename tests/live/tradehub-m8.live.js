@@ -31,7 +31,8 @@ const ok = (name, cond, extra) => {
   const RECT = (sel) => `var b=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return JSON.stringify({ l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height), iw: innerWidth, ih: innerHeight });`;
   const headButtons = () => js(`${VIS} var a=[...document.querySelectorAll('.tbx-head .tbx-actions')].find(vis); if(!a) return '[]'; return JSON.stringify([...a.children].filter(function(e){ return e.tagName === 'BUTTON' && vis(e); }).map(function(e){ return Math.round(e.getBoundingClientRect().height); }));`).then(JSON.parse);
   const sideways = () => js(`return document.scrollingElement.scrollWidth - innerWidth;`);
-  const settings = async () => { await tab('neo'); await until(`!!document.querySelector('.stp-btn')`, 15000); await sleep(400);
+  const settings = async () => { await tab('cortex');   // a tab with a Settings button (the Iris tab is gone since 2026-12-08)
+    await until(`!!document.querySelector('.stp-btn')`, 15000); await sleep(400);
     await js(`${VIS} [...document.querySelectorAll('.stp-btn')].find(vis).click(); return 1;`); await until(`!!document.querySelector('.stp-box')`, 6000); await sleep(400);
     const r = JSON.parse(await js(RECT('.stp-box')));
     r.dim = await js(`var s=getComputedStyle(document.querySelector('.stp-scrim')); return s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.backdropFilter !== 'none';`);
