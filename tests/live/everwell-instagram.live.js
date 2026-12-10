@@ -130,7 +130,10 @@ const b64 = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64').rep
   const fresh = async (opts) => {
     opts = opts || {};
     await c.send('Page.navigate', { url: BASE + 'LifeHub/lifehub.js' }); await sleep(300);
-    await js(`localStorage.clear(); sessionStorage.clear(); sessionStorage.setItem('__fakefs_docs', ${JSON.stringify(JSON.stringify(opts.seed || SEED()))}); return 1;`);
+    // A device that already proved Tony's profile password (Guardian pass, 2026-12-07; as everwell.live.js): without it
+    // Guardian's "Sign in this device" card covers the page, takes every real mouse event, and the worker is never asked.
+    await js(`localStorage.clear(); sessionStorage.clear(); sessionStorage.setItem('__fakefs_docs', ${JSON.stringify(JSON.stringify(opts.seed || SEED()))});
+      localStorage.setItem('gd.pass', 'x.' + btoa(JSON.stringify({ o: 'tony' })).split('=').join('').split('+').join('-').split('/').join('_') + '.test'); return 1;`);
     await c.send('Page.navigate', { url: PAGE + (opts.hash || '') }); await sleep(2800);
     await js(`document.getElementById('ew-intro-overlay').click(); return 1;`); await sleep(1300);
   };
@@ -245,7 +248,6 @@ const b64 = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64').rep
   const a = await pt('.igc-cell[data-id="col1~VIDaaaa1"]'), b = await pt('.igc-cell[data-id="col1~PICaaaa3"]');
   const mouse = (type, x, y) => c.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   await mouse('mousePressed', a.x, a.y); await sleep(350);
-  if (process.env.EW_DBG) console.log('DBG', JSON.stringify(a), JSON.stringify(b), await js(`const e=document.elementFromPoint(${a.x},${a.y}); return e ? e.tagName + '#' + e.id + ' ' + e.outerHTML.slice(0,200) + ' PARENT ' + (e.parentElement && e.parentElement.outerHTML.slice(0,200)) : 'none';`));
   for (let i = 1; i <= 16; i++) { await mouse('mouseMoved', a.x + (b.x - a.x + 30) * i / 16, a.y + (b.y - a.y) * i / 16); await sleep(16); }
   await sleep(200); await mouse('mouseReleased', b.x + 30, b.y); await sleep(1800);
   let mm = await media();
@@ -397,7 +399,6 @@ const b64 = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64').rep
   ok("Refresh before connecting opens the Connect dialog: the sessionid box, the bookmark folded away as the fallback", await js(`const d = document.getElementById('igd'); return !!d && !!d.querySelector('#igd-sid') && d.querySelector('#igd-sid').type === 'password' &&
     !d.querySelector('details.igd-alt').open && d.querySelector('[data-igd="go"]').textContent === 'Connect and sync' && !!d.querySelector('[data-igd="open"]');`));
   await js(`document.getElementById('igd-sid').value = 'not a session'; document.querySelector('#igd [data-igd="go"]').click(); return 1;`);
-  if (process.env.EW_DBG) console.log('DBG2', await js(`const d=document.getElementById('igd'); return d ? d.innerHTML.replace(/<[^>]+>/g,' ').replace(/\\s+/g,' ').slice(0,600) + ' live=' + !!d.querySelector('.igd-live') : 'no dialog';`), typeof window);
   for (let i = 0; i < 30 && !/not a sessionid/.test(await js(`return document.getElementById('igd-err').textContent;`)); i++) await sleep(100);   // the call goes through Guardian's pass first
   ok('a wrong value says what a sessionid looks like, and nothing is stored', /not a sessionid/.test(await js(`return document.getElementById('igd-err').textContent;`)) && !(await settingsDoc()).igLive,
     await js(`return document.getElementById('igd-err').textContent;`) + ' | ' + JSON.stringify((await settingsDoc()).igLive) + ' | ' + JSON.stringify(LIVE.calls));
