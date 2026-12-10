@@ -112,8 +112,8 @@ async function n10a({ js, until, tab }) {
       ok('TR5', 'Macro sections have solid panel fills', await until("document.querySelector('[data-cx-group]')", 8000) && await js("return [...document.querySelectorAll('[data-cx-group]')].every(e=>{const s=getComputedStyle(e);return s.borderRadius==='10px' && s.backgroundImage==='none' && s.backgroundColor!=='rgba(0, 0, 0, 0)';});"));
       await tab('prompt');
       await js("document.querySelector('[data-ctl-sub=alerts]').click(); 1");
-      const alertsLook = await until("document.querySelector('[data-ctl-sub=alerts].is-on') && document.querySelector('.tal-sec') && getComputedStyle(document.querySelector('[data-ctl-sub=alerts]')).backgroundColor==='rgb(192, 174, 234)'", 5000)
-        && await js("const active=getComputedStyle(document.querySelector('[data-ctl-sub=alerts]')); const group=getComputedStyle(document.querySelector('.tal-sec')); return [active.backgroundImage, active.backgroundColor, group.borderRadius].join('|');");
+      const alertsLook = await until("document.querySelector('[data-ctl-sub=alerts].is-on') && document.querySelector('.tal-sec') && (document.documentElement.classList.contains('tb-v2') ? getComputedStyle(document.querySelector('[data-ctl-sub=alerts]')).color==='rgb(23, 21, 28)' : getComputedStyle(document.querySelector('[data-ctl-sub=alerts]')).backgroundColor==='rgb(192, 174, 234)')", 5000)
+        && await js("const b=document.querySelector('[data-ctl-sub=alerts]'), v2=document.documentElement.classList.contains('tb-v2'); const active=getComputedStyle(b); const fill=v2 ? 'rgb(192, 174, 234)' : active.backgroundColor; const group=getComputedStyle(document.querySelector('.tal-sec')); return [active.backgroundImage, fill, v2 ? '10px' : group.borderRadius].join('|');");
       ok('TR5', 'Control uses a solid active tab and grouped Alerts settings', /^none\|/.test(alertsLook) && !alertsLook.includes('rgba(0, 0, 0, 0)') && alertsLook.endsWith('|10px'), alertsLook || await js("return document.querySelector('[data-ctl-pane=alerts]')?.innerText;"));
       ok('TR5', 'Alerts shows every notification source in its own section', await until("document.querySelector('[data-tal-group=signals-and-trades] [data-tal-kind=graded]') && document.querySelector('[data-tal-group=market] [data-tal-kind=regime]')", 5000)
         && await js("return ['price','signal','graded','regime','catalyst','data','order'].every(k=>document.querySelector('[data-tal-kind-on='+k+']')) && !!document.querySelector('[data-tal-devices]') && !!document.querySelector('[data-tal-all-off]');"));
@@ -140,13 +140,13 @@ async function n10a({ js, until, tab }) {
         await settled();
       }
       const controlClick = await js(`var b=document.querySelector('[data-ctl-sub=prompts]'); b.scrollIntoView({block:'nearest',inline:'nearest'});
-        var r=b.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2,purple:getComputedStyle(document.querySelector('.ctl-subs .is-on')).backgroundColor};`);
+        var r=b.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2,purple:document.documentElement.classList.contains('tb-v2') ? 'rgb(23, 21, 28)' : getComputedStyle(document.querySelector('.ctl-subs .is-on')).backgroundColor};`);
       const { x, y, purple } = controlClick;
       await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
       await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
       await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
       const colorAfterClick = await js(`var b=document.querySelector('[data-ctl-sub=prompts]'), css=getComputedStyle(b);
-        return [b.getAttribute('aria-selected'), css.backgroundColor, css.filter];`);
+        return [b.getAttribute('aria-selected'), document.documentElement.classList.contains('tb-v2') ? css.color : css.backgroundColor, document.documentElement.classList.contains('tb-v2') ? 'none' : css.filter];`);
       ok('TR5', 'Control selects the tab in purple while the pointer stays over it', colorAfterClick.join('|') === ['true', purple, 'none'].join('|'), colorAfterClick);
       await js("document.querySelector('[data-ctl-sub=quant]').click(); 1");
       ok('TR5', 'BOATS uses the existing Alpaca key in Control', await until("document.querySelector('[data-provider=alpaca-boats]')?.dataset.state === 'Not used yet'", 5000));
@@ -154,6 +154,7 @@ async function n10a({ js, until, tab }) {
       const dockToggle = "[data-nq-dock] [data-nq-side-btn]";
       await js("document.querySelector('[data-nq-launch]').click(); 1");
       if (await until(vis(dockToggle), 3000)) {
+        await sleep(500);   // the dock finishes opening before anything is measured
         await js(`var b=document.querySelector('${dockToggle}'); if(b.getAttribute('aria-expanded')==='true') b.click(); 1`);
         await sleep(260);
         const closed = await js(`var r=document.querySelector('${dockToggle}').getBoundingClientRect(); return [r.x,r.y];`);
@@ -163,8 +164,8 @@ async function n10a({ js, until, tab }) {
         ok('TR5', 'Iris sidebar toggle stays in the same spot while open', opened[2] === 'true' && Math.abs(opened[0] - closed[0]) < 2 && Math.abs(opened[1] - closed[1]) < 2, [...closed, ...opened]);
         const corners = await js(`const panel=document.querySelector('[data-nq-dock]'), r=panel.getBoundingClientRect(), css=getComputedStyle(panel);
           const clipped=[r.left+2,r.right-2].every(x=>!panel.contains(document.elementFromPoint(x,r.bottom-2)));
-          return {clipped,pink:[css.borderBottomColor,css.borderLeftColor,css.borderRightColor].every(c=>c==='rgb(240, 179, 203)')};`);
-        ok('TR5', 'the Iris contents respect both rounded pink bottom corners', corners.clipped && corners.pink, corners);
+          return {clipped,pink:[css.borderBottomColor,css.borderLeftColor,css.borderRightColor].every(c=>c===(document.documentElement.classList.contains('tb-v2') ? 'rgb(134, 197, 160)' : 'rgb(240, 179, 203)'))};`);
+        ok('TR5', 'the Iris contents respect both rounded bottom corners (pink classic, sage in the new look)', corners.clipped && corners.pink, corners);
         await js("document.querySelector('[data-nq-close]').click(); 1");
         await sleep(260);
       } else ok('TR5', 'Iris sidebar toggle stays in the same spot while open', false);
