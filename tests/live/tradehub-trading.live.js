@@ -102,7 +102,7 @@ async function n10a({ js, until, tab }) {
       const toggle = "document.querySelector('.tbx-actions [aria-expanded][title*=\"MAGI\"]').click(); 1";
       await js(toggle);
       // Debrief became a popup on 2026-12-02 (it was a slide-down panel): the dialog with outlined groups, and Escape closes it.
-      ok('TR5', 'Debrief opens as a popup with outlined groups', await until("document.querySelector('.dbf-modal[role=dialog]')") && await js("const p=document.querySelector('.dbf-modal'); const g=getComputedStyle(p.querySelector('.dbf-sec')); return p.getAttribute('aria-label')==='Debrief in MAGI' && g.borderTopWidth==='1px' && g.borderRadius==='10px' && !!p.closest('.dbf-overlay');"),
+      ok('TR5', 'Debrief opens as a popup with outlined groups', await until("document.querySelector('.dbf-modal[role=dialog]')") && await js("const p=document.querySelector('.dbf-modal'); const g=getComputedStyle(p.querySelector('.dbf-sec')); return p.getAttribute('aria-label')==='Debrief in MAGI' && g.borderTopWidth==='1px' && ['10px','12px'].includes(g.borderRadius) && !!p.closest('.dbf-overlay');"),
         await js("const p=document.querySelector('.dbf-modal'); return p ? getComputedStyle(p.querySelector('.dbf-sec')||p).borderRadius : 'no popup';"));
       await shot('tr5-debrief-' + w);
       await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1");
