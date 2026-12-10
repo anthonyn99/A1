@@ -188,5 +188,34 @@ sb.localStorage.removeItem('sos_d2l_token');
 r=await I.autoSync({force:true});
 chk('no session on this device: silent skip',r.skipped==='no session');
 
+// 16. The course pages check (bridge) merged into the feed.
+const now=Date.now();
+const feedV={ok:true,located:true,fetchedAt:now-3600e3,courses:[{key:'ou1',label:'Data Structures'}],items:[
+ v2('f1',{tool:'quiz',type:'quiz',title:'Quiz 2',objectId:'qi5',isUtc:true,dtRaw:'20261006T035900Z',date:'2026-10-06',time:'03:59'}),
+ v2('f2',{title:'Lab 4 Submission',isUtc:true,dtRaw:'20261017T035900Z',date:'2026-10-17',time:'03:59'}),
+ v2('f3',{title:'Only In Calendar',isUtc:true,dtRaw:'20261020T035900Z',date:'2026-10-20',time:'03:59'})]};
+const mv=I.defaultMap(); mv.courses.ou1={classId:'c1',label:'Data Structures',enabled:true};
+mv.verify={at:now,checkedAt:now,ous:['1'],errors:{},items:[
+ {ou:'1',tool:'quiz',id:'qi5',title:'Quiz 2',due:'2026-10-08T03:59:00.000Z'},           // moved: page is newer
+ {ou:'1',tool:'assignment',id:'db9',title:'Lab 4 Submission',due:'2026-10-17T03:59:00.000Z'}, // same, matched by title
+ {ou:'1',tool:'assignment',id:'db10',title:'Hidden Essay',due:iso(10)+'T15:00:00.000Z'}]}; // not on the calendar
+let vr=I.withVerify(feedV,mv);
+const vi=k=>vr.payload.items.find(i=>i.key===k);
+chk('a newer page date corrects the feed',vi('f1').date==='2026-10-08'&&vi('f1').verified==='fixed',JSON.stringify(vi('f1')));
+chk('same item matched by title, untouched',vi('f2').date==='2026-10-17'&&!vi('f2').verified);
+chk('an item hidden from the calendar is added',vr.payload.items.some(i=>i.title==='Hidden Essay'&&i.courseKey==='ou1'));
+chk('stats count it all',vr.stats.fixed===1&&vr.stats.added===1&&vr.stats.matched===2&&vr.stats.onlyFeed===1,JSON.stringify(vr.stats));
+mv.verify.at=now-7200e3;     // the page read is OLDER than the feed: the feed wins
+vr=I.withVerify(feedV,mv);
+chk('an older page read never overrides a newer feed',vi('f1').date==='2026-10-06');
+mv.verify.at=now-30*864e5;   // three weeks old: adds nothing
+vr=I.withVerify(feedV,mv);
+chk('a stale check adds nothing',!vr.payload.items.some(i=>i.title==='Hidden Essay'));
+mv.verify.at=now;
+classes=[{id:'c1',name:'Data Structures',code:''}]; events=[]; tasks=[];
+rep=I.reconcile(feedV,mv);
+chk('the hidden item becomes a task in its class',rep.tasks.some(t=>t.name==='Hidden Essay'&&t.classId==='c1'));
+chk('reconcile reports the check',rep.verify&&rep.verify.added===1);
+
 console.log('\n'+pass+' passed, '+fail+' failed');
 process.exit(fail?1:0);

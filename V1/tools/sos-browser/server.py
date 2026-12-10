@@ -852,6 +852,52 @@ def _ensure_reels_watcher():
 
 
 # ── HTTP ──────────────────────────────────────────────────────────────────────
+# ── Brightspace deadlines (d2l.py) ───────────────────────────────────────────
+# StudyOS asks for each course's own deadlines to check its calendar import
+# against. One result is kept for D2L_CACHE_S per (host, courses), so several
+# tabs and reloads cost one Chrome run, not one each.
+D2L_ORIGINS = {
+    "https://tradeboard.vedapatel05.workers.dev",   # StudyOS (V1/workers/site)
+    "https://anthonyn99.github.io",
+}
+D2L_CACHE_S = 6 * 3600
+_d2l_cache: dict = {}
+_d2l_lock = threading.Lock()
+
+
+def d2l_origin_allowed(origin: str | None) -> bool:
+    o = (origin or "").strip().rstrip("/").lower()
+    if o in D2L_ORIGINS:
+        return True
+    pu = urlparse(o)
+    return pu.scheme in ("http", "https") and pu.hostname in ("localhost", "127.0.0.1") and not pu.path
+
+
+def _d2l_run(action: str, body: dict) -> dict:
+    import d2l                       # playwright import stays off the startup path
+    try:
+        if action == "login":
+            with _d2l_lock:
+                _d2l_cache.clear()
+                return asyncio.run(d2l.login(body.get("host", "")))
+        host = d2l.check_host(body.get("host", ""))
+        ous = d2l.check_ous(body.get("ous"))
+        key = host + "|" + ",".join(sorted(ous))
+        with _d2l_lock:
+            hit = _d2l_cache.get(key)
+            if hit and not body.get("force") and time.time() - hit[0] < D2L_CACHE_S:
+                return {**hit[1], "cached": True}
+            out = asyncio.run(d2l.verify(host, ous))
+            if out.get("ok"):
+                _d2l_cache.clear()           # one entry: the cache never grows
+                _d2l_cache[key] = (time.time(), out)
+            return out
+    except driver.DriverError as e:
+        return {"ok": False, "kind": e.kind, "error": e.message}
+    except Exception as e:                   # noqa: BLE001
+        return {"ok": False, "kind": "unexpected", "error": str(e)[:300]}
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -982,6 +1028,14 @@ class Handler(BaseHTTPRequestHandler):
 
         if p == "/api/ai/jobs":
             return self._create(body)
+
+        if p in ("/api/d2l/verify", "/api/d2l/login"):
+            # Reads the student's course deadlines, so only StudyOS may ask.
+            if not d2l_origin_allowed(self.headers.get("Origin")):
+                return self._send({"ok": False, "error": "origin not allowed"}, 403)
+            if not isinstance(body, dict):
+                return self._send({"ok": False, "error": "bad body"}, 400)
+            return self._send(_d2l_run(p.rsplit("/", 1)[1], body))
 
         if p == "/api/launch":
             # Opens programs on this PC, so unlike the job routes it answers

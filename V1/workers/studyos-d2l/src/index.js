@@ -13,11 +13,10 @@
  *   3. Normalization.  Parses ICS into JSON so the client stays thin and the
  *      parser stays testable under node (see scripts/test-d2l-ics.mjs).
  *
- * SCOPE — and why it is this small: the ONLY Brightspace data a student can
- * reach without an admin-registered OAuth client is the calendar feed. Grades,
- * announcements and course files require the Valence API. Do NOT attempt them
- * by scraping HTML with a session cookie: it breaks on every Brightspace
- * release and violates most institutional AUPs. See ARCHITECTURE.md §8.
+ * SCOPE: the calendar feed, read here. Deadlines hidden from the calendar are
+ * read on Veda's PC by the StudyOS helper (tools/sos-browser/d2l.py) and merged
+ * in the browser; nothing about that passes through this Worker. Never scrape
+ * Brightspace HTML. See ARCHITECTURE.md §8.
  *
  * Bindings required (wrangler.toml):
  *   KV       D2L      feed URL, sessions, last-good snapshot
@@ -34,8 +33,9 @@ import { parseICS } from './ics.js';
 import { buildItems } from './items.js';
 
 // Bump when the snapshot's shape changes: an older cached snapshot is then
-// refetched instead of served (v2 = one deadline per D2L item, course from LOCATION).
-const SNAPSHOT_V = 2;
+// refetched instead of served (v2 = one deadline per D2L item, course from LOCATION;
+// v3 = + objectId, for matching the course pages d2l.py reads).
+const SNAPSHOT_V = 3;
 
 /* StudyOS's App Lock lives in studyos-api, NOT tradeboard-auth (that one is
  * Finance's lock). These two literals must match config/config.js:151
@@ -181,8 +181,9 @@ async function fetchAndParse(env, opts = {}) {
   const cached = await getSnapshot(env);
   const prior = cached && cached.v === SNAPSHOT_V ? cached : null;
 
+  const host = feed.host || null;
   if (!opts.force && prior && (Date.now() - (prior.fetchedAt || 0)) < CACHE_FLOOR_MS) {
-    return { ok: true, snapshot: prior, cached: true };
+    return { ok: true, host, snapshot: prior, cached: true };
   }
 
   let r;
@@ -199,18 +200,18 @@ async function fetchAndParse(env, opts = {}) {
   } catch (e) {
     // A network failure should not look like "the semester ended". Serve the
     // last good snapshot and say it is stale.
-    if (prior) return { ok: true, snapshot: prior, stale: true, error: String((e && e.message) || e) };
+    if (prior) return { ok: true, host, snapshot: prior, stale: true, error: String((e && e.message) || e) };
     return { ok: false, error: 'fetch failed: ' + String((e && e.message) || e) };
   }
 
   if (r.status === 304 && prior) {
     const bumped = { ...prior, fetchedAt: Date.now() };
     await env.D2L.put('snapshot', JSON.stringify(bumped));
-    return { ok: true, snapshot: bumped, cached: true };
+    return { ok: true, host, snapshot: bumped, cached: true };
   }
 
   if (!r.ok) {
-    if (prior) return { ok: true, snapshot: prior, stale: true, error: 'HTTP ' + r.status };
+    if (prior) return { ok: true, host, snapshot: prior, stale: true, error: 'HTTP ' + r.status };
     return { ok: false, error: 'HTTP ' + r.status };
   }
 
@@ -222,7 +223,7 @@ async function fetchAndParse(env, opts = {}) {
 
   const snapshot = await buildSnapshot(text, r.headers.get('etag') || '');
   await env.D2L.put('snapshot', JSON.stringify(snapshot));
-  return { ok: true, snapshot };
+  return { ok: true, host, snapshot };
 }
 
 /* Turn raw ICS into the normalized payload the client reconciles against.
@@ -247,6 +248,7 @@ async function buildSnapshot(text, etag) {
       courseLabel: labelByKey.get(it.courseKey) || it.courseKey,
       tool: it.tool,
       phase: it.phase,
+      objectId: it.objectId || '',
       title: it.title,
       type: it.type,
       date: e.start.date,
@@ -397,6 +399,7 @@ async function handle(request, env, url) {
     const s = res.snapshot;
     return json({
       ok: true,
+      host: res.host || null,
       fetchedAt: s.fetchedAt,
       cached: !!res.cached,
       stale: !!res.stale,

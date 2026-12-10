@@ -344,11 +344,10 @@ do not exist here at all: `event.weight` is an input to the priority score
 (`_sosPriorityScore`, js/studyos.js), not an earned score, and there is no
 announcements concept anywhere.
 
-> **Do not implement the missing pieces by scraping Brightspace HTML with the
-> user's session cookie.** It breaks on every Brightspace release, and it
-> violates most institutions' acceptable-use policies. If credentials ever
-> arrive, add Valence endpoints to the existing worker behind the same config
-> gate.
+> **Do not scrape Brightspace HTML.** It breaks on every Brightspace release.
+> The one exception to "feed only" is the course pages check (below, v2): it
+> reads deadlines only, through D2L's own JSON routes, from Veda's PC, in a
+> browser she signed in to herself, about once a day.
 
 ### Why `js/studyos.js` was edited, given §3
 
@@ -463,7 +462,44 @@ KSU's live feed, the feed already says everything (`workers/studyos-d2l/src/item
 - **v1 maps upgrade** (`upgradeMap`): title-guessed course keys are dropped. A v1
   import is adopted by the v2 item with the same class and name (same id,
   tick, notes), so nothing is duplicated or lost.
-- The snapshot carries `v: 2`; an older cached snapshot is refetched, not served.
+- The snapshot carries `v` (now 3); an older cached snapshot is refetched, not served.
+
+### The course pages check (`V1/tools/sos-browser/d2l.py`)
+
+The feed misses anything an instructor hid from the calendar. On the PC, the
+StudyOS helper (the local bridge StudyOS's AI uses) reads the same items from
+each course: dropbox folders, quizzes and discussion topics. It uses D2L's own
+JSON routes (`/d2l/api/le/<v>/<ou>/dropbox/folders/`, `/quizzes/`,
+`/discussions/forums/…/topics/`), called from inside a page of a Chrome profile
+signed in once by hand (`profiles/d2l`), so the session authenticates. Read
+only; about 3 requests per course plus one per forum.
+
+```
+StudyOS (PC) --POST /api/d2l/verify {host, ous}--> bridge (127.0.0.1:8781)
+     ^                                                 | d2l.py: headless Chrome,
+     |  {items: [{ou, tool, id, title, due}]}          | profiles/d2l, same-origin fetch
+     +-------------------------------------------------+
+map.verify (synced) --withVerify()--> every reconcile, on every device
+```
+
+- **When:** in auto-sync, at most once a day, only where the bridge answers.
+  The bridge keeps one result for 6 h. The **Check course pages** and **Sign in
+  to D2L** buttons in the panel run it now. Signed out → the button is
+  outlined, nothing changes.
+- **Merge** (`withVerify`, inside `reconcile`, so manual and automatic syncs
+  agree): matched by item id (`db`/`qi`/`tp`), else course + tool + title.
+  - Same time on both: ok.
+  - Different times: the newer read wins.
+  - Only on the course page: added.
+  - Only in the feed: kept, counted.
+  - A check older than 21 days adds nothing.
+- **Gate:** the bridge's D2L routes answer only StudyOS's origin
+  (`D2L_ORIGINS` in `server.py`).
+- **Local only (rulebook 21):** `profiles/d2l` is a signed-in browser session
+  and is never committed. On a new PC, sign in again from the panel, or run
+  `py -3.11 d2l.py login --host <school host>`.
+- Tests: `py -3.11 V1/tools/sos-browser/test_d2l.py`, plus the client cases in
+  `test-d2l-client.mjs`.
 
 Both suites are pure node — `ics.js` and `classify.js` deliberately use no
 Workers APIs, and the client tests run `d2l-sync.js` in a `vm` sandbox with a

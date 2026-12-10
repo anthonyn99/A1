@@ -4,10 +4,10 @@
  * Pulls the student's Brightspace calendar (via the studyos-d2l Worker) and
  * reconciles it into StudyOS's own `events` and `tasks`.
  *
- * SCOPE: the calendar ICS feed is the ONLY Brightspace data a student can
- * reach without an admin-registered OAuth client. Grades, announcements and
- * course files need the Valence API — see ARCHITECTURE.md §8. They are not
- * half-implemented here on purpose.
+ * SCOPE: deadlines only. The calendar feed is the source; the course pages
+ * check (the StudyOS helper on Veda's PC, tools/sos-browser/d2l.py) adds what
+ * the calendar hides. It runs by itself (autoSync) whenever StudyOS opens.
+ * See ARCHITECTURE.md §8.
  *
  * ── The three things that make this safe ──────────────────────────────────
  *
@@ -281,6 +281,91 @@
 
   function uid() { return 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
+  /* ── The course pages check (bridge: tools/sos-browser/d2l.py) ────────────
+     The feed lists what D2L puts on the calendar. The bridge, on Veda's PC,
+     reads the same items from each course (dropboxes, quizzes, discussion
+     topics) and the result is kept in the synced map as `verify`, so every
+     device merges the same list:
+       - on both, same time            -> ok
+       - on both, different time       -> the newer read wins (D2L changed
+                                          between the two reads)
+       - only on the course page       -> added (hidden from the calendar)
+       - only in the feed              -> kept, counted
+     A check older than VERIFY_MAX_AGE adds nothing: an item since deleted in
+     D2L must not live on through a stale read. */
+  var VERIFY_MAX_AGE = 21 * 24 * 60 * 60 * 1000;
+
+  function utcParts(iso) {
+    // "2026-10-06T03:59:00.000Z" -> the feed's own shape for a UTC time
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(iso || '');
+    if (!m) return null;
+    return { date: m[1] + '-' + m[2] + '-' + m[3], time: m[4] + ':' + m[5],
+             dtRaw: m[1] + m[2] + m[3] + 'T' + m[4] + m[5] + m[6] + 'Z' };
+  }
+  function feedMs(i) {
+    var m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(i.dtRaw || '');
+    return m && i.isUtc ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : NaN;
+  }
+  function pageType(tool, title) {
+    var t = String(title || '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+    if (/\b(exam|midterm|final|test)\b/i.test(t) && tool !== 'discussion') return 'exam';
+    return tool === 'quiz' ? 'quiz' : 'hw';
+  }
+
+  function withVerify(payload, map) {
+    var v = map && map.verify;
+    var stats = { fixed: 0, added: 0, onlyFeed: 0, matched: 0, at: v ? v.at : 0 };
+    if (!v || !Array.isArray(v.items) || !v.items.length || Date.now() - (v.at || 0) > VERIFY_MAX_AGE) {
+      return { payload: payload, stats: stats };
+    }
+    var items = (payload.items || []).slice();
+    var byId = {}, byTitle = {};
+    items.forEach(function (it, n) {
+      var ou = String(it.courseKey || '').replace(/^ou/, '');
+      if (it.objectId) byId[ou + '|' + it.objectId] = n;
+      var tk = ou + '|' + it.tool + '|' + titleKey(it.title);
+      if (!(tk in byTitle)) byTitle[tk] = n;
+    });
+    var hit = {};
+    var feedAt = payload.fetchedAt || 0;
+    var errs = v.errors || {};
+    var covered = {};
+    (v.ous || []).forEach(function (o) { covered[o] = true; });
+    v.items.forEach(function (r) {
+      var when = utcParts(r.due);
+      if (!when) return;
+      var n = byId[r.ou + '|' + r.id];
+      if (n === undefined) n = byTitle[r.ou + '|' + r.tool + '|' + titleKey(r.title)];
+      if (n !== undefined && !hit[n]) {
+        hit[n] = true;
+        stats.matched++;
+        var it = items[n];
+        var diff = Math.abs(Date.parse(r.due) - feedMs(it));
+        if (diff > 60000 && (v.at || 0) > feedAt) {
+          items[n] = Object.assign({}, it, { date: when.date, time: when.time, dtRaw: when.dtRaw,
+                                             isUtc: true, allDay: false, verified: 'fixed' });
+          stats.fixed++;
+        }
+        return;
+      }
+      if (n !== undefined) return;            // second page row for one feed item
+      items.push({
+        key: 'v' + r.ou + r.id, courseKey: 'ou' + r.ou, tool: r.tool, phase: 'due', objectId: r.id,
+        title: String(r.title || '').replace(/\s*[-–—]\s*Requires Respondus.*$/i, '') || '(untitled)',
+        type: pageType(r.tool, r.title),
+        date: when.date, time: when.time, dtRaw: when.dtRaw, isUtc: true, allDay: false,
+        tzid: '', url: '', rrule: '', verified: 'page-only',
+      });
+      stats.added++;
+    });
+    items.forEach(function (it, n) {
+      var ou = String(it.courseKey || '').replace(/^ou/, '');
+      if (!hit[n] && !it.verified && covered[ou] && !errs[ou] &&
+          /^(assignment|quiz|discussion)$/.test(it.tool)) stats.onlyFeed++;
+    });
+    return { payload: Object.assign({}, payload, { items: items }), stats: stats };
+  }
+
   /* "Quiz 1 - Requires Respondus … - Due" and "Quiz 1" are the same item. */
   function titleKey(s) {
     return String(s || '')
@@ -293,6 +378,8 @@
      Pure with respect to the bridge: computes the next arrays and a report,
      and does not apply anything. dryRun() and the UI both use it. */
   function reconcile(payload, map, newClasses) {
+    var vr = withVerify(payload, map);
+    payload = vr.payload;
     // NOT learnDone(): after a remote replace the array's `done` flags are
     // whatever the incoming document said, which is precisely the value this
     // Map exists to override. Re-reading here would let the replace poison the
@@ -408,6 +495,7 @@
 
     existing.forEach(function (_v, k) { if (!report.seen[k]) report.removed++; });
 
+    report.verify = vr.stats;
     report.events = nextEvents;
     report.tasks = nextTasks;
     report.existingCount = existing.size;
@@ -460,6 +548,7 @@
   function commit(report, map, newClasses) {
     map.lastSyncAt = Date.now();
     map.lastCounts = report.byCourse || {};
+    if (report.verify) map.verifyStats = report.verify;
     setLocalLast(map.lastSyncAt);
     setAttention('');
     B.applyD2L({ events: report.events, tasks: report.tasks, map: map, newClasses: newClasses || [] });
@@ -724,6 +813,52 @@
       ' (' + ago(ms) + ')';
   }
 
+  /* The course pages line in the panel, and its two actions. */
+  function verifyRow(map) {
+    var v = map.verify, st = map.verifyStats;
+    var line = v && v.checkedAt
+      ? 'Course pages checked ' + whenText(v.checkedAt) +
+        (st ? ': ' + [st.matched + ' matched',
+                      st.fixed && st.fixed + ' date' + (st.fixed === 1 ? '' : 's') + ' corrected',
+                      st.added && st.added + ' hidden from the calendar, added',
+                      st.onlyFeed && st.onlyFeed + ' only in the calendar'].filter(Boolean).join(' · ') : '') + '.'
+      : 'Course pages not checked yet.';
+    var btns = bridgeOn()
+      ? '<div class="d2l-seg" style="margin-top:8px"><button data-verify>Check course pages</button>' +
+        '<button data-signin>Sign in to D2L</button></div>'
+      : '<div class="d2l-note">Checked on the PC that runs the StudyOS helper.</div>';
+    return '<div class="d2l-row"><div class="d2l-meta" style="margin:0">' + esc(line) + '</div>' + btns + '</div>';
+  }
+
+  async function checkPages(map, host) {
+    shell('Brightspace', '<p class="d2l-p">Reading your courses in Brightspace. This takes up to a minute.</p>', '');
+    var r = await refreshVerify(map, host, true);
+    if (r === 'signin') { signIn(map, host, true); return; }
+    if (r !== 'updated') {
+      shell('Brightspace', '<div class="d2l-err">The course pages could not be read. Is the StudyOS helper running on this PC?</div>',
+        '<button class="d2l-btn" data-cancel>Close</button>');
+      elModal.querySelector('[data-cancel]').onclick = close;
+      return;
+    }
+    runPreview(map);
+  }
+
+  async function signIn(map, host, wasSignedOut) {
+    shell('Sign in to D2L',
+      (wasSignedOut ? '<div class="d2l-warn">Brightspace is signed out in the StudyOS helper.</div>' : '') +
+      '<p class="d2l-p">A Brightspace window opened on this PC. Sign in there, Duo included. ' +
+      'It closes by itself when you are in (up to 5 minutes).</p>', '');
+    var r = await bridgeCall('/api/d2l/login', { host: host }, 330000);
+    if (!r || !r.ok) {
+      shell('Sign in to D2L', '<div class="d2l-err">' + esc((r && r.error) || 'The sign-in window could not open.') + '</div>',
+        '<button class="d2l-btn" data-cancel>Close</button>');
+      elModal.querySelector('[data-cancel]').onclick = close;
+      return;
+    }
+    setAttention('');
+    checkPages(map, host);
+  }
+
   /* Entry point */
   async function open() {
     if (!enabled()) {
@@ -776,6 +911,7 @@
       '<div class="d2l-seg" style="margin:0 0 16px"><span>Sync automatically</span>' +
       '<button data-auto aria-pressed="' + (map.autoSync !== false) + '">' +
       (map.autoSync !== false ? 'On' : 'Off') + '</button></div>' +
+      verifyRow(map) +
       courseRows;
 
     var m = shell('Brightspace', body,
@@ -799,6 +935,11 @@
       au.textContent = map.autoSync ? 'On' : 'Off';
     };
     m.querySelector('[data-sync]').onclick = function () { runPreview(map); };
+    var host = s.status.host;
+    var vc = m.querySelector('[data-verify]');
+    if (vc) vc.onclick = function () { checkPages(map, host); };
+    var vs = m.querySelector('[data-signin]');
+    if (vs) vs.onclick = function () { signIn(map, host); };
     m.querySelector('[data-remap]').onclick = async function () {
       var p = await api('/sync', { force: false });
       if (p && p.ok) openMapping({ courses: p.courses });
@@ -847,6 +988,60 @@
 
   function serverSeen() { return !window._fbSosServerSeen || !!window._fbSosServerSeen(); }
 
+  /* The bridge answers only on the PC it runs on (tools/sos-browser, the same
+     one StudyOS's AI uses); anywhere else the course pages check is skipped and
+     the last check, kept in the synced map, still applies. */
+  var BRIDGE = String(((CFG.ai || {}).baseUrl) || '').replace(/\/+$/, '');
+  var VERIFY_EVERY = 24 * 60 * 60 * 1000;
+  var SIGNIN_MSG = 'Brightspace is signed out in StudyOS\'s helper on this PC. ' +
+    'Open Brightspace and choose Sign in to D2L.';
+
+  function bridgeOn() { return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(BRIDGE); }
+  function within(ms) {
+    return typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
+  }
+
+  async function bridgeCall(path, body, ms) {
+    if (!bridgeOn()) return { ok: false, kind: 'no_bridge' };
+    try {
+      var h = await fetch(BRIDGE + '/health', { signal: within(2500) });
+      if (!h.ok) return { ok: false, kind: 'no_bridge' };
+    } catch (e) { return { ok: false, kind: 'no_bridge' }; }
+    try {
+      var r = await fetch(BRIDGE + path, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body), signal: within(ms),
+      });
+      return await r.json();
+    } catch (e) { return { ok: false, kind: 'bridge_error', error: String((e && e.message) || e) }; }
+  }
+
+  function mappedOus(map) {
+    return Object.keys(map.courses).filter(function (k) {
+      return /^ou\d+$/.test(k) && map.courses[k].enabled && map.courses[k].classId;
+    }).map(function (k) { return k.slice(2); });
+  }
+
+  /* Reads the course pages through the bridge when a day has passed (or when
+     asked), into map.verify. Returns 'updated', 'signin' or ''. */
+  async function refreshVerify(map, host, force) {
+    if (!host || !bridgeOn()) return '';
+    if (!force && Date.now() - ((map.verify && map.verify.checkedAt) || 0) < VERIFY_EVERY) return '';
+    var ous = mappedOus(map);
+    if (!ous.length) return '';
+    var r = await bridgeCall('/api/d2l/verify', { host: host, ous: ous, force: !!force }, 180000);
+    if (r && r.ok) {
+      map.verify = {
+        at: r.at, checkedAt: Date.now(), ous: ous, errors: r.errors || {},
+        items: (r.items || []).slice(0, 400).map(function (i) {
+          return { ou: String(i.ou), tool: i.tool, id: i.id, title: String(i.title || '').slice(0, 120), due: i.due };
+        }),
+      };
+      return 'updated';
+    }
+    return r && r.kind === 'signin_needed' ? 'signin' : '';
+  }
+
   async function autoSync(opts) {
     var force = !!(opts && opts.force);
     if (_autoBusy || !enabled() || !bridge() || !B.getD2LMap || !serverSeen()) return { skipped: 'not ready' };
@@ -873,6 +1068,7 @@
         return { skipped: 'unmapped' };
       }
 
+      var vNote = await refreshVerify(map, p.host, force);
       var rep = reconcile(p, map);
       var err = guard(rep);
       if (err) { setAttention(err); return { blocked: err }; }
@@ -882,9 +1078,9 @@
       }
 
       var changed = rep.added + rep.updated + rep.removed;
-      if (changed) {
+      if (changed || vNote === 'updated') {
         commit(rep, map, []);
-        if (window.showNotif) {
+        if (window.showNotif && changed) {
           window.showNotif('check', 'Brightspace synced', [
             rep.added && rep.added + ' new',
             rep.updated && rep.updated + ' changed',
@@ -896,6 +1092,7 @@
         setLocalLast(Date.now());
         setAttention('');
       }
+      if (vNote === 'signin') setAttention(SIGNIN_MSG);
       if (fresh.length) {
         setAttention('New course in Brightspace: ' + fresh.map(function (c) { return c.label; }).join(', ') +
           '. Open it to choose its class.');
@@ -919,7 +1116,7 @@
   window._d2lInternals = { reconcile: reconcile, guard: guard, learnDone: learnDone,
                            learnNewKeysOnly: learnNewKeysOnly, doneFor: doneFor,
                            localizeTime: localizeTime, defaultMap: defaultMap,
-                           upgradeMap: upgradeMap, autoSync: autoSync,
+                           upgradeMap: upgradeMap, autoSync: autoSync, withVerify: withVerify,
                            getAttention: getAttention, pendingClasses: pendingClasses,
                            guessClassId: guessClassId, doneMap: _d2lDone };
 
