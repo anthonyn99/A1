@@ -161,7 +161,7 @@ here in full and wins over any older doc:
   `tradehub-playbook-switch`).
 - **Neo Cortex redesign** ("continue Cortex redesign", any Neo Cortex UI ask; Batch 10, 2026-12-10, NC0-NC13): read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\cortex-redesign.md`; one sub-tab at a time, artifact section `#cortex`
-  and the repo copy updated after each phase. The Desk office is Tony's with Fable; NC13 wires it to Iris afterwards.
+  and the repo copy updated after each phase. **COMPLETE 2026-12-10** (Claude built the Desk as a three.js office, ND; NC13 wired it to Iris); §0 says what to do with a new ask.
 - **Iris improvements** ("continue Iris", any change to Iris or TradeHub): Batch 9 (planned 2026-12-09, I0-I12 + MEM):
   **COMPLETE 2026-12-10**. Read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\iris.md`. Rulebook 23
   (every TradeHub change keeps Iris current) and 24 (Iris deletes only safely: asks first, undoable, never permanent) apply to every TradeHub edit.
