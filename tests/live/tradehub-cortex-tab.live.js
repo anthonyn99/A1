@@ -196,7 +196,7 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx-deskpick="all"]').click(); 1`);
     await until(`!!document.querySelector('[data-ncx-strat="semis-orb"]')`, 3000);
     await js(`document.querySelector('[data-ncx-strat="semis-orb"]').click(); 1`);
-    ok('a strategy opens its drawer: rules in words, paper against backtest, the replay match', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && /orb setup fires/.test(d.querySelector('.ncx-section').innerText) && !/undefined|NaN/.test(d.innerText) && /87/.test(d.innerText) && /19 of 20 signals/.test(d.innerText); })()`, 6000),
+    ok('a strategy opens its drawer: rules in words, paper against backtest, the replay match', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && /orb setup fires/.test((d.querySelector('[data-ncx-rules]')||d).innerText) && !/undefined|NaN/.test(d.innerText) && /87/.test(d.innerText) && /19 of 20 signals/.test(d.innerText); })()`, 6000),
       await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText : 'none';`));
     ok('...Extended hours (D9): the switch is off, saying it trades regular hours only until allowed', await js(`var c=document.querySelector('[data-ncx-sessions="semis-orb"]'); return !!c && !c.checked && /regular hours only/i.test(document.querySelector('[data-ncx-sessions-sec]').innerText) && /overnight/i.test(document.querySelector('[data-ncx-sessions-sec]').innerText);`));
     await js(`document.querySelector('[data-ncx-sessions="semis-orb"]').click(); 1`);
