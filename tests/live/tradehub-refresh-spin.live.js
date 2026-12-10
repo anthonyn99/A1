@@ -1,4 +1,4 @@
-// Refresh buttons behave like Portfolio's (Tony 2026-12-01): pressed, the arrow spins, the button is locked and its
+// Refresh buttons behave like Portfolio's (Tony 2026-12-01): pressed, the arrow folds into the purple-pink loading ring (2026-12-10), the button is locked and its
 // tooltip says "Refreshing…"; when the read is done it is pressable again with its own tooltip. Scanner (new) and Market.
 //
 // Run: CDP_PORT=93xx node tests/live/tradehub-refresh-spin.live.js
@@ -23,7 +23,7 @@ const ok = (name, cond, extra) => {
   await boot({ quant: true });
 
   // Press, then read the state in the same turn (before the read can finish).
-  const press = (sel) => js(`var b=document.querySelector('${sel}'); b.click(); return JSON.stringify({busy:b.classList.contains('is-busy'), disabled:b.disabled, title:b.title, aria:b.getAttribute('aria-busy'), spin:getComputedStyle(b.querySelector('svg')).animationName});`);
+  const press = (sel) => js(`var b=document.querySelector('${sel}'); b.click(); return JSON.stringify({busy:b.classList.contains('is-busy'), disabled:b.disabled, title:b.title, aria:b.getAttribute('aria-busy'), spin:getComputedStyle(b.querySelector('.tb-ico-r'),'::after').animationPlayState});`);
   const idle = (sel) => `(function(){var b=document.querySelector('${sel}'); return b && !b.disabled && !b.classList.contains('is-busy') && b.title !== 'Refreshing…';})()`;
 
   for (const [name, page, sel] of [['Scanner', 'scanner', '[data-sc-refresh]'], ['Market', 'market', '[data-mk-refresh]']]) {
@@ -33,7 +33,7 @@ const ok = (name, cond, extra) => {
     await until(idle(sel), 20000);
     const before = await js(`return document.querySelector('${sel}').title;`);
     const st = JSON.parse(await press(sel));
-    ok(`pressed: it spins, is locked and says "Refreshing…"`, st.busy && st.disabled && st.title === 'Refreshing…' && st.aria === 'true' && st.spin === 'tb-spin', JSON.stringify(st));
+    ok(`pressed: the ring spins, is locked and says "Refreshing…"`, st.busy && st.disabled && st.title === 'Refreshing…' && st.aria === 'true' && st.spin === 'running', JSON.stringify(st));
     ok('done: pressable again, its own tooltip back', await until(idle(sel), 20000) && (await js(`return document.querySelector('${sel}').title;`)) === before, before);
   }
   ok('no page errors', !errs.length, errs.join(' | '));
