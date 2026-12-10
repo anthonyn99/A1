@@ -109,7 +109,8 @@ const ok = (name, cond, extra) => {
     await sleep(500);
     // [8] the page ends above the launchers: its bottom padding covers their footprint, and A1's bar stops above them.
     const pad = Number(await js(`return parseFloat(getComputedStyle(document.querySelector('#tradeboard-root .tb-scroll-visible')).paddingBottom);`));
-    const vh = Number(await js(`return innerHeight;`));
+    // The scroll box's own bottom (on a phone it ends above the bottom tab bar), not the screen's.
+    const vh = Number(await js(`return Math.min(innerHeight, Math.round(document.querySelector('#tradeboard-root .tb-scroll-visible').getBoundingClientRect().bottom));`));
     ok(`${w} px: the page can scroll its content clear of the launchers (bottom room ${pad} px)`, pad >= vh - L1.t - 2, `${pad} < ${vh - L1.t}`);
     await js(`var s=document.querySelector('#tradeboard-root .tb-scroll-visible'); s.scrollTop = 200; s.dispatchEvent(new Event('scroll')); 1`);
     await sleep(400);
