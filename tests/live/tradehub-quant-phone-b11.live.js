@@ -2,7 +2,7 @@
 //   1. dragging a card's TOP edge down shrinks it from the top (its bottom stays put, the page scrolls by the change;
 //      before, the top stayed and the bottom rose: "shrinks it from bottom up") (ui/layout.js)
 //   2. in Iris, a swipe down with nothing left to scroll never pulls the page to refresh: the page refuses
-//      overscroll while Iris is on screen, and its scrollers contain their own (neo/neo.css)
+//      overscroll while Iris is on screen, and its scrollers contain their own (iris/neo.css)
 //
 // Run: node tests/live/tradehub-quant-phone-b11.live.js   (own CDP_PORT)
 'use strict';
