@@ -245,12 +245,13 @@ const SAMPLER = `(() => {
   await tab('charts');
   await until(`document.querySelector('#tradeboard-root [data-ch-tg="options"]')`, 8000);
   const before = (api.state.optionsAsked || 0);
-  await js(`document.querySelector('#tradeboard-root [data-ch-tg="options"]').click(); 1`);
-  ok('the Options toggle draws the options levels, marked delayed', await until(`/\\(delayed\\)/.test(document.querySelector('#tradeboard-root [data-lay="charts"], #tradeboard-root .ch').textContent)`, 8000),
+  // On only if it is off: the chart's toggles are kept with its prefs, and an earlier step may have left it on.
+  await js(`var t=document.querySelector('#tradeboard-root [data-ch-tg="options"]'); if(t.getAttribute('aria-pressed')!=='true') t.click(); 1`);
+  ok('the Options toggle draws the options levels, marked delayed', await until(`[...document.querySelectorAll('#tradeboard-root [data-lay="charts"] .ch-tag')].some(function(x){ return x.style.display!=='none' && /\\(delayed\\)/.test(x.textContent); })`, 8000),
     await js(`return [...document.querySelectorAll('#tradeboard-root .ch-tag, #tradeboard-root [data-ch-tag]')].map(function(x){return x.textContent;}).join(' | ').slice(0,300);`));
   ok('one /options request for the symbol', (api.state.optionsAsked || 0) - before <= 1);
   await js(`document.querySelector('#tradeboard-root [data-ch-tg="options"]').click(); 1`);
-  ok('off again: the options levels go', await until(`!/\\(delayed\\)/.test(document.querySelector('#tradeboard-root [data-lay="charts"], #tradeboard-root .ch').textContent)`, 4000));
+  ok('off again: the options levels go', await until(`![...document.querySelectorAll('#tradeboard-root [data-lay="charts"] .ch-tag')].some(function(x){ return x.style.display!=='none' && /\\(delayed\\)/.test(x.textContent); })`, 4000));
 
   ok('no uncaught error', errs.length === 0, errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
