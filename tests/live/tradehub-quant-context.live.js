@@ -59,7 +59,8 @@ const SAMPLER = `(() => {
   const anims = () => js(`var d=document.querySelector('[data-nq-dock]'), s=document.querySelector('[data-nq-scrim]');
     var list=[].concat(d.getAnimations({subtree:true}), s.getAnimations()).filter(function(a){ var t=a.effect&&a.effect.target; return !(t&&t.closest&&t.closest('.nq-halo')); });
     return JSON.stringify(list.map(function(a){ var e=a.effect, k=e.getKeyframes(), t=e.getComputedTiming(); return { on: e.target===d?'dock':e.target===s?'scrim':(e.target.className||e.target.tagName), props: Object.keys(Object.assign.apply(null,[{}].concat(k))).filter(function(x){return ['offset','easing','composite','computedOffset'].indexOf(x)<0;}), ms: t.duration, rate: a.playbackRate, state: a.playState }; }));`).then(JSON.parse);
-  const cardAnims = () => js(`return JSON.stringify(document.getAnimations().filter(function(a){ var t=a.effect&&a.effect.target, pg=document.querySelector('#tradeboard-root .tb-scroll-visible'); return t&&pg&&pg.contains(t); }).map(function(a){ var k=a.effect.getKeyframes(); return { props: Object.keys(Object.assign.apply(null,[{}].concat(k))).filter(function(x){return ['offset','easing','composite','computedOffset'].indexOf(x)<0;}), ms: a.effect.getComputedTiming().duration }; }));`).then(JSON.parse);
+  // Running ones only: a finished rise-in that fills `both` stays in getAnimations() long after it ended.
+  const cardAnims = () => js(`return JSON.stringify(document.getAnimations().filter(function(a){ var t=a.effect&&a.effect.target, pg=document.querySelector('#tradeboard-root .tb-scroll-visible'); return t&&pg&&pg.contains(t)&&a.playState==='running'; }).map(function(a){ var k=a.effect.getKeyframes(); return { props: Object.keys(Object.assign.apply(null,[{}].concat(k))).filter(function(x){return ['offset','easing','composite','computedOffset'].indexOf(x)<0;}), ms: a.effect.getComputedTiming().duration }; }));`).then(JSON.parse);
   const press = () => js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true})); 1`);
 
   console.log('\n1. Desktop: the panel pops out of the circle, over a page that never moves');
@@ -92,7 +93,7 @@ const SAMPLER = `(() => {
   // The page re-lays out two frames after the slide starts; its cards' moves are collected in the page,
   // every frame through the slide, so a slow test call never misses them.
   const midCards = await js(`return await new Promise(function(done){ var pg=document.querySelector('#tradeboard-root .tb-scroll-visible'), seen=new Map(), t0=performance.now();
-    (function f(){ document.getAnimations().forEach(function(a){ var t=a.effect&&a.effect.target; if(t&&pg&&pg.contains(t)&&!seen.has(a)){ var k=a.effect.getKeyframes(); seen.set(a,{ props: Object.keys(Object.assign.apply(null,[{}].concat(k))).filter(function(x){return ['offset','easing','composite','computedOffset'].indexOf(x)<0;}) }); } });
+    (function f(){ document.getAnimations().forEach(function(a){ var t=a.effect&&a.effect.target; if(t&&pg&&pg.contains(t)&&!seen.has(a)&&a.playState==='running'){ var k=a.effect.getKeyframes(); seen.set(a,{ props: Object.keys(Object.assign.apply(null,[{}].concat(k))).filter(function(x){return ['offset','easing','composite','computedOffset'].indexOf(x)<0;}) }); } });
       if(performance.now()-t0<450) requestAnimationFrame(f); else done(JSON.stringify([...seen.values()])); })(); });`).then(JSON.parse);
   // The title Halo's glow while it arrives (the .nq-arrive class lights it).
   // What the glow looks like while .nq-arrive is on (set by hand for a moment on a clone-free read).
