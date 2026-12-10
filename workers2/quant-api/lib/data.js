@@ -179,7 +179,9 @@ async function fillHoles(L, env, sym, s, now, tried) {
 }
 
 /** { symbol, tf, bars, provider, complete, tried } or null when nobody answered. */
-export async function getBars(L, env, sym, tf, from, to, adj, now, { night = false } = {}) {
+/** `edge: false` skips the Yahoo patch of the IEX edge bars (fillEdge): the PC's strategist reads (edge=0) re-read those
+ *  bars from the SIP on their next top-up anyway, and the patch cost one Yahoo call per read (2026-12-10: Yahoo at its cap). */
+export async function getBars(L, env, sym, tf, from, to, adj, now, { night = false, edge = true } = {}) {
   const base = BASE_TF[tf] || tf, tried = [];
   const parts = [];
   if (isTracker(sym)) {
@@ -209,7 +211,7 @@ export async function getBars(L, env, sym, tf, from, to, adj, now, { night = fal
     const s = await stretch(L, env, CHAIN.intraday, sym, base, from, to, adj, now, tried);
     if (s) parts.push(s);
     else return null;
-    if (s.provider === 'alpaca') await fillEdge(L, env, sym, base, s, adj, now, tried);
+    if (s.provider === 'alpaca' && edge) await fillEdge(L, env, sym, base, s, adj, now, tried);
   } else {
     // Older than Alpaca's start: Yahoo, then Tiingo. From then on: Alpaca first.
     if (from < ALPACA_START) {

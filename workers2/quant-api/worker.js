@@ -559,6 +559,7 @@ async function bars(env, url, ctx) {
   if (MAX_SPAN[tf] && to - from > MAX_SPAN[tf]) throw fail(400, `at most ${Math.round(MAX_SPAN[tf] / DAY)} days of ${tf} bars a request`);
   const adj = q.get('adj') !== '0';
   const night = q.get('night') === '1' && INTRADAY.has(tf);
+  const edge = q.get('edge') !== '0';   // edge=0: no Yahoo patch of the newest IEX bars (lib/data.js getBars)
   // A range that ends before this New York month began never changes again,
   // raw. Split-adjusted history changes the day a split happens, so it is
   // kept for a day only.
@@ -568,7 +569,7 @@ async function bars(env, url, ctx) {
   if (closed) { const hit = await cacheGet(cacheKey); if (hit) return hit; }
   const L = await Ledger.load(env, now);
   let out;
-  try { out = await getBars(L, env, symbol, tf, from, to, adj, now, { night }); }
+  try { out = await getBars(L, env, symbol, tf, from, to, adj, now, { night, edge }); }
   finally { await later(ctx, L.flush()); }
   if (!out) throw fail(503, 'no provider answered', { tried: [] });
   out.known = await noteHistory(env, symbol, tf, out, now);
