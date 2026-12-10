@@ -83,7 +83,8 @@ const ok = (name, cond, extra) => {
   const tt = await ticket();
   ok('New order stays centred (only the ticker panel sits at the side)', Math.abs((tt.l + tt.r) / 2 - tt.iw / 2) < 4 && tt.b < tt.ih, JSON.stringify(tt));
   await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(600);
-  await js(`document.querySelector('[data-nq-launch]').click(); return 1;`); await sleep(900);
+  // Open it unless it is open already (the phone part left it open; a press would close it).
+  await js(`var d=document.querySelector('.nq-dock'); if (!d || d.hidden || !d.getBoundingClientRect().width) { var l=[...document.querySelectorAll('[data-nq-launch]')].find(function(x){ return x.getClientRects().length; }); if (l) l.click(); } return 1;`); await sleep(900);
   const dk = JSON.parse(await js(`var d=document.querySelector('.nq-dock'), r=d.getBoundingClientRect(); return JSON.stringify({ size: d.dataset.size, r: Math.round(r.right), w: Math.round(r.width), iw: innerWidth, scrim: !document.querySelector('.nq-scrim').hidden });`));
   ok('the Iris dock is a slide-over at the right, over a scrim', dk.size === 'tablet' && dk.r >= dk.iw - 14 && dk.w <= 440 && dk.scrim, JSON.stringify(dk));
   await js(`document.querySelector('[data-nq-launch]').click(); return 1;`); await sleep(700);
