@@ -13,6 +13,7 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
   await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true})); 1`);
   await until(`document.querySelector('[data-nq-dock]') && !document.querySelector('[data-nq-dock]').hidden`, 8000);
   await sleep(2500);
+  if (process.env.HASOFF) console.log('removed:', await js(`var n=0, re=new RegExp(${JSON.stringify(process.env.HASOFF)}); function walk(list){ for (var i=list.length-1;i>=0;i--){ var r=list[i]; if (r.cssRules && !r.selectorText) walk(r.cssRules); else if (r.selectorText && re.test(r.selectorText)) { (r.parentRule||r.parentStyleSheet).deleteRule(i); n++; } } } for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch(e){} } return n;`));
   await js('window.__long=[]; 1');
   const evs = []; c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Tracing.dataCollected') evs.push(...m.params.value); });
   await c.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents' });
