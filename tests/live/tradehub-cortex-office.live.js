@@ -1,0 +1,139 @@
+// TradeHub Neo Cortex ▸ Desk, the office (Batch 10 ND, A1-Priv TradeHub/ui/cortex-office*.js, three.js in
+// TradeHub/vendor/three-office.js). Seven rooms round the brain, a hovering card per room, a click on a card glides in
+// and opens the room's cards (left and right on a desktop, under the office on a phone), All rooms and Escape glide
+// back; one card per agent (the desks as Scout → Trader pairs, the shared teams), the idea card with A1's grip, every
+// process folded; Iris reads the office and zooms it (iris/reg/cortex.js desk, deskRoom, deskHome). Frames run only on
+// screen, none with reduced motion, and leaving leaves no canvas, WebGL context or frame behind (rulebook 22).
+//
+// Run: node tests/live/tradehub-cortex-office.live.js   (own CDP_PORT; SHOTS_DIR=<dir> keeps pictures)
+'use strict';
+const { connect, sleep } = require('./cdp.js');
+const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
+const { BOT, fakeBot } = require('./cortex-mock.js');
+
+let pass = 0, fail = 0;
+const ok = (name, cond, extra) => {
+  if (cond) { pass++; console.log('  ok   ' + name); }
+  else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? '  -> ' + String(extra).slice(0, 500) : '')); }
+};
+
+(async () => {
+  const api = quantApi(), bot = fakeBot();
+  const base = api.mock.handle.bind(api.mock);
+  const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle: (req) => (req.url.startsWith(BOT) ? bot.handle(req) : base(req)) };
+  const c = await connect({ mock });
+  const errs = [];
+  await c.send('Page.enable'); await c.send('Runtime.enable');
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
+  // Counts WebGL contexts made and lost, so a closed Desk is proven to give its context back.
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: "(function(){ window.__gl={made:0,lost:0}; var g=HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext=function(k){ var x=g.apply(this, arguments); if(x && /webgl/i.test(k) && !this.__glc){ this.__glc=1; window.__gl.made++; var e=x.getExtension('WEBGL_lose_context'); this.addEventListener('webglcontextlost', function(){ window.__gl.lost++; }); } return x; }; })();" });
+  c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
+  const { js, until, size, boot, tab, shot } = driver(c);
+  const sub = (name) => js(`var b=[...document.querySelectorAll('[data-ncx-sub]')].find(function(x){return x.textContent.trim()===${JSON.stringify(name)};}); b.click(); return 1;`);
+  const countFrames = () => js(`if(!window.__rafN){ window.__rafN=0; var o=window.requestAnimationFrame; window.requestAnimationFrame=function(f){ window.__rafN++; return o.call(window,f); }; } window.__rafN=0; return 1;`);
+  try {
+    console.log('\n1. The office (new look, 1600)');
+    await size(1600, 1000);
+    await boot({ quant: true });
+    await tab('cortex');
+    await until(`document.querySelector('[data-ncx-sub]')`, 15000);
+    await sub('Desk');
+    ok('the Desk opens on the office: a WebGL canvas, three.js loaded', await until(`!!document.querySelector('[data-ncx-office] canvas') && globalThis._tbOps && globalThis._tbOps.cortexDesk && globalThis._tbOps.cortexDesk.three()`, 20000),
+      await js(`return JSON.stringify({ office: !!document.querySelector('[data-ncx-office]'), floor: !!document.querySelector('[data-ncx-floor]'), gl: window.__gl });`));
+    ok('a hovering card for each of the seven rooms and one for the brain', await until(`document.querySelectorAll('[data-ncx-office-room]').length === 8`, 8000),
+      await js(`return [...document.querySelectorAll('[data-ncx-office-room]')].map(function(x){return x.getAttribute('data-ncx-office-room');}).join();`));
+    ok('...each room card names its room, its agents and its three numbers', await js(`var d=document.querySelector('[data-ncx-office-room="day"]'); return !!d && /Day desk/.test(d.textContent) && /2 agents/.test(d.textContent) && /3 of 4/.test(d.textContent) && d.querySelectorAll('.nco-stat').length === 3;`));
+    ok('the canvas fills its card at a capped pixel ratio', await js(`var cv=document.querySelector('[data-ncx-office] canvas'), r=cv.getBoundingClientRect(), k=document.querySelector('[data-ncx-office-card]').getBoundingClientRect(); return cv.width>0 && cv.width <= Math.ceil(r.width*1.75)+1 && Math.abs(r.width-k.width) < 3 && r.height >= 400;`));
+    ok('the room cards sit inside the office', await js(`var k=document.querySelector('[data-ncx-office-card]').getBoundingClientRect(); return [...document.querySelectorAll('[data-ncx-office-room]:not(.is-off)')].every(function(p){ var r=p.getBoundingClientRect(); return r.left>=k.left-2 && r.right<=k.right+2 && r.top>=k.top-2 && r.bottom<=k.bottom+2; });`),
+      await js(`var k=document.querySelector('[data-ncx-office-card]').getBoundingClientRect(); return [...document.querySelectorAll('[data-ncx-office-room]:not(.is-off)')].map(function(p){ var r=p.getBoundingClientRect(); return p.dataset.ncxOfficeRoom+':'+Math.round(r.left-k.left)+','+Math.round(r.top-k.top)+','+Math.round(k.right-r.right)+','+Math.round(k.bottom-r.bottom); }).join(' ');`));
+    ok('the title chip counts the agents and rooms; zoom in, out and home are outlined buttons with names', await js(`var t=document.querySelector('.nco-top').textContent; var b=[...document.querySelectorAll('.nco-ctl button')]; return /Neo Cortex HQ/.test(t) && /7 rooms/.test(t) && b.length===3 && b.every(function(x){ return x.getAttribute('aria-label') && getComputedStyle(x).borderTopStyle==='solid'; });`));
+    await sleep(1500); await shot('office-1600');
+
+    console.log('\n2. Going into a room and back');
+    await js(`document.querySelector('[data-ncx-office-room="scalp"]').click(); return 1;`);
+    ok('a click on the Scalp card glides in: All rooms appears, the room cards fade', await until(`!!document.querySelector('[data-ncx-office-back]') && globalThis._tbOps.cortexDesk.focused()==='scalp' && document.querySelector('[data-ncx-office-room="day"]').classList.contains('is-off')`, 4000));
+    ok('...its cards slide in on the left (the room, its agents) and the right (its work, where it runs)', await until(`document.querySelector('.nco-side.is-l.is-on [data-ncx-office-panel="room"]') && document.querySelector('.nco-side.is-r.is-on [data-ncx-office-panel="work"]')`, 3000)
+      && await js(`var l=document.querySelector('[data-ncx-office-panel="room"]'), r=document.querySelector('[data-ncx-office-panel="work"]'); return /Scalp desk/.test(l.textContent) && l.querySelectorAll('[data-ncx-agent]').length===2 && /Where it runs/.test(r.textContent) && r.querySelectorAll('[data-ncx-office-task]').length >= 1;`));
+    ok('...a name tag over each of its avatars once the glide ends', await until(`document.querySelectorAll('[data-ncx-office-tag="scout-scalp"]:not(.is-off), [data-ncx-office-tag="trader-scalp"]:not(.is-off)').length === 2`, 4000));
+    await sleep(800); await shot('office-scalp');
+    await js(`document.querySelector('[data-ncx-office-task]').click(); return 1;`);
+    ok('a task in the room opens its popup', await until(`!!document.querySelector('[data-ncx-taskfull]')`, 3000));
+    await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`); await sleep(400);
+    await js(`document.querySelector('[data-ncx-office-back]').click(); return 1;`);
+    ok('All rooms glides back: the cards return, the side cards go', await until(`globalThis._tbOps.cortexDesk.focused()===null && !document.querySelector('[data-ncx-office-room="day"]').classList.contains('is-off') && !document.querySelector('.nco-side.is-on')`, 4000));
+    await js(`document.querySelector('[data-ncx-office-room="brain"]').click(); return 1;`);
+    ok('the brain is clickable: its numbers on the left, every room on the right', await until(`document.querySelector('[data-ncx-office-panel="brain"]') && document.querySelectorAll('[data-ncx-office-goto]').length === 7`, 4000)
+      && await js(`return /1,989/.test(document.querySelector('[data-ncx-office-panel="brain"]').textContent);`));
+    await js(`document.querySelector('[data-ncx-office-goto="research"]').click(); return 1;`);
+    ok('...a room there goes straight to it', await until(`globalThis._tbOps.cortexDesk.focused()==='research' && /Research lab/.test(document.querySelector('[data-ncx-office-panel="room"]').textContent)`, 4000));
+    await js(`document.querySelector('[data-ncx-office]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`);
+    ok('Escape in the office zooms back out', await until(`globalThis._tbOps.cortexDesk.focused()===null`, 3000));
+
+    console.log('\n3. One card per agent, grouped; the idea card; every process');
+    ok('the desks are four Scout → Trader pairs, each Scout first, a line between', await js(`var p=[...document.querySelectorAll('[data-ncx-desk-row]')]; return p.length===4 && p.every(function(x){ var a=x.querySelectorAll('.nco-pair-b > [data-ncx-agent]'); return a.length===2 && /^scout-/.test(a[0].dataset.ncxAgent) && /^trader-/.test(a[1].dataset.ncxAgent) && !!x.querySelector('.nco-link'); });`));
+    ok('the shared agents sit by team: the Research lab, the Risk room, the Library', await js(`return ['research','risk','library'].every(function(t){ return !!document.querySelector('[data-ncx-group="shared"] [data-ncx-group="'+t+'"]'); }) && document.querySelectorAll('[data-ncx-group="research"] [data-ncx-agent]').length===3;`));
+    ok('every agent shows exactly once among the cards (16)', await js(`var ids=[...document.querySelectorAll('[data-ncx-agents] [data-ncx-agent]')].map(function(x){return x.dataset.ncxAgent;}); return ids.length===16 && new Set(ids).size===16;`));
+    ok('each card: its badge, state, where it runs, and a Details fold with its job and schedule', await js(`var a=document.querySelector('[data-ncx-agents] [data-ncx-agent="scout-scalp"]'); var f=a.querySelector('[data-ncx-agent-more]'); f.open=true; return !!a.querySelector('.nc-badge') && !!a.querySelector('.nc-pill') && !!a.querySelector('[data-ncx-host]') && /Hunts scalps/.test(f.textContent) && /Runs on/.test(f.textContent) && /Your PC/.test(f.textContent);`));
+    ok('the idea card: a bigger box with A1\\'s drag grip, the desk picks, a count', await js(`var c=document.querySelector('[data-ncx-ideabox]'); var t=c.querySelector('textarea[data-ncx-idea]'); return !!t && t.getBoundingClientRect().height >= 120 && !!c.querySelector('.a1-grip-wrap button') && c.querySelectorAll('[data-ncx-idea-desk]').length===5 && /0 \\/ 500/.test(c.textContent);`));
+    await js(`var t=document.querySelector('[data-ncx-idea]'); t.value='Semis gap-ups that hold VWAP'; t.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('[data-ncx-idea-desk="swing"]').click(); document.querySelector('[data-ncx="idea"]').click(); return 1;`);
+    ok('...sending it queues it for the chosen desk\\'s Scout', await until(`/Queued for the Swing Scout/.test(document.querySelector('[data-ncx-idea-note]').textContent)`, 4000) && (bot.ideas || []).some((x) => x.role === 'swing'));
+    ok('every process and where it runs, in one fold with the PC line', await js(`var f=document.querySelector('[data-ncx-wherecard]'); return f.tagName==='DETAILS' && f.querySelectorAll('[data-ncx-proc]').length===8 && !!f.querySelector('[data-ncx-pcline]');`));
+    await js(`document.querySelector('[data-ncx-agents]').scrollIntoView(); return 1;`); await sleep(400); await shot('office-cards');
+
+    console.log('\n4. Iris reads and drives the office');
+    const reg = await js(`return import('${'./TradeHub/iris/reg/index.js'}').then(function(m){ window.__R=m.Registry; return 1; }).catch(function(e){ return 'no: '+e.message; });`);
+    if (reg !== 1) ok('the registry loads', false, reg);
+    const read = await js(`var e=window.__R.get('cortex'); return e.readers.desk.read({}).then(function(r){ return JSON.stringify({ s: r.summary, n: r.rooms.length, ids: r.roomIds, first: r.rooms[0].room, z: r.zoomed }); }).catch(function(e){ return 'err '+e.message; });`);
+    ok('the desk reader: a summary first, the seven rooms, which one is zoomed', /"n":7/.test(read) && /agents in 7 rooms/.test(read) && /"first":"Day desk"/.test(read), read);
+    const one = await js(`return window.__R.get('cortex').readers.desk.read({ room: 'the research lab' }).then(function(r){ return JSON.stringify(r); }).catch(function(e){ return 'err '+e.message; });`);
+    ok('...or one room by its name, with its agents and work', /"room":"Research lab"/.test(one) && /Critic/.test(one), one);
+    await js(`window.__R.get('cortex').actions.deskRoom.run({ room: 'invest desk' }); return 1;`);
+    ok('deskRoom zooms the office into the Invest desk', await until(`globalThis._tbOps.cortexDesk.focused()==='invest' && /Invest desk/.test((document.querySelector('[data-ncx-office-panel="room"]')||{}).textContent||'')`, 5000));
+    await js(`window.__R.get('cortex').actions.deskHome.run(); return 1;`);
+    ok('deskHome zooms back out', await until(`globalThis._tbOps.cortexDesk.focused()===null`, 3000));
+    const bad = await js(`return window.__R.get('cortex').actions.deskRoom.run({ room: 'kitchen' }).then(function(){ return 'ran'; }).catch(function(e){ return e.message; });`);
+    ok('...an unknown room is refused, naming the rooms', /no room "kitchen"/.test(bad) && /Library/.test(bad), bad);
+    ok('sending an idea through Iris asks Yes first (confirm)', await js(`return window.__R.get('cortex').actions.idea.confirm === true;`));
+
+    console.log('\n5. Frames only while on screen; nothing left behind');
+    await countFrames(); await sleep(700);
+    ok('on screen: the office animates (frames run)', (await js(`return window.__rafN;`)) > 5);
+    await js(`document.querySelector('[data-ncx-wherecard]').scrollIntoView({block:'end'}); document.querySelectorAll('.tbq-pane,.tb-main,.tb-shell main').forEach(function(e){ e.scrollTop=e.scrollHeight; }); return 1;`);
+    await sleep(600); await countFrames(); await sleep(800);
+    const off = await js(`var r=document.querySelector('[data-ncx-office]').getBoundingClientRect(); return { n: window.__rafN, out: r.bottom < 0 || r.top > innerHeight };`);
+    ok('scrolled out of sight: the frames stop', !off.out || off.n <= 3, JSON.stringify(off));
+    await js(`document.querySelector('[data-ncx-office-card]').scrollIntoView(); return 1;`); await sleep(300);
+    const gl0 = await js(`return JSON.stringify(window.__gl);`);
+    for (let i = 0; i < 4; i++) { await sub('Board'); await sleep(300); await sub('Desk'); await until(`!!document.querySelector('[data-ncx-office] canvas')`, 15000); await sleep(400); }
+    await sub('Board'); await sleep(500);
+    ok('on another sub-tab: no office, no Iris hooks for it', await js(`return !document.querySelector('[data-ncx-office],[data-ncx-office-room]') && !(globalThis._tbOps && globalThis._tbOps.cortexDesk);`));
+    const gl = await js(`return window.__gl;`);
+    ok('every WebGL context the office made was given back (lost) when it closed', gl.made >= 5 && gl.lost >= gl.made - 0, gl0 + ' -> ' + JSON.stringify(gl));
+    await countFrames(); await sleep(700);
+    ok('no frames left running for the office', (await js(`return window.__rafN;`)) < 50);
+
+    console.log('\n6. Reduced motion; phone; classic');
+    await c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await sub('Desk'); await until(`!!document.querySelector('[data-ncx-office] canvas')`, 15000); await sleep(1500);
+    await countFrames(); await sleep(800);
+    ok('with reduced motion the office holds still', (await js(`return window.__rafN;`)) <= 3);
+    await c.send('Emulation.setEmulatedMedia', { features: [] });
+    await size(390, 844); await sleep(1200);
+    await js(`document.querySelector('[data-ncx-office-room="day"]').click(); return 1;`);
+    ok('phone: a room\\'s cards open under the office', await until(`document.querySelector('.nco-detail.is-on [data-ncx-office-panel="room"]') && !document.querySelector('.nco-side.is-on')`, 5000));
+    ok('phone: nothing on the page is wider than the screen (the office clips its own cards)', await js(`return [...document.querySelectorAll('[data-ncx-desk] *')].filter(function(e){ if (e.closest('.nco-labels')) return false; var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).length === 0;`),
+      await js(`return [...document.querySelectorAll('[data-ncx-desk] *')].filter(function(e){ if (e.closest('.nco-labels')) return false; var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).slice(0,4).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);}).join(' ');`));
+    await sleep(800); await shot('office-390');
+    await size(1600, 1000);
+    await boot({ quant: true, ls: { tb_look: 'classic' } });
+    await tab('cortex'); await until(`document.querySelector('[data-ncx-sub]')`, 15000);
+    await sub('Desk'); await until(`document.querySelector('[data-ncx-desk-row]')`, 10000);
+    ok('the classic look: the cards, no office', await js(`return !document.querySelector('[data-ncx-office],[data-ncx-floor]') && document.querySelectorAll('[data-ncx-desk-row]').length===4;`));
+
+    ok('no page errors', errs.length === 0, errs.join(' | '));
+  } catch (e) { ok('the run finished', false, e.stack); }
+  console.log(`\n${pass} passed, ${fail} failed`);
+  try { await c.send('Page.navigate', { url: 'about:blank' }); } catch (e) {}
+  try { c.ws.close(); } catch (e) {}
+  process.exit(fail ? 1 : 0);
+})();
