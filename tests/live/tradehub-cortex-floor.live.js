@@ -1,6 +1,8 @@
-// TradeHub Neo Cortex ▸ Desk, the floor in 3D (L12D, A1-Priv TradeHub/ui/cortex-floor.js, new look only): one platform
-// and name plate per desk and shared agent, a click opens that desk's details, frames stop when the floor is off screen,
-// and leaving the sub-tab leaves no canvas, plate or frame behind (rulebook 22). The classic look keeps the rows only.
+// TradeHub Neo Cortex ▸ Desk, the 2D floor (L12D, A1-Priv TradeHub/ui/cortex-floor.js, new look only). Since Batch 10 ND
+// the Desk is a three.js office (tests/live/tradehub-cortex-office.live.js); this floor is what it falls back to without
+// WebGL, so this test turns WebGL off in the page. One platform and name plate per desk and shared agent, a click opens
+// that desk's details, frames stop when the floor is off screen, and leaving the sub-tab leaves no canvas, plate or frame
+// behind (rulebook 22). The classic look keeps the cards only.
 //
 // Run: node tests/live/tradehub-cortex-floor.live.js   (own CDP_PORT; SHOTS_DIR=<dir> keeps a picture)
 'use strict';
@@ -22,6 +24,8 @@ const ok = (name, cond, extra) => {
   const errs = [];
   await c.send('Page.enable'); await c.send('Runtime.enable');
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
+  // No WebGL here: the Desk falls back to the 2D floor (what a browser without WebGL gets).
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: "(function(){ var g=HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext=function(k){ return /webgl/i.test(k) ? null : g.apply(this, arguments); }; })();" });
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, size, boot, tab, shot } = driver(c);
   const sub = (name) => js(`var b=[...document.querySelectorAll('[data-ncx-sub]')].find(function(x){return x.textContent.trim()===${JSON.stringify(name)};}); b.click(); return 1;`);
@@ -36,8 +40,8 @@ const ok = (name, cond, extra) => {
     await sub('Desk');
     ok('the Desk shows the floor above its rows', await until(`document.querySelector('[data-ncx-floor] canvas') && document.querySelector('[data-ncx-desk-row]')`, 10000)
       && await js(`var f=document.querySelector('[data-ncx-floor]'), r=document.querySelector('[data-ncx-desk-row]'); return !!(f.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING);`));
-    const counts = await js(`return { plates: document.querySelectorAll('[data-ncx-floor-node]').length, rows: document.querySelectorAll('[data-ncx-desk-row]').length, shared: document.querySelectorAll('[data-ncx-group="shared"] [data-ncx-agent]').length };`);
-    ok('one name plate per desk and per shared agent', counts.plates === counts.rows + counts.shared && counts.plates > 0, JSON.stringify(counts));
+    const counts = await js(`return { plates: document.querySelectorAll('[data-ncx-floor-node]').length, rows: document.querySelectorAll('[data-ncx-desk-row]').length, shared: document.querySelectorAll('[data-ncx-group="shared"] [data-ncx-agent]:not(.is-missing)').length, office: !!document.querySelector('[data-ncx-office]') };`);
+    ok('one name plate per desk and per shared agent, and no 3D office without WebGL', counts.plates === counts.rows + counts.shared && counts.plates > 0 && !counts.office, JSON.stringify(counts));
     ok('the canvas is drawn at a capped pixel ratio, the size of its card', await js(`var cv=document.querySelector('[data-ncx-floor] canvas'), r=cv.getBoundingClientRect(); return cv.width>0 && cv.width <= Math.ceil(r.width*1.75)+1 && r.height>=300;`));
     ok('something is drawn (a pixel near the centre is not empty)', await js(`var cv=document.querySelector('[data-ncx-floor] canvas'); var d=cv.getContext('2d').getImageData(cv.width>>1, (cv.height*0.45)|0, 40, 40).data; var n=0; for (var i=3;i<d.length;i+=4) if (d[i]>0) n++; return n>50;`));
     ok('each plate sits over the floor, inside its card', await js(`var f=document.querySelector('[data-ncx-floor]').getBoundingClientRect(); return [...document.querySelectorAll('[data-ncx-floor-node]')].every(function(p){ var r=p.getBoundingClientRect(); return r.left>=f.left-40 && r.right<=f.right+40 && r.top>=f.top-10 && r.bottom<=f.bottom; });`));
@@ -76,7 +80,7 @@ const ok = (name, cond, extra) => {
     ok('the floor holds still', (await js(`return window.__rafN;`)) <= 2);
     await c.send('Emulation.setEmulatedMedia', { features: [] });
 
-    console.log('\n6. The classic look keeps the rows only');
+    console.log('\n6. The classic look keeps the cards only');
     await boot({ quant: true, ls: { tb_look: 'classic' } });
     await tab('cortex'); await until(`document.querySelector('[data-ncx-sub]')`, 15000);
     await sub('Desk'); await until(`document.querySelector('[data-ncx-desk-row]')`, 10000);
