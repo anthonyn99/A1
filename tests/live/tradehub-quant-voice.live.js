@@ -149,7 +149,10 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   ok('...typing still answers (and a typed reply is not spoken by default)', await untilNode(() => ai().length > af, 8000) && await until(`[...document.querySelectorAll('[data-nq-dock] [data-nq-a]')].pop().dataset.state==='done'`, 8000));
 
   console.log('\nIris ▸ Settings (Voice; in the dock\'s Settings popup since 2026-12-08)');
+  await openDock();
   await js(`document.querySelector('[data-nq-settings-btn]').click(); 1`);
+  await until(`document.querySelector('[data-nq-settings-pop] [data-nqp-view="voice"]')`, 8000);
+  await js(`document.querySelector('[data-nq-settings-pop] [data-nqp-view="voice"]').click(); 1`);
   ok('the voice settings open from the dock\'s Settings button', await until(`document.querySelector('[data-nq-settings-pop] [data-nq-settings] [data-nq-voices]')`, 10000));
   const w0 = await js(`return window.__fakeFs.log.filter(function(l){ return /tradehub_neo/.test(l.path); }).length;`);
   await sleep(1800);
