@@ -81,7 +81,7 @@ const worker = {
   const size = (w, h) => c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 700 });
   const shot = async (name) => { const s = await c.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(shotPath(name), Buffer.from(s.result.data, 'base64')); };
   const tab = async (id) => { await js(`var t=[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(b=>b.offsetParent); if(t) t.click(); 1`); await sleep(900); };
-  const btn = (scope, text) => js(`var b=[...document.querySelectorAll('${scope} button')].find(x=>x.offsetParent&&x.innerText.trim()==='${text}'); if(b){b.click();return true;} return false;`);
+  const btn = (scope, text) => js(`var b=[...document.querySelectorAll('${scope} button')].find(x=>x.offsetParent&&x.innerText.trim().toUpperCase()==='${text}'.toUpperCase()); if(b){b.click();return true;} return false;`);
   const prompts = () => js(`return JSON.stringify((__fakeFs.docs['dashboards/tradeboard_prompts']||{}).prompts||[]);`).then(JSON.parse);
   const store = () => js(`return JSON.stringify(__fakeFs.docs['dashboards/tradehub_prompts']||null);`).then(JSON.parse);
   const editorOpen = (needle) => until(`(function(){ var h=document.querySelector('#tradeboard-root .tb-pr-host'), r=document.getElementById('prm-root'), e=document.getElementById('prm-page-editor'); return h && r && h.contains(r) && e && e.getAttribute('contenteditable')==='true' && ${needle ? `e.innerText.indexOf(${JSON.stringify(needle)})>=0` : 'true'}; })()`, 20000);
