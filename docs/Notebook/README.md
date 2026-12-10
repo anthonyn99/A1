@@ -329,6 +329,18 @@ edited first and resolves `true` once the folder is on screen (called before
 the mount finishes, it sets the folder the app opens on). Both sides have it
 (`_<key>SetFolder` in each app); `tests/live/notebook-host.live.js` runs it.
 
+Outside control (added 2026-12-10 for TradeHub's Iris; both sides, `_<key>Control`
+in each app). Each resolves once the mount is ready:
+- `Notebook.search(key, text)` fills the list's search box (`''` empties it).
+- `Notebook.mode(key, 'edit' | 'view')` switches the open page.
+- `Notebook.exportPdf(key)` does Export PDF on the open page (a locked page does nothing).
+- `Notebook.openTrash(key)` opens the Trash to look; restoring or deleting there
+  stays with the person at the screen.
+- `Notebook.current(key)` gives `{ id, title, mode, search }`.
+
+Renaming a plain page is `Notebook.putPage(key, { id, title })`; a pinned page is
+refused there.
+
 A host moving its old pages in calls `Notebook.importPages(key, pages, tag)`
 once mounted (added 2026-10-29; StudyOS's notes and TradeBoard's Strats came in
 this way). `pages` are entries in the shape under "Data layout" (`id`, `title`,
