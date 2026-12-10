@@ -67,7 +67,9 @@ const ok = (name, cond, extra) => {
     const nat = JSON.parse(await js(`var r=document.querySelector('[data-mk]'); return JSON.stringify({ sel:[...r.querySelectorAll('select')].filter(function(s){return s.closest('[data-native]');}).length, selN:r.querySelectorAll('select').length,
         dates:r.querySelectorAll('input[type=date],input[type=time],input[type=datetime-local],input[type=color]').length, ctl:!!window.A1Controls });`));
     ok('no native control: the three selects (universe, Add card, Layout) are A1\'s, no date or time input', nat.ctl && nat.selN === 3 && nat.sel === 0 && nat.dates === 0, JSON.stringify(nat));
-    const btn = JSON.parse(await js(`var bad=[]; document.querySelectorAll('[data-mk] button, [data-mk] select').forEach(function(b){ if(b.classList.contains('a1-edge')) return; var cs=getComputedStyle(b); if(parseFloat(cs.borderTopWidth)<1||cs.borderTopStyle==='none'||/rgba\\(0, 0, 0, 0\\)|transparent/.test(cs.borderTopColor)) bad.push(b.className||b.textContent); });
+    const btn = JSON.parse(await js(`var bad=[]; document.querySelectorAll('[data-mk] button, [data-mk] select').forEach(function(b){ if(b.classList.contains('a1-edge')) return; var cs=getComputedStyle(b);
+      /* a native select hidden behind A1's own trigger is not drawn; a segment's outline is its switch's track */
+      if(+cs.opacity===0 || b.getBoundingClientRect().width<=1) return; var seg=b.parentElement && b.parentElement.closest('.tbx-seg, .tbv2-seg'); if(seg && parseFloat(getComputedStyle(seg).borderTopWidth)>=1) return; if(parseFloat(cs.borderTopWidth)<1||cs.borderTopStyle==='none'||/rgba\\(0, 0, 0, 0\\)|transparent/.test(cs.borderTopColor)) bad.push(b.className||b.textContent); });
       return JSON.stringify({ n: document.querySelectorAll('[data-mk] button').length, bad: bad });`));
     ok(`every button (${btn.n}) is bordered`, btn.n >= 18 && btn.bad.length === 0, btn.bad.join());
     ok('tickers are links, not buttons', await js(`return document.querySelectorAll('[data-mk] a[data-ticker]').length > 20 && !document.querySelector('[data-mk] button[data-ticker]');`));
