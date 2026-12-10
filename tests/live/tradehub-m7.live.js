@@ -28,8 +28,8 @@ const ok = (name, cond, extra) => {
     await c.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 0 });
   };
   const VIS = `function vis(e){ if(!e) return false; var r=e.getBoundingClientRect(), s=getComputedStyle(e); return r.width>0 && r.height>0 && s.display!=='none' && s.visibility!=='hidden'; }`;
-  const left = (id) => tab(id).then(() => sleep(1800)).then(() => js(`${VIS} var e=[...document.querySelectorAll('h2, .tbx-title')].find(vis); return e ? Math.round(e.getBoundingClientRect().left) : -1;`));
-  const launchOnTop = () => js(`${VIS} var l=document.querySelector('[data-nq-launch]'); if(!vis(l)) return JSON.stringify({ shown: false }); var r=l.getBoundingClientRect(), top=document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  const left = (id) => tab(id).then(() => sleep(1800)).then(() => js(`${VIS} var e=[...document.querySelectorAll('#tradeboard-root .tb-main :is(h1, h2, .tbx-title)')].find(vis); return e ? Math.round(e.getBoundingClientRect().left) : -1;`));
+  const launchOnTop = () => js(`${VIS} var l=[...document.querySelectorAll('[data-nq-launch]')].find(vis); if(!vis(l)) return JSON.stringify({ shown: false }); var r=l.getBoundingClientRect(), top=document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     var fab=[...document.querySelectorAll('.nb-fab')].find(vis), f=fab && fab.getBoundingClientRect();
     return JSON.stringify({ shown: true, lr: [Math.round(r.top), Math.round(r.bottom), Math.round(r.left)], fr: f ? [Math.round(f.top), Math.round(f.bottom), Math.round(f.left)] : null, ih: innerHeight, top: !!top && l.contains(top), clear: !f || f.bottom <= r.top || f.top >= r.bottom || f.right <= r.left || f.left >= r.right });`).then(JSON.parse);
   const playbook = async () => { await tab('playbook'); await until(`!!document.querySelector('.tb-pb-host .nb-shell')`, 15000); await sleep(1500); };
@@ -56,7 +56,9 @@ const ok = (name, cond, extra) => {
   console.log('\n2. Tablet (820)');
   await set(820, 1180, true); await sleep(900);
   const ref = await left('scanner'), jl = await left('journal'), pf = await left('portfolio');
-  ok('Journal and Portfolio line up with every other tab', jl === ref && pf === ref, JSON.stringify({ scanner: ref, journal: jl, portfolio: pf }));
+  // The new look (L0, 2026-12-09) sets Journal and Portfolio in one glass panel: their titles share one small inset.
+  const v2 = await js(`return document.documentElement.classList.contains('tb-v2');`);
+  ok('Journal and Portfolio line up with every other tab (the new look: both at the glass panel\'s inset)', v2 ? jl === pf && jl - ref >= 8 && jl - ref <= 24 : jl === ref && pf === ref, JSON.stringify({ scanner: ref, journal: jl, portfolio: pf, v2 }));
   await playbook();
   const tl = await launchOnTop();
   ok('Playbook: the launcher on top of the Notebook and clear of its + button', tl.shown && tl.top && tl.clear, JSON.stringify(tl));
@@ -65,7 +67,7 @@ const ok = (name, cond, extra) => {
   console.log('\n3. Desktop (1280)');
   await set(1280, 800, false); await sleep(900);
   const dref = await left('scanner'), dj = await left('journal'), dp = await left('portfolio');
-  ok('Journal and Portfolio keep their 28 px inset, as before', dj === dref + 28 && dp === dref + 28, JSON.stringify({ scanner: dref, journal: dj, portfolio: dp }));
+  ok('Journal and Portfolio keep their inset (28 px classic; the new look\'s glass panel inset, the same for both)', v2 ? dj === dp && dj - dref >= 8 && dj - dref <= 28 : dj === dref + 28 && dp === dref + 28, JSON.stringify({ scanner: dref, journal: dj, portfolio: dp, v2 }));
 
   ok('no page errors', !errs.length, errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
