@@ -50,7 +50,7 @@ const ok = (name, cond, extra) => {
   await set(390, 844, true);
   await boot({ quant: true });
   await tab('prompt'); await until(`!!document.querySelector('.ctl-subs')`, 10000); await sleep(800);
-  const subs = JSON.parse(await js(`${VIS} var s=document.querySelector('.ctl-subs'); return JSON.stringify({ h: [...s.querySelectorAll('.tbx-ib')].filter(vis).map(function(b){ return Math.round(b.getBoundingClientRect().height); }), scrolls: getComputedStyle(s).overflowX, more: s.scrollWidth > s.clientWidth });`));
+  const subs = JSON.parse(await js(`${VIS} var s=document.querySelector('.ctl-subs'); return JSON.stringify({ h: [...s.querySelectorAll('.tbx-ib, [role="tab"]')].filter(vis).map(function(b){ return Math.round(b.getBoundingClientRect().height); }), scrolls: getComputedStyle(s).overflowX, more: s.scrollWidth > s.clientWidth });`));
   ok('Control: the sub-tabs are 40 px and scroll sideways', subs.h.length >= 4 && subs.h.every((x) => x >= 40) && subs.scrolls === 'auto', JSON.stringify(subs));
   await until(`!!document.querySelector('[data-wlm-remove]')`, 8000);
   const x = JSON.parse(await js(`var b=document.querySelector('[data-wlm-remove]'), r=b.getBoundingClientRect(); var at=function(dx,dy){ var e=document.elementFromPoint(r.left + r.width / 2 + dx, r.top + r.height / 2 + dy); return !!e && b.contains(e); };
