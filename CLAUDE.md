@@ -159,8 +159,8 @@ here in full and wins over any older doc:
   (`workers2/quant-api`, account 2, D1 only, no KV), the worker's test
   (`tests/quant-api.test.js`) and the live tests (`tests/live/tradehub-quant-*`,
   `tradehub-playbook-switch`).
-- **Iris improvements** ("continue Iris", any change to Iris or TradeHub): Batch 9 (planned 2026-12-09, I0-I12,
-  built after New Look L15). Read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\iris.md`. Rulebook 23
+- **Iris improvements** ("continue Iris", any change to Iris or TradeHub): Batch 9 (planned 2026-12-09, I0-I12 + MEM):
+  **COMPLETE 2026-12-10**. Read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\iris.md`. Rulebook 23
   (every TradeHub change keeps Iris current) and 24 (Iris deletes only safely: asks first, undoable, never permanent) apply to every TradeHub edit.
 - **A new PC** ("I switched PCs", "set up TradeHub here"; rulebook 21): clone A1 and A1-Priv side by side, then run
   `C:\Users\antho\Desktop\A1-Priv\tools\pc-setup.ps1`; what stays local and why is A1-Priv
