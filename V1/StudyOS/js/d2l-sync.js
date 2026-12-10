@@ -192,8 +192,38 @@
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
 
+  /* What becomes a StudyOS item, by the D2L tool that made it (items.js in the
+     Worker). Readings, checklists and module dates are off by default: they
+     are not deadlines you hand anything in for. */
+  var DEFAULT_TYPES = {
+    assignment: true, quiz: true, discussion: true,
+    checklist: false, module: false, material: false, note: false, survey: false, event: false,
+  };
+  var TYPE_LABELS = [
+    ['assignment', 'Assignments'], ['quiz', 'Quizzes & exams'], ['discussion', 'Discussions'],
+    ['checklist', 'Checklists'], ['module', 'Module dates'], ['event', 'Other events'],
+  ];
+
   function defaultMap() {
-    return { version: 1, lastSyncAt: 0, horizonDays: 210, lookbackDays: 30, courses: {} };
+    return {
+      version: 2, lastSyncAt: 0, horizonDays: 210, lookbackDays: 30,
+      autoSync: true, types: Object.assign({}, DEFAULT_TYPES), courses: {},
+    };
+  }
+
+  /* v1 maps were keyed on course names guessed from item titles ("FINALEXAM",
+     "QUIZ1CHAPTER12"); v2 keys are D2L course ids ("ou4034534"). The old
+     entries can never match again, so they are dropped, not migrated. */
+  function upgradeMap(map) {
+    var m = map && typeof map === 'object' ? map : defaultMap();
+    m.courses = m.courses || {};
+    if (!m.version || m.version < 2) {
+      Object.keys(m.courses).forEach(function (k) { if (!/^ou\d+$/.test(k)) delete m.courses[k]; });
+      m.version = 2;
+    }
+    if (!m.types) m.types = Object.assign({}, DEFAULT_TYPES);
+    if (m.autoSync === undefined) m.autoSync = true;
+    return m;
   }
 
   /* Match a detected D2L course against an existing StudyOS class, so the
@@ -201,20 +231,45 @@
      (MATH 2202 vs math-2202) then falls back to a name prefix. */
   function normKey(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 
+  var STOP = { to: 1, of: 1, in: 1, and: 1, the: 1, for: 1, a: 1, an: 1, intro: 1, introduction: 1, i: 1, ii: 0 };
+  function words(s) {
+    return String(s || '').toLowerCase().replace(/&/g, ' and ').split(/[^a-z0-9]+/)
+      .filter(function (w) { return w && !STOP[w]; });
+  }
+
   function guessClassId(course, classes) {
     var key = normKey(course.key);
     var label = normKey(course.label);
+    var code = normKey(course.code);
+    // 1. A code: the class's code against the course's code, key or label.
     for (var i = 0; i < classes.length; i++) {
-      var c = classes[i];
-      var code = normKey(c.code);
-      if (code && (code === key || code === label)) return c.id;
+      var cc = normKey(classes[i].code);
+      if (cc && (cc === code || cc === key || cc === label)) return classes[i].id;
     }
+    // 2. A name: exact, or one contains the other, or the course's code in it.
     for (var j = 0; j < classes.length; j++) {
-      var c2 = classes[j], nm = normKey(c2.name);
+      var nm = normKey(classes[j].name);
       if (!nm) continue;
-      if (nm === key || nm === label) return c2.id;
-      if (key && nm.indexOf(key) === 0) return c2.id;
-      if (key && key.indexOf(nm) === 0 && nm.length >= 4) return c2.id;
+      if (nm === key || nm === label) return classes[j].id;
+      if (code && nm.indexOf(code) !== -1) return classes[j].id;
+      if (label.length >= 4 && nm.length >= 4 && (nm.indexOf(label) !== -1 || label.indexOf(nm) !== -1)) return classes[j].id;
+      if (key && !/^OU\d+$/.test(key) && nm.indexOf(key) === 0) return classes[j].id;
+      if (key && !/^OU\d+$/.test(key) && key.indexOf(nm) === 0 && nm.length >= 4) return classes[j].id;
+    }
+    // 3. Most of the course's words in the class name ("World History II" vs
+    //    "Survey of World History II"). Only one class may qualify.
+    var cw = words(course.label);
+    if (cw.length) {
+      var best = '', bestScore = 0, tie = false;
+      classes.forEach(function (c) {
+        var nw = words(c.name);
+        if (!nw.length) return;
+        var hit = cw.filter(function (w) { return nw.indexOf(w) !== -1; }).length;
+        var score = hit / Math.min(cw.length, nw.length);
+        if (score > bestScore) { best = c.id; bestScore = score; tie = false; }
+        else if (score === bestScore) tie = true;
+      });
+      if (bestScore >= 0.6 && !tie) return best;
     }
     return '';
   }
@@ -226,10 +281,18 @@
 
   function uid() { return 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
+  /* "Quiz 1 - Requires Respondus … - Due" and "Quiz 1" are the same item. */
+  function titleKey(s) {
+    return String(s || '')
+      .replace(/\s+[-–—]\s+(Due|Available|Availability Ends|Availability Starts|Starts|Ends)\s*$/i, '')
+      .replace(/\s*[-–—]\s*Requires Respondus.*$/i, '')
+      .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+
   /* ── Reconcile ────────────────────────────────────────────────────────────
      Pure with respect to the bridge: computes the next arrays and a report,
      and does not apply anything. dryRun() and the UI both use it. */
-  function reconcile(payload, map) {
+  function reconcile(payload, map, newClasses) {
     // NOT learnDone(): after a remote replace the array's `done` flags are
     // whatever the incoming document said, which is precisely the value this
     // Map exists to override. Re-reading here would let the replace poison the
@@ -239,7 +302,8 @@
     var curEvents = B.getEvents() || [];
     var curTasks = B.getTasks() || [];
     var classIds = {};
-    classes.forEach(function (c) { if (c && c.id) classIds[c.id] = true; });
+    // newClasses: classes the mapping panel will create on apply.
+    classes.concat(newClasses || []).forEach(function (c) { if (c && c.id) classIds[c.id] = true; });
 
     var existing = new Map();
     curEvents.concat(curTasks).forEach(function (it) {
@@ -249,25 +313,53 @@
     var lo = shiftISO(-Math.abs(map.lookbackDays || 30));
     var hi = shiftISO(Math.abs(map.horizonDays || 210));
 
+    var types = map.types || DEFAULT_TYPES;
     var incoming = (payload.items || []).filter(function (i) {
       var cfg = map.courses[i.courseKey];
       if (!cfg || !cfg.enabled || !cfg.classId) return false;
       // A class deleted in StudyOS must not leave orphaned imports behind.
       if (!classIds[cfg.classId]) return false;
+      // Only the kinds of D2L item chosen in the panel. A feed without tools
+      // (other schools: payload.located === false) has nothing to filter on.
+      if (i.tool && payload.located !== false && !types[i.tool]) return false;
       return i.date >= lo && i.date <= hi;
     });
 
     var nextEvents = curEvents.filter(function (e) { return !(e && e._d2l); });
     var nextTasks = curTasks.filter(function (t) { return !(t && t._d2l); });
 
-    var report = { added: 0, updated: 0, unchanged: 0, removed: 0, seen: {} };
+    var report = { added: 0, updated: 0, unchanged: 0, removed: 0, seen: {}, byCourse: {} };
+
+    /* Imports made under an older key (v1 keyed each Due/Available event
+       separately) are matched to their new item by class + name, so the
+       new item keeps the old id (TaskHub mirror), the tick, notes and priority,
+       instead of being re-added beside a removed twin. */
+    var incomingKeys = {};
+    incoming.forEach(function (i) { incomingKeys[i.key] = true; });
+    var legacy = new Map();
+    existing.forEach(function (it, k) {
+      if (incomingKeys[k]) return;
+      var lk = it.classId + '|' + titleKey(it.name);
+      if (!legacy.has(lk)) legacy.set(lk, { k: k, it: it });
+    });
 
     incoming.forEach(function (i) {
       var cfg = map.courses[i.courseKey];
       var prior = existing.get(i.key);
+      if (!prior) {
+        var old = legacy.get(cfg.classId + '|' + titleKey(i.title));
+        if (old) {
+          prior = old.it;
+          legacy.delete(cfg.classId + '|' + titleKey(i.title));
+          report.seen[old.k] = true;
+          noteDone(i.key, doneFor(old.k, prior.done), ++_seq);
+        }
+      }
       var when = localizeTime(i);
+      // auto: an exam is an event (countdown, weight); anything handed in is a task.
       var asTask = cfg.importAs === 'tasks' ||
-        (cfg.importAs !== 'events' && (i.allDay || i.type === 'hw'));
+        (cfg.importAs !== 'events' && (i.tool ? i.type !== 'exam' : (i.allDay || i.type === 'hw')));
+      report.byCourse[i.courseKey] = (report.byCourse[i.courseKey] || 0) + 1;
 
       report.seen[i.key] = true;
 
@@ -283,10 +375,10 @@
           name: i.title,                                        // D2L wins
           dueDate: when.date,                                   // D2L wins
           dueTime: when.time,                                   // D2L wins
-          priority: prior ? prior.priority : 'medium',          // local wins
+          priority: (prior && prior.priority) || 'medium',      // local wins
           classId: cfg.classId,
-          notes: prior ? prior.notes : (i.description || ''),   // local wins
-          notif: prior ? prior.notif : 'none',                  // local wins
+          notes: (prior && prior.notes != null) ? prior.notes : (i.url || i.description || ''), // local wins
+          notif: (prior && prior.notif) || 'none',              // local wins
           repeat: 'none', repeatDays: [], repeatEndDate: '',
           done: doneFor(i.key, prior ? prior.done : false),     // local wins
           _d2l: { k: i.key, at: Date.now() },
@@ -302,7 +394,7 @@
           classId: cfg.classId,
           // A type the user corrected by hand outranks the heuristic.
           type: (prior && prior._d2lTypeOverride) ? prior._d2lTypeOverride : i.type,
-          notif: prior ? prior.notif : 'none',                  // local wins
+          notif: (prior && prior.notif) || 'none',              // local wins
           weight: prior ? (prior.weight || 0) : 0,              // local wins
           repeat: 'none', repeatDays: [], repeatEndDate: '',
           _d2l: { k: i.key, at: Date.now() },
@@ -348,7 +440,7 @@
     return null;
   }
 
-  async function apply(report, map) {
+  async function apply(report, map, newClasses) {
     var err = guard(report);
     if (err) { await window.uiAlert(err, { title: 'Import stopped' }); return false; }
 
@@ -361,9 +453,16 @@
       if (!ok) return false;
     }
 
-    map.lastSyncAt = Date.now();
-    B.applyD2L({ events: report.events, tasks: report.tasks, map: map });
+    commit(report, map, newClasses);
     return true;
+  }
+
+  function commit(report, map, newClasses) {
+    map.lastSyncAt = Date.now();
+    map.lastCounts = report.byCourse || {};
+    setLocalLast(map.lastSyncAt);
+    setAttention('');
+    B.applyD2L({ events: report.events, tasks: report.tasks, map: map, newClasses: newClasses || [] });
   }
 
   /* ── UI ───────────────────────────────────────────────────────────────────
@@ -460,55 +559,55 @@
     setTimeout(function () { var i = m.querySelector('#d2l-url'); if (i) i.focus(); }, 30);
   }
 
-  /* Panel 2 — Map courses onto classes */
+  /* Panel 2 — Map courses onto classes
+     Courses come from D2L itself, one per course offering, each pre-matched to
+     a StudyOS class. A course that matches nothing offers to create its class,
+     so connecting is one click. Needed again only when a new course appears. */
   var _pendingMap = null;
+  var NEW_CLASS = '__new__';
 
   function openMapping(probe) {
     var classes = (bridge() && B.getClasses()) || [];
-    var map = B.getD2LMap() || defaultMap();
-    map.courses = map.courses || {};
+    var map = upgradeMap(B.getD2LMap());
+    var courses = (probe.courses || []).filter(function (c) { return c.key !== '(unassigned)'; });
 
-    (probe.courses || []).forEach(function (c) {
-      if (!map.courses[c.key]) {
-        var guess = guessClassId(c, classes);
+    courses.forEach(function (c) {
+      var cur = map.courses[c.key];
+      var live = cur && cur.classId && classes.some(function (k) { return k.id === cur.classId; });
+      if (!live) {
         map.courses[c.key] = {
-          classId: guess, label: c.label, importAs: 'auto', enabled: !!guess,
+          classId: guessClassId(c, classes) || NEW_CLASS, label: c.label, code: c.code || '',
+          importAs: (cur && cur.importAs) || 'auto', enabled: true,
         };
       } else {
-        map.courses[c.key].label = c.label;
+        cur.label = c.label;
+        cur.code = c.code || cur.code || '';
       }
     });
     _pendingMap = map;
 
     var opts = function (sel) {
-      return '<option value="">— Skip this course —</option>' +
+      return '<option value="' + NEW_CLASS + '"' + (sel === NEW_CLASS ? ' selected' : '') + '>New class</option>' +
+        '<option value=""' + (sel === '' ? ' selected' : '') + '>Skip this course</option>' +
         classes.map(function (c) {
           return '<option value="' + esc(c.id) + '"' + (c.id === sel ? ' selected' : '') + '>' +
             esc(c.name) + (c.code ? ' (' + esc(c.code) + ')' : '') + '</option>';
         }).join('');
     };
 
-    var rows = (probe.courses || []).map(function (c) {
+    var rows = courses.map(function (c) {
       var cfg = map.courses[c.key];
+      var meta = [c.term, c.section && 'Section ' + c.section, c.code,
+        c.count + ' deadline' + (c.count === 1 ? '' : 's')].filter(Boolean).join(' · ');
       return '<div class="d2l-row" data-key="' + esc(c.key) + '">' +
-        '<h4>' + esc(c.label) +
-        (c.confidence === 'low' ? '<span class="d2l-flag">check this</span>' : '') + '</h4>' +
-        '<div class="d2l-meta">' + c.count + ' item' + (c.count === 1 ? '' : 's') + ' in Brightspace</div>' +
-        '<select class="d2l-sel" data-cls>' + opts(cfg.classId) + '</select>' +
-        '<div class="d2l-seg"><span>Import as</span>' +
-        ['auto', 'events', 'tasks'].map(function (v) {
-          return '<button data-as="' + v + '" aria-pressed="' + (cfg.importAs === v) + '">' + v + '</button>';
-        }).join('') + '</div></div>';
+        '<h4>' + esc(c.label) + '</h4>' +
+        '<div class="d2l-meta">' + esc(meta) + '</div>' +
+        '<select class="d2l-sel" data-cls>' + opts(cfg.enabled ? cfg.classId : '') + '</select></div>';
     }).join('');
 
-    var noClasses = classes.length
-      ? ''
-      : '<div class="d2l-warn">You have no classes yet. Close this, add your classes in StudyOS, ' +
-        'then reopen Brightspace to map them.</div>';
-
     var m = shell('Match your courses',
-      '<p class="d2l-p">Pick the StudyOS class each Brightspace course belongs to. Anything left on ' +
-      '<b>Skip</b> is ignored entirely, so a wrong guess here costs nothing.</p>' + noClasses + rows,
+      '<p class="d2l-p">Each Brightspace course and the StudyOS class its deadlines go to. ' +
+      '<b>New class</b> creates it for you.</p>' + rows,
       '<button class="d2l-btn" data-cancel>Cancel</button>' +
       '<button class="d2l-btn pri" data-next>Preview import</button>');
 
@@ -519,21 +618,27 @@
         _pendingMap.courses[key].classId = this.value;
         _pendingMap.courses[key].enabled = !!this.value;
       };
-      row.querySelectorAll('[data-as]').forEach(function (b) {
-        b.onclick = function () {
-          _pendingMap.courses[key].importAs = b.getAttribute('data-as');
-          row.querySelectorAll('[data-as]').forEach(function (o) {
-            o.setAttribute('aria-pressed', String(o === b));
-          });
-        };
-      });
     });
     m.querySelector('[data-next]').onclick = function () { runPreview(_pendingMap); };
   }
 
+  /* Classes the mapping chose to create. They get their ids now, so the
+     preview can count their deadlines, and are only added on apply. */
+  function pendingClasses(map) {
+    var out = [];
+    Object.keys(map.courses).forEach(function (k) {
+      var cfg = map.courses[k];
+      if (cfg.enabled && cfg.classId === NEW_CLASS) {
+        cfg.classId = uid();
+        out.push({ id: cfg.classId, name: cfg.label || k, code: cfg.code || '' });
+      }
+    });
+    return out;
+  }
+
   /* Panel 3 — Preview and apply */
   async function runPreview(map) {
-    var m = shell('Checking Brightspace…', '<p class="d2l-p">Fetching your calendar…</p>', '');
+    shell('Checking Brightspace…', '<p class="d2l-p">Fetching your calendar…</p>', '');
     var payload = await api('/sync', { force: true });
     if (!payload || !payload.ok) {
       shell('Brightspace', '<div class="d2l-err">' + esc((payload && payload.error) || 'Sync failed.') + '</div>',
@@ -542,16 +647,17 @@
       return;
     }
 
-    var rep = reconcile(payload, map);
+    var newClasses = pendingClasses(map);
+    var rep = reconcile(payload, map, newClasses);
     var hard = guard(rep);
 
     var notes = [];
     if (payload.stale) notes.push('Showing the last successful fetch — Brightspace did not respond just now.');
-    if (payload.recurringCount) {
-      notes.push(payload.recurringCount + ' repeating item' + (payload.recurringCount === 1 ? ' was' : 's were') +
-        ' imported as a single entry each. Brightspace repeat rules are not expanded.');
-    }
     if (payload.truncated) notes.push('Your calendar is unusually large, so only the first ' + payload.totalParsed + ' items were read.');
+    if (newClasses.length) {
+      notes.push('Creates ' + newClasses.length + ' class' + (newClasses.length === 1 ? '' : 'es') + ': ' +
+        newClasses.map(function (c) { return c.name; }).join(', ') + '.');
+    }
 
     var body = hard
       ? '<div class="d2l-err">' + esc(hard) + '</div>'
@@ -565,16 +671,22 @@
         ' KB</b> of your 900 KB budget.</p>' +
         (notes.length ? '<p class="d2l-note" style="margin-top:10px">' + notes.map(esc).join('<br>') + '</p>' : '');
 
+    var nothing = rep.added + rep.updated + rep.removed === 0 && !newClasses.length;
     var foot = hard
       ? '<button class="d2l-btn" data-cancel>Close</button>'
       : '<button class="d2l-btn" data-back>Back</button>' +
-        '<button class="d2l-btn pri" data-apply>' +
-        (rep.added + rep.updated + rep.removed === 0 ? 'Nothing to change' : 'Import') + '</button>';
+        '<button class="d2l-btn pri" data-apply>' + (nothing ? 'Nothing to change' : 'Import') + '</button>';
 
     var mm = shell('Preview import', body, foot);
     if (mm.querySelector('[data-cancel]')) mm.querySelector('[data-cancel]').onclick = close;
     if (mm.querySelector('[data-back]')) {
       mm.querySelector('[data-back]').onclick = function () {
+        // The ids minted for new classes are not real yet: offer "New class" again.
+        newClasses.forEach(function (c) {
+          Object.keys(map.courses).forEach(function (k) {
+            if (map.courses[k].classId === c.id) map.courses[k].classId = NEW_CLASS;
+          });
+        });
         openMapping({ courses: payload.courses });
       };
     }
@@ -582,16 +694,34 @@
     if (ap) {
       ap.onclick = async function () {
         ap.disabled = true;
-        var ok = await apply(rep, map);
+        if (nothing) { commit(rep, map, []); close(); return; }
+        var ok = await apply(rep, map, newClasses);
         if (ok) {
           shell('Brightspace',
             '<p class="d2l-p">Imported. ' + rep.added + ' added, ' + rep.updated + ' updated' +
-            (rep.removed ? ', ' + rep.removed + ' removed' : '') + '.</p>',
+            (rep.removed ? ', ' + rep.removed + ' removed' : '') + '.</p>' +
+            '<p class="d2l-note">From now on this runs by itself whenever StudyOS opens.</p>',
             '<button class="d2l-btn pri" data-cancel>Done</button>');
           elModal.querySelector('[data-cancel]').onclick = close;
         } else { ap.disabled = false; }
       };
     }
+  }
+
+  /* ── Time text (rulebook 18) ─────────────────────────────────────────── */
+  function ago(ms) {
+    var m = Math.round((Date.now() - ms) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + 'm ago';
+    var h = Math.round(m / 60);
+    return h < 48 ? h + 'h ago' : Math.round(h / 24) + 'd ago';
+  }
+  function whenText(ms) {
+    if (!ms) return 'never';
+    var d = new Date(ms);
+    return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + ', ' +
+      d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) +
+      ' (' + ago(ms) + ')';
   }
 
   /* Entry point */
@@ -608,25 +738,67 @@
 
     if (!s.status || !s.status.configured) { panelConnect(); return; }
 
-    var map = B.getD2LMap();
-    var known = map && map.courses && Object.keys(map.courses).length;
-    var last = s.status.lastFetchAt
-      ? new Date(s.status.lastFetchAt).toLocaleString()
-      : 'never';
+    var map = upgradeMap(B.getD2LMap());
+    var classes = B.getClasses() || [];
+    var nameOf = function (id) {
+      var c = classes.find(function (x) { return x.id === id; });
+      return c ? c.name : '';
+    };
+    var keys = Object.keys(map.courses).filter(function (k) { return map.courses[k].enabled; });
+    // Nothing matched yet: the matching screen is the only useful next step.
+    if (!keys.length) {
+      var probe = await api('/sync', { force: false });
+      if (probe && probe.ok) { openMapping({ courses: probe.courses }); return; }
+    }
+    var counts = map.lastCounts || {};
+    var attn = getAttention();
+
+    var courseRows = keys.length
+      ? keys.map(function (k) {
+          var cfg = map.courses[k];
+          var n = counts[k] || 0;
+          return '<div class="d2l-row"><h4>' + esc(cfg.label || k) + '</h4>' +
+            '<div class="d2l-meta" style="margin:0">' + esc(nameOf(cfg.classId) || 'No class') + ' · ' +
+            n + ' deadline' + (n === 1 ? '' : 's') + '</div></div>';
+        }).join('')
+      : '<p class="d2l-p">No courses matched yet. Use <b>Match courses</b> to set them up.</p>';
+
+    var typeRow = '<div class="d2l-seg" style="margin:4px 0 14px"><span>Import</span>' +
+      TYPE_LABELS.map(function (t) {
+        return '<button data-type="' + t[0] + '" aria-pressed="' + !!map.types[t[0]] + '">' + esc(t[1]) + '</button>';
+      }).join('') + '</div>';
 
     var body =
-      '<p class="d2l-p">Connected to <b>' + esc(s.status.host || 'Brightspace') + '</b>.<br>' +
-      'Last checked: ' + esc(last) + '.</p>' +
-      (known ? '' : '<p class="d2l-p">No courses matched yet — run a sync to set them up.</p>');
+      (attn ? '<div class="d2l-warn">' + esc(attn.msg) + '</div>' : '') +
+      '<p class="d2l-p">Connected to <b>' + esc(s.status.host || 'Brightspace') + '</b>. ' +
+      'Last synced: ' + esc(whenText(Math.max(map.lastSyncAt || 0, getLocalLast()))) + '.</p>' +
+      typeRow +
+      '<div class="d2l-seg" style="margin:0 0 16px"><span>Sync automatically</span>' +
+      '<button data-auto aria-pressed="' + (map.autoSync !== false) + '">' +
+      (map.autoSync !== false ? 'On' : 'Off') + '</button></div>' +
+      courseRows;
 
     var m = shell('Brightspace', body,
       '<button class="d2l-btn" data-dis>Disconnect</button>' +
       '<button class="d2l-btn" data-remap>Match courses</button>' +
       '<button class="d2l-btn pri" data-sync>Sync now</button>');
 
-    m.querySelector('[data-sync]').onclick = function () {
-      runPreview(B.getD2LMap() || defaultMap());
+    // Type and auto-sync choices ride along with the next sync's map write;
+    // toggling alone writes nothing.
+    m.querySelectorAll('[data-type]').forEach(function (b) {
+      b.onclick = function () {
+        var t = b.getAttribute('data-type');
+        map.types[t] = !map.types[t];
+        b.setAttribute('aria-pressed', String(!!map.types[t]));
+      };
+    });
+    var au = m.querySelector('[data-auto]');
+    au.onclick = function () {
+      map.autoSync = map.autoSync === false;
+      au.setAttribute('aria-pressed', String(map.autoSync));
+      au.textContent = map.autoSync ? 'On' : 'Off';
     };
+    m.querySelector('[data-sync]').onclick = function () { runPreview(map); };
     m.querySelector('[data-remap]').onclick = async function () {
       var p = await api('/sync', { force: false });
       if (p && p.ok) openMapping({ courses: p.courses });
@@ -639,17 +811,116 @@
       if (!ok) return;
       await api('/feed/clear', {});
       setToken('');
+      setAttention('');
       close();
     };
   }
 
   window.sosD2LOpen = open;
 
+  /* ── Automatic sync ───────────────────────────────────────────────────────
+     Runs when StudyOS opens and when its tab comes back into view, at most
+     once per AUTO_EVERY per device (the Worker adds its own 15-minute floor on
+     the school's feed). It applies only what the preview would have applied
+     without a question; anything that would need one (an expired link, a
+     mass removal, a new course to match) changes nothing and marks the
+     sidebar button instead. It waits for Firestore's server copy
+     (fb-sos-server-seen), so it never reconciles against a stale cache.
+     An unchanged result writes nothing. */
+  var AUTO_EVERY = 6 * 60 * 60 * 1000;
+  var LAST_KEY = 'sos_d2l_last';
+  var ATTN_KEY = 'sos_d2l_attn';
+  var _autoBusy = false;
+
+  function getLocalLast() { try { return +localStorage.getItem(LAST_KEY) || 0; } catch (e) { return 0; } }
+  function setLocalLast(ms) { try { localStorage.setItem(LAST_KEY, String(ms)); } catch (e) {} }
+
+  function getAttention() {
+    try { var a = JSON.parse(localStorage.getItem(ATTN_KEY) || 'null'); return a && a.msg ? a : null; }
+    catch (e) { return null; }
+  }
+  function setAttention(msg) {
+    try { msg ? localStorage.setItem(ATTN_KEY, JSON.stringify({ msg: msg, at: Date.now() })) : localStorage.removeItem(ATTN_KEY); }
+    catch (e) {}
+    paintButton();
+  }
+
+  function serverSeen() { return !window._fbSosServerSeen || !!window._fbSosServerSeen(); }
+
+  async function autoSync(opts) {
+    var force = !!(opts && opts.force);
+    if (_autoBusy || !enabled() || !bridge() || !B.getD2LMap || !serverSeen()) return { skipped: 'not ready' };
+    if (!getToken()) return { skipped: 'no session' };   // never connected on this device
+    var map = upgradeMap(B.getD2LMap());
+    if (map.autoSync === false && !force) return { skipped: 'off' };
+    if (!force && Date.now() - Math.max(map.lastSyncAt || 0, getLocalLast()) < AUTO_EVERY) return { skipped: 'recent' };
+
+    _autoBusy = true;
+    try {
+      var p = await api('/sync', { force: false });
+      if (!p || !p.ok) {
+        if (!getToken()) setAttention('Brightspace is signed out on this device. Open it to unlock.');
+        return { error: (p && p.error) || 'no response' };
+      }
+      var fresh = (p.courses || []).filter(function (c) {
+        return c.key !== '(unassigned)' && !map.courses[c.key];
+      });
+      var hasMapped = Object.keys(map.courses).some(function (k) {
+        return map.courses[k].enabled && map.courses[k].classId;
+      });
+      if (!hasMapped) {
+        setAttention('Brightspace found your courses. Open it to match them to your classes.');
+        return { skipped: 'unmapped' };
+      }
+
+      var rep = reconcile(p, map);
+      var err = guard(rep);
+      if (err) { setAttention(err); return { blocked: err }; }
+      if (rep.removed > 0 && rep.removed > rep.existingCount / 2) {
+        setAttention(rep.removed + ' imported items would be removed. Open Brightspace to review before anything changes.');
+        return { blocked: 'mass removal' };
+      }
+
+      var changed = rep.added + rep.updated + rep.removed;
+      if (changed) {
+        commit(rep, map, []);
+        if (window.showNotif) {
+          window.showNotif('check', 'Brightspace synced', [
+            rep.added && rep.added + ' new',
+            rep.updated && rep.updated + ' changed',
+            rep.removed && rep.removed + ' removed',
+          ].filter(Boolean).join(' · '));
+        }
+      } else {
+        // Nothing moved: remember the check on this device only, no cloud write.
+        setLocalLast(Date.now());
+        setAttention('');
+      }
+      if (fresh.length) {
+        setAttention('New course in Brightspace: ' + fresh.map(function (c) { return c.label; }).join(', ') +
+          '. Open it to choose its class.');
+      }
+      return { added: rep.added, updated: rep.updated, removed: rep.removed, applied: !!changed };
+    } finally {
+      _autoBusy = false;
+    }
+  }
+
+  function kick() { setTimeout(function () { autoSync().catch(function () {}); }, 1500); }
+  window.addEventListener('fb-sos-server-seen', kick, { once: true });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') kick();
+  });
+  // Already past the server load when this file ran (it loads late).
+  if (window._fbSosServerSeen && window._fbSosServerSeen()) kick();
+
   // Test seam: scripts/test-d2l-client.mjs drives reconcile() directly so the
   // done-carry-over can be asserted on the rebuilt items, not just on counts.
   window._d2lInternals = { reconcile: reconcile, guard: guard, learnDone: learnDone,
                            learnNewKeysOnly: learnNewKeysOnly, doneFor: doneFor,
                            localizeTime: localizeTime, defaultMap: defaultMap,
+                           upgradeMap: upgradeMap, autoSync: autoSync,
+                           getAttention: getAttention, pendingClasses: pendingClasses,
                            guessClassId: guessClassId, doneMap: _d2lDone };
 
   // Console helper: report what a sync WOULD do, without applying anything.
@@ -657,19 +928,29 @@
     if (!bridge()) return 'bridge not ready';
     var p = await api('/sync', { force: true });
     if (!p || !p.ok) return p;
-    var rep = reconcile(p, B.getD2LMap() || defaultMap());
+    var rep = reconcile(p, upgradeMap(B.getD2LMap()));
     return {
       added: rep.added, updated: rep.updated, unchanged: rep.unchanged, removed: rep.removed,
-      incoming: rep.incomingCount, existing: rep.existingCount,
-      bytes: rep.bytes, blocked: guard(rep), courses: p.courses,
+      incoming: rep.incomingCount, existing: rep.existingCount, byCourse: rep.byCourse,
+      bytes: rep.bytes, blocked: guard(rep), term: p.term, courses: p.courses,
     };
   };
 
   // Hide the entry point entirely when unconfigured, rather than offering a
-  // button that can only fail.
+  // button that can only fail. A sync that needs a look marks it.
   function paintButton() {
     var b = document.getElementById('sos-d2l-btn');
-    if (b) b.style.display = enabled() ? '' : 'none';
+    if (!b) return;
+    b.style.display = enabled() ? '' : 'none';
+    var a = getAttention();
+    b.classList.toggle('d2l-attn', !!a);
+    b.title = a ? a.msg : 'Your Brightspace deadlines, synced automatically';
+    if (!document.getElementById('d2l-attn-style')) {
+      var st = document.createElement('style');
+      st.id = 'd2l-attn-style';
+      st.textContent = '#sos-d2l-btn.d2l-attn{border-color:var(--accent,#8D769A);box-shadow:inset 0 0 0 1px var(--accent,#8D769A)}';
+      document.head.appendChild(st);
+    }
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', paintButton);

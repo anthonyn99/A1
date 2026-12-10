@@ -21,7 +21,7 @@ import vm from 'node:vm';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const src = readFileSync(resolve(root, 'js/d2l-sync.js'), 'utf8');
+const src = readFileSync(resolve(root, 'StudyOS/js/d2l-sync.js'), 'utf8');
 const listeners={};
 let classes=[{id:'c1',name:'Calculus II',code:'MATH 2202'}], events=[], tasks=[], d2lMap=null;
 const el=()=>({style:{},querySelector:()=>el(),querySelectorAll:()=>[],appendChild(){},addEventListener(){},setAttribute(){},getAttribute:()=>'',remove(){},focus(){}});
@@ -111,6 +111,82 @@ chk('zero-guard blocks',!!I.guard(rep),String(I.guard(rep)).slice(0,60));
 chk('MATH 2202 matches code math-2202',
   I.guessClassId({key:'MATH2202',label:'MATH 2202'},[{id:'z',name:'Calc',code:'math-2202'}])==='z');
 chk('no match returns empty',I.guessClassId({key:'ZZZ999',label:'ZZZ'},[{id:'z',name:'Calc',code:'math-2202'}])==='');
+
+// ── v2: one deadline per D2L item, courses keyed by D2L course id ─────────
+// 10. Map upgrade: v1's title-guessed "courses" are dropped, real ones kept.
+const up=I.upgradeMap({version:1,courses:{FINALEXAM:{},QUIZ1CHAPTER12:{},ou4034534:{classId:'c1'}}});
+chk('v1 junk course keys dropped',Object.keys(up.courses).join()==='ou4034534',Object.keys(up.courses).join());
+chk('types default to assignments, quizzes, discussions',
+  up.types.assignment&&up.types.quiz&&up.types.discussion&&!up.types.checklist&&!up.types.module);
+chk('auto-sync defaults on',up.autoSync===true);
+
+// 11. Type filter + exams as events, everything handed in as tasks.
+classes=[{id:'c1',name:'Data Structures',code:''}]; events=[]; tasks=[];
+const m2=I.defaultMap(); m2.courses.ou1={classId:'c1',label:'Data Structures',importAs:'auto',enabled:true};
+const v2=(k,o={})=>({key:k,courseKey:'ou1',title:'Item '+k,type:'hw',tool:'assignment',phase:'due',
+ date:iso(5),time:'03:59',allDay:false,isUtc:false,tzid:'',dtRaw:'',url:'https://d2l/x/'+k,...o});
+const p2={ok:true,located:true,courses:[{key:'ou1',label:'Data Structures'}],items:[
+ v2('a1'), v2('q1',{tool:'quiz',type:'quiz'}), v2('x1',{tool:'quiz',type:'exam',title:'Midterm Exam'}),
+ v2('d1',{tool:'discussion'}), v2('c1',{tool:'checklist'}), v2('m1',{tool:'module'})]};
+rep=I.reconcile(p2,m2);
+chk('checklists and module dates filtered out',!rep.tasks.concat(rep.events).some(i=>/^(c1|m1)$/.test(i._d2l&&i._d2l.k)));
+chk('a timed quiz is a task (it is handed in)',rep.tasks.some(t=>t._d2l.k==='q1'));
+chk('an exam is an event',rep.events.some(e=>e._d2l.k==='x1')&&!rep.tasks.some(t=>t._d2l.k==='x1'));
+chk('assignment and discussion are tasks',['a1','d1'].every(k=>rep.tasks.some(t=>t._d2l.k===k)));
+chk('a new task links to its D2L page',rep.tasks.find(t=>t._d2l.k==='a1').notes==='https://d2l/x/a1');
+chk('deadlines counted per course',rep.byCourse.ou1===4,JSON.stringify(rep.byCourse));
+m2.types.checklist=true;
+chk('turning checklists on imports them',I.reconcile(p2,m2).tasks.some(t=>t._d2l.k==='c1'));
+m2.types.checklist=false;
+
+// 12. An import made under a v1 key becomes the v2 item: same id, tick kept, nothing removed.
+tasks=[{id:'old1',name:'Quiz 1 (Chapter 1 & 2) - Due',dueDate:iso(5),classId:'c1',done:true,priority:'high',notes:'mine',_d2l:{k:'oldkey'}}];
+events=[];
+listeners['fb-sos-saved'].forEach(f=>f({}));await new Promise(r=>setTimeout(r,5));
+rep=I.reconcile({ok:true,located:true,courses:[],items:[v2('new1',{tool:'quiz',type:'quiz',title:'Quiz 1 (Chapter 1 & 2)'})]},m2);
+const mig=rep.tasks.find(t=>t._d2l.k==='new1');
+chk('old import adopted: id kept',mig&&mig.id==='old1',mig&&mig.id);
+chk('old import adopted: tick, priority, notes kept',mig&&mig.done===true&&mig.priority==='high'&&mig.notes==='mine');
+chk('nothing counted as removed or added',rep.removed===0&&rep.added===0,JSON.stringify({r:rep.removed,a:rep.added}));
+chk('no duplicate left behind',rep.tasks.length===1,rep.tasks.length);
+
+// 13. Course matching on real D2L labels.
+const cls=[{id:'h',name:'Survey of World History II'},{id:'d',name:'DSA',code:'CS 3305'},{id:'a',name:'Art in Society'}];
+chk('code from titles matches the class code',I.guessClassId({key:'ou1',label:'Data Structures',code:'CS 3305'},cls)==='d');
+chk('word overlap matches a longer class name',I.guessClassId({key:'ou2',label:'World History II'},cls)==='h');
+chk('exact label matches',I.guessClassId({key:'ou3',label:'Art in Society'},cls)==='a');
+chk('an unrelated course matches nothing',I.guessClassId({key:'ou4',label:'Computer Organization Arch'},cls)==='');
+
+// 14. "New class" gets an id up front and is listed for creation.
+const m3=I.defaultMap(); m3.courses.ou9={classId:'__new__',label:'Computer Organization Arch',code:'',enabled:true};
+const nc=I.pendingClasses(m3);
+chk('new class minted with the course name',nc.length===1&&nc[0].name==='Computer Organization Arch'&&m3.courses.ou9.classId===nc[0].id);
+
+// 15. Automatic sync.
+let applied=0; const realApply=sb._sosBridge.applyD2L;
+sb._sosBridge.applyD2L=(p)=>{applied++;return realApply(p)};
+sb.localStorage.setItem('sos_d2l_token','tok');
+classes=[{id:'c1',name:'Data Structures',code:''}]; events=[]; tasks=[];
+d2lMap=I.defaultMap(); d2lMap.courses.ou1={classId:'c1',label:'Data Structures',importAs:'auto',enabled:true};
+let feedNow=p2, calls=0;
+sb.fetch=async()=>{calls++;return {status:200,json:async()=>JSON.parse(JSON.stringify(feedNow))}};
+let r=await I.autoSync();
+chk('auto-sync applies on its own',r.applied===true&&applied===1&&tasks.length===3,JSON.stringify(r));
+chk('it records when it ran',d2lMap.lastSyncAt>0);
+r=await I.autoSync();
+chk('a second open within 6 h does not call the Worker',r.skipped==='recent'&&calls===1,JSON.stringify(r));
+r=await I.autoSync({force:true});
+chk('an unchanged feed writes nothing',r.applied===false&&applied===1,JSON.stringify(r));
+feedNow={ok:true,located:true,courses:p2.courses,items:[v2('a1')]};
+r=await I.autoSync({force:true});
+chk('a mass removal is not applied automatically',r.blocked==='mass removal'&&applied===1,JSON.stringify(r));
+chk('and marks the button for a look',!!I.getAttention());
+feedNow={ok:true,located:true,courses:p2.courses.concat([{key:'ou7',label:'Calculus'}]),items:p2.items};
+r=await I.autoSync({force:true});
+chk('a new course is flagged for matching',/Calculus/.test((I.getAttention()||{}).msg||''),JSON.stringify(I.getAttention()));
+sb.localStorage.removeItem('sos_d2l_token');
+r=await I.autoSync({force:true});
+chk('no session on this device: silent skip',r.skipped==='no session');
 
 console.log('\n'+pass+' passed, '+fail+' failed');
 process.exit(fail?1:0);

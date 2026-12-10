@@ -422,8 +422,48 @@ The preview panel shows the projected size before applying, and refuses over
 ### Testing
 
 ```
-npm run test:d2l           # parser (28) + client reconcile (22)
+npm run test:d2l           # parser + items (38) + client reconcile + auto-sync (49)
 ```
+
+### v2 (2026-12-10): one deadline per item, synced automatically
+
+The v1 course rule (a title prefix before " - " that repeats) was wrong for
+Brightspace: every title is `<item> - Due | Available | Availability Ends`, so
+"Final Exam" and "Quiz 1 (Chapter 1 & 2)" became 39 "courses". Checked against
+KSU's live feed, the feed already says everything (`workers/studyos-d2l/src/items.js`):
+
+| Fact | Where it is in the VEVENT |
+|---|---|
+| Course | `LOCATION` = `Data Structures Section W03 Fall Semester 2026 CO` (label, section, term) |
+| Course id | `ou=` in any D2L link; course key = `ou<id>` |
+| Tool | Description header (`Assignments:`, `Quizzes:`, `Discussions:`, `Checklists:`, `Modules:` …), else the link path |
+| Item id | `db=` (dropbox), `qi=` (quiz), `/discussions/topics/<id>` |
+| Deadline | `Due`; else `Availability Ends`; `Available` is never one |
+
+- **One item per D2L item.** Its events are grouped by course + tool + item id
+  (title when there is none; same-named items without an id stay apart by UID).
+  The key is `sha256(course|tool|id)`, so it survives an Ends → Due change.
+- **This term only.** The term with most events within 120 days is current;
+  other terms and dates outside its window (old course copies carry 2020
+  items) are dropped.
+- **What imports** is `d2lMap.types`, by tool. Default: assignments, quizzes
+  and exams, discussions. Checklists, module dates, materials and plain
+  events are off.
+- **Exams are events** (countdown, weight); everything handed in is a task,
+  with its D2L link as the task's first note.
+- **Courses match themselves.** `guessClassId` tries a code (read from the
+  course's own titles, e.g. "CS3305 - …"), then the name, then word overlap.
+  A course with no match offers "New class", created on apply through
+  `applyD2L({ newClasses })`.
+- **Auto-sync** (`autoSync()`): after `fb-sos-server-seen` and whenever the tab
+  becomes visible, at most once per 6 h per device. It applies only what needs
+  no question. An expired link, a removal of more than half, or a new course to
+  match changes nothing and outlines the sidebar button (`sos_d2l_attn`,
+  device-local). An unchanged result writes nothing.
+- **v1 maps upgrade** (`upgradeMap`): title-guessed course keys are dropped. A v1
+  import is adopted by the v2 item with the same class and name (same id,
+  tick, notes), so nothing is duplicated or lost.
+- The snapshot carries `v: 2`; an older cached snapshot is refetched, not served.
 
 Both suites are pure node — `ics.js` and `classify.js` deliberately use no
 Workers APIs, and the client tests run `d2l-sync.js` in a `vm` sandbox with a

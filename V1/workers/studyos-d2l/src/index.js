@@ -31,7 +31,11 @@
  * ═══════════════════════════════════════════════════════════════════════════ */
 
 import { parseICS } from './ics.js';
-import { extractCourses, classifyType } from './classify.js';
+import { buildItems } from './items.js';
+
+// Bump when the snapshot's shape changes: an older cached snapshot is then
+// refetched instead of served (v2 = one deadline per D2L item, course from LOCATION).
+const SNAPSHOT_V = 2;
 
 /* StudyOS's App Lock lives in studyos-api, NOT tradeboard-auth (that one is
  * Finance's lock). These two literals must match config/config.js:151
@@ -174,7 +178,8 @@ async function fetchAndParse(env, opts = {}) {
   const feed = await getFeed(env);
   if (!feed || !feed.url) return { ok: false, error: 'no feed configured' };
 
-  const prior = await getSnapshot(env);
+  const cached = await getSnapshot(env);
+  const prior = cached && cached.v === SNAPSHOT_V ? cached : null;
 
   if (!opts.force && prior && (Date.now() - (prior.fetchedAt || 0)) < CACHE_FLOOR_MS) {
     return { ok: true, snapshot: prior, cached: true };
@@ -222,50 +227,50 @@ async function fetchAndParse(env, opts = {}) {
 
 /* Turn raw ICS into the normalized payload the client reconciles against.
  *
- * The per-item `key` is sha256(UID).slice(0,16) rather than the raw UID: a D2L
- * UID runs ~70 characters, and at 600 items that difference is ~40 KB inside a
- * document with a 900 KB ceiling whose breach wedges sync for the whole app
- * (js/firebase-sync.js:121). 64 bits of hash collides at ~1e-14 here. */
+ * One item per D2L deadline (items.js): Due beats Availability Ends, and
+ * "Available" events are dropped. The per-item `key` is
+ * sha256(course|tool|item id or title).slice(0,16), so it survives D2L moving
+ * an item from an Ends date to a Due date. Short keys matter: the Firestore
+ * document has a 900 KB ceiling (js/firebase-sync.js:121). */
 async function buildSnapshot(text, etag) {
   const parsed = parseICS(text);
-  const { courses, assign } = extractCourses(parsed.events);
-
-  const labelByKey = new Map(courses.map(c => [c.key, c.label]));
+  const built = buildItems(parsed.events);
+  const labelByKey = new Map(built.courses.map(c => [c.key, c.label]));
   const items = [];
 
-  for (const e of parsed.events) {
+  for (const it of built.items) {
     if (items.length >= MAX_ITEMS) break;
-    if (!e.start) continue;
-    const courseKey = assign.get(e.uid) || '(unassigned)';
-    const courseLabel = labelByKey.get(courseKey) || courseKey;
+    const e = it.event;
     items.push({
-      key: (await sha256Hex(e.uid)).slice(0, 16),
-      uid: e.uid,
-      courseKey,
-      title: e.summary || '(untitled)',
-      type: classifyType(e.summary || '', courseLabel),
+      key: (await sha256Hex(it.keySrc)).slice(0, 16),
+      courseKey: it.courseKey,
+      courseLabel: labelByKey.get(it.courseKey) || it.courseKey,
+      tool: it.tool,
+      phase: it.phase,
+      title: it.title,
+      type: it.type,
       date: e.start.date,
       time: e.start.time,
       allDay: !!e.start.allDay,
       isUtc: !!e.start.isUtc,
       tzid: e.start.tzid || '',
       dtRaw: e.start.dtRaw || '',
-      description: (e.description || '').slice(0, 500),
-      location: e.location || '',
+      url: it.url || '',
       rrule: e.rrule || '',
-      seq: e.sequence || 0,
-      lm: e.lastModified || '',
     });
   }
 
   return {
+    v: SNAPSHOT_V,
     fetchedAt: Date.now(),
     etag: etag || '',
     calName: parsed.calName || '',
-    truncated: parsed.events.length > MAX_ITEMS,
+    term: built.term || '',
+    located: built.located,
+    truncated: built.items.length > MAX_ITEMS,
     totalParsed: parsed.events.length,
     recurringCount: items.filter(i => i.rrule).length,
-    courses,
+    courses: built.courses,
     items,
   };
 }
@@ -360,7 +365,7 @@ async function handle(request, env, url) {
     }
     return json({
       ok: true, host: parsed.host,
-      probe: { events: s.items.length, courses: s.courses.map(c => ({ key: c.key, label: c.label, count: c.count, confidence: c.confidence, rule: c.rule })) },
+      probe: { events: s.items.length, courses: s.courses },
     }, origin, env);
   }
 
@@ -397,6 +402,7 @@ async function handle(request, env, url) {
       stale: !!res.stale,
       error: res.error || null,
       calName: s.calName,
+      term: s.term || '',
       truncated: !!s.truncated,
       totalParsed: s.totalParsed,
       recurringCount: s.recurringCount,

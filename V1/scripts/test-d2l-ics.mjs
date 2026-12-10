@@ -16,6 +16,8 @@ import { parseICS, unfold, unescapeText, parseLine, parseDateValue }
   from "../workers/studyos-d2l/src/ics.js";
 import { classifyType, extractCourses, normalizeKey }
   from "../workers/studyos-d2l/src/classify.js";
+import { buildItems, parseLocation, phaseOf, orgUnitOf }
+  from "../workers/studyos-d2l/src/items.js";
 
 let pass = 0, fail = 0;
 const results = [];
@@ -245,6 +247,106 @@ t("parseDateValue rejects a malformed date", () => {
 t("X-WR-CALNAME is captured", () => {
   const src = "BEGIN:VCALENDAR\r\nX-WR-CALNAME:My Courses\r\nEND:VCALENDAR\r\n";
   eq(parseICS(src).calName, "My Courses");
+});
+
+// ── 19-27. One deadline per D2L item (items.js) ────────────────────────────
+// Shaped like KSU's real feed (checked 2026-12-10), with made-up courses: the
+// course is LOCATION, the tool is the description header, and each item emits
+// up to three events of which only one is its deadline.
+const LOC_DS = "Data Structures Section W03 Fall Semester 2026 CO";
+const LOC_ART = "Art in Society Section BWI Fall Semester 2026 CO";
+const H = "https://school.example/d2l";
+const kevt = (uid, summary, date, location, description) => ({
+  uid, summary, location, description,
+  start: { date, time: "03:59", allDay: false, isUtc: true, tzid: "", dtRaw: date.replace(/-/g, "") + "T035900Z" },
+});
+const FEED = [
+  // A quiz with all three phases: Due wins.
+  kevt("1", "Quiz 1 (Chapter 1 & 2) - Available", "2026-09-20", LOC_DS, `Quizzes:\nQuiz 1 - ${H}/lms/quizzing/quizzing.d2l?ou=111&qi=9001`),
+  kevt("2", "Quiz 1 (Chapter 1 & 2) - Due", "2026-09-26", LOC_DS, `Quizzes:\nQuiz 1 - ${H}/lms/quizzing/quizzing.d2l?ou=111&qi=9001`),
+  kevt("3", "Quiz 1 (Chapter 1 & 2) - Availability Ends", "2026-09-28", LOC_DS, `Quizzes:\nQuiz 1 - ${H}/lms/quizzing/quizzing.d2l?ou=111&qi=9001`),
+  // No Due: Availability Ends is the deadline.
+  kevt("4", "CS3305-A05-Queues - Available", "2026-08-24", LOC_DS, `Assignments:\nA05 - ${H}/le/calendar/111/event/1/detailsview?ou=111`),
+  kevt("5", "CS3305-A05-Queues - Availability Ends", "2026-10-06", LOC_DS, `Assignments:\nA05 - ${H}/le/calendar/111/event/2/detailsview?ou=111`),
+  // A proctored exam: boilerplate stripped, typed as an exam.
+  kevt("6", "Midterm Exam - Requires Respondus LockDown Browser + Webcam - Availability Ends", "2026-10-17", LOC_DS,
+    `<p>Closed book.</p>\n\nQuizzes:\nMidterm - ${H}/lms/quizzing/quizzing.d2l?ou=111&qi=9002`),
+  // Only "Available": not a deadline.
+  kevt("7", "Syllabus - Available", "2026-08-21", LOC_DS, `Materials:\nSyllabus - ${H}/le/content/111/viewContent/5/View`),
+  // A discussion whose deadline is its end date.
+  kevt("8", "Module 2: Response - Availability Ends", "2026-09-07", LOC_ART, `Discussions:\nModule 2 - ${H}/le/222/discussions/topics/77/View`),
+  // Two same-named checklists with no item id: kept apart.
+  kevt("9", "Complete the reading - Due", "2026-09-01", LOC_ART, `Checklists:\nx - ${H}/lms/checklist/viewchecklist.d2l?ou=222&checklistId=1`),
+  kevt("10", "Complete the reading - Due", "2026-09-08", LOC_ART, `Checklists:\nx - ${H}/lms/checklist/viewchecklist.d2l?ou=222&checklistId=1`),
+  // A leftover from an old course copy, years before this term.
+  kevt("11", "Study Session - Due", "2020-06-11", LOC_ART, `Checklists:\nold - ${H}/lms/checklist/viewchecklist.d2l?ou=222&checklistId=2`),
+  // A course from last term.
+  kevt("12", "Old HW - Due", "2026-04-01", "Calculus Section 01 Spring Semester 2026 CO", `Assignments:\nold - ${H}/lms/dropbox/x?ou=333&db=5`),
+  kevt("13", "CS3305-A06-Trees - Availability Ends", "2026-10-26", LOC_DS, `Assignments:\nA06 - ${H}/le/calendar/111/event/3/detailsview?ou=111`),
+];
+const built = buildItems(FEED, { now: "2026-10-01" });
+const find = (title) => built.items.filter(i => i.title === title);
+
+t("19. LOCATION is the course: one per course, labelled, with a term", () => {
+  eq(built.courses.map(c => [c.key, c.label, c.term, c.section]).sort(),
+    [["ou111", "Data Structures", "Fall 2026", "W03"], ["ou222", "Art in Society", "Fall 2026", "BWI"]]);
+  truthy(!built.courses.some(c => /Quiz|Exam/.test(c.label)), "an item name never becomes a course");
+});
+
+t("20. Due beats Availability Ends, and Available is never a deadline", () => {
+  const q = find("Quiz 1 (Chapter 1 & 2)");
+  eq(q.length, 1);
+  eq([q[0].phase, q[0].event.start.date, q[0].tool, q[0].type], ["due", "2026-09-26", "quiz", "quiz"]);
+  eq(find("Syllabus").length, 0);
+});
+
+t("21. no Due: Availability Ends is the deadline", () => {
+  const a = find("CS3305-A05-Queues");
+  eq([a.length, a[0] && a[0].phase, a[0] && a[0].event.start.date], [1, "end", "2026-10-06"]);
+});
+
+t("22. a proctored exam keeps its name, minus the boilerplate, typed exam", () => {
+  const m = find("Midterm Exam");
+  eq([m.length, m[0] && m[0].type, m[0] && m[0].tool], [1, "exam", "quiz"]);
+});
+
+t("23. same-named items without an id stay separate, keyed by UID", () => {
+  const c = find("Complete the reading");
+  eq(c.length, 2);
+  truthy(c[0].keySrc !== c[1].keySrc, "distinct keys");
+});
+
+t("24. another term's course and pre-term leftovers are dropped", () => {
+  eq(find("Old HW").length, 0);
+  eq(find("Study Session").length, 0);
+});
+
+t("25. the key survives an Ends -> Due change (item id, not the event)", () => {
+  const before = find("Quiz 1 (Chapter 1 & 2)")[0].keySrc;
+  const after = buildItems(FEED.filter(e => e.uid !== "2"), { now: "2026-10-01" })
+    .items.find(i => i.title === "Quiz 1 (Chapter 1 & 2)");
+  eq([after.phase, after.keySrc], ["end", before]);
+});
+
+t("26. course code read from repeating titles; tool from the header", () => {
+  eq(built.courses.find(c => c.key === "ou111").code, "CS 3305");
+  eq(find("Module 2: Response")[0].tool, "discussion");
+  eq(find("Complete the reading")[0].tool, "checklist");
+});
+
+t("27. a feed without LOCATION falls back to the title heuristics", () => {
+  const r = buildItems([
+    kevt("a", "MATH 2202 - Exam 1", "2026-09-10", "", ""),
+    kevt("b", "MATH 2202 - Quiz 2", "2026-09-12", "", ""),
+  ], { now: "2026-09-01" });
+  eq([r.located, r.courses[0].key, r.items.length], [false, "MATH2202", 2]);
+});
+
+t("28. helpers", () => {
+  eq(parseLocation("Computer Organization  Arch Section W03 Fall Semester 2026 CO").label, "Computer Organization Arch");
+  eq(phaseOf("A - B - Due"), { phase: "due", base: "A - B" });
+  eq(phaseOf("Introduce Yourself"), { phase: "event", base: "Introduce Yourself" });
+  eq(orgUnitOf({ description: `${H}/le/222/discussions/topics/77/View` }), "222");
 });
 
 // ── report ──────────────────────────────────────────────────────────────────

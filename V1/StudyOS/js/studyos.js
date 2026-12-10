@@ -6121,6 +6121,20 @@ window._sosBridge.getD2LMap = () => (d2lMap ? JSON.parse(JSON.stringify(d2lMap))
 
 window._sosBridge.applyD2L = (payload) => {
   if (!payload) return false;
+  // Classes the Brightspace mapping chose to create ("New class"), shaped
+  // exactly like saveClass() makes them.
+  const newCls = Array.isArray(payload.newClasses) ? payload.newClasses : [];
+  newCls.forEach((c) => {
+    if (!c || !c.id || classes.some(x => x.id === c.id)) return;
+    classes.push({ id: c.id, name: c.name || 'Class', code: c.code || '', instructor: '',
+                   color: COLORS[classes.length % COLORS.length], modules: [] });
+  });
+  if (newCls.length) {
+    persist();
+    try { renderClasses(); }            catch (e) {}
+    try { renderSidebarClasses(); }     catch (e) {}
+    try { populateEventClassSelect(); } catch (e) {}
+  }
   if (Array.isArray(payload.events)) events = payload.events;
   if (Array.isArray(payload.tasks))  tasks  = payload.tasks;
   if (payload.map) {
