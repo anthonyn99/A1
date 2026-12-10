@@ -1,7 +1,8 @@
 // Iris I9 (A1-Priv docs/TradeHub/iris.md §4): Wiring C in the real page, through Iris's own action runner.
 //   Market: refresh, collapse/expand (undo), group several cards into one and ungroup all (one undo), Heat Map's and
 //           Sectors' switches by name, every Regime universe, a "?" popup opened and closed, the Layout menu (save as my
-//           default, reset to my default, reset to original, undo), Add card from another tab, the Add card popup.
+//           default, reset to my default, reset to original, undo), Add card from another tab, the Add card popup,
+//           the Rotation tail, a ticker's panel opened from Market and closed.
 //   Charts: a named subtab, fill it from symbols, the timeframe on every chart at once, refresh every chart, read them.
 // Run: node tests/live/tradehub-iris-wiring-c.live.js
 'use strict';
@@ -58,6 +59,14 @@ const ok = (name, cond, extra) => {
   await sleep(400);
   r = await run('screen.close', {});
   ok('...and it closes', r.ok && !(await js(`return !!document.querySelector('.lay-helptip');`)), JSON.stringify(r));
+  r = await run('market.rotationTail', { days: 10 });
+  ok('Rotation: a 10-day tail', r.ok, JSON.stringify(r));
+  await run('market.rotationTail', { days: 5 });
+  r = await run('market.ticker', { symbol: 'NVDA' });
+  await sleep(600);
+  const panel = await js(`return !!document.querySelector('.a1-scrim, [role="dialog"]');`);
+  ok('a ticker opened from Market shows its panel', r.ok && panel, JSON.stringify(r) + ' panel=' + panel);
+  if (panel) { r = await run('screen.close', {}); ok('...and it closes', r.ok, JSON.stringify(r)); await sleep(300); }
   r = await run('layout.mine', { action: 'save' });
   ok('Layout: Save as my default', r.ok, JSON.stringify(r));
   await run('layout.hide', { card: 'macro' });
