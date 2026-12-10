@@ -78,8 +78,8 @@ const ok = (name, cond, extra) => {
   ok('journal.refresh runs', r.ok, JSON.stringify(r));
   r = await run('journal.view', { view: 'edge' });
   ok('journal.view: Edge', r.ok && await until(`window._tbOps.journal.viewNow()==='edge'`, 2000), JSON.stringify(r));
-  r = await run('edge.by', { by: 'ticker' });
-  ok('edge.by: View by ticker', r.ok && await until(`window._tbOps.edge && window._tbOps.edge.get().by==='ticker'`, 3000), JSON.stringify(r));
+  r = await run('edge.edgeBy', { by: 'ticker' });
+  ok('edge.edgeBy: View by ticker', r.ok && await until(`window._tbOps.edge && window._tbOps.edge.get().by==='ticker'`, 3000), JSON.stringify(r));
   await undo();
   r = await run('journal.curve', { range: '1M' });
   ok('...journal.curve from Edge goes back to Trades first', r.ok && await until(`window._tbOps.journal.viewNow()==='trades' && ${Q('.tb-eq-rng.on')} && ${Q('.tb-eq-rng.on')}.textContent==='1M'`, 4000), JSON.stringify(r));
