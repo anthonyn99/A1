@@ -2217,6 +2217,25 @@ window._bjOpenEntry = function(id, opts) {
     })();
   });
 };
+// Notebook.search / mode / exportPdf / openTrash / current: what the list's search box, the
+// View/Edit switch, Export PDF and the Trash button do, asked from outside (TradeHub's Iris).
+// The Trash opens to look: restoring or deleting there stays with whoever is at the screen.
+window._bjControl = function(cmd, arg) {
+  if (cmd === 'search') {
+    var sb = document.getElementById('bj-search-box'); if (!sb) return false;
+    sb.value = String(arg == null ? '' : arg); renderSidebar();
+    try { sb.dispatchEvent(new Event('input')); } catch (e) {}
+    return state.entries.filter(function(e) { return e && !e.trashed; }).length;
+  }
+  if (cmd === 'mode') { if (!getActive()) return false; if (!!arg !== isEditMode) setEditMode(!!arg); return isEditMode ? 'edit' : 'view'; }
+  if (cmd === 'pdf') { var b = document.getElementById('bj-btn-export-pdf'); if (!b || !getActive() || typeof b.onclick !== 'function') return false; b.onclick(); return true; }
+  if (cmd === 'trash') { if (!window._docxOpenTrash) return false; window._docxOpenTrash('bj'); return true; }
+  if (cmd === 'current') {
+    var e = getActive(), sb2 = document.getElementById('bj-search-box');
+    return { id: e ? e.id : null, title: e ? (e.title || '') : null, mode: isEditMode ? 'edit' : 'view', search: sb2 ? sb2.value : '' };
+  }
+  return false;
+};
 document.getElementById('bj-entry-title-input').addEventListener('input', autoSave);
 document.getElementById('bj-page-editor').addEventListener('input', autoSave);
 

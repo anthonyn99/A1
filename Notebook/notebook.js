@@ -554,6 +554,15 @@ function instantiate(cfg) {
     });
 }
 
+function ctl(N, key, cmd, arg) {
+  var cfg = N.mounts[key];
+  if (!cfg) return Promise.reject(new Error('Notebook.' + cmd + ': nothing mounted as ' + key));
+  return Promise.resolve(cfg._ready).then(function () {
+    var f = window['_' + key + 'Control'];
+    if (typeof f !== 'function') throw new Error('Notebook.' + cmd + ': ' + key + ' cannot do that');
+    return f(cmd, arg);
+  });
+}
 window.Notebook = {
   version: STAMP,
   base: BASE,
@@ -741,6 +750,15 @@ window.Notebook = {
       return p;
     });
   },
+  // Outside control of the instance under `key` (TradeHub's Iris): search(text) fills the
+  // list's search box (resolves how many pages there are), mode('edit' | 'view') switches the
+  // open page, exportPdf() does Export PDF on it, openTrash() opens the Trash to look (restore
+  // and delete stay with the person at the screen), current() → { id, title, mode, search }.
+  search: function (key, text) { return ctl(this, key, 'search', text); },
+  mode: function (key, m) { return ctl(this, key, 'mode', m === 'edit' || m === true); },
+  exportPdf: function (key) { return ctl(this, key, 'pdf'); },
+  openTrash: function (key) { return ctl(this, key, 'trash'); },
+  current: function (key) { return ctl(this, key, 'current'); },
   // Move a host's old pages into the instance under `key`, once: pages are
   // entries in Notebook's shape ({ id, title, created, updated, tags, folder,
   // data: { html } }, template 'page' by default). Only pages the store lacks
