@@ -129,7 +129,8 @@ const CFG = { tony: { units: ['grok'] }, veda: { units: ['gemini', 'claude'] }, 
     // Phone width: one day shows (today). Put a release on it and treat it as
     // out, so the button is drawn there; the button must not push the card
     // off its column.
-    await js(`window.A1Debrief.isDue = function(){ return true; }; __fakeFs.remote('dashboards/market_calendar', { events: ${JSON.stringify(EVENTS.concat([{ id: 'mc_gdp_today', kind: 'macro', category: 'growth', name: 'GDP Second Estimate', date: day(0), importance: 'high' }]))}, savedAt: Date.now() }); 1`);
+    // debriefable() calls its own isDue, so both are replaced (with only isDue this passed only after 8:30 AM ET).
+    await js(`window.A1Debrief.isDue = function(){ return true; }; window.A1Debrief.debriefable = function(l){ l = (Array.isArray(l) ? l : [l]).filter(Boolean); return l.length ? l : null; }; __fakeFs.remote('dashboards/market_calendar', { events: ${JSON.stringify(EVENTS.concat([{ id: 'mc_gdp_today', kind: 'macro', category: 'growth', name: 'GDP Second Estimate', date: day(0), importance: 'high' }]))}, savedAt: Date.now() }); 1`);
     await size(390, 844);
     await sleep(1200);
     await js(`document.querySelector('.mc-debrief') && document.querySelector('.mc-debrief').scrollIntoView({block:'center'}); 1`);
