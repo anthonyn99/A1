@@ -114,7 +114,7 @@ const ok = (name, cond, extra) => {
       const unit = JSON.parse(await js(`var g=document.querySelector('.lay-grid'); return JSON.stringify({ x:(g.clientWidth-14*11)/12+14, y:58 });`));
       await js(`document.querySelector('.lay-card[data-card="regime"]').scrollIntoView({ block: 'start' }); 1`); await sleep(200);
       const g0 = await centre('.lay-card[data-card="regime"] .a1-edge[data-edge="se"]');
-      ok('each card carries A1\'s eight handles (10 cards with Phase 13\'s Macro and R7\'s Heat Map), no old grip', await js(`return document.querySelectorAll('.lay-grid .lay-card > .a1-edge').length === 80 && !document.querySelector('.lay-card .a1-grip') && document.querySelector('.lay-card .a1-edge[data-edge="se"]').getAttribute('aria-label').indexOf('Resize ')===0;`));
+      ok('each card carries A1\'s eight handles (every card on the grid, eight each), no old grip', await js(`var n=document.querySelectorAll('.lay-grid .lay-card').length; return n >= 10 && document.querySelectorAll('.lay-grid .lay-card > .a1-edge').length === n * 8 && !document.querySelector('.lay-card .a1-grip') && document.querySelector('.lay-card .a1-edge[data-edge="se"]').getAttribute('aria-label').indexOf('Resize ')===0;`));
       await mouseDrag({ x: g0.x, y: g0.y }, { x: g0.x + unit.x * 2 + 6, y: g0.y + unit.y * 2 + 5 });
       const s1 = await span();
       const [w0, h0] = s0.split('x').map(Number), [w1, h1] = s1.split('x').map(Number);
