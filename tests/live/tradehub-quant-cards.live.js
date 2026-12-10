@@ -161,7 +161,7 @@ const ok = (name, cond, extra) => {
     }
 
     console.log(`${w} px: "?" on every card`);
-    ok('every Market card has a "?" with its text', await js(`return [...document.querySelectorAll('[data-mk] .lay-card')].every(function(e){ var q=e.querySelector('[data-lay-help]'); return q && ((q.getAttribute('title')||q._a1cTitle||'').length > 12) && /^About /.test(q.getAttribute('aria-label')); });`));
+    ok('every Market card has a "?" with its text', await js(`return [...document.querySelectorAll('[data-mk] .lay-card')].every(function(e){ var q=e.querySelector('[data-lay-help]'); return q && ((q.getAttribute('data-help')||'').length > 12) && /^About /.test(q.getAttribute('aria-label')); });`));
     if (w === 390) await c.send('Emulation.setTouchEmulationEnabled', { enabled: true });
     await scrollTo('breadth');
     const q = await centre('[data-mk] .lay-card[data-card="breadth"] [data-lay-help]');
@@ -267,7 +267,7 @@ const ok = (name, cond, extra) => {
   ok('after a reload my default can still be restored', await js(`return !document.querySelector('[data-mk] [data-lay-reset] option[value="mine"]').disabled;`));
 
   console.log('\nA "?" on every card of every card tab');
-  const allHelp = (root) => js(`var r=document.querySelector(${JSON.stringify(root)}); if(!r) return 'no ' + ${JSON.stringify(root)}; var cs=[...r.querySelectorAll('.lay-card')]; if(!cs.length) return 'no cards'; var bad=cs.filter(function(e){ var q=e.querySelector('[data-lay-help]'); return !q || (q.getAttribute('title')||q._a1cTitle||'').length < 12; }).map(function(e){return e.dataset.card;}); return bad.length ? 'missing: '+bad.join() : 'ok '+cs.length;`);
+  const allHelp = (root) => js(`var r=document.querySelector(${JSON.stringify(root)}); if(!r) return 'no ' + ${JSON.stringify(root)}; var cs=[...r.querySelectorAll('.lay-card')]; if(!cs.length) return 'no cards'; var bad=cs.filter(function(e){ var q=e.querySelector('[data-lay-help]'); return !q || (q.getAttribute('data-help')||'').length < 12; }).map(function(e){return e.dataset.card;}); return bad.length ? 'missing: '+bad.join() : 'ok '+cs.length;`);
   // Scanner, Invest and Iris are static pages and Risk is gone (2026-12-04): no cards there to check. Memory left
   // Control for Iris's static page (2026-11-29), so it has no card either.
   const views = [
