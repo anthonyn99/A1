@@ -130,7 +130,10 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   ok('"add IBM to the watchlist": the watchlist has it; the turn lists it with an Undo', await until(`window._tbOps.app.watchlist().indexOf('IBM')>=0 && [...document.querySelectorAll('[data-nq-dock] [data-nq-dos] li')].some(function(l){return /Added IBM/.test(l.textContent);}) && document.querySelector('[data-nq-dock] [data-nq-undo]')`, 6000),
     await js(`return JSON.stringify({ wl: window._tbOps.app.watchlist(), dock: !document.querySelector('[data-nq-dock]').hidden, inputs: document.querySelectorAll('[data-nq-dock] [data-nq-input]').length, last: (([...document.querySelectorAll('[data-nq-dock] [data-nq-a]')].pop()||{}).innerText||'').slice(0,300), page: window._tbOps.app.page() });`));
   await js(`[...document.querySelectorAll('[data-nq-dock] [data-nq-undo]')].pop().click(); 1`);
-  ok('...Undo takes it off again', await until(`window._tbOps.app.watchlist().indexOf('IBM')<0`, 6000));
+  // Undoing an add counts as a delete (rulebook 24): it asks Yes first.
+  await until(`document.querySelector('[data-nq-dock] [data-nq-confirm="asking"]')`, 6000);
+  await js(`var y=[...document.querySelectorAll('[data-nq-dock] [data-nq-confirm="asking"] [data-nq-confirm-yes]')].pop(); if(y) y.click(); 1`);
+  ok('...Undo asks Yes, then takes it off again', await until(`window._tbOps.app.watchlist().indexOf('IBM')<0`, 6000));
   const wl0 = await js(`return window._tbOps.app.watchlist().join();`);
   await dockAsk('remove AMD from the watchlist');
   ok('a confirm action (a trash) asks Yes / No in the dock', await until(`document.querySelector('[data-nq-dock] [data-nq-confirm="asking"]')`, 6000));
@@ -172,6 +175,8 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
     await js(`window.__tbNeoApp.session.say('put what the chart shows on a card'); 1`);
     const placed = await until(`document.querySelectorAll('[data-lay="charts"] .nq-cv-host').length > ${before}`, 10000);
     await until(`(function(){ var c=[...document.querySelectorAll('[data-lay="charts"] .nq-cv-host')].pop(); return c && c.querySelectorAll('[data-nq-cv="facts"] dt').length >= 3; })()`, 6000);
+    await js(`var c=[...document.querySelectorAll('[data-lay="charts"] .nq-cv-host')].pop(); if(c) c.scrollIntoView({block:'center'}); 1`);
+    await sleep(200);
     const card = await js(`var c=[...document.querySelectorAll('[data-lay="charts"] .nq-cv-host')].pop(); return c ? JSON.stringify({ halo: !!c.querySelector('.nq-halo'), facts: c.querySelectorAll('[data-nq-cv="facts"] dt').length, text: (c.querySelector('[data-nq-cv]')||{}).innerText || '', w: Math.round(c.getBoundingClientRect().width), vw: innerWidth }) : 'null';`).then(JSON.parse);
     ok(`${w} px: a dossier card goes on Charts' grid, marked with a Halo, the chart's facts drawn (symbol, interval…), inside the screen`, placed && card && card.halo && card.facts >= 3 && /Symbol[\s\S]*NVDA|Symbol[\s\S]*AMD/.test(card.text) && card.w <= card.vw, JSON.stringify(card));
     ok(`${w} px: no sideways scroll`, await noScroll());
