@@ -65,7 +65,7 @@ function fakeBot() {
     if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') cons.push(m.params.args.map((a) => a.value || a.description || '').join(' ').slice(0, 600));
   });
-  const { js, until, size, boot, tab } = driver(c);
+  const { js, until, size, boot, tab, shot } = driver(c);
   const card = (id) => `document.querySelector('[data-ncx-card="${id}"]')`;
   const route = (r) => js(`var A=await import('/A1/TradeHub/ui/alerts.js'); A.routeAlert(${JSON.stringify(r)}); return 1;`);
 
@@ -80,6 +80,7 @@ function fakeBot() {
     ok('...F10: one line per desk (Day: 4 trades, +$61.20)', await until(`!!${card('brief')}.querySelector('[data-ncx-brief-desk="day"]')`, 4000) && await js(`return /4 trades · \\+\\$61\\.20/.test(${card('brief')}.querySelector('[data-ncx-brief-desk="day"]').innerText);`));
     ok('...Claude\'s review and tomorrow\'s line-up', await js(`var t=${card('brief')}.innerText; return /Claude's review/i.test(t) && /half size until 10:00/.test(t) && /Semis ORB v2/.test(t);`));
     ok('...a failed try made up by a later one says so plainly (Tony 2026-12-07)', await js(`var x=${card('brief')}.querySelector('[data-ncx-tries="ok"]'); return !!x && /Worked on try 2/.test(x.innerText) && /Try 1 failed at /.test(x.innerText) && x.innerText.indexOf('(the strategist did not answer with the JSON proposal); try 2 worked at ') > 0;`), await js(`var x=${card('brief')}.querySelector('[data-ncx-tries]'); return x ? x.outerHTML : 'none';`));
+    await shot('cortex-brief-1280');
     ok('...no week block on an ordinary day', await js(`return !${card('brief')}.querySelector('[data-ncx-week]');`));
     await js(`var s=${card('brief')}.querySelector('[data-ncx-briefday]'); s.value=${JSON.stringify(FRI)}; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
     ok('the history picker: Friday\'s brief carries the week', await until(`!!${card('brief')}.querySelector('[data-ncx-week]') && /This week/i.test(${card('brief')}.innerText) && /\\+\\$240\\.50/.test(${card('brief')}.innerText)`, 8000), await js(`return ${card('brief')}.innerText;`));
@@ -128,6 +129,8 @@ function fakeBot() {
     await js(`document.querySelector('.dbr-tabs [data-dkey="cortex"]').click(); 1`);
     ok('...it draws the newest ready brief with its own day picker', await until(`(function(){ var b=document.querySelector('[data-dbr-cortex] [data-ncx-brief]'); return b && /Claude's review/i.test(b.innerText) && !!b.querySelector('[data-ncx-briefday]'); })()`, 10000),
       await js(`var b=document.querySelector('[data-dbr-cortex]'); return b ? b.innerText : 'none';`));
+
+    await shot('cortex-debrief-1280');
 
     console.log('\n5. Tablet and phone');
     await js(`var h=document.getElementById('__dbr'); if(h&&h.__root){h.__root.unmount();h.remove();} 1`);
