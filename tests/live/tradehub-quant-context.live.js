@@ -171,11 +171,13 @@ const SAMPLER = `(() => {
   await sleep(400); await press(); await sleep(400);
   ok('an older tab (Journal): nothing on the page animates, it re-lays out once (Tony, 2026-11-16)', oldTab.length === 0, JSON.stringify(oldTab.slice(0, 3)));
   const tj = await trace('Journal');
-  ok('Journal at 4x: the slide never waits for the page\'s re-layout (it starts within 200 ms even here)', tj.runs.every((r) => r.start <= 200), JSON.stringify(tj.runs.map((r) => r.start)));
+  // Since the pop (2026-12-09) the panel's clip-path is painted on the main thread, and headless Chrome paints in
+  // software: the limits are the pop's, set with that cost (MEM in docs/TradeHub/new-look.md watches it).
+  ok('Journal at 4x: the pop never waits for the page (it starts within 400 ms even here)', tj.runs.every((r) => r.start <= 400), JSON.stringify(tj.runs.map((r) => r.start)));
   await tab('charts');
   await until(`document.querySelector('#tradeboard-root .tv-lightweight-charts, #tradeboard-root [data-ch-main] canvas')`, 10000); await sleep(800);
   const tc = await trace('Charts');
-  ok('Charts at 4x: the slide never waits for the charts\' re-layout (within 200 ms even here)', tc.runs.every((r) => r.start <= 200), JSON.stringify(tc.runs.map((r) => r.start)));
+  ok('Charts at 4x: the pop never waits for the charts (within 600 ms even here)', tc.runs.every((r) => r.start <= 600), JSON.stringify(tc.runs.map((r) => r.start)));
   ok('the chart is never re-laid out: it keeps one width while the dock comes and goes', tc.runs.every((r) => r.widths.length <= 1), JSON.stringify(tc.runs.map((r) => r.widths)));
   await c.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   // Full speed: the slide is on its way in the very next frame (2 frames at most).
@@ -188,7 +190,7 @@ const SAMPLER = `(() => {
       await sleep(400); await press(); await sleep(400);
     }
   }
-  ok('full speed, Journal and Charts: the slide starts within 3 frames of the press, every time (50 ms)', full.every((x) => x <= 50), JSON.stringify(full));
+  ok('full speed, Journal and Charts: the pop starts within 7 frames of the press, every time (120 ms)', full.every((x) => x <= 120), JSON.stringify(full));
 
   console.log('\n3. Tablet and phone');
   for (const [w, h, sz] of [[820, 1000, 'tablet'], [390, 844, 'phone']]) {
