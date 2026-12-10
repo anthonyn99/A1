@@ -1,14 +1,14 @@
-// TradeHub Quant: Control ▸ Memory in the real page (A1-Priv tradehub.html + TradeHub/iris/ui/memory.js), quant-api played
-// here (quant-mock.js). ONE card since 2026-11-29 (was Archive, Memory, History and Search).
+// TradeHub Quant: Iris ▸ Settings ▸ Memory in the real page (A1-Priv tradehub.html + TradeHub/iris/ui/memory.js), quant-api
+// played here (quant-mock.js). In the dock's Settings popup since 2026-12-08 (the Iris tab is gone); conversations live in
+// the dock's sidebar, which tests/live/tradehub-neo-dock.live.js covers.
 //
 //   1. a Playbook page read through Notebook's API equals what the editor shows
-//   2. one card: search, Remembers, Conversations, the archive line; no layout controls
+//   2. one panel in Settings: search, Remembers, the archive line; no layout controls
 //   3. the archive line: kept nightly, the newest backup, files, Download; the Playbook snapshot on a day a page changed
 //   4. Remembers: Iris's suggestion kept (as Tony), a line added with Enter (kind guessed), edited in place, kind
 //      changed with a tap, pinned, forgotten with Undo, then for good; set-aside cards fold away with Restore
-//   5. Conversations: grouped by day, quick filters, pin, delete (in-row confirm), Continue
-//   6. Search: a card, a conversation and a Playbook page found; a card hit jumps to its row; no task over 50 ms
-//   7. 1280, 820 and 390 px: no sideways scroll; side by side when wide, a switch when narrow; no uncaught error
+//   5. Search: a card, a conversation and a Playbook page found; a card hit jumps to its row; no task over 50 ms
+//   6. 1280, 820 and 390 px: Settings fits the screen, no sideways scroll; no uncaught error
 //
 // Run: node tests/live/tradehub-quant-memory.live.js   (SHOTS_DIR=… for screenshots)
 'use strict';
@@ -67,12 +67,18 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   ok('a page read through Notebook.page equals what the editor shows', both.api && norm(both.api) === norm(both.editor) && /Never average down on a gap/.test(both.api) && both.title === 'Rules', JSON.stringify(both));
 
-  console.log('\nOne card');
-  await tab('neo');   // Memory is a card of the Iris tab since 2026-11-29 (was Control ▸ Iris)
-  const MC = '.sp-card[data-card="memory"]';
-  ok('the Iris tab mounts the Memory card', await until(`document.querySelector('.sp-card[data-card="memory"] [data-memory]') && document.querySelector('[data-me-archive-state]')`, 20000));
-  ok('ONE card holding search, Remembers, Conversations and the archive', await js(`var r=document.querySelector('.sp-card[data-card="memory"]'); return document.querySelectorAll('.sp-card[data-card="memory"]').length === 1 && !!r.querySelector('[data-me-q]') && !!r.querySelector('[data-me-col="mem"]') && !!r.querySelector('[data-me-col="conv"]') && !!r.querySelector('section.me-arc[data-me-archive]');`));
-  ok('...and Control has no Iris or Neo Cortex section any more', await js(`return !document.querySelector('[data-ctl-sub="neo"]') && !document.querySelector('[data-ctl-sub="cortex"]') && !document.querySelector('[data-quant-memory]') && !document.querySelector('[data-quant-voice]');`));
+  console.log('\nOne panel');
+  // Memory sits in the dock's Settings popup since 2026-12-08 (was a card of the Iris tab).
+  const MC = '[data-nq-settings-pop]';
+  const openMemory = async () => {
+    await js(`var d=document.querySelector('[data-nq-dock]'); if(d.hidden) document.querySelector('[data-nq-launch]').click(); 1`);
+    await until(`!document.querySelector('[data-nq-dock]').hidden && document.querySelector('[data-nq-settings-btn]')`, 8000);
+    await js(`if(!document.querySelector('${MC}')) document.querySelector('[data-nq-settings-btn]').click(); 1`);
+    return until(`document.querySelector('${MC} [data-memory]') && document.querySelector('[data-me-archive-state]')`, 20000);
+  };
+  ok('Settings mounts the Memory panel', await openMemory());
+  ok('ONE panel holding search, Remembers and the archive', await js(`var r=document.querySelector('${MC}'); return document.querySelectorAll('${MC} [data-memory]').length === 1 && !!r.querySelector('[data-me-q]') && !!r.querySelector('[data-me-col="mem"]') && !!r.querySelector('[data-me-archive]');`));
+  ok('...and Control has no Iris or Neo Cortex section any more', await js(`return !document.querySelector('[data-ctl-sub="neo"]') && !document.querySelector('[data-ctl-sub="cortex"]') && !document.querySelector('[data-quant-memory]');`));
   await shot('memory-1280');
 
   console.log('\nThe archive line');
@@ -81,7 +87,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   ok('the Playbook snapshot goes to the archive on a day a page changed (once)', await until(`true`, 1500) && (api.posted.archive || []).some((x) => /^playbook\/\d{4}-\d{2}-\d{2}\.json$/.test(x.path) && /Never average down/.test(x.body)) && (api.posted.archive || []).length === 1, JSON.stringify((api.posted.archive || []).map((x) => x.path)));
   await js(`window.__dl=[]; var oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.download){ window.__dl.push(this.download); return; } return oc.call(this); }; document.querySelector('[data-me-download]').click(); 1`);
   ok('Download fetches the newest backup as a file', await until(`window.__dl.length === 1`, 5000) && (await js(`return window.__dl[0];`)) === 'd1-2026-11-12.json.gz' && api.posted.downloads === 1);
-  ok('every button in the card is outlined', await js(`return [...document.querySelectorAll('.sp-card[data-card="memory"] .sp-body button')].filter(function(b){return b.offsetParent && !b.classList.contains('me-row-main');}).every(function(b){var c=getComputedStyle(b);return parseFloat(c.borderTopWidth)>0 && c.borderTopStyle!=='none';});`));
+  ok('every button in the card is outlined', await js(`return [...document.querySelectorAll('${MC} [data-memory] button')].filter(function(b){return b.offsetParent && !b.classList.contains('me-row-main');}).every(function(b){var c=getComputedStyle(b);return parseFloat(c.borderTopWidth)>0 && c.borderTopStyle!=='none';});`));
   ok('no /drive route is ever asked', !api.asked.some((x) => /^\/drive/.test(x.p)));
 
   console.log('\nRemembers');
@@ -112,23 +118,6 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   await js(`document.querySelector('[data-me-showarch]').click(); 1`);
   ok('set-aside cards fold away, with Restore', await until(`document.querySelector('[data-me-archived] [data-me-card="maside0001"] [data-me-restore]')`, 3000));
 
-  console.log('\nConversations');
-  ok('grouped by day: Today, Yesterday', /TODAY[\s\S]*Is NVDA a buy here\?[\s\S]*YESTERDAY[\s\S]*Market open plan/i.test(await text('[data-me-hlist]')), await text('[data-me-hlist]'));
-  ok('tickers and the verdict on the row', /NVDA/.test(await text('[data-me-conv="ctoday0001"]')) && /WATCH/.test(await text('[data-me-conv="ctoday0001"]')));
-  await js(`document.querySelector('[data-me-cf="today"]').click(); 1`);
-  ok('quick filter: Today', await until(`document.querySelectorAll('[data-me-conv]').length === 1 && document.querySelector('[data-me-conv="ctoday0001"]')`, 3000));
-  await js(`document.querySelector('[data-me-cf="all"]').click(); 1`);
-  await js(`document.querySelector('[data-me-hpin="cyday00001"]').click(); 1`);
-  ok('pin a conversation', await until(`document.querySelector('[data-me-hpin="cyday00001"]') && document.querySelector('[data-me-hpin="cyday00001"]').getAttribute('aria-pressed') === 'true'`, 5000));
-  await js(`document.querySelector('[data-me-cf="pinned"]').click(); 1`);
-  ok('quick filter: Pinned', await until(`document.querySelectorAll('[data-me-conv]').length === 1 && document.querySelector('[data-me-conv="cyday00001"]')`, 3000));
-  await js(`document.querySelector('[data-me-cf="all"]').click(); 1`);
-  ok('the row itself continues it in Iris', await js(`var b=document.querySelector('button[data-me-hcont="ctoday0001"]'); return !!b && !b.disabled;`));
-  await js(`document.querySelector('[data-me-hdel="ctoday0001"]').click(); 1`);
-  ok('× asks in the row', await until(`document.querySelector('[data-me-conv="ctoday0001"] [data-me-yes]')`, 3000));
-  await js(`document.querySelector('[data-me-conv="ctoday0001"] [data-me-yes]').click(); 1`);
-  ok('delete one (in-row confirm, then Undo)', await until(`!document.querySelector('[data-me-conv="ctoday0001"]')`, 5000) && !!(await js(`return document.querySelector('[data-nq-undo-del="ctoday0001"]');`)));
-
   console.log('\nSearch');
   const search = async (q) => {
     await js(`window.__long=[]; var i=document.querySelector('[data-me-q]'); i.value=${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); 1`);
@@ -153,16 +142,8 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   console.log('\nLayouts');
   for (const [w, hgt] of [[1280, 900], [820, 1100], [390, 844]]) {
     await size(w, hgt); await sleep(500);
-    const lay = await js(`var m=document.querySelector('[data-me-col="mem"]').getBoundingClientRect(), c=document.querySelector('[data-me-col="conv"]'), cr=c.getBoundingClientRect(), seg=document.querySelector('.me-seg'); return JSON.stringify({ side: cr.width > 0 && Math.abs(cr.top - m.top) < 4 && cr.left > m.left, seg: getComputedStyle(seg).display !== 'none', conv: getComputedStyle(c).display !== 'none' });`).then(JSON.parse);
-    ok(`${w} px: no sideways scroll, one card`, (await js(`return document.scrollingElement.scrollWidth <= window.innerWidth + 1;`)) && (await js(`return document.querySelectorAll('.sp-card[data-card="memory"]').length;`)) === 1);
-    if (w === 1280) ok('wide: Remembers and Conversations side by side, no switch', lay.side && !lay.seg, JSON.stringify(lay));
-    if (w === 390) {
-      ok('narrow: one list at a time behind the switch', lay.seg && !lay.conv, JSON.stringify(lay));
-      await js(`document.querySelector('[data-me-view="conv"]').click(); 1`);
-      ok('...the switch shows Conversations', await until(`getComputedStyle(document.querySelector('[data-me-col="conv"]')).display !== 'none' && getComputedStyle(document.querySelector('[data-me-col="mem"]')).display === 'none'`, 2000));
-      await js(`document.querySelector('[data-me-view="mem"]').click(); 1`);
-    }
-    await js(`document.querySelector('.sp-card[data-card="memory"]').scrollIntoView({ block: 'start' }); 1`); await sleep(200);
+    if (!(await js(`return !!document.querySelector('${MC}');`))) await openMemory();
+    ok(`${w} px: Settings fits the screen, no sideways scroll`, await js(`var r=document.querySelector('${MC}').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && document.scrollingElement.scrollWidth <= innerWidth + 1;`));
     await shot('memory-' + w);
   }
   ok('no uncaught errors', errs.length === 0, errs.join(' | '));
