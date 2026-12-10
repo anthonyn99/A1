@@ -55,7 +55,7 @@ const REPLY = [
   await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true})); 1`);
   ok('the dock opens', await until(`document.querySelector('[data-nq-dock]') && !document.querySelector('[data-nq-dock]').hidden`, 8000));
   api.state.ai.plan.push({ text: REPLY }, { text: REPLY });
-  await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value='How do semis look into the open?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); 1`);
+  await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value='How do semis look into the open?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
   const fin = await until(`(function(){var a=[...document.querySelectorAll('[data-nq-a]')].pop(); return a && a.dataset.state==='done';})()`, 15000);
   ok('the answer finishes', fin, await js(`var a=[...document.querySelectorAll('[data-nq-a]')].pop(); return JSON.stringify({n: document.querySelectorAll('[data-nq-a]').length, st: a && a.dataset.state, t: a && a.textContent.slice(0,300)});`));
   if (!fin) { console.log('posted ai:', JSON.stringify((api.posted.ai || []).map((x) => x.p))); process.exit(1); }
@@ -70,7 +70,7 @@ const REPLY = [
   const SRC = { text: 'VERDICT: WATCH. Export curbs weighed on chips, the reports say.\nWHY: Two outlets reported the curbs.\nRISK: More curbs.\nWATCH: A policy reply.', sources: [{ title: 'Chip stocks fall on export curbs', url: 'https://www.reuters.com/a' }, { title: 'Semis slide as curbs widen', url: 'https://apnews.com/b' }] };
   api.state.ai.plan.push(SRC, SRC);
   const before = await js(`return document.querySelectorAll('[data-nq-a]').length;`);
-  await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value='Why are semis down today?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); 1`);
+  await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value='Why are semis down today?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
   await until(`(function(){var all=document.querySelectorAll('[data-nq-a]'), a=all[all.length-1]; return all.length > ${before} && a && /done|failed/.test(a.dataset.state);})()`, 15000);
   const chips = await js(`var a=${A}; return JSON.stringify([...a.querySelectorAll('[data-nq-sources] .nq-src')].map(function(x){return [x.querySelector('b') && x.querySelector('b').textContent, x.getAttribute('href'), x.getAttribute('target')];}));`).then(JSON.parse);
   ok('web sources show as chips: the site, then the title, each opening in a new tab', chips.length === 2 && chips[0][0] === 'reuters.com' && chips[1][0] === 'apnews.com' && chips.every((x) => x[2] === '_blank'), JSON.stringify(chips));
