@@ -51,6 +51,9 @@ const BLOCKS = 'VERDICT: WATCH. Semis lead [F1].\nWHY: Three things:\n- semis le
     // An action and its undo (a view change: no Yes needed).
     await js(`const s = window.__tbNeoApp.session; await s.actions.run('nav.go', { tab: 'market' }, { who: 'tony' }); await s.actions.undo(); return 1;`).catch(() => 0);
     await js(`var b=document.querySelector('[data-nq-dock] [data-nq-new]'); if (b) b.click(); 1`); await sleep(300);
+    // The stored history is data Tony made (capped at 500 conversations, 30 days), not a leak: keep the
+    // mock's empty so the page's list and search index measure only what the screens hold.
+    api.state.convs.length = 0;
     await js(`var x=document.querySelector('[data-nq-close]'); if (x) x.click(); 1`); await sleep(1200);
     cycles++;
   };

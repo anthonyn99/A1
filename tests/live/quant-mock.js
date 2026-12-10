@@ -256,7 +256,7 @@ function memoryRoutes(state, posted, req, u, p) {
   const mc = /^\/memory\/([\w-]+)$/.exec(p);
   if (mc && req.method === 'PATCH') { const b = body(), c = state.cards.find((x) => x.id === mc[1]); if (b.state === 'active' && b.by !== 'tony') return { status: 403, json: { ok: false, error: 'only Tony can make a card active' } }; if (b.text != null) c.text = b.text; if (b.kind) c.kind = b.kind; if (b.pinned != null) c.pinned = !!b.pinned; if (b.state) c.state = b.state; (posted.patches = posted.patches || []).push(b); return { json: { ok: true } }; }
   if (mc && req.method === 'DELETE') { state.cards = state.cards.filter((x) => x.id !== mc[1]); return { json: { ok: true } }; }
-  if (p === '/history' && req.method === 'GET') return { json: { ok: true, conversations: state.convs.map(conv).sort((a, b) => b.updated - a.updated) } };
+  if (p === '/history' && req.method === 'GET') return { json: { ok: true, conversations: state.convs.map(conv).sort((a, b) => b.updated - a.updated).slice(0, Number(u.searchParams.get('limit')) || 500) } };
   if (p === '/history' && req.method === 'DELETE') { state.convs = []; return { json: { ok: true } }; }
   if (p === '/history/turns') {
     const after = Number(u.searchParams.get('after')) || 0;
