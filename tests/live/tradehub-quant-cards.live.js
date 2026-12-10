@@ -227,7 +227,9 @@ const ok = (name, cond, extra) => {
 
   console.log('\nMy default and Original');
   await menu('orig'); await sleep(400);
-  const orig = await rects();
+  // Read the first spots once the cards' rise-in has settled (two reads in a row agree), not on its last frames.
+  let orig = await rects();
+  for (let i = 0; i < 20; i++) { await sleep(150); const again = await rects(); if (JSON.stringify(again) === JSON.stringify(orig)) break; orig = again; }
   await scrollTo('volume');
   // A narrow card (Unusual volume is 2 columns) keeps Remove in its "..." menu (Tony 2026-12-10: head buttons fit any
   // card width, look-v2-refine.css); a wide one shows it in the head.
