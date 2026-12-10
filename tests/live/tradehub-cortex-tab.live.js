@@ -162,6 +162,12 @@ const ok = (name, cond, extra) => {
     await journal('paper');
     ok('Neo Cortex ▸ Journal ▸ Paper: TradeHub\'s journal table, read only, the AMD trade', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 1 && /AMD/.test(j.querySelector('tbody').innerText) && !/Manual Trade/.test(j.innerText); })()`, 8000),
       await js(`var j=document.querySelector('[data-ncx-journal]'); return j ? j.innerText.slice(0, 400) : 'none';`));
+    ok('NC8: Paper | Shadow is the Journal tab\'s switch (left, above the title), the desk pills at the right above Trades | Edge, no "read only" note, the new-look table',
+      await js(`var p=document.querySelector('[data-ncx-subpage="journal"]'), s=p.querySelector('.nc-jseg'), d=p.querySelector('.nc-journal-desks'), t=p.querySelector('.tbp-head h2'), v=p.querySelector('[data-journal-view], .tbj-view');
+        if(!s||!d||!t||!v) return false; var S=s.getBoundingClientRect(), D=d.getBoundingClientRect(), T=t.getBoundingClientRect(), V=v.getBoundingClientRect(), pill=s.querySelector('.tbv2-seg-pill'), on=s.querySelector('button.is-on');
+        return s.classList.contains('tbv2-seg') && S.bottom <= T.top && D.bottom <= T.top && Math.abs(D.right - V.right) < 4 && S.left < D.left && !/Read only/.test(p.innerText)
+          && !!p.querySelector('.tbj-cortex.tbv2-j') && pill.offsetWidth === on.offsetWidth && T.top - S.bottom < 40;`),
+      await js(`var p=document.querySelector('[data-ncx-subpage="journal"]'); return p ? p.innerText.slice(0, 200) : 'none';`));
     await js(`document.querySelector('[data-ncx-subpage="journal"] [data-ncx-deskpick="scalp"]').click(); 1`);
     ok('Journal (F10): the Scalp pill hides the Day trade (semis-orb is a Day strategy)', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 0; })()`, 6000));
     await js(`document.querySelector('[data-ncx-subpage="journal"] [data-ncx-deskpick="day"]').click(); 1`);
