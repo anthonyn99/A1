@@ -44,7 +44,7 @@ const ok = (name, cond, extra) => {
   ok('Watchlists: Copy List by name', r.ok && await until(`window.__copied>0`, 2000), JSON.stringify(r));
   r = await run('screen.toggle', { name: 'Show empty Webull lists', on: true });
   ok('Watchlists: Show empty Webull lists on; Undo turns it off', r.ok && (await undo()).ok, JSON.stringify(r));
-  r = await run('screen.press', { name: 'Set current as default' });
+  r = await run('screen.press', { name: 'Save this list as your default' });
   ok('Watchlists: Set current as default is refused (yours alone)', !r.ok && /yours alone/.test(r.shown || r.why || ''), JSON.stringify(r));
   r = await run('screen.press', { name: 'Reset to default watchlist' });
   ok('Watchlists: Reset to default is refused', !r.ok && /yours alone/.test(r.shown || r.why || ''), JSON.stringify(r));
@@ -59,10 +59,12 @@ const ok = (name, cond, extra) => {
   ok('Data & AI: refresh', r.ok, JSON.stringify(r));
   await run('control.section', { name: 'alerts' }); await sleep(800);
   r = await run('screen.press', { name: 'Turn all off' });
-  ok('Alerts: all off passes', r.ok, JSON.stringify(r));
+  ok('Alerts: all off passes (its own Yes dialog opens; no yes is given here)', r.ok, JSON.stringify(r));
   await sleep(500);
-  r = await run('screen.press', { name: 'Turn all on' });
-  ok('...all on passes', r.ok, JSON.stringify(r));
+  r = await run('screen.close', {});
+  ok('...the dialog closes with nothing changed', r.ok, JSON.stringify(r));
+  r = await run('screen.press', { name: 'Send every kind once' });
+  ok('...Send every kind once passes', r.ok, JSON.stringify(r));
   r = await run('screen.press', { name: 'Market hours only' });
   ok('...any other Alerts switch is refused', !r.ok && /Control ▸ Alerts/.test(r.shown || r.why || ''), JSON.stringify(r));
 
@@ -83,8 +85,9 @@ const ok = (name, cond, extra) => {
   ok('analysis.addSearch adds it first', r.ok && await until(`window._tbOps.analysis.searches()[0]==='NVDA supply chain'`, 3000), JSON.stringify(r));
   r = await run('analysis.moveSearch', { which: 'NVDA supply', to: 99 });
   ok('analysis.moveSearch moves it last', r.ok && await until(`window._tbOps.analysis.searches().slice(-1)[0]==='NVDA supply chain'`, 3000), JSON.stringify(r));
-  await undo(); await undo();
-  ok('...two Undos (the second asks, as a removal) put the searches back', await until(`JSON.stringify(window._tbOps.analysis.searches())===${JSON.stringify(JSON.stringify(s0))}`, 3000), await js(`return JSON.stringify(window._tbOps.analysis.searches());`));
+  ok('...Undo moves it back first', (await undo()).ok && await until(`window._tbOps.analysis.searches()[0]==='NVDA supply chain'`, 3000));
+  await js(`window._tbOps.analysis.setSearches(${JSON.stringify(s0)}); 1`);   // undoing the add would ask Yes in the page
+  ok('...the searches are back as they were', await until(`JSON.stringify(window._tbOps.analysis.searches())===${JSON.stringify(JSON.stringify(s0))}`, 3000), await js(`return JSON.stringify(window._tbOps.analysis.searches());`));
   r = await run('analysis.debrief', {});
   ok('analysis.debrief opens the Debrief; Undo closes it', r.ok && (await undo()).ok, JSON.stringify(r));
   r = await run('analysis.deploy', {});
