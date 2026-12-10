@@ -5,7 +5,7 @@
 //
 //   1. nothing is asked of the microphone, quant-api's hearing or ORCA's voice before a press
 //   2. Talk on every tab at 1280, 820 and 390: the mic button (the composer's on the Iris
-//      Quant tab) records, the pink dot shows, silence sends the clip to /ai/hear (opus),
+//      Quant tab) records, the sage dot shows, silence sends the clip to /ai/hear (opus),
 //      the question is asked, the answer is spoken (ORCA /v1/audio/speech, Emily by default, worded
 //      for the ear, citations gone), words light up, and the mic track is stopped after
 //   3. hands-free: two turns, then it stops on its own and releases the mic
@@ -74,7 +74,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
     await sleep(200);
     const live = await micLive();
     const clip = hear()[h0] || {}, q = ai()[a0] && ai()[a0].body, said = speech().slice(s0);
-    ok(`${label}: records (pink dot), the clip goes to /ai/hear as opus, the question is asked, the answer spoken, the mic released`,
+    ok(`${label}: records (sage dot), the clip goes to /ai/hear as opus, the question is asked, the answer spoken, the mic released`,
       listening && heardOk && /webm|ogg/.test(clip.mime || '') && clip.bytes > 1500 && asked && q && q.messages[q.messages.length - 1].content === 'Is NVDA a buy here?' && spoke && back && !live,
       JSON.stringify({ listening, heardOk, clip, asked, spoke, back, live }));
     return { clip, said };
