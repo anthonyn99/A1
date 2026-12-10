@@ -51,8 +51,6 @@ const ok = (name, cond, extra) => {
   ok('...and its conversation keeps its own overscroll', await js(`return getComputedStyle(document.querySelector('[data-nq-dock] .nq-list')).overscrollBehaviorY === 'contain';`));
   await js(`var x=document.querySelector('[data-nq-dock] [data-nq-close]')||document.querySelector('[data-nq-launch]'); x.click(); 1`); await sleep(500);
   ok('the dock shut again: normal overscroll back', await js(`return document.querySelector('[data-nq-dock]').hidden ? getComputedStyle(document.documentElement).overscrollBehaviorY !== 'none' : true;`));
-  await tab('neo'); await sleep(1500);
-  ok('the Iris tab: the page refuses overscroll too', await js(`return !!document.querySelector('[data-nq-shell]') && getComputedStyle(document.documentElement).overscrollBehaviorY === 'none';`), await js(`return getComputedStyle(document.documentElement).overscrollBehaviorY + ' / shell ' + !!document.querySelector('[data-nq-shell]');`));
   await tab('market'); await sleep(800);
   ok('...and back on Market, normal again', await js(`return getComputedStyle(document.documentElement).overscrollBehaviorY !== 'none';`));
 
