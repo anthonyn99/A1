@@ -25,6 +25,7 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
     host.remove(); return JSON.stringify({ replaceEl: Math.round(A), textOnly: Math.round(B), attrOnly: Math.round(C) });`));
   await js('window.__long=[]; 1');
   const evs = []; c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Tracing.dataCollected') evs.push(...m.params.value); });
+  if (process.env.ABONLY) process.exit(0);
   await c.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents' });
   await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value='Is NVDA a buy here?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
   await until(`(function(){var a=[...document.querySelectorAll('[data-nq-a]')].pop(); return a && /done|failed/.test(a.dataset.state);})()`, 15000);
