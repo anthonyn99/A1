@@ -256,11 +256,12 @@ const ok = (name, cond, extra) => {
     }
 
     console.log('\n6. Stillness, no shift, switch timing (desktop, tablet, phone)');
-    // Rulebook 18: a sub-tab appears at once and dead still (no fade, slide or stagger), the header and the pill bar do
-    // not move by a pixel, and the pill already open does nothing.
+    // A sub-tab appears at once, the header and the pill bar do not move by a pixel, and the pill already open does
+    // nothing. Since 2026-12-10 (Tony: "switching between ALL subtabs should also have an animation") the one motion
+    // allowed is tradehub.html tbSubSwap's quick fade-up of the new page (a 260 ms Web Animation); nothing else moves.
     const ORDER = ['desk', 'board', 'funnel', 'shadow', 'strategies', 'journal', 'brain', 'brief', 'overview'];
     const fixed = `JSON.stringify(['[data-ncx-subs]', '[data-cortex-tab] > .tbx-head'].map(function(q){ var r=document.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }))`;
-    const running = `document.getAnimations().filter(function(x){ var t=x.effect && x.effect.target; return x.playState === 'running' && t && t.closest && t.closest('[data-cortex-tab]'); }).map(function(x){ var t=x.effect.target; return (x.animationName || x.transitionProperty || 'anim') + '@' + t.tagName.toLowerCase() + '.' + String(t.className).split(' ')[0]; })`;
+    const running = `document.getAnimations().filter(function(x){ var t=x.effect && x.effect.target; var fade = !x.animationName && !x.transitionProperty && x.effect.getTiming && x.effect.getTiming().duration === 260; return x.playState === 'running' && !fade && t && t.closest && t.closest('[data-cortex-tab]'); }).map(function(x){ var t=x.effect.target; return (x.animationName || x.transitionProperty || 'anim') + '@' + t.tagName.toLowerCase() + '.' + String(t.className).split(' ')[0]; })`;
     for (const [w, label] of [[1280 + 224, 'desktop'], [820, 'tablet'], [390, 'phone']]) {
       await size(w, 900); await sleep(700);
       await sub('overview'); await js(`var s=document.querySelector('[data-cortex-tab]').closest('.tb-scroll-visible') || document.scrollingElement; s.scrollTop = 0; 1`); await sleep(600);
@@ -279,7 +280,7 @@ const ok = (name, cond, extra) => {
         if (at !== at0) moved.push(id + ' ' + at);
       }
       ok(`${label}: each sub-tab is on screen at once (the click under 120 ms; a view that reads its module within 1.2 s)`, !slow.length, slow.join(' | '));
-      ok(`${label}: dead still, no animation or transition when it appears`, !anim.length, anim.join(' | '));
+      ok(`${label}: only the sub-tab fade-up moves, no other animation or transition when it appears`, !anim.length, anim.join(' | '));
       ok(`${label}: the header and the pill bar never move (${at0})`, !moved.length, moved.join(' | '));
       await js(`document.querySelector('[data-ncx-subpage="overview"]').__mark = 1; document.querySelector('[data-ncx-sub="overview"]').click(); 1`); await sleep(150);
       ok(`${label}: the pill already open does nothing (the same page, not drawn again)`, await js(`return document.querySelector('[data-ncx-subpage="overview"]').__mark === 1;`));
