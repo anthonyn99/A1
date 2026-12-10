@@ -70,6 +70,7 @@ const REPLY = [
 
   // Web sources as chips: a research question goes to Gemini's search, which cites two pages.
   const SRC = { text: 'VERDICT: WATCH. Export curbs weighed on chips, the reports say.\nWHY: Two outlets reported the curbs.\nRISK: More curbs.\nWATCH: A policy reply.', sources: [{ title: 'Chip stocks fall on export curbs', url: 'https://www.reuters.com/a' }, { title: 'Semis slide as curbs widen', url: 'https://apnews.com/b' }] };
+  api.state.ai.plan.length = 0;   // the first answer's spare copy (it needed no retry)
   api.state.ai.plan.push(SRC, SRC);
   const before = await js(`return document.querySelectorAll('[data-nq-a]').length;`);
   await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value='Why are semis down today?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
@@ -92,7 +93,7 @@ const REPLY = [
 
   // Memory (rule 22): re-render the conversation thirty times (a citation toggled open and shut); listeners and nodes hold.
   await size(1600, 1000); await sleep(500);
-  const metrics = async () => { await c.send('HeapProfiler.collectGarbage'); const r = await c.send('Performance.getMetrics'); const g = (n) => (r.metrics.find((x) => x.name === n) || {}).value; return { nodes: g('Nodes'), listeners: g('JSEventListeners') }; };
+  const metrics = async () => { await c.send('HeapProfiler.collectGarbage'); const r0 = await c.send('Performance.getMetrics'), r = (r0 && r0.result) || r0 || {}; const g = (n) => ((r.metrics || []).find((x) => x.name === n) || {}).value; return { nodes: g('Nodes'), listeners: g('JSEventListeners') }; };
   await js(`${A1}.querySelector('[data-nq-cite]').click(); 1`); await sleep(150);
   await js(`${A1}.querySelector('[data-nq-cite]').click(); 1`); await sleep(150);
   const m0 = await metrics();
