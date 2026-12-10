@@ -62,7 +62,7 @@ const REPLY = [
   const A = `[...document.querySelectorAll('[data-nq-a]')].pop()`;
   const FIRST = await js(`return ${A}.dataset.nqA;`);
   const A1 = `document.querySelector('[data-nq-a="${FIRST}"]')`;
-  const blocks = await js(`var a=${A}; return JSON.stringify(['metrics','status','table','compare','card','more'].map(function(b){return a.querySelectorAll('[data-nq-block="'+b+'"]').length;}).concat([a.querySelectorAll('.nq-list').length, a.querySelectorAll('.nq-metric').length, a.querySelectorAll('.nq-status').length]));`).then(JSON.parse);
+  const blocks = await js(`var a=${A}; return JSON.stringify(['metrics','status','table','compare','card','more'].map(function(b){return a.querySelectorAll('[data-nq-block="'+b+'"]').length;}).concat([a.querySelectorAll('.nq-blist').length, a.querySelectorAll('.nq-metric').length, a.querySelectorAll('.nq-status').length]));`).then(JSON.parse);
   ok('the blocks draw: tiles, chips, a table, a comparison, a card, a "more"; lists; two tiles and two chips', blocks.slice(0, 6).every((n) => n === 1) && blocks[6] >= 2 && blocks[7] === 2 && blocks[8] === 2, JSON.stringify(blocks));
   ok('"more" starts closed', await js(`return ${A}.querySelector('[data-nq-block="more"]').open === false;`));
   ok('citations inside a table cell work like any other', await js(`return ${A}.querySelectorAll('.nq-table [data-nq-cite]').length >= 2;`));
@@ -85,7 +85,7 @@ const REPLY = [
     await size(w, hgt); await sleep(700);
     const m = await js(`var a=${A}, d=document.querySelector('[data-nq-dock]'); if(!a||!d) return JSON.stringify({gone:true});
       var ar=a.getBoundingClientRect(), dr=d.getBoundingClientRect(), wide=[];
-      a.querySelectorAll('[data-nq-block], .nq-list, .nq-sec').forEach(function(el){ var r=el.getBoundingClientRect(); if (r.width && (r.right > ar.right + 1 || r.left < ar.left - 1)) wide.push(el.className || el.tagName); });
+      a.querySelectorAll('[data-nq-block], .nq-blist, .nq-sec').forEach(function(el){ var r=el.getBoundingClientRect(); if (r.width && (r.right > ar.right + 1 || r.left < ar.left - 1)) wide.push(el.className || el.tagName); });
       var tw=a.querySelector('.nq-table-wrap');
       return JSON.stringify({ visible: !d.hidden && dr.width > 0, over: Math.round(a.scrollWidth - a.clientWidth), wide: wide, docOver: Math.round(document.documentElement.scrollWidth - innerWidth), tableScrolls: tw ? tw.scrollWidth >= tw.clientWidth : true });`).then(JSON.parse);
     ok(`${label}: the answer fits the dock (no block wider, the page does not scroll sideways)`, m.visible && m.over <= 1 && !m.wide.length && m.docOver <= 1 && m.tableScrolls, JSON.stringify(m));
