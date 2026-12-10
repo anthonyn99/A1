@@ -417,7 +417,7 @@ async function n10a({ js, until, tab }) {
 
     // T5: capital per broker
     const EQ = `(document.querySelector('[data-pp-equity]')||{}).textContent`;
-    const ACC = `(document.querySelector('[data-pp-account]')||{innerText:''}).innerText`;
+    const ACC = `(function(){var e=document.querySelector('[data-pp-account]'); if(!e) return ''; e.scrollIntoView({block:'nearest'}); return e.innerText;})()`;
     const DLG = (m) => `document.querySelector('.ot-scrim [data-book-dialog="${m}"]')`;
     const typeIn = (sel, v) => js(`var i=document.querySelector('${sel}'); i.value=${JSON.stringify(String(v))}; i.dispatchEvent(new Event('input',{bubbles:true})); 1`);
     const keep = JSON.parse(JSON.stringify({ positions: api.state.pp.positions, orders: api.state.pp.orders }));
