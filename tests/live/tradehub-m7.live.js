@@ -50,7 +50,9 @@ const ok = (name, cond, extra) => {
   await js(`var o=document.querySelector('.tb-modal-overlay'); if (o) { var x=o.querySelector('[aria-label="Close"],.tb-modal-x'); if (x) x.click(); } return 1;`); await sleep(300);
   await playbook();
   const pl = await launchOnTop();
-  ok('Playbook: the Iris launcher is on top of the Notebook and clear of its + button', pl.shown && pl.top && pl.clear, JSON.stringify(pl));
+  // Tony 2026-12-08: a phone's Playbook shows no launchers at all, so nothing covers Notebook's + button (neo.css).
+  const fab = await js(`${VIS} var f=[...document.querySelectorAll('.nb-fab')].find(vis); if (!f) return 'no +'; var r=f.getBoundingClientRect(), t=document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return f.contains(t) ? 'clear' : 'covered by ' + (t && t.className);`);
+  ok('Playbook on a phone: no Iris launcher (Tony 2026-12-08), and Notebook\'s + button is clear', !pl.shown && fab === 'clear', JSON.stringify(pl) + ' ' + fab);
 
   /* ── tablet ── */
   console.log('\n2. Tablet (820)');
