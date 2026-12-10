@@ -104,7 +104,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
     ['open my playbook', async () => (await page()) === 'playbook'],
     ['go to paper trading', async () => (await page()) === 'trading'],
     ['open settings', async () => (await page()) === 'prompt'],
-    ['go to iris', async () => (await page()) === 'neo'],
+    ['go to neo cortex', async () => (await page()) === 'cortex'],
     ['go back', async () => (await page()) === 'prompt'],
   ];
   const visited = new Set();
@@ -116,7 +116,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
     aiCalls += r.ai;
     ok(`"${said}": heard, done, its line spoken, the mic released`, r.heard && done && r.spoke && r.released && !(await micLive()), JSON.stringify({ ...r, page: await page(), last: await lastDo() }));
   }
-  if (!process.env.SKIP_SPOKEN) ok('every tab was visited by voice (12 tabs)', ['market', 'charts', 'scanner', 'news', 'portfolio', 'journal', 'catalysts', 'analysis', 'playbook', 'trading', 'prompt', 'neo'].every((t) => visited.has(t)), [...visited].join());
+  if (!process.env.SKIP_SPOKEN) ok('every tab was visited by voice (12 tabs)', ['market', 'charts', 'scanner', 'news', 'portfolio', 'journal', 'catalysts', 'analysis', 'playbook', 'trading', 'prompt', 'cortex'].every((t) => visited.has(t)), [...visited].join());
   if (!process.env.SKIP_SPOKEN) ok('...and not one AI call: every turn was an instant command', aiCalls === 0, aiCalls);
   if (!process.env.SKIP_SPOKEN) ok('spoken lines are the actions\' own words ("Opened Charts", "Opened Control", "Back to Control")', speech().some((b) => /Opened Charts/.test(b.input)) && speech().some((b) => /Opened Control/.test(b.input)) && speech().some((b) => /Back to Control/.test(b.input)), JSON.stringify(speech().map((b) => b.input)));
 
