@@ -145,6 +145,7 @@ async function n10a({ js, until, tab }) {
       await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
       await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
       await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+      await sleep(450);   // the new look eases the label's ink to dark; read it once settled, the pointer still over it
       const colorAfterClick = await js(`var b=document.querySelector('[data-ctl-sub=prompts]'), css=getComputedStyle(b);
         return [b.getAttribute('aria-selected'), document.documentElement.classList.contains('tb-v2') ? css.color : css.backgroundColor, document.documentElement.classList.contains('tb-v2') ? 'none' : css.filter];`);
       ok('TR5', 'Control selects the tab in purple while the pointer stays over it', colorAfterClick.join('|') === ['true', purple, 'none'].join('|'), colorAfterClick);
