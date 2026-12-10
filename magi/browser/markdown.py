@@ -24,7 +24,13 @@ from __future__ import annotations
 # labels sit INSIDE the markdown container on several sites, so they cannot be
 # handled by the anchored strip_patterns in extract.py.
 _SKIP = """
-  const SKIP = new Set(['BUTTON','SVG','PATH','SCRIPT','STYLE','NOSCRIPT']);
+  // Matched on the UPPER-cased tag: an SVG element's tagName stays lowercase
+  // ("svg", "text"), so 'SVG' here never matched and a chart's axis labels
+  // were read as answer text, glued into one line ("3.5%3.85%4.2%2026202720",
+  // ChatGPT, 2026-12-09). A chart is a picture; its numbers are in the prose.
+  const SKIP_TAGS = new Set(['BUTTON','SVG','PATH','SCRIPT','STYLE','NOSCRIPT','CANVAS']);
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const SKIP = { has: (tag, n) => SKIP_TAGS.has(String(tag).toUpperCase()) || !!(n && n.namespaceURI === SVG_NS) };
   // Structural markers whose loss actually changes the meaning of an answer.
   // Used to decide whether a container must be RECURSED into rather than
   // flattened -- see the custom-element note in block().
@@ -95,7 +101,7 @@ DOM_TO_MARKDOWN_JS = """
       if (c.nodeType === 3) { out += esc(clean(c.nodeValue)); continue; }
       if (c.nodeType !== 1) continue;
       const tag = c.tagName;
-      if (SKIP.has(tag)) continue;
+      if (SKIP.has(tag, c)) continue;
       // A real <br> is intent; a newline in the source is formatting. Once
       // both are '\\n' they are indistinguishable, so <br> gets a sentinel that
       // para() converts back after collapsing the source whitespace.
@@ -223,7 +229,7 @@ DOM_TO_MARKDOWN_JS = """
       }
       if (c.nodeType !== 1) continue;
       const tag = c.tagName;
-      if (SKIP.has(tag)) continue;
+      if (SKIP.has(tag, c)) continue;
 
       const pl = tag === 'CODE' || tag === 'DIV' ? preless(c) : null;
       if (pl) {
