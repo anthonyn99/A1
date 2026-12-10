@@ -182,17 +182,23 @@ export function hostOfAgent(a, { cutover = [], beats = {} } = {}, now = Date.now
   if (a.group === 'traders' && (a.desk === 'day' || a.desk === 'scalp') && live) return 'live';
   return 'bot';
 }
-/** The four desks' numbers: live strategies of their slots, how many shadow, today's closed P&L. */
+/** The four desks' numbers: strategies holding a slot (paper, active or paused, each id once however many versions it has,
+ *  as lib/lifecycle.js counts them), the slots, how many shadow, today's closed P&L. `over`: slots already taken past the
+ *  cap (strategies on paper before Tony lowered it, or before desks had slots); none of them is cut, but no new one joins
+ *  that desk until it is back under its slots. Scanner lanes hold no slot. (Batch 10, Tony 2026-12-10: "Live 6 of 3".) */
+const HOLDS_SLOT = ['paper', 'active', 'paused'];
 export function deskNumbers(strategies, slots, trades) {
-  const role = new Map(), out = Object.fromEntries(ROLES.map((r) => [r, { id: r, live: 0, slots: Number(slots[r]) || 0, shadow: 0, pnl: 0, trades: 0 }]));
+  const role = new Map(), out = Object.fromEntries(ROLES.map((r) => [r, { id: r, live: 0, slots: Number(slots[r]) || 0, shadow: 0, pnl: 0, trades: 0, over: 0 }]));
+  const holding = Object.fromEntries(ROLES.map((r) => [r, new Set()])), shadowing = Object.fromEntries(ROLES.map((r) => [r, new Set()]));
   for (const s of strategies) {
     let spec = null; try { spec = JSON.parse(s.spec); } catch { continue; }
     const r = roleOf(spec);
     role.set(s.id, r);
-    if (!r || spec.source === 'scanner') continue;
-    if (s.stage === 'paper' || s.stage === 'active') out[r].live++;
-    else if (s.stage === 'shadow' || s.stage === 'gated') out[r].shadow++;
+    if (!r || !out[r] || spec.source === 'scanner') continue;
+    if (HOLDS_SLOT.includes(s.stage)) holding[r].add(s.id);
+    else if (s.stage === 'shadow' || s.stage === 'gated') shadowing[r].add(s.id);
   }
+  for (const r of ROLES) { out[r].live = holding[r].size; out[r].shadow = [...shadowing[r]].filter((id) => !holding[r].has(id)).length; out[r].over = Math.max(0, out[r].live - out[r].slots); }
   for (const t of trades) { const r = role.get(t.strategy); if (r && out[r]) { out[r].pnl = Math.round((out[r].pnl + t.pnl) * 100) / 100; out[r].trades++; } }
   return ROLES.map((r) => out[r]);
 }
@@ -211,7 +217,7 @@ export async function getDesk(req, env, now = Date.now()) {
       db.prepare("SELECT agent, SUM(CASE WHEN status = 'done' AND finished >= ? THEN 1 ELSE 0 END) AS done, SUM(CASE WHEN status IN ('queued','running') THEN 1 ELSE 0 END) AS open FROM desk_tasks WHERE created >= ? OR status IN ('queued','running') GROUP BY agent").bind(start, start - 7 * 86_400_000).all(),
       db.prepare('SELECT kind, COUNT(*) AS n, MAX(at) AS last FROM brain GROUP BY kind').all(),
       funnel(db, now),
-      db.prepare("SELECT id, stage, spec FROM strategies WHERE stage IN ('shadow','gated','paper','active')").all(),
+      db.prepare("SELECT id, stage, spec FROM strategies WHERE stage IN ('shadow','gated','paper','active','paused')").all(),
       db.prepare("SELECT k, v, at FROM bot_meta WHERE k >= 'host' AND k < 'hosu'").all(),
       readSettings(db),
       dayTrades(db, start, start + 86_400_000),
