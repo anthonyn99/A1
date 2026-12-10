@@ -245,10 +245,10 @@ const ok = (name, cond, extra) => {
   await menu('orig');
   // The cards glide home (smooth motion since 2026-12-09): wait for them to settle before comparing.
   // Within 1.5 px: the first read can land on the last frame of the cards' rise-in.
-  const near = (a, b) => { const A = JSON.parse(a), B = JSON.parse(b); return Object.keys(B).length === Object.keys(A).length && Object.keys(B).every((k) => A[k] && A[k].every((v, i) => Math.abs(v - B[k][i]) <= 1.5)); };
+  const near = (a, b) => { const P = (x) => (typeof x === 'string' ? JSON.parse(x) : x || {}), A = P(a), B = P(b); return Object.keys(B).length === Object.keys(A).length && Object.keys(B).every((k) => A[k] && A[k].every((v, i) => Math.abs(v - B[k][i]) <= 1.5)); };
   let back = null;
   for (let i = 0; i < 20 && !near(back = await rects(), orig); i++) await sleep(150);
-  ok('Reset to original: every card back at its first spot and size', near(back, orig), back + ' vs ' + orig);
+  ok('Reset to original: every card back at its first spot and size', near(back, orig), JSON.stringify(back) + ' vs ' + JSON.stringify(orig));
   await menu('mine'); await sleep(500);
   ok('Reset to my default: the saved layout again', (await order()) === mineOrder && (await span('breadth')) === mineSpan && !(await js(`return !!document.querySelector('[data-mk] .lay-card[data-card="volume"]');`)));
   await sleep(1800);
