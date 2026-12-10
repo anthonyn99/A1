@@ -64,6 +64,13 @@ const TABS = ['portfolio', 'journal', 'playbook', 'prompt', 'catalysts', 'news',
   await tab('journal'); await sleep(1500);
   r = await run('screen.press', { name: '3M' });
   ok('press "3M" on the Journal\'s range', r.ok, JSON.stringify(r));
+  const dispOn = () => js(`return !!window._tbOps.app.displayOn();`);
+  const d0 = await dispOn();
+  r = await run('screen.toggle', { name: 'Display mode', on: !d0 });
+  ok('switch the Display mode toggle by name', r.ok && await dispOn() === !d0, JSON.stringify(r));
+  ok('...Undo switches it back', (await undo()).ok && await dispOn() === d0);
+  r = await run('screen.toggle', { name: 'Display mode', on: d0 });
+  ok('...already in that state: said so', r.ok && /already/.test(r.shown), JSON.stringify(r));
   r = await run('screen.press', { name: 'nothing-like-this' });
   ok('a name not on screen: says so', !r.ok && /nothing called "nothing-like-this" is on screen/.test(r.shown), JSON.stringify(r));
   await tab('cortex'); await sleep(2500);
