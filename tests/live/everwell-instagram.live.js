@@ -397,7 +397,8 @@ const b64 = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64').rep
     !d.querySelector('details.igd-alt').open && d.querySelector('[data-igd="go"]').textContent === 'Connect and sync' && !!d.querySelector('[data-igd="open"]');`));
   await js(`document.getElementById('igd-sid').value = 'not a session'; document.querySelector('#igd [data-igd="go"]').click(); return 1;`);
   for (let i = 0; i < 30 && !/not a sessionid/.test(await js(`return document.getElementById('igd-err').textContent;`)); i++) await sleep(100);   // the call goes through Guardian's pass first
-  ok('a wrong value says what a sessionid looks like, and nothing is stored', /not a sessionid/.test(await js(`return document.getElementById('igd-err').textContent;`)) && !(await settingsDoc()).igLive);
+  ok('a wrong value says what a sessionid looks like, and nothing is stored', /not a sessionid/.test(await js(`return document.getElementById('igd-err').textContent;`)) && !(await settingsDoc()).igLive,
+    await js(`return document.getElementById('igd-err').textContent;`) + ' | ' + JSON.stringify((await settingsDoc()).igLive) + ' | ' + JSON.stringify(LIVE.calls));
   LIVE.calls.length = 0;
   LIVE.answer = () => ({ ok: true, more: false, posts: [post('NEWlive1'), post('VIDaaaa1', 'r', 12), post('PICaaaa3')] });
   await js(`document.getElementById('igd-sid').value = '1234567890%3AAbCdEf%3A12'; document.querySelector('#igd [data-igd="go"]').click(); return 1;`); await sleep(1800);
