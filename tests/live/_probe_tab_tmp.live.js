@@ -81,9 +81,13 @@ const PROBE = `(() => {
     const r = await c.send('Profiler.stop'); const p = (r.result || r).profile;
     const long = await js(`window.__perf.on=false; return JSON.stringify(window.__perf.long);`);
     const byId = new Map(p.nodes.map((n) => [n.id, n])), self = new Map();
-    p.samples.forEach((sid, k) => { const cf = byId.get(sid).callFrame; const key = (cf.functionName || '(anon)') + ' ' + cf.url.split('/').slice(-1)[0] + ':' + cf.lineNumber; self.set(key, (self.get(key) || 0) + (p.timeDeltas[k] || 0)); });
+    p.samples.forEach((sid, k) => { const cf = byId.get(sid).callFrame; const key = (cf.functionName || '(anon)') + ' ' + cf.url.split('/').slice(-1)[0] + ':' + cf.lineNumber + '|' + cf.scriptId + '|' + cf.columnNumber; self.set(key, (self.get(key) || 0) + (p.timeDeltas[k] || 0)); });
+    const best = [...self].filter(([k]) => /^\(anon\)  :/.test(k)).sort((a, b) => b[1] - a[1])[0]; if (best && best[1] > 20000) { const [, sid, col] = best[0].split('|'); const line = Number(best[0].split(':')[1].split('|')[0]); const src = ((await c.send('Debugger.getScriptSource', { scriptId: sid })).result || {}).scriptSource || ''; const L = src.split('\n')[line] || ''; console.log('SRC', line, col, L.slice(Math.max(0, col - 200), Number(col) + 600)); }
     console.log('== ' + id + ' long ' + long + '\n' + [...self].filter(([k]) => !/\(idle\)|\(program\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => '  ' + (v / 1000).toFixed(1) + 'ms ' + k).join('\n'));
   };
-  for (const id of ['market', 'journal', 'market', 'journal']) await prof(id);
+  await c.send('Debugger.enable');
+  const top = [];
+  const prof2 = prof;
+  for (const id of ['journal', 'market', 'journal']) await prof(id);
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
