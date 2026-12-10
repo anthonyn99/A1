@@ -27,10 +27,10 @@ export const AGENTS = [
   { id: 'quant', name: 'Quant', letter: 'Q', group: 'shared', desk: null, role: 'Turns an idea into a strategy and backtests it' },
   { id: 'critic', name: 'Critic', letter: 'C', group: 'shared', desk: null, role: 'Tries to kill every strategy that passes the Gate' },
   { id: 'regime', name: 'Regime', letter: 'M', group: 'shared', desk: null, role: 'Tags the day at the open (regime), then reads the session as it goes' },
-  { id: 'shadow', name: 'Shadow', letter: 'W', group: 'shared', desk: null, role: 'Forward-tests everything, without limits' },
+  { id: 'shadow', name: 'Shadow', letter: 'SW', group: 'shared', desk: null, role: 'Forward-tests everything, without limits' },
   { id: 'guardian', name: 'Guardian', letter: 'G', group: 'shared', desk: null, role: 'Guards the money: risk book, budget, kill switch' },
   { id: 'librarian', name: 'Librarian', letter: 'L', group: 'shared', desk: null, role: 'Keeps the brain: lessons and the graveyard' },
-  { id: 'reporter', name: 'Reporter', letter: 'P', group: 'shared', desk: null, role: 'Writes the brief and sends the alerts' },
+  { id: 'reporter', name: 'Reporter', letter: 'RP', group: 'shared', desk: null, role: 'Writes the brief and sends the alerts' },
 ];
 export const GROUPS = [['scouts', 'Scouts'], ['traders', 'Traders'], ['shared', 'Shared']];
 /** The desk's Scout / Trader agent id ('scout-day', 'trader-scalp'); an unknown desk → the Day desk's. */
