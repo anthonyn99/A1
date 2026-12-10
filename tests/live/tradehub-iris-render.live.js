@@ -56,7 +56,9 @@ const REPLY = [
   ok('the dock opens', await until(`document.querySelector('[data-nq-dock]') && !document.querySelector('[data-nq-dock]').hidden`, 8000));
   api.state.ai.plan.push({ text: REPLY }, { text: REPLY });
   await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value='How do semis look into the open?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); 1`);
-  ok('the answer finishes', await until(`(function(){var a=[...document.querySelectorAll('[data-nq-a]')].pop(); return a && a.dataset.state==='done';})()`, 15000));
+  const fin = await until(`(function(){var a=[...document.querySelectorAll('[data-nq-a]')].pop(); return a && a.dataset.state==='done';})()`, 15000);
+  ok('the answer finishes', fin, await js(`var a=[...document.querySelectorAll('[data-nq-a]')].pop(); return JSON.stringify({n: document.querySelectorAll('[data-nq-a]').length, st: a && a.dataset.state, t: a && a.textContent.slice(0,300), posted: ${'${'}JSON.stringify(0)}});`));
+  if (!fin) { console.log('posted ai:', JSON.stringify((api.posted.ai || []).map((x) => x.p))); process.exit(1); }
   const A = `[...document.querySelectorAll('[data-nq-a]')].pop()`;
   const blocks = await js(`var a=${A}; return JSON.stringify(['metrics','status','table','compare','card','more'].map(function(b){return a.querySelectorAll('[data-nq-block="'+b+'"]').length;}).concat([a.querySelectorAll('.nq-list').length, a.querySelectorAll('.nq-metric').length, a.querySelectorAll('.nq-status').length]));`).then(JSON.parse);
   ok('the blocks draw: tiles, chips, a table, a comparison, a card, a "more"; lists; two tiles and two chips', blocks.slice(0, 6).every((n) => n === 1) && blocks[6] >= 2 && blocks[7] === 2 && blocks[8] === 2, JSON.stringify(blocks));
