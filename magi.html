@@ -8374,12 +8374,13 @@ function unescapeBold(lines) {
 /* A chart's axis labels, read as text by an engine older than its SVG fix
  *  (markdown.py SKIP) and glued into one line: "3.5%3.85%4.2%4.55%4.9%2026202720282029"
  *  (ChatGPT, 2026-12-09). A line of nothing but numbers run together, with
- *  either values glued after a "%" or three years in a row, is dropped:
+ *  values glued after a "%" or before a "$", or three years in a row, is dropped:
  *  nothing a model writes looks like that. */
 function chartResidue(l) {
   const t = l.trim();
   if (t.length < 12 || /\s/.test(t) || !/^[\d.,%$€£+\-−kKmMbBx]+$/.test(t)) return false;
-  return (t.match(/%[$€£\-−+]?\d/g) || []).length >= 2 || /(?:(?:19|20)\d\d){3,}/.test(t);
+  return (t.match(/%[$€£\-−+]?\d/g) || []).length >= 2 || (t.match(/\d[$€£]/g) || []).length >= 2 ||
+    /(?:(?:19|20)\d\d){3,}/.test(t);
 }
 
 const isTableRow = (l) => TABLE_ROW.test(l) || (/\|/.test(l) && /\S/.test(l.replace(/\|/g, "")) && l.split("|").length > 2);
