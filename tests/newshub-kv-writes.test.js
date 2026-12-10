@@ -60,6 +60,33 @@ const SRC = path.join(__dirname, '..', 'workers', 'newshub-api', 'worker.js');
   ok('the breadcrumb is gated: the last window, or a window that enriched nothing', /if \(next >= totalWindows \|\| \(windowEvents\.length && !winEnriched\)\)\{\s*await env\.NEWSHUB_CACHE\.put\('stage:winstatus'/.test(s));
   ok('no other place seeds an empty articles or enriched key', !/put\(k\.(articles|enriched), '\[\]'/.test(s));
 
+  // /watchlist: every TradeHub load pushes its list once; only a CHANGED list is written.
+  const post = (tickers) => W.default.fetch(new Request('https://newshub-api.test/watchlist', { method: 'POST', body: JSON.stringify({ tickers }) }), env, ctx);
+  kv.delete('wl:current'); puts.length = 0;
+  await post(['NVDA', 'MU', 'AMD']);
+  ok('/watchlist writes a new list', puts.filter((x) => x === 'wl:current').length === 1, puts);
+  puts.length = 0;
+  await post(['NVDA', 'MU', 'AMD']);
+  ok('/watchlist skips the write when the list is unchanged', !puts.includes('wl:current'), puts);
+  await post(['NVDA', 'MU']);
+  ok('/watchlist writes again when the list changes', puts.filter((x) => x === 'wl:current').length === 1 && kv.get('wl:current') === '["NVDA","MU"]', puts);
+
+  // Intraday rebuilds (2026-12-10): only for the list TradeHub last pushed. A headless test page left
+  // running on the quant fixture's watchlist rebuilt News for it every 45 min, all session.
+  const realNow = Date.now;
+  Date.now = () => Date.parse('2026-12-10T16:00:00Z');   // a Thursday, 11:00 AM ET: the regular session
+  const old = JSON.stringify({ events: [{ id: 'x', title: 't' }], generatedAt: Date.now() - 2 * 3600e3 });
+  const stray = ['AAPL', 'AMD', 'COIN', 'HOOD', 'SOFI'];
+  kv.set('events:v1:' + stray.join(','), old);
+  kv.set('events:v1:MU,NVDA', old);
+  const news = (t) => W.default.fetch(new Request('https://newshub-api.test/news?intraday=1&tickers=' + t.join(',')), env, ctx);
+  puts.length = 0;
+  const r1 = await news(stray);
+  ok('a stray watchlist gets its cached build back, no rebuild', r1.headers.get('X-Cache') === 'HIT' && !puts.some((x) => /lock|stage:/.test(x)), [r1.headers.get('X-Cache'), puts]);
+  const r2 = await news(['NVDA', 'MU']);
+  ok('the pushed watchlist still rebuilds after 45 min', r2.headers.get('X-Cache') !== 'HIT', r2.headers.get('X-Cache'));
+  Date.now = realNow;
+
   const cdp = fs.readFileSync(path.join(__dirname, 'live', 'cdp.js'), 'utf8');
   ok('the live-test harness always catches newshub-api (unless CDP_REAL_NEWSHUB=1)', /CDP_REAL_NEWSHUB \? \[\] : \['https:\/\/newshub-api\.av1\.workers\.dev\/\*'\]/.test(cdp));
 
