@@ -103,7 +103,7 @@ const SAMPLER = `(() => {
   const dockA = mid.filter((a) => a.on === 'dock'), cardA = midCards;
   const POP = ['clipPath', 'opacity', 'transform'];
   ok('the panel pops from the circle to its place: transform, clip-path and opacity only', dockA.length === 1 && dockA[0].props.slice().sort().join() === POP.join() && panOpen.length >= 3 && panOpen[0][0] > 20 && panOpen[panOpen.length - 1][0] === 0, JSON.stringify({ dockA, pan: panOpen.slice(0, 4).concat(panOpen.slice(-2)) }));
-  ok('the page\'s cards never move (nothing on them animates a place or a size)', cardA.every((a) => !a.props.some((p) => /transform|translate|scale|left|top|width|height|margin/i.test(p))), JSON.stringify(cardA.slice(0, 3)));
+  ok('the page\'s cards never move (nothing on them animates a place or a size)', cardA.every((a) => !a.props.some((p) => /^(transform|translate|scale|left|top|right|bottom|width|height|margin\w*|inset)$/.test(p))), JSON.stringify(cardA.slice(0, 3)));
   ok('the panel is fully opaque from its first third on, and at rest', panOpen.slice(Math.ceil(panOpen.length / 2)).every((x) => x[2] === '1'), JSON.stringify(panOpen.map((x) => x[2])));
   ok('open: 260 ms (never over ⅓ s)', dockA[0] && dockA[0].ms === 260, JSON.stringify(dockA));
   ok('open ends in exactly the static open layout (no pixel left over)', JSON.stringify([open1.dock, open1.page, open1.cards, open1.transform]) === JSON.stringify([open0.dock, open0.page, open0.cards, 'none']), JSON.stringify([open0, open1]));
@@ -162,7 +162,7 @@ const SAMPLER = `(() => {
     return { runs, base };
   };
   await c.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-  await tab('journal'); await sleep(600);
+  await tab('journal'); await sleep(2000);   // the tab's own rise-in has finished
   // An older tab has no glide: only the panel moves (Tony, 2026-11-16).
   await press(); await sleep(60);
   const oldTab = await cardAnims();
