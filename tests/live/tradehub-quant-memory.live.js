@@ -1,4 +1,4 @@
-// TradeHub Quant: Control ▸ Memory in the real page (A1-Priv tradehub.html + TradeHub/ui/memory.js), quant-api played
+// TradeHub Quant: Control ▸ Memory in the real page (A1-Priv tradehub.html + TradeHub/iris/ui/memory.js), quant-api played
 // here (quant-mock.js). ONE card since 2026-11-29 (was Archive, Memory, History and Search).
 //
 //   1. a Playbook page read through Notebook's API equals what the editor shows

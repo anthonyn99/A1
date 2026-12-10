@@ -1,5 +1,5 @@
 // TradeHub Quant, Phase 10: Iris's voice in the real page (A1-Priv
-// tradehub.html + TradeHub/neo/voice.js), with Chrome's fake microphone playing
+// tradehub.html + TradeHub/iris/voice.js), with Chrome's fake microphone playing
 // a WAV of "Is Nvidia a buy here?" (System.Speech) and quant-api + ORCA played
 // by quant-mock.js.
 //

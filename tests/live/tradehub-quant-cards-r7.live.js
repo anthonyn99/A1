@@ -121,11 +121,11 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   console.log('\n5. Iris');
   await boot({ keep: true }); await tab('charts');
   await until(`${A} && ${A}.querySelector('[data-sk-rec]')`, 15000);
-  const rd = JSON.parse(await js(`var R=(await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await R.get('stock').readers.analysis.read({}));`));
+  const rd = JSON.parse(await js(`var R=(await import('/A1/TradeHub/iris/registry.js')).Registry; return JSON.stringify(await R.get('stock').readers.analysis.read({}));`));
   ok('the analysis reader answers what the card shows', rd.rating && rd.rating.label === 'Strong Buy' && rd.target && rd.target.mean === 2047.375, JSON.stringify(rd).slice(0, 200));
-  const ks = JSON.parse(await js(`var R=(await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await R.get('stock').readers.keyStats.read({ symbol: 'MSFT' }));`));
+  const ks = JSON.parse(await js(`var R=(await import('/A1/TradeHub/iris/registry.js')).Registry; return JSON.stringify(await R.get('stock').readers.keyStats.read({ symbol: 'MSFT' }));`));
   ok('...key stats for another ticker (read, not shown)', ks.symbol === 'MSFT' && ks.stats && ks.stats.peTtm === 6.17, JSON.stringify(ks).slice(0, 200));
-  const said = JSON.parse(await js(`var R=(await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await R.get('stock').actions.heatmap.run({ group: 'sector', scope: 'all' }));`));
+  const said = JSON.parse(await js(`var R=(await import('/A1/TradeHub/iris/registry.js')).Registry; return JSON.stringify(await R.get('stock').actions.heatmap.run({ group: 'sector', scope: 'all' }));`));
   ok('"heat map by sector, all sectors" goes to Market and sets both', await until(`${H} && ${H}.querySelector('[data-hm-group="sector"]').getAttribute('aria-pressed') === 'true' && ${H}.querySelector('[data-hm-scope="all"]').getAttribute('aria-pressed') === 'true'`, 10000) && /by sector/.test(said.shown || ''), JSON.stringify(said).slice(0, 200));
 
   console.log('\n6. Every width');

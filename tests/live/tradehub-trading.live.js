@@ -268,7 +268,7 @@ async function n10a({ js, until, tab }) {
       await tab('journal');
       await js("window._tbOps.journal.view('edge'); 1");
       ok('TR7', 'Journal Edge loads its standalone breakdown without cards', await until("document.querySelector('[data-edge-view] [data-ed-breakdown]') && !document.querySelector('[data-edge-view] .lay-card')", 8000));
-      ok('TR7', 'Iris can still read Edge (Risk removed 2026-12-04) with the manual rule actions gone', await js("const {Registry}=await import('./TradeHub/neo/reg/index.js'); return !!Registry.reader('edge.edge') && !Registry.reader('risk.now') && !Registry.reader('risk.rules') && !Registry.action('risk.openRules');"));
+      ok('TR7', 'Iris can still read Edge (Risk removed 2026-12-04) with the manual rule actions gone', await js("const {Registry}=await import('./TradeHub/iris/reg/index.js'); return !!Registry.reader('edge.edge') && !Registry.reader('risk.now') && !Registry.reader('risk.rules') && !Registry.action('risk.openRules');"));
     }
 
     if (['TR5', 'TR6', 'TR7'].some(want) && ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'TR1', 'TR2', 'TR3', 'TR4'].some(want)) await boot({ quant: true });
@@ -929,8 +929,8 @@ async function n10a({ js, until, tab }) {
       ok('T7', 'no sideways scroll', await js(`return document.documentElement.scrollWidth <= window.innerWidth + 1;`));
     }
 
-    // T8: Iris knows the trading app (A1-Priv TradeHub/neo/reg/trading.js), and places nothing.
-    const REG = (expr) => js(`var R=(await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await (${expr}));`).then((s) => { try { return JSON.parse(s); } catch (e) { return { error: String(s) }; } });
+    // T8: Iris knows the trading app (A1-Priv TradeHub/iris/reg/trading.js), and places nothing.
+    const REG = (expr) => js(`var R=(await import('/A1/TradeHub/iris/registry.js')).Registry; return JSON.stringify(await (${expr}));`).then((s) => { try { return JSON.parse(s); } catch (e) { return { error: String(s) }; } });
     if (want('T8')) {
       await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); 1`);
       await tab('trading'); await setBrokerTo('alpaca'); await until(`${EQ}==='$100,000.00'`, 6000);

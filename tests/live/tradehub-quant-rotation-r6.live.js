@@ -63,7 +63,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   ok('once measured, Rotation draws Semis\' own stocks against SOXX', await until(`/Semis: its \\d+ most traded stocks against SOXX/.test(${R}.querySelector('[data-mk-rot-of]').innerText) && [...${R}.querySelectorAll('.mk-rot-ax')].some(function(e){return /Stronger than SOXX/.test(e.textContent);})`, 25000),
     await js(`return ${R}.querySelector('[data-mk-rot-of]').innerText + ' / ' + ${R}.querySelector('.mk-rotnote').innerText;`));
   ok('...at most 20 of them, the list matching the chart', await js(`var n=${R}.querySelectorAll('.mk-rot-s').length; return n > 0 && n <= 20 && ${R}.querySelectorAll('.mk-rotlg-row').length === n;`), await js(`return ${R}.querySelectorAll('.mk-rot-s').length;`));
-  const said = JSON.parse(await js(`var Rg = (await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await Rg.get('market').actions.rotationTail.run({ days: 20 }));`));
+  const said = JSON.parse(await js(`var Rg = (await import('/A1/TradeHub/iris/registry.js')).Registry; return JSON.stringify(await Rg.get('market').actions.rotationTail.run({ days: 20 }));`));
   ok('Iris: "20-day tails" sets the switch', await until(`${R}.querySelector('[data-mk-rot-tail="20"]').getAttribute('aria-pressed') === 'true'`, 3000) && /20 days/.test(said.shown || ''), JSON.stringify(said));
 
   console.log('\n4. Macro');

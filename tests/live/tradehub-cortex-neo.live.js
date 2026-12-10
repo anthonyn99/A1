@@ -67,7 +67,7 @@ function fakeBot() {
       console.log(`\n${w}px`);
       await size(w + (w > 1000 ? 224 : 0), 900);
       await boot({ quant: true });
-      await js(`import('./TradeHub/neo/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
+      await js(`import('./TradeHub/iris/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
       ok('Iris is up', await until(`window.__tbNeoApp && window.__tbNeoApp.session && window.__tbNeoApp.registry.get('cortex')`, 15000));
       if (w === 1280) {
         const reg = await js(`var e=window.__tbNeoApp.registry.get('cortex'); return JSON.stringify({ r: Object.keys(e.readers).sort(), a: Object.keys(e.actions).sort(), c: [e.actions.pause.confirm, e.actions.kill.confirm] });`);
@@ -82,7 +82,7 @@ function fakeBot() {
         ok('brief: the latest, with Claude\'s commentary and the line-up', b.day === '2026-11-27' && /weak tape/.test(b.commentary) && b.lineup[0] === 'VWAP rejection', JSON.stringify(b));
         const s = await read('cortex.strategy', { name: 'vwap rejection' });
         ok('strategy by name', s.id === 'vwap-rej' && s.stage === 'paper', JSON.stringify(s));
-        const facts = await js(`var m=await import('./TradeHub/neo/registry-facts.js'); var f=await m.registryFacts('what did Neo Cortex do today?', { tickers: [] }, Date.now()); return JSON.stringify(f.map(function(x){return x.text;}));`);
+        const facts = await js(`var m=await import('./TradeHub/iris/registry-facts.js'); var f=await m.registryFacts('what did Neo Cortex do today?', { tickers: [] }, Date.now()); return JSON.stringify(f.map(function(x){return x.text;}));`);
         ok('"what did Neo Cortex do today?": the journal is in the fact sheet', /Neo Cortex · today, summary/.test(facts) && /Rejected at VWAP|Target 2R/.test(facts), facts);
       }
       // The dock shows the Yes / No.

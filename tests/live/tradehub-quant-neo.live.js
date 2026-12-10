@@ -1,5 +1,5 @@
 // TradeHub Quant, Phase 9: Iris in the real page (A1-Priv tradehub.html +
-// TradeHub/neo/), quant-api and ORCA played here (quant-mock.js).
+// TradeHub/iris/), quant-api and ORCA played here (quant-mock.js).
 //
 //   1. the dock on every tab: the Halo launcher, Ctrl+K, a panel beside the tab on a desktop
 //   2. a question streams in: verdict chip, labelled sections, cited facts (a tap shows one);

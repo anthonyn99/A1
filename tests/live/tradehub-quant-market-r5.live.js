@@ -104,11 +104,11 @@ const NDX = { id: 'ndx', name: 'Nasdaq 100', bench: 'QQQ', n: 101, have: 101,
   await pick('mine');
   ok('My watchlist is measured from its own stocks against SPY', await until(`/^My watchlist · \\d+ stocks/.test((document.querySelector('[data-mk-breadth-of]')||{}).innerText||'') && /trend of SPY/.test(document.querySelector('[data-mk-uni-line]').innerText)`, 20000), await text('[data-mk-uni-line]'));
   ok('...no crypto or index symbol asked as a member', !bars().some((s) => /USD$|^\^(?!VIX)/.test(s)), bars().join());
-  const said = JSON.parse(await js(`var R = (await import('/A1/TradeHub/neo/registry.js')).Registry; var r = await R.get('market').actions.universe.run({ name: 'health care' }); return JSON.stringify(r);`));
+  const said = JSON.parse(await js(`var R = (await import('/A1/TradeHub/iris/registry.js')).Registry; var r = await R.get('market').actions.universe.run({ name: 'health care' }); return JSON.stringify(r);`));
   ok('Iris: "health care" → the tab measures Health Care', await until(`document.querySelector('[data-mk-universe]').value === 'XLV'`, 5000) && /Health Care/.test(said.shown || ''), JSON.stringify(said));
-  const reader = JSON.parse(await js(`var R = (await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await R.get('market').readers.universe.read());`));
+  const reader = JSON.parse(await js(`var R = (await import('/A1/TradeHub/iris/registry.js')).Registry; return JSON.stringify(await R.get('market').readers.universe.read());`));
   ok('...and can read what is measured', reader.id === 'XLV' && reader.bench === 'XLV' && reader.members > 50, JSON.stringify(reader).slice(0, 200));
-  const bad = JSON.parse(await js(`var R = (await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await R.get('market').actions.universe.run({ name: 'bananas' }));`));
+  const bad = JSON.parse(await js(`var R = (await import('/A1/TradeHub/iris/registry.js')).Registry; return JSON.stringify(await R.get('market').actions.universe.run({ name: 'bananas' }));`));
   ok('...an unknown name gets the list of choices, the pick unchanged', /No universe called bananas\. Choices: S&P 100, Nasdaq 100, Semis/.test(bad.error || '') && await js(`return document.querySelector('[data-mk-universe]').value === 'XLV';`));
 
   console.log('\nBroad rally in a choppy regime');

@@ -56,7 +56,7 @@ const DESK_W = 1280 + 224;
   await tab('market'); await sleep(500);
   await js(`window.tbControlShow('quant'); 1`); await tab('prompt');
   ok('tbControlShow (the bell, Iris) opens a section from another tab', await until(`(function(){ var b=document.querySelector('[data-ctl-sub="quant"]'); return b && b.getAttribute('aria-selected') === 'true'; })()`, 8000));
-  const said = JSON.parse(await js(`var R=(await import('/A1/TradeHub/neo/registry.js')).Registry; return JSON.stringify(await R.get('control').actions.section.run({ name: 'alerts' }));`));
+  const said = JSON.parse(await js(`var R=(await import('/A1/TradeHub/iris/registry.js')).Registry; return JSON.stringify(await R.get('control').actions.section.run({ name: 'alerts' }));`));
   ok('Iris: "open Control\'s alerts" (control.section alerts)', await until(`document.querySelector('[data-ctl-sub="alerts"]').getAttribute('aria-selected') === 'true'`, 5000) && /alerts/.test(said.shown || ''), JSON.stringify(said));
   await js(`window.tbControlShow('cortex'); 1`); await sleep(300);
   ok('an old link to Control ▸ Neo Cortex or Iris opens nothing (those sections moved)', !(await js(`return !!document.querySelector('[data-ctl-sub="cortex"]') || !!document.querySelector('[data-ctl-sub="neo"]');`)));

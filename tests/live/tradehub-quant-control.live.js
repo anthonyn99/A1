@@ -1,5 +1,5 @@
 // TradeHub Quant, Phase 11: Iris operates TradeHub, in the real page (A1-Priv
-// tradehub.html + TradeHub/neo/registry.js, actions.js, commands.js, session.js,
+// tradehub.html + TradeHub/iris/registry.js, actions.js, commands.js, session.js,
 // canvas.js, reg/*), quant-api played here (quant-mock.js), Chrome's fake mic.
 //
 //   1. a SPOKEN session across every tab with no reload: each turn is the mic, the clip
@@ -86,7 +86,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   await until(`document.querySelector('[data-nq-mic]') && !document.querySelector('[data-nq-mic]').hidden`, 15000);
   await js(`window.__neo = function(){ return window.__tbNeoApp; }; 1`);
   // The app is the one getNeoApp made; reach it through the dock's chat (the module keeps one).
-  await js(`import('./TradeHub/neo/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
+  await js(`import('./TradeHub/iris/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
   await until(`window.__tbNeoApp && window.__tbNeoApp.session`, 10000);
   const steps = [
     ['go to Market', async () => (await page()) === 'market'],
@@ -188,7 +188,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   await js(`window.__tbNeoApp.session.say('show my risk as a table'); 1`);
   ok('a risk card belongs on Portfolio, which has no grid: it is drawn in the dock', await until(`document.querySelector('[data-nq-dock] [data-nq-cv-docked] [data-nq-cv="table"], [data-nq-dock] [data-nq-cv-docked] [data-nq-cv="note"]')`, 10000));
   await boot({ quant: true, keep: true });
-  await js(`import('./TradeHub/neo/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
+  await js(`import('./TradeHub/iris/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
   await js(`window.__tbNeoApp && window.__tbNeoApp.session && window.__tbNeoApp.session.say('go to charts'); 1`);
   await until(`window.__tbNeoApp && window.__tbNeoApp.session`, 10000);
   await js(`window.__tbNeoApp.session.say('go to charts'); 1`);
