@@ -4,7 +4,7 @@
 // main pane gets an Everwell-style moving backdrop, the PAPER pill turns into LIVE (under construction), the cards keep
 // Paper's colours; Trading in Live refuses every order (New order, the ticket, the chart's order menu); Neo Cortex in Live
 // changes the pill only. Paper spills the Paper look back. Kept on the device: a reload keeps Live. The new look (html.tb-v2) has none of
-// the ink, glass or backdrop: a ring goes out from the switch and the pills pop (section 8).
+// the ink, glass or backdrop: only the pills swap (section 8; Tony 2026-12-09: no wave at all).
 //
 // Run: node tests/live/tradehub-live-mode.live.js   (own CDP_PORT; SHOTS_DIR=<dir> keeps frames of the ink)
 'use strict';
@@ -40,7 +40,7 @@ const ok = (name, cond, extra) => {
   try {
     console.log('\n1. Trading: Paper to Live (1440)');
     await size(1440, 900);
-    // Sections 1-7 are the classic look (the ink, glass and backdrop); the new look has only a ripple (section 8).
+    // Sections 1-7 are the classic look (the ink, glass and backdrop); the new look swaps only the pills (section 8).
     await boot({ quant: true, ls: { tb_look: 'classic' } });
     await tab('trading');
     ok('the Trading tab is up with PAPER', await until(`document.querySelector('${T} [data-mode-badge]') && document.querySelector('${T} [data-mode-badge]').textContent === 'PAPER'`, 15000));
@@ -167,7 +167,7 @@ const ok = (name, cond, extra) => {
     await tab('cortex');
     ok('a reload keeps Live (localStorage tb_live_modes, Tony 2026-12-08)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)'`, 15000));
 
-    console.log('\n8. The new look: a ripple out from the switch, the pills change, nothing else');
+    console.log('\n8. The new look: only the pills swap, no wave or ring');
     await boot({ quant: true });
     ok('the new look is on', await js(`return document.documentElement.classList.contains('tb-v2');`));
     await tab('trading');
@@ -178,24 +178,23 @@ const ok = (name, cond, extra) => {
     const bgV = await cardBg(`${T} .lay-card`);
     await js(`document.querySelector('${T} [data-trade-mode="live"]').click(); return 1;`);
     await sleep(60);
-    ok('a ring goes out from the switch', await js(`var r=document.querySelector('.tbx-ripple.is-live'); if(!r) return false; var s=document.querySelector('${T} .tr-mode').getBoundingClientRect(), b=r.getBoundingClientRect(); var cx=b.left+b.width/2, cy=b.top+b.height/2; return r.getAnimations().length===1 && Math.abs(cx-(s.left+s.width/2))<30 && Math.abs(cy-(s.top+s.height/2))<30;`));
+    ok('no ring, no wave', await js(`return !document.querySelector('.tbx-ripple');`));
     ok('no ink, no backdrop, no sheets', await js(`return !document.querySelector('.tbx-live-bg:not(.tbv2-bg-host>*),.tbx-live-host,.tbx-sheet');`));
     ok('the pill reads LIVE at once and pops in', await js(`var b=document.querySelector('${T} [data-mode-badge]'); return b.textContent==='LIVE(under construction)' && [...b.children].some(function(e){return e.getAnimations().length>0;});`));
     ok('Live is pressed and orders are locked', await js(`return document.querySelector('${T}').hasAttribute('data-tb-live') && document.querySelector('${T} [data-trade-mode="live"]').getAttribute('aria-pressed')==='true' && document.querySelector('${T} [data-pp-new]').disabled;`));
     ok('the cards keep their colour', (await cardBg(`${T} .lay-card`)) === bgV, bgV);
-    await shot('v2-live-ring');
-    ok('the ring removes itself', await until(`!document.querySelector('.tbx-ripple')`, 2000));
+    await shot('v2-live');
     const pv2 = await posV(); ok('nothing moved by a pixel', pv2 === pv1, pv1 + ' / ' + pv2);
     await js(`document.querySelector('${T} [data-trade-mode="paper"]').click(); return 1;`);
     await sleep(60);
-    ok('back to Paper: a lilac ring, PAPER, orders allowed', await js(`return !!document.querySelector('.tbx-ripple:not(.is-live)') && document.querySelector('${T} [data-mode-badge]').textContent==='PAPER' && !document.querySelector('${T}').hasAttribute('data-tb-live') && !document.querySelector('${T} [data-pp-new]').disabled;`));
+    ok('back to Paper: PAPER, orders allowed, no ring', await js(`return !document.querySelector('.tbx-ripple') && document.querySelector('${T} [data-mode-badge]').textContent==='PAPER' && !document.querySelector('${T}').hasAttribute('data-tb-live') && !document.querySelector('${T} [data-pp-new]').disabled;`));
     for (let i = 0; i < 6; i++) { await js(`document.querySelector('${T} [data-trade-mode="${i % 2 ? 'paper' : 'live'}"]').click(); return 1;`); await sleep(40); }
-    ok('fast presses leave no ring behind', await until(`!document.querySelector('.tbx-ripple')`, 2500));
+    ok('fast presses: nothing drawn, the last press wins', await js(`return !document.querySelector('.tbx-ripple') && document.querySelector('${T} [data-mode-badge]').textContent==='PAPER';`));
     await tab('cortex');
     ok('Neo Cortex: PAPER', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000));
     await js(`document.querySelector('${N} [data-cortex-mode="live"]').click(); return 1;`);
     await sleep(60);
-    ok('Neo Cortex Live: a ring, the LIVE pill, no backdrop', await js(`return !!document.querySelector('.tbx-ripple.is-live') && document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)' && !document.querySelector('.tbx-live-bg:not(.tbv2-bg-host>*)');`));
+    ok('Neo Cortex Live: the LIVE pill only, no ring or backdrop', await js(`return !document.querySelector('.tbx-ripple') && document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)' && !document.querySelector('.tbx-live-bg:not(.tbv2-bg-host>*)');`));
     await tab('portfolio');
     ok('leaving the tab leaves nothing behind', await until(`!document.querySelector('.tbx-ripple,.tbx-live-bg:not(.tbv2-bg-host>*),.tbx-live-host')`, 2500));
 
