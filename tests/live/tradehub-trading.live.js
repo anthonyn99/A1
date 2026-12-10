@@ -429,7 +429,7 @@ async function n10a({ js, until, tab }) {
       && await js(`return !!document.querySelector('[data-trade-reset]') && !!document.querySelector('[data-trade-capital-edit]') && !document.querySelector('[data-trade-broker-equity]');`));
     if (want('T5')) {
       await js(`document.querySelector('[data-trade-capital-edit]').click(); 1`);
-      ok('T5', 'Capital… opens its dialog (PAPER), the capital filled in' + (w < 600 ? ', a bottom sheet' : ''), await until(`!!${DLG('edit')}`, 3000)
+      ok('T5', 'Capital… opens its dialog (PAPER), the capital filled in' + (w < 600 ? ', a bottom sheet' : ''), await until(`!!${DLG('edit')}` + (w < 600 ? ` && Math.abs(${DLG('edit')}.getBoundingClientRect().bottom - innerHeight) < 2` : ''), 3000)
         && await js(`var d=${DLG('edit')}, r=d.getBoundingClientRect(); return d.querySelector('[data-book-capital]').value==='$100,000' && /PAPER/.test(d.innerText) && d.querySelector('[data-book-go]').textContent==='Save' && !d.querySelector('[data-book-bpcap]').offsetParent && r.width <= innerWidth && ${w < 600 ? 'Math.abs(r.bottom - innerHeight) < 2' : 'r.left > 0'};`));
       const puts = () => (api.posted.pp || []).filter(([m, p]) => p === '/paper/book').length, puts0 = puts();
       await typeIn('[data-book-capital]', '50');
@@ -516,7 +516,7 @@ async function n10a({ js, until, tab }) {
       await js(`var cv=document.querySelector('[data-lay="charts"] canvas'), r=cv.getBoundingClientRect(); cv.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2})); 1`);
       await until(`(function(){var e=document.querySelector('[data-chart-order-menu]'); return !!e && e.getBoundingClientRect().width>0;})()`, 2000);
       await js(`document.querySelector('[data-chart-order-menu] [data-com="${buyKind}"]').click(); 1`);
-      ok('T6', `${buyKind}: the order confirmation first (PAPER · Alpaca, the read-back), nothing sent yet` + (w < 600 ? ', a bottom sheet' : ''), await until(`!!${OC}`, 2000)
+      ok('T6', `${buyKind}: the order confirmation first (PAPER · Alpaca, the read-back), nothing sent yet` + (w < 600 ? ', a bottom sheet' : ''), await until(`!!${OC}` + (w < 600 ? ` && Math.abs(${OC}.getBoundingClientRect().bottom - innerHeight) < 2` : ''), 3000)
         && await js(`var d=${OC}, r=d.getBoundingClientRect(); return /PAPER · Alpaca/.test(d.querySelector('[data-oc-paper]').textContent) && /^PAPER · Alpaca: Buy 1 share of NVDA/.test(d.querySelector('[data-oc-readback]').textContent) && ${w < 600 ? 'Math.abs(r.bottom - innerHeight) < 2' : 'r.left > 0'};`), await js(`return ${OC} && ${OC}.innerText;`));
       const posts0 = ppPosts().length, placedPx = await js(`return Number(${OC}.querySelector('[data-oc-price]').value);`);   // this menu's price (the scale may have moved a cent)
       await js(`var i=${OC}.querySelector('[data-oc-qty]'); i.value='2'; i.dispatchEvent(new Event('input',{bubbles:true})); 1`);
