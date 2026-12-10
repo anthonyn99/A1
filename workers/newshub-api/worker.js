@@ -488,6 +488,18 @@ const AI_CHAIN = [
 const GEMINI_CHAIN = AI_CHAIN.filter(e=>e.provider==='gemini').map(e=>e.model);
 const NIM_CHAIN    = AI_CHAIN.filter(e=>e.provider==='nim').map(e=>e.model);
 const QUOTA_COOLDOWN = 3600; // 1h before retrying a model that hit 429
+// Google Search grounding (the calendar's macro and earnings searches) has its own, much smaller free
+// quota. A 429 there says nothing about the model's plain quota, so it blocks only the grounded calls
+// (2026-12-10: one calendar build's grounding 429s blocked all four models for an hour, and the 6:48
+// AM News Summary found nothing to run). A plain daily block still stops the grounded calls too.
+const groundBlockKey = (model) => 'quota_block:ground:' + model;
+async function groundBlocked(env, model){
+  const [plain, ground] = await Promise.all([
+    env.NEWSHUB_CACHE.get('quota_block:'+model).catch(()=>null),
+    env.NEWSHUB_CACHE.get(groundBlockKey(model)).catch(()=>null),
+  ]);
+  return !!(plain || ground);
+}
 // How long build diagnostics (stage:aistats / stage:lasterror) live. These used to
 // expire after 30 min, which made them useless for the failure that matters most:
 // the 6am cron build. By the time anyone opens TradeHub and notices the feed is
