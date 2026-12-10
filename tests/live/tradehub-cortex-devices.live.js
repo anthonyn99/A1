@@ -45,6 +45,7 @@ const PAGES = [['overview', 'overview'], ['desk', 'desk'], ['board', 'board'], [
 // the journal table's (TradeHub's, listed only).
 const MEASURE = (touch, scope) => `
   const W = document.documentElement.clientWidth, H = innerHeight, over = [], small = [], table = [];
+  const THIN = '.tbx-head, .nc-subs, .nc-filters, .nc-journal-h, .tr-mode';   // header rows a little thinner on touch: 30 px (Tony 2026-12-10, look-v2-refine.css 7)
   const scrollsX = (n) => { for (let p = n.parentElement; p && p !== document.body; p = p.parentElement) {
     const s = getComputedStyle(p).overflowX; if ((s === 'auto' || s === 'scroll') && p.scrollWidth > p.clientWidth + 1) return true; } return false; };
   const label = (e) => e.tagName.toLowerCase() + (e.className && e.className.baseVal === undefined && String(e.className).trim() ? '.' + String(e.className).trim().split(/\\s+/)[0] : '') +
@@ -63,7 +64,7 @@ const MEASURE = (touch, scope) => `
     if ((r.right > W + 1 || r.left < -1) && !scrollsX(e)) over.push(label(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + '/' + W);
     // a checkbox is hit through its label; A1's resize grip (Shared/resizegrip.js) is 38 px everywhere, a corner handle
     const hit = /^(checkbox|radio)$/.test(e.type) && e.closest('label') ? e.closest('label').getBoundingClientRect() : r;
-    if (${touch} && ctl && !e.classList.contains('a1-grip') && e.type !== 'hidden' && e.type !== 'range' && (hit.width < ${SMALL} || hit.height < ${SMALL})) {
+    if (${touch} && ctl && !e.classList.contains('a1-grip') && e.type !== 'hidden' && e.type !== 'range' && (hit.width < (e.closest(THIN) ? 30 : ${SMALL}) || hit.height < (e.closest(THIN) ? 30 : ${SMALL}))) {
       const k = label(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height);
       if (seen.has(k)) return; seen.add(k);
       (e.closest('[data-ncx-journal] .tbp') && !e.closest('[data-ncx-journal-events]') ? table : small).push(k);
