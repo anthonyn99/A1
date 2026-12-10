@@ -125,7 +125,7 @@ const ok = (name, cond, extra) => {
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     await js(`document.querySelector('[data-ncx-board-desk="tony"]').click(); 1`);
     ok('...the Yours filter keeps only your tasks', await until(`document.querySelectorAll('[data-ncx-task]').length === 1 && !!document.querySelector('[data-ncx-task="t1"]')`, 3000));
-    await js(`document.querySelector('[data-ncx-board-desk="all"]').click(); var q=document.querySelector('[data-ncx-board-q]'); q.value='8-K'; q.dispatchEvent(new Event('input',{bubbles:true})); 1`);
+    await js(`document.querySelector('[data-ncx-board-desk="all"]').click(); var q=document.querySelector('[data-ncx-board-q]'); q.focus(); q.value='8-K'; q.dispatchEvent(new Event('input',{bubbles:true})); 1`);
     ok('...search narrows the board and keeps the focus in the box', await until(`document.querySelectorAll('[data-ncx-task]').length === 1 && !!document.querySelector('[data-ncx-task="t4"]') && document.activeElement === document.querySelector('[data-ncx-board-q]')`, 3000));
     ok('...NC4: typing never rebuilds the box (the same element, its clear X held still) and the desk pill slides on its own layer', await js(`var q=document.querySelector('[data-ncx-board-q]'); q.__mark=1; q.value='8-K f'; q.dispatchEvent(new Event('input',{bubbles:true})); var same=document.querySelector('[data-ncx-board-q]').__mark === 1; q.value='8-K'; q.dispatchEvent(new Event('input',{bubbles:true})); return same && !!document.querySelector('.nc-bfilt.has-ind > i.nc-ind');`));
     await sub('funnel');
@@ -247,14 +247,14 @@ const ok = (name, cond, extra) => {
     console.log('\n5. Tablet and phone');
     await tab('cortex');
     // D9 / A22: every sub-tab on a tablet and a phone: nothing past the screen's edge (the pill bar and a wide table
-    // scroll sideways inside their own box, by design), the pill bar itself inside the screen.
+    // scroll sideways inside their own box, by design; NC4: so do the Board's filters and, on a phone, its columns), the pill bar itself inside the screen.
     const SUBS_ALL = ['overview', 'desk', 'board', 'funnel', 'shadow', 'strategies', 'brain', 'brief'];
     for (const [w, label] of [[820, 'tablet'], [390, 'phone']]) {
       await size(w, 900); await sleep(700);
       const bad = [];
       for (const id of SUBS_ALL) {
         await sub(id); await sleep(500);
-        const wide = await js(`var bar=document.querySelector('[data-ncx-subs]').getBoundingClientRect(); var w=[...document.querySelectorAll('[data-cortex-tab] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('[data-ncx-subs], .nc-tscroll'); }); return (bar.right > innerWidth + 1 ? ['pill bar'] : []).concat(w.slice(0,3).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);})).join(' ');`);
+        const wide = await js(`var bar=document.querySelector('[data-ncx-subs]').getBoundingClientRect(); var w=[...document.querySelectorAll('[data-cortex-tab] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('[data-ncx-subs], .nc-tscroll, .nc-bfilt, .nc-boardpage .nc-board'); }); return (bar.right > innerWidth + 1 ? ['pill bar'] : []).concat(w.slice(0,3).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);})).join(' ');`);
         if (wide) bad.push(id + ': ' + wide);
         if (!(await js(`var p=document.querySelector('[data-ncx-subs]').getBoundingClientRect(), r=document.querySelector('[data-ncx-sub].is-on').getBoundingClientRect(); return r.left >= p.left - 1 && r.right <= p.right + 1;`))) bad.push(id + ': its pill is scrolled out of view');
         await shot(id + '-' + label);
