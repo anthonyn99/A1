@@ -86,7 +86,8 @@ const ok = (name, cond, extra) => {
   // Open it unless it is open already (the phone part left it open; a press would close it).
   await js(`var d=document.querySelector('.nq-dock'); if (!d || d.hidden || !d.getBoundingClientRect().width) { var l=[...document.querySelectorAll('[data-nq-launch]')].find(function(x){ return x.getClientRects().length; }); if (l) l.click(); } return 1;`); await sleep(900);
   const dk = JSON.parse(await js(`var d=document.querySelector('.nq-dock'), r=d.getBoundingClientRect(); return JSON.stringify({ size: d.dataset.size, r: Math.round(r.right), w: Math.round(r.width), iw: innerWidth, scrim: !document.querySelector('.nq-scrim').hidden });`));
-  ok('the Iris dock is a slide-over at the right, over a scrim', dk.size === 'tablet' && dk.r >= dk.iw - 14 && dk.w <= 440 && dk.scrim, JSON.stringify(dk));
+  // The new look (L13, 2026-12-09) floats the dock 16 px off the edge, up to 460 px wide.
+  ok('the Iris dock is a slide-over at the right, over a scrim', dk.size === 'tablet' && dk.r >= dk.iw - 20 && dk.w <= 480 && dk.scrim, JSON.stringify(dk));
   await js(`document.querySelector('[data-nq-launch]').click(); return 1;`); await sleep(700);
 
   /* ── desktop ── */
