@@ -5,7 +5,8 @@
 // border is missing or transparent on all four sides.
 //
 // Not buttons in look, so not held to it: the page tabs (an underline marks
-// them, and the Portfolio / trade-form tabs .tbtabs), segments inside a .tbx-seg,
+// them, and the Portfolio / trade-form tabs .tbtabs; the phone's bottom tab bar .tb-bbar), segments inside a .tbx-seg,
+// .tbv2-seg or .tb-eq-rngs (the new look's outlined switch tracks, 2026-12-09),
 // .tbp-tools or .tbmd-dir group (the group is the outline), the News pulse
 // cells and the Portfolio / Journal figure cells .tbf (cells of one bordered
 // strip), the rows of the trade form's fills list, the Control prompt rows (a list),
@@ -36,7 +37,7 @@ const worker = { patterns: ['https://trade-dashboard.av1-2.workers.dev/*', 'http
   } };
 
 const AUDIT = `
-  const skip = (b) => b.closest('.tb-navtab,.tbtabs,.tbx-seg,.tbp-tools,.tbmd-dir,.nh-pulse,.tbf,.tbmd-legs,.ctl-pr-list,#nb-park,[id$="-root"]:not(#tradeboard-root),a1-lifehub,.tb-desktop-header,.tb-mobile-header,guardian-lock,.nh-outlets')
+  const skip = (b) => b.closest('.tb-navtab,.tbtabs,.tbx-seg,.tbv2-seg,.tb-eq-rngs,.tb-bbar,.tbp-tools,.tbmd-dir,.nh-pulse,.tbf,.tbmd-legs,.ctl-pr-list,#nb-park,[id$="-root"]:not(#tradeboard-root),a1-lifehub,.tb-desktop-header,.tb-mobile-header,guardian-lock,.nh-outlets')
     || b.classList.contains('a1-grip') || b.classList.contains('a1-edge') || b.classList.contains('dsort-grip');
   const seen = (b) => { const r = b.getBoundingClientRect(); const s = getComputedStyle(b); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.05; };
   const outlined = (b) => { const s = getComputedStyle(b);
