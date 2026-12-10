@@ -57,7 +57,7 @@ const ok = (name, cond, extra) => {
   ok('the "?" on Regime opens its More info popup', r.ok, JSON.stringify(r));
   await sleep(400);
   r = await run('screen.close', {});
-  ok('...and it closes', r.ok, JSON.stringify(r));
+  ok('...and it closes', r.ok && !(await js(`return !!document.querySelector('.lay-helptip');`)), JSON.stringify(r));
   r = await run('layout.mine', { action: 'save' });
   ok('Layout: Save as my default', r.ok, JSON.stringify(r));
   await run('layout.hide', { card: 'macro' });
@@ -85,9 +85,9 @@ const ok = (name, cond, extra) => {
   ok('the timeframe on every chart at once', r.ok && /1h|Set/.test(r.shown), JSON.stringify(r));
   r = await run('workspaces.refreshCharts', { workspace: 'Iris nine' });
   ok('refresh every chart', r.ok, JSON.stringify(r));
-  r = await run('workspaces.cards', {});
-  const mine = ((r.data && (r.data.cards || r.data)) || []).filter ? ((r.data.cards || r.data) || []).filter((x) => x.workspace === 'Iris nine' && x.kind === 'chart') : [];
-  ok('read every chart: four on the new subtab, with their tickers', r.ok && mine.length === 4 && mine.map((x) => x.ticker).sort().join() === 'AMD,MU,NVDA,TSLA', JSON.stringify(r).slice(0, 400));
+  const rd = await js(`const R = (await import(new URL('TradeHub/iris/registry.js', location.href).href)).Registry; return JSON.stringify(await R.reader('workspaces.cards').def.read());`).then(JSON.parse);
+  const mine = (rd.cards || []).filter((x) => x.workspace === 'Iris nine' && x.kind === 'chart');
+  ok('read every chart: four on the new subtab, with their tickers', mine.length === 4 && mine.map((x) => x.ticker).sort().join() === 'AMD,MU,NVDA,TSLA', JSON.stringify(mine).slice(0, 400));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
