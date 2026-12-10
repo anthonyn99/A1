@@ -82,6 +82,7 @@ const SAMPLER = `(() => {
   ok('reduced motion: opening is instant (no animation on the dock or the page)', animsReduced.length === 0 && open0.transform === 'none', JSON.stringify(animsReduced));
   ok('static layouts: the page keeps its place and width, open or closed (the dock lies over it)', JSON.stringify(open0.page) === JSON.stringify(closed0.page) && JSON.stringify(closed1.page) === JSON.stringify(closed0.page), JSON.stringify([closed0.page, open0.page, closed1.page]));
   await reduced(false);
+  await sleep(1200);   // turning reduced motion off restarts the page's own rise-in; let it finish first
 
   // The real motion.
   // The panel's classes as they change, recorded in the page (a slow test call must not miss the 200 ms glow).
