@@ -166,7 +166,9 @@ const ok = (name, cond, extra) => {
     await c.send('Page.reload', {});
     await until(`document.querySelector('.tb-navtab')`, 20000); await sleep(800);
     await tab('cortex');
-    ok('a reload keeps Live (localStorage tb_live_modes, Tony 2026-12-08)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)'`, 15000));
+    // Tony 2026-12-10: Neo Cortex has no Paper | Live switch until Settings gets its Live button, so a reload brings it back
+    // to PAPER (a Live left over could not be undone on the page); Trading keeps its own saved mode (tb_live_modes).
+    ok('a reload brings Neo Cortex back to PAPER (no switch until Settings has Live)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000));
 
     console.log('\n8. The new look: only the pills swap, no wave or ring');
     await boot({ quant: true });
