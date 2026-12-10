@@ -179,7 +179,10 @@ const CFG = { tony: { units: ['grok'] }, veda: { units: ['gemini', 'claude'] }, 
     // The template box wears the suite's grip (resizegrip.js), not the
     // native corner, and a drag on it resizes the box.
     ok('the template box has MAGI’s corner grip', await js(`var ta=document.querySelector('textarea.tb-debrief-tpl'); return !!ta && !!ta.parentElement.querySelector('.a1-grip') && getComputedStyle(ta).resize === 'none';`));
-    {
+    // The new look (2026-12-09): the box fills its editor, so the grip is hidden and there is nothing to drag.
+    const gripShown = await js(`var g=document.querySelector('textarea.tb-debrief-tpl').parentElement.querySelector('.a1-grip'); return getComputedStyle(g).display !== 'none';`);
+    if (!gripShown) ok('the new look: the box fills its editor (at least 280px), no grip to drag', await js(`return document.querySelector('textarea.tb-debrief-tpl').getBoundingClientRect().height >= 279;`));
+    if (gripShown) {
       const g = JSON.parse(await js(`var ta=document.querySelector('textarea.tb-debrief-tpl'); ta.scrollIntoView({block:'center'}); var r=ta.parentElement.querySelector('.a1-grip').getBoundingClientRect(); return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2,h:ta.getBoundingClientRect().height});`));
       await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: g.x, y: g.y, button: 'left', clickCount: 1 });
       for (let i = 1; i <= 8; i++) { await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: g.x, y: g.y + i * 10, button: 'left', buttons: 1 }); await sleep(16); }
