@@ -2832,8 +2832,7 @@ Return ONLY a JSON array, no prose, no markdown fences. Each item:
 Use the real published schedule. If unsure of an exact date, omit that item. Dates must be within ${fromD}..${toD}.`;
 
   for (const model of CAL_MACRO_MODELS){
-    const blocked = await env.NEWSHUB_CACHE.get('quota_block:'+model).catch(()=>null);
-    if (blocked){ diag&&diag.push(model+': KV-blocked'); continue; }
+    if (await groundBlocked(env, model)){ diag&&diag.push(model+': KV-blocked'); continue; }
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_KEY}`;
       // Minimize thinking so the JSON isn't starved (3.x → thinkingLevel low; 2.5 →
@@ -2849,7 +2848,7 @@ Use the real published schedule. If unsure of an exact date, omit that item. Dat
       });
       const r = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body, signal: AbortSignal.timeout(20000) });
       if (r.status === 429){
-        await env.NEWSHUB_CACHE.put('quota_block:'+model, '1', { expirationTtl: QUOTA_COOLDOWN }).catch(()=>{});
+        await env.NEWSHUB_CACHE.put(groundBlockKey(model), '1', { expirationTtl: QUOTA_COOLDOWN }).catch(()=>{});
         diag&&diag.push(model+': 429 quota');
         continue;
       }
@@ -3130,8 +3129,7 @@ Funds and ETFs that do not report earnings get next null. Use the company's own 
 Return ONLY a JSON array, no prose, no markdown fences:
 [{"ticker":"AAPL","last":"YYYY-MM-DD","next":"YYYY-MM-DD","nextConfirmed":true,"when":"amc"}]`;
   for (const model of CAL_MACRO_MODELS){
-    const blocked = await env.NEWSHUB_CACHE.get('quota_block:'+model).catch(()=>null);
-    if (blocked){ diag&&diag.push('ai-earn '+model+': KV-blocked'); continue; }
+    if (await groundBlocked(env, model)){ diag&&diag.push('ai-earn '+model+': KV-blocked'); continue; }
     try {
       const gc = { temperature: 0.1, maxOutputTokens: model === 'gemini-3.5-flash' ? 8192 : 2048 };
       if (model.startsWith('gemini-3')) gc.thinkingConfig = { thinkingLevel: 'low' };
@@ -3141,7 +3139,7 @@ Return ONLY a JSON array, no prose, no markdown fences:
         body: JSON.stringify({ contents:[{ parts:[{ text: prompt }] }], tools:[{ google_search:{} }], generationConfig: gc }),
       });
       if (r.status === 429){
-        await env.NEWSHUB_CACHE.put('quota_block:'+model, '1', { expirationTtl: QUOTA_COOLDOWN }).catch(()=>{});
+        await env.NEWSHUB_CACHE.put(groundBlockKey(model), '1', { expirationTtl: QUOTA_COOLDOWN }).catch(()=>{});
         diag&&diag.push('ai-earn '+model+': 429 quota'); continue;
       }
       if (!r.ok){ diag&&diag.push('ai-earn '+model+': HTTP '+r.status+' '+(await r.text()).slice(0,200)); continue; }
