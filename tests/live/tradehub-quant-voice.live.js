@@ -60,7 +60,9 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   const speech = () => (api.posted.orca || []).filter((x) => x.p === '/v1/audio/speech').map((x) => JSON.parse(x.body || '{}'));
   const micLive = () => js(`return window.__streams.some(function(s){ return s.getTracks().some(function(t){ return t.readyState === 'live'; }); });`);
   const mode = () => js(`var m=document.querySelector('[data-nq-mic]')||document.querySelector('[data-nq-talk]'); return m ? m.dataset.mode || 'off' : 'none';`);
-  const goTab = async (id) => js(`(function(){ var vis=function(b){ return b.offsetParent; }; var t=[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(vis); if(!t){ var bg=document.querySelector('[data-bnav="more"]'); if(bg) bg.click(); } return 1; })()`).then(() => sleep(250)).then(() => js(`var t=[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(function(b){return b.offsetParent;}); if(t) t.click(); return !!t;`)).then(async (r) => { await sleep(450); return r; });
+  // 'neo' was the Iris tab; since 2026-12-08 Iris is the dock only, and an old link to 'neo' opens it.
+  const openDock = async () => { await js(`var d=document.querySelector('[data-nq-dock]'); if(d.hidden) window.dispatchEvent(new CustomEvent('tb-neo-open')); 1`); return until(`!document.querySelector('[data-nq-dock]').hidden && document.querySelector('[data-nq-dock] [data-nq-talk]')`, 8000); };
+  const goTab = async (id) => id === 'neo' ? openDock() : js(`(function(){ var vis=function(b){ return b.offsetParent; }; var t=[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(vis); if(!t){ var bg=document.querySelector('[data-bnav="more"]'); if(bg) bg.click(); } return 1; })()`).then(() => sleep(250)).then(() => js(`var t=[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(function(b){return b.offsetParent;}); if(t) t.click(); return !!t;`)).then(async (r) => { await sleep(450); return r; });
 
   /** One spoken turn from the button `sel`: → what happened. */
   async function turn(sel, label) {
@@ -102,7 +104,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
     await size(w, hgt); await sleep(400);
     for (const t of tabs) {
       await goTab(t);
-      const sel = t === 'neo' ? '[data-neo-tab] [data-nq-talk]' : '[data-nq-mic], [data-nq-dock] [data-nq-talk]';
+      const sel = t === 'neo' ? '[data-nq-dock] [data-nq-talk]' : '[data-nq-mic], [data-nq-dock] [data-nq-talk]';
       const there = await until(`[...document.querySelectorAll('${sel}')].some(function(b){ return b.getClientRects().length; })`, 5000);
       ok(`${w} px ${t}: a mic to talk with`, there);
       if (there) await turn(sel, `${w} ${t}`);
@@ -115,12 +117,12 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   await size(1280, 900); await sleep(300);
   await goTab('neo');
   const h0 = hear().length, a0 = ai().length;
-  await js(`document.querySelector('[data-neo-tab] [data-nq-hands]').click(); 1`);
-  ok('Hands-free on: it listens at once', await until(`document.querySelector('[data-neo-tab] [data-nq-hands]').getAttribute('aria-pressed')==='true' && (document.querySelector('[data-neo-tab] [data-nq-talk]').dataset.mode==='listening')`, 4000));
+  await js(`document.querySelector('[data-nq-dock] [data-nq-hands]').click(); 1`);
+  ok('Hands-free on: it listens at once', await until(`document.querySelector('[data-nq-dock] [data-nq-hands]').getAttribute('aria-pressed')==='true' && (document.querySelector('[data-nq-dock] [data-nq-talk]').dataset.mode==='listening')`, 4000));
   ok('...first turn heard and asked', await untilNode(() => hear().length > h0 && ai().length > a0, 20000));
   ok('...it listens again after the reply, and the second turn is heard and asked', await untilNode(() => hear().length > h0 + 1 && ai().length > a0 + 1, 30000), JSON.stringify({ hear: hear().length - h0, ai: ai().length - a0 }));
-  await js(`document.querySelector('[data-neo-tab] [data-nq-hands]').click(); 1`);
-  ok('...Hands-free off: the session ends and the mic is released', await until(`document.querySelector('[data-neo-tab] [data-nq-talk]').dataset.mode==='off'`, 15000) && !(await micLive()));
+  await js(`document.querySelector('[data-nq-dock] [data-nq-hands]').click(); 1`);
+  ok('...Hands-free off: the session ends and the mic is released', await until(`document.querySelector('[data-nq-dock] [data-nq-talk]').dataset.mode==='off'`, 15000) && !(await micLive()));
 
   // Closing the dock during a hands-free session keeps it closed on the next turns (only a new conversation opens it).
   await goTab('market');
@@ -139,16 +141,16 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   console.log('\nHearing fails');
   api.state.ai.heard = [{ fail: [{ provider: 'groq', why: 'HTTP 429' }, { provider: 'workersai', why: 'not bound' }, { provider: 'gemini', why: 'spent' }] }];
   const hf = hear().length, af = ai().length;
-  await js(`document.querySelector('[data-neo-tab] [data-nq-talk]').click(); 1`);
+  await js(`document.querySelector('[data-nq-dock] [data-nq-talk]').click(); 1`);
   await untilNode(() => hear().length > hf, 16000);
-  ok('every rung failing: a clear note, nothing asked, the mic released', await until(`/could not hear that \\(groq: HTTP 429/.test((document.querySelector('[data-neo-tab] [data-nq-vnote]')||{}).textContent||'')`, 6000) && ai().length === af && !(await micLive()));
+  ok('every rung failing: a clear note, nothing asked, the mic released', await until(`/could not hear that \\(groq: HTTP 429/.test((document.querySelector('[data-nq-dock] [data-nq-vnote]')||{}).textContent||'')`, 6000) && ai().length === af && !(await micLive()));
   api.state.ai.heard = ['Is NVDA a buy here?'];
-  await js(`var i=document.querySelector('[data-neo-tab] [data-nq-input]'); i.value='Is NVDA a buy here?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
-  ok('...typing still answers (and a typed reply is not spoken by default)', await untilNode(() => ai().length > af, 8000) && await until(`[...document.querySelectorAll('[data-neo-tab] [data-nq-a]')].pop().dataset.state==='done'`, 8000));
+  await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value='Is NVDA a buy here?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
+  ok('...typing still answers (and a typed reply is not spoken by default)', await untilNode(() => ai().length > af, 8000) && await until(`[...document.querySelectorAll('[data-nq-dock] [data-nq-a]')].pop().dataset.state==='done'`, 8000));
 
-  console.log('\nIris ▸ Settings (Voice; a popup on the tab since 2026-11-29, was Control ▸ Iris)');
+  console.log('\nIris ▸ Settings (Voice; in the dock\'s Settings popup since 2026-12-08)');
   await js(`document.querySelector('[data-nq-settings-btn]').click(); 1`);
-  ok('the voice settings open from the Iris tab\'s Settings button', await until(`document.querySelector('[data-nq-settings-pop] [data-nq-settings] [data-nq-voices]')`, 10000));
+  ok('the voice settings open from the dock\'s Settings button', await until(`document.querySelector('[data-nq-settings-pop] [data-nq-settings] [data-nq-voices]')`, 10000));
   const w0 = await js(`return window.__fakeFs.log.filter(function(l){ return /tradehub_neo/.test(l.path); }).length;`);
   await sleep(1800);
   ok('opening them writes nothing', (await js(`return window.__fakeFs.log.filter(function(l){ return /tradehub_neo/.test(l.path); }).length;`)) === w0);
@@ -166,7 +168,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   const sR = speech().length;
   await js(`document.querySelector('[data-nq-settings-pop] [data-stp-close]').click(); 1`);
   ok('× closes the Settings popup', await until(`!document.querySelector('[data-nq-settings-pop]')`, 3000));
-  await turn('[data-neo-tab] [data-nq-talk]', 'after the change');
+  await turn('[data-nq-dock] [data-nq-talk]', 'after the change');
   ok('...the next answer is spoken in the chosen voice', speech().slice(sR).length > 0 && speech().slice(sR).every((b) => b.voice === 'en-GB-RyanNeural' || b.voice === 'en-GB-LibbyNeural'), JSON.stringify(speech().slice(sR).map((b) => b.voice)));
 
   console.log('\nWake phrase, errors');
