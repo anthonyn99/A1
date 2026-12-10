@@ -1546,6 +1546,11 @@ del.md-html { color: var(--txd); }
 }
 .md-link { color: var(--ac); text-decoration: underline; text-underline-offset: 2px; }
 .md-link:hover { color: var(--acl); }
+.md-cite {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 8px; margin: 0 1px;
+  border-radius: 999px; background: var(--s2); border: 1px solid var(--bd);
+  color: var(--txm); font-size: 11px; font-weight: 500; vertical-align: 1px; white-space: nowrap;
+}
 .md s { color: var(--txd); }
 
 /* Code blocks keep their lines: they scroll sideways inside their own frame
@@ -8178,6 +8183,10 @@ const INLINE_RE = new RegExp([
   "(?<![\\w_\\\\])_(?=[^\\s_])(?<i2>[^_\\n]+?[^\\s_\\\\]|[^\\s_])_(?![\\w_])",     // italic
   "\\[(?<lt>[^\\]\\n]+)\\]\\(\\s*(?<href>[^)\\s]+)(?:\\s+\"[^\"]*\")?\\s*\\)",    // link
   "(?<url>https?:\\/\\/[^\\s<>()\\[\\]]+[^\\s<>()\\[\\].,;:!?'\"])",              // bare url
+  // A source chip the chat page showed after a sentence, flattened to text:
+  // "...catalyst.** Federal Reserve+2" (ChatGPT, 2026-12-09). Drawn as a
+  // quiet source pill, like a cited link.
+  "(?<=[.!?:;)\\]*]\\s)(?<cite>[A-Z][\\w&'.-]+(?: [A-Z][\\w&'.-]*){0,3}) ?\\+(?<citen>\\d{1,2})(?![\\w%.])",
 ].join("|"), "g");
 
 const SAFE_HREF = /^(https?:\/\/|mailto:)/i;
@@ -8239,6 +8248,8 @@ function inline(host, text) {
       } else {
         inline(host, g.lt);
       }
+    } else if (g.cite !== undefined) {
+      host.append(el("span", "md-cite", `${g.cite} +${g.citen}`));
     } else if (g.url !== undefined) {
       const a = el("a", "md-link", g.url);
       a.href = g.url; a.target = "_blank"; a.rel = "noopener noreferrer";
@@ -8360,10 +8371,22 @@ function unescapeBold(lines) {
   });
 }
 
+/* A chart's axis labels, read as text by an engine older than its SVG fix
+ *  (markdown.py SKIP) and glued into one line: "3.5%3.85%4.2%4.55%4.9%2026202720282029"
+ *  (ChatGPT, 2026-12-09). A line of nothing but numbers run together, with
+ *  either values glued after a "%" or three years in a row, is dropped:
+ *  nothing a model writes looks like that. */
+function chartResidue(l) {
+  const t = l.trim();
+  if (t.length < 12 || /\s/.test(t) || !/^[\d.,%$€£+\-−kKmMbBx]+$/.test(t)) return false;
+  return (t.match(/%[$€£\-−+]?\d/g) || []).length >= 2 || /(?:(?:19|20)\d\d){3,}/.test(t);
+}
+
 const isTableRow = (l) => TABLE_ROW.test(l) || (/\|/.test(l) && /\S/.test(l.replace(/\|/g, "")) && l.split("|").length > 2);
 
 function mdParse(text) {
-  const lines = unescapeBold(String(text || "").replace(/\r\n?/g, "\n").replace(/\t/g, "    ").split("\n"));
+  const lines = unescapeBold(String(text || "").replace(/\r\n?/g, "\n").replace(/\t/g, "    ").split("\n"))
+    .map((l) => (chartResidue(l) ? "" : l));
   const out = [];
   const notes = [];
   let i = 0;
