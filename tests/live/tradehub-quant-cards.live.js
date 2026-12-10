@@ -229,8 +229,17 @@ const ok = (name, cond, extra) => {
   await menu('orig'); await sleep(400);
   const orig = await rects();
   await scrollTo('volume');
-  const hide = await centre('[data-mk] .lay-card[data-card="volume"] .lay-ib[data-act="hide"]');
-  await press(hide.x, hide.y); await release(hide.x, hide.y); await sleep(400);
+  // A narrow card (Unusual volume is 2 columns) keeps Remove in its "..." menu (Tony 2026-12-10: head buttons fit any
+  // card width, look-v2-refine.css); a wide one shows it in the head.
+  if (await js(`var b=document.querySelector('[data-mk] .lay-card[data-card="volume"] .lay-ib[data-act="hide"]'); return !!b && b.offsetWidth > 0;`)) {
+    const hide = await centre('[data-mk] .lay-card[data-card="volume"] .lay-ib[data-act="hide"]');
+    await press(hide.x, hide.y); await release(hide.x, hide.y); await sleep(400);
+  } else {
+    const more = await centre('[data-mk] .lay-card[data-card="volume"] .lay-ib[data-act="more"]');
+    await press(more.x, more.y); await release(more.x, more.y); await sleep(300);
+    const it = await centre('[data-lay-cmenu] [data-lay-cact="hide"]');
+    await press(it.x, it.y); await release(it.x, it.y); await sleep(400);
+  }
   ok('(Hide took Unusual volume off the grid)', !(await js(`return !!document.querySelector('[data-mk] .lay-card[data-card="volume"]');`)));
   await scrollTo('regime');
   const e1 = await grab('e');
