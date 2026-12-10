@@ -241,8 +241,6 @@ const SAMPLER = `(() => {
   await js(`var b=document.querySelector('[data-tkp-close]'); if(b) b.click(); 1`);
 
   console.log('\n6. Charts ▸ Options');
-  // On a desktop: a phone's short price axis drops tags that would overlap (placeTags), so which ones show varies there.
-  await size(1504, 900); await sleep(400);
   await tab('charts');
   await until(`document.querySelector('#tradeboard-root [data-ch-tg="options"]')`, 8000);
   const before = (api.state.optionsAsked || 0);
