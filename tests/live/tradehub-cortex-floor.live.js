@@ -29,8 +29,8 @@ const ok = (name, cond, extra) => {
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, size, boot, tab, shot } = driver(c);
   const sub = (name) => js(`var b=[...document.querySelectorAll('[data-ncx-sub]')].find(function(x){return x.textContent.trim()===${JSON.stringify(name)};}); b.click(); return 1;`);
-  // Counts requestAnimationFrame calls the page makes from now on.
-  const countFrames = () => js(`if(!window.__rafN){ window.__rafN=0; var o=window.requestAnimationFrame; window.requestAnimationFrame=function(f){ window.__rafN++; return o.call(window,f); }; } window.__rafN=0; return 1;`);
+  // Counts the floor's own requestAnimationFrame calls from now on (the page's smooth scroll and background have their own).
+  const countFrames = () => js(`if(!window.__rafN){ window.__rafN=0; var o=window.requestAnimationFrame; window.requestAnimationFrame=function(f){ if(/cortex-floor/.test(new Error().stack||'')) window.__rafN++; return o.call(window,f); }; } window.__rafN=0; return 1;`);
   try {
     console.log('\n1. The floor (new look, 1440)');
     await size(1440, 900);
