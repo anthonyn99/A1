@@ -64,14 +64,16 @@ const REPLY = [
   ok('citations inside a table cell work like any other', await js(`return ${A}.querySelectorAll('.nq-table [data-nq-cite]').length >= 2;`));
   ok('nothing was struck (no new number in the reply)', await js(`return !${A}.querySelector('.nq-struck');`));
 
-  // Web sources as chips: a research answer from Gemini with two sources.
-  api.state.ai.plan.push({ text: 'VERDICT: Export curbs weighed on chips [F1].\nWHY: Reports said so [F1].\nRISK: r\nWATCH: w' });
-  const srcs = await js(`const N = window.__tbNeoApp || (await import(new URL('TradeHub/iris/app.js', location.href).href)).getNeoApp();
-    const chat = document.querySelector('[data-nq-dock]');
-    const a = { id: 'srcs-test', state: 'done', kind: 'a', text: 'x', sources: [{ title: 'Chip stocks fall on export curbs', url: 'https://www.reuters.com/a' }, { title: 'Semis slide', url: 'https://apnews.com/b' }] };
-    const m = await import(new URL('TradeHub/iris/render/view.js', location.href).href);
-    return 1;`).catch((e) => String(e));
-  ok('the viewer module loads in the page', srcs === 1, srcs);
+  // Web sources as chips: a research question goes to Gemini's search, which cites two pages.
+  const SRC = { text: 'VERDICT: WATCH. Export curbs weighed on chips, the reports say.\nWHY: Two outlets reported the curbs.\nRISK: More curbs.\nWATCH: A policy reply.', sources: [{ title: 'Chip stocks fall on export curbs', url: 'https://www.reuters.com/a' }, { title: 'Semis slide as curbs widen', url: 'https://apnews.com/b' }] };
+  api.state.ai.plan.push(SRC, SRC);
+  const before = await js(`return document.querySelectorAll('[data-nq-a]').length;`);
+  await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value='Why are semis down today?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); 1`);
+  await until(`(function(){var all=document.querySelectorAll('[data-nq-a]'), a=all[all.length-1]; return all.length > ${before} && a && /done|failed/.test(a.dataset.state);})()`, 15000);
+  const chips = await js(`var a=${A}; return JSON.stringify([...a.querySelectorAll('[data-nq-sources] .nq-src')].map(function(x){return [x.querySelector('b') && x.querySelector('b').textContent, x.getAttribute('href'), x.getAttribute('target')];}));`).then(JSON.parse);
+  ok('web sources show as chips: the site, then the title, each opening in a new tab', chips.length === 2 && chips[0][0] === 'reuters.com' && chips[1][0] === 'apnews.com' && chips.every((x) => x[2] === '_blank'), JSON.stringify(chips));
+  const asked = (api.posted.ai || []).slice(-1)[0];
+  ok('...the question went to Gemini (the search lane)', asked && asked.p === '/ai/gemini', asked && asked.p);
 
   // Every size: nothing in the answer is wider than the dock; a table scrolls in its own frame.
   for (const [w, hgt, label] of [[1600, 1000, 'desktop 1600'], [820, 1180, 'tablet 820'], [390, 844, 'phone 390'], [344, 882, 'Fold folded 344'], [884, 1104, 'Fold open 884']]) {

@@ -86,6 +86,7 @@ function walkDaily(sym, from, to) {
    state.ai.plan: a queue of answers for /ai/chat and /ai/gemini, used in order:
      { text }                     streamed as two chunks, then done
      { fail: [{provider, why}] }  a fail event (nobody answered)
+     { text, sources: [{title, url}] }  also a search-grounded chunk citing those pages (Gemini's shape)
    With the queue empty, the answer is built from the request's own facts (so
    every number in it is on the sheet): the first fact naming a number. */
 const sseChunk = (t) => 'data: ' + JSON.stringify({ choices: [{ delta: { content: t } }] }) + '\n\n';
@@ -210,7 +211,8 @@ function aiRoutes(state, posted, req, u, p) {
     const provider = p === '/ai/gemini' ? 'gemini' : (b.provider || 'groq'), model = p === '/ai/gemini' ? 'gemini-test-flash' : 'llama-test';
     if (next.fail) return { text: sseEv('fail', { tried: next.fail, fallback: next.fallback || null }), type: 'text/event-stream' };
     const t = next.text, half = Math.ceil(t.length / 2);
-    return { text: sseEv('meta', { provider, model }) + sseChunk(t.slice(0, half)) + sseChunk(t.slice(half)) + 'data: [DONE]\n\n' + sseEv('done', { provider, model, firstMs: 320, ms: 900, tried: [] }), type: 'text/event-stream' };
+    const grounded = next.sources ? 'data: ' + JSON.stringify({ candidates: [{ groundingMetadata: { groundingChunks: next.sources.map((x) => ({ web: { uri: x.url, title: x.title } })) } }] }) + '\n\n' : '';
+    return { text: sseEv('meta', { provider, model }) + sseChunk(t.slice(0, half)) + sseChunk(t.slice(half)) + grounded + 'data: [DONE]\n\n' + sseEv('done', { provider, model, firstMs: 320, ms: 900, tried: [] }), type: 'text/event-stream' };
   }
   if (p === '/brief' && req.method === 'GET') return { json: { ok: true, brief: state.ai.brief } };
   if (p === '/brief' && req.method === 'POST') { const b = body(); (posted.briefs = posted.briefs || []).push(b); if (b.kind === 'daily') state.ai.brief = { day: b.day, kind: b.kind, at: CLOCK, ...b.body }; return { json: { ok: true } }; }
