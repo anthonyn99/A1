@@ -18,7 +18,7 @@ const ok = (name, cond, extra) => {
   if (cond) { pass++; console.log('  ok   ' + name); }
   else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? '  -> ' + String(extra).slice(0, 500) : '')); }
 };
-const TABS = ['portfolio', 'journal', 'playbook', 'control', 'catalysts', 'news', 'analysis', 'market', 'charts', 'scanner', 'trading', 'cortex'];
+const TABS = ['portfolio', 'journal', 'playbook', 'prompt', 'catalysts', 'news', 'analysis', 'market', 'charts', 'scanner', 'trading', 'cortex'];
 
 (async () => {
   const api = quantApi();
@@ -66,13 +66,14 @@ const TABS = ['portfolio', 'journal', 'playbook', 'control', 'catalysts', 'news'
   ok('press "3M" on the Journal\'s range', r.ok, JSON.stringify(r));
   r = await run('screen.press', { name: 'nothing-like-this' });
   ok('a name not on screen: says so', !r.ok && /nothing called "nothing-like-this" is on screen/.test(r.shown), JSON.stringify(r));
+  await tab('cortex'); await sleep(2500);
   const popup = await js(`const b=[...document.querySelectorAll('#tradeboard-root button')].find(x=>/^settings$/i.test((x.getAttribute('aria-label')||x.textContent||'').trim()) && x.getClientRects().length); return b ? (b.getAttribute('aria-label')||b.textContent).trim() : '';`);
   if (popup) {
     r = await run('screen.press', { name: popup });
     const opened = await until(`[...document.querySelectorAll('.a1-scrim, [role="dialog"]')].some(x=>x.getClientRects().length && !x.closest('[data-nq-dock]'))`, 3000);
     r = await run('screen.close', {});
     ok('open a Settings popup by name, then "close the popup" closes it', opened && r.ok && await until(`![...document.querySelectorAll('.a1-scrim, [role="dialog"]')].some(x=>x.getClientRects().length && !x.closest('[data-nq-dock]'))`, 3000), JSON.stringify(r));
-  } else ok('open a Settings popup by name, then close it (a tab with a Settings button)', false, 'no Settings button on Journal');
+  } else ok('open a Settings popup by name, then close it (a tab with a Settings button)', false, 'no Settings button on Neo Cortex');
   r = await run('screen.close', {});
   ok('"close the popup" with none open: says so', !r.ok && /no popup is open/.test(r.shown), JSON.stringify(r));
 
@@ -105,9 +106,8 @@ const TABS = ['portfolio', 'journal', 'playbook', 'control', 'catalysts', 'news'
   ok('"Empty Trash" reads as permanent: refused', /never deletes for good/.test(perm), perm);
   const trash = await js(`const M = ${S}; const b = document.createElement('button'); b.textContent = 'Trash'; document.querySelector('#tradeboard-root').appendChild(b); const c = M.controls(document).find(x => x.el === b); const why = c ? M.refusal(c) : 'not found'; b.remove(); return why;`);
   ok('opening "Trash" to look passes', trash === '', trash);
-  await tab('control'); await sleep(1500);
-  await js(`var b=document.querySelector('[data-ctl-sub="alerts"]'); if(b) b.click(); return 1;`);
-  if (await until(`document.querySelector('.tal-top')`, 6000)) {
+  await js(`window.tbControlShow('alerts'); 1`); await tab('prompt');
+  if (await until(`document.querySelector('[data-tal-test]')`, 10000)) {
     const al = await js(`const M = ${S}; const cs = M.controls(document).filter(c => c.el.closest('.tal-sec, .tal-top')); const ok = cs.filter(c => !M.refusal(c)).map(c => c.label); return JSON.stringify({ n: cs.length, ok });`).then(JSON.parse);
     ok('Control ▸ Alerts: only all off, Send test and Send every kind once pass', al.n > 3 && al.ok.length && al.ok.every((l) => /turn all (off|on)|send test|sending|send every kind once/i.test(l)), JSON.stringify(al));
   } else ok('Control ▸ Alerts opened', false);
