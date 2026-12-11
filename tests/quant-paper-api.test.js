@@ -1,12 +1,12 @@
 // quant-api paper trading (A1-Priv docs/TradeHub/quant/phase-09c.md; lib/paper.js)
 // against a faked Alpaca PAPER API, on a REAL SQLite D1 with every migration:
 // the only host is the paper one; an order is logged before it goes out with
-// who/why/run; refused orders never reach Alpaca; a duplicate client id (a retried
+// who/why; refused orders never reach Alpaca; a duplicate client id (a retried
 // tick) is "already sent"; replace, cancel, close; a rejection and a 429 are
-// passed on with Alpaca's reason; the kill switch cancels everything and pauses
-// every run, and then only closing orders go out; runs start, pause, stop; Iris
-// Quant and strategies can tighten limits but never loosen them or add capital;
-// a run's orders a day and its position limit; fills kept once; equity rows;
+// passed on with Alpaca's reason; the kill switch cancels everything, and then
+// only closing orders go out; the paper runs are gone (retired 2026-12-11: Neo
+// Cortex runs strategies on paper); the account's daily record after the close
+// keeps one equity row a day and each fill once, from the worker's own cron;
 // checkOrder here and A1-Priv core/venue.js agree on a table of orders.
 //
 // Run: node tests/quant-paper-api.test.js
@@ -132,32 +132,14 @@ const tryCall = async (fn) => { try { return { ok: true, body: await read(await 
   ok('close a position: a market close at Alpaca', r.ok && r.body.order.symbol === 'NVDA');
   ok('...and nothing but a ticker or an order id goes into the path', !(await tryCall(() => P.closePosition(env, '../account'))).ok && !(await tryCall(() => P.cancel(env, '../../v2/account'))).ok);
 
-  console.log('\nRuns and their limits');
-  r = await tryCall(() => P.startRun(env, req({ name: 'Semis dip', spec: { entry: { all: [{ setup: 'orb' }] } }, capital: 20000, limits: { maxPositions: 3, maxPositionPct: 25, maxOrdersDay: 2 }, who: 'tony' })));
-  ok('a run starts with its spec, capital and limits', r.ok && r.body.run.state === 'running' && r.body.run.limits.maxPositions === 3 && /^r[a-z0-9]+$/.test(r.body.run.id));
-  const run = r.body.run.id;
-  r = await tryCall(() => P.place(env, req({ order: { ...order, qty: 60, client_order_id: run + '-NVDA-1-buy' }, who: 'run', reason: 'entry', run }), { priceOf: async () => 101 }));
-  ok('over the run\'s position limit (25% of its 20,000) is refused', !r.ok && r.status === 409 && /position limit/.test(r.error));
-  for (let k = 0; k < 2; k++) await tryCall(() => P.place(env, req({ order: { ...order, qty: 5, client_order_id: run + '-NVDA-' + k + '-buy' }, who: 'run', reason: 'entry', run }), { priceOf: async () => 101 }));
-  r = await tryCall(() => P.place(env, req({ order: { ...order, qty: 5, client_order_id: run + '-NVDA-9-buy' }, who: 'run', reason: 'entry', run }), { priceOf: async () => 101 }));
-  ok('a run\'s orders a day are capped (2 here)', !r.ok && /2 orders today/.test(r.error));
-  r = await tryCall(() => P.changeRun(env, req({ limits: { maxPositions: 10 }, who: 'neo' }, 'PATCH'), run));
-  ok('Iris cannot loosen a limit', !r.ok && r.status === 403 && /never loosen/.test(r.error));
-  r = await tryCall(() => P.changeRun(env, req({ capital: 50000, who: 'neo' }, 'PATCH'), run));
-  ok('...nor give a run more capital', !r.ok && r.status === 403);
-  r = await tryCall(() => P.changeRun(env, req({ limits: { maxPositions: 2 }, who: 'neo' }, 'PATCH'), run));
-  ok('...but it can tighten one', r.ok && r.body.run.limits.maxPositions === 2);
-  r = await tryCall(() => P.changeRun(env, req({ state: 'paused', who: 'neo' }, 'PATCH'), run));
-  ok('pause', r.ok && r.body.run.state === 'paused');
-  r = await tryCall(() => P.place(env, req({ order: { ...order, qty: 5 }, who: 'run', reason: 'entry', run }), { priceOf: async () => 101 }));
-  ok('a paused run places nothing but closing orders', !r.ok && r.status === 409 && /paused/.test(r.error));
+  console.log('\nThe paper runs are retired (2026-12-11)');
+  ok('no run routes, no "run" author: a strategy order is refused', !P.startRun && !P.changeRun && !P.runs && !P.postFills && !P.postEquity && !(await tryCall(() => P.place(env, req({ order, who: 'run', reason: 'entry', run: 'rabc0001' }), { priceOf: async () => 101 }))).ok);
 
   console.log('\nThe kill switch');
   await tryCall(() => P.place(env, req({ order: { ...order, limit_price: 97 }, who: 'tony' }), { priceOf: async () => 101 }));
-  await tryCall(() => P.changeRun(env, req({ state: 'running', who: 'tony' }, 'PATCH'), run));
   A.reset();
   r = await tryCall(() => P.kill(env, req({ on: true })));
-  ok('on: every open order canceled at Alpaca, every run paused', r.ok && r.body.kill && A.calls.includes('DELETE https://paper-api.alpaca.markets/v2/orders') && env.DB.sql.prepare("SELECT COUNT(*) AS n FROM paper_runs WHERE state = 'running'").get().n === 0);
+  ok('on: every open order canceled at Alpaca', r.ok && r.body.kill && A.calls.includes('DELETE https://paper-api.alpaca.markets/v2/orders'));
   r = await tryCall(() => P.place(env, req({ order: { ...order, limit_price: 96 }, who: 'tony' }), { priceOf: async () => 101 }));
   ok('...then a new order is refused', !r.ok && /kill switch/.test(r.error));
   r = await tryCall(() => P.place(env, req({ order: { ...order, side: 'sell', limit_price: 104 }, who: 'tony', closing: true }), { priceOf: async () => 101 }));
@@ -175,11 +157,8 @@ const tryCall = async (fn) => { try { return { ok: true, body: await read(await 
   ok('...an OCO for more than is held does not (it would open a short)', !r.ok && /does not only close/.test(r.error));
   r = await tryCall(() => P.place(env, req({ order: { ...bracket, side: 'sell' }, who: 'tony', closing: true }), { priceOf: async () => 101 }));
   ok('...a bracket is never a closing order', !r.ok && /does not only close/.test(r.error));
-  ok('...no run can be resumed or started', !(await tryCall(() => P.changeRun(env, req({ state: 'running', who: 'tony' }, 'PATCH'), run))).ok && !(await tryCall(() => P.startRun(env, req({ name: 'x', spec: { a: 1 }, capital: 5000, who: 'tony' })))).ok);
   r = await tryCall(() => P.kill(env, req({ on: false })));
   ok('off again', r.ok && r.body.kill === false && (await read(await P.account(env))).kill === false);
-  r = await tryCall(() => P.changeRun(env, req({ state: 'stopped', who: 'tony' }, 'PATCH'), run));
-  ok('stop; a stopped run stays stopped', r.ok && r.body.run.state === 'stopped' && !(await tryCall(() => P.changeRun(env, req({ state: 'running', who: 'tony' }, 'PATCH'), run))).ok);
 
   console.log('\nFail closed');
   A.plan.push({ path: '/v2/account', method: 'GET', status: 500, body: { message: 'down' } });
@@ -187,23 +166,29 @@ const tryCall = async (fn) => { try { return { ok: true, body: await read(await 
   ok('the account cannot be read: no new order (it cannot be sized against the account)', !r.ok && r.status === 503 && /could not be read/.test(r.error));
   r = await tryCall(() => P.place(env, req({ order: { symbol: 'NVDA', side: 'buy', type: 'market', time_in_force: 'day', qty: 50000 }, who: 'tony' }), { priceOf: async () => null }));
   ok('no price for a market order in shares: refused, never sent unchecked', !r.ok && r.status === 503 && /no current price/.test(r.error));
-  ok('starting or changing a run without an author is refused', !(await tryCall(() => P.startRun(env, req({ name: 'x', spec: { a: 1 }, capital: 5000 })))).ok);
   A.plan.push({ path: '/v2/orders', method: 'DELETE', status: 500, body: { message: 'down' } });
   r = await tryCall(() => P.kill(env, req({ on: true })));
-  ok('a cancel-all Alpaca did not take is said (the switch and the pauses still hold), never reported as done', !r.ok && r.status === 502 && /did not cancel/.test(r.error) && (await read(await P.account(env))).kill === true);
+  ok('a cancel-all Alpaca did not take is said (the switch still holds), never reported as done', !r.ok && r.status === 502 && /did not cancel/.test(r.error) && (await read(await P.account(env))).kill === true);
   r = await tryCall(() => P.kill(env, req({ on: true })));
   ok('...pressed again it goes through, and says how many positions are left without a stop', r.ok && r.body.unprotected === 1);
   await P.kill(env, req({ on: false }));
 
-  console.log('\nFills, equity, the log');
-  await P.postFills(env, req({ fills: [{ id: 'act1', at: 1, order: 'a1', run, symbol: 'NVDA', side: 'buy', qty: 10, price: 100.5 }, { id: 'act1', at: 1, symbol: 'NVDA', side: 'buy', qty: 10, price: 100.5 }] }));
-  ok('fills are kept once each', env.DB.sql.prepare('SELECT COUNT(*) AS n FROM paper_fills').get().n === 1);
-  await P.postEquity(env, req({ rows: [{ run: 'account', day: '2026-11-16', equity: 100100 }, { run: 'account', day: '2026-11-16', equity: 100200 }, { run, day: '2026-11-16', equity: 20050 }] }));
-  ok('one equity row a run a day (the newest kept)', env.DB.sql.prepare("SELECT equity FROM paper_equity WHERE run = 'account'").get().equity === 100200);
-  r = await read(await P.runs(env));
-  ok('runs come back with their equity curve', r.runs[0].equity.length === 1 && r.runs[0].equity[0][1] === 20050);
-  r = await read(await P.log(env, new URL('https://x/paper/log?run=' + run)));
-  ok('the log by run: each order with who and why', r.orders.length >= 2 && r.orders.every((o) => o.run === run && o.who === 'run' && o.reason === 'entry'));
+  console.log('\nThe account\'s daily record (was the evening paper runner), the log');
+  const at = (d, hm) => Date.parse(d + 'T' + hm + ':00-05:00');   // New York, winter
+  ok('due only on a trading day from 16:15 to 16:45 New York', P.recordDue(at('2026-12-11', '16:20')) === '2026-12-11' && !P.recordDue(at('2026-12-11', '16:10')) && !P.recordDue(at('2026-12-11', '16:45')) && !P.recordDue(at('2026-12-12', '16:20')) && !P.recordDue(at('2026-12-25', '16:20')));
+  A.reset();
+  let rec = await P.dailyRecord(env, at('2026-12-11', '16:15'), fakeFetch);
+  ok('it keeps the account\'s equity row and each fill once, in two Alpaca reads', rec.day === '2026-12-11' && rec.equity === 100000 && A.calls.length === 2 && env.DB.sql.prepare("SELECT equity FROM paper_equity WHERE run = 'account' AND day = '2026-12-11'").get().equity === 100000 && env.DB.sql.prepare("SELECT COUNT(*) AS n FROM paper_fills WHERE id = 'act1' AND run IS NULL").get().n === 1, JSON.stringify(rec) + ' ' + A.calls.join());
+  A.reset();
+  rec = await P.dailyRecord(env, at('2026-12-11', '16:16'), fakeFetch);
+  ok('...the next minute does nothing (no Alpaca read, one claim a day)', !rec.day && A.calls.length === 0);
+  A.plan.push({ path: '/v2/account', method: 'GET', status: 500, body: { message: 'down' } });
+  rec = await P.dailyRecord(env, at('2026-12-14', '16:15'), fakeFetch);
+  const again = await P.dailyRecord(env, at('2026-12-14', '16:16'), fakeFetch);
+  ok('...a failed read lets the claim go, so the next minute keeps it', rec.error && again.day === '2026-12-14' && env.DB.sql.prepare("SELECT COUNT(*) AS n FROM paper_equity WHERE day = '2026-12-14'").get().n === 1 && env.DB.sql.prepare("SELECT COUNT(*) AS n FROM paper_fills").get().n === 1, JSON.stringify([rec, again]));
+  ok('...and no key means no read at all', (await P.dailyRecord({ DB: env.DB }, at('2026-12-15', '16:15'), fakeFetch)).skipped === 'no key');
+  r = await read(await P.log(env, new URL('https://x/paper/log')));
+  ok('the log: each order with who and why', r.orders.length >= 2 && r.orders.every((o) => o.who && o.run == null));
   r = await read(await P.activities(env, new URL('https://x/paper/activities')));
   ok('Alpaca\'s fills, read', r.fills[0].price === 100.5 && r.fills[0].order === 'a1');
 
