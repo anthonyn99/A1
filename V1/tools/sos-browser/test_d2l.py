@@ -1,5 +1,6 @@
 """
-Tests for d2l.py (the Brightspace course pages check) and its bridge route.
+Tests for d2l.py (the Brightspace course pages check and course files) and
+its bridge routes.
 
 No browser and no network: normalize() is fed D2L's JSON shapes, and the
 route's cache is driven with d2l.verify stubbed out. Writes nothing on disk.
@@ -277,6 +278,98 @@ try:
     t("forget removes it", not d2l.login_status(HOST).get("saved") and not VAULT)
 finally:
     d2l._keyring = real_keyring
+
+
+# ── Course files: normalize_toc() + the files route ────────────────────────
+def topic(tid, title, url, kind="File", **kw):
+    return {"TopicId": tid, "Title": title, "Url": url, "TypeIdentifier": kind,
+            "LastModifiedDate": "2026-09-01T12:00:00.000Z", **kw}
+
+TOC = {"signedIn": True, "courses": {
+    "4034534": {"modules": [
+        {"ModuleId": 1, "Title": "Welcome", "Topics": [topic(9, "Getting Started", "/c/Getting Started.html")]},
+        {"ModuleId": 2, "Title": "Textbook", "Topics": [topic(10, "Book", "/c/Book.pdf")]},
+        {"ModuleId": 3, "Title": "Learning Modules", "Topics": [], "Modules": [
+            {"ModuleId": 4, "Title": "Module 1 (8/24-9/6)", "Topics": [], "Modules": [
+                {"ModuleId": 5, "Title": "3. Recursion (Chapter 18)", "Topics": [
+                    topic(11, "Ch 18 slides", "/c/18slide.pptx"),
+                    topic(12, "Videos", "https://youtube.com/x", kind="Link"),
+                ], "Modules": [
+                    {"ModuleId": 6, "Title": "Instructor notes", "Topics": [topic(13, "Notes", "/c/Notes.docx")]},
+                ]},
+                {"ModuleId": 7, "Title": "4. Stacks", "Topics": [
+                    topic(14, "Ch 18 slides again", "/c/18slide.pptx"),
+                    topic(15, "Polish", "/c/Polish%20Notations.pdf"),
+                    topic(16, "Draft", "/c/draft.pdf", IsHidden=True),
+                    topic(17, "Data", "/c/data.xlsx"),
+                ]},
+            ]},
+        ]},
+        {"ModuleId": 8, "Title": "Hidden", "IsHidden": True, "Topics": [topic(18, "Secret", "/c/s.pdf")]},
+    ]},
+    "99": {"err": "toc 403"},
+}}
+toc = d2l.normalize_toc(TOC)
+c = toc["4034534"]
+names = [m["title"] for m in c["modules"]]
+t("the first module that holds files is the one mirrored (not the folders above it)",
+  names == ["Textbook", "3. Recursion (Chapter 18)", "4. Stacks"], names)
+rec = c["modules"][1]
+t("a sub-module's files fold into it", [f["topicId"] for f in rec["files"]] == ["11", "13"], rec)
+st = c["modules"][2]
+t("a file linked from two modules is listed once, under the first; hidden left out",
+  [f["topicId"] for f in st["files"]] == ["15"], st)
+t("extension read from the Url, URL-decoded", st["files"][0]["ext"] == ".pdf")
+t("modified is epoch ms", rec["files"][0]["modified"] == 1788264000000, rec["files"][0])
+reasons = sorted(s["reason"] for s in c["skipped"])
+t("links, web pages and spreadsheets are skipped with why",
+  reasons == ["link", "spreadsheet", "web page"], reasons)
+t("hidden modules are left out", all(f["topicId"] != "18" for m in c["modules"] for f in m["files"]))
+t("a course D2L refused reports its error", toc["99"].get("error") == "toc 403")
+
+stage = Path(_tempfile.mkdtemp(prefix="sos-test-d2l-stage-"))
+server.STAGING = stage
+FETCHED = []
+
+
+async def fake_fetch(host, ou, files, dest):
+    FETCHED.append((ou, [f["topicId"] for f in files]))
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "0.pdf").write_bytes(b"%PDF-1 a")
+    (dest / "1.pptx").write_bytes(b"PK slides")
+    return {"ok": True, "files": [
+        {"topicId": "15", "name": "Polish.pdf", "path": str(dest / "0.pdf"), "size": 8},
+        {"topicId": "11", "name": "Ch 18 slides.pptx", "path": str(dest / "1.pptx"), "size": 9},
+        {"topicId": "20", "error": "D2L answered 403"},
+    ]}
+
+real_fetch, real_pdf = d2l.fetch_files, server._pdf_of
+d2l.fetch_files = fake_fetch
+server._pdf_of = lambda path, name: b"%PDF-converted"
+try:
+    out = server._d2l_run("files", {"host": HOST if "HOST" in dir() else "kennesaw.view.usg.edu",
+                                    "ou": "4034534", "files": [{"topicId": "15"}, {"topicId": "11"}, {"topicId": "20"}]})
+    t("files route answers ok with a token", out.get("ok") and len(out.get("token", "")) == 32, out)
+    fs = out.get("files", [])
+    t("slides come back as a PDF name", fs[1].get("name") == "Ch 18 slides.pdf" and fs[1].get("i") == 1, fs)
+    t("a failed file is reported, not fatal", fs[2].get("error") == "D2L answered 403")
+    tok = out["token"]
+    got = server._take_staged(tok, 1)
+    t("a staged file is handed over with its PDF bytes", got and got[0] == b"%PDF-converted", got)
+    t("and deleted at once", not (stage / tok / "1.pdf").exists())
+    t("asking twice gets nothing", server._take_staged(tok, 1) is None)
+    server._take_staged(tok, 0)
+    t("the batch folder goes when the last file is taken", not (stage / tok).exists() and tok not in server._staged)
+    out2 = server._d2l_run("files", {"host": "kennesaw.view.usg.edu", "ou": "4034534", "files": [{"topicId": "15"}]})
+    server._staged[out2["token"]]["at"] -= server.STAGE_TTL_S + 1
+    server._sweep_staging()
+    t("an uncollected batch is swept after an hour", not (stage / out2["token"]).exists() and out2["token"] not in server._staged)
+    t("a bad course id is an error, not a crash",
+      server._d2l_run("files", {"host": "kennesaw.view.usg.edu", "ou": "x", "files": []}).get("ok") is False)
+    server._sweep_staging(everything=True)
+    t("startup sweep empties the staging folder", not stage.exists())
+finally:
+    d2l.fetch_files, server._pdf_of = real_fetch, real_pdf
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)
