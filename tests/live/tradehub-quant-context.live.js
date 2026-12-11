@@ -115,8 +115,11 @@ const SAMPLER = `(() => {
   ok('the Halo glows as the panel arrives (lit while it slides in, then it settles)', arriveAt >= 0 && arrivedAt > arriveAt && glowMid.glow > 0.5 && !glowEnd, JSON.stringify({ clsSeq, glowMid, glowEnd }));
   await press(); await sleep(30);
   const closing = await anims();
+  const landing = await js(`var l=document.querySelector('[data-nq-launch]'),d=document.querySelector('[data-nq-dock]'); return {on:l.hasAttribute('data-nq-landing'),l:+getComputedStyle(l).zIndex,d:+getComputedStyle(d).zIndex};`);
   await sleep(300);
   const closed2 = await geo();
+  const landed = await js(`return document.querySelector('[data-nq-launch]').hasAttribute('data-nq-landing');`);
+  ok('while it closes the circle sits above the panel, and lets go once it has landed (2026-12-11)', landing.on && landing.l > landing.d && !landed, JSON.stringify({ landing, landed }));
   const dockC = closing.filter((a) => a.on === 'dock');
   ok('close: back into the circle, 220 ms, the circle above the panel while it lands', dockC.length === 1 && dockC[0].ms === 220 && dockC[0].props.slice().sort().join() === POP.join(), JSON.stringify(dockC));
   ok('close ends in exactly the static closed layout', closed2.hidden && !closed2.docked && JSON.stringify([closed2.page, closed2.cards]) === JSON.stringify([closed0.page, closed0.cards]), JSON.stringify([closed0, closed2]));
