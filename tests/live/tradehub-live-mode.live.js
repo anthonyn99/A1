@@ -117,6 +117,7 @@ const ok = (name, cond, extra) => {
     console.log('\n5. Neo Cortex: the pill and the backdrop only');
     await tab('cortex');
     ok('Neo Cortex is up on Paper with no badge (Tony 2026-12-11: no PAPER tag beside its title)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='' && !document.querySelector('${N} [data-mode-badge]').offsetWidth`, 15000));
+    await until(`(function(){ var m=document.querySelector('${N} [data-ncx-meta]'); return !!m && /\\d/.test(m.textContent); })()`, 10000); await sleep(400);   // the header has read the state
     const before = await js(`return document.querySelector('${N} [data-ncx-meta]') ? document.querySelector('${N} [data-ncx-meta]').textContent : '';`);
     await js(`return import(UI+'live-mode.js').then(function(m){ m.setMode('cortex','live'); return 1; });`);
     await sleep(300);
