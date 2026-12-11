@@ -105,7 +105,7 @@ const ok = (name, cond, extra) => {
     // Tony 2026-11-27: the gold PAPER badge only came after opening Trading (paper.css); the tab loads it itself now.
     ok('the PAPER badge wears its outline, from the tab\'s own stylesheet', await js(`var b=document.querySelector('[data-cortex-tab] .pt-badge'), cs=getComputedStyle(b); return !!document.getElementById('tbq-paper-css') && cs.borderTopStyle === 'solid' && cs.fontWeight >= 700;`),
       await js(`var cs=getComputedStyle(document.querySelector('[data-cortex-tab] .pt-badge')); return cs.borderTopStyle + ' ' + cs.fontWeight;`));
-    ok('no Paper | Live switch in the header (Tony 2026-12-10); the PAPER badge stays, Settings beside the title row', await js(`return !document.querySelector('[data-cortex-tab] [data-cortex-mode]') && /PAPER/.test(document.querySelector('[data-cortex-tab] [data-mode-badge]').textContent) && !!document.querySelector('[data-ncx-settings-btn]');`));
+    ok('no Paper | Live switch in the header (Tony 2026-12-10); no PAPER tag beside the title (2026-12-11), Settings beside the title row', await js(`return !document.querySelector('[data-cortex-tab] [data-cortex-mode]') && !/PAPER/.test(document.querySelector('[data-cortex-tab] .tbx-title').textContent) && !!document.querySelector('[data-ncx-settings-btn]');`));
 
     console.log('\n1b. Desk, Board, Funnel, Brain (D9)');
     const r0 = bot.calls.length;

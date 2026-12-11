@@ -116,7 +116,7 @@ const ok = (name, cond, extra) => {
 
     console.log('\n5. Neo Cortex: the pill and the backdrop only');
     await tab('cortex');
-    ok('Neo Cortex is up with PAPER', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000));
+    ok('Neo Cortex is up on Paper with no badge (Tony 2026-12-11: no PAPER tag beside its title)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='' && !document.querySelector('${N} [data-mode-badge]').offsetWidth`, 15000));
     const before = await js(`return document.querySelector('${N} [data-ncx-meta]') ? document.querySelector('${N} [data-ncx-meta]').textContent : '';`);
     await js(`return import(UI+'live-mode.js').then(function(m){ m.setMode('cortex','live'); return 1; });`);
     await sleep(300);
@@ -168,7 +168,7 @@ const ok = (name, cond, extra) => {
     await tab('cortex');
     // Tony 2026-12-10: Neo Cortex has no Paper | Live switch until Settings gets its Live button, so a reload brings it back
     // to PAPER (a Live left over could not be undone on the page); Trading keeps its own saved mode (tb_live_modes).
-    ok('a reload brings Neo Cortex back to PAPER (no switch until Settings has Live)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000));
+    ok('a reload brings Neo Cortex back to Paper, no badge (no switch until Settings has Live)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent===''`, 15000));
 
     console.log('\n8. The new look: only the pills swap, no wave or ring');
     await boot({ quant: true });
