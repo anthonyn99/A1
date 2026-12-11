@@ -5996,6 +5996,13 @@ window._sosBridge.revealModule = (classId, moduleId) => {
   try { openModuleDetail(cls, mod); return true; } catch (e) { return false; }
 };
 
+/* Cloud storage use, {bytes, limit}, for an import to check it has room. */
+window._sosBridge.cloudUsage = async () => {
+  const u = await SosCloud.usage();
+  return { bytes: typeof u.bytes === 'number' ? u.bytes : 0,
+           limit: typeof u.limit === 'number' && u.limit > 0 ? u.limit : SOS_KV_LIMIT };
+};
+
 /* Add files to a module from outside this file (js/d2l-files.js), through the
  * one ingest path, handleFilesAdded. opts.extra(file) adds plain keys to each
  * file's meta (an `_` key would be stripped on save); opts.quiet skips the

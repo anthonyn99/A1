@@ -130,7 +130,12 @@
       var perMod = new Map();
       for (var j = 0; j < chunk.length; j++) {
         var q = chunk[j], x = byTopic[q.f.topicId];
-        if (!x || x.error) { failed.push({ title: q.f.title, error: (x && x.error) || 'not fetched' }); continue; }
+        if (!x || x.error) {
+          failed.push({ title: q.f.title, error: (x && x.error) || 'not fetched' });
+          // Too big never changes by retrying: record it so no later check fetches it again.
+          if (x && /larger than/.test(x.error || '')) delta.t[q.f.topicId] = 0;
+          continue;
+        }
         var blob = await o.take(r.token, x.i);
         if (!blob) { failed.push({ title: q.f.title, error: 'not handed over' }); continue; }
         if (!q.g.modId) {

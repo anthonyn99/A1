@@ -159,7 +159,9 @@ window.STUDYOS_CONFIG = {
      * which an institution must approve. Those are a later phase gated on that
      * approval — see ARCHITECTURE.md section 8. Do NOT add them by scraping
      * HTML with a session cookie: that breaks on every Brightspace release and
-     * violates most institutional acceptable-use policies.
+     * violates most institutional acceptable-use policies. (The course pages
+     * check and course files read D2L's own JSON routes from her PC instead,
+     * in a browser she signed in to: ARCHITECTURE.md section 8.)
      *
      * The feed URL is deliberately NOT in this file. It is a bearer capability
      * — anyone holding it can read the whole calendar — and this file is served

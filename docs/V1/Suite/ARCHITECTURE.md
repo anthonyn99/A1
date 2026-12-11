@@ -345,9 +345,9 @@ do not exist here at all: `event.weight` is an input to the priority score
 announcements concept anywhere.
 
 > **Do not scrape Brightspace HTML.** It breaks on every Brightspace release.
-> The one exception to "feed only" is the course pages check (below, v2): it
-> reads deadlines only, through D2L's own JSON routes, from Veda's PC, in a
-> browser she signed in to herself, about once a day.
+> The two exceptions to "feed only" are the course pages check (below, v2) and
+> course files (below): both read through D2L's own JSON routes, read only,
+> from Veda's PC, in a browser she signed in to herself, about once a day.
 
 ### Why `js/studyos.js` was edited, given §3
 
@@ -549,6 +549,56 @@ verify -> signin_needed -> saved login, good, not tried in 6 h?
   which selectors match, types nothing), never by retrying a real sign-in.
 - **Local only (rulebook 21):** the saved login stays on the PC. On a new PC,
   use **Save sign-in** again (and `setx REELS_KEY` if the helper is new there).
+
+### Course files (2026-12-10)
+
+Each mapped course's files come into its class by themselves: no downloading,
+no converting, no Explorer clean-up. Built in `js/d2l-files.js` (plan + move),
+`js/d2l-sync.js` (panel rows, `autoFiles`, the map record) and the helper
+(`d2l.py` `list_content` / `fetch_files`, `server.py` `_d2l_files`).
+
+```
+StudyOS (the PC with the helper)
+  POST /api/d2l/content {host, ous}     1 Chrome run: /content/toc per course
+  planImport(course, map.files[ou], cls)
+  POST /api/d2l/files {host, ou, files} 1 Chrome run per 25 files:
+       ctx.request.get(/content/topics/<id>/file)  (signed-in cookies)
+       .ppt/.pptx/.doc/.docx -> PDF (convert_to_pdf, copies removed)
+       -> uploads/d2l-staging/<token>/   (the helper's own folder)
+  GET  /api/d2l/staged/<token>/<i>      bytes, deleted as handed over
+  _sosBridge.addModule / addFiles       -> handleFilesAdded (the one ingest path)
+```
+
+- **Modules:** one StudyOS module per D2L module that holds files itself
+  (courses wrap everything in folders: "Learning Modules" > "Module 1" >
+  "3. Recursion (Chapter 18)"; the folders alone would make one module of the
+  whole term). Deeper files fold into it. Matched to an existing module by
+  name, else created. A file linked from several modules comes in once.
+- **What comes in:** PDFs, and slides and Word files as PDFs. Links, videos,
+  zips, web pages and spreadsheets are listed as skipped. Hidden items are not
+  visible to the student and are left out. Files over 40 MB are reported and
+  recorded, never retried (a textbook would eat the 1 GB store).
+- **Record, `map.files['ou<id>'] = {t: {topicId: modified ms}, mods:
+  {d2lModuleId: modId}, at}`** in the synced D2L map. A recorded file is never
+  imported again, so one deleted in StudyOS stays deleted; `0` marks too big.
+  `mods` keeps a renamed module the target. Each file also carries
+  `d2l: {ou, topicId}`. `commit()` takes `files` from the current map, so a
+  calendar sync never writes an older copy over an import.
+- **Already uploaded by hand:** a D2L file whose title or own file name
+  ("19slide") matches a file in the class is recorded, not imported.
+- **First import is a preview** (the course row's **Import files**); a course
+  with a record is then checked once a day (`autoFiles`, after `autoSync`, in
+  the background) and its new files come in with one toast. Files changed on
+  D2L after import are shown in the preview; **Re-import changed** adds the new
+  version beside the old one (cards may point at the old).
+- **Usage (rulebook 20):** one Chrome run per check, cached 6 h by the helper;
+  at most 150 files per run (KV's 1000 writes/day); nothing imports when the
+  cloud store is 90% full; one map write per 25 files.
+- **Nothing on the PC's folders:** staging is deleted file by file, a batch
+  nobody collects goes after an hour, and the folder is emptied when the
+  helper starts.
+- **Repair:** `py -3.11 d2l.py content --host <h> --ou <id>` prints what the
+  import sees, read only.
 
 Both suites are pure node — `ics.js` and `classify.js` deliberately use no
 Workers APIs, and the client tests run `d2l-sync.js` in a `vm` sandbox with a

@@ -158,7 +158,7 @@ SKIP_REASON = {
     ".html": "web page", ".htm": "web page",
     ".xls": "spreadsheet", ".xlsx": "spreadsheet", ".csv": "spreadsheet",
 }
-MAX_FILE_BYTES = 100 * 1024 * 1024
+MAX_FILE_BYTES = 40 * 1024 * 1024       # a whole textbook would eat the 1 GB cloud store
 MAX_FILES_PER_FETCH = 25
 
 
@@ -322,11 +322,11 @@ async def fetch_files(host: str, ou: str, files: list, dest: Path) -> dict:
                             continue
                         size = int(r.headers.get("content-length") or 0)
                         if size > MAX_FILE_BYTES:
-                            out.append({"topicId": tid, "error": "larger than 100 MB"})
+                            out.append({"topicId": tid, "error": "larger than 40 MB, open it on D2L"})
                             continue
                         body = await r.body()
                         if len(body) > MAX_FILE_BYTES:
-                            out.append({"topicId": tid, "error": "larger than 100 MB"})
+                            out.append({"topicId": tid, "error": "larger than 40 MB, open it on D2L"})
                             continue
                         if not body:
                             out.append({"topicId": tid, "error": "empty file"})

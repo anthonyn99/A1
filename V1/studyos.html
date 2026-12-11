@@ -919,7 +919,9 @@ if (window.Beacon) Beacon.mount('studyos', {
 </script>
 <script src="StudyOS/js/sos-notebook.js"></script>
 <script type="module" src="StudyOS/js/taskmirror.js"></script>
-<!-- Brightspace import. After studyos.js because it consumes _sosBridge. -->
+<!-- Brightspace import. After studyos.js because it consumes _sosBridge;
+     d2l-files.js (course files) before d2l-sync.js, which drives it. -->
+<script src="StudyOS/js/d2l-files.js"></script>
 <script src="StudyOS/js/d2l-sync.js"></script>
 <!-- Feature modules (js/modules/). One entry point so load order between them
      is explicit rather than left to chance, and so the pipeline feature flag

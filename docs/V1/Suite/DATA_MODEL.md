@@ -111,6 +111,10 @@ All three arrays are created on every module regardless of `type`.
 
 ### FileEntry
 
+A file imported from Brightspace also carries `d2l: {ou, topicId}` (plain key,
+so it persists); what was imported per course is `D2LMap.files` (see
+ARCHITECTURE.md section 8, "Course files").
+
 Persisted form is whatever survives `_sosSerializeClasses()` (`studyos.js:4385`):
 every own key **except** `dataUrl` and any key starting with `_`. So
 `storageUrl` / `storagePath` persist (the cloud copy stays reachable from other

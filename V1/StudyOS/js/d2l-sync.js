@@ -4,10 +4,12 @@
  * Pulls the student's Brightspace calendar (via the studyos-d2l Worker) and
  * reconciles it into StudyOS's own `events` and `tasks`.
  *
- * SCOPE: deadlines only. The calendar feed is the source; the course pages
- * check (the StudyOS helper on Veda's PC, tools/sos-browser/d2l.py) adds what
- * the calendar hides. It runs by itself (autoSync) whenever StudyOS opens.
- * See ARCHITECTURE.md §8.
+ * SCOPE: deadlines, plus each course's files. The calendar feed is the
+ * source of deadlines; the course pages check (the StudyOS helper on Veda's
+ * PC, tools/sos-browser/d2l.py) adds what the calendar hides. Course files
+ * are planned and moved by js/d2l-files.js; their panel rows and daily check
+ * (autoFiles) are here. All of it runs by itself (autoSync) whenever StudyOS
+ * opens. See ARCHITECTURE.md §8.
  *
  * ── The three things that make this safe ──────────────────────────────────
  *
@@ -560,6 +562,10 @@
   }
 
   function commit(report, map, newClasses) {
+    // File imports write their own record (saveFiles) while this map copy was
+    // out; keep theirs, or the next check would import those files again.
+    var cur = B.getD2LMap && B.getD2LMap();
+    if (cur && cur.files) map.files = cur.files;
     map.lastSyncAt = Date.now();
     map.lastCounts = report.byCourse || {};
     map.rulesV = RULES_V;
@@ -952,6 +958,245 @@
     open();
   }
 
+  /* ── Course files (js/d2l-files.js) ──────────────────────────────────────
+     A course's files go into its class, one module per D2L module, slides as
+     PDFs. The first import of a course is a preview she confirms; after that
+     its new files come in by themselves (autoFiles, once a day, from
+     autoSync). Only where the StudyOS helper runs; the phone gets the files
+     through the normal sync. Nothing lands in the PC's own folders. */
+  var FILES_EVERY = 24 * 60 * 60 * 1000;
+  var FILES_LAST_KEY = 'sos_d2l_files_last';
+  var FULL_AT = 0.9;                     // of the cloud store: stop importing there
+  var _filesBusy = false;
+  function FX() { return window.SosD2LFiles; }
+
+  /* Merges an import's record into the CURRENT map (never an older copy). */
+  function saveFiles(ou, delta) {
+    var m = upgradeMap(B.getD2LMap());
+    m.files = m.files || {};
+    var r = m.files['ou' + ou] || (m.files['ou' + ou] = { t: {}, mods: {} });
+    Object.assign(r.t, delta.t);
+    Object.assign(r.mods, delta.mods);
+    r.at = Date.now();
+    B.applyD2L({ map: m });
+  }
+
+  async function bridgeTake(token, i) {
+    try {
+      var r = await fetch(BRIDGE + '/api/d2l/staged/' + token + '/' + i, { signal: within(120000) });
+      return r.ok ? await r.blob() : null;
+    } catch (e) { return null; }
+  }
+
+  /* '' when there is room, else why not. */
+  async function cloudFull() {
+    if (!B.cloudUsage) return '';
+    try {
+      var u = await B.cloudUsage();
+      return u.bytes >= u.limit * FULL_AT
+        ? 'Your StudyOS cloud storage is over ' + Math.round(FULL_AT * 100) + '% full. Remove some files, then import again.'
+        : '';
+    } catch (e) { return ''; }
+  }
+
+  function classFor(map, k) {
+    var cfg = map.courses[k];
+    return cfg && (B.getClasses() || []).find(function (c) { return c.id === cfg.classId; });
+  }
+
+  function importOpts(host, k, cls, plan, extra) {
+    var ou = k.slice(2);
+    return Object.assign({
+      B: B, call: bridgeCall, take: bridgeTake, host: host, ou: ou, cls: cls, plan: plan,
+      save: function (d) { saveFiles(ou, d); },
+    }, extra || {});
+  }
+
+  function filesLine(map, k) {
+    var r = map.files && map.files[k];
+    var n = r ? Object.keys(r.t || {}).length : 0;
+    var txt = r ? 'Files: ' + n + ' from Brightspace. New ones come in by themselves.' : 'Files: not imported yet.';
+    return '<div class="d2l-meta" style="margin:6px 0 0">' + esc(txt) + '</div>' +
+      (bridgeOn() && FX()
+        ? '<div class="d2l-seg" style="margin-top:8px"><button data-files="' + esc(k) + '">' +
+          (r ? 'Check for new files' : 'Import files') + '</button></div>'
+        : '');
+  }
+
+  function failText(err) {
+    var k = err && err.kind;
+    return k === 'signin_needed' ? SIGNIN_MSG : k === 'login_bad' ? LOGIN_BAD_MSG
+      : k === 'no_bridge' ? 'The StudyOS helper is not running on this PC.'
+      : (err && err.error) || 'Brightspace did not answer.';
+  }
+
+  var REASON_WORD = { link: 'link', 'web page': 'web page', video: 'video', audio: 'audio file',
+                      archive: 'zip file', spreadsheet: 'spreadsheet', 'broken on D2L': 'broken file',
+                      'other file type': 'other file' };
+  function skippedText(skipped) {
+    var by = {};
+    skipped.forEach(function (s) { by[s.reason] = (by[s.reason] || 0) + 1; });
+    return Object.keys(by).map(function (r) {
+      var w = REASON_WORD[r] || r;
+      return by[r] + ' ' + w + (by[r] === 1 ? '' : 's');
+    }).join(', ');
+  }
+
+  async function filesPreview(host, k) {
+    if (!bridge() || !FX()) return;
+    var map = upgradeMap(B.getD2LMap());
+    var cfg = map.courses[k] || {};
+    var cls = classFor(map, k);
+    var title = esc(cfg.label || 'Course') + ' files';
+    var closeBtn = '<button class="d2l-btn" data-cancel>Close</button>';
+    var fail = function (msg) {
+      shell(title, '<div class="d2l-err">' + esc(msg) + '</div>', closeBtn);
+      elModal.querySelector('[data-cancel]').onclick = function () { open(); };
+    };
+    if (!cls) { fail('Match this course to a class first.'); return; }
+    if (_filesBusy) { fail('Files are being imported right now. Try again when that finishes.'); return; }
+    shell(title, '<p class="d2l-p">Reading the course\'s files in Brightspace. This takes up to a minute.</p>', '');
+    var ou = k.slice(2);
+    var r = await bridgeCall('/api/d2l/content', { host: host, ous: [ou], force: true }, 420000);
+    if (!elModal) return;                  // closed while it read
+    var course = r && r.ok && r.courses && r.courses[ou];
+    if (!course || course.error) { fail(course ? 'Brightspace refused this course\'s content (' + course.error + ').' : failText(r)); return; }
+
+    var plan = FX().planImport(course, map.files && map.files[k], cls);
+    var creating = plan.groups.filter(function (g) { return !g.modId; });
+    var modName = function (id) {
+      var m = (cls.modules || []).find(function (x) { return x.id === id; });
+      return m ? m.name : '';
+    };
+    var rows = plan.groups.map(function (g) {
+      return '<div class="d2l-row"><h4>' + esc(g.title) + '</h4>' +
+        '<div class="d2l-meta" style="margin:0 0 4px">' +
+        esc(g.modId ? 'Into your module ' + modName(g.modId) : 'New module') + ' · ' +
+        g.files.length + ' file' + (g.files.length === 1 ? '' : 's') + '</div>' +
+        '<div class="d2l-note">' + g.files.map(function (f) { return esc(f.title); }).join('<br>') + '</div></div>';
+    }).join('');
+    var notes = [];
+    if (plan.have.length) notes.push(plan.have.length + ' already in this class (left as they are).');
+    if (plan.skipped.length) notes.push('Not imported: ' + skippedText(plan.skipped) + '.');
+    if (plan.count > FX().MAX_PER_RUN) {
+      notes.push('The first ' + FX().MAX_PER_RUN + ' come in now and the rest on the next check (free storage limits).');
+    }
+    var changed = plan.changed.length
+      ? '<div class="d2l-warn">' + plan.changed.length + ' file' + (plan.changed.length === 1 ? ' was' : 's were') +
+        ' changed on Brightspace since you imported ' + (plan.changed.length === 1 ? 'it' : 'them') + ': ' +
+        esc(plan.changed.map(function (f) { return f.title; }).join(', ')) +
+        '. Re-importing adds the new version beside the old one.</div>'
+      : '';
+    var body =
+      '<div class="d2l-stat"><div><b>' + plan.count + '</b>new files</div>' +
+      '<div><b>' + plan.groups.length + '</b>modules</div>' +
+      '<div><b>' + creating.length + '</b>new modules</div></div>' +
+      changed + rows +
+      (notes.length ? '<p class="d2l-note" style="margin-top:10px">' + notes.map(esc).join('<br>') + '</p>' : '') +
+      '<p class="d2l-note" style="margin-top:10px">Slides and Word files arrive as PDFs. Nothing is saved to your ' +
+      'Downloads folder. After this, new files in this course come in by themselves.</p>';
+    var foot = '<button class="d2l-btn" data-back>Back</button>' +
+      (plan.changed.length ? '<button class="d2l-btn" data-reimport>Re-import changed</button>' : '') +
+      '<button class="d2l-btn pri" data-import>' +
+      (plan.count ? 'Import ' + Math.min(plan.count, FX().MAX_PER_RUN) + ' file' + (plan.count === 1 ? '' : 's') : 'Nothing new') +
+      '</button>';
+    var mm = shell(title, body, foot);
+    mm.querySelector('[data-back]').onclick = function () { open(); };
+    var go = function (p) { runImport(host, k, cls, p, title); };
+    mm.querySelector('[data-import]').onclick = function () {
+      // Nothing new still records the files already there, so later checks skip them.
+      if (!plan.count) { if (plan.have.length || !(map.files && map.files[k])) saveFiles(ou, { t: haveT(plan), mods: {} }); open(); return; }
+      go(plan);
+    };
+    var re = mm.querySelector('[data-reimport]');
+    if (re) re.onclick = function () { go(FX().changedPlan(plan)); };
+  }
+
+  function haveT(plan) {
+    var t = {};
+    plan.have.forEach(function (f) { t[f.topicId] = f.modified || 1; });
+    return t;
+  }
+
+  async function runImport(host, k, cls, plan, title) {
+    var full = await cloudFull();
+    if (full) {
+      shell(title, '<div class="d2l-err">' + esc(full) + '</div>', '<button class="d2l-btn" data-cancel>Close</button>');
+      elModal.querySelector('[data-cancel]').onclick = close;
+      return;
+    }
+    if (_filesBusy) return;
+    _filesBusy = true;
+    var m = shell(title,
+      '<p class="d2l-p" data-prog>Bringing files in from Brightspace…</p>' +
+      '<p class="d2l-note">Slides are turned into PDFs on this PC, so this takes a while. You can close this ' +
+      'and keep using StudyOS; the import carries on.</p>', '');
+    var res;
+    try {
+      res = await FX().importCourse(importOpts(host, k, cls, plan, {
+        onProgress: function (n, t) {
+          var p = m.querySelector('[data-prog]');
+          if (p && p.isConnected) p.textContent = 'Imported ' + n + ' of ' + t + ' files…';
+        },
+      }));
+    } finally { _filesBusy = false; }
+    var lines = [res.imported + ' file' + (res.imported === 1 ? '' : 's') + ' added to ' + cls.name + '.'];
+    if (res.remaining > 0) lines.push(res.remaining + ' more come in on the next check.');
+    if (res.error) lines.push('Stopped early: ' + failText(res.error));
+    if (!m.isConnected) {                   // closed meanwhile: a toast instead
+      if (window.showNotif) window.showNotif(res.error ? 'alert' : 'check', 'Brightspace files', lines.join(' '));
+      return;
+    }
+    shell(title,
+      '<p class="d2l-p">' + esc(lines.join(' ')) + '</p>' +
+      (res.failed.length
+        ? '<div class="d2l-warn">Not imported:<br>' + res.failed.map(function (f) {
+            return esc(f.title) + ': ' + esc(f.error);
+          }).join('<br>') + '</div>'
+        : '') +
+      '<p class="d2l-note">New files in this course now come in by themselves.</p>',
+      '<button class="d2l-btn pri" data-cancel>Done</button>');
+    elModal.querySelector('[data-cancel]').onclick = close;
+  }
+
+  /* Once a day on the PC: new files in every course imported before. */
+  async function autoFiles(host) {
+    if (!host || !bridgeOn() || _filesBusy || !FX() || !bridge() || !B.addFiles) return { skipped: 'not ready' };
+    var last = 0;
+    try { last = +localStorage.getItem(FILES_LAST_KEY) || 0; } catch (e) {}
+    if (Date.now() - last < FILES_EVERY) return { skipped: 'recent' };
+    var map = upgradeMap(B.getD2LMap());
+    var keys = Object.keys(map.files || {}).filter(function (k) {
+      return map.courses[k] && map.courses[k].enabled && map.courses[k].classId;
+    });
+    if (!keys.length) return { skipped: 'none' };
+    _filesBusy = true;
+    try {
+      var r = await bridgeCall('/api/d2l/content', { host: host, ous: keys.map(function (k) { return k.slice(2); }) }, 420000);
+      if (!r || !r.ok) return { error: r && r.kind };   // the deadlines check already flags a sign-out
+      try { localStorage.setItem(FILES_LAST_KEY, String(Date.now())); } catch (e) {}
+      if (await cloudFull()) return { skipped: 'full' };
+      var budget = FX().MAX_PER_RUN, total = 0, where = [];
+      for (var i = 0; i < keys.length && budget > 0; i++) {
+        var k = keys[i], course = r.courses && r.courses[k.slice(2)];
+        var cur = upgradeMap(B.getD2LMap());
+        var cls = classFor(cur, k);
+        if (!course || course.error || !cls) continue;
+        var plan = FX().planImport(course, cur.files && cur.files[k], cls);
+        if (!plan.count && !plan.have.length) continue;
+        var res = await FX().importCourse(importOpts(host, k, cls, plan, { limit: budget }));
+        budget -= res.imported + res.failed.length;
+        if (res.imported) { total += res.imported; where.push(cls.name); }
+        if (res.error) break;
+      }
+      if (total && window.showNotif) {
+        window.showNotif('check', 'Brightspace files',
+          total + ' new file' + (total === 1 ? '' : 's') + ' in ' + where.join(', ') + '.');
+      }
+      return { imported: total };
+    } finally { _filesBusy = false; }
+  }
+
   /* Entry point */
   async function open() {
     if (!enabled()) {
@@ -987,7 +1232,7 @@
           var n = counts[k] || 0;
           return '<div class="d2l-row"><h4>' + esc(cfg.label || k) + '</h4>' +
             '<div class="d2l-meta" style="margin:0">' + esc(nameOf(cfg.classId) || 'No class') + ' · ' +
-            n + ' deadline' + (n === 1 ? '' : 's') + '</div></div>';
+            n + ' deadline' + (n === 1 ? '' : 's') + '</div>' + filesLine(map, k) + '</div>';
         }).join('')
       : '<p class="d2l-p">No courses matched yet. Use <b>Match courses</b> to set them up.</p>';
 
@@ -1050,6 +1295,9 @@
     var fl = m.querySelector('[data-forgetlogin]');
     if (fl) fl.onclick = function () { forgetLogin(host); };
     paintAutoLogin(m, host);
+    m.querySelectorAll('[data-files]').forEach(function (b) {
+      b.onclick = function () { filesPreview(host, b.getAttribute('data-files')); };
+    });
     m.querySelector('[data-remap]').onclick = async function () {
       var p = await api('/sync', { force: false });
       if (p && p.ok) openMapping({ courses: p.courses });
@@ -1167,6 +1415,7 @@
     if (!force && !rulesChanged && Date.now() - Math.max(map.lastSyncAt || 0, getLocalLast()) < AUTO_EVERY) return { skipped: 'recent' };
 
     _autoBusy = true;
+    var filesHost = '';
     try {
       var p = await api('/sync', { force: false });
       if (!p || !p.ok) {
@@ -1185,6 +1434,7 @@
       }
 
       var vNote = await refreshVerify(map, p.host, force);
+      filesHost = p.host;
       var rep = reconcile(p, map);
       var err = guard(rep);
       if (err) { setAttention(err); return { blocked: err }; }
@@ -1217,6 +1467,8 @@
       return { added: rep.added, updated: rep.updated, removed: rep.removed, applied: !!changed };
     } finally {
       _autoBusy = false;
+      // Course files after the deadlines, in the background: it can take minutes.
+      if (filesHost) autoFiles(filesHost).catch(function () {});
     }
   }
 
@@ -1235,7 +1487,8 @@
                            localizeTime: localizeTime, defaultMap: defaultMap,
                            upgradeMap: upgradeMap, autoSync: autoSync, withVerify: withVerify, refreshVerify: refreshVerify,
                            getAttention: getAttention, pendingClasses: pendingClasses,
-                           guessClassId: guessClassId, doneMap: _d2lDone };
+                           guessClassId: guessClassId, doneMap: _d2lDone,
+                           saveFiles: saveFiles, autoFiles: autoFiles, filesPreview: filesPreview };
 
   // Console helper: report what a sync WOULD do, without applying anything.
   window._d2lDryRun = async function () {
