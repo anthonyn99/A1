@@ -118,7 +118,16 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx-idea-btn]').click(); 1`);
     ok('...it opens the popup in Settings\' frame: which Scout (5), the box with A1\'s grip, the count, Send off until 8 characters, your recent ideas', await until(`!!document.querySelector('[data-ncx-idea-pop] [data-ncx-idea]')`, 3000) && await js(`var p=document.querySelector('[data-ncx-idea-pop]'); return p.closest('.a1-scrim')!==null && p.querySelectorAll('[data-ncx-idea-desk]').length===5 && !!p.querySelector('.a1-grip-wrap') && /0 \\/ 500/.test(p.textContent) && p.querySelector('[data-ncx="idea"]').disabled===true;`)
       && await until(`/Fade the CPI spike in TLT/.test(document.querySelector('[data-ncx-idea-list]').textContent)`, 4000));
-    await js(`var i=document.querySelector('[data-ncx-idea]'); i.value='Fade the open gap on SMH'; i.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('[data-ncx="idea"]').click(); 1`);
+    await shot('idea-empty');
+    // Tony 2026-12-11: Send's label sits centred in the button, and the cursor gives it a real highlight (hoverfx, magi mode).
+    await js(`var i=document.querySelector('[data-ncx-idea]'); i.value='Fade the open gap on SMH'; i.dispatchEvent(new Event('input',{bubbles:true})); 1`);
+    ok('...Send\'s label is centred in its button (both ways, within 1.5 px)', await js(`var b=document.querySelector('[data-ncx="idea"]'), r=b.getBoundingClientRect(), k=document.createRange(); k.selectNodeContents(b); var t=k.getBoundingClientRect(); return !b.disabled && Math.abs((t.left+t.right)/2-(r.left+r.right)/2)<=1.5 && Math.abs((t.top+t.bottom)/2-(r.top+r.bottom)/2)<=1.5;`));
+    const sendAt = await js(`var r=document.querySelector('[data-ncx="idea"]').getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2,f:getComputedStyle(document.querySelector('[data-ncx="idea"]')).filter};`);
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sendAt.x, y: sendAt.y }); await sleep(350);
+    ok('...hovering Send highlights it', await js(`var b=document.querySelector('[data-ncx="idea"]'), f=b.style.filter||getComputedStyle(b).filter; return !!f && f!=='none' && f!==${JSON.stringify(sendAt.f)};`));
+    await shot('idea-hover');
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await sleep(200);
+    await js(`document.querySelector('[data-ncx="idea"]').click(); 1`);
     ok('...an idea on Auto sends no desk and names the Scout that got it', await until(`/Queued for the Day Scout/.test(document.querySelector('[data-ncx-idea-note]').textContent)`, 4000) && (bot.ideas || []).some((x) => x.text === 'Fade the open gap on SMH' && !x.role));
     await js(`document.querySelector('[data-ncx-idea-desk="invest"]').click(); var i=document.querySelector('[data-ncx-idea]'); i.value='Buy quality on 10% dips'; i.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('[data-ncx="idea"]').click(); 1`);
     ok('...picking a desk sends it to that desk\'s Scout', await until(`/Queued for the Invest Scout/.test(document.querySelector('[data-ncx-idea-note]').textContent)`, 4000) && (bot.ideas || []).some((x) => x.role === 'invest') && await js(`return document.querySelector('[data-ncx-idea-desk="invest"]').getAttribute('aria-checked') === 'true';`));
