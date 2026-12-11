@@ -293,6 +293,7 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
     await call(W, e9, 'POST', '/desk/idea', { text: 'Buy the first pullback after a gap', role: 'day' });
     D.dropDeskCache();
     const dd = await j(await call(W, e9, 'GET', '/desk'));
+    console.log(JSON.stringify(dd.channels), JSON.stringify(dd.brain));
     const c = dd.channels, by = (g, id) => (c[g] || []).find((x) => x.id === id) || {};
     ok('the channels come in three groups, each with live counts', c && c.acquired.length === 4 && c.generated.length === 3 && c.refined.length === 4, JSON.stringify(c));
     ok('acquired: Content lessons apart from the web ones, the internet with its waiting ideas, Tony\'s ideas, the news', by('acquired', 'content').n === 1 && by('acquired', 'internet').n === 1 && /2 sources read, 7 ideas waiting/.test(by('acquired', 'internet').note) && by('acquired', 'ideas').n === 1 && by('acquired', 'news').n === 1);
