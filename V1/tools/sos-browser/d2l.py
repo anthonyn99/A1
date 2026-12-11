@@ -18,6 +18,10 @@ Never writes anywhere. The result goes back to the caller (the bridge route
 
   python d2l.py login  --host kennesaw.view.usg.edu
   python d2l.py verify --host kennesaw.view.usg.edu --ou 4034534 --ou 4034316
+  python d2l.py content --host kennesaw.view.usg.edu --ou 4034534
+
+Course files: list_content / fetch_files (below TOC_JS) read the Content
+tool the same way, for StudyOS's import of each course's files.
 """
 from __future__ import annotations
 
@@ -29,7 +33,9 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 import urllib.request
+from pathlib import Path
 from types import SimpleNamespace
 
 from playwright.async_api import async_playwright
@@ -106,6 +112,207 @@ async ({ ous }) => {
   return { signedIn: true, versions: { lp, le }, courses };
 }
 """
+
+
+# ── Course files (Content) ───────────────────────────────────────────────────
+# StudyOS (js/d2l-files.js) imports each course's files into matching modules.
+# TOC_JS lists them (one request per course); fetch_files downloads chosen ones
+# through the context's own request client, which shares the signed-in cookies,
+# so nothing goes through a download dialog or the Downloads folder.
+TOC_JS = r"""
+async ({ ous }) => {
+  const get = async (path) => {
+    const r = await fetch(path, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    const ct = r.headers.get('content-type') || '';
+    if (!r.ok || ct.indexOf('json') === -1) return { err: r.status || 'not-json' };
+    return { data: await r.json() };
+  };
+  const ver = await get('/d2l/api/versions/');
+  if (ver.err) return { signedIn: false, err: 'versions ' + ver.err };
+  const latest = (code) => {
+    const p = (ver.data || []).find((x) => x.ProductCode === code);
+    return p ? p.LatestVersion : null;
+  };
+  const le = latest('le');
+  const me = await get('/d2l/api/lp/' + latest('lp') + '/users/whoami');
+  if (me.err) return { signedIn: false, err: 'whoami ' + me.err };
+  const courses = {};
+  for (const ou of ous) {
+    const t = await get('/d2l/api/le/' + le + '/' + ou + '/content/toc');
+    courses[ou] = t.err ? { err: 'toc ' + t.err } : { modules: (t.data && t.data.Modules) || [] };
+  }
+  return { signedIn: true, le, courses };
+}
+"""
+
+# What gets imported, and as what. Office files become PDFs on the bridge.
+FILE_KINDS = {
+    ".pdf": "pdf",
+    ".ppt": "office", ".pptx": "office", ".pps": "office", ".ppsx": "office",
+    ".doc": "office", ".docx": "office", ".rtf": "office",
+}
+SKIP_REASON = {
+    ".mp4": "video", ".mov": "video", ".m4v": "video", ".webm": "video", ".avi": "video", ".wmv": "video",
+    ".mp3": "audio", ".m4a": "audio", ".wav": "audio",
+    ".zip": "archive", ".rar": "archive", ".7z": "archive",
+    ".html": "web page", ".htm": "web page",
+    ".xls": "spreadsheet", ".xlsx": "spreadsheet", ".csv": "spreadsheet",
+}
+MAX_FILE_BYTES = 100 * 1024 * 1024
+MAX_FILES_PER_FETCH = 25
+
+
+def _ext(topic: dict) -> str:
+    """The file's extension, from its Url (D2L keeps the uploaded name there),
+    else from its title."""
+    for s in (topic.get("Url") or "", topic.get("Title") or ""):
+        path = urllib.parse.unquote(str(s).split("?")[0].split("#")[0])
+        m = re.search(r"(\.[A-Za-z0-9]{1,5})$", path)
+        if m:
+            return m.group(1).lower()
+    return ""
+
+
+def _modified_ms(v) -> int:
+    iso = _iso(v)
+    if not iso:
+        return 0
+    try:
+        from datetime import datetime
+        return int(datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp() * 1000)
+    except ValueError:
+        return 0
+
+
+def normalize_toc(raw: dict) -> dict:
+    """D2L's table of contents -> per course, its top-level modules with the
+    importable files inside (sub-modules folded into their top-level module)
+    and what was skipped, with why. Hidden modules and topics are left out:
+    the student cannot see them."""
+    out = {}
+    for ou, c in (raw.get("courses") or {}).items():
+        if c.get("err"):
+            out[ou] = {"error": c["err"], "modules": [], "skipped": []}
+            continue
+        mods, skipped = [], []
+
+        def walk(node, files):
+            for t in node.get("Topics") or []:
+                if t.get("IsHidden"):
+                    continue
+                title = str(t.get("Title") or "").strip()[:160]
+                ext = _ext(t)
+                is_file = (t.get("TypeIdentifier") == "File") or t.get("ActivityType") == 1
+                if not is_file:
+                    skipped.append({"title": title, "reason": "link"})
+                elif t.get("IsBroken"):
+                    skipped.append({"title": title, "reason": "broken on D2L"})
+                elif ext in FILE_KINDS:
+                    files.append({"topicId": str(t.get("TopicId")), "title": title, "ext": ext,
+                                  "modified": _modified_ms(t.get("LastModifiedDate"))})
+                else:
+                    skipped.append({"title": title, "reason": SKIP_REASON.get(ext, "other file type")})
+            for sub in node.get("Modules") or []:
+                if not sub.get("IsHidden"):
+                    walk(sub, files)
+
+        for m in raw["courses"][ou].get("modules") or []:
+            if m.get("IsHidden"):
+                continue
+            files = []
+            walk(m, files)
+            mods.append({"id": str(m.get("ModuleId")), "title": str(m.get("Title") or "").strip()[:120],
+                         "files": files})
+        out[ou] = {"modules": mods, "skipped": skipped[:200]}
+    return out
+
+
+async def _open_signed(pw, host: str):
+    """Brightspace opened headless, given up to 10 s to come back from SSO."""
+    ctx, page = await _open(pw, host, visible=False)
+    for _ in range(10):
+        if host in (page.url or ""):
+            break
+        await asyncio.sleep(1)
+    return ctx, page
+
+
+async def list_content(host: str, ous) -> dict:
+    """Each course's importable files, grouped by top-level module. Read only."""
+    host, ous = check_host(host), check_ous(ous)
+    with driver._RunLock(LOCK):
+        async with async_playwright() as pw:
+            ctx, page = await _open_signed(pw, host)
+            try:
+                raw = await page.evaluate(TOC_JS, {"ous": ous})
+            finally:
+                await close_quietly(ctx)
+    if not raw or not raw.get("signedIn"):
+        return {"ok": False, "kind": "signin_needed",
+                "error": "Brightspace is signed out on this PC.", "detail": (raw or {}).get("err")}
+    return {"ok": True, "at": int(time.time() * 1000), "host": host, "le": raw.get("le"),
+            "courses": normalize_toc(raw)}
+
+
+def _safe_name(title: str, ext: str) -> str:
+    base = re.sub(r"[\\/:*?\"<>|\x00-\x1f]+", " ", title or "file").strip() or "file"
+    base = re.sub(r"\s+", " ", base)[:120]
+    if not base.lower().endswith(ext):
+        base += ext
+    return base
+
+
+async def fetch_files(host: str, ou: str, files: list, dest: Path) -> dict:
+    """Download the chosen file topics of one course into `dest` (the bridge's
+    own staging folder). files: [{topicId, title, ext}]. One Chrome run; each
+    file is fetched with the page's signed-in cookies. Returns, in order,
+    {topicId, name, path, size} or {topicId, error}."""
+    host = check_host(host)
+    ou = check_ous([ou])[0]
+    picked = [f for f in (files or []) if re.fullmatch(r"\d{1,12}", str(f.get("topicId", "")))]
+    if not picked:
+        raise DriverError("no_files", "no files to fetch")
+    picked = picked[:MAX_FILES_PER_FETCH]
+    dest.mkdir(parents=True, exist_ok=True)
+    out = []
+    with driver._RunLock(LOCK):
+        async with async_playwright() as pw:
+            ctx, page = await _open_signed(pw, host)
+            try:
+                raw = await page.evaluate(TOC_JS, {"ous": []})
+                if not raw or not raw.get("signedIn"):
+                    return {"ok": False, "kind": "signin_needed",
+                            "error": "Brightspace is signed out on this PC.", "detail": (raw or {}).get("err")}
+                le = raw.get("le")
+                for i, f in enumerate(picked):
+                    tid = str(f["topicId"])
+                    ext = str(f.get("ext") or "").lower()
+                    name = _safe_name(str(f.get("title") or ""), ext)
+                    try:
+                        r = await ctx.request.get(f"https://{host}/d2l/api/le/{le}/{ou}/content/topics/{tid}/file",
+                                                  timeout=180000)
+                        if not r.ok:
+                            out.append({"topicId": tid, "error": f"D2L answered {r.status}"})
+                            continue
+                        size = int(r.headers.get("content-length") or 0)
+                        if size > MAX_FILE_BYTES:
+                            out.append({"topicId": tid, "error": "larger than 100 MB"})
+                            continue
+                        body = await r.body()
+                        if len(body) > MAX_FILE_BYTES:
+                            out.append({"topicId": tid, "error": "larger than 100 MB"})
+                            continue
+                        if not body:
+                            out.append({"topicId": tid, "error": "empty file"})
+                            continue
+                        path = dest / f"{i}{ext or '.bin'}"
+                        path.write_bytes(body)
+                        out.append({"topicId": tid, "name": name, "path": str(path), "size": len(body)})
+                    except Exception as e:           # noqa: BLE001
+                        out.append({"topicId": tid, "error": str(e)[:200]})
+            finally:
+                await close_quietly(ctx)
+    return {"ok": True, "files": out}
 
 
 def _iso(v) -> str:
@@ -423,6 +630,9 @@ def main():
     vf.add_argument("--host", required=True)
     vf.add_argument("--ou", action="append", required=True, help="a D2L course id; repeat")
     vf.add_argument("--headful", action="store_true")
+    ct = sub.add_parser("content", help="print each course's importable files as JSON (read only)")
+    ct.add_argument("--host", required=True)
+    ct.add_argument("--ou", action="append", required=True, help="a D2L course id; repeat")
     sv = sub.add_parser("save-login", help="save your D2L email + password in Windows Credential Manager")
     sv.add_argument("--host", required=True)
     sv.add_argument("--email", required=True)
@@ -442,6 +652,8 @@ def main():
             out = asyncio.run(auto_login(a.host, force=True, dry_run=a.dry_run))
         elif a.cmd == "login":
             out = asyncio.run(login(a.host))
+        elif a.cmd == "content":
+            out = asyncio.run(list_content(a.host, a.ou))
         else:
             out = asyncio.run(verify(a.host, a.ou, headful=a.headful))
     except DriverError as e:
