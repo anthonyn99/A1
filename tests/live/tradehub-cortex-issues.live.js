@@ -70,6 +70,11 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx-office-room="research"]').click(); return 1;`);
     ok('a room whose agent resolved one says so', await until(`(function(){ var d=document.querySelector('[data-ncx-room-issues="research"]'); return d && /Nothing failing in this room/.test(d.textContent) && /1 issue resolved in the last 30 days/.test(d.textContent); })()`, 5000),
       await js(`var d=document.querySelector('[data-ncx-room-issues]'); return d ? d.innerText : 'none';`));
+    // Batch 11 E8: an agent that is a step inside other processes says so on its card (pink outline, its process in Details).
+    ok('E8: the Critic\'s card says it is a step, not a process; a real process\'s card does not', await js(`var c=document.querySelector('[data-ncx-office-panel="room"] [data-ncx-agent="critic"]'), p=c && c.querySelector('[data-ncx-part]'), f=c && c.querySelector('[data-ncx-agent-more]');
+      if (f) f.open = true; var r=[...document.querySelectorAll('[data-ncx-office-panel="room"] [data-ncx-agent]')].filter(function(x){ return x.dataset.ncxAgent !== 'critic'; });
+      return !!p && /A step, not a process/.test(p.textContent) && getComputedStyle(p).borderTopColor === 'rgb(240, 179, 203)' && !!f && /skeptic checks/.test(f.textContent) && r.length > 0 && r.every(function(x){ return !x.querySelector('[data-ncx-part]'); });`),
+      await js(`var c=document.querySelector('[data-ncx-office-panel="room"] [data-ncx-agent="critic"]'); return c ? c.outerHTML.slice(0, 500) : [...document.querySelectorAll('[data-ncx-office-panel="room"] [data-ncx-agent]')].map(function(x){return x.dataset.ncxAgent;}).join();`));
     await js(`var b=document.querySelector('[data-ncx-office-back]'); b && b.click(); return 1;`);
     await until(`!globalThis._tbOps.cortexDesk.focused()`, 4000);
 
