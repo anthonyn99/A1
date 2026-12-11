@@ -134,13 +134,16 @@ const periodOf = (t, kind, intraday) => (kind === 'weekly' ? mondayOf(t) : nyClo
  *              labelled with ITS TICKER's session (SPY + QQQ + its sector fund, desk-tape.js tapeFunds); an older caller's
  *              deskTapeSeries(SPY) still works (every ticker reads SPY); a spec with `tapes` opens only in those, and a Day or Scalp spec whose
  *              `regimes` leave the day out still opens when the session backs its side (desk-tape.js entryCheck)
+ *   caps       { maxPosition, maxDeployed } (Batch 11 E1e, opt-in): the bot's own caps (core/risk-book.js LIMITS, the deployed
+ *              cap already cut to the desk's styleShare): no position over maxPosition dollars, open positions together under
+ *              maxDeployed. Without it, results are as before (only no leverage).
  *   liquidity  { SYM: costs.liquidityOf(daily) } (skills upgrade Q2): each fill gives up the stock's half-spread and impact
  *              (costs.slipPerShare), never less than the spec's slippage; without it every stock slips the spec's cents
  * Trade = { symbol, sector, side, entryT, entry, exitT, exit, shares, pnl, ret, r, bars, reason, regime, deskRegime, deskTape, stop, stop0, target }
  *   (stop = where the stop ended, stop0 = where it started: they differ when `exit.trail` moved it, core/trail.js)
  *   reason: stop | target | time | rule | session | end;  r = pnl over the risk taken (null with no stop)
  */
-export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf = Infinity, sectorOf = {}, capital = CAPITAL, onProgress = null, uncapped = null, liquidity = null, deskRegime = null, deskTape = null } = {}) {
+export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf = Infinity, sectorOf = {}, capital = CAPITAL, onProgress = null, uncapped = null, liquidity = null, deskRegime = null, deskTape = null, caps = null } = {}) {
   const syms = Object.keys(contexts), intraday = isIntraday(spec.timeframe), day = spec.horizon === 'day';
   const shortDay = spec.v === STRATEGY_V2 && day && spec.side === 'short' && intraday;
   const barMinutes = TF_MIN[spec.timeframe];
@@ -221,6 +224,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     const k = spec.sizing.kind, v = riskValueOf(spec.sizing);
     let sh = k === 'equal' ? eq / spec.maxPositions / px : k === 'percent' ? eq * v / 100 / px : riskPS > 0 ? eq * v / 100 / riskPS : 0;
     sh = Math.min(sh, eq / px);   // no leverage
+    if (caps && caps.maxPosition > 0) sh = Math.min(sh, caps.maxPosition / px);   // E1e: the bot's position cap
     return Math.floor(sh);
   }
   function open(sym, side, b, iSig, eq, iBar, at = b.o) {
@@ -248,6 +252,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     }
     let shares = targetShares(px, riskPS, eq);
     if (!uncapped) shares = Math.min(shares, Math.floor(free() / px));
+    if (caps && caps.maxDeployed > 0) { let used = 0; for (const q of pos.values()) used += q.shares * q.entry; shares = Math.min(shares, Math.floor(Math.max(0, caps.maxDeployed - used) / px)); }   // E1e: the deployed cap
     if (shares < 1) return false;
     const entryFee = !long && fees ? feesOf('sell', shares, px) : 0;
     if (long) cash -= shares * px; else cash += shares * px - entryFee;
