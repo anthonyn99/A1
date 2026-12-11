@@ -3,7 +3,7 @@
 //
 //   1. Charts: Analysis and Key Stats follow the open chart; the Heat Map waits in "Add card"
 //   2. Market: the Heat Map (sized by cap, coloured by the day), by sector / industry, all / my
-//      sectors, synced in market_prefs; a tile click opens Charts on it
+//      sectors, synced in market_prefs; a tile click opens its chart window on Market (never a jump to Charts, 2026-12-11)
 //   3. Paper: the cards follow the position
 //   4. Yahoo down: the heat map says so; the cards fall back or say there is no coverage
 //   5. Iris reads them and sets the heat map
@@ -104,7 +104,15 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   await js(`${H}.scrollIntoView({ block: 'center' }); 1`); await sleep(300);
   const someTile = await js(`return ${T}.sort(function(a,b){return b.w*b.h-a.w*a.h;})[0].sym;`);
   { const p = await centre(someTile); await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y }); await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', clickCount: 1 }); await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', clickCount: 1 }); }
-  ok('a click on a tile opens it on Charts', await until(`window._tbOps.charts && window._tbOps.charts.get().symbol === '${someTile}'`, 10000), someTile + ' / ' + await js(`return window._tbOps.charts ? window._tbOps.charts.get().symbol : 'charts not open';`));
+  // Tony 2026-12-11: the chart opens ON this screen (ui/chart-window.js), the full card: toolbar, chart, Levels.
+  const W = `document.querySelector('.cpw-scrim[data-cpw="${someTile}"]')`;
+  ok('a click on a tile opens its chart window right here, still on Market', await until(`${W} && ${W}.querySelector('.ch-cell canvas') && ${W}.querySelector('.ch-tools') && ${W}.querySelector('[data-ch-levels]')`, 10000) && await js(`return window._tbOps.app.page();`) === 'market',
+    someTile + ' / ' + await js(`return window._tbOps.app.page() + ' ' + !!document.querySelector('.cpw-scrim');`));
+  ok('...its Levels card fills in for that ticker', await until(`${W} && ${W}.querySelector('[data-ch-level]')`, 15000), await js(`return ${W} ? ${W}.querySelector('[data-ch-levels]').innerText.slice(0, 120) : 'gone';`));
+  ok('...the window sits inside the screen with no sideways scroll', await js(`var b=${W}.querySelector('.cpw-box').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth + 1 && b.top >= 0 && b.bottom <= innerHeight + 1 && document.documentElement.scrollWidth <= innerWidth;`));
+  await shot('r7-chart-window');
+  await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  ok('...Escape closes it and leaves nothing behind', await until(`!document.querySelector('.cpw-scrim')`, 4000));
 
   console.log('\n3. Paper');
   await tab('trading');
