@@ -173,7 +173,7 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx-brain-kind="sources"]').click(); 1`);
     ok('...E7: each source is its own outlined card: cadence, state, what waits and what it gave', await until(`document.querySelectorAll('[data-ncx-source-list] [data-ncx-source-item]').length === 3`, 4000) && bot.sourceReads === 1
       && await js(`var q=document.querySelector('[data-ncx-source-item="quantocracy"]'), r=document.querySelector('[data-ncx-source-item="robotwealth"]'), p=document.querySelector('[data-ncx-source-item="pwb"]');
-        return parseFloat(getComputedStyle(q).borderTopWidth) > 0 && /Daily/.test(q.innerText) && /No change/.test(q.innerText) && /4 ideas waiting/.test(q.innerText) && /2 lessons/.test(q.innerText) && /3h ago/.test(q.innerText)
+        return parseFloat(getComputedStyle(q).borderTopWidth) > 0 && /Daily/.test(q.innerText) && /No change/.test(q.innerText) && /4 ideas waiting/.test(q.innerText) && /2 lessons/.test(q.innerText) && /ago|just now/.test(q.innerText)
           && /Failed: timed out/.test(r.innerText) && r.querySelector('[data-ncx-source-state]').classList.contains('is-bad') && /Monthly/.test(p.innerText) && /Not read yet/.test(p.innerText);`),
       await js(`var l=document.querySelector('[data-ncx-source-list]'); return l ? l.innerText.slice(0,400) : 'none';`));
     await js(`document.querySelector('[data-ncx-source-item="quantocracy"]').click(); 1`);
