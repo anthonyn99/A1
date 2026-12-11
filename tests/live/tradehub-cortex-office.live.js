@@ -69,7 +69,37 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx-office]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`);
     ok('Escape in the office zooms back out', await until(`globalThis._tbOps.cortexDesk.focused()===null`, 3000));
 
-    console.log('\n3. One card per agent, grouped; the idea card; every process');
+    console.log('\n2b. Real clicks, previous / next, re-centring (CR6)');
+    // Real mouse events, not .click(): TradeHub's press bounce once replaced a card's position transform while it was held,
+    // so the release landed on the canvas and nothing happened.
+    const press = async (x, y) => { await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await sleep(120); await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }); await sleep(90); await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 }); };
+    const centre = async (sel) => JSON.parse(await js(`var b=document.querySelector('${sel}').getBoundingClientRect(); return JSON.stringify([b.x+b.width/2,b.y+b.height/2]);`));
+    await sleep(1200);
+    let pt = await centre('[data-ncx-office-room="swing"]'); await press(pt[0], pt[1]);
+    ok('a real mouse click on a room card goes into that room', await until(`globalThis._tbOps.cortexDesk.focused()==='swing'`, 3000));
+    await sleep(1100);
+    ok('...zoomed in, an arrow at each side of the view', await js(`return [...document.querySelectorAll('[data-ncx-office-step]')].every(function(b){ return getComputedStyle(b).pointerEvents==='auto' && b.getAttribute('aria-label'); });`));
+    pt = await centre('[data-ncx-office-step="next"]'); await press(pt[0], pt[1]);
+    ok('...next glides to the next room round the ring, its cards slide in', await until(`globalThis._tbOps.cortexDesk.focused()==='research'`, 3000) && await until(`/Research lab/.test((document.querySelector('[data-ncx-office-panel="room"]')||{}).textContent||'')`, 3000));
+    await sleep(1000);
+    pt = await centre('[data-ncx-office-step="prev"]'); await press(pt[0], pt[1]);
+    ok('...previous goes back', await until(`globalThis._tbOps.cortexDesk.focused()==='swing'`, 3000));
+    await sleep(1000);
+    await js(`document.querySelector('[data-ncx-desk]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true})); return 1;`);
+    ok('...and the left arrow key too (ring order: Day before Swing)', await until(`globalThis._tbOps.cortexDesk.focused()==='day'`, 3000));
+    await sleep(900);
+    await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await sleep(250);
+    const cv = await centre('[data-ncx-office] canvas');
+    await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cv[0], y: cv[1] + 150, button: 'left', buttons: 1, clickCount: 1 });
+    for (let i = 1; i <= 8; i++) { await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cv[0] + i * 15, y: cv[1] + 150, buttons: 1 }); await sleep(16); }
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cv[0] + 120, y: cv[1] + 150, button: 'left', buttons: 0, clickCount: 1 });
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: cv[0], y: cv[1], deltaX: 0, deltaY: 100 });
+    await sleep(1400);
+    const t = JSON.parse(await js(`return JSON.stringify(globalThis._tbOps.cortexDesk.target());`));
+    ok('leaving a room, then dragging and zooming mid-glide: the office still turns round the HQ\'s centre', Math.abs(t.x) < 1e-6 && Math.abs(t.z) < 1e-6 && !t.gliding, JSON.stringify(t));
+    ok('...and the arrows hide again at home', await js(`return [...document.querySelectorAll('[data-ncx-office-step]')].every(function(b){ return getComputedStyle(b).pointerEvents==='none'; });`));
+
+    console.log('\n3. One card per agent, grouped; every process');
     ok('the desks are four Scout → Trader pairs, each Scout first, a line between', await js(`var p=[...document.querySelectorAll('[data-ncx-desk-row]')]; return p.length===4 && p.every(function(x){ var a=x.querySelectorAll('.nco-pair-b > [data-ncx-agent]'); return a.length===2 && /^scout-/.test(a[0].dataset.ncxAgent) && /^trader-/.test(a[1].dataset.ncxAgent) && !!x.querySelector('.nco-link'); });`));
     ok('the shared agents sit by team: the Research lab, the Risk room, the Library', await js(`return ['research','risk','library'].every(function(t){ return !!document.querySelector('[data-ncx-group="shared"] [data-ncx-group="'+t+'"]'); }) && document.querySelectorAll('[data-ncx-group="research"] [data-ncx-agent]').length===3;`));
     ok('every agent shows exactly once among the cards (16)', await js(`var ids=[...document.querySelectorAll('[data-ncx-agents] [data-ncx-agent]')].map(function(x){return x.dataset.ncxAgent;}); return ids.length===16 && new Set(ids).size===16;`));
