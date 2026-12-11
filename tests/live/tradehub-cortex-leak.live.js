@@ -32,11 +32,9 @@ const ROUNDS = Math.max(4, Number(process.env.ROUNDS) || 12);
   // After a full collection: DOM nodes, JS listeners, heap used, WebGL contexts still held.
   const measure = async () => {
     for (let k = 0; k < 3; k++) { await c.send('HeapProfiler.collectGarbage'); await sleep(150); }
-    const dom = await c.send('Memory.getDOMCounters');
-    const perf = await c.send('Performance.getMetrics');
-    const heap = (perf.metrics || []).find((m) => m.name === 'JSHeapUsedSize');
+    const r = await c.send('Performance.getMetrics'), m = Object.fromEntries(((r.result || r).metrics || []).map((x) => [x.name, x.value]));
     const gl = await js(`return window.__gl ? window.__gl.made - window.__gl.lost : 0;`);
-    return { nodes: dom.nodes, listeners: dom.jsEventListeners, docs: dom.documents, heap: heap ? Math.round(heap.value / 1024) : 0, gl };
+    return { nodes: m.Nodes, listeners: m.JSEventListeners, docs: m.Documents, heap: Math.round((m.JSHeapUsedSize || 0) / 1024), gl };
   };
   const subs = () => js(`return [...document.querySelectorAll('[data-ncx-sub]')].map(function(x){ return x.dataset.ncxSub; });`);
   const go = async (id) => { await js(`var b=document.querySelector('[data-ncx-sub="${id}"]'); b && b.click(); return 1;`); await until(`!!document.querySelector('[data-ncx-subpage="${id}"]')`, 5000); await sleep(250); };
