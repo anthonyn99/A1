@@ -32,6 +32,29 @@ const MIN = 60000;
     backtested: false, regime: 'Constructive', status: 'open', done: false, created: CLOCK - 60 * MIN }];
   api.state.pp.closed = [{ id: 'old1', symbol: 'AMD', side: 'buy', qty: '5', type: 'market', status: 'filled', filled_avg_price: '140.20', submitted_at: new Date(CLOCK - 86400000).toISOString() }];
   api.state.pp.log = [{ id: 'cold1', at: CLOCK - 86400000, who: 'run', reason: 'Dip: entry fired on the 2026-11-12 bar', symbol: 'AMD', side: 'buy', type: 'market', qty: 5, body: { symbol: 'AMD', side: 'buy', type: 'market', time_in_force: 'day', qty: '5' }, status: 'filled', alpaca_id: 'old1', run: null }];
+  const c = await connect({ mock: api.mock });
+  const errs = [];
+  await c.send('Page.enable'); await c.send('Runtime.enable');
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP + `;window.__long=[];try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){window.__long.push(Math.round(e.duration));});}).observe({type:'longtask',buffered:false});}catch(e){}
+    window.uiConfirm=function(){return Promise.resolve(true);}; window.uiPrompt=function(t,o){return Promise.resolve(window.__promptAnswer!=null?window.__promptAnswer:(o&&o.value)||'');};` });
+  c.ws.addEventListener('message', (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+  });
+  const { js, until, size, boot, tab, shot } = driver(c);
+  const pp = () => api.posted.pp || [];
+  const posts = (path) => pp().filter(([m, p]) => m !== 'GET' && p === path);
+  const T = `document.querySelector('.ot-scrim [data-order-ticket]')`;   // T3: the New Order popup (ui/order-ticket.js)
+  const setField = (k, v) => js(`var i=${T}.querySelector('[data-ot-${k}]'); i.value=${JSON.stringify(String(v))}; i.dispatchEvent(new Event('input',{bubbles:true})); 1`);
+  const press = (sel) => js(`var b=${T}.querySelector('${sel}'); b.click(); 1`);
+
+  console.log('\nThe Paper tab');
+  await size(1280, 900);
+  await boot({ quant: true });
+  // TradeHub installs its own in-page dialogs after boot: answer them here instead.
+  const stubDialogs = () => js(`window.uiConfirm=function(){return Promise.resolve(true);}; window.uiPrompt=function(t,o){return Promise.resolve(window.__promptAnswer!=null?window.__promptAnswer:(o&&o.value)||'');}; 1`);
+  await stubDialogs();
+  ok('the nav has the Trading tab (was Paper)', await js(`return !!document.querySelector('.tb-navtab[data-navid="trading"]');`));
   await tab('trading');
   ok('the account: equity, today, cash, buying power, the PAPER badge', await until(`/\\$100,000\\.00/.test((document.querySelector('[data-pp-equity]')||{}).textContent||'')`, 15000) && await js(`var a=document.querySelector('[data-pp-account]').innerText; return /Today/.test(a) && /\\$400\\.00/.test(a) && /Buying power/.test(a) && !!document.querySelector('[data-paper-tab] .pt-badge');`));
   ok('positions with their P&L and a Close button', await js(`var r=document.querySelector('[data-pp-pos="NVDA"]'); return !!r && /\\$40\\.00/.test(r.innerText) && !!r.querySelector('[data-pp-close]');`));
