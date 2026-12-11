@@ -152,6 +152,36 @@ const T0 = Date.UTC(2026, 11, 9, 15, 30);
   ok('open and recent lists, and counts by agent (resolved = last 30 days)', g.ok && g.open.length === 0 && g.recent.length === 1 && g.recent[0].job === 'scout-day' && g.byAgent['scout-day'].resolved === 0 + (g.recent[0].resolved >= Date.now() - 30 * 86400_000 ? 1 : 0));
   ok('needs Tony\'s key', (await W.default.fetch(new Request('https://quant-bot.test/issues'), e)).status === 401);
 
+  console.log('\nSelf-healing: the healer\'s queue (POST /issues/heal)');
+  e = mkEnv(); I._forgetOpen();
+  await I.noteSteps(e, { brief: 'a', desk: 'b' }, T0);            // two warns: brief (older), desk
+  await I.noteSteps(e, { outbox: 'c' }, T0 + MIN);                // an error, newer
+  const ids = Object.fromEntries(rows(e).map((r) => [r.k, r.id]));
+  let h = await j(await call(W, e, 'POST', '/issues/heal', { items: [{ id: ids.brief, state: 'queued' }, { id: ids.desk, state: 'queued' }, { id: ids.outbox, state: 'queued' }] }));
+  ok('a batch marks three issues queued in one call', h.ok && h.changed === 3, JSON.stringify(h));
+  let g2 = await j(await call(W, e, 'GET', '/issues'));
+  const pos = Object.fromEntries(g2.open.map((x) => [x.job, x.heal && x.heal.pos]));
+  ok('the line: errors first, then the oldest (outbox 1, brief 2, desk 3)', pos.outbox === 1 && pos.brief === 2 && pos.desk === 3, JSON.stringify(pos));
+  ok('...and the healer summary counts them', g2.healer.fixing === null && g2.healer.inLine === 3, JSON.stringify(g2.healer));
+  h = await j(await call(W, e, 'POST', '/issues/heal', { items: [{ id: ids.brief, state: 'queued' }] }));
+  ok('re-sending the same state writes nothing', h.ok && h.changed === 0, JSON.stringify(h));
+  await call(W, e, 'POST', '/issues/heal', { items: [{ id: ids.outbox, state: 'fixing', note: 'Claude Code is on it' }] });
+  g2 = await j(await call(W, e, 'GET', '/issues'));
+  const by = Object.fromEntries(g2.open.map((x) => [x.job, x.heal]));
+  ok('being fixed: out of the line, the others move up', by.outbox.state === 'fixing' && by.outbox.pos === 0 && by.brief.pos === 1 && by.desk.pos === 2 && g2.healer.fixing === ids.outbox && g2.healer.inLine === 2, JSON.stringify(by));
+  const until = T0 + 3600_000;
+  await call(W, e, 'POST', '/issues/heal', { items: [{ id: ids.brief, state: 'waiting', note: 'Claude usage', until }] });
+  g2 = await j(await call(W, e, 'GET', '/issues'));
+  const br = g2.open.find((x) => x.job === 'brief').heal;
+  ok('waiting for Claude keeps its place and says until when', br.state === 'waiting' && br.until === until && br.pos === 1, JSON.stringify(br));
+  await call(W, e, 'POST', '/issues/heal', { items: [{ id: ids.outbox, state: 'applied', note: 'Fixed the retry', ref: 'abc1234' }] });
+  await I.noteSteps(e, { outbox: null }, T0 + 30 * MIN);
+  g2 = await j(await call(W, e, 'GET', '/issues'));
+  const fx = g2.recent.find((x) => x.job === 'outbox');
+  ok('a shipped fix keeps its note and commit once the job runs fine', fx && fx.heal.state === 'applied' && fx.heal.ref === 'abc1234' && fx.resolved === T0 + 30 * MIN, JSON.stringify(fx && fx.heal));
+  ok('a bad state or id is refused', (await call(W, e, 'POST', '/issues/heal', { items: [{ id: 'x', state: 'queued' }] })).status === 400 && (await call(W, e, 'POST', '/issues/heal', { items: [{ id: ids.desk, state: 'done' }] })).status === 400);
+  ok('POST /issues/heal needs Tony\'s key', (await W.default.fetch(new Request('https://quant-bot.test/issues/heal', { method: 'POST', body: '{}' }), e)).status === 401);
+
   console.log('\nThe history is capped');
   e = mkEnv(); I._forgetOpen();
   const old = Date.now() - 100 * 86400_000;
