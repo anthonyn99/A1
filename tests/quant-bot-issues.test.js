@@ -28,7 +28,7 @@ function realD1() {
     async all() { reads++; return { results: sql.prepare(q).all(...args).map((r) => ({ ...r })) }; },
     async run() { const r = sql.prepare(q).run(...args); writes += Number(r.changes); return { meta: { changes: r.changes } }; },
   });
-  return { sql, prepare: (q) => stmt(q), writes: () => writes, reads: () => reads };
+  return { sql, prepare: (q) => stmt(q), batch: async (list) => { const out = []; for (const x of list) out.push(await x.run()); return out; }, writes: () => writes, reads: () => reads };
 }
 const KEY = 'orca_sk_test_tony_key_issues_1';
 const mkEnv = () => ({ DB: realD1(), ALLOWED_KEYS: createHash('sha256').update(KEY).digest('hex'), CORTEX_SECRET: 's3cret' });
@@ -165,5 +165,5 @@ const T0 = Date.UTC(2026, 11, 9, 15, 30);
   ok('no new schedule: wrangler crons unchanged by E3', /crons = \["\* 13-21 \* \* MON-FRI", "\*\/5 0-9,22 \* \* MON-FRI"\]/.test(fs.readFileSync(path.join(WDIR, 'wrangler.toml'), 'utf8')));
 
   console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
+  process.exitCode = fail ? 1 : 0;   // exitCode, not exit(): exiting while sockets close trips a libuv assertion on Windows
 })().catch((e) => { console.error(e); process.exit(1); });
