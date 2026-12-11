@@ -77,7 +77,7 @@ const ok = (name, cond, extra) => {
     // The task popup from section 2 is still open: close it the way Tony would (Escape), so its click-outside does not eat the click.
     for (let i = 0; i < 4 && await js(`return !!document.querySelector('.a1-scrim');`); i++) { await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`); await sleep(300); }
     await sleep(1200);
-    let pt = await centre('[data-ncx-office-room="swing"]'); console.log('DEBUG', pt, await js(`var t=document.elementFromPoint(${pt[0]},${pt[1]}); return (t&&t.className)+' | focused='+globalThis._tbOps.cortexDesk.focused()+' | scrim='+!!document.querySelector('.a1-scrim')+' | off='+document.querySelector('[data-ncx-office-room="swing"]').className;`)); await press(pt[0], pt[1]);
+    let pt = await centre('[data-ncx-office-room="swing"]'); await press(pt[0], pt[1]);
     ok('a real mouse click on a room card goes into that room', await until(`globalThis._tbOps.cortexDesk.focused()==='swing'`, 3000));
     await sleep(1100);
     ok('...zoomed in, an arrow at each side of the view', await js(`return [...document.querySelectorAll('[data-ncx-office-step]')].every(function(b){ return getComputedStyle(b).pointerEvents==='auto' && b.getAttribute('aria-label'); });`));
