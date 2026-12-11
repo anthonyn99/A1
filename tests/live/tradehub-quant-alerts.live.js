@@ -2,7 +2,7 @@
 // quant-api played here (quant-mock.js):
 //   1. the bell: in the sidebar's foot (1280, 820) and the phone bar (390), with the unseen
 //      count; it opens the list of recent alerts (who received each, or why not); opening it
-//      marks them seen; a press on one opens what it is about (#alert=chart:NVDA → Charts)
+//      marks them seen; a press on one opens what it is about (#alert=chart:NVDA → its chart window on this screen, 2026-12-11)
 //   2. Control ▸ Alerts: the eight kinds (Batch 4 T7 added "Your paper orders", N8 "Helios") with "market hours only" and "TaskHub card", quiet
 //      hours, mute a ticker, the rules list, a new rule, delete asks first, Send test names
 //      the devices
@@ -109,8 +109,10 @@ const ok = (name, cond, extra) => {
     ok('Mark all read: the bell\'s count goes, nothing unread is left', await until(`(function(){var n=document.querySelector('${bell} [data-tal-count]'); return n && n.hidden && !document.querySelector('.tac-row.is-unread'); })()`, 4000));
     await js(`document.querySelector('[data-tal-fire="4"]') || document.querySelector('[data-tal-stack]').click(); 1`); await until(`!!document.querySelector('[data-tal-fire="4"]')`, 3000);
     await js(`document.querySelector('[data-tal-fire="4"]').click(); 1`);
-    ok('a press on an alert opens what it is about (Charts, NVDA)', await until(`!document.querySelector('[data-tal-list]')`, 3000) && await until(`window._tbOps && window._tbOps.app && window._tbOps.app.page() === 'charts'`, 8000), await page());
-    ok('… with NVDA on the chart', await until(`window._tbOps.charts && window._tbOps.charts.get().symbol === 'NVDA'`, 8000));
+    { const was = await page();
+      ok('a press on an alert opens what it is about: NVDA\'s chart window, on this screen (never a jump to Charts)', await until(`!document.querySelector('[data-tal-list]')`, 3000) && await until(`document.querySelector('.cpw-scrim[data-cpw="NVDA"] .ch-cell canvas')`, 8000) && (await page()) === was, was + ' → ' + await page()); }
+    await js(`document.querySelector('[data-cpw-close]').click(); 1`);
+    ok('… its Close button shuts it', await until(`!document.querySelector('.cpw-scrim')`, 3000));
     await js(`document.querySelector('${bell}').click(); 1`); await until(`(function(){ var b=document.querySelector('[data-tal-clearall]'); return b && !b.disabled; })()`, 4000);
     await js(`document.querySelector('[data-tal-clearall]').click(); 1`);
     ok('Clear all asks first, then empties the center (the empty state shows)', await until(`!!document.querySelector('[data-tal-empty]')`, 4000) && /every alert/.test(await js(`return window.__asked[window.__asked.length-1][0];`)) && JSON.stringify(api.posted.clears.slice(-1)[0]) === JSON.stringify({ all: true }));
@@ -149,7 +151,8 @@ const ok = (name, cond, extra) => {
   // posts the alert's link; the page goes there itself.
   await tab('portfolio'); await sleep(500);
   await js(`navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'tb-alert-open', url: location.origin + location.pathname + '#alert=chart:AMD' } })); 1`);
-  ok('a tapped alert, TradeHub already open on Portfolio: the open tab goes to the alert\'s place (Charts, AMD)', await until(`window._tbOps && window._tbOps.app && window._tbOps.app.page() === 'charts' && window._tbOps.charts && window._tbOps.charts.get().symbol === 'AMD'`, 10000), await js(`return window._tbOps && window._tbOps.app ? window._tbOps.app.page() : 'no ops';`));
+  ok('a tapped alert, TradeHub already open on Portfolio: AMD\'s chart window opens there (Portfolio stays)', await until(`document.querySelector('.cpw-scrim[data-cpw="AMD"]') && window._tbOps && window._tbOps.app && window._tbOps.app.page() === 'portfolio'`, 10000), await js(`return window._tbOps && window._tbOps.app ? window._tbOps.app.page() + ' ' + !!document.querySelector('.cpw-scrim') : 'no ops';`));
+  await js(`document.querySelector('[data-cpw-close]').click(); 1`); await sleep(200);
   await js(`window.tbControlShow('alerts'); 1`); await tab('prompt'); await until(`document.querySelector('[data-tal-test]')`, 10000);
   await js(`document.querySelector('[data-tal-test]').click(); 1`);
   ok('Send test names the devices that received it, in the bottom-middle notice (not at the top of the section)', await until(`/Test sent to 2 devices: Tony PC, Pixel 9/.test((document.querySelector('[data-tb-notice]')||{}).textContent||'') && !document.querySelector('[data-tal-msg]')`, 4000) && api.posted.tests === 1);
