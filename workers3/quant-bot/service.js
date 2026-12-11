@@ -100,15 +100,16 @@ export default {
       }, 'trading');
     }
     // N8: the daily brief after the close (lib/brief.js); never in the way of the trading tick.
-    if (settings.mode !== 'off') await step(results, 'brief', async () => { await briefTick(env, at); return undefined; }, 'brief');
+    if (settings.mode !== 'off') await step(results, 'brief', async () => { await briefTick(env, at); return null; }, 'brief');
     // N8: what happened this tick goes to quant-api as alerts (lib/outbox.js), in every mode (a kill while off too).
     await step(results, 'outbox', async () => {
       const out = await flushOutbox(env, at);
       if (out.error) { console.warn('Neo Cortex alerts:', out.error); return out.error; }
+      if (out.skipped && out.items) return out.skipped;   // e.g. the secret is missing: alerts are waiting
       return out.items ? null : undefined;   // only a batch that went out proves the alerts work
     }, 'alerts');
     // Batch 5 D3: what the tick did reaches the Desk (one read of new events; nothing written when nothing happened).
-    await step(results, 'desk', async () => { await feedEvents(env, at); return undefined; }, 'desk');
+    await step(results, 'desk', async () => { await feedEvents(env, at); return null; }, 'desk');
     // Batch 11 E3: has the PC gone quiet (every 15 minutes of a trading day)? Then the issues history, written only on a change.
     await step(results, 'pc-beat', () => staleBeat(env, at), 'PC beat');
     await noteSteps(env, results, at).catch((e) => console.warn('Neo Cortex issues:', e.message));
