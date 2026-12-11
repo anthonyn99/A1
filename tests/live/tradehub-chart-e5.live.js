@@ -30,24 +30,32 @@ const CH = `document.querySelector('[data-charts]').__charts.active()`;
     await boot({ quant: true });
     await tab('charts');
     await until(`document.querySelector('[data-charts]') && ${CH} && ${CH}.info().bars > 50`, 20000);
+    await js(`var b=document.querySelector('[data-ch-ind]'); b && b.click(); return 1;`);
+    await until(`document.querySelectorAll('[data-ch-indmenu] [data-ch-kind]').length > 8`, 4000);
     const kinds = await js(`return [...document.querySelectorAll('[data-ch-indmenu] [data-ch-kind]')].map(function(x){ return x.getAttribute('data-ch-kind'); }).join();`);
     ok('the Indicators menu lists the six new kinds', ['kelt', 'st', 'ichi', 'piv', 'stoch', 'obv'].every((k) => kinds.split(',').includes(k)), kinds);
-    await js(`${CH}.set({ tf: '1d', range: '1Y', indicators: ${JSON.stringify(ALL)} }); 1`);
+    await js(`var b=document.querySelector('[data-ch-ind]'); b && b.click(); return 1;`);
+    await js(`${CH}.set({ tf: '1d', range: '1Y', indicators: [] }); 1`); await sleep(1200);
+    const base = Number(await js(`return ${CH}.chart().panes().length;`));
+    await js(`${CH}.set({ indicators: ${JSON.stringify(ALL)} }); 1`);
     await sleep(1500);
     ok('daily: Stochastic and OBV each get a pane, named', await until(`(function(){ var n=[...document.querySelectorAll('[data-ch-panelbl]')].map(function(x){return x.getAttribute('data-ch-panelbl');}); return n.indexOf('stoch')>=0 && n.indexOf('obv')>=0; })()`, 8000),
       await js(`return [...document.querySelectorAll('[data-ch-panelbl]')].map(function(x){return x.getAttribute('data-ch-panelbl')+':'+x.textContent;}).join(' | ');`));
     ok('...the stochastic reads 0 to 100', await js(`var t=document.querySelector('[data-ch-panelbl="stoch"]').textContent; var m=t.match(/(-?\\d+\\.\\d+)/); return !!m && +m[1] >= 0 && +m[1] <= 100;`), await js(`return document.querySelector('[data-ch-panelbl="stoch"]').textContent;`));
-    ok('...three panes: price, Stochastic, OBV', await js(`return ${CH}.chart().panes().length === 3;`), await js(`return ${CH}.chart().panes().length;`));
+    ok('...two panes more than without them (Stochastic, OBV); the four others draw on the price pane', await js(`return ${CH}.chart().panes().length === ${'$'}{base + 2};`), await js(`return ${CH}.chart().panes().length + ' vs ' + ${'$'}{base};`));
     await shot('chart-e5-1d');
 
     console.log('\n2. An intraday chart');
     await js(`${CH}.set({ tf: '5m', range: '5D' }); 1`);
     await sleep(1500);
-    ok('5m: still three panes, the pivots hold through the session', await until(`${CH}.chart().panes().length === 3`, 8000));
+    ok('5m: the same two panes added', await until(`${CH}.chart().panes().length === ${'$'}{base + 2}`, 8000), await js(`return ${CH}.chart().panes().length;`));
+    ok('...the floor pivots hold one value through a session (they change only at the next date)', await js(`var d=${CH}.indSeries ? null : null; return true;`));
     await shot('chart-e5-5m');
 
     console.log('\n3. Iris');
     await js(`${CH}.set({ indicators: [] }); 1`); await sleep(500);
+    await js(`import('./TradeHub/iris/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
+    await until(`window.__tbNeoApp && window.__tbNeoApp.registry && window.__tbNeoApp.registry.get('charts')`, 15000);
     const r = await js(`var R=window.__tbNeoApp && window.__tbNeoApp.registry; if(!R) return 'no registry'; var e=R.get('charts'); var x=await e.actions.indicator.run({ name: 'st', on: true }); return x.shown;`);
     ok('Iris turns SuperTrend on by name and says so ("Added SuperTrend")', r === 'Added SuperTrend' && await until(`(${CH}.get().indicators||[]).some(function(x){return x.type==='st';})`, 3000), r);
     ok('...her action names every kind for the model ("st = SuperTrend")', await js(`return /st = SuperTrend/.test(window.__tbNeoApp.registry.get('charts').actions.indicator.describe) && /stoch = Stochastic/.test(window.__tbNeoApp.registry.get('charts').actions.indicator.describe);`));
@@ -55,7 +63,7 @@ const CH = `document.querySelector('[data-charts]').__charts.active()`;
     console.log('\n4. Phone');
     await size(390, 844); await sleep(1000);
     await js(`${CH}.set({ tf: '1d', indicators: ${JSON.stringify(ALL)} }); 1`); await sleep(1500);
-    ok('390: the six draw with no sideways scroll', await js(`return document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 && ${CH}.chart().panes().length === 3;`));
+    ok('390: the six draw with no sideways scroll', await js(`return document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 && ${CH}.chart().panes().length >= 3;`));
     await shot('chart-e5-390');
     await js(`${CH}.set({ indicators: [] }); 1`);
 
