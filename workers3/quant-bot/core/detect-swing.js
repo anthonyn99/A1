@@ -69,6 +69,19 @@ const cand = (p, i, setup, dir, invalid, ref, notes) => ({
 const minLow = (b, from, to) => { let m = Infinity; for (let j = Math.max(0, from); j <= to; j++) m = Math.min(m, b[j].l); return m; };
 const maxHigh = (b, from, to) => { let m = -Infinity; for (let j = Math.max(0, from); j <= to; j++) m = Math.max(m, b[j].h); return m; };
 
+// failed-breakdown can only fire at bar i when some bar j0 of the last RECLAIM_BARS closed below the close before it
+// (it crossed under the level's low, the bar before it did not) and bar i closes above every close from j0 on (it ends
+// above the level's high, which no close since j0 got back over). Levels cost ~2 ms a bar, so this check, which reads
+// no level, runs first: the same signals, with levels worked out only on the bars that pass (Batch 11 E2).
+function mayReclaim(b, i) {
+  let top = -Infinity;
+  for (let j = i - 1; j >= i - RECLAIM_BARS; j--) {
+    top = Math.max(top, b[j].c);
+    if (b[j - 1].c > b[j].c && b[i].c > top) return true;
+  }
+  return false;
+}
+
 const DET = {
   'base-breakout'(p, i) {
     if (i < BASE_BARS || p.vAvg[i - 1] == null) return null;
@@ -120,6 +133,7 @@ const DET = {
   },
   'failed-breakdown'(p, i, ctx) {
     if (i < RECLAIM_BARS + 1) return null;
+    if (!mayReclaim(p.bars, i)) return null;
     const lv = ctx.levelsAt ? ctx.levelsAt(i - RECLAIM_BARS - 1) : levelsAsOf(p, i - RECLAIM_BARS - 1);
     if (!lv) return null;
     const b = p.bars;
