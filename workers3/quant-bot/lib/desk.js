@@ -26,9 +26,11 @@ export const AGENTS = [
   ...ROLES.map((r) => ({ id: 'scout-' + r, name: scoutName(r), letter: DESK_LETTER[r] || r[0].toUpperCase(), group: 'scouts', desk: r, role: SCOUT_JOB[r] })),
   ...ROLES.map((r) => ({ id: 'trader-' + r, name: traderName(r), letter: DESK_LETTER[r] || r[0].toUpperCase(), group: 'traders', desk: r, role: TRADER_JOB[r] })),
   { id: 'researcher', name: 'Researcher', letter: 'R', group: 'shared', desk: null, role: 'Searches the web news four times a day; confirms each fact with two outlets' },
-  { id: 'quant', name: 'Quant', letter: 'Q', group: 'shared', desk: null, role: 'Turns an idea into a strategy and backtests it' },
-  { id: 'critic', name: 'Critic', letter: 'C', group: 'shared', desk: null, role: 'Tries to kill every strategy that passes the Gate' },
-  { id: 'regime', name: 'Regime', letter: 'M', group: 'shared', desk: null, role: 'Tags the day at the open (regime), then reads the session as it goes' },
+  // Batch 11 E8 (the audit's option B: "the Desk shows a shared agent only where a process runs"): Quant, Critic and
+  // Regime are names for steps inside other processes, not processes; `part` says where their work really happens.
+  { id: 'quant', name: 'Quant', letter: 'Q', group: 'shared', desk: null, role: 'Turns an idea into a strategy and backtests it', part: 'Not a process of its own: the Neo Gate\'s backtests inside each Scout run, and the nightly replay, re-test and tune on your PC' },
+  { id: 'critic', name: 'Critic', letter: 'C', group: 'shared', desk: null, role: 'Tries to kill every strategy that passes the Gate', part: 'Not a process of its own: the Gate\'s skeptic checks (costs, luck, look-alikes) inside each Scout run\'s backtest' },
+  { id: 'regime', name: 'Regime', letter: 'M', group: 'shared', desk: null, role: 'Tags the day at the open (regime), then reads the session as it goes', part: 'Not a process of its own: a step of quant-bot\'s market tick, every few minutes in the session' },
   { id: 'shadow', name: 'Shadow', letter: 'SW', group: 'shared', desk: null, role: 'Forward-tests everything, without limits' },
   { id: 'guardian', name: 'Guardian', letter: 'G', group: 'shared', desk: null, role: 'Guards the money: risk book, budget, kill switch' },
   { id: 'librarian', name: 'Librarian', letter: 'L', group: 'shared', desk: null, role: 'Keeps the brain: lessons and the graveyard' },
