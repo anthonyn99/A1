@@ -108,7 +108,9 @@ const ok = (name, cond, extra) => {
 
     console.log('\n1b. Desk, Board, Funnel, Brain (D9)');
     const r0 = bot.calls.length;
-    await sub('desk');
+    const atOnce = await js(`document.querySelector('[data-ncx-sub="desk"]').click(); var l=document.querySelector('[data-ncx-subpage="desk"][data-ncx-loading]'); return !!l && !l.classList.contains('nc-staged') && !!l.querySelector('.tb-loading');`);
+    ok('Desk switches at once to a loading card with the ring (Tony: it took a split second), then builds behind it', atOnce);
+    await until(`!!document.querySelector('[data-ncx-subpage="desk"]:not([data-ncx-loading]):not(.nc-staged)') && !document.querySelector('[data-ncx-loading]')`, 8000);
     ok('Desk (F9/F10): four desk rows, each its Scout then its Trader with host chips, the numbers; the shared tiles; where it runs with the PC line', await until(`document.querySelectorAll('[data-ncx-desk-row]').length === 4`, 6000) && await js(`var r=document.querySelector('[data-ncx-desk-row="scalp"]'), t=r.textContent; return /Scalp/.test(t) && !!r.querySelector('[data-ncx-agent="scout-scalp"] [data-ncx-host="pc"]') && !!r.querySelector('[data-ncx-agent="trader-scalp"] [data-ncx-host="live"]') && /Waiting/.test(t) && /SOXX lead/.test(t) && /2 of 3/.test(t) && /\\+\\$18\\.40/.test(t) && /No trades/.test(document.querySelector('[data-ncx-desk-row="invest"]').textContent) && !!document.querySelector('[data-ncx-group="shared"] [data-ncx-agent="critic"]') && document.querySelectorAll('[data-ncx-proc]').length === 8 && !!document.querySelector('[data-ncx-proc="live"] [data-ncx-host="live"]') && /until the Oracle VM takes them over/.test(document.querySelector('[data-ncx-pcline]').textContent);`), await js(`var a=document.querySelector('[data-ncx-desk-row="scalp"]'); return 'deskHTML:' + (a && a.outerHTML.slice(0,900));`));
     await shot('desk-1280');
     ok('...and while the Desk is open the tab\'s own store does not read (only /desk)', bot.calls.slice(r0).every((x) => x.p === '/desk'), JSON.stringify(bot.calls.slice(r0).map((x) => x.p)));
