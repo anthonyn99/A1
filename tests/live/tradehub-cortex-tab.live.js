@@ -331,18 +331,22 @@ const ok = (name, cond, extra) => {
       await size(w, 900); await sleep(700);
       await sub('overview'); await js(`var s=document.querySelector('[data-cortex-tab]').closest('.tb-scroll-visible') || document.scrollingElement; s.scrollTop = 0; 1`); await sleep(600);
       const at0 = await js(`return ${fixed};`);
-      const moved = [], anim = [], slow = [], still = [], noRing = [];
+      const moved = [], anim = [], slow = [], still = [], blank = [];
       // CR7: every sub-tab's content waves in (each Element.animate call inside the new page is logged, capped at 400).
       await js(`if (!window.__ncxAnims) { window.__ncxAnims = []; var A = Element.prototype.animate; Element.prototype.animate = function () { var l = window.__ncxAnims; l.push(this); if (l.length > 400) l.shift(); return A.apply(this, arguments); }; } 1`);
       for (const id of ORDER) {
-        const r = JSON.parse(await js(`window.__ncxAnims.length = 0; var t0=performance.now(); document.querySelector('[data-ncx-sub="${id}"]').click(); var ms=performance.now()-t0; return JSON.stringify({ ms: Math.round(ms), now: !!document.querySelector('[data-ncx-subpage="${id}"]'), ring: !!document.querySelector('[data-ncx-loadpage="${id}"]'), anim: ${running} });`));
-        if (id === 'shadow' && (r.now || !r.ring)) noRing.push(label + ' ' + JSON.stringify({ now: r.now, ring: r.ring }));
+        // 2026-12-11 (Tony: Board "glitches and flashes"): every frame of the switch shows a view, never a blank one or
+        // a skeleton; the next view builds hidden (.nc-staged) and swaps in when it is filled.
+        await js(`window.__ncxBad = []; var g = document.querySelector('[data-cortex-tab] > .nc-view'), t0 = performance.now(); (function f(){ var shown = [].filter.call(g.children, function(n){ return !n.classList.contains('nc-staged') && n.offsetHeight > 0; }); var sk = [].some.call(g.querySelectorAll('.nc-skel'), function(n){ return !n.closest('.nc-staged') && n.offsetHeight; }); if (!shown.length) window.__ncxBad.push(Math.round(performance.now()-t0) + 'ms blank'); else if (sk) window.__ncxBad.push(Math.round(performance.now()-t0) + 'ms skeleton'); if (performance.now() - t0 < 600) requestAnimationFrame(f); })(); 1`);
+        const r = JSON.parse(await js(`window.__ncxAnims.length = 0; var t0=performance.now(); document.querySelector('[data-ncx-sub="${id}"]').click(); var ms=performance.now()-t0; return JSON.stringify({ ms: Math.round(ms), now: !!document.querySelector('[data-ncx-subpage="${id}"]'), anim: ${running} });`));
         const t1 = Date.now();
         const shown = r.now || await until(`!!document.querySelector('[data-ncx-subpage="${id}"]')`, 3000);
         const wait = r.now ? 0 : Date.now() - t1;
         if (!shown || r.ms > 120 || wait > 1200) slow.push(id + ' ' + r.ms + ' ms' + (r.now ? '' : ' + ' + wait + ' ms to draw'));
         if (shown && !(await until(`window.__ncxAnims.some(function(n){ return n.isConnected && !!n.closest('[data-ncx-subpage="${id}"]'); })`, 2500))) still.push(id);
         await sleep(80);
+        await until(`!document.querySelector('[data-cortex-tab] .nc-staged')`, 1500); await sleep(450);
+        const bad = JSON.parse(await js(`return JSON.stringify(window.__ncxBad);`)); if (bad.length) blank.push(id + ': ' + bad.slice(0, 3).join(','));
         const later = await js(`return JSON.stringify(${running});`);
         if (r.anim.length || JSON.parse(later).length) anim.push(id + ': ' + r.anim.concat(JSON.parse(later)).join(','));
         const at = await js(`return ${fixed};`);
@@ -350,7 +354,7 @@ const ok = (name, cond, extra) => {
       }
       ok(`${label}: each sub-tab is on screen at once (the click under 120 ms; a view that reads its module within 1.2 s)`, !slow.length, slow.join(' | '));
       ok(`${label}: CR7, every sub-tab's content animates in`, !still.length, 'no entrance: ' + still.join(', '));
-      ok(`${label}: CR7, Shadow switches at once to the loading ring, then builds`, !noRing.length, noRing.join(' | '));
+      ok(`${label}: the clean swap, no frame is blank or shows a skeleton while a sub-tab opens`, !blank.length, blank.join(' | '));
       ok(`${label}: the header and the sub-tab bar never animate when a sub-tab appears`, !anim.length, anim.join(' | '));
       ok(`${label}: the header and the pill bar never move (${at0})`, !moved.length, moved.join(' | '));
       await js(`document.querySelector('[data-ncx-subpage="overview"]').__mark = 1; document.querySelector('[data-ncx-sub="overview"]').click(); 1`); await sleep(150);
