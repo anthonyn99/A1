@@ -1,10 +1,11 @@
 // N8: Neo Cortex's alerts (A1-Priv docs/TradeHub/quant/n4-08.md). After each cron tick the outbox reads what is new
 // since its cursor (bot_outbox): journal moves (paper entries and exits, overnight ones apart), trailed stops, promotions,
 // strategies stopped, other strategy changes, guards and the kill switch, Tony's finished Desk ideas (D9b), ended
-// strategist runs and a ready brief, and hands them to quant-api in ONE request (POST /alerts/cortex, secret
+// strategist runs, a ready brief and confirmed issues opened or resolved (Batch 11 E3, lib/issues.js), and hands them to quant-api in ONE request (POST /alerts/cortex, secret
 // CORTEX_SECRET on both workers). quant-api owns the switches (Control ▸ Alerts ▸ Neo Cortex), quiet hours, the bell and
 // the push to Tony's devices. Nothing new = reads only; the cursor moves only after quant-api answered.
 import { nyClock } from '../core/clock.js';
+import { issueItems, markSent } from './issues.js';
 
 export const QUANT_API = 'https://quant-api.av1-2.workers.dev';
 export const READ_MAX = 200, RUN_LOOKBACK = 6 * 3_600_000;
@@ -107,12 +108,14 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
   try { sentRuns = JSON.parse(cur.runs_sent || '[]'); } catch (e) {}
   // A run's `ended` comes from the PC, not from insert order: look back RUN_LOOKBACK past the newest one sent and skip the
   // ids already sent, so a late or retried post is still announced once.
-  const [evs, runs, briefs, ideas] = await Promise.all([
+  const [evs, runs, briefs, ideas, iss] = await Promise.all([
     db.prepare('SELECT id, event_key, ts, kind, symbol, side, qty, price, strategy, why FROM bot_events WHERE id > ? ORDER BY id LIMIT ?').bind(cur.event_id, READ_MAX).all(),
     db.prepare("SELECT id, session, day, outcome, summary, results, ended FROM lab_runs WHERE ended > ? AND outcome != 'running' ORDER BY ended LIMIT 30").bind(cur.run_end - RUN_LOOKBACK).all(),
     db.prepare('SELECT day, body FROM bot_briefs WHERE day > ? ORDER BY day LIMIT 5').bind(cur.brief_day).all(),
     // Tony's ideas finished since the last batch went out (bot_outbox.at); quant-api fires each key once anyway.
     db.prepare("SELECT id, subject, status, result, finished FROM desk_tasks WHERE kind = 'idea' AND source = 'tony' AND status IN ('done','failed') AND finished > ? ORDER BY finished LIMIT 10").bind(cur.at).all(),
+    // Batch 11 E3: issues confirmed and not alerted yet, and resolutions of ones that were (a few rows at most).
+    issueItems(db).catch(() => ({ items: [], rows: [] })),
   ]);
   // An unreadable brief row is skipped (and passed), never left to stop every later alert.
   const briefRows = (briefs.results || []).map((r) => { try { return JSON.parse(r.body); } catch (e) { return { day: r.day, broken: true }; } });
@@ -127,8 +130,8 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
   };
   // Never cut: at most READ_MAX events + 30 runs + 5 briefs (quant-api takes ITEMS_MAX 250 and folds a burst of trades).
   const ideaRows = ideas.results || [];
-  const items = [...evRows.map(eventItem), ...runRows.map((r) => runItem(r, nyClock(at).date)), ...ideaRows.map(ideaItem), ...ready.map(briefItem)].filter(Boolean);
-  if (next.event_id === cur.event_id && !runRows.length && !ideaRows.length && next.brief_day === cur.brief_day) return { sent: 0, items: 0 };
+  const items = [...evRows.map(eventItem), ...runRows.map((r) => runItem(r, nyClock(at).date)), ...ideaRows.map(ideaItem), ...ready.map(briefItem), ...iss.items].filter(Boolean);
+  if (next.event_id === cur.event_id && !runRows.length && !ideaRows.length && next.brief_day === cur.brief_day && !iss.items.length) return { sent: 0, items: 0 };
   if (!items.length) { await save(next); return { sent: 0, items: 0 }; }
   if (!env.CORTEX_SECRET) { await save(next); return { skipped: 'CORTEX_SECRET is not set on quant-bot', items: items.length }; }
   let res;
@@ -139,6 +142,7 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
   // tick; quant-api dedupes by key, so nothing pushes twice. Only a 400 (a malformed batch) moves on.
   if (res.status >= 500 || res.status === 401 || res.status === 403) return { error: 'quant-api ' + res.status, items: items.length };
   await save(next);
+  if (iss.rows.length) await markSent(db, iss.rows);   // taken (or a malformed batch, which is never retried either)
   let j = {}; try { j = await res.json(); } catch (e) {}
   return res.ok ? { sent: (j.fired || []).length, items: items.length } : { error: 'quant-api ' + res.status + (j.error ? ': ' + j.error : ''), items: items.length };
 }
