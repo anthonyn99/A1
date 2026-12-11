@@ -39,7 +39,7 @@ export function decide(spec, { contexts = {}, run = 'r0000', held = {}, equity =
     if (!S) { notes.push(`${sym}: no bars this tick`); continue; }
     const i = S.bars.length - 1, mirror = spec.side === 'both' && q.side === 'short';
     if (timeX && q.bars + 1 >= timeX.bars) { closes.push({ symbol: sym, reason: `time exit: held ${q.bars + 1} of ${timeX.bars} bars` }); continue; }
-    if (ruleX.length && entrySeries(S, { any: ruleX }, q.side, mirror)[i]) closes.push({ symbol: sym, reason: 'exit rule fired on the bar of ' + new Date(S.t[i]).toISOString().slice(0, 10) });
+    if (ruleX.length && entrySeries(S, { any: ruleX }, q.side, mirror)[i]) closes.push({ symbol: sym, reason: 'signal exit on the bar of ' + new Date(S.t[i]).toISOString().slice(0, 10) });
   }
   open -= closes.length;
 

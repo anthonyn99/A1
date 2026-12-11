@@ -52,7 +52,7 @@ export function readiness({ style = 'swing', need = null, paper = {}, shadow = n
     const judged = trail.trades >= READY.minCompare;
     add('trail', 'The trailing stop works', judged ? trail.moved > 0 : null, `moved on ${trail.moved} of ${trail.trades} trades`, `moves on at least one of ${READY.minCompare}`, judged && trail.moved > 0 ? 1 : 0);
   }
-  add('critic', 'The Critic', true, critic && critic.pass === false ? `overridden by the shadow record (${critic.cause || 'flagged'})` : critic && critic.pass ? 'clean' : 'not run', 'clean, or overridden by a stronger shadow record', 1, false);
+  add('critic', critic && critic.gate === false ? 'The Neo Gate' : 'The Critic', true, critic && critic.pass === false ? `overridden by a stricter shadow record (${critic.cause || 'flagged'})` : critic && critic.pass ? 'clean' : 'not run', 'clean, or overridden by a stronger shadow record', 1, false);
   add('live', 'Live trading', null, 'off (a later batch)', 'Tony turns it on, never Neo Cortex', 0, false);
   const scored = items.filter((x) => x.scored && x.pass != null);
   const score = scored.length ? Math.round(scored.reduce((a, x) => a + x.part, 0) / items.filter((x) => x.scored).length * 100) : 0;

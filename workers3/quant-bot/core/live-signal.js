@@ -207,7 +207,7 @@ export function trailFor(position, spec, bars, { now, session } = {}) {
   return better >= minMove(A.at(-1)) - 1e-9 ? { stop: r.stop, why: r.why } : null;
 }
 
-/** Why a held position should close on this bar (flatten, time exit, an exit rule), or null. */
+/** Why a held position should close on this bar (flatten, time exit, its exit signal), or null. */
 export function exitReason(position, spec, bars, { now, session, daily, bench, volume, htf = null, lead = null } = {}) {
   if (flattenDue(position, session.minutes, { half: session.half, flattenBy: spec.flattenBy })) return 'Session flatten due';
   const raw = bars || [], last = raw.at(-1);
@@ -217,5 +217,5 @@ export function exitReason(position, spec, bars, { now, session, daily, bench, v
   const dayVolume = usesDaySetup(spec), input = dayVolume && volume ? withVolume(raw, session.date, volume) : raw;
   if (input.length < warmupOf(spec, { dayVolume }) || (dayVolume && input.at(-1).closedRvol == null)) return null;
   const result = evalLast(spec, input, { side: position.side, daily, bench, htf, lead, dayVolume, rules: 'exit' });
-  return result.fire ? 'Exit rule fired at $' + last.c.toFixed(2) : null;
+  return result.fire ? 'Signal exit at $' + last.c.toFixed(2) : null;   // CR2: was "Exit rule fired"
 }
