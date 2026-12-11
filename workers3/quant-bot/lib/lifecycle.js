@@ -260,12 +260,15 @@ export async function admit(env, at) {
   const symbolsBy = new Map(rows.filter((r) => HOLDS_SLOT.includes(r.stage)).map((r) => [r.id, r.spec.universe?.symbols || []]));
   const totals = await shadowTotals(db);
   const btR = (r) => (Number.isFinite(r.report?.expectancyR) ? r.report.expectancyR : -1);
-  const ready = [...latest.values()].filter((r) => r.stage === 'shadow')
-    .map((r) => ({ r, st: shadowStats(eligibleShadow(r.spec, totals.get(r.id + ':' + r.version))) })).map((x) => ({ ...x, v: shadowVerdict(x.st, life, criticOf(x.r), x.r.spec) }))
-    .filter((x) => x.v.promote && !paperBlock(x.r.spec, settings.limits))
+  const racing = [...latest.values()].filter((r) => r.stage === 'shadow')
+    .map((r) => ({ r, key: r.id + ':' + r.version, st: shadowStats(eligibleShadow(r.spec, totals.get(r.id + ':' + r.version))) }));
+  // E1d: every shadow record races at once; only one that stands out from the crowd (Benjamini-Hochberg) may move on.
+  const luck = luckCheck(racing, life.shadow.luckFdr ?? 0.2);
+  const ready = racing.map((x) => ({ ...x, v: shadowVerdict(x.st, life, criticOf(x.r), x.r.spec), luck: luck.get(x.key) }))
+    .filter((x) => x.v.promote && x.luck.pass && !paperBlock(x.r.spec, settings.limits))
     .sort((a, b) => (b.st.pf === Infinity ? 99 : b.st.pf) - (a.st.pf === Infinity ? 99 : a.st.pf));
   let bumps = await bumpsToday(db, day);
-  for (const { r, v } of ready) {
+  for (const { r, v, luck: lk } of ready) {
     const older = rows.filter((o) => o.id === r.id && o.version < r.version && HOLDS_SLOT.includes(o.stage));
     // The bot evaluates at most 40 symbols a tick (4 shards of 10): a strategy that would push the union past it waits.
     const union = new Set([...symbolsBy].filter(([id]) => id !== r.id).flatMap(([, list]) => list).concat(r.spec.universe?.symbols || []));
@@ -285,7 +288,7 @@ export async function admit(env, at) {
     for (const o of older) {
       if (await move(db, o, 'retired', `Replaced by version ${r.version}; its open positions keep their own stop and exits`, at)) moved.push([o.id, o.version, 'retired']);
     }
-    if (await move(db, r, 'paper', `To a paper trial on ${day}, held to your risk limits as if live: its shadow record earned it (${v.nums})` + (v.overrode ? (criticOf(r).gate === false ? `, strong enough to outweigh its Neo Gate failure (${criticOf(r).cause})` : `, strong enough to override the Critic's flag (${criticOf(r).cause || 'see the Critic notes'})`) : ''), at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
+    if (await move(db, r, 'paper', `To a paper trial on ${day}, held to your risk limits as if live: its shadow record earned it (${v.nums}; luck check p ${pText(lk.p)} among ${racing.length} racing)` + (v.overrode ? (criticOf(r).gate === false ? `, strong enough to outweigh its Neo Gate failure (${criticOf(r).cause})` : `, strong enough to override the Critic's flag (${criticOf(r).cause || 'see the Critic notes'})`) : ''), at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
       holding.add(r.id); symbolsBy.set(r.id, r.spec.universe?.symbols || []); moved.push([r.id, r.version, 'paper']);
     }
   }
@@ -572,12 +575,15 @@ async function reactivate(db, body, version, at) {
 }
 
 /** A shadow strategy's progress toward paper, for the tab: its record, what it needs, and whether the bot can trade it. */
-export function shadowView(spec, total, life, limits, critic = null) {
+export function shadowView(spec, total, life, limits, critic = null, luck = null) {
   const eligible = eligibleShadow(spec, total);
   const st = shadowStats(eligible), v = shadowVerdict(st, life, critic, spec);
   const block = paperBlock(spec, limits) || (spec.side === 'short' && !eligible ? 'Waiting for a verified same-session short record.' : null);
+  // E1d: the luck check (null = not computed by the caller: no change).
+  const lucky = luck && !luck.pass;
   return { days: st.days, trades: st.trades, winRate: st.winRate, pf: st.pf === Infinity ? null : st.pf, pnl: Math.round(st.pnl * 100) / 100,
-    ready: v.promote && !block, need: v.need, paperBlock: block, style: v.style, progress: v.progress };
+    ready: v.promote && !block && !lucky, need: v.need + (luck ? ', and it must stand out from every record racing in shadow (the luck check)' : ''), paperBlock: block, style: v.style, progress: v.progress,
+    ...(luck ? { luck: { p: luck.p, pass: luck.pass, bar: luck.bar }, waitingOnLuck: v.promote && !block && lucky } : {}) };
 }
 
 /** Every strategy's life, the per-setup conviction table and the last review. */
@@ -648,6 +654,9 @@ export async function getLifecycle({ DB }) {
   const approvals = new Map(((await DB.prepare('SELECT id, sessions FROM strategy_approvals').all()).results || []).map((a) => [a.id, approvedOf(a.sessions)]));
   const onPaper = [...pick.values()].filter((r) => HOLDS_SLOT.includes(r.stage));
   const detail = await paperDetail(DB, onPaper);
+  // E1d: the same luck check admit runs, over every shadow record shown (one per strategy, as admit races them).
+  const luck = luckCheck([...pick.values()].filter((r) => r.stage === 'shadow')
+    .map((r) => ({ key: r.id + ':' + r.version, st: shadowStats(eligibleShadow(JSON.parse(r.spec), totals.get(r.id + ':' + r.version))) })), life.shadow.luckFdr ?? 0.2);
   const strategies = [...pick.values()].map((r) => {
     const nx = newest.get(r.id);
     const spec = followWatchlist(JSON.parse(r.spec), wl && wl.symbols), report = r.report ? JSON.parse(r.report) : null, n = r.trades || 0;
@@ -660,7 +669,7 @@ export async function getLifecycle({ DB }) {
       thesis: spec.thesis || null, describe: isLane(spec) ? spec.thesis || null : safeDescribe(spec), canReactivate: INACTIVE.includes(r.stage) && !!reactivateTo(spec) && !results.some((x) => x.id === r.id && x.version > r.version && !INACTIVE.includes(x.stage)),
       setups: [...new Set(rulesOf(spec).map((x) => x.setup).filter(Boolean))],
       sessions: sessionsOf(spec), approvedSessions: approvals.get(r.id) || [],
-      shadow: r.stage === 'shadow' ? shadowView(spec, totals.get(r.id + ':' + r.version), life, limits, criticOf(r)) : null, critic: criticOf(r),
+      shadow: r.stage === 'shadow' ? shadowView(spec, totals.get(r.id + ':' + r.version), life, limits, criticOf(r), luck.get(r.id + ':' + r.version)) : null, critic: criticOf(r),
       readiness: HOLDS_SLOT.includes(r.stage) && !isLane(spec) ? readinessOf(r, spec, detail.get(r.id + ':' + r.version), totals.get(r.id + ':' + r.version), life) : null,
       next: nx.version > r.version ? { version: nx.version, stage: nx.stage } : null };
   });
