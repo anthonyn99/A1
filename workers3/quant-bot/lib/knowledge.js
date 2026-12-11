@@ -78,3 +78,34 @@ export async function postMagi({ DB }, b) {
   await DB.prepare('INSERT INTO bot_meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at').bind('magi:' + b.job, v, Math.round(at)).run();
   return json({ ok: true, job: b.job });
 }
+
+// Batch 11 E7: the internet sources (A1-Priv tools/strat/sources.mjs). The PC writes every source's numbers when they
+// change; GET adds how many lessons each one has in bot_knowledge (tag web-<id>) and the strategies those inspired.
+const SOURCE_ID = /^[a-z0-9][a-z0-9-]{1,30}$/, TERMS = ['open', 'personal', 'read-only'];
+const int = (x) => (Number.isFinite(Number(x)) && Number(x) >= 0 ? Math.round(Number(x)) : null);
+export async function postSources({ DB }, b, now = Date.now()) {
+  const list = b && Array.isArray(b.sources) ? b.sources : null;
+  if (!list || !list.length || list.length > 20) return bad('sources is a list of 1 to 20');
+  const st = [];
+  for (const s of list) {
+    if (!s || !SOURCE_ID.test(String(s.id || '')) || !text(s.name, 80)) return bad('each source needs an id (letters, digits, dashes) and a name');
+    if (s.url != null && !URL_RE.test(String(s.url))) return bad('a source url is an https link');
+    st.push(DB.prepare('INSERT INTO bot_sources (id, name, url, terms, every_days, last_fetch, last_ok, last_status, last_new, queued, studied, lessons, error, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ' +
+      'ON CONFLICT(id) DO UPDATE SET name = excluded.name, url = excluded.url, terms = excluded.terms, every_days = excluded.every_days, last_fetch = excluded.last_fetch, last_ok = excluded.last_ok, ' +
+      'last_status = excluded.last_status, last_new = excluded.last_new, queued = excluded.queued, studied = excluded.studied, lessons = excluded.lessons, error = excluded.error, at = excluded.at')
+      .bind(s.id, text(s.name, 80), s.url || null, TERMS.includes(s.terms) ? s.terms : null, int(s.every), int(s.lastFetch), int(s.lastOk), int(s.lastStatus), int(s.lastNew) || 0, int(s.queued) || 0, int(s.studied) || 0, int(s.lessons) || 0, text(s.error, 200), now));
+  }
+  await DB.batch(st);
+  return json({ ok: true, n: st.length });
+}
+export async function getSources({ DB }) {
+  const { results } = await DB.prepare('SELECT * FROM bot_sources ORDER BY id LIMIT 20').all();
+  const { results: kn } = await DB.prepare("SELECT id, tags FROM bot_knowledge WHERE tags LIKE '%web-%' LIMIT 500").all();
+  const { results: specs } = await DB.prepare("SELECT id, version, stage, spec FROM strategies WHERE spec LIKE '%\"sources\"%' ORDER BY updated DESC LIMIT 300").all();
+  const lessonsOf = new Map(), stratOf = new Map();
+  for (const k of kn) for (const t of String(k.tags || '').split(',')) if (t.startsWith('web-')) { const a = lessonsOf.get(t.slice(4)) || []; a.push(k.id); lessonsOf.set(t.slice(4), a); }
+  for (const s of specs) { let src = []; try { src = JSON.parse(s.spec).sources || []; } catch { /* skipped */ } for (const k of src) { const a = stratOf.get(k) || []; a.push({ id: s.id, version: s.version, stage: s.stage }); stratOf.set(k, a); } }
+  return json({ ok: true, sources: (results || []).map((r) => { const ls = lessonsOf.get(r.id) || [], strats = ls.flatMap((k) => stratOf.get(k) || []);
+    return { id: r.id, name: r.name, url: r.url, terms: r.terms, every: r.every_days, lastFetch: r.last_fetch, lastOk: r.last_ok, lastStatus: r.last_status, lastNew: r.last_new, queued: r.queued,
+      studied: r.studied, lessons: Math.max(r.lessons || 0, ls.length), strategies: strats, error: r.error, at: r.at }; }) });
+}

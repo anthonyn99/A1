@@ -30,6 +30,7 @@ export const JOBS = {
   knowledge: { agent: 'researcher', label: 'Knowledge pack', severity: 'warn', what: 'the Scouts\' facts pack was not rebuilt' },
   mirror: { agent: 'researcher', label: 'MAGI mirror', severity: 'warn', what: 'MAGI\'s answers were not copied for the Scouts' },
   study: { agent: 'librarian', label: 'Trading strats study', severity: 'warn', what: 'new posts were not studied' },
+  sources: { agent: 'researcher', label: 'Internet sources', severity: 'warn', what: 'the strategy sources (Quantocracy, arXiv, ...) could not be read' },   // Batch 11 E7
   watchlist: { agent: null, label: 'Watchlist', severity: 'warn', what: 'Tony\'s watchlist was not read; the last one is used' },
   lifecycle: { agent: 'guardian', label: 'Promotions and reviews', severity: 'error', what: 'strategies were not admitted or reviewed' },
   trading: { agent: null, label: 'Trading tick', severity: 'error', what: 'the paper trading tick did not run' },
@@ -38,7 +39,7 @@ export const JOBS = {
   desk: { agent: 'reporter', label: 'Desk feed', severity: 'warn', what: 'the Desk board did not get the tick\'s events' },
   'night-guard': { agent: 'guardian', label: 'Overnight guard', severity: 'error', what: 'the overnight mental stop did not run' },
 };
-export const PC_JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'knowledge', 'mirror', 'study'];
+export const PC_JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'knowledge', 'mirror', 'study', 'sources'];
 const DESKS = ['day', 'swing', 'invest', 'scalp'];
 const DESK_NAME = { day: 'Day', swing: 'Swing', invest: 'Invest', scalp: 'Scalp' };
 
