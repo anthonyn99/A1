@@ -168,6 +168,20 @@ const ok = (name, cond, extra) => {
       && await js(`var d=document.querySelector('[data-ncx-drawer]'), a=d.querySelector('a[href="https://example.com/post/gap"]'); return /drifts the gap/.test(d.innerText) && !!a && a.target === '_blank' && /noopener/.test(a.rel);`), await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText.slice(0,400) : 'none';`));
     await js(`var x=document.querySelector('[data-ncx-drawer] [data-ncx="close"]'); if (x) x.click(); else document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
+    // Batch 11 E7: the Sources pill, one read a visit; each source its own outlined card with its state.
+    ok('...E7: the Sources pill carries its count from one read', await until(`/3/.test((document.querySelector('[data-ncx-brain-kind="sources"]')||{}).innerText||'')`, 4000) && bot.sourceReads === 1, 'reads ' + bot.sourceReads);
+    await js(`document.querySelector('[data-ncx-brain-kind="sources"]').click(); 1`);
+    ok('...E7: each source is its own outlined card: cadence, state, what waits and what it gave', await until(`document.querySelectorAll('[data-ncx-source-list] [data-ncx-source-item]').length === 3`, 4000) && bot.sourceReads === 1
+      && await js(`var q=document.querySelector('[data-ncx-source-item="quantocracy"]'), r=document.querySelector('[data-ncx-source-item="robotwealth"]'), p=document.querySelector('[data-ncx-source-item="pwb"]');
+        return parseFloat(getComputedStyle(q).borderTopWidth) > 0 && /Daily/.test(q.innerText) && /No change/.test(q.innerText) && /4 ideas waiting/.test(q.innerText) && /2 lessons/.test(q.innerText) && /3h ago/.test(q.innerText)
+          && /Failed: timed out/.test(r.innerText) && r.querySelector('[data-ncx-source-state]').classList.contains('is-bad') && /Monthly/.test(p.innerText) && /Not read yet/.test(p.innerText);`),
+      await js(`var l=document.querySelector('[data-ncx-source-list]'); return l ? l.innerText.slice(0,400) : 'none';`));
+    await js(`document.querySelector('[data-ncx-source-item="quantocracy"]').click(); 1`);
+    ok('...E7: a source opens with its terms, the strategies its lessons gave and when it was last read', await until(`!!document.querySelector('[data-ncx-drawer][data-ncx-sourcefull="quantocracy"]')`, 4000)
+      && await js(`var d=document.querySelector('[data-ncx-drawer]'), a=d.querySelector('a[href="https://quantocracy.com/"]'); return /earn-season v1/.test(d.innerText) && /own words/.test(d.innerText) && /Last read/.test(d.innerText) && /(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]+ \\d+/.test(d.innerText) && !!a && /noopener/.test(a.rel);`),
+      await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText.slice(0,400) : 'none';`));
+    await js(`var x=document.querySelector('[data-ncx-drawer] [data-ncx="close"]'); if (x) x.click(); 1`);
+    await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
     await js(`document.querySelector('[data-ncx-brain-kind="graveyard"]').click(); 1`);
     await until(`document.querySelectorAll('[data-ncx-brain-list="graveyard"] [data-ncx-brain-item]').length === 2`, 4000);
     ok('NC9: the Memory card holds its list in sections (Today, This week, Earlier) that scroll inside the card, and every card\'s text is behind a "?"',
