@@ -285,7 +285,8 @@ const FEED = [
   kevt("13", "CS3305-A06-Trees - Availability Ends", "2026-10-26", LOC_DS, `Assignments:\nA06 - ${H}/le/calendar/111/event/3/detailsview?ou=111`),
 ];
 const built = buildItems(FEED, { now: "2026-10-01" });
-const find = (title) => built.items.filter(i => i.title === title);
+const find = (title) => built.items.filter(i => i.title === title && i.phase !== "start");
+const starts = (title) => built.items.filter(i => i.title === title && i.phase === "start");
 
 t("19. LOCATION is the course: one per course, labelled, with a term", () => {
   eq(built.courses.map(c => [c.key, c.label, c.term, c.section]).sort(),
@@ -324,7 +325,7 @@ t("24. another term's course and pre-term leftovers are dropped", () => {
 t("25. the key survives an Ends -> Due change (item id, not the event)", () => {
   const before = find("Quiz 1 (Chapter 1 & 2)")[0].keySrc;
   const after = buildItems(FEED.filter(e => e.uid !== "2"), { now: "2026-10-01" })
-    .items.find(i => i.title === "Quiz 1 (Chapter 1 & 2)");
+    .items.find(i => i.title === "Quiz 1 (Chapter 1 & 2)" && i.phase !== "start");
   eq([after.phase, after.keySrc], ["end", before]);
 });
 
@@ -332,6 +333,23 @@ t("26. course code read from repeating titles; tool from the header", () => {
   eq(built.courses.find(c => c.key === "ou111").code, "CS 3305");
   eq(find("Module 2: Response")[0].tool, "discussion");
   eq(find("Complete the reading")[0].tool, "checklist");
+});
+
+t("26b. the Available date is its own start item, keyed apart from the deadline", () => {
+  const s = starts("Quiz 1 (Chapter 1 & 2)");
+  eq([s.length, s[0] && s[0].event.start.date], [1, "2026-09-20"]);
+  truthy(s[0].keySrc !== find("Quiz 1 (Chapter 1 & 2)")[0].keySrc, "distinct keys");
+  eq([s[0].tool, s[0].type], ["quiz", "quiz"]);
+});
+
+t("26c. an Available-only item yields just its start; Ends-only yields no start", () => {
+  eq([find("Syllabus").length, starts("Syllabus").length], [0, 1]);
+  eq(starts("CS3305-A06-Trees").length, 0);
+  eq(starts("CS3305-A05-Queues").length, 1);
+});
+
+t("26d. course counts are deadlines only", () => {
+  eq(built.courses.find(c => c.key === "ou111").count, built.items.filter(i => i.courseKey === "ou111" && i.phase !== "start").length);
 });
 
 t("27. a feed without LOCATION falls back to the title heuristics", () => {

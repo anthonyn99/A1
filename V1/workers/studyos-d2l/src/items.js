@@ -238,26 +238,30 @@ export function buildItems(events, opts) {
 
   const RANK = { due: 3, end: 2, event: 1 };
   const items = [];
+  const emit = (r, keySrc) => items.push({
+    keySrc,
+    courseKey: r.courseKey,
+    ou: r.ou,
+    tool: r.tool === 'event' && /^(exam|quiz)$/.test(classifyType(wordy(r.ph.base))) ? 'quiz' : r.tool,
+    phase: r.ph.phase,
+    objectId: r.oid,
+    title: cleanTitle(r.ph.base) || '(untitled)',
+    type: typeOf(r.tool, r.ph.base),
+    url: itemUrlOf(r.e),
+    event: r.e,
+  });
   groups.forEach((rs, g) => {
+    // The deadline: Due, else Availability Ends standing in for one.
     const best = rs.filter(r => RANK[r.ph.phase]).sort((a, b) => RANK[b.ph.phase] - RANK[a.ph.phase]);
-    if (!best.length) return;                       // only "Available": no deadline
-    const top = RANK[best[0].ph.phase];
-    const picks = best.filter(r => RANK[r.ph.phase] === top);
-    picks.forEach((r) => {
-      items.push({
-        // Several same-named items without an id: fall back to each event's UID.
-        keySrc: picks.length > 1 ? 'uid|' + r.e.uid : g,
-        courseKey: r.courseKey,
-        ou: r.ou,
-        tool: r.tool === 'event' && /^(exam|quiz)$/.test(classifyType(wordy(r.ph.base))) ? 'quiz' : r.tool,
-        phase: r.ph.phase,
-        objectId: r.oid,
-        title: cleanTitle(r.ph.base) || '(untitled)',
-        type: typeOf(r.tool, r.ph.base),
-        url: itemUrlOf(r.e),
-        event: r.e,
-      });
-    });
+    if (best.length) {
+      const top = RANK[best[0].ph.phase];
+      const picks = best.filter(r => RANK[r.ph.phase] === top);
+      // Several same-named items without an id: fall back to each event's UID.
+      picks.forEach(r => emit(r, picks.length > 1 ? 'uid|' + r.e.uid : g));
+    }
+    // The start ("Available"): StudyOS shows it as an event, "<item> opens".
+    const starts = rs.filter(r => r.ph.phase === 'start');
+    starts.forEach(r => emit(r, starts.length > 1 ? 'uid|' + r.e.uid + '|start' : g + '|start'));
   });
 
   // Courses: one per LOCATION, with a code if the titles repeat one.
@@ -278,7 +282,8 @@ export function buildItems(events, opts) {
     }
     cmap.get(r.courseKey).titles.push(r.ph.base);
   });
-  items.forEach((i) => { const c = cmap.get(i.courseKey); if (c) c.count++; });
+  // count = deadlines; starts ride along.
+  items.forEach((i) => { const c = cmap.get(i.courseKey); if (c && i.phase !== 'start') c.count++; });
   const courses = Array.from(cmap.values()).map((c) => {
     const code = codeFromTitles(c.titles);
     delete c.titles;

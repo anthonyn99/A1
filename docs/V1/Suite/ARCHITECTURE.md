@@ -437,9 +437,10 @@ KSU's live feed, the feed already says everything (`workers/studyos-d2l/src/item
 | Course id | `ou=` in any D2L link; course key = `ou<id>` |
 | Tool | Description header (`Assignments:`, `Quizzes:`, `Discussions:`, `Checklists:`, `Modules:` …), else the link path |
 | Item id | `db=` (dropbox), `qi=` (quiz), `/discussions/topics/<id>` |
-| Deadline | `Due`; else `Availability Ends`; `Available` is never one |
+| Deadline | `Due`; else `Availability Ends` |
+| Start | `Available` (its own item, key `…|start`) |
 
-- **One item per D2L item.** Its events are grouped by course + tool + item id
+- **Up to two items per D2L item: its deadline and its start.** Its events are grouped by course + tool + item id
   (title when there is none; same-named items without an id stay apart by UID).
   The key is `sha256(course|tool|id)`, so it survives an Ends → Due change.
 - **This term only.** The term with most events within 120 days is current;
@@ -448,8 +449,12 @@ KSU's live feed, the feed already says everything (`workers/studyos-d2l/src/item
 - **What imports** is `d2lMap.types`, by tool. Default: assignments, quizzes
   and exams, discussions. Checklists, module dates, materials and plain
   events are off.
-- **Exams are events** (countdown, weight); everything handed in is a task,
-  with its D2L link as the task's first note.
+- **Start dates are events, due dates are tasks** (Veda, 2026-12-10). A start
+  becomes the event `<item> opens`, typed `other`. Every deadline becomes a
+  task, exams and quizzes included, typed `exam`/`quiz`/`hw` so the exam
+  countdown still lists it (once). A task's first note is its D2L link.
+  `RULES_V` on the map makes a rules change apply on the next open; an
+  "Availability Ends" next to a Due is still dropped.
 - **Courses match themselves.** `guessClassId` tries a code (read from the
   course's own titles, e.g. "CS3305 - …"), then the name, then word overlap.
   A course with no match offers "New class", created on apply through

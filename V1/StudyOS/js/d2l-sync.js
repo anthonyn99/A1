@@ -321,6 +321,7 @@
     var items = (payload.items || []).slice();
     var byId = {}, byTitle = {};
     items.forEach(function (it, n) {
+      if (it.phase === 'start') return;     // page rows are deadlines only
       var ou = String(it.courseKey || '').replace(/^ou/, '');
       if (it.objectId) byId[ou + '|' + it.objectId] = n;
       var tk = ou + '|' + it.tool + '|' + titleKey(it.title);
@@ -360,7 +361,7 @@
     });
     items.forEach(function (it, n) {
       var ou = String(it.courseKey || '').replace(/^ou/, '');
-      if (!hit[n] && !it.verified && covered[ou] && !errs[ou] &&
+      if (!hit[n] && !it.verified && it.phase !== 'start' && covered[ou] && !errs[ou] &&
           /^(assignment|quiz|discussion)$/.test(it.tool)) stats.onlyFeed++;
     });
     return { payload: Object.assign({}, payload, { items: items }), stats: stats };
@@ -433,7 +434,9 @@
     incoming.forEach(function (i) {
       var cfg = map.courses[i.courseKey];
       var prior = existing.get(i.key);
-      if (!prior) {
+      var isStart = i.phase === 'start';
+      // A start ("opens") is never the old import of a deadline.
+      if (!prior && !isStart) {
         var old = legacy.get(cfg.classId + '|' + titleKey(i.title));
         if (old) {
           prior = old.it;
@@ -443,25 +446,34 @@
         }
       }
       var when = localizeTime(i);
-      // auto: an exam is an event (countdown, weight); anything handed in is a task.
-      var asTask = cfg.importAs === 'tasks' ||
-        (cfg.importAs !== 'events' && (i.tool ? i.type !== 'exam' : (i.allDay || i.type === 'hw')));
-      report.byCourse[i.courseKey] = (report.byCourse[i.courseKey] || 0) + 1;
+      /* auto (Veda, 2026-12-10): a start date is an event ("<item> opens");
+         every due date is a task, exams and quizzes included. A plain
+         calendar entry with neither (tool 'event') stays an event. Feeds
+         without tools (other schools) keep the old rule. */
+      var asTask = isStart ? false
+        : cfg.importAs === 'tasks' ? true
+        : cfg.importAs === 'events' ? false
+        : i.tool ? i.tool !== 'event'
+        : (i.allDay || i.type === 'hw');
+      var name = isStart ? i.title + ' opens' : i.title;
+      if (!isStart) report.byCourse[i.courseKey] = (report.byCourse[i.courseKey] || 0) + 1;
 
       report.seen[i.key] = true;
 
       if (asTask) {
         var priorDate = prior ? (prior.dueDate || '') : '';
         var priorTime = prior ? (prior.dueTime || '') : '';
-        var changed = !prior || prior.name !== i.title || priorDate !== when.date || priorTime !== when.time;
+        var changed = !prior || prior.name !== name || priorDate !== when.date || priorTime !== when.time ||
+          prior.type !== (i.type || 'hw');
         nextTasks.push({
           // Reusing the prior id is critical: taskmirror.js mirrors tasks into
           // TaskHub keyed on it, so a fresh id every sync would spawn a
           // duplicate TaskHub row and orphan the old one.
           id: prior ? prior.id : uid(),
-          name: i.title,                                        // D2L wins
+          name: name,                                           // D2L wins
           dueDate: when.date,                                   // D2L wins
           dueTime: when.time,                                   // D2L wins
+          type: i.type || 'hw',      // exam / quiz tasks feed the countdown
           priority: (prior && prior.priority) || 'medium',      // local wins
           classId: cfg.classId,
           notes: (prior && prior.notes != null) ? prior.notes : (i.url || i.description || ''), // local wins
@@ -472,15 +484,17 @@
         });
         if (!prior) report.added++; else if (changed) report.updated++; else report.unchanged++;
       } else {
-        var changedE = !prior || prior.name !== i.title || prior.date !== when.date || prior.time !== when.time;
+        var changedE = !prior || prior.name !== name || prior.date !== when.date || prior.time !== when.time;
         nextEvents.push({
           id: prior ? prior.id : uid(),
-          name: i.title,                                        // D2L wins
+          name: name,                                           // D2L wins
           date: when.date,                                      // D2L wins
           time: when.time,                                      // D2L wins
           classId: cfg.classId,
           // A type the user corrected by hand outranks the heuristic.
-          type: (prior && prior._d2lTypeOverride) ? prior._d2lTypeOverride : i.type,
+          // An opening is not the exam itself: 'other', so the countdown
+          // lists each exam once (its due task).
+          type: (prior && prior._d2lTypeOverride) ? prior._d2lTypeOverride : (isStart ? 'other' : i.type),
           notif: (prior && prior.notif) || 'none',              // local wins
           weight: prior ? (prior.weight || 0) : 0,              // local wins
           repeat: 'none', repeatDays: [], repeatEndDate: '',
@@ -548,6 +562,7 @@
   function commit(report, map, newClasses) {
     map.lastSyncAt = Date.now();
     map.lastCounts = report.byCourse || {};
+    map.rulesV = RULES_V;
     if (report.verify) map.verifyStats = report.verify;
     setLocalLast(map.lastSyncAt);
     setAttention('');
@@ -969,6 +984,9 @@
      (fb-sos-server-seen), so it never reconciles against a stale cache.
      An unchanged result writes nothing. */
   var AUTO_EVERY = 6 * 60 * 60 * 1000;
+  // Bump when reconcile's rules change what lands where (2: starts are events,
+  // every due date a task), so the next open applies them without waiting.
+  var RULES_V = 2;
   var LAST_KEY = 'sos_d2l_last';
   var ATTN_KEY = 'sos_d2l_attn';
   var _autoBusy = false;
@@ -1048,7 +1066,9 @@
     if (!getToken()) return { skipped: 'no session' };   // never connected on this device
     var map = upgradeMap(B.getD2LMap());
     if (map.autoSync === false && !force) return { skipped: 'off' };
-    if (!force && Date.now() - Math.max(map.lastSyncAt || 0, getLocalLast()) < AUTO_EVERY) return { skipped: 'recent' };
+    // A map synced under older import rules is due now, whatever the clock says.
+    var rulesChanged = (map.rulesV || 1) < RULES_V;
+    if (!force && !rulesChanged && Date.now() - Math.max(map.lastSyncAt || 0, getLocalLast()) < AUTO_EVERY) return { skipped: 'recent' };
 
     _autoBusy = true;
     try {
@@ -1078,7 +1098,7 @@
       }
 
       var changed = rep.added + rep.updated + rep.removed;
-      if (changed || vNote === 'updated') {
+      if (changed || vNote === 'updated' || rulesChanged) {
         commit(rep, map, []);
         if (window.showNotif && changed) {
           window.showNotif('check', 'Brightspace synced', [

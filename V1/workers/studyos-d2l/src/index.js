@@ -34,8 +34,8 @@ import { buildItems } from './items.js';
 
 // Bump when the snapshot's shape changes: an older cached snapshot is then
 // refetched instead of served (v2 = one deadline per D2L item, course from LOCATION;
-// v3 = + objectId, for matching the course pages d2l.py reads).
-const SNAPSHOT_V = 3;
+// v3 = + objectId, for matching the course pages d2l.py reads; v4 = + start items).
+const SNAPSHOT_V = 4;
 
 /* StudyOS's App Lock lives in studyos-api, NOT tradeboard-auth (that one is
  * Finance's lock). These two literals must match config/config.js:151

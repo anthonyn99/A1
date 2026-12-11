@@ -131,7 +131,8 @@ const p2={ok:true,located:true,courses:[{key:'ou1',label:'Data Structures'}],ite
 rep=I.reconcile(p2,m2);
 chk('checklists and module dates filtered out',!rep.tasks.concat(rep.events).some(i=>/^(c1|m1)$/.test(i._d2l&&i._d2l.k)));
 chk('a timed quiz is a task (it is handed in)',rep.tasks.some(t=>t._d2l.k==='q1'));
-chk('an exam is an event',rep.events.some(e=>e._d2l.k==='x1')&&!rep.tasks.some(t=>t._d2l.k==='x1'));
+chk('a due exam is a task, typed exam (countdown)',rep.tasks.some(t=>t._d2l.k==='x1'&&t.type==='exam')&&!rep.events.some(e=>e._d2l.k==='x1'));
+chk('a due quiz is a task, typed quiz',rep.tasks.find(t=>t._d2l.k==='q1').type==='quiz');
 chk('assignment and discussion are tasks',['a1','d1'].every(k=>rep.tasks.some(t=>t._d2l.k===k)));
 chk('a new task links to its D2L page',rep.tasks.find(t=>t._d2l.k==='a1').notes==='https://d2l/x/a1');
 chk('deadlines counted per course',rep.byCourse.ou1===4,JSON.stringify(rep.byCourse));
@@ -171,7 +172,7 @@ d2lMap=I.defaultMap(); d2lMap.courses.ou1={classId:'c1',label:'Data Structures',
 let feedNow=p2, calls=0;
 sb.fetch=async()=>{calls++;return {status:200,json:async()=>JSON.parse(JSON.stringify(feedNow))}};
 let r=await I.autoSync();
-chk('auto-sync applies on its own',r.applied===true&&applied===1&&tasks.length===3,JSON.stringify(r));
+chk('auto-sync applies on its own',r.applied===true&&applied===1&&tasks.length===4,JSON.stringify(r));
 chk('it records when it ran',d2lMap.lastSyncAt>0);
 r=await I.autoSync();
 chk('a second open within 6 h does not call the Worker',r.skipped==='recent'&&calls===1,JSON.stringify(r));
@@ -216,6 +217,45 @@ classes=[{id:'c1',name:'Data Structures',code:''}]; events=[]; tasks=[];
 rep=I.reconcile(feedV,mv);
 chk('the hidden item becomes a task in its class',rep.tasks.some(t=>t.name==='Hidden Essay'&&t.classId==='c1'));
 chk('reconcile reports the check',rep.verify&&rep.verify.added===1);
+
+// 17. Starts are events, due dates are tasks (Veda, 2026-12-10).
+classes=[{id:'c1',name:'Data Structures',code:''}]; events=[]; tasks=[];
+const ms=I.defaultMap(); ms.courses.ou1={classId:'c1',label:'Data Structures',importAs:'auto',enabled:true};
+const pS={ok:true,located:true,courses:[{key:'ou1',label:'Data Structures'}],items:[
+ v2('qd',{tool:'quiz',type:'exam',title:'Midterm Exam',phase:'due',objectId:'qi7',isUtc:true,dtRaw:iso(5).replace(/-/g,'')+'T035900Z'}),
+ v2('qs',{tool:'quiz',type:'exam',title:'Midterm Exam',phase:'start',objectId:'qi7',date:iso(2),time:'12:00'})]};
+rep=I.reconcile(pS,ms);
+const opens=rep.events.find(e=>e._d2l.k==='qs');
+chk('a start is an event named "... opens"',opens&&opens.name==='Midterm Exam opens'&&opens.time==='12:00',JSON.stringify(opens));
+chk('the opening is typed other, so the countdown lists the exam once',opens&&opens.type==='other');
+chk('its due date is a task',rep.tasks.some(t=>t._d2l.k==='qd'&&t.name==='Midterm Exam'&&t.type==='exam'));
+chk('starts are not counted as deadlines',rep.byCourse.ou1===1,JSON.stringify(rep.byCourse));
+// A v2 exam event under the same key becomes a task with the same id.
+events=[{id:'ev1',name:'Midterm Exam',date:iso(5),time:'03:59',classId:'c1',type:'exam',notif:'none',weight:20,_d2l:{k:'qd'}}];
+tasks=[];
+rep=I.reconcile(pS,ms);
+const conv=rep.tasks.find(t=>t._d2l.k==='qd');
+chk('an exam imported as an event becomes a task, same id',conv&&conv.id==='ev1',JSON.stringify(conv));
+chk('and no exam event is left behind',!rep.events.some(e=>e._d2l.k==='qd'));
+chk('counted as an update, nothing removed',rep.removed===0&&rep.updated===1,JSON.stringify({r:rep.removed,u:rep.updated}));
+// The course pages check never lands on an "opens" event.
+ms.verify={at:Date.now(),checkedAt:Date.now(),ous:['1'],errors:{},items:[
+ {ou:'1',tool:'quiz',id:'qi7',title:'Midterm Exam',due:iso(6)+'T15:00:00.000Z'}]};
+vr=I.withVerify(Object.assign({fetchedAt:Date.now()-3600e3},pS),ms);
+chk('a page row matches the deadline, not the opening',
+  vr.payload.items.find(i=>i.key==='qd').verified==='fixed'&&!vr.payload.items.find(i=>i.key==='qs').verified,JSON.stringify(vr.stats));
+delete ms.verify;
+// A map synced under the old rules syncs on the next open, despite the 6 h clock.
+sb.localStorage.setItem('sos_d2l_token','tok');
+d2lMap=JSON.parse(JSON.stringify(ms)); d2lMap.lastSyncAt=Date.now(); d2lMap.rulesV=1;
+sb.localStorage.setItem('sos_d2l_last',String(Date.now()));
+feedNow=pS; calls=0;
+r=await I.autoSync();
+chk('old rules: syncs now, ignoring the 6 h throttle',calls===1&&r.applied===true,JSON.stringify(r));
+chk('and records the new rules',d2lMap.rulesV===2);
+r=await I.autoSync();
+chk('then the throttle holds again',r.skipped==='recent');
+sb.localStorage.removeItem('sos_d2l_token');
 
 console.log('\n'+pass+' passed, '+fail+' failed');
 process.exit(fail?1:0);
