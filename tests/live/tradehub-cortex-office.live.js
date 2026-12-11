@@ -64,6 +64,15 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx-office-room="brain"]').click(); return 1;`);
     ok('the brain is clickable: its numbers on the left, every room on the right', await until(`document.querySelector('[data-ncx-office-panel="brain"]') && document.querySelectorAll('[data-ncx-office-goto]').length === 7`, 4000)
       && await js(`return /1,989/.test(document.querySelector('[data-ncx-office-panel="brain"]').textContent);`));
+    // Batch 11 E9: the brain names every channel ideas come in by, grouped, each its own outlined card with its live count.
+    ok('E9: the brain shows where ideas come from: Acquired, Generated, Refined, each channel an outlined card with its count and note', await js(`var s=document.querySelector('[data-ncx-office-panel="brain"] [data-ncx-channels]'); if (!s) return false;
+      var g=[...s.querySelectorAll('[data-ncx-chan-group]')].map(function(x){ return x.dataset.ncxChanGroup; }).join(), rows=[...s.querySelectorAll('[data-ncx-chan]')];
+      var web=s.querySelector('[data-ncx-chan="internet"]'), cs=web && getComputedStyle(web);
+      return g === 'acquired,generated,refined' && rows.length === 11 && /Internet sources/.test(web.textContent) && /26 ideas waiting/.test(web.textContent) && web.querySelector('.nco-chan-n').textContent === '3'
+        && cs.borderTopStyle === 'solid' && parseFloat(cs.borderTopWidth) >= 1 && /1,989/.test(s.querySelector('[data-ncx-chan="scouts"]').textContent) && rows.every(function(r){ return r.getBoundingClientRect().width > 0; });`),
+      await js(`var s=document.querySelector('[data-ncx-office-panel="brain"]'); return s ? s.innerHTML.slice(0, 600) : 'no brain panel';`));
+    ok('E9: Iris reads the channels from the brain', await js(`var r=window.__tbNeoApp && window.__tbNeoApp.registry.get('cortex'); var d=r && r.readers.desk ? r.readers.desk() : null; return JSON.stringify(d || {}).indexOf('Internet sources') > 0;`),
+      await js(`var r=window.__tbNeoApp && window.__tbNeoApp.registry.get('cortex'); try { return JSON.stringify(r.readers.desk()).slice(0, 400); } catch (e) { return String(e); }`));
     await js(`document.querySelector('[data-ncx-office-goto="research"]').click(); return 1;`);
     ok('...a room there goes straight to it', await until(`globalThis._tbOps.cortexDesk.focused()==='research' && /Research lab/.test(document.querySelector('[data-ncx-office-panel="room"]').textContent)`, 4000));
     await js(`document.querySelector('[data-ncx-office]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`);
