@@ -939,3 +939,60 @@ test('Batch 11 E1d: the luck check keeps only shadow records that stand out from
   assert.equal(lifeSettings({}).shadow.luckFdr, 0.2);
   assert.throws(() => patchLife({}, { shadow: { luckFdr: 0 } }), /from 0\.01 to 1/);
 });
+
+// Batch 11 E6 (A1-Priv docs/TradeHub/cortex-evolve.md): a change is kept only while it holds up. A kept strategy that got
+// worse (Welch's test on its last trades) is stopped; a new version that is stopped hands the slot back to the version
+// it replaced, whose own record carries on.
+test('E6: a kept strategy that got worse is stopped on a Welch test, and the t tail is right', async () => {
+  const { tLower, gotWorse, killReason, statsOf, lifeSettings } = await life;
+  assert.equal(tLower(-1.812, 10).toFixed(3), '0.050'); assert.equal(tLower(2.086, 20).toFixed(3), '0.975'); assert.equal(tLower(0, 5), 0.5);
+  const good = Array.from({ length: 40 }, (_, i) => (i % 2 ? 1.2 : -0.4)), worse = Array.from({ length: 20 }, (_, i) => (i % 2 ? 0.6 : -0.7));
+  const w = gotWorse([...good, ...worse], 20);
+  assert.ok(w.p < 0.05 && w.recent < 0 && w.before > 0.3, JSON.stringify(w));
+  assert.ok(gotWorse([...good, ...good.slice(0, 20)], 20).p > 0.4, 'the same trades: no decline');
+  assert.equal(gotWorse(good.slice(0, 30), 20), null, 'under 20 earlier trades: no test');
+  const L = lifeSettings(), limits = { maxDeployed: 3000, styleShare: { day: 0.5 } };
+  const trades = [...good, ...worse].map((r, i) => ({ id: i, at: i, pnl: r * 10, r }));
+  const st = statsOf(trades);
+  const row = (stage) => ({ spec: { horizon: 'day' }, report: {}, signals: 0, matched: 0, stage });
+  assert.match(killReason(st, row('active'), L, limits), /^Stopped: it got worse: its last 20 trades averaged -0\.05 R against 0\.40 R before \(a drop that big by chance: p 0\.0\d\d\)/);
+  assert.equal(killReason(st, row('paper'), L, limits), null, 'a trial is judged by its trial rules, not this one');
+  const better = statsOf([...worse, ...good].map((r, i) => ({ id: i, at: i, pnl: r * 10, r })));
+  assert.equal(killReason(better, row('active'), L, limits), null, 'an improving record is never stopped on it');
+});
+
+test('E6: a new version that fails hands the slot back to the version it replaced, with its record carrying on', async (t) => {
+  const { conn, env } = await fixture(t);
+  const { admit, review, revertParent } = await life;
+  setMode(conn, 'paper', ONE_DESK);
+  addStrategy(conn, 'rev-a', { at: 100 });
+  await toPaper(conn, env, ['rev-a'], ny(FRI, '09:05'));
+  assert.equal(stageOf(conn, 'rev-a'), 'paper');
+  const v1From = conn.prepare("SELECT trial_from FROM strategy_life WHERE id = 'rev-a' AND version = 1").get().trial_from;
+  for (let i = 0; i < 3; i++) addTrade(conn, 'rev-a', i, 15);
+  addStrategy(conn, 'rev-a', { version: 2, at: 500 });
+  await admit(env, ny(MON, '09:10'));
+  earn(conn, 'rev-a', { version: 2, pf: 2 });
+  await admit(env, ny(MON, '09:15'));
+  assert.equal(stageOf(conn, 'rev-a', 1), 'retired'); assert.equal(stageOf(conn, 'rev-a', 2), 'paper');
+  assert.equal(conn.prepare("SELECT prior_stage FROM strategy_life WHERE id = 'rev-a' AND version = 1").get().prior_stage, 'paper', 'the replaced version remembers its stage');
+  for (let i = 0; i < 20; i++) addTrade(conn, 'rev-a', 100 + i, i % 2 ? 5 : -10, { version: 2, at: ny(MON, '10:00') });
+  const out = await review(env, ny(MON, '16:10'), { force: true });
+  const v2 = out.strategies.find((s) => s.id === 'rev-a' && s.version === 2);
+  assert.ok(['retired', 'killed'].includes(v2.stage), JSON.stringify(v2));
+  assert.deepEqual(v2.reverted, { id: 'rev-a', version: 1, stage: 'paper' });
+  assert.equal(stageOf(conn, 'rev-a', 1), 'paper');
+  const l1 = conn.prepare("SELECT trial_from, prior_stage FROM strategy_life WHERE id = 'rev-a' AND version = 1").get();
+  assert.equal(l1.trial_from, v1From, 'its trial record carries on: its earlier trades still count'); assert.equal(l1.prior_stage, null);
+  assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'rev-a' AND version = 1 ORDER BY id DESC").get().why, /^Back in place of version 2, which did not hold up; its own trial record carries on/);
+  assert.equal(await revertParent(env.DB, { id: 'rev-a', version: 2 }, ny(MON, '16:20')), null, 'once only: version 1 already runs');
+  // a version replaced over 90 days ago stays retired; so does one retired for any other reason
+  addStrategy(conn, 'rev-b', { stage: 'retired', at: 1 }); addStrategy(conn, 'rev-b', { version: 2, stage: 'killed', at: 2 });
+  conn.prepare("INSERT INTO strategy_life (id, version, stage, since, prior_stage, why, updated) VALUES ('rev-b', 1, 'retired', 1, 'active', 'Replaced by version 2; its open positions keep their own stop and exits', ?)").run(ny(MON, '09:00') - 91 * 864e5);
+  assert.equal(await revertParent(env.DB, { id: 'rev-b', version: 2 }, ny(MON, '16:20')), null);
+  conn.prepare("UPDATE strategy_life SET updated = ? WHERE id = 'rev-b'").run(ny(MON, '09:00'));
+  assert.deepEqual(await revertParent(env.DB, { id: 'rev-b', version: 2 }, ny(MON, '16:20')), { id: 'rev-b', version: 1, stage: 'active' }, 'a kept version comes back kept');
+  addStrategy(conn, 'rev-c', { stage: 'retired', at: 1 }); addStrategy(conn, 'rev-c', { version: 2, stage: 'killed', at: 2 });
+  conn.prepare("INSERT INTO strategy_life (id, version, stage, since, why, updated) VALUES ('rev-c', 1, 'retired', 1, 'Stopped: the trial did not earn its place', ?)").run(ny(MON, '09:00'));
+  assert.equal(await revertParent(env.DB, { id: 'rev-c', version: 2 }, ny(MON, '16:20')), null);
+});
