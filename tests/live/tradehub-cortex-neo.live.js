@@ -71,7 +71,7 @@ function fakeBot() {
       ok('Iris is up', await until(`window.__tbNeoApp && window.__tbNeoApp.session && window.__tbNeoApp.registry.get('cortex')`, 15000));
       if (w === 1280) {
         const reg = await js(`var e=window.__tbNeoApp.registry.get('cortex'); return JSON.stringify({ r: Object.keys(e.readers).sort(), a: Object.keys(e.actions).sort(), c: [e.actions.pause.confirm, e.actions.kill.confirm] });`);
-        ok('the page\'s entry: seven readers, eight actions, pause, kill and idea ask first', reg === JSON.stringify({ r: ['brief', 'desk', 'settings', 'status', 'strategy', 'today', 'why'], a: ['deskHome', 'deskRoom', 'idea', 'ideaOpen', 'kill', 'open', 'pause', 'research'], c: [true, true] }) && await js(`return window.__tbNeoApp.registry.get('cortex').actions.idea.confirm === true;`), reg);
+        ok('the page\'s entry: seven readers, nine actions, pause, kill and idea ask first', reg === JSON.stringify({ r: ['brief', 'desk', 'settings', 'status', 'strategy', 'today', 'why'], a: ['deskHome', 'deskRoom', 'deskStep', 'idea', 'ideaOpen', 'kill', 'open', 'pause', 'research'], c: [true, true] }) && await js(`return window.__tbNeoApp.registry.get('cortex').actions.idea.confirm === true;`), reg);
         const st = await read('cortex.status');
         ok('status: mode, the bot\'s day, day P&L, no positions (the shadow mode and its session count went 2026-12-03)', st.mode === 'paper' && st.day === '2026-11-30' && st.dayPnl === 31.5 && st.positions === 'none' && !('shadowSessions' in st), JSON.stringify(st));
         const t = await read('cortex.today');
