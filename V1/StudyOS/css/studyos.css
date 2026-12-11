@@ -1917,6 +1917,9 @@ textarea:not(.sos-nb-host *) { resize: none; }
   #study-root .topbar-actions .btn-label { display: none; }
   #study-root .topbar-actions > .btn { padding: 0; width: 32px; height: 32px; justify-content: center; }
   #study-root .topbar-actions { justify-content: flex-end; }
+  /* Brightspace, moved here from the sidebar by shell.js (inline width:100%). */
+  #study-root .topbar-actions > #sos-d2l-btn { width: 32px !important; flex: 0 0 auto; }
+  #study-root .topbar-actions > #sos-d2l-btn span { display: none; }
 }
 .sos-modal .add-prompt-row textarea, .sos-modal .prompt-entry-text textarea { resize: none !important; }
 #study-root .cal-more { font-family: var(--mono); font-size: 9.5px; color: var(--text3); padding: 0 4px; }
