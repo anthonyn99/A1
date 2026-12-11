@@ -38,6 +38,7 @@ import { flushOutbox, probeAlerts } from './lib/outbox.js';
 import { getDesk, postBatch, getBrain, postIdea, postHandoff } from './lib/desk.js';
 import { getHosts, postBeat, postLease, postCutover } from './lib/hosts.js';
 import { postIntent, getLive } from './lib/live-intent.js';
+import { getIssues } from './lib/issues.js';
 import { ALPACA_PAPER, ALPACA_DATA } from './lib/alpaca.js';
 import { buildContexts } from './core/simulate.js';
 import { decide } from './core/pilot.js';
@@ -209,6 +210,7 @@ const ROUTES = {
   'GET /magi': (req, env) => getMagi(env), 'POST /magi': async (req, env) => postMagi(env, await req.json().catch(() => null)),   // F7: MAGI's answers for the VM
   'POST /trader/intent': async (req, env) => alertNow(env, await postIntent(env, await req.json().catch(() => null))),   // F8: the Live Desk's decisions
   'GET /trader/live': (req, env) => getLive(env),
+  'GET /issues': (req, env, url) => getIssues(env, url),   // Batch 11 E3: the issues history (lib/issues.js)
 };
 
 // N6: TradeHub's page calls quant-bot directly (Control ▸ Neo Cortex, N7's tab); the same origins as quant-api.

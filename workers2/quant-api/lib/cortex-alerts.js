@@ -8,8 +8,8 @@
 import { readCfg, fire, standingRules, push, pageUrl, tagOf, isMuted } from './alerts.js';
 import { json, fail } from './http.js';
 
-export const TYPES = ['trades', 'overnight', 'trail', 'promote', 'stopped', 'changes', 'guards', 'idea', 'research', 'brief'];
-export const BURST = 3, ITEMS_MAX = 250;   // quant-bot sends at most 200 journal rows + 30 runs + 5 briefs
+export const TYPES = ['trades', 'overnight', 'trail', 'promote', 'stopped', 'changes', 'guards', 'idea', 'research', 'brief', 'issues'];   // issues: Batch 11 E3
+export const BURST = 3, ITEMS_MAX = 280;   // quant-bot sends at most 200 journal rows + 30 runs + 10 ideas + 5 briefs + 30 issues
 const KEY_RE = /^[\w:.\-]{1,80}$/, ROUTE_RE = /^cortex:[\w:.\-]{0,80}$/;
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
