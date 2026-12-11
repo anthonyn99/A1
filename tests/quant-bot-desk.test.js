@@ -237,6 +237,19 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
     ok('a backtest takes its strategy\'s desk', row('bt:r:sw:1').role === 'swing');
     ok('the old Scout and Trader rows are gone; the rest stay', sql.prepare('SELECT COUNT(*) AS n FROM desk_agents').get().n === 1);
   }
+  console.log('\nIssues on the Desk (Batch 11 E4)');
+  {
+    const e5 = env(), ins = e5.DB.sql.prepare('INSERT INTO issues (k, agent, desk, severity, title, detail, opened, seen, hits, resolved, resolution, sent) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+    const now = Date.now(), DAY = 86400000;
+    ins.run('shadow', 'shadow', null, 'warn', 'Shadow failed', 'bars 503', now - 3600000, now, 3, null, null, 1);
+    ins.run('scout-day', 'scout-day', 'day', 'warn', 'Day Scout run failed', 'x', now - 2 * DAY, now - 2 * DAY, 2, now - DAY, 'ran fine again', 2);
+    ins.run('scan', null, null, 'info', 'Live scan failed', 'y', now - 5000, now, 1, null, null, 0);
+    ins.run('scout-day', 'scout-day', 'day', 'warn', 'Day Scout run failed', 'old', now - 40 * DAY, now - 40 * DAY, 2, now - 39 * DAY, 'ran fine', 2);
+    const dd = await j(await call(W, e5, 'GET', '/desk'));
+    ok('the Desk lists open issues (agentless too) and those resolved in the last 30 days, never older', dd.issues && dd.issues.open.length === 2 && dd.issues.recent.length === 1 && dd.issues.days === 30 && dd.issues.recent[0].resolution === 'ran fine again', JSON.stringify(dd.issues));
+    ok('each agent carries its counts: open now, resolved in 30 days; the rest zero', JSON.stringify(ag2(dd, 'shadow').issues) === '{"open":1,"resolved":0}' && JSON.stringify(ag2(dd, 'scout-day').issues) === '{"open":0,"resolved":1}' && JSON.stringify(ag2(dd, 'critic').issues) === '{"open":0,"resolved":0}');
+    ok('an issue is confirmed at its second failure in a row', dd.issues.open.find((x) => x.job === 'shadow').confirmed === true && dd.issues.open.find((x) => x.job === 'scan').confirmed === false);
+  }
   ok('stageOfKey reads the new stage from a key with dashes in the id', F.stageOfKey('stage-soxx-lead-roc-3-shadow-179') === 'shadow');
 
   console.log(`\n${pass} passed, ${fail} failed`);
