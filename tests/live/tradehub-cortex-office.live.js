@@ -130,11 +130,26 @@ const ok = (name, cond, extra) => {
     console.log('\n4b. The night HQ (CR8): merged rooms, a cap on draw calls, nothing grows while rooms change');
     await js(`document.querySelector('[data-ncx-office-card]').scrollIntoView(); return 1;`); await sleep(1500);
     const cost0 = await js(`return globalThis._tbOps.cortexDesk.info();`);
-    ok('a resting frame of the whole HQ stays under 420 draw calls (seven furnished rooms, the hub, the links)', cost0 && cost0.calls > 50 && cost0.calls <= 420, JSON.stringify(cost0));
+    ok('a resting frame of the whole HQ stays under 300 draw calls (seven furnished rooms, the hub, the links, sixteen robots)', cost0 && cost0.calls > 50 && cost0.calls <= 300, JSON.stringify(cost0));
     for (let i = 0; i < 7; i++) { await js(`globalThis._tbOps.cortexDesk.step(1); return 1;`); await sleep(950); }
     await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await sleep(1600);
     const cost1 = await js(`return globalThis._tbOps.cortexDesk.info();`);
     ok('...a lap of every room changes no geometry or texture count (nothing made per visit)', cost1 && cost1.geometries === cost0.geometries && cost1.textures === cost0.textures, JSON.stringify(cost0) + ' -> ' + JSON.stringify(cost1));
+
+    console.log('\n4c. The robots (CR9): working, idle, asleep from the live status, blended as it changes');
+    const rs = async () => Object.fromEntries((await js(`return globalThis._tbOps.cortexDesk.robots();`)).map((x) => [x.id, x]));
+    let R0 = await rs();
+    ok('sixteen robots: the running Critic works, the waiting and OK Scalp pair sit idle, an agent not on the desk yet sleeps', Object.keys(R0).length === 16 && R0.critic.state === 'working' && R0['scout-scalp'].state === 'idle' && R0['trader-scalp'].state === 'idle' && R0['scout-day'].state === 'asleep', JSON.stringify(Object.values(R0).map((x) => x.id + ':' + x.state)));
+    bot.agentStatus = { 'scout-scalp': 'running', critic: 'off', 'trader-scalp': 'failed' };
+    await js(`globalThis._tbOps.cortexDesk.refresh(); return 1;`);
+    await until(`(globalThis._tbOps.cortexDesk.robots().find(function(r){return r.id==='scout-scalp';})||{}).state === 'working'`, 4000);
+    await sleep(180);
+    const mid = (await rs())['scout-scalp'].blend;
+    ok('...a status change blends in, not a jump (part way through a moment later)', mid.working > 0.05 && mid.working < 0.95, JSON.stringify(mid));
+    await sleep(1400);
+    R0 = await rs();
+    ok('...then settles: the Scout works, the Critic (off) sleeps, a failed Trader stays idle', R0['scout-scalp'].state === 'working' && R0['scout-scalp'].blend.working > 0.95 && R0.critic.state === 'asleep' && R0.critic.blend.asleep > 0.95 && R0['trader-scalp'].state === 'idle', JSON.stringify([R0['scout-scalp'], R0.critic, R0['trader-scalp']]));
+    bot.agentStatus = null; await js(`globalThis._tbOps.cortexDesk.refresh(); return 1;`); await sleep(400);
 
     console.log('\n5. Frames only while on screen; nothing left behind');
     await countFrames(); await sleep(700);
