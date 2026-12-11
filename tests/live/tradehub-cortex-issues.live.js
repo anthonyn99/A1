@@ -53,7 +53,6 @@ const ok = (name, cond, extra) => {
     console.log('\n2. The Desk');
     await sub('Desk');
     await until(`document.querySelectorAll('[data-ncx-office-room]').length === 8`, 20000);
-    console.log('  errs', errs.join(' | ').slice(0,800)); console.log('  debug', await js(`return JSON.stringify({ subs: [...document.querySelectorAll('[data-ncx-sub]')].map(function(x){return x.textContent.trim()+(x.getAttribute('aria-selected')==='true'||x.classList.contains('is-on')?'*':'');}), html: document.querySelector('[data-ncx-desk]').innerHTML.slice(0,600), errs: 0, rooms: document.querySelectorAll('[data-ncx-office-room]').length, office: !!document.querySelector('[data-ncx-office]'), desk: !!document.querySelector('[data-ncx-desk]') });`));
     ok('the Scalp room\'s card carries "1 issue"; rooms with none carry no badge', await until(`(function(){ var s=document.querySelector('[data-ncx-office-room="scalp"] [data-ncx-issues]'); return !!s && /1 issue/.test(s.textContent) && !document.querySelector('[data-ncx-office-room="day"] [data-ncx-issues]'); })()`, 6000),
       await js(`return [...document.querySelectorAll('[data-ncx-office-room]')].map(function(x){ return x.dataset.ncxOfficeRoom+':'+(x.querySelector('[data-ncx-issues]')?1:0); }).join();`));
     ok('the HQ chips say "1 open issue", an outlined button', await js(`var b=document.querySelector('[data-ncx-office-issues]'); return !!b && /1 open issue/.test(b.textContent) && getComputedStyle(b).borderTopStyle==='solid';`));
