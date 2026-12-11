@@ -4450,7 +4450,21 @@ export function normalizeReport(v, schema) {
   return cleanReportText(v, 240);
 }
 
-function reportPrompt(kind, text) {
+// The schema as the model sees it. Gemini refuses a schema whose constraint has "too many states" (the daily
+// one with maxItems and nested required lists does), so the lite form drops both; 'none' sends no schema and puts
+// the shape in the prompt as a JSON template instead. normalizeReport applies every cap afterwards either way.
+function liteSchema(s) {
+  if (s.type === 'OBJECT') return { type: 'OBJECT', properties: Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, liteSchema(v)])) };
+  if (s.type === 'ARRAY') return { type: 'ARRAY', items: liteSchema(s.items) };
+  return s.enum ? { type: 'STRING', enum: s.enum } : { type: s.type };
+}
+function reportShape(s) {
+  if (s.type === 'OBJECT') return Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, reportShape(v)]));
+  if (s.type === 'ARRAY') return [reportShape(s.items)];
+  return s.enum ? s.enum.join('|') : '';
+}
+const REPORT_SCHEMA_MODE = 'lite';   // 'full' | 'lite' | 'none' (benchmarked 2026-12-11, see handleReport)
+function reportPrompt(kind, text, mode = REPORT_SCHEMA_MODE) {
   const K = REPORT_KINDS[kind];
   return [
     'You turn a long trading report into the data for a compact, glanceable dashboard.',
@@ -4459,6 +4473,7 @@ function reportPrompt(kind, text) {
     'If the report has nothing for a field, give an empty string or an empty list.',
     'Fields:',
     ...K.guide.map((g) => '- ' + g),
+    ...(mode === 'none' ? ['', 'Answer with ONE JSON object of exactly this shape (enum fields take one of the listed values):', JSON.stringify(reportShape(K.schema))] : []),
     '',
     'THE REPORT:',
     '"""',
@@ -4491,9 +4506,11 @@ async function handleReport(body, env) {
     await kv.put(lock, '1', { expirationTtl: 120 }).catch(() => {});
   }
   const t0 = Date.now();
+  // A pinned (comparison) run may try another schema form; the cached path always uses REPORT_SCHEMA_MODE.
+  const mode = pin && ['full', 'lite', 'none'].includes(body.schemaMode) ? body.schemaMode : REPORT_SCHEMA_MODE;
   try {
     const r = await runStaggered(pin ? [pin] : REPORT_MODELS, keyFor(env, 'tony'), {
-      env, prompt: reportPrompt(kind, text), schema: K.schema, maxOutputTokens: K.maxOut,
+      env, prompt: reportPrompt(kind, text, mode), schema: mode === 'full' ? K.schema : mode === 'lite' ? liteSchema(K.schema) : undefined, maxOutputTokens: K.maxOut,
       deadlineMs: 85000, timeoutMs: 60000, staggerMs: K.stagger, maxLive: 2,
       validate: (v) => K.ok(normalizeReport(v, K.schema)),
     });

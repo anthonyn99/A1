@@ -98,7 +98,7 @@ await t('the model reads the report without links, URLs or the ANSWER heading', 
   const p = CALLS[0].prompt;
   ok(!/https?:\/\//.test(p), 'a URL reached the model'); ok(p.includes('See Kiplinger and'), 'link text kept');
   ok(!/\bANSWER\b/.test(p), 'ANSWER heading kept');
-  ok(CALLS[0].schema.properties.drivers.maxItems === 4, 'schema carries maxItems');
+  ok(CALLS[0].schema.properties.drivers.items && !CALLS[0].schema.properties.drivers.maxItems, 'Gemini gets the lite schema (no maxItems: "too many states")');
 });
 await t('a second ask (any device) is a KV hit: no second model call', async () => {
   GEMINI = says(DAILY);
