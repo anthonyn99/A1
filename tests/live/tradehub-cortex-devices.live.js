@@ -61,7 +61,12 @@ const MEASURE = (touch, scope) => `
     const ctl = /^(BUTTON|INPUT|SELECT|TEXTAREA|A)$/.test(e.tagName) || /^(button|tab)$/.test(e.getAttribute('role') || '');
     const leaf = ctl || (!e.children.length && (e.textContent || '').trim());
     if (!leaf) return;
-    if ((r.right > W + 1 || r.left < -1) && !scrollsX(e)) over.push(label(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + '/' + W);
+    // A piece inside a box that clips it (the Desk's 3D card, overflow hidden: its robot tags slide past its edges)
+    // shows only where the box is: measure that part.
+    let cl = null; for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o === 'hidden' || o === 'clip') { cl = p.getBoundingClientRect(); break; } }
+    if (cl && (r.right <= cl.left || r.left >= cl.right)) return;
+    const vl = cl ? Math.max(r.left, cl.left) : r.left, vr = cl ? Math.min(r.right, cl.right) : r.right;
+    if ((vr > W + 1 || vl < -1) && !scrollsX(e)) over.push(label(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + '/' + W);
     // a checkbox is hit through its label; A1's resize grip (Shared/resizegrip.js) is 38 px everywhere, a corner handle
     // TradeHub's "?" (tbHelpTip, .tbv2-help) is a 20-24 px circle hit through its ::after, 10 px out on every side
     const pad = e.classList.contains('tbv2-help') ? 20 : 0;
