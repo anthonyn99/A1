@@ -125,15 +125,24 @@ const ok = (name, cond, extra) => {
     for (const id of ['day', 'swing', 'research', 'invest', 'risk', 'scalp', 'library']) {
       const p = await js(`var o=globalThis._tbOps.cortexDesk, k=o.centerOf('${id}'); return o.project(k.x, 0.4, k.z);`);
       await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y }); await sleep(450);
-      lit[id] = await js(`var o=globalThis._tbOps.cortexDesk; return { h: o.hovered(), l: o.lifts() };`);
+      lit[id] = await js(`var o=globalThis._tbOps.cortexDesk; return { h: o.hovered(), l: o.lifts(), g: o.glows()['${id}'] };`);
     }
     ok('pointing at each of the seven rooms lights that room\'s trim and rails, not only the Risk room', Object.entries(lit).every(([id, x]) => x.h === id && x.l[id] > 1.8 && Object.entries(x.l).every(([k, v]) => k === id || v < 1.2)), JSON.stringify(lit));
+    ok('...and every hovered room\'s trim is bright enough to glow (over the bloom\'s 1.05; Swing\'s blue stayed under it)', Object.values(lit).every((x) => x.g > 1.05), JSON.stringify(Object.fromEntries(Object.entries(lit).map(([k, x]) => [k, x.g]))));
     const card = await centre('[data-ncx-office-room="invest"]');
     await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: card[0], y: card[1] }); await sleep(450);
     ok('...and pointing at a room\'s hovering card lights its room too', await js(`var o=globalThis._tbOps.cortexDesk; return o.hovered()==='invest' && o.lifts().invest > 1.8;`));
     await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await sleep(300);
-    ok('a resize draws the office again before the page paints (no blank frame while the sidebar opens or closes)', await js(`return new Promise(function(res){ var card=document.querySelector('[data-ncx-office-card]'), o=globalThis._tbOps.cortexDesk, f0; var ro=new ResizeObserver(function(){ ro.disconnect(); var n=o.frames()-f0; card.style.width=''; res(n >= 1); }); f0=o.frames(); card.style.width=(card.getBoundingClientRect().width-37)+'px'; ro.observe(card); });`));
-    await sleep(400);
+    // the sidebar animates the card's width: the frame holds (no resize, no redraw per step, never blank), the cards ride
+    // it, and the HQ redraws once at the new size when the width settles
+    const burst = await js(`return new Promise(function(res){ var card=document.querySelector('[data-ncx-office-card]'), o=globalThis._tbOps.cortexDesk, cv=card.querySelector('canvas'), w0=card.getBoundingClientRect().width, cw0=cv.width, f0=o.frames(), i=0;
+      (function step(){ i++; card.style.width=(w0-i*12)+'px'; if (i<14) return requestAnimationFrame(step);
+        var during=o.frames()-f0, held=cv.width===cw0;
+        setTimeout(function(){ var after=o.frames()-f0-during, cw1=cv.width; card.style.width=''; res({ during: during, held: held, after: after, resized: cw1!==cw0 }); }, 450); })(); });`);
+    ok('while the sidebar slides, the HQ holds its frame (no redraw per step, the canvas never cleared)', burst.during <= 1 && burst.held, JSON.stringify(burst));
+    ok('...and redraws at the new size once the width settles', burst.after >= 1 && burst.resized, JSON.stringify(burst));
+    await sleep(500);
+    ok('a refresh with nothing new keeps every room card in place (they never fly in again)', await js(`var n=document.querySelector('[data-ncx-office-room="swing"]'); n.dataset.keep='1'; return Promise.resolve(globalThis._tbOps.cortexDesk.refresh()).then(function(){ return new Promise(function(r){ setTimeout(r, 600); }); }).then(function(){ var m=document.querySelector('[data-ncx-office-room="swing"]'); return m===n && !m.classList.contains('is-off'); });`));
 
     console.log('\n3. One card per agent, grouped; every process');
     ok('the desks are four Scout → Trader pairs, each Scout first, a line between', await js(`var p=[...document.querySelectorAll('[data-ncx-desk-row]')]; return p.length===4 && p.every(function(x){ var a=x.querySelectorAll('.nco-pair-b > [data-ncx-agent]'); return a.length===2 && /^scout-/.test(a[0].dataset.ncxAgent) && /^trader-/.test(a[1].dataset.ncxAgent) && !!x.querySelector('.nco-link'); });`));
