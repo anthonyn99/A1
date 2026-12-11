@@ -273,6 +273,15 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
     ok('the graveyard is trimmed to its cap, the oldest first', n === 5 && db.sql.prepare("SELECT count(*) n FROM brain WHERE kind = 'graveyard'").get().n === D.BRAIN_CAP.graveyard && db.sql.prepare("SELECT min(at) m FROM brain WHERE kind = 'graveyard'").get().m === 5, String(n));
     ok('a lesson is never dropped, and a second trim does nothing', db.sql.prepare("SELECT count(*) n FROM brain WHERE kind = 'lesson'").get().n === 10 && (await D.pruneBrain(db)) === 0);
   }
+  console.log('\nA step, not a process (Batch 11 E8)');
+  {
+    const parts = D.AGENTS.filter((a) => a.part).map((a) => a.id);
+    ok('Quant, Critic and Regime say where their work really runs; every other agent is a process of its own', parts.join() === 'quant,critic,regime' && D.AGENTS.filter((a) => a.part).every((a) => /^Not a process of its own: /.test(a.part)), parts.join());
+    const e8 = env();
+    D.dropDeskCache();
+    const dd = await j(await call(W, e8, 'GET', '/desk'));
+    ok('/desk carries it to the page', /skeptic checks/.test(ag2(dd, 'critic').part || '') && ag2(dd, 'shadow').part === undefined);
+  }
   ok('stageOfKey reads the new stage from a key with dashes in the id', F.stageOfKey('stage-soxx-lead-roc-3-shadow-179') === 'shadow');
 
   console.log(`\n${pass} passed, ${fail} failed`);
