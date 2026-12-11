@@ -59,13 +59,24 @@ export function laneCandidate(lane, s) {
   };
 }
 
+/** How far back this minute's ledger read looks (2026-12-11, D1 rows read on account 2). A day signal
+ *  is taken only within DAY_FRESH_MS of its bar's close, so the read normally covers the last 30 minutes. Swing and invest
+ *  signals are taken only in the session's first two hours: there the 5-day read runs every 5th minute, not every minute
+ *  (a swing entry is a resting limit that works for 3 hours, so 5 minutes changes nothing). Each 5-day read scans every
+ *  signal of those days in quant-api's D1, so reading it each minute of the session cost about 3,000 rows a minute. */
+export function signalsSince(now, session) {
+  const into = session.minutes - session.openMin;
+  if (Number.isFinite(into) && into <= SWING_FIRST_MIN + 5 && into % 5 === 0) return now - 5 * 86_400_000;
+  return now - (DAY_FRESH_MS + BAR_MS + 5 * 60_000);
+}
+
 /** Fresh GO / WATCH signals from quant-api → the lanes' candidates (and skips worth a journal line). Never throws: a failed
  *  read is { error } and the rule strategies trade on. */
 export async function scannerOutcomes(env, lanes, now, session, { broker, fetchFn = fetch } = {}) {
   if (!lanes.length || !session.open || !env.CORTEX_SECRET) return { outcomes: [] };
   let signals;
   try {
-    const since = now - 5 * 86_400_000;
+    const since = signalsSince(now, session);
     const r = await fetchFn((env.QUANT_API_URL || QUANT_API) + '/cortex/signals?since=' + since, { headers: { 'x-cortex-secret': env.CORTEX_SECRET } });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) return { outcomes: [], error: 'quant-api /cortex/signals ' + r.status };

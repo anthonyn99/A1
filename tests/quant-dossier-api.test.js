@@ -34,7 +34,7 @@ function fakeDb({ noTables = false } = {}) {
     async all() {
       seven(sql);
       if (/FROM usage WHERE day = \?/.test(sql)) return { results: [...usage].map(([service, n]) => ({ service, n })) };
-      if (/FROM provider_health/.test(sql) || /FROM meta WHERE k LIKE/.test(sql)) return { results: [] };
+      if (/FROM provider_health/.test(sql) || /FROM meta WHERE k (LIKE|>= 'lat:')/.test(sql)) return { results: [] };
       if (/^SELECT part, at, src, body, error, err_at FROM dossier_parts WHERE symbol = \?/.test(sql)) return { results: [...parts.values()].filter((r) => r.symbol === args[0]).map((r) => ({ ...r })) };
       if (/FROM dossier_parts WHERE part = 'metric' AND symbol IN/.test(sql)) { const s = JSON.parse(args[0]); return { results: [...parts.values()].filter((r) => r.part === 'metric' && s.includes(r.symbol)) }; }
       if (/FROM short_volume WHERE symbol = \?/.test(sql)) return { results: [...short.values()].filter((r) => r.symbol === args[0]).sort((a, b) => b.day.localeCompare(a.day)).slice(0, args[1] || 40) };

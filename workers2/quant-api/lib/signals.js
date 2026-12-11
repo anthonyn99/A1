@@ -92,7 +92,10 @@ export async function postSignals(env, req, after) {
   const have = new Set(((await env.DB.prepare('SELECT id FROM signals WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(rows.map((x) => x.id))).all()).results || []).map((x) => x.id));
   const fresh = rows.filter((x) => !have.has(x.id));
   if (!fresh.length) return json({ ok: true, sent: rows.length, added: 0 });
-  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM signals WHERE created >= ?').bind(now - DAY).first();
+  // `at >= ?` first, so the count walks the `at` index over the last few days only; `created` has no index, and alone it
+  // read the whole table on every post (2026-12-11, D1 rows read). A signal is posted within hours of its bar, so the
+  // three-day `at` window holds every row stored in the last 24 hours.
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM signals WHERE at >= ? AND created >= ?').bind(now - 3 * DAY, now - DAY).first();
   if (n && n.n + fresh.length > SIGNALS_PER_DAY) throw fail(429, 'at most ' + SIGNALS_PER_DAY + ' signals a day');
   const stmts = fresh.map((x) => env.DB.prepare('INSERT INTO signals (id, symbol, setup, horizon, dir, at, expires, verdict, score, regime, by, created, body) '
     + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING')

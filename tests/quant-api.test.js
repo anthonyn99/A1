@@ -46,7 +46,7 @@ function fakeDb() {
       if (/FROM snapshots WHERE day <= \?/.test(sql)) return newest([...snapshots.values()].filter((x) => x.day <= args[0]));
       if (/FROM snapshots ORDER BY due DESC/.test(sql)) return newest([...snapshots.values()]);
       if (/FROM drawings WHERE symbol = \?/.test(sql)) return drawings.get(args[0]) || null;
-      if (/COUNT\(\*\) AS n FROM signals WHERE created >= \?/.test(sql)) return { n: [...signals.values()].filter((x) => x.created >= args[0]).length };
+      if (/COUNT\(\*\) AS n FROM signals WHERE at >= \? AND created >= \?/.test(sql)) return { n: [...signals.values()].filter((x) => x.at >= args[0] && x.created >= args[1]).length };
       if (/COUNT\(\*\) AS n FROM alerts WHERE id != \?/.test(sql)) return { n: [...alerts.keys()].filter((k) => k !== args[0]).length };
       throw new Error('fakeDb.first: ' + sql);
     },
@@ -57,7 +57,7 @@ function fakeDb() {
       if (/FROM usage WHERE day = \?/.test(sql)) return { results: [...usage].filter(([k]) => k.startsWith(args[0] + '|')).map(([k, n]) => ({ service: k.split('|')[1], n })).sort((a, b) => a.service.localeCompare(b.service)) };
       if (/FROM provider_health/.test(sql)) return { results: [...health.values()].map((h) => ({ ...h })) };
       if (/FROM meta WHERE k IN \('watchlist', 'cortex-list'\)/.test(sql)) return { results: ['watchlist', 'cortex-list'].filter((k) => kv.has(k)).map((k) => ({ k, v: kv.get(k), at: 1 })) };
-      if (/FROM meta WHERE k LIKE/.test(sql)) return { results: [...kv].filter(([k]) => k.startsWith('lat:')).map(([k, v]) => ({ k, v })) };
+      if (/FROM meta WHERE k (LIKE|>= 'lat:')/.test(sql)) return { results: [...kv].filter(([k]) => k.startsWith('lat:')).map(([k, v]) => ({ k, v })) };
       if (/FROM corrections/.test(sql)) return { results: corrections.slice().reverse().slice(0, args[0]) };
       if (/FROM alerts WHERE symbol = \?/.test(sql)) return { results: [...alerts.values()].filter((a) => a.symbol === args[0]).sort((a, b) => b.created - a.created) };
       if (/^SELECT id FROM signals WHERE id IN \(SELECT value FROM json_each\(\?\)\)/.test(sql)) { const ids = JSON.parse(args[0]); return { results: ids.filter((i) => signals.has(i)).map((id) => ({ id })) }; }
@@ -365,8 +365,19 @@ globalThis.fetch = async (url, init = {}) => {
   ok('Public.com\'s access token and account are fetched once and kept', W.count('access-tokens') === 1 && W.count('/trading/account') === 1 && W.count('/marketdata/acct1/quotes') === 2);
   r = await call(env, '/usage', { key: GOOD });
   const pubH = r.body.health.find((x) => x.provider === 'public');
-  ok('each provider\'s answer times are kept (last 15) and /usage gives their median', JSON.parse(env.DB.kv.get('lat:public')).length === 4 && Number.isFinite(pubH.median_ms));
+  // 2026-12-11: a good provider whose stored row is good and under HEALTH_EVERY_MS old is not written again (D1 writes), so
+  // a later request's answer times may not be stored; the first request's are.
+  ok('each provider\'s answer times are kept (last 15) and /usage gives their median', JSON.parse(env.DB.kv.get('lat:public')).length >= 1 && Number.isFinite(pubH.median_ms));
   ok('every call was counted in the ledger', env.DB.usage.get(Wk.day() + '|public') === 4 && env.DB.usage.get(Wk.day() + '|alpaca') === 2);
+  {
+    const healthWrites = () => env.DB.health.get('public').at;
+    const before = healthWrites();
+    await call(env, '/quotes?symbols=MSFT', { key: GOOD });
+    ok('a good answer within a minute of a good stored row writes no health row', healthWrites() === before);
+    env.DB.health.get('public').at -= Wk.HEALTH_EVERY_MS;
+    await call(env, '/quotes?symbols=MSFT', { key: GOOD });
+    ok('...and after the minute it writes one', healthWrites() > before - Wk.HEALTH_EVERY_MS);
+  }
 
   W.reset(); W.down.add('alpaca'); W.status.public = 401;
   r = await call(env, '/quotes?symbols=NVDA', { key: GOOD });
