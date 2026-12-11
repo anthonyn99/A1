@@ -86,6 +86,11 @@ export function scanSymbol({ symbol, m5 = [], daily = [], since = null, swingSin
   return out.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
 }
 
+/** Can quant-api's ledger take it? A day signal found in the last minutes of the session (its bar after the day cutoff,
+ *  core/score.js expiryOf) is expired when it is made, and quant-api /signals refuses the WHOLE batch for one of them
+ *  (2026-12-11: the live scan at 3:50 PM ET posted nothing, a Helios issue). The scan still shows it; it is not sent. */
+export const postable = (s) => !!s && Number.isFinite(s.at) && Number.isFinite(s.expires) && s.expires > s.at;
+
 /** Many symbols at once: `items` = { SYM: { m5, daily, rs, earnings } }, the
  *  rest shared → Signal[]. */
 export function scanMany({ items = {}, ...shared }) {
