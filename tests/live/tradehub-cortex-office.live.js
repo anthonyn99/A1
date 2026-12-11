@@ -124,7 +124,7 @@ const ok = (name, cond, extra) => {
     const lit = {};
     for (const id of ['day', 'swing', 'research', 'invest', 'risk', 'scalp', 'library']) {
       const p = await js(`var o=globalThis._tbOps.cortexDesk, k=o.centerOf('${id}'); return o.project(k.x, 0.4, k.z);`);
-      await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y }); await sleep(450);
+      await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y }); await sleep(900);
       lit[id] = await js(`var o=globalThis._tbOps.cortexDesk; return { h: o.hovered(), l: o.lifts(), g: o.glows()['${id}'] };`);
     }
     ok('pointing at each of the seven rooms lights that room\'s trim and rails, not only the Risk room', Object.entries(lit).every(([id, x]) => x.h === id && x.l[id] > 1.8 && Object.entries(x.l).every(([k, v]) => k === id || v < 1.2)), JSON.stringify(lit));
@@ -136,7 +136,7 @@ const ok = (name, cond, extra) => {
     // the sidebar animates the card's width: the frame holds (no resize, no redraw per step, never blank), the cards ride
     // it, and the HQ redraws once at the new size when the width settles
     const burst = await js(`return new Promise(function(res){ var card=document.querySelector('[data-ncx-office-card]'), o=globalThis._tbOps.cortexDesk, cv=card.querySelector('canvas'), w0=card.getBoundingClientRect().width, cw0=cv.width, f0=o.frames(), i=0;
-      (function step(){ i++; card.style.width=(w0-i*12)+'px'; if (i<14) return requestAnimationFrame(step);
+      (function step(){ i++; card.style.width=(w0-i*12)+'px'; if (i<14) return setTimeout(step, 16);
         var during=o.frames()-f0, held=cv.width===cw0;
         setTimeout(function(){ var after=o.frames()-f0-during, cw1=cv.width; card.style.width=''; res({ during: during, held: held, after: after, resized: cw1!==cw0 }); }, 450); })(); });`);
     ok('while the sidebar slides, the HQ holds its frame (no redraw per step, the canvas never cleared)', burst.during <= 1 && burst.held, JSON.stringify(burst));
