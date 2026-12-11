@@ -569,6 +569,8 @@ test('shadow is the playground: a spec that failed the Gate shadows, earns paper
   const pub = await request('/strategies', { method: 'POST', body: { id: 'near-miss', version: 1, spec: failed, gate: { pass: false, reasons: ['profit factor 1.10, under 1.2'] } } });
   assert.equal(pub.stage, 'shadow');
   earn(conn, 'near-miss', { pf: 1.8 });
+  assert.deepEqual(await admit(env, ny(MON, '09:04')), []);   // E1a: a Gate failure takes the flagged road (day: 2 x 30 trades)
+  earn(conn, 'near-miss', { pf: 1.8, trades: 65, wins: 36 });
   const moved = await admit(env, ny(MON, '09:05'));
   assert.deepEqual(moved, [['near-miss', 1, 'paper']]);
   // a record that keeps losing is stopped at the review and lands in Inactive
