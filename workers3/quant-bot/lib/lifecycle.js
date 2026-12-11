@@ -286,7 +286,8 @@ export async function admit(env, at) {
       moved.push([weak.id, weak.version, 'retired']);
     }
     for (const o of older) {
-      if (await move(db, o, 'retired', `Replaced by version ${r.version}; its open positions keep their own stop and exits`, at)) moved.push([o.id, o.version, 'retired']);
+      // Batch 11 E6: its stage is kept (prior_stage) so it can come back if the new version does not hold up (revertParent).
+      if (await move(db, o, 'retired', `Replaced by version ${r.version}; its open positions keep their own stop and exits`, at, { prior_stage: o.stage })) moved.push([o.id, o.version, 'retired']);
     }
     if (await move(db, r, 'paper', `To a paper trial on ${day}, held to your risk limits as if live: its shadow record earned it (${v.nums}; luck check p ${pText(lk.p)} among ${racing.length} racing)` + (v.overrode ? (criticOf(r).gate === false ? `, strong enough to outweigh its Neo Gate failure (${criticOf(r).cause})` : `, strong enough to override the Critic's flag (${criticOf(r).cause || 'see the Critic notes'})`) : ''), at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
       holding.add(r.id); symbolsBy.set(r.id, r.spec.universe?.symbols || []); moved.push([r.id, r.version, 'paper']);
@@ -345,6 +346,73 @@ export const closeOf = (day) => (nyseHalfDays(Number(day.slice(0, 4))).has(day) 
 /** The 90% upper bound of the average R (one-sided, z 1.645), or null under 2 trades with an R. */
 export const meanRUpper = (st) => (st.rTrades > 1 && st.sdR != null ? st.meanR + 1.645 * st.sdR / Math.sqrt(st.rTrades) : null);
 
+/** Batch 11 E6. Student's t lower tail P(T <= t) with `df` degrees of freedom, through the regularized incomplete beta
+ *  (continued fraction, Numerical Recipes 6.4). Accurate to about 1e-10 for the df a trade record has. */
+export function tLower(t, df) {
+  if (!Number.isFinite(t) || !(df > 0)) return NaN;
+  const x = df / (df + t * t), tail = 0.5 * incBeta(x, df / 2, 0.5);
+  return t < 0 ? tail : 1 - tail;
+}
+function lnGamma(z) {
+  const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+  let y = z, tmp = z + 5.5, ser = 1.000000000190015;
+  tmp -= (z + 0.5) * Math.log(tmp);
+  for (const k of c) ser += k / ++y;
+  return -tmp + Math.log(2.5066282746310005 * ser / z);
+}
+function incBeta(x, a, b) {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const front = Math.exp(lnGamma(a + b) - lnGamma(a) - lnGamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  if (x > (a + 1) / (a + b + 2)) return 1 - incBeta(1 - x, b, a);
+  let f = 1, c = 1, d = 1 - (a + b) * x / (a + 1);
+  d = Math.abs(d) < 1e-30 ? 1e30 : 1 / d; f = d;
+  for (let m = 1; m <= 200; m++) {
+    const m2 = 2 * m;
+    let num = m * (b - m) * x / ((a + m2 - 1) * (a + m2));
+    d = 1 + num * d; d = Math.abs(d) < 1e-30 ? 1e30 : 1 / d; c = 1 + num / c; c = Math.abs(c) < 1e-30 ? 1e-30 : c; f *= d * c;
+    num = -(a + m) * (a + b + m) * x / ((a + m2) * (a + m2 + 1));
+    d = 1 + num * d; d = Math.abs(d) < 1e-30 ? 1e30 : 1 / d; c = 1 + num / c; c = Math.abs(c) < 1e-30 ? 1e-30 : c;
+    const del = d * c; f *= del;
+    if (Math.abs(del - 1) < 1e-12) break;
+  }
+  return front * f / a;
+}
+/** Batch 11 E6. Did a kept strategy get worse? Welch's t-test of its last `n` trades' R against every earlier one (at least
+ *  `minBefore` of them), one-sided: → { before, recent, t, df, p } (p = how likely a drop this big is if nothing changed),
+ *  or null when there are too few trades or no spread. The "stopped working" floor (recentMinR) catches a collapse; this
+ *  catches a real decline that has not yet gone below it. */
+export function gotWorse(rs, n, minBefore = 20) {
+  if (!Array.isArray(rs) || n < 5 || rs.length < n + minBefore) return null;
+  const a = rs.slice(0, -n), b = rs.slice(-n);
+  const mean = (x) => x.reduce((s, v) => s + v, 0) / x.length, vr = (x, mu) => x.reduce((s, y) => s + (y - mu) ** 2, 0) / (x.length - 1);
+  const ma = mean(a), mb = mean(b), qa = vr(a, ma) / a.length, qb = vr(b, mb) / b.length, se = Math.sqrt(qa + qb);
+  if (!(se > 0)) return null;
+  const t = (mb - ma) / se, df = (qa + qb) ** 2 / (qa * qa / (a.length - 1) + qb * qb / (b.length - 1));
+  return { before: ma, recent: mb, t, df, p: tLower(t, df) };
+}
+/** How sure "it got worse" must be (one-sided p) before a kept strategy is stopped on it. */
+export const WORSE_P = 0.05;
+/** How long a replaced version may wait to come back in place of its successor (revertParent). */
+const REVERT_DAYS = 90;
+
+/** Batch 11 E6. A new version (a tune or a fix) that was stopped: the version it replaced comes back, with its own record
+ *  carrying on (its trades, sessions and conviction are not reset), so the change is undone rather than lost. Only a
+ *  version retired by "Replaced by version N" in the last 90 days, only while nothing else of that strategy runs, only
+ *  if it still passes the bot's checks. → { id, version, stage } or null. */
+export async function revertParent(db, child, at) {
+  const p = await db.prepare("SELECT s.id, s.version, s.stage, s.spec, l.prior_stage, l.paper_days, l.last_day, l.conviction, l.trial_from, l.updated AS retired_at FROM strategies s " +
+    "JOIN strategy_life l ON l.id = s.id AND l.version = s.version WHERE s.id = ? AND s.version < ? AND s.stage = 'retired' AND l.why LIKE ? ORDER BY s.version DESC LIMIT 1")
+    .bind(child.id, child.version, `Replaced by version ${child.version};%`).first();
+  if (!p || !(Number(p.retired_at) >= at - REVERT_DAYS * 864e5)) return null;
+  if (await db.prepare("SELECT 1 AS x FROM strategies WHERE id = ? AND stage IN ('paper','active','paused') LIMIT 1").bind(child.id).first()) return null;
+  let spec; try { spec = JSON.parse(p.spec); } catch { return null; }
+  if (isLane(spec) || !checkStrategy(spec, { bot: true }).ok) return null;
+  const to = p.prior_stage === 'active' ? 'active' : p.prior_stage === 'paused' ? 'paused' : 'paper';
+  const ok = await move(db, { ...p, spec }, to, `Back in place of version ${child.version}, which did not hold up; its own ${to === 'active' ? 'kept' : 'trial'} record carries on`, at, { prior_stage: to === 'paused' ? 'paper' : null });
+  return ok ? { id: p.id, version: p.version, stage: to } : null;
+}
+
 /** The stop rules on a paper record → the reason, or null. Each needs evidence, not a bad week (2026-12-05 evening):
  *  the win rate's 90% upper bound under its own backtest's win rate less 10 points (and under kill.wilsonUpper), the
  *  average R's 90% upper bound under zero, the sleeve's drawdown, live-vs-backtest drift, and (a kept strategy) its
@@ -369,6 +437,9 @@ export function killReason(st, row, life, limits) {
   if (row.stage === 'active' && (st.rs || []).length >= Math.max(k.recentN, 30)) {
     const last = st.rs.slice(-k.recentN), m = last.reduce((a, b) => a + b, 0) / last.length;
     if (m < k.recentMinR) return `Stopped: it stopped working: its last ${last.length} trades averaged ${m.toFixed(2)} R (under ${k.recentMinR} R)`;
+    // Batch 11 E6: a decline the floor has not caught yet, when it is unlikely to be chance and the recent trades no longer pay.
+    const w = gotWorse(st.rs, k.recentN);
+    if (w && w.p < WORSE_P && w.recent <= 0) return `Stopped: it got worse: its last ${k.recentN} trades averaged ${w.recent.toFixed(2)} R against ${w.before.toFixed(2)} R before (a drop that big by chance: p ${pText(w.p)})`;
   }
   return null;
 }
@@ -421,8 +492,8 @@ export async function review(env, at, { force = false } = {}) {
     const killed = row.stage === 'paused' ? null : killReason(st, row, life, limits);
     let verdict = killed ? { stage: 'killed', why: killed } : null;
     if (!verdict && row.stage === 'paper') verdict = trialVerdict(st, paperDays, life);
-    if (verdict) await move(db, cur, verdict.stage, verdict.why, at);
-    out.push({ id: row.id, version: row.version, stage: verdict ? verdict.stage : row.stage, ...(({ rs, sdR, ...x }) => x)(st), pf: st.pf === Infinity ? null : st.pf, paperDays, conviction: conv.conviction, why: verdict?.why || null });
+    const back = verdict && (await move(db, cur, verdict.stage, verdict.why, at)) && INACTIVE.includes(verdict.stage) ? await revertParent(db, row, at) : null;
+    out.push({ id: row.id, version: row.version, stage: verdict ? verdict.stage : row.stage, ...(back ? { reverted: back } : {}), ...(({ rs, sdR, ...x }) => x)(st), pf: st.pf === Infinity ? null : st.pf, paperDays, conviction: conv.conviction, why: verdict?.why || null });
   }
   // Shadow records (2026-12-05 night): stopped only on evidence (shadowVerdict); the promotions happen in admit.
   const totals = await shadowTotals(db), shadows = [];
@@ -494,8 +565,8 @@ export async function postReplay(env, body, at = Date.now()) {
       const cur = { ...row, signals: (Number(row.signals) || 0) + r.signals, matched: (Number(row.matched) || 0) + r.matched };
       const k = life.kill, sig = cur.signals;
       if (sig >= k.driftMinSignals && (sig - cur.matched) / sig * 100 > k.driftBand) {
-        await move(db, cur, 'killed', `Stopped: live decisions disagreed with the backtest on ${sig - cur.matched} of ${sig} signals (over ${k.driftBand}%)`, at);
-        out.push({ id: r.id, version: r.version, stage: 'killed' });
+        const back = (await move(db, cur, 'killed', `Stopped: live decisions disagreed with the backtest on ${sig - cur.matched} of ${sig} signals (over ${k.driftBand}%)`, at)) ? await revertParent(db, row, at) : null;
+        out.push({ id: r.id, version: r.version, stage: 'killed', ...(back ? { reverted: back } : {}) });
       } else out.push({ id: r.id, version: r.version, stage: row.stage });
       continue;
     }
