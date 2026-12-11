@@ -62,11 +62,11 @@ const W = (sym) => `document.querySelector('.cpw-scrim[data-cpw="${sym}"]')`;
 
   console.log('\n3. Iris');
   await tab('portfolio');
-  const r1 = JSON.parse(await js(`var R=(await import('/A1/TradeHub/iris/registry.js')).Registry; var a=R.action('charts.show'); var r=await a.run({symbol:'AMD'}, {}); window.__undo=r.undo; return JSON.stringify({shown:r.shown});`));
+  const r1 = JSON.parse(await js(`var R=(await import('/A1/TradeHub/iris/reg/index.js')).Registry; var a=R.action('charts.show'); var r=await a.def.run({symbol:'AMD'}, {}); window.__undo=r.undo; return JSON.stringify({shown:r.shown});`));
   ok('charts.show opens AMD\'s window on Portfolio', await until(drawn('AMD'), 10000) && (await page()) === 'portfolio', JSON.stringify(r1));
   await js(`window.__undo(); 1`);
   ok('...its undo closes it', await until(`!document.querySelector('.cpw-scrim')`, 3000));
-  await js(`var R=(await import('/A1/TradeHub/iris/registry.js')).Registry; await R.action('charts.open').run({symbol:'TSLA'}, {}); 1`);
+  await js(`var R=(await import('/A1/TradeHub/iris/reg/index.js')).Registry; await R.action('charts.open').def.run({symbol:'TSLA'}, {}); 1`);
   ok('charts.open off the Charts tab opens the window there too (no jump)', await until(drawn('TSLA'), 10000) && (await page()) === 'portfolio', await page());
   await esc();
 
