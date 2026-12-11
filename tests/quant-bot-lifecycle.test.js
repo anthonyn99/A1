@@ -616,15 +616,38 @@ test('reactivate: only an inactive strategy, a fresh trial from that moment; Ton
 
 test('Scanner lanes: seeded on paper, outside the slot pool; GO and WATCH signals become entries at T1, stale or graded ones do not', async (t) => {
   const { DB } = await fixture(t);
-  const { scannerLanes, laneSkip, laneCandidate, signalsSince, DAY_FRESH_MS, BAR_MS } = await import('../workers3/quant-bot/lib/scanner.js');
-  // 2026-12-11 (D1 rows read): the ledger read covers 30 minutes, and 5 days only every 5th minute of the first two hours.
-  const T = ny(MON, '12:00'), DAY5 = T - 5 * 86_400_000, open = 9 * 60 + 30;
-  assert.equal(signalsSince(T, { minutes: open + 10, openMin: open }), DAY5, 'swing window, 5th minute: the 5-day read');
-  assert.ok(signalsSince(T, { minutes: open + 11, openMin: open }) >= T - 30 * 60_000, 'swing window, other minutes: 30 minutes');
-  assert.ok(signalsSince(T, { minutes: open + 200, openMin: open }) >= T - 30 * 60_000, 'after the first two hours: 30 minutes');
-  assert.ok(T - signalsSince(T, { minutes: open + 200, openMin: open }) > DAY_FRESH_MS + BAR_MS, 'still covers every fresh day signal');
+  const { scannerLanes, laneSkip, laneCandidate, readPlan, scannerOutcomes, DAY_FRESH_MS, BAR_MS } = await import('../workers3/quant-bot/lib/scanner.js');
   const lanes = await scannerLanes(DB);
   assert.deepEqual(lanes.map((l) => l.id).sort(), ['scanner-go-day', 'scanner-go-swing', 'scanner-invest', 'scanner-watch-day', 'scanner-watch-swing']);
+  // 2026-12-11 (D1 rows read): day lanes read 30 minutes each minute; swing and invest 5 days every 5th minute of the first
+  // two hours, then never; only the lanes' horizons are asked for.
+  {
+    const T = ny(MON, '12:00'), DAY5 = T - 5 * 86_400_000, o = 9 * 60 + 30, at = (m) => ({ minutes: o + m, openMin: o });
+    assert.deepEqual(readPlan(T, at(10), lanes), { since: DAY5, horizons: ['day', 'invest', 'swing'] }, 'swing window, 5th minute: the 5-day read');
+    const p11 = readPlan(T, at(11), lanes);
+    assert.deepEqual(p11.horizons, ['day']);
+    assert.ok(p11.since >= T - 30 * 60_000 && T - p11.since > DAY_FRESH_MS + BAR_MS, 'other minutes: 30 minutes, still every fresh day signal');
+    assert.deepEqual(readPlan(T, at(200), lanes).horizons, ['day'], 'after the first two hours: day only');
+    const longOnly = lanes.filter((l) => l.spec.scanner.horizon !== 'day');
+    assert.equal(readPlan(T, at(11), longOnly), null, 'no day lane, off the 5th minute: no read at all');
+    assert.equal(readPlan(T, at(200), longOnly), null);
+    // The Invest lane gets its tranche even though SPY is not on Neo Cortex's list (and quant-api is asked for 'invest').
+    const inv = lanes.find((l) => l.id === 'scanner-invest');
+    const sess = { date: MON, minutes: o + 10, openMin: o, open: true };
+    const tAt = ny(MON, '10:00') - 3 * 86_400_000;
+    const tranche = { id: 'inv1', symbol: 'SPY', verdict: 'GO', horizon: 'invest', dir: 'long', setup: 'accumulate', score: 100, entry: 500, stop: 480, targets: [540, 560], at: tAt, expires: tAt + 183 * 86_400_000, status: 'open' };
+    await DB.prepare("INSERT OR REPLACE INTO bot_meta (k, v, at) VALUES ('watchlist', ?, ?)").bind(JSON.stringify(['AMD', 'NVDA']), T).run();
+    let asked = '';
+    const fetchFn = async (u) => { asked = u; return { ok: true, json: async () => ({ ok: true, signals: [tranche] }) }; };
+    const out = await scannerOutcomes({ CORTEX_SECRET: 'x', DB }, [inv], ny(MON, '09:40'), sess, { fetchFn });
+    assert.match(asked, /horizons=invest$/);
+    assert.deepEqual(out.outcomes.map((x) => [x.symbol, x.strategy]), [['SPY', 'scanner-invest']]);
+    const swingSig = { ...tranche, id: 'sw9', horizon: 'swing', setup: 'pullback' };
+    const goSw = lanes.find((l) => l.id === 'scanner-go-swing');
+    const out2 = await scannerOutcomes({ CORTEX_SECRET: 'x', DB }, [goSw], ny(MON, '09:40'), sess, { fetchFn: async () => ({ ok: true, json: async () => ({ ok: true, signals: [swingSig] }) }) });
+    assert.equal(out2.outcomes.length, 0, 'a swing signal off the list is still dropped');
+    await DB.prepare("DELETE FROM bot_meta WHERE k = 'watchlist'").run();
+  }
   assert.ok(lanes.every((l) => l.stage === 'paper' && l.spec.source === 'scanner'));
   const goDay = lanes.find((l) => l.id === 'scanner-go-day'), goSwing = lanes.find((l) => l.id === 'scanner-go-swing');
   const at = ny(MON, '10:00'), session = { date: MON, minutes: 10 * 60 + 10, openMin: 9 * 60 + 30 };

@@ -30,7 +30,7 @@
 //   GET  /drawings?symbol=X        { symbol, drawings, at }   Tony's drawings on that chart
 //   PUT  /drawings                 { symbol, drawings }       replace them (at most 200, 64 KB)
 //   POST /alerts/cortex            N8: Neo Cortex alerts from quant-bot (x-cortex-secret, no Orca key)   lib/cortex-alerts.js
-//   GET  /cortex/signals?since     open GO / WATCH day and swing signals for Neo Cortex's Scanner lanes (x-cortex-secret)   lib/signals.js
+//   GET  /cortex/signals?since&horizons  open GO / WATCH day, swing and invest signals for Neo Cortex's Scanner lanes (x-cortex-secret)   lib/signals.js
 //   /alerts, /alerts/…             alert rules of every kind, the fires (the bell), config, catalysts,
 //                                  a test push, the check on demand (lib/alerts.js; Phase 14)
 //   GET  /signals?since&status&symbol&limit   { signals }   the scanner's ledger, newest first (lib/signals.js)

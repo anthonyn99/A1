@@ -59,15 +59,19 @@ export function laneCandidate(lane, s) {
   };
 }
 
-/** How far back this minute's ledger read looks (2026-12-11, D1 rows read on account 2). A day signal
- *  is taken only within DAY_FRESH_MS of its bar's close, so the read normally covers the last 30 minutes. Swing and invest
- *  signals are taken only in the session's first two hours: there the 5-day read runs every 5th minute, not every minute
- *  (a swing entry is a resting limit that works for 3 hours, so 5 minutes changes nothing). Each 5-day read scans every
- *  signal of those days in quant-api's D1, so reading it each minute of the session cost about 3,000 rows a minute. */
-export function signalsSince(now, session) {
+/** This minute's ledger read → { since, horizons } or null for no read (2026-12-11, D1 rows read on account 2). Day signals
+ *  are taken only within DAY_FRESH_MS of their bar's close, so a day lane reads the last 30 minutes, every minute. Swing and
+ *  invest signals are taken only in the session's first two hours, so those lanes read 5 days back every 5th minute there
+ *  and not at all after (a swing or invest entry is a resting limit that works for hours: 5 minutes changes nothing). A
+ *  5-day read scans every signal of those days in quant-api's D1: once a minute all session it was ~3,000 rows a minute.
+ *  `horizons` = the lanes' own horizons only, so quant-api returns nothing a lane would drop. */
+export function readPlan(now, session, lanes) {
+  const have = new Set(lanes.map((l) => (l.spec.scanner || {}).horizon).filter(Boolean));
   const into = session.minutes - session.openMin;
-  if (Number.isFinite(into) && into <= SWING_FIRST_MIN + 5 && into % 5 === 0) return now - 5 * 86_400_000;
-  return now - (DAY_FRESH_MS + BAR_MS + 5 * 60_000);
+  const wide = Number.isFinite(into) && into <= SWING_FIRST_MIN + 5 && into % 5 === 0;
+  const horizons = [...have].filter((h) => h === 'day' || wide).sort();
+  if (!horizons.length) return null;
+  return { since: wide && horizons.some((h) => h !== 'day') ? now - 5 * 86_400_000 : now - (DAY_FRESH_MS + BAR_MS + 5 * 60_000), horizons };
 }
 
 /** Fresh GO / WATCH signals from quant-api → the lanes' candidates (and skips worth a journal line). Never throws: a failed
@@ -76,16 +80,19 @@ export async function scannerOutcomes(env, lanes, now, session, { broker, fetchF
   if (!lanes.length || !session.open || !env.CORTEX_SECRET) return { outcomes: [] };
   let signals;
   try {
-    const since = signalsSince(now, session);
-    const r = await fetchFn((env.QUANT_API_URL || QUANT_API) + '/cortex/signals?since=' + since, { headers: { 'x-cortex-secret': env.CORTEX_SECRET } });
+    const plan = readPlan(now, session, lanes);
+    if (!plan) return { outcomes: [] };
+    const r = await fetchFn((env.QUANT_API_URL || QUANT_API) + '/cortex/signals?since=' + plan.since + '&horizons=' + plan.horizons.join(','), { headers: { 'x-cortex-secret': env.CORTEX_SECRET } });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) return { outcomes: [], error: 'quant-api /cortex/signals ' + r.status };
     signals = Array.isArray(j.signals) ? j.signals : [];
   } catch (e) { return { outcomes: [], error: String(e && e.message || e) }; }
   // Only the list Neo Cortex watches (Neo Cortex settings, 2026-12-09; lib/watchlist.js): the Scanner also scans the lists
-  // TradeHub follows, and a signal on a ticker outside the picked list is not Neo Cortex's to trade.
+  // TradeHub follows, and a signal on a ticker outside the picked list is not Neo Cortex's to trade. Invest tranches are the
+  // exception: they are the accumulation plan for the indexes themselves (SPY, QQQ), not a watchlist pick, and before
+  // 2026-12-11 this filter (with quant-api leaving 'invest' out) kept them from the Invest lane.
   const wl = await readWatchlist(env.DB).catch(() => null), mine = wl ? new Set(wl.symbols) : null;
-  if (mine) signals = signals.filter((s) => mine.has(String(s.symbol || '').toUpperCase()));
+  if (mine) signals = signals.filter((s) => s.horizon === 'invest' || mine.has(String(s.symbol || '').toUpperCase()));
   const picks = [];
   for (const s of signals) for (const lane of lanes) if (!laneSkip(lane, s, { now, session })) picks.push(laneCandidate(lane, s));
   if (!picks.length) return { outcomes: [] };

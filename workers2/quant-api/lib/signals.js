@@ -55,12 +55,16 @@ export async function getSignals(env, url) {
   return json({ ok: true, signals: rows.map(rowOut) });
 }
 
-/** GET /cortex/signals: the open GO and WATCH day and swing signals since `since` (default 5 days), newest first, for
+/** GET /cortex/signals?since&horizons: the open GO and WATCH day, swing and invest signals since `since` (default 5 days), newest first, for
  *  quant-bot's Scanner lanes (it trades them on paper). One read. */
 export async function cortexSignals(env, url) {
   const now = Date.now(), since = Math.max(Number(url.searchParams.get('since')) || now - 5 * DAY, now - 10 * DAY);
-  const rows = (await env.DB.prepare("SELECT * FROM signals WHERE at >= ? AND done = 0 AND verdict IN ('GO','WATCH') AND horizon IN ('day','swing') AND expires > ? ORDER BY at DESC LIMIT 300")
-    .bind(since, now).all()).results || [];
+  // `horizons` (comma list; default all three): the bot asks only for the lanes it reads that minute. Before 2026-12-11
+  // 'invest' was left out here, so the Invest lane (Batch 7 F4) never saw a tranche.
+  const asked = String(url.searchParams.get('horizons') || HORIZONS.join(',')).split(',').map((h) => h.trim()).filter((h) => HORIZONS.includes(h));
+  if (!asked.length) return json({ ok: true, signals: [] });
+  const rows = (await env.DB.prepare("SELECT * FROM signals WHERE at >= ? AND done = 0 AND verdict IN ('GO','WATCH') AND horizon IN (SELECT value FROM json_each(?)) AND expires > ? ORDER BY at DESC LIMIT 300")
+    .bind(since, JSON.stringify([...new Set(asked)]), now).all()).results || [];
   return json({ ok: true, signals: rows.map(rowOut) });
 }
 
