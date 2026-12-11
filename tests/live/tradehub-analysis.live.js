@@ -108,7 +108,7 @@ const STUB = `(() => {
     // Everything arrived after this device's first visit a day ago, so every report is new here.
     await js(`
       localStorage.setItem('tb_ana_seen', JSON.stringify({init: Date.now() - 86400e3}));
-      localStorage.removeItem('tb_ana_sub'); localStorage.removeItem('tb_report_digests');
+      localStorage.removeItem('tb_ana_sub'); localStorage.removeItem('tb_report_digest_v1');
       localStorage.setItem('td6_analysis_cfg', ${JSON.stringify(JSON.stringify(CFG))});
       localStorage.setItem('tradeboard_prompts_v2', JSON.stringify([${JSON.stringify(PROMPT)}]));
       __fakeFs.remote('dashboards/tradeboard_analysis', {cfg:${JSON.stringify(CFG)}});
