@@ -11,7 +11,6 @@
 // was, so a one-off blip that fixes itself on the next run is kept in the history and never pushed.
 // Usage (rulebook 20): the beat reads the open rows once (a handful); the cron keeps the open keys in isolate memory
 // for OPEN_TTL_MS and writes only when something changed; a repeating failure rewrites its row at most every SEEN_EVERY_MS.
-import { json } from './lab.js';
 import { nyClock } from '../core/clock.js';
 import { isTradingDay } from '../core/holidays.js';
 
@@ -51,6 +50,8 @@ export function jobOf(k) {
   const j = JOBS[k];
   return j ? { desk: null, ...j } : null;
 }
+// Its own copy of lab.js json(): lab.js imports this file (Scout runs), so no import back.
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 // The open issues' keys, held per isolate so the every-minute cron writes only when something changed.
@@ -84,6 +85,7 @@ export async function noteFailure(db, k, { error = '', at = Date.now(), hits = n
     ON CONFLICT(k) WHERE resolved IS NULL DO UPDATE SET seen = excluded.seen, hits = issues.hits + 1, detail = excluded.detail RETURNING id, hits`)
     .bind(k, job.agent, job.desk, job.severity, title, detail, at, at, Math.max(1, hits || 1)).first();
   open.set(k, { id: r && r.id, k, hits: (r && r.hits) || 1, seen: at, sent: 0 });
+  if (r && r.hits > Math.max(1, hits || 1)) return 'seen';   // it was open already (another isolate opened it)
   await db.prepare('DELETE FROM issues WHERE resolved IS NOT NULL AND (resolved < ? OR id <= (SELECT id FROM issues ORDER BY id DESC LIMIT 1 OFFSET ?))').bind(now - KEEP_MS, KEEP_ROWS).run();
   return 'opened';
 }

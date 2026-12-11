@@ -15,6 +15,7 @@ import { checkStrategy, specHash } from '../core/strategy.js';
 import { LIMITS } from '../core/risk-book.js';
 import { feedRun } from './desk-feed.js';
 import { ROLES } from '../core/roles.js';
+import { noteRun } from './issues.js';
 
 export const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const bad = (message, status = 400) => json({ ok: false, error: message }, status);
@@ -55,6 +56,8 @@ export async function postRun(env, b) {
       Number.isFinite(b.trials) ? b.trials : null, b.usage ? JSON.stringify(b.usage) : null, b.role || null).run();
   // Batch 5 D3: the run reports to the Desk from this same request (Scout / Quant tasks, Gate deaths to the graveyard).
   await feedRun(env, b).catch((e) => console.warn('desk feed (run):', e.message));
+  // Batch 11 E3: a failed Scout run opens its desk's issue; its next finished run resolves it (lib/issues.js).
+  await noteRun(env, b).catch((e) => console.warn('Neo Cortex issues (run):', e.message));
   return json({ ok: true, id: b.id });
 }
 
