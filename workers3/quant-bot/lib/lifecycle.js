@@ -109,9 +109,18 @@ export function statsOf(trades) {
 }
 
 // Batch 5 D4: the Critic's verdict, read out of the stored gate (two small values, not the whole gate text).
-const CRITIC_COLS = "json_extract(s.gate, '$.critic.pass') AS critic_pass, json_extract(s.gate, '$.critic.cause') AS critic_cause";
-/** A row's Critic verdict → { pass: true | false | null (not run), cause }. */
-export const criticOf = (r) => ({ pass: r.critic_pass == null ? null : !!r.critic_pass, cause: r.critic_cause || null });
+const CRITIC_COLS = "json_extract(s.gate, '$.critic.pass') AS critic_pass, json_extract(s.gate, '$.critic.cause') AS critic_cause, " +
+  "json_extract(s.gate, '$.pass') AS gate_pass, json_extract(s.gate, '$.reasons[0]') AS gate_why";
+/** A row's Critic verdict → { pass: true | false | null (not run), cause, gate }. Batch 11 E1a: a strategy that FAILED the
+ *  Neo Gate (the Critic never runs on those) is judged as flagged, never as clean: before this, a Gate failure had the
+ *  easy road to paper (the sessions shortcut) while a Gate pass the Critic flagged had the hard one. It still runs in
+ *  shadow (Tony 2026-12-05: shadow is the playground); only its road to paper is the stricter one. `gate` is false then. */
+export const criticOf = (r) => {
+  if (r.critic_pass == null && (r.gate_pass === 0 || r.gate_pass === false)) {
+    return { pass: false, cause: 'it failed the Neo Gate' + (r.gate_why ? ` (${String(r.gate_why).slice(0, 120)})` : ''), gate: false };
+  }
+  return { pass: r.critic_pass == null ? null : !!r.critic_pass, cause: r.critic_cause || null, gate: r.gate_pass == null ? null : !!r.gate_pass };
+};
 /** A strategy the Critic flagged moves to paper only on a stronger shadow record: twice the trades, profit factor +0.15. */
 export const CRITIC_OVERRIDE = Object.freeze({ tradesX: 2, pfPlus: 0.15 });
 
