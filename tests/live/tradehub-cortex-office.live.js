@@ -112,9 +112,12 @@ const ok = (name, cond, extra) => {
 
     console.log('\n2c. Helios refine 4: free spin, every room lights on hover, no blank frame on a resize');
     await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await sleep(1300);
-    await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cv[0] - 500, y: cv[1] + 150, button: 'left', buttons: 1, clickCount: 1 });
-    for (let i = 1; i <= 30; i++) { await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cv[0] - 500 + i * 45, y: cv[1] + 150, buttons: 1 }); await sleep(16); }
-    await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cv[0] + 850, y: cv[1] + 150, button: 'left', buttons: 0, clickCount: 1 });
+    // three sweeps across the canvas, each released on screen (a release off the page never arrives)
+    for (let k = 0; k < 3; k++) {
+      await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cv[0] - 300, y: cv[1] + 150, button: 'left', buttons: 1, clickCount: 1 });
+      for (let i = 1; i <= 20; i++) { await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cv[0] - 300 + i * 30, y: cv[1] + 150, buttons: 1 }); await sleep(16); }
+      await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cv[0] + 300, y: cv[1] + 150, button: 'left', buttons: 0, clickCount: 1 }); await sleep(60);
+    }
     const spun = await js(`return globalThis._tbOps.cortexDesk.heading();`);
     ok('a long drag turns the HQ all the way round, past where it used to stop', Math.abs(spun.az - spun.home) > 2 * Math.PI * 0.9, JSON.stringify(spun));
     await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await sleep(1400);
