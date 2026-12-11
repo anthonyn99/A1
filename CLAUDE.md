@@ -164,7 +164,8 @@ here in full and wins over any older doc:
   and the repo copy updated after each phase. **COMPLETE 2026-12-10** (Claude built the Desk as a three.js office, ND; NC13 wired it to Iris); §0 says what to do with a new ask.
   **Refinements 3** ("continue Cortex refine 3"; 2026-12-10, CR0-CR10: standard colours, exit words, the idea popup,
   the HQ rebuilt with robots): read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\cortex-refine-3.md`; artifact
-  chapter `#cxrefine` and the repo copy updated after each phase.
+  chapter `#cxrefine` and the repo copy updated after each phase. **COMPLETE 2026-12-10**; the HQ's code is all in
+  A1-Priv `TradeHub/ui/office/`, mapped in `docs/TradeHub/cortex-office.md`.
 - **Neo Cortex evolves** ("continue Evolve", "next Evolve phase"; Batch 11, 2026-12-10, E0-E10: issues history, data
   usage, architecture audit, internet strategies, chart reading, integrity, learning): read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\cortex-evolve.md`; after every sub-step tick it, log it, and update the

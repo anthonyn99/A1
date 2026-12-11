@@ -58,3 +58,22 @@ test('lessons: upsert by id, checked words only, linked to the strategies that c
   const studied = await request('/content/studied');
   assert.equal(studied.items.length, 1); assert.equal(studied.items[0].lessons, 1);
 });
+
+// Batch 11 E7: the internet sources the PC reads (A1-Priv tools/strat/sources.mjs) and what each one taught.
+test('E7: /sources keeps each source\'s numbers, refuses bad rows, and counts the lessons and strategies it gave', async (t) => {
+  const { conn, request } = await fixture(t);
+  const row = (id, x = {}) => ({ id, name: id === 'arxiv-tr' ? 'arXiv q-fin.TR' : 'Quantocracy', url: 'https://quantocracy.com/', terms: 'open', every: 1, lastFetch: 1000, lastOk: 1000, lastStatus: 200, lastNew: 3, queued: 2, studied: 1, lessons: 0, error: null, ...x });
+  assert.equal((await request('/sources', { method: 'POST', body: { sources: [] } })).status, 400);
+  assert.equal((await request('/sources', { method: 'POST', body: { sources: [row('Bad Id')] } })).status, 400);
+  assert.equal((await request('/sources', { method: 'POST', body: { sources: [row('quantocracy', { url: 'http://x.example' })] } })).status, 400, 'https only');
+  assert.equal((await request('/sources', { method: 'POST', body: { sources: [row('quantocracy'), row('arxiv-tr', { lastStatus: 304, lastNew: 0, error: 'timed out', terms: 'weird' })] } })).status, 200);
+  await request('/knowledge', { method: 'POST', body: { id: 'k-earnings-season-spy', title: 'Earnings season and SPY', lesson: 'Holding SPY only in the weeks of earnings season, as the source claims.', tags: ['web', 'web-quantocracy'], author: 'claude', source_url: 'https://quantpedia.com/x', source_title: 'Quantocracy: Earnings Season Timing' } });
+  conn.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, report, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run('earn-season', 1, 'h1', 'Earn', 'shadow', JSON.stringify({ id: 'earn-season', sources: ['k-earnings-season-spy'] }), '{}', '[]', '{}', 1, 1);
+  const g = await request('/sources');
+  const q = g.sources.find((s) => s.id === 'quantocracy'), a = g.sources.find((s) => s.id === 'arxiv-tr');
+  assert.equal(g.sources.length, 2);
+  assert.equal(q.lessons, 1, 'counted from the lessons tagged web-quantocracy'); assert.deepEqual(q.strategies, [{ id: 'earn-season', version: 1, stage: 'shadow' }]);
+  assert.equal(a.lastStatus, 304); assert.equal(a.error, 'timed out'); assert.equal(a.terms, null, 'an unknown terms word is not kept');
+  await request('/sources', { method: 'POST', body: { sources: [row('quantocracy', { queued: 0, studied: 3 })] } });
+  assert.equal((await request('/sources')).sources.find((s) => s.id === 'quantocracy').studied, 3, 'a write updates the row');
+});
