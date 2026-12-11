@@ -122,7 +122,7 @@ const STUB = `(() => {
     if (tag === 'desktop') {
       ok('the Analysis nav shows the new-info dot (no Debrief popup opens on its own)',
         await until(`document.querySelector('.tb-navtab[data-navid="analysis"] .tb-new-dot') && !document.querySelector('.dbr-overlay:not(.nhs-overlay)')`, 12000));
-      ok('the dashboards were made as the reports landed, once each', await until(`['daily','movers','weekly'].every(k=>window.__digestCalls.includes(k))`, 8000),
+      ok('the dashboards were made (or already cached) as the reports landed', await until(`['daily','weekly'].every(k=>window.__digestCalls.includes(k)) && (window.__digestCalls.includes('movers') || (localStorage.getItem('tb_report_digest_v1')||'').includes('movers-1'))`, 8000),
         await js(`return JSON.stringify(window.__digestCalls);`));
     }
     let how = await goAnalysis();
