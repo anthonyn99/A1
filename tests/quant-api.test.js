@@ -510,6 +510,30 @@ globalThis.fetch = async (url, init = {}) => {
   ok('a clipped 5-minute range asks Yahoo once, never with period1 = period2', r.status === 200
     && W.calls.filter((u) => u.includes('/chart/')).every((u) => { const q = new URL(u).searchParams; return Number(q.get('period2')) > Number(q.get('period1')); }));
 
+  // Batch 11 E2: the PC's batched top-ups.
+  W.reset();
+  env = fullEnv();
+  r = await call(env, `/bars/many?symbols=NVDA,AAPL,MSFT,%5EVIX&tf=5m&from=${NOW - 2 * 3600000}`, { key: GOOD });
+  ok('/bars/many: every stock in one SIP call and one IEX call, indexes left out', r.status === 200 && W.count('/v2/stocks/bars?symbols=') === 2
+    && Object.keys(r.body.bars).sort().join() === 'AAPL,MSFT,NVDA' && r.body.bars.NVDA.length > 0, JSON.stringify([r.status, W.count('/v2/stocks/bars?symbols='), r.body && Object.keys(r.body.bars || {})]));
+  ok('...counted in the ledger, never cached', env.DB.usage.get(Wk.day() + '|alpaca') === 2 && r.headers.get('cache-control') === 'no-store', JSON.stringify([...env.DB.usage]));
+  r = await call(env, '/bars/many?symbols=NVDA&tf=5m', { key: OTHER });
+  ok('...needs the key', r.status === 401);
+  r = await call(env, `/bars/many?symbols=NVDA&tf=1d&from=${NOW - DAY}`, { key: GOOD });
+  ok('...intraday only', r.status === 400);
+  r = await call(env, `/bars/many?symbols=NVDA&tf=5m&from=${NOW - 30 * DAY}`, { key: GOOD });
+  ok('...a top-up, not a history (7 days at most)', r.status === 400);
+  r = await call(env, `/bars/many?symbols=${Array.from({ length: 41 }, (_, i) => 'S' + String.fromCharCode(65 + (i % 26)) + i).join(',')}&tf=5m`, { key: GOOD });
+  ok('...40 stocks at most', r.status === 400);
+  env.DB.usage.set(Wk.day() + '|alpaca', Math.floor(Wk.CAPS.alpaca * 0.7));
+  W.reset();
+  r = await call(env, `/bars/many?symbols=NVDA&tf=5m&from=${NOW - 3600000}&lane=cortex`, { key: GOOD });
+  const lane1 = r.status;
+  r = await call(env, `/bars?symbol=NVDA&tf=5m&from=${NOW - 3600000}&lane=cortex`, { key: GOOD });
+  ok('the Neo Cortex lane stops at 70% of Alpaca\'s day (both routes), asking Alpaca nothing', lane1 === 429 && r.status === 429 && W.count('data.alpaca.markets') === 0, JSON.stringify([lane1, r.status]));
+  r = await call(env, `/bars?symbol=NVDA&tf=5m&from=${NOW - 3600000}`, { key: GOOD });
+  ok('...while the charts still read', r.status === 200 && W.count('data.alpaca.markets') > 0);
+
   console.log('\nThe worker\'s bar helpers');
   ok('New York midnight in winter and summer', T.nyMidnight('2026-01-15') === Date.UTC(2026, 0, 15, 5) && T.nyMidnight('2026-07-15') === Date.UTC(2026, 6, 15, 4));
   ok('...and on both days the clocks change', T.nyMidnight('2026-03-08') === Date.UTC(2026, 2, 8, 5) && T.nyMidnight('2026-11-01') === Date.UTC(2026, 10, 1, 4));
