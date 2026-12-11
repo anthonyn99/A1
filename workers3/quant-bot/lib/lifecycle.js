@@ -181,7 +181,7 @@ export function shadowVerdict(st, life, critic = null, spec = null) {
     minSessions: inv ? S.investSessions || 30 : S.minSessions, rareSessions: inv ? Infinity : S.rareSessions };
   const k = flagged ? { ...base, minTrades: base.minTrades * CRITIC_OVERRIDE.tradesX, minPF: Math.round((base.minPF + CRITIC_OVERRIDE.pfPlus) * 100) / 100 } : base, pfText = st.pf == null ? 'n/a' : st.pf === Infinity ? 'no losses' : st.pf.toFixed(2);
   const nums = `${st.trades} shadow trades in ${st.days} sessions, PF ${pfText}, ${st.winRate == null ? 'n/a' : pct(st.winRate)} won, ${st.pnl >= 0 ? '+' : '−'}$${Math.abs(st.pnl).toFixed(2)}`;
-  const need = `moves to paper at ${k.minTrades} trades` + (flagged ? '' : ` (or ${k.minSessions} sessions and ${k.sessTrades} trades)`) + ` with PF ${k.minPF}, ${k.minWinRate}% won and a profit` + (flagged ? ` (stricter: the Critic flagged it, ${critic.cause || 'see the Critic notes'})` : '');
+  const need = `moves to paper at ${k.minTrades} trades` + (flagged ? '' : ` (or ${k.minSessions} sessions and ${k.sessTrades} trades)`) + ` with PF ${k.minPF}, ${k.minWinRate}% won and a profit` + (flagged ? (critic.gate === false ? ` (stricter: ${critic.cause})` : ` (stricter: the Critic flagged it, ${critic.cause || 'see the Critic notes'})`) : '');
   // A flagged strategy has no sessions shortcut: only the full, stricter trade count overrides the Critic.
   const judged = st.trades >= k.minTrades || (!flagged && st.days >= k.minSessions && st.trades >= k.sessTrades);
   const progress = Math.round(Math.min(1, Math.max(st.trades / k.minTrades, flagged ? 0 : Math.min(st.days / k.minSessions, st.trades / k.sessTrades))) * 100) / 100;
@@ -257,7 +257,7 @@ export async function admit(env, at) {
     for (const o of older) {
       if (await move(db, o, 'retired', `Replaced by version ${r.version}; its open positions keep their own stop and exits`, at)) moved.push([o.id, o.version, 'retired']);
     }
-    if (await move(db, r, 'paper', `To a paper trial on ${day}, held to your risk limits as if live: its shadow record earned it (${v.nums})` + (v.overrode ? `, strong enough to override the Critic's flag (${criticOf(r).cause || 'see the Critic notes'})` : ''), at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
+    if (await move(db, r, 'paper', `To a paper trial on ${day}, held to your risk limits as if live: its shadow record earned it (${v.nums})` + (v.overrode ? (criticOf(r).gate === false ? `, strong enough to outweigh its Neo Gate failure (${criticOf(r).cause})` : `, strong enough to override the Critic's flag (${criticOf(r).cause || 'see the Critic notes'})`) : ''), at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
       holding.add(r.id); symbolsBy.set(r.id, r.spec.universe?.symbols || []); moved.push([r.id, r.version, 'paper']);
     }
   }
