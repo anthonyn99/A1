@@ -282,6 +282,24 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
     const dd = await j(await call(W, e8, 'GET', '/desk'));
     ok('/desk carries it to the page', /skeptic checks/.test(ag2(dd, 'critic').part || '') && ag2(dd, 'shadow').part === undefined);
   }
+  console.log('\nThe idea channels (Batch 11 E9)');
+  {
+    const e9 = env();
+    await call(W, e9, 'POST', '/desk/batch', { brain: [{ kind: 'lesson', hash: 'l-1', title: 'Own lesson', source: 'self', desk: 'day' }, { kind: 'lesson', hash: 'l-2', title: 'Scout lesson', source: 'gate', desk: 'day' },
+      { kind: 'graveyard', hash: 'g-1', title: 'Dead', source: 'gate', desk: 'swing' }, { kind: 'fact', hash: 'f-1', title: 'News fact', source: 'web' }] });
+    await call(W, e9, 'POST', '/knowledge', { id: 'k-content-one', title: 'Content lesson', lesson: 'From a reel.', author: 'claude' });
+    await call(W, e9, 'POST', '/knowledge', { id: 'k-web-one', title: 'Web lesson', lesson: 'From the internet.', tags: ['web', 'web-quantocracy'], author: 'claude' });
+    await call(W, e9, 'POST', '/sources', { sources: [{ id: 'quantocracy', name: 'Quantocracy', url: 'https://quantocracy.com/', queued: 5 }, { id: 'alvarez', name: 'Alvarez', queued: 2 }] });
+    await call(W, e9, 'POST', '/desk/idea', { text: 'Buy the first pullback after a gap', role: 'day' });
+    D.dropDeskCache();
+    const dd = await j(await call(W, e9, 'GET', '/desk'));
+    const c = dd.channels, by = (g, id) => (c[g] || []).find((x) => x.id === id) || {};
+    ok('the channels come in three groups, each with live counts', c && c.acquired.length === 4 && c.generated.length === 3 && c.refined.length === 4, JSON.stringify(c));
+    ok('acquired: Content lessons apart from the web ones, the internet with its waiting ideas, Tony\'s ideas, the news', by('acquired', 'content').n === 1 && by('acquired', 'internet').n === 1 && /2 sources read, 7 ideas waiting/.test(by('acquired', 'internet').note) && by('acquired', 'ideas').n === 1 && by('acquired', 'news').n === 1);
+    ok('refined: its own lessons apart from the Scouts\', the graveyard', by('refined', 'lessons').n === 1 && /1 more from the Scouts/.test(by('refined', 'lessons').note) && by('refined', 'graveyard').n === 1);
+    ok('the brain totals by kind are unchanged by the per-source read', dd.brain.lesson.n === 2 && dd.brain.graveyard.n === 1 && dd.brain.fact.n === 1);
+    ok('channelsOf survives a server with none of the counts', D.channelsOf([], null, {}).acquired.every((x) => x.n === 0));
+  }
   ok('stageOfKey reads the new stage from a key with dashes in the id', F.stageOfKey('stage-soxx-lead-roc-3-shadow-179') === 'shadow');
 
   console.log(`\n${pass} passed, ${fail} failed`);
