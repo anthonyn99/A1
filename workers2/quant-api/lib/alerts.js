@@ -31,7 +31,9 @@ import { fail, json } from './http.js';
 import { symOf, bodyOf } from './charts.js';
 import { nyClock } from './time.js';
 import { isTradingDay } from './holidays.js';
-import { Ledger, CAPS, day as utcDay } from './ledger.js';
+import { Ledger, CAPS, day as utcDay, countUsage } from './ledger.js';
+/** Batch 11 E2: price checks are counted in /usage every this many minutes (n calls x this). */
+export const ALERT_COUNT_EVERY = 10;
 import { getQuotes } from './data.js';
 import { overnightSession } from './night-watch.js';
 
@@ -646,8 +648,8 @@ export async function check(env, now = Date.now(), { force = false, send = push 
   if (!rules.length) return out.retried.length ? out : { rules: 0, fired: [] };
   const live = rules.filter((r) => r.kind !== 'signal' && r.kind !== 'graded' && r.kind !== 'regime' && (!night || r.kind === 'price'));
   // Price rules: one batched quote call for their symbols (the Phase 1 chain). The
-  // ledger is read with the context above and not written back: these calls are
-  // at most 960 a day in the day session plus ~420 overnight (two Alpaca calls each then) and are not counted in /usage.
+  // ledger is read with the context above; its health is not written back. These calls are at most 960 a day in the
+  // day session plus ~420 overnight (two Alpaca calls each then); they reach /usage in bulk (ALERT_COUNT_EVERY).
   const pr = cfg.kinds.price === false ? [] : live.filter((r) => r.kind === 'price' && r.symbol);
   if (pr.length) {
     const syms = [...new Set(pr.map((r) => r.symbol))].slice(0, 60);
@@ -655,6 +657,12 @@ export async function check(env, now = Date.now(), { force = false, send = push 
     let q = { quotes: {} };
     try { q = await getQuotes(L, env, syms, now); } catch (e) { console.warn('alerts quotes:', e.message || e); }
     out.quotes = 1;
+    // Batch 11 E2: counted in /usage after all, without a write a minute: every tenth minute this check adds its own
+    // calls times ten (the minutes since the last count), one batched write, so the ledger sees about what they cost.
+    if (Math.floor(now / 60_000) % ALERT_COUNT_EVERY === 0) {
+      out.counted = Object.fromEntries(Object.entries(L.spent).map(([p, n]) => [p, n * ALERT_COUNT_EVERY]));
+      await countUsage(env, out.counted, now).catch((e) => console.warn('alerts usage:', e.message || e));
+    }
     for (const r of pr) {
       const qt = q.quotes[r.symbol];
       if (!qt) continue;

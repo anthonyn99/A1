@@ -78,6 +78,12 @@ export async function spend(env, service, n = 1) {
   return true;
 }
 const UPSERT_USAGE = 'INSERT INTO usage (day, service, n) VALUES (?, ?, ?) ON CONFLICT (day, service) DO UPDATE SET n = n + excluded.n';
+/** Batch 11 E2: add counts to today's usage in one batch ({ service: n }); for callers that count in bulk. */
+export async function countUsage(env, counts, now = Date.now()) {
+  const q = Object.entries(counts || {}).filter(([, n]) => n > 0).map(([p, n]) => env.DB.prepare(UPSERT_USAGE).bind(day(now), p, Math.round(n)));
+  if (!q.length) return;
+  if (env.DB.batch) await env.DB.batch(q); else for (const s of q) await s.run();
+}
 
 
 /** Record how a provider just answered (one write). Three failures in a row
