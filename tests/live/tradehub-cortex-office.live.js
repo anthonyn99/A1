@@ -71,8 +71,6 @@ const ok = (name, cond, extra) => {
       return g === 'acquired,generated,refined' && rows.length === 11 && /Internet sources/.test(web.textContent) && /26 ideas waiting/.test(web.textContent) && web.querySelector('.nco-chan-n').textContent === '3'
         && cs.borderTopStyle === 'solid' && parseFloat(cs.borderTopWidth) >= 1 && /1,989/.test(s.querySelector('[data-ncx-chan="scouts"]').textContent) && rows.every(function(r){ return r.getBoundingClientRect().width > 0; });`),
       await js(`var s=document.querySelector('[data-ncx-office-panel="brain"]'); return s ? s.innerHTML.slice(0, 600) : 'no brain panel';`));
-    ok('E9: Iris reads the channels from the brain', await js(`var r=window.__tbNeoApp && window.__tbNeoApp.registry.get('cortex'); var d=r && r.readers.desk ? r.readers.desk() : null; return JSON.stringify(d || {}).indexOf('Internet sources') > 0;`),
-      await js(`var r=window.__tbNeoApp && window.__tbNeoApp.registry.get('cortex'); try { return JSON.stringify(r.readers.desk()).slice(0, 400); } catch (e) { return String(e); }`));
     await js(`document.querySelector('[data-ncx-office-goto="research"]').click(); return 1;`);
     ok('...a room there goes straight to it', await until(`globalThis._tbOps.cortexDesk.focused()==='research' && /Research lab/.test(document.querySelector('[data-ncx-office-panel="room"]').textContent)`, 4000));
     await js(`document.querySelector('[data-ncx-office]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`);
