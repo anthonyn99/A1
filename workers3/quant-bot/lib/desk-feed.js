@@ -52,7 +52,7 @@ export function runReport(rec, { idea = null } = {}) {
       subject: String(r.name || r.id).slice(0, 200), link: r.id,
       result: r.pass ? `Passed the Gate: ${nums}${r.published ? ', into shadow' : r.unchanged ? ' (already stored)' : ''}` : `Failed the Gate: ${(r.reasons || [])[0] || 'no reason given'} (${nums})` });
     if (!r.pass && /^f[0-9a-f]{8}$/.test(String(r.fhash || ''))) {
-      out.brain.push({ kind: 'graveyard', hash: r.fhash, family: r.family || null, title: String(r.name || r.id), source: 'gate',
+      out.brain.push({ kind: 'graveyard', hash: r.fhash, family: r.family || null, title: String(r.name || r.id), source: 'gate', desk: rowDesk(r),
         body: 'Gate: ' + (r.reasons || []).slice(0, 3).join('; '), metrics: { trades: rep.trades ?? null, pf: Number.isFinite(rep.profitFactor) ? rep.profitFactor : null,
           expectancyR: Number.isFinite(rep.expectancyR) ? rep.expectancyR : null, day: rec.day, regime: r.regime || null, id: r.id } });
     }
@@ -108,7 +108,7 @@ export function eventsReport(events, { specs = new Map() } = {}) {
         const s = specs.get(e.strategy + ':' + e.version);
         // A newer version taking over is not a death.
         if (s && s.spec && !/^Superseded/i.test(String(e.why || ''))) {
-          out.brain.push({ kind: 'graveyard', hash: familyHash(s.spec), family: familyOf(s.spec), title: name, source: /shadow/i.test(e.why || '') ? 'shadow' : 'paper',
+          out.brain.push({ kind: 'graveyard', hash: familyHash(s.spec), family: familyOf(s.spec), title: name, source: /shadow/i.test(e.why || '') ? 'shadow' : 'paper', desk: roleOf(s.spec),
             body: `${stage === 'killed' ? 'Killed' : 'Retired'}: ${String(e.why || '').slice(0, 400)}`, metrics: { day: e.day, id: e.strategy, version: e.version } });
         }
       }

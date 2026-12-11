@@ -90,6 +90,7 @@ export function checkBatch(b) {
     if (!x || !BRAIN_KINDS.includes(x.kind)) return `a brain entry's kind is ${BRAIN_KINDS.join(', ')}`;
     if (!HASH.test(String(x.hash || ''))) return 'a brain entry needs a hash (4 to 96 letters, digits, : . - _)';
     if (!text(x.title, 200)) return 'a brain entry needs a title';
+    if (x.desk != null && !ROLES.includes(x.desk)) return `a brain entry's desk is ${ROLES.join(', ')}`;   // Batch 11 E6
   }
   return null;
 }
@@ -114,11 +115,12 @@ export function taskStmt(db, t, now) {
 }
 /** A brain entry: a repeat (the same kind and hash) bumps the count and takes the newest words and numbers. */
 export function brainStmt(db, x, now) {
-  return db.prepare('INSERT INTO brain (id, kind, family, hash, title, body, metrics, source, count, first_at, at) VALUES (?,?,?,?,?,?,?,?,1,?,?) ' +
+  // Batch 11 E6: the desk it belongs to (migration 0024; null = every desk).
+  return db.prepare('INSERT INTO brain (id, kind, family, hash, title, body, metrics, source, desk, count, first_at, at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?) ' +
     'ON CONFLICT(id) DO UPDATE SET count = brain.count + 1, title = excluded.title, body = COALESCE(excluded.body, brain.body), ' +
-    'metrics = COALESCE(excluded.metrics, brain.metrics), source = COALESCE(excluded.source, brain.source), family = COALESCE(excluded.family, brain.family), at = excluded.at')
+    'metrics = COALESCE(excluded.metrics, brain.metrics), source = COALESCE(excluded.source, brain.source), family = COALESCE(excluded.family, brain.family), desk = COALESCE(excluded.desk, brain.desk), at = excluded.at')
     .bind(`${x.kind}:${x.hash}`, x.kind, text(x.family, 40), x.hash, text(x.title, 200), text(x.body, 2000),
-      x.metrics && typeof x.metrics === 'object' ? JSON.stringify(x.metrics).slice(0, 2000) : null, text(x.source, 40), now, now);
+      x.metrics && typeof x.metrics === 'object' ? JSON.stringify(x.metrics).slice(0, 2000) : null, text(x.source, 40), ROLES.includes(x.desk) ? x.desk : null, now, now);
 }
 /** A checked batch → its statements (with the old-task prune when tasks are written). */
 export function batchStatements(db, b, now) {
