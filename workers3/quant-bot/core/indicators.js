@@ -200,6 +200,98 @@ export function relVolumeIntraday(bars, n = 20, { floor = false } = {}) {
   return out;
 }
 
+// ── Batch 11 E5 (docs/TradeHub/cortex-evolve.md): the indicators the audit found missing, shared by the charts, the
+// rules (core/indicator-rules.js) and the chart read (core/chart-read.js). Same contract: value i reads bars 0..i only.
+
+/** The highest high and lowest low of the `n` bars ending at each bar (that bar included) → { hi, lo }. */
+function hiLo(bars, n) {
+  const N = bars.length, hi = nulls(N), lo = nulls(N), qh = [], ql = [];
+  for (let i = 0; i < N; i++) {
+    while (qh.length && qh[0] <= i - n) qh.shift();
+    while (ql.length && ql[0] <= i - n) ql.shift();
+    while (qh.length && bars[qh[qh.length - 1]].h <= bars[i].h) qh.pop();
+    while (ql.length && bars[ql[ql.length - 1]].l >= bars[i].l) ql.pop();
+    qh.push(i); ql.push(i);
+    if (i >= n - 1) { hi[i] = bars[qh[0]].h; lo[i] = bars[ql[0]].l; }
+  }
+  return { hi, lo };
+}
+
+/** Keltner channel → `{ mid, upper, lower }`: `mid = EMA(close, n)`, `upper/lower = mid ± mult·ATR(atrN)`. */
+export function keltner(bars, n = 20, mult = 2, atrN = 10) {
+  const mid = ema(bars.map((b) => b.c), n), a = atr(bars, atrN);
+  return { mid, upper: mid.map((m, i) => (m == null || a[i] == null ? null : m + mult * a[i])), lower: mid.map((m, i) => (m == null || a[i] == null ? null : m - mult * a[i])) };
+}
+
+/** Stochastic oscillator → `{ k, d }` (0 to 100): raw %K = where the close sits in the `kN`-bar high-low range (50
+ *  when the range is flat), `k` = its `smooth`-bar SMA (3 = the slow stochastic), `d` = the `dN`-bar SMA of `k`. */
+export function stochastic(bars, kN = 14, dN = 3, smooth = 3) {
+  const { hi, lo } = hiLo(bars, kN);
+  const raw = bars.map((b, i) => (hi[i] == null ? null : hi[i] > lo[i] ? 100 * (b.c - lo[i]) / (hi[i] - lo[i]) : 50));
+  const k = smooth > 1 ? sma(raw, smooth) : raw;
+  return { k, d: sma(k, dN) };
+}
+
+/** On-balance volume: a running total that adds the bar's volume on an up close and takes it away on a down close
+ *  (0 on the first bar; unknown volume adds nothing). Its level means nothing alone: rules read its direction. */
+export function obv(bars) {
+  const out = nulls(bars.length);
+  if (!bars.length) return out;
+  out[0] = 0;
+  for (let i = 1; i < bars.length; i++) out[i] = out[i - 1] + Math.sign(bars[i].c - bars[i - 1].c) * volOf(bars[i]);
+  return out;
+}
+
+/** Ichimoku → `{ tenkan, kijun, spanA, spanB }`: tenkan and kijun = the midpoint of the 9- and 26-bar high-low range;
+ *  the cloud's spans at bar i are the values worked out `shift` bars BEFORE it (spanA = (tenkan + kijun)/2, spanB = the
+ *  52-bar midpoint), which is where a chart draws them. The lagging line (the close drawn 26 bars back) reads the
+ *  future at any bar but the last, so it is left out: a rule wanting it compares the close with the close 26 bars ago. */
+export function ichimoku(bars, conv = 9, base = 26, spanBN = 52, shift = 26) {
+  const mid = (n) => { const { hi, lo } = hiLo(bars, n); return hi.map((x, i) => (x == null ? null : (x + lo[i]) / 2)); };
+  const tenkan = mid(conv), kijun = mid(base), b52 = mid(spanBN), N = bars.length, spanA = nulls(N), spanB = nulls(N);
+  for (let i = shift; i < N; i++) {
+    const j = i - shift;
+    if (tenkan[j] != null && kijun[j] != null) spanA[i] = (tenkan[j] + kijun[j]) / 2;
+    spanB[i] = b52[j];
+  }
+  return { tenkan, kijun, spanA, spanB };
+}
+
+/** SuperTrend → `{ line, dir }`: bands at the bar's midpoint ± mult·ATR(n), each band only ever tightening while price
+ *  stays on its side; `dir` turns to 1 (up) when a close clears the upper band and to −1 when one breaks the lower,
+ *  `line` = the lower band in an uptrend, the upper in a downtrend (the trailing stop a trader reads). */
+export function superTrend(bars, n = 10, mult = 3) {
+  const N = bars.length, a = atr(bars, n), line = nulls(N), dir = nulls(N);
+  let up = null, dn = null, d = 1;
+  for (let i = 0; i < N; i++) {
+    if (a[i] == null) continue;
+    const m = (bars[i].h + bars[i].l) / 2, bu = m + mult * a[i], bl = m - mult * a[i], pc = i > 0 ? bars[i - 1].c : bars[i].c;
+    up = up == null || bu < up || pc > up ? bu : up;
+    dn = dn == null || bl > dn || pc < dn ? bl : dn;
+    if (line[i - 1] != null) d = d === 1 ? (bars[i].c < dn ? -1 : 1) : (bars[i].c > up ? 1 : -1);
+    dir[i] = d; line[i] = d === 1 ? dn : up;
+  }
+  return { line, dir };
+}
+
+/** Classic floor pivots → `{ p, r1, r2, s1, s2 }` from the PREVIOUS period's high, low and close: `p = (H+L+C)/3`,
+ *  `r1 = 2p − L`, `s1 = 2p − H`, `r2 = p + (H − L)`, `s2 = p − (H − L)`. On daily or weekly bars the period is the bar
+ *  before; on intraday bars (`intraday: true`) it is the previous New York session's regular hours (9:30 to 4:00), so
+ *  the levels hold all day and change at the next date. */
+export function floorPivots(bars, { intraday = false } = {}) {
+  const N = bars.length, out = { p: nulls(N), r1: nulls(N), r2: nulls(N), s1: nulls(N), s2: nulls(N) };
+  const put = (i, H, L, C) => { const p = (H + L + C) / 3; out.p[i] = p; out.r1[i] = 2 * p - L; out.s1[i] = 2 * p - H; out.r2[i] = p + (H - L); out.s2[i] = p - (H - L); };
+  if (!intraday) { for (let i = 1; i < N; i++) put(i, bars[i - 1].h, bars[i - 1].l, bars[i - 1].c); return out; }
+  const { day, minute } = nyDays(bars.map((b) => b.t));
+  let prev = null, cur = null;   // { H, L, C } of the last finished session and of this one (regular hours)
+  for (let i = 0; i < N; i++) {
+    if (i > 0 && day[i] !== day[i - 1]) { if (cur) prev = cur; cur = null; }
+    if (minute[i] >= 570 && minute[i] < 960) { const b = bars[i]; cur = cur ? { H: Math.max(cur.H, b.h), L: Math.min(cur.L, b.l), C: b.c } : { H: b.h, L: b.l, C: b.c }; }
+    if (prev) put(i, prev.H, prev.L, prev.C);
+  }
+  return out;
+}
+
 /** Percent rank: the share (0 to 1) of the previous `n` values below the current one. */
 export function percentRank(v, n) {
   const out = nulls(v.length);

@@ -18,6 +18,7 @@
 //         { ind, args, src: 'lead' } reads the strategy's leader (core/leader.js) on the same timeframe, by bar time.
 import { sma, ema, rsi, atr, adx, bollinger, vwap, roc, macd, relVolume } from './indicators.js';
 import { streak } from './streaks.js';
+import { MORE_INDICATORS, MORE_HTF } from './indicator-rules.js';   // Batch 11 E5: Keltner, Stochastic, OBV, Ichimoku, SuperTrend, floor pivots
 import { relStrength } from './strength.js';
 import { nyClock } from './clock.js';
 import { isTradingDay, addDays } from './holidays.js';
@@ -79,6 +80,7 @@ export const INDICATORS = {
   dayOfWeek: { text: 'the day of the week (1 Monday to 5 Friday)', args: [], kind: 'number', fn: (S) => S.t.map((t) => nyClock(S.daily === S.bars ? t + 12 * 3_600_000 : t).dow) },
   'lag.ret': { text: 'the leader\'s return minus this stock\'s', args: [len(5, 1, 100)], kind: 'fraction', needs: 'leader', fn: (S, [n]) => lagRet(S, n) },
   daysToEarnings: { text: 'trading days to the next earnings report', args: [], kind: 'number', fn: (S) => daysToEarnings(S), unavailable: NO_EARNINGS },
+  ...MORE_INDICATORS,
 };
 export const UNAVAILABLE_SETUPS = { 'earnings-drift': NO_EARNINGS };
 export const OPS = ['>', '<', 'crossesAbove', 'crossesBelow', 'between', 'rising', 'falling', 'is'];
@@ -117,7 +119,7 @@ export function series(S, ind, args) {
 }
 
 /** Indicators a higher-timeframe reference may read: the ones made from the bars alone. */
-export const HTF_INDICATORS = ['close', 'open', 'high', 'low', 'volume', 'sma', 'ema', 'rsi', 'atr', 'adx', 'bollinger.upper', 'bollinger.lower', 'bollinger.mid', 'vwap', 'roc', 'macd', 'macd.signal', 'macd.hist', 'relVolume', 'streak', 'highest', 'lowest'];
+export const HTF_INDICATORS = ['close', 'open', 'high', 'low', 'volume', 'sma', 'ema', 'rsi', 'atr', 'adx', 'bollinger.upper', 'bollinger.lower', 'bollinger.mid', 'vwap', 'roc', 'macd', 'macd.signal', 'macd.hist', 'relVolume', 'streak', 'highest', 'lowest', ...MORE_HTF];
 
 /** The context of a higher timeframe `tf` of S (cached): S.htf[tf], else built from S.daily for 1d and 1w; null when
  *  there are no such bars (every reference to it reads null, so its rules never hold). */
