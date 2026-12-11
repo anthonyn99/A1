@@ -88,6 +88,44 @@ export function overnightBars(L, env, sym, tf, from, to, adj, now) {
   return from < end ? page(L, env, sym, tf, from, end, adj, 'boats') : [];
 }
 
+/** Batch 11 E2: one multi-symbol stretch of one feed → { SYM: bars } (+ clipped symbols). Alpaca's /v2/stocks/bars takes
+ *  many symbols a call and pages across them, so a top-up of 40 stocks is a page or two, not 40 calls. */
+export const MANY_PAGES = 8;
+async function pageMany(L, env, syms, tf, from, to, adj, feed) {
+  const out = Object.fromEntries(syms.map((s) => [s, []]));
+  let token = '';
+  for (let i = 0; i < MANY_PAGES; i++) {
+    const u = `${BASE}/v2/stocks/bars?symbols=${encodeURIComponent(syms.join(','))}&timeframe=${TF[tf]}&start=${new Date(from).toISOString()}&end=${new Date(to).toISOString()}`
+      + `&limit=10000&adjustment=${adj ? 'split' : 'raw'}&feed=${feed}&sort=asc${token ? '&page_token=' + encodeURIComponent(token) : ''}`;
+    const j = await call(L, 'alpaca', u, { headers: headers(env), timeout: BARS_TIMEOUT });
+    if (!j || (j.bars != null && typeof j.bars !== 'object')) throw noteBad(L, 'alpaca', 'bars in an unknown shape');
+    for (const [s, arr] of Object.entries(j.bars || {})) {
+      if (!out[s] || !Array.isArray(arr)) continue;
+      for (const b of arr) { const x = bar(Date.parse(b.t), b.o, b.h, b.l, b.c, b.v); if (x) out[s].push(x); }
+    }
+    token = j.next_page_token;
+    if (!token) break;
+  }
+  return { bars: out, clipped: !!token };
+}
+/** Batch 11 E2: intraday bars of many stocks at once, the same way bars() reads one: SIP up to the free edge, IEX after
+ *  it (marked vx 'iex', and a SIP bar running past the edge too). → { bars: { SYM: [...] }, clipped } */
+export async function barsMany(L, env, syms, tf, from, to, adj, now) {
+  const list = syms.filter(canQuote);
+  if (!TF[tf] || tf === '1d' || !list.length) return { bars: {}, clipped: false };
+  const edge = now - SIP_LAG;
+  const sip = from < edge ? await pageMany(L, env, list, tf, from, Math.min(to, edge), adj, 'sip') : { bars: {}, clipped: false };
+  const iex = to > edge ? await pageMany(L, env, list, tf, Math.max(from, edge), to, adj, 'iex') : { bars: {}, clipped: false };
+  const len = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000, '1h': 3_600_000 }[tf], out = {};
+  for (const s of list) {
+    const a = sip.bars[s] || [], b = iex.bars[s] || [];
+    for (const x of b) x.vx = 'iex';
+    for (const x of a) if (x.t + len > edge) x.vx = 'iex';
+    out[s] = mergeBars(a, b);
+  }
+  return { bars: out, clipped: sip.clipped || iex.clipped };
+}
+
 /** Bars of a base timeframe (TF above) between `from` and `to` (ms). History
  *  comes from SIP; the newest 16 minutes, for intraday, from IEX. */
 export async function bars(L, env, sym, tf, from, to, adj, now) {
