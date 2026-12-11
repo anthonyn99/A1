@@ -14,8 +14,8 @@ import { dirname, resolve } from 'node:path';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(resolve(root, p), 'utf8');
 const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');   // comments may name what the code must not do
-const fbs = read('js/firebase-sync.js'), fbsCode = code(fbs);
-const tm = read('js/taskmirror.js'), tmCode = code(tm);
+const fbs = read('StudyOS/js/firebase-sync.js'), fbsCode = code(fbs);
+const tm = read('StudyOS/js/taskmirror.js'), tmCode = code(tm);
 
 let pass = 0, fail = 0;
 const t = (name, cond) => { if (cond) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name); } };
@@ -42,7 +42,7 @@ t('never stacks a second mirror write while one is in flight', /if \(inflight\[s
 t('flood recovery drops only an all-regenerable queue of 200+', /verdict\.count < 200 \|\| !verdict\.regenOnly\) return;/.test(fbsCode)
   && /studyos_reminders\\\/\|dashboards\\\/studyos_mirror\$\|dashboards\\\/studyos_class_apps\$/.test(fbsCode));
 t("flood recovery only ever touches StudyOS's own cache", /const _FS_DB = 'firestore\/studyos\/'/.test(fbsCode));
-const push = code(read('js/push.js'));
+const push = code(read('StudyOS/js/push.js'));
 t('render sweep deletes only reminders this device made', /thCancelNotifIfKnown = function/.test(push) && /if \(!reg\[id\]\) return;/.test(push));
 t('an unchanged reminder is not rewritten', /if \(same && prev\.saved\) return;/.test(push));
 

@@ -152,7 +152,7 @@ console.log('\nbridge: addGeneratedNote');
 {
   // Lift the real implementation out of studyos.js so the test covers the
   // shipped code rather than a paraphrase of it.
-  const src = readFileSync(resolve(root, 'js/studyos.js'), 'utf8');
+  const src = readFileSync(resolve(root, 'StudyOS/js/studyos.js'), 'utf8');
   const m = src.match(/window\._sosBridge\.addGeneratedNote = \(spec\) => \{[\s\S]*?\n\};/);
   if (!m) { fail++; console.log('  FAIL could not locate addGeneratedNote'); }
   else {
@@ -267,7 +267,7 @@ console.log('\nbridge: addGeneratedNote');
 // ── The key must never be in a client file ────────────────────────────────
 console.log('\nsecurity');
 {
-  const files = ['js/modules/pipeline.js', 'config/config.js', 'js/studyos.js'];
+  const files = ['StudyOS/js/modules/pipeline.js', 'StudyOS/config/config.js', 'StudyOS/js/studyos.js'];
   let leaked = [];
   // Strip comments first. Both files legitimately DISCUSS the key and the
   // endpoint in prose explaining why neither may appear in client code — a scan
@@ -290,7 +290,7 @@ console.log('\nsecurity');
 console.log('\nbridge: addGeneratedDoc');
 {
   // Lifted from the shipped source, like addGeneratedNote above.
-  const src = readFileSync(resolve(root, 'js/studyos.js'), 'utf8');
+  const src = readFileSync(resolve(root, 'StudyOS/js/studyos.js'), 'utf8');
   // Three pieces: the per-source lock map, the wrapper that chains onto it, and
   // the implementation — all lifted from the shipped source, so the concurrency
   // test below exercises the real serialisation rather than a paraphrase.
@@ -476,7 +476,7 @@ console.log('\nbridge: addGeneratedDoc');
 // ── fileResult only files a real PDF ──────────────────────────────────────
 console.log('\npipeline: fileResult guards');
 {
-  const src = readFileSync(resolve(root, 'js/modules/pipeline.js'), 'utf8');
+  const src = readFileSync(resolve(root, 'StudyOS/js/modules/pipeline.js'), 'utf8');
   t('fetches the PDF from its own endpoint, not the job JSON',
     /\/pdf['"`]/.test(src) && !/pdfB64/.test(src));
   t('verifies the %PDF- magic before filing', src.includes("'%PDF-'"));
@@ -502,7 +502,7 @@ console.log('\npipeline: fileResult guards');
 // ── The dedup keeps both pipelines' output ────────────────────────────────
 console.log('\nstudyos: generated-doc dedup is keyed by mode');
 {
-  const src = readFileSync(resolve(root, 'js/studyos.js'), 'utf8');
+  const src = readFileSync(resolve(root, 'StudyOS/js/studyos.js'), 'utf8');
   // Matching on sourceFileId alone meant a NotebookLM deck REPLACED the Claude
   // rewrite of the same lecture and then deleted its bytes, silently.
   t('matches on mode as well as sourceFileId',
@@ -516,7 +516,7 @@ console.log('\nstudyos: generated-doc dedup is keyed by mode');
 // ── A cached job must still be filed ──────────────────────────────────────
 console.log('\npipeline-ui: cached results are re-filed');
 {
-  const src = readFileSync(resolve(root, 'js/modules/pipeline-ui.js'), 'utf8');
+  const src = readFileSync(resolve(root, 'StudyOS/js/modules/pipeline-ui.js'), 'utf8');
   // The reported bug: delete the Generated module, re-run, and the server says
   // "already generated" while nothing lands in the app.
   t('files cached hits instead of dropping them',

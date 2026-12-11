@@ -140,7 +140,7 @@ offBad(); offGood();
 
 // ── F-3: escHtml, lifted out of js/studyos.js so the real one is tested ────
 console.log('\nescHtml (F-3)');
-const src = readFileSync(resolve(root, 'js/studyos.js'), 'utf8');
+const src = readFileSync(resolve(root, 'StudyOS/js/studyos.js'), 'utf8');
 const m = src.match(/function escHtml\(s\) \{[\s\S]*?\n\}/);
 if (!m) {
   fail++;
