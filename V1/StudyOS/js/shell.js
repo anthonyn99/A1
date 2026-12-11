@@ -35,15 +35,77 @@
       row.appendChild(tools);
       home.appendChild(sync);
     }
-    // A phone has no sidebar at all, so Brightspace joins the topbar row too
-    // (after the sync line); a tablet keeps it in the rail's foot.
+    // A phone's bar holds the mark, the title, the lock, LifeHub and the sync
+    // icon; the four add/import buttons left no room for the title ("Das..."),
+    // so there they move into the + menu. A tablet keeps Brightspace in the
+    // rail's foot and the add buttons in the bar.
     var d2l  = document.getElementById('sos-d2l-btn');
     var foot = document.querySelector('#study-root .sidebar-bottom');
     if (!d2l || !foot) return;
-    if (PHONE.matches) bar.insertBefore(d2l, sync.nextSibling);
-    else if (d2l.parentNode !== foot) foot.insertBefore(d2l, foot.firstChild);
+    var m = addMenu(bar);
+    if (PHONE.matches) {
+      ACTIONS.concat(d2l).forEach(function (b) { m.menu.appendChild(b); });
+      bar.appendChild(m.btn);
+    } else {
+      closeMenu();
+      if (m.btn.parentNode) m.btn.remove();
+      ACTIONS.forEach(function (b) { bar.appendChild(b); });
+      if (d2l.parentNode !== foot) foot.insertBefore(d2l, foot.firstChild);
+    }
   }
   var PHONE = window.matchMedia('(max-width: 640px)');
+
+  /* ── Phone + menu ─────────────────────────────────────────────────────────
+   * Holds the bar's own buttons (moved, not copied, so their handlers and the
+   * ids d2l-sync.js looks up stay as they are). The outside-tap and Escape
+   * listeners exist only while it is open. */
+  var ACTIONS = [];        // Add Event, New Task, New Class, in bar order
+  var MENU = null;
+  function addMenu(bar) {
+    if (MENU) return MENU;
+    ACTIONS = Array.prototype.slice.call(bar.querySelectorAll(':scope > .btn'));
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn primary';
+    btn.id = 'sos-tb-add';
+    btn.title = 'Add';
+    btn.setAttribute('aria-label', 'Add');
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+    var menu = document.createElement('div');
+    menu.id = 'sos-tb-menu';
+    menu.setAttribute('role', 'menu');
+    menu.hidden = true;
+    document.getElementById('study-root').appendChild(menu);
+    btn.addEventListener('click', function () { menu.hidden ? openMenu() : closeMenu(); });
+    // Any choice closes it; the button's own onclick has already run.
+    menu.addEventListener('click', function (e) { if (e.target.closest('.btn')) closeMenu(); });
+    MENU = { btn: btn, menu: menu };
+    return MENU;
+  }
+  function onOutside(e) {
+    if (!MENU.menu.contains(e.target) && !MENU.btn.contains(e.target)) closeMenu();
+  }
+  function onKey(e) { if (e.key === 'Escape') closeMenu(); }
+  function openMenu() {
+    var r = MENU.btn.getBoundingClientRect();
+    MENU.menu.style.top = Math.round(r.bottom + 6) + 'px';
+    MENU.menu.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
+    MENU.menu.hidden = false;
+    MENU.btn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', onOutside, true);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', closeMenu);
+  }
+  function closeMenu() {
+    if (!MENU || MENU.menu.hidden) return;
+    MENU.menu.hidden = true;
+    MENU.btn.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', onOutside, true);
+    document.removeEventListener('keydown', onKey);
+    window.removeEventListener('resize', closeMenu);
+  }
 
   /* iOS 26 home-screen apps with a translucent status bar draw the page from
    * the top of the screen but size it one status bar short, so `bottom: 0`

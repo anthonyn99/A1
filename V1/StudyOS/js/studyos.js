@@ -4348,7 +4348,7 @@ function renderExamCountdown() {
     item.innerHTML = `
       <div class="sos-exam-cd-badge" style="background:${badgeBg}">
         <div class="sos-exam-cd-days" style="color:${badgeText}">${daysLeft <= 0 ? '0' : daysLeft}</div>
-        <div class="sos-exam-cd-lbl" style="color:${badgeText}">${daysLeft === 0 ? 'TODAY' : 'days'}</div>
+        <div class="sos-exam-cd-lbl" style="color:${badgeText}">${daysLeft === 0 ? 'TODAY' : daysLeft === 1 ? 'day' : 'days'}</div>
       </div>
       <div class="sos-exam-info">
         <div class="sos-exam-name">${escHtml(ev.name)}</div>
@@ -5242,17 +5242,20 @@ function _sosSetSync(status) {
     el.style.visibility = 'visible'; el.dataset.on = '1';
     el.style.color = mutedColor;
     el.textContent = 'Syncing…';
+    el.title = 'Syncing…';
     if (_sosSyncTimer) { clearTimeout(_sosSyncTimer); _sosSyncTimer = null; }
   } else if (status === 'saved') {
     el.style.visibility = 'visible'; el.dataset.on = '1';
     el.style.color = greenColor;
     el.innerHTML = SOI.check + '<span>Synced</span>';
+    el.title = 'Synced';
     if (_sosSyncTimer) clearTimeout(_sosSyncTimer);
     _sosSyncTimer = setTimeout(function() { el.style.visibility = 'hidden'; delete el.dataset.on; }, 2500);
   } else if (status === 'error') {
     el.style.visibility = 'visible'; el.dataset.on = '1';
     el.style.color = errColor;
     el.innerHTML = SOI.alert + '<span>Sync failed</span>';
+    el.title = 'Sync failed';
     if (_sosSyncTimer) { clearTimeout(_sosSyncTimer); _sosSyncTimer = null; }
   } else {
     el.style.visibility = 'hidden'; delete el.dataset.on;

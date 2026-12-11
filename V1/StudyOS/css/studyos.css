@@ -1179,6 +1179,12 @@ body[data-sos-gate="locked"]  #study-root { visibility: hidden; }
   #study-root .stat-value { font-size: 22px; }
   #study-root .stat-label { font-size: 9px; }
 
+  /* Long assignment names wrap instead of ending in "..." (a phone has no
+     hover to read the rest). */
+  #study-root .sos-exam-name,
+  #study-root .sos-pq-name,
+  #study-root .sos-pq-meta { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+
   /* Classes grid */
   #study-root .classes-grid { grid-template-columns: 1fr; gap: 10px; }
   #study-root .class-card { padding: 14px 16px; }
@@ -1920,10 +1926,29 @@ textarea:not(.sos-nb-host *) { resize: none; }
   #study-root .topbar-actions .btn-label { display: none; }
   #study-root .topbar-actions > .btn { padding: 0; width: 32px; height: 32px; justify-content: center; }
   #study-root .topbar-actions { justify-content: flex-end; }
-  /* Brightspace, moved here from the sidebar by shell.js (inline width:100%). */
-  #study-root .topbar-actions > #sos-d2l-btn { width: 32px !important; flex: 0 0 auto; }
-  #study-root .topbar-actions > #sos-d2l-btn span { display: none; }
+  /* The sync state is its icon alone here (its words cost the title its room);
+     "Syncing..." has no icon, so it shows as a dot. */
+  #study-root .topbar #sos-sync-status { font-size: 0; gap: 0; }
+  #study-root .topbar #sos-sync-status:not(:has(svg))::before {
+    content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+  }
 }
+/* Phone + menu (shell.js): Add Event, New Task, New Class and Brightspace,
+   labelled, under the + button. */
+#sos-tb-menu {
+  position: fixed; z-index: 10060;
+  display: flex; flex-direction: column; gap: 6px;
+  min-width: 190px; padding: 6px;
+  background: var(--bg2, #1f2022); border: 1px solid var(--border2, #4A4B51);
+  border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,.45);
+}
+#sos-tb-menu[hidden] { display: none; }
+#study-root #sos-tb-menu .btn {
+  width: 100% !important; justify-content: flex-start !important;
+  padding: 10px 12px; font-size: 13px; gap: 10px;
+}
+#study-root #sos-tb-menu .btn.primary { background: transparent; color: var(--text); }
+#sos-tb-menu .btn-label { display: inline; }
 .sos-modal .add-prompt-row textarea, .sos-modal .prompt-entry-text textarea { resize: none !important; }
 #study-root .cal-more { font-family: var(--mono); font-size: 9.5px; color: var(--text3); padding: 0 4px; }
 
