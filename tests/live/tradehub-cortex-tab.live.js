@@ -342,11 +342,12 @@ const ok = (name, cond, extra) => {
         // 2026-12-11 (Tony: Board "glitches and flashes"): every frame of the switch shows a view, never a blank one or
         // a skeleton; the next view builds hidden (.nc-staged) and swaps in when it is filled.
         await js(`window.__ncxBad = []; var g = document.querySelector('[data-cortex-tab] > .nc-view'), t0 = performance.now(); (function f(){ var shown = [].filter.call(g.children, function(n){ return !n.classList.contains('nc-staged') && n.offsetHeight > 0; }); var sk = [].some.call(g.querySelectorAll('.nc-skel'), function(n){ return !n.closest('.nc-staged') && n.offsetHeight; }); if (!shown.length) window.__ncxBad.push(Math.round(performance.now()-t0) + 'ms blank'); else if (sk) window.__ncxBad.push(Math.round(performance.now()-t0) + 'ms skeleton'); if (performance.now() - t0 < 600) requestAnimationFrame(f); })(); 1`);
-        const r = JSON.parse(await js(`window.__ncxAnims.length = 0; var t0=performance.now(); document.querySelector('[data-ncx-sub="${id}"]').click(); var ms=performance.now()-t0; return JSON.stringify({ ms: Math.round(ms), now: !!document.querySelector('[data-ncx-subpage="${id}"]'), anim: ${running} });`));
+        const r = JSON.parse(await js(`window.__ncxAnims.length = 0; var t0=performance.now(); document.querySelector('[data-ncx-sub="${id}"]').click(); var ms=performance.now()-t0; return JSON.stringify({ ms: Math.round(ms), now: !!document.querySelector('[data-ncx-subpage="${id}"]:not([data-ncx-loading])'), loading: !!document.querySelector('[data-ncx-subpage="${id}"][data-ncx-loading]'), anim: ${running} });`));
         const t1 = Date.now();
         const shown = r.now || await until(`!!document.querySelector('[data-ncx-subpage="${id}"]:not([data-ncx-loading])')`, 3000);
         const wait = r.now ? 0 : Date.now() - t1;
         if (!shown || r.ms > 120 || wait > 1200) slow.push(id + ' ' + r.ms + ' ms' + (r.now ? '' : ' + ' + wait + ' ms to draw'));
+        if (!r.loading && !r.now) slow.push(id + ': no loading screen in the click\'s frame');   // Tony 2026-12-11: every switch is instant, to the loading screen
         if (shown && !(await until(`window.__ncxAnims.some(function(n){ return n.isConnected && !!n.closest('[data-ncx-subpage="${id}"]'); })`, 2500))) still.push(id);
         await sleep(80);
         await until(`!document.querySelector('[data-cortex-tab] .nc-staged')`, 1500); await sleep(450);
