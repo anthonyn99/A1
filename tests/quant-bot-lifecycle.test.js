@@ -717,7 +717,7 @@ test('Batch 11 E1a: a Neo Gate failure still runs in shadow but never has an eas
   assert.equal(criticOf({ gate_pass: 0, critic_pass: 0, critic_cause: 'c' }).cause, 'c');   // a Critic verdict, when present, speaks for itself
   const st = (trades, pf, days = 12) => ({ trades, days, pf, winRate: 0.5, pnl: 100 });
   assert.equal(shadowVerdict(st(10, 1.6, 10), L, failed).promote, false);   // the old easy road: 10 sessions, 10 trades
-  assert.equal(shadowVerdict(st(25, 1.6), L, failed).promote, false);       // 25 < 40
+  assert.equal(shadowVerdict(st(25, 1.6), L, failed).promote, false);       // 25 < 40 (swing: 2 x 20)
   assert.equal(shadowVerdict(st(40, 1.6), L, failed).promote, true);
   assert.match(shadowVerdict(st(1, 1), L, failed).need, /\(stricter: it failed the Neo Gate \(profit factor 0\.9 under 1\.2\)\)/);
 
@@ -729,7 +729,7 @@ test('Batch 11 E1a: a Neo Gate failure still runs in shadow but never has an eas
   earn(conn, 'gate-fail', { trades: 12, wins: 7, days: 10 });
   await admit(env, ny(FRI, '09:10'));
   assert.equal(stageOf(conn, 'gate-fail'), 'shadow');                        // the sessions shortcut is closed to it
-  earn(conn, 'gate-fail', { trades: 41, wins: 22, days: 14 });
+  earn(conn, 'gate-fail', { trades: 65, wins: 36, days: 14 });                   // a day strategy: 2 x 30
   await admit(env, ny(FRI, '09:15'));
   assert.equal(stageOf(conn, 'gate-fail'), 'paper');
   assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'gate-fail' AND why LIKE 'To a paper%'").get().why, /outweigh its Neo Gate failure/);
