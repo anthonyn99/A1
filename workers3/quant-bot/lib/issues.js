@@ -169,10 +169,40 @@ export async function markSent(db, rows) {
   if (fixed.length) await db.prepare(`UPDATE issues SET sent = 2 WHERE id IN (${fixed.map(() => '?').join(',')})`).bind(...fixed).run();
 }
 
-const rowOut = (r) => ({ id: r.id, job: r.k, agent: r.agent, desk: r.desk, severity: r.severity, title: r.title, detail: r.detail, opened: r.opened, seen: r.seen,
-  hits: r.hits, resolved: r.resolved, resolution: r.resolution, confirmed: r.hits >= CONFIRM_HITS, alerted: r.sent === 1 || r.sent === 2 });
+const rowOut = (r, pos = 0) => ({ id: r.id, job: r.k, agent: r.agent, desk: r.desk, severity: r.severity, title: r.title, detail: r.detail, opened: r.opened, seen: r.seen,
+  hits: r.hits, resolved: r.resolved, resolution: r.resolution, confirmed: r.hits >= CONFIRM_HITS, alerted: r.sent === 1 || r.sent === 2,
+  heal: r.heal ? { state: r.heal, at: r.heal_at, note: r.heal_note || '', until: r.heal_until || null, ref: r.heal_ref || '', pos } : null });
 
-/** GET /issues?limit= → { ok, open, recent, byAgent: { agent|'other': { open, resolved } }, claude } (resolved = last 30 days). */
+/* ── Self-healing (2026-12-11, A1-Priv docs/TradeHub/self-heal.md) ──
+   Orca's healer on Tony's PC (ORCA app/fixer/tradehub.py) works the confirmed open issues one at a time with Claude Code
+   and reports each one's place here. This file is the queue's one source of truth: its ORDER (errors first, then the
+   oldest) is the order the healer takes them in, and `pos` is each waiting issue's place in that line (1 = next). */
+export const HEAL_STATES = ['queued', 'waiting', 'fixing', 'applied', 'failed', 'skipped'];
+const IN_LINE = new Set(['queued', 'waiting']);
+/** Open rows in the healer's order → Map(id → place in line, 1-based) for the queued and waiting ones. */
+export function healLine(open) {
+  const line = open.filter((r) => IN_LINE.has(r.heal))
+    .sort((a, b) => (a.severity === 'error' ? 0 : 1) - (b.severity === 'error' ? 0 : 1) || a.opened - b.opened || a.id - b.id);
+  return new Map(line.map((r, i) => [r.id, i + 1]));
+}
+/** POST /issues/heal { items: [{ id, state, note?, until?, ref? }] } → { ok, changed }. A batch (the healer sends every
+ *  change of one look in one call); an item whose state, note and until are unchanged is not rewritten. */
+export async function postHeal(env, body, now = Date.now()) {
+  const items = Array.isArray(body && body.items) ? body.items.slice(0, 50) : [];
+  if (!items.length) return json({ ok: false, error: 'items: [{ id, state }] is required' }, 400);
+  for (const x of items) {
+    if (!Number.isInteger(x && x.id) || !HEAL_STATES.includes(x.state)) return json({ ok: false, error: 'each item needs an id and a state (' + HEAL_STATES.join(', ') + ')' }, 400);
+    if (x.until != null && !Number.isFinite(x.until)) return json({ ok: false, error: 'until must be a time (ms)' }, 400);
+  }
+  const stmts = items.map((x) => env.DB.prepare(`UPDATE issues SET heal = ?, heal_at = ?, heal_note = ?, heal_until = ?, heal_ref = COALESCE(?, heal_ref)
+    WHERE id = ? AND NOT (heal IS ? AND IFNULL(heal_note, '') = ? AND heal_until IS ?)`)
+    .bind(x.state, now, clip(x.note, 400), x.until ?? null, x.ref ? clip(x.ref, 80) : null, x.id, x.state, clip(x.note, 400), x.until ?? null));
+  const res = await env.DB.batch(stmts);
+  return json({ ok: true, changed: res.reduce((n, r) => n + Number((r && r.meta && r.meta.changes) || 0), 0) });
+}
+
+/** GET /issues?limit= → { ok, open, recent, byAgent: { agent|'other': { open, resolved } }, healer: { fixing, inLine } } (resolved = last 30 days;
+ *  each row's `heal` is where the self-healer has it, `pos` its place in line). */
 export async function getIssues(env, url, now = Date.now()) {
   const limit = Math.min(LIST_MAX, Math.max(1, Number(url && url.searchParams.get('limit')) || 100));
   const [{ results: open = [] }, { results: recent = [] }] = await Promise.all([
@@ -183,5 +213,7 @@ export async function getIssues(env, url, now = Date.now()) {
   const bump = (r, f) => { const a = r.agent || 'other'; (byAgent[a] = byAgent[a] || { open: 0, resolved: 0 })[f]++; };
   open.forEach((r) => bump(r, 'open'));
   recent.filter((r) => r.resolved >= now - 30 * 86_400_000).forEach((r) => bump(r, 'resolved'));
-  return json({ ok: true, open: open.map(rowOut), recent: recent.map(rowOut), byAgent, confirmHits: CONFIRM_HITS });
+  const line = healLine(open), fixing = open.find((r) => r.heal === 'fixing');
+  return json({ ok: true, open: open.map((r) => rowOut(r, line.get(r.id) || 0)), recent: recent.map((r) => rowOut(r)), byAgent, confirmHits: CONFIRM_HITS,
+    healer: { fixing: fixing ? fixing.id : null, inLine: line.size } });
 }
