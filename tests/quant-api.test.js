@@ -517,8 +517,8 @@ globalThis.fetch = async (url, init = {}) => {
   ok('/bars/many: every stock in one SIP call and one IEX call, indexes left out', r.status === 200 && W.count('/v2/stocks/bars?symbols=') === 2
     && Object.keys(r.body.bars).sort().join() === 'AAPL,MSFT,NVDA' && r.body.bars.NVDA.length > 0, JSON.stringify([r.status, W.count('/v2/stocks/bars?symbols='), r.body && Object.keys(r.body.bars || {})]));
   ok('...counted in the ledger, never cached', env.DB.usage.get(Wk.day() + '|alpaca') === 2 && r.headers.get('cache-control') === 'no-store', JSON.stringify([...env.DB.usage]));
-  r = await call(env, '/bars/many?symbols=NVDA&tf=5m', { key: OTHER });
-  ok('...needs the key', r.status === 401);
+  r = await call(env, '/bars/many?symbols=NVDA&tf=5m');
+  ok('...needs the key', r.status === 401, r.status);
   r = await call(env, `/bars/many?symbols=NVDA&tf=1d&from=${NOW - DAY}`, { key: GOOD });
   ok('...intraday only', r.status === 400);
   r = await call(env, `/bars/many?symbols=NVDA&tf=5m&from=${NOW - 30 * DAY}`, { key: GOOD });

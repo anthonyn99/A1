@@ -12,7 +12,8 @@
 //   GET  /whoami                   { ok }
 //   GET  /usage                    today's calls per service with caps, provider health, which keys are set
 //   GET  /quotes?symbols=A,B       { quotes: {SYM: Quote}, asOf, missing, tried }   max 60; 503 when nobody answered
-//   GET  /bars?symbol&tf&from&to&adj=1[&edge=0] { symbol, tf, bars, provider, complete, known, tried, check? }
+//   GET  /bars?symbol&tf&from&to&adj=1[&edge=0][&lane=cortex] { symbol, tf, bars, provider, complete, known, tried, check? }
+//   GET  /bars/many?symbols(<=40)&tf(1m-1h)&from(<=7 days)[&lane=cortex] { tf, from, to, bars: {SYM: [...]}, complete }
 //                                  check: daily history before 2016 from Yahoo, compared with Tiingo (lib/data.js compareReturns)
 //   GET  /splits?symbol           { symbol, splits: [{ t, ratio, ex }] }  from Alpaca's corporate actions (Yahoo fallback), 6 h
 //   GET  /trade/brokers            Batch 4 T1: { brokers: [{id, ready}] }; /trade/alpaca/* = /paper/*, /trade/webull/* = lib/brokers/webull.js (sandbox)
