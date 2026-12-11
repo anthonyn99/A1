@@ -46,7 +46,7 @@ const ok = (name, cond, extra) => {
   ok('Display Mode off with the popup open: the filter and the alerts come back', r2.filters.includes('cortex') && /Neo Cortex bought NVDA/.test(r2.text), JSON.stringify(r2));
   // D9b: the Neo Cortex section of the rail, with Display Mode off.
   const sec = JSON.parse(await js(`var s=document.querySelector('[data-tal-cx-section]'); return JSON.stringify({ shown: !!s && !s.hidden && s.getBoundingClientRect().height>0, head: s && (s.querySelector('.tac-fhead')||{}).textContent, keys: s ? [...s.querySelectorAll('[data-tal-filter]')].map(function(b){return b.dataset.talFilter;}) : [] });`));
-  ok('D9b: the bell has a Neo Cortex section: All and four groups of its alerts', sec.shown && sec.head === 'Neo Cortex' && sec.keys.join() === 'cortex,cx-trades,cx-stops,cx-strats,cx-ideas', JSON.stringify(sec));
+  ok('D9b + E3: the bell has a Neo Cortex section: All and five groups of its alerts (issues since Batch 11 E3)', sec.shown && sec.head === 'Neo Cortex' && sec.keys.join() === 'cortex,cx-trades,cx-stops,cx-strats,cx-ideas,cx-issues', JSON.stringify(sec));
   await js(`document.querySelector('[data-tal-filter="cx-stops"]').click(); 1`);
   await until(`(document.querySelector('[data-tal-list] [data-tal-fire]')||{}).textContent && /MU stop raised/.test(document.querySelector('[data-tal-list] .tac-main').innerText) && !/bought NVDA/.test(document.querySelector('[data-tal-list] .tac-main').innerText)`, 5000);
   const stops = await js(`return document.querySelector('[data-tal-list] .tac-main').innerText;`);
