@@ -180,6 +180,23 @@ console.log('\nbridge: addGeneratedNote');
     t('it goes to a Generated notes module instead', !!genMod && genMod.notes.length === 1);
     t('and that module is type notes', genMod && genMod.type === 'notes');
 
+    // With Notebook up, a DOCUMENTS module shows its own notes, so it IS the
+    // default home of a note generated from its files.
+    const classesD = [{ id: 'cD', name: 'D', modules: [
+      { id: 'docs', name: 'Source', type: 'documents', files: [], prompts: [], notes: [] },
+      { id: 'pr', name: 'P', type: 'prompts', files: [], prompts: [], notes: [] } ] }];
+    const callsD = [];
+    const fnD = new Function(
+      'classes', 'findClassOrKsu', 'persistForCls', 'renderModules',
+      'refreshModuleNoteList', 'currentClassId', 'ICONS', 'window', '_sosMdToHtml',
+      m[0] + '; return window._sosBridge.addGeneratedNote;'
+    )(classesD, (id) => classesD.find(c => c.id === id), () => {}, () => {}, () => {},
+      null, { notes: '' }, { _sosBridge: {}, SOSNotes: { putGenerated: (f, sp) => { callsD.push(f); return Promise.resolve({}); } } }, () => '');
+    fnD({ classId: 'cD', moduleId: 'docs', title: 'T', body: 'B' });
+    t('with Notebook, a documents module receives the note', callsD[0] === 'docs' && classesD[0].modules[0].hasNotes === true, callsD);
+    fnD({ classId: 'cD', moduleId: 'pr', title: 'T', body: 'B' });
+    t('a prompts module still never does', callsD[1] !== 'pr');
+
     // An explicit NOTES module is still honoured.
     const classes3 = [{
       id: 'c3', name: 'N', modules: [

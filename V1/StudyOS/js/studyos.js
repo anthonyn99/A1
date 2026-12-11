@@ -1806,6 +1806,21 @@ function renderDocumentsModule(body, cls, mod) {
   refreshDocList(list, cls, mod);
   body.appendChild(list);
 
+  // Notes generated from this module's files are filed here by default: a
+  // Notebook folder keyed by this module, under the files. The close handler
+  // (_sosLeaveNotesModule) finds the host by its class.
+  if (mod.hasNotes && window.SOSNotes) {
+    const label = document.createElement('div');
+    label.className = 'sng-lbl';
+    label.textContent = 'Notes';
+    label.style.margin = '18px 0 8px';
+    const host = document.createElement('div');
+    host.className = 'sos-nb-modal-host';
+    host.style.cssText = 'flex:none;height:560px;max-height:70vh';
+    body.append(label, host);
+    window.SOSNotes.show(host, mod.id);
+  }
+
   if (editOn) {
     const zone = document.createElement('div');
     zone.className = 'upload-zone';
@@ -5653,12 +5668,14 @@ window._sosBridge.addGeneratedNote = (spec) => {
   const cls = findClassOrKsu(spec.classId);
   if (!cls) return null;
 
-  // The requested module is honoured ONLY if it can actually show a note.
-  // Every module carries a `notes` array regardless of type, so writing into a
-  // documents module succeeds silently and then renders nowhere — the note is
-  // stored, invisible and unreachable.
+  // The requested module is honoured only if it can actually show a note: a
+  // Notes module, or a Documents module (which shows its own notes under its
+  // files, see renderDocumentsModule; `hasNotes` is what makes it draw them).
+  // Without Notebook loaded a Documents module cannot show them. A prompts module cannot, and every module carries a `notes` array, so
+  // writing there would succeed silently and then render nowhere.
   let mod = spec.moduleId
-    && (cls.modules || []).find(m => m.id === spec.moduleId && m.type === 'notes');
+    && (cls.modules || []).find(m => m.id === spec.moduleId && (m.type === 'notes' || (m.type === 'documents' && window.SOSNotes)));
+  if (mod && mod.type === 'documents' && !mod.hasNotes) mod.hasNotes = true;
   if (!mod) {
     mod = (cls.modules || []).find(m => m.type === 'notes' && m.name === 'Generated');
   }

@@ -8,8 +8,8 @@
  * Hooks, not imports (studyos.js is a classic script): boot.js points
  * window.sosDecorateDocModule and window.sosDecorateDocRow here.
  *
- * Choices are remembered per Documents module (mod.notesGen, synced) and
- * as the last ones used on this device, so the second run is two clicks.
+ * The prompt is remembered per Documents module (mod.notesGen, synced) and
+ * as the last one used on this device. The note goes in the originating module unless she picks another.
  * ------------------------------------------------------------------------- */
 
 import * as gen from './notes-gen.js';
@@ -159,8 +159,11 @@ function openSheet(cls, mod, files, preset, onDone) {
   const pick = [preset.promptId, saved.promptId, p.promptId].find((id) => id && list.some((x) => x.id === id))
     || (list[0] && list[0].id) || NEW;
   const nmods = notesModules(cls);
-  const target = [preset.targetId, saved.targetId, p.targetId].find((id) => id && nmods.some((m) => m.id === id))
-    || ((nmods.find((m) => /note/i.test(m.name)) || nmods[0] || {}).id) || NEW;
+  // The note goes in the module the request came from, unless she picks
+  // another one here. Earlier choices are not carried over as the default;
+  // only a Retry keeps the destination of the run it repeats.
+  const others = nmods.filter((m) => m.id !== mod.id);
+  const target = (preset.targetId && (preset.targetId === mod.id || others.some((m) => m.id === preset.targetId)) && preset.targetId) || mod.id;
   const a = ai.active();
   const who = a.id === 'orca' ? `${ai.servedName(ai.notesPick()) || 'ORCA'} through ORCA` : `${a.label}${a.model ? ' · ' + a.model : ''}`;
   const textOf = (id) => ((list.find((x) => x.id === id) || {}).text || '');
@@ -178,10 +181,11 @@ function openSheet(cls, mod, files, preset, onDone) {
       <button type="button" class="sng-save" data-save role="checkbox"><span class="sng-check">${CHECK}</span><span>Save this prompt in the class’s prompts</span></button>
       <label class="sng-lbl" for="sng-target">Save the note in</label>
       <select id="sng-target">
-        ${nmods.map((m) => `<option value="${esc(m.id)}"${m.id === target ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}
-        <option value="${NEW}"${target === NEW ? ' selected' : ''}>New notes module…</option>
+        <option value="${esc(mod.id)}"${target === mod.id ? ' selected' : ''}>This module: ${esc(mod.name)}</option>
+        ${others.map((m) => `<option value="${esc(m.id)}"${m.id === target ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}
+        <option value="${NEW}">New notes module…</option>
       </select>
-      <input id="sng-newmod" type="text" placeholder="Name of the new module" value="Notes"${target === NEW ? '' : ' hidden'}>
+      <input id="sng-newmod" type="text" placeholder="Name of the new module" value="Notes" hidden>
       <label class="sng-lbl" for="sng-title">Title</label>
       <input id="sng-title" type="text" value="${esc(preset.title || gen.defaultTitle(files))}">
       <div class="sng-who">Written by ${esc(who)}. Change it in AI settings.</div>
@@ -230,8 +234,8 @@ function openSheet(cls, mod, files, preset, onDone) {
     } else if (!saveBtn.hidden) promptId = '';        // edited for this run only
     let targetId = targetSel.value;
     if (targetId === NEW) targetId = (b.addModule && b.addModule(cls.id, newMod.value.trim() || 'Notes', 'notes')) || '';
-    if (b.setNotesPrefs) b.setNotesPrefs(cls.id, mod.id, { promptId, targetId });
-    savePrefs({ promptId, targetId });
+    if (b.setNotesPrefs) b.setNotesPrefs(cls.id, mod.id, { promptId, targetId: '' });
+    savePrefs({ promptId });
 
     s.body.querySelectorAll('select, textarea, input, [data-save]').forEach((el) => { el.disabled = true; });
     go.disabled = true;
