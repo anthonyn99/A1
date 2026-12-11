@@ -1,4 +1,4 @@
-// TradeHub Neo Cortex ▸ Desk, the 2D floor (L12D, A1-Priv TradeHub/ui/cortex-floor.js, new look only). Since Batch 10 ND
+// TradeHub Neo Cortex ▸ Desk, the 2D floor (L12D, A1-Priv TradeHub/ui/office/floor.js, new look only). Since Batch 10 ND
 // the Desk is a three.js office (tests/live/tradehub-cortex-office.live.js); this floor is what it falls back to without
 // WebGL, so this test turns WebGL off in the page. One platform and name plate per desk and shared agent, a click opens
 // that desk's details, frames stop when the floor is off screen, and leaving the sub-tab leaves no canvas, plate or frame
@@ -30,7 +30,7 @@ const ok = (name, cond, extra) => {
   const { js, until, size, boot, tab, shot } = driver(c);
   const sub = (name) => js(`var b=[...document.querySelectorAll('[data-ncx-sub]')].find(function(x){return x.textContent.trim()===${JSON.stringify(name)};}); b.click(); return 1;`);
   // Counts the floor's own requestAnimationFrame calls from now on (the page's smooth scroll and background have their own).
-  const countFrames = () => js(`if(!window.__rafN){ window.__rafN=0; var o=window.requestAnimationFrame; window.requestAnimationFrame=function(f){ if(/cortex-floor/.test(new Error().stack||'')) window.__rafN++; return o.call(window,f); }; } window.__rafN=0; return 1;`);
+  const countFrames = () => js(`if(!window.__rafN){ window.__rafN=0; var o=window.requestAnimationFrame; window.requestAnimationFrame=function(f){ if(/office\/floor/.test(new Error().stack||'')) window.__rafN++; return o.call(window,f); }; } window.__rafN=0; return 1;`);
   try {
     console.log('\n1. The floor (new look, 1440)');
     await size(1440, 900);
