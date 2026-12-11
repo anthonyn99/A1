@@ -2,7 +2,7 @@
 // tradehub.html (TH_PAGE_FILE serves a work-in-progress copy), fake Firestore,
 // fake newshub / trade-dashboard workers.
 //
-//   1. Control: the watchlist tiles and the prompt list render; Edit opens the
+//   1. Control: the watchlist tiles render; Analysis ▸ Launch: the prompt list; Edit opens the
 //      prompt in Notebook (instance prm) inside the Prompts card, seeded from its
 //      Markdown; typing then Done writes Markdown back to the prompt; a new prompt
 //      opens straight into the editor; a title typed in Notebook renames it;
@@ -107,19 +107,22 @@ const worker = {
   await sleep(2500);
 
   console.log('\nControl');
-  await js(`window.tbControlShow && window.tbControlShow('prompts'); 1`);   // R9: Control opens on Watchlists
-  await tab('prompt');
+  await tab('prompt');   // Control: watchlists (its prompts moved to Analysis ▸ Launch, 2026-12-11)
   ok('the watchlist shows a tile per ticker', await until(`document.querySelectorAll('#tradeboard-root .ctl-tk').length===3`, 6000), await js(`return document.querySelectorAll('#tradeboard-root .ctl-tk').length;`));
-  ok('the prompt list shows both prompts, the first selected', await until(`document.querySelectorAll('#tradeboard-root .tb-pchip').length===2 && document.querySelector('#tradeboard-root .tb-pchip.on').innerText.indexOf('Morning Macro')>=0`, 6000));
-  ok('the preview renders its Markdown', await js(`var p=document.querySelector('#tradeboard-root .ctl-pr-preview'); return !!p && !!p.querySelector('h2') && /Rates/.test(p.innerText);`));
+  ok('Control no longer lists prompts', await js(`return !document.querySelector('#tradeboard-root .ana-prompts');`));
   await shot('tradehub-control');
+  await js(`window.tbAnalysis && window.tbAnalysis.show('launch'); 1`);
+  await tab('analysis');
+  ok('the prompt list shows both prompts, the first selected', await until(`document.querySelectorAll('#tradeboard-root .ana-pchip').length===2 && document.querySelector('#tradeboard-root .ana-pchip.lit').innerText.indexOf('Morning Macro')>=0`, 6000));
+  ok('the preview renders its Markdown', await js(`var p=document.querySelector('#tradeboard-root .ana-preview-doc'); return !!p && !!p.querySelector('h2') && /Rates/.test(p.innerText);`));
+  await shot('tradehub-analysis-prompts');
 
-  await btn('#tradeboard-root .ctl-pr-bar', 'EDIT');
+  await btn('#tradeboard-root .ana-pm-tools', 'EDIT');
   ok('Edit opens the prompt in Notebook inside the Prompts card, seeded from its Markdown', await editorOpen('Rates'));
-  ok('"Editing in T\'s Notebook" and Done sit in Notebook title row, beside the title; no bar above it', await js(`var w=document.querySelector('#prm-toolbar .nb-done'), t=document.getElementById('prm-entry-title-input'); return !!w && t.nextSibling===w && /^Editing in T's Notebook/.test(w.innerText) && !document.querySelector('#tradeboard-root .ctl-pr-bar');`));
+  ok('"Editing in T\'s Notebook" and Done sit in Notebook title row, beside the title; no bar above it', await js(`var w=document.querySelector('#prm-toolbar .nb-done'), t=document.getElementById('prm-entry-title-input'); return !!w && t.nextSibling===w && /^Editing in T's Notebook/.test(w.innerText) && !document.querySelector('#tradeboard-root .ana-pm-tools');`));
   ok('...as a Notebook instance without its sidebar', await js(`var s=document.getElementById('prm-sidebar'); return !s || getComputedStyle(s).display==='none' || s.getBoundingClientRect().width===0;`));
-  ok('...and the watchlist steps aside for the editor', await js(`return getComputedStyle(document.querySelector('#tradeboard-root .ctl-wl')).display==='none';`));
-  await shot('tradehub-control-edit');
+  ok('...and Launch\'s other cards step aside for the editor', await js(`return !!document.querySelector('#tradeboard-root .ana-page.ana-editing');`));
+  await shot('tradehub-analysis-edit');
   await typeEnd(' Watch yields.');
   await sleep(3500);
   await done();
@@ -128,21 +131,21 @@ const worker = {
   const pa = P.find((p) => p.id === 'p_a') || {};
   ok('Done writes the text back to the prompt, as Markdown', /Watch yields\./.test(pa.text) && /\*\*Rates\*\*/.test(pa.text) && /^## Overview/.test(pa.text), JSON.stringify(pa));
   ok('...stamped with the page\'s time', pa.nbAt > 0, pa.nbAt);
-  ok('...and the preview shows it', await until(`/Watch yields/.test((document.querySelector('#tradeboard-root .ctl-pr-preview')||{}).innerText||'')`, 4000));
+  ok('...and the preview shows it', await until(`/Watch yields/.test((document.querySelector('#tradeboard-root .ana-preview-doc')||{}).innerText||'')`, 4000));
   let S = await store();
   ok('the page is saved in dashboards/tradehub_prompts', S && S.e_p_a && /Watch yields/.test(S.e_p_a.data.html), JSON.stringify(S && Object.keys(S)));
 
-  await js(`[...document.querySelectorAll('#tradeboard-root .tb-pchip')].find(b=>/Quick/.test(b.innerText)).click(); 1`); await sleep(400);
-  await btn('#tradeboard-root .ctl-pr-bar', 'EDIT');
+  await js(`[...document.querySelectorAll('#tradeboard-root .ana-pchip')].find(b=>/Quick/.test(b.innerText)).click(); 1`); await sleep(400);
+  await btn('#tradeboard-root .ana-pm-tools', 'EDIT');
   ok('switching prompts opens the other one', await editorOpen('Be brief.'));
   await done(); await sleep(1200);
   P = await prompts();
   ok('opening without typing leaves the prompt as it was', (P.find((p) => p.id === 'p_b') || {}).text === 'Be brief.', JSON.stringify(P.find((p) => p.id === 'p_b')));
 
-  await btn('#tradeboard-root .ctl-prompts .ctl-card-head', 'NEW'); await sleep(300);
-  await js(`var i=document.querySelector('#tradeboard-root .ctl-prompts .ctl-add input'); var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'Earnings Recap'); i.dispatchEvent(new Event('input',{bubbles:true})); 1`);
-  await btn('#tradeboard-root .ctl-prompts .ctl-add', 'CREATE');
-  ok('a new prompt opens straight into an empty editor', await editorOpen() && await js(`return document.getElementById('prm-page-editor').innerText.trim()==='' && document.querySelector('#tradeboard-root .tb-pchip.on').innerText.indexOf('Earnings Recap')>=0;`));
+  await btn('#tradeboard-root .ana-prompts .ana-card-head', 'NEW'); await sleep(300);
+  await js(`var i=document.querySelector('#tradeboard-root .ana-prompts .ctl-add input'); var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'Earnings Recap'); i.dispatchEvent(new Event('input',{bubbles:true})); 1`);
+  await btn('#tradeboard-root .ana-prompts .ctl-add', 'CREATE');
+  ok('a new prompt opens straight into an empty editor', await editorOpen() && await js(`return document.getElementById('prm-page-editor').innerText.trim()==='' && document.querySelector('#tradeboard-root .ana-pchip.lit').innerText.indexOf('Earnings Recap')>=0;`));
   await typeEnd('Focus on guidance.');
   await js(`var t=document.getElementById('prm-entry-title-input'); t.value='Earnings Debrief'; t.dispatchEvent(new Event('input',{bubbles:true})); 1`);
   await sleep(3500);
@@ -150,19 +153,18 @@ const worker = {
   P = await prompts();
   const pn = P.find((p) => /^p_\d+$/.test(p.id)) || {};
   ok('its text is saved to the prompt list', pn.text === 'Focus on guidance.', JSON.stringify(pn));
-  ok('a title typed in Notebook renames the prompt', pn.name === 'Earnings Debrief' && await js(`return [...document.querySelectorAll('#tradeboard-root .tb-pchip')].some(b=>/Earnings Debrief/.test(b.innerText));`), pn.name);
+  ok('a title typed in Notebook renames the prompt', pn.name === 'Earnings Debrief' && await js(`return [...document.querySelectorAll('#tradeboard-root .ana-pchip')].some(b=>/Earnings Debrief/.test(b.innerText));`), pn.name);
 
-  await js(`[...document.querySelectorAll('#tradeboard-root .tb-pchip')].find(b=>/Quick/.test(b.innerText)).click(); 1`); await sleep(300);
-  await btn('#tradeboard-root .ctl-pr-bar', 'EDIT');
+  await js(`[...document.querySelectorAll('#tradeboard-root .ana-pchip')].find(b=>/Quick/.test(b.innerText)).click(); 1`); await sleep(300);
+  await btn('#tradeboard-root .ana-pm-tools', 'EDIT');
   await editorOpen('Be brief.');
   await typeEnd(' Short.');
   await sleep(400);
   await tab('playbook');
   ok('leaving the tab mid-edit keeps the edit', await until(`/Short\\./.test(((__fakeFs.docs['dashboards/tradeboard_prompts']||{}).prompts||[]).map(p=>p.text).join('|'))`, 6000), JSON.stringify(await prompts()));
   ok('the Playbook opens beside the prompts editor', await until(`(function(){ var r=document.getElementById('pb-root'), h=document.querySelector('#tradeboard-root .tb-pb-host'); return r && h && h.contains(r); })()`, 20000));
-  await js(`window.tbControlShow && window.tbControlShow('prompts'); 1`);   // R9: Control opens on Watchlists
-  await tab('prompt');
-  ok('back on Control, the editor is closed and the preview shows the edit', await until(`!document.querySelector('#tradeboard-root .tb-pr-host') && /Short\\./.test((document.querySelector('#tradeboard-root .ctl-pr-preview')||{}).innerText||'')`, 4000));
+  await tab('analysis');
+  ok('back on Analysis, the editor is closed and the preview shows the edit', await until(`!document.querySelector('#tradeboard-root .tb-pr-host') && /Short\\./.test((document.querySelector('#tradeboard-root .ana-preview-doc')||{}).innerText||'')`, 4000));
 
   console.log('\nCatalysts');
   await tab('catalysts');
@@ -207,8 +209,8 @@ const worker = {
   // Tap Quick (not the starred one), then Edit in Control: Control opens on Quick.
   await js(`[...document.querySelectorAll('#tradeboard-root .ana-pchip')].find(x=>/Quick/.test(x.innerText)).click(); 1`); await sleep(80);
   await js(`[...document.querySelectorAll('#tradeboard-root .ana-chip')].find(x=>/edit in control/i.test(x.innerText)).click(); 1`); await sleep(900);
-  ok('Edit in Control opens Control on that prompt', await until(`(function(){ var on=document.querySelector('#tradeboard-root .tb-pchip.on'); return !!on && /Quick/.test(on.innerText); })()`, 4000),
-    await js(`var on=document.querySelector('#tradeboard-root .tb-pchip.on'); return on?on.innerText:'none';`));
+  ok('Edit in Control opens Control on that prompt', await until(`(function(){ var on=document.querySelector('#tradeboard-root .ana-pchip.lit'); return !!on && /Quick/.test(on.innerText); })()`, 4000),
+    await js(`var on=document.querySelector('#tradeboard-root .ana-pchip.lit'); return on?on.innerText:'none';`));
 
   console.log('\nPhone width');
   await size(390, 844); await sleep(1000);
@@ -225,7 +227,8 @@ const worker = {
       await btn('#tradeboard-root .tbx-actions', 'DEBRIEF');
     }
   }
-  await btn('#tradeboard-root .ctl-pr-bar', 'EDIT');
+  await tab('analysis'); await sleep(600);
+  await btn('#tradeboard-root .ana-pm-tools', 'EDIT');
   ok('the editor opens on a phone too', await editorOpen('Be brief.'));
   await sleep(500);
   await shot('tradehub-control-edit-phone');
