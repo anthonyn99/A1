@@ -157,6 +157,19 @@ const ok = (name, cond, extra) => {
     await shot('brain-1280');
     await js(`document.querySelector('[data-ncx-brain-kind="graveyard"]').click(); 1`);
     ok('...the Graveyard pill switches the list', await until(`document.querySelectorAll('[data-ncx-brain-list="graveyard"] [data-ncx-brain-item]').length === 2`, 4000));
+    // Batch 11 E6: each brain card names its desk; the Content pill lists the lessons from Tony's Content, one read a visit.
+    ok('...E6: each graveyard card names its desk', await js(`var c=[...document.querySelectorAll('[data-ncx-brain-list="graveyard"] [data-ncx-brain-desk]')].map(function(x){return x.getAttribute('data-ncx-brain-desk')+':'+x.innerText.trim();}); return c.join(',') === 'day:Day,scalp:Scalp';`), await js(`return [...document.querySelectorAll('[data-ncx-brain-desk]')].map(function(x){return x.outerHTML.slice(0,120);}).join(' | ');`));
+    ok('...E6: the Content pill carries its count from one read', await until(`/2/.test((document.querySelector('[data-ncx-brain-kind="content"]')||{}).innerText||'')`, 4000) && bot.knowReads === 1, 'reads ' + bot.knowReads);
+    await js(`document.querySelector('[data-ncx-brain-kind="content"]').click(); 1`);
+    ok('...E6: Content lists each lesson as its own outlined card, no second read', await until(`document.querySelectorAll('[data-ncx-content-list] [data-ncx-content-item]').length === 2`, 4000) && bot.knowReads === 1
+      && await js(`var c=document.querySelector('[data-ncx-content-item="3"]'), cs=getComputedStyle(c); return parseFloat(cs.borderTopWidth) > 0 && /first 15 minutes/.test(c.innerText) && /2 strategies from it/i.test(c.innerText);`), await js(`var l=document.querySelector('[data-ncx-content-list]'); return l ? l.innerText.slice(0,300) : 'none';`) + ' reads ' + bot.knowReads);
+    await js(`document.querySelector('[data-ncx-content-item="3"]').click(); 1`);
+    ok('...E6: a lesson opens with its hypothesis, the strategies it inspired and where it came from', await until(`!!document.querySelector('[data-ncx-drawer]') && /gap-hold v2/.test(document.querySelector('[data-ncx-drawer]').innerText)`, 4000)
+      && await js(`var d=document.querySelector('[data-ncx-drawer]'), a=d.querySelector('a[href="https://example.com/post/gap"]'); return /drifts the gap/.test(d.innerText) && !!a && a.target === '_blank' && /noopener/.test(a.rel);`), await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText.slice(0,400) : 'none';`));
+    await js(`var x=document.querySelector('[data-ncx-drawer] [data-ncx-close], [data-ncx-drawer] .nc-close, [data-ncx-drawer] button[aria-label="Close"]'); if (x) x.click(); else document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
+    await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
+    await js(`document.querySelector('[data-ncx-brain-kind="graveyard"]').click(); 1`);
+    await until(`document.querySelectorAll('[data-ncx-brain-list="graveyard"] [data-ncx-brain-item]').length === 2`, 4000);
     ok('NC9: the Memory card holds its list in sections (Today, This week, Earlier) that scroll inside the card, and every card\'s text is behind a "?"',
       await js(`var p=document.querySelector('[data-ncx-brainpage]'), l=p.querySelector('.nc-bsecs'), c=p.querySelector('.nc-brain-card');
         return !!l && l.querySelectorAll('.nc-bsec .nc-bsec-h').length >= 1 && getComputedStyle(l).overflowY === 'auto' && c.getBoundingClientRect().height <= Math.max(420, innerHeight - 200)
