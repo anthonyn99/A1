@@ -128,7 +128,6 @@ function paperRoutes(pp, posted, req, u, p) {
   if (p === '/paper/orders' && m === 'GET') return { json: { ok: true, paper: true, orders: u.searchParams.get('status') === 'closed' ? pp.closed : pp.orders } };
   if (p === '/paper/activities' && m === 'GET') return { json: { ok: true, fills: pp.fills } };
   if (p === '/paper/log' && m === 'GET') return { json: { ok: true, orders: pp.log } };
-  if (p === '/paper/runs' && m === 'GET') return { json: { ok: true, runs: pp.runs } };
   if (p === '/paper/orders' && m === 'POST') {
     const b = body();
     if (pp.kill && !b.closing) return { status: 422, json: { ok: false, error: 'the kill switch is on: only closing orders and cancels go out' } };
@@ -145,10 +144,7 @@ function paperRoutes(pp, posted, req, u, p) {
   if (dl && m === 'POST') { const b = body(), par = pp.orders.find((y) => y.id === b.parent); if (!par || !(par.legs || []).some((l) => l.id === dl[1])) return { status: 404, json: { ok: false, error: 'that take profit or stop loss is not part of this order' } }; par.legs = par.legs.filter((l) => l.id !== dl[1]); return { json: { ok: true, paper: true, order: null, kept: 'sl', steps: ['the take profit was cancelled'] } }; }
   const ps = /^\/paper\/positions\/([A-Z.]+)$/.exec(p);
   if (ps && m === 'DELETE') { pp.positions = pp.positions.filter((y) => y.symbol !== ps[1]); return { json: { ok: true, order: { symbol: ps[1] } } }; }
-  if (p === '/paper/kill' && m === 'POST') { const b = body(); pp.kill = b.on !== false; let n = 0; if (pp.kill) { n = pp.orders.length; pp.closed.unshift(...pp.orders.map((x) => ({ ...x, status: 'canceled' }))); pp.orders = []; pp.runs.forEach((r) => { if (r.state === 'running') r.state = 'paused'; }); } return { json: { ok: true, kill: pp.kill, canceled: n } }; }
-  if (p === '/paper/runs' && m === 'POST') { const b = body(), run = { id: 'rlive' + (pp.next++) + 'x', name: b.name, created: CLOCK - 30 * 86400000, spec: b.spec, capital: b.capital, limits: { maxPositions: 5, maxPositionPct: 20, maxOrdersDay: 20, dailyLossPct: 3, maxDrawdownPct: 15, ...(b.limits || {}) }, state: 'running', by: b.who || 'tony', equity: [], stats: null }; pp.runs.unshift(run); return { json: { ok: true, run } }; }
-  const rn = /^\/paper\/runs\/([\w]+)$/.exec(p);
-  if (rn && m === 'PATCH') { const b = body(), r = pp.runs.find((x) => x.id === rn[1]); if (b.state) r.state = b.state; return { json: { ok: true, run: r } }; }
+  if (p === '/paper/kill' && m === 'POST') { const b = body(); pp.kill = b.on !== false; let n = 0; if (pp.kill) { n = pp.orders.length; pp.closed.unshift(...pp.orders.map((x) => ({ ...x, status: 'canceled' }))); pp.orders = []; } return { json: { ok: true, kill: pp.kill, canceled: n } }; }
   return null;
 }
 /* ── Phase 13: options, macro and earnings context (lib/context.js) ─────── */
@@ -299,10 +295,10 @@ function quantApi() {
     ai: { plan: [], brief: null }, prevSnapshot: null,
     // Phase 9C: quant-api's /paper/… over Alpaca paper, played here.
     pp: { kill: false, defaultCapital: 100000, book: null, account: { equity: 100000, last_equity: 99600, cash: 98000, buying_power: 392000, daytrade_count: 0 }, positions: [{ symbol: 'NVDA', qty: 10, side: 'long', avg: 160, price: 164, value: 1640, pnl: 40, pnlPct: 0.025, dayPnl: 12 }],
-      orders: [], closed: [], log: [], runs: [], fills: [], next: 1 },
+      orders: [], closed: [], log: [], fills: [], next: 1 },
     // Batch 4 T2: Webull's paper sandbox, its own account (Individual Margin, $1M), nothing shared with Alpaca's.
     wb: { kill: false, defaultCapital: 1000000, book: null, account: { id: 'MRG1', label: 'Individual Margin', equity: 1000000, last_equity: null, cash: 1000000, buying_power: 4000000, day_pnl: 0 }, positions: [],
-      orders: [{ id: 'wbo1', symbol: 'AAPL', side: 'buy', type: 'limit', qty: 1, limit_price: 50, status: 'new', time_in_force: 'gtc', created_at: '2026-11-21T22:44:54.339Z' }], closed: [], log: [], runs: [], fills: [], next: 1 }, orca: { models: [{ id: 'deepseek/free', routable: true }, { id: 'perplexity/free', routable: true }, { id: 'chatgpt/free', routable: false }] } };
+      orders: [{ id: 'wbo1', symbol: 'AAPL', side: 'buy', type: 'limit', qty: 1, limit_price: 50, status: 'new', time_in_force: 'gtc', created_at: '2026-11-21T22:44:54.339Z' }], closed: [], log: [], fills: [], next: 1 }, orca: { models: [{ id: 'deepseek/free', routable: true }, { id: 'perplexity/free', routable: true }, { id: 'chatgpt/free', routable: false }] } };
   const worker = {
     patterns: [LWC, 'https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*', 'https://quant-api.av1-2.workers.dev/*', 'https://orca.vedapatel05.workers.dev/*'],
     handle(req) {
