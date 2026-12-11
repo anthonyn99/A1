@@ -225,6 +225,16 @@ globalThis.fetch = async (url, opts = {}) => {
   ok('the push: secret header, Tony\'s page with the chart link, a tag per rule and trigger (so a new alert never replaces the last)', pushed && pushed.headers['x-quant-secret'] === 's3cret' && /tradehub\.html#alert=chart:NVDA$/.test(pushed.body.url) && /^tbq-[a-z0-9]+$/.test(pushed.body.tag) && pushed.body.tag.length <= 64, pushed);
   c = await A.check(env, MON_10 + 240000);
   ok('one alert fires ONCE: the next minute, still above, nothing', !c.fired.some((f) => f.rule === pid));
+  // Batch 11 E2: the price checks' calls reach /usage in bulk, every tenth minute, ten minutes' worth in one write.
+  {
+    let t10 = MON_10 + 300000; while (Math.floor(t10 / 60000) % A.ALERT_COUNT_EVERY !== 0) t10 += 60000;
+    const svc = (s) => (env.DB.sql.prepare('SELECT n FROM usage WHERE service = ?').get(s) || { n: 0 }).n;
+    const y0 = svc('yahoo');
+    c = await A.check(env, t10 + 60000);
+    const y1 = svc('yahoo');
+    c = await A.check(env, t10);
+    ok('price checks are counted in /usage every tenth minute (calls x 10), and not in between', y1 === y0 && c.counted && c.counted.yahoo === A.ALERT_COUNT_EVERY && svc('yahoo') === y0 + A.ALERT_COUNT_EVERY, JSON.stringify([y0, y1, svc('yahoo'), c.counted]));
+  }
   r = await call(env, 'GET', '/alerts/fires');
   ok('the bell: the fire is listed, unseen, with the devices it reached', r.body.unseen >= 1 && r.body.fires.some((f) => f.rule_id === pid && f.pushed === 1 && f.devices.includes('Pixel')));
   await call(env, 'POST', '/alerts/seen');
