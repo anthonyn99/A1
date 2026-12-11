@@ -68,15 +68,15 @@ const HOSTS = [
       await H.until(`document.querySelector('.tb-navtab')`, 20000); await sleep(2500);
       await H.js(`var t=[...document.querySelectorAll('.tb-navtab[data-navid="playbook"]')].find(b=>b.offsetParent) || document.querySelector('.tb-navtab[data-navid="playbook"]'); if(t) t.click(); return 1;`);
     } },
-  { name: 'TradeHub prompts (Control)', key: 'prm', id: 'p_look', done: true,
+  { name: 'TradeHub prompts (Analysis)', key: 'prm', id: 'p_look', done: true,
     async load(H) {
       await H.js(seed({ 'dashboards/tradeboard_prompts': { prompts: [{ id: 'p_look', name: 'Look', text: '## Heading' }] },
         'dashboards/tradehub_prompts': { _order: ['p_look'], e_p_look: entry('p_look', 'Look') } },
         `localStorage.setItem('a1_sweep_day:tradehub','${new Date().toISOString().slice(0, 10)}');`));
       await H.nav(BASE + 'tradehub.html');
       await H.until(`document.querySelector('.tb-navtab')`, 20000); await sleep(2500);
-      await H.js(`var t=[...document.querySelectorAll('.tb-navtab[data-navid="prompt"]')].find(b=>b.offsetParent) || document.querySelector('.tb-navtab[data-navid="prompt"]'); if(t) t.click(); return 1;`); await sleep(900);
-      await H.js(`var b=[...document.querySelectorAll('#tradeboard-root .ctl-pr-bar button')].find(x=>/edit/i.test(x.innerText)); if(b) b.click(); return 1;`);
+      await H.js(`window.tbAnalysis && window.tbAnalysis.show('launch'); var t=[...document.querySelectorAll('.tb-navtab[data-navid="analysis"]')].find(b=>b.offsetParent) || document.querySelector('.tb-navtab[data-navid="analysis"]'); if(t) t.click(); return 1;`); await sleep(900);
+      await H.js(`var b=[...document.querySelectorAll('#tradeboard-root .ana-pm-tools button')].find(x=>/edit/i.test(x.innerText)); if(b) b.click(); return 1;`);
       return 'mounted';
     } },
   { name: 'StudyOS notes (V1)', key: 'stn', id: 'e_a',

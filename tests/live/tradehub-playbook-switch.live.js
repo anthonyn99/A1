@@ -8,7 +8,7 @@
 // never ran, no Playbook was ever built, and only a reload brought it back.
 //
 //   1. leave the tab the instant the mount begins, come back: the Playbook is there
-//   2. the same for Control's prompt editor (instance prm)
+//   2. the same for Analysis' prompt editor (Launch, instance prm)
 //   3. hop between tabs many times, fast: still there, exactly one of it
 //   4. a mount that fails says so and offers Retry, and Retry opens it
 //
@@ -48,8 +48,8 @@ const worker = {
     await sleep(2000);
   };
   const TAB = (id) => `[...document.querySelectorAll('.tb-navtab[data-navid="${id}"]')].find(b=>b.offsetParent)`;
-  // R9: Control opens on its Watchlists section; the prompt checks here need Prompts.
-  const go = (id) => js(`${id === 'prompt' ? "window.tbControlShow && window.tbControlShow('prompts');" : ''} var t=${TAB(id)}; if(t) t.click(); 1`);
+  // The prompts live in Analysis ▸ Launch (2026-12-11); 'prompt' here means that editor's tab.
+  const go = (id) => js(`${id === 'prompt' ? "window.tbAnalysis && window.tbAnalysis.show('launch');" : ''} var t=${TAB(id === 'prompt' ? 'analysis' : id)}; if(t) t.click(); 1`);
   const shown = `(function(){ var r=document.getElementById('pb-root'), h=document.querySelector('#tradeboard-root .tb-pb-host'); return !!(r && h && h.contains(r) && document.querySelectorAll('#pb-entries-list .entry-item').length > 0); })()`;
   // Leave for `away` the instant Notebook is told to mount `key`: mount() records
   // the instance (mounts[key] = cfg) right after the host's box was handed over.
@@ -92,19 +92,19 @@ const worker = {
   await go('playbook');
   ok('and after more hops once it is open', await until(shown, 8000));
 
-  console.log("\nControl's prompt editor, left as it starts to open");
+  console.log("\nAnalysis' prompt editor, left as it starts to open");
   await boot();
-  const EDIT = `[...document.querySelectorAll('#tradeboard-root .ctl-pr-bar button')].find(b=>b.offsetParent&&/^edit$/i.test(b.innerText.trim()))`;
+  const EDIT = `[...document.querySelectorAll('#tradeboard-root .ana-pm-tools button')].find(b=>b.offsetParent&&/^edit$/i.test(b.innerText.trim()))`;
   await go('prompt');
-  ok('Control shows a prompt with Edit', await until(EDIT, 10000));
+  ok('Analysis ▸ Launch shows a prompt with Edit', await until(EDIT, 10000));
   await leaveWhenMountBegins('prm', 'journal');
   await js(`var b=${EDIT}; if(b) b.click(); 1`);
-  ok('Control was left while the editor was mounting', await until('window.__left === 1', 8000));
+  ok('Analysis was left while the editor was mounting', await until('window.__left === 1', 8000));
   await sleep(4000);
   await go('prompt');
   await sleep(800);
   await js(`var b=${EDIT}; if(b) b.click(); 1`);
-  ok('back in Control, Edit opens the editor', await until(`(function(){ var r=document.getElementById('prm-root'), h=document.querySelector('#tradeboard-root .tb-pr-host'); return !!(r && h && h.contains(r)); })()`, 15000),
+  ok('back in Analysis, Edit opens the editor', await until(`(function(){ var r=document.getElementById('prm-root'), h=document.querySelector('#tradeboard-root .tb-pr-host'); return !!(r && h && h.contains(r)); })()`, 15000),
     await js(`var h=document.querySelector('#tradeboard-root .tb-pr-host'); return 'host: ' + (h ? h.innerHTML.slice(0,120) : 'none') + ' | root: ' + !!document.getElementById('prm-root');`));
 
   console.log('\nA mount that fails says so, and Retry opens it');
