@@ -20,9 +20,11 @@ import { dayTrades } from './brief.js';
 // `desk` is the agent's desk (null for the shared ones); `job` is its one line.
 const SCOUT_JOB = { day: 'Hunts intraday longs and shorts, flat by the close', swing: 'Hunts multi-day long setups', invest: 'Hunts long-horizon positions that beat SPY', scalp: 'Hunts scalps of an hour or less, both sides' };
 const TRADER_JOB = { day: 'Trades the day strategies: enters, trails, flattens by the close', swing: 'Trades the swing strategies: holds for days, trails, exits on time', invest: 'Trades the invest strategies and the Scanner\'s Invest picks', scalp: 'Trades the scalps all session, both sides' };
+// Batch 11 E1h: each desk its own letters (Swing and Scalp both read S before).
+export const DESK_LETTER = { day: 'D', swing: 'S', invest: 'I', scalp: 'SC' };
 export const AGENTS = [
-  ...ROLES.map((r) => ({ id: 'scout-' + r, name: scoutName(r), letter: r[0].toUpperCase(), group: 'scouts', desk: r, role: SCOUT_JOB[r] })),
-  ...ROLES.map((r) => ({ id: 'trader-' + r, name: traderName(r), letter: r[0].toUpperCase(), group: 'traders', desk: r, role: TRADER_JOB[r] })),
+  ...ROLES.map((r) => ({ id: 'scout-' + r, name: scoutName(r), letter: DESK_LETTER[r] || r[0].toUpperCase(), group: 'scouts', desk: r, role: SCOUT_JOB[r] })),
+  ...ROLES.map((r) => ({ id: 'trader-' + r, name: traderName(r), letter: DESK_LETTER[r] || r[0].toUpperCase(), group: 'traders', desk: r, role: TRADER_JOB[r] })),
   { id: 'researcher', name: 'Researcher', letter: 'R', group: 'shared', desk: null, role: 'Searches the web news four times a day; confirms each fact with two outlets' },
   { id: 'quant', name: 'Quant', letter: 'Q', group: 'shared', desk: null, role: 'Turns an idea into a strategy and backtests it' },
   { id: 'critic', name: 'Critic', letter: 'C', group: 'shared', desk: null, role: 'Tries to kill every strategy that passes the Gate' },
