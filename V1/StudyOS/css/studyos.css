@@ -1278,7 +1278,8 @@ body[data-sos-gate="locked"]  #study-root { visibility: hidden; }
 @media (max-width: 640px) {
   #sos-bottom-nav {
     display: flex;
-    position: fixed; bottom: 0; left: 0; right: 0;
+    position: fixed; left: 0; right: 0;
+    bottom: calc(-1 * var(--sos-ios-gap, 0px));   /* iOS 26 home-screen gap, shell.js */
     z-index: 10050;
     background: var(--bg2, #1f2022);
     border-top: 1px solid var(--border, rgba(255,255,255,0.09));
