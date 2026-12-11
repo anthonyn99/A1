@@ -166,7 +166,7 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx-content-item="3"]').click(); 1`);
     ok('...E6: a lesson opens with its hypothesis, the strategies it inspired and where it came from', await until(`!!document.querySelector('[data-ncx-drawer]') && /gap-hold v2/.test(document.querySelector('[data-ncx-drawer]').innerText)`, 4000)
       && await js(`var d=document.querySelector('[data-ncx-drawer]'), a=d.querySelector('a[href="https://example.com/post/gap"]'); return /drifts the gap/.test(d.innerText) && !!a && a.target === '_blank' && /noopener/.test(a.rel);`), await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText.slice(0,400) : 'none';`));
-    await js(`var x=document.querySelector('[data-ncx-drawer] [data-ncx-close], [data-ncx-drawer] .nc-close, [data-ncx-drawer] button[aria-label="Close"]'); if (x) x.click(); else document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
+    await js(`var x=document.querySelector('[data-ncx-drawer] [data-ncx="close"]'); if (x) x.click(); else document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
     await js(`document.querySelector('[data-ncx-brain-kind="graveyard"]').click(); 1`);
     await until(`document.querySelectorAll('[data-ncx-brain-list="graveyard"] [data-ncx-brain-item]').length === 2`, 4000);
