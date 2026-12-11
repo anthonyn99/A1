@@ -75,7 +75,7 @@ const ok = (name, cond, extra) => {
     const press = async (x, y) => { await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await sleep(120); await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }); await sleep(90); await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 }); };
     const centre = async (sel) => JSON.parse(await js(`var b=document.querySelector('${sel}').getBoundingClientRect(); return JSON.stringify([b.x+b.width/2,b.y+b.height/2]);`));
     await sleep(1200);
-    let pt = await centre('[data-ncx-office-room="swing"]'); await press(pt[0], pt[1]);
+    let pt = await centre('[data-ncx-office-room="swing"]'); console.log('DEBUG', pt, await js(`var t=document.elementFromPoint(${pt[0]},${pt[1]}); return (t&&t.className)+' | focused='+globalThis._tbOps.cortexDesk.focused()+' | scrim='+!!document.querySelector('.a1-scrim')+' | off='+document.querySelector('[data-ncx-office-room="swing"]').className;`)); await press(pt[0], pt[1]);
     ok('a real mouse click on a room card goes into that room', await until(`globalThis._tbOps.cortexDesk.focused()==='swing'`, 3000));
     await sleep(1100);
     ok('...zoomed in, an arrow at each side of the view', await js(`return [...document.querySelectorAll('[data-ncx-office-step]')].every(function(b){ return getComputedStyle(b).pointerEvents==='auto' && b.getAttribute('aria-label'); });`));
