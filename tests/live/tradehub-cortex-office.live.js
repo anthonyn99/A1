@@ -42,7 +42,7 @@ const ok = (name, cond, extra) => {
       await js(`return JSON.stringify({ office: !!document.querySelector('[data-ncx-office]'), floor: !!document.querySelector('[data-ncx-floor]'), gl: window.__gl });`));
     ok('a hovering card for each of the seven rooms and one for the brain', await until(`document.querySelectorAll('[data-ncx-office-room]').length === 8`, 8000),
       await js(`return [...document.querySelectorAll('[data-ncx-office-room]')].map(function(x){return x.getAttribute('data-ncx-office-room');}).join();`));
-    ok('...each room card names its room, its agents and its three numbers', await js(`var d=document.querySelector('[data-ncx-office-room="day"]'); return !!d && /Day desk/.test(d.textContent) && /2 agents/.test(d.textContent) && /3 of 4/.test(d.textContent) && d.querySelectorAll('.nco-stat').length === 3;`));
+    ok('...each room card names its room and its agents, nothing more (Helios refine 4: numbers wait for a click)', await js(`var d=document.querySelector('[data-ncx-office-room="day"]'); return !!d && /Day desk/.test(d.textContent) && /Day Scout/.test(d.textContent) && /Day Trader/.test(d.textContent) && d.querySelectorAll('.nco-label-ag').length === 2 && !d.querySelector('.nco-stat') && !/3 of 4/.test(d.textContent);`));
     ok('the canvas fills its card at a capped pixel ratio', await js(`var cv=document.querySelector('[data-ncx-office] canvas'), r=cv.getBoundingClientRect(), k=document.querySelector('[data-ncx-office-card]').getBoundingClientRect(); return cv.width>0 && cv.width <= Math.ceil(r.width*1.75)+1 && Math.abs(r.width-k.width) < 3 && r.height >= 400;`));
     ok('the room cards sit inside the office', await js(`var k=document.querySelector('[data-ncx-office-card]').getBoundingClientRect(); return [...document.querySelectorAll('[data-ncx-office-room]:not(.is-off)')].every(function(p){ var r=p.getBoundingClientRect(); return r.left>=k.left-2 && r.right<=k.right+2 && r.top>=k.top-2 && r.bottom<=k.bottom+2; });`),
       await js(`var k=document.querySelector('[data-ncx-office-card]').getBoundingClientRect(); return [...document.querySelectorAll('[data-ncx-office-room]:not(.is-off)')].map(function(p){ var r=p.getBoundingClientRect(); return p.dataset.ncxOfficeRoom+':'+Math.round(r.left-k.left)+','+Math.round(r.top-k.top)+','+Math.round(k.right-r.right)+','+Math.round(k.bottom-r.bottom); }).join(' ');`));
@@ -110,6 +110,29 @@ const ok = (name, cond, extra) => {
     ok('leaving a room, then dragging and zooming mid-glide: the office still turns round the HQ\'s centre', Math.abs(t.x) < 1e-6 && Math.abs(t.z) < 1e-6 && !t.gliding, JSON.stringify(t));
     ok('...and the arrows hide again at home', await js(`return [...document.querySelectorAll('[data-ncx-office-step]')].every(function(b){ return getComputedStyle(b).pointerEvents==='none'; });`));
 
+    console.log('\n2c. Helios refine 4: free spin, every room lights on hover, no blank frame on a resize');
+    await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await sleep(1300);
+    const az0 = await js(`return globalThis._tbOps.cortexDesk.view && globalThis._tbOps.cortexDesk.target() && 1;`);
+    await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cv[0] - 500, y: cv[1] + 150, button: 'left', buttons: 1, clickCount: 1 });
+    for (let i = 1; i <= 30; i++) { await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cv[0] - 500 + i * 45, y: cv[1] + 150, buttons: 1 }); await sleep(16); }
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cv[0] + 850, y: cv[1] + 150, button: 'left', buttons: 0, clickCount: 1 });
+    const spun = await js(`return globalThis._tbOps.cortexDesk.heading();`);
+    ok('a long drag turns the HQ all the way round, past where it used to stop', az0 && Math.abs(spun.az - spun.home) > 2 * Math.PI * 0.9, JSON.stringify(spun));
+    await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await sleep(1400);
+    const lit = {};
+    for (const id of ['day', 'swing', 'research', 'invest', 'risk', 'scalp', 'library']) {
+      const p = await js(`var o=globalThis._tbOps.cortexDesk, k=o.centerOf('${id}'); return o.project(k.x, 0.4, k.z);`);
+      await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y }); await sleep(450);
+      lit[id] = await js(`var o=globalThis._tbOps.cortexDesk; return { h: o.hovered(), l: o.lifts() };`);
+    }
+    ok('pointing at each of the seven rooms lights that room\'s trim and rails, not only the Risk room', Object.entries(lit).every(([id, x]) => x.h === id && x.l[id] > 1.8 && Object.entries(x.l).every(([k, v]) => k === id || v < 1.2)), JSON.stringify(lit));
+    const card = await centre('[data-ncx-office-room="invest"]');
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: card[0], y: card[1] }); await sleep(450);
+    ok('...and pointing at a room\'s hovering card lights its room too', await js(`var o=globalThis._tbOps.cortexDesk; return o.hovered()==='invest' && o.lifts().invest > 1.8;`));
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await sleep(300);
+    ok('a resize draws the office again before the page paints (no blank frame while the sidebar opens or closes)', await js(`return new Promise(function(res){ var card=document.querySelector('[data-ncx-office-card]'), o=globalThis._tbOps.cortexDesk, f0; var ro=new ResizeObserver(function(){ ro.disconnect(); var n=o.frames()-f0; card.style.width=''; res(n >= 1); }); f0=o.frames(); card.style.width=(card.getBoundingClientRect().width-37)+'px'; ro.observe(card); });`));
+    await sleep(400);
+
     console.log('\n3. One card per agent, grouped; every process');
     ok('the desks are four Scout → Trader pairs, each Scout first, a line between', await js(`var p=[...document.querySelectorAll('[data-ncx-desk-row]')]; return p.length===4 && p.every(function(x){ var a=x.querySelectorAll('.nco-pair-b > [data-ncx-agent]'); return a.length===2 && /^scout-/.test(a[0].dataset.ncxAgent) && /^trader-/.test(a[1].dataset.ncxAgent) && !!x.querySelector('.nco-link'); });`));
     ok('the shared agents sit by team: the Research lab, the Risk room, the Library', await js(`return ['research','risk','library'].every(function(t){ return !!document.querySelector('[data-ncx-group="shared"] [data-ncx-group="'+t+'"]'); }) && document.querySelectorAll('[data-ncx-group="research"] [data-ncx-agent]').length===3;`));
@@ -157,7 +180,7 @@ const ok = (name, cond, extra) => {
     ok('...a status change blends in, not a jump (part way through a moment later)', mid.working > 0.05 && mid.working < 0.95, JSON.stringify(mid));
     await sleep(1400);
     R0 = await rs();
-    ok('...then settles: the Scout works, the Critic (off) sleeps, a failed Trader stays idle', R0['scout-scalp'].state === 'working' && R0['scout-scalp'].blend.working > 0.95 && R0.critic.state === 'asleep' && R0.critic.blend.asleep > 0.95 && R0['trader-scalp'].state === 'idle', JSON.stringify([R0['scout-scalp'], R0.critic, R0['trader-scalp']]));
+    ok('...then settles: the Scout works, the Critic (off) sleeps, a failed Trader is down and sleeps too (Helios refine 4)', R0['scout-scalp'].state === 'working' && R0['scout-scalp'].blend.working > 0.95 && R0.critic.state === 'asleep' && R0.critic.blend.asleep > 0.95 && R0['trader-scalp'].state === 'asleep', JSON.stringify([R0['scout-scalp'], R0.critic, R0['trader-scalp']]));
     bot.agentStatus = null; await js(`globalThis._tbOps.cortexDesk.refresh(); return 1;`); await sleep(400);
 
     console.log('\n5. Frames only while on screen; nothing left behind');
