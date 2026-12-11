@@ -173,7 +173,8 @@ const ok = (name, cond, extra) => {
     for (let i = 0; i < 4; i++) { await sub('Board'); await sleep(300); await sub('Desk'); await until(`!!document.querySelector('[data-ncx-office] canvas')`, 15000); await sleep(400); }
     // The next view builds hidden and swaps in when filled (cortex.js stage); the office leaves at that swap.
     await sub('Board'); await until(`!document.querySelector('[data-cortex-tab] .nc-staged')`, 4000); await sleep(200);
-    ok('on another sub-tab: no office, no Iris hooks for it', await js(`return !document.querySelector('[data-ncx-office],[data-ncx-office-room]') && !(globalThis._tbOps && globalThis._tbOps.cortexDesk);`));
+    ok('on another sub-tab: no office, no Iris hooks for it', await js(`return !document.querySelector('[data-ncx-office],[data-ncx-office-room]') && !(globalThis._tbOps && globalThis._tbOps.cortexDesk);`),
+      await js(`var g=document.querySelector('[data-cortex-tab] > .nc-view'), o=document.querySelector('[data-ncx-office],[data-ncx-office-room]'); return JSON.stringify({ views: [].map.call(g.children, function(n){ return n.className + '|' + (n.dataset.ncxSubpage || ''); }), left: o ? o.outerHTML.slice(0, 120) + (g.contains(o) ? ' (in the view)' : ' (outside it)') : '', hooks: !!(globalThis._tbOps && globalThis._tbOps.cortexDesk) });`));
     const gl = await js(`return window.__gl;`);
     ok('every WebGL context the Desk made (its probe and its office) was given back when it closed', gl.made >= 10 && gl.lost === gl.made, gl0 + ' -> ' + JSON.stringify(gl));
     await countFrames(); await sleep(700);
