@@ -102,9 +102,8 @@ const ok = (name, cond, extra) => {
       await until(`(function(){ var v=document.querySelector('[data-ncx-vs]'); return !!v && v.classList.contains('nc-scsec') && !!v.querySelector('.nc-scsec-h .nc-col-n') && document.querySelectorAll('.nc-scgrid > .nc-scsec').length === 3; })()`, 8000),
       await js(`var v=document.querySelector('[data-ncx-vs]'); return v ? v.parentNode.innerText.slice(0, 300) : 'none';`));
     await shot('brief-1280');
-    // Tony 2026-11-27: the gold PAPER badge only came after opening Trading (paper.css); the tab loads it itself now.
-    ok('the PAPER badge wears its outline, from the tab\'s own stylesheet', await js(`var b=document.querySelector('[data-cortex-tab] .pt-badge'), cs=getComputedStyle(b); return !!document.getElementById('tbq-paper-css') && cs.borderTopStyle === 'solid' && cs.fontWeight >= 700;`),
-      await js(`var cs=getComputedStyle(document.querySelector('[data-cortex-tab] .pt-badge')); return cs.borderTopStyle + ' ' + cs.fontWeight;`));
+    // The tab still loads paper.css itself (its LIVE pill wears it); on Paper the badge is empty (Tony 2026-12-11).
+    ok('the tab loads paper.css itself; on Paper no badge shows', await js(`return !!document.getElementById('tbq-paper-css') && !document.querySelector('[data-cortex-tab] .pt-badge');`));
     ok('no Paper | Live switch in the header (Tony 2026-12-10); no PAPER tag beside the title (2026-12-11), Settings beside the title row', await js(`return !document.querySelector('[data-cortex-tab] [data-cortex-mode]') && !/PAPER/.test(document.querySelector('[data-cortex-tab] .tbx-title').textContent) && !!document.querySelector('[data-ncx-settings-btn]');`));
 
     console.log('\n1b. Desk, Board, Funnel, Brain (D9)');

@@ -194,7 +194,7 @@ const ok = (name, cond, extra) => {
     for (let i = 0; i < 6; i++) { await js(`document.querySelector('${T} [data-trade-mode="${i % 2 ? 'paper' : 'live'}"]').click(); return 1;`); await sleep(40); }
     ok('fast presses: nothing drawn, the last press wins', await js(`return !document.querySelector('.tbx-ripple') && document.querySelector('${T} [data-mode-badge]').textContent==='PAPER';`));
     await tab('cortex');
-    ok('Neo Cortex: PAPER', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='PAPER'`, 15000));
+    ok('Neo Cortex: Paper, no badge', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent===''`, 15000));
     await js(`return import(UI+'live-mode.js').then(function(m){ m.setMode('cortex','live'); return 1; });`);
     await sleep(60);
     ok('Neo Cortex Live: the LIVE pill only, no ring or backdrop', await js(`return !document.querySelector('.tbx-ripple') && document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)' && !document.querySelector('.tbx-live-bg:not(.tbv2-bg-host>*)');`));
