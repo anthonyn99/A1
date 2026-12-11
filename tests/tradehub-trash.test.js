@@ -263,9 +263,9 @@ function slice(startMarker, endMarker) {
   return (a < 0 || b < 0) ? '' : SRC.slice(a, b);
 }
 
-const promptPage = slice('function TBPromptPage(', '\n/* ═');
-check('TBPromptPage source was found', promptPage.length > 1000, promptPage.length + ' chars');
-check('TBPromptPage never writes Firestore itself', !/_fbSaveTBPrompts/.test(promptPage),
+const promptPage = slice('function TBPromptManager(', '\n/* ═');
+check('TBPromptManager source was found', promptPage.length > 1000, promptPage.length + ' chars');
+check('TBPromptManager never writes Firestore itself', !/_fbSaveTBPrompts/.test(promptPage),
       'it only ever holds the LIVE prompts — writing those would erase every trashed prompt');
 check('its delete goes to the trash', /onTrash\(/.test(promptPage));
 
