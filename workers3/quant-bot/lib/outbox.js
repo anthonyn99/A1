@@ -57,6 +57,9 @@ export function eventItem(e) {
   return null;
 }
 
+/** Each lab run session in words (tools/strat research.mjs dueSession, sweep, study). */
+export const RUN_LABEL = { premarket: 'Before the open', midday: 'Midday', postclose: 'After the close', invest: 'Invest run', now: 'Research now', sweep: 'Library sweep', study: 'Trading strats study' };
+
 /** An ended lab run → "research ready" (or "did not run"). */
 export function runItem(r, today = null) {
   // A failed run closed late (a dead run from an earlier day, found the next time the PC ticks) is history, not news.
@@ -64,7 +67,7 @@ export function runItem(r, today = null) {
   let res = [];
   try { res = JSON.parse(r.results || '[]'); } catch (e) {}
   const passed = res.filter((x) => x.pass).length, refused = res.filter((x) => x.pass === false).length, retired = res.filter((x) => x.retire).length;
-  const when = r.session === 'postclose' ? 'After the close' : r.session === 'premarket' ? 'Before the open' : 'Research now';
+  const when = RUN_LABEL[r.session] || 'Research run';   // Batch 11 E1h: was "Research now" for every other session
   const failed = r.outcome === 'failed';
   return { key: 'run:' + r.id, type: 'research', ts: r.ended,
     title: failed ? 'Neo Cortex: strategist did not run' : 'Neo Cortex research ready',
