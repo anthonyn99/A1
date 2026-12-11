@@ -358,6 +358,18 @@
       "delete": false
     },
     {
+      "id": "tradehub-debrief-tab-local",
+      "store": "localStorage",
+      "program": "tradehub",
+      "origin": "a1-priv",
+      "category": "unused",
+      "capDays": 0,
+      "exact": ["tb_debrief_tab"],
+      "owner": "TradeHub Analysis Debrief popup, retired 2026-12-11 (its tabs became Analysis sub-tabs)",
+      "reason": "The popup's last tab. Analysis remembers its sub-tab under tb_ana_sub now; nothing reads this key.",
+      "delete": false
+    },
+    {
       "id": "tradehub-manual-backtest-local",
       "store": "localStorage",
       "program": "tradehub",
