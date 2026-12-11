@@ -1,7 +1,7 @@
 // Helios N8 (A1-Priv docs/TradeHub/quant/n4-08.md): the daily brief and Helios's alerts in the real page,
 // quant-api and quant-bot played here. The Daily brief card (numbers, Claude's review, tomorrow, the week) and its
 // history picker; the deep links a push carries (cortex:brief:<day>, cortex:today:<day>:<id>); Control ▸ Alerts ▸ Iris
-// Cortex and the Status card's Alerts button; the bell's Helios filter; Analysis ▸ Debrief ▸ Helios; three widths.
+// Cortex and the Status card's Alerts button; the bell's Helios filter; Analysis ▸ Helios Debrief; three widths.
 //
 // Run: node tests/live/tradehub-cortex-brief.live.js   (own CDP_PORT; TH_PAGE_FILE=<copy> to try an unshipped page)
 'use strict';
@@ -112,28 +112,17 @@ function fakeBot() {
     const filters = await js(`var A=await import('/A1/TradeHub/data/alerts.js'); return JSON.stringify(A.FILTERS.find(function(f){return f.k==='cortex';}));`);
     ok('the bell\'s notification center has a Helios filter', /"kinds":\["cortex"\]/.test(filters), filters);
 
-    console.log('\n4. Analysis ▸ Debrief ▸ Helios');
-    await until('window.tbDebrief && window.MagiBrief', 20000);   // as tradehub-debrief.live.js: Debrief draws MAGI's answer with MagiBrief
-    await js(`window.MagiBrief.setView('brief'); 1`);
-    await js(`
-      window.__errs=[]; window.addEventListener('error',function(e){window.__errs.push(String(e.error&&e.error.stack||e.message));});
-      localStorage.setItem('tb_debrief_tab', 'cortex');
-      window._fbWatchDebriefAuto = function(cb){ cb({}); return function(){}; };
-      window._fbLoadMarketCal=async()=>({events:[],generatedAt:Date.now()});
-      window._fbLoadTBNews=async()=>({events:[{aiAnalyzed:false}],generatedAt:Date.now()});
-      var host=document.createElement('div'); host.id='__dbr'; document.body.appendChild(host);
-      host.__root=ReactDOM.createRoot(host);
-      host.__root.render(React.createElement(window.tbDebrief.Debrief, {onClose:function(){}, promptText:'', searches:[]}));
-      1`);
-    ok('Debrief has a Helios tab', await until(`!!document.querySelector('.dbr-tabs [data-dkey="cortex"]')`, 8000), await js('return JSON.stringify(window.__errs) + " dbr:" + !!document.querySelector(".dbr");') + ' console: ' + cons.slice(-3).join(' || '));
-    await js(`document.querySelector('.dbr-tabs [data-dkey="cortex"]').click(); 1`);
-    ok('...it draws the newest ready brief with its own day picker', await until(`(function(){ var b=document.querySelector('[data-dbr-cortex] [data-ncx-brief]'); return b && /Claude's review/i.test(b.innerText) && !!b.querySelector('[data-ncx-briefday]'); })()`, 10000),
+    console.log('\n4. Analysis ▸ Helios Debrief');
+    await js(`window.__errs=[]; window.addEventListener('error',function(e){window.__errs.push(String(e.error&&e.error.stack||e.message));}); window.tbAnalysis.show('cortex'); 1`);
+    await tab('analysis');
+    ok('Analysis has a Helios Debrief sub-tab', await until(`!!document.querySelector('#tradeboard-root [data-ana-sub="cortex"]')`, 8000), await js('return JSON.stringify(window.__errs);') + ' console: ' + cons.slice(-3).join(' || '));
+    await js(`document.querySelector('#tradeboard-root [data-ana-sub="cortex"]').click(); 1`);
+    ok('...it draws the newest ready brief with its own day picker', await until(`(function(){ var b=document.querySelector('[data-ana-pane="cortex"] [data-dbr-cortex] [data-ncx-brief]'); return b && /Claude's review/i.test(b.innerText) && !!b.querySelector('[data-ncx-briefday]'); })()`, 10000),
       await js(`var b=document.querySelector('[data-dbr-cortex]'); return b ? b.innerText : 'none';`));
 
     await shot('cortex-debrief-1280');
 
     console.log('\n5. Tablet and phone');
-    await js(`var h=document.getElementById('__dbr'); if(h&&h.__root){h.__root.unmount();h.remove();} 1`);
     await tab('cortex');
     await until(`!!document.querySelector('[data-ncx-sub="brief"]')`, 10000); await js(`document.querySelector('[data-ncx-sub="brief"]').click(); 1`);   // D9: the whole brief is its own sub-tab
     for (const [w, label] of [[820, 'tablet'], [390, 'phone']]) {
