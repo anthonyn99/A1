@@ -4278,6 +4278,236 @@ async function runTradeHubContentCron(env, at = Date.now()) {
   } catch (e) { console.warn('[tradehub-content] 6 AM sync', e?.message || e); }
 }
 
+// ════════════════════════════════════════════════════════════════════════════
+// FEATURE — TradeHub report digests  (POST /tradehub/report)
+//
+// TradeHub's Analysis tab shows three MAGI reports: the Daily Report (the
+// morning macro prompt), Today's Movers and Next Week. Each is a long council
+// answer; this turns one into a compact JSON dashboard (go / no-go, bias,
+// regime, drivers, the market dashboard, ...) that TradeHub draws as cards.
+//
+// ONE model call per report, ever: the result is kept in KV under the report's
+// id (MAGI's run id), so every later view and every other device reads the
+// cached copy. TradeHub warms it in the background the moment a new run lands,
+// so it is usually ready before the tab is opened. Body:
+//   { kind: 'daily'|'movers'|'weekly', id, text, peek?, model? }
+//   peek  → answer from the cache only (never spends a call)
+//   model → pin one model (comparison runs); its result is never cached
+// The chain leads with Gemini (Tony's key), with Cloudflare's Workers AI in the
+// middle so a Google-wide outage still gets an answer.
+// ════════════════════════════════════════════════════════════════════════════
+const REPORT_MODELS = [
+  'gemini-3.5-flash',                          // best reader of a 20k-character report; thinking stays "low"
+  'gemini-3.1-flash-lite',                     // fast, its own daily quota
+  '@cf/meta/llama-4-scout-17b-16e-instruct',   // Workers AI: survives a Gemini-wide 503 / cap
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+];
+const REPORT_TTL = 14 * 86400;   // a report is never rewritten; two weeks covers every look back
+const REPORT_MAX_IN = 60000;     // characters of report the model reads (the daily one runs ~20k)
+
+const RS = { type: 'STRING' };
+const RSIG = { type: 'STRING', enum: ['bull', 'bear', 'neutral'] };
+const RDIR = { type: 'STRING', enum: ['up', 'down', 'flat'] };
+const RSTRS = (max) => ({ type: 'ARRAY', maxItems: max, items: RS });
+const RARR = (max, props, req) => ({ type: 'ARRAY', maxItems: max, items: { type: 'OBJECT', properties: props, required: req || Object.keys(props) } });
+const ROBJ = (props, req) => ({ type: 'OBJECT', properties: props, required: req || Object.keys(props) });
+const RDRIVER = RARR(4, { title: RS, stance: RSIG, detail: RS });
+const RMOVE = RARR(10, { name: RS, move: RS, signal: RSIG, why: RS }, ['name', 'signal', 'why']);
+const RINDEX = RARR(10, { label: RS, value: RS, change: RS, dir: RDIR, note: RS }, ['label', 'value', 'dir']);
+
+const REPORT_KINDS = {
+  daily: {
+    maxOut: 8192, stagger: 25000,
+    schema: ROBJ({
+      headline: RS,
+      go: { type: 'STRING', enum: ['go', 'nogo', 'caution'] }, goNote: RS,
+      bias: { type: 'STRING', enum: ['bullish', 'bearish', 'neutral', 'mixed'] },
+      regime: RS, regimeTone: { type: 'STRING', enum: ['risk-on', 'risk-off', 'mixed'] },
+      confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
+      drivers: RDRIVER,
+      dashAsOf: RS, dashboard: RINDEX,
+      macro: RARR(9, { factor: RS, signal: RSIG, reason: RS }),
+      keyRisk: RS, keyOpportunity: RS,
+      premarket: RARR(7, { text: RS, signal: RSIG }), premarketNote: RS,
+      catalysts: RARR(7, { date: RS, event: RS, expect: RS, bull: RS, bear: RS, names: RSTRS(8) }, ['date', 'event', 'expect']),
+      movers: RMOVE,
+      leading: RARR(5, { name: RS, note: RS }, ['name']), lagging: RARR(5, { name: RS, note: RS }, ['name']), flowsNote: RS,
+      semiDrivers: RARR(6, { text: RS, signal: RSIG }),
+      semiMoved: RARR(7, { event: RS, signal: RSIG, tickers: RSTRS(6) }, ['event', 'signal']),
+      semiCatalysts: RARR(7, { date: RS, event: RS, note: RS, names: RSTRS(6) }, ['date', 'event']),
+      memory: RARR(6, { segment: RS, trend: RSIG, trendWord: RS, inventory: RS, pricing: RS }, ['segment', 'trend', 'trendWord']), memoryNote: RS,
+      setupVerdict: RS, setupSummary: RS,
+      plays: RARR(5, { ticker: RS, idea: RS }),
+      conditions: RARR(7, { label: RS, value: RS }),
+      avoid: RSTRS(8),
+    }, ['headline', 'go', 'goNote', 'bias', 'regime', 'regimeTone', 'confidence', 'drivers', 'dashboard', 'macro', 'premarket', 'catalysts',
+      'movers', 'leading', 'lagging', 'semiDrivers', 'semiMoved', 'semiCatalysts', 'memory', 'setupVerdict', 'setupSummary', 'plays', 'conditions']),
+    guide: [
+      'headline: the whole report\'s read in ONE sentence.',
+      'go: long-only execution today. "go", "nogo", or "caution" (conditional or selective). goNote: why, in 3-7 words.',
+      'bias: market bias. regime: the market regime in 1-3 words exactly as the report names it (e.g. "Risk-Off"); regimeTone: risk-on, risk-off or mixed. confidence: the report\'s confidence.',
+      'drivers: the TOP 3 market drivers; title 1-4 words, stance for stocks, detail one sentence.',
+      'dashAsOf: what session the dashboard numbers are from (e.g. "Thu, Dec 10 close"). dashboard: every market-dashboard figure (indices, SOX, VIX, 10Y, DXY, oil, Fed rate, futures...): label, value as written (keep %), change (blank if none), dir of the move, note (blank or 1-3 words).',
+      'macro: the macro scoreboard rows; signal is bull/bear/neutral for stocks (red=bear, green=bull, yellow=neutral); reason one short sentence. keyRisk and keyOpportunity: one sentence each.',
+      'premarket: today\'s premarket developments, one short line each, with their signal. premarketNote: the report\'s premarket assessment in one sentence.',
+      'catalysts: ONLY the S-tier (market-moving) catalysts of the next 10 trading days: date as written, event, expect (the expectation), bull and bear case in a few words, names = the sensitive tickers.',
+      'movers: what moved most since the last close (stocks, sectors, oil, yields, regions): name, move as written ("+3.5%", "-4.7%", or a word), signal for stocks, why in one short sentence.',
+      'leading / lagging: the leading and lagging sectors or industries, with a short note. flowsNote: where the money flows, in one sentence.',
+      'semiDrivers: the top semiconductor drivers (text one short sentence, signal). semiMoved: semiconductor events since the last close with the affected tickers.',
+      'semiCatalysts: the semiconductor next catalysts (date, event, the expected-vs-risk note, sensitive tickers).',
+      'memory: the memory / semiconductor cycle rows (DRAM, NAND, HBM, HDD...): segment, trend signal, trendWord (e.g. "Strong", "Weakening"), inventory (e.g. "Tight"), pricing (e.g. "Rising"). memoryNote: one sentence.',
+      'setupVerdict: the final verdict in 2-6 words (e.g. "NO-GO until confirmation"). setupSummary: the final recommendation for today in 1-2 sentences. plays: the highest-conviction trade ideas (ticker, idea in a few words). conditions: the execution requirements or levels to watch (label, value). avoid: tickers or setups to avoid.',
+    ],
+    ok: (d) => !!(d && d.headline && d.drivers.length && (d.dashboard.length || d.macro.length)),
+  },
+  movers: {
+    maxOut: 4096, stagger: 15000,
+    schema: ROBJ({
+      headline: RS, tone: { type: 'STRING', enum: ['bull', 'bear', 'mixed'] }, session: RS,
+      indices: RINDEX,
+      drivers: RDRIVER,
+      stocks: RMOVE,
+      leading: RSTRS(5), lagging: RSTRS(5),
+      takeaway: RS,
+    }, ['headline', 'tone', 'session', 'indices', 'drivers', 'stocks', 'takeaway']),
+    guide: [
+      'headline: what moved the market today, in ONE sentence. tone: how the session went for stocks. session: which session (e.g. "Thu, Dec 10").',
+      'indices: each index or market figure with its close and move (label, value as written, change, dir).',
+      'drivers: the 2-4 factors that moved the market most (title 1-4 words, stance for stocks, detail one sentence).',
+      'stocks: notable single movers (name = ticker or company, move as written, signal, why in one short sentence). Empty if none are named.',
+      'leading / lagging: sectors that led or lagged, a few words each. takeaway: the one thing to carry into tomorrow, one sentence.',
+    ],
+    ok: (d) => !!(d && d.headline && d.drivers.length),
+  },
+  weekly: {
+    maxOut: 6144, stagger: 20000,
+    schema: ROBJ({
+      headline: RS, week: RS,
+      risk: { type: 'STRING', enum: ['extreme', 'very high', 'high', 'moderate', 'low'] },
+      keyDays: RS, stance: RS,
+      top: RARR(5, { title: RS, impact: RS, when: RS, watch: RSTRS(4), bull: RSTRS(3), bear: RSTRS(3), names: RSTRS(10) }, ['title', 'impact', 'when', 'watch', 'bull', 'bear']),
+      calendar: RARR(18, { day: RS, time: RS, event: RS, impact: RS }, ['day', 'event', 'impact']),
+      dayRisk: RARR(7, { day: RS, level: RS }),
+      bullish: RSTRS(6), bearish: RSTRS(6),
+      takeaway: RS,
+    }, ['headline', 'week', 'risk', 'keyDays', 'stance', 'top', 'calendar', 'bullish', 'bearish', 'takeaway']),
+    guide: [
+      'headline: next week in ONE sentence (the dominant catalysts). week: the dates covered as written. risk: the weekly volatility risk. keyDays: the most important trading days. stance: the weekly trading stance in 1-4 words.',
+      'top: the ranked priority catalysts, in order: title, impact (e.g. "Extreme"), when (day and time as written), watch (what to watch, short items), bull (bullish if...), bear (bearish if...), names (most affected tickers).',
+      'calendar: every row of the weekly catalyst calendar: day (e.g. "Wed, Dec 9"), time (blank if none), event, impact word.',
+      'dayRisk: the risk level for each day if the report gives one (day short like "MON", level word). bullish / bearish: the biggest bullish catalysts and bearish risks, one short line each.',
+      'takeaway: the bottom line in 1-2 sentences.',
+    ],
+    ok: (d) => !!(d && d.headline && d.top.length),
+  },
+};
+
+// Report text as the model reads it: links, bare URLs and MAGI's ANSWER / NOTES
+// headings out, capped. The model never needs a URL to read a report.
+export function prepReportText(text) {
+  return String(text || '')
+    .replace(/\r/g, '')
+    .replace(/\[([^\]]{0,300})\]\((?:[^()]|\([^)]*\))*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/^#*\s*\**\s*(ANSWER|VERDICT)\s*\**\s*$/gim, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, REPORT_MAX_IN);
+}
+
+// One clean line of text: no markdown, no emoji, no trailing "Reuters+3" citation.
+const R_EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu;
+function cleanReportText(v, max) {
+  let s = String(v == null ? '' : v).replace(R_EMOJI, '').replace(/\*\*|__|`/g, '').replace(/\\([~*_#|\-+.])/g, '$1');
+  s = s.replace(/\s+/g, ' ').trim().replace(/\s+[A-Z][\w.&' -]{1,28}\+\d+\.?$/, '').trim();
+  return s.length > max ? s.slice(0, max - 1).trimEnd() + '…' : s;
+}
+const R_FALLBACK = ['neutral', 'caution', 'mixed', 'medium', 'flat', 'moderate'];
+const R_SYN = { bullish: 'bull', bearish: 'bear', bull: 'bullish', bear: 'bearish', 'no-go': 'nogo', 'no go': 'nogo', riskon: 'risk-on', riskoff: 'risk-off', 'risk on': 'risk-on', 'risk off': 'risk-off' };
+// Shape any model's answer to the schema: every field present, enums valid,
+// arrays capped, strings cleaned. A model that drops a field (Workers AI often
+// does) still yields a drawable dashboard.
+export function normalizeReport(v, schema) {
+  if (schema.type === 'OBJECT') {
+    const src = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    const out = {};
+    for (const [k, s] of Object.entries(schema.properties)) out[k] = normalizeReport(src[k], s);
+    return out;
+  }
+  if (schema.type === 'ARRAY') {
+    const list = Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]);
+    return list.map((x) => normalizeReport(x, schema.items))
+      .filter((x) => (typeof x === 'string' ? !!x : !!(x && Object.values(x).some((y) => typeof y === 'string' && y))))
+      .slice(0, schema.maxItems || 12);
+  }
+  if (schema.enum) {
+    let s = String(v == null ? '' : v).toLowerCase().trim().replace(/_/g, '-');
+    if (!schema.enum.includes(s) && schema.enum.includes(R_SYN[s])) s = R_SYN[s];
+    if (schema.enum.includes(s)) return s;
+    return schema.enum.find((x) => R_FALLBACK.includes(x)) || schema.enum[0];
+  }
+  return cleanReportText(v, 240);
+}
+
+function reportPrompt(kind, text) {
+  const K = REPORT_KINDS[kind];
+  return [
+    'You turn a long trading report into the data for a compact, glanceable dashboard.',
+    'Rules: use ONLY what the report says; never invent a number, date, ticker or event. Copy numbers exactly as written.',
+    'Every text field is one short phrase or sentence (at most about 110 characters): no markdown, no emoji, no source names such as "Reuters+3".',
+    'If the report has nothing for a field, give an empty string or an empty list.',
+    'Fields:',
+    ...K.guide.map((g) => '- ' + g),
+    '',
+    'THE REPORT:',
+    '"""',
+    prepReportText(text),
+    '"""',
+  ].join('\n');
+}
+
+async function handleReport(body, env) {
+  const kind = String(body.kind || '');
+  const K = REPORT_KINDS[kind];
+  if (!K) return json({ ok: false, error: 'unknown kind' }, 400);
+  const id = String(body.id || '');
+  if (!/^[\w:.-]{3,100}$/.test(id)) return json({ ok: false, error: 'bad id' }, 400);
+  const pin = typeof body.model === 'string' && /^(@cf\/[\w.\/-]{3,80}|gemini-[\w.-]{2,40})$/.test(body.model) ? body.model : '';
+  const kv = env.TOKEN_CACHE;
+  const key = 'thr:v1:' + kind + ':' + id;
+  if (!pin && kv) {
+    const hit = await kv.get(key).catch(() => null);
+    if (hit) return new Response(hit, { headers: { 'Content-Type': 'application/json', 'X-Cache': 'HIT', ...cors() } });
+  }
+  if (body.peek) return json({ ok: false, pending: true });
+  const text = String(body.text || '');
+  if (prepReportText(text).length < 200) return json({ ok: false, error: 'report too short' }, 400);
+  if (!pin && !env.TONY_GEMINI_KEY && !env.AI) return json({ ok: false, error: 'no model available' }, 503);
+  // Two devices seeing the same new report at once: the second waits for the first (best effort; KV is eventual).
+  const lock = 'thr:lock:' + kind + ':' + id;
+  if (!pin && kv) {
+    if (await kv.get(lock).catch(() => null)) return json({ ok: false, building: true }, 202);
+    await kv.put(lock, '1', { expirationTtl: 120 }).catch(() => {});
+  }
+  const t0 = Date.now();
+  try {
+    const r = await runStaggered(pin ? [pin] : REPORT_MODELS, keyFor(env, 'tony'), {
+      env, prompt: reportPrompt(kind, text), schema: K.schema, maxOutputTokens: K.maxOut,
+      deadlineMs: 85000, timeoutMs: 60000, staggerMs: K.stagger, maxLive: 2,
+      validate: (v) => K.ok(normalizeReport(v, K.schema)),
+    });
+    const digest = normalizeReport(r.value, K.schema);
+    const out = JSON.stringify({ ok: true, kind, id, digest, model: r.model, ms: Date.now() - t0, builtAt: Date.now(), soft: !!r.soft });
+    if (!pin && kv && !r.soft) await kv.put(key, out, { expirationTtl: REPORT_TTL }).catch(() => {});
+    return new Response(out, { headers: { 'Content-Type': 'application/json', 'X-Cache': 'MISS', ...cors() } });
+  } catch (e) {
+    return json({ ok: false, error: 'no model returned a usable dashboard', detail: String((e && e.message) || e).slice(0, 300), tried: (e && e.tried) || [] }, 503);
+  } finally {
+    if (!pin && kv) await kv.delete(lock).catch(() => {});
+  }
+}
+
 export default {
   async fetch(req, env, ctx) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors() });
@@ -4288,13 +4518,14 @@ export default {
       return json({
         ok: true,
         service: 'personal-ai',
-        version: 56, // bump when verifying a deploy went live
-        features: ['content-new','list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
+        version: 57, // bump when verifying a deploy went live
+        features: ['tradehub-report', 'content-new','list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
         quoteModels: { orca: QUOTE_ORCA_MODELS, gemini: QUOTE_GEMINI_MODELS },
         fuelModels: { orcaVision: FUEL_ORCA_VISION, orca: FUEL_ORCA_TEXT, gemini: FUEL_GEMINI_MODELS },
         orcaKey: !!env.TONY_ORCA_KEY,
         models: MODELS,
         refineModels: REFINE_MODELS,
+        reportModels: REPORT_MODELS,
         workersAi: !!env.AI,
         listModels: LIST_MODELS,
         listDictationModels: LIST_DICTATION_MODELS,
@@ -4337,6 +4568,7 @@ export default {
       if (path === '/taskhub/prep')   return handleTaskPrep(body, env);
       if (path === '/journal/format') return handleFormat(body, env);
       if (path === '/prompt/refine')  return handleRefine(body, env);
+      if (path === '/tradehub/report') return handleReport(body, env);
       if (path === '/ig/connect')     return handleIgConnect(body, env);
       if (path === '/ig/collection')  return handleIgCollection(body, env);
       if (path === '/ig/disconnect')  return handleIgDisconnect(body, env);
