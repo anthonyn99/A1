@@ -115,3 +115,10 @@ doc disagree, this file wins.
     without a way back. This is enforced where actions run, not only in
     prompts. Undoing something Iris created counts as a delete under this
     rule. This rule wins over every other Iris rule or capability.
+25. **Helios, never Neo Cortex.** TradeHub's trading bot (its tab, the HQ,
+    the desks and agents, the VM runner, its alerts, docs and plans) is
+    called Helios, inside the code and out, since 2026-12-11. Never write
+    "Neo Cortex" in anything new. Only the Oracle VM's own names
+    (`/etc/neo-cortex`, `~/.neo-cortex`, the VM's display name and deploy
+    key) keep the old name, because renaming them would break the running
+    machine; internal file names like `cortex.js` stay as they are.
