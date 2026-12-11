@@ -112,7 +112,7 @@ test('wilson bound, conviction and the trial rules are pure numbers', async () =
 /** quant-bot's mode: admission needs paper (2026-12-03: no shadow stage, no shadow mode). */
 // Batch 7 F4: `lifecycle` (optional) is stored with it, e.g. { slots: { day: 12 } } for a test of the twelve-slot pool.
 const setMode = (conn, mode, lifecycle = null) => conn.prepare("INSERT INTO bot_settings (version, at, author, reason, body) VALUES ((SELECT COALESCE(MAX(version), 0) + 1 FROM bot_settings), 1, 'tony', 'fixture', ?)").run(JSON.stringify({ mode, paused: false, ...(lifecycle ? { lifecycle } : {}) }));
-const ONE_DESK = { slots: { day: 12 } };   // these older tests fill the whole pool from the Day desk
+const ONE_DESK = { slots: { day: 12 }, shadow: { luckFdr: 1 } };   // these older tests fill the whole pool from the Day desk; their thin fixture records test slots, not luck (E1d off)
 
 test('admission (2026-12-05 night): every new strategy into shadow; paper only on an earned shadow record, twelve slots, best shadow PF first; a newer version replaces the older when promoted', async (t) => {
   const { conn, env } = await fixture(t);
@@ -158,7 +158,7 @@ test('admission (2026-12-05 night): every new strategy into shadow; paper only o
 test('Batch 7 F4: each desk has its own slots; a full desk waits or bumps only its own trial, never another desk\'s', async (t) => {
   const { conn, env } = await fixture(t);
   const { admit } = await life;
-  setMode(conn, 'paper', { slots: { day: 1, swing: 1, invest: 0, scalp: 0 } });
+  setMode(conn, 'paper', { slots: { day: 1, swing: 1, invest: 0, scalp: 0 }, shadow: { luckFdr: 1 } });   // slots, not luck (E1d off)
   const daily = { timeframe: '1d', window: null, entry: { all: [{ ind: 'close', op: '>', than: { ind: 'sma', args: [20] } }] }, exit: { any: [{ stop: 'atr', value: 2 }, { target: 'r', value: 2 }, { bars: 10 }] } };
   const swing = { ...daily, horizon: 'swing' };
   addStrategy(conn, 'day-a', { at: 100, report: { expectancyR: 0.1, trades: 50 } }); addStrategy(conn, 'day-b', { at: 101 }); addStrategy(conn, 'swing-a', { at: 102, extra: swing });
