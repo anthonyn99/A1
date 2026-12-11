@@ -78,9 +78,9 @@ function fakeBot() {
       return { json: { ok: true, items: items.filter((x) => !q || x.title.toLowerCase().includes(q.toLowerCase())) } }; }
     // Batch 11 E6: the lessons Tony's Content taught (bot_knowledge), each with the strategies it inspired.
     if (p === '/knowledge') { s.knowReads = (s.knowReads || 0) + 1; return { json: { ok: true, items: [
-      { id: 3, lesson: 'Gaps that hold their first 15 minutes keep drifting', hypothesis: 'A 3%+ gap that holds the opening range drifts the gap\'s way into the close', status: 'active', created: now - 2 * 86400000, updated: now - 2 * 86400000,
+      { id: 3, title: 'Gap and hold drifts', lesson: 'Gaps that hold their first 15 minutes keep drifting', hypothesis: 'A 3%+ gap that holds the opening range drifts the gap\'s way into the close', status: 'active', created: now - 2 * 86400000, updated: now - 2 * 86400000,
         source: { url: 'https://example.com/post/gap', title: 'Gap and go, measured' }, strategies: [{ id: 'gap-hold', version: 2, stage: 'paper' }, { id: 'gap-hold-short', version: 1, stage: 'killed' }] },
-      { id: 4, lesson: 'Volume dries up before a real breakout', hypothesis: null, status: 'archived', created: now - 5 * 86400000, source: null, strategies: [] }] } }; }
+      { id: 4, title: 'Quiet before the break', lesson: 'Volume dries up before a real breakout', hypothesis: null, status: 'archived', created: now - 5 * 86400000, source: null, strategies: [] }] } }; }
     if (p === '/desk/idea') { s.ideas = (s.ideas || []).concat(JSON.parse(req.postData || '{}')); const b = JSON.parse(req.postData || '{}'); return { json: { ok: true, id: 9, role: b.role || 'day' } }; }
     if (p === '/lab/runs') return { json: { ok: true, runs: [{ id: 'run-1', session: 'premarket', model: 'claude_code/opus', started: now - 7200000, outcome: 'ok', trials: 3, summary: 'Semis lead; one breakout proposed.', results: [{ id: 'semis-orb', name: 'Semis ORB', pass: true, version: 1, published: true, edits: [{ field: 'exit.stop', why: 'added a 1.5 ATR stop' }] }, { id: 'gap-fade', name: 'Gap fade', pass: false, reasons: ['under the 30 trades the gate needs'], edits: [] }] }] } };
     if (p.startsWith('/brief/')) return { json: { ok: true, brief: null } };
