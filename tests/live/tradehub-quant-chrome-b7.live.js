@@ -89,6 +89,22 @@ const ok = (name, cond, extra) => {
   ok('...one press clears it, the focus stays', await js(`var e=document.querySelector('[data-nq-dock] [data-nq-input]'); return e.value==='' && document.activeElement===e;`));
   await js(`document.querySelector('[data-nq-close]').click(); 1`); await sleep(600);
 
+  // Charts ▸ Indicators (Tony 2026-12-11): the × of a length box clears it and the menu stays open (it closed the menu).
+  await tab('charts');
+  if (await until(`document.querySelector('[data-ch-ind]')`, 15000)) {
+    await js(`document.querySelector('[data-ch-ind]').click(); 1`);
+    await until(`document.querySelector('[data-ch-indmenu]') && !document.querySelector('[data-ch-indmenu]').hidden && document.querySelector('[data-ch-len="sma"]')`, 5000);
+    await js(`var e=document.querySelector('[data-ch-len="sma"]'); var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value'); d.set.call(e,''); 1`);
+    await typeInto('[data-ch-len="sma"]', '50');
+    const ix = await xBtn();
+    ok('a length box in Indicators shows the ×', !!ix, JSON.stringify(ix));
+    if (ix) await click(ix.l + ix.w / 2, ix.t + ix.h / 2);
+    await sleep(300);
+    const st = JSON.parse(await js(`var m=document.querySelector('[data-ch-indmenu]'), e=document.querySelector('[data-ch-len="sma"]'); return JSON.stringify({open: !!m && !m.hidden, v: e && e.value});`));
+    ok('...one press clears the box and keeps the Indicators menu open', st.open && st.v === '', JSON.stringify(st));
+    await js(`document.querySelector('[data-ch-ind]').click(); 1`); await sleep(200);
+  } else ok('Charts Indicators found', false);
+
   console.log('\n[7] [8] the launchers');
   for (const [w, h] of [[1504, 900], [820, 1100], [390, 844]]) {
     await size(w, h);
