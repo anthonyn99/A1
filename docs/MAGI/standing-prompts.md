@@ -59,8 +59,8 @@ TradeHub Debrief ← onSnapshot(dashboards/tb_debrief_auto)
 
 `magi/tests/test_autoprompts.py` (calendar, schedule, units, prompt, the run →
 push path and every failure), `tests/magi-handoff.test.js` (the worker keeps
-`auto`), `tests/live/tradehub-debrief.live.js` (the two tabs, desktop and phone,
-a run arriving live, the push).
+`auto`), `tests/live/tradehub-analysis.live.js` (the Today's Movers and Next Week sub-tabs, desktop to phone,
+their dashboards and new-info dots).
 
 The first scheduled run went out on its own on 2026-11-09 at 11:28 PM ET
 (today's catch-up): 4 of 4 units answered, delivered.
