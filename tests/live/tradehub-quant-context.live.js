@@ -2,7 +2,7 @@
 // quant-api played here (quant-mock.js):
 //   1. Iris's motion (since 2026-12-08 the dock lies over the page, which never moves; since 2026-12-09 it pops out
 //      of the Iris circle and back into it, TradeHub/iris/dock-motion.js): only transform, clip-path and opacity
-//      move, open 260 ms, close 190 ms; open and close end in exactly the static layout (no pixel left over);
+//      move, open 260 ms, close 220 ms (eased into the circle, faded before it lands, 2026-12-11); open and close end in exactly the static layout (no pixel left over);
 //      pressing again mid-motion reverses from where it is; reduced motion is instant; the Halo glows as it arrives
 //   2. at 4x CPU throttle on the Journal and Charts: the motion never waits for the page, and the page never
 //      re-lays out (the chart keeps one width)
@@ -118,7 +118,7 @@ const SAMPLER = `(() => {
   await sleep(300);
   const closed2 = await geo();
   const dockC = closing.filter((a) => a.on === 'dock');
-  ok('close: back into the circle, 190 ms (a little faster than open)', dockC.length === 1 && dockC[0].ms === 190 && dockC[0].props.slice().sort().join() === POP.join(), JSON.stringify(dockC));
+  ok('close: back into the circle, 220 ms, the circle above the panel while it lands', dockC.length === 1 && dockC[0].ms === 220 && dockC[0].props.slice().sort().join() === POP.join(), JSON.stringify(dockC));
   ok('close ends in exactly the static closed layout', closed2.hidden && !closed2.docked && JSON.stringify([closed2.page, closed2.cards]) === JSON.stringify([closed0.page, closed0.cards]), JSON.stringify([closed0, closed2]));
 
   console.log('\nMid-motion: pressing again reverses from where it is');
@@ -216,7 +216,7 @@ const SAMPLER = `(() => {
       await sleep(400);
       ok('390 px: the sheet follows the finger down, and let go past a quarter it closes', followed === 60 && await js(`return document.querySelector('[data-nq-dock]').hidden;`), followed);
     } else {
-      await js(`document.querySelector('[data-nq-close]').click(); 1`); await sleep(350);
+      await js(`document.querySelector('[data-nq-close]').click(); 1`); await sleep(600);
       ok(`${w} px: closing slides it out and drops the backdrop`, await js(`return document.querySelector('[data-nq-dock]').hidden && document.querySelector('[data-nq-scrim]').hidden;`));
     }
     await shot('q13-dock-' + w);
