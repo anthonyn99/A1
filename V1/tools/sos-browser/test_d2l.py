@@ -326,6 +326,8 @@ st = c["modules"][2]
 t("a file linked from two modules is listed once, under the first; hidden left out",
   [f["topicId"] for f in st["files"]] == ["15"], st)
 t("extension read from the Url, URL-decoded", st["files"][0]["ext"] == ".pdf")
+t("fname is the file's own name on D2L, for spotting a hand upload",
+  rec["files"][0]["fname"] == "18slide" and st["files"][0]["fname"] == "polish notations", (rec, st))
 t("modified is epoch ms", rec["files"][0]["modified"] == 1788264000000, rec["files"][0])
 reasons = sorted(s["reason"] for s in c["skipped"])
 t("links, web pages and spreadsheets are skipped with why",

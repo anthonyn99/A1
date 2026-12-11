@@ -2672,31 +2672,38 @@ function handleFileUpload(e, classId, modId) {
   e.target.value = '';
 }
 
-function handleFilesAdded(files, classId, modId) {
+// opts (optional, from _sosBridge.addFiles): extra(file) adds plain keys to a
+// file's meta; quiet skips the toast; onDone(added) runs once all have settled.
+function handleFilesAdded(files, classId, modId, opts) {
   const cls = findClassOrKsu(classId);
   if (!cls) return;
   const mod = cls.modules.find(m => m.id === modId);
   if (!mod) return;
+  opts = opts || {};
   let done = 0, added = 0;
   // Finish once every file has SETTLED — success or failure. The old counter
   // only advanced on success, so a single bad file in a batch meant the good
   // ones were never persisted, never rendered, and never announced.
   const settle = () => {
-    if (++done < files.length || !added) return;
-    try {
-      persistForCls(cls);
-      const listEl = _sosEl('doc-list-' + modId);
-      if (listEl) refreshDocList(listEl, cls, mod);
-      showNotif(SOI.clip, 'Uploaded', added + ' file' + (added > 1 ? 's' : '') + ' added.');
-    } catch (err) {
-      // The bytes are already safe in IndexedDB - a render hiccup is not a lost file.
-      console.error('SOS post-save refresh failed:', err);
+    if (++done < files.length) return;
+    if (added) {
+      try {
+        persistForCls(cls);
+        const listEl = _sosEl('doc-list-' + modId);
+        if (listEl) refreshDocList(listEl, cls, mod);
+        if (!opts.quiet) showNotif(SOI.clip, 'Uploaded', added + ' file' + (added > 1 ? 's' : '') + ' added.');
+      } catch (err) {
+        // The bytes are already safe in IndexedDB - a render hiccup is not a lost file.
+        console.error('SOS post-save refresh failed:', err);
+      }
     }
+    if (opts.onDone) { try { opts.onDone(added); } catch (e) {} }
   };
   files.forEach(file => {
     SosFileStore.save(file).then(fileId => {
       try {
-        const meta = { id: fileId, name: file.name, size: file.size, mime: file.type || 'application/octet-stream', fileId };
+        const meta = Object.assign({}, opts.extra ? opts.extra(file) : null,
+          { id: fileId, name: file.name, size: file.size, mime: file.type || 'application/octet-stream', fileId });
         mod.files.push(meta);
         added++;
         // Push to cloud so it's viewable/downloadable on every device.
@@ -5988,6 +5995,17 @@ window._sosBridge.revealModule = (classId, moduleId) => {
   } catch (e) {}
   try { openModuleDetail(cls, mod); return true; } catch (e) { return false; }
 };
+
+/* Add files to a module from outside this file (js/d2l-files.js), through the
+ * one ingest path, handleFilesAdded. opts.extra(file) adds plain keys to each
+ * file's meta (an `_` key would be stripped on save); opts.quiet skips the
+ * toast. Resolves with how many were stored once all have settled. */
+window._sosBridge.addFiles = (classId, modId, files, opts = {}) => new Promise((resolve) => {
+  const cls = findClassOrKsu(classId);
+  const mod = cls && (cls.modules || []).find(m => m.id === modId);
+  if (!mod || !files || !files.length) return resolve(0);
+  handleFilesAdded(Array.from(files), classId, modId, Object.assign({}, opts, { onDone: resolve }));
+});
 
 /* Create a module from outside this file (the deck sheet's "New module…").
  * Same shape saveModule() builds — all three arrays, whatever the type (see

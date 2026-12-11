@@ -225,8 +225,11 @@ def normalize_toc(raw: dict) -> dict:
                     key = _url_key(t) or "t" + str(t.get("TopicId"))
                     if key not in seen:
                         seen.add(key)
+                        # fname: the name a download from D2L gets ("19slide"),
+                        # so StudyOS can spot a file already uploaded by hand.
+                        fname = re.sub(r"\.[^.]*$", "", key.rsplit("/", 1)[-1])[:120]
                         files.append({"topicId": str(t.get("TopicId")), "title": title, "ext": ext,
-                                      "modified": _modified_ms(t.get("LastModifiedDate"))})
+                                      "fname": fname, "modified": _modified_ms(t.get("LastModifiedDate"))})
                 else:
                     skipped.append({"title": title, "reason": SKIP_REASON.get(ext, "other file type")})
             return files
