@@ -128,25 +128,33 @@ class Loc:
     async def check(self, timeout=0): self.page.checked = True
     async def fill(self, v): self.page.fill(self.name, v)
     async def inner_text(self): return " 42 "
-    async def input_value(self): return self.page.email
+    async def input_value(self):
+        if self.name == "password": return self.page.typed[-1] if self.page.typed else ""
+        return self.page.email
 
 
 class Page:
-    SHOWS = {"email": {"email", "submit"}, "password": {"password", "submit"},
+    SHOWS = {"email": {"email", "submit"}, "email_err": {"email", "submit", "username_error"},
+             "password": {"password", "submit"},
              "pw_error": {"password", "submit", "password_error"}, "number": {"number"},
              "kmsi": {"kmsi_marker", "kmsi_dont_ask", "kmsi_yes"}, "done": set(), "stuck": set()}
 
-    def __init__(self, accept=True, number_waits=3):
+    def __init__(self, accept=True, number_waits=3, wipe_first=False, known=True):
         self.state, self.url = "email", "https://login.microsoftonline.com/x"
         self.accept, self.number_waits = accept, number_waits
         self.email, self.typed, self.checked = "", [], False
+        self.wipe_first, self.known, self.submits = wipe_first, known, 0
 
     def has(self, name): return name in self.SHOWS[self.state]
     def fill(self, name, v):
-        if name == "email": self.email = v
+        if name == "email":
+            if self.wipe_first: self.wipe_first = False   # the page's script wiped it
+            else: self.email = v
         else: self.typed.append(v)
     def click(self, name):
-        if self.state == "email" and name == "submit": self.state = "password"
+        if self.state in ("email", "email_err") and name == "submit":
+            self.submits += 1
+            self.state = "password" if self.email and self.known else "email_err"
         elif self.state == "password" and name == "submit":
             self.state = "number" if self.accept else "pw_error"
         elif self.state == "kmsi" and name == "kmsi_yes":
@@ -246,6 +254,24 @@ try:
     finally:
         d2l.SIGNIN_TIMEOUT_S = real_to
     t("a stuck page times out and says so", out.get("kind") == "signin_timeout" and len(SENT) == 1, out)
+
+    # 2026-12-10, live: Microsoft wiped the email typed while it loaded, Next
+    # went with an empty box, and "Enter a valid email" was taken for a bad login.
+    page = Page(wipe_first=True)
+    SENT.clear()
+    out = run_login(page, force=True)
+    t("an email wiped while loading is typed again, never submitted empty",
+      out.get("ok") and page.submits == 1 and page.typed == ["s3cret-pw"], (out, page.submits))
+    t("and the login is not marked bad", not d2l.login_status(HOST).get("bad"))
+    page = Page()
+    page.state = "email_err"                  # error shown over an empty box
+    out = run_login(page, force=True)
+    t("an error over an empty email box is not a rejection", out.get("ok") and not d2l.login_status(HOST).get("bad"), out)
+    page = Page(known=False)
+    SENT.clear()
+    out = run_login(page, force=True)
+    t("an error with the saved email in the box is a rejection",
+      out.get("kind") == "login_bad" and page.typed == [] and "email" in SENT[0][1], (out, SENT))
 
     d2l.forget_login(HOST)
     t("forget removes it", not d2l.login_status(HOST).get("saved") and not VAULT)

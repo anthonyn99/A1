@@ -862,6 +862,7 @@ D2L_ORIGINS = {
 }
 D2L_CACHE_S = 6 * 3600
 _d2l_cache: dict = {}
+_d2l_content_cache: dict = {}        # same rule for the course files list
 _d2l_lock = threading.Lock()
 
 
@@ -873,9 +874,141 @@ def d2l_origin_allowed(origin: str | None) -> bool:
     return pu.scheme in ("http", "https") and pu.hostname in ("localhost", "127.0.0.1") and not pu.path
 
 
+def _d2l_signed(host: str, run) -> dict:
+    """run() once; if Brightspace is signed out, sign in with the saved login
+    (at most once per 6 h, see d2l.auto_login) and run() once more."""
+    import d2l
+    out = run()
+    if not out.get("ok") and out.get("kind") == "signin_needed":
+        st = d2l.login_status(host)
+        if st.get("bad"):
+            out = {**out, "kind": "login_bad"}
+        elif st.get("saved"):
+            al = asyncio.run(d2l.auto_login(host))
+            out = run() if al.get("ok") else {**out, "autoLogin": al.get("kind")}
+            if al.get("kind") == "login_bad":
+                out = {**out, "kind": "login_bad"}
+    return out
+
+
+# ── Brightspace course files (d2l.list_content / fetch_files) ────────────────
+# StudyOS (js/d2l-files.js) lists a course's files, then asks for a batch:
+# the bridge downloads them into STAGING (its own gitignored folder, never
+# Downloads), turns slides and Word files into PDFs, and StudyOS collects each
+# with GET /api/d2l/staged/<token>/<i>. A served file is deleted at once; a
+# batch nobody collects is swept after STAGE_TTL_S, and the folder is emptied
+# when the bridge starts.
+STAGING = UPLOADS / "d2l-staging"
+STAGE_TTL_S = 3600
+_staged: dict = {}                   # token -> {"at": t, "items": {i: {...}}}
+_staged_lock = threading.Lock()
+
+
+def _sweep_staging(everything: bool = False) -> None:
+    with _staged_lock:
+        now = time.time()
+        for tok in [k for k, v in _staged.items() if everything or now - v["at"] > STAGE_TTL_S]:
+            shutil.rmtree(STAGING / tok, ignore_errors=True)
+            _staged.pop(tok, None)
+        if everything:
+            shutil.rmtree(STAGING, ignore_errors=True)
+
+
+def _pdf_of(path: Path, name: str) -> bytes:
+    """A slide deck's or Word file's PDF, leaving nothing behind: the
+    converter's copies are removed unless they were already cached."""
+    raw = path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()[:16]
+    out = UPLOADS / "converted" / f"{digest}.pdf"
+    had = out.exists()
+    pdf = convert_to_pdf(raw, name)
+    try:
+        return pdf.read_bytes()
+    finally:
+        if not had:
+            out.unlink(missing_ok=True)
+            for src in UPLOADS.glob(f"{digest}-*"):
+                src.unlink(missing_ok=True)
+
+
+def _d2l_files(body: dict) -> dict:
+    import d2l
+    host = d2l.check_host(body.get("host", ""))
+    ou = d2l.check_ous([body.get("ou")])[0]
+    _sweep_staging()
+    tok = uuid.uuid4().hex
+    dest = STAGING / tok
+    res = _d2l_signed(host, lambda: asyncio.run(d2l.fetch_files(host, ou, body.get("files") or [], dest)))
+    if not res.get("ok"):
+        shutil.rmtree(dest, ignore_errors=True)
+        return res
+    items, listed = {}, []
+    for i, f in enumerate(res.get("files") or []):
+        if f.get("error"):
+            listed.append({"topicId": f["topicId"], "error": f["error"]})
+            continue
+        path, name = Path(f["path"]), f["name"]
+        try:
+            if d2l.FILE_KINDS.get(path.suffix.lower()) == "office":
+                data = _pdf_of(path, name)
+                path.unlink(missing_ok=True)
+                path = path.with_suffix(".pdf")
+                path.write_bytes(data)
+                name = re.sub(r"\.\w+$", "", name) + ".pdf"
+        except (ConvertError, OSError) as e:
+            path.unlink(missing_ok=True)
+            listed.append({"topicId": f["topicId"], "error": str(e)[:300]})
+            continue
+        items[i] = {"path": path, "name": name}
+        listed.append({"topicId": f["topicId"], "i": i, "name": name, "size": path.stat().st_size,
+                       "mime": "application/pdf"})
+    if items:
+        with _staged_lock:
+            _staged[tok] = {"at": time.time(), "items": items}
+    else:
+        shutil.rmtree(dest, ignore_errors=True)
+    return {"ok": True, "token": tok, "files": listed}
+
+
+def _take_staged(tok: str, i: int):
+    """(bytes, name) of one staged file, removed as it is handed over."""
+    with _staged_lock:
+        batch = _staged.get(tok)
+        item = batch and batch["items"].pop(i, None)
+        if batch is not None and not batch["items"]:
+            _staged.pop(tok, None)
+    if not item:
+        return None
+    try:
+        data = item["path"].read_bytes()
+    except OSError:
+        return None
+    finally:
+        item["path"].unlink(missing_ok=True)
+        if tok not in _staged:
+            shutil.rmtree(STAGING / tok, ignore_errors=True)
+    return data, item["name"]
+
+
 def _d2l_run(action: str, body: dict) -> dict:
     import d2l                       # playwright import stays off the startup path
     try:
+        if action == "files":
+            with _d2l_lock:              # queue behind a running check, not fail
+                return _d2l_files(body)
+        if action == "content":
+            host = d2l.check_host(body.get("host", ""))
+            ous = d2l.check_ous(body.get("ous"))
+            key = "content|" + host + "|" + ",".join(sorted(ous))
+            with _d2l_lock:
+                hit = _d2l_content_cache.get(key)
+                if hit and not body.get("force") and time.time() - hit[0] < D2L_CACHE_S:
+                    return {**hit[1], "cached": True}
+                out = _d2l_signed(host, lambda: asyncio.run(d2l.list_content(host, ous)))
+                if out.get("ok"):
+                    _d2l_content_cache.clear()
+                    _d2l_content_cache[key] = (time.time(), out)
+                return out
         if action == "credentials":
             # The saved D2L sign-in (Windows Credential Manager). Replies never
             # carry the password; see d2l.login_status.
@@ -901,19 +1034,7 @@ def _d2l_run(action: str, body: dict) -> dict:
             hit = _d2l_cache.get(key)
             if hit and not body.get("force") and time.time() - hit[0] < D2L_CACHE_S:
                 return {**hit[1], "cached": True}
-            out = asyncio.run(d2l.verify(host, ous))
-            if not out.get("ok") and out.get("kind") == "signin_needed":
-                # Signed out: sign in with the saved login (at most once per
-                # 6 h, see d2l.auto_login), then check once more.
-                st = d2l.login_status(host)
-                if st.get("bad"):
-                    out = {**out, "kind": "login_bad"}
-                elif st.get("saved"):
-                    al = asyncio.run(d2l.auto_login(host))
-                    out = asyncio.run(d2l.verify(host, ous)) if al.get("ok") else \
-                        {**out, "autoLogin": al.get("kind")}
-                    if al.get("kind") == "login_bad":
-                        out = {**out, "kind": "login_bad"}
+            out = _d2l_signed(host, lambda: asyncio.run(d2l.verify(host, ous)))
             if out.get("ok"):
                 _d2l_cache.clear()           # one entry: the cache never grows
                 _d2l_cache[key] = (time.time(), out)
@@ -1035,6 +1156,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_bytes(data, "application/pdf",
                                     download_name(job))
 
+        m = re.match(r"^/api/d2l/staged/([0-9a-f]{32})/(\d{1,3})$", p)
+        if m:
+            # One D2L course file, handed over once (see _d2l_files).
+            if not d2l_origin_allowed(self.headers.get("Origin")):
+                return self._send({"ok": False, "error": "origin not allowed"}, 403)
+            got = _take_staged(m.group(1), int(m.group(2)))
+            if not got:
+                return self._send({"ok": False, "error": "not found"}, 404)
+            return self._send_bytes(got[0], "application/pdf")
+
         m = re.match(r"^/api/ai/jobs/([\w.-]+)$", p)
         if m:
             with _lock:
@@ -1055,8 +1186,9 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/ai/jobs":
             return self._create(body)
 
-        if p in ("/api/d2l/verify", "/api/d2l/login", "/api/d2l/credentials"):
-            # Reads the student's course deadlines, so only StudyOS may ask.
+        if p in ("/api/d2l/verify", "/api/d2l/login", "/api/d2l/credentials",
+                 "/api/d2l/content", "/api/d2l/files"):
+            # Reads the student's courses, so only StudyOS may ask.
             if not d2l_origin_allowed(self.headers.get("Origin")):
                 return self._send({"ok": False, "error": "origin not allowed"}, 403)
             if not isinstance(body, dict):
@@ -1474,6 +1606,7 @@ def main():
         return
 
     _load()
+    _sweep_staging(everything=True)      # D2L files a past run never handed over
     _ensure_worker()
     _ensure_reels_watcher()
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)

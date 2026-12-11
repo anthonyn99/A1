@@ -184,19 +184,33 @@ def _modified_ms(v) -> int:
         return 0
 
 
+def _url_key(topic: dict) -> str:
+    """Where the file lives on D2L. One uploaded file is often linked from
+    several modules (the same slides under "Stacks" and "Queues"); this key
+    imports it once."""
+    return urllib.parse.unquote(str(topic.get("Url") or "").split("?")[0]).lower()[-300:]
+
+
 def normalize_toc(raw: dict) -> dict:
-    """D2L's table of contents -> per course, its top-level modules with the
-    importable files inside (sub-modules folded into their top-level module)
-    and what was skipped, with why. Hidden modules and topics are left out:
-    the student cannot see them."""
+    """D2L's table of contents -> per course, the modules to mirror and what
+    was skipped, with why.
+
+    The module that becomes a StudyOS module is the first one on the way down
+    that holds files itself: courses wrap everything in folders ("Learning
+    Modules" > "Module 1 (8/24-9/6)" > "3. Recursion (Chapter 18)"), and the
+    folders alone would put a whole term in one module. Files deeper than that
+    module fold into it. A file linked from several modules is listed once,
+    under the first. Hidden modules and topics are left out: the student cannot
+    see them."""
     out = {}
     for ou, c in (raw.get("courses") or {}).items():
         if c.get("err"):
             out[ou] = {"error": c["err"], "modules": [], "skipped": []}
             continue
-        mods, skipped = [], []
+        mods, skipped, seen = [], [], set()
 
-        def walk(node, files):
+        def importable(node):
+            files = []
             for t in node.get("Topics") or []:
                 if t.get("IsHidden"):
                     continue
@@ -208,21 +222,30 @@ def normalize_toc(raw: dict) -> dict:
                 elif t.get("IsBroken"):
                     skipped.append({"title": title, "reason": "broken on D2L"})
                 elif ext in FILE_KINDS:
-                    files.append({"topicId": str(t.get("TopicId")), "title": title, "ext": ext,
-                                  "modified": _modified_ms(t.get("LastModifiedDate"))})
+                    key = _url_key(t) or "t" + str(t.get("TopicId"))
+                    if key not in seen:
+                        seen.add(key)
+                        files.append({"topicId": str(t.get("TopicId")), "title": title, "ext": ext,
+                                      "modified": _modified_ms(t.get("LastModifiedDate"))})
                 else:
                     skipped.append({"title": title, "reason": SKIP_REASON.get(ext, "other file type")})
-            for sub in node.get("Modules") or []:
-                if not sub.get("IsHidden"):
-                    walk(sub, files)
+            return files
 
-        for m in raw["courses"][ou].get("modules") or []:
-            if m.get("IsHidden"):
-                continue
-            files = []
-            walk(m, files)
-            mods.append({"id": str(m.get("ModuleId")), "title": str(m.get("Title") or "").strip()[:120],
-                         "files": files})
+        def walk(node, owner):
+            if node.get("IsHidden"):
+                return
+            files = importable(node)
+            if owner is None and files:
+                owner = {"id": str(node.get("ModuleId")),
+                         "title": str(node.get("Title") or "").strip()[:120], "files": []}
+                mods.append(owner)
+            if owner is not None:
+                owner["files"].extend(files)
+            for sub in node.get("Modules") or []:
+                walk(sub, owner)
+
+        for m in c.get("modules") or []:
+            walk(m, None)
         out[ou] = {"modules": mods, "skipped": skipped[:200]}
     return out
 
@@ -532,6 +555,16 @@ async def _click(page, cands) -> bool:
         return False
 
 
+async def _settle(page) -> None:
+    """Let Microsoft's page finish loading: typed too early, a field is wiped
+    when its script starts."""
+    try:
+        await page.wait_for_load_state("networkidle", timeout=8000)
+    except Exception:
+        pass
+    await page.wait_for_timeout(600)
+
+
 async def auto_login(host: str, *, force: bool = False, dry_run: bool = False) -> dict:
     """Sign in to D2L with the saved login. The number-match code goes to
     Veda's phone; the sign-in finishes when she enters it in Authenticator."""
@@ -559,17 +592,28 @@ async def auto_login(host: str, *, force: bool = False, dry_run: bool = False) -
                     return {"ok": True, "dryRun": True, "host": re.sub(r"^https?://([^/]+).*", r"\1", page.url),
                             "matches": found}
                 typed_pw = False
+                email_tries = 0
                 sent = None
                 deadline = time.time() + SIGNIN_TIMEOUT_S
                 while time.time() < deadline:
                     if host in (page.url or "") and await _signed_in(page, host):
                         return {"ok": True, "signedIn": True}
-                    if (typed_pw and await _first(page, S.get("password_error"))) or \
-                            await _first(page, S.get("username_error")):
+                    if typed_pw and await _first(page, S.get("password_error")):
                         _mark(host, bad=True)
                         notify("D2L sign-in failed",
                                "Your saved D2L password was rejected. Save it again in StudyOS > Brightspace.")
                         return {"ok": False, "kind": "login_bad", "error": "The saved D2L password was rejected."}
+                    if await _first(page, S.get("username_error")):
+                        # Only a rejection of the saved email itself is "bad".
+                        # Microsoft shows the same box for an EMPTY field (the
+                        # page cleared it while loading): type it again then.
+                        em = await _first(page, S.get("email"))
+                        val = (await em.input_value()).strip().lower() if em else ""
+                        if val and val == rec["email"].strip().lower():
+                            _mark(host, bad=True)
+                            notify("D2L sign-in failed",
+                                   "Your saved D2L email was not recognised. Save it again in StudyOS > Brightspace.")
+                            return {"ok": False, "kind": "login_bad", "error": "The saved D2L email was rejected."}
                     if await _first(page, S.get("kmsi_marker")):
                         box = await _first(page, S.get("kmsi_dont_ask"))
                         if box:
@@ -595,15 +639,24 @@ async def auto_login(host: str, *, force: bool = False, dry_run: bool = False) -
                         continue
                     pwd = await _first(page, S.get("password"))
                     if pwd and not typed_pw:
+                        await _settle(page)
                         await pwd.fill(rec["password"])
-                        typed_pw = True        # once per attempt, never again
+                        if not await pwd.input_value():
+                            continue           # not taken yet; nothing sent, so retrying is safe
+                        typed_pw = True        # submitted once per attempt, never again
                         await _click(page, S.get("submit"))
                         await page.wait_for_timeout(2500)
                         continue
                     em = await _first(page, S.get("email"))
-                    if em and not typed_pw and not (await em.input_value()):
+                    if em and not typed_pw and (await em.input_value()).strip().lower() != rec["email"].strip().lower():
+                        email_tries += 1
+                        if email_tries > 4:
+                            return {"ok": False, "kind": "signin_failed",
+                                    "error": "The sign-in page would not take the email."}
+                        await _settle(page)
                         await em.fill(rec["email"])
-                        await _click(page, S.get("submit"))
+                        if (await em.input_value()).strip().lower() == rec["email"].strip().lower():
+                            await _click(page, S.get("submit"))
                         await page.wait_for_timeout(2500)
                         continue
                     tile = page.locator("div[role='listitem'], div[role='button']").filter(has_text=rec["email"])
