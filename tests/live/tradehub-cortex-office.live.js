@@ -127,6 +127,15 @@ const ok = (name, cond, extra) => {
     ok('...an unknown room is refused, naming the rooms', /no room "kitchen"/.test(bad) && /Library/.test(bad), bad);
     ok('sending an idea through Iris asks Yes first (confirm)', await js(`return window.__R.get('cortex').actions.idea.confirm === true;`));
 
+    console.log('\n4b. The night HQ (CR8): merged rooms, a cap on draw calls, nothing grows while rooms change');
+    await js(`document.querySelector('[data-ncx-office-card]').scrollIntoView(); return 1;`); await sleep(1500);
+    const cost0 = await js(`return globalThis._tbOps.cortexDesk.info();`);
+    ok('a resting frame of the whole HQ stays under 420 draw calls (seven furnished rooms, the hub, the links)', cost0 && cost0.calls > 50 && cost0.calls <= 420, JSON.stringify(cost0));
+    for (let i = 0; i < 7; i++) { await js(`globalThis._tbOps.cortexDesk.step(1); return 1;`); await sleep(950); }
+    await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await sleep(1600);
+    const cost1 = await js(`return globalThis._tbOps.cortexDesk.info();`);
+    ok('...a lap of every room changes no geometry or texture count (nothing made per visit)', cost1 && cost1.geometries === cost0.geometries && cost1.textures === cost0.textures, JSON.stringify(cost0) + ' -> ' + JSON.stringify(cost1));
+
     console.log('\n5. Frames only while on screen; nothing left behind');
     await countFrames(); await sleep(700);
     ok('on screen: the office animates (frames run)', (await js(`return window.__rafN;`)) > 5);
