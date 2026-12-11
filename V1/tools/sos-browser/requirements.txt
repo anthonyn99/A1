@@ -3,11 +3,9 @@
 # After installing these, fetch the browser binaries once:
 #     playwright install chromium
 #
-# The driver launches real Chrome (channel="chrome") for the logged-in profiles,
-# but pdfrender's HTML->PDF stage uses bundled Chromium, so both are needed.
+# The driver launches real Chrome (channel="chrome") for the logged-in profiles;
+# the bundled Chromium is what test_driver.py's markdown-walker check runs in.
 
-playwright>=1.61.0     # drives the logged-in profiles; supplies the download API
+playwright>=1.61.0     # drives the logged-in profiles
 pyyaml>=6.0            # selectors.yaml
-pymupdf>=1.24.0        # rasterises source slides for the rewrite layout stage
-edge-tts>=7.0         # free neural voices for the lesson explainer (tts.py)
 keyring>=25.0          # D2L sign-in in Windows Credential Manager (d2l.py)

@@ -1,16 +1,13 @@
-"""StudyOS local pipeline bridge.
+"""StudyOS local browser bridge.
 
-Serves the SAME /api/ai/* contract as workers/studyos-ai, but backed by the
-browser driver instead of an API key. StudyOS's ⚡ Run button, Jobs panel and
-auto-run all speak this shape already, so pointing config.cloudflare.ai.baseUrl
-at http://127.0.0.1:8781 is the only client change needed.
+Runs Claude asks through the logged-in browser (driver.py) for StudyOS's
+"Claude Pro (browser)" AI provider (js/modules/ai.js), plus the PC-side helpers
+StudyOS and TaskHub need:
 
-  POST   /api/ai/jobs           create        -> { ok, job }
-  GET    /api/ai/jobs           list recent
+  POST   /api/ai/jobs           create an ask -> { ok, job }
   GET    /api/ai/jobs/<id>      one job
-  POST   /api/ai/jobs/<id>/retry
-  DELETE /api/ai/jobs/<id>
-  GET    /api/ai/budget         always $0 — a subscription, not per-token
+  POST   /api/convert/pdf       a slide deck or Word file -> its PDF
+  POST   /api/d2l/*             D2L course sync (d2l.py, origin-gated)
   GET    /health
   GET    /api/apps          Veda's PC apps for TaskHub AI prep (origin-gated, see launcher.py)
   POST   /api/launch        open a prep kit's apps + sites  (origin-gated)
@@ -60,122 +57,39 @@ from urllib.parse import urlparse
 
 import driver
 import launcher
-import pdfrender
-import tts
 
 HERE = Path(__file__).resolve().parent
 JOBS_FILE = HERE / "jobs.json"
 UPLOADS = HERE / "uploads"
-OUTPUTS = HERE / "outputs"
 
-SLIDES_PER_CHUNK = 15
 MAX_ATTEMPTS = 2          # a browser run is slow; don't grind on a broken one
 
-# Two shapes of job, chosen per-job by the client.
-#
-#   rewrite     the original flow: Claude rewrites a deck slide by slide, and
-#               pdfrender pairs each answer with the real slide image.
-#   notebooklm  NotebookLM generates a NEW deck from the source and we catch
-#               the download. No chunking, no coverage check, no layout stage.
-#   ask         ONE Claude ask: the prompt, the source attached, the raw answer
-#               text back. The topic breakdown drives it (js/modules/ai.js),
-#               and parses/validates/repairs the answer ITSELF — the same code
-#               path as every API provider — so this mode knows nothing about
-#               lessons. No PDF is ever built from it.
-#
-# Absent `mode` means 'rewrite', so every job already in jobs.json keeps working
-# with no migration.
-MODES = ("rewrite", "notebooklm", "ask")
+# One shape of job: `ask`, ONE Claude ask in a fresh chat with the source
+# attached, the raw answer text back. ai.js parses and validates the answer
+# itself, the same code path as every API provider. Jobs of the retired modes
+# still in jobs.json (rewrite, notebooklm, kit) fail instead of running.
+MODES = ("ask",)
 
 # Retryable = "the identical run again might just work".
 #
-# This table is the single most consequential judgment in the deck path. Every
-# NotebookLM selector is an unverified guess, so selector misses will be common
-# — and MAX_ATTEMPTS=2 on a non-retryable-in-practice failure means two browser
-# launches and two artifact dumps to learn exactly what the first one said.
-RETRYABLE_KINDS = {
-    # rewrite path (unchanged behaviour)
-    "slide_gap", "empty_answer", "unexpected",
-    # deck path: transient, or the far side's own failure
-    "nlm_generation_failed",    # NotebookLM's own failure badge; often transient
-    "nlm_timeout",              # generation outran the deadline
-    "nlm_source_timeout",       # ingest was slow; a second run often clears it
-    "nlm_empty_download",       # zero bytes; a re-click usually works
-    # Everything below is a DOWNLOAD-stage failure, which means generation
-    # already succeeded and the deck is finished in its notebook. Since a job
-    # that knows its notebookUrl retries via cmd_fetch (see
-    # _run_notebooklm_job), retrying these costs no quota and no generation —
-    # it just re-opens the notebook and downloads. Before the notebook URL was
-    # recorded these were correctly NOT retryable, because a retry meant
-    # regenerating from scratch.
-    "nlm_no_download",          # the menu/trigger missed, or nothing completed
-    "nlm_staging_gone",         # the landing folder was deleted mid-transfer
-    "nlm_browser_gone",         # Chrome died mid-download; the deck is fine
-    "browser_oom",              # the MACHINE ran out of RAM, not a browser fault
-}
-# The subset above that is only SAFE to retry when the notebook is already
-# known. See is_retryable().
-_DOWNLOAD_STAGE_KINDS = {
-    "nlm_no_download", "nlm_staging_gone", "nlm_empty_download",
-    # Chrome died mid-transfer. Generation already succeeded, so with a known
-    # notebook this retries as a no-quota cmd_fetch; without one it would
-    # REGENERATE, which is exactly what this set exists to prevent.
-    "nlm_browser_gone",
-    # Same reasoning, and MORE important here: an out-of-memory kill will
-    # repeat until the machine has headroom, so a retry that regenerates would
-    # spend quota to fail identically.
-    "browser_oom",
-}
-
-
-def is_retryable(kind: str, job: dict) -> bool:
-    """Whether a failure of `kind` on `job` is worth another attempt.
-
-    Not a plain set lookup, because for DOWNLOAD-stage failures the answer
-    depends on the job: generation has already succeeded and the deck is
-    finished in its notebook, so
-
-      * WITH a notebookUrl, the retry is a cmd_fetch — re-open the notebook and
-        download. It spends no quota, so it is worth trying.
-      * WITHOUT one, the retry falls back to cmd_deck and REGENERATES, pressing
-        Generate a second time and burning another slice of a hard daily quota
-        to recover from what is usually a selector miss that will fail
-        identically.
-
-    The same failure kind is therefore cheap or ruinous depending on one field,
-    which no static table can express. Split out as a function so the tests can
-    pin the real decision rather than the contents of a set.
-    """
-    if kind not in RETRYABLE_KINDS:
-        return False
-    if kind in _DOWNLOAD_STAGE_KINDS and not (job or {}).get("notebookUrl"):
-        return False
-    return True
-# Deliberately NOT retryable, and each for its own reason:
-#
+# Deliberately NOT retryable:
 #   needs_login / bot_challenge / rate_limited
 #       THE ETHICAL STOP. Retrying one of these is precisely the bypass this
 #       tool refuses to perform. Pinned by test_server.py.
-#   nlm_no_* (every selector miss)
-#       The markup will not have changed in the 90 seconds before attempt 2.
-#       A retry burns a browser launch to fail identically; the fix is a human
-#       editing selectors.yaml, guided by `deck --dry-run`.
-#   nlm_not_pdf
-#       The site handed back something that is not a deck. Cause unknown, and a
-#       retry risks filing garbage into a class.
-#   nlm_queued
-#       Out of quota: NotebookLM deferred the deck to a later window instead of
-#       generating it. Retrying in 90 seconds cannot change a quota reset that
-#       is hours away — it would just queue a second deferred deck. Same family
-#       as rate_limited, and treated the same way.
 #   bad_input
 #       The source file is gone. Running again will not bring it back.
+RETRYABLE_KINDS = {"empty_answer", "unexpected"}
+
+
+def is_retryable(kind: str, job: dict) -> bool:
+    """Whether a failure of `kind` on `job` is worth another attempt."""
+    return kind in RETRYABLE_KINDS
+
 
 # ── Slides / Word → PDF ───────────────────────────────────────────────────────
-# The topic breakdown reads PDFs only (pdf.js: page text, the checks, figure
-# pages). A .pptx reaches it as the PDF PowerPoint exports, a .docx as the PDF
-# Word exports — the real pages, figures and all — so every check runs
-# unchanged. Content-addressed: the same file is converted once, ever.
+# StudyOS's AI reads PDFs only. A .pptx reaches it as the PDF PowerPoint
+# exports, a .docx as the PDF Word exports — the real pages, figures and all.
+# Content-addressed: the same file is converted once, ever.
 CONVERT_TIMEOUT = 180
 WORD_EXT = re.compile(r"\.(docx?|docm|rtf|odt)$", re.I)
 SLIDES_EXT = re.compile(r"\.(pptx?|ppsx?)$", re.I)
@@ -332,137 +246,6 @@ def _load():
     _save()
 
 
-# ── Slide coverage ────────────────────────────────────────────────────────────
-# Mirrors workers/studyos-ai/worker.js missingSlides(). Any heading level plus an
-# optional separator: live Claude answers "### Slide 1" when asked for "##".
-_SLIDE_RE = re.compile(r"^#{1,6}\s*Slide\s*[:#-]?\s*(\d+)", re.I | re.M)
-
-
-def missing_slides(text: str, lo: int, hi: int) -> list[int]:
-    seen = {int(m.group(1)) for m in _SLIDE_RE.finditer(text or "")}
-    return [i for i in range(lo, hi + 1) if i not in seen]
-
-
-def trim_to_first_slide(text: str) -> str:
-    """Drop everything before the first slide heading.
-
-    When a file is attached, Claude narrates its tool use above the answer
-    ("Reading the file-reading router skill…", "Read 15 files, ran 2 commands",
-    "I've now reviewed all 15 slides…"). Those lines render inside the same
-    response node, so the DOM serializer picks them up and they land at the top
-    of the generated note.
-
-    Chasing each phrasing with a regex is whack-a-mole — the wording changes per
-    run. This uses the one STRUCTURAL fact that holds: the prompt demands the
-    answer begin at "## Slide N", so anything before the first such heading is
-    preamble by definition.
-
-    Deliberately a no-op when no heading is found, rather than returning "":
-    a chunk with no headings is already a coverage failure, and the caller's
-    error should name that rather than an empty answer.
-    """
-    if not text:
-        return text
-    m = _SLIDE_RE.search(text)
-    if not m:
-        return text
-    # Keep from the START OF THE LINE the heading sits on.
-    start = text.rfind("\n", 0, m.start()) + 1
-    return text[start:].strip()
-
-
-# ── The output stage ──────────────────────────────────────────────────────────
-def download_name(job: dict) -> str:
-    """The filename the /pdf route serves a finished job under.
-
-    The suffix must name the path that ACTUALLY produced these bytes. This was
-    hardcoded to "Rewritten", which labelled every NotebookLM deck as a Claude
-    rewrite — the one artifact it is not. The two are deliberately allowed to
-    coexist for a single source (see the (sourceFileId, mode) dedup key in
-    studyos.js), so once both are saved the filename is the only thing telling
-    them apart. Mirrors the suffix fileResult() picks in pipeline.js; the two
-    must stay in step.
-    """
-    stem = re.sub(r"[^\w.\- ]", "_",
-                  Path(job.get("sourceName") or "deck.pdf").stem)
-    suffix = "Slides" if job.get("mode") == "notebooklm" else "Rewritten"
-    return f"{stem} - {suffix}.pdf"
-
-
-def build_job_pdf(job: dict, *, force: bool = False) -> bool:
-    """Render a finished job's text into a PDF deck on disk.
-
-    Split out of _run_job so the /pdf route can call it too. Jobs generated
-    before this stage existed have their text but no deck, and without an
-    on-demand build they were a dead end: the idempotency cache answers
-    "already generated" and refuses to re-run, so there was no way left to ask
-    for the output at all.
-
-    Never raises — a layout failure records `pdfError` and returns False, so it
-    can never cost a caller the (expensive) generated text.
-    """
-    # A NotebookLM deck was DOWNLOADED, not assembled here — there is no text to
-    # lay out against slide images. Without this guard the /pdf route (which
-    # calls this with force=True whenever the file is missing from disk) would
-    # rasterise the SOURCE deck and pair it against the marker string from
-    # _run_notebooklm_job, producing a plausible-looking, entirely wrong PDF.
-    # That is the nastiest failure available in this file.
-    #
-    # Returning False makes /pdf answer 404, which is the truth: a deleted
-    # NotebookLM output can only be recovered by running the job again.
-    # An `ask` answer is JSON for the client, never a deck — laying it out
-    # against the attached source's pages would be the same confident, wrong
-    # PDF as the notebooklm case below.
-    if job.get("mode") == "ask":
-        return False
-
-    if job.get("mode") == "notebooklm":
-        have = bool(job.get("pdfPath") and Path(job["pdfPath"]).exists())
-        if not have:
-            with _lock:
-                job["hasPdf"] = False
-                job["pdfError"] = "the downloaded deck is gone; re-run this job"
-                _save()
-        return have
-
-    if not force and job.get("pdfPath") and Path(job["pdfPath"]).exists():
-        return True
-    if not job.get("result"):
-        return False
-
-    if not job.get("filePath") or not Path(job["filePath"]).exists():
-        with _lock:
-            job["hasPdf"] = False
-            job["pdfError"] = "the source PDF is no longer on disk"
-            _save()
-        return False
-
-    try:
-        stem = Path(job.get("sourceName") or "deck.pdf").stem
-        pdf_bytes = pdfrender.build_deck_pdf(
-            job["filePath"], job["result"], stem + " \u2014 Rewritten")
-        OUTPUTS.mkdir(parents=True, exist_ok=True)
-        out_file = OUTPUTS / (job["id"] + ".pdf")
-        out_file.write_bytes(pdf_bytes)
-    except Exception as e:
-        print("[pdf] job " + job["id"] + " assembly failed: " + str(e))
-        with _lock:
-            job["hasPdf"] = False
-            job["pdfError"] = str(e)[:300]
-            _save()
-        return False
-
-    with _lock:
-        # The bytes stay on disk and are fetched from /pdf on demand. Inlining
-        # 11MB of base64 here would ride along on every poll of this job.
-        job["pdfPath"] = str(out_file)
-        job["hasPdf"] = True
-        job["pdfBytes"] = len(pdf_bytes)
-        job.pop("pdfError", None)
-        _save()
-    return True
-
-
 # ── The runner ────────────────────────────────────────────────────────────────
 def _run_job(job_id: str):
     with _lock:
@@ -474,21 +257,16 @@ def _run_job(job_id: str):
         job["attempts"] = job.get("attempts", 0) + 1
         _save()
 
-    # A job from a mode this bridge no longer serves (the reverted study-kit
-    # `kit` / `grade` jobs still sit in jobs.json) must NOT fall through to the
-    # rewrite branch: Retry would silently run a paid rewrite nobody asked for.
+    # A job from a retired mode (rewrite, notebooklm, kit, grade: they still
+    # sit in jobs.json) must never run, or Retry would spend a Claude message
+    # nobody asked for. An absent mode was the old rewrite default.
     mode = job.get("mode") or "rewrite"
     if mode not in MODES:
         _fail(job, f"mode {mode!r} is no longer supported", retryable=False)
         return
 
     try:
-        if mode == "notebooklm":
-            _run_notebooklm_job(job)
-        elif mode == "ask":
-            _run_ask_job(job)
-        else:
-            _run_rewrite_job(job)
+        _run_ask_job(job)
     except driver.DriverError as e:
         _fail(job, e.message, retryable=is_retryable(e.kind, job))
     except Exception as e:
@@ -527,150 +305,6 @@ def _run_ask_job(job: dict):
         job["result"] = text
         job["lowConfidence"] = not out.get("clean")
         _save()
-
-
-def _run_notebooklm_job(job: dict):
-    """One generation, one download. No chunking: NotebookLM produces the whole
-    deck in a single pass, so slideCount is advisory at most."""
-    if not job.get("filePath") or not Path(job["filePath"]).exists():
-        raise driver.DriverError("bad_input",
-                                 "the source PDF is no longer on disk")
-
-    OUTPUTS.mkdir(parents=True, exist_ok=True)
-    out_file = OUTPUTS / (job["id"] + ".pdf")
-
-    with _lock:
-        job["progress"] = 5
-        _save()
-
-    # Persisted the instant Generate is pressed, which is when this job becomes
-    # expensive to lose. See the recovery branch below.
-    def _remember_notebook(url: str):
-        with _lock:
-            job["notebookUrl"] = url
-            _save()
-
-    # ── RECOVERY: the deck already exists, so do not pay for it twice ────────
-    #
-    # MEASURED, 2026-09-14: a run generated its deck (~11 min of quota), the
-    # download started, and this process was killed mid-transfer. The staged
-    # file was truncated and correctly refused; the job was marked interrupted
-    # on the next start. But the DECK was fine, sitting finished in its
-    # notebook — and because every `deck` run creates a NEW notebook, retrying
-    # regenerated it from scratch and spent the quota a second time.
-    #
-    # So when a job already knows its notebook, a retry fetches rather than
-    # generates: no notebook created, no upload, no Generate pressed.
-    if job.get("notebookUrl"):
-        args = argparse.Namespace(
-            site=job.get("site") or "notebooklm",
-            url=job["notebookUrl"], out=str(out_file), headful=False,
-        )
-        out = asyncio.run(driver.cmd_fetch(args))
-    else:
-        args = argparse.Namespace(
-            site=job.get("site") or "notebooklm",
-            prompt=job["prompt"], prompt_file=None,
-            source=job["filePath"], out=str(out_file),
-            headful=False, dry_run=False,
-            on_notebook_url=_remember_notebook,
-        )
-        # Deliberately no per-step progress ladder. Reporting 20/40/60 would
-        # mean threading a callback from here into the driver, puncturing the
-        # "all Google UI churn in one function" boundary for a cosmetic gain. A
-        # job that says "running" for twenty minutes is honest.
-        out = asyncio.run(driver.cmd_deck(args))
-
-    with _lock:
-        job["status"] = "done"
-        job["progress"] = 100
-        job["finishedAt"] = int(time.time() * 1000)
-        # NOT EMPTY, and not text either. Three places gate on the truthiness
-        # of `result`: build_job_pdf above, fileResult in pipeline.js, and
-        # resumeWatches in pipeline-ui.js (via hasResult). An empty result here
-        # means the deck downloads perfectly and is then never filed into the
-        # class — the exact silent dead end the resumeWatches comment describes.
-        # A marker is one line; teaching three consumers about hasPdf instead is
-        # three chances to miss one. Do not "clean this up" to "".
-        job["result"] = f"NotebookLM slide deck ({out['bytes']} bytes)"
-        job["pdfPath"] = str(out_file)
-        job["hasPdf"] = True
-        job["pdfBytes"] = out["bytes"]
-        job["sections"] = []          # no chunks on this path
-        job.pop("pdfError", None)
-        _save()
-
-
-def _run_rewrite_job(job: dict):
-    """The original Claude path, moved here VERBATIM from _run_job.
-
-    Unchanged on purpose: a regression in the working path should be impossible
-    to introduce by inspection of this diff.
-    """
-    total = int(job.get("slideCount") or SLIDES_PER_CHUNK)
-    sections = job.get("sections") or []
-    outline = job.get("outline") or ""
-    attach = [Path(job["filePath"])] if job.get("filePath") else []
-
-    start = job.get("nextSlide") or 1
-    for lo in range(start, total + 1, SLIDES_PER_CHUNK):
-        hi = min(lo + SLIDES_PER_CHUNK - 1, total)
-
-        guard = (
-            f"\n\nYou are being given ONE SEGMENT of a longer deck: slides {lo}-{hi}.\n"
-            f"Cover EVERY slide in {lo}-{hi} inclusive, in order, and stop at {hi}.\n"
-            f'Begin each slide\'s section with a heading of exactly the form "## Slide N".\n'
-        )
-        if outline:
-            guard += f"\nFor continuity, earlier segments covered:\n{outline}\n(Do not repeat them.)"
-
-        args = argparse.Namespace(
-            site=job.get("site") or "claude",
-            prompt=job["prompt"] + guard,
-            prompt_file=None,
-            # Attach the deck on the FIRST chunk only: the conversation keeps
-            # it, and re-uploading per chunk wastes minutes and can trip an
-            # attachment limit.
-            attach=[str(p) for p in attach] if lo == start else None,
-            headful=False,
-        )
-        out = asyncio.run(driver.cmd_ask(args))
-        text = trim_to_first_slide(out.get("text") or "")
-
-        gaps = missing_slides(text, lo, hi)
-        if gaps:
-            raise driver.DriverError(
-                "slide_gap",
-                f"slides not covered: {', '.join(map(str, gaps))}")
-
-        sections.append({"from": lo, "to": hi, "text": text,
-                         "site": out.get("site"), "clean": out.get("clean")})
-        outline = (outline + f"\nSlides {lo}-{hi} covered.")[-2000:]
-
-        with _lock:
-            job["sections"] = sections
-            job["outline"] = outline
-            job["nextSlide"] = hi + 1
-            job["progress"] = round(hi / total * 100)
-            # A chunk that finished on the weakest gate is worth surfacing:
-            # the text is probably fine, but it was never confirmed.
-            job["lowConfidence"] = any(not s.get("clean") for s in sections)
-            _save()
-
-    result_text = "\n\n".join(s["text"] for s in sections)
-
-    with _lock:
-        job["status"] = "done"
-        job["progress"] = 100
-        job["finishedAt"] = int(time.time() * 1000)
-        job["result"] = result_text
-        _save()
-
-    # Lay the text out against the real slide images. Deliberately AFTER the
-    # text is journaled above, and build_job_pdf swallows its own errors: a
-    # layout failure must not throw away a generation that cost many minutes
-    # of browser time. The job keeps its text; pdfError says what went wrong.
-    build_job_pdf(job)
 
 
 def _fail(job: dict, message: str, *, retryable: bool):
@@ -712,8 +346,7 @@ def _ensure_worker():
 # same doc (via the Worker's existing read-only /reels-cfg route, the one
 # read_reels_cfg() already uses for watch-position lookups) and, on a new
 # request, runs a real harvest in-process. No subprocess: this module already
-# imports driver, so it calls straight into cmd_reels the same way
-# _run_notebooklm_job calls cmd_deck.
+# imports driver, so it calls straight into cmd_reels.
 REELS_WATCH_POLL_S = 12
 REELS_WATCH_COLLECTION = "boosts"
 # Generous enough to cover Boosts entirely (57 reels at the time of writing).
@@ -1061,13 +694,13 @@ class Handler(BaseHTTPRequestHandler):
         # nothing off this machine can reach it regardless.
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Firebase-AppCheck")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
     def _send_bytes(self, data: bytes, ctype: str, filename: str = ""):
-        """Raw-body twin of _send(), for the generated PDF."""
+        """Raw-body twin of _send(), for PDFs."""
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
@@ -1076,7 +709,7 @@ class Handler(BaseHTTPRequestHandler):
                              f'inline; filename="{filename}"')
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Firebase-AppCheck")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
@@ -1089,7 +722,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/health":
             return self._send({"ok": True, "bridge": "sos-browser",
                                "driver": True, "jobs": len(_jobs),
-                               "modes": list(MODES), "convert": True, "tts": tts.available()})
+                               "modes": list(MODES), "convert": True})
         if p == "/api/apps":
             if not launcher.origin_allowed(self.headers.get("Origin")):
                 launcher.log("apps-refused", self.headers.get("Origin"), None)
@@ -1103,59 +736,6 @@ class Handler(BaseHTTPRequestHandler):
                 launcher.log("running-refused", self.headers.get("Origin"), None)
                 return self._send({"ok": False, "error": "origin not allowed"}, 403)
             return self._send({"ok": True, "running": launcher.running()})
-        if p == "/api/tts/voices":
-            try:
-                return self._send({"ok": True, "voices": tts.voices(), "default": tts.DEFAULT_VOICE})
-            except tts.TTSError as e:
-                return self._send({"ok": False, "kind": e.kind, "error": str(e)}, 503)
-        if p == "/api/ai/budget":
-            # A subscription, not per-token billing. Reported as zero spend with
-            # no cap so the UI's budget line stays truthful rather than fake.
-            return self._send({"ok": True, "spend": 0, "cap": 0,
-                               "provider": "browser", "note": "subscription, not metered"})
-        if p == "/api/ai/jobs":
-            with _lock:
-                ordered = sorted(_jobs.values(), key=lambda j: j.get("createdAt", 0), reverse=True)
-                # Capped PER KIND. One topic breakdown is 1 + N `ask` jobs, and
-                # a single shared cap of 50 let two of them push an unfiled
-                # deck out of the list — and resumeWatches only files what the
-                # list shows.
-                decks = [j for j in ordered if j.get("mode") != "ask"][:50]
-                asks = [j for j in ordered if j.get("mode") == "ask"][:40]
-                jobs = sorted(decks + asks, key=lambda j: j.get("createdAt", 0), reverse=True)
-                slim = [{k: v for k, v in j.items()
-                         if k not in ("result", "sections", "prompt", "filePath", "pdfPath")} for j in jobs]
-                for s, j in zip(slim, jobs):
-                    s["hasResult"] = bool(j.get("result"))
-            return self._send({"ok": True, "jobs": slim})
-        # The generated deck's bytes. Served from disk rather than inlined into
-        # the job JSON, which is polled repeatedly while a job runs — an 11MB
-        # base64 blob would ride along on every one of those polls.
-        # Matched BEFORE the single-job route below, which would otherwise
-        # swallow "<id>/pdf" as an id.
-        m = re.match(r"^/api/ai/jobs/([\w.-]+)/pdf$", p)
-        if m:
-            with _lock:
-                job = _jobs.get(m.group(1))
-            if not job:
-                return self._send({"ok": False, "error": "not found"}, 404)
-            # Build it now if this job has never had one. Jobs finished before
-            # the layout stage shipped have their text but no deck, and the
-            # idempotency cache refuses to re-run them — so without this they
-            # could never produce output again. Also covers a deck deleted off
-            # disk, and a job whose first layout attempt failed.
-            if not job.get("pdfPath") or not Path(job["pdfPath"]).exists():
-                if not build_job_pdf(job, force=True):
-                    return self._send(
-                        {"ok": False,
-                         "error": job.get("pdfError") or "no pdf for this job"}, 404)
-            try:
-                data = Path(job["pdfPath"]).read_bytes()
-            except OSError as e:
-                return self._send({"ok": False, "error": f"pdf unreadable: {e}"}, 410)
-            return self._send_bytes(data, "application/pdf",
-                                    download_name(job))
-
         m = re.match(r"^/api/d2l/staged/([0-9a-f]{32})/(\d{1,3})$", p)
         if m:
             # One D2L course file, handed over once (see _d2l_files).
@@ -1223,54 +803,10 @@ class Handler(BaseHTTPRequestHandler):
                          {"asked": {"apps": body.get("apps"), "force": body.get("force") is True}, **res})
             return self._send(res)
 
-        if p == "/api/ai/jobs/adopt":
-            return self._adopt(body)
-
         if p == "/api/convert/pdf":
             return self._convert(body)
 
-        if p == "/api/tts":
-            # The explainer's voice: lines of narration -> one MP3 + word timings (tts.py).
-            try:
-                out = tts.synth(body.get("lines") or [], body.get("voice") or tts.DEFAULT_VOICE)
-            except tts.TTSError as e:
-                return self._send({"ok": False, "kind": e.kind, "error": str(e)}, 400 if e.kind == "bad_request" else 503)
-            return self._send({"ok": True, "voice": out["voice"], "lines": out["lines"],
-                               "mp3B64": base64.b64encode(out["mp3"]).decode("ascii")})
-
-        m = re.match(r"^/api/ai/jobs/([\w.-]+)/filed$", p)
-        if m:
-            # The app has written this result into a class. Recorded so a later
-            # reload does not re-file it and re-toast "Note ready" forever.
-            with _lock:
-                job = _jobs.get(m.group(1))
-                if not job:
-                    return self._send({"ok": False, "error": "not found"}, 404)
-                job["filed"] = True
-                _save()
-            return self._send({"ok": True, "job": {"id": job["id"], "filed": True}})
-
-        m = re.match(r"^/api/ai/jobs/([\w.-]+)/retry$", p)
-        if m:
-            with _lock:
-                job = _jobs.get(m.group(1))
-                if not job:
-                    return self._send({"ok": False, "error": "not found"}, 404)
-                job.update(status="queued", error="", attempts=0)
-                _queue.append(job["id"])
-                _save()
-            _ensure_worker()
-            return self._send({"ok": True, "job": job})
         return self._send({"ok": False, "error": "not found"}, 404)
-
-    def do_DELETE(self):
-        m = re.match(r"^/api/ai/jobs/([\w.-]+)$", urlparse(self.path).path)
-        if not m:
-            return self._send({"ok": False, "error": "not found"}, 404)
-        with _lock:
-            _jobs.pop(m.group(1), None)
-            _save()
-        return self._send({"ok": True, "deleted": m.group(1)})
 
     def _convert(self, body):
         """A slide deck or Word document (base64) → its PDF's bytes. See convert_to_pdf."""
@@ -1291,72 +827,6 @@ class Handler(BaseHTTPRequestHandler):
         pdf_name = re.sub(r"[^\w.\-]", "_", re.sub(r"\.\w+$", "", name)) + ".pdf"
         return self._send_bytes(data, "application/pdf", pdf_name)
 
-    def _adopt(self, body):
-        """File a deck that was downloaded BY HAND into a class.
-
-        ── WHY THIS EXISTS ────────────────────────────────────────────────────
-        The browser download is the one step that cannot be made reliable from
-        here: it depends on a Chrome that has been observed dying mid-transfer
-        for reasons outside this tool. When it fails the deck is NOT lost — it
-        is finished in its notebook and can be saved from any normal browser in
-        two clicks.
-
-        This turns that saved file into an ordinary finished job, so everything
-        downstream — the dedup, the destination module, the "Deck ready" toast,
-        the cloud upload — works exactly as it does for an automated run. It is
-        the difference between "the pipeline failed" and "one step was done by
-        hand", and it costs no quota.
-
-        Body: { pdfPath, classId, outputModuleId?, sourceName?, notebookUrl? }
-        """
-        src = Path(str(body.get("pdfPath") or "")).expanduser()
-        if not src.is_file():
-            return self._send({"ok": False,
-                               "error": f"no file at {src}"}, 400)
-        try:
-            head = src.open("rb").read(5)
-        except OSError as e:
-            return self._send({"ok": False, "error": f"unreadable: {e}"}, 400)
-        if head != b"%PDF-":
-            return self._send({"ok": False,
-                               "error": "that file is not a PDF"}, 400)
-        if not body.get("classId"):
-            return self._send({"ok": False, "error": "classId required"}, 400)
-
-        job_id = "sb_" + uuid.uuid4().hex[:10]
-        OUTPUTS.mkdir(parents=True, exist_ok=True)
-        dest = OUTPUTS / f"{job_id}.pdf"
-        # Copied, not moved: the user's own download stays where they put it.
-        shutil.copy2(src, dest)
-
-        job = {
-            "id": job_id,
-            "fileId": body.get("fileId") or "",
-            "sourceName": body.get("sourceName") or src.name,
-            "promptId": body.get("promptId") or "manual",
-            "promptVersion": 1,
-            "prompt": "(downloaded by hand)",
-            "classId": body.get("classId"),
-            "outputModuleId": body.get("outputModuleId") or "",
-            "mode": "notebooklm",
-            "site": "notebooklm",
-            "status": "done",
-            "progress": 100,
-            "attempts": 0,
-            "costUsd": 0,
-            "result": f"NotebookLM slide deck ({dest.stat().st_size} bytes)",
-            "pdfPath": str(dest),
-            "hasPdf": True,
-            "notebookUrl": body.get("notebookUrl") or "",
-            "adopted": True,
-            "createdAt": int(time.time() * 1000),
-            "finishedAt": int(time.time() * 1000),
-        }
-        with _lock:
-            _jobs[job_id] = job
-            _save()
-        return self._send({"ok": True, "job": job})
-
     def _create(self, body):
         prompt = (body.get("prompt") or "").strip()
         if not prompt:
@@ -1364,61 +834,19 @@ class Handler(BaseHTTPRequestHandler):
 
         # Validated here rather than branched on later: a client typo should
         # fail at create time, not fall through to an unknown runner branch.
-        mode = body.get("mode") or "rewrite"
+        mode = body.get("mode") or "ask"
         if mode not in MODES:
             return self._send({"ok": False,
                                "error": f"unknown mode {mode!r}; "
                                         f"expected one of {', '.join(MODES)}"}, 400)
 
         # Idempotency, matching the Worker: same file + prompt + version returns
-        # the existing result instead of re-running a slow browser job.
-        #
-        # MODE IS PART OF THE KEY. Without it, the same file+prompt run through
-        # both paths collides and the cache hands back the other path's job —
-        # a silent wrong answer rather than an error. This does invalidate every
-        # fingerprint written before this change, so the first re-run of an old
-        # job regenerates once. That one-off cost beats a conditional key that
-        # breaks the day a third mode appears.
+        # the finished answer instead of re-running a slow browser ask.
         fp = (f"{body.get('fileId')}|{body.get('promptId')}"
               f"|{body.get('promptVersion', 1)}|{mode}")
-
-        # THE DESTINATION IS NOT PART OF THE KEY, AND MUST NOT BE.
-        #
-        # The cache answers "these bytes were already generated", which depends
-        # on the source, the prompt and the mode — not on where the result gets
-        # filed. Adding classId/outputModuleId to the fingerprint would make
-        # "same deck, different module" a cache MISS and regenerate it, burning
-        # a slice of a hard daily NotebookLM quota (~11 min) to produce a file
-        # that already exists on disk.
-        #
-        # But the cached job carries the destination of the run that CREATED
-        # it, and the client files the deck using the job it gets back. So
-        # returning the old record verbatim filed the deck into whatever module
-        # the FIRST run targeted, silently ignoring the destination just chosen
-        # in the Run sheet. That is the "generated perfectly, landed in the
-        # wrong place / nowhere" bug: nothing failed, the deck simply went
-        # somewhere else.
-        #
-        # Retarget the cached job to THIS request's destination before handing
-        # it back. The result bytes are reused; only where they get filed is
-        # taken from the current request, which is the half the caller actually
-        # chose. Persisted so a later resumeWatches() sweep — which re-files
-        # from the stored record, not from this response — agrees with it.
         with _lock:
             for j in _jobs.values():
                 if j.get("fingerprint") == fp and j.get("status") == "done":
-                    want_cls = body.get("classId") or ""
-                    want_mod = body.get("outputModuleId") or ""
-                    # An empty classId means the caller did not say; keep what
-                    # the job already had rather than blanking a good value.
-                    if want_cls and (j.get("classId") != want_cls
-                                     or j.get("outputModuleId") != want_mod):
-                        j["classId"] = want_cls
-                        j["outputModuleId"] = want_mod
-                        # It has to be filed AGAIN — into the new destination —
-                        # so clear the marker that tells resumeWatches to skip it.
-                        j.pop("filed", None)
-                        _save()
                     return self._send({"ok": True, "cached": True, "job": j})
 
         file_path = None
@@ -1429,9 +857,9 @@ class Handler(BaseHTTPRequestHandler):
                 raw = base64.b64decode(body["fileB64"])
             except Exception as e:
                 return self._send({"ok": False, "error": f"bad attachment: {e}"}, 400)
-            # Named by CONTENT, not a random id. A topic breakdown sends the same
-            # PDF with every ask (each is a fresh chat), and nothing ever deletes
-            # uploads — random names stored a 15-topic document sixteen times.
+            # Named by CONTENT, not a random id. Every ask is a fresh chat that
+            # resends its PDF, and nothing ever deletes uploads — random names
+            # stored one document once per ask.
             digest = hashlib.sha256(raw).hexdigest()[:16]
             file_path = UPLOADS / f"{digest}-{name}"
             try:
@@ -1448,15 +876,8 @@ class Handler(BaseHTTPRequestHandler):
             "promptVersion": body.get("promptVersion") or 1,
             "prompt": prompt,
             "classId": body.get("classId") or "",
-            "outputModuleId": body.get("outputModuleId") or "",
-            "slideCount": max(1, min(600, int(body.get("slideCount") or SLIDES_PER_CHUNK))),
             "mode": mode,
-            # Forced, not merely defaulted: this is the trust boundary. A job
-            # with mode=notebooklm and site=claude would send cmd_deck to
-            # load_deck_site('claude'), which exits. The client sets this too;
-            # this is the half that has to be right.
-            "site": ("notebooklm" if mode == "notebooklm"
-                     else (body.get("site") or "claude")),
+            "site": body.get("site") or "claude",
             "filePath": str(file_path) if file_path else "",
             "fingerprint": fp,
             "status": "queued", "progress": 0, "attempts": 0, "costUsd": 0,
@@ -1473,9 +894,8 @@ class Handler(BaseHTTPRequestHandler):
 # ── autostart ─────────────────────────────────────────────────────────────────
 # The bridge is the one part of StudyOS that cannot be "just a page": the logged-in
 # Chrome profile lives on this PC, so a browser tab can never start it. Having to
-# run `python server.py` first makes the ⚡ button the only thing in StudyOS with a
-# manual step, and a button that is dead until you remember something is a button
-# you stop pressing.
+# run `python server.py` first would make the Claude browser provider the only
+# thing in StudyOS with a manual step.
 #
 # So the bridge becomes a logon item. After this, opening StudyOS is enough.
 #

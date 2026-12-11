@@ -2,17 +2,16 @@
 profiles/
 # Failure dumps can contain page content from a logged-in session.
 artifacts/
-# Local job journal, staged uploads and generated decks — machine state, not
-# source. The PDFs in outputs/ are rebuilt from a job at any time.
+# Local job journal, staged uploads and the old Slides decks — machine state,
+# not source.
 jobs.json
 uploads/
 outputs/
 bridge.log
 __pycache__/
-# Run lock — live process state, not source. Guards against two deck runs
-# overlapping, which creates two notebooks and spends twice the quota.
-.deck-run.lock
-.deck-run.test.lock
+# Run locks — live process state, not source. Two overlapping runs would fight
+# over one browser profile.
+.run.test.lock
 .reels-run.lock
 .d2l-run.lock
 # NOTE: there is no local reels file any more. The harvest POSTs to Veda's

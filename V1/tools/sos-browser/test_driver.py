@@ -3,11 +3,9 @@
 Covers the parts that fail SILENTLY — where a bug produces a plausible-looking
 wrong answer rather than an error:
 
-  "markdown walker keeps '## Slide N'"
-      The pipeline's slide-coverage verifier keys on those headings. If the
-      walker ever flattens them (which inner_text() does), every chunk looks
-      like it skipped every slide, and the failure is reported as the model's
-      fault rather than the reader's.
+  "markdown walker keeps headings"
+      Notes come back as markdown; if the walker flattened them (which
+      inner_text() does), every heading, list and table would be lost.
 
   "baseline logic detects both UI shapes"
       Append-style UIs grow the turn count; fill-style ones stream into a
@@ -16,20 +14,6 @@ wrong answer rather than an error:
 
   "gemini's trailing citations are stripped"
       Otherwise "AcqNotes\\n+ 2" lands inside the generated note.
-
-  "notebooklm is not loadable as a chat site"
-      load_site() filters against Site's fields, so a deck config placed under
-      `sites:` would load happily and drop every wizard selector — failing much
-      later as a misleading `no_input`.
-
-  "DeckSite carries the five attributes check_blockers reads"
-      That function is the ethical stop. It works on both classes only by
-      structural typing, so renaming a field here would silently remove the
-      challenge and rate-limit checks from the deck path.
-
-  "looks_like_pdf rejects an HTML error page"
-      A sign-in redirect saved under a .pdf name is the failure that would
-      otherwise be filed into a class as a slide deck.
 
 The DOM walker is JS, so it is exercised in a real browser via Playwright and
 skipped cleanly if no browser is installed.
@@ -146,7 +130,7 @@ async def walker_tests():
         return
 
     print("\nDOM -> markdown")
-    t("keeps '## Slide 7' (the verifier depends on it)", "## Slide 7" in md, md)
+    t("keeps '## Slide 7' as a heading", "## Slide 7" in md, md)
     t("bold survives", "**bold**" in md, md)
     t("italic survives", "*italic*" in md, md)
     t("bullets survive", "- first" in md, md)
@@ -160,130 +144,12 @@ async def walker_tests():
     t("output is markdown, not flattened prose", md.count("\n") > 5, md)
 
 
-# ── Deck config (NotebookLM) ──────────────────────────────────────────────────
-print("\ndeck config (notebooklm)")
-nlm = driver.load_deck_site("notebooklm")
-t("notebooklm loads", nlm.display_name == "NotebookLM")
-
-_WIZARD = ("create_notebook", "source_file_input", "source_ready", "studio_tab",
-           "slide_deck_button", "customize_button", "prompt_input",
-           "generate_button", "artifact_ready", "artifact_failed",
-           "download_trigger", "download_menu_item")
-t("every wizard field is an ordered fallback list",
-  all(isinstance(getattr(nlm, f), list) for f in _WIZARD),
-  [f for f in _WIZARD if not isinstance(getattr(nlm, f), list)])
-t("no wizard field is empty",
-  all(getattr(nlm, f) for f in _WIZARD),
-  [f for f in _WIZARD if not getattr(nlm, f)])
-
-# It must NOT be reachable through load_site: that call filters against Site's
-# fields, so it would return a Site with empty input/assistant_turn — a config
-# that loads fine and then fails at runtime pointing at the wrong thing.
-try:
-    driver.load_site("notebooklm")
-    t("notebooklm is not loadable as a chat site", False,
-      "load_site accepted it; the wizard fields would be silently dropped")
-except SystemExit:
-    t("notebooklm is not loadable as a chat site", True)
-t("is_deck_site tells the two apart",
-  driver.is_deck_site("notebooklm") and not driver.is_deck_site("claude"))
-
-# check_blockers() works on both classes purely by structural typing.
-t("DeckSite carries the five attributes check_blockers reads",
-  all(hasattr(nlm, a) for a in ("id", "display_name", "login_selectors",
-                                "rate_limit_selectors", "challenge_selectors")))
-
-t("generation deadline is generous (minutes, not seconds)",
-  nlm.gen_timeout_s >= 900, nlm.gen_timeout_s)
-t("ingest gets its own, shorter deadline",
-  0 < nlm.source_timeout_s < nlm.gen_timeout_s,
-  (nlm.source_timeout_s, nlm.gen_timeout_s))
-# 700ms over a 30-minute wait is ~2,500 pointless DOM queries.
-t("generation polls slowly, unlike the chat path",
-  nlm.gen_poll_ms >= 2000, nlm.gen_poll_ms)
-# Failure is checked BEFORE success in _wait_for_deck; if they were the same
-# list, a failed run would be read as a finished one.
-t("failure has its own detector, distinct from ready",
-  nlm.artifact_failed and nlm.artifact_failed != nlm.artifact_ready)
-t("headless is off while the selectors are guesses", nlm.headless_ok is False)
-
-
-# ── The selectors that cost the most to get wrong ─────────────────────────────
-# Each of these was a real failure during the live repair loop, and each failed
-# in the expensive way: the selector MATCHED something, so the run died several
-# steps later pointing at an innocent control.
-print("\nselector traps (each one a real failure, pinned)")
-
-# A bare `textarea` matched the sidebar's "Search the web for new sources" box,
-# which is invisible behind the dialog — the click timed out after 30s naming
-# the wrong element. Three visible textareas exist on that screen.
-t("prompt_input is anchored, never a bare tag",
-  all(sel.strip() not in ("textarea", "div[contenteditable='true']",
-                          "[role='textbox']", "input")
-      for sel in nlm.prompt_input), nlm.prompt_input)
-t("prompt_input names the slide-deck box specifically",
-  any("slide deck" in sel.lower() or "dialog" in sel.lower()
-      for sel in nlm.prompt_input), nlm.prompt_input)
-
-# The source ROW appears the instant the upload starts, so matching it alone
-# reported "ready" while the file was still processing — and the Studio
-# controls are styled divs, so is_enabled() stays True and nothing complains.
-t("ingest completion has its own signal, not just the row",
-  bool(nlm.ingest_spinner), nlm.ingest_spinner)
-t("source_ready and ingest_spinner are different things",
-  not (set(nlm.source_ready) & set(nlm.ingest_spinner)))
-
-# The file input does not exist until "Add sources" is clicked, and "Upload
-# files" then opens a native chooser rather than revealing an input.
-t("the upload dialog is opened before any input is sought",
-  bool(nlm.add_source_button) and bool(nlm.upload_files_button))
-
-# An announcement modal covers the app and swallows clicks behind it.
-t("announcement modals can be dismissed", bool(nlm.dismiss_dialog))
-
-# [aria-label*='Customize' i] matches "Customize notebook" — the global
-# settings dialog for title and cover image, NOT the slide-deck prompt.
-t("customize_button cannot match the notebook settings dialog",
-  not any(sel == "[aria-label*='Customize' i]" or sel == "button:has-text('Customize')"
-          for sel in nlm.customize_button), nlm.customize_button)
-
-# Two Generate buttons exist once the prompt dialog opens.
-# THE EXPENSIVE ONE. The dialog has "Generate later" AND "Generate now" side by
-# side, and :has-text() is a SUBSTRING match — so has-text('Generate') matched
-# both and, since "Generate later" comes first in the DOM, every run clicked it.
-# The deck was deferred rather than built, and the symptom (a row reading
-# "Scheduled for after 12am") is indistinguishable from an exhausted quota.
-# A whole day was spent waiting for a reset that was never the problem.
-t("generate_button can never match 'Generate later'",
-  all("later" not in sel.lower() for sel in nlm.generate_button),
-  nlm.generate_button)
-t("every generate_button candidate names 'Generate now'",
-  all("generate now" in sel.lower() for sel in nlm.generate_button),
-  nlm.generate_button)
-# A bare has-text('Generate') is the exact bug. It must not come back.
-t("no bare has-text('Generate') candidate",
-  not any(sel.strip().endswith("has-text('Generate')")
-          for sel in nlm.generate_button), nlm.generate_button)
-t("'Generate later' is listed so it can be refused, not clicked",
-  bool(nlm.generate_later_button))
-
-
-# A deferred deck is a THIRD outcome, not a slow success. Out of quota,
-# NotebookLM schedules the job ("Scheduled for after 12am") and the row sits
-# still for hours; a live run polled one for 22 minutes before this existed.
-t("a queued/deferred deck is detectable", bool(nlm.artifact_queued),
-  nlm.artifact_queued)
-t("queued is distinct from both ready and failed",
-  not (set(nlm.artifact_queued) & (set(nlm.artifact_ready) | set(nlm.artifact_failed))))
-
-
-# ── One run at a time ─────────────────────────────────────────────────────────
 print("\nconcurrent-run guard")
 import os as _os  # noqa: E402
-_lock = Path(__file__).resolve().parent / ".deck-run.test.lock"
+_lock = Path(__file__).resolve().parent / ".run.test.lock"
 _lock.unlink(missing_ok=True)
-# A live holder must block a second run: two overlapping runs create two
-# notebooks from one source and spend twice the quota. That happened for real.
+# A live holder must block a second run: two overlapping runs fight over one
+# browser profile.
 _lock.write_text(str(_os.getpid() + 100000), encoding="utf-8")   # a pid we do not own
 try:
     with driver._RunLock(_lock):
@@ -299,269 +165,6 @@ try:
 except driver.DriverError as e:
     t("a stale lock is ignored", False, e.message[:80])
 _lock.unlink(missing_ok=True)
-
-# The generating placeholder shares a class with the finished row, so
-# readiness must require something only a FINISHED artifact has.
-#
-# The old assertion here was `'has(' in sel`, and it PASSED while the bug was
-# live: the offending fallback was
-#   .artifact-primary-content:not(:has(.artifact-failed-subtitle))
-# which contains 'has(' via the :not(:has(...)) NEGATION. That negation
-# excludes a FAILED row; it says nothing about a GENERATING one. So the test
-# was satisfied by the very selector that matched the placeholder and sent the
-# run on to click the source row's kebab. Assert the positive requirement
-# instead: a readiness selector must demand something a finished row HAS.
-def _requires_finished_marker(sel: str) -> bool:
-    if "testid" in sel:
-        return True
-    # Strip every :not(...) group, then look for a surviving :has().
-    depth = 0
-    out = []
-    i = 0
-    while i < len(sel):
-        if sel.startswith(":not(", i):
-            depth += 1
-            i += 5
-            continue
-        c = sel[i]
-        if depth:
-            if c == "(":
-                depth += 1
-            elif c == ")":
-                depth -= 1
-        else:
-            out.append(c)
-        i += 1
-    return ":has(" in "".join(out)
-
-
-t("readiness cannot match a still-generating row",
-  all(_requires_finished_marker(sel) for sel in nlm.artifact_ready),
-  nlm.artifact_ready)
-t("the bare .artifact-primary-content fallback is gone",
-  not any(sel.strip().startswith(".artifact-primary-content")
-          for sel in nlm.artifact_ready),
-  nlm.artifact_ready)
-t("a generating state is detected explicitly", bool(nlm.artifact_generating))
-
-# Pinned against the REAL page captured when this failed
-# (artifacts/notebooklm-no-download-item-20260914-024201.html): the Studio
-# showed 'Generating Slide Deck...' and the page's ONLY aria-label='More'
-# button belonged to the source row, so any readiness match there sends the
-# flow to 'Remove source / Rename source'.
-_cap = (driver.ARTIFACTS
-        / "notebooklm-no-download-item-20260914-024201.html")
-if _cap.exists():
-    _html = _cap.read_text(encoding="utf-8", errors="replace")
-    t("the captured failure really was mid-generation",
-      "Generating Slide Deck" in _html)
-    t("and its only More button was the source row's",
-      _html.count('aria-label=\"More\"') == 1
-      and "source-item-more-button" in _html)
-    # The generating row carries .artifact-primary-content and no failure
-    # subtitle — which is exactly why the removed fallback matched it.
-    t("the generating row is why the bare fallback was unsafe",
-      ".artifact-primary-content".lstrip('.') in _html)
-
-
-# ── Download completion (three wrong guesses before the right one) ────────────
-print("\ndownload completion")
-# Chrome never renames away .crdownload here — the popup that owns the transfer
-# is gone — so a finished file sits under a UUID with no suffix.
-t("download budget is generous enough for a large deck",
-  nlm.download_timeout_s >= 300, nlm.download_timeout_s)
-
-
-def complete_pdf(b: bytes) -> bool:
-    """Mirrors the completion gate in _download_deck."""
-    return b[:5] == b"%PDF-" and b"%%EOF" in b[-2048:]
-
-
-t("a complete PDF is accepted", complete_pdf(b"%PDF-1.7" + b"x" * 500 + b"%%EOF"))
-# THE ONE THAT MATTERED: a truncated download still starts with %PDF-, passes
-# every cheap check, and renders as pure noise. It was reported as a success
-# twice before the trailer check existed.
-t("a truncated PDF is REJECTED (it renders as noise but looks valid)",
-  not complete_pdf(b"%PDF-1.7" + b"x" * 5000))
-t("an HTML error page is rejected", not complete_pdf(b"<!DOCTYPE html>"))
-
-
-# ── Downloaded-file validation ────────────────────────────────────────────────
-print("\ndownload validation")
-t("a real PDF header passes", driver.looks_like_pdf(b"%PDF-1.7\n%..."))
-t("an HTML error page is rejected", not driver.looks_like_pdf(b"<!DOCTYPE html>"))
-t("a sign-in redirect is rejected", not driver.looks_like_pdf(b"<html><head>"))
-t("an empty download is rejected", not driver.looks_like_pdf(b""))
-t("a truncated header is rejected", not driver.looks_like_pdf(b"%PD"))
-
-
-asyncio.run(walker_tests())
-
-# -- The staging directory must not look like garbage ------------------------
-# A partially downloaded deck sits there NOT growing for minutes (NotebookLM
-# streams a large deck slowly). The folder used to be '.dl-<ts>-<rand>', which
-# is indistinguishable from junk — and it was deleted mid-transfer, killing the
-# download and stranding a deck that had already cost real quota.
-print("\nstaging directory")
-_dl_src = _inspect.getsource(driver._download_deck)
-t("the folder says not to delete it",
-  "ACTIVE-DOWNLOAD-do-not-delete" in _dl_src)
-# Comments may still mention the old ".dl-*" name (the history is the reason the
-# current name exists), so check the CODE lines only.
-_dl_code = "\n".join(l for l in _dl_src.splitlines()
-                     if not l.lstrip().startswith("#"))
-t("it is not hidden behind a dot",
-  ".dl-" not in _dl_code, "the old hidden .dl-* name is back in code")
-t("it records the owning pid, so liveness is checkable",
-  "os.getpid()" in _dl_src)
-t("it drops a README explaining the risk",
-  "README.txt" in _dl_src)
-t("the README is not mistaken for the deck",
-  'f.name != \"README.txt\"' in _dl_src)
-t("deletion mid-transfer is reported as its own kind",
-  "nlm_staging_gone" in _dl_src)
-t("and every download failure points at the no-quota recovery",
-  _dl_src.count("driver.py fetch") >= 2, _dl_src.count("driver.py fetch"))
-
-# The URL is published straight after Generate — BEFORE the download — so a
-# failure at the download stage still leaves the deck recoverable.
-_flow_src = _inspect.getsource(driver.run_notebooklm_flow)
-_gen_at = _flow_src.index("generate_button")
-_url_at = _flow_src.index("on_notebook_url(notebook_url)")
-_dl_at = _flow_src.index("_download_deck")
-t("the notebook URL is recorded after Generate", _url_at > _gen_at)
-t("and BEFORE the download can fail", _url_at < _dl_at)
-
-# -- A stalled transfer is restarted, not waited out -------------------------
-# MEASURED (job sb_fdf7b00723): 47KB arrived, the transfer died, and the loop
-# waited the remaining ~590s for a %%EOF that could never come, then blamed a
-# timeout. The deck was finished; only the transfer was broken.
-print("\nstalled download")
-_dd = _inspect.getsource(driver._download_deck)
-t("the download click is restartable",
-  hasattr(driver, '_click_download_item'))
-t("a stall is detected from bytes that stop growing",
-  'last_growth' in _dd and 'STALL_S' in _dd)
-t("Chrome's own cancel verdict is subscribed to",
-  'Browser.downloadProgress' in _dd)
-t("restarts are bounded", 'MAX_RESTARTS' in _dd)
-t("the dead partial is removed before restarting",
-  'f.unlink()' in _dd)
-t("the stall budget is generous enough for a slow export",
-  driver.STALL_S >= 30, driver.STALL_S)
-t("restarts cannot spin forever",
-  1 <= driver.MAX_RESTARTS <= 5, driver.MAX_RESTARTS)
-
-# -- A download that NEVER STARTS is diagnosable ------------------------------
-# MEASURED (2026-09-23, notebook 1af3bb34-b567-4566-8ab4-bec00a427e94): a fetch
-# of an already-generated deck failed three times in one run, and the message
-# changed between attempts:
-#
-#     attempt 1:  no new bytes for 45s          <- started, then died
-#     attempt 2:  the download never started    <- nothing was ever initiated
-#     attempt 3:  the download never started
-#
-# Those are two DIFFERENT failures needing opposite repairs — a transfer that
-# keeps dying (popup teardown) versus a click that does nothing (menu/overlay).
-# The final error collapsed both into one timeout sentence, and, worst of all,
-# this path saved NO artifacts: the single failure kind whose repair requires
-# reading the live markup was the one path that destroyed the evidence.
-print("\ndownload never started: diagnosis")
-_dd2 = _inspect.getsource(driver._download_deck)
-
-t("the timeout path dumps the page for selector repair",
-  "save_artifacts" in _dd2 and "download-timeout" in _dd2,
-  "nlm_no_download is unrepairable without the markup")
-t("and the dump cannot replace the real error with its own failure",
-  "except Exception" in _dd2.split("download-timeout")[1][:400])
-t("'no bytes ever arrived' is tracked across restarts",
-  "saw_any_bytes" in _dd2,
-  "each restart resets last_size, so a per-attempt flag cannot answer this")
-t("and it names the click/menu as the cause, not a slow transfer",
-  "never actually initiated" in _dd2)
-t("a failed re-click is preserved rather than swallowed",
-  "click_error" in _dd2,
-  "the bare `except DriverError: pass` discarded the most diagnostic fact")
-t("and surfaced in the final message",
-  "The last re-click also failed" in _dd2)
-
-# The retry must not assume a clean page. If the previous attempt left the
-# artifact menu (or its backdrop) open, clicking "More" lands on the scrim,
-# which merely dismisses it — the menu never opens and the attempt is a silent
-# no-op that looks exactly like a dead transfer.
-print("\nretry starts from a clean page")
-_cdi = _inspect.getsource(driver._click_download_item)
-t("anything already open is dismissed before clicking",
-  "Escape" in _cdi,
-  "a retry clicking through a stale overlay is a silent no-op")
-_esc_at = _cdi.index("Escape")
-_trig_at = _cdi.index("download_trigger")
-t("and dismissed BEFORE the trigger is resolved", _esc_at < _trig_at)
-t("the dismiss is best-effort, never the thing that fails the run",
-  "except Exception" in _cdi[:_trig_at])
-
-# -- A stalled transfer needs a NEW popup, not another click ------------------
-# MEASURED (2026-09-23, notebook 1af3bb34, a no-quota fetch of a finished deck):
-#
-#     first click    -> popup opened, 890,064 bytes transferred
-#     transfer died  -> the documented popup teardown
-#     stall fired    -> dead partial cleared, Download re-clicked (correct)
-#     after re-click -> 0 bytes for 180s+, through to the deadline
-#
-# NotebookLM serves the deck into a ONE-SHOT popup, and _route_popup can only
-# configure a popup that actually opens. Once torn down, clicking the same menu
-# item opens no new popup, so nothing can receive the download. The retry was
-# restarting the CLICK but not the DOWNLOAD — so raising MAX_RESTARTS or the
-# timeout could never have fixed it. Reloading rebuilds the artifact row, which
-# makes the next click a first click again.
-print("\nstalled transfer: the popup must be re-created")
-_dd3 = _inspect.getsource(driver._download_deck)
-
-t("the page is reloaded before re-clicking",
-  "page.reload" in _dd3,
-  "re-clicking a consumed one-shot popup yields zero bytes forever")
-_reload_at = _dd3.index("page.reload")
-_reclick_at = _dd3.index("_click_download_item", _dd3.index("MAX_RESTARTS"))
-t("and reloaded BEFORE the re-click, not after", _reload_at < _reclick_at)
-t("readiness is re-established after the reload",
-  "_wait_for_deck" in _dd3,
-  "clicking into a page that has not finished rendering repeats the bug")
-t("a reload failure still falls through to the click",
-  "reload before re-click failed" in _dd3,
-  "a best-effort reload must never be the thing that fails the run")
-
-# The popup listener must outlive the reload, or the fresh popup is unrouted
-# and its bytes land somewhere the poll loop never looks.
-t("the popup listener is bound to the CONTEXT, not the page",
-  "page.context.on(" in _dd3,
-  "a page-bound listener would not survive page.reload()")
-
-
-# -- A dead browser must not be waited out -----------------------------------
-# MEASURED (2026-09-23, headful fetch): Chrome exited during the post-stall
-# reload, and the poll loop kept scanning an empty staging dir for the
-# remaining ~7 minutes before reporting a timeout. Nothing could ever arrive —
-# there was no browser — and a "timeout" sends the reader to NotebookLM, the
-# selectors and the network, none of which is the cause.
-print("\ndead browser is detected, not waited out")
-_dd4 = _inspect.getsource(driver._download_deck)
-
-t("the poll loop checks the browser is still there",
-  "is_closed()" in _dd4 and "is_connected()" in _dd4,
-  "a closed browser can never deliver a byte")
-t("and reports it as its own kind",
-  "nlm_browser_gone" in _dd4)
-t("the check happens before the stall logic, not after",
-  _dd4.index("nlm_browser_gone") < _dd4.index("stalled = now"))
-t("a browser that dies during the reload is caught too",
-  _dd4.count("nlm_browser_gone") >= 2,
-  "the reload's own except must not shrug off a dead browser")
-t("the reload cannot outlive the download budget",
-  "timeout=60000" in _dd4,
-  "an unbounded reload turns a recoverable stall into a timeout")
-t("and every one of these points at the no-quota recovery",
-  _dd4.count("spends no quota") + _dd4.count("driver.py fetch") >= 3)
-
 
 # -- A hung browser launch must not block the run forever --------------------
 # MEASURED (2026-09-23): a headless launch produced no browser process and no
@@ -676,18 +279,6 @@ t("the size backstop is below the 99MB that still crashed",
   "with dumps at 0 the size rule is a backstop only, but it must not be the "
   "sole guard at a level already measured to fail")
 
-# The cycle that thresholds alone cannot break: a crash writes its dump BETWEEN
-# launches, so grooming only at launch means the next run starts from an
-# already-poisoned profile and dies identically.
-_ddc = _inspect.getsource(driver._download_deck)
-t("a browser crash grooms the profile on the way OUT too",
-  "groom_profile(" in _ddc,
-  "grooming only at launch cannot break the crash-poisons-next-run cycle")
-t("and forces it, since the thresholds have already been passed",
-  "force=True" in _ddc)
-t("and says so, so a retry is known to start clean",
-  "profile has been cleaned" in _ddc)
-
 # The line that must never move: the login has to survive grooming, or the
 # whole persistent-profile design is defeated and someone must log in by hand.
 _SESSION = ("Cookies", "Login Data", "Local State", "Local Storage",
@@ -698,136 +289,6 @@ for name in _SESSION:
       f"{name} holds the logged-in session")
 t("caches are what it deletes", "Cache" in _disposable and "Crashpad" in _disposable)
 
-
-# -- An out-of-memory kill must not be blamed on the browser -----------------
-# MEASURED 2026-09-23 (third incident, after the profile was already clean):
-# three consecutive deck downloads died at ~911KB, ~1.27MB and ~1.2MB with
-# 2.8GB free of 15.5GB (VS Code 3.9GB/22 procs, Brave 2.1GB/20 procs) and
-# wrote ZERO crash dumps. That absence is the tell — Windows killing a process
-# under memory pressure leaves no dump, while a real Chrome crash always does.
-# "The browser closed" sent the reader to selectors, profiles and NotebookLM,
-# none of which can fix a machine that is out of RAM.
-print("\nout-of-memory is named, not blamed on the browser")
-t("free memory can be measured", hasattr(driver, "free_ram_mb"))
-t("and a threshold is set for a 12-16MB transfer",
-  1000 <= driver.LOW_RAM_MB <= 4000, driver.LOW_RAM_MB)
-_dd5 = _inspect.getsource(driver._download_deck)
-t("a death under low memory is reported as browser_oom",
-  "browser_oom" in _dd5)
-t("and it is checked BEFORE falling back to nlm_browser_gone",
-  _dd5.index("browser_oom") < _dd5.index("the browser closed before the deck"))
-t("the message names what to actually do",
-  "Close some heavy apps" in _dd5)
-t("and says the deck survives, with the no-quota recovery",
-  "UNHARMED in its notebook" in _dd5 and "spends no quota" in _dd5)
-_ls = _inspect.getsource(driver.launch)
-t("low memory is warned about BEFORE the run, not only after it fails",
-  "LOW_RAM_MB" in _ls and "WARNING" in _ls)
-t("and only on the download path, which is what needs the headroom",
-  _ls.index("downloads_dir is not None") < _ls.index("LOW_RAM_MB"))
-
-
-# -- The download must NOT be performed by the browser -----------------------
-# THE ROOT CAUSE, found 2026-09-23 after a day of wrong theories.
-#
-# NotebookLM serves the deck into a popup, and when Chrome tears that popup
-# down mid-transfer it takes the WHOLE BROWSER CONTEXT with it. The
-# instrumented run emits a `close` event on the context — not a page crash,
-# not a browser crash — about one second after the click. Every deck download
-# died this way (348KB…1.87MB, no pattern), which is why it successively
-# looked like memory pressure, profile corruption and selector drift.
-#
-# Disproved, each by measurement:
-#   * free RAM  — died at 2.8GB free, survived at 2.5GB
-#   * profile   — a groomed 4MB profile died identically
-#   * flags     — --enable-features=NetworkServiceInProcess is silently
-#                 IGNORED (NetworkService still runs out-of-process with it)
-#
-# The fix: abort the download request, keep its URL, and fetch the bytes
-# through the context's own request API while the browser is STILL ALIVE.
-# Measured: HTTP 200, 13,955,039 bytes, valid %PDF-1.4, 15 pages.
-print("\nthe browser must not perform the transfer")
-_dl = _inspect.getsource(driver._download_deck)
-
-t("the download request is intercepted",
-  "context.route(" in _dl, "letting Chrome transfer it kills the context")
-t("and ABORTED rather than allowed",
-  "route.abort()" in _dl,
-  "aborting is what keeps the context alive — no transfer, no popup teardown")
-t("the URL is kept from the aborted request", 'dl_state["url"] = u' in _dl)
-t("non-download requests still continue normally",
-  "route.continue_()" in _dl,
-  "a blanket abort would break the page itself")
-
-_fe = _inspect.getsource(driver._fetch_url_to_file)
-t("the fetch goes through the LIVE browser context",
-  "ctx.request.get" in _fe,
-  "a standalone client with copied cookies returns sign-in HTML")
-t("and the reason is recorded, so it is not 'simplified' back",
-  "bound to the live session" in _fe)
-t("the result is still verified to be a PDF",
-  "looks_like_pdf" in _fe,
-  "an expired URL must fail, never file a sign-in page as a deck")
-
-# Ordering is the whole fix: fetching AFTER the browser dies returns HTML.
-t("interception is set up before the download click",
-  _dl.index("context.route(") < _dl.index("_click_download_item(page, site)"))
-
-
-# -- The recovery URL must actually be reachable ------------------------------
-# MEASURED: the URL recorded for recovery was https://notebook.google.com/...
-# (no 'lm') because page.url was sampled while Google bounced through that
-# host. The id was right and the host was wrong, so `fetch` would have failed
-# at exactly the moment recovery mattered.
-print("\nnotebook URL repair")
-_SITE = "https://notebooklm.google.com/"
-_BAD = "https://notebook.google.com/notebook/88dbf417-49a9-48c6-98b3-0b21a648e304"
-_GOOD = "https://notebooklm.google.com/notebook/88dbf417-49a9-48c6-98b3-0b21a648e304"
-t("the redirect host is repaired",
-  driver._canonical_notebook_url(_BAD, _SITE) == _GOOD,
-  driver._canonical_notebook_url(_BAD, _SITE))
-t("an already-correct URL is unchanged",
-  driver._canonical_notebook_url(_GOOD, _SITE) == _GOOD)
-t("a query string is dropped",
-  driver._canonical_notebook_url(_GOOD + '?hl=en', _SITE) == _GOOD)
-t("a URL with no notebook id is left alone, not invented",
-  driver._canonical_notebook_url(_SITE, _SITE) == _SITE)
-t("empty input cannot crash the recorder",
-  driver._canonical_notebook_url('', _SITE) == '' and
-  driver._canonical_notebook_url(None, _SITE) == '')
-t("the recorded URL is canonicalised at the source",
-  '_canonical_notebook_url(page.url' in _inspect.getsource(
-      driver.run_notebooklm_flow))
-t("and again on the way into fetch",
-  '_canonical_notebook_url(args.url' in _inspect.getsource(driver.cmd_fetch))
-
-# A download that NEVER STARTS is as dead as one that dies partway.
-# MEASURED (job sb_49fbc5a20e, 2026-09-15): the Download click did not take,
-# the staging dir stayed empty, and the stall guard was written as
-# `total_now > 0 and ...` — so with zero bytes it never fired and the run sat
-# out the full 600s, reporting the same misleading timeout the stall detection
-# existed to remove.
-t("a stall is detected even with ZERO bytes on disk",
-  'total_now > 0 and' not in _dd,
-  'the zero-byte blind spot is back: stalled requires total_now > 0')
-t("and the message distinguishes never-started from died-partway",
-  'never started' in _dd and 'no new bytes' in _dd)
-
-# The POPUP must be routed with page-scoped `allow`, never the browser-wide
-# `allowAndName`. MEASURED 2026-09-15: switching it to Browser.setDownload-
-# Behavior/allowAndName made the staging dir stay COMPLETELY EMPTY for a full
-# 600s window on two consecutive runs — re-issuing the browser-scoped command
-# from the popup's session drops the transfer the popup is already doing.
-# The builds that actually downloaded decks (09-13, 09-14) used page `allow`.
-_popup = _dd[_dd.index('async def _route_popup'):]
-_popup = _popup[:_popup.index('page.context.on')]
-t("the popup is routed page-scoped, not browser-scoped",
-  'Page.setDownloadBehavior' in _popup
-  and 'Browser.setDownloadBehavior' not in _popup, _popup[:200])
-t("the popup uses plain allow, not allowAndName",
-  'allowAndName' not in _popup, _popup[:200])
-t("the browser-wide call still names files and enables events",
-  'allowAndName' in _dd and 'eventsEnabled' in _dd)
 
 # ── Reels harvest (Instagram) ─────────────────────────────────────────────────
 print("\nreels")
@@ -843,7 +304,7 @@ for _attr in ("id", "display_name", "login_selectors",
       f"{_attr} missing or empty")
 
 t("instagram is NOT loadable as a chat site",
-  not driver.is_deck_site("instagram") and driver.is_reels_site("instagram"))
+  driver.is_reels_site("instagram"))
 t("headless stays off while the selectors are guesses",
   ig.headless_ok is False, ig.headless_ok)
 t("a per-run scroll cap exists and is finite",

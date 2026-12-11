@@ -1,7 +1,7 @@
 """StudyOS browser driver — run a prompt against a logged-in chat UI.
 
 Drives Claude (or Gemini) as *yourself*, using the subscription you already pay
-for, instead of a per-token API key. It attaches a lecture deck, sends a prompt,
+for, instead of a per-token API key. It attaches a file, sends a prompt,
 waits for the answer to actually finish, and returns it as markdown.
 
 ── WHY THIS EXISTS SEPARATELY FROM MAGI ───────────────────────────────────────
@@ -9,8 +9,7 @@ MAGI (in this same repo) does this already, and this file deliberately does NOT
 import from it or call its HTTP API. Two reasons:
 
   1. MAGI is a *council* — it fans one question out to four providers and
-     synthesises them. StudyOS wants one good answer from one provider, chunked
-     across a long deck. Different shape, different failure modes.
+     synthesises them. StudyOS wants one good answer from one provider. Different shape, different failure modes.
   2. Coupling StudyOS's pipeline to MAGI's server means StudyOS breaks whenever
      MAGI is mid-refactor, not running, or on a different port.
 
@@ -34,16 +33,6 @@ is the operator's call to make for their own account.
     python driver.py login  --site claude
     python driver.py ask    --site claude --prompt-file p.txt --attach deck.pdf
     python driver.py doctor --site claude
-
-Slide decks come from NotebookLM instead, which is a wizard rather than a chat
-box — a different command with its own selector block (`decks:` in the yaml):
-
-    python driver.py login  --site notebooklm
-    python driver.py deck   --site notebooklm --source deck.pdf --out out.pdf \
-                            --prompt-file p.txt [--dry-run]
-
---dry-run walks every step except Generate and reports which selectors matched.
-Use it to repair a guessed selector in about a minute instead of ~25.
 """
 
 from __future__ import annotations
@@ -146,79 +135,10 @@ def load_site(site_id: str) -> Site:
 
 
 @dataclass
-class DeckSite:
-    """A multi-step deck generator (NotebookLM), not a chat composer.
-
-    Kept SEPARATE from Site rather than widening it with a dozen optional
-    fields. Site is the contract cmd_ask, wait_for_completion and cmd_doctor all
-    read; every field added there is a field those three have to know to ignore.
-    The two shapes have nothing in common but the browser.
-
-    ── THE ONE SHARED CONTRACT ────────────────────────────────────────────────
-    check_blockers() — the ethical stop — reads exactly five attributes:
-    `id`, `display_name`, `login_selectors`, `rate_limit_selectors` and
-    `challenge_selectors`. They are spelled identically here so that function,
-    and the refusal it enforces, works on both classes unmodified. Renaming one
-    here silently removes the challenge/rate-limit check from this path, so
-    test_driver.py pins it.
-    """
-
-    id: str
-    display_name: str
-    url: str
-    headless_ok: bool = False
-
-    # The wizard, in click order.
-    dismiss_dialog: list[str] = field(default_factory=list)
-    create_notebook: list[str] = field(default_factory=list)
-    add_source_button: list[str] = field(default_factory=list)
-    upload_files_button: list[str] = field(default_factory=list)
-    source_file_input: list[str] = field(default_factory=list)
-    source_ready: list[str] = field(default_factory=list)
-    ingest_spinner: list[str] = field(default_factory=list)
-    studio_tab: list[str] = field(default_factory=list)
-    slide_deck_button: list[str] = field(default_factory=list)
-    customize_button: list[str] = field(default_factory=list)
-    prompt_input: list[str] = field(default_factory=list)
-    generate_button: list[str] = field(default_factory=list)
-
-    # Completion, and its opposite.
-    generate_later_button: list[str] = field(default_factory=list)
-    artifact_ready: list[str] = field(default_factory=list)
-    artifact_generating: list[str] = field(default_factory=list)
-    artifact_failed: list[str] = field(default_factory=list)
-    artifact_queued: list[str] = field(default_factory=list)
-    download_trigger: list[str] = field(default_factory=list)
-    download_menu_item: list[str] = field(default_factory=list)
-
-    # Sentinels — the five-attribute contract above.
-    login_selectors: list[str] = field(default_factory=list)
-    rate_limit_selectors: list[str] = field(default_factory=list)
-    challenge_selectors: list[str] = field(default_factory=list)
-
-    gen_poll_ms: int = 5000
-    gen_timeout_s: int = 1800
-    source_timeout_s: int = 300
-    download_timeout_s: int = 120
-
-
-def load_deck_site(deck_id: str) -> DeckSite:
-    with open(CONFIG, encoding="utf-8") as fh:
-        cfg = yaml.safe_load(fh)
-    raw = (cfg.get("decks") or {}).get(deck_id)
-    if not raw:
-        have = ", ".join((cfg.get("decks") or {}).keys())
-        raise SystemExit(f"unknown deck {deck_id!r}; configured: {have}")
-    known = {f for f in DeckSite.__dataclass_fields__ if f != "id"}
-    return DeckSite(id=deck_id, **{k: v for k, v in raw.items() if k in known})
-
-
-@dataclass
 class ReelsSite:
     """A saved-collection harvester (Instagram), not a chat box and not a wizard.
 
-    A third shape beside Site and DeckSite, for the same reason those two are
-    separate: an infinite-scroll grid harvest has nothing in common with either
+    A second shape beside Site, kept separate because an infinite-scroll grid harvest has nothing in common with either
     but the browser. Widening one of them would add a dozen fields the other
     paths must know to ignore.
 
@@ -279,7 +199,7 @@ def load_reels_site(site_id: str) -> ReelsSite:
 def is_reels_site(site_id: str) -> bool:
     """True when this id names a saved-collection harvester.
 
-    Same role as is_deck_site: without it `login --site instagram` would hit
+    Without it `login --site instagram` would hit
     load_site(), die with "unknown site", and make the one sanctioned way to
     authenticate this path impossible.
     """
@@ -289,21 +209,6 @@ def is_reels_site(site_id: str) -> bool:
     except Exception:
         return False
     return site_id in (cfg.get("reels") or {})
-
-
-def is_deck_site(site_id: str) -> bool:
-    """True when this id names a deck generator rather than a chat site.
-
-    Used by login and doctor to dispatch. Without it `login --site notebooklm`
-    hits load_site() and dies with "unknown site", which would make the one
-    sanctioned way to authenticate this path impossible.
-    """
-    try:
-        with open(CONFIG, encoding="utf-8") as fh:
-            cfg = yaml.safe_load(fh)
-    except Exception:
-        return False
-    return site_id in (cfg.get("decks") or {})
 
 
 class DriverError(Exception):
@@ -463,8 +368,7 @@ def headless_user_agent() -> str:
             f"(KHTML, like Gecko) Chrome/{chrome_version()} Safari/537.36")
 
 
-async def launch(pw, site, headless: bool, visible: bool = False,
-                 downloads_dir: Path | None = None):
+async def launch(pw, site, headless: bool, visible: bool = False):
     """Persistent per-site profile, real Chrome.
 
     launch_persistent_context (not launch() + storage_state) because a persistent
@@ -472,13 +376,6 @@ async def launch(pw, site, headless: bool, visible: bool = False,
     drops them, which is why those sessions die within days. Log in once by hand
     and the profile stays authenticated for weeks, like a normal browser.
 
-    `site` is a Site OR a DeckSite: only `.id` is read off it, which is why the
-    annotation is bare. That is now load-bearing — keep it that way.
-
-    downloads_dir turns on Playwright's download handling, and ONLY the deck
-    path passes it. The chat path stays byte-identical: a download appearing
-    while scraping a chat answer is a symptom, not a feature, and accepting it
-    globally would hide that.
     """
     profile = PROFILES / site.id
     profile.mkdir(parents=True, exist_ok=True)
@@ -486,17 +383,6 @@ async def launch(pw, site, headless: bool, visible: bool = False,
     # Keep the profile healthy before Chrome opens it, not after it breaks.
     # Only safe while nothing holds the profile — deleting a live browser's
     # cache corrupts the logged-in session this whole design exists to keep.
-    # Warn BEFORE the run, not after ten minutes of it. A deck download needs
-    # headroom, and an out-of-memory kill mid-transfer is indistinguishable
-    # from a browser fault unless someone says so up front.
-    if downloads_dir is not None:
-        _ram = free_ram_mb()
-        if _ram and _ram < LOW_RAM_MB:
-            print(f"[driver] WARNING: only {_ram:.0f}MB RAM free. A deck "
-                  f"download streams 12-16MB through the browser and is "
-                  f"likely to be killed. Close some heavy apps first.",
-                  file=sys.stderr, flush=True)
-
     if not _profile_holder_pids(profile):
         try:
             groom_profile(profile)
@@ -509,31 +395,6 @@ async def launch(pw, site, headless: bool, visible: bool = False,
         "--no-first-run",
         "--no-default-browser-check",
     ]
-    if downloads_dir is not None:
-        # ── STABILITY DURING A LARGE DOWNLOAD ────────────────────────────────
-        # Scoped to the DOWNLOAD path only (downloads_dir is passed by the deck
-        # flow and nothing else), so the chat scrapers keep the stock
-        # configuration and stay byte-identical — the same rule the
-        # accept_downloads block below follows, and for the same reason.
-        #
-        # HONEST PROVENANCE: the crash that killed every deck download on
-        # 2026-09-23 was a BLOATED PROFILE, proven by a control download
-        # (fresh profile 8MB OK, real profile dead at 63KB) and fixed by
-        # groom_profile() above. These flags did NOT fix it — the deck still
-        # died with them applied. They are kept only because they are cheap,
-        # conventional for an automated browser that never shows its pixels to
-        # anyone, and reduce the surface that was crashing: no GPU raster, no
-        # small shared-memory region for a multi-megabyte transfer, and no
-        # background throttling of a tab that owns an in-flight download.
-        # If they are ever suspected of causing trouble, delete them — nothing
-        # measured depends on them.
-        args += [
-            "--disable-dev-shm-usage",
-            "--disable-gpu",
-            "--disable-background-timer-throttling",
-            "--disable-renderer-backgrounding",
-            "--disable-backgrounding-occluded-windows",
-        ]
     if headless:
         args.append(f"--user-agent={headless_user_agent()}")
     if not visible:
@@ -544,9 +405,6 @@ async def launch(pw, site, headless: bool, visible: bool = False,
         args.append("--window-position=-32000,-32000")
 
     extra = {}
-    if downloads_dir is not None:
-        downloads_dir.mkdir(parents=True, exist_ok=True)
-        extra = {"accept_downloads": True, "downloads_path": str(downloads_dir)}
 
     # BOUNDED, AND RETRIED ONCE AFTER CLEARING A STALE PROFILE LOCK.
     #
@@ -716,37 +574,6 @@ PROFILE_BLOAT_MB = 150          # real bloat measured at 296MB; crashed again at
 PROFILE_MAX_CRASH_DUMPS = 0     # ANY dump means this profile has already crashed
 
 
-def free_ram_mb() -> float:
-    """Free physical memory, or 0.0 when it cannot be determined.
-
-    Windows-only in practice; returns 0.0 elsewhere, which every caller treats
-    as "unknown, do not block".
-    """
-    if os.name != "nt":
-        return 0.0
-    try:
-        out = subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory"],
-            capture_output=True, text=True, timeout=15, creationflags=NO_WINDOW)
-        kb = float(out.stdout.strip() or 0)
-        return kb / 1024.0
-    except Exception:                               # noqa: BLE001
-        return 0.0
-
-
-# A deck download streams 12-16MB through a browser that also holds the page.
-# MEASURED 2026-09-23 (third incident): with 2.8GB free of 15.5GB — VS Code at
-# 3.9GB across 22 processes, Brave at 2.1GB across 20 — Chrome was killed
-# mid-download three times in a row, at ~911KB, ~1.27MB and ~1.2MB, and wrote
-# NO crash dump. That absence is the tell: Windows terminating a process under
-# memory pressure leaves no dump, whereas a real Chrome crash always does.
-#
-# So a clean profile is necessary but not sufficient, and "the browser closed"
-# was blaming the browser for the machine being out of RAM.
-LOW_RAM_MB = 1800
-
-
 def _dir_size_mb(path: Path) -> float:
     total = 0
     try:
@@ -860,17 +687,6 @@ async def close_quietly(ctx) -> None:
     hider = _HIDERS.pop(id(ctx), None)
     if hider is not None:
         hider.stop()
-
-
-def looks_like_pdf(head: bytes) -> bool:
-    """True when these first bytes are a real PDF header.
-
-    A pure function so it is testable without a browser. The failure it catches
-    is specific and silent: a site that answers an expired-session redirect or
-    an error page, saved under a .pdf name. Without this the job reports success
-    and files an HTML document into the class as a slide deck.
-    """
-    return bool(head) and head[:5] == b"%PDF-"
 
 
 async def save_artifacts(page, tag: str) -> str:
@@ -1064,1158 +880,6 @@ def strip_trailing(text: str, patterns: list[str]) -> str:
     return text.strip()
 
 
-# ── Deck generation (NotebookLM) ──────────────────────────────────────────────
-# EVERYTHING GOOGLE-SPECIFIC LIVES BELOW THIS LINE.
-#
-# The chat path scrapes text; this one drives a seven-step wizard and catches a
-# real file download. Sharing wait_for_completion between them was considered
-# and rejected: its four gates exist to answer "text is streaming into a node,
-# has it stopped?" — a question with no meaning here, where there is no text and
-# no stream, only a state that flips.
-#
-# The point of this section being one flat sequence is that when Google changes
-# the UI, you read it top to bottom against the artifacts/ dump and fix one
-# selector. Keep it flat. Resist extracting clever helpers.
-
-
-async def _dismiss_overlays(page, site: DeckSite, walked: dict) -> None:
-    """Close any announcement modal sitting over the app.
-
-    Google ships product-announcement dialogs that cover the whole UI and
-    swallow every click behind them — the first live run of this flow hit one
-    ("We are giving you more flexibility...") and failed three steps later
-    pointing at an innocent selector.
-
-    Best-effort by design: no dialog is the normal case, so a miss is silence,
-    never an error. Loops because dismissing one can reveal another.
-    """
-    for _ in range(3):
-        hit = await resolve(page, site.dismiss_dialog, timeout_ms=1200)
-        if not hit:
-            return
-        try:
-            await hit["locator"].first.click()
-            walked.setdefault("dismiss_dialog", hit["selector"])
-            await asyncio.sleep(0.8)
-        except Exception:
-            return
-
-
-async def _step(page, site: DeckSite, field_name: str, kind: str, *,
-                timeout_ms: int = 15000, require_visible: bool = True,
-                click: bool = True):
-    """Resolve one wizard selector, optionally click it, or fail by name.
-
-    Each step carries its OWN error kind and its OWN artifact tag. A single
-    generic nlm_step_failed would leave the repair loop guessing which of seven
-    steps broke, which is most of the cost of fixing a guessed selector.
-    """
-    r = await resolve(page, getattr(site, field_name), timeout_ms=timeout_ms,
-                      require_visible=require_visible)
-    if not r:
-        path = await save_artifacts(page, f"{site.id}-{field_name}")
-        raise DriverError(
-            kind,
-            f"{site.display_name}: no element matched `{field_name}`. "
-            f"The selector guess is wrong — repair it in selectors.yaml under "
-            f"decks.{site.id}.{field_name}. Artifacts: {path}")
-    if click:
-        await r["locator"].first.click()
-    return r
-
-
-async def _wait_for_deck(page, site: DeckSite):
-    """Block until the generated artifact exists, or say why it never will.
-
-    State-based, never a fixed sleep: generation time is genuinely unpredictable
-    and a sleep long enough to be safe wastes that long on every run.
-
-    The poll order is the contract, and it is not arbitrary:
-
-      1. GENERATING wins over everything, ready included. While the Studio
-         says it is building, no other row on the page can mean 'done' — see
-         the measured failure at that check. This is what makes a drifted
-         readiness selector cost a timeout instead of a wrong menu click.
-      2. READY beats FAILED. A notebook keeps every artifact it has produced,
-         so a failed deck from an earlier attempt sits in the same list as the
-         one that just succeeded; failure only matters when nothing is usable.
-      3. QUEUED is its own verdict, neither progress nor failure.
-
-    Two further differences from the chat poller:
-
-      * Polls every gen_poll_ms (5s), not 700ms. A 30-minute wait at 700ms is
-        ~2,500 DOM queries that tell us nothing new, and it reads as automation.
-      * No stall timeout. There is no growth signal to stall on; the only
-        honest bound is the hard deadline.
-    """
-    deadline = time.monotonic() + site.gen_timeout_s
-    while time.monotonic() < deadline:
-        await asyncio.sleep(site.gen_poll_ms / 1000)
-
-        # The ethical stop, on every poll: a challenge or a limit appearing
-        # mid-generation is reported, never worked around.
-        await check_blockers(page, site, pre_send=False)
-
-        # STILL BUILDING beats every other verdict, including ready.
-        #
-        # MEASURED, 2026-09-14: a readiness selector matched the GENERATING
-        # placeholder row (it carries .artifact-primary-content and has no
-        # failure subtitle), so this loop returned while the deck was still
-        # being built. _download_deck then found the page's only 'More' button
-        # — the SOURCE row's kebab in the left panel — and opened
-        # 'Remove source / Rename source', failing with a message that blamed
-        # the menu selector. The readiness selector has been tightened, but
-        # the ordering is the structural fix: while NotebookLM says it is
-        # generating, nothing else on the page can mean 'done'. A selector
-        # that drifts again costs a timeout, not a wrong menu.
-        #
-        # Deliberately BEFORE the ready check, and `continue` rather than a
-        # verdict: generating is a transient state, and the only honest
-        # response is to keep waiting until the hard deadline.
-        if await any_matches(page, site.artifact_generating):
-            continue
-
-        # A READY row wins over a failed one, always.
-        #
-        # Order reversed on purpose from the earlier version. A notebook keeps
-        # every artifact it has produced, so a failed deck from a previous
-        # attempt lives in the same list as the one that just succeeded —
-        # and checking failure first aborted runs whose own deck was sitting
-        # right there, finished. Failure only matters when nothing is usable.
-        if await resolve(page, site.artifact_ready, timeout_ms=0,
-                         require_visible=True):
-            return
-
-        if await any_matches(page, site.artifact_failed):
-            # Do not give up while something is still being built: the failed
-            # row may be old news and this run's deck may still be coming.
-            if await any_matches(page, site.artifact_generating):
-                continue
-            path = await save_artifacts(page, f"{site.id}-generation-failed")
-            raise DriverError(
-                "nlm_generation_failed",
-                f"{site.display_name} reported that generation failed. "
-                f"Artifacts: {path}")
-
-        # DEFERRED, which is neither progress nor failure. Out of quota,
-        # NotebookLM schedules the deck for the next window instead of
-        # refusing, and the row then sits still for hours. Polling it to the
-        # deadline would report a timeout that blames the ready selector, so
-        # this is checked every round and reported for what it is.
-        if await any_matches(page, site.artifact_queued):
-            path = await save_artifacts(page, f"{site.id}-queued")
-            # The row names the window ("Scheduled for after 12am"). Lift it
-            # into the message: "re-run later" is useless without a when, and
-            # the one fact the user needs is already on screen.
-            when = ""
-            try:
-                row = page.locator(site.artifact_queued[0]).first
-                when = ((await row.inner_text()) or "").strip()[:60]
-            except Exception:
-                pass
-            raise DriverError(
-                "nlm_queued",
-                f"{site.display_name} has deferred this deck to a later quota "
-                f"window rather than generating it now"
-                + (f" ({when})" if when else "")
-                + ". The Studio row says it is scheduled, not running. This is "
-                f"a usage limit, not a bug, and waiting here cannot make it "
-                f"start. Re-run after the reset. Artifacts: {path}")
-
-
-    path = await save_artifacts(page, f"{site.id}-timeout")
-    raise DriverError(
-        "nlm_timeout",
-        f"no finished deck after {site.gen_timeout_s}s. If the deck DID finish "
-        f"on screen, `artifact_ready` is the wrong selector — fix that before "
-        f"raising gen_timeout_s. Artifacts: {path}")
-
-
-def _canonical_notebook_url(url: str, site_url: str) -> str:
-    """Repair the notebook URL read off the live page.
-
-    MEASURED, 2026-09-14 (job sb_fdf7b00723): the URL recorded for recovery was
-    `https://notebook.google.com/notebook/<id>` — note the missing "lm". Google
-    bounces through that host while the app boots, and page.url was sampled
-    during the bounce. The id is right, the host is not, so `fetch` would have
-    navigated somewhere useless and the whole recovery path would have failed at
-    the one moment it is needed.
-
-    Rebuilds the URL from the configured site host whenever the path carries a
-    notebook id, and otherwise leaves it alone rather than inventing one.
-    """
-    try:
-        m = re.search(r"/notebook/([A-Za-z0-9_-]{8,})", url or "")
-        if not m:
-            return url or ""
-        host = (site_url or "").rstrip("/")
-        if not host:
-            return url
-        # site.url is the app root ("https://notebooklm.google.com/"), so its
-        # scheme+host is the authority every notebook link must carry.
-        m2 = re.match(r"^(https?://[^/]+)", host)
-        if not m2:
-            return url
-        return f"{m2.group(1)}/notebook/{m.group(1)}"
-    except Exception:                               # noqa: BLE001
-        return url or ""
-
-
-# How long the bytes on disk may sit unchanged before the transfer is treated as
-# dead rather than slow, and how many times it may be restarted.
-#
-# 45s is deliberately generous: NotebookLM's own server can pause for a while
-# mid-deck on a large export, and a false restart costs a wasted click. The real
-# failure this catches wrote nothing for ~590s, so anything in this range
-# distinguishes it cleanly.
-STALL_S = 45
-MAX_RESTARTS = 3
-
-
-async def _click_download_item(page, site: DeckSite) -> None:
-    """Open the finished artifact's menu and click "Download PDF".
-
-    Split out of _download_deck so a stalled transfer can be RESTARTED by
-    clicking it again. The scoping below is the hard-won part and must stay
-    identical between the first click and any retry.
-    """
-    # DISMISS ANYTHING ALREADY OPEN BEFORE CLICKING.
-    #
-    # This function is called again to restart a stalled transfer, and a retry
-    # does NOT start from a clean page: the previous attempt may have left the
-    # artifact menu open (or a backdrop/scrim over it). Clicking "More" while
-    # that overlay is up lands on the scrim, which merely closes it — the menu
-    # never opens, `download_menu_item` never resolves, and the attempt does
-    # nothing at all. That presents downstream as a download that never starts,
-    # which is indistinguishable from a dead transfer and provokes exactly the
-    # wrong repair.
-    #
-    # Escape is the cheap, idempotent reset: harmless when nothing is open.
-    # Best-effort — a page that cannot take a keypress has bigger problems, and
-    # failing here would mask the real error below.
-    try:
-        await page.keyboard.press("Escape")
-        await asyncio.sleep(0.4)
-    except Exception:                               # noqa: BLE001
-        pass
-
-    trigger = await resolve(page, site.download_trigger, timeout_ms=10000)
-    if not trigger:
-        path = await save_artifacts(page, f"{site.id}-no-download")
-        raise DriverError(
-            "nlm_no_download",
-            f"nothing matched `download_trigger` on {site.display_name}. "
-            f"Artifacts: {path}")
-    # Scoped to the ARTIFACT ROW, not "the last More button on the page".
-    # The sources list has its own kebab ("Remove source / Rename source"), and
-    # when only one artifact exists that source menu is the only match .last
-    # finds — so the flow opened it, found no download, and blamed the menu
-    # selector. Anchor to the row that owns the deck instead.
-    # Scoped to a row that is finished and NOT failed — the same predicate
-    # readiness uses. A bare ".artifact-primary-content More" would happily
-    # open the failed deck's menu, which holds no download.
-    # The menu is a SIBLING of the row, both inside .artifact-button-content,
-    # so scope to that wrapper — and exclude a failed artifact, whose menu
-    # holds no download.
-    scoped = page.locator(
-        ".artifact-button-content:not(:has(.artifact-failed-subtitle)) "
-        "button[aria-label='More']")
-    if await scoped.count():
-        await scoped.last.click()
-    else:
-        await trigger["locator"].last.click()
-    await asyncio.sleep(2.0)
-
-    menu = await resolve(page, site.download_menu_item, timeout_ms=5000)
-    if not menu:
-        path = await save_artifacts(page, f"{site.id}-no-download-item")
-        raise DriverError(
-            "nlm_no_download",
-            f"the artifact menu opened but held no PDF download item. "
-            f"Artifacts: {path}")
-    await menu["locator"].first.click()
-
-
-async def _fetch_url_to_file(ctx, url: str, dest: Path,
-                             *, timeout_ms: int = 300000) -> int:
-    """Download `url` straight to `dest` over HTTP, bypassing the browser UI.
-
-    ── WHY THIS EXISTS ────────────────────────────────────────────────────────
-    MEASURED 2026-09-23: deck downloads were repeatedly KILLED, not crashed —
-    no Crashpad dump, ~2.4GB free of 15.5GB (VS Code 3.4GB/22 procs, Brave
-    2.1GB/19). A deck is 12-16MB streamed through a popup and a renderer, and
-    that renderer is the first thing Windows reclaims under memory pressure.
-
-    But the browser is only needed to FIND the file. Chrome hands us the exact
-    URL in `Browser.downloadWillBegin` before a byte moves, so the transfer
-    itself can be a plain HTTP GET with no popup, no renderer and no 16MB held
-    in browser memory. That makes the download insensitive to what else is
-    open, which is the actual fix rather than asking the user to close apps.
-
-    Uses the CONTEXT's own request API, not `requests`/`aiohttp`: it shares the
-    browser's cookie jar and proxy settings, so a signed, cookie-authenticated
-    URL just works and no credential is ever copied out of the profile.
-
-    Streams to disk rather than buffering: `body()` would hold the whole deck in
-    this process, reintroducing on a smaller scale the memory problem being
-    solved.
-
-    Returns bytes written. Raises DriverError on a non-200 or a body that is not
-    a PDF, so a expired/one-shot URL fails honestly instead of saving an error
-    page as a deck.
-    """
-    # FETCH THROUGH THE LIVE BROWSER CONTEXT.
-    #
-    # Not a standalone `requests` client with copied cookies: MEASURED, that
-    # returns 1.59MB of Google sign-in HTML even with all 37 cookies AND the
-    # browser's exact headers replayed. The URL is bound to the live session.
-    #
-    # It works through `ctx.request` precisely because the download was
-    # ABORTED rather than performed, so the context is still alive to serve it.
-    # That ordering is the whole fix; reverse it and this returns HTML again.
-    resp = await ctx.request.get(url, timeout=timeout_ms)
-    try:
-        if not resp.ok:
-            raise DriverError(
-                "nlm_direct_http",
-                f"the deck URL answered HTTP {resp.status}. The browser "
-                f"download path remains as a fallback.")
-        body = await resp.body()
-    finally:
-        try:
-            await resp.dispose()
-        except Exception:                           # noqa: BLE001
-            pass
-
-    if not looks_like_pdf(body[:5]):
-        # Keep the body for inspection. A wrong-content failure is a content
-        # question ("what DID it send?"), and discarding the evidence forces a
-        # whole extra run to answer it.
-        try:
-            ARTIFACTS.mkdir(parents=True, exist_ok=True)
-            probe = ARTIFACTS / f"direct-download-{time.strftime('%Y%m%d-%H%M%S')}.bin"
-            probe.write_bytes(body[:200000])
-        except Exception:                           # noqa: BLE001
-            probe = None
-        raise DriverError(
-            "nlm_direct_not_pdf",
-            f"the deck URL returned {len(body)} bytes starting {body[:16]!r} "
-            f"— not a PDF." + (f" Saved: {probe}" if probe else ""))
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(body)
-    return len(body)
-
-
-async def _download_deck(page, site: DeckSite, dest: Path) -> Path:
-    """Click through to the PDF and save it where the caller asked.
-
-    ── WHY THIS IS NOT page.expect_download() ─────────────────────────────────
-    MEASURED. NotebookLM serves the deck into a NEW PAGE that Chrome closes the
-    instant the transfer starts, and that produces two separate failures:
-
-      * expect_download() on the clicked page never fires, because the download
-        belongs to the popup. It waits out its full timeout and reports
-        "waiting for event download" — which reads like a broken selector even
-        though every selector was correct.
-      * Every Playwright download API (save_as, path) proxies through the
-        browser connection that is being torn down, so all of them lose the
-        race even when called from inside the download handler.
-
-    So the bytes are collected as FILES, with no browser round-trip:
-    CDP Browser.setDownloadBehavior points Chrome at a private, empty directory
-    created for this one call, and the finished file is taken from there.
-
-    ── WHY A PRIVATE DIRECTORY AND NOT "THE NEWEST PDF" ───────────────────────
-    An earlier version scanned a shared directory for the newest PDF. Twice it
-    returned a file it had never downloaded — once an unrelated generated deck,
-    once one of the user's own files out of ~/Downloads — and reported success
-    both times. A collector that can return something it did not fetch is worse
-    than one that fails, because it fails silently and plausibly. An empty
-    directory makes that mistake unrepresentable: anything in it came from this
-    download.
-    """
-    dest.parent.mkdir(parents=True, exist_ok=True)
-
-    # A private landing zone for exactly this download.
-    #
-    # NAMED, NOT HIDDEN, AND IT SAYS WHAT IT IS. This used to be ".dl-<ts>-<rand>",
-    # which is indistinguishable from leftover junk: a partially downloaded PDF
-    # sits there not growing for minutes at a time (NotebookLM streams a large
-    # deck slowly), and anything tidying the outputs folder — a person, a script,
-    # an agent — reads "hidden dot-directory containing a stale .crdownload" as
-    # garbage and deletes it. That happened, mid-transfer, and cost a full
-    # generation: the download died with WinError 3 and the finished deck was
-    # stranded in its notebook.
-    #
-    # So the directory announces that it is live and must not be touched, and
-    # _RunLock's pid is written inside it so anyone (or anything) cleaning up can
-    # check whether the owner is still alive instead of guessing from mtime.
-    stage = dest.parent / f"ACTIVE-DOWNLOAD-do-not-delete-{os.getpid()}"
-    if stage.exists():
-        # A previous run with this pid died; its bytes are worthless (a partial
-        # PDF is unreadable) and reusing the directory would make "newest file"
-        # ambiguous.
-        shutil.rmtree(stage, ignore_errors=True)
-    stage.mkdir(parents=True, exist_ok=True)
-    try:
-        (stage / "README.txt").write_text(
-            "A slide deck is downloading into this folder right now.\n"
-            f"Owner process id: {os.getpid()}\n\n"
-            "Do NOT delete this folder while that process is alive: doing\n"
-            "so kills the transfer, and the generated deck (which costs\n"
-            "real NotebookLM quota) then has to be fetched again from\n"
-            "its notebook.\n\n"
-            "The folder is removed automatically once the download\n"
-            "completes.\n",
-            encoding="utf-8")
-    except OSError:
-        pass
-    # Absolute: Chrome resolves downloadPath against its OWN working directory,
-    # not this process's, so a relative path silently lands somewhere else.
-    stage = stage.resolve()
-
-    # Browser.setDownloadBehavior WITHOUT a browserContextId applies to the
-    # whole browser, which is what makes it cover the popup NotebookLM opens.
-    # Page.setDownloadBehavior (and a context-scoped call) binds to the page
-    # that is clicked, and the download belongs to the new one — so the popup
-    # falls back to Chrome's default directory and the staging dir stays empty.
-    cdp = await page.context.new_cdp_session(page)
-    await cdp.send("Browser.setDownloadBehavior",
-                   {"behavior": "allowAndName", "downloadPath": str(stage),
-                    "eventsEnabled": True})
-
-    # LISTEN to what Chrome says about the transfer, rather than inferring it
-    # from the filesystem.
-    #
-    # MEASURED, 2026-09-14 (job sb_fdf7b00723): a deck began downloading, wrote
-    # 47KB, and then never advanced again. The poll loop below watches for a
-    # %%EOF that was never going to arrive, so it waited the full 600s and
-    # reported "no complete PDF appeared" — a timeout message for what was
-    # actually an ABORTED transfer that Chrome knew about within a second.
-    #
-    # `eventsEnabled: True` was already set above but nothing subscribed, so
-    # every one of these verdicts was being thrown away.
-    dl_state: dict[str, object] = {"state": None, "received": 0, "total": 0,
-                                   "guid": None}
-
-    def _on_begin(evt):
-        dl_state["guid"] = evt.get("guid")
-        dl_state["state"] = "inProgress"
-        # CAPTURE THE URL. Chrome tells us exactly where the deck lives before
-        # a single byte moves, and this was being thrown away. It is what makes
-        # the browser-free download below possible: the browser's job is to
-        # FIND the file, not to carry 16MB of it through a renderer that
-        # Windows kills first when memory is short.
-        dl_state["url"] = evt.get("url") or dl_state.get("url")
-        dl_state["suggested"] = evt.get("suggestedFilename") or ""
-
-    def _on_progress(evt):
-        # states: inProgress | completed | canceled
-        dl_state["state"] = evt.get("state") or dl_state["state"]
-        dl_state["received"] = evt.get("receivedBytes") or dl_state["received"]
-        dl_state["total"] = evt.get("totalBytes") or dl_state["total"]
-
-    cdp.on("Browser.downloadWillBegin", _on_begin)
-    cdp.on("Browser.downloadProgress", _on_progress)
-
-    # ALSO capture the URL from the NETWORK layer, not only from Chrome's
-    # download machinery.
-    #
-    # MEASURED 2026-09-23: with the machine low on memory the browser died
-    # roughly ONE SECOND after the download click — before
-    # `Browser.downloadWillBegin` ever fired — so a hook that waits for that
-    # event has nothing to capture and the direct path can never engage. The
-    # page issues a plain GET to the file first (measured:
-    # `contribution.usercontent.google.com/download?c=...`), and a `request`
-    # listener sees it at that moment, ahead of the transfer that does the
-    # killing.
-    #
-    # Registered on the context as well as the page, because the deck is served
-    # into a popup and the request belongs to that new target.
-    def _note_request(req):
-        try:
-            u = req.url or ""
-        except Exception:                           # noqa: BLE001
-            return
-        if "usercontent.google.com/download" in u or "/download?c=" in u:
-            dl_state.setdefault("url", u)
-
-    try:
-        page.on("request", _note_request)
-        page.context.on("page", lambda np: np.on("request", _note_request))
-    except Exception:                               # noqa: BLE001
-        pass
-
-    # Also catch the popup as it is created and point IT at the same directory,
-    # for builds where the browser-wide call does not reach an already-opening
-    # target.
-    #
-    # `Page.setDownloadBehavior` with plain `allow` — DO NOT "upgrade" this to
-    # the browser-wide `allowAndName` call used above.
-    #
-    # MEASURED, and learned the hard way twice. On 2026-09-15 this was changed
-    # to Browser.setDownloadBehavior/allowAndName on the theory that one owner
-    # and one naming scheme was tidier. The result was that NO BYTES ARRIVED AT
-    # ALL: the staging directory was created and stayed empty through a full
-    # 600s window, on two consecutive runs, where the previous build had
-    # downloaded the same kind of deck successfully. Re-issuing the
-    # browser-scoped command from the popup's own session evidently re-binds
-    # the download the popup is already performing, and it is dropped.
-    #
-    # The page-scoped `allow` is what worked on 2026-09-13 and 2026-09-14.
-    # The filename disagreement it causes (site name vs GUID) is cosmetic and
-    # is handled downstream by scanning the directory rather than by name.
-    async def _route_popup(new_page):
-        try:
-            c = await new_page.context.new_cdp_session(new_page)
-            await c.send("Page.setDownloadBehavior",
-                         {"behavior": "allow", "downloadPath": str(stage)})
-        except Exception:                           # noqa: BLE001
-            pass
-    page.context.on("page", lambda np: asyncio.create_task(_route_popup(np)))
-
-    # ── INTERCEPT THE DOWNLOAD INSTEAD OF LETTING CHROME PERFORM IT ───────────
-    #
-    # THE ROOT CAUSE, found 2026-09-23 after a day of wrong theories.
-    #
-    # NotebookLM serves the deck into a popup. When Chrome tears that popup
-    # down mid-transfer it takes the WHOLE BROWSER CONTEXT with it — the
-    # instrumented run emits a `close` event on the context, NOT a page crash
-    # and NOT a browser crash, about one second after the click. Every deck
-    # download died this way (348KB…1.87MB, scattered, no pattern), which is
-    # why it looked like memory pressure, profile corruption and selector drift
-    # in turn. None of those were it:
-    #
-    #   * free RAM made no difference (died at 2.8GB free, survived at 2.5GB)
-    #   * a groomed 4MB profile died exactly the same way
-    #   * --enable-features=NetworkServiceInProcess is silently IGNORED by
-    #     Chrome (verified: NetworkService still runs out-of-process with it)
-    #
-    # The fix is to never let the transfer happen in the browser. Abort the
-    # download request, keep its URL, and fetch the bytes through the context's
-    # own request API while the browser is still alive and its session valid.
-    # MEASURED: browser alive throughout, HTTP 200, 13,955,039 bytes, valid
-    # %PDF-1.4, 15 pages.
-    #
-    # Aborting is what keeps the context alive — no transfer, no popup
-    # teardown. The staging-directory machinery below remains as the fallback
-    # for the case where no URL is seen.
-    async def _intercept(route):
-        try:
-            u = route.request.url or ""
-        except Exception:                           # noqa: BLE001
-            u = ""
-        if ("usercontent.google.com/download" in u or "/download?c=" in u)                 and not dl_state.get("url"):
-            dl_state["url"] = u
-            try:
-                await route.abort()
-            except Exception:                       # noqa: BLE001
-                pass
-            return
-        try:
-            await route.continue_()
-        except Exception:                           # noqa: BLE001
-            pass
-
-    try:
-        await page.context.route("**/*", _intercept)
-    except Exception:                               # noqa: BLE001
-        pass
-
-    # Snapshot the cookies BEFORE the click. The browser has been measured to
-    # die within a second of the download starting, and a dead context cannot
-    # be asked for its cookies — which is what made the first version of the
-    # direct path fail with "Request context disposed".
-    cookie_jar: dict[str, str] = {}
-    try:
-        for c in await page.context.cookies():
-            if c.get("name"):
-                cookie_jar[c["name"]] = c.get("value", "")
-    except Exception:                               # noqa: BLE001
-        pass
-
-    await _click_download_item(page, site)
-
-    # ── TAKE THE URL AND FETCH IT DIRECTLY ────────────────────────────────────
-    #
-    # The idea: the browser only needs to FIND the deck, not carry 16MB of it
-    # through a renderer that Windows kills first under memory pressure.
-    #
-    # ── MEASURED OUTCOME, 2026-09-23: THIS DOES NOT WORK FOR NOTEBOOKLM ───────
-    # It is kept because it is correct, cheap, and the only thing that has to
-    # change for it to start working is Google's side — but do not expect it to
-    # fire, and do not "fix" it by loosening the PDF check.
-    #
-    #   * `Browser.downloadWillBegin` never arrives: the browser dies ~1s after
-    #     the click, before Chrome announces anything. The URL is therefore
-    #     captured from the network layer instead (the page's own GET to
-    #     contribution.usercontent.google.com/download?c=...), which DOES work.
-    #   * `ctx.request.get` fails with "Request context disposed" — it dies
-    #     with the browser. Hence the standalone client and the cookie
-    #     snapshot taken before the click.
-    #   * With 37 cookies AND the browser's exact request headers replayed
-    #     (referer, sec-ch-ua, user-agent, upgrade-insecure-requests), the URL
-    #     answers 200 with 1,590,138 bytes of `text/html` — a Google
-    #     "data-page-type=ANSWER" page, not the deck. The link is bound to the
-    #     browser session and cannot be replayed out of process.
-    #
-    # So the fallback below is the real path today. If this ever starts
-    # returning a PDF, it becomes the fast, memory-proof route for free.
-    for _ in range(30):                             # ~6s, event is usually instant
-        if dl_state.get("url"):
-            break
-        await asyncio.sleep(0.2)
-
-    direct_url = dl_state.get("url")
-    if not direct_url:
-        # Say so. A silent fall-through here is indistinguishable from the
-        # direct path having been tried and failed, and the two need different
-        # fixes: no event at all means the browser died during the click (or
-        # Chrome never announced it), while a failed fetch means the URL itself
-        # is the problem.
-        print(f"[deck] no download URL was announced "
-              f"(browser alive: {not page.is_closed()}); using the browser "
-              f"transfer", file=sys.stderr, flush=True)
-    if direct_url:
-        try:
-            print("[deck] fetching the deck directly over HTTP (no browser "
-                  "transfer)", file=sys.stderr, flush=True)
-            n = await _fetch_url_to_file(page.context, str(direct_url), dest)
-            print(f"[deck] direct download complete: {n} bytes",
-                  file=sys.stderr, flush=True)
-            # Stop Chrome's own copy so it cannot race us or spend memory.
-            if dl_state.get("guid"):
-                try:
-                    await cdp.send("Browser.cancelDownload",
-                                   {"guid": dl_state["guid"]})
-                except Exception:                   # noqa: BLE001
-                    pass
-            shutil.rmtree(stage, ignore_errors=True)
-            return dest
-        except Exception as e:                      # noqa: BLE001
-            print(f"[deck] direct download did not work ({str(e)[:140]}); "
-                  f"falling back to the browser transfer",
-                  file=sys.stderr, flush=True)
-
-    # Wait for a COMPLETE PDF, judged by its own trailer.
-    #
-    # MEASURED, after two wrong guesses:
-    #
-    #   * Waiting for Chrome to rename away ".crdownload" hangs forever — the
-    #     popup that owns the transfer is already gone, so the rename never
-    #     happens and a finished file sits there under a UUID with no suffix.
-    #   * Waiting for the size to settle copied half-written files. A partial
-    #     PDF still starts with %PDF-, so every cheap check passed and the
-    #     pages rendered as pure noise: a corrupt deck reported as a success.
-    #
-    # %%EOF is the last thing written to a PDF, so its presence IS completion.
-    # Cheap to poll (last 2KB), and it cannot fire early the way a size
-    # heuristic can. The real download lands in about two seconds; this loop
-    # exists for the slow case, not the normal one.
-    def _candidates() -> list[Path]:
-        """Files in the staging dir that could be the deck, newest first.
-
-        Skips README.txt (this function's own do-not-delete marker) and tolerates
-        the directory disappearing: iterdir() raises FileNotFoundError if the
-        folder is removed mid-poll, which used to escape as a bare WinError and
-        abort the run with a message about a missing path rather than about the
-        download.
-        """
-        try:
-            entries = [f for f in stage.iterdir()
-                       if f.is_file() and f.name != "README.txt"]
-        except OSError:
-            return []
-        try:
-            return sorted(entries, key=lambda p: p.stat().st_mtime, reverse=True)
-        except OSError:
-            return entries
-
-    deadline = time.monotonic() + site.download_timeout_s
-    got = None
-    # Stall tracking: bytes-on-disk and when they last changed.
-    last_size, last_growth, restarts = 0, time.monotonic(), 0
-    # Did ANY attempt ever move a byte? Distinguishes "the transfer keeps dying"
-    # from "the download is never initiated at all" — the two look identical in
-    # the final message otherwise, and they need opposite repairs. Tracked
-    # across restarts, since each restart resets last_size to 0.
-    saw_any_bytes = False
-    # Why the most recent re-click failed, if it did. Preserved rather than
-    # swallowed so the timeout message can name the real cause.
-    click_error = ""
-    while time.monotonic() < deadline:
-        await asyncio.sleep(1.0)
-        if not stage.exists():
-            # Someone removed the landing zone while Chrome was writing into it.
-            # Say so precisely: this is not a NotebookLM failure, and the deck
-            # itself is fine and still in the notebook.
-            raise DriverError(
-                "nlm_staging_gone",
-                f"the download folder {stage} was deleted while the deck was "
-                f"still transferring, so the transfer died. The generated deck "
-                f"is UNHARMED and still in its notebook — recover it with "
-                f"`driver.py fetch --url <notebook-url>` rather than "
-                f"regenerating, which would spend quota again.")
-        for f in _candidates():
-            try:
-                if f.stat().st_size < 1024:
-                    continue
-                if b"%%EOF" in f.read_bytes()[-2048:]:
-                    got = f
-                    break
-            except OSError:
-                continue          # still being written; look again next poll
-        if got:
-            break
-
-        # ── The transfer died rather than being slow ────────────────────────
-        #
-        # MEASURED (job sb_fdf7b00723): 47KB arrived at 22:29:18 and the file
-        # was never written again; the loop then waited out the remaining ~590s
-        # looking for a trailer that could not come, and blamed a timeout.
-        #
-        # Two independent signals, because they fail in different ways:
-        #   * Chrome SAYS canceled — authoritative, act immediately.
-        #   * Chrome says nothing (the popup owning the transfer was torn down
-        #     before reporting), but the bytes on disk have not grown for
-        #     STALL_S. The popup teardown is the common case here, so the
-        #     filesystem signal is the one that actually fires.
-        #
-        # The response is to re-click the download item, which restarts the
-        # transfer on the page that is still open. Bounded retries: a genuinely
-        # unreachable deck must still fail rather than loop to the deadline.
-        now = time.monotonic()
-        sizes = []
-        for f in _candidates():
-            try:
-                sizes.append(f.stat().st_size)
-            except OSError:
-                pass
-        total_now = sum(sizes)
-        if total_now > 0:
-            saw_any_bytes = True
-        if total_now != last_size:
-            last_size, last_growth = total_now, now
-
-        # `total_now > 0` is NOT required, and requiring it was a real bug.
-        #
-        # MEASURED (job sb_49fbc5a20e, 2026-09-15): the click on "Download PDF"
-        # did not take — the staging directory was created and then stayed
-        # EMPTY, so total_now was 0 forever and this guard never fired. The run
-        # sat out the full 600s and reported a timeout, which is the same
-        # misleading message the stall detection was added to remove. A download
-        # that never starts is just as dead as one that dies at 47KB, and it is
-        # fixed by the same re-click.
-        #
-        # The `sum() == 0` case is safe to treat as a stall because last_growth
-        # is initialised at loop start: a legitimately slow FIRST byte still has
-        # the whole STALL_S window to arrive.
-        # A CLOSED BROWSER CAN NEVER DELIVER A BYTE.
-        #
-        # MEASURED (2026-09-23, headful fetch): Chrome exited during the
-        # post-stall reload, and this loop kept polling an empty staging dir
-        # for the remaining ~7 minutes before reporting a timeout. A timeout
-        # message for a dead browser sends the reader looking at NotebookLM,
-        # the selectors and the network — none of which is the cause.
-        #
-        # Checked here rather than trusted to the reload's own try/except: the
-        # browser can also die on its own (crash, profile eviction, the user
-        # closing a headful window), and every one of those cases produces the
-        # same silent wait.
-        if page.is_closed() or not page.context.browser or not page.context.browser.is_connected():
-            # GROOM ON THE WAY OUT, not only on the way in.
-            #
-            # MEASURED (2026-09-23, second incident): a crash here leaves the
-            # dump it just wrote sitting in the profile, and the NEXT run then
-            # starts from an already-poisoned profile and dies the same way.
-            # Grooming at launch alone cannot break that cycle, because the
-            # damage is done between launches. Cleaning up right after the
-            # crash means the retry — and `fetch` recovery — starts clean.
-            #
-            # Safe here: this browser is already gone, so nothing holds the
-            # profile. Best-effort, because the real error below matters more.
-            try:
-                groom_profile(PROFILES / site.id, force=True)
-            except Exception:                       # noqa: BLE001
-                pass
-            # NAME THE REAL CAUSE when the machine is out of memory.
-            #
-            # A browser KILLED by Windows under memory pressure writes no crash
-            # dump, so "the browser closed" reads as a browser or site fault
-            # and sends the reader to selectors, profiles and NotebookLM — none
-            # of which can fix it. Measured with 2.8GB free of 15.5GB: three
-            # consecutive deaths, zero dumps.
-            ram = free_ram_mb()
-            if ram and ram < LOW_RAM_MB:
-                raise DriverError(
-                    "browser_oom",
-                    f"the browser was killed while downloading the deck and "
-                    f"only {ram:.0f}MB of RAM was free — the machine ran out "
-                    f"of memory, which is why no crash dump was written. A "
-                    f"deck streams 12-16MB through the browser and needs "
-                    f"headroom. Close some heavy apps (VS Code and Chrome/Brave "
-                    f"windows are usually the biggest) and retry: the deck is "
-                    f"UNHARMED in its notebook and "
-                    f"`driver.py fetch --url <notebook-url>` spends no quota.")
-            raise DriverError(
-                "nlm_browser_gone",
-                "the browser closed before the deck finished downloading, so "
-                "no further bytes could arrive. The deck itself is UNHARMED "
-                "and still in its notebook — recover it with "
-                "`driver.py fetch --url <notebook-url>`, which spends no quota. "
-                "The browser profile has been cleaned, so a retry starts fresh.")
-
-        stalled = now - last_growth > STALL_S
-        canceled = dl_state.get("state") == "canceled"
-        if (stalled or canceled) and restarts < MAX_RESTARTS:
-            restarts += 1
-            waited = int(now - last_growth)
-            if canceled:
-                why = "Chrome reported it canceled"
-            elif total_now == 0:
-                why = f"the download never started ({waited}s)"
-            else:
-                why = f"no new bytes for {waited}s"
-            print(f"[deck] download stalled ({why}); "
-                  f"re-clicking Download ({restarts}/{MAX_RESTARTS})",
-                  file=sys.stderr, flush=True)
-            # Drop the dead partial so it cannot be mistaken for the real file
-            # (and so growth detection starts clean).
-            for f in _candidates():
-                try:
-                    f.unlink()
-                except OSError:
-                    pass
-            dl_state["state"] = None
-            last_size, last_growth = 0, time.monotonic()
-
-            # RELOAD BEFORE RE-CLICKING — the re-click alone cannot work.
-            #
-            # MEASURED (2026-09-23, notebook 1af3bb34, fetch of an already
-            # generated deck):
-            #
-            #     first click   -> popup opened, 890,064 bytes transferred
-            #     transfer died -> the documented popup teardown
-            #     stall fired   -> dead partial cleared, Download re-clicked
-            #     after re-click-> 0 bytes for 180s+, until the deadline
-            #
-            # NotebookLM serves the deck into a POPUP that Chrome tears down as
-            # the transfer starts, and `_route_popup` can only configure a popup
-            # that actually opens. Once that one-shot popup is gone, clicking the
-            # same menu item again opens no new popup, so there is nothing to
-            # receive a download and the staging dir stays empty forever. The
-            # retry was restarting the CLICK but not the DOWNLOAD — which is why
-            # raising MAX_RESTARTS or the timeout could never have helped.
-            #
-            # Reloading rebuilds the artifact row from scratch, so the next click
-            # is a first click again and NotebookLM opens a fresh popup. Costs a
-            # few seconds against a 600s budget, and spends no quota — the deck
-            # is already finished in the notebook.
-            #
-            # Best-effort: if the reload or the readiness wait fails, fall
-            # through and still try the click, which is strictly no worse than
-            # the old behaviour.
-            try:
-                print("[deck] reloading the notebook so a fresh download popup "
-                      "can open", file=sys.stderr, flush=True)
-                # Bounded: an unbounded reload can outlive the whole download
-                # budget on a slow notebook, turning a recoverable stall into a
-                # timeout with nothing attempted.
-                await page.reload(wait_until="domcontentloaded", timeout=60000)
-                await _wait_for_deck(page, site)
-            except Exception as e:                  # noqa: BLE001
-                # A dead browser is NOT a reload problem to shrug off — nothing
-                # after this point can succeed, and continuing would spend the
-                # rest of the budget polling a staging dir nothing can write to.
-                # Re-raised as its own kind so the message names the real cause
-                # and points at the no-quota recovery.
-                if page.is_closed() or not (page.context.browser
-                                            and page.context.browser.is_connected()):
-                    raise DriverError(
-                        "nlm_browser_gone",
-                        "the browser closed while reloading the notebook to "
-                        "restart a stalled download. The deck is UNHARMED and "
-                        "still in its notebook — recover it with "
-                        "`driver.py fetch --url <notebook-url>`, which spends "
-                        "no quota.") from e
-                print(f"[deck] reload before re-click failed: {e}",
-                      file=sys.stderr, flush=True)
-
-            try:
-                await _click_download_item(page, site)
-            except DriverError as e:
-                # The menu is gone or changed. Fall through and let the loop
-                # time out rather than masking this with a different message —
-                # but REMEMBER why, because this is the most diagnostic fact
-                # available and it used to be discarded entirely.
-                #
-                # MEASURED (2026-09-23, notebook 1af3bb34): attempt 1 stalled
-                # after starting, then attempts 2 and 3 reported "the download
-                # never started". If the re-click was in fact raising here, the
-                # artifacts it saved were thrown away with the exception and the
-                # run ended with a bare timeout — the operator was told the
-                # transfer stalled when the truth was that the menu no longer
-                # resolved. Two different repairs, one indistinguishable message.
-                click_error = str(e)
-                print(f"[deck] re-click failed: {click_error}",
-                      file=sys.stderr, flush=True)
-
-    if not got:
-        partial = _candidates()
-        hint = ""
-        if partial:
-            try:
-                hint = (f" {partial[0].stat().st_size} bytes had arrived but "
-                        f"the file never completed.")
-            except OSError:
-                pass
-        if restarts:
-            hint += (f" The transfer was restarted {restarts} time(s) and "
-                     f"stalled again each time.")
-        # Whether any bytes EVER arrived separates two failures that read
-        # identically in the old message but need opposite repairs:
-        #   - bytes arrived then stopped  -> a transfer problem (popup teardown)
-        #   - nothing ever arrived        -> the click/menu is not doing anything
-        if not partial and not saw_any_bytes:
-            hint += (" No bytes ever arrived, on any attempt, so the download "
-                     "was never actually initiated — this is a click/menu "
-                     "problem, not a slow transfer. Re-running will fail the "
-                     "same way; the download selectors need repairing.")
-        if click_error:
-            hint += f" The last re-click also failed: {click_error}"
-
-        # DUMP THE PAGE. This is the one failure kind whose repair REQUIRES
-        # reading the live markup (every NotebookLM selector is an unverified
-        # guess), and it was the one path that saved nothing — so the evidence
-        # needed to fix it was destroyed at the exact moment it existed. The
-        # sibling failures inside _click_download_item have dumped artifacts
-        # all along; this one is the gap.
-        #
-        # Guarded: a dump failure must never replace the real error with a
-        # screenshot error.
-        try:
-            path = await save_artifacts(page, f"{site.id}-download-timeout")
-            hint += f" Artifacts: {path}"
-        except Exception:                           # noqa: BLE001
-            pass
-        raise DriverError(
-            "nlm_no_download",
-            f"no complete PDF appeared within {site.download_timeout_s}s.{hint}"
-            f" The deck itself is still in its notebook, so recover it with "
-            f"`driver.py fetch --url <notebook-url>` instead of regenerating.")
-
-    shutil.move(str(got), str(dest))
-    try:
-        shutil.rmtree(stage, ignore_errors=True)
-    except Exception:                               # noqa: BLE001
-        pass
-
-    # Validate HERE, where the bytes first exist, not only at the client.
-    if not dest.exists() or dest.stat().st_size == 0:
-        raise DriverError("nlm_empty_download",
-                          "the download saved zero bytes")
-    head = dest.read_bytes()[:5]
-    if not looks_like_pdf(head):
-        raise DriverError(
-            "nlm_not_pdf",
-            f"the downloaded file is not a PDF (starts {head!r}) — "
-            f"probably an error or sign-in page saved under a .pdf name")
-
-    # A TRUNCATED pdf still starts with %PDF-, so the magic bytes alone are not
-    # enough. A half-written download once passed every cheap check and
-    # rendered as pure noise. %%EOF is the trailer Chrome writes last, so its
-    # absence means the transfer was cut short.
-    tail = dest.read_bytes()[-2048:]
-    if b"%%EOF" not in tail:
-        size = dest.stat().st_size
-        dest.unlink(missing_ok=True)
-        raise DriverError(
-            "nlm_empty_download",
-            f"the download is truncated: {size} bytes with no %%EOF trailer. "
-            f"The transfer was cut short, and a partial PDF renders as noise "
-            f"while still looking valid.")
-    return dest
-
-
-async def run_notebooklm_flow(page, site: DeckSite, source: Path, prompt: str,
-                              dest: Path, dry_run: bool = False,
-                              on_notebook_url=None) -> dict:
-    """Source PDF + prompt -> a generated slide deck on disk.
-
-    The ONLY function that knows what NotebookLM's UI looks like. When Google
-    changes it, this is the blast radius.
-    """
-    walked: dict[str, str] = {}
-
-    await page.goto(site.url, wait_until="domcontentloaded", timeout=60000)
-    await check_blockers(page, site, pre_send=True)
-
-    # 0. Announcement modals cover the app and swallow every click behind them.
-    #    Best-effort and deliberately NOT a _step: it is absent on most runs,
-    #    and a missing dialog is the normal case, not a failure.
-    await _dismiss_overlays(page, site, walked)
-
-    # 1. A fresh notebook per run: reusing one would mix sources, and the deck
-    #    is generated from everything the notebook contains.
-    r = await _step(page, site, "create_notebook", "nlm_no_create")
-    walked["create_notebook"] = r["selector"]
-    await asyncio.sleep(2.0)
-    # Creating the notebook can raise its own first-run dialog.
-    await _dismiss_overlays(page, site, walked)
-
-    # 2. Open the upload dialog. THE FILE INPUT DOES NOT EXIST UNTIL THIS IS
-    #    CLICKED — waiting for one on the bare notebook page waits forever.
-    r = await _step(page, site, "add_source_button", "nlm_no_add_source")
-    walked["add_source_button"] = r["selector"]
-    await asyncio.sleep(1.5)
-
-    # 3. The source itself.
-    #
-    #    "Upload files" opens a NATIVE OS file chooser; it does not put an
-    #    input[type=file] in the DOM, which is why waiting for one timed out.
-    #    expect_file_chooser intercepts that dialog — it must WRAP the click,
-    #    because the event fires during it.
-    #
-    #    Some layouts do expose a hidden input instead, so that is kept as a
-    #    fallback rather than deleted.
-    upload_btn = await resolve(page, site.upload_files_button, timeout_ms=8000)
-    if upload_btn:
-        walked["upload_files_button"] = upload_btn["selector"]
-        try:
-            async with page.expect_file_chooser(timeout=15000) as fc_info:
-                await upload_btn["locator"].first.click()
-            chooser = await fc_info.value
-            await chooser.set_files(str(source))
-            walked["source_file_input"] = "(native file chooser)"
-        except Exception as e:
-            path = await save_artifacts(page, f"{site.id}-file-chooser")
-            raise DriverError(
-                "nlm_no_file_input",
-                f"the file chooser never opened or rejected the file: "
-                f"{str(e)[:120]}. Artifacts: {path}")
-    else:
-        r = await _step(page, site, "source_file_input", "nlm_no_file_input",
-                        timeout_ms=20000, require_visible=False, click=False)
-        walked["source_file_input"] = r["selector"]
-        await r["locator"].first.set_input_files([str(source)])
-
-    # 4. Wait for INGEST TO FINISH, which is not the same as the file appearing.
-    #
-    #    The source row shows up the instant the upload starts. Treating that as
-    #    ready meant clicking Studio controls that were still greyed out: the
-    #    click silently did nothing (they are styled divs, so Playwright reports
-    #    them enabled and does not complain) and the run failed later pointing
-    #    at an innocent selector. The spinner going away is the honest signal.
-    r = await resolve(page, site.source_ready,
-                      timeout_ms=site.source_timeout_s * 1000)
-    if not r:
-        path = await save_artifacts(page, f"{site.id}-source-ready")
-        raise DriverError(
-            "nlm_source_timeout",
-            f"the source never appeared after {site.source_timeout_s}s. "
-            f"Artifacts: {path}")
-    walked["source_ready"] = r["selector"]
-
-    deadline = time.monotonic() + site.source_timeout_s
-    while time.monotonic() < deadline:
-        if not await any_matches(page, site.ingest_spinner):
-            break
-        await asyncio.sleep(2.5)
-    else:
-        path = await save_artifacts(page, f"{site.id}-ingest-stuck")
-        raise DriverError(
-            "nlm_source_timeout",
-            f"the source was still processing after {site.source_timeout_s}s. "
-            f"Artifacts: {path}")
-    # The panel enables its controls a beat after the spinner clears.
-    await asyncio.sleep(3.0)
-
-    # 4. Into the Studio panel and onto the Slide Deck generator.
-    #
-    #    studio_tab is OPTIONAL: the Studio is a panel that is already open on
-    #    the right in the current layout, so there is nothing to click. Treating
-    #    a miss as failure would break a working run over a control that only
-    #    exists when the panel is collapsed.
-    opt = await resolve(page, site.studio_tab, timeout_ms=2000)
-    if opt:
-        walked["studio_tab"] = opt["selector"]
-        await opt["locator"].first.click()
-        await asyncio.sleep(1.0)
-    else:
-        walked["studio_tab"] = "(already open — nothing to click)"
-
-    r = await _step(page, site, "slide_deck_button", "nlm_no_slide_deck")
-    walked["slide_deck_button"] = r["selector"]
-    await asyncio.sleep(3.0)
-
-    # Customize is OPTIONAL: on the current layout Slide Deck opens its prompt
-    # directly. Required here would fail a run that is working fine.
-    opt = await resolve(page, site.customize_button, timeout_ms=3000)
-    if opt:
-        walked["customize_button"] = opt["selector"]
-        await opt["locator"].first.click()
-        await asyncio.sleep(2.0)
-    else:
-        walked["customize_button"] = "(not needed — prompt opens directly)"
-
-    # 5. The custom prompt. type_prompt() is reused deliberately: above 800
-    #    chars it pastes via CDP insertText, which is exactly the case a real
-    #    study prompt hits, and assigning .value to an Angular control leaves
-    #    the framework unaware so Generate stays disabled.
-    r = await _step(page, site, "prompt_input", "nlm_no_prompt_input",
-                    click=False)
-    walked["prompt_input"] = r["selector"]
-    await type_prompt(page, r["locator"].first, prompt)
-
-    # 6. The dry-run stop. Everything above is cheap, and every selector above
-    #    has now been proven against the live page; Generate is the expensive,
-    #    slow, account-visible part. Stopping here is what makes repairing a
-    #    guessed selector a one-minute loop instead of a 25-minute one.
-    if dry_run:
-        path = await save_artifacts(page, f"{site.id}-dryrun")
-        return {"dryRun": True, "matched": walked,
-                "stoppedAt": "before Generate", "artifacts": path}
-
-    # "Generate NOW", never "Generate later" — see the note in selectors.yaml.
-    # Clicking the wrong one queues the deck and returns nothing, and the
-    # symptom (a deck scheduled for hours away) is indistinguishable from an
-    # exhausted quota, which is how it went unnoticed for a whole day.
-    r = await _step(page, site, "generate_button", "nlm_no_generate")
-    walked["generate_button"] = r["selector"]
-    if "later" in (r["selector"] or "").lower():
-        raise DriverError(
-            "nlm_no_generate",
-            "refusing to click 'Generate later' — that defers the deck instead "
-            "of building it. Fix decks.notebooklm.generate_button.")
-
-    # RECORD THE NOTEBOOK NOW — quota has just been spent.
-    #
-    # MEASURED, 2026-09-14: a run generated its deck, the download began, and
-    # the bridge was killed mid-transfer. The deck was finished and sitting in
-    # the notebook, but nothing had stored WHERE, and `deck` always creates a
-    # new notebook — so the only way to get it back was to generate it a second
-    # time and pay the quota twice.
-    #
-    # Published here rather than at creation because this is the instant the run
-    # becomes expensive to lose. Everything before Generate is cheap to redo.
-    # Failure to record must never break a run that is otherwise fine, so this
-    # is best-effort.
-    notebook_url = _canonical_notebook_url(page.url, site.url)
-    try:
-        if on_notebook_url:
-            on_notebook_url(notebook_url)
-    except Exception:                               # noqa: BLE001
-        pass
-
-    # The queue verdict lands within a few seconds of pressing Generate, so
-    # look before settling into a poll loop measured in tens of minutes.
-    await asyncio.sleep(6.0)
-    await _wait_for_deck(page, site)
-    out = await _download_deck(page, site, dest)
-    return {"dryRun": False, "matched": walked, "pdfPath": str(out),
-            "bytes": out.stat().st_size, "notebookUrl": notebook_url}
-
-
 # ── Commands ──────────────────────────────────────────────────────────────────
 async def cmd_ask(args) -> dict:
     site = load_site(args.site)
@@ -2284,17 +948,11 @@ async def cmd_ask(args) -> dict:
 
 
 class _RunLock:
-    """One deck run at a time, enforced across PROCESSES.
+    """One run at a time, enforced across PROCESSES.
 
-    Two overlapping runs each create their own notebook and each consume
-    generation quota, and the second one also fights the first for the Chrome
-    profile. That happened for real: a run was launched while an earlier one
-    was still alive, and the account ended up with two notebooks built from
-    the same source within a minute of each other.
-
-    The bridge already serialises its own jobs, but the CLI is a separate
-    entry point and had no such guard — so this lives at the lowest level that
-    both share. A stale lock (the process died without releasing) is detected
+    The bridge serialises its own jobs, but the CLI is a separate entry point
+    and two overlapping runs fight over one Chrome profile — so this lives at
+    the lowest level that both share. A stale lock (the process died without releasing) is detected
     by checking whether that pid is still alive, rather than by a timeout.
     """
 
@@ -2322,10 +980,10 @@ class _RunLock:
         if self.path.exists() and not self._stale():
             raise DriverError(
                 "already_running",
-                f"another deck run is already in progress (pid "
+                f"another run is already in progress (pid "
                 f"{self.path.read_text(encoding='utf-8').strip()}). Two runs "
-                f"create two notebooks and spend twice the quota, so this one "
-                f"is refusing to start. Wait for it, or stop it first.")
+                f"would fight over one browser profile, so this one is "
+                f"refusing to start. Wait for it, or stop it first.")
         self.path.write_text(str(os.getpid()), encoding="utf-8")
         return self
 
@@ -2337,121 +995,6 @@ class _RunLock:
         except Exception:
             pass
         return False
-
-
-async def cmd_deck(args) -> dict:
-    """Generate a slide deck through a multi-step site and save the PDF.
-
-    Same shape as cmd_ask — one JSON line out, ctx closed in a finally — so it
-    slots into main()'s dispatch and error wrapper unchanged.
-    """
-    site = load_deck_site(args.site)
-    prompt = (Path(args.prompt_file).read_text(encoding="utf-8")
-              if args.prompt_file else args.prompt)
-    if not prompt or not prompt.strip():
-        raise DriverError("bad_input", "empty prompt")
-
-    source = Path(args.source)
-    if not source.exists():
-        raise DriverError("bad_input", f"source not found: {args.source}")
-    dest = Path(args.out)
-
-    headless = site.headless_ok and not args.headful
-    # Refuse to run alongside another deck run — see _RunLock.
-    with _RunLock(HERE / ".deck-run.lock"):
-      async with async_playwright() as pw:
-        # downloads_dir is what turns on Playwright download handling; only
-        # this path passes it.
-        ctx = await launch(pw, site, headless=headless,
-                           downloads_dir=dest.parent)
-        page = ctx.pages[0] if ctx.pages else await ctx.new_page()
-        try:
-            out = await run_notebooklm_flow(
-                page, site, source, prompt, dest,
-                dry_run=bool(getattr(args, "dry_run", False)),
-                # Lets the caller (the bridge) persist the notebook URL the
-                # moment quota is spent, so a run killed mid-download can be
-                # recovered with `fetch` instead of regenerating. Optional:
-                # the CLI passes nothing and behaves exactly as before.
-                on_notebook_url=getattr(args, "on_notebook_url", None))
-            return {"ok": True, "site": site.id, **out}
-        except DriverError:
-            # Already carries its own artifact path from _step / the waiters.
-            raise
-        except Exception as e:
-            # A raw Playwright error (a click timing out on a control that
-            # resolved but never became clickable) would otherwise escape with
-            # no HTML and no screenshot — which is exactly the failure that is
-            # hardest to diagnose, because the message names a selector that
-            # matched rather than the step that was actually wrong.
-            path = await save_artifacts(page, f"{site.id}-unexpected")
-            raise DriverError(
-                "unexpected", f"{str(e)[:220]} Artifacts: {path}")
-        finally:
-            await close_quietly(ctx)
-
-
-async def cmd_fetch(args) -> dict:
-    """Download a deck that ALREADY EXISTS in a notebook. Spends no quota.
-
-    ── WHY THIS COMMAND EXISTS ────────────────────────────────────────────────
-    MEASURED, 2026-09-14: a run generated its deck (11 minutes of real quota),
-    the download started, and the bridge process was killed mid-transfer. The
-    staged file was left truncated — 801KB, no %%EOF, no xref — so the
-    completion gate correctly refused it, and the job sat at 'running' until the
-    next start marked it interrupted.
-
-    The deck itself was FINE. It was sitting in the notebook, finished. But
-    `deck` always creates a NEW notebook, so the only way to get it was to
-    generate it a second time and spend the quota again.
-
-    This is the recovery path: point it at the notebook that already holds the
-    finished deck and it walks only the last two steps — wait for ready, then
-    download. No notebook is created, no source uploaded, no Generate pressed.
-
-    Same output shape as cmd_deck, so _run_notebooklm_job can file the result
-    through the identical path.
-    """
-    site = load_deck_site(args.site)
-    dest = Path(args.out)
-    headless = site.headless_ok and not args.headful
-
-    # The same lock as cmd_deck: this drives the one logged-in Chrome profile,
-    # so it must not run beside a generation.
-    with _RunLock(HERE / ".deck-run.lock"):
-      async with async_playwright() as pw:
-        ctx = await launch(pw, site, headless=headless,
-                           downloads_dir=dest.parent)
-        page = ctx.pages[0] if ctx.pages else await ctx.new_page()
-        try:
-            # Repaired on the way in too, so a URL recorded by an older build
-            # (or pasted by hand off the address bar mid-redirect) still works.
-            # notebook.google.com — no "lm" — is a real thing Google bounces
-            # through, and navigating there finds no notebook at all.
-            await page.goto(_canonical_notebook_url(args.url, site.url),
-                            wait_until="domcontentloaded", timeout=60000)
-            await check_blockers(page, site, pre_send=True)
-            # The Studio panel paints its rows a beat after the shell loads.
-            await asyncio.sleep(8.0)
-            walked: dict[str, str] = {}
-            await _dismiss_overlays(page, site, walked)
-            await asyncio.sleep(1.5)
-
-            # Reuses the real waiter, so a deck still generating here is waited
-            # out (and a deferred one is reported as deferred) exactly as it is
-            # on the generate path.
-            await _wait_for_deck(page, site)
-            out = await _download_deck(page, site, dest)
-            return {"dryRun": False, "matched": walked, "pdfPath": str(out),
-                    "bytes": out.stat().st_size, "fetched": True}
-        except DriverError:
-            raise
-        except Exception as e:
-            path = await save_artifacts(page, f"{site.id}-fetch-unexpected")
-            raise DriverError(
-                "unexpected", f"{str(e)[:220]} Artifacts: {path}")
-        finally:
-            await close_quietly(ctx)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -3432,7 +1975,7 @@ async def cmd_reels(args) -> dict:
                                     .replace("{collection}", collection))
 
     # One harvest at a time, across PROCESSES — the CLI and the bridge are
-    # separate entry points, exactly as for deck runs. Two overlapping harvests
+    # separate entry points. Two overlapping harvests
     # would fight over the single Instagram browser profile AND double the
     # automated traffic to a logged-in personal account. Staleness is judged by
     # PID liveness rather than a timeout: the bridge runs as pythonw, so a lock
@@ -3444,8 +1987,8 @@ async def cmd_reels(args) -> dict:
 async def _reels_run(site, args, target, collection, headless, user="") -> dict:
     """The harvest proper. Split out of cmd_reels so the run lock wraps it.
 
-    Same shape as the deck path: the lock is acquired by the command, and the
-    body that actually drives the browser is a separate function.
+    The lock is acquired by the command, and the body that actually drives
+    the browser is a separate function.
     """
     async with async_playwright() as pw:
         ctx = await launch(pw, site, headless=headless)
@@ -3661,14 +2204,10 @@ async def _reels_run(site, args, target, collection, headless, user="") -> dict:
 async def cmd_login(args) -> dict:
     """Open the site visibly so a human can sign in once. Never automated.
 
-    Dispatches on whether the id names a chat site or a deck generator. Without
-    this, `login --site notebooklm` dies with "unknown site" and the one
-    sanctioned way to authenticate that path would not exist.
+    Dispatches on whether the id names a chat site or the reels harvester.
     """
     if is_reels_site(args.site):
         site = load_reels_site(args.site)
-    elif is_deck_site(args.site):
-        site = load_deck_site(args.site)
     else:
         site = load_site(args.site)
     async with async_playwright() as pw:
@@ -3684,46 +2223,8 @@ async def cmd_login(args) -> dict:
                 "profile": str(PROFILES / site.id)}
 
 
-async def _doctor_deck(args) -> dict:
-    """Which deck selectors match on the LANDING page — and, honestly, which
-    cannot be checked from there at all.
-
-    Only create_notebook and the sentinels exist before a notebook is open.
-    Reporting studio_tab or prompt_input as "missing" here would be a false
-    alarm on every single run, and a check that always cries wolf is a check
-    you learn to ignore. They are listed as `unchecked` instead, pointing at
-    the dry-run probe that CAN verify them.
-    """
-    site = load_deck_site(args.site)
-    headless = site.headless_ok and not args.headful
-    async with async_playwright() as pw:
-        ctx = await launch(pw, site, headless=headless)
-        page = ctx.pages[0] if ctx.pages else await ctx.new_page()
-        try:
-            await page.goto(site.url, wait_until="domcontentloaded", timeout=60000)
-            r = await resolve(page, site.create_notebook, timeout_ms=15000)
-            return {
-                "ok": True, "site": site.id, "kind": "deck",
-                "signed_in": not await any_matches(page, site.login_selectors),
-                "challenge": await any_matches(page, site.challenge_selectors),
-                "matched": {"create_notebook": r["selector"] if r else None},
-                "missing": [] if r else ["create_notebook"],
-                "unchecked": ["source_file_input", "source_ready", "studio_tab",
-                              "slide_deck_button", "customize_button",
-                              "prompt_input", "generate_button",
-                              "artifact_ready", "artifact_failed",
-                              "download_trigger", "download_menu_item"],
-                "note": ("the unchecked selectors only exist once a notebook is "
-                         "open — probe them with:  deck --dry-run"),
-            }
-        finally:
-            await close_quietly(ctx)
-
-
 async def cmd_doctor(args) -> dict:
     """Report which selectors still match — the early warning for UI churn."""
-    if is_deck_site(args.site):
-        return await _doctor_deck(args)
     site = load_site(args.site)
     headless = site.headless_ok and not args.headful
     async with async_playwright() as pw:
@@ -3762,25 +2263,6 @@ def main():
     a.add_argument("--attach", action="append")
     a.add_argument("--headful", action="store_true", help="force a real window")
 
-    dk = sub.add_parser("deck", help="generate a slide deck and save the PDF")
-    dk.add_argument("--site", default="notebooklm")
-    dk.add_argument("--prompt")
-    dk.add_argument("--prompt-file")
-    dk.add_argument("--source", required=True, help="the source PDF to upload")
-    dk.add_argument("--out", required=True, help="where to save the generated PDF")
-    dk.add_argument("--headful", action="store_true", help="force a real window")
-    dk.add_argument("--dry-run", action="store_true",
-                    help="walk the wizard and stop before Generate, reporting "
-                         "which selectors matched — the cheap repair loop")
-
-    ft = sub.add_parser(
-        "fetch", help="download a deck that already exists (spends no quota)")
-    ft.add_argument("--site", default="notebooklm")
-    ft.add_argument("--url", required=True,
-                    help="the notebook URL holding the finished deck")
-    ft.add_argument("--out", required=True, help="where to save the PDF")
-    ft.add_argument("--headful", action="store_true")
-
     rl = sub.add_parser(
         "reels", help="harvest a saved Instagram collection and publish it "
                       "to Veda's Worker (nothing is stored locally)")
@@ -3816,9 +2298,9 @@ def main():
     d.add_argument("--headful", action="store_true")
 
     args = ap.parse_args()
-    fn = {"ask": cmd_ask, "deck": cmd_deck, "fetch": cmd_fetch,
+    fn = {"ask": cmd_ask,
           "reels": cmd_reels, "login": cmd_login, "doctor": cmd_doctor}[args.cmd]
-    # flush=True on every exit path. A deck run takes minutes and its single
+    # flush=True on every exit path. A run takes minutes and its single
     # line of JSON is the whole result; buffered behind a pipe it arrives only
     # at process exit, and a caller reading the stream early sees nothing at
     # all. That cost several debugging cycles looking at empty output files.
