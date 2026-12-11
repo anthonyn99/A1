@@ -159,8 +159,36 @@ async function move(db, row, stage, why, at, life) {
 /** A shadow record's totals (shadow_open, written by the PC) → its numbers. */
 export function shadowStats(t) {
   const trades = Number(t?.trades) || 0, wins = Number(t?.wins) || 0, gw = Number(t?.gross_win) || 0, gl = Number(t?.gross_loss) || 0;
-  return { days: Number(t?.days) || 0, trades, wins, winRate: trades ? wins / trades : null, pf: gl > 0 ? gw / gl : gw > 0 ? Infinity : null, pnl: Number(t?.pnl) || 0 };
+  return { days: Number(t?.days) || 0, trades, wins, winRate: trades ? wins / trades : null, pf: gl > 0 ? gw / gl : gw > 0 ? Infinity : null, pnl: Number(t?.pnl) || 0, grossWin: gw, grossLoss: gl };
 }
+
+/** Batch 11 E1d. A shadow record's luck p-value: how likely its wins are if it had no edge. Under no edge, with its own
+ *  average win and loss, a trade wins with the break-even rate p0 = avgLoss / (avgWin + avgLoss); p = P(X >= wins) for
+ *  X ~ Binomial(trades, p0). No losses yet: p0 = 0.5. An approximation (p0 is read from the same trades, and trades on
+ *  one day move together), used only as a filter on top of the trade counts. */
+export function luckP(st) {
+  const n = Number(st?.trades) || 0, w = Number(st?.wins) || 0;
+  if (!n || w <= 0) return 1;
+  let p0 = 0.5;
+  if (w < n && st.grossWin > 0 && st.grossLoss > 0) { const aw = st.grossWin / w, al = st.grossLoss / (n - w); p0 = al / (aw + al); }
+  p0 = Math.min(0.99, Math.max(0.01, p0));
+  const lg = (k) => { let r = 0; for (let i = 2; i <= k; i++) r += Math.log(i); return r; };
+  const ln = lg(n), lp = Math.log(p0), lq = Math.log(1 - p0);
+  let t = 0;
+  for (let k = w; k <= n; k++) t += Math.exp(ln - lg(k) - lg(n - k) + k * lp + (n - k) * lq);
+  return Math.min(1, t);
+}
+/** Benjamini-Hochberg over every shadow record racing (`entries` = [{ key, st }]) at false-discovery share `fdr` →
+ *  Map key → { p, pass, bar } (bar = the p it had to beat at its rank). With hundreds of records racing on 10 to 30
+ *  trades, the best-looking few are mostly luck; this keeps only the ones that stand out from the crowd. */
+export function luckCheck(entries, fdr = 0.2) {
+  const rows = entries.map((e) => ({ key: e.key, p: luckP(e.st) })).sort((a, b) => a.p - b.p), m = rows.length, out = new Map();
+  let cut = -1;
+  rows.forEach((r, i) => { r.bar = ((i + 1) * fdr) / m; if (r.p <= r.bar) cut = i; });
+  rows.forEach((r, i) => out.set(r.key, { p: r.p, pass: fdr >= 1 || i <= cut, bar: r.bar }));
+  return out;
+}
+const pText = (p) => (p < 0.001 ? p.toExponential(1) : p.toFixed(3));
 /** Can the bot trade this spec on paper, inside Tony's limits? → null, or why not (a buy at the close stays in shadow). */
 export function paperBlock(spec, limits) {
   if (isLane(spec)) return null;
