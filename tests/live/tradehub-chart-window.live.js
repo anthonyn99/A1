@@ -2,7 +2,7 @@
 // chart card ON the screen it was asked from, never a jump to the Charts tab.
 //
 //   1. Market's ticker panel: Full chart opens the window above the panel; the chart, its toolbar and Levels draw
-//   2. a ticker typed in the window's chart changes the window, not the Charts tab
+//   2. chartOpen() names the window's symbol; Escape closes the window first, then the panel under it
 //   3. Iris: charts.show (and charts.open off the Charts tab) opens the window; undo closes it
 //   4. window.tbOpenChart from any tab (Portfolio): the window opens, the tab stays
 //   5. closing frees everything: no window, no leftover listeners on a reopen loop (ten opens, one window)
@@ -53,17 +53,7 @@ const W = (sym) => `document.querySelector('.cpw-scrim[data-cpw="${sym}"]')`;
   ok('...the chart is big (most of the window)', await js(`var m=${W('NVDA')}.querySelector('.cpw-main').getBoundingClientRect(); return m.width > 900 && m.height > 450;`), await js(`var m=${W('NVDA')}.querySelector('.cpw-main').getBoundingClientRect(); return m.width + 'x' + m.height;`));
   await shot('chart-window-desktop');
 
-  console.log('\n2. a ticker typed in the window');
-  await js(`window.cpwTest = document.querySelector('.cpw-scrim'); 1`);
-  const head = await js(`return !!${W('NVDA')}.querySelector('.ch-head');`);
-  if (head) {
-    // The chart's own header picker: the window follows it, the Charts tab is not touched.
-    await js(`(async function(){ var M = await import('/A1/TradeHub/ui/chart-window.js'); var c = window.cpwTest && document.querySelector('.cpw-scrim'); return 1; })()`);
-  }
-  await js(`(async function(){ var M = await import('/A1/TradeHub/ui/chart-window.js'); return 1; })()`);
-  await js(`var p=document.querySelector('.cpw-scrim'); 1`);
-  // Drive the pick the way the header does: the chart's onPick.
-  await js(`(async function(){ var M = await import('/A1/TradeHub/ui/chart-window.js'); return M.chartOpen(); })()`);
+  console.log('\n2. the module and Escape');
   ok('chartOpen() names the open window\'s symbol', (await js(`return (await import('/A1/TradeHub/ui/chart-window.js')).chartOpen();`)) === 'NVDA');
   await esc();
   ok('Escape closes the window first, the ticker panel stays', await until(`!document.querySelector('.cpw-scrim') && document.querySelector('.tkp-scrim')`, 3000));
@@ -91,7 +81,6 @@ const W = (sym) => `document.querySelector('.cpw-scrim[data-cpw="${sym}"]')`;
   await until(drawn('NVDA'), 10000);
   ok('ten opens leave exactly one window', await js(`return document.querySelectorAll('.cpw-scrim').length === 1;`));
   // A click outside (popups.js) closes it, and the window frees itself.
-  await js(`var s=document.querySelector('.cpw-scrim'); var r=s.getBoundingClientRect(); 1`);
   await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 8, y: 500, button: 'left', clickCount: 1 });
   await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 8, y: 500, button: 'left', clickCount: 1 });
   ok('a click outside closes it (popups.js)', await until(`!document.querySelector('.cpw-scrim')`, 3000));
