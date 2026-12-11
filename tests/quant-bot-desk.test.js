@@ -263,22 +263,18 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
     const bad = await j(await call(W, e6, 'POST', '/desk/batch', { brain: [{ kind: 'lesson', hash: 'x-1234', title: 'x', desk: 'crypto' }] }));
     ok('a desk that is not one of the four is refused', bad.status === 400 && /desk is day, swing, invest, scalp/.test(bad.error), JSON.stringify(bad));
   }
+  console.log('\nThe brain caps (Batch 11 E6)');
+  {
+    const db = realD1();
+    const add = (kind, i) => db.sql.prepare("INSERT INTO brain (id, kind, hash, title, source, count, first_at, at) VALUES (?, ?, ?, ?, 'gate', 1, ?, ?)").run(kind + ':' + i, kind, 'h' + i, 't' + i, i, i);
+    for (let i = 0; i < D.BRAIN_CAP.graveyard + 5; i++) add('graveyard', i);
+    for (let i = 0; i < 10; i++) add('lesson', i);
+    const n = await D.pruneBrain(db);
+    ok('the graveyard is trimmed to its cap, the oldest first', n === 5 && db.sql.prepare("SELECT count(*) n FROM brain WHERE kind = 'graveyard'").get().n === D.BRAIN_CAP.graveyard && db.sql.prepare("SELECT min(at) m FROM brain WHERE kind = 'graveyard'").get().m === 5, String(n));
+    ok('a lesson is never dropped, and a second trim does nothing', db.sql.prepare("SELECT count(*) n FROM brain WHERE kind = 'lesson'").get().n === 10 && (await D.pruneBrain(db)) === 0);
+  }
   ok('stageOfKey reads the new stage from a key with dashes in the id', F.stageOfKey('stage-soxx-lead-roc-3-shadow-179') === 'shadow');
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
-
-// Batch 11 E6 caps audit: the graveyard and market readings are trimmed to their cap (newest kept); lessons never are.
-test('E6: pruneBrain keeps the newest graveyard rows up to the cap and never drops a lesson', async (t) => {
-  const { conn, DB } = await fixture(t);
-  const { pruneBrain, BRAIN_CAP } = await D;
-  const add = (kind, i) => conn.prepare("INSERT INTO brain (id, kind, hash, title, source, count, first_at, at) VALUES (?, ?, ?, ?, 'gate', 1, ?, ?)").run(kind + ':' + i, kind, 'h' + i, 't' + i, i, i);
-  for (let i = 0; i < BRAIN_CAP.graveyard + 5; i++) add('graveyard', i);
-  for (let i = 0; i < 10; i++) add('lesson', i);
-  assert.equal(await pruneBrain(DB), 5);
-  assert.equal(conn.prepare("SELECT count(*) n FROM brain WHERE kind = 'graveyard'").get().n, BRAIN_CAP.graveyard);
-  assert.equal(conn.prepare("SELECT min(at) m FROM brain WHERE kind = 'graveyard'").get().m, 5, 'the oldest went');
-  assert.equal(conn.prepare("SELECT count(*) n FROM brain WHERE kind = 'lesson'").get().n, 10);
-  assert.equal(await pruneBrain(DB), 0, 'idempotent');
-});
