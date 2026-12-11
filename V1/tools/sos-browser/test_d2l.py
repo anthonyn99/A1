@@ -347,7 +347,7 @@ real_fetch, real_pdf = d2l.fetch_files, server._pdf_of
 d2l.fetch_files = fake_fetch
 server._pdf_of = lambda path, name: b"%PDF-converted"
 try:
-    out = server._d2l_run("files", {"host": HOST if "HOST" in dir() else "kennesaw.view.usg.edu",
+    out = server._d2l_run("files", {"host": HOST,
                                     "ou": "4034534", "files": [{"topicId": "15"}, {"topicId": "11"}, {"topicId": "20"}]})
     t("files route answers ok with a token", out.get("ok") and len(out.get("token", "")) == 32, out)
     fs = out.get("files", [])
