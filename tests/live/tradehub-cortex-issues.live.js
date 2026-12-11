@@ -89,23 +89,29 @@ const ok = (name, cond, extra) => {
     await closePop();
     await tab('portfolio');
     await route('cortex:issues:7');
-    ok('cortex:issues:7 opens Neo Cortex and the history with that issue flashed', await until(`!!document.querySelector('[data-cortex-tab]') && ${pop} && ${pop}.querySelector('[data-ncx-issue="7"].is-flash')`, 10000));
+    ok('cortex:issues:7 opens Neo Cortex and the history with that issue flashed', await until(`!!document.querySelector('[data-cortex-tab]') && ${pop} && ${pop}.querySelector('[data-ncx-issue="7"].is-flash')`, 10000),
+      await js(`return JSON.stringify({ tab: !!document.querySelector('[data-cortex-tab]'), pop: !!${pop}, row: !!(${pop} && ${pop}.querySelector('[data-ncx-issue="7"]')), drawers: document.querySelectorAll('[data-ncx-drawer]').length, title: (document.querySelector('[data-ncx-drawer]')||{}).ariaLabel || null });`));
     await closePop();
 
     console.log('\n5. Tablet and phone');
+    // Phones and tablets are touch screens: the 42px tap targets apply to a coarse pointer (the shared --dev-tap rule).
+    await c.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await c.send('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] });
     for (const [w, hgt] of [[820, 1180], [390, 844]]) {
       await size(w, hgt); await sleep(800);
       await sub('Overview');
       await until(`!!document.querySelector('[data-ncx-issues-chip]')`, 8000);
       await js(`document.querySelector('[data-ncx-issues-chip]').click(); return 1;`);
       await until(`${pop} && ${pop}.querySelector('[data-ncx-issue="7"]')`, 6000);
-      ok(w + ': the history fits the screen; buttons are at least 40px tall', await js(`var d=document.querySelector('[data-ncx-drawer]').getBoundingClientRect(); var x=document.querySelector('[data-ncx-drawer] [data-ncx="close"]').getBoundingClientRect(); return d.left >= -1 && d.right <= innerWidth + 1 && ![...document.querySelectorAll('[data-ncx-issues-pop] *')].some(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }) && document.querySelector('[data-ncx-issues-chip]').getBoundingClientRect().height >= 32 && x.height >= 32;`),
+      ok(w + ': the history fits the screen; tap targets at least 40px tall', await js(`var d=document.querySelector('[data-ncx-drawer]').getBoundingClientRect(); var x=document.querySelector('[data-ncx-drawer] [data-ncx="close"]').getBoundingClientRect(); return d.left >= -1 && d.right <= innerWidth + 1 && ![...document.querySelectorAll('[data-ncx-issues-pop] *')].some(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }) && document.querySelector('[data-ncx-issues-chip]').getBoundingClientRect().height >= 40 && x.height >= 40;`),
         await js(`return JSON.stringify({ chip: document.querySelector('[data-ncx-issues-chip]').getBoundingClientRect().height, close: document.querySelector('[data-ncx-drawer] [data-ncx="close"]').getBoundingClientRect().height });`));
       await shot('issues-pop-' + w);
       await closePop();
     }
 
     console.log('\n6. Nothing left behind');
+    await c.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await c.send('Emulation.setEmulatedMedia', { features: [] });
     await size(1600, 1000);
     for (let i = 0; i < 6; i++) { await js(`document.querySelector('[data-ncx-issues-chip]').click(); return 1;`); await until(`${pop} && ${pop}.querySelector('[data-ncx-issue]')`, 6000); await closePop(); }
     ok('six opens and closes leave no popup, backdrop or stylesheet copy', await js(`return !document.querySelector('[data-ncx-issues-pop],[data-ncx-scrim]') && document.querySelectorAll('#tbq-cortex-issues-css, link[href*="cortex-issues.css"]').length <= 1;`),
