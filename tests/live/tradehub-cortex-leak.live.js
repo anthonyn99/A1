@@ -86,7 +86,13 @@ const ROUNDS = Math.max(4, Number(process.env.ROUNDS) || 12);
     const gone = await measure();
     console.log('    after leaving: ' + JSON.stringify(gone));
     ok('leaving gives the WebGL context back', gone.gl === 0, gone.gl);
-    ok('leaving frees Neo Cortex\'s nodes (fewer than while it was open)', gone.nodes < later.nodes, later.nodes + ' -> ' + gone.nodes);
+    // Back for two more rounds and out again: the Market tab must come back exactly as heavy, so nothing of Neo Cortex stays.
+    await tab('cortex'); await until(`document.querySelectorAll('[data-ncx-sub]').length >= 6`, 15000);
+    await round(ids); await round(ids);
+    await tab('market'); await sleep(800);
+    const again = await measure();
+    console.log('    after two more rounds and leaving again: ' + JSON.stringify(again));
+    ok('leaving leaves nothing behind: the Market tab\'s nodes and listeners match after more Neo Cortex rounds', Math.abs(again.nodes - gone.nodes) <= Math.max(20, gone.nodes * 0.02) && again.listeners - gone.listeners <= 20, JSON.stringify({ gone, again }));
     ok('no page errors', errs.length === 0, errs.join(' | '));
   } catch (e) { ok('the run finished', false, e.stack); }
   console.log(`\n${pass} passed, ${fail} failed`);
