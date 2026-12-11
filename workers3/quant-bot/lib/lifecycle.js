@@ -416,7 +416,8 @@ export async function revertParent(db, child, at) {
 /** The stop rules on a paper record → the reason, or null. Each needs evidence, not a bad week (2026-12-05 evening):
  *  the win rate's 90% upper bound under its own backtest's win rate less 10 points (and under kill.wilsonUpper), the
  *  average R's 90% upper bound under zero, the sleeve's drawdown, live-vs-backtest drift, and (a kept strategy) its
- *  last kill.recentN trades averaging under kill.recentMinR. Stopped = inactive: Tony can reactivate it. */
+ *  last kill.recentN trades averaging under kill.recentMinR, or (Batch 11 E6) clearly worse than its earlier trades
+ *  (gotWorse) with the recent ones no longer paying. Stopped = inactive: Tony can reactivate it. */
 export function killReason(st, row, life, limits) {
   const k = life.kill;
   if (st.trades >= k.minTrades) {
