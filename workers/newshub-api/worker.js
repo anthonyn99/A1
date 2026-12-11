@@ -4528,7 +4528,9 @@ const DIGEST_SCHEMA = {
     risks:     { type:'ARRAY', items:{ type:'STRING' } },
     watch:     { type:'ARRAY', items:{ type:'STRING' } },
   },
-  required: ['headline','tone','overview','keyPoints','tickers','themes'],
+  // toneScore must be required: left optional, gemini-2.5-flash dropped it
+  // every time and the Summary gauge sat at 0.00 (2026-12-11).
+  required: ['headline','tone','toneScore','overview','keyPoints','tickers','themes'],
 };
 
 // One line per event. This is the whole model input, so it is packed: no ids, no
@@ -4738,6 +4740,20 @@ async function callNimDigest(model, prompt, env){
   try { return JSON.parse(text.slice(a, b+1)); } catch(e){ return null; }
 }
 
+// The net tone score, -1..1. A model that skips it (or returns a string) gets
+// one worked out from its own stances, so the gauge never sits at 0 while the
+// label says Bearish or Bullish.
+function digestToneScore(d){
+  const n = typeof d.toneScore === 'number' ? d.toneScore : parseFloat(d.toneScore);
+  if (isFinite(n) && n !== 0) return Math.round(Math.max(-1, Math.min(1, n)) * 100) / 100;
+  const v = x => x === 'bull' ? 1 : x === 'bear' ? -1 : 0;
+  const all = [].concat(Array.isArray(d.keyPoints) ? d.keyPoints : [], Array.isArray(d.tickers) ? d.tickers : [], Array.isArray(d.themes) ? d.themes : []);
+  let s = all.length ? all.reduce((a, k) => a + v(k && k.stance), 0) / all.length : 0;
+  if (d.tone === 'bear' && s > -0.1) s = -0.1;
+  if (d.tone === 'bull' && s < 0.1) s = 0.1;
+  return Math.round(Math.max(-1, Math.min(1, s)) * 100) / 100;
+}
+
 // Normalize whatever the model returned into the exact shape the UI renders, so
 // a model that drops a field or invents a stance can't break the overlay.
 function normalizeDigest(d){
@@ -4748,7 +4764,7 @@ function normalizeDigest(d){
   const out = {
     headline:  str(d.headline, 200),
     tone:      (d.tone === 'bull' || d.tone === 'bear') ? d.tone : 'mixed',
-    toneScore: typeof d.toneScore === 'number' ? Math.max(-1, Math.min(1, d.toneScore)) : 0,
+    toneScore: digestToneScore(d),
     overview:  str(d.overview, 900),
     keyPoints: arr(d.keyPoints).slice(0,8).map(k => {
       // tickerStances is the shape since 2026-11-12; `tickers` (plain strings) is
