@@ -292,7 +292,9 @@ def notify(title: str, body: str) -> bool:
         return False
     req = urllib.request.Request(NOTIFY_URL, method="POST",
                                  data=json.dumps({"title": title, "body": body}).encode("utf-8"),
-                                 headers={"Content-Type": "application/json", "X-Reels-Key": key})
+                                 # Cloudflare refuses urllib's default agent (error 1010).
+                                 headers={"Content-Type": "application/json", "X-Reels-Key": key,
+                                          "User-Agent": "studyos-bridge/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             return r.status == 200

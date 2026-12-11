@@ -882,6 +882,27 @@
     checkPages(map, host);
   }
 
+  /* Notifications on this device: where the D2L sign-in number arrives (and
+     StudyOS reminders when the app is closed). Turning them on needs a tap,
+     so the browser's permission prompt is allowed to show. */
+  var PUSH_TEXT = {
+    on: 'Notifications on this device: on.',
+    off: 'Notifications on this device: off. Turn them on on your phone so D2L sign-in numbers reach it.',
+    blocked: 'Notifications on this device: blocked in the browser settings.',
+    unsupported: 'Notifications on this device: not available in this browser.',
+  };
+  var PUSH_HELP = {
+    off: 'The browser did not allow notifications. Try again and choose Allow.',
+    blocked: 'Notifications are blocked for this site. Allow them in the browser\'s site settings, then turn them on here.',
+    unsupported: 'This browser cannot show StudyOS notifications. On an iPhone, add StudyOS to the Home Screen and open it from there.',
+  };
+  function pushState() { return window.sosPushState ? window.sosPushState() : 'unsupported'; }
+  function pushRow() {
+    var st = pushState();
+    return '<div class="d2l-seg" style="margin:0 0 16px"><span data-pushstate>' + esc(PUSH_TEXT[st]) + '</span>' +
+      (st === 'on' ? '' : '<button data-push>Turn on</button>') + '</div>';
+  }
+
   /* The saved sign-in lives in Windows Credential Manager on the PC (the
      StudyOS helper, d2l.py). This page only sends it there once and is told
      back a masked email; the password is never kept in the browser. */
@@ -983,6 +1004,7 @@
       '<div class="d2l-seg" style="margin:0 0 16px"><span>Sync automatically</span>' +
       '<button data-auto aria-pressed="' + (map.autoSync !== false) + '">' +
       (map.autoSync !== false ? 'On' : 'Off') + '</button></div>' +
+      pushRow() +
       verifyRow(map) +
       courseRows;
 
@@ -1007,6 +1029,17 @@
       au.textContent = map.autoSync ? 'On' : 'Off';
     };
     m.querySelector('[data-sync]').onclick = function () { runPreview(map); };
+    var pb = m.querySelector('[data-push]');
+    if (pb) pb.onclick = async function () {
+      pb.disabled = true;
+      var ok = window.sosEnablePush ? await window.sosEnablePush() : false;
+      pb.disabled = false;
+      if (!pb.isConnected) return;
+      var st = m.querySelector('[data-pushstate]');
+      if (st) st.textContent = PUSH_TEXT[pushState()];
+      if (ok) pb.remove();
+      else await window.uiAlert(PUSH_HELP[pushState()] || PUSH_HELP.off, { title: 'Notifications are off' });
+    };
     var host = s.status.host;
     var vc = m.querySelector('[data-verify]');
     if (vc) vc.onclick = function () { checkPages(map, host); };

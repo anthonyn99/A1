@@ -241,6 +241,14 @@
     } catch (e) { return false; }
   };
 
+  /* 'on' | 'off' | 'blocked' | 'unsupported', for a settings row. iOS offers
+   * push only to StudyOS added to the Home Screen. */
+  window.sosPushState = function () {
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return 'unsupported';
+    if (_fcmReady) return 'on';
+    return Notification.permission === 'denied' ? 'blocked' : 'off';
+  };
+
   /* ── Start ──────────────────────────────────────────────────────────────── */
   function start() {
     poll();

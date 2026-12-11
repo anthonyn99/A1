@@ -540,7 +540,10 @@ verify -> signin_needed -> saved login, good, not tried in 6 h?
     check tries again.
 - **Push:** studyos-api `POST /notify {title, body}` sends straight to every
   device in `studyos_fcm_tokens`. Auth is the bridge's `REELS_KEY`; title ≤ 80,
-  body ≤ 200; at most 6 an hour (`TOKEN_CACHE` key `notify:<hour>`).
+  body ≤ 200; at most 6 an hour (`TOKEN_CACHE` key `notify:<hour>`). A device
+  joins with the panel's **Notifications on this device → Turn on** (a tap, so
+  the permission prompt may show; `sosEnablePush` in `push.js`). The bridge
+  sends a `User-Agent`: Cloudflare refuses urllib's default (error 1010).
 - **Selectors:** `selectors.yaml` → `d2l_login`. Repair with
   `py -3.11 d2l.py auto-login --host <h> --dry-run` (loads the page, reports
   which selectors match, types nothing), never by retrying a real sign-in.
