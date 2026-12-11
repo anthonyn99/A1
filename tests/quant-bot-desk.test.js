@@ -251,6 +251,18 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
     ok('each agent carries its counts: open now, resolved in 30 days; the rest zero', JSON.stringify(ag2(dd, 'shadow').issues) === '{"open":1,"resolved":0}' && JSON.stringify(ag2(dd, 'scout-day').issues) === '{"open":0,"resolved":1}' && JSON.stringify(ag2(dd, 'critic').issues) === '{"open":0,"resolved":0}');
     ok('an issue is confirmed at its second failure in a row', dd.issues.open.find((x) => x.job === 'shadow').confirmed === true && dd.issues.open.find((x) => x.job === 'scan').confirmed === false);
   }
+  console.log('\nThe desk on brain entries (Batch 11 E6)');
+  {
+    const e6 = env();
+    await call(W, e6, 'POST', '/desk/batch', { brain: [{ kind: 'graveyard', hash: 'f12345678', title: 'Scalp burst', source: 'gate', desk: 'scalp' }, { kind: 'regime', hash: 'r-2026-12-10', title: 'Falling market' }] });
+    await call(W, e6, 'POST', '/desk/batch', { brain: [{ kind: 'graveyard', hash: 'f12345678', title: 'Scalp burst', source: 'gate' }] });   // a repeat without a desk keeps it
+    const g = await j(await call(W, e6, 'GET', '/brain?kind=graveyard'));
+    ok('a brain entry keeps its desk, and a repeat with none keeps it too', g.items.length === 1 && g.items[0].desk === 'scalp' && g.items[0].count === 2, JSON.stringify(g.items));
+    const rg = await j(await call(W, e6, 'GET', '/brain?kind=regime'));
+    ok('an entry for every desk has none', rg.items[0].desk === null);
+    const bad = await j(await call(W, e6, 'POST', '/desk/batch', { brain: [{ kind: 'lesson', hash: 'x-1234', title: 'x', desk: 'crypto' }] }));
+    ok('a desk that is not one of the four is refused', bad.status === 400 && /desk is day, swing, invest, scalp/.test(bad.error), JSON.stringify(bad));
+  }
   ok('stageOfKey reads the new stage from a key with dashes in the id', F.stageOfKey('stage-soxx-lead-roc-3-shadow-179') === 'shadow');
 
   console.log(`\n${pass} passed, ${fail} failed`);
