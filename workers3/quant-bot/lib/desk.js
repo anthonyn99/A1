@@ -37,6 +37,40 @@ export const AGENTS = [
   { id: 'reporter', name: 'Reporter', letter: 'RP', group: 'shared', desk: null, role: 'Writes the brief and sends the alerts' },
 ];
 export const GROUPS = [['scouts', 'Scouts'], ['traders', 'Traders'], ['shared', 'Shared']];
+/** Brain rows by kind and source → { kind: { n, last } } (the Desk's brain totals). */
+export function brainTotals(rows) {
+  const out = {};
+  for (const r of rows) { const o = out[r.kind] || (out[r.kind] = { n: 0, last: null }); o.n += Number(r.n) || 0; o.last = Math.max(o.last || 0, Number(r.last) || 0) || null; }
+  return out;
+}
+/** Batch 11 E9: every channel ideas reach Neo Cortex by, grouped as acquired (from outside), generated (its own agents)
+ *  and refined (learned from its own results), each with its live count: { acquired, generated, refined }, each a list
+ *  of { id, name, n, note }. From the brain rows (kind, source), the funnel and one count statement (getDesk). */
+export function channelsOf(brainRows, fun, c = {}) {
+  const b = (kind, source = null) => brainRows.filter((r) => r.kind === kind && (source == null || (Array.isArray(source) ? source.includes(r.source) : r.source === source))).reduce((n, r) => n + (Number(r.n) || 0), 0);
+  const st = (id) => (((fun && fun.stages) || []).find((x) => x.id === id) || {});
+  const num = (x) => Number(x) || 0, know = num(c.know), web = num(c.web);
+  const own = b('lesson', ['self', 'quant']), lessons = b('lesson');
+  return {
+    acquired: [
+      { id: 'content', name: 'Your Content', n: Math.max(0, know - web), note: num(c.studied) + ' posts and videos studied' },
+      { id: 'internet', name: 'Internet sources', n: web, note: num(c.sources) + ' sources read, ' + num(c.waiting) + ' ideas waiting for the next study' },
+      { id: 'ideas', name: 'Your ideas', n: num(c.ideas), note: 'from the Desk\'s idea box' },
+      { id: 'news', name: 'Web news', n: b('fact'), note: 'facts the Researcher confirmed in two outlets' },
+    ],
+    generated: [
+      { id: 'scouts', name: 'Scout research', n: num(st('tested').n), note: num(st('tested').today) + ' ideas backtested today' },
+      { id: 'handoffs', name: 'Desk hand-offs', n: num(c.handoffs), note: 'one desk\'s idea for another (last 60 days)' },
+      { id: 'regime', name: 'Market readings', n: b('regime'), note: 'the Regime step\'s notes on each session' },
+    ],
+    refined: [
+      { id: 'lessons', name: 'Lessons from its own trades', n: own, note: (lessons - own) + ' more from the Scouts\' research' },
+      { id: 'graveyard', name: 'Graveyard', n: b('graveyard'), note: 'ideas that died and why, refused if tried again' },
+      { id: 'shadow', name: 'Shadow records', n: num(st('shadow').n), note: 'every runnable idea forward-tested' },
+      { id: 'paper', name: 'Paper trials', n: num(st('paper').n), note: 'earned by their shadow record' },
+    ],
+  };
+}
 /** The desk's Scout / Trader agent id ('scout-day', 'trader-scalp'); an unknown desk → the Day desk's. */
 export const scoutOf = (role) => 'scout-' + (ROLES.includes(role) ? role : 'day');
 export const traderOf = (role) => 'trader-' + (ROLES.includes(role) ? role : 'day');
@@ -229,11 +263,11 @@ async function etagOf(s) {
 export async function getDesk(req, env, now = Date.now()) {
   if (!held || now - held.at > DESK_TTL_MS) {
     const db = env.DB, start = nyMidnight(nyClock(now).date);
-    const [agents, tasks, counts, brain, fun, strats, meta, settings, trades, iss] = await Promise.all([
+    const [agents, tasks, counts, brain, fun, strats, meta, settings, trades, iss, chan] = await Promise.all([
       db.prepare('SELECT id, status, last_run, last_msg FROM desk_agents').all(),
       db.prepare('SELECT id, agent, kind, subject, source, status, created, finished, result, link, role FROM desk_tasks ORDER BY created DESC LIMIT ?').bind(TASKS_SHOWN).all(),
       db.prepare("SELECT agent, SUM(CASE WHEN status = 'done' AND finished >= ? THEN 1 ELSE 0 END) AS done, SUM(CASE WHEN status IN ('queued','running') THEN 1 ELSE 0 END) AS open FROM desk_tasks WHERE created >= ? OR status IN ('queued','running') GROUP BY agent").bind(start, start - 7 * 86_400_000).all(),
-      db.prepare('SELECT kind, COUNT(*) AS n, MAX(at) AS last FROM brain GROUP BY kind').all(),
+      db.prepare('SELECT kind, source, COUNT(*) AS n, MAX(at) AS last FROM brain GROUP BY kind, source').all(),   // E9: by source too (the channels)
       funnel(db, now),
       db.prepare("SELECT id, stage, spec FROM strategies WHERE stage IN ('shadow','gated','paper','active','paused')").all(),
       db.prepare("SELECT k, v, at FROM bot_meta WHERE k >= 'host' AND k < 'hosu'").all(),
@@ -242,6 +276,10 @@ export async function getDesk(req, env, now = Date.now()) {
       // Batch 11 E3/E4: the issues open now and those resolved in the last 30 days (lib/issues.js), for the rooms and agents.
       db.prepare('SELECT id, k, agent, desk, severity, title, detail, opened, seen, hits, resolved, resolution FROM issues WHERE resolved IS NULL OR resolved >= ? ORDER BY COALESCE(resolved, seen) DESC LIMIT ?')
         .bind(now - ISSUE_DAYS * 86_400_000, ISSUES_SHOWN).all().catch(() => ({ results: [] })),
+      // Batch 11 E9: the idea channels' other counts, one statement (lib/desk.js channelsOf).
+      db.prepare("SELECT (SELECT COUNT(*) FROM bot_knowledge) AS know, (SELECT COUNT(*) FROM bot_knowledge WHERE tags LIKE '%web%') AS web, (SELECT COUNT(*) FROM bot_content_studied) AS studied, " +
+        "(SELECT COUNT(*) FROM bot_sources) AS sources, (SELECT COALESCE(SUM(queued), 0) FROM bot_sources) AS waiting, (SELECT COUNT(*) FROM research_requests WHERE kind = 'idea') AS ideas, " +
+        "(SELECT COUNT(*) FROM desk_tasks WHERE kind = 'handoff') AS handoffs").first().catch(() => null),
     ]);
     const beats = {};
     let cutover = [];
@@ -264,7 +302,8 @@ export async function getDesk(req, env, now = Date.now()) {
       hosts,
       tasks: (tasks.results || []).map((t) => ({ ...t })),
       funnel: fun,
-      brain: Object.fromEntries((brain.results || []).map((r) => [r.kind, { n: Number(r.n), last: r.last }])),
+      brain: brainTotals(brain.results || []),
+      channels: channelsOf(brain.results || [], fun, chan || {}),
       issues: { open: issues.filter((x) => x.resolved == null), recent: issues.filter((x) => x.resolved != null), days: ISSUE_DAYS },
     });
     held = { at: now, body, etag: await etagOf(body) };
