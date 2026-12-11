@@ -204,12 +204,11 @@ const worker = {
   console.log('\nAnalysis');
   await tab('analysis');
   ok('Launch and Deploy sit in the header', await until(`(function(){ var h=document.querySelector('#tradeboard-root .ana-page .tbx-head'); return !!h && /launch analysis/i.test(h.innerText) && /deploy auto launch/i.test(h.innerText); })()`, 6000));
-  ok('the prompt pills, the preview, Send to and Searches render', await js(`return document.querySelectorAll('#tradeboard-root .ana-pchip').length>=2 && !!document.querySelector('#tradeboard-root .ana-preview-doc h2') && /send to/i.test(document.querySelector('#tradeboard-root .ana-grid').innerText) && /searches/i.test(document.querySelector('#tradeboard-root .ana-grid').innerText);`));
+  ok('the prompt pills, the preview, Send to and Searches render', await js(`return document.querySelectorAll('#tradeboard-root .ana-pchip').length>=2 && !!document.querySelector('#tradeboard-root .ana-preview-doc') && /send to/i.test(document.querySelector('#tradeboard-root .ana-grid').innerText) && /searches/i.test(document.querySelector('#tradeboard-root .ana-grid').innerText);`));
   await shot('tradehub-analysis');
-  // Tap Quick (not the starred one), then Edit in Control: Control opens on Quick.
-  await js(`[...document.querySelectorAll('#tradeboard-root .ana-pchip')].find(x=>/Quick/.test(x.innerText)).click(); 1`); await sleep(80);
-  await js(`[...document.querySelectorAll('#tradeboard-root .ana-chip')].find(x=>/edit in control/i.test(x.innerText)).click(); 1`); await sleep(900);
-  ok('Edit in Control opens Control on that prompt', await until(`(function(){ var on=document.querySelector('#tradeboard-root .ana-pchip.lit'); return !!on && /Quick/.test(on.innerText); })()`, 4000),
+  // Tap Morning Macro: it lights and its preview shows, in place (the prompts are edited here since 2026-12-11).
+  await js(`[...document.querySelectorAll('#tradeboard-root .ana-pchip')].find(x=>/Morning Macro/.test(x.innerText)).click(); 1`); await sleep(400);
+  ok('tapping a prompt shows it in the preview, in place', await until(`(function(){ var on=document.querySelector('#tradeboard-root .ana-pchip.lit'), p=document.querySelector('#tradeboard-root .ana-preview-doc'); return !!on && /Morning Macro/.test(on.innerText) && !!p && /Rates/.test(p.innerText); })()`, 4000),
     await js(`var on=document.querySelector('#tradeboard-root .ana-pchip.lit'); return on?on.innerText:'none';`));
 
   console.log('\nPhone width');
