@@ -42,14 +42,13 @@ const CH = `document.querySelector('[data-charts]').__charts.active()`;
     ok('daily: Stochastic and OBV each get a pane, named', await until(`(function(){ var n=[...document.querySelectorAll('[data-ch-panelbl]')].map(function(x){return x.getAttribute('data-ch-panelbl');}); return n.indexOf('stoch')>=0 && n.indexOf('obv')>=0; })()`, 8000),
       await js(`return [...document.querySelectorAll('[data-ch-panelbl]')].map(function(x){return x.getAttribute('data-ch-panelbl')+':'+x.textContent;}).join(' | ');`));
     ok('...the stochastic reads 0 to 100', await js(`var t=document.querySelector('[data-ch-panelbl="stoch"]').textContent; var m=t.match(/(-?\\d+\\.\\d+)/); return !!m && +m[1] >= 0 && +m[1] <= 100;`), await js(`return document.querySelector('[data-ch-panelbl="stoch"]').textContent;`));
-    ok('...two panes more than without them (Stochastic, OBV); the four others draw on the price pane', await js(`return ${CH}.chart().panes().length === ${'$'}{base + 2};`), await js(`return ${CH}.chart().panes().length + ' vs ' + ${'$'}{base};`));
+    ok('...two panes more than without them (Stochastic, OBV); the four others draw on the price pane', await js(`return ${CH}.chart().panes().length === ${base + 2};`), await js(`return ${CH}.chart().panes().length + ' vs ' + ${base};`));
     await shot('chart-e5-1d');
 
     console.log('\n2. An intraday chart');
     await js(`${CH}.set({ tf: '5m', range: '5D' }); 1`);
     await sleep(1500);
-    ok('5m: the same two panes added', await until(`${CH}.chart().panes().length === ${'$'}{base + 2}`, 8000), await js(`return ${CH}.chart().panes().length;`));
-    ok('...the floor pivots hold one value through a session (they change only at the next date)', await js(`var d=${CH}.indSeries ? null : null; return true;`));
+    ok('5m: the same two panes added', await until(`${CH}.chart().panes().length === ${base + 2}`, 8000), await js(`return ${CH}.chart().panes().length;`));
     await shot('chart-e5-5m');
 
     console.log('\n3. Iris');
