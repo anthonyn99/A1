@@ -77,9 +77,10 @@ const ok = (name, cond, extra) => {
     // The task popup from section 2 is still open: close it the way Tony would (Escape), so its click-outside does not eat the click.
     for (let i = 0; i < 4 && await js(`return !!document.querySelector('.a1-scrim');`); i++) { await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`); await sleep(300); }
     await sleep(1200);
+    const pre = await js(`return JSON.stringify({ f: globalThis._tbOps.cortexDesk.focused(), sides: [...document.querySelectorAll('.nco-side')].map(function(e){return e.className;}), back: !!document.querySelector('[data-ncx-office-back]') });`);
     let pt = await centre('[data-ncx-office-room="swing"]'); await press(pt[0], pt[1]);
     ok('a real mouse click on a room card goes into that room', await until(`globalThis._tbOps.cortexDesk.focused()==='swing'`, 3000),
-      await js(`var c=document.querySelector('[data-ncx-office-room="swing"]'), e=document.elementFromPoint(${pt[0]}, ${pt[1]}); return JSON.stringify({ at: [${Math.round(pt[0])}, ${Math.round(pt[1])}], card: c && c.className, hit: e && (String(e.className) || e.tagName), focused: globalThis._tbOps.cortexDesk.focused(), scrim: !!document.querySelector('.a1-scrim, [data-ncx-scrim]') });`));
+      await js(`var c=document.querySelector('[data-ncx-office-room="swing"]'), e=document.elementFromPoint(${pt[0]}, ${pt[1]}); return JSON.stringify({ at: [${Math.round(pt[0])}, ${Math.round(pt[1])}], card: c && c.className, hit: e && (String(e.className) || e.tagName), focused: globalThis._tbOps.cortexDesk.focused(), scrim: !!document.querySelector('[data-ncx-scrim]') });`) + ' before: ' + pre);
     await sleep(1100);
     ok('...zoomed in, an arrow at each side of the view', await js(`return [...document.querySelectorAll('[data-ncx-office-step]')].every(function(b){ return getComputedStyle(b).pointerEvents==='auto' && b.getAttribute('aria-label'); });`));
     pt = await centre('[data-ncx-office-step="next"]'); await press(pt[0], pt[1]);
