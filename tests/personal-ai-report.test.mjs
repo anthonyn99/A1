@@ -81,7 +81,7 @@ await t('rejects an unknown kind, a bad id and a too-short report without a mode
 await t('daily: one Gemini call on Tony\'s key, a clean normalized dashboard', async () => {
   GEMINI = says(DAILY);
   const r = await post({ kind: 'daily', id: '847196d10f39', text: REPORT });
-  eq(r.status, 200); ok(r.body.ok); eq(CALLS.length, 1); eq(CALLS[0].model, 'gemini-3.5-flash');
+  eq(r.status, 200); ok(r.body.ok); eq(CALLS.length, 1); eq(CALLS[0].model, 'gemini-3.5-flash-lite');
   const d = r.body.digest;
   eq(d.headline, 'Remain defensive and avoid aggressive longs.', 'markdown, emoji and citation stripped');
   eq([d.go, d.bias, d.regimeTone, d.confidence], ['nogo', 'bearish', 'risk-off', 'medium']);
@@ -128,6 +128,11 @@ await t('an answer without drivers is not usable: the next model is asked', asyn
   GEMINI = (m) => (n++ === 0 ? { text: JSON.stringify({ headline: 'x' }) } : { text: JSON.stringify(DAILY) });
   const r = await post({ kind: 'daily', id: 'run5', text: REPORT });
   eq(r.status, 200); ok(CALLS.length >= 2);
+});
+await t('a usable-looking answer that fails the check on every model is a 503, never a dashboard', async () => {
+  GEMINI = () => ({ text: JSON.stringify({ headline: 'only a headline' }) }); CF = () => ({ text: JSON.stringify({ headline: 'x' }) });
+  const r = await post({ kind: 'daily', id: 'run8', text: REPORT });
+  eq(r.status, 503); ok(!r.body.ok); ok(!kvStore.has('thr:v1:daily:run8'));
 });
 await t('every model fails: 503, nothing cached, lock released', async () => {
   GEMINI = () => ({ status: 503 }); CF = () => ({ throws: 'capacity' });
