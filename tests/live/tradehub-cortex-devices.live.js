@@ -109,7 +109,7 @@ const MEASURE = (touch, scope) => `
       ok(`${key}: Helios opens on Overview`, await until(`!!document.querySelector('[data-cortex-tab] [data-ncx-subpage="overview"] [data-ncx-card="equity"]')`, 10000));
       for (const [pg, sub, kind] of PAGES) {
         await js(`document.querySelector('[data-ncx-sub="${sub}"]').click(); return 1;`);
-        let ready = await until(`!!document.querySelector('[data-ncx-subpage="${sub}"]')`, 6000);
+        let ready = await until(`!!document.querySelector('[data-ncx-subpage="${sub}"]:not([data-ncx-loading])')`, 6000);
         if (kind) {
           await js(`document.querySelector('[data-ncx-jkind="${kind}"]').click(); return 1;`);
           ready = ready && await until(`document.querySelector('[data-ncx-jkind="${kind}"]').classList.contains('is-on') && document.querySelectorAll('[data-ncx-journal] tbody tr, [data-ncx-journal] .tbj-m').length > 0 && !!document.querySelector('[data-ncx-journal] [data-ncx-journal-events] [data-ncx-event]')`, 8000);

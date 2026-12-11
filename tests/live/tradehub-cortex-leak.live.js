@@ -37,7 +37,7 @@ const ROUNDS = Math.max(4, Number(process.env.ROUNDS) || 12);
     return { nodes: m.Nodes, listeners: m.JSEventListeners, docs: m.Documents, heap: Math.round((m.JSHeapUsedSize || 0) / 1024), gl };
   };
   const subs = () => js(`return [...document.querySelectorAll('[data-ncx-sub]')].map(function(x){ return x.dataset.ncxSub; });`);
-  const go = async (id) => { await js(`var b=document.querySelector('[data-ncx-sub="${id}"]'); b && b.click(); return 1;`); await until(`!!document.querySelector('[data-ncx-subpage="${id}"]')`, 5000); await sleep(250); };
+  const go = async (id) => { await js(`var b=document.querySelector('[data-ncx-sub="${id}"]'); b && b.click(); return 1;`); await until(`!!document.querySelector('[data-ncx-subpage="${id}"]:not([data-ncx-loading])')`, 5000); await sleep(250); };
   const round = async (ids) => {
     for (const id of ids) {
       await go(id);
