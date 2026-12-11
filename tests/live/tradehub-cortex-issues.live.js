@@ -47,6 +47,9 @@ const ok = (name, cond, extra) => {
       await js(`return ${pop}.querySelector('[data-ncx-issue="7"]').innerText;`));
     ok('...a resolved row says when and how', await js(`var t=${pop}.querySelector('[data-ncx-issue="5"]').innerText; return /Resolved/.test(t) && /ran fine again/.test(t) && /Critic/.test(t);`));
     ok('...each row is its own outlined card', await js(`return [...${pop}.querySelectorAll('[data-ncx-issue]')].every(function(r){ return getComputedStyle(r).borderTopStyle==='solid' && parseFloat(getComputedStyle(r).borderTopWidth) > 0; });`));
+    ok('self-healing: the open row says it is queued, next in line for ORCA', await js(`var x=${pop}.querySelector('[data-ncx-issue="7"] [data-ncx-heal="queued"]'); return !!x && x.getAttribute('data-ncx-heal-pos')==='1' && /Queued #1/.test(x.innerText) && /Next in line/.test(x.innerText) && getComputedStyle(x.querySelector('.nci-heal-p')).borderTopStyle==='solid';`),
+      await js(`var x=${pop}.querySelector('[data-ncx-issue="7"]'); return x ? x.innerText : 'none';`));
+    ok('...and the popup says how many are queued', await js(`var l=${pop}.querySelector('[data-ncx-heal-lead]'); return !!l && /Self-healing: 1 issue queued/.test(l.textContent);`));
     await shot('issues-pop-1600');
     ok('Escape closes it and leaves no backdrop', (await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`)) && await until(`!document.querySelector('[data-ncx-issues-pop]') && !document.querySelector('[data-ncx-scrim]')`, 3000));
 
