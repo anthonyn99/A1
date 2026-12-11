@@ -597,6 +597,10 @@ async def auto_login(host: str, *, force: bool = False, dry_run: bool = False) -
                 deadline = time.time() + SIGNIN_TIMEOUT_S
                 while time.time() < deadline:
                     if host in (page.url or "") and await _signed_in(page, host):
+                        # Close the loop on her phone: the number she entered
+                        # worked. Silent when nothing was typed (already in).
+                        if typed_pw or sent is not None:
+                            notify("D2L sign-in", "Signed in to D2L")
                         return {"ok": True, "signedIn": True}
                     if typed_pw and await _first(page, S.get("password_error")):
                         _mark(host, bad=True)

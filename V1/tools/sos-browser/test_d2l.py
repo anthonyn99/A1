@@ -218,9 +218,15 @@ try:
     out = run_login(page, force=True)
     t("signs in: email, password, number, stay signed in", out.get("ok") and page.state == "done", out)
     t("the password is typed exactly once", page.typed == ["s3cret-pw"], page.typed)
-    t("the number goes to the phone, once", SENT == [("D2L sign-in", "Enter 42 in Microsoft Authenticator")], SENT)
+    t("the number goes to the phone, once, then a sign-in confirmation",
+      SENT == [("D2L sign-in", "Enter 42 in Microsoft Authenticator"), ("D2L sign-in", "Signed in to D2L")], SENT)
     t("no push carries the password", all("s3cret" not in a + b for a, b in SENT))
     t("'don't ask again' is ticked", page.checked)
+    page = Page()
+    page.state, page.url = "done", f"https://{HOST}/d2l/home"
+    SENT.clear()
+    out = run_login(page, force=True)
+    t("already signed in: no push at all", out.get("ok") and SENT == [], SENT)
 
     SENT.clear()
     out = run_login(Page())
