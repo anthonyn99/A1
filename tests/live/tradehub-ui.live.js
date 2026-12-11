@@ -145,7 +145,7 @@ const worker = {
   await btn('#tradeboard-root .ana-prompts .ana-card-head', 'NEW'); await sleep(300);
   await js(`var i=document.querySelector('#tradeboard-root .ana-prompts .ctl-add input'); var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'Earnings Recap'); i.dispatchEvent(new Event('input',{bubbles:true})); 1`);
   await btn('#tradeboard-root .ana-prompts .ctl-add', 'CREATE');
-  ok('a new prompt opens straight into an empty editor', await editorOpen() && await js(`return document.getElementById('prm-page-editor').innerText.trim()==='' && document.querySelector('#tradeboard-root .ana-pchip.lit').innerText.indexOf('Earnings Recap')>=0;`));
+  ok('a new prompt opens straight into an empty editor', await editorOpen() && await js(`return document.getElementById('prm-page-editor').innerText.trim()==='' && (document.getElementById('prm-entry-title-input')||{}).value==='Earnings Recap';`));
   await typeEnd('Focus on guidance.');
   await js(`var t=document.getElementById('prm-entry-title-input'); t.value='Earnings Debrief'; t.dispatchEvent(new Event('input',{bubbles:true})); 1`);
   await sleep(3500);
