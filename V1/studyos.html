@@ -10,7 +10,10 @@
 <!-- Installable as a home-screen app on iOS/Android. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- Opaque, not black-translucent: iOS 26 home-screen apps put the page under
+     a translucent status bar but size it as if they had not, so the topbar sat
+     under the clock and a status-bar-high strip opened under the bottom nav. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="StudyOS">
 <!-- The mortarboard mark (Tony's pick, 2026-10-29). The SVG is the crisp tab
      icon; the PNGs are the home-screen icons and the fallback. -->

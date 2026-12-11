@@ -1079,7 +1079,9 @@ body[data-sos-gate="locked"]  #study-root { visibility: hidden; }
   #study-root .app { flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
   #study-root .main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 
-  /* Topbar compact */
+  /* Topbar compact. The inset pad keeps it below the clock wherever the page
+     still runs under the status bar (Safari with viewport-fit=cover). */
+  #study-root .main { padding-top: env(safe-area-inset-top, 0px); }
   #study-root .topbar { height: 48px; min-height: 48px; padding: 0 12px; gap: 8px; }
   #study-root .topbar-title { font-size: 15px; }
   #study-root .btn { padding: 5px 10px; font-size: 11px; gap: 4px; }
