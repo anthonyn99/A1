@@ -1,6 +1,6 @@
 // COPY of A1-Priv TradeHub/core/drift.js, made by A1-Priv tools/sync-core.mjs. Edit the original, then run it again.
-// A paper run's book (docs/TradeHub/quant/phase-09c.md): its fills grouped into round
-// trips (bookOf, runFills; the paper runner tools/quant-paper.mjs reads them), and drift(),
+// A strategy's paper book (docs/TradeHub/quant/phase-09c.md): its fills grouped into round
+// trips (bookOf, runFills; quant-bot's copy in A1 workers3/quant-bot/core reads them), and drift(),
 // the same numbers on those trips and on a backtest over the same days. Pure.
 //
 //   drift(paper, backtest) → { paper, backtest, gap: { n, winRate, expectancyR, total }, slipR, matched, missed, extra, notes }

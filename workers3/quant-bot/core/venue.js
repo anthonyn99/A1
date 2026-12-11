@@ -21,7 +21,7 @@ export const ORDER_SESSIONS = ['night', 'all_day'];
 /** The order ticket's session pills per broker (shown on a limit day order). */
 export const SESSION_PILLS = { alpaca: [['core', 'Regular hours'], ['ext', 'Extended + overnight']],
   webull: [['core', 'Regular'], ['ext', 'Extended'], ['night', 'Overnight'], ['all_day', '24 hours']] };
-export const VENUE_METHODS = ['account', 'positions', 'orders', 'place', 'cancel', 'replace', 'close', 'activity', 'kill', 'runs', 'startRun', 'changeRun'];
+export const VENUE_METHODS = ['account', 'positions', 'orders', 'place', 'cancel', 'replace', 'close', 'activity', 'kill'];
 export const TYPE_TEXT = { market: 'market', limit: 'limit', stop: 'stop', stop_limit: 'stop-limit', trailing_stop: 'trailing stop' };
 const SYM_RE = /^[A-Z][A-Z0-9.]{0,9}$/, ID_RE = /^[\w-]{1,64}$/;
 const num = (x) => (x == null || x === '' ? null : Number(x));
@@ -122,13 +122,13 @@ export const MODES = ['paper', 'live'];
 export const LIVE_BUILT = false;
 export const CAPABILITIES = {
   alpaca: { label: 'Alpaca', types: TYPES, tifs: TIFS, classes: CLASSES, fractional: true, notional: true, trailingTifs: ['day', 'gtc'],
-    extended: 'limit day orders', sessions: ['core', 'extended'], clientIdMax: 64, defaultCapital: 100000, runs: true,
+    extended: 'limit day orders', sessions: ['core', 'extended'], clientIdMax: 64, defaultCapital: 100000,
     note: 'Alpaca paper: fills against live quotes; brackets, OCO, OTO; trailing stops on single orders.' },
   webull: { label: 'Webull', types: TYPES, tifs: TIFS, classes: CLASSES, fractional: false, notional: false, trailingTifs: ['day'],
-    extended: 'limit orders', sessions: ['core', 'all', 'night', 'all_day'], clientIdMax: 32, defaultCapital: 1000000, runs: false,
+    extended: 'limit orders', sessions: ['core', 'all', 'night', 'all_day'], clientIdMax: 32, defaultCapital: 1000000,
     note: 'Webull paper (sandbox): day orders and brackets go in only during market hours; a GTC order can be placed, changed and cancelled any time; trailing stops are day orders.' },
   cortex: { label: 'Neo Cortex', readOnly: true, types: [], tifs: [], classes: [], fractional: false, notional: false, trailingTifs: [],
-    extended: false, sessions: [], clientIdMax: 0, runs: false },
+    extended: false, sessions: [], clientIdMax: 0 },
 };
 /** The brokers the Trading tab offers: real accounts only. Neo Cortex is read here (its own tab shows it), never picked as a broker. */
 export const TRADE_BROKERS = BROKERS.filter((b) => !CAPABILITIES[b].readOnly);
