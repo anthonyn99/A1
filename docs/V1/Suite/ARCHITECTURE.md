@@ -506,6 +506,47 @@ map.verify (synced) --withVerify()--> every reconcile, on every device
 - Tests: `py -3.11 V1/tools/sos-browser/test_d2l.py`, plus the client cases in
   `test-d2l-client.mjs`.
 
+### Automatic sign-in (2026-12-10)
+
+When the check finds D2L signed out, the helper signs back in by itself with a
+saved login. KSU signs in through Microsoft Entra with **Authenticator number
+match**, so the helper reads the number off the page and pushes it to Veda's
+phone; she types it into Authenticator. MFA stays hers: nothing is bypassed.
+
+```
+verify -> signin_needed -> saved login, good, not tried in 6 h?
+  -> d2l.auto_login: profiles/d2l off-screen (not headless)
+     email -> Next -> password (typed ONCE) -> number "42"
+     -> POST studyos-api /notify (X-Reels-Key) -> FCM -> phone
+     -> she enters 42 -> "Stay signed in?" ticked + Yes -> D2L
+  -> verify again
+```
+
+- **Saved login:** Windows Credential Manager through Python `keyring`,
+  service `studyos-d2l`, one entry per host: `{email, password, bad, lastTry}`.
+  Never on disk, in the repo, in Firestore, in a log or in a reply
+  (`login_status` returns a masked email). Saved from the panel (**Save
+  sign-in**, posted to the bridge's origin-gated `/api/d2l/credentials`; the
+  page keeps nothing) or `py -3.11 d2l.py save-login --host <h> --email <e>`.
+- **Safety, do not loosen:**
+  - The password is typed once per attempt.
+  - A "password incorrect" message marks the entry `bad`, pushes "save it
+    again" and stops. Nothing retries until it is saved again (no lockouts);
+    the panel's outline says the same.
+  - At most one automatic attempt per 6 h (`lastTry`), so the phone is never
+    spammed. **Sign in to D2L** forces one attempt; with no saved login, or a
+    bad one, it opens the manual window as before.
+  - A sign-in not finished in 4 minutes pushes "timed out"; the next daily
+    check tries again.
+- **Push:** studyos-api `POST /notify {title, body}` sends straight to every
+  device in `studyos_fcm_tokens`. Auth is the bridge's `REELS_KEY`; title ≤ 80,
+  body ≤ 200; at most 6 an hour (`TOKEN_CACHE` key `notify:<hour>`).
+- **Selectors:** `selectors.yaml` → `d2l_login`. Repair with
+  `py -3.11 d2l.py auto-login --host <h> --dry-run` (loads the page, reports
+  which selectors match, types nothing), never by retrying a real sign-in.
+- **Local only (rulebook 21):** the saved login stays on the PC. On a new PC,
+  use **Save sign-in** again (and `setx REELS_KEY` if the helper is new there).
+
 Both suites are pure node — `ics.js` and `classify.js` deliberately use no
 Workers APIs, and the client tests run `d2l-sync.js` in a `vm` sandbox with a
 fake DOM. The tenant-specific course-name format in `classify.js` is the part

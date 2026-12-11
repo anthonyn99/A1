@@ -23,10 +23,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
 import json
+import os
 import re
 import sys
 import time
+import urllib.request
 from types import SimpleNamespace
 
 from playwright.async_api import async_playwright
@@ -141,8 +144,8 @@ def normalize(raw: dict) -> list[dict]:
     return items
 
 
-async def _open(pw, host: str, *, visible: bool):
-    ctx = await launch(pw, SITE, headless=not visible, visible=visible)
+async def _open(pw, host: str, *, visible: bool, headless: bool | None = None):
+    ctx = await launch(pw, SITE, headless=(not visible) if headless is None else headless, visible=visible)
     page = ctx.pages[0] if ctx.pages else await ctx.new_page()
     await page.goto(f"https://{host}/d2l/home", wait_until="domcontentloaded", timeout=60000)
     return ctx, page
@@ -199,6 +202,216 @@ async def login(host: str) -> dict:
                 await close_quietly(ctx)
 
 
+# ── Saved sign-in + automatic sign-in ────────────────────────────────────────
+# Veda's D2L email and password live in Windows Credential Manager (keyring),
+# under service "studyos-d2l", one entry per host. Never on disk, in the repo,
+# in Firestore, in a log or in any reply. The sign-in types them into
+# Microsoft's page, reads the number-match code and pushes it to her phone
+# (studyos-api /notify); she types it into Authenticator. MFA stays hers.
+#
+# Safety: the password is typed ONCE per attempt; a rejected password marks the
+# entry bad and nothing retries until it is saved again (no lockouts); at most
+# one automatic attempt per AUTO_EVERY_S, so her phone is never spammed.
+KEYRING_SERVICE = "studyos-d2l"
+AUTO_EVERY_S = 6 * 3600
+SIGNIN_TIMEOUT_S = 240
+NOTIFY_URL = "https://studyos-api.vedapatel05.workers.dev/notify"
+
+
+def _keyring():
+    import keyring                     # Windows Credential Manager
+    return keyring
+
+
+def load_login(host: str) -> dict | None:
+    try:
+        raw = _keyring().get_password(KEYRING_SERVICE, host)
+        rec = json.loads(raw) if raw else None
+        return rec if isinstance(rec, dict) and rec.get("email") and rec.get("password") else None
+    except Exception:
+        return None
+
+
+def _store(host: str, rec: dict) -> None:
+    _keyring().set_password(KEYRING_SERVICE, host, json.dumps(rec))
+
+
+def save_login(host: str, email: str, password: str) -> dict:
+    host = check_host(host)
+    email = (email or "").strip()
+    if not email or "@" not in email or not password:
+        raise DriverError("bad_login", "An email and a password are both needed.")
+    _store(host, {"email": email, "password": password, "bad": False, "lastTry": 0})
+    return login_status(host)
+
+
+def forget_login(host: str) -> dict:
+    host = check_host(host)
+    try:
+        _keyring().delete_password(KEYRING_SERVICE, host)
+    except Exception:
+        pass
+    return login_status(host)
+
+
+def login_status(host: str) -> dict:
+    """What the panel may know: never the password."""
+    rec = load_login(check_host(host))
+    if not rec:
+        return {"ok": True, "saved": False}
+    user, _, dom = rec["email"].partition("@")
+    return {"ok": True, "saved": True, "email": (user[:2] + "…@" + dom) if dom else "…",
+            "bad": bool(rec.get("bad")), "lastTry": int(rec.get("lastTry") or 0)}
+
+
+def _mark(host: str, **kw) -> None:
+    rec = load_login(host)
+    if rec:
+        rec.update(kw)
+        _store(host, rec)
+
+
+def _reels_key() -> str:
+    """The key the bridge shares with studyos-api (set once with setx)."""
+    k = os.environ.get("REELS_KEY", "").strip()
+    if k or os.name != "nt":
+        return k
+    try:                               # set after this process started
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as h:
+            return str(winreg.QueryValueEx(h, "REELS_KEY")[0]).strip()
+    except OSError:
+        return ""
+
+
+def notify(title: str, body: str) -> bool:
+    """Push to every StudyOS device. False on any failure; never raises."""
+    key = _reels_key()
+    if not key:
+        print("[d2l] notify skipped: REELS_KEY not set", file=sys.stderr, flush=True)
+        return False
+    req = urllib.request.Request(NOTIFY_URL, method="POST",
+                                 data=json.dumps({"title": title, "body": body}).encode("utf-8"),
+                                 headers={"Content-Type": "application/json", "X-Reels-Key": key})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status == 200
+    except Exception as e:             # noqa: BLE001
+        print(f"[d2l] notify failed: {str(e)[:120]}", file=sys.stderr, flush=True)
+        return False
+
+
+def _selectors() -> dict:
+    import yaml
+    with open(driver.CONFIG, encoding="utf-8") as fh:
+        return (yaml.safe_load(fh) or {}).get("d2l_login") or {}
+
+
+async def _first(page, cands):
+    hit = await driver.resolve(page, cands, 0)
+    return hit["locator"].first if hit else None
+
+
+async def _click(page, cands) -> bool:
+    el = await _first(page, cands)
+    if not el:
+        return False
+    try:
+        await el.click(timeout=5000)
+        return True
+    except Exception:
+        return False
+
+
+async def auto_login(host: str, *, force: bool = False, dry_run: bool = False) -> dict:
+    """Sign in to D2L with the saved login. The number-match code goes to
+    Veda's phone; the sign-in finishes when she enters it in Authenticator."""
+    host = check_host(host)
+    rec = load_login(host) or ({} if dry_run else None)
+    if rec is None:
+        return {"ok": False, "kind": "no_login", "error": "No D2L sign-in is saved."}
+    if rec.get("bad") and not dry_run:
+        return {"ok": False, "kind": "login_bad",
+                "error": "The saved D2L password was rejected. Save it again."}
+    if not (force or dry_run) and time.time() - float(rec.get("lastTry") or 0) < AUTO_EVERY_S:
+        return {"ok": False, "kind": "recent", "error": "Tried within the last 6 hours."}
+    S = _selectors()
+    if not dry_run:
+        _mark(host, lastTry=time.time())
+
+    with driver._RunLock(LOCK):
+        async with async_playwright() as pw:
+            # Off-screen but not headless: Microsoft challenges headless more.
+            ctx, page = await _open(pw, host, visible=False, headless=False)
+            try:
+                if dry_run:
+                    await page.wait_for_timeout(4000)
+                    found = {k: (await driver.resolve(page, v, 0)) is not None for k, v in S.items()}
+                    return {"ok": True, "dryRun": True, "host": re.sub(r"^https?://([^/]+).*", r"\1", page.url),
+                            "matches": found}
+                typed_pw = False
+                sent = None
+                deadline = time.time() + SIGNIN_TIMEOUT_S
+                while time.time() < deadline:
+                    if host in (page.url or "") and await _signed_in(page, host):
+                        return {"ok": True, "signedIn": True}
+                    if (typed_pw and await _first(page, S.get("password_error"))) or \
+                            await _first(page, S.get("username_error")):
+                        _mark(host, bad=True)
+                        notify("D2L sign-in failed",
+                               "Your saved D2L password was rejected. Save it again in StudyOS > Brightspace.")
+                        return {"ok": False, "kind": "login_bad", "error": "The saved D2L password was rejected."}
+                    if await _first(page, S.get("kmsi_marker")):
+                        box = await _first(page, S.get("kmsi_dont_ask"))
+                        if box:
+                            try:
+                                await box.check(timeout=3000)
+                            except Exception:
+                                pass
+                        await _click(page, S.get("kmsi_yes"))
+                        await page.wait_for_timeout(2500)
+                        continue
+                    num = await _first(page, S.get("number"))
+                    if num:
+                        n = re.sub(r"\D", "", (await num.inner_text()) or "")
+                        if n and n != sent:
+                            sent = n
+                            notify("D2L sign-in", f"Enter {n} in Microsoft Authenticator")
+                        await page.wait_for_timeout(1500)
+                        continue
+                    if sent is None and await _first(page, S.get("approve_wait")):
+                        sent = ""
+                        notify("D2L sign-in", "Approve the sign-in in Microsoft Authenticator")
+                        await page.wait_for_timeout(1500)
+                        continue
+                    pwd = await _first(page, S.get("password"))
+                    if pwd and not typed_pw:
+                        await pwd.fill(rec["password"])
+                        typed_pw = True        # once per attempt, never again
+                        await _click(page, S.get("submit"))
+                        await page.wait_for_timeout(2500)
+                        continue
+                    em = await _first(page, S.get("email"))
+                    if em and not typed_pw and not (await em.input_value()):
+                        await em.fill(rec["email"])
+                        await _click(page, S.get("submit"))
+                        await page.wait_for_timeout(2500)
+                        continue
+                    tile = page.locator("div[role='listitem'], div[role='button']").filter(has_text=rec["email"])
+                    if await tile.count():
+                        try:
+                            await tile.first.click(timeout=5000)
+                        except Exception:
+                            pass
+                        await page.wait_for_timeout(2500)
+                        continue
+                    await page.wait_for_timeout(1000)
+                notify("D2L sign-in timed out", "Open StudyOS > Brightspace and choose Sign in to D2L to try again.")
+                return {"ok": False, "kind": "signin_timeout", "error": "Sign-in did not finish in time."}
+            finally:
+                await close_quietly(ctx)
+
+
 def main():
     ap = argparse.ArgumentParser(description="StudyOS: read Brightspace deadlines")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -208,9 +421,27 @@ def main():
     vf.add_argument("--host", required=True)
     vf.add_argument("--ou", action="append", required=True, help="a D2L course id; repeat")
     vf.add_argument("--headful", action="store_true")
+    sv = sub.add_parser("save-login", help="save your D2L email + password in Windows Credential Manager")
+    sv.add_argument("--host", required=True)
+    sv.add_argument("--email", required=True)
+    fg = sub.add_parser("forget-login", help="remove the saved D2L sign-in")
+    fg.add_argument("--host", required=True)
+    al = sub.add_parser("auto-login", help="sign in with the saved login; the code goes to your phone")
+    al.add_argument("--host", required=True)
+    al.add_argument("--dry-run", action="store_true",
+                    help="load the sign-in page and report which selectors match; types nothing")
     a = ap.parse_args()
     try:
-        out = asyncio.run(login(a.host) if a.cmd == "login" else verify(a.host, a.ou, headful=a.headful))
+        if a.cmd == "save-login":
+            out = save_login(a.host, a.email, getpass.getpass("D2L password (not shown): "))
+        elif a.cmd == "forget-login":
+            out = forget_login(a.host)
+        elif a.cmd == "auto-login":
+            out = asyncio.run(auto_login(a.host, force=True, dry_run=a.dry_run))
+        elif a.cmd == "login":
+            out = asyncio.run(login(a.host))
+        else:
+            out = asyncio.run(verify(a.host, a.ou, headful=a.headful))
     except DriverError as e:
         out = {"ok": False, "kind": e.kind, "error": e.message}
     print(json.dumps(out, ensure_ascii=False, indent=1), flush=True)

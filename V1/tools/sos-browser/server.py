@@ -876,9 +876,23 @@ def d2l_origin_allowed(origin: str | None) -> bool:
 def _d2l_run(action: str, body: dict) -> dict:
     import d2l                       # playwright import stays off the startup path
     try:
+        if action == "credentials":
+            # The saved D2L sign-in (Windows Credential Manager). Replies never
+            # carry the password; see d2l.login_status.
+            op = body.get("op")
+            host = body.get("host", "")
+            if op == "save":
+                return d2l.save_login(host, body.get("email", ""), body.get("password", ""))
+            if op == "forget":
+                return d2l.forget_login(host)
+            return d2l.login_status(host)
         if action == "login":
             with _d2l_lock:
                 _d2l_cache.clear()
+                st = d2l.login_status(body.get("host", ""))
+                if st.get("saved") and not st.get("bad"):
+                    # Saved login: the number-match code goes to her phone.
+                    return asyncio.run(d2l.auto_login(body.get("host", ""), force=True))
                 return asyncio.run(d2l.login(body.get("host", "")))
         host = d2l.check_host(body.get("host", ""))
         ous = d2l.check_ous(body.get("ous"))
@@ -888,6 +902,18 @@ def _d2l_run(action: str, body: dict) -> dict:
             if hit and not body.get("force") and time.time() - hit[0] < D2L_CACHE_S:
                 return {**hit[1], "cached": True}
             out = asyncio.run(d2l.verify(host, ous))
+            if not out.get("ok") and out.get("kind") == "signin_needed":
+                # Signed out: sign in with the saved login (at most once per
+                # 6 h, see d2l.auto_login), then check once more.
+                st = d2l.login_status(host)
+                if st.get("bad"):
+                    out = {**out, "kind": "login_bad"}
+                elif st.get("saved"):
+                    al = asyncio.run(d2l.auto_login(host))
+                    out = asyncio.run(d2l.verify(host, ous)) if al.get("ok") else \
+                        {**out, "autoLogin": al.get("kind")}
+                    if al.get("kind") == "login_bad":
+                        out = {**out, "kind": "login_bad"}
             if out.get("ok"):
                 _d2l_cache.clear()           # one entry: the cache never grows
                 _d2l_cache[key] = (time.time(), out)
@@ -1029,7 +1055,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/ai/jobs":
             return self._create(body)
 
-        if p in ("/api/d2l/verify", "/api/d2l/login"):
+        if p in ("/api/d2l/verify", "/api/d2l/login", "/api/d2l/credentials"):
             # Reads the student's course deadlines, so only StudyOS may ask.
             if not d2l_origin_allowed(self.headers.get("Origin")):
                 return self._send({"ok": False, "error": "origin not allowed"}, 403)

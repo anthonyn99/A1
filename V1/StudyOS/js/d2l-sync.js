@@ -342,7 +342,7 @@
         stats.matched++;
         var it = items[n];
         var diff = Math.abs(Date.parse(r.due) - feedMs(it));
-        if (diff > 60000 && (v.at || 0) > feedAt) {
+        if (diff > 120000 && (v.at || 0) > feedAt) {   // pages say 03:59:59, the feed 03:59:00
           items[n] = Object.assign({}, it, { date: when.date, time: when.time, dtRaw: when.dtRaw,
                                              isUtc: true, allDay: false, verified: 'fixed' });
           stats.fixed++;
@@ -840,7 +840,10 @@
       : 'Course pages not checked yet.';
     var btns = bridgeOn()
       ? '<div class="d2l-seg" style="margin-top:8px"><button data-verify>Check course pages</button>' +
-        '<button data-signin>Sign in to D2L</button></div>'
+        '<button data-signin>Sign in to D2L</button></div>' +
+        '<div class="d2l-meta" data-autologin style="margin:10px 0 0">Automatic sign-in: checking…</div>' +
+        '<div class="d2l-seg" style="margin-top:6px"><button data-savelogin>Save sign-in</button>' +
+        '<button data-forgetlogin>Forget</button></div>'
       : '<div class="d2l-note">Checked on the PC that runs the StudyOS helper.</div>';
     return '<div class="d2l-row"><div class="d2l-meta" style="margin:0">' + esc(line) + '</div>' + btns + '</div>';
   }
@@ -859,11 +862,16 @@
   }
 
   async function signIn(map, host, wasSignedOut) {
+    var st = await bridgeCall('/api/d2l/credentials', { op: 'status', host: host }, 15000);
+    var auto = st && st.saved && !st.bad;
     shell('Sign in to D2L',
       (wasSignedOut ? '<div class="d2l-warn">Brightspace is signed out in the StudyOS helper.</div>' : '') +
-      '<p class="d2l-p">A Brightspace window opened on this PC. Sign in there, Duo included. ' +
-      'It closes by itself when you are in (up to 5 minutes).</p>', '');
-    var r = await bridgeCall('/api/d2l/login', { host: host }, 330000);
+      (auto
+        ? '<p class="d2l-p">Signing in with your saved sign-in. Check your phone: a StudyOS notification ' +
+          'brings the number to enter in Microsoft Authenticator (within a minute).</p>'
+        : '<p class="d2l-p">A Brightspace window opened on this PC. Sign in there, Microsoft Authenticator included. ' +
+          'It closes by itself when you are in (up to 5 minutes).</p>'), '');
+    var r = await bridgeCall('/api/d2l/login', { host: host }, 360000);
     if (!r || !r.ok) {
       shell('Sign in to D2L', '<div class="d2l-err">' + esc((r && r.error) || 'The sign-in window could not open.') + '</div>',
         '<button class="d2l-btn" data-cancel>Close</button>');
@@ -872,6 +880,55 @@
     }
     setAttention('');
     checkPages(map, host);
+  }
+
+  /* The saved sign-in lives in Windows Credential Manager on the PC (the
+     StudyOS helper, d2l.py). This page only sends it there once and is told
+     back a masked email; the password is never kept in the browser. */
+  async function paintAutoLogin(m, host) {
+    var el = m.querySelector('[data-autologin]');
+    if (!el) return;
+    var st = await bridgeCall('/api/d2l/credentials', { op: 'status', host: host }, 15000);
+    if (!el.isConnected) return;
+    el.textContent = !st || st.ok === false ? 'Automatic sign-in: the StudyOS helper is not answering.'
+      : !st.saved ? 'Automatic sign-in: off. Save your sign-in and the helper signs in by itself, sending the Authenticator number to your phone.'
+      : st.bad ? 'Automatic sign-in: your saved password was rejected. Save it again.'
+      : 'Automatic sign-in: on (' + st.email + ').';
+  }
+
+  function saveLoginForm(host) {
+    var m = shell('Save sign-in',
+      '<p class="d2l-p">Your KSU email and password go only to the StudyOS helper on this PC, which keeps ' +
+      'them in Windows Credential Manager. When D2L signs out, it signs back in and sends the ' +
+      'Microsoft Authenticator number to your phone.</p>' +
+      '<input class="d2l-in" id="d2l-em" type="email" autocomplete="off" spellcheck="false" placeholder="KSU email" style="margin-bottom:10px">' +
+      '<input class="d2l-in" id="d2l-pw" type="password" autocomplete="off" placeholder="Password">',
+      '<button class="d2l-btn" data-cancel>Cancel</button><button class="d2l-btn pri" data-save>Save</button>');
+    m.querySelector('[data-cancel]').onclick = function () { open(); };
+    var sv = m.querySelector('[data-save]');
+    sv.onclick = async function () {
+      var em = m.querySelector('#d2l-em'), pw = m.querySelector('#d2l-pw');
+      if (!em.value.trim() || !pw.value) return;
+      sv.disabled = true;
+      var r = await bridgeCall('/api/d2l/credentials', { op: 'save', host: host, email: em.value.trim(), password: pw.value }, 15000);
+      pw.value = '';
+      if (!r || r.ok === false) {
+        sv.disabled = false;
+        await window.uiAlert((r && r.error) || 'The StudyOS helper did not answer.', { title: 'Not saved' });
+        return;
+      }
+      setAttention('');
+      open();
+    };
+    setTimeout(function () { var i = m.querySelector('#d2l-em'); if (i) i.focus(); }, 30);
+  }
+
+  async function forgetLogin(host) {
+    var ok = await window.uiConfirm('Remove your saved D2L sign-in from this PC? The helper will stop signing in by itself.',
+      { title: 'Forget sign-in', okLabel: 'Forget', danger: true });
+    if (!ok) return;
+    await bridgeCall('/api/d2l/credentials', { op: 'forget', host: host }, 15000);
+    open();
   }
 
   /* Entry point */
@@ -955,6 +1012,11 @@
     if (vc) vc.onclick = function () { checkPages(map, host); };
     var vs = m.querySelector('[data-signin]');
     if (vs) vs.onclick = function () { signIn(map, host); };
+    var sl = m.querySelector('[data-savelogin]');
+    if (sl) sl.onclick = function () { saveLoginForm(host); };
+    var fl = m.querySelector('[data-forgetlogin]');
+    if (fl) fl.onclick = function () { forgetLogin(host); };
+    paintAutoLogin(m, host);
     m.querySelector('[data-remap]').onclick = async function () {
       var p = await api('/sync', { force: false });
       if (p && p.ok) openMapping({ courses: p.courses });
@@ -1011,6 +1073,7 @@
      the last check, kept in the synced map, still applies. */
   var BRIDGE = String(((CFG.ai || {}).baseUrl) || '').replace(/\/+$/, '');
   var VERIFY_EVERY = 24 * 60 * 60 * 1000;
+  var LOGIN_BAD_MSG = 'Your saved D2L password was rejected. Open Brightspace and choose Save sign-in.';
   var SIGNIN_MSG = 'Brightspace is signed out in StudyOS\'s helper on this PC. ' +
     'Open Brightspace and choose Sign in to D2L.';
 
@@ -1047,7 +1110,7 @@
     if (!force && Date.now() - ((map.verify && map.verify.checkedAt) || 0) < VERIFY_EVERY) return '';
     var ous = mappedOus(map);
     if (!ous.length) return '';
-    var r = await bridgeCall('/api/d2l/verify', { host: host, ous: ous, force: !!force }, 180000);
+    var r = await bridgeCall('/api/d2l/verify', { host: host, ous: ous, force: !!force }, 420000);
     if (r && r.ok) {
       map.verify = {
         at: r.at, checkedAt: Date.now(), ous: ous, errors: r.errors || {},
@@ -1057,7 +1120,7 @@
       };
       return 'updated';
     }
-    return r && r.kind === 'signin_needed' ? 'signin' : '';
+    return r && r.kind === 'login_bad' ? 'login_bad' : r && r.kind === 'signin_needed' ? 'signin' : '';
   }
 
   async function autoSync(opts) {
@@ -1113,6 +1176,7 @@
         setAttention('');
       }
       if (vNote === 'signin') setAttention(SIGNIN_MSG);
+      if (vNote === 'login_bad') setAttention(LOGIN_BAD_MSG);
       if (fresh.length) {
         setAttention('New course in Brightspace: ' + fresh.map(function (c) { return c.label; }).join(', ') +
           '. Open it to choose its class.');
@@ -1136,7 +1200,7 @@
   window._d2lInternals = { reconcile: reconcile, guard: guard, learnDone: learnDone,
                            learnNewKeysOnly: learnNewKeysOnly, doneFor: doneFor,
                            localizeTime: localizeTime, defaultMap: defaultMap,
-                           upgradeMap: upgradeMap, autoSync: autoSync, withVerify: withVerify,
+                           upgradeMap: upgradeMap, autoSync: autoSync, withVerify: withVerify, refreshVerify: refreshVerify,
                            getAttention: getAttention, pendingClasses: pendingClasses,
                            guessClassId: guessClassId, doneMap: _d2lDone };
 

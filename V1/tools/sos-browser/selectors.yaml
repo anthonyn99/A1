@@ -572,3 +572,24 @@ reels:
     # reels, so 900s leaves generous room for a much larger collection while
     # still guaranteeing the run ends and releases its lock.
     harvest_timeout_s: 900
+
+# ── D2L automatic sign-in (d2l.py auto_login) ───────────────────────────────
+# KSU's Brightspace signs in through Microsoft Entra (login.microsoftonline.com),
+# checked 2026-12-10. Candidates are tried in order; repair a miss with
+#   py -3.11 d2l.py auto-login --host <host> --dry-run
+# which loads the page and reports matches without typing anything.
+d2l_login:
+  account_tile: ['div[role="listitem"][data-test-id]', '#tilesHolder div.table[role="button"]']
+  other_account: ['#otherTile', '#otherTileText']
+  email: ['input[name="loginfmt"]', '#i0116']
+  password: ['input[name="passwd"]', '#i0118']
+  submit: ['#idSIButton9', 'input[type="submit"]']
+  password_error: ['#passwordError', '#idA_PWD_ForgotPassword ~ .error', 'div[role="alert"]#passwordError']
+  username_error: ['#usernameError']
+  # Microsoft Authenticator number match: the number to type on the phone.
+  number: ['#idRichContext_DisplaySign', '.displaySign', '[data-testid="displaySign"]']
+  # Any "approve on your phone" screen without a number.
+  approve_wait: ['#idDiv_SAOTCAS_Title', '#idDiv_SAOTCAS_Description']
+  kmsi_dont_ask: ['#KmsiCheckboxField', 'input[name="DontShowAgain"]']
+  kmsi_yes: ['#idSIButton9']
+  kmsi_marker: ['#KmsiDescription', 'div.text-title:has-text("Stay signed in")']

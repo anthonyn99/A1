@@ -257,5 +257,26 @@ r=await I.autoSync();
 chk('then the throttle holds again',r.skipped==='recent');
 sb.localStorage.removeItem('sos_d2l_token');
 
+// 18. Auto sign-in: the check runs through the PC helper, which may sign in by
+// itself; a rejected saved password must surface as its own state.
+{
+  const posts=[]; let reply={ok:false,kind:'signin_needed'};
+  const b={...sb,STUDYOS_CONFIG:{cloudflare:{d2l:{enabled:true,baseUrl:'https://x.workers.dev'},ai:{baseUrl:'http://127.0.0.1:8781'}}},
+    fetch:async(u,o)=>{ if(/\/health$/.test(u)) return {ok:true,json:async()=>({ok:true})};
+      posts.push({u,body:JSON.parse(o.body)}); return {ok:true,json:async()=>reply}; }};
+  b.window=b; vm.createContext(b); vm.runInContext(src,b);
+  const J=b._d2lInternals;
+  const mv=J.defaultMap(); mv.courses.ou5={classId:'c1',label:'X',enabled:true};
+  let v=await J.refreshVerify(mv,'d2l.example.edu',true);
+  chk('helper signed out and no saved login: "signin"',v==='signin',v);
+  chk('the check posts host and course ids only',posts[0].u.endsWith('/api/d2l/verify')&&JSON.stringify(posts[0].body.ous)==='["5"]'&&!('password' in posts[0].body));
+  reply={ok:false,kind:'login_bad'};
+  v=await J.refreshVerify(mv,'d2l.example.edu',true);
+  chk('a rejected saved password is its own state',v==='login_bad',v);
+  reply={ok:true,at:1,items:[{ou:5,tool:'quiz',id:'qi1',title:'Q',due:'2026-12-12T04:59:00Z'}],autoLogin:'ok'};
+  v=await J.refreshVerify(mv,'d2l.example.edu',true);
+  chk('after an automatic sign-in the check lands',v==='updated'&&mv.verify.items.length===1,v);
+}
+
 console.log('\n'+pass+' passed, '+fail+' failed');
 process.exit(fail?1:0);

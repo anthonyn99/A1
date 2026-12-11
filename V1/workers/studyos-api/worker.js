@@ -97,6 +97,8 @@ export default {
 
     if (path === '/reels') return handleReels(request, env, origin);
 
+    if (path === '/notify') return handleNotify(request, env, origin);
+
     // Read-only. The widget's OWN Firebase SDK writes dashboards/veda_reels_cfg
     // directly (it's already authenticated, so there is no need to round-trip
     // through this Worker for that write) — this route exists purely so the
@@ -425,6 +427,56 @@ async function runReminders(env) {
     } catch (e) { console.warn('[reminders] delete failed:', e.message); }
     if (delivered) console.log(`[reminders] sent "${title}" (${id})`);
   }
+}
+
+/* POST /notify {title, body} — an immediate push to every StudyOS device.
+ *
+ * For the StudyOS helper on Veda's PC (tools/sos-browser), which has no
+ * Firebase credential by design: it sends the D2L sign-in number here so she
+ * can type it into Microsoft Authenticator. AUTH is X-Reels-Key, the secret
+ * that helper already shares with this worker (see /reels-cfg). Capped at
+ * NOTIFY_PER_HOUR by one KV counter, so a looping caller cannot flood her
+ * phone or this account's quota. */
+const NOTIFY_PER_HOUR = 6;
+
+async function handleNotify(request, env, origin) {
+  if (request.method !== 'POST') return json({ ok: false, error: 'POST only' }, origin, env, 405);
+  const key = env.REELS_KEY;
+  if (!key || request.headers.get('X-Reels-Key') !== key) {
+    return json({ ok: false, error: 'unauthorized' }, origin, env, 401);
+  }
+  let b = {};
+  try { b = await request.json(); } catch { return json({ ok: false, error: 'bad json' }, origin, env, 400); }
+  const title = String(b.title || '').trim().slice(0, 80);
+  const body = String(b.body || '').trim().slice(0, 200);
+  if (!title) return json({ ok: false, error: 'title required' }, origin, env, 400);
+  if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_CLIENT_EMAIL || !env.FIREBASE_PRIVATE_KEY) {
+    return json({ ok: false, error: 'push not configured' }, origin, env, 503);
+  }
+
+  if (env.TOKEN_CACHE) {
+    const slot = 'notify:' + Math.floor(Date.now() / 3600000);
+    const n = parseInt((await env.TOKEN_CACHE.get(slot)) || '0', 10);
+    if (n >= NOTIFY_PER_HOUR) return json({ ok: false, error: 'hourly limit reached' }, origin, env, 429);
+    await env.TOKEN_CACHE.put(slot, String(n + 1), { expirationTtl: 7200 });
+  }
+
+  let accessToken;
+  try { accessToken = await getGoogleAccessToken(env); }
+  catch (e) { return json({ ok: false, error: 'auth failed' }, origin, env, 502); }
+  const projectId = env.FIREBASE_PROJECT_ID;
+  const baseUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
+  const TOKENS = env.TOKENS_COLLECTION || 'studyos_fcm_tokens';
+  const tRes = await fetch(`${baseUrl}/${TOKENS}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!tRes.ok) return json({ ok: false, error: 'token read ' + tRes.status }, origin, env, 502);
+  const tokens = ((await tRes.json()).documents || [])
+    .map(d => d.fields && d.fields.token && d.fields.token.stringValue).filter(Boolean);
+  if (!tokens.length) return json({ ok: false, error: 'no devices have StudyOS notifications on' }, origin, env, 404);
+
+  const id = 'notify-' + Date.now();
+  const sent = await Promise.all(tokens.map(t =>
+    sendFCM(projectId, t, title, body, id, accessToken).then(() => 1, () => 0)));
+  return json({ ok: true, devices: tokens.length, sent: sent.reduce((a, c) => a + c, 0) }, origin, env);
 }
 
 async function sendFCM(projectId, token, title, body, id, accessToken) {

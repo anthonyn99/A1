@@ -104,5 +104,153 @@ try:
 finally:
     d2l.verify = real_verify
 
+
+# ── auto_login(): saved sign-in, number pushed to the phone ────────────────
+# A fake Microsoft page (a small state machine) and a fake keyring; nothing
+# real is opened, stored or sent.
+HOST = "kennesaw.view.usg.edu"
+VAULT: dict = {}
+SENT: list = []
+
+
+class FakeKeyring:
+    def get_password(self, s, u): return VAULT.get((s, u))
+    def set_password(self, s, u, v): VAULT[(s, u)] = v
+    def delete_password(self, s, u): VAULT.pop((s, u), None)
+
+
+class Loc:
+    def __init__(self, page, name): self.page, self.name = page, name
+    @property
+    def first(self): return self
+    async def count(self): return 0
+    async def click(self, timeout=0): self.page.click(self.name)
+    async def check(self, timeout=0): self.page.checked = True
+    async def fill(self, v): self.page.fill(self.name, v)
+    async def inner_text(self): return " 42 "
+    async def input_value(self): return self.page.email
+
+
+class Page:
+    SHOWS = {"email": {"email", "submit"}, "password": {"password", "submit"},
+             "pw_error": {"password", "submit", "password_error"}, "number": {"number"},
+             "kmsi": {"kmsi_marker", "kmsi_dont_ask", "kmsi_yes"}, "done": set(), "stuck": set()}
+
+    def __init__(self, accept=True, number_waits=3):
+        self.state, self.url = "email", "https://login.microsoftonline.com/x"
+        self.accept, self.number_waits = accept, number_waits
+        self.email, self.typed, self.checked = "", [], False
+
+    def has(self, name): return name in self.SHOWS[self.state]
+    def fill(self, name, v):
+        if name == "email": self.email = v
+        else: self.typed.append(v)
+    def click(self, name):
+        if self.state == "email" and name == "submit": self.state = "password"
+        elif self.state == "password" and name == "submit":
+            self.state = "number" if self.accept else "pw_error"
+        elif self.state == "kmsi" and name == "kmsi_yes":
+            self.state, self.url = "done", f"https://{HOST}/d2l/home"
+    async def wait_for_timeout(self, ms):
+        if self.state == "number":
+            self.number_waits -= 1
+            if self.number_waits <= 0: self.state = "kmsi"
+    def locator(self, *_a, **_k): return self
+    def filter(self, **_k): return self
+    async def count(self): return 0
+
+
+class FakePW:
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): return False
+
+
+class NoLock:
+    def __init__(self, *_a): pass
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+
+async def fake_resolve(page, cands, _i):
+    return {"locator": Loc(page, cands)} if cands and page.has(cands) else None
+
+
+def run_login(page, **kw):
+    async def _open(pw, host, *, visible, headless=None): return object(), page
+    async def _closed(ctx): pass
+    async def _in(p, host): return p.state == "done"
+    saved = (d2l._keyring, d2l._selectors, d2l.notify, d2l._open, d2l.async_playwright,
+             d2l.close_quietly, d2l._signed_in, d2l.driver.resolve, d2l.driver._RunLock)
+    d2l._keyring = lambda: FakeKeyring()
+    d2l._selectors = lambda: {k: k for k in ("email", "password", "submit", "password_error", "username_error",
+                                              "number", "approve_wait", "kmsi_marker", "kmsi_dont_ask", "kmsi_yes")}
+    d2l.notify = lambda title, body: SENT.append((title, body)) or True
+    d2l._open, d2l.async_playwright, d2l.close_quietly, d2l._signed_in = _open, FakePW, _closed, _in
+    d2l.driver.resolve, d2l.driver._RunLock = fake_resolve, NoLock
+    try:
+        return asyncio.run(d2l.auto_login(HOST, **kw))
+    finally:
+        (d2l._keyring, d2l._selectors, d2l.notify, d2l._open, d2l.async_playwright,
+         d2l.close_quietly, d2l._signed_in, d2l.driver.resolve, d2l.driver._RunLock) = saved
+
+
+real_keyring = d2l._keyring
+d2l._keyring = lambda: FakeKeyring()
+try:
+    t("no saved login: nothing opens", run_login(Page()).get("kind") == "no_login")
+    st = d2l.save_login(HOST, "student@students.kennesaw.edu", "s3cret-pw")
+    t("save replies with a masked email, never the password",
+      st.get("saved") and "s3cret" not in str(st) and st.get("email", "").startswith("st…@"), st)
+    srv = server._d2l_run("credentials", {"op": "status", "host": HOST})
+    t("the credentials route never returns the password", "s3cret" not in str(srv) and srv.get("saved"), srv)
+
+    page = Page()
+    SENT.clear()
+    out = run_login(page, force=True)
+    t("signs in: email, password, number, stay signed in", out.get("ok") and page.state == "done", out)
+    t("the password is typed exactly once", page.typed == ["s3cret-pw"], page.typed)
+    t("the number goes to the phone, once", SENT == [("D2L sign-in", "Enter 42 in Microsoft Authenticator")], SENT)
+    t("no push carries the password", all("s3cret" not in a + b for a, b in SENT))
+    t("'don't ask again' is ticked", page.checked)
+
+    SENT.clear()
+    out = run_login(Page())
+    t("within 6 h of the last try, nothing opens", out.get("kind") == "recent" and not SENT, out)
+
+    page = Page(accept=False)
+    SENT.clear()
+    out = run_login(page, force=True)
+    t("a rejected password stops at once", out.get("kind") == "login_bad" and page.typed == ["s3cret-pw"], out)
+    t("and marks the saved login bad", d2l.login_status(HOST).get("bad") is True)
+    t("and tells the phone to save it again", len(SENT) == 1 and "rejected" in SENT[0][1], SENT)
+    SENT.clear()
+    out = run_login(Page(), force=True)
+    t("a bad login never retries, even forced", out.get("kind") == "login_bad" and not SENT, out)
+    login_calls = []
+    real_login = d2l.login
+    async def _manual(host): login_calls.append(host); return {"ok": True}
+    d2l.login = _manual
+    try:
+        server._d2l_run("login", {"host": HOST})
+    finally:
+        d2l.login = real_login
+    t("Sign in to D2L with a bad login opens the manual window", login_calls == [HOST])
+
+    d2l.save_login(HOST, "student@students.kennesaw.edu", "s3cret-pw")
+    page = Page()
+    page.state = "stuck"
+    real_to, d2l.SIGNIN_TIMEOUT_S = d2l.SIGNIN_TIMEOUT_S, 0.3
+    SENT.clear()
+    try:
+        out = run_login(page, force=True)
+    finally:
+        d2l.SIGNIN_TIMEOUT_S = real_to
+    t("a stuck page times out and says so", out.get("kind") == "signin_timeout" and len(SENT) == 1, out)
+
+    d2l.forget_login(HOST)
+    t("forget removes it", not d2l.login_status(HOST).get("saved") and not VAULT)
+finally:
+    d2l._keyring = real_keyring
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)
