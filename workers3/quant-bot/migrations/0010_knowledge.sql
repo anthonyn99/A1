@@ -1,5 +1,5 @@
--- Neo Cortex: what Tony's TradeHub Content taught (Tony 2026-12-03: "soon I will ask Claude to learn trading strategies
--- from my Content tab and apply them to Neo Cortex"). A lesson is words plus a testable hypothesis; the strategist reads
+-- Helios: what Tony's TradeHub Content taught (Tony 2026-12-03: "soon I will ask Claude to learn trading strategies
+-- from my Content tab and apply them to Helios"). A lesson is words plus a testable hypothesis; the strategist reads
 -- the active ones (context/knowledge.json) and names a lesson's id in a proposal's `sources`. content_studied records
 -- which videos were already studied, so the same reel is never learned twice. Additive.
 CREATE TABLE IF NOT EXISTS bot_knowledge (

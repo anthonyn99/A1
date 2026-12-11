@@ -10,7 +10,7 @@
 //   3. Reward to risk: from the close, the recent high (low) since the zone must be at least MIN_RR times the risk to a
 //      stop just past the zone ("we only want to take trades if the risk to reward is above 2.5 to one").
 // The words "impulsive" and "quiet" are the speaker's; their numbers (IMPULSE_ATR, QUIET_ATR) are ours. A rule-only
-// setup (core/strategy-rules.js RULE_SWING_SETUPS): Neo Cortex can test it; the Scanner does not show it. Pure, causal
+// setup (core/strategy-rules.js RULE_SWING_SETUPS): Helios can test it; the Scanner does not show it. Pure, causal
 // (bar i reads bars up to i only).
 import { atr } from './indicators.js';
 

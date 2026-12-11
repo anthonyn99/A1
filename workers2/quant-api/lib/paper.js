@@ -22,7 +22,7 @@
 // The account's daily record (dailyRecord, from this worker's own minute cron, 16:15 to 16:45 New York on trading
 // days): one equity row ('account') and the fills since the newest kept, two reads of Alpaca's trading API. It was the
 // evening paper runner's job (A1-Priv tools/quant-paper.mjs, a GitHub Actions job), retired 2026-12-11 with the paper
-// runs: Neo Cortex (A1 workers3/quant-bot) runs every strategy on paper now, on its own account.
+// runs: Helios (A1 workers3/quant-bot) runs every strategy on paper now, on its own account.
 import { fail, json } from './http.js';
 import { bodyOf } from './charts.js';
 import { applyBook, overBook, orderValue } from './books.js';

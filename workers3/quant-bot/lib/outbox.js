@@ -1,8 +1,8 @@
-// N8: Neo Cortex's alerts (A1-Priv docs/TradeHub/quant/n4-08.md). After each cron tick the outbox reads what is new
+// N8: Helios's alerts (A1-Priv docs/TradeHub/quant/n4-08.md). After each cron tick the outbox reads what is new
 // since its cursor (bot_outbox): journal moves (paper entries and exits, overnight ones apart), trailed stops, promotions,
 // strategies stopped, other strategy changes, guards and the kill switch, Tony's finished Desk ideas (D9b), ended
 // strategist runs, a ready brief and confirmed issues opened or resolved (Batch 11 E3, lib/issues.js), and hands them to quant-api in ONE request (POST /alerts/cortex, secret
-// CORTEX_SECRET on both workers). quant-api owns the switches (Control ▸ Alerts ▸ Neo Cortex), quiet hours, the bell and
+// CORTEX_SECRET on both workers). quant-api owns the switches (Control ▸ Alerts ▸ Helios), quiet hours, the bell and
 // the push to Tony's devices. Nothing new = reads only; the cursor moves only after quant-api answered.
 import { nyClock } from '../core/clock.js';
 import { issueItems, markSent } from './issues.js';
@@ -27,33 +27,33 @@ export function offHours(ms) {
 const PROMOTED = new Set(['paper', 'active']), STOPPED = new Set(['killed', 'retired']);
 
 /** A journal row → an alert item, or null when it is not one Tony hears about. Each item's type is one of the
- *  switches in Control ▸ Alerts ▸ Neo Cortex (quant-api lib/cortex-alerts.js TYPES). */
+ *  switches in Control ▸ Alerts ▸ Helios (quant-api lib/cortex-alerts.js TYPES). */
 export function eventItem(e) {
   if (e.kind === 'entry' || e.kind === 'exit') {
     const verb = e.kind === 'entry' ? (e.side === 'short' ? 'Short' : 'Buy') : (e.side === 'short' ? 'Cover' : 'Sell');
     const night = offHours(e.ts);   // D9b: trades outside regular hours have their own switch
     return { key: 'ev:' + e.id, type: night ? 'overnight' : 'trades', ts: e.ts, symbol: e.symbol || null,
-      title: clip(`Neo Cortex${night ? ' (outside hours)' : ''}: ${verb} ${e.qty ?? ''} ${e.symbol || ''}${e.price ? ' at ' + px(e.price) : ''}`.replace(/\s+/g, ' '), 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
+      title: clip(`Helios${night ? ' (outside hours)' : ''}: ${verb} ${e.qty ?? ''} ${e.symbol || ''}${e.price ? ' at ' + px(e.price) : ''}`.replace(/\s+/g, ' '), 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
   }
   if (e.kind === 'stop-move') {   // D9b: a trailed stop (orders.js trailIntent, key trail-…); a replaced missing stop is a guard
-    if (!String(e.event_key || '').startsWith('trail-')) return { key: 'ev:' + e.id, type: 'guards', ts: e.ts, symbol: e.symbol || null, title: clip(`Neo Cortex: ${e.symbol || ''} stop replaced`, 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
+    if (!String(e.event_key || '').startsWith('trail-')) return { key: 'ev:' + e.id, type: 'guards', ts: e.ts, symbol: e.symbol || null, title: clip(`Helios: ${e.symbol || ''} stop replaced`, 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
     return { key: 'ev:' + e.id, type: 'trail', ts: e.ts, symbol: e.symbol || null,
-      title: clip(`Neo Cortex: ${e.symbol || ''} stop ${e.side === 'short' ? 'lowered' : 'raised'}${e.price ? ' to ' + px(e.price) : ''}`, 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
+      title: clip(`Helios: ${e.symbol || ''} stop ${e.side === 'short' ? 'lowered' : 'raised'}${e.price ? ' to ' + px(e.price) : ''}`, 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
   }
   if (e.kind === 'stage' && String(e.event_key).startsWith('size-')) {
-    return { key: 'ev:' + e.id, type: 'changes', ts: e.ts, title: clip(`Neo Cortex: ${e.strategy || 'a strategy'} ${/^Size back up/.test(e.why || '') ? 'size back up' : 'trading smaller'}`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
+    return { key: 'ev:' + e.id, type: 'changes', ts: e.ts, title: clip(`Helios: ${e.strategy || 'a strategy'} ${/^Size back up/.test(e.why || '') ? 'size back up' : 'trading smaller'}`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
   }
   // Tony's own settings saves (key settings-<version>) are his doing, not a strategy change: no alert.
   if ((e.kind === 'stage' && !String(e.event_key).startsWith('conviction-')) || (e.kind === 'edit' && !String(e.event_key).startsWith('settings-'))) {
     const stage = e.kind === 'edit' ? 'edited' : stageOf(e.event_key);
     // D9b: a promotion (earned paper, kept after its trial) and a strategy stopped (retired, killed) have their own switches.
-    if (PROMOTED.has(stage)) return { key: 'ev:' + e.id, type: 'promote', ts: e.ts, title: clip(`Neo Cortex: ${e.strategy || 'a strategy'} ${stage === 'paper' ? 'promoted to paper' : 'kept after its trial'}`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
-    if (STOPPED.has(stage)) return { key: 'ev:' + e.id, type: 'stopped', ts: e.ts, title: clip(`Neo Cortex: ${e.strategy || 'a strategy'} stopped (${stage})`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
-    return { key: 'ev:' + e.id, type: 'changes', ts: e.ts, title: clip(`Neo Cortex: ${e.strategy || 'a strategy'} ${stage === 'edited' ? 'edited' : '→ ' + stage}`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
+    if (PROMOTED.has(stage)) return { key: 'ev:' + e.id, type: 'promote', ts: e.ts, title: clip(`Helios: ${e.strategy || 'a strategy'} ${stage === 'paper' ? 'promoted to paper' : 'kept after its trial'}`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
+    if (STOPPED.has(stage)) return { key: 'ev:' + e.id, type: 'stopped', ts: e.ts, title: clip(`Helios: ${e.strategy || 'a strategy'} stopped (${stage})`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
+    return { key: 'ev:' + e.id, type: 'changes', ts: e.ts, title: clip(`Helios: ${e.strategy || 'a strategy'} ${stage === 'edited' ? 'edited' : '→ ' + stage}`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
   }
   if (e.kind === 'guard') {
     const kill = String(e.event_key || '').startsWith('kill-');
-    return { key: 'ev:' + e.id, type: 'guards', ts: e.ts, title: kill ? 'Neo Cortex: kill switch pressed' : 'Neo Cortex: guard', body: clip(e.why, 400), route: 'cortex:status' };
+    return { key: 'ev:' + e.id, type: 'guards', ts: e.ts, title: kill ? 'Helios: kill switch pressed' : 'Helios: guard', body: clip(e.why, 400), route: 'cortex:status' };
   }
   return null;
 }
@@ -71,22 +71,22 @@ export function runItem(r, today = null) {
   const when = RUN_LABEL[r.session] || 'Research run';   // Batch 11 E1h: was "Research now" for every other session
   const failed = r.outcome === 'failed';
   return { key: 'run:' + r.id, type: 'research', ts: r.ended,
-    title: failed ? 'Neo Cortex: strategist did not run' : 'Neo Cortex research ready',
+    title: failed ? 'Helios: strategist did not run' : 'Helios research ready',
     body: clip(failed ? r.summary : `${when}: ${passed} passed, ${refused} refused${retired ? ', ' + retired + ' retired' : ''}${r.outcome === 'no-edge' ? ' (no edge today)' : ''}.`, 400),
     route: 'cortex:lab' };
 }
 
 /** D9b: an idea Tony gave Scout on the Desk, finished (desk_tasks kind 'idea', source 'tony'). */
 export const ideaItem = (t) => ({ key: 'idea:' + t.id, type: 'idea', ts: t.finished,
-  title: t.status === 'done' ? 'Neo Cortex: your idea was tested' : 'Neo Cortex: your idea could not be tested',
+  title: t.status === 'done' ? 'Helios: your idea was tested' : 'Helios: your idea could not be tested',
   body: clip(t.subject + (t.result ? ': ' + t.result : ''), 400), route: 'cortex:board' });
 
-export const briefItem = (b) => ({ key: 'brief:' + b.day, type: 'brief', ts: b.readyAt || b.at, title: 'Neo Cortex brief ready', body: clip(b.headline, 400), route: 'cortex:brief:' + b.day });
+export const briefItem = (b) => ({ key: 'brief:' + b.day, type: 'brief', ts: b.readyAt || b.at, title: 'Helios brief ready', body: clip(b.headline, 400), route: 'cortex:brief:' + b.day });
 
 /** GET /alerts/probe (Tony's key): a dry batch through the real path to quant-api; nothing is pushed or kept. */
 export async function probeAlerts(env, { fetchFn = fetch } = {}) {
   if (!env.CORTEX_SECRET) return new Response(JSON.stringify({ ok: false, error: 'CORTEX_SECRET is not set on quant-bot' }), { status: 503, headers: { 'content-type': 'application/json' } });
-  const items = [{ key: 'probe:' + Date.now(), type: 'brief', ts: Date.now(), title: 'Neo Cortex brief ready', body: 'probe', route: 'cortex:status' }];
+  const items = [{ key: 'probe:' + Date.now(), type: 'brief', ts: Date.now(), title: 'Helios brief ready', body: 'probe', route: 'cortex:status' }];
   const r = await fetchFn((env.QUANT_API_URL || QUANT_API) + '/alerts/cortex', { method: 'POST', headers: { 'content-type': 'application/json', 'x-cortex-secret': env.CORTEX_SECRET }, body: JSON.stringify({ items, dry: true }) });
   const text = await r.text();
   return new Response(JSON.stringify({ ok: r.ok, status: r.status, quantApi: (() => { try { return JSON.parse(text); } catch (e) { return text.slice(0, 200); } })() }), { status: r.ok ? 200 : 502, headers: { 'content-type': 'application/json' } });

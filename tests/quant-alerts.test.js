@@ -622,7 +622,7 @@ globalThis.fetch = async (url, opts = {}) => {
     ok('C3: the trim keeps every alert of the last 45 days and at least the newest 500', left.r === 30 && left.n === 500, JSON.stringify(left));
   }
 
-  console.log('\nN8: Neo Cortex alerts from quant-bot (POST /alerts/cortex)');
+  console.log('\nN8: Helios alerts from quant-bot (POST /alerts/cortex)');
   {
     const CX = await import(pathToFileURL(path.join(QA, 'lib', 'cortex-alerts.js')).href);
     const e = { ...mkEnv(), CORTEX_SECRET: 'cx-secret' };
@@ -630,26 +630,26 @@ globalThis.fetch = async (url, opts = {}) => {
       const r = await Wk.fetch(new Request('https://quant-api.test/alerts/cortex', { method: 'POST', headers: { 'content-type': 'application/json', ...(secret ? { 'x-cortex-secret': secret } : {}) }, body: JSON.stringify(body) }), env, { waitUntil() {} });
       return { status: r.status, body: await r.json() };
     };
-    const it = (key, type, extra = {}) => ({ key, type, ts: MON_10, title: 'Neo Cortex: ' + key, body: 'why ' + key, route: 'cortex:today:1', ...extra });
+    const it = (key, type, extra = {}) => ({ key, type, ts: MON_10, title: 'Helios: ' + key, body: 'why ' + key, route: 'cortex:today:1', ...extra });
     ok('no secret header → 401, no Orca key needed or accepted', (await post({ items: [] }, null)).status === 401 && (await post({ items: [] }, 'wrong')).status === 401);
     ok('not configured on quant-api → 503', (await post({ items: [] }, 'x', mkEnv())).status === 503);
     const n0 = W.pushes.length;
     let r = await post({ items: [it('ev:1', 'trades', { symbol: 'AMD' }), it('ev:2', 'changes'), it('run:a', 'research', { route: 'cortex:lab' }), it('bad', 'nope'), { key: 'x y', type: 'brief', title: 't', route: 'cortex:x' }] });
     ok('valid items fire (bad ones dropped, never the batch)', r.status === 200 && r.body.fired.length === 3 && r.body.received === 3 && W.pushes.length === n0 + 3, JSON.stringify(r.body));
     const last = W.pushes[W.pushes.length - 3];
-    ok('the push carries the title, the why and the deep link', last.body.title === 'Neo Cortex: ev:1' && last.body.body === 'why ev:1' && last.body.url === A.PAGE_URL + '#alert=cortex:today:1', JSON.stringify(last.body));
+    ok('the push carries the title, the why and the deep link', last.body.title === 'Helios: ev:1' && last.body.body === 'why ev:1' && last.body.url === A.PAGE_URL + '#alert=cortex:today:1', JSON.stringify(last.body));
     ok('they are in the bell as kind cortex', e.DB.sql.prepare("SELECT COUNT(*) AS n FROM alert_fires WHERE kind = 'cortex'").get().n === 3);
     r = await post({ items: [it('ev:1', 'trades')] });
     ok('the same key never pushes twice (a retried batch)', r.body.fired.length === 0 && W.pushes.length === n0 + 3);
-    const burst = [1, 2, 3, 4, 5].map((i) => it('ev:b' + i, 'trades', { ts: MON_10 + 5000 + i, title: 'Neo Cortex: Buy ' + i + ' AMD' }));
+    const burst = [1, 2, 3, 4, 5].map((i) => it('ev:b' + i, 'trades', { ts: MON_10 + 5000 + i, title: 'Helios: Buy ' + i + ' AMD' }));
     r = await post({ items: [...burst, it('ev:c1', 'trades', { ts: MON_10 + 120000 })] });
     const titles = r.body.fired.map((f) => f.title);
-    ok('more than 3 trades in one minute = one summary push; a lone trade in another minute stays its own', r.body.fired.length === 2 && titles.includes('Neo Cortex: 5 trades at 8:00 AM') && titles.includes('Neo Cortex: ev:c1'), JSON.stringify(titles));
+    ok('more than 3 trades in one minute = one summary push; a lone trade in another minute stays its own', r.body.fired.length === 2 && titles.includes('Helios: 5 trades at 8:00 AM') && titles.includes('Helios: ev:c1'), JSON.stringify(titles));
     ok('fold keeps three in a minute as three', CX.fold(burst.slice(0, 3)).length === 3);
-    r = await post({ items: [...burst, it('ev:b6', 'trades', { ts: MON_10 + 5006, title: 'Neo Cortex: Buy 6 AMD' })] });
+    r = await post({ items: [...burst, it('ev:b6', 'trades', { ts: MON_10 + 5006, title: 'Helios: Buy 6 AMD' })] });
     ok('review: the same minute resent with one more trade is a new summary (never swallowed by the old key)', r.body.fired.length === 1 && /6 trades/.test(r.body.fired[0].title), JSON.stringify(r.body.fired));
     ok('review: a body that is not an object is a 400 (quant-bot does not retry it forever)', (await post(null)).status === 400);
-    // The switches: Control ▸ Alerts ▸ Neo Cortex.
+    // The switches: Control ▸ Alerts ▸ Helios.
     await call(e, 'PUT', '/alerts/config', { config: { cortex: { trades: false } } });
     r = await post({ items: [it('ev:9', 'trades'), it('brief:2026-11-16', 'brief', { route: 'cortex:brief:2026-11-16' })] });
     ok('trades switched off: only the brief is pushed', r.body.fired.length === 1 && r.body.fired[0].key === 'cx:brief:brief:2026-11-16', JSON.stringify(r.body.fired));
@@ -660,8 +660,8 @@ globalThis.fetch = async (url, opts = {}) => {
     ok('a rule of kind cortex cannot be made (switches only)', (await call(e, 'POST', '/alerts', { alert: { kind: 'cortex' } })).status === 400);
     const e3 = { ...mkEnv(), CORTEX_SECRET: 'cx-secret' }, p0 = W.pushes.length;
     r = await post({ items: [it('ev:d1', 'trades')], dry: true }, 'cx-secret', e3);
-    ok('a dry batch (quant-bot\'s probe) says what would fire and pushes or keeps nothing', r.body.dry === true && r.body.would[0] === 'Neo Cortex: ev:d1' && W.pushes.length === p0 && e3.DB.sql.prepare('SELECT COUNT(*) AS n FROM alert_fires').get().n === 0);
-    ok('Send every kind once has a Neo Cortex example', A.TEST_KINDS.some((t) => t.kind === 'cortex' && /^cortex:brief:/.test(t.url)));
+    ok('a dry batch (quant-bot\'s probe) says what would fire and pushes or keeps nothing', r.body.dry === true && r.body.would[0] === 'Helios: ev:d1' && W.pushes.length === p0 && e3.DB.sql.prepare('SELECT COUNT(*) AS n FROM alert_fires').get().n === 0);
+    ok('Send every kind once has a Helios example', A.TEST_KINDS.some((t) => t.kind === 'cortex' && /^cortex:brief:/.test(t.url)));
 
     const e4 = { ...mkEnv(), CORTEX_SECRET: 'cx-secret' }, afterHours = NY(2026, 11, 21, 10);
     const write = (key, at = afterHours) => CX.cortexAlerts(e4, new Request('https://quant-api.test/alerts/cortex', {
@@ -716,7 +716,7 @@ globalThis.fetch = async (url, opts = {}) => {
 
     // D9b: five more switches (overnight trades, trailed stops, promotions, strategy stopped, Tony's idea finished).
     const e5 = { ...mkEnv(), CORTEX_SECRET: 'cx-secret' };
-    ok('D9b + E3: the eleven Neo Cortex types (issues since Batch 11 E3), every one on by default', CX.TYPES.join() === 'trades,overnight,trail,promote,stopped,changes,guards,idea,research,brief,issues' &&
+    ok('D9b + E3: the eleven Helios types (issues since Batch 11 E3), every one on by default', CX.TYPES.join() === 'trades,overnight,trail,promote,stopped,changes,guards,idea,research,brief,issues' &&
       CX.TYPES.every((k) => A.DEFAULT_CFG.cortex[k] === true), CX.TYPES.join());
     const cfg5 = (await call(e5, 'GET', '/alerts/config')).body.config.cortex;
     ok('...and the config carries each of them, on', CX.TYPES.every((k) => cfg5[k] === true), JSON.stringify(cfg5));
@@ -725,14 +725,14 @@ globalThis.fetch = async (url, opts = {}) => {
     await call(e5, 'PUT', '/alerts/config', { patch: { cortex: { trail: false, idea: false } } });
     r = await post({ items: [it('ev:t2', 'trail'), it('idea:i2', 'idea', { route: 'cortex:board' }), it('ev:p2', 'promote')] }, 'cx-secret', e5);
     ok('...and each has its own switch (trailed stops and ideas off: only the promotion)', r.body.fired.length === 1 && r.body.fired[0].key === 'cx:promote:ev:p2', JSON.stringify(r.body.fired));
-    // D9b box 2: the bell's Neo Cortex section filters by type, and Display Mode's count leaves Neo Cortex out.
+    // D9b box 2: the bell's Helios section filters by type, and Display Mode's count leaves Helios out.
     let f5 = (await call(e5, 'GET', '/alerts/fires?kinds=cortex&cx=trail,guards')).body;
     ok('...the bell shows one type: ?cx=trail,guards is only the trailed stop', f5.fires.length === 1 && f5.fires[0].cx === 'trail' && f5.fires[0].trigger_key === 'cx:trail:ev:t1', JSON.stringify(f5.fires.map((x) => x.trigger_key)));
     f5 = (await call(e5, 'GET', '/alerts/fires?cx=promote,stopped')).body;
     ok('...promotions and stopped strategies together', f5.fires.map((x) => x.cx).sort().join() === 'promote,promote,stopped', JSON.stringify(f5.fires.map((x) => x.cx)));
     ok('...a bad cx word is dropped, never put in the query', (await call(e5, 'GET', "/alerts/fires?cx=x')--,TRAIL")).status === 200);
     f5 = (await call(e5, 'GET', '/alerts/fires')).body;
-    ok('...the unread count says how many are Neo Cortex\'s (Display Mode subtracts them)', f5.unseen === 6 && f5.unseenCx === 6, f5.unseen + '/' + f5.unseenCx);
+    ok('...the unread count says how many are Helios\'s (Display Mode subtracts them)', f5.unseen === 6 && f5.unseenCx === 6, f5.unseen + '/' + f5.unseenCx);
   }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');

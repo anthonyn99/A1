@@ -9,7 +9,7 @@
 //      it back (PAPER · Alpaca) before it goes; it lands as Tony's
 //   3. a working order: a new price, Cancel
 //   4. a Scanner signal's "Place on paper": the ticket with its bracket prefilled
-//   5. the activity timeline; the strategy cards are gone (2026-12-07: Neo Cortex has them)
+//   5. the activity timeline; the strategy cards are gone (2026-12-07: Helios has them)
 //   6. the kill switch: every order cancelled, new orders refused
 //   7. 1280, 820, 390 px: no sideways scroll; no task over 50 ms; no uncaught error
 //
@@ -111,7 +111,7 @@ const MIN = 60000;
   console.log('\nThe activity timeline (2026-12-07): days, folded repeats; the strategy cards are gone');
   await tab('trading');
   ok('the activity is grouped by day under a header, each order its own row with who, the time and "ago"', await until(`(function(){var d=document.querySelector('[data-pp-timeline] [data-pp-day]'); var r=d&&d.querySelector('[data-pp-log]'); return !!(d && d.querySelector('.al-dayh').textContent.trim() && r && r.querySelector('.al-who svg') && /ago|just now/.test(r.innerText));})()`, 8000));
-  ok('Strategies on paper and Live vs backtest are gone (Neo Cortex has them)', await js(`return !document.querySelector('[data-pp-runs],[data-pp-drift],[data-pp-run]');`));
+  ok('Strategies on paper and Live vs backtest are gone (Helios has them)', await js(`return !document.querySelector('[data-pp-runs],[data-pp-drift],[data-pp-run]');`));
 
   console.log('\nThe kill switch');
   await js(`document.querySelector('[data-pp-new]').click(); 1`);

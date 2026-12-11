@@ -1,10 +1,10 @@
-// Neo Cortex's knowledge (migration 0010): lessons from Tony's TradeHub Content (Playbook > Content), written by Claude
+// Helios's knowledge (migration 0010): lessons from Tony's TradeHub Content (Playbook > Content), written by Claude
 // with A1-Priv tools/strat/learn.mjs after watching a video, read by every research run (context/knowledge.json).
 //   GET  /knowledge                     every lesson, newest first, with the strategies that name it in `sources`
 //   POST /knowledge { id?, title, lesson, hypothesis?, tags?, source_url?, source_title?, status?, author }   upsert
 //   GET  /content/studied               the videos already studied
 //   POST /content/studied { url, title?, lessons?, note? }
-// Words only: nothing here is run, and a lesson never trades by itself (a strategy built from it passes the Neo Gate).
+// Words only: nothing here is run, and a lesson never trades by itself (a strategy built from it passes the Helios Gate).
 import { json } from './lab.js';
 
 export const KNOW_ID = /^k-[a-z0-9-]{3,40}$/, STATUSES = ['active', 'tested', 'retired'], AUTHORS = ['claude', 'tony'];

@@ -1,4 +1,4 @@
-// Neo Cortex's quant-bot played in the page, for the D9 live tests (tradehub-cortex-tab, tradehub-cortex-devices):
+// Helios's quant-bot played in the page, for the D9 live tests (tradehub-cortex-tab, tradehub-cortex-devices):
 // a running paper bot with moves, strategies, shadow records, briefs, the Desk, the brain and both journals.
 //   const bot = fakeBot(); mock.handle = (req) => req.url.startsWith(BOT) ? bot.handle(req) : base(req)
 // bot.calls lists every request ({ p, inm }); other fields record what the page sent (kills, stages, ideas, ...).

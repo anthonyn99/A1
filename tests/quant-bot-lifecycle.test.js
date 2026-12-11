@@ -1,4 +1,4 @@
-// Neo Cortex N5 (A1-Priv docs/TradeHub/quant/n4-05.md): strategy lifecycle and the learning loop, against the
+// Helios N5 (A1-Priv docs/TradeHub/quant/n4-05.md): strategy lifecycle and the learning loop, against the
 // real quant-bot schema in SQLite (the D1 stand-in of quant-bot-state.test.js).
 'use strict';
 const { test } = require('node:test');
@@ -633,7 +633,7 @@ test('Scanner lanes: seeded on paper, outside the slot pool; GO and WATCH signal
     const longOnly = lanes.filter((l) => l.spec.scanner.horizon !== 'day');
     assert.equal(readPlan(T, at(11), longOnly), null, 'no day lane, off the 5th minute: no read at all');
     assert.equal(readPlan(T, at(200), longOnly), null);
-    // The Invest lane gets its tranche even though SPY is not on Neo Cortex's list (and quant-api is asked for 'invest').
+    // The Invest lane gets its tranche even though SPY is not on Helios's list (and quant-api is asked for 'invest').
     const inv = lanes.find((l) => l.id === 'scanner-invest');
     const sess = { date: MON, minutes: o + 10, openMin: o, open: true };
     const tAt = ny(MON, '10:00') - 3 * 86_400_000;
@@ -709,19 +709,19 @@ test('Batch 5 D4: a strategy the Critic flagged moves to paper only on a stronge
   assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'flag-2' AND why LIKE 'To a paper%'").get().why, /strong enough to override the Critic's flag \(regime: loses in chop\)/);
 });
 
-test('Batch 11 E1a: a Neo Gate failure still runs in shadow but never has an easier road to paper than a flagged pass', async (t) => {
+test('Batch 11 E1a: a Helios Gate failure still runs in shadow but never has an easier road to paper than a flagged pass', async (t) => {
   const { conn, env } = await fixture(t);
   const { admit, shadowVerdict, criticOf } = await life;
   const { lifeSettings } = await import('../workers3/quant-bot/lib/life-rules.js');
   const L = lifeSettings({});
   const failed = criticOf({ gate_pass: 0, gate_why: 'profit factor 0.9 under 1.2' });
-  assert.deepEqual(failed, { pass: false, cause: 'it failed the Neo Gate (profit factor 0.9 under 1.2)', gate: false });
+  assert.deepEqual(failed, { pass: false, cause: 'it failed the Helios Gate (profit factor 0.9 under 1.2)', gate: false });
   assert.equal(criticOf({ gate_pass: 0, critic_pass: 0, critic_cause: 'c' }).cause, 'c');   // a Critic verdict, when present, speaks for itself
   const st = (trades, pf, days = 12) => ({ trades, days, pf, winRate: 0.5, pnl: 100 });
   assert.equal(shadowVerdict(st(10, 1.6, 10), L, failed).promote, false);   // the old easy road: 10 sessions, 10 trades
   assert.equal(shadowVerdict(st(25, 1.6), L, failed).promote, false);       // 25 < 40 (swing: 2 x 20)
   assert.equal(shadowVerdict(st(40, 1.6), L, failed).promote, true);
-  assert.match(shadowVerdict(st(1, 1), L, failed).need, /\(stricter: it failed the Neo Gate \(profit factor 0\.9 under 1\.2\)\)/);
+  assert.match(shadowVerdict(st(1, 1), L, failed).need, /\(stricter: it failed the Helios Gate \(profit factor 0\.9 under 1\.2\)\)/);
 
   setMode(conn, 'paper');
   addStrategy(conn, 'gate-fail', { at: 100 });
@@ -734,7 +734,7 @@ test('Batch 11 E1a: a Neo Gate failure still runs in shadow but never has an eas
   earn(conn, 'gate-fail', { trades: 65, wins: 36, days: 14 });                   // a day strategy: 2 x 30
   await admit(env, ny(FRI, '09:15'));
   assert.equal(stageOf(conn, 'gate-fail'), 'paper');
-  assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'gate-fail' AND why LIKE 'To a paper%'").get().why, /outweigh its Neo Gate failure/);
+  assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'gate-fail' AND why LIKE 'To a paper%'").get().why, /outweigh its Helios Gate failure/);
 });
 
 test('Batch 5 D8: promotion to paper follows the style (swing 20, day 30, scalp 100 or 10 sessions with 60), with a progress share for the tab', async () => {

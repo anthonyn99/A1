@@ -1,4 +1,4 @@
--- Batch 5 D3 "The Desk" (A1-Priv docs/TradeHub/quant-desk.md): Neo Cortex as a team of agents. Each agent's status, one
+-- Batch 5 D3 "The Desk" (A1-Priv docs/TradeHub/quant-desk.md): Helios as a team of agents. Each agent's status, one
 -- board of tasks every agent reports to, and the brain (lessons, the graveyard of dead ideas, regime reads). Written by
 -- one POST /desk/batch per job run (lib/desk.js); read by GET /desk while a Desk sub-tab is open. Additive.
 CREATE TABLE IF NOT EXISTS desk_agents (

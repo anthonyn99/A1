@@ -16,7 +16,7 @@ is a plan with phases, handed back and forth between Claude Code, Codex and Goog
 1. `git pull` in both `C:\Users\antho\Desktop\A1` and `C:\Users\antho\Desktop\A1-Priv` (Tony and Veda both push).
 2. Read `C:\Users\antho\Desktop\A1-Priv\AGENTS.md`, then **§0 of the plan named there** (today, since 2026-12-08:
    `A1-Priv\docs\TradeHub\quant-roles.md`, Batch 7 "The Four Desks" F0-F11, also started by "continue Desks"; its §3
-   holds the Progress lists. Batch 5 `quant-desk.md` D0-D10 is complete. Before it: `quant-trading.md`, Part 2 Neo Cortex N0-N10). §0 names the NEXT phase; its spec is
+   holds the Progress lists. Batch 5 `quant-desk.md` D0-D10 is complete. Before it: `quant-trading.md`, Part 2 Helios N0-N10). §0 names the NEXT phase; its spec is
    `quant/n4-NN.md` (Progress checklist = where the last agent stopped); §3 has Tony's asks
    word for word; the "Hand-off log" says who did what last.
 3. Build the phase it names, exactly as specified; keep going phase after phase until the batch is done (Tony's word),
@@ -39,7 +39,7 @@ is a plan with phases, handed back and forth between Claude Code, Codex and Goog
 ## The plan page (artifact) and the repo copy
 
 The plan is also a page Tony reads: https://claude.ai/artifact/PhrgRdR8vw32JutAsgNgRR (section `#trading`, the block
-"Part 2 · Neo Cortex", one chip per N-phase). Only Claude can publish to claude.ai. So: **edit the same HTML at
+"Part 2 · Helios", one chip per N-phase). Only Claude can publish to claude.ai. So: **edit the same HTML at
 `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-plan-page.html`** (change the phase's chip `In progress` → `Done …` and add a
 `<p class="done">` with what was built and tested, in plain words for Tony), and write in the hand-off log
 "artifact: repo copy updated, not yet published". The next Claude session publishes that file to the artifact.

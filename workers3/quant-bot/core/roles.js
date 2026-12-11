@@ -2,7 +2,7 @@
 // TradeHub core: the four desks (Batch 7 F1, docs/TradeHub/quant-roles.md). Pure; the PC (Scouts, backtests) and
 // quant-bot (Traders, promotion) read the same file through tools/sync-core.mjs.
 //
-// Neo Cortex runs four desks, each a Scout that hunts only its kind of strategy and a Trader that trades only that kind
+// Helios runs four desks, each a Scout that hunts only its kind of strategy and a Trader that trades only that kind
 // (Tony 2026-12-08):
 //   day     intraday, flat by the close, longs and shorts        5m to 4h (1m/2m allowed; a scalp is its own desk)
 //   swing   multi-day, long only, ends on a time exit            1h to 1d (4h setups included), days to weeks

@@ -26,12 +26,12 @@
 //   POST /snapshot                 { snapshot }  kept under its (day, slot); from the runner or the page
 //   POST /snapshot/claim           { day, slot } → { granted }  one device builds a slot the runner missed
 //   POST /watchlist                { symbols }   the watchlist the runner builds the snapshot for
-//   GET/POST /cortex/list          the watchlist Neo Cortex watches (Neo Cortex settings; lib/cortex-list.js)
+//   GET/POST /cortex/list          the watchlist Helios watches (Helios settings; lib/cortex-list.js)
 //                                  (it also marks the drawings of symbols that left it; 30 days gone = deleted)
 //   GET  /drawings?symbol=X        { symbol, drawings, at }   Tony's drawings on that chart
 //   PUT  /drawings                 { symbol, drawings }       replace them (at most 200, 64 KB)
-//   POST /alerts/cortex            N8: Neo Cortex alerts from quant-bot (x-cortex-secret, no Orca key)   lib/cortex-alerts.js
-//   GET  /cortex/signals?since&horizons  open GO / WATCH day, swing and invest signals for Neo Cortex's Scanner lanes (x-cortex-secret)   lib/signals.js
+//   POST /alerts/cortex            N8: Helios alerts from quant-bot (x-cortex-secret, no Orca key)   lib/cortex-alerts.js
+//   GET  /cortex/signals?since&horizons  open GO / WATCH day, swing and invest signals for Helios's Scanner lanes (x-cortex-secret)   lib/signals.js
 //   /alerts, /alerts/…             alert rules of every kind, the fires (the bell), config, catalysts,
 //                                  a test push, the check on demand (lib/alerts.js; Phase 14)
 //   GET  /signals?since&status&symbol&limit   { signals }   the scanner's ledger, newest first (lib/signals.js)
@@ -100,7 +100,7 @@ import * as alerts from './lib/alerts.js';
 import * as orderWatch from './lib/order-watch.js';
 import { nightWindow, nightArmed, disarmNight } from './lib/night-watch.js';
 import { cortexAlerts } from './lib/cortex-alerts.js';
-import { freshPick, getCortexList, putCortexList, parsePick } from './lib/cortex-list.js';   // the watchlist Neo Cortex watches (2026-12-09)
+import { freshPick, getCortexList, putCortexList, parsePick } from './lib/cortex-list.js';   // the watchlist Helios watches (2026-12-09)
 import { dispatch } from './lib/dispatch.js';   // 2026-11-29: starts the GitHub runner on time (its own cron ran hours late)
 import { getSummary, getHeatmap } from './lib/stock.js';
 
@@ -158,10 +158,10 @@ async function route(req, env, url, ctx) {
     try { db = !!(await env.DB.prepare('SELECT 1 AS one').first()); } catch (e) {}
     return json({ ok: true, db, time: Date.now() });
   }
-  // N8: Neo Cortex's alerts from quant-bot's outbox, authorised by the shared CORTEX_SECRET (quant-bot holds no Orca key).
+  // N8: Helios's alerts from quant-bot's outbox, authorised by the shared CORTEX_SECRET (quant-bot holds no Orca key).
   if (m === 'POST' && p === '/alerts/cortex') return cortexAlerts(env, req, Date.now());
-  // Neo Cortex trades Tony's CURRENT watchlist (2026-12-05): quant-bot reads it here every 15 minutes of a session. Since
-  // 2026-12-09 that is the list picked in Neo Cortex settings (lib/cortex-list.js; a Webull list read fresh), else the followed lists.
+  // Helios trades Tony's CURRENT watchlist (2026-12-05): quant-bot reads it here every 15 minutes of a session. Since
+  // 2026-12-09 that is the list picked in Helios settings (lib/cortex-list.js; a Webull list read fresh), else the followed lists.
   if (m === 'GET' && p === '/cortex/watchlist') {
     if (!env.CORTEX_SECRET) throw fail(503, 'CORTEX_SECRET is not set on quant-api');
     if (!same(req.headers.get('x-cortex-secret') || '', env.CORTEX_SECRET)) throw fail(401, 'bad secret');
@@ -352,7 +352,7 @@ async function getSnapshot(env, url) {
       : await env.DB.prepare('SELECT * FROM snapshots ORDER BY due DESC LIMIT 1').first();
   let snapshot = null;
   if (row) { try { snapshot = JSON.parse(row.body); } catch (e) {} }
-  // The followed lists and Neo Cortex's pick in one read (the runner's dossier trades the pick: lib/cortex-list.js).
+  // The followed lists and Helios's pick in one read (the runner's dossier trades the pick: lib/cortex-list.js).
   const metas = (await env.DB.prepare("SELECT k, v, at FROM meta WHERE k IN ('watchlist', 'cortex-list')").all()).results || [];
   const wlRow = metas.find((x) => x.k === 'watchlist'), pick = parsePick(metas.find((x) => x.k === 'cortex-list'));
   let wl = null;
@@ -567,7 +567,7 @@ async function bars(env, url, ctx) {
   if (closed) { const hit = await cacheGet(cacheKey); if (hit) return hit; }
   const L = await Ledger.load(env, now);
   // Batch 11 E2: the PC's reads (lane=cortex) stop at CORTEX_SHARE of Alpaca's day, so the charts always have the rest.
-  if (q.get('lane') === 'cortex' && cortexLaneFull(L)) throw fail(429, 'the Neo Cortex lane is spent for today; the rest is kept for the charts');
+  if (q.get('lane') === 'cortex' && cortexLaneFull(L)) throw fail(429, 'the Helios lane is spent for today; the rest is kept for the charts');
   let out;
   try { out = await getBars(L, env, symbol, tf, from, to, adj, now, { night, edge }); }
   finally { await later(ctx, L.flush()); }
@@ -586,7 +586,7 @@ async function bars(env, url, ctx) {
  * multi-symbol bars (a page or two for all of them, where /bars spends two calls a stock). No split re-basing here:
  * the PC's weekly full refresh reads /bars, and its bar audit quarantines an unadjusted split. Never cached. */
 export const MANY_MAX = 40, MANY_DAYS = 7;
-/** The share of Alpaca's daily cap Neo Cortex (lane=cortex) may spend; the rest is kept for the charts and alerts. */
+/** The share of Alpaca's daily cap Helios (lane=cortex) may spend; the rest is kept for the charts and alerts. */
 export const CORTEX_SHARE = 0.7;
 export const cortexLaneFull = (L) => (L.used.alpaca || 0) >= Math.floor(CAPS.alpaca * CORTEX_SHARE);
 async function barsMany(env, url, ctx) {
@@ -601,7 +601,7 @@ async function barsMany(env, url, ctx) {
   if (!alpaca.has(env)) throw fail(503, 'no Alpaca key');
   const L = await Ledger.load(env, now);
   try {
-    if (q.get('lane') === 'cortex' && cortexLaneFull(L)) throw fail(429, 'the Neo Cortex lane is spent for today; the rest is kept for the charts');
+    if (q.get('lane') === 'cortex' && cortexLaneFull(L)) throw fail(429, 'the Helios lane is spent for today; the rest is kept for the charts');
     const why = L.blocked('alpaca');
     if (why) throw fail(503, 'Alpaca ' + why);
     let out;

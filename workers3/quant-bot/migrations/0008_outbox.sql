@@ -1,4 +1,4 @@
--- N8 (A1-Priv docs/TradeHub/quant/n4-08.md): where Neo Cortex's alerts have been sent up to. One row: the newest
+-- N8 (A1-Priv docs/TradeHub/quant/n4-08.md): where Helios's alerts have been sent up to. One row: the newest
 -- journal event, lab run end and ready brief already handed to quant-api. `at` NULL = never run: the first flush only
 -- learns the current position, so nothing old arrives as a burst of alerts.
 CREATE TABLE IF NOT EXISTS bot_outbox (

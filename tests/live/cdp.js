@@ -173,7 +173,7 @@ const BLOCK = ['https://www.gstatic.com/firebasejs/*', 'https://*.googleapis.com
   // quant-api (D1, Groq, Alpaca paper): a test's mock answers it, anything else is
   // refused, so a test never spends real allowances (Phase 15, 2026-11-17).
   'https://quant-api.av1-2.workers.dev/*',
-  // quant-bot (Neo Cortex, account 3), the same way (D10, 2026-12-07): TradeHub tests without a bot mock polled the
+  // quant-bot (Helios, account 3), the same way (D10, 2026-12-07): TradeHub tests without a bot mock polled the
   // real /today and /state from the fake clock's day, ~400-1,100 requests an hour on 2026-12-07.
   'https://quant-bot.anthony-account-3.workers.dev/*'];
 

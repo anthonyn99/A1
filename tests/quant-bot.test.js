@@ -1,4 +1,4 @@
-// Neo Cortex's bot worker (workers3/quant-bot; A1-Priv docs/TradeHub/quant/n4-03.md). N3: who may
+// Helios's bot worker (workers3/quant-bot; A1-Priv docs/TradeHub/quant/n4-03.md). N3: who may
 // call it (Tony's key by hash; probes also by PROBE_KEY), the lab runs, the strategies (the Gate runs
 // again on receipt; a version never changes), "Research now" requests. On a REAL SQLite D1 with every
 // migration. Order hosts: only Alpaca's paper and data hosts appear in the worker (rule 2).

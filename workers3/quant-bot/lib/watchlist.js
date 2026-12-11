@@ -1,4 +1,4 @@
-// The watchlist Neo Cortex watches (picked in Neo Cortex settings since 2026-12-09, else the lists TradeHub follows), the universe of every Neo Cortex strategy (Tony 2026-12-05: "all strats should be applicable to
+// The watchlist Helios watches (picked in Helios settings since 2026-12-09, else the lists TradeHub follows), the universe of every Helios strategy (Tony 2026-12-05: "all strats should be applicable to
 // ANY of my tickers, and the tickers considered should always update when I add or remove one"). quant-api holds the list
 // the page last sent (meta row `watchlist`); the bot copies it into bot_meta once every 15 minutes of a trading day
 // (GET quant-api /cortex/watchlist, the shared CORTEX_SECRET), so a ticker added (or a new list picked) is traded within 15 minutes

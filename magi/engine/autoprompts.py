@@ -278,7 +278,7 @@ def save_state(d: dict) -> None:
 
 
 def keep_local(body: dict) -> None:
-    """The newest answer of each job, kept beside the state on this PC (autoprompts-<job>.json), so Neo Cortex's
+    """The newest answer of each job, kept beside the state on this PC (autoprompts-<job>.json), so Helios's
     knowledge pack (A1-Priv tools/strat/knowledge.mjs, Batch 5 D3) reads Tony's Movers / Next week answers without a
     network call. Never raises: TradeHub's own copy is the push."""
     try:

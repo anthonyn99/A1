@@ -1,4 +1,4 @@
-// Neo Cortex N8 (A1-Priv docs/TradeHub/quant/n4-08.md): the daily brief, against the real quant-bot schema in SQLite.
+// Helios N8 (A1-Priv docs/TradeHub/quant/n4-08.md): the daily brief, against the real quant-bot schema in SQLite.
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -103,7 +103,7 @@ test('Claude\'s post-close run merges in and makes it ready; a failed or missing
   assert.equal(await briefTick(three.env, ny(TUE, '17:20'), opts), 'ready');   // past the deadline at once: numbers and template together
   const s = read(three.conn, TUE);
   assert.equal(s.pnl, null); assert.equal(s.mode, 'off');
-  assert.equal(s.headline, 'Neo Cortex was off today.');
+  assert.equal(s.headline, 'Helios was off today.');
   assert.match(s.commentary, /no post-close run reached the bot/);
 });
 
@@ -172,9 +172,9 @@ test('outbox: the first flush only learns; then new moves, changes, guards, runs
   assert.equal(sent[0].init.headers['x-cortex-secret'], 's3cret');
   const items = sent[0].body.items;
   assert.deepEqual(items.map((i) => [i.type, i.title]), [
-    ['trades', 'Neo Cortex: Short 5 NVDA at 168.60'], ['trades', 'Neo Cortex: Cover 5 NVDA at 166.10'],
-    ['stopped', 'Neo Cortex: gap-fade stopped (killed)'], ['guards', 'Neo Cortex: kill switch pressed'],
-    ['research', 'Neo Cortex research ready'], ['brief', 'Neo Cortex brief ready']]);
+    ['trades', 'Helios: Short 5 NVDA at 168.60'], ['trades', 'Helios: Cover 5 NVDA at 166.10'],
+    ['stopped', 'Helios: gap-fade stopped (killed)'], ['guards', 'Helios: kill switch pressed'],
+    ['research', 'Helios research ready'], ['brief', 'Helios brief ready']]);
   assert.match(items[0].route, /^cortex:today:2026-11-30:\d+$/);
   assert.equal(items[0].body, 'Rejected at VWAP');
   assert.equal(items[4].body, 'After the close: 1 passed, 1 refused, 1 retired.');
@@ -191,13 +191,13 @@ test('outbox D9b: overnight trades, trailed stops, promotions, stopped strategie
   assert.equal(offHours(ny(MON, '02:00')), true);
   const e = (kind, extra) => eventItem({ id: 1, ts: ny(MON, '10:00'), kind, ...extra });
   assert.deepEqual([e('entry', { side: 'long', qty: 3, symbol: 'AMD', price: 160 }).type, eventItem({ id: 2, ts: ny(MON, '18:30'), kind: 'entry', side: 'long', qty: 3, symbol: 'AMD', price: 160 }).type], ['trades', 'overnight']);
-  assert.equal(eventItem({ id: 2, ts: ny(MON, '18:30'), kind: 'exit', side: 'long', qty: 3, symbol: 'AMD', price: 161 }).title, 'Neo Cortex (outside hours): Sell 3 AMD at 161.00');
+  assert.equal(eventItem({ id: 2, ts: ny(MON, '18:30'), kind: 'exit', side: 'long', qty: 3, symbol: 'AMD', price: 161 }).title, 'Helios (outside hours): Sell 3 AMD at 161.00');
   const tr = e('stop-move', { event_key: 'trail-c1-163.40', symbol: 'AMD', side: 'long', price: 163.4, why: 'Stop trailed to $163.40 (the trailing stop), from $160.00' });
-  assert.deepEqual([tr.type, tr.title, tr.route.startsWith('cortex:today:')], ['trail', 'Neo Cortex: AMD stop raised to 163.40', true]);
-  assert.equal(e('stop-move', { event_key: 'trail-c2-99.00', symbol: 'TSM', side: 'short', price: 99 }).title, 'Neo Cortex: TSM stop lowered to 99');
+  assert.deepEqual([tr.type, tr.title, tr.route.startsWith('cortex:today:')], ['trail', 'Helios: AMD stop raised to 163.40', true]);
+  assert.equal(e('stop-move', { event_key: 'trail-c2-99.00', symbol: 'TSM', side: 'short', price: 99 }).title, 'Helios: TSM stop lowered to 99');
   assert.equal(e('stop-move', { event_key: 'protect-o9', symbol: 'AMD' }).type, 'guards');   // a replaced missing stop: a guard
-  assert.deepEqual([e('stage', { event_key: 'stage-orb-2-paper-9', strategy: 'orb' }).type, e('stage', { event_key: 'stage-orb-2-paper-9', strategy: 'orb' }).title], ['promote', 'Neo Cortex: orb promoted to paper']);
-  assert.equal(e('stage', { event_key: 'stage-orb-2-active-9', strategy: 'orb' }).title, 'Neo Cortex: orb kept after its trial');
+  assert.deepEqual([e('stage', { event_key: 'stage-orb-2-paper-9', strategy: 'orb' }).type, e('stage', { event_key: 'stage-orb-2-paper-9', strategy: 'orb' }).title], ['promote', 'Helios: orb promoted to paper']);
+  assert.equal(e('stage', { event_key: 'stage-orb-2-active-9', strategy: 'orb' }).title, 'Helios: orb kept after its trial');
   assert.deepEqual([e('stage', { event_key: 'stage-orb-2-retired-9', strategy: 'orb' }).type, e('stage', { event_key: 'stage-orb-2-paused-9', strategy: 'orb' }).type], ['stopped', 'changes']);
   // Tony's idea, finished on the Desk: one item, once.
   const { conn, env } = await fixture(t);
@@ -211,11 +211,11 @@ test('outbox D9b: overnight trades, trailed stops, promotions, stopped strategie
   task('idea:2', 'running', null);
   task('idea:3', 'done', ny(MON, '10:05'), 'self');   // Scout's own idea: not Tony's news
   assert.deepEqual(await flushOutbox(env, ny(MON, '10:06'), { fetchFn }), { sent: 1, items: 1 });
-  assert.deepEqual(sent[0].map((i) => [i.type, i.title, i.body, i.route]), [['idea', 'Neo Cortex: your idea was tested', 'Fade the CPI spike in TLT: kept 1 of 3 variants', 'cortex:board']]);
+  assert.deepEqual(sent[0].map((i) => [i.type, i.title, i.body, i.route]), [['idea', 'Helios: your idea was tested', 'Fade the CPI spike in TLT: kept 1 of 3 variants', 'cortex:board']]);
   assert.deepEqual(await flushOutbox(env, ny(MON, '10:07'), { fetchFn }), { sent: 0, items: 0 });   // once
   conn.prepare("UPDATE desk_tasks SET status = 'failed', finished = ? WHERE id = 'idea:2'").run(ny(MON, '10:08'));
   await flushOutbox(env, ny(MON, '10:09'), { fetchFn });
-  assert.equal(sent[1][0].title, 'Neo Cortex: your idea could not be tested');
+  assert.equal(sent[1][0].title, 'Helios: your idea could not be tested');
 });
 
 test('outbox: a 5xx, a network error or a secret mismatch keeps the cursor (tried again), a 400 moves on; no secret = nothing sent', async (t) => {
@@ -263,10 +263,10 @@ test('outbox review: shadow verdict stages read right, Tony\'s settings saves st
   conn.prepare('INSERT INTO bot_briefs (day, at, body) VALUES (?,?,?)').run('2026-11-27', 1, '{broken');
   conn.prepare('INSERT INTO bot_briefs (day, at, body) VALUES (?,?,?)').run(MON, 1, JSON.stringify({ day: MON, ready: true, headline: 'h' }));
   await flushOutbox(env, 2, { fetchFn: ok });
-  assert.deepEqual(seen[0], ['Neo Cortex: s1 → shadowpass', 'Neo Cortex research ready', 'Neo Cortex brief ready']);   // no "edited" for settings-12
+  assert.deepEqual(seen[0], ['Helios: s1 → shadowpass', 'Helios research ready', 'Helios brief ready']);   // no "edited" for settings-12
   run('late-a', ny(MON, '11:00'));   // posted after, but its PC clock says it ended earlier
   await flushOutbox(env, 3, { fetchFn: ok });
-  assert.deepEqual(seen[1], ['Neo Cortex research ready']);
+  assert.deepEqual(seen[1], ['Helios research ready']);
   await flushOutbox(env, 4, { fetchFn: ok });
   assert.equal(seen.length, 2);   // each run once
   assert.equal(conn.prepare('SELECT brief_day FROM bot_outbox').get().brief_day, MON);   // past the broken row of the 27th
@@ -276,8 +276,8 @@ test('outbox: a failed run from an earlier day (closed late) makes no push; toda
   const { runItem } = await import('../workers3/quant-bot/lib/outbox.js');
   const old = { id: 'run-2026-11-27-postclose-x', session: 'postclose', day: '2026-11-27', outcome: 'failed', summary: 'Strategist did not finish', ended: 1 };
   assert.equal(runItem(old, MON), null);
-  assert.equal(runItem({ ...old, day: MON }, MON).title, 'Neo Cortex: strategist did not run');
-  assert.equal(runItem({ ...old, outcome: 'ok', results: '[]' }, MON).title, 'Neo Cortex research ready');
+  assert.equal(runItem({ ...old, day: MON }, MON).title, 'Helios: strategist did not run');
+  assert.equal(runItem({ ...old, outcome: 'ok', results: '[]' }, MON).title, 'Helios research ready');
   // Batch 11 E1h: each session names itself (was "Research now" for all but pre-market and post-close).
   const ok = { ...old, day: MON, outcome: 'ok', results: '[]' };
   assert.match(runItem({ ...ok, session: 'midday' }, MON).body, /^Midday:/);

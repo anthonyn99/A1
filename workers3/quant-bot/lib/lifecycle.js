@@ -1,4 +1,4 @@
-// Neo Cortex N5 (A1-Priv docs/TradeHub/quant/n4-05.md): each strategy's life and the learning loop.
+// Helios N5 (A1-Priv docs/TradeHub/quant/n4-05.md): each strategy's life and the learning loop.
 //   new → shadow → paper (trial) → active, or killed / retired; paused holds a slot. (2026-12-03 to 12-05 there was no
 //   shadow stage; see 2026-12-05 below.)
 //
@@ -15,8 +15,8 @@
 //   POST /strategies/stage             pause, resume, retire, kill, reactivate (Tony any; Claude retire; Iris pause;
 //                                      the PC's weekly re-test, author cortex, reactivate)
 // 2026-12-05 evening: shadow is a stage again (lib/shadow.js); the same night (Tony: "ensure all new strats are tried on
-// shadow first before moving to paper ... test anything and everything in shadow, it's Neo Cortex's playground") the
-// pipeline is new → shadow (uncapped, no orders, no slot; even a spec that failed the Neo Gate) → paper (held to Tony's risk
+// shadow first before moving to paper ... test anything and everything in shadow, it's Helios's playground") the
+// pipeline is new → shadow (uncapped, no orders, no slot; even a spec that failed the Helios Gate) → paper (held to Tony's risk
 // limits as if live) when its own shadow record earns it (shadowVerdict) → active, or stopped. The Scanner lanes (lib/scanner.js, spec source 'scanner') trade on paper without a slot; a
 // stopped (killed or retired) strategy is "inactive" and Tony can reactivate it for a fresh trial (trial_from).
 import { nyClock, nyMidnight } from '../core/clock.js';
@@ -112,12 +112,12 @@ export function statsOf(trades) {
 const CRITIC_COLS = "json_extract(s.gate, '$.critic.pass') AS critic_pass, json_extract(s.gate, '$.critic.cause') AS critic_cause, " +
   "json_extract(s.gate, '$.pass') AS gate_pass, json_extract(s.gate, '$.reasons[0]') AS gate_why";
 /** A row's Critic verdict → { pass: true | false | null (not run), cause, gate }. Batch 11 E1a: a strategy that FAILED the
- *  Neo Gate (the Critic never runs on those) is judged as flagged, never as clean: before this, a Gate failure had the
+ *  Helios Gate (the Critic never runs on those) is judged as flagged, never as clean: before this, a Gate failure had the
  *  easy road to paper (the sessions shortcut) while a Gate pass the Critic flagged had the hard one. It still runs in
  *  shadow (Tony 2026-12-05: shadow is the playground); only its road to paper is the stricter one. `gate` is false then. */
 export const criticOf = (r) => {
   if (r.critic_pass == null && (r.gate_pass === 0 || r.gate_pass === false)) {
-    return { pass: false, cause: 'it failed the Neo Gate' + (r.gate_why ? ` (${String(r.gate_why).slice(0, 120)})` : ''), gate: false };
+    return { pass: false, cause: 'it failed the Helios Gate' + (r.gate_why ? ` (${String(r.gate_why).slice(0, 120)})` : ''), gate: false };
   }
   return { pass: r.critic_pass == null ? null : !!r.critic_pass, cause: r.critic_cause || null, gate: r.gate_pass == null ? null : !!r.gate_pass };
 };
@@ -289,7 +289,7 @@ export async function admit(env, at) {
       // Batch 11 E6: its stage is kept (prior_stage) so it can come back if the new version does not hold up (revertParent).
       if (await move(db, o, 'retired', `Replaced by version ${r.version}; its open positions keep their own stop and exits`, at, { prior_stage: o.stage })) moved.push([o.id, o.version, 'retired']);
     }
-    if (await move(db, r, 'paper', `To a paper trial on ${day}, held to your risk limits as if live: its shadow record earned it (${v.nums}; luck check p ${pText(lk.p)} among ${racing.length} racing)` + (v.overrode ? (criticOf(r).gate === false ? `, strong enough to outweigh its Neo Gate failure (${criticOf(r).cause})` : `, strong enough to override the Critic's flag (${criticOf(r).cause || 'see the Critic notes'})`) : ''), at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
+    if (await move(db, r, 'paper', `To a paper trial on ${day}, held to your risk limits as if live: its shadow record earned it (${v.nums}; luck check p ${pText(lk.p)} among ${racing.length} racing)` + (v.overrode ? (criticOf(r).gate === false ? `, strong enough to outweigh its Helios Gate failure (${criticOf(r).cause})` : `, strong enough to override the Critic's flag (${criticOf(r).cause || 'see the Critic notes'})`) : ''), at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
       holding.add(r.id); symbolsBy.set(r.id, r.spec.universe?.symbols || []); moved.push([r.id, r.version, 'paper']);
     }
   }
@@ -622,7 +622,7 @@ export async function postStage(env, body, at = Date.now()) {
   return ok ? json({ ok: true, id: row.id, version: row.version, stage: body.stage === 'resume' ? row.prior_stage || 'paper' : body.stage }) : bad('the strategy changed, reload and retry', 409);
 }
 
-const WHO_NAME = { tony: 'Tony', claude: 'Claude', neo: 'Iris', cortex: 'Neo Cortex' };
+const WHO_NAME = { tony: 'Tony', claude: 'Claude', neo: 'Iris', cortex: 'Helios' };
 
 /** An inactive (killed or retired) strategy back for a fresh trial: its newest version, unless a newer one already runs or
  *  waits. Its trial record starts again (trades before trial_from no longer count; drift counters and conviction reset). */
@@ -757,7 +757,7 @@ export async function getLifecycle({ DB }) {
 }
 
 /** Closed paper trades of every strategy (N7 Scorecard): symbol, side, open and close time, P&L and R. With journal=1 (the
- *  Neo Cortex journal's Paper sub-tab, D9 A20: every stored field) also the open ones, each fill, the target, the stop now,
+ *  Helios journal's Paper sub-tab, D9 A20: every stored field) also the open ones, each fill, the target, the stop now,
  *  why it entered, the thesis, why it left and every stop move (one more read: the exit and stop-move events). */
 export async function getTrades({ DB }, url) {
   const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 30, 1), 365), since = Date.now() - days * 86_400_000;

@@ -1,5 +1,5 @@
 // The Desk (Batch 5 D3, A1-Priv docs/TradeHub/quant-desk.md; migration 0015; four desks since Batch 7 F2, migration
-// 0019): Neo Cortex as a team of sixteen agents, each with one job, all reporting to one board and sharing one brain.
+// 0019): Helios as a team of sixteen agents, each with one job, all reporting to one board and sharing one brain.
 //   POST /desk/batch { agents?: [{ id, status, msg? }], tasks?: [{ id, agent, kind, subject, source?, status, result?, link?, role? }],
 //                      brain?: [{ kind, hash, title, family?, body?, metrics?, source? }] }   one call per job run
 //   GET  /desk                         the agents (with done today / open, where each runs, their issues), the four desks'
@@ -28,7 +28,7 @@ export const AGENTS = [
   { id: 'researcher', name: 'Researcher', letter: 'R', group: 'shared', desk: null, role: 'Searches the web news four times a day; confirms each fact with two outlets' },
   // Batch 11 E8 (the audit's option B: "the Desk shows a shared agent only where a process runs"): Quant, Critic and
   // Regime are names for steps inside other processes, not processes; `part` says where their work really happens.
-  { id: 'quant', name: 'Quant', letter: 'Q', group: 'shared', desk: null, role: 'Turns an idea into a strategy and backtests it', part: 'Not a process of its own: the Neo Gate\'s backtests inside each Scout run, and the nightly replay, re-test and tune on your PC' },
+  { id: 'quant', name: 'Quant', letter: 'Q', group: 'shared', desk: null, role: 'Turns an idea into a strategy and backtests it', part: 'Not a process of its own: the Helios Gate\'s backtests inside each Scout run, and the nightly replay, re-test and tune on your PC' },
   { id: 'critic', name: 'Critic', letter: 'C', group: 'shared', desk: null, role: 'Tries to kill every strategy that passes the Gate', part: 'Not a process of its own: the Gate\'s skeptic checks (costs, luck, look-alikes) inside each Scout run\'s backtest' },
   { id: 'regime', name: 'Regime', letter: 'M', group: 'shared', desk: null, role: 'Tags the day at the open (regime), then reads the session as it goes', part: 'Not a process of its own: a step of quant-bot\'s market tick, every few minutes in the session' },
   { id: 'shadow', name: 'Shadow', letter: 'SW', group: 'shared', desk: null, role: 'Forward-tests everything, without limits' },
@@ -43,7 +43,7 @@ export function brainTotals(rows) {
   for (const r of rows) { const o = out[r.kind] || (out[r.kind] = { n: 0, last: null }); o.n += Number(r.n) || 0; o.last = Math.max(o.last || 0, Number(r.last) || 0) || null; }
   return out;
 }
-/** Batch 11 E9: every channel ideas reach Neo Cortex by, grouped as acquired (from outside), generated (its own agents)
+/** Batch 11 E9: every channel ideas reach Helios by, grouped as acquired (from outside), generated (its own agents)
  *  and refined (learned from its own results), each with its live count: { acquired, generated, refined }, each a list
  *  of { id, name, n, note }. From the brain rows (kind, source), the funnel and one count statement (getDesk). */
 export function channelsOf(brainRows, fun, c = {}) {

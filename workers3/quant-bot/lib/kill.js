@@ -5,7 +5,7 @@ import { json } from './lab.js';
 const HALTED = 'Tony pressed the kill switch';
 
 export async function killBot(env, body, { now = Date.now(), broker: client } = {}) {
-  if (body?.confirm !== true) return json({ ok: false, error: 'Confirm the Neo Cortex kill switch first' }, 400);
+  if (body?.confirm !== true) return json({ ok: false, error: 'Confirm the Helios kill switch first' }, 400);
   const db = env.DB;
   const stamp = crypto.randomUUID();
   await db.batch([

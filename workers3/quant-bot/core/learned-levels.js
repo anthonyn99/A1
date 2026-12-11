@@ -7,7 +7,7 @@
 //   stopX  the stop's distance from the entry, 0.6 to 1 (a tighter stop; the base rule is 1)
 //   t1X    the first target's distance from the entry, 0.6 to 1 (a nearer T1; T2 is untouched)
 // Only tighter and nearer, because only those can be measured from the ledger: grading stops at the exit, so what a wider
-// stop or a farther target would have done is unknown (Neo Cortex's bar replay, core/mistakes.js, covers those). The
+// stop or a farther target would have done is unknown (Helios's bar replay, core/mistakes.js, covers those). The
 // replay follows grade.js (entered in the zone; the stop before T1) with one change: a trade that reached T1 is out at T1.
 // grade.js credits a T1 trade with T2 when it runs there and still with T1 when it falls back to the entry, which no one
 // order can do; that payoff is worth more than T1, so on random prices any tighter stop looked better (+0.03R a trade on

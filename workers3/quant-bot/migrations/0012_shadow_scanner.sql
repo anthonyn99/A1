@@ -1,4 +1,4 @@
--- Neo Cortex, 2026-12-05 evening (Tony): shadow is back for strategies the bot cannot or should not trade yet (the
+-- Helios, 2026-12-05 evening (Tony): shadow is back for strategies the bot cannot or should not trade yet (the
 -- overnight hold), the Scanner's GO and WATCH signals trade on paper as four lanes, and a stopped strategy can be
 -- reactivated for a fresh trial (A1-Priv docs/TradeHub/quant-trading.md §0, 2026-12-05 evening).
 

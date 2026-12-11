@@ -31,7 +31,7 @@ const { quantApi, driver, PAGE_SETUP, CLOCK } = require('./quant-mock.js');
     await ask('open saved backtest Semis dip', '42');
     assert.ok(await js("return !!document.querySelector('[data-nq-lab-opened]') && !document.querySelector('[data-nq-labrun], [data-nq-labopen]');"));
     await shot('strategy-lab-history-' + w);
-    await ask('Backtest RSI on SPY', 'Neo Cortex runs new strategy research');
+    await ask('Backtest RSI on SPY', 'Helios runs new strategy research');
     console.log('  ok   ' + w + ' px: saved results open and new manual runs are retired');
   }
   assert.equal((api.posted.backtests || []).length, 0);

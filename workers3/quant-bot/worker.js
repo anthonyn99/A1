@@ -1,4 +1,4 @@
-// Neo Cortex's bot worker (A1-Priv docs/TradeHub/quant-trading.md §N4), account 3.
+// Helios's bot worker (A1-Priv docs/TradeHub/quant-trading.md §N4), account 3.
 // N0 (docs/TradeHub/quant/n4-00.md): the probes. N3 (n4-03.md): the strategist's lab and
 // strategies (lib/lab.js). N4 adds the trading cron, portfolio risk checks and journal (shadow mode retired 2026-12-03).
 //   /settings, /state, /today, /brief/:date                     lib/state.js (Tony’s key)
@@ -178,7 +178,7 @@ export async function keyOk(req, env) {
 /** N8: a kill or a finished research run can come outside the cron's hours: hand its alert over at once. */
 async function alertNow(env, res) {
   // Also after a refused or partial kill (502: halted, something left open): its guard event is in the journal.
-  try { await flushOutbox(env, Date.now()); } catch (e) { console.warn('Neo Cortex alerts:', e.message); }
+  try { await flushOutbox(env, Date.now()); } catch (e) { console.warn('Helios alerts:', e.message); }
   return res;
 }
 
@@ -215,7 +215,7 @@ const ROUTES = {
   'GET /issues': (req, env, url) => getIssues(env, url),   // Batch 11 E3: the issues history (lib/issues.js)
 };
 
-// N6: TradeHub's page calls quant-bot directly (Control ▸ Neo Cortex, N7's tab); the same origins as quant-api.
+// N6: TradeHub's page calls quant-bot directly (Control ▸ Helios, N7's tab); the same origins as quant-api.
 const ORIGINS = [/^https:\/\/a1-priv\.av1\.workers\.dev$/, /^https:\/\/anthonyn99\.github\.io$/, /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/];
 export function corsHeaders(req) {
   const o = req.headers.get('origin') || '';

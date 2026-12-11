@@ -1,4 +1,4 @@
-// Neo Cortex knowledge (2026-12-03): lessons from Tony's TradeHub Content, the videos already studied, and the
+// Helios knowledge (2026-12-03): lessons from Tony's TradeHub Content, the videos already studied, and the
 // strategies that name a lesson in `sources`. Real quant-bot schema in SQLite.
 'use strict';
 const { test } = require('node:test');

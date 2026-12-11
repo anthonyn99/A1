@@ -1,5 +1,5 @@
 // TradeHub Batch 6 M9 (A1-Priv docs/TradeHub/mobile-overhaul.md): folding, unfolding and rotating on every tab.
-//   Each tab (Neo Cortex excepted) is opened on a folded Fold, its second sub-tab picked when it has one and the page
+//   Each tab (Helios excepted) is opened on a folded Fold, its second sub-tab picked when it has one and the page
 //   scrolled; then the screen goes unfolded (690x829), phone sideways (844x390), iPad (820x1180), desktop (1280x800)
 //   and back to a phone (390x844), live, with no reload. After every step: html[data-dev] is the step's class, the
 //   same tab and sub-tab are open, the page never scrolls sideways, the bottom bar is there only on a phone, and

@@ -1,5 +1,5 @@
-// Neo Cortex shadow (back 2026-12-05 evening, Tony: "bring back Shadow trading, shadow this strat over time, make sure i
-// can clearly see the daily shadow results in Neo Cortex tab, dont paper trade this yet just shadow"; uncapped the same
+// Helios shadow (back 2026-12-05 evening, Tony: "bring back Shadow trading, shadow this strat over time, make sure i
+// can clearly see the daily shadow results in Helios tab, dont paper trade this yet just shadow"; uncapped the same
 // night: "have unlimited shadow entries open and being worked on ... Do unlimited shadow trades, whatever is being tested,
 // uncapped").
 // A shadow record places no order. Tony's PC runs the backtest engine on the real bars, uncapped (every signal, no position
@@ -13,7 +13,7 @@
 //   POST /shadow/days   one whole record { id, version, days, open, asOf, live }, or { records: [...] } (checkRecord)
 //   GET  /shadow        every shadow record (shadow stage first, then the twins): summary, open positions, last 90
 //                       sessions; 304 when nothing changed
-//   GET  /shadow/trades every shadow trade, a page of whole days at a time (the Neo Cortex journal's Shadow sub-tab)
+//   GET  /shadow/trades every shadow trade, a page of whole days at a time (the Helios journal's Shadow sub-tab)
 import { json } from './lab.js';
 import { feedAgent } from './desk-feed.js';
 import { readWatchlist } from './watchlist.js';
@@ -236,7 +236,7 @@ export async function getShadow({ DB }, req = null, now = Date.now()) {
   return new Response(JSON.stringify({ ok: true, strategies: out, cap: SHADOW_CAP }), { status: 200, headers });
 }
 
-/** Batch 5 D9 (A20): every shadow trade for the Neo Cortex journal's Shadow sub-tab, newest day first, none dropped: a page
+/** Batch 5 D9 (A20): every shadow trade for the Helios journal's Shadow sub-tab, newest day first, none dropped: a page
  *  is `days` whole days (never half a day, so the next page starts cleanly), the first page also carries every open
  *  position. Two or three reads a page; the tab asks page after page only while its Journal is open.
  *  GET /shadow/trades?before=YYYY-MM-DD&days=N → { trades: [...], open: [...] (first page), next: 'YYYY-MM-DD' | null } */

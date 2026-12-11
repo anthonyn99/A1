@@ -78,7 +78,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
   };
   ok('Settings mounts the Memory panel', await openMemory());
   ok('ONE panel holding search, Remembers and the archive', await js(`var r=document.querySelector('${MC}'); return document.querySelectorAll('${MC} [data-memory]').length === 1 && !!r.querySelector('[data-me-q]') && !!r.querySelector('[data-me-col="mem"]') && !!r.querySelector('[data-me-archive]');`));
-  ok('...and Control has no Iris or Neo Cortex section any more', await js(`return !document.querySelector('[data-ctl-sub="neo"]') && !document.querySelector('[data-ctl-sub="cortex"]') && !document.querySelector('[data-quant-memory]');`));
+  ok('...and Control has no Iris or Helios section any more', await js(`return !document.querySelector('[data-ctl-sub="neo"]') && !document.querySelector('[data-ctl-sub="cortex"]') && !document.querySelector('[data-quant-memory]');`));
   await shot('memory-1280');
 
   console.log('\nThe archive line');

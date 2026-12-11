@@ -1,6 +1,6 @@
-// Neo Cortex N9 (A1-Priv docs/TradeHub/quant/n4-09.md): Iris reads Neo Cortex and takes its two actions in the
+// Helios N9 (A1-Priv docs/TradeHub/quant/n4-09.md): Iris reads Helios and takes its two actions in the
 // real page, quant-api and quant-bot played here. The page's own registry answers status, today, why, brief and
-// strategy from the bot; "what did Neo Cortex do today?" brings the journal into the fact sheet; pause and the kill
+// strategy from the bot; "what did Helios do today?" brings the journal into the fact sheet; pause and the kill
 // switch ask Yes / No in the dock first, No sends nothing, Yes sends the pause as Iris's and the kill confirmed.
 //
 // Run: node tests/live/tradehub-cortex-neo.live.js   (own CDP_PORT; TH_PAGE_FILE=<copy> to try an unshipped page)
@@ -82,8 +82,8 @@ function fakeBot() {
         ok('brief: the latest, with Claude\'s commentary and the line-up', b.day === '2026-11-27' && /weak tape/.test(b.commentary) && b.lineup[0] === 'VWAP rejection', JSON.stringify(b));
         const s = await read('cortex.strategy', { name: 'vwap rejection' });
         ok('strategy by name', s.id === 'vwap-rej' && s.stage === 'paper', JSON.stringify(s));
-        const facts = await js(`var m=await import('./TradeHub/iris/registry-facts.js'); var f=await m.registryFacts('what did Neo Cortex do today?', { tickers: [] }, Date.now()); return JSON.stringify(f.map(function(x){return x.text;}));`);
-        ok('"what did Neo Cortex do today?": the journal is in the fact sheet', /Neo Cortex · today, summary/.test(facts) && /Rejected at VWAP|Target 2R/.test(facts), facts);
+        const facts = await js(`var m=await import('./TradeHub/iris/registry-facts.js'); var f=await m.registryFacts('what did Helios do today?', { tickers: [] }, Date.now()); return JSON.stringify(f.map(function(x){return x.text;}));`);
+        ok('"what did Helios do today?": the journal is in the fact sheet', /Helios · today, summary/.test(facts) && /Rejected at VWAP|Target 2R/.test(facts), facts);
       }
       // The dock shows the Yes / No.
       await js(`var d=document.querySelector('[data-nq-dock]'); if(d && d.hidden) document.querySelector('[data-nq-launch]').click(); 1`);

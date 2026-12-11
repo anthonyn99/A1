@@ -1,4 +1,4 @@
--- Neo Cortex N3 (A1-Priv docs/TradeHub/quant/n4-03.md): the strategist's research and its strategies.
+-- Helios N3 (A1-Priv docs/TradeHub/quant/n4-03.md): the strategist's research and its strategies.
 -- A strategy version never changes once stored: an edit is version + 1 (its hash proves it).
 CREATE TABLE IF NOT EXISTS strategies (
   id TEXT NOT NULL,

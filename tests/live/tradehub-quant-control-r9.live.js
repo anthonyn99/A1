@@ -34,7 +34,7 @@ const DESK_W = 1280 + 224;
   await size(DESK_W, 900);
   await boot({ quant: true });
   await tab('prompt');
-  ok('four sub-tabs: Watchlists, Prompts, Data & AI, Alerts (Quant renamed Data & AI; Rules went in TR7; Iris and Neo Cortex moved to their own tabs 2026-11-29)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Prompts|Data & AI|Alerts'`, 10000),
+  ok('four sub-tabs: Watchlists, Prompts, Data & AI, Alerts (Quant renamed Data & AI; Rules went in TR7; Iris and Helios moved to their own tabs 2026-11-29)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Prompts|Data & AI|Alerts'`, 10000),
     await js(`return [...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|');`));
   ok('...Watchlists first, only its section shown', (await shown()) === 'watchlists', await shown());
   for (const [id, want] of [['prompts', 'prompts'], ['quant', 'quant'], ['alerts', 'alerts']]) {
@@ -59,7 +59,7 @@ const DESK_W = 1280 + 224;
   const said = JSON.parse(await js(`var R=(await import('/A1/TradeHub/iris/registry.js')).Registry; return JSON.stringify(await R.get('control').actions.section.run({ name: 'alerts' }));`));
   ok('Iris: "open Control\'s alerts" (control.section alerts)', await until(`document.querySelector('[data-ctl-sub="alerts"]').getAttribute('aria-selected') === 'true'`, 5000) && /alerts/.test(said.shown || ''), JSON.stringify(said));
   await js(`window.tbControlShow('cortex'); 1`); await sleep(300);
-  ok('an old link to Control ▸ Neo Cortex or Iris opens nothing (those sections moved)', !(await js(`return !!document.querySelector('[data-ctl-sub="cortex"]') || !!document.querySelector('[data-ctl-sub="neo"]');`)));
+  ok('an old link to Control ▸ Helios or Iris opens nothing (those sections moved)', !(await js(`return !!document.querySelector('[data-ctl-sub="cortex"]') || !!document.querySelector('[data-ctl-sub="neo"]');`)));
   await js(`document.querySelector('[data-ctl-sub="watchlists"]').click(); 1`); await sleep(400);
   ok('no stray "null" in Watchlists (a missing child used to print as text)', await js(`return !/\\bnull\\b/.test(document.querySelector('[data-ctl-pane="watchlists"]').innerText);`));
 
@@ -95,7 +95,7 @@ const DESK_W = 1280 + 224;
   ok('390 px: each sub-tab is big enough for a finger (32 px)', await js(`return [...document.querySelectorAll('[data-ctl-sub]')].every(function(b){ return b.getBoundingClientRect().height >= 32; });`));
   await size(DESK_W, 900);
   await boot({ quant: false }); await tab('prompt');
-  ok('Quant off: Watchlists, Prompts, Data & AI and Alerts (no Iris, no Neo Cortex)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Prompts|Data & AI|Alerts'`, 10000),
+  ok('Quant off: Watchlists, Prompts, Data & AI and Alerts (no Iris, no Helios)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Prompts|Data & AI|Alerts'`, 10000),
     await js(`return [...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|');`));
 
   ok('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));

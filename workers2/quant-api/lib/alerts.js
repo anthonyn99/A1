@@ -37,7 +37,7 @@ export const ALERT_COUNT_EVERY = 10;
 import { getQuotes } from './data.js';
 import { overnightSession } from './night-watch.js';
 
-export const KINDS = ['price', 'signal', 'graded', 'regime', 'catalyst', 'data', 'order', 'cortex'];   // N8: cortex = Neo Cortex (quant-bot's outbox, lib/cortex-alerts.js). T7: order = a paper order filled, partly filled, cancelled or rejected (lib/order-watch.js)
+export const KINDS = ['price', 'signal', 'graded', 'regime', 'catalyst', 'data', 'order', 'cortex'];   // N8: cortex = Helios (quant-bot's outbox, lib/cortex-alerts.js). T7: order = a paper order filled, partly filled, cancelled or rejected (lib/order-watch.js)
 export const DIRS = ['above', 'below', 'cross', 'enter'];
 export const ALERTS_MAX = 200, COOLDOWN_MIN = 30, HYST_ATR = 0.3, ATR_GUESS = 0.01, FIRES_MAX = 200;
 export const PUSH_URL = 'https://taskhub-reminders.av1.workers.dev';
@@ -51,7 +51,7 @@ export const DEFAULT_CFG = Object.freeze({
   cards: { price: false, signal: false, graded: true, regime: false, catalyst: true, data: false, order: false, cortex: false },
   // T7: which order events and which brokers alert (Control ▸ Alerts ▸ Trading). His own cancels stay quiet by default.
   trading: { filled: true, partial: true, canceled: false, rejected: true, alpaca: true, webull: true },
-  // N8: which Neo Cortex alerts are pushed (Control ▸ Alerts ▸ Neo Cortex); all on by default. D9b added overnight,
+  // N8: which Helios alerts are pushed (Control ▸ Alerts ▸ Helios); all on by default. D9b added overnight,
   // trail, promote, stopped and idea (lib/cortex-alerts.js TYPES; quant-bot lib/outbox.js makes the items).
   cortex: { trades: true, overnight: true, trail: true, promote: true, stopped: true, changes: true, guards: true, idea: true, research: true, brief: true, issues: true },
   speak: true,                           // the page speaks a new alert when voice allows it
@@ -197,7 +197,7 @@ export function checkRule(a) {
   // 'level' stays as Phase 4 stored it (a ranked level's bell); it reads as a price rule.
   const kind = a.kind == null ? 'price' : String(a.kind);
   if (kind !== 'level' && !KINDS.includes(kind)) throw fail(400, 'kind must be one of ' + KINDS.join(' '));
-  if (kind === 'cortex') throw fail(400, 'Neo Cortex alerts have no rules: they are switched in Control ▸ Alerts ▸ Neo Cortex');
+  if (kind === 'cortex') throw fail(400, 'Helios alerts have no rules: they are switched in Control ▸ Alerts ▸ Helios');
   const p0 = a.params && typeof a.params === 'object' && !Array.isArray(a.params) ? a.params : {};
   const params = {};
   let symbol = '*', price = null, lo = null, hi = null;
@@ -299,10 +299,10 @@ export async function orderAlerts(env, req) {
 // would let the same signal or catalyst push again. Test sends are kept too, under rule TEST_RULE.
 export const CLEARED = 2, TEST_RULE = 'test', KEEP_DAYS = 45, KEEP_MIN = 500, KEEP_MAX = 5000;
 const FIRE_KINDS = [...KINDS, 'test'];
-// D9b: a Neo Cortex fire's type is in its key (cx:<type>:...; lib/cortex-alerts.js), null on older fires.
+// D9b: a Helios fire's type is in its key (cx:<type>:...; lib/cortex-alerts.js), null on older fires.
 const cxOf = (r) => (r.kind === 'cortex' ? (/^cx:([a-z]+):/.exec(r.trigger_key || '') || [])[1] || null : null);
 const fireOut = (r) => ({ ...r, devices: parse(r.devices, []), seen: !!r.seen, test: r.rule_id === TEST_RULE, cx: cxOf(r) });
-// The unread count, and how many of them are Neo Cortex's (Display Mode leaves those out of the bell's number).
+// The unread count, and how many of them are Helios's (Display Mode leaves those out of the bell's number).
 const UNSEEN_SQL = "SELECT COUNT(*) AS n, COALESCE(SUM(kind = 'cortex'), 0) AS c FROM alert_fires WHERE seen = 0";
 const unseenOut = (u) => ({ unseen: (u && u.n) || 0, unseenCx: (u && u.c) || 0 });
 /** GET /alerts/fires?limit=50[&before=<id>][&kinds=price,signal][&unread=1]: newest first, the unread count, and
@@ -465,7 +465,7 @@ export const TEST_KINDS = [
   { kind: 'data', what: 'a data provider down', title: 'alpaca is down for 12 min', body: 'TradeHub Quant falls through to the next source.', url: 'status' },
   { kind: 'data', what: 'a budget past 70%', title: 'groq at 72% of today\'s budget', body: '72 of 100 calls', url: 'status' },
   { kind: 'order', what: 'a paper order filled (T7)', title: 'Filled: Buy 10 NVDA at 164.20', body: 'Alpaca paper · limit order', url: 'trading:alpaca' },
-  { kind: 'cortex', what: 'Neo Cortex brief ready (N8)', title: 'Neo Cortex brief ready', body: 'Up $84.20 (+1.68%) vs SPY +0.41% · 7 trades, 5 won.', url: 'cortex:brief:2026-11-30' },
+  { kind: 'cortex', what: 'Helios brief ready (N8)', title: 'Helios brief ready', body: 'Up $84.20 (+1.68%) vs SPY +0.41% · 7 trades, 5 won.', url: 'cortex:brief:2026-11-30' },
 ];
 /** POST /alerts/test-all: B10's "Send every kind once" in Control ▸ Alerts. Each goes through the real push route to
  *  Tony's devices only (taskhub-reminders /quant-push), one notification each, with what quiet hours, "market hours

@@ -68,7 +68,7 @@ export async function spyChange(broker, day, at) {
 
 /** The code-written headline. */
 export function headline(b) {
-  if (b.mode === 'off') return 'Neo Cortex was off today.';
+  if (b.mode === 'off') return 'Helios was off today.';
   const parts = [];
   if (b.pnl != null) parts.push(`${b.pnl >= 0 ? 'Up' : 'Down'} ${money(Math.abs(b.pnl))} (${pct(b.pnlPct)})` + (b.spyPct != null ? ` vs SPY ${pct(b.spyPct)}` : ''));
   parts.push(b.trades ? `${b.trades} trade${b.trades === 1 ? '' : 's'}, ${b.wins} won` : 'no trades closed');

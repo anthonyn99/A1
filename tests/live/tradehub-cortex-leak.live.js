@@ -1,8 +1,8 @@
-// TradeHub Neo Cortex, the leak run (rulebook 22; Batch 11 E10, A1-Priv docs/TradeHub/cortex-evolve.md). A tab left
-// open for days must use no more memory than after its first minute: every Neo Cortex sub-tab is visited, the office
+// TradeHub Helios, the leak run (rulebook 22; Batch 11 E10, A1-Priv docs/TradeHub/cortex-evolve.md). A tab left
+// open for days must use no more memory than after its first minute: every Helios sub-tab is visited, the office
 // zoomed into the brain and a room and back, the Brain's Content and Sources pills opened, many times over. After
 // garbage collection the DOM nodes, event listeners and JS heap must hold level against the first rounds, the office
-// keeps at most one WebGL context, and leaving Neo Cortex gives the context back.
+// keeps at most one WebGL context, and leaving Helios gives the context back.
 //
 // Run: node tests/live/tradehub-cortex-leak.live.js   (own CDP_PORT; ROUNDS=<n> for a longer soak, default 12)
 'use strict';
@@ -63,7 +63,7 @@ const ROUNDS = Math.max(4, Number(process.env.ROUNDS) || 12);
     await size(1600, 1000);
     await boot({ quant: true });
     await tab('cortex');
-    ok('Neo Cortex opens with its sub-tabs', await until(`document.querySelectorAll('[data-ncx-sub]').length >= 6`, 15000));
+    ok('Helios opens with its sub-tabs', await until(`document.querySelectorAll('[data-ncx-sub]').length >= 6`, 15000));
     const ids = await subs();
     ok('the round visits every sub-tab, the Desk and the Brain among them', ids.includes('desk') && ids.includes('brain'), ids.join());
     await round(ids); await round(ids);
@@ -81,18 +81,18 @@ const ROUNDS = Math.max(4, Number(process.env.ROUNDS) || 12);
     ok('no stray documents (frames) pile up', later.docs <= first.docs, first.docs + ' -> ' + later.docs);
     ok('the office holds at most one WebGL context, however often the Desk opens', later.gl <= 1, later.gl);
 
-    console.log('\n3. Leaving Neo Cortex');
+    console.log('\n3. Leaving Helios');
     await tab('market'); await sleep(800);
     const gone = await measure();
     console.log('    after leaving: ' + JSON.stringify(gone));
     ok('leaving gives the WebGL context back', gone.gl === 0, gone.gl);
-    // Back for two more rounds and out again: the Market tab must come back exactly as heavy, so nothing of Neo Cortex stays.
+    // Back for two more rounds and out again: the Market tab must come back exactly as heavy, so nothing of Helios stays.
     await tab('cortex'); await until(`document.querySelectorAll('[data-ncx-sub]').length >= 6`, 15000);
     await round(ids); await round(ids);
     await tab('market'); await sleep(800);
     const again = await measure();
     console.log('    after two more rounds and leaving again: ' + JSON.stringify(again));
-    ok('leaving leaves nothing behind: the Market tab\'s nodes and listeners match after more Neo Cortex rounds', Math.abs(again.nodes - gone.nodes) <= Math.max(20, gone.nodes * 0.02) && again.listeners - gone.listeners <= 20, JSON.stringify({ gone, again }));
+    ok('leaving leaves nothing behind: the Market tab\'s nodes and listeners match after more Helios rounds', Math.abs(again.nodes - gone.nodes) <= Math.max(20, gone.nodes * 0.02) && again.listeners - gone.listeners <= 20, JSON.stringify({ gone, again }));
     ok('no page errors', errs.length === 0, errs.join(' | '));
   } catch (e) { ok('the run finished', false, e.stack); }
   console.log(`\n${pass} passed, ${fail} failed`);

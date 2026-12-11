@@ -1,4 +1,4 @@
-// neo-vm (workers3/neo-vm): the worker that asks Oracle for Neo Cortex's free Arm VM every 15 minutes. A fake
+// neo-vm (workers3/neo-vm): the worker that asks Oracle for Helios's free Arm VM every 15 minutes. A fake
 // Oracle plays every answer; a throwaway RSA key checks the request signature verifies.
 //
 // Run: node tests/neo-vm.test.js

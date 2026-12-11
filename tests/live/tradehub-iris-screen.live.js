@@ -80,7 +80,7 @@ const TABS = ['portfolio', 'journal', 'playbook', 'prompt', 'catalysts', 'news',
     const opened = await until(`[...document.querySelectorAll('.a1-scrim, [role="dialog"]')].some(x=>x.getClientRects().length && !x.closest('[data-nq-dock]'))`, 3000);
     r = await run('screen.close', {});
     ok('open a Settings popup by name, then "close the popup" closes it', opened && r.ok && await until(`![...document.querySelectorAll('.a1-scrim, [role="dialog"]')].some(x=>x.getClientRects().length && !x.closest('[data-nq-dock]'))`, 3000), JSON.stringify(r));
-  } else ok('open a Settings popup by name, then close it (a tab with a Settings button)', false, 'no Settings button on Neo Cortex');
+  } else ok('open a Settings popup by name, then close it (a tab with a Settings button)', false, 'no Settings button on Helios');
   r = await run('screen.close', {});
   ok('"close the popup" with none open: says so', !r.ok && /no popup is open/.test(r.shown), JSON.stringify(r));
 

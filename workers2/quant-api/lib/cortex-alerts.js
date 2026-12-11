@@ -1,9 +1,9 @@
-// N8: Neo Cortex's alerts arrive here from quant-bot's outbox (A1-Priv docs/TradeHub/quant/n4-08.md; quant-bot
+// N8: Helios's alerts arrive here from quant-bot's outbox (A1-Priv docs/TradeHub/quant/n4-08.md; quant-bot
 // lib/outbox.js). POST /alerts/cortex { items: [{ key, type, ts, title, body, route, symbol? }] } with the shared secret
 // in `x-cortex-secret` (CORTEX_SECRET on both workers; no Orca key: quant-bot holds none). The kind `cortex` and its
-// switches (cfg.cortex, one per TYPES entry; Control ▸ Alerts ▸ Neo Cortex) decide what is pushed;
+// switches (cfg.cortex, one per TYPES entry; Control ▸ Alerts ▸ Helios) decide what is pushed;
 // more than BURST trades in one minute become one summary push. A fire's key starts cx:<type>: (D9b), so the bell
-// can show one Neo Cortex type (GET /alerts/fires?cx=trail,guards). Then lib/alerts.js fire(): once per key, quiet hours,
+// can show one Helios type (GET /alerts/fires?cx=trail,guards). Then lib/alerts.js fire(): once per key, quiet hours,
 // the bell (alert_fires), the push to Tony's devices.
 import { readCfg, fire, standingRules, push, pageUrl, tagOf, isMuted } from './alerts.js';
 import { json, fail } from './http.js';
@@ -40,7 +40,7 @@ export function fold(items, tz = 'America/Denver') {
     const at = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(m * 60_000));
     // The key covers every folded trade: a resent minute with one more trade is a new summary, never a silent duplicate.
     out.push({ key: 'sum:' + tagOf(list.map((x) => x.key).sort().join('|')), type: 'trades', ts: m * 60_000, symbol: null, route: 'cortex:today',
-      title: `Neo Cortex: ${list.length} trades at ${at}`, body: clip(list.map((x) => x.title.replace(/^Neo Cortex:\s*/, '')).join(' · '), 400) });
+      title: `Helios: ${list.length} trades at ${at}`, body: clip(list.map((x) => x.title.replace(/^Helios:\s*/, '')).join(' · '), 400) });
   }
   return [...items.filter((x) => !folded.has(x)), ...out];
 }
@@ -54,7 +54,7 @@ export async function cortexAlerts(env, req, now = Date.now(), { send = push } =
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail(400, 'the body is { items: [...] }');
   const items = itemsOf(body);
   const cfg = await readCfg(env);
-  if (cfg.kinds.cortex === false) return json({ ok: true, skipped: 'Neo Cortex alerts are off', fired: [] });
+  if (cfg.kinds.cortex === false) return json({ ok: true, skipped: 'Helios alerts are off', fired: [] });
   const eligible = items.filter((x) => cfg.cortex[x.type] !== false);
   const muted = eligible.filter((x) => isMuted(cfg, x.symbol, now));
   const wanted = [...fold(eligible.filter((x) => !isMuted(cfg, x.symbol, now)), cfg.quiet.tz), ...muted];

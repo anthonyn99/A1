@@ -119,7 +119,7 @@ here in full and wins over any older doc:
   [docs/A1-Priv/a1-priv-move-plan.md](docs/A1-Priv/a1-priv-move-plan.md), section "Moving
   another program later".
 - **"continue TradeHub Quant" (Claude, Codex or Antigravity; the three hand off to each other):** read
-  `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-trading.md` §0 (Part 2, Neo Cortex N0-N10: the NEXT
+  `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-trading.md` §0 (Part 2, Helios N0-N10: the NEXT
   phase, the Part 2 hand-off block and log; TR1-TR8 are complete) and build from there, updating §0 after every step. Codex reads [AGENTS.md](AGENTS.md), Antigravity
   [GEMINI.md](GEMINI.md). Claude also publishes `A1-Priv\docs\TradeHub\quant-plan-page.html` to the plan artifact when the log says
   Codex or Antigravity updated it.
@@ -135,21 +135,21 @@ here in full and wins over any older doc:
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-refine-3.md` and build its
   phases C1-C4 in order** (the work stays on Tony's account; the one plan artifact
   is named in quant-refine-2.md §0). Batch 3 COMPLETE 2026-11-21. **Batch 4, Trading
-  app + Neo Cortex (was "Iris Autopilot"; 2026-11-21, phases T0-T9 then N0-N10, Part 2 refined with Tony 2026-11-24; Part 1 T0-T9 COMPLETE 2026-11-22): "continue Quant" /
+  app + Helios (was "Iris Autopilot"; 2026-11-21, phases T0-T9 then N0-N10, Part 2 refined with Tony 2026-11-24; Part 1 T0-T9 COMPLETE 2026-11-22): "continue Quant" /
   "next Trading phase" = read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-trading.md`, build the phase it
   names, and update the plan artifact's `#trading` section at each phase's start and
-  end.** **Batch 5 "The Desk" (2026-12-06, D0-D10: Neo Cortex as a team of agents,
+  end.** **Batch 5 "The Desk" (2026-12-06, D0-D10: Helios as a team of agents,
   sub-tabs, scalping, trailing stops, every timeframe, 23-hour market): "continue Desk" /
   "continue Quant" = read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-desk.md`;
   after EVERY sub-step tick its Progress list, log it, and publish the artifact's `#desk`
   section + the repo copy, so Codex/Antigravity/another account can pick up. COMPLETE 2026-12-07 (one watch item, see its §0).** **Batch 6
-  "Mobile & Tablet" (2026-12-07, M0-M9: TradeHub redesigned for phone and tablet, Neo Cortex excluded): "continue
+  "Mobile & Tablet" (2026-12-07, M0-M9: TradeHub redesigned for phone and tablet, Helios excluded): "continue
   mobile" = read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\mobile-overhaul.md`, build the phase it names;
   after every sub-step tick it, log it, and publish the artifact's `#mobile` section + the repo copy. COMPLETE
   2026-12-07 (optional follow-ups in its §0).** **Batch 7 "The Four Desks" (2026-12-08, F0-F11: Day / Swing / Invest /
-  Scalp Scouts and Traders, Neo Cortex on an Oracle Always Free VM + a Live Desk for Day and Scalp, the Desk's "where it
-  runs", the Neo Cortex redesign): "continue Desks" / "continue Quant" = read §0 of
+  Scalp Scouts and Traders, Helios on an Oracle Always Free VM + a Live Desk for Day and Scalp, the Desk's "where it
+  runs", the Helios redesign): "continue Desks" / "continue Quant" = read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-roles.md`; after every sub-step tick its §3, log it, and publish
   the artifact's `#roles` section + the repo copy. Tony 2026-12-08: build phase to phase in one go, testing each.** The plan stays
   in private A1-Priv (A1 is public). Otherwise read §0 of
@@ -159,14 +159,14 @@ here in full and wins over any older doc:
   (`workers2/quant-api`, account 2, D1 only, no KV), the worker's test
   (`tests/quant-api.test.js`) and the live tests (`tests/live/tradehub-quant-*`,
   `tradehub-playbook-switch`).
-- **Neo Cortex redesign** ("continue Cortex redesign", any Neo Cortex UI ask; Batch 10, 2026-12-10, NC0-NC13): read §0 of
+- **Helios redesign** ("continue Cortex redesign", any Helios UI ask; Batch 10, 2026-12-10, NC0-NC13): read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\cortex-redesign.md`; one sub-tab at a time, artifact section `#cortex`
   and the repo copy updated after each phase. **COMPLETE 2026-12-10** (Claude built the Desk as a three.js office, ND; NC13 wired it to Iris); §0 says what to do with a new ask.
   **Refinements 3** ("continue Cortex refine 3"; 2026-12-10, CR0-CR10: standard colours, exit words, the idea popup,
   the HQ rebuilt with robots): read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\cortex-refine-3.md`; artifact
   chapter `#cxrefine` and the repo copy updated after each phase. **COMPLETE 2026-12-10**; the HQ's code is all in
   A1-Priv `TradeHub/ui/office/`, mapped in `docs/TradeHub/cortex-office.md`.
-- **Neo Cortex evolves** ("continue Evolve", "next Evolve phase"; Batch 11, 2026-12-10, E0-E10: issues history, data
+- **Helios evolves** ("continue Evolve", "next Evolve phase"; Batch 11, 2026-12-10, E0-E10: issues history, data
   usage, architecture audit, internet strategies, chart reading, integrity, learning): read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\cortex-evolve.md`; after every sub-step tick it, log it, and update the
   artifact's `#evolve` section (chapter 29) + the repo copy. **COMPLETE 2026-12-11** (E0-E10); its §0 lists Tony's open decisions and the first-session before and after.

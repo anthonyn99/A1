@@ -1,4 +1,4 @@
--- Neo Cortex, 2026-12-05 night (Tony: "have unlimited shadow entries open and being worked on ... as if real trades were
+-- Helios, 2026-12-05 night (Tony: "have unlimited shadow entries open and being worked on ... as if real trades were
 -- being done so i can see the process of everything"): each shadow record's open positions, marked to the latest
 -- 5-minute close, rewritten by Tony's PC every 15 minutes in the session and after the close (A1-Priv
 -- tools/strat/shadow.mjs). One row per strategy version; shadow_days keeps the closed trades. The same night every new

@@ -18,7 +18,7 @@
 //   TR1 a waiting take profit dropped from the chart (only that leg; the line goes at once)
 //   T7  Control ▸ Alerts has a Trading section ([data-al-trading]: events + brokers); Trading's Alerts button ([data-trade-alerts])
 //       goes there; an order alert's link (#alert=trading:<broker>) opens Trading on that broker
-//   N10A Neo Cortex account, positions and orders in Trading and on Charts, all read-only
+//   N10A Helios account, positions and orders in Trading and on Charts, all read-only
 //
 // Run: CDP_PORT=93xx node tests/live/tradehub-trading.live.js    PHASES=T2,T3 runs only those tags.
 'use strict';
@@ -38,9 +38,9 @@ const ok = (ph, name, cond, extra) => {
 };
 
 async function n10a({ js, until, tab }) {
-  // Tony 2026-11-27: Neo Cortex is not a broker. Trading offers real accounts only; Neo Cortex is its own tab.
+  // Tony 2026-11-27: Helios is not a broker. Trading offers real accounts only; Helios is its own tab.
   await tab('trading');
-  ok('N10A', 'the broker list is Alpaca and Webull, without Neo Cortex', await until(`Array.from(document.querySelector('[data-trade-broker]')?.options || [], o => o.textContent).join() === 'Alpaca,Webull'`),
+  ok('N10A', 'the broker list is Alpaca and Webull, without Helios', await until(`Array.from(document.querySelector('[data-trade-broker]')?.options || [], o => o.textContent).join() === 'Alpaca,Webull'`),
     await js(`return Array.from(document.querySelector('[data-trade-broker]')?.options || [], o => o.textContent).join();`));
   ok('N10A', 'the header keeps Paper | Live (Paper on)', await js(`var l=document.querySelector('[data-trading-tab] [data-trade-mode="live"]'); return !!l && document.querySelector('[data-trading-tab] [data-trade-mode="paper"]').getAttribute('aria-pressed') === 'true';`));
   await tab('portfolio');
@@ -52,7 +52,7 @@ async function n10a({ js, until, tab }) {
     if (!req.url.startsWith(BOT + '/')) return api.mock.handle(req);
     if (req.method === 'OPTIONS') return { status: 204, text: '' };
     if ((req.headers.Authorization || req.headers.authorization) !== 'Bearer ' + KEY) return { status: 401, json: { error: 'unauthorized' } };
-    if (req.method !== 'GET' || new URL(req.url).pathname !== '/account') return { status: 404, json: { error: 'Unexpected Neo Cortex request' } };
+    if (req.method !== 'GET' || new URL(req.url).pathname !== '/account') return { status: 404, json: { error: 'Unexpected Helios request' } };
     return { json: {
       account: { equity: 5040, cash: 4400, buying_power: 2200, booked: true, broker_equity: 100040, day_pnl: 25, deployed: 800 },
       book: { capital: 5000, bp_cap: 3000 },
@@ -964,7 +964,7 @@ async function n10a({ js, until, tab }) {
       await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); 1`);
       await tab('trading'); await setBrokerTo('alpaca'); await until(`${EQ}==='$100,000.00'`, 6000);
       ok('T9', 'Add card is a button that opens the popup', await openPk('[data-trading-tab]') && await until(`!!${PK}`, 3000));
-      ok('T9', '...a section per card tab: Trading first ("This tab"); no Risk, Scanner, Invest, Iris or Neo Cortex since 2026-12-04', await js(`var t=[].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join(); return t==='trading,market,charts' && /This tab/.test(${PK}.querySelector('[data-cpk-tab="trading"]').textContent);`),
+      ok('T9', '...a section per card tab: Trading first ("This tab"); no Risk, Scanner, Invest, Iris or Helios since 2026-12-04', await js(`var t=[].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join(); return t==='trading,market,charts' && /This tab/.test(${PK}.querySelector('[data-cpk-tab="trading"]').textContent);`),
         await js(`return [].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join();`));
       ok('T9', '...each card with a drawn preview (its line as the tooltip); the ones on the grid say so', await js(`var a=${PK}.querySelector('[data-cpk-item="trading:account"]'); return !!a && /On this tab/.test(a.textContent) && !!a.querySelector('.cpk-pv svg') && (a.getAttribute('title') || '').length > 20;`));
       ok('T9', '...the popup fits the screen' + (w < 600 ? ' as a bottom sheet, tabs as chips' : ', centred'), await js(`var r=${PK}.getBoundingClientRect(); return r.width <= innerWidth && ${w < 600 ? 'Math.abs(r.bottom - innerHeight) < 2 && getComputedStyle(' + PK + '.querySelector(".cpk-nav")).flexDirection==="row"' : 'r.left > 0 && r.top > 0'};`), await js(`return JSON.stringify(${PK}.getBoundingClientRect());`));

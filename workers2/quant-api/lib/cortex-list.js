@@ -1,10 +1,10 @@
-// The watchlist Neo Cortex watches (Tony 2026-12-09: "in Neo Cortex settings, allow me to choose which watchlist to
-// watch ... Neo Cortex should ALWAYS work off of the selected watchlist, and if it's changed, or tickers are added/removed,
+// The watchlist Helios watches (Tony 2026-12-09: "in Helios settings, allow me to choose which watchlist to
+// watch ... Helios should ALWAYS work off of the selected watchlist, and if it's changed, or tickers are added/removed,
 // it should adapt to that as well, always"). Meta row `cortex-list` = { id, name, symbols, at } (absent = the lists
 // TradeHub follows, the meta row `watchlist`, as before).
 //   id 'wb:<n>'   one of Tony's Webull lists: read again here from tradeboard-api (its edge cache, 60 s) at most every
 //                 15 minutes per isolate when quant-bot or the runner asks, so a ticker added in Webull's app reaches
-//                 Neo Cortex with TradeHub closed; the row is written only when the list's stocks changed
+//                 Helios with TradeHub closed; the row is written only when the list's stocks changed
 //   other ids     the TradeHub list or one of Tony's own lists: they change only on the page, which sends them on change
 //
 //   GET  /cortex/list               { ok, pick }                       (Tony's key)  what Settings shows

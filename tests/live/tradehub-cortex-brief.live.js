@@ -1,7 +1,7 @@
-// Neo Cortex N8 (A1-Priv docs/TradeHub/quant/n4-08.md): the daily brief and Neo Cortex's alerts in the real page,
+// Helios N8 (A1-Priv docs/TradeHub/quant/n4-08.md): the daily brief and Helios's alerts in the real page,
 // quant-api and quant-bot played here. The Daily brief card (numbers, Claude's review, tomorrow, the week) and its
 // history picker; the deep links a push carries (cortex:brief:<day>, cortex:today:<day>:<id>); Control ▸ Alerts ▸ Iris
-// Cortex and the Status card's Alerts button; the bell's Neo Cortex filter; Analysis ▸ Debrief ▸ Neo Cortex; three widths.
+// Cortex and the Status card's Alerts button; the bell's Helios filter; Analysis ▸ Debrief ▸ Helios; three widths.
 //
 // Run: node tests/live/tradehub-cortex-brief.live.js   (own CDP_PORT; TH_PAGE_FILE=<copy> to try an unshipped page)
 'use strict';
@@ -94,25 +94,25 @@ function fakeBot() {
     ok('cortex:brief:<day> opens the tab on that day\'s brief', await until(`!!document.querySelector('[data-cortex-tab]') && document.querySelector('[data-ncx-brief]') && document.querySelector('[data-ncx-brief]').getAttribute('data-ncx-brief') === ${JSON.stringify(bot.today)}`, 10000));
     await tab('portfolio');
     await route('cortex:today:' + bot.today + ':7');
-    ok('cortex:today:<day>:<id> opens Neo Cortex ▸ Journal and that move\'s drawer', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && document.querySelector('[data-ncx-journal-events]') && /Rejected at VWAP/.test(d.innerText); })()`, 10000));
+    ok('cortex:today:<day>:<id> opens Helios ▸ Journal and that move\'s drawer', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && document.querySelector('[data-ncx-journal-events]') && /Rejected at VWAP/.test(d.innerText); })()`, 10000));
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
 
-    console.log('\n3. Control ▸ Alerts ▸ Neo Cortex');
+    console.log('\n3. Control ▸ Alerts ▸ Helios');
     await tab('cortex');
     await until(`!!document.querySelector('[data-ncx-sub="overview"]')`, 8000); await js(`document.querySelector('[data-ncx-sub="overview"]').click(); 1`);   // the tab remembers the Brief sub-tab
     await until(`!!${card('status')} && !!${card('status')}.querySelector('[data-ncx="alerts"]')`, 8000);
     await js(`${card('status')}.querySelector('[data-ncx="alerts"]').click(); 1`);
-    ok('the Status card\'s Alerts button lands on the Neo Cortex section', await until(`(function(){ var b=document.querySelector('[data-al-cortex]'); if(!b) return false; var r=b.getBoundingClientRect(); return r.height>0 && r.top < innerHeight && r.bottom > 0; })()`, 8000));
+    ok('the Status card\'s Alerts button lands on the Helios section', await until(`(function(){ var b=document.querySelector('[data-al-cortex]'); if(!b) return false; var r=b.getBoundingClientRect(); return r.height>0 && r.top < innerHeight && r.bottom > 0; })()`, 8000));
     ok('...its eleven switches (D9b; issues since Batch 11 E3), all on by default, each with a line on what it sends', await js(`var x=[...document.querySelectorAll('[data-al-cortex-on]')]; return x.length===11 && x.every(function(i){return i.checked && i.closest('label').querySelector('small').textContent.length > 20;}) && x.map(function(i){return i.getAttribute('data-al-cortex-on');}).join()==='trades,overnight,trail,promote,stopped,changes,guards,idea,research,brief,issues';`), await js(`return [...document.querySelectorAll('[data-al-cortex-on]')].map(function(i){return i.getAttribute('data-al-cortex-on');}).join();`));
-    ok('...and the kind itself is under its own heading', await js(`return !!document.querySelector('[data-tal-group="neo-cortex"] [data-tal-kind="cortex"]');`));
-    ok('Add alert does not offer Neo Cortex (it has switches, not rules)', await js(`var s=document.querySelector('[data-tal-newkind]'); return !!s && ![...s.options].some(function(o){return o.value==='cortex';});`));
+    ok('...and the kind itself is under its own heading', await js(`return !!document.querySelector('[data-tal-group="helios"] [data-tal-kind="cortex"]');`));
+    ok('Add alert does not offer Helios (it has switches, not rules)', await js(`var s=document.querySelector('[data-tal-newkind]'); return !!s && ![...s.options].some(function(o){return o.value==='cortex';});`));
     await js(`document.querySelector('[data-al-cortex-on="trades"]').click(); 1`);
     ok('unticking Trades saves cortex.trades = false', await until(`true`, 100) && await (async () => { for (let i = 0; i < 30; i++) { const p = api.posted && api.posted.alertCfg; if (p && p.length && p[p.length - 1].cortex && p[p.length - 1].cortex.trades === false) return true; await sleep(200); } return false; })(), JSON.stringify(api.posted && api.posted.alertCfg && api.posted.alertCfg.slice(-1)));
     const filters = await js(`var A=await import('/A1/TradeHub/data/alerts.js'); return JSON.stringify(A.FILTERS.find(function(f){return f.k==='cortex';}));`);
-    ok('the bell\'s notification center has a Neo Cortex filter', /"kinds":\["cortex"\]/.test(filters), filters);
+    ok('the bell\'s notification center has a Helios filter', /"kinds":\["cortex"\]/.test(filters), filters);
 
-    console.log('\n4. Analysis ▸ Debrief ▸ Neo Cortex');
+    console.log('\n4. Analysis ▸ Debrief ▸ Helios');
     await until('window.tbDebrief && window.MagiBrief', 20000);   // as tradehub-debrief.live.js: Debrief draws MAGI's answer with MagiBrief
     await js(`window.MagiBrief.setView('brief'); 1`);
     await js(`
@@ -125,7 +125,7 @@ function fakeBot() {
       host.__root=ReactDOM.createRoot(host);
       host.__root.render(React.createElement(window.tbDebrief.Debrief, {onClose:function(){}, promptText:'', searches:[]}));
       1`);
-    ok('Debrief has a Neo Cortex tab', await until(`!!document.querySelector('.dbr-tabs [data-dkey="cortex"]')`, 8000), await js('return JSON.stringify(window.__errs) + " dbr:" + !!document.querySelector(".dbr");') + ' console: ' + cons.slice(-3).join(' || '));
+    ok('Debrief has a Helios tab', await until(`!!document.querySelector('.dbr-tabs [data-dkey="cortex"]')`, 8000), await js('return JSON.stringify(window.__errs) + " dbr:" + !!document.querySelector(".dbr");') + ' console: ' + cons.slice(-3).join(' || '));
     await js(`document.querySelector('.dbr-tabs [data-dkey="cortex"]').click(); 1`);
     ok('...it draws the newest ready brief with its own day picker', await until(`(function(){ var b=document.querySelector('[data-dbr-cortex] [data-ncx-brief]'); return b && /Claude's review/i.test(b.innerText) && !!b.querySelector('[data-ncx-briefday]'); })()`, 10000),
       await js(`var b=document.querySelector('[data-dbr-cortex]'); return b ? b.innerText : 'none';`));

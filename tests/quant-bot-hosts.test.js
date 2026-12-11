@@ -1,4 +1,4 @@
-// Where Neo Cortex's jobs run (Batch 7 F7; A1-Priv docs/TradeHub/quant-roles.md): quant-bot's host table
+// Where Helios's jobs run (Batch 7 F7; A1-Priv docs/TradeHub/quant-roles.md): quant-bot's host table
 // (workers3/quant-bot/lib/hosts.js: beats, leases, the cut-over list in bot_meta) on a REAL SQLite D1 with every migration.
 //
 // Run: node tests/quant-bot-hosts.test.js

@@ -1,4 +1,4 @@
-// TradeHub Neo Cortex ▸ Desk, the office (Batch 10 ND, A1-Priv TradeHub/ui/office/, three.js in
+// TradeHub Helios ▸ Desk, the office (Batch 10 ND, A1-Priv TradeHub/ui/office/, three.js in
 // TradeHub/ui/office/three.js). Seven rooms round the brain, a hovering card per room, a click on a card glides in
 // and opens the room's cards (left and right on a desktop, under the office on a phone), All rooms and Escape glide
 // back; one card per agent (the desks as Scout → Trader pairs, the shared teams), the idea card with A1's grip, every
@@ -46,7 +46,7 @@ const ok = (name, cond, extra) => {
     ok('the canvas fills its card at a capped pixel ratio', await js(`var cv=document.querySelector('[data-ncx-office] canvas'), r=cv.getBoundingClientRect(), k=document.querySelector('[data-ncx-office-card]').getBoundingClientRect(); return cv.width>0 && cv.width <= Math.ceil(r.width*1.75)+1 && Math.abs(r.width-k.width) < 3 && r.height >= 400;`));
     ok('the room cards sit inside the office', await js(`var k=document.querySelector('[data-ncx-office-card]').getBoundingClientRect(); return [...document.querySelectorAll('[data-ncx-office-room]:not(.is-off)')].every(function(p){ var r=p.getBoundingClientRect(); return r.left>=k.left-2 && r.right<=k.right+2 && r.top>=k.top-2 && r.bottom<=k.bottom+2; });`),
       await js(`var k=document.querySelector('[data-ncx-office-card]').getBoundingClientRect(); return [...document.querySelectorAll('[data-ncx-office-room]:not(.is-off)')].map(function(p){ var r=p.getBoundingClientRect(); return p.dataset.ncxOfficeRoom+':'+Math.round(r.left-k.left)+','+Math.round(r.top-k.top)+','+Math.round(k.right-r.right)+','+Math.round(k.bottom-r.bottom); }).join(' ');`));
-    ok('the title chip counts the agents and rooms; zoom in, out and home are outlined buttons with names', await js(`var t=document.querySelector('.nco-top').textContent; var b=[...document.querySelectorAll('.nco-ctl button')]; return /Neo Cortex HQ/.test(t) && /7 rooms/.test(t) && b.length===3 && b.every(function(x){ return x.getAttribute('aria-label') && getComputedStyle(x).borderTopStyle==='solid'; });`));
+    ok('the title chip counts the agents and rooms; zoom in, out and home are outlined buttons with names', await js(`var t=document.querySelector('.nco-top').textContent; var b=[...document.querySelectorAll('.nco-ctl button')]; return /Helios HQ/.test(t) && /7 rooms/.test(t) && b.length===3 && b.every(function(x){ return x.getAttribute('aria-label') && getComputedStyle(x).borderTopStyle==='solid'; });`));
     await sleep(1500); await shot('office-1600');
 
     console.log('\n2. Going into a room and back');

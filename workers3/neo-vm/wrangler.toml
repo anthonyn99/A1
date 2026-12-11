@@ -1,5 +1,5 @@
 name = "neo-vm"
-# Asks Oracle for Neo Cortex's free Arm VM every 15 minutes while Tony's PC is off (worker.js; A1-Priv
+# Asks Oracle for Helios's free Arm VM every 15 minutes while Tony's PC is off (worker.js; A1-Priv
 # docs/TradeHub/quant-roles.md F5). Account 3; deploys via .github/workflows/deploy-workers3.yml, else by hand:
 # CLOUDFLARE_ACCOUNT_ID=<account 3> npx wrangler deploy. No account_id here on purpose.
 main = "worker.js"

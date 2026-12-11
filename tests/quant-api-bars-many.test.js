@@ -1,6 +1,6 @@
 /* quant-api Batch 11 E2: /bars/many, the PC's batched top-ups. providers/alpaca.js barsMany reads many stocks in one
    multi-symbol call per feed (SIP up to the free edge, IEX after it), marks the edge's volume as partial exactly as
-   bars() does, and counts every call in the ledger; worker.js keeps a Neo Cortex lane (CORTEX_SHARE of Alpaca's day)
+   bars() does, and counts every call in the ledger; worker.js keeps a Helios lane (CORTEX_SHARE of Alpaca's day)
    so the charts always have the rest. */
 'use strict';
 const path = require('path');
@@ -50,7 +50,7 @@ const ok = (n, c, d) => { if (c) { pass++; console.log('  ok   ' + n); } else { 
   const W = await import(pathToFileURL(path.join(root, 'worker.js')).href);
   const lane = new Ledger({ DB: null }, now);
   lane.used.alpaca = Math.floor(CAPS.alpaca * W.CORTEX_SHARE) - 1;
-  ok('the Neo Cortex lane is open under its share', !W.cortexLaneFull(lane));
+  ok('the Helios lane is open under its share', !W.cortexLaneFull(lane));
   lane.used.alpaca += 1;
   ok('...and full at it, with the rest of the day kept for the charts', W.cortexLaneFull(lane) && W.CORTEX_SHARE < 1 && W.CORTEX_SHARE >= 0.5);
   ok('the batch limits are sane', W.MANY_MAX === 40 && W.MANY_DAYS === 7);

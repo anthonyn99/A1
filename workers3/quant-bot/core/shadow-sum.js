@@ -1,5 +1,5 @@
 // COPY of A1-Priv TradeHub/core/shadow-sum.js, made by A1-Priv tools/sync-core.mjs. Edit the original, then run it again.
-// Neo Cortex shadow: one record's summary, computed in ONE place (2026-12-08, the shadow write fix). Tony's PC (and the
+// Helios shadow: one record's summary, computed in ONE place (2026-12-08, the shadow write fix). Tony's PC (and the
 // Oracle VM) holds every day of a record and sends only the days that changed; quant-bot keeps the summary beside the
 // open positions (shadow_open), so neither the lifecycle nor the Shadow sub-tab has to read every day again. When a whole
 // record arrives (a reset), quant-bot computes the same summary itself from this same function.

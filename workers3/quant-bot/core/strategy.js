@@ -16,7 +16,7 @@
 // Target = { target: 'r' | 'percent' | 'level', value }; TimeExit = { bars, at?: 'close' | 'open' } ('open': out at the open
 // of the Nth bar after the entry bar, e.g. a night's hold; default the Nth bar's close).
 //
-// v2 (Neo Cortex, docs/TradeHub/quant/n4-01.md) adds, all optional for v1:
+// v2 (Helios, docs/TradeHub/quant/n4-01.md) adds, all optional for v1:
 //   id, version (immutable once published), thesis, invalidation, edge (words only),
 //   window: { start, end } 'HH:MM' New York (when entries may open), flattenBy 'HH:MM' (only earlier than
 //   the defaults), earningsBlackout (default true), sizing { kind: 'conviction', min, max } (% of the book),
@@ -172,7 +172,7 @@ export function checkStrategy(spec, { bot = false, shadow = false, approvedSessi
   return { ok: !e.length, errors: [...new Set(e)] };
 }
 
-/* ── v2 (Neo Cortex) ─────────────────────────────────────────────────────── */
+/* ── v2 (Helios) ─────────────────────────────────────────────────────── */
 export const ID_RE = /^[a-z0-9][a-z0-9-]{2,39}$/, HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Day trades flatten by these (New York); a half day closes at 13:00, so 12:55 / 12:50. */
 export const FLATTEN = { long: '15:55', short: '15:50' }, FLATTEN_HALF = { long: '12:55', short: '12:50' };
@@ -181,7 +181,7 @@ export const BOT_MAX_SYMBOLS = 40, BOT_MAX_POSITIONS = 6, BOT_RISK_BAND = { min:
 /** D6: a 1- or 2-minute strategy is read every minute or two, so it trades at most 12 symbols (the bot's CPU). */
 export const FAST_MAX_SYMBOLS = 12;
 const maxSymbols = (spec) => (spec && TF_MIN[spec.timeframe] < 5 ? FAST_MAX_SYMBOLS : BOT_MAX_SYMBOLS);
-/** Every Neo Cortex strategy trades Tony's CURRENT watchlist (Tony 2026-12-05: "all strats should be applicable to ANY
+/** Every Helios strategy trades Tony's CURRENT watchlist (Tony 2026-12-05: "all strats should be applicable to ANY
  *  of my tickers, and the tickers should always update when I add or remove one"), plus the two index funds the
  *  strategist's cache always holds. The stored spec keeps the symbols it was gated on; the bot, the gate and the
  *  decision check swap them for this list when they read it. No watchlist known → the spec's own symbols. */
@@ -287,7 +287,7 @@ function checkBot(spec, e, shadow = false, approvedSessions = []) {
  *  differ here, or the "edit" changed nothing. FNV-1a over canonical JSON, hex. */
 export function specHash(spec) {
   const skip = new Set('name thesis invalidation edge version from to'.split(' '));   // words, and the backtest span
-  // A Neo Cortex (v2) strategy trades Tony's current watchlist whatever symbols it carries (followWatchlist), so its
+  // A Helios (v2) strategy trades Tony's current watchlist whatever symbols it carries (followWatchlist), so its
   // symbols are not part of its rules: a watchlist change must never make a "new version" of every strategy.
   if (spec && spec.v === STRATEGY_V2) skip.add('universe');
   const canon = (x) => (Array.isArray(x) ? '[' + x.map(canon).join(',') + ']' : x && typeof x === 'object'

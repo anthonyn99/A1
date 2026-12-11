@@ -40,7 +40,7 @@ const PROMPTS = [
 ];
 
 const tabs = (c, sel) => evalJs(c, `return JSON.stringify([...document.querySelectorAll('${sel} .tb-navtab')].map(b=>b.dataset.navid));`).then(JSON.parse);
-// The saved order also keeps tabs that are not on screen (Neo Cortex with Quant off, P2-21's privacy tabs), each where it
+// The saved order also keeps tabs that are not on screen (Helios with Quant off, P2-21's privacy tabs), each where it
 // was: compare only the tabs shown.
 const savedNav = (c) => evalJs(c, "var s=JSON.parse(localStorage.getItem('tb_nav_order_v1')||'null'); if(!s) return 'null'; var shown=new Set([...document.querySelectorAll('.tb-navtab')].map(function(b){return b.dataset.navid;})); return JSON.stringify(s.filter(function(id){return shown.has(id);}));").then(JSON.parse);
 const chips = (c) => evalJs(c, "return JSON.stringify([...document.querySelectorAll('.tb-pchip')].map(b=>b.dataset.dkey));").then(JSON.parse);

@@ -1,6 +1,6 @@
-// quant-api's watchlist pick for Neo Cortex (workers2/quant-api/lib/cortex-list.js, Tony 2026-12-09): the page stores the
-// list picked in Neo Cortex settings; a Webull pick is read again from tradeboard-api at most every 15 minutes per isolate
-// (so a ticker added in Webull's app reaches Neo Cortex with TradeHub closed), written only when its stocks changed, and
+// quant-api's watchlist pick for Helios (workers2/quant-api/lib/cortex-list.js, Tony 2026-12-09): the page stores the
+// list picked in Helios settings; a Webull pick is read again from tradeboard-api at most every 15 minutes per isolate
+// (so a ticker added in Webull's app reaches Helios with TradeHub closed), written only when its stocks changed, and
 // a tradeboard-api failure or a deleted list keeps the last one. /cortex/watchlist and /snapshot answer with the pick.
 //
 // Run: node tests/quant-api-cortex-list.test.js

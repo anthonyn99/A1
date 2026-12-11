@@ -50,7 +50,7 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
     session.open ? Promise.allSettled(groups.map((group) => inspect(group, entryRows, now, entrySession, held))) : [],
     scannerOutcomes(env, lanes, now, session, { broker, fetchFn }),
   ]);
-  if (scanned.error) console.warn('Neo Cortex Scanner lanes:', scanned.error);
+  if (scanned.error) console.warn('Helios Scanner lanes:', scanned.error);
   const outcomes = inspected.flatMap((part) => part.status === 'fulfilled' ? part.value : []);
   const failed = inspected.find((part) => part.status === 'rejected');
   return execute({ now, session, rows: [...active, ...lanes], dataError: failed ? String(failed.reason?.message || failed.reason) : null,

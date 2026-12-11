@@ -1,4 +1,4 @@
-// Neo Cortex N5 lifecycle settings (A1-Priv docs/TradeHub/quant/n4-05.md "Rules"): defaults, ranges and the
+// Helios N5 lifecycle settings (A1-Priv docs/TradeHub/quant/n4-05.md "Rules"): defaults, ranges and the
 // patch Tony's Control sends. No imports, so lib/state.js and lib/lifecycle.js can both read it.
 // 2026-12-03 (Tony: no shadow testing, far faster strategy testing): the shadow stage and its match rule are gone; more
 // strategies run at once (maxLive 10, up to 12), trials are judged sooner, and a trial with no measured edge after
@@ -19,7 +19,7 @@ export const LIFE_DEFAULTS = Object.freeze({
   keep: Object.freeze({ minTrades: 20, minSessions: 10, minWinRate: 30, minPF: 1.15, minExpectancyR: 0.05 }),
   kill: Object.freeze({ wilsonUpper: 40, minTrades: 15, sleeveDD: 10, driftBand: 35, driftMinSignals: 15, recentN: 20, recentMinR: -0.1 }),
   // 2026-12-05 night (Tony: "ensure all new strats are tried on shadow first before moving to paper ... test anything and
-  // everything in shadow, it's Neo Cortex's playground"): every new strategy starts in shadow (uncapped, no orders) and
+  // everything in shadow, it's Helios's playground"): every new strategy starts in shadow (uncapped, no orders) and
   // moves to paper when its OWN forward shadow record earns it: `minTrades` closed shadow trades (or `minSessions` sessions
   // with 10 trades), profit factor `minPF`, win rate `minWinRate`, a profit. It is stopped in shadow only on evidence:
   // after `failMinSessions` sessions and `failMinTrades` trades with a profit factor under `failPF` and a loss, or nearly no

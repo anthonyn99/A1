@@ -1,4 +1,4 @@
-// Neo Cortex's issues history (Batch 11 E3; A1-Priv docs/TradeHub/cortex-evolve.md): workers3/quant-bot lib/issues.js on
+// Helios's issues history (Batch 11 E3; A1-Priv docs/TradeHub/cortex-evolve.md): workers3/quant-bot lib/issues.js on
 // a REAL SQLite D1 with every migration. One open row per job (no duplicates), confirmed after two failures in a row,
 // resolved by the job's next good run, alerted through the outbox only once confirmed (and its resolution only when its
 // opening was), fed by the PC's beat, Scout runs and the cron's own steps; nothing written when nothing changed.
@@ -75,12 +75,12 @@ const T0 = Date.UTC(2026, 11, 9, 15, 30);
   await I.noteSteps(e, { lifecycle: 'D1 busy' }, T0 + 2 * MIN);
   await I.noteSteps(e, { lifecycle: 'D1 busy' }, T0 + 3 * MIN);
   it = await I.issueItems(e.DB);
-  ok('a confirmed issue makes one "issues" alert, routed to its row', it.items.length === 1 && it.items[0].type === 'issues' && /^iss:\d+:open$/.test(it.items[0].key) && /^Neo Cortex issue: Promotions and reviews/.test(it.items[0].title) && /failed 2 times in a row/.test(it.items[0].body) && /^cortex:issues:\d+$/.test(it.items[0].route));
+  ok('a confirmed issue makes one "issues" alert, routed to its row', it.items.length === 1 && it.items[0].type === 'issues' && /^iss:\d+:open$/.test(it.items[0].key) && /^Helios issue: Promotions and reviews/.test(it.items[0].title) && /failed 2 times in a row/.test(it.items[0].body) && /^cortex:issues:\d+$/.test(it.items[0].route));
   await I.markSent(e.DB, it.rows);
   ok('after it went out it is not sent again', (await I.issueItems(e.DB)).items.length === 0);
   await I.noteSteps(e, { lifecycle: null }, T0 + 4 * MIN);
   it = await I.issueItems(e.DB);
-  ok('its resolution is alerted once', it.items.length === 1 && /:fixed$/.test(it.items[0].key) && /^Neo Cortex issue resolved: Promotions and reviews$/.test(it.items[0].title));
+  ok('its resolution is alerted once', it.items.length === 1 && /:fixed$/.test(it.items[0].key) && /^Helios issue resolved: Promotions and reviews$/.test(it.items[0].title));
   await I.markSent(e.DB, it.rows);
   ok('...then nothing is left to send', (await I.issueItems(e.DB)).items.length === 0 && rows(e).find((x) => x.k === 'lifecycle').sent === 2);
 

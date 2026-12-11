@@ -1,4 +1,4 @@
-// TradeHub Neo Cortex ▸ Desk, the 2D floor (L12D, A1-Priv TradeHub/ui/office/floor.js, new look only). Since Batch 10 ND
+// TradeHub Helios ▸ Desk, the 2D floor (L12D, A1-Priv TradeHub/ui/office/floor.js, new look only). Since Batch 10 ND
 // the Desk is a three.js office (tests/live/tradehub-cortex-office.live.js); this floor is what it falls back to without
 // WebGL, so this test turns WebGL off in the page. One platform and name plate per desk and shared agent, a click opens
 // that desk's details, frames stop when the floor is off screen, and leaving the sub-tab leaves no canvas, plate or frame

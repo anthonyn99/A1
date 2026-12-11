@@ -1,8 +1,8 @@
-// TradeHub Paper | Live, the look (A1-Priv TradeHub/ui/live-mode.js, Tony 2026-12-08): on Trading and Neo Cortex the Live
+// TradeHub Paper | Live, the look (A1-Priv TradeHub/ui/live-mode.js, Tony 2026-12-08): on Trading and Helios the Live
 // button spills the Live backdrop out from the switch like ink (the ink paint worklet masking the backdrop alone, so the
 // page never freezes), the
 // main pane gets an Everwell-style moving backdrop, the PAPER pill turns into LIVE (under construction), the cards keep
-// Paper's colours; Trading in Live refuses every order (New order, the ticket, the chart's order menu); Neo Cortex in Live
+// Paper's colours; Trading in Live refuses every order (New order, the ticket, the chart's order menu); Helios in Live
 // changes the pill only. Paper spills the Paper look back. Kept on the device: a reload keeps Live. The new look (html.tb-v2) has none of
 // the ink, glass or backdrop: only the pills swap (section 8; Tony 2026-12-09: no wave at all).
 //
@@ -114,22 +114,22 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('${T} [data-trade-mode="paper"]').click(); return 1;`);
     await until(`!document.querySelector('.tbx-live-bg')`, 2800);
 
-    console.log('\n5. Neo Cortex: the pill and the backdrop only');
+    console.log('\n5. Helios: the pill and the backdrop only');
     await tab('cortex');
-    ok('Neo Cortex is up on Paper with no badge (Tony 2026-12-11: no PAPER tag beside its title)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='' && !document.querySelector('${N} [data-mode-badge]').offsetWidth`, 15000));
+    ok('Helios is up on Paper with no badge (Tony 2026-12-11: no PAPER tag beside its title)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent==='' && !document.querySelector('${N} [data-mode-badge]').offsetWidth`, 15000));
     await until(`(function(){ var m=document.querySelector('${N} [data-ncx-meta]'); return !!m && /\\d/.test(m.textContent); })()`, 10000); await sleep(400);   // the header has read the state
     const before = await js(`return document.querySelector('${N} [data-ncx-meta]') ? document.querySelector('${N} [data-ncx-meta]').textContent : '';`);
     await js(`return import(UI+'live-mode.js').then(function(m){ m.setMode('cortex','live'); return 1; });`);
     await sleep(300);
     await js(`[...document.querySelectorAll('${N} [data-ncx-sub]')][1].click(); return 1;`);
-    // Tony 2026-12-10: Neo Cortex has no Paper | Live switch; its badge follows setMode (a Live switch in its settings later), at once, no ink.
-    ok('Neo Cortex has no Paper | Live switch; a sub-tab pressed right after the change opens at once', await js(`return !document.querySelector('${N} [data-cortex-mode]') && [...document.querySelectorAll('${N} [data-ncx-sub]')][1].classList.contains('is-on');`));
+    // Tony 2026-12-10: Helios has no Paper | Live switch; its badge follows setMode (a Live switch in its settings later), at once, no ink.
+    ok('Helios has no Paper | Live switch; a sub-tab pressed right after the change opens at once', await js(`return !document.querySelector('${N} [data-cortex-mode]') && [...document.querySelectorAll('${N} [data-ncx-sub]')][1].classList.contains('is-on');`));
     await js(`[...document.querySelectorAll('${N} [data-ncx-sub]')][0].click(); return 1;`);
     await sleep(600); await shot('cortex-ink-900');
-    ok('Neo Cortex goes Live: its own network backdrop, LIVE (under construction)', await until(`!(!!document.querySelector('.tbx-live-bg.tbx-ink')) && document.querySelector('.tbx-live-bg[data-live-bg="cortex"]')`, 2600)
+    ok('Helios goes Live: its own network backdrop, LIVE (under construction)', await until(`!(!!document.querySelector('.tbx-live-bg.tbx-ink')) && document.querySelector('.tbx-live-bg[data-live-bg="cortex"]')`, 2600)
       && await js(`return document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)';`));
-    ok('everything else on Neo Cortex is untouched (still paper and shadow)', await js(`return (document.querySelector('${N} [data-ncx-meta]') ? document.querySelector('${N} [data-ncx-meta]').textContent : '') === ${JSON.stringify(before)};`));
-    ok('Neo Cortex Live does not lock Trading', await js(`return import(UI+'live-mode.js').then(function(m){ return !m.tradeLocked(); });`));
+    ok('everything else on Helios is untouched (still paper and shadow)', await js(`return (document.querySelector('${N} [data-ncx-meta]') ? document.querySelector('${N} [data-ncx-meta]').textContent : '') === ${JSON.stringify(before)};`));
+    ok('Helios Live does not lock Trading', await js(`return import(UI+'live-mode.js').then(function(m){ return !m.tradeLocked(); });`));
     await shot('cortex-live');
 
     console.log('\n6. No leaks: ten switches back and forth, then the backdrop left running');
@@ -167,9 +167,9 @@ const ok = (name, cond, extra) => {
     await c.send('Page.reload', {});
     await until(`document.querySelector('.tb-navtab')`, 20000); await sleep(800);
     await tab('cortex');
-    // Tony 2026-12-10: Neo Cortex has no Paper | Live switch until Settings gets its Live button, so a reload brings it back
+    // Tony 2026-12-10: Helios has no Paper | Live switch until Settings gets its Live button, so a reload brings it back
     // to PAPER (a Live left over could not be undone on the page); Trading keeps its own saved mode (tb_live_modes).
-    ok('a reload brings Neo Cortex back to Paper, no badge (no switch until Settings has Live)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent===''`, 15000));
+    ok('a reload brings Helios back to Paper, no badge (no switch until Settings has Live)', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent===''`, 15000));
 
     console.log('\n8. The new look: only the pills swap, no wave or ring');
     await boot({ quant: true });
@@ -195,10 +195,10 @@ const ok = (name, cond, extra) => {
     for (let i = 0; i < 6; i++) { await js(`document.querySelector('${T} [data-trade-mode="${i % 2 ? 'paper' : 'live'}"]').click(); return 1;`); await sleep(40); }
     ok('fast presses: nothing drawn, the last press wins', await js(`return !document.querySelector('.tbx-ripple') && document.querySelector('${T} [data-mode-badge]').textContent==='PAPER';`));
     await tab('cortex');
-    ok('Neo Cortex: Paper, no badge', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent===''`, 15000));
+    ok('Helios: Paper, no badge', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent===''`, 15000));
     await js(`return import(UI+'live-mode.js').then(function(m){ m.setMode('cortex','live'); return 1; });`);
     await sleep(60);
-    ok('Neo Cortex Live: the LIVE pill only, no ring or backdrop', await js(`return !document.querySelector('.tbx-ripple') && document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)' && !document.querySelector('.tbx-live-bg:not(.tbv2-bg-host>*)');`));
+    ok('Helios Live: the LIVE pill only, no ring or backdrop', await js(`return !document.querySelector('.tbx-ripple') && document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)' && !document.querySelector('.tbx-live-bg:not(.tbv2-bg-host>*)');`));
     await tab('portfolio');
     ok('leaving the tab leaves nothing behind', await until(`!document.querySelector('.tbx-ripple,.tbx-live-bg:not(.tbv2-bg-host>*),.tbx-live-host')`, 2500));
 

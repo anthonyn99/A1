@@ -4138,7 +4138,7 @@ async function handleIgPosts(body, env) {
 
 // POST /ig/content/new {match?, skip, limit?} (Bearer: Tony's Orca key, its
 // SHA-256 in the CONTENT_KEY_HASH secret) → { ok, collections, posts, pending, out, miss }.
-// Neo Cortex's study job on Tony's PC (A1-Priv tools/strat/study.mjs, 2026-12-05):
+// Helios's study job on Tony's PC (A1-Priv tools/strat/study.mjs, 2026-12-05):
 // the posts of TradeHub Content's strategy collection(s) (title matches `match`,
 // default "strat") that are not in `skip` (already studied), newest first, with
 // a fresh signed-in video link and the FULL caption (a reel's rules are often

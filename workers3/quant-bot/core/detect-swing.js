@@ -23,12 +23,12 @@ export const GAP_MIN = 0.04, DRIFT_BARS = 10, HOLD_ATR = 0.25;
 export const RECLAIM_BARS = 3;
 // Short-term setups (2026-12-03, Tony: "every day 0 GO/WATCH ... look at what the stocks are doing short-term as well, to
 // catch rebounds, surges"). The five above fired 4 times in two weeks on his list; these read the last few days and are
-// ideas Neo Cortex's library sweep found passing its Gate on five years of daily bars (tools/strat/library.mjs).
+// ideas Helios's library sweep found passing its Gate on five years of daily bars (tools/strat/library.mjs).
 //   streak-rebound   STREAK_MIN or more lower closes, then a close above the day before's high (above the 200-day)
 //   volume-surge     a close up at least SURGE_ATR ATRs on SURGE_VOL× its 50-day volume, near the high, over the 50-day
 // Backtested through the Scanner's own plan (36 large caps, 4 years, costs in): streak-rebound +0.07 R a trade (n 74),
 // volume-surge +0.27 R (n 44, 68% winners). A plain RSI(2) dip buy made +0.04 R with 40% winners (n 254) under the
-// Scanner's stops and targets: too weak to show, so it is left to Neo Cortex's library, whose exits suit it.
+// Scanner's stops and targets: too weak to show, so it is left to Helios's library, whose exits suit it.
 export const STREAK_MIN = 4, SURGE_ATR = 1.5, SURGE_VOL = 2;
 export const SWING_SETUPS = ['base-breakout', 'ma-pullback', 'rs-leader', 'earnings-drift', 'failed-breakdown', 'streak-rebound', 'volume-surge'];
 // A setup does not fire again this many bars after it fired.

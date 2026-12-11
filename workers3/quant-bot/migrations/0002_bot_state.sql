@@ -1,4 +1,4 @@
--- Neo Cortex N4. Additive worker state and audit storage.
+-- Helios N4. Additive worker state and audit storage.
 CREATE TABLE IF NOT EXISTS bot_settings (
   version INTEGER PRIMARY KEY,
   at INTEGER NOT NULL,

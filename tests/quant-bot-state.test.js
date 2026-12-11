@@ -1,4 +1,4 @@
-// Neo Cortex N4 authenticated control and journal routes against a SQLite D1 stand-in.
+// Helios N4 authenticated control and journal routes against a SQLite D1 stand-in.
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

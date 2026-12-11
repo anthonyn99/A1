@@ -1,7 +1,7 @@
-// TradeHub Neo Cortex issues on screen (Batch 11 E4, A1-Priv docs/TradeHub/cortex-evolve.md; A1-Priv
+// TradeHub Helios issues on screen (Batch 11 E4, A1-Priv docs/TradeHub/cortex-evolve.md; A1-Priv
 // TradeHub/ui/cortex-issues.js). An issue is a quant-bot job that failed (workers3/quant-bot lib/issues.js): the
-// Neo Cortex strip counts the open ones and opens the history; the Desk's rooms and agents carry their counts, a zoomed
-// room's debrief lists its open issues; Control ▸ Alerts ▸ Neo Cortex has an Issue history button; the push's deep link
+// Helios strip counts the open ones and opens the history; the Desk's rooms and agents carry their counts, a zoomed
+// room's debrief lists its open issues; Control ▸ Alerts ▸ Helios has an Issue history button; the push's deep link
 // cortex:issues:<id> opens the history on that issue; Iris reads them and opens the history. Desktop, tablet, phone;
 // closing the popup leaves nothing behind.
 //
@@ -32,7 +32,7 @@ const ok = (name, cond, extra) => {
   const closePop = async () => { await js(`var d=document.querySelector('[data-ncx-drawer] [data-ncx="close"]'); d && d.click(); return 1;`); return until(`!document.querySelector('[data-ncx-issues-pop]') && !document.querySelector('[data-ncx-scrim]')`, 3000); };
   const route = (r) => js(`var A=await import('/A1/TradeHub/ui/alerts.js'); A.routeAlert(${JSON.stringify(r)}); return 1;`);
   try {
-    console.log('\n1. The Neo Cortex strip (1600)');
+    console.log('\n1. The Helios strip (1600)');
     await size(1600, 1000);
     await boot({ quant: true });
     await tab('cortex');
@@ -85,16 +85,16 @@ const ok = (name, cond, extra) => {
     ok('Iris opens a room\'s history', await until(`${pop} && ${pop}.querySelector('[data-ncx-issue="7"]')`, 6000));
     await closePop();
 
-    console.log('\n4. Control ▸ Alerts ▸ Neo Cortex, and the push\'s deep link');
+    console.log('\n4. Control ▸ Alerts ▸ Helios, and the push\'s deep link');
     await route('alerts:cortex');
-    ok('the Neo Cortex section has an outlined Issue history button', await until(`(function(){ var b=document.querySelector('[data-al-cortex-issues]'); return !!b && getComputedStyle(b).borderTopStyle==='solid' && b.getBoundingClientRect().height > 0; })()`, 10000));
+    ok('the Helios section has an outlined Issue history button', await until(`(function(){ var b=document.querySelector('[data-al-cortex-issues]'); return !!b && getComputedStyle(b).borderTopStyle==='solid' && b.getBoundingClientRect().height > 0; })()`, 10000));
     await js(`document.querySelector('[data-al-cortex-issues]').click(); return 1;`);
     ok('...it opens the whole history, names from ids (Scalp Scout, Critic)', await until(`${pop} && ${pop}.querySelector('[data-ncx-issue="7"]') && ${pop}.querySelector('[data-ncx-issue="5"]') && /Scalp Scout/.test(${pop}.innerText) && !/scout-scalp/.test(${pop}.innerText)`, 6000),
       await js(`return ${pop} ? ${pop}.innerText.slice(0, 400) : 'none';`));
     await closePop();
     await tab('portfolio');
     await route('cortex:issues:7');
-    ok('cortex:issues:7 opens Neo Cortex and the history with that issue flashed', await until(`!!document.querySelector('[data-cortex-tab]') && ${pop} && ${pop}.querySelector('[data-ncx-issue="7"].is-flash')`, 10000),
+    ok('cortex:issues:7 opens Helios and the history with that issue flashed', await until(`!!document.querySelector('[data-cortex-tab]') && ${pop} && ${pop}.querySelector('[data-ncx-issue="7"].is-flash')`, 10000),
       await js(`return JSON.stringify({ tab: !!document.querySelector('[data-cortex-tab]'), pop: !!${pop}, row: !!(${pop} && ${pop}.querySelector('[data-ncx-issue="7"]')), drawers: document.querySelectorAll('[data-ncx-drawer]').length, title: (document.querySelector('[data-ncx-drawer]')||{}).ariaLabel || null });`));
     await closePop();
 

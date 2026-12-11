@@ -1,10 +1,10 @@
-// Neo Cortex on every device (Batch 5 D9 box 9, amendment A22: Batch 6's standard; plan A1-Priv
+// Helios on every device (Batch 5 D9 box 9, amendment A22: Batch 6's standard; plan A1-Priv
 // docs/TradeHub/quant-desk.md). Every sub-tab, the Journal's Paper and Shadow, a move's drawer and the Settings popup,
 // at Batch 6's ten screens: a folded Fold, three phones, a phone sideways, an unfolded Fold, an iPad both ways and three
-// desktops (tradehub-devices.live.js, which leaves Neo Cortex to this file).
+// desktops (tradehub-devices.live.js, which leaves Helios to this file).
 //
 // Hard checks on each page: no sideways scroll, nothing running off the screen (a sideways scroller may hold more), no
-// Neo Cortex control under 40 px on a touch screen, the open pill in view, no uncaught error. The journal table inside
+// Helios control under 40 px on a touch screen, the open pill in view, no uncaught error. The journal table inside
 // the Journal sub-tab is TradeHub's own (Batch 6 redesigns it for every journal): its small targets are listed, not
 // failed. SHOTS_DIR=dir saves a shot of each page.
 //
@@ -41,7 +41,7 @@ const SMALL = 40;
 const PAGES = [['overview', 'overview'], ['desk', 'desk'], ['board', 'board'], ['funnel', 'funnel'], ['shadow', 'shadow'],
   ['strategies', 'strategies'], ['journal-paper', 'journal', 'paper'], ['journal-shadow', 'journal', 'shadow'], ['brain', 'brain'], ['brief', 'brief']];
 
-// Leaves past the screen edge (not inside a sideways scroller), and touch targets under SMALL: Neo Cortex's own, and
+// Leaves past the screen edge (not inside a sideways scroller), and touch targets under SMALL: Helios's own, and
 // the journal table's (TradeHub's, listed only).
 const MEASURE = (touch, scope) => `
   const W = document.documentElement.clientWidth, H = innerHeight, over = [], small = [], table = [];
@@ -106,7 +106,7 @@ const MEASURE = (touch, scope) => `
       await js(`try { localStorage.removeItem('tradehub_cortex_sub'); localStorage.removeItem('tradehub_cortex_jkind'); } catch (e) {} return 1;`);
       ok(`${key}: html[data-dev="${dev}"]`, (await js(`return document.documentElement.dataset.dev;`)) === dev);
       await tab('cortex');
-      ok(`${key}: Neo Cortex opens on Overview`, await until(`!!document.querySelector('[data-cortex-tab] [data-ncx-subpage="overview"] [data-ncx-card="equity"]')`, 10000));
+      ok(`${key}: Helios opens on Overview`, await until(`!!document.querySelector('[data-cortex-tab] [data-ncx-subpage="overview"] [data-ncx-card="equity"]')`, 10000));
       for (const [pg, sub, kind] of PAGES) {
         await js(`document.querySelector('[data-ncx-sub="${sub}"]').click(); return 1;`);
         let ready = await until(`!!document.querySelector('[data-ncx-subpage="${sub}"]')`, 6000);
@@ -118,7 +118,7 @@ const MEASURE = (touch, scope) => `
         const m = JSON.parse(await js(MEASURE(touch, '[data-cortex-tab]')));
         const pill = JSON.parse(await js(`var bar=document.querySelector('[data-ncx-subs]'), on=bar.querySelector('.is-on'), a=bar.getBoundingClientRect(), b=on.getBoundingClientRect(); return JSON.stringify({ inView: b.left >= a.left - 1 && b.right <= a.right + 1, h: Math.round(b.height) });`));
         ok(`${key} ${pg}: drawn, no sideways scroll, nothing off the screen`, ready && !m.missing && m.pageW <= w + 1 && !m.over.length, JSON.stringify({ ready, pageW: m.pageW, over: m.over }));
-        ok(`${key} ${pg}: the open pill in view${touch ? ', every Neo Cortex control at least ' + SMALL + ' px' : ''}`, pill.inView && (!touch || (!m.small.length && pill.h >= 30)), JSON.stringify({ pill, small: m.small.slice(0, 8) }));
+        ok(`${key} ${pg}: the open pill in view${touch ? ', every Helios control at least ' + SMALL + ' px' : ''}`, pill.inView && (!touch || (!m.small.length && pill.h >= 30)), JSON.stringify({ pill, small: m.small.slice(0, 8) }));
         tableSmall += (m.table || []).length;
         await shot(`${key}-${pg}`);
       }

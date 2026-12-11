@@ -1,4 +1,4 @@
-// Neo Cortex trades Tony's CURRENT watchlist (2026-12-05): lib/watchlist.js + core/strategy.js followWatchlist.
+// Helios trades Tony's CURRENT watchlist (2026-12-05): lib/watchlist.js + core/strategy.js followWatchlist.
 // Run: node tests/quant-bot-watchlist.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';

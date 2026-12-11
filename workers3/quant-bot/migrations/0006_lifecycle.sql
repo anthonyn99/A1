@@ -1,4 +1,4 @@
--- Neo Cortex N5 (A1-Priv docs/TradeHub/quant/n4-05.md): strategy lifecycle and the learning loop. Additive.
+-- Helios N5 (A1-Priv docs/TradeHub/quant/n4-05.md): strategy lifecycle and the learning loop. Additive.
 -- A decision's bar (the replay compares fires bar by bar) and whether the entry rule fired (a skip after a fire
 -- is still a decision; a skip before it, such as stale data, is not).
 ALTER TABLE bot_events ADD COLUMN bar_time INTEGER;

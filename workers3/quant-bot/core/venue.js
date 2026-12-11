@@ -127,16 +127,16 @@ export const CAPABILITIES = {
   webull: { label: 'Webull', types: TYPES, tifs: TIFS, classes: CLASSES, fractional: false, notional: false, trailingTifs: ['day'],
     extended: 'limit orders', sessions: ['core', 'all', 'night', 'all_day'], clientIdMax: 32, defaultCapital: 1000000,
     note: 'Webull paper (sandbox): day orders and brackets go in only during market hours; a GTC order can be placed, changed and cancelled any time; trailing stops are day orders.' },
-  cortex: { label: 'Neo Cortex', readOnly: true, types: [], tifs: [], classes: [], fractional: false, notional: false, trailingTifs: [],
+  cortex: { label: 'Helios', readOnly: true, types: [], tifs: [], classes: [], fractional: false, notional: false, trailingTifs: [],
     extended: false, sessions: [], clientIdMax: 0 },
 };
-/** The brokers the Trading tab offers: real accounts only. Neo Cortex is read here (its own tab shows it), never picked as a broker. */
+/** The brokers the Trading tab offers: real accounts only. Helios is read here (its own tab shows it), never picked as a broker. */
 export const TRADE_BROKERS = BROKERS.filter((b) => !CAPABILITIES[b].readOnly);
 /** quant-api's address for a broker's route; throws for live (not built) or an unknown broker. */
 export function tradePath(broker, rest = '', mode = 'paper') {
   if (mode === 'live' && !LIVE_BUILT) throw new Error('live trading is not built yet: paper only');
   if (!BROKERS.includes(broker)) throw new Error('no such broker: ' + broker);
-  if (CAPABILITIES[broker].readOnly) throw new Error('Neo Cortex is read-only');
+  if (CAPABILITIES[broker].readOnly) throw new Error('Helios is read-only');
   return '/trade/' + broker + rest;
 }
 /** checkOrder plus what this broker refuses, in words → { ok, errors }. */

@@ -1,4 +1,4 @@
-// Where Neo Cortex's jobs run (Batch 7 F7): Tony's PC and the Oracle VM run the same tick (A1-Priv tools/strat/hosts.mjs);
+// Where Helios's jobs run (Batch 7 F7): Tony's PC and the Oracle VM run the same tick (A1-Priv tools/strat/hosts.mjs);
 // this file keeps their shared table in bot_meta (no new table):
 //   host:<pc|vm|live>  { jobs, version }  at = the host's last beat (each host beats once a tick, every 5 minutes;
 //                                          the Live Desk once a minute in session, F8)
@@ -26,7 +26,7 @@ export async function getHosts(env, now = Date.now()) {
     else if (r.k.startsWith('host:')) beats[r.k.slice(5)] = { at: Number(r.at), ...parse(r.v, {}) };
     else if (r.k.startsWith('lease:')) { const l = parse(r.v, {}); if (l.until > now) leases[r.k.slice(6)] = l; }
   }
-  // Batch 11 E4: how many issues are open (the Neo Cortex strip's count; lib/issues.js), one count on the partial index.
+  // Batch 11 E4: how many issues are open (the Helios strip's count; lib/issues.js), one count on the partial index.
   const iss = await env.DB.prepare('SELECT COUNT(*) AS n, SUM(CASE WHEN hits >= 2 THEN 1 ELSE 0 END) AS c FROM issues WHERE resolved IS NULL').first().catch(() => null);
   return json({ ok: true, cutover: Array.isArray(cutover) ? cutover.filter((j) => JOBS.includes(j)) : [], beats, leases, issues: { open: Number(iss && iss.n) || 0, confirmed: Number(iss && iss.c) || 0 } });
 }
@@ -42,7 +42,7 @@ export async function postBeat(env, b, now = Date.now()) {
   const v = { jobs, ...(typeof b.version === 'string' ? { version: b.version.slice(0, 40) } : {}), ...(claude ? { claude } : {}) };
   await env.DB.prepare(UPSERT).bind('host:' + b.host, JSON.stringify(v), now).run();
   let issues = null;
-  try { issues = await noteBeat(env, b.host, b.health, now); } catch (e) { console.warn('Neo Cortex issues (beat):', e.message); }
+  try { issues = await noteBeat(env, b.host, b.health, now); } catch (e) { console.warn('Helios issues (beat):', e.message); }
   return json({ ok: true, at: now, ...(issues && (issues.opened.length || issues.resolved.length) ? { issues } : {}) });
 }
 

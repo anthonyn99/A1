@@ -1,4 +1,4 @@
--- Batch 11 E3 (A1-Priv docs/TradeHub/cortex-evolve.md): Neo Cortex's issues history. One row per issue: a job (k) that
+-- Batch 11 E3 (A1-Priv docs/TradeHub/cortex-evolve.md): Helios's issues history. One row per issue: a job (k) that
 -- failed, opened when it first failed and resolved when the same job next ran fine. Only ONE open row per job (the
 -- partial unique index), so a repeating failure counts hits on its row instead of adding rows; resolved rows stay as
 -- history (pruned past 90 days, 500 kept). `sent`: 0 not alerted yet, 1 its opening alert went out, 2 its resolution

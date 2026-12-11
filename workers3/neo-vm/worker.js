@@ -1,7 +1,7 @@
-// neo-vm: asks Oracle for Neo Cortex's free Arm VM every 15 minutes, from Cloudflare, so the asking goes on while
+// neo-vm: asks Oracle for Helios's free Arm VM every 15 minutes, from Cloudflare, so the asking goes on while
 // Tony's PC is off (A1-Priv docs/TradeHub/quant-roles.md F5, 2026-12-08). Phoenix had no free A1 capacity for hours.
-// It ONLY launches. Setup (bootstrap.sh: Neo Cortex, the deploy key, the VM's secrets) stays on the PC, whose task
-// "TradeHub Neo Cortex VM" finds the VM the next time the PC is on. The PC no longer launches, so the two never race.
+// It ONLY launches. Setup (bootstrap.sh: Helios, the deploy key, the VM's secrets) stays on the PC, whose task
+// "TradeHub Helios VM" finds the VM the next time the PC is on. The PC no longer launches, so the two never race.
 //
 // ALWAYS FREE ONLY (Tony 2026-12-08): VM.Standard.A1.Flex at 1 OCPU / 6 GB (half the free Arm allowance; smaller asks
 // find room sooner), one 100 GB boot volume, the existing neo-cortex subnet, never a second VM, never a paid shape.

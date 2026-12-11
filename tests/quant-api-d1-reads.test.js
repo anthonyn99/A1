@@ -1,6 +1,6 @@
 // quant-api's hottest D1 reads, on the real schema (2026-12-11: Cloudflare warned account 2 at 77% of its D1 daily
 // operations). Each must walk an index, never the whole table, and /cortex/signals must serve every lane's horizon
-// (it left 'invest' out, so Neo Cortex's Invest lane never saw a tranche).
+// (it left 'invest' out, so Helios's Invest lane never saw a tranche).
 //
 // Run: node tests/quant-api-d1-reads.test.js
 'use strict';

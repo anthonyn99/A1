@@ -22,7 +22,7 @@ const TABS = (process.env.TABS || 'portfolio,market,charts,scanner,neo,cortex,tr
 const WIDTHS = (process.env.WIDTHS || '1280,820,390').split(',').map(Number);
 const BOT = 'https://quant-bot.anthony-account-3.workers.dev';
 
-// Neo Cortex reads its own worker: answer every read with an empty but valid body so the tab draws.
+// Helios reads its own worker: answer every read with an empty but valid body so the tab draws.
 const botStub = (req) => {
   const p = new URL(req.url).pathname;
   if (req.method === 'OPTIONS') return { status: 204, text: '' };

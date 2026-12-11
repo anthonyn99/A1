@@ -1,11 +1,11 @@
 // COPY of A1-Priv TradeHub/core/risk-book.js, made by A1-Priv tools/sync-core.mjs. Edit the original, then run it again.
-// Neo Cortex's risk book (docs/TradeHub/quant/n4-01.md, quant-trading.md §1): the portfolio
+// Helios's risk book (docs/TradeHub/quant/n4-01.md, quant-trading.md §1): the portfolio
 // check every bot order passes, and the guards. Pure; the bot (A1 workers3/quant-bot, a copy
 // made by tools/sync-core.mjs), the backtest and the page share it.
 //
 // state = { equity, peak, dayPnl, halted?, paused?, positions: [{ sym, side: 'long'|'short', qty, price, stop,
 //           style: 'day'|'scalp'|'swing'|'invest', strategy }] }   price = the latest price (or the entry before one)
-// Limits are Tony's (Neo Cortex ▸ Settings, N6): any book and caps that pass checkLimits (LIMITS are only the defaults).
+// Limits are Tony's (Helios ▸ Settings, N6): any book and caps that pass checkLimits (LIMITS are only the defaults).
 // Claude and Iris chat can only tighten the current ones (tighten()).
 import { FLATTEN, FLATTEN_HALF, hhmm, BOT_RISK_BAND } from './strategy.js';
 import { slipPerShare } from './costs.js';

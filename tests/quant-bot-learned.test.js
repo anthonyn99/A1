@@ -82,8 +82,8 @@ test('a quiet week says so; the Friday brief carries the review', async (t) => {
 test('a size step alerts as "trading smaller" / "size back up" and reads as a size change in the brief', async () => {
   const { eventItem, stageOf } = await outbox;
   const ev = (why) => eventItem({ id: 7, kind: 'stage', event_key: 'size-orb-1-' + WED, strategy: 'orb', ts: 1, why });
-  assert.equal(ev('Trading smaller from tomorrow: 3 losses').title, 'Neo Cortex: orb trading smaller');
-  assert.equal(ev('Size back up: recovering').title, 'Neo Cortex: orb size back up');
+  assert.equal(ev('Trading smaller from tomorrow: 3 losses').title, 'Helios: orb trading smaller');
+  assert.equal(ev('Size back up: recovering').title, 'Helios: orb size back up');
   assert.equal(stageOf('size-orb-1-' + WED), 'size');
   assert.equal(stageOf('stage-orb-1-paused-' + WED), 'paused');
 });

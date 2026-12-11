@@ -1,6 +1,6 @@
 // COPY of A1-Priv TradeHub/core/readiness.js, made by A1-Priv tools/sync-core.mjs. Edit the original, then run it again.
 // TradeHub core: live readiness (Batch 5 D8, docs/TradeHub/quant-desk.md). Pure; quant-bot computes it for every
-// strategy on paper (GET /lifecycle) and the Neo Cortex tab shows it as a score and a checklist. Paper is the rehearsal
+// strategy on paper (GET /lifecycle) and the Helios tab shows it as a score and a checklist. Paper is the rehearsal
 // for live: each check compares what paper really did with what shadow and the backtest promised. Live trading stays off
 // (a later batch): the checklist says what would have to be true first.
 //
@@ -52,8 +52,8 @@ export function readiness({ style = 'swing', need = null, paper = {}, shadow = n
     const judged = trail.trades >= READY.minCompare;
     add('trail', 'The trailing stop works', judged ? trail.moved > 0 : null, `moved on ${trail.moved} of ${trail.trades} trades`, `moves on at least one of ${READY.minCompare}`, judged && trail.moved > 0 ? 1 : 0);
   }
-  add('critic', critic && critic.gate === false ? 'The Neo Gate' : 'The Critic', true, critic && critic.pass === false ? `overridden by a stricter shadow record (${critic.cause || 'flagged'})` : critic && critic.pass ? 'clean' : 'not run', 'clean, or overridden by a stronger shadow record', 1, false);
-  add('live', 'Live trading', null, 'off (a later batch)', 'Tony turns it on, never Neo Cortex', 0, false);
+  add('critic', critic && critic.gate === false ? 'The Helios Gate' : 'The Critic', true, critic && critic.pass === false ? `overridden by a stricter shadow record (${critic.cause || 'flagged'})` : critic && critic.pass ? 'clean' : 'not run', 'clean, or overridden by a stronger shadow record', 1, false);
+  add('live', 'Live trading', null, 'off (a later batch)', 'Tony turns it on, never Helios', 0, false);
   const scored = items.filter((x) => x.scored && x.pass != null);
   const score = scored.length ? Math.round(scored.reduce((a, x) => a + x.part, 0) / items.filter((x) => x.scored).length * 100) : 0;
   return { score, ready: items.filter((x) => x.scored).every((x) => x.pass === true), items: items.map(({ scored: s, ...x }) => ({ ...x, scored: s })) };

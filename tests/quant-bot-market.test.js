@@ -1,4 +1,4 @@
-// Neo Cortex N4's pinned paper broker requests, calendar and incremental IEX bars.
+// Helios N4's pinned paper broker requests, calendar and incremental IEX bars.
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

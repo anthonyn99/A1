@@ -1,5 +1,5 @@
-// The Scanner lanes (Tony 2026-12-05 evening: "see the stuff in Scanner: Go and Watch? Neo Cortex should enter those
-// positions too ... some of them hit T1 before. So, Neo Cortex should also trade those on paper").
+// The Scanner lanes (Tony 2026-12-05 evening: "see the stuff in Scanner: Go and Watch? Helios should enter those
+// positions too ... some of them hit T1 before. So, Helios should also trade those on paper").
 // Four lanes, each a strategy row with spec.source 'scanner' (migration 0012): GO and WATCH, day and swing. They take no
 // rule-strategy slot and never go through the shards: each minute of a session the bot reads quant-api's signal ledger
 // (GET /cortex/signals, the shared CORTEX_SECRET; the page, Tony's PC every 5 minutes and the runner's close job fill it)
@@ -87,8 +87,8 @@ export async function scannerOutcomes(env, lanes, now, session, { broker, fetchF
     if (!r.ok || !j.ok) return { outcomes: [], error: 'quant-api /cortex/signals ' + r.status };
     signals = Array.isArray(j.signals) ? j.signals : [];
   } catch (e) { return { outcomes: [], error: String(e && e.message || e) }; }
-  // Only the list Neo Cortex watches (Neo Cortex settings, 2026-12-09; lib/watchlist.js): the Scanner also scans the lists
-  // TradeHub follows, and a signal on a ticker outside the picked list is not Neo Cortex's to trade. Invest tranches are the
+  // Only the list Helios watches (Helios settings, 2026-12-09; lib/watchlist.js): the Scanner also scans the lists
+  // TradeHub follows, and a signal on a ticker outside the picked list is not Helios's to trade. Invest tranches are the
   // exception: they are the accumulation plan for the indexes themselves (SPY, QQQ), not a watchlist pick, and before
   // 2026-12-11 this filter (with quant-api leaving 'invest' out) kept them from the Invest lane.
   const wl = await readWatchlist(env.DB).catch(() => null), mine = wl ? new Set(wl.symbols) : null;
@@ -102,7 +102,7 @@ export async function scannerOutcomes(env, lanes, now, session, { broker, fetchF
   const outcomes = picks.map((p) => {
     const px = last[p.symbol], long = p.side === 'long';
     if (px > 0 && (long ? px <= p.stop || px >= p.target : px >= p.stop || px <= p.target)) {
-      return { ...p, skip: `Already past the Scanner's ${(long ? px <= p.stop : px >= p.stop) ? 'stop' : 'target 1'} ($${px.toFixed(2)}) when the signal reached Neo Cortex` };
+      return { ...p, skip: `Already past the Scanner's ${(long ? px <= p.stop : px >= p.stop) ? 'stop' : 'target 1'} ($${px.toFixed(2)}) when the signal reached Helios` };
     }
     return p;
   });

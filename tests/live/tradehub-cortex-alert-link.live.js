@@ -1,5 +1,5 @@
-// Neo Cortex alert links (A1-Priv docs/TradeHub/quant/n4-08.md): a tapped push opens TradeHub at `#alert=cortex:<path>`
-// and lands on the Neo Cortex tab, on the card it is about. Tony 2026-11-30: "Research ready" opened Portfolio. Covers a
+// Helios alert links (A1-Priv docs/TradeHub/quant/n4-08.md): a tapped push opens TradeHub at `#alert=cortex:<path>`
+// and lands on the Helios tab, on the card it is about. Tony 2026-11-30: "Research ready" opened Portfolio. Covers a
 // fresh open (the link in the address) and an already-open page (the service worker posts the link), at 390 and 1280.
 //
 // Run: node tests/live/tradehub-cortex-alert-link.live.js   (own CDP_PORT)
@@ -58,7 +58,7 @@ function fakeBot() {
         await c.send('Page.navigate', { url: 'about:blank' }); await sleep(200);
         await c.send('Page.navigate', { url: PAGE + '#alert=cortex:' + route });
         await until("document.querySelector('.tb-navtab')", 20000);
-        ok(`#alert=cortex:${route} lands on Neo Cortex`, await until(onCortex, 12000), await where());
+        ok(`#alert=cortex:${route} lands on Helios`, await until(onCortex, 12000), await where());
         ok(card === 'lab' ? '...and the research opens (the Lab section on the page)' : `...on its card (${card})`, await until(flashed(card), 6000), await where());
         await closeDrawer();
       }
@@ -66,22 +66,22 @@ function fakeBot() {
       await c.send('Page.navigate', { url: PAGE }); await until("document.querySelector('.tb-navtab')", 20000); await sleep(800);
       await js(`var t=[...document.querySelectorAll('.tb-navtab[data-navid="portfolio"]')].find(function(b){return b.offsetParent;}); if(t) t.click(); return 1;`); await sleep(400);
       await js(`location.hash='alert=cortex:lab'; return 1;`);
-      ok('an open page goes to Neo Cortex and opens the research', await until(onCortex + ' && ' + flashed('lab'), 12000), await where());
+      ok('an open page goes to Helios and opens the research', await until(onCortex + ' && ' + flashed('lab'), 12000), await where());
       await closeDrawer();
     }
-    console.log('\n390: Display Mode on (it hides Neo Cortex): the tap asks first');
+    console.log('\n390: Display Mode on (it hides Helios): the tap asks first');
     await size(390, 860);
     await boot({ quant: true, ls: { tradehub_display_mode: '1' } });
     await c.send('Page.navigate', { url: PAGE + '#alert=cortex:lab' });
     await until("document.querySelector('.tb-navtab')", 20000);
-    ok('an in-page question, not a silent jump to Portfolio', await until(`!!document.getElementById('uim-overlay') && getComputedStyle(document.getElementById('uim-overlay')).display !== 'none' && document.getElementById('uim-overlay').getBoundingClientRect().width > 0 && /Display Mode/.test(document.getElementById('uim-overlay').innerText) && /Show Neo Cortex/i.test(document.getElementById('uim-ok').innerText)`, 12000), await where());
+    ok('an in-page question, not a silent jump to Portfolio', await until(`!!document.getElementById('uim-overlay') && getComputedStyle(document.getElementById('uim-overlay')).display !== 'none' && document.getElementById('uim-overlay').getBoundingClientRect().width > 0 && /Display Mode/.test(document.getElementById('uim-overlay').innerText) && /Show Helios/i.test(document.getElementById('uim-ok').innerText)`, 12000), await where());
     await js(`document.getElementById('uim-cancel').click(); return 1;`); await sleep(600);
-    ok('Cancel keeps Display Mode on and stays off Neo Cortex', await js(`return document.documentElement.classList.contains('tb-privacy') && !(${onCortex});`), await where());
+    ok('Cancel keeps Display Mode on and stays off Helios', await js(`return document.documentElement.classList.contains('tb-privacy') && !(${onCortex});`), await where());
     await c.send('Page.navigate', { url: 'about:blank' }); await sleep(200);
     await c.send('Page.navigate', { url: PAGE + '#alert=cortex:lab' });
     await until("document.getElementById('uim-ok') && getComputedStyle(document.getElementById('uim-overlay')).display !== 'none' && document.getElementById('uim-overlay').getBoundingClientRect().width > 0", 15000);
     await js(`document.getElementById('uim-ok').click(); return 1;`);
-    ok('Show Neo Cortex turns Display Mode off and opens the research', await until(`!document.documentElement.classList.contains('tb-privacy') && localStorage.getItem('tradehub_display_mode') === '0' && ${onCortex} && ${flashed('lab')}`, 12000), await where());
+    ok('Show Helios turns Display Mode off and opens the research', await until(`!document.documentElement.classList.contains('tb-privacy') && localStorage.getItem('tradehub_display_mode') === '0' && ${onCortex} && ${flashed('lab')}`, 12000), await where());
     ok('no page errors', errs.length === 0, errs.join(' | '));
   } catch (e) { fail++; console.log('  FAIL threw: ' + (e.stack || e)); }
   console.log(`\n${pass} passed, ${fail} failed`);

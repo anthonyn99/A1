@@ -1,5 +1,5 @@
 name = "quant-bot"
-# Neo Cortex's bot (worker.js), A1-Priv docs/TradeHub/quant-trading.md §N4. Account 3
+# Helios's bot (worker.js), A1-Priv docs/TradeHub/quant-trading.md §N4. Account 3
 # ("Anthony Account 3"); deploys via .github/workflows/deploy-workers3.yml, else by hand:
 # CLOUDFLARE_ACCOUNT_ID=c7a5d105aef82380269d238c32868407 npx wrangler deploy. No account_id here on purpose.
 # core/ is copied by A1-Priv tools/sync-core.mjs.

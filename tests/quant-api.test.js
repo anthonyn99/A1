@@ -530,7 +530,7 @@ globalThis.fetch = async (url, init = {}) => {
   r = await call(env, `/bars/many?symbols=NVDA&tf=5m&from=${NOW - 3600000}&lane=cortex`, { key: GOOD });
   const lane1 = r.status;
   r = await call(env, `/bars?symbol=NVDA&tf=5m&from=${NOW - 3600000}&lane=cortex`, { key: GOOD });
-  ok('the Neo Cortex lane stops at 70% of Alpaca\'s day (both routes), asking Alpaca nothing', lane1 === 429 && r.status === 429 && W.count('data.alpaca.markets') === 0, JSON.stringify([lane1, r.status]));
+  ok('the Helios lane stops at 70% of Alpaca\'s day (both routes), asking Alpaca nothing', lane1 === 429 && r.status === 429 && W.count('data.alpaca.markets') === 0, JSON.stringify([lane1, r.status]));
   r = await call(env, `/bars?symbol=NVDA&tf=5m&from=${NOW - 3600000}`, { key: GOOD });
   ok('...while the charts still read', r.status === 200 && W.count('data.alpaca.markets') > 0);
 
@@ -619,7 +619,7 @@ globalThis.fetch = async (url, init = {}) => {
   ok('...and comes back with the snapshot, for the runner', r.body.watchlist.join() === 'NVDA,AMD,BRK.B');
   r = await call(env, '/watchlist', { key: GOOD, method: 'POST', body: {} });
   ok('a watchlist with no symbols list: 400', r.status === 400);
-  // quant-bot reads it with the shared CORTEX_SECRET (Neo Cortex trades the current watchlist).
+  // quant-bot reads it with the shared CORTEX_SECRET (Helios trades the current watchlist).
   const cortexWl = (secret) => Wk.default.fetch(new Request('https://quant-api.test/cortex/watchlist', { headers: secret ? { 'x-cortex-secret': secret } : {} }), { ...env, CORTEX_SECRET: 's3cret' }, {}).then(async (x) => ({ status: x.status, body: await x.json().catch(() => null) }));
   r = await cortexWl('s3cret');
   ok('quant-bot reads the watchlist with the cortex secret', r.status === 200 && r.body.symbols.join() === 'NVDA,AMD,BRK.B' && Number.isFinite(r.body.at), r.body);

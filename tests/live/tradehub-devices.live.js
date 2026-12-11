@@ -1,6 +1,6 @@
 // TradeHub on every device (Batch 6, Mobile & Tablet; plan: A1-Priv docs/TradeHub/mobile-overhaul.md).
 // Every tab, and the first sub-tab bar of each, at ten screens: a folded Fold, three phones, a phone sideways, an
-// unfolded Fold, an iPad both ways, and three desktops. Neo Cortex is left out (Batch 5 D9 redesigns it).
+// unfolded Fold, an iPad both ways, and three desktops. Helios is left out (Batch 5 D9 redesigns it).
 //
 // Each page, hard checks: no sideways scroll of the page, nothing (button, input, text) running off the screen, no
 // uncaught error. Measured and listed (hard with STRICT=1, the end state of M9): touch targets under 40 px on a touch

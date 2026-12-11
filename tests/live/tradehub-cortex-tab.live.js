@@ -1,4 +1,4 @@
-// Neo Cortex N7 (A1-Priv docs/TradeHub/quant/n4-07.md): the Neo Cortex tab in the real page, quant-api and quant-bot
+// Helios N7 (A1-Priv docs/TradeHub/quant/n4-07.md): the Helios tab in the real page, quant-api and quant-bot
 // played here. The tab and its four cards, the move and strategy drawers, the 30 s read with its ETag only while the tab
 // is open and the market is open, Lab and Scorecard in the catalog, Display Mode hiding the tab (P2-21), three widths.
 //
@@ -34,7 +34,7 @@ const ok = (name, cond, extra) => {
     console.log('\n1. The tab and its cards (1280)');
     await size(1280 + 224, 900);
     await boot({ quant: true });
-    ok('the sidebar has Neo Cortex', await until(`!![...document.querySelectorAll('.tb-navtab[data-navid="cortex"]')].find(function(b){return b.offsetParent;})`, 10000));
+    ok('the sidebar has Helios', await until(`!![...document.querySelectorAll('.tb-navtab[data-navid="cortex"]')].find(function(b){return b.offsetParent;})`, 10000));
     await tab('cortex');
     // D9: sub-tabs, each a static page; only the one on screen is drawn.
     ok('a pill bar of sub-tabs (D9): Overview open by default, a tablist Iris nav can read', await until(`!!document.querySelector('[data-ncx-subs][role="tablist"]')`, 10000) && await js(`var b=[...document.querySelectorAll('[data-ncx-subs] [role="tab"]')]; return b.map(function(x){return x.dataset.neoNav;}).join() === 'Overview,Desk,Board,Funnel,Shadow,Strategies,Journal,Brain,Brief' && b[0].classList.contains('is-on') && b[0].getAttribute('aria-selected') === 'true' && b[1].getAttribute('aria-selected') === 'false';`),
@@ -206,11 +206,11 @@ const ok = (name, cond, extra) => {
       await until(`document.querySelector('[data-ncx-jkind="${kind}"]').classList.contains('is-on') && !!document.querySelector('[data-ncx-journal] [data-ncx-journal-events]')`, 8000);
     };
     await tab('journal');
-    ok('Journal (D9 box 7): Live Trades and Paper Trading only, Neo Cortex moved to its own tab', await until(`!!document.querySelector('#tbj-tab-paper')`, 6000) && await js(`return !document.querySelector('#tbj-tab-cortex');`));
+    ok('Journal (D9 box 7): Live Trades and Paper Trading only, Helios moved to its own tab', await until(`!!document.querySelector('#tbj-tab-paper')`, 6000) && await js(`return !document.querySelector('#tbj-tab-cortex');`));
     await js("window.tbJournalShow('cortex'); 1");
-    ok('...an old Journal ▸ Neo Cortex link lands on Neo Cortex ▸ Journal', await until(`!!document.querySelector('[data-cortex-tab] [data-ncx-subpage="journal"]') && document.querySelector('[data-ncx-sub="journal"]').classList.contains('is-on')`, 8000));
+    ok('...an old Journal ▸ Helios link lands on Helios ▸ Journal', await until(`!!document.querySelector('[data-cortex-tab] [data-ncx-subpage="journal"]') && document.querySelector('[data-ncx-sub="journal"]').classList.contains('is-on')`, 8000));
     await journal('paper');
-    ok('Neo Cortex ▸ Journal ▸ Paper: TradeHub\'s journal table, read only, the AMD trade', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 1 && /AMD/.test(j.querySelector('tbody').innerText) && !/Manual Trade/.test(j.innerText); })()`, 8000),
+    ok('Helios ▸ Journal ▸ Paper: TradeHub\'s journal table, read only, the AMD trade', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 1 && /AMD/.test(j.querySelector('tbody').innerText) && !/Manual Trade/.test(j.innerText); })()`, 8000),
       await js(`var j=document.querySelector('[data-ncx-journal]'); return j ? j.innerText.slice(0, 400) : 'none';`));
     ok('NC8: Paper | Shadow is the Journal tab\'s switch, the desk pills beside it on the left (Tony 2026-12-10), both above the title, no "read only" note, the new-look table',
       await js(`var p=document.querySelector('[data-ncx-subpage="journal"]'), s=p.querySelector('.nc-jseg'), d=p.querySelector('.nc-journal-desks'), t=p.querySelector('.tbp-head h2'), v=p.querySelector('[data-journal-view], .tbj-view');
@@ -282,7 +282,7 @@ const ok = (name, cond, extra) => {
 
     console.log('\n4. Lab and Scorecard (on the page), Display Mode');
     const cat = await js(`var C=await import('/A1/TradeHub/ui/card-catalog.js'); return !C.TABS.some(function(t){return t.tab==='cortex'||t.tab==='neo';});`);
-    ok('Add card offers no Neo Cortex or Iris card (2026-12-04)', cat === true);
+    ok('Add card offers no Helios or Iris card (2026-12-04)', cat === true);
     const labHtml = await js(`var L=await import('/A1/TradeHub/ui/cortex-lab.js'); var el=document.createElement('div'); L.labCard(el, { runs: ${JSON.stringify((await (async () => [])()) || [])}.concat([{ id: 'r', session: 'premarket', model: 'm', started: Date.now(), outcome: 'ok', results: [{ id: 'x', name: 'Gap fade', pass: false, reasons: ['under the 30 trades'] }] }]) }); return el.innerText;`);
     ok('...Lab lists a run, the refused folded into one line, their reasons a click away', /Before the open/.test(labHtml) && /1 refused/.test(labHtml), labHtml);
     // Tony 2026-12-07: a failed try made up by a later run of the same session that day is folded into it, said plainly.
@@ -321,7 +321,7 @@ const ok = (name, cond, extra) => {
 
     console.log('\n6. Stillness, no shift, switch timing (desktop, tablet, phone)');
     // A sub-tab appears at once, the header and the pill bar do not move by a pixel, and the pill already open does
-    // nothing. Since 2026-12-10 the content animates in (Tony removed Neo Cortex's old "no motion" rule); the header and the
+    // nothing. Since 2026-12-10 the content animates in (Tony removed Helios's old "no motion" rule); the header and the
     // bar themselves never animate (the pill's own slide, .nc-ind since NC1, is the bar's).
     const ORDER = ['desk', 'board', 'funnel', 'shadow', 'strategies', 'journal', 'brain', 'brief', 'overview'];
     const fixed = `JSON.stringify(['[data-ncx-subs]', '[data-cortex-tab] > .tbx-head'].map(function(q){ var r=document.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }))`;

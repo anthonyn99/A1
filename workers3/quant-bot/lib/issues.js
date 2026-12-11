@@ -1,4 +1,4 @@
-// Batch 11 E3 (A1-Priv docs/TradeHub/cortex-evolve.md): Neo Cortex's issues history (migration 0023). An issue is a job
+// Batch 11 E3 (A1-Priv docs/TradeHub/cortex-evolve.md): Helios's issues history (migration 0023). An issue is a job
 // that failed; it is resolved, with a line saying so, when the same job next runs fine. Fed only by results that exist
 // already, so nothing polls:
 //   - the PC's beat (POST /host/beat, every 5 minutes) carries each PC job's last result (`health`), read here;
@@ -35,7 +35,7 @@ export const JOBS = {
   lifecycle: { agent: 'guardian', label: 'Promotions and reviews', severity: 'error', what: 'strategies were not admitted or reviewed' },
   trading: { agent: null, label: 'Trading tick', severity: 'error', what: 'the paper trading tick did not run' },
   brief: { agent: 'reporter', label: 'Daily brief', severity: 'warn', what: 'the brief was not written' },
-  outbox: { agent: 'reporter', label: 'Alerts', severity: 'error', what: 'Neo Cortex\'s alerts could not be handed to TradeHub' },
+  outbox: { agent: 'reporter', label: 'Alerts', severity: 'error', what: 'Helios\'s alerts could not be handed to TradeHub' },
   desk: { agent: 'reporter', label: 'Desk feed', severity: 'warn', what: 'the Desk board did not get the tick\'s events' },
   'night-guard': { agent: 'guardian', label: 'Overnight guard', severity: 'error', what: 'the overnight mental stop did not run' },
 };
@@ -158,8 +158,8 @@ export async function issueItems(db) {
   const { results = [] } = await db.prepare(`SELECT id, k, agent, desk, severity, title, detail, opened, seen, hits, resolved, resolution, sent FROM issues
     WHERE sent < 2 AND ((sent = 0 AND resolved IS NULL AND hits >= ?) OR (sent = 1 AND resolved IS NOT NULL)) ORDER BY id LIMIT 30`).bind(CONFIRM_HITS).all();
   const items = results.map((r) => r.resolved == null
-    ? { key: 'iss:' + r.id + ':open', type: 'issues', ts: r.seen, title: clip(`Neo Cortex issue: ${r.title}`, 140), body: clip(`${r.detail || ''} (failed ${r.hits} times in a row)`, 400), route: 'cortex:issues:' + r.id }
-    : { key: 'iss:' + r.id + ':fixed', type: 'issues', ts: r.resolved, title: clip(`Neo Cortex issue resolved: ${(jobOf(r.k) || { label: r.k }).label}`, 140), body: clip(r.resolution, 400), route: 'cortex:issues:' + r.id });
+    ? { key: 'iss:' + r.id + ':open', type: 'issues', ts: r.seen, title: clip(`Helios issue: ${r.title}`, 140), body: clip(`${r.detail || ''} (failed ${r.hits} times in a row)`, 400), route: 'cortex:issues:' + r.id }
+    : { key: 'iss:' + r.id + ':fixed', type: 'issues', ts: r.resolved, title: clip(`Helios issue resolved: ${(jobOf(r.k) || { label: r.k }).label}`, 140), body: clip(r.resolution, 400), route: 'cortex:issues:' + r.id });
   return { items, rows: results };
 }
 /** After quant-api took the batch: mark what went out. */

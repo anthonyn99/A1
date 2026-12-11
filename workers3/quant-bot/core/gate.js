@@ -1,5 +1,5 @@
 // COPY of A1-Priv TradeHub/core/gate.js, made by A1-Priv tools/sync-core.mjs. Edit the original, then run it again.
-// The Neo Gate (docs/TradeHub/quant/n4-03.md): "Neo confirms and edits". Every spec the
+// The Helios Gate (docs/TradeHub/quant/n4-03.md): "Neo confirms and edits". Every spec the
 // strategist proposes is re-tested by code, clamped to Tony's hard limits with each edit
 // logged, and passed or refused by the pass gate with its numbers. Pure; the research
 // runner (tools/strat) and the bot (N4) run the same file.

@@ -1,4 +1,4 @@
-// Neo Cortex N6 (A1-Priv docs/TradeHub/quant/n4-06.md): Control ▸ Neo Cortex in the real page, quant-api, quant-bot
+// Helios N6 (A1-Priv docs/TradeHub/quant/n4-06.md): Control ▸ Helios in the real page, quant-api, quant-bot
 // and ORCA played here. Groups, saving a limit, the ceiling, the strategist models, Research now, the kill switch's
 // confirmation, Paper behind its confirmation (no shadow stage since 2026-12-03), History with Undo, at 1280, 820 and 390.
 //
@@ -69,15 +69,15 @@ function fakeBot() {
   const setField = (key, v) => js(`var i=${q(`[data-ncx-field="${key}"]`)}; i.value='${v}'; i.dispatchEvent(new Event('change',{bubbles:true})); 1`);
 
   try {
-    console.log('\n1. Neo Cortex ▸ Settings (a popup on its tab since 2026-11-29, was Control ▸ Neo Cortex) and its groups (1280)');
+    console.log('\n1. Helios ▸ Settings (a popup on its tab since 2026-11-29, was Control ▸ Helios) and its groups (1280)');
     await size(1280 + 224, 900);
     await boot({ quant: true });
     await tab('prompt');
-    ok('Control has no Neo Cortex section any more', await until(`!!document.querySelector('[data-ctl-sub="alerts"]') && !document.querySelector('[data-ctl-sub="cortex"]')`, 10000));
+    ok('Control has no Helios section any more', await until(`!!document.querySelector('[data-ctl-sub="alerts"]') && !document.querySelector('[data-ctl-sub="cortex"]')`, 10000));
     await tab('cortex');
-    ok('the Neo Cortex tab has a Settings button', await until(`!!document.querySelector('[data-ncx-settings-btn]')`, 10000));
+    ok('the Helios tab has a Settings button', await until(`!!document.querySelector('[data-ncx-settings-btn]')`, 10000));
     await js(`document.querySelector('[data-ncx-settings-btn]').click(); 1`);
-    ok('...it opens a popup with its header and ×', await until(`document.querySelector('[data-ncx-settings-pop]') && /Neo Cortex settings/.test(document.querySelector('[data-ncx-settings-pop] .stp-head').innerText) && document.querySelector('[data-ncx-settings-pop] [data-stp-close]')`, 8000));
+    ok('...it opens a popup with its header and ×', await until(`document.querySelector('[data-ncx-settings-pop]') && /Helios settings/.test(document.querySelector('[data-ncx-settings-pop] .stp-head').innerText) && document.querySelector('[data-ncx-settings-pop] [data-stp-close]')`, 8000));
     ok('...it draws its groups (F10: Money and Traders first, then Status, then the B11 Watchlist picker; the rest folded)', await until(`[...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') === 'money,styles,status,watchlist,shorts,strategist,lifecycle,alerts,history'`, 10000) && await js(`return ['shorts','strategist','lifecycle','alerts','history'].every(function(k){ var g=document.querySelector('[data-ncx-settings-pop] [data-ncx-group="'+k+'"]'); return g.tagName === 'DETAILS' && !g.open; }) && document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-trader]').length === 4;`),
       await js(`return [...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') + ' | ' + (document.querySelector('[data-ncx-settings-pop]')||{}).innerText;`));
     await shot('cortex-control-folded-1280');

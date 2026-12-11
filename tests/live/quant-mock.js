@@ -308,7 +308,7 @@ function quantApi() {
         const ou = new global.URL(req.url);
         (posted.orca = posted.orca || []).push({ p: ou.pathname, method: req.method, body: req.postData || null });
         if (ou.pathname === '/v1/models') return { json: { object: 'list', data: state.orca.models, ...(state.orca.free ? { claude_free: state.orca.free } : {}) } };
-        // The Claude Code list and the Claude Free account's claude.ai menu, re-read on the PC (Neo Cortex's Refresh).
+        // The Claude Code list and the Claude Free account's claude.ai menu, re-read on the PC (Helios's Refresh).
         if (ou.pathname === '/v1/models/refresh' || ou.pathname === '/v1/models/refresh-free') return { json: { ok: true } };
         if (ou.pathname === '/v1/chat/completions') return { json: { choices: [{ message: { content: 'VERDICT: WAIT. From a browser unit.\nWHY: Nothing more to add.' } }] } };
         // Phase 10: the voice (Edge with word timings; Aura without).

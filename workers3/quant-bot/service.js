@@ -60,14 +60,14 @@ async function lifecycle(env, at) {
     if (doAdmit) await admit(env, at);
     if (doReview) await review(env, at);
     return null;
-  } catch (e) { console.warn('Neo Cortex lifecycle:', e.message); return e.message || String(e); }
+  } catch (e) { console.warn('Helios lifecycle:', e.message); return e.message || String(e); }
 }
 
 /** Batch 11 E3: run one cron step and keep its result for the issues history (lib/issues.js): undefined = it had nothing
  *  to do, null = it ran fine, a string = what went wrong. A step never stops the ones after it. */
 async function step(results, k, fn, label) {
   try { const r = await fn(); if (r !== undefined) results[k] = r; }
-  catch (e) { console.warn('Neo Cortex ' + label + ':', e.message); results[k] = e.message || String(e); }
+  catch (e) { console.warn('Helios ' + label + ':', e.message); results[k] = e.message || String(e); }
 }
 
 export default {
@@ -79,13 +79,13 @@ export default {
       const night = await nightGuard(env, at, paperBroker(env));
       if (night) results['night-guard'] = night.error || null;
       if (night && (night.acted || night.error)) await step(results, 'outbox', async () => { const o = await flushOutbox(env, at); return o.error || (o.items ? null : undefined); }, 'alerts');
-      await noteSteps(env, results, at).catch((e) => console.warn('Neo Cortex issues:', e.message));
+      await noteSteps(env, results, at).catch((e) => console.warn('Helios issues:', e.message));
       return;
     }
     // Tony's current watchlist first (every 30 minutes of a session; one read otherwise), so admit and the tick use it.
     await step(results, 'watchlist', async () => {
       const wl = await refreshWatchlist(env, at);
-      if (wl.startsWith('error')) { console.warn('Neo Cortex watchlist:', wl); return wl.replace(/^error: /, ''); }
+      if (wl.startsWith('error')) { console.warn('Helios watchlist:', wl); return wl.replace(/^error: /, ''); }
       return wl === 'skipped' ? undefined : null;
     }, 'watchlist');
     await step(results, 'lifecycle', () => lifecycle(env, at), 'lifecycle');
@@ -94,7 +94,7 @@ export default {
     if (settings.mode === 'paper') {
       await step(results, 'trading', async () => {
         const outcome = await runPaper(env, at, inspect, (input) => env.EXECUTION.getByName('account').cycle(input));
-        if (outcome?.reason) console.warn('Neo Cortex:', outcome.reason);
+        if (outcome?.reason) console.warn('Helios:', outcome.reason);
         if (outcome?.skipped === 'market-unavailable') return 'the market clock could not be read' + (outcome.reason ? ': ' + outcome.reason : '');
         return outcome?.skipped === 'outside-session' ? undefined : null;
       }, 'trading');
@@ -104,7 +104,7 @@ export default {
     // N8: what happened this tick goes to quant-api as alerts (lib/outbox.js), in every mode (a kill while off too).
     await step(results, 'outbox', async () => {
       const out = await flushOutbox(env, at);
-      if (out.error) { console.warn('Neo Cortex alerts:', out.error); return out.error; }
+      if (out.error) { console.warn('Helios alerts:', out.error); return out.error; }
       if (out.skipped && out.items) return out.skipped;   // e.g. the secret is missing: alerts are waiting
       return out.items ? null : undefined;   // only a batch that went out proves the alerts work
     }, 'alerts');
@@ -112,6 +112,6 @@ export default {
     await step(results, 'desk', async () => { await feedEvents(env, at); return null; }, 'desk');
     // Batch 11 E3: has the PC gone quiet (every 15 minutes of a trading day)? Then the issues history, written only on a change.
     await step(results, 'pc-beat', () => staleBeat(env, at), 'PC beat');
-    await noteSteps(env, results, at).catch((e) => console.warn('Neo Cortex issues:', e.message));
+    await noteSteps(env, results, at).catch((e) => console.warn('Helios issues:', e.message));
   },
 };
