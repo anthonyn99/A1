@@ -163,6 +163,9 @@ const ok = (name, cond, extra) => {
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
     await shot('brain-1280');
+    // 2026-12-11 (Tony: the Brain's "Lessons" fill snapped and glitched as it opened): the shared slider, not the CSS
+    // anchor pill, sits exactly under the chosen kind, and nothing slides it while the counts arrive.
+    ok('...the Brain\'s pill is the shared slider, under Lessons, still once the counts are in', await js(`var bar=document.querySelector('[data-ncx-brainpage] .nc-filters'), ind=bar && bar.querySelector(':scope > .nc-ind'), on=bar && bar.querySelector('.is-on'); if (!ind || !on) return false; var a=ind.getBoundingClientRect(), b=on.getBoundingClientRect(); return bar.classList.contains('has-ind') && getComputedStyle(bar,'::before').display==='none' && Math.abs(a.left-b.left)<1.5 && Math.abs(a.width-b.width)<1.5 && ind.getAnimations().length===0;`));
     await js(`document.querySelector('[data-ncx-brain-kind="graveyard"]').click(); 1`);
     ok('...the Graveyard pill switches the list', await until(`document.querySelectorAll('[data-ncx-brain-list="graveyard"] [data-ncx-brain-item]').length === 2`, 4000));
     // Batch 11 E6: each brain card names its desk; the Content pill lists the lessons from Tony's Content, one read a visit.
