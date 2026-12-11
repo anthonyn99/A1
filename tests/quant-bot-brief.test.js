@@ -278,6 +278,12 @@ test('outbox: a failed run from an earlier day (closed late) makes no push; toda
   assert.equal(runItem(old, MON), null);
   assert.equal(runItem({ ...old, day: MON }, MON).title, 'Neo Cortex: strategist did not run');
   assert.equal(runItem({ ...old, outcome: 'ok', results: '[]' }, MON).title, 'Neo Cortex research ready');
+  // Batch 11 E1h: each session names itself (was "Research now" for all but pre-market and post-close).
+  const ok = { ...old, day: MON, outcome: 'ok', results: '[]' };
+  assert.match(runItem({ ...ok, session: 'midday' }, MON).body, /^Midday:/);
+  assert.match(runItem({ ...ok, session: 'invest' }, MON).body, /^Invest run:/);
+  assert.match(runItem({ ...ok, session: 'now' }, MON).body, /^Research now:/);
+  assert.match(runItem({ ...ok, session: 'odd' }, MON).body, /^Research run:/);
 });
 
 test('a post-close run that finishes after the 17:15 template (the PC opened late) fills the brief when it is read', async (t) => {
