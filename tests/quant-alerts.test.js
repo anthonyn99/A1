@@ -716,7 +716,7 @@ globalThis.fetch = async (url, opts = {}) => {
 
     // D9b: five more switches (overnight trades, trailed stops, promotions, strategy stopped, Tony's idea finished).
     const e5 = { ...mkEnv(), CORTEX_SECRET: 'cx-secret' };
-    ok('D9b: the ten Neo Cortex types, every one on by default', CX.TYPES.join() === 'trades,overnight,trail,promote,stopped,changes,guards,idea,research,brief' &&
+    ok('D9b + E3: the eleven Neo Cortex types (issues since Batch 11 E3), every one on by default', CX.TYPES.join() === 'trades,overnight,trail,promote,stopped,changes,guards,idea,research,brief,issues' &&
       CX.TYPES.every((k) => A.DEFAULT_CFG.cortex[k] === true), CX.TYPES.join());
     const cfg5 = (await call(e5, 'GET', '/alerts/config')).body.config.cortex;
     ok('...and the config carries each of them, on', CX.TYPES.every((k) => cfg5[k] === true), JSON.stringify(cfg5));
