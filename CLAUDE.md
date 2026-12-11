@@ -169,7 +169,7 @@ here in full and wins over any older doc:
 - **Neo Cortex evolves** ("continue Evolve", "next Evolve phase"; Batch 11, 2026-12-10, E0-E10: issues history, data
   usage, architecture audit, internet strategies, chart reading, integrity, learning): read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\cortex-evolve.md`; after every sub-step tick it, log it, and update the
-  artifact's `#evolve` section (chapter 29) + the repo copy. Tony approved E0+E1 only; E2-E10 wait for his read of the audit artifact.
+  artifact's `#evolve` section (chapter 29) + the repo copy. **COMPLETE 2026-12-11** (E0-E10); its §0 lists Tony's open decisions and the first-session before and after.
 - **Iris improvements** ("continue Iris", any change to Iris or TradeHub): Batch 9 (planned 2026-12-09, I0-I12 + MEM):
   **COMPLETE 2026-12-10**. Read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\iris.md`. Rulebook 23
   (every TradeHub change keeps Iris current) and 24 (Iris deletes only safely: asks first, undoable, never permanent) apply to every TradeHub edit.
