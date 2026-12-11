@@ -2,7 +2,7 @@
  * StudyOS — "Generate notes" in a Documents module
  * ============================================================================
  * The module's bar: Generate notes → tick files → a popup with her prompt,
- * where the note goes and its title → one note in a Notes module. The run
+ * where the PDF goes and its title → one notes PDF in the module. The run
  * itself is notes-gen.js; this is only what she sees.
  *
  * Hooks, not imports (studyos.js is a classic script): boot.js points
@@ -126,7 +126,10 @@ export function decorateRow(item, cls, mod, f) {
   paintCheck(box, st.ids.has(f.id));
   item.insertBefore(box, item.firstChild);
   // While ticking, a click on the row ticks it instead of opening the file.
-  const open = item.onclick;
+  // A generated notes PDF opens in StudyOS, with its videos beside it.
+  const open = f.generated && window.sosNoteVideos
+    ? () => window.sosNoteVideos.openViewer(cls, mod, f)
+    : item.onclick;
   item.onclick = (e) => {
     if (!st.on) return open && open.call(item, e);
     if (e && e.target && e.target.closest && e.target.closest('button:not(.sng-check), a')) return;
@@ -148,7 +151,7 @@ function repaintChecks(list, st) {
 }
 
 // ── The popup ─────────────────────────────────────────────────────────────
-function notesModules(cls) { return (cls.modules || []).filter((m) => m.type === 'notes'); }
+function docModules(cls) { return (cls.modules || []).filter((m) => m.type === 'documents'); }
 function promptsModule(cls) { return (cls.modules || []).find((m) => m.type === 'prompts'); }
 
 function openSheet(cls, mod, files, preset, onDone) {
@@ -158,7 +161,7 @@ function openSheet(cls, mod, files, preset, onDone) {
   const list = prompts.forClass(cls.id);
   const pick = [preset.promptId, saved.promptId, p.promptId].find((id) => id && list.some((x) => x.id === id))
     || (list[0] && list[0].id) || NEW;
-  const nmods = notesModules(cls);
+  const nmods = docModules(cls);
   // The note goes in the module the request came from, unless she picks
   // another one here. Earlier choices are not carried over as the default;
   // only a Retry keeps the destination of the run it repeats.
@@ -179,11 +182,11 @@ function openSheet(cls, mod, files, preset, onDone) {
       </select>
       <textarea id="sng-text" rows="7" placeholder="Paste the prompt you use for notes. It is saved in this class, so next time it is already here.">${esc(pick === NEW ? '' : textOf(pick))}</textarea>
       <button type="button" class="sng-save" data-save role="checkbox"><span class="sng-check">${CHECK}</span><span>Save this prompt in the class’s prompts</span></button>
-      <label class="sng-lbl" for="sng-target">Save the note in</label>
+      <label class="sng-lbl" for="sng-target">Save the notes PDF in</label>
       <select id="sng-target">
         <option value="${esc(mod.id)}"${target === mod.id ? ' selected' : ''}>This module: ${esc(mod.name)}</option>
         ${others.map((m) => `<option value="${esc(m.id)}"${m.id === target ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}
-        <option value="${NEW}">New notes module…</option>
+        <option value="${NEW}">New documents module…</option>
       </select>
       <input id="sng-newmod" type="text" placeholder="Name of the new module" value="Notes" hidden>
       <label class="sng-lbl" for="sng-title">Title</label>
@@ -233,7 +236,7 @@ function openSheet(cls, mod, files, preset, onDone) {
       if (id) promptId = id;
     } else if (!saveBtn.hidden) promptId = '';        // edited for this run only
     let targetId = targetSel.value;
-    if (targetId === NEW) targetId = (b.addModule && b.addModule(cls.id, newMod.value.trim() || 'Notes', 'notes')) || '';
+    if (targetId === NEW) targetId = (b.addModule && b.addModule(cls.id, newMod.value.trim() || 'Notes', 'documents')) || '';
     if (b.setNotesPrefs) b.setNotesPrefs(cls.id, mod.id, { promptId, targetId: '' });
     savePrefs({ promptId });
 
@@ -251,10 +254,10 @@ function openSheet(cls, mod, files, preset, onDone) {
       const st = _sel.get(mod.id);
       if (st) { st.on = false; st.ids.clear(); }
       s.close();
-      toast('check', 'Notes ready', `“${res.title}”, written by ${res.servedBy}${res.textOnly ? ' (from the PDFs’ text: no model free could read the files)' : ''}.`);
-      if (b.revealModule) b.revealModule(cls.id, res.moduleId);
-      // Then the videos for it, in the background (the Videos column shows progress).
-      if (res.pageId && window.sosNoteVideos) window.sosNoteVideos.run(res.pageId, cls, false);
+      toast('check', 'Notes ready', `“${res.title}.pdf”, written by ${res.servedBy}${res.textOnly ? ' (from the PDFs’ text: no model free could read the files)' : ''}. Finding videos for it…`);
+      if (res.moduleId !== mod.id && b.revealModule) b.revealModule(cls.id, res.moduleId);
+      // Then the videos for it, in the background; opening the PDF shows them beside it.
+      if (res.fileId && window.sosNoteVideos) window.sosNoteVideos.run({ classId: cls.id, modId: res.moduleId, fileId: res.fileId, text: res.markdown, context: cls.name }, false);
     } catch (e) {
       _running.delete(mod.id);
       const msg = (e && e.message) || String(e);

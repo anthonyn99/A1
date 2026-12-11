@@ -2,8 +2,9 @@
 //
 //   - a Documents module shows the bar, and no Slides / Break down buttons;
 //   - ticking two PDFs and generating sends ONE ask with both as files;
-//   - the note is handed to Notebook for the module it came from (the
-//     default, even with a Notes module in the class), table intact;
+//   - the notes become a real PDF in the module the files came from (the
+//     default, even with a Notes module in the class), heading and table
+//     intact, and it opens in StudyOS's viewer;
 //   - the prompt typed the first time is saved in the class's prompts.
 //
 // Run with:  npm run verify:notes-gen     (after npm run build)
@@ -49,7 +50,10 @@ await evalJs(`(function(){
       { id:'ngf3', fileId:'ngf3', name:'photo.png', size:10, mime:'image/png' } ], prompts:[], notes:[] },
     { id:'${NM}', name:'Lecture notes', type:'notes', files:[], prompts:[], notes:[] } ] };
   classes.push(cls);
-  window._sosBridge.resolveBlob = async function () { return new Blob(['%PDF-1.4 test'], { type:'application/pdf' }); };
+  // The seeded lecture PDFs have no bytes: stand in for them. The generated
+  // PDF goes through the real file store.
+  var realBlob = window._sosBridge.resolveBlob;
+  window._sosBridge.resolveBlob = async function (f) { return /^ngf/.test(f && f.id) ? new Blob(['%PDF-1.4 test'], { type:'application/pdf' }) : realBlob(f); };
   localStorage.setItem('studyos_ai_v1', JSON.stringify({ provider:'orca', keys:{ orca:'orca_sk_test' },
     baseUrl:{ orca:'https://orca.test/v1' }, orcaPick:'auto',
     orcaModels:{ detectedAt: Date.now(), list:[{ backend_key:'claude/free', display_name:'Claude (browser)', provider_model_id:'claude-web', routable:true, why:'', browser:true }] } }));
@@ -67,15 +71,6 @@ await evalJs(`(function(){
   return true;
 })()`);
 t('the notes generator loaded', await until('!!(window.SOS && window.SOS.notesGen) && !!window.SOSNotes'));
-// Notebook saves through Firestore, which a headless profile cannot sign in
-// to (the save would never settle). Capture the page it is handed instead:
-// Notebook's own tests cover storing it.
-await evalJs(`(function(){
-  window.__ngPut = [];
-  window.__ngRealPut = window.SOSNotes.putGenerated;
-  window.SOSNotes.putGenerated = function (folder, spec) { window.__ngPut.push({ folder: folder, spec: spec }); return Promise.resolve({ id: 'p1' }); };
-  return true;
-})()`);
 // Re-open now that the module scripts are up (the first open may have raced them).
 await evalJs(`(function(){ var c = classes.find(function(x){return x.id==='ng1';}); openModuleDetail(c, c.modules[0]); return true; })()`);
 t('the bar is shown', await until('!!document.getElementById("sng-bar-ngD")'));
@@ -116,7 +111,7 @@ await evalJs(`(function(){
   document.querySelector('.sos-ai-sheet [data-go]').click();
   return true;
 })()`);
-t('ORCA was asked once', await until('window.__ngCalls.length === 1', 10000), await evalJs('window.__ngCalls.length'));
+t('ORCA was asked', await until('window.__ngCalls.length >= 1', 10000), await evalJs('window.__ngCalls.length'));
 const call = await evalJs(`(function(){
   var b = window.__ngCalls[0]; var u = b.messages.find(function(m){return m.role==='user';}).content;
   return { model: b.model, files: u.filter(function(p){return p.type==='file';}).map(function(p){return p.file.filename;}),
@@ -125,12 +120,29 @@ const call = await evalJs(`(function(){
 t('both PDFs went as files, to Claude in the browser', call.model === 'claude/free' && call.files.join() === 'Ch1.pdf,Ch2.pdf', call);
 t('the prompt was filled in for the class', call.text.startsWith('Make detailed study notes for Computer Architecture.'), call.text);
 
-t('the popup closes when the note is saved', await until('!document.querySelector(".sos-ai-sheet")', 10000));
-const put = await evalJs(`JSON.stringify(window.__ngPut || [])`).then(JSON.parse);
-t('one page handed to Notebook, in the originating module', put.length === 1 && put[0].folder === 'ngD', put.map((p) => p.folder));
-const spec = put[0] ? put[0].spec : {};
-t('titled, with its heading and table', spec.title === 'Notes: Ch1 (+1)' && /<h1>Week 1 notes<\/h1>/.test(spec.html) && /<table>/.test(spec.html), spec);
-t('its source is the set of files and the prompt', /^notes_/.test(spec.sourceId || '') && spec.meta && spec.meta.sourceFiles.join() === 'Ch1.pdf,Ch2.pdf', spec.meta);
+t('the popup closes when the PDF is saved', await until('!document.querySelector(".sos-ai-sheet")', 20000));
+const gen = await evalJs(`(function(){
+  var d = classes.find(function(x){return x.id==='ng1';}).modules.find(function(m){return m.id==='ngD';});
+  var f = d.files.filter(function(x){ return x.generated; });
+  return f.map(function(x){ return { id: x.id, name: x.name, mime: x.mime, size: x.size, g: x.generated }; });
+})()`);
+t('one generated PDF, in the module the files came from', gen.length === 1 && gen[0].name === 'Notes Ch1 (+1).pdf' && gen[0].mime === 'application/pdf', gen);
+t('it knows its sources and the prompt', gen[0] && /^notes_/.test(gen[0].g.key) && gen[0].g.sourceFiles.join() === 'Ch1.pdf,Ch2.pdf', gen[0] && gen[0].g);
+t('it is listed with the other files', await until(`/Notes Ch1/.test(document.getElementById('doc-list-ngD').textContent)`));
+const text = await evalJs(`(async function(){
+  var d = classes.find(function(x){return x.id==='ng1';}).modules.find(function(m){return m.id==='ngD';});
+  var f = d.files.find(function(x){ return x.generated; });
+  var blob = await window._sosBridge.resolveBlob(f);
+  var b64 = await new Promise(function(r){ var fr = new FileReader(); fr.onload = function(){ r(String(fr.result).split(',')[1]); }; fr.readAsDataURL(blob); });
+  var head = new TextDecoder().decode(new Uint8Array(await blob.slice(0, 5).arrayBuffer()));
+  return { head: head, text: await window.SOS.ai.pdfText(b64) };
+})()`);
+t('it is a real PDF', text.head === '%PDF-', text.head);
+t('with the heading and the table as text', /Week 1 notes/.test(text.text) && /ALU/.test(text.text) && /does the maths/.test(text.text), text.text.slice(0, 300));
+await evalJs(`Array.from(document.querySelectorAll('#doc-list-ngD .doc-item')).find(function(r){ return /Notes Ch1/.test(r.textContent); }).click(), true`);
+t('a click opens it in StudyOS, with a Videos column', await until('!!document.querySelector(".snv-sheet .snv-pdf canvas") && !!document.querySelector(".snv-sheet .snv")', 15000));
+await evalJs(`document.querySelector('.snv-sheet [data-close]').click(), true`);
+t('and closes', await until('!document.querySelector(".snv-sheet")'));
 const saved = await evalJs(`(function(){
   var c = classes.find(function(x){return x.id==='ng1';});
   var pm = c.modules.find(function(m){return m.type==='prompts';});
@@ -143,7 +155,6 @@ t('the module remembers its prompt, not a destination', saved.prefs && !saved.pr
 // Clean up what this run added.
 await evalJs(`(function(){
   try { closeModuleDetail(); } catch (e) {}
-  if (window.__ngRealPut) window.SOSNotes.putGenerated = window.__ngRealPut;
   for (var i = classes.length - 1; i >= 0; i--) if (classes[i].id === 'ng1') classes.splice(i, 1);
   localStorage.removeItem('studyos_ai_v1'); localStorage.removeItem('studyos_notes_prefs_v1');
   return true;

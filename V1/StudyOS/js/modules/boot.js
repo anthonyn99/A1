@@ -167,7 +167,7 @@ window.SOS.store = store;
   // Documents module header for the Select toggle.
   window.sosDecorateDocRow = (item, cls, mod, f) => notesUi.decorateRow(item, cls, mod, f);
   window.sosDecorateDocModule = (host, cls, mod, list) => notesUi.decorateModule(host, cls, mod, list);
-  // The Videos column beside every module's notes (studyos.js calls attach).
+  // A generated notes PDF's viewer and its Videos (notes-gen-ui.js calls it).
   window.sosNoteVideos = videosUi;
   // Breakdown's local copy of its topics (removed 2026-12-10). Only this
   // device's cache: the cloud documents are left alone.

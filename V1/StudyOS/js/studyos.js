@@ -1819,7 +1819,6 @@ function renderDocumentsModule(body, cls, mod) {
     host.style.cssText = 'flex:none;height:560px;max-height:70vh';
     body.append(label, host);
     window.SOSNotes.show(host, mod.id);
-    if (window.sosNoteVideos) window.sosNoteVideos.attach(host, cls);   // the Videos column beside them
   }
 
   if (editOn) {
@@ -3555,18 +3554,14 @@ function renderNotesModule(body, cls, mod) {
   const host = document.createElement('div');
   host.className = 'sos-nb-modal-host';
   body.appendChild(host);
-  if (window.SOSNotes) {
-    window.SOSNotes.show(host, mod.id);
-    if (window.sosNoteVideos) window.sosNoteVideos.attach(host, cls);  // the Videos column beside them
-  } else host.innerHTML = '<div class="sos-nb-msg">Notes could not load. Reload StudyOS.</div>';
+  if (window.SOSNotes) window.SOSNotes.show(host, mod.id);
+  else host.innerHTML = '<div class="sos-nb-msg">Notes could not load. Reload StudyOS.</div>';
 }
 
 // Back to a plain module modal: notes set aside (saved), the modal its own size.
 function _sosLeaveNotesModule() {
   const host = document.querySelector('#module-detail-body .sos-nb-modal-host');
   if (host && window.SOSNotes) window.SOSNotes.hide(host);
-  // The Videos column goes too, so a playing video stops with the modal.
-  if (window.sosNoteVideos) window.sosNoteVideos.detach(_sosEl('module-detail-body'));
   const modal = _sosEl('module-detail-modal');
   if (modal) modal.classList.remove('notes-mode');
   const cardsBtn = _sosEl('module-detail-cards-btn');
@@ -5842,6 +5837,24 @@ window._sosBridge.addPromptTo = (classId, moduleId, text) => {
  * module: sosResolveBlob already tries IndexedDB, falls back to the cloud copy
  * and caches it back, and a second copy of that logic would drift. */
 window._sosBridge.resolveBlob = (file) => sosResolveBlob(file);
+
+/* One file's metadata, live (a generated notes PDF and its videos). */
+window._sosBridge.fileMeta = (classId, modId, fileId) => {
+  const cls = findClassOrKsu(classId);
+  const mod = cls && (cls.modules || []).find(m => m.id === modId);
+  return (mod && (mod.files || []).find(f => f.id === fileId)) || null;
+};
+/* Merge plain keys into a file's metadata and sync it. No underscore keys:
+ * those are stripped on save. */
+window._sosBridge.setFileMeta = (classId, modId, fileId, patch) => {
+  const cls = findClassOrKsu(classId);
+  const mod = cls && (cls.modules || []).find(m => m.id === modId);
+  const f = mod && (mod.files || []).find(x => x.id === fileId);
+  if (!f) return false;
+  Object.assign(f, patch);
+  persistForCls(cls);
+  return true;
+};
 
 window._sosBridge.getSnapshot = () => {
   try {

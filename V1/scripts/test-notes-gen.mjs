@@ -32,7 +32,8 @@ globalThis.localStorage = {
   setItem: (k, v) => { mem.set(k, String(v)); },
   removeItem: (k) => mem.delete(k),
 };
-const notes = [];
+const notes = [];             // files the run added
+let testCls = { modules: [] };
 globalThis.window = {
   STUDYOS_CONFIG: { cloudflare: { ai: { enabled: true, baseUrl: 'http://127.0.0.1:8781', site: 'claude' } } },
   addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; },
@@ -40,7 +41,13 @@ globalThis.window = {
     getClasses: () => [], getEvents: () => [], getTasks: () => [], getNotes: () => [],
     getKsu: () => ({ modules: [] }), getModules: () => [], getSnapshot: () => null, subscribe: () => () => {},
     resolveBlob: async (f) => new Blob([f.bytes || '%PDF-1.4 x']),
-    addGeneratedNote: (spec) => { notes.push(spec); return { moduleId: spec.moduleId || 'gen', title: spec.title, saved: Promise.resolve({ id: 'p1' }) }; },
+    // Files land in the module's list, as an upload does (handleFilesAdded).
+    addFiles: async (classId, modId, files, opts) => {
+      const mod = (testCls.modules || []).find((m) => m.id === modId);
+      if (!mod) return 0;
+      files.forEach((f, i) => { const m = Object.assign({}, opts.extra ? opts.extra(f) : null, { id: 'new' + i, name: f.name, mime: f.type }); mod.files.push(m); notes.push({ modId, file: f, meta: m }); });
+      return files.length;
+    },
   },
 };
 globalThis.CustomEvent = class { constructor(t, i) { this.type = t; this.detail = (i || {}).detail; } };
@@ -153,24 +160,36 @@ t('Word, PowerPoint and PDF can be used; images cannot',
 
 calls = []; notes.length = 0;
 responder = () => reply('````markdown\n# CS 3503 notes\n| a | b |\n|---|---|\n| 1 | 2 |\n````');
-const cls = { id: 'c1', name: 'Computer Architecture', code: 'CS 3503' };
+const cls = testCls = { id: 'c1', name: 'Computer Architecture', code: 'CS 3503', modules: [
+  { id: 'docs', name: 'Lectures', type: 'documents', files: [], prompts: [], notes: [] },
+  { id: 'd2', name: 'Other', type: 'documents', files: [], prompts: [], notes: [] }] };
 const files = [{ id: 'f1', name: 'Ch1.pdf', mime: 'application/pdf' }, { id: 'f2', name: 'Ch2.pdf', mime: 'application/pdf' }];
 const statuses = [];
-const res = await gen.generate({ cls, moduleId: 'docs', files, promptText: 'Notes for {{class}}.', promptId: 'p9', targetId: 'nm1',
+const made = [];
+const makePdf = async (o) => { made.push(o); return new File(['%PDF-1.4 notes'], o.title + '.pdf', { type: 'application/pdf' }); };
+const res = await gen.generate({ cls, moduleId: 'docs', files, promptText: 'Notes for {{class}}.', promptId: 'p9', makePdf,
   onStatus: (s) => statuses.push(s) });
 const sentText = calls[0].body.messages.find((m) => m.role === 'user').content[0].text;
 t('the prompt is filled in for the class', sentText.startsWith('Notes for Computer Architecture.'), sentText.slice(0, 60));
-t('one note filed in the chosen module', notes.length === 1 && notes[0].moduleId === 'nm1');
-t('the note carries rendered HTML with the table', /<table>/.test(notes[0].html) && /<h1>CS 3503 notes<\/h1>/.test(notes[0].html), notes[0].html);
-t('its dedup key is the files + prompt', notes[0].meta.sourceFileId === gen.runKey(['f1', 'f2'], 'Notes for {{class}}.'));
-t('provenance: files, prompt, who wrote it', notes[0].meta.sourceFiles.join() === 'Ch1.pdf,Ch2.pdf' && notes[0].meta.promptId === 'p9'
-  && notes[0].meta.servedBy === 'claude/free');
-t('it reports where the note went and who wrote it', res.moduleId === 'nm1' && res.servedBy === 'Claude (browser)', res);
+t('the notes become ONE PDF', made.length === 1 && notes.length === 1 && notes[0].file.type === 'application/pdf', notes.map((n) => n.file.name));
+t('by default it is filed in the module the files came from', notes[0].modId === 'docs' && cls.modules[0].files.length === 1, notes[0].modId);
+t('the PDF is made from the Markdown, titled, naming its sources', made[0].markdown.includes('| a | b |') && made[0].title === 'Notes: Ch1 (+1)'
+  && made[0].sources.join() === 'Ch1.pdf,Ch2.pdf' && made[0].className === 'Computer Architecture', made[0]);
+const g = notes[0].meta.generated || {};
+t('the file says it was generated, from what and by whom', g.key === gen.runKey(['f1', 'f2'], 'Notes for {{class}}.')
+  && g.sourceFiles.join() === 'Ch1.pdf,Ch2.pdf' && g.promptId === 'p9' && g.servedBy === 'claude/free', g);
+t('no underscore keys (they are stripped on save)', !Object.keys(notes[0].meta).some((k) => k[0] === '_'));
+t('it reports the file, its Markdown and who wrote it', res.moduleId === 'docs' && res.fileId === 'new0'
+  && /CS 3503 notes/.test(res.markdown) && res.servedBy === 'Claude (browser)', res);
+notes.length = 0;
+await gen.generate({ cls, moduleId: 'docs', files, promptText: 'Notes for {{class}}.', targetId: 'd2', makePdf });
+t('only when she picks another module does it go there', notes.length === 1 && notes[0].modId === 'd2');
+t('an earlier PDF is never replaced', cls.modules[0].files.length === 1 && cls.modules[1].files.length === 1);
 t('progress was shown along the way', statuses.some((s) => /Reading Ch1\.pdf/.test(s)) && statuses.some((s) => /Sending 2 PDFs/.test(s)), statuses);
 t('a finished run is not offered for Retry', gen.lastRun() === null);
 
 responder = () => json({ error: { message: 'key revoked' } }, 401);
-err = await gen.generate({ cls, moduleId: 'docs', files, promptText: 'p', targetId: 'nm1' }).catch((e) => e);
+err = await gen.generate({ cls, moduleId: 'docs', files, promptText: 'p', makePdf }).catch((e) => e);
 t('a failure reaches the page with its reason', err && /rejected the key/.test(err.message), err && err.message);
 t('a run that failed in this tab is not left for Retry', gen.lastRun() === null);
 err = await gen.generate({ cls, moduleId: 'docs', files: [], promptText: 'p' }).catch((e) => e);
