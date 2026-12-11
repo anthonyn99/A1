@@ -169,6 +169,9 @@ here in full and wins over any older doc:
   **Refine 4** ("Helios refine 4"; 2026-12-11: Neo Cortex renamed Helios everywhere, the logo, 17 HQ refinements):
   **COMPLETE 2026-12-11**; §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\helios-refine-4.md` (what kept the
   `neo-cortex` name and why, where the logo is drawn). Rulebook 25: Helios, never Neo Cortex.
+  **Refine 5** (2026-12-11: glass cards like Portfolio's, every sub-tab switches at once to a loading screen, the
+  rename reaching the hand-deployed `workers3/` and stored D1 text): **COMPLETE**; A1-Priv
+  `docs/TradeHub/helios-refine-5.md` has the card rules.
 - **Helios evolves** ("continue Evolve", "next Evolve phase"; Batch 11, 2026-12-10, E0-E10: issues history, data
   usage, architecture audit, internet strategies, chart reading, integrity, learning): read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\cortex-evolve.md`; after every sub-step tick it, log it, and update the
