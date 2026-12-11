@@ -181,6 +181,7 @@ async function route(req, env, url, ctx) {
   if (m === 'POST' && p === '/debrief/search') return debriefSearch(env, req);
   if (m === 'GET' && p === '/quotes') return quotes(env, url, ctx);
   if (m === 'GET' && p === '/bars') return bars(env, url, ctx);
+  if (m === 'GET' && p === '/bars/many') return barsMany(env, url, ctx);
   if (m === 'GET' && p === '/splits') {   // the page joins bars from different reads by these (lib/splits.js)
     const sym = String(url.searchParams.get('symbol') || '').trim().toUpperCase(), now = Date.now(), L = await Ledger.load(env, now);
     try { return json({ ok: true, symbol: sym, splits: await getSplits(L, env, sym, now) }); } finally { await later(ctx, L.flush()); }
@@ -581,6 +582,36 @@ async function bars(env, url, ctx) {
   if (closed && out.complete) await later(ctx, cachePut(cacheKey, r.clone()));
   return r;
 }
+/* ── /bars/many (Batch 11 E2) ─────────────────────────────────────────────
+ * The PC's top-ups: intraday bars of up to MANY_MAX stocks since `from` (at most MANY_DAYS back), from Alpaca's
+ * multi-symbol bars (a page or two for all of them, where /bars spends two calls a stock). No split re-basing here:
+ * the PC's weekly full refresh reads /bars, and its bar audit quarantines an unadjusted split. Never cached. */
+export const MANY_MAX = 40, MANY_DAYS = 7;
+/** The share of Alpaca's daily cap Neo Cortex (lane=cortex) may spend; the rest is kept for the charts and alerts. */
+export const CORTEX_SHARE = 0.7;
+export const cortexLaneFull = (L) => (L.used.alpaca || 0) >= Math.floor(CAPS.alpaca * CORTEX_SHARE);
+async function barsMany(env, url, ctx) {
+  const q = url.searchParams;
+  const symbols = parseSymbols(q.get('symbols')).filter((s) => alpaca.canQuote(s));
+  const tf = q.get('tf') || '5m';
+  if (!symbols.length) throw fail(400, 'symbols= is needed (stocks only)');
+  if (symbols.length > MANY_MAX) throw fail(400, `at most ${MANY_MAX} symbols`);
+  if (!['1m', '5m', '15m', '30m', '1h'].includes(tf)) throw fail(400, 'tf must be 1m 5m 15m 30m 1h');
+  const now = Date.now(), from = when(q.get('from'), now - DAY);
+  if (!(from < now) || now - from > MANY_DAYS * DAY) throw fail(400, `from must be within the last ${MANY_DAYS} days`);
+  if (!alpaca.has(env)) throw fail(503, 'no Alpaca key');
+  const L = await Ledger.load(env, now);
+  try {
+    if (q.get('lane') === 'cortex' && cortexLaneFull(L)) throw fail(429, 'the Neo Cortex lane is spent for today; the rest is kept for the charts');
+    const why = L.blocked('alpaca');
+    if (why) throw fail(503, 'Alpaca ' + why);
+    let out;
+    try { out = await alpaca.barsMany(L, env, symbols, tf, from, now, q.get('adj') !== '0', now); }
+    catch (e) { if (e && e.status) throw e; throw fail(503, 'Alpaca: ' + (e.message || e)); }
+    return json({ ok: true, tf, from, to: now, bars: out.bars, complete: !out.clipped, provider: 'alpaca' }, 200, { 'cache-control': 'no-store' });
+  } finally { await later(ctx, L.flush()); }
+}
+
 /** bars_meta: widen what is known of this symbol's history; one read, a write only when it grew. */
 async function noteHistory(env, symbol, tf, out, now) {
   const row = await env.DB.prepare('SELECT first_t, last_t FROM bars_meta WHERE symbol = ? AND tf = ?').bind(symbol, tf).first();
