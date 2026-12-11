@@ -67,27 +67,10 @@ function styleOnce() {
   document.head.appendChild(el);
 }
 
-// ── Names of documents and topics (from the breakdowns) ──────────────────
-const _loading = new Set();
-function namesFor(fileId) {
-  const bd = window.SOS && window.SOS.breakdown;
-  const doc = bd && bd.peek(fileId);
-  if (!doc) {
-    if (bd && !_loading.has(fileId)) {
-      _loading.add(fileId);
-      bd.load(fileId).catch(() => {});
-    }
-    return null;
-  }
-  const topics = {};
-  for (const t of doc.topics || []) topics[t.id] = t.title;
-  return { doc: String(doc.sourceName || '').replace(/\.\w+$/, ''), topics, order: (doc.topics || []).map((t) => t.id) };
-}
-
 // ── The class page section ────────────────────────────────────────────────
-/** The class page no longer has a Flashcards section: cards are studied from
- *  each topic's Flashcards box under its document. This only clears the old
- *  mount (it hides itself when empty). */
+/** The class page no longer has a Flashcards section (cards are studied
+ *  from the dashboard). This only clears the old mount (it hides itself when
+ *  empty). */
 export function decorateClass(cls) {
   styleOnce();
   const mount = document.getElementById('class-cards');
@@ -109,25 +92,6 @@ export function nextExam(classId, now = Date.now()) {
   if (!best) return null;
   best.days = Math.max(0, Math.ceil((best.at - now) / DAY));
   return best;
-}
-
-/** Check questions she got wrong in a lesson, due for a retry (the day after). */
-export function retriesOf(cls, now = Date.now()) {
-  const bd = window.SOS && window.SOS.breakdown;
-  if (!bd) return [];
-  const today = new Date(now); today.setHours(0, 0, 0, 0);
-  const out = [];
-  for (const mod of cls.modules || []) {
-    for (const f of mod.files || []) {
-      const doc = f && f.study && bd.peek(f.id);
-      if (!doc) continue;
-      for (const t of doc.topics || []) {
-        const p = t.progress || {};
-        if ((p.wrong || []).length && (p.wrongAt || 0) < today.getTime()) out.push({ fileId: f.id, topicId: t.id, title: t.title, n: p.wrong.length });
-      }
-    }
-  }
-  return out;
 }
 
 function toast(title, body) {
@@ -368,9 +332,7 @@ function scopeName(scope) {
   }
   if (scope.deck && scope.deck.length >= 2) {
     if (scope.deck[1] === ':notes') return 'From your notes';
-    const n = namesFor(scope.deck[1]);
-    if (scope.deck[2]) return (n && n.topics[scope.deck[2]]) || 'Topic';
-    return (n && n.doc) || 'Document';
+    return scope.deck[2] ? 'Topic' : 'Document';
   }
   if (scope.title) return scope.title;
   return cls ? cls.name : 'All cards';
@@ -477,14 +439,20 @@ export function openEditor(o = {}) {
 // ── Leeches: "this card keeps slipping — rewrite it?" ─────────────────────
 /**
  * One AI ask: rewrite a card she keeps forgetting — split it, or make it a
- * cloze — under the same quality filter as a breakdown's cards. The first
+ * cloze. The first
  * rewrite REPLACES the card (its id and schedule stay); any others are added.
  * @returns {Promise<{replaced: object, added: object[]}>}
  */
+const LEECH_SCHEMA = { type: 'object', additionalProperties: false, required: ['flashcards'],
+  properties: { flashcards: { type: 'array', items: { type: 'object', additionalProperties: false,
+    required: ['kind', 'front', 'back', 'extra', 'priority'],
+    properties: { kind: { type: 'string', enum: ['basic', 'cloze'] }, front: { type: 'string' },
+      back: { type: 'string' }, extra: { type: 'string' }, priority: { type: 'integer' } } } } } };
+const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
 export async function rewriteLeech(card) {
   const ai = window.SOS && window.SOS.ai;
-  const bd = window.SOS && window.SOS.breakdown;
-  if (!ai || !bd) throw new Error('The AI is not loaded yet.');
+  if (!ai) throw new Error('The AI is not loaded yet.');
   const prompt = `A student keeps forgetting this flashcard (${(card.sched && card.sched.lapses) || 0} lapses). Rewrite it so it is easy to remember.
 
 <card>
@@ -498,17 +466,20 @@ ${cards.contentOf(card)}
 
 Reply with ONE JSON object and nothing else:
 {"flashcards": [{"kind": "basic", "front": "...", "back": "...", "extra": "", "priority": 1}]}`;
-  const schema = { type: 'object', additionalProperties: false, required: ['flashcards'],
-    properties: { flashcards: bd.LESSON_SCHEMA.properties.flashcards } };
   const validate = (o) => {
-    const v = bd.validateLesson({ blocks: [{ kind: 'read', title: 'x', markdown: 'x' }], flashcards: o && o.flashcards });
-    return v.error ? { error: v.error } : { value: { flashcards: v.value.flashcards } };
+    const list = (o && Array.isArray(o.flashcards) ? o.flashcards : [])
+      .filter((c) => c && typeof c.front === 'string' && c.front.trim())
+      .map((c) => ({ kind: c.kind === 'cloze' ? 'cloze' : 'basic', front: c.front.trim(),
+        back: String(c.back || '').trim(), extra: String(c.extra || '').trim(), priority: c.priority === 1 ? 1 : 2 }));
+    return list.length ? { value: { flashcards: list } } : { error: 'no flashcards in the answer' };
   };
-  const { data } = await ai.generateJSON({ system: LEECH_SYSTEM, prompt, schema, validate, maxTokens: 4000,
+  const { data } = await ai.generateJSON({ system: LEECH_SYSTEM, prompt, schema: LEECH_SCHEMA, validate, maxTokens: 4000,
     key: `leech:${card.id}:${(card.sched && card.sched.lapses) || 0}`, pdf: null, docText: '' });
-  const others = deck.forClass(card.classId).filter((c) => c.id !== card.id);
-  const picked = bd.filterCards(data.flashcards, { budget: { max: 3 }, existing: others });
-  const list = picked.active.length ? picked.active : data.flashcards.slice(0, 1);
+  // At most 3, and none that repeats a front already in the class.
+  const fronts = new Set(deck.forClass(card.classId).filter((c) => c.id !== card.id)
+    .map((c) => norm(cards.contentOf(c).split('\n---\n')[0])));
+  const fresh = data.flashcards.filter((c) => !fronts.has(norm(c.front)));
+  const list = (fresh.length ? fresh : data.flashcards).slice(0, 3);
   if (!list.length) throw new Error('The rewrite came back empty.');
   const [first, ...rest] = list;
   const content = first.kind === 'cloze' ? [first.front, ...(first.extra ? ['', first.extra] : [])].join('\n---\n')
@@ -519,4 +490,46 @@ Reply with ONE JSON object and nothing else:
   return { replaced, added };
 }
 
-export default { decorateClass, openBrowse, openEditor, openTriage, rewriteLeech, nextExam, retriesOf };
+// ── Breakdown's flashcards: delete them, once, after asking ───────────────
+const PURGE_SKIP = 'studyos_bd_purge_later';     // sessionStorage: "Not now" this visit
+
+/**
+ * Breakdown was removed (2026-12-10) and Veda chose to delete its cards.
+ * Asks in the page first, naming how many go and from which classes. Classes
+ * with none are marked done silently. `classIds`: classes whose cloud deck
+ * has arrived (boot.js), so nothing is decided from a stale local copy.
+ */
+export function offerBreakdownPurge(classIds) {
+  try { if (sessionStorage.getItem(PURGE_SKIP)) return Promise.resolve(null); } catch (e) {}
+  const todo = deck.breakdownLeftovers(classIds);
+  todo.filter((r) => !r.ids.length).forEach((r) => deck.purgeBreakdownCards(r.classId));
+  const rows = todo.filter((r) => r.ids.length);
+  if (!rows.length) return Promise.resolve({ deleted: 0 });
+  const total = rows.reduce((n, r) => n + r.ids.length, 0);
+  const nameOf = (id) => { const c = store.getClass(id); return c ? (window.sosClassName ? window.sosClassName(c) : c.name) : id; };
+  return import('./sheet.js').then(({ sheet, toast }) => new Promise((resolve) => {
+    const s = sheet(`Delete ${total} flashcard${total === 1 ? '' : 's'} made by Breakdown?`, `
+      <div style="font-size:13.5px;color:var(--text2);line-height:1.6">
+        Breakdown has been removed from StudyOS. These are the cards it made. Your own cards and the cards
+        made from your notes stay. Deleted cards are gone from every device.
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin:14px 0 4px">
+        ${rows.map((r) => `<div style="display:flex;justify-content:space-between;gap:12px;border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:13px">
+          <span>${esc(nameOf(r.classId))}</span><span style="font-family:var(--mono);color:var(--text3)">${r.ids.length}</span></div>`).join('')}
+      </div>`, { onClose: () => resolve(null) });
+    s.footer.innerHTML = '<button class="btn" data-later>Not now</button><button class="btn primary" data-del>Delete them</button>';
+    s.footer.querySelector('[data-later]').onclick = () => {
+      try { sessionStorage.setItem(PURGE_SKIP, '1'); } catch (e) {}
+      s.close();
+    };
+    s.footer.querySelector('[data-del]').onclick = () => {
+      const deleted = rows.reduce((n, r) => n + deck.purgeBreakdownCards(r.classId), 0);
+      resolve({ deleted });              // before close(): its onClose resolves null
+      s.close();
+      toast('check', 'Flashcards deleted', `${deleted} card${deleted === 1 ? '' : 's'} from Breakdown.`);
+      try { window.updateStats && window.updateStats(); } catch (e) {}
+    };
+  }));
+}
+
+export default { decorateClass, openBrowse, openEditor, openTriage, rewriteLeech, nextExam, offerBreakdownPurge };

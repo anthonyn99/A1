@@ -18,8 +18,6 @@
     "test:sessions": "node scripts/test-sessions.mjs",
     "test:md": "node scripts/test-md.mjs",
     "test:ai": "node scripts/test-ai.mjs",
-    "test:breakdown": "node scripts/test-breakdown.mjs",
-    "test:migrate": "node scripts/test-migrate.mjs",
     "test:files-worker": "node scripts/test-files-worker.mjs",
     "test:sync-setup": "node scripts/test-sync-setup.mjs",
     "verify:cards": "node scripts/verify-cards.mjs",
@@ -27,15 +25,11 @@
     "verify:session": "node scripts/verify-session.mjs",
     "verify:priority": "node scripts/verify-priority.mjs",
     "verify:boot": "node scripts/verify-boot.mjs",
-    "verify:pipeline": "node scripts/verify-pipeline.mjs",
-    "verify:autorun": "node scripts/verify-autorun.mjs",
     "verify:edges": "node scripts/verify-edges.mjs",
-    "verify:breakdown": "node scripts/verify-breakdown.mjs",
     "verify:fullstorage": "node scripts/verify-fullstorage.mjs",
     "verify:cleanup": "node scripts/verify-cleanup.mjs && node scripts/verify-decks.mjs",
-    "verify:decks": "node scripts/verify-decks.mjs",
-    "verify": "npm run build && node scripts/verify-boot.mjs && node scripts/verify-pipeline.mjs && node scripts/verify-autorun.mjs && node scripts/verify-cards.mjs && node scripts/verify-review.mjs && node scripts/verify-session.mjs && node scripts/verify-priority.mjs && node scripts/verify-edges.mjs && node scripts/verify-breakdown.mjs && node scripts/verify-fullstorage.mjs && node scripts/verify-cleanup.mjs && node scripts/verify-decks.mjs",
-    "test:studyos": "node scripts/test-store.mjs && node scripts/test-pipeline.mjs && node scripts/test-prompts.mjs && node scripts/test-fsrs.mjs && node scripts/test-cards.mjs && node scripts/test-deck.mjs && node scripts/test-sessions.mjs && node scripts/test-md.mjs && node scripts/test-ai.mjs && node scripts/test-breakdown.mjs && node scripts/test-lesson-v2.mjs && node scripts/test-cheat-sheet.mjs && node scripts/test-lesson-video.mjs && node scripts/test-bookmarks.mjs && node scripts/test-diagram.mjs && node scripts/test-migrate.mjs && node scripts/test-d2l-ics.mjs && node scripts/test-d2l-client.mjs && node scripts/test-d2l-files.mjs && node scripts/test-files-worker.mjs && node scripts/test-notify-worker.mjs && node scripts/test-sync-setup.mjs",
+    "verify": "npm run build && node scripts/verify-boot.mjs && node scripts/verify-notes-gen.mjs && node scripts/verify-cards.mjs && node scripts/verify-review.mjs && node scripts/verify-session.mjs && node scripts/verify-priority.mjs && node scripts/verify-edges.mjs && node scripts/verify-fullstorage.mjs && node scripts/verify-cleanup.mjs && node scripts/verify-decks.mjs",
+    "test:studyos": "node scripts/test-store.mjs && node scripts/test-pipeline.mjs && node scripts/test-prompts.mjs && node scripts/test-fsrs.mjs && node scripts/test-cards.mjs && node scripts/test-deck.mjs && node scripts/test-sessions.mjs && node scripts/test-md.mjs && node scripts/test-ai.mjs && node scripts/test-notes-gen.mjs && node scripts/test-d2l-ics.mjs && node scripts/test-d2l-client.mjs && node scripts/test-d2l-files.mjs && node scripts/test-files-worker.mjs && node scripts/test-notify-worker.mjs && node scripts/test-sync-setup.mjs",
     "test:d2l:client": "node scripts/test-d2l-client.mjs",
     "test:d2l:files": "node scripts/test-d2l-files.mjs",
     "desktop:dev": "cd TradeBoard/desktop/src-tauri && cargo run",
@@ -47,7 +41,10 @@
     "studyos:test": "cd StudyOS/desktop && cargo test",
     "test:lesson-v2": "node scripts/test-lesson-v2.mjs",
     "test:diagram": "node scripts/test-diagram.mjs",
-    "test:bookmarks": "node scripts/test-bookmarks.mjs"
+    "test:bookmarks": "node scripts/test-bookmarks.mjs",
+    "verify:decks": "node scripts/verify-decks.mjs",
+    "test:notes-gen": "node scripts/test-notes-gen.mjs",
+    "verify:notes-gen": "node scripts/verify-notes-gen.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.114.0"

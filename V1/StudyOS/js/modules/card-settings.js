@@ -14,7 +14,6 @@ export const DEFAULTS = Object.freeze({
   reviewsPerDay: 200,
   retention: 0.9,         // FSRS target retention
   advancedGrading: false, // 4 buttons (Again/Hard/Good/Easy) instead of Forgot/Remembered
-  onlyReadLessons: true,  // only introduce breakdown cards from lessons she has opened
   typeCloze: false,       // type the hidden text of a cloze before revealing
 });
 
@@ -29,7 +28,6 @@ export function cardSettings() {
     reviewsPerDay: Math.round(clamp(s.reviewsPerDay, 10, 5000, DEFAULTS.reviewsPerDay)),
     retention: clamp(s.retention, 0.7, 0.98, DEFAULTS.retention),
     advancedGrading: typeof s.advancedGrading === 'boolean' ? s.advancedGrading : DEFAULTS.advancedGrading,
-    onlyReadLessons: typeof s.onlyReadLessons === 'boolean' ? s.onlyReadLessons : DEFAULTS.onlyReadLessons,
     typeCloze: typeof s.typeCloze === 'boolean' ? s.typeCloze : DEFAULTS.typeCloze,
   };
 }

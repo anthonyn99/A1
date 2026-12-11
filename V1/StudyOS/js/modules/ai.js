@@ -1,11 +1,13 @@
 /* ============================================================================
- * StudyOS — AI providers  (topic breakdown engine)
+ * StudyOS — AI providers
  * ============================================================================
- * ONE call for the rest of the app: generateJSON({ system, prompt, pdf,
- * schema, validate }). Whichever provider Veda picked in AI settings answers
- * it; parsing, validation and the single repair ask are the SAME code for all
- * of them, so a lesson can never be accepted from one provider and rejected
- * from another.
+ * Two calls for the rest of the app:
+ *   generateJSON({ system, prompt, pdf, schema, validate })  a JSON answer
+ *     (flashcard rewrites); parsing, validation and the single repair ask are
+ *     the SAME code for every provider.
+ *   generateText({ prompt, pdfs })  a Markdown answer from one or more PDFs
+ *     (notes from a module's documents).
+ * Whichever provider Veda picked in AI settings answers them.
  *
  *   bridge     Claude Pro through the local browser bridge (tools/sos-browser,
  *              mode 'ask'). No API key; spends the subscription.
@@ -85,6 +87,9 @@ function defaults() {
     orcaPick: 'auto',
     orcaModels: { list: [], detectedAt: 0 },
     orcaBusy: 'wait',
+    // The ORCA model that writes notes: '' = Claude in the browser when ORCA
+    // lists it (see notesPick), a backend key otherwise.
+    notesPick: '',
   };
 }
 
@@ -101,9 +106,37 @@ export function settings() {
       orcaPick: typeof s.orcaPick === 'string' && s.orcaPick.trim() ? s.orcaPick.trim() : d.orcaPick,
       orcaModels: s.orcaModels && Array.isArray(s.orcaModels.list) ? s.orcaModels : d.orcaModels,
       orcaBusy: s.orcaBusy === 'auto' ? 'auto' : 'wait',
+      notesPick: typeof s.notesPick === 'string' ? s.notesPick.trim() : d.notesPick,
     };
   } catch (e) { return d; }
 }
+
+/** ORCA's Claude-in-the-browser row from the detected list, or null. */
+export function claudeBrowserRow(list = settings().orcaModels.list) {
+  return (list || []).find((m) => m.browser && /claude/i.test(m.provider_model_id + ' ' + m.backend_key)) || null;
+}
+
+/** The ORCA model notes go to: her notes pick, else Claude in the browser,
+ *  else her general pick. */
+export function notesPick(s = settings()) {
+  if (s.notesPick) return s.notesPick;
+  const row = claudeBrowserRow(s.orcaModels.list);
+  return row ? row.backend_key : s.orcaPick;
+}
+
+/** `active()` with a different ORCA pick for one call (notes use their own). */
+function withPick(a, pick) {
+  if (a.id !== 'orca' || !pick || pick === a.pick) return a;
+  const s = settings();
+  const row = (s.orcaModels.list || []).find((x) => x.backend_key === pick);
+  return { ...a, pick,
+    model: pick === 'auto' ? 'Auto' : (row && row.display_name) || pick,
+    pickServes: (row && row.provider_model_id) || '',
+    busyToAuto: pick !== 'auto' && s.orcaBusy === 'auto' };
+}
+
+/** A spec's PDFs: `pdfs` (several), or the single `pdf`. */
+const pdfsOf = (spec) => (Array.isArray(spec.pdfs) ? spec.pdfs : spec.pdf ? [spec.pdf] : []).filter((p) => p && p.b64);
 
 /**
  * Save, then READ BACK. The A1 origin's localStorage has been measured full
@@ -423,6 +456,141 @@ export async function generateJSON(o) {
   }
 }
 
+// ── Text out: notes from one or more PDFs ─────────────────────────────────
+/* The reply format for notes. A chat site renders an unfenced reply as
+ * Markdown and ORCA reads back the DISPLAYED text: headings lose their #,
+ * bold its stars, tables their pipes. Inside a code block the text is shown
+ * exactly as written, so the notes come back as Markdown. Four backticks, so
+ * a code example inside the notes cannot close the block early. */
+export const NOTES_RULE =
+  'Write the complete answer inline in the chat — do NOT create an artifact, a file, a canvas or a ' +
+  'document. Put ALL of it inside ONE fenced code block opened with ````markdown (four backticks) ' +
+  'and closed with ```` , so the Markdown arrives exactly as written. Nothing before or after the ' +
+  'block. Do not search the web: everything you need is in this message and its attachments.';
+
+const CODE_LABEL = /^\s*(markdown|md|text|plaintext|copy|copy code|code)\s*$/i;
+
+/**
+ * The notes out of a reply. With the fences visible (an API's raw text): the
+ * body of the outer block. Read from a chat site's display (ORCA): the fences
+ * are gone and the code block's label ("markdown", "Copy") sits on its own
+ * line around the text, so those lines are dropped.
+ */
+export function notesFromReply(reply) {
+  const src = String(reply || '').replace(/\r\n/g, '\n');
+  const open = /^(`{3,}|~{3,})[ \t]*[\w-]*[ \t]*$/m.exec(src);
+  // Only a fence at the top wraps the answer; one further down is a code
+  // example inside unfenced notes.
+  if (open && src.slice(0, open.index).trim().length < 200) {
+    const fence = open[1];
+    const start = open.index + open[0].length + 1;
+    // The LAST closing fence of at least the same length: the outer block.
+    const closeRe = new RegExp(`^${fence[0] === '`' ? '`' : '~'}{${fence.length},}[ \\t]*$`, 'gm');
+    let end = -1, m;
+    closeRe.lastIndex = start;
+    while ((m = closeRe.exec(src))) end = m.index;
+    const body = end >= start ? src.slice(start, end) : src.slice(start);
+    if (body.trim()) return body.replace(/\s+$/, '') + '\n';
+  }
+  const lines = src.split('\n');
+  // A continuation can end on the wrapper's closing fence with no opener: an
+  // odd number of fence lines means the edge one is the wrapper's, not code.
+  const FENCE = /^\s*(`{3,}|~{3,})[ \t]*[\w-]*[ \t]*$/;
+  const edge = (l) => CODE_LABEL.test(l) || !l.trim();
+  if (lines.filter((l) => FENCE.test(l)).length % 2) {
+    let i = lines.length - 1;
+    while (i >= 0 && edge(lines[i])) i--;
+    if (i >= 0 && FENCE.test(lines[i])) lines.splice(i, 1);
+  }
+  while (lines.length && edge(lines[0])) lines.shift();
+  while (lines.length && edge(lines[lines.length - 1])) lines.pop();
+  return lines.length ? lines.join('\n') + '\n' : '';
+}
+
+/** A cut-off text + its continuation, with any repeated overlap removed. */
+export function joinCut(partial, more) {
+  const a = String(partial || '').replace(/\s+$/, '');
+  let b = String(more || '').replace(/^\s*\n/, '');
+  const lead = b.replace(/^\s+/, '');
+  for (let k = Math.min(400, a.length, lead.length); k >= 8; k--) {
+    if (a.endsWith(lead.slice(0, k))) { b = lead.slice(k); break; }
+  }
+  return a + (/^\s/.test(b) || !b ? '' : '\n') + b;
+}
+
+function textContinuationPrompt(original, partial) {
+  return `${original}
+
+---
+YOUR PREVIOUS REPLY TO THE REQUEST ABOVE WAS CUT OFF before it finished. This is everything you wrote, verbatim:
+<partial>
+${partial}
+</partial>
+Continue it from EXACTLY where it stops. Do not repeat anything already written and do not start over: what you write is appended directly to the text above.`;
+}
+
+// Base64 is a third bigger than the files: 50 MB of PDFs is ~67 MB on the wire,
+// well under the 100 MB a Cloudflare Worker (ORCA) accepts.
+const MAX_PDFS_TOTAL_BYTES = 50 * 1024 * 1024;
+
+/**
+ * A Markdown answer from one or more PDFs, attached as files — what she used
+ * to do by hand in a Claude chat. If no model free right now reads files
+ * (ORCA's no_backend), asks once more with the PDFs' extracted text instead.
+ *
+ * @param {object} o
+ * @param {string} o.prompt   the request (her notes prompt)
+ * @param {Array<{b64:string,name:string,size?:number}>} o.pdfs
+ * @param {string} [o.system]
+ * @param {string} [o.orcaPick]  the ORCA model for this call (default: notesPick())
+ * @param {(w:{until:number, why:string}|null)=>void} [o.onWait]  ORCA is busy
+ * @param {string} [o.key]  a stable id (the bridge's cache)
+ * @returns {Promise<{ text:string, provider:string, model:string, servedBy:string, textOnly:boolean }>}
+ */
+export async function generateText(o) {
+  const base = active();
+  if (base.problem) throw new AIError(base.problem, { kind: 'setup' });
+  const a = withPick(base, o.orcaPick || (base.id === 'orca' ? notesPick() : ''));
+  const pdfs = (o.pdfs || []).filter((p) => p && p.b64);
+  const big = pdfs.find((p) => (p.size || 0) > MAX_PDF_BYTES);
+  if (big) throw new AIError(`${big.name || 'A PDF'} is over 24 MB — too large to send to a model.`, { kind: 'too_large' });
+  if (pdfs.reduce((n, p) => n + (p.size || 0), 0) > MAX_PDFS_TOTAL_BYTES) {
+    throw new AIError('These PDFs are over 50 MB together — pick fewer at a time.', { kind: 'too_large' });
+  }
+  if (a.id === 'bridge' && pdfs.length > 1) {
+    throw new AIError('The Claude Pro bridge takes one PDF at a time — pick one, or use ORCA in AI settings.', { kind: 'setup' });
+  }
+
+  let servedBy = '';
+  const call = async (spec) => {
+    const r = await ADAPTERS[a.id](a, spec);
+    if (r && typeof r === 'object') { if (r.servedBy) servedBy = r.servedBy; return { text: r.text || '', cut: !!r.cut }; }
+    return { text: r || '', cut: false };
+  };
+  const spec = {
+    system: o.system || '', prompt: o.prompt, pdfs, attachPdf: true, attachFile: true,
+    docText: '',                    // the files themselves, no extracted copy
+    replyRule: NOTES_RULE, keepCut: true, maxTokens: o.maxTokens,
+    key: o.key || '', fileId: o.fileId || '', onWait: o.onWait,
+  };
+
+  let textOnly = false, r;
+  try { r = await call(spec); }
+  catch (e) {
+    if (!(e && e.kind === 'no_backend')) throw e;
+    textOnly = true;
+    r = await call({ ...spec, attachFile: false, docText: undefined });
+  }
+  let text = notesFromReply(r.text);
+  for (let n = 1; n <= MAX_CONTINUATIONS && r.cut; n++) {
+    r = await call({ ...spec, attachFile: !textOnly, docText: textOnly ? undefined : '',
+      prompt: textContinuationPrompt(o.prompt, text), key: spec.key ? `${spec.key}:cont${n}` : '' });
+    text = joinCut(text, notesFromReply(r.text));
+  }
+  if (!text.trim()) throw new AIError('The model sent back an empty answer.', { kind: 'empty', retryable: true });
+  return { text, provider: a.id, model: a.model, servedBy, textOnly };
+}
+
 function checked(obj, validate) {
   if (!validate) return obj;
   const r = validate(obj) || {};
@@ -512,10 +680,11 @@ async function viaBridge(a, spec) {
     if (job && job.status === 'error') job = null;
   }
   if (!job) {
+    const pdf = pdfsOf(spec)[0];
     const r = await pipeline.ask({
-      fileId: spec.fileId, sourceName: spec.pdf && spec.pdf.name,
+      fileId: spec.fileId, sourceName: pdf && pdf.name,
       promptId: spec.key || 'ask', promptVersion: hash(prompt),
-      prompt, fileB64: spec.attachPdf && spec.pdf ? spec.pdf.b64 : null,
+      prompt, fileB64: spec.attachPdf && pdf ? pdf.b64 : null,
     });
     job = r.job;
     if (spec.onJob && job && job.id) spec.onJob(job.id, !!spec.attachPdf);
@@ -552,10 +721,13 @@ async function viaAnthropic(a, spec) {
   const Anthropic = await anthropicSdk();
   const client = new Anthropic({ apiKey: a.key, dangerouslyAllowBrowser: true, maxRetries: 2 });
   const content = [];
-  if (spec.attachPdf && spec.pdf) {
-    content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: spec.pdf.b64 } });
+  if (spec.attachPdf) {
+    for (const pdf of pdfsOf(spec)) {
+      content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf.b64 },
+        ...(pdf.name ? { title: pdf.name } : {}) });
+    }
   }
-  content.push({ type: 'text', text: spec.prompt });
+  content.push({ type: 'text', text: spec.prompt + (spec.replyRule && !spec.schema ? '\n\n' + spec.replyRule : '') });
 
   const modern = MODERN_CLAUDE.test(a.model);
   const params = {
@@ -597,6 +769,7 @@ async function viaAnthropic(a, spec) {
   if (msg.stop_reason === 'refusal') throw new AIError('The model declined this document.', { kind: 'refusal' });
   const text = (msg.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
   if (msg.stop_reason === 'max_tokens' && !spec.test) {
+    if (spec.keepCut) return { text, cut: true };
     throw new AIError('The answer hit the length limit before it finished.', { kind: 'too_long', retryable: true });
   }
   return text;
@@ -793,8 +966,12 @@ export async function ocrPages(b64, onProgress) {
 
 /** The text of a base64 PDF, page by page, for models that cannot read the file. */
 export async function pdfText(b64) {
+  if (_pdfTextFn) return _pdfTextFn(b64);
   return (await pdfPages(b64)).map((p) => `--- page ${p.n} ---\n${pageText(p)}`).join('\n\n');
 }
+let _pdfTextFn = null;
+/** Tests replace the reader (pdf.js runs only in a browser). */
+export function setPdfText(fn) { _pdfTextFn = fn || null; }
 
 async function viaOpenAI(a, spec) {
   let content = [];
@@ -803,23 +980,29 @@ async function viaOpenAI(a, spec) {
     // "the last message whose content is a string" — a parts message was
     // skipped, the system prompt was sent as the question, and the model
     // invented a course it had never seen. A string reaches every backend.
-    let doc = '';
-    if (spec.attachPdf && spec.pdf) {
-      // docText: the caller already put the document (or the pages that
-      // matter) into the prompt, or passes exactly the text to send.
-      if (typeof spec.docText === 'string') doc = spec.docText.trim();
-      else {
-        try { doc = (await pdfText(spec.pdf.b64)).trim(); }
-        catch (e) { throw new AIError('Could not read the text of this PDF: ' + ((e && e.message) || e), { kind: 'bad_input' }); }
-        if (!doc) {
-          // A scan: ORCA reads the page pictures itself.
-          const pages = await ocrPages(spec.pdf.b64);
-          doc = pages.map((p) => `--- page ${p.n} ---\n${pageText(p)}`).join('\n\n').trim();
-          if (!doc) throw new AIError('ORCA could not read any text from this scanned PDF.', { kind: 'bad_input' });
+    const pdfs = pdfsOf(spec);
+    const docs = [];
+    if (spec.attachPdf && pdfs.length) {
+      // docText: the caller passes exactly the text to send ('' = none, the
+      // files go on their own).
+      if (typeof spec.docText === 'string') {
+        if (spec.docText.trim()) docs.push({ name: pdfs[0].name, text: spec.docText.trim() });
+      } else {
+        for (const pdf of pdfs) {
+          let text;
+          try { text = (await pdfText(pdf.b64)).trim(); }
+          catch (e) { throw new AIError(`Could not read the text of ${pdf.name || 'this PDF'}: ` + ((e && e.message) || e), { kind: 'bad_input' }); }
+          if (!text) {
+            // A scan: ORCA reads the page pictures itself.
+            const pages = await ocrPages(pdf.b64);
+            text = pages.map((p) => `--- page ${p.n} ---\n${pageText(p)}`).join('\n\n').trim();
+            if (!text) throw new AIError(`ORCA could not read any text from ${pdf.name || 'this scanned PDF'}.`, { kind: 'bad_input' });
+          }
+          docs.push({ name: pdf.name, text });
         }
       }
     }
-    content = (doc ? `The source document (${spec.pdf.name || 'source.pdf'}), as extracted text:\n<document>\n${doc}\n</document>\n\n` : '') + spec.prompt;
+    content = docs.map((d) => `The source document (${d.name || 'source.pdf'}), as extracted text:\n<document>\n${d.text}\n</document>\n\n`).join('') + spec.prompt;
     // The reply format, from StudyOS (see CHAT_JSON_RULE) — a test ask has none.
     const rule = spec.replyRule || (spec.schema && !spec.test ? CHAT_JSON_RULE : '');
     // A long text goes as attached .txt files, not typed into the chat box:
@@ -830,19 +1013,21 @@ async function viaOpenAI(a, spec) {
     // the caller sends them. ORCA routes such a request only to models that
     // take files / images -- and the text above rides along regardless.
     const images = spec.attachPdf ? (spec.images || []) : [];
-    const file = spec.attachPdf && spec.attachFile && spec.pdf
-      ? [{ type: 'file', file: { filename: spec.pdf.name || 'source.pdf', file_data: 'data:application/pdf;base64,' + spec.pdf.b64 } }]
+    const file = spec.attachPdf && spec.attachFile
+      ? pdfs.map((pdf) => ({ type: 'file', file: { filename: pdf.name || 'source.pdf', file_data: 'data:application/pdf;base64,' + pdf.b64 } }))
       : [];
     if (images.length || file.length || spilled.files.length) {
       content = [{ type: 'text', text: spilled.text }, ...spilled.files, ...file,
         ...images.map((url) => ({ type: 'image_url', image_url: { url } }))];
     }
   } else {
-    if (spec.attachPdf && spec.pdf) {
-      content.push({ type: 'file', file: { filename: spec.pdf.name || 'source.pdf',
-        file_data: 'data:application/pdf;base64,' + spec.pdf.b64 } });
+    if (spec.attachPdf) {
+      for (const pdf of pdfsOf(spec)) {
+        content.push({ type: 'file', file: { filename: pdf.name || 'source.pdf',
+          file_data: 'data:application/pdf;base64,' + pdf.b64 } });
+      }
     }
-    content.push({ type: 'text', text: spec.prompt });
+    content.push({ type: 'text', text: spec.prompt + (spec.replyRule && !spec.schema ? '\n\n' + spec.replyRule : '') });
   }
   const messages = [
     ...(spec.system ? [{ role: 'system', content: spec.system }] : []),
@@ -893,12 +1078,14 @@ async function viaOpenAI(a, spec) {
   const body = await res.json().catch(() => null);
   if (!res.ok) throw httpError(orca ? 'ORCA' : 'the provider', res.status, body, spec.attachPdf);
   const choice = body && body.choices && body.choices[0];
-  if (choice && choice.finish_reason === 'length' && !spec.test) {
-    throw new AIError('The answer hit the length limit before it finished.', { kind: 'too_long', retryable: true });
-  }
   const c = choice && choice.message && choice.message.content;
   const text = Array.isArray(c) ? c.map(p => p.text || '').join('') : (c || '');
-  return orca ? { text, servedBy: (body && body.model) || '' } : text;
+  const cut = !!(choice && choice.finish_reason === 'length' && !spec.test);
+  if (cut && !spec.keepCut) {
+    throw new AIError('The answer hit the length limit before it finished.', { kind: 'too_long', retryable: true });
+  }
+  if (orca) return { text, servedBy: (body && body.model) || '', cut };
+  return cut ? { text, cut } : text;
 }
 
 // ── ORCA: waiting, and long text as files ─────────────────────────────────
@@ -936,12 +1123,14 @@ export function spillText(text) {
   };
   let out = src;
   for (const tag of SPILL_TAGS) {
-    const re = new RegExp(`<${tag}>\\n?([\\s\\S]*?)\\n?</${tag}>`);
-    const m = out.match(re);
-    if (!m || m[1].length < 2000) continue;
-    const name = `${tag}.txt`;
-    asFile(name, m[1]);
-    out = out.replace(m[0], `<${tag}>\n(in the attached file ${name} — read ALL of it)\n</${tag}>`);
+    // Every block of the tag: notes send one <document> per PDF.
+    const re = new RegExp(`<${tag}>\\n?([\\s\\S]*?)\\n?</${tag}>`, 'g');
+    const big = [...out.matchAll(re)].filter((m) => m[1].length >= 2000);
+    big.forEach((m, i) => {
+      const name = big.length > 1 ? `${tag}-${i + 1}.txt` : `${tag}.txt`;
+      asFile(name, m[1]);
+      out = out.replace(m[0], `<${tag}>\n(in the attached file ${name} — read ALL of it)\n</${tag}>`);
+    });
   }
   if (out.length > SPILL_CHARS) {
     // No big block to move (or still too long): the whole ask goes as a file.
@@ -960,8 +1149,8 @@ function b64utf8(s) {
 
 async function viaGemini(a, spec) {
   const parts = [];
-  if (spec.attachPdf && spec.pdf) parts.push({ inline_data: { mime_type: 'application/pdf', data: spec.pdf.b64 } });
-  parts.push({ text: spec.prompt });
+  if (spec.attachPdf) for (const pdf of pdfsOf(spec)) parts.push({ inline_data: { mime_type: 'application/pdf', data: pdf.b64 } });
+  parts.push({ text: spec.prompt + (spec.replyRule && !spec.schema ? '\n\n' + spec.replyRule : '') });
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/'
     + encodeURIComponent(a.model) + ':generateContent';
   let res;
@@ -972,7 +1161,7 @@ async function viaGemini(a, spec) {
       body: JSON.stringify({
         ...(spec.system ? { systemInstruction: { parts: [{ text: spec.system }] } } : {}),
         contents: [{ role: 'user', parts }],
-        ...(spec.test ? {} : { generationConfig: { responseMimeType: 'application/json' } }),
+        ...(spec.test || !spec.schema ? {} : { generationConfig: { responseMimeType: 'application/json' } }),
       }),
     });
   } catch (e) {
@@ -981,10 +1170,12 @@ async function viaGemini(a, spec) {
   const body = await res.json().catch(() => null);
   if (!res.ok) throw httpError('Gemini', res.status, body, spec.attachPdf);
   const cand = body && body.candidates && body.candidates[0];
+  const text = ((cand && cand.content && cand.content.parts) || []).map(p => p.text || '').join('');
   if (cand && cand.finishReason === 'MAX_TOKENS' && !spec.test) {
+    if (spec.keepCut) return { text, cut: true };
     throw new AIError('The answer hit the length limit before it finished.', { kind: 'too_long', retryable: true });
   }
-  return ((cand && cand.content && cand.content.parts) || []).map(p => p.text || '').join('');
+  return text;
 }
 
 function httpError(who, status, body, hadPdf) {
@@ -1020,7 +1211,7 @@ function orcaRefusal(status, detail) {
     { kind: 'setup' });
 }
 
-/** FNV-1a — the prompt text as a cache version (same as the deck sheet's). */
+/** FNV-1a — the prompt text as a cache version. */
 export function hash(text) {
   const str = String(text || '');
   let h = 0x811c9dc5;
@@ -1029,4 +1220,5 @@ export function hash(text) {
 }
 
 export default { ocrPages, pdfText, pdfPages, pdfPageImages, pageText, linesFromItems, PROVIDERS, ORCA_MODELS, servedName, detectOrcaModels, settings, saveSettings, active, generateJSON, testConnection, extractJSON, repairPrompt, hash, AIError,
-  looksCutOff, continuationText, stitch, continuationPrompt, spillText, setSleep };
+  looksCutOff, continuationText, stitch, continuationPrompt, spillText, setSleep, setPdfText,
+  generateText, notesFromReply, joinCut, notesPick, claudeBrowserRow, NOTES_RULE };

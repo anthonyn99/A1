@@ -1,24 +1,12 @@
 /* ============================================================================
- * StudyOS — pipeline client  (upgrade spec Phase 1, P-3 / P-5 / P-7)
+ * StudyOS — bridge client
  * ============================================================================
- * The browser half of the pipeline: enqueue a job, watch it, and file the
- * finished note back into the class. The work itself happens in
- * workers/studyos-ai, because a job has to survive the tab closing.
+ * The browser half of the local bridge (tools/sos-browser): a file's bytes,
+ * Office files as PDF, and the bridge's `ask` jobs (the "Claude Pro" AI
+ * provider in ai.js), watched until they finish.
  *
- * ── WHAT THIS FILE DELIBERATELY DOES NOT DO ───────────────────────────────
- * It never sees the Anthropic API key, and it never calls api.anthropic.com.
- * Both live exclusively inside the Worker. This file is served publicly at
- * /studyos/js/modules/pipeline.js, so anything it held would be world-readable.
- *
- * ── POLLING, NOT PUSH ─────────────────────────────────────────────────────
- * Job state is polled rather than streamed. The point of the feature is that
- * she CLOSES the laptop, so a socket held open by the page would be the wrong
- * shape — the Worker is the source of truth and the page is a viewer that may
- * not exist. push.js delivers the "your decks are ready" notification; polling
- * only drives the Jobs panel while it happens to be open.
+ * It never sees an API key: those stay in this device's AI settings (ai.js).
  * ------------------------------------------------------------------------- */
-
-import { store } from './store.js';
 
 const CFG = () => (window.STUDYOS_CONFIG && window.STUDYOS_CONFIG.cloudflare
   && window.STUDYOS_CONFIG.cloudflare.ai) || {};
@@ -60,71 +48,6 @@ async function request(path, init = {}) {
   return body;
 }
 
-/**
- * Queue one file through one prompt.
- *
- * `prompt` is sent as text rather than by id because the prompt library lives
- * in the user's own synced data, not in the Worker — the Worker has no way to
- * resolve a promptId on its own, and giving it one would mean duplicating the
- * library server-side and keeping the two in step.
- *
- * Returns `{ job, cached }`. `cached: true` means the identical file+prompt
- * already produced a result and nothing was spent.
- */
-export async function runPrompt({ file, prompt, promptId, promptVersion, classId, outputModuleId, slideCount, mode }) {
-  if (!enabled()) throw new Error('pipeline disabled');
-  if (!file || !file.id) throw new Error('file required');
-  if (!prompt || !String(prompt).trim()) throw new Error('prompt required');
-
-  // The Cloudflare Worker fetches the source itself from studyos-files, so it
-  // only needs an id. The LOCAL bridge (tools/sos-browser) has no access to
-  // that store — it drives a browser on this machine — so it needs the actual
-  // bytes. Read them from IndexedDB and send base64 alongside.
-  //
-  // Only for the local bridge: attaching a megabyte of base64 to every Worker
-  // request would be pure waste, and the Worker ignores the field anyway.
-  let fileB64 = null;
-  if (isLocalBridge()) {
-    fileB64 = await readFileB64(file);
-    if (!fileB64) throw new Error('could not read the file to attach');
-  }
-
-  const out = await request('/api/ai/jobs', {
-    method: 'POST',
-    body: JSON.stringify({
-      fileId: file.id,
-      sourceName: file.name || '',
-      promptId: promptId || 'inline',
-      promptVersion: promptVersion || 1,
-      prompt: String(prompt),
-      classId: classId || '',
-      outputModuleId: outputModuleId || '',
-      // Slide count drives the chunker. An over-estimate costs nothing (the
-      // loop stops at the real end); an under-estimate would truncate the
-      // deck, so when it is unknown the caller should pass nothing and let
-      // the Worker use its own default rather than guess low.
-      ...(slideCount ? { slideCount } : {}),
-      ...(fileB64 ? { fileB64 } : {}),
-      // Which SHAPE of job this is. Omitted entirely for the default rewrite
-      // path so the wire format stays byte-identical to before this existed —
-      // the dormant Worker never receives a field it does not know, and the
-      // existing tests keep passing unchanged.
-      ...(mode && mode !== 'rewrite' ? { mode } : {}),
-      // Which site the local bridge should drive. Ignored by the Worker, which
-      // has exactly one provider.
-      //
-      // A deck job MUST override the configured chat site: config.site is
-      // 'claude', and a notebooklm job carrying site:'claude' would send the
-      // driver to load_deck_site('claude'), which exits. The bridge forces this
-      // too — that is the real guard; this keeps the job record honest before
-      // it ever round-trips.
-      ...(mode === 'notebooklm' ? { site: 'notebooklm' }
-        : CFG().site ? { site: CFG().site } : {}),
-    }),
-  });
-  return { job: out.job, cached: !!out.cached };
-}
-
 /** True when baseUrl points at the local browser bridge rather than the Worker. */
 export function isLocalBridge() {
   const u = CFG().baseUrl || '';
@@ -164,8 +87,8 @@ async function readFileB64(file) {
  *  provider, not just the bridge. */
 export const fileB64Of = (file) => readFileB64(file);
 
-/** A file the topic breakdown reads: a PDF, a PowerPoint deck or a Word
- *  document (those two as the PDF their Office app exports). */
+/** A file the AI can read: a PDF, a PowerPoint deck or a Word document
+ *  (those two as the PDF their Office app exports). */
 export const isPdfFile = (f) => /pdf/i.test((f && f.mime) || '') || /\.pdf$/i.test((f && f.name) || '');
 export const isSlidesFile = (f) => !isPdfFile(f) && (
   /presentationml|powerpoint/i.test((f && f.mime) || '') || /\.(pptx?|ppsx?)$/i.test((f && f.name) || ''));
@@ -218,12 +141,11 @@ export function pdfOf(file) {
 
 /**
  * One bridge `ask`: the prompt (and the source, when given) to a FRESH Claude
- * chat, the raw answer text back as the job's result. The topic breakdown's
- * bridge provider — see ai.js. Returns `{ job, cached }` like runPrompt.
+ * chat, the raw answer text back as the job's result. The bridge provider —
+ * see ai.js. Returns `{ job, cached }`.
  *
  * promptVersion must identify the prompt TEXT: the bridge's cache answers a
- * repeat of fileId|promptId|promptVersion|mode with the old job, which is what
- * makes re-running a finished breakdown step free.
+ * repeat of fileId|promptId|promptVersion|mode with the old job.
  */
 export async function ask({ fileId, sourceName, promptId, promptVersion, prompt, fileB64, classId }) {
   if (!enabled()) throw new Error('pipeline disabled');
@@ -249,43 +171,11 @@ export const health = async () => {
   return res.json();
 };
 
-/** Queue several files through one prompt. Failures are reported per file. */
-export async function runBatch(files, opts) {
-  const results = [];
-  for (const file of files || []) {
-    try {
-      const r = await runPrompt({ ...opts, file });
-      results.push({ file, ok: true, ...r });
-    } catch (e) {
-      results.push({ file, ok: false, error: String(e.message || e) });
-    }
-  }
-  return results;
-}
-
 export const getJob = (id) => request('/api/ai/jobs/' + encodeURIComponent(id)).then(r => r.job);
-export const listJobs = () => request('/api/ai/jobs').then(r => r.jobs || []);
-export const retryJob = (id) => request('/api/ai/jobs/' + encodeURIComponent(id) + '/retry', { method: 'POST' }).then(r => r.job);
-export const deleteJob = (id) => request('/api/ai/jobs/' + encodeURIComponent(id), { method: 'DELETE' });
-
-/** Month-to-date spend against the server-enforced cap (P-7). */
-export const budget = () => request('/api/ai/budget');
-
-/**
- * Mark a job's result as filed into the app.
- *
- * Without this, every reload would re-file every finished job. Harmless in
- * effect (addGeneratedDoc replaces rather than stacks) but it would re-fetch
- * the PDF and re-toast "Deck ready" on every boot forever, which reads as a bug.
- */
-export const markFiled = (id) =>
-  request('/api/ai/jobs/' + encodeURIComponent(id) + '/filed', { method: 'POST' })
-    .catch(() => null);        // a bridge without this route must not break boot
-
 /**
  * Watch a job until it finishes.
  *
- * Backs off from 2s to 30s: a deck takes minutes, and a fixed 2s poll would
+ * Backs off from 2s to 30s: an answer takes minutes, and a fixed 2s poll would
  * make hundreds of pointless requests while she is not even looking. Returns
  * a cancel function — call it when the panel closes, or the timer outlives
  * the view that wanted it.
@@ -298,8 +188,7 @@ export function watchJob(id, onUpdate) {
     try {
       const job = await getJob(id);
       if (stopped) return;
-      // Awaited: onUpdate files the finished deck, which is async. Without the
-      // await a rejection there would surface as an unhandled promise
+      // Awaited: onUpdate may be async. Without the await a rejection there would surface as an unhandled promise
       // rejection instead of this warning, and the poll below would race it.
       try { if (onUpdate) await onUpdate(job); }
       catch (e) { console.warn('[pipeline] onUpdate threw:', e); }
@@ -316,112 +205,4 @@ export function watchJob(id, onUpdate) {
   return () => { stopped = true; if (timer) clearTimeout(timer); };
 }
 
-/**
- * Fetch the generated deck's PDF bytes.
- *
- * Deliberately NOT routed through `request()`: that helper parses every
- * response as JSON, which would corrupt a binary body. The bytes are fetched
- * from their own endpoint rather than inlined into the job JSON, because that
- * JSON is polled on a timer while the job runs — an 11MB base64 string would
- * ride along on every poll.
- */
-async function fetchResultPdf(jobId) {
-  const c = CFG();
-  if (!c.baseUrl) throw new Error('pipeline not configured');
-
-  const headers = {};
-  try {
-    const tok = window._fbAppCheckToken ? await window._fbAppCheckToken() : null;
-    if (tok) headers['X-Firebase-AppCheck'] = tok;
-  } catch (e) { /* the bridge will answer 401 if it cares */ }
-
-  const url = c.baseUrl.replace(/\/$/, '')
-    + '/api/ai/jobs/' + encodeURIComponent(jobId) + '/pdf';
-  const res = await fetch(url, { headers });
-  if (!res.ok) throw new Error('pdf fetch failed: HTTP ' + res.status);
-
-  const blob = await res.blob();
-  // Guard the one failure that would otherwise file silently: an error page or
-  // truncated body stored as a "PDF" that opens to nothing.
-  const magic = new Uint8Array(await blob.slice(0, 5).arrayBuffer());
-  if (String.fromCharCode(...magic) !== '%PDF-') {
-    throw new Error('server returned something that is not a PDF');
-  }
-  return blob;
-}
-
-/**
- * File a finished job's output into the class as a real PDF document (P-5).
- *
- * ── WHY A FILE AND NOT A NOTE ─────────────────────────────────────────────
- * The output is a slide deck: one page per slide, the ORIGINAL slide image
- * paired with its rewritten text. That is a document, not editor text, and the
- * images are the point — Claude's reply never carries them (the API path keeps
- * only text blocks; the browser scraper has no IMG case), so they are
- * re-rendered from the source PDF server-side and joined to the text by the
- * "## Slide N" numbers the coverage checker already enforces.
- *
- * ── WHY THIS GOES THROUGH handleFilesAdded's PATH AND NOT STRAIGHT TO IDB ──
- * Filing reuses the sanctioned ingest sequence (save blob -> push meta ->
- * upload to cloud -> announce). studyos.js warns explicitly against any
- * "simpler" direct IndexedDB/KV write: sosUploadToCloud performs the
- * _sosCloudUrls-before-persist dance that stops a mid-upload Firestore sync
- * from orphaning the storageUrl. Bypassing it makes the file local-only on
- * every other device, silently.
- *
- * Returns { title, meta } once the file is stored, or null when the bridge
- * cannot file it. Async because the bytes are fetched over HTTP first.
- */
-export async function fileResult(job) {
-  if (!job || job.status !== 'done' || !job.result) return null;
-  const B = window._sosBridge;
-  if (!B || typeof B.addGeneratedDoc !== 'function') {
-    console.warn('[pipeline] bridge cannot file generated documents yet');
-    return null;
-  }
-  // `hasPdf === false` means the layout step ran and failed — don't ask again.
-  // `undefined` means it never ran (a job finished before this stage shipped),
-  // and the bridge builds one on demand when /pdf is requested, so those must
-  // fall through rather than being refused here.
-  if (job.hasPdf === false) {
-    console.warn('[pipeline] job has no PDF:', job.pdfError || 'unknown reason');
-    return null;
-  }
-
-  let blob;
-  try {
-    blob = await fetchResultPdf(job.id);
-  } catch (e) {
-    console.warn('[pipeline] could not fetch generated PDF:', e);
-    return null;
-  }
-
-  const base = (job.sourceName || 'Generated deck').replace(/\.pdf$/i, '');
-  // Named for what produced it. The two paths make genuinely different things —
-  // a rewrite carries YOUR slide images with new text, a NotebookLM deck is a
-  // new deck built from the source — and a shared name would make them
-  // indistinguishable in the Generated module.
-  const mode = job.mode || 'rewrite';
-  const suffix = mode === 'notebooklm' ? ' — Slides.pdf' : ' — Rewritten.pdf';
-  return B.addGeneratedDoc({
-    classId: job.classId,
-    moduleId: job.outputModuleId,
-    name: base + suffix,
-    blob,
-    meta: {
-      sourceFileId: job.fileId,
-      // Part of the dedup key in addGeneratedDoc: without it a NotebookLM deck
-      // would REPLACE the Claude rewrite of the same lecture and delete its
-      // bytes, because the match is on provenance rather than on filename.
-      mode,
-      promptId: job.promptId,
-      promptVersion: job.promptVersion,
-      model: (job.sections && job.sections[0] && job.sections[0].model) || '',
-      generatedAt: job.finishedAt || Date.now(),
-      costUsd: job.costUsd || 0,
-      slideRanges: (job.sections || []).map(s => ({ from: s.from, to: s.to })),
-    },
-  });
-}
-
-export default { enabled, runPrompt, runBatch, getJob, listJobs, retryJob, deleteJob, budget, watchJob, fileResult, ask, health, fileB64Of, pdfOf, isBreakable, isSlidesFile, isWordFile, isOfficeFile, isPdfFile };
+export default { enabled, getJob, watchJob, ask, health, fileB64Of, pdfOf, isBreakable, isSlidesFile, isWordFile, isOfficeFile, isPdfFile };

@@ -200,17 +200,13 @@ export function startReview(scope = {}, opts = {}) {
   const set = cardSettings();
   const mode = opts.mode || 'study';
   const cram = mode === 'cram';
-  const eligible = set.onlyReadLessons && !opts.anyNew ? deck.fromReadLesson : null;
 
   const queue = (opts.units ? opts.units.slice()
     : cram ? deck.cramUnits(scope, { limit: opts.limit })
-    : deck.studyQueue(scope, { mode, eligible, limit: opts.limit, maxNew: opts.maxNew })).map((u) => ({ ...u }));
+    : deck.studyQueue(scope, { mode, limit: opts.limit, maxNew: opts.maxNew })).map((u) => ({ ...u }));
 
   if (!queue.length) {
-    const c = deck.countsFor(scope.classId || null);
-    const why = c.waiting && mode !== 'review'
-      ? `${c.waiting} new card${c.waiting === 1 ? ' waits' : 's wait'} in lessons you haven't opened yet.`
-      : mode === 'learn' && !deck.newRemaining(Date.now(), scope.classId) ? 'You have learned today\'s new cards. More tomorrow.'
+    const why = mode === 'learn' && !deck.newRemaining(Date.now(), scope.classId) ? 'You have learned today\'s new cards. More tomorrow.'
       : 'No cards are waiting for this selection.';
     try { window.showNotif && window.showNotif('check', 'Nothing to study', why); } catch (e) {}
     return null;
@@ -255,15 +251,7 @@ export function startReview(scope = {}, opts = {}) {
   function crumb(card) {
     const c = store.getClass(card.classId);
     const cls = c ? (window.sosClassName ? window.sosClassName(c) : c.name) : '';
-    const parts = [];
-    const m = /^topic_(.+)_(t[0-9a-z]+)$/.exec(String(card.sourceNoteId || ''));
-    if (m) {
-      const bd = window.SOS && window.SOS.breakdown;
-      const doc = bd && bd.peek && bd.peek(m[1]);
-      parts.push(doc ? String(doc.sourceName || '').replace(/\.\w+$/, '') : '');
-    }
-    parts.push(card.topic || card.sourceTitle || '');
-    return '<b>' + esc(cls) + '</b><span>' + esc(parts.filter(Boolean).join(' · ')) + '</span>';
+    return '<b>' + esc(cls) + '</b><span>' + esc(card.topic || card.sourceTitle || '') + '</span>';
   }
 
   function finish() {
@@ -340,7 +328,7 @@ export function startReview(scope = {}, opts = {}) {
         <button data-act="edit" title="Edit (E)">${ic('pencil')}<span>Edit</span></button>
         <button data-act="archive" title="Archive (A)">${ic('box')}<span>Archive</span></button>
         <button data-act="delete" title="Delete (Del)">${ic('trash')}<span>Delete</span></button>
-        ${sourceOf(card) ? `<button data-act="src" title="Source (S)">${ic('doc')}<span>Source</span></button>` : ''}
+        ${card.classId ? `<button data-act="src" title="Source (S)">${ic('doc')}<span>Source</span></button>` : ''}
         <button data-act="skip" title="Skip">${ic('chevR')}<span>Skip</span></button>
         <button data-act="help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">${ic('info')}</button>
       </div>`;
@@ -575,7 +563,7 @@ export function startReview(scope = {}, opts = {}) {
     const rows = [
       ['Space', 'reveal, then Remembered / Add to reviews'], ['1 · F', 'Forgot / Again'], ['2 · J', 'Remembered'],
       ['E', 'edit the card'], ['A', 'archive (out of reviews)'], ['Del', 'delete'], ['U', 'undo'],
-      ['S', 'open the source lesson'], ['Esc', 'close'],
+      ['S', 'open the card\'s class'], ['Esc', 'close'],
     ];
     h.innerHTML = `<div>${rows.map(([k, v]) => `<div><kbd>${k}</kbd>${v}</div>`).join('')}</div>`;
     h.onclick = () => { h.remove(); helpOpen = false; };
@@ -626,26 +614,11 @@ export function startReview(scope = {}, opts = {}) {
   return _open;
 }
 
-/** Where a card came from, to open: its lesson, or its class. */
-function sourceOf(card) {
-  if (!card) return null;
-  const m = /^topic_(.+)_(t[0-9a-z]+)$/.exec(String(card.sourceNoteId || ''));
-  if (m) return { fileId: m[1], topicId: m[2] };
-  return card.classId ? { classId: card.classId } : null;
-}
-
+/** Where a card came from: its class. */
 function openSource(card) {
-  const src = sourceOf(card);
-  if (!src) return;
+  if (!card || !card.classId) return;
   closeReview();
   try {
-    const L = window.SOS && window.SOS.lessonUi;
-    if (src.topicId && L) {
-      L.open(src.fileId, src.topicId, { page: card.sourceSlide }).then((ok) => {
-        if (!ok && window.switchView) window.switchView('class', card.classId);
-      });
-      return;
-    }
     if (window.switchView) window.switchView('class', card.classId);
     window.showNotif && window.showNotif('file', 'Source', card.sourceTitle
       ? `${card.sourceTitle}${card.sourceSlide != null ? ' · slide ' + card.sourceSlide : ''}`

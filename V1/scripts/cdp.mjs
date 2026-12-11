@@ -93,8 +93,8 @@ export async function connect() {
   };
 
   // BRIDGE GUARD. The StudyOS pipeline talks to the local browser bridge on
-  // 127.0.0.1:8781, and every request that reaches it drives the REAL Claude /
-  // NotebookLM accounts and spends Veda's quota. MEASURED 2026-09-28: with the
+  // 127.0.0.1:8781, and every request that reaches it drives the REAL Claude
+  // account and spends Veda's quota. MEASURED 2026-09-28: with the
   // bridge running, verify-study's explain-it-back check sent a real grading
   // job — a paid Claude message spent by a test. So no test browser may reach
   // that port, ever: requests to it fail at the network layer. Suites that
@@ -103,10 +103,10 @@ export async function connect() {
     { urlPattern: '*://127.0.0.1:8781/*' }, { urlPattern: '*://localhost:8781/*' },
   ] });
 
-  // The one-time card cleanup (migrate-cards-v2) opens a modal a few seconds
-  // after boot; a suite's fixture classes must not trigger it mid-test.
-  // A suite that tests the migration calls it directly.
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__sosNoCardMigration = true;' }).catch(() => {});
+  // The one-time removal of Breakdown's flashcards opens a dialog a few
+  // seconds after boot; a suite's fixture cards must not trigger it mid-test.
+  // A suite that tests it calls it directly.
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__sosNoCardPurge = true;' }).catch(() => {});
 
   return { send, evalJs, events, close: () => ws.close() };
 }

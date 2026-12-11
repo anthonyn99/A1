@@ -86,6 +86,23 @@
       "origin": "a1"
     },
     {
+      "id": "studyos-breakdown-slides-leftovers",
+      "store": "localStorage",
+      "program": "index",
+      "category": "unused",
+      "capDays": 0,
+      "exact": [
+        "studyos_bd_prefs_v1",
+        "studyos_deck_prefs_v1",
+        "studyos_device_id",
+        "studyos_video_v1"
+      ],
+      "prefix": [],
+      "owner": "V1/StudyOS Breakdown (topics, lessons, Watch, cheat sheets) and Slides (NotebookLM decks), removed 2026-12-10",
+      "reason": "Breakdown's last prompt choice and running-device id, the Watch player's settings and the Slides sheet's last choices. Both features are gone, so nothing reads these keys. StudyOS shares index's origin, so index's sweep clears them.",
+      "delete": false
+    },
+    {
       "id": "mylist-pricewatch-leftovers",
       "store": "localStorage",
       "program": "index",

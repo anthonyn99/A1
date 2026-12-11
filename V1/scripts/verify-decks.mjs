@@ -60,7 +60,6 @@ await evalJs(`(() => {
   D.addExternal('dk1', 'dm1', [
     { front: 'What is a radix?', back: 'The base of a number system.', priority: 1, status: 'active' },
   ], { noteId: 'topic_fileA_t22bb', title: 'Number bases' });
-  D.markLessonRead('dk1', 'topic_fileA_t11aa');
   switchView('class', 'dk1');
   return true;
 })()`);
@@ -70,7 +69,7 @@ const sec = await evalJs(`(() => {
   const m = document.getElementById('class-cards');
   return { empty: !m || m.innerHTML === '', shown: !!m && m.offsetParent !== null };
 })()`);
-t('the class page has no Flashcards box (cards are studied from each topic)', sec.empty && !sec.shown, sec);
+t('the class page has no Flashcards box', sec.empty && !sec.shown, sec);
 t('the class name renders as text (no "& amp")', (await evalJs('document.getElementById("detail-title").textContent')) === 'Computer Organization & Architecture');
 
 console.log('\na topic\'s cards');
@@ -82,7 +81,7 @@ const study = await evalJs(`(async () => {
   window.SOS.review.closeReview();
   return out;
 })()`);
-t('a topic review studies just that topic (2 active, the suggestion stays out)', study.open && /\/ 2$/.test(study.count || ''), study);
+t('a topic review studies just that topic (2 active, the suggestion stays out)', study.open && / of 2$/.test(study.count || ''), study);
 
 console.log('\nbrowse');
 const br = await evalJs(`(async () => {

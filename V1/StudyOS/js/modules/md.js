@@ -34,7 +34,9 @@ const isTableRow = (l) => /^\s*\|.*\|\s*$/.test(l);
 const isDivider = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
 const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
 
-export function renderMarkdown(source) {
+/** opts.keepHeadings: # stays h1 (a whole page of notes); by default headings
+ *  start at h3, for Markdown shown inside a card. */
+export function renderMarkdown(source, { keepHeadings = false } = {}) {
   const lines = escapeHtml(source || '').split('\n');
   const html = [];
   let listType = null;
@@ -77,10 +79,10 @@ export function renderMarkdown(source) {
       continue;
     }
 
-    const heading = line.match(/^(#{1,4})\s+(.*)$/);
+    const heading = line.match(keepHeadings ? /^(#{1,6})\s+(.*)$/ : /^(#{1,4})\s+(.*)$/);
     if (heading) {
       flushParagraph(); flushList();
-      const level = Math.min(4, Math.max(3, heading[1].length + 1));
+      const level = keepHeadings ? heading[1].length : Math.min(4, Math.max(3, heading[1].length + 1));
       html.push(`<h${level}>${inline(heading[2])}</h${level}>`);
       continue;
     }

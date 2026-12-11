@@ -1,4 +1,4 @@
-// Tests for js/modules/ai.js — the provider layer behind the topic breakdown.
+// Tests for js/modules/ai.js — the provider layer behind StudyOS's AI (notes, card rewrites).
 //
 // The cases this file exists for:
 //

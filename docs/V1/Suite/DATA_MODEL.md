@@ -183,50 +183,43 @@ remote apply must land on the same key on every device.
 All additive. No existing field changed type or meaning, so no migration was
 needed and `schemaVersion` stays at 1.
 
-### `Module.defaultPromptId` — new optional field
+### `Module.notesGen` — the notes generator's choice (2026-12-10)
 
 ```js
-{ ...Module, defaultPromptId?: String }   // P-4 auto-run
+{ ...Module, notesGen?: { promptId: String, targetId: String } }   // on a documents module
 ```
 
-Stored on the module so it rides the same Firestore document as everything else
-and syncs across devices for free. Absent means auto-run is off; the key is
-deleted rather than set to null when switched off, so `mod.defaultPromptId`
-stays falsy either way.
+The prompt and destination Notes module that **Generate notes** last used in
+this Documents module, so the popup opens on them. Plain key (`_notesGen` would
+be stripped on save); written only when it changes.
 
-### Generated note — `Note` plus provenance
+`Module.defaultPromptId` (the old auto-run) is retired: nothing reads it, and a
+module that still has one is harmless.
 
-> **Superseded for decks.** Deck and rewrite jobs are now filed as a PDF
-> `FileEntry` with provenance under `gen` (`{generated, sourceFileId, mode,
-> promptId, …}`), deduped on `(gen.sourceFileId, gen.mode)` — see
-> `_sosAddGeneratedDoc`.
+### Generated note — a Notebook page with provenance
 
-A pipeline result is written as a normal note in a `type: 'notes'` module (so it
-opens in the docx editor and is immediately editable), with one extra key:
+**Generate notes** (`js/modules/notes-gen.js`) writes through
+`_sosBridge.addGeneratedNote`, which puts a page in the Notes module's Notebook
+folder (`SOSNotes.putGenerated`). The page's HTML is the model's markdown
+rendered by `md.js` (`keepHeadings`), and its `meta` is:
 
 ```js
 {
-  id, title, body, updated,          // the existing Note shape, unchanged
-  _sos: {
-    generated: true,
-    sourceFileId: String,            // which deck produced it
-    promptId: String,
-    promptVersion: Number,           // answers "why is this one worse"
-    model: String,
-    generatedAt: Number,
-    costUsd: Number,
-    slideRanges: [{ from, to }],     // per chunk
-  },
+  sourceFileId: 'notes_<hash>',      // hash of the sorted file ids + the prompt text
+  sourceFiles: String[],             // the PDFs' names
+  promptId, promptVersion,
+  provider, model, servedBy,         // servedBy: the ORCA model that answered
+  textOnly: Boolean,                 // no model could read files; sent the PDFs' text
+  generatedAt: Number,
 }
 ```
 
-`_sos` is underscore-prefixed but **not** stripped by `_sosSerializeClasses()` —
-that only strips underscore keys from `FileEntry`, not from notes. Provenance
-therefore persists and syncs, which is the point.
+Re-running the same set with the same prompt **replaces** that page (Notebook
+dedups on `sourceId` = `sourceFileId`); a different set or prompt makes a new one.
 
-Re-running the same `sourceFileId` **replaces** that note (id kept) rather than
-appending, because "regenerate with a different prompt" is a listed feature and
-would otherwise stack near-identical copies.
+A run in flight is remembered in `localStorage['studyos_notes_run_v1']` (6 hours)
+so a reload shows "stopped" with Retry; the last prompt and destination per
+module are also kept on the device in `studyos_notes_prefs_v1`.
 
 ### `studyos_prompts_v1` — new localStorage key
 
@@ -253,19 +246,6 @@ sync means adding it to `_sosFirebaseSave()`'s payload and to the remote-merge i
 **The existing per-module `prompts` arrays are untouched.** `js/modules/prompts.js`
 reads them in place and never migrates or rewrites them, so her already-tuned
 prompt is never relocated or at risk.
-
-### Worker-side (KV, `workers/studyos-ai`)
-
-Not part of the app's synced data; documented here because it is stored state.
-
-| Key | Value |
-|---|---|
-| `job:<id>` | the job record (status, progress, sections, costUsd, …) |
-| `queue:<padded-ts>:<id>` | pending marker; lexical order = FIFO |
-| `idem:<sha256>` | fingerprint → job id, so the same file+prompt never re-spends |
-| `spend:<YYYY-MM>` | month-to-date USD, checked before every model call |
-
-Job records expire after 30 days; the spend ledger after ~400.
 
 ---
 
@@ -336,239 +316,27 @@ weekly review.
 
 ---
 
-## 3c. Topic breakdown (topics → lessons → flashcards)
+## 3c. Removed: Topic breakdown and Slides (2026-12-10)
 
-Built 2026-09-29 (replacing the reverted Sept 28 study kits). One click on a
-PDF lists its topics, then writes each topic a lesson and a flashcard set.
-Code: `js/modules/breakdown.js` (engine), `ai.js` (providers),
-`breakdown-ui.js` (the row + topic list), `lesson-ui.js` (reader), `md.js`.
+Breakdown (topics, lessons, Watch videos, cheat sheets) and Slides (NotebookLM
+decks, Claude rewrites) were removed at Veda's request. What they left behind:
 
-### `TopicDoc` — Firestore `studyos_topics/{fileId}`, IndexedDB `sos_topics`
-
-One document per SOURCE FILE, NOT inside `dashboards/studyos`: a lesson is
-~20 KB and the main doc is one whole-document write capped at 1 MB. Written
-through the generic `_fbSaveDoc` / `_fbLoadDoc`; `save()` refuses to sync a doc
-over ~900 KB and says so (`syncError`) instead of letting Firestore reject it.
-The local copy is IndexedDB, never localStorage (that quota is full on Veda's
-Brave).
-
-```
-{ fileId, classId, moduleId, sourceName,
-  status: 'running'|'ready'|'partial'|'failed'|'removed', error,
-  provider, model, rev, listedAt, updatedAt, runningOn?, topicsJobId?, topicsJobId2?, syncError?,
-  instructions?: { text, promptId, moduleId, name } | null,
-  checks?: { pages, content, asked, dropped: [title], added, gaps, figuresSkipped, pdfMissed,
-            pdfSent: { topics } } | { skipped },
-  topics: [{ id, title, summary, style: 'concept'|'procedure'|'applied'|'definitions',
-             key_points: [], pages, added?, status: 'pending'|'writing'|'ready'|'failed', error,
-             rev, updatedAt, jobId?, gapJobId?, cardCount,
-             gapChecked, gaps: [{ page, text }], figures?: [page], figuresSkipped?: [page], pdfSent?,
-             lesson: { blocks: [{ kind: 'read'|'example'|'steps'|'check'|'recap', title,
-                                  markdown?, steps?: [{title, body}],
-                                  questions?: [{q, choices, answer, explanation}], points? }] },
-             progress?: { block, done } }] }
-```
-
-- **Merge is newest-wins PER TOPIC** (`mergeDocs`), so two devices can each
-  finish a different topic. A re-listed breakdown (`listedAt` newer) drops the
-  old run's topics rather than resurrecting them.
-- **`check.answer` is always one of `choices`, verbatim** — `validateQuestions`
-  matches the model's answer loosely and stores the choice's exact text, so
-  grading is `===`.
-- **`instructions`** is Veda's own prompt for this document (added 2026-10-02),
-  picked from a class `prompts` module in the Break down sheet and optionally
-  edited for this document; `{{variables}}` are filled before it is stored. It
-  is ADDED to every topics / lesson / gap-fill ask just before the reply format
-  (`instructionsBlock`), never in place of the built-in prompt — the coverage
-  rules and the checks against the PDF stay on. Retry, "Write the rest" and
-  `resume()` reuse it; "Redo with another prompt" removes the breakdown and
-  re-runs. Its hash is in the bridge cache key. `null`, not deleted, when
-  cleared, so a merged remote write clears it too. The last module/prompt
-  picked per class is remembered in localStorage `studyos_bd_prefs_v1`.
-- **`runningOn`** is this device's `studyos_device_id`. `resume()` only
-  continues breakdowns this device started: two runners on one document would
-  pay for every lesson twice.
-- **Bridge jobs resume by id** (`topicsJobId`, `topic.jobId`), never by
-  resubmitting: the bridge cache only answers FINISHED jobs.
-- **Everything is checked against the PDF's own text** (pdf.js, `ai.pdfPages`).
-  Added 2026-09-29 after an ORCA run turned a computer-architecture chapter
-  into an invented economics course: its browser backend had delivered only
-  the system prompt, and nothing compared the answer with the document.
-  - Topics whose wording is mostly absent from the document are *invented*:
-    the list is asked for once more with the reasons; invented topics are
-    dropped; a mostly-invented list fails the run and saves nothing.
-  - Every *content page* (not near-empty, not a repeated agenda slide) must be
-    in some topic's `pages`; uncovered runs of pages become topics of their own
-    (`added: true`) holding those pages' lines as the checklist.
-  - A lesson that uses under 15% of its pages' vocabulary is not saved.
-  - After the lessons, every source line is checked against ALL lessons + cards
-    (each number verbatim, ≥60% of its words); a topic owing lines gets ONE
-    follow-up ask whose blocks go before its recap. Lines still untaught stay
-    in `gaps` and the reader shows them verbatim ("Also in the document").
-  - No text (a scan): text-only providers (ORCA) refuse; others run unchecked
-    and `checks.skipped` says why.
-  - Figures: a page painting a raster image of >=40k px is a *figure* page
-    (and counts as content even with little text). For ORCA (text-only) each
-    lesson ask attaches up to 6 of its span's figure pages as JPEG `image_url`
-    parts; ORCA routes those only to image-capable models. If none is free
-    (404 no_eligible_backend) the lesson is written from the text and
-    `figuresSkipped` records it. Topic lists and gap asks never send images.
-  - ORCA also gets the PDF itself (OpenAI `file` part, <=20 MB) on the topic
-    list and every lesson, next to the page text: its browser models upload
-    it. Any failure but a rejected key retries that ask once as text alone
-    (`pdfSent` false; `checks.pdfMissed` counts such lessons). Gap asks stay
-    text: their missing lines are verbatim in the prompt.
-
-### v2 lessons — `topic.lesson.version === 2` (added 2026-11-08)
-
-New lessons are written as typed steps with diagrams as DATA, drawn by
-StudyOS (`diagram.js`), never SVG from the model. A lesson with no `version`
-is v1 (`{blocks}`) and renders exactly as before. Code: `lesson-v2.js`
-(schema, prompt, validator, lint), `lesson-v2-ui.js` (steps, checks,
-walkthrough, cheat sheet), `diagram.js`, `highlight.js`.
-
-```
-lesson: { version: 2, title, summary, whyItMatters, prerequisites: [], estMinutes,
-  runningExample?: Diagram,
-  steps: [{ type: 'hook'|'concept'|'diagram'|'code'|'walkthrough'|'compare'|'check'|'trap'|'practice'|'recap'|'figure',
-            heading, body?, diagram?, code?: {language, source, annotations?: [{line, note, highlight?}]},
-            callouts?: [{kind: 'key'|'trap'|'analogy'|'exam'|'tip', text}],
-            check?: {format: 'mcq'|'short'|'predict-output'|'order'|'fill-blank', prompt, options?, answer, explanation, diagram?},
-            compare?: {left: Panel, right: Panel}, takeaways?: [], page? }],
-  cheatSheet: { diagram?, bullets: [], code?, complexities?: [{op, best, avg, worst}] } }
-Diagram: { id, kind: tree|linkedlist|array|nodebox|stack|queue|table|flow|timeline, caption?,
-           highlight?, dim?, labels?, frames?: [{highlight, labels, note, patch?}], ...kind fields }
-topic: + needsReview?, lint?: [note], upgradeError?
-progress: + checks: { [stepIndex]: true|false }, wrong: [{ b: stepIndex, q: 0 }]
-```
-
-- **Wire vs stored.** The model gets a flat, strict-mode JSON schema
-  (`LESSON_V2_SCHEMA`: every field present, unused ones empty, diagram kind
-  `"none"`). `validateLessonV2` drops empty fields, ids that point nowhere,
-  non-binary trees, MCQ answers that are not an option, and fills an empty
-  diagram from `runningExample`.
-- **Lint + repair (§6).** `lintLessonV2` checks the rules: hook first, recap
-  last, body over 80 words (flagged), over 120 (re-ask), no two text-only
-  steps in a row, one check per 3 steps. Up to 2 fix asks without the source.
-  The best version is kept; if one still breaks a rule it is `needsReview`.
-- **The checks against the PDF still run** on `asBlocks(lesson)`: sanity,
-  15% recall, and the gap pass (which adds v2 steps before the recap).
-- **Previous versions** (last 2 per topic) live in `studyos_lessons_prev/{fileId}`
-  (IndexedDB key `prev:<fileId>`), not in the topics doc.
-- **Cards.** A v2 lesson's flashcards go through `filterCards` as before.
-  An upgrade from v1 appends with `deck.addCards`, skipping fronts the topic
-  already has, so v1 cards are kept. A wrong check answer (or Reveal) adds a
-  card. "Add all" on the recap adds a cloze card per takeaway.
-- `bd.setLessonFormat('v1')` brings back the v1 writer (the tests pin both).
-
-### Cheat sheets — a revision sheet per topic (2026-12-01)
-
-`lesson.cheatSheet` (above) is a by-product of the lesson ask and stays as
-the fallback. The full sheet is written by its OWN ask from the finished
-lesson (`lessonForPrompt`: every step + `topic.gaps`) and checked against the
-topic's checklist (`topic.key_points`). Code: `cheat-sheet.js` (schema,
-prompt, validator, lint), `lesson-v2-ui.js` (`fullSheetHtml`, print),
-`breakdown.js` (`sheetOf`, `writeSheet`).
-
-```
-Firestore studyos_sheets/{fileId}   (IndexedDB key 'sheet:<fileId>'; breakdown.js sideDoc)
-  { topics: { [topicId]: { sheet, lessonHash, provider, model, savedAt, lint: [note] } }, updatedAt }
-sheet: { tldr, sections: [{ title, kind: 'terms'|'points'|'steps', items: [{ term, text }] }],
-         diagram?: Diagram, table?: { title, headers, rows }, code?: {language, source},
-         traps: [], examTips: [] }
-doc: + sheets?: { done, total }   (the row label while a run writes them)
-```
-
-- **When.** A run, rewrite or upgrade writes the sheets of its v2 lessons at
-  the end (after the gap pass, so the sheet sees the final lesson). Any other
-  topic gets its sheet the first time it is opened or printed. `lessonHash`
-  (= `lessonHashOf`, the explainer's hash) marks a sheet stale once its lesson
-  changes; a stale one shows until the new one is written. A failed sheet
-  never fails its lesson.
-- **Lint + repair.** `lintSheet`: tldr present, 3-6 sections of 2-6 items,
-  items <= 25 words, balanced sections, a word budget that grows with the
-  checklist, and coverage: a checklist point with a missing number or under
-  half its words on the sheet is named in ONE fix ask; the better version is kept.
-- **Print** writes any missing sheets first (one ask each), then prints one
-  topic per page in two columns.
-
-### Watch: the lesson as an explainer video (2026-12-01)
-
-**Watch** (the reader's top bar, a topic row, or the W key) plays a teacher-style
-explainer of the same lesson. It has a natural voice, captions, and visuals that move
-with the narration. The visuals are drawn from the lesson's own diagrams, code,
-figures and checks.
-
-```
-made automatically (explainer-queue.js), for every ready lesson, one at a time:
-          1 AI request writes the script (lesson-video.js, checked against the lesson)
-                -> bridge POST /api/tts (edge-tts: Microsoft neural voices, free) -> one MP3 + word timings
-                -> MP3 in SosFileStore (this device) + studyos-files KV (other devices)
-```
-
-```
-Firestore studyos_explainers/{fileId}   (IndexedDB key 'exp:<fileId>'; breakdown.js loadExplainers)
-{ topics: { [topicId]: {
-    script: { v, title, scenes: [{ kind: title|keyterms|diagram|code|compare|figure|question|bullets,
-                                   step /* -1 = none */, terms, items,
-                                   lines: [{ say, frame?, highlight?, line?, reveal? }] }] },
-    lessonHash,                // ai.hash([lesson, gaps]): a rewritten lesson makes it stale
-    voice, lines: [{ s, d, w: [[t, d, text]] }],   // packLines: per line start/duration, word timings (ms)
-    audioKey, cloudKey,        // SosFileStore id / studyos-files key of the MP3
-    provider, model, savedAt } } }
-```
-
-- **The script teaches the same content.** `validateExplainer` requires every
-  lesson step to have a scene; at most 20% can be missing, or a repair ask is
-  sent. Every cue (a frame, a diagram id, a code line) must exist in the
-  lesson, and bad cues are dropped. The narration must be 350-1500 words.
-  The model only chooses visuals; StudyOS draws them (`explainer-stage.js`).
-- **Timing comes from the voice.** The bridge's MP3 is CBR 48 kbps (6 bytes per ms),
-  so the line starts add up with no drift. A question's answer line is
-  preceded by a 3.5 s think gap, during which the audio is paused.
-  `lesson-video-ui.js` runs on the audio's own clock. If the audio stalls for 4 s
-  or errors, it falls back to the wall clock with captions.
-- **Made automatically** (`explainer-queue.js`, started by `boot.js`). The
-  maker runs only on a device whose bridge can record, in one tab there (a Web Lock),
-  so a phone never spends a request and two devices never make the same video. It
-  makes one lesson at a time, with a 15 s pause between lessons. It waits while any
-  topic breakdown runs. If the provider is busy or rate-limited, it waits
-  10 minutes. If there is a setup problem, it waits until the problem is fixed. A
-  lesson that fails twice (`failures`, `failedHash`, `error` on its entry) is left
-  alone until the lesson changes. A rewritten lesson (stale hash) is remade
-  automatically. Watch plays a video as soon as it exists. Until then it says the
-  video is on the way, with **Make it now** (`prioritize`), and it opens the video
-  the moment it is done. Window events `sos-explainers` report each video's
-  progress (`started`, `script`, `done`, `failed`), and a BroadcastChannel sends
-  them to her other tabs.
-- **Costs:** one AI request per lesson, plus one if a repair is needed. The voice
-  is free. Each lesson writes one KV value of about 2-3 MB. Watching again costs
-  nothing. "Remake this video" on the end card writes a new script.
-- **Without the bridge** (for example on a phone), a video made on the PC plays
-  from the cloud. If a lesson has no video yet, Watch says the PC makes it.
-- Progress follows the video. The reader's place moves to the step being
-  taught, the end marks the topic done, and the video counts as a lesson
-  session. The per-device prefs are `localStorage.studyos_video_v1`
-  `{rate, cc, voice}`, saved on a best-effort basis.
-
-### `FileEntry.study` — `{ status, done, total, updatedAt }`
-
-The row's summary ("Topics · 12"), so a file list never loads lessons. Plain
-key — `_study` would be stripped on save. Written only when it changes; every
-write is a save of the main doc. `null` (removed) deletes it.
-
-### Flashcards
-
-Ordinary `Card`s (§3b) via `deck.addExternal`, `sourceNoteId =
-'topic_<fileId>_<topicId>'`, `moduleId` = the source file's module. Review a
-topic with `{classId, noteId}`, a whole document with `{classId, notePrefix:
-'topic_<fileId>_'}`. Regenerating a topic keeps cards with review history and
-drops unreviewed ones it no longer produces. Removing a breakdown removes only
-never-reviewed cards.
+- **Cloud documents** `studyos_topics/*`, `studyos_sheets/*`,
+  `studyos_explainers/*` and `studyos_lessons_prev/*` stay in Firestore, unread.
+  Deleting them is a separate ask.
+- **Flashcards Breakdown made** (`sourceNoteId` starting `topic_`) are deleted
+  once, after an in-page "Delete N flashcards made by Breakdown?" (tombstones, so
+  the delete syncs). The synced card meta `v: 3` (`BREAKDOWN_PURGED_V` in
+  `deck.js`) marks a class as done, so it is never asked again.
+- **Local leftovers**: the IndexedDB database `sos_topics` is deleted on boot;
+  the localStorage keys are listed in `Rules/cleanup-rules.json`
+  (`studyos-breakdown-slides-leftovers`).
+- `FileEntry.study` (the row's "Topics · 12" summary) is no longer read.
 
 ### AI settings — `localStorage['studyos_ai_v1']` (this device only)
 
-`{ provider: 'bridge'|'anthropic'|'openai'|'gemini', keys, models, baseUrl }`.
+`{ provider: 'bridge'|'anthropic'|'openai'|'gemini'|'orca', keys, models, baseUrl, notesPick }`.
+`notesPick` is the Notes model (empty = Claude in the browser through ORCA).
 **Never synced** — not in `dashboards/studyos`, not in Firestore, not sent to
 the bridge. Keys are per device on purpose.
 

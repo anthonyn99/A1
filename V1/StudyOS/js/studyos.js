@@ -1007,12 +1007,11 @@ function switchView(view, classId) {
   if (view === 'notes' && window.SOSNotes) window.SOSNotes.show(_sosEl('sos-notes-host'), window.SOSNotes.QUICK);
   else if (activeView === 'notes' && window.SOSNotes) window.SOSNotes.hide(_sosEl('sos-notes-host'));
   activeView = view;
-  const titles = { home:'Dashboard', calendar:'Calendar', notes:'Quick Notes', class:'Class', pomodoro:'Timer', ksu:'KSU', ai:'AI Settings', lesson:'Lesson' };
+  const titles = { home:'Dashboard', calendar:'Calendar', notes:'Quick Notes', class:'Class', pomodoro:'Timer', ksu:'KSU', ai:'AI Settings' };
   if (view === 'ksu') renderKsuModules();
   // ES-module views, reached through window.SOS (this is a classic script).
   try {
     if (view === 'ai' && window.SOS && window.SOS.aiSettings) window.SOS.aiSettings.render();
-    if (view !== 'lesson' && window.SOS && window.SOS.lessonUi) window.SOS.lessonUi.leave();
   } catch (e) { console.warn('view hook failed:', e); }
   _sosEl('topbar-title').textContent = titles[view] || 'StudyOS';
   if (view === 'class' && classId) openClassDetail(classId);
@@ -1798,6 +1797,12 @@ function renderDocumentsModule(body, cls, mod) {
   const list = document.createElement('div');
   list.className = 'doc-list';
   list.id = 'doc-list-' + mod.id;
+  // The notes generator's bar (Select files → Generate notes), in View only:
+  // Edit is for arranging and removing. A hook, like sosDecorateDocRow.
+  if (!editOn && window.sosDecorateDocModule) {
+    try { window.sosDecorateDocModule(body, cls, mod, list); }
+    catch (err) { console.warn('doc module decorate failed:', err); }
+  }
   refreshDocList(list, cls, mod);
   body.appendChild(list);
 
@@ -2415,8 +2420,8 @@ function _sosRefreshModFiles(cls, mod, modId) {
   if (liveCls && liveMod) refreshDocList(listEl, liveCls, liveMod);
 }
 
-/* A labelled row action (Slides, Break down): text, not a lone glyph, so what
- * it does is obvious without hovering. Shared with breakdown-ui via window. */
+/* A labelled row action: text, not a lone glyph, so what it does is obvious
+ * without hovering. Shared with the module scripts via window. */
 function _sosRowActionBtn(label, title) {
   const b = document.createElement('button');
   b.className = 'doc-item-act';
@@ -2612,20 +2617,6 @@ function refreshDocList(listEl, cls, mod) {
       }
     });
 
-    // Slides — the NotebookLM deck pipeline (spec P-3). Rendered only when the
-    // pipeline is configured AND on. A LOCAL blob is enough: the bridge runs on
-    // this PC and sosResolveBlob reads IndexedDB first.
-    let runBtn = null;
-    if (window.sosRunPrompt && (f.fileId || f.storageUrl || f.storagePath)) {
-      runBtn = _sosRowActionBtn('Slides', 'Make a slide deck from this file with NotebookLM');
-      runBtn.dataset.act = 'slides';
-      runBtn.addEventListener('click', e => {
-        e.stopPropagation();
-        try { window.sosRunPrompt(cls.id, f.id, mod.id); }
-        catch (err) { console.warn('run prompt failed:', err); }
-      });
-    }
-
     // Cloud-sync status — a readable word + live percentage, not a lone glyph,
     // so it's obvious at a glance whether a file has actually reached the cloud.
     const cloudEl = document.createElement('div');
@@ -2637,7 +2628,6 @@ function refreshDocList(listEl, cls, mod) {
     item.appendChild(nameEl);
     item.appendChild(sizeEl);
     item.appendChild(cloudEl);
-    if (runBtn) item.appendChild(runBtn);
     item.appendChild(cpBtn);
     item.appendChild(dlBtn);
 
@@ -2654,9 +2644,9 @@ function refreshDocList(listEl, cls, mod) {
     item.onclick = () => sosOpenFile(f);
 
     listEl.appendChild(item);
-    // Study tools (js/modules/breakdown-ui.js) add their button to the row and
-    // the document's topics beneath it. A hook, not an import: this is a
-    // classic script, and with the module absent the row is unchanged.
+    // The notes generator (js/modules/notes-gen-ui.js) adds its checkbox to
+    // the row. A hook, not an import: this is a classic script, and with the
+    // module absent the row is unchanged.
     if (window.sosDecorateDocRow) {
       try { window.sosDecorateDocRow(item, cls, mod, f); }
       catch (err) { console.warn('doc row decorate failed:', err); }
@@ -2708,10 +2698,6 @@ function handleFilesAdded(files, classId, modId, opts) {
         added++;
         // Push to cloud so it's viewable/downloadable on every device.
         sosUploadToCloud(file, meta, cls, mod, modId)
-          // Auto-run (spec P-4) hangs off the CLOUD upload, not the local save:
-          // the pipeline Worker fetches the source from studyos-files, so a job
-          // queued before the bytes are up there would just 404.
-          .then(() => { try { _sosFileAdded(cls, mod, meta); } catch (e) {} })
           .catch(err => console.warn('SOS cloud upload threw:', file.name, err));
       } catch (err) {
         console.error('SOS post-save step failed:', file.name, err);
@@ -3464,11 +3450,10 @@ function addPrompt(classId, modId) {
   if (listEl) refreshPromptList(listEl, cls, mod);
 }
 
-/* Edit a saved prompt in place. Deck prompts are meant to be tuned, and
- * deleting + re-adding would lose their place in the list. Swaps the row's
- * text for a textarea; Save writes it back, Cancel repaints. The prompt keeps
- * its id, so a module's defaultPromptId still resolves — the deck sheet hashes
- * the TEXT into promptVersion, so an edited prompt never hits the old cache. */
+/* Edit a saved prompt in place. Prompts are meant to be tuned, and deleting +
+ * re-adding would lose their place in the list. Swaps the row's text for a
+ * textarea; Save writes it back, Cancel repaints. The prompt keeps its id, so
+ * a module's notes choice (notesGen.promptId) still resolves. */
 function editPrompt(classId, modId, promptId) {
   const cls = findClassOrKsu(classId);
   const mod = cls && cls.modules.find(m => m.id === modId);
@@ -5671,9 +5656,7 @@ window._sosBridge.addGeneratedNote = (spec) => {
   // The requested module is honoured ONLY if it can actually show a note.
   // Every module carries a `notes` array regardless of type, so writing into a
   // documents module succeeds silently and then renders nowhere — the note is
-  // stored, invisible and unreachable. P-4's auto-run passes the module the
-  // FILE was dropped into, which is a documents module by definition, so
-  // without this guard every auto-run result would vanish.
+  // stored, invisible and unreachable.
   let mod = spec.moduleId
     && (cls.modules || []).find(m => m.id === spec.moduleId && m.type === 'notes');
   if (!mod) {
@@ -5697,20 +5680,22 @@ window._sosBridge.addGeneratedNote = (spec) => {
    * Notebook, js/sos-notebook.js), so the note is a page there: the model's
    * markdown as the HTML the editor speaks, written by Notebook (putPage),
    * which syncs it like any edit. Re-running one source replaces its page.
-   * Resolves in the background; `saved` is that promise. */
+   * spec.html, when given, is used as is (the notes generator renders tables
+   * and code blocks with js/modules/md.js). Resolves in the background;
+   * `saved` is that promise. */
   if (window.SOSNotes) {
     const title = String(spec.title || 'Generated note');
     persistForCls(cls);
     try { if (currentClassId === cls.id) renderModules(cls); } catch (e) {}
     const saved = window.SOSNotes.putGenerated(mod.id, {
-      title, html: _sosMdToHtml(spec.body || ''), sourceId: meta.sourceFileId, meta,
+      title, html: typeof spec.html === 'string' ? spec.html : _sosMdToHtml(spec.body || ''), sourceId: meta.sourceFileId, meta,
     }).catch((e) => { console.warn('[StudyOS] generated note not saved:', e); return null; });
     return { moduleId: mod.id, title, _sos: { generated: true, ...meta }, saved };
   }
 
   // Fallback path, used only when the notes (js/sos-notebook.js) have not loaded. Re-running the
   // same source replaces its previous note rather than stacking near-identical
-  // copies — "Regenerate with a different prompt" runs repeatedly for one deck.
+  // copies.
   const prior = meta.sourceFileId
     ? mod.notes.findIndex(n => n && n._sos && n._sos.sourceFileId === meta.sourceFileId)
     : -1;
@@ -5733,244 +5718,7 @@ window._sosBridge.addGeneratedNote = (spec) => {
   return note;
 };
 
-/* File a generated PDF deck as a real document (P-5).
- *
- * The pipeline's output is a slide deck — one page per slide, the original
- * slide image above its rewritten text — so it is a DOCUMENT, not editor text.
- * It lands in the class's documents list and opens, downloads and syncs
- * exactly like a file she uploaded herself.
- *
- * ── THE INGEST SEQUENCE IS THE RULE, NOT A DETAIL ────────────────────────
- * This repeats handleFilesAdded's four steps in order — saveBlob -> push meta
- * -> sosUploadToCloud -> persist — for the reason spelled out above
- * sosIngestFiles(): sosUploadToCloud performs the _sosCloudUrls.set()-before-
- * persist dance that stops a mid-upload Firestore sync from orphaning the
- * storageUrl. Writing to IndexedDB or KV directly here would reintroduce that
- * bug, and the file would silently stay local-only on every other device.
- *
- * ── WHY NOT INTO THE SOURCE MODULE ───────────────────────────────────────
- * _sosFileAdded fires auto-run for any module carrying a defaultPromptId. The
- * source module is exactly such a module — that is how the job was started —
- * so filing the result beside its source would queue a new job ON THE
- * GENERATED FILE, whose output would queue another. A separate "Generated"
- * module breaks that loop, and _sosFileAdded is deliberately NOT called here.
- *
- * Re-running one source REPLACES its previous deck rather than stacking
- * near-identical copies: "regenerate with a different prompt" is a normal
- * thing to do repeatedly to one deck.
- */
-/* Serialises filing per source file.
- *
- * Two things can file the same finished job at once — trackJob's watcher and
- * resumeWatches' catch-up sweep — and this function awaits a blob write before
- * it touches mod.files. Without a lock both calls read the array BEFORE either
- * writes to it, both miss the dedup, and the same deck lands several times.
- * That is exactly what it did: six copies of one deck in a single run. */
-const _sosGenDocLocks = new Map();
-
-window._sosBridge.addGeneratedDoc = (spec) => {
-  const key = (spec && spec.classId) + '|'
-    + ((spec && spec.meta && spec.meta.sourceFileId) || (spec && spec.name) || '');
-  const prev = _sosGenDocLocks.get(key) || Promise.resolve();
-  // Chain onto whatever is already filing this source, so the second caller
-  // sees the first one's file in mod.files and replaces it instead of adding.
-  const run = prev.then(() => _sosAddGeneratedDoc(spec), () => _sosAddGeneratedDoc(spec));
-  const settled = run.catch(() => {});
-  _sosGenDocLocks.set(key, settled);
-  // Drop the entry once nothing is queued behind it, so the map does not grow
-  // for the life of the session.
-  settled.then(() => {
-    if (_sosGenDocLocks.get(key) === settled) _sosGenDocLocks.delete(key);
-  });
-  return run;
-};
-
-const _sosAddGeneratedDoc = async (spec) => {
-  if (!spec || !spec.classId || !spec.blob) return null;
-  const cls = findClassOrKsu(spec.classId);
-  /* A class id that resolves to nothing used to `return null` here, silently.
-   *
-   * That is the worst outcome on this whole path: the deck generated (real
-   * NotebookLM quota), downloaded, and was then dropped on the floor with no
-   * toast, no console line, and no way to get it back short of reading
-   * jobs.json by hand. It looked identical to "the pipeline never ran".
-   *
-   * It happens for ordinary reasons, not exotic ones — the class was deleted
-   * or recreated (ids are timestamps, so a recreated class is a NEW id) while
-   * a job that takes ~11 minutes was in flight, or the job outlived a device
-   * that had not synced the class yet.
-   *
-   * Refuse loudly instead. `unfiled` tells the caller not to mark the job
-   * filed, so the bytes stay claimable on the bridge and a later run — once
-   * the class is back or synced — can still land it. */
-  if (!cls) {
-    console.warn('SOS generated-doc: no such class', spec.classId, '— not filing');
-    return { unfiled: true, reason: 'class-missing', classId: spec.classId };
-  }
-
-  // Where the deck lands, in order of preference:
-  //
-  //   1. spec.moduleId, when it names a DOCUMENTS module on this class. This
-  //      is the whole point of the Run sheet collecting a destination, and it
-  //      used to be ignored outright — every deck was forced into a module
-  //      literally named 'Generated', so a class with its own "GEMINI NOTES"
-  //      documents module got a second, near-duplicate one it never asked for.
-  //   2. an existing 'Generated' module, so nothing moves for anyone who was
-  //      relying on the old behaviour.
-  //   3. a new 'Generated' module, created on demand.
-  //
-  // A DOCUMENTS module in every case, never a notes one: a notes module
-  // renders from the editor's own store and would show this file nowhere.
-  // spec.moduleId pointing at a notes module is therefore declined rather
-  // than honoured — filing there would "succeed" and display nothing.
-  //
-  // Each fallback is RECORDED, not just taken. Every step down this list means
-  // the deck is landing somewhere other than where it was asked to go, and the
-  // old code took them silently — so "I picked GEMINI NOTES and the deck is not
-  // there" had no explanation anywhere in the app. `redirected` rides back to
-  // the caller so the toast can name where it really went and why.
-  cls.modules = cls.modules || [];
-  let redirected = '';
-  let mod = spec.moduleId
-    && (cls.modules || []).find(m => m.id === spec.moduleId && m.type === 'documents');
-  if (!mod && spec.moduleId) {
-    // Distinguish the two ways a chosen destination can miss, because they
-    // mean different things to the user and one of them is a bug in whatever
-    // supplied the id rather than a deleted module.
-    const wrongType = (cls.modules || []).find(m => m.id === spec.moduleId);
-    redirected = wrongType ? 'not-a-documents-module' : 'module-missing';
-    console.warn('SOS generated-doc: destination module', spec.moduleId,
-      wrongType ? `is a '${wrongType.type}' module, which cannot show a PDF`
-                : 'no longer exists on this class', '— falling back');
-  }
-  if (!mod) {
-    mod = (cls.modules || []).find(m => m.type === 'documents' && m.name === 'Generated');
-  }
-  if (!mod) {
-    mod = {
-      id: Date.now().toString(),
-      name: 'Generated',
-      type: 'documents',
-      icon: 'doc',
-      files: [], prompts: [], notes: [],
-    };
-    cls.modules.push(mod);
-  }
-  mod.files = mod.files || [];
-
-  const meta0 = spec.meta || {};
-  const name = String(spec.name || 'Generated deck.pdf');
-  // A File, not a bare Blob: SosCloud.upload reads .name for the manifest and
-  // the X-File-Name header, and a Blob would sync as "document".
-  const file = new File([spec.blob], name, { type: 'application/pdf' });
-
-  let fileId;
-  try {
-    fileId = await SosFileStore.saveBlob(file, name);
-  } catch (e) {
-    console.error('SOS generated-doc save failed:', name, e);
-    showNotif('alert', 'Could not save', name + ' could not be stored on this device.');
-    return null;
-  }
-
-  const meta = {
-    id: fileId, name, size: file.size, mime: 'application/pdf', fileId,
-    // `gen`, NOT `_sos`: _sosSerializeClasses() strips every underscore-prefixed
-    // key on its way to localStorage and Firestore (they mark transient UI flags
-    // like _uploading). Provenance stored under an underscore therefore vanished
-    // on the first save — which also broke the dedup below, since the
-    // sourceFileId it matches on had been deleted, so every regenerate stacked
-    // another copy instead of replacing one.
-    gen: { generated: true, ...meta0 },
-  };
-
-  // Replace the previous deck for this source rather than stacking copies.
-  //
-  // KEYED ON (sourceFileId, mode), NOT sourceFileId ALONE. Two pipelines can
-  // generate from one lecture — a Claude rewrite (your slide images, rewritten
-  // text) and a NotebookLM deck (a new deck built from the source) — and they
-  // are different artifacts that should coexist. Matching on sourceFileId only
-  // meant the second one REPLACED the first and then deleted its bytes below,
-  // silently, with no way to get them back. Distinct filenames do not help:
-  // the match is on provenance, not on name.
-  //
-  // `|| 'rewrite'` on BOTH sides so every doc filed before `mode` existed —
-  // none of which carries one — still matches a rewrite re-run exactly as it
-  // did before. Re-running either pipeline replaces only its own output.
-  const priorMode = meta0.mode || 'rewrite';
-  const prior = meta0.sourceFileId
-    ? mod.files.findIndex(f => f && f.gen
-        && f.gen.sourceFileId === meta0.sourceFileId
-        && (f.gen.mode || 'rewrite') === priorMode)
-    : -1;
-  let old = null;
-  if (prior >= 0) { old = mod.files[prior]; mod.files[prior] = meta; }
-  else mod.files.push(meta);
-
-  persistForCls(cls);
-
-  // Cloud upload is awaited so the caller's "ready" toast means the file is
-  // actually reachable from her phone, not merely written to this laptop.
-  try {
-    await sosUploadToCloud(file, meta, cls, mod, mod.id);
-  } catch (e) {
-    // The bytes are safe locally and the retry loop owns it from here.
-    console.warn('SOS generated-doc cloud upload threw:', name, e);
-  }
-
-  // Drop the replaced file's bytes only after the new one is filed, so a
-  // failure above never leaves her with neither.
-  if (old && old.fileId && old.fileId !== fileId) {
-    SosFileStore.delete(old.fileId).catch(() => {});
-    try { SosCloud.remove(old.fileId, old.storageUrl); } catch (e) {}
-  }
-
-  try { if (currentClassId === cls.id) renderModules(cls); } catch (e) {}
-  try { _sosRefreshModFiles(cls, mod, mod.id); } catch (e) {}
-
-  /* Make the deck VISIBLE, not merely stored.
-   *
-   * _sosRefreshModFiles above repaints `doc-list-<modId>`, and returns silently
-   * when that element is not in the DOM. That is every case that matters here:
-   *
-   *   - the destination module was CREATED by this function a moment ago, so it
-   *     has never been rendered and owns no doc-list;
-   *   - the module-detail modal is open on a DIFFERENT module (commonly the
-   *     source one the run was started from), so the only doc-list present
-   *     belongs to somewhere else;
-   *   - the modal is open on THIS module, but was rendered before the file
-   *     existed.
-   *
-   * In all three the deck finished, downloaded, uploaded and persisted, and the
-   * screen kept showing exactly what it showed before — the "nothing happened"
-   * that makes a working pipeline look broken until a manual reload. The
-   * detail modal is re-rendered in place when it is already showing this
-   * module, so the new file appears under the user's cursor rather than after
-   * a reload.
-   */
-  try {
-    if (_sosCurrentModuleId === mod.id && _sosCurrentModuleClassId === cls.id
-        && document.querySelector('#modal-module-detail.open')) {
-      const content = _sosEl('module-content-' + mod.id);
-      if (content) { content.innerHTML = ''; renderModuleContent(content, cls, mod); }
-    }
-  } catch (e) {}
-
-  // NOT _sosFileAdded: see the auto-run loop note above.
-  //
-  // moduleId/moduleName ride along so the caller's toast can say WHERE the deck
-  // landed. The destination is frequently not the module the run was started
-  // from — it can be one created by this call — and "Deck ready" naming only
-  // the source file left the user hunting for it.
-  // `redirected` is '' on the normal path. When set, the deck is filed and
-  // safe, but NOT where it was asked to go — the toast says so rather than
-  // letting her hunt for it in a module that no longer exists.
-  return { title: name, meta, moduleId: mod.id, moduleName: mod.name || '',
-           classId: cls.id, redirected };
-};
-
-/* Bring a module on screen. Used by the pipeline's "Deck ready" toast so the
- * finished deck is one click away instead of somewhere in the class. */
+/* Bring a module on screen, so a generated note is one click away. */
 window._sosBridge.revealModule = (classId, moduleId) => {
   const cls = findClassOrKsu(classId);
   const mod = cls && (cls.modules || []).find(m => m.id === moduleId);
@@ -6014,7 +5762,7 @@ window._sosBridge.addFiles = (classId, modId, files, opts = {}) => new Promise((
   handleFilesAdded(Array.from(files), classId, modId, Object.assign({}, opts, { onDone: resolve }));
 });
 
-/* Create a module from outside this file (the deck sheet's "New module…").
+/* Create a module from outside this file (D2L import, the notes popup).
  * Same shape saveModule() builds — all three arrays, whatever the type (see
  * DATA_MODEL "every module has all 3 arrays"). Returns the new module's id. */
 window._sosBridge.addModule = (classId, name, type = 'documents') => {
@@ -6036,25 +5784,22 @@ window._sosBridge.addModule = (classId, name, type = 'documents') => {
   return mod.id;
 };
 
-/* The topic breakdown's one-line summary on a file ({status, done, total}),
- * so a module's file list can show "12 topics" without loading any lessons.
- * `study`, never `_study`: _sosSerializeClasses strips underscore keys, and
- * the summary would vanish on the first save. null removes it. */
-window._sosBridge.setFileStudy = (classId, moduleId, fileId, summary) => {
+/* A Documents module's notes choices ({promptId, targetId}): the prompt and
+ * the Notes module its "Generate notes" uses. On the module, so they sync.
+ * `notesGen`, never `_notesGen`: underscore keys are stripped on save. */
+window._sosBridge.setNotesPrefs = (classId, moduleId, prefs) => {
   const cls = findClassOrKsu(classId);
-  if (!cls) return false;
-  const mods = cls.modules || [];
-  const mod = mods.find(m => m.id === moduleId && (m.files || []).some(f => f && f.id === fileId))
-    || mods.find(m => (m.files || []).some(f => f && f.id === fileId));
-  const f = mod && mod.files.find(x => x && x.id === fileId);
-  if (!f) return false;
-  if (summary) f.study = { ...summary, updatedAt: Date.now() };
-  else delete f.study;
+  const mod = cls && (cls.modules || []).find(m => m.id === moduleId);
+  if (!mod) return false;
+  const next = { promptId: String((prefs && prefs.promptId) || ''), targetId: String((prefs && prefs.targetId) || '') };
+  const prev = mod.notesGen || {};
+  if (prev.promptId === next.promptId && prev.targetId === next.targetId) return true;   // skip an unchanged write
+  mod.notesGen = next;
   persistForCls(cls);
   return true;
 };
 
-/* Add a prompt to a prompts module (the deck sheet's quick-add). */
+/* Add a prompt to a prompts module (the notes popup's "save this prompt"). */
 window._sosBridge.addPromptTo = (classId, moduleId, text) => {
   const cls = findClassOrKsu(classId);
   const mod = cls && (cls.modules || []).find(m => m.id === moduleId && m.type === 'prompts');
@@ -6066,35 +5811,6 @@ window._sosBridge.addPromptTo = (classId, moduleId, text) => {
   persistForCls(cls);
   return p.id;
 };
-
-/* Per-module default prompt (spec P-4). Stored on the module so it rides the
- * same Firestore document as everything else and syncs across devices for
- * free, rather than becoming a second thing to keep in step. */
-window._sosBridge.setModuleDefaultPrompt = (classId, moduleId, promptId) => {
-  const cls = findClassOrKsu(classId);
-  if (!cls) return false;
-  const mod = (cls.modules || []).find(m => m.id === moduleId);
-  if (!mod) return false;
-  if (promptId) mod.defaultPromptId = String(promptId);
-  else delete mod.defaultPromptId;
-  persistForCls(cls);
-  return true;
-};
-
-/* Fired by the upload path when a file lands in a module, so P-4's auto-run
- * can pick it up. Dispatched as an event rather than calling the pipeline
- * directly: studyos.js is a classic script and must not import an ES module,
- * and this keeps the pipeline entirely optional — with the feature off, this
- * event simply has no listener. */
-function _sosFileAdded(cls, mod, file) {
-  if (!cls || !mod || !file) return;
-  if (!mod.defaultPromptId) return;
-  try {
-    window.dispatchEvent(new CustomEvent('sos-file-added', {
-      detail: { classId: cls.id, moduleId: mod.id, file, promptId: mod.defaultPromptId },
-    }));
-  } catch (e) {}
-}
 
 /* A file's bytes, for the local pipeline bridge (tools/sos-browser).
  *

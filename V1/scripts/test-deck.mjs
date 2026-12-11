@@ -278,10 +278,6 @@ console.log('\nstudy queue in units');
   t('grading blank 2 schedules ONLY blank 2', !c2.sched && c2.subSched.c2 && c2.subSched.c2.reps === 1, c2);
   t('blank 1 is still new', deck.studyQueue({ ids: [cz.id] }, { mode: 'learn' }).map((u) => u.cloze).join() === '1');
   t('the cap counts cards, not blanks', deck.studyQueue({ ids: [cz.id] }, { mode: 'learn', maxNew: 1 }).length === 1);
-  const unread = deck.studyQueue({ ids: [cz.id] }, { mode: 'learn', eligible: deck.fromReadLesson });
-  t('a breakdown card waits until its lesson is opened', unread.length === 0);
-  deck.markLessonRead('c1', 'topic_f7_tcz');
-  t('...and is introduced once it is', deck.studyQueue({ ids: [cz.id] }, { mode: 'learn', eligible: deck.fromReadLesson }).length === 1);
   t('cram covers every unit, schedule ignored', deck.cramUnits({ ids: [cz.id] }).length === 2);
   localStorage.removeItem('studyos_cards_settings_v1');
 }
@@ -291,7 +287,7 @@ console.log('\ndecks');
 {
   const tree = deck.deckTree('c1', (fileId) => (fileId === 'f9' ? { doc: 'Lecture 9', topics: { tabc: 'The cap topic' }, order: ['tabc'] } : null));
   const doc = tree.children.find((n) => n.kind === 'doc' && n.id === 'f9');
-  t('documents are decks, named from the breakdown', doc && doc.name === 'Lecture 9', tree.children.map((n) => [n.kind, n.name]));
+  t('documents are decks, named by the names callback', doc && doc.name === 'Lecture 9', tree.children.map((n) => [n.kind, n.name]));
   t('topics nest under their document', doc && doc.children[0].name === 'The cap topic' && doc.children[0].path.join('/') === 'c1/f9/tabc');
   t('note cards get their own group', tree.children.some((n) => n.kind === 'notes' && n.cards.length >= 1));
   t('the class deck holds every card', tree.cards.length === deck.forClass('c1').length);

@@ -1,25 +1,16 @@
-// Tests for js/modules/pipeline.js and the generated-output bridge (spec P-3/P-5).
-//
-// Three behaviours here are the reason the file exists:
-//
-//   "regenerating replaces rather than stacks"
-//       "Regenerate with a different prompt" is a listed feature, so this path
-//       runs repeatedly for one deck. Without the replace, a class accumulates
-//       near-identical copies and the newest is indistinguishable from the rest.
-//
-//   "provenance survives serialization"
-//       _sosSerializeClasses() strips underscore-prefixed keys on the way to
-//       storage. Provenance kept under one vanished on the first save, which
-//       silently broke the dedup that depends on it.
+// Tests for js/modules/pipeline.js (the bridge client) and the generated-note
+// bridge in studyos.js.
 //
 //   "the App Check token is attached"
-//       Every /api/ai/* route is gated. If the client silently stops sending
-//       the header, every pipeline call 401s and the failure looks like a
-//       server problem rather than a client one.
+//       If the client silently stops sending the header, every bridge call
+//       401s and the failure looks like a server problem.
 //
 //   "watchJob backs off and can be cancelled"
-//       A deck takes minutes. A fixed fast poll would hammer the Worker while
-//       nobody is looking, and a watch that outlives its panel leaks a timer.
+//       An answer takes minutes. A fixed fast poll would hammer the bridge, and
+//       a watch that outlives its view leaks a timer.
+//
+//   "regenerating replaces rather than stacks"
+//       Re-running the same notes replaces the earlier note.
 //
 // Run with:  npm run test:pipeline
 import { readFileSync } from 'node:fs';
@@ -35,7 +26,7 @@ const t = (name, cond) => {
 };
 
 globalThis.window = {
-  STUDYOS_CONFIG: { cloudflare: { ai: { enabled: true, baseUrl: 'https://ai.test' } } },
+  STUDYOS_CONFIG: { cloudflare: { ai: { enabled: true, baseUrl: 'http://127.0.0.1:8781', site: 'claude' } } },
   _fbAppCheckToken: async () => 'tok-123',
 };
 
@@ -52,69 +43,34 @@ globalThis.fetch = async (url, init) => {
 
 t('enabled() reflects config', pipeline.enabled() === true);
 
-const { job, cached } = await pipeline.runPrompt({
-  file: { id: 'f1', name: 'Lecture 3.pdf' },
-  prompt: 'rewrite it', classId: 'c1', outputModuleId: 'm1',
+const { job, cached } = await pipeline.ask({
+  fileId: 'f1', sourceName: 'Lecture 3.pdf', prompt: 'summarise it', promptId: 'p1', promptVersion: 'h1', classId: 'c1',
 });
-t('posts to /api/ai/jobs', lastReq.url === 'https://ai.test/api/ai/jobs');
+t('posts to /api/ai/jobs', lastReq.url === 'http://127.0.0.1:8781/api/ai/jobs');
 t('sends the App Check token', lastReq.init.headers['X-Firebase-AppCheck'] === 'tok-123');
 t('returns the job', job.id === 'j1');
 t('cached defaults false', cached === false);
 
 const sent = JSON.parse(lastReq.init.body);
-t('carries fileId', sent.fileId === 'f1');
-t('carries the prompt text', sent.prompt === 'rewrite it');
-t('omits slideCount when unknown', !('slideCount' in sent));
-// The rewrite path's wire format must be byte-identical to before `mode`
-// existed: the dormant Worker knows nothing about the field, and an absent
-// mode is what makes every job already in jobs.json keep working.
-t('omits mode on the default rewrite path', !('mode' in sent));
+t('is an ask job on the claude site', sent.mode === 'ask' && sent.site === 'claude');
+t('carries fileId and the prompt text', sent.fileId === 'f1' && sent.prompt === 'summarise it');
 
-// ── Deck jobs go to NotebookLM ────────────────────────────────────────────
-console.log('\npipeline: deck mode');
-await pipeline.runPrompt({
-  file: { id: 'f3', name: 'Lecture 4.pdf' },
-  prompt: 'make slides', classId: 'c1', mode: 'notebooklm',
-});
-const deckSent = JSON.parse(lastReq.init.body);
-t('carries mode when asked', deckSent.mode === 'notebooklm');
-// config.site is 'claude'. A deck job carrying that would send the driver to
-// load_deck_site('claude'), which exits — so mode has to win here.
-t('forces site=notebooklm over the configured chat site',
-  deckSent.site === 'notebooklm');
-
-await pipeline.runPrompt({ file: { id: 'f4' }, prompt: 'p', mode: 'rewrite' });
-t("an explicit mode:'rewrite' is still omitted from the wire",
-  !('mode' in JSON.parse(lastReq.init.body)));
-
-// A missing token must not throw here — the Worker answers 401 and that is the
-// single failure path.
+// A missing token must not throw here — the bridge answers 401 and that is
+// the single failure path.
 window._fbAppCheckToken = async () => null;
-await pipeline.runPrompt({ file: { id: 'f2' }, prompt: 'p' });
+await pipeline.ask({ fileId: 'f2', prompt: 'p' });
 t('no token still sends the request', !('X-Firebase-AppCheck' in lastReq.init.headers));
 window._fbAppCheckToken = async () => 'tok-123';
 
 // ── Errors ────────────────────────────────────────────────────────────────
 console.log('\npipeline: errors');
-globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, error: 'monthly_cap', spend: 20, cap: 20 }),
-  { status: 402, headers: { 'Content-Type': 'application/json' } });
+globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, error: 'busy' }),
+  { status: 503, headers: { 'Content-Type': 'application/json' } });
 let caught = null;
-try { await pipeline.runPrompt({ file: { id: 'f' }, prompt: 'p' }); } catch (e) { caught = e; }
-t('a capped request rejects', !!caught);
-t('surfaces the server reason', caught.message === 'monthly_cap');
-t('keeps the status code', caught.status === 402);
-
-// A batch reports per file rather than aborting on the first failure.
-globalThis.fetch = async (url, init) => {
-  const b = JSON.parse(init.body);
-  if (b.fileId === 'bad') return new Response(JSON.stringify({ ok: false, error: 'nope' }), { status: 400 });
-  return new Response(JSON.stringify({ ok: true, job: { id: 'j-' + b.fileId, status: 'queued' } }), { status: 200 });
-};
-const batch = await pipeline.runBatch(
-  [{ id: 'a' }, { id: 'bad' }, { id: 'c' }], { prompt: 'p' });
-t('batch runs every file', batch.length === 3);
-t('one failure does not abort the rest', batch[0].ok && !batch[1].ok && batch[2].ok);
-t('the failure names itself', batch[1].error === 'nope');
+try { await pipeline.ask({ fileId: 'f', prompt: 'p' }); } catch (e) { caught = e; }
+t('a refused request rejects', !!caught);
+t('surfaces the server reason', caught && caught.message === 'busy');
+t('keeps the status code', caught && caught.status === 503);
 
 // ── watchJob ──────────────────────────────────────────────────────────────
 console.log('\npipeline: watchJob');
@@ -284,245 +240,6 @@ console.log('\nsecurity');
     if (/api\.anthropic\.com/.test(code)) leaked.push(f + ' (calls Anthropic directly)');
   }
   t('no Anthropic key or direct call in any client file', leaked.length === 0);
-}
-
-// ── addGeneratedDoc: the generated deck is filed as a real PDF document ────
-console.log('\nbridge: addGeneratedDoc');
-{
-  // Lifted from the shipped source, like addGeneratedNote above.
-  const src = readFileSync(resolve(root, 'StudyOS/js/studyos.js'), 'utf8');
-  // Three pieces: the per-source lock map, the wrapper that chains onto it, and
-  // the implementation — all lifted from the shipped source, so the concurrency
-  // test below exercises the real serialisation rather than a paraphrase.
-  const _lock = src.match(/const _sosGenDocLocks = new Map\(\);/);
-  const _wrap = src.match(/window\._sosBridge\.addGeneratedDoc = \(spec\) => \{[\s\S]*?\n\};/);
-  const _impl = src.match(/const _sosAddGeneratedDoc = async \(spec\) => \{[\s\S]*?\n\};/);
-  const m = (_lock && _wrap && _impl)
-    ? [_lock[0] + '\n' + _impl[0] + '\n' + _wrap[0]] : null;
-  if (!m) { fail++; console.log('  FAIL could not locate addGeneratedDoc'); }
-  else {
-    const mk = () => {
-      const classes = [{ id: 'c1', name: 'DB', modules: [] }];
-      const calls = { saved: 0, uploaded: [], persisted: 0, deleted: [], fileAdded: 0 };
-      const ctx = {
-        classes,
-        findClassOrKsu: (id) => classes.find(c => c.id === id),
-        persistForCls: () => { calls.persisted++; },
-        renderModules: () => {},
-        _sosRefreshModFiles: () => {},
-        currentClassId: null,
-        ICONS: { documents: '📄' },
-        showNotif: () => {},
-        SosFileStore: {
-          saveBlob: async (blob, name) => { calls.saved++; return 'sf_' + calls.saved; },
-          delete: async (id) => { calls.deleted.push(id); },
-        },
-        SosCloud: { remove: (id) => {} },
-        sosUploadToCloud: async (file, meta) => { calls.uploaded.push(file.name); },
-        // _sosFileAdded must NOT be reachable; if the code ever calls it the
-        // counter moves and the auto-run-loop test below fails loudly.
-        _sosFileAdded: () => { calls.fileAdded++; },
-        window: { _sosBridge: {} },
-      };
-      const fn = new Function(
-        'classes', 'findClassOrKsu', 'persistForCls', 'renderModules',
-        '_sosRefreshModFiles', 'currentClassId', 'ICONS', 'showNotif',
-        'SosFileStore', 'SosCloud', 'sosUploadToCloud', '_sosFileAdded', 'window',
-        m[0] + '; return window._sosBridge.addGeneratedDoc;'
-      )(ctx.classes, ctx.findClassOrKsu, ctx.persistForCls, ctx.renderModules,
-        ctx._sosRefreshModFiles, ctx.currentClassId, ctx.ICONS, ctx.showNotif,
-        ctx.SosFileStore, ctx.SosCloud, ctx.sosUploadToCloud, ctx._sosFileAdded,
-        ctx.window);
-      return { fn, classes, calls };
-    };
-
-    const pdfBlob = (bytes = 2048) =>
-      new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
-
-    {
-      const { fn, classes, calls } = mk();
-      const r = await fn({
-        classId: 'c1', name: 'Lecture 3 — Rewritten.pdf', blob: pdfBlob(),
-        meta: { sourceFileId: 'f1', promptId: 'p1', promptVersion: 2 },
-      });
-      t('files the deck', !!r && r.title === 'Lecture 3 — Rewritten.pdf');
-      t('creates a Generated DOCUMENTS module', classes[0].modules.length === 1
-        && classes[0].modules[0].name === 'Generated'
-        && classes[0].modules[0].type === 'documents');
-
-      const f = classes[0].modules[0].files[0];
-      t('lands in files[], not notes[]', !!f && classes[0].modules[0].notes.length === 0);
-      t('stored as a real PDF', f.mime === 'application/pdf' && f.size === 2048);
-      t('carries provenance', f.gen.generated === true && f.gen.sourceFileId === 'f1');
-      t('went through the blob store', calls.saved === 1);
-      t('went through the sanctioned cloud upload', calls.uploaded.length === 1
-        && calls.uploaded[0] === 'Lecture 3 — Rewritten.pdf');
-      t('persisted', calls.persisted >= 1);
-      // The loop guard: filing output must never re-trigger auto-run.
-      t('does NOT re-trigger auto-run', calls.fileAdded === 0);
-
-      // REGRESSION: _sosSerializeClasses() strips every underscore-prefixed key
-      // before localStorage/Firestore. Provenance kept under `_sos` was silently
-      // dropped on the first save, which also broke the dedup that matches on
-      // sourceFileId — so every regenerate stacked another copy of the deck.
-      const persisted = JSON.parse(JSON.stringify(f, (k, v) =>
-        (k.charAt && k.charAt(0) === '_') ? undefined : v));
-      t('provenance survives serialization (no _-prefixed key)',
-        persisted.gen && persisted.gen.sourceFileId === 'f1', persisted);
-    }
-
-    // Regenerating the same source replaces rather than stacks.
-    {
-      const { fn, classes, calls } = mk();
-      await fn({ classId: 'c1', name: 'A — Rewritten.pdf', blob: pdfBlob(100),
-                 meta: { sourceFileId: 'f1' } });
-      await fn({ classId: 'c1', name: 'A — Rewritten.pdf', blob: pdfBlob(200),
-                 meta: { sourceFileId: 'f1' } });
-      const files = classes[0].modules[0].files;
-      t('regenerate replaces rather than stacks', files.length === 1);
-      t('keeps the newest bytes', files[0].size === 200);
-      t('drops the superseded blob', calls.deleted.length === 1 && calls.deleted[0] === 'sf_1');
-
-      // A different source is a genuinely different deck.
-      await fn({ classId: 'c1', name: 'B — Rewritten.pdf', blob: pdfBlob(50),
-                 meta: { sourceFileId: 'f2' } });
-      t('a different source adds a second deck', classes[0].modules[0].files.length === 2);
-    }
-
-    // THE CHOSEN DESTINATION IS HONOURED, AND ANY FALLBACK IS REPORTED.
-    //
-    // This is the "generated perfectly, landed in the wrong module" bug seen
-    // from the app side. Every step away from the module picked in the Run
-    // sheet used to be taken SILENTLY, so a deck in the wrong place looked
-    // identical to one that was never filed. Each fallback now names itself.
-    {
-      const { fn, classes } = mk();
-      classes[0].modules = [
-        { id: 'm_docs', name: 'GEMINI NOTES', type: 'documents', files: [], prompts: [], notes: [] },
-        { id: 'm_notes', name: 'Scratch', type: 'notes', files: [], prompts: [], notes: [] },
-      ];
-
-      // The happy path: the module she picked is the module it lands in.
-      const ok = await fn({ classId: 'c1', moduleId: 'm_docs', name: 'A.pdf',
-                            blob: pdfBlob(10), meta: { sourceFileId: 'd1' } });
-      t('lands in the module actually chosen', ok.moduleId === 'm_docs', ok.moduleId);
-      t('and says so, for the toast', ok.moduleName === 'GEMINI NOTES');
-      t('a clean run reports no redirect', !ok.redirected, ok.redirected);
-      t('no stray Generated module is invented', classes[0].modules.length === 2);
-
-      // A DELETED module: the deck must still be filed, but the fallback is
-      // announced rather than silently swallowed.
-      const gone = await fn({ classId: 'c1', moduleId: 'm_deleted', name: 'B.pdf',
-                              blob: pdfBlob(10), meta: { sourceFileId: 'd2' } });
-      t('a deleted destination still files the deck', !!gone && !gone.unfiled);
-      t('and reports WHY it moved', gone.redirected === 'module-missing', gone.redirected);
-      t('falling back creates Generated', gone.moduleName === 'Generated');
-
-      // A NOTES module cannot render a PDF, so it is declined — but declining
-      // silently is what made a filed deck invisible. Distinguish it from a
-      // deleted module: this one is a bad id from the caller, not user action.
-      const wrong = await fn({ classId: 'c1', moduleId: 'm_notes', name: 'C.pdf',
-                               blob: pdfBlob(10), meta: { sourceFileId: 'd3' } });
-      t('a notes module is declined, not filed into',
-        wrong.moduleId !== 'm_notes' && classes[0].modules[1].files.length === 0);
-      t('and is reported distinctly from a deleted one',
-        wrong.redirected === 'not-a-documents-module', wrong.redirected);
-    }
-
-    // CONCURRENCY: trackJob's watcher and resumeWatches' catch-up sweep can
-    // file the SAME finished job at once. Both await a blob write before they
-    // touch mod.files, so without serialisation both miss the dedup and the
-    // deck lands twice. This is not hypothetical — it produced seven copies of
-    // one deck in a browser run.
-    {
-      const { fn, classes } = mk();
-      await Promise.all([
-        fn({ classId:'c1', name:'D.pdf', blob: pdfBlob(10), meta:{ sourceFileId:'dup' } }),
-        fn({ classId:'c1', name:'D.pdf', blob: pdfBlob(20), meta:{ sourceFileId:'dup' } }),
-        fn({ classId:'c1', name:'D.pdf', blob: pdfBlob(30), meta:{ sourceFileId:'dup' } }),
-      ]);
-      t('concurrent filing of one source yields ONE file',
-        classes[0].modules[0].files.length === 1,
-        classes[0].modules[0].files.map(f => f.size));
-    }
-
-    // Bad input is a no-op, not a throw.
-    {
-      const { fn, classes } = mk();
-      // An unknown class REPORTS rather than returning null.
-      //
-      // It used to return null silently, which made a finished deck — real
-      // NotebookLM quota already spent — vanish with no toast and no console
-      // line, indistinguishable from "the pipeline never ran". It happens for
-      // ordinary reasons: class deleted or recreated (ids are timestamps, so a
-      // recreated class is a NEW id) during an ~11-minute job, or a device that
-      // has not synced the class yet.
-      //
-      // `unfiled` is what tells resumeWatches NOT to call markFiled, so the
-      // bytes stay claimable and the deck files itself once the class is back.
-      // Returning null here would let the caller mark it filed forever.
-      const gone = await fn({ classId: 'nope', blob: pdfBlob() });
-      t('unknown class reports instead of vanishing', !!gone && gone.unfiled === true, gone);
-      t('and says why, so the toast can explain it', gone && gone.reason === 'class-missing');
-      t('and files nothing', classes[0].modules.length === 0);
-      t('missing blob is a no-op', (await fn({ classId: 'c1' })) === null);
-      t('missing spec is a no-op', (await fn(null)) === null);
-      t('nothing was created', classes[0].modules.length === 0);
-    }
-
-  }
-}
-
-// ── fileResult only files a real PDF ──────────────────────────────────────
-console.log('\npipeline: fileResult guards');
-{
-  const src = readFileSync(resolve(root, 'StudyOS/js/modules/pipeline.js'), 'utf8');
-  t('fetches the PDF from its own endpoint, not the job JSON',
-    /\/pdf['"`]/.test(src) && !/pdfB64/.test(src));
-  t('verifies the %PDF- magic before filing', src.includes("'%PDF-'"));
-  t('files through addGeneratedDoc, not addGeneratedNote',
-    src.includes('addGeneratedDoc') && !src.includes('B.addGeneratedNote'));
-  // A job from BEFORE the layout stage shipped has no hasPdf at all. The bridge
-  // builds one on demand, so `undefined` must fall through rather than be
-  // refused — otherwise the idempotency cache ("Already done") leaves the user
-  // with no way to get the output ever again.
-  t('refuses to file only when the layout actually FAILED',
-    /job\.hasPdf === false/.test(src) && !/if \(!job\.hasPdf\)/.test(src));
-
-  // The two pipelines produce different artifacts from one source, so they
-  // must be distinguishable in the Generated module...
-  t('names a NotebookLM deck distinctly from a rewrite',
-    src.includes('— Slides.pdf') && src.includes('— Rewritten.pdf'));
-  // ...and, more importantly, must not overwrite each other. addGeneratedDoc
-  // dedups on provenance, not on filename, so `mode` has to reach it.
-  t('sends mode in meta so the dedup can tell them apart',
-    /meta:\s*\{[\s\S]*?\bmode,/.test(src));
-}
-
-// ── The dedup keeps both pipelines' output ────────────────────────────────
-console.log('\nstudyos: generated-doc dedup is keyed by mode');
-{
-  const src = readFileSync(resolve(root, 'StudyOS/js/studyos.js'), 'utf8');
-  // Matching on sourceFileId alone meant a NotebookLM deck REPLACED the Claude
-  // rewrite of the same lecture and then deleted its bytes, silently.
-  t('matches on mode as well as sourceFileId',
-    /f\.gen\.sourceFileId === meta0\.sourceFileId[\s\S]{0,120}f\.gen\.mode \|\| 'rewrite'/.test(src));
-  // Every doc filed before `mode` existed carries none, so both sides must
-  // default or an old rewrite would stop matching a rewrite re-run.
-  t("defaults missing mode to 'rewrite' on both sides",
-    (src.match(/\|\| 'rewrite'/g) || []).length >= 2);
-}
-
-// ── A cached job must still be filed ──────────────────────────────────────
-console.log('\npipeline-ui: cached results are re-filed');
-{
-  const src = readFileSync(resolve(root, 'StudyOS/js/modules/pipeline-ui.js'), 'utf8');
-  // The reported bug: delete the Generated module, re-run, and the server says
-  // "already generated" while nothing lands in the app.
-  t('files cached hits instead of dropping them',
-    /r\.cached\)/.test(src) && /re-file a cached job/.test(src));
-  t('still only WATCHES the jobs that are actually running',
-    /!r\.cached\)\.forEach\(r => trackJob/.test(src));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -331,19 +331,17 @@ export function newRemaining(now = Date.now(), classId = null) {
  */
 export function countsFor(classId, now = Date.now()) {
   const list = classId ? forClass(classId) : all();
-  const gated = cardSettings().onlyReadLessons;
-  let due = 0, unseen = 0, ready = 0, archived = 0, suggested = 0, active = 0;
+  let due = 0, unseen = 0, archived = 0, suggested = 0, active = 0;
   for (const c of list) {
     const st = statusOf(c);
     if (st === 'archived') { archived++; continue; }
     if (st === 'suggested') { suggested++; continue; }
     active++;
-    if (isUnseen(c)) { unseen++; if (!gated || fromReadLesson(c)) ready++; }
+    if (isUnseen(c)) unseen++;
     else if (fsrs.isDue(c.sched, now)) due++;
   }
-  // `waiting`: new cards held until she opens their lesson.
-  const newAvailable = Math.min(ready, newRemaining(now, classId));
-  return { total: list.length, active, due, unseen, waiting: unseen - ready, newAvailable, archived, suggested,
+  const newAvailable = Math.min(unseen, newRemaining(now, classId));
+  return { total: list.length, active, due, unseen, newAvailable, archived, suggested,
     toStudy: due + newAvailable };
 }
 
@@ -482,6 +480,28 @@ export function remove(classId, cardIds) {
   _mem.set(classId, next);
   persist(classId);
   return true;
+}
+
+/* ── Breakdown's cards (the feature was removed 2026-12-10) ───────────────
+ * Its cards carry sourceNoteId 'topic_<fileId>_<topicId>'. Veda chose to
+ * delete them with it. They go as tombstones, so no device brings them back,
+ * and meta.v = 3 marks a class done (mergeMeta keeps the higher v), so this
+ * never asks twice, on any device. */
+export const BREAKDOWN_PURGED_V = 3;
+const isBreakdownCard = (c) => /^topic_/.test(String((c && c.sourceNoteId) || ''));
+
+/** Classes not yet cleared, each with the ids of its Breakdown cards. */
+export function breakdownLeftovers(classIds) {
+  return (classIds || []).filter((id) => id && metaOf(id).v < BREAKDOWN_PURGED_V)
+    .map((classId) => ({ classId, ids: forClass(classId).filter(isBreakdownCard).map((c) => c.id) }));
+}
+
+/** Delete one class's Breakdown cards and mark it done. Returns how many. */
+export function purgeBreakdownCards(classId) {
+  const ids = forClass(classId).filter(isBreakdownCard).map((c) => c.id);
+  if (ids.length) remove(classId, ids);
+  setMeta(classId, { v: BREAKDOWN_PURGED_V });
+  return ids.length;
 }
 
 /** Find a card's class and index; null when it is not held (or dead). */
@@ -775,28 +795,6 @@ export function cramUnits(scope = {}, opts = {}) {
   return opts.limit ? sorted.slice(0, opts.limit) : sorted;
 }
 
-/** Mark a topic's cards as coming from a lesson she has opened — the gate
- *  for "only introduce cards from lessons I've read". One write. */
-export function markLessonRead(classId, noteId, now = Date.now()) {
-  load();
-  const list = _mem.get(classId) || [];
-  let n = 0;
-  const next = list.map((c) => {
-    if (c.sourceNoteId !== noteId || !isLive(c) || c.readAt) return c;
-    n++;
-    return { ...c, readAt: now };
-  });
-  if (!n) return 0;
-  _mem.set(classId, next);
-  persist(classId);
-  return n;
-}
-
-/** May a NEW card be introduced? Not a breakdown card, or one whose lesson
- *  she has opened. */
-export function fromReadLesson(card) {
-  return !/^topic_/.test(String(card.sourceNoteId || '')) || !!card.readAt;
-}
 
 /** Every card of a scope regardless of schedule — cram mode. Weakest first. */
 export function cramQueue(scope = {}, opts = {}) {
@@ -947,7 +945,7 @@ export function tagsOf(classId) {
  * The auto deck tree of a class:
  *   { id, name, kind: 'class'|'doc'|'topic'|'notes'|'user', path|userDeck, cards[], children[] }
  * `names(fileId) -> {doc, topics: {topicId: title}}` supplies the document
- * and topic names (from the breakdown docs) — this module knows only cards.
+ * and topic names — this module knows only cards.
  */
 export function deckTree(classId, names = () => null) {
   const cls = store.getClass(classId);
@@ -994,16 +992,15 @@ export function deckTree(classId, names = () => null) {
 
 /** New · due · archived · mastery of a set of cards (a deck row). */
 export function deckCounts(list, now = Date.now()) {
-  const gated = cardSettings().onlyReadLessons;
-  let fresh = 0, due = 0, archived = 0, suggested = 0, waiting = 0;
+  let fresh = 0, due = 0, archived = 0, suggested = 0;
   for (const c of list) {
     const st = statusOf(c);
     if (st === 'archived') { archived++; continue; }
     if (st === 'suggested') { suggested++; continue; }
-    if (isUnseen(c)) { if (gated && !fromReadLesson(c)) waiting++; else fresh++; }
+    if (isUnseen(c)) fresh++;
     else if (fsrs.isDue(c.sched, now)) due++;
   }
-  return { new: fresh, due, archived, suggested, waiting, mastery: masteryOf(list, now).pct, total: list.length };
+  return { new: fresh, due, archived, suggested, mastery: masteryOf(list, now).pct, total: list.length };
 }
 
 export const LEECH_LAPSES = 6;
@@ -1020,7 +1017,7 @@ export default {
   introducedToday, newRemaining, planOf, setPlan, isLive, isActive, statusOf, isUnseen, isReviewed, tombstone,
   generateFromNote, generateFromSelection, addExternal, addCards, byNotePrefix, remove, setStatus, setImportant, edit, restoreCard,
   gradeCard, previewCard, restoreSched, schedOf, buildQueue, cramQueue, newOrder,
-  studyQueue, cramUnits, markLessonRead, fromReadLesson,
+  studyQueue, cramUnits, breakdownLeftovers, purgeBreakdownCards, BREAKDOWN_PURGED_V,
   userDecks, createDeck, renameDeck, deleteDeck, deckFamily, moveCards, tagCards, tagsOf, deckTree, deckCounts, LEECH_LAPSES,
   mastery, masteryOf, retrievabilityOf, topicBreakdown, nextExamFor, replaceClass,
 };

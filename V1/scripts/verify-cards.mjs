@@ -35,7 +35,7 @@ await send('Page.navigate', { url: PAGE });
 await new Promise(r => setTimeout(r, 4000));
 
 // Load the module in the page, where DOMParser exists.
-await evalJs(`import('./js/modules/cards.js').then(m => { window.__cards = m; return 'ok'; })`);
+await evalJs(`import('./StudyOS/js/modules/cards.js').then(m => { window.__cards = m; return 'ok'; })`);
 await new Promise(r => setTimeout(r, 800));
 
 console.log('\nmodule loads in the page');

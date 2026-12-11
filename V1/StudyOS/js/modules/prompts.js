@@ -226,17 +226,7 @@ export function variablesIn(text) {
   return [...out];
 }
 
-/**
- * Per-module default prompt (P-4). Stored on the module itself so it syncs
- * with everything else rather than becoming a second thing to keep in step.
- */
-export function getDefaultFor(classId, moduleId) {
-  const cls = store.getClass(classId);
-  const mod = cls && (cls.modules || []).find(m => m.id === moduleId);
-  return (mod && mod.defaultPromptId) || null;
-}
-
 export default {
   library, all, forClass, add, update, remove, get,
-  interpolate, variablesIn, getDefaultFor,
+  interpolate, variablesIn,
 };

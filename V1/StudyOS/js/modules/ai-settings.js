@@ -1,7 +1,8 @@
 /* ============================================================================
  * StudyOS — AI settings view
  * ============================================================================
- * Which model writes topic breakdowns, and the keys for it. Keys are kept in
+ * Which model the AI uses (notes from a module's PDFs, flashcard rewrites),
+ * and the keys for it. Keys are kept in
  * THIS browser only (see ai.js) — the view says so, because "I added my key
  * on the laptop, why doesn't my phone have it" is the obvious next question.
  * ------------------------------------------------------------------------- */
@@ -58,14 +59,13 @@ export function render() {
   root.innerHTML = `
     <header class="ais-top">
       <h1 class="ais-h">AI &amp; flashcards</h1>
-      <p class="ais-lead">Which model turns a document into topics, lessons and flashcards, and how your daily reviews feel.
-        Slide decks always come from NotebookLM through the bridge on this PC.</p>
+      <p class="ais-lead">Which model writes notes from your PDFs and rewrites flashcards you keep forgetting, and how your daily reviews feel.</p>
     </header>
 
     <section class="ais-sec">
       <div class="ais-sec-hd">
-        <div><h2>Breakdown model</h2><p>Writes the lessons and cards for “Break down”.</p></div>
-        <span class="ais-now" title="What breakdowns use right now">${esc(active.label || '')}</span>
+        <div><h2>AI model</h2><p>Used for flashcard rewrites, and for notes unless you pick a notes model below.</p></div>
+        <span class="ais-now" title="What the AI uses right now">${esc(active.label || '')}</span>
       </div>
       <div class="ais-prov" role="radiogroup" aria-label="Model provider">
         ${Object.entries(ai.PROVIDERS).map(([id, v]) => `
@@ -79,8 +79,8 @@ export function render() {
 
       <div class="ais-panel">
         ${p === 'bridge' ? `
-          <div class="ais-note"><span>Uses the Claude Pro account signed in on the bridge's browser. Each topic is one
-            Claude message (plus one to list the topics). The bridge must be running on this PC:
+          <div class="ais-note"><span>Uses the Claude Pro account signed in on the bridge's browser. Each request is one
+            Claude message. The bridge must be running on this PC:
             <code>python server.py autostart</code> once, in <code>V1/tools/sos-browser</code>.</span></div>` : `
           ${p === 'openai' || p === 'orca' ? `
             <div class="ais-field"><label for="ais-base">API base URL</label>
@@ -96,7 +96,7 @@ export function render() {
               <input id="ais-model" value="${esc(draft.models[p] || def.defaultModel || '')}" placeholder="${esc(MODEL_HINT[p] || '')}" spellcheck="false" autocomplete="off"></div>
           </div>`}
           <div class="ais-note"><span class="ais-note-ic">${LOCK}</span><span>Your key is kept <b>in this browser only</b>: it is never synced or saved to the cloud,
-            so add it on each device you break documents down from.
+            so add it on each device you use the AI on.
             ${p === 'orca' ? 'ORCA gets the document as text (long text as an attached file), plus the PDF and its figures for models that read them; scanned PDFs are read with OCR first (slower).' : 'The model has to read PDFs.'}</span></div>`}
 
         <div class="ais-actions">
@@ -121,6 +121,8 @@ export function render() {
       if (k) draft.keys = { ...draft.keys, orca: k.value.trim() };
       if (pk) draft.orcaPick = pk.value || 'auto';
       if (busy) draft.orcaBusy = busy.value === 'auto' ? 'auto' : 'wait';
+      const np = root.querySelector('#ais-notes');
+      if (np) draft.notesPick = np.value || '';
     } else {
       if (k) draft.keys = { ...draft.keys, [p]: k.value.trim() };
       if (m) draft.models = { ...draft.models, [p]: m.value.trim() };
@@ -183,7 +185,7 @@ export function render() {
   root.querySelector('[data-save]').addEventListener('click', () => {
     if (save()) {
       const a = ai.active();
-      msg(a.problem ? 'Saved. ' + a.problem : `Saved — breakdowns will use ${a.label}${a.id === 'bridge' ? '' : ' · ' + a.model}.`, !a.problem);
+      msg(a.problem ? 'Saved. ' + a.problem : `Saved — the AI will use ${a.label}${a.id === 'bridge' ? '' : ' · ' + a.model}.`, !a.problem);
     }
   });
   root.querySelector('[data-test]').addEventListener('click', async (e) => {
@@ -231,7 +233,20 @@ function orcaHtml() {
         <select id="ais-busy">
           <option value="wait"${draft.orcaBusy !== 'auto' ? ' selected' : ''}>Wait for it (up to 10 minutes per step)</option>
           <option value="auto"${draft.orcaBusy === 'auto' ? ' selected' : ''}>Use whichever model is free instead</option>
-        </select></div>` : ''}`;
+        </select></div>` : ''}
+      <div class="ais-field"><label for="ais-notes">Notes model</label>
+        <select id="ais-notes">
+          <option value=""${!draft.notesPick ? ' selected' : ''}>${esc(claudeDefault(list))}</option>
+          <option value="auto"${draft.notesPick === 'auto' ? ' selected' : ''}>Auto — whichever model is free</option>
+          ${list.filter((m) => m.routable || m.backend_key === draft.notesPick).map((m) => `<option value="${esc(m.backend_key)}"${m.backend_key === draft.notesPick ? ' selected' : ''}>${esc(m.display_name)}</option>`).join('')}
+        </select>
+        <div class="ais-hint">Writes “Generate notes” in a documents module. The PDFs are attached as files, so pick a model that reads them.</div></div>`;
+}
+
+/* The notes model's default row: Claude in the browser when ORCA lists it. */
+function claudeDefault(list) {
+  const row = ai.claudeBrowserRow(list);
+  return row ? `${row.display_name} (default)` : 'Same as the model above (no Claude in the browser on ORCA yet)';
 }
 
 /* Flashcards: how many new cards a day, and how reviews feel. Saved on
@@ -263,7 +278,6 @@ function cardsHtml() {
             <div class="ais-hint">Higher remembers more, for more reviews.</div></div>
         </div>
         <div class="ais-switches">
-          ${sw('cs-read', s.onlyReadLessons, 'Only cards from lessons I’ve read', 'A breakdown’s cards wait until you open their lesson.')}
           ${sw('cs-adv', s.advancedGrading, 'Advanced grading', 'Again, Hard, Good and Easy instead of Forgot and Remembered.')}
           ${sw('cs-type', s.typeCloze, 'Type the answer on cloze cards', 'Type the hidden text before it is revealed.')}
         </div>
@@ -277,14 +291,14 @@ function wireCards(root) {
   const save = () => {
     const r = saveCardSettings({
       newPerDay: Number(val('cs-new').value), reviewsPerDay: Number(val('cs-rev').value),
-      retention: Number(val('cs-ret').value), onlyReadLessons: val('cs-read').checked,
+      retention: Number(val('cs-ret').value),
       advancedGrading: val('cs-adv').checked, typeCloze: val('cs-type').checked,
     });
     const m = val('cs-msg');
     m.textContent = r.ok ? 'Saved.' : 'Not saved — the browser did not keep it.';
     m.className = 'ais-msg ' + (r.ok ? 'ok' : 'err');
   };
-  ['cs-new', 'cs-rev', 'cs-ret', 'cs-read', 'cs-adv', 'cs-type'].forEach((id) => {
+  ['cs-new', 'cs-rev', 'cs-ret', 'cs-adv', 'cs-type'].forEach((id) => {
     const el = val(id);
     if (el) el.addEventListener('change', save);
   });

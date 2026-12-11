@@ -172,67 +172,16 @@ window.STUDYOS_CONFIG = {
       baseUrl: 'https://studyos-d2l.vedapatel05.workers.dev',
     },
 
-    /* studyos-ai — the pipeline (upgrade spec Phase 1).
-     *
-     * Runs a saved prompt over a lecture deck server-side and files the
-     * rewritten note back into the class. Jobs outlive the tab, which is the
-     * entire point: drop four decks, close the laptop, come back to four
-     * rewritten notes.
-     *
-     * THE API KEY IS NOT HERE AND MUST NEVER BE. This file is served publicly
-     * at /studyos/config/config.js, so anything in it is world-readable.
-     * ANTHROPIC_API_KEY lives only as a Worker secret
-     * (`wrangler secret put ANTHROPIC_API_KEY`) and is used only inside the
-     * Worker's own route handlers.
-     *
-     * Every /api/ai/* route requires an App Check token, minted at runtime by
-     * reCAPTCHA against the registered origin — see window._fbAppCheckToken in
-     * js/firebase-sync.js. */
+    /* The LOCAL BROWSER BRIDGE (V1/tools/sos-browser/server.py), read by
+     * js/modules/pipeline.js. It serves the "Claude Pro (browser)" AI provider
+     * (one claude.ai ask per job, spending the Pro subscription, no API key),
+     * turns slide decks and Word files into PDFs, and runs D2L sync. It works
+     * only on this PC, while the bridge runs (it starts at logon:
+     * `python server.py autostart`). No key belongs here: this file is public.
+     * Docs: docs/V1/Suite/PIPELINE_SETUP.md. */
     ai: {
-      /* ON, pointed at the LOCAL BROWSER BRIDGE (V1/tools/sos-browser).
-       *
-       * Two backends serve this same /api/ai/* contract, and baseUrl alone
-       * picks between them:
-       *
-       *   127.0.0.1:8781  tools/sos-browser/server.py — drives a logged-in
-       *                   Chrome profile, spending the Pro SUBSCRIPTION. No
-       *                   API key. Works only on this PC (the browser lives
-       *                   here), and only while the bridge is running:
-       *                     cd V1/tools/sos-browser && python server.py
-       *
-       *   studyos-ai...   the Cloudflare Worker — needs ANTHROPIC_API_KEY and
-       *                   a KV namespace, reachable from anywhere including
-       *                   the phone. Built and tested, currently dormant.
-       *
-       * pipeline.js detects a localhost baseUrl and attaches the file bytes,
-       * which the Worker does not need (it fetches them from studyos-files
-       * itself). Everything else about the two paths is identical.
-       *
-       * If the bridge is not running the Run sheet reports a connection
-       * failure — no spend, no silent hang. */
       enabled: true,
       baseUrl: 'http://127.0.0.1:8781',
-
-      /* Which CHAT site the bridge drives, for prompts and notes. Configured
-       * in tools/sos-browser/selectors.yaml; sign in once per site with
-       *   python driver.py login --site claude
-       *
-       * SLIDE DECKS DO NOT USE THIS. Deck generation goes to NotebookLM, which
-       * is a wizard rather than a chat box: it lives under the `decks:` key in
-       * that same yaml, and pipeline-ui sets mode:'notebooklm' per job, which
-       * overrides this value. It needs its own one-time sign-in:
-       *   python driver.py login --site notebooklm
-       *
-       * Deck generation therefore needs the LOCAL BRIDGE — the Worker cannot
-       * drive a browser, and the Run sheet says so rather than quietly falling
-       * back to a rewrite.
-       */
-      site: 'claude',
-
-      /* Advisory only, and meaningless on the browser backend: a subscription
-       * is not metered per token, so the bridge reports zero spend. The Worker
-       * enforces its own real cap server-side via MONTHLY_CAP_USD. */
-      monthlyCapUsd: 20,
     },
   },
 
