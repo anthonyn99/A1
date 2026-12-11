@@ -4296,11 +4296,15 @@ async function runTradeHubContentCron(env, at = Date.now()) {
 // The chain leads with Gemini (Tony's key), with Cloudflare's Workers AI in the
 // middle so a Google-wide outage still gets an answer.
 // ════════════════════════════════════════════════════════════════════════════
+// Measured 2026-12-11 on a real 19k-character Daily Report (lite schema): 3.5-flash-lite 4-7 s and every section
+// filled; 3.5-flash 9-12 s, as complete; Llama 4 Scout ~55 s, thinner; 3.1-flash-lite filled nothing with the
+// schema (fine without one); 3.8-flash 50 s or a timeout. The full schema (maxItems, nested required) is refused
+// by every Gemini model ("too many states"), hence REPORT_SCHEMA_MODE 'lite'.
 const REPORT_MODELS = [
-  'gemini-3.5-flash',                          // best reader of a 20k-character report; thinking stays "low"
-  'gemini-3.1-flash-lite',                     // fast, its own daily quota
+  'gemini-3.5-flash-lite',                     // fastest and complete
+  'gemini-3.5-flash',                          // the stronger reader, a few seconds slower
   '@cf/meta/llama-4-scout-17b-16e-instruct',   // Workers AI: survives a Gemini-wide 503 / cap
-  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
   'gemini-3.8-flash',
 ];
 const REPORT_TTL = 14 * 86400;   // a report is never rewritten; two weeks covers every look back
@@ -4318,7 +4322,7 @@ const RINDEX = RARR(10, { label: RS, value: RS, change: RS, dir: RDIR, note: RS 
 
 const REPORT_KINDS = {
   daily: {
-    maxOut: 8192, stagger: 25000,
+    maxOut: 8192, stagger: 14000,
     schema: ROBJ({
       headline: RS,
       go: { type: 'STRING', enum: ['go', 'nogo', 'caution'] }, goNote: RS,
@@ -4348,7 +4352,7 @@ const REPORT_KINDS = {
       'go: long-only execution today. "go", "nogo", or "caution" (conditional or selective). goNote: why, in 3-7 words.',
       'bias: market bias. regime: the market regime in 1-3 words exactly as the report names it (e.g. "Risk-Off"); regimeTone: risk-on, risk-off or mixed. confidence: the report\'s confidence.',
       'drivers: the TOP 3 market drivers; title 1-4 words, stance for stocks, detail one sentence.',
-      'dashAsOf: what session the dashboard numbers are from (e.g. "Thu, Dec 10 close"). dashboard: every market-dashboard figure (indices, SOX, VIX, 10Y, DXY, oil, Fed rate, futures...): label, value as written (keep %), change (blank if none), dir of the move, note (blank or 1-3 words).',
+      'dashAsOf: what session the dashboard numbers are from (e.g. "Thu, Dec 10 close"). dashboard: every market-dashboard figure (indices, SOX, VIX, 10Y, DXY, oil, Fed rate, futures...): label, value = the level or close as written (or the move when that is all there is), change = the move ONLY when it differs from value (else blank), dir of the move, note (blank or 1-3 words).',
       'macro: the macro scoreboard rows; signal is bull/bear/neutral for stocks (red=bear, green=bull, yellow=neutral); reason one short sentence. keyRisk and keyOpportunity: one sentence each.',
       'premarket: today\'s premarket developments, one short line each, with their signal. premarketNote: the report\'s premarket assessment in one sentence.',
       'catalysts: ONLY the S-tier (market-moving) catalysts of the next 10 trading days: date as written, event, expect (the expectation), bull and bear case in a few words, names = the sensitive tickers.',
@@ -4362,7 +4366,7 @@ const REPORT_KINDS = {
     ok: (d) => !!(d && d.headline && d.drivers.length && (d.dashboard.length || d.macro.length)),
   },
   movers: {
-    maxOut: 4096, stagger: 15000,
+    maxOut: 4096, stagger: 10000,
     schema: ROBJ({
       headline: RS, tone: { type: 'STRING', enum: ['bull', 'bear', 'mixed'] }, session: RS,
       indices: RINDEX,
@@ -4373,7 +4377,7 @@ const REPORT_KINDS = {
     }, ['headline', 'tone', 'session', 'indices', 'drivers', 'stocks', 'takeaway']),
     guide: [
       'headline: what moved the market today, in ONE sentence. tone: how the session went for stocks. session: which session (e.g. "Thu, Dec 10").',
-      'indices: each index or market figure with its close and move (label, value as written, change, dir).',
+      'indices: each index or market figure: label, value = its close or level as written, change = its move (blank if the same as value), dir.',
       'drivers: the 2-4 factors that moved the market most (title 1-4 words, stance for stocks, detail one sentence).',
       'stocks: notable single movers (name = ticker or company, move as written, signal, why in one short sentence). Empty if none are named.',
       'leading / lagging: sectors that led or lagged, a few words each. takeaway: the one thing to carry into tomorrow, one sentence.',
@@ -4381,7 +4385,7 @@ const REPORT_KINDS = {
     ok: (d) => !!(d && d.headline && d.drivers.length),
   },
   weekly: {
-    maxOut: 6144, stagger: 20000,
+    maxOut: 6144, stagger: 12000,
     schema: ROBJ({
       headline: RS, week: RS,
       risk: { type: 'STRING', enum: ['extreme', 'very high', 'high', 'moderate', 'low'] },
@@ -4511,12 +4515,14 @@ async function handleReport(body, env) {
   try {
     const r = await runStaggered(pin ? [pin] : REPORT_MODELS, keyFor(env, 'tony'), {
       env, prompt: reportPrompt(kind, text, mode), schema: mode === 'full' ? K.schema : mode === 'lite' ? liteSchema(K.schema) : undefined, maxOutputTokens: K.maxOut,
-      deadlineMs: 85000, timeoutMs: 60000, staggerMs: K.stagger, maxLive: 2,
+      deadlineMs: 85000, timeoutMs: 45000, staggerMs: K.stagger, maxLive: 2,
       validate: (v) => K.ok(normalizeReport(v, K.schema)),
     });
+    // A "soft" answer failed the check (no drivers, ...): never shown as a dashboard, never cached.
+    if (r.soft) return json({ ok: false, error: 'no model returned a usable dashboard', detail: (r.errs || []).slice(-3).join(' | '), tried: r.tried || [] }, 503);
     const digest = normalizeReport(r.value, K.schema);
-    const out = JSON.stringify({ ok: true, kind, id, digest, model: r.model, ms: Date.now() - t0, builtAt: Date.now(), soft: !!r.soft });
-    if (!pin && kv && !r.soft) await kv.put(key, out, { expirationTtl: REPORT_TTL }).catch(() => {});
+    const out = JSON.stringify({ ok: true, kind, id, digest, model: r.model, ms: Date.now() - t0, builtAt: Date.now() });
+    if (!pin && kv) await kv.put(key, out, { expirationTtl: REPORT_TTL }).catch(() => {});
     return new Response(out, { headers: { 'Content-Type': 'application/json', 'X-Cache': 'MISS', ...cors() } });
   } catch (e) {
     return json({ ok: false, error: 'no model returned a usable dashboard', detail: String((e && e.message) || e).slice(0, 300), tried: (e && e.tried) || [] }, 503);
