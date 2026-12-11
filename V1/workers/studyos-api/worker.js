@@ -1,7 +1,8 @@
 /* ============================================================================
  * studyos-api — Cloudflare Worker
  * ============================================================================
- * Two jobs, both on the FREE Workers plan:
+ * Its jobs, all on the FREE Workers plan (plus /yt/search, YouTube results
+ * for a note's videos: see yt.js):
  *
  *   1. APP LOCK AUTH  (HTTP)
  *      Owns the StudyOS password. Stores only a salted PBKDF2-SHA256 hash in
@@ -48,6 +49,8 @@
  * email is the proven path; server-origin email would need another provider.
  * ========================================================================== */
 
+import { searchYouTube } from './yt.js';
+
 const PBKDF2_ITER    = 100000;
 const RESET_TTL      = 15 * 60;   // seconds a reset code stays valid
 const RESET_MAX_TRIES = 6;        // wrong guesses before the code is burned
@@ -76,7 +79,7 @@ function json(body, origin, env, status = 200) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url    = new URL(request.url);
     const path   = url.pathname;
     const origin = request.headers.get('Origin');
@@ -96,6 +99,12 @@ export default {
     if (path.startsWith('/auth/')) return handleAuth(path, request, env, origin);
 
     if (path === '/reels') return handleReels(request, env, origin);
+
+    // Note videos: YouTube results for one concept (yt.js, edge-cached 7 days).
+    if (path === '/yt/search' && request.method === 'GET') {
+      try { return json({ ok: true, ...(await searchYouTube(url.searchParams.get('q'), ctx)) }, origin, env); }
+      catch (e) { return json({ ok: false, error: String(e && e.message || e) }, origin, env, 502); }
+    }
 
     if (path === '/notify') return handleNotify(request, env, origin);
 

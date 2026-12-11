@@ -152,11 +152,12 @@ window.SOS.store = store;
 (async function aiTools() {
   if (window.SOS.__aiBooted) return;          // a second boot.js?x= import
   window.SOS.__aiBooted = true;
-  const [ai, aiSettings, md, notesUi] = await Promise.all([
+  const [ai, aiSettings, md, notesUi, videosUi] = await Promise.all([
     import('./ai.js'),
     import('./ai-settings.js'),
     import('./md.js'),
     import('./notes-gen-ui.js'),
+    import('./note-videos-ui.js'),
   ]);
   window.SOS.ai = ai;
   window.SOS.aiSettings = aiSettings;
@@ -166,6 +167,8 @@ window.SOS.store = store;
   // Documents module header for the Select toggle.
   window.sosDecorateDocRow = (item, cls, mod, f) => notesUi.decorateRow(item, cls, mod, f);
   window.sosDecorateDocModule = (host, cls, mod, list) => notesUi.decorateModule(host, cls, mod, list);
+  // The Videos column beside every module's notes (studyos.js calls attach).
+  window.sosNoteVideos = videosUi;
   // Breakdown's local copy of its topics (removed 2026-12-10). Only this
   // device's cache: the cloud documents are left alone.
   try { if (window.indexedDB) indexedDB.deleteDatabase('sos_topics'); } catch (e) {}

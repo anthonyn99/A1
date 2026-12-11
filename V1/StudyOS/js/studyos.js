@@ -1819,6 +1819,7 @@ function renderDocumentsModule(body, cls, mod) {
     host.style.cssText = 'flex:none;height:560px;max-height:70vh';
     body.append(label, host);
     window.SOSNotes.show(host, mod.id);
+    if (window.sosNoteVideos) window.sosNoteVideos.attach(host, cls);   // the Videos column beside them
   }
 
   if (editOn) {
@@ -3554,14 +3555,18 @@ function renderNotesModule(body, cls, mod) {
   const host = document.createElement('div');
   host.className = 'sos-nb-modal-host';
   body.appendChild(host);
-  if (window.SOSNotes) window.SOSNotes.show(host, mod.id);
-  else host.innerHTML = '<div class="sos-nb-msg">Notes could not load. Reload StudyOS.</div>';
+  if (window.SOSNotes) {
+    window.SOSNotes.show(host, mod.id);
+    if (window.sosNoteVideos) window.sosNoteVideos.attach(host, cls);  // the Videos column beside them
+  } else host.innerHTML = '<div class="sos-nb-msg">Notes could not load. Reload StudyOS.</div>';
 }
 
 // Back to a plain module modal: notes set aside (saved), the modal its own size.
 function _sosLeaveNotesModule() {
   const host = document.querySelector('#module-detail-body .sos-nb-modal-host');
   if (host && window.SOSNotes) window.SOSNotes.hide(host);
+  // The Videos column goes too, so a playing video stops with the modal.
+  if (window.sosNoteVideos) window.sosNoteVideos.detach(_sosEl('module-detail-body'));
   const modal = _sosEl('module-detail-modal');
   if (modal) modal.classList.remove('notes-mode');
   const cardsBtn = _sosEl('module-detail-cards-btn');

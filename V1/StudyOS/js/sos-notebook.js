@@ -284,11 +284,28 @@ function putGenerated(folder, spec) {
   });
 }
 
+// StudyOS's own data on one page (`host`, kept with the page and synced by
+// Notebook): the generated note's source, its videos. null: no such page.
+function pageHost(id) {
+  var all = (S.cfg && S.cfg.entries) ? S.cfg.entries() : [];
+  var e = all.filter(function (x) { return x && x.id === id && !x.trashed; })[0];
+  return e ? (e.host || {}) : null;
+}
+// Merge `patch` into a page's host data. Never brings back a trashed page.
+function setPageHost(id, patch) {
+  var h = pageHost(id);
+  if (h === null || !S.mount) return Promise.resolve(null);
+  return nb().putPage(KEY, { id: id, host: Object.assign({}, h, patch) });
+}
+
 window.SOSNotes = {
   QUICK: QUICK,
+  KEY: KEY,
   show: show,
   hide: hide,
   pages: pages,
+  pageHost: pageHost,
+  setPageHost: setPageHost,
   putGenerated: putGenerated,
   moveAll: moveAll,
   mounted: function () { return !!S.mount; },

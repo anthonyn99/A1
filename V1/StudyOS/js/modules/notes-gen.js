@@ -49,7 +49,7 @@ export const forgetRun = () => rememberRun(null);
 /**
  * Generate one note from `files` with `promptText`, filed in `targetId`.
  * @param {object} o  { cls, moduleId, files, promptText, promptId, targetId, title, onStatus(text) }
- * @returns {Promise<{ moduleId, title, servedBy, textOnly }>}
+ * @returns {Promise<{ moduleId, pageId, title, servedBy, textOnly }>}
  */
 export async function generate(o) {
   const { cls, files, promptText } = o;
@@ -98,12 +98,14 @@ export async function generate(o) {
       },
     });
     if (!res) throw new Error('The note could not be filed in this class.');
+    let pageId = '';
     if (res.saved && typeof res.saved.then === 'function') {
       const page = await res.saved;
       if (page === null) throw new Error('The note was written but could not be saved. Try again.');
+      pageId = (page && page.id) || '';
     }
     forgetRun();
-    return { moduleId: res.moduleId, title, servedBy: r.servedBy ? ai.servedName(r.servedBy) : (r.model || r.provider), textOnly: !!r.textOnly };
+    return { moduleId: res.moduleId, pageId, title, servedBy: r.servedBy ? ai.servedName(r.servedBy) : (r.model || r.provider), textOnly: !!r.textOnly };
   } catch (e) {
     forgetRun();                      // it failed in this tab: nothing left running to retry later
     throw e;

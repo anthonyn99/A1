@@ -29,7 +29,7 @@ FIREBASE_PROJECT_ID = "task-dashboard-d2b53"
 # Comma-separated origins allowed to call this worker. Set this to V1's real
 # origin once deployed — "*" lets ANY page attempt password guesses here.
 # e.g. "https://vedaname.github.io,http://localhost:8080"
-ALLOWED_ORIGINS = "https://tradeboard.vedapatel05.workers.dev,http://localhost:8080,http://127.0.0.1:8080"
+ALLOWED_ORIGINS = "https://tradeboard.vedapatel05.workers.dev,https://anthonyn99.github.io,http://localhost:8080,http://127.0.0.1:8080"
 
 # ⚠️ MUST stay distinct from Index's own `reminders` / `fcm_tokens`.
 # StudyOS shares the Index Firebase project, and Index runs its own reminder

@@ -2,7 +2,8 @@
 //
 //   - a Documents module shows the bar, and no Slides / Break down buttons;
 //   - ticking two PDFs and generating sends ONE ask with both as files;
-//   - the note is handed to Notebook for the chosen Notes module, table intact;
+//   - the note is handed to Notebook for the module it came from (the
+//     default, even with a Notes module in the class), table intact;
 //   - the prompt typed the first time is saved in the class's prompts.
 //
 // Run with:  npm run verify:notes-gen     (after npm run build)
@@ -104,7 +105,7 @@ const sheet = await evalJs(`(function(){
 })()`);
 t('it lists both files', sheet.files === 2, sheet);
 t('no saved prompt yet: a new one, saved by default', sheet.prompt === '__new__' && sheet.save, sheet);
-t('the note goes to the class\'s Notes module', sheet.target === NM, sheet);
+t('the note goes to the module it came from, not the class\'s Notes module', sheet.target === 'ngD', sheet);
 t('a title is suggested', sheet.title === 'Notes: Ch1 (+1)', sheet);
 t('it says Claude in the browser writes it', /Claude \(browser\) through ORCA/.test(sheet.who), sheet.who);
 
@@ -126,7 +127,7 @@ t('the prompt was filled in for the class', call.text.startsWith('Make detailed 
 
 t('the popup closes when the note is saved', await until('!document.querySelector(".sos-ai-sheet")', 10000));
 const put = await evalJs(`JSON.stringify(window.__ngPut || [])`).then(JSON.parse);
-t('one page handed to Notebook, in the Notes module', put.length === 1 && put[0].folder === NM, put.map((p) => p.folder));
+t('one page handed to Notebook, in the originating module', put.length === 1 && put[0].folder === 'ngD', put.map((p) => p.folder));
 const spec = put[0] ? put[0].spec : {};
 t('titled, with its heading and table', spec.title === 'Notes: Ch1 (+1)' && /<h1>Week 1 notes<\/h1>/.test(spec.html) && /<table>/.test(spec.html), spec);
 t('its source is the set of files and the prompt', /^notes_/.test(spec.sourceId || '') && spec.meta && spec.meta.sourceFiles.join() === 'Ch1.pdf,Ch2.pdf', spec.meta);
@@ -137,7 +138,7 @@ const saved = await evalJs(`(function(){
   return { prompt: pm && pm.prompts[0] && pm.prompts[0].text, prefs: d.notesGen };
 })()`);
 t('the prompt was saved in the class', saved.prompt === 'Make detailed study notes for {{class}}.', saved);
-t('the module remembers its prompt and Notes module', saved.prefs && saved.prefs.targetId === NM && !!saved.prefs.promptId, saved.prefs);
+t('the module remembers its prompt, not a destination', saved.prefs && !saved.prefs.targetId && !!saved.prefs.promptId, saved.prefs);
 
 // Clean up what this run added.
 await evalJs(`(function(){

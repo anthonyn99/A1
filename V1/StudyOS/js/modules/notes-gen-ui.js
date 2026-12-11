@@ -253,6 +253,8 @@ function openSheet(cls, mod, files, preset, onDone) {
       s.close();
       toast('check', 'Notes ready', `“${res.title}”, written by ${res.servedBy}${res.textOnly ? ' (from the PDFs’ text: no model free could read the files)' : ''}.`);
       if (b.revealModule) b.revealModule(cls.id, res.moduleId);
+      // Then the videos for it, in the background (the Videos column shows progress).
+      if (res.pageId && window.sosNoteVideos) window.sosNoteVideos.run(res.pageId, cls, false);
     } catch (e) {
       _running.delete(mod.id);
       const msg = (e && e.message) || String(e);
