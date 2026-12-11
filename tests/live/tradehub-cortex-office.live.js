@@ -129,6 +129,8 @@ const ok = (name, cond, extra) => {
     }
     ok('pointing at each of the seven rooms lights that room\'s trim and rails, not only the Risk room', Object.entries(lit).every(([id, x]) => x.h === id && x.l[id] > 1.8 && Object.entries(x.l).every(([k, v]) => k === id || v < 1.2)), JSON.stringify(lit));
     ok('...and every hovered room\'s trim is bright enough to glow (over the bloom\'s 1.05; Swing\'s blue stayed under it)', Object.values(lit).every((x) => x.g > 1.05), JSON.stringify(Object.fromEntries(Object.entries(lit).map(([k, x]) => [k, x.g]))));
+    const clash = await js(`return globalThis._tbOps.cortexDesk.clashes();`);
+    ok('no room\'s furniture clips: no piece overlaps another, pokes through a wall or stands in a doorway', Object.keys(clash).length === 7 && Object.values(clash).every((l) => !l.length), JSON.stringify(clash));
     const card = await centre('[data-ncx-office-room="invest"]');
     await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: card[0], y: card[1] }); await sleep(450);
     ok('...and pointing at a room\'s hovering card lights its room too', await js(`var o=globalThis._tbOps.cortexDesk; return o.hovered()==='invest' && o.lifts().invest > 1.8;`));
