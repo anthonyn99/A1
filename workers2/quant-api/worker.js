@@ -569,6 +569,8 @@ async function bars(env, url, ctx) {
   const cacheKey = night ? key + '&night=1' : key;
   if (closed) { const hit = await cacheGet(cacheKey); if (hit) return hit; }
   const L = await Ledger.load(env, now);
+  // Batch 11 E2: the PC's reads (lane=cortex) stop at CORTEX_SHARE of Alpaca's day, so the charts always have the rest.
+  if (q.get('lane') === 'cortex' && cortexLaneFull(L)) throw fail(429, 'the Neo Cortex lane is spent for today; the rest is kept for the charts');
   let out;
   try { out = await getBars(L, env, symbol, tf, from, to, adj, now, { night, edge }); }
   finally { await later(ctx, L.flush()); }
