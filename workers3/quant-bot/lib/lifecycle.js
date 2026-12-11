@@ -31,7 +31,7 @@ import { lifeSettings } from './life-rules.js';
 import { following, readWatchlist } from './watchlist.js';
 import { followWatchlist } from '../core/strategy.js';
 import { feedAgent } from './desk-feed.js';
-import { traderOf } from './desk.js';
+import { traderOf, pruneBrain } from './desk.js';
 import { roleOf } from '../core/roles.js';
 export { LIFE_DEFAULTS, LIFE_RANGES, lifeSettings, patchLife } from './life-rules.js';
 
@@ -504,6 +504,7 @@ export async function review(env, at, { force = false } = {}) {
     shadows.push({ id: row.id, version: row.version, stage: v.stop ? 'retired' : 'shadow', trades: st.trades, days: st.days, pnl: Math.round(st.pnl * 100) / 100, why: v.stop || null });
   }
   const body = { day, strategies: out, shadows };
+  await pruneBrain(db).catch(() => 0);   // Batch 11 E6: the brain's only-growing kinds, trimmed once a day
   await db.prepare('INSERT OR IGNORE INTO bot_reviews (day, at, body) VALUES (?, ?, ?)').bind(day, at, JSON.stringify(body)).run();
   return body;
 }

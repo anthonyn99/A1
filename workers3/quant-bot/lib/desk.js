@@ -52,6 +52,15 @@ export const TASK_STATUS = ['queued', 'running', 'done', 'failed', 'blocked'];
 export const TASK_KINDS = ['idea', 'backtest', 'critic', 'shadow', 'order', 'sweep', 'question', 'brief', 'study', 'retest', 'scan', 'review', 'regime', 'lesson', 'alert'];
 export const SOURCES = ['self', 'tony', 'content', 'library', 'web', 'worker'];
 export const BRAIN_KINDS = ['lesson', 'graveyard', 'regime', 'fact'];
+/** Batch 11 E6 caps audit: the most brain rows a kind keeps (newest by last seen). Lessons and facts are the bot's memory
+ *  and are never dropped; the graveyard and the market readings only grow, so they are trimmed once a day after the close
+ *  (pruneBrain, from the lifecycle review), never on the 5-minute writes. A refusal (research.mjs) only needs recent deaths. */
+export const BRAIN_CAP = Object.freeze({ graveyard: 3000, regime: 400 });
+export async function pruneBrain(db) {
+  const st = Object.entries(BRAIN_CAP).map(([kind, keep]) => db.prepare('DELETE FROM brain WHERE kind = ? AND id IN (SELECT id FROM brain WHERE kind = ? ORDER BY at DESC LIMIT -1 OFFSET ?)').bind(kind, kind, keep));
+  const res = await db.batch(st);
+  return res.reduce((n, r) => n + (Number(r.meta?.changes) || 0), 0);
+}
 const TASK_ID = /^[\w:.\-]{1,96}$/, HASH = /^[\w:.\-]{4,96}$/;
 const MAX = { agents: AGENTS.length, tasks: 60, brain: 60 };
 export const KEEP_TASK_MS = 60 * 86_400_000, DESK_TTL_MS = 30_000, TASKS_SHOWN = 150, ISSUE_DAYS = 30, ISSUES_SHOWN = 60;
