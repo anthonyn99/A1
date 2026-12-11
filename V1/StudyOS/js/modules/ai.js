@@ -462,11 +462,29 @@ export async function generateJSON(o) {
  * bold its stars, tables their pipes. Inside a code block the text is shown
  * exactly as written, so the notes come back as Markdown. Four backticks, so
  * a code example inside the notes cannot close the block early. */
+/* What the PDF can draw (notes-pdf-layout.js), so the notes use it. Her own
+ * prompt still decides what the notes cover. */
+const NOTES_STYLE =
+  'StudyOS turns your Markdown into a designed study-guide PDF by itself, so never mention PDFs, files, ' +
+  'Markdown or the format, and do not write a table of contents (StudyOS builds one). Make it a pleasure ' +
+  'to study from, using what the PDF draws well:\n' +
+  '- # Title once, then one ## section per topic, numbered ("## 1. Base case"), ### for parts inside.\n' +
+  '- Callouts as quote blocks that start with a tag line: "> [!KEY]" for key takeaways (end each section ' +
+  'with one), "> [!TIP]", "> [!WARNING]" for common mistakes, "> [!EXAMPLE]" for a worked example, ' +
+  '"> [!NOTE]"; every line of the callout starts with ">".\n' +
+  '- Diagrams in ```mermaid blocks (flowchart, sequenceDiagram, classDiagram, stateDiagram) wherever a ' +
+  'process, flow, call sequence, hierarchy or tree is easier to see than to read; keep labels short and ' +
+  'plain (no HTML, no quotes or brackets inside labels). Use a plain ``` block for code and for layouts ' +
+  'Mermaid cannot show (memory, stacks, tables of pointers).\n' +
+  '- Tables for comparisons and step-by-step traces, one row per line.\n' +
+  '- Short paragraphs, **bold** for the terms to remember, concrete worked examples with real values.';
+
 export const NOTES_RULE =
   'Write the complete answer inline in the chat — do NOT create an artifact, a file, a canvas or a ' +
   'document. Put ALL of it inside ONE fenced code block opened with ````markdown (four backticks) ' +
   'and closed with ```` , so the Markdown arrives exactly as written. Nothing before or after the ' +
-  'block. Do not search the web: everything you need is in this message and its attachments.';
+  'block. Do not search the web: everything you need is in this message and its attachments.\n\n' +
+  NOTES_STYLE;
 
 const CODE_LABEL = /^\s*(markdown|md|text|plaintext|copy|copy code|code)\s*$/i;
 
