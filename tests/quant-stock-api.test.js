@@ -27,7 +27,7 @@ function fakeDb() {
     },
     async all() {
       if (/FROM usage WHERE day = \?/.test(sql)) return { results: [...usage].map(([service, n]) => ({ service, n })) };
-      if (/FROM provider_health/.test(sql) || /FROM meta WHERE k LIKE/.test(sql)) return { results: [] };
+      if (/FROM provider_health/.test(sql) || /FROM meta WHERE k (LIKE|>= 'lat:')/.test(sql)) return { results: [] };
       throw new Error('all: ' + sql);
     },
     async run() {

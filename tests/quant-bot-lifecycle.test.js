@@ -616,7 +616,13 @@ test('reactivate: only an inactive strategy, a fresh trial from that moment; Ton
 
 test('Scanner lanes: seeded on paper, outside the slot pool; GO and WATCH signals become entries at T1, stale or graded ones do not', async (t) => {
   const { DB } = await fixture(t);
-  const { scannerLanes, laneSkip, laneCandidate } = await import('../workers3/quant-bot/lib/scanner.js');
+  const { scannerLanes, laneSkip, laneCandidate, signalsSince, DAY_FRESH_MS, BAR_MS } = await import('../workers3/quant-bot/lib/scanner.js');
+  // 2026-12-11 (D1 rows read): the ledger read covers 30 minutes, and 5 days only every 5th minute of the first two hours.
+  const T = ny(MON, '12:00'), DAY5 = T - 5 * 86_400_000, open = 9 * 60 + 30;
+  assert.equal(signalsSince(T, { minutes: open + 10, openMin: open }), DAY5, 'swing window, 5th minute: the 5-day read');
+  assert.ok(signalsSince(T, { minutes: open + 11, openMin: open }) >= T - 30 * 60_000, 'swing window, other minutes: 30 minutes');
+  assert.ok(signalsSince(T, { minutes: open + 200, openMin: open }) >= T - 30 * 60_000, 'after the first two hours: 30 minutes');
+  assert.ok(T - signalsSince(T, { minutes: open + 200, openMin: open }) > DAY_FRESH_MS + BAR_MS, 'still covers every fresh day signal');
   const lanes = await scannerLanes(DB);
   assert.deepEqual(lanes.map((l) => l.id).sort(), ['scanner-go-day', 'scanner-go-swing', 'scanner-invest', 'scanner-watch-day', 'scanner-watch-swing']);
   assert.ok(lanes.every((l) => l.stage === 'paper' && l.spec.source === 'scanner'));

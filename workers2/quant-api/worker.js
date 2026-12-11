@@ -106,7 +106,7 @@ import { getSummary, getHeatmap } from './lib/stock.js';
 export { DRAWINGS_MAX, DRAWINGS_BYTES, DRAWINGS_KEEP_MS } from './lib/charts.js';
 export { ALERTS_MAX } from './lib/alerts.js';
 
-export { CAPS, spend, noteHealth, day } from './lib/ledger.js';
+export { CAPS, HEALTH_EVERY_MS, spend, noteHealth, day } from './lib/ledger.js';
 
 const ORIGINS = [
   /^https:\/\/a1-priv\.av1\.workers\.dev$/,

@@ -42,11 +42,17 @@ export const SKIP_MS = 5 * 60_000;
 export const FAILS_TO_SKIP = 3;
 
 export const LAT_SAMPLES = 15;
+/** A provider that answered well, and whose stored row already says so, has that row (and its answer-time sample) written
+ *  at most once in this long (2026-12-11: each outside call wrote its health and latency rows, two of the three D1 writes
+ *  per call, which neared account 2's 100,000 a day). A failure, a cap, or a change from bad to good is always written. */
+export const HEALTH_EVERY_MS = 60_000;
 
 /** The last LAT_SAMPLES answer times of each provider: { provider: [ms…] } (meta rows `lat:<provider>`). */
 export async function readLatency(env) {
   const out = {};
-  const rows = (await env.DB.prepare("SELECT k, v FROM meta WHERE k LIKE 'lat:%'").all()).results || [];
+  // A key range, not LIKE: LIKE is case-blind in SQLite, so it cannot use meta's key and read EVERY meta row, on every
+  // request that loads the ledger (2026-12-11, D1 rows read on account 2).
+  const rows = (await env.DB.prepare("SELECT k, v FROM meta WHERE k >= 'lat:' AND k < 'lat;'").all()).results || [];
   for (const r of rows) { try { const a = JSON.parse(r.v); if (Array.isArray(a)) out[r.k.slice(4)] = a; } catch (e) {} }
   return out;
 }
@@ -114,12 +120,13 @@ export class Ledger {
       readLatency(env),
     ]);
     for (const r of (u && u.results) || []) L.used[r.service] = r.n;
-    for (const r of (h && h.results) || []) L.health[r.provider] = r;
+    for (const r of (h && h.results) || []) { L.health[r.provider] = r; L.stored[r.provider] = r; }
     L.lat = lat;
     return L;
   }
   constructor(env, now) {
     this.env = env; this.now = now; this.used = {}; this.health = {}; this.lat = {};
+    this.stored = {};     // provider -> its provider_health row as read (load), for the HEALTH_EVERY_MS skip
     this.spent = {};      // provider -> calls this request
     this.last = {};       // provider -> { ok, status, latencyMs, detail, failTail }
     this.capped = new Set();
@@ -158,10 +165,17 @@ export class Ledger {
       this.last[provider].lat = true;
     }
   }
+  /** True when provider `p`'s good answer `x` needs no write: its stored row is good, not skipped and fresh. */
+  quiet(p, x) {
+    const h = this.stored[p];
+    return !!(x.ok && !x.failTail && h && h.ok === 1 && !(h.fails > 0) && !(h.skip_until > this.now)
+      && !this.capped.has(p) && Number.isFinite(h.at) && this.now - h.at < HEALTH_EVERY_MS);
+  }
   async flush() {
     const q = [];
     for (const [p, n] of Object.entries(this.spent)) q.push(this.env.DB.prepare(UPSERT_USAGE).bind(day(this.now), p, n));
     for (const [p, x] of Object.entries(this.last)) {
+      if (this.quiet(p, x)) continue;
       q.push(healthStmt(this.env, p, x.ok, x.status, x.latencyMs, x.detail, this.now, x.failTail));
       if (x.lat) {
         q.push(this.env.DB.prepare('INSERT INTO meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at')
