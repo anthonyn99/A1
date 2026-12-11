@@ -11,8 +11,12 @@ doc disagree, this file wins.
 1. Pull before starting. Every saved file ships on its own (committed, pushed,
    deployed), so never leave half-finished or broken code on disk, and never
    break a file on purpose to test something.
-2. Do every step you can yourself (tests, live checks, setup, deploys). Hand
-   Tony only what truly needs him, as one clear action.
+2. ALWAYS do everything yourself (tests, live checks, setup, deploys, fixes).
+   Ask Tony ONLY for what absolutely requires him, and even then, not
+   mid-session: finish everything you can do on your own first, then hand
+   him all of it together at the end, each as one clear action. Overnight
+   sessions run ALL NIGHT on their own: Tony is asleep and will not answer,
+   so never stop to wait for him. Keep working through every remaining step.
 3. Never change how Veda's side looks or works unless she or Tony asks.
 4. A1 is public. Secrets, private programs and private plans go in A1-Priv.
 5. Run the tests before finishing (`npm test` in A1 and in A1-Priv). A worker
