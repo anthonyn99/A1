@@ -228,7 +228,7 @@ const worker = {
   }
   await tab('analysis'); await sleep(600);
   await btn('#tradeboard-root .ana-pm-tools', 'EDIT');
-  ok('the editor opens on a phone too', await editorOpen('Be brief.'));
+  ok('the editor opens on a phone too', await editorOpen('Rates'));
   await sleep(500);
   await shot('tradehub-control-edit-phone');
   await done(); await sleep(800);
