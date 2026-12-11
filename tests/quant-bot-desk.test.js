@@ -285,15 +285,14 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   console.log('\nThe idea channels (Batch 11 E9)');
   {
     const e9 = env();
-    await call(W, e9, 'POST', '/desk/batch', { brain: [{ kind: 'lesson', hash: 'l-1', title: 'Own lesson', source: 'self', desk: 'day' }, { kind: 'lesson', hash: 'l-2', title: 'Scout lesson', source: 'gate', desk: 'day' },
-      { kind: 'graveyard', hash: 'g-1', title: 'Dead', source: 'gate', desk: 'swing' }, { kind: 'fact', hash: 'f-1', title: 'News fact', source: 'web' }] });
+    await call(W, e9, 'POST', '/desk/batch', { brain: [{ kind: 'lesson', hash: 'l-own-lesson-1', title: 'Own lesson', source: 'self', desk: 'day' }, { kind: 'lesson', hash: 'l-scout-lesson-2', title: 'Scout lesson', source: 'gate', desk: 'day' },
+      { kind: 'graveyard', hash: 'g-dead-idea-1', title: 'Dead', source: 'gate', desk: 'swing' }, { kind: 'fact', hash: 'f-news-fact-1', title: 'News fact', source: 'web' }] });
     await call(W, e9, 'POST', '/knowledge', { id: 'k-content-one', title: 'Content lesson', lesson: 'From a reel.', author: 'claude' });
     await call(W, e9, 'POST', '/knowledge', { id: 'k-web-one', title: 'Web lesson', lesson: 'From the internet.', tags: ['web', 'web-quantocracy'], author: 'claude' });
     await call(W, e9, 'POST', '/sources', { sources: [{ id: 'quantocracy', name: 'Quantocracy', url: 'https://quantocracy.com/', queued: 5 }, { id: 'alvarez', name: 'Alvarez', queued: 2 }] });
     await call(W, e9, 'POST', '/desk/idea', { text: 'Buy the first pullback after a gap', role: 'day' });
     D.dropDeskCache();
     const dd = await j(await call(W, e9, 'GET', '/desk'));
-    console.log(JSON.stringify(dd.channels), JSON.stringify(dd.brain));
     const c = dd.channels, by = (g, id) => (c[g] || []).find((x) => x.id === id) || {};
     ok('the channels come in three groups, each with live counts', c && c.acquired.length === 4 && c.generated.length === 3 && c.refined.length === 4, JSON.stringify(c));
     ok('acquired: Content lessons apart from the web ones, the internet with its waiting ideas, Tony\'s ideas, the news', by('acquired', 'content').n === 1 && by('acquired', 'internet').n === 1 && /2 sources read, 7 ideas waiting/.test(by('acquired', 'internet').note) && by('acquired', 'ideas').n === 1 && by('acquired', 'news').n === 1);
