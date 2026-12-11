@@ -87,7 +87,7 @@ const KEY = 'orca_sk_test_tony_key_live_1';
   ok('market closed: skipped, no cycle', r.skipped === 'market closed' && calls.length === 1);
   db.sql.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status,why,spec) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
     .run('nc-day-a-2-AMD-1', 'AMD', 'day-a', 2, 'long', 'day', 1, 100, 98, 104, bar - 3600_000, bar - 3600_000, 'held', 'fixture', '{}');
-  r = await post({ exits: [{ id: 'nc-day-a-2-AMD-1', why: 'Exit rule fired' }, { id: 'nc-unknown', why: 'x' }], trails: [{ id: 'nc-day-a-2-AMD-1', stop: 99, why: 'breakeven' }] });
+  r = await post({ exits: [{ id: 'nc-day-a-2-AMD-1', why: 'Signal exit at $1.00' }, { id: 'nc-unknown', why: 'x' }], trails: [{ id: 'nc-day-a-2-AMD-1', stop: 99, why: 'breakeven' }] });
   ok('exits and trails only for held Day/Scalp positions', r.exits === 1 && r.trails === 1 && r.refused.length === 1 && calls.at(-1).exits[0].exit === true && calls.at(-1).trails[0].stop === 99, JSON.stringify(r));
   ok('the route needs the key', (await W.default.fetch(new Request('https://quant-bot.test/trader/intent', { method: 'POST', body: '{}' }), env)).status === 401);
 
