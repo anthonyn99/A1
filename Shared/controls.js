@@ -1083,9 +1083,16 @@
   // The title comes off while the pointer is over its element (so the
   // browser's own tooltip never shows) and goes back when it leaves, so code
   // and tests that read or select by title see the page as it was.
-  var tip = null, tipFor = null, tipTimer = 0, stripped = [];
+  // A view that redraws under a still pointer (a live quote card, a ticking list) puts a new copy of the hovered
+  // element in the same place: the tip moves to the copy and stays up, never fading out and back in (Tony 2026-12-11).
+  var tip = null, tipFor = null, tipTimer = 0, tipRect = null, stripped = [];
+  function sameSpot(el) {
+    if (!tipFor || tipFor.isConnected || !tipRect) return false;
+    var r = el.getBoundingClientRect();
+    return Math.abs(r.left - tipRect.left) < 3 && Math.abs(r.top - tipRect.top) < 3 && Math.abs(r.width - tipRect.width) < 3 && Math.abs(r.height - tipRect.height) < 3;
+  }
   function hideTip() {
-    clearTimeout(tipTimer); tipFor = null;
+    clearTimeout(tipTimer); tipFor = null; tipRect = null;
     if (tip) { var t = tip; tip = null; t.classList.remove('on'); setTimeout(function () { unmount(t); }, 140); }
   }
   function restore(keepFor) {
@@ -1109,9 +1116,17 @@
     if (stripped.indexOf(el) < 0) stripped.push(el);
     // Keep the accessible name the title gave while it is off.
     if (!el.hasAttribute('aria-label') && !(el.textContent || '').trim()) { el.setAttribute('aria-label', text); el._a1cAria = true; }
+    if (sameSpot(el)) {   // the element it was for was redrawn: the same tip (or its wait) carries on, its words kept current
+      tipFor = el;
+      if (tip) tip.textContent = text; else el._a1cTipWait = text;
+      return;
+    }
     hideTip();
     tipFor = el;
+    tipRect = el.getBoundingClientRect();
     tipTimer = setTimeout(function () {
+      if (tipFor && tipFor !== el && tipFor.isConnected && tipFor._a1cTipWait != null) { text = tipFor._a1cTipWait; el = tipFor; }
+      if (el) el._a1cTipWait = null;
       if (tipFor !== el || !el.isConnected) return;
       tip = h('div', 'a1c-tip');
       tip.textContent = text;
