@@ -12,10 +12,27 @@
  * note-videos.js. They are found by themselves right after the PDF is made
  * (run, from notes-gen-ui.js); Find again asks once more.
  * Hooks, not imports: notes-gen-ui.js calls window.sosNoteVideos.
+ *
+ * Ink, bookmarks, laser, full screen (the toolbar above the pages):
+ *   - Ink: pen and highlighter strokes over the pages (model: note-ink.js).
+ *     The PDF never changes. The strokes are their own blob, id
+ *     `<fileId>_ink`, in IndexedDB and studyos-files; the file's metadata
+ *     only carries ink: { id, url, at }. Saved here 1.5s after the last
+ *     change, uploaded 30s after it (and on close or when the tab hides),
+ *     only when the strokes changed. Last write wins; another device's ink
+ *     shows the next time the viewer opens.
+ *   - Pencil vs finger (Apple Notes' "Only Draws with Apple Pencil"): only a
+ *     pen or a mouse draws; a finger always scrolls. A stylus touch never
+ *     scrolls while a drawing tool is on.
+ *   - Bookmarks: page numbers on the file's metadata (bookmarks: [n], max 200).
+ *   - Laser: a fading trail, never saved; its frame loop runs only while
+ *     there is a trail.
+ *   - Full screen: CSS (.snv-full) plus the Fullscreen API where there is one.
  * ------------------------------------------------------------------------- */
 
 import * as nv from './note-videos.js';
 import * as ai from './ai.js';
+import * as ink from './note-ink.js';
 import { sheet, toast, esc } from './sheet.js';
 
 const _views = new Set();         // open viewers
@@ -28,12 +45,72 @@ const MAX_PAGES = 120;
 const PLAY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
 const CLOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
+const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
+const I = {
+  read: svg('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5v-7a1.5 1.5 0 0 1 3 0V11M14 10.5V5.5a1.5 1.5 0 0 1 3 0V12M17 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.9-2.6L4.3 14.2a1.6 1.6 0 0 1 2.6-1.9L8 14"/>'),
+  pen: svg('<path d="M4 20l1-4L16 5a2.1 2.1 0 0 1 3 3L8 19zM14 7l3 3"/>'),
+  hl: svg('<path d="M14.5 4.5l5 5-7 7H8v-4.5zM8 12l4.5 4.5M4 20h7"/>'),
+  erase: svg('<path d="M9 20h11M5.6 14.4l8.8-8.8a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 19H8.4zM10 10l4 4"/>'),
+  laser: svg('<circle cx="12" cy="12" r="2.6"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M5.6 18.4l2-2M16.4 7.6l2-2"/>'),
+  undo: svg('<path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
+  redo: svg('<path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>'),
+  mark: svg('<path d="M6.5 4h11v16.5L12 16.8l-5.5 3.7z"/>'),
+  marks: svg('<path d="M9 7h10v14l-5-3.4L9 21zM6 17V3h9"/>'),
+  full: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
+  unfull: svg('<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'),
+};
+const TOOLS = [['read', 'Read: a finger or the mouse scrolls'], ['pen', 'Pen'], ['hl', 'Highlighter'], ['erase', 'Eraser: removes whole strokes'], ['laser', 'Laser pointer']];
+const TOOLBAR = `<div class="snv-tools" role="toolbar" aria-label="Notes tools">
+  ${TOOLS.map(([k, t]) => `<button type="button" class="snv-tb" data-tool="${k}" title="${t}" aria-label="${t}">${I[k]}</button>`).join('')}
+  <button type="button" class="snv-tb snv-dot" data-color title="Pen colour" aria-label="Pen colour"><i></i></button>
+  <span class="snv-sep"></span>
+  <button type="button" class="snv-tb" data-undo title="Undo" aria-label="Undo" disabled>${I.undo}</button>
+  <button type="button" class="snv-tb" data-redo title="Redo" aria-label="Redo" disabled>${I.redo}</button>
+  <span class="snv-sep"></span>
+  <button type="button" class="snv-tb" data-mark title="Bookmark this page" aria-label="Bookmark this page">${I.mark}</button>
+  <button type="button" class="snv-tb" data-marks title="Bookmarks" aria-label="Bookmarks">${I.marks}</button>
+  <span class="snv-gap"></span>
+  <button type="button" class="snv-tb" data-full title="Full screen" aria-label="Full screen">${I.full}</button>
+</div>`;
+const RIBBON = '<svg class="snv-rib" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-label="Bookmarked"><path d="M6.5 2h11v19.5L12 17.8l-5.5 3.7z"/></svg>';
+
 const CSS = `
 .sos-ai-sheet.snv-sheet .modal { width: min(1500px, 96vw) !important; max-width: 96vw !important; height: 92vh; height: 92dvh; display: flex; flex-direction: column; }
 .sos-ai-sheet.snv-sheet .modal-scroll-body { flex: 1; min-height: 0; overflow: hidden; display: flex; }
 .snv-view { flex: 1; min-height: 0; display: flex; gap: 12px; }
+.snv-doc { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; position: relative; }
+.snv-stage { flex: 1; min-height: 0; position: relative; display: flex; }
 .snv-pdf { flex: 1 1 auto; min-width: 0; overflow-y: auto; background: #141416; border: 1px solid rgba(255,255,255,0.09); border-radius: 6px; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.snv-page { position: relative; flex: none; width: 100%; max-width: 900px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .snv-pdf canvas { display: block; width: 100%; max-width: 900px; height: auto; background: #fff; border-radius: 2px; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.snv-pdf canvas.snv-ink { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; background: transparent; box-shadow: none; pointer-events: none; }
+.snv-pdf:not([data-tool="read"]) .snv-page { cursor: crosshair; }
+.snv-pdf[data-tool="laser"] .snv-page { cursor: none; }
+.snv-rib { position: absolute; top: -2px; right: 14px; width: 18px; height: 22px; color: var(--accent); pointer-events: none; }
+.snv-ring { position: absolute; left: 0; top: 0; border: 1.5px solid var(--accent); border-radius: 50%; pointer-events: none; display: none; }
+.snv-laser { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.snv-tools { flex: none; display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.snv-tools::-webkit-scrollbar { display: none; }
+.snv-tb { flex: none; width: 28px; height: 28px; padding: 5px; display: inline-flex; align-items: center; justify-content: center; background: none; border: 1px solid var(--border2); border-radius: 7px; color: var(--text2); cursor: pointer; }
+.snv-tb svg { width: 16px; height: 16px; }
+.snv-tb.on { border-color: var(--accent); color: var(--text); }
+.snv-tb.filled svg { fill: currentColor; }
+.snv-tb:disabled { opacity: .35; cursor: default; }
+.snv-tb[hidden] { display: none; }
+.snv-dot i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.snv-sep { flex: none; width: 1px; height: 18px; background: var(--border2); margin: 0 4px; }
+.snv-gap { flex: 1; min-width: 8px; }
+.snv-pop { position: absolute; z-index: 5; min-width: 130px; max-height: 50%; overflow-y: auto; background: #1B1C1E; border: 1px solid var(--border2); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.snv-pop.row { flex-direction: row; min-width: 0; }
+.snv-pop .snv-row { text-align: left; background: none; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 12.5px; color: var(--text); cursor: pointer; font-family: inherit; }
+.snv-swatch { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border2); background: none; padding: 5px; cursor: pointer; }
+.snv-swatch i { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.snv-swatch.on { border-color: var(--accent); }
+.sos-ai-sheet.snv-sheet.snv-full .modal { position: fixed; inset: 0; width: 100vw !important; max-width: 100vw !important; height: 100vh; height: 100dvh; max-height: none; border-radius: 0 !important; margin: 0; }
+.snv-full .modal-title, .snv-full .modal-footer { display: none !important; }
+.snv-full .snv.folded { flex: 0 0 auto; width: auto; align-self: flex-start; max-height: none; }
+.snv-full .snv.folded .snv-body { display: none; }
+.snv-full .snv-title { cursor: pointer; }
 .snv { flex: 0 0 380px; width: 380px; min-height: 0; display: flex; flex-direction: column; border: 1px solid rgba(255,255,255,0.09); border-radius: 6px; background: #1B1C1E; overflow: hidden; }
 .snv-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.07); }
 .snv-title { font-size: 10.5px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--text2); margin-right: auto; background: none; border: 0; padding: 0; cursor: default; font-family: inherit; }
@@ -83,10 +160,19 @@ const meta = (t) => (B().fileMeta ? B().fileMeta(t.classId, t.modId, t.fileId) :
 /** Open a generated notes PDF with its Videos column. */
 export function openViewer(cls, mod, f) {
   ensureStyle();
-  const v = { t: { classId: cls.id, modId: mod.id, fileId: f.id }, cls, playing: '', task: null, closed: false };
+  const v = { t: { classId: cls.id, modId: mod.id, fileId: f.id }, cls, playing: '', task: null, closed: false,
+    pages: [], tool: 'read', color: 0, full: false, drag: null, pop: null, raf: {}, off: [],
+    ink: { state: ink.empty(), hist: new ink.History(100), loaded: false, id: '', localKey: '', cloudKey: '', timers: {} },
+    laser: { canvas: null, trail: [] } };
   const s = sheet(String(f.name || 'Notes').replace(/\.pdf$/i, ''), `
     <div class="snv-view">
-      <div class="snv-pdf" aria-label="The notes PDF"><div class="snv-msg">Opening the PDF…</div></div>
+      <div class="snv-doc">
+        ${TOOLBAR}
+        <div class="snv-stage">
+          <div class="snv-pdf" aria-label="The notes PDF"><div class="snv-msg">Opening the PDF…</div></div>
+          <canvas class="snv-laser" aria-hidden="true"></canvas>
+        </div>
+      </div>
       <aside class="snv${window.matchMedia && matchMedia('(max-width: 900px)').matches ? ' folded' : ''}" aria-label="Videos">
         <div class="snv-head"><button type="button" class="snv-title">Videos</button><span data-act></span></div>
         <div class="snv-body"></div>
@@ -96,21 +182,43 @@ export function openViewer(cls, mod, f) {
   s.footer.innerHTML = '<button class="btn" data-tab type="button">Open in a new tab</button><button class="btn" data-close type="button">Close</button>';
   s.footer.querySelector('[data-close]').onclick = () => s.close();
   s.footer.querySelector('[data-tab]').onclick = () => { if (typeof window.sosOpenFile === 'function') window.sosOpenFile(meta(v.t) || f); };
+  v.overlay = s.overlay;
   v.el = s.body.querySelector('.snv');
+  v.doc = s.body.querySelector('.snv-doc');
+  v.tools = s.body.querySelector('.snv-tools');
   v.pdf = s.body.querySelector('.snv-pdf');
+  v.laser.canvas = s.body.querySelector('.snv-laser');
   v.el.querySelector('.snv-title').onclick = () => v.el.classList.toggle('folded');
+  const file = meta(v.t) || f;
+  v.ink.id = B().inkId ? B().inkId(file) : String(file.fileId || file.id) + '_ink';
+  v.inkLoad = B().getInk ? Promise.resolve(B().getInk(file)).catch(() => null) : Promise.resolve(null);
   _views.add(v);
   paint(v);
-  drawPdf(v, meta(v.t) || f);
+  wireInk(v);
+  drawPdf(v, file);
   return v;
 }
 
 function close(v) {
+  if (v.closed) return;
+  setFull(v, false);
+  closePop(v);
   v.closed = true;
   _views.delete(v);
   if (v.task) { try { v.task.destroy(); } catch (e) {} v.task = null; }
-  // Free the pages' pixels and stop a playing video now, not when the node goes.
+  // The ink goes to this device and the cloud now (it was encoded before this returns).
+  if (v.ink.loaded) saveCloud(v);
+  Object.values(v.ink.timers).forEach(clearTimeout);
+  Object.values(v.raf).forEach((id) => id && cancelAnimationFrame(id));
+  v.off.forEach((fn) => fn());
+  v.off = [];
+  v.ink.hist.clear();
+  v.laser.trail.length = 0;
+  v.drag = null;
+  // Free the pages' and the ink's pixels and stop a playing video now, not when the node goes.
   v.pdf.querySelectorAll('canvas').forEach((c) => { c.width = 0; c.height = 0; });
+  v.laser.canvas.width = v.laser.canvas.height = 0;
+  v.pages = [];
   v.el.querySelectorAll('iframe').forEach((i) => i.remove());
 }
 
@@ -135,23 +243,455 @@ async function drawPdf(v, f) {
     v.task = lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) });
     const doc = await v.task.promise;
     if (v.closed) return;
+    // The ink was asked for before the PDF; it is a local read, so it is here by now.
+    v.ink.state = ink.decode(await v.inkLoad);
+    v.ink.localKey = v.ink.cloudKey = keyOf(v.ink.state);
+    const m = meta(v.t);
+    // Saved here but never reached the cloud (or newer than the cloud's): upload on the next save.
+    if (Object.keys(v.ink.state.pages).length && !(m && m.ink && +m.ink.at >= v.ink.state.at)) v.ink.cloudKey = null;
+    if (v.closed) return;
+    v.ink.loaded = true;
     v.pdf.innerHTML = '';
     const width = Math.min(900, Math.max(320, v.pdf.clientWidth - 28));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     for (let n = 1; n <= Math.min(doc.numPages, MAX_PAGES) && !v.closed; n++) {
       const page = await doc.getPage(n);
       const vp = page.getViewport({ scale: (width * dpr) / page.getViewport({ scale: 1 }).width });
+      const wrap = document.createElement('div');
+      wrap.className = 'snv-page';
+      wrap.dataset.page = String(n);
       const c = document.createElement('canvas');
       c.width = Math.floor(vp.width);
       c.height = Math.floor(vp.height);
       c.setAttribute('aria-label', `Page ${n}`);
-      v.pdf.appendChild(c);
+      wrap.appendChild(c);
+      v.pdf.appendChild(wrap);
+      const pg = { n, wrap, canvas: c, ink: null };
+      v.pages.push(pg);
+      paintMark(v, pg);
+      if (v.ink.state.pages[n]) redrawInk(v, n);
       await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
       page.cleanup();
+      if (n === 1) paintTools(v);
     }
   } catch (e) {
     if (!v.closed) say((e && e.message) || 'The PDF could not be shown. Use Open in a new tab.');
   }
+}
+
+// ── Ink, laser, bookmarks, full screen ───────────────────────────────────
+const TOOL_KEY = 'sos_ink_tool';
+const ERASE_PX = 10;
+let _warned = false;
+const warnOnce = (msg, e) => { if (!_warned) { _warned = true; console.warn('[StudyOS] ' + msg, e); } };
+const keyOf = (state) => JSON.stringify(state.pages);   // what counts as a change (not the time)
+
+function wireInk(v) {
+  try {
+    const [tool, c] = String(localStorage.getItem(TOOL_KEY) || '').split(':');
+    if (TOOLS.some(([k]) => k === tool)) v.tool = tool;
+    if (ink.COLORS[+c]) v.color = +c;
+  } catch (e) {}
+  v.ring = document.createElement('div');
+  v.ring.className = 'snv-ring';
+
+  v.tools.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.tool) setTool(v, b.dataset.tool);
+    else if (b.hasAttribute('data-color')) openPop(v, b, 'color');
+    else if (b.hasAttribute('data-undo')) undoRedo(v, 'undo');
+    else if (b.hasAttribute('data-redo')) undoRedo(v, 'redo');
+    else if (b.hasAttribute('data-mark')) toggleMark(v);
+    else if (b.hasAttribute('data-marks')) openPop(v, b, 'marks');
+    else if (b.hasAttribute('data-full')) setFull(v, !v.full);
+  });
+
+  const p = v.pdf;
+  p.addEventListener('pointerdown', (e) => onDown(v, e));
+  p.addEventListener('pointermove', (e) => onMove(v, e));
+  p.addEventListener('pointerup', (e) => onUp(v, e));
+  p.addEventListener('pointercancel', (e) => onUp(v, e));
+  p.addEventListener('pointerleave', () => { v.ring.style.display = 'none'; });
+  // A finger always scrolls; the Pencil must not, or a stroke drags the page.
+  p.addEventListener('touchstart', (e) => {
+    if (v.tool === 'read') return;
+    for (const t of e.touches) if (t.touchType === 'stylus') { e.preventDefault(); return; }
+  }, { passive: false });
+  p.addEventListener('scroll', () => {
+    if (v.raf.scroll) return;
+    v.raf.scroll = requestAnimationFrame(() => { v.raf.scroll = 0; paintTools(v); });
+  }, { passive: true });
+
+  // Outside the viewer's own tree: removed in close().
+  const on = (target, type, fn, opt) => { target.addEventListener(type, fn, opt); v.off.push(() => target.removeEventListener(type, fn, opt)); };
+  on(window, 'keydown', (e) => onKey(v, e), true);
+  const fsGone = () => {
+    const el = document.fullscreenElement || document.webkitFullscreenElement;
+    if (el === v.overlay) v.fsApi = true;
+    else if (!el && v.full && v.fsApi) setFull(v, false);
+  };
+  on(document, 'fullscreenchange', fsGone);
+  on(document, 'webkitfullscreenchange', fsGone);
+  on(document, 'visibilitychange', () => { if (document.visibilityState === 'hidden' && v.ink.loaded) saveCloud(v); });
+  paintTools(v);
+}
+
+function setTool(v, tool) {
+  v.tool = tool;
+  closePop(v);
+  v.ring.style.display = 'none';
+  try { localStorage.setItem(TOOL_KEY, tool + ':' + v.color); } catch (e) {}
+  paintTools(v);
+}
+
+function paintTools(v) {
+  if (v.closed) return;
+  v.pdf.dataset.tool = v.tool;
+  v.tools.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === v.tool));
+  const dot = v.tools.querySelector('[data-color]');
+  dot.hidden = v.tool !== 'pen';
+  dot.querySelector('i').style.background = ink.COLORS[v.color];
+  v.tools.querySelector('[data-undo]').disabled = !v.ink.hist.canUndo;
+  v.tools.querySelector('[data-redo]').disabled = !v.ink.hist.canRedo;
+  const cur = currentPage(v);
+  const marked = !!cur && marks(v).includes(cur);
+  const mb = v.tools.querySelector('[data-mark]');
+  mb.classList.toggle('filled', marked);
+  mb.title = marked ? `Remove the bookmark on page ${cur}` : 'Bookmark this page';
+  const fb = v.tools.querySelector('[data-full]');
+  fb.innerHTML = v.full ? I.unfull : I.full;
+  fb.title = v.full ? 'Leave full screen' : 'Full screen';
+  fb.classList.toggle('on', v.full);
+}
+
+function onKey(v, e) {
+  if (v.closed) return;
+  const tag = (e.target && e.target.tagName) || '';
+  if (e.key === 'Escape' && (v.pop || v.full)) {
+    // Before the sheet's own Esc (which would close the viewer).
+    e.stopPropagation();
+    e.preventDefault();
+    if (v.pop) closePop(v); else setFull(v, false);
+  } else if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z') && !/INPUT|TEXTAREA/.test(tag)) {
+    e.preventDefault();
+    undoRedo(v, e.shiftKey ? 'redo' : 'undo');
+  }
+}
+
+// Where a pointer is on a page, as fractions of the page width.
+function pagePoint(pg, e) {
+  const r = pg.wrap.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.width, w: r.width };
+}
+function pageAt(v, x, y) {
+  const el = document.elementFromPoint(x, y);
+  const w = el && el.closest && el.closest('.snv-page');
+  return w ? v.pages[+w.dataset.page - 1] || null : null;
+}
+const pressureOf = (e) => (e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.5);
+const evsOf = (e) => { const l = e.getCoalescedEvents ? e.getCoalescedEvents() : null; return l && l.length ? l : [e]; };
+
+function onDown(v, e) {
+  if (v.closed || v.tool === 'read' || !v.ink.loaded) return;
+  if (e.pointerType === 'touch') return;                 // a finger scrolls
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  closePop(v);
+  if (v.tool === 'laser') {
+    e.preventDefault();
+    try { v.pdf.setPointerCapture(e.pointerId); } catch (err) {}
+    v.drag = { id: e.pointerId, laser: true };
+    laserAdd(v, e.clientX, e.clientY);
+    return;
+  }
+  const pg = pageAt(v, e.clientX, e.clientY);
+  if (!pg) return;
+  e.preventDefault();
+  try { v.pdf.setPointerCapture(e.pointerId); } catch (err) {}
+  v.ring.style.display = 'none';
+  if (v.tool === 'erase') {
+    v.drag = { id: e.pointerId, erased: new Map() };
+    eraseAt(v, e);
+    return;
+  }
+  const s = ink.newStroke(v.tool === 'hl' ? 'hl' : 'pen', v.color);
+  const pt = pagePoint(pg, e);
+  ink.addPoint(s, pt.x, pt.y, pressureOf(e));
+  (v.ink.state.pages[pg.n] || (v.ink.state.pages[pg.n] = [])).push(s);
+  v.drag = { id: e.pointerId, pg, stroke: s };
+  redrawInk(v, pg.n);
+}
+
+function onMove(v, e) {
+  if (v.closed || e.pointerType === 'touch') return;
+  const d = v.drag;
+  if (v.tool === 'laser') { for (const c of evsOf(e)) laserAdd(v, c.clientX, c.clientY); return; }
+  if (!d) { if (e.pointerType === 'pen' && e.buttons === 0) hoverRing(v, e); return; }
+  if (d.id !== e.pointerId) return;
+  if (d.erased) { for (const c of evsOf(e)) eraseAt(v, c); return; }
+  if (!d.stroke) return;
+  let added = false;
+  for (const c of evsOf(e)) {
+    const pt = pagePoint(d.pg, c);
+    added = ink.addPoint(d.stroke, pt.x, pt.y, pressureOf(c)) || added;
+  }
+  if (added && !v.raf.draw) v.raf.draw = requestAnimationFrame(() => { v.raf.draw = 0; if (!v.closed) redrawInk(v, d.pg.n); });
+}
+
+function onUp(v, e) {
+  const d = v.drag;
+  if (!d || d.id !== e.pointerId) return;
+  v.drag = null;
+  try { v.pdf.releasePointerCapture(e.pointerId); } catch (err) {}
+  if (v.closed || d.laser) return;
+  if (d.erased) {
+    for (const [n, strokes] of d.erased) v.ink.hist.push({ op: 'erase', page: n, strokes });
+    if (d.erased.size) changed(v);
+    return;
+  }
+  if (v.raf.draw) { cancelAnimationFrame(v.raf.draw); v.raf.draw = 0; }
+  redrawInk(v, d.pg.n);
+  v.ink.hist.push({ op: 'add', page: d.pg.n, strokes: [d.stroke] });
+  changed(v);
+}
+
+function eraseAt(v, e) {
+  const pg = pageAt(v, e.clientX, e.clientY);
+  const list = pg && v.ink.state.pages[pg.n];
+  if (!list) return;
+  const pt = pagePoint(pg, e);
+  const hit = list.filter((s) => ink.hitStroke(s, pt.x, pt.y, ERASE_PX / pt.w));
+  if (!hit.length) return;
+  const keep = list.filter((s) => !hit.includes(s));
+  if (keep.length) v.ink.state.pages[pg.n] = keep; else delete v.ink.state.pages[pg.n];
+  const m = v.drag.erased;
+  m.set(pg.n, (m.get(pg.n) || []).concat(hit));
+  redrawInk(v, pg.n);
+}
+
+function hoverRing(v, e) {
+  if (!['pen', 'hl', 'erase'].includes(v.tool)) return;
+  const pg = pageAt(v, e.clientX, e.clientY);
+  if (!pg) { v.ring.style.display = 'none'; return; }
+  const pt = pagePoint(pg, e);
+  const size = v.tool === 'erase' ? ERASE_PX * 2 : v.tool === 'hl' ? Math.max(8, ink.HL_W / 1000 * pt.w) : 8;
+  if (v.ring.parentNode !== pg.wrap) pg.wrap.appendChild(v.ring);
+  v.ring.style.width = v.ring.style.height = size + 'px';
+  v.ring.style.transform = `translate(${pt.x * pt.w - size / 2}px, ${pt.y * pt.w - size / 2}px)`;
+  v.ring.style.display = 'block';
+}
+
+/** Repaint one page's strokes; its overlay is made on first use. */
+function redrawInk(v, n) {
+  const pg = v.pages[n - 1];
+  if (!pg) return;
+  const list = v.ink.state.pages[n] || [];
+  if (!pg.ink) {
+    if (!list.length) return;
+    pg.ink = document.createElement('canvas');
+    pg.ink.className = 'snv-ink';
+    pg.ink.width = pg.canvas.width;
+    pg.ink.height = pg.canvas.height;
+    pg.wrap.appendChild(pg.ink);
+  }
+  const ctx = pg.ink.getContext('2d');
+  ctx.clearRect(0, 0, pg.ink.width, pg.ink.height);
+  for (const s of list) ink.drawStroke(ctx, s, pg.ink.width);
+}
+
+function undoRedo(v, which) {
+  if (!v.ink.loaded || v.drag) return;
+  const n = v.ink.hist[which](v.ink.state);
+  if (!n) return;
+  redrawInk(v, n);
+  changed(v);
+}
+
+// ── Saving the ink (rule 20: debounced, unchanged skipped) ──
+function changed(v) {
+  v.ink.state.at = Date.now();
+  const T = v.ink.timers;
+  clearTimeout(T.local); T.local = setTimeout(() => saveLocal(v), 1500);
+  clearTimeout(T.cloud); T.cloud = setTimeout(() => saveCloud(v), 30000);
+  paintTools(v);
+}
+
+/** Save to this device; resolves once written (or skipped). Encodes before its first await. */
+function saveLocal(v) {
+  clearTimeout(v.ink.timers.local);
+  const key = keyOf(v.ink.state);
+  if (key === v.ink.localKey || !B().putInkLocal) return Promise.resolve();
+  const json = ink.encode(v.ink.state);
+  v.ink.localKey = key;
+  return Promise.resolve(B().putInkLocal(v.ink.id, json)).catch((e) => { v.ink.localKey = ''; warnOnce('ink not saved on this device:', e); });
+}
+
+function saveCloud(v) {
+  clearTimeout(v.ink.timers.cloud);
+  const key = keyOf(v.ink.state), at = v.ink.state.at || Date.now();
+  const local = saveLocal(v);
+  if (key === v.ink.cloudKey || !B().putInkCloud) return local;
+  const json = ink.encode(v.ink.state);
+  const prev = v.ink.cloudKey;
+  v.ink.cloudKey = key;
+  return local.then(() => B().putInkCloud(v.ink.id, json)).then((url) => {
+    if (url && B().setFileMeta) B().setFileMeta(v.t.classId, v.t.modId, v.t.fileId, { ink: { id: v.ink.id, url, at } });
+  }).catch((e) => {
+    if (v.ink.cloudKey === key) v.ink.cloudKey = prev;
+    warnOnce(e && e.notConfigured ? 'ink kept on this device only (no cloud set up).' : 'ink not uploaded; kept on this device:', e);
+  });
+}
+
+// ── Laser: a fading trail, drawn only while there is one ──
+function laserAdd(v, x, y) {
+  const r = v.laser.canvas.getBoundingClientRect();
+  const tr = v.laser.trail;
+  tr.push({ x: x - r.left, y: y - r.top, t: performance.now() });
+  if (tr.length > 64) tr.splice(0, tr.length - 64);
+  if (!v.raf.laser && !document.hidden) {
+    v.laser.canvas.dataset.live = '1';
+    v.raf.laser = requestAnimationFrame(() => laserFrame(v));
+  }
+}
+
+function laserFrame(v) {
+  v.raf.laser = 0;
+  const c = v.laser.canvas, tr = v.laser.trail;
+  if (v.closed) return;
+  const now = performance.now();
+  while (tr.length && now - tr[0].t > 700) tr.shift();
+  if (document.hidden) tr.length = 0;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+  if (!tr.length) { delete c.dataset.live; c.width = c.height = 0; return; }
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.shadowColor = 'rgba(255,45,45,.9)';
+  ctx.shadowBlur = 12;
+  for (let i = 1; i < tr.length; i++) {
+    const a = 1 - (now - tr[i].t) / 700;
+    ctx.strokeStyle = `rgba(255,59,48,${(a * 0.85).toFixed(3)})`;
+    ctx.lineWidth = 2 + 4 * a;
+    ctx.beginPath();
+    ctx.moveTo(tr[i - 1].x, tr[i - 1].y);
+    ctx.lineTo(tr[i].x, tr[i].y);
+    ctx.stroke();
+  }
+  const head = tr[tr.length - 1], ha = 1 - (now - head.t) / 700;
+  ctx.fillStyle = `rgba(255,70,60,${ha.toFixed(3)})`;
+  ctx.beginPath(); ctx.arc(head.x, head.y, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = `rgba(255,235,230,${ha.toFixed(3)})`;
+  ctx.beginPath(); ctx.arc(head.x, head.y, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  v.raf.laser = requestAnimationFrame(() => laserFrame(v));
+}
+
+// ── Full screen ──
+function setFull(v, on) {
+  if (v.full === on || v.closed) return;
+  v.full = on;
+  v.overlay.classList.toggle('snv-full', on);
+  // studyos.css caps every modal's height with an ID rule and !important; only inline beats it.
+  const m = v.overlay.querySelector('.modal');
+  if (on) m.style.setProperty('max-height', 'none', 'important'); else m.style.removeProperty('max-height');
+  if (on) {
+    v.wasFolded = v.el.classList.contains('folded');
+    v.el.classList.add('folded');
+    const req = v.overlay.requestFullscreen || v.overlay.webkitRequestFullscreen;
+    if (req) { try { const p = req.call(v.overlay); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  } else {
+    v.el.classList.toggle('folded', !!v.wasFolded);
+    const el = document.fullscreenElement || document.webkitFullscreenElement;
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (el && exit) { try { const p = exit.call(document); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+    v.fsApi = false;
+  }
+  paintTools(v);
+}
+
+// ── Bookmarks: page numbers on the file's metadata ──
+const marks = (v) => { const f = meta(v.t); return (f && Array.isArray(f.bookmarks)) ? f.bookmarks : []; };
+
+/** The page under the middle of the PDF's view. */
+function currentPage(v) {
+  if (!v.pages.length) return 0;
+  const r = v.pdf.getBoundingClientRect();
+  const mid = r.top + r.height / 2;
+  let best = v.pages[0].n, dist = Infinity;
+  for (const pg of v.pages) {
+    const b = pg.wrap.getBoundingClientRect();
+    if (b.top <= mid && b.bottom >= mid) return pg.n;
+    const dd = Math.min(Math.abs(b.top - mid), Math.abs(b.bottom - mid));
+    if (dd < dist) { dist = dd; best = pg.n; }
+  }
+  return best;
+}
+
+function toggleMark(v) {
+  const n = currentPage(v);
+  if (!n || !B().setFileMeta) return;
+  const list = marks(v);
+  const next = list.includes(n) ? list.filter((x) => x !== n) : list.concat(n).sort((a, b) => a - b).slice(0, 200);
+  B().setFileMeta(v.t.classId, v.t.modId, v.t.fileId, { bookmarks: next });
+  v.pages.forEach((pg) => paintMark(v, pg));
+  paintTools(v);
+}
+
+function paintMark(v, pg) {
+  const on = marks(v).includes(pg.n);
+  const rib = pg.wrap.querySelector('.snv-rib');
+  if (on && !rib) pg.wrap.insertAdjacentHTML('beforeend', RIBBON);
+  else if (!on && rib) rib.remove();
+}
+
+// ── The two small popovers: pen colour and the bookmarks list ──
+function openPop(v, btn, kind) {
+  const again = v.pop && v.pop.kind === kind;
+  closePop(v);
+  if (again) return;
+  const box = document.createElement('div');
+  box.className = 'snv-pop';
+  if (kind === 'color') {
+    box.classList.add('row');
+    box.innerHTML = ink.COLORS.map((c, i) => `<button type="button" class="snv-swatch${i === v.color ? ' on' : ''}" data-i="${i}" aria-label="Colour ${i + 1}"><i style="background:${c}"></i></button>`).join('');
+    box.onclick = (e) => {
+      const b = e.target.closest('[data-i]');
+      if (!b) return;
+      v.color = +b.dataset.i;
+      setTool(v, 'pen');
+    };
+  } else {
+    const list = marks(v);
+    box.innerHTML = list.length
+      ? list.map((n) => `<button type="button" class="snv-row" data-n="${n}">Page ${n}</button>`).join('')
+      : '<div class="snv-msg">No bookmarks yet.</div>';
+    box.onclick = (e) => {
+      const b = e.target.closest('[data-n]');
+      const pg = b && v.pages[+b.dataset.n - 1];
+      closePop(v);
+      if (pg) pg.wrap.scrollIntoView({ block: 'start' });
+    };
+  }
+  v.doc.appendChild(box);
+  const d = v.doc.getBoundingClientRect(), r = btn.getBoundingClientRect();
+  box.style.top = (r.bottom - d.top + 4) + 'px';
+  box.style.left = Math.max(0, Math.min(r.left - d.left, d.width - box.offsetWidth)) + 'px';
+  // A press anywhere else closes it (listener lives only while it is open).
+  const away = (e) => { if (!box.contains(e.target) && e.target !== btn && !btn.contains(e.target)) closePop(v); };
+  document.addEventListener('pointerdown', away, true);
+  v.pop = { kind, box, off: () => document.removeEventListener('pointerdown', away, true) };
+}
+
+function closePop(v) {
+  if (!v.pop) return;
+  v.pop.off();
+  v.pop.box.remove();
+  v.pop = null;
 }
 
 // ── The Videos column ─────────────────────────────────────────────────────

@@ -87,8 +87,9 @@ await evalJs(`Array.from(document.querySelectorAll('#doc-list-nvD .doc-item')).f
 t('it opens in StudyOS, its pages drawn', await until('!!document.querySelector(".snv-sheet .snv-pdf canvas")', 15000));
 const box = await evalJs(`(function(){
   var p = document.querySelector('.snv-sheet .snv-pdf').getBoundingClientRect();
+  var d = document.querySelector('.snv-sheet .snv-doc').getBoundingClientRect();
   var v = document.querySelector('.snv-sheet .snv').getBoundingClientRect();
-  return { px: p.left, pw: p.width, ph: p.height, vx: v.left, vw: v.width, vh: v.height };
+  return { px: p.left, pw: p.width, ph: d.height, vx: v.left, vw: v.width, vh: v.height };
 })()`);
 t('the Videos column is beside the PDF, on the right', box.vx >= box.px + box.pw - 1 && box.vw > 300 && box.pw > 500, box);
 t('as tall as the PDF', Math.abs(box.vh - box.ph) < 4 && box.ph > 300, box);
@@ -135,6 +136,84 @@ writeFileSync(shotPath, Buffer.from(shot.data, 'base64'));
 console.log('       screenshot: ' + shotPath);
 await evalJs(`document.querySelector('.snv-player .snv-x').click(), true`);
 t('close takes the player away', await until('!document.querySelector(".snv-player")'));
+
+console.log('\nink, bookmarks, laser, full screen');
+// Count the ink saves; the cloud upload is stubbed (no real Worker in a test).
+await evalJs(`(function(){
+  var B = window._sosBridge; window.__ink = { local: 0, cloud: 0, json: '' };
+  var realLocal = B.putInkLocal;
+  B.putInkLocal = function (id, json) { window.__ink.local++; window.__ink.json = json; return realLocal(id, json); };
+  B.putInkCloud = function (id) { window.__ink.cloud++; return Promise.resolve('https://files.test/f/' + id); };
+  document.querySelector('.snv-pdf').scrollTop = 0;
+  window.__pen = function (type, pts) {
+    var c = document.querySelector('.snv-page[data-page="1"] canvas'), r = c.getBoundingClientRect();
+    var fire = function (name, x, y) { c.dispatchEvent(new PointerEvent(name, { bubbles: true, cancelable: true, pointerId: 7, pointerType: type, isPrimary: true,
+      button: 0, buttons: name === 'pointerup' ? 0 : 1, pressure: name === 'pointerup' ? 0 : 0.5, clientX: r.left + x * r.width, clientY: r.top + y * r.width })); };
+    fire('pointerdown', pts[0][0], pts[0][1]);
+    for (var i = 1; i < pts.length; i++) fire('pointermove', pts[i][0], pts[i][1]);
+    fire('pointerup', pts[pts.length - 1][0], pts[pts.length - 1][1]);
+  };
+  window.__inked = function () {
+    var c = document.querySelector('.snv-page[data-page="1"] .snv-ink'); if (!c || !c.width) return 0;
+    var d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, n = 0;
+    for (var i = 3; i < d.length; i += 4) if (d[i]) n++;
+    return n;
+  };
+  return true;
+})()`);
+t('the toolbar is there, Read on', await evalJs(`!!document.querySelector('.snv-tools [data-tool="read"].on') && document.querySelectorAll('.snv-tools .snv-tb').length >= 11`));
+await evalJs(`document.querySelector('.snv-tools [data-tool="pen"]').click(), true`);
+await evalJs(`window.__pen('pen', [[0.2,0.2],[0.3,0.22],[0.4,0.25],[0.5,0.3]]), true`);
+t('a pen stroke draws on page 1', await until('window.__inked() > 50'), await evalJs('window.__inked()'));
+await evalJs(`document.querySelector('.snv-tools [data-undo]').click(), true`);
+t('Undo takes it away', await evalJs('window.__inked() === 0'));
+await evalJs(`window.__pen('touch', [[0.2,0.3],[0.4,0.32],[0.6,0.34]]), true`);
+t('a finger does not draw', await evalJs('window.__inked() === 0'));
+await evalJs(`window.__pen('mouse', [[0.1,0.3],[0.3,0.32],[0.5,0.34]]), true`);
+t('a mouse draws', await until('window.__inked() > 50'));
+
+await evalJs(`document.querySelector('.snv-tools [data-mark]').click(), true`);
+t('Bookmark page keeps page 1 on the file', await evalJs(`JSON.stringify(classes.find(function(x){return x.id==='nv1';}).modules[0].files[0].bookmarks) === '[1]'`));
+t('the ribbon shows on page 1', await evalJs(`!!document.querySelector('.snv-page[data-page="1"] .snv-rib')`));
+t('the button is filled', await evalJs(`document.querySelector('.snv-tools [data-mark]').classList.contains('filled')`));
+await evalJs(`document.querySelector('.snv-tools [data-marks]').click(), true`);
+t('Bookmarks lists one row', await evalJs(`document.querySelectorAll('.snv-pop .snv-row').length === 1 && /Page 1/.test(document.querySelector('.snv-pop').textContent)`));
+await evalJs(`document.querySelector('.snv-pop .snv-row').click(), true`);
+t('a click closes the list', await evalJs(`!document.querySelector('.snv-pop')`));
+
+await evalJs(`document.querySelector('.snv-tools [data-full]').click(), true`);
+t('Full screen covers the window', await until(`(function(){
+  var o = document.querySelector('.snv-sheet'), r = o.querySelector('.modal').getBoundingClientRect();
+  return o.classList.contains('snv-full') && r.left <= 1 && r.top <= 1 && r.width >= innerWidth - 2 && r.height >= innerHeight - 2;
+})()`), await evalJs(`(function(){ var m = document.querySelector('.snv-sheet .modal'), r = m.getBoundingClientRect(), cs = getComputedStyle(m);
+  return [r.left, r.top, r.width, r.height, innerWidth, innerHeight, cs.transform, cs.position, cs.maxHeight, cs.height]; })()`));
+t('the Videos fold in full screen', await evalJs(`!!document.querySelector('.snv-full .snv.folded')`));
+await evalJs(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), true`);
+t('Esc leaves full screen, the viewer stays', await until(`!document.querySelector('.snv-full') && !!document.querySelector('.snv-sheet .snv-pdf')`));
+await evalJs(`document.querySelector('.snv-tools [data-full]').click(), true`);
+await evalJs(`document.querySelector('.snv-tools [data-full]').click(), true`);
+t('the button toggles it back', await evalJs(`!document.querySelector('.snv-full')`));
+
+await evalJs(`document.querySelector('.snv-tools [data-tool="laser"]').click(), true`);
+await evalJs(`(function(){
+  var p = document.querySelector('.snv-pdf'), r = p.getBoundingClientRect();
+  for (var i = 0; i < 6; i++) p.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, pointerType: 'mouse', clientX: r.left + 100 + i * 20, clientY: r.top + 100 }));
+  return true;
+})()`);
+t('the laser runs while it moves', await evalJs(`document.querySelector('.snv-laser').dataset.live === '1'`));
+await W(1200);
+t('and stops by itself when it rests', await evalJs(`!document.querySelector('.snv-laser').dataset.live && document.querySelector('.snv-laser').width === 0`));
+await evalJs(`document.querySelector('.snv-tools [data-tool="read"]').click(), true`);
+
+await evalJs(`document.querySelector('.snv-sheet [data-close]').click(), true`);
+t('closing frees the ink and laser canvases', await evalJs(`[].every.call(document.querySelectorAll('.snv-ink, .snv-laser'), function (c) { return c.width === 0; })`));
+t('the ink was saved on this device once', await until('window.__ink.local === 1', 3000), await evalJs('JSON.stringify(window.__ink)'));
+t('the saved ink is the mouse stroke', await evalJs(`(function(){ if (!window.__ink.json) return false; var o = JSON.parse(window.__ink.json); return o.v === 1 && o.pages['1'].length === 1 && o.pages['1'][0].t === 'pen'; })()`));
+t('uploaded once on close, its pointer kept on the file', await until(`window.__ink.cloud === 1 && /_ink$/.test((classes.find(function(x){return x.id==='nv1';}).modules[0].files[0].ink || {}).id || '')`, 3000));
+t('the ink comes back on the next open', await (async () => {
+  await evalJs(`Array.from(document.querySelectorAll('#doc-list-nvD .doc-item')).find(function(r){ return /Notes Week 1/.test(r.textContent); }).click(), true`);
+  return until('window.__inked && window.__inked() > 50', 15000);
+})());
 
 console.log('\nnarrow screen');
 await evalJs(`document.querySelector('.snv-sheet [data-close]').click(), true`);

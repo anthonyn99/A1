@@ -3210,6 +3210,8 @@ function _sosDropFilesOf(mods) {
       if (!f) continue;
       if (f.fileId) { SosFileStore.delete(f.fileId).catch(() => {}); _sosCloudUrls.delete(f.fileId); }
       if (f.storagePath || f.fileId) { try { SosCloud.remove(f.storagePath || f.fileId, f.storageUrl); } catch (e) {} }
+      if (f.fileId || f.id) SosFileStore.delete(_sosInkId(f)).catch(() => {});
+      if (f.ink && f.ink.url) { try { SosCloud.remove(f.ink.id, f.ink.url); } catch (e) {} }
     }
   }
 }
@@ -3236,6 +3238,7 @@ function _sosReferencedFileIds() {
     if (f.fileId) refs.add(f.fileId);
     if (f.id) refs.add(f.id);
     if (f.storagePath) refs.add(f.storagePath);
+    if (f.fileId || f.id) refs.add(_sosInkId(f));
   });
   return refs;
 }
@@ -3351,6 +3354,8 @@ async function removeFile(classId, modId, which) {
   if (at < 0) return;
   if (f.fileId) SosFileStore.delete(f.fileId).catch(() => {});
   if (f.storagePath || f.fileId) SosCloud.remove(f.storagePath || f.fileId, f.storageUrl);
+  if (f.fileId || f.id) SosFileStore.delete(_sosInkId(f)).catch(() => {});
+  if (f.ink && f.ink.url) SosCloud.remove(f.ink.id, f.ink.url);
   if (f.fileId) _sosCloudUrls.delete(f.fileId);
   mod.files.splice(at, 1);
   persistForCls(cls);
@@ -5854,6 +5859,41 @@ window._sosBridge.setFileMeta = (classId, modId, fileId, patch) => {
   Object.assign(f, patch);
   persistForCls(cls);
   return true;
+};
+
+/* Ink drawn over a notes PDF (note-videos-ui.js): too big for the class
+ * document, so it is its own blob, id `<fileId>_ink`, on this device
+ * (IndexedDB) and in studyos-files. The file's metadata only carries
+ * ink: { id, url, at }. Last write wins. */
+function _sosInkId(f) { return (f && f.ink && f.ink.id) || (String((f && (f.fileId || f.id)) || '') + '_ink'); }
+window._sosBridge.inkId = _sosInkId;
+window._sosBridge.putInkLocal = (id, json) =>
+  SosFileStore.putById(id, new Blob([json], { type: 'application/json' }), id + '.json');
+window._sosBridge.putInkCloud = (id, json) => {
+  const b = new Blob([json], { type: 'application/json' });
+  try { Object.defineProperty(b, 'name', { value: id + '.json' }); } catch (e) {}
+  return SosCloud.upload(id, b);
+};
+window._sosBridge.getInk = async (f) => {
+  if (!f) return null;
+  const id = _sosInkId(f);
+  const parse = async (blob) => { try { return blob ? JSON.parse(await blob.text()) : null; } catch (e) { return null; } };
+  let local = null;
+  try { local = await parse(await SosFileStore.get(id)); } catch (e) {}
+  if (!f.ink || !f.ink.url) return local;
+  if (local && (+local.at || 0) >= (+f.ink.at || 0)) return local;
+  // Newer on another device. Not sosResolveBlob: it would return the older
+  // local copy first. Fetched once, then cached back here.
+  let remote = null;
+  try {
+    const r = await fetch(f.ink.url);
+    if (r.ok) {
+      const blob = new Blob([await r.blob()], { type: 'application/json' });
+      remote = await parse(blob);
+      if (remote) SosFileStore.putById(id, blob, id + '.json').catch(() => {});
+    }
+  } catch (e) {}
+  return remote || local;
 };
 
 window._sosBridge.getSnapshot = () => {
