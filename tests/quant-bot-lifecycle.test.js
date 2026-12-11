@@ -907,3 +907,35 @@ test('shadow cap: past SHADOW_CAP shadow strategies, the newest wait their turn 
   assert.ok(list.strategies.some((s) => s.id === 'cap-paper'));
   assert.deepEqual(list.waiting, ['cap-400', 'cap-401', 'cap-402']);
 });
+
+test('Batch 11 E1d: the luck check keeps only shadow records that stand out from every record racing (Benjamini-Hochberg)', async (t) => {
+  const { conn, env } = await fixture(t);
+  const { admit, luckP, luckCheck, shadowStats } = await life;
+  const st = (trades, wins, gw, gl) => shadowStats({ days: 12, trades, wins, gross_win: gw, gross_loss: gl, pnl: gw - gl });
+  assert.equal(luckP(st(0, 0, 0, 0)), 1);
+  assert.equal(luckP(st(10, 0, 0, 50)), 1);
+  assert.ok(luckP(st(37, 35, 200, 10)) < 1e-6);                 // nearly every trade won with fair payoffs: no luck
+  const coin = luckP(st(40, 20, 100, 100));                       // even payoffs, half won: a coin
+  assert.ok(coin > 0.4 && coin < 0.7, String(coin));
+  const many = Array.from({ length: 50 }, (_, i) => ({ key: 'n' + i, st: st(25, 13, 110, 100) }));
+  const strong = { key: 'strong', st: st(60, 45, 300, 100) };
+  const out = luckCheck([...many, strong], 0.2);
+  assert.equal(out.get('strong').pass, true);
+  assert.equal(out.get('n0').pass, false);
+  assert.equal(luckCheck(many, 1).get('n0').pass, true);          // 1 turns the check off
+
+  setMode(conn, 'paper', { slots: { day: 12 } });
+  for (let i = 0; i < 20; i++) addStrategy(conn, 'race-' + i, { at: 100 + i });
+  await admit(env, ny(FRI, '09:05'));
+  for (let i = 0; i < 19; i++) earn(conn, 'race-' + i, { trades: 31, wins: 13, pf: 1.2 });   // meets the counts, looks like noise
+  earn(conn, 'race-19', { trades: 80, wins: 56, pf: 3 });
+  const moved = (await admit(env, ny(FRI, '09:10'))).filter((m) => m[2] === 'paper');
+  assert.deepEqual(moved, [['race-19', 1, 'paper']]);
+  assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'race-19' AND why LIKE 'To a paper%'").get().why, /luck check p .+ among 20 racing/);
+  const view = await (async () => { const { getLifecycle } = await life; return (await getLifecycle(env)).json(); })();
+  const r0 = view.strategies.find((x) => x.id === 'race-0');
+  assert.equal(r0.shadow.ready, false); assert.equal(r0.shadow.waitingOnLuck, true); assert.match(r0.shadow.need, /the luck check/);
+  const { lifeSettings, patchLife } = await import('../workers3/quant-bot/lib/life-rules.js');
+  assert.equal(lifeSettings({}).shadow.luckFdr, 0.2);
+  assert.throws(() => patchLife({}, { shadow: { luckFdr: 0 } }), /from 0\.01 to 1/);
+});
