@@ -91,6 +91,7 @@ const W = (sym) => `document.querySelector('.cpw-scrim[data-cpw="${sym}"]')`;
     await size(w, hh); await boot({ keep: true }); await tab('portfolio');
     await js(`window.tbOpenChart('NVDA'); 1`);
     ok(name + ': the window draws', await until(drawn('NVDA'), 12000));
+    await sleep(450);   // the window's rise (240 ms) has finished
     const f = JSON.parse(await fits('NVDA')); ok(name + ': inside the screen, no sideways scroll', f.ok, JSON.stringify(f));
     if (name === 'phone') ok('phone: the whole screen, Levels under the chart', f.b[2] >= f.vw - 1 && await js(`var a=${W('NVDA')}.querySelector('.cpw-chart').getBoundingClientRect(), l=${W('NVDA')}.querySelector('.cpw-levels').getBoundingClientRect(); return l.top >= a.bottom - 1 && a.height > 300;`));
     await shot('chart-window-' + name);
