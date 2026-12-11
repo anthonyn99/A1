@@ -271,7 +271,7 @@ export async function getBrain(env, url) {
   if (kind) { where.push('kind = ?'); args.push(kind); }
   if (q) { where.push('(title LIKE ? OR body LIKE ? OR family LIKE ?)'); const like = `%${q.replace(/[%_]/g, '')}%`; args.push(like, like, like); }
   const { results } = await env.DB.prepare(`SELECT * FROM brain ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY at DESC LIMIT ?`).bind(...args, limit).all();
-  return json({ ok: true, items: (results || []).map((r) => ({ id: r.id, kind: r.kind, family: r.family, hash: r.hash, title: r.title, body: r.body, metrics: parse(r.metrics), source: r.source, count: r.count, firstAt: r.first_at, at: r.at })) });
+  return json({ ok: true, items: (results || []).map((r) => ({ id: r.id, kind: r.kind, family: r.family, hash: r.hash, title: r.title, body: r.body, metrics: parse(r.metrics), source: r.source, desk: r.desk || null, count: r.count, firstAt: r.first_at, at: r.at })) });
 }
 
 /** Tony's idea (the Desk's idea box, or Claude's tools/strat/idea.mjs): a research request of kind 'idea' for one desk's
