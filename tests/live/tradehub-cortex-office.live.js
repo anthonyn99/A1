@@ -1,5 +1,5 @@
 // TradeHub Neo Cortex ▸ Desk, the office (Batch 10 ND, A1-Priv TradeHub/ui/office/, three.js in
-// TradeHub/vendor/three-office.js). Seven rooms round the brain, a hovering card per room, a click on a card glides in
+// TradeHub/ui/office/three.js). Seven rooms round the brain, a hovering card per room, a click on a card glides in
 // and opens the room's cards (left and right on a desktop, under the office on a phone), All rooms and Escape glide
 // back; one card per agent (the desks as Scout → Trader pairs, the shared teams), the idea card with A1's grip, every
 // process folded; Iris reads the office and zooms it (iris/reg/cortex.js desk, deskRoom, deskHome). Frames run only on
