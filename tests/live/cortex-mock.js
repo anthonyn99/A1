@@ -37,6 +37,9 @@ function fakeBot() {
     { id: 'semis-orb', version: 1, name: 'Semis opening-range breakout', stage: 'active', twin: true, since: now - 5 * 86400000, timeframe: '5m', asOf: now - 120000, live: true, backtest: null,
       summary: { days: 3, upDays: 2, trades: 30, wins: 18, winRate: 0.6, pf: 1.7, pnl: 64, drawdown: 12, open: 1, openPnl: -3.1, total: 60.9 },
       open: [{ symbol: 'SMH', side: 'long', shares: 4, entry: 250, entryT: now - 3600000, mark: 249.22, markT: now - 120000, pnl: -3.1, ret: -0.0031, stop: 247, target: 256 }], recent: [], days: [] }] };
+  // Batch 11 E4: one open issue (Scalp Scout, failed 3 times in a row, alerted) and one resolved yesterday (Critic).
+  const issues = { open: [{ id: 7, job: 'scout-scalp', agent: 'scout-scalp', desk: 'scalp', severity: 'warn', title: 'Scalp Scout run failed', detail: 'Claude answered 529 (overloaded)', opened: now - 5400000, seen: now - 300000, hits: 3, resolved: null, resolution: null, confirmed: true, alerted: true }],
+    recent: [{ id: 5, job: 'web', agent: 'critic', desk: null, severity: 'info', title: 'Web research failed', detail: 'SEC answered 429', opened: now - 30 * 3600000, seen: now - 28 * 3600000, hits: 2, resolved: now - 26 * 3600000, resolution: 'Web research ran fine again', confirmed: true, alerted: true }] };
   s.handle = (req) => {
     const u = new URL(req.url), p = u.pathname, auth = req.headers.Authorization || req.headers.authorization || '';
     if (req.method === 'OPTIONS') return { status: 204, text: '' };
@@ -51,11 +54,11 @@ function fakeBot() {
     }
     if (p === '/lifecycle') return { json: life };
     if (p === '/shadow') return { json: shadow };
-    if (p === '/host') { s.hostReads = (s.hostReads || 0) + 1; return { json: { ok: true, cutover: [], beats: { pc: { at: now - 120000, jobs: ['scout'] } }, leases: {} } }; }   // F10: the PC beats, the VM is not up yet
+    if (p === '/host') { s.hostReads = (s.hostReads || 0) + 1; return { json: { ok: true, cutover: [], beats: { pc: { at: now - 120000, jobs: ['scout'] } }, leases: {}, issues: { open: 1, confirmed: 1 } } }; }   // F10: the PC beats, the VM is not up yet
     if (p === '/desk') { s.deskReads = (s.deskReads || 0) + 1; return { json: { ok: true, at: now, groups: [{ id: 'scouts', label: 'Scouts' }, { id: 'traders', label: 'Traders' }, { id: 'shared', label: 'Shared' }],
-      agents: [{ id: 'scout-scalp', name: 'Scalp Scout', letter: 'S', group: 'scouts', desk: 'scalp', role: 'Hunts scalps, both sides', status: 'waiting', lastRun: now - 3 * 3600000, lastMsg: 'Wrote 4 variants of the SOXX lead scalp.', done: 14, open: 2, host: 'pc' },
+      agents: [{ id: 'scout-scalp', name: 'Scalp Scout', letter: 'S', group: 'scouts', desk: 'scalp', role: 'Hunts scalps, both sides', status: 'waiting', lastRun: now - 3 * 3600000, lastMsg: 'Wrote 4 variants of the SOXX lead scalp.', done: 14, open: 2, host: 'pc', issues: { open: 1, resolved: 0 } },
         { id: 'trader-scalp', name: 'Scalp Trader', letter: 'S', group: 'traders', desk: 'scalp', role: 'Trades the scalps all session', status: 'ok', lastRun: now - 720000, lastMsg: 'Covered 30 SOXX at $221.18, +$18.40 in 6 min.', done: 5, open: 0, host: 'live' },
-        { id: 'critic', name: 'Critic', letter: 'C', group: 'shared', desk: null, role: 'Tries to kill every strategy', status: 'running', lastRun: now - 60000, lastMsg: null, done: 3, open: 1, host: 'pc' }],
+        { id: 'critic', name: 'Critic', letter: 'C', group: 'shared', desk: null, role: 'Tries to kill every strategy', status: 'running', lastRun: now - 60000, lastMsg: null, done: 3, open: 1, host: 'pc', issues: { open: 0, resolved: 1 } }],
       desks: [{ id: 'day', live: 3, slots: 4, shadow: 9, pnl: 42.1, trades: 2 }, { id: 'swing', live: 2, slots: 3, shadow: 14, pnl: -8.35, trades: 1 }, { id: 'invest', live: 0, slots: 2, shadow: 5, pnl: 0, trades: 0 }, { id: 'scalp', live: 2, slots: 3, shadow: 11, pnl: 18.4, trades: 3 }],
       hosts: { cutover: [], beats: { pc: { at: now - 120000, jobs: ['scout', 'shadow'] }, live: { at: now - 30000, jobs: ['live-desk'] } } },
       tasks: [{ id: 't1', agent: 'scout-scalp', kind: 'idea', subject: 'Fade the CPI spike in TLT', source: 'tony', status: 'queued', created: now - 600000 },
@@ -64,7 +67,8 @@ function fakeBot() {
         { id: 't4', agent: 'critic', kind: 'critic', subject: 'Read 8-K filings', source: 'self', status: 'failed', created: now - 9000000, finished: now - 8900000, result: 'SEC answered 429' }],
       funnel: { day: '2026-11-30', stages: [{ id: 'tested', label: 'Tested', n: 1989, today: 12, by: { day: 820, swing: 560, invest: 190, scalp: 300 } }, { id: 'passed', label: 'Passed the Gate', n: 121, today: 2, by: { day: 44, swing: 38, invest: 9, scalp: 30 } }, { id: 'shadow', label: 'In shadow', n: 118, today: 2, by: { day: 40, swing: 50, invest: 10, scalp: 18 } }, { id: 'paper', label: 'On paper', n: 6, today: 0, by: { day: 3, swing: 2, invest: 0, scalp: 1 } }, { id: 'dead', label: 'Dead', n: 1862, today: 10, by: { day: 10, swing: 4, invest: 0, scalp: 2 } }],
         died: [{ source: 'gate', n: 1700, today: 8 }, { source: 'shadow', n: 140, today: 2 }, { source: 'critic', n: 6, today: 0 }] },
-      brain: { lesson: { n: 12, last: now - 3600000 }, graveyard: { n: 40, last: now - 7200000 } } }, headers: { etag: '"desk-1"' } }; }
+      brain: { lesson: { n: 12, last: now - 3600000 }, graveyard: { n: 40, last: now - 7200000 } }, issues: { ...issues, days: 30 } }, headers: { etag: '"desk-1"' } }; }
+    if (p === '/issues') { s.issueReads = (s.issueReads || 0) + 1; return { json: { ok: true, ...issues, byAgent: { 'scout-scalp': { open: 1, resolved: 0 }, critic: { open: 0, resolved: 1 } }, confirmHits: 2 } }; }
     if (p === '/brain') { const k = u.searchParams.get('kind'), q = u.searchParams.get('q') || ''; s.brainQ = (s.brainQ || []).concat(k + ':' + q);
       const items = k === 'graveyard' ? [{ id: 'g1', kind: 'graveyard', title: 'RSI-2 reversal on QQQ', body: 'Critic: edge gone after costs', count: 1, at: now - 86400000, firstAt: now - 86400000 }, { id: 'g2', kind: 'graveyard', title: 'Gap Fade v2', body: 'Shadow: best case 38% won', count: 2, at: now - 2 * 86400000, firstAt: now - 3 * 86400000 }]
         : [{ id: 'l1', kind: 'lesson', title: 'Semis ORB: stop too tight', body: 'on 14 of 22 trades', count: 1, at: now - 3600000, firstAt: now - 5 * 86400000 }, { id: 'l2', kind: 'lesson', title: 'VWAP: first hour', body: 'on 11 trades', count: 1, at: now - 7200000, firstAt: now - 2 * 86400000 }];
