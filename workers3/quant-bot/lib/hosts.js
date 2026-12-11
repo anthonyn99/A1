@@ -4,7 +4,9 @@
 //                                          the Live Desk once a minute in session, F8)
 //   lease:<job>        { host, until }    one runner per long job (a Scout run); taken atomically, released at the end
 //   hosts:cutover      [job]              the jobs moved to the VM so far (one by one, F7)
-// Usage (rulebook 22): a beat is one upsert; GET /host is one indexed range read; nothing polls.
+// Usage (rulebook 22): a beat is one upsert (and one small read of the open issues, lib/issues.js); GET /host is one indexed range read; nothing polls.
+
+import { noteBeat } from './issues.js';
 
 export const HOSTS = ['pc', 'vm', 'live'];
 export const JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'scout', 'study'];
@@ -27,13 +29,27 @@ export async function getHosts(env, now = Date.now()) {
   return json({ ok: true, cutover: Array.isArray(cutover) ? cutover.filter((j) => JOBS.includes(j)) : [], beats, leases });
 }
 
-/** POST /host/beat { host, jobs?, version? }: the host is alive and runs `jobs`. */
+/** POST /host/beat { host, jobs?, version?, health?, claude? }: the host is alive and runs `jobs`. Batch 11 E3: `health` =
+ *  each job's last result (lib/issues.js opens and resolves issues from it); `claude` = what MAGI last read of Claude's
+ *  usage windows ({ fiveHour, sevenDay: { used, resetsAt }, at }), kept with the beat so the Desk shows when the Scouts'
+ *  Claude resets. */
 export async function postBeat(env, b, now = Date.now()) {
   if (!b || !HOSTS.includes(b.host)) return bad('host must be one of ' + HOSTS.join(', '));
   const jobs = Array.isArray(b.jobs) ? b.jobs.filter((j) => JOBS.includes(j) || j === 'live-desk').slice(0, 12) : [];
-  const v = { jobs, ...(typeof b.version === 'string' ? { version: b.version.slice(0, 40) } : {}) };
+  const claude = claudeOf(b.claude);
+  const v = { jobs, ...(typeof b.version === 'string' ? { version: b.version.slice(0, 40) } : {}), ...(claude ? { claude } : {}) };
   await env.DB.prepare(UPSERT).bind('host:' + b.host, JSON.stringify(v), now).run();
-  return json({ ok: true, at: now });
+  let issues = null;
+  try { issues = await noteBeat(env, b.host, b.health, now); } catch (e) { console.warn('Neo Cortex issues (beat):', e.message); }
+  return json({ ok: true, at: now, ...(issues && (issues.opened.length || issues.resolved.length) ? { issues } : {}) });
+}
+
+/** A beat's Claude reading, checked: each window's share used (0 to 1) and reset time (ms), or null. */
+export function claudeOf(c) {
+  if (!c || typeof c !== 'object') return null;
+  const win = (w) => (w && Number.isFinite(w.used) && w.used >= 0 && w.used <= 1.5 ? { used: Math.round(w.used * 1000) / 1000, resetsAt: Number.isFinite(w.resetsAt) ? w.resetsAt : null } : null);
+  const out = { fiveHour: win(c.fiveHour), sevenDay: win(c.sevenDay), at: Number.isFinite(c.at) ? c.at : null };
+  return out.fiveHour || out.sevenDay ? out : null;
 }
 
 /** POST /host/lease { host, job, ttl (s), release? } → { ok, granted, holder, until }. Taken when free, expired, or
