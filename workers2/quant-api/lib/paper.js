@@ -11,31 +11,32 @@
 //   GET    /paper/positions             { positions }
 //   GET    /paper/orders?status=open|closed|all&limit=
 //   GET    /paper/activities?after=     { fills }   (Alpaca FILL activities)
-//   GET    /paper/log?limit=&run=       { orders }  every order TradeHub sent: who, why, its run
-//   POST   /paper/orders                { order, who, reason?, run? } → { order }
+//   GET    /paper/log?limit=            { orders }  every order TradeHub sent: who and why
+//   POST   /paper/orders                { order, who, reason? } → { order }
 //   PATCH  /paper/orders/:id            { qty?, limit_price?, stop_price?, trail?, who }   (replace)
 //   DELETE /paper/orders/:id            cancel one (a replaced order: its replacement, TR1)
 //   POST   /paper/orders/:id/drop       { parent, who } remove one take profit or stop loss, keep the rest (TR1)
 //   DELETE /paper/positions/:symbol     close one at market
-//   POST   /paper/kill                  { on: true|false } true: cancel every open order, pause every run
-//   GET    /paper/runs                  { runs }
-//   POST   /paper/runs                  { name, spec, capital, limits, who } → { run }   start one
-//   PATCH  /paper/runs/:id              { state?, limits?, capital?, who }   pause / resume / stop; Iris can never loosen a limit
-//   POST   /paper/fills                 { fills }   reconciled fills (the runner), kept once each
-//   POST   /paper/equity                { rows: [{ run, day, equity }] }   one row a run a day
+//   POST   /paper/kill                  { on: true|false } true: cancel every open order
+//
+// The account's daily record (dailyRecord, from this worker's own minute cron, 16:15 to 16:45 New York on trading
+// days): one equity row ('account') and the fills since the newest kept, two reads of Alpaca's trading API. It was the
+// evening paper runner's job (A1-Priv tools/quant-paper.mjs, a GitHub Actions job), retired 2026-12-11 with the paper
+// runs: Neo Cortex (A1 workers3/quant-bot) runs every strategy on paper now, on its own account.
 import { fail, json } from './http.js';
 import { bodyOf } from './charts.js';
 import { applyBook, overBook, orderValue } from './books.js';
 import { attributePaperFills } from './paper-authors.js';
 import { armNight } from './night-watch.js';
+import { nyClock } from './time.js';
+import { isTradingDay } from './holidays.js';
 
 export const PAPER_HOST = 'https://paper-api.alpaca.markets';
 export const TYPES = ['market', 'limit', 'stop', 'stop_limit', 'trailing_stop'], SIDES = ['buy', 'sell'], TIFS = ['day', 'gtc'], CLASSES = ['simple', 'bracket', 'oco', 'oto'];
-export const WHO = ['tony', 'run', 'neo'], RUN_STATES = ['running', 'paused', 'stopped'];
+export const WHO = ['tony', 'neo'];
 export const ORDER_SESSIONS = ['night', 'all_day'];   // Webull's NIGHT and ALL_DAY (Batch 5 D2); Alpaca refuses them in place()
 export const MAX_ORDER_SHARE = 0.25;   // no order larger than 25% of the account's equity
-export const DEFAULT_LIMITS = { maxPositions: 5, maxPositionPct: 20, maxOrdersDay: 20, dailyLossPct: 3, maxDrawdownPct: 15 };
-const SYM_RE = /^[A-Z][A-Z0-9.]{0,9}$/, ID_RE = /^[\w-]{1,64}$/, RUN_RE = /^r[a-z0-9]{4,20}$/;
+const SYM_RE = /^[A-Z][A-Z0-9.]{0,9}$/, ID_RE = /^[\w-]{1,64}$/;
 const num = (x) => (x == null || x === '' ? null : Number(x));
 const pos = (x) => Number.isFinite(x) && x > 0;
 
@@ -110,21 +111,6 @@ export function alpacaBody(o) {
     if (o.stop_loss) out.stop_loss = { stop_price: String(num(o.stop_loss.stop_price)), ...(o.stop_loss.limit_price ? { limit_price: String(num(o.stop_loss.limit_price)) } : {}) };
   }
   return out;
-}
-
-/** Iris may tighten a run's limits, never loosen them → the limits it tried to loosen. */
-export function loosened(oldL, newL) {
-  const bad = [];
-  for (const k of Object.keys(DEFAULT_LIMITS)) {
-    if (newL[k] == null) continue;
-    if (Number(newL[k]) > Number(oldL[k] != null ? oldL[k] : DEFAULT_LIMITS[k])) bad.push(k);
-  }
-  return bad;
-}
-function limitsOf(x) {
-  const l = { ...DEFAULT_LIMITS };
-  for (const k of Object.keys(DEFAULT_LIMITS)) if (x && x[k] != null) { const v = Number(x[k]); if (!(v > 0 && v <= (k === 'maxOrdersDay' ? 500 : k === 'maxPositions' ? 100 : 100))) throw fail(400, `limit ${k} must be above 0`); l[k] = v; }
-  return l;
 }
 
 /* ── the host ─────────────────────────────────────────────────────────────── */
@@ -235,23 +221,21 @@ export async function activities(env, url, fetchFn) {
     ...(journal ? { attributed: true } : {}), fills: journal ? await attributePaperFills(env.DB, 'alpaca', fills) : fills });
 }
 export async function log(env, url) {
-  const limit = Math.max(1, Math.min(500, Number(url.searchParams.get('limit')) || 200)), run = url.searchParams.get('run');
+  const limit = Math.max(1, Math.min(500, Number(url.searchParams.get('limit')) || 200));
   // Alpaca's rows only (Batch 4: a Webull order never shows under Alpaca); before migration 0014 every row is Alpaca's.
-  const q = (w) => (run && RUN_RE.test(run) ? env.DB.prepare(`SELECT * FROM paper_orders WHERE run = ?${w} ORDER BY at DESC LIMIT ?`).bind(run, limit) : env.DB.prepare(`SELECT * FROM paper_orders${w ? ' WHERE' + w.replace(' AND', '') : ''} ORDER BY at DESC LIMIT ?`).bind(limit));
+  const q = (w) => env.DB.prepare(`SELECT * FROM paper_orders${w ? ' WHERE' + w.replace(' AND', '') : ''} ORDER BY at DESC LIMIT ?`).bind(limit);
   let rows;
   try { rows = (await db(q(" AND broker = 'alpaca'").all())).results || []; }
   catch (e) { if (!/no such column|has no column/i.test(String(e && e.message))) throw e; rows = (await db(q('').all())).results || []; }
   return json({ ok: true, orders: rows.map((r) => ({ ...r, body: JSON.parse(r.body || 'null') })) });
 }
 
-/** POST /paper/orders: checked (kill switch, the order's own rules, 25% of equity, the run's limits), logged, sent. */
+/** POST /paper/orders: checked (kill switch, the order's own rules, 25% of equity), logged, sent. */
 export async function place(env, req, { fetchFn = fetch, now = Date.now(), priceOf = null, book = null } = {}) {
   const b = await bodyOf(req, 8000), o = b && b.order, who = whoOf(b);
   const reason = String((b && b.reason) || '').trim().slice(0, 400);
-  if (who !== 'tony' && !reason) throw fail(400, 'an order from a strategy or Iris carries its reason');
+  if (who !== 'tony' && !reason) throw fail(400, 'an order from Iris carries its reason');
   if (o && o.session != null) throw fail(422, 'Alpaca has no separate Overnight or 24 hours session: extended hours already reach overnight');
-  const runId = b && b.run ? String(b.run) : null;
-  if (runId && !RUN_RE.test(runId)) throw fail(400, 'not a run id');
   // "closing" lifts the kill switch and the size caps, so it is CHECKED against the real position, never trusted.
   const closing = !!(b && b.closing) && o && SYM_RE.test(String(o.symbol || '')) && await closesPosition(env, o, fetchFn);
   if (b && b.closing && !closing) throw fail(422, 'that order does not only close a position (the side, the size or the position is not there)');
@@ -267,21 +251,11 @@ export async function place(env, req, { fetchFn = fetch, now = Date.now(), price
   // The size checks fail closed: without the account's equity, or a price to size a share order, nothing new goes out.
   if (!closing && !pos(equity)) throw fail(503, 'the paper account could not be read, so the order cannot be sized against it: try again');
   if (!closing && o.notional == null && !pos(num(o.limit_price) || num(o.stop_price) || price)) throw fail(503, 'no current price to size this order against the limits: try again, or give a limit price');
-  if (runId) {
-    const run = await db(env.DB.prepare('SELECT * FROM paper_runs WHERE id = ?').bind(runId).first());
-    if (!run) throw fail(404, 'no such run');
-    if (run.state !== 'running' && !closing) throw fail(409, `the run is ${run.state}: only closing orders`);
-    const L = JSON.parse(run.limits || '{}'), today = dayNY(now);
-    const n = await db(env.DB.prepare("SELECT COUNT(*) AS n FROM paper_orders WHERE run = ? AND day = ? AND status != 'refused'").bind(runId, today).first());
-    if (!closing && n && n.n >= (L.maxOrdersDay || DEFAULT_LIMITS.maxOrdersDay)) throw fail(409, `the run has placed its ${L.maxOrdersDay} orders today`);
-    const ref = num(o.limit_price) || price, value = num(o.notional) || (pos(ref) ? num(o.qty) * ref : null);
-    if (!closing && pos(value) && value > run.capital * (L.maxPositionPct || DEFAULT_LIMITS.maxPositionPct) / 100) throw fail(409, `over the run's position limit (${L.maxPositionPct}% of its ${run.capital} capital)`);
-  }
   const id = String(o.client_order_id || ('t' + now.toString(36) + Math.random().toString(36).slice(2, 8)));
   const body = alpacaBody({ ...o, client_order_id: id });
   // Logged before it is sent: an order that goes out is always in the log, with who and why.
   await db(env.DB.prepare('INSERT OR IGNORE INTO paper_orders (id, at, day, run, who, reason, symbol, side, type, qty, body, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, now, dayNY(now), runId, who, reason || null, body.symbol, body.side, body.type, num(body.qty) || null, JSON.stringify(body), 'sent').run());
+    .bind(id, now, dayNY(now), null, who, reason || null, body.symbol, body.side, body.type, num(body.qty) || null, JSON.stringify(body), 'sent').run());
   const r = await alpaca(env, '/v2/orders', { method: 'POST', body: JSON.stringify(body) }, fetchFn);
   // A retried tick sends the same client id: Alpaca refuses the duplicate, which is not an error.
   if (!r.ok && r.status === 422 && /client_order_id/i.test(JSON.stringify(r.body || ''))) return json({ ok: true, duplicate: true, id });
@@ -290,7 +264,7 @@ export async function place(env, req, { fetchFn = fetch, now = Date.now(), price
   await armNight(env, o, now);   // Batch 5 D2: an order that may fill overnight keeps the order watch on then
   return json({ ok: true, paper: true, order: placed });
 }
-/** PATCH an order: the order AS CHANGED passes every check again (its rules, the kill switch, 25% of equity, its run's limits). */
+/** PATCH an order: the order AS CHANGED passes every check again (its rules, the kill switch, 25% of equity). */
 export async function replace(env, req, id, { fetchFn = fetch, priceOf = null, now = Date.now(), book = null } = {}) {
   if (!/^[\w-]{1,64}$/.test(id)) throw fail(400, 'not an order id');
   const b = await bodyOf(req, 2000), who = whoOf(b), patch = {};
@@ -308,17 +282,9 @@ export async function replace(env, req, id, { fetchFn = fetch, priceOf = null, n
   // T5: a change may not raise the order past the book's buying power (only the increase counts: the old value is held already).
   const over = overBook(shown, next, price, false, orderValue({ qty: num(was.qty), limit_price: num(was.limit_price), stop_price: num(was.stop_price), notional: num(was.notional) }, price));
   if (over) throw fail(422, over, { errors: [over] });
-  const orig = await db(env.DB.prepare('SELECT run FROM paper_orders WHERE alpaca_id = ? ORDER BY at LIMIT 1').bind(id).first());
-  const runId = orig && orig.run;
-  if (runId) {
-    const run = await db(env.DB.prepare('SELECT * FROM paper_runs WHERE id = ?').bind(runId).first());
-    const L = run ? JSON.parse(run.limits || '{}') : {}, ref = next.limit_price || next.stop_price || price;
-    if (run && run.state !== 'running') throw fail(409, `the run is ${run.state}: its orders can be cancelled, not changed`);
-    if (run && pos(ref) && next.qty * ref > run.capital * (L.maxPositionPct || DEFAULT_LIMITS.maxPositionPct) / 100) throw fail(409, `over the run's position limit (${L.maxPositionPct}% of its ${run.capital} capital)`);
-  }
   const r = must(await alpaca(env, '/v2/orders/' + id, { method: 'PATCH', body: JSON.stringify(patch) }, fetchFn), 'the change');
   await db(env.DB.prepare('INSERT OR IGNORE INTO paper_orders (id, at, day, run, who, reason, symbol, side, type, qty, body, status, alpaca_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind('x' + now.toString(36) + Math.random().toString(36).slice(2, 6), now, dayNY(now), runId || null, who, 'replaced ' + id, r.symbol, r.side, r.type, num(r.qty), JSON.stringify(patch), 'replaced', r.id).run());
+    .bind('x' + now.toString(36) + Math.random().toString(36).slice(2, 6), now, dayNY(now), null, who, 'replaced ' + id, r.symbol, r.side, r.type, num(r.qty), JSON.stringify(patch), 'replaced', r.id).run());
   return json({ ok: true, paper: true, order: r });
 }
 /** Cancel one order. TR1 (Tony's #34): a replaced order (moved on the chart) cancels its replacement, following
@@ -427,22 +393,22 @@ export async function closePosition(env, sym, fetchFn) {
   const r = must(await alpaca(env, '/v2/positions/' + sym, { method: 'DELETE' }, fetchFn), 'closing ' + sym);
   return json({ ok: true, paper: true, order: r });
 }
-/** The kill switch: on cancels every open order and pauses every run; only closing orders go out until it is off. */
+/** The kill switch: on cancels every open order; only closing orders go out until it is off. */
 export async function kill(env, req, fetchFn) {
   const b = await bodyOf(req, 500), on = !(b && b.on === false), now = Date.now();
   await db(env.DB.prepare('INSERT INTO meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at').bind('paper_kill', on ? '1' : '0', now).run());
   if (!on) return json({ ok: true, kill: false });
-  const [c] = await Promise.all([alpaca(env, '/v2/orders', { method: 'DELETE' }, fetchFn), db(env.DB.prepare("UPDATE paper_runs SET state = 'paused', updated = ? WHERE state = 'running'").bind(now).run())]);
-  // The runs are paused and only closing orders go out either way; a cancel-all Alpaca did not take is said, never reported as done.
-  if (!c.ok) throw fail(502, 'the kill switch is on and every run is paused, but Alpaca did not cancel the open orders (HTTP ' + c.status + '): press it again', { kill: true });
+  const c = await alpaca(env, '/v2/orders', { method: 'DELETE' }, fetchFn);
+  // Only closing orders go out either way; a cancel-all Alpaca did not take is said, never reported as done.
+  if (!c.ok) throw fail(502, 'the kill switch is on, but Alpaca did not cancel the open orders (HTTP ' + c.status + '): press it again', { kill: true });
   // Cancelling everything also cancels the bracket stops on open positions: say how many positions are left without one.
   const held = await alpaca(env, '/v2/positions', {}, fetchFn);
   return json({ ok: true, kill: true, canceled: Array.isArray(c.body) ? c.body.length : 0, unprotected: held.ok && Array.isArray(held.body) ? held.body.length : null });
 }
 
-/* ── strategy runs ────────────────────────────────────────────────────────── */
+/* ── who acts, closing orders, the daily record ───────────────────────────── */
 /** Who acts: required on every write (a missing author is never taken as Tony's). */
-function whoOf(b) { if (!b || !WHO.includes(b.who)) throw fail(400, 'who is tony, run or neo'); return b.who; }
+function whoOf(b) { if (!b || !WHO.includes(b.who)) throw fail(400, 'who is tony or neo'); return b.who; }
 /** Does `o` only close (part of) the account's position in its symbol? Checked against Alpaca, never taken from the caller. */
 async function closesPosition(env, o, fetchFn) {
   // T6 review: an OCO (a held position's take profit + stop, both for its shares) only closes too.
@@ -452,68 +418,34 @@ async function closesPosition(env, o, fetchFn) {
   const held = Math.abs(num(r.body.qty)), long = r.body.side === 'long', q = num(o.qty);
   return pos(q) && q <= held && (long ? o.side === 'sell' : o.side === 'buy');
 }
-const runOut = (r) => ({ ...r, spec: JSON.parse(r.spec || 'null'), limits: JSON.parse(r.limits || '{}'), stats: JSON.parse(r.stats || 'null') });
-export async function runs(env) {
-  const rows = (await db(env.DB.prepare('SELECT * FROM paper_runs ORDER BY created DESC LIMIT 100').all())).results || [];
-  // The newest 400 days of each listed run (not the whole table).
-  const ids = rows.map((r) => r.id), eq = ids.length ? ((await db(env.DB.prepare(`SELECT run, day, equity FROM paper_equity WHERE run IN (${ids.map(() => '?').join(',')}) ORDER BY day DESC LIMIT ?`).bind(...ids, 400 * ids.length).all())).results || []).reverse() : [];
-  return json({ ok: true, runs: rows.map((r) => ({ ...runOut(r), equity: eq.filter((x) => x.run === r.id).map((x) => [x.day, x.equity]) })) });
-}
-export async function startRun(env, req) {
-  const b = await bodyOf(req, 12000), now = Date.now();
-  const name = String((b && b.name) || '').trim().slice(0, 80), capital = num(b && b.capital), who = whoOf(b);
-  if (!name) throw fail(400, 'a name is needed');
-  if (!(capital >= 1000 && capital <= 1e7)) throw fail(400, 'capital is from 1,000 to 10,000,000');
-  if (!b.spec || typeof b.spec !== 'object' || JSON.stringify(b.spec).length > 8000) throw fail(400, 'a spec (up to 8 KB) is needed');
-  if (await killOn(env)) throw fail(409, 'the kill switch is on');
-  const n = await db(env.DB.prepare("SELECT COUNT(*) AS n FROM paper_runs WHERE state != 'stopped'").first());
-  if (n && n.n >= 20) throw fail(429, 'at most 20 runs at once');
-  const id = 'r' + now.toString(36) + Math.floor(Math.random() * 1296).toString(36).padStart(2, '0');
-  const limits = limitsOf(b.limits);
-  await db(env.DB.prepare('INSERT INTO paper_runs (id, name, created, updated, spec, capital, limits, state, by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, name, now, now, JSON.stringify(b.spec), capital, JSON.stringify(limits), 'running', who).run());
-  return json({ ok: true, run: { id, name, created: now, spec: b.spec, capital, limits, state: 'running', by: who } });
-}
-export async function changeRun(env, req, id) {
-  if (!RUN_RE.test(id)) throw fail(400, 'not a run id');
-  const b = await bodyOf(req, 4000), who = whoOf(b), now = Date.now();
-  const run = await db(env.DB.prepare('SELECT * FROM paper_runs WHERE id = ?').bind(id).first());
-  if (!run) throw fail(404, 'no such run');
-  if (run.state === 'stopped') throw fail(409, 'a stopped run stays stopped (start a new one)');
-  const sets = [], vals = [];
-  if (b.state != null) {
-    if (!RUN_STATES.includes(b.state)) throw fail(400, 'state is running, paused or stopped');
-    if (b.state === 'running' && await killOn(env)) throw fail(409, 'the kill switch is on');
-    sets.push('state = ?'); vals.push(b.state);
-  }
-  if (b.limits != null) {
-    const old = JSON.parse(run.limits || '{}'), next = limitsOf({ ...old, ...b.limits });
-    if (who !== 'tony') { const bad = loosened(old, b.limits); if (bad.length) throw fail(403, 'Iris and strategies can tighten limits, never loosen them (' + bad.join(', ') + ')'); }
-    sets.push('limits = ?'); vals.push(JSON.stringify(next));
-  }
-  if (b.capital != null) {
-    const c = num(b.capital);
-    if (!(c >= 1000 && c <= 1e7)) throw fail(400, 'capital is from 1,000 to 10,000,000');
-    if (who !== 'tony' && c > run.capital) throw fail(403, 'only Tony can give a run more capital');
-    sets.push('capital = ?'); vals.push(c);
-  }
-  if (b.stats != null && who === 'run') { sets.push('stats = ?'); vals.push(JSON.stringify(b.stats).slice(0, 20000)); }
-  if (b.lastBar != null && who === 'run') { sets.push('last_bar = ?'); vals.push(num(b.lastBar)); }
-  if (!sets.length) throw fail(400, 'nothing to change');
-  await db(env.DB.prepare(`UPDATE paper_runs SET ${sets.join(', ')}, updated = ? WHERE id = ?`).bind(...vals, now, id).run());
-  return json({ ok: true, run: runOut(await env.DB.prepare('SELECT * FROM paper_runs WHERE id = ?').bind(id).first()) });
-}
-export async function postFills(env, req) {
-  const b = await bodyOf(req, 60000), list = Array.isArray(b && b.fills) ? b.fills.slice(0, 200) : [];
-  const q = list.filter((f) => f && /^[\w:.-]{1,80}$/.test(String(f.id)) && SYM_RE.test(String(f.symbol))).map((f) => env.DB.prepare('INSERT OR IGNORE INTO paper_fills (id, at, order_id, run, symbol, side, qty, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(String(f.id), num(f.at), f.order || null, f.run && RUN_RE.test(f.run) ? f.run : null, f.symbol, f.side === 'sell' ? 'sell' : 'buy', num(f.qty), num(f.price)));
-  if (q.length) await db(env.DB.batch(q));
-  return json({ ok: true, kept: q.length });
-}
-export async function postEquity(env, req) {
-  const b = await bodyOf(req, 20000), rows = Array.isArray(b && b.rows) ? b.rows.slice(0, 60) : [];
-  const q = rows.filter((r) => r && (r.run === 'account' || RUN_RE.test(String(r.run))) && /^\d{4}-\d\d-\d\d$/.test(String(r.day)) && Number.isFinite(num(r.equity)))
-    .map((r) => env.DB.prepare('INSERT INTO paper_equity (run, day, equity) VALUES (?, ?, ?) ON CONFLICT (run, day) DO UPDATE SET equity = excluded.equity').bind(r.run, r.day, num(r.equity)));
-  if (q.length) await db(env.DB.batch(q));
-  return json({ ok: true, kept: q.length });
+export const RECORD_FROM = 16 * 60 + 15, RECORD_SPAN = 30;
+/** The New York day whose record is due at `ms` (a trading day, 16:15 to 16:45), else null. */
+export function recordDue(ms) { const c = nyClock(ms); return isTradingDay(c.date) && c.minutes >= RECORD_FROM && c.minutes < RECORD_FROM + RECORD_SPAN ? c.date : null; }
+const recorded = new Set();
+/** Once a trading day: the account's equity row and the fills since the newest kept (one claim row in meta, so a second
+ *  minute or a second isolate does nothing; a failed read lets the claim go and the next minute tries again). */
+export async function dailyRecord(env, ms = Date.now(), fetchFn = fetch) {
+  const day = recordDue(ms);
+  if (!day || recorded.has(day)) return { skipped: 'not due' };
+  if (!env.ALPACA_KEY || !env.ALPACA_SECRET) return { skipped: 'no key' };
+  const key = 'paper_record:' + day;
+  const claim = await env.DB.prepare('INSERT OR IGNORE INTO meta (k, v, at) VALUES (?, ?, ?)').bind(key, 'claimed', ms).run();
+  if (recorded.size > 20) recorded.clear();
+  recorded.add(day);
+  if (!(claim && claim.meta && claim.meta.changes)) return { skipped: 'already kept' };
+  const letGo = async () => { recorded.delete(day); await env.DB.prepare('DELETE FROM meta WHERE k = ?').bind(key).run().catch(() => {}); };
+  try {
+    const last = await env.DB.prepare('SELECT MAX(at) AS at FROM paper_fills').first();
+    const after = last && last.at ? '&after=' + encodeURIComponent(new Date(last.at).toISOString()) : '';
+    const [a, f] = await Promise.all([alpaca(env, '/v2/account', {}, fetchFn), alpaca(env, '/v2/account/activities/FILL?direction=desc&page_size=100' + after, {}, fetchFn)]);
+    if (!a.ok) { await letGo(); return { error: 'account HTTP ' + a.status }; }
+    const equity = num(a.body && a.body.equity), fills = f.ok && Array.isArray(f.body) ? f.body : [];
+    const q = fills.filter((x) => x && /^[\w:.-]{1,80}$/.test(String(x.id)) && SYM_RE.test(String(x.symbol)))
+      .map((x) => env.DB.prepare('INSERT OR IGNORE INTO paper_fills (id, at, order_id, run, symbol, side, qty, price) VALUES (?, ?, ?, NULL, ?, ?, ?, ?)')
+        .bind(String(x.id), Date.parse(x.transaction_time) || null, x.order_id || null, x.symbol, x.side === 'sell' ? 'sell' : 'buy', num(x.qty), num(x.price)));
+    if (Number.isFinite(equity)) q.push(env.DB.prepare('INSERT INTO paper_equity (run, day, equity) VALUES (?, ?, ?) ON CONFLICT (run, day) DO UPDATE SET equity = excluded.equity').bind('account', day, equity));
+    q.push(env.DB.prepare("DELETE FROM meta WHERE k LIKE 'paper_record:%' AND at < ?").bind(ms - 30 * 86_400_000));
+    await env.DB.batch(q);
+    return { day, equity, fills: fills.length, fillsRead: f.ok };
+  } catch (e) { await letGo(); throw e; }
 }

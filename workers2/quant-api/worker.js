@@ -136,6 +136,8 @@ export default {
     const t = (event && event.scheduledTime) || Date.now();
     ctx.waitUntil(alerts.check(env, t).catch((e) => console.warn('alert check:', e.message || e)));
     ctx.waitUntil(dispatch(env, t).then((r) => { if (r.sent || r.error) console.log('runner dispatch:', JSON.stringify(r)); }).catch((e) => console.warn('runner dispatch:', e.message || e)));
+    // The paper account's daily record after the close (was the evening paper runner, retired 2026-12-11): a clock test each minute, two Alpaca reads a day.
+    if (paper.recordDue(t)) ctx.waitUntil(paper.dailyRecord(env, t).then((r) => { if (r && (r.day || r.error)) console.log('paper record:', JSON.stringify(r)); }).catch((e) => console.warn('paper record:', e.message || e)));
     if (!alerts.inSession(t)) {
       // Batch 5 D2: overnight, the order watch runs only while an order placed for the night may still fill; it disarms
       // once every broker it read shows no open order.
@@ -468,10 +470,6 @@ async function paperRoute(req, env, url, p, m) {
   if (p === '/paper/log' && m === 'GET') return paper.log(env, url);
   if (p === '/paper/orders' && m === 'POST') return paper.place(env, req, { priceOf: paperPrice(env), book: await readBook(env, 'alpaca') });
   if (p === '/paper/kill' && m === 'POST') return paper.kill(env, req);
-  if (p === '/paper/runs' && m === 'GET') return paper.runs(env);
-  if (p === '/paper/runs' && m === 'POST') return paper.startRun(env, req);
-  if (p === '/paper/fills' && m === 'POST') return paper.postFills(env, req);
-  if (p === '/paper/equity' && m === 'POST') return paper.postEquity(env, req);
   const o = /^\/paper\/orders\/([\w-]{1,64})$/.exec(p);
   if (o && m === 'PATCH') return paper.replace(env, req, o[1], { priceOf: paperPrice(env), book: await readBook(env, 'alpaca') });
   if (o && m === 'DELETE') return paper.cancel(env, o[1]);
@@ -479,8 +477,6 @@ async function paperRoute(req, env, url, p, m) {
   if (dl && m === 'POST') return paper.dropLeg(env, req, dl[1]);
   const ps = /^\/paper\/positions\/([A-Z][A-Z0-9.]{0,9})$/.exec(p);
   if (ps && m === 'DELETE') return paper.closePosition(env, ps[1]);
-  const rn = /^\/paper\/runs\/(r[a-z0-9]{4,20})$/.exec(p);
-  if (rn && m === 'PATCH') return paper.changeRun(env, req, rn[1]);
   throw fail(404, 'no such route');
 }
 
