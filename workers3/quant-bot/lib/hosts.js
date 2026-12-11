@@ -16,7 +16,7 @@ const json = (o, status = 200) => Response.json(o, { status });
 const bad = (error) => json({ ok: false, error }, 400);
 const parse = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
 
-/** GET /host → { ok, cutover, beats: { pc: { at, jobs, version }, ... }, leases: { job: { host, until } } }. */
+/** GET /host → { ok, cutover, beats: { pc: { at, jobs, version, claude? }, ... }, leases: { job: { host, until } }, issues: { open, confirmed } }. */
 export async function getHosts(env, now = Date.now()) {
   const { results = [] } = await env.DB.prepare("SELECT k, v, at FROM bot_meta WHERE k >= 'host' AND k < 'hosu' OR k >= 'lease:' AND k < 'lease;'").all();
   const beats = {}, leases = {};
@@ -26,7 +26,9 @@ export async function getHosts(env, now = Date.now()) {
     else if (r.k.startsWith('host:')) beats[r.k.slice(5)] = { at: Number(r.at), ...parse(r.v, {}) };
     else if (r.k.startsWith('lease:')) { const l = parse(r.v, {}); if (l.until > now) leases[r.k.slice(6)] = l; }
   }
-  return json({ ok: true, cutover: Array.isArray(cutover) ? cutover.filter((j) => JOBS.includes(j)) : [], beats, leases });
+  // Batch 11 E4: how many issues are open (the Neo Cortex strip's count; lib/issues.js), one count on the partial index.
+  const iss = await env.DB.prepare('SELECT COUNT(*) AS n, SUM(CASE WHEN hits >= 2 THEN 1 ELSE 0 END) AS c FROM issues WHERE resolved IS NULL').first().catch(() => null);
+  return json({ ok: true, cutover: Array.isArray(cutover) ? cutover.filter((j) => JOBS.includes(j)) : [], beats, leases, issues: { open: Number(iss && iss.n) || 0, confirmed: Number(iss && iss.c) || 0 } });
 }
 
 /** POST /host/beat { host, jobs?, version?, health?, claude? }: the host is alive and runs `jobs`. Batch 11 E3: `health` =

@@ -2,8 +2,8 @@
 // 0019): Neo Cortex as a team of sixteen agents, each with one job, all reporting to one board and sharing one brain.
 //   POST /desk/batch { agents?: [{ id, status, msg? }], tasks?: [{ id, agent, kind, subject, source?, status, result?, link?, role? }],
 //                      brain?: [{ kind, hash, title, family?, body?, metrics?, source? }] }   one call per job run
-//   GET  /desk                         the agents (with done today / open, where each runs), the four desks' numbers, the
-//                                      hosts' beats, the last 150 tasks, the funnel, brain counts
+//   GET  /desk                         the agents (with done today / open, where each runs, their issues), the four desks'
+//                                      numbers, the hosts' beats, the last 150 tasks, the funnel, brain counts, the issues
 //   GET  /brain?kind=&q=&limit=        the brain, newest first (the Funnel's searchable graveyard; Scout's digest)
 //   POST /desk/idea { text, role?, author? }  Tony's idea for a desk's Scout: its own research request (kind 'idea'), and a board task
 // Writes skip what did not change (an agent row whose status and message are the same is not rewritten; rulebook 22).
@@ -54,7 +54,10 @@ export const SOURCES = ['self', 'tony', 'content', 'library', 'web', 'worker'];
 export const BRAIN_KINDS = ['lesson', 'graveyard', 'regime', 'fact'];
 const TASK_ID = /^[\w:.\-]{1,96}$/, HASH = /^[\w:.\-]{4,96}$/;
 const MAX = { agents: AGENTS.length, tasks: 60, brain: 60 };
-export const KEEP_TASK_MS = 60 * 86_400_000, DESK_TTL_MS = 30_000, TASKS_SHOWN = 150;
+export const KEEP_TASK_MS = 60 * 86_400_000, DESK_TTL_MS = 30_000, TASKS_SHOWN = 150, ISSUE_DAYS = 30, ISSUES_SHOWN = 60;
+// An issue as the Desk shows it (lib/issues.js rows): confirmed = failed at least twice in a row.
+const issueOut = (r) => ({ id: r.id, job: r.k, agent: r.agent, desk: r.desk, severity: r.severity, title: r.title, detail: r.detail, opened: r.opened, seen: r.seen, hits: r.hits,
+  resolved: r.resolved, resolution: r.resolution, confirmed: r.hits >= 2 });
 
 const bad = (message, status = 400) => json({ ok: false, error: message }, status);
 const text = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
@@ -213,7 +216,7 @@ async function etagOf(s) {
 export async function getDesk(req, env, now = Date.now()) {
   if (!held || now - held.at > DESK_TTL_MS) {
     const db = env.DB, start = nyMidnight(nyClock(now).date);
-    const [agents, tasks, counts, brain, fun, strats, meta, settings, trades] = await Promise.all([
+    const [agents, tasks, counts, brain, fun, strats, meta, settings, trades, iss] = await Promise.all([
       db.prepare('SELECT id, status, last_run, last_msg FROM desk_agents').all(),
       db.prepare('SELECT id, agent, kind, subject, source, status, created, finished, result, link, role FROM desk_tasks ORDER BY created DESC LIMIT ?').bind(TASKS_SHOWN).all(),
       db.prepare("SELECT agent, SUM(CASE WHEN status = 'done' AND finished >= ? THEN 1 ELSE 0 END) AS done, SUM(CASE WHEN status IN ('queued','running') THEN 1 ELSE 0 END) AS open FROM desk_tasks WHERE created >= ? OR status IN ('queued','running') GROUP BY agent").bind(start, start - 7 * 86_400_000).all(),
@@ -223,6 +226,9 @@ export async function getDesk(req, env, now = Date.now()) {
       db.prepare("SELECT k, v, at FROM bot_meta WHERE k >= 'host' AND k < 'hosu'").all(),
       readSettings(db),
       dayTrades(db, start, start + 86_400_000),
+      // Batch 11 E3/E4: the issues open now and those resolved in the last 30 days (lib/issues.js), for the rooms and agents.
+      db.prepare('SELECT id, k, agent, desk, severity, title, detail, opened, seen, hits, resolved, resolution FROM issues WHERE resolved IS NULL OR resolved >= ? ORDER BY COALESCE(resolved, seen) DESC LIMIT ?')
+        .bind(now - ISSUE_DAYS * 86_400_000, ISSUES_SHOWN).all().catch(() => ({ results: [] })),
     ]);
     const beats = {};
     let cutover = [];
@@ -232,17 +238,21 @@ export async function getDesk(req, env, now = Date.now()) {
     }
     const hosts = { cutover: Array.isArray(cutover) ? cutover : [], beats };
     const row = new Map((agents.results || []).map((r) => [r.id, r])), cnt = new Map((counts.results || []).map((r) => [r.agent, r]));
+    const issues = (iss.results || []).map(issueOut), byAgent = new Map();
+    for (const x of issues) { const c = byAgent.get(x.agent) || { open: 0, resolved: 0 }; c[x.resolved == null ? 'open' : 'resolved']++; byAgent.set(x.agent, c); }
     const body = JSON.stringify({
       ok: true, at: now, groups: GROUPS.map(([id, label]) => ({ id, label })),
       agents: AGENTS.map((a) => {
         const r = row.get(a.id) || {}, c = cnt.get(a.id) || {};
-        return { ...a, status: r.status || 'idle', lastRun: r.last_run || null, lastMsg: r.last_msg || null, done: Number(c.done || 0), open: Number(c.open || 0), host: hostOfAgent(a, hosts, now) };
+        return { ...a, status: r.status || 'idle', lastRun: r.last_run || null, lastMsg: r.last_msg || null, done: Number(c.done || 0), open: Number(c.open || 0), host: hostOfAgent(a, hosts, now),
+          issues: byAgent.get(a.id) || { open: 0, resolved: 0 } };
       }),
       desks: deskNumbers(strats.results || [], lifeSettings(settings.settings.lifecycle).slots, trades),
       hosts,
       tasks: (tasks.results || []).map((t) => ({ ...t })),
       funnel: fun,
       brain: Object.fromEntries((brain.results || []).map((r) => [r.kind, { n: Number(r.n), last: r.last }])),
+      issues: { open: issues.filter((x) => x.resolved == null), recent: issues.filter((x) => x.resolved != null), days: ISSUE_DAYS },
     });
     held = { at: now, body, etag: await etagOf(body) };
   }
