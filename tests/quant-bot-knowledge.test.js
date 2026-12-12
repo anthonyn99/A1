@@ -93,3 +93,25 @@ test('Batch 12 AQ10: each lesson says when it was last confirmed and whether it 
   assert.equal(by['k-kept'].confirmed, now - 2 * DAY);
   assert.deepEqual(by['k-kept'].strategies, [{ id: 's1', version: 1, stage: 'paper' }]);
 });
+
+test('a stale lesson revived (Tony\'s "Test again"): confirmed now, and one idea for its Scout that names the lesson', async (t) => {
+  const { conn, request } = await fixture(t);
+  const made = await request('/knowledge', { method: 'POST', body: { title: 'Opening range breakouts', lesson: 'Trade the first 15-minute range break with volume.', hypothesis: 'An ORB with 1.5x volume beats a plain ORB on day trades.', author: 'claude' } });
+  assert.equal(made.ok, true);
+  conn.prepare('UPDATE bot_knowledge SET updated = 1 WHERE id = ?').run(made.id);
+  assert.equal((await request('/knowledge')).items[0].stale, true);
+  assert.equal((await request('/knowledge/revive', { method: 'POST', body: { id: 'k-nope' } })).status, 404);
+  assert.equal((await request('/knowledge/revive', { method: 'POST', body: { id: 'BAD' } })).status, 400);
+  const r = await request('/knowledge/revive', { method: 'POST', body: { id: made.id } });
+  assert.equal(r.ok, true);
+  assert.ok(r.idea && r.idea.id > 0 && !r.idea.already);
+  const k = (await request('/knowledge')).items[0];
+  assert.equal(k.stale, false);                              // back in the Scouts' pack
+  const idea = conn.prepare("SELECT note, kind, role FROM research_requests WHERE kind = 'idea'").all();
+  assert.equal(idea.length, 1);
+  assert.match(idea[0].note, new RegExp('cite ' + made.id + ' in sources'));
+  assert.match(idea[0].note, /1\.5x volume/);              // the hypothesis is what gets tested
+  const again = await request('/knowledge/revive', { method: 'POST', body: { id: made.id } });
+  assert.equal(again.idea.already, true);                    // pressed twice: still one idea waiting
+  assert.equal(conn.prepare("SELECT COUNT(*) n FROM research_requests WHERE kind = 'idea'").get().n, 1);
+});
