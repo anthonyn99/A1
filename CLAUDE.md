@@ -176,6 +176,10 @@ here in full and wins over any older doc:
   usage, architecture audit, internet strategies, chart reading, integrity, learning): read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\cortex-evolve.md`; after every sub-step tick it, log it, and update the
   artifact's `#evolve` section (chapter 29) + the repo copy. **COMPLETE 2026-12-11** (E0-E10); its §0 lists Tony's open decisions and the first-session before and after.
+- **Helios learns from Alle-Quant** ("continue Alle-Quant", "continue AQ"; Batch 12, 2026-12-12, AQ0-AQ12: forecast
+  ledger, calibration, pre-order check, partial exits, daily-loss action, indicator agreement, lesson hygiene): read §0 of
+  `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\helios-alle-quant.md`; after every sub-step tick it, log it, and update
+  the artifact's `#alleq` section (chapter 33) + the repo copy. Tony: work nonstop until it is all done.
 - **Iris improvements** ("continue Iris", any change to Iris or TradeHub): Batch 9 (planned 2026-12-09, I0-I12 + MEM):
   **COMPLETE 2026-12-10**. Read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\iris.md`. Rulebook 23
   (every TradeHub change keeps Iris current) and 24 (Iris deletes only safely: asks first, undoable, never permanent) apply to every TradeHub edit.
