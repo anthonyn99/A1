@@ -233,6 +233,12 @@ const ok = (name, cond, extra) => {
     ok('phone: nothing on the page is wider than the screen (the office clips its own cards)', await js(`return [...document.querySelectorAll('[data-ncx-desk] *')].filter(function(e){ if (e.closest('.nco-labels')) return false; var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).length === 0;`),
       await js(`return [...document.querySelectorAll('[data-ncx-desk] *')].filter(function(e){ if (e.closest('.nco-labels')) return false; var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).slice(0,4).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);}).join(' ');`));
     await sleep(800); await shot('office-390');
+    // Tony 2026-12-11: a phone is lit exactly like a computer. A fresh HQ built at phone size has every room's lamp.
+    await boot({ quant: true }); await tab('cortex'); await until(`document.querySelector('[data-ncx-sub]')`, 15000);
+    await sub('Desk'); await until(`!!document.querySelector('[data-ncx-office] canvas') && globalThis._tbOps.cortexDesk.three()`, 20000); await sleep(1500);
+    const phoneLamps = await js(`return { dev: document.documentElement.dataset.dev, lamps: globalThis._tbOps.cortexDesk.lamps() };`);
+    ok('phone: built at phone size, every room is lit by its lamp, as on a computer', phoneLamps.dev === 'phone' && Object.keys(phoneLamps.lamps).length === 7 && Object.values(phoneLamps.lamps).every((l) => l && l.y > 0.9), JSON.stringify(phoneLamps));
+    await shot('office-390-lit');
     await size(1600, 1000);
     await boot({ quant: true, ls: { tb_look: 'classic' } });
     await tab('cortex'); await until(`document.querySelector('[data-ncx-sub]')`, 15000);
