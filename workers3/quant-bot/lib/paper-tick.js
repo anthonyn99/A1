@@ -3,7 +3,7 @@ import { isTradingDay } from '../core/holidays.js';
 import { paperBroker } from './alpaca.js';
 import { shardsFor } from './evaluate.js';
 import { marketClock } from './market.js';
-import { liveIntents } from './orders.js';
+import { liveIntents, scaledOf } from './orders.js';
 import { stagedStrategies } from './shard.js';
 import { notePaperFailure } from './paper-cycle.js';
 import { scannerLanes, scannerOutcomes } from './scanner.js';
