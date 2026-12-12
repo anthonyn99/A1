@@ -17,7 +17,7 @@ import { styleOf } from './scalp.js';
 import { leaderOf } from './leader.js';
 import { evalRule, series } from './strategy-rules.js';
 import { atr } from './indicators.js';
-import { replayTrail, extremes, minMove } from './trail.js';
+import { replayTrail, extremes, minMove, scaleLevel } from './trail.js';
 import { liveTape, entryCheck } from './desk-tape.js';
 
 export const BAR_MINUTES = { '1m': 1, '2m': 2, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240 };
@@ -212,10 +212,26 @@ export function exitReason(position, spec, bars, { now, session, daily, bench, v
   if (flattenDue(position, session.minutes, { half: session.half, flattenBy: spec.flattenBy })) return 'Session flatten due';
   const raw = bars || [], last = raw.at(-1);
   if (!isFresh(last, spec.timeframe, now, session) || last.t < position.opened) return null;
+  // AQ7: once part is taken at T1 the rest's take-profit order is gone (only a stop protects it), so the target is the bot's.
+  if (position.scaled && position.target > 0 && (position.side === 'short' ? last.l <= position.target : last.h >= position.target)) return 'TP hit on the rest at $' + Number(position.target).toFixed(2);
   const maxBars = spec.exit.any.find(isTime)?.bars;
   if (maxBars && raw.filter((bar) => bar.t >= position.opened).length >= maxBars) return 'Maximum hold of ' + maxBars + ' bars reached';
   const dayVolume = usesDaySetup(spec), input = dayVolume && volume ? withVolume(raw, session.date, volume) : raw;
   if (input.length < warmupOf(spec, { dayVolume }) || (dayVolume && input.at(-1).closedRvol == null)) return null;
   const result = evalLast(spec, input, { side: position.side, daily, bench, htf, lead, dayVolume, rules: 'exit' });
   return result.fire ? 'Signal exit at $' + last.c.toFixed(2) : null;   // CR2: was "Exit rule fired"
+}
+
+/** Batch 12 AQ7: is a partial exit due (exit.scaleOut, core/trail.js)? Once any closed bar since the entry reached atR R in
+ *  the trade's favour, and not yet taken (position.scaled) → { atR, part, then, level }, else null. The backtest sells
+ *  inside the bar at the level; the bot sells at market once the bar has closed (the gap is the bot's slippage). */
+export function scaleFor(position, spec, bars, { now, session } = {}) {
+  const so = spec && spec.exit && spec.exit.scaleOut;
+  if (!so || position.scaled || !(position.entry > 0)) return null;
+  const raw = bars || [], last = raw.at(-1);
+  if (!isFresh(last, spec.timeframe, now, session)) return null;
+  const level = scaleLevel(position, so);
+  if (level == null) return null;
+  const long = position.side !== 'short';
+  return raw.some((b) => b.t >= position.opened && (long ? b.h >= level : b.l <= level)) ? { atR: so.atR, part: so.part, then: so.then || 'breakeven', level } : null;
 }

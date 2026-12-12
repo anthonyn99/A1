@@ -7,11 +7,9 @@
 // and filled at the NEXT bar's open; a bar that spans both stop and target
 // counts the stop (the order inside a bar is not known), and a gap through the
 // stop fills at the open; one open trade per symbol. Portfolio level: cash
-// (no leverage: a short's proceeds are not spendable and its value is held as collateral), at most maxPositions open
-// (the strongest by the first entry rule's margin when more qualify), sizing,
-// costs on every fill, and rebalancing (open positions resized to their
-// target at the first bar of each week or month). A day strategy is flat at
-// each session's close.
+// (no leverage: a short's proceeds are not spendable and its value is held as collateral), at most maxPositions open (the
+// strongest by the first entry rule's margin when more qualify), sizing, costs on every fill, rebalancing (open positions
+// resized at the first bar of each week or month), a partial exit (exit.scaleOut, AQ7). A day strategy is flat at the close.
 // entryAt 'close' (daily bars, 2026-12-05): the signal fills at its own bar's close (a market-on-close order), and a time
 // exit `at: 'open'` leaves at the open N bars after the entry bar: { bars: 1, at: 'open' } is the overnight hold.
 import { seriesContext, evalRule, mirrorRule, marginOf, series, setupInvalid, setupOf } from './strategy-rules.js';
@@ -24,7 +22,7 @@ import { flattenMinute } from './risk-book.js';
 import { nyseHalfDays } from './holidays.js';
 import { regimeAt } from './desk-regime.js';
 import { tapeOf, entryCheck } from './desk-tape.js';
-import { nextStop, extremes } from './trail.js';
+import { nextStop, extremes, scaleStep } from './trail.js';
 import { TF_MIN, isIntraday, sessionCut, barSessions } from './timeframes.js';
 /** D8: a fill outside regular hours gives up a wider spread (pre and post x2, overnight x4, D2's probe: overnight quotes are wide). */
 export const EXT_SPREAD = Object.freeze({ pre: 2, post: 2, overnight: 4 });
@@ -164,7 +162,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
   }
   const ex = (spec.exit && spec.exit.any) || [];
   const trail = spec.exit && Array.isArray(spec.exit.trail) && spec.exit.trail.length ? spec.exit.trail : null;
-  const chand = trail && trail.find((t) => t.kind === 'chandelier');
+  const chand = trail && trail.find((t) => t.kind === 'chandelier'), so = (spec.exit && spec.exit.scaleOut) || null;
   const stopX = ex.find(isStop), targetX = ex.find(isTarget), timeX = ex.find(isTime), ruleX = ex.filter((x) => !isStop(x) && !isTarget(x) && !isTime(x));
   const slip = ((spec.costs && spec.costs.slippageCents) || 0) / 100, fees = !spec.costs || spec.costs.fees !== 'none';
   const sides = spec.side === 'both' ? ['long', 'short'] : [spec.side];
@@ -212,7 +210,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     if (long) cash += q.shares * fill - fee; else cash -= q.shares * fill;
     const pnl = (long ? fill - q.entry : q.entry - fill) * q.shares - fee - q.entryFee + q.realized;
     trades.push({ symbol: sym, sector: sectorOf[sym] || null, side: q.side, entryT: q.entryT, entry: q.entry, exitT: t, exit: fill, shares: q.shares,
-      pnl, ret: pnl / (q.entry * q.shares), r: q.riskPS > 0 ? pnl / (q.riskPS * q.shares) : null, bars: q.bars, reason, regime: q.regime, deskRegime: q.deskRegime, deskTape: q.deskTape, stop: q.stop, stop0: q.stop0, target: q.target,
+      pnl, ret: pnl / (q.entry * (q.full || q.shares)), r: q.riskPS > 0 ? pnl / (q.riskPS * (q.full || q.shares)) : null, bars: q.bars, reason, ...(q.full ? { part: q.full - q.shares, partAt: q.partAt } : {}), regime: q.regime, deskRegime: q.deskRegime, deskTape: q.deskTape, stop: q.stop, stop0: q.stop0, target: q.target,
       // Q3: the worst and best the trade saw while open, in R (MAE/MFE; null with no stop).
       maeR: q.riskPS > 0 ? Math.max(0, (long ? q.entry - q.lo : q.hi - q.entry) / q.riskPS) : null,
       mfeR: q.riskPS > 0 ? Math.max(0, (long ? q.hi - q.entry : q.entry - q.lo) / q.riskPS) : null });
@@ -273,6 +271,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     if (capLo < q.lo) q.lo = capLo;
     if (q.stop != null && (long ? b.o <= q.stop : b.o >= q.stop)) return close(sym, b.o, b.t, 'stop');
     if (q.stop != null && (long ? b.l <= q.stop : b.h >= q.stop)) return close(sym, q.stop, b.t, 'stop');
+    if (so && !q.full) { const k = scaleStep(q, b, so, long ? (px) => sell(px, sym) : (px) => buy(px, sym), fees ? feesOf : null); if (k) cash += long ? k.k * k.fill - k.fee : -k.k * k.fill; }   // AQ7
     if (q.target != null && (long ? b.o >= q.target : b.o <= q.target)) return close(sym, b.o, b.t, 'target');
     if (q.target != null && (long ? b.h >= q.target : b.l <= q.target)) return close(sym, q.target, b.t, 'target');
   }

@@ -108,3 +108,53 @@ export function extremes(bars, n) {
   }
   return { hi, lo };
 }
+
+/* Batch 12 AQ7 (docs/TradeHub/helios-alle-quant.md): a partial exit. `exit.scaleOut = { atR, part, then }`: when the price
+ * first reaches `atR` R in the trade's favour, `part` of the shares (whole shares, at least one kept) leave there; with
+ * then 'breakeven' the rest's stop moves to the entry from the next bar (never against a stop already better). One
+ * scale-out a trade. Opt-in: a strategy without it trades exactly as before. Simulated in core/simulate.js; the paper bot
+ * places it (A1 workers3/quant-bot lib/orders.js scaleOutIntent). */
+export const SCALE_THEN = Object.freeze(['breakeven', 'hold']);
+/** A scaleOut value → the reasons it is not usable ([] = fine, or none given). */
+export function checkScaleOut(s, { hasStop = true } = {}) {
+  if (s == null) return [];
+  const e = [];
+  if (typeof s !== 'object' || Array.isArray(s)) return ['exit.scaleOut is { atR, part, then }'];
+  if (!hasStop) e.push('a partial exit needs a stop (its R)');
+  if (!num(s.atR, 0.5, 5)) e.push('scaleOut: atR is 0.5 to 5 R');
+  if (!num(s.part, 0.25, 0.75)) e.push('scaleOut: part is 0.25 to 0.75 of the shares');
+  if (s.then != null && !SCALE_THEN.includes(s.then)) e.push('scaleOut: then is breakeven or hold');
+  return e;
+}
+/** Plain words: "take half off at 1 R and move the rest's stop to breakeven". */
+export function scaleOutText(s) {
+  if (!s) return '';
+  const part = s.part === 0.5 ? 'half' : Math.round(s.part * 100) + '%';
+  return `take ${part} off at ${s.atR} R` + ((s.then || 'breakeven') === 'breakeven' ? ' and move the rest\'s stop to breakeven' : '');
+}
+/** The shares a scale-out sells from `shares` (0 = it cannot split: one share, or a part that rounds to all or none). */
+export function scaleShares(shares, part) {
+  const k = Math.floor(shares * part);
+  return k >= 1 && k < shares ? k : 0;
+}
+/** One bar's scale-out for a simulated open position q ({ side, entry, shares, riskPS, stop, realized }) under `so`:
+ *  the stop was already checked for this bar (it wins inside a bar); a gap past the level fills at the open, a touch at
+ *  the level. Mutates q (shares, realized, full = the shares before, the breakeven stop from the next bar) and returns
+ *  { k, fill, fee } for the caller's cash, or null. fillOf(px) = the price after slippage; feeOf(k, fill) = the fee. */
+export function scaleStep(q, b, so, fillOf, feeOf = null) {
+  if (!so || q.full || !(q.riskPS > 0)) return null;
+  const long = q.side === 'long', lvl = q.entry + (long ? 1 : -1) * so.atR * q.riskPS;
+  const px = long ? (b.o >= lvl ? b.o : b.h >= lvl ? lvl : null) : (b.o <= lvl ? b.o : b.l <= lvl ? lvl : null);
+  const k = px == null ? 0 : scaleShares(q.shares, so.part);
+  if (!k) return null;
+  const fill = fillOf(px), fee = long && feeOf ? feeOf('sell', k, fill) : 0;
+  q.realized += (long ? fill - q.entry : q.entry - fill) * k - fee;
+  q.full = q.shares; q.shares -= k; q.partAt = b.t;
+  if ((so.then || 'breakeven') === 'breakeven' && (q.stop == null || (long ? q.stop < q.entry : q.stop > q.entry))) q.stop = q.entry;
+  return { k, fill, fee };
+}
+/** The price a scale-out sells at: atR R from the entry, R from the first stop (stop0, else stop); null without a stop. */
+export function scaleLevel(p, so) {
+  const stop = p.stop0 > 0 ? p.stop0 : p.stop, risk = Math.abs(p.entry - stop);
+  return so && stop > 0 && risk > 0 ? p.entry + (p.side === 'short' ? -1 : 1) * so.atR * risk : null;
+}
