@@ -1684,11 +1684,19 @@ SENTIMENT — judge it for each stock on its own, the way that stock will trade 
 - score magnitude: 0.7-1.0 thesis-changing (CEO ouster, fraud, guidance shock, transformative deal); 0.4-0.7 material; 0.15-0.4 mild. A neutral is 0.
 `;
 
+// "NET=Cloudflare (Cybersecurity)": the company beside the symbol, so the model
+// never matches a ticker by its letters.
+function tickerMapLine(sectors){
+  return Object.entries(sectors).map(([t,s]) => { const n = companyName(t); return n ? `${t}=${n} (${s})` : `${t}=${s}`; }).join(', ');
+}
+const TICKER_IDENTITY_RULE = `TICKER IDENTITY: a watchlist ticker means ONLY the company named beside it above. Never tag a ticker because its letters look like another company's name or symbol: NET is Cloudflare, not Netflix (NFLX); AMD is not Amdocs; MU is not a music company. A company that is not on the watchlist gets no ticker of its own; tag only the watchlist names the story really affects.`;
+
 function buildGeminiPrompt(events, wl, sectors){
   wl = wl || WATCHLIST; sectors = sectors || SECTORS;
   return `You are a stock market intelligence analyst for an active trader monitoring this watchlist: ${wl.join(', ')}.
 
-Sector map: ${Object.entries(sectors).map(([t,s])=>`${t}=${s}`).join(', ')}
+Sector map: ${tickerMapLine(sectors)}
+${TICKER_IDENTITY_RULE}
 
 TASK: For each news event below, assign the watchlist ticker it is MOST about, write a trader summary, and score its market impact.
 
@@ -1770,7 +1778,8 @@ function buildNIMPrompt(events, wl, sectors){
   }).join('\n\n---\n\n');
 
   return `Watchlist: ${wl.join(', ')}
-Sector map: ${Object.entries(sectors).map(([t,s])=>`${t}=${s}`).join(', ')}
+Sector map: ${tickerMapLine(sectors)}
+${TICKER_IDENTITY_RULE}
 
 Analyze each news event below. INDUSTRY / SUPPLY-CHAIN / COMPETITOR / COMMODITY / MACRO news is RELEVANT even when it names none of the watchlist companies — a rival's capex cut, a supply glut/shortage, a commodity move, or an export control drives our names directly. If candidateTickers (TICKERS) is non-empty, primaryTicker MUST be one of them unless there is zero connection; only use "NONE" for true off-watchlist noise. Score by REAL market impact: a sector-wide shift actively moving the stock is major-to-critical (70-95) even if indirect. primaryTicker is the story's SUBJECT (whose CEO/board/earnings/deal/rating it is), not a rival that benefits.
 ${SENTIMENT_RULES}${FACT_RULES}
@@ -3974,7 +3983,11 @@ async function aiAnalyzeWindow(env, ctx, eventsSubset, wl, sectors){
     const map = new Map(out.map(o => [o.id, o]));
     for (const ev of batches[bi]){
       const ai = map.get(ev.id);
-      if (ai && ai.primaryTicker && ai.primaryTicker !== 'NONE' && wlSet.has(ai.primaryTicker)){
+      // An AI primary the scanner never found, that only looks like a word in
+      // the story ("Netflix" read as NET), falls through to the raw card.
+      const aiLook = ai && !(ev.candidateTickers||[]).includes(ai.primaryTicker) &&
+        tickerLookalike(ai.primaryTicker, [ai.summary||'', ...(ev.sources||[]).map(s => s && s.headline || '')].join(' . '));
+      if (ai && !aiLook && ai.primaryTicker && ai.primaryTicker !== 'NONE' && wlSet.has(ai.primaryTicker)){
         enriched.push({
           id: ev.id,
           primaryTicker: ai.primaryTicker,
@@ -4093,7 +4106,7 @@ function mergeAddlTickers(aiAddl, ev, primary, wlSet, aiSummary){
   const out = all.filter(t => stated.has(t)).slice(0, ADDL_MAX);
   for (const t of all){
     if (out.length >= ADDL_UNSTATED_MAX || out.length >= ADDL_MAX) break;
-    if (!stated.has(t) && aiSet.has(t)) out.push(t);
+    if (!stated.has(t) && aiSet.has(t) && !tickerLookalike(t, text)) out.push(t);
   }
   return out;
 }
