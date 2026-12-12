@@ -67,6 +67,9 @@ doc disagree, this file wins.
     #F7D3E1) are the palette. The pinks are tertiary colours, sprinkled through
     every tab (TradeHub's included): a highlight, a ring, a label, never the
     main fill.
+26. US spelling everywhere, never British: color, center, favor, realized,
+    canceled, labeled. That covers the UI, docs, comments, commit messages
+    and anything else written in A1 or A1-Priv.
 
 ## Usage
 
