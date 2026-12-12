@@ -444,3 +444,38 @@ test('a flatten blocked by the resting stop cancels every leg, waits for Alpaca,
     }
   }
 });
+
+test('Batch 12 AQ6: the last check before an entry, one latest-trade read a tick, a stale reading never blocks', async (t) => {
+  const { DB, conn } = await fixture(t);
+  const { paperCycle } = await import('../workers3/quant-bot/lib/paper-cycle.js');
+  const { putMarketContext } = await import('../workers3/quant-bot/lib/context.js');
+  const { preOrderCheck } = await import('../workers3/quant-bot/lib/orders.js');
+  const moment = Date.parse('2026-12-07T14:35:00Z');
+  // pure: long and short, the 0.25 R room, stale and missing readings
+  const L = { side: 'long', price: 100, stop: 98 }, S = { side: 'short', price: 100, stop: 102 };
+  assert.equal(preOrderCheck(L, { price: 99.9, at: moment }, moment), null);
+  assert.match(preOrderCheck(L, { price: 97.9, at: moment }, moment), /already reached the stop/);
+  assert.match(preOrderCheck(L, { price: 98.4, at: moment }, moment), /within 0\.20 R of the stop/);
+  assert.match(preOrderCheck(S, { price: 101.8, at: moment }, moment), /within 0\.10 R/);
+  assert.equal(preOrderCheck(L, { price: 97, at: moment - 3 * 60000 }, moment), null);   // stale: goes as before
+  assert.equal(preOrderCheck(L, null, moment), null);
+  // in the cycle
+  await enableFixturePaper(conn, moment);
+  await putMarketContext({ DB }, { earnings: { AMD: { next: null, asOf: moment }, NVDA: { next: null, asOf: moment } } }, moment);
+  const submitted = [], reads = [];
+  const broker = {
+    account: async () => ({ equity: '100000', last_equity: '100000', buying_power: '100000' }),
+    positions: async () => [], orders: async () => [], fills: async () => [],
+    submit: async (body) => { submitted.push(body.symbol); return { id: 'e-' + body.symbol, status: 'new', filled_qty: '0' }; },
+    latestTrades: async (syms) => { reads.push(syms); return { AMD: { price: 20.1, at: moment - 20000 }, NVDA: { price: 17.9, at: moment - 20000 } }; },
+  };
+  const mk = (sym, id) => ({ strategy: id, symbol: sym, version: 1, price: 20, stop: 18, target: 24, style: 'swing', side: 'long', barTime: moment - 60000, why: 'fixture', maxPositions: 6 });
+  const inputs = { now: moment, session: { date: '2026-12-07', minutes: 575, openMin: 570, open: true, half: false, closeMin: 960 },
+    rows: [{ id: 'amd-s', version: 1, stage: 'paper', spec: { id: 'amd-s', horizon: 'swing' } }, { id: 'nvda-s', version: 1, stage: 'paper', spec: { id: 'nvda-s', horizon: 'swing' } }],
+    outcomes: [mk('AMD', 'amd-s'), mk('NVDA', 'nvda-s')], exits: [], dataError: null };
+  await paperCycle({ DB }, inputs, broker, () => moment);
+  assert.deepEqual(submitted, ['AMD']);
+  assert.equal(reads.length, 1); assert.deepEqual(reads[0].sort(), ['AMD', 'NVDA']);
+  const skip = conn.prepare("SELECT why FROM bot_events WHERE kind = 'skip' AND symbol = 'NVDA'").get();
+  assert.match(skip.why, /already reached the stop \(\$18\.00\)/);
+});
