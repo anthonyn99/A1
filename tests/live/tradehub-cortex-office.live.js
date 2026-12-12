@@ -186,6 +186,23 @@ const ok = (name, cond, extra) => {
     const cost1 = await js(`return globalThis._tbOps.cortexDesk.info();`);
     ok('...a lap of every room changes no geometry or texture count (nothing made per visit)', cost1 && cost1.geometries === cost0.geometries && cost1.textures === cost0.textures, JSON.stringify(cost0) + ' -> ' + JSON.stringify(cost1));
 
+    // 2026-12-12 (Tony: the HQ lagged while turning): a real drag writes no style to the hidden name tags, and the shared
+    // scrollbar measures nothing while a button is held; the frame pace is known (an even half rate on a fast screen
+    // the device cannot keep up with).
+    {
+      const cv = await js(`var r=document.querySelector('[data-ncx-office] canvas').getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2];`);
+      await js(`window.__tagW=0; window.__sbM=0; window.__mo2=new MutationObserver(function(ms){ ms.forEach(function(m){ if(m.target.classList&&m.target.classList.contains('nco-tag')) window.__tagW++; }); }); window.__mo2.observe(document.querySelector('.nco-labels'),{subtree:true,attributes:true});
+        var d=Element.prototype, g=Object.getOwnPropertyDescriptor(d,'scrollHeight'); Object.defineProperty(document.documentElement,'scrollHeight',{configurable:true,get:function(){ window.__sbM++; return g.get.call(this); }}); return 1;`);
+      await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cv[0], y: cv[1], button: 'left', clickCount: 1 });
+      for (let i = 0; i < 40; i++) { await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cv[0] + i * 6, y: cv[1], button: 'left', buttons: 1 }); await sleep(16); }
+      await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cv[0] + 240, y: cv[1], button: 'left', clickCount: 1 });
+      await sleep(300);
+      const w = await js(`window.__mo2.disconnect(); delete document.documentElement.scrollHeight; return { tags: window.__tagW, sb: window.__sbM, pace: globalThis._tbOps.cortexDesk.pacing() };`);
+      ok('a drag through the HQ writes nothing to the hidden name tags and the scrollbar measures nothing while the button is held', w.tags === 0 && w.sb === 0, JSON.stringify(w));
+      ok('...the HQ knows the screen\'s tick (pacing)', w.pace && w.pace.tick > 3 && w.pace.tick < 40 && typeof w.pace.halve === 'boolean', JSON.stringify(w.pace));
+      await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await sleep(1200);
+    }
+
     console.log('\n4c. The robots (CR9): working, idle, asleep from the live status, blended as it changes');
     const rs = async () => Object.fromEntries((await js(`return globalThis._tbOps.cortexDesk.robots();`)).map((x) => [x.id, x]));
     let R0 = await rs();
