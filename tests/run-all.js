@@ -39,19 +39,37 @@ const files = [
   ...fs.readdirSync(DIR).filter((f) => f.endsWith('.test.js') || f.endsWith('.test.mjs')).sort(),
 ];
 
+// Claude Queue's check after each task: only the suites the change can affect
+// (see select-suites.js). The queue runs the full suite at night.
+const STUDYOS = 'V1: npm run test:studyos';
+let toRun = files;
+if (process.env.CLAUDE_QUEUE_CHECK === 'changed') {
+  const { selectSuites } = require('./select-suites');
+  const sel = selectSuites(files.filter((f) => f !== FIRST), process.env.CLAUDE_QUEUE_BASE);
+  if (sel) {
+    toRun = [...(files.includes(FIRST) ? [FIRST] : []), ...sel.picked];
+    if (sel.studyos) toRun.push(STUDYOS);
+    console.log(`Quick check: ${toRun.length} of ${files.length} suites, for ${sel.files.length} changed file(s).`);
+  } else {
+    console.log('Quick check: the change touches shared code or tooling, so every suite runs.');
+  }
+}
+
 const failed = [];
-for (const f of files) {
+for (const f of toRun) {
   process.stdout.write(`\n\u001b[1m── ${f}\u001b[0m\n`);
-  const r = spawnSync(process.execPath, [path.join(DIR, f)], { stdio: 'inherit' });
+  const r = f === STUDYOS
+    ? spawnSync('npm run test:studyos', { cwd: path.join(DIR, '..', 'V1'), stdio: 'inherit', shell: true })
+    : spawnSync(process.execPath, [path.join(DIR, f)], { stdio: 'inherit' });
   const code = r.status === null ? 1 : r.status;
   if (code !== 0) failed.push(`${f} (exit ${code})`);
 }
 
 console.log('\n' + '='.repeat(64));
 if (failed.length) {
-  console.log(`FAILED — ${failed.length} of ${files.length} suites:`);
+  console.log(`FAILED — ${failed.length} of ${toRun.length} suites:`);
   failed.forEach((f) => console.log('  ✗ ' + f));
   process.exitCode = 1;
 } else {
-  console.log(`All ${files.length} suites passed.`);
+  console.log(`All ${toRun.length} suites passed.`);
 }
