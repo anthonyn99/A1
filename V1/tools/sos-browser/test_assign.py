@@ -127,6 +127,14 @@ t("follow-ups: a submission check per assignment, the posts of the discussion",
 t("follow-ups: the starter SQL and the guidelines page are read as text",
   ("text", "4034316:36") in reqs and ("text", "4034316:91") in reqs, reqs)
 t("news: recent only", [n["id"] for n in plan["news"]["4034316"]] == ["5"])
+t("an announcement names the item it is about", plan["news"]["4034316"][0]["items"] == ["db4444172"],
+  plan["news"]["4034316"][0].get("items"))
+t("modules come with D2L's ids", {"id": "3", "title": "Learning Module 3"} in plan["modules"]["4034316"], plan["modules"])
+news = [{"title": "Assignment 7B Help", "text": "Office hours Friday."}, {"title": "Queues", "text": "Nice work everyone"},
+        {"title": "Queues assignment due date extended", "text": ""}]
+dd.mentions(news, [{"id": "db7", "title": "Assignment 7"}, {"id": "dbq", "title": "Queues"}])
+t("'Assignment 7B Help' names Assignment 7", news[0]["items"] == ["db7"], news[0])
+t("an item named by words needs a deadline word too", news[1]["items"] == [] and news[2]["items"] == ["dbq"], news)
 
 extra = {"res": {
     "sub|4034316:db4444172": {"data": []},

@@ -133,7 +133,8 @@ python driver.py doctor --site claude
 |---|---|
 | `POST /api/ai/jobs`, `GET /api/ai/jobs/<id>` | The Claude Pro provider: one `ask` job each. Jobs run one at a time on a background thread and are journaled to `jobs.json`. Jobs of the removed modes (`rewrite`, `notebooklm`, `kit`) fail instead of running. |
 | `POST /api/convert/pdf` | A slide deck or Word file → its PDF |
-| `POST /api/d2l/*`, `GET /api/d2l/staged/...` | D2L course sync (`d2l.py`) |
+| `POST /api/d2l/*`, `GET /api/d2l/staged/...` | D2L course sync (`d2l.py`), and `/api/d2l/detail`: assignment prep's read of items due within a week (`d2l_detail.py`) |
+| `POST /api/assign/workspace`, `/api/assign/open`, `/api/assign/draft` | Assignment prep: make or refresh an item's folder, open it in VS Code or Explorer, read her draft for the check (`workspace.py`, origin-gated) |
 | `GET /api/apps`, `POST /api/launch`, `POST /api/close`, `GET /api/running` | TaskHub's AI prep and Neo (`launcher.py`, origin-gated) |
 
 **The `ask` mode** (`server.py _run_ask_job`) is deliberately dumb: it sends the
@@ -148,6 +149,13 @@ convert_to_pdf`). Each file converts once (stored by content hash in
 without it the run stops before sending anything. COM always starts Word as its
 own hidden `/Automation` instance, and `_word_export` quits that instance once it
 holds no documents; her own Word windows are never touched.
+
+**Assignment prep folders** live in `Documents\StudyOS\<Class>\<Item>\` on
+this PC (rulebook 21: her own work, so it stays local and is never synced).
+On a new PC nothing needs restoring by hand: open an item's Prep popup and
+press **Open folder** (or **Rebuild**), and the helper makes the folder again
+with the instructor's files, BRIEF.md and CLAUDE.md. Her own files are only
+where she saved them; copy the `Documents\StudyOS` folder across to keep them.
 
 ## When something breaks
 

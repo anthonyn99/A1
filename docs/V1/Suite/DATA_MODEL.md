@@ -72,6 +72,7 @@ document; see `_sosSerializeClasses()` below.
 | `studyos_notes/{moduleId}` | One doc per Notes module (rich-text bodies). Read-only backup since 2026-10-29: notes are V's Notebook, `dashboards/studyos_notebook` (see [notebook.md](notebook.md)) |
 | `dashboards/studyos_lock` | App-lock state |
 | `dashboards/studyos_shield_apps` | Shield app list |
+| `dashboards/studyos_assignment_prep` | Assignment prep: `{ v, items: { '<ou>_<id>': Prep }, seen: { ou: [newsIds] }, at }`. Written only by the PC with the helper, fetched (not subscribed) by every device. See ARCHITECTURE.md §8 |
 
 Paths are overridable via `PATHS` in `config/config.js`; the values above are
 the fallbacks hard-coded in `firebase-sync.js`.
@@ -156,6 +157,31 @@ devices), while the inline blob and transient flags (`_uploading`,
   notes: String,
   notif: String,        // ISO timestamp or 'none'
   repeat, repeatDays, repeatEndDate, repeatId?,
+  _d2l?: { k, at, o, ou },  // imported from D2L: feed key, when, item id ('db123'/'qi45'/'tp6'), course id
+}
+```
+
+`_d2l.o` / `_d2l.ou` tie a task to its record in
+`dashboards/studyos_assignment_prep`; tasks imported before 2026-12-12 match
+by class and title instead.
+
+### Prep — one item of `dashboards/studyos_assignment_prep`
+
+```js
+{
+  key, ou, tool, id, title, due, end, points, url, classId, taskId,
+  module: { id, title, path },          // the Content module that holds its files
+  sources: [{ topicId, title, ext, kind, role, modified }],  // role: spec|starter|slides|other
+  attachments, instructions,            // instructions capped at 4,000 characters
+  submitted: true|false|undefined, graded, hash,   // hash: due + instructions + files
+  news?: [{ id, title, text, at }],     // announcements that name it (3 newest)
+  prep?: { hash, at, md, checklist, estimate, questions, covered, sections,
+           stale, servedBy, textOnly, files, from: { due, instr, src },
+           failedHash?, failedAt?, error? },
+  check?: { at, md, files, servedBy },  // the last draft check, code removed
+  notes?: { at, fileId?, moduleId?, count?, skipped?, error? },  // exam notes
+  folder?: 'C:\\Users\\...\\Documents\\StudyOS\\<Class>\\<Item>',
+  alert, changed, seenAt, doneByD2L?
 }
 ```
 
@@ -397,6 +423,7 @@ per session gets its own document.**
 | classes, events, tasks, notes, ksu, d2l | `dashboards/studyos` (one doc) | Whole-document last-write-wins, on a 400 ms debounce |
 | Notes (V's Notebook) | `dashboards/studyos_notebook` (was `studyos_notes/{moduleId}`) | Notebook's per-page sync ([notebook.md](notebook.md)) |
 | **Study sessions** | `dashboards/studyos_sessions` | **Union by id** (append-only, so nothing is ever lost) |
+| Assignment prep | `dashboards/studyos_assignment_prep` | One writer (the PC with the helper); fetched fresh before each write, never written before the server copy is seen, unchanged writes skipped |
 
 ### Why sessions are not in the main document
 

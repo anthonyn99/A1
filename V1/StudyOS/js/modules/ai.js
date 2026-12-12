@@ -479,12 +479,15 @@ const NOTES_STYLE =
   '- Tables for comparisons and step-by-step traces, one row per line.\n' +
   '- Short paragraphs, **bold** for the terms to remember, concrete worked examples with real values.';
 
-export const NOTES_RULE =
+/* The fence alone: any Markdown answer that must survive a chat site (the
+ * notes below, Assignment prep's brief and draft check). */
+export const FENCE_RULE =
   'Write the complete answer inline in the chat — do NOT create an artifact, a file, a canvas or a ' +
   'document. Put ALL of it inside ONE fenced code block opened with ````markdown (four backticks) ' +
   'and closed with ```` , so the Markdown arrives exactly as written. Nothing before or after the ' +
-  'block. Do not search the web: everything you need is in this message and its attachments.\n\n' +
-  NOTES_STYLE;
+  'block. Do not search the web: everything you need is in this message and its attachments.';
+
+export const NOTES_RULE = FENCE_RULE + '\n\n' + NOTES_STYLE;
 
 const CODE_LABEL = /^\s*(markdown|md|text|plaintext|copy|copy code|code)\s*$/i;
 
@@ -563,6 +566,7 @@ const MAX_PDFS_TOTAL_BYTES = 50 * 1024 * 1024;
  * @param {string} [o.orcaPick]  the ORCA model for this call (default: notesPick())
  * @param {(w:{until:number, why:string}|null)=>void} [o.onWait]  ORCA is busy
  * @param {string} [o.key]  a stable id (the bridge's cache)
+ * @param {string} [o.replyRule]  the reply format (default: NOTES_RULE, the notes PDF's)
  * @returns {Promise<{ text:string, provider:string, model:string, servedBy:string, textOnly:boolean }>}
  */
 export async function generateText(o) {
@@ -588,7 +592,7 @@ export async function generateText(o) {
   const spec = {
     system: o.system || '', prompt: o.prompt, pdfs, attachPdf: true, attachFile: true,
     docText: '',                    // the files themselves, no extracted copy
-    replyRule: NOTES_RULE, keepCut: true, maxTokens: o.maxTokens,
+    replyRule: o.replyRule || NOTES_RULE, keepCut: true, maxTokens: o.maxTokens,
     key: o.key || '', fileId: o.fileId || '', onWait: o.onWait,
   };
 
@@ -1239,4 +1243,4 @@ export function hash(text) {
 
 export default { ocrPages, pdfText, pdfPages, pdfPageImages, pageText, linesFromItems, PROVIDERS, ORCA_MODELS, servedName, detectOrcaModels, settings, saveSettings, active, generateJSON, testConnection, extractJSON, repairPrompt, hash, AIError,
   looksCutOff, continuationText, stitch, continuationPrompt, spillText, setSleep, setPdfText,
-  generateText, notesFromReply, joinCut, notesPick, claudeBrowserRow, NOTES_RULE };
+  generateText, notesFromReply, joinCut, notesPick, claudeBrowserRow, NOTES_RULE, FENCE_RULE };

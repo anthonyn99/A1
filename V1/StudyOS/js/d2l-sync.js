@@ -482,7 +482,9 @@
           notif: (prior && prior.notif) || 'none',              // local wins
           repeat: 'none', repeatDays: [], repeatEndDate: '',
           done: doneFor(i.key, prior ? prior.done : false),     // local wins
-          _d2l: { k: i.key, at: Date.now() },
+          // o/ou: the D2L item itself ("db4440612" in course 4034534), so
+          // Assignment prep can find the task of an item it read.
+          _d2l: { k: i.key, at: Date.now(), o: i.objectId || '', ou: String(i.courseKey || '').replace(/^ou/, '') },
         });
         if (!prior) report.added++; else if (changed) report.updated++; else report.unchanged++;
       } else {
@@ -1286,6 +1288,7 @@
       else await window.uiAlert(PUSH_HELP[pushState()] || PUSH_HELP.off, { title: 'Notifications are off' });
     };
     var host = s.status.host;
+    rememberHost(host);
     var vc = m.querySelector('[data-verify]');
     if (vc) vc.onclick = function () { checkPages(map, host); };
     var vs = m.querySelector('[data-signin]');
@@ -1435,6 +1438,7 @@
 
       var vNote = await refreshVerify(map, p.host, force);
       filesHost = p.host;
+      rememberHost(p.host);
       var rep = reconcile(p, map);
       var err = guard(rep);
       if (err) { setAttention(err); return { blocked: err }; }
@@ -1468,7 +1472,13 @@
     } finally {
       _autoBusy = false;
       // Course files after the deadlines, in the background: it can take minutes.
-      if (filesHost) autoFiles(filesHost).catch(function () {});
+      // Then Assignment prep (js/modules/assignment-prep.js), so the course
+      // files just imported are there for it to reuse.
+      if (filesHost) {
+        autoFiles(filesHost).catch(function () {}).then(function () {
+          if (window.sosAssignPrep && window.sosAssignPrep.auto) window.sosAssignPrep.auto({ host: filesHost }).catch(function () {});
+        });
+      }
     }
   }
 
@@ -1482,6 +1492,18 @@
 
   // Test seam: scripts/test-d2l-client.mjs drives reconcile() directly so the
   // done-carry-over can be asserted on the rebuilt items, not just on counts.
+  /* Assignment prep (js/modules/assignment-prep.js) talks to the bridge
+     through these, so the PC-only rules (health first, timeouts) stay one copy. */
+  var HOST_KEY = 'sos_d2l_host';
+  function rememberHost(h) { try { if (h) localStorage.setItem(HOST_KEY, String(h)); } catch (e) {} }
+  window.sosD2LBridge = {
+    on: bridgeOn, call: bridgeCall, take: bridgeTake,
+    host: function () { try { return localStorage.getItem(HOST_KEY) || ''; } catch (e) { return ''; } },
+    map: function () { return bridge() && B.getD2LMap ? upgradeMap(B.getD2LMap()) : null; },
+    mappedOus: function () { var m = this.map(); return m ? mappedOus(m) : []; },
+    titleKey: titleKey,
+  };
+
   window._d2lInternals = { reconcile: reconcile, guard: guard, learnDone: learnDone,
                            learnNewKeysOnly: learnNewKeysOnly, doneFor: doneFor,
                            localizeTime: localizeTime, defaultMap: defaultMap,

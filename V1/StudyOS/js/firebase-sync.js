@@ -14,6 +14,7 @@
  *   window._fbSaveReminder(r)  push reminder → /reminders  (read by the cron)
  *   window._fbDeleteReminder(id)
  *   window._fbSaveFcmToken(t)  device push token → /fcm_tokens
+ *   window._fbLoadAssignPrep() / _fbSaveAssignPrep(d)  Assignment prep (fetched, PC writes)
  *
  *   events: fb-ready, fb-sos-remote, fb-sos-synced, fb-sos-saved, fb-sos-error
  *
@@ -580,6 +581,35 @@ if (!window.STUDYOS_CONFIG_READY || !window.STUDYOS_CONFIG_READY('firebase')) {
       if (snap && snap.exists()) return (snap.data() || {}).apps || [];
     } catch (e) { console.warn('[StudyOS] PC app list load failed:', e); }
     return null;
+  };
+
+  /* ══ Assignment prep ═════════════════════════════════════════════════════
+   * dashboards/studyos_assignment_prep: one document, written only by the PC
+   * that runs the bridge (js/modules/assignment-prep.js), read anywhere.
+   * FETCHED, not subscribed: it changes a few times a day, and a standing
+   * listener would cost every device a listener slot for a popup most sessions
+   * never open. No save lands before this session has read the server copy
+   * (the stale-overwrite rule above), and an unchanged one is skipped. */
+  const apRef = doc(db, PATHS.assignPrep || 'dashboards/studyos_assignment_prep');
+  let _apSeen = false, _apLast = '';
+  window._fbLoadAssignPrep = async () => {
+    try {
+      await window._fbAuthReady;
+      const snap = await _freshGet(apRef);
+      if (!snap) return null;
+      if (snap.metadata && snap.metadata.fromCache === false) _apSeen = true;
+      const d = snap.exists() ? (snap.data() || {}) : {};
+      if (_apSeen) _apLast = JSON.stringify(d);
+      return d;
+    } catch (e) { console.warn('[StudyOS] assignment prep load failed:', e && e.code); return null; }
+  };
+  window._fbSaveAssignPrep = async (data) => {
+    if (!_apSeen) return false;
+    const s = JSON.stringify(data || {});
+    if (s === _apLast) return true;
+    const ok = await _guardedWrite(apRef, data, 'Assignment prep');
+    if (ok) _apLast = s;
+    return ok;
   };
 
   /* ══ Push reminders ══════════════════════════════════════════════════════

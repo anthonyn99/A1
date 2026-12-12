@@ -4437,6 +4437,7 @@ function openAddTaskForClass() {
   const classField = _sosEl('inp-task-class-field');
   if (classField) classField.style.display = 'none';
   _sosResetTaskRepeatUI(null);
+  _sosDecorateTask(null);
   _sosOpen('modal-add-task');
 }
 
@@ -4465,6 +4466,7 @@ function openAddTaskGlobal() {
     sel.value = '';
   }
   _sosResetTaskRepeatUI(null);
+  _sosDecorateTask(null);
   _sosOpen('modal-add-task');
 }
 
@@ -4494,7 +4496,15 @@ function openEditTask(taskId) {
     sel.value = t.classId || '';
   }
   _sosResetTaskRepeatUI(t);
+  _sosDecorateTask(t);
   _sosOpen('modal-add-task');
+}
+
+// A D2L task's Prep line at the top of its popup (js/modules/assignment-prep-ui.js;
+// null clears it for a new task). A hook, so this file never imports a module.
+function _sosDecorateTask(t) {
+  try { if (typeof window.sosDecorateTaskModal === 'function') window.sosDecorateTaskModal(t); }
+  catch (e) { console.warn('[StudyOS] task prep line:', e); }
 }
 
 // Build notifyAt ISO string for a task given its dueDate, dueTime, and notif offset (minutes)

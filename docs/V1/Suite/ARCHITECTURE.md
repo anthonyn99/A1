@@ -333,21 +333,19 @@ Added after the extraction. Pulls the student's D2L calendar into `classes` /
 
 ### Scope, and why it is this small
 
-**The calendar ICS feed is the only D2L data a student can reach.** Everything
-else in Brightspace — grades, announcements, course files, content modules —
-is behind the Valence API, which requires an OAuth client that a Brightspace
-**administrator** registers. There is no student-side workaround.
-
-So this integration imports courses, assignments and calendar events, and
-nothing else. Grades and announcements would additionally need data models that
-do not exist here at all: `event.weight` is an input to the priority score
-(`_sosPriorityScore`, js/studyos.js), not an earned score, and there is no
-announcements concept anywhere.
+**Two ways in, and only two.** The Worker reads the calendar ICS feed, the
+one D2L source a server can reach without her session. Everything else
+(course pages, course files, assignment details, submissions, announcements,
+grades) is read by the helper on her PC (`V1/tools/sos-browser/`), inside a
+Chrome profile she signed in to herself, through Brightspace's own JSON
+routes (`/d2l/api/le/...`) called from the page. A student's session reaches
+those routes; no administrator OAuth client is involved, because nothing
+leaves her browser.
 
 > **Do not scrape Brightspace HTML.** It breaks on every Brightspace release.
-> The two exceptions to "feed only" are the course pages check (below, v2) and
-> course files (below): both read through D2L's own JSON routes, read only,
-> from Veda's PC, in a browser she signed in to herself, about once a day.
+> The helper only calls the JSON routes, **read only** (GETs; it never
+> submits, posts or changes anything), from Veda's PC, about once a day:
+> the course pages check (v2), course files, and assignment prep (below).
 
 ### Why `js/studyos.js` was edited, given §3
 
@@ -605,3 +603,68 @@ Workers APIs, and the client tests run `d2l-sync.js` in a `vm` sandbox with a
 fake DOM. The tenant-specific course-name format in `classify.js` is the part
 most likely to need re-tuning against a real feed; `/feed/set` reports the
 detected courses so that can be checked before any data is imported.
+
+### Assignment prep (2026-12-12)
+
+Every graded D2L item (assignment, homework, lab, quiz, exam, discussion) due
+within a week gets its setup done before she starts: a brief, a folder with
+the instructor's files, a draft check on request, a tick when D2L shows it
+submitted, a push when it changes or an announcement names it. Veda's line:
+**prep and a check of her draft; the AI never writes the deliverable.** The
+record of the build and what is left: [assignment-prep.md](../StudyOS/assignment-prep.md).
+
+```
+StudyOS on the PC (d2l-sync autoSync -> autoFiles -> sosAssignPrep.auto)
+  POST /api/d2l/detail {host, ous}     1 Chrome run, cached 6 h (d2l_detail.py)
+       dropbox folders, quizzes, topics, toc, news, grades, whoami
+       + per item due in 7 days: its Content module (by quick-link rCode),
+         spec/starter files, submission state, announcements naming it
+  merge -> dashboards/studyos_assignment_prep   (hash per item: change watch)
+  applyDone: submitted -> setTaskDone; open -> "due in 24 hours" reminder
+  build (<= 3 a pass): spec PDFs + texts -> ONE ask (Notes model, ORCA)
+  POST /api/assign/workspace           Documents\StudyOS\<Class>\<Item>\
+       from-d2l/ (instructor files, zips unpacked safely), BRIEF.md, CLAUDE.md
+Task popup (any device): Prep line -> Prep popup
+  Open folder (/api/assign/open) · Check my draft (/api/assign/draft + 1 ask)
+  Rebuild (buildNow: one item, forced read) · Open in D2L
+```
+
+- **Where the spec is.** Measured on her fall courses: D2L's own assignment
+  fields (CustomInstructions, Attachments, Rubrics) are almost always empty.
+  The real instructions are files in Content, in the module that holds the
+  item's quick link. A quick link's `rCode` equals the tail of the item's
+  ActivityId, so the module is found exactly; else by the item's name tokens.
+  Files that name another item ("Lab 1" beside "Assignment 1") and
+  solutions/answer keys are left out (`d2l_detail.classify`).
+- **Submitted?** Dropbox `mysubmissions` answers while the folder is open and
+  403s once it closes, so a grade also counts. A discussion counts when one
+  of its posts is hers (whoami). Quiz attempts are 403 for students: a quiz
+  counts only once graded.
+- **Change watch.** Each item's hash covers its due date, instructions, files
+  (id + modified) and attachments. A new hash marks the brief stale, names
+  what changed, pushes once (`aprep_chg_<key>_<hash>`), and the next pass
+  rebuilds it. The first news read of a course only learns what is there.
+- **Exam notes.** A quiz or exam's brief lists the modules it covers; the
+  pass runs Generate notes once on those modules' PDFs that no generated note
+  covers yet, with the module's (or class's) notes prompt.
+- **Her work is safe.** The folder writer never overwrites her files: starters
+  are copied to the top only the first time and only where no file of that
+  name exists; BRIEF.md and CLAUDE.md are the only files it replaces. Zips
+  refuse `..`, absolute and drive paths, links, and cap at 500 files / 200 MB.
+  CLAUDE.md puts Claude Code in tutor mode for the folder.
+- **The draft check** reads the folder's own text, code and Word files
+  (skipping from-d2l/, build output, .git, node_modules; 200 KB total), asks
+  once, and any code block over three lines in the reply is replaced with a
+  note before it is shown or stored.
+- **Usage (rulebook 20).** One D2L run a day (plus one when a brief is
+  pending), cached 6 h; downloads only new or changed files. One ask per new
+  or changed item, at most 3 a pass; a failed ask waits a day; the draft check
+  only on a click. The pass runs at most once per 30 minutes per PC and is
+  locked across tabs. The document is fetched, never subscribed; an unchanged
+  document and an already-scheduled reminder cost no write. The document is
+  pruned a week after each due date, capped at 30 items, and trimmed (oldest
+  checks, then past briefs) above 650 KB.
+- **Off the PC** the popup shows what the PC wrote, read only. Nothing runs.
+- **Tests:** `node V1/scripts/test-assignment-prep.mjs` (in `test:studyos`),
+  `py -3.11 V1/tools/sos-browser/test_assign.py`, and the in-browser
+  `node V1/scripts/verify-assignment-prep.mjs` (after `npm run build`).

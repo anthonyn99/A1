@@ -379,9 +379,32 @@ def guidelines(flat: list[dict]) -> list[dict]:
     return out[:4]
 
 
-def module_titles(flat: list[dict]) -> list[str]:
-    """Module names, for a quiz's "which modules does it cover" (files only)."""
-    return [m["title"] for m in flat if any(_kind(_ext(t)) in ("pdf", "office") for t in m["topics"])][:60]
+def module_list(flat: list[dict]) -> list[dict]:
+    """Modules that hold files, for a quiz's "which modules does it cover".
+    The ids are D2L's, the ones StudyOS's course-files import maps to its own
+    modules (d2l-files.js, map.files[ou].mods)."""
+    return [{"id": m["id"], "title": m["title"]} for m in flat
+            if any(_kind(_ext(t)) in ("pdf", "office") for t in m["topics"])][:60]
+
+
+def mentions(news: list[dict], items: list[dict]) -> None:
+    """Tags each announcement with the near items it names ('Assignment 7B
+    help' names 'Assignment 7'). Numbers decide when an item has one; an item
+    named by words alone needs its word and a deadline word."""
+    for n in news:
+        hay = n["title"] + " " + n["text"]
+        hits = []
+        for it in items:
+            toks = item_tokens(it["title"])
+            if not toks:
+                continue
+            if any(" " in t for t in toks):
+                ok = shares_token(hay, toks)
+            else:
+                ok = shares_token(hay, toks) and re.search(r"\b(due|deadline|extend|extension|moved|postpone|rubric|requirement|change)", hay, re.I)
+            if ok:
+                hits.append(it["id"])
+        n["items"] = hits[:6]
 
 
 def item_url(host: str, item: dict) -> str:
@@ -442,10 +465,10 @@ def plan_detail(raw: dict, now_ms: int, wanted: set[str], host: str) -> dict:
         grades = {str(g.get("GradeObjectIdentifier")): {"num": g.get("PointsNumerator"), "den": g.get("PointsDenominator")}
                   for g in (c.get("grades") or []) if g.get("PointsNumerator") is not None}
         flat = flatten_toc(c.get("toc") or [])
-        plan["modules"][ou] = module_titles(flat)
-        plan["news"][ou] = news_of(c, now_ms)
+        plan["modules"][ou] = module_list(flat)
         guide = guidelines(flat)
-        for it in near(items_of(ou, c), now_ms, wanted):
+        mine = near(items_of(ou, c), now_ms, wanted)
+        for it in mine:
             mod = locate(it, flat)
             it["module"] = {"id": mod["id"], "title": mod["title"], "path": mod["path"], "desc": mod["desc"]} if mod else None
             it["sources"] = sources_for(it, mod)
@@ -453,6 +476,8 @@ def plan_detail(raw: dict, now_ms: int, wanted: set[str], host: str) -> dict:
             it["url"] = item_url(host, it)
             it["_grades"] = grades
             plan["items"].append(it)
+        plan["news"][ou] = news_of(c, now_ms)
+        mentions(plan["news"][ou], mine)
     # Follow-up reads, capped: one submission check per near item, and the
     # small text files (starter SQL, an HTML page) the prep reads as text.
     texts, seen = 0, set()

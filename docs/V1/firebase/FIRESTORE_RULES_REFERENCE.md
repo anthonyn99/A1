@@ -36,6 +36,7 @@ Every path StudyOS touches is already covered by it:
 | `studyos_fcm_tokens` | StudyOS device push tokens |
 | `studyos_cards/{classId}` | legacy (flashcards removed 2026-12-11), left in Firestore and unread |
 | `dashboards/studyos_sessions` | study sessions (focus timer) |
+| `dashboards/studyos_assignment_prep` | assignment prep: briefs, draft checks, D2L submission state (written by the PC with the helper) |
 | `studyos_topics/{fileId}` | topic breakdown: topics, lessons, reading progress — one doc per document |
 
 StudyOS signs in with the pass (`Guardian.pass.signIn` in
@@ -72,6 +73,9 @@ service cloud.firestore {
     // Task mirror. One writer each; see FIRESTORE note in ARCHITECTURE.md §4.
     match /dashboards/studyos_mirror     { allow read, write: if request.auth != null; }
     match /dashboards/studyos_mirror_ack { allow read, write: if request.auth != null; }
+
+    // Assignment prep: written by the PC that runs the helper, read anywhere.
+    match /dashboards/studyos_assignment_prep { allow read, write: if request.auth != null; }
 
     // Push. Written by the browser; read and deleted by the cron, which
     // authenticates with a service account and bypasses these rules entirely.

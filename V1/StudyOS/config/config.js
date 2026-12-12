@@ -72,6 +72,7 @@ window.STUDYOS_CONFIG = {
       applock:   'dashboards/studyos_lock',   // App Lock state, synced across devices
       reminders: 'studyos_reminders',         // swept by studyos-api's cron ONLY
       fcmTokens: 'studyos_fcm_tokens',        // StudyOS's own device tokens
+      assignPrep: 'dashboards/studyos_assignment_prep',  // Assignment prep (written by the PC with the bridge)
     },
 
     /* Firestore refuses any single document over 1 MiB. StudyOS refuses to
@@ -153,15 +154,13 @@ window.STUDYOS_CONFIG = {
 
     /* studyos-d2l — Brightspace calendar import.
      *
-     * SCOPE, AND WHY IT IS THIS SMALL: the only Brightspace data a student can
-     * reach without an admin-registered OAuth client is the CALENDAR ICS FEED.
-     * Grades, announcements and course files all require the D2L Valence API,
-     * which an institution must approve. Those are a later phase gated on that
-     * approval — see ARCHITECTURE.md section 8. Do NOT add them by scraping
-     * HTML with a session cookie: that breaks on every Brightspace release and
-     * violates most institutional acceptable-use policies. (The course pages
-     * check and course files read D2L's own JSON routes from her PC instead,
-     * in a browser she signed in to: ARCHITECTURE.md section 8.)
+     * SCOPE: the Worker reads only the CALENDAR ICS FEED, the one Brightspace
+     * source reachable without her PC. Everything else (the course pages
+     * check, course files, Assignment prep's instructions, submissions and
+     * announcements) is read on her PC by the StudyOS bridge, through D2L's
+     * own JSON routes in a browser she signed in to, so the signed-in student
+     * session authenticates it: ARCHITECTURE.md section 8. Do NOT scrape
+     * Brightspace's HTML pages: that breaks on every Brightspace release.
      *
      * The feed URL is deliberately NOT in this file. It is a bearer capability
      * — anyone holding it can read the whole calendar — and this file is served

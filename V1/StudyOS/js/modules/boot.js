@@ -66,3 +66,21 @@ window.SOS.store = store;
   try { if (window.indexedDB) indexedDB.deleteDatabase('sos_topics'); } catch (e) {}
   console.info('[StudyOS] AI tools ready.');
 })().catch(e => console.warn('[StudyOS] AI tools failed to start:', e));
+
+
+/* ── Assignment prep ───────────────────────────────────────────────────────
+ * Graded D2L items due within a week get a brief, a folder and a draft check.
+ * The pass runs only on the PC with the bridge (it starts itself); every
+ * device shows what it wrote in the task popup. */
+(async function assignmentPrep() {
+  if (window.SOS.__aprepBooted) return;
+  window.SOS.__aprepBooted = true;
+  const [prep, prepUi] = await Promise.all([
+    import('./assignment-prep.js'),
+    import('./assignment-prep-ui.js'),
+  ]);
+  window.sosAssignPrep = prep;                      // d2l-sync.js runs its pass after a sync
+  window.sosDecorateTaskModal = (t) => {            // studyos.js, whenever the task popup opens
+    prepUi.decorateTaskModal(t).catch(e => console.warn('[StudyOS] prep line failed:', e));
+  };
+})().catch(e => console.warn('[StudyOS] assignment prep failed to start:', e));
