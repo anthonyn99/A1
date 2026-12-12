@@ -37,7 +37,7 @@ async function updateOrder(db, row, order) {
   const prev = row.order_body ? JSON.parse(row.order_body) : {}, preceding = prev.legs || [];
   const legs = [...new Map([...preceding, ...(order.legs || [])].map((leg) => [leg.id, leg])).values()];
   await db.prepare("UPDATE bot_order_intents SET broker_id = ?, opened = COALESCE(opened, ?), order_body = ?, status = ? WHERE client_id = ?")
-    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}) }), status, row.client_id).run();
+    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}), ...(prev.closeWhy ? { closeWhy: prev.closeWhy } : {}) }), status, row.client_id).run();
 }
 
 /** Batch 12 AQ4: the entry's forecast record (core/forecast.js expectAt) as JSON, or null for a row without one. */
@@ -106,7 +106,7 @@ export async function syncIntents(db, broker, rows, held, open, now) {
       const qty = Number(fill.qty), price = Number(fill.price);
       if (!(ts >= row.requested) || !(qty > 0) || !(price > 0) || !['buy', 'sell'].includes(fill.side)) continue;
       const openSide = fill.side === OPEN_ACTION[row.side];
-      const why = openSide ? row.why : fill.order_id === partOf(row) ? 'Part taken at T1 (the partial exit).' : 'Alpaca confirmed the protective or rule exit.';
+      const why = openSide ? row.why : exitWhy(row, fill.order_id, price);
       await db.batch([
         db.prepare('INSERT OR IGNORE INTO bot_fills (id,client_id,ts,qty,price,side) VALUES (?,?,?,?,?,?)').bind(fill.id, row.client_id, ts, qty, price, fill.side),
         db.prepare("INSERT OR IGNORE INTO bot_events (event_key,ts,day,kind,symbol,side,qty,price,strategy,version,why,thesis) " +
@@ -116,6 +116,30 @@ export async function syncIntents(db, broker, rows, held, open, now) {
     }
   }
   return active;
+}
+
+const usd = (n) => '$' + Number(n).toFixed(2);
+/** What closed a trade, from the Alpaca order that filled (Tony 2026-12-12: "tell me specifically if it was TP, SL, or
+ *  whatever"): the take-profit (limit leg), the stop loss, the stop once moved to breakeven or trailed, an Alpaca
+ *  trailing stop, the part taken at T1, or a close the bot sent (its own reason, saved when it was sent). */
+export function exitWhy(row, orderId, price) {
+  const h = row.order_body ? JSON.parse(row.order_body) : {};
+  const at = price > 0 ? ' at ' + usd(price) : '';
+  if (orderId === partOf(row)) return 'Part taken at T1' + at + ' (the partial exit).';
+  if (orderId && orderId === row.close_id) return (h.closeWhy ? h.closeWhy : 'Closed by the strategy\'s exit rule') + at + '.';
+  const o = legs(h).find((x) => x.id === orderId);
+  const type = o && o.type;
+  const entry = Number(row.entry_price), s0 = Number(row.stop0 || row.stop), sNow = Number(o && o.stop_price) || Number(row.stop);
+  if (type === 'limit') return 'Take profit hit' + at + (Number(o.limit_price) > 0 ? ' (target ' + usd(o.limit_price) + ')' : '') + '.';
+  if (type === 'trailing_stop') return 'Trailing stop hit' + at + '.';
+  if (type === 'stop' || type === 'stop_limit') {
+    const long = row.side !== 'short', moved = sNow > 0 && s0 > 0 && Math.abs(sNow - s0) > 0.005;
+    if (moved && entry > 0 && Math.abs(sNow - entry) <= Math.max(0.01, entry * 0.0005)) return 'Breakeven stop hit' + at + ' (the stop was moved to the entry, ' + usd(sNow) + ').';
+    if (moved && (long ? sNow > s0 : sNow < s0)) return 'Trailing stop hit' + at + ' (the stop was raised from ' + usd(s0) + ' to ' + usd(sNow) + ').';
+    return 'Stop loss hit' + at + (sNow > 0 ? ' (stop ' + usd(sNow) + ')' : '') + '.';
+  }
+  if (type === 'market') return 'Closed at market' + at + '.';
+  return 'Exit filled' + at + ' (Alpaca did not say which order).';
 }
 
 export function activeProtection(row, orders, position) {
@@ -315,7 +339,9 @@ export async function closeIntent(db, broker, row, reason, at, orders) {
       }
     }
     if (!result.id) throw new Error('Alpaca did not return the exit order ID');
-    await db.prepare("UPDATE bot_order_intents SET status = 'closing', close_id = ? WHERE client_id = ?").bind(result.id, row.client_id).run();
+    const h = row.order_body ? JSON.parse(row.order_body) : {};
+    h.closeWhy = String(reason).slice(0, 200);   // the fill says why it closed (exitWhy), not just that Alpaca filled it
+    await db.prepare("UPDATE bot_order_intents SET status = 'closing', close_id = ?, order_body = ? WHERE client_id = ?").bind(result.id, JSON.stringify(h), row.client_id).run();
     await logEvent(db, { key: 'close-' + result.id, ts: at, kind: 'exit', strategy: row.strategy, version: row.version,
       symbol: row.symbol, side: row.side, why: reason + '. Alpaca accepted the exit.' });
   } catch (e) {
