@@ -19,7 +19,7 @@
 //   GET  /trade/brokers            Batch 4 T1: { brokers: [{id, ready}] }; /trade/alpaca/* = /paper/*, /trade/webull/* = lib/brokers/webull.js (sandbox)
 //   GET/PUT /trade/:broker/book, POST /trade/:broker/book/reset   Batch 4 T5: TradeHub's capital per broker (lib/books.js)
 //   GET  /webull/probe             Batch 4 T0: the Webull sandbox, read-only (host, token, accounts, shared-account signs)
-//   GET  /stream-keys              { alpaca: {key, secret, tradeKey}, finnhub: {key} }   the page's two live streams (Alpaca: the data-only account's key)
+//   GET  /stream-keys              { alpaca: {key, secret, tradeKey: false} | null, finnhub: {key} }   the page's two live streams (Alpaca: the data-only account's key, never the trading one)
 //   GET  /corrections?limit=50     the data doctor's log, newest first
 //   POST /corrections              { items: [{kind, symbol, field, old_v, new_v, source, note}] }  max 50
 //   GET  /snapshot?day[&slot]      { snapshot, watchlist }  the newest market snapshot up to that New York day
@@ -194,10 +194,9 @@ async function route(req, env, url, ctx) {
       ok: true,
       // The page's Alpaca stream gets a key from an EMPTY paper account used for data only (ALPACA_DATA_*),
       // never the key of the paper account TradeHub trades in: Alpaca has no data-only keys, so a key handed
-      // to the page could place orders past every check in lib/paper.js. Until the data key is set the old key
-      // is still handed out (the stream keeps working) and `tradeKey: true` says so (Batch 4 T0).
-      alpaca: env.ALPACA_DATA_KEY && env.ALPACA_DATA_SECRET ? { key: env.ALPACA_DATA_KEY, secret: env.ALPACA_DATA_SECRET, tradeKey: false }
-        : alpaca.has(env) ? { key: env.ALPACA_KEY, secret: env.ALPACA_SECRET, tradeKey: true } : null,
+      // to the page could place orders past every check in lib/paper.js. Without the data key the page gets no
+      // Alpaca stream at all (Batch 12 AQ8: the trading-key fallback is gone; it fails closed).
+      alpaca: env.ALPACA_DATA_KEY && env.ALPACA_DATA_SECRET ? { key: env.ALPACA_DATA_KEY, secret: env.ALPACA_DATA_SECRET, tradeKey: false } : null,
       finnhub: finnhub.has(env) ? { key: env.FINNHUB_KEY } : null,
     });
   }
