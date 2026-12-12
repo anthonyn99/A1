@@ -272,8 +272,8 @@ export function preOrderCheck(p, quote, now) {
   const long = p.side !== 'short', risk = Math.abs(p.price - p.stop), px = quote.price;
   if (!(risk > 0)) return null;
   const room = long ? px - p.stop : p.stop - px;
-  if (room <= 0) return `The price (${px.toFixed(2)}) had already reached the stop (${Number(p.stop).toFixed(2)}) when the order was ready, so it was not sent`;
-  if (room < ROOM_MIN * risk) return `The price (${px.toFixed(2)}) was within ${(room / risk).toFixed(2)} R of the stop when the order was ready (it needs ${ROOM_MIN} R of room), so it was not sent`;
+  if (room <= 0) return `The price ($${px.toFixed(2)}) had already reached the stop ($${Number(p.stop).toFixed(2)}) when the order was ready, so it was not sent`;
+  if (room < ROOM_MIN * risk) return `The price ($${px.toFixed(2)}) was within ${(room / risk).toFixed(2)} R of the stop when the order was ready (it needs ${ROOM_MIN} R of room), so it was not sent`;
   return null;
 }
 
