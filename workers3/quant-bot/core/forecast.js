@@ -128,3 +128,22 @@ export function holdOf(trades = []) {
   const m = b.length >> 1;
   return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2;
 }
+
+const pct = (x) => Math.round(x * 100) + '%';
+const sR = (x) => (x >= 0 ? '+' : '') + x.toFixed(2) + ' R';
+/** One line for what was expected: "Expected: 60% win chance, +0.20 R, about 5 bars; wrong below $98.00". */
+export function expectWords(e) {
+  if (!e || !Number.isFinite(num(e.pWin))) return null;
+  const parts = [pct(e.pWin) + ' win chance'];
+  if (Number.isFinite(num(e.expR))) parts.push(sR(e.expR));
+  if (Number.isFinite(num(e.holdBars))) parts.push('about ' + e.holdBars + ' bar' + (e.holdBars === 1 ? '' : 's'));
+  return 'Expected: ' + parts.join(', ') + (Number.isFinite(num(e.invalid)) ? '; wrong past $' + num(e.invalid).toFixed(2) : '');
+}
+/** One line for how it went against that: "Against the forecast: lost, -1.00 R (1.20 R under), 8 bars (3 longer)". */
+export function scoreWords(s) {
+  if (!s) return null;
+  const out = [(s.won ? 'won' : 'lost') + ', ' + sR(s.r)];
+  if (Number.isFinite(s.rErr)) out[0] += ' (' + Math.abs(s.rErr).toFixed(2) + ' R ' + (s.rErr >= 0 ? 'over' : 'under') + ')';
+  if (Number.isFinite(s.bars)) out.push(s.bars + ' bar' + (s.bars === 1 ? '' : 's') + (Number.isFinite(s.holdErr) && s.holdErr ? ' (' + Math.abs(s.holdErr) + (s.holdErr > 0 ? ' longer' : ' shorter') + ')' : ''));
+  return 'Against the forecast: ' + out.join(', ');
+}
