@@ -35,7 +35,7 @@ Every path StudyOS touches is already covered by it:
 | `studyos_reminders` | scheduled push reminders (studyos-api cron) |
 | `studyos_fcm_tokens` | StudyOS device push tokens |
 | `studyos_cards/{classId}` | legacy (flashcards removed 2026-12-11), left in Firestore and unread |
-| `dashboards/studyos_sessions` | study sessions (focus timer and reviews) |
+| `dashboards/studyos_sessions` | study sessions (focus timer) |
 | `studyos_topics/{fileId}` | topic breakdown: topics, lessons, reading progress — one doc per document |
 
 StudyOS signs in with the pass (`Guardian.pass.signIn` in

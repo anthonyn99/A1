@@ -12,7 +12,7 @@ Tony's brief, for Veda: an ultramodern, elegant StudyOS on desktop, tablet and p
 
 - **Palette:** StudyOS's own greys (`--bg #1B1C1E`, cards `#26272A`, borders `#4A4B51`). Cards and panels are flat grey: no gradients, no tinted cards, no glows (Tony's second pass, 2026-10-29). Veda's mauve `#8D769A` is the one dominant accent (`--accent2 #B8A2C6` for light text). Pastel pink `#F0B3CB` is the second voice, in a few places only: today, the top of the priority queue, a running timer, and the two calls to start (Just 10 min, Make flashcards). A class's colour appears only as a thin line or dot. Peach, mint and rose are kept for meaning (due soon, synced, delete). The tokens are on `:root` in `css/studyos.css` §1.
 - **Fonts:** hers, unchanged. Lora for titles and big numbers (with lining figures, since Lora's old-style "0" reads as an "o"), Nunito for everything else. IBM Plex Mono is used only for code in lessons and prompts.
-- **Icons:** SVG only. `SOI` in `js/studyos.js` is the one set, and the feature modules draw from it through `js/modules/icons.js`. `showNotif()` turns any emoji a caller passes into its SVG, so no toast shows one. The OS notification titles lost their emoji too.
+- **Icons:** SVG only. `SOI` in `js/studyos.js` is the one set, used directly. `showNotif()` turns any emoji a caller passes into its SVG, so no toast shows one. The OS notification titles lost their emoji too.
 - **App icon:** the mortarboard with a pink tassel dot (Tony's pick from six). Files: `assets/icon.svg`, `assets/icon-192.png`, `assets/icon-512.png`.
 
 ## Structure
@@ -51,7 +51,7 @@ The move to Guardian asked nobody anything. Legacy adoption reads `sos_al_unlock
 
 ## Bugs fixed along the way
 
-- "Today" was computed in UTC (`toISOString`). After about 8pm Eastern, an exam due today dropped out of the countdown and new items defaulted to tomorrow. Now `sosLocalDate()` is used throughout, including in `cards-ui` and `deck`.
+- "Today" was computed in UTC (`toISOString`). After about 8pm Eastern, an exam due today dropped out of the countdown and new items defaulted to tomorrow. Now `sosLocalDate()` is used throughout.
 - Next or Previous month from the 31st skipped a month, because `setMonth` overflowed.
 - The Sync to Cloud label printed raw `<svg …>` text after a sync.
 - In the KSU module popup, the stand-in class lacked `_ksu`, so a file reorder saved to the classes store and was lost.
@@ -59,7 +59,7 @@ The move to Guardian asked nobody anything. Legacy adoption reads `sos_al_unlock
 - The pipeline jobs panel kept polling every 5s after it was closed with its own button.
 - Removing a file used its row index, which goes stale after a reorder. It now uses the file id.
 - Class names stored HTML-escaped ("Computer Organization &amp") showed as "& amp". `sosClassName()` decodes them for display.
-- Deleting a resource, a file, a prompt, a single event, a pipeline job or a card in review asked nothing.
+- Deleting a resource, a file, a prompt, a single event, or a pipeline job asked nothing.
 
 ## Audit, 2026-10-31
 

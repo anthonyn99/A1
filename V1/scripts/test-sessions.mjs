@@ -157,7 +157,7 @@ console.log('\nremote merge');
   const m = await import(new URL('../StudyOS/js/modules/sessions.js?s6', import.meta.url).href);
   const mine = m.log('focus', { classId: 'c1', durationMs: 25 * MIN, startedAt: NOW });
 
-  const foreign = { id: 'ss_phone', kind: 'review', classId: 'c2', startedAt: NOW - 3600000,
+  const foreign = { id: 'ss_phone', kind: 'focus', classId: 'c2', startedAt: NOW - 3600000,
                     durationMs: 20 * MIN, day: m.dayKey(NOW - 3600000), completed: true };
   m.applyRemote([foreign]);
   t('the foreign session was adopted', m.all().some(s => s.id === 'ss_phone'));

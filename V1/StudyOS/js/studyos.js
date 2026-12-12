@@ -5668,7 +5668,7 @@ window._sosBridge.revealModule = (classId, moduleId) => {
   try {
     // Get the class itself on screen first: openModuleDetail renders into the
     // shared detail modal, and leaving the class view behind it stale means
-    // closing the deck drops you somewhere unrelated.
+    // closing the module drops you somewhere unrelated.
     //
     // openClassDetail resolves through `classes`, which does NOT contain the
     // KSU pseudo-class — calling it for that id returns silently and leaves the

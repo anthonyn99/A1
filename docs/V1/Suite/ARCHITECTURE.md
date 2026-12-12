@@ -590,7 +590,7 @@ StudyOS (the PC with the helper)
   with a record is then checked once a day (`autoFiles`, after `autoSync`, in
   the background) and its new files come in with one toast. Files changed on
   D2L after import are shown in the preview; **Re-import changed** adds the new
-  version beside the old one (cards may point at the old).
+  version beside the old one (notes may point at the old).
 - **Usage (rulebook 20):** one Chrome run per check, cached 6 h by the helper;
   at most 150 files per run (KV's 1000 writes/day); nothing imports when the
   cloud store is 90% full; one map write per 25 files.

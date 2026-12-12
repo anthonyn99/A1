@@ -85,7 +85,7 @@
 
   /* The files D2L changed after they were imported, as a plan of their own:
      a re-import adds the new version beside the old one, never over it
-     (cards and notes may point at the old file). */
+     (notes may point at the old file). */
   function changedPlan(plan) {
     var by = {}, groups = [];
     plan.changed.forEach(function (f) {

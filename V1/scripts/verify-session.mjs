@@ -2,8 +2,8 @@
 //
 // The claim being tested is the one the whole phase rests on: the timer used to
 // record NOTHING, so there was no evidence studying happened and therefore no
-// sense of progress. These runs prove a session is actually written down, that
-// a review counts as studying too, and that the queue can now be acted on
+// sense of progress. These runs prove a session is actually written down, and that
+// the queue can now be acted on
 // rather than only read.
 //
 // Run:  node scripts/verify-session.mjs      (after npm run build)
@@ -33,7 +33,7 @@ const { send, evalJs, events } = await connect();
 await send('Runtime.enable');
 await send('Page.enable');
 
-// Start from a clean log and deck — this file writes both, and a previous run's
+// Start from a clean log — this file writes it, and a previous run's
 // data would make "a session was logged" true before anything ran.
 await send('Page.addScriptToEvaluateOnNewDocument', {
   source: `try {
