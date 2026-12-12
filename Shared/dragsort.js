@@ -878,6 +878,9 @@
             rows.forEach(function (r) { r.style.transform = ''; unnudge(r); r.classList.remove('dsort-drag', 'dsort-settle', 'dsort-chip', 'dsort-src', 'dsort-hole', 'dsort-flat'); });
             if (fly && ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
             if (tl) tl.rows.forEach(function (r) { r.style.transform = ''; unnudge(r); });
+            // onDrop ran while the rows still sat at their nudged offsets, so a bar that measured its pill then
+            // measured the wrong place: 'dsort-settled' says the rows are back in plain layout, measure again now.
+            nt.forEach(function (l) { try { l.dispatchEvent(new CustomEvent('dsort-settled')); } catch (err) { /* old browser: no event */ } });
             // Transitions come back only after the new order has painted.
             requestAnimationFrame(function () { requestAnimationFrame(function () { nt.forEach(function (l) { l.classList.remove('dsort-nt'); }); }); });
           };
