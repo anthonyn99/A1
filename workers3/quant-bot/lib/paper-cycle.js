@@ -75,7 +75,7 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
       const carry = row.side === 'short' && nyClock(row.opened || row.requested).date < session.date;
       const time = isTimed(row, session) || (session.closedForDay && dayStyle(row.style));
       if (carry) protective = false;
-      const why = carry ? 'A short carried past its entry session; covering immediately' : time ? 'The position reached its session flatten time'
+      const why = carry ? 'A short carried past its entry session; covering immediately' : time ? 'End of day: flat by the session close'
         : lossHit && lossCloses(row.style, L) ? lossWhy : exitReasons.get(row.client_id);
       const pending = working.get(row.client_id);
       // An unfilled entry works for 30 minutes from when it was PLACED. It counted from the signal bar until 2026-12-04:
