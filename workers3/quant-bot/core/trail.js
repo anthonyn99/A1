@@ -110,7 +110,7 @@ export function extremes(bars, n) {
 }
 
 /* Batch 12 AQ7 (docs/TradeHub/helios-alle-quant.md): a partial exit. `exit.scaleOut = { atR, part, then }`: when the price
- * first reaches `atR` R in the trade's favour, `part` of the shares (whole shares, at least one kept) leave there; with
+ * first reaches `atR` R in the trade's favor, `part` of the shares (whole shares, at least one kept) leave there; with
  * then 'breakeven' the rest's stop moves to the entry from the next bar (never against a stop already better). One
  * scale-out a trade. Opt-in: a strategy without it trades exactly as before. Simulated in core/simulate.js; the paper bot
  * places it (A1 workers3/quant-bot lib/orders.js scaleOutIntent). */

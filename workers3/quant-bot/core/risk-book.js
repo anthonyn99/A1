@@ -14,11 +14,24 @@ import { dayStyle } from './scalp.js';
 export const LIMITS = Object.freeze({
   book: 5000, maxDeployed: 3000, riskMinPct: 0.25, riskMaxPct: 1.25, maxPosition: 1500, maxPositions: 6,
   dailyLossPct: 3, drawdownPct: 10, shortsAllowed: true, maxShortExposure: 1500, stopRequired: true,
+  dailyLossAction: 'pause',   // AQ8: what a daily-loss hit does (DAILY_ACTIONS)
   // D6: scalps (core/scalp.js) are day trades with their own share of the deployed cap.
   styleShare: Object.freeze({ day: 0.5, swing: 0.35, invest: 0.15, scalp: 0.2 }),
 });
 // For each limit: does a SMALLER number make it stricter? (all of them do; shortsAllowed: false is stricter.)
 const CAPS = ['book', 'maxDeployed', 'riskMinPct', 'riskMaxPct', 'maxPosition', 'maxPositions', 'dailyLossPct', 'drawdownPct', 'maxShortExposure'];
+
+/** Batch 12 AQ8 (docs/TradeHub/helios-alle-quant.md): what a daily-loss hit does, least to most strict. 'pause' stops new
+ *  entries for the rest of the session (as before); 'close-day' also closes the Day and Scalp positions; 'close-all'
+ *  closes everything. Swing and Invest positions keep their own stops under 'close-day'. */
+export const DAILY_ACTIONS = Object.freeze(['pause', 'close-day', 'close-all']);
+/** What each action does, in the guard's words. */
+export const LOSS_ACTION_WORDS = Object.freeze({ pause: 'open positions keep their stops', 'close-day': 'Day and Scalp positions are closed', 'close-all': 'every position is closed' });
+/** Should a daily-loss hit close this position (style) under limits L? */
+export function lossCloses(style, L = LIMITS) {
+  const a = L.dailyLossAction || 'pause';
+  return a === 'close-all' || (a === 'close-day' && dayStyle(style));
+}
 
 /** The plan's starting limits are DEFAULTS, not a ceiling (Tony 2026-11-26: "raise it to any amount or compress it to any
  *  amount"): Tony sets any book and caps; these keep them coherent (no leverage past the book, nothing negative).
@@ -42,6 +55,7 @@ export function checkLimits(L) {
   if (L.maxShortExposure > L.maxDeployed) why.push('the short exposure cannot exceed the most deployed at once');
   for (const [k, v] of Object.entries(L.styleShare || {})) if (typeof v !== 'number' || !(v >= 0 && v <= 1)) why.push(`styleShare.${k} must be 0 to 1`);
   if (typeof L.shortsAllowed !== 'boolean' || typeof L.stopRequired !== 'boolean') why.push('shortsAllowed and stopRequired are true or false');
+  if (L.dailyLossAction != null && !DAILY_ACTIONS.includes(L.dailyLossAction)) why.push('dailyLossAction is ' + DAILY_ACTIONS.join(', '));
   return why;
 }
 /** A new book with every dollar cap scaled by the same ratio (percent limits and shares already scale): the same
@@ -65,6 +79,10 @@ export function tighten(hard = LIMITS, proposed = {}) {
   for (const [s, v] of Object.entries(proposed.styleShare || {})) {
     if (!(s in out.styleShare)) continue;
     if (Number.isFinite(+v) && +v >= 0 && +v <= hard.styleShare[s]) out.styleShare[s] = +v; else loosened.push('styleShare.' + s);
+  }
+  if (proposed.dailyLossAction != null) {   // AQ8: only toward a stricter action
+    const now = DAILY_ACTIONS.indexOf(hard.dailyLossAction || 'pause'), want = DAILY_ACTIONS.indexOf(proposed.dailyLossAction);
+    if (want >= now) out.dailyLossAction = proposed.dailyLossAction; else loosened.push('dailyLossAction');
   }
   if (out.riskMinPct > out.riskMaxPct) out.riskMinPct = out.riskMaxPct;
   return { limits: out, loosened };
@@ -144,7 +162,7 @@ export function guard(state, L = LIMITS) {
     return { state: 'halt', why: `drawdown ${((1 - state.equity / state.peak) * 100).toFixed(1)}% from the peak $${state.peak.toFixed(2)} (limit ${L.drawdownPct}%)` };
   if (state.paused) return { state: 'pause', why: 'paused' };
   if (state.dayPnl != null && state.dayPnl <= -L.book * L.dailyLossPct / 100)
-    return { state: 'pause', why: `today's loss $${(-state.dayPnl).toFixed(2)} reached ${L.dailyLossPct}% of the $${L.book} book` };
+    return { state: 'pause', why: `today's loss $${(-state.dayPnl).toFixed(2)} reached ${L.dailyLossPct}% of the $${L.book} book; ${LOSS_ACTION_WORDS[L.dailyLossAction] || LOSS_ACTION_WORDS.pause}, and new entries resume at the next session's open` };
   return { state: 'ok', why: '' };
 }
 

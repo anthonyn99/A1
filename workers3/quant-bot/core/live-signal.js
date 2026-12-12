@@ -223,7 +223,7 @@ export function exitReason(position, spec, bars, { now, session, daily, bench, v
 }
 
 /** Batch 12 AQ7: is a partial exit due (exit.scaleOut, core/trail.js)? Once any closed bar since the entry reached atR R in
- *  the trade's favour, and not yet taken (position.scaled) → { atR, part, then, level }, else null. The backtest sells
+ *  the trade's favor, and not yet taken (position.scaled) → { atR, part, then, level }, else null. The backtest sells
  *  inside the bar at the level; the bot sells at market once the bar has closed (the gap is the bot's slippage). */
 export function scaleFor(position, spec, bars, { now, session } = {}) {
   const so = spec && spec.exit && spec.exit.scaleOut;
