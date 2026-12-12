@@ -1,7 +1,7 @@
 /* ============================================================================
  * StudyOS — a self-contained popup sheet, and the toast
  * ============================================================================
- * Shared by the module scripts (the notes generator, the flashcard cleanup).
+ * Shared by the module scripts (the notes generator).
  * studyos.js closes its own popups by id (`_sosDismiss`); these are built on
  * demand and have none, so each sheet wires its own Escape and outside click.
  * The backdrop's look and "a drag that ends outside never closes" come from

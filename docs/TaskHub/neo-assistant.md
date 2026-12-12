@@ -417,21 +417,15 @@ worker sees state.programs [{id, label, ops?, summary?}]
 - her classes and each class's Notes modules
 - open tasks due in the next two weeks, with how many are overdue
 - events in the next two weeks
-- flashcards due and new, per class (`studyos_cards/<class>`: live, active, `sched.state` not new, `sched.due` passed)
 - minutes studied this week (`dashboards/studyos_sessions`)
 
-**Acts:** `add_task`, `complete_task`, `move_task`, `remove_task`, `add_event`, `remove_event`, `add_note`, `add_card` and `open_class` (`studyos/?class=<id>`).
+**Acts:** `add_task`, `complete_task`, `move_task`, `remove_task`, `add_event`, `remove_event`, `add_note` and `open_class` (`studyos/?class=<id>`).
 
 How each write stays safe:
 - **Tasks and events:** StudyOS saves `dashboards/studyos` whole, and an open tab takes a remote copy's arrays wholesale. So each write is `_fbNeoTx` on the server copy. It changes one item by id and updates only `tasks` or `events`. Each object is built exactly as StudyOS's forms build it (`saveTask`/`saveEvent` field names: `name`, `dueDate`, `dueTime`; never `undefined`).
 - **The tab race:** an open tab saving in the same moment can still write over Neo's change. `sosWrite` therefore looks again 3 s later and puts the change back, by id so never twice.
 - **TaskHub's calendar:** StudyOS's mirror updates when StudyOS next runs, so a task Neo adds shows on her TaskHub calendar once StudyOS has been open.
 - **Notes** are pages in StudyOS's Notebook (`dashboards/studyos_notebook`). Each is a new `e_<id>` field, with `_order` taken from the server copy in the same transaction and the new page on top. A note goes only into a **Notes** module's folder: a note in a documents module would render nowhere. With no class it goes to Quick Notes. A class with several Notes modules gets a question back.
-- **Cards** follow cards v2:
-  - a random `cd_` id and StudyOS's own FNV-1a fingerprint (tested against `cards.js`)
-  - `sched: null`, so the card is new; `source: 'neo'`
-  - no duplicate by fingerprint
-  - a class with no deck yet is left for StudyOS to make: Neo never creates a deck document, which would lack its `meta`.
 
 #### Phase 3: MyList (`mylist`, lock `mylist:profile_veda`)
 
@@ -538,7 +532,7 @@ In TaskHub:
 - The vault (passwords) is never touched.
 
 - **The traps each program has, which the later phases must keep to:**
-  - StudyOS: whole-doc saves; cards v2 tombstones; never write `studyos_mirror`.
+  - StudyOS: whole-doc saves; never write `studyos_mirror`.
   - MyList: the doc also holds Tony's lists, so only `veda.lists` is touched.
   - V's Notebook: never republish `_order`.
   - Shield: a lockdown also needs its Worker signal.

@@ -34,7 +34,7 @@ Every path StudyOS touches is already covered by it:
 | `dashboards/studyos_mirror_ack` | TaskHub → StudyOS done-state flips |
 | `studyos_reminders` | scheduled push reminders (studyos-api cron) |
 | `studyos_fcm_tokens` | StudyOS device push tokens |
-| `studyos_cards/{classId}` | flashcards + FSRS review state, one doc per class |
+| `studyos_cards/{classId}` | legacy (flashcards removed 2026-12-11), left in Firestore and unread |
 | `dashboards/studyos_sessions` | study sessions (focus timer and reviews) |
 | `studyos_topics/{fileId}` | topic breakdown: topics, lessons, reading progress — one doc per document |
 

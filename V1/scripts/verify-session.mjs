@@ -38,7 +38,7 @@ await send('Page.enable');
 await send('Page.addScriptToEvaluateOnNewDocument', {
   source: `try {
     Object.keys(localStorage)
-      .filter(k => k.indexOf('studyos_cards_') === 0 || k === 'studyos_sessions_v1')
+      .filter(k => k === 'studyos_sessions_v1')
       .forEach(k => localStorage.removeItem(k));
     // This file seeds events and tasks, and both persist. Without clearing
     // them a second run accumulates duplicates and the assertions drift.
@@ -193,19 +193,6 @@ t('and opens the timer', startBtn.view === 'pomodoro', startBtn);
 // A row action must not also open the edit modal underneath.
 t('the action does not also open the editor', (await evalJs(
   'document.querySelectorAll(".sos-modal.open").length')) === 0);
-
-// ── Review sessions count as studying ─────────────────────────────────────
-console.log('\nreview counts as studying');
-const rev = await evalJs(`(() => {
-  const before = window.SOS.sessions.all().length;
-  window.SOS.sessions.log('review', { classId:'sx1', durationMs: 7*60000, cards: 23, accuracy: 82 });
-  const list = window.SOS.sessions.all();
-  const last = list[list.length-1];
-  return { grew: list.length === before+1, kind: last.kind, cards: last.cards, acc: last.accuracy };
-})()`);
-t('a review session is logged', rev.grew === true, rev);
-t('it records cards and accuracy', rev.cards === 23 && rev.acc === 82, rev);
-t('it counts toward the day', (await evalJs('window.SOS.sessions.dayTotals().cards')) >= 23);
 
 const errs = events
   .filter(e => e.method === 'Runtime.exceptionThrown')

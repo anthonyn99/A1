@@ -5,7 +5,6 @@ StudyOS's AI does two jobs:
 | | Where | What it does |
 |---|---|---|
 | **Generate notes** | A Documents module → **Generate notes** | Ticked PDFs plus your saved prompt go to Claude in a browser session through ORCA. One combined note comes back into a Notes module. Nothing is downloaded. |
-| **Flashcard help** | Reviews (rewriting a leech card) | One short AI request. |
 
 Which model answers is set in **AI** (sidebar). The local bridge
 (`V1/tools/sos-browser`) is one of those providers, and it also serves the PC-side
@@ -173,8 +172,8 @@ is pinned by a test.
 
 ```bash
 cd V1
-npm run test:studyos          # unit: store, pipeline, prompts, ai, notes-gen, cards, d2l
-npm run verify                # real browser: boot, notes-gen, cards, review, decks
+npm run test:studyos          # unit: store, pipeline, prompts, ai, notes-gen, d2l
+npm run verify                # real browser: boot, notes-gen, sessions
 
 cd tools/sos-browser
 py -3.11 test_driver.py       # driver: config, markdown walker, launch, reels

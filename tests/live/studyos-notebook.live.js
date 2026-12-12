@@ -15,7 +15,7 @@
 //   - a KSU Notes module
 // Then: each place lists only its own pages; a new page lands in the folder on
 // screen; a reload moves nothing again; a generated note is a page that a
-// re-run replaces; Make flashcards reads the pages; on a phone the notes and
+// re-run replaces; on a phone the notes and
 // the module modal fill the screen above StudyOS's bottom nav.
 //
 // Run: node tests/live/studyos-notebook.live.js
@@ -130,8 +130,7 @@ const LOCAL = { studyos_notes_m1: JSON.stringify({ entries: [
   R = await rows();
   ok('the modal lists the module\'s live pages only', R.map((r) => r.id).sort().join() === 'e_100_a,e_102_i,e_103_g,e_300_l,sosn_m1_n1', JSON.stringify(R));
   ok('its Trash holds its trashed page', await js(`return window._stnTrashAPI.list().map(e => e.id).join() === 'e_101_t';`));
-  ok('the modal is wide (notes-mode) and Make flashcards shows', await js(`var m=document.getElementById('module-detail-modal'); return m.classList.contains('notes-mode') && m.getBoundingClientRect().width > 1100;`)
-    && await visible('#module-detail-cards-btn'));
+  ok('the modal is wide (notes-mode)', await js(`var m=document.getElementById('module-detail-modal'); return m.classList.contains('notes-mode') && m.getBoundingClientRect().width > 1100;`));
   await js(`document.querySelector('#stn-entries-list .entry-item[data-entry-id="e_102_i"] .entry-item-title').click(); 1`);
   ok('a page with a moved image shows the image again', await until(`document.querySelector('#stn-page-editor img[src^="data:image"]')`, 8000));
   // A new page here belongs to this module.
@@ -152,7 +151,7 @@ const LOCAL = { studyos_notes_m1: JSON.stringify({ entries: [
   R = await rows();
   ok('Quick Notes again: still only its own pages', R.map((r) => r.id).sort().join() === 'sosn_m2_n9,sosq_q1', JSON.stringify(R));
 
-  console.log('\nGenerated notes and flashcards');
+  console.log('\nGenerated notes');
   const gen = JSON.parse(await js(`return window._sosBridge.addGeneratedNote({ classId: 'c1', moduleId: 'm1', title: 'Lecture 7 rewritten', body: '## Krebs\\n- **ATP** is made', meta: { sourceFileId: 'deck7', promptVersion: 2 } }).saved.then(r => JSON.stringify(r));`));
   for (let i = 0; i < 40; i++) { await sleep(250); D = await doc(S); if (D.e_e_103_g && /Krebs/.test(D.e_e_103_g.data.html)) break; }
   ok('re-running a source replaces its page (same id), as markdown made HTML', gen && gen.id === 'e_103_g' && D.e_e_103_g.title === 'Lecture 7 rewritten'
@@ -166,10 +165,6 @@ const LOCAL = { studyos_notes_m1: JSON.stringify({ entries: [
   // 2026-11-17: oversized bordered Paragraph / size / zoom boxes).
   ok('reopened, the ribbon\'s selects are Notebook\'s own (no StudyOS trigger wrapped round them)', await js(`return !document.querySelector('#stn-root .sosc-trigger, #stn-root .sosc-native') && document.querySelectorAll('#stn-page-toolbar .docx-grp > .pt-select').length >= 2;`),
     await js(`return [...document.querySelectorAll('#stn-root .sosc-trigger')].length + ' triggers';`));
-  const before = await js(`return JSON.parse(localStorage.getItem('studyos_cards_c1') || '[]').length;`);
-  await js(`document.getElementById('module-detail-cards-btn').click(); 1`); await sleep(800);
-  const after = await js(`return JSON.parse(localStorage.getItem('studyos_cards_c1') || '[]').filter(c => !c.deletedAt).length;`);
-  ok('Make flashcards makes cards from the module\'s pages', after > before, before + ' -> ' + after);
   await js(`closeModuleDetail(); 1`);
 
   console.log('\nA reload moves nothing again');

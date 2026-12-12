@@ -1530,7 +1530,6 @@ body[data-sos-gate="locked"]  #study-root { visibility: hidden; }
    what is left under the title row; on a phone it is the whole screen, over
    the bottom nav, with Close at the foot. Last in the file so it outranks the
    phone bottom-sheet rules above (same weight, !important). */
-#module-detail-cards-btn[hidden] { display: none !important; }
 #module-detail-modal.notes-mode {
   width: min(1320px, 96vw) !important; max-width: 96vw !important;
   height: 92vh; height: 92dvh; max-height: 92dvh !important;
@@ -1550,7 +1549,6 @@ body[data-sos-gate="locked"]  #study-root { visibility: hidden; }
     padding: calc(env(safe-area-inset-top, 0px) + 10px) 8px calc(env(safe-area-inset-bottom, 0px) + 8px) !important;
   }
   #module-detail-modal.notes-mode .modal-title { font-size: 16px !important; margin-bottom: 8px !important; }
-  #module-detail-modal.notes-mode #module-detail-cards-btn span { display: none; }
   #module-detail-modal.notes-mode .modal-footer { margin-top: 8px !important; }
   #module-detail-modal.notes-mode .modal-footer .btn { padding: 8px 12px !important; }
   .sos-nb-modal-host { border-radius: 4px; }
@@ -1733,19 +1731,19 @@ html, * { -webkit-tap-highlight-color: transparent; }
   #sos-pomo-banner .spb-play { width: 28px; height: 28px; border-radius: 50%; border: none; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 }
 /* Checkboxes and radios, drawn by StudyOS (never the browser's). */
-#study-root input[type=checkbox]:not(.sos-nb-host *), .sos-modal input[type=checkbox], .sc-ov input[type=checkbox], .sc-ed input[type=checkbox], .sos-review input[type=checkbox] {
+#study-root input[type=checkbox]:not(.sos-nb-host *), .sos-modal input[type=checkbox] {
   -webkit-appearance: none; appearance: none;
   width: 18px; height: 18px; flex: 0 0 18px; margin: 0; border-radius: 6px;
   border: 1.5px solid var(--border3); background: var(--bg3);
   display: inline-grid; place-content: center; cursor: pointer; vertical-align: -3px;
   transition: background .16s, border-color .16s, box-shadow .16s;
 }
-#study-root input[type=checkbox]:not(.sos-nb-host *)::before, .sos-modal input[type=checkbox]::before, .sc-ov input[type=checkbox]::before, .sc-ed input[type=checkbox]::before, .sos-review input[type=checkbox]::before {
+#study-root input[type=checkbox]:not(.sos-nb-host *)::before, .sos-modal input[type=checkbox]::before {
   content: ''; width: 10px; height: 10px; transform: scale(0); transition: transform .16s var(--ease);
   background: #1a181e; clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
 }
-#study-root input[type=checkbox]:not(.sos-nb-host *):checked, .sos-modal input[type=checkbox]:checked, .sc-ov input[type=checkbox]:checked, .sc-ed input[type=checkbox]:checked, .sos-review input[type=checkbox]:checked { background: var(--lav); border-color: var(--lav); }
-#study-root input[type=checkbox]:not(.sos-nb-host *):checked::before, .sos-modal input[type=checkbox]:checked::before, .sc-ov input[type=checkbox]:checked::before, .sc-ed input[type=checkbox]:checked::before, .sos-review input[type=checkbox]:checked::before { transform: scale(1); }
+#study-root input[type=checkbox]:not(.sos-nb-host *):checked, .sos-modal input[type=checkbox]:checked { background: var(--lav); border-color: var(--lav); }
+#study-root input[type=checkbox]:not(.sos-nb-host *):checked::before, .sos-modal input[type=checkbox]:checked::before { transform: scale(1); }
 #study-root input[type=checkbox]:not(.sos-nb-host *):focus-visible, .sos-modal input[type=checkbox]:focus-visible { outline: none; box-shadow: var(--ring); }
 #study-root input[type=radio]:not(.sos-nb-host *), .sos-modal input[type=radio] {
   -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin: 0; border-radius: 50%;

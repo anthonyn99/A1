@@ -389,7 +389,7 @@
     },
   });
 
-  /* ── StudyOS (STUDY; dashboards/studyos, studyos_cards/<class>, …) ────────
+  /* ── StudyOS (STUDY; dashboards/studyos, …) ────────
      Phase 2 (2026-11-06). StudyOS saves its main document WHOLE (setDoc, no
      merge) and an open tab takes a remote copy's arrays wholesale. So every
      write here is a transaction on the server copy that changes one item by
@@ -398,8 +398,7 @@
      still write over it, so the change is looked for again 3 s later and put
      back (by id, so never twice) if it is gone. Notes are pages in StudyOS's
      Notebook (dashboards/studyos_notebook), in a Notes module's folder only:
-     a note in a documents module would render nowhere. Cards follow StudyOS's
-     cards v2 (random id, content fingerprint, a duplicate is not added). */
+     a note in a documents module would render nowhere. */
   var SOS = 'dashboards/studyos', SOS_NB = 'dashboards/studyos_notebook';
   var TASK_TYPES = ['hw', 'quiz', 'exam', 'lab', 'lecture', 'other'], PRIOS = ['high', 'medium', 'low'];
   function sosUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -434,18 +433,6 @@
     var ts = (d.tasks || []).filter(function (t) { return t && (!open || !t.done); });
     return R.pick(ts, q, 'name');
   }
-  function fnv(kind, q, a) {   // StudyOS cards.js fingerprint(), exactly
-    var n = function (s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); };
-    var s = kind + '|' + n(q) + '|' + n(a), h = 0x811c9dc5;
-    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-    return h.toString(36);
-  }
-  function cardId() {
-    var r = '';
-    try { var b = new Uint8Array(8); crypto.getRandomValues(b); r = Array.prototype.map.call(b, function (x) { return x.toString(36); }).map(function (x) { return x.length < 2 ? '0' + x : x; }).join('').slice(0, 12); } catch (e) {}
-    return 'cd_' + (r || (Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)));
-  }
-  function liveCard(c) { return c && !c.deletedAt && (c.status || 'active') === 'active'; }
   R.register('studyos', {
     lock: 'veda_studyos',
     deep: function (d, p) {
@@ -466,24 +453,13 @@
         var item = function (x, dk, tm) { return '"' + clip(x.name, 60) + '"' + (cname(x.classId) ? ' [' + clip(cname(x.classId), 30) + ']' : '') + ' ' + spokenDay(dk) + (tm ? ' ' + tm : '') + (x.type ? ' (' + x.type + ')' : ''); };
         var mins = 0; var monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)).getTime();
         ((ss && ss.sessions) || []).forEach(function (s) { if (s && s.startedAt >= monday) mins += (Number(s.durationMs) || 0) / 60000; });
-        // Cards due per class: one read per class, in parallel.
-        return Promise.all(cs.map(function (c) { return sosGet('studyos_cards/' + c.id); })).then(function (decks) {
-          var nowMs = Date.now();
-          var due = cs.map(function (c, i) {
-            var cards = ((decks[i] && decks[i].cards) || []).filter(liveCard);
-            var n = cards.filter(function (k) { return k.sched && k.sched.state !== 'new' && (k.sched.due || 0) <= nowMs; }).length;
-            var unseen = cards.filter(function (k) { return !k.sched || k.sched.state === 'new'; }).length;
-            return n || unseen ? c.name + ': ' + n + ' due, ' + unseen + ' new' : '';
-          }).filter(Boolean);
-          return 'Classes: ' + (cs.length ? cs.map(function (c) {
+        return 'Classes: ' + (cs.length ? cs.map(function (c) {
             var notes = (c.modules || []).filter(function (m) { return m && m.type === 'notes'; }).map(function (m) { return m.name; });
             return c.name + (c.code ? ' (' + c.code + ')' : '') + (notes.length ? ', notes modules: ' + notes.join(', ') : '');
           }).join('; ') : 'none') + '. ' +
             'Open tasks due in the next 2 weeks' + (overdue ? ' (' + overdue + ' overdue)' : '') + ': ' + (tasks.length ? tasks.slice(0, 12).map(function (t) { return item(t, t.dueDate, t.dueTime); }).join('; ') : 'none') + '. ' +
             'Events: ' + (evs.length ? evs.slice(0, 10).map(function (e) { return item(e, e.date, e.time); }).join('; ') : 'none') + '. ' +
-            'Flashcards: ' + (due.length ? due.join('; ') : 'none due') + '. ' +
             'Studied this week: ' + Math.round(mins) + ' min.';
-        });
       });
     },
     ops: {
@@ -575,25 +551,6 @@
             if (Array.isArray(nb._order) && nb._order.length) u._order = [id].concat(nb._order.filter(function (x) { return x !== id; }));
             return u;
           }).then(function (ok) { return ok ? spoken('Noted in ' + where + '.') : bad('failed'); });
-        });
-      } },
-      add_card: { args: 'class, question, answer', run: function (a) {
-        var q = str(a.question), ans = str(a.answer); if (!q || !ans) return bad('invalid');
-        return sosGet().then(function (d) {
-          var c = classOf(d, a.class);
-          if (!c) return bad('not_found', 'I can\'t find a class called ' + (str(a.class) || 'that') + ' in StudyOS.');
-          var fp = fnv('qa', q, ans), id = cardId(), now = Date.now();
-          var path = 'studyos_cards/' + c.id, dup = false;
-          return sosWrite(path, 'cards', function (deck) {
-            var cards = (deck.cards || []).slice();
-            if (cards.some(function (k) { return k && k.id === id; })) return null;
-            if (cards.some(function (k) { return k && !k.deletedAt && k.fp === fp; })) { dup = true; return bad('already', 'That card is already in ' + c.name + '.'); }
-            cards.push({ id: id, fp: fp, kind: 'qa', q: q, a: ans, classId: c.id, moduleId: '', sourceNoteId: '', sourceTitle: 'Neo', topic: 'Neo', sourceSlide: null,
-              createdAt: now, updatedAt: now, source: 'neo', sched: null });
-            return cards;
-          }, function (deck) { return dup || (deck.cards || []).some(function (k) { return k && k.id === id; }); },
-          // A class with no deck yet: StudyOS makes that document itself (with its own meta), not Neo.
-          bad('not_found', c.name + ' has no flashcards yet. Make the first one in StudyOS, then I can add more.'));
         });
       } },
       open_class: { args: 'class', run: function (a) {
@@ -1069,5 +1026,5 @@
     },
   });
 
-  window._vdNeoConnectors = { chOf: chOf, clip: clip, gitaBook: gitaBook, fnv: fnv, LOCKDEFS: LOCKDEFS };
+  window._vdNeoConnectors = { chOf: chOf, clip: clip, gitaBook: gitaBook, LOCKDEFS: LOCKDEFS };
 })();

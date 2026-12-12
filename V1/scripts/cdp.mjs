@@ -103,10 +103,5 @@ export async function connect() {
     { urlPattern: '*://127.0.0.1:8781/*' }, { urlPattern: '*://localhost:8781/*' },
   ] });
 
-  // The one-time removal of Breakdown's flashcards opens a dialog a few
-  // seconds after boot; a suite's fixture cards must not trigger it mid-test.
-  // A suite that tests it calls it directly.
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__sosNoCardPurge = true;' }).catch(() => {});
-
   return { send, evalJs, events, close: () => ws.close() };
 }

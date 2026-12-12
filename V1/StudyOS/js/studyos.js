@@ -70,7 +70,6 @@ var SOI = (function () {
     doc:      I('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>'),
     sparkle:  I('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>'),
     note:     I('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'),
-    cards:    I('<rect x="2.5" y="6" width="14" height="14" rx="2.5"/><path d="M7 3.5h11a2.5 2.5 0 0 1 2.5 2.5v11"/>'),
     info:     I('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/>'),
     bolt:     I('<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>'),
     plug:     I('<path d="M9 2v6"/><path d="M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0Z"/><path d="M12 17v5"/>'),
@@ -88,13 +87,13 @@ var SOI = (function () {
  * shows an emoji (Tony, 2026-10-29). Each carries its pastel tone. */
 var SOS_NOTIF = {
   alert: ['alert', '#F2C9A0'], check: ['check', '#A8DCC0'], info: ['info', '#A9CBEF'],
-  cards: ['cards', '#B8A2C6'], calendar: ['calendar', '#B8A2C6'], bolt: ['bolt', '#B8A2C6'],
+  calendar: ['calendar', '#B8A2C6'], bolt: ['bolt', '#B8A2C6'],
   plug: ['plug', '#F2C9A0'], file: ['doc', '#B8A2C6'], cloud: ['cloud', '#A9CBEF'],
   trash: ['trash', '#F2AFAF'], task: ['task', '#B8A2C6'], pencil: ['pencil', '#B8A2C6'],
   bell: ['bell', '#B8A2C6'], download: ['download', '#A9CBEF'], timer: ['flame', '#B8A2C6'], bookmark: ['bookmark', '#B8A2C6']
 };
 var SOS_EMOJI_NOTIF = {
-  '⚠️': 'alert', '⚠': 'alert', '✅': 'check', 'ℹ️': 'info', '🃏': 'cards', '🗓️': 'calendar', '📅': 'calendar',
+  '⚠️': 'alert', '⚠': 'alert', '✅': 'check', 'ℹ️': 'info', '🗓️': 'calendar', '📅': 'calendar',
   '⚡': 'bolt', '🔌': 'plug', '📄': 'file', '☁️': 'cloud', '🗑️': 'trash'
 };
 
@@ -1500,10 +1499,6 @@ function openClassDetail(id) {
   renderModules(cls);
   renderClassEvents(cls);
   renderClassResources(cls);
-  // The class's flashcards (deck tree, exam banner) — an ES module, so a hook.
-  if (window.sosDecorateClass) {
-    try { window.sosDecorateClass(cls); } catch (e) { console.warn('[StudyOS] cards section failed:', e); }
-  }
   try { sosSyncStickyHeader(); } catch (e) {}
 }
 
@@ -3550,12 +3545,10 @@ function fallbackCopy(text) {
 // ---- NOTES MODULE: V's Notebook on this module's folder ----
 // The module's pages are a folder of StudyOS's Notebook (js/sos-notebook.js):
 // its list, search, tags, Trash and every template are Notebook's. The modal
-// widens to hold it (notes-mode) and the title row gets Make flashcards.
+// widens to hold it (notes-mode).
 function renderNotesModule(body, cls, mod) {
   const modal = _sosEl('module-detail-modal');
   if (modal) modal.classList.add('notes-mode');
-  const cardsBtn = _sosEl('module-detail-cards-btn');
-  if (cardsBtn) cardsBtn.hidden = false;
   const host = document.createElement('div');
   host.className = 'sos-nb-modal-host';
   body.appendChild(host);
@@ -3569,29 +3562,7 @@ function _sosLeaveNotesModule() {
   if (host && window.SOSNotes) window.SOSNotes.hide(host);
   const modal = _sosEl('module-detail-modal');
   if (modal) modal.classList.remove('notes-mode');
-  const cardsBtn = _sosEl('module-detail-cards-btn');
-  if (cardsBtn) cardsBtn.hidden = true;
 }
-
-/* Make flashcards from every page of the open Notes module (spec R-1). Each
- * page is HTML, so its headings, bold terms and lists are real structure
- * (cards.js fromHtml). Re-running merges: a card is keyed to its page and its
- * content, so nothing is duplicated and a deleted card stays deleted. */
-window.sosMakeCardsHere = function (classId, modId) {
-  classId = classId || _sosCurrentModuleClassId;
-  modId = modId || _sosCurrentModuleId;
-  try { if (window.Notebook && window.SOSNotes && window.SOSNotes.mounted()) window.Notebook.flushAll(); } catch (e) {}
-  const pages = window.SOSNotes ? window.SOSNotes.pages(modId) : [];
-  if (!pages.length) {
-    try { showNotif(SOI.alert, 'No pages yet', 'Write a page in this module first, then make cards from it.'); } catch (e) {}
-    return;
-  }
-  if (!window.sosMakeCardsFromPages) {
-    try { showNotif(SOI.alert, 'Not ready', 'Flashcards are still loading — try again in a moment.'); } catch (e) {}
-    return;
-  }
-  window.sosMakeCardsFromPages(classId, modId, pages);
-};
 
 // Escapes text for interpolation into an HTML *text node*. Coerces first:
 // callers pass stored values (class/event names) that may be null or numeric,
@@ -4125,8 +4096,8 @@ function showNotif(icon, title, body) {
     notif.classList.remove('show');
     setTimeout(() => notif.remove(), 300);
   }, 4200);
-  // Returned so a caller can make the toast actionable (the pipeline's "Deck
-  // ready" opens the module it filed into). Callers that ignore it are
+  // Returned so a caller can make the toast actionable (e.g. a toast that
+  // opens the module it filed into). Callers that ignore it are
   // unaffected.
   return notif;
 }
@@ -4190,23 +4161,8 @@ function updateStats() {
     .sort((a,b) => a.date.localeCompare(b.date));
   const examCountEl = _sosEl('stat-exams');
   const nextExamEl  = _sosEl('stat-next-exam');
-  // Null-guarded: that tile was replaced by Cards Due (spec M-7) and may not
-  // exist. Kept so a layout that still has it keeps working.
+  // Null-guarded: the layout may not have this tile.
   if (examCountEl) examCountEl.textContent = upcomingExams.length;
-
-  // Cards due today (Phase 2). Read through window.SOS rather than an import:
-  // this is a classic script and the deck is an ES module. Absent until the
-  // module boots, so the tile just stays at its previous value.
-  const cardsEl = _sosEl('stat-cards');
-  if (cardsEl && window.SOS && window.SOS.deck) {
-    try {
-      const n = window.SOS.deck.countsFor(null).toStudy;
-      cardsEl.textContent = n;
-      cardsEl.style.color = n > 0 ? 'var(--accent2)' : 'var(--text3)';
-      const tile = _sosEl('stat-card-cards');
-      if (tile) tile.style.opacity = n > 0 ? '1' : '0.6';
-    } catch (e) {}
-  }
 
   // Streak (M-1) — the one number here that goes up.
   const streakEl = _sosEl('stat-streak');
@@ -4258,23 +4214,8 @@ function _sosScheduleItems() {
   return fromEvents.concat(fromTasks);
 }
 
-/* Priority score v2 (spec G-2).
- *
- * Was `urgency × weight`, which cannot tell a 5% quiz she has already mastered
- * from a 25% exam she is weak on — they rank purely by date and weight. Now
- * mastery exists (js/modules/deck.js), the missing term is available:
- *
- *     priority = urgency × weight × (1 − mastery × MASTERY_MAX_DISCOUNT)
- *
- * Mastery only ever DISCOUNTS, capped at 60%. Fully mastered material still
- * ranks — an exam you feel good about is not an exam you skip — but it steps
- * aside for the thing you cannot do yet. Capping the discount also means a
- * wrong mastery estimate can never bury a real deadline.
- *
- * Degrades to the old behaviour when the deck module has not booted, or when a
- * class has no cards: with no evidence, assume nothing.
- */
-const MASTERY_MAX_DISCOUNT = 0.6;
+/* Priority score: urgency × weight. Urgency halves every 7 days; weight is
+ * the item's share of the grade (default 10%). */
 
 function _sosDaysLeft(date) {
   return Math.max(0, Math.round((new Date(date + 'T12:00:00') - new Date(sosLocalDate() + 'T12:00:00')) / 86400000));
@@ -4286,18 +4227,7 @@ function _sosPriorityScore(ev) {
   // Urgency: 100 at 0 days, halves every 7 days (exponential decay)
   const urgency = 100 * Math.pow(0.5, daysLeft / 7);
 
-  let readiness = 1;
-  try {
-    if (ev.classId && window.SOS && window.SOS.deck) {
-      const m = window.SOS.deck.mastery(ev.classId);
-      // No cards means no evidence, not "0% mastered" — treating an
-      // un-carded class as totally unknown would shove it to the top of the
-      // queue purely for having no flashcards.
-      if (m && m.total > 0) readiness = 1 - (m.pct / 100) * MASTERY_MAX_DISCOUNT;
-    }
-  } catch (e) { /* fall back to urgency × weight */ }
-
-  return Math.round(urgency * weight * readiness);
+  return Math.round(urgency * weight);
 }
 
 /** Why a row is ranked where it is — shown on hover so the order is trustable
@@ -4309,12 +4239,6 @@ function _sosPriorityWhy(ev) {
     daysLeft === 0 ? 'due today' : `${daysLeft} day${daysLeft === 1 ? '' : 's'} away`,
     `${weight}% of the grade`,
   ];
-  try {
-    if (ev.classId && window.SOS && window.SOS.deck) {
-      const m = window.SOS.deck.mastery(ev.classId);
-      if (m && m.total > 0) bits.push(`${m.pct}% mastered`);
-    }
-  } catch (e) {}
   return bits.join(' · ');
 }
 
@@ -4488,10 +4412,6 @@ window.sosStartSession = function (minutes) {
     .sort((a, b) => b.score - a.score)[0];
 
   if (!top) {
-    // Nothing due is not nothing to do: due cards are still worth the minutes.
-    if (window.SOS && window.SOS.deck && window.SOS.deck.countsFor(null).toStudy > 0) {
-      return window.sosStudyAll && window.sosStudyAll();
-    }
     showNotif('check', 'Nothing queued', 'No work due in the next 30 days.');
     return;
   }

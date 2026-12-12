@@ -55,7 +55,7 @@
   }
 
   /* Anything over the page owns the gesture: StudyOS's popups (.sos-modal.open),
-   * ui.js dialogs, Guardian's card, the review screen, the cover. Pulling
+   * ui.js dialogs, Guardian's card, the cover. Pulling
    * inside one must never reload the site under it (Tony, 2026-10-29). */
   function overlayOpen() {
     if (document.querySelector('.sos-modal.open, .modal.active, .modal-overlay.active, [data-modal-open="1"]')) return true;
@@ -64,7 +64,7 @@
     if (document.body.classList.contains('sos-guardian-open')) return true;
     var intro = document.getElementById('sos-intro');
     if (intro && !intro.hidden) return true;
-    // Any other full-screen layer fixed over the view (the review screen…).
+    // Any other full-screen layer fixed over the view (a reader, a viewer…).
     var v = document.querySelector('#study-root .view.active');
     if (v) {
       var hit = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);

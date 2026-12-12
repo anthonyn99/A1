@@ -14,7 +14,7 @@
  * the heatmap, hours-by-class and the weekly review (Phase 4) are all views
  * over THIS data, so none of them can exist until sessions are written down.
  *
- * ── SAME SYNC SHAPE AS THE CARD STORE ─────────────────────────────────────
+ * ── SYNC ──────────────────────────────────────────────────────────────────
  * One Firestore document, written on a debounce, never folded into the main
  * whole-document save. Sessions are append-mostly and are written from whatever
  * device she happens to be studying on; a last-write-wins save from the laptop
@@ -77,8 +77,8 @@ export function dayKey(ts = Date.now()) {
 /**
  * Log a finished session.
  *
- * @param kind    'focus' (timer) | 'review' (cards) | 'task'
- * @param fields  { classId, taskId, durationMs, completed, cards, accuracy, note }
+ * @param kind    'focus' | 'task'
+ * @param fields  { classId, taskId, durationMs, completed, note }
  * @returns the stored session, or null when it was too short to be real.
  */
 export function log(kind, fields = {}) {
@@ -97,8 +97,6 @@ export function log(kind, fields = {}) {
     durationMs,
     day: dayKey(fields.startedAt || Date.now()),
     completed: fields.completed !== false,
-    cards: fields.cards || 0,
-    accuracy: fields.accuracy == null ? null : fields.accuracy,
     note: String(fields.note || '').slice(0, 500),
   };
   _list.push(s);
@@ -150,14 +148,13 @@ export function since(ts) {
   return load().filter((s) => (s.startedAt || 0) >= ts);
 }
 
-/** Totals for a day: minutes, sessions, cards. */
+/** Totals for a day: minutes, sessions. */
 export function dayTotals(day = dayKey()) {
   const list = forDay(day);
   return {
     day,
     minutes: Math.round(list.reduce((n, s) => n + s.durationMs, 0) / 60000),
     sessions: list.length,
-    cards: list.reduce((n, s) => n + (s.cards || 0), 0),
   };
 }
 
@@ -236,7 +233,6 @@ export function weekProgress(goalMinutes = 600, now = Date.now()) {
     goalMinutes,
     pct: goalMinutes > 0 ? Math.min(100, Math.round((minutes / goalMinutes) * 100)) : 0,
     sessions: list.length,
-    cards: list.reduce((n, s) => n + (s.cards || 0), 0),
   };
 }
 

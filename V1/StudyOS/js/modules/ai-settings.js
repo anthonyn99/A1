@@ -1,7 +1,7 @@
 /* ============================================================================
  * StudyOS — AI settings view
  * ============================================================================
- * Which model the AI uses (notes from a module's PDFs, flashcard rewrites),
+ * Which model the AI uses (notes from a module's PDFs),
  * and the keys for it. Keys are kept in
  * THIS browser only (see ai.js) — the view says so, because "I added my key
  * on the laptop, why doesn't my phone have it" is the obvious next question.
@@ -10,7 +10,6 @@
 import * as ai from './ai.js';
 import { ensureStyle } from './study-style.js';
 import { escapeHtml as esc } from './md.js';
-import { cardSettings, saveCardSettings } from './card-settings.js';
 
 const BLURB = {
   bridge: 'Your Claude Pro plan, through the bridge on this PC. No key.',
@@ -58,13 +57,13 @@ export function render() {
 
   root.innerHTML = `
     <header class="ais-top">
-      <h1 class="ais-h">AI &amp; flashcards</h1>
-      <p class="ais-lead">Which model writes notes from your PDFs and rewrites flashcards you keep forgetting, and how your daily reviews feel.</p>
+      <h1 class="ais-h">AI</h1>
+      <p class="ais-lead">Which model writes notes from your PDFs.</p>
     </header>
 
     <section class="ais-sec">
       <div class="ais-sec-hd">
-        <div><h2>AI model</h2><p>Used for flashcard rewrites, and for notes unless you pick a notes model below.</p></div>
+        <div><h2>AI model</h2><p>Used for video search, and for notes unless you pick a notes model below.</p></div>
         <span class="ais-now" title="What the AI uses right now">${esc(active.label || '')}</span>
       </div>
       <div class="ais-prov" role="radiogroup" aria-label="Model provider">
@@ -105,9 +104,7 @@ export function render() {
           <div class="ais-msg" id="ais-msg"></div>
         </div>
       </div>
-    </section>
-    ${cardsHtml()}`;
-  wireCards(root);
+    </section>`;
   const msg = (text, ok) => {
     const el = root.querySelector('#ais-msg');
     el.textContent = text;
@@ -247,61 +244,6 @@ function orcaHtml() {
 function claudeDefault(list) {
   const row = ai.claudeBrowserRow(list);
   return row ? `${row.display_name} (default)` : 'Same as the model above (no Claude in the browser on ORCA yet)';
-}
-
-/* Flashcards: how many new cards a day, and how reviews feel. Saved on
- * change — there is nothing to test. Per device, like the AI keys. */
-function cardsHtml() {
-  const s = cardSettings();
-  const sw = (id, on, label, note) => `
-    <label class="ais-switch-row" for="${id}">
-      <span class="ais-switch-txt"><b>${label}</b><small>${note}</small></span>
-      <input type="checkbox" class="ais-switch" id="${id}" ${on ? 'checked' : ''} data-native>
-      <span class="ais-switch-ui" aria-hidden="true"></span>
-    </label>`;
-  return `
-    <section class="ais-sec">
-      <div class="ais-sec-hd">
-        <div><h2>Flashcards</h2><p>How many new cards you meet each day, and how reviewing feels. Saved on this device.</p></div>
-      </div>
-      <div class="ais-panel">
-        <div class="ais-grid three">
-          <div class="ais-field"><label for="cs-new">New cards a day</label>
-            <input id="cs-new" type="number" min="0" max="500" value="${s.newPerDay}">
-            <div class="ais-hint">15 a day is about 450 a month.</div></div>
-          <div class="ais-field"><label for="cs-rev">Reviews a day, at most</label>
-            <input id="cs-rev" type="number" min="10" max="5000" step="10" value="${s.reviewsPerDay}"></div>
-          <div class="ais-field"><label for="cs-ret">Target retention</label>
-            <select id="cs-ret">
-              ${[0.8, 0.85, 0.9, 0.93, 0.95].map((r) => `<option value="${r}"${Math.abs(r - s.retention) < 0.001 ? ' selected' : ''}>${Math.round(r * 100)}%${r === 0.9 ? ' (default)' : ''}</option>`).join('')}
-            </select>
-            <div class="ais-hint">Higher remembers more, for more reviews.</div></div>
-        </div>
-        <div class="ais-switches">
-          ${sw('cs-adv', s.advancedGrading, 'Advanced grading', 'Again, Hard, Good and Easy instead of Forgot and Remembered.')}
-          ${sw('cs-type', s.typeCloze, 'Type the answer on cloze cards', 'Type the hidden text before it is revealed.')}
-        </div>
-        <div class="ais-msg" id="cs-msg"></div>
-      </div>
-    </section>`;
-}
-
-function wireCards(root) {
-  const val = (id) => root.querySelector('#' + id);
-  const save = () => {
-    const r = saveCardSettings({
-      newPerDay: Number(val('cs-new').value), reviewsPerDay: Number(val('cs-rev').value),
-      retention: Number(val('cs-ret').value),
-      advancedGrading: val('cs-adv').checked, typeCloze: val('cs-type').checked,
-    });
-    const m = val('cs-msg');
-    m.textContent = r.ok ? 'Saved.' : 'Not saved — the browser did not keep it.';
-    m.className = 'ais-msg ' + (r.ok ? 'ok' : 'err');
-  };
-  ['cs-new', 'cs-rev', 'cs-ret', 'cs-adv', 'cs-type'].forEach((id) => {
-    const el = val(id);
-    if (el) el.addEventListener('change', save);
-  });
 }
 
 /** Forget unsaved edits, so the next visit shows what is actually stored. */

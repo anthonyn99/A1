@@ -103,6 +103,23 @@
       "delete": false
     },
     {
+      "id": "studyos-flashcards-leftovers",
+      "store": "localStorage",
+      "program": "index",
+      "category": "unused",
+      "capDays": 0,
+      "exact": [
+        "studyos_bd_purge_later"
+      ],
+      "prefix": [
+        "studyos_cards_",
+        "studyos_cardsmeta_"
+      ],
+      "owner": "V1/StudyOS flashcards, removed 2026-12-11",
+      "reason": "The flashcard decks, their review state and settings (studyos_cards_settings_v1 shares the first prefix) and the one-time Breakdown card cleanup flag. Flashcards are gone, so nothing reads these keys. StudyOS shares index's origin, so index's sweep clears them.",
+      "delete": false
+    },
+    {
       "id": "mylist-pricewatch-leftovers",
       "store": "localStorage",
       "program": "index",

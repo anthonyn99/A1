@@ -243,16 +243,6 @@ if (window.Beacon) Beacon.mount('studyos', {
           <div class="stat-label">Events This Week</div>
           <div class="stat-value" id="stat-events">0</div>
         </div>
-        <!-- "Exams Coming Up" lived here and was a pure anxiety number with
-             nothing to click (spec M-7): it measured the size of the mountain
-             and never progress up it. Cards Due is the same glance, except it
-             is actionable — tapping it starts a review. The exam count is
-             still one row down in the countdown panel, where it belongs. -->
-        <div class="stat-card" id="stat-card-cards" onclick="window.sosStudyAll && window.sosStudyAll()"
-             style="cursor:pointer" title="Start a review">
-          <div class="stat-label">Cards Due</div>
-          <div class="stat-value" id="stat-cards">0</div>
-        </div>
         <div class="stat-card">
           <div class="stat-label">Next Exam In</div>
           <div class="stat-value" id="stat-next-exam" style="font-size:18px;padding-top:4px">—</div>
@@ -436,8 +426,6 @@ if (window.Beacon) Beacon.mount('studyos', {
       </div>
       <div class="class-detail-layout">
         <div class="class-detail-main">
-          <!-- Flashcards: exam banner + deck tree (js/modules/cards-ui.js) -->
-          <div id="class-cards"></div>
           <div class="section-header" style="margin-bottom:14px">
             <h2>Modules</h2>
           </div>
@@ -678,8 +666,6 @@ if (window.Beacon) Beacon.mount('studyos', {
     <div class="modal-title" id="module-detail-title" style="display:flex;align-items:center;gap:8px">
       <span id="module-detail-title-text">Module</span>
       <button class="btn" id="module-detail-rename-btn" style="padding:2px 8px;font-size:11px" title="Rename" aria-label="Rename" onclick="openRenameModule(_sosCurrentModuleClassId, _sosCurrentModuleId)"><svg class="soi" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
-      <!-- Notes modules only: flashcards from every page of the module. -->
-      <button class="btn" id="module-detail-cards-btn" hidden style="margin-left:auto;padding:3px 10px;font-size:11px" title="Make flashcards from this module's pages" onclick="window.sosMakeCardsHere()"><svg class="soi" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="14" height="14" rx="2.5"/><path d="M7 3.5h11a2.5 2.5 0 0 1 2.5 2.5v11"/></svg> <span>Make flashcards</span></button>
     </div>
     <div id="module-detail-body"></div>
     <div class="modal-footer">

@@ -63,9 +63,8 @@ console.log('\nlogging');
   t('a zero-length session is rejected', S.log('focus', { durationMs: 0 }) === null);
   t('a missing duration is rejected', S.log('focus', {}) === null);
 
-  const r = S.log('review', { classId: 'c1', durationMs: 6 * MIN, cards: 23, accuracy: 78 });
-  t('a review session records cards', r.cards === 23 && r.accuracy === 78);
-  t('kind is preserved', r.kind === 'review');
+  const r = S.log('focus', { classId: 'c1', durationMs: 6 * MIN });
+  t('kind is preserved', r.kind === 'focus');
 }
 
 // ── Day totals ────────────────────────────────────────────────────────────
@@ -74,7 +73,6 @@ console.log('\ndaily totals');
   const d = S.dayTotals();
   t('minutes are summed', d.minutes === 31, d);
   t('sessions are counted', d.sessions === 2, d);
-  t('cards are summed', d.cards === 23, d);
   t('an empty day is zeroes, not NaN', S.dayTotals('1999-01-01').minutes === 0);
 }
 
@@ -160,7 +158,7 @@ console.log('\nremote merge');
   const mine = m.log('focus', { classId: 'c1', durationMs: 25 * MIN, startedAt: NOW });
 
   const foreign = { id: 'ss_phone', kind: 'review', classId: 'c2', startedAt: NOW - 3600000,
-                    durationMs: 20 * MIN, day: m.dayKey(NOW - 3600000), cards: 14, completed: true };
+                    durationMs: 20 * MIN, day: m.dayKey(NOW - 3600000), completed: true };
   m.applyRemote([foreign]);
   t('the foreign session was adopted', m.all().some(s => s.id === 'ss_phone'));
   t('the local session survived', m.all().some(s => s.id === mine.id));

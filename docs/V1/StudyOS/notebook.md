@@ -26,8 +26,7 @@ rest of each app is unchanged.
   folder with `Notebook.folder`. In each place the list, search, tags, Trash
   and New Entry show only that place's pages; a new page belongs to the place
   it was made in. A Notes module's modal widens (desktop) or fills the screen
-  (phone); its title row has **Make flashcards**, which reads every page of the
-  module (HTML extraction, `sosMakeCardsFromPages` in `js/modules/boot.js`).
+  (phone).
 - **Firestore.** `js/firebase-sync.js` hands Notebook its Index-project
   Firestore (`window._fbNotebook`), so the notes sit beside Veda's journal and
   StudyOS's own data.
@@ -89,7 +88,7 @@ rest of each app is unchanged.
 
 | Test | What it proves |
 |---|---|
-| `node tests/live/studyos-notebook.live.js` | the move of every kind of old note (and only once), each place's folder, new pages, generated notes, flashcards, a second device's cache, reload, phone layout |
+| `node tests/live/studyos-notebook.live.js` | the move of every kind of old note (and only once), each place's folder, new pages, generated notes, a second device's cache, reload, phone layout |
 | `node tests/live/tradeboard-notebook.live.js` | the Strats move (rich + Markdown pages), the open page, TradeBoard's styles kept out, saving, reload, phone layout |
 | `node tests/live/notebook-look.live.js` | both editors match her journal element by element, at rest and under the cursor |
 | `node tests/live/notebook-host.live.js` | folders, `importPages`, `putPage` on both sides |

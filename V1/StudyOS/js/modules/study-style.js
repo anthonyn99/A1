@@ -68,7 +68,6 @@ const CSS = `
 .ais-prov button.on .ais-prov-tick svg { opacity: 1; }
 .ais-panel { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 16px; background: var(--bg2); border: 1px solid var(--border); }
 .ais-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.ais-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ais-field { min-width: 0; }
 .ais-field label { display: block; font-size: 11px; font-weight: 800; color: var(--text2); letter-spacing: 1.1px; margin-bottom: 7px; text-transform: uppercase; }
 .ais-field input:not([type=checkbox]) { width: 100%; box-sizing: border-box; height: 44px; background: var(--bg2); border: 1px solid var(--border2); color: var(--text);
@@ -90,20 +89,8 @@ const CSS = `
 .ais-actions .ais-msg { margin-left: 6px; }
 .ais-msg.ok { color: var(--mint, #A8DCC0); }
 .ais-msg.err { color: var(--rose, #F2AFAF); }
-.ais-switches { display: flex; flex-direction: column; border-top: 1px solid var(--border); margin-top: 4px; }
-.ais-switch-row { position: relative; display: flex; align-items: center; gap: 16px; padding: 14px 2px; cursor: pointer; border-bottom: 1px solid var(--border); }
-.ais-switch-row:last-child { border-bottom: none; }
-.ais-switch-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ais-switch-txt b { font-size: 14px; font-weight: 700; color: var(--text); }
-.ais-switch-txt small { font-size: 12.5px; color: var(--text3); line-height: 1.45; }
-#study-root .ais-switch { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
-.ais-switch-ui { position: relative; width: 44px; height: 26px; flex: 0 0 44px; border-radius: 999px; background: var(--bg4); border: 1px solid var(--border2); transition: background .22s, border-color .22s; }
-.ais-switch-ui::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #EFECF3; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
-.ais-switch:checked + .ais-switch-ui { background: #8D769A; border-color: #8D769A; }
-.ais-switch:checked + .ais-switch-ui::after { transform: translateX(18px); }
-.ais-switch:focus-visible + .ais-switch-ui { box-shadow: 0 0 0 3px rgba(141, 118, 154, .35); }
 @media (max-width: 720px) {
-  .ais-grid, .ais-grid.three { grid-template-columns: 1fr; }
+  .ais-grid { grid-template-columns: 1fr; }
   .ais-sec { padding: 16px; border-radius: 18px; }
   .ais-panel { padding: 14px; }
   .ais-h { font-size: 26px; }

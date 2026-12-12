@@ -2,8 +2,8 @@
  * StudyOS — AI providers
  * ============================================================================
  * Two calls for the rest of the app:
- *   generateJSON({ system, prompt, pdf, schema, validate })  a JSON answer
- *     (flashcard rewrites); parsing, validation and the single repair ask are
+ *   generateJSON({ system, prompt, pdf, schema, validate })  a JSON answer;
+ *     parsing, validation and the single repair ask are
  *     the SAME code for every provider.
  *   generateText({ prompt, pdfs })  a Markdown answer from one or more PDFs
  *     (notes from a module's documents).
