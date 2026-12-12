@@ -206,6 +206,45 @@ const ALIASES = {
 const ALIASES_DERIVED = {};
 function aliasesFor(t){ return ALIASES[t] || ALIASES_DERIVED[t] || []; }
 
+// The company behind each symbol, for the AI prompt. The prompt used to give the
+// model bare symbols and sectors ("NET=Cybersecurity"), so a Netflix story (no
+// Netflix on the watchlist) came back tagged NET, bullish, on 2026-12-12: the
+// model read the letters, not the company. Naming the company stops that.
+const COMPANY_NAMES = {
+  DRAM:'Roundhill Memory ETF', SKHY:'SK Hynix', SNDK:'Sandisk', MU:'Micron', INTC:'Intel',
+  WDC:'Western Digital', AMD:'Advanced Micro Devices', CRWD:'CrowdStrike', BE:'Bloom Energy',
+  LMT:'Lockheed Martin', GOOGL:'Alphabet (Google)', PLTR:'Palantir', NVDA:'Nvidia',
+  CRDO:'Credo Technology', TSLA:'Tesla', SPCX:'SpaceX', AAPL:'Apple', MSFT:'Microsoft',
+  NET:'Cloudflare', SCCO:'Southern Copper', ERO:'Ero Copper', WMT:'Walmart', AMZN:'Amazon',
+  BABA:'Alibaba', MRVL:'Marvell', LMND:'Lemonade', EXPE:'Expedia', NVS:'Novartis',
+  MS:'Morgan Stanley', XOM:'ExxonMobil', CVX:'Chevron', VLO:'Valero', CNQ:'Canadian Natural Resources',
+  COF:'Capital One', FCX:'Freeport-McMoRan', MMM:'3M', SMH:'VanEck Semiconductor ETF',
+  VMC:'Vulcan Materials',
+};
+// AI-derived names (from KV meta:TICKER) merged in at build time by hydrateMeta().
+const NAMES_DERIVED = {};
+function companyName(t){ return COMPANY_NAMES[t] || NAMES_DERIVED[t] || ''; }
+
+// True when the text never names this ticker's company but does carry another
+// proper noun that starts with the symbol: "Netflix" for NET, "Amdocs" for AMD,
+// "Intchain" for INTC. That is a look-alike, not the company, so the AI's guess
+// is dropped. The ticker's own names ("Googleplex" for GOOGL) never count.
+function tickerLookalike(sym, text){
+  sym = String(sym||'').toUpperCase();
+  if (!sym || !text || sym.length < 2 || !/^[A-Z]+$/.test(sym)) return false;
+  const own = [...aliasesFor(sym), companyName(sym)].map(a => String(a||'').toLowerCase().split(/[\s(]/)[0]).filter(Boolean);
+  const re = new RegExp('\\b' + sym + '[A-Za-z]+', 'gi');
+  let m;
+  while ((m = re.exec(text))){
+    const w = m[0];
+    if (w[0] !== w[0].toUpperCase()) continue;          // "network", "multiple": plain words
+    const lo = w.toLowerCase();
+    if (own.some(a => lo.startsWith(a) || a.startsWith(lo))) continue;
+    return true;
+  }
+  return false;
+}
+
 // ── Industry / supply-chain THEME attribution ──────────────────────────────
 // isRelevant() only catches articles that name a ticker or its company alias.
 // But the BIGGEST moves often come from news that names NONE of our companies:
@@ -445,6 +484,7 @@ async function hydrateMeta(wl, env){
     if (cached && cached.sector){
       SECTOR_DERIVED[t] = cached.sector;
       if (Array.isArray(cached.aliases) && cached.aliases.length) ALIASES_DERIVED[t] = cached.aliases;
+      if (cached.name) NAMES_DERIVED[t] = String(cached.name).slice(0, 80);
       if (Array.isArray(cached.themeKw) && cached.themeKw.length){
         const res = cached.themeKw.map(kwToRegex).filter(Boolean);
         if (res.length) THEME_KW_DERIVED[t] = res;
