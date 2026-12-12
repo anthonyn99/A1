@@ -2,11 +2,14 @@
 // with A1-Priv tools/strat/learn.mjs after watching a video, read by every research run (context/knowledge.json).
 //   GET  /knowledge                     every lesson, newest first, with the strategies that name it in `sources`
 //   POST /knowledge { id?, title, lesson, hypothesis?, tags?, source_url?, source_title?, status?, author }   upsert
+//   POST /knowledge/revive { id }        Tony's "Test again" on a lesson: confirmed now (back in the Scouts' pack) and
+//                                       queued as an idea for its desk's Scout, naming the lesson so a strategy cites it
 //   GET  /content/studied               the videos already studied
 //   POST /content/studied { url, title?, lessons?, note? }
 // Words only: nothing here is run, and a lesson never trades by itself (a strategy built from it passes the Helios Gate).
 import { json } from './lab.js';
 import { confirmedOf, isStale } from '../core/lesson-age.js';
+import { postIdea } from './desk.js';
 
 export const KNOW_ID = /^k-[a-z0-9-]{3,40}$/, STATUSES = ['active', 'tested', 'retired'], AUTHORS = ['claude', 'tony'];
 const bad = (message, status = 400) => json({ ok: false, error: message }, status);
@@ -45,6 +48,19 @@ export async function postKnowledge({ DB }, b, now = Date.now()) {
     'source_title = excluded.source_title, status = excluded.status, author = excluded.author, updated = excluded.updated')
     .bind(id, title, lesson, text(b.hypothesis, 1000), tags, b.source_url || null, text(b.source_title, 200), status, b.author, now, now).run();
   return json({ ok: true, id });
+}
+
+/** The idea a revived lesson becomes: the Scout tests it again and cites it (`sources`), up to 500 characters. */
+export const reviveText = (r) => ('Test this lesson again and cite ' + r.id + ' in sources: ' + r.title + '. ' + (r.hypothesis || r.lesson)).slice(0, 500);
+
+export async function reviveKnowledge(env, b, now = Date.now()) {
+  const id = b && typeof b.id === 'string' ? b.id : '';
+  if (!KNOW_ID.test(id)) return bad('the id is k- and 3 to 40 lowercase letters, digits or dashes');
+  const r = await env.DB.prepare('SELECT id, title, lesson, hypothesis, status FROM bot_knowledge WHERE id = ?').bind(id).first();
+  if (!r) return bad('no such lesson', 404);
+  await env.DB.prepare('UPDATE bot_knowledge SET updated = ? WHERE id = ?').bind(now, id).run();
+  const idea = await (await postIdea(env, { text: reviveText(r) }, now)).json();
+  return json({ ok: true, id, confirmed: now, idea: idea.ok ? { id: idea.id, role: idea.role, already: !!idea.already } : null });
 }
 
 export async function getStudied({ DB }) {

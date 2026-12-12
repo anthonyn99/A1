@@ -32,7 +32,7 @@ import { putMarketContext } from './lib/context.js';
 import { killBot } from './lib/kill.js';
 import { getLifecycle, getFires, postReplay, postStage, postSessions, getTrades } from './lib/lifecycle.js';
 import { getBriefs } from './lib/brief.js';
-import { getKnowledge, postKnowledge, getStudied, postStudied, getMagi, postMagi, getSources, postSources } from './lib/knowledge.js';
+import { getKnowledge, postKnowledge, reviveKnowledge, getStudied, postStudied, getMagi, postMagi, getSources, postSources } from './lib/knowledge.js';
 import { getWatchlist } from './lib/watchlist.js';
 import { getShadow, getShadowList, postShadowDays, getShadowTrades } from './lib/shadow.js';
 import { flushOutbox, probeAlerts } from './lib/outbox.js';
@@ -200,6 +200,7 @@ const ROUTES = {
   'GET /watchlist': (req, env) => getWatchlist(env),
   'GET /shadow': (req, env) => getShadow(env, req), 'GET /shadow/list': (req, env) => getShadowList(env), 'GET /shadow/trades': (req, env, url) => getShadowTrades(env, url), 'POST /shadow/days': async (req, env) => postShadowDays(env, await req.json().catch(() => null)),
   'GET /knowledge': (req, env) => getKnowledge(env), 'POST /knowledge': async (req, env) => postKnowledge(env, await req.json().catch(() => null)),
+  'POST /knowledge/revive': async (req, env) => reviveKnowledge(env, await req.json().catch(() => null)),
   'GET /sources': (req, env) => getSources(env), 'POST /sources': async (req, env) => postSources(env, await req.json().catch(() => null)),   // Batch 11 E7
   'GET /content/studied': (req, env) => getStudied(env), 'POST /content/studied': async (req, env) => postStudied(env, await req.json().catch(() => null)),
   'GET /alerts/probe': (req, env) => probeAlerts(env),
