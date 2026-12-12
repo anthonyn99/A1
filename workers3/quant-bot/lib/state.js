@@ -1,4 +1,4 @@
-import { LIMITS, tighten, checkLimits } from '../core/risk-book.js';
+import { LIMITS, tighten, checkLimits, DAILY_ACTIONS } from '../core/risk-book.js';
 import { nyClock } from '../core/clock.js';
 import { json } from './lab.js';
 import { LIFE_DEFAULTS, lifeSettings, patchLife } from './life-rules.js';
@@ -27,7 +27,7 @@ export async function readSettings(db) {
   if (!row) return { version: 0, at: null, author: null, reason: null, settings: DEFAULTS };
   const body = JSON.parse(row.body);
   const mode = MODES.includes(body.mode) ? body.mode : 'off';
-  return { version: row.version, at: row.at, author: row.author, reason: row.reason, settings: { ...DEFAULTS, ...body, mode, strategist: { ...DEFAULTS.strategist, ...(object(body.strategist) ? body.strategist : {}) }, lifecycle: lifeSettings(body.lifecycle) } };
+  return { version: row.version, at: row.at, author: row.author, reason: row.reason, settings: { ...DEFAULTS, ...body, mode, limits: { ...LIMITS, ...(object(body.limits) ? body.limits : {}) }, strategist: { ...DEFAULTS.strategist, ...(object(body.strategist) ? body.strategist : {}) }, lifecycle: lifeSettings(body.lifecycle) } };
 }
 
 export async function getSettings({ DB }, url) {
@@ -45,7 +45,7 @@ function updatedSettings(current, patch) {
     if (!object(patch.limits) || Object.keys(patch.limits).some((key) => !Object.hasOwn(LIMITS, key))) throw new Error('unknown risk limit');
     const risk = patch.limits;
     const flags = new Set(['shortsAllowed', 'stopRequired']);
-    const safeValue = (key, value) => flags.has(key) ? typeof value === 'boolean' : typeof value === 'number' && Number.isFinite(value);
+    const safeValue = (key, value) => flags.has(key) ? typeof value === 'boolean' : key === 'dailyLossAction' ? DAILY_ACTIONS.includes(value) : typeof value === 'number' && Number.isFinite(value);
     for (const [key, value] of Object.entries(risk)) {
       if (key === 'styleShare') {
         if (!object(value) || Object.entries(value).some(([style, share]) => !Object.hasOwn(LIMITS.styleShare, style) || !safeValue(style, share))) throw new Error('invalid style share');
