@@ -85,7 +85,9 @@ function fakeBot() {
     if (p === '/knowledge') { s.knowReads = (s.knowReads || 0) + 1; return { json: { ok: true, items: [
       { id: 3, title: 'Gap and hold drifts', lesson: 'Gaps that hold their first 15 minutes keep drifting', hypothesis: 'A 3%+ gap that holds the opening range drifts the gap\'s way into the close', status: 'active', created: now - 2 * 86400000, updated: now - 2 * 86400000,
         source: { url: 'https://example.com/post/gap', title: 'Gap and go, measured' }, strategies: [{ id: 'gap-hold', version: 2, stage: 'paper' }, { id: 'gap-hold-short', version: 1, stage: 'killed' }] },
-      { id: 4, title: 'Quiet before the break', lesson: 'Volume dries up before a real breakout', hypothesis: null, status: 'archived', created: now - 5 * 86400000, source: null, strategies: [] }] } }; }
+      { id: 4, title: 'Quiet before the break', lesson: 'Volume dries up before a real breakout', hypothesis: null, status: 'archived', created: now - 5 * 86400000, source: null, strategies: [], ...(s.revived ? { stale: false, confirmed: now } : { stale: true, confirmed: now - 120 * 86400000 }) }] } }; }
+    // Tony 2026-12-12: a stale lesson's Test again.
+    if (p === '/knowledge/revive') { const b = JSON.parse(req.postData || '{}'); s.revived = (s.revived || []).concat(b.id); return { json: { ok: true, id: b.id, confirmed: now, idea: { id: 11, role: 'day', already: false } } }; }
     // Batch 11 E7: the internet sources the PC reads.
     if (p === '/sources') { s.sourceReads = (s.sourceReads || 0) + 1; return { json: { ok: true, sources: [
       { id: 'quantocracy', name: 'Quantocracy', url: 'https://quantocracy.com/', terms: 'open', every: 1, lastFetch: now - 3 * 3600000, lastOk: now - 27 * 3600000, lastStatus: 304, lastNew: 0, queued: 4, studied: 6, lessons: 2, strategies: [{ id: 'earn-season', version: 1, stage: 'shadow' }], error: null },

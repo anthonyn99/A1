@@ -181,6 +181,16 @@ const ok = (name, cond, extra) => {
       && await js(`var d=document.querySelector('[data-ncx-drawer]'), a=d.querySelector('a[href="https://example.com/post/gap"]'); return /drifts the gap/.test(d.innerText) && !!a && a.target === '_blank' && /noopener/.test(a.rel);`), await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? d.innerText.slice(0,400) : 'none';`));
     await js(`var x=document.querySelector('[data-ncx-drawer] [data-ncx="close"]'); if (x) x.click(); else document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
+    // Tony 2026-12-12: a stale lesson is revivable. A fresh one's popup has no Test again; the stale one's sends one POST,
+    // says which Scout has it, and its card loses the Stale pill with no second read.
+    ok('...a stale lesson shows Stale on its card', await js(`return !!document.querySelector('[data-ncx-content-item="4"] [data-ncx-stale]') && !document.querySelector('[data-ncx-content-item="3"] [data-ncx-stale]');`));
+    await js(`document.querySelector('[data-ncx-content-item="4"]').click(); 1`);
+    ok('...its popup has an outlined Test again', await until(`!!document.querySelector('[data-ncx-drawer] [data-ncx="lesson-revive"]')`, 4000) && await js(`var b=document.querySelector('[data-ncx="lesson-revive"]'); return parseFloat(getComputedStyle(b).borderTopWidth) > 0 && /Test again/.test(b.innerText);`));
+    await js(`document.querySelector('[data-ncx="lesson-revive"]').click(); 1`);
+    ok('...Test again sends one revive and says the Day Scout has it', await until(`/Queued for the Day Scout/.test((document.querySelector('[data-ncx-revive-note]')||{}).innerText||'')`, 4000) && JSON.stringify(bot.revived) === '[4]' && await js(`return !document.querySelector('[data-ncx="lesson-revive"]');`), JSON.stringify(bot.revived));
+    await js(`var x=document.querySelector('[data-ncx-drawer] [data-ncx="close"]'); if (x) x.click(); 1`);
+    await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
+    ok('...the card loses its Stale pill, with no second read', await js(`return !document.querySelector('[data-ncx-content-item="4"] [data-ncx-stale]');`) && bot.knowReads === 1, 'reads ' + bot.knowReads);
     // Batch 11 E7: the Sources pill, one read a visit; each source its own outlined card with its state.
     ok('...E7: the Sources pill carries its count from one read', await until(`/3/.test((document.querySelector('[data-ncx-brain-kind="sources"]')||{}).innerText||'')`, 4000) && bot.sourceReads === 1, 'reads ' + bot.sourceReads);
     await js(`document.querySelector('[data-ncx-brain-kind="sources"]').click(); 1`);
