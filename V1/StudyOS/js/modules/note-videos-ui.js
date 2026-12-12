@@ -23,7 +23,8 @@
  *     shows the next time the viewer opens.
  *   - Pencil vs finger (Apple Notes' "Only Draws with Apple Pencil"): only a
  *     pen or a mouse draws; a finger always scrolls. A stylus touch never
- *     scrolls while a drawing tool is on.
+ *     scrolls while a drawing tool is on, and a palm that lands mid-stroke
+ *     does not scroll.
  *   - Bookmarks: page numbers on the file's metadata (bookmarks: [n], max 200).
  *   - Laser: a fading trail, never saved; its frame loop runs only while
  *     there is a trail.
@@ -316,6 +317,7 @@ function wireInk(v) {
   // A finger always scrolls; the Pencil must not, or a stroke drags the page.
   p.addEventListener('touchstart', (e) => {
     if (v.tool === 'read') return;
+    if (v.drag) { e.preventDefault(); return; } // a palm while the Pencil draws
     for (const t of e.touches) if (t.touchType === 'stylus') { e.preventDefault(); return; }
   }, { passive: false });
   p.addEventListener('scroll', () => {
