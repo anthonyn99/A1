@@ -7,7 +7,8 @@ StudyOS and TaskHub need:
   POST   /api/ai/jobs           create an ask -> { ok, job }
   GET    /api/ai/jobs/<id>      one job
   POST   /api/convert/pdf       a slide deck or Word file -> its PDF
-  POST   /api/d2l/*             D2L course sync (d2l.py, origin-gated)
+  POST   /api/d2l/*             D2L course sync (d2l.py, d2l_detail.py; origin-gated)
+  POST   /api/assign/*          Assignment prep's folders in Documents\\StudyOS (workspace.py, origin-gated)
   GET    /health
   GET    /api/apps          Veda's PC apps for TaskHub AI prep (origin-gated, see launcher.py)
   POST   /api/launch        open a prep kit's apps + sites  (origin-gated)
@@ -623,12 +624,32 @@ def _take_staged(tok: str, i: int):
     return data, item["name"]
 
 
+_d2l_detail_cache: dict = {}         # same rule for Assignment prep's detail read
+
+
 def _d2l_run(action: str, body: dict) -> dict:
     import d2l                       # playwright import stays off the startup path
     try:
         if action == "files":
             with _d2l_lock:              # queue behind a running check, not fail
                 return _d2l_files(body)
+        if action == "detail":
+            # Assignment prep (js/modules/assignment-prep.js): the graded items
+            # due soon, with their files and submission state. d2l_detail.py.
+            import d2l_detail
+            host = d2l.check_host(body.get("host", ""))
+            ous = d2l.check_ous(body.get("ous"))
+            ids = sorted(d2l_detail._wanted(body.get("ids")))
+            key = "detail|" + host + "|" + ",".join(sorted(ous)) + "|" + ",".join(ids)
+            with _d2l_lock:
+                hit = _d2l_detail_cache.get(key)
+                if hit and not body.get("force") and time.time() - hit[0] < D2L_CACHE_S:
+                    return {**hit[1], "cached": True}
+                out = _d2l_signed(host, lambda: asyncio.run(d2l_detail.detail(host, ous, ids)))
+                if out.get("ok"):
+                    _d2l_detail_cache.clear()
+                    _d2l_detail_cache[key] = (time.time(), out)
+                return out
         if action == "content":
             host = d2l.check_host(body.get("host", ""))
             ous = d2l.check_ous(body.get("ous"))
@@ -672,6 +693,85 @@ def _d2l_run(action: str, body: dict) -> dict:
                 _d2l_cache.clear()           # one entry: the cache never grows
                 _d2l_cache[key] = (time.time(), out)
             return out
+    except driver.DriverError as e:
+        return {"ok": False, "kind": e.kind, "error": e.message}
+    except Exception as e:                   # noqa: BLE001
+        return {"ok": False, "kind": "unexpected", "error": str(e)[:300]}
+
+
+# ── Assignment prep's folder on this PC (workspace.py) ───────────────────────
+# One folder per graded item in Documents\StudyOS. The instructor's files are
+# downloaded only when new or changed on D2L (from-d2l\.studyos.json), and
+# her own files are never touched; see workspace.py.
+ASSIGN_STAGING = UPLOADS / "assign-staging"
+FOLDER_ROLES = ("spec", "starter", "other")
+
+
+def _assign_workspace(body: dict) -> dict:
+    import d2l
+    import d2l_detail
+    import workspace
+    host = d2l.check_host(body.get("host", ""))
+    ou = d2l.check_ous([body.get("ou")])[0]
+    item = body.get("item") if isinstance(body.get("item"), dict) else {}
+    m = re.fullmatch(r"(db|qi|tp)(\d{1,12})", str(item.get("id", "")))
+    if not m:
+        return {"ok": False, "kind": "bad_input", "error": "bad item id"}
+    dest = workspace.folder_for(str(body.get("className") or ""), str(item.get("title") or ""))
+    state = workspace.read_state(dest)
+    d2l_dir = dest / "from-d2l"
+    topics = []
+    for s in item.get("sources") or []:
+        if not isinstance(s, dict) or s.get("role") not in FOLDER_ROLES:
+            continue
+        if not re.fullmatch(r"\d{1,12}", str(s.get("topicId", ""))):
+            continue
+        name = d2l._safe_name(str(s.get("title") or "file"), str(s.get("ext") or "").lower())
+        if state.get("t" + str(s["topicId"])) == s.get("modified") and (d2l_dir / workspace.safe_part(name, "file")).exists():
+            continue                     # unchanged on D2L, already here
+        topics.append(s)
+    atts = []
+    if m.group(1) == "db":
+        atts = [a for a in (item.get("attachments") or []) if isinstance(a, dict)
+                and re.fullmatch(r"\d{1,12}", str(a.get("fileId", ""))) and ("a" + str(a["fileId"])) not in state]
+    stage = ASSIGN_STAGING / uuid.uuid4().hex
+    files, res = [], {}
+    try:
+        if topics or atts:
+            res = _d2l_signed(host, lambda: asyncio.run(d2l_detail.fetch_for_workspace(
+                host, ou, topics, atts, m.group(2) if m.group(1) == "db" else None, stage)))
+            if not res.get("ok"):
+                return res
+            files = [f for f in res.get("files") or [] if f.get("path")]
+            for s in topics:
+                state["t" + str(s["topicId"])] = s.get("modified")
+            for a in atts:
+                state["a" + str(a["fileId"])] = 1
+        out = workspace.write_workspace(dest, str(body.get("brief") or ""), str(body.get("claude") or ""), files)
+        if out.get("ok"):
+            workspace.write_state(dest, state)
+            out["errors"] = [f"{f['name']}: {f['error']}" for f in res.get("files") or [] if f.get("error")][:10]
+            if body.get("open") in ("code", "explorer"):
+                out["opened"] = workspace.open_folder(dest, body["open"]).get("opened")
+        return out
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+
+def _assign_run(action: str, body: dict) -> dict:
+    import workspace
+    try:
+        if action == "workspace":
+            with _d2l_lock:              # it may drive the D2L profile
+                return _assign_workspace(body)
+        dest = workspace.inside_root(body.get("path"))
+        if not dest:
+            return {"ok": False, "kind": "bad_input", "error": "that folder is outside Documents\\StudyOS"}
+        if action == "open":
+            return workspace.open_folder(dest, "explorer" if body.get("app") == "explorer" else "code")
+        if action == "draft":
+            return workspace.draft_files(dest)
+        return {"ok": False, "error": "unknown action"}
     except driver.DriverError as e:
         return {"ok": False, "kind": e.kind, "error": e.message}
     except Exception as e:                   # noqa: BLE001
@@ -767,13 +867,21 @@ class Handler(BaseHTTPRequestHandler):
             return self._create(body)
 
         if p in ("/api/d2l/verify", "/api/d2l/login", "/api/d2l/credentials",
-                 "/api/d2l/content", "/api/d2l/files"):
+                 "/api/d2l/content", "/api/d2l/files", "/api/d2l/detail"):
             # Reads the student's courses, so only StudyOS may ask.
             if not d2l_origin_allowed(self.headers.get("Origin")):
                 return self._send({"ok": False, "error": "origin not allowed"}, 403)
             if not isinstance(body, dict):
                 return self._send({"ok": False, "error": "bad body"}, 400)
             return self._send(_d2l_run(p.rsplit("/", 1)[1], body))
+
+        if p in ("/api/assign/workspace", "/api/assign/open", "/api/assign/draft"):
+            # Writes and reads her folders in Documents\StudyOS: StudyOS only.
+            if not d2l_origin_allowed(self.headers.get("Origin")):
+                return self._send({"ok": False, "error": "origin not allowed"}, 403)
+            if not isinstance(body, dict):
+                return self._send({"ok": False, "error": "bad body"}, 400)
+            return self._send(_assign_run(p.rsplit("/", 1)[1], body))
 
         if p == "/api/launch":
             # Opens programs on this PC, so unlike the job routes it answers
@@ -1027,6 +1135,7 @@ def main():
 
     _load()
     _sweep_staging(everything=True)      # D2L files a past run never handed over
+    shutil.rmtree(ASSIGN_STAGING, ignore_errors=True)   # and a folder refresh that died midway
     _ensure_worker()
     _ensure_reels_watcher()
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
