@@ -101,7 +101,7 @@ const NDX = { id: 'ndx', name: 'Nasdaq 100', bench: 'QQQ', n: 101, have: 101,
 
   console.log('\nMy watchlist, and Iris');
   api.asked.length = 0;
-  await pick('mine');
+  await pick('semis'); await sleep(300); await pick('mine');
   // Tony 2026-12-11: My watchlist's trend follows the index or sector picked last (Semis here), not SPY only; its line
   // says "N tickers" with no "(the stocks on the lists you follow)".
   ok('My watchlist is measured from its own tickers against the fund picked last (Semis: SOXX), not SPY', await until(`/^My watchlist · \\d+ tickers/.test((document.querySelector('[data-mk-breadth-of]')||{}).innerText||'') && /^Measuring My watchlist: \\d+ tickers, trend of SOXX/.test(document.querySelector('[data-mk-uni-line]').innerText)`, 20000), await text('[data-mk-uni-line]'));
