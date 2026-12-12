@@ -125,15 +125,20 @@ const ok = (name, cond, extra) => {
     for (const id of ['day', 'swing', 'research', 'invest', 'risk', 'scalp', 'library']) {
       const p = await js(`var o=globalThis._tbOps.cortexDesk, k=o.centerOf('${id}'); return o.project(k.x, 0.4, k.z);`);
       await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y }); await sleep(900);
-      lit[id] = await js(`var o=globalThis._tbOps.cortexDesk; return { h: o.hovered(), l: o.lifts(), g: o.glows()['${id}'] };`);
+      lit[id] = await js(`var o=globalThis._tbOps.cortexDesk; return { h: o.hovered(), l: o.lifts(), g: o.glows()['${id}'], halo: o.halos() };`);
     }
-    ok('pointing at each of the seven rooms lights that room\'s trim and rails, not only the Risk room', Object.entries(lit).every(([id, x]) => x.h === id && x.l[id] > 1.8 && Object.entries(x.l).every(([k, v]) => k === id || v < 1.2)), JSON.stringify(lit));
-    ok('...and every hovered room\'s trim is bright enough to glow (over the bloom\'s 1.05; Swing\'s blue stayed under it)', Object.values(lit).every((x) => x.g > 1.05), JSON.stringify(Object.fromEntries(Object.entries(lit).map(([k, x]) => [k, x.g]))));
+    ok('pointing at each of the seven rooms lights that room\'s trim and rails, not only the Risk room', Object.entries(lit).every(([id, x]) => x.h === id && x.l[id] > 1.55 && Object.entries(x.l).every(([k, v]) => k === id || v < 1.2)), JSON.stringify(lit));
+    // Helios refine 6 (Tony: a softer glow, and the same on every room; far rooms used to glow less): the glow is a halo
+    // drawn in the room, full on the room pointed at and on no other, and the trim stays under the bloom's 1.05.
+    ok('...and every hovered room shows the same soft halo, near or far, and only that room', Object.entries(lit).every(([id, x]) => x.halo[id] > 0.9 && Object.entries(x.halo).every(([k, v]) => k === id || v < 0.05)), JSON.stringify(Object.fromEntries(Object.entries(lit).map(([k, x]) => [k, x.halo[k]]))));
+    ok('...its trim brightens but stays under the bloom (no hard glow), the same brightness on every room', Object.values(lit).every((x) => x.g > 0.85 && x.g < 1.05) && Math.max(...Object.values(lit).map((x) => x.g)) - Math.min(...Object.values(lit).map((x) => x.g)) < 0.06, JSON.stringify(Object.fromEntries(Object.entries(lit).map(([k, x]) => [k, x.g]))));
+    const lamps = await js(`return globalThis._tbOps.cortexDesk.lamps();`);
+    ok('every room is lit by its own lamp: one warm light a room, at a lamp\'s height beside the wall, not overhead in the middle', Object.keys(lamps).length === 7 && Object.values(lamps).every((l) => l && l.y > 0.9 && l.y < 1.9 && l.off > 1.5), JSON.stringify(lamps));
     const clash = await js(`return globalThis._tbOps.cortexDesk.clashes();`);
     ok('no room\'s furniture clips: no piece overlaps another, pokes through a wall or stands in a doorway', Object.keys(clash).length === 7 && Object.values(clash).every((l) => !l.length), JSON.stringify(clash));
     const card = await centre('[data-ncx-office-room="invest"]');
     await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: card[0], y: card[1] }); await sleep(450);
-    ok('...and pointing at a room\'s hovering card lights its room too', await js(`var o=globalThis._tbOps.cortexDesk; return o.hovered()==='invest' && o.lifts().invest > 1.8;`));
+    ok('...and pointing at a room\'s hovering card lights its room too', await js(`var o=globalThis._tbOps.cortexDesk; return o.hovered()==='invest' && o.lifts().invest > 1.55;`));
     await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await sleep(300);
     // the sidebar animates the card's width: the frame holds (no resize, no redraw per step, never blank), the cards ride
     // it, and the HQ redraws once at the new size when the width settles
