@@ -240,6 +240,13 @@ export class History {
     this.done.push(e);
     return e.page;
   }
+  /** Undo `entry` if it is the last step, without offering a redo; returns its page, or 0. */
+  retract(state, entry) {
+    if (!entry || this.done[this.done.length - 1] !== entry) return 0;
+    this.done.pop();
+    apply(state, entry, true);
+    return entry.page;
+  }
   clear() { this.done.length = 0; this.undone.length = 0; }
 }
 

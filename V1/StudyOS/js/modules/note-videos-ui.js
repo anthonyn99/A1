@@ -26,13 +26,15 @@
  *     scrolls while a drawing tool is on, and a palm that lands mid-stroke
  *     does not scroll.
  *   - Zoom: two fingers pinch (1x to 4x, any tool; a Pencil touch never zooms;
- *     ctrl+wheel on a trackpad). The pages' width follows --z; pages near the
+ *     ctrl+wheel on a trackpad). Pinch/ctrl+wheel scale the pages live with a
+ *     transform; the real width (--z) and scroll are set once when the gesture
+ *     ends. Pages near the
  *     view are re-drawn sharper (at most 4, 3072px) and the rest go back to the
  *     base size, so memory stays capped.
- *   - Double-tap: a one-finger double-tap on the page switches pen or highlighter
- *     to the eraser and back to the drawing tool used last. It is a finger
- *     double-tap because a web page cannot see the Apple Pencil's barrel
- *     double-tap or squeeze: iPadOS does not pass them to Safari.
+ *   - Double-tap: two quick taps of the Apple Pencil tip switch pen/highlighter
+ *     <-> eraser (back to the drawing tool used last); the taps leave no ink. A
+ *     finger double-tap does nothing (Safari never sees the Pencil's barrel
+ *     double-tap or squeeze).
  *   - Eraser: Object removes whole strokes; Area rubs a circle (5 radii, 4 to
  *     32 px, set in the eraser options) out of strokes, cutting them in two.
  *     Mode, radius and the last drawing tool are saved per device.
@@ -94,7 +96,9 @@ const CSS = `
 .snv-view { flex: 1; min-height: 0; display: flex; gap: 12px; }
 .snv-doc { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; position: relative; }
 .snv-stage { flex: 1; min-height: 0; position: relative; display: flex; }
-.snv-pdf { flex: 1 1 auto; min-width: 0; overflow: auto; touch-action: pan-x pan-y; background: #141416; border: 1px solid rgba(255,255,255,0.09); border-radius: 6px; padding: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.snv-pdf { flex: 1 1 auto; min-width: 0; overflow: auto; touch-action: pan-x pan-y; background: #141416; border: 1px solid rgba(255,255,255,0.09); border-radius: 6px; padding: 14px; }
+.snv-pages { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; transform-origin: 0 0; }
+.snv-pdf.snv-zooming .snv-pages { will-change: transform; }
 .snv-page { position: relative; flex: none; width: calc(min(100%, 900px) * var(--z, 1)); margin: 0 auto; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .snv-pdf canvas { display: block; width: 100%; height: auto; background: #fff; border-radius: 2px; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
 .snv-pdf canvas.snv-ink { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; background: transparent; box-shadow: none; pointer-events: none; }
@@ -237,6 +241,8 @@ function close(v) {
   v.laser.trail.length = 0;
   v.drag = null;
   clearTimeout(v.zt);
+  clearTimeout(v.zw);
+  v.zg = v.box = null;
   v.pinch = v.tap = null;
   v.pdfDoc = null;
   v.pages.forEach((pg) => { pg.tok++; if (pg.rt) { try { pg.rt.cancel(); } catch (e) {} pg.rt = null; } });
@@ -278,6 +284,9 @@ async function drawPdf(v, f) {
     if (v.closed) return;
     v.ink.loaded = true;
     v.pdf.innerHTML = '';
+    v.box = document.createElement('div');
+    v.box.className = 'snv-pages';
+    v.pdf.appendChild(v.box);
     const width = Math.min(900, Math.max(320, v.pdf.clientWidth - 28));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     v.baseW = Math.round(width * dpr);
@@ -292,7 +301,7 @@ async function drawPdf(v, f) {
       c.height = Math.floor(vp.height);
       c.setAttribute('aria-label', `Page ${n}`);
       wrap.appendChild(c);
-      v.pdf.appendChild(wrap);
+      v.box.appendChild(wrap);
       const pg = { n, wrap, canvas: c, ink: null, tok: 0, rt: null };
       v.pages.push(pg);
       paintMark(v, pg);
@@ -404,12 +413,10 @@ function wireInk(v) {
     if (ts.length === 2 && !stylus && !v.drag) {
       e.preventDefault();
       const m = mid2(ts);
-      v.pinch = { d0: Math.max(1, m.d), z0: v.zoom, mx: m.x, my: m.y };
-      v.tap = null;
+      zoomBegin(v, m.x, m.y);
+      v.pinch = { d0: Math.max(1, m.d), z0: v.zoom };
       return;
     }
-    if (ts.length === 1 && !stylus) (v.tap || (v.tap = {})).start = { x: ts[0].clientX, y: ts[0].clientY, t: performance.now() };
-    else if (v.tap) v.tap.start = null;
     if (v.tool === 'read') return;
     if (v.drag) { e.preventDefault(); return; } // a palm while the Pencil draws
     if (stylus) e.preventDefault();
@@ -420,23 +427,12 @@ function wireInk(v) {
     e.preventDefault();
     if (e.touches.length < 2) return;
     const m = mid2(e.touches);
-    setZoom(v, pn.z0 * m.d / pn.d0, m.x, m.y);
-    p.scrollLeft -= m.x - pn.mx;
-    p.scrollTop -= m.y - pn.my;
-    pn.mx = m.x; pn.my = m.y;
+    zoomTo(v, pn.z0 * m.d / pn.d0, m.x, m.y);
   }, { passive: false });
   const touchEnd = (e) => {
-    if (e.touches.length < 2) v.pinch = null;
-    const tp = v.tap, st = tp && tp.start;
-    if (!st || e.type !== 'touchend' || e.changedTouches.length !== 1 || e.touches.length) { if (tp && e.touches.length === 0) tp.start = null; return; }
-    tp.start = null;
-    const c = e.changedTouches[0], now = performance.now();
-    if (c.touchType === 'stylus' || Math.hypot(c.clientX - st.x, c.clientY - st.y) > 10 || now - st.t > 250) return;
-    const l = tp.last;
-    if (l && now - l.t <= 300 && Math.hypot(c.clientX - l.x, c.clientY - l.y) <= 30) {
-      v.tap = null;
-      if (toggleEraser(v)) e.preventDefault();
-    } else tp.last = { x: c.clientX, y: c.clientY, t: now };
+    if (e.touches.length >= 2) return;
+    v.pinch = null;
+    if (v.zg) zoomCommit(v);
   };
   p.addEventListener('touchend', touchEnd, { passive: false });
   p.addEventListener('touchcancel', touchEnd, { passive: false });
@@ -446,14 +442,17 @@ function wireInk(v) {
   p.addEventListener('wheel', (e) => {
     if (!e.ctrlKey) return;
     e.preventDefault();
-    setZoom(v, v.zoom * Math.exp(-e.deltaY / 200), e.clientX, e.clientY);
+    if (!v.zg) zoomBegin(v, e.clientX, e.clientY);
+    zoomTo(v, v.zg.z * Math.exp(-e.deltaY / 200), v.zg.cx0, v.zg.cy0);
+    clearTimeout(v.zw);
+    v.zw = setTimeout(() => zoomCommit(v), 140);
   }, { passive: false });
   p.addEventListener('scroll', () => {
     if (v.raf.scroll) return;
     v.raf.scroll = requestAnimationFrame(() => {
       v.raf.scroll = 0;
       paintTools(v);
-      if (v.zoom > 1) { clearTimeout(v.zt); v.zt = setTimeout(() => sharpen(v), 350); }
+      if (v.zoom > 1 && !v.zg) { clearTimeout(v.zt); v.zt = setTimeout(() => sharpen(v), 350); }
     });
   }, { passive: true });
 
@@ -473,16 +472,57 @@ function wireInk(v) {
 
 const ZOOM_MAX = 4;
 
-/** Zoom the pages to z (1..4), keeping the content under client point (cx, cy) where it is. */
-function setZoom(v, z, cx, cy) {
-  z = Math.max(1, Math.min(ZOOM_MAX, z));
-  const p = v.pdf, r = p.getBoundingClientRect();
-  const ax = (p.scrollLeft + cx - r.left) / v.zoom, ay = (p.scrollTop + cy - r.top) / v.zoom;
-  p.style.setProperty('--z', String(z));
-  v.zoom = z;
-  p.scrollLeft = ax * z - (cx - r.left);
-  p.scrollTop = ay * z - (cy - r.top);
+/** Start a zoom gesture: pages are scaled with a transform until zoomCommit sets the real width. */
+function zoomBegin(v, cx, cy) {
+  if (v.zg || !v.box) return;
+  const p = v.pdf, r = p.getBoundingClientRect(), cs = getComputedStyle(p);
+  const px = p.scrollLeft + cx - r.left, py = p.scrollTop + cy - r.top;
+  v.zg = {
+    z0: v.zoom, z: v.zoom, cx0: cx, cy0: cy, cx, cy,
+    ax: px / v.zoom, ay: py / v.zoom,
+    ox: px - (parseFloat(cs.paddingLeft) || 0), oy: py - (parseFloat(cs.paddingTop) || 0),
+  };
+  p.classList.add('snv-zooming');
+  v.sharpRun = (v.sharpRun || 0) + 1;   // cancels a running sharpen
+  clearTimeout(v.zt);
   v.ring.style.display = 'none';
+}
+
+/** Move the gesture to scale z (1..4) with its midpoint at (cx, cy); one transform write per frame. */
+function zoomTo(v, z, cx, cy) {
+  const g = v.zg;
+  if (!g) return;
+  g.z = Math.max(1, Math.min(ZOOM_MAX, z));
+  g.cx = cx; g.cy = cy;
+  if (v.raf.zoom) return;
+  v.raf.zoom = requestAnimationFrame(() => {
+    v.raf.zoom = 0;
+    zoomPaint(v);
+  });
+}
+
+function zoomPaint(v) {
+  const g = v.zg;
+  if (!g || !v.box) return;
+  v.box.style.transformOrigin = g.ox + 'px ' + g.oy + 'px';
+  v.box.style.transform = `translate(${g.cx - g.cx0}px, ${g.cy - g.cy0}px) scale(${g.z / g.z0})`;
+}
+
+/** End the gesture: the real width and the scroll are set once. */
+function zoomCommit(v) {
+  const g = v.zg;
+  if (!g) return;
+  if (v.raf.zoom) { cancelAnimationFrame(v.raf.zoom); v.raf.zoom = 0; }
+  clearTimeout(v.zw);
+  const p = v.pdf, r = p.getBoundingClientRect();
+  v.box.style.transform = '';
+  v.box.style.transformOrigin = '';
+  p.style.setProperty('--z', String(g.z));
+  v.zoom = g.z;
+  p.scrollLeft = g.ax * g.z - (g.cx - r.left);
+  p.scrollTop = g.ay * g.z - (g.cy - r.top);
+  p.classList.remove('snv-zooming');
+  v.zg = null;
   clearTimeout(v.zt);
   v.zt = setTimeout(() => sharpen(v), 350);
 }
@@ -587,7 +627,7 @@ function onDown(v, e) {
   try { v.pdf.setPointerCapture(e.pointerId); } catch (err) {}
   v.ring.style.display = 'none';
   if (v.tool === 'erase') {
-    v.drag = { id: e.pointerId, erased: new Map() };   // page -> { removed, added }
+    v.drag = { id: e.pointerId, erased: new Map(), ...tapInfo(e) };   // page -> { removed, added }
     eraseAt(v, e);
     return;
   }
@@ -595,7 +635,7 @@ function onDown(v, e) {
   const pt = pagePoint(pg, e);
   ink.addPoint(s, pt.x, pt.y, pressureOf(e));
   (v.ink.state.pages[pg.n] || (v.ink.state.pages[pg.n] = [])).push(s);
-  v.drag = { id: e.pointerId, pg, stroke: s };
+  v.drag = { id: e.pointerId, pg, stroke: s, ...tapInfo(e) };
   redrawInk(v, pg.n);
 }
 
@@ -623,19 +663,43 @@ function onUp(v, e) {
   if (v.closed || d.laser) return;
   if (d.erased) {
     v.ring.style.display = 'none';
-    let any = false;
+    let any = 0, entry = null;
     for (const [n, rec] of d.erased) {
       if (!rec.removed.length && !rec.added.length) continue;
-      v.ink.hist.push({ op: 'erase', page: n, strokes: rec.removed, added: rec.added });
-      any = true;
+      entry = { op: 'erase', page: n, strokes: rec.removed, added: rec.added };
+      v.ink.hist.push(entry);
+      any++;
     }
     if (any) changed(v);
+    penTap(v, d, e, any === 1 ? entry : null);
     return;
   }
   if (v.raf.draw) { cancelAnimationFrame(v.raf.draw); v.raf.draw = 0; }
   redrawInk(v, d.pg.n);
-  v.ink.hist.push({ op: 'add', page: d.pg.n, strokes: [d.stroke] });
+  const entry = { op: 'add', page: d.pg.n, strokes: [d.stroke] };
+  v.ink.hist.push(entry);
   changed(v);
+  penTap(v, d, e, entry);
+}
+
+const tapInfo = (e) => ({ pen: e.pointerType === 'pen', t0: performance.now(), x0: e.clientX, y0: e.clientY });
+
+/** Two quick Pencil-tip taps switch pen/highlighter <-> eraser; the ink the taps left is taken back. */
+function penTap(v, d, e, entry) {
+  if (!d.pen) return;
+  const now = performance.now();
+  if (now - d.t0 > 250 || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 8) { v.tap = null; return; }
+  const prev = v.tap;
+  if (prev && now - prev.t <= 350 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= 30) {
+    v.tap = null;
+    let any = false;
+    for (const en of [entry, prev.entry]) {
+      const n = en && v.ink.hist.retract(v.ink.state, en);
+      if (n) { redrawInk(v, n); any = true; }
+    }
+    if (any) changed(v);
+    toggleEraser(v);
+  } else v.tap = { x: e.clientX, y: e.clientY, t: now, entry };
 }
 
 function eraseAt(v, e) {
