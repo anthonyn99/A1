@@ -114,8 +114,10 @@ there is no console window. A second copy cannot start: the bridge checks
 Or run it in the foreground: `python server.py`. StudyOS talks to
 `http://127.0.0.1:8781`.
 
-**Restart the bridge after updating it.** Find its pid by command line (it runs
-as `pythonw3.11`), stop that one process, then open "StudyOS Bridge.lnk".
+**Restart the bridge after updating it.** Find its pid by its port
+(`netstat -ano | findstr 127.0.0.1:8781`, LISTENING; `tasklist` shows
+`pythonw3.11`), check `jobs.json` has nothing running and there is no
+`.d2l-run.lock`, stop that one process, then open "StudyOS Bridge.lnk".
 
 ### Check it works
 

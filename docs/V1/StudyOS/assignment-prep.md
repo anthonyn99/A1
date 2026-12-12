@@ -8,8 +8,11 @@ Shapes: [DATA_MODEL.md](../Suite/DATA_MODEL.md) ("Prep").
 
 ## §0 Where it stands (2026-12-12)
 
-**Built: P0-P5.** One real run on a past item is the last check. What is
-left, and for whom:
+**Built: P0-P5, live 2026-12-12.** The D2L read was checked live through the
+restarted bridge on a past item (CS3410 Lab 3: specs and starters found,
+slides left out, submitted; both "Final Exam" announcements linked to the
+exam). The first AI brief is written by itself the next time a graded item
+is within a week. What is left, and for whom:
 
 - **Veda:** nothing to set up. It starts by itself the next time StudyOS is
   open on the PC with the helper running. The first prep comes when a graded
