@@ -135,6 +135,20 @@ news = [{"title": "Assignment 7B Help", "text": "Office hours Friday."}, {"title
 dd.mentions(news, [{"id": "db7", "title": "Assignment 7"}, {"id": "dbq", "title": "Queues"}])
 t("'Assignment 7B Help' names Assignment 7", news[0]["items"] == ["db7"], news[0])
 t("an item named by words needs a deadline word too", news[1]["items"] == [] and news[2]["items"] == ["dbq"], news)
+t("camelCase splits", dd._split("FinalExam_review") == "final exam review" and dd._split("Lab3Part2createtables") == "lab 3 part 2 createtables")
+exam = {"id": "qi9", "title": "CS3410_Fall_2026_FinalExam - Requires Respondus LockDown Browser + Webcam"}
+news = [{"title": "Final Exam", "text": "The final exam is due by Thursday. You need the LockDown Browser and a webcam."},
+        {"title": "Final project", "text": "The final project is due Friday."}]
+dd.mentions(news, [exam])
+t("an exam announcement names the exam", news[0]["items"] == ["qi9"], news[0])
+t("one shared word is not enough", news[1]["items"] == [], news[1])
+t("exam names", dd.phrases("FinalExam_review( Earn Extracredit -20points)") == {"final exam"}
+  and dd.phrases("Midterm 1") == {"midterm exam"} and dd.phrases("Final grades are posted") == set())
+news = [{"title": "Final Exam", "text": "Details of your final exam. Due Date: December 11th. Format: MC, TF."},
+        {"title": "Final grades", "text": "Final grades are posted; the deadline for questions is Friday."}]
+dd.mentions(news, [exam, {"id": "qi8", "title": "FinalExam_review( Earn Extracredit -20points)"}])
+t("'final exam' alone names both final exam items", sorted(news[0]["items"]) == ["qi8", "qi9"], news[0])
+t("'final grades' names neither", news[1]["items"] == [], news[1])
 
 extra = {"res": {
     "sub|4034316:db4444172": {"data": []},

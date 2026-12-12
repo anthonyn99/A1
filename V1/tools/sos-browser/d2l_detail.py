@@ -134,8 +134,10 @@ SOLUTION_RE = re.compile(r"\b(solution|solutions|answer key|answers|key)\b", re.
 
 
 def _split(title: str) -> str:
-    """'Lab3Part2createtables' -> 'lab 3 part 2 createtables'; 'CS3305-A05-Queues' -> 'cs 3305 a 05 queues'."""
-    t = re.sub(r"[_\-./()\[\]:,]+", " ", str(title or "")).lower()
+    """'Lab3Part2createtables' -> 'lab 3 part 2 createtables'; 'CS3305-A05-Queues' -> 'cs 3305 a 05 queues';
+    'FinalExam_review' -> 'final exam review'."""
+    t = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(title or ""))
+    t = re.sub(r"[_\-./()\[\]:,]+", " ", t).lower()
     t = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", t)
     return re.sub(r"\s+", " ", t).strip()
 
@@ -143,6 +145,22 @@ def _split(title: str) -> str:
 def numbered(title: str) -> set[str]:
     """The primary numbers in a title: {'lab 3'} for 'Lab3Part2createtables'."""
     return {f"{PRIMARY[w]} {int(n)}" for w, n in re.findall(r"\b([a-z]+) 0*(\d{1,3})\b", _split(title)) if w in PRIMARY}
+
+
+PHRASE_RE = re.compile(r"\b(final|midterm|mid term)(?: (exam|test|project|paper|quiz))?\b")
+
+
+def phrases(title: str) -> set[str]:
+    """The names an announcement uses for a term's big items: 'final exam',
+    'midterm exam', 'final project'. 'FinalExam_review' -> {'final exam'};
+    'final' alone ('final grades') is not one."""
+    out = set()
+    for a, b in PHRASE_RE.findall(_split(title)):
+        a = "midterm" if a.startswith("mid") else a
+        if a == "final" and not b:
+            continue
+        out.add(f"{a} {b or 'exam'}")
+    return out
 
 
 def item_tokens(title: str) -> set[str]:
@@ -390,18 +408,26 @@ def module_list(flat: list[dict]) -> list[dict]:
 def mentions(news: list[dict], items: list[dict]) -> None:
     """Tags each announcement with the near items it names ('Assignment 7B
     help' names 'Assignment 7'). Numbers decide when an item has one; an item
-    named by words alone needs its word and a deadline word."""
+    named by words alone needs two of its words (all, when it has fewer) and
+    a deadline word. 'Final exam', 'midterm' and 'final project' decide like
+    numbers: 'Final project due' is not about 'CS3410_Fall_2026_FinalExam'."""
     for n in news:
         hay = n["title"] + " " + n["text"]
+        st = " " + _split(hay) + " "
+        said = phrases(hay)
         hits = []
         for it in items:
             toks = item_tokens(it["title"])
-            if not toks:
+            big = phrases(it["title"])
+            if big:
+                ok = bool(big & said) or (any(" " in t for t in toks) and shares_token(hay, toks))
+            elif not toks:
                 continue
-            if any(" " in t for t in toks):
+            elif any(" " in t for t in toks):
                 ok = shares_token(hay, toks)
             else:
-                ok = shares_token(hay, toks) and re.search(r"\b(due|deadline|extend|extension|moved|postpone|rubric|requirement|change)", hay, re.I)
+                shared = sum(1 for w in toks if (" " + w + " ") in st)
+                ok = shared >= min(2, len(toks)) and re.search(r"\b(due|deadline|extend|extension|moved|postpone|rubric|requirement|change)", hay, re.I)
             if ok:
                 hits.append(it["id"])
         n["items"] = hits[:6]
