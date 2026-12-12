@@ -170,7 +170,6 @@ const STUB = `(() => {
         var v=box.querySelector('.rp-verdict-v.is-days'), t=v.closest('.rp-verdict'), r=v.getBoundingClientRect(), tr=t.getBoundingClientRect();
         var out={ text:v.textContent, fits: v.scrollWidth<=v.clientWidth+1 && r.right<=tr.right+0.5 && v.scrollHeight<=v.clientHeight+1, font:getComputedStyle(v).fontSize, lines:Math.round(r.height/(parseFloat(getComputedStyle(v).fontSize)*1.15)) };
         box.remove(); return out; });`);
-      console.log('    key days', JSON.stringify(kd));
       ok(`...Key days read short and all seven fit the tile whole: one line, or two at the 13px floor, never smaller (${tag})`, kd && kd.text === 'Mon, Tue, Wed, Thu, Fri, Sat and Sun' && kd.fits && parseFloat(kd.font) >= 13 && (kd.lines === 1 || (kd.lines === 2 && parseFloat(kd.font) < 13.5)), JSON.stringify(kd));
     }
 
