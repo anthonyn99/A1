@@ -261,8 +261,25 @@ export async function closeIntent(db, broker, row, reason, at, orders) {
   }
 }
 
+/** Batch 12 AQ6 (A1-Priv docs/TradeHub/helios-alle-quant.md §4c): the last check before an entry goes, from the latest
+ *  trade. Alle-Quant checks the exchange before each order; here, deterministically: an entry whose price has already
+ *  reached its stop, or come within ROOM_MIN of the trade's risk from it, would fill at once next to the stop, a trade the
+ *  backtest never took. A missing or stale reading (over QUOTE_MAX_AGE; free data is IEX only) never blocks: the order goes
+ *  as before. → null (go) or the skip reason. */
+export const QUOTE_MAX_AGE = 2 * MIN, ROOM_MIN = 0.25;
+export function preOrderCheck(p, quote, now) {
+  if (!quote || !(quote.price > 0) || !Number.isFinite(quote.at) || now - quote.at > QUOTE_MAX_AGE) return null;
+  const long = p.side !== 'short', risk = Math.abs(p.price - p.stop), px = quote.price;
+  if (!(risk > 0)) return null;
+  const room = long ? px - p.stop : p.stop - px;
+  if (room <= 0) return `The price (${px.toFixed(2)}) had already reached the stop (${Number(p.stop).toFixed(2)}) when the order was ready, so it was not sent`;
+  if (room < ROOM_MIN * risk) return `The price (${px.toFixed(2)}) was within ${(room / risk).toFixed(2)} R of the stop when the order was ready (it needs ${ROOM_MIN} R of room), so it was not sent`;
+  return null;
+}
+
 export async function paperEntries(db, broker, outcomes, rows, exposure, calendar, session, now) {
   const byId = new Map(rows.filter((row) => ['paper', 'active'].includes(row.stage)).map((row) => [row.id, row]));
+  let quotes = null;
   for (const p of outcomes) {
     const row = byId.get(p.strategy);
     if (!row || p.version !== row.version) continue;
@@ -284,6 +301,14 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
     }
     const needed = p.price * verdict.qty * (p.side === 'short' ? 1.03 : 1);
     if (!skip && needed > exposure.buyingPower) skip = 'Insufficient Alpaca buying power';
+    if (!skip && broker.latestTrades) {
+      // AQ6: ONE latest-trade read a tick, made only when an entry is about to go, for every symbol still to enter.
+      if (!quotes) {
+        const syms = [...new Set(outcomes.filter((o) => !o.skip && byId.get(o.strategy)?.version === o.version).map((o) => o.symbol))].slice(0, 40);
+        try { quotes = await broker.latestTrades(syms); } catch (e) { quotes = {}; }
+      }
+      skip = preOrderCheck(p, quotes[p.symbol], now);
+    }
     if (!skip) {
       const placed = await submitEntry(db, broker, p, row, verdict.qty, now);
       if (placed.ok || placed.uncertain) {

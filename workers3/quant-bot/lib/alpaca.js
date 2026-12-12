@@ -73,6 +73,12 @@ export function paperBroker(env, fetchFn = fetch) {
       const body = await send(ALPACA_DATA, '/v2/stocks/trades/latest?' + new URLSearchParams({ symbols: symbols.join(','), feed: 'iex' }));
       return Object.fromEntries(Object.entries(body.trades || {}).map(([sym, t]) => [sym, Number(t && t.p)]).filter(([, p]) => p > 0));
     },
+    /** Batch 12 AQ6: the last IEX trade of each symbol with its time → { SYM: { price, at } } (the pre-order check). */
+    async latestTrades(symbols) {
+      if (!symbols.length || symbols.length > 40 || symbols.some((symbol) => !SYMBOL.test(symbol))) throw new Error('Invalid latest-trade request');
+      const body = await send(ALPACA_DATA, '/v2/stocks/trades/latest?' + new URLSearchParams({ symbols: symbols.join(','), feed: 'iex' }));
+      return Object.fromEntries(Object.entries(body.trades || {}).map(([sym, t]) => [sym, { price: Number(t && t.p), at: Date.parse(t && t.t) }]).filter(([, q]) => q.price > 0 && Number.isFinite(q.at)));
+    },
     async bars(symbols, tf, start, end, feedOverride = null) {   // feedOverride: 'sip' for the overnight guard (lib/night-guard.js)
       if (!symbols.length || symbols.length > 40 || symbols.some((symbol) => !SYMBOL.test(symbol)) || !Object.hasOwn(BROKER_TF, tf) || start >= end) throw new Error('Invalid bars request');
       const daily = tf === '1d';
