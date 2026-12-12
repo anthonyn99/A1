@@ -20,6 +20,7 @@
 // limits as if live) when its own shadow record earns it (shadowVerdict) → active, or stopped. The Scanner lanes (lib/scanner.js, spec source 'scanner') trade on paper without a slot; a
 // stopped (killed or retired) strategy is "inactive" and Tony can reactivate it for a fresh trial (trial_from).
 import { nyClock, nyMidnight } from '../core/clock.js';
+import { forecastOf } from '../core/forecast.js';
 import { styleOf, costXOf } from '../core/scalp.js';
 import { readiness } from '../core/readiness.js';
 import { sizeFactor } from '../core/size-learn.js';
@@ -306,18 +307,23 @@ async function bumpsToday(db, day) {
  *  stop it: it keeps running until its successor is admitted), with its conviction. */
 export async function liveStrategies(db, limit = MAX_LIVE) {
   const { results } = await db.prepare(
-    "SELECT s.id, s.version, s.stage, s.spec, l.conviction, l.size_x, a.sessions AS approved FROM strategies s JOIN (SELECT id, MAX(version) AS version FROM strategies WHERE stage IN ('paper','active') GROUP BY id) latest " +
+    "SELECT s.id, s.version, s.stage, s.spec, s.report, l.conviction, l.size_x, l.trades, l.wins, l.r_trades, l.sum_r, a.sessions AS approved FROM strategies s JOIN (SELECT id, MAX(version) AS version FROM strategies WHERE stage IN ('paper','active') GROUP BY id) latest " +
     "ON latest.id = s.id AND latest.version = s.version LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version LEFT JOIN strategy_approvals a ON a.id = s.id " +
     "ORDER BY s.updated DESC, s.id LIMIT 50").all();
   const out = [];
   for (const row of results) {
     const spec = JSON.parse(row.spec);
     if (isLane(spec) || !checkStrategy(spec, { bot: true, approvedSessions: approvedOf(row.approved) }).ok) continue;   // lanes: lib/scanner.js; sessions: Tony's switch (D9)
-    out.push({ id: row.id, version: row.version, stage: row.stage, spec, conviction: Number(row.conviction) || 0, sizeX: Number(row.size_x) || 1 });
+    // Batch 12 AQ4: the strategy's forecast (core/forecast.js) from what this read already returns: its backtest and its
+    // paper record. Every entry it makes stores it (lib/orders.js submitEntry); no extra read.
+    const forecast = forecastOf({ report: parseReport(row.report), life: { trades: row.trades, wins: row.wins, rTrades: row.r_trades, sumR: row.sum_r }, spec });
+    out.push({ id: row.id, version: row.version, stage: row.stage, spec, conviction: Number(row.conviction) || 0, sizeX: Number(row.size_x) || 1, forecast });
     if (out.length >= limit) break;
   }
   return following(db, out);   // every strategy trades the current watchlist (lib/watchlist.js)
 }
+
+const parseReport = (json) => { try { return json ? JSON.parse(json) : null; } catch (e) { return null; } };
 
 /** D9: Tony's approved sessions (strategy_approvals.sessions JSON) → an array, [] when none or unreadable. */
 export function approvedOf(json) { try { const a = JSON.parse(json || '[]'); return Array.isArray(a) ? a.filter((x) => EXTENDED.includes(x)) : []; } catch (e) { return []; } }
