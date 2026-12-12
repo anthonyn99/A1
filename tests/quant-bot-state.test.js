@@ -479,3 +479,24 @@ test('Batch 12 AQ6: the last check before an entry, one latest-trade read a tick
   const skip = conn.prepare("SELECT why FROM bot_events WHERE kind = 'skip' AND symbol = 'NVDA'").get();
   assert.match(skip.why, /already reached the stop \(\$18\.00\)/);
 });
+
+test('Batch 12 AQ8: what a daily-loss hit does is Tony\'s choice; Claude and Iris can only make it stricter', async (t) => {
+  const { DB, request } = await fixture(t);
+  const { putSettings } = await state;
+  const RB = await import('../workers3/quant-bot/core/risk-book.js');
+  const update = (version, settings, author = 'tony') => ({ version, settings, author, reason: 'Fixture update' });
+  assert.equal((await (await request('/settings')).json()).settings.limits.dailyLossAction, 'pause');   // the default, unchanged behavior
+  assert.equal((await putSettings({ DB }, update(0, { limits: { dailyLossAction: 'close-day' } }, 'claude'), now)).status, 200);   // stricter: allowed
+  assert.equal((await putSettings({ DB }, update(1, { limits: { dailyLossAction: 'pause' } }, 'claude'), now)).status, 403);       // looser: Tony only
+  assert.equal((await putSettings({ DB }, update(1, { limits: { dailyLossAction: 'everything' } }), now)).status, 400);           // unknown
+  assert.equal((await putSettings({ DB }, update(1, { limits: { dailyLossAction: 'close-all' } }), now)).status, 200);
+  assert.equal((await putSettings({ DB }, update(2, { limits: { dailyLossAction: 'pause' } }), now)).status, 200);                 // Tony may loosen
+  // Which positions a hit closes, and the guard's words (when entries resume).
+  assert.deepEqual(['day', 'scalp', 'swing', 'invest'].map((s) => RB.lossCloses(s, { dailyLossAction: 'close-day' })), [true, true, false, false]);
+  assert.deepEqual(['day', 'swing'].map((s) => RB.lossCloses(s, { dailyLossAction: 'close-all' })), [true, true]);
+  assert.equal(RB.lossCloses('day', { dailyLossAction: 'pause' }), false);
+  assert.match(RB.guard({ dayPnl: -200 }, { ...RB.LIMITS, dailyLossAction: 'close-day' }).why, /Day and Scalp positions are closed, and new entries resume at the next session's open$/);
+  // The cycle closes them through the ordinary exit path, with the reason.
+  const cycle = fs.readFileSync(path.join(__dirname, '..', 'workers3/quant-bot/lib/paper-cycle.js'), 'utf8');
+  assert.match(cycle, /: lossHit && lossCloses\(row\.style, L\) \? lossWhy : exitReasons\.get\(row\.client_id\)/);
+});
