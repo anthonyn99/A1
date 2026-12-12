@@ -170,7 +170,8 @@ const STUB = `(() => {
         var v=box.querySelector('.rp-verdict-v.is-days'), t=v.closest('.rp-verdict'), r=v.getBoundingClientRect(), tr=t.getBoundingClientRect();
         var out={ text:v.textContent, fits: v.scrollWidth<=v.clientWidth+1 && r.right<=tr.right+0.5 && v.scrollHeight<=v.clientHeight+1, font:getComputedStyle(v).fontSize, lines:Math.round(r.height/parseFloat(getComputedStyle(v).lineHeight||'1')) };
         box.remove(); return out; });`);
-      ok(`...Key days read short and all seven fit the tile whole (${tag})`, kd && kd.text === 'Mon, Tue, Wed, Thu, Fri, Sat and Sun' && kd.fits, JSON.stringify(kd));
+      console.log('    key days', JSON.stringify(kd));
+      ok(`...Key days read short and all seven fit the tile whole on one line (${tag})`, kd && kd.text === 'Mon, Tue, Wed, Thu, Fri, Sat and Sun' && kd.fits && kd.lines === 1, JSON.stringify(kd));
     }
 
     // Daily Report: the starred prompt's MAGI run.
