@@ -73,7 +73,7 @@ function realD1() {
   const position = { symbol: 'AMD', side: 'long', qty: '10', avg_entry_price: '100.10' };
   ok('the part goes', await O.scaleOutIntent(db, broker, read(), s, now, legsOpen, position) === true);
   const sub = calls.filter((c) => c[0] === 'submit').map((c) => c[1]);
-  ok('the bracket legs are cancelled first', calls.findIndex((c) => c[0] === 'cancel') < calls.findIndex((c) => c[0] === 'submit') && calls.some((c) => c[0] === 'cancel' && c[1] === 'leg-tp'));
+  ok('the bracket legs are canceled first', calls.findIndex((c) => c[0] === 'cancel') < calls.findIndex((c) => c[0] === 'submit') && calls.some((c) => c[0] === 'cancel' && c[1] === 'leg-tp'));
   ok('half sells at market, to close, under its own client id', sub[0] && sub[0].type === 'market' && sub[0].qty === '5' && sub[0].side === 'sell' && sub[0].position_intent === 'sell_to_close' && sub[0].client_order_id === 'part-nc-s-1-AMD-1', JSON.stringify(sub[0]));
   ok('then a stop on the rest, at breakeven (the average fill)', sub[1] && sub[1].type === 'stop' && sub[1].qty === '5' && sub[1].stop_price === '100.10', JSON.stringify(sub[1]));
   const r1 = read(), body = JSON.parse(r1.order_body);
