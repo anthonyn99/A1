@@ -24,7 +24,7 @@ export async function getKnowledge({ DB }, now = Date.now()) {
   }
   // AQ10: last confirmed = its own update or a living strategy built from it (core/lesson-age.js); no new write.
   return json({ ok: true, items: results.map((r) => ({ ...lessonAge(r, by.get(r.id) || [], now), id: r.id, title: r.title, lesson: r.lesson, hypothesis: r.hypothesis, tags: r.tags ? r.tags.split(',') : [],
-    source: r.source_url ? { url: r.source_url, title: r.source_title } : null, status: r.status, author: r.author, created: r.created, updated: r.updated, strategies: by.get(r.id) || [] })) });
+    source: r.source_url ? { url: r.source_url, title: r.source_title } : null, status: r.status, author: r.author, created: r.created, updated: r.updated, strategies: (by.get(r.id) || []).map(({ updated, ...x }) => x) })) });   // `updated` only dates the lesson
 }
 
 const lessonAge = (r, strats, now) => { const confirmed = confirmedOf(r, strats); return { confirmed, stale: isStale(confirmed, now) }; };

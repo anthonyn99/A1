@@ -77,3 +77,19 @@ test('E7: /sources keeps each source\'s numbers, refuses bad rows, and counts th
   await request('/sources', { method: 'POST', body: { sources: [row('quantocracy', { queued: 0, studied: 3 })] } });
   assert.equal((await request('/sources')).sources.find((s) => s.id === 'quantocracy').studied, 3, 'a write updates the row');
 });
+
+test('Batch 12 AQ10: each lesson says when it was last confirmed and whether it is stale (no new write)', async () => {
+  const K = await import('../workers3/quant-bot/lib/knowledge.js');
+  const DAY = 86_400_000, now = Date.parse('2026-12-12T12:00:00Z');
+  const rows = [{ id: 'k-old', title: 'Old', lesson: 'L', status: 'active', author: 'claude', created: 1, updated: now - 200 * DAY },
+    { id: 'k-kept', title: 'Kept', lesson: 'L', status: 'active', author: 'claude', created: 1, updated: now - 200 * DAY }];
+  const specs = [{ id: 's1', version: 1, stage: 'paper', updated: now - 2 * DAY, spec: JSON.stringify({ sources: ['k-kept'] }) }];
+  const DB = { prepare: (q) => ({ all: async () => ({ results: /FROM bot_knowledge/.test(q) ? rows : specs }) }) };
+  const items = (await (await K.getKnowledge({ DB }, now)).json()).items;
+  const by = Object.fromEntries(items.map((x) => [x.id, x]));
+  assert.equal(by['k-old'].stale, true);
+  assert.equal(by['k-old'].confirmed, now - 200 * DAY);
+  assert.equal(by['k-kept'].stale, false);                 // a paper strategy built from it confirmed it 2 days ago
+  assert.equal(by['k-kept'].confirmed, now - 2 * DAY);
+  assert.deepEqual(by['k-kept'].strategies, [{ id: 's1', version: 1, stage: 'paper' }]);
+});
