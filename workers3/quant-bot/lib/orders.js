@@ -41,7 +41,7 @@ async function updateOrder(db, row, order) {
 
 /** Batch 12 AQ4: the entry's forecast record (core/forecast.js expectAt) as JSON, or null for a row without one. */
 export function expectJson(row, p) {
-  const e = expectAt(row?.forecast || null, p);
+  const e = expectAt(row?.forecast || null, p, row?.spec?.timeframe || null);
   return e ? JSON.stringify(e) : null;
 }
 

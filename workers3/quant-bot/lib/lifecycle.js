@@ -20,7 +20,7 @@
 // limits as if live) when its own shadow record earns it (shadowVerdict) → active, or stopped. The Scanner lanes (lib/scanner.js, spec source 'scanner') trade on paper without a slot; a
 // stopped (killed or retired) strategy is "inactive" and Tony can reactivate it for a fresh trial (trial_from).
 import { nyClock, nyMidnight } from '../core/clock.js';
-import { forecastOf } from '../core/forecast.js';
+import { forecastOf, scoreOf, barsHeld } from '../core/forecast.js';
 import { styleOf, costXOf } from '../core/scalp.js';
 import { readiness } from '../core/readiness.js';
 import { sizeFactor } from '../core/size-learn.js';
@@ -769,13 +769,13 @@ export async function getTrades({ DB }, url) {
   const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 30, 1), 365), since = Date.now() - days * 86_400_000;
   const journal = url.searchParams.get('journal') === '1';
   const { results } = await DB.prepare(
-    "SELECT o.client_id, o.strategy, o.version, o.symbol, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.stop AS stop_now, o.target, o.why, o.thesis, o.opened, o.status, f.id AS fill_id, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    "SELECT o.client_id, o.strategy, o.version, o.symbol, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.stop AS stop_now, o.target, o.why, o.thesis, o.expect, o.opened, o.status, f.id AS fill_id, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
     (journal ? "WHERE (o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills GROUP BY client_id HAVING MAX(ts) >= ?)) OR o.status IN ('working','held','closing') " :
       "WHERE o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills GROUP BY client_id HAVING MAX(ts) >= ? ORDER BY MAX(ts) DESC LIMIT 1000) ") +
     "ORDER BY f.ts, f.id").bind(journal ? 0 : since).all();
   const by = new Map();
   for (const r of results) {
-    const t = by.get(r.client_id) || { id: r.client_id, strategy: r.strategy, version: r.version, symbol: r.symbol, side: r.side, entry: r.entry_price, stop: r.stop, stopNow: r.stop_now, target: r.target, why: r.why, thesis: r.thesis, opened: r.opened, qty: 0, cash: 0, closed: 0, status: r.status, fills: [] };
+    const t = by.get(r.client_id) || { id: r.client_id, strategy: r.strategy, version: r.version, symbol: r.symbol, side: r.side, entry: r.entry_price, stop: r.stop, stopNow: r.stop_now, target: r.target, why: r.why, thesis: r.thesis, expect: r.expect, opened: r.opened, qty: 0, cash: 0, closed: 0, status: r.status, fills: [] };
     if ((r.side === 'long') === (r.fside === 'buy')) t.qty += r.qty;
     t.cash += (r.fside === 'sell' ? 1 : -1) * r.qty * r.price;
     t.closed = Math.max(t.closed, r.ts);
@@ -796,7 +796,11 @@ export async function getTrades({ DB }, url) {
   }
   const trades = list.map((t) => {
     const risk = Math.abs(t.entry - t.stop) * t.qty, ev = moves.get(t.id) || [], exit = ev.filter((e) => e.kind === 'exit').pop();
-    return { id: t.id, strategy: t.strategy, version: t.version, symbol: t.symbol, side: t.side, opened: t.opened, closed: t.closed, pnl: Math.round(t.cash * 100) / 100, r: risk > 0 ? t.cash / risk : null,
+    // Batch 12 AQ4: what Helios expected (stored at entry) and, once closed, how the trade did against it.
+    const r = risk > 0 ? t.cash / risk : null, expect = parseReport(t.expect);
+    const score = expect && t.status === 'closed' ? scoreOf(expect, { r, bars: barsHeld(expect.tf, t.opened, t.closed) }) : null;
+    return { id: t.id, strategy: t.strategy, version: t.version, symbol: t.symbol, side: t.side, opened: t.opened, closed: t.closed, pnl: Math.round(t.cash * 100) / 100, r,
+      ...(expect ? { expect, score } : {}),
       ...(journal ? { status: t.status, stop: t.stop, stopNow: t.stopNow, target: t.target, entry: t.entry, why: t.why, thesis: t.thesis, exitWhy: exit ? exit.why : null,
         stopMoves: ev.filter((e) => e.kind === 'stop-move').map((e) => ({ at: e.ts, why: e.why })), fills: t.fills } : {}) };
   });
