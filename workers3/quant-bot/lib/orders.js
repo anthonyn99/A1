@@ -1,5 +1,6 @@
 import { nyClock } from '../core/clock.js';
 import { expectAt } from '../core/forecast.js';
+import { scaleShares } from '../core/trail.js';
 import { checkCandidate } from './evaluate.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { earningsGuard } from './context.js';
@@ -33,10 +34,10 @@ export async function liveIntents(db) {
 async function updateOrder(db, row, order) {
   const held = Number(order.filled_qty) > 0;
   const status = row.close_id ? 'closing' : held ? 'held' : ENDED.has(order.status) ? 'failed' : 'working';
-  const preceding = row.order_body ? JSON.parse(row.order_body).legs || [] : [];
+  const prev = row.order_body ? JSON.parse(row.order_body) : {}, preceding = prev.legs || [];
   const legs = [...new Map([...preceding, ...(order.legs || [])].map((leg) => [leg.id, leg])).values()];
   await db.prepare("UPDATE bot_order_intents SET broker_id = ?, opened = COALESCE(opened, ?), order_body = ?, status = ? WHERE client_id = ?")
-    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs }), status, row.client_id).run();
+    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}) }), status, row.client_id).run();
 }
 
 /** Batch 12 AQ4: the entry's forecast record (core/forecast.js expectAt) as JSON, or null for a row without one. */
@@ -105,7 +106,7 @@ export async function syncIntents(db, broker, rows, held, open, now) {
       const qty = Number(fill.qty), price = Number(fill.price);
       if (!(ts >= row.requested) || !(qty > 0) || !(price > 0) || !['buy', 'sell'].includes(fill.side)) continue;
       const openSide = fill.side === OPEN_ACTION[row.side];
-      const why = openSide ? row.why : 'Alpaca confirmed the protective or rule exit.';
+      const why = openSide ? row.why : fill.order_id === partOf(row) ? 'Part taken at T1 (the partial exit).' : 'Alpaca confirmed the protective or rule exit.';
       await db.batch([
         db.prepare('INSERT OR IGNORE INTO bot_fills (id,client_id,ts,qty,price,side) VALUES (?,?,?,?,?,?)').bind(fill.id, row.client_id, ts, qty, price, fill.side),
         db.prepare("INSERT OR IGNORE INTO bot_events (event_key,ts,day,kind,symbol,side,qty,price,strategy,version,why,thesis) " +
@@ -205,6 +206,69 @@ export async function trailIntent(db, broker, row, t, at, orders) {
   await logEvent(db, { key: 'trail-' + row.client_id + '-' + t.stop.toFixed(2), ts: at, kind: 'stop-move', symbol: row.symbol, side: row.side, qty: row.qty,
     price: t.stop, strategy: row.strategy, version: row.version, why: `Stop trailed to $${t.stop.toFixed(2)} (${word}), from $${cur.toFixed(2)}` });
   return true;
+}
+
+/** AQ7: the part taken at T1, from the intent's order history ({ id, qty, of, at, then }, or { qty: 0 } when it could not split). */
+const scaledInfo = (row) => { try { return (row.order_body && JSON.parse(row.order_body).scaled) || null; } catch (e) { return null; } };
+/** Has this intent taken (or given up on) its partial exit? lib/paper-tick.js passes it to the shard's scaleFor. */
+export const scaledOf = (row) => !!scaledInfo(row);
+const partOf = (row) => scaledInfo(row)?.id || null;
+
+/** Batch 12 AQ7 (A1-Priv docs/TradeHub/helios-alle-quant.md): the partial exit (exit.scaleOut, core/trail.js), once a trade.
+ *  One intent per symbol (the active-symbol index), and Alpaca documents no change to a bracket leg's qty, so the part
+ *  leaves inside the one intent: cancel the resting stop / take-profit and wait for Alpaca to confirm, sell the part at
+ *  market (its order kept in the leg history, so the fill counts to this intent), move the rest's stop to breakeven (with
+ *  then 'breakeven', never against a better stop), then put a stop on the rest at once. The rest's target is the bot's from
+ *  then (core/live-signal.js exitReason). A position that cannot split (one share) or two failed tries keeps its bracket
+ *  (or the stop restoreProtection puts back) and is never retried. → true when the part went. */
+export async function scaleOutIntent(db, broker, row, s, at, orders, position) {
+  const history = row.order_body ? JSON.parse(row.order_body) : {};
+  if (history.scaled || row.status !== 'held' || !position || position.side !== row.side) return false;
+  const qty = Math.abs(Number(position.qty)), k = scaleShares(qty, s.part), side = CLOSE_ACTION[row.side], long = row.side === 'long';
+  const save = (stop) => db.prepare('UPDATE bot_order_intents SET stop = ?, stop0 = COALESCE(stop0, ?), order_body = ? WHERE client_id = ?')
+    .bind(stop, Number(row.stop), JSON.stringify(history), row.client_id).run();
+  const note = (key, kind, why, extra = {}) => logEvent(db, { key: key + '-' + row.client_id, ts: at, kind, symbol: row.symbol, side: row.side,
+    strategy: row.strategy, version: row.version, why, ...extra });
+  const tries = history.scaleTries || 0;
+  if (!k || tries >= 2) {
+    history.scaled = { at, qty: 0, of: qty, failed: tries >= 2 };
+    await save(Number(row.stop));
+    await note('part-skip', k ? 'guard' : 'skip', k ? 'Part not taken at T1 after two tries; the whole position keeps its stop and exits.'
+      : `Part not taken at T1: ${qty} share${qty === 1 ? '' : 's'} cannot split into whole parts; the whole position keeps its stop and target.`);
+    return false;
+  }
+  const protection = orders.flatMap(legs).filter((o) => isClose(o, row) && idsFor(row).has(o.id) && WORKING.has(o.status));
+  let sold = null;
+  try {
+    for (const o of protection) {
+      if (o.status === 'pending_cancel') continue;
+      try { await broker.cancel(o.id); } catch (e) { if (![404, 422].includes(e.status)) throw e; }   // a bracket's sibling goes with the first
+    }
+    if (!protection.length || await cancelsSettled(broker, protection)) {
+      sold = await broker.submit({ symbol: row.symbol, qty: String(k), side, position_intent: side + '_to_close', type: 'market',
+        time_in_force: 'day', client_order_id: 'part-' + row.client_id });
+      if (!sold || !sold.id) throw new Error('Alpaca did not confirm the partial exit');
+    }
+  } catch (e) {
+    sold = null;
+    history.scaleTries = tries + 1;
+    await save(Number(row.stop));
+    await note('part-error-' + tries, 'guard', `Alpaca could not take the part at T1: ${e.message}; the stop is put back now.`);
+  }
+  if (sold) {
+    const cur = Number(row.stop), entry = Number(position.avg_entry_price) || Number(row.entry_price);
+    const stop = (s.then || 'breakeven') === 'breakeven' && entry > 0 && (long ? entry > cur : entry < cur) ? entry : cur;
+    history.legs = [...(history.legs || []), sold];
+    history.scaled = { id: sold.id, at, qty: k, of: qty, then: s.then || 'breakeven' };
+    await save(stop);
+    row = { ...row, stop, order_body: JSON.stringify(history) };
+    await note('part', 'stop-move', `Part taken at T1: ${k} of ${qty} shares sold at market at ${s.atR} R` +
+      (stop !== cur ? `; the rest's stop moves to breakeven at $${stop.toFixed(2)}, from $${cur.toFixed(2)}` : '; the rest keeps its stop'), { qty: k, price: stop });
+  }
+  // Protect what is left now (the next minute's check would too): a fresh look at the position and the open orders.
+  const [left, open] = await Promise.all([broker.position(row.symbol), broker.orders()]);
+  if (left) await restoreProtection(db, broker, row, at, left, open);
+  return !!sold;
 }
 
 /** Waits (about 2 s at most, only on the rare exit-blocked path) until Alpaca reports every cancelled order ended. */
