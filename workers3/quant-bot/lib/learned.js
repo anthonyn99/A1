@@ -5,6 +5,7 @@
 // Cost: four D1 reads, once a week (the last trading day's brief).
 import { dayTrades } from './brief.js';
 import { nyMidnight } from '../core/clock.js';
+import { calibration, MIN_CAL } from '../core/forecast.js';
 
 const r2 = (x) => Math.round(x * 100) / 100;
 const WEEK = 7 * 86_400_000;
@@ -40,6 +41,41 @@ export function reviewOf(lessons, sizes, now, before, total) {
   return { summary: line, mistakes: mistakes.slice(0, 8), kept: kept.slice(0, 6), dropped: dropped.slice(0, 6), size: size.slice(0, 8), lessons: total, now, before };
 }
 
+/** Batch 12 AQ5: closed paper trades that carry a forecast (bot_order_intents.expect) → [{ style, pWin, expR, won, r }],
+ *  R against the opening stop (rows = the intent joined to its fills, as D1 returns them). */
+export function forecastRows(rows = []) {
+  const by = new Map();
+  for (const r of rows) {
+    let e = null; try { e = JSON.parse(r.expect); } catch (x) { continue; }
+    if (!e || !Number.isFinite(e.pWin)) continue;
+    const t = by.get(r.client_id) || { style: r.style, side: r.side, entry: r.entry_price, stop: r.stop, e, qty: 0, cash: 0 };
+    if ((r.side === 'long') === (r.fside === 'buy')) t.qty += r.qty;
+    t.cash += (r.fside === 'sell' ? 1 : -1) * r.qty * r.price;
+    by.set(r.client_id, t);
+  }
+  return [...by.values()].filter((t) => t.qty > 0 && Math.abs(t.entry - t.stop) > 0).map((t) => {
+    const r = t.cash / (Math.abs(t.entry - t.stop) * t.qty);
+    return { style: t.style, pWin: t.e.pWin, expR: Number.isFinite(t.e.expR) ? t.e.expR : null, won: r > 0 ? 1 : 0, r };
+  });
+}
+
+/** The forecasts' honesty, all desks and by desk, plus ONE thing to try next week. Like a good coach's note it never says
+ *  to trade more, to loosen a limit or to switch to real money: it names the biggest gap only. */
+export function forecastReview(rows = [], mistakes = []) {
+  const all = calibration(rows), desks = {};
+  for (const d of [...new Set(rows.map((x) => x.style))].sort()) desks[d] = calibration(rows.filter((x) => x.style === d));
+  const pct = (x) => Math.round(x * 100) + '%';
+  let tryNext;
+  const over = Object.entries(desks).filter(([, c]) => c.verdict === 'over-confident').sort((a, b) => (b[1].meanP - b[1].base) - (a[1].meanP - a[1].base))[0];
+  if (over) tryNext = `${over[0][0].toUpperCase() + over[0].slice(1)} forecast ${pct(over[1].meanP)} wins and won ${pct(over[1].base)}: trust its backtests less there, so its sizes stay near the floor until its record earns more.`;
+  else if (all.verdict === 'over-confident') tryNext = `The forecasts said ${pct(all.meanP)} and the trades won ${pct(all.base)}: trust the backtests less until the record catches up.`;
+  else if (mistakes.length) tryNext = `Fix the costliest repeated mistake: ${mistakes[0].title}.`;
+  else if (all.n < MIN_CAL) tryNext = `Nothing to change yet: ${all.n} of the ${MIN_CAL} forecast trades needed to judge the forecasts.`;
+  else if (all.verdict === 'under-confident') tryNext = `The forecasts said ${pct(all.meanP)} and the trades won ${pct(all.base)}: the record can count for more than the backtest.`;
+  else tryNext = 'Nothing to change: the forecasts were honest and no mistake repeated.';
+  return { all, desks, tryNext };
+}
+
 /** The week from `monday` to `day` (both 'YYYY-MM-DD') → the review. */
 export async function learnedWeek(db, monday, day) {
   const from = nyMidnight(monday), to = nyMidnight(day) + 86_400_000;
@@ -49,5 +85,9 @@ export async function learnedWeek(db, monday, day) {
     db.prepare("SELECT COUNT(*) AS n FROM brain WHERE kind = 'lesson'").first(),
     dayTrades(db, from, to), dayTrades(db, from - 4 * WEEK, from),
   ]);
-  return reviewOf(lessons.results || [], sizes.results || [], rateOf(now), rateOf(before), Number(total && total.n) || 0);
+  const review = reviewOf(lessons.results || [], sizes.results || [], rateOf(now), rateOf(before), Number(total && total.n) || 0);
+  // Batch 12 AQ5: one more read, once a week: the forecasts of the last 12 weeks' closed paper trades.
+  const fc = await db.prepare("SELECT o.client_id, o.style, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.expect, f.side AS fside, f.qty, f.price FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    "WHERE o.status = 'closed' AND o.expect IS NOT NULL AND o.requested >= ? AND o.requested < ?").bind(to - 12 * WEEK, to).all();
+  return { ...review, forecasts: forecastReview(forecastRows(fc.results || []), review.mistakes) };
 }
