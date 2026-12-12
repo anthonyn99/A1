@@ -6,13 +6,14 @@
 //   POST /content/studied { url, title?, lessons?, note? }
 // Words only: nothing here is run, and a lesson never trades by itself (a strategy built from it passes the Helios Gate).
 import { json } from './lab.js';
+import { confirmedOf, isStale } from '../core/lesson-age.js';
 
 export const KNOW_ID = /^k-[a-z0-9-]{3,40}$/, STATUSES = ['active', 'tested', 'retired'], AUTHORS = ['claude', 'tony'];
 const bad = (message, status = 400) => json({ ok: false, error: message }, status);
 const text = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
 const URL_RE = /^https:\/\/[^\s]{4,500}$/;
 
-export async function getKnowledge({ DB }) {
+export async function getKnowledge({ DB }, now = Date.now()) {
   const { results } = await DB.prepare('SELECT * FROM bot_knowledge ORDER BY updated DESC LIMIT 200').all();
   const { results: specs } = await DB.prepare("SELECT id, version, stage, spec FROM strategies WHERE spec LIKE '%\"sources\"%' ORDER BY updated DESC LIMIT 200").all();
   const by = new Map();
