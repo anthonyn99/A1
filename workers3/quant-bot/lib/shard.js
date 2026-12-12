@@ -3,7 +3,7 @@
 // (Was lib/shadow.js; the shadow tick it also held was retired 2026-12-03.)
 import { liveStrategies } from './lifecycle.js';
 import { paperBroker } from './alpaca.js';
-import { candidate, exitReason, trailFor, usesDaySetup, htfOf } from './evaluate.js';
+import { candidate, exitReason, trailFor, scaleFor, usesDaySetup, htfOf } from './evaluate.js';
 import { timeframesOf } from '../core/strategy.js';
 import { leaderOf } from '../core/leader.js';
 import { loadBars, loadVolume, objects } from './market.js';
@@ -52,6 +52,9 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
       // D5: the trailing stop, once a bar (this shard runs once per bar of the strategy's timeframe).
       const t = trailFor(row, row.spec, data.bars[frame]?.[symbol], { now, session });
       if (t) outcomes.push({ trail: true, id: row.id, stop: t.stop, why: t.why });
+      // AQ7: a partial exit due (exit.scaleOut), once a bar, like the trail.
+      const s = scaleFor(row, row.spec, data.bars[frame]?.[symbol], { now, session });
+      if (s) outcomes.push({ scale: true, id: row.id, ...s });
     }
   }
   return outcomes;

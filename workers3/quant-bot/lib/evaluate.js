@@ -4,7 +4,7 @@ import { scaleShares } from '../core/size-learn.js';
 const SHARD = 10;
 // Batch 7 F8: the pure live signal (candidate, exits, trails, freshness) moved to core/live-signal.js, shared with the
 // Live Desk on the Oracle VM; re-exported here so every caller keeps its import.
-export { DAILY_BAND, usesDaySetup, htfOf, candidate, riskPctOf, trailFor, exitReason } from '../core/live-signal.js';
+export { DAILY_BAND, usesDaySetup, htfOf, candidate, riskPctOf, trailFor, exitReason, scaleFor } from '../core/live-signal.js';
 
 /** Symbols in shards of ten, held positions first (their exits must never fall past the tick's 4-shard cap). */
 export function shardsFor(strategies, held = []) {
