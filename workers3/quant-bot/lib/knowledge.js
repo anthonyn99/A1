@@ -15,16 +15,19 @@ const URL_RE = /^https:\/\/[^\s]{4,500}$/;
 
 export async function getKnowledge({ DB }, now = Date.now()) {
   const { results } = await DB.prepare('SELECT * FROM bot_knowledge ORDER BY updated DESC LIMIT 200').all();
-  const { results: specs } = await DB.prepare("SELECT id, version, stage, spec FROM strategies WHERE spec LIKE '%\"sources\"%' ORDER BY updated DESC LIMIT 200").all();
+  const { results: specs } = await DB.prepare("SELECT id, version, stage, updated, spec FROM strategies WHERE spec LIKE '%\"sources\"%' ORDER BY updated DESC LIMIT 200").all();
   const by = new Map();
   for (const s of specs) {
     let src = [];
     try { src = JSON.parse(s.spec).sources || []; } catch { /* bad row: skipped */ }
-    for (const k of src) { const a = by.get(k) || []; a.push({ id: s.id, version: s.version, stage: s.stage }); by.set(k, a); }
+    for (const k of src) { const a = by.get(k) || []; a.push({ id: s.id, version: s.version, stage: s.stage, updated: s.updated }); by.set(k, a); }
   }
-  return json({ ok: true, items: results.map((r) => ({ id: r.id, title: r.title, lesson: r.lesson, hypothesis: r.hypothesis, tags: r.tags ? r.tags.split(',') : [],
+  // AQ10: last confirmed = its own update or a living strategy built from it (core/lesson-age.js); no new write.
+  return json({ ok: true, items: results.map((r) => ({ ...lessonAge(r, by.get(r.id) || [], now), id: r.id, title: r.title, lesson: r.lesson, hypothesis: r.hypothesis, tags: r.tags ? r.tags.split(',') : [],
     source: r.source_url ? { url: r.source_url, title: r.source_title } : null, status: r.status, author: r.author, created: r.created, updated: r.updated, strategies: by.get(r.id) || [] })) });
 }
+
+const lessonAge = (r, strats, now) => { const confirmed = confirmedOf(r, strats); return { confirmed, stale: isStale(confirmed, now) }; };
 
 export async function postKnowledge({ DB }, b, now = Date.now()) {
   if (!b || typeof b !== 'object') return bad('a lesson is an object');
