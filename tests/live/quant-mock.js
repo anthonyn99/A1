@@ -455,6 +455,10 @@ const PAGE_SETUP = `(() => {
   // through Date.now() (tradehub.html tbLocalDate does).
   const real = Date.now.bind(Date), shift = ${CLOCK} - real();
   Date.now = () => real() + shift;
+  // Portfolio's auto-reconnect asks the real Webull worker for its health and, when the token is live, reloads the page
+  // once a tab session (tradehub.html, tb_pf_autoreload). In a test that reload lands back on Portfolio mid-run (found
+  // 2026-12-11: the Helios HQ "vanished" about 8 s in). Marked as done, so a test page never reloads itself.
+  try { sessionStorage.setItem('tb_pf_autoreload', '1'); } catch (e) {}
   // TR4 (#15): a card's × asks "Remove X from this tab?". Tests that only need the card gone get a yes by themselves;
   // a test that checks the dialog sets window.__layAskForReal = true first.
   let uiC = null;
