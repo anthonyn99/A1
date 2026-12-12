@@ -63,12 +63,12 @@ const W = (sym) => `document.querySelector('.cpw-scrim[data-cpw="${sym}"]')`;
     await js(`return getComputedStyle(document.querySelector('[data-lvm-scrim]')).zIndex + ' vs ' + getComputedStyle(${W('NVDA')}).zIndex;`));
   ok('...in the same Alerts surface', await js(`return getComputedStyle(document.querySelector('[data-levels-map]')).backgroundColor === 'rgb(42, 41, 48)';`));
   await esc();
-  ok('Escape closes only the map: back to the chart', await until(`!document.querySelector('[data-lvm-scrim]') && ${drawn('NVDA')}`, 3000));
+  ok('Escape closes only the map: back to the chart, the ticker panel still under it', await until(`!document.querySelector('[data-lvm-scrim]') && ${drawn('NVDA')} && document.querySelector('.tkp-scrim')`, 3000));
   await js(`${W('NVDA')}.querySelector('[data-ch-lv-map]').click(); 1`);
   await until(`document.querySelector('[data-levels-map]')`, 8000);
   await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 8, y: 500, button: 'left', clickCount: 1 });
   await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 8, y: 500, button: 'left', clickCount: 1 });
-  ok('a click outside the map closes only the map', await until(`!document.querySelector('[data-lvm-scrim]')`, 3000) && await until(drawn('NVDA'), 1500));
+  ok('a click outside the map closes only the map', await until(`!document.querySelector('[data-lvm-scrim]')`, 3000) && await until(`${drawn('NVDA')} && document.querySelector('.tkp-scrim')`, 1500));
 
   console.log('\n2. the module and Escape');
   ok('chartOpen() names the open window\'s symbol', (await js(`return (await import('/A1/TradeHub/ui/chart-window.js')).chartOpen();`)) === 'NVDA');
