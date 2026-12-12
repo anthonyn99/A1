@@ -89,6 +89,9 @@ const DELIBERATE_FULL_BLEED = [
   // fills the window, the post keeps its own shape in the middle, and the
   // caption panel beside it is a fixed 340px, so nothing stretches.
   /^\.ig-stage\.filled$/,
+  // TradeHub's popup loading wait (2026-12-11, TradeHub/ui/dom.js addOverlay): a light dim over the page while a
+  // popup's stylesheet loads, holding only a 28px ring centred in it, so the width is dimmed page, never UI.
+  /\.tb-ovl-wait$/,
 ];
 const failures = [];
 
