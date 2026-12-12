@@ -38,15 +38,18 @@ export const ROW_IDS = ['sp100', 'ndx', 'semis', 'mine'];
 /** A plain stock symbol (no index '^', no future '=F', no crypto pair): what breadth can count. */
 export const isStock = (s) => /^[A-Z][A-Z0-9.\-]{0,9}$/.test(String(s || '')) && !/USD$|USDT$/.test(String(s));
 
-/** The followed watchlist as a universe: its stocks, measured against SPY. */
-export function mineOf(watchlist = []) {
+/** True when `sym` is the fund of an index or sector the picker offers: what My watchlist's trend may follow. */
+export const benchOk = (sym) => UNIVERSES.some((u) => u.bench === sym);
+/** The followed watchlist as a universe: its tickers, measured against `bench`, the fund of the index or sector picked
+ *  last (Tony 2026-12-11: it followed SPY only; now the S&P 100's SPY until another is picked). */
+export function mineOf(watchlist = [], bench = 'SPY') {
   const members = [...new Set((watchlist || []).map((s) => String(s).toUpperCase()).filter(isStock))].slice(0, MINE_MAX);
-  return { id: MINE, name: 'My watchlist', bench: 'SPY', members, about: 'the stocks on the lists you follow' };
+  return { id: MINE, name: 'My watchlist', bench: benchOk(bench) ? bench : 'SPY', members, about: '' };
 }
 
-/** The universe `id` (My watchlist from `watchlist`), or the default one for an unknown id. */
-export function universeById(id, watchlist = []) {
-  if (id === MINE) return mineOf(watchlist);
+/** The universe `id` (My watchlist from `watchlist`, its trend `mineBench`'s), or the default one for an unknown id. */
+export function universeById(id, watchlist = [], mineBench) {
+  if (id === MINE) return mineOf(watchlist, mineBench);
   return BY_ID.get(id) || BY_ID.get(DEFAULT_UNIVERSE);
 }
 /** True when `id` is a universe the picker offers. */
@@ -60,10 +63,10 @@ export function pickerChoices() {
   ];
 }
 
-/** One line saying what a universe is: "Semis: 25 stocks, trend of SOXX". */
+/** One line saying what a universe is: "Semis: 25 tickers (…), trend of SOXX"; My watchlist has no "(…)". */
 export function describe(u, have) {
   const n = Number.isFinite(have) && have !== u.members.length ? `${have} of ${u.members.length}` : String(u.members.length);
-  return `${u.name}: ${n} stocks (${u.about}), trend of ${u.bench}`;
+  return `${u.name}: ${n} tickers${u.about ? ` (${u.about})` : ''}, trend of ${u.bench}`;
 }
 
 /** Each S&P 500 stock's sector fund, for stocks universe.js does not list. */
