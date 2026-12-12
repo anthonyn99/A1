@@ -539,8 +539,11 @@
   // Hovering near a scrollable box's edge shows its bar too, so it can be
   // grabbed before any scrolling happens (mouse / pen only).
   var hoverRaf = 0, lastMove = null;
+  // Not while a button is held: that is a drag (a 3D view turning, a card moving, a thumb already grabbed, which its
+  // rail handles), and walking up from the pointer measures every box on the way, a forced layout each frame
+  // (TradeHub's Helios HQ lagged while turning, 2026-12-12).
   doc.addEventListener('pointermove', function (e) {
-    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'touch' || e.buttons) return;
     lastMove = e;
     if (hoverRaf) return;
     hoverRaf = requestAnimationFrame(function () {
