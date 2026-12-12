@@ -25,6 +25,17 @@
  *     pen or a mouse draws; a finger always scrolls. A stylus touch never
  *     scrolls while a drawing tool is on, and a palm that lands mid-stroke
  *     does not scroll.
+ *   - Zoom: two fingers pinch (1x to 4x, any tool; a Pencil touch never zooms;
+ *     ctrl+wheel on a trackpad). The pages' width follows --z; pages near the
+ *     view are re-drawn sharper (at most 4, 3072px) and the rest go back to the
+ *     base size, so memory stays capped.
+ *   - Double-tap: a one-finger double-tap on the page switches pen or highlighter
+ *     to the eraser and back to the drawing tool used last. It is a finger
+ *     double-tap because a web page cannot see the Apple Pencil's barrel
+ *     double-tap or squeeze: iPadOS does not pass them to Safari.
+ *   - Eraser: Object removes whole strokes; Area rubs a circle (5 radii, 4 to
+ *     32 px, set in the eraser options) out of strokes, cutting them in two.
+ *     Mode, radius and the last drawing tool are saved per device.
  *   - Bookmarks: page numbers on the file's metadata (bookmarks: [n], max 200).
  *   - Laser: a fading trail, never saved; its frame loop runs only while
  *     there is a trail.
@@ -55,15 +66,17 @@ const I = {
   laser: svg('<circle cx="12" cy="12" r="2.6"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M5.6 18.4l2-2M16.4 7.6l2-2"/>'),
   undo: svg('<path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
   redo: svg('<path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>'),
+  eobj: svg('<path d="M3 14c2-6 4-6 6-1s4 5 6-1 4-4 6 0M5 20L19 4"/>'),
   mark: svg('<path d="M6.5 4h11v16.5L12 16.8l-5.5 3.7z"/>'),
   marks: svg('<path d="M9 7h10v14l-5-3.4L9 21zM6 17V3h9"/>'),
   full: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
   unfull: svg('<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'),
 };
-const TOOLS = [['read', 'Read: a finger or the mouse scrolls'], ['pen', 'Pen'], ['hl', 'Highlighter'], ['erase', 'Eraser: removes whole strokes'], ['laser', 'Laser pointer']];
+const TOOLS = [['read', 'Read: a finger or the mouse scrolls'], ['pen', 'Pen'], ['hl', 'Highlighter'], ['erase', 'Eraser'], ['laser', 'Laser pointer']];
 const TOOLBAR = `<div class="snv-tools" role="toolbar" aria-label="Notes tools">
   ${TOOLS.map(([k, t]) => `<button type="button" class="snv-tb" data-tool="${k}" title="${t}" aria-label="${t}">${I[k]}</button>`).join('')}
   <button type="button" class="snv-tb snv-dot" data-color title="Pen colour" aria-label="Pen colour"><i></i></button>
+  <button type="button" class="snv-tb" data-eopts title="Eraser options" aria-label="Eraser options" hidden></button>
   <span class="snv-sep"></span>
   <button type="button" class="snv-tb" data-undo title="Undo" aria-label="Undo" disabled>${I.undo}</button>
   <button type="button" class="snv-tb" data-redo title="Redo" aria-label="Redo" disabled>${I.redo}</button>
@@ -81,13 +94,14 @@ const CSS = `
 .snv-view { flex: 1; min-height: 0; display: flex; gap: 12px; }
 .snv-doc { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; position: relative; }
 .snv-stage { flex: 1; min-height: 0; position: relative; display: flex; }
-.snv-pdf { flex: 1 1 auto; min-width: 0; overflow-y: auto; background: #141416; border: 1px solid rgba(255,255,255,0.09); border-radius: 6px; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.snv-page { position: relative; flex: none; width: 100%; max-width: 900px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.snv-pdf canvas { display: block; width: 100%; max-width: 900px; height: auto; background: #fff; border-radius: 2px; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.snv-pdf { flex: 1 1 auto; min-width: 0; overflow: auto; touch-action: pan-x pan-y; background: #141416; border: 1px solid rgba(255,255,255,0.09); border-radius: 6px; padding: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.snv-page { position: relative; flex: none; width: calc(min(100%, 900px) * var(--z, 1)); margin: 0 auto; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.snv-pdf canvas { display: block; width: 100%; height: auto; background: #fff; border-radius: 2px; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
 .snv-pdf canvas.snv-ink { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; background: transparent; box-shadow: none; pointer-events: none; }
 .snv-pdf:not([data-tool="read"]) .snv-page { cursor: crosshair; }
 .snv-pdf[data-tool="laser"] .snv-page { cursor: none; }
-.snv-rib { position: absolute; top: -2px; right: 14px; width: 18px; height: 22px; color: var(--accent); pointer-events: none; }
+.snv-rib { position: absolute; top: -2px; right: 14px; width: 18px; height: 22px; color: #E5484D; pointer-events: none; }
+.snv-rib path { fill: currentColor; }
 .snv-ring { position: absolute; left: 0; top: 0; border: 1.5px solid var(--accent); border-radius: 50%; pointer-events: none; display: none; }
 .snv-laser { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .snv-tools { flex: none; display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
@@ -96,6 +110,7 @@ const CSS = `
 .snv-tb svg { width: 16px; height: 16px; }
 .snv-tb.on { border-color: var(--accent); color: var(--text); }
 .snv-tb.filled svg { fill: currentColor; }
+.snv-tb[data-mark].filled { color: #E5484D; border-color: #E5484D; }
 .snv-tb:disabled { opacity: .35; cursor: default; }
 .snv-tb[hidden] { display: none; }
 .snv-dot i { width: 12px; height: 12px; border-radius: 50%; display: block; }
@@ -103,6 +118,10 @@ const CSS = `
 .snv-gap { flex: 1; min-width: 8px; }
 .snv-pop { position: absolute; z-index: 5; min-width: 130px; max-height: 50%; overflow-y: auto; background: #1B1C1E; border: 1px solid var(--border2); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
 .snv-pop.row { flex-direction: row; min-width: 0; }
+.snv-pop .snv-row.on { border-color: var(--accent); }
+.snv-pop .snv-prow { display: flex; gap: 4px; }
+.snv-swatch[data-r] { padding: 0; }
+.snv-swatch svg { display: block; margin: auto; }
 .snv-pop .snv-row { text-align: left; background: none; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 12.5px; color: var(--text); cursor: pointer; font-family: inherit; }
 .snv-swatch { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border2); background: none; padding: 5px; cursor: pointer; }
 .snv-swatch i { display: block; width: 100%; height: 100%; border-radius: 50%; }
@@ -163,6 +182,7 @@ export function openViewer(cls, mod, f) {
   ensureStyle();
   const v = { t: { classId: cls.id, modId: mod.id, fileId: f.id }, cls, playing: '', task: null, closed: false,
     pages: [], tool: 'read', color: 0, full: false, drag: null, pop: null, raf: {}, off: [],
+    emode: 'object', eraseR: 14, lastDraw: 'pen', zoom: 1, pdfDoc: null, zt: 0, tap: null, pinch: null, baseW: 0,
     ink: { state: ink.empty(), hist: new ink.History(100), loaded: false, id: '', localKey: '', cloudKey: '', timers: {} },
     laser: { canvas: null, trail: [] } };
   const s = sheet(String(f.name || 'Notes').replace(/\.pdf$/i, ''), `
@@ -216,6 +236,10 @@ function close(v) {
   v.ink.hist.clear();
   v.laser.trail.length = 0;
   v.drag = null;
+  clearTimeout(v.zt);
+  v.pinch = v.tap = null;
+  v.pdfDoc = null;
+  v.pages.forEach((pg) => { pg.tok++; if (pg.rt) { try { pg.rt.cancel(); } catch (e) {} pg.rt = null; } });
   // Free the pages' and the ink's pixels and stop a playing video now, not when the node goes.
   v.pdf.querySelectorAll('canvas').forEach((c) => { c.width = 0; c.height = 0; });
   v.laser.canvas.width = v.laser.canvas.height = 0;
@@ -244,6 +268,7 @@ async function drawPdf(v, f) {
     v.task = lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) });
     const doc = await v.task.promise;
     if (v.closed) return;
+    v.pdfDoc = doc;
     // The ink was asked for before the PDF; it is a local read, so it is here by now.
     v.ink.state = ink.decode(await v.inkLoad);
     v.ink.localKey = v.ink.cloudKey = keyOf(v.ink.state);
@@ -255,6 +280,7 @@ async function drawPdf(v, f) {
     v.pdf.innerHTML = '';
     const width = Math.min(900, Math.max(320, v.pdf.clientWidth - 28));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    v.baseW = Math.round(width * dpr);
     for (let n = 1; n <= Math.min(doc.numPages, MAX_PAGES) && !v.closed; n++) {
       const page = await doc.getPage(n);
       const vp = page.getViewport({ scale: (width * dpr) / page.getViewport({ scale: 1 }).width });
@@ -267,12 +293,12 @@ async function drawPdf(v, f) {
       c.setAttribute('aria-label', `Page ${n}`);
       wrap.appendChild(c);
       v.pdf.appendChild(wrap);
-      const pg = { n, wrap, canvas: c, ink: null };
+      const pg = { n, wrap, canvas: c, ink: null, tok: 0, rt: null };
       v.pages.push(pg);
       paintMark(v, pg);
       if (v.ink.state.pages[n]) redrawInk(v, n);
-      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
       page.cleanup();
+      await renderPage(v, pg, v.baseW);   // c is a blank placeholder that holds the layout until then
       if (n === 1) paintTools(v);
     }
   } catch (e) {
@@ -280,18 +306,72 @@ async function drawPdf(v, f) {
   }
 }
 
+/** Draw page pg at pxW canvas pixels across, swapping the new canvas in. A newer call cancels this one. */
+async function renderPage(v, pg, pxW) {
+  const tok = ++pg.tok;
+  if (pg.rt) { try { pg.rt.cancel(); } catch (e) {} pg.rt = null; }
+  if (!v.pdfDoc) return;
+  const page = await v.pdfDoc.getPage(pg.n);
+  if (v.closed || tok !== pg.tok) { page.cleanup(); return; }
+  const vp = page.getViewport({ scale: pxW / page.getViewport({ scale: 1 }).width });
+  const c = document.createElement('canvas');
+  c.width = Math.floor(vp.width);
+  c.height = Math.floor(vp.height);
+  c.setAttribute('aria-label', `Page ${pg.n}`);
+  const task = page.render({ canvasContext: c.getContext('2d'), viewport: vp });
+  pg.rt = task;
+  try { await task.promise; } catch (e) { c.width = c.height = 0; page.cleanup(); return; }   // cancelled
+  page.cleanup();
+  if (v.closed || tok !== pg.tok) { c.width = c.height = 0; return; }
+  pg.rt = null;
+  const old = pg.canvas;
+  if (old && old.parentNode === pg.wrap) pg.wrap.replaceChild(c, old); else pg.wrap.insertBefore(c, pg.wrap.firstChild);
+  if (old) old.width = old.height = 0;
+  pg.canvas = c;
+  if (pg.ink) {
+    pg.ink.width = c.width;
+    pg.ink.height = c.height;
+    redrawInk(v, pg.n);
+  }
+}
+
+/** After a zoom: sharp pages near the view (at most 4, 3072px), the rest back to the base size. */
+async function sharpen(v) {
+  if (v.closed || !v.pdfDoc || !v.baseW) return;
+  const run = v.sharpRun = (v.sharpRun || 0) + 1;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const vr = v.pdf.getBoundingClientRect();
+  const mid = (vr.top + vr.bottom) / 2;
+  const hi = v.pages
+    .map((pg) => ({ pg, b: pg.wrap.getBoundingClientRect() }))
+    .filter(({ b }) => b.bottom > vr.top - vr.height && b.top < vr.bottom + vr.height)
+    .sort((a, b) => Math.abs((a.b.top + a.b.bottom) / 2 - mid) - Math.abs((b.b.top + b.b.bottom) / 2 - mid))
+    .slice(0, 4).map((x) => x.pg);
+  for (const pg of v.pages) {
+    if (v.closed || run !== v.sharpRun) return;
+    const cur = pg.canvas ? pg.canvas.width : 0;
+    const target = hi.includes(pg) ? Math.min(3072, Math.round(pg.wrap.clientWidth * dpr)) : (cur > v.baseW ? v.baseW : cur);
+    if (!cur || Math.abs(cur - target) <= cur * 0.15 && Math.abs(cur - target) <= target * 0.15) continue;
+    await renderPage(v, pg, target);
+  }
+}
+
 // ── Ink, laser, bookmarks, full screen ───────────────────────────────────
 const TOOL_KEY = 'sos_ink_tool';
 const ERASE_PX = 10;
+const ERASE_SIZES = [4, 8, 14, 22, 32];   // area eraser radius, CSS px
 let _warned = false;
 const warnOnce = (msg, e) => { if (!_warned) { _warned = true; console.warn('[StudyOS] ' + msg, e); } };
 const keyOf = (state) => JSON.stringify(state.pages);   // what counts as a change (not the time)
 
 function wireInk(v) {
   try {
-    const [tool, c] = String(localStorage.getItem(TOOL_KEY) || '').split(':');
+    const [tool, c, em, er, ld] = String(localStorage.getItem(TOOL_KEY) || '').split(':');
     if (TOOLS.some(([k]) => k === tool)) v.tool = tool;
     if (ink.COLORS[+c]) v.color = +c;
+    if (em === 'object' || em === 'area') v.emode = em;
+    if (ERASE_SIZES.includes(+er)) v.eraseR = +er;
+    if (ld === 'pen' || ld === 'hl') v.lastDraw = ld;
   } catch (e) {}
   v.ring = document.createElement('div');
   v.ring.className = 'snv-ring';
@@ -299,7 +379,9 @@ function wireInk(v) {
   v.tools.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.tool) setTool(v, b.dataset.tool);
+    if (b.dataset.tool === 'erase' && v.tool === 'erase') openPop(v, b, 'eraser');
+    else if (b.dataset.tool) setTool(v, b.dataset.tool);
+    else if (b.hasAttribute('data-eopts')) openPop(v, b, 'eraser');
     else if (b.hasAttribute('data-color')) openPop(v, b, 'color');
     else if (b.hasAttribute('data-undo')) undoRedo(v, 'undo');
     else if (b.hasAttribute('data-redo')) undoRedo(v, 'redo');
@@ -316,13 +398,63 @@ function wireInk(v) {
   p.addEventListener('pointerleave', () => { v.ring.style.display = 'none'; });
   // A finger always scrolls; the Pencil must not, or a stroke drags the page.
   p.addEventListener('touchstart', (e) => {
+    const ts = e.touches;
+    const stylus = [...ts].some((t) => t.touchType === 'stylus');
+    // Two fingers pinch to zoom, in every tool; a Pencil touch never zooms.
+    if (ts.length === 2 && !stylus && !v.drag) {
+      e.preventDefault();
+      const m = mid2(ts);
+      v.pinch = { d0: Math.max(1, m.d), z0: v.zoom, mx: m.x, my: m.y };
+      v.tap = null;
+      return;
+    }
+    if (ts.length === 1 && !stylus) (v.tap || (v.tap = {})).start = { x: ts[0].clientX, y: ts[0].clientY, t: performance.now() };
+    else if (v.tap) v.tap.start = null;
     if (v.tool === 'read') return;
     if (v.drag) { e.preventDefault(); return; } // a palm while the Pencil draws
-    for (const t of e.touches) if (t.touchType === 'stylus') { e.preventDefault(); return; }
+    if (stylus) e.preventDefault();
+  }, { passive: false });
+  p.addEventListener('touchmove', (e) => {
+    const pn = v.pinch;
+    if (!pn) return;
+    e.preventDefault();
+    if (e.touches.length < 2) return;
+    const m = mid2(e.touches);
+    setZoom(v, pn.z0 * m.d / pn.d0, m.x, m.y);
+    p.scrollLeft -= m.x - pn.mx;
+    p.scrollTop -= m.y - pn.my;
+    pn.mx = m.x; pn.my = m.y;
+  }, { passive: false });
+  const touchEnd = (e) => {
+    if (e.touches.length < 2) v.pinch = null;
+    const tp = v.tap, st = tp && tp.start;
+    if (!st || e.type !== 'touchend' || e.changedTouches.length !== 1 || e.touches.length) { if (tp && e.touches.length === 0) tp.start = null; return; }
+    tp.start = null;
+    const c = e.changedTouches[0], now = performance.now();
+    if (c.touchType === 'stylus' || Math.hypot(c.clientX - st.x, c.clientY - st.y) > 10 || now - st.t > 250) return;
+    const l = tp.last;
+    if (l && now - l.t <= 300 && Math.hypot(c.clientX - l.x, c.clientY - l.y) <= 30) {
+      v.tap = null;
+      if (toggleEraser(v)) e.preventDefault();
+    } else tp.last = { x: c.clientX, y: c.clientY, t: now };
+  };
+  p.addEventListener('touchend', touchEnd, { passive: false });
+  p.addEventListener('touchcancel', touchEnd, { passive: false });
+  // iOS Safari's own pinch events, which would zoom the whole page.
+  p.addEventListener('gesturestart', (e) => e.preventDefault());
+  p.addEventListener('gesturechange', (e) => e.preventDefault());
+  p.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    setZoom(v, v.zoom * Math.exp(-e.deltaY / 200), e.clientX, e.clientY);
   }, { passive: false });
   p.addEventListener('scroll', () => {
     if (v.raf.scroll) return;
-    v.raf.scroll = requestAnimationFrame(() => { v.raf.scroll = 0; paintTools(v); });
+    v.raf.scroll = requestAnimationFrame(() => {
+      v.raf.scroll = 0;
+      paintTools(v);
+      if (v.zoom > 1) { clearTimeout(v.zt); v.zt = setTimeout(() => sharpen(v), 350); }
+    });
   }, { passive: true });
 
   // Outside the viewer's own tree: removed in close().
@@ -339,11 +471,45 @@ function wireInk(v) {
   paintTools(v);
 }
 
+const ZOOM_MAX = 4;
+
+/** Zoom the pages to z (1..4), keeping the content under client point (cx, cy) where it is. */
+function setZoom(v, z, cx, cy) {
+  z = Math.max(1, Math.min(ZOOM_MAX, z));
+  const p = v.pdf, r = p.getBoundingClientRect();
+  const ax = (p.scrollLeft + cx - r.left) / v.zoom, ay = (p.scrollTop + cy - r.top) / v.zoom;
+  p.style.setProperty('--z', String(z));
+  v.zoom = z;
+  p.scrollLeft = ax * z - (cx - r.left);
+  p.scrollTop = ay * z - (cy - r.top);
+  v.ring.style.display = 'none';
+  clearTimeout(v.zt);
+  v.zt = setTimeout(() => sharpen(v), 350);
+}
+
+// Distance and midpoint of the first two touches.
+function mid2(ts) {
+  const a = ts[0], b = ts[1];
+  return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
+}
+
+/** Double-tap: pen or highlighter -> eraser, eraser -> the drawing tool used last. True if it switched. */
+function toggleEraser(v) {
+  if (!['pen', 'hl', 'erase'].includes(v.tool)) return false;
+  setTool(v, v.tool === 'erase' ? v.lastDraw : 'erase');
+  return true;
+}
+
+function saveTool(v) {
+  try { localStorage.setItem(TOOL_KEY, [v.tool, v.color, v.emode, v.eraseR, v.lastDraw].join(':')); } catch (e) {}
+}
+
 function setTool(v, tool) {
   v.tool = tool;
+  if (tool === 'pen' || tool === 'hl') v.lastDraw = tool;
   closePop(v);
   v.ring.style.display = 'none';
-  try { localStorage.setItem(TOOL_KEY, tool + ':' + v.color); } catch (e) {}
+  saveTool(v);
   paintTools(v);
 }
 
@@ -354,6 +520,9 @@ function paintTools(v) {
   const dot = v.tools.querySelector('[data-color]');
   dot.hidden = v.tool !== 'pen';
   dot.querySelector('i').style.background = ink.COLORS[v.color];
+  const eo = v.tools.querySelector('[data-eopts]');
+  eo.hidden = v.tool !== 'erase';
+  eo.innerHTML = v.emode === 'area' ? eraserCircle(v.eraseR, 16) : I.eobj;
   v.tools.querySelector('[data-undo]').disabled = !v.ink.hist.canUndo;
   v.tools.querySelector('[data-redo]').disabled = !v.ink.hist.canRedo;
   const cur = currentPage(v);
@@ -365,6 +534,12 @@ function paintTools(v) {
   fb.innerHTML = v.full ? I.unfull : I.full;
   fb.title = v.full ? 'Leave full screen' : 'Full screen';
   fb.classList.toggle('on', v.full);
+}
+
+// An outline circle for an area-eraser radius (CSS px), scaled to fit `max` px.
+function eraserCircle(r, max) {
+  const d = Math.max(4, Math.min(max, r * 2 * max / 64 + 4));
+  return `<svg viewBox="0 0 ${max} ${max}" width="${max}" height="${max}" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="${max / 2}" cy="${max / 2}" r="${(d / 2 - 0.8).toFixed(1)}"/></svg>`;
 }
 
 function onKey(v, e) {
@@ -412,7 +587,7 @@ function onDown(v, e) {
   try { v.pdf.setPointerCapture(e.pointerId); } catch (err) {}
   v.ring.style.display = 'none';
   if (v.tool === 'erase') {
-    v.drag = { id: e.pointerId, erased: new Map() };
+    v.drag = { id: e.pointerId, erased: new Map() };   // page -> { removed, added }
     eraseAt(v, e);
     return;
   }
@@ -447,8 +622,14 @@ function onUp(v, e) {
   try { v.pdf.releasePointerCapture(e.pointerId); } catch (err) {}
   if (v.closed || d.laser) return;
   if (d.erased) {
-    for (const [n, strokes] of d.erased) v.ink.hist.push({ op: 'erase', page: n, strokes });
-    if (d.erased.size) changed(v);
+    v.ring.style.display = 'none';
+    let any = false;
+    for (const [n, rec] of d.erased) {
+      if (!rec.removed.length && !rec.added.length) continue;
+      v.ink.hist.push({ op: 'erase', page: n, strokes: rec.removed, added: rec.added });
+      any = true;
+    }
+    if (any) changed(v);
     return;
   }
   if (v.raf.draw) { cancelAnimationFrame(v.raf.draw); v.raf.draw = 0; }
@@ -462,13 +643,37 @@ function eraseAt(v, e) {
   const list = pg && v.ink.state.pages[pg.n];
   if (!list) return;
   const pt = pagePoint(pg, e);
-  const hit = list.filter((s) => ink.hitStroke(s, pt.x, pt.y, ERASE_PX / pt.w));
-  if (!hit.length) return;
-  const keep = list.filter((s) => !hit.includes(s));
-  if (keep.length) v.ink.state.pages[pg.n] = keep; else delete v.ink.state.pages[pg.n];
+  const area = v.emode === 'area';
+  const r = (area ? v.eraseR : ERASE_PX) / pt.w;
+  if (area) placeRing(v, pg, pt, v.eraseR * 2);
+  const gone = [], pieces = [];
+  const keep = [];
+  for (const s of list) {
+    if (area) {
+      const cut = ink.eraseArea(s, pt.x, pt.y, r);
+      if (cut) { gone.push(s); pieces.push(...cut); continue; }
+    } else if (ink.hitStroke(s, pt.x, pt.y, r)) { gone.push(s); continue; }
+    keep.push(s);
+  }
+  if (!gone.length) return;
+  const next = keep.concat(pieces);
+  if (next.length) v.ink.state.pages[pg.n] = next; else delete v.ink.state.pages[pg.n];
   const m = v.drag.erased;
-  m.set(pg.n, (m.get(pg.n) || []).concat(hit));
+  const rec = m.get(pg.n) || { removed: [], added: [] };
+  m.set(pg.n, rec);
+  for (const s of gone) {
+    const k = rec.added.indexOf(s);
+    if (k >= 0) rec.added.splice(k, 1); else rec.removed.push(s);
+  }
+  rec.added.push(...pieces);
   redrawInk(v, pg.n);
+}
+
+function placeRing(v, pg, pt, size) {
+  if (v.ring.parentNode !== pg.wrap) pg.wrap.appendChild(v.ring);
+  v.ring.style.width = v.ring.style.height = size + 'px';
+  v.ring.style.transform = `translate(${pt.x * pt.w - size / 2}px, ${pt.y * pt.w - size / 2}px)`;
+  v.ring.style.display = 'block';
 }
 
 function hoverRing(v, e) {
@@ -476,11 +681,8 @@ function hoverRing(v, e) {
   const pg = pageAt(v, e.clientX, e.clientY);
   if (!pg) { v.ring.style.display = 'none'; return; }
   const pt = pagePoint(pg, e);
-  const size = v.tool === 'erase' ? ERASE_PX * 2 : v.tool === 'hl' ? Math.max(8, ink.HL_W / 1000 * pt.w) : 8;
-  if (v.ring.parentNode !== pg.wrap) pg.wrap.appendChild(v.ring);
-  v.ring.style.width = v.ring.style.height = size + 'px';
-  v.ring.style.transform = `translate(${pt.x * pt.w - size / 2}px, ${pt.y * pt.w - size / 2}px)`;
-  v.ring.style.display = 'block';
+  const size = v.tool === 'erase' ? (v.emode === 'area' ? v.eraseR : ERASE_PX) * 2 : v.tool === 'hl' ? Math.max(8, ink.HL_W / 1000 * pt.w) : 8;
+  placeRing(v, pg, pt, size);
 }
 
 /** Repaint one page's strokes; its overlay is made on first use. */
@@ -666,6 +868,20 @@ function openPop(v, btn, kind) {
       if (!b) return;
       v.color = +b.dataset.i;
       setTool(v, 'pen');
+    };
+  } else if (kind === 'eraser') {
+    const draw = () => {
+      box.innerHTML = `<div class="snv-prow">${[['object', 'Object'], ['area', 'Area']].map(([m, t]) => `<button type="button" class="snv-row${v.emode === m ? ' on' : ''}" data-em="${m}">${t}</button>`).join('')}</div>`
+        + (v.emode === 'area' ? `<div class="snv-prow">${ERASE_SIZES.map((r) => `<button type="button" class="snv-swatch${r === v.eraseR ? ' on' : ''}" data-r="${r}" aria-label="Radius ${r}" title="Radius ${r}">${eraserCircle(r, 26)}</button>`).join('')}</div>` : '');
+    };
+    draw();
+    box.onclick = (e) => {
+      const b = e.target.closest('[data-em],[data-r]');
+      if (!b) return;
+      if (b.dataset.em) v.emode = b.dataset.em; else v.eraseR = +b.dataset.r;
+      saveTool(v);
+      draw();
+      paintTools(v);
     };
   } else {
     const list = marks(v);

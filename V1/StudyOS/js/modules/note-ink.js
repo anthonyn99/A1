@@ -10,6 +10,8 @@
  * x and y are fractions of the page WIDTH (so y can pass 1 on a tall page),
  * stored as ints of 1/4096. p is the pressure, 0..255. w is in thousandths of
  * the page width, so a stroke looks the same at any zoom.
+ * hitStroke finds a stroke under an eraser circle (object eraser); eraseArea cuts
+ * the circle out of it and returns what is left (area eraser).
  * ------------------------------------------------------------------------- */
 
 export const Q = 4096;
@@ -66,6 +68,68 @@ export function hitStroke(s, x, y, r) {
     if (segDist2(px, py, a[i - 3], a[i - 2], a[i], a[i + 1]) <= r2) return true;
   }
   return false;
+}
+
+/**
+ * Rub a circle at (x, y), radius r (fractions of the page width), over a stroke.
+ * null: nothing touched. Otherwise the pieces left (maybe none), each a new stroke.
+ */
+export function eraseArea(s, x, y, r) {
+  const a = s.pts;
+  if (a.length < 3) return null;
+  const cx = x * Q, cy = y * Q;
+  const R = r * Q + (s.w / 1000) * Q / 2;
+  const R2 = R * R;
+  const inside = (i) => (a[i] - cx) ** 2 + (a[i + 1] - cy) ** 2 <= R2;
+  if (a.length === 3) return inside(0) ? [] : null;
+  const pieces = [];
+  let cur = null;
+  let touched = false;
+  const piece = (arr) => { if (arr && arr.length >= 6) pieces.push({ t: s.t, c: s.c, w: s.w, pts: arr }); };
+  const push = (arr, px, py, pp) => {
+    const n = arr.length;
+    if (n >= 3 && arr[n - 3] === px && arr[n - 2] === py) return;
+    arr.push(px, py, pp);
+  };
+  const lerp = (i, t) => [
+    Math.round(a[i - 3] + t * (a[i] - a[i - 3])),
+    Math.round(a[i - 2] + t * (a[i + 1] - a[i - 2])),
+    Math.round(a[i - 1] + t * (a[i + 2] - a[i - 1])),
+  ];
+  if (inside(0)) touched = true; else cur = [a[0], a[1], a[2]];
+  for (let i = 3; i < a.length; i += 3) {
+    const inA = inside(i - 3), inB = inside(i);
+    if (inA || inB) touched = true;
+    const dx = a[i] - a[i - 3], dy = a[i + 1] - a[i - 2];
+    const ex = a[i - 3] - cx, ey = a[i - 2] - cy;
+    const qa = dx * dx + dy * dy, qb = 2 * (dx * ex + dy * ey), qc = ex * ex + ey * ey - R2;
+    const disc = qb * qb - 4 * qa * qc;
+    let t1 = 0, t2 = 1;
+    if (qa > 0 && disc >= 0) {
+      const sq = Math.sqrt(disc);
+      t1 = (-qb - sq) / (2 * qa);
+      t2 = (-qb + sq) / (2 * qa);
+    }
+    const clamp = (t) => Math.max(0, Math.min(1, t));
+    if (!inA && !inB) {
+      if (qa > 0 && disc >= 0 && t1 > 0 && t1 < 1 && t2 > 0 && t2 < 1) {
+        touched = true;
+        if (cur) { push(cur, ...lerp(i, t1)); piece(cur); }
+        cur = [];
+        push(cur, ...lerp(i, t2));
+      }
+      if (cur) push(cur, a[i], a[i + 1], a[i + 2]);
+    } else if (!inA && inB) {
+      if (cur) { push(cur, ...lerp(i, clamp(t1))); piece(cur); }
+      cur = null;
+    } else if (inA && !inB) {
+      cur = [];
+      push(cur, ...lerp(i, clamp(t2)));
+      push(cur, a[i], a[i + 1], a[i + 2]);
+    }
+  }
+  piece(cur);
+  return touched ? pieces : null;
 }
 
 /** Draw one stroke. scalePx: the canvas's pixels across the page width. */
@@ -151,7 +215,7 @@ export function decode(json) {
   return out;
 }
 
-/** Undo and redo of { op:'add'|'erase', page, strokes }, at most `cap` steps back. */
+/** Undo and redo of { op:'add'|'erase', page, strokes, added? } (added: the pieces an area erase left), at most `cap` steps back. */
 export class History {
   constructor(cap = 100) { this.cap = cap; this.done = []; this.undone = []; }
   push(entry) {
@@ -182,9 +246,13 @@ export class History {
 function apply(state, e, reverse) {
   const add = (e.op === 'add') !== reverse;
   const list = state.pages[e.page] || (state.pages[e.page] = []);
-  if (add) list.push(...e.strokes);
+  if (e.op === 'erase' && e.added) {
+    // An area erase: the strokes it cut go out and their pieces come in (and back).
+    const out = reverse ? e.added : e.strokes, inn = reverse ? e.strokes : e.added;
+    state.pages[e.page] = list.filter((s) => !out.includes(s)).concat(inn);
+  } else if (add) list.push(...e.strokes);
   else state.pages[e.page] = list.filter((s) => !e.strokes.includes(s));
   if (!state.pages[e.page].length) delete state.pages[e.page];
 }
 
-export default { Q, COLORS, HL_COLOR, empty, newStroke, addPoint, widthAt, hitStroke, drawStroke, encode, decode, History };
+export default { Q, COLORS, HL_COLOR, empty, newStroke, addPoint, widthAt, hitStroke, eraseArea, drawStroke, encode, decode, History };

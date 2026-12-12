@@ -172,10 +172,68 @@ t('a finger does not draw', await evalJs('window.__inked() === 0'));
 await evalJs(`window.__pen('mouse', [[0.1,0.3],[0.3,0.32],[0.5,0.34]]), true`);
 t('a mouse draws', await until('window.__inked() > 50'));
 
+console.log('\neraser: area and object');
+await evalJs(`(function(){
+  window.__inkedIn = function (x0, x1) {
+    var c = document.querySelector('.snv-page[data-page="1"] .snv-ink'); if (!c || !c.width) return 0;
+    var a = Math.floor(x0 * c.width), b = Math.ceil(x1 * c.width);
+    var d = c.getContext('2d').getImageData(a, 0, b - a, c.height).data, n = 0;
+    for (var i = 3; i < d.length; i += 4) if (d[i]) n++;
+    return n;
+  };
+  return true;
+})()`);
+const full = await evalJs('window.__inked()');
+await evalJs(`document.querySelector('.snv-tools [data-tool="erase"]').click(), true`);
+await evalJs(`document.querySelector('.snv-tools [data-eopts]').click(), true`);
+t('the eraser options show Object and Area', await evalJs(`(function(){ var p = document.querySelector('.snv-pop'); return !!p && !!p.querySelector('[data-em="object"]') && !!p.querySelector('[data-em="area"]'); })()`));
+await evalJs(`document.querySelector('.snv-pop [data-em="area"]').click(), true`);
+t('Area offers five radii', await evalJs(`document.querySelectorAll('.snv-pop [data-r]').length === 5`));
+await evalJs(`document.querySelector('.snv-pop [data-r="32"]').click(), true`);
+t('the choice is kept on this device', await evalJs(`/^erase:\\d+:area:32:/.test(localStorage.getItem('sos_ink_tool') || '')`), await evalJs(`localStorage.getItem('sos_ink_tool')`));
+await evalJs(`window.__pen('mouse', [[0.3,0.31],[0.3,0.33]]), true`);
+const part = await evalJs('window.__inked()');
+t('an area erase takes a bite out, the rest stays', part > 0 && part < full, [part, full]);
+t('both sides of the bite are still inked', await evalJs('window.__inkedIn(0.12, 0.24) > 0 && window.__inkedIn(0.36, 0.48) > 0'));
+t('and the middle is clear', await evalJs('window.__inkedIn(0.29, 0.31) === 0'));
+await evalJs(`document.querySelector('.snv-tools [data-undo]').click(), true`);
+t('Undo restores the whole stroke', await evalJs(`window.__inked() === ${full}`), await evalJs('window.__inked()'));
+await evalJs(`document.querySelector('.snv-tools [data-eopts]').click(), true`);
+await evalJs(`document.querySelector('.snv-pop [data-em="object"]').click(), true`);
+await evalJs(`window.__pen('mouse', [[0.3,0.31],[0.3,0.33]]), true`);
+t('the object eraser clears the whole stroke', await evalJs('window.__inked() === 0'));
+await evalJs(`document.querySelector('.snv-tools [data-undo]').click(), true`);
+t('Undo brings it back', await evalJs(`window.__inked() === ${full}`));
+
 await evalJs(`document.querySelector('.snv-tools [data-mark]').click(), true`);
 t('Bookmark page keeps page 1 on the file', await evalJs(`JSON.stringify(classes.find(function(x){return x.id==='nv1';}).modules[0].files[0].bookmarks) === '[1]'`));
 t('the ribbon shows on page 1', await evalJs(`!!document.querySelector('.snv-page[data-page="1"] .snv-rib')`));
 t('the button is filled', await evalJs(`document.querySelector('.snv-tools [data-mark]').classList.contains('filled')`));
+t('the ribbon is red', await evalJs(`getComputedStyle(document.querySelector('.snv-page[data-page="1"] .snv-rib')).color === 'rgb(229, 72, 77)'`));
+
+console.log('\npinch and double-tap');
+const z0 = await evalJs(`(function(){ var w = document.querySelector('.snv-page[data-page="1"]'); return { w: w.getBoundingClientRect().width, c: w.querySelector('canvas').width }; })()`);
+await evalJs(`(function(){
+  var p = document.querySelector('.snv-pdf'), r = p.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + 200;
+  window.__touch = function (type, pts) {
+    var list = pts.map(function (q, i) { return new Touch({ identifier: i + 1, target: p, clientX: q[0], clientY: q[1] }); });
+    p.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : list, targetTouches: [], changedTouches: list }));
+  };
+  window.__touch('touchstart', [[cx - 50, cy], [cx + 50, cy]]);
+  window.__touch('touchmove', [[cx - 100, cy], [cx + 100, cy]]);
+  window.__touch('touchend', [[cx - 100, cy], [cx + 100, cy]]);
+  return true;
+})()`);
+const z1 = await evalJs(`(function(){ var p = document.querySelector('.snv-pdf'); return { z: parseFloat(p.style.getPropertyValue('--z')), w: document.querySelector('.snv-page[data-page="1"]').getBoundingClientRect().width }; })()`);
+t('a pinch from 100 to 200 zooms about 2x', Math.abs(z1.z - 2) < 0.05 && Math.abs(z1.w / z0.w - 2) < 0.1, [z0, z1]);
+await W(600);
+t('the page is drawn sharper, within the cap', await evalJs(`(function(){ var c = document.querySelector('.snv-page[data-page="1"] canvas').width; return c > ${z0.c} && c <= 3072; })()`), await evalJs(`document.querySelector('.snv-page[data-page="1"] canvas').width`));
+await evalJs(`document.querySelector('.snv-tools [data-tool="pen"]').click(), true`);
+const tap = `(function(){ window.__touch('touchstart', [[300, 300]]); window.__touch('touchend', [[300, 300]]); return true; })()`;
+await evalJs(tap); await evalJs(tap);
+t('a double-tap on the pen switches to the eraser', await evalJs(`!!document.querySelector('[data-tool="erase"].on')`));
+await evalJs(tap); await evalJs(tap);
+t('and a double-tap on the eraser back to the pen', await evalJs(`!!document.querySelector('[data-tool="pen"].on')`));
 await evalJs(`document.querySelector('.snv-tools [data-marks]').click(), true`);
 t('Bookmarks lists one row', await evalJs(`document.querySelectorAll('.snv-pop .snv-row').length === 1 && /Page 1/.test(document.querySelector('.snv-pop').textContent)`));
 await evalJs(`document.querySelector('.snv-pop .snv-row').click(), true`);
