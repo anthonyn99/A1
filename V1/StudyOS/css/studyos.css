@@ -37,8 +37,10 @@ html, body {
 /* A phone's 100% (and 100vh) is the screen with the browser's toolbar hidden,
    so an app sized to it ran a toolbar's height past the bottom of the screen
    and every tab's last rows could never be scrolled into view. dvh is the
-   screen that is actually showing. */
-@supports (height: 100dvh) { html, body { height: 100dvh; } }
+   screen that is actually showing. The iOS 26 home-screen shortfall
+   (shell.js fixIosGap) is added back so the app reaches the bottom edge; the
+   variable is 0 everywhere else. */
+@supports (height: 100dvh) { html, body { height: calc(100dvh + var(--sos-ios-gap, 0px)); } }
 body { display: flex; flex-direction: column; }
 #study-root { flex: 1; min-height: 0; }
 
@@ -2015,6 +2017,17 @@ textarea:not(.sos-nb-host *) { resize: none; }
 @supports (height: 100dvh) {
   @media (max-width: 640px) {
     .sos-modal .modal:not(.notes-mode), #study-root .modal:not(.notes-mode) { max-height: 85dvh !important; }
+  }
+}
+
+/* iPad home-screen app: the page runs under the status bar (clock, battery),
+   so the sidebar head and the topbar grow by the top inset. 0 elsewhere. */
+@media (min-width: 641px) {
+  #study-root .sidebar { padding-top: env(safe-area-inset-top, 0px); }
+  #study-root .topbar {
+    padding-top: env(safe-area-inset-top, 0px);
+    height: calc(56px + env(safe-area-inset-top, 0px));
+    min-height: calc(56px + env(safe-area-inset-top, 0px));
   }
 }
 
