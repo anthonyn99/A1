@@ -6,6 +6,7 @@
 // { text, args, kind: 'price'|'number', fn(S, args) → series }.
 import { keltner, stochastic, obv, ichimoku, superTrend, floorPivots } from './indicators.js';
 import { isIntraday } from './timeframes.js';
+import { agreement } from './agreement.js';
 
 const num = (name, def, min, max) => ({ name, type: 'number', def, min, max });
 const len = (def, min = 2, max = 400) => num('length', def, min, max);
@@ -31,5 +32,7 @@ export const MORE_INDICATORS = {
   'pivot.p': piv('p', 'floor pivot of the previous day (session on intraday bars)'),
   'pivot.r1': piv('r1', 'floor pivot R1'), 'pivot.r2': piv('r2', 'floor pivot R2'),
   'pivot.s1': piv('s1', 'floor pivot S1'), 'pivot.s2': piv('s2', 'floor pivot S2'),
+  // Batch 12 AQ9 (core/agreement.js): a filter, never a signal on its own.
+  agreement: { text: 'indicator agreement, 0 to 100: the share of 11 indicators pointing up on the closed bar (agreement, not a win chance)', args: [], kind: 'number', fn: (S) => agreement(S.bars) },
 };
 export const MORE_HTF = Object.keys(MORE_INDICATORS);
