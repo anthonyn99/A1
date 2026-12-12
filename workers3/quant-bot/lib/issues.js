@@ -25,7 +25,7 @@ export const JOBS = {
   replay: { agent: 'quant', label: 'Decision check', severity: 'warn', what: 'the day\'s decisions were not checked against the backtest' },
   shadow: { agent: 'shadow', label: 'Shadow', severity: 'error', what: 'shadow records were not brought up to date' },
   retest: { agent: 'quant', label: 'Weekly re-test', severity: 'warn', what: 'inactive strategies were not re-tested' },
-  calibration: { agent: 'quant', label: 'Forecast honesty', severity: 'info', what: 'the weekly forecast check on shadow trades did not run' },
+  calibration: { agent: 'quant', label: 'Forecast honesty', severity: 'warn', what: 'the weekly forecast check on shadow trades did not run' },
   tune: { agent: 'quant', label: 'Tune', severity: 'warn', what: 'repeated mistakes were not tuned' },
   web: { agent: 'researcher', label: 'Web research', severity: 'warn', what: 'the news sweep did not finish' },
   knowledge: { agent: 'researcher', label: 'Knowledge pack', severity: 'warn', what: 'the Scouts\' facts pack was not rebuilt' },
