@@ -130,13 +130,13 @@ export function exitWhy(row, orderId, price) {
   const o = legs(h).find((x) => x.id === orderId);
   const type = o && o.type;
   const entry = Number(row.entry_price), s0 = Number(row.stop0 || row.stop), sNow = Number(o && o.stop_price) || Number(row.stop);
-  if (type === 'limit') return 'Take profit hit' + at + (Number(o.limit_price) > 0 ? ' (target ' + usd(o.limit_price) + ')' : '') + '.';
-  if (type === 'trailing_stop') return 'Trailing stop hit' + at + '.';
+  if (type === 'limit') return 'TP hit' + at + (Number(o.limit_price) > 0 ? ' (target ' + usd(o.limit_price) + ')' : '') + '.';
+  if (type === 'trailing_stop') return 'Trail stop hit' + at + '.';
   if (type === 'stop' || type === 'stop_limit') {
     const long = row.side !== 'short', moved = sNow > 0 && s0 > 0 && Math.abs(sNow - s0) > 0.005;
     if (moved && entry > 0 && Math.abs(sNow - entry) <= Math.max(0.01, entry * 0.0005)) return 'Breakeven stop hit' + at + ' (the stop was moved to the entry, ' + usd(sNow) + ').';
-    if (moved && (long ? sNow > s0 : sNow < s0)) return 'Trailing stop hit' + at + ' (the stop was raised from ' + usd(s0) + ' to ' + usd(sNow) + ').';
-    return 'Stop loss hit' + at + (sNow > 0 ? ' (stop ' + usd(sNow) + ')' : '') + '.';
+    if (moved && (long ? sNow > s0 : sNow < s0)) return 'Trail stop hit' + at + ' (the stop was ' + (long ? 'raised' : 'lowered') + ' from ' + usd(s0) + ' to ' + usd(sNow) + ').';
+    return 'SL hit' + at + (sNow > 0 ? ' (stop ' + usd(sNow) + ')' : '') + '.';
   }
   if (type === 'market') return 'Closed at market' + at + '.';
   return 'Exit filled' + at + ' (Alpaca did not say which order).';
