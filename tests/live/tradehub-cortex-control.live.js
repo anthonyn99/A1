@@ -117,12 +117,18 @@ function fakeBot() {
     await setField('lifecycle.kill.sleeveDD', 6);
     ok('a lifecycle rule saves as a nested patch', await until(`/Version 5 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.lifecycle && x.body.settings.lifecycle.kill && x.body.settings.lifecycle.kill.sleeveDD === 6));
 
+    // Batch 12 AQ8: what a daily-loss hit does, three outlined buttons, the chosen one pressed; a click saves it as Tony.
+    ok('AQ8: the daily-loss choice shows three buttons, Pause pressed', await js(`var b=[...${q('[data-ncx-field="limits.dailyLossAction"]')}.querySelectorAll('button')]; return b.length === 3 && b[0].getAttribute('aria-pressed') === 'true' && /Pause entries/.test(b[0].textContent) && /Close everything/.test(b[2].textContent) && b.every(function(x){ return getComputedStyle(x).borderStyle !== 'none'; });`));
+    await js(`${q('[data-ncx="loss-close-day"]')}.click(); return true;`);
+    ok('...a click saves it as Tony, as a limit', await until(`/Version 6 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.limits && x.body.settings.limits.dailyLossAction === 'close-day' && x.body.author === 'tony'));
+    ok('...and the chosen one is pressed after the redraw', await until(`${q('[data-ncx="loss-close-day"]')}.getAttribute('aria-pressed') === 'true'`, 4000));
+
     console.log('\n3. The strategist');
     ok('the model lists show today\'s model per unit, Fable marked', await until(`/Latest Opus · Opus 5\\.5/.test(${q('[data-ncx-field="strategist.premarket"]')}.innerText) && /Latest Fable · Fable 5\\.2 · needs credits/.test(${q('[data-ncx-field="strategist.premarket"]')}.innerText)`, 6000),
       await js(`return ${q('[data-ncx-field="strategist.premarket"]')}.innerText;`));
     ok('...the last run is shown', await js(`return /Last run: Before the open, .* · ok · 2 proposals/.test(${q('[data-ncx-lastrun]')}.innerText);`), await js(`return ${q('[data-ncx-lastrun]')}.innerText;`));
     await setField('strategist.postclose', 'claude_code/opus');
-    ok('...picking a model saves it', await until(`/Version 6 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.strategist && x.body.settings.strategist.postclose === 'claude_code/opus'));
+    ok('...picking a model saves it', await until(`/Version 7 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.strategist && x.body.settings.strategist.postclose === 'claude_code/opus'));
     // Tony 2026-12-05: the Claude Free fallback has its own two pickers, from the Free account's menu.
     ok('the Claude Free fallback has its pickers: the Free menu, models it can\'t use shown but not offered', await until(`(function(){
       var a = ${q('[data-ncx-field="strategist.free_premarket"]')}, b = ${q('[data-ncx-field="strategist.free_postclose"]')};
