@@ -32,7 +32,7 @@ function loadWorker(extraExports) {
 }
 
 const W = loadWorker([
-  'mentionedTickers', 'clusterArticles', 'mergeAddlTickers',
+  'mentionedTickers', 'clusterArticles', 'mergeAddlTickers', 'tickerLookalike', 'buildGeminiPrompt',
   'aiCallBudgetLeft', 'countAICall', 'BATCH_SIZE', 'MAX_EVENTS',
   'AI_SUBREQUEST_CEILING', 'AI_SUBREQUEST_FLOOR', 'AI_OMISSION_RESERVE',
   'aiSubBudgetFor', 'FINNHUB_PER_TICKER_CAP', 'FETCH_WIRE_SUBREQUESTS', 'BUILD_SUBREQUEST_CAP',
@@ -110,6 +110,34 @@ console.log('\nThe scanner backstops the model, it does not replace it');
   check("the model's own find survives the union", got.includes('NVDA') && got.includes('MRVL'), got.join(','));
   check('off-watchlist tickers are dropped',
     !W.mergeAddlTickers(['ZZZZ'], { candidateTickers: [] }, 'GOOGL', wlSet).includes('ZZZZ'));
+}
+
+console.log('\nA look-alike name is not the company (2026-12-12: Netflix tagged NET)');
+{
+  const wlSet = new Set(WL);
+  const h = 'Netflix secured U.S. streaming rights for the 2030 and 2034 FIFA World Cups for $4 billion, outbidding Amazon in a competitive media rights battle.';
+  const ev = { candidateTickers: ['AMZN'], sources: [{ headline: h }] };
+  const got = W.mergeAddlTickers(['NET'], ev, 'AMZN', wlSet, h);
+  check('the scanner never finds NET in a Netflix story', !W.mentionedTickers(h, WL).includes('NET'));
+  check("the model's NET guess is dropped", !got.includes('NET'), got.join(',') || '(none)');
+  check('Netflix is a look-alike of NET', W.tickerLookalike('NET', h));
+  check('Cloudflare is not', !W.tickerLookalike('NET', 'Cloudflare stock jumps on AI demand'));
+  check('a plain word ("network") is not', !W.tickerLookalike('NET', 'a network outage hit several sites'));
+  check("the ticker's own name is not (Googleplex)", !W.tickerLookalike('GOOGL', 'Staff return to the Googleplex'));
+  check('Amdocs is a look-alike of AMD', W.tickerLookalike('AMD', 'Amdocs beats estimates'));
+  // A real read-through the model adds (no look-alike) still survives.
+  const memo = 'SK Hynix slows memory expansion';
+  check('an unstated industry read-through still survives',
+    W.mergeAddlTickers(['MU'], { candidateTickers: ['SNDK'], sources: [{ headline: memo }] }, 'SNDK', wlSet, memo).includes('MU'));
+  // Named in the story, NET stays.
+  const both = 'Netflix moves its streaming edge to Cloudflare';
+  check('NET stays when Cloudflare is named too',
+    W.mergeAddlTickers(['NET'], { candidateTickers: [], sources: [{ headline: both }] }, 'AMZN', wlSet, both).includes('NET'));
+}
+{
+  const p = W.buildGeminiPrompt([], WL, { NET: 'Cybersecurity', AMZN: 'Tech/Retail' });
+  check('the prompt names the company beside the symbol', p.includes('NET=Cloudflare (Cybersecurity)'));
+  check('the prompt says NET is not Netflix', /NET is Cloudflare, not Netflix/.test(p));
 }
 
 /* ── 2. The AI-phase subrequest budget ───────────────────────────────────── */
