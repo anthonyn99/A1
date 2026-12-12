@@ -179,7 +179,8 @@ here in full and wins over any older doc:
 - **Helios learns from Alle-Quant** ("continue Alle-Quant", "continue AQ"; Batch 12, 2026-12-12, AQ0-AQ12: forecast
   ledger, calibration, pre-order check, partial exits, daily-loss action, indicator agreement, lesson hygiene): read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\helios-alle-quant.md`; after every sub-step tick it, log it, and update
-  the artifact's `#alleq` section (chapter 33) + the repo copy. Tony: work nonstop until it is all done.
+  the artifact's `#alleq` section (chapter 33) + the repo copy. **COMPLETE 2026-12-12**; its §6 has the results and the
+  Monday, December 14 check (the first paper entry stores its forecast).
 - **Iris improvements** ("continue Iris", any change to Iris or TradeHub): Batch 9 (planned 2026-12-09, I0-I12 + MEM):
   **COMPLETE 2026-12-10**. Read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\iris.md`. Rulebook 23
   (every TradeHub change keeps Iris current) and 24 (Iris deletes only safely: asks first, undoable, never permanent) apply to every TradeHub edit.
