@@ -59,3 +59,37 @@ test('liveStrategies attaches a forecast from its own read', async (t) => {
   assert.equal(rows[0].forecast.pWin, Math.round((20 * 0.5 + 7) / 30 * 1000) / 1000);
   assert.equal(rows[0].forecast.basis.paper, 10);
 });
+
+test('AQ5: the weekly review scores forecasts by desk and names one thing to try, never "trade more"', async () => {
+  const { forecastRows, forecastReview } = await import('../workers3/quant-bot/lib/learned.js');
+  const rows = [];
+  for (let i = 0; i < 40; i++) {
+    const id = 'c' + i, win = i < 12;   // forecast 70%, won 30%
+    const e = JSON.stringify({ pWin: 0.7, expR: 0.3 });
+    rows.push({ client_id: id, style: 'day', side: 'long', entry_price: 100, stop: 99, expect: e, fside: 'buy', qty: 1, price: 100 });
+    rows.push({ client_id: id, style: 'day', side: 'long', entry_price: 100, stop: 99, expect: e, fside: 'sell', qty: 1, price: win ? 102 : 99 });
+  }
+  const fr = forecastRows(rows);
+  assert.equal(fr.length, 40);
+  assert.deepEqual(fr[0], { style: 'day', pWin: 0.7, expR: 0.3, won: 1, r: 2 });
+  const rv = forecastReview(fr, []);
+  assert.equal(rv.desks.day.verdict, 'over-confident');
+  assert.match(rv.tryNext, /^Day forecast 70% wins and won 30%: trust its backtests less/);
+  for (const text of [rv.tryNext, forecastReview([], []).tryNext, forecastReview([], [{ title: 'Entering into the close' }]).tryNext]) {
+    assert.doesNotMatch(text, /trade more|more trades|loosen|raise the|real money|go live/i);
+  }
+  assert.equal(forecastReview([], [{ title: 'Entering into the close' }]).tryNext, 'Fix the costliest repeated mistake: Entering into the close.');
+});
+
+test('AQ5: calibrated conviction needs a payoff and ramps in; the old rule is one setting away', async () => {
+  const { calibratedOf } = await import('../workers3/quant-bot/lib/lifecycle.js');
+  const { LIFE_DEFAULTS, LIFE_RANGES } = await import('../workers3/quant-bot/lib/life-rules.js');
+  assert.equal(LIFE_DEFAULTS.calibratedSizing, 1);
+  assert.deepEqual(LIFE_RANGES.calibratedSizing, [0, 1, true]);
+  assert.equal(calibratedOf([{ r: 1 }, { r: 2 }], null).conviction, 0);   // no loss yet: no payoff, no conviction
+  const t = Array.from({ length: 30 }, (_, i) => ({ r: i % 2 ? 2 : -1 }));    // 50% at 2:1
+  const c = calibratedOf(t, { trades: 40, winRate: 0.5 });
+  assert.equal(c.payoff, 2); assert.equal(c.n, 30); assert.equal(c.pWin, 0.5);
+  assert.equal(c.conviction, 1);   // Kelly 0.25 = a full quarter-Kelly
+  assert.ok(calibratedOf(t.slice(0, 6), { trades: 40, winRate: 0.5 }).conviction < 0.5);   // 6 of 15 trades ramped
+});
