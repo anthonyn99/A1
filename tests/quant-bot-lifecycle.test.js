@@ -256,7 +256,8 @@ test('review: keep, stop, the evidence-based stops, conviction logged, once a da
   assert.equal(keeper.trades, 20); assert.equal(keeper.wins, 13); assert.equal(keeper.paper_days, 1);
   assert.ok(keeper.conviction > 0.5);
   const why = conn.prepare("SELECT why FROM bot_events WHERE kind = 'stage' AND strategy = 'keeper' ORDER BY id").all().map((r) => r.why);
-  assert.ok(why.some((w) => /Conviction 0\.00 → 0\.\d\d: 20 paper trades at 0\.4\d R, backtest 0\.30 R, shrunk to 0\.\d\d R/.test(w)), why.join(' | '));
+  // Batch 12 AQ5: the default conviction is the calibrated one (win chance x payoff, core/forecast.js calibratedConviction).
+  assert.ok(why.some((w) => /Conviction 0\.00 → \d\.\d\d: 20 paper trades, calibrated win chance \d+% at \d\.\d\d R won per R lost/.test(w)), why.join(' | '));
   assert.match(why.at(-1), /Kept after its trial/);
   // D8b: its last 7 trades lost (3.5R below its best), so it trades at half size until it wins again (core/size-learn.js).
   assert.equal(keeper.size_x, 0.5);
