@@ -161,6 +161,17 @@ const STUB = `(() => {
     await sub('weekly');
     ok('Next Week: a failed dashboard says so with Retry, the report below', await until(`document.querySelector('${R} [data-ana-pane="weekly"] .rp-err button') && document.querySelector('${R} [data-ana-pane="weekly"] .ana-orig')`, 8000));
     ok('...the sub-tab is remembered', await js(`return localStorage.getItem('tb_ana_sub')==='weekly';`));
+    // Key days (Tony 2026-12-12: "Tuesday, Thursday and Friday" was cut off): short day names, and all seven days fit
+    // the tile whole at this size, nothing cut or hidden.
+    {
+      const kd = await js(`return import(new URL('TradeHub/ui/report-brief.js', location.href).href).then(function(m){
+        var box=document.createElement('div'); document.querySelector('${R} [data-ana-pane="weekly"]').prepend(box);
+        box.append(m.weeklyView({ risk:'high', keyDays:'Monday, Tuesday, Wednesday, Thursday, Friday, Saturday and Sunday', stance:'Defensive', dayRisk:[], headline:'x', week:'', top:[], calendar:[], bullish:[], bearish:[], takeaway:'' }));
+        var v=box.querySelector('.rp-verdict-v.is-days'), t=v.closest('.rp-verdict'), r=v.getBoundingClientRect(), tr=t.getBoundingClientRect();
+        var out={ text:v.textContent, fits: v.scrollWidth<=v.clientWidth+1 && r.right<=tr.right+0.5 && v.scrollHeight<=v.clientHeight+1, font:getComputedStyle(v).fontSize, lines:Math.round(r.height/parseFloat(getComputedStyle(v).lineHeight||'1')) };
+        box.remove(); return out; });`);
+      ok(`...Key days read short and all seven fit the tile whole (${tag})`, kd && kd.text === 'Mon, Tue, Wed, Thu, Fri, Sat and Sun' && kd.fits, JSON.stringify(kd));
+    }
 
     // Daily Report: the starred prompt's MAGI run.
     await sub('magi');
