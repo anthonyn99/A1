@@ -376,7 +376,7 @@ for (const carry of [false, true]) test(carry ? 'a short left by the broker is c
   assert.deepEqual(calls, ['AMD']);
   assert.equal((await liveIntents(DB))[0].status, 'closing');
   const { events } = await (await request('/today?day=' + date)).json();
-  assert.match(events[0].why, carry ? /covering immediately/ : /flatten time/);
+  assert.match(events[0].why, carry ? /covering immediately/ : /End of day: flat by the session close/);
 });
 
 test('a daily limit entry works 30 minutes from when it was placed, then is cancelled and journaled (NET, 2026-12-04)', async (t) => {
