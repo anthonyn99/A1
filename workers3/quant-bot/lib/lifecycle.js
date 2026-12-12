@@ -20,7 +20,7 @@
 // limits as if live) when its own shadow record earns it (shadowVerdict) → active, or stopped. The Scanner lanes (lib/scanner.js, spec source 'scanner') trade on paper without a slot; a
 // stopped (killed or retired) strategy is "inactive" and Tony can reactivate it for a fresh trial (trial_from).
 import { nyClock, nyMidnight } from '../core/clock.js';
-import { forecastOf, scoreOf, barsHeld } from '../core/forecast.js';
+import { forecastOf, scoreOf, barsHeld, calibratedConviction } from '../core/forecast.js';
 import { styleOf, costXOf } from '../core/scalp.js';
 import { readiness } from '../core/readiness.js';
 import { sizeFactor } from '../core/size-learn.js';
@@ -66,6 +66,19 @@ export function convictionOf({ rTrades = 0, sumR = 0 } = {}, backtestR = null) {
   const e = (n * ePaper + PRIOR_N * prior) / (n + PRIOR_N);
   const c = Math.min(1, Math.max(0, e / E_FULL)) * Math.min(1, n / RAMP);
   return { conviction: Math.round(c * 1000) / 1000, e: Math.round(e * 1000) / 1000, ePaper: n ? Math.round(ePaper * 1000) / 1000 : null };
+}
+
+/** Batch 12 AQ5: conviction from the calibrated win chance (core/forecast.js: the backtest worth 20 trades, then the
+ *  paper record) and the record's own payoff (average win R / average loss R), ramped in over 15 trades. → the same shape as
+ *  convictionOf plus { pWin, payoff, n }. With fewer than one win and one loss there is no payoff yet: conviction 0. */
+export function calibratedOf(trades = [], report = null) {
+  const rs = trades.map((t) => t.r).filter(Number.isFinite), w = rs.filter((x) => x > 0), l = rs.filter((x) => x <= 0);
+  const f = forecastOf({ report, life: { trades: rs.length, wins: w.length } });
+  const avgW = w.length ? w.reduce((a, b) => a + b, 0) / w.length : null, avgL = l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
+  const conviction = calibratedConviction(f.pWin, avgW, avgL, rs.length);
+  const e = rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : 0;
+  return { conviction, e: Math.round(e * 1000) / 1000, ePaper: rs.length ? Math.round(e * 1000) / 1000 : null, pWin: f.pWin, n: rs.length,
+    payoff: avgW != null && avgL != null && avgL < 0 ? Math.round(avgW / -avgL * 100) / 100 : null };
 }
 
 /** A strategy's sleeve: max deployed x its style's share. */
@@ -482,7 +495,7 @@ export async function review(env, at, { force = false } = {}) {
     const sx = sizeFactor(trades.map((t) => t.r));   // D8b: smaller after a losing streak, back up a win at a time
     const tradedToday = row.stage !== 'paused' && (row.since == null || row.since < nyMidnight(day) + closeOf(day) * 60000) && row.last_day !== day;
     const paperDays = (Number(row.paper_days) || 0) + (tradedToday ? 1 : 0);
-    const conv = convictionOf(st, row.report?.expectancyR);
+    const conv = life.calibratedSizing ? calibratedOf(trades, row.report) : convictionOf(st, row.report?.expectancyR);
     const before = Number(row.conviction) || 0;
     await db.prepare('INSERT INTO strategy_life (id, version, stage, since, updated) VALUES (?,?,?,?,?) ON CONFLICT(id, version) DO NOTHING').bind(row.id, row.version, row.stage, row.updated, at).run();
     await db.prepare('UPDATE strategy_life SET trades = ?, wins = ?, gross_win = ?, gross_loss = ?, sum_r = ?, r_trades = ?, pnl = ?, peak = ?, paper_days = ?, last_day = ?, conviction = ?, size_x = ?, updated = ? WHERE id = ? AND version = ?')
@@ -493,7 +506,9 @@ export async function review(env, at, { force = false } = {}) {
     }
     if (Math.abs(conv.conviction - before) >= 0.05) {
       await logEvent(db, { key: ['conviction', row.id, row.version, day].join('-'), ts: at, kind: 'stage', strategy: row.id, version: row.version,
-        why: `Conviction ${before.toFixed(2)} → ${conv.conviction.toFixed(2)}: ${st.rTrades} paper trades at ${conv.ePaper == null ? 'n/a' : conv.ePaper.toFixed(2)} R, backtest ${Number.isFinite(row.report?.expectancyR) ? row.report.expectancyR.toFixed(2) : 'n/a'} R, shrunk to ${conv.e.toFixed(2)} R` });
+        why: conv.pWin != null
+          ? `Conviction ${before.toFixed(2)} → ${conv.conviction.toFixed(2)}: ${conv.n} paper trades, calibrated win chance ${Math.round(conv.pWin * 100)}% at ${conv.payoff == null ? 'n/a' : conv.payoff.toFixed(2)} R won per R lost`
+          : `Conviction ${before.toFixed(2)} → ${conv.conviction.toFixed(2)}: ${st.rTrades} paper trades at ${conv.ePaper == null ? 'n/a' : conv.ePaper.toFixed(2)} R, backtest ${Number.isFinite(row.report?.expectancyR) ? row.report.expectancyR.toFixed(2) : 'n/a'} R, shrunk to ${conv.e.toFixed(2)} R` });
     }
     const cur = { ...row, paper_days: paperDays, last_day: tradedToday ? day : row.last_day, conviction: conv.conviction };
     const killed = row.stage === 'paused' ? null : killReason(st, row, life, limits);

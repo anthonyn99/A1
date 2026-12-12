@@ -147,3 +147,15 @@ export function scoreWords(s) {
   if (Number.isFinite(s.bars)) out.push(s.bars + ' bar' + (s.bars === 1 ? '' : 's') + (Number.isFinite(s.holdErr) && s.holdErr ? ' (' + Math.abs(s.holdErr) + (s.holdErr > 0 ? ' longer' : ' shorter') + ')' : ''));
   return 'Against the forecast: ' + out.join(', ');
 }
+
+/** AQ5's candidate sizing (adopted only if it wins out of sample; see docs/TradeHub/quant/alleq-sizing.json): conviction
+ *  0..1 from the calibrated win chance and the record's payoff. Kelly f* = p - (1 - p) / b (b = average win R / average
+ *  loss R); a quarter-Kelly of KELLY_FULL counts as full conviction; ramped in over RAMP trades like convictionOf.
+ *  Conviction only moves risk inside Tony's band (risk-book.js riskPct), never past it. */
+export const KELLY_FULL = 0.25, CAL_RAMP = 15;
+export function calibratedConviction(pWin, avgWinR, avgLossR, n) {
+  const p = num(pWin), w = num(avgWinR), l = Math.abs(num(avgLossR)), k = Math.max(0, num(n)) || 0;
+  if (!Number.isFinite(p) || !(w > 0) || !(l > 0)) return 0;
+  const f = p - (1 - p) / (w / l);
+  return r3(Math.min(1, Math.max(0, f / KELLY_FULL)) * Math.min(1, k / CAL_RAMP));
+}

@@ -15,6 +15,9 @@
 // a desk's shadow strategy takes a paper slot only from its own desk, and makes room only by bumping a trial of its own desk.
 export const LIFE_DEFAULTS = Object.freeze({
   maxLive: 12, trialMaxSessions: 25, bumpAfter: 8,
+  // Batch 12 AQ5: 1 = conviction from the calibrated win chance and payoff (core/forecast.js calibratedConviction, which
+  // beat the expected-R rule on the held-back shadow trades: A1-Priv docs/TradeHub/quant/alleq-sizing.json); 0 = the old rule.
+  calibratedSizing: 1,
   slots: Object.freeze({ day: 4, swing: 3, invest: 2, scalp: 3 }),
   keep: Object.freeze({ minTrades: 20, minSessions: 10, minWinRate: 30, minPF: 1.15, minExpectancyR: 0.05 }),
   kill: Object.freeze({ wilsonUpper: 40, minTrades: 15, sleeveDD: 10, driftBand: 35, driftMinSignals: 15, recentN: 20, recentMinR: -0.1 }),
@@ -34,7 +37,7 @@ export const LIFE_DEFAULTS = Object.freeze({
 });
 // [min, max, whole number?] for each setting Tony may change (N6's Control).
 export const LIFE_RANGES = {
-  maxLive: [1, 12, true], trialMaxSessions: [3, 60, true], bumpAfter: [1, 20, true],
+  maxLive: [1, 12, true], trialMaxSessions: [3, 60, true], bumpAfter: [1, 20, true], calibratedSizing: [0, 1, true],
   'slots.day': [0, 12, true], 'slots.swing': [0, 12, true], 'slots.invest': [0, 12, true], 'slots.scalp': [0, 12, true],
   'keep.minTrades': [5, 100, true], 'keep.minSessions': [1, 30, true], 'keep.minWinRate': [0, 100, false], 'keep.minPF': [0.5, 5, false],
   'keep.minExpectancyR': [-1, 2, false],
