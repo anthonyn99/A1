@@ -48,8 +48,9 @@ test('an entry stores its forecast and the journal scores the closed trade', asy
 test('liveStrategies attaches a forecast from its own read', async (t) => {
   const { conn, DB } = fixture(t);
   const { liveStrategies } = await import('../workers3/quant-bot/lib/lifecycle.js');
-  const spec = { v: 2, id: 'f-day', version: 1, name: 'F', side: 'long', horizon: 'day', timeframe: '5m', universe: { symbols: ['AMD'] },
-    entry: { all: [{ ind: 'close', op: '>', than: { ind: 'sma', args: [20] } }] }, exit: { any: [{ stop: 'atr', value: 1.5 }, { target: 'r', value: 2 }] } };
+  const { withDefaults } = await import('../workers3/quant-bot/core/strategy.js');
+  const spec = withDefaults({ maxPositions: 2, v: 2, id: 'f-day', version: 1, name: 'F', side: 'long', horizon: 'day', timeframe: '5m', universe: { symbols: ['AMD'] },
+    entry: { all: [{ ind: 'close', op: '>', than: { ind: 'sma', args: [20] } }] }, exit: { any: [{ stop: 'atr', value: 1.5 }, { target: 'r', value: 2 }] } }).spec;
   conn.prepare("INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, report, created, updated) VALUES ('f-day', 1, 'hf', 'F', 'paper', ?, '{}', '[]', ?, 1, 1)")
     .run(JSON.stringify(spec), JSON.stringify({ trades: 40, winRate: 0.5, expectancyR: 0.3 }));
   conn.prepare("INSERT INTO strategy_life (id, version, stage, since, trades, wins, r_trades, sum_r, updated) VALUES ('f-day', 1, 'paper', 1, 10, 7, 10, 5, 1)").run();
