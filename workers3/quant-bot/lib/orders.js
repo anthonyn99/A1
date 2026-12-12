@@ -225,8 +225,9 @@ export async function scaleOutIntent(db, broker, row, s, at, orders, position) {
   const history = row.order_body ? JSON.parse(row.order_body) : {};
   if (history.scaled || row.status !== 'held' || !position || position.side !== row.side) return false;
   const qty = Math.abs(Number(position.qty)), k = scaleShares(qty, s.part), side = CLOSE_ACTION[row.side], long = row.side === 'long';
-  const save = (stop) => db.prepare('UPDATE bot_order_intents SET stop = ?, stop0 = COALESCE(stop0, ?), order_body = ? WHERE client_id = ?')
-    .bind(stop, Number(row.stop), JSON.stringify(history), row.client_id).run();
+  const stop0 = Number(row.stop);
+  const save = (stop) => { row = { ...row, stop, order_body: JSON.stringify(history) };   // restoreProtection below reads this row
+    return db.prepare('UPDATE bot_order_intents SET stop = ?, stop0 = COALESCE(stop0, ?), order_body = ? WHERE client_id = ?').bind(stop, stop0, row.order_body, row.client_id).run(); };
   const note = (key, kind, why, extra = {}) => logEvent(db, { key: key + '-' + row.client_id, ts: at, kind, symbol: row.symbol, side: row.side,
     strategy: row.strategy, version: row.version, why, ...extra });
   const tries = history.scaleTries || 0;
@@ -261,7 +262,6 @@ export async function scaleOutIntent(db, broker, row, s, at, orders, position) {
     history.legs = [...(history.legs || []), sold];
     history.scaled = { id: sold.id, at, qty: k, of: qty, then: s.then || 'breakeven' };
     await save(stop);
-    row = { ...row, stop, order_body: JSON.stringify(history) };
     await note('part', 'stop-move', `Part taken at T1: ${k} of ${qty} shares sold at market at ${s.atR} R` +
       (stop !== cur ? `; the rest's stop moves to breakeven at $${stop.toFixed(2)}, from $${cur.toFixed(2)}` : '; the rest keeps its stop'), { qty: k, price: stop });
   }

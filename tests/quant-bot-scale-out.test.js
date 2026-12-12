@@ -29,7 +29,6 @@ function realD1() {
 }
 
 (async () => {
-(async () => {
   const E = await import(pathToFileURL(path.join(WDIR, 'lib', 'evaluate.js')).href);
   const O = await import(pathToFileURL(path.join(WDIR, 'lib', 'orders.js')).href);
 
