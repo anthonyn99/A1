@@ -50,13 +50,11 @@ test('liveStrategies attaches a forecast from its own read', async (t) => {
   const { liveStrategies } = await import('../workers3/quant-bot/lib/lifecycle.js');
   const spec = { v: 2, id: 'f-day', version: 1, name: 'F', side: 'long', horizon: 'day', timeframe: '5m', universe: { symbols: ['AMD'] },
     entry: { all: [{ ind: 'close', op: '>', than: { ind: 'sma', args: [20] } }] }, exit: { any: [{ stop: 'atr', value: 1.5 }, { target: 'r', value: 2 }] } };
-  const cols = conn.prepare('PRAGMA table_info(strategies)').all().map((c) => c.name);
-  const vals = { id: 'f-day', version: 1, name: 'F', stage: 'paper', spec: JSON.stringify(spec), report: JSON.stringify({ trades: 40, winRate: 0.5, expectancyR: 0.3 }), created: 1, updated: 1 };
-  const use = cols.filter((c) => c in vals);
-  conn.prepare(`INSERT INTO strategies (${use.join(',')}) VALUES (${use.map(() => '?').join(',')})`).run(...use.map((c) => vals[c]));
+  conn.prepare("INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, report, created, updated) VALUES ('f-day', 1, 'hf', 'F', 'paper', ?, '{}', '[]', ?, 1, 1)")
+    .run(JSON.stringify(spec), JSON.stringify({ trades: 40, winRate: 0.5, expectancyR: 0.3 }));
   conn.prepare("INSERT INTO strategy_life (id, version, stage, since, trades, wins, r_trades, sum_r, updated) VALUES ('f-day', 1, 'paper', 1, 10, 7, 10, 5, 1)").run();
   const rows = await liveStrategies(DB);
-  if (!rows.length) return;   // a spec the bot check refuses would be skipped; the shape is what matters here
+  assert.equal(rows.length, 1, 'the fixture spec must pass the bot check');
   assert.equal(rows[0].forecast.pWin, Math.round((20 * 0.5 + 7) / 30 * 1000) / 1000);
   assert.equal(rows[0].forecast.basis.paper, 10);
 });
