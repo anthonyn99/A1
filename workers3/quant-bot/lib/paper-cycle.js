@@ -2,7 +2,7 @@ import { flattenDue } from '../core/risk-book.js';
 import { dayStyle } from '../core/scalp.js';
 import { nyClock } from '../core/clock.js';
 import { reconcile, deployedOf } from './reconcile.js';
-import { closeIntent, liveIntents, paperEntries, restoreProtection, syncIntents, trailIntent } from './orders.js';
+import { closeIntent, liveIntents, paperEntries, restoreProtection, scaleOutIntent, syncIntents, trailIntent } from './orders.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { readMarketContext } from './context.js';
 import { noteSlot } from './lifecycle.js';
@@ -55,7 +55,7 @@ async function markRisk(db, session, status, book, limits, at) {
 }
 
 export async function paperCycle(env, input, broker, clock = Date.now) {
-  const { now: scheduledAt, session, outcomes, exits, rows, dataError, trails = [] } = input;
+  const { now: scheduledAt, session, outcomes, exits, rows, dataError, trails = [], scales = [] } = input;
   const db = env.DB, config = await readSettings(db);
   const status = await readBotState(db);
   if (config.settings.mode !== 'paper' || status.killPending) return { skipped: 'mode-or-kill' };
@@ -65,7 +65,7 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
     ]);
     const refreshed = await syncIntents(db, broker, known, positions, orders, scheduledAt);
     const book = reconcile(account, positions, orders, refreshed, { ...status, dayPaused: status.pauseDay === session.date }, config.settings.limits);
-    const raw = bySymbol(positions), exitReasons = new Map(exits.map((row) => [row.id, row.why])), trailTo = new Map(trails.map((row) => [row.id, row]));
+    const raw = bySymbol(positions), exitReasons = new Map(exits.map((row) => [row.id, row.why])), trailTo = new Map(trails.map((row) => [row.id, row])), scaleTo = new Map(scales.map((row) => [row.id, row]));
     const working = new Map(orders.map((order) => [order.client_order_id, order]));
     let protective = true;
     for (const row of refreshed) {
@@ -98,6 +98,8 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
         }
       }
       if (why && raw.has(row.symbol)) await closeIntent(db, broker, row, why, scheduledAt, orders);
+      // AQ7: a partial exit due this bar (it puts a stop on the rest itself; the next minute's check confirms it).
+      else if (raw.has(row.symbol) && scaleTo.has(row.client_id) && row.status === 'held') await scaleOutIntent(db, broker, row, scaleTo.get(row.client_id), scheduledAt, orders, raw.get(row.symbol));
       else if (raw.has(row.symbol) && await restoreProtection(db, broker, row, scheduledAt, raw.get(row.symbol), orders)) {
         // D5: protected this tick, so the stop may move toward profit (a trailing stop or breakeven).
         if (trailTo.has(row.client_id) && row.status === 'held') await trailIntent(db, broker, row, trailTo.get(row.client_id), scheduledAt, orders);
