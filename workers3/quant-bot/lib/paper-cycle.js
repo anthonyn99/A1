@@ -1,4 +1,4 @@
-import { flattenDue } from '../core/risk-book.js';
+import { flattenDue, lossCloses } from '../core/risk-book.js';
 import { dayStyle } from '../core/scalp.js';
 import { nyClock } from '../core/clock.js';
 import { reconcile, deployedOf } from './reconcile.js';
@@ -68,11 +68,15 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
     const raw = bySymbol(positions), exitReasons = new Map(exits.map((row) => [row.id, row.why])), trailTo = new Map(trails.map((row) => [row.id, row])), scaleTo = new Map(scales.map((row) => [row.id, row]));
     const working = new Map(orders.map((order) => [order.client_order_id, order]));
     let protective = true;
+    // AQ8: a daily-loss hit (today's, or already marked) closes what Settings ▸ Money's "Daily loss action" says; 'pause' closes nothing.
+    const L = config.settings.limits, lossHit = status.pauseDay === session.date || (book.dayPnl != null && book.dayPnl <= -L.book * L.dailyLossPct / 100);
+    const lossWhy = L.dailyLossAction === 'close-all' ? 'The daily loss limit was hit; closing every position (Settings: close everything)' : 'The daily loss limit was hit; closing Day and Scalp positions (Settings: close day trades)';
     for (const row of refreshed) {
       const carry = row.side === 'short' && nyClock(row.opened || row.requested).date < session.date;
       const time = isTimed(row, session) || (session.closedForDay && dayStyle(row.style));
       if (carry) protective = false;
-      const why = carry ? 'A short carried past its entry session; covering immediately' : time ? 'The position reached its session flatten time' : exitReasons.get(row.client_id);
+      const why = carry ? 'A short carried past its entry session; covering immediately' : time ? 'The position reached its session flatten time'
+        : lossHit && lossCloses(row.style, L) ? lossWhy : exitReasons.get(row.client_id);
       const pending = working.get(row.client_id);
       // An unfilled entry works for 30 minutes from when it was PLACED. It counted from the signal bar until 2026-12-04:
       // a daily strategy's bar is the previous session's, so every daily limit entry was cancelled on the next minute
