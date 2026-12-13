@@ -77,6 +77,15 @@ const worker = {
     await js(`var w=getComputedStyle(document.querySelector('#tb-intro .tbi-word')); return w.backgroundImage+' | '+w.filter;`));
   ok('...by colour alone: no brightness filter on the words or the screen', await js(`var o=document.getElementById('tb-intro'); return !o.style.filter && !o.querySelector('.tbi-front').style.filter && !o.querySelector('.tbi-bg').style.filter;`));
   await shot('tradehub-intro-hover');
+  // Tony 2026-12-13: the line and the call to continue never light up under the cursor (hoverfx stopped at them).
+  for (const q of ['.tbi-sub', '.tbi-cta']) {
+    const pt = JSON.parse(await js(`var r=document.querySelector('#tb-intro ${q}').getBoundingClientRect(); return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2});`));
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x - 3, y: pt.y });
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
+    await sleep(300);
+    ok('the cursor over ' + q + ' lights nothing up', await js(`var e=document.querySelector('#tb-intro ${q}'); return !e.classList.contains('hoverfx') && !e.style.filter && !document.querySelector('#tb-intro .hoverfx');`),
+      await js(`var h=document.querySelector('#tb-intro .hoverfx'); return h ? h.className : 'none';`));
+  }
   await js(`document.getElementById('tb-intro').click(); 1`);
   ok('a click leaves it', await until(`!(${shown})`, 1500));
   ok('back on the same tab (' + before + ')', (await js(`return ${activeTab};`)) === before);
