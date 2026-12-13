@@ -246,6 +246,10 @@ const ok = (name, cond, extra) => {
     await c.send('Emulation.setEmulatedMedia', { features: [] });
     await size(390, 844); await sleep(1200);
     await js(`document.querySelector('[data-ncx-office-room="day"]').click(); return 1;`);
+    // Read at once, in the same task as the click: the cards under the office are never see-through on the way in (the
+    // Desk's entrance fade once replayed on them from nothing, a flash over a phone's lower half on every tap, 2026-12-13).
+    ok('phone: the room\'s cards under the office show at once, never faded up from nothing', await js(`var d=document.querySelector('.nco-detail'), p=d && d.firstElementChild; return !!p && getComputedStyle(d).opacity === '1' && getComputedStyle(p).opacity === '1';`),
+      await js(`var d=document.querySelector('.nco-detail'), p=d && d.firstElementChild; return d ? getComputedStyle(d).opacity + ' / ' + (p ? getComputedStyle(p).opacity : 'no panel') : 'no detail';`));
     ok('phone: a room\'s cards open under the office', await until(`document.querySelector('.nco-detail.is-on [data-ncx-office-panel="room"]') && !document.querySelector('.nco-side.is-on')`, 5000));
     ok('phone: nothing on the page is wider than the screen (the office clips its own cards)', await js(`return [...document.querySelectorAll('[data-ncx-desk] *')].filter(function(e){ if (e.closest('.nco-labels')) return false; var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).length === 0;`),
       await js(`return [...document.querySelectorAll('[data-ncx-desk] *')].filter(function(e){ if (e.closest('.nco-labels')) return false; var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).slice(0,4).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);}).join(' ');`));
