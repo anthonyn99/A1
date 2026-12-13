@@ -24,7 +24,7 @@ import { shares as screenerShares } from '../providers/screener.js';
 import { stats as freeStats } from '../providers/nasdaq-stats.js';
 
 const HOUR = 3600_000;
-export const SUMMARY_TTL = 6 * HOUR, FAIL_TTL = HOUR, HEAT_MAX = 600, HEAT_LIVE_S = 120, HEAT_QUIET_S = 1800, YAHOO_DOWN_S = 3600;
+export const SUMMARY_TTL = 6 * HOUR, FAIL_TTL = HOUR, HEAT_MAX = 600, HEAT_LIVE_S = 120, HEAT_QUIET_S = 1800, HEAT_LAST_S = 86400, YAHOO_DOWN_S = 3600;
 /** One flag for every Yahoo route: a Yahoo failure is not tried again for an hour, for any symbol. */
 const DOWN_KEY = 'https://quant-api.cache/yahoo-down';
 export const yahooDown = async () => { const d = await jsonCache.get(DOWN_KEY); return d && d.why ? d.why : null; };
@@ -104,6 +104,12 @@ export async function getHeatmap(env, url, ctx, later) {
   const hit = await jsonCache.get(key);
   if (hit && hit.items) return json({ ok: true, ...hit, cached: true });
   const L = await Ledger.load(env, now);
+  const stale = async (e) => {
+    // No source answered (Alpaca rate-limited, Yahoo 406): the last good map still beats an error; the page shows its age.
+    const old = await jsonCache.get(key + '/last');
+    if (old && old.items) return json({ ok: true, ...old, cached: true, stale: true });
+    throw e;
+  };
   try {
     let items = {}, src = null;
     const why = [];
@@ -123,14 +129,15 @@ export async function getHeatmap(env, url, ctx, later) {
     } else why.push('alpaca: no key');
     if (!Object.keys(items).length) {
       const down = await yahooDown();
-      if (down) throw fail(503, `the heat map could not be read (${why.join('; ')}; Yahoo is resting: ${down})`);
+      if (down) return await stale(fail(503, `the heat map could not be read (${why.join('; ')}; Yahoo is resting: ${down})`));
       try { items = await Y.quoteMany(L, syms, jsonCache); src = 'yahoo'; }
-      catch (e) { if (!(e instanceof ProviderError)) throw e; await markDown(e.message); throw fail(503, `the heat map could not be read (${[...why, 'yahoo: ' + e.message].join('; ')})`); }
+      catch (e) { if (!(e instanceof ProviderError)) throw e; await markDown(e.message); return await stale(fail(503, `the heat map could not be read (${[...why, 'yahoo: ' + e.message].join('; ')})`)); }
       if (!Object.keys(items).length) throw fail(503, 'the heat map could not be read: no source had quotes');
     }
     const asOf = Math.max(0, ...Object.values(items).map((x) => x.t || 0)) || now;
     const out = { items, asOf, src, missing: syms.filter((s) => !items[s]) };
     await jsonCache.put(key, out, marketHours(now) ? HEAT_LIVE_S : HEAT_QUIET_S);
+    await jsonCache.put(key + '/last', out, HEAT_LAST_S);
     return json({ ok: true, ...out, cached: false });
   } finally { await later(ctx, L.flush()); }
 }
