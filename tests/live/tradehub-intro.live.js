@@ -60,9 +60,9 @@ const worker = {
   await sleep(2200);
   await shot('tradehub-intro');
   ok('it covers the app', await js(`var r=document.getElementById('tb-intro').getBoundingClientRect(); return r.width===innerWidth && r.height===innerHeight;`));
-  // Horizon (2026-12-13): the new look's caption in sentence case with its period; the call in Geist Mono between two hairlines.
-  ok('the caption reads in sentence case, with its period', await js(`var s=document.querySelector('#tb-intro .tbi-sub'); return s.innerText === 'Your trading, centralized' && getComputedStyle(s, '::after').content === '"."';`),
-    await js(`var s=document.querySelector('#tb-intro .tbi-sub'); return s.innerText + ' | ' + getComputedStyle(s, '::after').content;`));
+  // Horizon (2026-12-13): the new look's caption in capitals (Geist, no period); the call in Geist Mono between two hairlines.
+  ok('the caption reads in capitals, in Geist, with no period', await js(`var s=document.querySelector('#tb-intro .tbi-sub'), c=getComputedStyle(s); return s.innerText === 'YOUR TRADING, CENTRALIZED' && /^Geist/.test(c.fontFamily) && getComputedStyle(s, '::after').content === 'none';`),
+    await js(`var s=document.querySelector('#tb-intro .tbi-sub'); return s.innerText + ' | ' + getComputedStyle(s).fontFamily + ' | ' + getComputedStyle(s, '::after').content;`));
   ok('the call to continue is in Geist Mono between two hairlines', await js(`var c=document.querySelector('#tb-intro .tbi-cta'), cs=getComputedStyle(c); return /Geist Mono/.test(cs.fontFamily) && /CONTINUE/.test(c.innerText) && getComputedStyle(c, '::before').width === '48px' && getComputedStyle(c, '::after').width === '48px';`));
   ok('the backdrop is one canvas, animating while open', await js(`return document.querySelectorAll('#tb-intro canvas').length===1 && window.tbIntro._animating();`));
   ok('the canvas has drawn the wave (lit pixels in the lower band)', await js(`var cv=document.querySelector('#tb-intro canvas'), x=cv.getContext('2d'), d=x.getImageData(0, Math.round(cv.height*.58), cv.width, Math.round(cv.height*.34)).data, lit=0; for (var i=0;i<d.length;i+=4*7) if (d[i]+d[i+1]+d[i+2] > 200) lit++; return lit > 40;`));
