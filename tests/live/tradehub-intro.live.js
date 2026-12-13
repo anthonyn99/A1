@@ -4,7 +4,7 @@
 //   3. Enter/Escape leave it too; it opens again from the phone bar
 //   4. a closed title screen costs nothing: display:none, no running animation
 //   5. the cursor never changes the words' colours (never white, Tony 2026-12-05): a soft glow only, never the screen
-//   6. the 2026-12-05 backdrop: one canvas that draws (the wave), the caption and the call in the Horizon style, no frames while closed
+//   6. the 2026-12-05 backdrop: one canvas that draws (the wave), the caption in the Horizon style and no call to continue, no frames while closed
 //
 // Run: node tests/live/tradehub-intro.live.js
 'use strict';
