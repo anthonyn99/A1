@@ -480,6 +480,62 @@ test('Batch 12 AQ6: the last check before an entry, one latest-trade read a tick
   assert.match(skip.why, /already reached the stop \(\$18\.00\)/);
 });
 
+test('2026-12-13: a Scanner lane entry stores its forecast, and every entry stores what the pre-order check saw', async (t) => {
+  const { checkNote } = await import('../workers3/quant-bot/lib/orders.js');
+  const { scannerLanes } = await import('../workers3/quant-bot/lib/scanner.js');
+  const { paperCycle } = await import('../workers3/quant-bot/lib/paper-cycle.js');
+  const { putMarketContext } = await import('../workers3/quant-bot/lib/context.js');
+  const moment = Date.parse('2026-12-07T14:35:00Z');
+  // pure: a fresh reading ran (and passed); otherwise why it could not run
+  assert.deepEqual(checkNote({ price: 20.1, at: moment - 20000 }, moment), { ran: true, price: 20.1, ageS: 20 });
+  assert.deepEqual(checkNote({ price: 20.1, at: moment - 3 * 60000 }, moment), { ran: false, why: 'stale', price: 20.1, ageS: 180 });
+  assert.deepEqual(checkNote(undefined, moment), { ran: false, why: 'no reading' });
+  assert.deepEqual(checkNote(undefined, moment, true), { ran: false, why: 'read failed' });
+
+  async function run(latestTrades, life = null) {
+    const { DB, conn } = await fixture(t);
+    // The lanes are seeded by migration 0012; this file's fixture loads only the bot's own tables, so add the rest.
+    const dir = path.join(__dirname, '..', 'workers3/quant-bot/migrations'), loaded = new Set(['0016_trail.sql', '0027_forecast.sql']);
+    for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.sql') && f >= '0008' && !loaded.has(f)).sort()) conn.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
+    if (life) conn.prepare("UPDATE strategy_life SET trades = ?, wins = ?, r_trades = ?, sum_r = ? WHERE id = 'scanner-go-swing' AND version = 1").run(...life);
+    await enableFixturePaper(conn, moment);
+    await putMarketContext({ DB }, { earnings: { AMD: { next: null, asOf: moment }, NVDA: { next: null, asOf: moment } } }, moment);
+    const lanes = await scannerLanes(DB);
+    const submitted = [];
+    const broker = {
+      account: async () => ({ equity: '100000', last_equity: '100000', buying_power: '100000' }),
+      positions: async () => [], orders: async () => [], fills: async () => [],
+      submit: async (body) => { submitted.push(body.symbol); return { id: 'e-' + body.symbol, status: 'new', filled_qty: '0' }; },
+      latestTrades,
+    };
+    const mk = (sym, id) => ({ strategy: id, symbol: sym, version: 1, price: 20, stop: 18, target: 24, style: 'swing', side: 'long', barTime: moment - 60000, why: 'fixture', maxPositions: 3 });
+    await paperCycle({ DB }, { now: moment, session: { date: '2026-12-07', minutes: 575, openMin: 570, open: true, half: false, closeMin: 960 },
+      rows: lanes, outcomes: [mk('AMD', 'scanner-go-swing'), mk('NVDA', 'scanner-watch-swing')], exits: [], dataError: null }, broker, () => moment);
+    const expect = Object.fromEntries(conn.prepare('SELECT symbol, expect FROM bot_order_intents').all().map((r) => [r.symbol, r.expect && JSON.parse(r.expect)]));
+    return { lanes, submitted, expect };
+  }
+
+  // Every lane carries a forecast; with no backtest it starts neutral and follows the lane's own paper record.
+  const a = await run(async () => ({ AMD: { price: 20.1, at: moment - 20000 } }), [13, 2, 13, -6.5]);
+  assert.ok(a.lanes.length >= 5 && a.lanes.every((l) => l.forecast && Number.isFinite(l.forecast.pWin)));
+  const go = a.lanes.find((l) => l.id === 'scanner-go-swing').forecast;
+  assert.ok(go.pWin > 2 / 13 && go.pWin < 0.5, 'pulled from 50% toward its 2 wins in 13');
+  assert.equal(go.expR, -0.5); assert.deepEqual(go.basis, { backtest: 0, paper: 13 });
+  assert.equal(a.lanes.find((l) => l.id === 'scanner-watch-swing').forecast.pWin, 0.5);
+  // Both lane entries go and store their forecast, each with what the check saw: AMD checked, NVDA had no reading.
+  assert.deepEqual(a.submitted.sort(), ['AMD', 'NVDA']);
+  assert.equal(a.expect.AMD.pWin, go.pWin); assert.equal(a.expect.AMD.invalid, 18);
+  assert.deepEqual(a.expect.AMD.check, { ran: true, price: 20.1, ageS: 20 });
+  assert.deepEqual(a.expect.NVDA.check, { ran: false, why: 'no reading' });
+  // A failed read never blocks, and the entry says so.
+  const b = await run(async () => { throw new Error('Alpaca 503'); });
+  assert.deepEqual(b.submitted.sort(), ['AMD', 'NVDA']);
+  assert.deepEqual(b.expect.AMD.check, { ran: false, why: 'read failed' });
+  // A broker with no latest-trade read (the check is off) stores no check, as before.
+  const c = await run(undefined);
+  assert.equal(c.expect.AMD.check, undefined); assert.ok(Number.isFinite(c.expect.AMD.pWin));
+});
+
 test('Batch 12 AQ8: what a daily-loss hit does is Tony\'s choice; Claude and Iris can only make it stricter', async (t) => {
   const { DB, request } = await fixture(t);
   const { putSettings } = await state;

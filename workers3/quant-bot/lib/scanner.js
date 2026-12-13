@@ -15,18 +15,26 @@ import { readWatchlist } from './watchlist.js';
 import { DAY_WINDOW } from '../core/strategy.js';
 import { riskPctOf } from './evaluate.js';
 import { QUANT_API } from './outbox.js';
+import { forecastOf } from '../core/forecast.js';
 
 /** A day signal is taken within this long after its bar closed; a swing or invest signal in its first session's first two hours. */
 export const DAY_FRESH_MS = 20 * 60_000, SWING_FIRST_MIN = 120, BAR_MS = 5 * 60_000;
 const r2 = (x) => Math.round(x * 100) / 100;
 
-/** The lanes that trade now: paper or active, newest version of each. */
+/** The lanes that trade now: paper or active, newest version of each. 2026-12-13 (Batch 12 AQ4 follow-up): each lane carries
+ *  its forecast like a rule strategy (lib/lifecycle.js liveStrategies), from the same read, so its entries store one too
+ *  (lib/orders.js submitEntry). A lane has no backtest, so its win chance starts neutral and follows its own paper record. */
 export async function scannerLanes(db) {
   const { results } = await db.prepare(
-    "SELECT s.id, s.version, s.stage, s.spec, l.conviction FROM strategies s LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
+    "SELECT s.id, s.version, s.stage, s.spec, s.report, l.conviction, l.trades, l.wins, l.r_trades, l.sum_r FROM strategies s LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
     "WHERE s.stage IN ('paper','active') AND s.id LIKE 'scanner-%' ORDER BY s.id").all();
-  return results.map((r) => ({ id: r.id, version: r.version, stage: r.stage, spec: JSON.parse(r.spec), conviction: Number(r.conviction) || 0 })).filter((r) => r.spec.source === 'scanner');
+  return results.map((r) => {
+    const spec = JSON.parse(r.spec);
+    const forecast = forecastOf({ report: parseReport(r.report), life: { trades: r.trades, wins: r.wins, rTrades: r.r_trades, sumR: r.sum_r }, spec });
+    return { id: r.id, version: r.version, stage: r.stage, spec, conviction: Number(r.conviction) || 0, forecast };
+  }).filter((r) => r.spec.source === 'scanner');
 }
+const parseReport = (json) => { try { return json ? JSON.parse(json) : null; } catch (e) { return null; } };
 
 /** Is signal `s` one `lane` takes at `now`? → null (yes) or the reason it is not. */
 export function laneSkip(lane, s, { now, session }) {

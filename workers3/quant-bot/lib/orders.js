@@ -40,18 +40,20 @@ async function updateOrder(db, row, order) {
     .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}), ...(prev.closeWhy ? { closeWhy: prev.closeWhy } : {}) }), status, row.client_id).run();
 }
 
-/** Batch 12 AQ4: the entry's forecast record (core/forecast.js expectAt) as JSON, or null for a row without one. */
-export function expectJson(row, p) {
+/** Batch 12 AQ4: the entry's forecast record (core/forecast.js expectAt) as JSON, or null for a row without one.
+ *  2026-12-13: `check` (checkNote below) is what the pre-order check saw, kept beside the forecast, so a passed check can be
+ *  told from one that could not run. No extra write: it rides in the same insert. */
+export function expectJson(row, p, check = null) {
   const e = expectAt(row?.forecast || null, p, row?.spec?.timeframe || null);
-  return e ? JSON.stringify(e) : null;
+  return e ? JSON.stringify(check ? { ...e, check } : e) : null;
 }
 
-export async function submitEntry(db, broker, p, row, qty, now) {
+export async function submitEntry(db, broker, p, row, qty, now, check = null) {
   const id = clientId(p), order = limitOrder(p, qty, id);
   const add = await db.prepare(
     "INSERT OR IGNORE INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status,why,thesis,spec,stop0,expect) " +
     "SELECT ?,?,?,?,?,?,?,?,?,?,?,?,'reserved',?,?,?,?,? WHERE EXISTS (SELECT 1 FROM bot_state WHERE id = 1 AND halted IS NULL AND kill_pending = 0) AND EXISTS (SELECT 1 FROM (SELECT body FROM bot_settings ORDER BY version DESC LIMIT 1) WHERE json_extract(body, '$.mode') = 'paper' AND json_extract(body, '$.paused') = 0)"
-  ).bind(id, p.symbol, p.strategy, p.version, p.side, p.style, qty, p.price, p.stop, p.target, p.barTime, now, p.why, p.thesis ?? null, JSON.stringify(row.spec), p.stop, expectJson(row, p)).run();
+  ).bind(id, p.symbol, p.strategy, p.version, p.side, p.style, qty, p.price, p.stop, p.target, p.barTime, now, p.why, p.thesis ?? null, JSON.stringify(row.spec), p.stop, expectJson(row, p, check)).run();
   if (!add.meta.changes) return { ok: false, why: 'The signal already has an order, the symbol is reserved, or the bot is halted' };
   const saved = { client_id: id, requested: now };
   let accepted;
@@ -367,9 +369,20 @@ export function preOrderCheck(p, quote, now) {
   return null;
 }
 
+/** 2026-12-13 (AQ6 follow-up): what the pre-order check had to go on for an entry that went. ran = a fresh reading was
+ *  checked (and passed); otherwise why it could not run: the read failed, no reading came back, or it was older than
+ *  QUOTE_MAX_AGE. Prices in dollars, age in seconds. */
+export function checkNote(quote, now, readFailed = false) {
+  if (readFailed) return { ran: false, why: 'read failed' };
+  if (!quote || !(quote.price > 0) || !Number.isFinite(quote.at)) return { ran: false, why: 'no reading' };
+  const ageS = Math.round((now - quote.at) / 1000);
+  if (now - quote.at > QUOTE_MAX_AGE) return { ran: false, why: 'stale', price: quote.price, ageS };
+  return { ran: true, price: quote.price, ageS };
+}
+
 export async function paperEntries(db, broker, outcomes, rows, exposure, calendar, session, now) {
   const byId = new Map(rows.filter((row) => ['paper', 'active'].includes(row.stage)).map((row) => [row.id, row]));
-  let quotes = null;
+  let quotes = null, readFailed = false;
   for (const p of outcomes) {
     const row = byId.get(p.strategy);
     if (!row || p.version !== row.version) continue;
@@ -395,12 +408,13 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
       // AQ6: ONE latest-trade read a tick, made only when an entry is about to go, for every symbol still to enter.
       if (!quotes) {
         const syms = [...new Set(outcomes.filter((o) => !o.skip && byId.get(o.strategy)?.version === o.version).map((o) => o.symbol))].slice(0, 40);
-        try { quotes = await broker.latestTrades(syms); } catch (e) { quotes = {}; }
+        try { quotes = await broker.latestTrades(syms); } catch (e) { quotes = {}; readFailed = true; }
       }
       skip = preOrderCheck(p, quotes[p.symbol], now);
     }
     if (!skip) {
-      const placed = await submitEntry(db, broker, p, row, verdict.qty, now);
+      const check = quotes ? checkNote(quotes[p.symbol], now, readFailed) : null;
+      const placed = await submitEntry(db, broker, p, row, verdict.qty, now, check);
       if (placed.ok || placed.uncertain) {
         exposure.buyingPower -= needed;
         exposure.positions.push({ sym: p.symbol, side: p.side, style: p.style, strategy: p.strategy, price: p.price, stop: p.stop, qty: verdict.qty });
