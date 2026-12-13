@@ -67,6 +67,9 @@ for (const rel of ['workers/newshub-api/worker.js', 'V1/workers/tradeboard-news/
   ok('digest rows list each ticker with its own stance, subject first', p.includes('[NVDA bear-0.80 | AMD bull+0.40]'), p.split('\n').find(l => l.includes('NVDA')));
   ok('old builds: subject gets the event sentiment, others bare', p.includes('[MU bull+0.50 | WDC]'));
   ok('digest rows carry the age', /personnel 3h ::/.test(p));
+  // Tony's newshub-api only; Veda's tradeboard-news copy is hers to change (rulebook 3).
+  if (rel.startsWith('workers/')) ok('digest and analysis prompts carry today\'s date and take titles from the sources (2026-12-13)', /TODAY is \w+day, \w+ \d{1,2}, \d{4} \(US Eastern\)/.test(p) && /never add former, current, ex-/.test(p)
+    && /TODAY is .*Never add a title or status from memory/.test(W.buildGeminiPrompt([], ['NVDA'])));
 
   // normalize + reconcile
   const d = W.normalizeDigest({

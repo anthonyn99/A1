@@ -56,6 +56,15 @@ const workersText = (j) => (j && typeof j.response === 'string' ? j.response : '
 const errorOf = (j) => (j && j.error ? String(j.error.message || j.error.code || j.error).slice(0, 160) : '');
 
 /* ── the prompt ──────────────────────────────────────────────────────────── */
+/* Every model's knowledge stops before today, so left alone it states old facts as current: Analysis > Searches
+   called the sitting president "Former President Trump" (Tony, 2026-12-13). Every prompt therefore carries today's
+   date and is told to take people's titles and roles from its own material, never from memory. */
+export function todayLine(now = Date.now()) {
+  const day = new Date(now).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  return `Today is ${day} (New York). Your training data ends before today, so offices, jobs and titles may have changed since then. `
+    + 'Describe people, their titles and roles, and events only as the supplied material states them. Never add a title or status from memory, '
+    + 'such as former, current, ex-, outgoing or incoming; if the material gives no title, use the name alone.';
+}
 /**
  * The request as chat messages. Facts go under the system text as `[F3] text`
  * lines. `stripPrivate` leaves out the facts that hold account figures.
@@ -75,6 +84,7 @@ export function buildPrompt(b, { stripPrivate = false } = {}) {
   let system = String(b.system || '').trim();
   if (facts.length) system += (system ? '\n\n' : '') + 'FACT SHEET\n' + facts.map((f) => `[${f.id}] ${f.text}`).join('\n');
   else if (all.length) system += (system ? '\n\n' : '') + 'FACT SHEET\n(no facts may be shared with this model)';
+  system += (system ? '\n\n' : '') + todayLine();
   return {
     system, messages, stripped: all.length - facts.length,
     maxTokens: Math.max(16, Math.min(MAX_TOKENS, Number(b.max_tokens) || 700)),

@@ -112,6 +112,13 @@ test('news rejects stale and invalid sources, deduplicates and checks numbers ag
   assert.equal(parseUpdates(update('Wire reports 3 sailors.', [1]), sources).length, 1);
   assert.deepEqual(parseUpdates(update('Wire reports 60 sailors.', [1]), sources), []);
   assert.deepEqual(parseUpdates(update('Wire reports 3 sailors.', [2]), sources), []);
+  // A title that says whether someone still holds a post must come from a cited headline (2026-12-13).
+  const titled = readNewsRss('<rss>' + article('Trump weighs more Iran strikes - Press', 'https://example.com/4', date) +
+    article('Former Fed chair Yellen warns on debt - Wire', 'https://example.com/5', date) + '</rss>', now);
+  assert.deepEqual(parseUpdates(update('Former President Trump weighs more strikes on Iran.', [1]), titled), []);
+  assert.equal(parseUpdates(update('President Trump weighs more strikes on Iran.', [1]), titled).length, 1);
+  assert.equal(parseUpdates(update('Former Fed chair Yellen warns on debt.', [2]), titled).length, 1);
+  assert.deepEqual(parseUpdates(update('Ex-president Trump weighs more strikes.', [1]), titled), []);
 });
 
 test('Bing items name their real outlet and address, not bing.com', async () => {

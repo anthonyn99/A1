@@ -126,6 +126,8 @@ function readSse(text) {
   console.log('\nThe prompt');
   let p = AI.buildPrompt(ASK);
   ok('facts go under the system text as [F1] lines', /^You are Iris\.\n\nFACT SHEET\n\[F1\] NVDA last 164\.00.*\n\[F2\] Account value/.test(p.system) && p.messages.length === 1 && p.maxTokens === 700 && p.temperature === 0.2);
+  ok('every prompt carries today\'s date and takes titles from its material, not memory (2026-12-13)', /\n\nToday is \w+day, \w+ \d{1,2}, \d{4} \(New York\)\. .*never add a title or status from memory/i.test(p.system)
+    && AI.todayLine(Date.UTC(2026, 11, 13, 21)).startsWith('Today is Sunday, December 13, 2026 (New York).'));
   p = AI.buildPrompt(ASK, { stripPrivate: true });
   ok('for Gemini: a private fact and every portfolio / journal fact are left out', /\[F1\]/.test(p.system) && !/52,310|Win rate/.test(p.system) && p.stripped === 2);
   const bad = (b) => { try { AI.buildPrompt(b); return 0; } catch (e) { return e.status; } };

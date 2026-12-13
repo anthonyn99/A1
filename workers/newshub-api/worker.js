@@ -1710,8 +1710,7 @@ RULES:
 6. Be INCLUSIVE — minor relevant article (impactScore 10-20) is better than dropping it.
 7. Confirmed termination of consequential merger or acquisition talks is at least important (60). Losing a reported deal premium is bearish for the target. Judge the other party separately and use the reported facts and price reaction. SCORE BY REAL MARKET IMPACT, not by whether the company is named. A sector-wide supply/pricing/policy shift that is actively moving the stock is major-to-critical (impactScore 70-95), even if our company is not in the headline. Do not under-score industry news just because it is indirect.
 8. primaryTicker is the story's SUBJECT — the company whose own board, CEO, earnings, guidance, deal, product, lawsuit or rating it is. A rival that merely benefits is an additionalTicker, never the primary. "Nvidia's board explores replacing Jensen Huang; traders rotate into AMD" → primaryTicker NVDA, additionalTickers [AMD].
-${SENTIMENT_RULES}${FACT_RULES}
-SUMMARY FORMAT — 2-3 concise sentences, trader-focused:
+${SENTIMENT_RULES}${FACT_RULES}${currentFactsRule()}SUMMARY FORMAT — 2-3 concise sentences, trader-focused:
 (1) What happened — lead with the subject company; key numbers, price targets, % moves, dollar amounts.
 (2) Why it matters + near-term price direction for the subject (e.g. "+2-5% pop", "modest pressure", "neutral until earnings"), and for any additional ticker that moves the other way, say so.
 The summary's stated direction MUST agree with sentiment.
@@ -1759,6 +1758,16 @@ function otherHeadlines(ev){
   return out;
 }
 
+// Every model's knowledge stops before today, so left alone it states old facts as current (TradeHub's Analysis,
+// 2026-12-13: "Former President Trump" while he is president). Each writing prompt gets today's date and takes
+// people's titles from the sources. Mirrors quant-api's todayLine (A1 workers2/quant-api/lib/ai.js).
+function currentFactsRule(now){
+  const day = new Date(now || Date.now()).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  return `
+TODAY is ${day} (US Eastern). Your training data ends before today, so offices, jobs and titles may have changed since then. Describe people, their titles and roles, and events only as the sources state them. Never add a title or status from memory, such as former, current, ex-, outgoing or incoming; if the sources give no title, use the name alone.
+`;
+}
+
 // How a summary states facts. The AI used to turn a hard fact into a maybe ("could
 // lead to a major boost") and say nothing of an 18% move printed in a headline.
 const FACT_RULES = `
@@ -1782,8 +1791,7 @@ Sector map: ${tickerMapLine(sectors)}
 ${TICKER_IDENTITY_RULE}
 
 Analyze each news event below. INDUSTRY / SUPPLY-CHAIN / COMPETITOR / COMMODITY / MACRO news is RELEVANT even when it names none of the watchlist companies — a rival's capex cut, a supply glut/shortage, a commodity move, or an export control drives our names directly. If candidateTickers (TICKERS) is non-empty, primaryTicker MUST be one of them unless there is zero connection; only use "NONE" for true off-watchlist noise. Score by REAL market impact: a sector-wide shift actively moving the stock is major-to-critical (70-95) even if indirect. primaryTicker is the story's SUBJECT (whose CEO/board/earnings/deal/rating it is), not a rival that benefits.
-${SENTIMENT_RULES}${FACT_RULES}
-For EACH event output one JSON object with EXACTLY these fields:
+${SENTIMENT_RULES}${FACT_RULES}${currentFactsRule()}For EACH event output one JSON object with EXACTLY these fields:
 - id: the EVENT_ID string
 - summary: 2-3 concise sentences — (1) what happened with key numbers/PTs, (2) why it matters + near-term price direction
 - sentiment: "bull", "neutral", or "bear" — the direction for primaryTicker (the subject company)
@@ -4689,6 +4697,7 @@ The FIRST ticker is the story's subject (whose CEO, board, earnings, deal or rat
 EVENTS
 ${rows}
 ${tapeBlock(tape)}
+${currentFactsRule(now)}
 Write a concise, decision-useful digest of THIS news. Rules:
 - Synthesize across events. Connect related stories into one narrative; never restate the list.
 - Be specific and quantitative. Keep the real numbers ($96.2B, -1.96%, 12.9B deal) — they are why this is worth reading.
@@ -4699,6 +4708,7 @@ Write a concise, decision-useful digest of THIS news. Rules:
 - A ticker's stance in "tickers" must agree with that ticker's own stances in the events above, weighted by impact; a critical event dominates minor ones.
 - Weight fresh news over stale: a 4h-old critical event outranks a 60h-old one.
 ${tape ? TAPE_RULES : ''}- Only name tickers that actually appear above.
+- Give people only the titles the events give them; never add former, current, ex-, outgoing or incoming from memory.
 - No hedging filler, no "investors should consult", no restating these instructions.
 
 Fields:
