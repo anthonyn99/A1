@@ -208,8 +208,9 @@ globalThis.fetch = async (url, o = {}) => {
   AP.calls.length = 0; N.calls.length = 0;
   r = await call(env2, '/heatmap?symbols=' + ['ZZZZ', 'SNDK', 'BRK.B', ...many.slice().reverse()].join(','));
   ok('the same set in another order: from the edge cache, no call', r.status === 200 && AP.calls.length === 0 && N.calls.length === 0 && r.body.cached === true);
-  const ages = [...EDGE.entries()].filter(([k]) => /heatmap/.test(k)).map(([, v]) => v.age);
+  const ages = [...EDGE.entries()].filter(([k]) => /heatmap/.test(k) && !/\/last$/.test(k)).map(([, v]) => v.age);
   ok('...kept 120 s in market hours or 1800 s outside them', ages.length === 1 && (ages[0] === S.HEAT_LIVE_S || ages[0] === S.HEAT_QUIET_S), JSON.stringify(ages));
+  ok('...and a day-long last-good copy beside it', [...EDGE.entries()].some(([k, v]) => /heatmap.*\/last$/.test(k) && v.age === S.HEAT_LAST_S));
   AP.calls.length = 0; N.calls.length = 0;
   r = await call(env2, '/heatmap?symbols=S0,S2');
   ok('a new set later: Nasdaq\'s counts from the day\'s cache (no screener call)', r.status === 200 && N.calls.length === 0 && AP.calls.length === 1, JSON.stringify([N.calls.length, AP.calls.length]));
