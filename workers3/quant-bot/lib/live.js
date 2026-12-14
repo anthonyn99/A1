@@ -1,0 +1,57 @@
+// Batch 13: Helios Live (mock) (A1-Priv docs/TradeHub/helios-live.md). A second book that runs the same order path as
+// paper (lib/paper-cycle.js) on its own Alpaca account and its own D1 (LIVE_DB, quantbot_live), for the strategies Tony
+// sent there. It is a mock: the account is a second Alpaca PAPER account, started at $5,000.
+//
+//   liveConfigured(env)          the live D1 and the live account's keys are all there
+//   liveHost(env, settings)      the trading host: paper, unless LIVE_REAL=yes AND the live settings hold Tony's typed
+//                                confirmation (nothing in Batch 13 writes it, so the real host is unreachable)
+//   liveBroker(env, settings)    the live account (lib/alpaca.js alpacaBroker on liveHost)
+//   liveEnv(env)                 env for paperCycle: DB = the live book, CONTEXT_DB = the main book (the earnings calendar)
+//   liveRoster(env)              ONE D1 batch: the enrolled strategies and the live book's open rows; null when unset
+//   liveInput(input, enrolled)   the paper tick's input, kept to the enrolled Swing strategies, each with its ramp step
+//   liveOn(roster)               the live cycle runs only while something is enrolled or held (rulebook 20)
+import { alpacaBroker, ALPACA_PAPER } from './alpaca.js';
+import { styleOf } from '../core/scalp.js';
+
+export const ALPACA_REAL = 'https://api.alpaca.markets';
+export const REAL_PHRASE = 'trade real money';
+export const LIVE_LABEL = 'Live (mock)';
+/** Tony 2026-12-14: Swing first; the other desks are a setting, off. */
+export const LIVE_STYLES_DEFAULT = Object.freeze(['swing']);
+const OPEN = "'reserved','working','held','closing'";
+
+export const liveConfigured = (env) => !!(env && env.LIVE_DB && env.LIVE_ALPACA_KEY && env.LIVE_ALPACA_SECRET);
+
+export function liveHost(env, settings = null) {
+  return env?.LIVE_REAL === 'yes' && settings?.real?.confirm === REAL_PHRASE ? ALPACA_REAL : ALPACA_PAPER;
+}
+
+export function liveBroker(env, settings = null, fetchFn = fetch) {
+  if (!liveConfigured(env)) throw new Error('The Live (mock) Alpaca account is not configured');
+  return alpacaBroker({ key: env.LIVE_ALPACA_KEY, secret: env.LIVE_ALPACA_SECRET, trade: liveHost(env, settings) }, fetchFn);
+}
+
+export const liveEnv = (env) => ({ ...env, DB: env.LIVE_DB, CONTEXT_DB: env.DB });
+
+export async function liveRoster(env) {
+  if (!liveConfigured(env)) return null;
+  const db = env.LIVE_DB;
+  const [enrolled, open] = await db.batch([
+    db.prepare("SELECT strategy, version, step FROM live_enroll WHERE status = 'live'"),
+    db.prepare('SELECT * FROM bot_order_intents WHERE status IN (' + OPEN + ')'),
+  ]);
+  return { enrolled: enrolled.results || [], intents: open.results || [] };
+}
+
+export const liveOn = (roster) => !!roster && (roster.enrolled.length > 0 || roster.intents.length > 0);
+
+/** The live book's share of one paper tick. Exits, trails and partial exits are keyed by the shared order id, so they
+ *  pass whole: the live cycle acts only on its own rows. Entries are kept to enrolled versions of an allowed style, and
+ *  each carries its step (lib/orders.js paperEntries sizes by it). */
+export function liveInput(input, enrolled, styles = LIVE_STYLES_DEFAULT) {
+  const step = new Map(enrolled.map((row) => [row.strategy + ':' + row.version, Number(row.step)]));
+  const style = new Map((input.rows || []).map((row) => [row.id, styleOf(row.spec || {})]));
+  const outcomes = (input.outcomes || []).filter((p) => p.skip == null && step.get(p.strategy + ':' + p.version) > 0 &&
+    styles.includes(p.style || style.get(p.strategy))).map((p) => ({ ...p, step: step.get(p.strategy + ':' + p.version) }));
+  return { ...input, outcomes };
+}
