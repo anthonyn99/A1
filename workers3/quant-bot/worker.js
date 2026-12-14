@@ -30,6 +30,8 @@ import { getSettings, putSettings, getState, getToday, getBrief } from './lib/st
 import { getAccount } from './lib/account.js';
 import { putMarketContext } from './lib/context.js';
 import { killBot } from './lib/kill.js';
+import { killLive } from './lib/live-guard.js';
+import { liveConfigured } from './lib/live.js';
 import { getLifecycle, getFires, postReplay, postStage, postSessions, getTrades } from './lib/lifecycle.js';
 import { getBriefs } from './lib/brief.js';
 import { getKnowledge, postKnowledge, reviveKnowledge, getStudied, postStudied, getMagi, postMagi, getSources, postSources } from './lib/knowledge.js';
@@ -182,8 +184,19 @@ async function alertNow(env, res) {
   return res;
 }
 
+/** Batch 13: Helios's kill switch stops both books: paper, then Live (mock) when it is set up. Paper's answer comes back,
+ *  with the live book's beside it. */
+export async function killBoth(env, body, opts = {}) {
+  const paper = await killBot(env, body, opts);
+  if (body?.confirm !== true || !liveConfigured(env)) return paper;
+  const live = await killLive(env, body, opts.live || {}).then((r) => r.json()).catch((e) => ({ ok: false, problems: [e.message] }));
+  const out = await paper.json().catch(() => ({}));
+  return json({ ...out, live }, paper.status === 200 && live.ok ? 200 : 502);
+}
+
 const ROUTES = {
-  'POST /bot/kill': async (req, env) => alertNow(env, await killBot(env, await req.json().catch(() => null))),
+  'POST /bot/kill': async (req, env) => alertNow(env, await killBoth(env, await req.json().catch(() => null))),
+  'POST /live/kill': async (req, env) => alertNow(env, await killLive(env, await req.json().catch(() => null))),   // Batch 13: Live (mock) only
   'PUT /market/context': async (req, env) => putMarketContext(env, await req.json().catch(() => null)),
   'GET /settings': (req, env, url) => getSettings(env, url), 'PUT /settings': async (req, env) => putSettings(env, await req.json().catch(() => null)),
   'GET /state': (req, env) => getState(env), 'GET /today': getToday,

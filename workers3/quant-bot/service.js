@@ -9,6 +9,7 @@ import { flattenPaper } from './lib/kill.js';
 import { paperCycle } from './lib/paper-cycle.js';
 import { runPaper } from './lib/paper-tick.js';
 import { liveBroker, liveEnv, liveInput, liveOn, liveRoster } from './lib/live.js';
+import { weeklyGuard } from './lib/live-guard.js';
 import { admit, review, closeOf } from './lib/lifecycle.js';
 import { briefTick } from './lib/brief.js';
 import { flushOutbox } from './lib/outbox.js';
@@ -53,8 +54,14 @@ export class CortexExecution extends DurableObject {
   liveCycle(input) {
     return this.#serial(async () => {
       const env = liveEnv(this.env), { settings } = await readSettings(env.DB);
-      return paperCycle(env, input, liveBroker(this.env, settings));
+      const out = await paperCycle(env, input, liveBroker(this.env, settings));
+      if (out?.checked) await weeklyGuard(env.DB, input.now);   // L2: the week's loss, after the book is marked
+      return out;
     });
+  }
+
+  liveLiquidate() {
+    return this.#serial(() => flattenPaper(liveEnv(this.env), { broker: liveBroker(this.env) }));
   }
 }
 
