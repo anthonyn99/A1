@@ -69,7 +69,7 @@ const ok = (name, cond, extra) => {
       // A symbol and a live price: the stop 1.5% over a short, the target 2 R under it.
       await js(`var i=${OT}.querySelector('[data-ot-symbol]'); i.value='NVDA'; i.dispatchEvent(new Event('input',{bubbles:true})); return true;`);
       ok('with a price the legs start where Settings say (stop 1.5% over the short, target 2 R under)', await until(`(function(){var t=${OT}, l=Number(t.querySelector('[data-ot-limit]').value), s=Number(t.querySelector('[data-ot-slPrice]').value), p=Number(t.querySelector('[data-ot-tpPrice]').value); return l>0 && Math.abs(s-Math.round(l*1.015*100)/100)<0.011 && Math.abs(p-(l-2*(s-l)))<0.03;})()`, 6000),
-        await js(`var t=${OT}; return [t.querySelector('[data-ot-limit]').value, t.querySelector('[data-ot-slPrice]').value, t.querySelector('[data-ot-tpPrice]').value].join();`));
+        await js(`var t=${OT}; return [t.querySelector('[data-ot-limit]').value, t.querySelector('[data-ot-slPrice]').value, t.querySelector('[data-ot-tpPrice]').value, 'last=' + (t.querySelector('[data-ot-last]')||{}).textContent, 'sym=' + t.querySelector('[data-ot-symbol]').value, [...t.querySelectorAll('input')].map(function(i){return [...i.attributes].map(function(a){return a.name}).filter(function(n){return /data-ot/.test(n)}).join('/')+'='+i.value;}).join(' ')].join(' | ');`));
       await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); return true;`);
       ok('the Trade card has the same gear', await js(`return !!(${CARD}||{querySelector:function(){}}).querySelector('[data-ot-settings]');`) || await js(`return !document.querySelector('[data-trading-tab] .lay-card[data-card="trade"]');`));
 
