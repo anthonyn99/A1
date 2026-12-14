@@ -23,7 +23,18 @@ database_name = "quantbot"
 database_id = "1810ecb2-aff9-4acc-af65-50733f4fd532"
 migrations_dir = "migrations"
 
+# Batch 13: Helios Live (mock)'s own book (lib/live.js). Same schema: every file in migrations/ applied by hand
+# (wrangler d1 execute quantbot_live --remote --file migrations/<file>.sql), never "migrations apply".
+[[d1_databases]]
+binding = "LIVE_DB"
+database_name = "quantbot_live"
+database_id = "34e9c7cf-2227-415a-9bdd-c60845d495cd"
+
 # Secrets (wrangler secret put <NAME>, CLOUDFLARE_ACCOUNT_ID = account 3):
 #   PROBE_KEY          N0's probe key (random, set by the session; never in a file)
 #   BOT_ALPACA_KEY     the Neo Autopilot Alpaca PAPER account (Tony's)
 #   BOT_ALPACA_SECRET
+#   LIVE_ALPACA_KEY    Batch 13: the Live (mock) account, a second Alpaca PAPER account started at $5,000
+#   LIVE_ALPACA_SECRET (until both are set, Live (mock) never runs)
+#   LIVE_REAL          not set. Only "yes" here AND Tony's typed confirmation in the live settings would ever use
+#                      Alpaca's real-money host (lib/live.js liveHost); nothing in Batch 13 writes that confirmation
