@@ -104,7 +104,7 @@ test('paperCycle on the live book: its own D1, the main book\'s calendar, a quar
   const { paperCycle } = await import('../workers3/quant-bot/lib/paper-cycle.js');
   const { main, side, at } = await books(t);
   const env = liveEnv({ DB: main.DB, LIVE_DB: side.DB });
-  assert.equal(env.DB, side.DB); assert.equal(env.CONTEXT_DB, main.DB);
+  assert.equal(env.DB.limitCap.book, 5000, 'the live book is read under its caps'); assert.equal(env.CONTEXT_DB, main.DB);
   const submitted = [];
   const broker = { account, positions: async () => [], orders: async () => [], fills: async () => [],
     submit: async (body) => { submitted.push(body); return { id: 'o1', status: 'new', filled_qty: '0' }; } };
@@ -148,4 +148,95 @@ test('without its own settings row the live book does nothing (Helios off by def
 test('the issues history names the Live (mock) tick', async () => {
   const { jobOf } = await import('../workers3/quant-bot/lib/issues.js');
   assert.equal(jobOf('live').label, 'Live (mock) tick');
+});
+
+// ---- L2: the hard caps, the weekly loss, the kill switch ----
+
+test('the live book never reads limits looser than LIVE_CAPS; paper\'s are unchanged', async (t) => {
+  const { cappedDb, LIVE_CAPS } = await live;
+  const { readSettings, DEFAULTS } = await import('../workers3/quant-bot/lib/state.js');
+  const { LIMITS } = await import('../workers3/quant-bot/core/risk-book.js');
+  const { DB, conn } = d1(t);
+  const loose = { ...LIMITS, book: 50000, maxDeployed: 40000, riskMaxPct: 1.25, maxPosition: 20000, maxPositions: 12, dailyLossPct: 10,
+    shortsAllowed: true, maxShortExposure: 5000, stopRequired: false, styleShare: { day: 0.5, swing: 1, invest: 1, scalp: 1 } };
+  conn.prepare('INSERT INTO bot_settings (version, at, author, reason, body) VALUES (1, 1, ?, ?, ?)').run('hand', 'a loose row', JSON.stringify({ ...DEFAULTS, mode: 'paper', limits: loose }));
+  const L = (await readSettings(cappedDb(DB))).settings.limits;
+  for (const k of ['book', 'maxDeployed', 'riskMaxPct', 'maxPosition', 'maxPositions', 'dailyLossPct', 'maxShortExposure']) assert.equal(L[k], LIVE_CAPS[k], k);
+  assert.equal(L.shortsAllowed, false); assert.equal(L.stopRequired, true);
+  assert.deepEqual(L.styleShare, { day: 0, swing: 1, invest: 0, scalp: 0 });
+  assert.equal((await readSettings(DB)).settings.limits.maxDeployed, 40000, 'a book without a ceiling reads what it stored');
+  // A tighter row stays tighter.
+  conn.prepare('INSERT INTO bot_settings (version, at, author, reason, body) VALUES (2, 2, ?, ?, ?)').run('tony', 'tighter', JSON.stringify({ ...DEFAULTS, mode: 'paper', limits: { ...LIVE_CAPS, maxPositions: 2, riskMaxPct: 0.3 } }));
+  const T = (await readSettings(cappedDb(DB))).settings.limits;
+  assert.equal(T.maxPositions, 2); assert.equal(T.riskMaxPct, 0.3);
+  assert.equal((await readSettings(cappedDb(d1(t).DB))).settings.limits.book, 5000, 'no row: the caps, mode off');
+});
+
+test('a short never opens in the live book (no shorts under its caps)', async (t) => {
+  const { liveEnv } = await live;
+  const { paperCycle } = await import('../workers3/quant-bot/lib/paper-cycle.js');
+  const { main, side, at } = await books(t);
+  const broker = { account, positions: async () => [], orders: async () => [], fills: async () => [], asset: async () => ({ shortable: true, easy_to_borrow: true, tradable: true }), submit: async () => assert.fail('no short') };
+  const p = { strategy: 'amd-swing', symbol: 'AMD', version: 1, price: 20, stop: 22, target: 16, style: 'swing', side: 'short', barTime: at - 60000, why: 'fixture', maxPositions: 6 };
+  await paperCycle(liveEnv({ DB: main.DB, LIVE_DB: side.DB }), { now: at, session: { date: '2026-12-07', minutes: 575, openMin: 570, open: true, half: false, closeMin: 960 },
+    rows: [{ id: 'amd-swing', version: 1, stage: 'active', spec: { id: 'amd-swing', horizon: 'swing' } }], outcomes: [p], exits: [], dataError: null }, broker, () => at);
+  assert.equal(side.conn.prepare("SELECT COUNT(*) n FROM bot_events WHERE kind = 'skip'").get().n, 1);
+});
+
+test('the week starts on Monday (New York)', async () => {
+  const { weekOf } = await import('../workers3/quant-bot/lib/live-guard.js');
+  assert.equal(weekOf(Date.parse('2026-12-14T15:00:00Z')), '2026-12-14');
+  assert.equal(weekOf(Date.parse('2026-12-18T20:59:00Z')), '2026-12-14');
+  assert.equal(weekOf(Date.parse('2026-12-14T04:00:00Z')), '2026-12-07', 'Sunday night in New York is still last week');
+});
+
+test('a week\'s loss past 4% of the book demotes every Live (mock) strategy, once; a small loss does nothing', async (t) => {
+  const { weeklyGuard } = await import('../workers3/quant-bot/lib/live-guard.js');
+  const { DB, conn } = d1(t);
+  const mon = Date.parse('2026-12-14T14:31:00Z'), wed = Date.parse('2026-12-16T15:00:00Z');
+  const snap = (equity) => conn.prepare('UPDATE bot_state SET snapshot = ? WHERE id = 1').run(JSON.stringify({ equity }));
+  conn.prepare("INSERT INTO live_enroll (strategy,version,status,step,enrolled,author,updated) VALUES ('a',1,'live',0.25,1,'tony',1), ('b',2,'live',0.5,1,'tony',1)").run();
+  assert.equal(await weeklyGuard(DB, mon), null, 'nothing marked yet');
+  snap(5000); assert.deepEqual(await weeklyGuard(DB, mon), { week: '2026-12-14', pnl: 0, hit: false });
+  snap(4810); assert.equal((await weeklyGuard(DB, wed)).hit, false, '-$190 is inside the $200 limit');
+  snap(4795); const r = await weeklyGuard(DB, wed);
+  assert.equal(r.demoted, true); assert.match(r.why, /^Live \(mock\): this week's loss \(\$205\.00\) passed the weekly limit \(\$200\.00/);
+  assert.deepEqual(conn.prepare('SELECT status FROM live_enroll').all().map((x) => x.status), ['demoted', 'demoted']);
+  assert.equal(conn.prepare("SELECT COUNT(*) n FROM bot_events WHERE kind = 'guard'").get().n, 1);
+  conn.prepare("UPDATE live_enroll SET status = 'live' WHERE strategy = 'a'").run();   // Tony sends one back the same week
+  assert.equal((await weeklyGuard(DB, wed + 60000)).demoted, undefined, 'the limit acts once a week');
+  assert.equal(conn.prepare("SELECT status FROM live_enroll WHERE strategy = 'a'").get().status, 'live');
+  snap(4700); assert.equal((await weeklyGuard(DB, Date.parse('2026-12-21T14:31:00Z'))).pnl, 0, 'a new week starts from where it stands');
+});
+
+function flatBroker(calls) {
+  return { cancelAll: async () => { calls.push('cancelAll'); return []; }, closeAll: async () => { calls.push('closeAll'); return [{ symbol: 'AMD', status: 200 }]; },
+    positions: async () => [], orders: async () => [] };
+}
+
+test('the live kill switch asks for a confirm, halts the live book only, and flattens the live account', async (t) => {
+  const { killLive } = await import('../workers3/quant-bot/lib/live-guard.js');
+  const main = d1(t), side = d1(t), calls = [];
+  const env = { DB: main.DB, LIVE_DB: side.DB, LIVE_ALPACA_KEY: 'k', LIVE_ALPACA_SECRET: 's' };
+  assert.equal((await killLive(env, {})).status, 400);
+  assert.equal((await killLive({ DB: main.DB }, { confirm: true })).status, 409);
+  const res = await killLive(env, { confirm: true }, { broker: flatBroker(calls) });
+  const body = await res.json();
+  assert.equal(res.status, 200); assert.equal(body.ok, true); assert.deepEqual(calls, ['cancelAll', 'closeAll']);
+  const s = side.conn.prepare('SELECT halted, kill_pending FROM bot_state').get();
+  assert.equal(s.halted, 'Tony pressed the kill switch'); assert.equal(s.kill_pending, 0, 'flat, so the latch clears');
+  assert.equal(main.conn.prepare('SELECT halted FROM bot_state').get().halted, null, 'paper keeps trading');
+});
+
+test('Helios\'s kill switch stops both books when Live (mock) is set up', async (t) => {
+  const { killBoth } = await import('../workers3/quant-bot/worker.js');
+  const main = d1(t), side = d1(t), paperCalls = [], liveCalls = [];
+  const env = { DB: main.DB, LIVE_DB: side.DB, LIVE_ALPACA_KEY: 'k', LIVE_ALPACA_SECRET: 's' };
+  const res = await killBoth(env, { confirm: true }, { broker: flatBroker(paperCalls), live: { broker: flatBroker(liveCalls) } });
+  const body = await res.json();
+  assert.equal(res.status, 200); assert.equal(body.ok, true); assert.equal(body.live.ok, true);
+  assert.deepEqual([paperCalls.length, liveCalls.length], [2, 2]);
+  for (const b of [main, side]) assert.equal(b.conn.prepare('SELECT halted FROM bot_state').get().halted, 'Tony pressed the kill switch');
+  const only = await killBoth({ DB: d1(t).DB }, { confirm: true }, { broker: flatBroker([]) });
+  assert.equal((await only.json()).live, undefined, 'no live book: paper\'s answer alone');
 });
