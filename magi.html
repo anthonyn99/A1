@@ -27924,39 +27924,69 @@ async function cloudPushRun(runId, quiet) {
   }
 }
 
-/** Index write, debounced and read-modify-write on the cached copy.
+/** Every change to the index's run rows, made to the rows the cloud holds NOW.
  *
- *  Debounced because generating three Studio cards in a row would otherwise
- *  be three index writes for one run's worth of change. */
+ *  A transaction reads the index, `change` edits that list, and the result is
+ *  written back; a write that raced another device's is retried by Firestore
+ *  on the fresh copy. Writing this page's cached CLOUD.index instead put back
+ *  whatever list the page last heard: a console open since Friday, its
+ *  listener gone quiet, or another device, could drop a run the morning had
+ *  just added, and TradeHub's Daily Report then never saw it (2026-12-14).
+ *  One read more per write; writes stay as few as before. */
+async function cloudEditRuns(change) {
+  const { runTransaction, serverTimestamp } = CLOUD.fs;
+  const ref = _indexDoc();
+  CLOUD.writeLog.push({ at: Date.now(), kind: "set", path: ref.path || "", fields: ["runs", "updated"] });
+  if (CLOUD.writeLog.length > 200) CLOUD.writeLog.shift();
+  const rows = await runTransaction(CLOUD.db, async (tx) => {
+    const snap = await tx.get(ref);
+    const d = snap.exists() ? snap.data() : null;
+    const next = change((d && Array.isArray(d.runs)) ? d.runs.slice() : [])
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+      .slice(0, CLOUD_INDEX_MAX);
+    tx.set(ref, { runs: next, updated: serverTimestamp() }, { merge: true });
+    return next;
+  });
+  CLOUD.index = rows;
+  mergeHistory();
+  return rows;
+}
+
 /** Take the duplicated pin/name fields off the index rows, once.
  *
  *  One write, and then never again: after it no row carries either field, so
  *  the caller's test finds nothing to do on every later load.
  */
 async function cloudStripRowMarks() {
-  for (const r of CLOUD.index) { delete r.pinned; delete r.nick; }
   try {
-    await CLOUD.fs.setDoc(_indexDoc(), { runs: CLOUD.index },
-                          { mergeFields: ["runs"] });
+    await cloudEditRuns((rows) => rows.map((r) => { const x = { ...r }; delete x.pinned; delete x.nick; return x; }));
   } catch (e) { console.warn("[magi] stripping old row marks:", e); }
 }
 
 /* One compact row per run. `pinned` and `nick` are deliberately NOT on it:
  * they are per-person marks, not properties of the deliberation, and keeping
- * a second copy here is what made them impossible to undo. */
+ * a second copy here is what made them impossible to undo.
+ *
+ * Debounced because generating three Studio cards in a row would otherwise be
+ * three index writes for one run's worth of change: the rows wait in
+ * CLOUD.rowsDue and go up together, onto the cloud's current list. */
 function cloudUpsertIndex(row) {
   delete row.pinned; delete row.nick;
   CLOUD.index = [row, ...CLOUD.index.filter((r) => r.id !== row.id)]
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
     .slice(0, CLOUD_INDEX_MAX);
   mergeHistory();
+  (CLOUD.rowsDue || (CLOUD.rowsDue = new Map())).set(row.id, row);
   clearTimeout(CLOUD.pending);
   return new Promise((res) => {
     CLOUD.pending = setTimeout(async () => {
+      const due = [...CLOUD.rowsDue.values()];
+      CLOUD.rowsDue.clear();
       try {
-        await CLOUD.fs.setDoc(_indexDoc(), {
-          runs: CLOUD.index, updated: CLOUD.fs.serverTimestamp(),
-        }, { merge: true });
+        await cloudEditRuns((rows) => {
+          const ids = new Set(due.map((r) => r.id));
+          return [...due, ...rows.filter((r) => !ids.has(r.id))];
+        });
       } catch (e) {
         setSync("error", _syncFail("writing the history index", e));
         console.warn("[magi] index write:", e);
