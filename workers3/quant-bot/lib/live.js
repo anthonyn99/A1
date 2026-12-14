@@ -13,6 +13,7 @@
 //   liveOn(roster)               the live cycle runs only while something is enrolled or held (rulebook 20)
 import { alpacaBroker, ALPACA_PAPER } from './alpaca.js';
 import { styleOf } from '../core/scalp.js';
+import { LIMITS } from '../core/risk-book.js';
 
 export const ALPACA_REAL = 'https://api.alpaca.markets';
 export const REAL_PHRASE = 'trade real money';
@@ -32,7 +33,19 @@ export function liveBroker(env, settings = null, fetchFn = fetch) {
   return alpacaBroker({ key: env.LIVE_ALPACA_KEY, secret: env.LIVE_ALPACA_SECRET, trade: liveHost(env, settings) }, fetchFn);
 }
 
-export const liveEnv = (env) => ({ ...env, DB: env.LIVE_DB, CONTEXT_DB: env.DB });
+/** L2: the live book's ceilings, held in code: its settings can only be tighter (lib/state.js readSettings applies them
+ *  through cappedDb). A $5,000 book, half of it deployed at most, $1,000 a position, four positions, 0.25-0.5% risk a
+ *  trade, a 2% day and an 8% drawdown, a stop on every order, no shorts, Swing only. */
+export const LIVE_CAPS = Object.freeze({ ...LIMITS, book: 5000, maxDeployed: 2500, riskMinPct: 0.25, riskMaxPct: 0.5, maxPosition: 1000,
+  maxPositions: 4, dailyLossPct: 2, drawdownPct: 8, shortsAllowed: false, maxShortExposure: 0, stopRequired: true, dailyLossAction: 'pause',
+  styleShare: Object.freeze({ day: 0, swing: 1, invest: 0, scalp: 0 }) });
+/** A week's loss past this % of the book demotes every Live (mock) strategy (lib/live-guard.js). */
+export const LIVE_WEEKLY_LOSS_PCT = 4;
+
+/** A D1 handle whose settings reads are held under caps (the same statements, the same batch). */
+export const cappedDb = (db, caps = LIVE_CAPS) => ({ prepare: (sql) => db.prepare(sql), batch: (list) => db.batch(list), limitCap: caps });
+
+export const liveEnv = (env) => ({ ...env, DB: cappedDb(env.LIVE_DB), CONTEXT_DB: env.DB });
 
 export async function liveRoster(env) {
   if (!liveConfigured(env)) return null;

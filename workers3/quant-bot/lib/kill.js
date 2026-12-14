@@ -2,7 +2,7 @@ import { paperBroker } from './alpaca.js';
 import { nyClock } from '../core/clock.js';
 import { json } from './lab.js';
 
-const HALTED = 'Tony pressed the kill switch';
+export const HALTED = 'Tony pressed the kill switch';
 
 export async function killBot(env, body, { now = Date.now(), broker: client } = {}) {
   if (body?.confirm !== true) return json({ ok: false, error: 'Confirm the Helios kill switch first' }, 400);

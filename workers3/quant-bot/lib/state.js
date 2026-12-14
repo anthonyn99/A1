@@ -24,10 +24,12 @@ const object = (value) => value && typeof value === 'object' && !Array.isArray(v
 
 export async function readSettings(db) {
   const row = await db.prepare('SELECT version, at, author, reason, body FROM bot_settings ORDER BY version DESC LIMIT 1').first();
-  if (!row) return { version: 0, at: null, author: null, reason: null, settings: DEFAULTS };
+  if (!row) return { version: 0, at: null, author: null, reason: null, settings: db.limitCap ? { ...DEFAULTS, limits: db.limitCap } : DEFAULTS };
   const body = JSON.parse(row.body);
   const mode = MODES.includes(body.mode) ? body.mode : 'off';
-  return { version: row.version, at: row.at, author: row.author, reason: row.reason, settings: { ...DEFAULTS, ...body, mode, limits: { ...LIMITS, ...(object(body.limits) ? body.limits : {}) }, strategist: { ...DEFAULTS.strategist, ...(object(body.strategist) ? body.strategist : {}) }, lifecycle: lifeSettings(body.lifecycle) } };
+  // Batch 13 L2: a book with a ceiling (the Live (mock) book, lib/live.js cappedDb) never reads limits looser than it.
+  const stored = { ...LIMITS, ...(object(body.limits) ? body.limits : {}) }, limits = db.limitCap ? tighten(db.limitCap, stored).limits : stored;
+  return { version: row.version, at: row.at, author: row.author, reason: row.reason, settings: { ...DEFAULTS, ...body, mode, limits, strategist: { ...DEFAULTS.strategist, ...(object(body.strategist) ? body.strategist : {}) }, lifecycle: lifeSettings(body.lifecycle) } };
 }
 
 export async function getSettings({ DB }, url) {
