@@ -66,7 +66,7 @@ const ok = (name, cond, extra) => {
     ok('No sends nothing', await until(`!document.querySelector('#uim-overlay.show')`, 2000) && posts().length === 0);
     await js(`${P}.querySelector('[data-ncx="live-go"]').click(); return 1;`);
     ok('Yes sends Go live with your name and a confirm, then reads again', await yes() && await until(`${P}.querySelector('[data-ncx-live-row="rs-momentum-swing"]')`, 4000)
-      && JSON.stringify(posts()[0]) === JSON.stringify(['/live/enroll', { strategy: 'rs-momentum-swing', version: 1, confirm: true, by: 'tony' }]) && bot.liveReads === 2,
+      && JSON.stringify(posts()[0]) === JSON.stringify(['/live/enroll', { strategy: 'rs-momentum-swing', version: 1, confirm: true, by: 'tony' }]) && bot.liveReads === 3,
       JSON.stringify(posts()));
     ok('...it is on the book at 25% (one mark lit) and gone from Ready', await js(`var r=${P}.querySelector('[data-ncx-live-row="rs-momentum-swing"]'); return r.querySelectorAll('.ncl-steps i.is-on').length===1 && !${P}.querySelector('[data-ncx-live-readyrow]') && /Nothing is ready yet/.test(${P}.innerText);`));
     await js(`${P}.querySelector('[data-ncx-live-row="trend-ma-pullback"] [data-ncx="live-demote"]').click(); return 1;`);
@@ -78,7 +78,7 @@ const ok = (name, cond, extra) => {
     ok('...then the book says Stopped, and offers Resume instead', await until(`${P}.querySelector('[data-ncx-live-status="Stopped"]') && ${P}.querySelector('[data-ncx="live-resume"]') && !${P}.querySelector('[data-ncx="live-kill"]')`, 4000));
     await js(`${P}.querySelector('[data-ncx="live-resume"]').click(); return 1;`);
     ok('Resume asks first, then it runs again', await yes() && await until(`${P}.querySelector('[data-ncx-live-status="Running"]')`, 4000) && posts().map((x) => x[0]).join() === '/live/enroll,/live/demote,/live/kill,/live/resume');
-    ok('nothing polls: one read on open and one after each of the four actions', bot.liveReads === 6, bot.liveReads);
+    ok('nothing polls: one read on open, one for Iris's reader, one after each of the four actions', bot.liveReads === 6, bot.liveReads);
 
     console.log('\n4. Leaving, the alert link, the phone');
     await js(`document.querySelector('[data-ncx-sub="overview"]').click(); return 1;`);
