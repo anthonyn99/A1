@@ -7,11 +7,10 @@
 //                         Only Tony's button sends it: Iris cannot press it (data-iris-skip, iris/screen.js), and nothing
 //                         in Helios, the bot or the healer calls it.
 //   POST /live/demote     back to paper: { strategy, version, confirm: true }; its open positions keep their stops and exits
-//   POST /live/resume     after the live kill switch, once the book is flat: { confirm: true }
+//   POST /live/resume     after the live kill switch or a drawdown halt, once the book is flat: { confirm: true }
 import { json } from './lab.js';
 import { DEFAULTS, logEvent, readBotState, readSettings } from './state.js';
 import { getLifecycle } from './lifecycle.js';
-import { HALTED } from './kill.js';
 import { weekOf } from './live-guard.js';
 import { LIVE_CAPS, LIVE_LABEL, LIVE_STYLES_DEFAULT, LIVE_WEEKLY_LOSS_PCT, cappedDb, liveConfigured, liveHost } from './live.js';
 import { ALPACA_PAPER } from './alpaca.js';
@@ -106,8 +105,9 @@ export async function postResume(env, body, { now = Date.now() } = {}) {
   const db = env.LIVE_DB, st = await readBotState(db);
   if (!st.halted) return bad(LIVE_LABEL + ' is not stopped', 409);
   if (st.killPending) return bad('The kill switch has not finished closing everything; try again once the book is flat', 409);
-  await db.prepare('UPDATE bot_state SET halted = NULL WHERE id = 1 AND halted = ? AND kill_pending = 0').bind(HALTED).run();
-  const said = LIVE_LABEL + ' resumed by Tony after its kill switch';
+  // Any stop clears (the kill switch, or a drawdown halt: markRisk sets that again at once if the drawdown is still there).
+  await db.prepare('UPDATE bot_state SET halted = NULL WHERE id = 1 AND kill_pending = 0').run();
+  const said = LIVE_LABEL + ' resumed by Tony (it was stopped: ' + st.halted + ')';
   await logEvent(db, { key: 'live-resume-' + now, ts: now, kind: 'guard', why: said });
   return json({ ok: true, said });
 }

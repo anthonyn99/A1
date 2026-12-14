@@ -32,6 +32,7 @@ import { putMarketContext } from './lib/context.js';
 import { killBot } from './lib/kill.js';
 import { killLive } from './lib/live-guard.js';
 import { liveConfigured } from './lib/live.js';
+import { getLiveBook, postDemote, postEnroll, postResume } from './lib/live-routes.js';
 import { getLifecycle, getFires, postReplay, postStage, postSessions, getTrades } from './lib/lifecycle.js';
 import { getBriefs } from './lib/brief.js';
 import { getKnowledge, postKnowledge, reviveKnowledge, getStudied, postStudied, getMagi, postMagi, getSources, postSources } from './lib/knowledge.js';
@@ -197,6 +198,8 @@ export async function killBoth(env, body, opts = {}) {
 const ROUTES = {
   'POST /bot/kill': async (req, env) => alertNow(env, await killBoth(env, await req.json().catch(() => null))),
   'POST /live/kill': async (req, env) => alertNow(env, await killLive(env, await req.json().catch(() => null))),   // Batch 13: Live (mock) only
+  'GET /live': (req, env) => getLiveBook(env), 'POST /live/enroll': async (req, env) => postEnroll(env, await req.json().catch(() => null)),   // lib/live-routes.js
+  'POST /live/demote': async (req, env) => postDemote(env, await req.json().catch(() => null)), 'POST /live/resume': async (req, env) => postResume(env, await req.json().catch(() => null)),
   'PUT /market/context': async (req, env) => putMarketContext(env, await req.json().catch(() => null)),
   'GET /settings': (req, env, url) => getSettings(env, url), 'PUT /settings': async (req, env) => putSettings(env, await req.json().catch(() => null)),
   'GET /state': (req, env) => getState(env), 'GET /today': getToday,
