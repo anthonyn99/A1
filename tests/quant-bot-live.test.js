@@ -18,9 +18,9 @@ function d1(t) {
   function bind(sql, ...args) {
     const q = conn.prepare(sql);
     return { bind: (...v) => bind(sql, ...v), first: async () => q.get(...args), all: async () => ({ results: q.all(...args) }),
-      run: async () => ({ meta: q.run(...args) }), _all: () => ({ results: q.all(...args) }), _reader: /^\s*select/i.test(sql) };
+      run: async () => ({ meta: q.run(...args) }), _now: () => (/^\s*select/i.test(sql) ? { results: q.all(...args) } : { meta: q.run(...args) }) };
   }
-  return { conn, DB: { prepare: bind, batch: async (list) => list.map((s) => (s._reader ? s._all() : { meta: conn.prepare('SELECT 1').get() })) } };
+  return { conn, DB: { prepare: bind, batch: async (list) => { conn.exec('BEGIN'); try { const r = list.map((s) => s._now()); conn.exec('COMMIT'); return r; } catch (e) { conn.exec('ROLLBACK'); throw e; } } } };
 }
 
 test('the real-money host needs BOTH LIVE_REAL=yes and the typed confirmation; nothing else reaches it', async () => {
