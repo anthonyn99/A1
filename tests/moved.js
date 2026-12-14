@@ -41,7 +41,8 @@ const read = (rel) => fs.readFileSync(file(rel), 'utf8');
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // A bare name of a file in Shared/ means that file.
 const shared = (name) => (!name.includes('/') && fs.existsSync(path.join(ROOT, 'Shared', name)) ? 'Shared/' + name : name);
-const src = (name) => '(?:https://anthonyn99\\.github\\.io/A1/|(?:\\.\\./)+)?' + esc(shared(name));
+// A version query (?v=<commit>, so phones fetch a changed file at once) may follow the name.
+const src = (name) => '(?:https://anthonyn99\\.github\\.io/A1/|(?:\\.\\./)+)?' + esc(shared(name)) + '(?:\\?v=[\\w.-]+)?';
 
 let warned = false;
 function skipNote(rel) {
