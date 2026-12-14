@@ -78,7 +78,7 @@ const ok = (name, cond, extra) => {
     ok('...then the book says Stopped, and offers Resume instead', await until(`${P}.querySelector('[data-ncx-live-status="Stopped"]') && ${P}.querySelector('[data-ncx="live-resume"]') && !${P}.querySelector('[data-ncx="live-kill"]')`, 4000));
     await js(`${P}.querySelector('[data-ncx="live-resume"]').click(); return 1;`);
     ok('Resume asks first, then it runs again', await yes() && await until(`${P}.querySelector('[data-ncx-live-status="Running"]')`, 4000) && posts().map((x) => x[0]).join() === '/live/enroll,/live/demote,/live/kill,/live/resume');
-    ok('nothing polls: one read on open, one for Iris's reader, one after each of the four actions', bot.liveReads === 6, bot.liveReads);
+    ok('nothing polls: one read on open, one for the Iris reader, one after each of the four actions', bot.liveReads === 6, bot.liveReads);
 
     console.log('\n4. Leaving, the alert link, the phone');
     await js(`document.querySelector('[data-ncx-sub="overview"]').click(); return 1;`);
