@@ -16,9 +16,16 @@ export class AlpacaError extends Error {
 
 export function paperBroker(env, fetchFn = fetch) {
   if (!env.BOT_ALPACA_KEY || !env.BOT_ALPACA_SECRET) throw new Error('The dedicated Alpaca paper account is not configured');
+  return alpacaBroker({ key: env.BOT_ALPACA_KEY, secret: env.BOT_ALPACA_SECRET, trade: ALPACA_PAPER }, fetchFn);
+}
+
+/** One Alpaca account: its keys and its trading host (orders, positions, the account). Market data always comes from
+ *  ALPACA_DATA. Batch 13: Helios Live (mock) is a second account on the same paper host (lib/live.js liveBroker). */
+export function alpacaBroker({ key, secret, trade }, fetchFn = fetch) {
+  if (!key || !secret || !trade) throw new Error('An Alpaca account needs its key, secret and host');
   const headers = {
-    'APCA-API-KEY-ID': env.BOT_ALPACA_KEY,
-    'APCA-API-SECRET-KEY': env.BOT_ALPACA_SECRET,
+    'APCA-API-KEY-ID': key,
+    'APCA-API-SECRET-KEY': secret,
     'content-type': 'application/json',
   };
   async function send(base, path, { method = 'GET', body: input } = {}) {
@@ -34,38 +41,38 @@ export function paperBroker(env, fetchFn = fetch) {
   }
 
   return {
-    clock: () => send(ALPACA_PAPER, '/v2/clock'),
+    clock: () => send(trade, '/v2/clock'),
     calendar: (day) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('Invalid market day');
-      return send(ALPACA_PAPER, '/v2/calendar?start=' + day + '&end=' + day);
+      return send(trade, '/v2/calendar?start=' + day + '&end=' + day);
     },
-    account: () => send(ALPACA_PAPER, '/v2/account'),
-    positions: () => send(ALPACA_PAPER, '/v2/positions'),
-    orders: () => send(ALPACA_PAPER, '/v2/orders?status=open&nested=true&limit=500'),
-    submit: (body) => send(ALPACA_PAPER, '/v2/orders', { method: 'POST', body }),
-    orderWithLegs: (id) => send(ALPACA_PAPER, '/v2/orders/' + encodeURIComponent(id) + '?nested=true')
+    account: () => send(trade, '/v2/account'),
+    positions: () => send(trade, '/v2/positions'),
+    orders: () => send(trade, '/v2/orders?status=open&nested=true&limit=500'),
+    submit: (body) => send(trade, '/v2/orders', { method: 'POST', body }),
+    orderWithLegs: (id) => send(trade, '/v2/orders/' + encodeURIComponent(id) + '?nested=true')
       .catch((e) => { if (e.status === 404) return null; throw e; }),
-    orderByClient: (id) => send(ALPACA_PAPER, '/v2/orders:by_client_order_id?client_order_id=' + encodeURIComponent(id)).catch((e) => { if (e.status === 404) return null; throw e; }),
-    cancel: (id) => send(ALPACA_PAPER, '/v2/orders/' + encodeURIComponent(id), { method: 'DELETE' }),
+    orderByClient: (id) => send(trade, '/v2/orders:by_client_order_id?client_order_id=' + encodeURIComponent(id)).catch((e) => { if (e.status === 404) return null; throw e; }),
+    cancel: (id) => send(trade, '/v2/orders/' + encodeURIComponent(id), { method: 'DELETE' }),
     // D5: move a resting stop (a bracket's stop leg too). Alpaca answers with the replacing order (a new id).
-    replace: (id, body) => send(ALPACA_PAPER, '/v2/orders/' + encodeURIComponent(id), { method: 'PATCH', body }),
+    replace: (id, body) => send(trade, '/v2/orders/' + encodeURIComponent(id), { method: 'PATCH', body }),
     position: (symbol) => {
       if (!SYMBOL.test(symbol)) throw new Error('Invalid position symbol');
-      return send(ALPACA_PAPER, '/v2/positions/' + encodeURIComponent(symbol)).catch((e) => { if (e.status === 404) return null; throw e; });
+      return send(trade, '/v2/positions/' + encodeURIComponent(symbol)).catch((e) => { if (e.status === 404) return null; throw e; });
     },
     close: (symbol) => {
       if (!SYMBOL.test(symbol)) throw new Error('Invalid position symbol');
-      return send(ALPACA_PAPER, '/v2/positions/' + encodeURIComponent(symbol), { method: 'DELETE' });
+      return send(trade, '/v2/positions/' + encodeURIComponent(symbol), { method: 'DELETE' });
     },
-    cancelAll: () => send(ALPACA_PAPER, '/v2/orders', { method: 'DELETE' }),
-    closeAll: () => send(ALPACA_PAPER, '/v2/positions?cancel_orders=true', { method: 'DELETE' }),
+    cancelAll: () => send(trade, '/v2/orders', { method: 'DELETE' }),
+    closeAll: () => send(trade, '/v2/positions?cancel_orders=true', { method: 'DELETE' }),
     fills: (after) => {
       const q = new URLSearchParams({ after: new Date(after).toISOString(), direction: 'asc', page_size: '100' });
-      return send(ALPACA_PAPER, '/v2/account/activities/FILL?' + q);
+      return send(trade, '/v2/account/activities/FILL?' + q);
     },
     asset: (symbol) => {
       if (!SYMBOL.test(symbol)) throw new Error('Invalid asset symbol');
-      return send(ALPACA_PAPER, '/v2/assets/' + encodeURIComponent(symbol));
+      return send(trade, '/v2/assets/' + encodeURIComponent(symbol));
     },
     /** The last IEX trade of each symbol → { SYM: price } (the Scanner lanes check a signal is not already past). */
     async latest(symbols) {
