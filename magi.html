@@ -27536,9 +27536,7 @@ async function deleteRun(r) {
     try {
       for (const id of ids) await CLOUD.fs.deleteDoc(_runDoc(id));
       CLOUD.index = CLOUD.index.filter((x) => !ids.has(x.id));
-      await CLOUD.fs.setDoc(_indexDoc(), {
-        runs: CLOUD.index, updated: CLOUD.fs.serverTimestamp(),
-      }, { merge: true });
+      await cloudEditRuns((rows) => rows.filter((x) => !ids.has(x.id)));
     } catch (e) { failed = _syncFail("deleting a deliberation from the cloud", e); }
   }
 
@@ -28118,9 +28116,7 @@ async function cloudPrune() {
   const dead = new Set(doomed.map((r) => r.id));
   CLOUD.index = CLOUD.index.filter((r) => !dead.has(r.id));
   try {
-    await CLOUD.fs.setDoc(_indexDoc(), {
-      runs: CLOUD.index, updated: CLOUD.fs.serverTimestamp(),
-    }, { merge: true });
+    await cloudEditRuns((rows) => rows.filter((r) => !dead.has(r.id)));
   } catch (e) { console.warn("[magi] prune index:", e); }
   mergeHistory();
   return { pruned: gone };
