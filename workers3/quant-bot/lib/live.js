@@ -9,6 +9,7 @@
 //   liveEnv(env)                 env for paperCycle: DB = the live book, CONTEXT_DB = the main book (the earnings calendar)
 //   liveRoster(env)              ONE D1 batch: the enrolled strategies and the live book's open rows; null when unset
 //   liveInput(input, enrolled)   the paper tick's input, kept to the enrolled Swing strategies, each with its ramp step
+//   unionHeld(paper, live)      both books' open rows, one per order id (the shards' exits)
 //   liveOn(roster)               the live cycle runs only while something is enrolled or held (rulebook 20)
 import { alpacaBroker, ALPACA_PAPER } from './alpaca.js';
 import { styleOf } from '../core/scalp.js';
@@ -41,6 +42,13 @@ export async function liveRoster(env) {
     db.prepare('SELECT * FROM bot_order_intents WHERE status IN (' + OPEN + ')'),
   ]);
   return { enrolled: enrolled.results || [], intents: open.results || [] };
+}
+
+/** Paper's open rows plus the live book's: a position only live still holds gets its exits too. A pair shares one order
+ *  id, and paper's row stands for both. */
+export function unionHeld(paper, live = []) {
+  const ids = new Set(paper.map((row) => row.client_id));
+  return paper.concat(live.filter((row) => !ids.has(row.client_id)));
 }
 
 export const liveOn = (roster) => !!roster && (roster.enrolled.length > 0 || roster.intents.length > 0);
