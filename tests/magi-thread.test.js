@@ -192,6 +192,18 @@ ok('delete removes every turn\'s body', /for \(const id of ids\) await CLOUD\.fs
 ok('...and every turn\'s engine row', /for \(const x of rows\)/.test(del) && /\/api\/runs\/\$\{x\.id\}/.test(del));
 ok('History is grouped', /S\.historyMerged = groupRuns\(/.test(MAGI));
 
+// 2026-12-14: Monday's morning run never reached TradeHub. The index was written
+// from each page's cached copy, so a stale console could put back an older list.
+console.log('\nThe index rows are edited on the cloud\'s current copy');
+const edit = lift(MAGI, 'cloudEditRuns');
+ok('a transaction reads the index and writes the edited rows',
+   /runTransaction\(CLOUD\.db/.test(edit) && /tx\.get\(ref\)/.test(edit) && /tx\.set\(ref, \{ runs: next/.test(edit));
+ok('no write puts the cached CLOUD.index back', !/runs: CLOUD\.index/.test(MAGI));
+ok('a new row, a delete, the prune and the strip all go through it',
+   /cloudEditRuns\(/.test(lift(MAGI, 'cloudUpsertIndex')) && /cloudEditRuns\(/.test(del)
+   && /cloudEditRuns\(/.test(lift(MAGI, 'cloudPrune')) && /cloudEditRuns\(/.test(lift(MAGI, 'cloudStripRowMarks')));
+ok('debounced rows wait together, none lost to a reset timer', /CLOUD\.rowsDue\.clear\(\)/.test(lift(MAGI, 'cloudUpsertIndex')));
+
 console.log('\nThe docked composer');
 const place = lift(MAGI, 'placeComposer');
 ok('it docks after the verdict when the thread is on', /dock \? \$\("verdict"\) : \$\("councilHd"\)/.test(place));
