@@ -32,8 +32,8 @@ async function strategiesOf(env) {
   return body.strategies || [];
 }
 
-export async function getLiveBook(env, { now = Date.now() } = {}) {
-  const strategies = await strategiesOf(env);
+export async function getLiveBook(env, { now = Date.now(), strategies: given = null } = {}) {
+  const strategies = given || await strategiesOf(env);
   const ready = strategies.filter((s) => !notReady(s)).map((s) => ({ id: s.id, version: s.version, name: s.name, style: s.style, score: s.readiness.score }));
   const base = { ok: true, label: LIVE_LABEL, configured: liveConfigured(env), caps: LIVE_CAPS, weeklyLossPct: LIVE_WEEKLY_LOSS_PCT, styles: LIVE_STYLES_DEFAULT, firstStep: FIRST_STEP };
   if (!base.configured) return json({ ...base, ready, enrolled: [], state: null, week: null, events: [], host: 'paper' });
@@ -60,14 +60,14 @@ function target(body) {
   return { id: body.strategy, version: body.version };
 }
 
-export async function postEnroll(env, body, { now = Date.now() } = {}) {
+export async function postEnroll(env, body, { now = Date.now(), strategies = null } = {}) {
   const t = target(body);
   if (t.error) return bad(t.error);
   if (body.by !== 'tony') return bad('Only Tony sends a strategy to ' + LIVE_LABEL, 403);
   if (!liveConfigured(env)) return bad(LIVE_LABEL + ' is not set up yet (its Alpaca account)', 409);
   const db = env.LIVE_DB, state = await readBotState(db);
   if (state.halted || state.killPending) return bad(LIVE_LABEL + ' is stopped by its kill switch; resume it first', 409);
-  const s = (await strategiesOf(env)).find((x) => x.id === t.id && x.version === t.version);
+  const s = (strategies || await strategiesOf(env)).find((x) => x.id === t.id && x.version === t.version);
   const why = notReady(s);
   if (why) return bad(why, 409);
   const has = await db.prepare("SELECT status FROM live_enroll WHERE strategy = ? AND version = ?").bind(t.id, t.version).first();
