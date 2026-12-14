@@ -27,6 +27,7 @@
 // for a strategy built around quick exits, judged by the Gate like any exit, never a blanket change.
 import { levels } from './levels.js';
 import { toWeekly } from './weekly.js';
+import { prepSwing, levelsAsOf } from './detect-swing.js';
 
 export const CT_PAD_ATR = 0.1, CT_MIN_ATR = 0.5, CT_MIN_R = 0.25, CT_YEAR = 252;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -89,3 +90,11 @@ export const levelsOfDaily = (daily) => (daily && daily.length >= 30 ? levels({ 
 
 /** Plain words for a moved target: "target $131.82, in front of the medium zone $131.82-133.37 (4 touches); the 2 R target was $140.72". */
 export const chartTargetText = (ct) => ct ? `target $${ct.target.toFixed(2)}, in front of the ${ct.wall.why}; the rule's target was $${Number(ct.was).toFixed(2)}` : '';
+
+/** The backtest's entry (core/simulate.js open): the target for daily bar i of `bars` → the rule's target, or the
+ *  chart-read one when the spec opts in. Levels as of bar i, from the cached daily prep (detect-swing.js levelsAsOf). */
+export function chartTargetAt(spec, bars, i, p) {
+  if (p.target == null || p.stop == null || !spec || spec.timeframe !== '1d' || !chartTargetOn(spec)) return p.target;
+  const ct = chartTarget(p, levelsAsOf(prepSwing(bars), i), bars.slice(Math.max(0, i - CT_YEAR + 1), i + 1), { walls: wallSetOf(spec) });
+  return ct ? ct.target : p.target;
+}

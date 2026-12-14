@@ -66,8 +66,8 @@ const ok = (name, cond, extra) => {
       ok('Escape closes Settings, not the ticket', await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); return true;`) && await until(`!${POP}`, 2000) && await js(`return !!${OT};`));
 
       ok('a new ticket starts from the defaults; its quick sizes are 1 2 3 4', await openNew() && await js(`var t=${OT}; return t.querySelector('[data-ot-size]').value==='25' && [...t.querySelectorAll('[data-ot-quick]')].slice(0,4).map(function(b){return b.textContent;}).join()==='1,2,3,4';`));
-      // A symbol and a live price: the stop 1.5% over a short, the target 2 R under it.
-      await js(`var i=${OT}.querySelector('[data-ot-symbol]'); i.value='NVDA'; i.dispatchEvent(new Event('input',{bubbles:true})); return true;`);
+      // A symbol and a limit typed in (the mock streams no live price): the stop 1.5% over the short, the target 2 R under it.
+      await js(`var i=${OT}.querySelector('[data-ot-symbol]'); i.value='NVDA'; i.dispatchEvent(new Event('input',{bubbles:true})); var l=${OT}.querySelector('[data-ot-limit]'); l.value='165'; l.dispatchEvent(new Event('input',{bubbles:true})); return true;`);
       ok('with a price the legs start where Settings say (stop 1.5% over the short, target 2 R under)', await until(`(function(){var t=${OT}, l=Number(t.querySelector('[data-ot-limit]').value), s=Number(t.querySelector('[data-ot-slPrice]').value), p=Number(t.querySelector('[data-ot-tpPrice]').value); return l>0 && Math.abs(s-Math.round(l*1.015*100)/100)<0.011 && Math.abs(p-(l-2*(s-l)))<0.03;})()`, 6000),
         await js(`var t=${OT}; return [t.querySelector('[data-ot-limit]').value, t.querySelector('[data-ot-slPrice]').value, t.querySelector('[data-ot-tpPrice]').value, 'last=' + (t.querySelector('[data-ot-last]')||{}).textContent, 'sym=' + t.querySelector('[data-ot-symbol]').value, [...t.querySelectorAll('input')].map(function(i){return [...i.attributes].map(function(a){return a.name}).filter(function(n){return /data-ot/.test(n)}).join('/')+'='+i.value;}).join(' ')].join(' | ');`));
       await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); return true;`);

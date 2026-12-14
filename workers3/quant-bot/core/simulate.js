@@ -27,8 +27,7 @@ import { TF_MIN, isIntraday, sessionCut, barSessions } from './timeframes.js';
 /** D8: a fill outside regular hours gives up a wider spread (pre and post x2, overnight x4, D2's probe: overnight quotes are wide). */
 export const EXT_SPREAD = Object.freeze({ pre: 2, post: 2, overnight: 4 });
 import { costXOf } from './scalp.js';
-import { chartTarget, chartTargetOn, wallSetOf, CT_YEAR } from './chart-target.js';
-import { prepSwing, levelsAsOf } from './detect-swing.js';
+import { chartTargetAt } from './chart-target.js';
 
 export const STOP_PAD_ATR = 0.25, FALLBACK_STOP_ATR = 2;
 
@@ -166,8 +165,6 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
   const trail = spec.exit && Array.isArray(spec.exit.trail) && spec.exit.trail.length ? spec.exit.trail : null;
   const chand = trail && trail.find((t) => t.kind === 'chandelier'), so = (spec.exit && spec.exit.scaleOut) || null;
   const stopX = ex.find(isStop), targetX = ex.find(isTarget), timeX = ex.find(isTime), ruleX = ex.filter((x) => !isStop(x) && !isTarget(x) && !isTime(x));
-  // 2026-12-14: the chart-read target (core/chart-target.js, opt-in) on daily strategies, from the levels as of the signal bar.
-  const ctOn = spec.timeframe === '1d' && !!targetX && chartTargetOn(spec), ctWalls = wallSetOf(spec);
   const slip = ((spec.costs && spec.costs.slippageCents) || 0) / 100, fees = !spec.costs || spec.costs.fees !== 'none';
   const sides = spec.side === 'both' ? ['long', 'short'] : [spec.side];
   const lead = firstRule(spec.entry || {});
@@ -252,10 +249,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
       else if (targetX.target === 'percent') target = px * (1 + sgn * targetX.value / 100);
       else if (targetX.target === 'level') { const lv = long ? p.res && p.res[iSig] : p.sup && p.sup[iSig]; if (lv != null && (long ? lv > px : lv < px)) target = lv; }
     }
-    if (ctOn && target != null && stop != null) {
-      const ct = chartTarget({ side, entry: px, stop, target, atr: a }, levelsAsOf(prepSwing(p.S.bars), iSig), p.S.bars.slice(Math.max(0, iSig - CT_YEAR + 1), iSig + 1), { walls: ctWalls });
-      if (ct) target = ct.target;
-    }
+    target = chartTargetAt(spec, p.S.bars, iSig, { side, entry: px, stop, target, atr: a });   // opt-in exit.chartTarget (core/chart-target.js)
     let shares = targetShares(px, riskPS, eq);
     if (!uncapped) shares = Math.min(shares, Math.floor(free() / px));
     if (caps && caps.maxDeployed > 0) { let used = 0; for (const q of pos.values()) used += q.shares * q.entry; shares = Math.min(shares, Math.floor(Math.max(0, caps.maxDeployed - used) / px)); }   // E1e: the deployed cap
