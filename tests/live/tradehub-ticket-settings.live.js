@@ -103,6 +103,7 @@ const ok = (name, cond, extra) => {
       const closeSet = () => js(`var s=document.querySelector('.stp-scrim [data-stp-close]'); if(s) s.click(); return true;`);
       ok('Settings has a Hotkeys card: off, each action with its key (Alt + N for New order, Alt + Shift + F for Flatten)', await openSet()
         && await js(`var p=${POP}; return !p.querySelector('[data-tks-hkon]').checked && ${cap('new')}.textContent==='Alt + N' && ${cap('flatten')}.textContent==='Alt + Shift + F' && p.querySelectorAll('[data-tks-key]').length===13;`));
+      ok('Iris cannot reach the Hotkeys card or Reset (data-iris-skip on the switch, every keycap and Reset)', await js(`var p=${POP}, all=[p.querySelector('[data-tks-hkon]'), p.querySelector('[data-tks-reset]'), ...p.querySelectorAll('[data-tks-key]')]; return all.length===15 && all.every(function(el){return !!el.closest('[data-iris-skip]');}) && !p.querySelector('[data-tks-size]').closest('[data-iris-skip]');`));
       // Hotkeys off: nothing fires.
       await closeSet(); await until(`!${POP}`, 2000);
       await js(`${OT}.querySelector('[data-ot-symbol]').focus(); return true;`);
