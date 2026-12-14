@@ -51,7 +51,7 @@ const ok = (name, cond, extra) => {
     ok('the journal: each row its own outlined card', await js(`var r=[...${P}.querySelectorAll('[data-ncx-live-ev]')]; return r.length===2 && r.every(function(x){return getComputedStyle(x).borderTopStyle==='solid';});`));
     ok('the pinks: the badge ring and the lit step marks', await js(`var b=getComputedStyle(${P}.querySelector('[data-ncx-live-badge]')).borderTopColor, i=getComputedStyle(${P}.querySelector('.ncl-steps i.is-on')).backgroundColor; return b==='rgb(240, 179, 203)' && i==='rgb(240, 179, 203)';`),
       await js(`return getComputedStyle(${P}.querySelector('[data-ncx-live-badge]')).borderTopColor;`));
-    await shot('live-1600');
+    await sleep(900); await shot('live-1600');
 
     console.log('\n2. Out of Iris\'s reach; Iris reads it');
     ok('Go live (mock), Back to paper, the kill switch sit inside [data-iris-skip]', await js(`return ['live-go','live-demote','live-kill'].every(function(k){ var b=${P}.querySelector('[data-ncx="'+k+'"]'); return b && !!b.closest('[data-iris-skip]'); });`));
