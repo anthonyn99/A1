@@ -60,6 +60,37 @@ export function eventItem(e) {
   return null;
 }
 
+/** Batch 13: a Live (mock) journal row (the live book's own D1) → an alert item. Its trades and stops read as paper's do,
+ *  under "Helios Live (mock)"; Go live, back to paper and size steps are changes; a demotion by Helios itself and every
+ *  guard are guards. Its own keys ('live:<id>') never meet paper's ('ev:<id>'). */
+export function liveItem(e) {
+  const route = 'cortex:live', key = 'live:' + e.id, k = String(e.event_key || '');
+  if (e.kind === 'stage') {
+    const what = k.startsWith('live-enroll-') ? 'went to Live (mock)' : k.startsWith('live-demote-') ? 'back to paper' : k.startsWith('live-auto-') ? 'back to paper (drift)' : k.startsWith('live-step-') ? 'size stepped up' : 'changed';
+    return { key, type: k.startsWith('live-auto-') ? 'guards' : 'changes', ts: e.ts, title: clip('Helios Live (mock): ' + (e.strategy || 'a strategy') + ' ' + what, 140), body: clip(e.why, 400), route };
+  }
+  if (e.kind === 'guard') return { key, type: 'guards', ts: e.ts, title: k.startsWith('kill-') ? 'Helios Live (mock): kill switch pressed' : 'Helios Live (mock): guard', body: clip(e.why, 400), route };
+  const item = eventItem(e);
+  return item ? { ...item, key, title: item.title.replace(/^Helios/, 'Helios Live (mock)'), route } : null;
+}
+
+/** The live book's new journal rows since its own cursor (bot_outbox in LIVE_DB); null without a live book. */
+async function liveRows(env, at) {
+  const ldb = env.LIVE_DB;
+  if (!ldb) return null;
+  const cur = await ldb.prepare('SELECT event_id, at FROM bot_outbox WHERE id = 1').first().catch(() => null);
+  if (!cur) return null;
+  const save = (id) => ldb.prepare('UPDATE bot_outbox SET event_id = ?, at = ? WHERE id = 1').bind(id, at).run();
+  if (cur.at == null) {   // first run: learn where it is, send nothing
+    const top = await ldb.prepare('SELECT MAX(id) AS id FROM bot_events').first();
+    await save(top?.id || 0);
+    return { rows: [], moved: false, save: async () => {} };
+  }
+  const { results } = await ldb.prepare('SELECT id, event_key, ts, kind, symbol, side, qty, price, strategy, why FROM bot_events WHERE id > ? ORDER BY id LIMIT ?').bind(cur.event_id, READ_MAX).all();
+  const rows = results || [];
+  return { rows, moved: rows.length > 0, save: () => (rows.length ? save(rows[rows.length - 1].id) : Promise.resolve()) };
+}
+
 /** Each lab run session in words (tools/strat research.mjs dueSession, sweep, study). */
 export const RUN_LABEL = { premarket: 'Before the open', midday: 'Midday', postclose: 'After the close', invest: 'Invest run', now: 'Research now', sweep: 'Library sweep', study: 'Trading strats study' };
 
@@ -119,6 +150,8 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
     // Batch 11 E3: issues confirmed and not alerted yet, and resolutions of ones that were (a few rows at most).
     issueItems(db).catch(() => ({ items: [], rows: [] })),
   ]);
+  const live = await liveRows(env, at).catch((e) => { console.warn('Helios Live (mock) alerts:', e.message); return null; });
+  const liveIt = live ? live.rows.map(liveItem).filter(Boolean) : [];
   // An unreadable brief row is skipped (and passed), never left to stop every later alert.
   const briefRows = (briefs.results || []).map((r) => { try { return JSON.parse(r.body); } catch (e) { return { day: r.day, broken: true }; } });
   const ready = briefRows.filter((b) => b.ready && !b.broken), passed = briefRows.filter((b) => b.ready || b.broken);
@@ -132,10 +165,10 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
   };
   // Never cut: at most READ_MAX events + 30 runs + 5 briefs (quant-api takes ITEMS_MAX 250 and folds a burst of trades).
   const ideaRows = ideas.results || [];
-  const items = [...evRows.map(eventItem), ...runRows.map((r) => runItem(r, nyClock(at).date)), ...ideaRows.map(ideaItem), ...ready.map(briefItem), ...iss.items].filter(Boolean);
-  if (next.event_id === cur.event_id && !runRows.length && !ideaRows.length && next.brief_day === cur.brief_day && !iss.items.length) return { sent: 0, items: 0 };
-  if (!items.length) { await save(next); return { sent: 0, items: 0 }; }
-  if (!env.CORTEX_SECRET) { await save(next); return { skipped: 'CORTEX_SECRET is not set on quant-bot', items: items.length }; }
+  const items = [...evRows.map(eventItem), ...runRows.map((r) => runItem(r, nyClock(at).date)), ...ideaRows.map(ideaItem), ...ready.map(briefItem), ...iss.items, ...liveIt].filter(Boolean);
+  if (next.event_id === cur.event_id && !runRows.length && !ideaRows.length && next.brief_day === cur.brief_day && !iss.items.length && !live?.moved) return { sent: 0, items: 0 };
+  if (!items.length) { await save(next); await live?.save(); return { sent: 0, items: 0 }; }
+  if (!env.CORTEX_SECRET) { await save(next); await live?.save(); return { skipped: 'CORTEX_SECRET is not set on quant-bot', items: items.length }; }
   let res;
   try {
     res = await fetchFn((env.QUANT_API_URL || QUANT_API) + '/alerts/cortex', { method: 'POST', headers: { 'content-type': 'application/json', 'x-cortex-secret': env.CORTEX_SECRET }, body: JSON.stringify({ items, day: nyClock(at).date }) });
@@ -144,6 +177,7 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
   // tick; quant-api dedupes by key, so nothing pushes twice. Only a 400 (a malformed batch) moves on.
   if (res.status >= 500 || res.status === 401 || res.status === 403) return { error: 'quant-api ' + res.status, items: items.length };
   await save(next);
+  await live?.save();
   if (iss.rows.length) await markSent(db, iss.rows);   // taken (or a malformed batch, which is never retried either)
   let j = {}; try { j = await res.json(); } catch (e) {}
   return res.ok ? { sent: (j.fired || []).length, items: items.length } : { error: 'quant-api ' + res.status + (j.error ? ': ' + j.error : ''), items: items.length };
