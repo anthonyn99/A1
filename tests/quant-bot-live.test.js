@@ -329,3 +329,104 @@ test('GET /live reads the Ready list from the real lifecycle (an empty book toda
   assert.equal(r.ok, true); assert.ok(Array.isArray(r.ready));
   assert.ok(r.ready.every((s) => s.style === 'swing'), 'only Swing could be listed');
 });
+
+// ---- L4 + L5: the ramp, drift and the auto-demote; the alerts ----
+
+const review = import('../workers3/quant-bot/lib/live-review.js');
+const DAYMS = 86_400_000;
+/** One closed (or held) long trade in a book: entry 100, stop 98 (1 R = $2 a share), out at 100 + 2R. */
+function trade(conn, id, { requested, r = null, qty = 2, status = 'closed', strategy = 'trend-ma-pullback', version = 1 }) {
+  conn.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,stop0,bar_time,requested,opened,status,why,spec) VALUES (?,?,?,?,'long','swing',?,100,98,98,?,?,?,?,'w','{}')")
+    .run(id, 'AMD', strategy, version, qty, requested - 60000, requested, requested + 1000, status);
+  conn.prepare("INSERT INTO bot_fills (id, client_id, ts, qty, price, side) VALUES (?, ?, ?, ?, 100, 'buy')").run(id + '-in', id, requested + 1000, qty);
+  if (r != null) conn.prepare("INSERT INTO bot_fills (id, client_id, ts, qty, price, side) VALUES (?, ?, ?, ?, ?, 'sell')").run(id + '-out', id, requested + 2 * DAYMS, qty, 100 + 2 * r);
+}
+
+test('the decision: demote on missed entries or drift, step up after a week of keeping up, never past 100%', async () => {
+  const { decide, REVIEW } = await review;
+  const row = { strategy: 's', version: 1, step: 0.25, enrolled: 0, stepped: 0 };
+  const ok = { paper: 6, live: 6, missed: 0, pairs: 5, drift: 0.05 };
+  assert.equal(decide(row, { ...ok, missed: 2 }, ok, DAYMS).decision, 'hold', '2 of 6 is 33%: needs over 30%... and 4 entries');
+  const m = decide(row, { ...ok, paper: 6, missed: 2 }, ok, DAYMS);
+  assert.ok(2 / 6 > REVIEW.missedMax);
+  assert.equal(m.decision, 'demote'); assert.equal(m.why, 'Live (mock): s v1 missed 2 of the 6 entries paper took, so it went back to paper');
+  assert.equal(decide(row, { ...ok, paper: 3, missed: 2 }, ok, DAYMS).decision, 'hold', 'not judged under 4 paper entries');
+  const d = decide(row, { ...ok, drift: -0.4 }, ok, DAYMS);
+  assert.equal(d.decision, 'demote'); assert.match(d.why, /made 0\.40 R a trade less than its paper twin over 5 trades/);
+  assert.equal(decide(row, { ...ok, pairs: 4, drift: -0.9 }, ok, DAYMS).decision, 'hold', 'drift needs 5 shared trades');
+  assert.equal(decide(row, ok, ok, 6 * DAYMS).decision, 'hold', 'not before a week');
+  const s = decide(row, ok, ok, 7 * DAYMS);
+  assert.equal(s.decision, 'step'); assert.equal(s.step, 0.5); assert.match(s.why, /trades 50% of its size now \(from 25%\)/);
+  assert.equal(decide({ ...row, step: 0.5 }, ok, ok, 7 * DAYMS).step, 1);
+  assert.equal(decide({ ...row, step: 1 }, ok, ok, 70 * DAYMS).decision, 'hold', 'nothing past 100%');
+  assert.equal(decide(row, ok, { ...ok, pairs: 2 }, 7 * DAYMS).decision, 'hold', '3 shared trades on the step');
+  assert.equal(decide(row, ok, { ...ok, drift: -0.2 }, 7 * DAYMS).decision, 'hold', 'within a tenth of an R');
+});
+
+test('the twin: an entry live skipped for a stated reason is not missed', async () => {
+  const { twinOf } = await review;
+  const P = new Map([['a', { closed: true, r: 1 }], ['b', { closed: true, r: -1 }], ['c', { closed: false, r: null }]]);
+  const L = new Map([['a', { closed: true, r: 0.8 }]]);
+  assert.deepEqual({ ...twinOf(P, L, new Set(['b'])), missedIds: undefined }, { paper: 3, live: 1, missed: 1, missedIds: undefined, pairs: 1, drift: -0.2, liveR: 0.8, paperR: 1 });
+});
+
+test('the daily review steps a strategy that kept up, once a day, and journals it in the live book', async (t) => {
+  const { liveReviewTick } = await review;
+  const { main, side, env } = liveEnvOf(t);
+  const t0 = Date.parse('2026-12-01T15:00:00Z');
+  side.conn.prepare("INSERT INTO live_enroll (strategy,version,status,step,enrolled,author,stepped,updated) VALUES ('trend-ma-pullback',1,'live',0.25,?,'tony',?,?)").run(t0, t0, t0);
+  for (let i = 0; i < 4; i++) { trade(main.conn, 'nc-' + i, { requested: t0 + i * 3600e3, r: 1 }); trade(side.conn, 'nc-' + i, { requested: t0 + i * 3600e3 + 5000, r: 0.95, qty: 1 }); }
+  const before = Date.parse('2026-12-09T20:00:00Z'), after = Date.parse('2026-12-09T21:15:00Z');   // 3:00 PM and 4:15 PM New York
+  assert.equal(await liveReviewTick(env, before), undefined, 'not before 4:10 PM');
+  assert.equal(await liveReviewTick({ DB: main.DB, LIVE_DB: side.DB }, after), undefined, 'not set up: nothing read');
+  assert.equal(await liveReviewTick(env, after), null);
+  const row = side.conn.prepare('SELECT step, stepped FROM live_enroll').get();
+  assert.equal(row.step, 0.5); assert.equal(row.stepped, after);
+  const body = JSON.parse(side.conn.prepare('SELECT body FROM live_review').get().body).strategies[0];
+  assert.deepEqual([body.paper, body.live, body.missed, body.pairs, body.drift, body.decision], [4, 4, 0, 4, -0.05, 'step']);
+  assert.equal(await liveReviewTick(env, after + 60000), undefined, 'once a day');
+  assert.equal(side.conn.prepare("SELECT COUNT(*) n FROM bot_events WHERE event_key LIKE 'live-step-%'").get().n, 1);
+  assert.equal(main.conn.prepare('SELECT COUNT(*) n FROM bot_events').get().n, 0, 'paper\'s journal untouched');
+});
+
+test('the daily review demotes a strategy that drifts from its paper twin, and one that misses entries', async (t) => {
+  const { liveReviewTick } = await review;
+  const { main, side, env } = liveEnvOf(t);
+  const t0 = Date.parse('2026-12-01T15:00:00Z');
+  side.conn.prepare("INSERT INTO live_enroll (strategy,version,status,step,enrolled,author,stepped,updated) VALUES ('trend-ma-pullback',1,'live',0.25,?,'tony',?,?), ('rs-momentum-swing',1,'live',0.25,?,'tony',?,?)").run(t0, t0, t0, t0, t0, t0);
+  for (let i = 0; i < 5; i++) { trade(main.conn, 'nc-d' + i, { requested: t0 + i * 3600e3, r: 1 }); trade(side.conn, 'nc-d' + i, { requested: t0 + i * 3600e3, r: 0.5 }); }
+  for (let i = 0; i < 4; i++) trade(main.conn, 'nc-m' + i, { requested: t0 + i * 3600e3, r: 1, strategy: 'rs-momentum-swing' });
+  trade(side.conn, 'nc-m0', { requested: t0, r: 1, strategy: 'rs-momentum-swing' });
+  side.conn.prepare("INSERT INTO bot_events (event_key, ts, day, kind, strategy, version, why) VALUES ('skip-nc-m1', ?, '2026-12-01', 'skip', 'rs-momentum-swing', 1, 'At its Live (mock) step the size rounds down to no shares')").run(t0 + 3600e3);
+  assert.equal(await liveReviewTick(env, Date.parse('2026-12-03T21:15:00Z')), null);
+  const st = Object.fromEntries(side.conn.prepare('SELECT strategy, status, why FROM live_enroll').all().map((r) => [r.strategy, r]));
+  assert.equal(st['trend-ma-pullback'].status, 'demoted'); assert.match(st['trend-ma-pullback'].why, /0\.50 R a trade less than its paper twin over 5 trades/);
+  assert.equal(st['rs-momentum-swing'].status, 'demoted', '2 of 4 missed (the third was skipped for its step, so explained)');
+  assert.match(st['rs-momentum-swing'].why, /missed 2 of the 4 entries paper took/);
+  assert.equal(side.conn.prepare("SELECT COUNT(*) n FROM bot_events WHERE event_key LIKE 'live-auto-%'").get().n, 2);
+});
+
+test('the alerts: Live (mock) journal rows reach quant-api under their own keys, with their own cursor', async (t) => {
+  const { liveItem, flushOutbox } = await import('../workers3/quant-bot/lib/outbox.js');
+  assert.deepEqual(liveItem({ id: 7, event_key: 'live-auto-s-1-5', kind: 'stage', strategy: 's', ts: 5, why: 'drift' }),
+    { key: 'live:7', type: 'guards', ts: 5, title: 'Helios Live (mock): s back to paper (drift)', body: 'drift', route: 'cortex:live' });
+  assert.equal(liveItem({ id: 8, event_key: 'live-step-s-1-5', kind: 'stage', strategy: 's', ts: 5, why: 'w' }).title, 'Helios Live (mock): s size stepped up');
+  assert.equal(liveItem({ id: 9, event_key: 'live-enroll-s-1-5', kind: 'stage', strategy: 's', ts: 5, why: 'w' }).type, 'changes');
+  assert.equal(liveItem({ id: 10, event_key: 'kill-x', kind: 'guard', ts: 5, why: 'w' }).title, 'Helios Live (mock): kill switch pressed');
+  const buy = liveItem({ id: 11, event_key: 'entry-x', kind: 'entry', side: 'long', qty: 2, symbol: 'AMD', price: 101.5, ts: Date.parse('2026-12-14T15:00:00Z'), why: 'w' });
+  assert.equal(buy.title, 'Helios Live (mock): Buy 2 AMD at 101.50'); assert.equal(buy.key, 'live:11'); assert.equal(buy.route, 'cortex:live');
+  assert.equal(liveItem({ id: 12, event_key: 'skip-x', kind: 'skip', ts: 5, why: 'w' }), null);
+
+  const { main, side } = liveEnvOf(t);
+  const sent = [];
+  const env = { DB: main.DB, LIVE_DB: side.DB, CORTEX_SECRET: 'x', QUANT_API_URL: 'https://q.example' };
+  const fetchFn = async (url, init) => { sent.push(JSON.parse(init.body).items); return new Response(JSON.stringify({ fired: [] }), { status: 200 }); };
+  const at = Date.parse('2026-12-14T15:00:00Z');
+  assert.deepEqual(await flushOutbox(env, at, { fetchFn }), { learned: true });   // paper's cursor learns
+  await flushOutbox(env, at + 1, { fetchFn });                                    // the live cursor learns
+  side.conn.prepare("INSERT INTO bot_events (event_key, ts, day, kind, strategy, why) VALUES ('live-enroll-s-1-9', ?, '2026-12-14', 'stage', 's', 'Tony sent s v1 to Live (mock)')").run(at);
+  const r = await flushOutbox(env, at + 2, { fetchFn });
+  assert.equal(r.items, 1); assert.equal(sent.at(-1)[0].title, 'Helios Live (mock): s went to Live (mock)');
+  assert.deepEqual(await flushOutbox(env, at + 3, { fetchFn }), { sent: 0, items: 0 }, 'nothing new: no request');
+  assert.equal(sent.length, 1);
+});
