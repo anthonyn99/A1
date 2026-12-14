@@ -130,11 +130,11 @@ test('a step that rounds to no shares is journaled as a skip in the live book, n
   const { paperCycle } = await import('../workers3/quant-bot/lib/paper-cycle.js');
   const { main, side, at } = await books(t);
   const broker = { account, positions: async () => [], orders: async () => [], fills: async () => [], submit: async () => assert.fail('nothing to send') };
-  const p = { strategy: 'amd-swing', symbol: 'AMD', version: 1, price: 900, stop: 860, target: 980, style: 'swing', side: 'long', barTime: at - 60000, why: 'fixture', maxPositions: 6, step: 0.25 };
+  const p = { strategy: 'amd-swing', symbol: 'AMD', version: 1, price: 100, stop: 95, target: 110, style: 'swing', side: 'long', barTime: at - 60000, why: 'fixture', maxPositions: 6, step: 0.25 };
   await paperCycle(liveEnv({ DB: main.DB, LIVE_DB: side.DB }), { now: at, session: { date: '2026-12-07', minutes: 575, openMin: 570, open: true, half: false, closeMin: 960 },
     rows: [{ id: 'amd-swing', version: 1, stage: 'active', spec: { id: 'amd-swing', horizon: 'swing' } }], outcomes: [p], exits: [], dataError: null }, broker, () => at);
   const why = side.conn.prepare("SELECT why FROM bot_events WHERE kind = 'skip'").all().map((r) => r.why);
-  assert.ok(why.some((w) => /Live \(mock\) step|rounds down|over|limit|max/i.test(w)), why.join(' | '));
+  assert.deepEqual(why, ['At its Live (mock) step the size rounds down to no shares']);
 });
 
 test('without its own settings row the live book does nothing (Helios off by default)', async (t) => {
