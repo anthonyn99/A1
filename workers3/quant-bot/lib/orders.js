@@ -166,12 +166,20 @@ export function activeProtection(row, orders, position) {
 export async function restoreProtection(db, broker, row, at, position, orders) {
   if (activeProtection(row, orders, position)) return true;
   const parent = orders.find((order) => order.client_order_id === row.client_id && Number(order.qty) > Number(order.filled_qty || 0));
+  let partial = null;
   if (parent) {
     if (parent.status !== 'pending_cancel') await broker.cancel(parent.id);
-    return false;
+    // A partly filled entry (2026-12-14, TSLA 1 of 3): Alpaca holds the bracket's stop until the whole entry fills, so
+    // the filled shares had no stop until the NEXT minute's check. Read the entry back once: when the cancel has
+    // landed, its legs are gone and the stop goes on the shares held in this same check.
+    if (!(Number(parent.filled_qty) > 0)) return false;
+    const back = await broker.orderWithLegs(parent.id);
+    if (!back || back.status !== 'canceled') return false;
+    partial = { filled: Number(back.filled_qty), of: Number(back.qty) };
+    orders = orders.filter((o) => o.id !== parent.id).concat([back]);
   }
   const history = row.order_body ? JSON.parse(row.order_body) : {};
-  if (row.target != null && row.broker_id) {
+  if (!partial && row.target != null && row.broker_id) {
     // The open-order list can omit the held stop or its filled parent. Read
     // the original bracket before attempting to place any replacement.
     const bracket = await broker.orderWithLegs(row.broker_id);
@@ -200,8 +208,11 @@ export async function restoreProtection(db, broker, row, at, position, orders) {
   if (!placed.id) throw new Error('Alpaca did not confirm the replacement stop');
   history.legs = [...(history.legs || []), placed];
   await db.prepare('UPDATE bot_order_intents SET order_body = ? WHERE client_id = ?').bind(JSON.stringify(history), row.client_id).run();
-  await logEvent(db, { key: 'protect-' + placed.id, ts: at, kind: 'stop-move', symbol: row.symbol,
-    side: row.side, qty, price: row.stop, strategy: row.strategy, version: row.version, why: 'Replaced a missing broker stop at the original risk price.' });
+  const sh = (n) => n + (n === 1 ? ' share' : ' shares');
+  await logEvent(db, { key: (partial ? 'partial-' : 'protect-') + placed.id, ts: at, kind: 'stop-move', symbol: row.symbol,
+    side: row.side, qty, price: row.stop, strategy: row.strategy, version: row.version,
+    why: partial ? `The entry filled ${partial.filled} of ${partial.of} shares, so the rest was canceled and a stop at $${Number(row.stop).toFixed(2)} now protects the ${sh(qty)} held.`
+      : 'Replaced a missing broker stop at the original risk price.' });
   return true;
 }
 
