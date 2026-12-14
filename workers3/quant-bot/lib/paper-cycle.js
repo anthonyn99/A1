@@ -61,7 +61,7 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
   if (config.settings.mode !== 'paper' || status.killPending) return { skipped: 'mode-or-kill' };
   try {
     const [account, positions, orders, known, calendar] = await Promise.all([
-      broker.account(), broker.positions(), broker.orders(), liveIntents(db), readMarketContext(db),
+      broker.account(), broker.positions(), broker.orders(), liveIntents(db), readMarketContext(env.CONTEXT_DB || db),   // Batch 13: Live (mock) reads the main book's calendar
     ]);
     const refreshed = await syncIntents(db, broker, known, positions, orders, scheduledAt);
     const book = reconcile(account, positions, orders, refreshed, { ...status, dayPaused: status.pauseDay === session.date }, config.settings.limits);

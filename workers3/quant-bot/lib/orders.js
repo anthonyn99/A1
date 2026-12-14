@@ -413,7 +413,10 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
       const asset = await broker.asset(p.symbol);
       if (asset.shortable !== true || asset.easy_to_borrow !== true || asset.tradable !== true) skip = 'Alpaca borrow eligibility is unavailable';
     }
-    const needed = p.price * verdict.qty * (p.side === 'short' ? 1.03 : 1);
+    // Batch 13 (lib/live.js): a Live (mock) entry carries its ramp step (0.25, 0.5, 1) of the size its book's limits allow.
+    const qty = p.step > 0 && p.step < 1 ? Math.floor(verdict.qty * p.step) : verdict.qty;
+    if (!skip && verdict.ok && qty < 1) skip = 'At its Live (mock) step the size rounds down to no shares';
+    const needed = p.price * qty * (p.side === 'short' ? 1.03 : 1);
     if (!skip && needed > exposure.buyingPower) skip = 'Insufficient Alpaca buying power';
     if (!skip && broker.latestTrades) {
       // AQ6: ONE latest-trade read a tick, made only when an entry is about to go, for every symbol still to enter.
@@ -425,10 +428,10 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
     }
     if (!skip) {
       const check = quotes ? checkNote(quotes[p.symbol], now, readFailed) : null;
-      const placed = await submitEntry(db, broker, p, row, verdict.qty, now, check);
+      const placed = await submitEntry(db, broker, p, row, qty, now, check);
       if (placed.ok || placed.uncertain) {
         exposure.buyingPower -= needed;
-        exposure.positions.push({ sym: p.symbol, side: p.side, style: p.style, strategy: p.strategy, price: p.price, stop: p.stop, qty: verdict.qty });
+        exposure.positions.push({ sym: p.symbol, side: p.side, style: p.style, strategy: p.strategy, price: p.price, stop: p.stop, qty });
       }
       if (!placed.ok) skip = placed.why;
     }
