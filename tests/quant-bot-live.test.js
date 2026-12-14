@@ -346,7 +346,7 @@ test('the decision: demote on missed entries or drift, step up after a week of k
   const { decide, REVIEW } = await review;
   const row = { strategy: 's', version: 1, step: 0.25, enrolled: 0, stepped: 0 };
   const ok = { paper: 6, live: 6, missed: 0, pairs: 5, drift: 0.05 };
-  assert.equal(decide(row, { ...ok, missed: 2 }, ok, DAYMS).decision, 'hold', '2 of 6 is 33%: needs over 30%... and 4 entries');
+  assert.equal(decide(row, { ...ok, missed: 1 }, ok, DAYMS).decision, 'hold', '1 of 6 missed is inside 30%');
   const m = decide(row, { ...ok, paper: 6, missed: 2 }, ok, DAYMS);
   assert.ok(2 / 6 > REVIEW.missedMax);
   assert.equal(m.decision, 'demote'); assert.equal(m.why, 'Live (mock): s v1 missed 2 of the 6 entries paper took, so it went back to paper');
