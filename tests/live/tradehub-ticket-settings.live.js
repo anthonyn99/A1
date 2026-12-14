@@ -118,7 +118,7 @@ const ok = (name, cond, extra) => {
       ok('Alt alone waits for the key', await js(`return ${cap('buy')}.textContent==='Press keys…';`));
       await press('KeyK', '˚', { alt: true });
       ok('Alt + K is taken for Buy', await until(`${cap('buy')}.textContent==='Alt + K'`, 2000));
-      if (true) await shot('tk2-hotkeys');
+      await js(`${cap('buy')}.scrollIntoView({block:'center'}); return true;`); await shot('tk2-hotkeys');
       await js(`${cap('sell')}.click(); return true;`); await press('KeyK', 'k', { alt: true });
       ok('Alt + K again for Sell is refused by name, under its row', await until(`/Alt\\+K is already Buy/.test((${POP}.querySelector('[data-tks-keyerr]')||{}).textContent||'')`, 2000) && await js(`return ${cap('sell')}.textContent==='Press keys…';`));
       await press('KeyF', 'f', { alt: true });
