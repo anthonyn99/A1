@@ -107,6 +107,24 @@ function fakeBot() {
         : { ok: true, trades: [t('TSM', 'short', 3, 2.4), t('AMD', 'long', 4, 1.2)], open: [{ symbol: 'WMT', side: 'long', shares: 7, entry: 125.73, entryT: now - 7200000, mark: 125.87, markT: now - 60000, pnl: 0.96, ret: 0.001, stop: 113.16, target: null, strategy: 'gap-fade', version: 2, name: 'Gap Fade', asOf: now }], next: '2026-11-12' } }; }
     if (p === '/trades') return { json: { ok: true, trades: [{ id: 'a', strategy: 'semis-orb', symbol: 'AMD', side: 'long', opened: now - 3600000, closed: now - 600000, pnl: 31.8, r: 2 }] } };
     if (p === '/strategies/sessions') { s.sessions = (s.sessions || []).concat(JSON.parse(req.postData || '{}')); return { json: { ok: true } }; }
+    // Batch 13: Helios Live (mock) (workers3/quant-bot lib/live-routes.js): a set-up book with one strategy on it, one Ready.
+    if (p.startsWith('/live')) {
+      const L = s.live || (s.live = { halted: null, enrolled: [{ strategy: 'trend-ma-pullback', version: 1, status: 'live', step: 0.5, enrolled: now - 9 * 86400000, stepped: now - 2 * 86400000, why: 'Live (mock): trend-ma-pullback v1 kept up with its paper twin over 3 trades (+0.02 R a trade), so it trades 50% of its size now (from 25%)', updated: now }],
+        ready: [{ id: 'rs-momentum-swing', version: 1, name: 'RS momentum swing', style: 'swing', score: 100 }], posts: [] });
+      if (req.method === 'POST') { const b = JSON.parse(req.postData || '{}'); L.posts.push([p, b]);
+        if (p === '/live/enroll') { const r = L.ready.find((x) => x.id === b.strategy); L.ready = L.ready.filter((x) => x !== r); L.enrolled.unshift({ strategy: b.strategy, version: b.version, status: 'live', step: 0.25, enrolled: now, stepped: now, why: 'Tony sent ' + (r ? r.name : b.strategy) + ' v1 to Live (mock) at a quarter of its size', updated: now }); return { json: { ok: true, step: 0.25, said: 'Tony sent ' + (r ? r.name : b.strategy) + ' v1 to Live (mock) at a quarter of its size' } }; }
+        if (p === '/live/demote') { const r = L.enrolled.find((x) => x.strategy === b.strategy); if (r) { r.status = 'demoted'; r.why = 'Tony sent it back to paper'; } return { json: { ok: true, said: 'back to paper' } }; }
+        if (p === '/live/kill') { L.halted = 'Tony pressed the kill switch'; return { json: { ok: true, halted: true, positions: [], orders: [], problems: [] } }; }
+        if (p === '/live/resume') { L.halted = null; return { json: { ok: true } }; }
+      }
+      if (p === '/live') { s.liveReads = (s.liveReads || 0) + 1; const caps = { book: 5000, maxDeployed: 2500, maxPosition: 1000, maxPositions: 4, riskMinPct: 0.25, riskMaxPct: 0.5, dailyLossPct: 2, drawdownPct: 8, shortsAllowed: false, stopRequired: true };
+        return { json: { ok: true, label: 'Live (mock)', configured: s.liveConfigured !== false, caps, limits: caps, weeklyLossPct: 4, styles: ['swing'], firstStep: 0.25, host: 'paper', mode: 'paper',
+          state: s.liveConfigured === false ? null : { equity: 5031.4, dayPnl: 12.6, deployed: 640, positions: [{ sym: 'AMD' }], lastCheck: now - 60000, halted: L.halted },
+          week: { week: '2026-11-30', equity: 5010.1, hit: null }, enrolled: s.liveConfigured === false ? [] : L.enrolled, ready: L.ready,
+          review: { day: '2026-11-27', at: now - 3 * 86400000, strategies: [{ strategy: 'trend-ma-pullback', version: 1, pairs: 3, drift: 0.02, missed: 0, paper: 3, live: 3, decision: 'step' }] },
+          events: [{ ts: now - 3600000, kind: 'entry', symbol: 'AMD', side: 'long', qty: 3, price: 162.4, strategy: 'trend-ma-pullback', version: 1, why: 'Pullback to the 20-day in an uptrend; stop $158.10, target $171.00.' },
+            { ts: now - 2 * 86400000, kind: 'stage', strategy: 'trend-ma-pullback', version: 1, why: 'Live (mock): trend-ma-pullback v1 kept up with its paper twin, so it trades 50% of its size now (from 25%)' }] } }; }
+    }
     if (p === '/strategies/stage') { const b = JSON.parse(req.postData || '{}'); s.stages = (s.stages || []).concat(b); return { json: { ok: true, stage: b.stage === 'reactivate' ? 'gated' : 'paused' } }; }
     return { status: 404, json: { ok: false, error: 'no route ' + p } };
   };
