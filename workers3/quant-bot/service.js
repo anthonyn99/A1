@@ -8,6 +8,7 @@ import { readSettings } from './lib/state.js';
 import { flattenPaper } from './lib/kill.js';
 import { paperCycle } from './lib/paper-cycle.js';
 import { runPaper } from './lib/paper-tick.js';
+import { liveBroker, liveEnv, liveInput, liveOn, liveRoster } from './lib/live.js';
 import { admit, review, closeOf } from './lib/lifecycle.js';
 import { briefTick } from './lib/brief.js';
 import { flushOutbox } from './lib/outbox.js';
@@ -45,6 +46,15 @@ export class CortexExecution extends DurableObject {
 
   liquidate() {
     return this.#serial(() => flattenPaper(this.env));
+  }
+
+  /** Batch 13: the Live (mock) book, on the instance named 'live' (its own queue): the same cycle on LIVE_DB and the
+   *  live account (lib/live.js). */
+  liveCycle(input) {
+    return this.#serial(async () => {
+      const env = liveEnv(this.env), { settings } = await readSettings(env.DB);
+      return paperCycle(env, input, liveBroker(this.env, settings));
+    });
   }
 }
 
@@ -93,7 +103,17 @@ export default {
     const inspect = (symbols, strategies, now, session, managed = []) => ctx.exports.CortexShard.inspect(symbols, strategies, now, session, managed);
     if (settings.mode === 'paper') {
       await step(results, 'trading', async () => {
-        const outcome = await runPaper(env, at, inspect, (input) => env.EXECUTION.getByName('account').cycle(input));
+        // Batch 13: Live (mock) runs after paper on the same signals, only while it has a strategy or a position.
+        const roster = await liveRoster(env).catch((e) => { results.live = e.message || String(e); return null; });
+        const live = liveOn(roster);
+        const outcome = await runPaper(env, at, inspect, async (input) => {
+          const done = await env.EXECUTION.getByName('account').cycle(input);
+          if (live) await step(results, 'live', async () => {
+            const o = await env.EXECUTION.getByName('live').liveCycle(liveInput(input, roster.enrolled));
+            return o?.reason ? o.reason : o?.checked ? null : undefined;
+          }, 'Live (mock)');
+          return done;
+        }, { liveHeld: live ? roster.intents : [] });
         if (outcome?.reason) console.warn('Helios:', outcome.reason);
         if (outcome?.skipped === 'market-unavailable') return 'the market clock could not be read' + (outcome.reason ? ': ' + outcome.reason : '');
         return outcome?.skipped === 'outside-session' ? undefined : null;

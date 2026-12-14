@@ -35,6 +35,7 @@ export const JOBS = {
   watchlist: { agent: null, label: 'Watchlist', severity: 'warn', what: 'Tony\'s watchlist was not read; the last one is used' },
   lifecycle: { agent: 'guardian', label: 'Promotions and reviews', severity: 'error', what: 'strategies were not admitted or reviewed' },
   trading: { agent: null, label: 'Trading tick', severity: 'error', what: 'the paper trading tick did not run' },
+  live: { agent: null, label: 'Live (mock) tick', severity: 'error', what: 'the Live (mock) book was not checked this minute' },   // Batch 13 (lib/live.js)
   brief: { agent: 'reporter', label: 'Daily brief', severity: 'warn', what: 'the brief was not written' },
   outbox: { agent: 'reporter', label: 'Alerts', severity: 'error', what: 'Helios\'s alerts could not be handed to TradeHub' },
   desk: { agent: 'reporter', label: 'Desk feed', severity: 'warn', what: 'the Desk board did not get the tick\'s events' },
