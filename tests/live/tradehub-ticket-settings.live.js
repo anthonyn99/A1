@@ -81,8 +81,8 @@ const ok = (name, cond, extra) => {
       // Reset asks first, in the page; No keeps everything; Yes puts it back.
       await js(`${OT}.querySelector('[data-ot-settings]').click(); return true;`); await until(`!!${POP}`, 3000);
       await press('[data-tks-reset]');
-      ok('Reset asks first, in the page (not the browser)', await until(`!!document.querySelector('#uim-overlay.show') && /Reset/.test(document.querySelector('#uim-overlay .uim-ok').textContent)`, 3000), await js(`return document.body.innerHTML.slice(-300);`));
-      await js(`document.querySelector('#uim-overlay .uim-ok').click(); return true;`);
+      ok('Reset asks first, in the page (not the browser)', await until(`!!document.querySelector('#uim-overlay.show') && /Reset/.test(document.querySelector('#uim-ok').textContent)`, 3000), await js(`return document.body.innerHTML.slice(-300);`));
+      await js(`document.querySelector('#uim-ok').click(); return true;`);
       ok('Yes puts every default back', await until(`${POP} && ${POP}.querySelector('[data-tks-side="buy"]').classList.contains('is-on') && ${POP}.querySelector('[data-tks-size]').value==='1' && ${POP}.querySelector('[data-tks-reset]').disabled`, 4000));
       ok('no sideways scroll with Settings open', await js(`return document.documentElement.scrollWidth <= window.innerWidth + 1;`));
       if (w === 390) await shot('tk1-settings-phone');
