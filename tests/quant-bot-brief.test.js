@@ -196,6 +196,7 @@ test('outbox D9b: overnight trades, trailed stops, promotions, stopped strategie
   assert.deepEqual([tr.type, tr.title, tr.route.startsWith('cortex:today:')], ['trail', 'Helios: AMD stop raised to 163.40', true]);
   assert.equal(e('stop-move', { event_key: 'trail-c2-99.00', symbol: 'TSM', side: 'short', price: 99 }).title, 'Helios: TSM stop lowered to 99');
   assert.equal(e('stop-move', { event_key: 'protect-o9', symbol: 'AMD' }).type, 'guards');   // a replaced missing stop: a guard
+  assert.deepEqual([e('stop-move', { event_key: 'partial-o9', symbol: 'TSLA' }).type, e('stop-move', { event_key: 'partial-o9', symbol: 'TSLA' }).title], ['guards', 'Helios: TSLA partly filled, stop placed']);
   assert.deepEqual([e('stage', { event_key: 'stage-orb-2-paper-9', strategy: 'orb' }).type, e('stage', { event_key: 'stage-orb-2-paper-9', strategy: 'orb' }).title], ['promote', 'Helios: orb promoted to paper']);
   assert.equal(e('stage', { event_key: 'stage-orb-2-active-9', strategy: 'orb' }).title, 'Helios: orb kept after its trial');
   assert.deepEqual([e('stage', { event_key: 'stage-orb-2-retired-9', strategy: 'orb' }).type, e('stage', { event_key: 'stage-orb-2-paused-9', strategy: 'orb' }).type], ['stopped', 'changes']);

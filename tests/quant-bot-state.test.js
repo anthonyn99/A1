@@ -294,6 +294,41 @@ test('a filled Alpaca bracket with a held stop clears the guard and admits a fre
   }, row, moment, position, []), false);
 });
 
+test('a partly filled bracket entry gets its stop in the same check, not the next minute (TSLA 2026-12-14)', async (t) => {
+  const { DB, conn } = await fixture(t);
+  const { submitEntry, clientId, restoreProtection } = await import('../workers3/quant-bot/lib/orders.js');
+  const moment = Date.parse('2026-12-14T16:19:13Z');
+  const plan = { strategy: 'scanner-watch-day', version: 1, symbol: 'TSLA', price: 365.37, stop: 366.37, target: 363.86,
+    barTime: moment - 300000, why: 'Partial fixture', style: 'day', side: 'short' };
+  const closing = { symbol: 'TSLA', side: 'buy', qty: '3', filled_qty: '0', group_id: 'tsla-bracket' };
+  const legsOf = (status) => [{ ...closing, id: 'tp', type: 'limit', status }, { ...closing, id: 'sl', type: 'stop', status }];
+  const parent = { id: 'parent', client_order_id: clientId(plan), symbol: 'TSLA', side: 'sell', status: 'partially_filled', qty: '3', filled_qty: '1', legs: legsOf('held') };
+  await enableFixturePaper(conn, moment);
+  await submitEntry(DB, { submit: async () => parent }, plan, { spec: { id: plan.strategy, horizon: 'day' } }, 3, moment - 60000);
+  const row = conn.prepare('SELECT * FROM bot_order_intents WHERE symbol = ?').get('TSLA');
+  const position = { symbol: 'TSLA', side: 'short', qty: '-1', qty_available: '-1' };
+  const venue = (back) => {
+    const calls = { cancel: [], submit: [] };
+    return { calls, cancel: async (id) => { calls.cancel.push(id); }, orderWithLegs: async () => back,
+      position: async () => position, submit: async (body) => { calls.submit.push(body); return { id: 'new-stop', status: 'new' }; } };
+  };
+  // The cancel has not landed yet: wait for the next check, place nothing.
+  const slow = venue({ ...parent, status: 'pending_cancel' });
+  assert.equal(await restoreProtection(DB, slow, row, moment, position, [parent]), false);
+  assert.deepEqual([slow.calls.cancel, slow.calls.submit.length], [['parent'], 0]);
+  // An unfilled entry is only canceled, as before: nothing is held, so no stop and no read-back.
+  const none = venue(null);
+  assert.equal(await restoreProtection(DB, none, row, moment, position, [{ ...parent, filled_qty: '0' }]), false);
+  assert.equal(none.calls.submit.length, 0);
+  // The cancel landed: the stop goes on the 1 share now, and the event says why.
+  const fast = venue({ ...parent, status: 'canceled', legs: legsOf('canceled') });
+  assert.equal(await restoreProtection(DB, fast, row, moment, position, [parent]), true);
+  assert.deepEqual(fast.calls.submit.map((b) => [b.qty, b.side, b.type, b.stop_price]), [['1', 'buy', 'stop', '366.37']]);
+  const ev = conn.prepare("SELECT event_key, why FROM bot_events WHERE kind = 'stop-move' AND symbol = 'TSLA'").get();
+  assert.equal(ev.event_key, 'partial-new-stop');
+  assert.match(ev.why, /filled 1 of 3 shares.*stop at \$366\.37 now protects the 1 share held/);
+});
+
 test('paper submissions use a stable id, reserve the symbol once and stop on the durable latch', async (t) => {
   const { DB, conn } = await fixture(t);
   const { submitEntry, clientId, liveIntents } = await import('../workers3/quant-bot/lib/orders.js');
