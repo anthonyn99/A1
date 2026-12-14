@@ -19,6 +19,7 @@ import { evalRule, series } from './strategy-rules.js';
 import { atr } from './indicators.js';
 import { replayTrail, extremes, minMove, scaleLevel } from './trail.js';
 import { liveTape, entryCheck } from './desk-tape.js';
+import { chartTarget, chartTargetOn, wallSetOf, levelsOfDaily, chartTargetText, CT_YEAR } from './chart-target.js';
 
 export const BAR_MINUTES = { '1m': 1, '2m': 2, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240 };
 
@@ -164,6 +165,14 @@ export function candidate(row, sym, data, { now, session }) {
   const stopX = exits.find(isStop), targetX = exits.find(isTarget);
   const plan = entryPrices(context, context.bars.length - 1, spec.side, { stopX, targetX, entry: spec.entry });
   if (!(plan.stop > 0)) return { skip: 'The rule fired, but the stop price is unavailable', barTime: bar.t };
+  // 2026-12-14 (opt-in exit.chartTarget, core/chart-target.js): a daily target comes in to the first wall the chart shows,
+  // from the levels as of the signal bar, exactly as core/simulate.js does at the entry.
+  let ct = null;
+  if (tf === '1d' && plan.target != null && chartTargetOn(spec)) {
+    const cb = context.bars;
+    ct = chartTarget({ side: spec.side, entry: plan.price, stop: plan.stop, target: plan.target, atr: atr(cb, 14).at(-1) }, levelsOfDaily(cb), cb.slice(-CT_YEAR), { walls: wallSetOf(spec) });
+    if (ct) plan.target = ct.target;
+  }
   const stop = r2(plan.stop), target = plan.target == null ? null : r2(plan.target);
   // Tony 2026-12-04: the backtest fills a daily signal at the next OPEN, but a limit at the signal close never fills on a
   // gap up (NET). A daily entry's limit sits DAILY_BAND past the close; size and R read this price, so the risk stays
@@ -171,7 +180,7 @@ export function candidate(row, sym, data, { now, session }) {
   const sgn = spec.side === 'short' ? -1 : 1, banded = r2(plan.price * (1 + sgn * (isIntraday(tf) ? 0 : DAILY_BAND)));
   const price = target != null && sgn * (target - banded) < 0.01 ? r2(plan.price) : banded;
   const why = explain(context, spec, bar, session) + ', stop $' + stop.toFixed(2) +
-    (target == null ? '' : ', target $' + target.toFixed(2)) + '.' + (lifted ? ` Opened on the session: ${lifted}.` : '') + (row.sizeX < 1 ? ` Size x${row.sizeX} after a losing streak.` : '');
+    (target == null ? '' : ct ? ', ' + chartTargetText(ct) : ', target $' + target.toFixed(2)) + '.' + (lifted ? ` Opened on the session: ${lifted}.` : '') + (row.sizeX < 1 ? ` Size x${row.sizeX} after a losing streak.` : '');
   return { symbol: sym, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style: styleOf(spec),
     price, stop, target, why, thesis: spec.thesis || null, barTime: bar.t, window: spec.window, flattenBy: spec.flattenBy,
     maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction), ...(row.sizeX < 1 ? { sizeX: row.sizeX } : {}),

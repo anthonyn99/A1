@@ -138,6 +138,7 @@ export function checkStrategy(spec, { bot = false, shadow = false, approvedSessi
 
   const ex = spec.exit && spec.exit.any;
   for (const why of [...checkTrail(spec.exit && spec.exit.trail, { hasStop: Array.isArray(ex) && ex.some(isStop) }), ...checkScaleOut(spec.exit && spec.exit.scaleOut, { hasStop: Array.isArray(ex) && ex.some(isStop) })]) e.push(why);   // D5, AQ7
+  if (spec.exit && spec.exit.chartTarget != null && typeof spec.exit.chartTarget !== 'boolean' && !['all', 'strong', 'year'].includes(spec.exit.chartTarget)) e.push('exit.chartTarget is true, false, or the walls it reads: all, strong or year');   // core/chart-target.js
   for (const why of [...checkStyle(spec), ...checkLeader(spec, rulesOf(spec))]) e.push(why);   // D6: the scalp style, the leader
   if (!Array.isArray(ex) || !ex.length) e.push('an exit is needed (a stop, a target, a number of bars or a rule)');
   else {
