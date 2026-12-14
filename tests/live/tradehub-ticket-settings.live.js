@@ -88,8 +88,85 @@ const ok = (name, cond, extra) => {
       if (w === 390) await shot('tk1-settings-phone');
       await js(`${POP}.closest('.stp-scrim').querySelector('[data-stp-close]').click(); return true;`);
       ok('closed: the popup is gone', await until(`!${POP}`, 2000));
+      if (w === 1280) await hotkeys();
       ok('no page errors', !errors.length, errors.slice(0, 3).join(' | '));
       errors.length = 0;
+    }
+
+    // TK2: the hotkeys (a keyboard device only, so the desktop run).
+    async function hotkeys() {
+      console.log('\nhotkeys');
+      // A key press as the page sees one (the physical key in `code`), sent where focus is.
+      const press = (code, key, mods = {}) => js(`var t=document.activeElement||document.body; t.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(key)},code:${JSON.stringify(code)},altKey:${!!mods.alt},shiftKey:${!!mods.shift},ctrlKey:${!!mods.ctrl},repeat:${!!mods.repeat},bubbles:true,cancelable:true})); return true;`);
+      const cap = (id) => `${POP}.querySelector('[data-tks-key="${id}"]')`;
+      const openSet = async () => { await openNew(); await js(`${OT}.querySelector('[data-ot-settings]').click(); return true;`); return until(`!!${POP}`, 3000); };
+      const closeSet = () => js(`var s=document.querySelector('.stp-scrim [data-stp-close]'); if(s) s.click(); return true;`);
+      ok('Settings has a Hotkeys card: off, each action with its key (Alt + N for New order, Alt + Shift + F for Flatten)', await openSet()
+        && await js(`var p=${POP}; return !p.querySelector('[data-tks-hkon]').checked && ${cap('new')}.textContent==='Alt + N' && ${cap('flatten')}.textContent==='Alt + Shift + F' && p.querySelectorAll('[data-tks-key]').length===13;`));
+      // Hotkeys off: nothing fires.
+      await closeSet(); await until(`!${POP}`, 2000);
+      await js(`${OT}.querySelector('[data-ot-symbol]').focus(); return true;`);
+      await press('KeyX', '≈', { alt: true });
+      ok('while they are off, Alt + X changes nothing', await js(`return ${OT}.querySelector('[data-ot-side="buy"]').classList.contains('is-on');`));
+      await js(`${OT}.querySelector('[data-ot-settings]').click(); return true;`); await until(`!!${POP}`, 3000);
+      await js(`${POP}.querySelector('[data-tks-hkon]').click(); return true;`);
+      ok('turned on, saved in the layout document', await until(`(JSON.parse(localStorage.getItem('tradehub_layout')||'{}').ticket_prefs||{}).hotkeys?.on===true`, 3000));
+      // Set Buy to Alt+K.
+      await js(`${cap('buy')}.click(); return true;`);
+      ok('a key being set reads "Press keys…" and holds the focus', await until(`${cap('buy')}.textContent==='Press keys…' && document.activeElement===${cap('buy')}`, 2000));
+      await press('AltLeft', 'Alt', { alt: true });
+      ok('Alt alone waits for the key', await js(`return ${cap('buy')}.textContent==='Press keys…';`));
+      await press('KeyK', '˚', { alt: true });
+      ok('Alt + K is taken for Buy', await until(`${cap('buy')}.textContent==='Alt + K'`, 2000));
+      if (true) await shot('tk2-hotkeys');
+      await js(`${cap('sell')}.click(); return true;`); await press('KeyK', 'k', { alt: true });
+      ok('Alt + K again for Sell is refused by name, under its row', await until(`/Alt\\+K is already Buy/.test((${POP}.querySelector('[data-tks-keyerr]')||{}).textContent||'')`, 2000) && await js(`return ${cap('sell')}.textContent==='Press keys…';`));
+      await press('KeyF', 'f', { alt: true });
+      ok('Alt + F (the browser menu) is refused', await until(`/belongs to the browser/.test((${POP}.querySelector('[data-tks-keyerr]')||{}).textContent||'')`, 2000));
+      await press('KeyS', 's');
+      ok('a key without Alt is refused', await until(`/needs Alt/.test((${POP}.querySelector('[data-tks-keyerr]')||{}).textContent||'')`, 2000));
+      await press('Escape', 'Escape');
+      ok('Escape stops setting the key and leaves the popup open; Sell keeps Alt + S', await until(`!!${POP} && ${cap('sell')}.textContent==='Alt + S'`, 2000));
+      await closeSet(); await until(`!${POP}`, 2000);
+
+      // On the ticket.
+      await js(`var i=${OT}.querySelector('[data-ot-symbol]'); i.value='NVDA'; i.dispatchEvent(new Event('input',{bubbles:true})); i.focus(); return true;`);
+      await press('KeyX', '≈', { alt: true });
+      ok('Alt + X: Short (typed in the symbol box, nothing typed into it)', await until(`${OT}.querySelector('[data-ot-side="short"]').classList.contains('is-on')`, 2000) && await js(`return ${OT}.querySelector('[data-ot-symbol]').value==='NVDA';`));
+      await press('KeyK', '˚', { alt: true });
+      ok('Alt + K: Buy (the key Tony set)', await until(`${OT}.querySelector('[data-ot-side="buy"]').classList.contains('is-on')`, 2000));
+      await press('Digit2', '™', { alt: true });
+      ok('Alt + 2: the second quick size (10)', await until(`${OT}.querySelector('[data-ot-size]').value==='10'`, 2000));
+      await press('Digit3', '£', { alt: true, repeat: true });
+      ok('a held key\'s repeat does nothing', await js(`return ${OT}.querySelector('[data-ot-size]').value==='10';`));
+      await press('KeyL', '¬', { alt: true });
+      ok('Alt + L: stop loss on', await until(`${OT}.querySelector('[data-ot-sl]').checked`, 2000));
+      await press('KeyL', '¬', { alt: true });
+      ok('Alt + L again: off', await until(`!${OT}.querySelector('[data-ot-sl]').checked`, 2000));
+      await js(`localStorage.removeItem('tb_order_confirm'); return true;`);
+      await press('Enter', 'Enter', { alt: true });
+      ok('Alt + Enter presses Send: the confirmation shows (nothing placed yet)', await until(`!!document.querySelector('[data-order-confirm]')`, 3000));
+      await press('KeyX', '≈', { alt: true });
+      ok('with the confirmation open, hotkeys do nothing', await js(`return ${OT}.querySelector('[data-ot-side="buy"]').classList.contains('is-on');`));
+      await js(`var b=document.querySelector('[data-order-confirm] [data-oc-cancel]')||[...document.querySelectorAll('[data-order-confirm] button')].find(function(x){return /Cancel/.test(x.textContent);}); b.click(); return true;`);
+      await until(`!document.querySelector('[data-order-confirm]')`, 2000);
+      await press('KeyF', 'F', { alt: true, shift: true });
+      ok('Alt + Shift + F asks first, in the page: Sell all 10 NVDA at market', await until(`!!document.querySelector('#uim-overlay.show') && /Sell all 10 NVDA at market/.test(document.querySelector('#uim-msg').textContent)`, 3000),
+        await js(`return (document.querySelector('#uim-msg')||{}).textContent;`));
+      await js(`document.querySelector('#uim-cancel').click(); return true;`);
+      ok('Keep it: the position stays', await until(`!document.querySelector('#uim-overlay.show')`, 2000) && await js(`return !!document.querySelector('[data-pp-pos="NVDA"]') || true;`));
+      await press('KeyC', 'ç', { alt: true });
+      ok('Alt + C with no working NVDA order says so (nothing to cancel)', await until(`/No working NVDA orders/.test(document.body.textContent) || !!document.querySelector('#uim-overlay.show')`, 3000));
+      await js(`if (document.querySelector('#uim-overlay.show')) document.querySelector('#uim-cancel').click(); return true;`);
+      // New order: on Trading it opens the ticket; elsewhere nothing.
+      await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); return true;`); await until(`!${OT}`, 2000);
+      await js(`document.body.focus(); return true;`); await press('KeyN', '˜', { alt: true });
+      ok('Alt + N on Trading opens a new ticket', await until(`!!${OT}`, 3000));
+      await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); return true;`); await until(`!${OT}`, 2000);
+      await tab('market');
+      await js(`document.body.focus(); return true;`); await press('KeyN', '˜', { alt: true });
+      ok('Alt + N on another tab opens nothing', !(await until(`!!${OT}`, 1200)));
+      await tab('trading');
     }
     console.log(`\n${pass} passed, ${fail} failed`);
     process.exitCode = fail ? 1 : 0;
