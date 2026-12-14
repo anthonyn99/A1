@@ -142,11 +142,11 @@ export async function probe(env, fetchFn) {
   const [acct, clock, orders] = await Promise.all([alpaca(env, '/v2/account', {}, fetchFn), alpaca(env, '/v2/clock', {}, fetchFn), alpaca(env, '/v2/orders?status=open&limit=1', {}, fetchFn)]);
   const a = acct.body || {};
   return json({ ok: acct.ok && clock.ok && orders.ok, host: PAPER_HOST,
-    account: acct.ok ? { status: a.status, currency: a.currency, equity: num(a.equity), cash: num(a.cash), buying_power: num(a.buying_power), pattern_day_trader: a.pattern_day_trader, shorting_enabled: a.shorting_enabled, trading_blocked: a.trading_blocked, multiplier: a.multiplier } : { error: acct.status },
+    account: acct.ok ? { status: a.status, currency: a.currency, equity: num(a.equity), cash: num(a.cash), buying_power: num(a.buying_power), shorting_enabled: a.shorting_enabled, trading_blocked: a.trading_blocked, multiplier: a.multiplier } : { error: acct.status },
     clock: clock.ok ? clock.body : { error: clock.status }, orders: orders.ok ? { open: (orders.body || []).length } : { error: orders.status },
     rateLimit: { limit: num(acct.limit), remaining: num(acct.remaining) } });
 }
-const acctOut = (x) => ({ equity: num(x.equity), last_equity: num(x.last_equity), cash: num(x.cash), buying_power: num(x.buying_power), long_value: num(x.long_market_value), short_value: num(x.short_market_value), pattern_day_trader: !!x.pattern_day_trader, daytrade_count: x.daytrade_count, status: x.status });
+const acctOut = (x) => ({ equity: num(x.equity), last_equity: num(x.last_equity), cash: num(x.cash), buying_power: num(x.buying_power), long_value: num(x.long_market_value), short_value: num(x.short_market_value), status: x.status });
 /** The account; with a T5 `book` (lib/books.js) its numbers are the book's, and `book` rides along. */
 export async function account(env, fetchFn, book = null) {
   const [a, c, kill] = await Promise.all([alpaca(env, '/v2/account', {}, fetchFn), alpaca(env, '/v2/clock', {}, fetchFn), killOn(env).catch(() => false)]);

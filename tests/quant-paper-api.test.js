@@ -48,7 +48,7 @@ const fakeFetch = async (url, init = {}) => {
   const k = A.plan.findIndex((x) => x.path === u.pathname && (x.method || 'POST') === method), forced = k >= 0 ? A.plan.splice(k, 1)[0] : null;
   if (forced) return res(forced.body, forced.status, forced.headers);
   const p = u.pathname;
-  if (p === '/v2/account') return res({ status: 'ACTIVE', currency: 'USD', equity: '100000', last_equity: '99500', cash: '100000', buying_power: '400000', long_market_value: '0', short_market_value: '0', pattern_day_trader: false, daytrade_count: 0, shorting_enabled: true, trading_blocked: false, multiplier: '4' });
+  if (p === '/v2/account') return res({ status: 'ACTIVE', currency: 'USD', equity: '100000', last_equity: '99500', cash: '100000', buying_power: '400000', long_market_value: '0', short_market_value: '0', shorting_enabled: true, trading_blocked: false, multiplier: '4' });
   if (p === '/v2/clock') return res({ is_open: false, next_open: '2026-11-16T09:30:00-05:00' });
   if (p === '/v2/positions' && method === 'GET') return res([{ symbol: 'NVDA', qty: '10', side: 'long', avg_entry_price: '100', current_price: '104', market_value: '1040', unrealized_pl: '40', unrealized_plpc: '0.04', unrealized_intraday_pl: '12' }]);
   if (p.startsWith('/v2/positions/') && method === 'GET') { const sym = p.split('/').pop(); return sym === 'NVDA' ? res({ symbol: 'NVDA', qty: '10', side: 'long' }) : res({ message: 'position does not exist' }, 404); }

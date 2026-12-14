@@ -97,7 +97,7 @@ function acctOut(a, bal) {
   const c = (bal.account_currency_assets || [])[0] || {};
   return { id: a.account_id, label: a.account_label, class: a.account_class, equity: num(bal.total_net_liquidation_value), last_equity: null, cash: num(bal.total_cash_balance),
     buying_power: num(c.buying_power != null ? c.buying_power : c.day_buying_power), day_buying_power: num(c.day_buying_power), overnight_buying_power: num(c.overnight_buying_power),
-    long_value: num(bal.total_market_value), short_value: null, day_pnl: num(bal.total_day_profit_loss), pattern_day_trader: false, daytrade_count: null, status: 'ACTIVE' };
+    long_value: num(bal.total_market_value), short_value: null, day_pnl: num(bal.total_day_profit_loss), status: 'ACTIVE' };
 }
 /** The account; with a T5 `book` (lib/books.js) its numbers are the book's, and `book` rides along. */
 export async function account(env, url, fetchFn = fetch, book = null) {

@@ -119,7 +119,7 @@ async function probeAlpaca(env, url) {
   const a = acct.body || {};
   return json({
     ok: acct.status === 200,
-    account: { status: acct.status, ms: acct.ms, state: a.status, equity: a.equity, cash: a.cash, buying_power: a.buying_power, shorting_enabled: a.shorting_enabled, multiplier: a.multiplier, pdt: a.pattern_day_trader, daytrade_count: a.daytrade_count, number_tail: String(a.account_number || '').slice(-4) },
+    account: { status: acct.status, ms: acct.ms, state: a.status, equity: a.equity, cash: a.cash, buying_power: a.buying_power, shorting_enabled: a.shorting_enabled, multiplier: a.multiplier, number_tail: String(a.account_number || '').slice(-4) },
     clock: { status: clock.status, ms: clock.ms, body: clock.body },
     calendar: { status: cal.status, ms: cal.ms, days: Array.isArray(cal.body) ? cal.body.map((d) => `${d.date} ${d.open}-${d.close}`) : cal.body },
     bars: { status: bars.status, ms: bars.ms, bytes: bars.bytes, next: bars.body && bars.body.next_page_token, perSymbol: bars.body && bars.body.bars ? Object.fromEntries(Object.entries(bars.body.bars).map(([s, b]) => [s, { n: b.length, last: b.length ? b[b.length - 1].t : null }])) : bars.body },
