@@ -321,3 +321,11 @@ test('GET /live: not set up shows the caps and the Ready list; set up adds the b
   assert.deepEqual(on.enrolled.map((r) => [r.strategy, r.status, r.step]), [['trend-ma-pullback', 'live', 0.25]]);
   assert.equal(on.events[0].kind, 'stage'); assert.equal(on.week, null);
 });
+
+test('GET /live reads the Ready list from the real lifecycle (an empty book today: nothing ready)', async (t) => {
+  const { getLiveBook } = await routes;
+  const { main } = liveEnvOf(t);
+  const r = await read(await getLiveBook({ DB: main.DB }));
+  assert.equal(r.ok, true); assert.ok(Array.isArray(r.ready));
+  assert.ok(r.ready.every((s) => s.style === 'swing'), 'only Swing could be listed');
+});
