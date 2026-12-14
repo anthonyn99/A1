@@ -240,3 +240,84 @@ test('Helios\'s kill switch stops both books when Live (mock) is set up', async 
   const only = await killBoth({ DB: d1(t).DB }, { confirm: true }, { broker: flatBroker([]) });
   assert.equal((await only.json()).live, undefined, 'no live book: paper\'s answer alone');
 });
+
+// ---- L3: Go live (mock), back to paper, resume ----
+
+const routes = import('../workers3/quant-bot/lib/live-routes.js');
+const READY = { ready: true, score: 100 };
+const S = (o = {}) => ({ id: 'trend-ma-pullback', version: 1, name: 'Trend pullback', stage: 'active', style: 'swing', readiness: READY, ...o });
+
+test('only an active Swing strategy whose readiness passes may go to Live (mock), in words', async () => {
+  const { notReady } = await routes;
+  assert.equal(notReady(S()), null);
+  assert.match(notReady(S({ stage: 'paper' })), /is on paper: only an active strategy can go to Live \(mock\)/);
+  assert.match(notReady(S({ style: 'day' })), /is a day strategy: Live \(mock\) takes swing only/);
+  assert.match(notReady(S({ readiness: { ready: false, score: 80 } })), /has not passed its readiness checklist/);
+  assert.match(notReady(S({ readiness: null })), /readiness/);
+  assert.equal(notReady(null), 'There is no such strategy');
+});
+
+function liveEnvOf(t) {
+  const main = d1(t), side = d1(t);
+  return { main, side, env: { DB: main.DB, LIVE_DB: side.DB, LIVE_ALPACA_KEY: 'k', LIVE_ALPACA_SECRET: 's' } };
+}
+const body = (o = {}) => ({ strategy: 'trend-ma-pullback', version: 1, confirm: true, by: 'tony', ...o });
+const read = async (r) => ({ status: r.status, ...(await r.json()) });
+
+test('Go live (mock): Tony only, confirmed, set up, ready; starts at a quarter; writes the book\'s settings once', async (t) => {
+  const { postEnroll } = await routes;
+  const { readSettings } = await import('../workers3/quant-bot/lib/state.js');
+  const { main, side, env } = liveEnvOf(t);
+  const strategies = [S(), S({ id: 'rsi-day', style: 'day' })];
+  assert.equal((await read(await postEnroll(env, body({ confirm: false }), { strategies }))).status, 400);
+  assert.equal((await read(await postEnroll(env, body({ by: 'iris' }), { strategies }))).status, 403);
+  assert.equal((await read(await postEnroll(env, body({ by: undefined }), { strategies }))).status, 403);
+  assert.equal((await read(await postEnroll({ DB: main.DB }, body(), { strategies }))).status, 409);
+  assert.match((await read(await postEnroll(env, body({ strategy: 'rsi-day' }), { strategies }))).error, /day strategy/);
+  assert.match((await read(await postEnroll(env, body({ version: 2 }), { strategies }))).error, /no such strategy/);
+  const ok = await read(await postEnroll(env, body(), { strategies, now: 1000 }));
+  assert.equal(ok.status, 200); assert.equal(ok.step, 0.25);
+  assert.equal(ok.said, 'Tony sent Trend pullback v1 to Live (mock) at a quarter of its size');
+  assert.deepEqual(side.conn.prepare('SELECT strategy, status, step, author FROM live_enroll').all().map((r) => ({ ...r })), [{ strategy: 'trend-ma-pullback', status: 'live', step: 0.25, author: 'tony' }]);
+  const set = (await readSettings(side.DB)).settings;
+  assert.equal(set.mode, 'paper'); assert.equal(set.limits.book, 5000); assert.equal(set.limits.shortsAllowed, false);
+  assert.match((await read(await postEnroll(env, body(), { strategies }))).error, /already on Live \(mock\)/);
+  assert.equal(side.conn.prepare('SELECT COUNT(*) n FROM bot_settings').get().n, 1, 'the settings row is written once');
+  assert.equal(main.conn.prepare('SELECT COUNT(*) n FROM bot_settings').get().n, 0, 'paper\'s settings untouched');
+  assert.equal(side.conn.prepare("SELECT COUNT(*) n FROM bot_events WHERE kind = 'stage'").get().n, 1);
+});
+
+test('back to paper and Go live again; a stopped book refuses Go live until resumed, and resumes only when flat', async (t) => {
+  const { postEnroll, postDemote, postResume } = await routes;
+  const { side, env } = liveEnvOf(t);
+  const strategies = [S()];
+  await postEnroll(env, body(), { strategies, now: 1 });
+  assert.equal((await read(await postDemote(env, { ...body(), confirm: false }))).status, 400);
+  const d = await read(await postDemote(env, body(), { now: 2 }));
+  assert.equal(d.status, 200); assert.match(d.said, /back to paper; its open Live \(mock\) positions keep their stops and exits/);
+  assert.equal((await read(await postDemote(env, body()))).status, 404, 'not on Live (mock) any more');
+  side.conn.prepare("UPDATE live_enroll SET step = 1").run();
+  assert.equal((await read(await postEnroll(env, body(), { strategies, now: 3 }))).step, 0.25, 'back on Live (mock): from a quarter again');
+  side.conn.exec("UPDATE bot_state SET halted = 'Tony pressed the kill switch', kill_pending = 1");
+  assert.match((await read(await postEnroll(env, body({ strategy: 'x-y' }), { strategies }))).error, /stopped by its kill switch/);
+  assert.match((await read(await postResume(env, { confirm: true }))).error, /has not finished closing/);
+  side.conn.exec('UPDATE bot_state SET kill_pending = 0');
+  assert.equal((await read(await postResume(env, { confirm: true }))).status, 200);
+  assert.equal(side.conn.prepare('SELECT halted FROM bot_state').get().halted, null);
+  assert.equal((await read(await postResume(env, { confirm: true }))).status, 409, 'not stopped');
+});
+
+test('GET /live: not set up shows the caps and the Ready list; set up adds the book, the week and the journal', async (t) => {
+  const { getLiveBook, postEnroll } = await routes;
+  const { main, side, env } = liveEnvOf(t);
+  const strategies = [S(), S({ id: 'rs-momentum-swing', name: 'RS momentum' }), S({ id: 'p', stage: 'paper' })];
+  const off = await read(await getLiveBook({ DB: main.DB }, { strategies }));
+  assert.equal(off.configured, false); assert.equal(off.label, 'Live (mock)'); assert.equal(off.caps.book, 5000);
+  assert.deepEqual(off.ready.map((s) => s.id), ['trend-ma-pullback', 'rs-momentum-swing']);
+  await postEnroll(env, body(), { strategies, now: Date.parse('2026-12-14T15:00:00Z') });
+  const on = await read(await getLiveBook(env, { strategies, now: Date.parse('2026-12-14T15:00:00Z') }));
+  assert.equal(on.configured, true); assert.equal(on.host, 'paper'); assert.equal(on.mode, 'paper');
+  assert.deepEqual(on.ready.map((s) => s.id), ['rs-momentum-swing'], 'an enrolled strategy leaves the Ready list');
+  assert.deepEqual(on.enrolled.map((r) => [r.strategy, r.status, r.step]), [['trend-ma-pullback', 'live', 0.25]]);
+  assert.equal(on.events[0].kind, 'stage'); assert.equal(on.week, null);
+});
