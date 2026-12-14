@@ -85,8 +85,8 @@ export async function reviewLive(env, now) {
   for (const row of results || []) {
     const [paper, live, explained] = await Promise.all([tradesOf(env.DB, row.strategy, row.version, row.enrolled), tradesOf(ldb, row.strategy, row.version, row.enrolled), explainedOf(ldb, row.strategy, row.version, row.enrolled)]);
     const twin = twinOf(paper, live, explained), since = row.stepped || row.enrolled;
-    const pick = (m) => new Map([...m].filter(([id]) => Number(String(id).split('-').pop()) >= since));
-    const onStep = twinOf(pick(paper), pick(live), explained);
+    const onStep = since === row.enrolled ? twin
+      : twinOf(...await Promise.all([tradesOf(env.DB, row.strategy, row.version, since), tradesOf(ldb, row.strategy, row.version, since)]), explained);
     const d = decide(row, twin, onStep, now);
     if (d.decision === 'demote') {
       await ldb.prepare("UPDATE live_enroll SET status = 'demoted', why = ?, updated = ? WHERE strategy = ? AND version = ? AND status = 'live'").bind(d.why, now, row.strategy, row.version).run();

@@ -10,6 +10,7 @@ import { paperCycle } from './lib/paper-cycle.js';
 import { runPaper } from './lib/paper-tick.js';
 import { liveBroker, liveEnv, liveInput, liveOn, liveRoster } from './lib/live.js';
 import { weeklyGuard } from './lib/live-guard.js';
+import { liveReviewTick } from './lib/live-review.js';
 import { admit, review, closeOf } from './lib/lifecycle.js';
 import { briefTick } from './lib/brief.js';
 import { flushOutbox } from './lib/outbox.js';
@@ -126,6 +127,8 @@ export default {
         return outcome?.skipped === 'outside-session' ? undefined : null;
       }, 'trading');
     }
+    // Batch 13 L4/L5: Live (mock)'s review after the close, once a day (lib/live-review.js): the ramp and the drift demotion.
+    if (env.LIVE_DB && settings.mode === 'paper') await step(results, 'live-review', () => liveReviewTick(env, at), 'Live (mock) review');
     // N8: the daily brief after the close (lib/brief.js); never in the way of the trading tick.
     if (settings.mode !== 'off') await step(results, 'brief', async () => { await briefTick(env, at); return null; }, 'brief');
     // N8: what happened this tick goes to quant-api as alerts (lib/outbox.js), in every mode (a kill while off too).
