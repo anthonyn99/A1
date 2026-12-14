@@ -13,7 +13,7 @@
 import { nyClock } from '../core/clock.js';
 import { isTradingDay } from '../core/holidays.js';
 import { logEvent } from './state.js';
-import { LIVE_LABEL } from './live.js';
+import { LIVE_LABEL, liveConfigured } from './live.js';
 
 export const RAMP = Object.freeze([0.25, 0.5, 1]);
 export const REVIEW = Object.freeze({
@@ -102,7 +102,7 @@ export async function reviewLive(env, now) {
 
 /** The cron step. → undefined (nothing to do), null (reviewed), or the error. Once a trading day, from 4:10 PM New York. */
 export async function liveReviewTick(env, at) {
-  if (!env.LIVE_DB) return undefined;
+  if (!liveConfigured(env)) return undefined;   // nothing to read until the live account is set up
   const { date, minutes } = nyClock(at);
   if (!isTradingDay(date) || minutes < REVIEW_FROM) return undefined;
   const ldb = env.LIVE_DB;
