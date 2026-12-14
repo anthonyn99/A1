@@ -45,7 +45,7 @@ const ok = (name, cond, extra) => {
     ok('its limits, in words (no shorts, Swing, the daily and weekly loss)', await js(`var t=${P}.querySelector('[data-ncx-live-limits]').innerText; return /\\$5,000\\.00/.test(t) && /0\\.25% to 0\\.5%/.test(t) && /2% \\(\\$100\\.00\\): new entries pause/.test(t) && /4% \\(\\$200\\.00\\): all back to paper/.test(t) && /Shorts\\s*None/.test(t) && /Swing/.test(t);`),
       await js(`return ${P}.querySelector('[data-ncx-live-limits]').innerText;`));
     ok('how a strategy graduates: 25%, 50%, 100%, then back to paper', await js(`return [...${P}.querySelectorAll('[data-ncx-live-ramp] li b')].map(function(b){return b.textContent;}).join()==='25%,50%,100%,Paper';`));
-    ok('the strategy on it: its step (2 of 3 marks lit), its review against paper, since when (rulebook 18)', await js(`var r=${P}.querySelector('[data-ncx-live-row="trend-ma-pullback"]'), t=r.innerText; return r.querySelectorAll('.ncl-steps i.is-on').length===2 && /50% of its size/.test(t) && /over 3 shared trades: \\+0\\.02 R a trade; 0 of 3 entries missed/.test(t) && /(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]+ \\d{1,2}, \\d{1,2}:\\d{2} (AM|PM)/.test(t) && /ago/.test(t);`),
+    ok('the strategy on it: its step (2 of 3 marks lit), its review against paper, since when (rulebook 18)', await js(`var r=${P}.querySelector('[data-ncx-live-row="trend-ma-pullback"]'), t=r.innerText; return r.querySelectorAll('.ncl-steps i.is-on').length===2 && /50% of its size/.test(t) && /over 3 shared trades: \\+0\\.02 R a trade; 0 of 3 entries missed/.test(t) && /(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]+ \\d{1,2}, \\d{1,2}:\\d{2} (AM|PM)/.test(t) && / · (just now|\\d+[mhd] ago)/.test(t);`),
       await js(`return ${P}.querySelector('[data-ncx-live-row]').innerText;`));
     ok('the Ready list offers Go live (mock), outlined', await js(`var b=${P}.querySelector('[data-ncx-live-readyrow="rs-momentum-swing"] [data-ncx="live-go"]'); return !!b && b.textContent==='Go live (mock)' && getComputedStyle(b).borderTopStyle==='solid' && !b.disabled;`));
     ok('the journal: each row its own outlined card', await js(`var r=[...${P}.querySelectorAll('[data-ncx-live-ev]')]; return r.length===2 && r.every(function(x){return getComputedStyle(x).borderTopStyle==='solid';});`));
@@ -55,7 +55,7 @@ const ok = (name, cond, extra) => {
 
     console.log('\n2. Out of Iris\'s reach; Iris reads it');
     ok('Go live (mock), Back to paper, the kill switch sit inside [data-iris-skip]', await js(`return ['live-go','live-demote','live-kill'].every(function(k){ var b=${P}.querySelector('[data-ncx="'+k+'"]'); return b && !!b.closest('[data-iris-skip]'); });`));
-    ok('Iris\'s screen control does not list them', await js(`var S=await import('/A1/TradeHub/iris/screen.js'); var list=(S.controls ? S.controls() : (S.census ? S.census() : [])); var names=JSON.stringify(list); return !/Go live \\(mock\\)|Back to paper|Kill switch/.test(names);`),
+    ok('Iris\'s screen control does not list them', await js(`var S=await import('/A1/TradeHub/iris/screen.js'); var list=(S.controls ? S.controls() : (S.census ? S.census() : [])); var names=list.map(function(x){return x.label;}).join("|"); return !/Go live \\(mock\\)|Back to paper|Kill switch/.test(names);`),
       await js(`var S=await import('/A1/TradeHub/iris/screen.js'); return Object.keys(S).join();`));
     ok('Iris reads the book (status, step, Ready) and has no Go live', await js(`var R=(await import('/A1/TradeHub/iris/reg/index.js')).Registry; var e=R.list().find(function(x){return x.id==='helios-live';}); var r=await e.readers.book.read(); return r.status==='running' && r.strategies[0].step===0.5 && r.ready[0].id==='rs-momentum-swing' && !Object.keys(e.actions).some(function(k){return /go|enroll|resume/i.test(k);});`));
 
@@ -76,7 +76,6 @@ const ok = (name, cond, extra) => {
     ok('the kill switch asks first (danger), says paper keeps trading', await until(`document.querySelector('#uim-overlay.show') && /Paper keeps trading/.test(document.querySelector('#uim-msg').textContent)`, 3000));
     await yes();
     ok('...then the book says Stopped, and offers Resume instead', await until(`${P}.querySelector('[data-ncx-live-status="Stopped"]') && ${P}.querySelector('[data-ncx="live-resume"]') && !${P}.querySelector('[data-ncx="live-kill"]')`, 4000));
-    ok('...Go live waits for Resume', await js(`return true;`));
     await js(`${P}.querySelector('[data-ncx="live-resume"]').click(); return 1;`);
     ok('Resume asks first, then it runs again', await yes() && await until(`${P}.querySelector('[data-ncx-live-status="Running"]')`, 4000) && posts().map((x) => x[0]).join() === '/live/enroll,/live/demote,/live/kill,/live/resume');
     ok('nothing polls: one read on open and one after each of the four actions', bot.liveReads === 6, bot.liveReads);
