@@ -36,7 +36,7 @@ export async function getLiveBook(env, { now = Date.now(), strategies: given = n
   const strategies = given || await strategiesOf(env);
   const ready = strategies.filter((s) => !notReady(s)).map((s) => ({ id: s.id, version: s.version, name: s.name, style: s.style, score: s.readiness.score }));
   const base = { ok: true, label: LIVE_LABEL, configured: liveConfigured(env), caps: LIVE_CAPS, weeklyLossPct: LIVE_WEEKLY_LOSS_PCT, styles: LIVE_STYLES_DEFAULT, firstStep: FIRST_STEP };
-  if (!base.configured) return json({ ...base, ready, enrolled: [], state: null, week: null, events: [], host: 'paper' });
+  if (!base.configured) return json({ ...base, ready, enrolled: [], state: null, week: null, events: [], review: null, host: 'paper' });
   const db = env.LIVE_DB, week = weekOf(now);
   const [settings, state, rows] = await Promise.all([
     readSettings(cappedDb(db)), readBotState(db),
@@ -44,12 +44,15 @@ export async function getLiveBook(env, { now = Date.now(), strategies: given = n
       db.prepare('SELECT strategy, version, status, step, enrolled, stepped, why, updated FROM live_enroll ORDER BY updated DESC LIMIT 40'),
       db.prepare('SELECT week, equity, hit FROM live_week WHERE week = ?').bind(week),
       db.prepare('SELECT ts, kind, symbol, side, qty, price, strategy, version, why FROM bot_events ORDER BY ts DESC LIMIT 30'),
+      db.prepare('SELECT day, at, body FROM live_review ORDER BY day DESC LIMIT 1'),   // L4/L5: the last review (each strategy against its paper twin)
     ]),
   ]);
-  const [enrolled, weeks, events] = rows.map((r) => r.results || []);
+  const [enrolled, weeks, events, reviews] = rows.map((r) => r.results || []);
+  let review = null;
+  try { review = reviews[0] ? { day: reviews[0].day, at: reviews[0].at, ...JSON.parse(reviews[0].body) } : null; } catch (e) { review = null; }
   const live = new Set(enrolled.filter((r) => r.status === 'live').map((r) => r.strategy + ':' + r.version));
   return json({ ...base, host: liveHost(env, settings.settings) === ALPACA_PAPER ? 'paper' : 'real', mode: settings.settings.mode,
-    limits: settings.settings.limits, state, week: weeks[0] || null, enrolled,
+    limits: settings.settings.limits, state, week: weeks[0] || null, enrolled, review,
     ready: ready.filter((s) => !live.has(s.id + ':' + s.version)), events });
 }
 

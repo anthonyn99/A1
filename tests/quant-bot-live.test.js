@@ -320,6 +320,10 @@ test('GET /live: not set up shows the caps and the Ready list; set up adds the b
   assert.deepEqual(on.ready.map((s) => s.id), ['rs-momentum-swing'], 'an enrolled strategy leaves the Ready list');
   assert.deepEqual(on.enrolled.map((r) => [r.strategy, r.status, r.step]), [['trend-ma-pullback', 'live', 0.25]]);
   assert.equal(on.events[0].kind, 'stage'); assert.equal(on.week, null);
+  assert.equal(on.review, null, 'no review yet');
+  side.conn.prepare('INSERT INTO live_review (day, at, body) VALUES (?, ?, ?)').run('2026-12-14', 9, JSON.stringify({ strategies: [{ strategy: 'trend-ma-pullback', drift: 0.1 }] }));
+  const rv = (await read(await getLiveBook(env, { strategies }))).review;
+  assert.equal(rv.day, '2026-12-14'); assert.equal(rv.strategies[0].drift, 0.1);
 });
 
 test('GET /live reads the Ready list from the real lifecycle (an empty book today: nothing ready)', async (t) => {
