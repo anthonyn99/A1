@@ -14,7 +14,7 @@ import { tapeCanLift } from '../core/desk-tape.js';
 import { styleOf } from '../core/scalp.js';
 import { liveFresh, LIVE_STYLES } from './live-intent.js';
 
-export async function runPaper(env, now, inspect, execute, { broker = paperBroker(env), cache = globalThis.caches?.default, fetchFn = fetch } = {}) {
+export async function runPaper(env, now, inspect, execute, { broker = paperBroker(env), cache = globalThis.caches?.default, fetchFn = fetch, liveHeld = [] } = {}) {
   const clock = nyClock(now);
   if (!isTradingDay(clock.date) || clock.minutes < 570 || clock.minutes > 970) return { skipped: 'outside-session' };
   let session, rows, intents;
@@ -25,6 +25,10 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
     return { skipped: 'market-unavailable', reason: error.message };
   }
   if (session.openMin == null || (!session.open && !session.closedForDay)) return { skipped: 'market-unavailable' };
+  // Batch 13: the Live (mock) book's open rows join paper's (lib/live.js), so a position only live still holds gets its
+  // exits; a pair shares one order id, and paper's row stands for both.
+  const ids = new Set(intents.map((row) => row.client_id));
+  intents = intents.concat(liveHeld.filter((row) => !ids.has(row.client_id)));
   const held = intents.filter((row) => ['held', 'closing'].includes(row.status)).map((row) => ({
     id: row.client_id, sym: row.symbol, side: row.side, style: row.style, opened: row.opened || row.requested, spec: JSON.parse(row.spec),
     entry: Number(row.entry_price), stop: Number(row.stop), stop0: row.stop0 == null ? Number(row.stop) : Number(row.stop0),
