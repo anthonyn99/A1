@@ -186,6 +186,10 @@ here in full and wins over any older doc:
   account, $5,000, every desk, labeled "Live (mock)" everywhere; the pattern day trader rule is gone, never re-add it):
   read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\helios-live.md`; artifact chapter `#live` (chapter 34) + the
   repo copy. **COMPLETE 2026-12-14**; its paper account is connected (2026-12-14); never reset it (its §0).
+- **Orca Deliberation + Analysis on Orca** ("continue Deliberation", "continue Analysis on Orca"; Batch 14, 2026-12-15,
+  DL0-DL8: MAGI's council built into Orca for Tony and Veda, then TradeHub's Analysis moved onto it, in the background):
+  read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\analysis-orca.md`, build the phase it names; after every
+  sub-step tick it, log it, and update the artifact's `#deliberate` section (chapter 35) + the repo copy.
 - **Iris improvements** ("continue Iris", any change to Iris or TradeHub): Batch 9 (planned 2026-12-09, I0-I12 + MEM):
   **COMPLETE 2026-12-10**. Read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\iris.md`. Rulebook 23
   (every TradeHub change keeps Iris current) and 24 (Iris deletes only safely: asks first, undoable, never permanent) apply to every TradeHub edit.
