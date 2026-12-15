@@ -54,22 +54,22 @@ test('paper\'s broker is unchanged by the split (same host, same keys)', async (
   assert.throws(() => paperBroker({}), /dedicated Alpaca paper account is not configured/);
 });
 
-test('the live share of a tick: only enrolled Swing versions, each with its step; exits pass whole', async () => {
+test('the live share of a tick: only enrolled versions, each with its step; exits pass whole', async () => {
   const { liveInput, liveOn, unionHeld } = await live;
   const rows = [{ id: 'swing-a', spec: { horizon: 'swing' } }, { id: 'day-b', spec: { horizon: 'day' } }, { id: 'swing-c', spec: { horizon: 'swing' } }];
   const input = { now: 1, rows, exits: [{ id: 'nc-x', why: 'stop' }], trails: [{ id: 'nc-y' }], scales: [],
     outcomes: [
       { strategy: 'swing-a', version: 2, symbol: 'AMD' },              // enrolled, step 0.25
       { strategy: 'swing-a', version: 1, symbol: 'AMD' },              // an older version: not enrolled
-      { strategy: 'day-b', version: 1, symbol: 'TSLA' },               // enrolled but Day: Swing only
+      { strategy: 'day-b', version: 1, symbol: 'TSLA' },               // enrolled, a Day strategy
       { strategy: 'swing-c', version: 1, symbol: 'NVDA' },             // not enrolled
       { strategy: 'swing-a', version: 2, symbol: 'MU', skip: 'no' },   // a skip is paper's to journal
     ] };
   const out = liveInput(input, [{ strategy: 'swing-a', version: 2, step: 0.25 }, { strategy: 'day-b', version: 1, step: 1 }]);
-  assert.deepEqual(out.outcomes, [{ strategy: 'swing-a', version: 2, symbol: 'AMD', step: 0.25 }]);
+  assert.deepEqual(out.outcomes, [{ strategy: 'swing-a', version: 2, symbol: 'AMD', step: 0.25 }, { strategy: 'day-b', version: 1, symbol: 'TSLA', step: 1 }]);
   assert.equal(out.exits, input.exits); assert.equal(out.trails, input.trails);
   assert.deepEqual(input.outcomes.length, 5, 'the paper input is not changed');
-  assert.equal(liveInput(input, [{ strategy: 'day-b', version: 1, step: 1 }], ['swing', 'day']).outcomes[0].symbol, 'TSLA', 'another desk only by setting');
+  assert.equal(liveInput(input, [{ strategy: 'day-b', version: 1, step: 1 }], ['swing']).outcomes.length, 0, 'a desk left out by setting');
   assert.equal(liveOn(null), false); assert.equal(liveOn({ enrolled: [], intents: [] }), false);
   assert.equal(liveOn({ enrolled: [{}], intents: [] }), true); assert.equal(liveOn({ enrolled: [], intents: [{}] }), true, 'a held position keeps it running');
   assert.deepEqual(unionHeld([{ client_id: 'a', b: 'paper' }], [{ client_id: 'a', b: 'live' }, { client_id: 'z' }]).map((r) => r.client_id + (r.b || '')), ['apaper', 'z']);
@@ -162,8 +162,10 @@ test('the live book never reads limits looser than LIVE_CAPS; paper\'s are uncha
   conn.prepare('INSERT INTO bot_settings (version, at, author, reason, body) VALUES (1, 1, ?, ?, ?)').run('hand', 'a loose row', JSON.stringify({ ...DEFAULTS, mode: 'paper', limits: loose }));
   const L = (await readSettings(cappedDb(DB))).settings.limits;
   for (const k of ['book', 'maxDeployed', 'riskMaxPct', 'maxPosition', 'maxPositions', 'dailyLossPct', 'maxShortExposure']) assert.equal(L[k], LIVE_CAPS[k], k);
-  assert.equal(L.shortsAllowed, false); assert.equal(L.stopRequired, true);
-  assert.deepEqual(L.styleShare, { day: 0, swing: 1, invest: 0, scalp: 0 });
+  assert.equal(L.shortsAllowed, true); assert.equal(L.stopRequired, true);
+  assert.deepEqual(L.styleShare, { day: 0.5, swing: 1, invest: 1, scalp: 1 }, 'a tighter stored share stays');
+  assert.deepEqual(LIVE_CAPS.styleShare, { day: 1, swing: 1, invest: 1, scalp: 1 });
+  assert.deepEqual((await import('../workers3/quant-bot/core/risk-book.js')).checkLimits(LIVE_CAPS), [], 'the ceilings hold together');
   assert.equal((await readSettings(DB)).settings.limits.maxDeployed, 40000, 'a book without a ceiling reads what it stored');
   // A tighter row stays tighter.
   conn.prepare('INSERT INTO bot_settings (version, at, author, reason, body) VALUES (2, 2, ?, ?, ?)').run('tony', 'tighter', JSON.stringify({ ...DEFAULTS, mode: 'paper', limits: { ...LIVE_CAPS, maxPositions: 2, riskMaxPct: 0.3 } }));
@@ -172,7 +174,7 @@ test('the live book never reads limits looser than LIVE_CAPS; paper\'s are uncha
   assert.equal((await readSettings(cappedDb(d1(t).DB))).settings.limits.book, 5000, 'no row: the caps, mode off');
 });
 
-test('a short never opens in the live book (no shorts under its caps)', async (t) => {
+test('a Swing short never opens in the live book (a short is a day trade only)', async (t) => {
   const { liveEnv } = await live;
   const { paperCycle } = await import('../workers3/quant-bot/lib/paper-cycle.js');
   const { main, side, at } = await books(t);
@@ -181,6 +183,26 @@ test('a short never opens in the live book (no shorts under its caps)', async (t
   await paperCycle(liveEnv({ DB: main.DB, LIVE_DB: side.DB }), { now: at, session: { date: '2026-12-07', minutes: 575, openMin: 570, open: true, half: false, closeMin: 960 },
     rows: [{ id: 'amd-swing', version: 1, stage: 'active', spec: { id: 'amd-swing', horizon: 'swing' } }], outcomes: [p], exits: [], dataError: null }, broker, () => at);
   assert.equal(side.conn.prepare("SELECT COUNT(*) n FROM bot_events WHERE kind = 'skip'").get().n, 1);
+  assert.match(side.conn.prepare("SELECT why FROM bot_events WHERE kind = 'skip'").get().why, /a short is a day trade only/);
+});
+
+test('Day, Scalp and Invest entries open in the live book at their step; a Day short too, as a sell', async (t) => {
+  const { liveEnv, liveInput } = await live;
+  const { paperCycle } = await import('../workers3/quant-bot/lib/paper-cycle.js');
+  for (const [style, dir] of [['day', 'long'], ['day', 'short'], ['scalp', 'long'], ['invest', 'long']]) {
+    const { main, side, at } = await books(t), sent = [], short = dir === 'short';
+    const broker = { account, positions: async () => [], orders: async () => [], fills: async () => [], asset: async () => ({ shortable: true, easy_to_borrow: true, tradable: true }),
+      orderByClient: async () => null, submit: async (b) => { sent.push(b); return { id: 'x', status: 'accepted', qty: b.qty, filled_qty: '0', ...b }; } };
+    const spec = { id: 'amd-x', horizon: style === 'scalp' ? 'day' : style, ...(style === 'scalp' ? { style } : {}) };
+    const p = { strategy: 'amd-x', symbol: 'AMD', version: 1, price: 20, stop: short ? 20.5 : 19.5, target: short ? 19 : 21, side: dir, style, barTime: at - 60000, why: 'fixture', maxPositions: 6 };
+    const input = liveInput({ now: at, session: { date: '2026-12-07', minutes: 575, openMin: 570, open: true, half: false, closeMin: 960 },
+      rows: [{ id: 'amd-x', version: 1, stage: 'active', spec }], outcomes: [p], exits: [], dataError: null }, [{ strategy: 'amd-x', version: 1, step: 0.25 }]);
+    await paperCycle(liveEnv({ DB: main.DB, LIVE_DB: side.DB }), input, broker, () => at);
+    const why = side.conn.prepare("SELECT why FROM bot_events WHERE kind = 'skip'").get()?.why;
+    assert.equal(sent.length, 1, style + ' ' + dir + ': ' + why);
+    assert.equal(sent[0].side, short ? 'sell' : 'buy');
+    assert.ok(Number(sent[0].qty) >= 1 && Number(sent[0].qty) * 20 <= 250, 'a quarter of the $1,000 position cap at most: ' + sent[0].qty);
+  }
 });
 
 test('the week starts on Monday (New York)', async () => {
@@ -247,11 +269,14 @@ const routes = import('../workers3/quant-bot/lib/live-routes.js');
 const READY = { ready: true, score: 100 };
 const S = (o = {}) => ({ id: 'trend-ma-pullback', version: 1, name: 'Trend pullback', stage: 'active', style: 'swing', readiness: READY, ...o });
 
-test('only an active Swing strategy whose readiness passes may go to Live (mock), in words', async () => {
+test('any desk may go to Live (mock) once active and ready; a Scanner lane on its paper trial alone', async () => {
   const { notReady } = await routes;
   assert.equal(notReady(S()), null);
   assert.match(notReady(S({ stage: 'paper' })), /is on paper: only an active strategy can go to Live \(mock\)/);
-  assert.match(notReady(S({ style: 'day' })), /is a day strategy: Live \(mock\) takes swing only/);
+  for (const style of ['day', 'swing', 'invest', 'scalp']) assert.equal(notReady(S({ style })), null, style);
+  assert.match(notReady(S({ style: 'day' }), ['swing']), /is a day strategy: Live \(mock\) takes swing only/);
+  assert.equal(notReady(S({ id: 'scanner-go-day', source: 'scanner', style: 'day', readiness: null })), null, 'a Scanner lane that passed its trial');
+  assert.match(notReady(S({ id: 'scanner-go-day', source: 'scanner', stage: 'paper', readiness: null })), /is on paper/);
   assert.match(notReady(S({ readiness: { ready: false, score: 80 } })), /has not passed its readiness checklist/);
   assert.match(notReady(S({ readiness: null })), /readiness/);
   assert.equal(notReady(null), 'There is no such strategy');
@@ -331,7 +356,10 @@ test('GET /live reads the Ready list from the real lifecycle (an empty book toda
   const { main } = liveEnvOf(t);
   const r = await read(await getLiveBook({ DB: main.DB }));
   assert.equal(r.ok, true); assert.ok(Array.isArray(r.ready));
-  assert.ok(r.ready.every((s) => s.style === 'swing'), 'only Swing could be listed');
+  // A Scanner lane that passed its trial shows up from the real lifecycle row.
+  main.conn.prepare("UPDATE strategies SET stage = 'active' WHERE id = 'scanner-go-day'").run();
+  const g = await read(await getLiveBook({ DB: main.DB }));
+  assert.deepEqual(g.ready.map((s) => [s.id, s.style, s.score]), [['scanner-go-day', 'day', null]]);
 });
 
 // ---- L4 + L5: the ramp, drift and the auto-demote; the alerts ----

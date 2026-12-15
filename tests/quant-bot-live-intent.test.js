@@ -91,6 +91,22 @@ const KEY = 'orca_sk_test_tony_key_live_1';
   ok('exits and trails only for held Day/Scalp positions', r.exits === 1 && r.trails === 1 && r.refused.length === 1 && calls.at(-1).exits[0].exit === true && calls.at(-1).trails[0].stop === 99, JSON.stringify(r));
   ok('the route needs the key', (await W.default.fetch(new Request('https://quant-bot.test/trader/intent', { method: 'POST', body: '{}' }), env)).status === 401);
 
+  console.log('\nLive (mock) gets its share of what paper takes');
+  const mock = realD1();
+  const lenv = { ...env, LIVE_DB: mock, LIVE_ALPACA_KEY: 'k', LIVE_ALPACA_SECRET: 's' }, lcalls = [];
+  const both = async (b, executeLive = async (i) => { lcalls.push(i); return { checked: true }; }) => (await L.postIntent(lenv, b, { now: NOW, broker: broker(), cache: null, execute, executeLive })).json();
+  mock.batch = async (l) => Promise.all(l.map((s) => s.all()));
+  r = await both({ outcomes: [good] });
+  ok('nothing on it: the live book is never called', r.acted && !lcalls.length && !('live' in r));
+  mock.sql.prepare("INSERT INTO live_enroll (strategy,version,status,step,enrolled,author,updated) VALUES ('day-a',2,'live',0.5,1,'tony',1)").run();
+  r = await both({ outcomes: [good] });
+  ok('an enrolled Day strategy: the same trusted entry, at its step; paper\'s own carries none', lcalls.length === 1 && lcalls[0].outcomes[0].step === 0.5 && lcalls[0].outcomes[0].maxPositions === 2 && calls.at(-1).outcomes[0].step === undefined && r.live.checked === true, JSON.stringify(r));
+  mock.sql.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status,why,spec) VALUES ('nc-only-live','AMD','day-a',2,'long','day',1,100,98,104,1,1,'held','fixture','{}')").run();
+  r = await both({ exits: [{ id: 'nc-only-live', why: 'Signal exit' }] });
+  ok('an exit for a position only the live book still holds reaches it', r.exits === 1 && lcalls.length === 2 && lcalls[1].exits[0].id === 'nc-only-live');
+  r = await both({ outcomes: [good] }, async () => { throw new Error('down'); });
+  ok('a failing live book never fails paper\'s answer', r.ok && r.acted && r.result.checked === true && r.live.reason === 'down', JSON.stringify(r));
+
   console.log('\nThe cron steps back while the Live Desk beats');
   ok('no beat: not fresh', !(await L.liveFresh(env, NOW)));
   db.sql.prepare("INSERT INTO bot_meta (k, v, at) VALUES ('host:live', '{}', ?)").run(NOW - 60_000);

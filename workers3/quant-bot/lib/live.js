@@ -8,7 +8,7 @@
 //   liveBroker(env, settings)    the live account (lib/alpaca.js alpacaBroker on liveHost)
 //   liveEnv(env)                 env for paperCycle: DB = the live book, CONTEXT_DB = the main book (the earnings calendar)
 //   liveRoster(env)              ONE D1 batch: the enrolled strategies and the live book's open rows; null when unset
-//   liveInput(input, enrolled)   the paper tick's input, kept to the enrolled Swing strategies, each with its ramp step
+//   liveInput(input, enrolled)   the paper tick's input, kept to the enrolled strategies, each with its ramp step
 //   unionHeld(paper, live)      both books' open rows, one per order id (the shards' exits)
 //   liveOn(roster)               the live cycle runs only while something is enrolled or held (rulebook 20)
 import { alpacaBroker, ALPACA_PAPER } from './alpaca.js';
@@ -18,8 +18,8 @@ import { LIMITS } from '../core/risk-book.js';
 export const ALPACA_REAL = 'https://api.alpaca.markets';
 export const REAL_PHRASE = 'trade real money';
 export const LIVE_LABEL = 'Live (mock)';
-/** Tony 2026-12-14: Swing first; the other desks are a setting, off. */
-export const LIVE_STYLES_DEFAULT = Object.freeze(['swing']);
+/** Tony 2026-12-14 (evening): every desk; whatever passes the paper stage may go. */
+export const LIVE_STYLES_DEFAULT = Object.freeze(['day', 'swing', 'invest', 'scalp']);
 const OPEN = "'reserved','working','held','closing'";
 
 export const liveConfigured = (env) => !!(env && env.LIVE_DB && env.LIVE_ALPACA_KEY && env.LIVE_ALPACA_SECRET);
@@ -43,10 +43,11 @@ export function liveBroker(env, settings = null, fetchFn = fetch) {
 
 /** L2: the live book's ceilings, held in code: its settings can only be tighter (lib/state.js readSettings applies them
  *  through cappedDb). A $5,000 book, half of it deployed at most, $1,000 a position, four positions, 0.25-0.5% risk a
- *  trade, a 2% day and an 8% drawdown, a stop on every order, no shorts, Swing only. */
+ *  trade, a 2% day and an 8% drawdown, a stop on every order. Every desk shares the one deployed cap (no desk has a part of its
+ *  own); shorts are day trades only, as everywhere (core/risk-book.js), and at most half of what may be deployed. */
 export const LIVE_CAPS = Object.freeze({ ...LIMITS, book: 5000, maxDeployed: 2500, riskMinPct: 0.25, riskMaxPct: 0.5, maxPosition: 1000,
-  maxPositions: 4, dailyLossPct: 2, drawdownPct: 8, shortsAllowed: false, maxShortExposure: 0, stopRequired: true, dailyLossAction: 'pause',
-  styleShare: Object.freeze({ day: 0, swing: 1, invest: 0, scalp: 0 }) });
+  maxPositions: 4, dailyLossPct: 2, drawdownPct: 8, shortsAllowed: true, maxShortExposure: 1250, stopRequired: true, dailyLossAction: 'pause',
+  styleShare: Object.freeze({ day: 1, swing: 1, invest: 1, scalp: 1 }) });
 /** A week's loss past this % of the book demotes every Live (mock) strategy (lib/live-guard.js). */
 export const LIVE_WEEKLY_LOSS_PCT = 4;
 

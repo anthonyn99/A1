@@ -8,6 +8,8 @@
 // Nothing the VM sends is trusted beyond the market facts it saw: each candidate must name a Day or Scalp strategy that is
 // on paper now, at its current version, trading that symbol on its own side, with a bar that just closed; the strategy's
 // own fields (caps, window, flatten time, risk) are taken from quant-bot's row, never from the request.
+// Batch 13: what paper takes from here goes to the Live (mock) book too, for the strategies on it (lib/live.js liveInput),
+// after paper, on its own execution object; a failure there never reaches paper's answer.
 // While the Live Desk beats (bot_meta host:live under 3 minutes old), the cron stops evaluating Day and Scalp entries
 // (lib/paper-tick.js) and keeps everything else (protection, flatten, exits, the kill switch); when it goes quiet, the
 // cron evaluates them again by itself.
@@ -21,6 +23,7 @@ import { regimeAllows } from '../core/desk-regime.js';
 import { tapeCanLift } from '../core/desk-tape.js';
 import { styleOf } from '../core/scalp.js';
 import { BAR_MINUTES, riskPctOf } from '../core/live-signal.js';
+import { liveInput, liveOn, liveRoster, unionHeld } from './live.js';
 
 export const LIVE_FRESH_MS = 3 * 60_000;
 export const LIVE_STYLES = ['day', 'scalp'];
@@ -62,12 +65,15 @@ export function trustedCandidate(c, rows, now) {
 }
 
 /** POST /trader/intent. `execute` = the serial cycle (the CortexExecution Durable Object). */
-export async function postIntent(env, b, { now = Date.now(), broker = paperBroker(env), cache = globalThis.caches?.default, execute = (input) => env.EXECUTION.getByName('account').cycle(input) } = {}) {
+export async function postIntent(env, b, { now = Date.now(), broker = paperBroker(env), cache = globalThis.caches?.default, execute = (input) => env.EXECUTION.getByName('account').cycle(input),
+  executeLive = (input) => env.EXECUTION.getByName('live').liveCycle(input) } = {}) {
   if (!b || typeof b !== 'object') return bad('an intent is an object');
   const outcomes = Array.isArray(b.outcomes) ? b.outcomes : [], exits = Array.isArray(b.exits) ? b.exits : [], trails = Array.isArray(b.trails) ? b.trails : [];
   if (outcomes.length + exits.length + trails.length === 0) return bad('nothing to do');
   if (outcomes.length + exits.length + trails.length > MAX) return bad(`at most ${MAX} items`);
-  const [session, rows, intents] = await Promise.all([marketClock(broker, now, cache), stagedStrategies(env.DB), liveIntents(env.DB)]);
+  const [session, rows, intents, roster] = await Promise.all([marketClock(broker, now, cache), stagedStrategies(env.DB), liveIntents(env.DB),
+    liveRoster(env).catch((e) => { console.warn('Helios Live (mock):', e.message); return null; })]);
+  const live = liveOn(roster);
   if (!session.open) return json({ ok: true, skipped: 'market closed' });
   const active = rows.filter((r) => ['paper', 'active'].includes(r.stage));
   const regime = await todayRegime(env, session.date, now, { broker }).catch(() => ({ label: null }));
@@ -80,14 +86,23 @@ export async function postIntent(env, b, { now = Date.now(), broker = paperBroke
     else good.push(t);
   }
   // Exits and trails only for Day and Scalp positions the bot holds.
-  const held = new Map(intents.filter((r) => ['held', 'closing'].includes(r.status) && LIVE_STYLES.includes(r.style)).map((r) => [r.client_id, r]));
+  const held = new Map(unionHeld(intents, live ? roster.intents : []).filter((r) => ['held', 'closing'].includes(r.status) && LIVE_STYLES.includes(r.style)).map((r) => [r.client_id, r]));
   const goodExits = exits.filter((x) => x && held.has(x.id)).map((x) => ({ id: x.id, exit: true, why: (text(x.why, 300) || 'Exit rule fired') + ' (Live Desk)' }));
   const goodTrails = trails.filter((x) => x && held.has(x.id) && num(x.stop) > 0).map((x) => ({ id: x.id, trail: true, stop: x.stop, why: (text(x.why, 300) || 'Trailing stop') + ' (Live Desk)' }));
   if (exits.length > goodExits.length) refused.push(`${exits.length - goodExits.length} exit(s) for positions the bot does not hold`);
   if (trails.length > goodTrails.length) refused.push(`${trails.length - goodTrails.length} trail(s) for positions the bot does not hold`);
   if (!good.length && !goodExits.length && !goodTrails.length) return json({ ok: true, acted: false, refused });
-  const result = await execute({ now, session, rows: active, dataError: null, outcomes: good, exits: goodExits, trails: goodTrails });
-  return json({ ok: true, acted: true, entries: good.length, exits: goodExits.length, trails: goodTrails.length, refused, result: result || null });
+  const input = { now, session, rows: active, dataError: null, outcomes: good, exits: goodExits, trails: goodTrails };
+  const result = await execute(input);
+  let mock = null;
+  if (live) {
+    const share = liveInput(input, roster.enrolled);
+    if (share.outcomes.length || goodExits.length || goodTrails.length) {
+      try { mock = await executeLive(share) || null; } catch (e) { mock = { skipped: 'error', reason: e.message || String(e) }; }
+      if (mock?.reason) console.warn('Helios Live (mock):', mock.reason);
+    }
+  }
+  return json({ ok: true, acted: true, entries: good.length, exits: goodExits.length, trails: goodTrails.length, refused, result: result || null, ...(live ? { live: mock } : {}) });
 }
 
 /** GET /trader/live: what the Live Desk evaluates, the SAME rows the cron would (lib/lifecycle.js liveStrategies: newest

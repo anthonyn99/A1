@@ -4,8 +4,9 @@
 //                         strategies, and the Ready list (read when the tab opens; nothing polls it)
 //   GET  /live/trades     the live book's trades, as GET /trades (Helios ▸ Journal ▸ Live (mock)), with what it holds now
 //   GET  /live/today      the live book's journal of one day, as GET /today
-//   POST /live/enroll     Go live (mock): { strategy, version, confirm: true, by: 'tony' }. Only an ACTIVE strategy of an
-//                         allowed style (Swing) whose readiness checklist passes; it starts at a quarter of its size.
+//   POST /live/enroll     Go live (mock): { strategy, version, confirm: true, by: 'tony' }. Only an ACTIVE strategy
+//                         (its paper trial passed), from any desk, whose readiness checklist passes; a Scanner lane has
+//                         no checklist (no backtest or shadow twin), so its trial is its pass. Starts at a quarter size.
 //                         Only Tony's button sends it: Iris cannot press it (data-iris-skip, iris/screen.js), and nothing
 //                         in Helios, the bot or the healer calls it.
 //   POST /live/demote     back to paper: { strategy, version, confirm: true }; its open positions keep their stops and exits
@@ -25,6 +26,7 @@ export function notReady(s, styles = LIVE_STYLES_DEFAULT) {
   if (!s) return 'There is no such strategy';
   if (s.stage !== 'active') return `${s.name || s.id} is on ${s.stage}: only an active strategy can go to ${LIVE_LABEL}`;
   if (!styles.includes(s.style)) return `${s.name || s.id} is a ${s.style || 'unknown'} strategy: ${LIVE_LABEL} takes ${styles.join(', ')} only`;
+  if (s.source === 'scanner' && !s.readiness) return null;   // a Scanner lane: judged by its paper trial alone (lib/lifecycle.js isLane)
   if (!s.readiness || s.readiness.ready !== true) return `${s.name || s.id} has not passed its readiness checklist`;
   return null;
 }
@@ -36,7 +38,7 @@ async function strategiesOf(env) {
 
 export async function getLiveBook(env, { now = Date.now(), strategies: given = null } = {}) {
   const strategies = given || await strategiesOf(env);
-  const ready = strategies.filter((s) => !notReady(s)).map((s) => ({ id: s.id, version: s.version, name: s.name, style: s.style, score: s.readiness.score }));
+  const ready = strategies.filter((s) => !notReady(s)).map((s) => ({ id: s.id, version: s.version, name: s.name, style: s.style, score: s.readiness ? s.readiness.score : null }));
   const base = { ok: true, label: LIVE_LABEL, configured: liveConfigured(env), caps: LIVE_CAPS, weeklyLossPct: LIVE_WEEKLY_LOSS_PCT, styles: LIVE_STYLES_DEFAULT, firstStep: FIRST_STEP };
   if (!base.configured) return json({ ...base, ready, enrolled: [], state: null, week: null, events: [], review: null, host: 'paper' });
   const db = env.LIVE_DB, week = weekOf(now);
