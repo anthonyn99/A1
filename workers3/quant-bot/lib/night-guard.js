@@ -83,7 +83,7 @@ async function exitRow(db, broker, row, last, at, orders) {
   if (!placed?.id) throw new Error('Alpaca did not return the exit order ID');
   await keep(placed);
   await logEvent(db, { key: 'night-stop-' + placed.id, ts: at, kind: 'exit', strategy: row.strategy, version: row.version, symbol: row.symbol, side: row.side,
-    why: `Overnight mental stop: the last price $${last.toFixed(2)} (free SIP data, about 16 minutes late) is ${again ? 'past the last exit\'s limit' : `through the stop $${Number(row.stop).toFixed(2)}`}, and the broker holds no stop overnight, so a limit exit for ${qty} ${qty === 1 ? 'share' : 'shares'} went in at $${body.limit_price}` });
+    why: `Overnight mental stop: the last price $${last.toFixed(2)} (free SIP data, about 16 minutes late) is ${again ? 'past the last exit\'s limit' : breached(row, last) ? `through the stop $${Number(row.stop).toFixed(2)}` : `back from the stop $${Number(row.stop).toFixed(2)} it went through earlier tonight, which is off`}, and the broker holds no stop overnight, so a limit exit for ${qty} ${qty === 1 ? 'share' : 'shares'} went in at $${body.limit_price}` });
   return true;
 }
 

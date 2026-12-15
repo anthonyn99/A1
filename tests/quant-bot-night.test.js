@@ -138,7 +138,7 @@ test('one position\'s failure is told and does not stop the others; the next run
   assert.equal(b.events('night-error-c-amd-%').length, 1); assert.equal(b.row('c-amd').status, 'held'); assert.equal(b.row('c-mu').status, 'closing');
   a.broker.submit = submit; a.prices.AMD = 96;   // it bounced, but its stop was hit and is off: it still goes
   assert.equal((await nightGuard(env, NIGHT + RUN, () => a.broker)).acted, 1);
-  assert.equal(b.row('c-amd').status, 'closing');
+  assert.equal(b.row('c-amd').status, 'closing'); assert.match(b.events('night-stop-%').at(-1).why, /back from the stop \$95\.00 it went through earlier tonight/);
 });
 
 test('Live (mock): approvals from the main book, its own rows, its own account; off when paper is off', async (t) => {
