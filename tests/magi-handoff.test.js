@@ -212,7 +212,7 @@ console.log('\nTradeHub keeps the two kinds of destination apart');
   ok('the MAGI entry claims no hosts, so it cannot swallow an A1 search',
     /\{id:'magi',[^}]*hosts:\[\], magi:true\}/.test(TRADEHUB));
   ok('the morning push carries the units', /magiUnits\}\)\}\)/.test(TRADEHUB) || /aiUrl,magiUnits(,auto)?\}/.test(TRADEHUB));
-  ok('the worker stores them', /magiUnits:tdMagiUnits\(/.test(WORKER));
+  ok('the worker stores them', /magiUnits:tdUnits\(/.test(WORKER));
   ok('the worker hands them back', /magiUnits:p\.magiUnits/.test(WORKER));
   ok('the launcher only treats it as MAGI when BOTH agree',
     /return ai_url, magi_units, bool\(magi_units\) and _is_magi_url\(ai_url\)/.test(LAUNCH));
@@ -695,7 +695,7 @@ console.log('\nThe worker round-trips the unit list');
   } };
   const w = new Function(
     lift(WORKER, 'kvGet') + '\n' + lift(WORKER, 'kvPut') + '\n' +
-    lift(WORKER, 'tdAiUrl') + '\n' + lift(WORKER, 'tdMagiUnits') + '\n' + lift(WORKER, 'tdAutoPrompts') + '\n' +
+    lift(WORKER, 'tdAiUrl') + '\n' + lift(WORKER, 'tdUnits') + '\n' + lift(WORKER, 'tdAutoPrompts') + '\n' +
     lift(WORKER, 'getAnalysisConfig') + '\n' + lift(WORKER, 'setAnalysisConfig') + '\n' +
     'return { getAnalysisConfig, setAnalysisConfig };'
   )();
