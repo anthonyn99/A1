@@ -5,7 +5,9 @@ briefing: a headline and summary, a confidence meter, each section as a card,
 bold-led bullets as key-point cards, "Bullish if / Bearish if" groups, notes
 as a "Worth knowing" panel. **Text** (`verdictBody`) is the plain reading view.
 Any program that shows a MAGI answer uses this file so it looks and behaves
-exactly like MAGI. TradeHub's Debrief (Analysis ▸ Debrief) is the first host.
+exactly like MAGI. Its hosts: TradeHub's Analysis (the original responses and
+Launch's answers) and Orca's Deliberation page, which keeps its own copy in the
+ORCA repo (`docs/deliberation.md` there).
 
 ## Never edit `Shared/magibrief.js`
 

@@ -2384,15 +2384,16 @@ reloaded page opens on the right step before `init` lands.
 
 ## Questions handed over by another A1 program
 
-TradeHub's **Analysis** tab no longer opens a chat site and types a prompt into
-it. It opens MAGI:
+A **Catalysts debrief** (`Shared/catdebrief.js`, on both TaskHubs and TradeHub)
+opens MAGI with its prompt:
 
 ```
-magi.html#tb=<base64url of {v, src, q, units, run, t}>
+magi.html#tb=<base64url of {v, src, q, units, run, t, p}>
 ```
 
-The units it ticks are ticked here, and the council convenes on arrival. Its
-searches still open as ordinary browser tabs — only the AI half changed.
+The units it names are ticked here, and the council convenes on arrival.
+TradeHub's **Analysis** and the morning launcher used the same link until
+2026-12-15; they run in Orca now (A1-Priv `docs/TradeHub/analysis-orca.md`).
 
 **A link can name its person: `p`.** The Catalysts debrief ▶ on both TaskHubs
 (`catdebrief.js`, [TaskHub/catalyst-debrief.md](../TaskHub/catalyst-debrief.md))
@@ -2401,13 +2402,12 @@ opens in that profile (`pendingHandoffProfile()` reads it before anything
 else). A console that is open on the other person switches over by reload,
 carrying the prompt (sessionStorage stash, or the url itself where storage is
 blocked, as on Veda's Brave), and never while a run is live: `handoffTry()`
-holds it until `endRun()`. A link with no `p` or an unknown one, like
-TradeHub's and the morning launcher's, is Tony's (`HANDOFF_PROFILE`).
+holds it until `endRun()`. A link with no `p` or an unknown one is Tony's
+(`HANDOFF_PROFILE`).
 
 **The payload is in the fragment, and that is the whole design.** A fragment is
 never sent to a server, so a long prompt cannot overflow a request line — that
-is the HTTP 431 that made TradeHub fall back to putting the prompt on your
-clipboard, and it is why `?q=` was never an option for a real trading prompt.
+is the HTTP 431 a chat site answers with, and it is why `?q=` was never an option for a real trading prompt.
 Nothing is written to a worker, to KV or to Firestore to carry it either: a
 hand-off costs zero reads and zero writes. It also works cross-origin, so the
 same link opens the console whether it is on GitHub Pages or being served by
@@ -2427,11 +2427,11 @@ in the way and runs when it clears:
 | MAGI is locked | held; `hideLock()` runs it |
 | The unit list has not arrived | held; `boot()` runs it |
 | A council is already in flight | held; `endRun()` runs it. More arriving meanwhile QUEUE behind it (`HANDOFF_QUEUE`, oldest first, carried across a profile-switch reload) and convene one after another; the composer's note says how many wait (2026-11-03: a second debrief used to overwrite the first) |
-| The engine has not connected yet | the prompt lands in the box and the handoff is KEPT; the reconnect's `boot()` convenes it. Retries keep going in a hidden tab for 30 min while one is waiting (the morning launcher opens MAGI in the background) |
+| The engine has not connected yet | the prompt lands in the box and the handoff is KEPT; the reconnect's `boot()` convenes it. Retries keep going in a hidden tab for 30 min while one is waiting |
 | This tab was left in Code Mode | switched to Deliberation first; `start()` would otherwise hand it to the coding agents |
 | It names units this engine has none of | the selection already made here is kept, and the run goes ahead with it |
 
-**It always lands in the one MAGI tab.** TradeHub opens the console exactly
+**It always lands in the one MAGI tab.** The debrief opens the console exactly
 the way TaskHub's MAGI button does — `_tnOpenTab`'s pairing, ported: the window
 name `a1tab_magi` first, and when that misses (Chrome restores tabs but not the
 opener links that make a name findable) the `tabsync.js` heartbeat and its
@@ -2456,8 +2456,7 @@ differing `?query` would have been a full reload that kills a running council).
   the heartbeat names a console, the prompt is delivered straight to it and no
   tab opens. No answer in 600 ms → the old open-a-tab path, still inside the
   click's user activation.
-- **Another origin** (TradeHub's Catalysts ▶ and Analysis, the morning
-  launcher): a tab must open, as nothing else reaches MAGI from there. On load
+- **Another origin** (TradeHub's Catalysts ▶): a tab must open, as nothing else reaches MAGI from there. On load
   it reads the heartbeat of the console that was already open (before its own
   `tabsync.js` overwrites it), delivers its prompt there and closes itself;
   `HANDOFF_PASSING` keeps it from convening the prompt meanwhile. Only if no
@@ -2466,16 +2465,8 @@ differing `?query` would have been a full reload that kills a running council).
 Proven by `tests/live/magi-one-tab.live.js` (live site, `run:0`) and
 `tests/magi-handoff.test.js` (the queue).
 
-The morning launcher builds the same link in Python
-(`tools/trading-auto-launch/launch.py`, `_magi_link`), from the prompt and unit list
-TradeHub pushes to `trade-dashboard`'s `/analysis-config`. A non-empty
-`magiUnits` there is exactly what tells it the destination is the council
-rather than a chat site — the Vault extension and its `#tbauto` marker are not
-in that path at all.
-
-`tests/magi-handoff.test.js` runs the encoder, both decoders and the state
-machine above; it also fails if TradeHub offers a unit `selectors.yaml` does
-not have.
+`tests/magi-handoff.test.js` runs the encoder, the decoder and the state
+machine above.
 
 ### Sent while a council runs: a row in the queue (2026-11-09)
 
@@ -2620,11 +2611,10 @@ Three files, and the two that are easy to forget are both in `magi.html`:
    when missing, so neither gets noticed: `magi/tests/test_units.py` fails
    instead, and also refuses two units sharing an accent colour.
 
-A fourth place names units, outside MAGI: **TradeHub's Analysis tab**
-(`TB_MAGI_UNITS` in `tradehub.html`) and the allow-list that carries its choice
-through `workers2/trade-dashboard`. A unit missing there is simply one you
-cannot tick from TradeHub; a unit *misspelled* there is a tick box that does
-nothing at all. `tests/magi-handoff.test.js` fails on either.
+Two more places name units, outside MAGI: TradeHub's list (`TB_UNITS` in
+`tradehub.html`, for Analysis in Orca and the Catalysts debrief here) and the
+allow-list that carries its choice through `workers2/trade-dashboard`.
+`tests/magi-handoff.test.js` fails when that allow-list misses a unit.
 
 ### Two Claudes
 
