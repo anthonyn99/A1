@@ -82,6 +82,8 @@ const CH = `${TAB}.active()`;
     '/summary',
     // The list Helios watches, marked on the rail (data/cortex-list.js): read once a page load.
     '/cortex/list',
+    // The paper fills behind the chart's trade marks: one read per broker.
+    '/trade/alpaca/activities', '/trade/webull/activities',
     // Tony 2026-11-21: with it, the ticker's /splits (once; memoised 6 h in the gateway) so per-share figures fetched before a split are adjusted.
     '/splits',
     // Phase 7: Key Stats' fact sheet reads the ticker's /dossier once with /summary (data/dossier.js; kept 10 minutes on the page).
