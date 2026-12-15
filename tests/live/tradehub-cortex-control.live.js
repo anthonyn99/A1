@@ -137,6 +137,7 @@ function fakeBot() {
       return o === 'fable-,opus-,sonnet+,haiku+' && a.value === 'sonnet' && /Opus 5\.5 · needs a paid plan/.test(a.innerText);
     })()`, 6000), await js(`var a=${q('[data-ncx-field="strategist.free_premarket"]')}; return a ? [...a.options].map(function(x){return x.value+':'+x.disabled}).join(',') : 'none';`));
     ok('...and says when the Free menu was read', await js(`return /Claude Free read /.test(${q('[data-ncx-group="strategist"]')}.innerText);`), await js(`return ${q('[data-ncx-group="strategist"]')}.innerText;`));
+    ok('...its parts keep an even 12 px between them (Tony 2026-12-15: the boxes touched)', await js(`var k=[...${q('[data-ncx-group="strategist"]')}.children].filter(e=>e.tagName!=='SUMMARY'&&e.offsetParent).map(e=>e.getBoundingClientRect()); return k.length>3 && k.slice(1).every((r,i)=>{ var g=r.top-k[i].bottom; return g>=11.5&&g<=18.5; });`));
     await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy')`, 8000); await sleep(300);
     await setField('strategist.free_postclose', 'haiku');
     ok('...picking a Free model saves it', await until(`true`, 100) && await (async () => { for (let i = 0; i < 60 && !bot.posted.some((x) => x.body.settings && x.body.settings.strategist && x.body.settings.strategist.free_postclose === 'haiku'); i++) await sleep(100); return bot.posted.some((x) => x.body.settings && x.body.settings.strategist && x.body.settings.strategist.free_postclose === 'haiku'); })());

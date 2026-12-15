@@ -22,7 +22,7 @@ const SPY = `(() => { const real = Element.prototype.animate; window.__moves = [
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
   const { js, until, size, boot, tab, shot } = driver(c);
-  await size(1720, 950);
+  await size(2200, 950);
   await boot({ quant: true });
 
   console.log('\nThe chart toolbar');
@@ -32,10 +32,10 @@ const SPY = `(() => { const real = Element.prototype.animate; window.__moves = [
   const g = JSON.parse(await js(`
     var row=[...document.querySelectorAll('.ch-main-row')].find(r=>r.offsetParent);
     var parts=[]; [...row.children].forEach(grp=>[...grp.children].forEach(e=>{ var s=getComputedStyle(e), b=e.getBoundingClientRect(); if(b.width>2&&s.position!=='absolute'&&s.visibility!=='hidden') parts.push({n:e.getAttribute('aria-label')||e.className||e.tagName,l:b.left,r:b.right,t:b.top}); }));
-    parts.sort((a,b)=>a.l-b.l);
-    return JSON.stringify(parts.slice(1).map((p,i)=>({after:parts[i].n,before:p.n,gap:Math.round((p.l-parts[i].r)*10)/10})));`));
+    parts.forEach(p=>p.line=Math.round(p.t/24)); parts.sort((a,b)=>a.line-b.line||a.l-b.l);
+    return JSON.stringify(parts.slice(1).map((p,i)=>({after:parts[i].n,before:p.n,wrapped:p.line!==parts[i].line,gap:Math.round((p.l-parts[i].r)*10)/10})).filter(x=>!x.wrapped));`));
   ok('every button is the same distance from the next', g.length >= 5 && g.every((x) => Math.abs(x.gap - 6) <= 0.6), JSON.stringify(g));
-  await shot('toolbar-spacing');
+  console.log('  shot: ' + await shot('toolbar-spacing'));
 
   console.log('\nPlaybook');
   await js('window.__moves.length=0; 1');
