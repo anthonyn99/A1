@@ -105,17 +105,12 @@ TRADEHUB_URL = "https://a1-priv.av1.workers.dev/tradehub.html"
 #  Analysis tab (TradeHub pushes it to this worker) and get it ANSWERED — no manual
 #  paste / Enter.
 #
-#  WHICH DESTINATION: TradeHub → Analysis → "Send to" pushes the ticked units (Orca,
-#  MAGI) or a chat site's aiUrl alongside the prompt. Nothing to configure here.
+#  WHICH DESTINATION: TradeHub → Analysis → "Send to" pushes the ticked units (Orca)
+#  or a chat site's aiUrl alongside the prompt. Nothing to configure here.
 #
-#  ORCA (2026-12-15) — the units answer in the background on this PC, through
-#  ORCA's own local address; no tab opens. TradeHub shows the run and its report.
-#
-#  MAGI — THE DEFAULT PATH. The existing console receives the prompt and unit list
-#  in its URL fragment. When absent, MAGI opens with that fragment and convenes.
-#  A fragment never reaches a server, so a
-#  long prompt cannot 431, nothing extra is stored to carry it, and no extension is
-#  involved at all. The MAGI engine must be running on this PC (it starts at logon).
+#  ORCA — THE DEFAULT PATH (2026-12-15; MAGI before it). The units answer in the
+#  background on this PC, through ORCA's own local address, and one writes the
+#  verdict; no tab opens. TradeHub shows the run and its report.
 #
 #  A CHAT SITE — the other path, for a destination you have to type into. The AI tab
 #  is opened with a "#tbauto" marker in its URL and the VAULT EXTENSION does the
@@ -131,8 +126,8 @@ TRADEHUB_URL = "https://a1-priv.av1.workers.dev/tradehub.html"
 #
 #  The prompt is still copied to the clipboard as a manual fallback.
 #
-#  PRECONDITIONS: for MAGI, the engine running on this PC and each unit signed in
-#  (magi login <site>). For a chat site, being signed in to it in Brave's default
+#  PRECONDITIONS: for Orca, `orch serve` running on this PC (it starts at logon) and
+#  each unit signed in there. For a chat site, being signed in to it in Brave's default
 #  profile, with the Vault extension enabled.
 # ==============================================================================
 
@@ -158,11 +153,6 @@ CHATGPT_POS = [1707, 0, 1706, SCREEN_H]
 
 ANALYSIS_HOUR      = 6
 ANALYSIS_TASK_NAME = "TradingDailyAnalysis"
-# MAGI convenes on arrival, so at a cold boot the console must not beat its
-# engine (it starts at the same logon). Tony's engine answers here; the run waits
-# up to MAGI_ENGINE_WAIT seconds for it, then opens MAGI regardless.
-MAGI_ENGINE_HEALTH = "http://127.0.0.1:8000/api/health"
-MAGI_ENGINE_WAIT   = 180
 # ORCA on this PC (docs/deliberation.md in its repo). It starts at the same logon,
 # so a cold boot waits for it up to ORCA_WAIT seconds.
 ORCA_LOCAL   = "http://127.0.0.1:8010"
@@ -266,7 +256,6 @@ TASKHUB_PROFILE_DIR   = "Default"
 # ==============================================================================
 
 import argparse
-import base64
 import ctypes
 import ctypes.wintypes as wt
 import json
@@ -1510,31 +1499,6 @@ def _is_ai_url(u: str, ai_url: str) -> bool:
     return h == a or h.endswith("." + a)
 
 
-def _is_magi_url(u: str) -> bool:
-    """Is this the MAGI console? Matched on the PAGE, not the host: magi.html shares
-    anthonyn99.github.io with every other A1 page, so a hostname test would treat a
-    search pointing at TaskHub as the AI tab and silently drop it."""
-    try:
-        path = (urllib.parse.urlparse(u).path or "").lower()
-    except Exception:
-        return False
-    return path.endswith("/magi.html") or path == "/magi.html"
-
-
-def _magi_link(base_url: str, text: str, units: list) -> str:
-    """magi.html#tb=<base64url JSON> — the same hand-off TradeHub's Launch Analysis
-    button uses, built here so the morning run lands in exactly the same place.
-
-    The payload carries a timestamp so two mornings running the same prompt are two
-    distinct urls: a console left open from yesterday only notices a fragment that
-    actually changed."""
-    payload = {"v": 1, "src": "autolaunch", "q": text, "units": list(units),
-               "run": 1, "t": int(time.time() * 1000)}
-    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
-    return base_url.split("#", 1)[0] + "#tb=" + b64
-
-
 def _mark_autosubmit(u: str) -> str:
     """Tag the AI URL with #tbauto. That marker is the whole hand-off to the Vault
     extension: its content script sees it, pulls this same Analysis prompt from the
@@ -1678,18 +1642,21 @@ def _focus_window_patient(hwnd, timeout: float = 12.0) -> bool:
 #  into the composer directly, and does (see Vault/vault-ai-prompt.js).
 
 
-def _analysis_destination(cfg: dict):
-    """(ai_url, magi_units, use_magi) from the pushed Analysis config.
+def _orca_units(cfg: dict) -> list:
+    """The units Orca asks, when Analysis is set to Orca; else []. A config from
+    before 2026-12-15 says MAGI and its units: those are Orca's now."""
+    units = cfg.get("orcaUnits")
+    if not units and "/magi.html" in (cfg.get("aiUrl") or "").lower():
+        units = cfg.get("magiUnits")
+    return [str(u) for u in (units or []) if str(u).strip()]
 
-    A non-empty unit list IS the signal that Analysis is set to the council. Both
-    halves are required: a stale KV record could hold units from before the
-    destination was changed back to a chat site. An empty aiUrl means "no AI tab
-    at all", a deliberate setting; a config from before aiUrl existed means ChatGPT."""
-    magi_units = [str(u) for u in (cfg.get("magiUnits") or []) if str(u).strip()]
-    ai_url = (cfg.get("aiUrl") or "").strip()
-    if "aiUrl" not in cfg:
-        ai_url = "https://chatgpt.com/"
-    return ai_url, magi_units, bool(magi_units) and _is_magi_url(ai_url)
+
+def _analysis_site(cfg: dict) -> str:
+    """The chat site the prompt goes to; "" for Orca or none. A config from before
+    aiUrl existed means ChatGPT."""
+    if _orca_units(cfg):
+        return ""
+    return (cfg.get("aiUrl") or "").strip() if "aiUrl" in cfg else "https://chatgpt.com/"
 
 
 def _analysis_window():
@@ -1709,12 +1676,12 @@ def open_analysis_searches(brave: str, cfg: dict):
     if there is one, else any browser window -- 2026-11-03, Tony: a window full of
     A1 tabs was open and they still went to a window of their own), else in one new
     window at CHATGPT_POS. The AI tab then follows them into that same window."""
-    ai_url, _, use_magi = _analysis_destination(cfg)
+    ai_url = _analysis_site(cfg)
     # A search that points at the AI destination itself is skipped: the daily
     # analysis opens that tab next, with the prompt in it.
     tabs = [u for u in (_resolve_search_url(q) for q in (cfg.get("searches") or []))
             if u and not (_host_of(u) == 'google.com' and urllib.parse.urlparse(u).path == '/search')
-            and not (_is_magi_url(u) if use_magi else _is_ai_url(u, ai_url))]
+            and not (ai_url and _is_ai_url(u, ai_url))]
     if not tabs:
         log("Searches: news topics are available in Debrief; no extra links to open.")
         return
@@ -1735,26 +1702,6 @@ def open_analysis_searches(brave: str, cfg: dict):
     if hwnd:
         time.sleep(1)
         _place(hwnd, x, y, w, h)
-
-
-def _wait_for_magi_engine(timeout: int = MAGI_ENGINE_WAIT) -> bool:
-    """True once the MAGI engine on this PC answers /api/health (loopback only)."""
-    end = time.time() + max(0, timeout)
-    while True:
-        try:
-            with urllib.request.urlopen(MAGI_ENGINE_HEALTH, timeout=4) as r:
-                if json.loads(r.read().decode("utf-8")).get("ok"):
-                    return True
-        except Exception:
-            pass
-        if time.time() >= end:
-            return False
-        time.sleep(5)
-
-
-def _orca_units(cfg: dict) -> list:
-    """The units Orca asks, when Analysis is set to Orca; else []."""
-    return [str(u) for u in (cfg.get("orcaUnits") or []) if str(u).strip()]
 
 
 def _wait_for_orca(timeout: int = ORCA_WAIT) -> bool:
@@ -1823,11 +1770,10 @@ def open_ai_prompt(test: bool = False) -> bool:
     send), False when it could not be, so the day stays unmarked and the next
     trigger tries again.
 
-    ORCA: the run starts on this PC in the background and no tab opens. MAGI: the console receives the prompt and ticked units in the URL fragment.
-    It reuses the existing tab and queues behind a running council. A fragment never reaches a server,
-    so a long prompt cannot 431. A CHAT SITE: the tab opens with the #tbauto marker
-    and the Vault extension fetches this same prompt, types it in and sends it (see
-    the AI ANALYSIS AUTOMATION block for why nothing else works in Brave).
+    ORCA: the run starts on this PC in the background and no tab opens. A CHAT SITE:
+    the tab opens with the #tbauto marker and the Vault extension fetches this same
+    prompt, types it in and sends it (see the AI ANALYSIS AUTOMATION block for why
+    nothing else works in Brave).
 
     The tab goes into the Brave window already open (focused first, so `brave <url>`
     lands there), or Brave starts if it is closed. Either way the prompt also goes
@@ -1854,38 +1800,17 @@ def open_ai_prompt(test: bool = False) -> bool:
         log("Daily analysis: Brave not found.")
         return False
     open_analysis_searches(brave, cfg)
-    ai_url, magi_units, use_magi = _analysis_destination(cfg)
+    ai_url = _analysis_site(cfg)
     if not ai_url:
         log("Daily analysis: TradeHub's AI destination is set to none — nothing to send.")
         return True
     if _set_clipboard_text(prompt):
         log(f"Daily analysis: prompt '{name}' ({len(prompt)} chars) copied to the clipboard.")
-    if use_magi:
-        if not _wait_for_magi_engine():
-            log(f"Daily analysis: the MAGI engine did not answer within {MAGI_ENGINE_WAIT}s — "
-                "sending the handoff anyway.")
-        url = _magi_link(ai_url, prompt, magi_units)
-        # The Daily Reminder opens at the same moment and takes the keyboard focus the
-        # address bar needs (2026-12-08 and 12-15: no report those mornings). Try twice,
-        # then open the link: a new MAGI tab hands its prompt to the open one and closes.
-        for attempt in range(2):
-            try:
-                if _reuse_brave_tab(url, "MAGI"):
-                    log(f"Daily analysis: sent '{name}' to the open MAGI tab.")
-                    return True
-                break
-            except RuntimeError as e:
-                log(f"Daily analysis: {e}" + (" — retrying." if attempt == 0 else
-                    " — opening a new tab, which passes it on."))
-                if attempt == 0:
-                    time.sleep(3)
-    else:
-        url = _mark_autosubmit(ai_url)
     # Focus the window where a new destination tab belongs when needed.
     target_hwnd = _analysis_window()
     if target_hwnd:
         _focus_window(target_hwnd)
-    subprocess.Popen([brave, url])
+    subprocess.Popen([brave, _mark_autosubmit(ai_url)])
     log(f"Daily analysis: opened the {_host_of(ai_url) or 'AI'} tab for '{name}'.")
     return True
 

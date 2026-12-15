@@ -5,6 +5,10 @@
 // under it (the full report in a dropdown, each unit's answer, MAGI's Brief / Text switch); a failed
 // dashboard says so and keeps the report; the pinned header dates per sub-tab; Control has no prompts
 // (they live in Launch); window.tbAnalysis.show opens a sub-tab; nothing scrolls the page sideways.
+// The reports run in Orca (2026-12-15), stubbed here: Launch starts one and opens nothing, the indicator shows on
+// Launch and on the report it becomes (units, verdict, stalled, Stop asks first), several go at once, a failed run
+// says why and runs again, the PC off or the key missing is said plainly, MAGI's last reports show until Orca has
+// one, and nothing is asked of Orca while nothing runs.
 // Desktop, tablet and phone. Replaces tradehub-debrief.live.js (the popup it tested is gone).
 //
 // Run: node tests/live/tradehub-analysis.live.js
@@ -55,7 +59,12 @@ const run = (id, h) => ({
 });
 const MOVERS = run('movers-1', 3), WEEKLY = run('weekly-1', 5), DAILY = run('daily-1', 4);
 const PROMPT = { id: 'daily-test', name: 'Daily Macro Report', text: 'Test prompt for the daily macro report' };
-const CFG = { aiSite: 'magi', magiMigrated: 1, analysisPromptId: PROMPT.id };
+const QUICK = { id: 'quick-test', name: 'Fed check', text: 'What did the Fed say today?' };
+// What every device has saved from before: MAGI and its units. They go on to Orca as they are.
+const CFG = { aiSite: 'magi', magiUnits: ['chatgpt', 'gemini', 'grok'], magiMigrated: 1, analysisPromptId: PROMPT.id };
+// Orca's side of a finished run: MAGI's shape, with its own head.
+const orcaRun = (kind, m, h, extra = {}) => ({ ...m, id: 'dlb_' + m.run.id, kind, title: '', tag: '', status: 'complete', created_at: m.run.created_at,
+  updated_at: m.run.ended_at, ended_at: m.run.ended_at, question: '', units: [], run: { ...m.run, id: 'dlb_' + m.run.id }, ...extra });
 // The organizer: movers gets a dashboard (one tile whose change only repeats its value), the rest fail.
 const DIGEST = {
   tone: 'bull', session: 'Regular session', headline: 'Softer CPI lifted every index.',
@@ -65,7 +74,34 @@ const DIGEST = {
 const STUB = `(() => {
   const real = window.fetch;
   window.__digestCalls = [];
+  // Orca: runs live in sessionStorage, so a reload finds them. window.__orca drives it.
+  const O = window.__orca = { calls: [], get d() { return JSON.parse(sessionStorage.getItem('__orca') || '{"runs":[],"mode":""}'); }, set d(v) { sessionStorage.setItem('__orca', JSON.stringify(v)); },
+    edit(f) { const d = O.d; f(d); O.d = d; } };
+  const NAMES = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', deepseek: 'DeepSeek', perplexity: 'Perplexity', grok: 'Grok', 'claude-pro': 'Claude Pro' };
+  const J = (x, status = 200) => Promise.resolve(new Response(JSON.stringify(x), { status }));
+  const fail = (status, kind, message) => J({ error: { kind, message } }, status);
+  const orca = (u, opts) => {
+    const m = (opts && opts.method) || 'GET', p = u.pathname.split('/deliberations')[1], d = O.d, t = new Date().toISOString();
+    O.calls.push(m + ' ' + p + u.search);
+    if (d.mode === 'bad') return fail(401, 'unauthorized', 'no');
+    if (p === '/units') return J({ units: Object.keys(NAMES).map((id) => ({ id, name: NAMES[id], ready: id !== 'grok', reason: id === 'grok' ? 'signed out' : '' })) });
+    if (m === 'POST' && !p) {
+      if (d.mode === 'offline') return fail(503, 'pc_offline', 'off');
+      const b = JSON.parse(opts.body), same = d.runs.find((r) => r.client_id === b.client_id || (b.join && r.kind === b.kind && r.status === 'running'));
+      if (same) return J(same, 202);
+      const r = { id: 'dlb_new' + d.runs.length, client_id: b.client_id, kind: b.kind, title: b.title, tag: b.tag, status: 'running', phase: 'answers', created_at: t, updated_at: t, question: b.prompt, units: b.units.map((id) => ({ id, name: NAMES[id], state: 'working' })), run: { question: b.prompt } };
+      O.edit((x) => x.runs.unshift(r)); return J(r, 202);
+    }
+    const id = p.split('/')[1], r = d.runs.find((x) => x.id === id);
+    if (!id) { const k = u.searchParams.get('kind'); return J({ deliberations: d.runs.filter((x) => !k || x.kind === k).map(({ answers, synthesis, ...x }) => x) }); }
+    if (!r) return fail(404, 'not_found', 'gone');
+    if (p.endsWith('/stop')) { O.edit((x) => { const y = x.runs.find((z) => z.id === id); y.status = 'stopped'; y.ended_at = t; }); return J({ ok: true }); }
+    return J(r);
+  };
+  window.__opened = []; const open0 = window.open; window.open = function (u) { window.__opened.push(String(u)); return open0 ? null : null; };
   window.fetch = function (url, opts) {
+    const at = new URL(String((url && url.url) || url), location.href);
+    if (/\\/v1\\/deliberations/.test(at.pathname)) return orca(at, opts);
     if (!String(url).includes('/tradehub/report')) return real.apply(this, arguments);
     const body = JSON.parse(opts.body); window.__digestCalls.push(body.kind);
     if (body.kind === 'movers') return Promise.resolve(new Response(JSON.stringify({ ok: true, digest: ${JSON.stringify(DIGEST)}, model: 'gemini' }), { status: 200 }));
@@ -98,7 +134,7 @@ const STUB = `(() => {
 
   await c.send('Storage.clearDataForOrigin', { origin: ORIGIN, storageTypes: 'all' });
   await c.send('Page.navigate', { url: ORIGIN + '/A1/Shared/tni.js' }); await sleep(400);
-  await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('a1b_disabled','1'); localStorage.setItem('a1_sweep_day:tradehub', new Date().toISOString().slice(0,10)); 1`);
+  await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('a1b_disabled','1'); localStorage.setItem('a1_sweep_day:tradehub', new Date().toISOString().slice(0,10)); localStorage.setItem('tradehub.orcaKey', 'orca_sk_' + 'a'.repeat(40)); 1`);
 
   for (const [w, h, tag] of [[1280, 1000, 'desktop'], [820, 1180, 'tablet'], [390, 844, 'mobile']]) {
     console.log(`\n${tag}`);
@@ -110,11 +146,12 @@ const STUB = `(() => {
       localStorage.setItem('tb_ana_seen', JSON.stringify({init: Date.now() - 86400e3}));
       localStorage.removeItem('tb_ana_sub'); localStorage.removeItem('tb_report_digest_v1');
       localStorage.setItem('td6_analysis_cfg', ${JSON.stringify(JSON.stringify(CFG))});
-      localStorage.setItem('tradeboard_prompts_v2', JSON.stringify([${JSON.stringify(PROMPT)}]));
+      localStorage.setItem('tradeboard_prompts_v2', JSON.stringify(${JSON.stringify([PROMPT, QUICK])}));
       __fakeFs.remote('dashboards/tradeboard_analysis', {cfg:${JSON.stringify(CFG)}});
       __fakeFs.remote('dashboards/magi/runs/daily-1', ${JSON.stringify(DAILY)});
       __fakeFs.remote('dashboards/magi', {runs:[{id:'daily-1', question:${JSON.stringify(PROMPT.text)}, created_at:${JSON.stringify(DAILY.run.created_at)}, ended_at:${JSON.stringify(DAILY.run.ended_at)}}]});
       __fakeFs.remote('dashboards/tb_debrief_auto', {movers:${JSON.stringify(JSON.stringify(MOVERS))}, weekly:${JSON.stringify(JSON.stringify(WEEKLY))}});
+      window.__orca.d = { mode: '', runs: ${JSON.stringify(tag === 'desktop' ? [orcaRun('movers', MOVERS), orcaRun('daily', DAILY, 0, { title: PROMPT.name }), orcaRun('weekly', WEEKLY)] : [])} };
       window.MagiBrief && window.MagiBrief.setView('brief'); 1`);
     await c.send('Page.navigate', { url: ORIGIN + '/A1/tradehub.html' });
     if (!(await until("document.querySelector('.tb-navtab') && window.tbAnalysis", 25000))) { ok('TradeHub reloaded', false); continue; }
@@ -194,23 +231,96 @@ const STUB = `(() => {
     ok('back on Launch, its prompt manager kept its place', await until(`document.querySelector('${R} [data-ana-pane="launch"]:not([hidden]) [data-ana-prompts]')`, 3000));
   }
 
-  // Last, and in the page already open: these waits let the seen dots sync to the cloud, which would clear the next size's.
-  for (const [w, h] of [[390, 844], [1280, 1000]]) {
-    console.log(`\nLaunch's confirmations, ${w} wide`);
-    await size(w, h); await sleep(500);
-    // They fade out after a few seconds and the panes take the room back (Tony 2026-12-15).
-    const paneH = () => js(`return Math.round(document.querySelector('${R} .ana-panes').getBoundingClientRect().top);`);
-    const top0 = await paneH();
-    await js(`window.__open=window.open; window.open=()=>({closed:false,close(){},focus(){},location:{href:'about:blank',replace(){}},document:{write(){},close(){}}}); document.querySelector('${R} .ana-launch').click(); 1`);
-    ok('Launch confirms what it did', await until(`document.querySelector('${R} .ana-result:not(.bad)')`, 2000) && (await paneH()) > top0);
-    await sleep(3000);
-    ok('...still readable after 3 seconds', await js(`var r=document.querySelector('${R} .ana-result:not(.bad)'); return !!r && getComputedStyle(r).opacity==='1';`));
-    await sleep(2200);
-    const mid = await js(`var r=document.querySelector('${R} .ana-result:not(.bad)'); return r && getComputedStyle(r).opacity;`);
-    ok('...then fades', mid !== null && Number(mid) < 1, mid);
-    await sleep(1200);
-    ok('...and is gone, the page back where it was', !(await js(`return !!document.querySelector('${R} .ana-result:not(.bad)');`)) && (await js(`return !!document.querySelector('${R} .ana-result.bad');`) || (await paneH()) === top0), `${top0} -> ${await paneH()}`);
-    await js(`window.open=window.__open; 1`);
+  // Launch runs the report in Orca, in the background. In the page already open: the waits let the seen dots sync.
+  const O = (f) => js(`window.__orca.edit(${f}); return 1;`);
+  const onLaunch = `${R} [data-ana-pane="launch"] .orun`, onDaily = `${R} [data-ana-pane="magi"] .orun`;
+  const text = (q) => js(`var e=document.querySelector('${q}'); return e ? e.innerText.replace(/\\s+/g,' ') : '';`);
+  const press = (q, word) => js(`var b=[...document.querySelectorAll('${q} button')].find(b=>b.textContent.trim()===${JSON.stringify(word)}); if(b) b.click(); return !!b;`);
+  // Past the 10 s wait between two reads of a run, without waiting it: the tab coming back reads at once.
+  const reread = () => js(`document.dispatchEvent(new Event('visibilitychange')); return 1;`).then(() => sleep(400));
+  for (const [w, h, tag] of [[390, 844, 'mobile'], [820, 1180, 'tablet'], [1280, 1000, 'desktop']]) {
+    console.log(`\nA run in Orca, ${tag}`);
+    await size(w, h); await sleep(400);
+    await O(`d=>{ d.mode=''; d.runs=${JSON.stringify([orcaRun('daily', DAILY, 0, { title: PROMPT.name })])}; }`);
+    await c.send('Page.navigate', { url: ORIGIN + '/A1/tradehub.html' });
+    await until("document.querySelector('.tb-navtab') && window.tbAnalysis", 25000);
+    await js(`localStorage.setItem('tb_ana_sub','launch'); 1`);
+    if (await goAnalysis() === 'more') { await sleep(400); await js(`var t=[...document.querySelectorAll('[data-navid="analysis"],.tb-more button')].find(b=>/Analysis/.test(b.textContent)); if(t) t.click(); 1`); }
+    await until(`document.querySelector('${R} [data-ana-pane="launch"]:not([hidden]) .ana-launch')`, 8000);
+    if (tag === 'mobile') {   // the All tabs sheet stays up when the tab picked is the one already open
+      await js(`var t=[...document.querySelectorAll('*')].find(e=>!e.children.length&&e.textContent.trim()==='All tabs'&&e.offsetParent); var b=t&&[...t.parentElement.parentElement.querySelectorAll('button')].find(b=>/close/i.test(b.getAttribute('aria-label')||b.title||'')); if(b) b.click(); return !!b;`); await sleep(500);
+    }
+    await sub('launch');
+    ok('nothing running: no indicator, the units Orca will ask are the ones saved for MAGI', !(await js(`return !!document.querySelector('${onLaunch}');`))
+      && await js(`return [...document.querySelectorAll('${R} [data-ana-pane="launch"] [aria-pressed="true"],${R} [data-ana-pane="launch"] .ana-unit.on')].map(b=>b.textContent.trim()).filter(t=>/ChatGPT|Gemini|Grok|Claude|DeepSeek|Perplexity/.test(t)).length >= 3;`),
+      await js(`return [...document.querySelectorAll('${R} [data-ana-pane="launch"] [aria-pressed="true"]')].map(b=>b.textContent.trim()).join('|');`));
+    ok('...Send to names Orca, never MAGI', /Orca/.test(await text(`${R} [data-ana-pane="launch"]`)) && !/MAGI/.test(await text(`${R} [data-ana-pane="launch"]`)));
+    ok('...a unit that cannot answer says why', await until(`/Grok[^.]*signed out/i.test(document.querySelector('${R} [data-ana-pane="launch"]').innerText.replace(/\\s+/g,' ')) || [...document.querySelectorAll('${R} [data-ana-pane="launch"] [title]')].some(e=>/signed out/.test(e.title))`, 4000));
+    await js(`window.__orca.calls.length=0; window.__opened.length=0; var b=document.querySelector('${R} .ana-launch'); b.click(); b.click(); return 1;`);
+    ok('Launch Analysis: the indicator shows on Launch', await until(`document.querySelector('${onLaunch}')`, 3000) && /Daily Macro Report.*0 of 3 units/.test(await text(onLaunch)), await text(onLaunch));
+    ok('...one run from a double press, and nothing opened', await js(`return window.__orca.calls.filter(c=>c==='POST ').length===1 && !window.__opened.length;`), await js(`return JSON.stringify([window.__orca.calls,window.__opened]);`));
+    ok('...it went out as the Daily Report with the ticked units', await js(`var r=window.__orca.d.runs[0]; return r.kind==='daily' && r.units.map(u=>u.id).join()==='chatgpt,gemini,grok' && /^\\d{4}-\\d\\d-\\d\\d$/.test(r.tag);`), await js(`return JSON.stringify(window.__orca.d.runs[0]);`));
+    ok('...no sideways scroll', !(await sideways()));
+    await shot(`orca-${tag}-launch`);
+    await js(`[...document.querySelectorAll('${R} .ana-result button')].find(b=>/Daily Report/.test(b.textContent)).click(); 1`);
+    ok('Daily Report shows the same indicator over the last report, still there', await until(`document.querySelector('${onDaily}') && document.querySelector('${R} [data-ana-pane="magi"] .ana-orig')`, 5000));
+    await O(`d=>{ var r=d.runs[0]; r.updated_at=new Date().toISOString(); r.units[0].state='answered'; r.units[1].state='writing'; r.units[2].state='failed'; r.units[2].detail='signed out'; }`); await reread();
+    ok('...it follows the units', /2 of 3 units/.test(await text(onDaily)) && await js(`return document.querySelector('${onDaily} .is-failed').title==='Grok: signed out';`), await text(onDaily));
+    await shot(`orca-${tag}-daily`);
+    ok('...the launch pane and the report scroll inside the screen', !(await sideways()));
+    await O(`d=>{ var r=d.runs[0]; r.phase='verdict'; r.chair_name='ChatGPT'; }`); await reread();
+    ok('...then the verdict', /ChatGPT is writing the verdict/.test(await text(onDaily)), await text(onDaily));
+    await O(`d=>{ d.runs[0].updated_at=new Date(Date.now()-40*60e3).toISOString(); }`); await reread();
+    ok('...and says so when Orca has gone quiet', /may be asleep/.test(await text(onDaily)) && await js(`return !!document.querySelector('${onDaily}.is-stalled');`), await text(onDaily));
+
+    // A second prompt beside it: Orca runs several at once.
+    await sub('launch');
+    await js(`window.tbAnalysis.feed.send({text:${JSON.stringify(QUICK.text)},name:${JSON.stringify(QUICK.name)},units:['gemini']}); 1`);
+    ok('a second prompt runs beside it, both shown', await until(`document.querySelectorAll('${onLaunch}').length===2`, 3000));
+    await shot(`orca-${tag}-two`);
+    await press(`${onLaunch}:first-child`, 'Stop');
+    ok('Stop asks first', await until(`document.querySelector('${onLaunch} .orun-ask')`, 2000) && await js(`return !window.__orca.calls.some(c=>/stop/.test(c));`));
+    ok('...no sideways scroll', !(await sideways()));
+    await shot(`orca-${tag}-stop`);
+    await press(`${onLaunch} .orun-ask`, 'Stop');
+    ok('...then it stops, the other goes on', await until(`document.querySelectorAll('${onLaunch}').length===1`, 5000) && /Daily Macro/.test(await text(onLaunch)), await text(onLaunch));
+
+    // The quick one again, answered: it is listed on Launch.
+    await js(`window.tbAnalysis.feed.send({text:${JSON.stringify(QUICK.text)},name:${JSON.stringify(QUICK.name)},units:['gemini']}); 1`); await sleep(500);
+    await O(`d=>{ var m=${JSON.stringify(orcaRun('launch', MOVERS))}, r=d.runs[0]; Object.assign(r,{status:'complete',ended_at:new Date().toISOString(),answers:m.answers,synthesis:m.synthesis,run:{...m.run,id:r.id}}); }`); await reread();
+    ok('its answer is listed under Answers', await until(`document.querySelector('${R} .ana-answers .ana-ans')`, 3000) && /Fed check/.test(await text(`${R} .ana-answers`)));
+    await js(`document.querySelector('${R} .ana-answers summary').click(); 1`);
+    ok('...and opens whole', await until(`/softer CPI/.test((document.querySelector('${R} .ana-answers .ana-ans-b')||{}).innerText||'')`, 3000));
+    ok('...no sideways scroll', !(await sideways()));
+    await shot(`orca-${tag}-answer`);
+
+    // The Daily Report fails: why, Run again, the last report kept.
+    await O(`d=>{ var r=d.runs.find(x=>x.kind==='daily'&&x.status==='running'); r.status='failed'; r.error='No unit answered. ChatGPT: limit reached.'; r.ended_at=new Date().toISOString(); }`); await reread();
+    await sub('magi');
+    ok('a failed report says why, above the last one', await until(`document.querySelector('${R} [data-ana-pane="magi"] .orun-err')`, 3000) && /limit reached/.test(await text(`${R} [data-ana-pane="magi"] .orun-err`)) && await js(`return !!document.querySelector('${R} [data-ana-pane="magi"] .ana-orig');`), await text(`${R} [data-ana-pane="magi"]`));
+    await shot(`orca-${tag}-failed`);
+    const was = await head();
+    await press(`${R} [data-ana-pane="magi"] .orun-err`, 'Run again');
+    ok('...Run again starts the same prompt', await until(`document.querySelector('${onDaily}') && !document.querySelector('${R} [data-ana-pane="magi"] .orun-err')`, 4000) && await js(`return window.__orca.d.runs[0].question===${JSON.stringify(PROMPT.text)};`));
+    await O(`d=>{ var m=${JSON.stringify(orcaRun('daily', DAILY))}, r=d.runs[0]; Object.assign(r,{status:'complete',ended_at:new Date().toISOString(),answers:m.answers,synthesis:m.synthesis,run:{...m.run,id:r.id,created_at:r.created_at,ended_at:new Date().toISOString()}}); }`); await reread();
+    ok('...and becomes the report, the indicator gone', await until(`!document.querySelector('${onDaily}') && document.querySelector('${R} [data-ana-pane="magi"] .ana-orig')`, 4000) && (await head()) !== was, was + ' / ' + await head());
+
+    // The PC off, the key refused: said plainly, nothing half sent.
+    await sub('launch');
+    for (const [mode, re] of [['offline', /Wake the PC/], ['bad', /refused this key/]]) {
+      await O(`d=>{ d.mode='${mode}'; }`); await js(`document.querySelector('${R} .ana-launch').click(); 1`);
+      ok(`Orca ${mode === 'bad' ? 'refusing the key' : 'on a PC that is off'}: Launch says so`, await until(`document.querySelector('${R} .ana-result.bad')`, 3000) && re.test(await text(`${R} .ana-results`)), await text(`${R} .ana-results`));
+      if (mode === 'offline') await shot(`orca-${tag}-offline`);
+    }
+    await O(`d=>{ d.mode=''; }`);
+    await js(`window.__orca.calls.length=0; 1`); await sleep(12000);
+    ok('nothing running: nothing is asked of Orca', await js(`return !window.__orca.calls.length;`), await js(`return window.__orca.calls.join();`));
+    if (tag === 'desktop') {
+      await js(`document.querySelector('${R} .ana-launch').click(); 1`);
+      ok('Launch confirms what it did', await until(`/Running in Orca/.test((document.querySelector('${R} .ana-result:not(.bad)')||{}).textContent||'')`, 3000));
+      await sleep(9000);
+      ok('...and the confirmation goes by itself', !(await js(`return !!document.querySelector('${R} .ana-result:not(.bad)');`)));
+    }
   }
 
   const real = errs.filter((e) => !/firebase|gstatic|googleapis|Failed to fetch|NetworkError|recaptcha|appCheck|App Check|finnhub|workers\.dev/i.test(e));

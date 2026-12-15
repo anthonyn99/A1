@@ -1,43 +1,27 @@
-// Guards the TradeHub → MAGI hand-off: one prompt, three codebases, one link.
+// Guards the hand-off into MAGI: one prompt, two codebases, one link.
 //
-// TradeHub's Analysis tab stopped opening a chat site and typing into it. It
-// now opens magi.html with the prompt and the ticked units in the URL FRAGMENT
-// and the council convenes on arrival. The same link is built a second time, in
-// Python, by the morning launcher (tools/trading-auto-launch/launch.py), and read a
-// third time by magi.html.
-//
-// Nothing connects those three but the shape of that fragment. Nothing errors
-// when they drift, either — a mangled payload is caught and dropped by design,
-// so the failure mode is a console that opens with an empty box and no reason
-// given. Hence this file.
+// A Catalysts debrief (Shared/catdebrief.js, in both TaskHubs and TradeHub) opens
+// magi.html with the prompt and the units in the URL FRAGMENT and the council
+// convenes on arrival. Nothing connects the two but the shape of that fragment,
+// and nothing errors when they drift: a mangled payload is dropped by design, so
+// the failure is a console that opens with an empty box and no reason given.
+// TradeHub's Analysis sent its prompts this way too until 2026-12-15 (Orca now).
 //
 // What it pins:
 //   1. Encoder and decoder agree, including on a long non-ASCII prompt (the
 //      chunked base64 path, and the reason it is chunked).
-//   2. Python's builder produces a link the JS reader accepts, field for field.
-//   3. The unit ids TradeHub offers are ids the MAGI engine actually has —
-//      a typo here ships a tick box that silently does nothing.
-//   4. The link is consumed ONCE: the reader strips the fragment before acting
+//   2. Every unit the MAGI engine has survives trade-dashboard's allow-list, which
+//      TradeHub's Orca units share.
+//   3. The link is consumed ONCE: the reader strips the fragment before acting
 //      on it, or a reload re-runs a council against four paid accounts.
-//   5. No search entry can be mistaken for the console (and vice versa), which
-//      is the trap in MAGI sharing a hostname with every other A1 page.
 //
 // Run: node tests/magi-handoff.test.js
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
-// TradeHub lives in ../A1-Priv since 2026-10-10 (tests/moved.js); the hand-off
-// is still tested end to end, against that checkout.
-const M = require('./moved');
-if (!M.has('tradehub.html')) { M.skipNote('tradehub.html'); process.exit(0); }
-const TRADEHUB = M.read('tradehub.html');
 const MAGI = fs.readFileSync(process.env.MAGI_SRC || path.join(ROOT, 'magi.html'), 'utf8');
-// CRLF-normalised: with core.autocrlf the checkout is CRLF, and the patterns
-// below span lines with \n.
-const LAUNCH = fs.readFileSync(path.join(ROOT, 'tools', 'trading-auto-launch', 'launch.py'), 'utf8').replace(/\r\n/g, '\n');
 const WORKER = fs.readFileSync(path.join(ROOT, 'workers2', 'trade-dashboard', 'worker.js'), 'utf8');
 
 let pass = 0, fail = 0;
@@ -62,12 +46,16 @@ function lift(src, name) {
 }
 
 // ── the two halves, taken from the shipping files rather than restated ──
-const TB_MAGI_URL = (/const TB_MAGI_URL='([^']+)'/.exec(TRADEHUB) || [])[1];
-const encode = new Function(
-  'TB_MAGI_URL',
-  lift(TRADEHUB, 'tbB64u') + '\n' + lift(TRADEHUB, 'tbMagiLink') +
-  '\nreturn { tbB64u, tbMagiLink };'
-)(TB_MAGI_URL);
+const DEBRIEF_SRC = fs.readFileSync(path.join(ROOT, 'Shared/catdebrief.js'), 'utf8').replace(/\r\n/g, '\n');
+const CATDEBRIEF = (() => {
+  const vm = require('vm');
+  const sb = { TextEncoder, TextDecoder, btoa, atob, Intl, Date, JSON, Math, console, CustomEvent: function () {}, dispatchEvent() {} };
+  sb.window = sb;
+  vm.createContext(sb);
+  vm.runInContext(DEBRIEF_SRC, sb);
+  return sb.A1Debrief;
+})();
+const linkFor = (q, units) => CATDEBRIEF.link(q, units, 'tony');
 const decode = new Function(
   lift(MAGI, 'b64uDecode') + '\nreturn { b64uDecode };'
 )();
@@ -86,12 +74,12 @@ console.log('\nThe link survives the round trip');
 {
   ok('the regex magi.html reads with was found', !!TB_PARAM, TB_PARAM);
   const q = 'Give me today’s SPY read — “premarket”, €/¥ flows, トレード 📈 & <tags> ?q=1#x';
-  const link = encode.tbMagiLink(q, ['chatgpt', 'claude']);
+  const link = linkFor(q, ['chatgpt', 'claude']);
   const got = readLink(link);
   ok('the prompt comes back byte for byte', got && got.q === q, got && got.q);
   ok('so do the units', got && got.units.join(',') === 'chatgpt,claude', got && got.units);
   ok('it asks for a run', !!(got && got.run));
-  ok('it says who sent it', got && got.src === 'tradehub', got && got.src);
+  ok('it says who sent it', got && got.src === 'catalysts', got && got.src);
   ok('the payload is in the FRAGMENT, never the query',
     link.indexOf('#tb=') > 0 && link.slice(0, link.indexOf('#')).indexOf('tb=') < 0, link.slice(0, 120));
   ok('nothing in it needs escaping in a url', !/[^A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=]/.test(link));
@@ -104,52 +92,9 @@ console.log('\nA prompt long enough to break the naive encoder');
   // guard on the chunking, not on the prompt.
   const q = ('é中🚀 ').repeat(40000);
   let link = null, err = null;
-  try { link = encode.tbMagiLink(q, ['gemini']); } catch (e) { err = e; }
+  try { link = linkFor(q, ['gemini']); } catch (e) { err = e; }
   ok('a 160k-character prompt encodes at all', !!link, err && err.message);
   ok('and decodes back to itself', link && readLink(link).q === q);
-}
-
-console.log('\nPython builds the same link JS reads');
-{
-  // Import launch.py without running it: it is a script with a __main__ guard,
-  // and everything we need is module-level.
-  const py = `
-import importlib.util, json, sys
-# Off Windows (a cloud box) ctypes has no windll/WINFUNCTYPE: stand in for
-# them so the module imports. The checks stub the calls they exercise.
-import ctypes, unittest.mock
-if not hasattr(ctypes, 'windll'):
-    ctypes.windll = unittest.mock.MagicMock()
-    ctypes.WINFUNCTYPE = ctypes.CFUNCTYPE
-spec = importlib.util.spec_from_file_location("al", r"${path.join(ROOT, 'tools', 'trading-auto-launch', 'launch.py').replace(/\\/g, '\\\\')}")
-m = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(m)
-print(m._magi_link("https://anthonyn99.github.io/A1/magi.html", "\\u00e9 caf\\u00e9 \\u2014 SPY?", ["claude", "gemini"]))
-print(json.dumps([m._is_magi_url("https://anthonyn99.github.io/A1/magi.html#tb=x"),
-                  m._is_magi_url("https://anthonyn99.github.io/A1/index.html"),
-                  m._is_magi_url("https://www.google.com/search?q=magi.html")]))
-`;
-  const r = spawnSync('python', ['-c', py], { encoding: 'utf8' });
-  if (r.status !== 0) {
-    ok('launch.py imports', false, (r.stderr || '').trim().split('\n').slice(-3).join(' | '));
-  } else {
-    const [link, flags] = r.stdout.trim().split('\n');
-    ok('launch.py imports', true);
-    ok('its link points at the console TradeHub uses',
-      link.split('#')[0] === TB_MAGI_URL, link.split('#')[0]);
-    let got = null, err = null;
-    try { got = readLink(link); } catch (e) { err = e; }
-    ok('magi.html can read what Python wrote', !!got, err && err.message);
-    ok('with the prompt intact', got && got.q === 'é café — SPY?', got && got.q);
-    ok('and the units intact', got && got.units.join(',') === 'claude,gemini', got && got.units);
-    ok('it asks for a run too', !!(got && got.run));
-    ok('and carries a nonce, so two identical mornings are two urls',
-      !!(got && got.t), got && got.t);
-    const f = JSON.parse(flags);
-    ok('the launcher recognises the console', f[0] === true);
-    ok('...and does not mistake another A1 page for it', f[1] === false);
-    ok('...nor a search that merely mentions it', f[2] === false);
-  }
 }
 
 console.log('\nThe unit ids are the engine’s own');
@@ -169,17 +114,10 @@ console.log('\nThe unit ids are the engine’s own');
     if (m) sites.add(m[1]);
   }
   ok('selectors.yaml parsed', sites.size >= 4, [...sites].join(','));
-  // [a-z-]+, not [a-z]+: a hyphenated id (claude-pro) simply did not match,
-  // so a newly offered unit was INVISIBLE to the very check that exists to
-  // catch a tick box MAGI cannot drive. It passed by seeing nothing.
-  const offered = [...TRADEHUB.matchAll(/\{id:'([a-z-]+)',\s*label:'[^']+',\s*code:'/g)].map((m) => m[1]);
-  ok('TradeHub offers every configured unit', offered.length === sites.size,
-     `offered ${offered.join(',')} | configured ${[...sites].join(',')}`);
-  for (const id of offered) ok(`  ${id} is a configured unit`, sites.has(id));
-  // The worker allow-list is a third copy of the same list.
+  // The worker's allow-list is a copy of the same list.
   const wl = (/const ok=new Set\(\[([^\]]+)\]\);/.exec(WORKER) || [])[1] || '';
   const allowed = wl.split(',').map((x) => x.trim().replace(/'/g, '')).filter(Boolean);
-  for (const id of offered) ok(`  ${id} survives the worker`, allowed.includes(id), allowed.join(','));
+  for (const id of sites) ok(`  ${id} survives the worker`, allowed.includes(id), allowed.join(','));
 }
 
 console.log('\nThe hand-off is consumed exactly once');
@@ -203,23 +141,6 @@ console.log('\nThe hand-off is consumed exactly once');
   ok('it waits for the unit list before ticking anything',
     /if \(online\(\) && !S\.providers\.length\) return;/.test(lift(MAGI, 'handoffTry')));
 }
-
-console.log('\nTradeHub keeps the two kinds of destination apart');
-{
-  const isAi = lift(TRADEHUB, 'tbIsAiUrl');
-  ok('MAGI is matched on the page, not the shared hostname',
-    /site\.magi\)return \/\\\/magi\\\.html/.test(isAi), isAi.split('\n')[3]);
-  ok('the MAGI entry claims no hosts, so it cannot swallow an A1 search',
-    /\{id:'magi',[^}]*hosts:\[\], magi:true\}/.test(TRADEHUB));
-  ok('the morning push carries the units', /magiUnits\}\)\}\)/.test(TRADEHUB) || /aiUrl,magiUnits(,auto)?\}/.test(TRADEHUB));
-  ok('the worker stores them', /magiUnits:tdUnits\(/.test(WORKER));
-  ok('the worker hands them back', /magiUnits:p\.magiUnits/.test(WORKER));
-  ok('the launcher only treats it as MAGI when BOTH agree',
-    /return ai_url, magi_units, bool\(magi_units\) and _is_magi_url\(ai_url\)/.test(LAUNCH));
-  ok('the extension’s #tbauto marker never reaches the console',
-    /if use_magi:[\s\S]*?url = _magi_link\(ai_url, prompt, magi_units\)[\s\S]*?if _reuse_brave_tab\(url, "MAGI"\):[\s\S]*?\n    else:\n        url = _mark_autosubmit\(ai_url\)/.test(LAUNCH));
-}
-
 
 // ── The state machine, run for real ────────────────────────────────────────
 // The four functions lifted out of magi.html and given a fake console, so the
@@ -280,7 +201,7 @@ function consoleFor(opts) {
   return { env, calls, loc, els, S, LOCK, o, PROFILE, QUEUES };
 }
 
-const LINK = encode.tbMagiLink('Morning read on SPY', ['claude', 'gemini']);
+const LINK = linkFor('Morning read on SPY', ['claude', 'gemini']);
 const HASH = LINK.slice(LINK.indexOf('#'));
 
 console.log('\nThe ordinary case: the console is up and unlocked');
@@ -301,7 +222,7 @@ console.log('\nSent while a council runs: a row in MAGI\'s queue, in order, none
   // Was an invisible "1 prompt queued" line (2026-11-03); now each one is a
   // queue row: shown, editable (text and units), removable, and the queue is
   // started so it convenes by itself once the running council ends.
-  const L2 = encode.tbMagiLink('Debrief CPI', ['claude', 'grok']), L3 = encode.tbMagiLink('Debrief NVDA', ['gemini']);
+  const L2 = linkFor('Debrief CPI', ['claude', 'grok']), L3 = linkFor('Debrief NVDA', ['gemini']);
   const c = consoleFor({ hash: '', running: true });
   c.loc.hash = L2.slice(L2.indexOf('#')); c.env.onHandoffHash();
   c.loc.hash = L3.slice(L3.indexOf('#')); c.env.onHandoffHash();
@@ -309,15 +230,15 @@ console.log('\nSent while a council runs: a row in MAGI\'s queue, in order, none
   ok('nothing convenes over the running council', c.calls.start === 0);
   ok('both are rows in the queue, in the order sent', rows.length === 2 && rows[0].q === 'Debrief CPI' && rows[1].q === 'Debrief NVDA' && rows.every(r => r.status === 'queued'), JSON.stringify(rows.map(r => r.q)));
   ok('each keeps the units it was sent with (minus any this engine lacks)', rows[0].units.join() === 'claude' && rows[1].units.join() === 'gemini', JSON.stringify(rows.map(r => r.units)));
-  ok('the row says where it came from', rows[0].src === 'tradehub');
+  ok('the row says where it came from', rows[0].src === 'catalysts');
   ok('nothing waits in the hidden hand-off list', !c.env.pending() && c.env.queued() === 0);
   ok('the queue is started (it waits out the running council itself)', c.calls.qstart === 1, c.calls.qstart);
   ok('the queue is saved and drawn', c.calls.qchanged === 2);
-  ok('MAGI says so, and where to edit it', /Queued from TradeHub/.test(c.calls.err || '') && /queue/.test(c.calls.err || ''), c.calls.err);
+  ok('MAGI says so, and where to edit it', /Queued from a Catalysts debrief/.test(c.calls.err || '') && /queue/.test(c.calls.err || ''), c.calls.err);
 }
 {
   // No unit sent that this engine has: the units ticked here.
-  const L2 = encode.tbMagiLink('Debrief CPI', ['grok']);
+  const L2 = linkFor('Debrief CPI', ['grok']);
   const c = consoleFor({ hash: '', running: true, providers: ['chatgpt', 'deepseek'] });
   c.loc.hash = L2.slice(L2.indexOf('#')); c.env.onHandoffHash();
   ok('a link naming no unit this engine has queues with the units ticked here', c.QUEUES.council.items.length === 1 && c.QUEUES.council.items[0].units.join() === 'deepseek', JSON.stringify(c.QUEUES.council.items));
@@ -325,13 +246,13 @@ console.log('\nSent while a council runs: a row in MAGI\'s queue, in order, none
 {
   // Not running: convenes at once, as before (nothing queued).
   const c = consoleFor({ hash: '' });
-  const L2 = encode.tbMagiLink('Debrief CPI', ['claude']);
+  const L2 = linkFor('Debrief CPI', ['claude']);
   c.loc.hash = L2.slice(L2.indexOf('#')); c.env.onHandoffHash();
   ok('idle: it convenes at once, not via the queue', c.calls.start === 1 && c.QUEUES.council.items.length === 0);
 }
 {
   // Offline (no engine to run a queue): the old hand-off wait keeps it.
-  const L2 = encode.tbMagiLink('Debrief CPI', ['claude']), L3 = encode.tbMagiLink('Debrief NVDA', ['gemini']);
+  const L2 = linkFor('Debrief CPI', ['claude']), L3 = linkFor('Debrief NVDA', ['gemini']);
   const c = consoleFor({ hash: '', running: true, online: false });
   c.loc.hash = L2.slice(L2.indexOf('#')); c.env.onHandoffHash();
   c.loc.hash = L3.slice(L3.indexOf('#')); c.env.onHandoffHash();
@@ -388,17 +309,12 @@ console.log('\nA Catalysts debrief names its person (catdebrief.js)');
 {
   // The debrief button on Veda's TaskHub sends `p: "veda"`. It must land in
   // her console, not whichever one the MAGI tab happened to show.
-  const vm = require('vm');
-  const sb = { TextEncoder, TextDecoder, btoa, atob, Intl, Date, JSON, Math, console, CustomEvent: function () {}, dispatchEvent() {} };
-  sb.window = sb;
-  vm.createContext(sb);
-  vm.runInContext(fs.readFileSync(path.join(ROOT, 'Shared/catdebrief.js'), 'utf8'), sb);
-  const D = sb.A1Debrief;
+  const D = CATDEBRIEF;
   const vLink = D.link('Debrief the September CPI Report', ['gemini'], 'veda');
   const vHash = vLink.slice(vLink.indexOf('#'));
   const got = readLink(vLink);
   ok('magi.html reads the debrief link', got && got.q === 'Debrief the September CPI Report' && got.p === 'veda', got && got.p);
-  ok('it points at the console TradeHub uses', vLink.split('#')[0] === TB_MAGI_URL, vLink.split('#')[0]);
+  ok('it points at the console', /\/A1\/magi\.html#tb=/.test(vLink), vLink.slice(0, 80));
 
   const c = consoleFor({ hash: vHash, profile: 'tony' });
   c.env.handoffTry();
@@ -417,9 +333,9 @@ console.log('\nA Catalysts debrief names its person (catdebrief.js)');
   ok('already in Veda’s console it simply convenes', v.calls.start === 1 && v.calls.adopted.length === 0);
   ok('with her units', [...v.S.selected].join() === 'gemini', [...v.S.selected]);
 
-  const t = consoleFor({ hash: HASH, profile: 'tony' });
+  const t = consoleFor({ hash: '#tb=' + D.b64u(JSON.stringify({ v: 1, q: 'x', units: [], run: 1, t: 1 })), profile: 'tony' });
   t.env.handoffTry();
-  ok('a link that names nobody (TradeHub, the launcher) is still Tony’s', t.calls.start === 1 && t.calls.adopted.length === 0);
+  ok('a link that names nobody is still Tony’s', t.calls.start === 1 && t.calls.adopted.length === 0);
   const forged = '#tb=' + D.b64u(JSON.stringify({ v: 1, q: 'x', units: [], run: 1, t: 1, p: 'mallory' }));
   const f = consoleFor({ hash: forged, profile: 'tony' });
   f.env.handoffTry();
@@ -462,7 +378,7 @@ console.log('\nA console last left in Code Mode');
 
 console.log('\nUnits the engine does not have');
 {
-  const link = encode.tbMagiLink('x', ['perplexity']);
+  const link = linkFor('x', ['perplexity']);
   const c = consoleFor({ hash: link.slice(link.indexOf('#')), providers: ['chatgpt'] });
   c.env.handoffTry();
   ok('an unconfigured unit cannot empty the selection', c.S.selected.size === 1, [...c.S.selected]);
@@ -488,7 +404,7 @@ console.log('\nNo link at all');
 
 
 // ── One tab, even after a browser restart ──────────────────────────────────
-// The opener lifted out of tradehub.html and run against a fake browser. Every
+// catdebrief.js's opener lifted out and run against a fake browser. Every
 // branch below was a way to end up with two MAGI tabs, or with one tab that
 // never heard the question.
 const TABSYNC = fs.readFileSync(path.join(ROOT, 'Shared/tabsync.js'), 'utf8');
@@ -520,10 +436,9 @@ function opener(scenario) {
   }
   const env = new Function(
     'window', 'localStorage', 'BroadcastChannel', 'opened',
-    lift(TRADEHUB, 'tbTabClaimed') + '\n' + lift(TRADEHUB, 'tbTabGo') + '\n' +
-    lift(TRADEHUB, 'tbHandOverMagi') + '\n' + lift(TRADEHUB, 'tbOpenMagi') + '\n' +
-    "const TB_MAGI_TAB_KEY='magi';const TB_MAGI_TAB_NAME='a1tab_'+TB_MAGI_TAB_KEY;\n" +
-    'return tbOpenMagi;'
+    "const root=window, TAB_KEY='magi', TAB_NAME='a1tab_'+TAB_KEY;\n" +
+    ['claimed', 'go', 'handOver', 'openMagiTab'].map((f) => lift(DEBRIEF_SRC, f)).join('\n') +
+    '\nreturn openMagiTab;'
   )(
     { open: (u, n) => { scenario.opened.push({ u, n }); return scenario.tab; } },
     { getItem: (k) => (k in store ? store[k] : null) },

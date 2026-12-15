@@ -150,13 +150,6 @@ async def lifespan(app: FastAPI):
     if not os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("MAGI_NO_RESETS_PUSH"):
         from .engine import claude_resets as _resets
         resets = [asyncio.create_task(_resets.auto_loop(agent)) for agent in _resets.AGENTS]
-    # TradeHub's standing prompts -- today's market movers after the close and
-    # next week's catalysts on Saturday -- run on schedule and posted to
-    # TradeHub's Debrief (engine/autoprompts.py). Tony's engine only.
-    autop = None
-    if not os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("MAGI_NO_AUTOPROMPTS"):
-        from .engine import autoprompts as _autop
-        autop = asyncio.create_task(_autop.auto_loop(**_autoprompt_engine()))
     # Claude (free)'s message cap, watched without a tap (engine/limit_watch.py).
     capwatch = None
     if not os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("MAGI_NO_LIMIT_WATCH"):
@@ -181,8 +174,6 @@ async def lifespan(app: FastAPI):
             task.cancel()
         for task in resets:
             task.cancel()
-        if autop:
-            autop.cancel()
         KEEP_AWAKE.stop()
 
 
@@ -2556,48 +2547,6 @@ async def units_resets_save(agent: str, request: Request):
         body = {}
     claude_resets.save_config(body if isinstance(body, dict) else {}, agent)
     return {"ok": True, "resets_push": await claude_resets.tick(force=True, agent=agent)}
-
-
-# ── TradeHub's standing prompts (engine/autoprompts.py) ─────────────────────
-def _autoprompt_engine() -> dict:
-    """The engine's own functions, handed to autoprompts so it never imports
-    this module: a council is started exactly as POST /api/runs starts one."""
-    async def start_run(question: str, units: list[str]) -> str:
-        res = await create_run(question=question, providers=",".join(units), files=[],
-                               session="", turn=0, context="")
-        return res["run_id"]
-
-    def is_done(run_id: str) -> bool:
-        st = _runs.get(run_id)
-        return st is None or bool(st.get("done"))
-
-    async def get_run_rec(run_id: str):
-        return await db.get_run(run_id)
-
-    def busy() -> bool:
-        return any(not st.get("done") and not st["cancel"].is_set() for st in _runs.values())
-
-    return dict(start_run=start_run, get_run=get_run_rec, is_done=is_done,
-                available=lambda: list(settings.enabled_site_ids()), busy=busy)
-
-
-@app.get("/api/autoprompts")
-async def autoprompts_status():
-    """When each standing prompt runs next and how the last one went."""
-    from .engine import autoprompts
-    return autoprompts.status()
-
-
-@app.post("/api/autoprompts/run")
-async def autoprompts_run(job: str = ""):
-    """Run one now (job=movers|weekly), whatever the clock says."""
-    from .engine import autoprompts
-    if job not in autoprompts.JOBS:
-        raise HTTPException(400, "job must be movers or weekly")
-    if autoprompts.active_profile() != autoprompts.PROFILE:
-        raise HTTPException(404, "TradeHub's prompts run on Tony's engine only.")
-    asyncio.create_task(autoprompts.tick(force=job, **_autoprompt_engine()))
-    return {"ok": True, "started": job}
 
 
 # ── units: choose the model (Phase U4) ──────────────────────────────────────

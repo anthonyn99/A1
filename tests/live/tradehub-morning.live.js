@@ -7,7 +7,7 @@
 //      devices still never sync.
 //   2. The Analysis config the 6 AM launcher reads is pushed only once the CLOUD
 //      copy has loaded: a device whose localStorage still says ChatGPT must not
-//      overwrite the MAGI choice made elsewhere (2026-11-03 went to ChatGPT).
+//      overwrite the choice made elsewhere (MAGI then, Orca since 2026-12-15) (2026-11-03 went to ChatGPT).
 //   3. Catalysts prints ADP at 8:15 AM ET and the flash PMI at 9:45 AM ET (in
 //      the viewer's zone), not the 8:30 / 10:00 of the broader rules.
 //
@@ -108,8 +108,8 @@ const worker = {
   console.log('\n2. The launcher\'s Analysis config waits for the cloud copy');
   const pushes = seen.filter(r => r.method === 'POST' && r.path === '/analysis-config');
   ok('it was pushed', pushes.length >= 1, pushes.length);
-  ok('never with this device\'s stale ChatGPT copy', pushes.every(p => p.body && /\/magi\.html$/.test(p.body.aiUrl || '')), JSON.stringify(pushes.map(p => p.body && p.body.aiUrl)));
-  ok('…carrying the cloud\'s units and searches', pushes.length && JSON.stringify(pushes[pushes.length - 1].body.magiUnits) === '["chatgpt","gemini"]'
+  ok('never with this device\'s stale ChatGPT copy', pushes.every(p => p.body && p.body.aiUrl === '' && (p.body.orcaUnits || []).length), JSON.stringify(pushes.map(p => p.body && p.body.aiUrl)));
+  ok('…carrying the cloud\'s units and searches', pushes.length && JSON.stringify(pushes[pushes.length - 1].body.orcaUnits) === '["chatgpt","gemini"]'
     && JSON.stringify(pushes[pushes.length - 1].body.searches) === '["Iran Hormuz latest updates"]', pushes.length && JSON.stringify(pushes[pushes.length - 1].body));
 
   console.log('\n3. Release times');

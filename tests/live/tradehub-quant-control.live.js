@@ -160,7 +160,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   api.state.ai.plan.push({ text: 'DO: news.filter sentiment=happy' }, { text: 'DO: news.filter sentiment=bullish\nDO: analysis.tick unit=gemini on=yes' });
   const a1 = ai().length;
   await dockAsk('show only bullish news and tick Gemini');
-  ok('a bad step is fed back once (two calls), then the fixed steps run (News filter, Analysis unit)', await until(`(function(){ var c=window._tbOps.app.analysisCfg(); return (c.magiUnits||[]).indexOf('gemini')>=0; })()`, 10000) && ai().length === a1 + 2 && /could not run/.test(ai()[a1 + 1].body.messages.slice(-1)[0].content));
+  ok('a bad step is fed back once (two calls), then the fixed steps run (News filter, Analysis unit)', await until(`(function(){ var c=window._tbOps.app.analysisCfg(); return (c.orcaUnits||[]).indexOf('gemini')>=0; })()`, 10000) && ai().length === a1 + 2 && /could not run/.test(ai()[a1 + 1].body.messages.slice(-1)[0].content));
   api.state.ai.plan.push({ text: 'CANNOT: options chains' });
   await dockAsk('show me the options chain for NVDA');
   ok('CANNOT: said plainly, and sent to the wanted list (quant-api /wanted)', await until(`/can't do that yet \\(options chains\\)/.test([...document.querySelectorAll('[data-nq-dock] [data-nq-a]')].pop().innerText)`, 8000) && (api.posted.wanted || []).some((w) => w.what === 'options chains' && w.kind === 'control'));

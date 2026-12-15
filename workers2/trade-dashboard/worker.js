@@ -252,8 +252,8 @@ async function getAnalysisConfig(env){
 }
 /* TradeHub's two standing prompts (2026-11-09): today's market movers and
    next week's catalysts, found by name in its prompt list and run on a
-   schedule by Tony's MAGI engine (magi/engine/autoprompts.py), which reads
-   them here. Each {name, text}; a missing one makes the engine use its own
+   schedule by Orca on Tony's PC (ORCA app/deliberation/standing.py), which reads
+   them here. Each {name, text}; a missing one makes Orca use its own
    copy, so a renamed prompt never stops the schedule. */
 function tdAutoPrompts(a){
   const out={};
