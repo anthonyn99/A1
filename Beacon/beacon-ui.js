@@ -82,7 +82,7 @@ var CSS = [
 '.sheet{position:relative;width:640px;max-width:100%;max-height:min(86vh,900px);display:flex;flex-direction:column;background:var(--s1);border:1px solid var(--bd);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.25);outline:none;overflow:hidden}',
 /* Tony's side opens as every TradeHub popup does (2026-12-14); Veda's as it always has. */
 '.ov[data-theme=tony]{animation:bc-dim .2s ease backwards}.ov[data-theme=tony]>.sheet{animation:bc-pop .24s cubic-bezier(.23,1,.32,1) backwards}',
-'@keyframes bc-dim{from{opacity:0}}@keyframes bc-pop{from{opacity:0;transform:translate3d(0,6px,0) scale(.97)}}',
+'@keyframes bc-dim{from{opacity:0}}@keyframes bc-pop{from{opacity:0;transform:translate3d(0,10px,0)}}',
 '@media (prefers-reduced-motion:reduce){.ov[data-theme=tony],.ov[data-theme=tony]>.sheet{animation:none}}',
 /* Header */
 '.hd{display:flex;align-items:flex-start;gap:14px;padding:24px 24px 0}',
