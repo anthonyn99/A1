@@ -182,7 +182,10 @@ console.log('\nExisting app tabs');
     a.focused.includes(4243) && a.reused[0][1] === '4243' && decode(a.reused[0][2]).q === 'Daily prompt' &&
     a.marked === '2026-11-02', JSON.stringify(a));
   const b = run({ now: '2026-11-02T06:00:00', cfg: { ...MAGI, searches: [] }, magiOpen: true, magiBlocked: true });
-  ok('a failed handoff leaves the day open and creates no duplicate', b.opened.length === 0 && b.marked === null);
+  // 2026-12-15: the Daily Reminder took the focus, and the report never went out.
+  ok('a handoff that loses the focus is retried, then opens one tab (MAGI passes it on) and marks the day',
+    b.reused.length === 2 && b.opened.length === 1 && decode(b.opened[0][1]).q === 'Daily prompt' &&
+    b.opened[0][1].endsWith(b.reused[0][2]) && b.marked === '2026-11-02', JSON.stringify(b));
   const c = run({ now: '2026-11-02T06:00:00', cfg: MAGI, morning: true, tradehubOpen: true });
   ok('the morning launch focuses the existing TradeHub tab and arms its Debrief', c.opened.length === 0 &&
     c.focused.join() === '4242' && c.placed.join() === '4242' && c.reused[0][2] === '#tbdebrief', JSON.stringify(c));

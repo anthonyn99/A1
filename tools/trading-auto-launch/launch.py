@@ -1784,13 +1784,20 @@ def open_ai_prompt() -> bool:
             log(f"Daily analysis: the MAGI engine did not answer within {MAGI_ENGINE_WAIT}s — "
                 "sending the handoff anyway.")
         url = _magi_link(ai_url, prompt, magi_units)
-        try:
-            if _reuse_brave_tab(url, "MAGI"):
-                log(f"Daily analysis: sent '{name}' to the open MAGI tab.")
-                return True
-        except RuntimeError as e:
-            log(str(e))
-            return False
+        # The Daily Reminder opens at the same moment and takes the keyboard focus the
+        # address bar needs (2026-12-08 and 12-15: no report those mornings). Try twice,
+        # then open the link: a new MAGI tab hands its prompt to the open one and closes.
+        for attempt in range(2):
+            try:
+                if _reuse_brave_tab(url, "MAGI"):
+                    log(f"Daily analysis: sent '{name}' to the open MAGI tab.")
+                    return True
+                break
+            except RuntimeError as e:
+                log(f"Daily analysis: {e}" + (" — retrying." if attempt == 0 else
+                    " — opening a new tab, which passes it on."))
+                if attempt == 0:
+                    time.sleep(3)
     else:
         url = _mark_autosubmit(ai_url)
     # Focus the window where a new destination tab belongs when needed.
