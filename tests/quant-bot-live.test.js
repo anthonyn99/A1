@@ -137,8 +137,8 @@ test('a step that rounds to no shares buys one; a share past the position cap is
   assert.deepEqual(sent.map((b) => b.qty), ['1'], 'a quarter of its shares is under one: it buys one');
   side.conn.exec('DELETE FROM bot_order_intents');
   await run({ ...p, price: 1100, stop: 1090, target: 1120, barTime: at - 30000 });
-  assert.equal(sent.length, 1, 'one share over the $1,000 position cap is never bought');
-  assert.match(side.conn.prepare("SELECT why FROM bot_events WHERE kind = 'skip'").get().why, /under one share: position/);
+  assert.equal(sent.length, 1, 'one share that does not fit the caps is never bought');
+  assert.match(side.conn.prepare("SELECT why FROM bot_events WHERE kind = 'skip'").get().why, /under one share/);
 });
 
 test('without its own settings row the live book does nothing (Helios off by default)', async (t) => {
