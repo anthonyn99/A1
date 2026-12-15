@@ -78,6 +78,7 @@ const ok = (name, cond, extra) => {
       await tab('trading'); await until(`!!document.querySelector('[data-trade-new]')`, 6000);
       ok('after a reload a new ticket still starts Short, Limit, 25', await openNew() && await js(`var t=${OT}; return t.querySelector('[data-ot-side="short"]').classList.contains('is-on') && t.querySelector('[data-ot-size]').value==='25';`));
 
+      await js(`${OT}.querySelector('[data-ot-settings]').click(); return true;`); await until(`!!${POP}`, 3000);
       // My default (Tony 2026-12-14): saved from what is set, then back to it after a change.
       ok('the head says Order ticket settings; no line of description; Reset to my default is off until one is saved', await js(`var p=${POP}; return /Order ticket settings/.test(p.querySelector('h2').textContent) && !/blank ticket starts/.test(p.textContent) && p.querySelector('[data-tks-mine]').disabled && !p.querySelector('[data-tks-savemine]').disabled;`));
       const was = await js(`return ${POP}.querySelector('[data-tks-size]').value;`);
@@ -93,7 +94,6 @@ const ok = (name, cond, extra) => {
       await js(`document.querySelector('#uim-ok').click(); return true;`);
       ok('Reset to my default asks, then brings it back', await until(`${POP}.querySelector('[data-tks-size]').value === ${JSON.stringify(was)} && ${POP}.querySelector('[data-tks-mine]').disabled`, 4000));
       // Reset asks first, in the page; No keeps everything; Yes puts it back.
-      await js(`${OT}.querySelector('[data-ot-settings]').click(); return true;`); await until(`!!${POP}`, 3000);
       await press('[data-tks-reset]');
       ok('Reset asks first, in the page (not the browser)', await until(`!!document.querySelector('#uim-overlay.show') && /Reset/.test(document.querySelector('#uim-ok').textContent)`, 3000), await js(`return document.body.innerHTML.slice(-300);`));
       await js(`document.querySelector('#uim-ok').click(); return true;`);
