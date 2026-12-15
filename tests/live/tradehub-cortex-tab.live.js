@@ -37,10 +37,17 @@ const ok = (name, cond, extra) => {
     ok('the sidebar has Helios', await until(`!![...document.querySelectorAll('.tb-navtab[data-navid="cortex"]')].find(function(b){return b.offsetParent;})`, 10000));
     await tab('cortex');
     // D9: sub-tabs, each a static page; only the one on screen is drawn.
-    ok('a pill bar of sub-tabs (D9): Overview open by default, a tablist Iris nav can read', await until(`!!document.querySelector('[data-ncx-subs][role="tablist"]')`, 10000) && await js(`var b=[...document.querySelectorAll('[data-ncx-subs] [role="tab"]')]; return b.map(function(x){return x.dataset.neoNav;}).join() === 'Overview,Desk,Board,Funnel,Shadow,Strategies,Journal,Brain,Brief' && b[0].classList.contains('is-on') && b[0].getAttribute('aria-selected') === 'true' && b[1].getAttribute('aria-selected') === 'false';`),
+    ok('a pill bar of sub-tabs (D9): Overview open by default, a tablist Iris nav can read', await until(`!!document.querySelector('[data-ncx-subs][role="tablist"]')`, 10000) && await js(`var b=[...document.querySelectorAll('[data-ncx-subs] [role="tab"]')]; return b.map(function(x){return x.dataset.neoNav;}).join() === 'Overview,Desk,Board,Funnel,Strategies,Journal,Brain,Brief' && b[0].classList.contains('is-on') && b[0].getAttribute('aria-selected') === 'true' && b[1].getAttribute('aria-selected') === 'false';`),
       await js(`return document.querySelector('[data-ncx-subs]').outerHTML.slice(0, 400);`));
     ok('Overview (D9): the strip, Equity, Today, moves, Daily brief and Lab on the 12-column grid, the other sections not drawn', await until(`${card('status')} && ${card('equity')} && ${card('kpis')} && ${card('moves')} && ${card('briefline')} && ${card('lab')} && !${card('brief')} && !${card('strategies')} && !${card('shadow')} && !${card('scorecard')} && !${card('today')}`, 10000) && await js(`return !!document.querySelector('[data-cortex-tab] .nc-grid[data-ncx-subpage="overview"]') && !document.querySelector('[data-cortex-tab] .lay-card, [data-cortex-tab] .lay-add');`));
-    const sub = async (id) => { await js(`document.querySelector('[data-ncx-sub="${id}"]').click(); 1`); await until(`!!document.querySelector('[data-ncx-subpage="${id}"]:not([data-ncx-loading])')`, 4000); };
+    const sub = async (id) => {
+      if (id === 'shadow') {   // a side of Overview since 2026-12-14
+        await js(`var o=document.querySelector('[data-ncx-sub="overview"]'); if (!o.classList.contains('is-on')) o.click(); document.querySelector('[data-ncx-okind="shadow"]').click(); 1`);
+        await until(`!!document.querySelector('[data-ncx-subpage="shadow"]:not([data-ncx-loading])')`, 4000); return;
+      }
+      if (id === 'overview') await js(`var o=document.querySelector('[data-ncx-sub="overview"]'); if (!o.classList.contains('is-on')) o.click(); document.querySelector('[data-ncx-okind="overview"]').click(); 1`);
+      await js(`document.querySelector('[data-ncx-sub="${id}"]').click(); 1`); await until(`!!document.querySelector('[data-ncx-subpage="${id}"]:not([data-ncx-loading])')`, 4000);
+    };
     // D9_SHOTS=<folder>: a full-page picture of a sub-tab for the visual pass.
     const shot = async (name) => { if (!process.env.D9_SHOTS) return; await sleep(600); const m = await c.send('Page.getLayoutMetrics'); const hgt = Math.min(4000, Math.ceil(m.result.cssContentSize.height)); const r = await c.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: m.result.cssLayoutViewport.clientWidth, height: hgt, scale: 1 } }); require('fs').writeFileSync(require('path').join(process.env.D9_SHOTS, name + '.png'), Buffer.from(r.result.data, 'base64')); };
     ok('Status: the pill in the strip; Today: the P&L and the deployed meter', await until(`/running · paper/i.test(${card('status')}.innerText) && /\\+\\$84\\.20/.test(${card('kpis')}.innerText) && /\\$1,940\\.00/.test(${card('kpis')}.innerText) && !!${card('kpis')}.querySelector('[data-ncx-deployed] [role="progressbar"]')`, 8000), await js(`return ${card('status')}.innerText + ' | ' + ${card('kpis')}.innerText;`));
@@ -86,7 +93,7 @@ const ok = (name, cond, extra) => {
     await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
     await sub('strategies');
     await js(`var p=document.querySelector('[data-ncx-sub="strategies"]'); p.focus(); p.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true})); 1`);
-    ok('...the arrow keys move along the pills', await until(`!!document.querySelector('[data-ncx-subpage="shadow"]') && document.activeElement === document.querySelector('[data-ncx-sub="shadow"]')`, 3000));
+    ok('...the arrow keys move along the pills', await until(`!!document.querySelector('[data-ncx-subpage="funnel"]') && document.activeElement === document.querySelector('[data-ncx-sub="funnel"]')`, 3000));
     await sub('strategies');
     ok('Inactive (F10): folded under one line until opened', await js(`var f=document.querySelector('[data-ncx-inactive-fold]'); return !!f && !f.open && /Show 1 stopped strategy/.test(f.innerText);`));
     await js(`var f=document.querySelector('[data-ncx-inactive-fold]'); f.open=true; f.dispatchEvent(new Event('toggle')); 1`);
@@ -94,7 +101,7 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx-inactive-strat="gap-go"] [data-ncx="reactivate"]').click(); 1`);
     ok('...Reactivate sends it back as Tony for a fresh trial', await (async () => { for (let i = 0; i < 25 && !(bot.stages || []).length; i++) await sleep(200); return true; })() && (bot.stages || []).some((b) => b.id === 'gap-go' && b.stage === 'reactivate' && b.author === 'tony'), JSON.stringify(bot.stages));
     await shot('strategies-1280');
-    await js(`document.querySelector('[data-ncx-sub="overview"]').click(); 1`); await until(`!!${card('briefline')}`, 4000);
+    await sub('overview'); await until(`!!${card('briefline')}`, 4000);
     await js(`document.querySelector('[data-ncx="read-brief"]').click(); 1`);
     ok('Brief sub-tab (D9): Read the brief opens it, with the brief and the Scorecard', await until(`!!document.querySelector('[data-ncx-subpage="brief"]') && !!${card('brief')} && !!${card('scorecard')} && /written after the close/i.test(${card('brief')}.innerText)`, 4000));
     ok('Scorecard: against the backtest only, no row comparing the Webull journal (Tony 2026-12-05)', await until(`!!document.querySelector('[data-ncx-vs]')`, 8000) && await js(`var t=${card('scorecard')}.innerText; return !/Webull journal/.test(t) && !/and you/i.test(t) && !document.querySelector('.ncx-you');`), await js(`return ${card('scorecard')}.innerText;`));
@@ -343,7 +350,7 @@ const ok = (name, cond, extra) => {
     // A sub-tab appears at once, the header and the pill bar do not move by a pixel, and the pill already open does
     // nothing. Since 2026-12-10 the content animates in (Tony removed Helios's old "no motion" rule); the header and the
     // bar themselves never animate (the pill's own slide, .nc-ind since NC1, is the bar's).
-    const ORDER = ['desk', 'board', 'funnel', 'shadow', 'strategies', 'journal', 'brain', 'brief', 'overview'];
+    const ORDER = ['desk', 'board', 'funnel', 'strategies', 'journal', 'brain', 'brief', 'overview'];
     const fixed = `JSON.stringify(['[data-ncx-subs]', '[data-cortex-tab] > .tbx-head'].map(function(q){ var r=document.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }))`;
     const running = `document.getAnimations().filter(function(x){ var t=x.effect && x.effect.target; return x.playState === 'running' && !x.effect.pseudoElement && t && t.matches && !t.matches('.nc-ind') && t.matches && t.matches('[data-ncx-subs], [data-ncx-subs] *, [data-cortex-tab] > .tbx-head, [data-cortex-tab] > .tbx-head *'); }).map(function(x){ var t=x.effect.target; return (x.animationName || x.transitionProperty || 'anim') + '@' + t.tagName.toLowerCase() + '.' + String(t.className).split(' ')[0]; })`;
     for (const [w, label] of [[1280 + 224, 'desktop'], [820, 'tablet'], [390, 'phone']]) {

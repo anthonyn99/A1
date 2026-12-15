@@ -38,7 +38,7 @@ const SCREENS = [
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
 const SMALL = 40;
 // [page name, sub-tab, journal kind]
-const PAGES = [['overview', 'overview'], ['desk', 'desk'], ['board', 'board'], ['funnel', 'funnel'], ['shadow', 'shadow'],
+const PAGES = [['overview', 'overview'], ['desk', 'desk'], ['board', 'board'], ['funnel', 'funnel'], ['shadow', 'shadow'], ['live', 'live'],
   ['strategies', 'strategies'], ['journal-paper', 'journal', 'paper'], ['journal-shadow', 'journal', 'shadow'], ['brain', 'brain'], ['brief', 'brief']];
 
 // Leaves past the screen edge (not inside a sideways scroller), and touch targets under SMALL: Helios's own, and
@@ -113,7 +113,9 @@ const MEASURE = (touch, scope) => `
       await tab('cortex');
       ok(`${key}: Helios opens on Overview`, await until(`!!document.querySelector('[data-cortex-tab] [data-ncx-subpage="overview"] [data-ncx-card="equity"]')`, 10000));
       for (const [pg, sub, kind] of PAGES) {
-        await js(`document.querySelector('[data-ncx-sub="${sub}"]').click(); return 1;`);
+        const side = sub === 'shadow' || sub === 'live';   // sides of Overview (2026-12-14)
+        await js(`var b=document.querySelector('[data-ncx-sub="${side ? 'overview' : sub}"]'); if (!b.classList.contains('is-on')) b.click(); return 1;`);
+        if (side) await js(`document.querySelector('[data-ncx-okind="${sub}"]').click(); return 1;`);
         let ready = await until(`!!document.querySelector('[data-ncx-subpage="${sub}"]:not([data-ncx-loading])')`, 6000);
         if (kind) {
           await js(`document.querySelector('[data-ncx-jkind="${kind}"]').click(); return 1;`);
@@ -128,7 +130,7 @@ const MEASURE = (touch, scope) => `
         await shot(`${key}-${pg}`);
       }
       // A move's drawer and the Settings popup, on the screen.
-      await js(`document.querySelector('[data-ncx-sub="overview"]').click(); return 1;`);
+      await js(`var o=document.querySelector('[data-ncx-sub="overview"]'); if (!o.classList.contains('is-on')) o.click(); document.querySelector('[data-ncx-okind="overview"]').click(); return 1;`);
       await until(`!!document.querySelector('[data-ncx-card="moves"] [data-ncx-event]')`, 6000);
       await js(`document.querySelector('[data-ncx-card="moves"] [data-ncx-event]').click(); return 1;`);
       const dr = await until(`!!document.querySelector('[data-ncx-drawer]')`, 6000) && JSON.parse(await js(MEASURE(touch, '[data-ncx-drawer]')));
