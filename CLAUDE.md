@@ -183,7 +183,7 @@ here in full and wins over any older doc:
   Monday, December 14 check (the first paper entry stores its forecast).
 - **Ticket settings + Helios Live (mock)** ("continue Live", "continue Helios Live"; Batch 13, 2026-12-14, P0, TK1-TK3,
   L0-L7: the order ticket's gear, defaults and hotkeys; Helios's path to live money rehearsed on a second Alpaca paper
-  account, $5,000, Swing only, labeled "Live (mock)" everywhere; the pattern day trader rule is gone, never re-add it):
+  account, $5,000, every desk, labeled "Live (mock)" everywhere; the pattern day trader rule is gone, never re-add it):
   read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\helios-live.md`; artifact chapter `#live` (chapter 34) + the
   repo copy. **COMPLETE 2026-12-14**; its paper account is connected (2026-12-14); never reset it (its §0).
 - **Iris improvements** ("continue Iris", any change to Iris or TradeHub): Batch 9 (planned 2026-12-09, I0-I12 + MEM):
