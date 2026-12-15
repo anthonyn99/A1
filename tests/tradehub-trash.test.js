@@ -306,15 +306,13 @@ section('No new Firestore document, listener or read');
 const paths = (SRC.match(/^\s*const TB_[A-Z_]+_PATH\s*=\s*"[^"]+"/gm) || []).length;
 check('no trash document was added', !/tradeboard_trash/.test(SRC),
       paths + ' TradeHub document paths, unchanged');
-// 10 = the 8 standing listeners + the Debrief's on-demand watches: the MAGI
-// answer (_fbWatchMagi, 2026-11-03) and the standing prompts' answers
-// (_fbWatchDebriefAuto, 2026-11-09), attached only while the Debrief needs them.
+// 8: the standing listeners. Analysis' two on MAGI's documents went 2026-12-15 (Orca).
 const workspaceWatch = extract('window._fbWatchChartWorkspace =', 'window._fbSaveChartWorkspace =');
 check('the workspace watcher listens only to the existing layout document',
       (workspaceWatch.match(/onSnapshot\(/g) || []).length === 1 &&
       /onSnapshot\(doc\(db, 'dashboards', 'tradehub_layout'\)/.test(workspaceWatch));
 check('trash continues to use the existing watchlist and prompt listeners',
-      (SRC.replace(workspaceWatch, '').replace(/window\._fbWatchPaperJournal[^\n]+/, '').match(/onSnapshot\(/g) || []).length === 10);
+      (SRC.replace(workspaceWatch, '').replace(/window\._fbWatchPaperJournal[^\n]+/, '').match(/onSnapshot\(/g) || []).length === 8);
 
 section('The auto-purge does not cost a write when nothing expired');
 check('each sweep compares lengths before persisting',
