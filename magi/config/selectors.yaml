@@ -642,6 +642,10 @@ sites:
     # the tag is not, so nothing here names a tag.
     headless_ok: true
     input:
+      # 2026-12-15: the label is "Message Grok" now and the class is gone;
+      # the box carries data-query-bar-editor. Read off the live page.
+      - "div[data-query-bar-editor][contenteditable='true']"
+      - "[aria-label='Message Grok']"
       - "[aria-label='Ask Grok anything']"
       - "div.query-bar-editor[contenteditable='true']"
       - "[aria-label*='Ask Grok' i]"
@@ -663,12 +667,15 @@ sites:
       # itself and counted it as Grok's vote (2026-09-16).
     stop_button:
       # VERIFIED: present at t+4s, gone by t+8s.
+      - "button[data-testid='composer-stop']"          # 2026-12-15
       - "button[aria-label='Stop model response']"
       - "button[aria-label*='Stop' i]"
     streaming_marker: []
     copy_button:
       - "button[aria-label*='Copy' i]"
     ready_selector:
+      - "div[data-query-bar-editor]"
+      - "[aria-label*='Message Grok' i]"
       - "[aria-label*='Ask Grok' i]"
       - "div.query-bar-editor"
     login_selectors:
