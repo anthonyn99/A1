@@ -43,11 +43,11 @@ const ok = (name, cond, extra) => {
         && await js(`var g=${OT}.querySelector('.ot-head-acts [data-ot-settings]'); return !!g && !!g.querySelector('svg') && getComputedStyle(g).borderStyle!=='none' && g.getAttribute('aria-label')==='Ticket settings';`));
       ok('the gear opens "Order ticket" Settings in the shared popup, over the ticket', await js(`${OT}.querySelector('[data-ot-settings]').click(); return true;`) && await until(`!!${POP}`, 3000)
         && await js(`var s=${POP}.closest('.stp-scrim'); return /Order ticket/.test(${POP}.textContent) && !!s && s.classList.contains('a1-scrim') && Number(getComputedStyle(s).zIndex) > Number(getComputedStyle(document.querySelector('.ot-scrim')).zIndex);`), await js(`var s=${POP}.closest('.stp-scrim'); return [s&&s.className, s&&getComputedStyle(s).zIndex, getComputedStyle(document.querySelector('.ot-scrim')).zIndex, ${POP}.textContent.slice(0,40)].join(' | ');`));
-      ok('the Defaults card is its own outlined card, saved to every device', await js(`var c=${POP}.querySelector('.tks-card'); return !!c && getComputedStyle(c).borderTopStyle==='solid' && /Saved to every device/.test(${POP}.querySelector('[data-tks-sync]').textContent);`));
+      ok('Order, Size and Exits are outlined cards, lighter than the popup; no saved line, no failure', await js(`var cv=document.createElement('canvas').getContext('2d',{willReadFrequently:true}), lum=function(el){cv.fillStyle=getComputedStyle(el).backgroundColor; cv.fillRect(0,0,1,1); var d=cv.getImageData(0,0,1,1).data; return d[0]+d[1]+d[2];}, c=[...${POP}.querySelectorAll('.tks-cards .tks-card')]; return c.map(function(x){return x.querySelector('h3').textContent;}).join()==='Order,Size,Exits' && c.every(function(x){return getComputedStyle(x).borderTopStyle==='solid' && lum(x)>lum(${POP});}) && !/Saved to every/.test(${POP}.textContent) && ${POP}.querySelector('[data-tks-fail]').hidden;`));
       ok('the defaults show what the ticket did before (Buy, Market, Shares 1, Day, Regular)', await on(POP, '[data-tks-side="buy"]') && await on(POP, '[data-tks-type="market"]') && await on(POP, '[data-tks-unit="shares"]')
         && await js(`return ${POP}.querySelector('[data-tks-size]').value==='1';`) && await on(POP, '[data-tks-tif="day"]') && await on(POP, '[data-tks-session="core"]'));
       ok('Reset is off while nothing differs', await js(`return ${POP}.querySelector('[data-tks-reset]').disabled;`));
-      if (w === 1280) await shot('tk1-settings-defaults-' + w);
+      if (w === 1280) { await size(1600, 1000); await shot('tk1-settings-wide'); await size(w, 900); await shot('tk1-settings-defaults-' + w); }
 
       // Change: Short, Limit, 25 shares, quick sizes 1/2/3/4, GTC, stop loss 1.5%, take profit 2R.
       await press('[data-tks-side="short"]'); await press('[data-tks-type="limit"]');
@@ -60,7 +60,7 @@ const ok = (name, cond, extra) => {
       ok('a size over the cap is held to it; nonsense goes back', await typeNum('[data-tks-size]', 999999999) && await js(`return ${POP}.querySelector('[data-tks-size]').value==='100000';`)
         && await typeNum('[data-tks-size]', 'abc') && await js(`return ${POP}.querySelector('[data-tks-size]').value==='100000';`) && await typeNum('[data-tks-size]', 25));
       ok('the change is in the layout document, saved', await until(`(JSON.parse(localStorage.getItem('tradehub_layout')||'{}').ticket_prefs||{}).size?.shares===25`, 3000)
-        && await until(`/Saved to every device/.test(${POP}.querySelector('[data-tks-sync]').textContent)`, 5000), await js(`return localStorage.getItem('tradehub_layout');`));
+        && await js(`return ${POP}.querySelector('[data-tks-fail]').hidden;`), await js(`return localStorage.getItem('tradehub_layout');`));
       if (w === 1280) await shot('tk1-settings-changed-' + w);
       ok('the blank ticket behind follows at once: Short, Limit, 25, GTC, both legs on', await js(`var t=${OT}; return t.querySelector('[data-ot-side="short"]').classList.contains('is-on') && t.querySelector('[data-ot-type="limit"]').classList.contains('is-on') && t.querySelector('[data-ot-size]').value==='25' && t.querySelector('[data-ot-tif="gtc"]').classList.contains('is-on') && t.querySelector('[data-ot-sl]').checked && t.querySelector('[data-ot-tp]').checked;`));
       ok('Escape closes Settings, not the ticket', await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); return true;`) && await until(`!${POP}`, 2000) && await js(`return !!${OT};`));
