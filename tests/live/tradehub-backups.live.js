@@ -53,10 +53,11 @@ const DOC = { savedAt: NOW };
     const o = await js(`var b=document.querySelector('${B}'), r=b.getBoundingClientRect(), l=b.querySelector('.bk-list');
       return { head:b.querySelector('.bk-tt p').textContent, days:b.querySelectorAll('.bk-day').length, today:b.querySelector('.bk-day').textContent, row:b.querySelector('.bk-row-t').textContent,
         wide:[b,...b.querySelectorAll('*')].filter(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth&&getComputedStyle(e).display!=='inline'&&!e.closest('svg')).map(e=>e.className).join(),
-        inside:r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight+1, listScrolls:l.scrollHeight>l.clientHeight, display:getComputedStyle(b).display };`);
+        pad:getComputedStyle(b.querySelector('.bk-row')).paddingLeft+' '+getComputedStyle(b.querySelector('.bk-head')).paddingLeft, mid:Math.abs((r.left+r.right)/2-innerWidth/2)<9, inside:r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight+1, listScrolls:l.scrollHeight>l.clientHeight, display:getComputedStyle(b).display };`);
     ok('the head says when the last one was saved, with how long ago', /^Last saved \w+day, \w+ \d+, \d+:\d\d [AP]M · \d+m ago$/.test(o.head), o.head);
     ok('cards sit under their days', o.days >= 4 && /day, /.test(o.today), JSON.stringify(o));
     ok('a card reads time, reason, trades and place', /[AP]M.*After loading · PC.*282 trades · cloud only/.test(o.row), o.row);
+    ok('the popup is centered and its parts keep their room (the page reset loses to backups.css)', o.mid && parseFloat(o.pad) >= 12 && parseFloat(o.pad.split(' ')[1]) >= 16, JSON.stringify(o));
     ok('nothing is cut off or runs past the card', !o.wide && o.inside, JSON.stringify(o));
     if (tag === 'desktop') ok('the list scrolls under a head that stays', o.listScrolls && o.display === 'flex', JSON.stringify(o));
     await sleep(400);
