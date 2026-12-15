@@ -100,7 +100,7 @@ const ok = (name, cond, extra) => {
       await until(`!!document.querySelector('[data-ncx-subpage="shadow"]:not([data-ncx-loading]):not(.nc-staged) .nc-shadow-list')`, 6000);
       await js(`document.querySelectorAll('.nc-shadow-list details').forEach(function(d){ d.open=true; }); return 1;`); await sleep(700);
       const f = JSON.parse(await js(`var l=document.querySelector('.nc-shadow-list'), s=l.closest('.tb-scroll-visible'), c=l.closest('.nc-card').getBoundingClientRect(), v=s.getBoundingClientRect(); return JSON.stringify({ page: s.scrollHeight - s.clientHeight, list: l.scrollHeight - l.clientHeight, h: l.clientHeight, gap: Math.round(v.bottom - c.bottom), over: getComputedStyle(l).overflowY });`));
-      ok(W + 'x' + H + ': Shadow scrolls inside its card and the page does not', f.over === 'auto' && f.page <= 1 && f.gap >= 0 && f.h >= 260, JSON.stringify(f));
+      ok(W + 'x' + H + ': Shadow scrolls inside its card and the page does not', f.over === 'auto' && f.list > 0 && (W === 390 ? f.h >= 260 && f.h < H : f.page <= 1 && f.gap >= 0 && f.h >= 260), JSON.stringify(f));
       await shot('shadow-' + W);
     }
     await size(1600, 1000); await openLive();

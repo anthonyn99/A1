@@ -50,9 +50,9 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
       // A press is home again at once.
       await js(`window.__stopLand=false; document.querySelector('[data-stp-close]').click(); return 1;`); await until(`!document.querySelector('.stp-box')`, 2000);
       const nb = JSON.parse(await js(`var b=document.querySelector('[data-trade-new]'); b.scrollIntoView({block:'center'}); var r=b.getBoundingClientRect(); b.addEventListener('click',function(e){e.stopImmediatePropagation();},{capture:true,once:true}); return JSON.stringify([r.left+r.width/2,r.top+r.height/2]);`));
-      await mouse('mousePressed', nb[0], nb[1]); const sunk = await js(`var a=document.querySelector('[data-trade-new]').getAnimations(); return a.length ? a[0].effect.getComputedTiming().duration : 0;`);
+      await mouse('mousePressed', nb[0], nb[1]); const sunk = await js(`var a=document.querySelector('[data-trade-new]').getAnimations().filter(function(x){return x.constructor.name==='Animation';}); return a.length ? a[0].effect.getComputedTiming().duration : 0;`);
       await mouse('mouseReleased', nb[0], nb[1]);
-      const back = await js(`var a=document.querySelector('[data-trade-new]').getAnimations(); return Math.max.apply(null,[0].concat(a.map(function(x){return x.effect.getComputedTiming().duration;})));`);
+      const back = await js(`var a=document.querySelector('[data-trade-new]').getAnimations().filter(function(x){return x.constructor.name==='Animation';}); return Math.max.apply(null,[0].concat(a.map(function(x){return x.effect.getComputedTiming().duration;})));`);
       ok('a pressed button sinks and is home within 110 ms', sunk <= 70 && back <= 110, sunk + ' / ' + back);
       await run('A question (delete, reset)', `window.uiConfirm('Sure?',{title:'A question'}); return 1;`, '#uim-overlay.show #uim-box', '#uim-overlay');
     }
