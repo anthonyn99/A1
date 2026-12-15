@@ -147,6 +147,14 @@ const T0 = Date.UTC(2026, 11, 9, 15, 30);
   await run({ outcome: 'failed', session: 'sweep', role: null });
   ok('a library sweep is not a Scout run', rows(e).length === 1);
 
+  { const e2 = mkEnv(); I._forgetOpen();
+    const run2 = (o) => call(W, e2, 'POST', '/lab/runs', { id: 'run-2026-12-15-premarket-' + Math.random().toString(36).slice(2, 8), session: 'premarket', day: '2026-12-15', started: T0, ended: T0 + MIN, ...o });
+    await run2({ outcome: 'failed', summary: 'Strategist did not finish' });
+    ok('a failure without a desk opens the general issue', rows(e2)[0].k === 'scout-run' && rows(e2)[0].resolved == null);
+    await run2({ outcome: 'refused', role: 'day', ended: T0 + 30 * MIN });
+    ok('...and any desk\'s finished run closes it (it stayed open after its retry worked, 2026-12-15)', rows(e2)[0].resolved === T0 + 30 * MIN);
+    I._forgetOpen(); }
+
   console.log('\nGET /issues');
   const g = await j(await call(W, e, 'GET', '/issues'));
   ok('open and recent lists, and counts by agent (resolved = last 30 days)', g.ok && g.open.length === 0 && g.recent.length === 1 && g.recent[0].job === 'scout-day' && g.byAgent['scout-day'].resolved === 0 + (g.recent[0].resolved >= Date.now() - 30 * 86400_000 ? 1 : 0));
