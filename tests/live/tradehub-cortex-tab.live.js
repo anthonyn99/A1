@@ -251,6 +251,11 @@ const ok = (name, cond, extra) => {
       JSON.stringify(bot.shadowPages) + ' ' + await js(`var j=document.querySelector('[data-ncx-journal]'); return j ? j.innerText.slice(0, 300) : 'none';`));
     ok('...its Activity holds only the shadow\'s moves', await until(`document.querySelectorAll('[data-ncx-event]').length === 1`, 6000) && await js(`return document.querySelector('[data-ncx-journal] [data-ncx-event]').dataset.ncxChip === 'Shadow';`));
     await shot('journal-1280');
+    await journal('live');
+    ok('Journal ▸ Live (mock) (Tony 2026-12-14): the same table, its own two trades (one open), its title, read only', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 2 && /Live \\(mock\\) trades/.test(j.innerText) && /NVDA/.test(j.innerText) && !/AMD|Manual Trade/.test(j.querySelector('tbody').innerText); })()`, 8000),
+      await js(`var j=document.querySelector('[data-ncx-journal]'); return j ? j.innerText.slice(0, 400) : 'none';`));
+    ok('...its Activity holds only its own moves', await until(`(function(){ var e=document.querySelectorAll('[data-ncx-journal] [data-ncx-event]'); return e.length === 1 && /NVDA/.test(e[0].innerText); })()`, 6000));
+    await shot('journal-live-1280');
     await journal('paper');
     await journal('shadow');
     ok('...coming back within a minute draws at once without reading again', JSON.stringify(bot.shadowPages) === '["first","2026-11-12"]', JSON.stringify(bot.shadowPages));

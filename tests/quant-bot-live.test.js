@@ -479,3 +479,22 @@ test('audit: Helios\'s kill switch still stops Live (mock) when paper\'s kill th
   assert.ok(!(out instanceof Error), 'killBoth answers: ' + (out && out.message));
   assert.ok(side.conn.prepare('SELECT halted FROM bot_state WHERE id = 1').get().halted, 'the live book is halted');
 });
+
+test('GET /live/trades and /live/today: the live book alone, in the paper journal\'s shape; empty until it is set up', async (t) => {
+  const { getLiveTrades, getLiveToday } = await routes;
+  const { main, side, env } = liveEnvOf(t);
+  const at = Date.parse('2026-12-14T15:00:00Z'), url = (p) => new URL('https://x' + p);
+  trade(main.conn, 'paper-only', { requested: at, r: 1 });
+  trade(side.conn, 'live-a', { requested: at, r: 2 });
+  trade(side.conn, 'live-b', { requested: at + 60000, status: 'held' });
+  const r = await read(await getLiveTrades(env, url('/live/trades?days=365&journal=1')));
+  assert.deepEqual(r.trades.map((x) => [x.id, x.status]).sort(), [['live-a', 'closed'], ['live-b', 'held']], 'never a paper trade');
+  assert.ok(r.trades.every((x) => x.fills.length && x.target === null)); assert.ok(Array.isArray(r.status.positions));
+  side.conn.prepare("INSERT INTO bot_events (event_key, day, ts, kind, symbol, why) VALUES ('e1','2026-12-14',?,'entry','AMD','in')").run(at);
+  const req = (tag) => new Request('https://x/live/today', { headers: tag ? { 'if-none-match': tag } : {} });
+  const day = await getLiveToday(req(), env, url('/live/today?day=2026-12-14'));
+  assert.deepEqual((await day.clone().json()).events.map((e) => e.sym), ['AMD']);
+  assert.equal((await getLiveToday(req(day.headers.get('etag')), env, url('/live/today?day=2026-12-14'))).status, 304);
+  assert.deepEqual((await read(await getLiveTrades({ DB: main.DB }, url('/live/trades')))).trades, []);
+  assert.deepEqual((await read(await getLiveToday(req(), { DB: main.DB }, url('/live/today')))).events, []);
+});

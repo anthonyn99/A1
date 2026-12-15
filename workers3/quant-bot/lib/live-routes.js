@@ -2,6 +2,8 @@
 //
 //   GET  /live            the live book for the Helios tab: set up or not, its caps, its state, the week, the enrolled
 //                         strategies, and the Ready list (read when the tab opens; nothing polls it)
+//   GET  /live/trades     the live book's trades, as GET /trades (Helios ▸ Journal ▸ Live (mock)), with what it holds now
+//   GET  /live/today      the live book's journal of one day, as GET /today
 //   POST /live/enroll     Go live (mock): { strategy, version, confirm: true, by: 'tony' }. Only an ACTIVE strategy of an
 //                         allowed style (Swing) whose readiness checklist passes; it starts at a quarter of its size.
 //                         Only Tony's button sends it: Iris cannot press it (data-iris-skip, iris/screen.js), and nothing
@@ -9,8 +11,8 @@
 //   POST /live/demote     back to paper: { strategy, version, confirm: true }; its open positions keep their stops and exits
 //   POST /live/resume     after the live kill switch or a drawdown halt, once the book is flat: { confirm: true }
 import { json } from './lab.js';
-import { DEFAULTS, logEvent, readBotState, readSettings } from './state.js';
-import { getLifecycle } from './lifecycle.js';
+import { DEFAULTS, getToday, logEvent, readBotState, readSettings } from './state.js';
+import { getLifecycle, getTrades } from './lifecycle.js';
 import { weekOf } from './live-guard.js';
 import { LIVE_CAPS, LIVE_LABEL, LIVE_STYLES_DEFAULT, LIVE_WEEKLY_LOSS_PCT, cappedDb, liveConfigured, liveHost } from './live.js';
 import { ALPACA_PAPER } from './alpaca.js';
@@ -54,6 +56,20 @@ export async function getLiveBook(env, { now = Date.now(), strategies: given = n
   return json({ ...base, host: liveHost(env, settings.settings) === ALPACA_PAPER ? 'paper' : 'real', mode: settings.settings.mode,
     limits: settings.settings.limits, state, week: weeks[0] || null, enrolled, review,
     ready: ready.filter((s) => !live.has(s.id + ':' + s.version)), events });
+}
+
+/** The live book's trades in GET /trades' own shape; `status` carries the last prices of what it holds. */
+export async function getLiveTrades(env, url) {
+  if (!liveConfigured(env)) return json({ ok: true, configured: false, trades: [], status: null });
+  const db = env.LIVE_DB;
+  const [r, st] = await Promise.all([getTrades({ DB: db }, url), readBotState(db)]);
+  return json({ ...(await r.json()), configured: true, status: { positions: st.positions || [], lastCheck: st.lastCheck } });
+}
+
+/** The live book's events of one day in GET /today's own shape (its ETag too); no read at all until the book is set up. */
+export async function getLiveToday(req, env, url) {
+  if (!liveConfigured(env)) return json({ ok: true, configured: false, events: [] });
+  return getToday(req, { DB: env.LIVE_DB }, url);
 }
 
 const bad = (error, status = 400) => json({ ok: false, error }, status);
