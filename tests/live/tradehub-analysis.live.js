@@ -192,7 +192,13 @@ const STUB = `(() => {
     ok('the sub-tab bar stays inside the screen', JSON.parse(bar).right <= JSON.parse(bar).vw + 1, bar);
     await sub('launch');
     ok('back on Launch, its prompt manager kept its place', await until(`document.querySelector('${R} [data-ana-pane="launch"]:not([hidden]) [data-ana-prompts]')`, 3000));
-    // Launch's confirmations fade out after a few seconds and the panes take the room back (Tony 2026-12-15).
+  }
+
+  // Last, and in the page already open: these waits let the seen dots sync to the cloud, which would clear the next size's.
+  for (const [w, h] of [[390, 844], [1280, 1000]]) {
+    console.log(`\nLaunch's confirmations, ${w} wide`);
+    await size(w, h); await sleep(500);
+    // They fade out after a few seconds and the panes take the room back (Tony 2026-12-15).
     const paneH = () => js(`return Math.round(document.querySelector('${R} .ana-panes').getBoundingClientRect().top);`);
     const top0 = await paneH();
     await js(`window.__open=window.open; window.open=()=>({closed:false,close(){},focus(){},location:{href:'about:blank',replace(){}},document:{write(){},close(){}}}); document.querySelector('${R} .ana-launch').click(); 1`);
