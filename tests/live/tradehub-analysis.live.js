@@ -192,6 +192,19 @@ const STUB = `(() => {
     ok('the sub-tab bar stays inside the screen', JSON.parse(bar).right <= JSON.parse(bar).vw + 1, bar);
     await sub('launch');
     ok('back on Launch, its prompt manager kept its place', await until(`document.querySelector('${R} [data-ana-pane="launch"]:not([hidden]) [data-ana-prompts]')`, 3000));
+    // Launch's confirmations fade out after a few seconds and the panes take the room back (Tony 2026-12-15).
+    const paneH = () => js(`return Math.round(document.querySelector('${R} .ana-panes').getBoundingClientRect().top);`);
+    const top0 = await paneH();
+    await js(`window.__open=window.open; window.open=()=>({closed:false,close(){},focus(){},location:{href:'about:blank',replace(){}},document:{write(){},close(){}}}); document.querySelector('${R} .ana-launch').click(); 1`);
+    ok('Launch confirms what it did', await until(`document.querySelector('${R} .ana-result')`, 2000) && (await paneH()) > top0);
+    await sleep(3000);
+    ok('...still readable after 3 seconds', await js(`var r=document.querySelector('${R} .ana-result'); return !!r && getComputedStyle(r).opacity==='1';`));
+    await sleep(2200);
+    const mid = await js(`var r=document.querySelector('${R} .ana-result'); return r && getComputedStyle(r).opacity;`);
+    ok('...then fades', mid !== null && Number(mid) < 1, mid);
+    await sleep(1200);
+    ok('...and is gone, the page back where it was', !(await js(`return !!document.querySelector('${R} .ana-result:not(.bad)');`)) && (await js(`return !!document.querySelector('${R} .ana-result.bad');`) || (await paneH()) === top0), `${top0} -> ${await paneH()}`);
+    await js(`window.open=window.__open; 1`);
   }
 
   const real = errs.filter((e) => !/firebase|gstatic|googleapis|Failed to fetch|NetworkError|recaptcha|appCheck|App Check|finnhub|workers\.dev/i.test(e));
