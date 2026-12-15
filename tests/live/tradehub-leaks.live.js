@@ -198,8 +198,8 @@ async function census(c) {
 
   if (bot) {
     const app = (id) => `window._tbOps.app.page() === '${id}'`;
-    const click = (s) => js(`document.querySelector(${JSON.stringify(s)}).click(); 1`);
     const must = async (expr) => { if (!await until(expr, 8000)) throw new Error('Missing: ' + expr); };
+    const click = async (s) => { await must(`document.querySelector(${JSON.stringify(s)})`); return js(`document.querySelector(${JSON.stringify(s)}).click(); 1`); };
     const detached = (snap) => [...snap].filter(([n]) => n.startsWith('Detached ')).reduce((n, [, e]) => n + e.n, 0);
     const sub = async (id) => { await click(`[data-ncx-sub=${id}]`); await must(`document.querySelector('[data-ncx-subpage=${id}]')`); };
     const kind = async (k) => { await click(`[data-ncx-jkind=${k}]`); await must(`document.querySelector('[data-ncx-jkind=${k}]').classList.contains('is-on') && document.querySelector('[data-ncx-journal] [data-journal-view]')`); await click('[data-ncx-journal] [data-seg=activity]'); await must(`document.querySelector('[data-ncx-journal] [data-ncx-journal-events]')`); };
