@@ -1,6 +1,7 @@
 import { nyClock } from '../core/clock.js';
 import { expectAt } from '../core/forecast.js';
 import { scaleShares } from '../core/trail.js';
+import { scaleShares as stepShares } from '../core/size-learn.js';
 import { checkCandidate } from './evaluate.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { earningsGuard } from './context.js';
@@ -453,9 +454,9 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
       const asset = await broker.asset(p.symbol);
       if (asset.shortable !== true || asset.easy_to_borrow !== true || asset.tradable !== true) skip = 'Alpaca borrow eligibility is unavailable';
     }
-    // Batch 13 (lib/live.js): a Live (mock) entry carries its ramp step (0.25, 0.5, 1) of the size its book's limits allow.
-    const qty = p.step > 0 && p.step < 1 ? Math.floor(verdict.qty * p.step) : verdict.qty;
-    if (!skip && verdict.ok && qty < 1) skip = 'At its Live (mock) step the size rounds down to no shares';
+    // Batch 13 (lib/live.js): a Live (mock) entry carries its ramp step (0.25, 0.5, 1) of the size its book's limits allow,
+    // never under one share (Tony 2026-12-14: one share already fits every limit, or verdict would refuse it).
+    const qty = stepShares(verdict.qty, p.step);
     const needed = p.price * qty * (p.side === 'short' ? 1.03 : 1);
     if (!skip && needed > exposure.buyingPower) skip = 'Insufficient Alpaca buying power';
     if (!skip && broker.latestTrades) {

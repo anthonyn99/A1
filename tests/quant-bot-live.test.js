@@ -125,16 +125,20 @@ test('paperCycle on the live book: its own D1, the main book\'s calendar, a quar
   assert.equal(submitted[0].client_order_id, 'nc-amd-swing-1-AMD-' + q.barTime, 'the same id paper would give it');
 });
 
-test('a step that rounds to no shares is journaled as a skip in the live book, nothing sent', async (t) => {
+test('a step that rounds to no shares buys one; a share past the position cap is still skipped', async (t) => {
   const { liveEnv } = await live;
   const { paperCycle } = await import('../workers3/quant-bot/lib/paper-cycle.js');
   const { main, side, at } = await books(t);
-  const broker = { account, positions: async () => [], orders: async () => [], fills: async () => [], submit: async () => assert.fail('nothing to send') };
-  const p = { strategy: 'amd-swing', symbol: 'AMD', version: 1, price: 100, stop: 95, target: 110, style: 'swing', side: 'long', barTime: at - 60000, why: 'fixture', maxPositions: 6, step: 0.25 };
-  await paperCycle(liveEnv({ DB: main.DB, LIVE_DB: side.DB }), { now: at, session: { date: '2026-12-07', minutes: 575, openMin: 570, open: true, half: false, closeMin: 960 },
-    rows: [{ id: 'amd-swing', version: 1, stage: 'active', spec: { id: 'amd-swing', horizon: 'swing' } }], outcomes: [p], exits: [], dataError: null }, broker, () => at);
-  const why = side.conn.prepare("SELECT why FROM bot_events WHERE kind = 'skip'").all().map((r) => r.why);
-  assert.deepEqual(why, ['At its Live (mock) step the size rounds down to no shares']);
+  const sent = [], broker = { account, positions: async () => [], orders: async () => [], fills: async () => [], submit: async (b) => { sent.push(b); return { id: 'o1', status: 'new', filled_qty: '0' }; } };
+  const p = { strategy: 'amd-swing', symbol: 'AMD', version: 1, price: 400, stop: 390, target: 420, style: 'swing', side: 'long', barTime: at - 60000, why: 'fixture', maxPositions: 6, step: 0.25 };
+  const run = (o) => paperCycle(liveEnv({ DB: main.DB, LIVE_DB: side.DB }), { now: at, session: { date: '2026-12-07', minutes: 575, openMin: 570, open: true, half: false, closeMin: 960 },
+    rows: [{ id: 'amd-swing', version: 1, stage: 'active', spec: { id: 'amd-swing', horizon: 'swing' } }], outcomes: [o], exits: [], dataError: null }, broker, () => at);
+  await run(p);
+  assert.deepEqual(sent.map((b) => b.qty), ['1'], 'a quarter of its shares is under one: it buys one');
+  side.conn.exec('DELETE FROM bot_order_intents');
+  await run({ ...p, price: 1100, stop: 1090, target: 1120, barTime: at - 30000 });
+  assert.equal(sent.length, 1, 'one share over the $1,000 position cap is never bought');
+  assert.match(side.conn.prepare("SELECT why FROM bot_events WHERE kind = 'skip'").get().why, /under one share: position/);
 });
 
 test('without its own settings row the live book does nothing (Helios off by default)', async (t) => {
@@ -429,11 +433,11 @@ test('the daily review demotes a strategy that drifts from its paper twin, and o
   for (let i = 0; i < 5; i++) { trade(main.conn, 'nc-d' + i, { requested: t0 + i * 3600e3, r: 1 }); trade(side.conn, 'nc-d' + i, { requested: t0 + i * 3600e3, r: 0.5 }); }
   for (let i = 0; i < 4; i++) trade(main.conn, 'nc-m' + i, { requested: t0 + i * 3600e3, r: 1, strategy: 'rs-momentum-swing' });
   trade(side.conn, 'nc-m0', { requested: t0, r: 1, strategy: 'rs-momentum-swing' });
-  side.conn.prepare("INSERT INTO bot_events (event_key, ts, day, kind, strategy, version, why) VALUES ('skip-nc-m1', ?, '2026-12-01', 'skip', 'rs-momentum-swing', 1, 'At its Live (mock) step the size rounds down to no shares')").run(t0 + 3600e3);
+  side.conn.prepare("INSERT INTO bot_events (event_key, ts, day, kind, strategy, version, why) VALUES ('skip-nc-m1', ?, '2026-12-01', 'skip', 'rs-momentum-swing', 1, 'over the $1000 per-position cap')").run(t0 + 3600e3);
   assert.equal(await liveReviewTick(env, Date.parse('2026-12-03T21:15:00Z')), null);
   const st = Object.fromEntries(side.conn.prepare('SELECT strategy, status, why FROM live_enroll').all().map((r) => [r.strategy, r]));
   assert.equal(st['trend-ma-pullback'].status, 'demoted'); assert.match(st['trend-ma-pullback'].why, /0\.50 R a trade less than its paper twin over 5 trades/);
-  assert.equal(st['rs-momentum-swing'].status, 'demoted', '2 of 4 missed (the third was skipped for its step, so explained)');
+  assert.equal(st['rs-momentum-swing'].status, 'demoted', '2 of 4 missed (the third was skipped for a stated cap, so explained)');
   assert.match(st['rs-momentum-swing'].why, /missed 2 of the 4 entries paper took/);
   assert.equal(side.conn.prepare("SELECT COUNT(*) n FROM bot_events WHERE event_key LIKE 'live-auto-%'").get().n, 2);
 });
