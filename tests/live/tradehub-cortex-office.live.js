@@ -230,8 +230,8 @@ const ok = (name, cond, extra) => {
     bot.agentStatus = null; await js(`globalThis._tbOps.cortexDesk.refresh(); return 1;`); await sleep(400);
 
     console.log('\n5. Frames only while on screen; nothing left behind');
-    await countFrames(); await sleep(700);
-    ok('on screen: the office animates (frames run)', (await js(`return window.__rafN;`)) > 5);
+    await countFrames();
+    ok('on screen: the office animates (frames run)', await until(`window.__rafN > 5`, 2000));
     await js(`document.querySelector('[data-ncx-wherecard]').scrollIntoView({block:'end'}); document.querySelectorAll('.tbq-pane,.tb-main,.tb-shell main').forEach(function(e){ e.scrollTop=e.scrollHeight; }); return 1;`);
     await sleep(600);
     const f0 = await js(`return globalThis._tbOps.cortexDesk.frames();`); await sleep(900);
@@ -246,7 +246,7 @@ const ok = (name, cond, extra) => {
       await js(`var g=document.querySelector('[data-cortex-tab] > .nc-view'), o=document.querySelector('[data-ncx-office],[data-ncx-office-room]'); return JSON.stringify({ views: [].map.call(g.children, function(n){ return n.className + '|' + (n.dataset.ncxSubpage || ''); }), left: o ? o.outerHTML.slice(0, 120) + (g.contains(o) ? ' (in the view)' : ' (outside it)') : '', hooks: !!(globalThis._tbOps && globalThis._tbOps.cortexDesk) });`));
     const gl = await js(`return window.__gl;`);
     ok('every WebGL context the Desk made (its probe and its office) was given back when it closed', gl.made >= 10 && gl.lost === gl.made, gl0 + ' -> ' + JSON.stringify(gl));
-    await countFrames(); await sleep(700);
+    await countFrames();
     ok('no frames left running for the office', (await js(`return window.__rafN;`)) < 50);
 
     console.log('\n6. Reduced motion; phone; classic');
