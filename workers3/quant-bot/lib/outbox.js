@@ -166,7 +166,9 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
   };
   // Never cut: at most READ_MAX events + 30 runs + 5 briefs (quant-api takes ITEMS_MAX 250 and folds a burst of trades).
   const ideaRows = ideas.results || [];
-  const items = [...evRows.map(eventItem), ...runRows.map((r) => runItem(r, nyClock(at).date)), ...ideaRows.map(ideaItem), ...ready.map(briefItem), ...iss.items, ...liveIt].filter(Boolean);
+  // A fill recorded late (repairFills, or one added by hand) belongs in the journal; over a day old it is not news.
+  const late = (e) => (e.kind === 'entry' || e.kind === 'exit') && at - e.ts > 86_400_000;
+  const items = [...evRows.filter((e) => !late(e)).map(eventItem), ...runRows.map((r) => runItem(r, nyClock(at).date)), ...ideaRows.map(ideaItem), ...ready.map(briefItem), ...iss.items, ...liveIt].filter(Boolean);
   if (next.event_id === cur.event_id && !runRows.length && !ideaRows.length && next.brief_day === cur.brief_day && !iss.items.length && !live?.moved) return { sent: 0, items: 0 };
   if (!items.length) { await save(next); await live?.save(); return { sent: 0, items: 0 }; }
   if (!env.CORTEX_SECRET) { await save(next); await live?.save(); return { skipped: 'CORTEX_SECRET is not set on quant-bot', items: items.length }; }

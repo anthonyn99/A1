@@ -615,3 +615,28 @@ test('Batch 12 AQ8: what a daily-loss hit does is Tony\'s choice; Claude and Iri
   const cycle = fs.readFileSync(path.join(__dirname, '..', 'workers3/quant-bot/lib/paper-cycle.js'), 'utf8');
   assert.match(cycle, /: lossHit && lossCloses\(row\.style, L\) \? lossWhy : exitReasons\.get\(row\.client_id\)/);
 });
+
+test('2026-12-14: a closed trade missing its fills is repaired from its own orders, once', async (t) => {
+  const { DB, conn } = await fixture(t);
+  await enableFixturePaper(conn, now);
+  const { submitEntry, syncIntents, liveIntents, repairFills } = await import('../workers3/quant-bot/lib/orders.js');
+  const plan = { strategy: 'aapl-short', version: 1, symbol: 'AAPL', price: 346.49, stop: 346.87, target: 345.92,
+    barTime: now - 300000, why: 'Fixture short', thesis: 'Fixture', style: 'day', side: 'short' };
+  const at = (ms) => new Date(now + ms).toISOString();
+  const stop = { id: 'stop-id', symbol: 'AAPL', side: 'buy', type: 'stop', stop_price: '346.87', status: 'held', filled_qty: '0' };
+  const entry = { id: 'entry', symbol: 'AAPL', side: 'sell', type: 'limit', status: 'filled', qty: '2', filled_qty: '2', filled_avg_price: '346.5', filled_at: at(0), legs: [stop] };
+  let reads = 0;
+  const venue = { submit: async () => entry, orderByClient: async () => null, fills: async () => [],   // the fills come too late
+    orderWithLegs: async (id) => { reads++; return id === 'entry' ? { ...entry, legs: [{ ...stop, status: 'filled', filled_qty: '2', filled_avg_price: '346.9', filled_at: at(40000) }] } : null; } };
+  await submitEntry(DB, venue, plan, { spec: { id: 'aapl-short', side: 'short' } }, 2, now);
+  await syncIntents(DB, venue, await liveIntents(DB), [], [], now + 60000);
+  assert.equal(conn.prepare('SELECT COUNT(*) AS n FROM bot_fills').get().n, 0);
+  conn.prepare("INSERT INTO bot_fills (id,client_id,ts,qty,price,side) SELECT 'part', client_id, ?, 1, 346.8, 'buy' FROM bot_order_intents").run(now + 39000);   // one share of the cover was read
+  assert.equal(await repairFills(DB, venue, now + 900000), 2);
+  assert.deepEqual(conn.prepare('SELECT id, side, qty, price FROM bot_fills ORDER BY ts').all().map((r) => [r.id, r.side, r.qty, r.price]),
+    [['repair-entry', 'sell', 2, 346.5], ['part', 'buy', 1, 346.8], ['repair-stop-id', 'buy', 1, 347]]);
+  assert.deepEqual(conn.prepare("SELECT kind, why FROM bot_events WHERE kind IN ('entry','exit') ORDER BY ts").all().map((r) => r.kind), ['entry', 'exit']);
+  const before = reads;
+  assert.equal(await repairFills(DB, venue, now + 1800000), 0);   // it matches now: no order is read again
+  assert.equal(reads, before);
+});
