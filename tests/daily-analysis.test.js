@@ -29,7 +29,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-analysis-'));
 let n = 0;
 
 /** Run the daily analysis against the real module with `now` as the local clock. */
-function run({ now, ran = null, cfg, magiUp = true, test = false, tradehubOpen = false, braveOpen = false, magiOpen = false, magiBlocked = false, morning = false }) {
+function run({ now, ran = null, cfg, magiUp = true, test = false, tradehubOpen = false, braveOpen = false, magiOpen = false, magiBlocked = false, morning = false, orca = 'ok', deploy = false, confirm = false }) {
   const state = path.join(TMP, 'state' + (++n));
   if (ran) fs.writeFileSync(state, ran);
   const prog = `
@@ -77,13 +77,41 @@ al._primary_brave_hwnd = lambda: ${braveOpen ? 777 : 'None'}
 al._all_brave_hwnds = lambda: set()
 al._wait_for_new_brave_window = lambda *a, **k: None
 gate = []
-al.daily_reminder_gate = lambda: gate.append(1) or False
-if ${morning ? 'True' : 'False'}:
+al.daily_reminder_gate = lambda: gate.append(1) or ${confirm ? 'True' : 'False'}
+posted = []
+class Reply:
+    def __init__(self, d): self.d = d
+    def read(self): return json.dumps(self.d).encode()
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+def urlopen(req, timeout=0):
+    url = req if isinstance(req, str) else req.full_url
+    assert url.startswith("http://127.0.0.1:8010/"), url
+    if ${JSON.stringify(orca)} == 'down': raise OSError('refused')
+    if url.endswith('/healthz'): return Reply({"ok": True})
+    posted.append({"body": json.loads(req.data), "profile": req.get_header('X-orca-profile')})
+    if ${JSON.stringify(orca)} == 'refuses':
+        import io
+        raise al.urllib.error.HTTPError(url, 409, 'Conflict', {}, io.BytesIO(b'{"detail":"None of these units can answer now."}'))
+    return Reply({"id": "dl_1"})
+al.urllib.request.urlopen = urlopen
+al.ORCA_WAIT = 0
+al._wait_for_orca.__defaults__ = (0,)
+al.time.sleep = lambda s: None
+if ${deploy ? 'True' : 'False'}:
+    al.STATE_FILE = Path(str(al.ANALYSIS_STATE_FILE) + '-ran')
+    al._apply_work_area = al.open_taskhub_app = lambda: None
+    al.open_webull = lambda: None
+    al.webull_post_launch = lambda *a, **k: None
+    al.deploy_from_tradehub()
+    for t in al.threading.enumerate():
+        if t is not al.threading.current_thread(): t.join(10)
+elif ${morning ? 'True' : 'False'}:
     al.open_tradehub(debrief=True)
 else:
     al.run_daily_analysis(test=${test ? 'True' : 'False'})
 st = al.ANALYSIS_STATE_FILE.read_text().strip() if al.ANALYSIS_STATE_FILE.exists() else None
-print(json.dumps({"opened": opened, "focused": focused, "reused": reused, "placed": placed, "marked": st, "gate": len(gate), "logs": logs}))
+print(json.dumps({"opened": opened, "focused": focused, "reused": reused, "placed": placed, "marked": st, "gate": len(gate), "posted": posted, "logs": logs}))
 `;
   const r = spawnSync('python', ['-c', prog], { encoding: 'utf8' });
   if (r.status !== 0) return { err: (r.stderr || '').trim().split('\n').slice(-3).join(' | ') };
@@ -138,6 +166,28 @@ console.log('\nThe destination is whatever TradeHub has selected');
   ok('a MAGI engine still starting does not stop it (it opens after the wait)', d.opened.length === 2 && d.logs.some((l) => /did not answer/.test(l)));
   const e = run({ now: '2026-11-01T03:00:00', cfg: MAGI, test: true });
   ok('--test-analysis sends it now, whatever the day or hour, and marks nothing', e.opened.length === 2 && e.marked === null);
+}
+
+const ORCA = { ok: true, text: 'Daily prompt', name: 'Daily', aiUrl: '', orcaUnits: ['chatgpt', 'claude'], magiUnits: [], searches: ['finviz.com'] };
+console.log('\nOrca: in the background, with no AI tab');
+{
+  const a = run({ now: '2026-11-02T06:00:00', cfg: ORCA });
+  const b = a.posted && a.posted[0];
+  ok('at 6:00 local the Daily Report starts in Orca, as Tony', a.posted && a.posted.length === 1 && b.profile === 'tony' && b.body.prompt === 'Daily prompt' && b.body.units.join() === 'chatgpt,claude' && b.body.kind === 'daily', JSON.stringify(a));
+  ok('…once for that day however often it is asked, joining one already running', b && b.body.client_id === 'autolaunch-2026-11-02' && b.body.join === true);
+  ok('…only the search links open, and the day is marked', a.opened.length === 1 && a.opened[0].includes('https://finviz.com') && a.marked === '2026-11-02', JSON.stringify(a.opened));
+  const c = run({ now: '2026-11-02T06:00:00', cfg: ORCA, orca: 'down' });
+  ok('Orca not answering: nothing opens and the next trigger retries', c.opened.length === 0 && c.marked === null && c.logs.some((l) => /did not answer/.test(l)), JSON.stringify(c));
+  const d = run({ now: '2026-11-02T06:00:00', cfg: ORCA, orca: 'refuses' });
+  ok('Orca refusing is logged with its reason, asked once, and the day stays open', d.posted.length === 1 && d.marked === null && d.logs.some((l) => /None of these units/.test(l)), JSON.stringify(d));
+  const e = run({ now: '2026-11-02T10:00:00', ran: '2026-11-02', cfg: ORCA, deploy: true, confirm: true });
+  ok('Deploy starts a new one though the day already had its report', e.posted.length === 1 && /^deploy-\d+$/.test(e.posted[0].body.client_id) && e.posted[0].body.kind === 'daily', JSON.stringify(e));
+  const f = run({ now: '2026-11-02T05:00:00', cfg: ORCA, deploy: true, confirm: true });
+  ok('…and counts as the day\'s report', f.marked === '2026-11-02');
+  const g = run({ now: '2026-11-02T10:00:00', cfg: ORCA, deploy: true });
+  ok('…but not when the Daily Reminder is not confirmed', g.posted.length === 0 && g.marked === null, JSON.stringify(g));
+  const h = run({ now: '2026-11-02T10:00:00', cfg: CHAT, deploy: true, confirm: true });
+  ok('…and not for a chat site', h.posted.length === 0 && h.marked === null);
 }
 
 console.log('\nThe search tabs');

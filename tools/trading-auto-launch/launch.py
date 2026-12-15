@@ -105,8 +105,11 @@ TRADEHUB_URL = "https://a1-priv.av1.workers.dev/tradehub.html"
 #  Analysis tab (TradeHub pushes it to this worker) and get it ANSWERED — no manual
 #  paste / Enter.
 #
-#  WHICH DESTINATION: TradeHub → Analysis → "AI destination" pushes its aiUrl (and,
-#  for MAGI, the ticked units) alongside the prompt. Nothing to configure here.
+#  WHICH DESTINATION: TradeHub → Analysis → "Send to" pushes the ticked units (Orca,
+#  MAGI) or a chat site's aiUrl alongside the prompt. Nothing to configure here.
+#
+#  ORCA (2026-12-15) — the units answer in the background on this PC, through
+#  ORCA's own local address; no tab opens. TradeHub shows the run and its report.
 #
 #  MAGI — THE DEFAULT PATH. The existing console receives the prompt and unit list
 #  in its URL fragment. When absent, MAGI opens with that fragment and convenes.
@@ -160,6 +163,11 @@ ANALYSIS_TASK_NAME = "TradingDailyAnalysis"
 # up to MAGI_ENGINE_WAIT seconds for it, then opens MAGI regardless.
 MAGI_ENGINE_HEALTH = "http://127.0.0.1:8000/api/health"
 MAGI_ENGINE_WAIT   = 180
+# ORCA on this PC (docs/deliberation.md in its repo). It starts at the same logon,
+# so a cold boot waits for it up to ORCA_WAIT seconds.
+ORCA_LOCAL   = "http://127.0.0.1:8010"
+ORCA_PROFILE = "tony"
+ORCA_WAIT    = 180
 
 # ==============================================================================
 #  DAILY REMINDER GATE
@@ -267,6 +275,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -1743,13 +1752,78 @@ def _wait_for_magi_engine(timeout: int = MAGI_ENGINE_WAIT) -> bool:
         time.sleep(5)
 
 
-def open_ai_prompt() -> bool:
+def _orca_units(cfg: dict) -> list:
+    """The units Orca asks, when Analysis is set to Orca; else []."""
+    return [str(u) for u in (cfg.get("orcaUnits") or []) if str(u).strip()]
+
+
+def _wait_for_orca(timeout: int = ORCA_WAIT) -> bool:
+    """True once ORCA on this PC answers (loopback only)."""
+    end = time.time() + max(0, timeout)
+    while True:
+        try:
+            with urllib.request.urlopen(ORCA_LOCAL + "/healthz", timeout=4) as r:
+                if json.loads(r.read().decode("utf-8")).get("ok"):
+                    return True
+        except Exception:
+            pass
+        if time.time() >= end:
+            return False
+        time.sleep(5)
+
+
+def _start_orca_run(prompt: str, name: str, units: list, client_id: str) -> bool:
+    """Start the Daily Report in Orca; True once Orca has it. It runs in the
+    background and TradeHub shows it. A report already running is joined, and
+    `client_id` makes a repeated call the same run, so nothing runs twice."""
+    if not _wait_for_orca():
+        log(f"Daily analysis: Orca did not answer within {ORCA_WAIT}s.")
+        return False
+    body = json.dumps({"prompt": prompt, "units": units, "kind": "daily", "title": name[:200],
+                       "join": True, "client_id": client_id}).encode("utf-8")
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(ORCA_LOCAL + "/v1/deliberations", data=body, method="POST",
+                headers={"Content-Type": "application/json", "X-Orca-Profile": ORCA_PROFILE})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                run = json.loads(r.read().decode("utf-8"))
+            log(f"Daily analysis: '{name}' is running in Orca ({run.get('id')}, {len(units)} units).")
+            return True
+        except urllib.error.HTTPError as e:
+            # Orca's own answer (no unit ready, too many runs): asking again at once changes nothing.
+            log(f"Daily analysis: Orca answered {e.code}: {e.read().decode('utf-8', 'replace')[:300]}")
+            return False
+        except Exception as e:
+            log(f"Daily analysis: could not reach Orca ({e}).")
+            if attempt < 2:
+                time.sleep(5)
+    return False
+
+
+def deploy_daily_report():
+    """The Deploy button's Daily Report: a new one every press, unless one is
+    already running. It counts as the day's report. Only for Orca: a chat site
+    would open a tab over the windows being placed."""
+    if not CHATGPT_ANALYSIS_ENABLED:
+        return
+    cfg = _fetch_analysis_config()
+    units = _orca_units(cfg) if cfg else []
+    if not units:
+        log("Deploy: no Daily Report to start (" + ("Analysis is not set to Orca" if cfg
+            else "the Analysis settings could not be read") + ").")
+        return
+    if _start_orca_run((cfg.get("text") or "")[:16000], cfg.get("name") or "Prompt", units,
+                       f"deploy-{int(time.time() * 1000)}"):
+        mark_analysis()
+
+
+def open_ai_prompt(test: bool = False) -> bool:
     """Open the saved links picked in TradeHub → Analysis, then send its prompt to
     its AI destination. True once it is out (or there is deliberately nothing to
     send), False when it could not be, so the day stays unmarked and the next
     trigger tries again.
 
-    MAGI: the console receives the prompt and ticked units in the URL fragment.
+    ORCA: the run starts on this PC in the background and no tab opens. MAGI: the console receives the prompt and ticked units in the URL fragment.
     It reuses the existing tab and queues behind a running council. A fragment never reaches a server,
     so a long prompt cannot 431. A CHAT SITE: the tab opens with the #tbauto marker
     and the Vault extension fetches this same prompt, types it in and sends it (see
@@ -1762,17 +1836,24 @@ def open_ai_prompt() -> bool:
         log("Daily analysis: switched off (CHATGPT_ANALYSIS_ENABLED).")
         return True
     brave = _find_brave()
-    if not brave:
-        log("Daily analysis: Brave not found.")
-        return False
     cfg = _fetch_analysis_config()
     if not cfg:
         log("Daily analysis: no prompt from the worker yet — open TradeHub's Analysis tab "
             "once so it syncs.")
         return False
-    open_analysis_searches(brave, cfg)
     prompt = (cfg.get("text") or "")[:16000]
     name   = cfg.get("name") or "Prompt"
+    orca_units = _orca_units(cfg)
+    if orca_units:
+        day = f"test-{int(time.time() * 1000)}" if test else str(date.today())
+        sent = _start_orca_run(prompt, name, orca_units, f"autolaunch-{day}")
+        if sent and brave:
+            open_analysis_searches(brave, cfg)
+        return sent
+    if not brave:
+        log("Daily analysis: Brave not found.")
+        return False
+    open_analysis_searches(brave, cfg)
     ai_url, magi_units, use_magi = _analysis_destination(cfg)
     if not ai_url:
         log("Daily analysis: TradeHub's AI destination is set to none — nothing to send.")
@@ -1830,7 +1911,7 @@ def run_daily_analysis(test: bool = False):
     if not wait_for_connectivity():
         log(f"Daily analysis: no internet after {CONNECTIVITY_WAIT}s — the next trigger retries.")
         return
-    if open_ai_prompt() and not test:
+    if open_ai_prompt(test) and not test:
         mark_analysis()
 
 
@@ -2516,6 +2597,10 @@ def _launch_all(test: bool, from_tradehub: bool = False):
         log("=== Cancelled at the Daily Reminder — nothing was launched ===")
         return
 
+    if from_tradehub:
+        # In the background: waiting for Orca must not hold up the windows.
+        threading.Thread(target=deploy_daily_report).start()
+
     _apply_work_area()   # size windows to the taskbar-free height before opening them
     webull_hwnd = open_webull()
 
@@ -2524,7 +2609,7 @@ def _launch_all(test: bool, from_tradehub: bool = False):
     time.sleep(1.5)
     open_taskhub_app()
     # The Analysis prompt and its search tabs are not opened here: they go out
-    # at 6 AM on their own (run_daily_analysis). The WeBull step needs the
+    # at 6 AM on their own (run_daily_analysis); only Deploy starts a report (above). The WeBull step needs the
     # foreground, which it lost on 09-14 and 09-16 to the Vault extension typing
     # a prompt.
     webull_post_launch(webull_hwnd)

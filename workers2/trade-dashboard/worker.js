@@ -225,11 +225,12 @@ function tdAiUrl(u){
   return /^https?:\/\//i.test(s) ? s.slice(0,500) : '';
 }
 
-/* The MAGI units the Analysis tab has ticked. A non-empty list is how the
-   launcher knows the destination is the council rather than a chat site: it
-   convenes these on the prompt instead of opening a page to type into. Ids
-   only, as the MAGI engine names them. */
-function tdMagiUnits(v){
+/* The units the Analysis tab has ticked. A non-empty `orcaUnits` is how the
+   launcher knows the destination is Orca rather than a chat site: these answer
+   the prompt in the background instead of a page opening to type into.
+   `magiUnits` is the same list from before 2026-12-15, when it was MAGI. Ids
+   only, as Orca (and MAGI) name them. */
+function tdUnits(v){
   if(!Array.isArray(v)) return [];
   const ok=new Set(['chatgpt','claude','claude-pro','gemini','deepseek','perplexity','grok']);
   return [...new Set(v.map(x=>String(x||'').trim().toLowerCase()))].filter(x=>ok.has(x)).slice(0,8);
@@ -239,7 +240,7 @@ async function getAnalysisConfig(env){
   const p=await kvGet(env,'td_analysis_prompt');
   if(p&&p.text&&String(p.text).trim())
     return { name:p.name||'Prompt', text:String(p.text), searches:Array.isArray(p.searches)?p.searches:[],
-             magiUnits:tdMagiUnits(p.magiUnits),
+             orcaUnits:tdUnits(p.orcaUnits), magiUnits:tdUnits(p.magiUnits),
              /* Deliberately left UNDEFINED (so JSON.stringify drops the key) for
                 configs written before this field existed: the launcher reads a
                 MISSING aiUrl as "use ChatGPT, as always" but an EMPTY one as the
@@ -271,7 +272,7 @@ async function setAnalysisConfig(env, p){
      aiUrl must not be recorded as having chosen "None". */
   const aiUrl=(p&&p.aiUrl!==undefined&&p.aiUrl!==null)?tdAiUrl(p.aiUrl):undefined;
   await kvPut(env,'td_analysis_prompt',{ name:String(p&&p.name||'Prompt').slice(0,80), text:text.slice(0,16000), searches,
-    aiUrl, magiUnits:tdMagiUnits(p&&p.magiUnits), auto:tdAutoPrompts(p&&p.auto), updatedAt:Date.now() });
+    aiUrl, orcaUnits:tdUnits(p&&p.orcaUnits), magiUnits:tdUnits(p&&p.magiUnits), auto:tdAutoPrompts(p&&p.auto), updatedAt:Date.now() });
   return true;
 }
 
@@ -373,7 +374,7 @@ async function handle(request, env, ctx){
   if(path==='/analysis-config'&&method==='GET'){
     const p=await getAnalysisConfig(env);
     if(!p) return json({ok:false,error:'no analysis config set'},404,request);
-    return json({ok:true,name:p.name,text:p.text,searches:p.searches,aiUrl:p.aiUrl,magiUnits:p.magiUnits,auto:p.auto},200,request);
+    return json({ok:true,name:p.name,text:p.text,searches:p.searches,aiUrl:p.aiUrl,orcaUnits:p.orcaUnits,magiUnits:p.magiUnits,auto:p.auto},200,request);
   }
 
   // Daily Reminder — TradeHub (Playbook → Daily Reminder) pushes the page here;
