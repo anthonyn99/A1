@@ -58,6 +58,7 @@ const CH = `${TAB}.active()`;
   api.asked.length = 0;
   await tab('charts');
   ok('the tab mounts with a chart, its bars and ranked levels', await ready());
+  await until(`(function(){ var r=document.querySelector('.ch-row:not(.is-nodata)'); return r && /\\d/.test(r.querySelector('[data-ch-px]').textContent) && r.querySelector('.ch-spark polyline'); })()`, 12000);   // the quotes and daily bars, however busy the PC
   await sleep(1500);
   ok('the rail is the watchlist, in its order', await js(`return [...document.querySelectorAll('[data-ch-rail] .ch-row')].map(function(r){return r.dataset.sym;}).join() === ${JSON.stringify(WATCHLIST.join())};`),
     await js(`return [...document.querySelectorAll('[data-ch-rail] .ch-row')].map(function(r){return r.dataset.sym;}).join();`));
