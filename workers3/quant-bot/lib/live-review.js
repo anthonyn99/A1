@@ -107,6 +107,7 @@ export async function liveReviewTick(env, at) {
   if (!isTradingDay(date) || minutes < REVIEW_FROM) return undefined;
   const ldb = env.LIVE_DB;
   if (await ldb.prepare('SELECT 1 AS x FROM live_review WHERE day = ?').bind(date).first()) return undefined;
+  if (!(await ldb.prepare("SELECT 1 AS x FROM live_enroll WHERE status = 'live' LIMIT 1").first())) return undefined;   // nothing to review
   const strategies = await reviewLive(env, at);
   await ldb.prepare('INSERT OR IGNORE INTO live_review (day, at, body) VALUES (?, ?, ?)').bind(date, at, JSON.stringify({ strategies })).run();
   return null;

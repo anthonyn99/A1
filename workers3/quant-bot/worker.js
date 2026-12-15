@@ -188,7 +188,7 @@ async function alertNow(env, res) {
 /** Batch 13: Helios's kill switch stops both books: paper, then Live (mock) when it is set up. Paper's answer comes back,
  *  with the live book's beside it. */
 export async function killBoth(env, body, opts = {}) {
-  const paper = await killBot(env, body, opts);
+  const paper = await killBot(env, body, opts).catch((e) => json({ ok: false, problems: [e.message || String(e)] }, 502));
   if (body?.confirm !== true || !liveConfigured(env)) return paper;
   const live = await killLive(env, body, opts.live || {}).then((r) => r.json()).catch((e) => ({ ok: false, problems: [e.message] }));
   const out = await paper.json().catch(() => ({}));

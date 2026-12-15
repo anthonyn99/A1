@@ -423,7 +423,7 @@ test('the alerts: Live (mock) journal rows reach quant-api under their own keys,
 
   const { main, side } = liveEnvOf(t);
   const sent = [];
-  const env = { DB: main.DB, LIVE_DB: side.DB, CORTEX_SECRET: 'x', QUANT_API_URL: 'https://q.example' };
+  const env = { DB: main.DB, LIVE_DB: side.DB, LIVE_ALPACA_KEY: 'k', LIVE_ALPACA_SECRET: 's', CORTEX_SECRET: 'x', QUANT_API_URL: 'https://q.example' };
   const fetchFn = async (url, init) => { sent.push(JSON.parse(init.body).items); return new Response(JSON.stringify({ fired: [] }), { status: 200 }); };
   const at = Date.parse('2026-12-14T15:00:00Z');
   assert.deepEqual(await flushOutbox(env, at, { fetchFn }), { learned: true });   // paper's cursor learns
@@ -433,4 +433,49 @@ test('the alerts: Live (mock) journal rows reach quant-api under their own keys,
   assert.equal(r.items, 1); assert.equal(sent.at(-1)[0].title, 'Helios Live (mock): s went to Live (mock)');
   assert.deepEqual(await flushOutbox(env, at + 3, { fetchFn }), { sent: 0, items: 0 }, 'nothing new: no request');
   assert.equal(sent.length, 1);
+});
+
+// Audit 2026-12-14 (Claude): gaps found after Batch 13.
+test('audit: the live broker refuses keys whose account number does not start with PA', async () => {
+  const { liveBroker } = await live;
+  const env = { LIVE_DB: {}, LIVE_ALPACA_KEY: 'k', LIVE_ALPACA_SECRET: 's' };
+  const answer = (n) => async () => new Response(JSON.stringify({ equity: '5000', account_number: n }), { status: 200 });
+  assert.equal((await liveBroker(env, null, answer('PA3XYZ')).account()).account_number, 'PA3XYZ');
+  await assert.rejects(liveBroker(env, null, answer('3XYZ12')).account(), /not for a paper account/);
+});
+
+test('audit: no Go live (mock) in a week the weekly loss limit already hit', async (t) => {
+  const { postEnroll } = await routes;
+  const { weekOf } = await import('../workers3/quant-bot/lib/live-guard.js');
+  const { side, env } = liveEnvOf(t);
+  const now = Date.UTC(2026, 11, 16, 15);
+  side.conn.prepare('INSERT INTO live_week (week, equity, at, hit) VALUES (?, 5000, ?, ?)').run(weekOf(now), now - 1, now - 1);
+  const r = await read(await postEnroll(env, body(), { strategies: [S()], now }));
+  assert.equal(r.status, 409); assert.match(r.error, /weekly limit/);
+  assert.equal(side.conn.prepare('SELECT COUNT(*) n FROM live_enroll').get().n, 0);
+});
+
+test('audit: an entry the live book holds back for a book-wide reason is a stated skip, not a miss', async (t) => {
+  const { liveEnv } = await live;
+  const { paperCycle } = await import('../workers3/quant-bot/lib/paper-cycle.js');
+  const { main, side, at } = await books(t);
+  const broker = { account, positions: async () => [], orders: async () => [], fills: async () => [], submit: async () => assert.fail('nothing to send') };
+  const p = { strategy: 'amd-swing', symbol: 'AMD', version: 1, price: 20, stop: 18, target: 24, style: 'swing', side: 'long', barTime: at - 60000, why: 'fixture', maxPositions: 6, step: 0.25 };
+  const input = { now: at, session: { date: '2026-12-07', minutes: 575, openMin: 570, open: true, half: false, closeMin: 960 },
+    rows: [{ id: 'amd-swing', version: 1, stage: 'active', spec: { id: 'amd-swing', horizon: 'swing' } }], outcomes: [p], exits: [], dataError: null };
+  await paperCycle(liveEnv({ DB: main.DB, LIVE_DB: side.DB }), input, broker, () => at + 2 * 60000);   // the minute has passed
+  assert.deepEqual(side.conn.prepare("SELECT event_key, why FROM bot_events WHERE kind = 'skip'").all().map((r) => ({ ...r })),
+    [{ event_key: 'skip-nc-amd-swing-1-AMD-' + p.barTime, why: 'The minute had passed before Live (mock) could place it' }]);
+  // Paper's own outcomes carry no step: paper writes nothing for the same late minute.
+  await paperCycle({ DB: main.DB }, { ...input, outcomes: [{ ...p, step: undefined }] }, broker, () => at + 2 * 60000).catch(() => null);
+  assert.equal(main.conn.prepare("SELECT COUNT(*) n FROM bot_events WHERE kind = 'skip'").get().n, 0);
+});
+
+test('audit: Helios\'s kill switch still stops Live (mock) when paper\'s kill throws', async (t) => {
+  const { killBoth } = await import('../workers3/quant-bot/worker.js');
+  const { side, env } = liveEnvOf(t);
+  const out = await killBoth({ ...env, DB: { prepare: () => { throw new Error('paper D1 down'); }, batch: async () => { throw new Error('paper D1 down'); } } },
+    { confirm: true }, { live: { broker: { cancelAll: async () => ({}), positions: async () => [], orders: async () => [], closeAll: async () => [], account } } }).catch((e) => e);
+  assert.ok(!(out instanceof Error), 'killBoth answers: ' + (out && out.message));
+  assert.ok(side.conn.prepare('SELECT halted FROM bot_state WHERE id = 1').get().halted, 'the live book is halted');
 });

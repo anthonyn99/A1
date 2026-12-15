@@ -6,6 +6,7 @@
 // the push to Tony's devices. Nothing new = reads only; the cursor moves only after quant-api answered.
 import { nyClock } from '../core/clock.js';
 import { issueItems, markSent } from './issues.js';
+import { liveConfigured } from './live.js';
 
 export const QUANT_API = 'https://quant-api.av1-2.workers.dev';
 export const READ_MAX = 200, RUN_LOOKBACK = 6 * 3_600_000;
@@ -77,7 +78,7 @@ export function liveItem(e) {
 /** The live book's new journal rows since its own cursor (bot_outbox in LIVE_DB); null without a live book. */
 async function liveRows(env, at) {
   const ldb = env.LIVE_DB;
-  if (!ldb) return null;
+  if (!ldb || !liveConfigured(env)) return null;   // inert until the live account's keys are set (rulebook 20)
   const cur = await ldb.prepare('SELECT event_id, at FROM bot_outbox WHERE id = 1').first().catch(() => null);
   if (!cur) return null;
   const save = (id) => ldb.prepare('UPDATE bot_outbox SET event_id = ?, at = ? WHERE id = 1').bind(id, at).run();

@@ -2,7 +2,7 @@ import { flattenDue, lossCloses } from '../core/risk-book.js';
 import { dayStyle } from '../core/scalp.js';
 import { nyClock } from '../core/clock.js';
 import { reconcile, deployedOf } from './reconcile.js';
-import { closeIntent, liveIntents, paperEntries, restoreProtection, scaleOutIntent, syncIntents, trailIntent } from './orders.js';
+import { clientId, closeIntent, liveIntents, paperEntries, restoreProtection, scaleOutIntent, syncIntents, trailIntent } from './orders.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { readMarketContext } from './context.js';
 import { noteSlot } from './lifecycle.js';
@@ -115,6 +115,7 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
       }
     }
     if (dataError) {
+      await noteHeldBack(db, outcomes, scheduledAt, 'Live (mock) could not read its account: ' + dataError);
       await failure(db, status, scheduledAt, dataError);
       return { skipped: 'stale-data', reason: dataError };
     }
@@ -125,10 +126,26 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
         positions.every((row) => managed.has(row.symbol))) {
       await paperEntries(db, broker, outcomes, rows, { ...book, positions: [...book.positions, ...book.pending] }, calendar, session, scheduledAt);
       if (rows.length && (session.minutes - session.openMin) % 15 === 1) await noteSlot(db, session.date, Math.floor((session.minutes - session.openMin) / 15));
+    } else {
+      await noteHeldBack(db, outcomes, scheduledAt, !marketCurrent ? 'The minute had passed before Live (mock) could place it'
+        : status.halted ? 'Live (mock) was stopped (' + status.halted + ')' : config.settings.paused ? 'Live (mock) was paused'
+        : book.risk.state !== 'ok' ? 'Live (mock) was past a loss limit (' + book.risk.state + ')'
+        : 'Live (mock) was waiting on a protective stop or held a position it does not manage');
     }
     return { checked: true };
   } catch (error) {
     await failure(db, status, scheduledAt, error.message);
     return { skipped: 'broker', reason: error.message };
+  }
+}
+
+/** Audit 2026-12-14: an entry the live book held back for a book-wide reason (a stop, a pause, a loss limit, a late
+ *  minute) is a stated skip, so lib/live-review.js does not count it as missed. Paper's outcomes carry no step, so
+ *  paper writes nothing here. */
+async function noteHeldBack(db, outcomes, now, why) {
+  for (const p of outcomes || []) {
+    if (p.step == null || p.skip) continue;
+    await logEvent(db, { key: 'skip-' + clientId(p), ts: now, kind: 'skip', symbol: p.symbol, side: p.side,
+      strategy: p.strategy, version: p.version, why, barTime: p.barTime, fired: true });
   }
 }

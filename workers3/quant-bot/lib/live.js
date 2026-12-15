@@ -30,7 +30,15 @@ export function liveHost(env, settings = null) {
 
 export function liveBroker(env, settings = null, fetchFn = fetch) {
   if (!liveConfigured(env)) throw new Error('The Live (mock) Alpaca account is not configured');
-  return alpacaBroker({ key: env.LIVE_ALPACA_KEY, secret: env.LIVE_ALPACA_SECRET, trade: liveHost(env, settings) }, fetchFn);
+  const trade = liveHost(env, settings), broker = alpacaBroker({ key: env.LIVE_ALPACA_KEY, secret: env.LIVE_ALPACA_SECRET, trade }, fetchFn);
+  if (trade !== ALPACA_PAPER) return broker;
+  // Design §2: on the paper host, an account whose number does not start with PA is refused (no extra call: the cycle
+  // reads the account anyway).
+  return { ...broker, account: async () => {
+    const a = await broker.account();
+    if (a && a.account_number != null && !String(a.account_number).startsWith('PA')) throw new Error('The Live (mock) keys are not for a paper account (its number does not start with PA)');
+    return a;
+  } };
 }
 
 /** L2: the live book's ceilings, held in code: its settings can only be tighter (lib/state.js readSettings applies them

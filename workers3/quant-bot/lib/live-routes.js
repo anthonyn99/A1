@@ -70,6 +70,8 @@ export async function postEnroll(env, body, { now = Date.now(), strategies = nul
   if (!liveConfigured(env)) return bad(LIVE_LABEL + ' is not set up yet (its Alpaca account)', 409);
   const db = env.LIVE_DB, state = await readBotState(db);
   if (state.halted || state.killPending) return bad(LIVE_LABEL + ' is stopped by its kill switch; resume it first', 409);
+  const week = await db.prepare('SELECT hit FROM live_week WHERE week = ?').bind(weekOf(now)).first().catch(() => null);
+  if (week?.hit) return bad(`This week's loss passed the ${LIVE_LABEL} weekly limit; a strategy can go live again next week`, 409);
   const s = (strategies || await strategiesOf(env)).find((x) => x.id === t.id && x.version === t.version);
   const why = notReady(s);
   if (why) return bad(why, 409);
