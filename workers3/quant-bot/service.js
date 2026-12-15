@@ -8,7 +8,7 @@ import { readSettings } from './lib/state.js';
 import { flattenPaper } from './lib/kill.js';
 import { paperCycle } from './lib/paper-cycle.js';
 import { runPaper } from './lib/paper-tick.js';
-import { liveBroker, liveEnv, liveInput, liveOn, liveRoster } from './lib/live.js';
+import { liveBroker, liveConfigured, liveEnv, liveInput, liveOn, liveRoster } from './lib/live.js';
 import { weeklyGuard } from './lib/live-guard.js';
 import { liveReviewTick } from './lib/live-review.js';
 import { admit, review, closeOf } from './lib/lifecycle.js';
