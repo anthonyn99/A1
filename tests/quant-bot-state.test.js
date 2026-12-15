@@ -379,6 +379,30 @@ test('reconciles a transport-uncertain entry and records one fill on repeat poll
   assert.equal(events[0].price, 101);
 });
 
+test('2026-12-14: a short records its opening sell_short fill and its cover, so the trade counts', async (t) => {
+  const { DB, conn, request } = await fixture(t);
+  await enableFixturePaper(conn, now);
+  const { submitEntry, syncIntents, liveIntents } = await import('../workers3/quant-bot/lib/orders.js');
+  const plan = { strategy: 'amd-short', version: 1, symbol: 'AMD', price: 101, stop: 104, target: null,
+    barTime: now - 300000, why: 'Fixture short', thesis: 'Fixture', style: 'day', side: 'short' };
+  const fills = [{ id: 'open-fill', symbol: 'AMD', side: 'sell_short', qty: '3', price: '101', order_id: 'entry', transaction_time: new Date(now).toISOString() }];
+  const venue = {
+    submit: async () => ({ id: 'entry', status: 'filled', filled_qty: '3', filled_at: new Date(now).toISOString(), legs: [{ id: 'stop-id' }] }),
+    orderByClient: async () => null,
+    fills: async () => fills,
+  };
+  await submitEntry(DB, venue, plan, { spec: { id: 'amd-short', side: 'short' } }, 3, now);
+  await syncIntents(DB, venue, await liveIntents(DB), [{ symbol: 'AMD' }], [], now + 30000);
+  fills.push({ id: 'cover-fill', symbol: 'AMD', side: 'buy', qty: '3', price: '100', order_id: 'stop-id', transaction_time: new Date(now + 600000).toISOString() });
+  await syncIntents(DB, venue, await liveIntents(DB), [], [], now + 660000);
+  const rows = conn.prepare('SELECT id, side, qty, price FROM bot_fills ORDER BY ts').all();
+  assert.deepEqual(rows.map((r) => [r.id, r.side, r.qty, r.price]), [['open-fill', 'sell', 3, 101], ['cover-fill', 'buy', 3, 100]]);
+  const cash = conn.prepare("SELECT SUM(CASE side WHEN 'sell' THEN qty*price ELSE -qty*price END) AS cash FROM bot_fills").get().cash;
+  assert.equal(cash, 3);
+  const { events } = await (await request('/today?day=2026-11-27')).json();
+  assert.deepEqual(events.filter((e) => e.kind === 'entry' || e.kind === 'exit').map((e) => e.kind).sort(), ['entry', 'exit']);
+});
+
 for (const carry of [false, true]) test(carry ? 'a short left by the broker is covered at the next opening check' :
   'a half-day short flattens at 12:50 even when an evaluation shard fails', async (t) => {
   const { DB, conn, request } = await fixture(t);

@@ -79,6 +79,10 @@ const isClose = (o, row) => o.symbol === row.symbol && o.side === CLOSE_ACTION[r
 const idsFor = (row) => new Set([row.broker_id, row.close_id, ...legs(row.order_body ? JSON.parse(row.order_body) : null).map((o) => o.id)].filter(Boolean));
 const orderRemaining = (order) => Number(order.qty) - Number(order.filled_qty || 0);
 const quantityHeld = (error) => error.status === 403 && /insufficient qty available/i.test(error.message);
+/** A fill's side as bot_fills stores it. Alpaca reports a short sale's opening fill as 'sell_short' (its docs list only
+ *  buy and sell), and dropping it left every short with only its cover recorded, so shorts fell out of the paper results
+ *  and the forecast scoring (Monday review, 2026-12-14). Every reader of bot_fills counts 'sell' as cash in. */
+const FILL_SIDE = { buy: 'buy', sell: 'sell', sell_short: 'sell' };
 
 export async function syncIntents(db, broker, rows, held, open, now) {
   const openByClient = new Map(open.map((o) => [o.client_order_id, o]));
@@ -106,11 +110,12 @@ export async function syncIntents(db, broker, rows, held, open, now) {
       if (fill.symbol !== row.symbol || !exact.has(fill.order_id) || !fill.id) continue;
       const ts = Date.parse(fill.transaction_time);
       const qty = Number(fill.qty), price = Number(fill.price);
-      if (!(ts >= row.requested) || !(qty > 0) || !(price > 0) || !['buy', 'sell'].includes(fill.side)) continue;
-      const openSide = fill.side === OPEN_ACTION[row.side];
+      const side = FILL_SIDE[fill.side];
+      if (!(ts >= row.requested) || !(qty > 0) || !(price > 0) || !side) continue;
+      const openSide = side === OPEN_ACTION[row.side];
       const why = openSide ? row.why : exitWhy(row, fill.order_id, price);
       await db.batch([
-        db.prepare('INSERT OR IGNORE INTO bot_fills (id,client_id,ts,qty,price,side) VALUES (?,?,?,?,?,?)').bind(fill.id, row.client_id, ts, qty, price, fill.side),
+        db.prepare('INSERT OR IGNORE INTO bot_fills (id,client_id,ts,qty,price,side) VALUES (?,?,?,?,?,?)').bind(fill.id, row.client_id, ts, qty, price, side),
         db.prepare("INSERT OR IGNORE INTO bot_events (event_key,ts,day,kind,symbol,side,qty,price,strategy,version,why,thesis) " +
           "SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE changes() = 1")
           .bind('fill-' + fill.id, ts, nyClock(ts).date, openSide ? 'entry' : 'exit', row.symbol, row.side, qty, price, row.strategy, row.version, why, row.thesis),
