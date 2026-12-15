@@ -80,6 +80,10 @@ var CSS = [
 '.ov[data-theme=tony]{--bg:#1a1a1d;--s1:#1f1f23;--s2:#26262b;--s3:#2f2f35;--hov:rgba(255,255,255,.035);--bd:rgba(255,255,255,.065);--bdl:rgba(255,255,255,.12);--tx:#f4f3f0;--txd:#b4b4b9;--txm:#86868d;--ac:#c0aeea;--acl:#dbd0f5;--acs:rgba(192,174,234,.12);--onac:#1a1a1d;--red:#e0968a;--reds:rgba(224,150,138,.12);--ok:#a6d4ae;--oks:rgba(166,212,174,.12);--ring:rgba(192,174,234,.2);--f:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;--fd:"Manrope","Inter",system-ui,sans-serif;--title-w:800;--title-ls:-.4px}',
 '.ov[data-theme=veda]{--bg:#1B1C1E;--s1:#222326;--s2:#28292D;--s3:#313237;--hov:rgba(255,255,255,.035);--bd:rgba(255,255,255,.07);--bdl:rgba(255,255,255,.13);--tx:#ECECEE;--txd:#B4B5BA;--txm:#8a8b91;--ac:#A892B0;--acl:#CDBAD4;--acs:rgba(168,146,176,.15);--onac:#ffffff;--red:#E58A80;--reds:rgba(229,138,128,.12);--ok:#a3cfab;--oks:rgba(163,207,171,.12);--ring:rgba(168,146,176,.28);--f:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;--fd:"Lora",Georgia,serif;--title-w:700;--title-ls:-.2px}',
 '.sheet{position:relative;width:640px;max-width:100%;max-height:min(86vh,900px);display:flex;flex-direction:column;background:var(--s1);border:1px solid var(--bd);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.25);outline:none;overflow:hidden}',
+/* Tony's side opens as every TradeHub popup does (2026-12-14); Veda's as it always has. */
+'.ov[data-theme=tony]{animation:bc-dim .2s ease backwards}.ov[data-theme=tony]>.sheet{animation:bc-pop .24s cubic-bezier(.23,1,.32,1) backwards}',
+'@keyframes bc-dim{from{opacity:0}}@keyframes bc-pop{from{opacity:0;transform:translate3d(0,6px,0) scale(.97)}}',
+'@media (prefers-reduced-motion:reduce){.ov[data-theme=tony],.ov[data-theme=tony]>.sheet{animation:none}}',
 /* Header */
 '.hd{display:flex;align-items:flex-start;gap:14px;padding:24px 24px 0}',
 '.hic{flex:none;width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--ac);background:var(--acs)}',
