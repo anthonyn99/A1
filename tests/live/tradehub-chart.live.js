@@ -80,6 +80,8 @@ const CH = `${TAB}.active()`;
     '/alerts/fires', '/alerts/catalysts',
     // R7: Analysis and Key Stats read the open ticker's /summary (one call, kept 10 minutes on the page).
     '/summary',
+    // The list Helios watches, marked on the rail (data/cortex-list.js): read once a page load.
+    '/cortex/list',
     // Tony 2026-11-21: with it, the ticker's /splits (once; memoised 6 h in the gateway) so per-share figures fetched before a split are adjusted.
     '/splits',
     // Phase 7: Key Stats' fact sheet reads the ticker's /dossier once with /summary (data/dossier.js; kept 10 minutes on the page).

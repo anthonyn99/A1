@@ -1,7 +1,7 @@
 // TradeHub Paper | Live, the look (A1-Priv TradeHub/ui/live-mode.js, Tony 2026-12-08): on Trading and Helios the Live
 // button spills the Live backdrop out from the switch like ink (the ink paint worklet masking the backdrop alone, so the
 // page never freezes), the
-// main pane gets an Everwell-style moving backdrop, the PAPER pill turns into LIVE (under construction), the cards keep
+// main pane gets an Everwell-style moving backdrop, the PAPER pill turns into LIVE, the cards keep
 // Paper's colours; Trading in Live refuses every order (New order, the ticket, the chart's order menu); Helios in Live
 // changes the pill only. Paper spills the Paper look back. Kept on the device: a reload keeps Live. The new look (html.tb-v2) has none of
 // the ink, glass or backdrop: only the pills swap (section 8; Tony 2026-12-09: no wave at all).
@@ -59,7 +59,7 @@ const ok = (name, cond, extra) => {
     ok('the page kept drawing smoothly during the ink (median frame under 60 ms headless)', f1.p50 && f1.p50 < 60, JSON.stringify(f1));
     console.log('       frames during the ink: ' + JSON.stringify(f1));
     ok('Live is pressed, the tab carries the Live look', await js(`return document.querySelector('${T}').hasAttribute('data-tb-live') && document.querySelector('${T} [data-trade-mode="live"]').getAttribute('aria-pressed')==='true' && document.querySelector('${T} [data-trade-mode="paper"]').getAttribute('aria-pressed')==='false';`));
-    ok('the pill reads LIVE (under construction)', await js(`var b=document.querySelector('${T} [data-mode-badge]'); return !!b.querySelector('[data-live-pill]') && b.textContent === 'LIVE(under construction)';`));
+    ok('the pill reads LIVE', await js(`var b=document.querySelector('${T} [data-mode-badge]'); return !!b.querySelector('[data-live-pill]') && b.textContent === 'LIVE';`));
     ok('the cards are glass: the same grey, see-through, the backdrop blurred behind', await js(`var c=getComputedStyle(document.querySelector('${T} .lay-card')); return c.backgroundColor==='rgba(47, 47, 53, 0.74)' && c.backdropFilter.indexOf('blur(18px)')>=0;`), bgPaper);
     ok('the sidebar is glass too, less see-through than the cards, same grey', await js(`var c=getComputedStyle(document.querySelector('.tb-sidebar')); return c.backgroundColor==='rgba(35, 35, 39, 0.88)' && c.backdropFilter.indexOf('blur(18px)')>=0;`));
     ok('the header buttons keep the page grey behind them (not see-through)', await js(`var b=[...document.querySelectorAll('${T} .tbx-head .tbx-actions .tbx-ib')].filter(function(e){return !e.closest('.tbx-seg');}); return b.length>0 && b.every(function(e){return getComputedStyle(e).backgroundColor==='rgb(26, 26, 29)';}) && getComputedStyle(document.querySelector('${T} [data-pp-new]')).opacity==='1';`));
@@ -110,7 +110,7 @@ const ok = (name, cond, extra) => {
     for (const m of ['live', 'paper', 'live']) { await js(`document.querySelector('${T} [data-trade-mode="${m}"]').click(); return 1;`); await sleep(150); }
     ok('three fast presses: three waves out', await js(`var b=document.querySelector('.tbx-live-bg'); return !!b && b.getAnimations().length===3;`));
     ok('they end Live: backdrop kept, LIVE pill, orders locked', await until(`document.querySelector('.tbx-live-bg') && !document.querySelector('.tbx-live-bg.tbx-ink')`, 2800)
-      && await js(`return document.querySelector('${T}').hasAttribute('data-tb-live') && document.querySelector('${T} [data-mode-badge]').textContent==='LIVE(under construction)' && document.querySelector('${T} [data-pp-new]').disabled && document.querySelectorAll('.tbx-live-bg').length===1;`));
+      && await js(`return document.querySelector('${T}').hasAttribute('data-tb-live') && document.querySelector('${T} [data-mode-badge]').textContent==='LIVE' && document.querySelector('${T} [data-pp-new]').disabled && document.querySelectorAll('.tbx-live-bg').length===1;`));
     await js(`document.querySelector('${T} [data-trade-mode="paper"]').click(); return 1;`);
     await until(`!document.querySelector('.tbx-live-bg')`, 2800);
 
@@ -126,8 +126,8 @@ const ok = (name, cond, extra) => {
     ok('Helios has no Paper | Live switch; a sub-tab pressed right after the change opens at once', await js(`return !document.querySelector('${N} [data-cortex-mode]') && [...document.querySelectorAll('${N} [data-ncx-sub]')][1].classList.contains('is-on');`));
     await js(`[...document.querySelectorAll('${N} [data-ncx-sub]')][0].click(); return 1;`);
     await sleep(600); await shot('cortex-ink-900');
-    ok('Helios goes Live: its own network backdrop, LIVE (under construction)', await until(`!(!!document.querySelector('.tbx-live-bg.tbx-ink')) && document.querySelector('.tbx-live-bg[data-live-bg="cortex"]')`, 2600)
-      && await js(`return document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)';`));
+    ok('Helios goes Live: its own network backdrop, LIVE', await until(`!(!!document.querySelector('.tbx-live-bg.tbx-ink')) && document.querySelector('.tbx-live-bg[data-live-bg="cortex"]')`, 2600)
+      && await js(`return document.querySelector('${N} [data-mode-badge]').textContent==='LIVE';`));
     ok('everything else on Helios is untouched (still paper and shadow)', await js(`return (document.querySelector('${N} [data-ncx-meta]') ? document.querySelector('${N} [data-ncx-meta]').textContent : '') === ${JSON.stringify(before)};`));
     ok('Helios Live does not lock Trading', await js(`return import(UI+'live-mode.js').then(function(m){ return !m.tradeLocked(); });`));
     await shot('cortex-live');
@@ -184,7 +184,7 @@ const ok = (name, cond, extra) => {
     await sleep(60);
     ok('no ring, no wave', await js(`return !document.querySelector('.tbx-ripple');`));
     ok('no ink, no backdrop, no sheets', await js(`return !document.querySelector('.tbx-live-bg:not(.tbv2-bg-host>*),.tbx-live-host,.tbx-sheet');`));
-    ok('the pill reads LIVE at once and pops in', await js(`var b=document.querySelector('${T} [data-mode-badge]'); return b.textContent==='LIVE(under construction)' && [...b.children].some(function(e){return e.getAnimations().length>0;});`));
+    ok('the pill reads LIVE at once and pops in', await js(`var b=document.querySelector('${T} [data-mode-badge]'); return b.textContent==='LIVE' && [...b.children].some(function(e){return e.getAnimations().length>0;});`));
     ok('Live is pressed and orders are locked', await js(`return document.querySelector('${T}').hasAttribute('data-tb-live') && document.querySelector('${T} [data-trade-mode="live"]').getAttribute('aria-pressed')==='true' && document.querySelector('${T} [data-pp-new]').disabled;`));
     ok('the cards keep their colour', (await cardBg(`${T} .lay-card`)) === bgV, bgV);
     await shot('v2-live');
@@ -198,7 +198,7 @@ const ok = (name, cond, extra) => {
     ok('Helios: Paper, no badge', await until(`document.querySelector('${N} [data-mode-badge]') && document.querySelector('${N} [data-mode-badge]').textContent===''`, 15000));
     await js(`return import(UI+'live-mode.js').then(function(m){ m.setMode('cortex','live'); return 1; });`);
     await sleep(60);
-    ok('Helios Live: the LIVE pill only, no ring or backdrop', await js(`return !document.querySelector('.tbx-ripple') && document.querySelector('${N} [data-mode-badge]').textContent==='LIVE(under construction)' && !document.querySelector('.tbx-live-bg:not(.tbv2-bg-host>*)');`));
+    ok('Helios Live: the LIVE pill only, no ring or backdrop', await js(`return !document.querySelector('.tbx-ripple') && document.querySelector('${N} [data-mode-badge]').textContent==='LIVE' && !document.querySelector('.tbx-live-bg:not(.tbv2-bg-host>*)');`));
     await tab('portfolio');
     ok('leaving the tab leaves nothing behind', await until(`!document.querySelector('.tbx-ripple,.tbx-live-bg:not(.tbv2-bg-host>*),.tbx-live-host')`, 2500));
 
