@@ -8,8 +8,8 @@ main = "worker.js"
 compatibility_date = "2025-06-01"
 
 [triggers]
-# Two UTC slots cover Mountain daylight and standard time; see runTradeHubContentCron.
-crons = ["0 12 * * *", "0 13 * * *"]
+# Every 10 minutes of two UTC hours (Mountain daylight and standard time; only its own 6 AM hour works); see runTradeHubContentCron.
+crons = ["*/10 12,13 * * *"]
 
 [vars]
 WORKER_ORIGIN = "https://personal-ai.av1.workers.dev"

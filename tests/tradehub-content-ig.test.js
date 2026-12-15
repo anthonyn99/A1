@@ -23,7 +23,28 @@ const assert = require('node:assert/strict');
   assert.deepEqual(result.next[1].posts.map((x) => x.c), ['BBBBB', 'CCCCC']);
   assert.equal(result.next[0].igc.full, 42);
   assert.deepEqual(list[0].posts.map((x) => x.c), ['AAAAA', 'BBBBB']);
-  assert.equal(igMorningMerge(result.next, seen, 101).changed, false);
+  const same = igMorningMerge(result.next, seen, 101);
+  assert.equal(same.next[0].igc.at, 101, 'a check with nothing new still says when it was');
+  assert.deepEqual(same.next[0].posts, result.next[0].posts);
+
+  // The 6 AM hour: one part a firing, a miss is tried again, a refusal is final for the day, then a KV read only.
+  const { runTradeHubContentCron, ytMorningMerge } = await import('../workers/personal-ai/worker.js');
+  const kv = new Map(); let puts = 0;
+  const env = { FIREBASE_PROJECT_ID: 'p', FIREBASE_CLIENT_EMAIL: 'e', FIREBASE_PRIVATE_KEY: 'k', TOKEN_CACHE: { get: async (k) => (kv.has(k) ? JSON.parse(kv.get(k)) : null), put: async (k, v) => { puts++; kv.set(k, v); } } };
+  const at = Date.parse('2026-12-15T13:00:00Z'), ran = [];
+  const answers = { ig: [new Error('unreachable'), '2 new'], yt: ['0 playlists changed'] };
+  const run = async (_e, part) => { ran.push(part); const a = answers[part].shift(); if (a instanceof Error) throw a; return a; };
+  assert.equal(await runTradeHubContentCron(env, at - 3600000, { run }), null, '5 AM Mountain does nothing');
+  for (let i = 0; i < 6; i++) await runTradeHubContentCron(env, at + i * 600000, { run });
+  assert.deepEqual(ran, ['ig', 'ig', 'yt']); assert.equal(puts, 3);
+  const refused = async (_e, part) => { ran.push(part); if (part === 'ig') { const e = new Error('expired'); e.why = 'expired'; throw e; } return 'ok'; };
+  ran.length = 0;
+  for (let i = 0; i < 4; i++) await runTradeHubContentCron(env, at + 86400000 + i * 600000, { run: refused });
+  assert.deepEqual(ran, ['ig', 'yt'], 'a refusal is not asked again that day');
+  const v = (id) => ({ id: id.padEnd(11, '0'), title: id });
+  const pl = { url: 'https://www.youtube.com/playlist?list=PLx', expanded: true, order: [v('b').id, v('a').id], videos: [v('b'), v('a')] };
+  assert.deepEqual(ytMorningMerge(pl, { videos: [v('a'), v('n'), v('b')] }).videos.map((x) => x.title), ['n', 'b', 'a'], 'new on top, his order kept');
+  assert.equal(ytMorningMerge(pl, { videos: [v('a'), v('b')] }), pl, 'unchanged: the same item');
   console.log('Playbook 6 AM Instagram merge: added, moved, unchanged and source isolation passed.');
 
   // /ig/content/new: only the strategy collection(s), studied posts skipped, a post in two of them once, newest first.

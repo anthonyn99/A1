@@ -4175,11 +4175,15 @@ export function contentPending(list, match, skip) {
   }
   return { cols, pending };
 }
-async function handleContentNew(req, body, env) {
+async function contentKeyOk(req, env) {
   const key = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   // Tony's Orca key: the one this worker already holds (TONY_ORCA_KEY), or one whose hash is CONTENT_KEY_HASH.
   const h = /^orca_sk_[\w-]{8,}$/.test(key) ? await sha256(key) : null;
-  if (!h || !((env.TONY_ORCA_KEY && safeEq(h, await sha256(env.TONY_ORCA_KEY))) || (env.CONTENT_KEY_HASH && safeEq(h, env.CONTENT_KEY_HASH)))) return json({ ok: false, error: 'bad-key' }, 403);
+  if (!h || !((env.TONY_ORCA_KEY && safeEq(h, await sha256(env.TONY_ORCA_KEY))) || (env.CONTENT_KEY_HASH && safeEq(h, env.CONTENT_KEY_HASH)))) return false;
+  return true;
+}
+async function handleContentNew(req, body, env) {
+  if (!(await contentKeyOk(req, env))) return json({ ok: false, error: 'bad-key' }, 403);
   if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_CLIENT_EMAIL || !env.FIREBASE_PRIVATE_KEY) return json({ ok: false, error: 'no-firestore' }, 500);
   const skip = (Array.isArray(body?.skip) ? body.skip : []).filter((c) => typeof c === 'string').slice(0, 5000);
   const limit = Math.max(1, Math.min(CONTENT_NEW_MAX, Number(body?.limit) || CONTENT_NEW_MAX));
@@ -4213,9 +4217,13 @@ async function handleContentNew(req, body, env) {
   return json({ ok: true, collections: cols, posts, pending: pending.length, out, miss });
 }
 
-// Playbook Content has its own Firestore document. The 6 AM Mountain cron
-// reads Instagram once for every linked collection and patches only that list.
-// An unchanged check writes nothing.
+// Playbook Content has its own Firestore document, and everything in it refreshes by itself at 6 AM Mountain (Tony
+// 2026-12-14): the Instagram collections ('ig': Instagram's newest saves, read once) and the opened YouTube playlists
+// ('yt'). The cron fires every 10 minutes of that hour and each firing does at most ONE part, the first not done today
+// (each is a big page to parse), so a part that could not be reached is tried again the same morning. What happened is
+// kept in KV (CONTENT_DAY_KEY), so once both are done a firing costs one KV read. An Instagram refusal (signed out, a
+// checkpoint) is final for the day: asking again earns a checkpoint.
+// A check that found nothing new still stamps igc.at, so "synced" on the tile is the last real check.
 export function igMorningMerge(list, seen, at) {
   let changed = false;
   const next = (Array.isArray(list) ? list : []).map((it) => {
@@ -4228,8 +4236,8 @@ export function igMorningMerge(list, seen, at) {
     const oldCodes = new Set(old.map((x) => x.c));
     const added = fresh.filter((x) => !oldCodes.has(x.q.c)).map((x) => x.q);
     const kept = old.filter((x) => !dropped.has(x.c)).map((x) => freshCodes.has(x.c) ? fresh.find((f) => f.q.c === x.c).q : x);
-    if (!added.length && kept.length === old.length) return it;
     changed = true;
+    if (!added.length && kept.length === old.length) return { ...it, igc: { ...it.igc, at } };
     const posts = added.concat(kept).slice(0, 600).map((x) => ({ ...x }));
     for (let i = posts.length - 1; i >= 0 && JSON.stringify(posts).length > 300000; i--) delete posts[i].m;
     for (let i = posts.length - 1; i >= 0 && JSON.stringify(posts).length > 300000; i--) delete posts[i].i;
@@ -4241,41 +4249,92 @@ export function igMorningMerge(list, seen, at) {
 export function igMorningDue(at) {
   return Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', hour: 'numeric', hour12: false }).format(new Date(at))) === 6;
 }
-async function runTradeHubContentCron(env, at = Date.now()) {
-  if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_CLIENT_EMAIL || !env.FIREBASE_PRIVATE_KEY || !env.TOKEN_CACHE) return;
-  if (!igMorningDue(at)) return; // two UTC slots cover Mountain daylight and standard time
-  try {
-    const s = await env.TOKEN_CACHE.get(IG_SESS_KEY, 'json');
-    if (!s?.sid) return;
-    const token = await getGoogleAccessToken(env);
-    const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/dashboards/tradehub_content`;
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-    if (r.status === 404) return;
-    if (!r.ok) throw new Error('settings read ' + r.status);
-    const doc = await r.json();
-    const list = fsDecode(doc.fields?.items);
-    if (!Array.isArray(list) || !list.some((it) => /^(\d{5,25}|all)$/.test(String(it?.igc?.cid || '')))) return;
-    const seen = [], codes = new Set();
-    let cursor = '';
-    for (let page = 0; page < IG_QUICK_PAGES; page++) {
-      const t = await igApi('feed/saved/posts/' + (cursor ? '?max_id=' + encodeURIComponent(cursor) : ''), s);
-      if (!t.j) throw new Error('Instagram ' + (t.why || 'unavailable'));
-      for (const x of t.j.items || []) {
-        const m = x?.media || x, q = igPostOf(m);
-        if (q && !codes.has(q.c)) { codes.add(q.c); seen.push({ q, ids: (m.saved_collection_ids || []).map(String) }); }
-      }
-      cursor = t.j.more_available && t.j.next_max_id ? String(t.j.next_max_id) : '';
-      if (!cursor) break;
+/** YouTube's list in Tony's order (it.order): videos new on YouTube on top, as Everwell's own sync does (vids()). */
+export function ytMorningMerge(it, j) {
+  const vs = (j.videos || []).filter((v) => v && /^[A-Za-z0-9_-]{11}$/.test(v.id)).map((v) => ({ id: v.id, title: String(v.title || '').slice(0, 120) }));
+  const pos = new Map((Array.isArray(it.order) ? it.order : []).map((id, i) => [id, i]));
+  const videos = !pos.size ? vs : vs.filter((v) => !pos.has(v.id)).concat(vs.filter((v) => pos.has(v.id)).sort((a, b) => pos.get(a.id) - pos.get(b.id)));
+  if (!videos.length || (JSON.stringify(videos) === JSON.stringify(it.videos) && !!it.more === !!j.more)) return it;
+  return { ...it, videos, more: !!j.more };
+}
+const ytListOf = (it) => { try { const u = new URL(String(it?.url || '')); return /(^|\.)youtube\.com$/.test(u.hostname) ? u.searchParams.get('list') : null; } catch (e) { return null; } };
+
+const CONTENT_DAY_KEY = 'tradehub_content_day', CONTENT_REFUSED = new Set(['expired', 'checkpoint', 'not-connected']);
+async function contentSaves(s) {   // Instagram's newest saves → [{ q: the post, ids: its collections }]
+  const seen = [], codes = new Set();
+  let cursor = '';
+  for (let page = 0; page < IG_QUICK_PAGES; page++) {
+    const t = await igApi('feed/saved/posts/' + (cursor ? '?max_id=' + encodeURIComponent(cursor) : ''), s);
+    if (!t.j) { const e = new Error(t.why || 'unavailable'); e.why = t.why; throw e; }
+    for (const x of t.j.items || []) {
+      const m = x?.media || x, q = igPostOf(m);
+      if (q && !codes.has(q.c)) { codes.add(q.c); seen.push({ q, ids: (m.saved_collection_ids || []).map(String) }); }
     }
-    const out = igMorningMerge(list, seen, at);
-    if (!out.changed) return;
-    const patch = new URL(url);
-    patch.searchParams.set('updateMask.fieldPaths', 'items');
-    patch.searchParams.append('updateMask.fieldPaths', 'savedAt');
-    if (doc.updateTime) patch.searchParams.set('currentDocument.updateTime', doc.updateTime);
-    const wr = await fetch(patch, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { items: fsEncode(out.next), savedAt: fsEncode(Date.now()) } }) });
-    if (!wr.ok) throw new Error('settings patch ' + wr.status);
-  } catch (e) { console.warn('[tradehub-content] 6 AM sync', e?.message || e); }
+    cursor = t.j.more_available && t.j.next_max_id ? String(t.j.next_max_id) : '';
+    if (!cursor) break;
+  }
+  return seen;
+}
+/** One part of Content's refresh → what it did, in a word or two. Throws when it should be tried again. */
+async function refreshContent(env, part, at) {
+  const token = await getGoogleAccessToken(env);
+  const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/dashboards/tradehub_content`;
+  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (r.status === 404) return 'nothing linked';
+  if (!r.ok) throw new Error('settings read ' + r.status);
+  const doc = await r.json(), list = fsDecode(doc.fields?.items);
+  let next = list, said = 'nothing linked';
+  if (part === 'ig') {
+    if (!Array.isArray(list) || !list.some((it) => /^(\d{5,25}|all)$/.test(String(it?.igc?.cid || '')))) return said;
+    const s = await env.TOKEN_CACHE.get(IG_SESS_KEY, 'json');
+    if (!s?.sid) { const e = new Error('not-connected'); e.why = 'not-connected'; throw e; }
+    const seen = await contentSaves(s), had = new Set(list.flatMap((it) => (it?.igc && it.posts) || []).map((p) => p.c));
+    next = igMorningMerge(list, seen, at).next;
+    said = next.flatMap((it) => (it?.igc && it.posts) || []).filter((p) => !had.has(p.c)).length + ' new';
+  } else {
+    if (!Array.isArray(list) || !list.some((it) => it?.expanded && it.videos && ytListOf(it))) return said;
+    let missed = 0, changed = 0;
+    next = [];
+    for (const it of list) {
+      const id = it?.expanded && it.videos ? ytListOf(it) : null;
+      if (!id) { next.push(it); continue; }
+      const j = await (await handleYtPlaylist(new URL('https://x/yt/playlist?fresh=1&list=' + encodeURIComponent(id)), null)).json().catch(() => null);
+      if (!j?.ok) { missed++; next.push(it); continue; }
+      const now = ytMorningMerge(it, j); if (now !== it) changed++; next.push(now);
+    }
+    said = changed + ' playlists changed' + (missed ? ', ' + missed + ' not reached' : '');
+    if (!changed) { if (missed) throw new Error(said); return said; }
+  }
+  const patch = new URL(url);
+  patch.searchParams.set('updateMask.fieldPaths', 'items');
+  patch.searchParams.append('updateMask.fieldPaths', 'savedAt');
+  if (doc.updateTime) patch.searchParams.set('currentDocument.updateTime', doc.updateTime);   // an edit made meanwhile wins; the next firing tries again
+  const wr = await fetch(patch, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { items: fsEncode(next), savedAt: fsEncode(Date.now()) } }) });
+  if (!wr.ok) throw new Error('settings patch ' + wr.status);
+  return said;
+}
+/** The next part due today, run and recorded → the day's record { day, ig, yt } (each { done, said, at }). */
+export async function runTradeHubContentCron(env, at = Date.now(), { force = null, run = refreshContent } = {}) {
+  if (!env.FIREBASE_PROJECT_ID || !env.FIREBASE_CLIENT_EMAIL || !env.FIREBASE_PRIVATE_KEY || !env.TOKEN_CACHE) return null;
+  if (!force && !igMorningDue(at)) return null;   // the two UTC hours cover Mountain daylight and standard time
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver' }).format(new Date(at));
+  let rec = null; try { rec = await env.TOKEN_CACHE.get(CONTENT_DAY_KEY, 'json'); } catch (e) {}
+  if (rec?.day !== day) rec = { day };
+  const part = force || ['ig', 'yt'].find((p) => !rec[p]?.done);
+  if (!part) return rec;
+  try { rec[part] = { done: true, said: await run(env, part, at), at }; }
+  catch (e) {
+    rec[part] = { done: CONTENT_REFUSED.has(e?.why), failed: true, said: String(e?.message || e).slice(0, 120), at };
+    console.warn('[tradehub-content] 6 AM', part, rec[part].said);
+  }
+  try { await env.TOKEN_CACHE.put(CONTENT_DAY_KEY, JSON.stringify(rec), { expirationTtl: 7 * 86400 }); } catch (e) {}
+  return rec;
+}
+// POST /ig/content/sync (the same key as /ig/content/new) → { ok, record }: today's record; { part: 'ig' | 'yt' } runs it now.
+async function handleContentSync(req, body, env) {
+  if (!(await contentKeyOk(req, env))) return json({ ok: false, error: 'bad-key' }, 403);
+  if (['ig', 'yt'].includes(body?.part)) return json({ ok: true, record: await runTradeHubContentCron(env, Date.now(), { force: body.part }) });
+  return json({ ok: true, record: env.TOKEN_CACHE ? await env.TOKEN_CACHE.get(CONTENT_DAY_KEY, 'json') : null });
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -4597,6 +4656,7 @@ export default {
       if (path === '/ig/disconnect')  return handleIgDisconnect(body, env);
       if (path === '/ig/posts')       return handleIgPosts(body, env);
       if (path === '/ig/content/new') return handleContentNew(req, body, env);
+      if (path === '/ig/content/sync') return handleContentSync(req, body, env);
     }
 
     return json({ ok: false, error: 'not found' }, 404);

@@ -37,6 +37,8 @@ const ok = (name, cond, extra) => {
     await tab('cortex');
     await until(`document.querySelector('[data-ncx-sub]')`, 15000);
     ok('Overview has a Paper | Live (mock) switch; Live (mock) has no pill of its own (Tony 2026-12-14)', await js(`document.querySelector('[data-ncx-sub="overview"]').click(); var b=[...document.querySelectorAll('[data-ncx-okind]')]; return b.map(function(x){return x.textContent;}).join('|')==='Paper|Live (mock)' && b[0].offsetWidth>0 && !document.querySelector('[data-ncx-sub="live"]');`));
+    // Tony 2026-12-14: a first click never hides the whole tab for a stylesheet (it read as the page refreshing).
+    await js(`window.__waits=[]; new MutationObserver(function(){ if(document.documentElement.classList.contains('tb-css-wait')) window.__waits.push((document.querySelector('[data-ncx-sub].is-on')||{}).textContent); }).observe(document.documentElement,{attributes:true,attributeFilter:['class']}); return 1;`);
     ok('it opens on one GET /live and says Running; the switch and the Overview pill stay on', await openLive() && (bot.liveReads || 0) === 1
       && await js(`return document.querySelector('[data-ncx-okind="live"]').classList.contains('is-on') && document.querySelector('[data-ncx-sub="overview"]').classList.contains('is-on');`));
     ok('...and that no real money can move', await js(`return /A paper account: no real money can move/.test(${P}.innerText);`));
@@ -86,6 +88,9 @@ const ok = (name, cond, extra) => {
     ok('Paper swaps back to its Overview and unmounts it: no Iris hook left', await until(`!document.querySelector('[data-ncx-livepage]')`, 4000) && await js(`return !(globalThis._tbOps && globalThis._tbOps.cortexLive);`));
     await js(`var A=await import('/A1/TradeHub/ui/alerts.js'); A.routeAlert('cortex:live'); return 1;`);
     ok('an alert\'s cortex:live link opens Live (mock)', await until(`document.querySelector('[data-ncx-livepage]')`, 8000));
+    for (const s of await js(`return [...document.querySelectorAll('[data-ncx-sub]')].map(function(x){return x.dataset.ncxSub;});`)) { await js(`document.querySelector('[data-ncx-sub="${s}"]').click(); return 1;`); await sleep(1500); }
+    ok('no Helios sub-tab\'s first click hides the tab again (no stylesheet arrives late)', await js(`return window.__waits.length===0;`), await js(`return window.__waits.join();`));
+    await openLive();
     await size(390, 844);
     await sleep(500);
     ok('phone: no sideways scroll; the cards stack', await until(`${P} && document.documentElement.scrollWidth <= window.innerWidth + 1`, 4000) && await js(`var cs=[...${P}.querySelectorAll('.nc-card')]; return cs.length>=6 && cs.every(function(x){ return x.getBoundingClientRect().right <= window.innerWidth + 1; });`),
