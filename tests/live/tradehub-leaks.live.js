@@ -208,7 +208,8 @@ async function census(c) {
       await tab('cortex');
       await must(`document.querySelector('[data-ncx-subs]')`);
       await sub('overview'); await must(`document.querySelector('[data-ncx-pill]') && document.querySelector('[data-ncx-runs]')`);
-      await sub('shadow'); await sub('strategies');
+      await click('[data-ncx-okind=shadow]'); await must(`document.querySelector('[data-ncx-subpage=shadow]')`);   // a side of Overview since 2026-12-14
+      await click('[data-ncx-okind=overview]'); await sub('strategies');
       await sub('brief'); await must(`document.querySelector('[data-ncx-vs]')`);
       await sub('journal'); await kind('paper');
     };
