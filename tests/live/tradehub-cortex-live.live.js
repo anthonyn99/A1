@@ -36,7 +36,7 @@ const ok = (name, cond, extra) => {
     await boot({ quant: true });
     await tab('cortex');
     await until(`document.querySelector('[data-ncx-sub]')`, 15000);
-    ok('Overview has a Paper | Shadow | Live (mock) switch; neither has no pill of its own (Tony 2026-12-14)', await js(`document.querySelector('[data-ncx-sub="overview"]').click(); var b=[...document.querySelectorAll('[data-ncx-okind]')]; return b.map(function(x){return x.textContent;}).join('|')==='Paper|Live (mock)' && b[0].offsetWidth>0 && !document.querySelector('[data-ncx-sub="live"]');`));
+    ok('Overview has a Paper | Shadow | Live (mock) switch; neither side has a pill of its own (Tony 2026-12-14)', await js(`document.querySelector('[data-ncx-sub="overview"]').click(); var b=[...document.querySelectorAll('[data-ncx-okind]')]; return b.map(function(x){return x.textContent;}).join('|')==='Paper|Shadow|Live (mock)' && !document.querySelector('[data-ncx-sub="shadow"]') && b[0].offsetWidth>0 && !document.querySelector('[data-ncx-sub="live"]');`));
     // Tony 2026-12-14: a first click never hides the whole tab for a stylesheet (it read as the page refreshing).
     await js(`window.__waits=[]; new MutationObserver(function(){ if(document.documentElement.classList.contains('tb-css-wait')) window.__waits.push((document.querySelector('[data-ncx-sub].is-on')||{}).textContent); }).observe(document.documentElement,{attributes:true,attributeFilter:['class']}); return 1;`);
     ok('it opens on one GET /live and says Running; the switch and the Overview pill stay on', await openLive() && (bot.liveReads || 0) === 1
@@ -53,6 +53,7 @@ const ok = (name, cond, extra) => {
     ok('the journal: each row its own outlined card', await js(`var r=[...${P}.querySelectorAll('[data-ncx-live-ev]')]; return r.length===2 && r.every(function(x){return getComputedStyle(x).borderTopStyle==='solid';});`));
     ok('the pink: the lit step marks', await js(`return getComputedStyle(${P}.querySelector('.ncl-steps i.is-on')).backgroundColor==='rgb(240, 179, 203)';`));
     ok('Refresh is the circular arrow; every card\'s "?" sits beside its name', await js(`var r=${P}.querySelector('[data-ncx="live-refresh"]'); return !!r.querySelector('svg') && !r.textContent.trim() && [...${P}.querySelectorAll('.nc-card-t')].length===6 && [...${P}.querySelectorAll('.nc-card-t')].every(function(t){ var a=t.querySelector('.nc-label').getBoundingClientRect(), q=t.querySelector('.nc-about').getBoundingClientRect(); return q.width>0 && q.left-a.right<14; });`));
+    await sleep(900);   // the entrance has ended
     ok('cards in a row share its height; 16 px between them', await js(`var c=[...${P}.querySelectorAll('.nc-card')].map(function(x){return x.getBoundingClientRect();}); return Math.abs(c[2].height-c[3].height)<1 && Math.abs(c[3].height-c[4].height)<1 && Math.abs(c[5].height-c[6].height)<1 && Math.abs(c[3].left-c[2].right-16)<1 && Math.abs(c[1].top-c[0].bottom-16)<1;`));
     await sleep(900); await shot('live-1600'); await js(`document.querySelector('[data-ncx-okind="overview"]').click(); return 1;`); await sleep(1500); await shot('paper-1600'); bot.liveReads = 0; await openLive(); await sleep(400);
 

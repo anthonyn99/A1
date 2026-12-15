@@ -84,6 +84,9 @@ const ok = (name, cond, extra) => {
       await press('[data-tks-savemine]');
       ok('Save as my default says it is saved', await until(`/^Saved/.test(${POP}.querySelector('[data-tks-savemine]').textContent) && ${POP}.querySelector('[data-tks-savemine]').disabled`, 3000));
       await shot('ticket-mine-' + w);
+      const at = JSON.parse(await js(`var i=${POP}.querySelector('[data-tks-quick2]'); i.blur(); i.scrollIntoView({block:'center'}); var r=i.getBoundingClientRect(); return JSON.stringify([r.left+6, r.top+r.height/2]);`));
+      for (const type of ['mousePressed', 'mouseReleased']) await c.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 });
+      ok('a click at the left of a number box puts the cursor after the number', await js(`var i=${POP}.querySelector('[data-tks-quick2]'); return document.activeElement===i && i.selectionStart===i.value.length && i.selectionEnd===i.value.length;`));
       await typeNum('[data-tks-size]', 77);
       await until(`!${POP}.querySelector('[data-tks-mine]').disabled`, 3000);
       await press('[data-tks-mine]'); await until(`!!document.querySelector('#uim-overlay.show')`, 3000);

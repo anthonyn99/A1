@@ -1,0 +1,50 @@
+// Every TradeHub popup opens with the one animation, as Alerts does (A1-Priv TradeHub/ui/look-v2-refine.css section 2,
+// Tony 2026-12-14): each popup is opened in the real page and its card and dim must really be animated, on screen.
+//
+// Run: CDP_PORT=93xx node tests/live/tradehub-popup-motion.live.js
+'use strict';
+const { connect } = require('./cdp.js');
+const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
+
+let pass = 0, fail = 0;
+const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? '  -> ' + String(extra).slice(0, 300) : '')); } };
+
+(async () => {
+  const api = quantApi(), c = await connect({ mock: api.mock });
+  try {
+    await c.send('Network.enable'); await c.send('Page.enable'); await c.send('Runtime.enable');
+    await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
+    // Each opening move that is seen running on a card that is visible.
+    await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__moves=[]; (function f(){ try { document.getAnimations().forEach(function(a){ var t=a.effect&&a.effect.target; if(!t||a.playState!=='running'||!/^(tbv2-pop|tbv2-fade|tbv2-sheet|tbl-side)$/.test(a.animationName||'')) return; if(getComputedStyle(t).visibility==='hidden') return; var k=a.animationName+' '+(t.id||t.className); if(window.__moves.indexOf(k)<0) window.__moves.push(k); }); } catch(e){} requestAnimationFrame(f); })();` });
+    const { js, until, size, boot, tab } = driver(c);
+    const U = `'/A1/TradeHub/ui/`;
+    const run = async (name, open, card, dim) => {
+      await js(`window.__moves=[]; return 1;`);
+      await js(open);
+      const shown = await until(`!!document.querySelector('${card}')`, 6000);
+      const cls = card.replace(/^.*[.#]/, ''), d = dim.replace(/^.*[.#]/, '');
+      const moved = shown && await until(`window.__moves.some(function(m){return /^(tbv2-(pop|sheet)|tbl-side) /.test(m) && m.split(/\\s+/).indexOf('${cls}')>0;}) && window.__moves.some(function(m){return /^tbv2-fade /.test(m) && m.split(/\\s+/).indexOf('${d}')>0;})`, 2500);
+      ok(name + ': the card rises in as the dim comes up', moved, shown ? await js(`return window.__moves.join(' | ');`) : 'did not open');
+      const still = await js(`var e=document.querySelector('${card}'); return e ? getComputedStyle(e).opacity : 'gone';`);
+      for (let i = 0; i < 3; i++) await js(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`);
+      await js(`var x=document.querySelector('${card}'); if(x){ var b=x.querySelector('[aria-label="Close"]'); b&&b.click(); } return 1;`);
+      return still;
+    };
+    for (const w of [1280, 390]) {
+      console.log('\n' + w + ' px');
+      await size(w, w < 600 ? 844 : 900);
+      await boot({ quant: true, ls: { tradehub_layout: '{}' } });
+      await tab('trading');
+      // The first opening of a visit is the hard one: the popup's stylesheet arrives after it.
+      await run('Order ticket settings', `import(${U}ticket-settings.js').then(function(m){m.openTicketSettings();}); return 1;`, '.stp-box', '.stp-scrim');
+      await run('Add card', `import(${U}card-picker.js').then(function(m){m.openCardPicker({ layoutId: 'trading' });}); return 1;`, '.cpk', '.cpk-scrim');
+      await run('New order', `document.querySelector('[data-trade-new]').click(); return 1;`, '.ot-scrim > .ot', '.ot-scrim');
+      await run('Alerts', `import(${U}alerts.js').then(function(m){m.openList();}); return 1;`, '.tal-box', '.tal-scrim');
+      await run('A ticker', `import(${U}ticker.js').then(function(m){m.openTicker('NVDA');}); return 1;`, '.tkp-box', '.tkp-scrim');
+      await run('A question (delete, reset)', `window.uiConfirm('Sure?',{title:'A question'}); return 1;`, '#uim-overlay.show #uim-box', '#uim-overlay');
+    }
+  } catch (e) { fail++; console.log('  FAIL crashed: ' + (e && e.stack || e)); }
+  console.log(`\n${pass} passed, ${fail} failed`);
+  try { await c.send('Page.navigate', { url: 'about:blank' }); } finally { c.ws.close(); }
+  process.exit(fail ? 1 : 0);
+})();
