@@ -177,6 +177,62 @@ function fakeBot() {
       ok(`${label}: one column, nothing wider than the screen`, await js(`var cols=document.querySelectorAll('[data-ncx-settings-pop] .ncx-col'); var a=cols[0].getBoundingClientRect(), b=cols[1].getBoundingClientRect(); var wide=[...document.querySelectorAll('[data-ncx-settings-pop] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }); return b.top > a.bottom - 1 && wide.length === 0;`),
         await js(`return [...document.querySelectorAll('[data-ncx-settings-pop] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).slice(0,4).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);}).join(' ');`));
     }
+    console.log('\n6. A changed field keeps its value and shows its own save mark (Tony 2026-12-15)');
+    await size(1280 + 224, 900); await sleep(500);
+    await js(`window.__slow = 700; var f = window.fetch; window.fetch = function(u, o){ var p = String(u && u.url || u); return o && o.method === 'PUT' && /\\/settings$/.test(p) ? new Promise(function(r){ setTimeout(r, window.__slow); }).then(function(){ return f(u, o); }) : f(u, o); };
+      window.__seen = {}; window.__watch = function(k){ var s = window.__seen[k] = { v: [], m: [], off: false, w: [] }; var t = performance.now(); (function go(){ var i = document.querySelector('[data-ncx-settings-pop] [data-ncx-field="'+k+'"]'), m = document.querySelector('[data-ncx-settings-pop] [data-ncx-mark="'+k+'"]');
+        if (i) { if (s.v[s.v.length-1] !== i.value) s.v.push(i.value); var d = m ? m.dataset.s || '-' : 'none'; if (s.m[s.m.length-1] !== d) s.m.push(d); if (i.disabled) s.off = true; var w = Math.round(i.getBoundingClientRect().width); if (s.w[s.w.length-1] !== w) s.w.push(w); }
+        if (performance.now() - t < 5000) requestAnimationFrame(go); })(); }; 1`);
+    const type = async (key, text) => {   // by hand: click the field, replace its text
+      await js(`var i=${q(`[data-ncx-field="${key}"]`)}; i.scrollIntoView({block:'center'}); i.focus(); i.select(); 1`);
+      await c.send('Input.insertText', { text });
+    };
+    const val = (key) => js(`return ${q(`[data-ncx-field="${key}"]`)}.value;`);
+    const stored = () => bot.versions[bot.versions.length - 1].settings;
+    const n0 = bot.versions.length;
+    await js(`__watch('limits.maxPositions'); 1`);
+    await type('limits.maxPositions', '9'); await type('limits.dailyLossPct', '4');   // straight on to the next field, still typing there
+    await sleep(250);
+    ok('while it saves: the new number stays, a ring in the field, nothing disabled, the next field still focused', await js(`var i=${q('[data-ncx-field="limits.maxPositions"]')}, m=${q('[data-ncx-mark="limits.maxPositions"]')}; return i.value === '9' && m.dataset.s === 'saving' && !i.disabled && document.activeElement.dataset.ncxField === 'limits.dailyLossPct';`) && bot.versions.length === n0);
+    await shot('cortex-control-saving');
+    ok('...then a check once it is stored', await until(`${q('[data-ncx-mark="limits.maxPositions"]')}.dataset.s === 'saved'`, 4000) && stored().limits.maxPositions === 9);
+    ok('...the redraw kept what was being typed in the next field', await val('limits.dailyLossPct') === '4' && await js(`return document.activeElement.dataset.ncxField === 'limits.dailyLossPct';`));
+    await shot('cortex-control-saved');
+    await js(`document.activeElement.blur(); 1`);
+    ok('...and leaving that one saves it too', await until(`${q('[data-ncx-mark="limits.dailyLossPct"]')}.dataset.s === 'saved'`, 4000) && stored().limits.dailyLossPct === 4);
+    await sleep(2300);
+    const seen = await js(`return JSON.stringify(__seen['limits.maxPositions']);`), sv = JSON.parse(seen);
+    ok('watched every frame: the old number never came back, the field never moved or greyed out, and the mark went ring, check, gone', sv.v.indexOf('9') > -1 && sv.v.slice(sv.v.indexOf('9')).join() === '9' && !sv.off && sv.w.length === 1 && sv.m.join() === '-,saving,saved,-', seen);
+
+    const n1 = bot.versions.length;
+    await setField('limits.maxPositions', 7); await setField('lifecycle.keep.minTrades', 40); await setField('limits.maxPositions', 8);
+    ok('three quick changes all save, in order, the last one standing', await (async () => { for (let i = 0; i < 60 && bot.versions.length < n1 + 3; i++) await sleep(100); return bot.versions.length === n1 + 3 && stored().limits.maxPositions === 8 && stored().lifecycle.keep.minTrades === 40; })() && await val('limits.maxPositions') === '8');
+    await until(`${q('[data-ncx-mark="limits.maxPositions"]')}.dataset.s === 'saved'`, 4000);
+    await setField('lifecycle.keep.minTrades', '');
+    ok('an emptied field goes back to its number, never saved as 0', await val('lifecycle.keep.minTrades') === '40');
+
+    bot.versions.push({ ...bot.versions[bot.versions.length - 1], version: bot.versions.length + 1, reason: 'elsewhere' });   // changed on another device: this save is refused
+    await setField('limits.maxPositions', 3);
+    ok('a refused save says Not saved in the field and puts the stored number back', await until(`${q('[data-ncx-mark="limits.maxPositions"]')}.dataset.s === 'failed'`, 5000) && await val('limits.maxPositions') === '8' && stored().limits.maxPositions === 8);
+    await shot('cortex-control-failed');
+    await setField('limits.maxPositions', 5);
+    await js(`${q('[data-ncx="loss-pause"]')}.click(); 1`); await sleep(150);
+    ok('a button choice shows at once, with its ring beside the title', await js(`return ${q('[data-ncx="loss-pause"]')}.getAttribute('aria-pressed') === 'true' && ${q('[data-ncx-mark="limits.dailyLossAction"]')}.dataset.s === 'saving' && ${q('[data-ncx-field="limits.maxPositions"]')}.value === '5';`));
+    await setField('limits.styleShare.day', 45);
+    await setField('strategist.postclose', 'claude_code/sonnet');
+    await js(`var x=${q('[data-ncx-field="limits.shortsAllowed"]')}; x.click(); 1`); await sleep(200);
+    await shot('cortex-control-marks');
+    await js(`${q('[data-ncx-group="shorts"]')}.scrollIntoView({block:'start'}); 1`); await sleep(150); await shot('cortex-control-marks-b');
+    ok('...the Traders table, a model and a checkbox save the same way', await until(`${q('[data-ncx-mark="limits.shortsAllowed"]')}.dataset.s === 'saved'`, 8000) && stored().limits.styleShare.day === 0.45 && stored().limits.maxPositions === 5 && stored().limits.dailyLossAction === 'pause' && stored().strategist.postclose === 'claude_code/sonnet');
+    await size(390, 900); await sleep(600);
+    await setField('limits.book', 250000); await setField('limits.styleShare.swing', 30); await setField('strategist.premarket', 'claude_code/sonnet');
+    await js(`${q('[data-ncx-field="limits.book"]')}.scrollIntoView({block:'center'}); 1`); await sleep(200);
+    ok('phone: the marks stay inside the screen', await js(`return [...document.querySelectorAll('[data-ncx-settings-pop] .ncx-mark')].filter(function(m){ return m.dataset.s; }).every(function(m){ var r=m.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0; });`));
+    await shot('cortex-control-marks-390');
+    const n2 = bot.versions.length;
+    await js(`window.__slow = 400; 1`); await setField('limits.maxPositions', 6);
+    await js(`document.querySelector('[data-ncx-settings-pop] .stp-x').click(); 1`);
+    ok('closing the popup mid-save still saves', await (async () => { for (let i = 0; i < 80 && !(stored().limits.maxPositions === 6); i++) await sleep(100); return stored().limits.maxPositions === 6 && bot.versions.length > n2; })());
     ok('no page errors', errs.length === 0, errs.join(' | '));
   } catch (e) { fail++; console.log('  FAIL crashed: ' + (e && e.stack || e) + '\n  page errors: ' + errs.slice(0, 5).join(' | ')); }
   console.log(`\n${pass} passed, ${fail} failed`);
