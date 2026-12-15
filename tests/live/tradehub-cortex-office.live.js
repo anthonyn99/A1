@@ -28,7 +28,12 @@ const ok = (name, cond, extra) => {
   // Counts WebGL contexts made and lost, so a closed Desk is proven to give its context back.
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: "(function(){ window.__gl={made:0,lost:0}; var g=HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext=function(k){ var x=g.apply(this, arguments); if(x && /webgl/i.test(k) && !this.__glc){ this.__glc=1; window.__gl.made++; var e=x.getExtension('WEBGL_lose_context'); this.addEventListener('webglcontextlost', function(){ window.__gl.lost++; }); } return x; }; })();" });
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
-  const { js, until, size, boot, tab, shot } = driver(c);
+  const { js, until: untilIn, size, boot, tab, shot } = driver(c);
+  // The test browser draws the HQ without a graphics card, and a glide waits for a slow frame instead of jumping over it
+  // (scene.js draw, 2026-12-13), so a 1 s glide can take many. Nothing here counts on a fixed wait for the camera: `settled`
+  // waits until it has arrived (the room cards ride it, so a click aimed before that misses), `until` is patient.
+  const until = (expr, ms) => untilIn(expr, (ms || 10000) * 5);
+  const settled = async (extra = 150) => { await sleep(120); const there = await until(`!globalThis._tbOps.cortexDesk.target().gliding`, 8000); await sleep(extra); return there; };
   const sub = (name) => js(`var b=[...document.querySelectorAll('[data-ncx-sub]')].find(function(x){return x.textContent.trim()===${JSON.stringify(name)};}); b.click(); return 1;`);
   const countFrames = () => js(`if(!window.__rafN){ window.__rafN=0; var o=window.requestAnimationFrame; window.requestAnimationFrame=function(f){ window.__rafN++; return o.call(window,f); }; } window.__rafN=0; return 1;`);
   try {
@@ -88,35 +93,35 @@ const ok = (name, cond, extra) => {
     const centre = async (sel) => JSON.parse(await js(`var b=document.querySelector('${sel}').getBoundingClientRect(); return JSON.stringify([b.x+b.width/2,b.y+b.height/2]);`));
     // The task popup from section 2 is still open: close it the way Tony would (Escape), so its click-outside does not eat the click.
     for (let i = 0; i < 4 && await js(`return !!document.querySelector('.a1-scrim');`); i++) { await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`); await sleep(300); }
-    await sleep(1200);
+    await settled();
     const pre = await js(`return JSON.stringify({ f: globalThis._tbOps.cortexDesk.focused(), sides: [...document.querySelectorAll('.nco-side')].map(function(e){return e.className;}), back: !!document.querySelector('[data-ncx-office-back]') });`);
     let pt = await centre('[data-ncx-office-room="swing"]'); await press(pt[0], pt[1]);
     ok('a real mouse click on a room card goes into that room', await until(`globalThis._tbOps.cortexDesk.focused()==='swing'`, 3000),
       await js(`var c=document.querySelector('[data-ncx-office-room="swing"]'), e=document.elementFromPoint(${pt[0]}, ${pt[1]}); return JSON.stringify({ at: [${Math.round(pt[0])}, ${Math.round(pt[1])}], card: c && c.className, hit: e && (String(e.className) || e.tagName), focused: globalThis._tbOps.cortexDesk.focused(), scrim: !!document.querySelector('[data-ncx-scrim]') });`) + ' before: ' + pre);
-    await sleep(1100);
+    await settled();
     ok('...zoomed in, an arrow at each side of the view', await js(`return [...document.querySelectorAll('[data-ncx-office-step]')].every(function(b){ return getComputedStyle(b).pointerEvents==='auto' && b.getAttribute('aria-label'); });`));
     pt = await centre('[data-ncx-office-step="next"]'); await press(pt[0], pt[1]);
     ok('...next glides to the next room round the ring, its cards slide in', await until(`globalThis._tbOps.cortexDesk.focused()==='research'`, 3000) && await until(`/Research lab/.test((document.querySelector('[data-ncx-office-panel="room"]')||{}).textContent||'')`, 3000));
-    await sleep(1000);
+    await settled();
     pt = await centre('[data-ncx-office-step="prev"]'); await press(pt[0], pt[1]);
     ok('...previous goes back', await until(`globalThis._tbOps.cortexDesk.focused()==='swing'`, 3000));
-    await sleep(1000);
+    await settled();
     await js(`document.querySelector('[data-ncx-desk]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true})); return 1;`);
     ok('...and the left arrow key too (ring order: Day before Swing)', await until(`globalThis._tbOps.cortexDesk.focused()==='day'`, 3000));
-    await sleep(900);
+    await settled();
     await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await sleep(250);
     const cv = await centre('[data-ncx-office] canvas');
     await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cv[0], y: cv[1] + 150, button: 'left', buttons: 1, clickCount: 1 });
     for (let i = 1; i <= 8; i++) { await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cv[0] + i * 15, y: cv[1] + 150, buttons: 1 }); await sleep(16); }
     await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cv[0] + 120, y: cv[1] + 150, button: 'left', buttons: 0, clickCount: 1 });
     await c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: cv[0], y: cv[1], deltaX: 0, deltaY: 100 });
-    await sleep(1400);
+    await settled();
     const t = JSON.parse(await js(`return JSON.stringify(globalThis._tbOps.cortexDesk.target());`));
     ok('leaving a room, then dragging and zooming mid-glide: the office still turns round the HQ\'s centre', Math.abs(t.x) < 1e-6 && Math.abs(t.z) < 1e-6 && !t.gliding, JSON.stringify(t));
     ok('...and the arrows hide again at home', await js(`return [...document.querySelectorAll('[data-ncx-office-step]')].every(function(b){ return getComputedStyle(b).pointerEvents==='none'; });`));
 
     console.log('\n2c. Helios refine 4: free spin, every room lights on hover, no blank frame on a resize');
-    await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await sleep(1300);
+    await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await settled();
     // three sweeps across the canvas, each released on screen (a release off the page never arrives)
     for (let k = 0; k < 3; k++) {
       await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cv[0] - 300, y: cv[1] + 150, button: 'left', buttons: 1, clickCount: 1 });
@@ -125,11 +130,12 @@ const ok = (name, cond, extra) => {
     }
     const spun = await js(`return globalThis._tbOps.cortexDesk.heading();`);
     ok('a long drag turns the HQ all the way round, past where it used to stop', Math.abs(spun.az - spun.home) > 2 * Math.PI * 0.9, JSON.stringify(spun));
-    await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await sleep(1400);
+    await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await settled();
     const lit = {};
     for (const id of ['day', 'swing', 'research', 'invest', 'risk', 'scalp', 'library']) {
       const p = await js(`var o=globalThis._tbOps.cortexDesk, k=o.centerOf('${id}'); return o.project(k.x, 0.4, k.z);`);
-      await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y }); await sleep(900);
+      await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y });
+      await until(`(function(){ var o=globalThis._tbOps.cortexDesk, h=o.halos(), l=o.lifts(); return o.hovered()==='${id}' && Object.keys(h).every(function(k){ return k==='${id}' ? h[k]>0.97 && l[k]>1.7 : h[k]<0.03 && l[k]<0.8; }); })()`, 3000); await sleep(100);
       lit[id] = await js(`var o=globalThis._tbOps.cortexDesk; return { h: o.hovered(), l: o.lifts(), g: o.glows()['${id}'], halo: o.halos() };`);
     }
     ok('pointing at each of the seven rooms lights that room\'s trim and rails, not only the Risk room', Object.entries(lit).every(([id, x]) => x.h === id && x.l[id] > 1.55 && Object.entries(x.l).every(([k, v]) => k === id || v < 1.2)), JSON.stringify(lit));
@@ -142,15 +148,15 @@ const ok = (name, cond, extra) => {
     const clash = await js(`return globalThis._tbOps.cortexDesk.clashes();`);
     ok('no room\'s furniture clips: no piece overlaps another, pokes through a wall or stands in a doorway', Object.keys(clash).length === 7 && Object.values(clash).every((l) => !l.length), JSON.stringify(clash));
     const card = await centre('[data-ncx-office-room="invest"]');
-    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: card[0], y: card[1] }); await sleep(450);
-    ok('...and pointing at a room\'s hovering card lights its room too', await js(`var o=globalThis._tbOps.cortexDesk; return o.hovered()==='invest' && o.lifts().invest > 1.55;`));
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: card[0], y: card[1] });
+    ok('...and pointing at a room\'s hovering card lights its room too', await until(`globalThis._tbOps.cortexDesk.hovered()==='invest' && globalThis._tbOps.cortexDesk.lifts().invest > 1.55`, 3000));
     await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await sleep(300);
     // the sidebar animates the card's width: the frame holds (no resize, no redraw per step, never blank), the cards ride
     // it, and the HQ redraws once at the new size when the width settles
     const burst = await js(`return new Promise(function(res){ var card=document.querySelector('[data-ncx-office-card]'), o=globalThis._tbOps.cortexDesk, cv=card.querySelector('canvas'), w0=card.getBoundingClientRect().width, cw0=cv.width, f0=o.frames(), i=0;
       (function step(){ i++; card.style.width=(w0-i*12)+'px'; if (i<14) return setTimeout(step, 16);
         var during=o.frames()-f0, held=cv.width===cw0;
-        setTimeout(function(){ var after=o.frames()-f0-during, cw1=cv.width; card.style.width=''; res({ during: during, held: held, after: after, resized: cw1!==cw0 }); }, 450); })(); });`);
+        var till=performance.now()+5000; (function look(){ var after=o.frames()-f0-during, cw1=cv.width; if ((cw1===cw0 || after<1) && performance.now()<till) return setTimeout(look, 50); card.style.width=''; res({ during: during, held: held, after: after, resized: cw1!==cw0 }); })(); })(); });`);
     ok('while the sidebar slides, the HQ holds its frame (no redraw per step, the canvas never cleared)', burst.during <= 1 && burst.held, JSON.stringify(burst));
     ok('...and redraws at the new size once the width settles', burst.after >= 1 && burst.resized, JSON.stringify(burst));
     await sleep(500);
@@ -186,8 +192,8 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx-office-card]').scrollIntoView(); return 1;`); await sleep(1500);
     const cost0 = await js(`return globalThis._tbOps.cortexDesk.info();`);
     ok('a resting frame of the whole HQ stays under 300 draw calls (seven furnished rooms, the hub, the links, sixteen robots)', cost0 && cost0.calls > 50 && cost0.calls <= 300, JSON.stringify(cost0));
-    for (let i = 0; i < 7; i++) { await js(`globalThis._tbOps.cortexDesk.step(1); return 1;`); await sleep(950); }
-    await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await sleep(1600);
+    for (let i = 0; i < 7; i++) { await js(`globalThis._tbOps.cortexDesk.step(1); return 1;`); await settled(); }
+    await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await settled();
     const cost1 = await js(`return globalThis._tbOps.cortexDesk.info();`);
     ok('...a lap of every room changes no geometry or texture count (nothing made per visit)', cost1 && cost1.geometries === cost0.geometries && cost1.textures === cost0.textures, JSON.stringify(cost0) + ' -> ' + JSON.stringify(cost1));
 
@@ -205,7 +211,7 @@ const ok = (name, cond, extra) => {
       const w = await js(`window.__mo2.disconnect(); delete document.documentElement.scrollHeight; return { tags: window.__tagW, sb: window.__sbM, pace: globalThis._tbOps.cortexDesk.pacing() };`);
       ok('a drag through the HQ writes nothing to the hidden name tags and the scrollbar measures nothing while the button is held', w.tags === 0 && w.sb === 0, JSON.stringify(w));
       ok('...the HQ knows the screen\'s tick (pacing)', w.pace && w.pace.tick > 3 && w.pace.tick < 40 && typeof w.pace.halve === 'boolean', JSON.stringify(w.pace));
-      await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await sleep(1200);
+      await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await settled();
     }
 
     console.log('\n4c. The robots (CR9): working, idle, asleep from the live status, blended as it changes');
@@ -213,12 +219,12 @@ const ok = (name, cond, extra) => {
     let R0 = await rs();
     ok('sixteen robots: the running Critic works, the waiting and OK Scalp pair sit idle, an agent not on the desk yet sleeps', Object.keys(R0).length === 16 && R0.critic.state === 'working' && R0['scout-scalp'].state === 'idle' && R0['trader-scalp'].state === 'idle' && R0['scout-day'].state === 'asleep', JSON.stringify(Object.values(R0).map((x) => x.id + ':' + x.state)));
     bot.agentStatus = { 'scout-scalp': 'running', critic: 'off', 'trader-scalp': 'failed' };
-    await js(`globalThis._tbOps.cortexDesk.refresh(); return 1;`);
+    // Watched on every frame from before the change, so a slow or a fast browser both see the way from one to the other.
+    await js(`window.__bl=[]; (function look(){ if (!window.__bl) return; var r=globalThis._tbOps.cortexDesk.robots().find(function(x){ return x.id==='scout-scalp'; }); if (r) window.__bl.push(r.blend.working); requestAnimationFrame(look); })(); globalThis._tbOps.cortexDesk.refresh(); return 1;`);
     await until(`(globalThis._tbOps.cortexDesk.robots().find(function(r){return r.id==='scout-scalp';})||{}).state === 'working'`, 4000);
-    await sleep(180);
-    const mid = (await rs())['scout-scalp'].blend;
-    ok('...a status change blends in, not a jump (part way through a moment later)', mid.working > 0.05 && mid.working < 0.95, JSON.stringify(mid));
-    await sleep(1400);
+    await until(`window.__bl[window.__bl.length-1] > 0.95 && (globalThis._tbOps.cortexDesk.robots().find(function(r){return r.id==='critic';})||{blend:{}}).blend.asleep > 0.95`, 4000);
+    const way = await js(`var b=window.__bl; window.__bl=null; return b;`);
+    ok('...a status change blends in, not a jump (frames part way through on the way)', way[0] < 0.05 && way.some((x) => x > 0.05 && x < 0.95), JSON.stringify(way.slice(-40)));
     R0 = await rs();
     ok('...then settles: the Scout works, the Critic (off) sleeps, a failed Trader is down and sleeps too (Helios refine 4)', R0['scout-scalp'].state === 'working' && R0['scout-scalp'].blend.working > 0.95 && R0.critic.state === 'asleep' && R0.critic.blend.asleep > 0.95 && R0['trader-scalp'].state === 'asleep', JSON.stringify([R0['scout-scalp'], R0.critic, R0['trader-scalp']]));
     bot.agentStatus = null; await js(`globalThis._tbOps.cortexDesk.refresh(); return 1;`); await sleep(400);
