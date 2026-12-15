@@ -206,5 +206,5 @@ export async function briefTick(env, at, opts = {}) {
 export async function getBriefs({ DB }, url) {
   const limit = Math.min(60, Math.max(1, Number(url.searchParams.get('limit')) || 20));
   const { results } = await DB.prepare('SELECT day, at, body FROM bot_briefs ORDER BY day DESC LIMIT ?').bind(limit).all();
-  return json({ ok: true, briefs: results.map((r) => { const b = JSON.parse(r.body); return { day: r.day, at: r.at, headline: b.headline, pnl: b.pnl, mode: b.mode, ready: !!b.ready, week: !!b.week }; }) });
+  return json({ ok: true, briefs: results.map((r) => { const b = JSON.parse(r.body); return { day: r.day, at: r.at, headline: b.headline, pnl: b.pnl, equity: b.equity ?? null, book: b.book ?? null, mode: b.mode, ready: !!b.ready, week: !!b.week }; }) });
 }

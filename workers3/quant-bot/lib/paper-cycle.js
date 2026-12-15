@@ -2,7 +2,7 @@ import { flattenDue, lossCloses } from '../core/risk-book.js';
 import { dayStyle } from '../core/scalp.js';
 import { nyClock } from '../core/clock.js';
 import { reconcile, deployedOf } from './reconcile.js';
-import { clientId, closeIntent, liveIntents, paperEntries, restoreProtection, scaleOutIntent, syncIntents, trailIntent } from './orders.js';
+import { clientId, closeIntent, liveIntents, paperEntries, repairFills, restoreProtection, scaleOutIntent, syncIntents, trailIntent } from './orders.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { readMarketContext } from './context.js';
 import { noteSlot } from './lifecycle.js';
@@ -23,7 +23,7 @@ export async function notePaperFailure(env, at, reason) {
   await failure(env.DB, await readBotState(env.DB), at, reason);
 }
 
-async function markRisk(db, session, status, book, limits, at) {
+async function markRisk(db, broker, session, status, book, limits, at) {
   const frame = Math.floor(at / (15 * MIN));
   const fresh = frame !== Math.floor((status.lastCheck || 0) / (15 * MIN));
   const pauseDay = status.pauseDay === session.date || book.dayPnl <= -limits.book * limits.dailyLossPct / 100 ? session.date : null;
@@ -39,6 +39,7 @@ async function markRisk(db, session, status, book, limits, at) {
     await logEvent(db, { key: 'risk-guard-' + session.date + '-' + frame, ts: at, kind: 'guard', why: book.risk.why });
   }
   if (fresh) {
+    await repairFills(db, broker, at).catch((e) => console.warn('Helios fill repair:', e.message));   // before the sleeves are marked; never in the way of trading
     const slot = frame * 15 * MIN;
     const market = new Map(book.positions.filter((p) => p.order).map((p) => [p.order, p.qty * p.price * (p.side === 'short' ? -1 : 1)]));
     const { results } = await db.prepare("SELECT o.strategy, o.version, f.client_id, SUM(CASE f.side WHEN 'sell' THEN f.qty*f.price ELSE -f.qty*f.price END) AS cash FROM bot_fills f JOIN bot_order_intents o ON f.client_id = o.client_id GROUP BY f.client_id, o.strategy, o.version").all();
@@ -119,7 +120,7 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
       await failure(db, status, scheduledAt, dataError);
       return { skipped: 'stale-data', reason: dataError };
     }
-    await markRisk(db, session, status, book, config.settings.limits, scheduledAt);
+    await markRisk(db, broker, session, status, book, config.settings.limits, scheduledAt);
     const marketCurrent = session.open && clock() - scheduledAt < MIN;
     const managed = new Set(refreshed.map((row) => row.symbol));
     if (marketCurrent && protective && !status.halted && !config.settings.paused && book.risk.state === 'ok' &&

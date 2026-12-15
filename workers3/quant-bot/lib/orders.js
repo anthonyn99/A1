@@ -125,6 +125,41 @@ export async function syncIntents(db, broker, rows, held, open, now) {
   return active;
 }
 
+/** Closed trades whose buys and sells do not match (2026-12-14): a fill Alpaca reported after its trade was marked closed
+ *  was never read again, so the trade fell out of every result (AAPL short, Dec 7). Its own orders say what filled; what
+ *  bot_fills lacks on a side is added once, as one fill. At most two trades a call, none when every trade matches. */
+export async function repairFills(db, broker, now) {
+  const { results } = await db.prepare("SELECT o.*, COALESCE(SUM(CASE f.side WHEN 'buy' THEN f.qty END), 0) AS buy_qty, COALESCE(SUM(CASE f.side WHEN 'buy' THEN f.qty * f.price END), 0) AS buy_cash, " +
+    "COALESCE(SUM(CASE f.side WHEN 'sell' THEN f.qty END), 0) AS sell_qty, COALESCE(SUM(CASE f.side WHEN 'sell' THEN f.qty * f.price END), 0) AS sell_cash " +
+    "FROM bot_order_intents o LEFT JOIN bot_fills f ON f.client_id = o.client_id WHERE o.status = 'closed' AND o.opened IS NOT NULL AND o.requested >= ? " +
+    'GROUP BY o.client_id HAVING COUNT(f.id) = 0 OR ABS(buy_qty - sell_qty) > 0.000001 ORDER BY o.requested DESC LIMIT 2').bind(now - 10 * 86400000).all();
+  let added = 0;
+  for (const row of results) {
+    const orders = new Map();
+    for (const id of idsFor(row)) {
+      if (orders.has(id)) continue;
+      for (const o of legs(await broker.orderWithLegs(id))) orders.set(o.id, o);
+    }
+    for (const side of ['buy', 'sell']) {
+      const filled = [...orders.values()].filter((o) => FILL_SIDE[o.side] === side && Number(o.filled_qty) > 0 && Number(o.filled_avg_price) > 0);
+      const qty = filled.reduce((s, o) => s + Number(o.filled_qty), 0) - row[side + '_qty'];
+      if (!(qty > 0.000001)) continue;
+      const last = filled.sort((a, b) => Date.parse(a.filled_at || a.updated_at) - Date.parse(b.filled_at || b.updated_at)).pop();
+      const cash = [...filled, last].reduce((s, o) => s + Number(o.filled_qty) * Number(o.filled_avg_price), 0);
+      const price = Math.round((cash - row[side + '_cash']) / qty * 1e6) / 1e6, ts = Date.parse(last.filled_at || last.updated_at), id = 'repair-' + last.id;
+      if (!(price > 0) || !(ts > 0)) continue;
+      const opens = side === OPEN_ACTION[row.side];
+      const done = await db.batch([
+        db.prepare('INSERT OR IGNORE INTO bot_fills (id,client_id,ts,qty,price,side) VALUES (?,?,?,?,?,?)').bind(id, row.client_id, ts, qty, price, side),
+        db.prepare("INSERT OR IGNORE INTO bot_events (event_key,ts,day,kind,symbol,side,qty,price,strategy,version,why,thesis) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE changes() = 1")
+          .bind('fill-' + id, ts, nyClock(ts).date, opens ? 'entry' : 'exit', row.symbol, row.side, qty, price, row.strategy, row.version, opens ? row.why : exitWhy(row, last.id, price), row.thesis),
+      ]);
+      added += done[0].meta.changes;
+    }
+  }
+  return added;
+}
+
 const usd = (n) => '$' + Number(n).toFixed(2);
 /** What closed a trade, from the Alpaca order that filled (Tony 2026-12-12: "tell me specifically if it was TP, SL, or
  *  whatever"): the take-profit (limit leg), the stop loss, the stop once moved to breakeven or trailed, an Alpaca
