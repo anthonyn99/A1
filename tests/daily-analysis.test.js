@@ -88,6 +88,7 @@ def urlopen(req, timeout=0):
     assert url.startswith("http://127.0.0.1:8010/"), url
     if ${JSON.stringify(orca)} == 'down': raise OSError('refused')
     if url.endswith('/healthz'): return Reply({"ok": True})
+    if url.endswith('/units'): return Reply({"units": [{"id": "chatgpt"}, {"id": "claude"}, {"id": "gemini"}]})
     posted.append({"body": json.loads(req.data), "profile": req.get_header('X-orca-profile')})
     if ${JSON.stringify(orca)} == 'refuses':
         import io
@@ -171,6 +172,8 @@ console.log('\nOrca not answering, and Deploy');
   ok('Orca not answering: nothing opens and the next trigger retries', c.opened.length === 0 && c.marked === null && c.logs.some((l) => /did not answer/.test(l)), JSON.stringify(c));
   const d = run({ now: '2026-11-02T06:00:00', cfg: ORCA, orca: 'refuses' });
   ok('Orca refusing is logged with its reason, asked once, and the day stays open', d.posted.length === 1 && d.marked === null && d.logs.some((l) => /None of these units/.test(l)), JSON.stringify(d));
+  const gone = run({ now: '2026-11-02T06:00:00', cfg: { ...ORCA, orcaUnits: ['chatgpt', 'grok'] } });
+  ok('a ticked unit Orca no longer has is left out, and the rest still answer', gone.posted.length === 1 && gone.posted[0].body.units.join() === 'chatgpt' && gone.marked === '2026-11-02', JSON.stringify(gone));
   const e = run({ now: '2026-11-02T10:00:00', ran: '2026-11-02', cfg: ORCA, deploy: true, confirm: true });
   ok('Deploy starts a new one though the day already had its report', e.posted.length === 1 && /^deploy-\d+$/.test(e.posted[0].body.client_id) && e.posted[0].body.kind === 'daily', JSON.stringify(e));
   const f = run({ now: '2026-11-02T05:00:00', cfg: ORCA, deploy: true, confirm: true });

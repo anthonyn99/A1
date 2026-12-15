@@ -1719,6 +1719,19 @@ def _wait_for_orca(timeout: int = ORCA_WAIT) -> bool:
         time.sleep(5)
 
 
+def _known_units(units: list) -> list:
+    """The ticked units Orca still has: one it no longer has would make it refuse the
+    whole run. All of them when it cannot say, or when it has none of them."""
+    try:
+        req = urllib.request.Request(ORCA_LOCAL + "/v1/deliberations/units",
+                                     headers={"X-Orca-Profile": ORCA_PROFILE})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            have = {u.get("id") for u in json.loads(r.read().decode("utf-8")).get("units") or []}
+    except Exception:
+        return units
+    return [u for u in units if u in have] or units
+
+
 def _start_orca_run(prompt: str, name: str, units: list, client_id: str) -> bool:
     """Start the Daily Report in Orca; True once Orca has it. It runs in the
     background and TradeHub shows it. A report already running is joined, and
@@ -1726,6 +1739,7 @@ def _start_orca_run(prompt: str, name: str, units: list, client_id: str) -> bool
     if not _wait_for_orca():
         log(f"Daily analysis: Orca did not answer within {ORCA_WAIT}s.")
         return False
+    units = _known_units(units)
     body = json.dumps({"prompt": prompt, "units": units, "kind": "daily", "title": name[:200],
                        "join": True, "client_id": client_id}).encode("utf-8")
     for attempt in range(3):
