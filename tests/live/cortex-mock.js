@@ -3,7 +3,7 @@
 //   const bot = fakeBot(); mock.handle = (req) => req.url.startsWith(BOT) ? bot.handle(req) : base(req)
 // bot.calls lists every request ({ p, inm }); other fields record what the page sent (kills, stages, ideas, ...).
 'use strict';
-const { KEY } = require('./quant-mock.js');
+const { KEY, CLOCK } = require('./quant-mock.js');   // CLOCK: the test page's now, so the shadow trades land on its days
 const { DEFAULTS } = require('../../workers3/quant-bot/lib/state.js');   // the bot's own settings (an ES module, read by require)
 const BOT = 'https://quant-bot.anthony-account-3.workers.dev';
 
@@ -102,7 +102,7 @@ function fakeBot() {
     if (p === '/trades' && u.searchParams.get('journal')) return { json: { ok: true, trades: [{ id: 'a', strategy: 'semis-orb', version: 1, symbol: 'AMD', side: 'long', opened: now - 3600000, closed: now - 600000, pnl: 31.8, r: 2, status: 'closed', stop: 160, stopNow: 166, target: 170, entry: 162.1, why: 'Broke the opening range high 162.10', exitWhy: 'Trailing stop hit', stopMoves: [{ at: now - 1800000, why: 'Trailed under the 5-minute low' }],
       fills: [{ id: 'f1', side: 'buy', at: now - 3600000, qty: 6, price: 162.4 }, { id: 'f2', side: 'sell', at: now - 600000, qty: 6, price: 167.7 }] }] } };
     if (p === '/shadow/trades') { s.shadowPages = (s.shadowPages || []).concat(u.searchParams.get('before') || 'first');
-      const t = (sym, side, h, pnl) => ({ symbol: sym, side, shares: 3, entry: 100, exit: 100 + pnl / 3, entryT: now - h * 3600000, exitT: now - h * 3600000 + 1800000, pnl, ret: pnl / 300, reason: 'session', stop: 98, target: 104, strategy: 'gap-fade', version: 2, name: 'Gap Fade', day: '2026-11-12' });
+      const t = (sym, side, h, pnl) => ({ symbol: sym, side, shares: 3, entry: 100, exit: 100 + pnl / 3, entryT: CLOCK - h * 3600000, exitT: CLOCK - h * 3600000 + 1800000, pnl, ret: pnl / 300, reason: 'session', stop: 98, target: 104, strategy: 'gap-fade', version: 2, name: 'Gap Fade', day: '2026-11-12' });
       return { json: u.searchParams.get('before') ? { ok: true, trades: [t('MSFT', 'long', 30, -1.5)], open: [], next: null }
         : { ok: true, trades: [t('TSM', 'short', 3, 2.4), t('AMD', 'long', 4, 1.2)], open: [{ symbol: 'WMT', side: 'long', shares: 7, entry: 125.73, entryT: now - 7200000, mark: 125.87, markT: now - 60000, pnl: 0.96, ret: 0.001, stop: 113.16, target: null, strategy: 'gap-fade', version: 2, name: 'Gap Fade', asOf: now }], next: '2026-11-12' } }; }
     if (p === '/trades') return { json: { ok: true, trades: [{ id: 'a', strategy: 'semis-orb', symbol: 'AMD', side: 'long', opened: now - 3600000, closed: now - 600000, pnl: 31.8, r: 2 }] } };

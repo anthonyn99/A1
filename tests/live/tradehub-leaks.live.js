@@ -202,8 +202,8 @@ async function census(c) {
     const must = async (expr) => { if (!await until(expr, 8000)) throw new Error('Missing: ' + expr); };
     const detached = (snap) => [...snap].filter(([n]) => n.startsWith('Detached ')).reduce((n, [, e]) => n + e.n, 0);
     const sub = async (id) => { await click(`[data-ncx-sub=${id}]`); await must(`document.querySelector('[data-ncx-subpage=${id}]')`); };
-    const kind = async (k) => { await click(`[data-ncx-jkind=${k}]`); await must(`document.querySelector('[data-ncx-jkind=${k}]').classList.contains('is-on') && document.querySelector('[data-ncx-journal] [data-ncx-journal-events]')`); };
-    // Every sub-tab that reads the tab's store, ending on the Journal (Paper), whose Activity keeps polling.
+    const kind = async (k) => { await click(`[data-ncx-jkind=${k}]`); await must(`document.querySelector('[data-ncx-jkind=${k}]').classList.contains('is-on') && document.querySelector('[data-ncx-journal] [data-journal-view]')`); await click('[data-ncx-journal] [data-seg=activity]'); await must(`document.querySelector('[data-ncx-journal] [data-ncx-journal-events]')`); };
+    // Every sub-tab that reads the tab's store, ending on the Journal's Activity (Paper), which keeps polling.
     const open = async () => {
       await tab('cortex');
       await must(`document.querySelector('[data-ncx-subs]')`);

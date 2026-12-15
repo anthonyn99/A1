@@ -39,7 +39,7 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
 const SMALL = 40;
 // [page name, sub-tab, journal kind]
 const PAGES = [['overview', 'overview'], ['desk', 'desk'], ['board', 'board'], ['funnel', 'funnel'], ['shadow', 'shadow'], ['live', 'live'],
-  ['strategies', 'strategies'], ['journal-paper', 'journal', 'paper'], ['journal-shadow', 'journal', 'shadow'], ['brain', 'brain'], ['brief', 'brief']];
+  ['strategies', 'strategies'], ['journal-paper', 'journal', 'paper'], ['journal-shadow', 'journal', 'shadow'], ['journal-activity', 'journal', 'paper', 'activity'], ['brain', 'brain'], ['brief', 'brief']];
 
 // Leaves past the screen edge (not inside a sideways scroller), and touch targets under SMALL: Helios's own, and
 // the journal table's (TradeHub's, listed only).
@@ -112,14 +112,16 @@ const MEASURE = (touch, scope) => `
       ok(`${key}: html[data-dev="${dev}"]`, (await js(`return document.documentElement.dataset.dev;`)) === dev);
       await tab('cortex');
       ok(`${key}: Helios opens on Overview`, await until(`!!document.querySelector('[data-cortex-tab] [data-ncx-subpage="overview"] [data-ncx-card="equity"]')`, 10000));
-      for (const [pg, sub, kind] of PAGES) {
+      for (const [pg, sub, kind, view = 'trades'] of PAGES) {
         const side = sub === 'shadow' || sub === 'live';   // sides of Overview (2026-12-14)
         await js(`var b=document.querySelector('[data-ncx-sub="${side ? 'overview' : sub}"]'); if (!b.classList.contains('is-on')) b.click(); return 1;`);
         if (side) await js(`document.querySelector('[data-ncx-okind="${sub}"]').click(); return 1;`);
         let ready = await until(`!!document.querySelector('[data-ncx-subpage="${sub}"]:not([data-ncx-loading])')`, 6000);
         if (kind) {
           await js(`document.querySelector('[data-ncx-jkind="${kind}"]').click(); return 1;`);
-          ready = ready && await until(`document.querySelector('[data-ncx-jkind="${kind}"]').classList.contains('is-on') && document.querySelectorAll('[data-ncx-journal] tbody tr, [data-ncx-journal] .tbj-m').length > 0 && !!document.querySelector('[data-ncx-journal] [data-ncx-journal-events] [data-ncx-event]')`, 8000);
+          await until(`!!document.querySelector('[data-ncx-journal] [data-journal-view] [data-seg="${view}"]')`, 6000);
+          await js(`document.querySelector('[data-ncx-journal] [data-journal-view] [data-seg="${view}"]').click(); return 1;`);
+          ready = ready && await until(`document.querySelector('[data-ncx-jkind="${kind}"]').classList.contains('is-on') && document.querySelectorAll('${view === 'activity' ? '[data-ncx-journal] [data-ncx-event]' : '[data-ncx-journal] tbody tr, [data-ncx-journal] .tbj-m'}').length > 0`, 8000);
         }
         await sleep(900);   // charts draw at their measured width, the desk views read once
         const m = JSON.parse(await js(MEASURE(touch, '[data-cortex-tab]')));

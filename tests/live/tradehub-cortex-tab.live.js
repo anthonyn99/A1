@@ -222,10 +222,11 @@ const ok = (name, cond, extra) => {
     await sub('strategies');
 
     console.log('\n2. Drawers');
+    const jview = (id) => js(`document.querySelector('[data-ncx-journal] [data-journal-view] [data-seg="${id}"]').click(); 1`);
     const journal = async (kind = 'paper') => {
       await tab('cortex'); await sub('journal');
       await js(`document.querySelector('[data-ncx-jkind="${kind}"]').click(); 1`);
-      await until(`document.querySelector('[data-ncx-jkind="${kind}"]').classList.contains('is-on') && !!document.querySelector('[data-ncx-journal] [data-ncx-journal-events]')`, 8000);
+      await until(`document.querySelector('[data-ncx-jkind="${kind}"]').classList.contains('is-on') && !!document.querySelector('[data-ncx-journal] [data-journal-view]')`, 8000);
     };
     await tab('journal');
     ok('Journal (D9 box 7): Live Trades and Paper Trading only, Helios moved to its own tab', await until(`!!document.querySelector('#tbj-tab-paper')`, 6000) && await js(`return !document.querySelector('#tbj-tab-cortex');`));
@@ -250,27 +251,38 @@ const ok = (name, cond, extra) => {
     ok('...the trade window carries what the bot knew: why in, the target, the stop move, why out, R', await until(`(function(){ var t=[...document.querySelectorAll('textarea')].map(function(x){return x.value;}).join(' ') + ' ' + document.body.innerText; return /Why: Broke the opening range high/.test(t) && /Target 170\\.00/.test(t) && /Stop moved .*Trailed under the 5-minute low/.test(t) && /Exit: Trailing stop hit/.test(t) && /R 2\\.00/.test(t); })()`, 6000));
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`); await sleep(300);
     await js(`var b=[...document.querySelectorAll('button')].find(function(x){return x.offsetParent && /^(Close|Cancel)$/.test(x.textContent.trim());}); if(b) b.click(); 1`); await sleep(300);
+    ok('Trades | Edge | Activity (Tony 2026-12-14): no activity under the trades any more', await js(`return [...document.querySelectorAll('[data-ncx-journal] [data-seg]')].map(function(b){return b.textContent;}).join() === 'Trades,Edge,Activity' && !document.querySelector('[data-ncx-journal] [data-ncx-event]');`));
+    await jview('activity');
     ok('Journal activity (Paper): the bot\'s moves without the shadow, newest first, Sell / Buy', await until(`document.querySelectorAll('[data-ncx-event]').length === 2`, 8000) &&
       await js(`var r=[...document.querySelectorAll('[data-ncx-event]')]; return r.map(function(e){return e.dataset.ncxChip;}).join() === 'Sell,Buy';`),
       await js(`return [...document.querySelectorAll('[data-ncx-event]')].map(function(e){return e.innerText.split('\\n').join(' ');}).join(' | ');`));
+    await jview('trades');
     await journal('shadow');
     ok('Journal ▸ Shadow: every shadow trade, page after page (two pages read once), the open one too', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 4 && /WMT/.test(j.innerText) && /MSFT/.test(j.innerText); })()`, 8000) && JSON.stringify(bot.shadowPages) === '["first","2026-11-12"]',
       JSON.stringify(bot.shadowPages) + ' ' + await js(`var j=document.querySelector('[data-ncx-journal]'); return j ? j.innerText.slice(0, 300) : 'none';`));
-    ok('...its Activity holds only the shadow\'s moves', await until(`document.querySelectorAll('[data-ncx-event]').length === 1`, 6000) && await js(`return document.querySelector('[data-ncx-journal] [data-ncx-event]').dataset.ncxChip === 'Shadow';`));
     await shot('journal-1280');
+    await jview('activity');
+    ok('...its Activity: each shadow trade that day in and out, the P&L on the exit, no order', await until(`document.querySelectorAll('[data-ncx-journal] [data-ncx-event]').length >= 2`, 6000) && await js(`var r=[...document.querySelectorAll('[data-ncx-journal] [data-ncx-event]')].map(function(e){return e.innerText.split('\\n').join(' ');}).join(' | '); return /Cover TSM/.test(r) && /\\+\\$2\\.40/.test(r) && /no order was placed/.test(document.querySelector('[data-ncx-journal]').innerText);`),
+      await js(`return document.querySelector('[data-ncx-journal]').innerText.slice(0, 500);`));
+    await shot('journal-shadow-activity-1280');
+    await jview('trades');
     await journal('live');
     ok('Journal ▸ Live (mock) (Tony 2026-12-14): the same table, its own two trades (one open), its title, read only', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 2 && /Live \\(mock\\) trades/.test(j.innerText) && /NVDA/.test(j.innerText) && !/AMD|Manual Trade/.test(j.querySelector('tbody').innerText); })()`, 8000),
       await js(`var j=document.querySelector('[data-ncx-journal]'); return j ? j.innerText.slice(0, 400) : 'none';`));
-    ok('...its Activity holds only its own moves', await until(`(function(){ var e=document.querySelectorAll('[data-ncx-journal] [data-ncx-event]'); return e.length === 1 && /NVDA/.test(e[0].innerText); })()`, 6000));
     await shot('journal-live-1280');
+    await jview('activity');
+    ok('...its Activity holds only its own moves', await until(`(function(){ var e=document.querySelectorAll('[data-ncx-journal] [data-ncx-event]'); return e.length === 1 && /NVDA/.test(e[0].innerText); })()`, 6000));
     await journal('paper');
     await journal('shadow');
     ok('...coming back within a minute draws at once without reading again', JSON.stringify(bot.shadowPages) === '["first","2026-11-12"]', JSON.stringify(bot.shadowPages));
     await journal('paper');
+    ok('...the view stays Activity from one book to the next', await until(`!!document.querySelector('[data-ncx-journal] [data-ncx-event="1"]')`, 6000));
     await js(`document.querySelector('[data-ncx-event="1"]').click(); 1`);
-    ok('a move opens its drawer: the reason, the thesis, the strategy', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && /opening range high 162\\.10/i.test(d.innerText) && /Semis lead in risk-on/.test(d.innerText) && /Semis opening-range breakout/.test(d.innerText) && /Stage\\s*active/.test(d.innerText); })()`, 5000));
+    ok('a move opens its drawer: the reason, the thesis, the strategy', await until(`(function(){ var d=document.querySelector('[data-ncx-drawer]'); return d && /opening range high 162\\.10/i.test(d.innerText) && /Semis lead in risk-on/.test(d.innerText) && /Semis opening-range breakout/.test(d.innerText) && /Active · Day desk/.test(d.innerText) && /Buy AMD/.test(d.querySelector('.ncx-dtitle').textContent); })()`, 5000));
     ok('...with a small chart of the day (entry, stop and target lines)', await until(`!!document.querySelector('[data-ncx-drawer] .ncx-mc .ncx-mc-stop') && !!document.querySelector('[data-ncx-drawer] .ncx-mc .ncx-mc-target')`, 8000), await js(`var d=document.querySelector('[data-ncx-drawer]'); return d ? [...d.querySelectorAll('.ncx-mc *')].map(function(e){return e.tagName+'.'+(e.getAttribute('class')||'-');}).slice(0,12).join(' ') : 'none';`));
     ok('...A1\'s dim and blur behind it', await js(`var s=document.querySelector('[data-ncx-scrim]'); var cs=getComputedStyle(s); return /blur/.test(cs.backdropFilter || cs.webkitBackdropFilter || '');`));
+    await js(`document.querySelector('[data-ncx-open-strat="semis-orb"]').click(); 1`);
+    ok('...its strategy opens from there', await until(`document.querySelectorAll('[data-ncx-drawer]').length === 1 && !!document.querySelector('[data-ncx-strat-pop="semis-orb"]')`, 3000));
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
     ok('...Escape closes it', await until(`!document.querySelector('[data-ncx-drawer]')`, 3000));
     await tab('portfolio'); await tab('cortex');
