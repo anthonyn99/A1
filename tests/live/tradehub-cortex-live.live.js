@@ -36,7 +36,7 @@ const ok = (name, cond, extra) => {
     await boot({ quant: true });
     await tab('cortex');
     await until(`document.querySelector('[data-ncx-sub]')`, 15000);
-    ok('Overview has a Paper | Shadow | Live (mock) switch; neither side has a pill of its own (Tony 2026-12-14)', await js(`document.querySelector('[data-ncx-sub="overview"]').click(); var b=[...document.querySelectorAll('[data-ncx-okind]')]; return b.map(function(x){return x.textContent;}).join('|')==='Paper|Shadow|Live (mock)' && !document.querySelector('[data-ncx-sub="shadow"]') && b[0].offsetWidth>0 && !document.querySelector('[data-ncx-sub="live"]');`));
+    ok('Overview has a Live (mock) | Paper | Shadow switch; neither side has a pill of its own (Tony 2026-12-14)', await js(`document.querySelector('[data-ncx-sub="overview"]').click(); var b=[...document.querySelectorAll('[data-ncx-okind]')]; return b.map(function(x){return x.textContent;}).join('|')==='Live (mock)|Paper|Shadow' && !document.querySelector('[data-ncx-sub="shadow"]') && b[0].offsetWidth>0 && !document.querySelector('[data-ncx-sub="live"]');`));
     // Tony 2026-12-14: a first click never hides the whole tab for a stylesheet (it read as the page refreshing).
     await js(`window.__waits=[]; new MutationObserver(function(){ if(document.documentElement.classList.contains('tb-css-wait')) window.__waits.push((document.querySelector('[data-ncx-sub].is-on')||{}).textContent); }).observe(document.documentElement,{attributes:true,attributeFilter:['class']}); return 1;`);
     ok('it opens on one GET /live and says Running; the switch and the Overview pill stay on', await openLive() && (bot.liveReads || 0) === 1
