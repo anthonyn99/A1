@@ -3,7 +3,7 @@
 //
 // Run: CDP_PORT=93xx node tests/live/tradehub-popup-motion.live.js
 'use strict';
-const { connect } = require('./cdp.js');
+const { connect, sleep } = require('./cdp.js');
 const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
 
 let pass = 0, fail = 0;
@@ -18,6 +18,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
     await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__moves=[]; (function f(){ try { document.getAnimations().forEach(function(a){ var t=a.effect&&a.effect.target; if(!t||a.playState!=='running'||!/^(tbv2-pop|tbv2-fade|tbv2-sheet|tbl-side)$/.test(a.animationName||'')) return; if(getComputedStyle(t).visibility==='hidden') return; var k=a.animationName+' '+(t.id||t.className); if(window.__moves.indexOf(k)<0) window.__moves.push(k); }); } catch(e){} requestAnimationFrame(f); })();` });
     const { js, until, size, boot, tab } = driver(c);
     const U = `'/A1/TradeHub/ui/`;
+    const mouse = (type, x, y) => c.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
     const run = async (name, open, card, dim) => {
       await js(`window.__moves=[]; return 1;`);
       await js(open);
@@ -26,11 +27,17 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
       const moved = shown && await until(`window.__moves.some(function(m){return /^(tbv2-(pop|sheet)|tbl-side) /.test(m) && m.split(/\\s+/).indexOf('${cls}')>0;}) && window.__moves.some(function(m){return /^tbv2-fade /.test(m) && m.split(/\\s+/).indexOf('${d}')>0;})`, 2500);
       ok(name + ': the card rises in as the dim comes up', moved, shown ? await js(`return window.__moves.join(' | ');`) : 'did not open');
       const still = await js(`var e=document.querySelector('${card}'); return e ? getComputedStyle(e).opacity : 'gone';`);
+      // A click on the page outside the card closes it (Tony 2026-12-14); a phone's full-screen card has no outside.
+      if (shown) {
+        await sleep(350);
+        const at = JSON.parse(await js(`var c=document.querySelector('${card}').getBoundingClientRect(), d=document.querySelector('${dim}'), p=[[6,6],[innerWidth-8,innerHeight/2],[6,innerHeight-8],[innerWidth/2,6],[innerWidth/2,innerHeight-5]].filter(function(q){ return document.elementFromPoint(q[0],q[1])===d; })[0]; return JSON.stringify(p||null);`));
+        if (at) { await mouse('mousePressed', at[0], at[1]); await mouse('mouseReleased', at[0], at[1]); ok(name + ': a click outside closes it', await until(`!document.querySelector('${card}') || !document.querySelector('${card}').getClientRects().length`, 1500)); }
+        else ok(name + ': a click outside closes it (full screen: nothing outside)', (await js(`return innerWidth;`)) < 600);
+      }
       for (let i = 0; i < 3; i++) await js(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`);
       await js(`var x=document.querySelector('${card}'); if(x){ var b=x.querySelector('[aria-label="Close"]'); b&&b.click(); } return 1;`);
       return still;
     };
-    const mouse = (type, x, y) => c.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
     for (const w of [1280, 390]) {
       console.log('\n' + w + ' px');
       await size(w, w < 600 ? 844 : 900);

@@ -226,6 +226,8 @@
     return snapshot(el) === before;
   }
   var CLOSE_WORDS = /^(×|✕|✖|╳|x|close|cancel|dismiss|back|not now|no thanks)$/i;
+  // "Close backups", "Close the settings": the × of a named popup. Never a wider match: "Close position" places an order.
+  var CLOSE_NAMED = /^close (the |this )?([\w-]+ )?(popup|window|dialog|panel|settings|backups?|trash|summary|details|preview|history|help|list)$/i;
   function closeButton(scrim) {
     var root = scrim.children.length ? scrim : scrim.parentElement;
     if (!root) return null;
@@ -237,8 +239,8 @@
       var words = [b.getAttribute('aria-label'), b.getAttribute('title'), (b.textContent || '').trim()];
       for (var w = 0; w < words.length; w++) {
         var t = (words[w] || '').trim();
-        if (!t || !CLOSE_WORDS.test(t)) continue;
-        var rank = /^(×|✕|✖|╳|x|close)$/i.test(t) ? 0 : /^cancel$/i.test(t) ? 1 : 2;
+        if (!t || !(CLOSE_WORDS.test(t) || CLOSE_NAMED.test(t))) continue;
+        var rank = /^(×|✕|✖|╳|x|close)$/i.test(t) || CLOSE_NAMED.test(t) ? 0 : /^cancel$/i.test(t) ? 1 : 2;
         if (rank < bestRank) { best = b; bestRank = rank; }
       }
     }
