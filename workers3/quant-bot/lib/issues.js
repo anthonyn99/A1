@@ -144,7 +144,9 @@ export async function noteRun(env, run, now = Date.now()) {
     if (run.usage && run.usage.limited) return null;
     return noteFailure(env.DB, k, { error: String(run.summary || '').replace(/^Strategist did not run: /, ''), at: Number(run.ended) || now, now });
   }
-  return noteOk(env.DB, k, { at: Number(run.ended) || now, resolution: 'Its next research run finished.', now });
+  const fine = { at: Number(run.ended) || now, resolution: 'Its next research run finished.', now }, ok = await noteOk(env.DB, k, fine);
+  // A failure reported without its desk sits under 'scout-run'; any finished run shows the research works again.
+  return (k !== 'scout-run' && await noteOk(env.DB, 'scout-run', fine)) || ok;
 }
 
 /** Every STALE_EVERY minutes of a trading day's cron: has the PC's beat gone quiet for STALE_MS? → the step's result. */
