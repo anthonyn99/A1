@@ -8,7 +8,7 @@ import { earningsGuard } from './context.js';
 
 const OPEN = "'reserved','working','held','closing'";
 const ENDED = new Set(['canceled', 'expired', 'rejected', 'suspended', 'done_for_day']);
-const WORKING = new Set(['accepted', 'new', 'partially_filled', 'pending_new', 'held', 'pending_cancel', 'pending_replace']);
+export const WORKING = new Set(['accepted', 'new', 'partially_filled', 'pending_new', 'held', 'pending_cancel', 'pending_replace']);
 const ACTIVE = new Set(['accepted', 'new', 'partially_filled', 'pending_new', 'pending_replace']);
 const OPEN_ACTION = { long: 'buy', short: 'sell' };
 const CLOSE_ACTION = { long: 'sell', short: 'buy' };
@@ -38,7 +38,7 @@ async function updateOrder(db, row, order) {
   const prev = row.order_body ? JSON.parse(row.order_body) : {}, preceding = prev.legs || [];
   const legs = [...new Map([...preceding, ...(order.legs || [])].map((leg) => [leg.id, leg])).values()];
   await db.prepare("UPDATE bot_order_intents SET broker_id = ?, opened = COALESCE(opened, ?), order_body = ?, status = ? WHERE client_id = ?")
-    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}), ...(prev.closeWhy ? { closeWhy: prev.closeWhy } : {}) }), status, row.client_id).run();
+    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}), ...(prev.closeWhy ? { closeWhy: prev.closeWhy } : {}), ...(prev.night ? { night: prev.night } : {}) }), status, row.client_id).run();
 }
 
 /** Batch 12 AQ4: the entry's forecast record (core/forecast.js expectAt) as JSON, or null for a row without one.
@@ -75,7 +75,7 @@ export async function submitEntry(db, broker, p, row, qty, now, check = null) {
   return { ok: !ENDED.has(accepted.status), why: ENDED.has(accepted.status) ? 'Alpaca ' + accepted.status : null, id };
 }
 
-const legs = (order) => [order, ...(order?.legs || [])].filter(Boolean);
+export const legs = (order) => [order, ...(order?.legs || [])].filter(Boolean);
 const isClose = (o, row) => o.symbol === row.symbol && o.side === CLOSE_ACTION[row.side];
 const idsFor = (row) => new Set([row.broker_id, row.close_id, ...legs(row.order_body ? JSON.parse(row.order_body) : null).map((o) => o.id)].filter(Boolean));
 const orderRemaining = (order) => Number(order.qty) - Number(order.filled_qty || 0);
@@ -168,6 +168,7 @@ const usd = (n) => '$' + Number(n).toFixed(2);
 export function exitWhy(row, orderId, price) {
   const h = row.order_body ? JSON.parse(row.order_body) : {};
   const at = price > 0 ? ' at ' + usd(price) : '';
+  if (orderId && (h.night?.ids || []).includes(orderId)) return 'SL hit overnight' + at + ' (stop ' + usd(row.stop) + ', checked by the bot: the broker holds no stop overnight).';
   if (orderId === partOf(row)) return 'Part taken at T1' + at + ' (the partial exit).';
   if (orderId && orderId === row.close_id) return (h.closeWhy ? h.closeWhy : 'Closed by the strategy\'s exit rule') + at + '.';
   const o = legs(h).find((x) => x.id === orderId);
@@ -292,6 +293,11 @@ const scaledInfo = (row) => { try { return (row.order_body && JSON.parse(row.ord
 export const scaledOf = (row) => !!scaledInfo(row);
 const partOf = (row) => scaledInfo(row)?.id || null;
 
+/** The overnight stop (lib/night-guard.js) gave this position up and no regular-hours close has replaced its limit exit
+ *  yet. That limit rests until 8 PM and holds the shares, so no stop can sit under what it did not sell: the first check
+ *  of the regular session closes the rest at market (lib/paper-cycle.js). */
+export const nightDue = (row) => { try { const n = row.order_body && JSON.parse(row.order_body).night; return !!n && !n.done; } catch (e) { return false; } };
+
 /** Batch 12 AQ7 (A1-Priv docs/TradeHub/helios-alle-quant.md): the partial exit (exit.scaleOut, core/trail.js), once a trade.
  *  One intent per symbol (the active-symbol index), and Alpaca documents no change to a bracket leg's qty, so the part
  *  leaves inside the one intent: cancel the resting stop / take-profit and wait for Alpaca to confirm, sell the part at
@@ -350,7 +356,7 @@ export async function scaleOutIntent(db, broker, row, s, at, orders, position) {
 }
 
 /** Waits (about 2 s at most, only on the rare exit-blocked path) until Alpaca reports every cancelled order ended. */
-async function cancelsSettled(broker, orders, tries = 6, pause = 350) {
+export async function cancelsSettled(broker, orders, tries = 6, pause = 350) {
   if (!broker.orderWithLegs) return true;
   for (let i = 0; i < tries; i++) {
     const now = await Promise.all(orders.map((o) => broker.orderWithLegs(o.id).catch(() => ({ status: 'unknown' }))));
@@ -362,7 +368,7 @@ async function cancelsSettled(broker, orders, tries = 6, pause = 350) {
 
 export async function closeIntent(db, broker, row, reason, at, orders) {
   const live = orders.flatMap(legs);
-  const workingClose = live.find((o) => isClose(o, row) && (o.id === row.close_id || o.type === 'market'));
+  const workingClose = live.find((o) => isClose(o, row) && ((o.id === row.close_id && !nightDue(row)) || o.type === 'market'));
   if (workingClose) return;
   try {
     let result;
@@ -395,6 +401,7 @@ export async function closeIntent(db, broker, row, reason, at, orders) {
     if (!result.id) throw new Error('Alpaca did not return the exit order ID');
     const h = row.order_body ? JSON.parse(row.order_body) : {};
     h.closeWhy = String(reason).slice(0, 200);   // the fill says why it closed (exitWhy), not just that Alpaca filled it
+    if (h.night) h.night.done = true;
     await db.prepare("UPDATE bot_order_intents SET status = 'closing', close_id = ?, order_body = ? WHERE client_id = ?").bind(result.id, JSON.stringify(h), row.client_id).run();
     await logEvent(db, { key: 'close-' + result.id, ts: at, kind: 'exit', strategy: row.strategy, version: row.version,
       symbol: row.symbol, side: row.side, why: reason + '. Alpaca accepted the exit.' });

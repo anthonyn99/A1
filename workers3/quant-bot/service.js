@@ -94,9 +94,12 @@ export default {
     const at = controller.scheduledTime, results = {};
     // D9: the overnight runs (00:00-09:59 UTC, every 5 minutes) do only the overnight mental stop, and nothing else.
     if (new Date(at).getUTCHours() < 10) {
-      const night = await nightGuard(env, at, paperBroker(env));
+      const night = await nightGuard(env, at, () => paperBroker(env));
       if (night) results['night-guard'] = night.error || null;
-      if (night && (night.acted || night.error)) await step(results, 'outbox', async () => { const o = await flushOutbox(env, at); return o.error || (o.items ? null : undefined); }, 'alerts');
+      // The same check on the Live (mock) book and its account; skipped when nothing is approved for overnight.
+      const live = night && night.approved !== 0 && liveConfigured(env) ? await nightGuard(liveEnv(env), at, (settings) => liveBroker(env, settings)) : null;
+      if (night && liveConfigured(env)) results['night-guard-live'] = live?.error || null;
+      if ([night, live].some((r) => r && (r.acted || r.error))) await step(results, 'outbox', async () => { const o = await flushOutbox(env, at); return o.error || (o.items ? null : undefined); }, 'alerts');
       await noteSteps(env, results, at).catch((e) => console.warn('Helios issues:', e.message));
       return;
     }

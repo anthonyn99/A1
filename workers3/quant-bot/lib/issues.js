@@ -41,6 +41,7 @@ export const JOBS = {
   outbox: { agent: 'reporter', label: 'Alerts', severity: 'error', what: 'Helios\'s alerts could not be handed to TradeHub' },
   desk: { agent: 'reporter', label: 'Desk feed', severity: 'warn', what: 'the Desk board did not get the tick\'s events' },
   'night-guard': { agent: 'guardian', label: 'Overnight guard', severity: 'error', what: 'the overnight mental stop did not run' },
+  'night-guard-live': { agent: 'guardian', label: 'Live (mock) overnight guard', severity: 'error', what: 'the overnight mental stop did not run on Live (mock)' },
 };
 export const PC_JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'knowledge', 'mirror', 'study', 'sources', 'calibration'];
 const DESKS = ['day', 'swing', 'invest', 'scalp'];
