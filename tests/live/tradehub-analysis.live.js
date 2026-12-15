@@ -196,11 +196,11 @@ const STUB = `(() => {
     const paneH = () => js(`return Math.round(document.querySelector('${R} .ana-panes').getBoundingClientRect().top);`);
     const top0 = await paneH();
     await js(`window.__open=window.open; window.open=()=>({closed:false,close(){},focus(){},location:{href:'about:blank',replace(){}},document:{write(){},close(){}}}); document.querySelector('${R} .ana-launch').click(); 1`);
-    ok('Launch confirms what it did', await until(`document.querySelector('${R} .ana-result')`, 2000) && (await paneH()) > top0);
+    ok('Launch confirms what it did', await until(`document.querySelector('${R} .ana-result:not(.bad)')`, 2000) && (await paneH()) > top0);
     await sleep(3000);
-    ok('...still readable after 3 seconds', await js(`var r=document.querySelector('${R} .ana-result'); return !!r && getComputedStyle(r).opacity==='1';`));
+    ok('...still readable after 3 seconds', await js(`var r=document.querySelector('${R} .ana-result:not(.bad)'); return !!r && getComputedStyle(r).opacity==='1';`));
     await sleep(2200);
-    const mid = await js(`var r=document.querySelector('${R} .ana-result'); return r && getComputedStyle(r).opacity;`);
+    const mid = await js(`var r=document.querySelector('${R} .ana-result:not(.bad)'); return r && getComputedStyle(r).opacity;`);
     ok('...then fades', mid !== null && Number(mid) < 1, mid);
     await sleep(1200);
     ok('...and is gone, the page back where it was', !(await js(`return !!document.querySelector('${R} .ana-result:not(.bad)');`)) && (await js(`return !!document.querySelector('${R} .ana-result.bad');`) || (await paneH()) === top0), `${top0} -> ${await paneH()}`);
