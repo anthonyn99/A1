@@ -305,7 +305,7 @@ test('Go live (mock): Tony only, confirmed, set up, ready; starts at a quarter; 
   assert.equal(ok.said, 'Tony sent Trend pullback v1 to Live (mock) at a quarter of its size');
   assert.deepEqual(side.conn.prepare('SELECT strategy, status, step, author FROM live_enroll').all().map((r) => ({ ...r })), [{ strategy: 'trend-ma-pullback', status: 'live', step: 0.25, author: 'tony' }]);
   const set = (await readSettings(side.DB)).settings;
-  assert.equal(set.mode, 'paper'); assert.equal(set.limits.book, 5000); assert.equal(set.limits.shortsAllowed, false);
+  assert.equal(set.mode, 'paper'); assert.equal(set.limits.book, 5000); assert.equal(set.limits.shortsAllowed, true);
   assert.match((await read(await postEnroll(env, body(), { strategies }))).error, /already on Live \(mock\)/);
   assert.equal(side.conn.prepare('SELECT COUNT(*) n FROM bot_settings').get().n, 1, 'the settings row is written once');
   assert.equal(main.conn.prepare('SELECT COUNT(*) n FROM bot_settings').get().n, 0, 'paper\'s settings untouched');
