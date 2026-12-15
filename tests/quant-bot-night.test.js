@@ -185,3 +185,37 @@ test('a night exit that filled whole: the open only closes the row', async (t) =
   await paperCycle({ DB: b.DB }, { now: at, session: { date: '2026-12-09', minutes: 571, openMin: 570, open: true, half: false, closeMin: 960 }, rows: [], outcomes: [], exits: [], dataError: null }, a.broker, () => at);
   assert.equal(b.row('c-amd').status, 'closed'); assert.equal(a.closed, undefined); assert.match(b.events('fill-%')[0].why, /^SL hit overnight/);
 });
+
+test('the cron itself: paper, then Live (mock), each on its own account; Live (mock) goes on when paper\'s account fails', async (t) => {
+  // service.js is Cloudflare's entrypoint: its one platform import is played.
+  const stub = 'data:text/javascript,' + encodeURIComponent('export class DurableObject {} export class WorkerEntrypoint {}');
+  require('node:module').register('data:text/javascript,' + encodeURIComponent(`export const resolve = (s, c, next) => (s === 'cloudflare:workers' ? { url: ${JSON.stringify(stub)}, shortCircuit: true } : next(s, c));`));
+  const service = (await import('../workers3/quant-bot/service.js')).default;
+  const main = book(t), side = book(t), real = globalThis.fetch, seen = [];
+  t.after(() => { globalThis.fetch = real; });
+  let paperDown = false;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = new URL(url), key = init.headers?.['APCA-API-KEY-ID'], send = (x, status = 200) => new Response(JSON.stringify(x), { status });
+    seen.push([key, init.method, u.pathname]);
+    if (paperDown && key === 'paper-k') return send({ message: 'down' }, 500);
+    if (u.pathname === '/v2/positions') return send([{ symbol: 'AMD', qty: key === 'live-k' ? '4' : '40', side: 'long' }]);
+    if (u.pathname === '/v2/positions/AMD') return send({ symbol: 'AMD', qty: key === 'live-k' ? '4' : '40', side: 'long' });
+    if (u.pathname === '/v2/stocks/bars') return send({ bars: { AMD: [{ t: new Date(NIGHT - 20 * 60_000).toISOString(), o: 94, h: 94, l: 94, c: 94, v: 1 }] } });
+    if (init.method === 'POST') return send({ id: key + '-order', ...JSON.parse(init.body), status: 'accepted', filled_qty: '0' });
+    return send([]);
+  };
+  const env = { DB: main.DB, LIVE_DB: side.DB, BOT_ALPACA_KEY: 'paper-k', BOT_ALPACA_SECRET: 's', LIVE_ALPACA_KEY: 'live-k', LIVE_ALPACA_SECRET: 's' };
+  const run = (at) => service.scheduled({ scheduledTime: at }, env, {});
+  await run(NIGHT);
+  assert.equal(seen.length, 0, 'nothing approved: no request at all'); assert.equal(side.reads.length, 0, 'and Live (mock) is not read');
+  approve(main, 'owl', ['overnight']);
+  intent(main, 'c-amd', 'owl', 'AMD', 'long', 95, { qty: 40 }); intent(side, 'c-amd', 'owl', 'AMD', 'long', 95, { qty: 4 });
+  paperDown = true;
+  await run(NIGHT + RUN);
+  assert.equal(main.row('c-amd').status, 'held'); assert.equal(side.row('c-amd').close_id, 'live-k-order');
+  assert.equal(JSON.parse(side.row('c-amd').order_body).legs[0].qty, '4');
+  assert.deepEqual(main.conn.prepare('SELECT k FROM issues WHERE resolved IS NULL').all().map((r) => r.k), ['night-guard'], 'paper\'s failure is an issue, Live (mock) has none');
+  paperDown = false;
+  await run(NIGHT + 2 * RUN);
+  assert.equal(main.row('c-amd').close_id, 'paper-k-order'); assert.equal(main.conn.prepare('SELECT COUNT(*) n FROM issues WHERE resolved IS NULL').get().n, 0, 'and it clears itself');
+});
