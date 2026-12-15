@@ -46,6 +46,9 @@ per popup:
    were both on that backdrop. A full-size clear wrapper between the backdrop
    and the box counts as backdrop.
 
+The click finds the popup's own close button, including one named for what it closes ("Close backups"). It never presses
+one that acts on something, such as "Close position" (`CLOSE_NAMED`, 2026-12-14).
+
 ## Opting out
 
 | Attribute | Effect |
