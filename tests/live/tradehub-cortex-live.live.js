@@ -91,7 +91,19 @@ const ok = (name, cond, extra) => {
     ok('an alert\'s cortex:live link opens Live (mock)', await until(`document.querySelector('[data-ncx-livepage]')`, 8000));
     for (const s of await js(`return [...document.querySelectorAll('[data-ncx-sub]')].map(function(x){return x.dataset.ncxSub;});`)) { await js(`document.querySelector('[data-ncx-sub="${s}"]').click(); return 1;`); await sleep(1500); }
     ok('no Helios sub-tab\'s first click hides the tab again (no stylesheet arrives late)', await js(`return window.__waits.length===0;`), await js(`return window.__waits.join();`));
-    await openLive();
+    // The fill slides by a transform (the compositor's), so a side that builds on the click cannot freeze it halfway; and
+    // Shadow's records scroll inside their card, which ends on the screen (Tony 2026-12-14).
+    for (const [W, H] of [[1600, 1000], [1280, 760], [820, 1100], [390, 844]]) {
+      await size(W, H); await sleep(500); await openLive(); await sleep(400);
+      const slid = JSON.parse(await js(`window.__seg=null; document.querySelector('[data-ncx-okind="shadow"]').click(); return new Promise(function(ok){ requestAnimationFrame(function(){ requestAnimationFrame(function(){ var p=document.querySelector('.nc-ov-h .tbv2-seg-pill'), a=p.getAnimations(); ok(JSON.stringify(a.map(function(x){ return [x.id, x.constructor.name, Object.keys(x.effect.getKeyframes()[0]).filter(function(k){return /left|right|width|transform$/.test(k);}).join()]; }))); }); }); });`));
+      ok(W + ': the switch\'s fill slides by transform alone', slid.length === 1 && slid[0][0] === 'tb-seg' && slid[0][2] === 'transform', JSON.stringify(slid));
+      await until(`!!document.querySelector('[data-ncx-subpage="shadow"]:not([data-ncx-loading]):not(.nc-staged) .nc-shadow-list')`, 6000);
+      await js(`document.querySelectorAll('.nc-shadow-list details').forEach(function(d){ d.open=true; }); return 1;`); await sleep(700);
+      const f = JSON.parse(await js(`var l=document.querySelector('.nc-shadow-list'), s=l.closest('.tb-scroll-visible'), c=l.closest('.nc-card').getBoundingClientRect(), v=s.getBoundingClientRect(); return JSON.stringify({ page: s.scrollHeight - s.clientHeight, list: l.scrollHeight - l.clientHeight, h: l.clientHeight, gap: Math.round(v.bottom - c.bottom), over: getComputedStyle(l).overflowY });`));
+      ok(W + 'x' + H + ': Shadow scrolls inside its card and the page does not', f.over === 'auto' && f.page <= 1 && f.gap >= 0 && f.h >= 260, JSON.stringify(f));
+      await shot('shadow-' + W);
+    }
+    await size(1600, 1000); await openLive();
     await size(390, 844);
     await sleep(500);
     ok('phone: no sideways scroll; the cards stack', await until(`${P} && document.documentElement.scrollWidth <= window.innerWidth + 1`, 4000) && await js(`var cs=[...${P}.querySelectorAll('.nc-card')]; return cs.length>=6 && cs.every(function(x){ return x.getBoundingClientRect().right <= window.innerWidth + 1; });`),

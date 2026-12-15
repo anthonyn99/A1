@@ -30,6 +30,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
       await js(`var x=document.querySelector('${card}'); if(x){ var b=x.querySelector('[aria-label="Close"]'); b&&b.click(); } return 1;`);
       return still;
     };
+    const mouse = (type, x, y) => c.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
     for (const w of [1280, 390]) {
       console.log('\n' + w + ' px');
       await size(w, w < 600 ? 844 : 900);
@@ -41,6 +42,18 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
       await run('New order', `document.querySelector('[data-trade-new]').click(); return 1;`, '.ot-scrim > .ot', '.ot-scrim');
       await run('Alerts', `import(${U}alerts.js').then(function(m){m.openList();}); return 1;`, '.tal-box', '.tal-scrim');
       await run('A ticker', `import(${U}ticker.js').then(function(m){m.openTicker('NVDA');}); return 1;`, '.tkp-box', '.tkp-scrim');
+      // Tony 2026-12-14: no text hops as a popup lands. Centered at half a pixel, the card must land on a whole one.
+      await js(`window.__land=null; (function f(){ var b=document.querySelector('.stp-box'); if(b){ var a=b.getAnimations().find(function(a){return a.animationName==='tbv2-pop'&&a.playState==='running';}); if(a){ var r=b.getBoundingClientRect(), t=getComputedStyle(b).transform, m=new DOMMatrix(t); window.__land=[r.left, m.a, b.style.getPropertyValue('--pop-x')]; } } if(!window.__stopLand) requestAnimationFrame(f); })(); import(${U}ticket-settings.js').then(function(m){m.openTicketSettings();}); return 1;`);
+      await until(`!!document.querySelector('.stp-box') && !document.querySelector('.stp-box').getAnimations().length && !!window.__land`, 4000);
+      const land = await js(`window.__stopLand=true; return JSON.stringify(window.__land);`), L = JSON.parse(land || 'null');
+      ok('a popup moves on whole pixels and is never scaled (its text cannot hop at the end)', !!L && Math.abs(L[0] - Math.round(L[0])) < 0.02 && L[1] === 1, land);
+      // A press is home again at once.
+      await js(`window.__stopLand=false; document.querySelector('[data-stp-close]').click(); return 1;`); await until(`!document.querySelector('.stp-box')`, 2000);
+      const nb = JSON.parse(await js(`var b=document.querySelector('[data-trade-new]'); b.scrollIntoView({block:'center'}); var r=b.getBoundingClientRect(); b.addEventListener('click',function(e){e.stopImmediatePropagation();},{capture:true,once:true}); return JSON.stringify([r.left+r.width/2,r.top+r.height/2]);`));
+      await mouse('mousePressed', nb[0], nb[1]); const sunk = await js(`var a=document.querySelector('[data-trade-new]').getAnimations(); return a.length ? a[0].effect.getComputedTiming().duration : 0;`);
+      await mouse('mouseReleased', nb[0], nb[1]);
+      const back = await js(`var a=document.querySelector('[data-trade-new]').getAnimations(); return Math.max.apply(null,[0].concat(a.map(function(x){return x.effect.getComputedTiming().duration;})));`);
+      ok('a pressed button sinks and is home within 110 ms', sunk <= 70 && back <= 110, sunk + ' / ' + back);
       await run('A question (delete, reset)', `window.uiConfirm('Sure?',{title:'A question'}); return 1;`, '#uim-overlay.show #uim-box', '#uim-overlay');
     }
   } catch (e) { fail++; console.log('  FAIL crashed: ' + (e && e.stack || e)); }
