@@ -99,6 +99,11 @@ doc disagree, this file wins.
     added outside its own tree. Caches and lists held in memory have a cap.
     Nothing keeps a closed screen's elements alive. Animations pause when
     the tab is hidden. Applies to every edit, in every program, both sides.
+27. Close every test when you're done. In any program, whatever any session
+    opened for testing gets closed once testing is done, and always before
+    the session ends: every test browser (headless ones too), every command
+    console and terminal, and anything else used to test. Nothing left
+    running may keep eating the PC's memory or slowing it down.
 
 ## TradeHub and Iris
 
