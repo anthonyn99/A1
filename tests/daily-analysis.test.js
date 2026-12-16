@@ -29,7 +29,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-analysis-'));
 let n = 0;
 
 /** Run the daily analysis against the real module with `now` as the local clock. */
-function run({ now, ran = null, cfg, test = false, tradehubOpen = false, braveOpen = false, morning = false, orca = 'ok', deploy = false, confirm = false }) {
+function run({ now, ran = null, cfg, test = false, tradehubOpen = false, braveOpen = false, morning = false, orca = 'ok', deploy = false, confirm = false, coldAfter = null }) {
   const state = path.join(TMP, 'state' + (++n));
   if (ran) fs.writeFileSync(state, ran);
   const prog = `
@@ -64,6 +64,14 @@ class P:
 al.subprocess.Popen = P
 reused, placed = [], []
 al._find_brave_tab = lambda base, title: {"TradeHub": ${tradehubOpen ? 4242 : 'None'}}[title]
+looks = []
+cold = ${coldAfter === null ? 'None' : coldAfter}
+if cold is not None:
+    # Brave is closed: the restored TradeHub tab is found only from look number cold.
+    def find_cold(base, title):
+        looks.append(len(opened))
+        return 4242 if len(looks) >= cold else None
+    al._find_brave_tab = find_cold
 def ps_out(script, **kw):
     reused.append(kw['input_text'].splitlines())
     return 'sent'
@@ -73,7 +81,8 @@ al._open_browser_window = lambda brave, url, pos: opened.append([brave, url])
 focused = []
 al._focus_window = lambda h: focused.append(h) or True
 al._primary_brave_hwnd = lambda: ${braveOpen ? 777 : 'None'}
-al._all_brave_hwnds = lambda: set()
+al._all_brave_hwnds = lambda: ${coldAfter === null ? '{1}' : '{4242} if opened else set()'}
+al._settle_brave_restore = lambda *a, **k: None
 al._wait_for_new_brave_window = lambda *a, **k: None
 gate = []
 al.daily_reminder_gate = lambda: gate.append(1) or ${confirm ? 'True' : 'False'}
@@ -111,7 +120,7 @@ elif ${morning ? 'True' : 'False'}:
 else:
     al.run_daily_analysis(test=${test ? 'True' : 'False'})
 st = al.ANALYSIS_STATE_FILE.read_text().strip() if al.ANALYSIS_STATE_FILE.exists() else None
-print(json.dumps({"opened": opened, "focused": focused, "reused": reused, "placed": placed, "marked": st, "gate": len(gate), "posted": posted, "logs": logs}))
+print(json.dumps({"opened": opened, "focused": focused, "reused": reused, "placed": placed, "looks": looks, "marked": st, "gate": len(gate), "posted": posted, "logs": logs}))
 `;
   const r = spawnSync('python', ['-c', prog], { encoding: 'utf8' });
   if (r.status !== 0) return { err: (r.stderr || '').trim().split('\n').slice(-3).join(' | ') };
@@ -222,8 +231,16 @@ console.log('\nExisting app tabs');
   const c = run({ now: '2026-11-02T06:00:00', cfg: ORCA, morning: true, tradehubOpen: true });
   ok('the morning launch focuses the existing TradeHub tab and arms its Debrief', c.opened.length === 0 &&
     c.focused.join() === '4242' && c.placed.join() === '4242' && c.reused[0][2] === '#tbdebrief', JSON.stringify(c));
+  ok('…then refreshes that same tab', c.reused.length === 2 && c.reused[1].join() === 'https://a1-priv.av1.workers.dev/tradehub.html,4242' && c.logs.includes('TradeHub: refreshed.'), JSON.stringify(c));
   const d = run({ now: '2026-11-02T06:00:00', cfg: ORCA, morning: true });
   ok('the morning launch opens one TradeHub tab when absent', d.opened.length === 1 && /tradehub\.html#tbdebrief$/.test(d.opened[0][1]));
+  const e = run({ now: '2026-11-02T06:00:00', cfg: ORCA, morning: true, coldAfter: 3 });
+  ok('a closed Brave is started first, and its restored TradeHub tab is used, not a second one', !e.err && e.opened.length === 1 &&
+    e.opened[0].join() === 'brave.exe' && e.looks.join() === '1,1,1' && e.placed.join() === '4242' && e.reused.length === 2, JSON.stringify(e));
+  const f = run({ now: '2026-11-02T06:00:00', cfg: ORCA, morning: true, coldAfter: 99 });
+  ok('a restored session with no TradeHub in it still gets one tab', !f.err && f.opened.length === 2 && /#tbdebrief$/.test(f.opened[1][1]), JSON.stringify(f));
+  const g = run({ now: '2026-11-02T06:00:00', cfg: ORCA, deploy: true, confirm: true, tradehubOpen: true });
+  ok('Deploy reuses the open tab without reloading it', !g.err && g.reused.length === 0 && g.placed.join() === '4242', JSON.stringify(g));
 }
 
 fs.rmSync(TMP, { recursive: true, force: true });

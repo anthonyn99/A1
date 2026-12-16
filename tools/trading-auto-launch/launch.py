@@ -5,8 +5,8 @@ On every market weekday (Mon–Fri, skipping NYSE holidays), the FIRST time you
 wake / unlock / boot your laptop at or after 6 AM in this PC's own time zone, it
 first makes you confirm your Daily Reminder, and only then opens:
   - WeBull Desktop   →  left   panel
-  - TradeHub         →  middle panel  (focus the existing tab or open one when
-                        absent, then move its window to the middle panel)
+  - TradeHub         →  middle panel  (refresh the tab already open, or open one
+                        when absent, then move its window to the middle panel)
   - TaskHub          →  right  panel  (Brave app shortcut)
 
 THE ANALYSIS TAB IS NOT PART OF THIS FLOW ANY MORE. The prompt you picked in
@@ -1053,6 +1053,20 @@ if (-not $address.Current.HasKeyboardFocus -or $value.Current.Value -cne $destin
 'sent'
 """
 
+_PS_BRAVE_RELOAD = _PS_BRAVE_ADDRESS + r"""
+$hwnd = [IntPtr][long][Console]::ReadLine()
+$address = Get-Address ($AE::FromHandle($hwnd))
+if (-not $address) { exit }
+$value = $address.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+Start-Sleep -Milliseconds 500
+$current = Get-Page $value.Current.Value
+if (-not $current -or $current.GetLeftPart([UriPartial]::Path) -cne $page.GetLeftPart([UriPartial]::Path)) { exit }
+Initialize-Keyboard
+if ([MorningLaunch.BrowserWindow]::GetForegroundWindow() -ne $hwnd) { exit }
+[System.Windows.Forms.SendKeys]::SendWait('{F5}')
+'sent'
+"""
+
 
 def _find_brave_tab(url: str, title: str) -> int | None:
     """Select an existing app tab, including inactive tabs in other windows."""
@@ -1282,6 +1296,20 @@ def _primary_brave_hwnd():
     return max(braves, key=area)
 
 
+def _start_brave_if_closed(browser: str) -> bool:
+    """Start a fully closed Brave and let its session restore finish. True if it
+    had to be started."""
+    if _all_brave_hwnds():
+        return False
+    log("Brave is closed — starting it first and letting its session restore finish...")
+    subprocess.Popen([browser])          # plain start → restores previous session if configured
+    if _wait_for_any_brave_window(timeout=40):
+        _settle_brave_restore()          # wait until restored windows stop appearing
+    else:
+        log("Brave didn't come up in time on cold start — continuing anyway.")
+    return True
+
+
 def _open_browser_window(browser: str, url: str, pos: list):
     """Open url in the Brave window you already have open and return its HWND.
 
@@ -1302,13 +1330,7 @@ def _open_browser_window(browser: str, url: str, pos: list):
     IPC by reusing a window instead."""
     x, y, w, h = pos
 
-    if not _all_brave_hwnds():
-        log("Brave is closed — starting it first and letting its session restore finish...")
-        subprocess.Popen([browser])          # plain start → restores previous session if configured
-        if _wait_for_any_brave_window(timeout=40):
-            _settle_brave_restore()          # wait until restored windows stop appearing
-        else:
-            log("Brave didn't come up in time on cold start — continuing anyway.")
+    _start_brave_if_closed(browser)
 
     before = _all_brave_hwnds()
 
@@ -1369,19 +1391,38 @@ def _open_browser_window(browser: str, url: str, pos: list):
 
 
 def open_tradehub(debrief: bool = False):
-    """Focus TradeHub or open it if absent. The morning run arms its Debrief."""
+    """Work in the TradeHub tab already open; open one only when there is none.
+
+    The morning run (debrief) also refreshes that tab and arms its Debrief.
+    Deploy is pressed inside TradeHub, so it leaves the page as it is.
+
+    A closed Brave is started BEFORE looking: its restored session usually holds a
+    TradeHub tab, and looking first added a second one (2026-12-16)."""
     url = TRADEHUB_URL + ("#tbdebrief" if debrief else "")
-    try:
-        hwnd = _reuse_brave_tab(url, "TradeHub")
-    except RuntimeError as e:
-        log(str(e))
-        return None
+    brave = _find_brave()
+    started = bool(brave) and _start_brave_if_closed(brave)
+    # Restored tabs can take a moment to show their title and address.
+    tries = 5 if started else 1
+    for attempt in range(1, tries + 1):
+        hwnd = None
+        try:
+            hwnd = _reuse_brave_tab(url, "TradeHub")
+        except RuntimeError as e:
+            if attempt == tries:
+                log(str(e))
+                return None
+        if hwnd or attempt == tries:
+            break
+        time.sleep(2)
     if hwnd:
-        _place(hwnd, *TRADEHUB_POS)
         log("Reusing the open TradeHub tab.")
+        if debrief:
+            # Deliver the Debrief first: TradeHub keeps it across a reload.
+            sent = _ps_out(_PS_BRAVE_RELOAD, input_text=f"{TRADEHUB_URL}\n{hwnd}\n") == "sent"
+            log("TradeHub: refreshed." if sent else "WARNING: could not refresh the open TradeHub tab.")
+        _place(hwnd, *TRADEHUB_POS)
         return hwnd
 
-    brave = _find_brave()
     if not brave:
         log("ERROR: Brave not found. Set BRAVE_EXE_OVERRIDE at the top of this file.")
         return None
