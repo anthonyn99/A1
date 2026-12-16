@@ -26,6 +26,7 @@ export function isStale(confirmed, now = Date.now(), days = LESSON_STALE_DAYS) {
 /** A principle (2026-12-16): a durable trading truth from Tony's Content (risk, patience, discipline, how markets work),
  *  tagged `principle`. It guides how the Scouts choose and design; no strategy has to cite it, so it never goes stale. */
 export const PRINCIPLE = 'principle';
+/** Is a lesson (its tags a list, or the stored comma text) a principle? */
 export function isPrinciple(lesson) {
   const t = lesson && lesson.tags;
   return (Array.isArray(t) ? t : String(t || '').split(',')).includes(PRINCIPLE);
