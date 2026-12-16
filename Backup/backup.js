@@ -776,12 +776,20 @@
   // Mirrors _thbAllow in index.html: a snapshot that loses most of its content
   // is refused rather than allowed to overwrite a good one. Biased toward
   // refusing — a blocked good backup costs one retry, a permitted bad one costs
-  // everything.
+  // everything. The baseline (`prev`) is persisted in the vault, so it survives
+  // reloads. The check is per document because `observed` never loses keys: a
+  // count of paths can not fall, but one document can still be emptied.
   function shrinkOk(prev, next) {
     if (!prev) return { ok: true };
     var pd = Object.keys(prev.docs || {}).length, nd = Object.keys(next.docs || {}).length;
     if (pd >= 4 && nd < Math.floor(pd * A1B.SHRINK_RATIO)) {
       return { ok: false, why: 'document count fell from ' + pd + ' to ' + nd };
+    }
+    var ps = prev.sizes || {}, ns = next.sizes || {};
+    for (var p in ps) {
+      if (ps[p] >= 50000 && (ns[p] || 0) < Math.floor(ps[p] * A1B.SHRINK_RATIO)) {
+        return { ok: false, why: p.replace('dashboards/', '') + ' fell from ' + ps[p] + ' to ' + (ns[p] || 0) + ' bytes' };
+      }
     }
     if (prev.bytes >= 50000 && next.bytes < Math.floor(prev.bytes * A1B.SHRINK_RATIO)) {
       return { ok: false, why: 'size fell from ' + prev.bytes + ' to ' + next.bytes + ' bytes' };
@@ -805,7 +813,21 @@
     return true;
   }
 
-  var _lastSummary = null;   // { docs, bytes } of the last accepted snapshot
+  var _lastSummary = null;     // { bytes, sizes } of the last accepted snapshot
+  var _summaryLoaded = false;  // read from the vault once per session
+  async function loadSummary() {
+    if (_summaryLoaded) return _lastSummary;
+    _summaryLoaded = true;
+    try {
+      var s = await vGet('meta', 'lastSummary');
+      if (s && typeof s.bytes === 'number') return (_lastSummary = s);
+      // Vaults from before this was persisted: the newest accepted manifest.
+      var snaps = await listSnapshots();
+      var man = snaps.length ? await vGet('snapshots', String(snaps[0])) : null;
+      if (man && typeof man.bytes === 'number') _lastSummary = { bytes: man.bytes, sizes: {} };
+    } catch (e) {}
+    return _lastSummary;
+  }
 
   async function captureNow(opts) {
     opts = opts || {};
@@ -824,7 +846,7 @@
 
     // Content-address every document. Unchanged ones already exist under the
     // same hash, so the write is a no-op and the object is stored once.
-    var manifest = { at: Date.now(), schema: A1B.SCHEMA, docs: {}, bytes: 0 };
+    var manifest = { at: Date.now(), schema: A1B.SCHEMA, docs: {}, sizes: {}, bytes: 0 };
     var stored = 0, reused = 0;
     for (var i = 0; i < paths.length; i++) {
       var p = paths[i];
@@ -832,15 +854,18 @@
       var h = await objId(p, plain);
       manifest.docs[p] = h;
       manifest.bytes += plain.length;
+      manifest.sizes[p] = plain.length;
       if (await vGet('objects', h)) { reused++; continue; }
       await vPut('objects', h, await encryptStr(plain));
       stored++;
     }
 
+    if (!_lastSummary) await loadSummary();
     var guard = shrinkOk(_lastSummary, manifest);
-    if (!guard.ok) {
+    if (!guard.ok && !opts.acceptShrink) {
       console.error('[A1Backup] REFUSED a snapshot that loses most of its content — ' +
-                    guard.why + '. The previous backup is untouched.');
+                    guard.why + '. The previous backup is untouched.' +
+                    ' If this was deliberate, run A1Backup.capture({ acceptShrink: true }).');
       try { window._fbSyncAlert && window._fbSyncAlert('Backup',
         'A backup was refused because it would have dropped most of your data (' +
         guard.why + '). Nothing was overwritten.'); } catch (e) {}
@@ -850,7 +875,8 @@
 
     await vPut('snapshots', String(manifest.at), manifest);
     await vPut('meta', 'lastSnapshot', manifest.at);
-    _lastSummary = { docs: manifest.docs, bytes: manifest.bytes };
+    _lastSummary = { bytes: manifest.bytes, sizes: manifest.sizes };
+    await vPut('meta', 'lastSummary', _lastSummary);
     _dirty = false;
     // Mirror off-device, debounced. Deliberately not awaited: the local vault
     // is the copy that must never be delayed by a network round trip.
