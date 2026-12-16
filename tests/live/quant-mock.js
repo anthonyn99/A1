@@ -3,7 +3,7 @@
 // hour, the two providers' WebSockets faked, and a boot that opens TradeHub
 // with the switch on or off.
 //
-// Phase 6 adds /calibration, /paper and /backtests kept here.
+// Phase 6 adds /calibration and /backtests kept here.
 //
 // Phase 4 adds intraday bars (sessions 04:00 to 20:00 New York), /drawings
 // and /alerts kept here, and the chart library (lightweight-charts) served
@@ -288,7 +288,7 @@ const ALERT_CFG = () => ({
 });
 function quantApi() {
   const asked = [], posted = { snapshots: [], watchlists: [] };
-  const state = { snapshot: FIXTURE, watchlist: WATCHLIST, quotes: true, drawings: {}, alerts: [], signals: [], calibration: null, paper: [], backtests: [], ideas: null, dossier: {},
+  const state = { snapshot: FIXTURE, watchlist: WATCHLIST, quotes: true, drawings: {}, alerts: [], signals: [], calibration: null, backtests: [], ideas: null, dossier: {},
     // Phase 8: memory cards, conversations ({ id, title, created, pinned, turns: [] }), the archive.
     cards: [], convs: [], archive: { configured: true, files: [] },
     // Phase 9: Iris's planned answers, the stored brief, the snapshot before (What changed?), the browser units.
@@ -402,16 +402,13 @@ function quantApi() {
       if (p === '/alerts' && req.method === 'DELETE') { const id = u.searchParams.get('id'); state.alerts = state.alerts.filter((x) => x.id !== id); return { json: { ok: true, id } }; }
       if (p === '/signals' && req.method === 'GET') return { json: { ok: true, signals: state.signals } };
       if (p === '/signals' && req.method === 'POST') { const b = JSON.parse(req.postData); (posted.signals = posted.signals || []).push(b); for (const x of b.signals) if (!state.signals.some((y) => y.id === x.id)) state.signals.push({ ...x, done: false }); return { json: { ok: true, sent: b.signals.length } }; }
-      // Phase 6: calibration, paper trades, saved backtests.
+      // Phase 6: calibration, saved backtests.
       if (p === '/calibration' && req.method === 'GET') return { json: { ok: true, calibration: state.calibration } };
       if (p.startsWith('/paper/')) { const r = paperRoutes(state.pp, posted, req, u, p); if (r) return r; }
       // Batch 4: /trade/alpaca/* is /paper/*; /trade/webull/* has its own account and records into posted.wb.
       if (p === '/trade/brokers') return { json: { ok: true, mode: 'paper', brokers: [{ id: 'alpaca', ready: true }, { id: 'webull', ready: true }] } };
       if (p.startsWith('/trade/alpaca/')) { const r = paperRoutes(state.pp, posted, req, u, '/paper/' + p.slice('/trade/alpaca/'.length)); if (r) return r; }
       if (p.startsWith('/trade/webull/')) { posted.wb = posted.wb || {}; const r = paperRoutes(state.wb, posted.wb, req, u, '/paper/' + p.slice('/trade/webull/'.length)); if (r) return r; }
-      if (p === '/paper' && req.method === 'GET') return { json: { ok: true, paper: state.paper } };
-      if (p === '/paper' && req.method === 'POST') { const s = JSON.parse(req.postData).signal; (posted.paper = posted.paper || []).push(s); if (!state.paper.some((x) => x.id === s.id)) state.paper.unshift({ ...s, followed: CLOCK, paper: true }); return { json: { ok: true, id: s.id } }; }
-      if (p === '/paper' && req.method === 'DELETE') { const id = u.searchParams.get('id'); state.paper = state.paper.filter((x) => x.id !== id); return { json: { ok: true } }; }
       if (p === '/backtests' && req.method === 'GET') return { json: { ok: true, backtests: state.backtests.map(({ curve, ...x }) => x) } };
       const bt = /^\/backtests\/(\w+)$/.exec(p);
       if (bt && req.method === 'GET') { const x = state.backtests.find((y) => y.id === bt[1]); return x ? { json: { ok: true, backtest: x } } : { status: 404, json: { ok: false } }; }

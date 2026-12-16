@@ -18,9 +18,9 @@ const ok = (name, cond, extra) => {
 // The statements the worker uses, over plain maps.
 function fakeDb() {
   const usage = new Map(), health = new Map(), meta = new Map(), kv = new Map(), kvAt = new Map(), corrections = [], snapshots = new Map(), drawings = new Map(), alerts = new Map(), signals = new Map();
-  const calibration = [], paper = new Map(), backtests = new Map();
+  const calibration = [], backtests = new Map();
   // Phase 6's tables (0006_backtest.sql): db.no6 = true plays a database without them.
-  const six = (sql) => { const m = /\b(calibration|paper|backtests)\b/.exec(sql); if (db.no6 && m) throw new Error('D1_ERROR: no such table: ' + m[1]); };
+  const six = (sql) => { const m = /\b(calibration|backtests)\b/.exec(sql); if (db.no6 && m) throw new Error('D1_ERROR: no such table: ' + m[1]); };
   const newest = (rows) => rows.sort((a, b) => b.due - a.due)[0] || null;
   const SKIP = 5 * 60000;
   const stmt = (sql, args = []) => ({
@@ -28,7 +28,6 @@ function fakeDb() {
     async first() {
       six(sql);
       if (/^SELECT at, body FROM calibration ORDER BY at DESC/.test(sql)) return calibration.slice().sort((a, b) => b.at - a.at || b.id - a.id)[0] || null;
-      if (/^SELECT COUNT\(\*\) AS n FROM paper/.test(sql)) return { n: paper.size };
       if (/^SELECT \* FROM backtests WHERE id = \?/.test(sql)) return backtests.get(args[0]) || null;
       if (/^SELECT 1/.test(sql)) return { one: 1 };
       if (/FROM usage WHERE day = \? AND service = \?/.test(sql)) { const n = usage.get(args[0] + '|' + args[1]); return n == null ? null : { n }; }
@@ -52,7 +51,6 @@ function fakeDb() {
     },
     async all() {
       six(sql);
-      if (/FROM paper p LEFT JOIN signals s ON s\.id = p\.id/.test(sql)) return { results: [...paper.values()].sort((a, b) => b.created - a.created).map((p) => { const s = signals.get(p.id) || {}; return { pid: p.id, followed: p.created, psig: p.signal, status: s.status, done: s.done, r: s.r, grade: s.grade }; }) };
       if (/^SELECT id, name, created, spec, summary FROM backtests/.test(sql)) return { results: [...backtests.values()].sort((a, b) => b.created - a.created).slice(0, args[0]) };
       if (/FROM usage WHERE day = \?/.test(sql)) return { results: [...usage].filter(([k]) => k.startsWith(args[0] + '|')).map(([k, n]) => ({ service: k.split('|')[1], n })).sort((a, b) => a.service.localeCompare(b.service)) };
       if (/FROM provider_health/.test(sql)) return { results: [...health.values()].map((h) => ({ ...h })) };
@@ -77,8 +75,6 @@ function fakeDb() {
       six(sql);
       if (/^INSERT INTO calibration/.test(sql)) { calibration.push({ id: calibration.length ? Math.max(...calibration.map((x) => x.id)) + 1 : 1, at: args[0], by: args[1], body: args[2] }); db.writes++; return {}; }
       if (/^DELETE FROM calibration WHERE id NOT IN/.test(sql)) { const keep = new Set(calibration.slice().sort((a, b) => b.at - a.at || b.id - a.id).slice(0, args[0]).map((x) => x.id)); for (let i = calibration.length - 1; i >= 0; i--) if (!keep.has(calibration[i].id)) calibration.splice(i, 1); return {}; }
-      if (/^INSERT INTO paper/.test(sql)) { if (!/ON CONFLICT \(id\) DO NOTHING/.test(sql)) throw new Error('paper insert must not overwrite'); if (!paper.has(args[0])) { paper.set(args[0], { id: args[0], signal: args[1], created: args[2] }); db.writes++; } return {}; }
-      if (/^DELETE FROM paper WHERE id = \?/.test(sql)) { paper.delete(args[0]); return {}; }
       if (/^INSERT INTO usage/.test(sql)) { const k = args[0] + '|' + args[1]; usage.set(k, (usage.get(k) || 0) + args[2]); return {}; }
       // The cap row: only the skip window and the reason change.
       if (/^INSERT INTO provider_health/.test(sql) && /SET skip_until = excluded\.skip_until, detail/.test(sql)) {
@@ -122,7 +118,7 @@ function fakeDb() {
       throw new Error('fakeDb.run: ' + sql);
     },
   });
-  const db = { prepare: (sql) => stmt(sql), batches: [], batch: async (list) => { db.batches.push(list.length); for (const s of list) await s.run(); return []; }, usage, health, meta, kv, kvAt, corrections, snapshots, drawings, alerts, signals, calibration, paper, backtests, writes: 0 };
+  const db = { prepare: (sql) => stmt(sql), batches: [], batch: async (list) => { db.batches.push(list.length); for (const s of list) await s.run(); return []; }, usage, health, meta, kv, kvAt, corrections, snapshots, drawings, alerts, signals, calibration, backtests, writes: 0 };
   return db;
 }
 
@@ -736,7 +732,7 @@ globalThis.fetch = async (url, init = {}) => {
   r = await call(env, '/signals', { key: GOOD, method: 'POST', body: { signals: [sig(), sig({ id: 'sdef456', setup: 'sweep' })] } });
   ok('...but signals already stored never count: re-sending them is fine and writes nothing', r.status === 200 && r.body.added === 0);
 
-  console.log('\nPhase 6: calibration, paper trades, saved backtests');
+  console.log('\nPhase 6: calibration, saved backtests');
   let e6 = { DB: fakeDb(), ALLOWED_KEYS: hash };
   e6.DB.no6 = true;
   r = await call(e6, '/calibration', { key: GOOD });
@@ -744,7 +740,7 @@ globalThis.fetch = async (url, init = {}) => {
   r = await call(e6, '/backtests', { key: GOOD });
   ok('...saved runs read as none', r.status === 200 && r.body.backtests.length === 0);
   e6 = { DB: fakeDb(), ALLOWED_KEYS: hash };
-  ok('the routes need the key', (await call(e6, '/calibration')).status === 401 && (await call(e6, '/backtests')).status === 401 && (await call(e6, '/paper')).status === 401);
+  ok('the routes need the key', (await call(e6, '/calibration')).status === 401 && (await call(e6, '/backtests')).status === 401);
   const cal = (n) => ({ v: 1, setups: { orb: { all: { n, wins: 10 } } }, weights: {}, fittedAt: n });
   r = await call(e6, '/calibration', { key: GOOD, method: 'PUT', body: { calibration: cal(1), by: 'runner' } });
   ok('a calibration is stored (one insert, in one batch with the trim)', r.status === 200 && e6.DB.calibration.length === 1 && e6.DB.batches[e6.DB.batches.length - 1] === 2);
@@ -755,17 +751,10 @@ globalThis.fetch = async (url, init = {}) => {
   bad6.push((await call(e6, '/calibration', { key: GOOD, method: 'PUT', body: { calibration: { v: 2, setups: {} } } })).status);
   bad6.push((await call(e6, '/calibration', { key: GOOD, method: 'PUT', body: { calibration: { v: 1, setups: { x: 'y'.repeat(410000) } } } })).status);
   ok('refused: a wrong version, over 400 KB', bad6.join() === '400,413', bad6.join());
-  r = await call(e6, '/paper', { key: GOOD, method: 'POST', body: { signal: sig({ id: 'spaper1' }) } });
-  const wp = e6.DB.writes;
-  await call(e6, '/paper', { key: GOOD, method: 'POST', body: { signal: sig({ id: 'spaper1', verdict: 'GO' }) } });
-  ok('a paper trade is one write; following again writes nothing', r.status === 200 && e6.DB.paper.size === 1 && e6.DB.writes === wp);
-  ok('...a bad signal is refused as the ledger refuses it', (await call(e6, '/paper', { key: GOOD, method: 'POST', body: { signal: sig({ id: 'spaper2', verdict: 'BUY' }) } })).status === 400);
-  await call(e6, '/signals', { key: GOOD, method: 'POST', body: { signals: [sig({ id: 'spaper1' })] } });
-  await call(e6, '/grades', { key: GOOD, method: 'POST', body: { grades: [{ id: 'spaper1', status: 'target1', done: true, r: 1.5, mfe: 2 }] } });
-  r = await call(e6, '/paper', { key: GOOD });
-  ok('GET /paper gives each one with the ledger grade', r.body.paper.length === 1 && r.body.paper[0].r === 1.5 && r.body.paper[0].status === 'target1' && r.body.paper[0].done === true && r.body.paper[0].entry === 180 && r.body.paper[0].paper === true, JSON.stringify(r.body));
-  r = await call(e6, '/paper?id=spaper1', { key: GOOD, method: 'DELETE' });
-  ok('DELETE stops following it', r.status === 200 && e6.DB.paper.size === 0);
+  const w6 = e6.DB.writes, gone = [];
+  for (const [route, method] of [['/paper', 'GET'], ['/paper', 'POST'], ['/paper?id=spaper1', 'DELETE']]) gone.push((await call(e6, route, { key: GOOD, method, body: method === 'POST' ? { signal: sig({ id: 'spaper1' }) } : undefined })).status);
+  ok('the Scanner\'s watched-ideas routes (GET/POST/DELETE /paper) are gone: 404 and nothing written; the old paper table is left alone (Tony 2026-12-16)', gone.join() === '404,404,404' && e6.DB.writes === w6
+    && !/\bpaper\b/.test(require('fs').readFileSync(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', 'backtest.js'), 'utf8')), gone.join());
   const curve = Array.from({ length: 500 }, (_, i) => [i, 100 + i]);
   const runId = 'bfixture1';
   e6.DB.backtests.set(runId, { id: runId, name: 'RSI dip', created: 1, spec: JSON.stringify({ v: 1, name: 'RSI dip' }),

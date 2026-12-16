@@ -44,7 +44,7 @@ const MIN = 60000;
     await js(`document.querySelector('[data-tkp-tab="overview"]').click(); 1`); await sleep(200);
     await js(`document.querySelector('[data-tkp-close]').click(); 1`);
     await until(`!document.querySelector('[data-tkp]')`, 3000);
-    for (const v of ['ledger', 'score', 'paper', 'board']) { await js(`document.querySelector('[data-sc-view="${v}"]').click(); 1`); await sleep(120); }
+    for (const v of ['ledger', 'score', 'board']) { await js(`document.querySelector('[data-sc-view="${v}"]').click(); 1`); await sleep(120); }
     // Iris is the dock only (2026-12-08): open it, its sidebar, Settings, then close it all again.
     await js(`var d=document.querySelector('[data-nq-dock]'); if(d.hidden) document.querySelector('[data-nq-launch]').click(); 1`);
     await until(`!document.querySelector('[data-nq-dock]').hidden && document.querySelector('[data-nq-dock] [data-nq-side-btn]')`, 15000);

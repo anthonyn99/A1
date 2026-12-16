@@ -1,21 +1,17 @@
 // Phase 6's routes (A1-Priv docs/TradeHub/quant/phase-06.md): the setups'
-// calibration table, paper trades, and saved strategy backtests. All in D1
+// calibration table and saved strategy backtests. All in D1
 // (migrations/0006_backtest.sql). Before that migration is applied, every
 // read answers empty and every write 503 with what is missing.
 //
 //   GET  /calibration             { calibration }  the newest table (or null)
 //   PUT  /calibration             { calibration }  the weekly backtest's table; the last 12 are kept
-//   GET  /paper                   { paper }        followed signals, with their grades from the ledger
-//   POST /paper                   { signal }       follow one on paper (its id is the signal's)
-//   DELETE /paper?id=             stop following one
 //   GET  /backtests               { backtests }    saved runs, newest first, without their curves
 //   GET  /backtests/:id           { backtest }     one run, with its curve
 import { fail, json } from './http.js';
-import { checkSignal } from './signals.js';
 import { bodyOf } from './charts.js';
 
-export const CAL_BYTES = 400_000, CAL_KEEP = 12, PAPER_MAX = 500, BACKTESTS_MAX = 200;
-const RUN_ID_RE = /^b[0-9a-z]{6,20}$/, SIG_ID_RE = /^s[0-9a-z]{4,16}$/;
+export const CAL_BYTES = 400_000, CAL_KEEP = 12, BACKTESTS_MAX = 200;
+const RUN_ID_RE = /^b[0-9a-z]{6,20}$/;
 
 /** A D1 error that means "this table is not there yet" (the migration is not applied). */
 const noTable = (e) => /no such table/i.test(String((e && e.message) || e));
@@ -44,36 +40,6 @@ export async function putCalibration(env, req) {
   ];
   await guarded(env.DB.batch ? env.DB.batch(stmts) : (async () => { for (const s of stmts) await s.run(); })());
   return json({ ok: true, at: now });
-}
-
-/** GET /paper: one read, each followed signal with its grade from the ledger. */
-export async function getPaper(env) {
-  const rows = await guarded(env.DB.prepare('SELECT p.id AS pid, p.created AS followed, p.signal AS psig, s.status, s.done, s.r, s.grade FROM paper p LEFT JOIN signals s ON s.id = p.id ORDER BY p.created DESC LIMIT ?').bind(PAPER_MAX).all(), { results: [] });
-  const paper = (rows.results || []).map((r) => {
-    let sig = {}, grade = {};
-    try { sig = JSON.parse(r.psig) || {}; } catch (e) {}
-    try { grade = r.grade ? JSON.parse(r.grade) || {} : {}; } catch (e) {}
-    return { ...sig, ...grade, id: r.pid, followed: r.followed, status: r.status || sig.status || 'open', done: !!r.done, r: r.r == null ? null : r.r, paper: true };
-  });
-  return json({ ok: true, paper });
-}
-/** POST /paper { signal }: one write; following the same signal again changes nothing. */
-export async function postPaper(env, req) {
-  const b = await bodyOf(req, 6000);
-  const s = b && b.signal;
-  const row = checkSignal(s);   // the same checks as the ledger
-  const n = await guarded(env.DB.prepare('SELECT COUNT(*) AS n FROM paper').first());
-  if (n && n.n >= PAPER_MAX) throw fail(429, 'at most ' + PAPER_MAX + ' paper trades');
-  const keep = { ...JSON.parse(row.body), symbol: row.symbol, setup: row.setup, horizon: row.horizon, dir: row.dir, at: row.at, expires: row.expires, verdict: row.verdict, score: row.score, regime: row.regime };
-  await guarded(env.DB.prepare('INSERT INTO paper (id, signal, created) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING').bind(row.id, JSON.stringify(keep), Date.now()).run());
-  return json({ ok: true, id: row.id });
-}
-/** DELETE /paper?id=: one write. */
-export async function deletePaper(env, url) {
-  const id = String(url.searchParams.get('id') || '');
-  if (!SIG_ID_RE.test(id)) throw fail(400, 'id is needed');
-  await guarded(env.DB.prepare('DELETE FROM paper WHERE id = ?').bind(id).run());
-  return json({ ok: true });
 }
 
 const runOut = (r, withCurve) => {

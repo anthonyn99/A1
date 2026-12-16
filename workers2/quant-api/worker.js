@@ -38,7 +38,6 @@
 //   POST /signals                  { signals }   new signals; one already stored is left as it is
 //   POST /grades                   { grades }    what happened to open signals
 //   GET/PUT /calibration           the setups' measured table (lib/backtest.js)
-//   GET/POST/DELETE /paper         signals followed on paper (watched ideas)
 //   /paper/…                       paper trading on Alpaca's PAPER account (lib/paper.js: the only order code)
 //   GET /backtests, GET /backtests/:id   read-only strategy backtest history
 //   GET  /dossier?symbol&cik       the ticker dossier's parts (lib/dossier.js; at most 6 provider calls)
@@ -79,7 +78,7 @@ import * as alpaca from './providers/alpaca.js';
 import { finnhub, publicCom, tiingo } from './providers/others.js';
 import { fail, json } from './lib/http.js';
 import { getSignals, postSignals, postGrades, cortexSignals } from './lib/signals.js';
-import { getCalibration, putCalibration, getPaper, postPaper, deletePaper, listBacktests, getBacktest } from './lib/backtest.js';
+import { getCalibration, putCalibration, listBacktests, getBacktest } from './lib/backtest.js';
 import { getDossier, getFundamentals, getIdeas, postIdeas, postShortVolume } from './lib/dossier.js';
 import { getFilings } from './lib/filings.js';
 import * as files from './lib/files.js';
@@ -219,9 +218,6 @@ async function route(req, env, url, ctx) {
   if (p === '/grades' && m === 'POST') return postGrades(env, req, (hits) => later(ctx, alerts.raise(env, 'graded', hits).catch((e) => console.warn('graded alerts:', e.message || e))));
   if (p === '/calibration' && m === 'GET') return getCalibration(env);
   if (p === '/calibration' && m === 'PUT') return putCalibration(env, req);
-  if (p === '/paper' && m === 'GET') return getPaper(env);
-  if (p === '/paper' && m === 'POST') return postPaper(env, req);
-  if (p === '/paper' && m === 'DELETE') return deletePaper(env, url);
   // Paper trading (Phase 9C, lib/paper.js): the only order code, Alpaca PAPER only.
   if (p.startsWith('/paper/')) return paperRoute(req, env, url, p, m);
   // One address per broker (Batch 4 T1): /trade/alpaca/* is /paper/*, /trade/webull/* the Webull sandbox.

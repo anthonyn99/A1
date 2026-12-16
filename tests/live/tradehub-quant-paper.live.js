@@ -103,7 +103,7 @@ const MIN = 60000;
   await tab('scanner');
   await until(`document.querySelector('[data-sc-sig="sgo00001"]')`, 15000);
   await js(`document.querySelector('[data-sc-sig="sgo00001"]').click(); 1`);
-  ok('a signal\'s detail has "Place on paper" and "Watch as an idea"', await until(`document.querySelector('[data-sc-place]') && document.querySelector('[data-sc-follow]')`, 8000));
+  ok('a signal\'s detail has "Place on paper" (the old "Watch as an idea" is gone, Tony 2026-12-16)', await until(`document.querySelector('[data-sc-place]')`, 8000) && await js(`return !document.querySelector('[data-sc-follow]');`));
   await js(`document.querySelector('[data-sc-place]').click(); 1`);
   ok('...the ticket opens with the signal\'s bracket: entry 164.03, stop 163.60, target 164.70', await until(`${T} && ${T}.querySelector('[data-ot-limit]') && ${T}.querySelector('[data-ot-limit]').value==='164.03' && ${T}.querySelector('[data-ot-slPrice]').value==='163.6' && ${T}.querySelector('[data-ot-tpPrice]').value==='164.7'`, 8000), await js(`return ${T} ? ${T}.innerText.slice(0,300) : 'no ticket';`));
   await js(`${T}.querySelector('[data-ot-cancel]').click(); 1`);
