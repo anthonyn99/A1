@@ -1,10 +1,12 @@
 # Line-ending policy.
 #
-# core.autocrlf is true on this machine, which converts LF -> CRLF on checkout.
-# For shell scripts that silently breaks execution: `#!/bin/sh\r` is not a valid
-# interpreter, so a fresh clone would get a pre-commit hook that never runs —
-# taking the index.html data-loss guard and the repo-integrity check with it.
-# Pin the formats that care, and leave everything else to autocrlf.
+# core.autocrlf is true on these machines and would check text out as CRLF. Tests match
+# source with a literal \n (D-11, 2026-12-15), and `#!/bin/sh\r` breaks hooks, so every text
+# file is LF in the working tree. Files already stored CRLF in the index are left as they are
+# (no renormalize).
+
+# Every text file: LF in the index and on disk, whatever core.autocrlf says.
+* text=auto eol=lf
 
 # Shell scripts and git hooks must stay LF or they will not execute.
 *.sh            text eol=lf
