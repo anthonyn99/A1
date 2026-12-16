@@ -93,7 +93,7 @@ async function liveRows(env, at) {
 }
 
 /** Each lab run session in words (tools/strat research.mjs dueSession, sweep, study). */
-export const RUN_LABEL = { premarket: 'Before the open', midday: 'Midday', postclose: 'After the close', invest: 'Invest run', now: 'Research now', sweep: 'Library sweep', study: 'Trading strats study' };
+export const RUN_LABEL = { premarket: 'Before the open', midday: 'Midday', postclose: 'After the close', invest: 'Invest run', now: 'Research now', sweep: 'Library sweep', study: 'Content study' };
 
 /** An ended lab run → "research ready" (or "did not run"). */
 export function runItem(r, today = null) {

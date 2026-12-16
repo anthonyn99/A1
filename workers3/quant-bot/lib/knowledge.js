@@ -8,7 +8,7 @@
 //   POST /content/studied { url, title?, lessons?, note? }
 // Words only: nothing here is run, and a lesson never trades by itself (a strategy built from it passes the Helios Gate).
 import { json } from './lab.js';
-import { confirmedOf, isStale } from '../core/lesson-age.js';
+import { confirmedOf, isStale, isPrinciple } from '../core/lesson-age.js';
 import { postIdea } from './desk.js';
 
 export const KNOW_ID = /^k-[a-z0-9-]{3,40}$/, STATUSES = ['active', 'tested', 'retired'], AUTHORS = ['claude', 'tony'];
@@ -17,7 +17,7 @@ const text = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n)
 const URL_RE = /^https:\/\/[^\s]{4,500}$/;
 
 export async function getKnowledge({ DB }, now = Date.now()) {
-  const { results } = await DB.prepare('SELECT * FROM bot_knowledge ORDER BY updated DESC LIMIT 200').all();
+  const { results } = await DB.prepare('SELECT * FROM bot_knowledge ORDER BY updated DESC LIMIT 500').all();
   const { results: specs } = await DB.prepare("SELECT id, version, stage, updated, spec FROM strategies WHERE spec LIKE '%\"sources\"%' ORDER BY updated DESC LIMIT 200").all();
   const by = new Map();
   for (const s of specs) {
@@ -30,7 +30,7 @@ export async function getKnowledge({ DB }, now = Date.now()) {
     source: r.source_url ? { url: r.source_url, title: r.source_title } : null, status: r.status, author: r.author, created: r.created, updated: r.updated, strategies: (by.get(r.id) || []).map(({ updated, ...x }) => x) })) });   // `updated` only dates the lesson
 }
 
-const lessonAge = (r, strats, now) => { const confirmed = confirmedOf(r, strats); return { confirmed, stale: isStale(confirmed, now) }; };
+const lessonAge = (r, strats, now) => { const confirmed = confirmedOf(r, strats); return { confirmed, stale: !isPrinciple(r) && isStale(confirmed, now) }; };
 
 export async function postKnowledge({ DB }, b, now = Date.now()) {
   if (!b || typeof b !== 'object') return bad('a lesson is an object');
@@ -56,15 +56,17 @@ export const reviveText = (r) => ('Test this lesson again and cite ' + r.id + ' 
 export async function reviveKnowledge(env, b, now = Date.now()) {
   const id = b && typeof b.id === 'string' ? b.id : '';
   if (!KNOW_ID.test(id)) return bad('the id is k- and 3 to 40 lowercase letters, digits or dashes');
-  const r = await env.DB.prepare('SELECT id, title, lesson, hypothesis, status FROM bot_knowledge WHERE id = ?').bind(id).first();
+  const r = await env.DB.prepare('SELECT id, title, lesson, hypothesis, tags, status FROM bot_knowledge WHERE id = ?').bind(id).first();
   if (!r) return bad('no such lesson', 404);
   await env.DB.prepare('UPDATE bot_knowledge SET updated = ? WHERE id = ?').bind(now, id).run();
+  if (isPrinciple(r)) return json({ ok: true, id, confirmed: now, idea: null });   // nothing to backtest: it guides the Scouts
   const idea = await (await postIdea(env, { text: reviveText(r) }, now)).json();
   return json({ ok: true, id, confirmed: now, idea: idea.ok ? { id: idea.id, role: idea.role, already: !!idea.already } : null });
 }
 
+/** Every post ever studied: the study skips these, so a short list would have old posts watched again. */
 export async function getStudied({ DB }) {
-  const { results } = await DB.prepare('SELECT url, title, studied, lessons, note FROM bot_content_studied ORDER BY studied DESC LIMIT 500').all();
+  const { results } = await DB.prepare('SELECT url, title, studied, lessons, note FROM bot_content_studied ORDER BY studied DESC LIMIT 5000').all();
   return json({ ok: true, items: results });
 }
 

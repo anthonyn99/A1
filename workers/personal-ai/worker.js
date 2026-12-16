@@ -3985,7 +3985,7 @@ export function igParseSession(raw) {
   return g && t.length < 400 ? { sid: t, uid: g[1] } : null;
 }
 // One post as Everwell stores it: {c, k, d, t, u, i, m} (as the bookmarklet made it).
-export function igPostOf(md) {
+export function igPostOf(md, slides = 10) {
   if (!md || !/^[A-Za-z0-9_-]{5,40}$/.test(md.code || '')) return null;
   const cdn = (u) => (IG_CDN.test(u || '') ? u : '');
   const pic = (x, big) => {
@@ -4002,7 +4002,7 @@ export function igPostOf(md) {
   const kids = md.carousel_media && md.carousel_media.length ? md.carousel_media : [md];
   return { c: md.code, k: md.media_type === 8 ? 's' : md.product_type === 'clips' ? 'r' : md.media_type === 2 ? 'v' : 'p',
     d: Math.round(md.video_duration || 0), t: String((md.caption && md.caption.text) || '').replace(/\s+/g, ' ').trim().slice(0, 90),
-    u: (md.user && md.user.username) || '', i: pic(kids[0]), m: kids.slice(0, 10).map(one).filter((z) => z.u) };
+    u: (md.user && md.user.username) || '', i: pic(kids[0]), m: kids.slice(0, slides).map(one).filter((z) => z.u) };
 }
 // Why Instagram refused, from its status and body.
 export function igWhy(status, body) {
@@ -4139,8 +4139,8 @@ async function handleIgPosts(body, env) {
 // POST /ig/content/new {match?, skip, limit?} (Bearer: Tony's Orca key, its
 // SHA-256 in the CONTENT_KEY_HASH secret) → { ok, collections, posts, pending, out, miss }.
 // Helios's study job on Tony's PC (A1-Priv tools/strat/study.mjs, 2026-12-05):
-// the posts of TradeHub Content's strategy collection(s) (title matches `match`,
-// default "strat") that are not in `skip` (already studied), newest first, with
+// the posts of TradeHub Content's collections whose title matches `match` (a word,
+// or a list of words: any of them; default "strat") that are not in `skip` (already studied), newest first, with
 // a fresh signed-in video link and the FULL caption (a reel's rules are often
 // written there). One Firestore read; Instagram is asked only for new posts, so a
 // morning with nothing new costs one read. No browser, no Everwell page.
@@ -4149,8 +4149,14 @@ async function handleIgPosts(body, env) {
 // playlists and videos of the same Content whose title matches, [{ title, list, video }]; the PC lists a playlist's
 // videos itself (GET /yt/playlist) and studies the ones it has not studied, so nothing here asks YouTube.
 const CONTENT_NEW_MAX = 12;
+const CONTENT_SLIDES = 20;   // a carousel's every slide (the stored Content keeps 10)
+/** The titles `match` names: one word or a list of up to 5, each reduced to plain words (never a pattern). */
+export function contentMatcher(match) {
+  const words = (Array.isArray(match) ? match : [match]).slice(0, 5).map((w) => String(w || '').replace(/[^\w ]/g, '').trim()).filter(Boolean);
+  return new RegExp(words.length ? words.join('|') : 'strat', 'i');
+}
 export function contentYouTube(list, match) {
-  const re = new RegExp(String(match || 'strat').replace(/[^\w ]/g, '').trim() || 'strat', 'i'), out = [];
+  const re = contentMatcher(match), out = [];
   for (const it of Array.isArray(list) ? list : []) {
     if (!it || !re.test(String(it.title || it.name || ''))) continue;
     let u; try { u = new URL(String(it.url || '')); } catch (e) { continue; }
@@ -4164,7 +4170,7 @@ export function contentYouTube(list, match) {
   return out;
 }
 export function contentPending(list, match, skip) {
-  const re = new RegExp(String(match || 'strat').replace(/[^\w ]/g, '').trim() || 'strat', 'i');
+  const re = contentMatcher(match);
   const done = new Set(skip), cols = [], pending = [], seen = new Set();
   for (const it of Array.isArray(list) ? list : []) {
     const cid = String(it?.igc?.cid || '');
@@ -4204,7 +4210,7 @@ async function handleContentNew(req, body, env) {
     const one = async ({ c, cid }) => {
       const t = await igApi('media/' + igCodeToId(c) + '/info/', s);
       if (!t.j) { if (t.why === 'gone') out.push(c); else { miss.push(c); why.push(t.why); } return; }
-      const m = t.j.items && t.j.items[0], q = igPostOf(m);
+      const m = t.j.items && t.j.items[0], q = igPostOf(m, CONTENT_SLIDES);
       if (!q) { out.push(c); return; }
       posts.push({ c, cid, u: q.u, k: q.k, d: q.d, caption: String((m.caption && m.caption.text) || '').slice(0, 2200),
         videos: q.m.filter((z) => z.t === 'v' && z.u).map((z) => z.u), images: q.m.filter((z) => z.t === 'i' && z.u).map((z) => z.u) });

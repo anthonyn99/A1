@@ -61,6 +61,15 @@ const assert = require('node:assert/strict');
   assert.equal(got.pending[0].cid, '179555555555');
   assert.deepEqual(contentPending(content, 'Trading Strats', []).pending.map((p) => p.c), ['SSSS1', 'SSSS2', 'SSSS3']);
   assert.deepEqual(contentPending(content, '.*(', []).cols.length, 2, 'a hostile match is reduced to plain words');
+  // 2026-12-16 (Tony: "wire my Trading Collection to Watch For Me as well"): a list of words matches any of them, once each.
+  const both = contentPending(content, ['trading', 'strat'], ['AAAAA']);
+  assert.deepEqual(both.cols.map((c) => c.title), ['Trading', 'Trading Strats', 'More strategies']);
+  assert.deepEqual(both.pending.map((p) => p.c), ['BBBBB', 'SSSS1', 'SSSS2', 'SSSS3', 'SSSS4']);
+  assert.equal(contentPending(content, ['.*', '('], []).cols.length, 2, 'a hostile list falls back to the default');
+  const { igPostOf } = await import('../workers/personal-ai/worker.js');
+  const kid = { image_versions2: { candidates: [{ width: 1080, url: 'https://scontent.cdninstagram.com/x.jpg' }] } };
+  const big = { code: 'CAROUSEL1', media_type: 8, carousel_media: Array(14).fill(kid) };
+  assert.deepEqual([igPostOf(big).m.length, igPostOf(big, 20).m.length], [10, 14], 'the study reads every slide; the stored post keeps 10');
   // The Guardian pass first (no pass: 401), then the content key (403).
   const crypto = await import('node:crypto');
   const pb = Buffer.from(JSON.stringify({ o: 'tony', v: 'pc', iat: 1, exp: 4e9, k: 'pc' })).toString('base64url');
