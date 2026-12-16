@@ -1053,17 +1053,16 @@ if (-not $address.Current.HasKeyboardFocus -or $value.Current.Value -cne $destin
 'sent'
 """
 
+# Brave's own Reload button, pressed directly: unlike F5 it needs no keyboard focus.
 _PS_BRAVE_RELOAD = _PS_BRAVE_ADDRESS + r"""
-$hwnd = [IntPtr][long][Console]::ReadLine()
-$address = Get-Address ($AE::FromHandle($hwnd))
+$window = $AE::FromHandle([IntPtr][long][Console]::ReadLine())
+$address = Get-Address $window
 if (-not $address) { exit }
-$value = $address.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
-Start-Sleep -Milliseconds 500
-$current = Get-Page $value.Current.Value
+$current = Get-Page $address.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
 if (-not $current -or $current.GetLeftPart([UriPartial]::Path) -cne $page.GetLeftPart([UriPartial]::Path)) { exit }
-Initialize-Keyboard
-if ([MorningLaunch.BrowserWindow]::GetForegroundWindow() -ne $hwnd) { exit }
-[System.Windows.Forms.SendKeys]::SendWait('{F5}')
+$reload = $window.FindFirst($DESC, (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'ReloadButton')))
+if (-not $reload) { exit }
+$reload.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 'sent'
 """
 
@@ -1096,19 +1095,6 @@ def _find_brave_tab(url: str, title: str) -> int | None:
             return int(result)
         raise RuntimeError(f"Brave could not verify the {title} tab")
     return None
-
-
-def _reuse_brave_tab(url: str, title: str) -> int | None:
-    """Focus the matching tab and deliver a fragment using its current page URL."""
-    base, mark, fragment = url.partition("#")
-    hwnd = _find_brave_tab(base, title)
-    if hwnd is None:
-        return None
-    if not _focus_window(hwnd):
-        raise RuntimeError(f"Could not focus the open {title} tab")
-    if mark and _ps_out(_PS_BRAVE_SET_FRAGMENT, input_text=f"{base}\n{hwnd}\n#{fragment}\n") != "sent":
-        raise RuntimeError(f"Could not deliver the request to the open {title} tab")
-    return hwnd
 
 
 def _wb_current_account() -> str:
@@ -1406,7 +1392,7 @@ def open_tradehub(debrief: bool = False):
     for attempt in range(1, tries + 1):
         hwnd = None
         try:
-            hwnd = _reuse_brave_tab(url, "TradeHub")
+            hwnd = _find_brave_tab(TRADEHUB_URL, "TradeHub")
         except RuntimeError as e:
             if attempt == tries:
                 log(str(e))
@@ -1416,8 +1402,16 @@ def open_tradehub(debrief: bool = False):
         time.sleep(2)
     if hwnd:
         log("Reusing the open TradeHub tab.")
+        focused = _focus_window_patient(hwnd)
         if debrief:
-            # Deliver the Debrief first: TradeHub keeps it across a reload.
+            # The Debrief first: TradeHub keeps it across the reload. Only this
+            # needs the keyboard focus; without it the tab is still refreshed.
+            if not focused or _ps_out(_PS_BRAVE_SET_FRAGMENT,
+                                      input_text=f"{TRADEHUB_URL}\n{hwnd}\n#tbdebrief\n") != "sent":
+                log("WARNING: could not arm the Debrief in the open TradeHub tab.")
+            # A tab just restored or woken is still loading, and Brave's Reload
+            # button is Stop until it has.
+            time.sleep(4)
             sent = _ps_out(_PS_BRAVE_RELOAD, input_text=f"{TRADEHUB_URL}\n{hwnd}\n") == "sent"
             log("TradeHub: refreshed." if sent else "WARNING: could not refresh the open TradeHub tab.")
         _place(hwnd, *TRADEHUB_POS)

@@ -29,7 +29,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-analysis-'));
 let n = 0;
 
 /** Run the daily analysis against the real module with `now` as the local clock. */
-function run({ now, ran = null, cfg, test = false, tradehubOpen = false, braveOpen = false, morning = false, orca = 'ok', deploy = false, confirm = false, coldAfter = null }) {
+function run({ now, ran = null, cfg, test = false, tradehubOpen = false, braveOpen = false, morning = false, orca = 'ok', deploy = false, confirm = false, coldAfter = null, noFocus = false }) {
   const state = path.join(TMP, 'state' + (++n));
   if (ran) fs.writeFileSync(state, ran);
   const prog = `
@@ -80,6 +80,7 @@ al._place = lambda hwnd, *pos: placed.append(hwnd)
 al._open_browser_window = lambda brave, url, pos: opened.append([brave, url])
 focused = []
 al._focus_window = lambda h: focused.append(h) or True
+al._focus_window_patient = lambda h: focused.append(h) or ${noFocus ? 'False' : 'True'}
 al._primary_brave_hwnd = lambda: ${braveOpen ? 777 : 'None'}
 al._all_brave_hwnds = lambda: ${coldAfter === null ? '{1}' : '{4242} if opened else set()'}
 al._settle_brave_restore = lambda *a, **k: None
@@ -239,6 +240,9 @@ console.log('\nExisting app tabs');
     e.opened[0].join() === 'brave.exe' && e.looks.join() === '1,1,1' && e.placed.join() === '4242' && e.reused.length === 2, JSON.stringify(e));
   const f = run({ now: '2026-11-02T06:00:00', cfg: ORCA, morning: true, coldAfter: 99 });
   ok('a restored session with no TradeHub in it still gets one tab', !f.err && f.opened.length === 2 && /#tbdebrief$/.test(f.opened[1][1]), JSON.stringify(f));
+  const h = run({ now: '2026-11-02T06:00:00', cfg: ORCA, morning: true, tradehubOpen: true, noFocus: true });
+  ok('another window holding the focus does not stop the refresh, or open a second tab', !h.err && h.opened.length === 0 &&
+    h.reused.length === 1 && h.logs.includes('TradeHub: refreshed.') && h.placed.join() === '4242', JSON.stringify(h));
   const g = run({ now: '2026-11-02T06:00:00', cfg: ORCA, deploy: true, confirm: true, tradehubOpen: true });
   ok('Deploy reuses the open tab without reloading it', !g.err && g.reused.length === 0 && g.placed.join() === '4242', JSON.stringify(g));
 }
