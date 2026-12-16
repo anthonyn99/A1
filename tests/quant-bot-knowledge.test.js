@@ -115,3 +115,15 @@ test('a stale lesson revived (Tony\'s "Test again"): confirmed now, and one idea
   assert.equal(again.idea.already, true);                    // pressed twice: still one idea waiting
   assert.equal(conn.prepare("SELECT COUNT(*) n FROM research_requests WHERE kind = 'idea'").get().n, 1);
 });
+
+test('2026-12-16: a principle never goes stale and "Test again" queues nothing; the studied list is whole', async (t) => {
+  const { conn, request } = await fixture(t);
+  await request('/knowledge', { method: 'POST', body: { id: 'k-waiting', title: 'Waiting', lesson: 'Most of the job is waiting.', hypothesis: 'Propose nothing without a setup.', tags: ['principle', 'patience'], author: 'claude' } });
+  conn.prepare('UPDATE bot_knowledge SET updated = 1').run();
+  assert.equal((await request('/knowledge')).items[0].stale, false);
+  const r = await request('/knowledge/revive', { method: 'POST', body: { id: 'k-waiting' } });
+  assert.equal(r.ok, true); assert.equal(r.idea, null);
+  const ins = conn.prepare('INSERT INTO bot_content_studied (url, studied, lessons) VALUES (?, ?, 0)');
+  for (let i = 0; i < 620; i++) ins.run('https://www.instagram.com/p/POST' + i + '/', i);
+  assert.equal((await request('/content/studied')).items.length, 620, 'an old post left off the list would be watched again');
+});
