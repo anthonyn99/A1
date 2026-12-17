@@ -1,5 +1,5 @@
 // The Desk (Batch 5 D3, A1-Priv docs/TradeHub/quant-desk.md; migration 0015; four desks since Batch 7 F2, migration
-// 0019): Helios as a team of sixteen agents, each with one job, all reporting to one board and sharing one brain.
+// 0019): Helios as a team of seventeen agents, each with one job, all reporting to one board and sharing one brain.
 //   POST /desk/batch { agents?: [{ id, status, msg? }], tasks?: [{ id, agent, kind, subject, source?, status, result?, link?, role? }],
 //                      brain?: [{ kind, hash, title, family?, body?, metrics?, source? }] }   one call per job run
 //   GET  /desk                         the agents (with done today / open, where each runs, their issues), the four desks'
@@ -16,7 +16,7 @@ import { lifeSettings } from './life-rules.js';
 import { dayTrades } from './brief.js';
 
 // Batch 7 F2 (A1-Priv docs/TradeHub/quant-roles.md): four desks (Day, Swing, Invest, Scalp), each a Scout that hunts only
-// its kind of strategy and a Trader that trades only that kind (core/roles.js), plus eight agents that serve every desk.
+// its kind of strategy and a Trader that trades only that kind (core/roles.js), plus nine agents that serve every desk (the Scanner since Batch 16 HR7).
 // `desk` is the agent's desk (null for the shared ones); `job` is its one line.
 const SCOUT_JOB = { day: 'Hunts intraday longs and shorts, flat by the close', swing: 'Hunts multi-day long setups', invest: 'Hunts long-horizon positions that beat SPY', scalp: 'Hunts scalps of an hour or less, both sides' };
 const TRADER_JOB = { day: 'Trades the day strategies: enters, trails, flattens by the close', swing: 'Trades the swing strategies: holds for days, trails, exits on time', invest: 'Trades the invest strategies and the Scanner\'s Invest picks', scalp: 'Trades the scalps all session, both sides' };
@@ -32,6 +32,7 @@ export const AGENTS = [
   { id: 'critic', name: 'Critic', letter: 'C', group: 'shared', desk: null, role: 'Tries to kill every strategy that passes the Gate', part: 'Not a process of its own: the Gate\'s skeptic checks (costs, luck, look-alikes) inside each Scout run\'s backtest' },
   { id: 'regime', name: 'Regime', letter: 'M', group: 'shared', desk: null, role: 'Tags the day at the open (regime), then reads the session as it goes', part: 'Not a process of its own: a step of quant-bot\'s market tick, every few minutes in the session' },
   { id: 'shadow', name: 'Shadow', letter: 'SW', group: 'shared', desk: null, role: 'Forward-tests everything, without limits' },
+  { id: 'scanner', name: 'Scanner', letter: 'SN', group: 'shared', desk: null, role: 'Scans every stock you follow every 5 minutes and hands its setups to the Traders' },
   { id: 'guardian', name: 'Guardian', letter: 'G', group: 'shared', desk: null, role: 'Guards the money: risk book, budget, kill switch' },
   { id: 'librarian', name: 'Librarian', letter: 'L', group: 'shared', desk: null, role: 'Keeps the brain: lessons and the graveyard' },
   { id: 'reporter', name: 'Reporter', letter: 'RP', group: 'shared', desk: null, role: 'Writes the brief and sends the alerts' },
@@ -214,10 +215,10 @@ export async function funnel(db, now = Date.now()) {
 }
 
 // Batch 7 F9: where each agent runs. A Scout (and the Quant, Critic and Librarian, which work inside its runs) runs on the
-// Oracle VM once the `scout` job is cut over and the VM beats; the Researcher follows `web`, Shadow `shadow`; the Day and
+// Oracle VM once the `scout` job is cut over and the VM beats; the Researcher follows `web`, Shadow `shadow`, the Scanner `scan`; the Day and
 // Scalp Traders run on the Live Desk while it beats (else quant-bot's cron); the rest are quant-bot's own crons.
 export const VM_FRESH_MS = 20 * 60_000, LIVE_FRESH_MS = 3 * 60_000;
-const JOB_OF = { researcher: 'web', quant: 'scout', critic: 'scout', librarian: 'scout', shadow: 'shadow' };
+const JOB_OF = { researcher: 'web', quant: 'scout', critic: 'scout', librarian: 'scout', shadow: 'shadow', scanner: 'scan' };
 /** An agent → 'vm' | 'pc' | 'live' | 'bot', from the cut-over list and the hosts' last beats. */
 export function hostOfAgent(a, { cutover = [], beats = {} } = {}, now = Date.now()) {
   const vm = beats.vm && now - beats.vm.at <= VM_FRESH_MS, live = beats.live && now - beats.live.at <= LIVE_FRESH_MS;

@@ -16,7 +16,7 @@
 // grade.js does: a trade whose worst dip reached the tighter stop counts as stopped; a stopped trade counts as reaching a
 // nearer T1 only by its best excursion BEFORE the stop bar (`mfe0`, recorded from 2026-12-07; older grades: never).
 // R is the risk taken: a tighter stop means more shares for the same dollars, so its wins count more and its losses the
-// same -1.
+// same -1. Batch 16 HR7: every result is after trading costs (scan-cost.js), which a tighter stop pays more of in R.
 //
 // Guarded three ways: a setup needs MIN_N finished trades; the best pair is chosen on the OLDER 70% and kept only when it
 // beats the base rule on the NEWEST 30% (at least MIN_HOLD trades, a gain of at least MIN_GAIN R a trade, bootstrap p under 0.05;
@@ -30,6 +30,7 @@
 //   levelsOf(calibration, setup) → { stopX, t1X } | null (null when both are 1)
 import { bootstrapMean, rng } from './fit.js';
 import { nyClock } from './clock.js';
+import { costR } from './scan-cost.js';
 
 export const LEVELS_V = 1, STEP = 0.1, LO = 0.6, HI = 1, MIN_N = 60, MIN_HOLD = 20, TRAIN = 0.7, P_MAX = 0.05, MIN_GAIN = 0.1, DAYS = 90;
 export const GRID = [0.6, 0.7, 0.8, 0.9, 1];
@@ -52,7 +53,7 @@ export function outcome(sig, { stopX = 1, t1X = 1 } = {}) {
   const rr1 = Number(sig.rr[0]), rr2 = Number(sig.rr[1]);
   if (!(rr1 > 0) || !(rr2 >= rr1)) return null;
   const S = stopX, T1 = rr1 * t1X, mae = Number(sig.mae) || 0, mfe = Number(sig.mfe) || 0;
-  const stopped = -1, at = (v) => v / S;   // results in R of the risk taken (risk S of the original)
+  const cost = costR(sig), stopped = -1 - cost / S, at = (v) => (v - cost) / S;   // results in R of the risk taken (risk S of the original), after costs
   if (sig.status === 'target1' || sig.status === 'target2') {
     if (S < 1 && mae >= S - EPS) return stopped;   // the dip came before T1 (after T1 it never goes under the entry)
     return at(T1);

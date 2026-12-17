@@ -45,6 +45,7 @@ import { getHosts, postBeat, postLease, postCutover } from './lib/hosts.js';
 import { getRefresh, postRefresh, takeRefresh, doneRefresh } from './lib/fresh.js';
 import { postForecasts, getForecasts } from './lib/forecasts.js';
 import { postOutlook, getOutlook } from './lib/outlook.js';
+import { getMarks } from './lib/scanner-marks.js';
 import { postIntent, getLive } from './lib/live-intent.js';
 import { getIssues, postHeal } from './lib/issues.js';
 import { ALPACA_PAPER, ALPACA_DATA } from './lib/alpaca.js';
@@ -233,6 +234,7 @@ const ROUTES = {
   'GET /host': (req, env) => getHosts(env), 'POST /host/beat': async (req, env) => postBeat(env, await req.json().catch(() => null)),   // F7: PC + VM
   'POST /host/lease': async (req, env) => postLease(env, await req.json().catch(() => null)), 'POST /host/cutover': async (req, env) => postCutover(env, await req.json().catch(() => null)),
   'GET /refresh': (req, env) => getRefresh(env), 'POST /refresh': async (req, env) => postRefresh(env, await req.json().catch(() => null)),   // Batch 16 HR4: the one refresh broker
+  'GET /scanner/marks': (req, env, url) => getMarks(env, url),   // Batch 16 HR7
   'GET /outlook': (req, env, url) => getOutlook(env, url), 'POST /outlook': async (req, env) => postOutlook(env, await req.json().catch(() => null)),   // Batch 16 HR6
   'GET /forecasts': (req, env, url) => getForecasts(env, url), 'POST /forecasts': async (req, env) => postForecasts(env, await req.json().catch(() => null)),   // Batch 16 HR5: Days like today and Streaks, graded
   'POST /refresh/take': async (req, env) => takeRefresh(env, await req.json().catch(() => null)), 'POST /refresh/done': async (req, env) => doneRefresh(env, await req.json().catch(() => null)),

@@ -9,6 +9,7 @@ import { evaluate } from './score.js';
 import { withEventRisk } from './events.js';
 import { fitSector, sectorRegimeAt, blendRegime } from './sector-regime.js';
 import { nyClock, nyMidnight, CLOSE } from './clock.js';
+import { tapeBook, sessionSide } from './desk-tape.js';
 
 const DAY_MS = 86_400_000;
 /** True once daily bar `b` is closed at `now`: its New York day is over (16:00). */
@@ -28,11 +29,14 @@ const dailyClosed = (b, now) => { const d = nyClock(b.t + 12 * 3_600_000).date; 
  *   rs         { rank, vsSector, rank3m }, or (t, horizon) → it
  *   spy        SPY's daily bars (2026-12-03): the short-term tape the verdict reads (score.js tapeOf) and relative
  *              strength when no rank is known; null = the verdict without the tape
+ *   tapes      today's session (Batch 16 HR7): { SPY: 5-minute bars, QQQ: ... }, or a tapeBook of them; each day signal then says
+ *              whether the session so far backs its side (`today`). It is shown and recorded; it changes no verdict
  *   events, earnings (Set), eventEdge
  *   stats      { setup: stats } (score.js verdictOf), or
  *   calibration Phase 6's measured table (score.js calStats / calWeights)
  */
-export function scanSymbol({ symbol, m5 = [], daily = [], since = null, swingSince = null, now = Date.now(), regime = null, sectors = null, rs = null, spy = null, events = null, earnings = null, eventEdge, stats = null, calibration = null }) {
+export function scanSymbol({ symbol, m5 = [], daily = [], since = null, swingSince = null, now = Date.now(), regime = null, sectors = null, rs = null, spy = null, events = null, earnings = null, eventEdge, stats = null, calibration = null, tapes = null }) {
+  const book = tapes ? (typeof tapes.at === 'function' ? tapes : tapeBook(tapes, 5)) : null;
   const out = [], seen = new Set();
   const fit = sectors && daily.length ? fitSector(daily, sectors, { symbol }) : null;
   const push = (s) => { if (s && !seen.has(s.id)) { seen.add(s.id); out.push(s); } };
@@ -70,7 +74,7 @@ export function scanSymbol({ symbol, m5 = [], daily = [], since = null, swingSin
       const b = m5[i];
       if (b.t < since || b.t + BAR_MS > now) continue;
       const lv = levelsFor(b.t);
-      for (const c of detectDay({ symbol, bars: { '5m': m5 }, i, levels: lv })) push(sig(c, { main: m5, i, levels: lv }));
+      for (const c of detectDay({ symbol, bars: { '5m': m5 }, i, levels: lv })) push(sig(c, { main: m5, i, levels: lv, today: book ? sessionSide(c.dir, book.at(symbol, b.t + BAR_MS)) : null }));
     }
   }
   if (swingSince != null && ps) {
@@ -93,8 +97,8 @@ export const postable = (s) => !!s && Number.isFinite(s.at) && Number.isFinite(s
 
 /** Many symbols at once: `items` = { SYM: { m5, daily, rs, earnings } }, the
  *  rest shared → Signal[]. */
-export function scanMany({ items = {}, ...shared }) {
-  const out = [];
+export function scanMany({ items = {}, ...rest }) {
+  const out = [], shared = rest.tapes && typeof rest.tapes.at !== 'function' ? { ...rest, tapes: tapeBook(rest.tapes, 5) } : rest;
   for (const [symbol, x] of Object.entries(items)) {
     try { out.push(...scanSymbol({ ...shared, ...x, symbol })); } catch (e) { /* one bad symbol never stops the rest */ }
   }

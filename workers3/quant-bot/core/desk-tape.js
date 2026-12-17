@@ -40,6 +40,12 @@ export const TAPE_ROLES = ['day', 'scalp'];
 /** The tapes that back each side. */
 export const BACKS = { long: ['rally', 'advancing'], short: ['selloff', 'declining'] };
 const MIN = 60_000;
+/** How the session so far stands to a trade's side: { side: 'with' | 'mixed' | 'against', tape } or null when it is unread. It
+ *  refuses nothing: skipping trades against the session narrowly missed its pass mark (helios-refine-6.md §5). */
+export function sessionSide(dir, tape) {
+  if (!tape || !tape.label) return null;
+  return { side: BACKS[dir]?.includes(tape.label) ? 'with' : BACKS[dir === 'long' ? 'short' : 'long'].includes(tape.label) ? 'against' : 'mixed', tape: tape.label };
+}
 
 /** SPY's move vs the previous close and since today's open → one of DESK_TAPES (null when either is unknown). */
 export function tapeLabel(move, intraday) {

@@ -21,7 +21,7 @@ export const STALE_EVERY = 15, STALE_MS = 20 * 60_000, KEEP_MS = 90 * 86_400_000
 // its words, and how bad a failure is. Scout runs are 'scout-<desk>'.
 export const JOBS = {
   'pc-beat': { agent: null, label: 'Tony\'s PC', severity: 'error', what: 'stopped reporting, so its jobs (shadow, scans, Scout runs) are not running' },
-  scan: { agent: null, label: 'Live scan', severity: 'warn', what: 'the Scanner lanes got no signals' },
+  scan: { agent: 'scanner', label: 'Live scan', severity: 'warn', what: 'the Scanner lanes got no signals' },
   replay: { agent: 'quant', label: 'Decision check', severity: 'warn', what: 'the day\'s decisions were not checked against the backtest' },
   shadow: { agent: 'shadow', label: 'Shadow', severity: 'error', what: 'shadow records were not brought up to date' },
   retest: { agent: 'quant', label: 'Weekly re-test', severity: 'warn', what: 'inactive strategies were not re-tested' },

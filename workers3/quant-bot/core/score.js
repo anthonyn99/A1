@@ -26,6 +26,8 @@ import { isTradingDay, addDays, nyseHalfDays } from './holidays.js';
 import { toWeekly, mondayOf } from './weekly.js';
 import { calStats } from './live-learn.js';
 import { levelsOf } from './learned-levels.js';
+import { tightStop } from './scan-cost.js';
+import { TAPE_TEXT } from './desk-tape.js';
 export { calStats };   // lives in live-learn.js since 2026-12-01 (the live record is blended in there)
 import { GO_SCORE, EV_GO, T1_GO, T1_NOGO, T2_ROOM, MOMENTUM_TURN, TAPE_DAYS, momentumOf, tapeOf, hostileOf, verdictOf, evOf, tapeVerdict, NOGO_SCORE, N_GO, SCORE_GO, HOSTILE, SHRINK_K, EV_VETO_N, MOM_GO, NOGO_TAPE, EV_VETO } from './verdict.js';
 export * from './verdict.js';   // the verdict rules and the short-term tape (split out 2026-12-03)
@@ -333,11 +335,15 @@ export function evaluate(cand, ctx, stats = null) {
     // is against its own 3 days by design), so a swing signal keeps the earlier rules; its note still shows the tape.
     marketRegime: rg && rg.market ? rg.market : null, sectorRegime: rg && rg.sector ? rg.sector : null, tape: day ? tape : null, momentum: factors.momentum }, st);
   const notes = [...(cand.notes || [])];
+  // Batch 16 HR7: a day trade whose stop is too near loses its trading costs (scan-cost.js): WATCH at best, and it says why.
+  const tight = tightStop({ horizon: cand.horizon, entry: plan.entry, stop: plan.stop });
   if (tape.spy3 != null) {
     const pct = (x) => (x >= 0 ? '+' : '') + (x * 100).toFixed(1) + '%', sgn = cand.dir === 'long' ? 1 : -1;
     notes.push(`last ${TAPE_DAYS} sessions: SPY ${pct(tape.spy3)}${tape.own3 != null ? `, ${String(ctx.symbol).toUpperCase()} ${pct(tape.own3)}` : ''} (${tape.spy3 * sgn > 0 ? 'the tape is with it' : tape.spy3 * sgn < 0 ? 'the tape is against it' : 'a flat tape'})`);
   }
   if (learned) notes.push('levels learned from its own record: ' + [learned.stopX < 1 ? `stop ${Math.round((1 - learned.stopX) * 100)}% tighter` : null, learned.t1X < 1 ? `first target ${Math.round((1 - learned.t1X) * 100)}% nearer` : null].filter(Boolean).join(', '));
+  if (day && ctx.today) notes.push(`today so far: ${TAPE_TEXT[ctx.today.tape] || ctx.today.tape}, ${ctx.today.side === 'mixed' ? 'which backs neither side' : ctx.today.side + ' this ' + cand.dir}`);
+  if (tight) notes.unshift(tight);
   if (plan.hurdle != null) notes.unshift(`needs a close ${cand.dir === 'long' ? 'above' : 'below'} ${plan.hurdle.toFixed(2)} first (a level under ${HURDLE_R} R away)`);
   return {
     id: signalId(ctx.symbol, cand.setup, cand.at), symbol: String(ctx.symbol).toUpperCase(),
@@ -345,10 +351,11 @@ export function evaluate(cand, ctx, stats = null) {
     trigger: r4(cand.trigger), zone: plan.zone.map(r4), entry: r4(plan.entry), stop: r4(plan.stop),
     targets: plan.targets.map(r4), rr: plan.rr.map(r2), risk: r4(plan.risk), atr: r4(a), expires,
     score: Math.round(score * 10) / 10, factors: Object.fromEntries(FACTORS.map((k) => [k, r2(factors[k])])),
-    verdict: v.verdict, ev: r2(v.ev), p: r2(v.p), n: v.n, backtested: v.backtested,
+    verdict: tight && v.verdict === 'GO' ? 'WATCH' : v.verdict, ev: r2(v.ev), p: r2(v.p), n: v.n, backtested: v.backtested,
     edge: st && v.backtested ? { avgWinR: r2(st.avgWinR), avgLossR: r2(st.avgLossR), significant: st.significant !== false } : null,
     why: whyOf(factors, detail, cand.dir), notes, hurdle: r4(plan.hurdle), ...(learned ? { learned } : {}),
     tape: tape.spy3 == null ? null : { spy3: r4(tape.spy3), own3: r4(tape.own3) },
+    ...(day && ctx.today ? { today: ctx.today } : {}),
     regime: ctx.regime ? ctx.regime.label || null : null, regimeScore: ctx.regime && Number.isFinite(ctx.regime.score) ? r2(ctx.regime.score) : null,
     created: ctx.now == null ? null : ctx.now, status: 'open',
   };

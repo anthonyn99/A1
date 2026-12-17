@@ -5,23 +5,27 @@
 // After each session the runner grades every open signal (tools/quant-runner.mjs, core/grade.js), then builds this
 // table from the graded ledger and stores it beside the weekly backtest's calibration (`calibration.live`): one read and
 // one write a trading day, D1 only. score.js calStats blends it into every verdict, so the setups that work live earn
-// conviction and the ones that fail lose it, without waiting for Saturday's backtest. Recent evidence counts more:
+// conviction and the ones that fail lose it, without waiting for Saturday's backtest. Batch 16 HR7: every result is after
+// trading costs (scan-cost.js netR; before, a setup with tight stops looked fine and lost money), and the record is the
+// whole LIVE_DAYS (before, only the newest 1,000 signals, about six days). Recent evidence counts more:
 // each live trade weighs LIVE_W backtest trades, and only the last LIVE_DAYS are read.
 //
-//   liveTable(signals, { now }) → { v, at, days, n, setups: { setup: { all, on, neutral, off } }, verdicts }
-//     a cell = { n, wins, avgWinR, avgLossR } over signals that were entered and finished (r known)
+//   liveTable(signals, { now }) → { v, at, days, from, n, setups: { setup: { all, on, neutral, off, long, short } }, verdicts, pays }
+//     a cell = { n, wins, avgWinR, avgLossR } after costs, over signals that were entered and finished (r known)
+//     pays = scan-cost.js payTable: what the day signals paid by stop width, side and today's session
 //     verdicts = { GO, WATCH, 'NO-GO': { n, right, rate, entered, avgR } }: how often each verdict was right
 //       (GO and WATCH: the trade made money; NO-GO: it would have lost, or never set up)
 //   blendCell(backtest, live) → the cell the verdict reads (live weighted LIVE_W)
 import { bucketOf, BUCKETS } from './score.js';
+import { netR, payTable } from './scan-cost.js';
 
-export const LIVE_V = 1, LIVE_DAYS = 90, LIVE_W = 2, LIVE_VETO_N = 20;
+export const LIVE_V = 2, LIVE_DAYS = 90, LIVE_W = 2, LIVE_VETO_N = 20;
 const DAY = 86_400_000;
 const r3 = (x) => Math.round(x * 1000) / 1000;
 
 function cellOf(list) {
-  const won = list.filter((s) => s.r > 0), lost = list.filter((s) => !(s.r > 0));
-  const avg = (a) => (a.length ? a.reduce((t, s) => t + Math.abs(s.r), 0) / a.length : 0);
+  const won = list.filter((s) => netR(s) > 0), lost = list.filter((s) => !(netR(s) > 0));
+  const avg = (a) => (a.length ? a.reduce((t, s) => t + Math.abs(netR(s)), 0) / a.length : 0);
   return { n: list.length, wins: won.length, avgWinR: r3(avg(won)), avgLossR: r3(avg(lost)) };
 }
 
@@ -37,18 +41,19 @@ export function liveTable(signals = [], { now = Date.now(), days = LIVE_DAYS } =
       const inB = mine.filter((s) => bucketOf(Number(s.regimeScore)) === b);
       if (inB.length) row[b] = cellOf(inB);
     }
+    for (const d of ['long', 'short']) { const inD = mine.filter((s) => s.dir === d); if (inD.length) row[d] = cellOf(inD); }
     setups[name] = row;
   }
   const verdicts = {};
   for (const v of ['GO', 'WATCH', 'NO-GO']) {
     const mine = done.filter((s) => s.verdict === v), ent = mine.filter((s) => Number.isFinite(s.r));
     // GO / WATCH were right when the trade made money; NO-GO when it would have lost or never set up.
-    const right = v === 'NO-GO' ? mine.filter((s) => !(s.r > 0)).length : ent.filter((s) => s.r > 0).length;
+    const right = v === 'NO-GO' ? mine.filter((s) => !(netR(s) > 0)).length : ent.filter((s) => netR(s) > 0).length;
     const base = v === 'NO-GO' ? mine.length : ent.length;
     verdicts[v] = { n: mine.length, entered: ent.length, right, rate: base ? r3(right / base) : null,
-      avgR: ent.length ? r3(ent.reduce((t, s) => t + s.r, 0) / ent.length) : null };
+      avgR: ent.length ? r3(ent.reduce((t, s) => t + netR(s), 0) / ent.length) : null };
   }
-  return { v: LIVE_V, at: now, days, n: entered.length, setups, verdicts };
+  return { v: LIVE_V, at: now, days, from: done.length ? Math.min(...done.map((s) => s.at)) : null, n: entered.length, setups, verdicts, pays: payTable(entered) };
 }
 
 /** A backtest cell with the live one blended in (each live trade weighs LIVE_W); either may be missing. */

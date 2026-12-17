@@ -8,6 +8,7 @@
 
 import { noteBeat } from './issues.js';
 import { openRefreshes, seenOf } from './fresh.js';
+import { batchStatements, dropDeskCache } from './desk.js';
 
 export const HOSTS = ['pc', 'vm', 'live'];
 export const JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'scout', 'study'];
@@ -44,8 +45,30 @@ export async function postBeat(env, b, now = Date.now()) {
   await env.DB.prepare(UPSERT).bind('host:' + b.host, JSON.stringify(v), now).run();
   let issues = null;
   try { issues = await noteBeat(env, b.host, b.health, now); } catch (e) { console.warn('Helios issues (beat):', e.message); }
+  try { await noteScan(env.DB, b.health && b.health.scan, now); } catch (e) { console.warn('Helios Scanner agent:', e.message); }
   const refresh = b.host === 'live' ? [] : await openRefreshes(env.DB, now).catch(() => []);
   return json({ ok: true, at: now, ...(refresh.length ? { refresh } : {}), ...(issues && (issues.opened.length || issues.resolved.length) ? { issues } : {}) });
+}
+
+const SCAN_GAP_MS = 15 * 60_000, words = (x, n) => String(x ?? '').replace(/[^\w .:|-]/g, '').slice(0, n);
+/** Batch 16 HR7: the Scanner agent's report, from the scan's last result on the beat: its line on the Desk (written at most
+ *  every 15 minutes), and a board task for each new setup a Trader could take. A beat that repeats a scan writes nothing new. */
+export function scanBatch(scan) {
+  if (!scan || !Number.isFinite(scan.at)) return null;
+  if (scan.ok === false) return { agents: [{ id: 'scanner', status: 'failed', msg: 'The last scan failed: ' + String(scan.error || 'no reason given').slice(0, 200) }], tasks: [] };
+  const i = scan.info, n = (x) => Math.max(0, Math.round(Number(x)) || 0);
+  if (!i || typeof i !== 'object') return null;
+  const tasks = (Array.isArray(i.lead) ? i.lead : []).slice(0, 3).filter((s) => s && /^s[0-9a-z]{4,16}$/.test(s.id) && /^[A-Z0-9.\-]{1,10}$/.test(s.symbol) && ['GO', 'WATCH'].includes(s.verdict))
+    .map((s) => ({ id: 'scan:' + s.id, agent: 'scanner', kind: 'scan', source: 'self', status: 'done', created: scan.at, role: s.horizon === 'swing' ? 'swing' : 'day', link: s.id,
+      subject: `${s.verdict}: ${s.symbol} ${s.dir === 'short' ? 'short' : 'long'}, ${words(s.setup, 24).replace(/-/g, ' ')}`, result: 'Its stop is wide enough to pay for the trade. Handed to the Traders.' }));
+  return { agents: [{ id: 'scanner', status: 'ok', gapMs: SCAN_GAP_MS, msg: `${n(i.tickers)} stocks, ${n(i.found)} setups today: ${n(i.go)} GO, ${n(i.watch)} WATCH` }], tasks };
+}
+let scanSeen = 0;
+async function noteScan(db, scan, now) {
+  const b = scanBatch(scan);
+  if (!b || scan.at === scanSeen || now - scan.at > 3_600_000) return;
+  await db.batch(batchStatements(db, b, scan.at));
+  scanSeen = scan.at; dropDeskCache();
 }
 
 /** A beat's Claude reading, checked: each window's share used (0 to 1) and reset time (ms), or null. */
