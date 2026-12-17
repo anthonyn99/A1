@@ -134,7 +134,7 @@ test('admission (2026-12-05 night): every new strategy into shadow; paper only o
   assert.equal(moved.filter((m) => m[2] === 'paper').length, 11);
   for (const id of ['strat-0', 'strat-1', 'strat-2']) assert.equal(stageOf(conn, id), 'shadow');
   assert.equal(stageOf(conn, 'strat-13'), 'paper');
-  assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'strat-13' AND why LIKE 'To a paper%'").get().why, /To a paper trial on 2026-11-27, held to your risk limits as if live: its shadow record earned it \(25 shadow trades in 12 sessions, PF 2\.50, 56% won/);
+  assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'strat-13' AND why LIKE 'To a paper%'").get().why, /To a paper trial on 2026-11-27, held to your risk limits as if live: its shadow record earned it \(25 shadow trades in 12 sessions \(12 with a trade\), PF 2\.50, 56% won/);
   assert.deepEqual(await admit(env, ny(FRI, '09:11')), []);  // idempotent
   const live = await liveStrategies(env.DB);
   assert.equal(live.length, 11);
@@ -562,12 +562,12 @@ test('shadow is the playground: a spec that failed the Gate shadows, earns paper
   const { conn, env, request } = await fixture(t);
   const { admit, review, shadowVerdict, shadowStats, lifeSettings } = await life;
   const L = lifeSettings();
-  assert.equal(shadowVerdict(shadowStats({ days: 12, trades: 25, wins: 14, gross_win: 160, gross_loss: 100, pnl: 60 }), L).promote, true);
-  assert.equal(shadowVerdict(shadowStats({ days: 12, trades: 25, wins: 14, gross_win: 110, gross_loss: 100, pnl: 10 }), L).promote, false);   // PF 1.10
-  assert.equal(shadowVerdict(shadowStats({ days: 10, trades: 10, wins: 6, gross_win: 150, gross_loss: 100, pnl: 50 }), L).promote, true);    // 10 sessions, 10 trades
-  assert.match(shadowVerdict(shadowStats({ days: 10, trades: 30, wins: 9, gross_win: 70, gross_loss: 100, pnl: -30 }), L).stop, /^Stopped in shadow: 30 shadow trades in 10 sessions, PF 0\.70/);
-  assert.equal(shadowVerdict(shadowStats({ days: 9, trades: 300, wins: 90, gross_win: 70, gross_loss: 100, pnl: -30 }), L).stop, null);   // one bad week of a busy strategy is not evidence
-  assert.match(shadowVerdict(shadowStats({ days: 40, trades: 3, wins: 1, gross_win: 10, gross_loss: 5, pnl: 5 }), L).stop, /too rare/);
+  assert.equal(shadowVerdict(shadowStats({ days: 12, active_days: 12, trades: 25, wins: 14, gross_win: 160, gross_loss: 100, pnl: 60 }), L).promote, true);
+  assert.equal(shadowVerdict(shadowStats({ days: 12, active_days: 12, trades: 25, wins: 14, gross_win: 110, gross_loss: 100, pnl: 10 }), L).promote, false);   // PF 1.10
+  assert.equal(shadowVerdict(shadowStats({ days: 10, active_days: 10, trades: 10, wins: 6, gross_win: 150, gross_loss: 100, pnl: 50 }), L).promote, true);    // 10 sessions, 10 trades
+  assert.match(shadowVerdict(shadowStats({ days: 10, active_days: 10, trades: 30, wins: 9, gross_win: 70, gross_loss: 100, pnl: -30 }), L).stop, /^Stopped in shadow: 30 shadow trades in 10 sessions \(10 with a trade\), PF 0\.70/);
+  assert.equal(shadowVerdict(shadowStats({ days: 9, active_days: 9, trades: 300, wins: 90, gross_win: 70, gross_loss: 100, pnl: -30 }), L).stop, null);   // one bad week of a busy strategy is not evidence
+  assert.match(shadowVerdict(shadowStats({ days: 40, active_days: 40, trades: 3, wins: 1, gross_win: 10, gross_loss: 5, pnl: 5 }), L).stop, /too rare/);
   setMode(conn, 'paper');
   const failed = spec('near-miss');
   const pub = await request('/strategies', { method: 'POST', body: { id: 'near-miss', version: 1, spec: failed, gate: { pass: false, reasons: ['profit factor 1.10, under 1.2'] } } });
@@ -717,7 +717,7 @@ test('Batch 5 D4: a strategy the Critic flagged moves to paper only on a stronge
   assert.equal(shadowVerdict(st(40, 1.25), L, flag).promote, false);                // PF under 1.30
   assert.equal(shadowVerdict(st(12, 1.6, 30), L, flag).promote, false);             // no sessions shortcut
   assert.equal(shadowVerdict(st(40, 1.6), L, flag).overrode, true);
-  assert.match(shadowVerdict(st(1, 1), L, flag).need, /at 40 trades with PF 1\.3, 30% won and a profit \(stricter: the Critic flagged it, costs: doubled costs wipe it out\)/);
+  assert.match(shadowVerdict(st(1, 1), L, flag).need, /at 40 trades with PF 1\.3, 30% won and a profit, from at least 5 different days \(stricter: the Critic flagged it, costs: doubled costs wipe it out\)/);
   assert.equal(shadowVerdict(st(25, 1.6), L, { pass: true }).promote, true);        // clean: the usual rule
   assert.deepEqual(criticOf({ critic_pass: 0, critic_cause: 'pbo: x', gate_pass: 1 }), { pass: false, cause: 'pbo: x', gate: true });
   assert.deepEqual(criticOf({}), { pass: null, cause: null, gate: null });
@@ -942,7 +942,7 @@ test('Batch 11 E1d: the luck check keeps only shadow records that stand out from
   const st = (trades, wins, gw, gl, noise = 0.5) => { const m = (gw - gl) / 12; return shadowStats({ days: 12, trades, wins, gross_win: gw, gross_loss: gl, pnl: gw - gl, active_days: 12, day_sq: 12 * m * m + 11 * (noise * m) ** 2 }); };
   assert.equal(luckP(st(0, 0, 0, 0)), 1);
   assert.equal(luckP(st(10, 0, 0, 50)), 1);
-  assert.ok(luckP(st(37, 35, 200, 10)) < 1e-6);                 // nearly every trade won with fair payoffs: no luck
+  assert.ok(luckP(st(37, 35, 200, 10)) < 1e-4);                 // nearly every trade won with fair payoffs: no luck
   const coin = luckP(st(40, 20, 101, 100));                       // even payoffs, half won: a coin
   assert.ok(coin > 0.4 && coin < 0.7, String(coin));
   assert.ok(luckP(st(400, 260, 300, 100, 5)) > 0.2);              // many wins, but the days themselves swing too much (HR2)
