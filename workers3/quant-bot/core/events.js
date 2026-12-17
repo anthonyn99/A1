@@ -192,10 +192,17 @@ export function newsWeight(item) {
   return unconfirmed(item) ? { label: 'Unconfirmed', movesVerdict: false } : { label: 'Confirmed', movesVerdict: true };
 }
 
-/** The release's New York time on its day (ms), 08:30 when no time is given. */
+// 2026-12-17 (Batch 16 HR6): the calendar names its releases but carries no times, so every one was read as 8:30 AM: the
+// Fed's 2:00 PM decision had no 30-minute rule at all. These are their fixed New York times; any other release is 8:30.
+const TIMES = [[/minutes/i, 14 * 60], [/\becb\b/i, 8 * 60 + 15], [/\bfomc\b|fed(eral)? (funds|reserve|rate)|interest rate decision/i, 14 * 60], [/\bism\b|\bjolts\b|job openings|michigan|consumer (confidence|sentiment)|home sales|construction spending|factory orders/i, 10 * 60],
+  [/chicago pmi/i, 9 * 60 + 45], [/flash pmi|s&p global/i, 9 * 60 + 45], [/beige book/i, 14 * 60], [/\badp\b/i, 8 * 60 + 15], [/industrial production/i, 9 * 60 + 15]];
+/** A release's usual New York minute, from its name. */
+export const releaseMinute = (name) => { const t = TIMES.find(([re]) => re.test(String(name || ''))); return t ? t[1] : 8 * 60 + 30; };
+
+/** The release's New York time on its day (ms): the calendar's, else its usual one. */
 export function releaseAt(e) {
   if (!e || e.dateOnly || !/^\d{4}-\d{2}-\d{2}$/.test(e.date || '')) return null;
-  const m = /^(\d{1,2}):(\d{2})/.exec(e.time || ''), min = m ? Number(m[1]) * 60 + Number(m[2]) : 8.5 * 60;
+  const m = /^(\d{1,2}):(\d{2})/.exec(e.time || ''), min = m ? Number(m[1]) * 60 + Number(m[2]) : releaseMinute(e.name);
   return nyMidnight(e.date) + min * 60_000;
 }
 
