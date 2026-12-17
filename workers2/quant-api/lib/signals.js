@@ -2,8 +2,9 @@
 // signal TradeHub Quant made, taken or not, and its grade. All in D1 table
 // `signals` (migrations/0005_signals.sql).
 //
-//   GET  /signals?since=ms&status=open|done|all&symbol=X&limit=N
-//        → { signals }, newest first (default: the last 30 days, all, 500)
+//   GET  /signals?since=ms&before=ms&status=open|done|all&symbol=X&limit=N
+//        → { signals, more }, newest first (default: the last 30 days, all, 500). `before` reads the page older than it
+//        (more = the limit was reached). slim=1 (Batch 16 HR7): only what the Scanner learns from, up to SLIM_MAX a call
 //   POST /signals { signals: [Signal] }     at most 100 a call; a signal whose id
 //        is already stored is left exactly as it is (no write); at most 600 NEW
 //        signals stored in any 24 hours
@@ -17,7 +18,7 @@
 import { fail, json } from './http.js';
 import { symOf, bodyOf } from './charts.js';
 
-export const SIGNALS_PER_CALL = 100, GRADES_PER_CALL = 200, SIGNALS_PER_DAY = 600, LIST_MAX = 1000;
+export const SIGNALS_PER_CALL = 100, GRADES_PER_CALL = 200, SIGNALS_PER_DAY = 600, LIST_MAX = 1000, SLIM_MAX = 2000;
 export const SIGNAL_BYTES = 4000;
 const DAY = 86400_000;
 const ID_RE = /^s[0-9a-z]{4,16}$/, SETUP_RE = /^[a-z][a-z-]{1,23}$/;
@@ -38,21 +39,32 @@ function rowOut(r) {
   };
 }
 
+/** The learning read (tools/quant-runner.mjs learnStep): 90 days of finished signals without their words. */
+const SLIM_COLS = "id, symbol, setup, horizon, dir, at, verdict, status, done, r, json_extract(body, '$.entry') AS entry, json_extract(body, '$.stop') AS stop, json_extract(body, '$.rr') AS rr, "
+  + "json_extract(body, '$.regimeScore') AS regimeScore, json_extract(body, '$.today') AS today, json_extract(grade, '$.mfe') AS mfe, json_extract(grade, '$.mae') AS mae, json_extract(grade, '$.mfe0') AS mfe0";
+const parsed = (x) => { try { return x ? JSON.parse(x) : null; } catch (e) { return null; } };
+function slimOut(r) {
+  const { rr, today, mfe0, ...rest } = r, t = parsed(today);
+  return { ...rest, done: !!r.done, rr: parsed(rr), ...(mfe0 != null ? { mfe0 } : {}), ...(t ? { today: t } : {}) };
+}
+
 /** GET /signals: one read. */
 export async function getSignals(env, url) {
   const q = url.searchParams, now = Date.now();
   const since = Number(q.get('since')) || now - 30 * DAY;
   const status = q.get('status') || 'all';
   if (!['open', 'done', 'all'].includes(status)) throw fail(400, 'status must be open, done or all');
-  const limit = Math.max(1, Math.min(LIST_MAX, Number(q.get('limit')) || 500));
-  let sql = 'SELECT * FROM signals WHERE at >= ?';
+  const slim = q.get('slim') === '1', limit = Math.max(1, Math.min(slim ? SLIM_MAX : LIST_MAX, Number(q.get('limit')) || 500));
+  let sql = `SELECT ${slim ? SLIM_COLS : '*'} FROM signals WHERE at >= ?`;
   const args = [since];
+  const before = Number(q.get('before'));
+  if (before > 0) { sql += ' AND at < ?'; args.push(before); }
   if (status !== 'all') { sql += ' AND done = ?'; args.push(status === 'done' ? 1 : 0); }
   if (q.get('symbol')) { sql += ' AND symbol = ?'; args.push(symOf(q.get('symbol'))); }
   sql += ' ORDER BY at DESC LIMIT ?';
   args.push(limit);
   const rows = (await env.DB.prepare(sql).bind(...args).all()).results || [];
-  return json({ ok: true, signals: rows.map(rowOut) });
+  return json({ ok: true, signals: rows.map(slim ? slimOut : rowOut), ...(rows.length === limit ? { more: true } : {}) });
 }
 
 /** GET /cortex/signals?since&horizons: the open GO and WATCH day, swing and invest signals since `since` (default 5 days), newest first, for

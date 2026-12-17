@@ -22,10 +22,9 @@ export { MIN_STOP_PCT, sessionSide };
 
 /** A day signal is taken within this long after its bar closed; a swing or invest signal in its first session's first two hours. */
 export const DAY_FRESH_MS = 20 * 60_000, SWING_FIRST_MIN = 120, BAR_MS = 5 * 60_000;
-/** Batch 16 HR1 (A1-Priv docs/TradeHub/helios-refine-6.md §5: a year of the Scanner's day signals replayed, the last 77
- *  sessions held back). Before costs they are a coin flip, so a tight stop loses its trading cost: a day signal needs a stop
- *  at least MIN_STOP_PCT from its entry (core/scan-cost.js). The old lanes lost 0.06 to 0.07 R a trade; with this, 0.00 and +0.08 R.
- *  */
+// Batch 16 HR1 (A1-Priv docs/TradeHub/helios-refine-6.md §5: a year of the Scanner's day signals replayed, the last 77
+// sessions held back). Before costs they are a coin flip, so a tight stop loses its trading cost: a day signal needs a stop
+// at least MIN_STOP_PCT from its entry (core/scan-cost.js). The old lanes lost 0.06 to 0.07 R a trade; with this, 0.00 and +0.08 R.
 /** One day trade used to take the whole day share, and the rest of the day was skipped. Each takes at most a third (one share
  *  always allowed): the same replay's drawdown fell from $511 to $249 and, held back, from $292 to $111. */
 export const DAY_SPLIT = 3;
@@ -36,14 +35,6 @@ export function tightStop(s) {
   if (s.horizon !== 'day') return null;
   const pct = stopPctOf(s);
   return pct >= MIN_STOP_PCT - 1e-9 ? null : `The stop is only ${pct.toFixed(2)}% away. Scanner day trades need ${MIN_STOP_PCT}% or more, because trading costs eat a tighter one`;
-}
-
-/** How the session so far stands to this side: { side: 'with' | 'mixed' | 'against', tape } or null when it is unread. Kept on
- *  the entry (its reason and its forecast) so the record can judge it. It refuses nothing: skipping trades against the session
- *  narrowly missed its pass mark (§5). */
-export function sessionSide(dir, tape) {
-  if (!tape || !tape.label) return null;
-  return { side: BACKS[dir]?.includes(tape.label) ? 'with' : BACKS[dir === 'long' ? 'short' : 'long'].includes(tape.label) ? 'against' : 'mixed', tape: tape.label };
 }
 
 /** The lanes that trade now: paper or active, newest version of each. 2026-12-13 (Batch 12 AQ4 follow-up): each lane carries
