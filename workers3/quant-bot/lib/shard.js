@@ -7,6 +7,8 @@ import { candidate, exitReason, trailFor, scaleFor, usesDaySetup, htfOf } from '
 import { timeframesOf } from '../core/strategy.js';
 import { leaderOf } from '../core/leader.js';
 import { loadBars, loadVolume, objects } from './market.js';
+import { usesForecast } from '../core/market-forecast.js';
+import { leanNow } from './forecasts.js';
 
 // `due` (is a strategy's bar just closed) lives in core/live-signal.js (Batch 7 F8), shared with the Live Desk.
 export { due } from '../core/live-signal.js';
@@ -33,7 +35,8 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   }));
   const volumeSymbols = symbols.filter((symbol) => all.some(({ spec }) => spec.universe.symbols.includes(symbol) && usesDaySetup(spec)));
   const volume = volumeOf ? Object.assign({}, ...(await Promise.all(volumeSymbols.map((symbol) => volumeOf(symbol, session.date))))) : await loadVolume(broker, volumeSymbols, session.date, cache);
-  const data = { bars: Object.fromEntries(groups), volume };
+  // HR5: SPY's forecast lean, only when a rule here reads it (`forecast.market`).
+  const data = { bars: Object.fromEntries(groups), volume, lean: all.some(({ spec }) => usesForecast(spec)) ? await leanNow(env.DB, now) : null };
   const outcomes = [];
   for (const row of work) {
     for (const symbol of symbols) {
@@ -45,7 +48,7 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   for (const row of exits) {
     const symbol = row.sym, frame = row.spec.timeframe;
     const why = exitReason(row, row.spec, data.bars[frame]?.[symbol], {
-      now, session, daily: data.bars['1d']?.[symbol], bench: data.bars[frame]?.SPY, volume: volume[symbol], htf: htfOf(row.spec, symbol, data), lead: leaderOf(row.spec) ? data.bars[frame]?.[leaderOf(row.spec)] || [] : null,
+      now, session, daily: data.bars['1d']?.[symbol], bench: data.bars[frame]?.SPY, volume: volume[symbol], htf: htfOf(row.spec, symbol, data), lead: leaderOf(row.spec) ? data.bars[frame]?.[leaderOf(row.spec)] || [] : null, lean: data.lean,
     });
     if (why) outcomes.push({ exit: true, id: row.id, why });
     else {

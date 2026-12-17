@@ -20,6 +20,8 @@ import { liveIntents } from './orders.js';
 import { stagedStrategies } from './shard.js';
 import { todayRegime } from './regime.js';
 import { regimeAllows } from '../core/desk-regime.js';
+import { usesForecast } from '../core/market-forecast.js';
+import { leanNow } from './forecasts.js';
 import { tapeCanLift } from '../core/desk-tape.js';
 import { styleOf } from '../core/scalp.js';
 import { BAR_MINUTES, riskPctOf } from '../core/live-signal.js';
@@ -115,5 +117,5 @@ export async function getLive(env, { now = Date.now(), broker = paperBroker(env)
   const regime = await todayRegime(env, date, now, { broker }).catch(() => ({ label: null }));
   const strategies = rows.filter((r) => ['paper', 'active'].includes(r.stage) && LIVE_STYLES.includes(styleOf(r.spec)) && (regimeAllows(r.spec, regime.label) || tapeCanLift(r.spec)))
     .map((r) => ({ id: r.id, version: r.version, stage: r.stage, spec: r.spec }));
-  return json({ ok: true, date, regime: regime.label || null, strategies });
+  return json({ ok: true, date, regime: regime.label || null, strategies, ...(strategies.some((s) => usesForecast(s.spec)) ? { lean: await leanNow(env.DB, now) } : {}) });
 }

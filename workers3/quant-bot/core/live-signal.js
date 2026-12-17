@@ -152,7 +152,7 @@ export function candidate(row, sym, data, { now, session }) {
   const daily = data.bars?.['1d']?.[sym];
   const bench = data.bars?.[tf]?.SPY;
   const lead = leaderOf(spec) ? data.bars?.[tf]?.[leaderOf(spec)] || [] : null;   // D6: the leader, same timeframe
-  const result = evalLast(spec, bars, { dayVolume, side: spec.side, daily, bench, htf: htfOf(spec, sym, data), lead, withContext: true });
+  const result = evalLast(spec, bars, { dayVolume, side: spec.side, daily, bench, htf: htfOf(spec, sym, data), lead, lean: data.lean || null, withContext: true });
   if (!result.fire) return null;
   let lifted = null;
   if (session && 'regime' in session) {
@@ -217,7 +217,7 @@ export function trailFor(position, spec, bars, { now, session } = {}) {
 }
 
 /** Why a held position should close on this bar (flatten, time exit, its exit signal), or null. */
-export function exitReason(position, spec, bars, { now, session, daily, bench, volume, htf = null, lead = null } = {}) {
+export function exitReason(position, spec, bars, { now, session, daily, bench, volume, htf = null, lead = null, lean = null } = {}) {
   if (flattenDue(position, session.minutes, { half: session.half, flattenBy: spec.flattenBy })) return 'Session flatten due';
   const raw = bars || [], last = raw.at(-1);
   if (!isFresh(last, spec.timeframe, now, session) || last.t < position.opened) return null;
@@ -227,7 +227,7 @@ export function exitReason(position, spec, bars, { now, session, daily, bench, v
   if (maxBars && raw.filter((bar) => bar.t >= position.opened).length >= maxBars) return 'Maximum hold of ' + maxBars + ' bars reached';
   const dayVolume = usesDaySetup(spec), input = dayVolume && volume ? withVolume(raw, session.date, volume) : raw;
   if (input.length < warmupOf(spec, { dayVolume }) || (dayVolume && input.at(-1).closedRvol == null)) return null;
-  const result = evalLast(spec, input, { side: position.side, daily, bench, htf, lead, dayVolume, rules: 'exit' });
+  const result = evalLast(spec, input, { side: position.side, daily, bench, htf, lead, lean, dayVolume, rules: 'exit' });
   return result.fire ? 'Signal exit at $' + last.c.toFixed(2) : null;   // CR2: was "Exit rule fired"
 }
 

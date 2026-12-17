@@ -16,7 +16,7 @@ import { seriesContext, evalRule, mirrorRule, marginOf, series, setupInvalid, se
 import { atr } from './indicators.js';
 import { feesOf, slipPerShare } from './costs.js';
 import { nyClock, OPEN, tradeDate } from './clock.js';
-import { mondayOf } from './weekly.js';
+import { mondayOf } from './weekly.js'; import { leanOn } from './market-forecast.js';
 import { CAPITAL, DAY_WINDOW, STRATEGY_V2, hhmm, isStop, isTarget, isTime, riskValueOf, sessionsOf } from './strategy.js';
 import { flattenMinute } from './risk-book.js';
 import { nyseHalfDays } from './holidays.js';
@@ -92,7 +92,7 @@ function closesOn(bars, ref) {
  *              1w fall back to `daily` when absent
  *   leader     the spec's leader's bars on the same timeframe (core/leader.js; rules with src 'lead' and lag.ret)
  */
-export function buildContexts(spec, { bars = {}, daily = {}, bench = null, sectorBars = {}, sectorOf = {}, regime = null, breadth = null, earnings = {}, rank3m = null, htf = {}, leader = null, lastSetupOnly = false, cutSessions = true } = {}) {
+export function buildContexts(spec, { bars = {}, daily = {}, bench = null, sectorBars = {}, sectorOf = {}, regime = null, breadth = null, earnings = {}, rank3m = null, htf = {}, leader = null, lean = null, lastSetupOnly = false, cutSessions = true } = {}) {
   const tf = spec.timeframe, intraday = isIntraday(tf), out = {};
   const regDaily = regime ? regime.t.map((t) => ({ t })) : null;
   // D8: only the bars of the spec's sessions (regular hours unless it names more), its own, its higher timeframes', its leader's.
@@ -106,7 +106,7 @@ export function buildContexts(spec, { bars = {}, daily = {}, bench = null, secto
       tf, symbol: sym, bench: closesOn(b, bench), sector: sectorOf[sym] && sectorBars[sectorOf[sym]] ? closesOn(b, sectorBars[sectorOf[sym]]) : null,
       regime: regime ? { score: lineUp(b, regDaily, regime.score, intraday), label: lineUp(b, regDaily, regime.label, intraday) } : null,
       breadth: breadth ? lineUp(b, breadth.t.map((t) => ({ t })), breadth.above50, intraday) : null,
-      earnings: earnings[sym] || null, daily: intraday ? daily[sym] || null : b, htf: htf && htf[sym] ? Object.fromEntries(Object.entries(htf[sym]).map(([k, v]) => [k, cut(v, k)])) : null, lead, lastSetupOnly,
+      earnings: earnings[sym] || null, daily: intraday ? daily[sym] || null : b, htf: htf && htf[sym] ? Object.fromEntries(Object.entries(htf[sym]).map(([k, v]) => [k, cut(v, k)])) : null, lead, lean: lean ? leanOn(b, lean, intraday) : null, lastSetupOnly,
     });
     if (rank3m) S.rank3m = rank3m(sym);
     out[sym] = S;

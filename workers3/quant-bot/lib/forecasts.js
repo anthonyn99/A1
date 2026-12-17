@@ -1,0 +1,100 @@
+// Batch 16 HR5: Helios's graded forecasts (A1-Priv docs/TradeHub/helios-refine-6.md; the maths is core/market-forecast.js).
+// The PC writes the day's rows after the close and grades the ones whose days have passed; this file keeps them and adds
+// up the record. Nothing here can place or size an order.
+//   GET  /forecasts             the record, the newest forecasts and the ten-year test (one stored row)
+//   GET  /forecasts?open=1      rows still waiting for a grade (the PC grades them)
+//   GET  /forecasts?series=1    SPY's lean day by day (the rule `forecast.market` in a backtest)
+//   POST /forecasts { rows?, grades?, replay? }
+import { HORIZONS, weightOf } from '../core/market-forecast.js';
+import { json } from './lab.js';
+
+const VIEW = 'forecast:view', REPLAY = 'forecast:replay';
+export const ROWS_MAX = 2000, OPEN_DAYS = 60, LEAN_KEEP = 10;
+const DAY = /^\d{4}-\d{2}-\d{2}$/, SYM = /^\^?[A-Z0-9][A-Z0-9.\-]{0,11}$/, KEY = /^[A-Za-z0-9^.\-]{1,24}$/;
+const bad = (error) => json({ ok: false, error }, 400);
+const move = (x) => x == null || (Number.isFinite(x) && Math.abs(x) < 5);
+const meta = async (db, k) => { const r = await db.prepare('SELECT v FROM bot_meta WHERE k = ?').bind(k).first(); try { return r ? JSON.parse(r.v) : null; } catch { return null; } };
+const put = (db, k, v, now) => db.prepare('INSERT INTO bot_meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at').bind(k, JSON.stringify(v), now);
+
+function rowError(r) {
+  if (!r || !DAY.test(r.day) || !['days', 'streak'].includes(r.kind) || !KEY.test(String(r.key)) || !SYM.test(String(r.sym)) || !KEY.test(String(r.bucket))) return 'a forecast needs day, kind (days or streak), key, sym and bucket';
+  if (r.id !== `${r.day}:${r.kind}:${r.key}`) return 'a forecast\'s id is day:kind:key';
+  if (!['f', 'b', 'a'].every((p) => HORIZONS.every((h) => move(r[p + h])))) return 'a move is a fraction or null';
+  if (r.src != null && !['live', 'replay'].includes(r.src)) return 'src is live or replay';
+  // A live forecast is written before its outcome is known.
+  if (r.src !== 'replay' && HORIZONS.some((h) => r['a' + h] != null)) return 'a live forecast cannot arrive already graded';
+  return null;
+}
+
+/** The record of the live forecasts, by kind and bucket: { days: { sp100: { 1: rec } }, streak: { up5: { 1: rec } } }.
+ *  Each day counts once (its forecasts averaged), and t is cut by √h because h-day moves of neighboring days overlap. */
+export async function recordOf(db) {
+  const out = { days: {}, streak: {} };
+  const res = await db.batch(HORIZONS.map((h) => db.prepare(
+    `WITH g AS (SELECT kind, bucket, day, COUNT(*) n, AVG((CASE WHEN f${h} >= b${h} THEN 1 ELSE -1 END) * (a${h} - b${h})) e, ` +
+    `SUM((f${h} > 0) = (a${h} > 0)) ok, SUM((b${h} > 0) = (a${h} > 0)) plain FROM market_forecasts ` +
+    `WHERE src = 'live' AND a${h} IS NOT NULL AND f${h} IS NOT NULL AND b${h} IS NOT NULL GROUP BY kind, bucket, day) ` +
+    'SELECT kind, bucket, COUNT(*) days, SUM(n) n, SUM(ok) ok, SUM(plain) plain, AVG(e) e, AVG(e * e) ee FROM g GROUP BY kind, bucket')));
+  HORIZONS.forEach((h, i) => {
+    for (const r of res[i].results || []) {
+      const sd = Math.sqrt(Math.max(0, r.ee - r.e * r.e));
+      const rec = { days: r.days, n: r.n, right: r.ok, plain: r.plain, edge: Math.round(r.e * 1e6) / 1e6, t: r.days > 2 && sd > 0 ? Math.round(r.e / (sd / Math.sqrt(r.days - 1)) / Math.sqrt(h) * 100) / 100 : 0 };
+      ((out[r.kind][r.bucket] ||= {})[h] = { ...rec, weight: weightOf(rec) });
+    }
+  });
+  return out;
+}
+
+const leanRows = (db, limit) => db.prepare("SELECT day, f1 - b1 x1, f5 - b5 x5, f20 - b20 x20 FROM market_forecasts WHERE kind = 'days' AND key = 'sp100' ORDER BY day DESC LIMIT ?").bind(limit).all();
+const toLean = (rows) => { const r = [...(rows || [])].reverse(); return { days: r.map((x) => x.day), 1: r.map((x) => x.x1), 5: r.map((x) => x.x5), 20: r.map((x) => x.x20) }; };
+
+export async function postForecasts({ DB: db }, body, now = Date.now()) {
+  const { rows = [], grades = [], replay = null } = body || {};
+  if (!Array.isArray(rows) || !Array.isArray(grades) || rows.length > ROWS_MAX || grades.length > ROWS_MAX) return bad(`rows and grades are lists of at most ${ROWS_MAX}`);
+  for (const r of rows) { const e = rowError(r); if (e) return bad(e); }
+  if (grades.some((g) => !g || typeof g.id !== 'string' || !HORIZONS.every((h) => move(g['a' + h])))) return bad('a grade is { id, a1?, a5?, a20? }');
+  if (replay != null && (typeof replay !== 'object' || JSON.stringify(replay).length > 20_000)) return bad('replay is a summary under 20 KB');
+  const J = (k) => `json_extract(value, '$.${k}')`, st = [];
+  const cols = ['f', 'b', 'a'].flatMap((p) => HORIZONS.map((h) => p + h));
+  // Written once: a forecast already stored keeps its first numbers.
+  if (rows.length) st.push(db.prepare(`INSERT INTO market_forecasts (id, day, kind, key, sym, bucket, run, past, src, ${cols.join(', ')}, at) ` +
+    `SELECT ${['id', 'day', 'kind', 'key', 'sym', 'bucket', 'run', 'past'].map(J).join(', ')}, COALESCE(${J('src')}, 'live'), ${cols.map(J).join(', ')}, ?2 FROM json_each(?1) WHERE true ON CONFLICT(id) DO NOTHING`).bind(JSON.stringify(rows), now));
+  if (grades.length) st.push(db.prepare(`UPDATE market_forecasts SET ${HORIZONS.map((h) => `a${h} = COALESCE(market_forecasts.a${h}, g.a${h})`).join(', ')} ` +
+    `FROM (SELECT ${J('id')} id, ${HORIZONS.map((h) => `${J('a' + h)} a${h}`).join(', ')} FROM json_each(?1)) g WHERE market_forecasts.id = g.id`).bind(JSON.stringify(grades)));
+  if (replay) st.push(put(db, REPLAY, replay, now));
+  if (st.length) await db.batch(st);
+  const view = await buildView(db, now);
+  return json({ ok: true, stored: rows.length, graded: grades.length, view });
+}
+
+/** Everything a reader needs in one stored row, rebuilt only when something was written. */
+async function buildView(db, now) {
+  const [record, replay, newest, lean] = await Promise.all([recordOf(db), meta(db, REPLAY),
+    db.prepare("SELECT day, kind, key, sym, bucket, run, past, f1, f5, f20, b1, b5, b20 FROM market_forecasts WHERE src = 'live' AND day = (SELECT MAX(day) FROM market_forecasts WHERE src = 'live') ORDER BY kind, key").all(),
+    leanRows(db, LEAN_KEEP)]);
+  const items = newest.results || [];
+  const view = { at: now, day: items.length ? items[0].day : null, record, replay, newest: items.map(({ day, ...x }) => x), lean: toLean(lean.results) };
+  await put(db, VIEW, view, now).run();
+  return view;
+}
+
+export async function getForecasts({ DB: db }, url, now = Date.now()) {
+  if (url.searchParams.get('open')) {
+    const from = new Date(now - OPEN_DAYS * 86_400_000).toISOString().slice(0, 10);
+    const r = await db.prepare("SELECT id, day, kind, key, sym, a1, a5, a20 FROM market_forecasts WHERE src = 'live' AND day >= ? AND a20 IS NULL ORDER BY day LIMIT 3000").bind(from).all();
+    return json({ ok: true, rows: r.results || [] });
+  }
+  if (url.searchParams.get('series')) return json({ ok: true, lean: toLean((await leanRows(db, 4000)).results) });
+  const view = await meta(db, VIEW);
+  return json({ ok: true, ...(view || { at: null, day: null, record: { days: {}, streak: {} }, replay: null, newest: [], lean: null }) });
+}
+
+let memo = null;   // { at, lean } for this isolate
+/** SPY's lean over the last days, for strategies that read `forecast.market` (one read per 10 minutes per isolate). */
+export async function leanNow(db, now = Date.now()) {
+  if (memo && now - memo.at < 600_000) return memo.lean;
+  const lean = (await meta(db, VIEW).catch(() => null))?.lean || null;
+  memo = { at: now, lean };
+  return lean;
+}
+export const resetLeanMemo = () => { memo = null; };

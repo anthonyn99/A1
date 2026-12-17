@@ -80,6 +80,7 @@ export const INDICATORS = {
   dayOfWeek: { text: 'the day of the week (1 Monday to 5 Friday)', args: [], kind: 'number', fn: (S) => S.t.map((t) => nyClock(S.daily === S.bars ? t + 12 * 3_600_000 : t).dow) },
   'lag.ret': { text: 'the leader\'s return minus this stock\'s', args: [len(5, 1, 100)], kind: 'fraction', needs: 'leader', fn: (S, [n]) => lagRet(S, n) },
   daysToEarnings: { text: 'trading days to the next earnings report', args: [], kind: 'number', fn: (S) => daysToEarnings(S), unavailable: NO_EARNINGS },
+  'forecast.market': { text: 'what Days like today leans to for SPY, over its usual move', args: [choice('days', '1', ['1', '5', '20'])], kind: 'fraction', needs: 'forecast', fn: (S, [h]) => (S.lean ? S.lean[h] : S.c.map(() => null)) },   // Batch 16 HR5: core/market-forecast.js
   ...MORE_INDICATORS,
 };
 export const UNAVAILABLE_SETUPS = { 'earnings-drift': NO_EARNINGS };
@@ -97,9 +98,9 @@ export const LEVEL_STEP = 5;   // daily levels for level.* are worked out again 
  * earnings = a Set of 'YYYY-MM-DD'; daily = the symbol's daily bars (for an
  * intraday run's levels and setups; the bars themselves on a daily run).
  */
-export function seriesContext(bars, { tf = '1d', symbol = '', bench = null, sector = null, regime = null, breadth = null, earnings = null, daily = null, htf = null, lead = null, lastSetupOnly = false } = {}) {
+export function seriesContext(bars, { tf = '1d', symbol = '', bench = null, sector = null, regime = null, breadth = null, earnings = null, daily = null, htf = null, lead = null, lean = null, lastSetupOnly = false } = {}) {
   return {
-    bars, tf, symbol, htf, lead, t: bars.map((b) => b.t), o: bars.map((b) => b.o), h: bars.map((b) => b.h), l: bars.map((b) => b.l), c: bars.map((b) => b.c), v: bars.map((b) => b.v),
+    bars, tf, symbol, htf, lead, lean, t: bars.map((b) => b.t), o: bars.map((b) => b.o), h: bars.map((b) => b.h), l: bars.map((b) => b.l), c: bars.map((b) => b.c), v: bars.map((b) => b.v),
     bench, sector, regime, breadth, earnings: earnings ? new Set(earnings) : null,
     daily: DAILY.has(tf) ? bars : daily, lastSetupOnly, cache: new Map(),
   };
