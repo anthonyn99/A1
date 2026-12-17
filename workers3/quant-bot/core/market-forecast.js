@@ -81,9 +81,9 @@ export function worthText(rec) {
   return 'No weight: it does not beat the plain average.';
 }
 export const recordText = (rec, h) => [rightText(rec, h), worthText(rec)].filter(Boolean).join(' ');
-/** The ten-year test in one line. `set` = { 1: rec, 5: rec, 20: rec } of the stored test (tools/strat/forecast-study.mjs), each
+/** The seven-year test in one line. `set` = { 1: rec, 5: rec, 20: rec } of the stored test (tools/strat/forecast-study.mjs), each
  *  with `pass`: did it beat the plain average in the first 70% of the days AND in the newest 30%, kept back until the end. */
-export function replayText(set, years = 10) {
+export function replayText(set, years = 7) {
   const hs = HORIZONS.filter((h) => set && set[h] && set[h].n);
   if (!hs.length) return '';
   const good = hs.filter((h) => set[h].pass);

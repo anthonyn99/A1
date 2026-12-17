@@ -1,7 +1,7 @@
 // Batch 16 HR5: Helios's graded forecasts (A1-Priv docs/TradeHub/helios-refine-6.md; the maths is core/market-forecast.js).
 // The PC writes the day's rows after the close and grades the ones whose days have passed; this file keeps them and adds
 // up the record. Nothing here can place or size an order.
-//   GET  /forecasts             the record, the newest forecasts and the ten-year test (one stored row)
+//   GET  /forecasts             the record, the newest forecasts and the seven-year test (one stored row)
 //   GET  /forecasts?open=1      rows still waiting for a grade (the PC grades them)
 //   GET  /forecasts?series=1    SPY's lean day by day (the rule `forecast.market` in a backtest)
 //   POST /forecasts { rows?, grades?, replay? }

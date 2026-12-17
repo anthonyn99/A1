@@ -63,7 +63,7 @@ test('weight: none before 60 graded days, none without an edge, some with a real
   assert.equal(r.weight, 0, 'right half the time is no edge, however many days');
 });
 
-test('the ten-year test never counts in the live record, but gives backtests their series', async () => {
+test('the seven-year test never counts in the live record, but gives backtests their series', async () => {
   const f = await fixture();
   const rows = [row(day(0), { src: 'replay', a1: 0.01, a5: 0.01, a20: 0.01 }), row(day(1), { src: 'replay' })];
   const v = (await f.post({ rows, replay: { years: 10, days: { sp100: { 1: { n: 1700, right: 860 } } } } })).view;
