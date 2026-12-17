@@ -41,12 +41,12 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   const e = env();
 
   console.log('\nThe agents');
-  ok('sixteen agents, one job each, in three groups', D.AGENTS.length === 16 && new Set(D.AGENTS.map((a) => a.id)).size === 16 && D.AGENTS.every((a) => D.GROUPS.some(([g]) => g === a.group)));
+  ok('seventeen agents, one job each, in three groups', D.AGENTS.length === 17 && new Set(D.AGENTS.map((a) => a.id)).size === 17 && D.AGENTS.every((a) => D.GROUPS.some(([g]) => g === a.group)));
   ok('a Scout and a Trader for each desk, named for it', ['day', 'swing', 'invest', 'scalp'].every((r) => D.AGENTS.some((a) => a.id === 'scout-' + r && a.desk === r && a.group === 'scouts') && D.AGENTS.some((a) => a.id === 'trader-' + r && a.desk === r && a.group === 'traders'))
     && D.AGENTS.find((a) => a.id === 'scout-invest').name === 'Invest Scout' && D.AGENTS.find((a) => a.id === 'trader-scalp').name === 'Scalp Trader');
-  ok('the eight shared agents serve every desk (no desk of their own)', D.AGENTS.filter((a) => a.group === 'shared' && a.desk === null).length === 8 && !D.AGENTS.some((a) => a.id === 'scout' || a.id === 'trader'));
+  ok('the nine shared agents serve every desk (no desk of their own)', D.AGENTS.filter((a) => a.group === 'shared' && a.desk === null).length === 9 && !D.AGENTS.some((a) => a.id === 'scout' || a.id === 'trader'));
   let d = await j(await call(W, e, 'GET', '/desk'));
-  ok('an empty desk: every agent idle, no tasks, a zero funnel', d.ok && d.agents.length === 16 && d.agents.every((a) => a.status === 'idle' && a.done === 0) && d.tasks.length === 0 && d.funnel.stages.every((s) => s.n === 0));
+  ok('an empty desk: every agent idle, no tasks, a zero funnel', d.ok && d.agents.length === 17 && d.agents.every((a) => a.status === 'idle' && a.done === 0) && d.tasks.length === 0 && d.funnel.stages.every((s) => s.n === 0));
   ok('no key → 401', (await W.default.fetch(new Request('https://quant-bot.test/desk'), e)).status === 401);
 
   console.log('\nOne batch per job run');
