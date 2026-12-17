@@ -14,6 +14,7 @@ import { tapeCanLift } from '../core/desk-tape.js';
 import { styleOf } from '../core/scalp.js';
 import { liveFresh, LIVE_STYLES } from './live-intent.js';
 import { unionHeld } from './live.js';
+import { stampEntries } from './outlook.js';
 
 export async function runPaper(env, now, inspect, execute, { broker = paperBroker(env), cache = globalThis.caches?.default, fetchFn = fetch, liveHeld = [] } = {}) {
   const clock = nyClock(now);
@@ -56,7 +57,9 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
   if (scanned.error) console.warn('Helios Scanner lanes:', scanned.error);
   const outcomes = inspected.flatMap((part) => part.status === 'fulfilled' ? part.value : []);
   const failed = inspected.find((part) => part.status === 'rejected');
+  // HR6: each entry carries the fresh news on its stock and a release close ahead, so the record can say whether they matter.
+  const entries = failed ? [] : await stampEntries(env.DB, outcomes.filter((result) => !result.exit && !result.trail && !result.scale).concat(scanned.outcomes), now).catch(() => outcomes.filter((result) => !result.exit && !result.trail && !result.scale).concat(scanned.outcomes));
   return execute({ now, session, rows: [...active, ...lanes], dataError: failed ? String(failed.reason?.message || failed.reason) : null,
-    outcomes: failed ? [] : outcomes.filter((result) => !result.exit && !result.trail && !result.scale).concat(scanned.outcomes), exits: outcomes.filter((result) => result.exit),
+    outcomes: entries, exits: outcomes.filter((result) => result.exit),
     trails: failed ? [] : outcomes.filter((result) => result.trail), scales: failed ? [] : outcomes.filter((result) => result.scale) });
 }

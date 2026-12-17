@@ -22,6 +22,7 @@ import { todayRegime } from './regime.js';
 import { regimeAllows } from '../core/desk-regime.js';
 import { usesForecast } from '../core/market-forecast.js';
 import { leanNow } from './forecasts.js';
+import { stampEntries } from './outlook.js';
 import { tapeCanLift } from '../core/desk-tape.js';
 import { styleOf } from '../core/scalp.js';
 import { BAR_MINUTES, riskPctOf } from '../core/live-signal.js';
@@ -94,7 +95,7 @@ export async function postIntent(env, b, { now = Date.now(), broker = paperBroke
   if (exits.length > goodExits.length) refused.push(`${exits.length - goodExits.length} exit(s) for positions the bot does not hold`);
   if (trails.length > goodTrails.length) refused.push(`${trails.length - goodTrails.length} trail(s) for positions the bot does not hold`);
   if (!good.length && !goodExits.length && !goodTrails.length) return json({ ok: true, acted: false, refused });
-  const input = { now, session, rows: active, dataError: null, outcomes: good, exits: goodExits, trails: goodTrails };
+  const input = { now, session, rows: active, dataError: null, outcomes: await stampEntries(env.DB, good, now).catch(() => good), exits: goodExits, trails: goodTrails };
   const result = await execute(input);
   let mock = null;
   if (live) {

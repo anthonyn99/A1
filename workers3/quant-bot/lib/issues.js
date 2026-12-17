@@ -45,7 +45,7 @@ export const JOBS = {
   'night-guard': { agent: 'guardian', label: 'Overnight guard', severity: 'error', what: 'the overnight mental stop did not run' },
   'night-guard-live': { agent: 'guardian', label: 'Live (mock) overnight guard', severity: 'error', what: 'the overnight mental stop did not run on Live (mock)' },
 };
-export const PC_JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'knowledge', 'mirror', 'study', 'sources', 'calibration', 'refresh', 'forecasts'];
+export const PC_JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'knowledge', 'mirror', 'study', 'sources', 'calibration', 'refresh', 'forecasts', 'outlook'];
 const DESKS = ['day', 'swing', 'invest', 'scalp'];
 const DESK_NAME = { day: 'Day', swing: 'Swing', invest: 'Invest', scalp: 'Scalp' };
 
