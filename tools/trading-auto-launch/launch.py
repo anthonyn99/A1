@@ -157,7 +157,7 @@ ANALYSIS_TASK_NAME = "TradingDailyAnalysis"
 # so a cold boot waits for it up to ORCA_WAIT seconds.
 ORCA_LOCAL   = "http://127.0.0.1:8010"
 ORCA_PROFILE = "tony"
-ORCA_WAIT    = 180
+ORCA_WAIT    = 600
 
 # ==============================================================================
 #  DAILY REMINDER GATE
