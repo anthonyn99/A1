@@ -39,8 +39,9 @@ function rowOut(r) {
   };
 }
 
-/** The learning read (tools/quant-runner.mjs learnStep): 90 days of finished signals without their words. */
-const SLIM_COLS = "id, symbol, setup, horizon, dir, at, verdict, status, done, r, json_extract(body, '$.entry') AS entry, json_extract(body, '$.stop') AS stop, json_extract(body, '$.rr') AS rr, "
+/** The learning read (tools/quant-runner.mjs learnStep): 90 days of finished signals without their words. Journal ▸ Edge
+ *  matches trades to it too (data/signals.js history: expires, taken). */
+const SLIM_COLS = "id, symbol, setup, horizon, dir, at, expires, taken, verdict, status, done, r, json_extract(body, '$.entry') AS entry, json_extract(body, '$.stop') AS stop, json_extract(body, '$.rr') AS rr, "
   + "json_extract(body, '$.regimeScore') AS regimeScore, json_extract(body, '$.today') AS today, json_extract(grade, '$.mfe') AS mfe, json_extract(grade, '$.mae') AS mae, json_extract(grade, '$.mfe0') AS mfe0";
 const parsed = (x) => { try { return x ? JSON.parse(x) : null; } catch (e) { return null; } };
 function slimOut(r) {
