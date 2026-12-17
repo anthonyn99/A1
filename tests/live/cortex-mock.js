@@ -89,6 +89,12 @@ function fakeBot() {
     // Tony 2026-12-12: a stale lesson's Test again.
     if (p === '/knowledge/revive') { const b = JSON.parse(req.postData || '{}'); s.revived = (s.revived || []).concat(b.id); return { json: { ok: true, id: b.id, confirmed: now, idea: { id: 11, role: 'day', already: false } } }; }
     // Batch 11 E7: the internet sources the PC reads.
+    // Batch 16 HR5: the graded market forecasts (lib/forecasts.js): tested over 7 years with no edge, two days graded live.
+    if (p === '/forecasts') { const t = (n, right, plain) => ({ days: n, n, right, plain, edge: 0.0001, t: 0.5, pass: false }), set = { 1: t(1754, 888, 953), 5: t(1750, 900, 1032), 20: t(1735, 920, 1149) };
+      s.forecastReads = (s.forecastReads || 0) + 1;
+      return { json: { ok: true, at: T - 3600000, day: '2026-11-27', replay: { years: 7, days: { sp100: set, ndx: set, semis: set }, streak: { up3: set, down5: set } },
+        record: { days: { sp100: { 1: { days: 2, n: 2, right: 1, plain: 2, edge: -0.001, t: 0, weight: 0 } } }, streak: {} },
+        newest: [{ kind: 'days', key: 'sp100', sym: 'SPY', bucket: 'sp100', past: 5, f1: 0.002, f5: 0.004, f20: 0.01, b1: 0.0005, b5: 0.003, b20: 0.011 }, { kind: 'streak', key: 'AMD', sym: 'AMD', bucket: 'up3', run: 3, past: 40, f1: 0.001, f5: 0.004, f20: 0.02, b1: 0.001, b5: 0.005, b20: 0.02 }], lean: null } }; }
     if (p === '/sources') { s.sourceReads = (s.sourceReads || 0) + 1; return { json: { ok: true, sources: [
       { id: 'quantocracy', name: 'Quantocracy', url: 'https://quantocracy.com/', terms: 'open', every: 1, lastFetch: now - 3 * 3600000, lastOk: now - 27 * 3600000, lastStatus: 304, lastNew: 0, queued: 4, studied: 6, lessons: 2, strategies: [{ id: 'earn-season', version: 1, stage: 'shadow' }], error: null },
       { id: 'robotwealth', name: 'Robot Wealth', url: 'https://robotwealth.com/', terms: 'read-only', every: 14, lastFetch: now - 3600000, lastOk: null, lastStatus: 0, lastNew: 0, queued: 0, studied: 0, lessons: 0, strategies: [], error: 'timed out' },
