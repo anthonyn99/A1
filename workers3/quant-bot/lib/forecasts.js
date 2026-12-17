@@ -89,6 +89,9 @@ export async function getForecasts({ DB: db }, url, now = Date.now()) {
   return json({ ok: true, ...(view || { at: null, day: null, record: { days: {}, streak: {} }, replay: null, newest: [], lean: null }) });
 }
 
+/** The stored view (the record a strategy on `forecast.market` must have behind it before paper). */
+export const forecastView = (db) => meta(db, VIEW).catch(() => null);
+
 let memo = null;   // { at, lean } for this isolate
 /** SPY's lean over the last days, for strategies that read `forecast.market` (one read per 10 minutes per isolate). */
 export async function leanNow(db, now = Date.now()) {

@@ -34,6 +34,8 @@ import { followWatchlist } from '../core/strategy.js';
 import { feedAgent } from './desk-feed.js';
 import { traderOf, pruneBrain } from './desk.js';
 import { roleOf } from '../core/roles.js';
+import { forecastBlock, usesForecast } from '../core/market-forecast.js';
+import { forecastView } from './forecasts.js';
 export { LIFE_DEFAULTS, LIFE_RANGES, lifeSettings, patchLife } from './life-rules.js';
 
 export const LIVE = ['paper', 'active'];
@@ -220,8 +222,10 @@ export function luckCheck(entries, fdr = 0.2) {
 }
 const pText = (p) => (p < 0.001 ? p.toExponential(1) : p.toFixed(3));
 /** Can the bot trade this spec on paper, inside Tony's limits? → null, or why not (a buy at the close stays in shadow). */
-export function paperBlock(spec, limits) {
+export function paperBlock(spec, limits, forecasts = null) {
   if (isLane(spec)) return null;
+  const unearned = forecastBlock(spec, forecasts);   // Batch 16 HR5
+  if (unearned) return unearned;
   const why = regate(spec, { pass: true }, limits);   // the bot check and Tony's limits (a shadow spec skipped both)
   return why.length ? 'the bot cannot trade it on paper as written (' + why[0] + '), so it stays in shadow' : null;
 }
@@ -297,8 +301,9 @@ export async function admit(env, at) {
   // E1d: every judged shadow record races at once; only one that stands out from the crowd (Benjamini-Hochberg) may move on.
   const luck = luckCheck(racing, life.shadow.luckFdr ?? 0.2);
   const inRace = racing.filter((x) => x.judged).length;
+  const forecasts = racing.some((x) => x.v.promote && usesForecast(x.r.spec)) ? await forecastView(db) : null;
   const ready = racing.map((x) => ({ ...x, luck: luck.get(x.key) }))
-    .filter((x) => x.v.promote && x.luck.pass && !paperBlock(x.r.spec, settings.limits))
+    .filter((x) => x.v.promote && x.luck.pass && !paperBlock(x.r.spec, settings.limits, forecasts))
     .sort((a, b) => (b.st.pf === Infinity ? 99 : b.st.pf) - (a.st.pf === Infinity ? 99 : a.st.pf));
   let bumps = await bumpsToday(db, day);
   for (const { r, v, luck: lk } of ready) {
@@ -694,10 +699,10 @@ async function reactivate(db, body, version, at) {
 }
 
 /** A shadow strategy's progress toward paper, for the tab: its record, what it needs, and whether the bot can trade it. */
-export function shadowView(spec, total, life, limits, critic = null, luck = null) {
+export function shadowView(spec, total, life, limits, critic = null, luck = null, forecasts = null) {
   const eligible = eligibleShadow(spec, total);
   const st = shadowStats(eligible), v = shadowVerdict(st, life, critic, spec);
-  const block = paperBlock(spec, limits) || (spec.side === 'short' && !eligible ? 'Waiting for a verified same-session short record.' : null);
+  const block = paperBlock(spec, limits, forecasts) || (spec.side === 'short' && !eligible ? 'Waiting for a verified same-session short record.' : null);
   // E1d: the luck check (null = not computed by the caller: no change).
   const lucky = luck && !luck.pass;
   return { days: st.days, activeDays: st.activeDays, trades: st.trades, winRate: st.winRate, pf: st.pf === Infinity ? null : st.pf, pnl: Math.round(st.pnl * 100) / 100,
@@ -776,6 +781,7 @@ export async function getLifecycle({ DB }) {
   // E1d: the same luck check admit runs, over every shadow record shown (one per strategy, as admit races them).
   const luck = luckCheck([...pick.values()].filter((r) => r.stage === 'shadow')
     .map((r) => { const spec = JSON.parse(r.spec), st = shadowStats(eligibleShadow(spec, totals.get(r.id + ':' + r.version))); return { key: r.id + ':' + r.version, st, judged: shadowVerdict(st, life, criticOf(r), spec).judged }; }), life.shadow.luckFdr ?? 0.2);
+  const forecasts = [...pick.values()].some((r) => r.stage === 'shadow' && String(r.spec).includes('"forecast.market"')) ? await forecastView(DB) : null;
   const strategies = [...pick.values()].map((r) => {
     const nx = newest.get(r.id);
     const spec = followWatchlist(JSON.parse(r.spec), wl && wl.symbols), report = r.report ? JSON.parse(r.report) : null, n = r.trades || 0;
@@ -788,7 +794,7 @@ export async function getLifecycle({ DB }) {
       thesis: spec.thesis || null, describe: isLane(spec) ? spec.thesis || null : safeDescribe(spec), canReactivate: INACTIVE.includes(r.stage) && !!reactivateTo(spec) && !results.some((x) => x.id === r.id && x.version > r.version && !INACTIVE.includes(x.stage)),
       setups: [...new Set(rulesOf(spec).map((x) => x.setup).filter(Boolean))],
       sessions: sessionsOf(spec), approvedSessions: approvals.get(r.id) || [],
-      shadow: r.stage === 'shadow' ? shadowView(spec, totals.get(r.id + ':' + r.version), life, limits, criticOf(r), luck.get(r.id + ':' + r.version)) : null, critic: criticOf(r),
+      shadow: r.stage === 'shadow' ? shadowView(spec, totals.get(r.id + ':' + r.version), life, limits, criticOf(r), luck.get(r.id + ':' + r.version), forecasts) : null, critic: criticOf(r),
       readiness: HOLDS_SLOT.includes(r.stage) && !isLane(spec) ? readinessOf(r, spec, detail.get(r.id + ':' + r.version), totals.get(r.id + ':' + r.version), life) : null,
       next: nx.version > r.version ? { version: nx.version, stage: nx.stage } : null };
   });

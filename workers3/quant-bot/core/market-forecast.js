@@ -90,6 +90,31 @@ export function replayText(set, years = 7) {
   return `Tested over ${years} years: it ` + (good.length ? `beat the plain average for ${good.map(span).join(' and ')}.` : 'did not beat the plain average.');
 }
 
+/** The Market cards' line and Iris's: the test, then the live record. `view` = quant-bot GET /forecasts; `kind` = 'days' with a
+ *  universe id, or 'streak' (all the watchlist's streaks together). '' when the bot could not be read. */
+export function cardText(view, kind, key) {
+  if (!view || !view.record) return '';
+  const rep = view.replay || {}, years = rep.years;
+  let test = null, live = null;
+  if (kind === 'days') { test = (rep.days || {})[key]; live = (view.record.days || {})[key]; } else {
+    const sets = Object.values(rep.streak || {});
+    if (sets.length) test = Object.fromEntries(HORIZONS.map((h) => [h, { n: sets.reduce((n, s) => n + ((s[h] || {}).n || 0), 0), pass: sets.some((s) => s[h] && s[h].pass) }]));
+    const ls = Object.values(view.record.streak || {}).map((s) => s[1]).filter(Boolean);
+    if (ls.length) live = { 1: { n: ls.reduce((n, r) => n + r.n, 0), right: ls.reduce((n, r) => n + r.right, 0), plain: ls.reduce((n, r) => n + r.plain, 0) } };
+  }
+  const now = rightText(live && live[1], 1);
+  return ['As a forecast:', replayText(test, years) || 'not tested on past years.', now ? 'Live: ' + now[0].toLowerCase() + now.slice(1) : 'Graded live from here on.'].join(' ');
+}
+
+/** Why a strategy on `forecast.market` stays off paper: the forecast itself has not earned any weight yet (null = it may go).
+ *  2026-12-17: those trades passed the backtest only because of their trend filter; the forecast made each one worse. */
+export function forecastBlock(spec, view) {
+  if (!usesForecast(spec)) return null;
+  const set = view && view.record && view.record.days && view.record.days.sp100, asked = [...JSON.stringify(spec.entry || {}).matchAll(/"forecast\.market"(?:,"args":\["?(\d+)"?\])?/g)].map((m) => m[1] || '1');
+  const ok = (asked.length ? asked : ['1']).every((h) => weightOf(set && set[h]) > 0);
+  return ok ? null : 'its forecast (Days like today) has not beaten the plain average yet, so it stays in shadow';
+}
+
 /** Does a strategy read the market forecast? */
 export const usesForecast = (spec) => JSON.stringify([spec && spec.entry, spec && spec.exit]).includes('"forecast.market"');
 /** The lean for SPY, day by day ({ days: ['YYYY-MM-DD'], 1: [], 5: [], 20: [] }: the forecast minus the plain average) on a
