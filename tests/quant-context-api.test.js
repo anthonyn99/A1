@@ -53,11 +53,6 @@ globalThis.fetch = async (url) => {
   const h = /cboe\.com/.test(u) ? 'cboe' : /stlouisfed/.test(u) ? 'fred' : /nasdaq\.com/.test(u) ? 'nasdaq' : 'other';
   if (W.down.has(h)) return res({ error: 'down' }, 500);
   if (h === 'cboe') { const sym = /options\/([A-Z.]+)\.json/.exec(u)[1]; return res(cboe(sym, W.cboeNow)); }
-  if (h === 'fred' && /releases\/calendar/.test(u)) {
-    // The real page saved 2026-11-09 (CPI 2026) answers for every rid and year: only CPI rows for that year count.
-    return res(fs.readFileSync(path.join(__dirname, 'fixtures', 'macro-schedule', 'fred-10-2026.html'), 'utf8'), 200, true);
-  }
-  if (h === 'fred') { const id = /id=([A-Z0-9]+)/.exec(u)[1]; return res('observation_date,' + id + '\n2026-11-12,3.20\n2026-11-13,.\n2026-11-14,3.23\n', 200, true); }
   if (h === 'nasdaq') {
     const d = /date=(\d{4}-\d{2}-\d{2})/.exec(u)[1];
     // Throttled the way the review feared: HTTP 200 with no data and another status code.
@@ -159,38 +154,39 @@ globalThis.fetch = async (url) => {
   r = await call(env, 'GET', '/options');
   ok('no symbol → 400', r.status === 400);
 
-  console.log('\n/macro: FRED without a key');
-  const before = W.calls.length;
+  console.log('\n/macro: FRED\'s figures, read by the PC and posted (FRED refuses Cloudflare)');
+  const X = await import(pathToFileURL(path.join(QA, 'lib', 'macro.js')).href);
+  const before = W.calls.length, age = (id, ms) => env.DB.sql.prepare('UPDATE macro_series SET at = at - ? WHERE id = ?').run(ms, id), HR = 3600000;
+  r = await call(env, 'GET', '/macro/want');
+  const csvs = r.body.want.filter((w) => /fredgraph\.csv\?id=/.test(w.url)), dated = r.body.want.filter((w) => /releases\/calendar/.test(w.url));
+  const year = new Date().getUTCFullYear(), kinds = Object.keys(M.RIDS).length;
+  ok('nothing stored: every series, both yield histories and each release\'s years are wanted, no key in any address',
+    csvs.length === Object.keys(M.SERIES).length + 2 && dated.length === kinds * (year - 2025 + 1) && r.body.want.every((w) => w.url.startsWith('https://fred.stlouisfed.org/') && !/api_key/.test(w.url)), csvs.length + ' / ' + dated.length);
+  const cosd = (id) => Date.parse(csvs.find((w) => w.id === id).url.split('cosd=')[1]);
+  ok('a release\'s series goes back ~800 days so a year-ago month exists', cosd('CPIAUCSL') < cosd('DGS10') - 300 * 86_400_000);
+  const ser = [['2026-11-12', 3.2], ['2026-11-14', 3.23]], rows = {};
+  for (const w of csvs) rows[w.id] = ser;
+  for (const w of dated) rows[w.id] = [w.id.split(':')[2] + '-01-13'];
+  r = await call(env, 'POST', '/macro', { rows: { ...rows, NOPE: ser, 'dates:cpi:2031x': [] } });
+  ok('posted rows are stored; an unknown id is refused', r.status === 200 && r.body.stored.length === Object.keys(rows).length && r.body.refused.length === 2, JSON.stringify(r.body).slice(0, 200));
   r = await call(env, 'GET', '/macro');
-  const fredCalls = W.calls.slice(before).filter((u) => /stlouisfed/.test(u));
-  ok('every series once, from fredgraph.csv (no key)', fredCalls.length === Object.keys(M.SERIES).length && fredCalls.every((u) => /fredgraph\.csv\?id=/.test(u) && !/api_key/.test(u)), fredCalls.length);
-  ok('missing days (".") left out', JSON.stringify(r.body.series.DGS10) === JSON.stringify([['2026-11-12', 3.2], ['2026-11-14', 3.23]]), JSON.stringify(r.body.series.DGS10));
-  ok('names for the card', r.body.names.BAMLH0A0HYM2 === 'High-yield spread');
-  const cosd = (id) => { const u = fredCalls.find((x) => x.includes('id=' + id + '&')); return u ? Date.parse(decodeURIComponent(u.split('cosd=')[1])) : NaN; };
-  ok('the releases\' own series come too (CPI, PCE, PPI, payrolls, unemployment, retail, GDP, the Fed target), with ~800 days so a year-ago month exists',
-    ['CPIAUCSL', 'PCEPI', 'PPIFIS', 'PAYEMS', 'UNRATE', 'RSAFS', 'GDPC1', 'DFEDTARU'].every((id) => M.SERIES[id] && fredCalls.some((u) => u.includes('id=' + id + '&')))
-    && cosd('CPIAUCSL') < cosd('DGS10') - 300 * 86_400_000, String(cosd('CPIAUCSL')) + ' / ' + String(cosd('DGS10')));
-  const b2 = W.calls.length; await call(env, 'GET', '/macro');
-  ok('asked again within 6 hours: no call', W.calls.length === b2);
-
-  console.log('\n/macro/dates: past release days from FRED\'s calendar');
-  const html = fs.readFileSync(path.join(__dirname, 'fixtures', 'macro-schedule', 'fred-10-2026.html'), 'utf8');
-  const cpi26 = M.parseFredCalendar(html, 10, 2026);
-  ok('the real CPI 2026 page: 11+ weekday dates, all in 2026', cpi26.length >= 11 && cpi26.every((d) => d.startsWith('2026-') && ![0, 6].includes(new Date(d + 'T12:00:00Z').getUTCDay())), JSON.stringify(cpi26));
-  ok('another rid on the same page → none', M.parseFredCalendar(html, 46, 2026).length === 0);
-  const d0 = W.calls.length;
+  ok('/macro gives them back with names, nothing stale, histories left out', JSON.stringify(r.body.series.DGS10) === JSON.stringify(ser) && r.body.names.BAMLH0A0HYM2 === 'High-yield spread' && !r.body.stale.length && !r.body.series['hist:DGS2'], JSON.stringify(r.body).slice(0, 200));
+  r = await call(env, 'GET', '/macro/want');
+  ok('just read: nothing is due', r.body.want.length === 0, JSON.stringify(r.body));
+  age('DGS10', 7 * HR); r = await call(env, 'GET', '/macro/want');
+  ok('a series 7 hours old is due, alone', r.body.want.map((w) => w.id).join() === 'DGS10');
+  age('DGS10', 40 * HR); r = await call(env, 'GET', '/macro');
+  ok('a series two days old is named stale, and `at` is the oldest read, not the newest', r.body.stale.join() === 'DGS10' && Date.now() - r.body.at > 40 * HR);
+  r = await call(env, 'POST', '/macro', { rows: { DGS2: [], DGS10: [['2026-11-14', 3], ['2026-11-12', 3]], UNRATE: [['2026-11-01', null]] } });
+  ok('an empty, disordered or valueless list never replaces what is stored', r.body.refused.length === 3 && !r.body.stored.length);
+  r = await call(env, 'POST', '/macro', { nope: 1 });
+  ok('no rows → 400', r.status === 400);
   r = await call(env, 'GET', '/macro/dates');
-  const year = new Date().getUTCFullYear(), years = year - 2025 + 1, kinds = Object.keys(M.RIDS).length;
-  ok('each kind × year from 2025 asked once (at most 20 a call)', W.calls.length - d0 === Math.min(20, kinds * years), W.calls.length - d0);
-  ok('CPI days come back sorted', Array.isArray(r.body.dates.cpi) && r.body.dates.cpi.join() === cpi26.join(), JSON.stringify(r.body.dates.cpi));
-  const d1 = W.calls.length; await call(env, 'GET', '/macro/dates');
-  ok('asked again the same week: no call when everything was read', kinds * years > 20 || W.calls.length === d1);
-  // A past year read after it ended is final, unless it came back empty (a changed or blocked page).
-  env.DB.sql.prepare("INSERT OR REPLACE INTO macro_series (id, at, body) VALUES ('dates:cpi:2025', ?, '[]')").run(Date.UTC(2026, 0, 5));
-  env.DB.sql.prepare("INSERT OR REPLACE INTO macro_series (id, at, body) VALUES ('dates:ppi:2025', ?, '[\"2025-01-15\"]')").run(Date.UTC(2026, 0, 5));
-  const d2 = W.calls.length; await call(env, 'GET', '/macro/dates');
-  const asked25 = W.calls.slice(d2).filter((u) => /y=2025/.test(u)).map((u) => /rid=(\d+)/.exec(u)[1]);
-  ok('an empty past year is read again; a full one read after it ended is final', asked25.includes('10') && !asked25.includes('46'), JSON.stringify(asked25));
+  ok('/macro/dates: the stored days by kind, sorted', r.body.dates.cpi[0] === '2025-01-13' && Object.keys(r.body.dates).length === kinds);
+  const at26 = Date.UTC(2026, 0, 5), later = Date.UTC(2026, 11, 17);
+  const ids = X.wanted([{ id: 'dates:cpi:2025', at: at26, empty: 1 }, { id: 'dates:ppi:2025', at: at26, empty: 0 }], later).map((w) => w.id);
+  ok('an empty past year is read again; a full one read after it ended is final', ids.includes('dates:cpi:2025') && !ids.includes('dates:ppi:2025') && ids.includes('dates:ppi:2026'));
+  ok('the worker never called FRED', !W.calls.slice(before).some((u) => /stlouisfed/.test(u)));
 
   console.log('\n/earnings: Nasdaq by date, resumable, never a day twice');
   const at20 = Date.UTC(2026, 10, 17, 2);   // 21:00 New York on Mon Nov 16
@@ -240,7 +236,7 @@ globalThis.fetch = async (url) => {
   r = await call(env, 'GET', '/macro', null, { key: null });
   ok('no Orca key → refused', r.status === 401 || r.status === 403, r.status);
   ok('newshub is never called (its subrequest budget is untouched)', !W.calls.some((u) => /newshub/.test(u)));
-  const ctxSrc = fs.readFileSync(path.join(QA, 'lib', 'context.js'), 'utf8') + fs.readFileSync(path.join(QA, 'providers', 'options.js'), 'utf8') + fs.readFileSync(path.join(QA, 'providers', 'macro.js'), 'utf8');
+  const ctxSrc = fs.readFileSync(path.join(QA, 'lib', 'context.js'), 'utf8') + fs.readFileSync(path.join(QA, 'lib', 'macro.js'), 'utf8') + fs.readFileSync(path.join(QA, 'providers', 'options.js'), 'utf8') + fs.readFileSync(path.join(QA, 'providers', 'macro.js'), 'utf8');
   ok('no newshub address anywhere in the context code', !/newshub/.test(ctxSrc));
 
   console.log(`\n${pass} passed, ${fail} failed`);

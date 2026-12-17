@@ -264,7 +264,7 @@ globalThis.fetch = async (url, init = {}) => {
   ok('/usage lists today\'s counts with their caps, and health',
     r.status === 200 && r.body.usage.some((u) => u.service === 'alphavantage' && u.n === Wk.CAPS.alphavantage && u.cap === Wk.CAPS.alphavantage)
     && r.body.usage.some((u) => u.service === 'internal' && u.cap === null) && r.body.health.length === 1, JSON.stringify(r.body));
-  ok('every cap is far under its free tier', Wk.CAPS.alphavantage < 25 && Wk.CAPS.fred < 1000 && Wk.CAPS.groq < 1000 && Wk.CAPS.tiingo < 1000);
+  ok('every cap is far under its free tier', Wk.CAPS.alphavantage < 25 && !Wk.CAPS.fred && Wk.CAPS.groq < 1000 && Wk.CAPS.tiingo < 1000);
   ok('/usage says which keys are set (and never shows them)', r.body.keys && r.body.keys.yahoo === true && r.body.keys.alpaca === false && !JSON.stringify(r.body).includes('"ak"'));
   const withAlpaca = await call(fullEnv(), '/usage', { key: GOOD });
   ok('BOATS reports the same existing Alpaca credentials, without exposing them',
