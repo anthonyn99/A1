@@ -103,7 +103,7 @@ export function cardText(view, kind, key) {
     if (ls.length) live = { 1: { n: ls.reduce((n, r) => n + r.n, 0), right: ls.reduce((n, r) => n + r.right, 0), plain: ls.reduce((n, r) => n + r.plain, 0) } };
   }
   const now = rightText(live && live[1], 1);
-  return ['As a forecast:', replayText(test, years) || 'not tested on past years.', now ? 'Live: ' + now[0].toLowerCase() + now.slice(1) : 'Graded live from here on.'].join(' ');
+  return ['As a forecast:', (replayText(test, years) || 'Not tested on past years.').replace(/^./, (x) => x.toLowerCase()), now ? 'Live: ' + now[0].toLowerCase() + now.slice(1) : 'Graded live from here on.'].join(' ');
 }
 
 /** Why a strategy on `forecast.market` stays off paper: the forecast itself has not earned any weight yet (null = it may go).
