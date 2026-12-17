@@ -60,7 +60,7 @@ export function oldAfter(id, now) {
   if (inSession(now) && !(id === 'market' && nyClock(now).minutes < 10 * 60 + 10)) return now - s.open * MIN;
   if (s.shut != null) return now - s.shut * MIN;
   // Market and Scanner outside the session: nothing moves, so the copy of the newest scheduled build is current.
-  const slot = latestSlot(now);
+  const slot = latestSlot(now - 10 * MIN);   // ten minutes for a build just due to land
   if (id === 'market') return slot ? slot.at : 0;
   const d = lastDay(now, closeMinute);   // the scan: its last run of the session
   return d ? atMinute(d, closeMinute(d)) - 10 * MIN : 0;
