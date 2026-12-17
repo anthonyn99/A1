@@ -176,6 +176,7 @@ const worker = {
   const asks = () => seen.filter((x) => x === 'GET /orca-news').length;
   ok('nothing is asked of the worker until Settings opens', asks() === 0);
   ok('Settings is the gear alone, the size of the other tabs\' gear', await js(`var b=document.querySelector('.nh-page .nh-gear'); return b.textContent===''&&!!b.querySelector('svg')&&Math.round(b.getBoundingClientRect().width)===34;`));
+  ok('no Breaking anywhere; only the story under 20 minutes old says Recent', await js(`return !/breaking/i.test(document.querySelector('.nh-page').innerText)&&document.querySelectorAll('.nh-pulse button').length===5&&[...document.querySelectorAll('.nh-ev')].filter(a=>a.querySelector('.nh-recent')).map(a=>a.querySelector('.nh-sum').textContent).join().includes('hyperscaler')&&document.querySelectorAll('.nh-recent').length===1;`));
   await shot('news-header');
   await openSet();
   ok('the last search: each unit, what it kept, and why one gave nothing', await until(`/4 of 5 kept/.test((document.querySelector('[data-nst]')||{}).innerText||'')`, 5000) && /No answer in 4 minutes/.test(await setText()) && /612 stories/.test(await setText()), await setText());
@@ -192,7 +193,7 @@ const worker = {
   await js(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`); await sleep(300);
   ok('Escape closes it', !(await setText()));
   S.orcaAt = NOW - 30 * 3600000;
-  await size(390, 844); await sleep(400); await openSet();
+  await size(390, 844); await sleep(400); await shot('news-390'); await openSet();
   ok('an old list is called out', await until(`/Nothing from Orca in the last day/.test((document.querySelector('[data-nst]')||{}).innerText||'')`, 5000), await setText());
   ok('390 px: it fits', !(await js(`var n=document.querySelector('[data-nst]'); return [...n.querySelectorAll('*')].some(e=>e.getBoundingClientRect().right>innerWidth+1);`)));
   await shot('news-settings-390');
