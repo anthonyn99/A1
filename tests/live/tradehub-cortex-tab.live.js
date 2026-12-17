@@ -108,6 +108,11 @@ const ok = (name, cond, extra) => {
     ok('NC10: the Scorecard is section cards, each with a heading and its row count (Against the backtest, then By setup, By ticker, By hour of entry)',
       await until(`(function(){ var v=document.querySelector('[data-ncx-vs]'); return !!v && v.classList.contains('nc-scsec') && !!v.querySelector('.nc-scsec-h .nc-col-n') && document.querySelectorAll('.nc-scgrid > .nc-scsec').length === 3; })()`, 8000),
       await js(`var v=document.querySelector('[data-ncx-vs]'); return v ? v.parentNode.innerText.slice(0, 300) : 'none';`));
+    // HR6: the Daily outlook above the brief.
+    ok('HR6: the Daily outlook says what points where with its source, the releases and the stocks in the news', await until(`(function(){ var o=document.querySelector('[data-ncx-outlook]'); return !!o && o.querySelectorAll('[data-ncx-outlook-input]').length===4 && /1 points up, 1 down, 1 neither/.test(o.innerText) && /old, not counted/.test(o.innerText) && /ISM Manufacturing/.test(o.innerText) && o.querySelectorAll('[data-ncx-outlook-stock]').length===2; })()`, 8000), await js(`var o=${card('outlook')}; return o ? o.innerText.slice(0, 400) : 'none';`));
+    await shot('outlook-1280');
+    await js(`document.querySelector('[data-ncx-outlook-pick="2"]').click(); 1`);
+    ok('HR6: an earlier one shows what SPY did after it', await until(`/SPY then moved \\+0\\.42%/.test(${card('outlook')}.innerText)`, 3000), await js(`return ${card('outlook')}.innerText.slice(0, 300);`));
     await shot('brief-1280');
     // The tab still loads paper.css itself (its LIVE pill wears it); on Paper the badge is empty (Tony 2026-12-11).
     ok('the tab loads paper.css itself; on Paper no badge shows', await js(`return !!document.getElementById('tbq-paper-css') && !document.querySelector('[data-cortex-tab] .pt-badge');`));

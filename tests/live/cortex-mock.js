@@ -89,6 +89,12 @@ function fakeBot() {
     // Tony 2026-12-12: a stale lesson's Test again.
     if (p === '/knowledge/revive') { const b = JSON.parse(req.postData || '{}'); s.revived = (s.revived || []).concat(b.id); return { json: { ok: true, id: b.id, confirmed: now, idea: { id: 11, role: 'day', already: false } } }; }
     // Batch 11 E7: the internet sources the PC reads.
+    // Batch 16 HR6: the daily outlook (lib/outlook.js): midday, then the morning's, one day graded.
+    if (p === '/outlook') { const at = Date.now() - 1800000, mk = (o) => ({ day: '2026-11-30', slot: 'midday', at, price: 690, move: null, releases: [{ name: 'November ISM Manufacturing PMI', kind: 'ism', date: '2026-12-01', at: Date.now() + 20 * 3600000 }],
+        inputs: [{ id: 'regime', vote: -1, text: 'a risk-off market, as of the last close', source: 'SPY daily bars', at: null }, { id: 'session', vote: 1, text: 'a rally (SPY +2.80% on the day, +1.00% since the open)', source: 'SPY 5-minute bars', at }, { id: 'rates', vote: 0, text: '4.40%, flat (+0.1%)', source: 'News, market strip', at }, { id: 'weekly', vote: 1, text: 'Cautiously bullish', source: 'Analysis, Next Week', at: at - 9 * 86400000, stale: true }],
+        stocks: [{ symbol: 'NVDA', tone: 'good', impact: 90, n: 2, text: 'A large order for its newest chips was reported.', at: at - 3600000 }, { symbol: 'AMD', tone: 'bad', impact: 75, n: 1, text: 'A supplier cut its forecast.', at: at - 7200000, unconfirmed: true }], ...o });
+      s.outlookReads = (s.outlookReads || 0) + 1;
+      return { json: { ok: true, at, graded: 1, record: { midday: { session: { days: 1, n: 1, right: 1, plain: 1, edge: 0, t: 0, weight: 0 } } }, outlooks: [mk({}), mk({ slot: 'morning', at: at - 4 * 3600000 }), mk({ day: '2026-11-27', slot: 'close', move: 0.0042, at: at - 3 * 86400000 })] } }; }
     // Batch 16 HR5: the graded market forecasts (lib/forecasts.js): tested over 7 years with no edge, two days graded live.
     if (p === '/forecasts') { const t = (n, right, plain) => ({ days: n, n, right, plain, edge: 0.0001, t: 0.5, pass: false }), set = { 1: t(1754, 888, 953), 5: t(1750, 900, 1032), 20: t(1735, 920, 1149) };
       s.forecastReads = (s.forecastReads || 0) + 1;
