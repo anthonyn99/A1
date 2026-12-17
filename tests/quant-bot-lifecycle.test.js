@@ -328,8 +328,13 @@ test('fires: shadow and post-fire skip events and paper intents, by bar, for the
   await logEvent(DB, { key: 'b', ts: bar + 360000, kind: 'skip', strategy: 's-one', version: 1, symbol: 'NVDA', why: 'cap', barTime: bar, fired: true });
   await logEvent(DB, { key: 'c', ts: bar + 360000, kind: 'skip', strategy: 's-one', version: 1, symbol: 'TSLA', why: 'No fresh closed 5m bar', barTime: bar, fired: false });
   addTrade(conn, 's-two', 0, 5, { at: bar });
-  const { fires } = await request('/lifecycle/fires?day=' + FRI);
+  const { fires, gaps, regime } = await request('/lifecycle/fires?day=' + FRI);
   assert.deepEqual(fires.map((f) => f.strategy + ':' + f.symbol).sort(), ['s-one:AMD', 's-one:NVDA', 's-two:AMD']);
+  assert.deepEqual(gaps.map((g) => [g.symbol, g.bar_time, g.ts]), [['TSLA', bar, bar + 360000]], 'a bar the bot could not read');
+  assert.equal(regime, null);
+  conn.prepare("INSERT INTO bot_meta (k, v, at) VALUES ('desk:regime', ?, 1)").run(JSON.stringify({ date: FRI, label: 'chop' }));
+  assert.equal((await request('/lifecycle/fires?day=' + FRI)).regime, 'chop');
+  assert.equal((await request('/lifecycle/fires?day=' + MON)).regime, null, 'only that day\'s own regime');
   assert.equal((await request('/lifecycle/fires?day=nope')).status, 400);
 });
 

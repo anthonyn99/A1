@@ -552,7 +552,9 @@ export async function review(env, at, { force = false } = {}) {
 /** Bars where the live bot fired on `day`: post-fire skip events (and shadow events of old days), and paper order intents.
  *  Intents are picked by when the bot placed them, not by their bar: a daily strategy acts at 9:31 on the previous
  *  session's bar, so a bar_time window on `day` dropped every daily paper trade and the replay scored it "missed live"
- *  (MSFT, 2026-12-04). */
+ *  (MSFT, 2026-12-04).
+ *  Batch 16 HR2: `gaps` are the bars the bot could not evaluate (no fresh bar, no volume baseline, too little history) and
+ *  `regime` is the day's Desk regime, so the check never blames a strategy for a bar or a day it was not run on. */
 export async function getFires({ DB }, url) {
   const day = url.searchParams.get('day');
   if (!DAY.test(day || '')) return bad('day is YYYY-MM-DD');
@@ -560,7 +562,11 @@ export async function getFires({ DB }, url) {
   const { results } = await DB.prepare(
     'SELECT strategy, version, symbol, bar_time FROM bot_events WHERE day = ? AND fired = 1 AND bar_time IS NOT NULL AND strategy IS NOT NULL ' +
     'UNION SELECT strategy, version, symbol, bar_time FROM bot_order_intents WHERE requested >= ? AND requested < ?').bind(day, from, to).all();
-  return json({ ok: true, day, fires: results });
+  const gaps = (await DB.prepare("SELECT strategy, version, symbol, bar_time, ts FROM bot_events WHERE day = ? AND kind = 'skip' AND fired = 0 AND strategy IS NOT NULL").bind(day).all()).results || [];
+  const row = await DB.prepare("SELECT v FROM bot_meta WHERE k = 'desk:regime'").first().catch(() => null);
+  let regime = null;
+  try { const r = row && JSON.parse(row.v); regime = r && r.date === day ? r.label || null : null; } catch (e) { regime = null; }
+  return json({ ok: true, day, fires: results, gaps, regime });
 }
 
 /** Did the bot evaluate (almost) the whole session of `day`? Checkpoints are noted every 15 minutes while strategies

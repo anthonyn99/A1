@@ -448,7 +448,7 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
     if (p.skip) {
       const bar = p.barTime || Math.floor(now / (15 * MIN));
       await logEvent(db, { key: 'skip-' + clientId({ ...p, barTime: bar }), ts: now, kind: 'skip', symbol: p.symbol,
-        strategy: p.strategy, version: p.version, why: p.skip, barTime: p.barTime, fired: false });
+        strategy: p.strategy, version: p.version, why: p.skip, barTime: p.barTime, fired: !!p.fired });
       continue;
     }
     const [settings, status] = await Promise.all([readSettings(db), readBotState(db)]);

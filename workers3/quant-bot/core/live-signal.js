@@ -158,13 +158,13 @@ export function candidate(row, sym, data, { now, session }) {
   if (session && 'regime' in session) {
     const tape = isIntraday(tf) ? liveTape(sym, data.bars?.[tf], BAR_MINUTES[tf], now, session) : null;
     const chk = entryCheck(spec, spec.side, session.regime, tape);
-    if (!chk.ok) return { skip: 'Not today: ' + chk.why, barTime: bar.t };
+    if (!chk.ok) return { skip: 'Not today: ' + chk.why, barTime: bar.t, fired: true };   // fired: the rule did, so the decision check counts it as seen
     if (chk.lifted) lifted = chk.why;
   }
   const context = result.context, exits = spec.exit.any;
   const stopX = exits.find(isStop), targetX = exits.find(isTarget);
   const plan = entryPrices(context, context.bars.length - 1, spec.side, { stopX, targetX, entry: spec.entry });
-  if (!(plan.stop > 0)) return { skip: 'The rule fired, but the stop price is unavailable', barTime: bar.t };
+  if (!(plan.stop > 0)) return { skip: 'The rule fired, but the stop price is unavailable', barTime: bar.t, fired: true };
   // 2026-12-14 (opt-in exit.chartTarget, core/chart-target.js): a daily target comes in to the first wall the chart shows,
   // from the levels as of the signal bar, exactly as core/simulate.js does at the entry.
   let ct = null;
