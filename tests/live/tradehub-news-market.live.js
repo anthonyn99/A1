@@ -180,10 +180,10 @@ const worker = {
   await shot('news-header');
   // The facts arrive after the opening animation; nothing may move when they do (Tony 2026-12-17).
   await js(`var f=window.fetch; window.fetch=function(u){ if(!String(u&&u.url||u).includes('/orca-news')) return f.apply(this,arguments); window.fetch=f; var a=arguments; return new Promise(r=>setTimeout(r,700)).then(()=>f.apply(window,a)); };
-    window.__nst=[]; var t0=0; (function tick(t){ var b=document.querySelector('[data-nst]'); if(b&&getComputedStyle(b).visibility!=='hidden'&&b.closest('.stp-scrim').style.visibility!=='hidden'){ t0=t0||t; __nst.push([...b.querySelectorAll('.stp-head,h3,.nst-times,input')].map(e=>Math.round(10*(e.getBoundingClientRect().top-b.getBoundingClientRect().top))/10).join()+'|'+b.offsetTop+'|'+b.offsetHeight); } if(!t0||t-t0<1500) requestAnimationFrame(tick); })(performance.now()); 1`);
+    window.__nst=[]; window.__nstBusy=[0,0]; var t0=0; (function tick(t){ var b=document.querySelector('[data-nst]'); if(b) __nstBusy[b.querySelector('[aria-busy]')?0:1]++; if(b&&getComputedStyle(b).visibility!=='hidden'&&b.closest('.stp-scrim').style.visibility!=='hidden'){ t0=t0||t; __nst.push([...b.querySelectorAll('.stp-head,h3,.nst-times,input')].map(e=>Math.round(10*(e.getBoundingClientRect().top-b.getBoundingClientRect().top))/10).join()+'|'+b.offsetTop+'|'+b.offsetHeight); } if(!t0||t-t0<1500) requestAnimationFrame(tick); })(performance.now()); 1`);
   await openSet(); await until(`/of 5 kept/.test((document.querySelector('[data-nst]')||{}).innerText||'')`, 5000); await sleep(900);
   const places = await js(`return [...new Set(__nst)];`);
-  ok('every part keeps its place from the first frame to the facts landing', places.length === 1 && await js(`return __nst.length>20;`), places);
+  ok('every part keeps its place from the first frame to the facts landing', places.length === 1 && await js(`return __nstBusy[0]>2&&__nstBusy[1]>2;`), places.concat(await js(`return 'frames '+__nstBusy;`)));
   ok('the last search: each unit, what it kept, and why one gave nothing', await until(`/4 of 5 kept/.test((document.querySelector('[data-nst]')||{}).innerText||'')`, 5000) && /No answer in 4 minutes/.test(await setText()) && /612 stories/.test(await setText()), await setText());
   ok('the four times are shown, and no warning while Orca is current', (await setText()).match(/\d+:\d\d [AP]M/g).length >= 6 && !/Nothing from Orca/.test(await setText()));
   await shot('news-settings-desktop');
