@@ -286,7 +286,8 @@ const ALERT_CFG = () => ({
   marketOnly: { price: true, signal: false, graded: false, regime: false, catalyst: false, data: true },
   mute: {}, cards: { price: false, signal: false, graded: true, regime: false, catalyst: true, data: false }, speak: true,
 });
-function quantApi({ forecasts = null } = {}) {   // forecasts (Batch 16 HR5): what quant-bot GET /forecasts answers (null = quant-bot is not played here)
+function quantApi({ forecasts = null, marks = null } = {}) {   // marks (HR7): what quant-bot GET /scanner/marks answers, [{ symbol, at, did, why }]
+  //   // forecasts (Batch 16 HR5): what quant-bot GET /forecasts answers (null = quant-bot is not played here)
   const asked = [], posted = { snapshots: [], watchlists: [] };
   const state = { snapshot: FIXTURE, watchlist: WATCHLIST, quotes: true, drawings: {}, alerts: [], signals: [], calibration: null, backtests: [], ideas: null, dossier: {},
     // Phase 8: memory cards, conversations ({ id, title, created, pinned, turns: [] }), the archive.
@@ -300,10 +301,11 @@ function quantApi({ forecasts = null } = {}) {   // forecasts (Batch 16 HR5): wh
     wb: { kill: false, defaultCapital: 1000000, book: null, account: { id: 'MRG1', label: 'Individual Margin', equity: 1000000, last_equity: null, cash: 1000000, buying_power: 4000000, day_pnl: 0 }, positions: [],
       orders: [{ id: 'wbo1', symbol: 'AAPL', side: 'buy', type: 'limit', qty: 1, limit_price: 50, status: 'new', time_in_force: 'gtc', created_at: '2026-11-21T22:44:54.339Z' }], closed: [], log: [], fills: [], next: 1 }, orca: { models: [{ id: 'deepseek/free', routable: true }, { id: 'perplexity/free', routable: true }, { id: 'chatgpt/free', routable: false }] } };
   const worker = {
-    patterns: [LWC, 'https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*', 'https://quant-api.av1-2.workers.dev/*', 'https://orca.vedapatel05.workers.dev/*', ...(forecasts ? ['https://quant-bot.anthony-account-3.workers.dev/forecasts*'] : [])],
+    patterns: [LWC, 'https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*', 'https://quant-api.av1-2.workers.dev/*', 'https://orca.vedapatel05.workers.dev/*', ...(forecasts ? ['https://quant-bot.anthony-account-3.workers.dev/forecasts*'] : []), ...(marks ? ['https://quant-bot.anthony-account-3.workers.dev/scanner/marks*'] : [])],
     handle(req) {
       if (req.method === 'OPTIONS') return { status: 204, text: '' };
       if (forecasts && req.url.includes('/forecasts')) { forecasts.reads = (forecasts.reads || 0) + 1; return { json: { ok: true, ...forecasts.view } }; }
+      if (marks && req.url.includes('/scanner/marks')) { posted.marksReads = (posted.marksReads || 0) + 1; return { json: { ok: true, at: CLOCK, marks } }; }
       if (req.url === LWC) return lwc().then((text) => ({ text, type: 'text/javascript' }), () => ({ status: 503, text: '' }));
       if (req.url.includes('orca.vedapatel05')) {
         const ou = new global.URL(req.url);
