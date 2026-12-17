@@ -18,8 +18,8 @@ const time = (x, now) => (Number.isFinite(Number(x)) && Number(x) > 0 && Number(
 const COLS = 'id, source, who, why, state, asked, started, ended, data_at, note';
 const KEEP = 30 * 86_400_000;
 
-async function dayRows(db, now, source = null) {
-  const q = `SELECT ${COLS} FROM refreshes WHERE day = ?${source ? ' AND source = ?' : ''} AND state != 'void' ORDER BY id DESC LIMIT 60`;
+async function dayRows(db, now, source = null, all = false) {
+  const q = `SELECT ${COLS} FROM refreshes WHERE day = ?${source ? ' AND source = ?' : ''}${all ? '' : " AND state != 'void'"} ORDER BY id DESC LIMIT 60`;
   const rows = (await db.prepare(q).bind(...(source ? [nyClock(now).date, source] : [nyClock(now).date])).all()).results || [];
   // One the PC never took (it was off) lapses with its lease and does not use the day's count.
   return rows.filter((r) => !(r.state === 'queued' && SOURCES[r.source] && now - r.asked >= SOURCES[r.source].lease * 60_000));
@@ -69,14 +69,14 @@ export async function doneRefresh(env, b, now = Date.now()) {
 
 /** GET /refresh: every source's newest known copy (what the hosts last saw, or a refresh brought) and the day's count. */
 export async function getRefresh(env, now = Date.now()) {
-  const [cfg, rows, hosts] = await Promise.all([readSettings(env.DB), dayRows(env.DB, now),
+  const [cfg, rows, hosts] = await Promise.all([readSettings(env.DB), dayRows(env.DB, now, null, true),
     env.DB.prepare("SELECT json_extract(v, '$.seen') AS seen FROM bot_meta WHERE k IN ('host:pc', 'host:vm')").all()]);
   const seen = {};
   for (const h of hosts.results || []) for (const [k, v] of Object.entries(seenOf(JSON.parse(h.seen || 'null')))) seen[k] = Math.max(seen[k] || 0, v);
   return json({ ok: true, on: cfg.settings.refresh.on !== false, day: nyClock(now).date, sources: SOURCE_IDS.map((id) => {
     const s = SOURCES[id], mine = rows.filter((r) => r.source === id), at = Math.max(seen[id] || 0, ...mine.map((r) => r.data_at || 0)) || null;
     const going = mine.find((r) => ['queued', 'running'].includes(r.state) && now - (r.started || r.asked) < s.lease * 60_000) || null;
-    return { id, name: s.name, what: s.what, cap: s.cap, used: mine.length, at, old: at ? isOld(id, at, now) : null, open: going, last: mine[0] || null };
+    return { id, name: s.name, what: s.what, cap: s.cap, used: mine.filter((r) => r.state !== 'void').length, at, old: at ? isOld(id, at, now) : null, open: going, last: mine[0] || null };
   }) });
 }
 
