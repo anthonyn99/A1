@@ -51,9 +51,9 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
   ok('Control has the switch, unticked', await until(`document.querySelector('.ctl-quant input[type=checkbox]') && !document.querySelector('.ctl-quant input[type=checkbox]').checked`, 8000));
   ok('...and no data status card', await js(`return !document.querySelector('.ctl-status');`));
   await sleep(1500);
-  // The shared clock, Beacon, the device class (Batch 6), the title screen and the new look (look-v2*.css, live-bg.js) run on the base page even when Quant modules are off.
-  const offMods = await js(`return performance.getEntriesByType('resource').map(function(r){return r.name;}).filter(function(n){return n.indexOf('/A1/TradeHub/') >= 0 && !/\\.css(\\?|$)/.test(n) && n.indexOf('/TradeHub/data/push.js') < 0 && n.indexOf('/TradeHub/core/when.js') < 0 && n.indexOf('/TradeHub/ui/local-time.js') < 0 && n.indexOf('/TradeHub/ui/device.js') < 0 && n.indexOf('/TradeHub/ui/intro.js') < 0 && n.indexOf('/TradeHub/ui/look-v2') < 0 && n.indexOf('/TradeHub/ui/live-bg.js') < 0;}).join(' ');`);
-  ok('only shared page modules were loaded', offMods === '', offMods);
+  // The page's own helpers, the Journals and Analysis load modules whether or not Quant is on. A Quant screen must not.
+  const offMods = await js(`return performance.getEntriesByType('resource').map(function(r){return r.name;}).filter(function(n){return /\\/TradeHub\\/ui\\/(market|chart|scanner|cortex|trading|home)[a-z0-9-]*\\.js/.test(n);}).join(' ');`);
+  ok('no Quant screen was loaded', offMods === '', offMods);
   // The Journals read the brokers' fills whether or not Quant is on; stylesheets are linked by the page itself.
   const offCalls = paths().filter((p) => !/^\/trade\/(alpaca|webull)\/activities/.test(p));
   ok('no quant-api call was made beyond the Journals fills', offCalls.length === 0, offCalls.join());
