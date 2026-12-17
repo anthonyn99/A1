@@ -33,6 +33,7 @@ export const JOBS = {
   refresh: { agent: 'researcher', label: 'Refreshes', severity: 'warn', what: 'A source Helios asked to refresh could not be refreshed; it works from the older copy' },
   forecasts: { agent: 'quant', label: 'Market forecasts', severity: 'warn', what: 'the day\'s forecasts (Days like today, Streaks) were not written or graded' },   // Batch 16 HR5
   outlook: { agent: 'quant', label: 'Daily outlook', severity: 'warn', what: 'the day\'s outlook was not written or graded' },   // HR6
+  macro: { agent: 'researcher', label: 'Macro figures', severity: 'warn', what: 'FRED\'s yields, credit and release figures were not read; Helios works from the last ones' },   // HR11 (A1-Priv tools/macro-feed.mjs)
   books: { agent: 'guardian', label: 'Trade records', severity: 'error', what: 'Helios\'s stored trades and Alpaca\'s do not agree' },   // HR8 (lib/books.js)
   study: { agent: 'librarian', label: 'Content study', severity: 'warn', what: 'new posts were not studied' },
   sources: { agent: 'researcher', label: 'Internet sources', severity: 'warn', what: 'the strategy sources (Quantocracy, arXiv, ...) could not be read' },   // Batch 11 E7
@@ -47,7 +48,7 @@ export const JOBS = {
   'night-guard': { agent: 'guardian', label: 'Overnight guard', severity: 'error', what: 'the overnight mental stop did not run' },
   'night-guard-live': { agent: 'guardian', label: 'Live (mock) overnight guard', severity: 'error', what: 'the overnight mental stop did not run on Live (mock)' },
 };
-export const PC_JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'knowledge', 'mirror', 'study', 'sources', 'calibration', 'refresh', 'forecasts', 'outlook'];
+export const PC_JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'knowledge', 'mirror', 'study', 'sources', 'calibration', 'refresh', 'forecasts', 'outlook', 'macro'];
 const DESKS = ['day', 'swing', 'invest', 'scalp'];
 const DESK_NAME = { day: 'Day', swing: 'Swing', invest: 'Invest', scalp: 'Scalp' };
 
