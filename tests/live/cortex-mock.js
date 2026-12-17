@@ -89,6 +89,8 @@ function fakeBot() {
     // Tony 2026-12-12: a stale lesson's Test again.
     if (p === '/knowledge/revive') { const b = JSON.parse(req.postData || '{}'); s.revived = (s.revived || []).concat(b.id); return { json: { ok: true, id: b.id, confirmed: now, idea: { id: 11, role: 'day', already: false } } }; }
     // Batch 11 E7: the internet sources the PC reads.
+    // Batch 16 HR8: last night's check of the trade records against Alpaca (lib/books.js).
+    if (p === '/books') { s.booksReads = (s.booksReads || 0) + 1; return { json: { ok: true, books: { at: Date.now() - 3600000, days: 7, from: '2026-11-23', fills: { broker: 12, stored: 12 }, complete: true, differs: [], unbalanced: [], unlisted: [], money: { account: 8, record: 8.4, other: -0.4 }, ok: true, words: null } } }; }
     // Batch 16 HR6: the daily outlook (lib/outlook.js): midday, then the morning's, one day graded.
     if (p === '/outlook') { const at = Date.now() - 1800000, mk = (o) => ({ day: '2026-11-30', slot: 'midday', at, price: 690, move: null, releases: [{ name: 'November ISM Manufacturing PMI', kind: 'ism', date: '2026-12-01', at: Date.now() + 20 * 3600000 }],
         inputs: [{ id: 'regime', vote: -1, text: 'a risk-off market, as of the last close', source: 'SPY daily bars', at: null }, { id: 'session', vote: 1, text: 'a rally (SPY +2.80% on the day, +1.00% since the open)', source: 'SPY 5-minute bars', at }, { id: 'rates', vote: 0, text: '4.40%, flat (+0.1%)', source: 'News, market strip', at }, { id: 'weekly', vote: 1, text: 'Cautiously bullish', source: 'Analysis, Next Week', at: at - 9 * 86400000, stale: true }],

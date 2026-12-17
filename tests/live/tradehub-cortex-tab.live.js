@@ -281,6 +281,8 @@ const ok = (name, cond, extra) => {
     ok('Journal activity (Paper): the bot\'s moves without the shadow, newest first, Sell / Buy', await until(`document.querySelectorAll('[data-ncx-event]').length === 2`, 8000) &&
       await js(`var r=[...document.querySelectorAll('[data-ncx-event]')]; return r.map(function(e){return e.dataset.ncxChip;}).join() === 'Sell,Buy';`),
       await js(`return [...document.querySelectorAll('[data-ncx-event]')].map(function(e){return e.innerText.split('\\n').join(' ');}).join(' | ');`));
+    ok('HR8: ...and says the records were checked against Alpaca, read once', await until(`/Checked against Alpaca .*all 12 fills/.test((document.querySelector('[data-ncx-journal] [data-ncx-books="ok"]')||{}).innerText || '')`, 5000) && bot.booksReads === 1, 'reads ' + bot.booksReads);
+    await shot('journal-activity-1280');
     await jview('trades');
     await journal('shadow');
     ok('Journal ▸ Shadow: every shadow trade, page after page (two pages read once), the open one too', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 4 && /WMT/.test(j.innerText) && /MSFT/.test(j.innerText); })()`, 8000) && JSON.stringify(bot.shadowPages) === '["first","2026-11-12"]',
