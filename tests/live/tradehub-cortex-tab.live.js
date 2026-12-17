@@ -124,9 +124,18 @@ const ok = (name, cond, extra) => {
     // CR4: Your Idea is a popup from the Idea button beside Settings, on every sub-tab.
     ok('the Idea button sits beside Settings, outlined, with its word', await js(`var b=document.querySelector('[data-ncx-idea-btn]'), g=document.querySelector('[data-ncx-settings-btn]'); return !!b && !!g && b.parentElement===g.parentElement && b.nextElementSibling===g && /Idea/.test(b.textContent) && getComputedStyle(b).borderTopStyle!=='none';`));
     await js(`document.querySelector('[data-ncx-idea-btn]').click(); 1`);
-    ok('...it opens the popup in Settings\' frame: which Scout (5), the box with A1\'s grip, the count, Send off until 8 characters, your recent ideas', await until(`!!document.querySelector('[data-ncx-idea-pop] [data-ncx-idea]')`, 3000) && await js(`var p=document.querySelector('[data-ncx-idea-pop]'); return p.closest('.a1-scrim')!==null && p.querySelectorAll('[data-ncx-idea-desk]').length===5 && !!p.querySelector('.a1-grip-wrap') && /0 \\/ 500/.test(p.textContent) && p.querySelector('[data-ncx="idea"]').disabled===true;`)
+    ok('...it opens the popup in Settings\' frame: which Scout (5), the box with A1\'s grip, the count, Send off until 8 characters, your recent ideas', await until(`!!document.querySelector('[data-ncx-idea-pop] [data-ncx-idea]')`, 3000) && await js(`var p=document.querySelector('[data-ncx-idea-pop]'); return p.closest('.a1-scrim')!==null && p.querySelectorAll('[data-ncx-idea-desk]').length===5 && !!p.querySelector('.a1-grip-wrap') && /0 \\/ 1,500/.test(p.textContent) && p.querySelector('[data-ncx="idea"]').disabled===true;`)
       && await until(`/Fade the CPI spike in TLT/.test(document.querySelector('[data-ncx-idea-list]').textContent)`, 4000));
     await shot('idea-empty');
+    // Batch 16 HR3: each idea shows its whole path; the newest opens by itself.
+    ok('...each idea is a card: the newest open with its steps (sent, the last try, the next run), the others closed', await js(`var a=[...document.querySelectorAll('[data-ncx-idea-item]')]; return a.length===3 && a[0].classList.contains('is-open') && /Next/.test(a[0].innerText) && /tests it first in its next run/.test(a[0].innerText) && /the PC slept/.test(a[0].innerText) && a[1].querySelector('.nci-path').hidden && /Passed the Gate: Chip dip/.test(a[1].innerText) && /Cannot be tested/.test(a[2].innerText);`));
+    await js(`document.querySelector('[data-ncx-idea-item="13"] .nci-head').click(); 1`);
+    ok('...opened, a tested one shows how it was read, the move, the numbers, the named tickers alone, the stage now and the verdict', await js(`var t=document.querySelector('[data-ncx-idea-item="13"] .nci-path').innerText; return /pullback of two ATRs/.test(t) && /From the Day desk to Swing/.test(t) && /212 trades, PF 1\\.42, 56% won/.test(t) && /On AMD, INTC alone: 18 trades/.test(t) && /4 shadow trades, \\+\\$6\\.50/.test(t) && /Profit factor 0\\.91 is under 1\\.15/.test(t) && /mostly in the last two years/.test(t);`));
+    await shot('idea-path');
+    await js(`document.querySelector('[data-ncx-idea-withdraw="14"]').click(); 1`);
+    ok('...Withdraw asks first, in the card', await js(`return !!document.querySelector('[data-ncx-idea-withdraw-yes="14"]');`) && !(bot.ideaSet || []).length);
+    await js(`document.querySelector('[data-ncx-idea-withdraw-yes="14"]').click(); 1`);
+    ok('...then takes it back, and offers Send again', await until(`!!document.querySelector('[data-ncx-idea-again="14"]') && /Send again/.test(document.querySelector('[data-ncx-idea-again="14"]').textContent)`, 4000) && bot.ideaSet[0].action === 'withdraw');
     // Tony 2026-12-11: Send's label sits centred in the button, and the cursor gives it a real highlight (hoverfx, magi mode).
     await js(`var i=document.querySelector('[data-ncx-idea]'); i.value='Fade the open gap on SMH'; i.dispatchEvent(new Event('input',{bubbles:true})); 1`);
     ok('...Send\'s label is centred in its button (both ways, within 1.5 px)', await js(`var b=document.querySelector('[data-ncx="idea"]'), r=b.getBoundingClientRect(), k=document.createRange(); k.selectNodeContents(b); var t=k.getBoundingClientRect(); return !b.disabled && Math.abs((t.left+t.right)/2-(r.left+r.right)/2)<=1.5 && Math.abs((t.top+t.bottom)/2-(r.top+r.bottom)/2)<=1.5;`));
@@ -360,6 +369,12 @@ const ok = (name, cond, extra) => {
         await shot(id + '-' + label);
       }
       ok(`${label}: every sub-tab fits the screen (${SUBS_ALL.length} checked)`, bad.length === 0, bad.join(' | '));
+      await js(`document.querySelector('[data-ncx-idea-btn]').click(); 1`);
+      await until(`!!document.querySelector('[data-ncx-idea-item="13"]')`, 5000);
+      await js(`document.querySelector('[data-ncx-idea-item="13"] .nci-head').click(); document.querySelector('[data-ncx-idea-item="13"]').scrollIntoView(); 1`); await sleep(300);
+      ok(`${label}: Your idea fits too, with an idea opened, and its buttons are tall enough to tap`, await js(`var p=document.querySelector('[data-ncx-idea-pop]'), w=[...p.querySelectorAll('*')].filter(function(e){var r=e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1);}); return w.length===0 && document.querySelector('[data-ncx-idea-again="13"]').getBoundingClientRect().height>=40;`));
+      await shot('idea-' + label);
+      await js(`document.querySelector('[data-ncx-idea-pop] [data-stp-close]').click(); 1`); await sleep(200);
     }
 
     console.log('\n6. Stillness, no shift, switch timing (desktop, tablet, phone)');

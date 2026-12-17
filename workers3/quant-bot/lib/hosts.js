@@ -7,6 +7,7 @@
 // Usage (rulebook 22): a beat is one upsert (and one small read of the open issues, lib/issues.js); GET /host is one indexed range read; nothing polls.
 
 import { noteBeat } from './issues.js';
+import { openRefreshes, seenOf } from './fresh.js';
 
 export const HOSTS = ['pc', 'vm', 'live'];
 export const JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'scout', 'study'];
@@ -34,16 +35,17 @@ export async function getHosts(env, now = Date.now()) {
 /** POST /host/beat { host, jobs?, version?, health?, claude? }: the host is alive and runs `jobs`. Batch 11 E3: `health` =
  *  each job's last result (lib/issues.js opens and resolves issues from it); `claude` = what MAGI last read of Claude's
  *  usage windows ({ fiveHour, sevenDay: { used, resetsAt }, at }), kept with the beat so the Desk shows when the Scouts'
- *  Claude resets. */
+ *  Claude resets. Batch 16 HR4: `seen` = how new each source's copy is; the answer's `refresh` = the open refreshes. */
 export async function postBeat(env, b, now = Date.now()) {
   if (!b || !HOSTS.includes(b.host)) return bad('host must be one of ' + HOSTS.join(', '));
   const jobs = Array.isArray(b.jobs) ? b.jobs.filter((j) => JOBS.includes(j) || j === 'live-desk').slice(0, 12) : [];
-  const claude = claudeOf(b.claude);
-  const v = { jobs, ...(typeof b.version === 'string' ? { version: b.version.slice(0, 40) } : {}), ...(claude ? { claude } : {}) };
+  const claude = claudeOf(b.claude), seen = seenOf(b.seen);
+  const v = { jobs, ...(typeof b.version === 'string' ? { version: b.version.slice(0, 40) } : {}), ...(claude ? { claude } : {}), ...(Object.keys(seen).length ? { seen } : {}) };
   await env.DB.prepare(UPSERT).bind('host:' + b.host, JSON.stringify(v), now).run();
   let issues = null;
   try { issues = await noteBeat(env, b.host, b.health, now); } catch (e) { console.warn('Helios issues (beat):', e.message); }
-  return json({ ok: true, at: now, ...(issues && (issues.opened.length || issues.resolved.length) ? { issues } : {}) });
+  const refresh = b.host === 'live' ? [] : await openRefreshes(env.DB, now).catch(() => []);
+  return json({ ok: true, at: now, ...(refresh.length ? { refresh } : {}), ...(issues && (issues.opened.length || issues.resolved.length) ? { issues } : {}) });
 }
 
 /** A beat's Claude reading, checked: each window's share used (0 to 1) and reset time (ms), or null. */

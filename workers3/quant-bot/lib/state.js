@@ -18,6 +18,7 @@ export const DEFAULTS = {
   limits: LIMITS,
   strategist: { premarket: 'claude_code/opus', postclose: 'claude_code/sonnet', free_premarket: 'sonnet', free_postclose: 'sonnet', instructions: '' },
   lifecycle: LIFE_DEFAULTS,
+  refresh: { on: true },   // Batch 16 HR4: may Helios refresh TradeHub's sources by itself (lib/fresh.js)
 };
 const error = (message, status = 400) => json({ ok: false, error: message }, status);
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value);
@@ -60,6 +61,10 @@ function updatedSettings(current, patch) {
     const why = checkLimits(next.limits);
     if (why.length) throw new Error('invalid risk limits: ' + why.join('; '));
   }
+  if ('refresh' in patch) {
+    if (!object(patch.refresh) || Object.keys(patch.refresh).some((k) => k !== 'on') || typeof patch.refresh.on !== 'boolean') throw new Error('refresh is { on: true or false }');
+    next.refresh = { on: patch.refresh.on };
+  }
   if ('lifecycle' in patch) next.lifecycle = patchLife(current.lifecycle, patch.lifecycle);
   if ('strategist' in patch) {
     if (!object(patch.strategist) || Object.keys(patch.strategist).some((key) => !Object.hasOwn(DEFAULTS.strategist, key))) throw new Error('unknown strategist setting');
@@ -86,6 +91,7 @@ export async function putSettings({ DB }, body, now = Date.now()) {
     if (next.mode !== current.settings.mode || next.paused !== current.settings.paused || body.resume) return error('only Tony can change the bot mode, pause or resume', 403);
     if (tighten(current.settings.limits, next.limits).loosened.length) return error('only Tony can loosen limits', 403);
     if (JSON.stringify(next.lifecycle) !== JSON.stringify(current.settings.lifecycle)) return error('only Tony can change the lifecycle rules', 403);
+    if (next.refresh.on && !current.settings.refresh.on) return error('only Tony can switch refreshing back on', 403);
   }
   if (next.mode === 'paper' && current.settings.mode !== 'paper' && body.confirmPaper !== true) return error('paper needs Tony’s confirmation', 409);
   const version = current.version + 1;
