@@ -77,6 +77,11 @@ test('the calendar refuses unknown inputs and skips weekends between earnings an
   assert.deepEqual(earningsGuard(rows, 'SPY', friday, now), { known: true, soon: false });
   assert.equal(earningsGuard(rows, 'META', friday, now).known, false);
   assert.equal(earningsGuard(rows, 'AMD', friday, now + 37 * 3600000).known, false);
+  // Batch 16 HR2: a date two weeks off or more stays good for a week; no date at all still needs a fresh read.
+  const { addDays } = await import('../workers3/quant-bot/core/holidays.js');
+  const old = { WMT: { asOf: now - 40 * 3600000, next: addDays(friday, 60) }, EDGE: { asOf: now - 40 * 3600000, next: addDays(friday, 13) }, NEW: { asOf: now - 40 * 3600000, next: null }, AGED: { asOf: now - 8 * 86400000, next: addDays(friday, 60) } };
+  assert.deepEqual(earningsGuard(old, 'WMT', friday, now), { known: true, soon: false });
+  for (const s of ['EDGE', 'NEW', 'AGED']) assert.equal(earningsGuard(old, s, friday, now).known, false, s);
 });
 
 

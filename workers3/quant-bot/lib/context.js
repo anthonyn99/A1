@@ -4,6 +4,9 @@ import { json } from './lab.js';
 const SYMBOL = /^[A-Z][A-Z0-9.-]{0,9}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const FRESH_MS = 36 * 3600000;
+// 2026-12-17 (Batch 16 HR2): WMT and BABA were refused on a date read 40 hours earlier, though both report months away. A
+// date up to a week old still clears a stock whose report is at least two weeks off; a near one needs a fresh read.
+const FAR_FRESH_MS = 7 * 86400000, FAR_DAYS = 14;
 
 export async function putMarketContext({ DB }, value, now = Date.now()) {
   const earnings = value?.earnings;
@@ -26,7 +29,9 @@ export async function readMarketContext(db) {
 
 export function earningsGuard(context, symbol, date, now) {
   const row = context[symbol];
-  if (!row || now - row.asOf > FRESH_MS || (row.next && row.next < date)) return { known: false, soon: false };
+  if (!row || (row.next && row.next < date)) return { known: false, soon: false };
+  const far = !!row.next && row.next >= addDays(date, FAR_DAYS);
+  if (now - row.asOf > (far ? FAR_FRESH_MS : FRESH_MS)) return { known: false, soon: false };
   let next = addDays(date, 1);
   while (!isTradingDay(next)) next = addDays(next, 1);
   return { known: true, soon: row.next === date || row.next === next };
