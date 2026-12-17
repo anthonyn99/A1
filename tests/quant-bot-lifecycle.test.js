@@ -63,11 +63,13 @@ function addTrade(conn, id, n, pnl, { version = 1, at = ny(FRI, '10:00') } = {})
 }
 
 /** A shadow record the PC wrote (shadow_open totals): `pf` profit factor over `trades` closed trades in `days` sessions. */
-function earn(conn, id, { version = 1, trades = 25, wins = 14, pf = 1.6, days = 12 } = {}) {
-  const gl = 100, gw = pf * gl;
-  conn.prepare('INSERT INTO shadow_open (id, version, at, live, body, days, trades, wins, gross_win, gross_loss, pnl) VALUES (?,?,?,?,?,?,?,?,?,?,?) ' +
-    'ON CONFLICT(id, version) DO UPDATE SET days = excluded.days, trades = excluded.trades, wins = excluded.wins, gross_win = excluded.gross_win, gross_loss = excluded.gross_loss, pnl = excluded.pnl')
-    .run(id, version, 1, 0, '[]', days, trades, wins, gw, gl, gw - gl);
+function earn(conn, id, { version = 1, trades = 25, wins = 14, pf = 1.6, days = 12, activeDays = Math.min(days, trades), noise = 0.5 } = {}) {
+  const gl = 100, gw = pf * gl, n = activeDays;
+  // daily results of mean (gw - gl) / n and a spread of `noise` times that mean: the day counts the luck check reads
+  const mean = (gw - gl) / n, summary = JSON.stringify({ activeDays: n, daySq: n * mean * mean + (n - 1) * (noise * mean) ** 2 });
+  conn.prepare('INSERT INTO shadow_open (id, version, at, live, body, days, trades, wins, gross_win, gross_loss, pnl, summary) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ' +
+    'ON CONFLICT(id, version) DO UPDATE SET summary = excluded.summary, days = excluded.days, trades = excluded.trades, wins = excluded.wins, gross_win = excluded.gross_win, gross_loss = excluded.gross_loss, pnl = excluded.pnl')
+    .run(id, version, 1, 0, '[]', days, trades, wins, gw, gl, gw - gl, summary);
 }
 /** gated → shadow → (earned) → paper, as admission does it. */
 async function toPaper(conn, env, ids, at) {
@@ -886,7 +888,7 @@ test('shadow writes (2026-12-08): one request a pass, only changed days written,
   assert.deepEqual(at('sa-one').map((r) => [r.day, r.pnl]), [[FRI, 10], [MON, -4]]);
   const kept = conn.prepare("SELECT days, trades, wins, gross_win, gross_loss, pnl, summary FROM shadow_open WHERE id = 'sa-one'").get();
   assert.deepEqual([kept.days, kept.trades, kept.wins, kept.gross_win, kept.gross_loss, kept.pnl], [2, 2, 1, 10, 4, 6]);
-  assert.deepEqual(JSON.parse(kept.summary), { upDays: 1, drawdown: 4, first: FRI, last: MON });
+  assert.deepEqual(JSON.parse(kept.summary), { upDays: 1, activeDays: 2, daySq: 116, drawdown: 4, first: FRI, last: MON });
   // the next pass sends only Monday's change, with the summary of the whole record; Friday's row is not rewritten
   const friAt = at('sa-one')[0].at;
   const summary = { days: 2, upDays: 2, trades: 2, wins: 2, grossWin: 13, grossLoss: 0, pnl: 13, drawdown: 0, first: FRI, last: MON };
@@ -936,12 +938,14 @@ test('shadow cap: past SHADOW_CAP shadow strategies, the newest wait their turn 
 test('Batch 11 E1d: the luck check keeps only shadow records that stand out from every record racing (Benjamini-Hochberg)', async (t) => {
   const { conn, env } = await fixture(t);
   const { admit, luckP, luckCheck, shadowStats } = await life;
-  const st = (trades, wins, gw, gl) => shadowStats({ days: 12, trades, wins, gross_win: gw, gross_loss: gl, pnl: gw - gl });
+  // twelve active days whose spread is `noise` times their mean
+  const st = (trades, wins, gw, gl, noise = 0.5) => { const m = (gw - gl) / 12; return shadowStats({ days: 12, trades, wins, gross_win: gw, gross_loss: gl, pnl: gw - gl, active_days: 12, day_sq: 12 * m * m + 11 * (noise * m) ** 2 }); };
   assert.equal(luckP(st(0, 0, 0, 0)), 1);
   assert.equal(luckP(st(10, 0, 0, 50)), 1);
   assert.ok(luckP(st(37, 35, 200, 10)) < 1e-6);                 // nearly every trade won with fair payoffs: no luck
-  const coin = luckP(st(40, 20, 100, 100));                       // even payoffs, half won: a coin
+  const coin = luckP(st(40, 20, 101, 100));                       // even payoffs, half won: a coin
   assert.ok(coin > 0.4 && coin < 0.7, String(coin));
+  assert.ok(luckP(st(400, 260, 300, 100, 5)) > 0.2);              // many wins, but the days themselves swing too much (HR2)
   const many = Array.from({ length: 50 }, (_, i) => ({ key: 'n' + i, st: st(25, 13, 110, 100) }));
   const strong = { key: 'strong', st: st(60, 45, 300, 100) };
   const out = luckCheck([...many, strong], 0.2);
@@ -952,7 +956,7 @@ test('Batch 11 E1d: the luck check keeps only shadow records that stand out from
   setMode(conn, 'paper', { slots: { day: 12 } });
   for (let i = 0; i < 20; i++) addStrategy(conn, 'race-' + i, { at: 100 + i });
   await admit(env, ny(FRI, '09:05'));
-  for (let i = 0; i < 19; i++) earn(conn, 'race-' + i, { trades: 31, wins: 13, pf: 1.2 });   // meets the counts, looks like noise
+  for (let i = 0; i < 19; i++) earn(conn, 'race-' + i, { trades: 31, wins: 13, pf: 1.2, noise: 8 });   // meets the counts, looks like noise
   earn(conn, 'race-19', { trades: 80, wins: 56, pf: 3 });
   const moved = (await admit(env, ny(FRI, '09:10'))).filter((m) => m[2] === 'paper');
   assert.deepEqual(moved, [['race-19', 1, 'paper']]);
@@ -963,6 +967,34 @@ test('Batch 11 E1d: the luck check keeps only shadow records that stand out from
   const { lifeSettings, patchLife } = await import('../workers3/quant-bot/lib/life-rules.js');
   assert.equal(lifeSettings({}).shadow.luckFdr, 0.2);
   assert.throws(() => patchLife({}, { shadow: { luckFdr: 0 } }), /from 0\.01 to 1/);
+});
+
+test('Batch 16 HR2: one signal on every ticker is one event: a one-day burst never reaches paper, and empty records do not raise the bar', async (t) => {
+  const { conn, env } = await fixture(t);
+  const { admit, luckCheck, luckP, shadowStats, shadowVerdict } = await life;
+  const { lifeSettings, patchLife } = await import('../workers3/quant-bot/lib/life-rules.js');
+  // December 9: a SOXX signal at 2:05 PM on 37 tickers, 35 won. Three sessions on record, one day with trades.
+  setMode(conn, 'paper', { slots: { day: 12 } });
+  for (const id of ['burst', 'steady', 'old-host', 'empty-1', 'empty-2']) addStrategy(conn, id, { at: 100 });
+  await admit(env, ny(FRI, '09:05'));
+  earn(conn, 'burst', { trades: 37, wins: 35, pf: 10, days: 3, activeDays: 1 });
+  earn(conn, 'steady', { trades: 60, wins: 40, pf: 2.5, days: 9, activeDays: 8 });
+  earn(conn, 'old-host', { trades: 60, wins: 45, pf: 3 });
+  conn.prepare("UPDATE shadow_open SET summary = ? WHERE id = 'old-host'").run(JSON.stringify({ upDays: 8, drawdown: 1 }));   // its host has not sent the day counts yet
+  assert.deepEqual((await admit(env, ny(FRI, '09:10'))).filter((m) => m[2] === 'paper'), [['steady', 1, 'paper']]);
+  assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'steady' AND why LIKE 'To a paper%'").get().why, /60 shadow trades in 9 sessions \(8 with a trade\).+among 1 racing/);
+  // a one-day crash is one event too: it does not stop a strategy
+  const crash = shadowStats({ days: 12, trades: 37, wins: 1, gross_win: 1, gross_loss: 80, pnl: -79, active_days: 1, day_sq: 6241 });
+  assert.equal(shadowVerdict(crash, lifeSettings({})).stop, null);
+  assert.match(shadowVerdict({ ...crash, activeDays: 6 }, lifeSettings({})).stop, /^Stopped in shadow/);
+  // records that have not met the counts do not race
+  const good = shadowStats({ days: 12, trades: 60, wins: 38, gross_win: 180, gross_loss: 100, pnl: 80, active_days: 12, day_sq: 12 * (80 / 12) ** 2 + 11 * (1.4 * 80 / 12) ** 2 });
+  const none = Array.from({ length: 90 }, (_, i) => ({ key: 'e' + i, st: shadowStats(null), judged: false }));
+  assert.ok(luckP(good) < 0.2 && luckP(good) > 0.2 / 91, String(luckP(good)));
+  assert.equal(luckCheck([{ key: 'good', st: good, judged: true }, ...none]).get('good').pass, true);
+  assert.equal(luckCheck([{ key: 'good', st: good, judged: true }, ...none]).get('e0').pass, false);
+  assert.equal(lifeSettings({}).shadow.minDays, 5);
+  assert.throws(() => patchLife({}, { shadow: { minDays: 1 } }), /from 2 to 60/);
 });
 
 // Batch 11 E6 (A1-Priv docs/TradeHub/cortex-evolve.md): a change is kept only while it holds up. A kept strategy that got

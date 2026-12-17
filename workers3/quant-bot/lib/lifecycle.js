@@ -173,16 +173,22 @@ async function move(db, row, stage, why, at, life) {
 /** A shadow record's totals (shadow_open, written by the PC) → its numbers. */
 export function shadowStats(t) {
   const trades = Number(t?.trades) || 0, wins = Number(t?.wins) || 0, gw = Number(t?.gross_win) || 0, gl = Number(t?.gross_loss) || 0;
-  return { days: Number(t?.days) || 0, trades, wins, winRate: trades ? wins / trades : null, pf: gl > 0 ? gw / gl : gw > 0 ? Infinity : null, pnl: Number(t?.pnl) || 0, grossWin: gw, grossLoss: gl };
+  return { days: Number(t?.days) || 0, trades, wins, winRate: trades ? wins / trades : null, pf: gl > 0 ? gw / gl : gw > 0 ? Infinity : null, pnl: Number(t?.pnl) || 0, grossWin: gw, grossLoss: gl,
+    activeDays: t?.active_days == null ? null : Number(t.active_days) || 0, daySq: Number(t?.day_sq) || 0 };   // null: its host has not sent them yet
 }
 
 /** Batch 11 E1d. A shadow record's luck p-value: how likely its wins are if it had no edge. Under no edge, with its own
  *  average win and loss, a trade wins with the break-even rate p0 = avgLoss / (avgWin + avgLoss); p = P(X >= wins) for
  *  X ~ Binomial(trades, p0). No losses yet: p0 = 0.5. An approximation (p0 is read from the same trades, and trades on
- *  one day move together), used only as a filter on top of the trade counts. */
+ *  one day move together), used only as a filter on top of the trade counts.
+ *  Batch 16 HR2: trades of one day are often one event (a leader's signal fires on every ticker), so the record must
+ *  also stand out by DAY: a one-sided t test of the daily results over the days that closed a trade. The larger of the two
+ *  p-values counts; 1 until the day counts are known. */
 export function luckP(st) {
   const n = Number(st?.trades) || 0, w = Number(st?.wins) || 0;
   if (!n || w <= 0) return 1;
+  const byDay = dayP(st);
+  if (byDay >= 1) return 1;
   let p0 = 0.5;
   if (w < n && st.grossWin > 0 && st.grossLoss > 0) { const aw = st.grossWin / w, al = st.grossLoss / (n - w); p0 = al / (aw + al); }
   p0 = Math.min(0.99, Math.max(0.01, p0));
@@ -190,13 +196,23 @@ export function luckP(st) {
   const ln = lg(n), lp = Math.log(p0), lq = Math.log(1 - p0);
   let t = 0;
   for (let k = w; k <= n; k++) t += Math.exp(ln - lg(k) - lg(n - k) + k * lp + (n - k) * lq);
-  return Math.min(1, t);
+  return Math.min(1, Math.max(t, byDay));
 }
-/** Benjamini-Hochberg over every shadow record racing (`entries` = [{ key, st }]) at false-discovery share `fdr` →
+/** How likely daily results this good are with no edge (one-sided t test over the active days); 1 with under two days. */
+export function dayP(st) {
+  const n = Number(st?.activeDays) || 0, sum = Number(st?.pnl) || 0;
+  if (n < 2 || sum <= 0) return 1;
+  const mean = sum / n, sd = Math.sqrt(Math.max(0, (Number(st.daySq) || 0) - n * mean * mean) / (n - 1));
+  return 1 - tLower(mean / Math.max(sd / Math.sqrt(n), mean * 1e-6), n - 1);
+}
+/** Benjamini-Hochberg over every shadow record racing (`entries` = [{ key, st, judged }]) at false-discovery share `fdr` →
  *  Map key → { p, pass, bar } (bar = the p it had to beat at its rank). With hundreds of records racing on 10 to 30
- *  trades, the best-looking few are mostly luck; this keeps only the ones that stand out from the crowd. */
+ *  trades, the best-looking few are mostly luck; this keeps only the ones that stand out from the crowd. Only records with
+ *  enough trades and days race (`judged` is false for the rest): an empty record is no attempt, and counting the 91 that had
+ *  never traded set the bar too high for the ones that had (Batch 16 HR2). */
 export function luckCheck(entries, fdr = 0.2) {
-  const rows = entries.map((e) => ({ key: e.key, p: luckP(e.st) })).sort((a, b) => a.p - b.p), m = rows.length, out = new Map();
+  const out = new Map(entries.filter((e) => e.judged === false).map((e) => [e.key, { p: luckP(e.st), pass: fdr >= 1, bar: null }]));
+  const rows = entries.filter((e) => e.judged !== false).map((e) => ({ key: e.key, p: luckP(e.st) })).sort((a, b) => a.p - b.p), m = rows.length;
   let cut = -1;
   rows.forEach((r, i) => { r.bar = ((i + 1) * fdr) / m; if (r.p <= r.bar) cut = i; });
   rows.forEach((r, i) => out.set(r.key, { p: r.p, pass: fdr >= 1 || i <= cut, bar: r.bar }));
@@ -222,14 +238,15 @@ export function shadowVerdict(st, life, critic = null, spec = null) {
     sessTrades: style === 'scalp' ? S.scalpSessionTrades || 60 : inv ? S.investSessionTrades || 5 : 10,
     minSessions: inv ? S.investSessions || 30 : S.minSessions, rareSessions: inv ? Infinity : S.rareSessions };
   const k = flagged ? { ...base, minTrades: base.minTrades * CRITIC_OVERRIDE.tradesX, minPF: Math.round((base.minPF + CRITIC_OVERRIDE.pfPlus) * 100) / 100 } : base, pfText = st.pf == null ? 'n/a' : st.pf === Infinity ? 'no losses' : st.pf.toFixed(2);
-  const nums = `${st.trades} shadow trades in ${st.days} sessions, PF ${pfText}, ${st.winRate == null ? 'n/a' : pct(st.winRate)} won, ${st.pnl >= 0 ? '+' : '−'}$${Math.abs(st.pnl).toFixed(2)}`;
-  const need = `moves to paper at ${k.minTrades} trades` + (flagged ? '' : ` (or ${k.minSessions} sessions and ${k.sessTrades} trades)`) + ` with PF ${k.minPF}, ${k.minWinRate}% won and a profit` + (flagged ? (critic.gate === false ? ` (stricter: ${critic.cause})` : ` (stricter: the Critic flagged it, ${critic.cause || 'see the Critic notes'})`) : '');
+  const minDays = S.minDays ?? 5, spread = (st.activeDays ?? 0) >= minDays;   // Batch 16 HR2: enough different days, either way
+  const nums = `${st.trades} shadow trades in ${st.days} sessions${st.activeDays == null ? '' : ` (${st.activeDays} with a trade)`}, PF ${pfText}, ${st.winRate == null ? 'n/a' : pct(st.winRate)} won, ${st.pnl >= 0 ? '+' : '−'}$${Math.abs(st.pnl).toFixed(2)}`;
+  const need = `moves to paper at ${k.minTrades} trades` + (flagged ? '' : ` (or ${k.minSessions} sessions and ${k.sessTrades} trades)`) + ` with PF ${k.minPF}, ${k.minWinRate}% won and a profit, from at least ${minDays} different days` + (flagged ? (critic.gate === false ? ` (stricter: ${critic.cause})` : ` (stricter: the Critic flagged it, ${critic.cause || 'see the Critic notes'})`) : '');
   // A flagged strategy has no sessions shortcut: only the full, stricter trade count overrides the Critic.
-  const judged = st.trades >= k.minTrades || (!flagged && st.days >= k.minSessions && st.trades >= k.sessTrades);
-  const progress = Math.round(Math.min(1, Math.max(st.trades / k.minTrades, flagged ? 0 : Math.min(st.days / k.minSessions, st.trades / k.sessTrades))) * 100) / 100;
-  const x = { need, nums, style, progress };
+  const judged = spread && (st.trades >= k.minTrades || (!flagged && st.days >= k.minSessions && st.trades >= k.sessTrades));
+  const progress = Math.round(Math.min(1, (st.activeDays ?? 0) / minDays, Math.max(st.trades / k.minTrades, flagged ? 0 : Math.min(st.days / k.minSessions, st.trades / k.sessTrades))) * 100) / 100;
+  const x = { need, nums, style, progress, judged };
   if (judged && st.pf >= k.minPF && st.winRate * 100 >= k.minWinRate && st.pnl > 0) return { promote: true, stop: null, ...x, overrode: flagged };
-  if (st.days >= k.failMinSessions && st.trades >= k.failMinTrades && st.pf != null && st.pf < k.failPF && st.pnl < 0) return { promote: false, stop: `Stopped in shadow: ${nums}; under PF ${k.failPF} after ${k.failMinSessions}+ sessions`, ...x };
+  if (spread && st.days >= k.failMinSessions && st.trades >= k.failMinTrades && st.pf != null && st.pf < k.failPF && st.pnl < 0) return { promote: false, stop: `Stopped in shadow: ${nums}; under PF ${k.failPF} after ${k.failMinSessions}+ sessions`, ...x };
   if (st.days >= k.rareSessions && st.trades < 5) return { promote: false, stop: `Stopped in shadow: too rare to judge (${st.trades} trades in ${st.days} sessions)`, ...x };
   return { promote: false, stop: null, ...x };
 }
@@ -238,7 +255,7 @@ function eligibleShadow(spec, total) {
 }
 
 async function shadowTotals(db) {
-  const { results } = await db.prepare('SELECT id, version, days, trades, wins, gross_win, gross_loss, pnl, intraday_verified FROM shadow_open').all();
+  const { results } = await db.prepare("SELECT id, version, days, trades, wins, gross_win, gross_loss, pnl, intraday_verified, json_extract(summary, '$.activeDays') AS active_days, json_extract(summary, '$.daySq') AS day_sq FROM shadow_open").all();
   return new Map(results.map((r) => [r.id + ':' + r.version, r]));
 }
 
@@ -275,10 +292,12 @@ export async function admit(env, at) {
   const totals = await shadowTotals(db);
   const btR = (r) => (Number.isFinite(r.report?.expectancyR) ? r.report.expectancyR : -1);
   const racing = [...latest.values()].filter((r) => r.stage === 'shadow')
-    .map((r) => ({ r, key: r.id + ':' + r.version, st: shadowStats(eligibleShadow(r.spec, totals.get(r.id + ':' + r.version))) }));
-  // E1d: every shadow record races at once; only one that stands out from the crowd (Benjamini-Hochberg) may move on.
+    .map((r) => ({ r, key: r.id + ':' + r.version, st: shadowStats(eligibleShadow(r.spec, totals.get(r.id + ':' + r.version))) }))
+    .map((x) => { const v = shadowVerdict(x.st, life, criticOf(x.r), x.r.spec); return { ...x, v, judged: v.judged }; });
+  // E1d: every judged shadow record races at once; only one that stands out from the crowd (Benjamini-Hochberg) may move on.
   const luck = luckCheck(racing, life.shadow.luckFdr ?? 0.2);
-  const ready = racing.map((x) => ({ ...x, v: shadowVerdict(x.st, life, criticOf(x.r), x.r.spec), luck: luck.get(x.key) }))
+  const inRace = racing.filter((x) => x.judged).length;
+  const ready = racing.map((x) => ({ ...x, luck: luck.get(x.key) }))
     .filter((x) => x.v.promote && x.luck.pass && !paperBlock(x.r.spec, settings.limits))
     .sort((a, b) => (b.st.pf === Infinity ? 99 : b.st.pf) - (a.st.pf === Infinity ? 99 : a.st.pf));
   let bumps = await bumpsToday(db, day);
@@ -303,7 +322,7 @@ export async function admit(env, at) {
       // Batch 11 E6: its stage is kept (prior_stage) so it can come back if the new version does not hold up (revertParent).
       if (await move(db, o, 'retired', `Replaced by version ${r.version}; its open positions keep their own stop and exits`, at, { prior_stage: o.stage })) moved.push([o.id, o.version, 'retired']);
     }
-    if (await move(db, r, 'paper', `To a paper trial on ${day}, held to your risk limits as if live: its shadow record earned it (${v.nums}; luck check p ${pText(lk.p)} among ${racing.length} racing)` + (v.overrode ? (criticOf(r).gate === false ? `, strong enough to outweigh its Helios Gate failure (${criticOf(r).cause})` : `, strong enough to override the Critic's flag (${criticOf(r).cause || 'see the Critic notes'})`) : ''), at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
+    if (await move(db, r, 'paper', `To a paper trial on ${day}, held to your risk limits as if live: its shadow record earned it (${v.nums}; luck check p ${pText(lk.p)} among ${inRace} racing)` + (v.overrode ? (criticOf(r).gate === false ? `, strong enough to outweigh its Helios Gate failure (${criticOf(r).cause})` : `, strong enough to override the Critic's flag (${criticOf(r).cause || 'see the Critic notes'})`) : ''), at, { conviction: 0, paper_days: 0, last_day: null, trial_from: at })) {
       holding.add(r.id); symbolsBy.set(r.id, r.spec.universe?.symbols || []); moved.push([r.id, r.version, 'paper']);
     }
   }
@@ -675,7 +694,7 @@ export function shadowView(spec, total, life, limits, critic = null, luck = null
   const block = paperBlock(spec, limits) || (spec.side === 'short' && !eligible ? 'Waiting for a verified same-session short record.' : null);
   // E1d: the luck check (null = not computed by the caller: no change).
   const lucky = luck && !luck.pass;
-  return { days: st.days, trades: st.trades, winRate: st.winRate, pf: st.pf === Infinity ? null : st.pf, pnl: Math.round(st.pnl * 100) / 100,
+  return { days: st.days, activeDays: st.activeDays, trades: st.trades, winRate: st.winRate, pf: st.pf === Infinity ? null : st.pf, pnl: Math.round(st.pnl * 100) / 100,
     ready: v.promote && !block && !lucky, need: v.need + (luck ? ', and it must stand out from every record racing in shadow (the luck check)' : ''), paperBlock: block, style: v.style, progress: v.progress,
     ...(luck ? { luck: { p: luck.p, pass: luck.pass, bar: luck.bar }, waitingOnLuck: v.promote && !block && lucky } : {}) };
 }
@@ -750,7 +769,7 @@ export async function getLifecycle({ DB }) {
   const detail = await paperDetail(DB, onPaper);
   // E1d: the same luck check admit runs, over every shadow record shown (one per strategy, as admit races them).
   const luck = luckCheck([...pick.values()].filter((r) => r.stage === 'shadow')
-    .map((r) => ({ key: r.id + ':' + r.version, st: shadowStats(eligibleShadow(JSON.parse(r.spec), totals.get(r.id + ':' + r.version))) })), life.shadow.luckFdr ?? 0.2);
+    .map((r) => { const spec = JSON.parse(r.spec), st = shadowStats(eligibleShadow(spec, totals.get(r.id + ':' + r.version))); return { key: r.id + ':' + r.version, st, judged: shadowVerdict(st, life, criticOf(r), spec).judged }; }), life.shadow.luckFdr ?? 0.2);
   const strategies = [...pick.values()].map((r) => {
     const nx = newest.get(r.id);
     const spec = followWatchlist(JSON.parse(r.spec), wl && wl.symbols), report = r.report ? JSON.parse(r.report) : null, n = r.trades || 0;
