@@ -243,7 +243,7 @@ export function shadowVerdict(st, life, critic = null, spec = null) {
   const need = `moves to paper at ${k.minTrades} trades` + (flagged ? '' : ` (or ${k.minSessions} sessions and ${k.sessTrades} trades)`) + ` with PF ${k.minPF}, ${k.minWinRate}% won and a profit, from at least ${minDays} different days` + (flagged ? (critic.gate === false ? ` (stricter: ${critic.cause})` : ` (stricter: the Critic flagged it, ${critic.cause || 'see the Critic notes'})`) : '');
   // A flagged strategy has no sessions shortcut: only the full, stricter trade count overrides the Critic.
   const judged = spread && (st.trades >= k.minTrades || (!flagged && st.days >= k.minSessions && st.trades >= k.sessTrades));
-  const progress = Math.round(Math.min(1, (st.activeDays ?? 0) / minDays, Math.max(st.trades / k.minTrades, flagged ? 0 : Math.min(st.days / k.minSessions, st.trades / k.sessTrades))) * 100) / 100;
+  const progress = Math.round(Math.min(1, (st.activeDays ?? minDays) / minDays, Math.max(st.trades / k.minTrades, flagged ? 0 : Math.min(st.days / k.minSessions, st.trades / k.sessTrades))) * 100) / 100;
   const x = { need, nums, style, progress, judged };
   if (judged && st.pf >= k.minPF && st.winRate * 100 >= k.minWinRate && st.pnl > 0) return { promote: true, stop: null, ...x, overrode: flagged };
   if (spread && st.days >= k.failMinSessions && st.trades >= k.failMinTrades && st.pf != null && st.pf < k.failPF && st.pnl < 0) return { promote: false, stop: `Stopped in shadow: ${nums}; under PF ${k.failPF} after ${k.failMinSessions}+ sessions`, ...x };
