@@ -96,7 +96,7 @@ check('both workers carry the same merge rule', srcOf['newshub-api'] === srcOf['
     urls = [];
     const g = await W.fetchTickerGroup(env, ['MU'], 'a', 'b', cutoff);
     const heads = g.articles.map(a => a.headline);
-    check('a helper asks five sources per ticker', urls.length === 5, urls.length + ' requests');
+    check('a helper asks four sources per ticker', urls.length === 4, urls.length + ' requests');
     check('an unrelated story in a feed is dropped', !heads.includes('Weather today'));
     check('a Seeking Alpha story about a few tickers counts', heads.includes('Memory stocks slip'));
     check('a fifty-stock roundup does not', !heads.includes('Fifty stocks to watch'));

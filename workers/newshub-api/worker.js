@@ -1244,12 +1244,13 @@ async function fetchEntityNews(env, wl, cutoff){
 }
 
 // ─── Free RSS sources (no key), 2026-12-17 ────────────────────────────────────
-// Four feeds per ticker on top of Finnhub, plus four market-wide feeds. That is
-// five requests per ticker, far past one invocation's 50, so the build hands the
+// Three feeds per ticker on top of Finnhub, plus four market-wide feeds. That is
+// four requests per ticker, far past one invocation's 50, so the build hands the
 // watchlist to itself in groups of HELPER_TICKERS through the SELF binding
 // (/_fetch): each call is its own invocation with its own 50. Every ticker on the
 // list is covered, however long it is; before this only the first 27 were.
-const HELPER_TICKERS = 9;                 // 9 x 5 = 45 requests per helper
+// Nasdaq's RSS and Google News answer a home PC but not Cloudflare; don't re-add.
+const HELPER_TICKERS = 9;                 // 9 x 4 = 36 requests per helper
 const RSS_HEADERS = { 'User-Agent': 'Mozilla/5.0 (compatible; RSSReader/1.0)' };
 const RSS_TIMEOUT = 8000;
 const SUMMARY_MAX = 500;                  // the AI prompt never needs more
@@ -1285,8 +1286,6 @@ function bingUrl(u){
 const TICKER_FEEDS = [
   async (t, cutoff, stats) => (await fetchRss(`https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(t)}&region=US&lang=en-US`, cutoff, stats))
     .filter(a => isRelevant(t, a.headline + ' ' + a.summary)).map(a => ({ ...a, feed:'yh', source:'Yahoo Finance' })),
-  async (t, cutoff, stats) => (await fetchRss(`https://www.nasdaq.com/feed/rssoutbound?symbol=${encodeURIComponent(t)}`, cutoff, stats))
-    .filter(a => isRelevant(t, a.headline + ' ' + a.summary)).map(a => ({ ...a, feed:'nq', source:'Nasdaq' })),
   // Seeking Alpha tags each story with its symbols, so a headline that names no
   // company still counts when it is about only a few of them.
   async (t, cutoff, stats) => (await fetchRss(`https://seekingalpha.com/api/sa/combined/${encodeURIComponent(t)}.xml`, cutoff, stats))
