@@ -180,7 +180,7 @@ const worker = {
   await shot('news-header');
   // The facts arrive after the opening animation; nothing may move when they do (Tony 2026-12-17).
   await js(`var f=window.fetch; window.fetch=function(u){ if(!String(u&&u.url||u).includes('/orca-news')) return f.apply(this,arguments); window.fetch=f; var a=arguments; return new Promise(r=>setTimeout(r,700)).then(()=>f.apply(window,a)); };
-    window.__nst=[]; var t0=0; (function tick(t){ var b=document.querySelector('[data-nst]'); if(b&&getComputedStyle(b).visibility!=='hidden'&&b.closest('.stp-scrim').style.visibility!=='hidden'){ t0=t0||t; __nst.push([...b.querySelectorAll('.stp-head,h3,.nst-times,input')].map(e=>{var r=0,x=e;while(x&&x!==b){r+=x.offsetTop;x=x.offsetParent;}return r+b.offsetTop;}).join()+'|'+b.offsetTop%1); } if(!t0||t-t0<1500) requestAnimationFrame(tick); })(performance.now()); 1`);
+    window.__nst=[]; var t0=0; (function tick(t){ var b=document.querySelector('[data-nst]'); if(b&&getComputedStyle(b).visibility!=='hidden'&&b.closest('.stp-scrim').style.visibility!=='hidden'){ t0=t0||t; __nst.push([...b.querySelectorAll('.stp-head,h3,.nst-times,input')].map(e=>Math.round(10*(e.getBoundingClientRect().top-b.getBoundingClientRect().top))/10).join()+'|'+b.offsetTop+'|'+b.offsetHeight); } if(!t0||t-t0<1500) requestAnimationFrame(tick); })(performance.now()); 1`);
   await openSet(); await until(`/of 5 kept/.test((document.querySelector('[data-nst]')||{}).innerText||'')`, 5000); await sleep(900);
   const places = await js(`return [...new Set(__nst)];`);
   ok('every part keeps its place from the first frame to the facts landing', places.length === 1 && await js(`return __nst.length>20;`), places);
