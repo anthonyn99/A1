@@ -369,6 +369,12 @@ const ok = (name, cond, extra) => {
         await shot(id + '-' + label);
       }
       ok(`${label}: every sub-tab fits the screen (${SUBS_ALL.length} checked)`, bad.length === 0, bad.join(' | '));
+      await js(`document.querySelector('[data-ncx-idea-btn]').click(); 1`);
+      await until(`!!document.querySelector('[data-ncx-idea-item="13"]')`, 5000);
+      await js(`document.querySelector('[data-ncx-idea-item="13"] .nci-head').click(); document.querySelector('[data-ncx-idea-item="13"]').scrollIntoView(); 1`); await sleep(300);
+      ok(`${label}: Your idea fits too, with an idea opened, and its buttons are tall enough to tap`, await js(`var p=document.querySelector('[data-ncx-idea-pop]'), w=[...p.querySelectorAll('*')].filter(function(e){var r=e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1);}); return w.length===0 && document.querySelector('[data-ncx-idea-again="13"]').getBoundingClientRect().height>=40;`));
+      await shot('idea-' + label);
+      await js(`document.querySelector('[data-ncx-idea-pop] [data-stp-close]').click(); 1`); await sleep(200);
     }
 
     console.log('\n6. Stillness, no shift, switch timing (desktop, tablet, phone)');
