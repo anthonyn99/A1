@@ -1389,7 +1389,7 @@ const MAX_SOURCES_PER_EVENT = 10;
 // SK Hynix HBM deal) and different analyst actions (Goldman $640 vs Stifel) stay
 // apart, while pure rewordings of one event collapse into a single multi-source card.
 const MERGE_STOP = new Set('the a an to in on of for and or at as is are its it has have had will be was were this that with from by up over into out new than more after before ahead amid set say says said could may can not no but how why what when who their they you your his her our we he she them then so if off per via'.split(' '));
-const MERGE_GENERIC = new Set('raises raised rises rise raise shares share record demand memory market markets price prices pricing chip chips stock stocks sector target targets billion million trillion offering deal deals report reports earnings growth giant firm maker makers plan plans launch launches company unveils buy sell hold rating ratings analyst analysts surge surges soar soars jump jumps fall falls drop drops gain gains debut open opens opening close closes week day quarter year years high low big data chipmaker semiconductor'.split(' '));
+const MERGE_GENERIC = new Set('raises raised rises rise raise shares share record demand memory market markets price prices pricing chip chips stock stocks sector target targets billion million trillion offering deal deals report reports earnings growth giant firm maker makers plan plans launch launches company unveils buy sell hold rating ratings analyst analysts surge surges soar soars jump jumps fall falls drop drops gain gains debut open opens opening close closes week day quarter year years high low big data chipmaker semiconductor monday tuesday wednesday thursday friday saturday sunday weekend january february march april june july august september october november december decembers boost boosts popped pops climbs climb rallies rally plunges plunge slides slide tumbles tumble sinks sink skyrockets soared jumped jumping fell dropped session premarket'.split(' '));
 function nhTokens(text){
   const out = new Set();
   const parts = (text||'').toLowerCase().replace(/[^a-z0-9.\s$%]/g,' ').split(/\s+/);
@@ -1405,34 +1405,77 @@ function nhTokens(text){
   }
   return out;
 }
-function isStrongTok(t){ return /\d/.test(t) || (t.length >= 4 && !MERGE_GENERIC.has(t)); }
+// Words that say nothing about WHICH story it is: what every article on a busy
+// ticker shares. A deal between two companies still needs one word beyond these.
+const MERGE_FILLER = new Set('share shares stock stocks buy buying sell selling hold market markets price prices week day quarter year years high low big data billion million trillion rating ratings analyst analysts worth right history street wall better best top should next things reasons reason investor investors investing investment trade trading trader traders time good know says invest forecast'.split(' '));
+function isStrongTok(t){
+  if (/\d/.test(t)) return !/^(19|20)\d\d$/.test(t);   // a number, but not a year
+  return t.length >= 4 && !MERGE_GENERIC.has(t) && !MERGE_FILLER.has(t);
+}
 function nhEventTokens(ev){ return nhTokens((ev.sources||[]).slice(0,3).map(s=>s.headline||'').join(' ')); }
+// "micron" -> MU, "jensen"/"huang" -> NVDA. A company's own name is in every story
+// about it, so it never proves two stories are the same one.
+function mergeNameOwners(events){
+  const owner = new Map();
+  for (const e of events) for (const t of (e.candidateTickers||[])){
+    for (const a of [t, ...aliasesFor(t).slice(0, 2)]) for (const w of nhTokens(a)) if (!owner.has(w)) owner.set(w, t);
+  }
+  return owner;
+}
+// Same rule as newshub-api (2026-12-17): company names counted as distinctive, and
+// one matching pair joined two whole groups, so A~B~C~D chained unrelated stories
+// into one card and hid the real news inside it. Now a name proves nothing by
+// itself, and two groups join only when at least half their pairs match.
 function mergeSimilarEvents(events){
   const n = events.length;
   if (n < 2) return events;
-  const toks   = events.map(nhEventTokens);
-  const strong = toks.map(s => new Set([...s].filter(isStrongTok)));
-  const tset   = events.map(e => new Set((e.candidateTickers||[]).filter(t => t && t !== 'NONE')));
-  const parent = Array.from({length:n}, (_,i)=>i);
-  const find = x => { while(parent[x]!==x){ parent[x]=parent[parent[x]]; x=parent[x]; } return x; };
-  const union = (a,b)=>{ const ra=find(a), rb=find(b); if(ra!==rb) parent[rb]=ra; };
+  const toks  = events.map(nhEventTokens);
+  const tset  = events.map(e => new Set((e.candidateTickers||[]).filter(t => t && t !== 'NONE')));
+  const owner = mergeNameOwners(events);
   const WIN = 36*3600*1000;                       // don't merge takes >36h apart
+  const sameStory = (i, j) => {
+    const a = toks[i], b = toks[j];
+    const small = a.size<=b.size ? a : b, big = a.size<=b.size ? b : a;
+    const shared = [...small].filter(t => big.has(t));
+    if (shared.length < 3 || shared.length / small.size < 0.45) return 0;
+    const rest = shared.filter(t => !owner.has(t));
+    // Distinctive: a telling word or number, or the same two companies doing the
+    // same thing ("Micron ... Apple ... deal").
+    const companies = new Set(shared.filter(t => owner.has(t)).map(t => owner.get(t)));
+    if (!rest.some(isStrongTok) && !(companies.size >= 2 && rest.some(t => !MERGE_FILLER.has(t) && !/^\d/.test(t)))) return 0;
+    return shared.length / small.size;
+  };
+  // Only events that share words are compared, through a word index.
+  const seenAt = new Map(), hits = new Uint16Array(n), pairs = [], linked = new Set();
   for (let i=0;i<n;i++){
-    for (let j=i+1;j<n;j++){
-      if (Math.abs((events[i].ts||0)-(events[j].ts||0)) > WIN) continue;
-      let shareTk=false; for (const t of tset[i]){ if (tset[j].has(t)){ shareTk=true; break; } }
+    const near = [];
+    for (const t of toks[i]){
+      const at = seenAt.get(t);
+      if (!at){ seenAt.set(t, [i]); continue; }
+      for (const j of at){ if (!hits[j]++) near.push(j); }
+      at.push(i);
+    }
+    for (const j of near){
+      const common = hits[j]; hits[j] = 0;
+      if (common < 3 || Math.abs((events[i].ts||0)-(events[j].ts||0)) > WIN) continue;
+      let shareTk = false; for (const t of tset[i]){ if (tset[j].has(t)){ shareTk = true; break; } }
       if (!shareTk) continue;                      // must be about a common ticker
-      const a=toks[i], b=toks[j];
-      const small = a.size<=b.size ? a : b, big = a.size<=b.size ? b : a;
-      let shared=0, strongShared=0;
-      for (const t of small){ if (big.has(t)){ shared++; if (strong[i].has(t)&&strong[j].has(t)) strongShared++; } }
-      if (shared < 3 || strongShared < 1) continue; // need real + distinctive overlap
-      if (shared / Math.max(1, small.size) < 0.45) continue;
-      union(i,j);
+      const sim = sameStory(i, j);
+      if (sim){ pairs.push([sim, j, i]); linked.add(j*n+i); }
     }
   }
+  pairs.sort((x,y) => y[0]-x[0] || x[1]-y[1] || x[2]-y[2]);
+  const groupOf = events.map((_, i) => [i]);
+  for (const [, a, b] of pairs){
+    const A = groupOf[a], B = groupOf[b];
+    if (A === B) continue;
+    let links = 0;
+    for (const x of A) for (const y of B) if (linked.has(x<y ? x*n+y : y*n+x)) links++;
+    if (links * 2 < A.length * B.length) continue;
+    for (const y of B){ A.push(y); groupOf[y] = A; }
+  }
   const groups = new Map();
-  for (let i=0;i<n;i++){ const r=find(i); if(!groups.has(r)) groups.set(r,[]); groups.get(r).push(i); }
+  groupOf.forEach(g => groups.set(g, g));
   const merged = [];
   for (const idxs of groups.values()){
     if (idxs.length === 1){ merged.push(events[idxs[0]]); continue; }
@@ -2723,8 +2766,15 @@ async function callModel(entry, batch, env, ctx, wl, sectors){
 // Importance heuristic used to pick which events reach the AI (and to seed
 // pre-AI ordering). Favors corroboration, recency, and catalyst language.
 const IMPORTANT_KW = /(upgrade|downgrade|price target|raises|cuts guidance|guidance|earnings|beats|misses|acquir|merger|lawsuit|\bsec\b|investigation|recall|partnership|contract|launch|approval|\bfda\b|deal|buyback|dividend|surge|plunge|soar|tumble|record high|all-time|breakout|guides|tariff|antitrust|\bdoj\b|export ban|export control|sanction|chip ban|layoff|restructur|bankrupt|spinoff|stock split|\bipo\b|delist|short report|hindenburg|citron|muddy waters|insider sell|insider buy|\b13f\b|breach|cyberattack|ransomware|outage|capex|production cut|opec|barrel|inventory build|pre-announce|warns|profit warning|halts|halted|suspension|class action|whistleblower|subpoena|raid|patent|infringement|spinout|stake|activist|elliott|carl icahn|buffett|berkshire)/i;
+// Evergreen pieces with no news in them. They are written daily about every big
+// name, so a pile of them used to outrank a real story.
+const EVERGREEN = /\b(should you (buy|sell)|is it (too late|time to)|is now (a|the) (good|right) time|worth buying|buy, sell,? or hold|better (stock|buy|ai stock)|stocks? to buy|could be worth|if you('d)? (had )?invested|history (says|suggests)|millionaire|(will|could) be worth this much|is worth this much today|what i think|trending stock|stacks up against|price prediction|(market|industry) (size|report|forecast)|forecast to (grow|reach))\b/i;
 function scoreImportance(ev){
-  let s = (ev.sourceCount || 1) * 12;                  // multi-source = market-moving
+  // Many outlets = market-moving, up to a point: past six, each extra copy adds little.
+  const n = ev.sourceCount || 1;
+  let s = 12 * Math.min(n, 6) + (n > 6 ? 6 * Math.log2(n / 6) : 0);
+  const heads = (ev.sources || []).slice(0, 6).map(x => (x.headline || '').replace(/’/g, "'")).filter(Boolean);
+  if (heads.length) s -= 45 * heads.filter(h => EVERGREEN.test(h)).length / heads.length;
   const ageH = (Date.now() - (ev.ts || 0)) / 3600000;
   s += Math.max(0, 36 - ageH);                          // recency bonus (≤36h)
   const hl = ev.sources?.[0]?.headline || '';
