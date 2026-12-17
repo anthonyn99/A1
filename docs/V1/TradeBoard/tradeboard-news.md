@@ -17,6 +17,11 @@ News tab, rebuilt in TradeBoard's vanilla JS.
 TradeBoard never calls Tony's `newshub-api`. In particular it never calls
 `POST /watchlist` there, which would replace the list his 6am cron builds.
 
+Since 2026-12-17 both workers group stories by the same rule: a company name alone
+never proves two headlines are one story, and evergreen pieces rank lower
+(`tests/news-sources.test.js` fails if the two drift apart). Tony's extra free feeds
+are not in hers: her list is under the 27-ticker limit, so all of it is covered.
+
 ## Worker secrets (Cloudflare only, never in the repo)
 
 - `GEMINI_KEY`: Veda's Gemini key. Her key is new, so `gemini-2.5-flash-lite`
