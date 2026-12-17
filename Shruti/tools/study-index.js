@@ -10,7 +10,7 @@ const { pathToFileURL } = require('url');
   const book = process.argv[2] || 'gita';
   const dir = path.join(__dirname, '..', 'books', book);
   global.window = {};
-  const P = await import(pathToFileURL(path.join(__dirname, '..', 'study', 'parse.js')).href);
+  const P = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'study', 'parse.js')).href);
   const out = {};
   for (const f of fs.readdirSync(path.join(dir, 'study')).filter((x) => /^ch\d\d\.json$/.test(x)).sort()) {
     const raw = JSON.parse(fs.readFileSync(path.join(dir, 'study', f), 'utf8'));
@@ -19,4 +19,4 @@ const { pathToFileURL } = require('url');
   }
   fs.writeFileSync(path.join(dir, 'study.json'), JSON.stringify(out, null, 1) + '\n');
   console.log('study.json: ' + Object.keys(out).length + ' chapters');
-})();
+})().catch((e) => { console.error(e); process.exitCode = 1; });
