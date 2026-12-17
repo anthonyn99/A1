@@ -1425,7 +1425,7 @@ function mergeNameOwners(events){
 // Same rule as newshub-api (2026-12-17): company names counted as distinctive, and
 // one matching pair joined two whole groups, so A~B~C~D chained unrelated stories
 // into one card and hid the real news inside it. Now a name proves nothing by
-// itself, and two groups join only when at least half their pairs match.
+// itself, and two groups join only when at least a third of their pairs match.
 function mergeSimilarEvents(events){
   const n = events.length;
   if (n < 2) return events;
@@ -1471,7 +1471,7 @@ function mergeSimilarEvents(events){
     if (A === B) continue;
     let links = 0;
     for (const x of A) for (const y of B) if (linked.has(x<y ? x*n+y : y*n+x)) links++;
-    if (links * 2 < A.length * B.length) continue;
+    if (links * 3 < A.length * B.length) continue;
     for (const y of B){ A.push(y); groupOf[y] = A; }
   }
   const groups = new Map();
