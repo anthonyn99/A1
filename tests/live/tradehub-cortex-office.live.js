@@ -165,7 +165,7 @@ const ok = (name, cond, extra) => {
     console.log('\n3. One card per agent, grouped; every process');
     ok('the desks are four Scout → Trader pairs, each Scout first, a line between', await js(`var p=[...document.querySelectorAll('[data-ncx-desk-row]')]; return p.length===4 && p.every(function(x){ var a=x.querySelectorAll('.nco-pair-b > [data-ncx-agent]'); return a.length===2 && /^scout-/.test(a[0].dataset.ncxAgent) && /^trader-/.test(a[1].dataset.ncxAgent) && !!x.querySelector('.nco-link'); });`));
     ok('the shared agents sit by team: the Research lab, the Risk room, the Library', await js(`return ['research','risk','library'].every(function(t){ return !!document.querySelector('[data-ncx-group="shared"] [data-ncx-group="'+t+'"]'); }) && document.querySelectorAll('[data-ncx-group="research"] [data-ncx-agent]').length===3;`));
-    ok('every agent shows exactly once among the cards (16)', await js(`var ids=[...document.querySelectorAll('[data-ncx-agents] [data-ncx-agent]')].map(function(x){return x.dataset.ncxAgent;}); return ids.length===16 && new Set(ids).size===16;`));
+    ok('every agent shows exactly once among the cards (17)', await js(`var ids=[...document.querySelectorAll('[data-ncx-agents] [data-ncx-agent]')].map(function(x){return x.dataset.ncxAgent;}); return ids.length===17 && new Set(ids).size===17;`));
     ok('each card: its badge, state, where it runs, and a Details fold with its job and schedule', await js(`var a=document.querySelector('[data-ncx-agents] [data-ncx-agent="scout-scalp"]'); var f=a.querySelector('[data-ncx-agent-more]'); f.open=true; return !!a.querySelector('.nc-badge') && !!a.querySelector('.nc-pill') && !!a.querySelector('[data-ncx-host]') && /Hunts scalps/.test(f.textContent) && /Runs on/.test(f.textContent) && /Your PC/.test(f.textContent);`));
     ok('the idea card is gone from the Desk (CR4: a popup from the Idea button)', await js(`return !document.querySelector('[data-ncx-office-body] [data-ncx-ideabox], .nco-foot');`));
     ok('where everything runs (CR5): always open, In the cloud and On your PC, nine processes, the overnight stop check in the cloud, the machines as chips, what still moves to the VM', await js(`var f=document.querySelector('[data-ncx-wherecard]'); return f.tagName!=='DETAILS' && f.querySelectorAll('[data-ncx-proc]').length===9 && /When needed/.test(f.querySelector('[data-ncx-where-sec="cloud"] [data-ncx-proc="night"]').textContent) && !!f.querySelector('[data-ncx-where-sec="cloud"]') && !!f.querySelector('[data-ncx-where-sec="pc"]') && f.querySelectorAll('[data-ncx-machine]').length>=2 && !!f.querySelector('[data-ncx-pcline]');`));
@@ -191,7 +191,7 @@ const ok = (name, cond, extra) => {
     console.log('\n4b. The night HQ (CR8): merged rooms, a cap on draw calls, nothing grows while rooms change');
     await js(`document.querySelector('[data-ncx-office-card]').scrollIntoView(); return 1;`); await sleep(1500);
     const cost0 = await js(`return globalThis._tbOps.cortexDesk.info();`);
-    ok('a resting frame of the whole HQ stays under 300 draw calls (seven furnished rooms, the hub, the links, sixteen robots)', cost0 && cost0.calls > 50 && cost0.calls <= 300, JSON.stringify(cost0));
+    ok('a resting frame of the whole HQ stays under 300 draw calls (seven furnished rooms, the hub, the links, seventeen robots)', cost0 && cost0.calls > 50 && cost0.calls <= 300, JSON.stringify(cost0));
     for (let i = 0; i < 7; i++) { await js(`globalThis._tbOps.cortexDesk.step(1); return 1;`); await settled(); }
     await js(`globalThis._tbOps.cortexDesk.focus(null); return 1;`); await settled();
     const cost1 = await js(`return globalThis._tbOps.cortexDesk.info();`);
@@ -217,7 +217,7 @@ const ok = (name, cond, extra) => {
     console.log('\n4c. The robots (CR9): working, idle, asleep from the live status, blended as it changes');
     const rs = async () => Object.fromEntries((await js(`return globalThis._tbOps.cortexDesk.robots();`)).map((x) => [x.id, x]));
     let R0 = await rs();
-    ok('sixteen robots: the running Critic works, the waiting and OK Scalp pair sit idle, an agent not on the desk yet sleeps', Object.keys(R0).length === 16 && R0.critic.state === 'working' && R0['scout-scalp'].state === 'idle' && R0['trader-scalp'].state === 'idle' && R0['scout-day'].state === 'asleep', JSON.stringify(Object.values(R0).map((x) => x.id + ':' + x.state)));
+    ok('seventeen robots: the running Critic works, the waiting and OK Scalp pair sit idle, an agent not on the desk yet sleeps', Object.keys(R0).length === 17 && R0.critic.state === 'working' && R0['scout-scalp'].state === 'idle' && R0['trader-scalp'].state === 'idle' && R0['scout-day'].state === 'asleep', JSON.stringify(Object.values(R0).map((x) => x.id + ':' + x.state)));
     bot.agentStatus = { 'scout-scalp': 'running', critic: 'off', 'trader-scalp': 'failed' };
     // Watched on every frame from before the change, so a slow or a fast browser both see the way from one to the other.
     await js(`window.__bl=[]; (function look(){ if (!window.__bl) return; var r=globalThis._tbOps.cortexDesk.robots().find(function(x){ return x.id==='scout-scalp'; }); if (r) window.__bl.push(r.blend.working); requestAnimationFrame(look); })(); globalThis._tbOps.cortexDesk.refresh(); return 1;`);
