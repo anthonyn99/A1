@@ -20,7 +20,9 @@ const KEEP = 30 * 86_400_000;
 
 async function dayRows(db, now, source = null) {
   const q = `SELECT ${COLS} FROM refreshes WHERE day = ?${source ? ' AND source = ?' : ''} AND state != 'void' ORDER BY id DESC LIMIT 60`;
-  return (await db.prepare(q).bind(...(source ? [nyClock(now).date, source] : [nyClock(now).date])).all()).results || [];
+  const rows = (await db.prepare(q).bind(...(source ? [nyClock(now).date, source] : [nyClock(now).date])).all()).results || [];
+  // One the PC never took (it was off) lapses with its lease and does not use the day's count.
+  return rows.filter((r) => !(r.state === 'queued' && SOURCES[r.source] && now - r.asked >= SOURCES[r.source].lease * 60_000));
 }
 
 /** The rows the PC should work on or finish: queued, and running ones whose report may have landed. */
@@ -38,9 +40,9 @@ export async function postRefresh(env, b, now = Date.now()) {
   if (d.state !== 'start') return json({ ok: true, source: b.source, ...d });
   const day = nyClock(now).date, state = b.queue === true ? 'queued' : 'running';
   const r = await env.DB.prepare("INSERT INTO refreshes (day, source, who, why, state, asked, started) SELECT ?, ?, ?, ?, ?, ?, ? "
-    + "WHERE (SELECT COUNT(*) FROM refreshes WHERE day = ? AND source = ? AND state != 'void') < ? "
+    + "WHERE (SELECT COUNT(*) FROM refreshes WHERE day = ? AND source = ? AND state != 'void' AND NOT (state = 'queued' AND asked <= ?)) < ? "
     + "AND NOT EXISTS (SELECT 1 FROM refreshes WHERE day = ? AND source = ? AND state IN ('queued', 'running') AND COALESCE(started, asked) > ?)")
-    .bind(day, b.source, who, why, state, now, state === 'running' ? now : null, day, b.source, s.cap, day, b.source, now - s.lease * 60_000).run();
+    .bind(day, b.source, who, why, state, now, state === 'running' ? now : null, day, b.source, now - s.lease * 60_000, s.cap, day, b.source, now - s.lease * 60_000).run();
   if (!r.meta.changes) return json({ ok: true, source: b.source, state: 'running', why: 'another refresh started at the same moment' });
   const id = Number(r.meta.last_row_id);
   if (id % 20 === 0) await env.DB.prepare('DELETE FROM refreshes WHERE asked < ?').bind(now - KEEP).run();

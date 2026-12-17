@@ -39,11 +39,18 @@ function fakeBot() {
     if (p === '/state') return { json: { ok: true, mode: current().settings.mode, paused: current().settings.paused, halted: s.kills ? 'Tony pressed the kill switch' : null, killPending: false, lastCheck: Date.parse('2026-11-27T14:45:00Z') } };
     if (p === '/lab/runs') return { json: { ok: true, runs: [{ id: 'run-1', session: 'premarket', day: '2026-11-27', started: Date.parse('2026-11-27T12:50:00Z'), outcome: 'ok', count: 2 }] } };
     if (p === '/research/request') { s.research++; return { json: { ok: true, id: 1 } }; }
+    if (p === '/refresh' && m === 'POST') return { json: { ok: true, state: body.source === 'news' ? 'queued' : 'refused', why: 'today\'s 2 refreshes are used' } };
+    if (p === '/refresh') return { json: FRESH() };
     if (p === '/bot/kill') { if (body.confirm !== true) return { status: 400, json: { ok: false } }; s.kills++; return { json: { ok: true, halted: true, canceled: 0, closing: [], positions: [], orders: [], problems: [] } }; }
     return { status: 404, json: { ok: false, error: 'no route ' + p } };
   };
   return s;
 }
+
+// Batch 16 HR4: the refresh broker's day (workers3/quant-bot/lib/fresh.js getRefresh).
+const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) => ({ id, name, what: name, cap, used, at: now - 3600000, old: false, open: null, last: null, ...o });
+  return { ok: true, on: true, day: '2026-11-27', sources: [x('market', 'Market', 4, 1, { last: { who: 'Day Scout', why: 'x', state: 'done', asked: now - 1800000, note: null } }), x('scanner', 'Scanner', 6, 0), x('news', 'News', 2, 0, { old: true }),
+    x('calendar', 'Catalysts', 2, 2), x('daily', 'Daily Report', 1, 0, { last: { who: 'Helios', why: 'x', state: 'failed', asked: now - 7200000, note: 'ChatGPT needs Tony' } }), x('movers', "Today's Movers", 1, 0, { at: null, old: null }), x('weekly', 'Next Week', 1, 0)] }; };
 
 (async () => {
   const api = quantApi(), bot = fakeBot();
@@ -78,7 +85,7 @@ function fakeBot() {
     ok('the Helios tab has a Settings button', await until(`!!document.querySelector('[data-ncx-settings-btn]')`, 10000));
     await js(`document.querySelector('[data-ncx-settings-btn]').click(); 1`);
     ok('...it opens a popup with its header and ×', await until(`document.querySelector('[data-ncx-settings-pop]') && /Helios settings/.test(document.querySelector('[data-ncx-settings-pop] .stp-head').innerText) && document.querySelector('[data-ncx-settings-pop] [data-stp-close]')`, 8000));
-    ok('...it draws its groups (F10: Money and Traders first, then Status, then the B11 Watchlist picker; the rest folded)', await until(`[...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') === 'money,styles,status,watchlist,shorts,strategist,lifecycle,alerts,history'`, 10000) && await js(`return ['shorts','strategist','lifecycle','alerts','history'].every(function(k){ var g=document.querySelector('[data-ncx-settings-pop] [data-ncx-group="'+k+'"]'); return g.tagName === 'DETAILS' && !g.open; }) && document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-trader]').length === 4;`),
+    ok('...it draws its groups (F10: Money and Traders first, then Status, then the B11 Watchlist picker; the rest folded)', await until(`[...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') === 'money,styles,status,watchlist,shorts,strategist,fresh,lifecycle,alerts,history'`, 10000) && await js(`return ['shorts','strategist','fresh','lifecycle','alerts','history'].every(function(k){ var g=document.querySelector('[data-ncx-settings-pop] [data-ncx-group="'+k+'"]'); return g.tagName === 'DETAILS' && !g.open; }) && document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-trader]').length === 4;`),
       await js(`return [...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') + ' | ' + (document.querySelector('[data-ncx-settings-pop]')||{}).innerText;`));
     await shot('cortex-control-folded-1280');
     // F10: open every fold (each remembers it is open across redraws), so the checks below read their text.
@@ -122,6 +129,14 @@ function fakeBot() {
     await js(`${q('[data-ncx="loss-close-day"]')}.click(); return true;`);
     ok('...a click saves it as Tony, as a limit', await until(`/Version 6 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.limits && x.body.settings.limits.dailyLossAction === 'close-day' && x.body.author === 'tony'));
     ok('...and the chosen one is pressed after the redraw', await until(`${q('[data-ncx="loss-close-day"]')}.getAttribute('aria-pressed') === 'true'`, 4000));
+
+    console.log('\n2b. Staying current (Batch 16 HR4)');
+    const fr = q('[data-ncx-group="fresh"]');
+    ok('opening it reads each source: its newest copy, the day\'s count, who asked last', await until(`${fr}.querySelectorAll('[data-ncx-fresh]').length === 7 && /1 of 4 today/.test(${fr}.innerText) && /Day Scout/.test(${fr}.innerText) && /ChatGPT needs Tony/.test(${fr}.innerText)`, 5000), await js(`return ${fr}.innerText;`));
+    ok('...a used-up source cannot be pressed, another can', await js(`return ${q('[data-ncx="fresh-calendar"]')}.disabled && !${q('[data-ncx="fresh-news"]')}.disabled;`));
+    await js(`${q('[data-ncx="fresh-news"]')}.click(); 1`);
+    ok('Refresh asks the broker as Tony and waits for the PC', await until(`1`, 300) && await (async () => { for (let i = 0; i < 20; i++) { const b = bot.posted.find((y) => y.p === '/refresh'); if (b) return b.body.source === 'news' && b.body.who === 'Tony' && b.body.queue === true; await sleep(100); } return false; })());
+    await js(`${fr}.scrollIntoView({block:'start'}); 1`); await sleep(300); await shot('cortex-control-fresh-1280');
 
     console.log('\n3. The strategist');
     ok('the model lists show today\'s model per unit, Fable marked', await until(`/Latest Opus · Opus 5\\.5/.test(${q('[data-ncx-field="strategist.premarket"]')}.innerText) && /Latest Fable · Fable 5\\.2 · needs credits/.test(${q('[data-ncx-field="strategist.premarket"]')}.innerText)`, 6000),

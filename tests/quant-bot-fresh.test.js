@@ -101,6 +101,8 @@ test('the switch: off refuses and drops what waits; Claude may turn it off, neve
   const put = (on, author, version) => f.j(f.S.putSettings(f.env, { settings: { refresh: { on } }, version, author, reason: 'test' }, now));
   assert.equal((await f.get(now)).on, true, 'on by default');
   const q = await f.ask('news', 1, now, { queue: true }); assert.equal(q.state, 'queued');
+  const g = await fixture();   // the PC is off: what it never took lapses and is not counted
+  for (const m of [0, 15, 30, 45]) assert.equal((await g.ask('news', 1, now + m * MIN, { queue: true })).state, 'queued');
   assert.equal((await put(false, 'claude', 0)).ok, true);
   assert.match((await f.ask('market', 1, now)).why, /switched off/);
   assert.equal((await f.j(f.F.takeRefresh(f.env, { id: q.id }, now))).taken, false);
