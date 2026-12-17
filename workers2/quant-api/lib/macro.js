@@ -76,7 +76,7 @@ export function cleanRows(id, list) {
   return ok ? list : null;
 }
 export async function postMacro(env, req, now = Date.now()) {
-  const b = await bodyOf(req), rows = b && b.rows;
+  const b = await bodyOf(req, 1_500_000), rows = b && b.rows;
   if (!rows || typeof rows !== 'object' || Array.isArray(rows)) throw fail(400, 'rows is needed');
   const stored = [], refused = [], stmts = [];
   for (const [id, list] of Object.entries(rows).slice(0, 60)) {

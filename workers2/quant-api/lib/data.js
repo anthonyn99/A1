@@ -71,7 +71,7 @@ export async function getQuotes(L, env, asked, now) {
       tried.push({ provider: 'alpaca-sip', error: e.message });
     }
   }
-  for (const [provider, symbols, fetchQuotes] of [['fred', yields, () => yieldQuotes(L, yields, now)],
+  for (const [provider, symbols, fetchQuotes] of [['fred', yields, () => yieldQuotes(L, env, yields, now)],
     ['yahoo', benchmarks, () => yahoo.quotes(L, env, benchmarks, now)]]) {
     if (!symbols.length) continue;
     try {

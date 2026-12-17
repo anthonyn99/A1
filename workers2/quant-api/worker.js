@@ -93,7 +93,8 @@ import { readBook, bookRoute } from './lib/books.js';
 import * as webullProbe from './lib/webull-probe.js';
 import * as webull from './lib/brokers/webull.js';
 import { getBrief, postBrief } from './lib/brief.js';
-import { getOptions, getMacro, getMacroDates, getEarnings, postEarningsFetch } from './lib/context.js';
+import { getOptions, getEarnings, postEarningsFetch } from './lib/context.js';
+import { getMacro, getMacroDates, getMacroWant, postMacro } from './lib/macro.js';
 import { DRAWINGS_KEEP_MS, getDrawings, putDrawings } from './lib/charts.js';
 import * as alerts from './lib/alerts.js';
 import * as orderWatch from './lib/order-watch.js';
@@ -276,6 +277,8 @@ async function route(req, env, url, ctx) {
   if (p === '/options' && m === 'GET') return getOptions(env, url);
   if (p === '/macro' && m === 'GET') return getMacro(env);
   if (p === '/macro/dates' && m === 'GET') return getMacroDates(env);
+  if (p === '/macro/want' && m === 'GET') return getMacroWant(env);
+  if (p === '/macro' && m === 'POST') return postMacro(env, req);
   if (p === '/earnings' && m === 'GET') return getEarnings(env, url);
   // R7: the Analysis, Key Stats and Heat Map cards (lib/stock.js, Yahoo).
   if (p === '/summary' && m === 'GET') return getSummary(env, url, ctx, later);

@@ -1,12 +1,12 @@
 // Free feeds for the non-equity instruments in Webull's Trackers list.
 // The 2- and 10-year yields (Tony 2026-12-03: "the Yield charts do not update in real time"): CNBC's quote service
 // first (Tradeweb's live yields, no key), kept LIVE_S in the edge cache so every device together makes about one call a
-// minute; FRED and Treasury's daily files (a day behind) when it does not answer, kept DAILY_S. The daily chart ends on
-// today's live yield until FRED publishes the day.
+// minute; when it does not answer, FRED's daily values as stored in D1 (FRED refuses this worker, so the PC reads it:
+// lib/macro.js) and Treasury's official file (kept TREASURY_S). The daily chart ends on today's live yield until then.
 import { call, noteBad, BARS_TIMEOUT } from '../lib/net.js';
 import { nyClock, nyDate, nyMidnight } from '../lib/time.js';
 
-export const LIVE_S = 60, DAILY_S = 900, LIVE_MAX_AGE = 4 * 86_400_000;
+export const LIVE_S = 60, DAILY_S = 900, TREASURY_S = 1800, LIVE_MAX_AGE = 4 * 86_400_000;
 const CNBC = 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=US2Y%7CUS10Y&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1';
 const edge = () => (typeof caches !== 'undefined' && caches.default) || null;
 const cacheGet = async (key) => { const c = edge(); if (!c) return null; const r = await c.match(key).catch(() => null); return r ? r.json() : null; };
@@ -48,20 +48,21 @@ export const yahooDelay = (s) => (DELAY_MINUTES[s] || 0) * 60_000;
 export const isYield = (s) => Object.hasOwn(SERIES, s);
 export const isTracker = (s) => isYield(s) || Object.hasOwn(YAHOO_TRACKERS, s);
 
-export function readYieldCsv(csv, symbol) {
-  const [head, ...rows] = csv.trim().split(/\r?\n/);
-  const col = head.split(',').indexOf(SERIES[symbol]);
-  if (col < 1) return [];
-  return rows.flatMap((row) => {
-    const fields = row.split(','), date = fields[0], c = Number(fields[col]);
-    return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(c) && c > 0
-      ? [{ t: nyMidnight(date), o: c, h: c, l: c, c, v: 0, vx: 'none' }] : [];
-  });
-}
-
-async function rates(L, syms, from, to) {
-  const p = new URLSearchParams({ id: syms.map((s) => SERIES[s]).join(','), cosd: nyDate(from), coed: nyDate(to) });
-  return call(L, 'fred', 'https://fred.stlouisfed.org/graph/fredgraph.csv?' + p, { text: true, timeout: BARS_TIMEOUT });
+const daily = (t, c) => ({ t, o: c, h: c, l: c, c, v: 0, vx: 'none' });
+/** FRED's stored daily yields of `sym` between two times: the 400-day series, or the whole history when asked further back. */
+export async function storedYields(env, sym, from, to) {
+  if (!env || !env.DB) return [];
+  const read = async (id) => {
+    const r = await env.DB.prepare('SELECT body FROM macro_series WHERE id = ?').bind(id).first().catch(() => null);
+    try { return r ? JSON.parse(r.body) : []; } catch (e) { return []; }
+  };
+  const a = nyDate(from), b = nyDate(to);
+  let rows = await read(SERIES[sym]);
+  if (!rows.length || a < rows[0][0]) {
+    const all = await read('hist:' + SERIES[sym]), start = rows.length ? rows[0][0] : '9999';
+    rows = [...all.filter((x) => x[0] < start), ...rows];
+  }
+  return rows.filter(([d, c]) => d >= a && d <= b && c > 0).map(([d, c]) => daily(nyMidnight(d), c));
 }
 
 /** Read Treasury's official daily yield CSV, which arrives independently of FRED. */
@@ -73,7 +74,7 @@ export function readTreasuryCsv(csv, symbol) {
   return rows.flatMap((row) => {
     const cells = row.split(','), m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(cells[0]?.replace(/"/g, '').trim() || '');
     const c = Number(cells[col]);
-    return m && c > 0 && Number.isFinite(c) ? [{ t: nyMidnight(`${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`), o: c, h: c, l: c, c, v: 0, vx: 'none' }] : [];
+    return m && c > 0 && Number.isFinite(c) ? [daily(nyMidnight(`${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`), c)] : [];
   }).sort((a, b) => a.t - b.t);
 }
 const latest = (bars) => bars.at(-1)?.t || 0;
@@ -85,7 +86,15 @@ const stale = (bars, now) => {
     (clock.dow >= 1 && clock.dow <= 5 && clock.minutes >= 16 * 60 && nyDate(last) < clock.date);
 };
 const merge = (a, b) => [...new Map([...a, ...b].map((x) => [x.t, x])).values()].sort((x, y) => x.t - y.t);
+/** Treasury's yearly file, kept TREASURY_S for everyone (it changes once a day). */
 async function treasury(L, year) {
+  const key = 'https://quant-api.cache/treasury/' + year, hit = await cacheGet(key);
+  if (hit) return hit.csv;
+  const csv = await treasuryFile(L, year);
+  await cachePut(key, { csv }, TREASURY_S);
+  return csv;
+}
+async function treasuryFile(L, year) {
   const url = `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-${year}.csv`;
   try {
     const csv = await call(L, 'treasury', url, { text: true, timeout: BARS_TIMEOUT });
@@ -99,8 +108,8 @@ async function treasury(L, year) {
   }
 }
 
-/** The yields' quotes: live from CNBC, else the latest daily close (FRED / Treasury, kept DAILY_S). */
-export async function yieldQuotes(L, syms, now) {
+/** The yields' quotes: live from CNBC, else the latest daily close (FRED's stored values, Treasury; kept DAILY_S). */
+export async function yieldQuotes(L, env, syms, now) {
   const live = await liveYields(L, now);
   const quotes = {};
   for (const s of syms) if (live[s]) quotes[s] = live[s];
@@ -109,17 +118,16 @@ export async function yieldQuotes(L, syms, now) {
   const key = 'https://quant-api.cache/yields-daily/' + left.slice().sort().join(',');
   const hit = await cacheGet(key);
   if (hit && now - hit.at < DAILY_S * 1000) return { ...hit.quotes, ...quotes };
-  const daily = await dailyYieldQuotes(L, left, now);
-  await cachePut(key, { at: now, quotes: daily }, DAILY_S);
-  return { ...daily, ...quotes };
+  const closes = await dailyYieldQuotes(L, env, left, now);
+  await cachePut(key, { at: now, quotes: closes }, DAILY_S);
+  return { ...closes, ...quotes };
 }
 
-async function dailyYieldQuotes(L, syms, now) {
-  let csv = '';
-  try { csv = await rates(L, syms, now - 12 * DAY, now); } catch (e) { /* Treasury can answer when FRED cannot. */ }
-  const fred = Object.fromEntries(syms.map((s) => [s, readYieldCsv(csv, s)]));
+async function dailyYieldQuotes(L, env, syms, now) {
+  const fred = {};
+  for (const s of syms) fred[s] = await storedYields(env, s, now - 12 * DAY, now);
   let official = null;
-  if (syms.some((s) => stale(fred[s], now))) try { official = await treasury(L, nyDate(now).slice(0, 4)); } catch (e) { /* Keep the dated FRED read. */ }
+  if (syms.some((s) => stale(fred[s], now))) try { official = await treasury(L, nyDate(now).slice(0, 4)); } catch (e) { /* Keep the dated stored values. */ }
   const quotes = {};
   for (const symbol of syms) {
     const fresh = official ? readTreasuryCsv(official, symbol).filter((b) => b.t >= now - 12 * DAY && b.t <= now) : [];
@@ -132,12 +140,11 @@ async function dailyYieldQuotes(L, syms, now) {
 
 export async function yieldBars(L, env, sym, tf, from, to, _adj, now = Date.now()) {
   if (tf !== '1d') return null;
-  let bars = [];
-  try { bars = readYieldCsv(await rates(L, [sym], from, to), sym); } catch (e) { /* Try the official release below. */ }
+  let bars = await storedYields(env, sym, from, to);
   if (to >= now - 7 * DAY && stale(bars, Math.min(now, to))) try {
     const official = readTreasuryCsv(await treasury(L, nyDate(now).slice(0, 4)), sym).filter((b) => b.t >= from && b.t <= to);
     if (official.length) { bars = merge(bars, official); bars.provider = 'fred+treasury'; }
-  } catch (e) { /* Older FRED bars are still useful, and their dates stay visible. */ }
+  } catch (e) { /* The stored bars are still useful, and their dates stay visible. */ }
   // Today's live yield as today's bar until FRED or Treasury publish the day (the chart's line ends where the yield is now).
   if (to >= now - DAY) {
     const q = (await liveYields(L, now))[sym], day = q && nyDate(q.t);

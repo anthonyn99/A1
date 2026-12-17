@@ -18,7 +18,6 @@ export const CAPS = {
   'debrief-news': 500,
   'debrief-bing': 500,
   'debrief-gdelt': 150,
-  fred: 400,        // free: 1,000 a day
   treasury: 500,    // official daily yield CSV; used when FRED has not published the latest rates
   'treasury-month': 500, // separate current-month file when the annual archive is unavailable
   cnbc: 3000,       // live 2- and 10-year yields (Tradeweb, no key; 2026-12-03), edge-cached 60 s: about one call a minute at most
