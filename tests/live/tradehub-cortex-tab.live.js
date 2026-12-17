@@ -217,7 +217,7 @@ const ok = (name, cond, extra) => {
     ok('...HR5: each says how often it was right, the usual direction, and that it has no weight', await until(`document.querySelectorAll('[data-ncx-forecast-list] [data-ncx-forecast]').length === 5`, 4000) && bot.forecastReads === 1
       && await js(`var c=document.querySelector('[data-ncx-forecast="days-sp100"]'); return /51%/.test(c.innerText) && /usual 54%/.test(c.innerText) && /1 of 2/.test(c.innerText) && /No weight/.test(c.innerText) && /did not beat the plain average/.test(c.innerText) && c.scrollWidth <= c.clientWidth + 1;`),
       await js(`var c=document.querySelector('[data-ncx-forecast-list]'); return c ? c.innerText.slice(0,500) : 'none';`));
-    if (process.env.SHOTS_DIR) await shot('brain-forecasts');
+    await shot('brain-forecasts');
     // Batch 11 E7: the Sources pill, one read a visit; each source its own outlined card with its state.
     ok('...E7: the Sources pill carries its count from one read', await until(`/3/.test((document.querySelector('[data-ncx-brain-kind="sources"]')||{}).innerText||'')`, 4000) && bot.sourceReads === 1, 'reads ' + bot.sourceReads);
     await js(`document.querySelector('[data-ncx-brain-kind="sources"]').click(); 1`);

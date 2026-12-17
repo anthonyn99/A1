@@ -92,7 +92,7 @@ function fakeBot() {
     // Batch 16 HR5: the graded market forecasts (lib/forecasts.js): tested over 7 years with no edge, two days graded live.
     if (p === '/forecasts') { const t = (n, right, plain) => ({ days: n, n, right, plain, edge: 0.0001, t: 0.5, pass: false }), set = { 1: t(1754, 888, 953), 5: t(1750, 900, 1032), 20: t(1735, 920, 1149) };
       s.forecastReads = (s.forecastReads || 0) + 1;
-      return { json: { ok: true, at: T - 3600000, day: '2026-11-27', replay: { years: 7, days: { sp100: set, ndx: set, semis: set }, streak: { up3: set, down5: set } },
+      return { json: { ok: true, at: Date.now() - 3600000, day: '2026-11-27', replay: { years: 7, days: { sp100: set, ndx: set, semis: set }, streak: { up3: set, down5: set } },
         record: { days: { sp100: { 1: { days: 2, n: 2, right: 1, plain: 2, edge: -0.001, t: 0, weight: 0 } } }, streak: {} },
         newest: [{ kind: 'days', key: 'sp100', sym: 'SPY', bucket: 'sp100', past: 5, f1: 0.002, f5: 0.004, f20: 0.01, b1: 0.0005, b5: 0.003, b20: 0.011 }, { kind: 'streak', key: 'AMD', sym: 'AMD', bucket: 'up3', run: 3, past: 40, f1: 0.001, f5: 0.004, f20: 0.02, b1: 0.001, b5: 0.005, b20: 0.02 }], lean: null } }; }
     if (p === '/sources') { s.sourceReads = (s.sourceReads || 0) + 1; return { json: { ok: true, sources: [
