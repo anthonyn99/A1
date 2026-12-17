@@ -126,6 +126,9 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
     await shot('quant-market-' + w + '-b');
     await js(`document.querySelector('.lay-card[data-card="strength"]').scrollIntoView({block:'start'}); 1`); await sleep(300);
     await shot('quant-market-' + w + '-c');
+    const cut = await js(`return [...document.querySelectorAll('[data-mk-forecast]')].filter(function(e){ e.scrollIntoView({block:'center'}); var b=e.getBoundingClientRect(), k=e.closest('.lay-card').getBoundingClientRect(); return !b.width || b.right>k.right+1 || b.bottom>k.bottom+1; }).length;`);
+    ok(`${w} px: the forecast lines are whole inside their cards`, cut === 0, String(cut));
+    await shot('quant-market-' + w + '-d');
   }
   await size(DESK_W, 900); await sleep(600);
   await js(`document.querySelector('.tb-scroll-visible').scrollTop = 0; 1`);
