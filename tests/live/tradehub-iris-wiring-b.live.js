@@ -1,9 +1,9 @@
 // Iris I8 (A1-Priv docs/TradeHub/iris.md §4): Wiring B in the real page, through Iris's own action runner.
 //   Control: every section; Watchlists' Copy List and Show empty Webull lists by name, Set current as default and
-//            Reset to default refused; Prompts' prompt by name, Copy and Edit; Data & AI's refresh; Alerts' all off/on
+//            Reset to default refused; Data & AI's refresh; Alerts' all off/on
 //            and Send test pass while its other switches are refused.
 //   Analysis: units in bulk, the starred prompt, the Quick prompt (write, empty the box only, undo), searches (add,
-//             move, undo), Edit in Control, the Debrief.
+//             move, undo), Launch's prompts (by name, Copy, Edit and Done), the Debrief.
 //   Playbook ▸ Notebook: a new page, find by name and number, search, View/Edit, rename (undo), the Trash opens to look.
 //   Playbook ▸ Content: the board answers through EWMedia.content (or says plainly why not).
 // Run: node tests/live/tradehub-iris-wiring-b.live.js
@@ -35,7 +35,7 @@ const ok = (name, cond, extra) => {
   await js(`window.__copied=0; try{ navigator.clipboard.writeText=async()=>{ window.__copied++; }; }catch(e){} const ex=document.execCommand.bind(document); document.execCommand=function(k){ if(k==='copy'){ window.__copied++; return true; } return ex.apply(null, arguments); }; 1`);
 
   console.log('\nControl');
-  for (const name of ['watchlists', 'prompts', 'quant', 'alerts']) {
+  for (const name of ['watchlists', 'quant', 'alerts']) {
     const r = await run('control.section', { name });
     ok('control.section: ' + name, r.ok && await until(`window._tbOps.control && document.querySelector('[data-ctl-sub-on="${name}"]')`, 3000), JSON.stringify(r));
   }
@@ -48,12 +48,6 @@ const ok = (name, cond, extra) => {
   ok('Watchlists: Set current as default is refused (yours alone)', !r.ok && /yours alone/.test(r.shown || r.why || ''), JSON.stringify(r));
   r = await run('screen.press', { name: 'Reset to default watchlist' });
   ok('Watchlists: Reset to default is refused', !r.ok && /yours alone/.test(r.shown || r.why || ''), JSON.stringify(r));
-  await run('control.section', { name: 'prompts' }); await sleep(600);
-  r = await run('screen.press', { name: 'Default Prompt' });
-  ok('Prompts: a prompt by name', r.ok, JSON.stringify(r));
-  const cp0 = await js(`return window.__copied;`);
-  r = await run('screen.press', { name: 'Copy the prompt' });
-  ok('Prompts: Copy', r.ok && await until(`window.__copied>${cp0}`, 2000), JSON.stringify(r));
   await run('control.section', { name: 'quant' }); await sleep(600);
   r = await run('screen.press', { name: 'Refresh the status' });
   ok('Data & AI: refresh', r.ok, JSON.stringify(r));
@@ -88,10 +82,19 @@ const ok = (name, cond, extra) => {
   ok('...Undo moves it back first', (await undo()).ok && await until(`window._tbOps.analysis.searches()[0]==='NVDA supply chain'`, 3000));
   await js(`window._tbOps.analysis.setSearches(${JSON.stringify(s0)}); 1`);   // undoing the add would ask Yes in the page
   ok('...the searches are back as they were', await until(`JSON.stringify(window._tbOps.analysis.searches())===${JSON.stringify(JSON.stringify(s0))}`, 3000), await js(`return JSON.stringify(window._tbOps.analysis.searches());`));
+  await run('analysis.sub', { name: 'launch' }); await sleep(600);
+  r = await run('screen.press', { name: 'Default Prompt' });
+  ok('Prompts: a prompt by name', r.ok, JSON.stringify(r));
+  const cp0 = await js(`return window.__copied;`);
+  r = await run('screen.press', { name: 'Copy the prompt' });
+  ok('Prompts: Copy', r.ok && await until(`window.__copied>${cp0}`, 2000), JSON.stringify(r));
+  r = await run('analysis.editPrompt', {});
+  ok('analysis.editPrompt opens the starred prompt in Launch', r.ok && await until(`window._tbOps.analysis.editingPrompt()`, 6000), JSON.stringify(r));
+  await sleep(800);
+  r = await run('analysis.promptDone', {});
+  ok('analysis.promptDone closes it', r.ok && await until(`!window._tbOps.analysis.editingPrompt()`, 6000), JSON.stringify(r));
   r = await run('analysis.debrief', {});
-  ok('analysis.debrief opens the Debrief; Undo closes it', r.ok && (await undo()).ok, JSON.stringify(r));
-  r = await run('analysis.editInControl', {});
-  ok('analysis.editInControl goes to Control ▸ Prompts', r.ok && await until(`document.querySelector('[data-ctl-sub-on="prompts"]')`, 3000), JSON.stringify(r));
+  ok('analysis.debrief opens Analysis ▸ Daily Report', r.ok && await until(`window._tbOps.analysis.subNow()==='daily'`, 3000), JSON.stringify(r) + ' ' + await js(`return String(window._tbOps.analysis.subNow());`));
 
   console.log('\nPlaybook ▸ Notebook');
   await tab('playbook'); await sleep(2500);
