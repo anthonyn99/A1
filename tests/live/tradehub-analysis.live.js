@@ -313,7 +313,10 @@ const STUB = `(() => {
       if (mode === 'offline') await shot(`orca-${tag}-offline`);
     }
     await O(`d=>{ d.mode=''; }`);
-    await js(`window.__orca.calls.length=0; 1`); await sleep(12000);
+    // Movers and Next Week missed their time (the PC was off): the page looks for them, and stops once they are there.
+    await O(`d=>{ var t=new Date().toISOString(), m=${JSON.stringify(orcaRun('movers', DAILY))}; for(const k of ['movers','weekly'])d.runs.unshift({...m,id:'dlb_late_'+k,kind:k,created_at:t,ended_at:t,run:{...m.run,id:'dlb_late_'+k,created_at:t,ended_at:t}}); }`); await reread();
+    await js(`return window.tbAnalysis.feed.orca.look({force:true}).then(()=>1);`); await sleep(1000);
+    await js(`window.__orca.calls.length=0; 1`); await sleep(50000);
     ok('nothing running: nothing is asked of Orca', await js(`return !window.__orca.calls.length;`), await js(`return window.__orca.calls.join();`));
     if (tag === 'desktop') {
       await js(`document.querySelector('${R} .ana-launch').click(); 1`);
