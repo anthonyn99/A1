@@ -99,7 +99,7 @@ global.fetch = async (url, init = {}) => {
   r = await call('/callback?code=c1&state=' + encodeURIComponent(consent.searchParams.get('state')));
   ok('the real state connects', /Google Drive connected/.test(await r.text()));
   ok('the refresh token and email are kept in KV', JSON.parse(store.get('google') || '{}').refresh_token === 'rt1' && JSON.parse(store.get('google')).email === 'tony@example.com');
-  j = await (await call('/health')).json();
+  j = await (await call('/health', { headers: auth(GOOD) })).json();
   ok('health now says connected, with the account', j.connected && j.email === 'tony@example.com');
 
   console.log('\nUpload');
@@ -156,7 +156,7 @@ global.fetch = async (url, init = {}) => {
   r = await call('/callback?code=cv&state=' + encodeURIComponent(vstate));
   ok('her state connects her Drive', /Veda/.test(await r.text()) && JSON.parse(store.get('google:veda') || '{}').refresh_token === 'rtv');
   ok('Tony\'s token is untouched', JSON.parse(store.get('google') || '{}').refresh_token === 'rt1');
-  j = await (await call('/health?acct=veda')).json();
+  j = await (await call('/health?acct=veda', { headers: auth(GOOD) })).json();
   ok('health for her says connected as her', j.acct === 'veda' && j.connected && j.email === 'veda@example.com' && j.accounts.tony.email === 'tony@example.com', JSON.stringify(j));
   const before = calls.length;
   r = await call('/f?book=mine&chapter=ch01&name=podcast.mp3&owner=veda&acct=veda', { method: 'PUT', headers: { ...auth(GOOD), 'content-type': 'audio/mpeg' }, body: 'abcde' });

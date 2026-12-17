@@ -32,10 +32,11 @@ const base = (book, n) => book + '.ch' + n;
 // media with no key and nothing to sign.
 export const acctFor = (book) => (personal.has(book) ? (C.P || 'tony') : 'tony');
 let health = null;
-/** The worker's /health: {connected, email, accounts:{tony, veda}} (cached a minute). */
+/** The worker's /health: {connected, accounts:{tony, veda}} (cached a minute); the emails come only with a key. */
 export async function driveHealth(fresh) {
   if (!fresh && health && Date.now() - health.at < 60000) return health.h;
-  const h = await fetch(DRIVE + '/health', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+  const key = keyOf();
+  const h = await fetch(DRIVE + '/health', { cache: 'no-store', headers: key ? { authorization: 'Bearer ' + key } : {} }).then((r) => r.json()).catch(() => null);
   if (h) health = { h, at: Date.now() };
   return h;
 }

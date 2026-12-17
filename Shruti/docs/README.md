@@ -193,7 +193,7 @@ once on load (`M.upgradeLinks`). Scope is `drive.file`, so it sees only the file
   separated) narrows it to named keys.
 - **Playback:** `<audio>` cannot send a header, so `POST /sign {ids, acct, permanent}` returns
   `/f/<id>?a=&e=&s=` links (6 hours, or permanent with `e=0`). `GET /f/<id>` passes `Range` through, so audio seeks.
-  `/health` lists both accounts (`accounts.tony`, `accounts.veda`).
+  `/health` lists both accounts (`accounts.tony`, `accounts.veda`) as `connected` flags; the emails come back only with a working key, and the answer is cached for 30 s per isolate.
 - **Routes:** `GET /health`, `POST /connect`, `GET /callback`, `POST /disconnect`,
   `PUT /f?book&chapter&name&owner`, `POST /sign`, `GET|HEAD|DELETE /f/<id>`.
 - **Deploy:** pushes to `Shruti/worker/**` deploy it through `.github/workflows/deploy-workers2.yml`.

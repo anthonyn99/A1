@@ -19,7 +19,7 @@
 // records (permanent:true) or for six hours.
 //
 // Routes
-//   GET    /health[?acct]           { ok, configured, connected, email, accounts:{tony,veda} }
+//   GET    /health[?acct]           { ok, configured, connected, accounts:{tony,veda} }; with a key also the emails
 //   POST   /connect?acct (key)      { url } Google's consent page for that person's Drive
 //   GET    /callback                Google returns here; stores the refresh token
 //   POST   /disconnect?acct (key)   revoke and forget
@@ -45,6 +45,8 @@ const acctOf = (v) => (ACCTS.includes(String(v || '')) ? String(v) : 'tony');
 
 const access = new Map();   // acct -> { token, exp }, for this isolate
 const folders = new Map();  // acct:path -> Drive folder id, for this isolate
+const linked = new Map();   // acct -> { connected, email, at }: /health's answer, 30 s, for this isolate
+const HEALTH_TTL = 30000;
 
 export default {
   async fetch(req, env, ctx) {
@@ -67,10 +69,15 @@ async function route(req, env, url, ctx) {
   const m = req.method;
   const acct = acctOf(url.searchParams.get('acct') || url.searchParams.get('a'));
   if (p === '/' || p === '/health') {
+    // The emails only for a working Orca key (D-184); anyone may see whether each Drive is connected.
+    let full = false;
+    if (req.headers.get('authorization')) { try { await requireKey(req, env, ctx); full = true; } catch (e) {} }
     const accounts = {};
-    for (const a of ACCTS) { const t = await readToken(env, a); accounts[a] = { connected: !!t, email: (t && t.email) || null }; }
+    for (const a of ACCTS) { const l = await linkedAs(env, a); accounts[a] = full ? { connected: l.connected, email: l.email } : { connected: l.connected }; }
     // The top-level fields are the asked account's (Tony's by default), as before.
-    return json({ ok: true, configured: configured(env), connected: accounts[acct].connected, email: accounts[acct].email, acct, accounts, signing: !!env.SIGN_KEY });
+    const out = { ok: true, configured: configured(env), connected: accounts[acct].connected, acct, accounts, signing: !!env.SIGN_KEY };
+    if (full) out.email = accounts[acct].email;
+    return json(out);
   }
   if (p === '/callback' && m === 'GET') return callback(env, url);
   if (p === '/connect' && m === 'POST') { await requireKey(req, env, ctx); return connect(env, url, acct); }
@@ -176,6 +183,15 @@ async function readToken(env, acct = 'tony') {
   if (!env.DRIVE) return null;
   try { return await env.DRIVE.get(tokenKey(acct), 'json'); } catch (e) { return null; }
 }
+/** Whether a Drive is connected, and as whom: one KV read per account per 30 s per isolate. */
+async function linkedAs(env, acct) {
+  const c = linked.get(acct);
+  if (c && Date.now() - c.at < HEALTH_TTL) return c;
+  const t = await readToken(env, acct);
+  const v = { connected: !!t, email: (t && t.email) || null, at: Date.now() };
+  linked.set(acct, v);
+  return v;
+}
 async function connect(env, url, acct) {
   if (!configured(env)) throw fail(503, 'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not set');
   if (!env.SIGN_KEY) throw fail(503, 'SIGN_KEY is not set');
@@ -209,6 +225,7 @@ async function callback(env, url) {
     email = (await u.json()).email || null;
   } catch (e) {}
   await env.DRIVE.put(tokenKey(acct), JSON.stringify({ refresh_token: t.refresh_token, email, at: Date.now() }));
+  linked.delete(acct);
   access.set(acct, { token: t.access_token, exp: Date.now() + ((t.expires_in || 3600) - 60) * 1000 });
   clearFolders(acct);
   return page('Google Drive connected', 'Shruti can now keep ' + (acct === 'veda' ? 'Veda' : 'Tony') + '\'s audio and video in ' + (email || 'this Drive') + '. You can close this tab.');
@@ -218,7 +235,7 @@ async function disconnect(env, acct) {
   const t = await readToken(env, acct);
   if (t && t.refresh_token) await fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t.refresh_token), { method: 'POST' }).catch(() => {});
   if (env.DRIVE) await env.DRIVE.delete(tokenKey(acct));
-  access.delete(acct); clearFolders(acct);
+  access.delete(acct); linked.delete(acct); clearFolders(acct);
   return json({ ok: true });
 }
 async function accessToken(env, acct) {
