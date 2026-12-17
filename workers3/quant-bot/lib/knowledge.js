@@ -84,15 +84,15 @@ export async function postStudied({ DB }, b, now = Date.now()) {
 // the compact form the knowledge pack uses (A1-Priv tools/strat/knowledge.mjs magiCompact), at most 16 KB each.
 //   GET  /magi                          { ok, movers: { at, data } | null, weekly: ... }
 //   POST /magi { job, at, data }        upsert one
-export const MAGI_JOBS = ['movers', 'weekly'];
+export const MAGI_JOBS = ['movers', 'weekly', 'daily'];   // daily: the Daily Report (Batch 16 HR4)
 export async function getMagi({ DB }) {
-  const { results = [] } = await DB.prepare("SELECT k, v, at FROM bot_meta WHERE k IN ('magi:movers', 'magi:weekly')").all();
-  const out = { ok: true, movers: null, weekly: null };
+  const { results = [] } = await DB.prepare("SELECT k, v, at FROM bot_meta WHERE k IN ('magi:movers', 'magi:weekly', 'magi:daily')").all();
+  const out = { ok: true, movers: null, weekly: null, daily: null };
   for (const r of results) { try { out[r.k.slice(5)] = { at: Number(r.at), data: JSON.parse(r.v) }; } catch { /* bad row: none */ } }
   return json(out);
 }
 export async function postMagi({ DB }, b) {
-  if (!b || !MAGI_JOBS.includes(b.job)) return bad('job is movers or weekly');
+  if (!b || !MAGI_JOBS.includes(b.job)) return bad('job is movers, weekly or daily');
   const at = Number(b.at);
   if (!Number.isFinite(at) || at <= 0) return bad('at is when MAGI answered (ms)');
   if (!b.data || typeof b.data !== 'object') return bad('data is the compact answer');
