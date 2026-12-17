@@ -23,32 +23,31 @@ export const SESSION_DESK = { premarket: 'day', midday: 'scalp', postclose: 'swi
 /** A result row's desk: its own, its report's, or its spec's. */
 export const rowDesk = (r) => { const d = r && (r.role || (r.report && r.report.role) || (r.spec && roleOf(r.spec))); return ROLES.includes(d) ? d : null; };
 /** A run's desk: the run's own `role`, else its session's, else the desk most of its proposals belong to, else Day. */
-export function runDesk(rec, idea = null) {
+export function runDesk(rec) {
   if (ROLES.includes(rec.role)) return rec.role;
-  if (idea && ROLES.includes(idea.role)) return idea.role;
   if (SESSION_DESK[rec.session]) return SESSION_DESK[rec.session];
   const n = {};
   for (const r of Array.isArray(rec.results) ? rec.results : []) { const d = rowDesk(r); if (d) n[d] = (n[d] || 0) + 1; }
   return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || 'day';
 }
 
-/** A lab run record → the Desk batch (pure). `idea`: the research request of kind 'idea' this run claimed, if any. */
-export function runReport(rec, { idea = null } = {}) {
-  const label = LABEL[rec.session] || rec.session, sweep = rec.session === 'sweep', desk = sweep ? null : runDesk(rec, idea);
-  const agent = sweep ? 'quant' : scoutOf(desk), source = sweep ? 'library' : rec.session === 'study' ? 'content' : idea ? 'tony' : 'self';
+/** A lab run record → the Desk batch (pure). Tony's ideas it tested have their own tasks (lib/tony-ideas.js settleRun); the
+ *  backtests run for them carry his tag. */
+export function runReport(rec) {
+  const label = LABEL[rec.session] || rec.session, sweep = rec.session === 'sweep', desk = sweep ? null : runDesk(rec), took = sweep ? 0 : (Array.isArray(rec.ideas) ? rec.ideas : []).length;
+  const agent = sweep ? 'quant' : scoutOf(desk), source = sweep ? 'library' : rec.session === 'study' ? 'content' : 'self';
   const running = rec.outcome === 'running', waiting = !running && rec.outcome === 'failed' && !!(rec.usage && (rec.usage.limited || rec.usage.resume_at));
   const status = running ? 'running' : waiting ? 'waiting' : rec.outcome === 'failed' ? 'failed' : 'ok';
   const summary = firstLine(rec.summary, 300);
   const out = { agents: [{ id: agent, status, msg: running ? `${label} run started` : summary || `${label} run: ${rec.outcome}` }], tasks: [], brain: [] };
   const taskStatus = running ? 'running' : status === 'failed' ? 'failed' : status === 'waiting' ? 'blocked' : 'done';
   out.tasks.push({ id: 'run:' + rec.id, agent, kind: sweep ? 'sweep' : rec.session === 'study' ? 'study' : 'idea', source, status: taskStatus, role: desk,
-    subject: `${label} run` + (idea ? ': ' + String(idea.note || '').slice(0, 150) : ''), result: running ? null : summary, link: rec.id });
-  if (idea) out.tasks.push({ id: 'idea:' + idea.id, agent, kind: 'idea', source: 'tony', status: taskStatus, role: desk, subject: String(idea.note || 'Your idea').slice(0, 200), result: running ? null : summary, link: rec.id });
+    subject: `${label} run` + (took ? `, with ${took} of your ideas` : ''), result: running ? null : summary, link: rec.id });
   if (running || sweep) return out;   // the sweep tests hundreds of library variants daily: one summary task, no graveyard
   const rows = (Array.isArray(rec.results) ? rec.results : []).filter((r) => r && 'pass' in r).slice(0, 20);
   for (const r of rows) {
     const rep = r.report || {}, nums = rep.trades != null ? `${rep.trades} trades, PF ${pf(rep.profitFactor)}` : 'no trades';
-    out.tasks.push({ id: `bt:${rec.id}:${r.id}:${r.version}`.slice(0, 96), agent: 'quant', kind: 'backtest', source, status: r.pass ? 'done' : 'failed', role: rowDesk(r),
+    out.tasks.push({ id: `bt:${rec.id}:${r.id}:${r.version}`.slice(0, 96), agent: 'quant', kind: 'backtest', source: r.idea ? 'tony' : source, status: r.pass ? 'done' : 'failed', role: rowDesk(r),
       subject: String(r.name || r.id).slice(0, 200), link: r.id,
       result: r.pass ? `Passed the Gate: ${nums}${r.published ? ', into shadow' : r.unchanged ? ' (already stored)' : ''}` : `Failed the Gate: ${(r.reasons || [])[0] || 'no reason given'} (${nums})` });
     if (!r.pass && /^f[0-9a-f]{8}$/.test(String(r.fhash || ''))) {
@@ -69,8 +68,7 @@ export function runReport(rec, { idea = null } = {}) {
 const statements = (db, b, now) => [...b.agents.map((a) => agentStmt(db, a, now, a.gapMs || 0)), ...b.tasks.map((t) => taskStmt(db, t, now)), ...b.brain.map((x) => brainStmt(db, x, now))];
 
 export async function feedRun(env, rec, now = Date.now()) {
-  const idea = rec.session === 'now' ? await env.DB.prepare("SELECT id, note, role FROM research_requests WHERE run_id = ? AND kind = 'idea'").bind(rec.id).first().catch(() => null) : null;
-  const b = runReport(rec, { idea });
+  const b = runReport(rec);
   const stmts = statements(env.DB, b, now);
   // Batch 7 F3: a finished run of a desk's Scout has read the hand-offs other Scouts left it (context/desk-notes.json).
   const desk = rec.outcome !== 'running' && rec.outcome !== 'failed' && ROLES.includes(rec.role) ? rec.role : null;

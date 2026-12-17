@@ -6,16 +6,16 @@
 //   GET  /strategies?stage              the newest version of each strategy (all stages unless asked)
 //   POST /strategies                    a gated spec: the Gate runs AGAIN here (clamp must change nothing, the bot
 //                                       check must pass, its gate must say pass); a stored version never changes
-//   GET  /research/request              the oldest unclaimed request, or null
 //   POST /research/request { note, role? } ask for a run now (Control's "Research now", N6); role = which desk's Scout
 //                                       (Batch 7 F3; none = the desk with the fewest live strategies, research.mjs)
-//   POST /research/claim { id, run_id } the runner took it
+//   (GET /research/request and POST /research/claim: lib/tony-ideas.js, with Tony's ideas)
 import { clampSpec } from '../core/gate.js';
 import { checkStrategy, specHash } from '../core/strategy.js';
 import { LIMITS } from '../core/risk-book.js';
 import { feedRun } from './desk-feed.js';
 import { ROLES } from '../core/roles.js';
 import { noteRun } from './issues.js';
+import { settleRun } from './tony-ideas.js';
 
 export const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const bad = (message, status = 400) => json({ ok: false, error: message }, status);
@@ -54,6 +54,8 @@ export async function postRun(env, b) {
     ON CONFLICT(id) DO UPDATE SET role = COALESCE(excluded.role, role), ended = excluded.ended, outcome = excluded.outcome, summary = excluded.summary, results = excluded.results, trials = excluded.trials, usage = excluded.usage, model = excluded.model`)
     .bind(b.id, b.session, b.day, b.model || null, Number(b.started) || Date.now(), b.ended || null, b.outcome, String(b.summary || '').slice(0, 4000), results,
       Number.isFinite(b.trials) ? b.trials : null, b.usage ? JSON.stringify(b.usage) : null, b.role || null).run();
+  // Batch 16 HR3: what the run took (Tony's ideas, a "Research now") is settled first: tested, or back in the queue.
+  await settleRun(env, b).catch((e) => console.warn('Tony\'s ideas (run):', e.message));
   // Batch 5 D3: the run reports to the Desk from this same request (Scout / Quant tasks, Gate deaths to the graveyard).
   await feedRun(env, b).catch((e) => console.warn('desk feed (run):', e.message));
   // Batch 11 E3: a failed Scout run opens its desk's issue; its next finished run resolves it (lib/issues.js).
@@ -111,10 +113,6 @@ export async function postStrategy(env, b, now = Date.now()) {
   return json({ ok: true, id: b.id, version: b.version, hash, stage: 'shadow', gate: gateWhy.length ? { pass: false, reasons: gateWhy } : { pass: true } });
 }
 
-export async function getRequest(env) {
-  const r = await env.DB.prepare('SELECT * FROM research_requests WHERE claimed_at IS NULL ORDER BY at LIMIT 1').first();
-  return json({ ok: true, request: r || null });
-}
 export async function postRequest(env, b, now = Date.now()) {
   const open = await env.DB.prepare("SELECT id FROM research_requests WHERE claimed_at IS NULL AND kind = 'run' LIMIT 1").first();   // ideas queue apart (D3)
   if (open) return json({ ok: true, id: open.id, already: true });
@@ -123,9 +121,4 @@ export async function postRequest(env, b, now = Date.now()) {
   await env.DB.prepare('INSERT INTO research_requests (at, note, role) VALUES (?, ?, ?)').bind(now, String((b && b.note) || '').slice(0, 500), role).run();
   const r = await env.DB.prepare("SELECT id FROM research_requests WHERE claimed_at IS NULL AND kind = 'run' ORDER BY id DESC LIMIT 1").first();
   return json({ ok: true, id: r.id });
-}
-export async function claimRequest(env, b, now = Date.now()) {
-  if (!b || !Number.isInteger(b.id)) return bad('claim needs the request id');
-  const r = await env.DB.prepare('UPDATE research_requests SET claimed_at = ?, run_id = ? WHERE id = ? AND claimed_at IS NULL').bind(now, String(b.run_id || ''), b.id).run();
-  return json({ ok: true, claimed: (r.meta && r.meta.changes) === 1 });
 }

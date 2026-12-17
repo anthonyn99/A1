@@ -6,7 +6,7 @@
 // N8 (n4-08.md): GET /briefs (history), the brief written by the cron                          lib/brief.js
 // 2026-12-03: /knowledge, /content/studied (lessons from Tony's TradeHub Content)              lib/knowledge.js
 // 2026-12-05: GET /watchlist (what every strategy trades: Tony's current watchlist)             lib/watchlist.js
-// 2026-12-07 (Batch 5 D3): GET /desk, POST /desk/batch, GET /brain, POST /desk/idea                lib/desk.js
+// 2026-12-07 (Batch 5 D3): GET /desk, POST /desk/batch, GET /brain                lib/desk.js; POST /desk/idea, GET /desk/ideas, POST /desk/idea/set  lib/tony-ideas.js
 // 2026-12-08 (Batch 7 F3): POST /desk/handoff (a Scout's idea for another desk's Scout)        lib/desk.js
 // 2026-12-08 (Batch 7 F7): GET /host, POST /host/beat|lease|cutover (PC + Oracle VM)          lib/hosts.js
 //   GET /magi, POST /magi (MAGI's standing answers, mirrored by the PC for the VM)            lib/knowledge.js
@@ -25,7 +25,8 @@
 // Auth: Authorization: Bearer <Tony's Orca key>; the worker holds only its SHA-256 (secret ALLOWED_KEYS, as
 // quant-api). The probes also take PROBE_KEY (N0's session key).
 import { withDefaults } from './core/strategy.js';
-import { getRuns, postRun, getStrategies, postStrategy, getRequest, postRequest, claimRequest } from './lib/lab.js';
+import { getRuns, postRun, getStrategies, postStrategy, postRequest } from './lib/lab.js';
+import { postIdea, getIdeas, setIdea, getRequest, claimRequest } from './lib/tony-ideas.js';
 import { getSettings, putSettings, getState, getToday, getBrief } from './lib/state.js';
 import { getAccount } from './lib/account.js';
 import { putMarketContext } from './lib/context.js';
@@ -39,7 +40,7 @@ import { getKnowledge, postKnowledge, reviveKnowledge, getStudied, postStudied, 
 import { getWatchlist } from './lib/watchlist.js';
 import { getShadow, getShadowList, postShadowDays, getShadowTrades } from './lib/shadow.js';
 import { flushOutbox, probeAlerts } from './lib/outbox.js';
-import { getDesk, postBatch, getBrain, postIdea, postHandoff } from './lib/desk.js';
+import { getDesk, postBatch, getBrain, postHandoff } from './lib/desk.js';
 import { getHosts, postBeat, postLease, postCutover } from './lib/hosts.js';
 import { postIntent, getLive } from './lib/live-intent.js';
 import { getIssues, postHeal } from './lib/issues.js';
@@ -224,6 +225,7 @@ const ROUTES = {
   // Batch 5 D3: the Desk (agents, board, funnel, brain), lib/desk.js.
   'GET /desk': (req, env) => getDesk(req, env), 'POST /desk/batch': async (req, env) => postBatch(env, await req.json().catch(() => null)),
   'GET /brain': (req, env, url) => getBrain(env, url), 'POST /desk/idea': async (req, env) => postIdea(env, await req.json().catch(() => null)),
+  'GET /desk/ideas': (req, env, url) => getIdeas(env, url), 'POST /desk/idea/set': async (req, env) => setIdea(env, await req.json().catch(() => null)),   // Batch 16 HR3
   'POST /desk/handoff': async (req, env) => postHandoff(env, await req.json().catch(() => null)),
   'GET /host': (req, env) => getHosts(env), 'POST /host/beat': async (req, env) => postBeat(env, await req.json().catch(() => null)),   // F7: PC + VM
   'POST /host/lease': async (req, env) => postLease(env, await req.json().catch(() => null)), 'POST /host/cutover': async (req, env) => postCutover(env, await req.json().catch(() => null)),

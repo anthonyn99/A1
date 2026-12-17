@@ -9,7 +9,8 @@
 // Words only: nothing here is run, and a lesson never trades by itself (a strategy built from it passes the Helios Gate).
 import { json } from './lab.js';
 import { confirmedOf, isStale, isPrinciple } from '../core/lesson-age.js';
-import { postIdea } from './desk.js';
+import { postIdea } from './tony-ideas.js';
+import { IDEA_MAX } from '../core/tony-ideas.js';
 
 export const KNOW_ID = /^k-[a-z0-9-]{3,40}$/, STATUSES = ['active', 'tested', 'retired'], AUTHORS = ['claude', 'tony'];
 const bad = (message, status = 400) => json({ ok: false, error: message }, status);
@@ -50,8 +51,8 @@ export async function postKnowledge({ DB }, b, now = Date.now()) {
   return json({ ok: true, id });
 }
 
-/** The idea a revived lesson becomes: the Scout tests it again and cites it (`sources`), up to 500 characters. */
-export const reviveText = (r) => ('Test this lesson again and cite ' + r.id + ' in sources: ' + r.title + '. ' + (r.hypothesis || r.lesson)).slice(0, 500);
+/** The idea a revived lesson becomes: the Scout tests it again and cites it (`sources`). */
+export const reviveText = (r) => ('Test this lesson again and cite ' + r.id + ' in sources: ' + r.title + '. ' + (r.hypothesis || r.lesson)).slice(0, IDEA_MAX);
 
 export async function reviveKnowledge(env, b, now = Date.now()) {
   const id = b && typeof b.id === 'string' ? b.id : '';

@@ -5,7 +5,7 @@
 //   GET  /desk                         the agents (with done today / open, where each runs, their issues), the four desks'
 //                                      numbers, the hosts' beats, the last 150 tasks, the funnel, brain counts, the issues
 //   GET  /brain?kind=&q=&limit=        the brain, newest first (the Funnel's searchable graveyard; Scout's digest)
-//   POST /desk/idea { text, role?, author? }  Tony's idea for a desk's Scout: its own research request (kind 'idea'), and a board task
+//   (Tony's ideas: lib/tony-ideas.js)
 // Writes skip what did not change (an agent row whose status and message are the same is not rewritten; rulebook 22).
 // GET /desk is held 30 s per isolate and answers 304 to a matching If-None-Match, so an open tab costs almost nothing.
 import { json } from './lab.js';
@@ -74,14 +74,6 @@ export function channelsOf(brainRows, fun, c = {}) {
 /** The desk's Scout / Trader agent id ('scout-day', 'trader-scalp'); an unknown desk → the Day desk's. */
 export const scoutOf = (role) => 'scout-' + (ROLES.includes(role) ? role : 'day');
 export const traderOf = (role) => 'trader-' + (ROLES.includes(role) ? role : 'day');
-/** A best guess at which desk Tony's idea is for, from its words (the Desk's box can also name the desk). */
-export function guessDesk(textIn) {
-  const t = String(textIn || '').toLowerCase();
-  if (/\bscalp/.test(t)) return 'scalp';
-  if (/\b(invest|long[- ]term|buy and hold|dividend|accumulat|months?)\b/.test(t)) return 'invest';
-  if (/\b(swing|multi[- ]day|overnight hold|weeks?|days? hold)\b/.test(t)) return 'swing';
-  return 'day';
-}
 const AGENT_IDS = new Set(AGENTS.map((a) => a.id));
 export const AGENT_STATUS = ['idle', 'running', 'ok', 'waiting', 'failed', 'off'];
 export const TASK_STATUS = ['queued', 'running', 'done', 'failed', 'blocked'];
@@ -324,8 +316,6 @@ export async function getBrain(env, url) {
   return json({ ok: true, items: (results || []).map((r) => ({ id: r.id, kind: r.kind, family: r.family, hash: r.hash, title: r.title, body: r.body, metrics: parse(r.metrics), source: r.source, desk: r.desk || null, count: r.count, firstAt: r.first_at, at: r.at })) });
 }
 
-/** Tony's idea (the Desk's idea box, or Claude's tools/strat/idea.mjs): a research request of kind 'idea' for one desk's
- *  Scout (`role`, else guessed from the words), which it takes before its own research, and a queued board task tagged tony. */
 /** Batch 7 F3 (B9, teamwork): a Scout's idea for another desk, a Board task for that desk's Scout, read in its next run
  *  (no research request, so it never spends a Claude run of its own). { from, role, text, run } → { ok, id }. */
 export async function postHandoff(env, b, now = Date.now()) {
@@ -337,19 +327,4 @@ export async function postHandoff(env, b, now = Date.now()) {
     .bind(id, scoutOf(b.role), note, scoutOf(b.from), now, b.role).run();
   held = null;
   return json({ ok: true, id });
-}
-
-export async function postIdea(env, b, now = Date.now()) {
-  const idea = text(b && b.text, 500);
-  if (!idea || idea.length < 8) return bad('an idea is 8 to 500 characters');
-  if (b.role != null && !ROLES.includes(b.role)) return bad(`the desk is one of ${ROLES.join(', ')}`);
-  const role = b.role || guessDesk(idea);
-  const dup = await env.DB.prepare("SELECT id, role FROM research_requests WHERE kind = 'idea' AND claimed_at IS NULL AND note = ?").bind(idea).first();
-  if (dup) return json({ ok: true, id: dup.id, role: dup.role || role, already: true });
-  const r = await env.DB.prepare("INSERT INTO research_requests (at, note, kind, role) VALUES (?, ?, 'idea', ?)").bind(now, idea, role).run();
-  const id = Number(r.meta && (r.meta.last_row_id ?? r.meta.lastInsertRowid));
-  await env.DB.prepare("INSERT INTO desk_tasks (id, agent, kind, subject, source, status, created, role) VALUES (?, ?, 'idea', ?, 'tony', 'queued', ?, ?) ON CONFLICT(id) DO NOTHING")
-    .bind('idea:' + id, scoutOf(role), idea.slice(0, 200), now, role).run();
-  held = null;
-  return json({ ok: true, id, role });
 }
