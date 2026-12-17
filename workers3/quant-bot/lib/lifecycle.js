@@ -808,15 +808,16 @@ export async function getLifecycle({ DB }) {
   return json({ ok: true, strategies, setups, slots: life.slots, review: last ? { day: last.day, at: last.at, ...JSON.parse(last.body) } : null });   // slots: each desk's Trader (F10 Strategies)
 }
 
+/** The Activity line that says why trade `t` ended: its own last closing fill's (an event's key names its fill), else the
+ *  last one before it closed. By time alone a stock traded again within ten minutes lent this trade its own reason. */
+export function exitOf(ev, t) {
+  const exits = ev.filter((e) => e.kind === 'exit'), own = new Set((t.fills || []).map((f) => 'fill-' + f.id));
+  return exits.filter((e) => own.has(e.event_key)).pop() || (t.status === 'closed' ? exits.filter((e) => e.ts <= t.closed + 1000).pop() || exits[0] : exits.pop());
+}
+
 /** Closed paper trades of every strategy (N7 Scorecard): symbol, side, open and close time, P&L and R. With journal=1 (the
  *  Helios journal's Paper sub-tab, D9 A20: every stored field) also the open ones, each fill, the target, the stop now,
  *  why it entered, the thesis, why it left and every stop move (one more read: the exit and stop-move events). */
-/** The line that says why trade `t` ended: the last one at a price it closed at, else the last one before it closed. The
- *  same stock traded again within ten minutes otherwise lent this trade its own reason (NVDA, 2026-12-11). */
-export function exitOf(ev, t) {
-  const exits = ev.filter((e) => e.kind === 'exit'), outs = new Set((t.fills || []).filter((f) => (t.side === 'long') !== (f.side === 'buy')).map((f) => f.price));
-  return exits.filter((e) => e.price != null && e.ts <= t.closed + 1000 && outs.has(e.price)).pop() || exits.filter((e) => e.ts <= t.closed + 1000).pop() || (t.status === 'closed' ? exits[0] : exits.pop());
-}
 export async function getTrades({ DB }, url) {
   const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 30, 1), 365), since = Date.now() - days * 86_400_000;
   const journal = url.searchParams.get('journal') === '1';
@@ -840,7 +841,7 @@ export async function getTrades({ DB }, url) {
   const moves = new Map();
   if (journal && list.length) {
     const from = Math.min(...list.map((t) => t.opened || t.closed || Date.now()));
-    const { results: ev } = await DB.prepare("SELECT ts, kind, symbol, strategy, version, price, why FROM bot_events WHERE kind IN ('exit','stop-move') AND strategy IS NOT NULL AND ts >= ? ORDER BY ts").bind(from).all();
+    const { results: ev } = await DB.prepare("SELECT event_key, ts, kind, symbol, strategy, version, why FROM bot_events WHERE kind IN ('exit','stop-move') AND strategy IS NOT NULL AND ts >= ? ORDER BY ts").bind(from).all();
     for (const t of list) {
       const end = t.status === 'closed' ? t.closed + 600_000 : Infinity;
       moves.set(t.id, ev.filter((e) => e.strategy === t.strategy && e.symbol === t.symbol && e.ts >= (t.opened || 0) && e.ts <= end));

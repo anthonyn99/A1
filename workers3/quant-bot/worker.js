@@ -48,7 +48,8 @@ import { postOutlook, getOutlook } from './lib/outlook.js';
 import { getMarks } from './lib/scanner-marks.js';
 import { postIntent, getLive } from './lib/live-intent.js';
 import { getIssues, postHeal } from './lib/issues.js';
-import { ALPACA_PAPER, ALPACA_DATA } from './lib/alpaca.js';
+import { ALPACA_PAPER, ALPACA_DATA, paperBroker } from './lib/alpaca.js';
+import { getBooks } from './lib/books.js';
 import { buildContexts } from './core/simulate.js';
 import { decide } from './core/pilot.js';
 
