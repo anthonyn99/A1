@@ -43,6 +43,15 @@ export async function quotes(L, env, syms, now) {
   return out;
 }
 
+/** In the evening Yahoo sends the finished day's row empty (found 2026-12-17); its header still has that day's high,
+ *  low, close and volume. → that day's bar when `last` (the newest one sent) is older, else null. The header has no
+ *  open: the bar opens at the close before it, inside the day's range. */
+export function dayFromMeta(meta, last) {
+  if (!meta || !last || !(meta.regularMarketTime > 0)) return null;
+  const t = dailyStamp(meta.regularMarketTime * 1000), hi = meta.regularMarketDayHigh, lo = meta.regularMarketDayLow;
+  return t > last.t && lo <= hi ? bar(t, Math.max(lo, Math.min(hi, last.c)), hi, lo, meta.regularMarketPrice, meta.regularMarketVolume) : null;
+}
+
 async function chart(L, sym, tf, from, to) {
   const u = `${BASE}/v8/finance/chart/${encodeURIComponent(ysym(sym))}?period1=${Math.floor(from / 1000)}&period2=${Math.ceil(to / 1000)}`
     + `&interval=${INTERVAL[tf]}&includePrePost=true&events=split`;
@@ -56,6 +65,7 @@ async function chart(L, sym, tf, from, to) {
     const b = bar(tf === '1d' ? dailyStamp(t) : t, q.open && q.open[i], q.high && q.high[i], q.low && q.low[i], q.close && q.close[i], q.volume && q.volume[i]);
     if (b) out.push(b);
   }
+  if (tf === '1d') { const d = dayFromMeta(r.meta, out[out.length - 1]); if (d && d.t <= to) out.push(d); }
   const splits = Object.values((r.events && r.events.splits) || {})
     .map((s) => ({ t: tf === '1d' ? dailyStamp(s.date * 1000) : s.date * 1000, ratio: s.numerator / s.denominator }))
     .filter((s) => s.ratio > 0 && Number.isFinite(s.ratio));
