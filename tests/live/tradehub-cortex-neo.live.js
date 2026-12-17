@@ -81,7 +81,7 @@ function fakeBot() {
         const b = await read('cortex.brief');
         ok('brief: the latest, with Claude\'s commentary and the line-up', b.day === '2026-11-27' && /weak tape/.test(b.commentary) && b.lineup[0] === 'VWAP rejection', JSON.stringify(b));
         const ol = await read('cortex.outlook');
-        ok('HR6 outlook: where each input points, the releases and the stocks in the news', /Midday: 1 points up, 1 down/.test(ol.summary) && ol.inputs.length === 4 && ol.inputs[3].old === true && ol.stocksInTheNews[1].unconfirmed === true && /ISM/.test(ol.releases[0].name), JSON.stringify(ol));
+        ok('HR6 outlook: where each input points, the releases and the stocks in the news', /Midday: 1 input points up, 1 down/.test(ol.summary) && ol.inputs.length === 4 && ol.inputs[3].old === true && ol.stocksInTheNews[1].unconfirmed === true && /ISM/.test(ol.releases[0].name), JSON.stringify(ol));
         const s = await read('cortex.strategy', { name: 'vwap rejection' });
         ok('strategy by name', s.id === 'vwap-rej' && s.stage === 'paper', JSON.stringify(s));
         const facts = await js(`var m=await import('./TradeHub/iris/registry-facts.js'); var f=await m.registryFacts('what did Helios do today?', { tickers: [] }, Date.now()); return JSON.stringify(f.map(function(x){return x.text;}));`);
