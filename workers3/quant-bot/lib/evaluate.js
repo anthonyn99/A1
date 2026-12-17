@@ -20,13 +20,21 @@ export function checkCandidate(p, exposure, limits = LIMITS, { session, earnings
   if (count >= p.maxPositions) return { ok: false, why: 'Strategy position cap of ' + p.maxPositions };
   const riskPctOverride = Number.isFinite(p.riskPct) ? p.riskPct : null;
   // D8b: after a losing streak the review set a size factor under 1 (core/size-learn.js): fewer shares, never under one.
-  const sized = size({ ...p, riskPctOverride }, exposure, limits), qty = scaleShares(sized.shares, p.sizeX);
+  const sized = size({ ...p, riskPctOverride }, exposure, limits), qty = splitShares(scaleShares(sized.shares, p.sizeX), p, limits);
   const result = checkEntry({ ...p, sym: p.symbol, qty }, exposure, limits, {
     nyMinutes: session.minutes, half: session.half, window: p.window, flattenBy: p.flattenBy, earningsSoon, liquidity: p.liquidity || null,
   });
   // 2026-12-01: AMZN was journaled "not a whole number of shares" when the stop was wider than the risk allows.
   if (!result.ok && qty < 1 && sized.capped.length) return { ok: false, qty, why: underOneShare(p, sized, riskPctOverride, limits) };
   return { ...result, qty };
+}
+
+/** Batch 16 HR1: a candidate with `split` (the Scanner's day lanes, lib/scanner.js DAY_SPLIT) takes at most that fraction of
+ *  its style's share of the money, so one trade cannot use all of it. Only ever shrinks, never under one share. */
+export function splitShares(shares, p, limits = LIMITS) {
+  const part = limits.styleShare?.[p.style];
+  if (!(p.split > 1) || !(part > 0) || !(shares > 1)) return shares;
+  return Math.min(shares, Math.max(1, Math.floor(part * limits.maxDeployed / p.split / p.price)));
 }
 
 function underOneShare(p, sized, riskPctOverride, limits) {

@@ -16,10 +16,33 @@ import { DAY_WINDOW } from '../core/strategy.js';
 import { riskPctOf } from './evaluate.js';
 import { QUANT_API } from './outbox.js';
 import { forecastOf } from '../core/forecast.js';
+import { liveTape, BACKS, TAPE_TEXT } from '../core/desk-tape.js';
 
 /** A day signal is taken within this long after its bar closed; a swing or invest signal in its first session's first two hours. */
 export const DAY_FRESH_MS = 20 * 60_000, SWING_FIRST_MIN = 120, BAR_MS = 5 * 60_000;
+/** Batch 16 HR1 (A1-Priv docs/TradeHub/helios-refine-6.md §5: a year of the Scanner's day signals replayed, the last 77
+ *  sessions held back). Before costs they are a coin flip, so a tight stop loses its trading cost: a day signal needs a stop
+ *  at least this far from its entry (% of price). The old lanes lost 0.06 to 0.07 R a trade; with this, 0.00 and +0.08 R. */
+export const MIN_STOP_PCT = 0.9;
+/** One day trade used to take the whole day share, and the rest of the day was skipped. Each takes at most a third (one share
+ *  always allowed): the same replay's drawdown fell from $511 to $249 and, held back, from $292 to $111. */
+export const DAY_SPLIT = 3;
 const r2 = (x) => Math.round(x * 100) / 100;
+
+/** Why a day signal's stop is too tight to pay for the trade, or null. Swing and invest signals are not limited here. */
+export function tightStop(s) {
+  if (s.horizon !== 'day') return null;
+  const pct = Math.abs(s.entry - s.stop) / s.entry * 100;
+  return pct >= MIN_STOP_PCT - 1e-9 ? null : `The stop is only ${pct.toFixed(2)}% away. Scanner day trades need ${MIN_STOP_PCT}% or more, because trading costs eat a tighter one`;
+}
+
+/** How the session so far stands to this side: { side: 'with' | 'mixed' | 'against', tape } or null when it is unread. Kept on
+ *  the entry (its reason and its forecast) so the record can judge it. It refuses nothing: skipping trades against the session
+ *  narrowly missed its pass mark (§5). */
+export function sessionSide(dir, tape) {
+  if (!tape || !tape.label) return null;
+  return { side: BACKS[dir]?.includes(tape.label) ? 'with' : BACKS[dir === 'long' ? 'short' : 'long'].includes(tape.label) ? 'against' : 'mixed', tape: tape.label };
+}
 
 /** The lanes that trade now: paper or active, newest version of each. 2026-12-13 (Batch 12 AQ4 follow-up): each lane carries
  *  its forecast like a rule strategy (lib/lifecycle.js liveStrategies), from the same read, so its entries store one too
@@ -56,14 +79,16 @@ export function laneSkip(lane, s, { now, session }) {
 }
 
 /** A taken signal → the entry candidate paperEntries reads (the rule strategies' shape). */
-export function laneCandidate(lane, s) {
+export function laneCandidate(lane, s, tape = null) {
   const target = r2(s.targets[0]), stop = r2(s.stop), price = r2(s.entry);
-  const day = lane.spec.horizon === 'day';
+  const day = lane.spec.horizon === 'day', today = day ? sessionSide(s.dir, tape) : null;
   return {
     symbol: s.symbol, strategy: lane.id, version: lane.version, stage: lane.stage, side: s.dir, style: lane.spec.horizon,
     price, stop, target, barTime: s.at, window: day ? { ...DAY_WINDOW } : undefined, flattenBy: undefined,
     maxPositions: lane.spec.maxPositions, riskPct: riskPctOf(lane.spec, lane.conviction), thesis: lane.spec.thesis || null,
-    why: `Scanner ${s.verdict}: ${s.setup} ${s.dir} on ${s.symbol} (score ${Math.round(Number(s.score) || 0)}), entry $${price.toFixed(2)}, stop $${stop.toFixed(2)}, target 1 $${target.toFixed(2)}.`,
+    ...(day ? { split: DAY_SPLIT } : {}), ...(today ? { today } : {}),
+    why: `Scanner ${s.verdict}: ${s.setup} ${s.dir} on ${s.symbol} (score ${Math.round(Number(s.score) || 0)}), entry $${price.toFixed(2)}, stop $${stop.toFixed(2)}, target 1 $${target.toFixed(2)}.`
+      + (today ? ` Today is ${TAPE_TEXT[today.tape] || today.tape}, ${today.side === 'mixed' ? 'which backs neither side' : `${today.side} this ${s.dir}`}.` : ''),
   };
 }
 
@@ -101,9 +126,12 @@ export async function scannerOutcomes(env, lanes, now, session, { broker, fetchF
   // 2026-12-11 this filter (with quant-api leaving 'invest' out) kept them from the Invest lane.
   const wl = await readWatchlist(env.DB).catch(() => null), mine = wl ? new Set(wl.symbols) : null;
   if (mine) signals = signals.filter((s) => s.horizon === 'invest' || mine.has(String(s.symbol || '').toUpperCase()));
-  const picks = [];
-  for (const s of signals) for (const lane of lanes) if (!laneSkip(lane, s, { now, session })) picks.push(laneCandidate(lane, s));
-  if (!picks.length) return { outcomes: [] };
+  const picks = [], refused = [];
+  for (const s of signals) for (const lane of lanes) if (!laneSkip(lane, s, { now, session })) {
+    const c = laneCandidate(lane, s, s.horizon === 'day' ? liveTape(s.symbol, null, 5, now, session) : null), tight = tightStop(s);
+    (tight ? refused : picks).push(tight ? { ...c, skip: tight } : c);
+  }
+  if (!picks.length) return { outcomes: refused };
   // Already past its stop or target 1 (the signal waited for a ledger write): no chase, one journal line.
   let last = {};
   try { last = broker && broker.latest ? await broker.latest([...new Set(picks.map((p) => p.symbol))].slice(0, 40)) : {}; } catch { last = {}; }
@@ -114,5 +142,5 @@ export async function scannerOutcomes(env, lanes, now, session, { broker, fetchF
     }
     return p;
   });
-  return { outcomes };
+  return { outcomes: outcomes.concat(refused) };
 }

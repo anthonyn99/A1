@@ -51,7 +51,7 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
   const lanes = session.open ? await scannerLanes(env.DB).catch(() => []) : [];
   const [inspected, scanned] = await Promise.all([
     session.open ? Promise.allSettled(groups.map((group) => inspect(group, entryRows, now, entrySession, held))) : [],
-    scannerOutcomes(env, lanes, now, session, { broker, fetchFn }),
+    scannerOutcomes(env, lanes, now, entrySession, { broker, fetchFn }),
   ]);
   if (scanned.error) console.warn('Helios Scanner lanes:', scanned.error);
   const outcomes = inspected.flatMap((part) => part.status === 'fulfilled' ? part.value : []);

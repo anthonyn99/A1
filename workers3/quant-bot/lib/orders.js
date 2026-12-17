@@ -46,7 +46,7 @@ async function updateOrder(db, row, order) {
  *  told from one that could not run. No extra write: it rides in the same insert. */
 export function expectJson(row, p, check = null) {
   const e = expectAt(row?.forecast || null, p, row?.spec?.timeframe || null);
-  return e ? JSON.stringify(check ? { ...e, check } : e) : null;
+  return e ? JSON.stringify({ ...e, ...(check ? { check } : {}), ...(p.today ? { today: p.today } : {}) }) : null;
 }
 
 export async function submitEntry(db, broker, p, row, qty, now, check = null) {

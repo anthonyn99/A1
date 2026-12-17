@@ -812,9 +812,10 @@ export async function getTrades({ DB }, url) {
   const trades = list.map((t) => {
     const risk = Math.abs(t.entry - t.stop) * t.qty, ev = moves.get(t.id) || [], exit = ev.filter((e) => e.kind === 'exit').pop();
     // Batch 12 AQ4: what Helios expected (stored at entry) and, once closed, how the trade did against it.
-    const r = risk > 0 ? t.cash / risk : null, expect = parseReport(t.expect);
-    const score = expect && t.status === 'closed' ? scoreOf(expect, { r, bars: barsHeld(expect.tf, t.opened, t.closed) }) : null;
-    return { id: t.id, strategy: t.strategy, version: t.version, symbol: t.symbol, side: t.side, opened: t.opened, closed: t.closed, pnl: Math.round(t.cash * 100) / 100, r,
+    // 2026-12-17: an open trade has no result yet. Its cash is only the purchase, which read as a loss of the whole position.
+    const done = t.status === 'closed', r = done && risk > 0 ? t.cash / risk : null, expect = parseReport(t.expect);
+    const score = expect && done ? scoreOf(expect, { r, bars: barsHeld(expect.tf, t.opened, t.closed) }) : null;
+    return { id: t.id, strategy: t.strategy, version: t.version, symbol: t.symbol, side: t.side, opened: t.opened, closed: t.closed, pnl: done ? Math.round(t.cash * 100) / 100 : null, r,
       ...(expect ? { expect, score } : {}),
       ...(journal ? { status: t.status, stop: t.stop, stopNow: t.stopNow, target: t.target, entry: t.entry, why: t.why, thesis: t.thesis, exitWhy: exit ? exit.why : null,
         stopMoves: ev.filter((e) => e.kind === 'stop-move').map((e) => ({ at: e.ts, why: e.why })), fills: t.fills } : {}) };

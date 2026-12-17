@@ -412,6 +412,7 @@ test('the Cortex journal includes old closed trades and held trades with their o
   const journal = await request('/trades?journal=1');
   const held = journal.trades.find((x) => x.id === cid);
   assert.equal(held.status, 'held');
+  assert.deepEqual([held.pnl, held.r], [null, null], 'an open trade has no result (2026-12-17: PLTR read -83.75 R while it was up)');
   assert.deepEqual(held.fills, [{ id: 'held-entry', side: 'buy', at: old, qty: 2, price: 100 }]);
   // D9 (A20): every stored field for the journal: the target, why it entered, its stop moves (this ticker's only), no exit yet
   assert.equal(held.target, 130); assert.equal(held.why, 'fixture'); assert.equal(held.stopNow, 90); assert.equal(held.exitWhy, null);
@@ -662,6 +663,29 @@ test('Scanner lanes: seeded on paper, outside the slot pool; GO and WATCH signal
   const c = laneCandidate(goDay, sig);
   assert.deepEqual([c.symbol, c.side, c.price, c.stop, c.target, c.strategy], ['AMD', 'long', 100, 98, 104, 'scanner-go-day']);
   assert.match(c.why, /^Scanner GO: orb long on AMD/);
+  // Batch 16 HR1: a stop under 0.9% is refused in words, the day share is split in three, and the entry keeps today's session.
+  {
+    const { tightStop } = await import('../workers3/quant-bot/lib/scanner.js'), { checkCandidate } = await import('../workers3/quant-bot/lib/evaluate.js');
+    assert.equal(tightStop(sig), null);
+    assert.equal(tightStop({ ...sig, stop: 99.1 }), null, 'exactly 0.9% trades');
+    assert.match(tightStop({ ...sig, stop: 99.5 }), /only 0\.50% away/);
+    assert.equal(tightStop({ ...sig, stop: 99.5, horizon: 'swing' }), null);
+    const up = { label: 'rally', move: 0.02, intraday: 0.01, asOf: at }, now = at + 6 * 60_000;
+    const day = { ...session, open: true, tape: up, fundTapes: { SPY: up } };
+    const short = { ...sig, id: 'x2', dir: 'short', stop: 102, targets: [96] }, tight = { ...sig, id: 'x3', symbol: 'MSFT', stop: 99.6 };
+    const { outcomes } = await scannerOutcomes({ CORTEX_SECRET: 'x', DB }, [goDay], now, day, { fetchFn: async () => ({ ok: true, json: async () => ({ ok: true, signals: [sig, short, tight] }) }) });
+    const [l, s] = outcomes;
+    assert.deepEqual(outcomes.map((x) => [x.symbol, x.side, !!x.skip]), [['AMD', 'long', false], ['AMD', 'short', false], ['MSFT', 'long', true]]);
+    assert.deepEqual([l.today, s.today], [{ side: 'with', tape: 'rally' }, { side: 'against', tape: 'rally' }]);
+    assert.match(s.why, /Today is a rally, against this short\.$/);
+    assert.equal(laneCandidate(goDay, sig).today, undefined, 'an unread session says nothing');
+    const { LIMITS } = await import('../workers3/quant-bot/core/risk-book.js');
+    const limits = { ...LIMITS, book: 5000, maxDeployed: 3000, maxPosition: 1500, riskMinPct: 1, riskMaxPct: 1.25, styleShare: { day: 0.5, swing: 0.35, invest: 0.15 } };
+    const empty = { positions: [], dayPnl: 0, equity: 5000, peak: 5000 }, ask = (p) => checkCandidate(p, empty, limits, { session: day }).qty;
+    assert.equal(ask(l), 5, '$500 of the $1,500 day share, not all 15');
+    assert.equal(ask({ ...l, price: 800, stop: 790, target: 815 }), 1, 'one share of a $800 stock still fits');
+    assert.equal(ask({ ...l, split: undefined }), 15, 'a rule strategy sizes as before');
+  }
   // a swing signal from the last close trades in the first two hours of the next session; a short swing never
   const sw = { ...sig, horizon: 'swing', at: ny(FRI, '16:00'), expires: ny(MON, '16:00') + 86_400_000 * 5 };
   assert.equal(laneSkip(goSwing, sw, { now: at, session }), null);
