@@ -287,7 +287,7 @@ const ALERT_CFG = () => ({
   mute: {}, cards: { price: false, signal: false, graded: true, regime: false, catalyst: true, data: false }, speak: true,
 });
 function quantApi({ forecasts = null, marks = null } = {}) {   // marks (HR7): what quant-bot GET /scanner/marks answers, [{ symbol, at, did, why }]
-  //   // forecasts (Batch 16 HR5): what quant-bot GET /forecasts answers (null = quant-bot is not played here)
+  // forecasts (Batch 16 HR5): what quant-bot GET /forecasts answers (null = quant-bot is not played here)
   const asked = [], posted = { snapshots: [], watchlists: [] };
   const state = { snapshot: FIXTURE, watchlist: WATCHLIST, quotes: true, drawings: {}, alerts: [], signals: [], calibration: null, backtests: [], ideas: null, dossier: {},
     // Phase 8: memory cards, conversations ({ id, title, created, pinned, turns: [] }), the archive.
