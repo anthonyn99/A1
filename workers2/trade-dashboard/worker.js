@@ -247,6 +247,8 @@ async function getAnalysisConfig(env){
                 explicit "None" destination. Coercing the old shape to '' would
                 silently stop the morning launch opening any AI tab. */
              aiUrl:(p.aiUrl===undefined||p.aiUrl===null)?undefined:tdAiUrl(p.aiUrl),
+             /* News on Orca's chat searches (TradeHub News, Settings). Off only when switched off. */
+             newsSearches:p.newsSearches!==false,
              auto:tdAutoPrompts(p.auto) };
   return null;
 }
@@ -272,7 +274,7 @@ async function setAnalysisConfig(env, p){
      aiUrl must not be recorded as having chosen "None". */
   const aiUrl=(p&&p.aiUrl!==undefined&&p.aiUrl!==null)?tdAiUrl(p.aiUrl):undefined;
   await kvPut(env,'td_analysis_prompt',{ name:String(p&&p.name||'Prompt').slice(0,80), text:text.slice(0,16000), searches,
-    aiUrl, orcaUnits:tdUnits(p&&p.orcaUnits), magiUnits:tdUnits(p&&p.magiUnits), auto:tdAutoPrompts(p&&p.auto), updatedAt:Date.now() });
+    aiUrl, orcaUnits:tdUnits(p&&p.orcaUnits), magiUnits:tdUnits(p&&p.magiUnits), newsSearches:!(p&&p.newsSearches===false), auto:tdAutoPrompts(p&&p.auto), updatedAt:Date.now() });
   return true;
 }
 
@@ -374,7 +376,7 @@ async function handle(request, env, ctx){
   if(path==='/analysis-config'&&method==='GET'){
     const p=await getAnalysisConfig(env);
     if(!p) return json({ok:false,error:'no analysis config set'},404,request);
-    return json({ok:true,name:p.name,text:p.text,searches:p.searches,aiUrl:p.aiUrl,orcaUnits:p.orcaUnits,magiUnits:p.magiUnits,auto:p.auto},200,request);
+    return json({ok:true,name:p.name,text:p.text,searches:p.searches,aiUrl:p.aiUrl,orcaUnits:p.orcaUnits,magiUnits:p.magiUnits,newsSearches:p.newsSearches,auto:p.auto},200,request);
   }
 
   // Daily Reminder — TradeHub (Playbook → Daily Reminder) pushes the page here;

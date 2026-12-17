@@ -42,4 +42,5 @@ service = "newshub-api"
 WORKER_ORIGIN = "https://newshub-api.av1.workers.dev"
 
 # Secrets: GEMINI_KEY, NVIDIA_API_KEY, FINNHUB_KEY, MARKETAUX_KEY,
-# STOCKDATA_KEY, ALPHAVANTAGE_KEY, POLYGON_KEY, TIINGO_KEY, STAGE_SECRET.
+# STOCKDATA_KEY, ALPHAVANTAGE_KEY, POLYGON_KEY, TIINGO_KEY, STAGE_SECRET,
+# TONY_ORCA_KEY (checks /orca-news; asks quant-api's free models about leftover cards).

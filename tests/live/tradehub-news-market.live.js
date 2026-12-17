@@ -74,7 +74,7 @@ const ACT = [
 ];
 
 const seen = [];
-const S = { activityFails: false, intradayGen: 0, wbMarket: 0 };
+const S = { orcaAt: NOW - 600000, orcaDown: false, config: null, activityFails: false, intradayGen: 0, wbMarket: 0 };
 const worker = {
   patterns: ['https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*'],
   handle(req) {
@@ -84,6 +84,8 @@ const worker = {
     if (u.pathname === '/api/market/quotes') { S.wbMarket++; return { json: { ok: false, code: 'NO_MARKET_DATA', status: 403, error: 'No market data permission' } }; }
     if (u.pathname === '/api/portfolio/summary') return { json: { ok: true, data: { account: { totalValue: 25000, cashBalance: 900, buyingPower: 900 }, positions: [{ ticker: 'NVDA', shares: 10, avgCost: 180, currentPrice: 206.69, marketValue: 2066.9, unrealizedPnL: 266.9 }], orders: [], history: [], activities: [], errors: {} } } };
     if (u.pathname === '/api/portfolio/activities') return S.activityFails ? { status: 502, json: { ok: false, error: 'Webull API unavailable' } } : { json: { ok: true, days: 400, items: ACT, asOf: new Date().toISOString() } };
+    if (u.pathname === '/orca-news') return S.orcaDown ? { status: 500, json: {} } : { json: { ok: true, at: S.orcaAt, articles: 612, search: { at: NOW - 3600000, units: [{ name: 'Grok', found: 5, kept: 4 }, { name: 'ChatGPT', found: 0, kept: 0, why: 'No answer in 4 minutes.' }] } } };
+    if (u.pathname === '/analysis-config' && req.method === 'POST') { S.config = JSON.parse(req.postData || '{}'); return { json: { ok: true } }; }
     if (u.pathname === '/market') return { json: MARKET };
     if (u.pathname === '/news' && u.searchParams.get('intraday') === '1') return { json: { events: [NEWER, ...EVENTS], generatedAt: S.intradayGen || GEN, cached: false } };
     if (u.pathname === '/news') return { json: { events: EVENTS, generatedAt: GEN, cached: true } };
@@ -167,6 +169,35 @@ const worker = {
   const writes = await js(`return __fakeFs.log.filter(l=>l.path==='dashboards/tradeboard_news').length`);
   await js(`window.tbNewsIntradayTick(true); 1`); await sleep(1500);
   ok('the same build again writes nothing', await js(`return __fakeFs.log.filter(l=>l.path==='dashboards/tradeboard_news').length`) === writes);
+
+  console.log('\n2b. News settings (Orca)');
+  const openSet = () => js(`[...document.querySelectorAll('.nh-page .tbx-actions button')].find(b=>b.textContent.trim()==='Settings').click(); 1`);
+  const setText = () => js(`var e=document.querySelector('.nst'); return e?e.innerText.replace(/\\s+/g,' '):'';`);
+  const asks = () => seen.filter((x) => x === 'GET /orca-news').length;
+  ok('nothing is asked of the worker until Settings opens', asks() === 0);
+  await openSet();
+  ok('the last search: each unit, what it kept, and why one gave nothing', await until(`/4 of 5 stories kept/.test((document.querySelector('.nst')||{}).innerText||'')`, 5000) && /No answer in 4 minutes/.test(await setText()) && /612 stories/.test(await setText()), await setText());
+  ok('the four times are shown, and no warning while Orca is current', (await setText()).match(/\d+:\d\d [AP]M/g).length >= 5 && !/Nothing from Orca/.test(await setText()));
+  await shot('news-settings-desktop');
+  ok('the searches start switched on', await js(`return document.querySelector('.nst input.tb-sw').checked;`));
+  S.config = null;
+  await js(`document.querySelector('.nst input.tb-sw').click(); 1`);
+  for (let i = 0; i < 20 && !S.config; i++) await sleep(150);
+  ok('switching them off reaches Orca', S.config && S.config.newsSearches === false, S.config);
+  ok('…and is saved for every device', await until(`((__fakeFs.docs['dashboards/tradeboard_analysis']||{}).cfg||{}).newsSearches===false`, 5000));
+  await js(`document.querySelector('.nst input.tb-sw').click(); 1`); await sleep(600);
+  ok('…and on again', S.config.newsSearches === true && await js(`return document.querySelector('.nst input.tb-sw').checked;`));
+  await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); 1`); await sleep(300);
+  ok('Escape closes it', !(await setText()));
+  S.orcaAt = NOW - 30 * 3600000;
+  await size(390, 844); await sleep(400); await openSet();
+  ok('an old list is called out', await until(`/Nothing from Orca in the last day/.test((document.querySelector('.nst')||{}).innerText||'')`, 5000), await setText());
+  ok('390 px: it fits', !(await js(`var n=document.querySelector('.nst'); return [...n.querySelectorAll('*')].some(e=>e.getBoundingClientRect().right>innerWidth+1);`)));
+  await shot('news-settings-390');
+  await js(`document.querySelector('.nst .tb-x-close').click(); 1`); await sleep(300);
+  S.orcaDown = true; await openSet();
+  ok('the worker not answering is said', await until(`/Could not load/.test((document.querySelector('.nst')||{}).innerText||'')`, 5000));
+  await js(`document.querySelector('.nst .tb-x-close').click(); 1`); await size(1440, 1000); await sleep(300);
 
   console.log('\n3. Portfolio ▸ Activity');
   await tab('portfolio');

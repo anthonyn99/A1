@@ -1249,7 +1249,8 @@ async function fetchEntityNews(env, wl, cutoff){
 // watchlist to itself in groups of HELPER_TICKERS through the SELF binding
 // (/_fetch): each call is its own invocation with its own 50. Every ticker on the
 // list is covered, however long it is; before this only the first 27 were.
-// Nasdaq's RSS and Google News answer a home PC but not Cloudflare; don't re-add.
+// Google News refuses Cloudflare but answers Tony's PC, so Orca reads it there (see
+// fetchOrcaFeed). Nasdaq's RSS refuses both. Don't re-add either here.
 const HELPER_TICKERS = 9;                 // 9 x 4 = 36 requests per helper
 const RSS_HEADERS = { 'User-Agent': 'Mozilla/5.0 (compatible; RSSReader/1.0)' };
 const RSS_TIMEOUT = 8000;
@@ -1283,6 +1284,9 @@ async function fetchRss(url, cutoff, stats){
 function bingUrl(u){
   try { return new URL(u).searchParams.get('url') || u; } catch(e){ return u; }
 }
+// What to type into a news search for one ticker.
+function searchName(t){ return (companyName(t) || aliasesFor(t)[0] || '').replace(/\s*\(.*\)/, ''); }
+function newsQuery(t){ const name = searchName(t); return name ? `"${name}" stock` : `${t} stock`; }
 const TICKER_FEEDS = [
   async (t, cutoff, stats) => (await fetchRss(`https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(t)}&region=US&lang=en-US`, cutoff, stats))
     .filter(a => isRelevant(t, a.headline + ' ' + a.summary)).map(a => ({ ...a, feed:'yh', source:'Yahoo Finance' })),
@@ -1293,9 +1297,7 @@ const TICKER_FEEDS = [
     .map(a => ({ ...a, feed:'sa', source:'Seeking Alpha' })),
   // Bing News searches the whole web, so only known publishers pass.
   async (t, cutoff, stats) => {
-    const name = (companyName(t) || aliasesFor(t)[0] || '').replace(/\s*\(.*\)/, '');
-    const q = name ? `"${name}" stock` : `${t} stock`;
-    return (await fetchRss(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&qft=${encodeURIComponent('interval="7"')}`, cutoff, stats))
+    return (await fetchRss(`https://www.bing.com/news/search?q=${encodeURIComponent(newsQuery(t))}&format=rss&qft=${encodeURIComponent('interval="7"')}`, cutoff, stats))
       .map(a => ({ ...a, feed:'bn', url: bingUrl(a.url), source: rssTag(a.block, 'News:Source') }))
       .filter(a => entitySourceAllowed(a.source) && isRelevant(t, a.headline + ' ' + a.summary));
   },
@@ -1318,6 +1320,56 @@ async function fetchMarketFeeds(wl, cutoff){
       mentionedTickers(a.headline + ' ' + a.summary, wl).map(ticker => ({ ...a, feed:'mk', source, ticker })))));
   return lists.flat();
 }
+// ─── News from Orca on Tony's PC (2026-12-17) ────────────────────────────────
+// ORCA app/news/ reads Google News for every ticker before each build, and four
+// times a day asks its chat units for stories the feeds miss. It POSTs one list to
+// /orca-news, kept in one KV key; a build merges it like any other source. With the
+// PC off or asleep the list just ages out of the news window.
+//   feed 'gp' = Google News, 'ou' = a story a unit found and Orca then proved.
+// Contract: A1-Priv docs/TradeHub/news-orca.md.
+const ORCA_KEY = 'orca:feed';
+const ORCA_TTL = 3 * 86400;
+const ORCA_MAX = 700;                     // articles in one list
+function orcaCaller(req, env){
+  return !!env.TONY_ORCA_KEY && req.headers.get('authorization') === 'Bearer ' + env.TONY_ORCA_KEY;
+}
+function webUrl(u){ try { return /^https?:$/.test(new URL(u).protocol) ? String(u).slice(0, 1000) : '#'; } catch(e){ return '#'; } }
+// Only what a build reads, within bounds. Throws when there is no list at all.
+function cleanOrcaFeed(b, now){
+  if (!b || !Array.isArray(b.articles)) throw new Error('articles must be a list');
+  const str = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const list = v => Array.isArray(v) ? v : [];
+  const articles = [];
+  for (const a of b.articles.slice(0, ORCA_MAX)){
+    const h = str(a?.h, 300), ts = +a?.ts || 0;
+    const t = list(a?.t).map(x => str(x, 10).toUpperCase()).filter(Boolean).slice(0, XATTR_MAX_CANDIDATES);
+    if (!h || !t.length || !ts || ts > now + 3600000) continue;
+    articles.push({ t, h, u: webUrl(a.u), p: str(a.p, 60) || 'Google News', ts, ...(a.by ? { by: str(a.by, 30) } : {}) });
+  }
+  const search = +b.search?.at ? { at: +b.search.at, units: list(b.search.units).slice(0, 8).map(u => (
+    { name: str(u?.name, 30), found: +u?.found || 0, kept: +u?.kept || 0, ...(u?.why ? { why: str(u.why, 160) } : {}) })) } : null;
+  return { at: now, articles, search };
+}
+async function readOrcaFeed(env){
+  try { const j = JSON.parse(await env.NEWSHUB_CACHE.get(ORCA_KEY) || 'null'); return Array.isArray(j?.articles) ? j : null; } catch(e){ return null; }
+}
+// → { articles, note }; the note is what the finished build says about Orca.
+async function fetchOrcaFeed(env, wl, cutoff){
+  const j = await readOrcaFeed(env), articles = [];
+  if (!j) return { articles, note: null };
+  const have = new Set(wl);
+  let stories = 0, picks = 0;
+  for (const a of j.articles){
+    if (a.ts < cutoff) continue;
+    // A search result must name the company. A unit's story was already proved.
+    const tickers = a.t.filter(t => have.has(t) && (a.by || isRelevant(t, a.h)));
+    if (!tickers.length) continue;
+    stories++; if (a.by) picks++;
+    for (const ticker of tickers) articles.push({ feed: a.by ? 'ou' : 'gp', ticker, headline: a.h, summary: '', url: a.u, source: a.p, ts: a.ts });
+  }
+  return { articles, note: { at: j.at, stories, picks, searchAt: j.search ? j.search.at : null } };
+}
+
 // Per-ticker news for the WHOLE watchlist. A group whose helper fails falls back
 // to Finnhub alone, here, for as many tickers as this invocation can still afford.
 async function fetchPerTicker(env, wl, fromD, toD, cutoff){
@@ -1416,23 +1468,26 @@ async function fetchAllSources(env, useLimitedAPIs, wl){
   tasks.push(fetchEntityNews(env, wl, cutoff).then(r=>{gn=r;}));       // supply-chain entities (SK hynix/Samsung/TSMC/Kioxia/Broadcom)
   let mk=[];
   tasks.push(fetchMarketFeeds(wl, cutoff).then(r=>{mk=r;}));           // CNBC, MarketWatch, WSJ
+  let orca = { articles: [], note: null };
+  tasks.push(fetchOrcaFeed(env, wl, cutoff).then(r=>{orca=r;}));       // Google News + unit searches from Tony's PC (one KV read)
   await Promise.all(tasks);
 
   // ── Per-ticker sources for every ticker on the watchlist (see fetchPerTicker).
   const per = await fetchPerTicker(env, wl, fromD, toD, cutoff);
 
-  const all = [...mx, ...sd, ...av, ...tg, ...fg, ...tt, ...ec, ...gn, ...mk, ...per.articles]
+  const all = [...mx, ...sd, ...av, ...tg, ...fg, ...tt, ...ec, ...gn, ...mk, ...per.articles, ...orca.articles]
     .filter(a => a.headline && a.ts >= cutoff);
   const byFeed = {};
   for (const a of all) byFeed[a.feed] = (byFeed[a.feed] || 0) + 1;
   await env.NEWSHUB_CACHE.put('stage:fetchstats', JSON.stringify({
     at: Date.now(), wl: wl.length, limited: !!useLimitedAPIs, articles: all.length, byFeed, http: _srcStats,
-    helpers: per.helpers, uncovered: wl.filter(t => !all.some(a => a.ticker === t)),
+    helpers: per.helpers, orca: orca.note, uncovered: wl.filter(t => !all.some(a => a.ticker === t)),
   }), { expirationTtl: DIAG_TTL }).catch(()=>{});
   // Theme broadening: re-attribute sector/supply-chain articles to every
   // affected watchlist ticker (e.g. an SK-Hynix memory story → SNDK+MU+WDC),
   // so big industry news that names none of our companies still surfaces.
   const articles = [...all, ...broadenByTheme(all, wl)];
+  articles.orca = orca.note;
   articles.fetchSpent = FETCH_WIRE_SUBREQUESTS + MARKET_FEEDS.length + per.spent;   // for aiSubBudgetFor
   return articles;
 }
@@ -1682,7 +1737,8 @@ function clusterArticles(articles, wl){
   // ── Step 0b: cross-ticker dedupe by URL + headline ────────────────────────
   // Precedence: mx/sd/av (relevance-scored) > tt (allowlist filtered) > fh
   pass1.sort((a,b) => {
-    const p = {ec:0, mx:0, sd:0, av:0, tg:1, pg:1, tt:2, fh:3, fg:4};
+    // Orca's copies carry no summary, so any other copy of the same story wins.
+    const p = {ec:0, mx:0, sd:0, av:0, tg:1, pg:1, tt:2, fh:3, fg:4, gp:5, ou:5};
     return (p[a.feed]??3) - (p[b.feed]??3) || b.ts - a.ts;
   });
   const seenGlobal = new Set();
@@ -1761,6 +1817,9 @@ function clusterArticles(articles, wl){
     events.set('lone:'+i, { articles:[a], tickers:new Set([a.ticker]) });
   }
 
+  // A story one of Orca's units picked stays marked when another copy of it was kept.
+  const sigOf = h => normKey(h).slice(0,60);
+  const picked = new Set(articles.filter(a => a.feed === 'ou').map(a => sigOf(a.headline)));
   const clustered = [...events.values()].map((ev, idx) => {
     ev.articles.sort((a,b) => b.ts - a.ts);
     const realCount = ev.articles.length;
@@ -1795,6 +1854,7 @@ function clusterArticles(articles, wl){
         name: a.source, url: a.url, headline: a.headline,
         summary: (a.summary||'').slice(0,500), feed: a.feed,
         apiSentiment: a.apiSentiment, ts: a.ts,
+        ...(picked.has(sigOf(a.headline)) ? { pick: true } : {}),
       })),
       sourceCount: realCount,
       ts: ev.articles[0].ts,
@@ -3772,6 +3832,12 @@ async function mapLimit(items, limit, fn){
   return results;
 }
 
+const VERDICT_FIELDS = ['id','summary','sentiment','impactScore','primaryTicker'];
+function validVerdicts(parsed, batch){
+  const expected = new Set(batch.map(e => e.id));
+  return parsed.filter(o => o && typeof o === 'object' && expected.has(o.id) && VERDICT_FIELDS.every(k => k in o));
+}
+
 // Call ONE chain entry on ONE batch. Returns a validated array tagged with
 // __model, or null on any failure (quota / bad schema / timeout / no key).
 async function callModel(entry, batch, env, ctx, wl, sectors, request){
@@ -3791,14 +3857,12 @@ async function callModel(entry, batch, env, ctx, wl, sectors, request){
     }
   } catch(e){ request?.note?.(e.name === 'TimeoutError' ? 'timeout' : 'threw'); console.error(`callModel ${provider}/${model} threw:`, e.message); return null; }
   if (!Array.isArray(parsed) || !parsed.length) return null;
-  const required = ['id','summary','sentiment','impactScore','primaryTicker'];
   // Validate PER-ELEMENT and keep the good ones. Previously we checked only
   // parsed[0] and nuked the ENTIRE batch if that single element was incomplete —
   // so one malformed first item dropped 6 good events to raw, causing the
   // intermittent "0 enriched → degraded" runs. Now a bad item is skipped while
   // the rest survive.
-  const expected = new Set(batch.map(e => e.id));
-  const valid = parsed.filter(o => o && typeof o === 'object' && expected.has(o.id) && required.every(k => k in o));
+  const valid = validVerdicts(parsed, batch);
   if (!valid.length){
     request?.note?.('no valid verdicts');
     console.error(`${provider}/${model} no valid verdicts for the requested events`);
@@ -3824,7 +3888,8 @@ function scoreImportance(ev){
   s += Math.max(0, 36 - ageH);                          // recency bonus (≤36h)
   const hl = ev.sources?.[0]?.headline || '';
   if (ev.sources?.some(src => IMPORTANT_KW.test(src.headline || '') && !EVERGREEN.test(src.headline))) s += 25;
-  if (/\$\d|\d+\s?%/.test(hl)) s += 10;                 // concrete numbers / PT / %
+  if (ev.sources?.some(src => src.pick)) s += 15;       // an Orca unit, asked what moves the stock, named it
+  if (/\$\d|\d+\s?%/.test(hl)) s += 10;                // concrete numbers / PT / %
   // SEC 8-K filings are material by definition — make sure they survive selection
   // even when phrased without catalyst keywords. Earnings/M&A/exec/restatement
   // items get a bigger bump than routine disclosures.
@@ -3878,6 +3943,44 @@ function batchEvents(events){
   const batches = [];
   for (let i=0; i<events.length; i+=BATCH_SIZE) batches.push(events.slice(i, i+BATCH_SIZE));
   return batches;
+}
+
+// ─── The last resort before a raw card: TradeHub's free API models ─────────────
+// quant-api's fast lane (Groq, Cerebras, OpenRouter, Mistral..., each inside its own
+// daily cap). Never through Orca: it has no API model on Tony's profile and hands such
+// a request to a chat account (2026-12-17). Asked only when Gemini left cards
+// unanswered, which on most builds is never.
+const BACKUP_URL = 'https://quant-api.av1-2.workers.dev/ai/chat';
+const BACKUP_BATCH = 6;                   // what fits its 1,500-token answers
+const BACKUP_MAX_CALLS = 10;
+const BACKUP_BUDGET_MS = 20000;
+async function backupVerdicts(env, events, wl, sectors, room){
+  const jobs = [], outputs = [], stats = { left: events.length, calls: 0, verdicts: 0 };
+  const calls = env.TONY_ORCA_KEY ? Math.min(BACKUP_MAX_CALLS, room) : 0;
+  for (let i = 0; i < events.length && jobs.length < calls; i += BACKUP_BATCH) jobs.push(events.slice(i, i + BACKUP_BATCH));
+  const deadline = Date.now() + BACKUP_BUDGET_MS;
+  const note = why => { (stats.failed ??= {})[why] = (stats.failed[why] || 0) + 1; };
+  await mapLimit(jobs, 4, async (batch, i) => {
+    outputs[i] = null;
+    const ms = deadline - Date.now();
+    if (ms < 2000) return note('no time');
+    stats.calls++;
+    try {
+      const r = await fetch(BACKUP_URL, { method: 'POST', signal: AbortSignal.timeout(ms),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.TONY_ORCA_KEY },
+        body: JSON.stringify({ stream: false, max_tokens: 1500, temperature: 0.1,
+          system: 'You are a financial analyst. Respond with a valid JSON array only: no markdown, no code fences, no explanation.',
+          messages: [{ role: 'user', content: buildNIMPrompt(batch, wl, sectors) + '\n\nKeep every summary under 45 words and print the JSON compactly, without indentation.' }] }) });
+      if (!r.ok) return note(String(r.status));
+      const j = await r.json();
+      const valid = validVerdicts(salvageJsonArray(j.text), batch);
+      if (!valid.length) return note('no valid verdicts');
+      valid.__model = `${j.provider}:${j.model}`;
+      stats.verdicts += valid.length;
+      outputs[i] = valid;
+    } catch(e){ note(e.name === 'TimeoutError' ? 'timeout' : 'threw'); }
+  });
+  return { jobs, outputs, stats };
 }
 
 async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArticles){
@@ -3972,6 +4075,15 @@ async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArti
       dbgExpectedIds: batches[sample]?.map(e => e.id).slice(0,5) || null,
       dbgReturnedIds: outputs[sample]?.map(o => o.id).slice(0,5) || null,
     };
+  }
+
+  // ── What Gemini left unanswered goes to the free API models ──────────────
+  const answeredIds = new Set(outputs.flatMap(out => (out || []).map(o => o.id)));
+  const left = events.filter(e => !answeredIds.has(e.id));
+  if (left.length){
+    const b = await backupVerdicts(env, left, wl, sectors, BUILD_SUBREQUEST_CAP - (articles.fetchSpent || 0) - used);
+    b.jobs.forEach((job, i) => { batches.push(job); outputs.push(b.outputs[i]); });
+    analysisStats.backup = b.stats;
   }
 
   // ── Merge AI output back onto events ─────────────────────────────────────
@@ -4097,7 +4209,7 @@ async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArti
   // articles failed at fetch (sources blocked/starved); 0 events with articles > 0
   // means clustering/AI dropped everything. Without it the two are indistinguishable
   // from outside, which is what made the 6am zero-event builds so hard to diagnose.
-  return { events: enriched, modelsUsed: [...modelsUsed], degraded, articleCount: articles.length };
+  return { events: enriched, modelsUsed: [...modelsUsed], degraded, articleCount: articles.length, orca: articles.orca || null };
 }
 
 // ── Windowed AI analysis (for staged AI sub-stages) ───────────────────────
@@ -4359,6 +4471,7 @@ async function buildAndCache(env, ctx, useLimitedAPIs, wl, sectors, cacheKey, lo
     modelsUsed: result.modelsUsed,
     degraded: result.degraded || false,
     articleCount: result.articleCount ?? null,
+    orca: result.orca || null,
   });
   // ALWAYS write a result so the client poller terminates — it must be cached, or
   // every poll re-kicks a fresh build → infinite "Building…" loop.
@@ -5508,6 +5621,33 @@ export default {
       }
       const out = await fetchTickerGroup(env, b.tickers.slice(0, HELPER_TICKERS), b.fromD, b.toD, b.cutoff);
       return new Response(JSON.stringify(out), { headers:{ 'Content-Type':'application/json' } });
+    }
+
+    // ── /orca-news — GET: what Orca last sent (the News tab's Settings). With Tony's
+    // Orca key also what to read: each ticker's search phrase, the publishers that
+    // count, and when the last build fetched. POST (key needed): Orca's list.
+    if (url.pathname === '/orca-news'){
+      const head = { ...cors(), 'Content-Type':'application/json' };
+      const isOrca = orcaCaller(req, env);
+      if (req.method === 'POST'){
+        if (!isOrca) return new Response(JSON.stringify({ ok:false, error:'forbidden' }), { status:403, headers:head });
+        let feed;
+        try { feed = cleanOrcaFeed(await req.json(), Date.now()); }
+        catch(e){ return new Response(JSON.stringify({ ok:false, error:e.message }), { status:400, headers:head }); }
+        await env.NEWSHUB_CACHE.put(ORCA_KEY, JSON.stringify(feed), { expirationTtl: ORCA_TTL });
+        return new Response(JSON.stringify({ ok:true, articles:feed.articles.length }), { headers:head });
+      }
+      const feed = await readOrcaFeed(env);
+      const out = { ok:true, at:feed?.at || null, articles:feed?.articles.length || 0, search:feed?.search || null };
+      if (isOrca){
+        const { wl } = await resolveCronWatchlist(env);
+        let stats = null;
+        try { stats = JSON.parse(await env.NEWSHUB_CACHE.get('stage:fetchstats') || 'null'); } catch(e){}
+        out.builtAt = stats?.at || null;
+        out.tickers = wl.map(t => ({ t, name: searchName(t), q: newsQuery(t) }));
+        out.publishers = ENTITY_SOURCE_ALLOW;
+      }
+      return new Response(JSON.stringify(out), { headers:head });
     }
 
     // ── /_stage-status — read-only diagnostic: is staged build configured/active?
