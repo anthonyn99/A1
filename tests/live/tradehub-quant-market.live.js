@@ -27,7 +27,10 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
 const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength', 'volume', 'analogs'];
 
 (async () => {
-  const api = quantApi();
+  // Batch 16 HR5: what Days like today and Streaks have been worth (quant-bot's record), one read for both cards.
+  const miss = { 1: { n: 900, pass: false }, 5: { n: 900, pass: false }, 20: { n: 900, pass: false } };
+  const forecasts = { view: { day: '2026-11-13', replay: { years: 7, days: { sp100: miss }, streak: { up3: miss } }, record: { days: { sp100: { 1: { days: 8, n: 8, right: 5, plain: 6, edge: 0, t: 0 } } }, streak: {} }, newest: [], lean: null } };
+  const api = quantApi({ forecasts });
   const c = await connect({ mock: api.mock });
   const errs = [];
   await c.send('Page.enable'); await c.send('Runtime.enable');
@@ -91,6 +94,8 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
   ok('Relative strength: the picked universe (R5), strongest against SPY first', await js(`var r=[...document.querySelectorAll('[data-mk-strength] tbody tr')]; var v=r.map(function(x){return parseFloat(x.children[2].textContent);}); return r.length > 0 && v.every(function(x,i){return i===0||x<=v[i-1];});`),
     await js(`return [...document.querySelectorAll('[data-mk-strength] tbody tr')].map(function(x){return x.children[0].textContent+' '+x.children[2].textContent;}).join(' | ');`));
   ok('Days like today: five days, an average and a count', await js(`return document.querySelectorAll('[data-mk-analogs] tbody tr[data-day]').length === 5 && /Average/.test(document.querySelector('[data-mk-analogs]').innerText) && /of 5/.test(document.querySelector('[data-mk-analogs]').innerText);`));
+  ok('HR5: both cards say what they are worth as forecasts, from one read', await until(`/did not beat the plain average.*right 5 of 8 for the next day/.test((document.querySelector('[data-mk-forecast="days"]')||{}).innerText||'') && /Graded live from here on/.test((document.querySelector('[data-mk-forecast="streak"]')||{}).innerText||'')`, 6000) && forecasts.reads === 1,
+    await js(`return [...document.querySelectorAll('[data-mk-forecast]')].map(function(x){return x.innerText;}).join(' | ');`) + ' reads ' + forecasts.reads);
   const meta = await js(`return document.querySelector('[data-mk-meta]').innerText;`);
   ok('the meta line: as of, who built it, the bars\' day', /As of \d/.test(meta) && /scheduled runner/.test(meta) && /bars to/.test(meta), meta);
   ok('...with a freshness chip from the live stream, LIVE', await until(`document.querySelector('[data-mk-label]').dataset.mkLabel === 'LIVE'`, 6000), await js(`return document.querySelector('[data-mk-label]').dataset.mkLabel;`));
