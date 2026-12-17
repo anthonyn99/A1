@@ -3814,7 +3814,7 @@ async function callModel(entry, batch, env, ctx, wl, sectors, request){
 const IMPORTANT_KW = /(upgrade|downgrade|price target|raises|cuts guidance|guidance|earnings|beats|misses|acquir|merger|lawsuit|\bsec\b|investigation|recall|partnership|contract|launch|approval|\bfda\b|deal|buyback|dividend|surge|plunge|soar|tumble|record high|all-time|breakout|guides|tariff|antitrust|\bdoj\b|export ban|export control|sanction|chip ban|layoff|restructur|bankrupt|spinoff|stock split|\bipo\b|delist|short report|hindenburg|citron|muddy waters|insider sell|insider buy|\b13f\b|breach|cyberattack|ransomware|outage|capex|production cut|opec|barrel|inventory build|pre-announce|warns|profit warning|halts|halted|suspension|class action|whistleblower|subpoena|raid|patent|infringement|spinout|stake|activist|elliott|carl icahn|buffett|berkshire)/i;
 // Evergreen pieces with no news in them. They are written daily about every big
 // name, so a pile of them used to outrank a real story.
-const EVERGREEN = /\b(should you (buy|sell)|is it (too late|time to)|is now (a|the) (good|right) time|worth buying|buy, sell,? or hold|better (stock|buy|ai stock)|stocks? to buy|could be worth|if you('d)? (had )?invested|history (says|suggests)|millionaire|(will|could) be worth this much|is worth this much today|what i think|trending stock|stacks up against|price prediction|(market|industry) (size|report|forecast)|forecast to (grow|reach))\b/i;
+const EVERGREEN = /\b(should you (buy|sell)|is it (too late|time to)|is now (a|the) (good|right) time|worth buying|buy, sell,? or hold|better (stock|buy|ai stock)|stocks? to buy|could be worth|if you('d)? (had )?invested|history (says|suggests)|millionaire|(will|could) be worth this much|is worth this much today|what i think|trending stock|stacks up against|price prediction|which (stock|is the better)|where will|stock a buy right now|(market|industry) (size|report|forecast)|forecast to (grow|reach))\b/i;
 function scoreImportance(ev){
   // Many outlets = market-moving, up to a point: past six, each extra copy adds little.
   const n = ev.sourceCount || 1;
@@ -3824,7 +3824,7 @@ function scoreImportance(ev){
   const ageH = (Date.now() - (ev.ts || 0)) / 3600000;
   s += Math.max(0, 36 - ageH);                          // recency bonus (≤36h)
   const hl = ev.sources?.[0]?.headline || '';
-  if (ev.sources?.some(src => IMPORTANT_KW.test(src.headline || ''))) s += 25;
+  if (ev.sources?.some(src => IMPORTANT_KW.test(src.headline || '') && !EVERGREEN.test(src.headline))) s += 25;
   if (/\$\d|\d+\s?%/.test(hl)) s += 10;                 // concrete numbers / PT / %
   // SEC 8-K filings are material by definition — make sure they survive selection
   // even when phrased without catalyst keywords. Earnings/M&A/exec/restatement
