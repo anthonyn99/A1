@@ -555,6 +555,10 @@ test('short admission requires a profitable cutoff-verified shadow record', asyn
   assert.equal((await post(15, ny(FRI, '12:50'))).status, 200);
   assert.deepEqual(await admit(env, ny(MON, '09:10')), [], 'same-session losses do not qualify');
   assert.equal((await post(24, ny(FRI, '12:50'))).status, 200);
+  assert.deepEqual(await admit(env, ny(MON, '09:12')), [], 'thirty trades of one day are one event (Batch 16 HR2)');
+  const days = ['2026-11-19', '2026-11-20', '2026-11-23', '2026-11-24', '2026-11-25', FRI].map((day) => ({ day, pnl: 5, equity: 0,
+    trades: [2, 2, 2, 2, -3].map((pnl) => ({ ...trade(pnl, ny(day, '12:50')), entryT: ny(day, '12:40') })) }));
+  assert.equal((await request('/shadow/days', { method: 'POST', body: { id: s.id, version: 1, intradayVerified: true, asOf: ny(FRI, '13:15'), days } })).status, 200);
   assert.deepEqual(await admit(env, ny(MON, '09:15')), [[s.id, 1, 'paper']]);
 });
 
@@ -710,7 +714,7 @@ test('Batch 5 D4: a strategy the Critic flagged moves to paper only on a stronge
   const { admit, shadowVerdict, criticOf, CRITIC_OVERRIDE } = await life;
   const { lifeSettings } = await import('../workers3/quant-bot/lib/life-rules.js');
   const L = lifeSettings({});
-  const st = (trades, pf, days = 12) => ({ trades, days, pf, winRate: 0.5, pnl: 100 });
+  const st = (trades, pf, days = 12) => ({ trades, days, activeDays: days, pf, winRate: 0.5, pnl: 100 });
   const flag = { pass: false, cause: 'costs: doubled costs wipe it out' };
   assert.equal(shadowVerdict(st(25, 1.6), L).promote, true);
   assert.equal(shadowVerdict(st(25, 1.6), L, flag).promote, false);                 // 25 < 40
@@ -744,7 +748,7 @@ test('Batch 11 E1a: a Helios Gate failure still runs in shadow but never has an 
   const failed = criticOf({ gate_pass: 0, gate_why: 'profit factor 0.9 under 1.2' });
   assert.deepEqual(failed, { pass: false, cause: 'it failed the Helios Gate (profit factor 0.9 under 1.2)', gate: false });
   assert.equal(criticOf({ gate_pass: 0, critic_pass: 0, critic_cause: 'c' }).cause, 'c');   // a Critic verdict, when present, speaks for itself
-  const st = (trades, pf, days = 12) => ({ trades, days, pf, winRate: 0.5, pnl: 100 });
+  const st = (trades, pf, days = 12) => ({ trades, days, activeDays: days, pf, winRate: 0.5, pnl: 100 });
   assert.equal(shadowVerdict(st(10, 1.6, 10), L, failed).promote, false);   // the old easy road: 10 sessions, 10 trades
   assert.equal(shadowVerdict(st(25, 1.6), L, failed).promote, false);       // 25 < 40 (swing: 2 x 20)
   assert.equal(shadowVerdict(st(40, 1.6), L, failed).promote, true);
@@ -768,7 +772,7 @@ test('Batch 5 D8: promotion to paper follows the style (swing 20, day 30, scalp 
   const { shadowVerdict, shadowView } = await life;
   const { lifeSettings, patchLife } = await import('../workers3/quant-bot/lib/life-rules.js');
   const L = lifeSettings({});
-  const st = (trades, days = 5) => ({ trades, days, pf: 1.5, winRate: 0.5, pnl: 50 });
+  const st = (trades, days = 5) => ({ trades, days, activeDays: days, pf: 1.5, winRate: 0.5, pnl: 50 });
   const swing = { horizon: 'swing', timeframe: '1d' }, day = { horizon: 'day', timeframe: '5m' }, scalp = { horizon: 'day', timeframe: '1m', style: 'scalp' };
   assert.equal(shadowVerdict(st(20), L, null, swing).promote, true);
   assert.equal(shadowVerdict(st(20), L, null, day).promote, false);
@@ -797,7 +801,7 @@ test('Batch 7 F1: an invest strategy moves to paper at 8 shadow trades (or 30 se
   const { shadowVerdict } = await life;
   const { lifeSettings, patchLife } = await import('../workers3/quant-bot/lib/life-rules.js');
   const L = lifeSettings({});
-  const st = (trades, days = 5, over = {}) => ({ trades, days, pf: 1.5, winRate: 0.5, pnl: 50, ...over });
+  const st = (trades, days = 5, over = {}) => ({ trades, days, activeDays: days, pf: 1.5, winRate: 0.5, pnl: 50, ...over });
   const invest = { horizon: 'invest', timeframe: '1d' };
   assert.equal(shadowVerdict(st(7), L, null, invest).promote, false);
   assert.equal(shadowVerdict(st(8), L, null, invest).promote, true);
