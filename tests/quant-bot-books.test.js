@@ -56,7 +56,7 @@ test('Alpaca\'s fills are read page by page', async () => {
 });
 test('a trade shows its own exit, not the next trade\'s in the same stock', async () => {
   const { exitOf } = await load('workers3/quant-bot/lib/lifecycle.js');
-  const ev = [{ kind: 'exit', event_key: 'fill-f2', ts: 100, why: 'mine' }, { kind: 'exit', event_key: 'fill-z', ts: 900, why: 'the next one' }];
+  const ev = [{ kind: 'exit', event_key: 'fill-f2', ts: 100, why: 'mine' }, { kind: 'exit', event_key: 'fill-z', ts: 90000, why: 'the next one' }];
   const t = { status: 'closed', closed: 100, fills: [{ id: 'f1' }, { id: 'f2' }] };
   assert.equal(exitOf(ev, t).why, 'mine'); assert.equal(exitOf(ev, { ...t, fills: [{ id: 'old' }] }).why, 'mine', 'an older fill with no key: the last line before it closed');
   assert.equal(exitOf([], t), undefined);
