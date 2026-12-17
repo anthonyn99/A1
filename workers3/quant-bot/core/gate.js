@@ -14,7 +14,9 @@ import { isIntraday } from './timeframes.js';
 
 // maxMcDD and minFoldShare (skills upgrade Q3): the 95th-percentile drawdown of 2,000 reshuffled trade orders, and the
 // share of time folds (with 3+ trades) that made money; each judged only when the report carries it.
-export const GATE = Object.freeze({ minTrades: 30, minPF: 1.2, maxDD: 0.15, minDSR: 0.5, maxCorr: 0.7, minOverlap: 20, maxMcDD: 0.3, minFoldShare: 0.5 });
+// costX (Batch 16 HR9, docs/TradeHub/ath-quant-desk-study.md): it must still make money with trading costs this many times the
+// usual. On 358 strategies the ones that could not lost 0.26 R a trade in the stretch after; the ones that could made 0.15 R.
+export const GATE = Object.freeze({ minTrades: 30, minPF: 1.2, maxDD: 0.15, minDSR: 0.5, maxCorr: 0.7, minOverlap: 20, maxMcDD: 0.3, minFoldShare: 0.5, costX: 3 });
 export const DEFAULT_STOP = Object.freeze({ stop: 'atr', value: 1.5 }), DEFAULT_SWING_HOLD = 10;
 const EULER = 0.5772156649015329;
 
@@ -139,7 +141,7 @@ export function clampSpec(raw, L = LIMITS, ctx = {}) {
 
 /* ── the pass gate ──────────────────────────────────────────────────────── */
 /**
- * report = { trades, profitFactor, oosExpectancy, oosCagr, maxDD (negative), fragile, dsr, maxCorr, mc?, foldShare? } → { pass, reasons }.
+ * report = { trades, profitFactor, oosExpectancy, oosCagr, maxDD (negative), fragile, dsr, maxCorr, mc?, foldShare?, costStressR? } → { pass, reasons }.
  * Each failed rule is one reason with the number that failed it.
  */
 export function passGate(rep, G = GATE) {
@@ -156,6 +158,8 @@ export function passGate(rep, G = GATE) {
     why.push(`in 1 of 20 reshuffled trade orders the drawdown reaches ${(rep.mc.p95DD * 100).toFixed(1)}%, over ${G.maxMcDD * 100}%`);
   if (G.minFoldShare != null && rep.foldCounted >= 3 && Number.isFinite(rep.foldShare) && rep.foldShare < G.minFoldShare)
     why.push(`made money in only ${rep.foldPositive} of ${rep.foldCounted} time periods (an edge from one stretch)`);
+  if (G.costX && Number.isFinite(rep.costStressR) && !(rep.costStressR > 0))
+    why.push(`trading costs at ${G.costX} times the usual wipe it out (${f2(rep.costStressR)} R a trade)`);
   // D6: a scalp (core/scalp.js scalpGate) must make money in both halves of its trades.
   if (G.bothHalves && !(Array.isArray(rep.halves) && rep.halves.every((x) => x > 0))) why.push('a scalp must make money in both halves of its trades' + (Array.isArray(rep.halves) ? ` (average ${f2(rep.halves[0])} then ${f2(rep.halves[1])} a trade)` : ''));
   // Batch 7 F1: an invest strategy (core/roles.js investGate) must beat SPY held over the same days, overall and lately.
