@@ -124,9 +124,11 @@ export async function getState({ DB }) {
     limits: { book: settings.settings.limits.book, maxDeployed: settings.settings.limits.maxDeployed } });
 }
 
-// The day's journal, newest first, at most 200 rows. Options (N9, Iris's reader): kinds=entry,exit,… keeps only
+// The day's journal, newest first: every trade, stop and strategy line (to TODAY_MAX) and the newest SKIPS_MAX skips, so a
+// day of skips never pushes the morning's trades out (Batch 16 HR8). Options (N9, Iris's reader): kinds=entry,exit,… keeps only
 // those kinds (so a busy shadow day cannot push the trades out); counts=1 adds the whole day's count by kind. A row's
 // tag marks bookkeeping that is not a strategy change: 'conviction' (the nightly update) or 'settings' (a settings save).
+export const SKIPS_MAX = 200, TODAY_MAX = 700;
 export async function getToday(req, { DB }, url, now = Date.now()) {
   const day = url.searchParams.get('day') || nyClock(now).date;
   const since = Number(url.searchParams.get('since') || 0);
@@ -141,7 +143,8 @@ export async function getToday(req, { DB }, url, now = Date.now()) {
   const only = kinds.length ? ' AND kind IN (' + kinds.map(() => '?').join(', ') + ')' : '';
   const { results } = await DB.prepare("SELECT id, ts, kind, symbol AS sym, side, qty, price, strategy, version, why, thesis, " +
     "CASE WHEN event_key LIKE 'conviction-%' THEN 'conviction' WHEN event_key LIKE 'settings-%' THEN 'settings' ELSE NULL END AS tag " +
-    'FROM bot_events WHERE day = ? AND ts >= ? AND id <= ?' + only + ' ORDER BY ts DESC, id DESC LIMIT 200').bind(day, since, newest.id || 0, ...kinds).all();
+    'FROM bot_events WHERE day = ? AND ts >= ? AND id <= ?' + only + " AND (kind NOT IN ('skip','shadow') OR id IN (SELECT id FROM bot_events WHERE day = ? AND kind IN ('skip','shadow') ORDER BY id DESC LIMIT " + SKIPS_MAX + '))' +
+    ' ORDER BY ts DESC, id DESC LIMIT ' + TODAY_MAX).bind(day, since, newest.id || 0, ...kinds, day).all();
   const body = { ok: true, day, events: results };
   if (counts) {
     const c = await DB.prepare('SELECT kind, COUNT(*) AS n FROM bot_events WHERE day = ? AND ts >= ? AND id <= ? GROUP BY kind').bind(day, since, newest.id || 0).all();
