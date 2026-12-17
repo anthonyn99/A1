@@ -16,6 +16,7 @@ import { briefTick } from './lib/brief.js';
 import { flushOutbox } from './lib/outbox.js';
 import { refreshWatchlist } from './lib/watchlist.js';
 import { feedEvents } from './lib/desk-feed.js';
+import { booksTick } from './lib/books.js';
 import { nightGuard } from './lib/night-guard.js';
 import { noteSteps, staleBeat } from './lib/issues.js';
 import { nyClock } from './core/clock.js';
@@ -132,6 +133,8 @@ export default {
     }
     // Batch 13 L4/L5: Live (mock)'s review after the close, once a day (lib/live-review.js): the ramp and the drift demotion.
     if (env.LIVE_DB && settings.mode === 'paper') await step(results, 'live-review', () => liveReviewTick(env, at), 'Live (mock) review');
+    // Batch 16 HR8: every trade logged? Once after the close (lib/books.js).
+    if (settings.mode === 'paper') await step(results, 'books', () => booksTick(env, at, () => paperBroker(env)), 'trade records');
     // N8: the daily brief after the close (lib/brief.js); never in the way of the trading tick.
     if (settings.mode !== 'off') await step(results, 'brief', async () => { await briefTick(env, at); return null; }, 'brief');
     // N8: what happened this tick goes to quant-api as alerts (lib/outbox.js), in every mode (a kill while off too).

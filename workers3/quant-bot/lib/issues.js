@@ -32,6 +32,8 @@ export const JOBS = {
   mirror: { agent: 'researcher', label: 'Report mirror', severity: 'warn', what: 'Analysis reports were not copied for the Scouts' },
   refresh: { agent: 'researcher', label: 'Refreshes', severity: 'warn', what: 'A source Helios asked to refresh could not be refreshed; it works from the older copy' },
   forecasts: { agent: 'quant', label: 'Market forecasts', severity: 'warn', what: 'the day\'s forecasts (Days like today, Streaks) were not written or graded' },   // Batch 16 HR5
+  outlook: { agent: 'quant', label: 'Daily outlook', severity: 'warn', what: 'the day\'s outlook was not written or graded' },   // HR6
+  books: { agent: 'guardian', label: 'Trade records', severity: 'error', what: 'Helios\'s stored trades and Alpaca\'s do not agree' },   // HR8 (lib/books.js)
   study: { agent: 'librarian', label: 'Content study', severity: 'warn', what: 'new posts were not studied' },
   sources: { agent: 'researcher', label: 'Internet sources', severity: 'warn', what: 'the strategy sources (Quantocracy, arXiv, ...) could not be read' },   // Batch 11 E7
   watchlist: { agent: null, label: 'Watchlist', severity: 'warn', what: 'Tony\'s watchlist was not read; the last one is used' },

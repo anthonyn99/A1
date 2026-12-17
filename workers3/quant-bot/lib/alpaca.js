@@ -70,6 +70,18 @@ export function alpacaBroker({ key, secret, trade }, fetchFn = fetch) {
       const q = new URLSearchParams({ after: new Date(after).toISOString(), direction: 'asc', page_size: '100' });
       return send(trade, '/v2/account/activities/FILL?' + q);
     },
+    /** Every fill since `after`, page by page (HR8 lib/books.js) → { fills, complete: false when `pages` were not enough }. */
+    async fillsAll(after, pages = 20) {
+      const out = [];
+      for (let i = 0, token = null; i < pages; i++) {
+        const q = new URLSearchParams({ after: new Date(after).toISOString(), direction: 'asc', page_size: '100', ...(token ? { page_token: token } : {}) });
+        const page = await send(trade, '/v2/account/activities/FILL?' + q);
+        out.push(...page);
+        if (page.length < 100) return { fills: out, complete: true };
+        token = page[page.length - 1].id;
+      }
+      return { fills: out, complete: false };
+    },
     asset: (symbol) => {
       if (!SYMBOL.test(symbol)) throw new Error('Invalid asset symbol');
       return send(trade, '/v2/assets/' + encodeURIComponent(symbol));

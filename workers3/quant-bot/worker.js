@@ -214,7 +214,7 @@ const ROUTES = {
   'GET /strategies': (req, env, url) => getStrategies(env, url), 'POST /strategies': async (req, env) => postStrategy(env, await req.json()),
   'GET /research/request': (req, env) => getRequest(env), 'POST /research/request': async (req, env) => postRequest(env, await req.json().catch(() => ({}))),
   'POST /research/claim': async (req, env) => claimRequest(env, await req.json()),
-  'GET /lifecycle': (req, env) => getLifecycle(env), 'GET /trades': (req, env, url) => getTrades(env, url), 'GET /lifecycle/fires': (req, env, url) => getFires(env, url),
+  'GET /lifecycle': (req, env) => getLifecycle(env), 'GET /books': (req, env, url) => getBooks(env, url, () => paperBroker(env)), 'GET /trades': (req, env, url) => getTrades(env, url), 'GET /lifecycle/fires': (req, env, url) => getFires(env, url),
   'POST /lifecycle/replay': async (req, env) => postReplay(env, await req.json().catch(() => null)),
   'POST /strategies/stage': async (req, env) => postStage(env, await req.json().catch(() => null)),
   'POST /strategies/sessions': async (req, env) => postSessions(env, await req.json().catch(() => null)),   // D9: Tony's Allow extended hours
