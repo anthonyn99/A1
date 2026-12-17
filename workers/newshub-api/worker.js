@@ -557,10 +557,9 @@ const PER_TICKER_CAP = 6;    // max events per ticker in the top-N, so one noisy
                              // watchlist — every ticker/sector gets its top news.
                              // 6 (was 4) keeps more depth on a heavy-news ticker
                              // (earnings day) while breadth fill still runs after.
-// Per-ticker Finnhub company-news is the richest per-company source but costs one
-// subrequest each, so it dominates the 50/invocation budget. Cap it; the always-on
-// multi-symbol sources (Marketaux/StockData/AlphaVantage/TickerTick) cover any
-// overflow tickers on larger custom watchlists. The default WL (29) is under this.
+// How many requests the per-ticker phase may cost the BUILD's own invocation.
+// Normally the /_fetch helpers do that work in invocations of their own and this is
+// barely touched; it is the ceiling for the Finnhub-only fallback when they fail.
 // 27, not 34: fetch and AI share ONE invocation (staging is off), so this cap is
 // really "how much of Cloudflare's 50 may the fetch phase take". 27 per-ticker +
 // FETCH_WIRE_SUBREQUESTS leaves the AI phase its floor (see aiSubBudgetFor) with
@@ -644,8 +643,9 @@ const BUILD_SUBREQUEST_CAP = 46;
 // for one watchlist length — at 34 tickers the old constants summed to 57 and the
 // invocation was killed outright — so take what the fetch phase will actually
 // need and give the AI the rest, clamped to a workable range.
-function aiSubBudgetFor(wl){
-  const fetchEst = Math.min((wl||[]).length, FINNHUB_PER_TICKER_CAP) + FETCH_WIRE_SUBREQUESTS;
+// `spent` is what the fetch phase really used, when the caller knows it.
+function aiSubBudgetFor(wl, spent){
+  const fetchEst = spent || Math.min((wl||[]).length, FINNHUB_PER_TICKER_CAP) + FETCH_WIRE_SUBREQUESTS;
   return Math.max(AI_SUBREQUEST_FLOOR, Math.min(AI_SUBREQUEST_CEILING, BUILD_SUBREQUEST_CAP - fetchEst));
 }
 let _aiSubBudget = AI_SUBREQUEST_CEILING;
@@ -811,9 +811,10 @@ function mentionedTickers(text, wl){
 // a per-host tally of HTTP statuses for the current build; fetchAllSources
 // saves it to stage:fetchstats, which /_stage-debug shows.
 let _srcStats = {};
-async function srcFetch(url, init){
+async function srcFetch(url, init, stats){
   const host = (String(url).match(/^https?:\/\/([^/]+)/) || [])[1] || '?';
-  const s = _srcStats[host] || (_srcStats[host] = {});
+  const all = stats || _srcStats;
+  const s = all[host] || (all[host] = {});
   try {
     const r = await fetch(url, init);
     s[r.status] = (s[r.status] || 0) + 1;
@@ -823,9 +824,9 @@ async function srcFetch(url, init){
 // Finnhub per-ticker with date range — but we run it AFTER other sources
 // and only for tickers that need more coverage. Real article URLs returned
 // so cross-ticker dedup works cleanly in clustering.
-async function fetchFinnhub(ticker, env, fromD, toD){
+async function fetchFinnhub(ticker, env, fromD, toD, stats){
   try {
-    const r = await srcFetch(`https://finnhub.io/api/v1/company-news?symbol=${ticker}&from=${fromD}&to=${toD}&token=${env.FINNHUB_KEY}`);
+    const r = await srcFetch(`https://finnhub.io/api/v1/company-news?symbol=${ticker}&from=${fromD}&to=${toD}&token=${env.FINNHUB_KEY}`, undefined, stats);
     if (!r.ok) return [];
     const arr = await r.json();
     if (!Array.isArray(arr)) return [];
@@ -1242,6 +1243,117 @@ async function fetchEntityNews(env, wl, cutoff){
   } catch(e){ return []; }
 }
 
+// ─── Free RSS sources (no key), 2026-12-17 ────────────────────────────────────
+// Four feeds per ticker on top of Finnhub, plus four market-wide feeds. That is
+// five requests per ticker, far past one invocation's 50, so the build hands the
+// watchlist to itself in groups of HELPER_TICKERS through the SELF binding
+// (/_fetch): each call is its own invocation with its own 50. Every ticker on the
+// list is covered, however long it is; before this only the first 27 were.
+const HELPER_TICKERS = 9;                 // 9 x 5 = 45 requests per helper
+const RSS_HEADERS = { 'User-Agent': 'Mozilla/5.0 (compatible; RSSReader/1.0)' };
+const RSS_TIMEOUT = 8000;
+const SUMMARY_MAX = 500;                  // the AI prompt never needs more
+const MARKET_FEEDS = [
+  ['CNBC', 'https://www.cnbc.com/id/100003114/device/rss/rss.html'],
+  ['CNBC', 'https://www.cnbc.com/id/19854910/device/rss/rss.html'],
+  ['MarketWatch', 'https://feeds.content.dowjones.io/public/rss/mw_topstories'],
+  ['The Wall Street Journal', 'https://feeds.content.dowjones.io/public/rss/RSSMarketsMain'],
+];
+function rssTag(block, tag){
+  return gnDecode((block.match(new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>')) || [])[1] || '').trim();
+}
+// One feed -> [{ headline, summary, url, ts, block }] inside the news window.
+async function fetchRss(url, cutoff, stats){
+  try {
+    const r = await srcFetch(url, { headers: RSS_HEADERS, signal: AbortSignal.timeout(RSS_TIMEOUT) }, stats);
+    if (!r.ok) return [];
+    const out = [];
+    for (const block of (await r.text()).split(/<item[\s>]/).slice(1)){
+      const ts = Date.parse(rssTag(block, 'pubDate')) || 0;
+      const headline = rssTag(block, 'title');
+      if (!headline || ts < cutoff || ts > Date.now() + 3600000) continue;
+      const summary = rssTag(block, 'description').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MAX);
+      out.push({ headline, summary, url: rssTag(block, 'link') || '#', ts, block });
+    }
+    return out;
+  } catch(e){ return []; }
+}
+// Bing wraps every link in its own redirect; the publisher's address is inside it.
+function bingUrl(u){
+  try { return new URL(u).searchParams.get('url') || u; } catch(e){ return u; }
+}
+const TICKER_FEEDS = [
+  async (t, cutoff, stats) => (await fetchRss(`https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(t)}&region=US&lang=en-US`, cutoff, stats))
+    .filter(a => isRelevant(t, a.headline + ' ' + a.summary)).map(a => ({ ...a, feed:'yh', source:'Yahoo Finance' })),
+  async (t, cutoff, stats) => (await fetchRss(`https://www.nasdaq.com/feed/rssoutbound?symbol=${encodeURIComponent(t)}`, cutoff, stats))
+    .filter(a => isRelevant(t, a.headline + ' ' + a.summary)).map(a => ({ ...a, feed:'nq', source:'Nasdaq' })),
+  // Seeking Alpha tags each story with its symbols, so a headline that names no
+  // company still counts when it is about only a few of them.
+  async (t, cutoff, stats) => (await fetchRss(`https://seekingalpha.com/api/sa/combined/${encodeURIComponent(t)}.xml`, cutoff, stats))
+    .filter(a => isRelevant(t, a.headline) || (a.block.match(/<sa:symbol>/g) || []).length <= 3)
+    .map(a => ({ ...a, feed:'sa', source:'Seeking Alpha' })),
+  // Bing News searches the whole web, so only known publishers pass.
+  async (t, cutoff, stats) => {
+    const name = (companyName(t) || aliasesFor(t)[0] || '').replace(/\s*\(.*\)/, '');
+    const q = name ? `"${name}" stock` : `${t} stock`;
+    return (await fetchRss(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&qft=${encodeURIComponent('interval="7"')}`, cutoff, stats))
+      .map(a => ({ ...a, feed:'bn', url: bingUrl(a.url), source: rssTag(a.block, 'News:Source') }))
+      .filter(a => entitySourceAllowed(a.source) && isRelevant(t, a.headline + ' ' + a.summary));
+  },
+];
+// Every source for a few tickers: what one /_fetch helper runs.
+async function fetchTickerGroup(env, tickers, fromD, toD, cutoff){
+  const http = {}, articles = [];
+  const jobs = tickers.flatMap(t => [
+    () => fetchFinnhub(t, env, fromD, toD, http),
+    ...TICKER_FEEDS.map(f => () => f(t, cutoff, http).then(list => list.map(({ block, ...a }) => ({ ...a, ticker: t })))),
+  ]);
+  await mapLimit(jobs, 6, async job => {
+    for (const a of await job()) if (a.ts >= cutoff) articles.push({ ...a, summary: (a.summary || '').slice(0, SUMMARY_MAX) });
+  });
+  return { articles, http };
+}
+async function fetchMarketFeeds(wl, cutoff){
+  const lists = await Promise.all(MARKET_FEEDS.map(async ([source, url]) =>
+    (await fetchRss(url, cutoff)).flatMap(({ block, ...a }) =>
+      mentionedTickers(a.headline + ' ' + a.summary, wl).map(ticker => ({ ...a, feed:'mk', source, ticker })))));
+  return lists.flat();
+}
+// Per-ticker news for the WHOLE watchlist. A group whose helper fails falls back
+// to Finnhub alone, here, for as many tickers as this invocation can still afford.
+async function fetchPerTicker(env, wl, fromD, toD, cutoff){
+  const groups = [];
+  for (let i = 0; i < wl.length; i += HELPER_TICKERS) groups.push(wl.slice(i, i + HELPER_TICKERS));
+  const canHelp = !!(env.SELF && typeof env.SELF.fetch === 'function' && env.STAGE_SECRET);
+  const results = await Promise.all(groups.map(async tickers => {
+    if (!canHelp) return null;
+    try {
+      const meta = {};
+      for (const t of tickers) if (ALIASES_DERIVED[t] || NAMES_DERIVED[t]) meta[t] = { aliases: ALIASES_DERIVED[t], name: NAMES_DERIVED[t] };
+      const r = await env.SELF.fetch('https://self/_fetch', {
+        method: 'POST', headers: { 'x-stage-key': env.STAGE_SECRET },
+        body: JSON.stringify({ tickers, fromD, toD, cutoff, meta }),
+      });
+      return r.ok ? await r.json() : null;
+    } catch(e){ console.error('news helper failed:', e.message); return null; }
+  }));
+  const articles = [];
+  for (const res of results){
+    if (!res) continue;
+    for (const a of res.articles) articles.push(a);
+    for (const [host, codes] of Object.entries(res.http)){
+      const s = _srcStats[host] || (_srcStats[host] = {});
+      for (const [code, n] of Object.entries(codes)) s[code] = (s[code] || 0) + n;
+    }
+  }
+  const spent = canHelp ? groups.length : 0;
+  const left = groups.filter((_, i) => !results[i]).flat()
+    .slice(0, Math.max(0, FINNHUB_PER_TICKER_CAP - MARKET_FEEDS.length - spent));
+  await mapLimit(left, 6, async t => { articles.push(...await fetchFinnhub(t, env, fromD, toD)); });
+  const helped = results.filter(Boolean).length;
+  return { articles, spent: spent + left.length, helpers: `${helped}/${groups.length}` };
+}
+
 // ─── Finnhub real-time quotes (free, 60/min). One call per ticker; the /quotes
 // route KV-caches the whole map ~60s so repeated News opens don't re-hit the API.
 // Powers the client's "Top Movers" strip + per-card % change (price-move
@@ -1303,35 +1415,27 @@ async function fetchAllSources(env, useLimitedAPIs, wl){
   tasks.push(fetchTickerTickBulk(wl, cutoff).then(r=>{tt=r;}));        // 1 bulk OR-query for the WL
   tasks.push(fetchEdgar8K(env, wl, cutoff).then(r=>{ec=r;}));          // SEC 8-K material events
   tasks.push(fetchEntityNews(env, wl, cutoff).then(r=>{gn=r;}));       // supply-chain entities (SK hynix/Samsung/TSMC/Kioxia/Broadcom)
+  let mk=[];
+  tasks.push(fetchMarketFeeds(wl, cutoff).then(r=>{mk=r;}));           // CNBC, MarketWatch, WSJ
   await Promise.all(tasks);
 
-  // ── Per-ticker Finnhub company-news (richest per-company source). One
-  // subrequest each, so it dominates the budget — capped at FINNHUB_PER_TICKER_CAP;
-  // the multi-symbol wires + TickerTick above cover any overflow on big custom
-  // watchlists. The default 29-ticker WL is under the cap (all fetched).
-  const fhTickers = wl.slice(0, FINNHUB_PER_TICKER_CAP);
-  const perTicker = [];
-  const queue = [...fhTickers];
-  async function worker(){
-    while (queue.length){
-      const t = queue.shift();
-      const fh = await fetchFinnhub(t, env, fromD, toD);
-      perTicker.push(...fh);
-    }
-  }
-  await Promise.all(Array.from({length:6}, worker));
+  // ── Per-ticker sources for every ticker on the watchlist (see fetchPerTicker).
+  const per = await fetchPerTicker(env, wl, fromD, toD, cutoff);
 
-  const all = [...mx, ...sd, ...av, ...tg, ...fg, ...tt, ...ec, ...gn, ...perTicker]
+  const all = [...mx, ...sd, ...av, ...tg, ...fg, ...tt, ...ec, ...gn, ...mk, ...per.articles]
     .filter(a => a.headline && a.ts >= cutoff);
   const byFeed = {};
   for (const a of all) byFeed[a.feed] = (byFeed[a.feed] || 0) + 1;
   await env.NEWSHUB_CACHE.put('stage:fetchstats', JSON.stringify({
     at: Date.now(), wl: wl.length, limited: !!useLimitedAPIs, articles: all.length, byFeed, http: _srcStats,
+    helpers: per.helpers, uncovered: wl.filter(t => !all.some(a => a.ticker === t)),
   }), { expirationTtl: DIAG_TTL }).catch(()=>{});
   // Theme broadening: re-attribute sector/supply-chain articles to every
   // affected watchlist ticker (e.g. an SK-Hynix memory story → SNDK+MU+WDC),
   // so big industry news that names none of our companies still surfaces.
-  return [...all, ...broadenByTheme(all, wl)];
+  const articles = [...all, ...broadenByTheme(all, wl)];
+  articles.fetchSpent = FETCH_WIRE_SUBREQUESTS + MARKET_FEEDS.length + per.spent;   // for aiSubBudgetFor
+  return articles;
 }
 
 // ─── STAGED FETCH: fetch ONE slice of work, well under the 50-subrequest cap ──
@@ -3505,9 +3609,11 @@ async function callGemini(model, prompt, env, ctx, blockKey, request){
       countAICall();
     }
     r = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body, signal });
+    if (!r.ok && r.status !== 429) request?.note?.(String(r.status));
     if (r.status === 429){
       lastBody = (await r.text()).slice(0, 500);
       const isDaily = /per[ _-]?day|daily limit|FreeTier.*Day/i.test(lastBody);
+      request?.note?.(isDaily ? '429 daily' : '429 rate');
       if (isDaily){
         console.warn(`Gemini ${model} 429 DAILY quota — blocking ${QUOTA_COOLDOWN}s`);
         if (!request || request.markDailyBlock(model)){
@@ -3537,7 +3643,7 @@ async function callGemini(model, prompt, env, ctx, blockKey, request){
   const cand = j.candidates?.[0];
   const finish = cand?.finishReason;
   let text = (cand?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
-  if (!text){ console.error(`Gemini ${model} empty content, finishReason=${finish}`); return null; }
+  if (!text){ request?.note?.('empty ' + finish); console.error(`Gemini ${model} empty content, finishReason=${finish}`); return null; }
   if (finish && finish !== 'STOP') console.warn(`Gemini ${model} finishReason=${finish} (may be truncated)`);
   text = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
   try { return JSON.parse(text); }
@@ -3551,6 +3657,7 @@ async function callGemini(model, prompt, env, ctx, blockKey, request){
       console.warn(`Gemini ${model} salvaged ${salvaged.length} objs from truncated JSON (finish=${finish})`);
       return salvaged;
     }
+    request?.note?.('bad json');
     console.error(`Gemini ${model} JSON parse failed (finish=${finish}):`, text.slice(0,200));
     return null;
   }
@@ -3683,7 +3790,7 @@ async function callModel(entry, batch, env, ctx, wl, sectors, request){
       if (!env.NVIDIA_API_KEY){ console.error('NVIDIA_API_KEY not set — skipping NIM'); return null; }
       parsed = await withTimeout(callNIM(model, buildNIMPrompt(batch, wl, sectors), env, ctx, blockKey), AI_CALL_TIMEOUT, `nim/${model}`);
     }
-  } catch(e){ console.error(`callModel ${provider}/${model} threw:`, e.message); return null; }
+  } catch(e){ request?.note?.(e.name === 'TimeoutError' ? 'timeout' : 'threw'); console.error(`callModel ${provider}/${model} threw:`, e.message); return null; }
   if (!Array.isArray(parsed) || !parsed.length) return null;
   const required = ['id','summary','sentiment','impactScore','primaryTicker'];
   // Validate PER-ELEMENT and keep the good ones. Previously we checked only
@@ -3694,6 +3801,7 @@ async function callModel(entry, batch, env, ctx, wl, sectors, request){
   const expected = new Set(batch.map(e => e.id));
   const valid = parsed.filter(o => o && typeof o === 'object' && expected.has(o.id) && required.every(k => k in o));
   if (!valid.length){
+    request?.note?.('no valid verdicts');
     console.error(`${provider}/${model} no valid verdicts for the requested events`);
     return null;
   }
@@ -3799,7 +3907,7 @@ async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArti
     }
   }
 
-  const budget = aiSubBudgetFor(wl);
+  const budget = aiSubBudgetFor(wl, articles.fetchSpent);
   const deadline = Date.now() + AI_PHASE_BUDGET_MS;
   const attempts = {};
   let analysisStats = {};
@@ -3816,7 +3924,10 @@ async function runPipeline(env, ctx, useLimitedAPIs, wl, sectors, prefetchedArti
     used++;
     const stats = attempts[entry.model] ??= { calls: 0, verdicts: 0 };
     stats.calls++;
-    const out = await callModel(entry, batch, env, ctx, wl, sectors, { signal: AbortSignal.timeout(ms), markDailyBlock });
+    // Why a call came back empty, e.g. { '429 rpm': 2, timeout: 1 }: a build where one
+    // model answers nothing used to leave no trace of the reason.
+    const note = why => { (stats.failed ??= {})[why] = (stats.failed[why] || 0) + 1; };
+    const out = await callModel(entry, batch, env, ctx, wl, sectors, { signal: AbortSignal.timeout(ms), markDailyBlock, note });
     stats.verdicts += new Set((out || []).map(o => o.id)).size;
     return out;
   }
@@ -5383,6 +5494,21 @@ export default {
       const sliceIdx = sliceP == null ? null : parseInt(sliceP, 10);
       if (!buildId || !stage) return new Response(JSON.stringify({ error:'missing build/stage' }), { status:400, headers:{...cors(),'Content-Type':'application/json'} });
       return await handleStage(env, ctx, req, buildId, stage, sliceIdx);
+    }
+
+    // ── /_fetch — INTERNAL news helper: every per-ticker source for up to
+    // HELPER_TICKERS tickers, called by a build through SELF (see fetchPerTicker).
+    // Same secret as /_stage, so nobody outside can spend the Finnhub key.
+    if (url.pathname === '/_fetch'){
+      if (!env.STAGE_SECRET || req.headers.get('x-stage-key') !== env.STAGE_SECRET)
+        return new Response(JSON.stringify({ error:'forbidden' }), { status:403, headers:{...cors(),'Content-Type':'application/json'} });
+      const b = await req.json();
+      for (const [t, m] of Object.entries(b.meta || {})){
+        if (m.aliases) ALIASES_DERIVED[t] = m.aliases;
+        if (m.name) NAMES_DERIVED[t] = m.name;
+      }
+      const out = await fetchTickerGroup(env, b.tickers.slice(0, HELPER_TICKERS), b.fromD, b.toD, b.cutoff);
+      return new Response(JSON.stringify(out), { headers:{ 'Content-Type':'application/json' } });
     }
 
     // ── /_stage-status — read-only diagnostic: is staged build configured/active?

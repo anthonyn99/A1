@@ -32,6 +32,12 @@ crons = ["0,10,20,30 12,13 * * *"]
 binding = "NEWSHUB_CACHE"
 id = "dc67fb750dcc4858a8fcff9367b549e9"
 
+# The worker calling itself: a news build hands its watchlist to /_fetch in groups of
+# nine tickers, and each call is a new invocation with its own 50 subrequests.
+[[services]]
+binding = "SELF"
+service = "newshub-api"
+
 [vars]
 WORKER_ORIGIN = "https://newshub-api.av1.workers.dev"
 
