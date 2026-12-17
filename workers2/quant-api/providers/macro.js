@@ -20,25 +20,10 @@ Object.assign(SERIES, RELEASE_SERIES);
 export const KEEP_DAYS = 400, RELEASE_DAYS = 800;
 const DAY = 86_400_000;
 
-/** FRED's CSV → [[day, value]…] oldest first, missing days left out. */
-export function parseFredCsv(text) {
-  const out = [];
-  for (const line of String(text || '').split(/\r?\n/).slice(1)) {
-    const [d, v] = line.split(',');
-    const x = parseFloat(v);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(d || '') && Number.isFinite(x)) out.push([d, x]);
-  }
-  return out;
-}
-
-/** One series, the last KEEP_DAYS days (RELEASE_DAYS for a release's series; one FRED call). */
-export async function fredSeries(L, id, now = Date.now()) {
-  const from = new Date(now - (RELEASE_SERIES[id] ? RELEASE_DAYS : KEEP_DAYS) * DAY).toISOString().slice(0, 10);
-  const text = await call(L, 'fred', `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${encodeURIComponent(id)}&cosd=${from}`, { text: true, timeout: 10000 });
-  const rows = parseFredCsv(text);
-  if (!rows.length) throw noteBad(L, 'fred', 'no values for ' + id);
-  return rows;
-}
+/** A series as FRED's public CSV from `from` on (no key; A1-Priv tools/macro-feed.mjs reads it, never this worker). */
+export const csvUrl = (id, from) => `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${encodeURIComponent(id)}&cosd=${from}`;
+/** The first day kept of a series: KEEP_DAYS back, RELEASE_DAYS for a release's. */
+export const sinceDay = (id, now = Date.now()) => new Date(now - (RELEASE_SERIES[id] ? RELEASE_DAYS : KEEP_DAYS) * DAY).toISOString().slice(0, 10);
 
 /** "$1.23" → 1.23, "($0.45)" → −0.45, "" / "N/A" → null. */
 export function money(s) {

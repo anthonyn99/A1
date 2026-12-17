@@ -1,14 +1,10 @@
-// Phase 13 (A1-Priv docs/TradeHub/quant/phase-13.md): the options, macro and
-// earnings context. All in D1 (migrations/0012_context.sql).
+// Phase 13 (A1-Priv docs/TradeHub/quant/phase-13.md): the options and earnings
+// context (the macro figures are lib/macro.js). All in D1 (migrations/0012_context.sql).
 //
 //   GET  /options?symbol=X     { chain, ivLog, calls, cached, label }   CBOE's delayed chain, compact;
 //                              at most 2 CBOE calls a symbol a New York day (MAX_CALLS), and a fetch
 //                              only when the cached one is older than REFRESH_MS; the 30-day IV is
 //                              logged once a day (iv_log)
-//   GET  /macro                { series: { ID: [[day, v]…] }, names, at }   FRED, each series refreshed
-//                              at most every MACRO_TTL (≤ 7 calls a refresh)
-//   GET  /macro/dates          { dates: { kind: [day…] } }   past release days (FRED's calendar, 2025 on);
-//                              a past year is kept once read after it ended, this year read again weekly
 //   GET  /earnings?symbols=A,B { reports: { SYM: [{ day, time, eps, est }] } }   no outside call
 //   POST /earnings/fetch       { mode: 'nightly' | 'backfill', max } → { asked, stored, stop, done }
 //                              nightly: the last 3 weekdays again (late EPS) and any of the last 7 not asked
@@ -23,7 +19,7 @@ import * as O from '../providers/options.js';
 import * as M from '../providers/macro.js';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
-export const MAX_CALLS = 2, REFRESH_MS = 3 * HOUR, IV_KEEP = 260, MACRO_TTL = 6 * HOUR;
+export const MAX_CALLS = 2, REFRESH_MS = 3 * HOUR, IV_KEEP = 260;
 export const FETCH_MAX = 20, NIGHTLY_DAYS = 7, RECHECK_DAYS = 3, BACKFILL_YEARS = 10;
 export const LABEL = '15 min delayed';
 
@@ -71,64 +67,6 @@ export async function getOptions(env, url) {
   if (Number.isFinite(chain.iv30) && chain.iv30 > 0) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO iv_log (symbol, day, iv) VALUES (?, ?, ?)').bind(sym, today, chain.iv30));
   await batch(env, stmts);
   return json({ ok: true, chain, ivLog: await readLog(), calls, cached: false, label: LABEL });
-}
-
-/* ── /macro ─────────────────────────────────────────────────────────────── */
-export async function getMacro(env) {
-  const now = Date.now();
-  const rows = (await guarded(env.DB.prepare('SELECT id, at, body FROM macro_series').all())).results || [];
-  const have = new Map(rows.map((r) => [r.id, r]));
-  const stale = Object.keys(M.SERIES).filter((id) => !have.has(id) || now - have.get(id).at > MACRO_TTL);
-  const notes = [];
-  if (stale.length) {
-    const L = await Ledger.load(env, now), stmts = [];
-    await Promise.all(stale.map(async (id) => {
-      try {
-        const s = await M.fredSeries(L, id, now);
-        have.set(id, { id, at: now, body: JSON.stringify(s) });
-        stmts.push(env.DB.prepare('INSERT INTO macro_series (id, at, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, body = excluded.body').bind(id, now, JSON.stringify(s)));
-      } catch (e) { if (!(e instanceof ProviderError)) throw e; notes.push(id + ': ' + e.message); }
-    }));
-    await L.flush();
-    if (stmts.length) await batch(env, stmts);
-  }
-  const series = {};
-  let at = 0;
-  for (const [id, r] of have) { if (!M.SERIES[id]) continue; series[id] = parse(r.body) || []; at = Math.max(at, r.at); }
-  return json({ ok: true, series, names: M.SERIES, at: at || null, notes });
-}
-
-/* ── /macro/dates ───────────────────────────────────────────────────────── */
-export const DATES_TTL = 7 * DAY, DATES_PER_CALL = 20;
-export async function getMacroDates(env) {
-  const now = Date.now(), year = Number(nyDate(now).slice(0, 4));
-  const rows = (await guarded(env.DB.prepare("SELECT id, at, body FROM macro_series WHERE id LIKE 'dates:%'").all())).results || [];
-  const have = new Map(rows.map((r) => [r.id, r]));
-  const want = [];
-  for (const kind of Object.keys(M.RIDS)) for (let y = M.FIRST_YEAR; y <= year; y++) {
-    const id = `dates:${kind}:${y}`, r = have.get(id);
-    // Final once read after the year ended AND it listed days (an empty page may be a format change: read again weekly).
-    const final = r && Number(nyDate(r.at).slice(0, 4)) > y && (parse(r.body) || []).length > 0;
-    if (!r || (!final && now - r.at > DATES_TTL)) want.push([id, kind, y]);
-  }
-  const notes = [];
-  if (want.length) {
-    const L = await Ledger.load(env, now), stmts = [];
-    for (const [id, kind, y] of want.slice(0, DATES_PER_CALL)) {
-      try {
-        const days = await M.releaseDays(L, kind, y);
-        if (!days.length) notes.push(id + ': none listed');
-        have.set(id, { id, at: now, body: JSON.stringify(days) });
-        stmts.push(env.DB.prepare('INSERT INTO macro_series (id, at, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, body = excluded.body').bind(id, now, JSON.stringify(days)));
-      } catch (e) { if (!(e instanceof ProviderError)) throw e; notes.push(id + ': ' + e.message); }
-    }
-    await L.flush();
-    if (stmts.length) await batch(env, stmts);
-  }
-  const dates = {};
-  for (const [id, r] of have) { const kind = id.split(':')[1]; if (!M.RIDS[kind]) continue; dates[kind] = (dates[kind] || []).concat(parse(r.body) || []); }
-  for (const k of Object.keys(dates)) dates[k] = [...new Set(dates[k])].sort();
-  return json({ ok: true, dates, from: M.FIRST_YEAR, notes });
 }
 
 /* ── /earnings ──────────────────────────────────────────────────────────── */

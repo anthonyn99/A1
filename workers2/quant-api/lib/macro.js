@@ -1,0 +1,90 @@
+// The macro figures (FRED's public files), kept in D1 `macro_series` (migrations/0012_context.sql).
+//
+// FRED refuses Cloudflare's servers (HTTP 520 since 2026-12-12, found 2026-12-17: the series had stood still for five days
+// while every request asked all 15 again). So this worker never calls FRED. Tony's PC reads it, every MACRO_TTL, and the
+// snapshot runner on GitHub does when the PC is off (A1-Priv tools/macro-feed.mjs):
+//
+//   GET  /macro        { series: { ID: [[day, v]…] }, names, at, stale }   at = the OLDEST read; stale = ids past STALE_MS
+//   GET  /macro/dates  { dates: { kind: [day…] } }   past release days (FRED's calendar, 2025 on)
+//   GET  /macro/want   { want: [{ id, url }] }   what is due now: each series every MACRO_TTL, this year's release dates
+//                      weekly (a past year is final once read after it ended), the yields' whole history daily
+//   POST /macro        { rows: { id: [[day, v]…] | [day…] } } → { stored, refused }
+import { fail, json } from './http.js';
+import { bodyOf } from './charts.js';
+import { nyDate } from './time.js';
+import * as M from '../providers/macro.js';
+
+const HOUR = 3_600_000, DAY = 24 * HOUR;
+export const MACRO_TTL = 6 * HOUR, DATES_TTL = 7 * DAY, HIST_TTL = DAY, STALE_MS = 36 * HOUR;
+/** The yields' whole history, for the 2- and 10-year charts (providers/trackers.js). */
+export const HIST = { 'hist:DGS2': 'DGS2', 'hist:DGS10': 'DGS10' };
+const HIST_FROM = '1990-01-01', MAX_ROWS = 12_000;
+
+const noTable = (e) => /no such table/i.test(String((e && e.message) || e));
+async function guarded(p) { try { return await p; } catch (e) { if (noTable(e)) throw fail(503, 'the context tables are not there yet (D1 migration 0012_context.sql)'); throw e; } }
+const parse = (s) => { try { return JSON.parse(s); } catch (e) { return null; } };
+const isDay = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+const datesId = (id) => { const m = /^dates:(\w+):(\d{4})$/.exec(id); return m && M.RIDS[m[1]] ? { kind: m[1], year: Number(m[2]) } : null; };
+
+export async function getMacro(env, now = Date.now()) {
+  const rows = (await guarded(env.DB.prepare("SELECT id, at, body FROM macro_series WHERE id NOT LIKE '%:%'").all())).results || [];
+  const series = {};
+  let at = null;
+  const stale = new Set(Object.keys(M.SERIES));
+  for (const r of rows) {
+    if (!M.SERIES[r.id]) continue;
+    series[r.id] = parse(r.body) || [];
+    at = at == null ? r.at : Math.min(at, r.at);
+    if (now - r.at <= STALE_MS) stale.delete(r.id);
+  }
+  return json({ ok: true, series, names: M.SERIES, at, stale: [...stale] });
+}
+
+export async function getMacroDates(env) {
+  const rows = (await guarded(env.DB.prepare("SELECT id, body FROM macro_series WHERE id LIKE 'dates:%'").all())).results || [];
+  const dates = {};
+  for (const r of rows) { const d = datesId(r.id); if (d) dates[d.kind] = (dates[d.kind] || []).concat(parse(r.body) || []); }
+  for (const k of Object.keys(dates)) dates[k] = [...new Set(dates[k])].sort();
+  return json({ ok: true, dates, from: M.FIRST_YEAR });
+}
+
+/** What is due, from the stored rows ([{ id, at, empty }]) → [{ id, url }]. */
+export function wanted(rows, now = Date.now()) {
+  const have = new Map(rows.map((r) => [r.id, r])), out = [], year = Number(nyDate(now).slice(0, 4));
+  const due = (id, ttl) => !have.has(id) || now - have.get(id).at > ttl;
+  for (const id of Object.keys(M.SERIES)) if (due(id, MACRO_TTL)) out.push({ id, url: M.csvUrl(id, M.sinceDay(id, now)) });
+  for (const [id, s] of Object.entries(HIST)) if (due(id, HIST_TTL)) out.push({ id, url: M.csvUrl(s, HIST_FROM) });
+  for (const kind of Object.keys(M.RIDS)) for (let y = M.FIRST_YEAR; y <= year; y++) {
+    const id = `dates:${kind}:${y}`, r = have.get(id);
+    // Final once read after the year ended AND it listed days (an empty page may be a format change: read again weekly).
+    const final = r && Number(nyDate(r.at).slice(0, 4)) > y && !r.empty;
+    if (!final && due(id, DATES_TTL)) out.push({ id, url: M.calendarUrl(kind, y) });
+  }
+  return out;
+}
+export async function getMacroWant(env, now = Date.now()) {
+  const rows = (await guarded(env.DB.prepare('SELECT id, at, length(body) < 3 AS empty FROM macro_series').all())).results || [];
+  return json({ ok: true, want: wanted(rows, now) });
+}
+
+/** A posted list as it is stored, or null when it is not one FRED could have sent. */
+export function cleanRows(id, list) {
+  if (!Array.isArray(list) || list.length > MAX_ROWS) return null;
+  if (datesId(id)) return list.every((d) => isDay(d) && Number(d.slice(0, 4)) === datesId(id).year) ? [...new Set(list)].sort() : null;
+  if (!(M.SERIES[id] || HIST[id]) || !list.length) return null;
+  const ok = list.every((r, i) => Array.isArray(r) && r.length === 2 && isDay(r[0]) && Number.isFinite(r[1]) && (!i || r[0] > list[i - 1][0]));
+  return ok ? list : null;
+}
+export async function postMacro(env, req, now = Date.now()) {
+  const b = await bodyOf(req), rows = b && b.rows;
+  if (!rows || typeof rows !== 'object' || Array.isArray(rows)) throw fail(400, 'rows is needed');
+  const stored = [], refused = [], stmts = [];
+  for (const [id, list] of Object.entries(rows).slice(0, 60)) {
+    const clean = cleanRows(id, list);
+    if (!clean) { refused.push(id.slice(0, 40)); continue; }
+    stmts.push(env.DB.prepare('INSERT INTO macro_series (id, at, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, body = excluded.body').bind(id, now, JSON.stringify(clean)));
+    stored.push(id);
+  }
+  if (stmts.length) await guarded(env.DB.batch ? env.DB.batch(stmts) : (async () => { for (const s of stmts) await s.run(); })());
+  return json({ ok: true, stored, refused });
+}
