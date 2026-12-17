@@ -198,7 +198,8 @@ here in full and wins over any older doc:
 - **Helios refine 6** ("continue Helios refine 6"; Batch 16, 2026-12-17, HR0-HR11: today's session in every entry, full audit, Your Idea,
   one refresh broker, graded forecasts, a smarter Scanner, Journals, the ath-quant-desk study): read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\helios-refine-6.md`; after every sub-step tick it, log it, and update the
-  artifact's `#refine6` section (chapter 37) + the repo copy.
+  artifact's `#refine6` section (chapter 37) + the repo copy. **COMPLETE 2026-12-17**; its §0 lists Tony's open decisions and the
+  checks still due (Friday's first outlook and graded forecasts, the last two test ideas).
 - **Iris improvements** ("continue Iris", any change to Iris or TradeHub): Batch 9 (planned 2026-12-09, I0-I12 + MEM):
   **COMPLETE 2026-12-10**. Read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\iris.md`. Rulebook 23
   (every TradeHub change keeps Iris current) and 24 (Iris deletes only safely: asks first, undoable, never permanent) apply to every TradeHub edit.
