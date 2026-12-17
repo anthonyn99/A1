@@ -10,7 +10,7 @@
 //   5. the backup: with the fast lane down, a browser unit answers, with no account figures;
 //      otherwise the units only on a press: a press lists them, another asks one
 //   6. research goes to Gemini with search, with no account figure on its sheet
-//   7. Deep dive hands the question to MAGI
+//   7. Deep dive hands the question to Orca
 //   8. Settings opens from the dock in a popup (the brief, What changed? and the sidebar: tradehub-neo-dock.live.js)
 //   9. the pink only on Iris's surfaces; 1280, 820, 390 px (panel, slide-over, sheet);
 //      no task over 50 ms while an answer streams; no uncaught error
@@ -46,7 +46,8 @@ const ok = (name, cond, extra) => {
   });
   const { js, until, size, boot, tab, shot } = driver(c);
   const ai = () => api.posted.ai || [];
-  const orca = () => api.posted.orca || [];
+  // Analysis reads its own list of Orca runs when the page opens (Batch 14); that is not Iris asking anything.
+  const orca = () => (api.posted.orca || []).filter((x) => !(x.method === 'GET' && /^\/v1\/deliberations/.test(x.p)));
   // Each ask waits for ITS answer: one more answer than before, finished.
   let asked = 0;
   const ask = async (q) => {
@@ -138,7 +139,9 @@ const ok = (name, cond, extra) => {
   ok('research goes to Gemini with search', g && g.p === '/ai/gemini' && g.body.job === 'search', JSON.stringify(ai().slice(Math.max(0, n1 - 2)).map((x) => [x.p, x.body && x.body.job])) + ' | ' + (await js(`return [...document.querySelectorAll('[data-nq-a]')].map(function(a){return a.dataset.state+':'+a.innerText.replace(/\\s+/g,' ').slice(0,60);}).join(' || ');`)));
   ok('...with no account figure on its sheet', g && !g.body.facts.some((f) => f.private || f.pack === 'portfolio' || f.pack === 'journal'));
   await js(`window.__opened=[]; ${lastA()}.querySelector('[data-nq-deep]').click(); 1`);
-  ok('Deep dive hands the question to MAGI (#tb=)', await until(`window.__opened.some(function(o){return /#tb=/.test(o[0]) || /magi/i.test(o[1]);})`, 3000), await js(`return JSON.stringify(window.__opened);`));
+  for (let i = 0; i < 30 && !orca().some((x) => x.method === 'POST' && /^\/v1\/deliberations/.test(x.p)); i++) await sleep(150);
+  const dv = orca().find((x) => x.method === 'POST' && /^\/v1\/deliberations/.test(x.p));
+  ok('Deep dive hands the question to Orca, and opens no MAGI tab', dv && /TSLA/.test(dv.body || '') && await js(`return window.__opened.length === 0;`), JSON.stringify((api.posted.orca || []).slice(-4)).slice(0, 400) + await js(`return JSON.stringify(window.__opened);`));
 
   console.log('\nSettings, from the dock');
   await js(`document.querySelector('[data-nq-dock] [data-nq-settings-btn]').click(); 1`);
