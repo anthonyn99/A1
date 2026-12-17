@@ -85,15 +85,16 @@ test('Orca: no report before its grace, none on a weekend, one a day; a lost ref
 });
 
 test('queued for the PC: the beat carries it, one host takes it, a copy that was current is not counted', async () => {
-  const f = await fixture(), now = Date.now();
+  const f = await fixture(), now = ny(THU, '12:20');
   const id = f.sql.prepare("INSERT INTO refreshes (day, source, who, why, state, asked) VALUES (?, 'news', 'Tony', 'asked Iris', 'queued', ?)").run(THU, now).lastInsertRowid;
   const beat = await f.j(f.H.postBeat(f.env, { host: 'pc', jobs: ['scan'], seen: { news: now - 9e6, junk: 5 } }, now));
   assert.equal(beat.refresh.length, 1); assert.equal(beat.refresh[0].source, 'news');
   assert.equal((await f.j(f.H.postBeat(f.env, { host: 'live' }, now))).refresh, undefined);
   assert.deepEqual([(await f.j(f.F.takeRefresh(f.env, { id: Number(id) }, now))).taken, (await f.j(f.F.takeRefresh(f.env, { id: Number(id) }, now))).taken], [true, false]);
-  await f.done(Number(id), now, { unused: true });
+  assert.equal((await f.get(now)).sources.find((x) => x.id === 'news').at, now - 9e6, 'the beat says how new the copy is');
+  await f.done(Number(id), now, { unused: true, note: 'a News search is running' });
   const s = (await f.get(now)).sources.find((x) => x.id === 'news');
-  assert.equal(s.used, 0); assert.equal(s.at, now - 9e6, 'the beat says how new the copy is'); assert.equal(s.open, null);
+  assert.equal(s.used, 0); assert.equal(s.open, null); assert.equal(s.last.note, 'a News search is running', 'why it was not done is still shown');
 });
 
 test('the switch: off refuses and drops what waits; Claude may turn it off, never on', async () => {
