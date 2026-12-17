@@ -69,8 +69,7 @@ const JOURNAL = { savedAt: NOW - 86400000,
     await js(`return [...document.querySelectorAll('.tbf-j > * .k')].map(x=>x.textContent).join('|');`) === 'Win rate|Wins|Losses|Open|Profit factor|Expectancy',
     await js(`return [...document.querySelectorAll('.tbf-j > * .k')].map(x=>x.textContent).join('|');`));
   ok('Expectancy = net ÷ closed (+100 −50 +30 +20 = +100 over 4 → $25.00)', /\$25\.00/.test(await cell('Expectancy') || ''), await cell('Expectancy'));
-  // The new look (L0, 2026-12-09) sets the Journal's figures three across in even cells; the classic look keeps two across.
-  ok('desktop: two across in the classic look (Expectancy takes the last row whole), three even across in the new look', await js(`var g=document.querySelector('.tbf-j'); var e=[...g.children].pop(), n=getComputedStyle(g).gridTemplateColumns.split(' ').length; return document.documentElement.classList.contains('tb-v2') ? n===3 && e.getBoundingClientRect().width < g.getBoundingClientRect().width*0.4 : n===2 && e.getBoundingClientRect().width > g.getBoundingClientRect().width*0.9;`));
+  ok('desktop: the figures sit three even across', await js(`var g=document.querySelector('.tbf-j'); var e=[...g.children].pop(), n=getComputedStyle(g).gridTemplateColumns.split(' ').length; return n===3 && e.getBoundingClientRect().width < g.getBoundingClientRect().width*0.4;`));
   ok('the stats card is no taller than the curve beside it', await js(`var s=document.querySelector('.tbf-j').getBoundingClientRect(), t=document.querySelector('.tbj-top > .tb-card').getBoundingClientRect(); return s.height <= t.height + 2;`),
     await js(`return document.querySelector('.tbf-j').getBoundingClientRect().height+' vs '+document.querySelector('.tbj-top > .tb-card').getBoundingClientRect().height;`));
   await shot('journal');

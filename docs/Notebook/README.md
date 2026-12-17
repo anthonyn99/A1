@@ -403,7 +403,7 @@ page says never changes. Pass
 `look: 'lumen'` or `look: 'off'` at mount: either loads `apps/lumen.css`, rewritten
 to the instance's key, and every rule in it needs the root's `nb-look-lumen` class.
 `Notebook.look(key, 'lumen' | 'off')` turns that class on and off while the
-instance runs (TradeHub calls it when its sidebar's New look row changes). A mount
+instance runs (TradeHub mounts with lumen and never changes it). A mount
 without `look` never loads the sheet and keeps MyJournal's look exactly. lumen is
 TradeHub's list: Geist, sharp corners, a purple chosen page, the pink focus ring.
 

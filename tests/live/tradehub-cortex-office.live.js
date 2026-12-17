@@ -271,11 +271,6 @@ const ok = (name, cond, extra) => {
     const phoneLamps = await js(`return { dev: document.documentElement.dataset.dev, lamps: globalThis._tbOps.cortexDesk.lamps() };`);
     ok('phone: built at phone size, every room is lit by its lamp, as on a computer', phoneLamps.dev === 'phone' && Object.keys(phoneLamps.lamps).length === 7 && Object.values(phoneLamps.lamps).every((l) => l && l.y > 0.9), JSON.stringify(phoneLamps));
     await shot('office-390-lit');
-    await size(1600, 1000);
-    await boot({ quant: true, ls: { tb_look: 'classic' } });
-    await tab('cortex'); await until(`document.querySelector('[data-ncx-sub]')`, 15000);
-    await sub('Desk'); await until(`document.querySelector('[data-ncx-desk-row]')`, 10000);
-    ok('the classic look: the cards, no office', await js(`return !document.querySelector('[data-ncx-office],[data-ncx-floor]') && document.querySelectorAll('[data-ncx-desk-row]').length===4;`));
 
     ok('no page errors', errs.length === 0, errs.join(' | '));
   } catch (e) { ok('the run finished', false, e.stack); }

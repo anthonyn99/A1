@@ -412,6 +412,19 @@
       "approved": "2026-11-02: Tony approved deletion so the cleanup runs on its own; this key is a retired timestamp flag"
     },
     {
+      "id": "tradehub-old-look-flag",
+      "store": "localStorage",
+      "program": "tradehub",
+      "origin": "a1-priv",
+      "category": "unused",
+      "capDays": 0,
+      "exact": ["tb_look"],
+      "owner": "tradehub.html's New look / Old look switch, removed 2026-12-17",
+      "reason": "Held 'classic' on a device switched to the old look. The old look and its switch are gone; nothing reads this key. A display flag, no user data.",
+      "delete": true,
+      "approved": "2026-12-17: Tony asked for the old look and its switcher to be purged completely"
+    },
+    {
       "id": "moved-programs-old-origin",
       "store": "localStorage",
       "program": "index",

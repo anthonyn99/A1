@@ -152,7 +152,6 @@ const WB = [
   WB[0].tickers.pop();
   await js(`${mgr('[data-wlm-refresh]')}.click(); 1`); await sleep(800);
   await tab('portfolio');
-  // The classic look's button is .tb-refresh-ic, the new look's .tbv2-btn.tb-refresh-arrow: both found by their label.
   const PR = '#tradeboard-root [aria-label="Refresh the portfolio"]';
   await until(`document.querySelector(${JSON.stringify(PR + ' svg path')})`, 8000);
   ok('…and on Portfolio\'s top-right refresh', (await arrowW(PR)) === '2.5px', await arrowW(PR));

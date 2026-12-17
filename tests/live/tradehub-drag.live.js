@@ -162,18 +162,14 @@ async function gripChecks(c, name, boxJs, key, reopen) {
 
   // ── 1. theme ─────────────────────────────────────────────────────────────
   console.log('theme');
-  // These are the classic look's MAGI colours; the new look (default since 2026-12-09, html.tb-v2) has its own.
   await load(c, 1440, 900, false);
-  await evalJs(c, "localStorage.setItem('tb_look','classic'); return 1;");
-  await load(c, 1440, 900, false, true);
   ok('--ac is MAGI purple', (await evalJs(c, "return getComputedStyle(document.getElementById('tradeboard-root')).getPropertyValue('--ac').trim();")) === '#c0aeea');
   ok('--gold is still real gold', (await evalJs(c, "return getComputedStyle(document.getElementById('tradeboard-root')).getPropertyValue('--gold').trim();")) === '#e0b874');
-  ok('wordmark is #dbd0f5', (await css(c, '.tb-desktop-header .suite-title', 'color')) === 'rgb(219, 208, 245)');
   ok('no Fraunces / DM fonts loaded', (await evalJs(c, "return [...document.querySelectorAll('link[href*=\"fonts.googleapis\"]')].map(l=>l.href).join(' ');")).search(/Fraunces|DM\+Sans|Bebas/) < 0);
   ok('body is data-hoverfx="magi"', (await evalJs(c, "return document.body.dataset.hoverfx;")) === 'magi');
-  // The sidebar since 2026-11-15 (a pill bar before): the active tab is purple-tinted, purple label.
-  ok('active tab is a purple pill', (await evalJs(c, `var e=${tab(DESK, 'portfolio')}; return e.classList.contains('active') && getComputedStyle(e).color==='rgb(192, 174, 234)';`)));
-  ok('Connect button: solid purple, dark label, no halo', await evalJs(c, `var b=[...document.querySelectorAll('button')].find(b=>/Connect to Webull/.test(b.textContent)); if(!b) return false; var s=getComputedStyle(b); return s.backgroundColor==='rgb(192, 174, 234)'&&s.color==='rgb(26, 26, 29)'&&s.boxShadow==='none';`));
+  // The sidebar since 2026-11-15 (a pill bar before): the active tab is tinted.
+  ok('the active tab is marked', (await evalJs(c, `var e=${tab(DESK, 'portfolio')}; return e.classList.contains('active');`)));
+  ok('offline Portfolio offers Connect as its primary button', await evalJs(c, `return /Connect to Webull/.test((document.querySelector('.tbv2-btn.primary')||{}).textContent||'');`));
   const pb = await rect(c, tab(DESK, 'journal'));
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pb.x, y: pb.y }); await sleep(300);
   // hoverfx's StudyOS highlight since 2026-11-03 (the flat brightness(1.15) lift is gone):

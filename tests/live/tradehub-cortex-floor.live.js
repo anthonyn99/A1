@@ -2,7 +2,7 @@
 // the Desk is a three.js office (tests/live/tradehub-cortex-office.live.js); this floor is what it falls back to without
 // WebGL, so this test turns WebGL off in the page. One platform and name plate per desk and shared agent, a click opens
 // that desk's details, frames stop when the floor is off screen, and leaving the sub-tab leaves no canvas, plate or frame
-// behind (rulebook 22). The classic look keeps the cards only.
+// behind (rulebook 22).
 //
 // Run: node tests/live/tradehub-cortex-floor.live.js   (own CDP_PORT; SHOTS_DIR=<dir> keeps a picture)
 'use strict';
@@ -79,12 +79,6 @@ const ok = (name, cond, extra) => {
     await countFrames(); await sleep(700);
     ok('the floor holds still', (await js(`return window.__rafN;`)) <= 2);
     await c.send('Emulation.setEmulatedMedia', { features: [] });
-
-    console.log('\n6. The classic look keeps the cards only');
-    await boot({ quant: true, ls: { tb_look: 'classic' } });
-    await tab('cortex'); await until(`document.querySelector('[data-ncx-sub]')`, 15000);
-    await sub('Desk'); await until(`document.querySelector('[data-ncx-desk-row]')`, 10000);
-    ok('no floor in the classic look', await js(`return !document.querySelector('[data-ncx-floor]');`));
 
     ok('no page errors', errs.length === 0, errs.join(' | '));
   } catch (e) { ok('the run finished', false, e.stack); }

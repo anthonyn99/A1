@@ -60,7 +60,7 @@ const worker = {
   await sleep(2200);
   await shot('tradehub-intro');
   ok('it covers the app', await js(`var r=document.getElementById('tb-intro').getBoundingClientRect(); return r.width===innerWidth && r.height===innerHeight;`));
-  // Horizon (2026-12-13): the new look's caption in capitals (Geist, no period); the call in Geist Mono between two hairlines.
+  // Horizon (2026-12-13): the caption in capitals (Geist, no period); the call in Geist Mono between two hairlines.
   ok('the caption reads in capitals, in Geist, with no period', await js(`var s=document.querySelector('#tb-intro .tbi-sub'), c=getComputedStyle(s); return s.innerText === 'YOUR TRADING, CENTRALIZED' && /^Geist/.test(c.fontFamily) && getComputedStyle(s, '::after').content === 'none';`),
     await js(`var s=document.querySelector('#tb-intro .tbi-sub'); return s.innerText + ' | ' + getComputedStyle(s).fontFamily + ' | ' + getComputedStyle(s, '::after').content;`));
   ok('the call to continue is in Geist Mono between two hairlines', await js(`var c=document.querySelector('#tb-intro .tbi-cta'), cs=getComputedStyle(c); return /Geist Mono/.test(cs.fontFamily) && /CONTINUE/.test(c.innerText) && getComputedStyle(c, '::before').width === '48px' && getComputedStyle(c, '::after').width === '48px';`));
