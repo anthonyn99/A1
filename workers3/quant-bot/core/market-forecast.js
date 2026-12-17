@@ -44,6 +44,7 @@ export function daysRow(u, bars, day) {
     ...Object.fromEntries(HORIZONS.map((h) => ['f' + h, r6(a.avg[h])])), ...plain(c) };
 }
 
+/** A streak's group: up3, up5, down3 or down5; null under MIN_STREAK. */
 export const bucketOf = (n) => (Math.abs(n) < MIN_STREAK ? null : (n > 0 ? 'up' : 'down') + (Math.abs(n) >= 5 ? 5 : 3));
 export const BUCKET_TEXT = { up3: 'Up 3 or 4 days in a row', up5: 'Up 5 or more days in a row', down3: 'Down 3 or 4 days in a row', down5: 'Down 5 or more days in a row' };
 
@@ -80,6 +81,7 @@ export function worthText(rec) {
   if (rec.days < NEED_DAYS) return `No weight yet: ${rec.days} of ${NEED_DAYS} days graded.`;
   return 'No weight: it does not beat the plain average.';
 }
+/** A record's result and its worth, as the Scouts read it. */
 export const recordText = (rec, h) => [rightText(rec, h), worthText(rec)].filter(Boolean).join(' ');
 /** The seven-year test in one line. `set` = { 1: rec, 5: rec, 20: rec } of the stored test (tools/strat/forecast-study.mjs), each
  *  with `pass`: did it beat the plain average in the first 70% of the days AND in the newest 30%, kept back until the end. */

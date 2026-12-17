@@ -65,6 +65,7 @@ export function oldAfter(id, now) {
   const d = lastDay(now, closeMinute);   // the scan: its last run of the session
   return d ? atMinute(d, closeMinute(d)) - 10 * MIN : 0;
 }
+/** Is a copy of source `id` from `at` too old to trade on at `now`? */
 export const isOld = (id, at, now) => !(Number(at) > 0) || Number(at) < oldAfter(id, now);
 
 const ago = (ms) => { const m = Math.max(1, Math.round(ms / MIN)); return m < 60 ? m + ' min' : Math.round(m / 60) + ' h'; };
