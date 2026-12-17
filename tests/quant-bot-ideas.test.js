@@ -81,7 +81,7 @@ test('a tested idea: passed, with its numbers and where its strategy is now', as
   assert.equal((await f.call('GET', '/research/request')).ideas.length, 0);
   await f.call('POST', '/lab/runs', runRec('run-a-00001', { outcome: 'running' }));
   assert.equal((await f.idea(id)).status, 'running', 'the run starting settles nothing');
-  f.sql.exec(`INSERT INTO strategies (id, version, hash, name, stage, spec, gate, created, updated) VALUES ('soxx-dip', 1, 'h', 'SOXX dip', 'shadow', '{}', '{}', 1, 1);
+  f.sql.exec(`INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, created, updated) VALUES ('soxx-dip', 1, 'h', 'SOXX dip', 'shadow', '{}', '{}', '[]', 1, 1);
     INSERT INTO strategy_life (id, version, stage, since, why, updated) VALUES ('soxx-dip', 1, 'shadow', 1, 'Into shadow: it passed the Helios Gate', 1);
     INSERT INTO shadow_open (id, version, at, body, days, trades, pnl) VALUES ('soxx-dip', 1, 1, '[]', 3, 4, 6.5)`);
   await f.call('POST', '/lab/runs', runRec('run-a-00001', { ideas: [{ id, read: 'Buy a pullback in SOXX, sell after five days.', desk: 'swing', why: 'It holds for days.', verdict: 'It made money after costs.' }],
