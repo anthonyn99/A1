@@ -39,6 +39,9 @@ function fakeBot() {
     if (p === '/lab/runs') return { json: { ok: true, runs: [] } };
     if (p === '/briefs') return { json: { ok: true, briefs: [{ day: '2026-11-27', ready: true, headline: 'Up $31.50' }] } };
     if (p.startsWith('/brief/')) return { json: { ok: true, day: p.slice(7), brief: { day: p.slice(7), headline: 'Up $31.50 (+0.63%) · 2 trades', commentary: 'VWAP rejections worked in a weak tape.', claude: true, lineup: [{ id: 'vwap-rej', name: 'VWAP rejection' }], perStrategy: [], changes: [], ready: true } } };
+    if (p === '/outlook') return { json: { ok: true, at: now, graded: 0, record: {}, outlooks: [{ day: '2026-11-30', slot: 'midday', at: now, price: 690, move: null, releases: [{ name: 'November ISM Manufacturing PMI', kind: 'ism', date: '2026-12-01', at: now + 72000000 }],
+      inputs: [['regime', -1], ['session', 1], ['rates', 0], ['weekly', 1, true]].map(([id, vote, stale]) => ({ id, vote, text: 'as read', source: 'test', at: now, ...(stale ? { stale } : {}) })),
+      stocks: [{ symbol: 'NVDA', tone: 'good', impact: 90, n: 1, text: 'x', at: now }, { symbol: 'AMD', tone: 'bad', impact: 75, n: 1, text: 'y', at: now, unconfirmed: true }] }] } };   // HR6
     if (p === '/settings') return { json: { ok: true, version: 1, settings: { mode: 'paper', paused: false } } };
     return { status: 404, json: { ok: false, error: 'no route ' + p } };
   };

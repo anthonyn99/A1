@@ -133,7 +133,7 @@ export function leanOf(inputs, set) {
 export function outlookText(o, set) {
   if (!o) return 'No outlook written yet.';
   const l = leanOf(o.inputs, set);
-  return `${l.up} point${l.up === 1 ? 's' : ''} up, ${l.down} down, ${l.flat} neither. ` + (l.weighted ? (l.lean ? `The ones that have earned weight point ${l.lean > 0 ? 'up' : 'down'}.` : 'The ones that have earned weight cancel out.') : 'None has beaten the plain average yet, so it is a picture, not a call.');
+  return `${l.up} input${l.up === 1 ? ' points' : 's point'} up, ${l.down} down, ${l.flat} neither. ` + (l.weighted ? (l.lean ? `The ones that have earned weight point ${l.lean > 0 ? 'up' : 'down'}.` : 'The ones that have earned weight cancel out.') : 'None has beaten the plain average yet, so it is a picture, not a call.');
 }
 /** An input's record in words ('' while nothing is graded). */
 export const inputText = (rec) => (rec && rec.n ? `right ${rec.right} of ${rec.n}, the usual direction alone ${rec.plain}` + (rec.weight ? '' : ', no weight') : '');
