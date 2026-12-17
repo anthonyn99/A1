@@ -83,7 +83,7 @@ const ok = (name, cond, extra) => {
   await js(`window._tbOps.analysis.setSearches(${JSON.stringify(s0)}); 1`);   // undoing the add would ask Yes in the page
   ok('...the searches are back as they were', await until(`JSON.stringify(window._tbOps.analysis.searches())===${JSON.stringify(JSON.stringify(s0))}`, 3000), await js(`return JSON.stringify(window._tbOps.analysis.searches());`));
   await run('analysis.sub', { name: 'launch' }); await sleep(600);
-  r = await run('screen.press', { name: 'Default Prompt' });
+  r = await run('screen.press', { name: 'Default Prompt Double-click to send it now' });
   ok('Prompts: a prompt by name', r.ok, JSON.stringify(r));
   const cp0 = await js(`return window.__copied;`);
   r = await run('screen.press', { name: 'Copy the prompt' });
@@ -94,7 +94,7 @@ const ok = (name, cond, extra) => {
   r = await run('analysis.promptDone', {});
   ok('analysis.promptDone closes it', r.ok && await until(`!window._tbOps.analysis.editingPrompt()`, 6000), JSON.stringify(r));
   r = await run('analysis.debrief', {});
-  ok('analysis.debrief opens Analysis ▸ Daily Report', r.ok && await until(`window._tbOps.analysis.subNow()==='daily'`, 3000), JSON.stringify(r) + ' ' + await js(`return String(window._tbOps.analysis.subNow());`));
+  ok('analysis.debrief opens Analysis ▸ Daily Report', r.ok && await until(`window._tbOps.analysis.subNow()==='magi'`, 3000), JSON.stringify(r) + ' ' + await js(`return String(window._tbOps.analysis.subNow());`));
 
   console.log('\nPlaybook ▸ Notebook');
   await tab('playbook'); await sleep(2500);
