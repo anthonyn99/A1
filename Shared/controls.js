@@ -1086,9 +1086,23 @@
   // A view that redraws under a still pointer (a live quote card, a ticking list) puts a new copy of the hovered
   // element in the same place: the tip moves to the copy and stays up, never fading out and back in (Tony 2026-12-11).
   var tip = null, tipFor = null, tipTimer = 0, tipRect = null, stripped = [];
+  // A `display:contents` element (a grid row made of cells) has no box of its own: its rect is all zeros, which sent
+  // its tooltip to the top-left of the screen. Its box is then the union of its children's.
+  function boxOf(el) {
+    var r = el.getBoundingClientRect();
+    if (r.width || r.height || !el.children || !el.children.length) return r;
+    var l = Infinity, t = Infinity, rt = -Infinity, bt = -Infinity;
+    for (var i = 0; i < el.children.length; i++) {
+      var c = boxOf(el.children[i]);
+      if (!c.width && !c.height) continue;
+      l = Math.min(l, c.left); t = Math.min(t, c.top); rt = Math.max(rt, c.right); bt = Math.max(bt, c.bottom);
+    }
+    if (l === Infinity) return r;
+    return { left: l, top: t, right: rt, bottom: bt, width: rt - l, height: bt - t };
+  }
   function sameSpot(el) {
     if (!tipFor || tipFor.isConnected || !tipRect) return false;
-    var r = el.getBoundingClientRect();
+    var r = boxOf(el);
     return Math.abs(r.left - tipRect.left) < 3 && Math.abs(r.top - tipRect.top) < 3 && Math.abs(r.width - tipRect.width) < 3 && Math.abs(r.height - tipRect.height) < 3;
   }
   function hideTip() {
@@ -1123,7 +1137,7 @@
     }
     hideTip();
     tipFor = el;
-    tipRect = el.getBoundingClientRect();
+    tipRect = boxOf(el);
     tipTimer = setTimeout(function () {
       if (tipFor && tipFor !== el && tipFor.isConnected && tipFor._a1cTipWait != null) { text = tipFor._a1cTipWait; el = tipFor; }
       if (el) el._a1cTipWait = null;
@@ -1138,7 +1152,7 @@
       tip.style.setProperty('--p-tx', pal.dark ? '#f4f3f0' : '#26232b');
       tip.style.setProperty('--a1c-tip-font', isVeda(el) ? "'Nunito','Inter',system-ui,sans-serif" : "'Inter',system-ui,sans-serif");
       mount(tip, el);
-      var r = el.getBoundingClientRect(), o = fixedOrigin(tip);
+      var r = boxOf(el), o = fixedOrigin(tip);
       var tw = tip.offsetWidth, th = tip.offsetHeight;
       var top = r.top - th - 8; if (top < 6) top = r.bottom + 8;
       var left = Math.min(Math.max(6, r.left + r.width / 2 - tw / 2), vw() - tw - 6);
