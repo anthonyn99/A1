@@ -87,6 +87,10 @@ function define(id, o) {
     root: o.root !== undefined ? o.root : prev.root,
     hard: o.hard !== undefined ? !!o.hard : !!prev.hard,
     allowRemove: o.allowRemove !== undefined ? !!o.allowRemove : (prev.allowRemove !== undefined ? prev.allowRemove : true),
+    removeNote: o.removeNote || prev.removeNote || '',   // why, when allowRemove is false
+    minLength: o.minLength || prev.minLength || 0,
+    // Only a signed-in device may create this lock (the worker checks its pass).
+    needsPass: o.needsPass !== undefined ? !!o.needsPass : !!prev.needsPass,
     offline: o.offline !== undefined ? !!o.offline : !!prev.offline,
     // A biometric with no password behind it (Plans' consent check): never
     // asked about on the worker, only enrolled / verified on this device.
@@ -269,7 +273,7 @@ function mailBody(d) {
 }
 var workerBackend = {
   verify: function (d, pw) { return post('/auth/journal/verify', idBody(d, { password: pw })); },
-  set: function (d, pw, hint, current) { return post('/auth/journal/set-lock', idBody(d, { password: pw, hint: hint || '', current: current || undefined })); },
+  set: function (d, pw, hint, current) { return post('/auth/journal/set-lock', idBody(d, { password: pw, hint: hint || '', current: current || undefined, pass: d.needsPass ? (passGet() || undefined) : undefined })); },
   remove: function (d, pw) { return post('/auth/journal/remove-lock', idBody(d, { password: pw })); },
   hint: function (d) { return post('/auth/journal/hint', idBody(d, mailBody(d))); },
   resetRequest: function (d) { return post('/auth/reset/request', idBody(d, mailBody(d))); },
@@ -731,6 +735,8 @@ function netErr(r) {
   if (r && (r._status === 429 || r.error === 'throttled')) return 'Too many attempts. Try again in ' + Math.ceil((r.retryAfter || 900) / 60) + ' min.';
   return null;
 }
+// A new password this lock will not take, as the words to show; '' when fine.
+function tooShort(d, p) { return d.minLength && p.length < d.minLength ? 'Use at least ' + d.minLength + ' characters.' : ''; }
 function enterSubmits(inputs, b) {
   inputs.forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); b.click(); } }); });
 }
@@ -908,6 +914,7 @@ function scrResetCode(d, card, back, to) {
     var c = code.value.trim(), p = np.input.value, p2 = np2.input.value;
     if (!c) { err.textContent = 'Enter the code from the email.'; return; }
     if (!p.trim()) { err.textContent = 'Choose a new password.'; return; }
+    if (tooShort(d, p)) { err.textContent = tooShort(d, p); np.input.classList.add('bad'); return; }
     if (p !== p2) { err.textContent = 'The passwords don\'t match.'; np2.input.classList.add('bad'); return; }
     busy(go, true, 'Resetting…'); err.textContent = '';
     var hadBio = !!bioRec(d);
@@ -950,6 +957,7 @@ function scrSet(d, card) {
   go.onclick = function () {
     var p = np.input.value, p2 = np2.input.value;
     if (!p.trim()) { err.textContent = 'Choose a password.'; np.input.classList.add('bad'); return; }
+    if (tooShort(d, p)) { err.textContent = tooShort(d, p); np.input.classList.add('bad'); return; }
     if (p !== p2) { err.textContent = 'The passwords don\'t match.'; np2.input.classList.add('bad'); return; }
     busy(go, true, 'Saving…'); err.textContent = '';
     be(d).set(d, p, hintIn.value).then(function (r) {
@@ -984,6 +992,7 @@ function scrChange(d, card) {
     var c = cur.input.value, p = np.input.value, p2 = np2.input.value;
     if (!c) { err.textContent = 'Enter your current password.'; cur.input.classList.add('bad'); return; }
     if (!p.trim()) { err.textContent = 'Choose a new password.'; return; }
+    if (tooShort(d, p)) { err.textContent = tooShort(d, p); np.input.classList.add('bad'); return; }
     if (p !== p2) { err.textContent = 'The new passwords don\'t match.'; np2.input.classList.add('bad'); return; }
     var w = tooMany(d); if (w) { err.textContent = 'Too many attempts. Wait ' + w + 's.'; return; }
     busy(go, true, 'Changing…'); err.textContent = '';
@@ -1048,7 +1057,7 @@ function scrMenu(d, card) {
   menu.appendChild(B('', 'key', 'Change password', function () { scrChange(d, card); }));
   menu.appendChild(B('dg', 'trash', 'Remove lock', function () {
     if (d.allowRemove) { scrRemove(d, card); return; }
-    info(d, 'This lock stays on', d.label + "'s password also protects its data on the server, so removing it would open that to anyone. You can change it instead.", false,
+    info(d, 'This lock stays on', d.removeNote || d.label + "'s password also protects its data on the server, so removing it would open that to anyone. You can change it instead.", false,
       function () { scrMenu(d, card); });
   }));
   fill(card, header(d, 'lock', 'Lock settings', open_ ? 'Unlocked on this device.' : 'Locked on this device.').concat([
