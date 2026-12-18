@@ -165,7 +165,12 @@ const STUB = `(() => {
     ok('...Tony answers in Orca, Veda in MAGI, with the real times', await js(`var t=document.querySelector('${R} .dbf-modal').textContent; return /Tony · Orca/.test(t)&&/Veda · MAGI/.test(t)&&!/Debrief in MAGI/.test(t);`));
     await js(`document.querySelector('${R} .dbf-auto input').click(); 1`);
     ok('...the automatic switch is saved beside Veda\'s own choices', await until(`(d=>d&&d.tony.auto===false&&d.tony.engine==='orca'&&d.veda.engine==='magi'&&d.veda.units.length)(__fakeFs.docs['dashboards/catalyst_debrief'])`, 4000), await js(`return JSON.stringify(__fakeFs.docs['dashboards/catalyst_debrief']);`));
+    const plans = async () => JSON.parse(await js('return JSON.stringify((window.__plans||[]).map(p=>p.items.map(i=>[i.title,i.dueAt,i.units.length])));'));
+    ok('...and Orca is told there is nothing to run by itself', await until(`(window.__plans||[]).some(p=>p.items.length===0)`, 12000), JSON.stringify(await plans()));
     await js(`document.querySelector('${R} .dbf-auto input').click(); 1`); await until(`__fakeFs.docs['dashboards/catalyst_debrief'].tony.auto===true`, 4000);
+    ok('...switched back on, the plan is sent again: every Med and High card, 30 minutes after it', await until(`(window.__plans||[]).length && window.__plans[window.__plans.length-1].items.length===4`, 12000), JSON.stringify(await plans()));
+    { const p = (await plans()).pop() || []; const cpi = p.find((x) => /November CPI Report, Initial Jobless Claims/.test(x[0]));
+      ok('...the grouped card once, at 4:00 AM ET for a 3:30 release', cpi && new Date(cpi[1]).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) === '4:00 AM', JSON.stringify(p)); }
     await key('Escape'); await sleep(250);
 
     // ── Analysis ▸ Catalysts ──
@@ -188,9 +193,12 @@ const STUB = `(() => {
 
     if (tag === 'pc') {
       // ── Usage ──
-      await sleep(3000); await js('window.__net=[]; window.__plans=[]; 1'); await sleep(20000);
+      await sleep(3000); await js('window.__net=[]; 1'); await sleep(20000);
       const idle = await js(`return JSON.stringify(window.__net.filter(x=>/orca|personal-ai|quant-api/.test(x)));`);
       ok('a page left alone asks Orca for nothing', idle === '[]', idle);
+      await open('catalysts', ''); await sleep(12000);
+      const sent = await js(`return JSON.stringify(window.__net.filter(x=>/^(POST|PUT|DELETE) /.test(x)));`);
+      ok('a reload writes nothing: no plan, no settings, no run', sent === '[]', sent);
     }
   }
   ok('no page errors', errs.length === 0, errs.join(' | '));
