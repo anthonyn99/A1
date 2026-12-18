@@ -5,7 +5,7 @@
 //   Analysis ▸ Catalysts shows the newest under the cards; the gear holds the settings; #debrief=<tag> opens the popup;
 //   nothing is asked of Orca while nothing happens, and a reload writes nothing.
 //
-// Run: CDP_PORT=9363 node tests/live/tradehub-debrief.live.js   (ONLY=pc for one size)
+// Run: CDP_PORT=9363 node tests/live/tradehub-debrief.live.js   (ONLY=pc for one size; wide only when asked)
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -99,7 +99,7 @@ const STUB = `(() => {
   const inside = (sel) => js(`var b=document.querySelector('${sel}').getBoundingClientRect(); return b.left>=0&&b.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;`);
   await c.send('Storage.clearDataForOrigin', { origin: ORIGIN, storageTypes: 'all' });
 
-  for (const [w, h, tag] of [[1440, 900, 'pc'], [880, 1180, 'tablet'], [390, 844, 'phone']].filter((x) => !process.env.ONLY || x[2] === process.env.ONLY)) {
+  for (const [w, h, tag] of [[1440, 900, 'pc'], [880, 1180, 'tablet'], [390, 844, 'phone'], [2560, 1300, 'wide']].filter((x) => (process.env.ONLY ? x[2] === process.env.ONLY : x[2] !== 'wide'))) {
     console.log('\n' + tag);
     await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 700 });
     await c.send('Page.navigate', { url: ORIGIN + '/A1/Shared/tni.js' }); await sleep(300);
