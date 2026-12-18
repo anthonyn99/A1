@@ -68,7 +68,7 @@ const STUB = `(() => {
     if (one) { const r = load().find((x) => x.id === one[1]); return r ? J(whole(r)) : J({ error: { message: 'not found' } }, 404); }
     if (/tradehub\\/report$/.test(at.pathname)) return J({ ok: true, digest: ${JSON.stringify(DIGEST)}, model: 'stub', builtAt: Date.now() });
     if (/debrief\\/plan$/.test(at.pathname)) { if (m === 'POST') (window.__plans = window.__plans || []).push(JSON.parse(opts.body)); return J({ ok: true }); }
-    if (/analysis-config|daily-reminder/.test(at.pathname)) return J({ ok: true });
+    if (/analysis-config|daily-reminder|watchlist$/.test(at.pathname)) return J({ ok: true });
     return real.apply(this, arguments);
   };
 })();`;
