@@ -1,7 +1,9 @@
 // TradeHub ▸ Analysis refine (Batch 17, A1-Priv docs/TradeHub/analysis-refine.md), in the real page against the fake
 // Firestore and a stubbed Orca, at PC, tablet and phone size:
 //   the saved searches live in Searches and are edited in a popup (add, change, drag, remove after a question), saved
-//   once as it closes; Launch holds none of it.
+//   once as it closes; Launch holds none of it;
+//   each report has a prompt linked to it (its gear, the cards over Launch), or none; the stars are gone; a double tap
+//   still sends a prompt at once; the settings reach the worker only when they changed.
 //
 // Run: CDP_PORT=9361 node tests/live/tradehub-analysis-refine.live.js
 'use strict';
@@ -33,7 +35,7 @@ const STUB = `(() => {
     const at = new URL(String((url && url.url) || url), location.href), m = (opts && opts.method) || 'GET';
     if (at.origin !== location.origin) window.__net.push(m + ' ' + at.host + at.pathname);
     if (/\\/v1\\/deliberations\\/units/.test(at.pathname)) return J({ units: [] });
-    if (/\\/v1\\/deliberations/.test(at.pathname)) return J({ deliberations: [] });
+    if (/\\/v1\\/deliberations/.test(at.pathname)) { if (m === 'POST') { (window.__sent = window.__sent || []).push(JSON.parse(opts.body)); return J({ error: { message: 'stub' } }, 400); } return J({ deliberations: [] }); }
     if (/analysis-config|daily-reminder/.test(at.pathname)) { if (m === 'POST') (window.__cfgPosts = window.__cfgPosts || []).push(JSON.parse(opts.body)); return J({ ok: true }); }
     return real.apply(this, arguments);
   };
@@ -103,6 +105,52 @@ const STUB = `(() => {
     await js(`window.tbAnalysis.show('launch'); 1`); await sleep(400);
     ok('Launch holds no Searches card', await js(`return !document.querySelector('#tb-analysis-searches') && !/Add search/.test(document.querySelector('${R} [data-ana-pane="launch"]').textContent);`));
     await shot(tag + '-launch');
+
+    // ── AR2 and AR3: which prompt each report uses ──
+    const cards = () => js(`return [...document.querySelectorAll('${R} [data-ana-link]')].map(b=>b.querySelector('b').textContent).join('|');`);
+    const cfgNow = () => js(`return JSON.stringify(__fakeFs.docs['dashboards/tradeboard_analysis'].cfg.links);`);
+    const P3 = PROMPTS.slice(0, 3).map((p) => p.name).join('|');
+    ok('the links are saved once from today\'s prompts', await until(`JSON.stringify((__fakeFs.docs['dashboards/tradeboard_analysis'].cfg||{}).links||0)==='{"daily":"p-daily","movers":"p-movers","weekly":"p-week"}'`, 4000), await cfgNow());
+    ok('Launch shows each report, its prompt and its next run', await cards() === P3 && await js(`return [...document.querySelectorAll('${R} [data-ana-link] small')].every(x=>/^Next run \\w+day, /.test(x.textContent));`), await cards());
+    ok('no stars left', await js(`return !document.querySelector('${R} .tb-star-hit') && !/starred|Star /.test(document.querySelector('${R} [data-ana-pane="launch"]').textContent);`));
+    const chip = (id) => js(`document.querySelector('${R} [data-prompt-id="${id}"]').click(); 1`);
+    await chip('p-movers'); await sleep(150);
+    ok('a linked prompt says which report uses it', await js(`return document.querySelector('${R} .ana-used').textContent;`) === 'Used by Today’s Movers');
+    await sleep(450); await chip('p-fed'); await sleep(150);
+    ok('...an unlinked one says nothing', await js(`return !document.querySelector('${R} .ana-used');`));
+    await js(`document.querySelector('${R} [data-ana-link="weekly"]').click(); 1`);
+    ok('a report card opens its prompt picker', await until(`document.querySelector('${R} [data-anp="link"] .anp-opt')`)); await sleep(350);
+    ok('...with today\'s prompt marked, all inside the screen', await js(`var b=document.querySelector('${R} .stp-box').getBoundingClientRect(); return document.querySelector('${R} .anp-opt[aria-checked="true"]').dataset.pick==='p-week'&&b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight+1;`));
+    await shot(tag + '-link-popup');
+    await js(`document.querySelector('${R} [data-pick="p-fed"]').click(); 1`); await sleep(200);
+    ok('...a pick is saved at once', await cards() === [PROMPTS[0].name, PROMPTS[1].name, 'Fed check'].join('|'), await cards());
+    await js(`document.querySelector('${R} [data-pick=""]').click(); 1`); await sleep(200);
+    ok('...and so is none', /No prompt linked$/.test(await cards()));
+    await js(`document.querySelector('${R} [data-anp-done]').click(); 1`);
+    ok('the worker hears Next Week is off', await until(`(window.__cfgPosts||[]).some(b=>'off' in b&&b.off.join()==='weekly'&&!b.auto.weekly&&b.auto.movers)`, 4000), await js(`return JSON.stringify(window.__cfgPosts);`));
+    await js(`window.tbAnalysis.show('weekly'); 1`);
+    ok('Next Week says no prompt is linked', await until(`/No prompt linked/.test((document.querySelector('${R} [data-ana-pane="weekly"]')||{}).textContent||'')`, 12000));
+    await sleep(350); await shot(tag + '-unlinked');
+    ok('...its gear is there, and not on Searches', await js(`return !!document.querySelector('${R} [data-ana-gear="weekly"]');`));
+    await js(`document.querySelector('${R} [data-ana-gear]').click(); 1`); await until(`document.querySelector('${R} [data-pick="p-week"]')`);
+    await js(`document.querySelector('${R} [data-pick="p-week"]').click(); document.querySelector('${R} [data-anp-edit]').click(); 1`);
+    ok('Edit in Launch opens that prompt in the editor', await until(`document.querySelector('${R} .ana-prompts.is-editing')`, 8000) && await cfgNow() === '{"daily":"p-daily","movers":"p-movers","weekly":"p-week"}', await cfgNow());
+    await sleep(600); await js(`window.dispatchEvent(new Event('tb-prompts-done')); 1`); await sleep(400);
+    await js(`window.__sent=[]; var e=document.querySelector('${R} [data-prompt-id="p-fed"]'); e.click(); document.querySelector('${R} [data-prompt-id="p-fed"]').click(); 1`);
+    ok('a double tap still sends that prompt at once', await until(`(window.__sent||[]).length===1&&/Fed say/.test(JSON.stringify(window.__sent[0]))`, 5000), await js(`return JSON.stringify(window.__sent);`));
+    await js(`document.querySelector('${R} [data-ana-link="daily"]').click(); 1`); await until(`document.querySelector('${R} [data-pick=""]')`);
+    await js(`document.querySelector('${R} [data-pick=""]').click(); document.querySelector('${R} [data-anp-done]').click(); 1`); await sleep(250);
+    await js(`window.__sent=[]; document.querySelector('${R} .ana-launch').click(); 1`); await sleep(300);
+    ok('Launch with nothing linked to Daily Report sends nothing and says so', await js(`return !window.__sent.length && /No prompt is linked to Daily Report/.test(document.querySelector('${R} .ana-results').textContent);`));
+    await js(`[...document.querySelectorAll('${R} .ana-result button')].find(b=>b.textContent==='Link a prompt').click(); 1`); await until(`document.querySelector('${R} [data-pick="p-daily"]')`);
+    await js(`document.querySelector('${R} [data-pick="p-daily"]').click(); document.querySelector('${R} [data-anp-done]').click(); 1`); await sleep(1200);
+    // The same settings on a reload are not sent again.
+    await js(`localStorage.setItem('td6_analysis_cfg', JSON.stringify(__fakeFs.docs['dashboards/tradeboard_analysis'].cfg)); window.__keep=JSON.stringify(__fakeFs.docs['dashboards/tradeboard_analysis'].cfg); sessionStorage.setItem('keepcfg', window.__keep); 1`);
+    await c.send('Page.navigate', { url: ORIGIN + '/A1/tradehub.html' });
+    await until("window.tbAnalysis && window.__fakeFs && document.querySelector('.tb-navtab,[data-bnav]')", 25000);
+    await js(`__fakeFs.remote('dashboards/tradeboard_analysis', {cfg:JSON.parse(sessionStorage.getItem('keepcfg'))}); 1`); await sleep(3000);
+    ok('a reload sends no settings again', await js(`return (window.__cfgPosts||[]).filter(b=>'off' in b).length;`) === 0, await js(`return JSON.stringify(window.__cfgPosts);`));
+    await js(`localStorage.removeItem('tb_pushed'); 1`);
   }
   const real = errs.filter((e) => !/firebase|gstatic|googleapis|Failed to fetch|NetworkError|recaptcha|App ?Check|finnhub|workers\.dev/i.test(e));
   ok('no page errors', !real.length, real.slice(0, 3).join(' | '));
