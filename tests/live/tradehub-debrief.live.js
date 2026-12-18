@@ -1,6 +1,6 @@
 // TradeHub ▸ catalyst debriefs (Batch 17, A1-Priv docs/TradeHub/analysis-refine.md), in the real page against the fake
 // Firestore and an Orca kept in the test, at PC, tablet and phone size:
-//   ▶ starts a debrief in Orca (never a MAGI tab), turns into a ring while it runs, then a Show button stands beside ▶;
+//   ▶ starts a debrief in Orca (never a MAGI tab), turns into a ring while it runs, then Show debrief stands beside ▶;
 //   Show opens the popup in place; the picker groups by day, one entry per card: a debrief made again replaces the old one;
 //   Analysis ▸ Catalysts shows the newest under the cards; the gear holds the settings; #debrief=<tag> opens the popup;
 //   nothing is asked of Orca while nothing happens, and a reload writes nothing.
@@ -144,9 +144,9 @@ const STUB = `(() => {
     ok('picking another day\'s debrief reads it', await until(`document.querySelector('${R} .cdb-pick').value==='dl_old' && document.querySelector('${R} .cdb-pop .rpd')`));
     await key('Escape');
     ok('Escape closes the popup', await until(`!document.querySelector('${R} .cdb-pop')`, 2000));
-    ok('the card has Show beside ▶', await js(`return (${card('November CPI')}).querySelector('.cat-acts').textContent==='Show' && !!(${card('November CPI')}).querySelector('.cat-play:not(.is-busy)');`));
+    ok('the card has Show debrief beside ▶', await js(`return (${card('November CPI')}).querySelector('.cat-foot').textContent==='Show debrief' && !!(${card('November CPI')}).querySelector('.cat-foot .cat-play:not(.is-busy)');`));
     await sleep(300); await shot(tag + '-ready');
-    ok('...both easy to press', await js(`var m=${w < 1100 ? 34 : 22}; return [...(${card('November CPI')}).querySelectorAll('.cat-acts button')].every(b=>{var r=b.getBoundingClientRect(); return r.height>=m&&r.width>=m;});`));
+    ok('...both easy to press', await js(`var m=${w < 1100 ? 34 : 22}; return [...(${card('November CPI')}).querySelectorAll('.cat-foot button')].every(b=>{var r=b.getBoundingClientRect(); return r.height>=m&&r.width>=m;});`));
     ok('...the card keeps its words inside', await js(`var k=${card('November CPI')}; return k.scrollWidth<=k.clientWidth+1;`));
     await js(`(${card('November CPI')}).querySelector('.cat-show').click(); 1`);
     ok('Show opens that card\'s debrief', await until(`document.querySelector('${R} .cdb-pick') && document.querySelector('${R} .cdb-pick').value!=='dl_old'`));
