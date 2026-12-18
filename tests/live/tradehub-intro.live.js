@@ -130,7 +130,7 @@ const worker = {
     const lit = `[...document.querySelectorAll('.tbm-stage .lit')].map(e=>e.dataset.k).sort().join()`;
     const want = { intro: 'all', bow: 'bow', arrow: 'head,shaft', string: 'string', flame: 'flame', feather: 'feather', lower: 'lower', head: 'head', colors: 'all', held: 'bow,head,shaft,string', close: 'flame' };
     for (const id of Object.keys(want)) {
-      await js(`var s=document.querySelector('.tbm-scroll'), c=document.querySelector('.tbm-ch[data-id="${id}"]'), t=innerWidth>=900||(innerWidth>=640&&innerWidth>innerHeight)?0:parseFloat(getComputedStyle(c.parentNode).paddingTop); s.scrollTop = c.offsetTop - t - (s.clientHeight - t - c.offsetHeight)/2; 1`);
+      await js(`var s=document.querySelector('.tbm-scroll'), c=document.querySelector('.tbm-ch[data-id="${id}"]'), t=document.documentElement.matches('[data-dev="desktop"],[data-orient="landscape"]')?0:parseFloat(getComputedStyle(c.parentNode).paddingTop); s.scrollTop = c.offsetTop - t - (s.clientHeight - t - c.offsetHeight)/2; 1`);
       await sleep(id === 'close' ? 250 : 750);
       const got = await js(`return ${lit};`);
       ok(id + ' lights ' + want[id], got === want[id] && await js(`return document.querySelector('.tbm-ch.now').dataset.id==='${id}';`), got);
