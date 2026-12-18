@@ -1489,7 +1489,7 @@ def _fetch_analysis_config(attempts: int = 5, delay: float = 3.0):
             })
             with urllib.request.urlopen(req, timeout=15) as r:
                 data = json.loads(r.read().decode("utf-8"))
-            if data.get("ok") and (data.get("text") or "").strip():
+            if data.get("ok") and ((data.get("text") or "").strip() or _daily_off(data)):
                 return data
         except Exception as e:
             log(f"ChatGPT: analysis-config fetch attempt {i+1} failed: {e}")
@@ -1677,6 +1677,11 @@ def _focus_window_patient(hwnd, timeout: float = 12.0) -> bool:
 #  into the composer directly, and does (see Vault/vault-ai-prompt.js).
 
 
+def _daily_off(cfg: dict) -> bool:
+    """True when no prompt is linked to TradeHub's Daily Report: nothing is sent."""
+    return "daily" in (cfg.get("off") or [])
+
+
 def _orca_units(cfg: dict) -> list:
     """The units Orca asks, when Analysis is set to Orca; else []. A config from
     before 2026-12-15 says MAGI and its units: those are Orca's now."""
@@ -1803,6 +1808,9 @@ def deploy_daily_report():
     if not CHATGPT_ANALYSIS_ENABLED:
         return
     cfg = _fetch_analysis_config()
+    if cfg and _daily_off(cfg):
+        log("Deploy: no prompt is linked to the Daily Report in TradeHub, so none was started.")
+        return
     units = _orca_units(cfg) if cfg else []
     if not units:
         log("Deploy: no Daily Report to start (" + ("Analysis is not set to Orca" if cfg
@@ -1836,6 +1844,11 @@ def open_ai_prompt(test: bool = False) -> bool:
         log("Daily analysis: no prompt from the worker yet — open TradeHub's Analysis tab "
             "once so it syncs.")
         return False
+    if _daily_off(cfg):
+        log("Daily analysis: no prompt is linked to the Daily Report in TradeHub, so none was sent.")
+        if brave:
+            open_analysis_searches(brave, cfg)
+        return True
     prompt = (cfg.get("text") or "")[:16000]
     name   = cfg.get("name") or "Prompt"
     orca_units = _orca_units(cfg)

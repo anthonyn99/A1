@@ -238,8 +238,9 @@ function tdUnits(v){
 
 async function getAnalysisConfig(env){
   const p=await kvGet(env,'td_analysis_prompt');
-  if(p&&p.text&&String(p.text).trim())
-    return { name:p.name||'Prompt', text:String(p.text), searches:Array.isArray(p.searches)?p.searches:[],
+  const off=tdOff(p&&p.off);
+  if(p&&(String(p.text||'').trim()||off.includes('daily')))
+    return { name:p.name||'Prompt', text:String(p.text||''), off, searches:Array.isArray(p.searches)?p.searches:[],
              orcaUnits:tdUnits(p.orcaUnits), magiUnits:tdUnits(p.magiUnits),
              /* Deliberately left UNDEFINED (so JSON.stringify drops the key) for
                 configs written before this field existed: the launcher reads a
@@ -252,11 +253,15 @@ async function getAnalysisConfig(env){
              auto:tdAutoPrompts(p.auto) };
   return null;
 }
-/* TradeHub's two standing prompts (2026-11-09): today's market movers and
-   next week's catalysts, found by name in its prompt list and run on a
-   schedule by Orca on Tony's PC (ORCA app/deliberation/standing.py), which reads
-   them here. Each {name, text}; a missing one makes Orca use its own
-   copy, so a renamed prompt never stops the schedule. */
+/* The reports with no prompt linked in TradeHub's Analysis (2026-12-18): they do
+   not run. Named, never inferred from a missing text: an older TradeHub sends no
+   `off`, and Orca then still falls back to its own copy of the wording. */
+function tdOff(v){ return ['daily','movers','weekly'].filter(k=>Array.isArray(v)&&v.includes(k)); }
+
+/* TradeHub's two standing prompts (2026-11-09): the ones linked to Today's
+   Movers and Next Week, run on a schedule by Orca on Tony's PC (ORCA
+   app/deliberation/standing.py), which reads them here. Each {name, text}; one
+   missing and not in `off` makes Orca use its own copy. */
 function tdAutoPrompts(a){
   const out={};
   for(const k of ['movers','weekly']){
@@ -266,15 +271,27 @@ function tdAutoPrompts(a){
   }
   return out;
 }
+/* `check` marks the first push of a page load, which is nearly always what is
+   already here: it is compared first and written only when different. A push that
+   follows a change is written without asking, because KV can answer with the
+   value from a minute ago. */
+async function tdPutChanged(env, key, next, check){
+  if(check===true){
+    const {updatedAt,...was}=(await kvGet(env,key))||{};
+    if(JSON.stringify(was)===JSON.stringify(next)) return;
+  }
+  await kvPut(env,key,{...next,updatedAt:Date.now()});
+}
 async function setAnalysisConfig(env, p){
-  const text=String(p&&p.text||'').trim(); if(!text) return false;
+  const off=tdOff(p&&p.off);
+  const text=String(p&&p.text||'').trim(); if(!text&&!off.includes('daily')) return false;
   const searches=Array.isArray(p&&p.searches)
     ? p.searches.map(s=>String(s||'').slice(0,500)).filter(Boolean).slice(0,20) : [];
   /* Same undefined-vs-'' distinction as on read: a front-end old enough not to send
      aiUrl must not be recorded as having chosen "None". */
   const aiUrl=(p&&p.aiUrl!==undefined&&p.aiUrl!==null)?tdAiUrl(p.aiUrl):undefined;
-  await kvPut(env,'td_analysis_prompt',{ name:String(p&&p.name||'Prompt').slice(0,80), text:text.slice(0,16000), searches,
-    aiUrl, orcaUnits:tdUnits(p&&p.orcaUnits), magiUnits:tdUnits(p&&p.magiUnits), newsSearches:!(p&&p.newsSearches===false), auto:tdAutoPrompts(p&&p.auto), updatedAt:Date.now() });
+  await tdPutChanged(env,'td_analysis_prompt',{ name:String(p&&p.name||'Prompt').slice(0,80), text:text.slice(0,16000), searches,
+    aiUrl, orcaUnits:tdUnits(p&&p.orcaUnits), magiUnits:tdUnits(p&&p.magiUnits), newsSearches:!(p&&p.newsSearches===false), auto:tdAutoPrompts(p&&p.auto), off },p.check);
   return true;
 }
 
@@ -291,11 +308,10 @@ async function getDailyReminder(env){
 }
 async function setDailyReminder(env, p){
   const markdown=String(p&&p.markdown||'').trim(); if(!markdown) return false;
-  await kvPut(env,'td_daily_reminder',{
+  await tdPutChanged(env,'td_daily_reminder',{
     title:String(p&&p.title||'Daily Reminder').slice(0,120),
     markdown:markdown.slice(0,20000),
-    updatedAt:Date.now(),
-  });
+  },p.check);
   return true;
 }
 
@@ -376,7 +392,7 @@ async function handle(request, env, ctx){
   if(path==='/analysis-config'&&method==='GET'){
     const p=await getAnalysisConfig(env);
     if(!p) return json({ok:false,error:'no analysis config set'},404,request);
-    return json({ok:true,name:p.name,text:p.text,searches:p.searches,aiUrl:p.aiUrl,orcaUnits:p.orcaUnits,magiUnits:p.magiUnits,newsSearches:p.newsSearches,auto:p.auto},200,request);
+    return json({ok:true,name:p.name,text:p.text,searches:p.searches,aiUrl:p.aiUrl,orcaUnits:p.orcaUnits,magiUnits:p.magiUnits,newsSearches:p.newsSearches,auto:p.auto,off:p.off},200,request);
   }
 
   // Daily Reminder — TradeHub (Playbook → Daily Reminder) pushes the page here;
