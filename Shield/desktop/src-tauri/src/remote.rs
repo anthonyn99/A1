@@ -90,16 +90,15 @@ pub fn fetch(profile: &str, key: &str) -> Option<RemoteState> {
     // The endpoint is token-gated: without `k` it answers 403 for any profile
     // that has minted one. An older agent that has not yet been handed a token
     // still works, because the Worker leaves un-minted profiles open.
-    let url = if key.is_empty() {
-        format!("{ENDPOINT}?profile={profile}")
-    } else {
-        // The PC's Lockdown id rides on the same poll, so a lock sent from the
-        // phone costs no request of its own.
-        let dev = lockdown_id(lockdown_file("lockdown-device.json"))
-            .map(|id| format!("&dev={id}"))
-            .unwrap_or_default();
-        format!("{ENDPOINT}?profile={profile}&k={key}{dev}")
-    };
+    let mut url = format!("{ENDPOINT}?profile={profile}");
+    if !key.is_empty() {
+        url += &format!("&k={key}");
+    }
+    // The PC's Lockdown id rides on the same poll, so a lock sent from the
+    // phone costs no request of its own.
+    if let Some(id) = lockdown_id(lockdown_file("lockdown-device.json")) {
+        url += &format!("&dev={id}");
+    }
     let resp = ureq::get(&url)
         .timeout(Duration::from_secs(10))
         .call()

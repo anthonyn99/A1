@@ -1354,6 +1354,14 @@ async function handleShield(path, request, env, origin, url) {
 
     const rec = (await getJSON(env, shieldKey(profile))) || { active: false, v: 0 };
     const tok = await shieldToken(env, profile);
+    // A PC set up for Claude Lockdown asks about itself in the same poll, by its
+    // random id, so Shield can lock its Windows screen when it was locked from
+    // elsewhere. Answered wherever the full record is.
+    const claudeLock = async () => {
+      const dev = url.searchParams.get('dev');
+      if (!dev) return {};
+      try { return { claude: await (await import('./lockdown.js')).shieldLockVersion(env, profile, dev) }; } catch (e) { return { claude: 0 }; }
+    };
     // `active` is deliberately a plain top-level boolean in both shapes: the
     // Shortcut reads it with one Get Dictionary Value, and every extra level of
     // nesting is another action a person has to add by hand on a phone.
@@ -1361,21 +1369,13 @@ async function handleShield(path, request, env, origin, url) {
       // Nothing minted yet means nothing to protect, so an existing install
       // keeps the answer it has always had — including the device name its
       // takeover screen shows. Trimming starts only once a token exists.
-      if (!tok || !tok.k) return json({ ok: true, ...rec }, origin);
+      if (!tok || !tok.k) return json({ ok: true, ...rec, ...(await claudeLock()) }, origin);
       return json({ ok: true, active: !!rec.active, v: rec.v || 0 }, origin);
     }
     if (!tok || !tok.k || !tokensMatch(tok.k, given)) {
       return json({ ok: false, error: 'badkey' }, origin, 403);
     }
-    // A PC set up for Claude Lockdown asks about itself in the same poll, so
-    // Shield can lock its Windows screen when it was locked from elsewhere.
-    const dev = url.searchParams.get('dev');
-    if (dev) {
-      let claude = 0;
-      try { claude = await (await import('./lockdown.js')).shieldLockVersion(env, profile, dev); } catch (e) {}
-      return json({ ok: true, ...rec, claude }, origin);
-    }
-    return json({ ok: true, ...rec }, origin);
+    return json({ ok: true, ...rec, ...(await claudeLock()) }, origin);
   }
 
   if (path === '/shield/emergency' && request.method === 'POST') {
