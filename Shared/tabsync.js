@@ -221,7 +221,7 @@
   // must not be retired (busy / not closable) → this tab goes; otherwise the
   // old one retires and this one stays. No answer → nobody else, carry on.
   // Closing ourselves is allowed: a launcher opened us, at one history entry.
-  var askRid = null;
+  var askRid = null, arrivedAt = location.hash ? location.href : '';   // what this tab was sent to show, if anything
   function dedupe() {
     askRid = Math.random().toString(36).slice(2);
     setTimeout(function () { askRid = null; }, 400);
@@ -233,6 +233,8 @@
       retired = true;
       clearInterval(hb);
       release();
+      // The tab that stays shows it instead.
+      if (arrivedAt && d.id) { try { bc.postMessage({ t: 'deliver', k: key, to: d.id, url: arrivedAt, hashOnly: true }); } catch (e) {} }
       try { window.close(); } catch (e) {}
     } else {
       try { bc.postMessage({ t: 'retire', k: key, except: ID }); } catch (e) {}

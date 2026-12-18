@@ -1,10 +1,18 @@
-/* catdebrief.js — "Debrief in MAGI" for TradeHub Catalysts events.
+/* catdebrief.js — the debrief of TradeHub Catalysts events.
  *
  * Every earnings and macro event TradeHub Catalysts publishes shows up on both
  * TaskHubs (dashboards/market_calendar). Ten minutes after a macro release has
- * come out (an earnings report: the moment it is out), its card grows a ▶ button: press it and MAGI opens (or the MAGI tab
- * that is already open comes forward) and convenes a debrief of THAT event,
- * in the profile of the TaskHub you pressed it in.
+ * come out (an earnings report: the moment it is out), its card grows a ▶
+ * button that debriefs THAT event.
+ *
+ * WHERE IT RUNS is each profile's `engine` (Batch 17, 2026-12-18; A1-Priv
+ * docs/TradeHub/analysis-refine.md):
+ *   orca  Tony's. Several units answer in Orca, in the background; the debrief
+ *         is read in TradeHub, in Catalysts. Every Med or High macro card and
+ *         every earnings card is also debriefed by itself AUTO_MIN minutes
+ *         after it is out (plan). debriefruns.js is TaskHub's client.
+ *   magi  Veda's. MAGI opens (or the tab already open comes forward) and
+ *         convenes the debrief in her profile.
  *
  * ONE FILE, TWO READERS. index.html draws the button and launches; TradeHub's
  * Catalysts tab edits the settings. Both load this file unpinned from
@@ -15,7 +23,7 @@
  * SETTINGS live in their own doc, dashboards/catalyst_debrief, never inside
  * dashboards/market_calendar: TradeHub rewrites that doc whole on every
  * publish, so anything else stored there would be wiped by the next build.
- *   { tony:{units:[...]}, veda:{units:[...]},
+ *   { tony:{units:[...], engine, auto}, veda:{units:[...], engine, auto},
  *     templates:{earnings:"...", macro:"...", group:"..."},
  *     defaults:{earnings:"...", macro:"...", group:"..."}, groupMin, savedAt }
  * `defaults` is a template Tony set as his own default ("Set as default",
@@ -56,6 +64,10 @@
   // The four verified units, the same default TradeHub's Analysis tab uses
   // (TB_MAGI_DEFAULT_UNITS). A unit the engine lacks is skipped by MAGI.
   var DEFAULT_UNITS = ['chatgpt', 'claude', 'gemini', 'deepseek'];
+  var ENGINES = { tony: 'orca', veda: 'magi' };
+  // A card's own debrief in Orca starts this long after its last release.
+  var AUTO_MIN = 30;
+  var KEEP_DAYS = 7;
   // Macro releases this close to the first one of a run share a card.
   var GROUP_MIN = 15, GROUP_MAX = 120;
   var KINDS = ['earnings', 'macro', 'group'];
@@ -141,7 +153,8 @@
     out.groupMin = (raw.groupMin == null || raw.groupMin === '' || !isFinite(gm)) ? GROUP_MIN : Math.max(0, Math.min(GROUP_MAX, Math.round(gm)));
     PROFILES.forEach(function (p) {
       var u = cleanUnits(raw[p] && raw[p].units);
-      out[p] = { units: u === null ? DEFAULT_UNITS.slice() : u };
+      var e = raw[p] && raw[p].engine;
+      out[p] = { units: u === null ? DEFAULT_UNITS.slice() : u, engine: e === 'orca' || e === 'magi' ? e : ENGINES[p], auto: !(raw[p] && raw[p].auto === false) };
     });
     var t = (raw.templates && typeof raw.templates === 'object') ? raw.templates : {};
     var d = (raw.defaults && typeof raw.defaults === 'object') ? raw.defaults : {};
@@ -350,6 +363,91 @@
       parts.map(function (p, i) { return '### ' + (i + 1) + '. ' + names[i] + '\n\n' + p; }).join('\n\n');
   }
 
+  /* ── Debriefs in Orca ────────────────────────────────────────────────────
+   * A run's `tag` names the events it covers: the day, then one short key per
+   * event (from its ticker or name, never its id: a rebuilt calendar numbers
+   * them afresh). TaskHub, TradeHub and Orca's own schedule agree on it. */
+  function keyOf(ev) {
+    var s = isEarn(ev) ? 'earnings ' + tickerOf(ev)
+      : String((ev && (ev.title || ev.name)) || '').toLowerCase().replace(/\(approx\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    var h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return ('000000' + h.toString(36)).slice(-6);
+  }
+  function tag(list) {
+    list = (Array.isArray(list) ? list : [list]).filter(Boolean);
+    if (!list.length) return '';
+    var keys = list.map(keyOf).sort().filter(function (k, i, a) { return a.indexOf(k) === i; });
+    return (String(list[0].date) + '_' + keys.slice(0, 26).join('.')).slice(0, 200);
+  }
+  /* A tag's events, each as "day_key". */
+  function tagKeys(t) {
+    var m = /^(\d{4}-\d{2}-\d{2})_([a-z0-9.]+)$/.exec(String(t || ''));
+    return m ? m[2].split('.').map(function (k) { return m[1] + '_' + k; }) : [];
+  }
+  function tagDay(t) { var m = /^\d{4}-\d{2}-\d{2}/.exec(String(t || '')); return m ? m[0] : ''; }
+  /* What a debrief is called: "NVDA, MU earnings", "November CPI Report". */
+  function title(list) {
+    list = (Array.isArray(list) ? list : [list]).filter(Boolean);
+    var names = list.map(function (ev) { return isEarn(ev) ? tickerOf(ev) : String(ev.title || ev.name || '').replace(/\s*\(approx\)\s*$/i, '').trim(); });
+    return (names.join(', ') + (list.length && list.every(isEarn) ? ' earnings' : '')).slice(0, 200);
+  }
+  function at(r) { return Date.parse(r && r.created_at) || 0; }
+  function newest(a, b) { return at(b) - at(a); }
+  /* A card's runs: { live, done, failed }, each the newest or null. `failed`
+   * only when nothing newer is going or done. rows = Orca's list, any kind. */
+  function cardRuns(list, rows) {
+    var want = tagKeys(tag(list)), out = { live: null, done: null, failed: null };
+    (rows || []).filter(function (r) {
+      return r && tagKeys(r.tag).some(function (k) { return want.indexOf(k) >= 0; });
+    }).sort(newest).forEach(function (r) {
+      if (r.status === 'running') out.live = out.live || r;
+      else if (r.status === 'complete') out.done = out.done || r;
+      else if (r.status === 'failed' && !out.done && !out.live && !out.failed) out.failed = r;
+    });
+    return out;
+  }
+  /* The finished debriefs worth showing, newest first: none older than
+   * KEEP_DAYS, and none whose every event has a newer one (debriefed again,
+   * or its card regrouped). */
+  function current(rows, now) {
+    var floor = (now == null ? Date.now() : now) - KEEP_DAYS * 864e5, seen = {};
+    return (rows || []).filter(function (r) { return r && r.status === 'complete' && at(r) >= floor && tagKeys(r.tag).length; })
+      .sort(newest).filter(function (r) {
+        var fresh = tagKeys(r.tag).filter(function (k) { return !seen[k]; });
+        tagKeys(r.tag).forEach(function (k) { seen[k] = 1; });
+        return fresh.length > 0;
+      });
+  }
+  /* When a card debriefs itself, epoch ms, or null: every earnings card, and a
+   * macro card with any Med or High release on it, AUTO_MIN minutes after the
+   * last one is out. */
+  function autoAt(list, macroETof) {
+    list = (Array.isArray(list) ? list : [list]).filter(Boolean);
+    if (!list.some(function (ev) { return isEarn(ev) || ev.importance === 'high' || ev.importance === 'medium'; })) return null;
+    var ts = list.map(function (ev) { return releaseAt(ev, macroETof ? macroETof(ev) : null); }).filter(function (t) { return t !== null; });
+    return ts.length ? Math.max.apply(null, ts) + AUTO_MIN * 60000 : null;
+  }
+  /* Every automatic debrief from KEEP_LATE days back on, soonest first, for
+   * Orca's schedule (ORCA app/deliberation/debriefs.py). */
+  var KEEP_LATE = 3;
+  function plan(events, macroETof, now, cfg) {
+    cfg = cfg || CFG;
+    now = now == null ? Date.now() : now;
+    if (cfg.tony.engine !== 'orca' || !cfg.tony.auto) return [];
+    var days = {};
+    (events || []).forEach(function (ev) { if (ev && ev.date && ev.kind !== 'holiday') (days[ev.date] = days[ev.date] || []).push(ev); });
+    var out = [];
+    Object.keys(days).forEach(function (d) {
+      groups(days[d], macroETof, cfg.groupMin).forEach(function (g) {
+        var t = autoAt(g, macroETof);
+        if (t === null || t < now - KEEP_LATE * 864e5) return;
+        out.push({ tag: tag(g), title: title(g), dueAt: t, prompt: prompt(g, cfg, macroETof), units: cfg.tony.units.slice() });
+      });
+    });
+    return out.sort(function (a, b) { return a.dueAt - b.dueAt || (a.tag < b.tag ? -1 : 1); });
+  }
+
   // base64url of UTF-8, chunked (TradeHub's tbB64u, same reason).
   function b64u(str) {
     var b = new TextEncoder().encode(str), bin = '';
@@ -493,7 +591,7 @@
     return true;
   }
 
-  /* The ▶ button. `events` is the card's event(s); `opts.macroET(ev)` is
+  /* The ▶ button of a profile whose engine is MAGI. `events` is the card's event(s); `opts.macroET(ev)` is
    * the host's release-time table; `opts.magiUrl` an override (LifeHub may
    * point MAGI elsewhere). Synchronous inside the click, or the tab open is
    * popup-blocked. Returns false when the browser refused the tab. */
@@ -512,6 +610,7 @@
     EARN_ET: EARN_ET, LATE_ET: LATE_ET, GROUP_MIN: GROUP_MIN, GROUP_MAX: GROUP_MAX, KINDS: KINDS,
     groups: groups, isGroup: isGroup, isFedGroup: isFedGroup, sharedImportance: sharedImportance, debriefable: debriefable,
     normalize: normalize, setConfig: setConfig, config: config,
+    AUTO_MIN: AUTO_MIN, KEEP_DAYS: KEEP_DAYS, tag: tag, tagKeys: tagKeys, tagDay: tagDay, title: title, cardRuns: cardRuns, current: current, autoAt: autoAt, plan: plan,
     releaseAt: releaseAt, dueAt: dueAt, isDue: isDue, nextDue: nextDue,
     fill: fill, prompt: prompt, link: link, b64u: b64u, openMagi: openMagi, launch: launch
   };
