@@ -121,7 +121,7 @@ const PC = 'homepc-0001', LAP = 'laptop-0002', PW = 'correct horse 9', PW2 = 'an
   ok('the popup backdrop is A1\'s', await until(`getComputedStyle(document.querySelector('.scrim')).backdropFilter.includes('blur(7px)')`), await ev(`getComputedStyle(document.querySelector('.scrim')).backdropFilter`));
   await press('Passcode and biometrics', '.box'); await until(`!!(${SR} && ${SR}.querySelector('.ov .menu'))`);
   const menu = await gText();
-  ok('the menu has no device lock or unlock', !/this device now|Unlock this device/.test(menu) && /Change password/.test(menu), menu);
+  ok('the menu has no device lock or unlock', !/this device now|Unlock this device/i.test(menu) && /Change password/i.test(menu), menu);
   await gPress('/^Remove lock$/'); ok('the passcode cannot be removed, and it says why', /always has one/.test(await gText()), await gText());
   await gPress('/^OK$/'); await gPress('/^Change password$/');
   await gPress('/^Email me my hint$/'); await until(`/Hint sent/.test(${SR}.querySelector('.ov').innerText)`);
@@ -143,7 +143,7 @@ const PC = 'homepc-0001', LAP = 'laptop-0002', PW = 'correct horse 9', PW2 = 'an
   await go(); await press('Unlock', `li[data-device="${PC}"]`); await until(`!!(${SR} && ${SR}.querySelector('.ov input'))`);
   ok('an old biometric is refused after a change elsewhere', (await st()).devices[0].locked && /Unlock Home PC/i.test(await gText()), await gText());
   await gPress('/^Reset password$/'); mails.length = 0; await gPress('/^Email me a code$/'); await until(`/Check your email/i.test(${SR}.querySelector('.ov').innerText)`);
-  const code = (JSON.stringify(mails).match(/\b(?=[A-Z0-9]*\d)?[A-HJ-NP-Z2-9]{6}\b/g) || []).find((x) => !/^[A-Z]+$/.test(x) || true);
+  const code = (/code[^A-Z0-9]*(?:<[^>]+>|\\n|\s)*([A-HJ-NP-Z2-9]{6})\b/i.exec(JSON.stringify(mails)) || JSON.stringify(mails).match(/\b([A-HJ-NP-Z2-9]{6})\b/) || [])[1];
   await gFill([code, PW2, PW2, '']); await gPress('/^Reset password$/');
   ok('reset by emailed code works', await until(`/Password reset/.test(${SR}.querySelector('.ov').innerText)`), (await gText()) + ' code=' + code);
   await gPress('/^OK$/'); await sleep(300); await ev('window.Guardian.close(); return 1;');
