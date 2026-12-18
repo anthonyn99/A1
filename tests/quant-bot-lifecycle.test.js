@@ -1083,7 +1083,7 @@ test('Shadow trials (2026-12-17): the Scanner\'s day signals with and without th
   // one proved, its rival still unjudged: both wait
   earn(conn, 'scanner-session-any', { trades: 60, wins: 36, pf: 1.5, days: 12 });
   earn(conn, 'scanner-session-with', { trades: 3, wins: 2, pf: 1.5, days: 2 });
-  earn(conn, 'streak-fade-1d', { trades: 90, wins: 60, pf: 2.2, days: 25 });
+  earn(conn, 'streak-fade-1d', { trades: 90, wins: 60, pf: 2.2, days: 25 }); conn.exec("UPDATE shadow_open SET intraday_verified = 1 WHERE id LIKE 'streak-%'");
   assert.deepEqual(await admit(env, ny(MON, '09:10')), []);
   // both proved: the better one goes, the other stays in shadow, and the fade never goes
   earn(conn, 'scanner-session-with', { trades: 60, wins: 40, pf: 1.9, days: 12 });
@@ -1094,7 +1094,7 @@ test('Shadow trials (2026-12-17): the Scanner\'s day signals with and without th
   const row = (await request('/lifecycle')).strategies.find((x) => x.id === 'streak-fade-1d');
   assert.equal(row.shadow.ready, false); assert.match(row.shadow.paperBlock, /^Shadow only: it holds shorts overnight/);
   // a losing one is stopped on evidence
-  earn(conn, 'streak-fade-5d', { trades: 400, wins: 120, pf: 0.5, days: 40 });
+  earn(conn, 'streak-fade-5d', { trades: 400, wins: 120, pf: 0.5, days: 40 }); conn.exec("UPDATE shadow_open SET intraday_verified = 1 WHERE id LIKE 'streak-%'");
   await review(env, ny(MON, '16:20'));
   assert.ok(['killed', 'retired'].includes(stageOf('streak-fade-5d')), stageOf('streak-fade-5d'));
 });
