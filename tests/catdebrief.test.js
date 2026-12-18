@@ -253,7 +253,7 @@ console.log('\nDebriefs in Orca: tags, cards and the automatic plan (Batch 17)')
   const all = P([nvda, claims, cpiA, mu, { kind: 'holiday', date: '2026-12-18', name: 'x' }], ny(6, 0));
   ok('the plan is the cards, in order, each with its tag, prompt and units', all.length === 2 && all[0].tag === tag && all[0].dueAt === ny(9, 0) && /These 2 releases/.test(all[0].prompt) && all[1].title === 'NVDA, MU earnings' && all[1].units.join() === D.DEFAULT_UNITS.join(), JSON.stringify(all).slice(0, 200));
   ok('…kept three days for a PC that was off, then dropped', P([cpiA], ny(9, 0) + 2 * 864e5).length === 1 && P([cpiA], ny(9, 0) + 4 * 864e5).length === 0);
-  ok('�a month ahead at most, and steady through the day', P([cpiA], ny(9, 0) - 40 * 864e5).length === 0 && P([cpiA], ny(9, 0) - 25 * 864e5).length === 1 && JSON.stringify(P([cpiA, nvda], ny(1, 0))) === JSON.stringify(P([cpiA, nvda], ny(18, 0))));
+  ok('…a month ahead at most, and steady through the day', P([cpiA], ny(9, 0) - 40 * 864e5).length === 0 && P([cpiA], ny(9, 0) - 25 * 864e5).length === 1 && JSON.stringify(P([cpiA, nvda], ny(1, 0))) === JSON.stringify(P([cpiA, nvda], ny(18, 0))));
   ok('…the same calendar gives the same plan, whatever its order', JSON.stringify(P([cpiA, claims, nvda], ny(6, 0))) === JSON.stringify(P([nvda, cpiA, claims], ny(6, 0))));
   ok('…empty when switched off, or while the profile is on MAGI', P([cpiA], ny(6, 0), D.normalize({ tony: { auto: false } })).length === 0 && P([cpiA], ny(6, 0), D.normalize({ tony: { engine: 'magi' } })).length === 0);
   ok('Tony is on Orca, Veda on MAGI, until a setting moves one', cfg.tony.engine === 'orca' && cfg.veda.engine === 'magi' && D.normalize({ veda: { engine: 'orca' } }).veda.engine === 'orca');
@@ -286,6 +286,7 @@ console.log('\nTradeHub edits the same settings');
   else {
     const TB = M.read('tradehub.html');
     ok('TradeHub loads catdebrief.js unpinned', /<script src="https:\/\/anthonyn99\.github\.io\/A1\/Shared\/catdebrief\.js"><\/script>/.test(TB));
+    ok('a rebuilt calendar keeps the last days for Orca’s schedule, not only what is ahead', /this\.catalysts\(\(_tbCalLastPub&&_tbCalLastPub\.events\)\|\|evt\.future\)/.test(TB));
     ok('and writes the doc index.html reads', TB.includes("'" + D.DOC + "'") || TB.includes('"' + D.DOC + '"'));
     const units = [...TB.matchAll(/\{id:'([a-z-]+)',\s*label:/g)].map((m) => m[1]);
     ok('every default unit is one TradeHub offers', D.DEFAULT_UNITS.every((u) => units.includes(u)), units);
