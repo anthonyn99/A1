@@ -1,59 +1,69 @@
-# Catalysts debrief ▶ (both TaskHubs)
+# Catalyst debriefs ▶ (both TaskHubs and TradeHub)
 
 Every earnings report and macro release TradeHub Catalysts publishes
-(`dashboards/market_calendar`) shows on Tony's and Veda's TaskHubs. Ten
-minutes after an event comes out, its card grows a ▶. Pressing it opens MAGI,
-or brings the open MAGI tab forward, and convenes a debrief of that event in
-the profile of the TaskHub it was pressed in, with that profile's units.
+(`dashboards/market_calendar`) shows on Tony's and Veda's TaskHubs. Once it is
+out, its card grows a ▶ that debriefs it. Where that runs is each profile's
+`engine`:
+
+- **Tony: `orca`** (since 2026-12-18). Several units answer in Orca in the
+  background. ▶ turns into a purple and pink ring, then **Show debrief** stands
+  beside ▶. On TaskHub it opens TradeHub ▸ Catalysts on that debrief
+  (`tradehub.html#debrief=<tag>`); in TradeHub it opens in place. Every Med or
+  High macro card and every earnings card is also debriefed by itself 30
+  minutes after it is out. The design, the usage budget and the log are in
+  A1-Priv `docs/TradeHub/analysis-refine.md`.
+- **Veda: `magi`**. ▶ opens MAGI, or brings the open tab forward, and convenes
+  the debrief in her profile with her units.
 
 ## Pieces
 
 | Where | What |
 |---|---|
-| `catdebrief.js` (A1 root) | The one source: timing, default templates, the fill-in-the-blank, the `#tb=` link, the one-MAGI-tab opener. Loaded unpinned by index.html and by A1-Priv `tradehub.html`. |
-| `index.html` | `mcDebriefBtn` (Tony) and `vdDebriefBtn` (Veda) on the catalyst card; `window._mcDebrief(events, profile, macroET)`; an `onSnapshot` on `dashboards/catalyst_debrief` that feeds `A1Debrief.setConfig`. |
-| A1-Priv `tradehub.html` | Catalysts ▸ **Debrief in MAGI** card (`TBDebriefSettings`): units per profile, Earnings and Macro templates, placeholder chips, Reset, a preview. The only writer of the settings doc. |
-| `magi.html` | Reads `p` from the handoff and opens in that profile (see docs/MAGI/magi.md, "Questions handed over"). |
+| `Shared/catdebrief.js` | The one source: timing, grouping, templates, tags, which run is which card's (`cardRuns`, `current`), the automatic plan (`plan`), the `#tb=` link and the one-MAGI-tab opener. Loaded unpinned by index.html and A1-Priv `tradehub.html`. |
+| `Shared/debriefruns.js` | TaskHub's small Orca client: one list read on open, polls only while a debrief runs. TradeHub uses `TradeHub/data/deliberations.js` instead. |
+| `index.html` | Tony: `mcPlay`, `mcDebriefBtn`, `mcDebriefFoot`, `window._mcShowDebrief(tag)`. Veda: `vdDebriefBtn`, `window._mcDebrief`. |
+| A1-Priv `tradehub.html` | `TBCatDebrief` (the popup, and inline in Analysis ▸ Catalysts), `TBDebriefSettings` (the gear in Catalysts and in Analysis ▸ Catalysts; the only writer of the settings doc), `_tbAnaFeed.planSoon` (sends the plan). |
+| `workers2/quant-api` `/debrief/plan` | The automatic plan, behind the Orca key. Written only when it changed. |
+| ORCA `app/deliberation/debriefs.py` | Runs the plan on Tony's PC. |
 
 ## Settings doc: `dashboards/catalyst_debrief`
 
 ```
-{ tony: { units: [...] }, veda: { units: [...] },
-  templates: { earnings: "", macro: "" }, savedAt }
+{ tony: { units, engine, auto }, veda: { units, engine, auto },
+  templates: { earnings, macro, group }, defaults: { ... }, groupMin, savedAt }
 ```
 
 It is a separate doc because TradeHub rewrites `market_calendar` whole on
 every publish. A template equal to the default is stored as `""`, so a better
-default in `catdebrief.js` reaches everyone who never customised it. An empty
-unit list means "whatever is already ticked in that MAGI console". A profile
-that never chose gets ChatGPT, Claude (free), Gemini and DeepSeek.
+default reaches everyone who never customized it.
 
-## When the button appears (ET, plus 10 minutes)
+## When ▶ appears (ET)
 
-- Macro: the release time from the TaskHub's `mcMacroET` table (8:30, 10:00,
-  14:00 FOMC, ...). A release with no fixed clock (a Fed speaker) waits for
-  16:30.
-- Earnings: `when` from Finnhub. `bmo` 8:00, `amc` 16:30, `dmh` 12:00.
-  Untagged (TSM and other ADRs from the Nasdaq scan) 16:30.
-- Holidays never get one.
+- Macro: ten minutes after the release, by the calendar's own clock, else the
+  usual time for that kind (8:30, 10:00, 14:00 FOMC). One with no clock (a Fed
+  speaker) counts as out at 16:30. Holidays never get one.
+- Earnings: when the session's reports are out: `bmo` 8:00, `amc` 16:05, `dmh`
+  12:00, untagged 16:05.
+- Releases within `groupMin` minutes (15) of the first share one card and one
+  debrief; earnings share one card per session.
 
-A day with 2+ earnings shows one card, so its ▶ debriefs every report on it
-that is out, each with its own filled template. Each TaskHub sets one timer
-for the next due time, so a button appears without a reload.
+## A debrief's tag
 
-## Placeholders
+The day, then a short key per event made from its ticker or name
+(`2026-12-18_1ab2cd.9zz0x1`), so a rebuilt calendar, TaskHub, TradeHub and Orca
+agree. A debrief is hidden once every event in its tag has a newer finished
+one: debriefing again replaces, never duplicates. Kept 7 days.
 
-Earnings: `{ticker}` `{timing}` (before the open / after the close)
-`{date}` `{epsEst}` (consensus EPS or "not available").
-Macro: `{event}` `{time}` (release time ET) `{date}` `{category}`.
-An empty value tidies itself away, so "(, Oct 15)" never reaches a prompt.
+## Moving Veda to Orca
+
+Set `veda.engine` to `orca` in the settings doc, give her cards Tony's buttons
+(`mcPlay` with her key), and a place to read them. The plan and Orca's schedule
+carry only Tony's profile today.
 
 ## Tests
 
-- `node tests/catdebrief.test.js`: timing (incl. DST), fill, settings
-  normalisation, the link, the opener (open console, blocked popup, a TaskHub
-  tab that carries MAGI's window name), the wiring in index.html and TradeHub.
-- `node tests/magi-handoff.test.js`, `node tests/magi-profiles.test.js`: the
-  `p` field in MAGI.
-- `node tests/live/catdebrief.live.js`: both TaskHubs, MAGI and TradeHub in a
-  real browser against the fake Firestore. Screenshots go to the OS temp dir.
+- `node tests/catdebrief.test.js`, `node tests/debriefruns.test.js`,
+  `node tests/quant-api.test.js` (the plan), ORCA `tests/unit/test_debriefs.py`.
+- `node tests/live/catdebrief.live.js` (both TaskHubs, MAGI, the settings) and
+  `node tests/live/tradehub-debrief.live.js` (ring, popup, replacing, the link,
+  usage).
