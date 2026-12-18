@@ -4490,7 +4490,7 @@ const REPORT_KINDS = {
       'figures: every key number, grouped by release: release = the release\'s short name, or the ticker for earnings (the same wording on each of its rows); label = the measure in 1-4 words (e.g. "Core CPI y/y", "EPS", "Revenue", "Q1 guidance"); actual, expected and prior as written (blank if not given; a revision belongs in note); signal = bull, bear or neutral for STOCKS given the surprise; note blank or a few words.',
       'reaction: what moved: label (S&P 500, Nasdaq, 2-year yield, 10-year yield, dollar, oil, or the ticker itself), move as written, dir of the move, note blank or a few words.',
       'meaning: the 2-4 things it means (Fed path, rates, sectors, peers, the company\'s outlook): title 1-4 words, detail one sentence, stance for stocks.',
-      'next: what to watch next: when (day and time as written), event, why in a few words. levels: price or yield levels to watch (label, value). takeaway: the bottom line for a trader, one sentence.',
+      'next: what to watch next, the soonest first: when (day and time as written), event, why in a few words. levels: price or yield levels to watch (label, value). takeaway: the bottom line for a trader, one sentence.',
       'If something had not been published yet, say so in the headline and leave its numbers blank.',
     ],
     ok: (d) => !!(d && d.headline && (d.figures.length || d.meaning.length)),
