@@ -184,6 +184,8 @@ const STUB = `(() => {
           ok(JSON.stringify({right:r.right,thumb:t.map(x=>[x.x,x.right]),head:document.querySelector('${R} .ana-head').getBoundingClientRect().right,w:innerWidth,page:document.documentElement.scrollWidth})); p.scrollTop=0; },350));`));
       ok('...its scrollbar runs beside the cards, on the page, never over them', b.thumb.length > 0 && b.thumb.every((x) => x[0] >= b.right && x[1] <= b.w) && Math.abs(b.right - b.head) < 1.5 && b.page <= b.w, JSON.stringify(b));
     }
+    ok('...its settings button is at the top right of the first card, not the page', await js(`return (g=>{ if(!g)return false; var k=g.closest('.ana-sec'), p=g.closest('[data-ana-pane]'); if(!k||k!==p.querySelector('.ana-sec')||document.querySelector('${R} .ana-head [data-ana-gear]'))return false;
+      var a=g.getBoundingClientRect(), b=k.getBoundingClientRect(); return b.right-a.right<26&&b.right>a.right&&a.top-b.top<40; })(document.querySelector('${R} [data-ana-gear="catalysts"]'));`));
     await js(`document.querySelector('${R} [data-ana-gear="catalysts"]').click(); 1`);
     ok('...its gear opens the same Debrief settings', await until(`/Debrief settings/.test((document.querySelector('${R} .dbf-modal')||{}).textContent||'')`)); await sleep(400); await shot(tag + '-analysis-settings');
     await key('Escape'); await sleep(250);

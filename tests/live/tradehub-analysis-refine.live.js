@@ -138,7 +138,8 @@ const STUB = `(() => {
     await js(`window.tbAnalysis.show('weekly'); 1`);
     ok('Next Week says no prompt is linked', await until(`/No prompt linked/.test((document.querySelector('${R} [data-ana-pane="weekly"]')||{}).textContent||'')`, 12000));
     await sleep(350); await shot(tag + '-unlinked');
-    ok('...its gear is there, and not on Searches', await js(`return !!document.querySelector('${R} [data-ana-gear="weekly"]');`));
+    ok('...its settings button is at the top right of the card, not the page', await js(`return (g=>{ if(!g)return false; var k=g.closest('.ana-sec'), p=g.closest('[data-ana-pane]'); if(!k||k!==p.querySelector('.ana-sec')||document.querySelector('${R} .ana-head [data-ana-gear]'))return false;
+      var a=g.getBoundingClientRect(), b=k.getBoundingClientRect(); return b.right-a.right<26&&b.right>a.right&&a.top-b.top<40; })(document.querySelector('${R} [data-ana-gear="weekly"]'));`));
     await js(`document.querySelector('${R} [data-ana-gear]').click(); 1`); await until(`document.querySelector('${R} [data-pick="p-week"]')`);
     await js(`document.querySelector('${R} [data-pick="p-week"]').click(); document.querySelector('${R} [data-anp-edit]').click(); 1`);
     ok('Edit in Launch opens that prompt in the editor', await until(`document.querySelector('${R} .ana-prompts.is-editing')`, 8000) && await until(`__fakeFs.docs['dashboards/tradeboard_analysis'].cfg.links.weekly==='p-week'`, 4000), await cfgNow());
