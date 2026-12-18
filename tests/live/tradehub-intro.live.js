@@ -5,6 +5,8 @@
 //   4. a closed title screen costs nothing: display:none, no running animation
 //   5. the cursor never changes the words' colours (never white, Tony 2026-12-05): a soft glow only, never the screen
 //   6. the 2026-12-05 backdrop: one canvas that draws (the wave), the caption and the call in the Horizon style, no frames while closed
+//   7. the logo (2026-12-18) opens its meaning on the same backdrop; each part lights with its words; the back button,
+//      Escape and the title's own click do what they say; closed, nothing of it runs
 //
 // Run: node tests/live/tradehub-intro.live.js
 'use strict';
@@ -110,6 +112,63 @@ const worker = {
   await sleep(2200); await shot('tradehub-intro-phone');
   await js(`document.getElementById('tb-intro').click(); 1`);
   ok('a tap leaves it', await until(`!(${shown})`, 1500));
+
+
+  /* ── the logo's meaning ── */
+  const meaning = async (label, w, h, mobile, dpr) => {
+    console.log('\nThe meaning: ' + label);
+    await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr || 1, mobile: !!mobile });
+    await sleep(500);
+    await js(`window.tbIntro.show(); 1`); await sleep(1700);
+    await shot('meaning-' + label + '-title');
+    const pt = JSON.parse(await js(`var r=document.querySelector('.tbi-mark').getBoundingClientRect(); return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2,ratio:r.width/r.height,top:r.top});`));
+    ok('the logo is on screen at its own shape', pt.top >= 0 && Math.abs(pt.ratio - 520 / 731) < .01, JSON.stringify(pt));
+    for (const type of ['mousePressed', 'mouseReleased']) await c.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+    await sleep(320); await shot('meaning-' + label + '-flight');
+    await sleep(1100);
+    ok('a click on the logo opens its meaning, over the same backdrop', await js(`return window.tbIntro.isOpen() && window.tbIntro.isMeaning() && window.tbIntro._animating() && document.querySelectorAll('#tb-intro canvas').length===1;`));
+    const lit = `[...document.querySelectorAll('.tbm-stage .lit')].map(e=>e.dataset.k).sort().join()`;
+    const want = { intro: 'all', bow: 'bow', arrow: 'head,shaft', string: 'string', flame: 'flame', feather: 'feather', lower: 'lower', head: 'head', colors: 'all', held: 'bow,head,shaft,string', close: 'flame' };
+    for (const id of Object.keys(want)) {
+      await js(`var s=document.querySelector('.tbm-scroll'), c=document.querySelector('.tbm-ch[data-id="${id}"]'), t=innerWidth>=900||(innerWidth>=640&&innerWidth>innerHeight)?0:parseFloat(getComputedStyle(c.parentNode).paddingTop); s.scrollTop = c.offsetTop - t - (s.clientHeight - t - c.offsetHeight)/2; 1`);
+      await sleep(id === 'close' ? 250 : 750);
+      const got = await js(`return ${lit};`);
+      ok(id + ' lights ' + want[id], got === want[id] && await js(`return document.querySelector('.tbm-ch.now').dataset.id==='${id}';`), got);
+      ok('  its words fit on screen, clear of the logo and the button', await js(`var c=document.querySelector('.tbm-ch[data-id="${id}"]'), a=c.firstElementChild.getBoundingClientRect(), z=c.lastElementChild.getBoundingClientRect(), p=document.querySelector('.tbm-stage').getBoundingClientRect(); return z.bottom<=innerHeight-8 && a.top>=0 && a.right<=innerWidth && (a.left>=p.right-1 || a.top>=p.bottom-1);`),
+        await js(`var c=document.querySelector('.tbm-ch[data-id="${id}"]'), a=c.firstElementChild.getBoundingClientRect(), z=c.lastElementChild.getBoundingClientRect(), p=document.querySelector('.tbm-stage').getBoundingClientRect(); return [a.left,a.top,z.bottom,innerHeight,p.right,p.bottom].map(Math.round).join();`));
+      if (id === 'close') await sleep(4200);
+      await shot('meaning-' + label + '-' + id);
+      if (id === 'colors') {
+        await js(`document.querySelectorAll('.tbm-color')[3].click(); 1`); await sleep(800);
+        ok('a color card lights what it paints', (await js(`return ${lit};`)) === 'all,tile', await js(`return ${lit};`));
+        await shot('meaning-' + label + '-charcoal');
+      }
+    }
+    ok('the end settles on the whole logo', (await js(`return ${lit};`)) === 'all');
+    await js(`var r=document.querySelector('.tbm-stage').getBoundingClientRect(), s=r.height/731; document.querySelector('.tbm-scroll').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+(420-18-142)*s,clientY:r.top+(335-34)*s})); 1`);
+    ok('a tap on the arrowhead goes to its words', await until(`document.querySelector('.tbm-ch.now').dataset.id==='head'`, 3000));
+    ok('nothing scrolls sideways', await js(`var s=document.querySelector('.tbm-scroll'); return s.scrollWidth<=s.clientWidth;`));
+    await js(`document.querySelector('.tbm-back').click(); 1`);
+    ok('the back button returns to the title screen, not the app', await until(`window.tbIntro.isOpen() && !window.tbIntro.isMeaning() && document.querySelector('.tbm').hidden && !document.querySelector('.tbi-front').inert`, 2000));
+    await sleep(500); await shot('meaning-' + label + '-back');
+    await js(`window.tbIntro.meaning(); 1`); await sleep(200);
+    await js(`document.querySelector('.tbm-scroll').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`);
+    ok('Escape goes back to the title too', await until(`window.tbIntro.isOpen() && document.querySelector('.tbm').hidden`, 2000));
+    await js(`window.tbIntro.meaning(); window.tbIntro.hide(); 1`); await sleep(700);
+    ok('leaving from the meaning closes it all: nothing runs', await js(`var o=document.getElementById('tb-intro'); return o.hidden && document.querySelector('.tbm').hidden && !window.tbIntro._animating() && document.getAnimations().every(a=>!o.contains(a.effect&&a.effect.target));`));
+  };
+  await meaning('desktop', 1440, 900);
+  await meaning('wide', 2560, 1300);
+  await meaning('tablet', 820, 1180, true);
+  await meaning('phone', 390, 844, true, 2);
+  await meaning('small', 360, 640, true, 2);
+  await meaning('landscape', 844, 390, true, 2);
+
+  console.log('\nThe logo in the sidebar');
+  await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  await sleep(600);
+  ok('the wordmark wears the drawn logo', await until(`[...document.querySelectorAll('.tb-intro-btn .a1-app-ic img')].some(i=>i.offsetParent && i.complete && i.naturalWidth>0)`, 3000));
+  await shot('tradehub-logo-sidebar');
 
   ok('no page errors', errs.length === 0, errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
