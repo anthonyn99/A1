@@ -51,6 +51,9 @@ crons = ["* * * * *"]
 #   PUSH_SECRET                 the alert check's key to taskhub-reminders /quant-push (account 1);
 #                               the same value is QUANT_PUSH_SECRET there
 
+#   COUNCIL_SECRET              tells Orca's cloud council a report is due (lib/council-clock.js); the same value is on
+#                               workers3/orca-council and on Orca's worker
+
 # Iris's hearing backup: Workers AI Whisper on account 3 (A1 workers3/quant-hear),
 # so this worker needs no `AI` binding (that would also add Workers AI chat to the answer chain).
 [vars]

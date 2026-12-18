@@ -102,6 +102,7 @@ import * as orderWatch from './lib/order-watch.js';
 import { nightWindow, nightArmed, disarmNight } from './lib/night-watch.js';
 import { cortexAlerts } from './lib/cortex-alerts.js';
 import { freshPick, getCortexList, putCortexList, parsePick } from './lib/cortex-list.js';   // the watchlist Helios watches (2026-12-09)
+import { tellCouncil } from './lib/council-clock.js';
 import { dispatch } from './lib/dispatch.js';   // 2026-11-29: starts the GitHub runner on time (its own cron ran hours late)
 import { getSummary, getHeatmap } from './lib/stock.js';
 
@@ -137,6 +138,8 @@ export default {
     const t = (event && event.scheduledTime) || Date.now();
     ctx.waitUntil(alerts.check(env, t).catch((e) => console.warn('alert check:', e.message || e)));
     ctx.waitUntil(dispatch(env, t).then((r) => { if (r.sent || r.error) console.log('runner dispatch:', JSON.stringify(r)); }).catch((e) => console.warn('runner dispatch:', e.message || e)));
+    // Orca's cloud council hears when a scheduled report is due (three calls a report, nothing on other minutes).
+    ctx.waitUntil(tellCouncil(env, t).then((r) => { if (r) console.log('report due:', JSON.stringify(r)); }).catch((e) => console.warn('report due:', e.message || e)));
     // The paper account's daily record after the close (was the evening paper runner, retired 2026-12-11): a clock test each minute, two Alpaca reads a day.
     if (paper.recordDue(t)) ctx.waitUntil(paper.dailyRecord(env, t).then((r) => { if (r && (r.day || r.error)) console.log('paper record:', JSON.stringify(r)); }).catch((e) => console.warn('paper record:', e.message || e)));
     if (!alerts.inSession(t)) {

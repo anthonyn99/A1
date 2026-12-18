@@ -1,0 +1,134 @@
+// Orca's cloud council, step by step (A1-Priv docs/TradeHub/orca-cloud.md, OC2). Nothing is decided or stored here:
+// each step is one request to Orca's worker (ORCA worker/src/cloud), which holds the runs and the keys.
+//
+//   POST /run    { profile, id, seats }   one council run         from Orca
+//   POST /guard  { profile, id }          watch a run on the PC   from Orca
+//   POST /due    { what, day, at }        a scheduled report      from quant-api's clock
+//   GET, POST /claude/<profile>/<id>      Claude's cloud task reads its material and posts its verdict. Its network
+//                                         allows no address but this account's, so this passes them on. The pass it
+//                                         carries works for that run only and is checked by Orca.
+// Waiting is a sleep or an event, never a loop of requests: a sleeping Workflow costs nothing.
+import { WorkflowEntrypoint } from 'cloudflare:workers';
+
+const PROFILES = ['tony', 'veda'], REPORTS = ['daily', 'movers', 'weekly'];
+const RUN_ID = /^dl_[0-9a-f]{16}$/, DAY = /^\d{4}-\d\d-\d\d$/, SEAT = /^[\w-]{1,30}$/;
+const MAX_BODY = 600_000;
+// Not exported: a Worker may export nothing but its handlers and classes.
+const GUARD_CHECKS = 6, REPORT_CHECKS = 12;
+
+const json = (o, status = 200) => Response.json(o, { status });
+
+/** One request to Orca. A failure throws, so the step is tried once more. */
+async function orca(env, path, body, ms = 60_000) {
+  const r = await fetch(env.ORCA + path, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + env.COUNCIL_SECRET, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(ms),
+  });
+  const out = await r.json();   // a slow answer opens with spaces, which JSON allows
+  if (!r.ok || out.error) throw new Error(`Orca ${path}: ${r.status} ${String((out.error && out.error.message) || out.error || '').slice(0, 200)}`);
+  return out;
+}
+
+const ONCE_MORE = (timeout) => ({ retries: { limit: 1, delay: '10 seconds', backoff: 'constant' }, timeout });
+
+export class Council extends WorkflowEntrypoint {
+  async run(event, step) {
+    const p = event.payload;
+    return p.type === 'run' ? this.council(p, step) : p.type === 'guard' ? this.guard(p, step) : this.report(p, step);
+  }
+
+  async council(p, step) {
+    const who = { profile: p.profile, id: p.id };
+    const ask = (name, body, minutes) => step.do(name, ONCE_MORE(minutes + 1 + ' minutes'), () => orca(this.env, '/cloud/step', { ...who, ...body }, minutes * 60_000));
+    try {
+      if ((await ask('look', { step: 'look' }, 3)).over) return 'over';
+      // A seat that cannot even be asked is missing from the verdict, not the end of the run.
+      await Promise.all(p.seats.map((seat) => ask('seat ' + seat, { step: 'seat', seat }, 10).catch(() => null)));
+      const v = await ask('verdict', { step: 'verdict' }, 14);
+      if (!v.wait) return 'done';
+      let said = null;
+      try { said = (await step.waitForEvent('claude', { type: 'claude', timeout: v.wait + ' minutes' })).payload.said; } catch (e) { /* it never came */ }
+      if (said !== 'kept') await ask('verdict without claude', { step: 'no-claude' }, 14);
+      return said === 'kept' ? 'claude' : 'done';
+    } catch (e) {
+      await ask('fail', { step: 'fail' }, 1).catch(() => null);
+      throw e;
+    }
+  }
+
+  /** A run on the PC: after ten minutes of silence with the PC gone, Orca takes it over as a council of its own. */
+  async guard(p, step) {
+    for (let i = 1; i <= GUARD_CHECKS; i++) {
+      await step.sleep('wait ' + i, '10 minutes');
+      if (!(await step.do('check ' + i, ONCE_MORE('2 minutes'), () => orca(this.env, '/cloud/quiet', { profile: p.profile, id: p.id }))).watch) return 'over';
+    }
+    return 'still going';
+  }
+
+  /** A scheduled report: look until it exists. Orca leaves it to the PC while the PC is on. */
+  async report(p, step) {
+    for (let i = 1; i <= REPORT_CHECKS; i++) {
+      const r = await step.do('check ' + i, ONCE_MORE('2 minutes'), () => orca(this.env, '/cloud/report', { what: p.what, day: p.day, at: p.at }));
+      if (r.state !== 'wait') return r.state;
+      await step.sleep('wait ' + i, Math.min(Math.max(r.minutes, 2), 60) + ' minutes');
+    }
+    return 'gave up';
+  }
+}
+
+/** Start one, or leave the one already going under that name: a call sent twice starts nothing twice. */
+async function start(env, id, params) {
+  try { await env.COUNCIL.create({ id, params }); return true; }
+  catch (e) {
+    const known = await env.COUNCIL.get(id).then((i) => i.status(), () => null);
+    if (known) return false;
+    throw e;
+  }
+}
+function same(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+async function bodyOf(request) {
+  if (Number(request.headers.get('content-length') || 0) > MAX_BODY) return null;
+  const b = await request.json().catch(() => null);
+  return b && typeof b === 'object' && !Array.isArray(b) ? b : null;
+}
+
+async function claude(request, env, profile, id) {
+  const pass = (request.headers.get('authorization') || '').replace(/^Bearer /, '');
+  if (!/^[\w-]{30,80}$/.test(pass)) return json({ error: 'no pass' }, 401);
+  const read = request.method === 'GET';
+  const b = read ? { read: true } : await bodyOf(request);
+  if (!b) return json({ error: 'send { text, usage }' }, 400);
+  const r = await fetch(env.ORCA + '/cloud/claude', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + env.COUNCIL_SECRET, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...(read ? { read: true } : { text: b.text, usage: b.usage }), profile, id, pass }), signal: AbortSignal.timeout(60_000),
+  });
+  const out = await r.json().catch(() => ({ error: 'Orca did not answer' }));
+  if (!r.ok) return json(out, r.status);
+  if (read) return new Response(out.text, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  try { await (await env.COUNCIL.get('run-' + id)).sendEvent({ type: 'claude', payload: { said: out.said } }); } catch (e) { console.error('event:', String(e)); }
+  return json({ ok: out.said === 'kept' });
+}
+
+export default {
+  async fetch(request, env) {
+    const path = new URL(request.url).pathname;
+    if (path === '/health') return json({ ok: true, ready: !!env.COUNCIL_SECRET });
+    const c = /^\/claude\/(tony|veda)\/(dl_[0-9a-f]{16})$/.exec(path);
+    if (c && (request.method === 'GET' || request.method === 'POST')) return claude(request, env, c[1], c[2]);
+    if (request.method !== 'POST') return json({ error: 'not found' }, 404);
+    if (!env.COUNCIL_SECRET || !same(request.headers.get('authorization') || '', 'Bearer ' + env.COUNCIL_SECRET)) return json({ error: 'no' }, 401);
+    const b = (await bodyOf(request)) || {};
+    const run = PROFILES.includes(b.profile) && RUN_ID.test(b.id);
+    if (path === '/run' && run && Array.isArray(b.seats) && b.seats.length <= 6 && b.seats.every((s) => SEAT.test(s)))
+      return json({ ok: true, started: await start(env, 'run-' + b.id, { type: 'run', profile: b.profile, id: b.id, seats: b.seats }) });
+    if (path === '/guard' && run) return json({ ok: true, started: await start(env, 'guard-' + b.id, { type: 'guard', profile: b.profile, id: b.id }) });
+    if (path === '/due' && REPORTS.includes(b.what) && DAY.test(b.day) && Number.isFinite(b.at))
+      return json({ ok: true, started: await start(env, `report-${b.what}-${b.day}`, { type: 'report', what: b.what, day: b.day, at: b.at }) });
+    return json({ error: 'bad request' }, 400);
+  },
+};

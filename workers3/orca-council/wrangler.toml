@@ -1,0 +1,19 @@
+name = "orca-council"
+# The clock and the courier of Orca's cloud council (A1-Priv docs/TradeHub/orca-cloud.md, OC2). Orca's own worker does
+# the work and holds every key; its Cloudflare account cannot run Workflows for us, so the steps are walked from here.
+# Account 3, via .github/workflows/deploy-workers3.yml.
+main = "worker.js"
+compatibility_date = "2026-08-01"
+
+[[workflows]]
+name = "orca-council"
+binding = "COUNCIL"
+class_name = "Council"
+
+# Secret (wrangler secret put COUNCIL_SECRET, account 3): the same value as on Orca's worker and quant-api.
+
+[vars]
+ORCA = "https://orca.vedapatel05.workers.dev"
+
+[observability]
+enabled = true
