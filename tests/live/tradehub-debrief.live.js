@@ -106,7 +106,7 @@ const STUB = `(() => {
     const old = new Date(Date.now() - 20 * 3600e3).toISOString();
     await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('a1b_disabled','1'); localStorage.setItem('a1_sweep_day:tradehub', new Date().toISOString().slice(0,10)); localStorage.setItem('tradehub.orcaKey','orca_sk_'+'a'.repeat(40));
       sessionStorage.setItem('__runs', JSON.stringify([{id:'dl_old',kind:'debrief',title:'NVDA, MU earnings',tag:'${YDAY}_abcdef.ghijkl',status:'complete',created_at:'${old}',updated_at:'${old}',ended_at:'${old}',q:'Debrief NVDA and MU'}])); 1`);
-    if (!(await open('catalysts'))) { ok('Catalysts opened with a ▶', false, errs.join(' | ')); continue; }
+    if (!(await open('catalysts'))) { await shot(tag + '-failed'); ok('Catalysts opened with a ▶', false, errs.join(' | ') + await js(`return document.querySelector('${R}').innerText.slice(0,400)+' D:'+!!(window.A1Debrief&&A1Debrief.cardRuns)+' now '+new Date();`)); continue; }
     ok('▶ stands on every card that is out, and on none that is not', await js(`return document.querySelectorAll('${R} .cat-play').length;`) === 2 && await js(`return !(${card('Q3 GDP')}).querySelector('.cat-play');`));
     await sleep(300);
     const head = await js(`return [...document.querySelectorAll('${R} .cat-page .tbx-actions>*')].map(b=>(b.getAttribute('aria-label')||b.textContent)).join('|');`);
