@@ -162,7 +162,7 @@ async function run(fn) {
 /* ── The passcode: one Guardian lock. A biometric releases an unlock token
       the passcode earned here once, kept encrypted under that biometric. ───── */
 G.define(LOCK, {
-  owner: 'tony', label: 'Lockdown', appName: 'Claude Lockdown', minLength: 8, needsPass: true, allowRemove: false,
+  owner: 'tony', label: 'Lockdown', appName: 'Claude Lockdown', needsPass: true, allowRemove: false,
   approve: 'Lockdown asks for it whenever a device is unlocked.',
   removeNote: 'A locked device can only be opened with this password, so Lockdown always has one. You can change it instead.',
   session: { mint: async function (pw) { var r = await api('token', { password: pw }); earned = r.ok ? r.token : null; return r.ok; } }

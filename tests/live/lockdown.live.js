@@ -81,8 +81,6 @@ const PC = 'homepc-0001', LAP = 'laptop-0002', PW = 'correct horse 9', PW2 = 'an
   await shot('lockdown-first');
   await press('Set passcode'); await until(`!!(${SR} && ${SR}.querySelector('.ov input'))`);
   ok('Guardian says what the password is for', /whenever a device is unlocked/.test(await gText()), await gText());
-  await gFill(['short', 'short', '']); await gPress('/^Set password$/');
-  ok('a short passcode is refused', /at least 8/.test(await gText()), await gText());
   await gFill([PW, PW, 'the horse']); await gPress('/^Set password$/');
   ok('the passcode is set on the server', await until(`window.Guardian.status('tony_claude').hasLock === true`) && (await st()).hasPasscode);
   ok('biometrics are offered', await gPress('/^Register Windows Hello$/'));

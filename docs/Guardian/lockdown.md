@@ -43,8 +43,9 @@ its sleep timer, stops the work as it would on any other day.
 - Allow and Deny buttons, Stop, claude.ai and the desktop app's chat on a PC.
   The Windows lock covers those.
 - Someone signed in to Tony's Windows account. They could edit the saved state,
-  start Claude without plugins, or copy the passcode hash and guess at it. That
-  is why the passcode has at least 8 characters.
+  start Claude without plugins, or copy the passcode hash and guess at it. A
+  short passcode is quick to guess that way. Any length is allowed (Tony,
+  2026-12-18); wrong tries on the page and the card are still limited.
 - Shell commands typed with `!` in the terminal.
 - A PC without the plugin, a session opened before it was installed, or a
   session where the plugin failed to load.

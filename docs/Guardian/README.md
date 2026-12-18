@@ -83,7 +83,6 @@ Removing a lock means deleting those lines. Nothing else in the program knows ab
 | `hard` | false | no Cancel (a standalone page has nowhere to go back to) |
 | `allowRemove` | true | false when the password authorises a server API |
 | `approve` | — | a sentence: the password approves an action and is asked for every time. The menu has no "Lock this device" ([Claude Lockdown](lockdown.md)) |
-| `minLength` | — | the shortest password that can be set |
 | `needsPass` | false | setting the password sends this device's Guardian pass, for a lock the worker guards |
 | `removeNote` | — | with `allowRemove: false`, the menu's reason why the lock stays on |
 | `offline` | false | keep a PBKDF2 verifier so `verify()` works with no network (Shield) |
