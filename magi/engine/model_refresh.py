@@ -111,6 +111,7 @@ async def read_unit(settings, build_providers, pid: str) -> tuple[str, str]:
 
 async def tick(settings, build_providers, *, now: datetime | None = None) -> float:
     """Does what is due; returns seconds until the next look."""
+    ahead = (now - datetime.now()) if now else timedelta(0)  # a given clock keeps running while units are read
     now = now or datetime.now()
     slot = slot_for(now)
     state = load_state()
@@ -134,7 +135,7 @@ async def tick(settings, build_providers, *, now: datetime | None = None) -> flo
         save_state(state)
     if busy:
         return float(BUSY_S)
-    return float(min(IDLE_S, max(60.0, (next_slot(now) - datetime.now()).total_seconds())))
+    return float(min(IDLE_S, max(60.0, (next_slot(now) - datetime.now() - ahead).total_seconds())))
 
 
 def status(now: datetime | None = None) -> dict:

@@ -142,7 +142,7 @@ def _epoch_iso(v: Any) -> str | None:
 
 
 def pro_account(refresh: bool = False) -> dict | None:
-    """The Pro account Code Mode is signed in to, as usage windows, or None.
+    """The paid account Code Mode is signed in to, as usage windows, or None.
 
     Picked by PLAN, never by position: a free Claude slot's numbers are a
     different allowance and must not be shown as this unit's. Blocking (a
@@ -153,7 +153,7 @@ def pro_account(refresh: bool = False) -> dict | None:
     except Exception:  # noqa: BLE001 -- Code Mode is optional
         return None
     for slot in slots.list_slots("claude"):
-        if models.plan_of("claude", slot) != "pro":
+        if not models.is_paid(models.plan_of("claude", slot)):
             continue
         if refresh:
             try:

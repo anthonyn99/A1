@@ -244,7 +244,16 @@ def claude_plan(profile: dict) -> str:
     for k in ("enterprise", "team"):
         if k in t:
             return k
+    if t.startswith("claude_") and t != "claude_free":
+        return t[len("claude_"):]      # a plan newer than this code: still a paid one
     return "free" if profile else ""
+
+
+def is_paid(plan: str) -> bool:
+    """Any plan Claude bills for, whatever it is called: the person can switch
+    plans, and a check for one name loses the account the day they do
+    (2026-12-18, "pro" became "max"). "" is a plan not read yet, so no."""
+    return bool(plan) and plan != "free"
 
 
 _CODEX_VER = re.compile(r"(\d+(?:\.\d+)*)")

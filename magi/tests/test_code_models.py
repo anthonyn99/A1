@@ -107,11 +107,27 @@ def test_claude_models_strongest_first_newest_marked():
     (PRO_PROFILE, "pro"),
     ({"account": {"has_claude_max": True}, "organization": {"organization_type": "claude_max"}}, "max"),
     ({"account": {}, "organization": {"organization_type": "claude_team"}}, "team"),
+    ({"account": {}, "organization": {"organization_type": "claude_ultra"}}, "ultra"),
+    ({"account": {}, "organization": {"organization_type": "claude_free"}}, "free"),
     ({"account": {}, "organization": {}}, "free"),
     ({}, ""),
 ])
 def test_the_claude_plan(profile, plan):
     assert M.claude_plan(profile) == plan
+
+
+@pytest.mark.parametrize("plan,paid", [("pro", True), ("max", True), ("team", True), ("ultra", True),
+                                       ("free", False), ("", False)])
+def test_every_paid_plan_is_the_account_the_engine_looks_for(home, monkeypatch, plan, paid):
+    """2026-12-18: the plan went from "pro" to "max", and the usage numbers, the kickstart and the reset cards looked for "pro"."""
+    from magi.engine import claude_resets, kickstart, units
+    assert M.is_paid(plan) is paid
+    monkeypatch.setattr(slots, "list_slots", lambda agent: ["system"])
+    monkeypatch.setattr(M, "plan_of", lambda agent, slot: plan)
+    assert kickstart.pro_slot() == ("system" if paid else None)
+    assert (units.pro_account() is not None) is paid
+    monkeypatch.setattr(U, "_claude_creds", lambda s: type("P", (), {"exists": lambda self: True})())
+    assert claude_resets.account_slot("claude") == "system"
 
 
 def test_codex_lists_only_what_its_picker_lists():

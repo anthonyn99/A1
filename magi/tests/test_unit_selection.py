@@ -124,7 +124,7 @@ def test_skip_api_keeps_the_engine_off_its_own_env_key(monkeypatch):
     monkeypatch.setattr(app, "build_provider", fake_build)
     monkeypatch.setattr(app.refine_engine, "refine", fake_refine)
     monkeypatch.setattr(app, "_profiles_busy", lambda: False)
-    api = TestClient(app.app, raise_server_exceptions=False)
+    api = TestClient(app.app, base_url="http://127.0.0.1:8000", raise_server_exceptions=False)
     form = {"question": "q", "providers": "gemini,chatgpt"}
     assert api.post("/api/refine", data=form).status_code == 200
     assert api.post("/api/refine", data={**form, "skip_api": "1"}).status_code == 200

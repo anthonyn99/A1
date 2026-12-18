@@ -113,7 +113,7 @@ def _put_state(s: dict, agent: str) -> None:
 # ── the account ──────────────────────────────────────────────────────────────
 
 def account_slot(agent: str = "claude") -> str | None:
-    """Prefer a signed-in Pro slot. Codex also prefers Plus to Free."""
+    """Prefer a signed-in paid slot. Codex also prefers Plus to Free."""
     try:
         from ..code.agents import models, slots, usage_fetch
     except Exception:  # noqa: BLE001 -- Code Mode is optional
@@ -124,7 +124,7 @@ def account_slot(agent: str = "claude") -> str | None:
         rank = {"pro": 2, "plus": 1}
         return max(signed_in, key=lambda s: rank.get(models.plan_of(agent, s), 0), default=None)
     for s in names:
-        if models.plan_of("claude", s) == "pro":
+        if models.is_paid(models.plan_of("claude", s)):
             return s
     for s in names:
         try:
@@ -358,7 +358,7 @@ def panel(agent: str = "claude") -> dict | None:
     st = state(agent)
     slot = account_slot(agent)
     plan = plan_of(slot, agent) if slot else ""
-    unit = "chatgpt" if agent == "codex" else ("claude-pro" if plan == "pro" else "claude")
+    unit = "chatgpt" if agent == "codex" else ("claude-pro" if plan and plan != "free" else "claude")
     return {**config(agent), "profile": active_profile(), "agent": agent,
             "account": ({"slot": slot, "label": label_of(slot, agent), "plan": plan} if slot else None),
             "unit": unit,

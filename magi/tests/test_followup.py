@@ -392,7 +392,7 @@ def api(tmp_path, monkeypatch):
 
     monkeypatch.delenv(S.api_token_env(), raising=False)
     monkeypatch.setattr(app_mod, "_runs", {})
-    return TestClient(app_mod.app, raise_server_exceptions=False), app_mod
+    return TestClient(app_mod.app, base_url="http://127.0.0.1:8000", raise_server_exceptions=False), app_mod
 
 
 def _live(app_mod, rid, question="q?", providers=("a",), session_in=""):

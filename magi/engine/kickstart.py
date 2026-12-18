@@ -150,14 +150,14 @@ def _put_state(s: dict, agent: str = "claude") -> None:
 # ── the account ──────────────────────────────────────────────────────────────
 
 def pro_slot() -> str | None:
-    """The Code Mode Claude slot on the Pro plan, by plan (never position),
+    """The Code Mode Claude slot on a paid plan, by plan (never position),
     as units.pro_account picks it."""
     try:
         from ..code.agents import models, slots
     except Exception:  # noqa: BLE001 -- Code Mode is optional
         return None
     for slot in slots.list_slots("claude"):
-        if models.plan_of("claude", slot) == "pro":
+        if models.is_paid(models.plan_of("claude", slot)):
             return slot
     return None
 

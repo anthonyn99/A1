@@ -132,4 +132,6 @@ def test_old_row_marks_are_folded_in_only_once():
 
 def test_old_row_marks_are_stripped():
     body = _fn("cloudStripRowMarks")
-    assert 'mergeFields: ["runs"]' in body, "the strip rewrites more than runs"
+    assert "cloudEditRuns(" in body, "the strip no longer goes through the one index writer"
+    assert "tx.set(ref, { runs: next, updated: serverTimestamp() }, { merge: true })" in _fn("cloudEditRuns"), (
+        "the index writer rewrites more than runs")

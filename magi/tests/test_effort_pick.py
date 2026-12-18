@@ -252,7 +252,7 @@ def test_the_route_refuses_what_a_unit_does_not_offer(tmp_path, monkeypatch):
     saved = {}
     monkeypatch.setattr(accounts, "set_effort", lambda pid, v: saved.__setitem__(pid, v) or v)
     monkeypatch.setattr(app_mod, "_unit_menu", lambda pid: {"ok": True, "id": pid})
-    api = TestClient(app_mod.app, raise_server_exceptions=False)
+    api = TestClient(app_mod.app, base_url="http://127.0.0.1:8000", raise_server_exceptions=False)
     assert api.post("/api/units/claude/effort", json={"value": "High"}).status_code == 200
     assert saved["claude"] == "High"
     assert api.post("/api/units/claude/effort", json={"value": "on"}).status_code == 400

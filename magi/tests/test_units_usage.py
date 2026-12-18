@@ -328,7 +328,7 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setattr(app_mod.settings, "db_path", tmp_path / "magi.db")
     asyncio.run(Database(tmp_path / "magi.db").init())
     monkeypatch.setattr(units, "pro_account", lambda refresh=False: None)
-    return TestClient(app_mod.app, raise_server_exceptions=False), app_mod, tmp_path
+    return TestClient(app_mod.app, base_url="http://127.0.0.1:8000", raise_server_exceptions=False), app_mod, tmp_path
 
 
 def test_the_usage_route_lists_every_enabled_unit(api):

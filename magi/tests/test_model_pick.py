@@ -362,7 +362,7 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setattr(app_mod.settings, "db_path", tmp_path / "magi.db")
     asyncio.run(Database(tmp_path / "magi.db").init())
     monkeypatch.setattr(units, "pro_account", lambda refresh=False: None)
-    return TestClient(app_mod.app, raise_server_exceptions=False)
+    return TestClient(app_mod.app, base_url="http://127.0.0.1:8000", raise_server_exceptions=False)
 
 
 def test_models_route_starts_on_the_known_list_and_site_default(api):

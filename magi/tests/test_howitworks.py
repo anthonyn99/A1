@@ -119,7 +119,7 @@ def test_it_promises_the_doctor_runs_in_parallel_and_scoped():
 
 def test_it_says_refine_does_not_need_the_gemini_tick_box():
     """The Gemini box is the browser unit; Refine's API key works regardless."""
-    assert "whether Gemini is ticked or not" in HOW
+    assert "<b>Refine</b> uses your Gemini API key" in HOW
     app = (REPO / "magi" / "app.py").read_text(encoding="utf-8")
     assert "API_PROVIDER_UNIT" in app
     assert "def _refiner_id(allowed" in app
