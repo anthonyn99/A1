@@ -55,7 +55,8 @@ function world(on: any, over: Partial<World> = {}): World {
   on('prompt.submit', (_: any, e: any) => { w.entered.push(e.text); return { text: e.text } })
   on('command.run', (_: any, e: any) => { w.entered.push('/' + e.command); return { text: 'ran' } })
   on('config.set', (_: any, e: any) => ({ value: e.value }))
-  on('session.load', () => ({ id: 'new' }))
+  // The kit lets no test play a swap that happened; 'through' says the call got past the plugin.
+  on('session.load', () => ({ skip: 'through' }))
   return w
 }
 const say = ($: any, text: string, kind = 'composer', extra: object = {}) => $.prompt.submit({ text, wait: false, origin: { kind }, ...extra })
@@ -114,7 +115,7 @@ test('commands, settings and /clear are refused on a locked PC, and pass from th
   expect((await $.session.load({ messages: [] })).skip).toMatch(/locked down/)
   expect(w.entered).toEqual([])
   expect((await $.command.run({ command: 'clear', args: '', origin: { kind: 'bridge' }, ...P } as any)).text).toBe('ran')
-  expect((await $.session.load({ messages: [] })).skip).toBeUndefined()
+  expect((await $.session.load({ messages: [] })).skip).toBe('through')
   w.now += 20000
   expect((await $.session.load({ messages: [] })).skip).toMatch(/locked down/)
 })

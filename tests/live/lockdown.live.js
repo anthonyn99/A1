@@ -184,6 +184,24 @@ const PC = 'homepc-0001', LAP = 'laptop-0002', PW = 'correct horse 9', PW2 = 'an
   ok('with the server down it says how to unlock at the PC', /type "unlock" in Claude Code/.test(await text()), await text());
   down = false; await press('Try again'); ok('Try again recovers', await until(`!!document.querySelector('li')`));
 
+  console.log('\nThe offline card, served by this PC');
+  {
+    const dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'lockdown-'));
+    const { serve } = await import('../../Guardian/claude/offline-unlock.mjs');
+    const s2 = (await w.call('/lockdown/state?device=' + PC, null, pcPass, 'GET')).body;
+    fs.writeFileSync(dir + '/lockdown.json', JSON.stringify({ v: s2.devices[0].v, verifier: s2.verifier }));
+    const srv = await serve({ dir });
+    await c.send('Page.navigate', { url: srv.url }); await until(`!!(${SR} && ${SR}.querySelector('.ov input'))`);
+    ok('Guardian\'s card opens with no connection', /checks the passcode itself/.test(await gText()), await gText());
+    await shot('lockdown-offline');
+    await gFill(['nope nope']); await gPress('/^Continue$/');
+    ok('a wrong passcode is refused there too', await until(`/Wrong password/.test(${SR}.querySelector('.ov').innerText)`));
+    await gFill([PW2]); await gPress('/^Continue$/');
+    ok('the passcode set on the page opens it', await until(`/This PC is unlocked/.test(document.body.innerText)`) && JSON.parse(fs.readFileSync(dir + '/lockdown-offline.json', 'utf8')).v === s2.devices[0].v);
+    ok('and it closes itself', (await srv.done) === 'unlocked');
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
   console.log('\nPhone size');
   await c.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 780, deviceScaleFactor: 2, mobile: true });
   await w.call('/lockdown/lock', { device: 'all' }); await go();
