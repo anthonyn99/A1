@@ -4470,6 +4470,31 @@ const REPORT_KINDS = {
     ],
     ok: (d) => !!(d && d.headline && d.top.length),
   },
+  // One catalyst card's debrief: the releases or earnings reports on it (Batch 17).
+  debrief: {
+    maxOut: 5120, stagger: 10000,
+    schema: ROBJ({
+      headline: RS, verdict: RS,
+      tone: { type: 'STRING', enum: ['bull', 'bear', 'mixed'] },
+      confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
+      figures: RARR(24, { release: RS, label: RS, actual: RS, expected: RS, prior: RS, signal: RSIG, note: RS }, ['release', 'label', 'actual', 'expected', 'prior', 'signal']),
+      reaction: RARR(8, { label: RS, move: RS, dir: RDIR, note: RS }, ['label', 'move', 'dir']),
+      meaning: RARR(5, { title: RS, detail: RS, stance: RSIG }),
+      next: RARR(6, { when: RS, event: RS, why: RS }, ['when', 'event']),
+      levels: RARR(5, { label: RS, value: RS }),
+      takeaway: RS,
+    }, ['headline', 'verdict', 'tone', 'confidence', 'figures', 'reaction', 'meaning', 'next', 'levels', 'takeaway']),
+    guide: [
+      'headline: what came out and what it did to the market, in ONE sentence. verdict: the result in 2-5 words (e.g. "Cooler than expected", "Beat, weak guidance", "In line").',
+      'tone: what it means for stocks. confidence: the debrief\'s own confidence.',
+      'figures: every key number, grouped by release: release = the release\'s short name, or the ticker for earnings (the same wording on each of its rows); label = the measure in 1-4 words (e.g. "Core CPI y/y", "EPS", "Revenue", "Q1 guidance"); actual, expected and prior as written (blank if not given; a revision belongs in note); signal = bull, bear or neutral for STOCKS given the surprise; note blank or a few words.',
+      'reaction: what moved: label (S&P 500, Nasdaq, 2-year yield, 10-year yield, dollar, oil, or the ticker itself), move as written, dir of the move, note blank or a few words.',
+      'meaning: the 2-4 things it means (Fed path, rates, sectors, peers, the company\'s outlook): title 1-4 words, detail one sentence, stance for stocks.',
+      'next: what to watch next: when (day and time as written), event, why in a few words. levels: price or yield levels to watch (label, value). takeaway: the bottom line for a trader, one sentence.',
+      'If something had not been published yet, say so in the headline and leave its numbers blank.',
+    ],
+    ok: (d) => !!(d && d.headline && (d.figures.length || d.meaning.length)),
+  },
 };
 
 // Report text as the model reads it: links, bare URLs and MAGI's ANSWER / NOTES
@@ -4606,8 +4631,8 @@ export default {
       return json({
         ok: true,
         service: 'personal-ai',
-        version: 57, // bump when verifying a deploy went live
-        features: ['tradehub-report', 'content-new','list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
+        version: 58, // bump when verifying a deploy went live
+        features: ['tradehub-report', 'tradehub-debrief', 'content-new','list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
         quoteModels: { orca: QUOTE_ORCA_MODELS, gemini: QUOTE_GEMINI_MODELS },
         fuelModels: { orcaVision: FUEL_ORCA_VISION, orca: FUEL_ORCA_TEXT, gemini: FUEL_GEMINI_MODELS },
         orcaKey: !!env.TONY_ORCA_KEY,
