@@ -341,7 +341,7 @@ check('...and never writes the old document (it stays as the backup)',
       !/tx\.(set|update|delete)\(oRef/.test(mig) && /tx\.set\(nRef, out, \{ merge: true \}\)/.test(mig));
 {
   const sandbox2 = { tbMdToHtml: (x) => String(x), tbSanitizeHtml: (x) => 'S:' + x, console };
-  const conv = vm.runInNewContext(pbSrc + '\n' + slice('function tbPbToEntries', 'let _tbReminderSig') + '\ntbPbToEntries', sandbox2);
+  const conv = vm.runInNewContext(pbSrc + '\n' + slice('function tbPbToEntries', 'let _tbReminderSent') + '\ntbPbToEntries', sandbox2);
   const out = conv([{ id: 'pb_2', title: 'Rules', body: '<p>r</p>', createdAt: 5, updatedAt: 6 },
                     { id: 'pb_3', title: 'Old', body: '<p>o</p>', trashed: 99 },
                     { id: TB_PB_DAILY_ID, title: 'Daily Reminder', body: '<p>d</p>', trashed: 7 }]);
