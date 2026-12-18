@@ -72,7 +72,8 @@ install, add it to `DEFAULT_APPS` in `lifehub.js` with its favicon in `ICONS`.
 The defaults only seed a missing list, so to put a new program into the lists
 that already exist, also name its id in `ADDED_LATER`: each device adds it once
 per profile (a localStorage marker), and a tile removed afterwards stays removed.
-Shruti arrived this way (2026-10-19).
+Shruti arrived this way (2026-10-19), and Lockdown on Tony's list (2026-12-18;
+it isn't in Veda's defaults, so hers is skipped).
 
 ### Special cases
 

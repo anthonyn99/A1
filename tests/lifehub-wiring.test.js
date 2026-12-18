@@ -201,7 +201,7 @@ const tony = block('DEFAULT_APPS'), veda = block('VEDA_APPS');
 ok("seeds exactly Tony's eleven programs, in order", names(tony).join() === 'OneInbox,TradeHub,MyList,Insight,Vault,Everwell,Shield,Shield (HTML),RiftIQ,MAGI,Shruti', names(tony));
 ok("seeds Veda's own list: the programs with a Veda profile", names(veda).join() === 'TaskHub,StudyOS,MyList,Shield,Shield (HTML),Wellness,MAGI,Shruti', names(veda));
 // A program added after the lists exist reaches them once per device, never twice.
-ok('a later program is added to existing lists once (ADDED_LATER)', /var ADDED_LATER = \['shruti'\];/.test(src) && /ADDED_LATER\.forEach\([\s\S]{0,400}localStorage\.setItem\(mark, '1'\)[\s\S]{0,120}if \(!byId\(list, id\)\) commit\(st, addOp/.test(src));
+ok('a later program is added to existing lists once (ADDED_LATER)', /var ADDED_LATER = \['shruti', 'lockdown'\];/.test(src) && /ADDED_LATER\.forEach\([\s\S]{0,400}localStorage\.setItem\(mark, '1'\)[\s\S]{0,120}if \(!byId\(list, id\)\) commit\(st, addOp/.test(src));
 ok("each profile has its own document and mirror (Tony's unchanged)",
   /tony: \{ doc: 'lifehub', ls: 'lifehub:v1'/.test(src) && /veda: \{ doc: 'lifehub_veda', ls: 'lifehub:v1:veda'/.test(src));
 ok("the panel's title names whose LifeHub it is ('LifeHub – Tony' / 'LifeHub – Veda')",

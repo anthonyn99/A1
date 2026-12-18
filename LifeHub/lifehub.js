@@ -174,6 +174,7 @@
     orca: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'><rect width='96' height='96' rx='22' fill='#1a1a1d'/><g fill='none' stroke='#c0aeea' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'><circle cx='48' cy='48' r='28'/><path d='M31 58C38 56 50 46 56 26C57 40 59 52 67 58Z' fill='#c0aeea' stroke='none'/><path d='M30 59H66'/><path d='M39 69H57' stroke='#dbd0f5'/></g></svg>",
     // Reserv (Veda's, RESERV repo), frontend/public/icon.svg with single quotes, on one line.
     reserv: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='112' fill='#26272A'/><path d='M256 104L408 256L256 408L104 256Z' fill='none' stroke='#B8A2C6' stroke-width='24' stroke-linejoin='round'/><path d='M256 196L316 256L256 316L196 256Z' fill='#8D769A'/><circle cx='412' cy='412' r='30' fill='#F0B3CB'/></svg>",
+    lockdown: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'><rect width='96' height='96' rx='22' fill='#1a1a1d'/><g fill='none' stroke='#c0aeea' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'><rect x='16' y='24' width='64' height='42' rx='7'/><path d='M36 78h24'/><rect x='37' y='44' width='22' height='15' rx='3' stroke='#F0B3CB'/><path d='M41 44v-4a7 7 0 0 1 14 0v4' stroke='#F0B3CB'/></g></svg>",
     shruti: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'><rect width='96' height='96' rx='22' fill='#1a1a1d'/><g fill='none' stroke='#c0aeea' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'><path d='M48 40c-6-4-14-6-24-6v38c10 0 18 2 24 6 6-4 14-6 24-6V34c-10 0-18 2-24 6Z'/><path d='M48 40v38'/><path d='M41 28a10 10 0 0 1 14 0'/><path d='M35 21a19 19 0 0 1 26 0'/></g></svg>",
     link: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'><rect width='96' height='96' rx='22' fill='#1a1a1d'/><g fill='none' stroke='#c0aeea' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'><circle cx='48' cy='48' r='24'/><path d='M24 48h48'/><path d='M48 24c7 7 10 15 10 24s-3 17-10 24c-7-7-10-15-10-24s3-17 10-24z'/></g></svg>"
   };
@@ -242,7 +243,8 @@
     { id: 'shield_html', name: 'Shield (HTML)', url: BASE + 'shield.html', icon: 'a1:shield', tab: 'shield_tony' },
     { id: 'riftiq', name: 'RiftIQ', url: PRIV + 'riftiq.html', icon: 'a1:riftiq', tab: 'warroom' },
     { id: 'magi', name: 'MAGI', url: BASE + 'magi.html', icon: 'a1:magi', tab: 'magi' },
-    { id: 'shruti', name: 'Shruti', url: BASE + 'shruti.html', icon: 'a1:shruti', tab: 'shruti' }
+    { id: 'shruti', name: 'Shruti', url: BASE + 'shruti.html', icon: 'a1:shruti', tab: 'shruti' },
+    { id: 'lockdown', name: 'Lockdown', url: BASE + 'lockdown.html', icon: 'a1:lockdown', tab: 'lockdown' }
   ];
   // Veda's own list: the programs that carry a Veda profile. Tab keys follow
   // TaskHub's per-profile ones (shield_veda), so both open the same tab.
@@ -261,7 +263,7 @@
   // defaults only seed a missing document, so each of these is added to an
   // existing list once per device and profile (a marker in localStorage); a
   // tile removed afterwards stays removed on that device.
-  var ADDED_LATER = ['shruti'];
+  var ADDED_LATER = ['shruti', 'lockdown'];   // lockdown is only in Tony's defaults, so only his list gets it
   // Added once more for one profile, on every device, if it is missing (a new
   // marker, so a device that already ran ADDED_LATER does it again). Tony,
   // 2026-10-22: Shruti on Veda's LifeHub.
