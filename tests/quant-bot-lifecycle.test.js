@@ -13,11 +13,12 @@ const key = 'orca_sk_fixture_n5_life';
 const FRI = '2026-11-27', MON = '2026-11-30';
 const ny = (day, hhmm) => Date.parse(`${day}T${hhmm}:00-05:00`);
 
-async function fixture(t) {
+async function fixture(t, { trials = false } = {}) {
   const conn = new DatabaseSync(':memory:');
   t.after(() => conn.close());
   const dir = path.join(__dirname, '..', 'workers3/quant-bot/migrations');
   for (const sql of fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) conn.exec(fs.readFileSync(path.join(dir, sql), 'utf8'));
+  if (!trials) conn.exec("DELETE FROM strategies WHERE json_extract(spec, '$.record') IS NOT NULL; DELETE FROM strategy_life WHERE NOT EXISTS (SELECT 1 FROM strategies s WHERE s.id = strategy_life.id)");   // the shadow trials (migration 0035) have their own test
   function bind(sql, ...args) {
     const query = conn.prepare(sql);
     return { bind: (...values) => bind(sql, ...values), first: async () => query.get(...args), all: async () => ({ results: query.all(...args) }), run: async () => ({ meta: query.run(...args) }) };
@@ -1061,4 +1062,49 @@ test('E6: a new version that fails hands the slot back to the version it replace
   addStrategy(conn, 'rev-c', { stage: 'retired', at: 1 }); addStrategy(conn, 'rev-c', { version: 2, stage: 'killed', at: 2 });
   conn.prepare("INSERT INTO strategy_life (id, version, stage, since, why, updated) VALUES ('rev-c', 1, 'retired', 1, 'Stopped: the trial did not earn its place', ?)").run(ny(MON, '09:00'));
   assert.equal(await revertParent(env.DB, { id: 'rev-c', version: 2 }, ny(MON, '16:20')), null);
+});
+
+test('Shadow trials (2026-12-17): the Scanner\'s day signals with and without the session rule race in shadow, only the better one reaches paper; streak fades never do', async (t) => {
+  const { conn, DB, env, request } = await fixture(t, { trials: true });
+  const { admit, review } = await life;
+  const { scannerLanes, againstSession } = await import('../workers3/quant-bot/lib/scanner.js');
+  const IDS = ['scanner-session-any', 'scanner-session-with', 'streak-fade-1d', 'streak-fade-5d'], stageOf = (id) => conn.prepare('SELECT stage FROM strategies WHERE id = ?').get(id).stage;
+  setMode(conn, 'paper');
+  // listed for the PC with their specs; nothing trades them
+  const list = await request('/shadow/list');
+  assert.deepEqual(list.strategies.filter((s) => s.spec.record).map((s) => s.id).sort(), IDS);
+  assert.ok(!(await scannerLanes(DB)).some((l) => IDS.includes(l.id)));
+  assert.deepEqual(await admit(env, ny(MON, '09:05')), []);
+  // the rule: only the 'with' lane refuses, and only a trade against the day
+  const lane = (session) => ({ spec: { scanner: { session } } }), c = (side) => ({ side: 'short', today: { side, tape: 'rally' } });
+  assert.match(againstSession(lane('with'), c('against')), /against this short, and this lane only trades with the day$/);
+  assert.equal(againstSession(lane('with'), c('with')), null); assert.equal(againstSession(lane('any'), c('against')), null);
+  assert.equal(againstSession(lane('with'), { side: 'short', today: null }), null); assert.equal(againstSession({ spec: {} }, c('against')), null);
+  // one proved, its rival still unjudged: both wait
+  earn(conn, 'scanner-session-any', { trades: 60, wins: 36, pf: 1.5, days: 12 });
+  earn(conn, 'scanner-session-with', { trades: 3, wins: 2, pf: 1.5, days: 2 });
+  earn(conn, 'streak-fade-1d', { trades: 90, wins: 60, pf: 2.2, days: 25 });
+  assert.deepEqual(await admit(env, ny(MON, '09:10')), []);
+  // both proved: the better one goes, the other stays in shadow, and the fade never goes
+  earn(conn, 'scanner-session-with', { trades: 60, wins: 40, pf: 1.9, days: 12 });
+  assert.deepEqual(await admit(env, ny(MON, '09:15')), [['scanner-session-with', 1, 'paper']]);
+  assert.deepEqual(await admit(env, ny(MON, '09:20')), []);
+  assert.equal(stageOf('scanner-session-any'), 'shadow'); assert.equal(stageOf('streak-fade-1d'), 'shadow');
+  assert.ok((await scannerLanes(DB)).some((l) => l.id === 'scanner-session-with'));
+  const row = (await request('/lifecycle')).strategies.find((x) => x.id === 'streak-fade-1d');
+  assert.equal(row.shadow.ready, false); assert.match(row.shadow.paperBlock, /^Shadow only: it holds shorts overnight/);
+  // a losing one is stopped on evidence
+  earn(conn, 'streak-fade-5d', { trades: 400, wins: 120, pf: 0.5, days: 40 });
+  await review(env, ny(MON, '16:20'));
+  assert.ok(['killed', 'retired'].includes(stageOf('streak-fade-5d')), stageOf('streak-fade-5d'));
+});
+
+test('Shadow trials: a streak fade\'s record takes shorts held overnight, and nothing but shorts', async (t) => {
+  const { request } = await fixture(t, { trials: true });
+  const tr = (side) => ({ symbol: 'PEP', side, shares: 6, entry: 150, exit: 149, entryT: ny(FRI, '16:00'), exitT: ny(MON, '16:00'), pnl: 5.4, ret: 0.006, reason: 'time' });
+  const rec = (side) => ({ id: 'streak-fade-1d', version: 1, asOf: ny(MON, '16:30'), live: false, open: [], days: [{ day: MON, pnl: 5.4, equity: 5.4, trades: [tr(side)], holding: [] }] });
+  assert.equal((await request('/shadow/days', { method: 'POST', body: rec('long') })).status, 400);
+  assert.equal((await request('/shadow/days', { method: 'POST', body: rec('short') })).status, 200);
+  const s = (await request('/shadow')).strategies.find((x) => x.id === 'streak-fade-1d');
+  assert.equal(s.summary.trades, 1);
 });

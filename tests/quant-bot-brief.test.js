@@ -66,7 +66,8 @@ test('numbers wait for the close + 20 and come from code: P&L, SPY, trades, best
   assert.deepEqual(b.changes, [{ id: 'gap-fade', stage: 'killed', why: 'Killed: best case 38% won' }]);   // conviction updates are not changes
   assert.deepEqual(b.perStrategy.map((s) => [s.id, s.trades, s.pnl]).sort(), [['orb', 2, 19.3], ['vwap', 1, 12.4]]);
   assert.equal(b.ready, false);
-  assert.match(b.headline, /^Up \$84\.20 \(\+1\.68%\) vs SPY \+0\.41% · 3 trades, 2 won\.$/);
+  assert.match(b.headline, /^Up \$84\.20 \(\+1\.68%\) vs SPY \+0\.41% · 3 trades closed, 2 won \(\+\$31\.70\) · held positions \+\$52\.50\.$/);
+  assert.equal(b.closedPnl, 31.7); assert.equal(b.heldPnl, 52.5);   // what the Journal shows, and the rest of the account's day
   assert.equal(await briefTick(env, ny(MON, '16:21'), opts), null);   // waiting for Claude: no write
 });
 
