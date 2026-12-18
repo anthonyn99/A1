@@ -71,6 +71,7 @@ import { CAPS, Ledger, day, readLatency, median } from './lib/ledger.js';
 import { getQuotes, getBars, parseSymbols } from './lib/data.js';
 import { getSplits } from './lib/splits.js';
 import { debriefSearch } from './lib/debrief-search.js';
+import { getPlan, putPlan } from './lib/debrief-plan.js';
 import { isTracker, isYield } from './providers/trackers.js';
 import { TFS, INTRADAY } from './lib/bars.js';
 import { marketHours, nyMonthStart, nyMidnight } from './lib/time.js';
@@ -182,6 +183,8 @@ async function route(req, env, url, ctx) {
   if (m === 'GET' && p === '/cortex/list') return getCortexList(env);
   if (m === 'POST' && p === '/cortex/list') return putCortexList(env, req);
   if (m === 'POST' && p === '/debrief/search') return debriefSearch(env, req);
+  if (m === 'GET' && p === '/debrief/plan') return getPlan(env, url);
+  if (m === 'POST' && p === '/debrief/plan') return putPlan(env, req);
   if (m === 'GET' && p === '/quotes') return quotes(env, url, ctx);
   if (m === 'GET' && p === '/bars') return bars(env, url, ctx);
   if (m === 'GET' && p === '/bars/many') return barsMany(env, url, ctx);
