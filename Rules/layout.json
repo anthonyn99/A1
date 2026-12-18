@@ -20,7 +20,7 @@
       "Beacon": "the device manager (beacon.js, and beacon-ui.js its panel); hosts load beacon.js from this path",
       "Backup": "A1Backup: backup.js, backup-merge.js and the repo copies (Index Backups/); its pages are backup-restore.html and backup-export.html at the root",
       "docs": "every doc, plan and README, one subfolder per project",
-      "Guardian": "the one lock (guardian.js); hosts load it from this path",
+      "Guardian": "the one lock (guardian.js); hosts load it from this path. claude/ is Claude Lockdown's plugin for Claude Code",
       "LifeHub": "the app switcher (lifehub.js); hosts load it from this path",
       "magi": "MAGI's engine, a Python package run as `python -m magi` (its page is magi.html at the root)",
       "Notebook": "the journals and the DOCX editor",

@@ -9,7 +9,7 @@
 //  2. A host pins a version (guardian.js?v=…) or keeps a local copy — then
 //     upgrading Guardian no longer reaches it. Hosts must load the one live
 //     file: "Guardian/guardian.js" in A1, the absolute Pages URL elsewhere.
-//  3. The folder sprawls. Guardian is one file.
+//  3. The folder sprawls. Guardian is one file, plus claude/ (Claude Lockdown's plugin for Claude Code).
 //
 // PENDING lists programs whose old lock has not moved to Guardian yet. It only
 // ever shrinks; when it is empty the migration is finished, and the scan then
@@ -71,7 +71,7 @@ ok('Guardian/guardian.js exists', fs.existsSync(path.join(ROOT, G)));
 const src = fs.readFileSync(path.join(ROOT, G), 'utf8');
 let parsed = true; try { new vm.Script(src, { filename: G }); } catch (e) { parsed = false; }
 ok('guardian.js parses', parsed);
-ok('it is the only file in Guardian/', fs.readdirSync(path.join(ROOT, 'Guardian')).join() === 'guardian.js', fs.readdirSync(path.join(ROOT, 'Guardian')));
+ok('beside it there is only claude/ (Lockdown)', fs.readdirSync(path.join(ROOT, 'Guardian')).sort().join() === 'claude,guardian.js', fs.readdirSync(path.join(ROOT, 'Guardian')));
 ok('its README lives in docs/Guardian/', fs.existsSync(path.join(ROOT, 'docs', 'Guardian', 'README.md')));
 
 // Signs of a hand-built lock. Each is something only Guardian may contain.
