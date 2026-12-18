@@ -183,6 +183,13 @@ const worker = {
   await js(`[...document.querySelectorAll('#tradeboard-root .cat-bar button')].find(b=>/^Earnings/.test(b.innerText)).click(); 1`); await sleep(300);
   ok('the Earnings view shows only earnings', await js(`return document.querySelectorAll('#tradeboard-root .cat-card').length===2 && [...document.querySelectorAll('#tradeboard-root .cat-chip')].every(x=>x.innerText==='Earnings');`), await js(`return document.querySelectorAll('#tradeboard-root .cat-card').length;`));
   await js(`[...document.querySelectorAll('#tradeboard-root .cat-bar button')].find(b=>/^All/.test(b.innerText)).click(); 1`);
+  // Every switch, in every order, fades the list in (Macro → All once did nothing: the weeks were reused).
+  await sleep(500);
+  for (const to of ['Macro', 'All', 'Earnings', 'All', 'Earnings', 'Macro', 'Earnings', 'All']) {
+    await js(`[...document.querySelectorAll('#tradeboard-root .cat-bar button')].find(b=>/^${to}/.test(b.innerText)).click(); 1`);
+    ok(`switching to ${to} fades the list in`, await until(`(function(){ var w=document.querySelector('#tradeboard-root .cat-weeks'); return !!w && w.getAnimations().some(a=>!a.animationName&&!a.transitionProperty); })()`, 250));
+    await sleep(500);
+  }
   await btn('#tradeboard-root .tbx-actions', 'DEBRIEF');
   ok('Debrief opens its settings under the header', await until(`[...document.querySelectorAll('#tradeboard-root .cat-debrief')].length===1`, 3000));
   ok('its unit rows name each person’s MAGI', await js(`return [...document.querySelectorAll('#tradeboard-root .dbf-name')].map(x=>x.innerText).join('|')==="Tony’s MAGI|Veda’s MAGI";`));
