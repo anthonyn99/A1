@@ -156,7 +156,7 @@ async function lock($: EngineInterface, c: Ctx, w: Who, view: View, target: 'thi
 
 async function unlock($: EngineInterface, c: Ctx, w: Who, view: View, target: 'this' | 'all' | 'remote' | Device): Promise<string> {
   const { known: k, off, live } = view
-  let id = target === 'this' ? c.id ?? 'remote' : typeof target === 'string' ? target : target.id
+  let id: string = target === 'this' ? c.id ?? 'remote' : typeof target === 'string' ? target : target.id
   // "unlock" from the phone means the phone, when that is what is locked.
   if (target === 'this' && w === 'remote' && k.remote) id = 'remote'
   const mine = id === c.id
@@ -186,7 +186,7 @@ async function offlineCard($: EngineInterface): Promise<string | null> {
 async function act($: EngineInterface, c: Ctx, w: Who, view: View, ask: Ask): Promise<string | null> {
   if (ask.do === 'status') return statusText(view, c)
   if (ask.do === 'open') return w === 'here' && (await openPage($, PAGE)) ? 'The Lockdown page is open.' : 'Lockdown: ' + PAGE
-  let t = ask.target
+  const t = ask.target
   if (typeof t === 'object') {
     const d = matchDevice(view.known.devices, t.name)
     if (!d) return null

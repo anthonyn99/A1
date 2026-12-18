@@ -6,7 +6,8 @@ export type Target = 'this' | 'all' | 'remote' | { name: string }
 export type Ask =
   | { do: 'lock'; target: Target }
   | { do: 'unlock'; target: Target }
-  | { do: 'status' | 'open' }
+  | { do: 'status' }
+  | { do: 'open' }
 
 const PC = '(?:pc|computer|machine|device|workstation|system)'
 const THIS = new RegExp(`^(?:(?:this|my|the|this here|the current|my current) )?${PC}(?: here)?$`)
