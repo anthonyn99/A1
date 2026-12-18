@@ -178,6 +178,10 @@ const STUB = `(() => {
     ok('Analysis ▸ Catalysts shows the newest debrief under the cards', await until(`document.querySelector('${R} [data-ana-pane="catalysts"] .cdb .rpd-verdict')`, 10000) && await js(`var p=document.querySelector('${R} [data-ana-pane="catalysts"]'); return p.querySelector('.dbr-cats').getBoundingClientRect().bottom<p.querySelector('.cdb').getBoundingClientRect().top;`));
     await sleep(700); await shot(tag + '-analysis');
     ok('...inside the screen', await inside(`${R} [data-ana-pane="catalysts"]`));
+    await js(`document.querySelector('${R} [data-ana-gear="catalysts"]').click(); 1`);
+    ok('...its gear opens the same Debrief settings', await until(`/Debrief settings/.test((document.querySelector('${R} .dbf-modal')||{}).textContent||'')`)); await sleep(400); await shot(tag + '-analysis-settings');
+    await key('Escape'); await sleep(250);
+    ok('...and closes back to the sub-tab', await js(`return !document.querySelector('${R} .dbf-modal') && !!document.querySelector('${R} [data-ana-pane="catalysts"]');`));
     await js(`document.querySelector('${R} [data-ana-pane="catalysts"] .cat-show').click(); 1`); await sleep(900);
     ok('...Show there scrolls to it, no popup', await js(`return !document.querySelector('${R} .cdb-pop') && document.querySelector('${R} .ana-cats-rep .cdb').getBoundingClientRect().top<innerHeight*.6;`));
     await shot(tag + '-analysis-debrief');
