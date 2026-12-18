@@ -66,12 +66,23 @@ export async function spyChange(broker, day, at) {
   } catch (e) { return null; }
 }
 
+/** The day's P&L split the way the Journal counts it: what today's closed trades made, and the rest, which is the day's move on
+ *  positions held overnight. (Tony 2026-12-17: the Journal said -$1.24 and the brief +$3.96, with nothing to say why.) */
+export function splitPnl(b) {
+  if (b.pnl == null || !Number.isFinite(b.grossWin) || !Number.isFinite(b.grossLoss)) return { closedPnl: null, heldPnl: null };
+  const closedPnl = r2(b.grossWin - b.grossLoss);
+  return { closedPnl, heldPnl: r2(b.pnl - closedPnl) };
+}
+const signed = (x) => (x >= 0 ? '+' : '-') + money(Math.abs(x));
+
 /** The code-written headline. */
 export function headline(b) {
   if (b.mode === 'off') return 'Helios was off today.';
   const parts = [];
   if (b.pnl != null) parts.push(`${b.pnl >= 0 ? 'Up' : 'Down'} ${money(Math.abs(b.pnl))} (${pct(b.pnlPct)})` + (b.spyPct != null ? ` vs SPY ${pct(b.spyPct)}` : ''));
-  parts.push(b.trades ? `${b.trades} trade${b.trades === 1 ? '' : 's'}, ${b.wins} won` : 'no trades closed');
+  const { closedPnl, heldPnl } = splitPnl(b), held = heldPnl != null && Math.abs(heldPnl) >= 0.01;
+  parts.push(b.trades ? `${b.trades} trade${b.trades === 1 ? '' : 's'} closed, ${b.wins} won` + (held ? ` (${signed(closedPnl)})` : '') : 'no trades closed');
+  if (held) parts.push(`held positions ${signed(heldPnl)}`);
   return parts.join(' · ') + '.';
 }
 
@@ -106,6 +117,7 @@ export async function buildNumbers(env, day, at, { broker = paperBroker(env) } =
     equityLine: (eq.results || []).map((r) => [r.slot, r2(L.book + r.pnl)]),
     commentary: null, lineup: [], retired: [], claude: null, ready: false, readyAt: null,
   };
+  Object.assign(body, splitPnl(body));
   body.headline = headline(body);
   return body;
 }
