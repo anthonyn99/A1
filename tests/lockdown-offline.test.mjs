@@ -69,8 +69,8 @@ for (const [name, shift] of [['back', -864e5], ['forward', 864e5]]) {
 Date.now = real;
 up = 60;
 t('restarting the PC does not end the wait', (await guess(s, PW)).status === 429);
-up = 60 + 14 * 60; t('nor does 14 minutes', (await guess(s, PW)).status === 429);
-up = 60 + 15 * 60 + 1; t('15 minutes does', (await guess(s, PW)).ok === true);
+up = 14 * 60; t('nor does 14 minutes', (await guess(s, PW)).status === 429);
+up = 15 * 60 + 1; t('15 minutes does', (await guess(s, PW)).ok === true);
 await s.done;
 s = await serve({ dir });
 const burst = await Promise.all(Array.from({ length: 20 }, (_, i) => guess(s, 'burst ' + i)));
