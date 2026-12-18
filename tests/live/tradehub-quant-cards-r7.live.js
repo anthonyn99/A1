@@ -200,7 +200,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
       await js(`${POP}.querySelector('[data-sks="marketCap"]').click(); ${POP}.querySelector('[data-sks="low52"]').click(); 1`); await sleep(400);
       ok('a switch turns its number pink in the popup and on the card behind, another turns it off', (await pinks()) === 'high52,marketCap' && await js(`return getComputedStyle(${POP}.querySelector('[data-sks-stat="marketCap"] b')).color === '${PINK}';`), await pinks());
       ok('...never the labels', await js(`return getComputedStyle(${K}.querySelector('[data-sk-stat="marketCap"] small')).color !== '${PINK}' && getComputedStyle(${POP}.querySelector('[data-sks-stat="marketCap"] small')).color !== '${PINK}';`));
-      ok('...saved in the synced layout document', await until(`((window.__fakeFs.docs['dashboards/tradehub_layout']||{}).stat_highlights||[]).join() === 'high52,marketCap'`, 6000));
+      ok('...saved in the synced layout document', await until(`(((window.__fakeFs.docs['dashboards/tradehub_layout']||{}).stat_highlights||{}).on||[]).join() === 'high52,marketCap'`, 6000));
     }
     await js(`${POP}.querySelector('[data-stp-close]').click(); 1`);
     ok(`${name}: closed, nothing left behind`, await until(`!${POP} && !document.querySelector('.stp-scrim')`, 3000));
