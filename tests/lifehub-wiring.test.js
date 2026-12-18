@@ -198,7 +198,7 @@ console.log('\nThe initial configuration');
 const block = (name) => (new RegExp('var ' + name + ' = \\[([\\s\\S]*?)\\n  \\];').exec(src) || [])[1] || '';
 const names = (b) => [...b.matchAll(/\{ id: '([a-z_]+)', name: '([^']+)'/g)].map((m) => m[2]);
 const tony = block('DEFAULT_APPS'), veda = block('VEDA_APPS');
-ok("seeds exactly Tony's eleven programs, in order", names(tony).join() === 'OneInbox,TradeHub,MyList,Insight,Vault,Everwell,Shield,Shield (HTML),RiftIQ,MAGI,Shruti', names(tony));
+ok("seeds exactly Tony's twelve programs, in order", names(tony).join() === 'OneInbox,TradeHub,MyList,Insight,Vault,Everwell,Shield,Shield (HTML),RiftIQ,MAGI,Shruti,Lockdown', names(tony));
 ok("seeds Veda's own list: the programs with a Veda profile", names(veda).join() === 'TaskHub,StudyOS,MyList,Shield,Shield (HTML),Wellness,MAGI,Shruti', names(veda));
 // A program added after the lists exist reaches them once per device, never twice.
 ok('a later program is added to existing lists once (ADDED_LATER)', /var ADDED_LATER = \['shruti', 'lockdown'\];/.test(src) && /ADDED_LATER\.forEach\([\s\S]{0,400}localStorage\.setItem\(mark, '1'\)[\s\S]{0,120}if \(!byId\(list, id\)\) commit\(st, addOp/.test(src));
@@ -286,7 +286,7 @@ console.log('\nIcons');
   // launcher keeps showing the old mark. Each built-in icon is checked against
   // its program's <link rel="icon"> (private-repo pages when that repo is here).
   const PAGES = { oneinbox: '../A1-Priv/oneinbox.html', tradehub: '../A1-Priv/tradehub.html', mylist: 'mylist.html', insight: '../A1-Priv/insight.html', vault: '../A1-Priv/vault.html',
-    everwell: '../A1-Priv/everwell.html', shield: 'shield.html', riftiq: '../A1-Priv/riftiq.html', magi: 'magi.html', taskhub: 'index.html', wellness: 'V1/wellness.html', studyos: 'V1/studyos.html', shruti: 'Shruti/shruti.html',
+    everwell: '../A1-Priv/everwell.html', shield: 'shield.html', riftiq: '../A1-Priv/riftiq.html', magi: 'magi.html', lockdown: 'lockdown.html', taskhub: 'index.html', wellness: 'V1/wellness.html', studyos: 'V1/studyos.html', shruti: 'Shruti/shruti.html',
     orca: '../ORCA/app/web/templates/base.html' };
   const svgs = {};
   for (const m of keys.matchAll(/^\s*'?([a-z-]+)'?:\s*"([^"]*)"/gm)) svgs[m[1]] = m[2];

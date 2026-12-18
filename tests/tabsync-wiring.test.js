@@ -40,7 +40,7 @@ const ROOT = path.join(__dirname, '..');
 const PAGES = [
   'index.html', 'magi.html', 'riftiq.html', 'tradehub.html', 'shield.html',
   'mylist.html', 'vault.html', 'insight.html', 'oneinbox.html',
-  'V1/wellness.html', 'everwell.html', 'shruti.html',
+  'V1/wellness.html', 'everwell.html', 'shruti.html', 'lockdown.html',
 ];
 
 let pass = 0, fail = 0;
