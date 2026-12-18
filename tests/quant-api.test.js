@@ -34,6 +34,12 @@ function fakeDb() {
       if (/FROM bars_meta/.test(sql)) return meta.get(args[0] + '|' + args[1]) || null;
       if (/FROM meta WHERE k = 'cortex-list'/.test(sql)) return kv.has('cortex-list') ? { v: kv.get('cortex-list'), at: 1 } : null;
       if (/FROM meta WHERE k = 'watchlist'/.test(sql)) return kv.has('watchlist') ? { v: kv.get('watchlist'), at: 1 } : null;
+      if (/FROM meta WHERE k = 'debrief-plan'/.test(sql)) return kv.has('debrief-plan') ? { v: kv.get('debrief-plan'), at: kvAt.get('debrief-plan') } : null;
+      if (/^INSERT INTO meta.*WHERE meta\.v <> excluded\.v RETURNING at/.test(sql)) {
+        if (kv.get(args[0]) === args[1]) return null;
+        kv.set(args[0], args[1]); kvAt.set(args[0], args[2]); db.writes++;
+        return { at: args[2] };
+      }
       if (/^INSERT INTO meta.*RETURNING at/.test(sql)) {
         const [key, value, at, day, slot, expired] = args;
         const old = kv.get(key);
@@ -270,6 +276,26 @@ globalThis.fetch = async (url, init = {}) => {
   ok('BOATS reports the same existing Alpaca credentials, without exposing them',
     r.body.keys['alpaca-boats'] === false && withAlpaca.body.keys.alpaca === true
     && withAlpaca.body.keys['alpaca-boats'] === true && !JSON.stringify(withAlpaca.body.keys).includes('"ak"'));
+
+  console.log('\nThe automatic debriefs (Batch 17)');
+  {
+    const e = { DB: fakeDb(), ALLOWED_KEYS: hash }, t = 1797600000000;
+    const item = (tag, dueAt) => ({ tag, title: 'CPI Report', dueAt, prompt: 'Debrief it.', units: ['chatgpt', 'BAD unit', 7] });
+    const post = (items) => call(e, '/debrief/plan', { key: GOOD, method: 'POST', body: { items } });
+    ok('the plan is behind the Orca key: it names the watchlist\'s earnings', (await call(e, '/debrief/plan')).status === 401 && (await call(e, '/debrief/plan', { method: 'POST', body: { items: [] } })).status === 401);
+    let p = await call(e, '/debrief/plan', { key: GOOD });
+    ok('none yet: an empty plan', p.status === 200 && p.body.at === 0 && p.body.items.length === 0);
+    p = await post([item('2026-12-19_bbb', t + 5), item('2026-12-18_aaa.ccc', t)]);
+    ok('a plan is kept, soonest first, its unit list cleaned', p.body.changed === true && JSON.parse(e.DB.kv.get('debrief-plan')).map((x) => x.tag + x.units.join()).join() === '2026-12-18_aaa.cccchatgpt,2026-12-19_bbbchatgpt', e.DB.kv.get('debrief-plan'));
+    const writes = e.DB.writes;
+    p = await post([item('2026-12-18_aaa.ccc', t), item('2026-12-19_bbb', t + 5)]);
+    ok('the same plan again writes nothing', p.body.changed === false && e.DB.writes === writes);
+    const got = (await call(e, '/debrief/plan', { key: GOOD })).body;
+    ok('Orca reads it whole, then only hears "same" until it changes', got.items.length === 2 && JSON.stringify((await call(e, '/debrief/plan?have=' + got.at, { key: GOOD })).body) === JSON.stringify({ ok: true, at: got.at, same: true }));
+    const bad = [[{ tag: 'nope', dueAt: t, prompt: 'x' }], [item('2026-12-18_a', 'soon')], [{ ...item('2026-12-18_a', t), prompt: ' ' }], [item('2026-12-18_a', t), item('2026-12-18_a', t)], null];
+    ok('a malformed plan is refused whole, and the last one stays', (await Promise.all(bad.map(post))).every((x) => x.status === 400) && JSON.parse(e.DB.kv.get('debrief-plan')).length === 2);
+    ok('an empty plan is a real one: automatic debriefs turned off', (await post([])).body.changed === true && e.DB.kv.get('debrief-plan') === '[]');
+  }
 
   console.log('\nCORS');
   r = await call(env, '/health', { origin: 'https://a1-priv.av1.workers.dev' });

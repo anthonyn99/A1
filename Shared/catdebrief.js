@@ -429,20 +429,22 @@
     var ts = list.map(function (ev) { return releaseAt(ev, macroETof ? macroETof(ev) : null); }).filter(function (t) { return t !== null; });
     return ts.length ? Math.max.apply(null, ts) + AUTO_MIN * 60000 : null;
   }
-  /* Every automatic debrief from KEEP_LATE days back on, soonest first, for
-   * Orca's schedule (ORCA app/deliberation/debriefs.py). */
-  var KEEP_LATE = 3;
+  /* Every automatic debrief from KEEP_LATE days back to PLAN_DAYS ahead,
+   * soonest first, for Orca's schedule (ORCA app/deliberation/debriefs.py).
+   * Whole UTC days, so the answer changes at most once a day by itself. */
+  var KEEP_LATE = 3, PLAN_DAYS = 30;
   function plan(events, macroETof, now, cfg) {
     cfg = cfg || CFG;
     now = now == null ? Date.now() : now;
     if (cfg.tony.engine !== 'orca' || !cfg.tony.auto) return [];
+    var day0 = Math.floor(now / 864e5) * 864e5, from = day0 - KEEP_LATE * 864e5, to = day0 + (PLAN_DAYS + 1) * 864e5;
     var days = {};
     (events || []).forEach(function (ev) { if (ev && ev.date && ev.kind !== 'holiday') (days[ev.date] = days[ev.date] || []).push(ev); });
     var out = [];
     Object.keys(days).forEach(function (d) {
       groups(days[d], macroETof, cfg.groupMin).forEach(function (g) {
         var t = autoAt(g, macroETof);
-        if (t === null || t < now - KEEP_LATE * 864e5) return;
+        if (t === null || t < from || t >= to) return;
         out.push({ tag: tag(g), title: title(g), dueAt: t, prompt: prompt(g, cfg, macroETof), units: cfg.tony.units.slice() });
       });
     });
