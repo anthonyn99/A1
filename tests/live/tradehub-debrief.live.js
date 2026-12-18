@@ -178,6 +178,12 @@ const STUB = `(() => {
     ok('Analysis ▸ Catalysts shows the newest debrief under the cards', await until(`document.querySelector('${R} [data-ana-pane="catalysts"] .cdb .rpd-verdict')`, 10000) && await js(`var p=document.querySelector('${R} [data-ana-pane="catalysts"]'); return p.querySelector('.dbr-cats').getBoundingClientRect().bottom<p.querySelector('.cdb').getBoundingClientRect().top;`));
     await sleep(700); await shot(tag + '-analysis');
     ok('...inside the screen', await inside(`${R} [data-ana-pane="catalysts"]`));
+    if (w >= 700) {
+      const b = JSON.parse(await js(`var p=document.querySelector('${R} [data-ana-pane="catalysts"]'), k=p.querySelector('.ana-rep'); p.scrollTop=30;
+        return new Promise(ok=>setTimeout(()=>{ var r=k.getBoundingClientRect(), t=[...document.querySelectorAll('.vc-rail.on .vc-thumb')].map(e=>e.getBoundingClientRect()).filter(x=>x.height>20&&Math.abs(x.x-r.right)<60);
+          ok(JSON.stringify({right:r.right,thumb:t.map(x=>[x.x,x.right]),head:document.querySelector('${R} .ana-head').getBoundingClientRect().right,w:innerWidth,page:document.documentElement.scrollWidth})); p.scrollTop=0; },350));`));
+      ok('...its scrollbar runs beside the cards, on the page, never over them', b.thumb.length > 0 && b.thumb.every((x) => x[0] >= b.right && x[1] <= b.w) && Math.abs(b.right - b.head) < 1.5 && b.page <= b.w, JSON.stringify(b));
+    }
     await js(`document.querySelector('${R} [data-ana-gear="catalysts"]').click(); 1`);
     ok('...its gear opens the same Debrief settings', await until(`/Debrief settings/.test((document.querySelector('${R} .dbf-modal')||{}).textContent||'')`)); await sleep(400); await shot(tag + '-analysis-settings');
     await key('Escape'); await sleep(250);
