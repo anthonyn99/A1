@@ -394,10 +394,11 @@
   }
   function at(r) { return Date.parse(r && r.created_at) || 0; }
   function newest(a, b) { return at(b) - at(a); }
-  /* A card's runs: { live, done, failed }, each the newest or null. `failed`
-   * only when nothing newer is going or done. rows = Orca's list, any kind. */
+  /* A card's runs (its events, or a tag): { live, done, failed }, each the
+   * newest or null. `failed` only when nothing newer is going or done.
+   * rows = Orca's list, any kind. */
   function cardRuns(list, rows) {
-    var want = tagKeys(tag(list)), out = { live: null, done: null, failed: null };
+    var want = tagKeys(typeof list === 'string' ? list : tag(list)), out = { live: null, done: null, failed: null };
     (rows || []).filter(function (r) {
       return r && tagKeys(r.tag).some(function (k) { return want.indexOf(k) >= 0; });
     }).sort(newest).forEach(function (r) {
