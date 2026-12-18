@@ -128,7 +128,7 @@ const worker = {
     await sleep(1100);
     ok('a click on the logo opens its meaning, over the same backdrop', await js(`return window.tbIntro.isOpen() && window.tbIntro.isMeaning() && window.tbIntro._animating() && document.querySelectorAll('#tb-intro canvas').length===1;`));
     const lit = `[...document.querySelectorAll('.tbm-stage .lit')].map(e=>e.dataset.k).sort().join()`;
-    const want = { intro: 'all', bow: 'bow', arrow: 'head,shaft', string: 'string', flame: 'flame', feather: 'feather', lower: 'lower', head: 'head', colors: 'all', held: 'bow,head,shaft,string', close: 'flame' };
+    const want = { intro: 'all', bow: 'bow', arrow: 'head,shaft', string: 'string', flame: 'flame', feather: 'curves', head: 'head', colors: 'all', held: 'bow,head,shaft,string', close: 'flame' };
     for (const id of Object.keys(want)) {
       await js(`var s=document.querySelector('.tbm-scroll'), c=document.querySelector('.tbm-ch[data-id="${id}"]'), t=document.documentElement.matches('[data-dev="desktop"],[data-orient="landscape"]')?0:parseFloat(getComputedStyle(c.parentNode).paddingTop); s.scrollTop = c.offsetTop - t - (s.clientHeight - t - c.offsetHeight)/2; 1`);
       await sleep(id === 'close' ? 250 : 750);
