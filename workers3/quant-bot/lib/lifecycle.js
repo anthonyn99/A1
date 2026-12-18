@@ -43,6 +43,9 @@ export const INACTIVE = ['killed', 'retired'];
 const INACTIVE_SHOWN = 200;   // stopped strategies listed on /lifecycle and /strategies, newest first
 /** A Scanner lane (lib/scanner.js): traded from the signal ledger, not by rules; it takes no rule-strategy slot. */
 export const isLane = (spec) => !!spec && spec.source === 'scanner';
+/** A lane with its own shadow record (A1-Priv tools/strat/shadow-lanes.mjs, 2026-12-17): spec.record 'signals' (the Scanner's day
+ *  signals, as the bot would trade them) or 'streaks' (shorting a long up-streak). `rivals` names one trial: at most one of them goes to paper. */
+export const shadowsItself = (spec) => isLane(spec) && !!spec.record;
 const HOLDS_SLOT = ['paper', 'active', 'paused'];
 /** At most this many strategies are evaluated a tick (lifecycle maxLive's ceiling). */
 export const MAX_LIVE = 12;
@@ -223,6 +226,7 @@ export function luckCheck(entries, fdr = 0.2) {
 const pText = (p) => (p < 0.001 ? p.toExponential(1) : p.toFixed(3));
 /** Can the bot trade this spec on paper, inside Tony's limits? → null, or why not (a buy at the close stays in shadow). */
 export function paperBlock(spec, limits, forecasts = null) {
+  if (spec && spec.record === 'streaks') return 'Shadow only: it holds shorts overnight on stocks outside your watchlist, which Helios does not trade on paper';
   if (isLane(spec)) return null;
   const unearned = forecastBlock(spec, forecasts);   // Batch 16 HR5
   if (unearned) return unearned;
@@ -274,7 +278,7 @@ export async function admit(env, at) {
   if (settings.mode !== 'paper') return [];   // nothing trades: nothing to admit to
   const life = lifeSettings(settings.lifecycle);
   // Every strategy trades the current watchlist (lib/watchlist.js). Scanner lanes take no slot and have no shadow.
-  const rows = (await following(db, await rowsOf(db))).filter((r) => !isLane(r.spec));
+  const all = await rowsOf(db), rows = (await following(db, all)).filter((r) => !isLane(r.spec) || (shadowsItself(r.spec) && r.stage === 'shadow'));
   const moved = [];
   const latest = new Map();
   for (const r of rows) if (!latest.has(r.id) || latest.get(r.id).version < r.version) latest.set(r.id, r);
@@ -307,6 +311,14 @@ export async function admit(env, at) {
     .sort((a, b) => (b.st.pf === Infinity ? 99 : b.st.pf) - (a.st.pf === Infinity ? 99 : a.st.pf));
   let bumps = await bumpsToday(db, day);
   for (const { r, v, luck: lk } of ready) {
+    if (isLane(r.spec)) {   // no slot and no symbols of its own; one of its rivals goes, the best, once every one still in shadow is judged
+      const same = (x) => r.spec.rivals && x.spec.rivals === r.spec.rivals && x.id !== r.id;
+      if (all.some((o) => same(o) && HOLDS_SLOT.includes(o.stage)) || racing.some((x) => same(x.r) && x.r.stage === 'shadow' && !x.judged)) continue;
+      if (await move(db, r, 'paper', `To a paper trial on ${day}: its shadow record earned it (${v.nums}; luck check p ${pText(lk.p)} among ${inRace} racing)`, at, { paper_days: 0, last_day: null, conviction: 0, trial_from: at })) {
+        r.stage = 'paper'; all.find((o) => o.id === r.id && o.version === r.version).stage = 'paper'; moved.push([r.id, r.version, 'paper']);
+      }
+      continue;
+    }
     const older = rows.filter((o) => o.id === r.id && o.version < r.version && HOLDS_SLOT.includes(o.stage));
     // The bot evaluates at most 40 symbols a tick (4 shards of 10): a strategy that would push the union past it waits.
     const union = new Set([...symbolsBy].filter(([id]) => id !== r.id).flatMap(([, list]) => list).concat(r.spec.universe?.symbols || []));
@@ -543,7 +555,7 @@ export async function review(env, at, { force = false } = {}) {
   }
   // Shadow records (2026-12-05 night): stopped only on evidence (shadowVerdict); the promotions happen in admit.
   const totals = await shadowTotals(db), shadows = [];
-  for (const row of (await rowsOf(db)).filter((r) => r.stage === 'shadow' && !isLane(r.spec))) {
+  for (const row of (await rowsOf(db)).filter((r) => r.stage === 'shadow')) {
     const st = shadowStats(eligibleShadow(row.spec, totals.get(row.id + ':' + row.version))), v = shadowVerdict(st, life, criticOf(row), row.spec);
     if (v.stop) await move(db, row, 'retired', v.stop, at);
     shadows.push({ id: row.id, version: row.version, stage: v.stop ? 'retired' : 'shadow', trades: st.trades, days: st.days, pnl: Math.round(st.pnl * 100) / 100, why: v.stop || null });
@@ -641,7 +653,7 @@ const WHO = { tony: ['paused', 'resume', 'retired', 'killed', 'reactivate'], cla
 /** Where a reactivated strategy goes: a Scanner lane straight to a paper trial; every rule strategy back to shadow first
  *  (2026-12-05 night: shadow first, paper when its shadow record earns it). */
 export function reactivateTo(spec) {
-  if (isLane(spec)) return 'paper';
+  if (isLane(spec)) return shadowsItself(spec) ? 'shadow' : 'paper';
   return checkStrategy(spec, { bot: true, shadow: true }).ok ? 'shadow' : null;
 }
 /** Tony, Claude or Iris moves one strategy by hand (n4-05.md "Rules"); the PC's weekly re-test reactivates (author cortex). */

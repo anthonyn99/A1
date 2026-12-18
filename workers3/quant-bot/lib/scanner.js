@@ -37,6 +37,13 @@ export function tightStop(s) {
   return pct >= MIN_STOP_PCT - 1e-9 ? null : `The stop is only ${pct.toFixed(2)}% away. Scanner day trades need ${MIN_STOP_PCT}% or more, because trading costs eat a tighter one`;
 }
 
+/** The session trial (Tony 2026-12-17: "do both on and off in shadow, whichever makes it to paper does"): a lane whose spec says
+ *  scanner.session 'with' takes no day trade against today's session; one that says 'any' takes every side. → words or null. */
+export function againstSession(lane, c) {
+  if ((lane.spec.scanner || {}).session !== 'with' || !c.today || c.today.side !== 'against') return null;
+  return `Today is ${TAPE_TEXT[c.today.tape] || c.today.tape}, against this ${c.side}, and this lane only trades with the day`;
+}
+
 /** The lanes that trade now: paper or active, newest version of each. 2026-12-13 (Batch 12 AQ4 follow-up): each lane carries
  *  its forecast like a rule strategy (lib/lifecycle.js liveStrategies), from the same read, so its entries store one too
  *  (lib/orders.js submitEntry). A lane has no backtest, so its win chance starts neutral and follows its own paper record. */
@@ -122,7 +129,8 @@ export async function scannerOutcomes(env, lanes, now, session, { broker, fetchF
   const picks = [], refused = [];
   for (const s of signals) for (const lane of lanes) if (!laneSkip(lane, s, { now, session })) {
     const c = laneCandidate(lane, s, s.horizon === 'day' ? liveTape(s.symbol, null, 5, now, session) : null), tight = tightStop(s);
-    (tight ? refused : picks).push(tight ? { ...c, skip: tight } : c);
+    const why = tight || againstSession(lane, c);
+    (why ? refused : picks).push(why ? { ...c, skip: why } : c);
   }
   if (!picks.length) return { outcomes: refused };
   // Already past its stop or target 1 (the signal waited for a ledger write): no chase, one journal line.

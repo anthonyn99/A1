@@ -81,7 +81,10 @@ export function checkRecord(b, row, at) {
   const asOf = Number.isFinite(b.asOf) ? b.asOf : at;
   const spec = JSON.parse(row.spec);
   let verified = 0;
-  if (spec.side === 'short') {
+  if (spec.record === 'streaks') {   // shorts held overnight, in shadow only (lib/lifecycle.js paperBlock): no same-session rule
+    if (days.some((d) => d.trades.some((t) => t.side !== 'short')) || open.some((p) => p.side !== 'short')) return { status: 400, error: 'a streak fade is a short' };
+    verified = 1;
+  } else if (spec.side === 'short') {
     const halfDays = new Map();
     for (const d of days) {
       const [start, cutoff] = shortBounds(d.day, spec.flattenBy, halfDays);
@@ -185,7 +188,7 @@ export async function getShadowList({ DB }) {
   let shadows = 0;
   for (const r of results) {
     const spec = JSON.parse(r.spec);
-    if (spec.source === 'scanner') continue;
+    if (spec.source === 'scanner' && !spec.record) continue;   // a lane with its own shadow record is listed (tools/strat/shadow-lanes.mjs)
     if (r.stage === 'shadow' && ++shadows > SHADOW_CAP) { waiting.push(r.id); continue; }
     const followed = followWatchlist(spec, wl && wl.symbols);
     strategies.push({ id: r.id, version: r.version, stage: r.stage, source: spec.source || null, since: r.since ?? r.updated, trialFrom: r.trial_from || null,
