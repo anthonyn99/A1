@@ -1054,9 +1054,9 @@ function scrMenu(d, card) {
   if (OPEN) OPEN.purpose = null;
   var open_ = isUnlocked(d.id);
   var menu = h('div', { 'class': 'menu' });
-  if (d.approve) {}
-  else if (!open_) menu.appendChild(B('pri', 'unlock', 'Unlock this device', function () { scrUnlock(d, card, {}); }));
-  else menu.appendChild(B('pri', 'lock', 'Lock this device now', function () { settle('locked'); lockNow(d.id); }));
+  if (!d.approve) menu.appendChild(open_
+    ? B('pri', 'lock', 'Lock this device now', function () { settle('locked'); lockNow(d.id); })
+    : B('pri', 'unlock', 'Unlock this device', function () { scrUnlock(d, card, {}); }));
   var bioSlot = h('div', { 'class': 'menu' }); menu.appendChild(bioSlot);
   menu.appendChild(B('', 'key', 'Change password', function () { scrChange(d, card); }));
   menu.appendChild(B('dg', 'trash', 'Remove lock', function () {
