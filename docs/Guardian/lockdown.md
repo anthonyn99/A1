@@ -28,7 +28,7 @@ page only, never in a chat.
 | Input | One PC locked | Everything locked |
 |---|---|---|
 | Typed on that PC (terminal, VS Code, the desktop app's Code tab) | Blocked | Blocked until that PC is unlocked |
-| Phone or web, through Remote Control | Allowed | Blocked until "Phone + web" is unlocked |
+| Phone, web or Claude Duet, through Remote Control | Allowed | Blocked until "Phone + web" is unlocked |
 | Background tasks, loops, schedules, subagents, messages between sessions | Allowed | Allowed |
 | Headless runs (Helios, Orca, MAGI, claude-mem) | Allowed | Allowed |
 
@@ -128,6 +128,8 @@ runs in that environment, and it opens all of Tony's A1 data.
 
 ## Changing it
 
+- Labels measured 2026-12-18 (`origin.kind`): typed in VS Code or a terminal =
+  `composer`; phone and Duet = `bridge`; `claude -p` = `sdk` with entry `sdk-cli`.
 - The worker, the page and the plugin ship on save. Run the tests first.
 - A new way of sending input to Claude Code: find its `origin.kind`, then place
   it in `who()` in `rules.ts` and in the table above.
