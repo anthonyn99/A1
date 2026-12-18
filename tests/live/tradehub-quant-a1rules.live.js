@@ -4,7 +4,7 @@
 //
 //   1. A1's scrollbar is on, and every scroller inside a card hides its native bar
 //   2. no native control: selects are A1's, no date/time input, no native dialog
-//   3. every button is bordered
+//   3. every button is bordered (the card link's color dot aside: a dot, by design)
 //   4. a drag by the title bar reorders the cards (mouse; touch after a 300 ms hold) and persists across a reload
 //   5. the se corner handle (A1Resize.edges, R1) resizes a card in whole grid units, by mouse and by keyboard, and persists
 //   6. the page stays inside the 2000 px cap
@@ -67,7 +67,7 @@ const ok = (name, cond, extra) => {
     const nat = JSON.parse(await js(`var r=document.querySelector('[data-mk]'); return JSON.stringify({ sel:[...r.querySelectorAll('select')].filter(function(s){return s.closest('[data-native]');}).length, selN:r.querySelectorAll('select').length,
         dates:r.querySelectorAll('input[type=date],input[type=time],input[type=datetime-local],input[type=color]').length, ctl:!!window.A1Controls });`));
     ok('no native control: the three selects (universe, Add card, Layout) are A1\'s, no date or time input', nat.ctl && nat.selN === 3 && nat.sel === 0 && nat.dates === 0, JSON.stringify(nat));
-    const btn = JSON.parse(await js(`var bad=[]; document.querySelectorAll('[data-mk] button, [data-mk] select').forEach(function(b){ if(b.classList.contains('a1-edge')) return; var cs=getComputedStyle(b);
+    const btn = JSON.parse(await js(`var bad=[]; document.querySelectorAll('[data-mk] button, [data-mk] select').forEach(function(b){ if(b.matches('.a1-edge, .cw-link')) return; var cs=getComputedStyle(b);
       /* a native select hidden behind A1's own trigger is not drawn; a segment's outline is its switch's track */
       if(+cs.opacity===0 || b.getBoundingClientRect().width<=1) return; var seg=b.parentElement && b.parentElement.closest('.tbx-seg, .tbv2-seg'); if(seg && parseFloat(getComputedStyle(seg).borderTopWidth)>=1) return; if(parseFloat(cs.borderTopWidth)<1||cs.borderTopStyle==='none'||/rgba\\(0, 0, 0, 0\\)|transparent/.test(cs.borderTopColor)) bad.push(b.className||b.textContent); });
       return JSON.stringify({ n: document.querySelectorAll('[data-mk] button').length, bad: bad });`));
