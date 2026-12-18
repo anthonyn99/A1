@@ -49,6 +49,7 @@
       "magi.html": "MAGI (its engine is magi/)",
       "mylist.html": "MyList",
       "shield.html": "Shield (its desktop agent is Shield/desktop/)",
+      "lockdown.html": "Claude Lockdown: lock and unlock Tony's devices for Claude Code (part of Guardian)",
       "shruti.html": "Shruti (its files are Shruti/)",
       "backup-restore.html": "Restore TaskHub from A1Backup (Backup/)",
       "backup-export.html": "Export TaskHub from A1Backup (Backup/)"

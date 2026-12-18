@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lockdown</title>
+<meta name="theme-color" content="#1a1a1d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lockdown">
+<meta name="referrer" content="no-referrer">
+<!-- Claude Lockdown: which of Tony's devices accept input for Claude Code, and
+     the only place one is unlocked. Contract: docs/Guardian/lockdown.md -->
+<link rel="manifest" href="data:application/json,%7B%22name%22%3A%22Lockdown%22%2C%22short_name%22%3A%22Lockdown%22%2C%22display%22%3A%22standalone%22%2C%22id%22%3A%22https%3A%2F%2Fanthonyn99.github.io%2FA1%2Flockdown.html%22%2C%22start_url%22%3A%22https%3A%2F%2Fanthonyn99.github.io%2FA1%2Flockdown.html%22%2C%22background_color%22%3A%22%231a1a1d%22%2C%22theme_color%22%3A%22%231a1a1d%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage%2Fsvg%2Bxml%2C%253Csvg%2520xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%2520viewBox%3D%270%25200%252096%252096%27%253E%253Crect%2520width%3D%2796%27%2520height%3D%2796%27%2520rx%3D%2722%27%2520fill%3D%27%25231a1a1d%27%2F%253E%253Cg%2520fill%3D%27none%27%2520stroke%3D%27%2523c0aeea%27%2520stroke-width%3D%275%27%2520stroke-linecap%3D%27round%27%2520stroke-linejoin%3D%27round%27%253E%253Crect%2520x%3D%2716%27%2520y%3D%2724%27%2520width%3D%2764%27%2520height%3D%2742%27%2520rx%3D%277%27%2F%253E%253Cpath%2520d%3D%27M36%252078h24%27%2F%253E%253Crect%2520x%3D%2737%27%2520y%3D%2744%27%2520width%3D%2722%27%2520height%3D%2715%27%2520rx%3D%273%27%2520stroke%3D%27%2523F0B3CB%27%2F%253E%253Cpath%2520d%3D%27M41%252044v-4a7%25207%25200%25200%25201%252014%25200v4%27%2520stroke%3D%27%2523F0B3CB%27%2F%253E%253C%2Fg%253E%253C%2Fsvg%253E%22%2C%22sizes%22%3A%22any%22%2C%22type%22%3A%22image%2Fsvg%2Bxml%22%7D%5D%7D">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20rx='22'%20fill='%231a1a1d'/%3E%3Cg%20fill='none'%20stroke='%23c0aeea'%20stroke-width='5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Crect%20x='16'%20y='24'%20width='64'%20height='42'%20rx='7'/%3E%3Cpath%20d='M36%2078h24'/%3E%3Crect%20x='37'%20y='44'%20width='22'%20height='15'%20rx='3'%20stroke='%23F0B3CB'/%3E%3Cpath%20d='M41%2044v-4a7%207%200%200%201%2014%200v4'%20stroke='%23F0B3CB'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2096%2096'%3E%3Crect%20width='96'%20height='96'%20rx='22'%20fill='%231a1a1d'/%3E%3Cg%20fill='none'%20stroke='%23c0aeea'%20stroke-width='5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Crect%20x='16'%20y='24'%20width='64'%20height='42'%20rx='7'/%3E%3Cpath%20d='M36%2078h24'/%3E%3Crect%20x='37'%20y='44'%20width='22'%20height='15'%20rx='3'%20stroke='%23F0B3CB'/%3E%3Cpath%20d='M41%2044v-4a7%207%200%200%201%2014%200v4'%20stroke='%23F0B3CB'/%3E%3C/g%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600..800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="Guardian/guardian.js"></script>
+<script src="Shared/scrollbar.js"></script>
+<script src="Shared/controls.js"></script>
+<script src="Shared/popups.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#1a1a1d;--s1:#232327;--s2:#2c2c31;--bd:#34343a;--bdl:#45454c;--tx:#f4f3f0;--txd:#adadb2;
+  --ac:#c0aeea;--acl:#9a86c9;--pink:#F0B3CB;--pinkl:#F7D3E1;--good:#a4b986;--bad:#d68a7c;--a1c-accent:#c0aeea}
+html{background:var(--bg);color-scheme:dark}
+body{margin:0;min-height:100dvh;background:var(--bg);color:var(--tx);font:400 15px/1.5 Inter,system-ui,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))}
+header{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+h1{display:flex;align-items:center;gap:9px;margin:0;flex:1;font:700 21px/1.2 Manrope,system-ui,sans-serif;letter-spacing:-.3px}
+h1 svg{width:25px;height:25px;color:var(--ac)}
+h2{margin:0;font:700 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.2px}
+svg{display:block;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:0 14px;border:1px solid var(--bdl);border-radius:8px;
+  background:transparent;color:var(--tx);font:600 14px/1 Inter,system-ui,sans-serif;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;white-space:nowrap}
+button svg{width:16px;height:16px}
+button:disabled{opacity:.5;cursor:default}
+button.pri{background:var(--ac);border-color:var(--ac);color:#1a1a1d}
+button.danger{color:var(--bad);border-color:var(--bad)}
+button.ico{width:40px;padding:0}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.sum{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;padding:16px;background:var(--s1);border:1px solid var(--bd);border-radius:10px}
+.sum .t{flex:1 1 220px;min-width:0}
+.sum p{margin:2px 0 0;color:var(--txd);font-size:13.5px}
+.acts{display:flex;gap:8px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+li{display:flex;align-items:center;gap:12px;padding:13px 14px;background:var(--s1);border:1px solid var(--bd);border-radius:10px}
+li.on{border-color:var(--pink)}
+li>svg{width:24px;height:24px;color:var(--txd)}
+li.on>svg{color:var(--pink)}
+.n{flex:1;min-width:0}
+.n b{display:block;font-weight:600;overflow-wrap:anywhere}
+.n span{display:block;color:var(--txd);font-size:13px}
+.n .st{color:var(--good)}
+li.on .n .st{color:var(--pinkl)}
+.note{margin:18px 2px 0;color:var(--txd);font-size:13px}
+.empty{padding:22px 16px;text-align:center;color:var(--txd);border:1px solid var(--bd);border-radius:10px;background:var(--s1)}
+.empty button{margin-top:12px}
+.scrim{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.6)}
+.box{width:100%;max-width:400px;max-height:calc(100dvh - 36px);overflow:auto;padding:20px;background:var(--s1);border:1px solid var(--bdl);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.box p{margin:8px 0 0;color:var(--txd);font-size:14px}
+.box .stack{display:grid;gap:8px;margin-top:16px}
+.box .row{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.box input{width:100%;min-height:42px;margin-top:14px;padding:0 12px;background:var(--bg);border:1px solid var(--bdl);border-radius:8px;color:var(--tx);font:400 16px Inter,system-ui,sans-serif}
+.box .e{min-height:20px;margin-top:6px;color:var(--bad);font-size:13px}
+#toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));z-index:60;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:11px 16px;background:var(--s2);border:1px solid var(--bdl);border-radius:8px;font-size:14px;box-shadow:0 8px 26px rgba(0,0,0,.4)}
+#toast.bad{border-color:var(--bad)}
+#toast[hidden]{display:none}
+@media (max-width:520px){
+  .acts{width:100%}.acts button{flex:1}.acts button.ico{flex:0 0 40px}
+  li{flex-wrap:wrap}.n{flex-basis:calc(100% - 100px)}
+  li .acts{padding-left:36px}
+}
+</style>
+</head>
+<body data-profile="tony" data-hoverfx="magi">
+<div class="wrap">
+  <header>
+    <h1><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6"/><rect x="9" y="10" width="6" height="4" rx="1" stroke="var(--pink)"/><path d="M10.2 10V9a1.8 1.8 0 0 1 3.6 0v1" stroke="var(--pink)"/></svg>Lockdown</h1>
+    <button id="settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
+  </header>
+  <main id="main" aria-live="polite"><div class="empty">Loading…</div></main>
+</div>
+<div id="toast" role="status" hidden></div>
+<script>
+(function () {
+'use strict';
+var G = window.Guardian, API = G.WORKER + '/lockdown/', LOCK = 'tony_claude', BIO = 'a1.lockdown.bio';
+var $ = function (id) { return document.getElementById(id); };
+var state = null, problem = '', busy = false, earned = null;   // earned: an unlock token not yet under the biometric
+
+var ICON = {
+  pc: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>',
+  phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17.8h2"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  open: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.7-1.5"/>',
+  more: '<circle cx="6" cy="12" r=".9"/><circle cx="12" cy="12" r=".9"/><circle cx="18" cy="12" r=".9"/>'
+};
+function svg(k) { var t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[k] + '</svg>'; return t.content.firstChild; }
+function el(tag, props, kids) {
+  var e = Object.assign(document.createElement(tag), props || {});
+  (kids || []).forEach(function (k) { if (k != null) e.append(k); });
+  return e;
+}
+function btn(text, onclick, cls, icon) { return el('button', { type: 'button', className: cls || '', onclick: onclick }, [icon ? svg(icon) : null, text]); }
+var toastT = 0;
+function toast(text, bad) {
+  $('toast').textContent = text; $('toast').className = bad ? 'bad' : ''; $('toast').hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(function () { $('toast').hidden = true; }, 4500);
+}
+function when(t) {
+  var s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  var ago = s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
+  return new Date(t).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + ', ' +
+    new Date(t).toLocaleString('en-US', { hour: 'numeric', minute: '2-digit' }) + ' (' + ago + ')';
+}
+
+/* ── The worker ─────────────────────────────────────────────────────────── */
+async function api(path, body, opts) {
+  opts = opts || {};
+  var pass = await G.pass.ensure({ owner: 'tony', prompt: opts.prompt });
+  if (!pass) return { ok: false, error: 'signin' };
+  if (G.pass.owner() !== 'tony') return { ok: false, error: 'owner' };
+  var r;
+  try {
+    r = await fetch(API + path, { method: body ? 'POST' : 'GET', cache: 'no-store',
+      headers: Object.assign({ 'X-A1-Pass': pass }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+  } catch (e) { return { ok: false, error: 'network' }; }
+  var d = await r.json().catch(function () { return null; });
+  // The profile password changed elsewhere: this device signs in once more.
+  if (r.status === 401 && d && d.error === 'pass-required' && !opts.again) { G.pass.drop(); return api(path, body, { again: true, prompt: opts.prompt }); }
+  return d && typeof d.ok === 'boolean' ? d : { ok: false, error: 'network' };
+}
+var WORDS = {
+  signin: 'Sign in with Tony\'s profile password to use this page.',
+  owner: 'This device is signed in as Veda. Lockdown covers Tony\'s devices only.',
+  network: 'The lock server can\'t be reached.',
+  'no-passcode': 'The passcode isn\'t ready yet. If you just set it, try again in a minute.',
+  'no-device': 'That device is no longer on the list.',
+  'name-taken': 'Another device already has that name.',
+  locked: 'Unlock it first, then remove it.',
+  wrong: 'Wrong passcode.',
+  expired: 'This request expired. Connect again from Claude.'
+};
+function say(r) {
+  if (r.error === 'throttled') return 'Too many tries. Wait ' + Math.ceil((r.retryAfter || 900) / 60) + ' min.';
+  return WORDS[r.error] || 'That didn\'t work. Try again.';
+}
+function take(r) { state = Object.assign(state || {}, { all: r.all, remote: r.remote, devices: r.devices }); problem = ''; }
+async function load(prompt) {
+  var r = await api('state', null, { prompt: prompt });
+  if (r.ok) { state = null; take(r); state.hasPasscode = r.hasPasscode; }
+  else { problem = r.error; if (r.error !== 'network') state = null; }
+  draw();
+}
+function hasPasscode() { return !!(state && state.hasPasscode) || G.status(LOCK).hasLock === true; }
+async function run(fn) {
+  if (busy) return;
+  busy = true; draw();
+  try { await fn(); } finally { busy = false; draw(); }
+}
+
+/* ── The passcode: one Guardian lock. A biometric releases an unlock token
+      the passcode earned here once, kept encrypted under that biometric. ───── */
+G.define(LOCK, {
+  owner: 'tony', label: 'Lockdown', appName: 'Claude Lockdown', minLength: 8, needsPass: true, allowRemove: false,
+  approve: 'Lockdown asks for it whenever a device is unlocked.',
+  removeNote: 'A locked device can only be opened with this password, so Lockdown always has one. You can change it instead.',
+  session: { mint: async function (pw) { var r = await api('token', { password: pw }); earned = r.ok ? r.token : null; return r.ok; } }
+});
+async function aes(prf, use) {
+  var raw = Uint8Array.from(atob(prf.replace(/-/g, '+').replace(/_/g, '/')), function (c) { return c.charCodeAt(0); });
+  return crypto.subtle.importKey('raw', raw.slice(0, 32), 'AES-GCM', false, [use]);
+}
+var b64 = function (b) { return btoa(String.fromCharCode.apply(null, new Uint8Array(b))); };
+var un64 = function (s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); };
+function kept() { try { return JSON.parse(localStorage.getItem(BIO)); } catch (e) { return null; } }
+function forgetBio() { try { localStorage.removeItem(BIO); } catch (e) {} }
+async function keepToken() {
+  var token = earned; earned = null;
+  try {
+    if (!token || !G.bio.hasPrf(LOCK)) throw 0;
+    var a = await G.bio.authenticate(LOCK, { withPrf: true });
+    if (!a.ok) throw 0;
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, await aes(a.prf, 'encrypt'), new TextEncoder().encode(token));
+    localStorage.setItem(BIO, JSON.stringify({ iv: b64(iv), ct: b64(ct) }));
+    return true;
+  } catch (e) { G.bio.remove(LOCK); forgetBio(); return false; }
+}
+window.addEventListener('guardian:change', async function (e) {
+  if (!e.detail || e.detail.id !== LOCK) return;
+  if (e.detail.what !== 'bio') { forgetBio(); if (state) state.hasPasscode = true; draw(); return; }
+  if (!G.bio.isRegistered(LOCK)) { forgetBio(); return; }
+  if (!(await keepToken())) { G.close(); toast('This browser can\'t keep an unlock under ' + G.bio.label() + '. The passcode still works.', true); }
+});
+// → the token, 'cancel' when the person backed out, or null: ask for the passcode.
+async function bioToken() {
+  var k = kept();
+  if (!k || !G.bio.isRegistered(LOCK)) return null;
+  var a = await G.bio.authenticate(LOCK, { withPrf: true });
+  if (!a.ok) return null;
+  try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(k.iv) }, await aes(a.prf, 'decrypt'), un64(k.ct))); }
+  catch (e) { forgetBio(); return null; }
+}
+
+/* ── Lock and unlock ────────────────────────────────────────────────────── */
+function setPasscode() { return G.manage(LOCK); }
+function lock(id, name) {
+  if (!hasPasscode()) { toast('Set the passcode first.', true); return setPasscode(); }
+  return run(async function () {
+    var r = await api('lock', { device: id });
+    if (r.ok) { take(r); toast(id === 'all' ? 'Everything is locked.' : name + ' is locked.'); } else toast(say(r), true);
+  });
+}
+function unlock(id, name) {
+  return run(async function () {
+    var token = await bioToken(), r = null;
+    if (token) {
+      r = await api('unlock', { device: id, token: token });
+      if (r.error === 'token') { forgetBio(); G.bio.remove(LOCK); r = null; }
+    }
+    if (!r) {
+      var pw = await G.verify(LOCK, { title: id === 'all' ? 'Unlock everything' : 'Unlock ' + name, message: 'Enter the Lockdown passcode.' });
+      if (pw === null) return;
+      r = await api('unlock', { device: id, password: pw });
+    }
+    if (r.ok) { take(r); toast(id === 'all' ? 'Everything is unlocked.' : name + ' is unlocked.'); } else toast(say(r), true);
+  });
+}
+
+/* ── Popups ─────────────────────────────────────────────────────────────── */
+var closeBox = null;
+function box(title, text, kids) {
+  if (closeBox) closeBox();
+  var back = document.activeElement;
+  var s = el('div', { className: 'scrim' }), b = el('div', { className: 'box' }, [el('h2', { textContent: title }), text ? el('p', { textContent: text }) : null].concat(kids));
+  b.setAttribute('role', 'dialog'); b.setAttribute('aria-modal', 'true'); b.setAttribute('aria-label', title);
+  s.append(b);
+  var key = function (e) { if (e.key === 'Escape') close(); };
+  function close() { document.removeEventListener('keydown', key); s.remove(); if (closeBox === close) closeBox = null; if (back && back.isConnected) back.focus(); }
+  s.addEventListener('click', function (e) { if (e.target === s) close(); });
+  document.addEventListener('keydown', key);
+  document.body.append(s); closeBox = close;
+  (b.querySelector('input') || b.querySelector('button')).focus();
+  return close;
+}
+function row(kids) { return el('div', { className: 'row' }, kids); }
+function settings() {
+  var has = hasPasscode();
+  var close = box('Settings', has ? 'Change the passcode, get your hint, reset it by email, or set up ' + G.bio.label() + ' on this device.' : 'Lockdown needs a passcode before anything can be locked.', [
+    el('div', { className: 'stack' }, [
+      btn(has ? 'Passcode and biometrics' : 'Set the passcode', function () { close(); setPasscode(); }, 'pri'),
+      has ? btn('Disconnect Claude chat', function () { close(); disconnect(); }) : null
+    ]),
+    row([btn('Close', function () { close(); })])
+  ]);
+}
+function disconnect() {
+  var close = box('Disconnect Claude chat?', 'Claude Duet and Claude chat will no longer be able to lock devices or see their status until you connect them again.', [
+    row([btn('Cancel', function () { close(); }), btn('Disconnect', async function () {
+      close(); var r = await api('connector/disconnect', {}); toast(r.ok ? 'Disconnected.' : say(r), !r.ok);
+    }, 'danger')])
+  ]);
+}
+function more(x) {
+  var close = box(x.name, '', [
+    el('div', { className: 'stack' }, [btn('Rename', function () { close(); rename(x); }), btn('Remove from the list', function () { close(); remove(x); }, 'danger')]),
+    row([btn('Close', function () { close(); })])
+  ]);
+}
+function rename(x) {
+  var input = el('input', { type: 'text', value: x.name, maxLength: 40, autocomplete: 'off' }), err = el('div', { className: 'e' });
+  input.setAttribute('aria-label', 'Name');
+  var save = btn('Save', async function () {
+    var name = input.value.trim(); if (!name) { err.textContent = 'Type a name.'; return; }
+    save.disabled = true;
+    var r = await api('rename', { device: x.id, name: name });
+    save.disabled = false;
+    if (!r.ok) { err.textContent = say(r); return; }
+    take(r); draw(); close();
+  }, 'pri');
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') save.click(); });
+  var close = box('Rename', 'This is the name you say to lock it.', [input, err, row([btn('Cancel', function () { close(); }), save])]);
+  input.select();
+}
+function remove(x) {
+  var close = box('Remove ' + x.name + '?', 'Lockdown will no longer cover it. It comes back by itself the next time Claude Code is used there.', [
+    row([btn('Cancel', function () { close(); }), btn('Remove', async function () {
+      close(); var r = await api('forget', { device: x.id });
+      if (r.ok) { take(r); draw(); toast(x.name + ' was removed.'); } else toast(say(r), true);
+    }, 'danger')])
+  ]);
+}
+// Claude Duet / Claude chat asked to connect (the worker's OAuth page is this one).
+function connect(request) {
+  var close = box('Connect Claude to Lockdown?', 'Claude chat will be able to lock your devices and see which are locked. It can never unlock one.', [
+    row([btn('Cancel', function () { close(); }), btn('Connect', async function () {
+      close();
+      if (!hasPasscode()) { toast('Set the passcode first, then connect again from Claude.', true); return setPasscode(); }
+      var pw = await G.verify(LOCK, { title: 'Connect Claude', message: 'Enter the Lockdown passcode.' });
+      if (pw === null) return;
+      var r = await api('connector/approve', { request: request, password: pw });
+      if (r.ok && /^https:\/\/claude\.(ai|com)\//.test(r.redirect)) location.replace(r.redirect); else toast(say(r), true);
+    }, 'pri')])
+  ]);
+}
+
+/* ── Drawing ────────────────────────────────────────────────────────────── */
+function card(id, name, icon, locked, lines, menu) {
+  var b = locked ? btn('Unlock', function () { unlock(id, name); }, 'pri', 'open') : btn('Lock', function () { lock(id, name); }, '', 'lock');
+  b.setAttribute('aria-label', (locked ? 'Unlock ' : 'Lock ') + name);
+  b.disabled = busy;
+  var m = menu ? btn('', menu, 'ico', 'more') : null;
+  if (m) m.setAttribute('aria-label', 'Options for ' + name);
+  var li = el('li', { className: locked ? 'on' : '' }, [svg(icon),
+    el('div', { className: 'n' }, [el('b', { textContent: name })].concat(lines.map(function (t, i) { return el('span', { textContent: t, className: i ? '' : 'st' }); }))),
+    el('div', { className: 'acts' }, [id === 'remote' && !locked ? null : b, m])]);
+  li.dataset.device = id;
+  return li;
+}
+function draw() {
+  var main = $('main');
+  $('settings').hidden = !state;
+  if (!state) {
+    if (!problem) return;
+    main.replaceChildren(el('div', { className: 'empty' }, [WORDS[problem] || WORDS.network,
+      problem === 'network' ? el('div', { textContent: 'If it stays down, type "unlock" in Claude Code on the locked PC. It can open with the passcode on its own.' }) : null,
+      problem === 'owner' ? null : el('div', {}, [btn(problem === 'signin' ? 'Sign in' : 'Try again', function () { load(); }, 'pri')])]));
+    return;
+  }
+  var locked = state.devices.filter(function (x) { return x.locked && !x.offlineAt; }).length + (state.remote.locked ? 1 : 0);
+  var any = locked > 0 || state.devices.some(function (x) { return x.locked; });
+  var none = !hasPasscode(), total = state.devices.length;
+  var sum = none
+    ? el('section', { className: 'sum' }, [el('div', { className: 't' }, [el('h2', { textContent: 'Set your passcode' }), el('p', { textContent: 'Nothing can be locked until there is a passcode to unlock it with.' })]),
+        el('div', { className: 'acts' }, [btn('Set passcode', setPasscode, 'pri', 'lock')])])
+    : el('section', { className: 'sum' }, [el('div', { className: 't' }, [
+        el('h2', { textContent: !locked ? 'Nothing is locked' : locked === total + 1 ? 'Everything is locked' : locked + ' of ' + (total + 1) + ' locked' }),
+        el('p', { textContent: locked ? 'Work already running continues. New input is refused.' : 'Claude Code accepts input on every device.' })]),
+        el('div', { className: 'acts' }, [locked === total + 1 ? null : btn('Lock all', function () { lock('all'); }, any ? '' : 'pri', 'lock'), any ? btn('Unlock all', function () { unlock('all'); }, 'pri', 'open') : null])]);
+  sum.querySelectorAll('button').forEach(function (b) { b.disabled = busy; });
+  var list = state.devices.map(function (x) {
+    var lines = x.offlineAt ? ['Unlocked offline', when(x.offlineAt)]
+      : x.locked ? ['Locked', when(x.at) + (x.by ? ', from ' + x.by : '')] : ['Unlocked'];
+    return card(x.id, x.name, 'pc', x.locked && !x.offlineAt, lines, function () { more(x); });
+  });
+  list.push(card('remote', 'Phone + web', 'phone', state.remote.locked,
+    state.remote.locked ? ['Locked', when(state.all.at) + (state.all.by ? ', from ' + state.all.by : '')] : ['Unlocked', 'Locks with Lock all.']));
+  main.replaceChildren(sum, el('ul', {}, list),
+    el('p', { className: 'note', textContent: total ? 'In Claude Code you can also just say it: "lock down this device", "lock down everything", "unlock".' : 'No computers yet. A PC appears here once Lockdown is installed on it and Claude Code is used there.' }));
+  if (problem === 'network') main.prepend(el('p', { className: 'note', textContent: WORDS.network + ' This is what it last said.' }));
+}
+
+/* ── Start ──────────────────────────────────────────────────────────────── */
+$('settings').onclick = settings;
+// Links: #unlock=<device|remote|all> from Claude Code, #connect=<request> from the connector.
+async function fromLink() {
+  var m = /^#(unlock|connect)=([\w.-]+)$/.exec(location.hash);
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  if (!m || !state) return;
+  if (m[1] === 'connect') { connect(m[2]); return; }
+  var x = state.devices.find(function (y) { return y.id === m[2]; });
+  if (m[2] === 'all') { if (state.remote.locked || state.devices.some(function (y) { return y.locked; })) unlock('all'); }
+  else if (m[2] === 'remote') { if (state.remote.locked) unlock('remote', 'Phone + web'); }
+  else if (x && x.locked) unlock(x.id, x.name);
+}
+var seen = Date.now();
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden || busy || Date.now() - seen < 5000) return;
+  seen = Date.now(); load(false);
+});
+window.addEventListener('hashchange', fromLink);
+Promise.all([load(), G.refresh([LOCK])]).then(function () { draw(); return fromLink(); });
+})();
+</script>
+<script src="Shared/hoverfx.js"></script>
+</body>
+</html>

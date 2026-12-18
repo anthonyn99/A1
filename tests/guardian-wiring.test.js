@@ -33,6 +33,7 @@ const ok = (name, cond, extra) => {
 // up its lock surface, so the scan covers code that lives outside the page.
 const HOSTS = {
   'shield.html': [],
+  'lockdown.html': [],
   // MyJournal + Brainstorm entry locks run inside index (Notebook/).
   'index.html': ['Notebook/apps/myjournal.js', 'Notebook/apps/brainstorm.js', 'Notebook/notebook.js'],
   'mylist.html': [],

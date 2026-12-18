@@ -27,7 +27,7 @@ const LOADS = new RegExp('<script[^>]+src=["\']' + M.src('Shared/hoverfx.js') + 
 
 // Pages served from the repo root, which load the shared file directly.
 const PAGES = [
-  'index.html', 'riftiq.html', 'tradehub.html', 'shield.html', 'mylist.html',
+  'index.html', 'riftiq.html', 'tradehub.html', 'shield.html', 'lockdown.html', 'mylist.html',
   'vault.html', 'insight.html', 'oneinbox.html', 'V1/wellness.html',
   'everwell.html',
   // A page in its program's own folder loads ../hoverfx.js.

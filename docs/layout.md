@@ -47,6 +47,7 @@ reason) live outside it.
 | `index.html` | TaskHub and the journals. The site root (`/A1/`) serves it. |
 | `magi.html` | MAGI's console (its engine is `magi/`). |
 | `mylist.html` | MyList. |
+| `lockdown.html` | Claude Lockdown: lock and unlock Tony's devices for Claude Code (part of [Guardian](Guardian/lockdown.md)). |
 | `shield.html` | Shield's page (its desktop agent is `Shield/desktop/`). |
 | `shruti.html` | Shruti (everything else of it is `Shruti/`). |
 | `backup-restore.html`, `backup-export.html` | Restore or export TaskHub from A1Backup (`Backup/`). |

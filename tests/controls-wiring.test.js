@@ -21,7 +21,7 @@ const M = require('./moved');
 
 const ROOT = path.join(__dirname, '..');
 const TAG = new RegExp('<script[^>]+src=["\']' + M.src('Shared/controls.js') + '["\'][^>]*>');
-const PAGES = ['index.html', 'magi.html', 'mylist.html', 'shield.html', 'shruti.html', 'V1/wellness.html',
+const PAGES = ['index.html', 'magi.html', 'mylist.html', 'shield.html', 'lockdown.html', 'shruti.html', 'V1/wellness.html',
   'backup-restore.html', 'backup-export.html', 'V1/studyos.html',
   'oneinbox.html', 'insight.html', 'tradehub.html', 'riftiq.html', 'everwell.html'];
 const VEDA_ONLY = ['V1/wellness.html', 'V1/studyos.html'];
