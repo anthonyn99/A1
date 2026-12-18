@@ -122,8 +122,16 @@ r = await call('/lockdown/lock', { device: HOME }, PC);
 t('a newer lock clears "unlocked offline"', dev(r.body, HOME).offlineAt === null, dev(r.body, HOME));
 await call('/lockdown/unlock', { device: 'all', password: PW });
 t('Shield reads 0 once unlocked', (await shield.shieldLockVersion(env, 'tony', HOME)) === 0);
-r = await raw('/shield/emergency?profile=tony&dev=' + HOME);
-t('an un-keyed Shield poll learns nothing about Claude', !('claude' in (await r.json())));
+await call('/lockdown/lock', { device: HOME }, PC);
+const poll = async (q) => (await (await raw('/shield/emergency?profile=tony' + q)).json()).claude;
+t('a Shield poll without this PC\'s id learns nothing about Claude', (await poll('')) === undefined);
+t('with it, and no Shield key set up, it hears the lock', (await poll('&dev=' + HOME)) > v2);
+store.set('shieldtok:tony', JSON.stringify({ k: 'shield-key-for-the-test' }));
+const clock = Date.now; Date.now = () => clock() + 6 * 60000;   // past the worker's five-minute copy of the key
+t('once a key exists, a poll without it hears nothing', (await poll('&dev=' + HOME)) === undefined);
+t('and one with it hears the lock', (await poll('&k=shield-key-for-the-test&dev=' + HOME)) > v2);
+Date.now = clock;
+await call('/lockdown/unlock', { device: 'all', password: PW });
 
 console.log('\n7. the biometric token');
 r = await call('/lockdown/token', { password: 'wrong one' });
