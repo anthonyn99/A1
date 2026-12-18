@@ -399,7 +399,7 @@ if (worker) {
   );
   check(
     'active is a plain top-level boolean in both shapes (one Shortcuts action)',
-    /active: !!rec\.active/.test(get) && /return json\(\{ ok: true, \.\.\.rec \}/.test(get)
+    /active: !!rec\.active/.test(get) && /return json\(\{ ok: true, \.\.\.rec, /.test(get)
   );
 }
 

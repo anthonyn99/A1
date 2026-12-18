@@ -83,6 +83,11 @@ here in full and wins over any older doc:
   `signInAnonymously`; a worker call goes through `Guardian.pass.fetch`; a
   worker checks it with the shared `workers/_shared/a1pass.js`
   (`tools/sync-a1pass.js`); PC scripts use A1-Priv `tools/pc-pass.mjs`.
+- **Claude Lockdown** ("lock down my pc", the Lockdown page, its passcode, plugin
+  or connector): blocks new Claude Code input on Tony's devices while running work
+  continues. Page `lockdown.html`, plugin `Guardian/claude/`, worker
+  `workers/taskhub-reminders/lockdown.js`. Contract:
+  [docs/Guardian/lockdown.md](docs/Guardian/lockdown.md). Tony's side only.
 - **Beacon — the device manager** ("devices", "remove a device", "which
   devices get notifications", a new program with profiles or notifications):
   [Beacon/beacon.js](Beacon/beacon.js) + its panel `beacon-ui.js`. A program

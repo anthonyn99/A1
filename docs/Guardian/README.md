@@ -22,6 +22,8 @@ One thing is deliberately not on Guardian: **Vault's master-password encryption*
 | ORCA (Desktop\ORCA) | `<p>_orca` | `backend` over ORCA's own `/lock/*` routes (server sessions and passkeys) |
 | StudyOS (V1/) | `veda_studyos` | hard gate; `backend` over StudyOS's own `studyos-api` worker, Firestore lock doc and Formspree; legacy adoption reads `sos_al_unlockedat_studyos` and `sos_bio_studyos` (docs/V1/StudyOS/studyos-ui-overhaul.md) |
 
+**Claude Lockdown** uses Guardian to stop new Claude Code input on Tony's devices: the page `lockdown.html`, the plugin in `Guardian/claude/`, and the passcode lock `tony_claude`. Contract: [lockdown.md](lockdown.md).
+
 ## Adding a lock to a program
 
 1. Load the one live file, unpinned, in `<head>`. It must not be `defer`, so a locked app never flashes:
@@ -80,6 +82,10 @@ Removing a lock means deleting those lines. Nothing else in the program knows ab
 | `root` | — | selector(s) hidden while locked (`prepaint`, `gate`, `onBlock`) |
 | `hard` | false | no Cancel (a standalone page has nowhere to go back to) |
 | `allowRemove` | true | false when the password authorises a server API |
+| `approve` | — | a sentence: the password approves an action and is asked for every time. The menu has no "Lock this device" ([Claude Lockdown](lockdown.md)) |
+| `minLength` | — | the shortest password that can be set |
+| `needsPass` | false | setting the password sends this device's Guardian pass, for a lock the worker guards |
+| `removeNote` | — | with `allowRemove: false`, the menu's reason why the lock stays on |
 | `offline` | false | keep a PBKDF2 verifier so `verify()` works with no network (Shield) |
 | `bioOnly` | false | a biometric with no password behind it (Plans) |
 | `session` | — | `{mint(pw), check(), end()}`: a server token the password mints |
