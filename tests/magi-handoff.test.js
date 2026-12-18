@@ -610,7 +610,7 @@ console.log('\nThe worker round-trips the unit list');
   } };
   const w = new Function(
     lift(WORKER, 'kvGet') + '\n' + lift(WORKER, 'kvPut') + '\n' +
-    lift(WORKER, 'tdAiUrl') + '\n' + lift(WORKER, 'tdUnits') + '\n' + lift(WORKER, 'tdOff') + '\n' + lift(WORKER, 'tdAutoPrompts') + '\n' +
+    lift(WORKER, 'tdAiUrl') + '\n' + lift(WORKER, 'tdUnits') + '\n' + lift(WORKER, 'tdOff') + '\n' + lift(WORKER, 'tdPutChanged') + '\n' + lift(WORKER, 'tdAutoPrompts') + '\n' +
     lift(WORKER, 'getAnalysisConfig') + '\n' + lift(WORKER, 'setAnalysisConfig') + '\n' +
     'return { getAnalysisConfig, setAnalysisConfig };'
   )();
