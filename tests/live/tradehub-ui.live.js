@@ -185,11 +185,14 @@ const worker = {
   await js(`[...document.querySelectorAll('#tradeboard-root .cat-bar button')].find(b=>/^All/.test(b.innerText)).click(); 1`);
   // Every switch, in every order, fades the list in (Macro → All once did nothing: the weeks were reused).
   await sleep(500);
+  await js(`window.__real=Element.prototype.animate; Element.prototype.animate=function(k,o){ window.__moves.push(String(this.className)); return window.__real.call(this,k,o); }; 1`);
   for (const to of ['Macro', 'All', 'Earnings', 'All', 'Earnings', 'Macro', 'Earnings', 'All']) {
-    await js(`[...document.querySelectorAll('#tradeboard-root .cat-bar button')].find(b=>/^${to}/.test(b.innerText)).click(); 1`);
-    ok(`switching to ${to} fades the list in`, await until(`(function(){ var w=document.querySelector('#tradeboard-root .cat-weeks'); return !!w && w.getAnimations().some(a=>!a.animationName&&!a.transitionProperty); })()`, 250));
+    await js(`window.__moves=[]; [...document.querySelectorAll('#tradeboard-root .cat-bar button')].find(b=>/^${to}/.test(b.innerText)).click(); 1`);
     await sleep(500);
+    const moved = await js(`return JSON.stringify(window.__moves);`);
+    ok(`switching to ${to} fades the list in`, /cat-weeks/.test(moved), moved);
   }
+  await js(`Element.prototype.animate=window.__real; delete window.__real; delete window.__moves; 1`);
   await btn('#tradeboard-root .tbx-actions', 'DEBRIEF');
   ok('Debrief opens its settings under the header', await until(`[...document.querySelectorAll('#tradeboard-root .cat-debrief')].length===1`, 3000));
   ok('its unit rows name each person’s MAGI', await js(`return [...document.querySelectorAll('#tradeboard-root .dbf-name')].map(x=>x.innerText).join('|')==="Tony’s MAGI|Veda’s MAGI";`));
