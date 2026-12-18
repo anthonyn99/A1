@@ -139,6 +139,14 @@ const worker = {
       if (id === 'close') await sleep(4200);
       await shot('meaning-' + label + '-' + id);
       if (id === 'colors') {
+        const edges = [];
+        for (let i = 0; i < 4; i++) {
+          const p = JSON.parse(await js(`var r=document.querySelectorAll('.tbm-color')[${i}].getBoundingClientRect(); return JSON.stringify({x:r.left+30,y:r.top+30});`));
+          await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y }); await sleep(450);
+          edges.push(await js(`var e=document.querySelectorAll('.tbm-color')[${i}]; return getComputedStyle(e).borderTopColor + (e.style.filter||'');`));
+          if (i < 2) await shot('meaning-' + label + '-color' + i);
+        }
+        if (!mobile) ok('each card is outlined in its own color under the cursor', edges.join() === 'rgb(192, 174, 234),rgb(154, 134, 201),rgb(240, 179, 203),rgb(110, 110, 120)', edges.join());
         await js(`document.querySelectorAll('.tbm-color')[3].click(); 1`); await sleep(800);
         ok('a color card lights what it paints', (await js(`return ${lit};`)) === 'all,tile', await js(`return ${lit};`));
         await shot('meaning-' + label + '-charcoal');
