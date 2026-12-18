@@ -3,8 +3,9 @@
 //
 //   • Tony's and Veda's TaskHubs: a catalyst that came out shows ▶, one that
 //     has not does not, a holiday never does, a day of 2+ earnings shows ONE;
-//     pressing it hands MAGI a debrief of that event, in that TaskHub's
-//     profile, with that profile's units from dashboards/catalyst_debrief;
+//     Veda's hands MAGI a debrief of that event, in her profile, with her units
+//     from dashboards/catalyst_debrief; Tony's runs it in Orca (Batch 17): a
+//     ring while it runs, then Show debrief, which opens TradeHub on it;
 //   • magi.html: a link naming Veda opens in Veda's profile, and an open Tony
 //     console that receives one switches to Veda with the prompt kept;
 //   • TradeHub ▸ Catalysts: the settings card writes that doc (units per
@@ -68,11 +69,17 @@ const CFG = { tony: { units: ['grok'] }, veda: { units: ['gemini', 'claude'] }, 
     await c.send('Storage.clearDataForOrigin', { origin: ORIGIN, storageTypes: 'all' });
     await c.send('Page.navigate', { url: ORIGIN + '/A1/Shared/tni.js' }); await sleep(400);
     await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('a1b_disabled','1');
-      ${extra || ''}
+      ${extra || ''} localStorage.setItem('shruti.tony.orcaKey','orca_sk_'+'a'.repeat(40));
       sessionStorage.setItem('__fakefs_docs', JSON.stringify({ 'dashboards/market_calendar': { events: ${JSON.stringify(EVENTS)}, savedAt: Date.now() }, 'dashboards/catalyst_debrief': ${JSON.stringify(CFG)} })); 1`);
   };
   // window.open is replaced so a press is recorded, not a real tab opened
   // (a new tab would escape this harness and load the live site).
+  // Orca, for Tony's cards: what was asked and sent, and the runs.
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const real = window.fetch; window.__orca = { runs: [], sent: [], asked: 0 };
+    window.fetch = function (url, o) { const u = String((url && url.url) || url); if (!/orca\\.vedapatel05.*deliberations/.test(u)) return real.apply(this, arguments);
+      const J = (x) => Promise.resolve(new Response(JSON.stringify(x), { status: 200 })); __orca.asked++;
+      if (o && o.method === 'POST') { const b = JSON.parse(o.body), t = new Date().toISOString(), r = { id: 'r' + (__orca.runs.length + 1), tag: b.tag, title: b.title, kind: b.kind, status: 'running', created_at: t, updated_at: t }; __orca.sent.push(b); __orca.runs.unshift(r); return J(r); }
+      return J({ deliberations: __orca.runs }); }; })();` });
   const STUB = `window.__opened = []; window.open = function(u, n){ window.__opened.push({u:u, n:n}); var t = { name:n||'', focus:function(){}, location:{ href:'about:blank', replace:function(x){ window.__opened.push({nav:x}); this.href=x; } } }; return t; }; 1`;
 
   for (const who of ['tony', 'veda']) {
@@ -90,13 +97,13 @@ const CFG = { tony: { units: ['grok'] }, veda: { units: ['gemini', 'claude'] }, 
     if (PAST) {
       ok('the CPI print that came out has ▶', b.some((l) => /September CPI Report/.test(l)), b);
       ok('two earnings in one session show ONE ▶, for both reports', b.some((l) => /TSM, NFLX earnings/.test(l)), b);
-      ok('an after-close report gets its own card and ▶', b.filter((l) => /earnings/.test(l)).length === 2 && b.some((l) => /^Debrief AMD earnings in MAGI$/.test(l)), b);
+      ok('an after-close report gets its own card and ▶', b.filter((l) => /earnings/.test(l)).length === 2 && b.some((l) => (who === 'tony' ? /^Debrief AMD earnings$/ : /^Debrief AMD earnings in MAGI$/).test(l)), b);
       ok('each earnings card says when it lands, its chip in pink', await js(`var t=[...document.querySelectorAll('span')].filter(s=>s.offsetParent); var chip=t.find(s=>s.textContent==='Earnings'); return t.some(s=>s.textContent==='Before open') && t.some(s=>s.textContent==='After close') && !!chip && getComputedStyle(chip).color==='rgb(231, 166, 180)';`));
       ok('a market holiday never does', !b.some((l) => /Holiday/.test(l)), b);
       ok('three 10:00 releases show ONE ▶ for all of them', b.filter((l) => /UMich|ISM|JOLTS/.test(l)).length === 1 && b.some((l) => /UMich Consumer Sentiment, ISM Services PMI, JOLTS Job Openings/.test(l)), b);
       const card = JSON.parse(await js(`var c=[...document.querySelectorAll('[data-mc-group]')].find(x=>x.offsetParent); return JSON.stringify(c?{n:c.getAttribute('data-mc-group'),t:c.innerText,stray:[...document.querySelectorAll('span')].filter(d=>d.offsetParent&&!d.closest('[data-mc-group]')&&/^ISM Services PMI$/.test(d.textContent.trim())).length}:null);`));
       ok('…on one card listing each release with its impact', card && card.n === '3' && /3 releases/.test(card.t) && /High/.test(card.t) && /UMich Consumer Sentiment/.test(card.t) && /JOLTS Job Openings/.test(card.t) && card.stray === 0, JSON.stringify(card));
-      ok('…and the CPI print at 8:30 keeps its own card', b.some((l) => /^Debrief September CPI Report in MAGI$/.test(l)), b);
+      ok('…and the CPI print at 8:30 keeps its own card', b.some((l) => (who === 'tony' ? /^Debrief September CPI Report$/ : /^Debrief September CPI Report in MAGI$/).test(l)), b);
     }
     if (FUTURE) ok('a release still ahead has none yet', !b.some((l) => /PPI/.test(l)), b);
     await js(`document.querySelector('.mc-debrief') && document.querySelector('.mc-debrief').scrollIntoView({block:'center'}); 1`);
@@ -105,7 +112,30 @@ const CFG = { tony: { units: ['grok'] }, veda: { units: ['gemini', 'claude'] }, 
     await js(`var c=[...document.querySelectorAll('[data-mc-group]')].find(x=>x.offsetParent); c && c.scrollIntoView({block:'center'}); 1`);
     await sleep(300);
     await shot(`taskhub-${who}-group`);
-    if (PAST) {
+    if (PAST && who === 'tony') {
+      await js(STUB);
+      ok('Tony’s cards read Orca’s list once', await js('return __orca.asked;') === 1, await js('return __orca.asked;'));
+      const cpi = `[...document.querySelectorAll('.mc-debrief')].find(b=>b.offsetParent&&/CPI/.test(b.getAttribute('aria-label')))`;
+      await js(`${cpi}.click(); 1`);
+      ok('▶ turns into a ring and opens no tab', await until(`${cpi}.querySelector('.mc-ring')`, 2000) && await js('return window.__opened.length;') === 0);
+      await sleep(200); await shot('taskhub-tony-running');
+      const s = JSON.parse(await js('return JSON.stringify(__orca.sent);'));
+      ok('one debrief goes to Orca, with Tony’s units', s.length === 1 && s[0].kind === 'debrief' && s[0].units.join() === 'grok' && /^The September CPI Report just came out \(8:30 AM ET, /.test(s[0].prompt) && s[0].tag.startsWith(PAST + '_'), JSON.stringify(s));
+      await js(`${cpi}.click(); 1`); await sleep(200);
+      ok('pressing the ring starts nothing', await js('return __orca.sent.length;') === 1);
+      const finish = `__orca.runs[0] = {...__orca.runs[0], status:'complete', ended_at:new Date().toISOString()}; Object.defineProperty(document,'hidden',{value:true,configurable:true}); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); 1`;
+      await js(finish);
+      ok('done: Show debrief stands beside a ▶', await until(`[...document.querySelectorAll('.mc-foot')].some(f=>f.offsetParent&&f.querySelector('.mc-show')&&/CPI Report again/.test(f.querySelector('.mc-debrief').getAttribute('aria-label')))`, 5000));
+      await js(`[...document.querySelectorAll('.mc-foot')].find(f=>f.offsetParent).scrollIntoView({block:'center'}); 1`); await sleep(300); await shot('taskhub-tony-ready');
+      ok('…inside its card', await js(`var f=[...document.querySelectorAll('.mc-foot')].find(f=>f.offsetParent), k=f.parentElement; return k.scrollWidth<=k.clientWidth+1;`));
+      await js(`[...document.querySelectorAll('.mc-show')].find(f=>f.offsetParent).click(); 1`); await sleep(300);
+      const o = JSON.parse(await js(`return JSON.stringify(window.__opened);`)), nav = o.find((x) => x.nav);
+      ok('Show debrief opens TradeHub’s one tab on that debrief', o[0] && o[0].n === 'a1tab_tradehub' && nav && /\/tradehub\.html(\?a1tab=tradehub)?#debrief=/.test(nav.nav) && decodeURIComponent(nav.nav.split('#debrief=')[1]) === s[0].tag, JSON.stringify(o));
+      // TradeHub already open: another origin, so its address cannot be read; only the fragment changes.
+      await js(`window.__opened=[]; window.open=function(u,n){ window.__opened.push({u:u,n:n}); return { name:n, closed:false, focus(){}, location:{ get href(){ throw new Error('cross-origin'); }, replace(x){ window.__opened.push({nav:x}); } } }; }; [...document.querySelectorAll('.mc-show')].find(f=>f.offsetParent).click(); 1`);
+      const o2 = JSON.parse(await js(`return JSON.stringify(window.__opened);`)).find((x) => x.nav);
+      ok('…and one already open is only pointed at it, so it does not reload', o2 && /\/tradehub\.html#debrief=/.test(o2.nav) && !/a1tab/.test(o2.nav), JSON.stringify(o2));
+    } else if (PAST) {
       await js(STUB);
       await js(`[...document.querySelectorAll('.mc-debrief')].find(b=>b.offsetParent&&/CPI/.test(b.getAttribute('aria-label'))).click(); 1`);
       await sleep(400);
@@ -161,7 +191,7 @@ const CFG = { tony: { units: ['grok'] }, veda: { units: ['gemini', 'claude'] }, 
   ok('Veda’s link switches it to Veda', await js(`return PROFILE.id;`) === 'veda', await js(`return PROFILE.id;`));
   ok('…carrying the debrief across the reload', await js(`return (HANDOFF && HANDOFF.q === 'Debrief the September CPI Report') || document.getElementById('composer').value === 'Debrief the September CPI Report';`));
 
-  console.log('\nTradeHub ▸ Catalysts ▸ Debrief in MAGI');
+  console.log('\nTradeHub ▸ Catalysts ▸ Debrief settings');
   for (const [w, h, tag] of [[1440, 1000, 'desktop'], [390, 844, 'mobile']]) {
     await size(w, h);
     await seed(`localStorage.setItem('a1_sweep_day:tradehub', new Date().toISOString().slice(0,10));`);
@@ -169,9 +199,8 @@ const CFG = { tony: { units: ['grok'] }, veda: { units: ['gemini', 'claude'] }, 
     if (!(await until("document.querySelector('.tb-navtab')", 20000))) { ok('TradeHub rendered', false); continue; }
     await sleep(2000);
     await js(`var t=[...document.querySelectorAll('.tb-navtab[data-navid="catalysts"]')].find(b=>b.offsetParent); if(t) t.click(); 1`);
-    ok(`(${tag}) the settings card is on Catalysts`, await until(`[...document.querySelectorAll('button')].some(b=>/^Debrief in MAGI/.test(b.title||''))`, 10000));
-    ok(`(${tag}) its summary reads the stored units`, await js(`var b=[...document.querySelectorAll('button')].find(b=>/^Debrief in MAGI/.test(b.title||'')); return !!b && /Tony: 1 unit · Veda: 2 units/.test(b.title);`), await js(`var b=[...document.querySelectorAll('button')].find(b=>/^Debrief in MAGI/.test(b.title||'')); return b && b.title;`));
-    await js(`[...document.querySelectorAll('button')].find(b=>/^Debrief in MAGI/.test(b.title||'')).click(); 1`);
+    ok(`(${tag}) the settings gear is on Catalysts`, await until(`document.querySelector('.cat-dgear')`, 10000));
+    await js(`document.querySelector('.cat-dgear').click(); 1`);
     await sleep(500);
     const fits = await js(`return document.documentElement.scrollWidth <= innerWidth + 1;`);
     ok(`(${tag}) no sideways scroll when open`, fits);
@@ -198,7 +227,7 @@ const CFG = { tony: { units: ['grok'] }, veda: { units: ['gemini', 'claude'] }, 
       await js(`var ta=document.querySelector('textarea.tb-debrief-tpl'); ta.style.height=''; 1`);
     }
     // Tick Grok for Veda: the doc gets it, in the canonical order.
-    await js(`var rows=[...document.querySelectorAll('#tradeboard-root .dbf-name')].filter(d=>/^Veda’s MAGI/.test(d.textContent)); var sec=rows[0].parentElement; [...sec.querySelectorAll('button')].find(b=>/Grok/.test(b.textContent)).click(); 1`);
+    await js(`var rows=[...document.querySelectorAll('#tradeboard-root .dbf-name')].filter(d=>/^Veda/.test(d.textContent)); var sec=rows[0].parentElement; [...sec.querySelectorAll('button')].find(b=>/Grok/.test(b.textContent)).click(); 1`);
     await sleep(1800);
     let d = JSON.parse(await js(`return JSON.stringify(__fakeFs.docs['dashboards/catalyst_debrief']);`));
     ok('ticking a unit for Veda writes her list', d.veda.units.join() === 'claude,gemini,grok', JSON.stringify(d.veda));
