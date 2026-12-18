@@ -37,7 +37,7 @@ async function context($: EngineInterface, env: Env): Promise<Ctx | null> {
   let pass = ((await $.env.get('A1_PASS')) ?? '').trim()
   if (!pass) { try { pass = (await $.fs.read(dir + 'pc-pass')).trim() } catch { return null } }
   try {
-    const p = JSON.parse(atob(pass.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    const p = JSON.parse(atob(pass.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/')))
     if (p.o !== 'tony') return null
   } catch { return null }
   if (env.cloud) return { dir, pass, env, id: null }
@@ -254,11 +254,9 @@ export const register: Register = on => {
     if (input.action === 'open_page') return { result: PAGE }
     const view = await look($, c)
     if (input.action !== 'lock') return { result: statusText(view, c) }
-    const ask = command('lockdown', input.device || '')
-    const t = ask && ask.do === 'lock' ? ask.target : null
-    const named = input.device && t && typeof t === 'object' ? t : null
-    if (!input.device || !t) return { result: 'Nothing was locked. Say which: "this", "all", or one of: ' + list(view.known.devices) + '.' }
-    return { result: (await act($, c, 'here', view, { do: 'lock', target: named ?? t })) ?? `Nothing was locked: no single device matches "${input.device}". The devices are: ${list(view.known.devices)}.` }
+    const ask = input.device ? command('lockdown', input.device) : null
+    const said = ask?.do === 'lock' ? await act($, c, 'here', view, ask) : null
+    return { result: said ?? `Nothing was locked. Say which device: "this", "all", or one of: ${list(view.known.devices)}.` }
   })
 
   on('prompt.submit', async ($, e, next) => {

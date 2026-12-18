@@ -1,5 +1,6 @@
 {
   "name": "a1-guardian",
+  "description": "Claude Lockdown, part of A1's Guardian lock",
   "owner": { "name": "A1" },
   "plugins": [{ "name": "lockdown", "source": "./", "description": "Claude Lockdown, part of Guardian" }]
 }

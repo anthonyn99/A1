@@ -37,11 +37,11 @@ function tidy(text: string): string {
   s = (s + ' ').replace(POLITE, '').trim()
   return s.replace(TAIL, '').trim()
 }
-function target(s: string, fromName: boolean): Target | null {
+function target(s: string): Target | null {
   if (THIS.test(s)) return 'this'
   if (ALL.test(s)) return 'all'
   if (REMOTE.test(s)) return 'remote'
-  return fromName && s && s.split(' ').length <= 5 ? { name: s } : null
+  return s && s.split(' ').length <= 5 ? { name: s } : null
 }
 
 const SLASH: Record<string, 'lock' | 'unlock'> = { lockdown: 'lock', lockdownall: 'lock', lockall: 'lock', unlockdown: 'unlock', unlock: 'unlock', unlockall: 'unlock' }
@@ -53,13 +53,13 @@ export function command(name: string, args: string): Ask | null {
   if (!a) return { do: act, target: 'this' }
   if (act === 'lock' && /^(?:status|list|show)$/.test(a)) return { do: 'status' }
   if (act === 'lock' && /^(?:open|page|settings)$/.test(a)) return { do: 'open' }
-  return { do: act, target: target(a, true) ?? 'this' }
+  return { do: act, target: target(a) ?? 'this' }
 }
 
 export function parse(text: string): Ask | null {
   if (text.length > 90 || /\n/.test(text.trim())) return null
   const slash = /^\s*\/([a-z]+)(?:\s+(.*))?$/i.exec(text)
-  if (slash) return command(slash[1].toLowerCase(), slash[2] ?? '')
+  if (slash) return command(slash[1]!.toLowerCase(), slash[2] ?? '')
   const s = tidy(text)
   if (!s) return null
 
@@ -68,17 +68,17 @@ export function parse(text: string): Ask | null {
 
   // Off lockdown
   let m = /^(?:take|get|bring|let) (.+?) (?:off|out of|off of|from) (?:the )?lockdown$/.exec(s)
-  if (m) return ask('unlock', target(m[1], true))
+  if (m) return ask('unlock', target(m[1]!))
   if (/^(?:turn off|disable|end|stop|exit|leave|lift|undo|remove|cancel|get out of|get off) (?:the )?lockdown(?: mode)?$|^(?:turn )?(?:the )?lockdown(?: mode)? off$/.test(s)) return { do: 'unlock', target: 'this' }
   m = /^unlock(?: (.+))?$/.exec(s)
-  if (m) return m[1] ? ask('unlock', target(m[1].replace(/ down$/, ''), true)) : { do: 'unlock', target: 'this' }
+  if (m) return m[1] ? ask('unlock', target(m[1].replace(/ down$/, ''))) : { do: 'unlock', target: 'this' }
 
   // On lockdown
   if (/^(?:(?:go into|go on|enter|start|begin|initiate|activate|enable|turn on|engage) )?(?:the )?(?:full )?lockdown(?: mode)?(?: on)?$/.test(s)) return { do: 'lock', target: 'this' }
   m = /^(?:put|set|place|get) (.+?) (?:on|in|into|under) (?:a |full )?lockdown(?: mode)?$/.exec(s)
-  if (m) return ask('lock', target(m[1], true))
+  if (m) return ask('lock', target(m[1]!))
   m = /^(?:lockdown|lock(?: up)?) (.+?)(?: down)?$/.exec(s)
-  if (m) return ask('lock', target(m[1], true))
+  if (m) return ask('lock', target(m[1]!))
   return null
 }
 function ask(act: 'lock' | 'unlock', t: Target | null): Ask | null {
@@ -94,9 +94,9 @@ export function matchDevice<D extends { name: string }>(devices: readonly D[], n
   const want = words(name).filter(w => !['my', 'the'].includes(w))
   if (!want.length) return null
   const exact = devices.filter(x => words(x.name).join(' ') === want.join(' '))
-  if (exact.length === 1) return exact[0]
+  if (exact.length === 1) return exact[0]!
   const key = want.filter(w => !FILLER.has(w))
   if (!key.length) return null
   const some = devices.filter(x => { const n = words(x.name); return key.every(w => n.includes(w)) })
-  return some.length === 1 ? some[0] : null
+  return some.length === 1 ? some[0]! : null
 }
