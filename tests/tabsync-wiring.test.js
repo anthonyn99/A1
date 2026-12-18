@@ -282,7 +282,37 @@ console.log('\nA debrief lands on the MAGI tab that took it (2026-11-09)');
     && /action: "focusOrOpen", url: location\.origin \+ location\.pathname/.test(magiSrc) && /setTimeout\(then, 300\)/.test(magiSrc));
 }
 
-runs.then(() => {
+// Batch 17: TaskHub's Show debrief opens TradeHub with #debrief=<tag>. With TradeHub already open on its own origin, the
+// new tab hands that over and goes; the old one only changes its fragment, so nothing in it reloads.
+const arrival = (async () => {
+  console.log('\nA second TradeHub tab hands what it was sent to show to the first (2026-12-18)');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'Shared', 'tabsync.js'), 'utf8');
+  const bus = new Set(), ls = {}, ORIGIN = 'https://a1-priv.av1.workers.dev';
+  const tab = (url, focused) => {
+    const t = { went: [], closed: false }, u = new URL(url), timers = [];
+    const location = { get href() { return u.href; }, get origin() { return u.origin; }, get pathname() { return u.pathname; }, get search() { return u.search; }, get hash() { return u.hash; }, replace(x) { t.went.push(x); } };
+    class BroadcastChannel { constructor() { this.me = this; bus.add(this); } postMessage(d) { for (const b of bus) if (b !== this) setTimeout(() => b.onmessage && b.onmessage({ data: d }), 0); } close() { bus.delete(this); } }
+    const win = { name: '', addEventListener() {}, focus() {}, close() { t.closed = true; } }; win.window = win; win.top = win;
+    const env = { window: win, location, BroadcastChannel, URL, URLSearchParams, setTimeout, clearTimeout, setInterval: (f, ms) => { const i = setInterval(f, ms); timers.push(i); return i; }, clearInterval,
+      history: { length: 1, state: null, replaceState(a, b, x) { u.href = new URL(x, u.href).href; } },
+      document: { visibilityState: 'visible', hasFocus: () => focused, addEventListener() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+      localStorage: { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = v; }, removeItem: (k) => { delete ls[k]; } } };
+    new Function(...Object.keys(env), src)(...Object.values(env));
+    t.stop = () => timers.forEach(clearInterval);
+    return t;
+  };
+  const old = tab(ORIGIN + '/tradehub.html', true);
+  const neu = tab(ORIGIN + '/tradehub.html?a1tab=tradehub#debrief=2026-12-17_kzix8s', false);
+  await new Promise((r) => setTimeout(r, 350));
+  ok('the open tab is sent the debrief, by its fragment alone', old.went.length === 1 && old.went[0] === '/tradehub.html#debrief=2026-12-17_kzix8s', JSON.stringify(old.went));
+  ok('the new one closes, the open one stays', neu.closed && !old.closed);
+  const plain = tab(ORIGIN + '/tradehub.html?a1tab=tradehub', false);
+  await new Promise((r) => setTimeout(r, 350));
+  ok('one sent nothing in particular leaves the open tab as it is', plain.closed && old.went.length === 1);
+  [old, neu, plain].forEach((t) => t.stop());
+})();
+
+runs.then(() => arrival).then(() => {
   console.log(`\n  ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 });
