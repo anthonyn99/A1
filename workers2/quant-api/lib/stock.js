@@ -7,10 +7,11 @@
 //        failure), the stats come from Nasdaq and Finnhub (providers/nasdaq-stats.js, dossier part
 //        'stats', SUMMARY_TTL) with each field's source in `statSrc`; `yahoo` says why Yahoo was not
 //        used. Analysis then falls back to the dossier on the page, as before.
-//   GET /heatmap?symbols=A,B,…       { items: { SYM: { cap, chg, price, t, name } }, asOf, src, missing }
+//   GET /heatmap?symbols=A,B,…[&fresh=1]  { items: { SYM: { cap, chg, price, t, name } }, asOf, src, missing }
 //        The Heat Map: up to HEAT_MAX symbols. Today's price and change from Alpaca's stock snapshots
-//        (200 a call), the share count from Nasdaq's screener (one call a day, providers/screener.js),
+//        (200 a call), the share count from Nasdaq's screener (read daily by the PC, providers/screener.js),
 //        cap = shares × price. Yahoo's batch quote only when Alpaca fails and Yahoo is not known down.
+//        fresh=1 (the card's refresh button): no cached copy older than HEAT_FRESH_MS, and Yahoo tried even when resting.
 //        Kept in the edge cache HEAT_LIVE_S in market hours (04:00-20:00 New York), HEAT_QUIET_S outside.
 import { fail, json } from './http.js';
 import { Ledger } from './ledger.js';
@@ -24,7 +25,7 @@ import { shares as screenerShares } from '../providers/screener.js';
 import { stats as freeStats } from '../providers/nasdaq-stats.js';
 
 const HOUR = 3600_000;
-export const SUMMARY_TTL = 6 * HOUR, FAIL_TTL = HOUR, HEAT_MAX = 600, HEAT_LIVE_S = 120, HEAT_QUIET_S = 1800, HEAT_LAST_S = 86400, YAHOO_DOWN_S = 3600;
+export const SUMMARY_TTL = 6 * HOUR, FAIL_TTL = HOUR, HEAT_MAX = 600, HEAT_LIVE_S = 120, HEAT_QUIET_S = 1800, HEAT_LAST_S = 86400, YAHOO_DOWN_S = 3600, HEAT_FRESH_MS = 15_000;
 /** One flag for every Yahoo route: a Yahoo failure is not tried again for an hour, for any symbol. */
 const DOWN_KEY = 'https://quant-api.cache/yahoo-down';
 export const yahooDown = async () => { const d = await jsonCache.get(DOWN_KEY); return d && d.why ? d.why : null; };
@@ -83,6 +84,8 @@ async function altStats(env, L, sym, now, fresh) {
   if (kept && !fresh && now - row.at < SUMMARY_TTL) return { at: row.at, ...kept };
   const got = await freeStats(L, env, sym);
   if (!Object.keys(got.stats).length) return kept ? { at: row.at, ...kept } : null;
+  // Nasdaq's own page refused: the share count the PC posted (the heat map's) still fills Shares out and % Turnover.
+  if (got.stats.shares == null) { const w = (await screenerShares(L, jsonCache, now, env).catch(() => ({})))[sym]; if (w) { got.stats.shares = w.n; got.statSrc.shares = 'nasdaq'; } }
   await env.DB.prepare("INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, 'stats', ?, 'nasdaq', ?, NULL, NULL) "
     + 'ON CONFLICT (symbol, part) DO UPDATE SET at = excluded.at, src = excluded.src, body = excluded.body, error = NULL, err_at = NULL').bind(sym, now, JSON.stringify(got)).run().catch((e) => { if (!noTable(e)) throw e; });
   return { at: now, ...got };
@@ -100,9 +103,9 @@ export async function getHeatmap(env, url, ctx, later) {
   const syms = [...new Set(String(url.searchParams.get('symbols') || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => symOf(s)).filter((s) => !s.startsWith('^')))];
   if (!syms.length) throw fail(400, 'symbols= is needed');
   if (syms.length > HEAT_MAX) throw fail(400, `at most ${HEAT_MAX} symbols a request`);
-  const now = Date.now(), key = await keyOf(syms);
+  const now = Date.now(), key = await keyOf(syms), fresh = url.searchParams.get('fresh') === '1';
   const hit = await jsonCache.get(key);
-  if (hit && hit.items) return json({ ok: true, ...hit, cached: true });
+  if (hit && hit.items && !(fresh && !(now - hit.at < HEAT_FRESH_MS))) return json({ ok: true, ...hit, cached: true });
   const L = await Ledger.load(env, now);
   const stale = async (e) => {
     // No source answered (Alpaca rate-limited, Yahoo 406): the last good map still beats an error; the page shows its age.
@@ -115,7 +118,7 @@ export async function getHeatmap(env, url, ctx, later) {
     const why = [];
     if (A.has(env)) {
       try {
-        const [snap, sh] = await Promise.all([A.snapshots(L, env, syms), screenerShares(L, jsonCache, now).catch((e) => { why.push('nasdaq: ' + (e.message || e)); return {}; })]);
+        const [snap, sh] = await Promise.all([A.snapshots(L, env, syms), screenerShares(L, jsonCache, now, env).catch((e) => { why.push('nasdaq: ' + (e.message || e)); return {}; })]);
         for (const s of syms) {
           const x = snap[s];
           if (!x) continue;
@@ -128,14 +131,14 @@ export async function getHeatmap(env, url, ctx, later) {
       } catch (e) { if (!(e instanceof ProviderError)) throw e; why.push('alpaca: ' + e.message); }
     } else why.push('alpaca: no key');
     if (!Object.keys(items).length) {
-      const down = await yahooDown();
+      const down = fresh ? null : await yahooDown();
       if (down) return await stale(fail(503, `the heat map could not be read (${why.join('; ')}; Yahoo is resting: ${down})`));
       try { items = await Y.quoteMany(L, syms, jsonCache); src = 'yahoo'; }
       catch (e) { if (!(e instanceof ProviderError)) throw e; await markDown(e.message); return await stale(fail(503, `the heat map could not be read (${[...why, 'yahoo: ' + e.message].join('; ')})`)); }
       if (!Object.keys(items).length) throw fail(503, 'the heat map could not be read: no source had quotes');
     }
     const asOf = Math.max(0, ...Object.values(items).map((x) => x.t || 0)) || now;
-    const out = { items, asOf, src, missing: syms.filter((s) => !items[s]) };
+    const out = { items, asOf, at: now, src, missing: syms.filter((s) => !items[s]) };
     await jsonCache.put(key, out, marketHours(now) ? HEAT_LIVE_S : HEAT_QUIET_S);
     await jsonCache.put(key + '/last', out, HEAT_LAST_S);
     return json({ ok: true, ...out, cached: false });

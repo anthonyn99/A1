@@ -15,6 +15,7 @@ const ok = (name, cond, extra) => {
   else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? '  -> ' + String(extra).slice(0, 400) : '')); }
 };
 
+let HELD = null;   // the share counts the PC posted (macro_series shares:us)
 function fakeDb() {
   const parts = new Map(), usage = new Map(), stats = new Map();
   const db = { parts, usage, stats };
@@ -23,6 +24,7 @@ function fakeDb() {
     async first() {
       if (/FROM dossier_parts WHERE symbol = \? AND part = 'yahoo'/.test(sql)) { const r = parts.get(args[0]); return r ? { ...r } : null; }
       if (/FROM dossier_parts WHERE symbol = \? AND part = 'stats'/.test(sql)) { const r = stats.get(args[0]); return r ? { ...r } : null; }
+      if (/FROM macro_series WHERE id = \?/.test(sql)) return HELD && args[0] === 'shares:us' ? { body: JSON.stringify(HELD) } : null;
       throw new Error('first: ' + sql);
     },
     async all() {
@@ -214,6 +216,18 @@ globalThis.fetch = async (url, o = {}) => {
   AP.calls.length = 0; N.calls.length = 0;
   r = await call(env2, '/heatmap?symbols=S0,S2');
   ok('a new set later: Nasdaq\'s counts from the day\'s cache (no screener call)', r.status === 200 && N.calls.length === 0 && AP.calls.length === 1, JSON.stringify([N.calls.length, AP.calls.length]));
+  console.log('  Nasdaq refusing Cloudflare (Tony 2026-12-18): the counts the PC posted');
+  EDGE.clear(); Y.reset(); N.down = true; HELD = { S0: { n: 5e6, name: 'S0 Inc.' } }; N.calls.length = 0; AP.calls.length = 0;
+  r = await call(env2, '/heatmap?symbols=S0,S2');
+  ok('the map is sized from the posted counts, Nasdaq and Yahoo never asked', r.status === 200 && r.body.items.S0.cap === 5e6 * 110 && N.calls.length === 0 && Y.calls.length === 0, JSON.stringify(r.body).slice(0, 200));
+  await call(env2, '/heatmap?symbols=S0,S2&fresh=1');
+  ok('a refresh seconds later is the same copy (a double press costs nothing)', AP.calls.length === 1, AP.calls.length);
+  for (const [k, e] of EDGE) if (/heatmap/.test(k)) e.body = JSON.stringify({ ...JSON.parse(e.body), at: Date.now() - 60000 });
+  await call(env2, '/heatmap?symbols=S0,S2');
+  ok('...a plain ask a minute later: still the cache', AP.calls.length === 1);
+  r = await call(env2, '/heatmap?symbols=S0,S2&fresh=1');
+  ok('...the refresh button: read again', AP.calls.length === 2 && r.body.cached === false);
+  HELD = null;
   console.log('  Yahoo as the fallback');
   EDGE.clear(); Y.reset(); N.down = true;
   r = await call(env2, '/heatmap?symbols=AAA,BBB');
@@ -229,6 +243,9 @@ globalThis.fetch = async (url, o = {}) => {
   r = await call(env2, '/heatmap?symbols=AAA,BBB');
   ok('...Yahoo down too: 503 naming both', r.status === 503 && /alpaca: HTTP 500/.test(r.body.error) && /yahoo: /.test(r.body.error), JSON.stringify(r.body));
   Y.reset();
+  const rest = await call(env2, '/heatmap?symbols=CCC&fresh=1');
+  ok('...a refresh asks Yahoo even while it rests', rest.status === 200 && rest.body.src === 'yahoo', JSON.stringify(rest.body).slice(0, 200));
+  Y.down = true; EDGE.clear(); await call(env2, '/heatmap?symbols=CCC'); Y.reset();
   r = await call(env2, '/heatmap?symbols=CCC');
   ok('...and Yahoo is not asked again within the hour', r.status === 503 && Y.calls.length === 0 && /resting/.test(r.body.error), JSON.stringify([Y.calls.length, r.body.error]));
   ok('every Yahoo call is counted on its own ledger line (yahoo-crumb), never the bars chain\'s yahoo', (env.DB.usage.get('yahoo-crumb') || 0) > 0 && !env.DB.usage.has('yahoo'), JSON.stringify([...env.DB.usage]));

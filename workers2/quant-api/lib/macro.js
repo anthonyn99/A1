@@ -8,11 +8,13 @@
 //   GET  /macro/dates  { dates: { kind: [day…] } }   past release days (FRED's calendar, 2025 on)
 //   GET  /macro/want   { want: [{ id, url }] }   what is due now: each series every MACRO_TTL, this year's release dates
 //                      weekly (a past year is final once read after it ended), the yields' whole history daily
+//                      Also every US stock's share count from Nasdaq, daily (it refuses Cloudflare too; the heat map's sizes)
 //   POST /macro        { rows: { id: [[day, v]…] | [day…] } } → { stored, refused }
 import { fail, json } from './http.js';
 import { bodyOf } from './charts.js';
 import { nyDate } from './time.js';
 import * as M from '../providers/macro.js';
+import { SHARES_ID, SHARES_URL, cleanShares } from '../providers/screener.js';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 export const MACRO_TTL = 6 * HOUR, DATES_TTL = 7 * DAY, HIST_TTL = DAY, STALE_MS = 36 * HOUR;
@@ -54,6 +56,7 @@ export function wanted(rows, now = Date.now()) {
   const due = (id, ttl) => !have.has(id) || now - have.get(id).at > ttl;
   for (const id of Object.keys(M.SERIES)) if (due(id, MACRO_TTL)) out.push({ id, url: M.csvUrl(id, M.sinceDay(id, now)) });
   for (const [id, s] of Object.entries(HIST)) if (due(id, HIST_TTL)) out.push({ id, url: M.csvUrl(s, HIST_FROM) });
+  if (due(SHARES_ID, DAY)) out.push({ id: SHARES_ID, url: SHARES_URL });
   for (const kind of Object.keys(M.RIDS)) for (let y = M.FIRST_YEAR; y <= year; y++) {
     const id = `dates:${kind}:${y}`, r = have.get(id);
     // Final once read after the year ended AND it listed days (an empty page may be a format change: read again weekly).
@@ -67,9 +70,10 @@ export async function getMacroWant(env, now = Date.now()) {
   return json({ ok: true, want: wanted(rows, now) });
 }
 
-/** A posted list as it is stored, or null when it is not one FRED could have sent. */
+/** A posted list as it is stored, or null when it is not one the source could have sent. */
 export function cleanRows(id, list) {
   if (!Array.isArray(list) || list.length > MAX_ROWS) return null;
+  if (id === SHARES_ID) return cleanShares(list);
   if (datesId(id)) return list.every((d) => isDay(d) && Number(d.slice(0, 4)) === datesId(id).year) ? [...new Set(list)].sort() : null;
   if (!(M.SERIES[id] || HIST[id]) || !list.length) return null;
   const ok = list.every((r, i) => Array.isArray(r) && r.length === 2 && isDay(r[0]) && Number.isFinite(r[1]) && (!i || r[0] > list[i - 1][0]));

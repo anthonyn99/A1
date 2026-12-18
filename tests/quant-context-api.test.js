@@ -161,12 +161,16 @@ globalThis.fetch = async (url) => {
   const csvs = r.body.want.filter((w) => /fredgraph\.csv\?id=/.test(w.url)), dated = r.body.want.filter((w) => /releases\/calendar/.test(w.url));
   const year = new Date().getUTCFullYear(), kinds = Object.keys(M.RIDS).length;
   ok('nothing stored: every series, both yield histories and each release\'s years are wanted, no key in any address',
-    csvs.length === Object.keys(M.SERIES).length + 2 && dated.length === kinds * (year - 2025 + 1) && r.body.want.every((w) => w.url.startsWith('https://fred.stlouisfed.org/') && !/api_key/.test(w.url)), csvs.length + ' / ' + dated.length);
+    r.body.want.filter((w) => w.id === 'shares:us' && w.url.startsWith('https://api.nasdaq.com/')).length === 1 && csvs.length === Object.keys(M.SERIES).length + 2 && dated.length === kinds * (year - 2025 + 1) && r.body.want.every((w) => w.id === 'shares:us' || w.url.startsWith('https://fred.stlouisfed.org/') && !/api_key/.test(w.url)), csvs.length + ' / ' + dated.length);
   const cosd = (id) => Date.parse(csvs.find((w) => w.id === id).url.split('cosd=')[1]);
   ok('a release\'s series goes back ~800 days so a year-ago month exists', cosd('CPIAUCSL') < cosd('DGS10') - 300 * 86_400_000);
   const ser = [['2026-11-12', 3.2], ['2026-11-14', 3.23]], rows = {};
   for (const w of csvs) rows[w.id] = ser;
   for (const w of dated) rows[w.id] = [w.id.split(':')[2] + '-01-13'];
+  const list = Array.from({ length: 2100 }, (_, i) => ['Q' + i, '1000000.00', '$10.00', 'Q' + i + ' Inc. Common Stock']);
+  r = await call(env, 'POST', '/macro', { rows: { 'shares:us': list.slice(0, 50) } });
+  ok('share counts: a list too short to be the whole market is refused', r.body.refused.join() === 'shares:us' && !r.body.stored.length);
+  rows['shares:us'] = [...list, ['BRK/B', '1000000000000.00', '$500.00', 'Berkshire'], ['ZERO', '', '$1.00', 'No cap']];
   r = await call(env, 'POST', '/macro', { rows: { ...rows, NOPE: ser, 'dates:cpi:2031x': [] } });
   ok('posted rows are stored; an unknown id is refused', r.status === 200 && r.body.stored.length === Object.keys(rows).length && r.body.refused.length === 2, JSON.stringify(r.body).slice(0, 200));
   r = await call(env, 'GET', '/macro');
@@ -186,6 +190,7 @@ globalThis.fetch = async (url) => {
   const at26 = Date.UTC(2026, 0, 5), later = Date.UTC(2026, 11, 17);
   const ids = X.wanted([{ id: 'dates:cpi:2025', at: at26, empty: 1 }, { id: 'dates:ppi:2025', at: at26, empty: 0 }], later).map((w) => w.id);
   ok('an empty past year is read again; a full one read after it ended is final', ids.includes('dates:cpi:2025') && !ids.includes('dates:ppi:2025') && ids.includes('dates:ppi:2026'));
+  ok('share counts are kept as shares = cap / price, class shares with a dot, no-cap rows left out', (() => { const m = JSON.parse(env.DB.sql.prepare("SELECT body FROM macro_series WHERE id='shares:us'").get().body); return m.Q0.n === 100000 && m.Q0.name === 'Q0 Inc.' && m['BRK.B'].n === 2e9 && !m.ZERO; })());
   ok('the worker never called FRED', !W.calls.slice(before).some((u) => /stlouisfed/.test(u)));
 
   console.log('\n/earnings: Nasdaq by date, resumable, never a day twice');
