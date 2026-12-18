@@ -6216,9 +6216,24 @@ try{ if(localStorage.getItem('td6_mainDash')==='veda') document.getElementById('
 <!-- ══ Icon set (window.TNI): tni.js, shared with Notebook. ══ -->
 <script src="Shared/tni.js?v=20261009a"></script>
 <!-- ══ Catalysts debrief (window.A1Debrief): the ▶ on a catalyst card, ten
-     minutes after the release, opens MAGI on a debrief of that event. Shared
-     with TradeHub's Catalysts settings, so unpinned. ══ -->
+     minutes after the release. Tony's runs in Orca, in the background
+     (debriefruns.js), and is read in TradeHub; Veda's opens MAGI. Shared
+     with TradeHub's Catalysts, so unpinned. ══ -->
 <script src="Shared/catdebrief.js"></script>
+<script src="Shared/debriefruns.js"></script>
+<style>
+/* Tony's catalyst cards: the ring while Orca works, then Show debrief beside the ▶ (TradeHub's look, same colors). */
+.mc-ring{display:block;width:14px;height:14px;border-radius:50%;background:conic-gradient(from 0deg,rgba(192,174,234,0) 0 12%,rgba(192,174,234,.35) 45%,#c0aeea 78%,#F0B3CB 100%);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.1px),#000 calc(100% - 1.8px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.1px),#000 calc(100% - 1.8px));animation:mcRing .85s linear infinite;}
+@keyframes mcRing{to{transform:rotate(360deg);}}
+@media (prefers-reduced-motion:reduce){.mc-ring{animation-duration:2.4s;}}
+.mc-foot{display:flex;align-items:center;gap:6px;padding:2px 0 3px;}
+.mc-show{flex:1 1 auto;min-width:0;height:24px;padding:0 8px;border:1px solid rgba(240,179,203,.46);border-radius:7px;background:rgba(240,179,203,.09);color:#F7D3E1;font:700 10.5px/1 inherit;font-family:inherit;white-space:nowrap;cursor:pointer;transition:background-color .16s ease,border-color .16s ease;}
+.mc-show:hover{background:rgba(240,179,203,.17);border-color:#F0B3CB;}
+.mc-foot .mc-debrief{border:1px solid rgba(255,255,255,.13)!important;border-radius:7px!important;width:24px!important;height:24px!important;}
+.mc-foot.is-touch .mc-show{height:34px;font-size:12px;border-radius:9px;}
+.mc-foot.is-touch .mc-debrief{width:34px!important;height:34px!important;border-radius:9px!important;}
+</style>
 <!-- ══ VDI — Veda's icon set. Same Lucide-style 24px grid / 1.5 stroke as TNI,
         but its own registry so Tony's chrome is never touched by a change made
         for Veda. Two differences from TNI, both learned from the emoji they
@@ -6443,6 +6458,9 @@ function fmtNotif(iso){if(!iso)return '';const d=new Date(iso);return d.toLocale
 // mcMacroET: standard US-macro release time in ET, keyed off name/category. null \u2192 unknown.
 function mcMacroET(e){
   if(!e||e.kind==='earnings'||e.kind==='holiday')return null;
+  // The calendar's own clock first (the agencies' schedule), exactly as TradeHub's cards read it (tbCatDisplaySlot).
+  if(e.dateOnly)return null;
+  const own=/^(\d{1,2}):(\d{2})/.exec(e.time||'');if(own&&+own[1]<24&&+own[2]<60)return{hh:+own[1],mm:+own[2]};
   const n=((e.title||e.name||'')+' '+(e.category||'')).toLowerCase();
   // ECB FIRST — "ECB Rate Decision" contains "rate decision" and must NOT fall to
   // the Fed's 2:00 PM ET branch below. ECB announces its monetary-policy decision
@@ -10367,7 +10385,7 @@ function App(){
   const ctag=c=>({fontSize:9,color:CC[c]||T.TXD,background:(CC[c]||T.TXD)+"1a",borderRadius:6,padding:"1px 5px",marginLeft:2,textTransform:"capitalize",fontWeight:700,whiteSpace:"nowrap",flexShrink:0,border:"1px solid "+(CC[c]||T.TXD)+"30"});
   const mcByDay=useMemo(()=>{const g={};const todayK=dkey(new Date().getFullYear(),new Date().getMonth(),new Date().getDate());(marketCal||[]).forEach(ev=>{if(!ev||!ev.date)return;(g[ev.date]=g[ev.date]||[]).push({id:ev.id,type:"event",_mc:true,kind:ev.kind,title:ev.name,category:ev.category,importance:ev.importance,date:ev.date,notifyAt:ev.notifyAt||null,ticker:ev.ticker||null,when:ev.when||null,epsEst:ev.epsEst==null?null:ev.epsEst,_past:ev.date<todayK});});return g;},[marketCal]);
   // ── Debrief ▶ (catdebrief.js) ── once a catalyst is out (macro: ten minutes after) its
-  // card offers a MAGI debrief, in Tony's profile. A grouped earnings card
+  // card offers a debrief: in Orca, in the background (debriefruns.js), read in TradeHub. A grouped earnings card
   // debriefs every report on it that is already out; a group of macro
   // releases waits for its last one and debriefs them all in one go
   // (A1Debrief.debriefable). mcDueTick re-renders on
@@ -10379,10 +10397,28 @@ function App(){
   // TradeHub's grouping window lives in the same settings doc: redraw when it changes.
   useEffect(()=>{const f=()=>setMcDueTick(x=>x+1);window.addEventListener("a1debrief:config",f);return()=>window.removeEventListener("a1debrief:config",f);},[]);
   const mcDebriefOf=e=>{const D=window.A1Debrief;if(!D)return null;const g=e._group||[e];if(D.debriefable)return D.debriefable(g,mcMacroET);const l=g.filter(x=>D.isDue(x,mcMacroET(x)));return l.length?l:null;};
-  const mcDebriefBtn=(e,auto)=>{const l=mcDebriefOf(e);if(!l)return null;const nm=mcDebriefName(l);
-    return React.createElement("button",{type:"button",className:"mc-debrief",title:"Debrief "+nm+" in MAGI","aria-label":"Debrief "+nm+" in MAGI",onClick:ev=>{ev.stopPropagation();window._mcDebrief&&window._mcDebrief(l,"tony",x=>mcMacroET(x));},
-      style:{background:"transparent",border:"none",color:T.AC,cursor:"pointer",padding:0,width:20,height:20,display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,lineHeight:0,borderRadius:5,marginLeft:auto?"auto":0,fontFamily:"inherit"}},
-      React.createElement("span",{style:{width:12,height:12,display:"inline-flex",lineHeight:0},dangerouslySetInnerHTML:{__html:TNI.play}}));};
+  // The runs: read once when a card here can have one, then only while one runs or is due (debriefruns.js, "Usage").
+  const mcRuns=useRef(null),[,setMcRunTick]=useState(0);
+  useEffect(()=>{const M=window.A1DebriefRuns,D=window.A1Debrief;if(!M||!D||!D.cardRuns)return;let key="";
+    const r=mcRuns.current=M.create({onChange:()=>setMcRunTick(n=>n+1),key:async()=>{if(key)return key;try{key=localStorage.getItem("shruti.tony.orcaKey")||"";}catch(_){}
+      if(!/^orca_sk_/.test(key))key=window._fbLoadTonyOrcaKey?await window._fbLoadTonyOrcaKey():"";return key;}});
+    return()=>{r.close();mcRuns.current=null;};},[]);
+  useEffect(()=>{const r=mcRuns.current,D=window.A1Debrief;if(!r||!marketCal.length)return;
+    const floor=Date.now()-D.KEEP_DAYS*864e5;
+    if(marketCal.some(e=>{const t=D.dueAt(e,mcMacroET(e));return t!==null&&t>floor&&t<=Date.now();}))r.need();
+    const next=D.plan(marketCal,mcMacroET).find(p=>p.dueAt>Date.now());if(next)r.due(next.dueAt+100e3);},[marketCal,mcDueTick]);
+  const mcRunOf=l=>{const r=mcRuns.current;return r?{...window.A1Debrief.cardRuns(l,r.rows),starting:r.isStarting(l)}:{};};
+  // The ▶ (a ring while Orca works); once there is a debrief it moves to the card's foot, beside Show debrief.
+  const mcPlay=l=>{const nm=mcDebriefName(l),r=mcRunOf(l),busy=!!(r.live||r.starting),bad=!busy&&r.failed;
+    const label=busy?"Debriefing "+nm:bad?"The debrief of "+nm+" failed. Try again":r.done?"Debrief "+nm+" again":"Debrief "+nm;
+    return React.createElement("button",{type:"button",className:"mc-debrief",title:label+(bad&&r.failed.error?"\n"+r.failed.error:""),"aria-label":label,"aria-busy":busy,onClick:ev=>{ev.stopPropagation();if(busy||!mcRuns.current)return;
+        mcRuns.current.start(l,"tony",mcMacroET).catch(err=>window.uiAlert?window.uiAlert(err.message,{title:"The debrief did not start"}):null);},
+      style:{background:"transparent",border:"none",color:bad?T.ERR||"#d68a7c":T.AC,cursor:busy?"default":"pointer",padding:0,width:20,height:20,display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,lineHeight:0,borderRadius:5,fontFamily:"inherit"}},
+      busy?React.createElement("span",{className:"mc-ring"}):React.createElement("span",{style:{width:12,height:12,display:"inline-flex",lineHeight:0},dangerouslySetInnerHTML:{__html:bad&&TNI.refresh||TNI.play}}));};
+  const mcDebriefBtn=(e,auto)=>{const l=mcDebriefOf(e);return l&&!mcRunOf(l).done?mcPlay(l):null;};
+  const mcDebriefFoot=e=>{const l=mcDebriefOf(e),d=l&&mcRunOf(l).done;if(!d)return null;const nm=mcDebriefName(l);
+    return React.createElement("div",{className:"mc-foot"+(isMobile?" is-touch":"")},
+      React.createElement("button",{type:"button",className:"mc-show",title:"Show the debrief of "+nm+" in TradeHub","aria-label":"Show the debrief of "+nm,onClick:ev=>{ev.stopPropagation();window._mcShowDebrief&&window._mcShowDebrief(d.tag);}},"Show debrief"),mcPlay(l));};
   const mcFmt=(iso)=>{const d=new Date(iso);let h=d.getHours();const m=d.getMinutes();const ap=h<12?" AM":" PM";h=h%12||12;return h+":"+(m<10?"0":"")+m+ap;};
   // Standard US-macro release time (ET), by name/category. Converted to the
   // viewer's LOCAL zone for display (CO→Mountain, GA→Eastern, etc). null → no time.
@@ -10400,7 +10436,8 @@ function App(){
     React.createElement("div",{style:{display:"flex",alignItems:"flex-start",gap:6}},
       React.createElement("span",{style:{width:13,height:13,flexShrink:0,marginTop:2,display:"inline-flex"},dangerouslySetInnerHTML:{__html:e.kind==="earnings"?TNI.chartUp:e.kind==="holiday"?TNI.bank:TNI.calendar}}),
       React.createElement("span",{style:{fontSize:11,fontWeight:700,color:tt,lineHeight:1.35,flex:1,minWidth:0,wordBreak:"break-word"}},mcCardTitle(e)),
-      mcDebriefBtn(e,false)));};   // the ▶ on the name's first line, so the top row never wraps (Tony 2026-12-11)
+      mcDebriefBtn(e,false)),   // the ▶ on the name's first line, so the top row never wraps (Tony 2026-12-11)
+    mcDebriefFoot(e));};
   // Grouped releases (A1Debrief.groups: same day, within TradeHub's window of
   // the first): ONE card, ONE ▶. Top row = "N releases" and the ▶; below,
   // each release with its own category, time and impact.
@@ -10419,7 +10456,8 @@ function App(){
           React.createElement("div",{style:{fontSize:9.5,fontWeight:700,color:T.TXM,lineHeight:1.3,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},
             fed?null:[mcCatLabel(e.category),tms[i]].filter(Boolean).join(" · "))),
         shared?null:impTag(e.importance,true),
-        i===0?mcDebriefBtn({_group:g},false):null)));};   // the group's one ▶ on its first release's line
+        i===0?mcDebriefBtn({_group:g},false):null)),   // the group's one ▶ on its first release's line
+      mcDebriefFoot({_group:g}));};
   // Render a day's catalysts in A1Debrief.groups order: 2+ earnings collapse into ONE
   // card that looks IDENTICAL to a single earning — "Earnings" pill on top, "GOOGL, MMM …
   // Earnings" below — by routing it through the same mcChip; releases that come out
@@ -21819,10 +21857,15 @@ function handOver(w, url, key){
   try { bc.postMessage({ t:'claim', k:key, rid:rid }); } catch(e){ finish(false); }
 }
 
+// `at` (optional): a #fragment the destination must be shown, also when its tab
+// is already open. The same address with only the fragment changed never reloads
+// that tab (tabsync.js takes ?a1tab off the address, so none is sent here).
 // Returns the window on success, or null if the browser blocked it (the caller
 // then falls back to its own popup-blocked path).
-window._tnOpenTab = function(url, key){
+window._tnOpenTab = function(url, key, at){
   if (!url) return null;
+  var plain = url;
+  if (at) url += at;
   // data:/blob:/javascript: can't be assigned into a blank tab — open them the old way.
   if (/^(data|blob|javascript):/i.test(url)) {
     var d = null;
@@ -21848,13 +21891,14 @@ window._tnOpenTab = function(url, key){
   if (cur === null) {
     // Unreadable means it isn't blank — it's the destination (or wherever the
     // user browsed inside it). Leave it alone and just bring it forward.
+    if (at) { go(w, plain + at); return w; }
     try { w.focus(); } catch(e){}   // deliberately NOT w.opener = null — see the note above
     return w;
   }
   if (cur !== '' && cur !== 'about:blank') {
     // A paired tab that wandered off the destination: send it back, or focus it
     // if it is already somewhere under that url.
-    if (atDest(cur, url)) { try { w.focus(); } catch(e){} } else { go(w, url); }
+    if (!at && atDest(cur, url)) { try { w.focus(); } catch(e){} } else { go(w, url); }
     return w;
   }
   // A brand-new blank tab. Either nothing was open for this key, or something
@@ -23086,9 +23130,14 @@ window._magiClick = function(){
   }
 };
 
-// ── Catalysts debrief ▶ ──
-// The button a catalyst card grows once its release is out (both
-// TaskHubs). catdebrief.js builds the prompt from TradeHub's templates and
+// ── Catalysts ▸ Show debrief ── Tony's debriefs are read in TradeHub ▸ Catalysts, in their popup.
+window._mcShowDebrief = function(tag){
+  var w = window._tnOpenTab(_legacyOpenUrl('tony','tradehub','https://a1-priv.av1.workers.dev/tradehub.html'), 'tradehub', '#debrief=' + encodeURIComponent(tag));
+  if (!w || w.closed) window.alert('TradeHub opens in its own tab, but your browser blocked it.\n\nAllow pop-ups for this site, then press Show debrief again.');
+};
+
+// ── Catalysts debrief ▶ in MAGI ──
+// Veda's TaskHub (Tony's debriefs run in Orca: mcPlay, above). catdebrief.js builds the prompt from TradeHub's templates and
 // opens the ONE MAGI tab with it, in the profile of the TaskHub pressed, using
 // that profile's units. `macroET` is the TaskHub's own release-time table.
 // Synchronous inside the click: anything deferred is popup-blocked.
