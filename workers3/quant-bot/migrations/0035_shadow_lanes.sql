@@ -1,0 +1,18 @@
+-- Tony 2026-12-17 (A1-Priv docs/TradeHub/helios-refine-6.md section 12): two shadow trials made from the Scanner's signals (with
+-- and without the rule that skips trades against today's session) and two streak fades. Their records come from the PC
+-- (tools/strat/shadow-lanes.mjs), not from rules; source 'scanner' keeps every rule-strategy job away from them.
+INSERT OR IGNORE INTO strategies (id, version, hash, name, stage, spec, gate, edits, report, run_id, created, updated) VALUES
+ ('scanner-session-any', 1, 'scanner-session-any-1', 'Scanner day trades, any session', 'shadow',
+  '{"v":2,"id":"scanner-session-any","version":1,"name":"Scanner day trades, any session","source":"scanner","record":"signals","rivals":"session","scanner":{"verdicts":["GO","WATCH"],"horizon":"day","session":"any"},"horizon":"day","timeframe":"5m","side":"both","universe":{"symbols":[]},"entry":{},"exit":{"any":[{"stop":"setup"},{"target":"r","value":1}]},"sizing":{"kind":"conviction","min":0.25,"max":0.75},"maxPositions":3,"thesis":"The Scanner''s GO and WATCH day setups, taken whichever way today''s market is going. Racing the version that only trades with the day: the better one that earns it goes to paper."}',
+  '{"pass":true,"reasons":[],"scanner":true}', '[]', NULL, NULL, unixepoch() * 1000, unixepoch() * 1000),
+ ('scanner-session-with', 1, 'scanner-session-with-1', 'Scanner day trades, with the session', 'shadow',
+  '{"v":2,"id":"scanner-session-with","version":1,"name":"Scanner day trades, with the session","source":"scanner","record":"signals","rivals":"session","scanner":{"verdicts":["GO","WATCH"],"horizon":"day","session":"with"},"horizon":"day","timeframe":"5m","side":"both","universe":{"symbols":[]},"entry":{},"exit":{"any":[{"stop":"setup"},{"target":"r","value":1}]},"sizing":{"kind":"conviction","min":0.25,"max":0.75},"maxPositions":3,"thesis":"The Scanner''s GO and WATCH day setups, skipping any trade against today''s market. Racing the version that takes every side: the better one that earns it goes to paper."}',
+  '{"pass":true,"reasons":[],"scanner":true}', '[]', NULL, NULL, unixepoch() * 1000, unixepoch() * 1000),
+ ('streak-fade-1d', 1, 'streak-fade-1d-1', 'Streak fade, 1 day', 'shadow',
+  '{"v":2,"id":"streak-fade-1d","version":1,"name":"Streak fade, 1 day","source":"scanner","record":"streaks","streak":{"min":5,"hold":1},"horizon":"swing","timeframe":"1d","side":"short","entryAt":"close","entry":{},"exit":{"any":[{"bars":1}]},"sizing":{"kind":"equal"},"maxPositions":40,"thesis":"Shorts a stock outside your watchlist at the close of its 5th up day in a row, or a later one, and covers at the next close. Shadow only."}',
+  '{"pass":true,"reasons":[],"scanner":true}', '[]', NULL, NULL, unixepoch() * 1000, unixepoch() * 1000),
+ ('streak-fade-5d', 1, 'streak-fade-5d-1', 'Streak fade, 5 days', 'shadow',
+  '{"v":2,"id":"streak-fade-5d","version":1,"name":"Streak fade, 5 days","source":"scanner","record":"streaks","streak":{"min":5,"hold":5},"horizon":"swing","timeframe":"1d","side":"short","entryAt":"close","entry":{},"exit":{"any":[{"bars":5}]},"sizing":{"kind":"equal"},"maxPositions":40,"thesis":"Shorts a stock outside your watchlist at the close of its 5th up day in a row, or a later one, and covers 5 closes later. Shadow only."}',
+  '{"pass":true,"reasons":[],"scanner":true}', '[]', NULL, NULL, unixepoch() * 1000, unixepoch() * 1000);
+INSERT OR IGNORE INTO strategy_life (id, version, stage, since, updated)
+ SELECT id, version, 'shadow', created, created FROM strategies WHERE version = 1 AND id IN ('scanner-session-any', 'scanner-session-with', 'streak-fade-1d', 'streak-fade-5d');

@@ -20,6 +20,12 @@ import { nextReleases } from './events.js';
 import { REGIME_TEXT } from './desk-regime.js';
 import { BACKS, tapeText } from './desk-tape.js';
 
+/** Text cut at a word, with an ellipsis, when it is longer than `max`. */
+export function cutWords(text, max) {
+  const t = String(text || '').trim();
+  return t.length <= max ? t : t.slice(0, max - 1).replace(/\s+\S*$/, '').replace(/[\s,;:.]+$/, '') + '…';
+}
+
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 /** `from`/`to`: New York minutes it may be written in (the close: minutes after it). `on`: what it is graded on. */
 export const SLOTS = Object.freeze({
@@ -56,7 +62,7 @@ export function biasOf(text) {
   const line = /(?:^|\n)[^\n]{0,40}?\b(?:market |overall |net |daily |trading |today'?s )?(?:bias|stance|regime|risk tone|tone)\b\W{0,8}([^\n]{3,90})/i.exec(String(text || '').replace(/[*_#|>]/g, ' '));
   if (!line) return null;
   const s = line[1].trim().replace(/\s+/g, ' '), up = /\b(bullish|risk[- ]on|constructive|long[- ]bias|positive|upside)\b/i.test(s), down = /\b(bearish|risk[- ]off|defensive|short[- ]bias|negative|downside)\b/i.test(s);
-  return { vote: up === down ? 0 : up ? 1 : -1, text: s.slice(0, 90) };
+  return { vote: up === down ? 0 : up ? 1 : -1, text: cutWords(s, 90) };
 }
 
 /** The watchlist's news by stock, the biggest first: [{ symbol, tone, impact, n, text, at, unconfirmed }]. */
@@ -69,7 +75,7 @@ export function stockNews(news, now) {
       const x = by.get(s) || { symbol: s, up: 0, down: 0, impact: 0, n: 0, text: '', at: 0, unconfirmed: true };
       x.n++; if (e.sentiment === 'bull') x.up += e.impact; else if (e.sentiment === 'bear') x.down += e.impact;
       if (!e.unconfirmed) x.unconfirmed = false;
-      if (e.impact > x.impact) Object.assign(x, { impact: e.impact, text: String(e.summary || '').slice(0, 160), at: Number(e.at) });
+      if (e.impact > x.impact) Object.assign(x, { impact: e.impact, text: cutWords(e.summary, 160), at: Number(e.at) });
       by.set(s, x);
     }
   }
