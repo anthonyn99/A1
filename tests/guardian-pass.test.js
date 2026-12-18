@@ -122,8 +122,9 @@ ok('every worker carries the current workers/_shared/a1pass.js', synced);
     ok(rel + ' needs the pass to upload', /if \(req\.method === 'PUT'[^)]*\) \{\s*const deny = await requireA1Pass/.test(read(path.join(ROOT, rel))));
   }
   const rem = read(path.join(ROOT, 'workers', 'taskhub-reminders', 'worker.js'));
-  ok('the profile locks cannot be removed', /if \(isPassLock\(journal, entryId\)\) return json\(\{ ok: false, error: 'pass-lock' \}/.test(rem));
-  ok('a profile lock cannot be created without a pass', /if \(!existing && isPassLock\(journal, entryId\)\)/.test(rem));
+  ok('the profile locks cannot be removed', /if \(isGuardedLock\(journal, entryId\)\) return json\(\{ ok: false, error: 'pass-lock' \}/.test(rem));
+  ok('a profile lock cannot be created without a pass', /if \(!existing && isGuardedLock\(journal, entryId\)\)/.test(rem));
+  ok('the guarded locks include the profile locks', /const isGuardedLock = [^\n]*=> isPassLock\(journal, entryId\) \|\|/.test(rem));
 
   // ── 5. callers of personal-ai go through Guardian.pass ────────────────────
   const callers = [
