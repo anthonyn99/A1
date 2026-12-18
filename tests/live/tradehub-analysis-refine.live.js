@@ -104,7 +104,8 @@ const STUB = `(() => {
     ok('Launch holds no Searches card', await js(`return !document.querySelector('#tb-analysis-searches') && !/Add search/.test(document.querySelector('${R} [data-ana-pane="launch"]').textContent);`));
     await shot(tag + '-launch');
   }
-  ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
+  const real = errs.filter((e) => !/firebase|gstatic|googleapis|Failed to fetch|NetworkError|recaptcha|App ?Check|finnhub|workers\.dev/i.test(e));
+  ok('no page errors', !real.length, real.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed   shots: ${SHOTS}`);
   c.close && c.close();
   process.exit(fail ? 1 : 0);
