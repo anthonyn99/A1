@@ -66,7 +66,7 @@ const STUB = `(() => {
     await js(seed + '1');
     await c.send('Page.navigate', { url: ORIGIN + '/A1/tradehub.html' });
     if (!(await until("window.tbAnalysis && window.__fakeFs && document.querySelector('.tb-navtab,[data-bnav]')", 25000))) { ok('TradeHub opened', false); continue; }
-    await js(`__fakeFs.remote('dashboards/tradeboard_analysis', {cfg:${JSON.stringify(CFG)}}); __fakeFs.remote('dashboards/tradehub_prompts', {prompts:${JSON.stringify(PROMPTS)}}); 1`);
+    await js(`__fakeFs.remote('dashboards/tradeboard_analysis', {cfg:${JSON.stringify(CFG)}}); __fakeFs.remote('dashboards/tradeboard_prompts', {prompts:${JSON.stringify(PROMPTS)}}); 1`);
     await js(`var t=document.querySelector('.tb-navtab[data-navid="analysis"]'); if(t&&t.offsetParent)t.click(); else {var b=document.querySelector('[data-bnav="analysis"]'); if(b)b.click();} 1`);
     await js(`window.tbAnalysis.show('searches'); 1`);
     ok('Searches opens with its Edit button', await until(`document.querySelector('${R} [data-ana-pane="searches"] .dbr-search-top .tbx-ib')`, 12000));

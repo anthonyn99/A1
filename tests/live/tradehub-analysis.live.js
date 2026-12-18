@@ -59,6 +59,7 @@ const run = (id, h) => ({
 });
 const MOVERS = run('movers-1', 3), WEEKLY = run('weekly-1', 5), DAILY = run('daily-1', 4);
 const PROMPT = { id: 'daily-test', name: 'Daily Macro Report', text: 'Test prompt for the daily macro report' };
+const AUTOS = [{ id: 'm-test', name: 'Today’s market movers', text: 'What moved the market?' }, { id: 'w-test', name: 'Next week’s catalysts', text: 'Weekly catalysts' }];
 const QUICK = { id: 'quick-test', name: 'Fed check', text: 'What did the Fed say today?' };
 // What every device has saved from before: MAGI and its units. They go on to Orca as they are.
 const CFG = { aiSite: 'magi', magiUnits: ['chatgpt', 'gemini', 'grok'], magiMigrated: 1, analysisPromptId: PROMPT.id };
@@ -146,7 +147,7 @@ const STUB = `(() => {
       localStorage.setItem('tb_ana_seen', JSON.stringify({init: Date.now() - 86400e3}));
       localStorage.removeItem('tb_ana_sub'); localStorage.removeItem('tb_report_digest_v1');
       localStorage.setItem('td6_analysis_cfg', ${JSON.stringify(JSON.stringify(CFG))});
-      localStorage.setItem('tradeboard_prompts_v2', JSON.stringify(${JSON.stringify([PROMPT, QUICK])}));
+      localStorage.setItem('tradeboard_prompts_v2', JSON.stringify(${JSON.stringify([PROMPT, QUICK, ...AUTOS])}));
       __fakeFs.remote('dashboards/tradeboard_analysis', {cfg:${JSON.stringify(CFG)}});
       __fakeFs.remote('dashboards/magi/runs/daily-1', ${JSON.stringify(DAILY)});
       __fakeFs.remote('dashboards/magi', {runs:[{id:'daily-1', question:${JSON.stringify(PROMPT.text)}, created_at:${JSON.stringify(DAILY.run.created_at)}, ended_at:${JSON.stringify(DAILY.run.ended_at)}}]});
@@ -170,7 +171,7 @@ const STUB = `(() => {
     if (tag === 'desktop') ok('opening Analysis clears the nav dot', await until(`!document.querySelector('.tb-navtab[data-navid="analysis"] .tb-new-dot')`, 4000));
     ok('each sub-tab with a new report wears the pink dot', await until(`['magi','movers','weekly'].every(id=>document.querySelector('${R} [data-ana-sub="'+id+'"] .tb-new-dot'))`, 6000),
       await js(`return [...document.querySelectorAll('${R} [data-ana-sub] .tb-new-dot')].map(d=>d.closest('[data-ana-sub]').getAttribute('data-ana-sub')).join(',');`));
-    ok('Launch dates: last sent and next run', /Last sent .*Next run /.test(await head()), await head());
+    ok('Launch dates: last sent (each report card has its next run)', /Last sent /.test(await head()) && await js(`return document.querySelectorAll('${R} [data-ana-link] small').length===3;`), await head());
     ok('Control no longer holds the prompts', await js(`return !document.querySelector('.ctl-pr-bar,.ctl-pr-list') && !(window.tbControlSubs||[]).includes?.('prompts');`));
     await shot(`analysis-${tag}-launch`);
 
@@ -212,7 +213,7 @@ const STUB = `(() => {
 
     // Daily Report: the starred prompt's MAGI run.
     await sub('magi');
-    ok('Daily Report shows the starred prompt\'s run', await until(`(document.querySelector('${R} [data-ana-pane="magi"] .ana-orig')||{}).textContent?.includes('units responded')`, 8000));
+    ok('Daily Report shows its prompt\'s run', await until(`(document.querySelector('${R} [data-ana-pane="magi"] .ana-orig')||{}).textContent?.includes('units responded')`, 8000));
     await js(`document.querySelector('${R} [data-ana-pane="magi"] details.ana-full').open=true; 1`);
     ok('...its full report holds MAGI\'s verdict', await until(`document.querySelector('${R} [data-ana-pane="magi"] details.ana-full').textContent.includes('softer CPI')`, 3000));
     ok('...dates: built and next run', /Built .*Next run /.test(await head()), await head());
