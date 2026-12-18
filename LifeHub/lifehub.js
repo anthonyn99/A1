@@ -178,6 +178,14 @@
     link: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'><rect width='96' height='96' rx='22' fill='#1a1a1d'/><g fill='none' stroke='#c0aeea' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'><circle cx='48' cy='48' r='24'/><path d='M24 48h48'/><path d='M48 24c7 7 10 15 10 24s-3 17-10 24c-7-7-10-15-10-24s3-17 10-24z'/></g></svg>"
   };
   var ICON_KEYS = Object.keys(ICONS);
+  // An icon's markup for the page. Gradient ids get a number of their own each time, so a copy in a hidden list
+  // never takes the colours away from the one on screen.
+  var iconSeq = 0;
+  function iconSvg(k) {
+    if (ICONS[k].indexOf("url(#") < 0) return ICONS[k];
+    var n = 'lh' + (++iconSeq) + '-';
+    return ICONS[k].replace(/ id='/g, " id='" + n).replace(/url\(#/g, 'url(#' + n);
+  }
 
   /* ── Initial configuration ────────────────────────────────────────────────
      Seed data only — written to Firestore once, the first time the document is
@@ -1518,7 +1526,7 @@
     if (auto) key = a1IconFor(a.url) || localIconFor(a.url);
     // These three are always their own mark, even if the tile stored a site icon.
     else if (hostedIconFor(a.url)) key = hostedIconFor(a.url);
-    if (key && ICONS[key]) { d.innerHTML = ICONS[key]; return d; }
+    if (key && ICONS[key]) { d.innerHTML = iconSvg(key); return d; }
     var cands = [];
     if (/^https?:\/\//i.test(ic) || /^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,]/i.test(ic)) cands.push(ic);
     else if (auto && isWeb(a.url)) { d.classList.add('site'); cands = siteIcons(a.url); }
@@ -1529,7 +1537,7 @@
         if (n < cands.length) { img.src = cands[n++]; return; }
         // Nothing loaded: the program's built-in icon, if it has one, before a letter.
         var fk = a1IconFor(a.url) || localIconFor(a.url);
-        if (fk && ICONS[fk]) { d.className = cls || 'ic'; d.innerHTML = ICONS[fk]; return; }
+        if (fk && ICONS[fk]) { d.className = cls || 'ic'; d.innerHTML = iconSvg(fk); return; }
         d.className = (cls || 'ic') + ' mono'; d.textContent = initial(a);
       };
       img.onerror = next;
@@ -2058,7 +2066,7 @@
     }
     chip('auto', 'Auto', 'Automatic — the program’s own icon, or the site’s');
     ICON_KEYS.forEach(function (k) {
-      var s = el('span'); s.innerHTML = ICONS[k];
+      var s = el('span'); s.innerHTML = iconSvg(k);
       chip('a1:' + k, s.firstChild, k);
     });
     chip('custom', 'URL', 'Use an image link');

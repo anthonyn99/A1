@@ -26,7 +26,6 @@
   // stroke matches Shield's 1.6 on 24 at that scale.
   var G = {
     oneinbox: '<path d="M66 28H26a6 6 0 0 0-6 6v28a6 6 0 0 0 6 6h44a6 6 0 0 0 6-6V36"/><path d="M20 33 48 54 72.5 35.6"/><circle cx="75" cy="27" r="5.5" fill="currentColor" stroke="none"/>',
-    tradehub: '<g stroke="none" fill="currentColor" fill-opacity=".3"><rect x="20" y="54" width="12" height="20" rx="3"/><rect x="38" y="44" width="12" height="30" rx="3"/><rect x="56" y="34" width="12" height="40" rx="3"/></g><path d="M20 46l18-12 14 8 24-20"/><path d="M62 22h14v14"/>',
     mylist: '<path d="M42 32h30"/><path d="M42 48h30"/><path d="M42 64h30"/><circle cx="28" cy="32" r="3.5" fill="currentColor" stroke="none"/><circle cx="28" cy="48" r="3.5" fill="currentColor" stroke="none"/><circle cx="28" cy="64" r="3.5" fill="currentColor" stroke="none"/>',
     insight: '<path d="M48 24a24 24 0 1 0 24 24H48Z"/><path d="M60 20a20 20 0 0 1 16 16H60Z"/>',
     vault: '<rect x="22" y="42" width="52" height="34" rx="7"/><path d="M33 42v-9a15 15 0 0 1 30 0v9"/><path d="M48 55v8"/>',
@@ -43,7 +42,14 @@
     launcher: '<rect x="22" y="22" width="20" height="20" rx="5"/><rect x="54" y="22" width="20" height="20" rx="5"/><rect x="22" y="54" width="20" height="20" rx="5"/><rect x="54" y="54" width="20" height="20" rx="5"/>',
     wellness: '<path d="M26 52c0-10 8-18 18-18s18 8 18 18"/><path d="M22 62h12l5-10 6 20 5-10h24"/>'
   };
+  // A program whose logo is full-colour art, not a line glyph: shown as its own picture (its gradients keep to
+  // themselves however many are on the page), taller than the title so it reads beside it. TradeHub's is stamped here
+  // by A1-Priv tools/tradehub-logo.mjs from TradeHub/img/logo.svg.
+  var ART = {
+    tradehub: "data:image/svg+xml,x"
+  };
   function icon(name) {
+    if (ART[name]) return '<img src="' + ART[name] + '" alt="" draggable="false" decoding="async">';
     var g = G[name];
     if (!g) return '';
     return '<svg viewBox="14 14 68 68" fill="none" stroke="currentColor" stroke-width="4.6" ' +
@@ -56,6 +62,9 @@
     '.a1-app-ic{display:inline-block;width:1em;height:1em;margin:0 .4em 0 0!important;vertical-align:-.15em;flex-shrink:0;' +
       'color:var(--a1-app-ic,var(--ac,var(--accent,#c0aeea)));line-height:0}' +
     '.a1-app-ic svg{width:100%;height:100%;display:block}' +
+    // Full-colour art: 1.5em tall, its extra height taken out of the line so the title's row stays as it was.
+    '.a1-app-ic[data-a1-app="tradehub"]{width:1.067em;height:1.5em;margin:-.25em .34em -.25em 0!important;vertical-align:-.42em}' +
+    '.a1-app-ic img{width:100%;height:100%;display:block;object-fit:contain}' +
     // Inside a flex title the gap is the title's own; the margin is dropped.
     '.a1-app-ic.a1-flex{margin-right:0!important}' +
     '.a1-sync{display:inline-flex;align-items:center;gap:6px;font-family:Inter,system-ui,-apple-system,sans-serif;' +
@@ -136,7 +145,7 @@
       h('span', { className: 'a1-sync-dot' }), h('span', { className: 'a1-sync-text' }, WORD[k] || WORD.ok));
   }
 
-  window.A1Head = { icon: icon, fill: fill, sync: sync, AppIcon: AppIcon, SyncPill: SyncPill, names: Object.keys(G) };
+  window.A1Head = { icon: icon, fill: fill, sync: sync, AppIcon: AppIcon, SyncPill: SyncPill, names: Object.keys(G).concat(Object.keys(ART)) };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () { addStyle(); fill(); });
   } else fill();

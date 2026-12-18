@@ -20,7 +20,7 @@ firebase.initializeApp({
 // task) to REPLACE push #1 (e.g. an event) fired at the same minute, so only one
 // showed on mobile. Changing these bytes makes the browser install this build,
 // and skipWaiting + clients.claim below swap it in immediately.
-const SW_VERSION = '2026-11-16-tradehub-alerts';
+const SW_VERSION = '2026-12-18-tradehub-logo';
 
 // GUARDED: firebase.messaging() throws in browsers where push is unavailable —
 // notably Brave with "Use Google services for push messaging" off. At top level
@@ -224,7 +224,8 @@ function showQuant(d){
       tag: d.tag || 'tbq',
       renotify: true,
       data: { kind: 'quant', url: quantUrl(d.url) },
-      icon: 'data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2096%2096%27%3E%3Crect%20width%3D%2796%27%20height%3D%2796%27%20rx%3D%2722%27%20fill%3D%27%231a1a1d%27/%3E%3Cpath%20d%3D%27M20%2066l18-20%2014%2012%2024-30%27%20fill%3D%27none%27%20stroke%3D%27%23d4a843%27%20stroke-width%3D%278%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E'
+      // TradeHub's logo, a PNG: Android does not draw an SVG here.
+      icon: 'https://a1-priv.av1.workers.dev/TradeHub/img/icon-192.png'
     });
   });
 }

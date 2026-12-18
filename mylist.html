@@ -1151,7 +1151,7 @@ if (window.Beacon) Beacon.mount('mylist', {
           // A TradeHub alert (taskhub-reminders /quant-push) on a focused MyList: drawn as the
           // service worker would draw it, so it is not lost while this page has the focus.
           if(d.kind==='quant'&&String(d.url||'').indexOf('https://a1-priv.av1.workers.dev/tradehub.html')===0&&mainDash==='tony'){
-            swReg.showNotification(d.title||'TradeHub alert',{ body:(d.body&&d.body!==d.title?d.body:''), tag:String(d.tag||'tbq'), renotify:true, data:{ kind:'quant', url:d.url } });
+            swReg.showNotification(d.title||'TradeHub alert',{ body:(d.body&&d.body!==d.title?d.body:''), tag:String(d.tag||'tbq'), renotify:true, icon:'https://a1-priv.av1.workers.dev/TradeHub/img/icon-192.png', data:{ kind:'quant', url:d.url } });
             return;
           }
         }catch(e){}

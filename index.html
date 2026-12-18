@@ -19204,7 +19204,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
         if(claimContent('tony',d.title+'|'+(d.body||'')))return;
         showBanner(d.title+(d.body&&d.body!==d.title?' · '+d.body:''),{action:{label:'Open',run:function(){window.open(url,'_blank','noopener');}}});
         if(IS_DESKTOP&&('Notification' in window)&&Notification.permission==='granted'){
-          ensureSWRegistration().then(function(reg){ if(reg) reg.showNotification(d.title||'TradeHub alert',{body:d.body&&d.body!==d.title?d.body:'',tag:String(d.tag||'tbq'),renotify:true,data:{kind:'quant',url:url}}); }).catch(function(){});
+          ensureSWRegistration().then(function(reg){ if(reg) reg.showNotification(d.title||'TradeHub alert',{body:d.body&&d.body!==d.title?d.body:'',tag:String(d.tag||'tbq'),renotify:true,icon:'https://a1-priv.av1.workers.dev/TradeHub/img/icon-192.png',data:{kind:'quant',url:url}}); }).catch(function(){});
         }
         return;
       }
