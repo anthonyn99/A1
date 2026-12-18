@@ -87,6 +87,9 @@ function define(id, o) {
     root: o.root !== undefined ? o.root : prev.root,
     hard: o.hard !== undefined ? !!o.hard : !!prev.hard,
     allowRemove: o.allowRemove !== undefined ? !!o.allowRemove : (prev.allowRemove !== undefined ? prev.allowRemove : true),
+    // A password that approves an action and opens nothing on the device (Lockdown):
+    // the sentence that says what it is for. The menu then has no Lock / Unlock.
+    approve: o.approve || prev.approve || '',
     removeNote: o.removeNote || prev.removeNote || '',   // why, when allowRemove is false
     minLength: o.minLength || prev.minLength || 0,
     // Only a signed-in device may create this lock (the worker checks its pass).
@@ -133,7 +136,7 @@ function cacheGet(d) {
 }
 function cacheSet(d, c) { jSet('gd.c.' + d.key, c); }
 function markerGet(d) { var m = sGet('gd.u.' + d.key); return m != null ? m : cookieGet(d.key); }
-function markerSet(d, v) { v = v || '?'; sSet('gd.u.' + d.key, v); cookieSet(d.key, v); }
+function markerSet(d, v) { if (d.approve) return; v = v || '?'; sSet('gd.u.' + d.key, v); cookieSet(d.key, v); }
 function markerDel(d) { sDel('gd.u.' + d.key); cookieSet(d.key, null); }
 
 /* ── LEGACY ADOPTION (remove in Phase 6, see docs/Guardian/README.md) ──────
@@ -926,7 +929,7 @@ function scrResetCode(d, card, back, to) {
           if (d.session && d.session.mint) return Promise.resolve(d.session.mint(p));
         }).then(function () {
           changed(d, 'reset');
-          info(d, 'Password reset', 'This device is unlocked. Every other device will ask for the new password once' + (hadBio ? ', and biometrics need registering again on each.' : '.'), false, function () {
+          info(d, 'Password reset', d.approve ? 'The new password works from now on.' + (hadBio ? ' Biometrics need registering again on every device.' : '') : 'This device is unlocked. Every other device will ask for the new password once' + (hadBio ? ', and biometrics need registering again on each.' : '.'), false, function () {
             settle(true); if (hadBio) offerBio(d);
           });
         });
@@ -948,7 +951,7 @@ function scrSet(d, card) {
   var hintIn = h('input', { type: 'text', placeholder: 'Optional — emailed to you if you forget', autocomplete: 'off' });
   var err = h('div', { 'class': 'err' });
   var go = B('pri', 'lock', 'Set password');
-  var sub = d.kind === 'profile' ? 'Choose a password for this profile. Each device asks for it once.'
+  var sub = d.approve ? 'Choose the password. ' + d.approve : d.kind === 'profile' ? 'Choose a password for this profile. Each device asks for it once.'
     : 'Choose a password for this ' + noun(d) + '. Each device asks for it once.';
   fill(card, header(d, 'shield', 'New lock', sub).concat([
     h('div', { 'class': 'body' }, [field('Password', np), field('Confirm', np2), field('Password hint', hintIn), err, go]),
@@ -983,7 +986,7 @@ function scrChange(d, card) {
   var hintIn = h('input', { type: 'text', placeholder: 'Optional', autocomplete: 'off' });
   var err = h('div', { 'class': 'err' });
   var go = B('pri', 'key', 'Change password');
-  fill(card, header(d, 'key', 'Change password', 'Other devices will ask for the new password once. Biometrics must be registered again on every device.').concat([
+  fill(card, header(d, 'key', 'Change password', (d.approve ? '' : 'Other devices will ask for the new password once. ') + 'Biometrics must be registered again on every device.').concat([
     h('div', { 'class': 'body' }, [field('Current password', cur), field('New password', np), field('Confirm', np2), field('Password hint', hintIn), err, go,
       forgot(d, card, err, function () { scrChange(d, card); })]),
     footer('Back', function () { scrMenu(d, card); })
@@ -1007,7 +1010,7 @@ function scrChange(d, card) {
         if (d.session && d.session.mint) return Promise.resolve(d.session.mint(p));
       }).then(function () {
         changed(d, 'change');
-        info(d, 'Password changed', 'Every other device will ask for the new password once' + (hadBio ? ', and biometrics need registering again on each — including this one.' : '.'), false, function () {
+        info(d, 'Password changed', d.approve ? 'The new password works from now on.' + (hadBio ? ' Biometrics need registering again on every device.' : '') : 'Every other device will ask for the new password once' + (hadBio ? ', and biometrics need registering again on each — including this one.' : '.'), false, function () {
           settle(true); if (hadBio) offerBio(d);
         });
       });
@@ -1051,7 +1054,8 @@ function scrMenu(d, card) {
   if (OPEN) OPEN.purpose = null;
   var open_ = isUnlocked(d.id);
   var menu = h('div', { 'class': 'menu' });
-  if (!open_) menu.appendChild(B('pri', 'unlock', 'Unlock this device', function () { scrUnlock(d, card, {}); }));
+  if (d.approve) {}
+  else if (!open_) menu.appendChild(B('pri', 'unlock', 'Unlock this device', function () { scrUnlock(d, card, {}); }));
   else menu.appendChild(B('pri', 'lock', 'Lock this device now', function () { settle('locked'); lockNow(d.id); }));
   var bioSlot = h('div', { 'class': 'menu' }); menu.appendChild(bioSlot);
   menu.appendChild(B('', 'key', 'Change password', function () { scrChange(d, card); }));
@@ -1060,7 +1064,7 @@ function scrMenu(d, card) {
     info(d, 'This lock stays on', d.removeNote || d.label + "'s password also protects its data on the server, so removing it would open that to anyone. You can change it instead.", false,
       function () { scrMenu(d, card); });
   }));
-  fill(card, header(d, 'lock', 'Lock settings', open_ ? 'Unlocked on this device.' : 'Locked on this device.').concat([
+  fill(card, header(d, 'lock', 'Lock settings', d.approve ? d.approve : open_ ? 'Unlocked on this device.' : 'Locked on this device.').concat([
     menu, footer('Cancel', function () { settle(false); })
   ]));
   bioAvailFor(d).then(function (avail) {
