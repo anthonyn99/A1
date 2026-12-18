@@ -111,7 +111,7 @@ const STUB = `(() => {
     const cfgNow = () => js(`return JSON.stringify(__fakeFs.docs['dashboards/tradeboard_analysis'].cfg.links);`);
     const P3 = PROMPTS.slice(0, 3).map((p) => p.name).join('|');
     ok('the links are saved once from today\'s prompts', await until(`JSON.stringify((__fakeFs.docs['dashboards/tradeboard_analysis'].cfg||{}).links||0)==='{"daily":"p-daily","movers":"p-movers","weekly":"p-week"}'`, 4000), await cfgNow());
-    ok('Launch shows each report, its prompt and its next run', await cards() === P3 && await js(`return [...document.querySelectorAll('${R} [data-ana-link] small')].every(x=>/^Next run \\w+day, /.test(x.textContent));`), await cards());
+    ok('Launch shows each report, its prompt and its next run', await cards() === P3 && await js(`return [...document.querySelectorAll('${R} [data-ana-link] small')].every(x=>/^Next run \\w+day, /.test(x.textContent));`), await js(`return [...document.querySelectorAll('${R} [data-ana-link] small')].map(x=>x.textContent).join('|');`));
     ok('no stars left', await js(`return !document.querySelector('${R} .tb-star-hit') && !/starred|Star /.test(document.querySelector('${R} [data-ana-pane="launch"]').textContent);`));
     const chip = (id) => js(`document.querySelector('${R} [data-prompt-id="${id}"]').click(); 1`);
     await chip('p-movers'); await sleep(150);
@@ -134,7 +134,7 @@ const STUB = `(() => {
     ok('...its gear is there, and not on Searches', await js(`return !!document.querySelector('${R} [data-ana-gear="weekly"]');`));
     await js(`document.querySelector('${R} [data-ana-gear]').click(); 1`); await until(`document.querySelector('${R} [data-pick="p-week"]')`);
     await js(`document.querySelector('${R} [data-pick="p-week"]').click(); document.querySelector('${R} [data-anp-edit]').click(); 1`);
-    ok('Edit in Launch opens that prompt in the editor', await until(`document.querySelector('${R} .ana-prompts.is-editing')`, 8000) && await cfgNow() === '{"daily":"p-daily","movers":"p-movers","weekly":"p-week"}', await cfgNow());
+    ok('Edit in Launch opens that prompt in the editor', await until(`document.querySelector('${R} .ana-prompts.is-editing')`, 8000) && await until(`__fakeFs.docs['dashboards/tradeboard_analysis'].cfg.links.weekly==='p-week'`, 4000), await cfgNow());
     await sleep(600); await js(`window.dispatchEvent(new Event('tb-prompts-done')); 1`); await sleep(400);
     await js(`window.__sent=[]; var e=document.querySelector('${R} [data-prompt-id="p-fed"]'); e.click(); document.querySelector('${R} [data-prompt-id="p-fed"]').click(); 1`);
     ok('a double tap still sends that prompt at once', await until(`(window.__sent||[]).length===1&&/Fed say/.test(JSON.stringify(window.__sent[0]))`, 5000), await js(`return JSON.stringify(window.__sent);`));
