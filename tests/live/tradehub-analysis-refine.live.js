@@ -126,6 +126,13 @@ const STUB = `(() => {
     ok('...a pick is saved at once', await cards() === [PROMPTS[0].name, PROMPTS[1].name, 'Fed check'].join('|'), await cards());
     await js(`document.querySelector('${R} [data-pick=""]').click(); 1`); await sleep(200);
     ok('...and so is none', /No prompt linked$/.test(await cards()));
+    // The list scrolls inside the dialog: its bar runs beside the choices, never over them (Tony, 2026-12-18).
+    const bar = JSON.parse(await js(`var l=document.querySelector('${R} .anp-pick'), one=l.lastElementChild; for(var i=0;i<9;i++){ var x=one.cloneNode(true); x.removeAttribute('data-pick'); x.setAttribute('data-extra',''); l.append(x); } l.scrollTop=40;
+      return new Promise(ok=>setTimeout(()=>{ var o=l.children[2].getBoundingClientRect(), t=[...document.querySelectorAll('.vc-rail.on .vc-thumb')].map(e=>e.getBoundingClientRect()).filter(r=>r.height>20&&Math.abs(r.x-o.right)<60);
+        ok(JSON.stringify({scrolls:l.scrollHeight>l.clientHeight+4, right:o.right, thumb:t.map(r=>r.x), view:document.querySelector('${R} .anp-view').getBoundingClientRect().right})); },350));`));
+    await shot(tag + '-scrollbar');
+    ok('...its scrollbar never covers a choice, and the choices still line up with the prompt below', bar.scrolls && bar.thumb.length > 0 && bar.thumb.every((x) => x >= bar.right) && Math.abs(bar.right - bar.view) < 1.5, JSON.stringify(bar));
+    await js(`document.querySelectorAll('${R} [data-extra]').forEach(e=>e.remove()); 1`);
     await js(`document.querySelector('${R} [data-anp-done]').click(); 1`);
     ok('the worker hears Next Week is off', await until(`(window.__cfgPosts||[]).some(b=>'off' in b&&b.off.join()==='weekly'&&!b.auto.weekly&&b.auto.movers)`, 4000), await js(`return JSON.stringify(window.__cfgPosts);`));
     await js(`window.tbAnalysis.show('weekly'); 1`);
