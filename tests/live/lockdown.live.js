@@ -40,7 +40,12 @@ const PC = 'homepc-0001', LAP = 'laptop-0002', PW = 'correct horse 9', PW2 = 'an
   const { handle } = mock;
   let status = null;
   const refreshStatus = async () => { status = await (await w.raw('/auth/journal/status-many', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locks: [{ journal: 'applock', entryId: 'tony_claude' }] }) })).json(); };
-  mock.handle = (q) => (q.url.includes('/auth/journal/status-many') ? { json: status } : handle(q).then ? handle(q).then(async (r) => { await refreshStatus(); return r; }) : handle(q));
+  mock.handle = (q) => {
+    if (!q.url.startsWith(HOST)) return null;
+    if (q.url.includes('/auth/journal/status-many')) return { json: status };
+    const r = handle(q);
+    return r.then ? r.then(async (v) => { await refreshStatus(); return v; }) : r;
+  };
   await refreshStatus();
   const pcPass = db.pass('tony', 'pc');
   await w.call('/lockdown/enroll', { id: PC, name: 'Home PC' }, pcPass);
