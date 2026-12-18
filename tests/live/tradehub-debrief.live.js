@@ -85,13 +85,13 @@ const STUB = `(() => {
   const R = '#tradeboard-root';
   const key = (k) => c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: { Escape: 27 }[k] || 0 });
   const nav = (id) => js(`var t=document.querySelector('.tb-navtab[data-navid="${id}"]'); if(t&&t.offsetParent)t.click(); else window.dispatchEvent(new CustomEvent('tb-nav',{detail:{page:'${id}'}})); 1`);
-  const seedDocs = () => js(`__fakeFs.remote('dashboards/tradeboard_marketcal', {events:${JSON.stringify(EVENTS)}, generatedAt: Date.now()}); 1`);
   const open = async (page, hash = '') => {
     await c.send('Page.navigate', { url: ORIGIN + '/A1/Shared/tni.js' }); await sleep(250);
-    await js(`localStorage.setItem('tb_last_page','${page}'); localStorage.setItem('tb_ana_sub','catalysts'); 1`);
+    await js(`localStorage.setItem('tb_last_page','${page}'); localStorage.setItem('tb_ana_sub','catalysts');
+      var d=JSON.parse(sessionStorage.getItem('__fakefs_docs')||'{}'); d['dashboards/tradeboard_marketcal']={events:${JSON.stringify(EVENTS)}, generatedAt: Date.now()}; sessionStorage.setItem('__fakefs_docs',JSON.stringify(d)); 1`);
     await c.send('Page.navigate', { url: ORIGIN + '/A1/tradehub.html' + hash });
     if (!(await until("window.tbAnalysis && window.__fakeFs && document.querySelector('.tb-navtab,[data-bnav]')", 25000))) return false;
-    await seedDocs(); await nav(page);
+    await sleep(300); await nav(page);
     return until(`document.querySelector('${R} .cat-play')`, 12000);
   };
   // The card that holds this release.
