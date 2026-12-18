@@ -8,6 +8,7 @@
 //   4. Yahoo down: the heat map says so; the cards fall back or say there is no coverage
 //   5. Iris reads them and sets the heat map
 //   6. 1280, 820 and 390 px: no sideways scroll, the cards inside the grid
+//   8. The Heat Map's refresh (it brings the map back after a failure) and Key Stats' Settings: any number pink, synced
 //   7. A split (Tony 2026-11-21): targets read before an 8-for-1 are divided (3,000 → 375), at every width
 //
 // Run: node tests/live/tradehub-quant-cards-r7.live.js   (own CDP_PORT)
@@ -175,6 +176,37 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   ok('Key Stats on the same ticker: 52-week high 2,354.39 → 294.30, EPS 125.12 → 15.64, P/E 6.17 as is', await js(`var g=function(k){var e=${K}.querySelector('[data-sk-stat="'+k+'"] b'); return e ? e.textContent : '';}; return g('high52') === '294.30' && g('epsTtm') === '15.64' && g('peTtm') === '6.17';`),
     await js(`return ${K} ? ${K}.innerText.slice(0, 400) : 'no card';`));
   api.state.splits = {};
+
+  console.log('\n8. The header buttons (Tony 2026-12-18)');
+  await size(DESK_W, 1000);
+  api.state.heatDown = true;
+  await boot({ keep: true }); await tab('market');
+  await until(`${H} && /could not be read/.test(${H}.innerText)`, 15000);
+  const RB = `${H}.querySelector('.lay-tools [data-lay-refresh]')`;
+  ok('the Heat Map has the cards\' refresh button', await js(`var b=${RB}; return !!b && b.title === 'Refresh the heat map';`));
+  api.state.heatDown = false; await js(`${RB}.click(); 1`);
+  ok('...pressed after a failure: the map comes back, the arrow stops', await until(`${H}.querySelector('[data-hm-canvas]') && ${T}.length > 100 && !${RB}.classList.contains('is-busy')`, 15000), await js(`return ${H}.innerText.slice(0, 200);`));
+  await js(`${H}.scrollIntoView({ block: 'center' }); 1`); await sleep(400); await shot('r7-heat-refresh');
+  const POP = `document.querySelector('[data-sks-pop]')`, PINK = 'rgb(240, 179, 203)';
+  const pinks = () => js(`return [...${K}.querySelectorAll('.sk-stat')].filter(function(e){return getComputedStyle(e.querySelector('b')).color === '${PINK}';}).map(function(e){return e.dataset.skStat;}).join();`);
+  for (const [w, hgt, name] of [[DESK_W, 1000, 'desktop'], [TAB_W, 1000, 'tablet'], [390, 844, 'phone']]) {
+    await size(w, hgt); await tab('charts'); await until(`${K} && ${K}.querySelector('[data-sk-stat]')`, 15000);
+    if (name === 'desktop') ok('by default the 52-week high and low are pink', (await pinks()) === 'high52,low52', await pinks());
+    await js(`${K}.scrollIntoView({ block: 'center' }); ${K}.querySelector('[data-sk-settings]').click(); 1`);
+    ok(`${name}: the gear opens the popup with a switch for all 26 numbers`, await until(`${POP} && ${POP}.querySelectorAll('input.tb-sw').length === 26`, 5000)); await sleep(500); await shot('r7-key-stats-settings-' + name);
+    ok(`${name}: two columns inside the screen, nothing spills sideways`, await js(`var p=${POP}, r=p.getBoundingClientRect(), b=p.querySelector('.stp-body'), c=[...p.querySelectorAll('.sks-stat')]; return r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 && b.scrollWidth <= b.clientWidth + 1 && c[0].getBoundingClientRect().top === c[1].getBoundingClientRect().top;`));
+    if (name === 'desktop') {
+      ok('...it shows the card\'s own numbers', await js(`return ${POP}.querySelector('[data-sks-stat="marketCap"] b').innerText === ${K}.querySelector('[data-sk-stat="marketCap"] b').innerText;`));
+      await js(`${POP}.querySelector('[data-sks="marketCap"]').click(); ${POP}.querySelector('[data-sks="low52"]').click(); 1`); await sleep(400);
+      ok('a switch turns its number pink in the popup and on the card behind, another turns it off', (await pinks()) === 'high52,marketCap' && await js(`return getComputedStyle(${POP}.querySelector('[data-sks-stat="marketCap"] b')).color === '${PINK}';`), await pinks());
+      ok('...never the labels', await js(`return getComputedStyle(${K}.querySelector('[data-sk-stat="marketCap"] small')).color !== '${PINK}' && getComputedStyle(${POP}.querySelector('[data-sks-stat="marketCap"] small')).color !== '${PINK}';`));
+      ok('...saved in the synced layout document', await until(`((window.__fakeFs.docs['dashboards/tradehub_layout']||{}).stat_highlights||[]).join() === 'high52,marketCap'`, 6000));
+    }
+    await js(`${POP}.querySelector('[data-stp-close]').click(); 1`);
+    ok(`${name}: closed, nothing left behind`, await until(`!${POP} && !document.querySelector('.stp-scrim')`, 3000));
+  }
+  await size(DESK_W, 1000); await boot({ keep: true }); await tab('charts'); await until(`${K} && ${K}.querySelector('[data-sk-stat]')`, 15000);
+  ok('after a reload the picks are kept', (await pinks()) === 'high52,marketCap', await pinks());
 
   ok('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);

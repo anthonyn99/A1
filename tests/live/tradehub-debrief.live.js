@@ -28,6 +28,8 @@ const EVENTS = [
   { id: 'a3', kind: 'macro', category: 'housing', name: 'Existing Home Sales', date: TODAY, time: '04:30', importance: 'medium' },
   { id: 'a4', kind: 'macro', category: 'growth', name: 'Q3 GDP (Third Estimate)', date: TODAY, time: '23:59', importance: 'high' },
   { id: 'b1', kind: 'macro', category: 'fed', name: 'FOMC Minutes', date: ny(3), time: '14:00', importance: 'high' },
+  { id: 'c1', kind: 'macro', category: 'jobs', name: 'Weekly Claims Later', date: ny(10), time: '08:30', importance: 'low' },
+  { id: 'c2', kind: 'macro', category: 'jobs', name: 'Weekly Claims Last', date: ny(17), time: '08:30', importance: 'low' },
 ];
 const DIGEST = {
   headline: 'November CPI came in cooler than expected at 2.7% y/y, and stocks rallied while yields fell.', verdict: 'Cooler than expected', tone: 'bull', confidence: 'high',
@@ -109,6 +111,12 @@ const STUB = `(() => {
         // Today's reports are in, so nothing is looked for but debriefs.
         ...['daily','movers','weekly'].map(k=>({id:'dl_'+k,kind:k,title:k,tag:'${TODAY}',status:'complete',created_at:new Date().toISOString(),updated_at:new Date().toISOString(),ended_at:new Date().toISOString(),q:k}))])); 1`);
     if (!(await open('catalysts'))) { await shot(tag + '-failed'); ok('Catalysts opened with a ▶', false, errs.join(' | ') + await js(`return document.querySelector('${R}').innerText.slice(0,400)+' D:'+!!(window.A1Debrief&&A1Debrief.cardRuns)+' now '+new Date();`)); continue; }
+    // Tony 2026-12-18: each week on its own card, apart from the next, no card behind them all and no rule beside the heading.
+    ok('each week is its own card with a gap between, nothing behind them, no line beside the heading', await js(`var l=document.querySelector('${R} .cat-weeks'), w=[...l.querySelectorAll('.cat-wkbox')], s=getComputedStyle(l);
+      return w.length>=3 && s.backgroundColor==='rgba(0, 0, 0, 0)' && parseFloat(s.borderTopWidth)===0 && parseFloat(s.paddingLeft)===0 && w.every((e,i)=>{ var c=getComputedStyle(e), r=e.getBoundingClientRect();
+        return parseFloat(c.borderTopWidth)===1 && c.backgroundColor!=='rgba(0, 0, 0, 0)' && parseFloat(c.borderTopLeftRadius)>=8 && (!i || r.top-w[i-1].getBoundingClientRect().bottom>=12) && /none|normal/.test(getComputedStyle(e.querySelector('.cat-wk-l'),'::after').content); });`),
+    await js(`return [...document.querySelectorAll('${R} .cat-wkbox')].map(e=>getComputedStyle(e).backgroundColor+' '+e.getBoundingClientRect().top).join(' | ');`));
+    await sleep(700); await shot(tag + '-weeks');
     ok('▶ stands on every card that is out, and on none that is not', await js(`return document.querySelectorAll('${R} .cat-play').length;`) === 2 && await js(`return !(${card('Q3 GDP')}).querySelector('.cat-play');`));
     await sleep(300);
     const head = await js(`return [...document.querySelectorAll('${R} .cat-page .tbx-actions>*')].map(b=>(b.getAttribute('aria-label')||b.textContent)).join('|');`);
