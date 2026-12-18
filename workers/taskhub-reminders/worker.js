@@ -1472,7 +1472,6 @@ async function handleAuth(path, request, env, origin) {
   if (path === '/auth/journal/set-lock') {
     const { journal, entryId, password, hint, current } = body;
     if (!journal || !entryId || !password) return json({ ok: false, error: 'missing fields' }, origin, 400);
-    if (tooShort(journal, entryId, password)) return json({ ok: false, error: 'too-short', min: CLAUDE_MIN }, origin, 400);
     const k = jKey(journal, entryId);
     const existing = await getJSON(env, k);
     // A profile lock is what a pass is minted from, so creating one where none
@@ -1680,7 +1679,6 @@ async function handleAuth(path, request, env, origin) {
     const code = String(body.code || '').trim().toUpperCase();
     const password = body.password;
     if (!key || !code || !password) return json({ ok: false, error: 'missing fields' }, origin, 400);
-    if (!body.profile && tooShort(body.journal, body.entryId, password)) return json({ ok: false, error: 'too-short', min: CLAUDE_MIN }, origin, 400);
     const rr = await getJSON(env, 'reset:' + key);
     if (!rr) return json({ ok: false, error: 'expired' }, origin);
     if (Date.now() > (rr.exp || 0)) { await env.TOKEN_CACHE.delete('reset:' + key); return json({ ok: false, error: 'expired' }, origin); }
@@ -1779,12 +1777,9 @@ const isPassLock = (journal, entryId) => journal === 'applock' && Object.values(
 const passOwnerOf = (entryId) => Object.keys(PASS_LOCKS).find((o) => PASS_LOCKS[o] === entryId);
 // The passcode that unlocks Claude (lockdown.js). Guarded like the profile
 // locks: only a signed-in device may create it, it can't be removed, and its
-// reset code never reaches the page. It also has a minimum length, because
-// each enrolled PC keeps its hash for unlocking while this worker is down.
-const CLAUDE_MIN = 8;
+// reset code never reaches the page.
 const isClaudeLock = (journal, entryId) => journal === 'applock' && /^(tony|veda)_claude$/.test(String(entryId));
 const isGuardedLock = (journal, entryId) => isPassLock(journal, entryId) || isClaudeLock(journal, entryId);
-const tooShort = (journal, entryId, password) => isClaudeLock(journal, entryId) && String(password).length < CLAUDE_MIN;
 const LOCKDOWN_DEPS = { json, jKey: (j, e) => jKey(j, e), getJSON, lockVer, verifyHash, guessBlocked, guessFail, guessClear, throttled, b64url, readA1Pass, a1passKey, a1passB64 };
 
 async function passMint(env, owner, ver, ttl = PASS_TTL, kind) {
