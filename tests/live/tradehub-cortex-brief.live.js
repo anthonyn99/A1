@@ -21,7 +21,7 @@ function fakeBot() {
   const now = Date.now(), today = new Date(now - 5 * 3600000).toISOString().slice(0, 10);
   const events = [{ id: 7, ts: now - 600000, kind: 'entry', sym: 'NVDA', side: 'short', qty: 5, price: 168.6, strategy: 'vwap-rej', version: 1, why: 'Rejected at VWAP for the third time; stop $169.40.', thesis: 'Weak names fade at VWAP' }];
   const brief = (day) => ({
-    day, at: now - 3600000, mode: 'paper', book: 5000, maxDeployed: 3000, equity: 5084.2, pnl: 84.2, pnlPct: 1.68, spyPct: 0.41, vsSpy: 1.27,
+    day, at: now - 3600000, mode: 'paper', book: 5000, maxDeployed: 3000, equity: 5084.2, pnl: 84.2, grossWin: 96.4, grossLoss: 35.2, pnlPct: 1.68, spyPct: 0.41, vsSpy: 1.27,
     trades: 7, wins: 5, winRate: 5 / 7, pf: 2.3, best: { symbol: 'AMD', pnl: 31.8, r: 2 }, worst: { symbol: 'TSLA', pnl: -12.5, r: -1 },
     perStrategy: [{ id: 'semis-orb', trades: 4, wins: 3, pnl: 61.2, stage: 'active', total: { trades: 15, winRate: 0.64, pf: 1.8, pnl: 212.4 } }],
     changes: [{ id: 'gap-fade', stage: 'killed', why: 'Killed: best case 38% won at 90% confidence after 11 trades' }],
@@ -76,6 +76,7 @@ function fakeBot() {
     await tab('cortex');
     await until(`!!document.querySelector('[data-ncx-sub="brief"]')`, 10000); await js(`document.querySelector('[data-ncx-sub="brief"]').click(); 1`);   // D9: the whole brief is its own sub-tab
     ok('the brief: Ready, the day\'s P&L against SPY, trades, risk used', await until(`${card('brief')} && /Ready/i.test(${card('brief')}.innerText) && /\\+\\$84\\.20/.test(${card('brief')}.innerText) && /SPY \\+0\\.41%/.test(${card('brief')}.innerText) && /\\$1,940\\.00/.test(${card('brief')}.innerText)`, 10000), await js(`return ${card('brief')} && ${card('brief')}.innerText;`));
+    ok('...and what came from closed trades (the Journal\'s number) and from held positions', await js(`var x=${card('brief')}.querySelector('[data-ncx-split]'); return !!x && /^Closed trades [+-]\\$[\\d.,]+\\s*Held positions [+-]\\$[\\d.,]+$/.test(x.innerText.replace(/\\s+/g,' ').trim());`), await js(`return ${card('brief')}.innerText;`));
     ok('...best and worst, what changed, what traded, strategy names as words (2026-12-04)', await js(`var t=${card('brief')}.innerText; return /AMD · \\+\\$31\\.80 \\(2\\.0R\\)/.test(t) && /Gap Fade/.test(t) && /killed/i.test(t) && /Semis (ORB|opening-range breakout)/.test(t) && /4 trades/.test(t) && !/semis-orb|gap-fade/.test(t);`), await js(`return ${card('brief')}.innerText;`));
     ok('...F10: one line per desk (Day: 4 trades, +$61.20)', await until(`!!${card('brief')}.querySelector('[data-ncx-brief-desk="day"]')`, 4000) && await js(`return /4 trades · \\+\\$61\\.20/.test(${card('brief')}.querySelector('[data-ncx-brief-desk="day"]').innerText);`));
     ok('...Claude\'s review and tomorrow\'s line-up', await js(`var t=${card('brief')}.innerText; return /Claude's review/i.test(t) && /half size until 10:00/.test(t) && /Semis ORB v2/.test(t);`));
@@ -86,6 +87,7 @@ function fakeBot() {
     ok('the history picker: Friday\'s brief carries the week', await until(`!!${card('brief')}.querySelector('[data-ncx-week]') && /This week/i.test(${card('brief')}.innerText) && /\\+\\$240\\.50/.test(${card('brief')}.innerText)`, 8000), await js(`return ${card('brief')}.innerText;`));
     ok('...and its "What I learned" review (D8b), the lists one click away', await js(`var el=${card('brief')}.querySelector('[data-ncx-learned]'), d=el && el.querySelector('details'); return !!d && /What I learned/i.test(el.innerText) && /1 repeated mistake/.test(el.innerText) && /12 lessons/.test(el.innerText) && /stop too tight \\(14 trades, cost 3\\.1R\\)/.test(d.textContent) && /wider stop kept/.test(d.textContent);`), await js(`var el=${card('brief')}.querySelector('[data-ncx-learned]'); return el ? el.innerHTML : 'none';`));
     await js(`document.querySelector('[data-ncx-sub="journal"]').click(); 1`);
+    await until(`!!document.querySelector('[data-ncx-journal] [data-journal-view] [data-seg="activity"]')`, 8000); await js(`document.querySelector('[data-ncx-journal] [data-journal-view] [data-seg="activity"]').click(); 1`);   // its own view since 2026-12-14
     ok('...and the Journal activity shares the chosen day', await until(`document.querySelector('[data-ncx-day]')?.value === ${JSON.stringify(FRI)}`));
 
     console.log('\n2. Deep links from a push');
