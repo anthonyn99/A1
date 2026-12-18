@@ -4,7 +4,7 @@
 // desktop and phone width, and lists every visible button-like element whose
 // border is missing or transparent on all four sides.
 //
-// Tool buttons (.tbx-ib, .tb-btn-ghost, .lay-ib, .ctl-link) also carry the Journal's slight fill, never fully
+// Tool buttons and dropdowns (.tbx-ib, .tb-btn-ghost, .lay-ib, .ctl-link) also carry the Journal's slight fill, never fully
 // transparent (Tony 2026-12-18, A1-Priv look-v2-refine.css section 9); the "?" stays an empty ring.
 //
 // Not buttons in look, so not held to it: the page tabs (an underline marks
@@ -49,7 +49,7 @@ const AUDIT = `
     .filter(b => seen(b) && !skip(b) && !b.closest('[role=button]:not(:scope)') && !outlined(b))
     .map(b => (b.className && typeof b.className === 'string' ? '.' + b.className.trim().split(/\\s+/).join('.') : b.tagName.toLowerCase()) + ' "' + (b.innerText || b.getAttribute('aria-label') || b.title || '').trim().slice(0, 30) + '"'));`;
 
-const FILL = `return JSON.stringify([...document.querySelectorAll('#tradeboard-root :is(button.tbx-ib,.tb-btn-ghost,.lay-ib,.ctl-link)')]
+const FILL = `return JSON.stringify([...document.querySelectorAll('#tradeboard-root :is(button.tbx-ib,select.tbx-ib,.tb-btn-ghost,.lay-ib,.ctl-link)')]
   .filter(b => b.offsetParent && !b.closest('.tbx-seg,.ch-seg,.lay-help,.cw-link,#pb-root,#prm-root') && /rgba\\(\\d+, \\d+, \\d+, 0\\)|transparent/.test(getComputedStyle(b).backgroundColor))
   .map(b => b.className + ' "' + (b.innerText || b.title || '').trim().slice(0, 30) + '"'));`;
 
