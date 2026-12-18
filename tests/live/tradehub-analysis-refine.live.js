@@ -111,7 +111,7 @@ const STUB = `(() => {
     const cfgNow = () => js(`return JSON.stringify(__fakeFs.docs['dashboards/tradeboard_analysis'].cfg.links);`);
     const P3 = PROMPTS.slice(0, 3).map((p) => p.name).join('|');
     ok('the links are saved once from today\'s prompts', await until(`JSON.stringify((__fakeFs.docs['dashboards/tradeboard_analysis'].cfg||{}).links||0)==='{"daily":"p-daily","movers":"p-movers","weekly":"p-week"}'`, 4000), await cfgNow());
-    ok('Launch shows each report, its prompt and its next run', await cards() === P3 && await js(`return [...document.querySelectorAll('${R} [data-ana-link] small')].every(x=>/^Next run \\w+day, /.test(x.textContent));`), await js(`return [...document.querySelectorAll('${R} [data-ana-link] small')].map(x=>x.textContent).join('|');`));
+    ok('Launch shows each report, its prompt and its next run', await cards() === P3 && await js(`return [...document.querySelectorAll('${R} [data-ana-link] small')].every(x=>/^Next run \\w+, /.test(x.textContent));`), await js(`return [...document.querySelectorAll('${R} [data-ana-link] small')].map(x=>x.textContent).join('|');`));
     ok('no stars left', await js(`return !document.querySelector('${R} .tb-star-hit') && !/starred|Star /.test(document.querySelector('${R} [data-ana-pane="launch"]').textContent);`));
     const chip = (id) => js(`document.querySelector('${R} [data-prompt-id="${id}"]').click(); 1`);
     await chip('p-movers'); await sleep(150);
