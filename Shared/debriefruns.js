@@ -19,7 +19,7 @@
  * Plain ES5-ish script, no build step, one global. tests/debriefruns.test.js runs it in a sandbox. */
 (function (root) {
   'use strict';
-  var BASE = 'https://orca.magi-av.workers.dev/v1';
+  var BASE = 'https://orca.vedapatel05.workers.dev/v1';
   var LS = 'a1_debrief_runs', GAP = 5 * 60000, FIRST = 45000, STEP = 15000, SLOW = 60000, STALLED = 25 * 60000, LATER = 10 * 60000, MAX = 40;
   var SHORT = ['id', 'title', 'tag', 'status', 'created_at', 'updated_at', 'ended_at', 'error'];
 
