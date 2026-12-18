@@ -75,6 +75,7 @@ test('lock down this device: typed input is refused, the phone and running work 
   const r = await say($, 'lock down my pc')
   expect(r.drop).toMatch(/HOME-PC is locked/)
   expect(w.runs).toEqual(['rundll32.exe user32.dll,LockWorkStation'])
+  expect(known(w).screen).toBe(known(w).v)
   expect((await say($, 'fix the header')).drop).toMatch(/locked down/)
   expect((await say($, 'fix the header', 'unclassified')).drop).toMatch(/locked down/)
   for (const k of ['bridge', ...WORK]) {
@@ -205,6 +206,7 @@ test('locking during an outage holds here and is sent later', async ($, on) => {
   expect((await say($, 'go')).drop).toMatch(/locked down/)
   expect(w.lk[PC]).toBe(2000)
   expect(known(w).pending).toBeUndefined()
+  expect(known(w).screen).toBe(2000)
 })
 
 test('locked then unlocked during one outage: nothing is sent', async ($, on) => {

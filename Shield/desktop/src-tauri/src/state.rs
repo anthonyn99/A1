@@ -101,6 +101,11 @@ pub struct AgentState {
     #[serde(default)]
     pub remote_v: u64,
 
+    /// The newest Claude Lockdown lock this PC's screen was already locked for
+    /// (docs/Guardian/lockdown.md), so each one locks it once.
+    #[serde(default)]
+    pub claude_v: u64,
+
     /// Custom External Link button id → local file path, mirrored down from
     /// TaskHub's `dashboards/navorder` by shield.html (see its navorder
     /// listener). TaskHub runs in a plain browser tab with no way to launch a

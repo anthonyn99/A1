@@ -58,6 +58,32 @@ pub struct RemoteState {
     pub at: u64,
     #[serde(default, rename = "byName")]
     pub by_name: String,
+    /// Claude Lockdown: the version of the newest lock holding this PC, 0 when
+    /// it is free. Only answered when the poll carries this PC's id.
+    #[serde(default)]
+    pub claude: u64,
+}
+
+/// This PC's Claude Lockdown files, written by its Claude Code plugin
+/// (Guardian/claude): the id it enrolled with, and what it last heard.
+fn lockdown_file(name: &str) -> Option<serde_json::Value> {
+    let home = std::env::var("USERPROFILE").ok()?;
+    let text = std::fs::read_to_string(std::path::Path::new(&home).join(".a1").join(name)).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+/// The id to send, only if it is safe to put in a URL.
+fn lockdown_id(file: Option<serde_json::Value>) -> Option<String> {
+    let id = file?.get("id")?.as_str()?.to_string();
+    let plain = id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    (plain && (8..=64).contains(&id.len())).then_some(id)
+}
+
+/// Lock the screen for this answer? Once per lock, and not for one the plugin
+/// locked the screen for itself when it was asked on this PC (`screen`).
+fn locks_screen(claude: u64, handled: u64, file: Option<serde_json::Value>) -> bool {
+    let own = file.and_then(|f| f.get("screen")?.as_u64()).unwrap_or(0);
+    claude > handled && claude > own
 }
 
 pub fn fetch(profile: &str, key: &str) -> Option<RemoteState> {
@@ -67,7 +93,12 @@ pub fn fetch(profile: &str, key: &str) -> Option<RemoteState> {
     let url = if key.is_empty() {
         format!("{ENDPOINT}?profile={profile}")
     } else {
-        format!("{ENDPOINT}?profile={profile}&k={key}")
+        // The PC's Lockdown id rides on the same poll, so a lock sent from the
+        // phone costs no request of its own.
+        let dev = lockdown_id(lockdown_file("lockdown-device.json"))
+            .map(|id| format!("&dev={id}"))
+            .unwrap_or_default();
+        format!("{ENDPOINT}?profile={profile}&k={key}{dev}")
     };
     let resp = ureq::get(&url)
         .timeout(Duration::from_secs(10))
@@ -203,6 +234,12 @@ impl Poller {
                 match fetch(&s.profile, &s.guard_key) {
                     Some(r) => {
                         backoff = POLL_SECS;
+                        if r.claude > s.claude_v {
+                            crate::state::update(|st| st.claude_v = r.claude);
+                            if locks_screen(r.claude, s.claude_v, lockdown_file("lockdown.json")) {
+                                crate::lock_workstation();
+                            }
+                        }
                         // Monotonic: only ever move forward. A replayed or
                         // stale answer must not re-fire a lockdown that was
                         // already lifted.
@@ -221,5 +258,35 @@ impl Poller {
 
     pub fn stop(&self) {
         self.running.store(false, Ordering::SeqCst);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn an_answer_without_the_lockdown_field_still_reads() {
+        let r: RemoteState = serde_json::from_value(json!({"ok": true, "active": true, "v": 7})).unwrap();
+        assert!(r.active && r.v == 7 && r.claude == 0);
+    }
+
+    #[test]
+    fn each_lock_locks_the_screen_once() {
+        assert!(locks_screen(10, 0, None));
+        assert!(!locks_screen(10, 10, None));
+        assert!(locks_screen(11, 10, Some(json!({"screen": 10}))));
+        assert!(!locks_screen(11, 10, Some(json!({"screen": 11}))));
+        assert!(!locks_screen(0, 10, None));
+    }
+
+    #[test]
+    fn only_a_plain_id_goes_in_the_url() {
+        assert_eq!(lockdown_id(Some(json!({"id": "pc-3584b933a7c6"}))).as_deref(), Some("pc-3584b933a7c6"));
+        for bad in [json!({"id": "pc&k=other-token"}), json!({"id": "short"}), json!({"id": 5}), json!({})] {
+            assert_eq!(lockdown_id(Some(bad)), None);
+        }
+        assert_eq!(lockdown_id(None), None);
     }
 }

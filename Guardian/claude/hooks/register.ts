@@ -88,16 +88,18 @@ async function look($: EngineInterface, c: Ctx): Promise<View> {
     s = await state()
     if (!s?.ok) return { known, off, live: false }
   }
+  let screen = known.screen
   // Locked here while the worker was down, and not unlocked since: tell it now.
   if (c.id && known.pending && pcLocked({ ...NOTHING, pending: known.pending }, off) && s.hasPasscode) {
     const l = await call($, c, 'lock', { device: c.id, by: 'this PC, offline' })
     s = l?.ok ? await state() : null
     if (!s?.ok) return { known, off, live: false }
+    screen = mine(s)?.v ?? screen
   }
   const me = mine(s)
   const next: Known = {
     name: me?.name ?? '', v: me?.v ?? 0, remote: !!s.remote?.locked, hasPasscode: !!s.hasPasscode,
-    devices: (s.devices ?? []) as Device[], verifier: s.verifier ?? null, ...(known.noted ? { noted: known.noted } : {}),
+    devices: (s.devices ?? []) as Device[], verifier: s.verifier ?? null, ...(screen ? { screen } : {}), ...(known.noted ? { noted: known.noted } : {}),
   }
   // Unlocked here while it was down: the page shows it. This unlocks nothing there.
   if (c.id && off && off.at !== known.noted && pcLocked(next, null) && !pcLocked(next, off)) {
@@ -137,8 +139,8 @@ async function lock($: EngineInterface, c: Ctx, w: Who, view: View, target: 'thi
   if (live) {
     const r = await call($, c, 'lock', { device: id, by: w === 'remote' ? 'phone or web' : k.name || 'a PC' })
     if (r?.ok) {
-      await look($, c)
-      if (mine) await lockScreen($)
+      const heard = (await look($, c)).known
+      if (mine) { await save($, c, heard, { ...heard, screen: heard.v }); await lockScreen($) }
       if (id === 'all') return 'Everything is locked: every PC, plus phone and web. Running work continues. ' + open
       return `${r.locked} is locked. Running work continues, and your phone still works. ${open}`
     }

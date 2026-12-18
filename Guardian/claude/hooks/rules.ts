@@ -13,6 +13,7 @@ export type Known = {
   devices: Device[]
   verifier: Verifier | null
   pending?: number              // locked here while the worker was down: when. Sent later.
+  screen?: number               // the newest lock this plugin locked the Windows screen for (Shield skips it)
   noted?: number                // the offline unlock already reported
 }
 // An offline unlock (~/.a1/lockdown-offline.json, written by offline-unlock.mjs).
