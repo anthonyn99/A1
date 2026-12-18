@@ -426,7 +426,7 @@ Claude and Codex lead because they are the strongest coders and the only two
 that drive their own tools:
 
 ```
-Claude CLI (each signed-in slot) -> Codex CLI (each slot) -> Claude (Pro)
+Claude CLI (each signed-in slot) -> Codex CLI (each slot) -> Claude (Paid)
   -> ChatGPT -> Claude (free) -> Gemini -> DeepSeek -> Grok -> Perplexity
 ```
 
@@ -2587,7 +2587,7 @@ is never coming.
 
 ### Daily kickstart
 
-In **Units**, Claude (Pro) and ChatGPT show a kickstart for the corresponding
+In **Units**, Claude (Paid) and ChatGPT show a kickstart for the corresponding
 signed-in Code Mode account. Tony and Veda each have their own settings.
 Claude and Codex share that profile's **Not before** time, 6 AM local by default.
 The toggles and usage caps are separate.
@@ -2658,7 +2658,7 @@ whole mechanism.
 | DeepSeek | ADAM·04 | yes |
 | Perplexity | LILITH·05 | composer, submit, answer and stop probed live |
 | Grok | TABRIS·06 | composer and submit probed live; answer and stop **not** — logged out, Grok accepts the question and never answers |
-| Claude (Pro) | ARMISAEL·07 | selectors shared with BALTHASAR via a merge key; needs its own sign-in |
+| Claude (Paid) | ARMISAEL·07 | selectors shared with BALTHASAR via a merge key; needs its own sign-in |
 
 Perplexity earns its place by being the one member that is search-grounded by
 default: where the others reason from training data, it reads today's page.
@@ -2871,7 +2871,7 @@ browser opened**:
   unit: signed in, a notice on the page, the model label; nothing is sent)
   and by every doctor pass. A check that did not reach the site is not kept.
   Check now is refused while a run holds that unit's browser.
-* **Claude (Pro)**: Code Mode's usage numbers for the Claude account whose
+* **Claude (Paid)**: Code Mode's usage numbers for the Claude account whose
   plan is Pro (`code/agents/limits`, refreshed at most once a minute) — the
   5-hour and weekly bars. claude.ai and Claude Code share one allowance, so
   they are this unit's numbers. "Near limit" uses Code Mode's *Warn me at*.
@@ -2940,7 +2940,7 @@ the four sites that have one (`picker.effort_kind`):
 
 | Unit | Label | Choices | How the site shows it |
 |---|---|---|---|
-| Claude, Claude (Pro) | Effort | Low, Medium, High, Extra, Max | the model menu's Effort submenu, `aria-checked` |
+| Claude, Claude (Paid) | Effort | Low, Medium, High, Extra, Max | the model menu's Effort submenu, `aria-checked` |
 | Gemini | Extended thinking | On / Off | an item in the mode menu with the "Selected" check |
 | ChatGPT | Think | On / Off | `aria-pressed` button by the composer |
 | DeepSeek | DeepThink | On / Off | `aria-pressed` button by the composer |

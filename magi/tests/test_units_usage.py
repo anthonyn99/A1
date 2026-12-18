@@ -2,7 +2,7 @@
 
 * `units.summarize` is the one verdict: limited (account at 100%, a notice at
   the last check, a limit a run hit) > near (a number past warn_at) > signed
-  out > fell back > OK > not used yet. Only Claude (Pro) has numbers.
+  out > fell back > OK > not used yet. Only Claude (Paid) has numbers.
 * `usage._snapshot_limit` no longer reads the user's own prompt, saved in the
   failure's page snapshot, as the site's limit notice (the "fix first").
 * Brainstorm turns count: a member limited in a round is limited for runs.

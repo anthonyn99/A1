@@ -9,7 +9,7 @@
  *     (notes from a module's documents).
  * Whichever provider Veda picked in AI settings answers them.
  *
- *   bridge     Claude Pro through the local browser bridge (tools/sos-browser,
+ *   bridge     Claude Paid through the local browser bridge (tools/sos-browser,
  *              mode 'ask'). No API key; spends the subscription.
  *   anthropic  The Claude API with her own key, via the official SDK
  *              (vendored — StudyOS has no bundler).
@@ -28,7 +28,7 @@ import * as pipeline from './pipeline.js';
 const KEY = 'studyos_ai_v1';
 
 export const PROVIDERS = {
-  bridge:    { label: 'Claude Pro (local bridge)', needsKey: false },
+  bridge:    { label: 'Claude Paid (local bridge)', needsKey: false },
   anthropic: { label: 'Anthropic API', needsKey: true, defaultModel: 'claude-opus-5-5' },
   openai:    { label: 'OpenAI-compatible', needsKey: true, defaultModel: '',
                defaultBase: 'https://api.openai.com/v1' },
@@ -180,7 +180,7 @@ export function active() {
   const model = id === 'bridge' ? 'claude.ai' : (s.models[id] || PROVIDERS[id].defaultModel || '');
   let problem = '';
   if (id === 'bridge') {
-    if (!pipeline.enabled() || !pipeline.isLocalBridge()) problem = 'The Claude Pro provider needs the local bridge switched on in config.';
+    if (!pipeline.enabled() || !pipeline.isLocalBridge()) problem = 'The Claude Paid provider needs the local bridge switched on in config.';
   } else if (!s.keys[id]) problem = `Add your ${PROVIDERS[id].label} key in AI settings.`;
   else if (!model && id !== 'orca') problem = `Name a model for ${PROVIDERS[id].label} in AI settings.`;
   return { id, label: PROVIDERS[id].label, model, key: s.keys[id] || '',
@@ -580,7 +580,7 @@ export async function generateText(o) {
     throw new AIError('These PDFs are over 50 MB together — pick fewer at a time.', { kind: 'too_large' });
   }
   if (a.id === 'bridge' && pdfs.length > 1) {
-    throw new AIError('The Claude Pro bridge takes one PDF at a time — pick one, or use ORCA in AI settings.', { kind: 'setup' });
+    throw new AIError('The Claude Paid bridge takes one PDF at a time — pick one, or use ORCA in AI settings.', { kind: 'setup' });
   }
 
   let servedBy = '';

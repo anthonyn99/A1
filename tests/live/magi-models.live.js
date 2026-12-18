@@ -1,7 +1,7 @@
 // LIVE test -- drives the real engine on this PC (not run by run-all.js).
 // Run: node tests/live/magi-models.live.js       Screenshots: %TEMP%/magi-live-shots
 //
-// Phase 11B end to end on the REAL accounts (Claude Pro with usage credits
+// Phase 11B end to end on the REAL accounts (Claude Paid with usage credits
 // off; Codex on a free ChatGPT account). Every setting it changes is put
 // back in `finally`.
 //   1. row       the model row shows Claude and Codex on Auto with a usage meter.
@@ -140,7 +140,7 @@ async function restore() {
       await click(c, '.code-model[data-agent="claude"]');
       ok('it opens with the account\'s models', await waitFor(c, sheetOpen, 15000));
       const acct = await evalJs(c, 'document.querySelector(".model-acct").textContent');
-      ok('it says the plan and that credits are off', /Pro plan/.test(acct) && /usage credits off/.test(acct), acct);
+      ok('it says the plan and that credits are off', /Paid plan/.test(acct) && /usage credits off/.test(acct), acct);
       const fable = await evalJs(c, `(()=>{const b=document.querySelector('.model-opt[data-model="claude-fable-5-1"]'); return b ? {dis: b.disabled, t: b.textContent} : null;})()`.replace(/^/, 'return '));
       ok('Fable 5.1 is listed but cannot be chosen, with the reason', fable && fable.dis && /usage credits/.test(fable.t), fable && fable.t.slice(0, 120));
       ok('Auto is selected and recommended', await evalJs(c, `document.querySelector('.model-opt[data-model="auto"]').classList.contains("on")`));

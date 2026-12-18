@@ -2,9 +2,9 @@
 // Run: node tests/live/magi-kickstart.live.js   Screenshots: %TEMP%/magi-live-shots
 // VERIFY_ONLY=1 uses a read-only snapshot from the engine and mocks button responses.
 //
-// The daily Claude (Pro) kickstart section in the Units sheet. Sends nothing
+// The daily Claude (Paid) kickstart section in the Units sheet. Sends nothing
 // unless RUN=1 (then one ~670-token Haiku message through "Send now").
-//   1. Claude (Pro) has a switch, a status line and Send now, alongside Codex when signed in
+//   1. Claude (Paid) has a switch, a status line and Send now, alongside Codex when signed in
 //   2. Not before / the weekly cap / the message save to the engine and come back
 //   3. switching it off folds the options away; on brings them back
 //   4. at 390px it fits: no sideways scroll, 36px+ fields
@@ -52,7 +52,7 @@ const setField = (sel, value) => `(() => { const i = ${BOX}.querySelector(${JSON
 (async () => {
   const panels = await enginePanels();
   const before = panels['claude-pro'];
-  if (!before) { console.log('  no kickstart on this engine (no Claude Pro account in Code Mode)'); process.exit(1); }
+  if (!before) { console.log('  no kickstart on this engine (no Claude Paid account in Code Mode)'); process.exit(1); }
   const c = await connect();
   await c.send('Page.enable'); await c.send('Runtime.enable');
   const errs = [];
@@ -84,7 +84,7 @@ const setField = (sel, value) => `(() => { const i = ${BOX}.querySelector(${JSON
         return Promise.resolve(new Response('{}', {status:404}));
       };
       link.api = origin; link.where = 'local';
-      S.providers = Object.keys(sample).map(id => ({id, display_name:id === 'chatgpt' ? 'ChatGPT' : 'Claude (Pro)'}));
+      S.providers = Object.keys(sample).map(id => ({id, display_name:id === 'chatgpt' ? 'ChatGPT' : 'Claude (Paid)'}));
       await loadUnitsUsage(); return 1;`);
   }
   ok('engine online', await waitFor(c, 'online()', 30000));

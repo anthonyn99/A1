@@ -80,7 +80,7 @@ def test_every_unit_the_panel_names_still_exists():
     )["sites"]
     names = {s.get("display_name", sid) for sid, s in sites.items()}
     # Substring, not equality: a display name may qualify the account it is
-    # signed in to ("Claude (free)", "Claude (Pro)") and that is still Claude.
+    # signed in to ("Claude (free)", "Claude (Paid)") and that is still Claude.
     # Exact matching read those as Claude being unconfigured, which is the
     # opposite of true and would have had someone deleting it from the panel.
     def configured(model: str) -> bool:
@@ -457,7 +457,7 @@ def test_the_units_limits_claims_still_hold():
     # route that launches is a POST the console sends only from a tap.
     assert PAGE.count("/api/units/${encodeURIComponent(id)}/check") == 1
     assert "chk.onclick = () => unitCheckNow(id)" in PAGE
-    # "Only Claude (Pro) has real numbers".
+    # "Only Claude (Paid) has real numbers".
     assert units.PRO_UNIT == "claude-pro"
     # "The Doctor's limit section reads the same verdict".
     assert "if (d.unit) {" in PAGE[PAGE.index("function docActiveLimits"):][:600]
@@ -469,7 +469,7 @@ def test_the_model_choice_claims_still_hold():
     from magi.browser import picker
     from magi.settings import load_settings
     s = load_settings()
-    # "under Claude, Claude (Pro), Gemini and Grok, the only sites with a
+    # "under Claude, Claude (Paid), Gemini and Grok, the only sites with a
     # picker ... (ChatGPT, Perplexity and DeepSeek answer on their default)".
     have = {u for u in s.sites if picker.has_picker(s.site(u))}
     assert have == {"claude", "claude-pro", "gemini", "grok"}
@@ -490,7 +490,7 @@ def test_the_effort_choice_claims_still_hold():
     from magi.browser import picker
     from magi.settings import load_settings
     s = load_settings()
-    # "Claude and Claude (Pro) have Effort (Low, Medium, High, Extra, Max),
+    # "Claude and Claude (Paid) have Effort (Low, Medium, High, Extra, Max),
     # Gemini has Extended thinking, ChatGPT Think and DeepSeek DeepThink".
     got = {u: (picker.effort_label(s.site(u)), picker.effort_options(s.site(u)))
            for u in s.sites if picker.effort_kind(s.site(u))}

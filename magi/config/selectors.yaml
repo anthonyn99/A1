@@ -385,7 +385,7 @@ sites:
   # user-data directory from claude/, which is the whole mechanism.
   claude-pro:
     <<: *claude
-    display_name: Claude (Pro)
+    display_name: Claude (Paid)
     accent: "#d0a88a"
     # The Pro account's picker (U1 2026-09-28): + Opus 5.5 and "More models".
     model_known:

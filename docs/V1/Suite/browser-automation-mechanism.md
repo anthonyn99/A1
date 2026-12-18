@@ -30,7 +30,7 @@ None of it is essential to the concept; it's what makes it *robust*.
 ## Why not just use the real API?
 
 MAGI's answer, specifically: the browser path spends a **paid chat
-subscription** (ChatGPT Plus, Claude Pro, etc.) instead of **per-token API
+subscription** (ChatGPT Plus, Claude Paid, etc.) instead of **per-token API
 credit**. If your use case is the same — you or your users already pay for
 the chat product and want to avoid separate API billing — the browser route is
 the reason to do this at all. If you have API budget, use the API; it is far

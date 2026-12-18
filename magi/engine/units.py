@@ -8,7 +8,7 @@ happened on THIS engine, for THIS profile:
   limits with the reset time the site gave;
 * the last "Check now" (or doctor pass) per unit, kept beside the database in
   `unit_checks.json`: signed in or not, a notice on the page, the model label;
-* for Claude (Pro), Code Mode's own usage numbers for the same account
+* for Claude (Paid), Code Mode's own usage numbers for the same account
   (`code/agents/limits`, read from Anthropic's usage endpoint). claude.ai and
   Claude Code share one allowance, so those percentages ARE this unit's.
 
@@ -17,7 +17,7 @@ so Tony's and Veda's units never see each other's state.
 
 The rule from Phase U1 holds: show only what a site or an account said. No
 count is invented for a unit that shows none; "near a limit" exists only
-where there is a number (Claude Pro).
+where there is a number (Claude Paid).
 """
 
 from __future__ import annotations
@@ -132,7 +132,7 @@ async def facts(db_path: str | Path, provider_id: str) -> dict:
         return {"model": "", "model_fallback": "", "model_at": None, "last_seen_at": None}
 
 
-# ── Claude (Pro): Code Mode's numbers ────────────────────────────────────────
+# ── Claude (Paid): Code Mode's numbers ────────────────────────────────────────
 
 def _epoch_iso(v: Any) -> str | None:
     try:
@@ -282,7 +282,7 @@ def summarize(*, provider_id: str, display_name: str, recent: dict, facts: dict,
 
 async def unit(db_path: str | Path, provider, *, checks: dict | None = None,
                account: dict | None | bool = False) -> dict:
-    """One provider's entry. `account=False` means "look it up" (Claude Pro
+    """One provider's entry. `account=False` means "look it up" (Claude Paid
     only); pass a dict or None to reuse one already read."""
     if checks is None:
         checks = load_checks(db_path)

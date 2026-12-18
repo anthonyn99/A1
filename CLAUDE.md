@@ -218,6 +218,9 @@ here in full and wins over any older doc:
 - **A new PC** ("I switched PCs", "set up TradeHub here"; rulebook 21): clone A1 and A1-Priv side by side, then run
   `C:\Users\antho\Desktop\A1-Priv\tools\pc-setup.ps1`; what stays local and why is A1-Priv
   `docs/TradeHub/new-pc.md` (keep it true: anything new that lives only on a PC joins it in the same change).
+- **Tony's Claude plan is called "Paid"** ("Claude Paid", "Claude (Paid)"), never Pro or Max, on every screen, message
+  and current doc, both sides: the plan can change (2026-12-18). Claude Free keeps its name; internal ids (`claude_pro`) stay.
+  `claude-paid-name` tests in A1, A1-Priv and ORCA enforce it.
 - **Every doc, plan and README goes in [docs/](docs/)**, whatever project it
   is for (a project's own subfolder there if it has several). Only this file,
   `.claude/skills/` and the root `README.md` stay outside it.

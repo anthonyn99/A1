@@ -6,7 +6,7 @@
 //      unit carries its dot, and its tooltip is the sheet's line
 //   2. the sheet: one row per unit, each with a state line, a Check now, a
 //      "checked" line; a limited unit says "Limited until <time> (in …)" when
-//      the engine has a reset time; Claude (Pro) shows Code Mode's bars
+//      the engine has a reset time; Claude (Paid) shows Code Mode's bars
 //   3. Check now on ONE unit (CHECK=deepseek by default; a real headless
 //      browser, nothing sent, ~20-40s): the row says Checking…, then
 //      "checked just now"
@@ -87,7 +87,7 @@ const ROW = (id) => `document.querySelector('.unit-lim[data-unit="${id}"]')`;
     return document.querySelectorAll('.unit-lim[data-unit="claude-pro"] .unit-lim-bar').length + "|" + Object.keys(u.account.windows).length; })()`);
   if (pro !== 'none') {
     const [bars, wins] = pro.split('|');
-    ok("Claude (Pro) shows Code Mode's usage bars", +bars > 0 && bars === wins, pro);
+    ok("Claude (Paid) shows Code Mode's usage bars", +bars > 0 && bars === wins, pro);
   } else console.log('  (no Pro account in Code Mode on this engine: no bars to check)');
   await shot(c, 'units-sheet');
 

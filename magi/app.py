@@ -2464,7 +2464,7 @@ async def doctor(
 @app.get("/api/units/usage")
 async def units_usage():
     """Every unit's limit state and model, from what this engine has already
-    seen -- runs, Brainstorm turns, the last check, and for Claude (Pro) Code
+    seen -- runs, Brainstorm turns, the last check, and for Claude (Paid) Code
     Mode's usage numbers for the same account. Opens no browser; see
     engine/units.py. Per profile: the database and the checks file live in
     the profile's own data folder."""

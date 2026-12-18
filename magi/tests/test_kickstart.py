@@ -1,4 +1,4 @@
-"""The daily Claude (Pro) kickstart (engine/kickstart.py).
+"""The daily Claude (Paid) kickstart (engine/kickstart.py).
 
 `decide()` is the whole policy, so every branch is pinned here: it must never
 send past the weekly cap, never send into a window that is already open, and

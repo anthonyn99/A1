@@ -39,7 +39,7 @@ window.SOS.store = store;
 
 /* ── AI: settings, and notes from a module's PDFs ──────────────────────────
  * NOT behind the bridge flag: with an ORCA (or other) key in AI settings it
- * needs no bridge at all. Only the "Claude Pro" provider and Office-to-PDF
+ * needs no bridge at all. Only the "Claude Paid" provider and Office-to-PDF
  * conversion do, and they say so when used without one. */
 (async function aiTools() {
   if (window.SOS.__aiBooted) return;          // a second boot.js?x= import

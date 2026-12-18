@@ -5,7 +5,7 @@
 // question (a live run with non-default models is done by hand; see
 // docs/MAGI/magi-plan.md "Phase U4"). Checks:
 //   1. every unit's /api/units/usage entry says whether it has a picker; the
-//      sheet shows a Model dropdown on exactly those (Claude, Claude (Pro),
+//      sheet shows a Model dropdown on exactly those (Claude, Claude (Paid),
 //      Gemini, Grok) and a "no picker" line on the rest
 //   2. "Site default" is the first option; locked models are shown, disabled
 //   3. choosing a model saves it on the engine (read back through the API),
@@ -80,7 +80,7 @@ const BOX = (id) => `document.querySelector('.unit-pick[data-unit="${id}"]')`;
     boxes.filter((b) => b.sel).map((b) => b.id).join(','));
   ok('the others say they answer on their default', boxes.filter((b) => !b.pickable).every((b) => /answers on its default/.test(b.text)));
   const pickable = boxes.filter((b) => b.sel).map((b) => b.id).sort().join(',');
-  ok('Claude, Claude (Pro), Gemini and Grok are the pickable ones',
+  ok('Claude, Claude (Paid), Gemini and Grok are the pickable ones',
     boxes.filter((b) => b.sel).every((b) => ['claude', 'claude-pro', 'gemini', 'grok'].includes(b.id)), pickable);
 
   // -- 2. Site default first, locked shown but disabled -------------------------

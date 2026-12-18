@@ -75,7 +75,7 @@ answers any 2FA. Claude then asks each unit one question.
 |---|---|---|---|---|---|
 | ChatGPT | | | | | |
 | Claude (free) | | | | | |
-| Claude (Pro) | | | | | |
+| Claude (Paid) | | | | | |
 | Gemini | | | | | |
 | Perplexity | | | | | |
 | Grok | | | | | |

@@ -1,7 +1,7 @@
 """StudyOS local browser bridge.
 
 Runs Claude asks through the logged-in browser (driver.py) for StudyOS's
-"Claude Pro (browser)" AI provider (js/modules/ai.js), plus the PC-side helpers
+"Claude Paid (browser)" AI provider (js/modules/ai.js), plus the PC-side helpers
 StudyOS and TaskHub need:
 
   POST   /api/ai/jobs           create an ask -> { ok, job }

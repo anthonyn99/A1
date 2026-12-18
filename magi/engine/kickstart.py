@@ -4,8 +4,8 @@ Claude's five-hour allowance starts counting at the first message, not on the
 clock. Tony used to send "hi" by hand in the morning so the resets fell where
 he wanted them -- 7:00 opens 7-12, 12-17, 17-22, 22-03 -- instead of wherever
 the day's first real question happened to land. This does it once a day, on
-each person's engine (Tony's and Veda's) for that person's own Claude Pro
-account in Code Mode, whether or not Claude (Pro) is ticked.
+each person's engine (Tony's and Veda's) for that person's own Claude Paid
+account in Code Mode, whether or not Claude (Paid) is ticked.
 
 One account, one send a day, per PC: the "system" Code Mode slot is the
 CLI's own ~/.claude, which every profile on a PC shares. So Veda's engine
@@ -546,7 +546,7 @@ def next_sleep(now: float | None = None, agent: str = "claude") -> float:
 
 async def auto_loop(agent: str = "claude") -> None:
     """Started with the engine; the first tick is "when the engine comes
-    online". Does nothing without a Claude Pro account in this profile's
+    online". Does nothing without a Claude Paid account in this profile's
     Code Mode."""
     await asyncio.sleep(FIRST_TICK_S)
     while True:
@@ -559,7 +559,7 @@ async def auto_loop(agent: str = "claude") -> None:
 
 def panel(agent: str = "claude") -> dict | None:
     """What the Units sheet shows, or None where the feature does not exist
-    (no Claude Pro account signed in to this profile's Code Mode)."""
+    (no Claude Paid account signed in to this profile's Code Mode)."""
     if not available(agent):
         return None
     st = state(agent)

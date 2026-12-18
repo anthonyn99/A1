@@ -172,7 +172,7 @@ window.STUDYOS_CONFIG = {
     },
 
     /* The LOCAL BROWSER BRIDGE (V1/tools/sos-browser/server.py), read by
-     * js/modules/pipeline.js. It serves the "Claude Pro (browser)" AI provider
+     * js/modules/pipeline.js. It serves the "Claude Paid (browser)" AI provider
      * (one claude.ai ask per job, spending the Pro subscription, no API key),
      * turns slide decks and Word files into PDFs, and runs D2L sync. It works
      * only on this PC, while the bridge runs (it starts at logon:

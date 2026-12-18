@@ -78,7 +78,7 @@ const STUB = `(() => {
   // Orca: runs live in sessionStorage, so a reload finds them. window.__orca drives it.
   const O = window.__orca = { calls: [], get d() { return JSON.parse(sessionStorage.getItem('__orca') || '{"runs":[],"mode":""}'); }, set d(v) { sessionStorage.setItem('__orca', JSON.stringify(v)); },
     edit(f) { const d = O.d; f(d); O.d = d; } };
-  const NAMES = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', deepseek: 'DeepSeek', perplexity: 'Perplexity', grok: 'Grok', 'claude-pro': 'Claude Pro' };
+  const NAMES = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', deepseek: 'DeepSeek', perplexity: 'Perplexity', grok: 'Grok', 'claude-pro': 'Claude Paid' };
   const J = (x, status = 200) => Promise.resolve(new Response(JSON.stringify(x), { status }));
   const fail = (status, kind, message) => J({ error: { kind, message } }, status);
   const orca = (u, opts) => {

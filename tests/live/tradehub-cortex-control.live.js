@@ -159,7 +159,7 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
     await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy')`, 8000); await sleep(300);
     const orcaBefore = (api.posted.orca || []).length;
     await js(`${q('[data-ncx="refresh"]')}.click(); 1`);
-    ok('Refresh models re-reads both lists on the PC (Claude Pro and Claude Free)', await (async () => { for (let i = 0; i < 60; i++) { const ps = (api.posted.orca || []).slice(orcaBefore).map((x) => x.method + ' ' + x.p); if (ps.includes('POST /v1/models/refresh') && ps.includes('POST /v1/models/refresh-free') && ps.includes('GET /v1/models')) return true; await sleep(100); } return false; })(),
+    ok('Refresh models re-reads both lists on the PC (Claude Paid and Claude Free)', await (async () => { for (let i = 0; i < 60; i++) { const ps = (api.posted.orca || []).slice(orcaBefore).map((x) => x.method + ' ' + x.p); if (ps.includes('POST /v1/models/refresh') && ps.includes('POST /v1/models/refresh-free') && ps.includes('GET /v1/models')) return true; await sleep(100); } return false; })(),
       JSON.stringify((api.posted.orca || []).slice(orcaBefore).map((x) => x.method + ' ' + x.p)));
     await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy')`, 8000); await sleep(300);
     await js(`${q('[data-ncx="research"]')}.click(); 1`);

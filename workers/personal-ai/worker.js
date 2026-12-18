@@ -3276,7 +3276,7 @@ function b64url(data) {
 // cached in KV, so a page opening a hundred times costs one AI call.
 //
 //   1. ORCA (Tony's own router, key TONY_ORCA_KEY): DeepSeek first, then the
-//      other FREE accounts in turn (Tony, 2026-10-11: never Claude Pro or
+//      other FREE accounts in turn (Tony, 2026-10-11: never Claude Paid or
 //      Claude free, so never "ORCA's own pick" either, which could land on
 //      them). Every routable ORCA model on Tony's profile is a signed-in BROWSER
 //      account, which only answers while his PC bridge is up; ORCA then says

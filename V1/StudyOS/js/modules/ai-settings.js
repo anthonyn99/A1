@@ -12,7 +12,7 @@ import { ensureStyle } from './study-style.js';
 import { escapeHtml as esc } from './md.js';
 
 const BLURB = {
-  bridge: 'Your Claude Pro plan, through the bridge on this PC. No key.',
+  bridge: 'Your Claude Paid plan, through the bridge on this PC. No key.',
   anthropic: 'Claude with your own API key. Billed per use.',
   openai: 'OpenAI, OpenRouter, Groq or any compatible API.',
   gemini: 'Google Gemini with your API key.',
@@ -78,7 +78,7 @@ export function render() {
 
       <div class="ais-panel">
         ${p === 'bridge' ? `
-          <div class="ais-note"><span>Uses the Claude Pro account signed in on the bridge's browser. Each request is one
+          <div class="ais-note"><span>Uses the Claude Paid account signed in on the bridge's browser. Each request is one
             Claude message. The bridge must be running on this PC:
             <code>python server.py autostart</code> once, in <code>V1/tools/sos-browser</code>.</span></div>` : `
           ${p === 'openai' || p === 'orca' ? `

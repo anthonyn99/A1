@@ -1,6 +1,6 @@
 """Claude (free)'s message cap, recognised without anyone tapping "Check now".
 
-Claude (Pro) is read from Code Mode's usage numbers. The free account has no
+Claude (Paid) is read from Code Mode's usage numbers. The free account has no
 such numbers, but its cap is written on the page itself: a plain load of
 claude.ai/new shows "You are out of free messages until 11:40 AM" (verified
 2026-10-06, nothing sent). So this loop watches the cap the cheap way:

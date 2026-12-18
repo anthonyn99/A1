@@ -154,7 +154,7 @@ async def _open(page: Page, site) -> bool:
 
 
 async def _open_more(page: Page, site) -> bool:
-    """Hover "More models" (Claude Pro's older models live in a submenu)."""
+    """Hover "More models" (Claude Paid's older models live in a submenu)."""
     more = await resolve.resolve(page, site.model_more, timeout_ms=0)
     if more is None:
         return False

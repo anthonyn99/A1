@@ -2,7 +2,7 @@
  * StudyOS — bridge client
  * ============================================================================
  * The browser half of the local bridge (tools/sos-browser): a file's bytes,
- * Office files as PDF, and the bridge's `ask` jobs (the "Claude Pro" AI
+ * Office files as PDF, and the bridge's `ask` jobs (the "Claude Paid" AI
  * provider in ai.js), watched until they finish.
  *
  * It never sees an API key: those stay in this device's AI settings (ai.js).
@@ -149,7 +149,7 @@ export function pdfOf(file) {
  */
 export async function ask({ fileId, sourceName, promptId, promptVersion, prompt, fileB64, classId }) {
   if (!enabled()) throw new Error('pipeline disabled');
-  if (!isLocalBridge()) throw new Error('the Claude Pro provider needs the local bridge');
+  if (!isLocalBridge()) throw new Error('the Claude Paid provider needs the local bridge');
   const out = await request('/api/ai/jobs', {
     method: 'POST',
     body: JSON.stringify({

@@ -64,7 +64,7 @@ per ask).
 | Provider | Needs | Notes |
 |---|---|---|
 | ORCA | an `orca_sk_` key | Any model ORCA drives: Claude, ChatGPT, DeepSeek, Gemini, Perplexity. |
-| Claude Pro (local bridge) | the bridge running | Mode `ask`: one fresh claude.ai chat per request, file attached each time. Spends Pro messages. |
+| Claude Paid (local bridge) | the bridge running | Mode `ask`: one fresh claude.ai chat per request, file attached each time. Spends Pro messages. |
 | Anthropic API | an API key | Official SDK, vendored at `vendor/anthropic-sdk-0.129.0/`. |
 | OpenAI-compatible | key + model (+ base URL) | The model must read PDFs. |
 | Google Gemini | key + model | The model must read PDFs. |
@@ -133,7 +133,7 @@ python driver.py doctor --site claude
 
 | Route | For |
 |---|---|
-| `POST /api/ai/jobs`, `GET /api/ai/jobs/<id>` | The Claude Pro provider: one `ask` job each. Jobs run one at a time on a background thread and are journaled to `jobs.json`. Jobs of the removed modes (`rewrite`, `notebooklm`, `kit`) fail instead of running. |
+| `POST /api/ai/jobs`, `GET /api/ai/jobs/<id>` | The Claude Paid provider: one `ask` job each. Jobs run one at a time on a background thread and are journaled to `jobs.json`. Jobs of the removed modes (`rewrite`, `notebooklm`, `kit`) fail instead of running. |
 | `POST /api/convert/pdf` | A slide deck or Word file → its PDF |
 | `POST /api/d2l/*`, `GET /api/d2l/staged/...` | D2L course sync (`d2l.py`), and `/api/d2l/detail`: assignment prep's read of items due within a week (`d2l_detail.py`) |
 | `POST /api/assign/workspace`, `/api/assign/open`, `/api/assign/draft` | Assignment prep: make or refresh an item's folder, open it in VS Code or Explorer, read her draft for the check (`workspace.py`, origin-gated) |
