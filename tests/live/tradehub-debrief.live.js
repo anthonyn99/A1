@@ -91,7 +91,7 @@ const STUB = `(() => {
       var d=JSON.parse(sessionStorage.getItem('__fakefs_docs')||'{}'); d['dashboards/market_calendar']={events:${JSON.stringify(EVENTS)}, generatedAt: Date.now()}; sessionStorage.setItem('__fakefs_docs',JSON.stringify(d)); 1`);
     await c.send('Page.navigate', { url: ORIGIN + '/A1/tradehub.html' + hash });
     if (!(await until("window.tbAnalysis && window.__fakeFs && document.querySelector('.tb-navtab,[data-bnav]')", 25000))) return false;
-    await sleep(300); await nav(page);
+    if (hash) return true; await sleep(300); await nav(page);
     return until(`document.querySelector('${R} .cat-play')`, 12000);
   };
   // The card that holds this release.
@@ -177,7 +177,7 @@ const STUB = `(() => {
 
     // ── The link TaskHub uses ──
     const want = await js('return window.__sent[0].tag;');
-    if (!(await open('portfolio', '#debrief=' + want))) await nav('portfolio');
+    await open('portfolio', '#debrief=' + want);
     ok('#debrief=<tag> opens Catalysts and its popup', await until(`document.querySelector('${R} .cdb-pop .rpd')`, 12000), await js('return location.hash;'));
     ok('...and the address is clean again', await js(`return location.hash==='';`));
     await js(`document.querySelector('${R} .cdb-pop .tb-x-close').click(); location.hash='#debrief=dl_none'; 1`);
