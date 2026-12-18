@@ -196,6 +196,14 @@ const STUB = `(() => {
     await key('Escape'); await sleep(200);
 
     if (tag === 'pc') {
+      // ── Memory ── (rulebook 22): opened and closed over and over, nothing stays behind.
+      const turns = async (n) => { for (let i = 0; i < n; i++) {
+        await js(`document.querySelector('${R} .cat-dbtn').click(); 1`); await until(`document.querySelector('${R} .cdb-pop .rpd')`, 3000); await js(`document.querySelector('${R} .cdb-pop .tb-x-close').click(); 1`); await sleep(60);
+        await js(`document.querySelector('${R} .cat-dgear').click(); 1`); await until(`document.querySelector('${R} .dbf-modal')`, 3000); await key('Escape'); await sleep(60); } };
+      const count = async () => { await sleep(1200); await c.send('HeapProfiler.collectGarbage'); await c.send('HeapProfiler.collectGarbage'); const m = Object.fromEntries((await c.send('Performance.getMetrics')).result.metrics.map((x) => [x.name, x.value])); return { nodes: m.Nodes, listeners: m.JSEventListeners, heap: Math.round(m.JSHeapUsedSize / 1e5) / 10 }; };
+      await c.send('Performance.enable'); await turns(6); const m1 = await count(); await turns(20); const m2 = await count();
+      ok('opening and closing the popups 20 times leaves nothing behind', m2.nodes - m1.nodes < 400 && m2.listeners - m1.listeners < 20 && m2.heap - m1.heap < 4, JSON.stringify([m1, m2]));
+
       // ── Usage ──
       await sleep(3000); await js('window.__net=[]; 1'); await sleep(20000);
       const idle = await js(`return JSON.stringify(window.__net.filter(x=>/orca|personal-ai|quant-api/.test(x)));`);
