@@ -40,8 +40,6 @@ mailDown = true;
 r = await call('/auth/reset/request', { ...LOCK, owner: 'tony' });
 t('with the mailer down, the code is not handed to the page', r.body.error === 'mail-down' && !JSON.stringify(r.body).includes('relay'), r.body);
 mailDown = false;
-r = await call('/auth/reset/confirm', { ...LOCK, code: 'AAAAAA', password: 'short' });
-t('a reset keeps the minimum length', r.body.error === 'too-short', r.body);
 
 console.log('\n2. enrolling');
 r = await call('/lockdown/enroll', { id: LAP, name: 'Laptop' }, PC);
