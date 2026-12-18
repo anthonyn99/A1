@@ -23,9 +23,9 @@ const ok = (name, cond, extra) => {
 const ny = (off) => new Date(Date.now() + off * 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 const TODAY = ny(0), YDAY = ny(-1);
 const EVENTS = [
-  { id: 'a1', kind: 'macro', category: 'inflation', name: 'November CPI Report', date: TODAY, time: '00:01', importance: 'high' },
-  { id: 'a2', kind: 'macro', category: 'jobs', name: 'Initial Jobless Claims', date: TODAY, time: '00:01', importance: 'medium' },
-  { id: 'a3', kind: 'macro', category: 'housing', name: 'Existing Home Sales', date: TODAY, time: '01:30', importance: 'medium' },
+  { id: 'a1', kind: 'macro', category: 'inflation', name: 'November CPI Report', date: TODAY, time: '03:30', importance: 'high' },
+  { id: 'a2', kind: 'macro', category: 'jobs', name: 'Initial Jobless Claims', date: TODAY, time: '03:30', importance: 'medium' },
+  { id: 'a3', kind: 'macro', category: 'housing', name: 'Existing Home Sales', date: TODAY, time: '04:30', importance: 'medium' },
   { id: 'a4', kind: 'macro', category: 'growth', name: 'Q3 GDP (Third Estimate)', date: TODAY, time: '23:59', importance: 'high' },
   { id: 'b1', kind: 'macro', category: 'fed', name: 'FOMC Minutes', date: ny(3), time: '14:00', importance: 'high' },
 ];
