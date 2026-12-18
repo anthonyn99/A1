@@ -1,0 +1,5 @@
+{
+  "name": "a1-guardian",
+  "owner": { "name": "A1" },
+  "plugins": [{ "name": "lockdown", "source": "./", "description": "Claude Lockdown, part of Guardian" }]
+}

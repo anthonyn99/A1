@@ -1,0 +1,5 @@
+{
+  "name": "lockdown",
+  "version": "1.0.0",
+  "description": "Claude Lockdown: lock this PC, or every device, against new input for Claude Code. Say \"lock down this device\" or \"unlock\"."
+}
