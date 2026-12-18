@@ -194,7 +194,7 @@ function corsHeaders(origin) {
   return {
     'Access-Control-Allow-Origin': allow,
     'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, X-A1-Pass',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin'
   };
@@ -337,6 +337,17 @@ export default {
     if (path.startsWith('/shield/')) {
       try {
         return await handleShield(path, request, env, origin, url);
+      } catch (e) {
+        return json({ ok: false, error: e.message || 'server error' }, origin, 500);
+      }
+    }
+
+    // Claude Lockdown and its connector (lockdown.js, docs/Guardian/lockdown.md).
+    // Loaded only here, so a fault in it cannot take the routes above down.
+    if (path.startsWith('/lockdown/') || path.startsWith('/.well-known/oauth-')) {
+      try {
+        const { handleLockdown } = await import('./lockdown.js');
+        return await handleLockdown(path, request, env, origin, url, LOCKDOWN_DEPS);
       } catch (e) {
         return json({ ok: false, error: e.message || 'server error' }, origin, 500);
       }
@@ -1356,6 +1367,14 @@ async function handleShield(path, request, env, origin, url) {
     if (!tok || !tok.k || !tokensMatch(tok.k, given)) {
       return json({ ok: false, error: 'badkey' }, origin, 403);
     }
+    // A PC set up for Claude Lockdown asks about itself in the same poll, so
+    // Shield can lock its Windows screen when it was locked from elsewhere.
+    const dev = url.searchParams.get('dev');
+    if (dev) {
+      let claude = 0;
+      try { claude = await (await import('./lockdown.js')).shieldLockVersion(env, profile, dev); } catch (e) {}
+      return json({ ok: true, ...rec, claude }, origin);
+    }
     return json({ ok: true, ...rec }, origin);
   }
 
@@ -1453,12 +1472,13 @@ async function handleAuth(path, request, env, origin) {
   if (path === '/auth/journal/set-lock') {
     const { journal, entryId, password, hint, current } = body;
     if (!journal || !entryId || !password) return json({ ok: false, error: 'missing fields' }, origin, 400);
+    if (tooShort(journal, entryId, password)) return json({ ok: false, error: 'too-short', min: CLAUDE_MIN }, origin, 400);
     const k = jKey(journal, entryId);
     const existing = await getJSON(env, k);
     // A profile lock is what a pass is minted from, so creating one where none
     // exists (the open first-run path below) would let anyone mint a pass.
     // It takes a valid pass or the operator's setup key instead.
-    if (!existing && isPassLock(journal, entryId)) {
+    if (!existing && isGuardedLock(journal, entryId)) {
       const okPass = await readA1Pass(body.pass, env);
       const okKey = env.AUTH_SETUP_KEY && safeEq(body.setupKey, env.AUTH_SETUP_KEY);
       if (!(okPass && okPass.k !== 'pc') && !okKey) return json({ ok: false, error: 'pass-required' }, origin, 403);
@@ -1498,7 +1518,7 @@ async function handleAuth(path, request, env, origin) {
     const k = jKey(journal, entryId);
     // Every device's pass hangs on the profile locks; removing one would leave
     // it open for anyone to re-create (see set-lock). Change it instead.
-    if (isPassLock(journal, entryId)) return json({ ok: false, error: 'pass-lock' }, origin, 403);
+    if (isGuardedLock(journal, entryId)) return json({ ok: false, error: 'pass-lock' }, origin, 403);
     const wait = await guessBlocked(env, k);
     if (wait) return throttled(wait, origin);
     const rec = await getJSON(env, k);
@@ -1631,7 +1651,7 @@ async function handleAuth(path, request, env, origin) {
     if (!lock) return json({ ok: false, noLock: true }, origin);
     // A profile lock mints passes, so its code must never reach the page: no
     // relay fallback for it (set BREVO_API_KEY if this ever answers mail-down).
-    const passLock = !body.profile && isPassLock(body.journal, body.entryId);
+    const passLock = !body.profile && isGuardedLock(body.journal, body.entryId);
     const code = genResetCode();
     const codeRec = await makeHash(code);
     const box = mailboxFor(env, body);
@@ -1660,6 +1680,7 @@ async function handleAuth(path, request, env, origin) {
     const code = String(body.code || '').trim().toUpperCase();
     const password = body.password;
     if (!key || !code || !password) return json({ ok: false, error: 'missing fields' }, origin, 400);
+    if (!body.profile && tooShort(body.journal, body.entryId, password)) return json({ ok: false, error: 'too-short', min: CLAUDE_MIN }, origin, 400);
     const rr = await getJSON(env, 'reset:' + key);
     if (!rr) return json({ ok: false, error: 'expired' }, origin);
     if (Date.now() > (rr.exp || 0)) { await env.TOKEN_CACHE.delete('reset:' + key); return json({ ok: false, error: 'expired' }, origin); }
@@ -1756,6 +1777,15 @@ const PASS_LOCKS = { tony: 'profile_tony', veda: 'profile_veda' };
 const PASS_TTL = 30 * 86400;
 const isPassLock = (journal, entryId) => journal === 'applock' && Object.values(PASS_LOCKS).includes(entryId);
 const passOwnerOf = (entryId) => Object.keys(PASS_LOCKS).find((o) => PASS_LOCKS[o] === entryId);
+// The passcode that unlocks Claude (lockdown.js). Guarded like the profile
+// locks: only a signed-in device may create it, it can't be removed, and its
+// reset code never reaches the page. It also has a minimum length, because
+// each enrolled PC keeps its hash for unlocking while this worker is down.
+const CLAUDE_MIN = 8;
+const isClaudeLock = (journal, entryId) => journal === 'applock' && /^(tony|veda)_claude$/.test(String(entryId));
+const isGuardedLock = (journal, entryId) => isPassLock(journal, entryId) || isClaudeLock(journal, entryId);
+const tooShort = (journal, entryId, password) => isClaudeLock(journal, entryId) && String(password).length < CLAUDE_MIN;
+const LOCKDOWN_DEPS = { json, jKey: (j, e) => jKey(j, e), getJSON, lockVer, verifyHash, guessBlocked, guessFail, guessClear, throttled, b64url, readA1Pass, a1passKey, a1passB64 };
 
 async function passMint(env, owner, ver, ttl = PASS_TTL, kind) {
   const now = Math.floor(Date.now() / 1000);

@@ -21,6 +21,14 @@ invocation_logs = true
 binding = "TOKEN_CACHE"
 id = "b51e916cf3bf4f37ad146af5ca031575"
 
+# Claude Lockdown: who is locked (lockdown.js, migrations/). The database must
+# exist before this block ships, or every deploy of this worker fails.
+[[d1_databases]]
+binding = "LOCKDOWN_DB"
+database_name = "lockdown"
+database_id = "a2043015-42f6-4f4d-95bc-ee5c2249f827"
+migrations_dir = "migrations"
+
 # Service binding for the OneInbox piggyback (this worker's cron drives
 # oneinbox-api's /cron — see scheduled()). A binding is the supported way to
 # call another Worker on the same account: it dispatches in-process, needs no
