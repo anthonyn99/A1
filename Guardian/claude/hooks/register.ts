@@ -13,7 +13,7 @@ type Ctx = { dir: string; pass: string; env: Env; id: string | null }
 type View = { known: Known; off: Offline | null; live: boolean }
 
 // When a phone or web command was last let through: the swap it starts (/clear, /resume) names no sender.
-let remoteCommandAt = 0
+let remoteCommandAt = -Infinity
 
 /* ── This machine ───────────────────────────────────────────────────────── */
 async function readJson<T>($: EngineInterface, path: string): Promise<T | null> {
