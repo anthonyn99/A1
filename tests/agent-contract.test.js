@@ -368,7 +368,7 @@ check(
 );
 check(
   'a token-less agent still polls rather than sending an empty k=',
-  /if key\.is_empty\(\)[\s\S]*?\?profile=\{profile\}"\)/.test(rust)
+  /format!\("\{ENDPOINT\}\?profile=\{profile\}"\)[\s\S]*?if !key\.is_empty\(\)[\s\S]*?&k=\{key\}/.test(rust)
 );
 
 if (worker) {

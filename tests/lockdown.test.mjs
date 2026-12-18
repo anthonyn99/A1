@@ -114,7 +114,7 @@ const v2 = dev(r.body, HOME).v;
 await call('/lockdown/offline-note', { device: HOME, v: v2, at: Date.now() }, PC);
 s = await state();
 t('an offline unlock is shown but unlocks nothing', dev(s, HOME).locked && dev(s, HOME).offlineAt > 0, dev(s, HOME));
-store.set('shieldtok:tony', '');
+store.set('shield:token:tony', '');
 const shield = await import('../workers/taskhub-reminders/lockdown.js');
 t('Shield reads the lock\'s version', (await shield.shieldLockVersion(env, 'tony', HOME)) === v2);
 t('and 0 for a PC it does not know', (await shield.shieldLockVersion(env, 'tony', 'nobody-0001')) === 0);
@@ -126,7 +126,7 @@ await call('/lockdown/lock', { device: HOME }, PC);
 const poll = async (q) => (await (await raw('/shield/emergency?profile=tony' + q)).json()).claude;
 t('a Shield poll without this PC\'s id learns nothing about Claude', (await poll('')) === undefined);
 t('with it, and no Shield key set up, it hears the lock', (await poll('&dev=' + HOME)) > v2);
-store.set('shieldtok:tony', JSON.stringify({ k: 'shield-key-for-the-test' }));
+store.set('shield:token:tony', JSON.stringify({ k: 'shield-key-for-the-test' }));
 const clock = Date.now; Date.now = () => clock() + 6 * 60000;   // past the worker's five-minute copy of the key
 t('once a key exists, a poll without it hears nothing', (await poll('&dev=' + HOME)) === undefined);
 t('and one with it hears the lock', (await poll('&k=shield-key-for-the-test&dev=' + HOME)) > v2);
