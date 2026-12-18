@@ -221,11 +221,50 @@ console.log('\nThe button press');
   ok('a blocked popup is reported, not swallowed', B.D.launch([cpi], 'tony', {}) === false);
 }
 
+console.log('\nDebriefs in Orca: tags, cards and the automatic plan (Batch 17)');
+{
+  const T = (h, m) => () => ({ hh: h, mm: m });
+  const cpiA = { kind: 'macro', name: 'November CPI Report', date: '2026-12-18', importance: 'high', category: 'inflation' };
+  const claims = { kind: 'macro', name: 'Initial Jobless Claims', date: '2026-12-18', importance: 'low', category: 'jobs' };
+  const nvda = { kind: 'earnings', name: 'NVDA Earnings', ticker: 'NVDA', date: '2026-12-18', when: 'amc' };
+  const mu = { kind: 'earnings', title: 'MU Earnings', date: '2026-12-18', when: 'amc' };
+  const tag = D.tag([cpiA, claims]);
+  ok('a tag is the day and one key per event', /^2026-12-18_[a-z0-9]{6}\.[a-z0-9]{6}$/.test(tag), tag);
+  ok('…the same in any order, from either page’s copy, and once its date is official', tag === D.tag([claims, { ...cpiA, id: 'x9', name: undefined, title: 'November CPI Report (approx)' }]));
+  ok('…an earnings report by its ticker', D.tag(nvda) === D.tag({ kind: 'earnings', title: 'NVDA Earnings', date: '2026-12-18' }));
+  ok('…short enough for Orca whatever the day holds', D.tag(Array.from({ length: 60 }, (_, i) => ({ ...cpiA, name: 'Release ' + i }))).length <= 200);
+  ok('…and read back', D.tagKeys(tag).length === 2 && D.tagDay(tag) === '2026-12-18' && D.tagKeys('daily').length === 0 && D.tagKeys('').length === 0);
+  ok('a debrief is called by what it covers', D.title([nvda, mu]) === 'NVDA, MU earnings' && D.title({ ...cpiA, name: 'PPI (approx)' }) === 'PPI');
+  const at = (h) => new Date(Date.UTC(2026, 11, 18, h)).toISOString();
+  const run = (id, h, list, status = 'complete') => ({ id, tag: D.tag(list), status, created_at: at(h) });
+  const now = Date.UTC(2026, 11, 18, 23);
+  ok('a card finds its run, running, done or failed', (() => { const r = D.cardRuns([cpiA, claims], [run('a', 14, [cpiA, claims]), run('b', 15, [cpiA, claims], 'running'), run('n', 16, [nvda])]); return r.done.id === 'a' && r.live.id === 'b' && !r.failed; })());
+  ok('…by its tag too', D.cardRuns(tag, [run('a', 14, [cpiA, claims])]).done.id === 'a');
+  ok('…a failure counts only while nothing newer worked', D.cardRuns(cpiA, [run('f', 15, [cpiA], 'failed'), run('a', 14, [cpiA])]).failed.id === 'f' && D.cardRuns(cpiA, [run('f', 13, [cpiA], 'failed'), run('a', 14, [cpiA])]).failed === null);
+  ok('debriefed again: one entry, the newest', D.current([run('a', 14, [cpiA]), run('b', 15, [cpiA])], now).map((r) => r.id).join() === 'b');
+  ok('a card regrouped: the old one leaves once every event has a newer one', D.current([run('old', 14, [cpiA, claims]), run('c', 15, [cpiA])], now).length === 2 && D.current([run('old', 14, [cpiA, claims]), run('c', 15, [cpiA]), run('d', 16, [claims])], now).map((r) => r.id).join() === 'd,c');
+  ok('nothing older than a week, nothing unfinished', D.current([{ ...run('w', 14, [cpiA]), created_at: '2026-12-10T14:00:00Z' }, run('l', 15, [claims], 'running')], now).length === 0);
+  const ny = (h, m) => D.releaseAt(cpiA, { hh: h, mm: m });
+  ok('automatic: 30 minutes after a Med or High release', D.autoAt(cpiA, T(8, 30)) === ny(9, 0));
+  ok('…a card with one Low and one High is debriefed whole, after its last', D.autoAt([cpiA, claims], (e) => (e === claims ? { hh: 8, mm: 40 } : { hh: 8, mm: 30 })) === ny(9, 10));
+  ok('…a Low one alone is left to ▶, a holiday never', D.autoAt(claims, T(8, 30)) === null && D.autoAt({ kind: 'holiday', date: '2026-12-25', importance: 'high' }, () => null) === null);
+  ok('…earnings always, from when the session’s reports are out', D.autoAt([nvda, mu], () => null) === ny(16, 35));
+  const cfg = D.normalize(null), P = (list, t, c = cfg) => D.plan(list, T(8, 30), t, c);
+  const all = P([nvda, claims, cpiA, mu, { kind: 'holiday', date: '2026-12-18', name: 'x' }], ny(6, 0));
+  ok('the plan is the cards, in order, each with its tag, prompt and units', all.length === 2 && all[0].tag === tag && all[0].dueAt === ny(9, 0) && /These 2 releases/.test(all[0].prompt) && all[1].title === 'NVDA, MU earnings' && all[1].units.join() === D.DEFAULT_UNITS.join(), JSON.stringify(all).slice(0, 200));
+  ok('…kept three days for a PC that was off, then dropped', P([cpiA], ny(9, 0) + 2 * 864e5).length === 1 && P([cpiA], ny(9, 0) + 3 * 864e5 + 1).length === 0);
+  ok('…the same calendar gives the same plan, whatever its order', JSON.stringify(P([cpiA, claims, nvda], ny(6, 0))) === JSON.stringify(P([nvda, cpiA, claims], ny(6, 0))));
+  ok('…empty when switched off, or while the profile is on MAGI', P([cpiA], ny(6, 0), D.normalize({ tony: { auto: false } })).length === 0 && P([cpiA], ny(6, 0), D.normalize({ tony: { engine: 'magi' } })).length === 0);
+  ok('Tony is on Orca, Veda on MAGI, until a setting moves one', cfg.tony.engine === 'orca' && cfg.veda.engine === 'magi' && D.normalize({ veda: { engine: 'orca' } }).veda.engine === 'orca');
+}
+
 console.log('\nBoth TaskHubs are wired to it');
 {
   ok('index.html loads catdebrief.js', /<script src="Shared\/catdebrief\.js"><\/script>/.test(INDEX));
   ok('it listens to the settings doc the module names', INDEX.includes('doc(db, "' + D.DOC + '")') && /A1Debrief\.setConfig\(snap\.exists\(\)/.test(INDEX));
-  ok('Tony’s card launches in Tony’s profile', /window\._mcDebrief\(l,"tony",/.test(INDEX));
+  ok('Tony’s card runs in Orca, never MAGI', /mcRuns\.current\.start\(l,"tony",mcMacroET\)/.test(INDEX) && !/_mcDebrief\(l,"tony"/.test(INDEX));
+  ok('…its Show debrief opens TradeHub on that debrief', /'#debrief=' \+ encodeURIComponent\(tag\)/.test(INDEX) && /window\._mcShowDebrief\(d\.tag\)/.test(INDEX));
+  ok('Tony’s cards read the calendar’s own clock, as TradeHub’s do', /date:ev\.date,time:ev\.time\|\|null,dateOnly:!!ev\.dateOnly/.test(INDEX));
   ok('Veda’s card launches in Veda’s profile', /window\._mcDebrief\(l,"veda",/.test(INDEX));
   ok('both cards draw the button', /mcDebriefBtn\(e,false\)/.test(INDEX) && /vdDebriefBtn\(e,false\)/.test(INDEX));
   ok('both keep the fields the prompt needs', (INDEX.match(/ticker:ev\.ticker\|\|null,when:ev\.when\|\|null,epsEst:/g) || []).length === 2);
