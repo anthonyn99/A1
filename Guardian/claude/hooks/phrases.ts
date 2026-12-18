@@ -4,7 +4,8 @@
 
 export type Target = 'this' | 'all' | 'remote' | { name: string }
 export type Ask =
-  | { do: 'lock' | 'unlock'; target: Target }
+  | { do: 'lock'; target: Target }
+  | { do: 'unlock'; target: Target }
   | { do: 'status' | 'open' }
 
 const PC = '(?:pc|computer|machine|device|workstation|system)'
@@ -50,7 +51,7 @@ export function command(name: string, args: string): Ask | null {
   if (!act) return null
   const a = tidy(args)
   if (name.endsWith('all')) return { do: act, target: 'all' }
-  if (!a) return { do: act, target: 'this' }
+  if (!a || a === 'this') return { do: act, target: 'this' }
   if (act === 'lock' && /^(?:status|list|show)$/.test(a)) return { do: 'status' }
   if (act === 'lock' && /^(?:open|page|settings)$/.test(a)) return { do: 'open' }
   return { do: act, target: target(a) ?? 'this' }
