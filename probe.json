@@ -1,0 +1,70 @@
+{
+ "id": "dl_55f6d5e1ab29475d",
+ "kind": "debrief",
+ "title": "Initial Jobless Claims",
+ "tag": "2026-12-17",
+ "client": "",
+ "status": "running",
+ "phase": "answering",
+ "follows": null,
+ "rev": 6,
+ "created_at": "2026-12-18T17:28:31+00:00",
+ "updated_at": "2026-12-18T17:28:32.895689+00:00",
+ "units": [
+  {
+   "id": "chatgpt",
+   "name": "ChatGPT",
+   "state": "writing",
+   "chars": 167,
+   "detail": "",
+   "started_at": "2026-12-18T17:28:31+00:00"
+  },
+  {
+   "id": "gemini",
+   "name": "Gemini",
+   "state": "working",
+   "chars": 0,
+   "detail": "",
+   "started_at": "2026-12-18T17:28:31+00:00"
+  },
+  {
+   "id": "deepseek",
+   "name": "DeepSeek",
+   "state": "writing",
+   "chars": 7201,
+   "detail": "",
+   "started_at": "2026-12-18T17:28:32+00:00"
+  },
+  {
+   "id": "perplexity",
+   "name": "Perplexity",
+   "state": "writing",
+   "chars": 2060,
+   "detail": "",
+   "started_at": "2026-12-18T17:28:32+00:00"
+  }
+ ],
+ "run": {
+  "id": "dl_55f6d5e1ab29475d",
+  "question": "The Initial Jobless Claims just came out (8:30 AM ET, Thu, Dec 17, 2026). Debrief this release:\n\n1. The actual numbers vs. consensus and the prior reading: headline and core or key components, plus any revisions.\n2. What surprised, and what it means for the Fed path and rate expectations.\n3. The immediate market reaction: S&P 500 and Nasdaq futures, 2y and 10y Treasury yields, the dollar, and anything else that moved.\n4. Expected market movement for the rest of the session, and what to watch next.\n\nUse the latest data available. If the release is not out yet, say so plainly instead of guessing.",
+  "status": "running",
+  "created_at": "2026-12-18T17:28:31+00:00",
+  "started_at": "2026-12-18T17:28:31+00:00",
+  "ended_at": null,
+  "total_ms": null,
+  "chairman_provider": null,
+  "responded_count": 0,
+  "attempted_count": 4,
+  "turn": 1
+ },
+ "answers": [],
+ "synthesis": null,
+ "chair_order": [
+  "claude",
+  "chatgpt",
+  "gemini",
+  "deepseek",
+  "perplexity",
+  "grok"
+ ]
+}
