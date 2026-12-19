@@ -27,9 +27,27 @@ ok('worker.js defines isCronBuildHour', !!m);
 const isCronBuildHour = m && new Function(m[0] + '\nreturn isCronBuildHour;')();
 
 console.log('\nThe trigger');
-ok('wrangler.toml fires at :00, :10, :20 and :30 of 12:00 and 13:00 UTC from ONE cron expression', /^crons = \["0,10,20,30 12,13 \* \* \*"\]$/m.test(TOML), (TOML.match(/^crons.*$/m) || [])[0]);
+ok('wrangler.toml fires at :00, :10, :20 and :30 of 12:00, 13:00, 18:00 and 19:00 UTC from ONE cron expression', /^crons = \["0,10,20,30 12,13,18,19 \* \* \*"\]$/m.test(TOML), (TOML.match(/^crons.*$/m) || [])[0]);
 const sched = SRC.slice(SRC.indexOf('async scheduled(event, env, ctx){'));
-ok('scheduled() returns before any work unless it is the 6 AM run', /^async scheduled\(event, env, ctx\)\{\n(\s*\/\/.*\n)*\s*if \(!isCronBuildHour\(event\.scheduledTime\)\) return;/.test(sched));
+ok('scheduled() handles the 12 PM run first and returns', /^async scheduled\(event, env, ctx\)\{\n(\s*\/\/.*\n)*\s*\/\/[^\n]*\n(\s*\/\/.*\n)*\s*if \(isCronMiddayHour\(event\.scheduledTime\)\)\{\n\s*if \(new Date\(event\.scheduledTime\)\.getUTCMinutes\(\) < 10\)\n\s*ctx\.waitUntil\(prewarmCalendar\(env\)[^\n]*\n\s*return;\n\s*\}\n\s*if \(!isCronBuildHour\(event\.scheduledTime\)\) return;/.test(sched));
+const mm = /\nfunction isCronMiddayHour\(ms\)\{[\s\S]*?\n\}\n/.exec(SRC);
+ok('worker.js defines isCronMiddayHour', !!mm);
+const isCronMiddayHour = mm && new Function(mm[0] + '\nreturn isCronMiddayHour;')();
+if (isCronMiddayHour) {
+  const noon = (iso) => isCronMiddayHour(Date.parse(iso));
+  console.log('\nThe 12 PM Catalysts build (2026-12-18)');
+  ok('winter (MST): 19:00 UTC builds, 18:00 UTC (11 AM) does not', noon('2026-12-18T19:00:00Z') && !noon('2026-12-18T18:00:00Z'));
+  ok('summer (MDT): 18:00 UTC builds, 19:00 UTC (1 PM) does not', noon('2026-07-01T18:00:00Z') && !noon('2026-07-01T19:00:00Z'));
+  const badN = [];
+  for (let t = Date.parse('2026-01-01T00:00:00Z'); t < Date.parse('2028-01-01T00:00:00Z'); t += 86400000) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    const n = [18, 19].filter((h) => noon(`${d}T${h}:00:00Z`)).length;
+    if (n !== 1) badN.push(d + ':' + n);
+  }
+  ok('every day of 2026 and 2027 builds at noon exactly once', badN.length === 0, badN.slice(0, 5).join(' '));
+  ok('the morning hours are never noon', !noon('2026-12-18T13:00:00Z') && !noon('2026-07-01T12:00:00Z'));
+  if (isCronBuildHour) ok('and noon is never a morning run', !isCronBuildHour(Date.parse('2026-12-18T19:00:00Z')) && !isCronBuildHour(Date.parse('2026-07-01T18:00:00Z')));
+}
 
 if (isCronBuildHour) {
   const at = (iso) => isCronBuildHour(Date.parse(iso));

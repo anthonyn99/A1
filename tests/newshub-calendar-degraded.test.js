@@ -1,5 +1,5 @@
-/* Catalysts calendar: it builds on its own once a day, in the morning (Tony, 2026-12-18).
-   Whatever that build gives, degraded included, is what plain requests get for the day;
+/* Catalysts calendar: it builds on its own at 6:30 AM and 12 PM Mountain (Tony, 2026-12-18).
+   Whatever a build gives, degraded included, is what plain requests get until the next;
    only Force builds again. (2026-12-18 KV 50% alert: degraded builds went uncached and
    TradeHub's 5-minute morning check rebuilt them all day.) */
 'use strict';

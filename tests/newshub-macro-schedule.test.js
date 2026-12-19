@@ -296,7 +296,7 @@ ok('status reports each release\'s official years', eq(M.macroScheduleStatus(r1,
 console.log('\n7. Wiring and budget');
 const sched = SRC.slice(SRC.indexOf('async scheduled(event, env, ctx){'));
 ok('the 06:20 tick reads the official calendars, alone in its invocation', /if \(minute < 30\)\{ await refreshMacroSchedule\(env\)[^\n]*return; \}/.test(sched));
-ok('wrangler.toml fires the :30 tick (Catalysts)', /^crons = \["0,10,20,30 12,13 \* \* \*"\]$/m.test(TOML));
+ok('wrangler.toml fires the :30 tick (Catalysts)', /^crons = \["0,10,20,30 12,13,18,19 \* \* \*"\]$/m.test(TOML));
 ok('buildCalendar loads the stored schedule and uses it', /const sched = await loadMacroSchedule\(env\);\s*\n\s*const authMacro = authoritativeMacro\(fromD, toD, sched\);/.test(SRC) && /mergeAiMacro\(authMacro, aiMacro, sched\)/.test(SRC));
 ok('the calendar tells TradeHub which years are official', /cov\.macroOfficial = macroOfficialYears\(sched\)/.test(SRC));
 ok('/macro-schedule exists and refresh is rate-limited', /url\.pathname === '\/macro-schedule'/.test(SRC) && /MS_REFRESH_MIN_GAP/.test(SRC.slice(SRC.indexOf("url.pathname === '/macro-schedule'"))));

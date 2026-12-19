@@ -25,8 +25,12 @@ compatibility_date = "2025-06-01"
 # the forward 30-day window. Catalysts is warmed daily so that opening TradeHub any
 # morning at/after 6 finds the full calendar — earnings dates included — already
 # built, with nothing left for the browser to do but publish it to Firebase.
+# 18:00 and 19:00 UTC (2026-12-18): the second Catalysts build of the day, at 12 PM
+# Mountain in daylight and standard time alike (isCronMiddayHour). Same expression,
+# so still one of the account's cron triggers; only the 12 PM :00 tick does any work,
+# the other ticks of those hours return at once (no fetch, no KV).
 [triggers]
-crons = ["0,10,20,30 12,13 * * *"]
+crons = ["0,10,20,30 12,13,18,19 * * *"]
 
 [[kv_namespaces]]
 binding = "NEWSHUB_CACHE"

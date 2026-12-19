@@ -2039,10 +2039,10 @@ ${lines}`;
 // ── Calendar config ─────────────────────────────────────────────────────────
 const CAL_TTL        = 12 * 3600;   // 12h cache — macro/earnings calendar barely moves
 const CAL_LOCK_TTL   = 120;         // build-lock auto-expiry
-// The calendar builds on its own once a day, in the morning (Tony, 2026-12-18:
-// "Should only be building on its own once a day mornings"). Whatever that build
-// gives, healthy, partial or degraded, is what plain requests get for the rest of
-// the day; only Force (fresh=1), which Tony starts, builds it again. A degraded build
+// The calendar builds on its own twice a day: 6:30 AM and 12 PM Mountain (Tony,
+// 2026-12-18: "6 am and one midday"). Whatever a build gives, healthy, partial or
+// degraded, is what plain requests get until the next one; only Force (fresh=1),
+// which Tony starts, builds it in between. A degraded build
 // (no earnings, or none at all) used to go uncached, so TradeHub's 5-minute morning
 // check rebuilt it ~12 times an hour all day (Dec 17-18: account 1's KV writes
 // doubled to the 50% alert). It is kept under its own key, so a healthy build for
@@ -5467,6 +5467,12 @@ function isCronBuildHour(ms){
   const h = +new Intl.DateTimeFormat('en-US', { timeZone:'America/Denver', hour:'numeric', hourCycle:'h23' }).format(new Date(ms));
   return h === 6;
 }
+// The midday Catalysts build (Tony, 2026-12-18: "6 am and one midday"): the run that
+// lands on 12 PM in America/Denver, 18:00 UTC in daylight time and 19:00 UTC in standard.
+function isCronMiddayHour(ms){
+  const h = +new Intl.DateTimeFormat('en-US', { timeZone:'America/Denver', hour:'numeric', hourCycle:'h23' }).format(new Date(ms));
+  return h === 12;
+}
 
 // ─── HTTP handler ─────────────────────────────────────────────────────────
 export default {
@@ -5477,6 +5483,14 @@ export default {
     // Fires at :00, :10 and :20 of 12:00 AND 13:00 UTC; only the runs in the 6 AM
     // Mountain hour build (see isCronBuildHour and wrangler.toml), so builds begin
     // at 06:00 MST or MDT.
+    // 12 PM Mountain: the day's second and last Catalysts build, on its :00 tick only.
+    // It replaces the morning's calendar unless it comes back worse (a degraded build
+    // never overwrites a healthy one, see prewarmCalendar); Force still rebuilds any time.
+    if (isCronMiddayHour(event.scheduledTime)){
+      if (new Date(event.scheduledTime).getUTCMinutes() < 10)
+        ctx.waitUntil(prewarmCalendar(env).catch(e => console.error('Cron midday calendar failed:', e.message)));
+      return;
+    }
     if (!isCronBuildHour(event.scheduledTime)) return;
     // Both pre-warms run EVERY day (Mon-Sun), not day/holiday-gated: world/company
     // news doesn't stop on weekends, and forward earnings/macro dates shift daily
