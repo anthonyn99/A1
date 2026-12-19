@@ -128,7 +128,7 @@ const worker = {
     await sleep(1100);
     ok('a click on the logo opens its meaning, over the same backdrop', await js(`return window.tbIntro.isOpen() && window.tbIntro.isMeaning() && window.tbIntro._animating() && document.querySelectorAll('#tb-intro canvas').length===1;`));
     const lit = `[...document.querySelectorAll('.tbm-stage .lit')].map(e=>e.dataset.k).sort().join()`;
-    const want = { intro: 'all', bow: 'bow', arrow: 'head,shaft', string: 'string', flame: 'flame', feather: 'curves', head: 'head', colors: 'all', held: 'bow,head,shaft,string', close: 'flame' };
+    const want = { intro: 'all', bow: 'bow', arrow: 'head,shaft', string: 'string', flame: 'flame', feather: 'curves', head: 'head', colors: 'all', held: 'bow,head,shaft,string', close: 'curves,flame' };
     for (const id of Object.keys(want)) {
       await js(`var s=document.querySelector('.tbm-scroll'), c=document.querySelector('.tbm-ch[data-id="${id}"]'), t=document.documentElement.matches('[data-dev="desktop"],[data-orient="landscape"]')?0:parseFloat(getComputedStyle(c.parentNode).paddingTop); s.scrollTop = c.offsetTop - t - (s.clientHeight - t - c.offsetHeight)/2; 1`);
       await sleep(id === 'close' ? 250 : 750);
@@ -136,7 +136,12 @@ const worker = {
       ok(id + ' lights ' + want[id], got === want[id] && await js(`return document.querySelector('.tbm-ch.now').dataset.id==='${id}';`), got);
       ok('  its words fit on screen, clear of the logo and the button', await js(`var c=document.querySelector('.tbm-ch[data-id="${id}"]'), a=c.firstElementChild.getBoundingClientRect(), z=c.lastElementChild.getBoundingClientRect(), p=document.querySelector('.tbm-stage').getBoundingClientRect(); return z.bottom<=innerHeight-8 && a.top>=0 && a.right<=innerWidth && (a.left>=p.right-1 || a.top>=p.bottom-1);`),
         await js(`var c=document.querySelector('.tbm-ch[data-id="${id}"]'), a=c.firstElementChild.getBoundingClientRect(), z=c.lastElementChild.getBoundingClientRect(), p=document.querySelector('.tbm-stage').getBoundingClientRect(); return [a.left,a.top,z.bottom,innerHeight,p.right,p.bottom].map(Math.round).join();`));
-      if (id === 'close') await sleep(4200);
+      if (id === 'close') {
+        await shot('meaning-' + label + '-close-flame');
+        ok('then the bow and its string', await until(`${lit}==='bow,curves,flame,string'`, 2500));
+        await sleep(600); await shot('meaning-' + label + '-close-bow');
+        await sleep(2400);
+      }
       await shot('meaning-' + label + '-' + id);
       if (id === 'colors') {
         const edges = [];
@@ -152,7 +157,7 @@ const worker = {
         await shot('meaning-' + label + '-charcoal');
       }
     }
-    ok('the end settles on the whole logo', (await js(`return ${lit};`)) === 'all');
+    ok('with the arrow, every part is lit', (await js(`return ${lit};`)) === 'bow,curves,flame,head,shaft,string', await js(`return ${lit};`));
     await js(`var r=document.querySelector('.tbm-stage').getBoundingClientRect(), s=r.height/731; document.querySelector('.tbm-scroll').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+(420-18-142)*s,clientY:r.top+(335-34)*s})); 1`);
     ok('a tap on the arrowhead goes to its words', await until(`document.querySelector('.tbm-ch.now').dataset.id==='head'`, 3000));
     ok('nothing scrolls sideways', await js(`var s=document.querySelector('.tbm-scroll'); return s.scrollWidth<=s.clientWidth;`));
