@@ -66,7 +66,9 @@ const fakeFetch = async (url, init = {}) => {
   if (m && method === 'GET') { const o = A.orders.get(m[1]); return o ? res(o) : res({ message: 'order not found' }, 404); }
   if (m && method === 'PATCH') { const o = A.orders.get(m[1]); if (!o) return res({ message: 'order not found' }, 404); Object.assign(o, JSON.parse(init.body)); return res(o); }
   if (m && method === 'DELETE') { const o = A.orders.get(m[1]); if (!o) return res({ message: 'order not found' }, 404); o.status = 'canceled'; return new Response(null, { status: 204 }); }
-  if (p === '/v2/account/activities/FILL') return res([{ id: 'act1', transaction_time: '2026-11-16T14:30:01Z', order_id: 'a1', symbol: 'NVDA', side: 'buy', qty: '10', price: '100.5', type: 'fill' }]);
+  if (p === '/v2/account/activities/FILL') return res([{ id: 'act1', transaction_time: '2026-11-16T14:30:01Z', order_id: 'a1', symbol: 'NVDA', side: 'buy', qty: '10', price: '100.5', type: 'fill' },
+    { id: 'act2', transaction_time: '2026-11-16T15:30:01Z', order_id: 'a2', symbol: 'SOFI', side: 'sell_short', qty: '1', price: '13', type: 'fill' },
+    { id: 'act3', transaction_time: '2026-11-23T16:48:03Z', order_id: 'a3', symbol: 'SOFI', side: 'buy', qty: '1', price: '13', type: 'fill' }]);
   return res({ message: 'no such fake route ' + p }, 404);
 };
 globalThis.fetch = fakeFetch;
@@ -191,6 +193,9 @@ const tryCall = async (fn) => { try { return { ok: true, body: await read(await 
   ok('the log: each order with who and why', r.orders.length >= 2 && r.orders.every((o) => o.who && o.run == null));
   r = await read(await P.activities(env, new URL('https://x/paper/activities')));
   ok('Alpaca\'s fills, read', r.fills[0].price === 100.5 && r.fills[0].order === 'a1');
+
+  ok('a short sale reads as a sell; the November 23 test run is left out, any other F or SOFI trade stays',
+    r.fills.map((f) => f.id + f.side).join() === 'act1buy,act2sell', JSON.stringify(r.fills));
 
   console.log('\nT6: an OCO exit (take profit + stop on a held position)');
   const oco = P.alpacaBody({ symbol: 'NVDA', side: 'sell', type: 'limit', time_in_force: 'gtc', qty: 10, limit_price: 180, order_class: 'oco', take_profit: { limit_price: 180 }, stop_loss: { stop_price: 150 } });
