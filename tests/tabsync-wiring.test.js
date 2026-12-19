@@ -268,6 +268,20 @@ if (bg && relay) {
   ok('the background answers both', /"tabFocusCapability"/.test(bg) && /message\.action === "focusOrOpen"/.test(bg));
   ok('it focuses an existing tab and raises its window',
     /async function focusOrOpen/.test(bg) && /chrome\.windows\.update\(t\.windowId, \{ focused: true \}\)/.test(bg));
+  const shown = (async () => {
+    const code = bg.slice(bg.indexOf('function a1Dest'), bg.indexOf('// ── Everwell\'s Instagram sync'));
+    const run = async (tabs, show) => { const log = [];
+      const chrome = { tabs: { query: async () => tabs, update: async (id, p) => log.push([id, p]), create: async (p) => { log.push(['new', p]); return { id: 99 }; } }, windows: { update: async () => {} } };
+      await new Function('chrome', code + ';return focusOrOpen;')(chrome)('https://a1-priv.av1.workers.dev/tradehub.html#debrief=x', 'tradehub', { id: 1, windowId: 1, index: 0 }, show); return log; };
+    const T = 'https://a1-priv.av1.workers.dev/tradehub.html';
+    let l = await run([{ id: 7, windowId: 2, url: T + '?v=1' }], true);
+    ok('Show debrief: the open TradeHub tab comes forward with only its fragment changed', l.length === 1 && l[0][0] === 7 && l[0][1].active && l[0][1].url === T + '?v=1#debrief=x', l);
+    l = await run([{ id: 7, windowId: 2, url: T }], false);
+    ok('…a LifeHub tap leaves its address alone', l.length === 1 && !('url' in l[0][1]), l);
+    l = await run([{ id: 8, windowId: 1, url: T + '?chartWorkspace=2' }], true);
+    ok('…a popped-out chart is not mistaken for it', l.length === 1 && l[0][0] === 'new', l);
+  })();
+  shown.catch((e) => ok('focusOrOpen runs', false, e.message));
   ok('a new tab it opens carries ?a1tab=', /searchParams\.set\("a1tab", k\)/.test(bg));
 }
 

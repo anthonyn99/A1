@@ -125,9 +125,10 @@ const CFG = { tony: { units: ['grok'] }, veda: { units: ['gemini', 'claude'] }, 
       ok('pressing the ring starts nothing', await js('return __orca.sent.length;') === 1);
       const finish = `__orca.runs[0] = {...__orca.runs[0], status:'complete', ended_at:new Date().toISOString()}; Object.defineProperty(document,'hidden',{value:true,configurable:true}); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); 1`;
       await js(finish);
-      ok('done: Show debrief stands beside a ▶', await until(`[...document.querySelectorAll('.mc-foot')].some(f=>f.offsetParent&&f.querySelector('.mc-show')&&/CPI Report again/.test(f.querySelector('.mc-debrief').getAttribute('aria-label')))`, 5000));
-      await js(`[...document.querySelectorAll('.mc-foot')].find(f=>f.offsetParent).scrollIntoView({block:'center'}); 1`); await sleep(300); await shot('taskhub-tony-ready');
-      ok('…inside its card', await js(`var f=[...document.querySelectorAll('.mc-foot')].find(f=>f.offsetParent), k=f.parentElement; return k.scrollWidth<=k.clientWidth+1;`));
+      ok('done: a report icon stands beside a ▶', await until(`[...document.querySelectorAll('.mc-acts')].some(f=>f.offsetParent&&f.querySelector('.mc-show')&&/CPI Report again/.test(f.querySelector('.mc-debrief').getAttribute('aria-label')))`, 5000));
+      await js(`[...document.querySelectorAll('.mc-acts')].find(f=>f.offsetParent).scrollIntoView({block:'center'}); 1`); await sleep(300); await shot('taskhub-tony-ready');
+      ok('…inside its card', await js(`var f=[...document.querySelectorAll('.mc-acts')].find(f=>f.offsetParent), k=f.parentElement; return k.scrollWidth<=k.clientWidth+1;`));
+      ok('…as an icon with no words, the two level', await js(`var f=[...document.querySelectorAll('.mc-acts')].find(f=>f.offsetParent), a=f.querySelector('.mc-show'), b=f.querySelector('.mc-debrief'), x=a.getBoundingClientRect(), y=b.getBoundingClientRect(); return !!a.querySelector('svg') && a.textContent==='' && x.top===y.top && x.width===y.width && x.width<=24;`));
       await js(`[...document.querySelectorAll('.mc-show')].find(f=>f.offsetParent).click(); 1`); await sleep(300);
       const o = JSON.parse(await js(`return JSON.stringify(window.__opened);`)), nav = o.find((x) => x.nav);
       ok('Show debrief opens TradeHub’s one tab on that debrief', o[0] && o[0].n === 'a1tab_tradehub' && nav && /\/tradehub\.html(\?a1tab=tradehub)?#debrief=/.test(nav.nav) && decodeURIComponent(nav.nav.split('#debrief=')[1]) === s[0].tag, JSON.stringify(o));
@@ -135,6 +136,11 @@ const CFG = { tony: { units: ['grok'] }, veda: { units: ['gemini', 'claude'] }, 
       await js(`window.__opened=[]; window.open=function(u,n){ window.__opened.push({u:u,n:n}); return { name:n, closed:false, focus(){}, location:{ get href(){ throw new Error('cross-origin'); }, replace(x){ window.__opened.push({nav:x}); } } }; }; [...document.querySelectorAll('.mc-show')].find(f=>f.offsetParent).click(); 1`);
       const o2 = JSON.parse(await js(`return JSON.stringify(window.__opened);`)).find((x) => x.nav);
       ok('…and one already open is only pointed at it, so it does not reload', o2 && /\/tradehub\.html#debrief=/.test(o2.nav) && !/a1tab/.test(o2.nav), JSON.stringify(o2));
+      // With the Vault extension (1.6.3) the open tab is found however it was opened, and no window is opened here.
+      await js(`window.__opened=[]; window.__asked=[]; window.addEventListener('message',e=>{ if(e.data&&e.data.action==='focusOrOpen') window.__asked.push(e.data); }); window.postMessage({source:'vault-extension',action:'tabPong',ok:true,show:true},location.origin); 1`); await sleep(200);
+      await js(`[...document.querySelectorAll('.mc-show')].find(f=>f.offsetParent).click(); 1`); await sleep(300);
+      const via = JSON.parse(await js(`return JSON.stringify({a:window.__asked,o:window.__opened});`));
+      ok('with the extension it hands the open tab the debrief and opens nothing', via.a.length === 1 && via.a[0].show === true && via.a[0].key === 'tradehub' && /tradehub\.html#debrief=/.test(via.a[0].url) && via.o.length === 0, JSON.stringify(via));
     } else if (PAST) {
       await js(STUB);
       await js(`[...document.querySelectorAll('.mc-debrief')].find(b=>b.offsetParent&&/CPI/.test(b.getAttribute('aria-label'))).click(); 1`);
