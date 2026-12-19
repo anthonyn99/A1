@@ -2024,18 +2024,17 @@ ${lines}`;
 // output-token budget on reasoning and return MAX_TOKENS with empty content.
 // ── Calendar config ─────────────────────────────────────────────────────────
 const CAL_TTL        = 12 * 3600;   // 12h cache — macro/earnings calendar barely moves
-const CAL_PARTIAL_TTL = 3600;       // 1h — a build with source holes (see buildCalendar `partial`)
 const CAL_LOCK_TTL   = 120;         // build-lock auto-expiry
-// A degraded build (no earnings, or none at all) is never cached under the day's
-// key, so before 2026-12-18 every plain request rebuilt it: lock put, lock delete
-// and the build's own writes. TradeHub's morning check asks every 5 minutes until
-// earnings arrive, so a quiet stretch with no watchlist earnings in the window
-// (mid-December) meant ~12 rebuilds an hour all day and doubled account 1's KV
-// writes (Dec 17-18: ~500 of the 1,000/day cap, the 50% alert). The degraded
-// result is now kept this long under its own key and handed to plain requests,
-// so a failing or quiet calendar is rebuilt at most twice an hour per list.
-// Force (fresh=1) still rebuilds, and a healthy build still wins (read first).
-const CAL_DEGRADED_TTL = 1800;
+// The calendar builds on its own once a day, in the morning (Tony, 2026-12-18:
+// "Should only be building on its own once a day mornings"). Whatever that build
+// gives, healthy, partial or degraded, is what plain requests get for the rest of
+// the day; only Force (fresh=1), which Tony starts, builds it again. A degraded build
+// (no earnings, or none at all) used to go uncached, so TradeHub's 5-minute morning
+// check rebuilt it ~12 times an hour all day (Dec 17-18: account 1's KV writes
+// doubled to the 50% alert). It is kept under its own key, so a healthy build for
+// the day is still read first. The key carries the day, so the TTL only has to
+// outlast it.
+const CAL_DEGRADED_TTL = 26 * 3600;
 // The CRON holds the calendar lock for its WHOLE invocation — news pre-warm, the
 // pause, the calendar build and its retry — not just the build. A client that opens
 // TradeHub at 6:01 would otherwise find no lock and no cache and start its own
@@ -3276,14 +3275,16 @@ async function prewarmCalendar(env){
     // earnings-less calendar would hand the same broken answer to every device all
     // day. Leaving it unwritten makes the first real request rebuild instead.
     if (result && result.events && result.events.length && !result.degraded){
-      await env.NEWSHUB_CACHE.put(calKey, JSON.stringify(result), { expirationTtl: result.partial ? CAL_PARTIAL_TTL : CAL_TTL });
+      await env.NEWSHUB_CACHE.put(calKey, JSON.stringify(result), { expirationTtl: CAL_TTL });
       // Push to Firebase so TaskHub weekly view updates without needing TradeHub open.
       // Writes to dashboards/market_calendar — same doc the TradeHub Catalysts tab writes.
       // (See the App Check note above pushMarketCalToFirebase: this has never actually
       // succeeded from a Worker. The browser-side orchestrator is what really publishes.)
       await pushMarketCalToFirebase(result).catch(e => console.warn('[cron] firebase push failed:', e.message));
     } else if (result) {
-      console.warn(`[cron] calendar still degraded after retry (${result.earningsCount || 0} earnings) — NOT cached, so the first client request rebuilds.`);
+      // Kept for the day like any other morning build, so no request rebuilds it on its own.
+      await env.NEWSHUB_CACHE.put(`cal:deg:${wlHash(wl)}:${etDateStr(0)}:${days}`, JSON.stringify(result), { expirationTtl: CAL_DEGRADED_TTL }).catch(()=>{});
+      console.warn(`[cron] calendar still degraded after retry (${result.earningsCount || 0} earnings) — kept for the day; Force rebuilds it.`);
     }
     return result;
   } finally {
@@ -3611,9 +3612,9 @@ async function buildCalendar(wl, env, days, diag){
   // build, not a quiet quarter.
   const degraded = !events.length || (wl.length > 0 && !earnOut.length);
   // PARTIAL = usable, but with holes: a Nasdaq date that failed twice (the only
-  // source for ADRs like TSM) or Finnhub symbols that never answered. Cached only
-  // briefly (CAL_PARTIAL_TTL) so the next open rebuilds instead of serving the
-  // holes for 12h; the front-end keeps published dates through it either way.
+  // source for ADRs like TSM) or Finnhub symbols that never answered. Kept for the
+  // day like any morning build (only Force rebuilds); the front-end keeps published
+  // dates through it either way.
   const partial = !degraded && (cov.nasdaqFailed.length > 0 || cov.finnhubSyms.length < (cov.finnhubAsked || wl).length);
   return { events, recent, generatedAt: Date.now(), from: fromD, to: toD, earningsCount: earnOut.length, degraded, partial, coverage: cov };
 }
@@ -5507,6 +5508,7 @@ export default {
         const calKey = `cal:v2:${wlHash(wl)}:${etDateStr(0)}:30`;
         const j = JSON.parse(await env.NEWSHUB_CACHE.get(calKey) || 'null');
         if (j && !j.degraded && Array.isArray(j.events) && j.events.length) return; // already built today
+        if (await env.NEWSHUB_CACHE.get(`cal:deg:${wlHash(wl)}:${etDateStr(0)}:30`)) return; // built today, degraded: Force only
       } catch(e){}
       await prewarmCalendar(env).catch(e => console.error('Cron calendar failed:', e.message));
     })());
@@ -6120,7 +6122,7 @@ export default {
         try {
           const cached = await env.NEWSHUB_CACHE.get(calKey);
           if (cached) return new Response(cached, { headers:{ ...cors(), 'Content-Type':'application/json', 'X-Cache':'HIT' } });
-          // No healthy build today: the last degraded one, while it is recent (CAL_DEGRADED_TTL).
+          // No healthy build today: the day's degraded one. Only Force builds again.
           const deg = await env.NEWSHUB_CACHE.get(calDegKey);
           if (deg) return new Response(deg, { headers:{ ...cors(), 'Content-Type':'application/json', 'X-Cache':'HIT-DEGRADED' } });
         } catch(e){}
@@ -6164,7 +6166,7 @@ export default {
         // that made earnings vanish every so often. Leaving the key unwritten costs
         // one extra rebuild and lets the very next request recover on its own.
         if (result.events.length && !result.degraded)
-          ctx.waitUntil(env.NEWSHUB_CACHE.put(calKey, JSON.stringify(result), { expirationTtl: result.partial ? CAL_PARTIAL_TTL : CAL_TTL }));
+          ctx.waitUntil(env.NEWSHUB_CACHE.put(calKey, JSON.stringify(result), { expirationTtl: CAL_TTL }));
         else
           ctx.waitUntil(env.NEWSHUB_CACHE.put(calDegKey, JSON.stringify(result), { expirationTtl: CAL_DEGRADED_TTL }).catch(()=>{}));
         await env.NEWSHUB_CACHE.delete(calLock);

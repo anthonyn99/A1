@@ -1,6 +1,7 @@
-/* Catalysts calendar: a degraded build (no earnings) is kept for CAL_DEGRADED_TTL and
-   handed to plain requests, so TradeHub's 5-minute morning check stops rebuilding it
-   (and spending account 1's KV writes) every time. 2026-12-18 KV 50% alert. */
+/* Catalysts calendar: it builds on its own once a day, in the morning (Tony, 2026-12-18).
+   Whatever that build gives, degraded included, is what plain requests get for the day;
+   only Force builds again. (2026-12-18 KV 50% alert: degraded builds went uncached and
+   TradeHub's 5-minute morning check rebuilt them all day.) */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -30,12 +31,12 @@ const realFetch = globalThis.fetch;
     let j = await r.json();
     check('a failed build is degraded', j.degraded === true, r.headers.get('X-Cache'));
     const degPut = env.NEWSHUB_CACHE.puts.find(([k]) => k.startsWith('cal:deg:'));
-    check('and kept under its own key, briefly', !!degPut && degPut[1].expirationTtl === W.CAL_DEGRADED_TTL && W.CAL_DEGRADED_TTL <= 3600);
+    check('and kept for the day under its own key', !!degPut && degPut[1].expirationTtl === W.CAL_DEGRADED_TTL && W.CAL_DEGRADED_TTL >= 24 * 3600);
     check('never under the healthy day key', !env.NEWSHUB_CACHE.puts.some(([k]) => k.startsWith('cal:v2:')));
 
     const writes = env.NEWSHUB_CACHE.puts.length, dels = env.NEWSHUB_CACHE.dels.length, fetches = builds;
     for (let i = 0; i < 5; i++) r = await ask();
-    check('the next plain requests get it back', r.headers.get('X-Cache') === 'HIT-DEGRADED' && (await r.json()).degraded === true);
+    check('every later plain request that day gets it back', r.headers.get('X-Cache') === 'HIT-DEGRADED' && (await r.json()).degraded === true);
     check('with no rebuild, no write and no delete', builds === fetches && env.NEWSHUB_CACHE.puts.length === writes && env.NEWSHUB_CACHE.dels.length === dels,
       `${env.NEWSHUB_CACHE.puts.length - writes} writes`);
 
