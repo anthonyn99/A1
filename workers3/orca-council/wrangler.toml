@@ -4,6 +4,8 @@ name = "orca-council"
 # Account 3, via .github/workflows/deploy-workers3.yml.
 main = "worker.js"
 compatibility_date = "2026-08-01"
+# quant-bot is on this account too: without this, a plain request to it from here is answered 404 (error 1042).
+compatibility_flags = ["global_fetch_strictly_public"]
 
 [[workflows]]
 name = "orca-council"
