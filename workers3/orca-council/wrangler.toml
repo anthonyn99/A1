@@ -10,7 +10,14 @@ name = "orca-council"
 binding = "COUNCIL"
 class_name = "Council"
 
-# Secret (wrangler secret put COUNCIL_SECRET, account 3): the same value as on Orca's worker and quant-api.
+# Workers AI: hears a reel's speech for a Study with the PC off (helios.js), inside this account's free allowance.
+[ai]
+binding = "AI"
+
+# Secrets (wrangler secret put <NAME>, account 3):
+#   COUNCIL_SECRET   the same value as on Orca's worker and quant-api
+#   ORCA_KEY         Tony's Orca key, added to the few requests a Helios job may make (helios.js ROUTES)
+#   A1_PASS          the Guardian pass his PC's scripts use (A1-Priv tools/pc-pass.mjs; renew both together)
 
 [vars]
 ORCA = "https://orca.vedapatel05.workers.dev"

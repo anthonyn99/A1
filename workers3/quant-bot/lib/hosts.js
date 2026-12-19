@@ -11,6 +11,9 @@ import { openRefreshes, seenOf } from './fresh.js';
 import { batchStatements, dropDeskCache } from './desk.js';
 
 export const HOSTS = ['pc', 'vm', 'live'];
+/** Who may take a lease: the hosts, and Claude's cloud task while the PC is off (workers3/orca-council/helios.js). It
+ *  never beats, so the Desk shows no host that is only there for one job. */
+export const LEASERS = [...HOSTS, 'cloud'];
 export const JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'scout', 'study'];
 const PC_ONLY = ['study'];
 const UPSERT = 'INSERT INTO bot_meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at';
@@ -82,7 +85,7 @@ export function claudeOf(c) {
 /** POST /host/lease { host, job, ttl (s), release? } → { ok, granted, holder, until }. Taken when free, expired, or
  *  already this host's (renewed); one SQL statement, so two hosts asking together never both get it. */
 export async function postLease(env, b, now = Date.now()) {
-  if (!b || !HOSTS.includes(b.host)) return bad('host must be one of ' + HOSTS.join(', '));
+  if (!b || !LEASERS.includes(b.host)) return bad('host must be one of ' + LEASERS.join(', '));
   if (typeof b.job !== 'string' || !/^[a-z][a-z-]{1,23}$/.test(b.job)) return bad('job must be a short lowercase name');
   const k = 'lease:' + b.job;
   if (b.release === true) {

@@ -4,17 +4,19 @@
 //   POST /run    { profile, id, seats }   one council run         from Orca
 //   POST /guard  { profile, id }          watch a run on the PC   from Orca
 //   POST /due    { what, day, at }        a scheduled report      from quant-api's clock
+//   GET, POST /helios/<job>/...           Helios's jobs with the PC off (helios.js), the same way
 //   GET, POST /claude/<profile>/<id>      Claude's cloud task reads its material and posts its verdict. Its network
 //                                         allows no address but this account's, so this passes them on. The pass it
 //                                         carries works for that run only and is checked by Orca.
 // Waiting is a sleep or an event, never a loop of requests: a sleeping Workflow costs nothing.
 import { WorkflowEntrypoint } from 'cloudflare:workers';
+import { JOB_ID, SESSIONS, hear, idOf, lease, look, media, passFor, readPass, relay } from './helios.js';
 
 const PROFILES = ['tony', 'veda'], REPORTS = ['daily', 'movers', 'weekly'];
 const RUN_ID = /^dl_[0-9a-f]{16}$/, DAY = /^\d{4}-\d\d-\d\d$/, SEAT = /^[\w-]{1,30}$/;
 const MAX_BODY = 600_000;
 // Not exported: a Worker may export nothing but its handlers and classes.
-const GUARD_CHECKS = 6, REPORT_CHECKS = 12;
+const GUARD_CHECKS = 6, REPORT_CHECKS = 12, HELIOS_CHECKS = 8, HELIOS_STARTS = 2;
 
 const json = (o, status = 200) => Response.json(o, { status });
 
@@ -34,7 +36,7 @@ const ONCE_MORE = (timeout) => ({ retries: { limit: 1, delay: '10 seconds', back
 export class Council extends WorkflowEntrypoint {
   async run(event, step) {
     const p = event.payload;
-    return p.type === 'run' ? this.council(p, step) : p.type === 'guard' ? this.guard(p, step) : this.report(p, step);
+    return p.type === 'run' ? this.council(p, step) : p.type === 'guard' ? this.guard(p, step) : p.type === 'helios' ? this.helios(p, step) : this.report(p, step);
   }
 
   async council(p, step) {
@@ -74,6 +76,33 @@ export class Council extends WorkflowEntrypoint {
     }
     return 'gave up';
   }
+
+  /** A Scout run or a Study: looked at from its hour on, started here only while the PC is quiet and it is still to do. */
+  async helios(p, step) {
+    const id = idOf(p);
+    let starts = 0;
+    for (let i = 1; i <= HELIOS_CHECKS; i++) {
+      const r = await step.do('look ' + i, ONCE_MORE('3 minutes'), () => look(this.env, p));
+      if (r.over) return r.over;
+      if (r.wait) { await step.sleep('wait ' + i, Math.min(Math.ceil(r.wait), 360) + ' minutes'); continue; }
+      const free = () => step.do('let go ' + i, ONCE_MORE('1 minutes'), () => lease(this.env, p.job, true).then(() => true)).catch(() => null);
+      // Never asked twice: a lost reply may still have started it.
+      const s = await step.do('start ' + i, { retries: { limit: 0, delay: '1 second' }, timeout: '1 minutes' }, async () => orca(this.env, '/cloud/helios', { job: p.job, session: p.session || null, id, ...(p.test ? { test: true } : {}), pass: await passFor(this.env, id) })).catch((e) => ({ why: String(e.message || e).slice(0, 200) }));
+      if (!s.ok) {
+        await free();
+        if (!s.minutes) return s.why || 'not started';
+        await step.sleep('wait ' + i, Math.min(Math.max(s.minutes, 5), 360) + ' minutes');
+        continue;
+      }
+      let said = null;
+      try { said = (await step.waitForEvent('helios ' + i, { type: 'helios', timeout: '55 minutes' })).payload; } catch (e) { /* it never came */ }
+      await free();
+      if (said && said.ok) return said.say || 'done';
+      if (++starts >= (p.test ? 1 : HELIOS_STARTS)) return (said && said.say) || 'it did not finish';
+      await step.sleep('again ' + i, '10 minutes');
+    }
+    return 'gave up';
+  }
 }
 
 /** Start one, or leave the one already going under that name: a call sent twice starts nothing twice. */
@@ -97,6 +126,32 @@ async function bodyOf(request) {
   return b && typeof b === 'object' && !Array.isArray(b) ? b : null;
 }
 
+/** Is this job's Workflow still going? Kept a minute: a Scout run sends hundreds of requests. */
+const going = new Map();
+async function isGoing(env, id) {
+  const had = going.get(id);
+  if (had && Date.now() - had.at < 60_000) return had.on;
+  const st = await env.COUNCIL.get('helios-' + id).then((i) => i.status(), () => null), on = !!st && !['complete', 'errored', 'terminated'].includes(st.status);
+  if (going.size > 20) going.clear();
+  going.set(id, { on, at: Date.now() });
+  return on;
+}
+async function helios(request, env, id, rest) {
+  const pass = (request.headers.get('authorization') || '').replace(/^Bearer /, '');
+  if (!(await readPass(env, id, pass)) || !(await isGoing(env, id))) return json({ ok: false, error: 'this job is over' }, 401);
+  const x = /^x\/([a-z]+)(\/[\w./-]*)$/.exec(rest);
+  if (x && !x[2].includes('..')) return relay(request, env, x[1], x[2]);
+  if (rest === 'media' && request.method === 'GET') return media(new URL(request.url).searchParams.get('u'));
+  if (request.method !== 'POST') return json({ error: 'not found' }, 404);
+  if (rest === 'hear') return hear(env, await request.json().catch(() => null));
+  if (rest === 'done') {
+    const b = (await bodyOf(request)) || {};
+    await (await env.COUNCIL.get('helios-' + id)).sendEvent({ type: 'helios', payload: { ok: b.ok === true, say: String(b.say || '').slice(0, 300) } });
+    return json({ ok: true });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
 async function claude(request, env, profile, id) {
   const pass = (request.headers.get('authorization') || '').replace(/^Bearer /, '');
   if (!/^[\w-]{30,80}$/.test(pass)) return json({ error: 'no pass' }, 401);
@@ -117,9 +172,11 @@ async function claude(request, env, profile, id) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path === '/health') return json({ ok: true, ready: !!env.COUNCIL_SECRET });
+    if (path === '/health') return json({ ok: true, ready: !!env.COUNCIL_SECRET, helios: !!(env.COUNCIL_SECRET && env.ORCA_KEY && env.A1_PASS && env.AI) });
     const c = /^\/claude\/(tony|veda)\/(dl_[0-9a-f]{16})$/.exec(path);
     if (c && (request.method === 'GET' || request.method === 'POST')) return claude(request, env, c[1], c[2]);
+    const h = /^\/helios\/([a-z0-9-]{10,40})\/(.+)$/.exec(path);
+    if (h && JOB_ID.test(h[1])) return helios(request, env, h[1], h[2]);
     if (request.method !== 'POST') return json({ error: 'not found' }, 404);
     if (!env.COUNCIL_SECRET || !same(request.headers.get('authorization') || '', 'Bearer ' + env.COUNCIL_SECRET)) return json({ error: 'no' }, 401);
     const b = (await bodyOf(request)) || {};
@@ -129,6 +186,11 @@ export default {
     if (path === '/guard' && run) return json({ ok: true, started: await start(env, 'guard-' + b.id, { type: 'guard', profile: b.profile, id: b.id }) });
     if (path === '/due' && REPORTS.includes(b.what) && DAY.test(b.day) && Number.isFinite(b.at))
       return json({ ok: true, started: await start(env, `report-${b.what}-${b.day}`, { type: 'report', what: b.what, day: b.day, at: b.at }) });
+    if (path === '/due' && (b.what === 'scout' ? Object.hasOwn(SESSIONS, b.session) : b.what === 'study') && DAY.test(b.day) && Number.isFinite(b.at)) {
+      if (!env.ORCA_KEY || !env.A1_PASS) return json({ ok: false, error: 'Helios\'s keys are not set here' }, 503);
+      const p = { type: 'helios', job: b.what, day: b.day, at: b.at, ...(b.what === 'scout' ? { session: b.session } : {}) };
+      return json({ ok: true, started: await start(env, 'helios-' + idOf(p), p) });
+    }
     return json({ error: 'bad request' }, 400);
   },
 };
