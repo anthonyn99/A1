@@ -50,7 +50,8 @@ const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle
       assert(await until("document.getElementById('tbj-tab-live')?.getAttribute('aria-selected')==='true'"), 'Live Trades opens first');
       await pick('paper');
       assert(await until(body('NVDA') + '&&' + body('TSLA')), 'Paper shows both broker histories');
-      assert(await until(hasOrigin('NVDA', 'auto') + '&&' + hasOrigin('TSLA', 'manual') + '&&' + hasOrigin('F', 'auto')), 'Order origin labels survive a manual exit and show the archived November 23 test');
+      assert(await until(hasOrigin('NVDA', 'auto') + '&&' + hasOrigin('TSLA', 'manual')), 'Order origin labels survive a manual exit');
+      assert(await until("![...document.querySelectorAll('#tbj-panel .sym')].some(e => e.textContent === 'F') && !__fakeFs.docs['dashboards/tradeboard_paper_journal'].fills['webull:archived-test']"), 'The November 23 test trade is gone, from the stored journal too');
       await sendCsv();
       assert(await until(body('MSFT')), 'CSV shows only in Paper Trading');
       assert(await until(hasOrigin('MSFT', 'manual')), 'CSV trades show as manual');
