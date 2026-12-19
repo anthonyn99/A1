@@ -25,7 +25,7 @@ function fakeOrca() {
     limits: { scout: { ...none }, study: { ...none }, healer: { session: 0.75, week: 0.9, perDay: 6 }, analysis: { session: 0.75, week: 0.9, perDay: null }, other: { ...none } },
     windows: { five_hour: { total: 0.34, resets_at: CLOCK + 2 * H, from: CLOCK - 3 * H, lanes: { analysis: lane(1, 0.06, 660712), scout: lane(2, 0.09, 900000) } },
       seven_day: { total: 0.62, resets_at: CLOCK + 60 * H, from: CLOCK - 108 * H, lanes: { analysis: lane(5, 0.05, 3.2e6), scout: lane(9, 0.11, 5e6), study: lane(3, 0.02, 1e6), healer: lane(2, 0.01, 4e5) } } },
-    cloud: { settings: { mode: 'off', claude: { daily: true, movers: false, weekly: false, own: false }, rerun: true, tz: 'America/Denver' }, keys: { gemini: false, openrouter: true, exa: true, tavily: true, claude: true, quant: true }, use: { runs: 2 }, caps: { runs: 10 } } };
+    cloud: { settings: { mode: 'off', claude: { daily: true, movers: false, weekly: false, own: false }, rerun: true, helios: { scout: true, study: true }, tz: 'America/Denver' }, keys: { gemini: false, openrouter: true, exa: true, tavily: true, claude: true, quant: true }, use: { runs: 2 }, caps: { runs: 10 } } };
   S.add = (over = {}) => { const id = 'dl_' + String(++S.n).padStart(16, '0'), at = new Date(CLOCK - 9e6 + S.n * 60_000).toISOString();
     S.runs.unshift({ id, kind: 'daily', title: 'Daily Macro Report', tag: '', status: 'complete', phase: 'done', client: 'tradehub', where: 'cloud', note: 'Gemini wrote the verdict', created_at: at, updated_at: at, ended_at: at, question: 'Q',
       units: [], run: { id, question: 'Q', created_at: at, ended_at: at, total_ms: 55000 }, answers: [{ provider_id: 'gemini-cloud', display_name: 'Gemini', ok: 1, answer_text: 'Stocks rose.', char_count: 12 }, { provider_id: 'gpt-oss', display_name: 'GPT-OSS', ok: 1, answer_text: 'Stocks rose a bit.', char_count: 18 }],
@@ -36,7 +36,7 @@ function fakeOrca() {
     S.calls.push({ p: p + u.search, m, b });
     if (p === '/claude/settings') { for (const [l, x] of Object.entries(b)) S.limits[l] = { ...S.limits[l], ...x }; return { json: { ok: true, limits: S.limits } }; }
     if (p === '/claude') return { json: { now: CLOCK, reading: { at: CLOCK - 60_000, plan: 'max' }, limits: S.limits, windows: S.windows, runs: [] } };
-    if (p === '/cloud') { if (m === 'PUT') S.cloud.settings = { ...S.cloud.settings, ...b, claude: { ...S.cloud.settings.claude, ...(b.claude || {}) } }; return { json: S.cloud }; }
+    if (p === '/cloud') { if (m === 'PUT') S.cloud.settings = { ...S.cloud.settings, ...b, claude: { ...S.cloud.settings.claude, ...(b.claude || {}) }, helios: { ...S.cloud.settings.helios, ...(b.helios || {}) } }; return { json: S.cloud }; }
     if (p === '/deliberations/units') return { json: { units: [] } };
     if (p === '/deliberations') return { json: { deliberations: S.runs.filter((r) => !u.searchParams.get('kind') || r.kind === u.searchParams.get('kind')).slice(0, 100).map(({ answers, synthesis, run, ...r }) => r) } };
     const r = S.runs.find((x) => p === '/deliberations/' + x.id);
@@ -128,6 +128,9 @@ const bot = (req) => {
     ok('Scouts and Study share one stop', await until(`/Stopped now: week is at 62%/.test((document.querySelector('${C}[data-cu-past="scout"]')||{}).textContent)`, 5000) && orca.limits.scout.week === 0.6 && orca.limits.study.week === 0.6 && orca.limits.healer.week === 0.9, orca.limits);
     await type(C + '[data-ncx-field="claude.healer.perDay"]', 3); await sleep(400);
     ok('the fixes a day are saved', orca.limits.healer.perDay === 3, orca.limits.healer);
+    await js(`document.querySelector('${C}[data-cu-away]').scrollIntoView({block:'center'}); 1`); await sleep(200); await shot('helios-away');
+    await js(`document.querySelector('${C}[data-ncx-field="claude.cloud.study"]').click(); 1`);
+    ok('Study can be kept on the PC, Scouts stay as they were', await until(`(function(){var b=document.querySelector('${C}[data-ncx-field="claude.cloud.study"]');return b&&!b.checked&&!b.disabled;})()`, 5000) && orca.cloud.settings.helios.study === false && orca.cloud.settings.helios.scout === true, orca.cloud.settings);
     await js(`var i=document.querySelector('${C}[data-ncx-field="claude.healer.session"]'); i.focus(); i.value='5'; var s=document.querySelector('[data-ncx-settings-pop] [data-ncx="pause"]'); s.click(); 1`); await sleep(900);
     ok('a redraw of the settings keeps a number being typed', await js(`return document.querySelector('${C}[data-ncx-field="claude.healer.session"]').value;`) === '5');
     await close();

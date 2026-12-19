@@ -11,12 +11,11 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 (async () => {
   // -- the clock ----------------------------------------------------------------------------------
-  const { reportDue, tellCouncil } = await import(pathToFileURL(path.join(ROOT, 'workers2/quant-api/lib/council-clock.js')).href);
+  const { allDue, tellCouncil } = await import(pathToFileURL(path.join(ROOT, 'workers2/quant-api/lib/council-clock.js')).href);
   const day = (from, hours) => {           // every minute of a stretch → the distinct reports, and how often each was told
     const told = new Map();
     for (let t = Date.parse(from), end = t + hours * 3600000; t < end; t += 60000) {
-      const r = reportDue(t);
-      if (r) { const k = `${r.what} ${r.day} ${new Date(r.at).toISOString().slice(0, 16)}`; told.set(k, (told.get(k) || 0) + 1); }
+      for (const r of allDue(t).filter((x) => !['scout', 'study'].includes(x.what))) { const k = `${r.what} ${r.day} ${new Date(r.at).toISOString().slice(0, 16)}`; told.set(k, (told.get(k) || 0) + 1); }
     }
     return [...told];
   };
@@ -35,14 +34,21 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await tellCouncil({ COUNCIL_SECRET: 's' }, six + 5 * 60000);
   await tellCouncil({}, six);
   ok('no call on other minutes, nor without the secret', sent.length === 0, sent);
+  const jobs = (from) => { const out = new Set(); for (let t = Date.parse(from), end = t + 24 * 3600000; t < end; t += 60000) for (const r of allDue(t)) if (['scout', 'study'].includes(r.what)) out.add(`${r.session || r.what} ${new Date(r.at).toISOString().slice(11, 16)}`); return [...out]; };
+  ok('Helios: three Scout runs on a trading day, and a Study every morning', same(jobs('2026-12-18T05:00:00Z'), ['premarket 14:00', 'study 14:00', 'midday 18:00', 'postclose 22:00']), jobs('2026-12-18T05:00:00Z'));
+  ok('...Invest on a trading Wednesday and on Saturday', jobs('2026-12-16T05:00:00Z').at(-1) === 'invest 23:00' && same(jobs('2026-12-19T05:00:00Z'), ['study 14:00', 'invest 16:00']), jobs('2026-12-19T05:00:00Z'));
+  ok('...no midday run on a half day, only the Study on a holiday', same(jobs('2026-12-24T05:00:00Z'), ['premarket 14:00', 'study 14:00', 'postclose 19:00']) && same(jobs('2026-12-25T05:00:00Z'), ['study 14:00']), jobs('2026-12-24T05:00:00Z'));
+  sent = [];
   await tellCouncil({ COUNCIL_SECRET: 's' }, six);
   ok('one call when it is due', sent.length === 1 && sent[0].auth === 'Bearer s' && same(sent[0].body, { what: 'daily', day: '2026-12-18', at: Date.parse('2026-12-18T13:00:00Z') }), sent);
 
   // -- the runner ---------------------------------------------------------------------------------
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-council-'));
   const file = path.join(dir, 'worker.mjs');
+  fs.copyFileSync(path.join(ROOT, 'workers3/orca-council/helios.js'), path.join(dir, 'helios.mjs'));
   fs.writeFileSync(file, fs.readFileSync(path.join(ROOT, 'workers3/orca-council/worker.js'), 'utf8')
-    .replace("import { WorkflowEntrypoint } from 'cloudflare:workers';", 'class WorkflowEntrypoint { constructor(ctx, env) { this.env = env; } }'));
+    .replace("import { WorkflowEntrypoint } from 'cloudflare:workers';", 'class WorkflowEntrypoint { constructor(ctx, env) { this.env = env; } }').replace('./helios.js', './helios.mjs'));
+  const H = await import(pathToFileURL(path.join(dir, 'helios.mjs')).href);
   const { default: web, Council, ...others } = await import(pathToFileURL(file).href);
   fs.rmSync(dir, { recursive: true, force: true });
   const GUARD_CHECKS = 6, REPORT_CHECKS = 12;
@@ -112,6 +118,78 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   orca = () => new Response('{"error":"this run is over, or its pass was used"}', { status: 403 });
   ok('a used pass is refused and wakes nothing', (await call(`/claude/tony/${ID}`, { auth: 'Bearer ' + PASS, body: { text: 'v' } })).status === 403 && events.length === 1);
   ok('no pass, no call to Orca', (await call(`/claude/tony/${ID}`, { auth: '', method: 'GET' })).status === 401 && sent.length === 3, sent.length);
+
+  // -- Helios's Claude jobs with the PC off ----------------------------------------------------------
+  const NOW = Date.parse('2026-12-18T18:02:00Z'), hour = 3600000, job = { type: 'helios', job: 'scout', session: 'midday', day: '2026-12-18', at: Date.parse('2026-12-18T18:00:00Z') };
+  Object.assign(env, { ORCA_KEY: 'tonys-key', A1_PASS: 'tonys-pass', AI: { run: async () => ({ text: ' hello ' }) } });
+  let pcAgo, runs, codes, granted;
+  const services = async (url, init = {}) => {
+    const u = new URL(url), body = init.body ? JSON.parse(init.body) : null;
+    sent.push({ url: String(url), method: init.method || 'GET', headers: init.headers || {}, body });
+    if (u.pathname === '/host') return Response.json({ ok: true, beats: { pc: { at: NOW - pcAgo } }, cutover: [] });
+    if (u.pathname === '/host/lease') return Response.json({ ok: true, granted });
+    if (u.pathname === '/lab/runs') return Response.json({ ok: true, runs });
+    if (u.pathname === '/content/studied') return Response.json({ ok: true, items: [{ url: 'https://www.instagram.com/reel/AAAAAA/' }] });
+    if (u.pathname === '/ig/content/new') return Response.json({ ok: true, codes });
+    return Response.json({ ok: true, from: u.pathname });
+  };
+  const reset = () => { sent = []; pcAgo = 3 * hour; runs = []; codes = ['BBBBBB']; granted = true; globalThis.fetch = services; };
+  const look = (over = {}, p = job) => { reset(); if (over.pcAgo != null) pcAgo = over.pcAgo; if (over.runs) runs = over.runs; if (over.codes) codes = over.codes; if (over.granted === false) granted = false; return H.look(env, p, over.now || NOW); };
+  const run1 = (o) => ({ session: 'midday', outcome: 'ok', started: NOW - hour, ...o });
+  ok('the PC quiet and nothing done: start, with the lease', (await look()).go === true && sent.at(-1).body.host === 'cloud' && sent.at(-1).body.job === 'scout', sent.at(-1));
+  ok('the PC on, or only busy with a long tick: wait', (await look({ pcAgo: 60000 })).wait === 45 && (await look({ pcAgo: 38 * 60000 })).wait === 45 && !sent.some((s) => /lease/.test(s.url)));
+  ok('already done: over, even with the PC on', (await look({ pcAgo: 60000, runs: [run1()] })).over === 'done');
+  ok('another session being done does not count', (await look({ runs: [run1({ session: 'premarket' })] })).go === true);
+  ok('a run under way anywhere: wait', (await look({ runs: [run1({ session: 'now', outcome: 'running', started: NOW - 60000 })] })).wait === 30);
+  ok("held on Claude's limit: wait until it is back, and it is no failed try", (await look({ runs: [run1({ outcome: 'failed', usage: { limited: { pro: 1 }, resume_at: NOW + 50 * 60000 } })] })).wait === 51);
+  ok('three failures, or four Scout runs already: over', /three/.test((await look({ runs: [1, 2, 3].map(() => run1({ outcome: 'failed' })) })).over) && /used/.test((await look({ runs: [1, 2, 3, 4].map(() => run1({ session: 'now' })) })).over));
+  ok('too late to help: over, nothing asked', /late/.test((await look({ now: job.at + 3 * hour })).over) && sent.length === 0);
+  ok('the lease is elsewhere: wait', (await look({ granted: false })).wait === 20);
+  const study = { type: 'helios', job: 'study', day: '2026-12-18', at: NOW - 60000 };
+  ok('a Study with nothing new starts no Claude', /nothing new/.test((await look({ codes: [] }, study)).over) && same(sent.at(-1).body.skip, ['AAAAAA']) && sent.at(-1).headers['x-a1-pass'] === 'tonys-pass', sent.at(-1));
+  ok('...and one with a new post does', (await look({}, study)).go === true);
+  ok('...while the PC is on, Instagram is not asked', (await look({ pcAgo: 1 }, study)).wait === 90 && sent.length === 1);
+
+  const JOB = 'scout-midday-2026-12-18', good = await H.passFor(env, JOB);
+  ok('a pass: this job only, an hour only, and not made up', await H.readPass(env, JOB, good) && !(await H.readPass(env, 'study-2026-12-18', good)) && !(await H.readPass(env, JOB, good, Date.now() + 61 * 60000))
+    && !(await H.readPass(env, JOB, String(Number(good.split('.')[0]) + 9) + '.' + good.split('.')[1])) && !(await H.readPass(env, JOB, '')) && !(await H.readPass({}, JOB, good)));
+
+  // The Workflow, start to end.
+  const orcaSays = (answer) => async (url, init) => (/orca\.test/.test(url) ? (sent.push({ path: new URL(url).pathname, body: JSON.parse(init.body) }), answer instanceof Response ? answer.clone() : Response.json(answer)) : services(url, init));
+  const walkJob = async (answer, event) => { reset(); steps = []; sleeps = []; const at = Date.now(); globalThis.fetch = async (u, i) => { const r = await orcaSays(answer)(u, i); return r; }; pcAgo = 1e12; return new Council({}, env).run({ payload: { ...job, at } }, workflow(event)).catch((e) => 'threw ' + e.message); };
+  const started = () => sent.filter((s) => s.path === '/cloud/helios'), freed = () => sent.filter((s) => /lease/.test(s.url || '') && s.body.release);
+  ok('a job: looked at, started once, waited for, the lease let go', await walkJob({ ok: true }, { ok: true, say: 'midday: refused' }) === 'midday: refused' && started().length === 1 && freed().length === 1, [steps, sleeps]);
+  ok('...Orca is told the job, its address and a pass that works', started()[0].body.id === JOB && await H.readPass(env, JOB, started()[0].body.pass));
+  ok('...never heard from: once more, then no more', await walkJob({ ok: true }) === 'it did not finish' && started().length === 2 && freed().length === 2, steps);
+  ok('...switched off: nothing more is asked', await walkJob({ ok: false, why: 'switched off in Helios Settings' }) === 'switched off in Helios Settings' && started().length === 1 && freed().length === 1);
+  ok('...past a stop point: it waits for the reset, a bounded number of times', await walkJob({ ok: false, why: 'past', minutes: 30 }) === 'gave up' && sleeps.every((s) => s === '30 minutes') && started().length === 8, [sleeps.length, started().length]);
+  ok('...Orca down: not asked again, nothing left held', /Orca/.test(await walkJob(new Response('{"error":"x"}', { status: 500 }))) && started().length === 1 && freed().length === 1);
+
+  // Its doors.
+  let state = 'waiting';
+  const had = env.COUNCIL.get;
+  env.COUNCIL.get = async (id) => { const i = await had(id); return { ...i, status: async () => ({ status: state }) }; };
+  reset();
+  const go1 = (rest, o = {}) => call(`/helios/${o.id || JOB}/${rest}`, { auth: 'Bearer ' + (o.pass || good), method: 'GET', ...o });
+  ok('before its Workflow exists a pass opens nothing', (await go1('x/bot/settings')).status === 401 && sent.length === 0);
+  ok('a job starts once a day', (await call('/due', { body: { what: 'scout', session: 'midday', day: '2026-12-18', at: 1 } })).json.started === true && (await call('/due', { body: { what: 'scout', session: 'midday', day: '2026-12-18', at: 1 } })).json.started === false);
+  ok('...and only a known one', (await call('/due', { body: { what: 'scout', session: 'constructor', day: '2026-12-18', at: 1 } })).status === 400 && (await call('/due', { body: { what: 'healer', day: '2026-12-18', at: 1 } })).status === 400);
+  const clock = Date.now; Date.now = () => clock() + 61000;   // the "is it going" answer is kept a minute
+  ok('the session reads through it, with the key added here', (await go1('x/bot/lab/runs?day=2026-12-18')).status === 200 && sent[0].url === H.BOT + '/lab/runs?day=2026-12-18' && sent[0].headers.authorization === 'Bearer tonys-key' && !JSON.stringify(sent[0]).includes(good), sent[0]);
+  sent = [];
+  const shut = [['PUT', 'x/bot/settings'], ['POST', 'x/bot/settings'], ['POST', 'x/bot/host/cutover'], ['POST', 'x/bot/live/enroll'], ['GET', 'x/api/export'], ['GET', 'x/api/files/f'], ['GET', 'x/api/stream-keys'], ['POST', 'x/api/paper/orders'], ['GET', 'x/bot/../settings'], ['GET', 'x/other/a'],
+    ['GET', 'x/constructor/a'], ['PUT', 'x/orca/v1/claude/settings'], ['PUT', 'x/orca/v1/cloud/keys'], ['POST', 'x/orca/v1/deliberations'], ['GET', 'media?u=' + encodeURIComponent('https://example.com/a')], ['GET', 'media?u=' + encodeURIComponent('http://a.cdninstagram.com/')], ['GET', 'media?u=' + encodeURIComponent('https://cdninstagram.com.evil.dev/a')]];
+  const open = [];
+  for (const [method, rest] of shut) if ((await go1(rest, { method, body: method === 'GET' ? undefined : { a: 1 } })).status < 400) open.push(method + ' ' + rest);
+  ok('settings, orders, keys, exports, files and other sites stay shut', open.length === 0 && sent.length === 0, [open, sent.length]);
+  ok('a picture from Instagram comes through without the key', (await go1('media?u=' + encodeURIComponent('https://s.cdninstagram.com/a.jpg'))).status === 200 && !sent[0].headers.authorization, sent[0]);
+  ok('speech is written down, and only speech', (await go1('hear', { method: 'POST', body: { audio: 'AAAA' } })).json.text === 'hello' && (await go1('hear', { method: 'POST', body: { audio: '<x>' } })).status === 400);
+  events.length = 0;
+  ok('its last word wakes the Workflow', (await go1('done', { method: 'POST', body: { ok: true, say: 'midday: ok' } })).json.ok === true && same(events, [['helios-' + JOB, { type: 'helios', payload: { ok: true, say: 'midday: ok' } }]]), events);
+  ok('another job\'s pass opens nothing', (await go1('x/bot/settings', { pass: await H.passFor(env, 'study-2026-12-18') })).status === 401);
+  state = 'complete'; Date.now = () => clock() + 130000;
+  ok('once the Workflow has ended its pass is void', (await go1('x/bot/settings')).status === 401);
+  Date.now = clock;
 
   globalThis.fetch = realFetch;
   console.log(`\n${pass} passed, ${fail} failed`);
