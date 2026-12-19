@@ -174,7 +174,7 @@ query KVHourly($acct: String!, $start: Time!, $end: Time!) {
 }
 
 // ── key names (KV_KEYS=NEWSHUB_CACHE,...) ─────────────────────────────────
-// Names and expiry times only, never values: shows which keys exist and,
+// Names and expiry times only, never values, and watchlists masked (the repo's logs are public): shows which keys exist and,
 // from a key's expiry minus its TTL, roughly when it was last written.
 // Costs one list operation per 1,000 keys.
 for (const title of (process.env.KV_KEYS || '').split(',').map(s => s.trim()).filter(Boolean)) {
@@ -193,7 +193,7 @@ for (const title of (process.env.KV_KEYS || '').split(',').map(s => s.trim()).fi
   } while (cursor);
   const groups = {};
   for (const k of keys) {
-    const g = k.name.replace(/[0-9a-f]{8,}|\d{6,}|\d{4}-\d\d-\d\d[\w:.-]*/g, '#');
+    const g = k.name.replace(/[A-Z0-9.^=-]{1,12}(,[A-Z0-9.^=-]{1,12})+/g, '<tickers>').replace(/[0-9a-f]{8,}|\d{6,}|\d{4}-\d\d-\d\d[\w:.-]*/g, '#');
     (groups[g] ||= []).push(k.expiration || 0);
   }
   console.log('\n' + title + ': ' + keys.length + ' keys, grouped (count, latest expiry UTC):');
