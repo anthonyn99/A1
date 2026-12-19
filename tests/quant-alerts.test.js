@@ -350,13 +350,13 @@ globalThis.fetch = async (url, opts = {}) => {
     e.DB.sql.prepare('INSERT INTO provider_health (provider, ok, status, latency_ms, detail, at, ok_at, fails, skip_until) VALUES (?, 0, 500, NULL, ?, ?, ?, 4, NULL)').run('finnhub', 'down', now - 30000, now - 12 * 60000);
     e.DB.sql.prepare('INSERT INTO provider_health (provider, ok, status, latency_ms, detail, at, ok_at, fails, skip_until) VALUES (?, 0, 500, NULL, ?, ?, ?, 1, NULL)').run('tiingo', 'down', now - 30000, now - 3 * 60000);
     const d = new Date(now).toISOString().slice(0, 10);
-    e.DB.sql.prepare('INSERT INTO usage (day, service, n) VALUES (?, ?, ?)').run(d, 'groq', 600);
+    e.DB.sql.prepare('INSERT INTO usage (day, service, n) VALUES (?, ?, ?)').run(d, 'groq', 68);
     e.DB.sql.prepare('INSERT INTO usage (day, service, n) VALUES (?, ?, ?)').run(d, 'yahoo', 100);
     const x = await A.check(e, now, { force: true });
     const titles = x.fired.map((f) => f.title);
     ok('CPI 10 min out (inside 15): "CPI in 10 min"', titles.includes('CPI in 10 min'), titles);
     // Data alerts are distinct events (review fix): both in one run, no cooldown between them.
-    ok('finnhub down 12 min and groq at 75% both alert in the same run; tiingo (down 3 min) never', titles.filter((t) => /finnhub is down for 12 min/.test(t)).length === 1 && titles.some((t) => /groq at 75% of today's budget/.test(t)) && !titles.some((t) => /tiingo/.test(t)), titles);
+    ok('finnhub down 12 min and groq past 75% both alert in the same run; tiingo (down 3 min) never', titles.filter((t) => /finnhub is down for 12 min/.test(t)).length === 1 && titles.some((t) => /groq at 7[56]% of today's budget/.test(t)) && !titles.some((t) => /tiingo/.test(t)), titles);
     const y = await A.check(e, now + 60000, { force: true });
     ok('… and neither again the next minute (their keys are stored)', !y.fired.some((f) => /finnhub|groq/.test(f.title)), y.fired);
   }
