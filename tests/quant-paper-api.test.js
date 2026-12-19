@@ -187,7 +187,7 @@ const tryCall = async (fn) => { try { return { ok: true, body: await read(await 
   A.plan.push({ path: '/v2/account', method: 'GET', status: 500, body: { message: 'down' } });
   rec = await P.dailyRecord(env, at('2026-12-14', '16:15'), fakeFetch);
   const again = await P.dailyRecord(env, at('2026-12-14', '16:16'), fakeFetch);
-  ok('...a failed read lets the claim go, so the next minute keeps it', rec.error && again.day === '2026-12-14' && env.DB.sql.prepare("SELECT COUNT(*) AS n FROM paper_equity WHERE day = '2026-12-14'").get().n === 1 && env.DB.sql.prepare("SELECT COUNT(*) AS n FROM paper_fills").get().n === 1, JSON.stringify([rec, again]));
+  ok('...a failed read lets the claim go, so the next minute keeps it', rec.error && again.day === '2026-12-14' && env.DB.sql.prepare("SELECT COUNT(*) AS n FROM paper_equity WHERE day = '2026-12-14'").get().n === 1 && env.DB.sql.prepare("SELECT COUNT(*) AS n FROM paper_fills").get().n === 2 && env.DB.sql.prepare("SELECT side FROM paper_fills WHERE id = 'act2'").get().side === 'sell', JSON.stringify([rec, again]));
   ok('...and no key means no read at all', (await P.dailyRecord({ DB: env.DB }, at('2026-12-15', '16:15'), fakeFetch)).skipped === 'no key');
   r = await read(await P.log(env, new URL('https://x/paper/log')));
   ok('the log: each order with who and why', r.orders.length >= 2 && r.orders.every((o) => o.who && o.run == null));

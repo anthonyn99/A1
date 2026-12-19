@@ -31,7 +31,7 @@ const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle
   const c = await connect({ mock });
   try {
     await c.send('Page.enable'); await c.send('Runtime.enable');
-    await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
+    await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP + "\n;try{localStorage.setItem('td6_mainDash','tony')}catch(e){}" });   // only the main device syncs by itself
     const { js, until, tab, size, boot, shot } = driver(c);
     const pick = (id) => js("document.getElementById('tbj-tab-" + id + "').click(); 1");
     const body = (text) => "document.getElementById('tbj-panel')?.textContent.includes(" + JSON.stringify(text) + ")";
