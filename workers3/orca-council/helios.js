@@ -1,4 +1,4 @@
-// Helios's Claude jobs with the PC off (A1-Priv docs/TradeHub/orca-cloud.md, OC5): a Scout run or a Study, carried out by
+// Helios's Claude jobs with the PC off (A1-Priv docs/TradeHub/orca-cloud.md, OC5, OC6): a Scout run, a Study or a fix, carried out by
 // Claude's cloud task with the same code the PC and the VM run (A1-Priv tools/strat/cloud.mjs). This file decides whether
 // one is needed at all, and is that session's only way out: its network allows no address but this account's.
 //
@@ -19,8 +19,8 @@ export const STUDY_FOR = 12 * HOUR;
 export const SCOUTS_A_DAY = 4;
 /** A long tick (a re-test, a Scout) keeps the PC from beating for up to 38 minutes; only past that is it off. */
 export const PC_QUIET = 40 * MIN, PASS_FOR = HOUR, LEASE_S = 60 * 60;
-export const JOB_ID = /^(?:test-)?(?:scout-(?:premarket|midday|postclose|invest)|study)-\d{4}-\d\d-\d\d$/;
-export const idOf = (p) => (p.test ? 'test-' : '') + (p.job === 'study' ? 'study' : 'scout-' + p.session) + '-' + p.day;
+export const JOB_ID = /^(?:test-)?(?:(?:scout-(?:premarket|midday|postclose|invest)|study)-\d{4}-\d\d-\d\d|heal-\d{1,9}-\d{10})$/;
+export const idOf = (p) => (p.test ? 'test-' : '') + (p.job === 'healer' ? `heal-${p.issue}-${p.hour}` : (p.job === 'study' ? 'study' : 'scout-' + p.session) + '-' + p.day);
 
 // -- is it needed? -------------------------------------------------------------------------------
 async function ask(env, url, { method = 'GET', body, pass = false } = {}) {
@@ -63,6 +63,26 @@ export async function look(env, p, now = Date.now()) {
   return (await lease(env, p.job)).granted ? { go: true } : wait(20);
 }
 
+// -- the healer --------------------------------------------------------------------------------------
+/** Failures no code can fix (ORCA app/fixer/tradehub.py NOT_CODE). */
+const NOT_CODE = ['pc-beat'];
+/** A `fixing` mark this old is a run that died. */
+const FIXING_OLD = HOUR;
+/** Open issues a fix may start on, in quant-bot's order: one attempt each here, so a failed or shipped one is left alone. */
+export const fixable = (open, now = Date.now()) => (open || []).filter((x) => x.confirmed && !NOT_CODE.includes(x.job)
+  && (!x.heal || ['queued', 'waiting'].includes(x.heal.state) || (x.heal.state === 'fixing' && now - x.heal.at > FIXING_OLD)))
+  .sort((a, b) => (a.severity === 'error' ? 0 : 1) - (b.severity === 'error' ? 0 : 1) || a.opened - b.opened || a.id - b.id);
+/** The one to fix now → the issue, or null: the PC on (its own healer works them), one under way, or none. */
+export async function toHeal(env, now = Date.now()) {
+  const host = await ask(env, BOT + '/host');
+  if (host.beats && host.beats.pc && now - host.beats.pc.at < PC_QUIET) return null;
+  const open = (await ask(env, BOT + '/issues?limit=1')).open || [];
+  if (open.some((x) => x.heal && x.heal.state === 'fixing' && now - x.heal.at <= FIXING_OLD)) return null;
+  const x = fixable(open, now)[0];
+  return x && !(x.heal && x.heal.state === 'waiting' && x.heal.until > now) ? x : null;
+}
+export const markIssue = (env, id, state, note = '', more = {}) => ask(env, BOT + '/issues/heal', { method: 'POST', body: { items: [{ id, state, note: String(note).slice(0, 400), until: more.until || null, ...(more.ref ? { ref: more.ref } : {}) }] } });
+
 // -- the session's pass ----------------------------------------------------------------------------
 const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -95,8 +115,9 @@ export const ROUTES = {
 };
 const no = (error, status = 403) => Response.json({ ok: false, error }, { status });
 
-export async function relay(request, env, service, path) {
-  const s = Object.hasOwn(ROUTES, service) ? ROUTES[service] : null;
+export async function relay(request, env, service, path, id = '') {
+  // A fix reaches nothing but the usage gate: what it needs is in the issue and the code.
+  const s = Object.hasOwn(ROUTES, service) && (!/^(?:test-)?heal-/.test(id) || (service === 'orca' && path.startsWith('/v1/claude/'))) ? ROUTES[service] : null;
   if (!s || !s.allow.some((re) => re.test(request.method + ' ' + path))) return no('not one of this job\'s addresses');
   const sent = request.method === 'GET' ? undefined : await request.text();
   if (sent && sent.length > 2_000_000) return no('too large', 413);

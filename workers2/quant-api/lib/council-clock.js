@@ -8,6 +8,7 @@
 //   scout   New York: pre-market 9 AM, midday 1 PM (not on a half day), post-close 5 PM (half day 2 PM), Invest 6 PM on a
 //           trading Wednesday and Saturday 11 AM
 //   study   7 AM Mountain, every day
+//   heal    five past every hour (OC6): the council looks whether the PC is away with a Helios issue waiting
 import { isTradingDay, nyseHalfDays } from './holidays.js';
 
 const URL_ = 'https://orca-council.anthony-account-3.workers.dev/due';
@@ -23,6 +24,7 @@ function scoutDue(weekday, hour, open, half) {
 }
 /** What came due at minute `t` or the two before it → [{ what, day, at, session? }]. */
 export function allDue(t) {
+  if (Math.floor(t / MIN) % 60 === 5) return [{ what: 'heal' }];
   // Cheap first: every due time falls in the first minutes of an hour.
   if (Math.floor(t / MIN) % 60 >= AGAIN) return [];
   const out = [];

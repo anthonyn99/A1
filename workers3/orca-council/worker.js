@@ -10,7 +10,7 @@
 //                                         carries works for that run only and is checked by Orca.
 // Waiting is a sleep or an event, never a loop of requests: a sleeping Workflow costs nothing.
 import { WorkflowEntrypoint } from 'cloudflare:workers';
-import { JOB_ID, SESSIONS, hear, idOf, lease, look, media, passFor, readPass, relay } from './helios.js';
+import { BOT, JOB_ID, SESSIONS, hear, idOf, lease, look, markIssue, media, passFor, readPass, relay, toHeal } from './helios.js';
 
 const PROFILES = ['tony', 'veda'], REPORTS = ['daily', 'movers', 'weekly'];
 const RUN_ID = /^dl_[0-9a-f]{16}$/, DAY = /^\d{4}-\d\d-\d\d$/, SEAT = /^[\w-]{1,30}$/;
@@ -36,7 +36,7 @@ const ONCE_MORE = (timeout) => ({ retries: { limit: 1, delay: '10 seconds', back
 export class Council extends WorkflowEntrypoint {
   async run(event, step) {
     const p = event.payload;
-    return p.type === 'run' ? this.council(p, step) : p.type === 'guard' ? this.guard(p, step) : p.type === 'helios' ? this.helios(p, step) : this.report(p, step);
+    return p.type === 'run' ? this.council(p, step) : p.type === 'guard' ? this.guard(p, step) : p.type === 'helios' ? (p.job === 'healer' ? this.heal(p, step) : this.helios(p, step)) : this.report(p, step);
   }
 
   async council(p, step) {
@@ -103,6 +103,24 @@ export class Council extends WorkflowEntrypoint {
     }
     return 'gave up';
   }
+
+  /** One Helios issue, one attempt: marked as under way, fixed by the session, and its end written where the PC's healer
+   *  writes its own (quant-bot), so either goes on from where the other left it. */
+  async heal(p, step) {
+    const id = idOf(p), mark = (name, ...a) => (p.test ? null : step.do(name, ONCE_MORE('1 minutes'), () => markIssue(this.env, p.issue, ...a).then(() => true)));
+    await mark('mark fixing', 'fixing', 'Claude Code is working on it in the cloud.');
+    const s = await step.do('start', { retries: { limit: 0, delay: '1 second' }, timeout: '1 minutes' }, async () => orca(this.env, '/cloud/helios', { job: 'healer', id, ...(p.test ? { test: true } : {}), pass: await passFor(this.env, id) })).catch((e) => ({ why: String(e.message || e).slice(0, 200) }));
+    if (!s.ok) {
+      const why = String(s.why || 'It could not start in the cloud').slice(0, 300);
+      await mark('back in line', 'waiting', why, { until: Date.now() + (s.minutes || 12 * 60) * 60_000 });
+      return why;
+    }
+    let said = null;
+    try { said = (await step.waitForEvent('heal', { type: 'helios', timeout: '58 minutes' })).payload; } catch (e) { /* it never came */ }
+    const state = said && ['applied', 'failed', 'waiting'].includes(said.state) ? said.state : 'failed', note = (said && said.say) || 'The fix run in the cloud did not finish.';
+    await mark('write its end', state, note, { until: said && said.until, ref: said && said.ref });
+    return state + ': ' + note;
+  }
 }
 
 /** Start one, or leave the one already going under that name: a call sent twice starts nothing twice. */
@@ -136,17 +154,26 @@ async function isGoing(env, id) {
   going.set(id, { on, at: Date.now() });
   return on;
 }
+/** What a fix starts from: the issue as quant-bot keeps it. */
+async function theIssue(env, id) {
+  const n = Number((/^heal-(\d+)-/.exec(id) || [])[1]);
+  if (!n) return json({ error: 'not found' }, 404);
+  const r = await fetch(BOT + '/issues?limit=1', { headers: { authorization: 'Bearer ' + env.ORCA_KEY }, signal: AbortSignal.timeout(30_000) }).then((x) => x.json(), () => null);
+  const x = r && (r.open || []).find((i) => i.id === n);
+  return x ? json({ ok: true, issue: { id: x.id, job: x.job, agent: x.agent, title: x.title, severity: x.severity, detail: x.detail, hits: x.hits, opened: x.opened, seen: x.seen } }) : json({ ok: false, error: 'that issue is closed' }, 404);
+}
 async function helios(request, env, id, rest) {
   const pass = (request.headers.get('authorization') || '').replace(/^Bearer /, '');
   if (!(await readPass(env, id, pass)) || !(await isGoing(env, id))) return json({ ok: false, error: 'this job is over' }, 401);
   const x = /^x\/([a-z]+)(\/[\w./-]*)$/.exec(rest);
-  if (x && !x[2].includes('..')) return relay(request, env, x[1], x[2]);
+  if (x && !x[2].includes('..')) return relay(request, env, x[1], x[2], id);
+  if (rest === 'issue' && request.method === 'GET') return theIssue(env, id);
   if (rest === 'media' && request.method === 'GET') return media(new URL(request.url).searchParams.get('u'));
   if (request.method !== 'POST') return json({ error: 'not found' }, 404);
   if (rest === 'hear') return hear(env, await request.json().catch(() => null));
   if (rest === 'done') {
     const b = (await bodyOf(request)) || {};
-    await (await env.COUNCIL.get('helios-' + id)).sendEvent({ type: 'helios', payload: { ok: b.ok === true, say: String(b.say || '').slice(0, 300) } });
+    await (await env.COUNCIL.get('helios-' + id)).sendEvent({ type: 'helios', payload: { ok: b.ok === true, say: String(b.say || '').slice(0, 400), ...(b.state ? { state: String(b.state).slice(0, 12) } : {}), ...(/^[0-9a-f]{7,40}$/.test(b.ref) ? { ref: b.ref } : {}), ...(Number(b.until) > 0 ? { until: Number(b.until) } : {}) } });
     return json({ ok: true });
   }
   return json({ error: 'not found' }, 404);
@@ -186,6 +213,13 @@ export default {
     if (path === '/guard' && run) return json({ ok: true, started: await start(env, 'guard-' + b.id, { type: 'guard', profile: b.profile, id: b.id }) });
     if (path === '/due' && REPORTS.includes(b.what) && DAY.test(b.day) && Number.isFinite(b.at))
       return json({ ok: true, started: await start(env, `report-${b.what}-${b.day}`, { type: 'report', what: b.what, day: b.day, at: b.at }) });
+    // Asked once an hour; a Workflow starts only when there is something to fix and the PC is away.
+    if (path === '/due' && b.what === 'heal') {
+      const x = await toHeal(env);
+      if (!x) return json({ ok: true, started: false });
+      const p = { type: 'helios', job: 'healer', issue: x.id, hour: new Date().toISOString().slice(0, 13).replace(/\D/g, '') };
+      return json({ ok: true, started: await start(env, 'helios-' + idOf(p), p) });
+    }
     if (path === '/due' && (b.what === 'scout' ? Object.hasOwn(SESSIONS, b.session) : b.what === 'study') && DAY.test(b.day) && Number.isFinite(b.at)) {
       if (!env.ORCA_KEY || !env.A1_PASS) return json({ ok: false, error: 'Helios\'s keys are not set here' }, 503);
       const p = { type: 'helios', job: b.what, day: b.day, at: b.at, ...(b.what === 'scout' ? { session: b.session } : {}) };

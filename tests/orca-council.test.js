@@ -15,12 +15,13 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const day = (from, hours) => {           // every minute of a stretch → the distinct reports, and how often each was told
     const told = new Map();
     for (let t = Date.parse(from), end = t + hours * 3600000; t < end; t += 60000) {
-      for (const r of allDue(t).filter((x) => !['scout', 'study'].includes(x.what))) { const k = `${r.what} ${r.day} ${new Date(r.at).toISOString().slice(0, 16)}`; told.set(k, (told.get(k) || 0) + 1); }
+      for (const r of allDue(t).filter((x) => !['scout', 'study', 'heal'].includes(x.what))) { const k = `${r.what} ${r.day} ${new Date(r.at).toISOString().slice(0, 16)}`; told.set(k, (told.get(k) || 0) + 1); }
     }
     return [...told];
   };
   ok('a trading day: the Daily Report at 6 AM Mountain, the movers an hour after the close, each told three times', same(day('2026-12-18T05:00:00Z', 24), [['daily 2026-12-18 2026-12-18T13:00', 3], ['movers 2026-12-18 2026-12-18T22:00', 3]]), day('2026-12-18T05:00:00Z', 24));
   ok('a weekend: only Saturday 10 AM in New York', same(day('2026-12-19T05:00:00Z', 48), [['weekly 2026-12-19 2026-12-19T15:00', 3]]), day('2026-12-19T05:00:00Z', 48));
+  ok('the healer is asked about once an hour', (() => { let n = 0; for (let m = 0; m < 1440; m++) n += allDue(Date.parse('2026-12-18T05:00:00Z') + m * 60000).filter((x) => x.what === 'heal').length; return n; })() === 24);
   ok('summer time moves both with the clocks', same(day('2027-07-01T05:00:00Z', 24).map((x) => x[0]), ['daily 2027-07-01 2027-07-01T12:00', 'movers 2027-07-01 2027-07-01T21:00']), day('2027-07-01T05:00:00Z', 24));
   ok('the day the clocks change', same(day('2027-03-15T05:00:00Z', 24).map((x) => x[0]), ['daily 2027-03-15 2027-03-15T12:00', 'movers 2027-03-15 2027-03-15T21:00']), day('2027-03-15T05:00:00Z', 24));
   ok('a half day: the movers at 2 PM in New York', same(day('2026-12-24T05:00:00Z', 24).map((x) => x[0]), ['daily 2026-12-24 2026-12-24T13:00', 'movers 2026-12-24 2026-12-24T19:00']), day('2026-12-24T05:00:00Z', 24));
@@ -31,7 +32,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   let sent = [];
   globalThis.fetch = async (url, init) => { sent.push({ url: String(url), auth: init.headers.Authorization, body: JSON.parse(init.body) }); return Response.json({ ok: true }); };
   const six = Date.parse('2026-12-18T13:00:20Z');
-  await tellCouncil({ COUNCIL_SECRET: 's' }, six + 5 * 60000);
+  await tellCouncil({ COUNCIL_SECRET: 's' }, six + 6 * 60000);
   await tellCouncil({}, six);
   ok('no call on other minutes, nor without the secret', sent.length === 0, sent);
   const jobs = (from) => { const out = new Set(); for (let t = Date.parse(from), end = t + 24 * 3600000; t < end; t += 60000) for (const r of allDue(t)) if (['scout', 'study'].includes(r.what)) out.add(`${r.session || r.what} ${new Date(r.at).toISOString().slice(11, 16)}`); return [...out]; };
@@ -173,7 +174,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const go1 = (rest, o = {}) => call(`/helios/${o.id || JOB}/${rest}`, { auth: 'Bearer ' + (o.pass || good), method: 'GET', ...o });
   ok('before its Workflow exists a pass opens nothing', (await go1('x/bot/settings')).status === 401 && sent.length === 0);
   ok('a job starts once a day', (await call('/due', { body: { what: 'scout', session: 'midday', day: '2026-12-18', at: 1 } })).json.started === true && (await call('/due', { body: { what: 'scout', session: 'midday', day: '2026-12-18', at: 1 } })).json.started === false);
-  ok('...and only a known one', (await call('/due', { body: { what: 'scout', session: 'constructor', day: '2026-12-18', at: 1 } })).status === 400 && (await call('/due', { body: { what: 'healer', day: '2026-12-18', at: 1 } })).status === 400);
+  ok('...and only a known one', (await call('/due', { body: { what: 'scout', session: 'constructor', day: '2026-12-18', at: 1 } })).status === 400 && (await call('/due', { body: { what: 'scan', day: '2026-12-18', at: 1 } })).status === 400);
   const clock = Date.now; Date.now = () => clock() + 61000;   // the "is it going" answer is kept a minute
   ok('the session reads through it, with the key added here', (await go1('x/bot/lab/runs?day=2026-12-18')).status === 200 && sent[0].url === H.BOT + '/lab/runs?day=2026-12-18' && sent[0].headers.authorization === 'Bearer tonys-key' && !JSON.stringify(sent[0]).includes(good), sent[0]);
   sent = [];
@@ -189,6 +190,39 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok('another job\'s pass opens nothing', (await go1('x/bot/settings', { pass: await H.passFor(env, 'study-2026-12-18') })).status === 401);
   state = 'complete'; Date.now = () => clock() + 130000;
   ok('once the Workflow has ended its pass is void', (await go1('x/bot/settings')).status === 401);
+  Date.now = clock;
+
+  // -- the healer with the PC off (OC6) ----------------------------------------------------------------
+  const bug = (id, o = {}) => ({ id, job: 'study', severity: 'error', confirmed: true, opened: id, heal: null, title: 't', detail: 'boom', hits: 3, ...o });
+  let open1 = [], marks = [];
+  const bots = async (url, init = {}) => {
+    const u = new URL(url);
+    if (u.pathname === '/issues') { sent.push({ url: String(url), headers: init.headers }); return Response.json({ ok: true, open: open1 }); }
+    if (u.pathname === '/issues/heal') { marks.push(JSON.parse(init.body).items[0]); return Response.json({ ok: true }); }
+    return services(url, init);
+  };
+  const N = Date.now(), pick = async (open, quiet = 3 * hour) => { reset(); open1 = open; globalThis.fetch = async (u, i) => (new URL(u).pathname === '/host' ? (sent.push({ url: u }), Response.json({ ok: true, beats: { pc: { at: N - quiet } } })) : bots(u, i)); return H.toHeal(env, N); };
+  ok('with the PC on nothing is looked at', (await pick([bug(1)], 60000)) === null && sent.length === 1);
+  ok('errors first, then the oldest', (await pick([bug(3, { severity: 'warn', opened: 1 }), bug(2), bug(5)])).id === 2);
+  ok('unconfirmed, the PC itself, and one already tried are left alone', (await pick([bug(1, { confirmed: false }), bug(2, { job: 'pc-beat' }), bug(3, { heal: { state: 'failed', at: 1 } }), bug(4, { heal: { state: 'applied', at: 1 } }), bug(5, { heal: { state: 'skipped', at: 1 } })])) === null);
+  ok('one at a time; a fix that died an hour ago may go again', (await pick([bug(1), bug(2, { heal: { state: 'fixing', at: N - 60000 } })])) === null && (await pick([bug(2, { heal: { state: 'fixing', at: N - 2 * hour } })])).id === 2);
+  ok('waiting for Claude: not before its time', (await pick([bug(1, { heal: { state: 'waiting', at: 1, until: N + 60000 } })])) === null && (await pick([bug(1, { heal: { state: 'waiting', at: 1, until: N - 1 } })])).id === 1);
+  const FIX = { type: 'helios', job: 'healer', issue: 42, hour: '2026121907' }, HID = 'heal-42-2026121907';
+  const fix = async (answer, event, p = FIX) => { reset(); steps = []; marks = []; globalThis.fetch = async (u, i) => (/orca\.test/.test(u) ? (sent.push({ path: new URL(u).pathname, body: JSON.parse(i.body) }), answer instanceof Response ? answer.clone() : Response.json(answer)) : bots(u, i)); return new Council({}, env).run({ payload: p }, workflow(event)).catch((e) => 'threw ' + e.message); };
+  ok('a fix: marked, started once, and its end written with its commit', /^applied/.test(await fix({ ok: true }, { ok: true, state: 'applied', say: 'It reads the right hour now.', ref: 'abc1234' })) && same(marks.map((m) => [m.id, m.state, m.ref || '']), [[42, 'fixing', ''], [42, 'applied', 'abc1234']]) && started().length === 1 && started()[0].body.id === HID, marks);
+  ok('...never heard from: failed, and not tried again', /^failed: .*did not finish/.test(await fix({ ok: true })) && marks.at(-1).state === 'failed' && started().length === 1, marks);
+  ok('...past a stop point: back in line until then', /past/.test(await fix({ ok: false, why: 'past your stop point', minutes: 30 })) && marks.at(-1).state === 'waiting' && Math.abs(marks.at(-1).until - Date.now() - 30 * 60000) < 5000, marks);
+  ok('...a try-out writes nothing on any issue', /ready|failed/.test(await fix({ ok: true }, { ok: true, say: 'x' }, { ...FIX, test: true })) && marks.length === 0 && started()[0].body.id === 'test-' + HID && started()[0].body.test === true, marks);
+  state = 'waiting'; Date.now = () => clock() + 300000;
+  await env.COUNCIL.create({ id: 'helios-' + HID, params: {} });
+  const hp = await H.passFor(env, HID), dr = (rest, o = {}) => go1(rest, { id: HID, pass: hp, ...o });
+  reset(); globalThis.fetch = bots; open1 = [bug(42)];
+  ok('the session reads its own issue and nothing else', (await dr('issue')).json.issue.detail === 'boom' && (await dr('x/bot/settings')).status === 403 && (await dr('x/bot/issues/heal', { method: 'POST', body: {} })).status === 403 && (await dr('x/orca/v1/claude/may', { method: 'POST', body: { a: 1 } })).status === 200 && (await dr('x/orca/v1/deliberations')).status === 403);
+  open1 = []; ok('...gone once it is closed', (await dr('issue')).status === 404);
+  events.length = 0; await dr('done', { method: 'POST', body: { ok: true, state: 'applied', say: 'ok', ref: 'abc1234', until: 5, x: 1 } });
+  ok('its end carries only what is known', same(events[0][1].payload, { ok: true, say: 'ok', state: 'applied', ref: 'abc1234', until: 5 }), events);
+  reset(); pcAgo = -1e15; open1 = [bug(7)]; globalThis.fetch = async (u, i) => (new URL(u).pathname === '/host' ? Response.json({ ok: true, beats: {} }) : bots(u, i));
+  ok('asked again in the same hour, one Workflow', (await call('/due', { body: { what: 'heal' } })).json.started === true && (await call('/due', { body: { what: 'heal' } })).json.started === false);
   Date.now = clock;
 
   globalThis.fetch = realFetch;
