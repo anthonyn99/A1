@@ -2026,6 +2026,16 @@ ${lines}`;
 const CAL_TTL        = 12 * 3600;   // 12h cache — macro/earnings calendar barely moves
 const CAL_PARTIAL_TTL = 3600;       // 1h — a build with source holes (see buildCalendar `partial`)
 const CAL_LOCK_TTL   = 120;         // build-lock auto-expiry
+// A degraded build (no earnings, or none at all) is never cached under the day's
+// key, so before 2026-12-18 every plain request rebuilt it: lock put, lock delete
+// and the build's own writes. TradeHub's morning check asks every 5 minutes until
+// earnings arrive, so a quiet stretch with no watchlist earnings in the window
+// (mid-December) meant ~12 rebuilds an hour all day and doubled account 1's KV
+// writes (Dec 17-18: ~500 of the 1,000/day cap, the 50% alert). The degraded
+// result is now kept this long under its own key and handed to plain requests,
+// so a failing or quiet calendar is rebuilt at most twice an hour per list.
+// Force (fresh=1) still rebuilds, and a healthy build still wins (read first).
+const CAL_DEGRADED_TTL = 1800;
 // The CRON holds the calendar lock for its WHOLE invocation — news pre-warm, the
 // pause, the calendar build and its retry — not just the build. A client that opens
 // TradeHub at 6:01 would otherwise find no lock and no cache and start its own
@@ -6104,10 +6114,15 @@ export default {
       const calKey   = `cal:v2:${wlHash(calWl)}:${etDateStr(0)}:${days}`;
       const calLock  = `cal:lock:${wlHash(calWl)}`;
 
+      const calDegKey = `cal:deg:${wlHash(calWl)}:${etDateStr(0)}:${days}`;
+
       if (!calFresh){
         try {
           const cached = await env.NEWSHUB_CACHE.get(calKey);
           if (cached) return new Response(cached, { headers:{ ...cors(), 'Content-Type':'application/json', 'X-Cache':'HIT' } });
+          // No healthy build today: the last degraded one, while it is recent (CAL_DEGRADED_TTL).
+          const deg = await env.NEWSHUB_CACHE.get(calDegKey);
+          if (deg) return new Response(deg, { headers:{ ...cors(), 'Content-Type':'application/json', 'X-Cache':'HIT-DEGRADED' } });
         } catch(e){}
       }
 
@@ -6150,6 +6165,8 @@ export default {
         // one extra rebuild and lets the very next request recover on its own.
         if (result.events.length && !result.degraded)
           ctx.waitUntil(env.NEWSHUB_CACHE.put(calKey, JSON.stringify(result), { expirationTtl: result.partial ? CAL_PARTIAL_TTL : CAL_TTL }));
+        else
+          ctx.waitUntil(env.NEWSHUB_CACHE.put(calDegKey, JSON.stringify(result), { expirationTtl: CAL_DEGRADED_TTL }).catch(()=>{}));
         await env.NEWSHUB_CACHE.delete(calLock);
         // And never hand a degraded build back when a healthy one is already cached —
         // the caller publishes what it receives to the shared doc that TradeHub and
