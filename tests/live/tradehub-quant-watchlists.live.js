@@ -179,6 +179,8 @@ const WB = [
   ok('...until "Show empty Webull lists"', await js(`return [...${mgr('[data-wlm-pick]')}.options].some(function(o){return /My Positions/.test(o.textContent);});`));
   await js(`var b=${mgr('[data-wlm-show-empty]')}; b.click(); 1`); await sleep(200);
   await press('[data-wlm-act="new"]'); await sleep(150);
+  ok('the new list form keeps 12px from the rows above and below', (await js(`var r=s=>document.querySelector('[data-wlm] '+s).getBoundingClientRect(), n=r('.wlm-name'); return [n.top-r('.wlm-tools').bottom, r('[data-wlm-add]').top-n.bottom].map(Math.round).join();`)) === '12,12');
+  await require('fs').promises.writeFile(require('path').join(require('./cdp.js').SHOTS, 'wl-new-list.png'), Buffer.from((await c.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
   await js(`var i=document.querySelector('[data-wlm] .wlm-name input'); var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'Semis'); i.dispatchEvent(new Event('input',{bubbles:true})); 1`);
   await press('[data-wlm-name-ok]'); await sleep(300);
   ok('New list: "Semis" made and opened, empty', await js(`return /^Semis/.test(${mgr('[data-wlm-pick]')}.selectedOptions[0].textContent) && !document.querySelector('[data-wlm] .ctl-tk');`));
