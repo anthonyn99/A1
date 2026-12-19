@@ -210,7 +210,7 @@ here in full and wins over any older doc:
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\analysis-refine.md`; artifact section `#anarefine` (chapter 38) + the repo copy.
   **COMPLETE 2026-12-18**; §0 says what is still watched. Debriefs on both TaskHubs: [docs/TaskHub/catalyst-debrief.md](docs/TaskHub/catalyst-debrief.md).
 - **Orca and Helios without the PC** ("continue Orca cloud"; Batch 18, 2026-12-18, OC0-OC8, with one gate for all Claude use): read §0 of
-  `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\orca-cloud.md`. **Tony said go on all of it 2026-12-18; build the phases in its §0's order.**
+  `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\orca-cloud.md`. **LIVE 2026-12-18** (OC7 waits for Oracle capacity; two trading days with the PC off still to be watched).
   Artifact section `#orcacloud` (chapter 39) + the repo copy.
 - **Iris improvements** ("continue Iris", any change to Iris or TradeHub): Batch 9 (planned 2026-12-09, I0-I12 + MEM):
   **COMPLETE 2026-12-10**. Read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\iris.md`. Rulebook 23
