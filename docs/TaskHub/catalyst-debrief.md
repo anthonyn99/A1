@@ -7,8 +7,11 @@ out, its card grows a ▶ that debriefs it. Where that runs is each profile's
 
 - **Tony: `orca`** (since 2026-12-18). Several units answer in Orca in the
   background. ▶ turns into a purple and pink ring, then **Show debrief** stands
-  beside ▶. On TaskHub it opens TradeHub ▸ Catalysts on that debrief
-  (`tradehub.html#debrief=<tag>`); in TradeHub it opens in place. Every Med or
+  beside ▶ (on TaskHub a report icon, no row of its own). On TaskHub it opens
+  TradeHub ▸ Catalysts on that debrief (`tradehub.html#debrief=<tag>`): with the
+  Vault extension (1.6.3 or later, `LifeHub.showTab`) in the TradeHub tab already
+  open, however it was opened; without it a page finds only a tab it opened itself.
+  In TradeHub it opens in place. Every Med or
   High macro card and every earnings card is also debriefed by itself 30
   minutes after it is out. The design, the usage budget and the log are in
   A1-Priv `docs/TradeHub/analysis-refine.md`.
@@ -21,7 +24,7 @@ out, its card grows a ▶ that debriefs it. Where that runs is each profile's
 |---|---|
 | `Shared/catdebrief.js` | The one source: timing, grouping, templates, tags, which run is which card's (`cardRuns`, `current`), the automatic plan (`plan`), the `#tb=` link and the one-MAGI-tab opener. Loaded unpinned by index.html and A1-Priv `tradehub.html`. |
 | `Shared/debriefruns.js` | TaskHub's small Orca client: one list read on open, polls only while a debrief runs. TradeHub uses `TradeHub/data/deliberations.js` instead. |
-| `index.html` | Tony: `mcPlay`, `mcDebriefBtn`, `mcDebriefFoot`, `window._mcShowDebrief(tag)`. Veda: `vdDebriefBtn`, `window._mcDebrief`. |
+| `index.html` | Tony: `mcPlay`, `mcDebriefBtn`, `window._mcShowDebrief(tag)`. Veda: `vdDebriefBtn`, `window._mcDebrief`. |
 | A1-Priv `tradehub.html` | `TBCatDebrief` (the popup, and inline in Analysis ▸ Catalysts), `TBDebriefSettings` (the gear in Catalysts and in Analysis ▸ Catalysts; the only writer of the settings doc), `_tbAnaFeed.planSoon` (sends the plan). |
 | `workers2/quant-api` `/debrief/plan` | The automatic plan, behind the Orca key. Written only when it changed. |
 | ORCA `app/deliberation/debriefs.py` | Runs the plan on Tony's PC. |

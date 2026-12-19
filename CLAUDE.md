@@ -193,9 +193,8 @@ here in full and wins over any older doc:
   repo copy. **COMPLETE 2026-12-14**; its paper account is connected (2026-12-14); never reset it (its §0).
 - **Orca Deliberation + Analysis on Orca** ("continue Deliberation", "continue Analysis on Orca"; Batch 14, 2026-12-15,
   DL0-DL8: MAGI's council built into Orca for Tony and Veda, then TradeHub's Analysis moved onto it, in the background):
-  read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\analysis-orca.md`. **LIVE 2026-12-15**: every Analysis run
-  is Orca's (never a MAGI tab; Tony's catalyst debriefs joined it in Batch 17); §0 says which first scheduled runs are still to be
-  watched. Artifact section `#deliberate` (chapter 35) + the repo copy.
+  read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\analysis-orca.md`. **COMPLETE 2026-12-19** (live 2026-12-15): every Analysis
+  run is Orca's (never a MAGI tab; Tony's catalyst debriefs joined it in Batch 17). Artifact section `#deliberate` (chapter 35) + the repo copy.
 - **News on Orca** ("continue News on Orca"; Batch 15, 2026-12-17, NO0-NO6: Orca on Tony's PC reads Google News before
   each build and asks its chat units four times a day, sent to newshub's `/orca-news`): read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\news-orca.md`. **Built 2026-12-17**; §0 says what is still watched.
