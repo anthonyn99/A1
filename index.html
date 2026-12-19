@@ -6222,17 +6222,19 @@ try{ if(localStorage.getItem('td6_mainDash')==='veda') document.getElementById('
 <script src="Shared/catdebrief.js"></script>
 <script src="Shared/debriefruns.js"></script>
 <style>
-/* Tony's catalyst cards: the ring while Orca works, then Show debrief beside the ▶ (TradeHub's look, same colors). */
+/* Tony's catalyst cards: the ring while Orca works, then a report icon (Show debrief) beside the ▶, on the card's own line. */
 .mc-ring{display:block;width:14px;height:14px;border-radius:50%;background:conic-gradient(from 0deg,rgba(192,174,234,0) 0 12%,rgba(192,174,234,.35) 45%,#c0aeea 78%,#F0B3CB 100%);
   -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.1px),#000 calc(100% - 1.8px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.1px),#000 calc(100% - 1.8px));animation:mcRing .85s linear infinite;}
 @keyframes mcRing{to{transform:rotate(360deg);}}
 @media (prefers-reduced-motion:reduce){.mc-ring{animation-duration:2.4s;}}
-.mc-foot{display:flex;align-items:center;gap:6px;padding:2px 0 3px;}
-.mc-show{flex:1 1 auto;min-width:0;height:24px;padding:0 8px;border:1px solid rgba(240,179,203,.46);border-radius:7px;background:rgba(240,179,203,.09);color:#F7D3E1;font-family:inherit;font-size:10.5px;font-weight:700;line-height:1;white-space:nowrap;cursor:pointer;transition:background-color .16s ease,border-color .16s ease;}
+.mc-acts{display:inline-flex;align-items:center;gap:4px;flex-shrink:0;margin:-2px 0;}
+.mc-show{width:20px;height:20px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(240,179,203,.46);border-radius:6px;background:rgba(240,179,203,.09);color:#F0B3CB;line-height:0;cursor:pointer;transition:background-color .16s ease,border-color .16s ease;}
+.mc-show>span{display:inline-flex;width:12px;height:12px;}
 .mc-show:hover{background:rgba(240,179,203,.17);border-color:#F0B3CB;}
-.mc-foot .mc-debrief{border:1px solid rgba(255,255,255,.13)!important;border-radius:7px!important;width:24px!important;height:24px!important;}
-.mc-foot.is-touch .mc-show{height:34px;font-size:12px;border-radius:9px;}
-.mc-foot.is-touch .mc-debrief{width:34px!important;height:34px!important;border-radius:9px!important;}
+.mc-acts .mc-debrief{border:1px solid rgba(255,255,255,.13)!important;border-radius:6px!important;}
+.mc-acts.is-touch{gap:8px;}
+.mc-acts.is-touch .mc-show,.mc-acts.is-touch .mc-debrief{width:32px!important;height:32px!important;border-radius:9px!important;}
+.mc-acts.is-touch .mc-show>span{width:16px;height:16px;}
 </style>
 <!-- ══ VDI — Veda's icon set. Same Lucide-style 24px grid / 1.5 stroke as TNI,
         but its own registry so Tony's chrome is never touched by a change made
@@ -10408,17 +10410,16 @@ function App(){
     if(marketCal.some(e=>{const t=D.dueAt(e,mcMacroET(e));return t!==null&&t>floor&&t<=Date.now();}))r.need();
     const next=D.plan(marketCal,mcMacroET).find(p=>p.dueAt>Date.now());if(next)r.due(next.dueAt+100e3);},[marketCal,mcDueTick]);
   const mcRunOf=l=>{const r=mcRuns.current;return r?{...window.A1Debrief.cardRuns(l,r.rows),starting:r.isStarting(l)}:{};};
-  // The ▶ (a ring while Orca works); once there is a debrief it moves to the card's foot, beside Show debrief.
+  // The ▶ (a ring while Orca works); once there is a debrief, the report icon that shows it stands before it.
   const mcPlay=l=>{const nm=mcDebriefName(l),r=mcRunOf(l),busy=!!(r.live||r.starting),bad=!busy&&r.failed;
     const label=busy?"Debriefing "+nm:bad?"The debrief of "+nm+" failed. Try again":r.done?"Debrief "+nm+" again":"Debrief "+nm;
     return React.createElement("button",{type:"button",className:"mc-debrief",title:label+(bad&&r.failed.error?"\n"+r.failed.error:""),"aria-label":label,"aria-busy":busy,onClick:ev=>{ev.stopPropagation();if(busy||!mcRuns.current)return;
         mcRuns.current.start(l,"tony",mcMacroET).catch(err=>window.uiAlert?window.uiAlert(err.message,{title:"The debrief did not start"}):null);},
       style:{background:"transparent",border:"none",color:bad?T.ERR||"#d68a7c":T.AC,cursor:busy?"default":"pointer",padding:0,width:20,height:20,display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,lineHeight:0,borderRadius:5,fontFamily:"inherit"}},
       busy?React.createElement("span",{className:"mc-ring"}):React.createElement("span",{style:{width:12,height:12,display:"inline-flex",lineHeight:0},dangerouslySetInnerHTML:{__html:bad&&TNI.refresh||TNI.play}}));};
-  const mcDebriefBtn=(e,auto)=>{const l=mcDebriefOf(e);return l&&!mcRunOf(l).done?mcPlay(l):null;};
-  const mcDebriefFoot=e=>{const l=mcDebriefOf(e),d=l&&mcRunOf(l).done;if(!d)return null;const nm=mcDebriefName(l);
-    return React.createElement("div",{className:"mc-foot"+(isMobile?" is-touch":"")},
-      React.createElement("button",{type:"button",className:"mc-show",title:"Show the debrief of "+nm+" in TradeHub","aria-label":"Show the debrief of "+nm,onClick:ev=>{ev.stopPropagation();window._mcShowDebrief&&window._mcShowDebrief(d.tag);}},"Show debrief"),mcPlay(l));};
+  const mcDebriefBtn=e=>{const l=mcDebriefOf(e);if(!l)return null;const d=mcRunOf(l).done;if(!d)return mcPlay(l);const nm=mcDebriefName(l);
+    return React.createElement("span",{className:"mc-acts"+(isMobile?" is-touch":"")},
+      React.createElement("button",{type:"button",className:"mc-show",title:"Show the debrief of "+nm+" in TradeHub","aria-label":"Show the debrief of "+nm,onClick:ev=>{ev.stopPropagation();window._mcShowDebrief&&window._mcShowDebrief(d.tag);}},React.createElement("span",{dangerouslySetInnerHTML:{__html:TNI.doc}})),mcPlay(l));};
   const mcFmt=(iso)=>{const d=new Date(iso);let h=d.getHours();const m=d.getMinutes();const ap=h<12?" AM":" PM";h=h%12||12;return h+":"+(m<10?"0":"")+m+ap;};
   // Standard US-macro release time (ET), by name/category. Converted to the
   // viewer's LOCAL zone for display (CO→Mountain, GA→Eastern, etc). null → no time.
@@ -10436,8 +10437,7 @@ function App(){
     React.createElement("div",{style:{display:"flex",alignItems:"flex-start",gap:6}},
       React.createElement("span",{style:{width:13,height:13,flexShrink:0,marginTop:2,display:"inline-flex"},dangerouslySetInnerHTML:{__html:e.kind==="earnings"?TNI.chartUp:e.kind==="holiday"?TNI.bank:TNI.calendar}}),
       React.createElement("span",{style:{fontSize:11,fontWeight:700,color:tt,lineHeight:1.35,flex:1,minWidth:0,wordBreak:"break-word"}},mcCardTitle(e)),
-      mcDebriefBtn(e,false)),   // the ▶ on the name's first line, so the top row never wraps (Tony 2026-12-11)
-    mcDebriefFoot(e));};
+      mcDebriefBtn(e)));};   // on the name's first line, so the top row never wraps (Tony 2026-12-11)
   // Grouped releases (A1Debrief.groups: same day, within TradeHub's window of
   // the first): ONE card, ONE ▶. Top row = "N releases" and the ▶; below,
   // each release with its own category, time and impact.
@@ -10448,16 +10448,15 @@ function App(){
     return React.createElement("div",{key:"grp-"+g.map(e=>e.id).join("-"),"data-mc-group":g.length,style:{...wkCatalystCard(lead.category||lead.kind),display:"flex",flexDirection:"column",gap:4,marginBottom:isMobile?4:3,cursor:"default",opacity:g.every(e=>e._past)?0.5:1}},
       React.createElement("div",{style:{display:"flex",alignItems:"center",gap:5,flexWrap:"nowrap",minWidth:0}},
         React.createElement("span",{style:{fontSize:9.5,color:T.TXM,background:T.TXM+"1a",borderRadius:6,padding:"1px 6px",fontWeight:700,whiteSpace:"nowrap",flexShrink:0,border:"1px solid "+T.TXM+"30"}},fed?mcCatLabel("fed"):g.length+" releases"),
-        impTag(shared,true)),
+        React.createElement("span",{style:{marginLeft:"auto",display:"inline-flex",alignItems:"center",gap:6,flexShrink:0}},
+          impTag(shared,false),mcDebriefBtn({_group:g}))),   // the group's one ▶, on its own short top row
       g.map((e,i)=>React.createElement("div",{key:e.id||i,style:{display:"flex",alignItems:"flex-start",gap:6}},
         React.createElement("span",{style:{width:13,height:13,flexShrink:0,marginTop:2,display:"inline-flex"},dangerouslySetInnerHTML:{__html:TNI.calendar}}),
         React.createElement("div",{style:{flex:1,minWidth:0}},
           React.createElement("div",{style:{fontSize:11,fontWeight:700,color:mcTitleC(tone,T.TX,"#cfced2"),lineHeight:1.35,wordBreak:"break-word"}},e.title),
           React.createElement("div",{style:{fontSize:9.5,fontWeight:700,color:T.TXM,lineHeight:1.3,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},
             fed?null:[mcCatLabel(e.category),tms[i]].filter(Boolean).join(" · "))),
-        shared?null:impTag(e.importance,true),
-        i===0?mcDebriefBtn({_group:g},false):null)),   // the group's one ▶ on its first release's line
-      mcDebriefFoot({_group:g}));};
+        shared?null:impTag(e.importance,true))));};
   // Render a day's catalysts in A1Debrief.groups order: 2+ earnings collapse into ONE
   // card that looks IDENTICAL to a single earning — "Earnings" pill on top, "GOOGL, MMM …
   // Earnings" below — by routing it through the same mcChip; releases that come out
@@ -23130,9 +23129,12 @@ window._magiClick = function(){
   }
 };
 
-// ── Catalysts ▸ Show debrief ── Tony's debriefs are read in TradeHub ▸ Catalysts, in their popup.
+// ── Catalysts ▸ Show debrief ── Tony's debriefs are read in TradeHub ▸ Catalysts, in their popup. With the Vault
+// extension the TradeHub tab already open comes forward, however it was opened; a page alone finds only tabs it opened.
 window._mcShowDebrief = function(tag){
-  var w = window._tnOpenTab(_legacyOpenUrl('tony','tradehub','https://a1-priv.av1.workers.dev/tradehub.html'), 'tradehub', '#debrief=' + encodeURIComponent(tag));
+  var url = _legacyOpenUrl('tony','tradehub','https://a1-priv.av1.workers.dev/tradehub.html'), at = '#debrief=' + encodeURIComponent(tag);
+  if (window.LifeHub && window.LifeHub.showTab && window.LifeHub.showTab(url + at, 'tradehub')) return;
+  var w = window._tnOpenTab(url, 'tradehub', at);
   if (!w || w.closed) window.alert('TradeHub opens in its own tab, but your browser blocked it.\n\nAllow pop-ups for this site, then press Show debrief again.');
 };
 

@@ -267,7 +267,7 @@ console.log('\nBoth TaskHubs are wired to it');
   ok('…its Show debrief opens TradeHub on that debrief', /'#debrief=' \+ encodeURIComponent\(tag\)/.test(INDEX) && /window\._mcShowDebrief\(d\.tag\)/.test(INDEX));
   ok('Tony’s cards read the calendar’s own clock, as TradeHub’s do', /date:ev\.date,time:ev\.time\|\|null,dateOnly:!!ev\.dateOnly/.test(INDEX));
   ok('Veda’s card launches in Veda’s profile', /window\._mcDebrief\(l,"veda",/.test(INDEX));
-  ok('both cards draw the button', /mcDebriefBtn\(e,false\)/.test(INDEX) && /vdDebriefBtn\(e,false\)/.test(INDEX));
+  ok('both cards draw the button', /mcDebriefBtn\(e\)/.test(INDEX) && /vdDebriefBtn\(e,false\)/.test(INDEX));
   ok('both keep the fields the prompt needs', (INDEX.match(/ticker:ev\.ticker\|\|null,when:ev\.when\|\|null,epsEst:/g) || []).length === 2);
   ok('a grouped earnings card carries its events', (INDEX.match(/_past:g\.every\(e=>e\._past\),_group:g\}/g) || []).length === 2);
   ok('both TaskHubs draw cards in A1Debrief.groups order', (INDEX.match(/return mcGroupsOf\(mcDay\)\.map\(/g) || []).length === 2
