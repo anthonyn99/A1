@@ -4,7 +4,7 @@
 //                   the Scorecard's verdict heads never overlap; a signal opens full screen
 //                   Market's Regime, Breadth and Sectors show all they hold
 //   tablet (820):   the board shows ONE lane (its tabs above), the lane's signals in a grid; the Ledger is two lines
-//                   with every field; a signal opens as a panel down the right side; Market's cards show all they hold
+//                   with every field; a signal opens in the center with even margins (Tony 2026-12-18); Market's cards show all they hold
 //   desktop (1280): the three lanes side by side, no lane tabs; the Ledger is the table (44 px rows, its head)
 // Run: node tests/live/tradehub-m5.live.js   (own CDP_PORT)
 'use strict';
@@ -86,7 +86,7 @@ const ok = (name, cond, extra) => {
   ok('...scrolling it paints the rows below (the 62 px rows line up with the list)', await js(`var b=document.querySelector('[data-sc-ledger] .sc-lbody'); b.scrollTop = 62*20; return new Promise(function(res){ setTimeout(function(){ var top=b.getBoundingClientRect().top; var r=[...b.querySelectorAll('[data-sc-lrow]')].map(function(e){ return e.getBoundingClientRect(); }); res(r.some(function(x){ return x.top >= top - 1 && x.top < top + 62; })); }, 250); });`));
   await openSig();
   const tb = JSON.parse(await js(BOX));
-  ok('a signal opens as a panel down the right side, the page in view at the left', tb.r === tb.iw && tb.l >= 48 && tb.w <= 620 && tb.t === 0 && tb.b === tb.ih, JSON.stringify(tb));
+  ok('a signal opens in the center (even margins left and right, inside the screen top to bottom), not down the right side', Math.abs(tb.l - (tb.iw - tb.r)) <= 1 && tb.l >= 8 && tb.t >= 8 && tb.b <= tb.ih - 8, JSON.stringify(tb));
   await shut();
   await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(1500);
   const clip = JSON.parse(await js(`var o={}; ['regime','breadth','sectors'].forEach(function(id){ var b=document.querySelector('[data-mk] .lay-card[data-card="'+id+'"] .lay-body'); if (b) o[id]=b.scrollHeight - b.clientHeight; }); return JSON.stringify(o);`));

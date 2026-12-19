@@ -15,7 +15,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
     await c.send('Network.enable'); await c.send('Page.enable'); await c.send('Runtime.enable');
     await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
     // Each opening move that is seen running on a card that is visible.
-    await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__moves=[]; (function f(){ try { document.getAnimations().forEach(function(a){ var t=a.effect&&a.effect.target; if(!t||a.playState!=='running'||!/^(tbv2-pop|tbv2-fade|tbv2-sheet|tbl-side)$/.test(a.animationName||'')) return; if(getComputedStyle(t).visibility==='hidden') return; var k=a.animationName+' '+(t.id||t.className); if(window.__moves.indexOf(k)<0) window.__moves.push(k); }); } catch(e){} requestAnimationFrame(f); })();` });
+    await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__moves=[]; (function f(){ try { document.getAnimations().forEach(function(a){ var t=a.effect&&a.effect.target; if(!t||a.playState!=='running'||!/^(tbv2-pop|tbv2-fade|tbv2-sheet)$/.test(a.animationName||'')) return; if(getComputedStyle(t).visibility==='hidden') return; var k=a.animationName+' '+(t.id||t.className); if(window.__moves.indexOf(k)<0) window.__moves.push(k); }); } catch(e){} requestAnimationFrame(f); })();` });
     const { js, until, size, boot, tab } = driver(c);
     const U = `'/A1/TradeHub/ui/`;
     const mouse = (type, x, y) => c.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
@@ -24,7 +24,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
       await js(open);
       const shown = await until(`!!document.querySelector('${card}')`, 6000);
       const cls = card.replace(/^.*[.#]/, ''), d = dim.replace(/^.*[.#]/, '');
-      const moved = shown && await until(`window.__moves.some(function(m){return /^(tbv2-(pop|sheet)|tbl-side) /.test(m) && m.split(/\\s+/).indexOf('${cls}')>0;}) && window.__moves.some(function(m){return /^tbv2-fade /.test(m) && m.split(/\\s+/).indexOf('${d}')>0;})`, 2500);
+      const moved = shown && await until(`window.__moves.some(function(m){return /^tbv2-(pop|sheet) /.test(m) && m.split(/\\s+/).indexOf('${cls}')>0;}) && window.__moves.some(function(m){return /^tbv2-fade /.test(m) && m.split(/\\s+/).indexOf('${d}')>0;})`, 2500);
       ok(name + ': the card rises in as the dim comes up', moved, shown ? await js(`return window.__moves.join(' | ');`) : 'did not open');
       const still = await js(`var e=document.querySelector('${card}'); return e ? getComputedStyle(e).opacity : 'gone';`);
       // A click on the page outside the card closes it (Tony 2026-12-14); a phone's full-screen card has no outside.
