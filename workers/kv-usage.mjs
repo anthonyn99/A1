@@ -126,3 +126,49 @@ Object.entries(byNs).sort((a, b) => b[1] - a[1]).slice(0, 15)
     const [ns, act] = k.split('|');
     console.log('  ' + ns.padEnd(16) + act.padEnd(8) + String(v).padStart(10));
   });
+
+// ── by hour, for writes, deletes and lists (last 2 days) ───────────────────
+// Writes, deletes and lists share the 1k/day caps that actually trip the
+// alerts, so this says which namespace spends them and at what time of day:
+// an even spread is a cron, a block of hours is someone's open tab or a PC job.
+if (process.env.KV_HOURLY !== '0') {
+  const hq = `
+query KVHourly($acct: String!, $start: Time!, $end: Time!) {
+  viewer {
+    accounts(filter: { accountTag: $acct }) {
+      kvOperationsAdaptiveGroups(
+        filter: { datetime_geq: $start, datetime_lt: $end, actionType_neq: "read" }
+        limit: 10000
+        orderBy: [datetimeHour_ASC]
+      ) {
+        sum { requests }
+        dimensions { datetimeHour actionType namespaceId }
+      }
+    }
+  }
+}`;
+  const hStart = new Date(end.getTime() - 2 * 86400000).toISOString().slice(0, 13) + ':00:00Z';
+  const r2 = await fetch('https://api.cloudflare.com/client/v4/graphql', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: hq, variables: { acct: ACCOUNT, start: hStart, end: end.toISOString() } }),
+  });
+  const b2 = await r2.json().catch(() => null);
+  const hg = b2?.data?.viewer?.accounts?.[0]?.kvOperationsAdaptiveGroups;
+  if (!hg) {
+    console.log('\nHourly view unavailable: ' + JSON.stringify(b2?.errors || b2).slice(0, 300));
+  } else {
+    const byHour = {};
+    for (const g of hg) {
+      const { datetimeHour, actionType, namespaceId } = g.dimensions;
+      const k = (NS[namespaceId] || namespaceId) + ' ' + actionType;
+      (byHour[datetimeHour] ||= {})[k] = (byHour[datetimeHour][k] || 0) + g.sum.requests;
+    }
+    console.log('\nWrites, deletes and lists by hour (UTC, last 2 days):');
+    console.log('─'.repeat(66));
+    for (const h of Object.keys(byHour).sort()) {
+      console.log('  ' + h.slice(5, 13).replace('T', ' ') + 'h  ' +
+        Object.entries(byHour[h]).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + v).join(', '));
+    }
+  }
+}

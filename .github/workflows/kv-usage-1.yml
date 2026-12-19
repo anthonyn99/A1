@@ -1,0 +1,30 @@
+# Which namespace on Cloudflare account 1 spends its KV operations
+# (workers/kv-usage.mjs: per day, per namespace, and writes/deletes/lists by hour).
+# Runs by hand (Actions -> "Cloudflare KV usage (account 1)" -> Run workflow) or
+# when the script changes. The report is in the run's log; nothing is committed.
+# Uses the same token as deploy-workers.yml, which needs Account Analytics: Read.
+name: Cloudflare KV usage (account 1)
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Days back
+        default: '7'
+  push:
+    branches: [main]
+    paths: ['workers/kv-usage.mjs', '.github/workflows/kv-usage-1.yml']
+permissions:
+  contents: read
+jobs:
+  usage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read the KV analytics
+        run: node workers/kv-usage.mjs "${{ github.event.inputs.days || '7' }}"
+        env:
+          CF_ANALYTICS_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT: '1'
