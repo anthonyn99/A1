@@ -1,6 +1,6 @@
 // Programs that left A1 for the private repo (anthonyn99/A1-Priv) on
 // 2026-10-10 (TradeHub, Insight, Vault, then RiftIQ and Solace, which Everwell
-// replaced on 2026-10-11; OneInbox followed on 2026-10-28) —
+// replaced on 2026-10-11; OneInbox followed on 2026-10-28; Yun was built there) —
 // docs/A1-Priv/a1-priv-move-plan.md. A1 has no copy of them, but the suites here still
 // guard the REAL code: they read it from the sibling checkout next to this one
 // (Desktop\A1-Priv). Without that checkout (CI, another PC) a suite skips those
@@ -25,7 +25,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 // A1_PRIV points the suites at another checkout (e.g. a git worktree under test).
 const PRIV = process.env.A1_PRIV ? path.resolve(process.env.A1_PRIV) : path.join(ROOT, '..', 'A1-Priv');
-const MOVED = /^(?:(?:tradehub|insight|vault|riftiq|everwell|oneinbox)\.html$|Vault[\\/])/;
+const MOVED = /^(?:(?:tradehub|insight|vault|riftiq|everwell|oneinbox|yun)\.html$|Vault[\\/])/;
 const PRIV_DIR = { 'tradehub.html': 'TradeHub', 'insight.html': 'Insight', 'vault.html': 'Vault',
   'riftiq.html': 'RiftIQ', 'everwell.html': 'Everwell', 'oneinbox.html': 'OneInbox' };
 
