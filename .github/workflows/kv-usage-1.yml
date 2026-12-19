@@ -28,3 +28,4 @@ jobs:
         env:
           CF_ANALYTICS_TOKEN: ${{ secrets.CF_API_TOKEN }}
           CF_ACCOUNT: '1'
+          KV_KEYS: NEWSHUB_CACHE   # the repo is public, so its logs are: never list TOKEN_CACHE here

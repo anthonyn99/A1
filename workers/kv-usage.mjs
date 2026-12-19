@@ -172,3 +172,33 @@ query KVHourly($acct: String!, $start: Time!, $end: Time!) {
     }
   }
 }
+
+// ── key names (KV_KEYS=NEWSHUB_CACHE,...) ─────────────────────────────────
+// Names and expiry times only, never values: shows which keys exist and,
+// from a key's expiry minus its TTL, roughly when it was last written.
+// Costs one list operation per 1,000 keys.
+for (const title of (process.env.KV_KEYS || '').split(',').map(s => s.trim()).filter(Boolean)) {
+  const id = Object.keys(NS).find(k => NS[k] === title);
+  if (!id) { console.log('\nNo namespace titled ' + title); continue; }
+  const keys = [];
+  let cursor = '';
+  do {
+    const r = await fetch('https://api.cloudflare.com/client/v4/accounts/' + ACCOUNT +
+      '/storage/kv/namespaces/' + id + '/keys?limit=1000' + (cursor ? '&cursor=' + cursor : ''),
+      { headers: { 'Authorization': 'Bearer ' + TOKEN } });
+    const j = await r.json().catch(() => null);
+    if (!j || !j.success) { console.log('\n' + title + ': key list refused'); break; }
+    keys.push(...j.result);
+    cursor = j.result_info && j.result_info.cursor;
+  } while (cursor);
+  const groups = {};
+  for (const k of keys) {
+    const g = k.name.replace(/[0-9a-f]{8,}|\d{6,}|\d{4}-\d\d-\d\d[\w:.-]*/g, '#');
+    (groups[g] ||= []).push(k.expiration || 0);
+  }
+  console.log('\n' + title + ': ' + keys.length + ' keys, grouped (count, latest expiry UTC):');
+  Object.entries(groups).sort((a, b) => b[1].length - a[1].length).slice(0, 60).forEach(([g, ex]) => {
+    const last = Math.max(...ex);
+    console.log('  ' + String(ex.length).padStart(5) + '  ' + g.slice(0, 60).padEnd(60) + (last ? new Date(last * 1000).toISOString().slice(5, 16) : 'no expiry'));
+  });
+}
