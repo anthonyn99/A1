@@ -26,7 +26,7 @@ import { checkOrder } from '../paper.js';
 import { armNight } from '../night-watch.js';
 import { applyBook, overBook, orderValue } from '../books.js';
 import { signedHeaders } from './webull-sign.js';
-import { attributePaperFills } from '../paper-authors.js';
+import { attributePaperFills, isTestTrade } from '../paper-authors.js';
 
 export const WEBULL_HOST = 'https://api.sandbox.webull.com';
 export const READ_TTL = 3000;
@@ -195,7 +195,7 @@ export async function orders(env, url, fetchFn = fetch) {
   if (status === 'open') list = ordersOut(await openGroups(env, a, fetchFn));
   else {
     const hist = ordersOut(await historyGroups(env, a, fetchFn));
-    list = status === 'closed' ? hist.filter((o) => !OPEN.has(o.status)) : hist;
+    list = (status === 'closed' ? hist.filter((o) => !OPEN.has(o.status)) : hist).filter((o) => !isTestTrade(o.symbol, o.created_at));
   }
   return json({ ok: true, paper: true, broker: 'webull', orders: list });
 }
@@ -232,7 +232,7 @@ export async function activities(env, url, fetchFn = fetch) {
   const journal = url.searchParams.get('journal') === '1';
   const fills = [];
   for (const o of ordersOut(groups)) for (const x of [o, ...o.legs]) {
-    if (!(x.filled_qty > 0) || !x.broker_id) continue;
+    if (!(x.filled_qty > 0) || !x.broker_id || isTestTrade(x.symbol, x.filled_at || x.created_at)) continue;
     fills.push({ id: 'wb:' + x.broker_id, at: Date.parse(x.filled_at || x.created_at) || null, order: journal ? x.broker_id : x.id,
       ...(journal ? { client: x.id, combo: o.combo_id } : {}), symbol: x.symbol, side: x.side, qty: x.filled_qty, price: x.filled_avg_price, type: x.status === 'filled' ? 'fill' : 'partial_fill' });
   }

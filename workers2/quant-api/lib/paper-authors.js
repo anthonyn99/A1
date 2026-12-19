@@ -1,3 +1,13 @@
+// Claude's F / SOFI order tests of November 23, 2026, on Alpaca paper and Webull's sandbox. Neither broker can delete a
+// fill or an order, so TradeHub leaves them out of every list it reads (Tony, 2026-12-18).
+const TEST_FROM = Date.parse('2026-11-23T16:28:54Z'), TEST_TO = Date.parse('2026-11-23T16:50:00Z');
+export function isTestTrade(symbol, at) {
+  const t = typeof at === 'number' ? at : Date.parse(at);
+  return (symbol === 'F' || symbol === 'SOFI') && t >= TEST_FROM && t < TEST_TO;
+}
+/** Alpaca calls a short sale `sell_short`; everywhere else in TradeHub it is a sell with nothing held. */
+export const sideOf = (s) => (s === 'sell_short' ? 'sell' : s);
+
 // Only the original logged order determines who opened a journal position.
 // A subsequent replace or cancel must not relabel an already matched order.
 export async function attributePaperFills(db, broker, fills) {

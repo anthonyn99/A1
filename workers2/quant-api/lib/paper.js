@@ -26,7 +26,7 @@
 import { fail, json } from './http.js';
 import { bodyOf } from './charts.js';
 import { applyBook, overBook, orderValue } from './books.js';
-import { attributePaperFills } from './paper-authors.js';
+import { attributePaperFills, isTestTrade, sideOf } from './paper-authors.js';
 import { armNight } from './night-watch.js';
 import { nyClock } from './time.js';
 import { isTradingDay } from './holidays.js';
@@ -171,7 +171,7 @@ export async function positions(env, fetchFn) {
 export async function orders(env, url, fetchFn) {
   const status = ['open', 'closed', 'all'].includes(url.searchParams.get('status')) ? url.searchParams.get('status') : 'open';
   const limit = Math.max(1, Math.min(500, Number(url.searchParams.get('limit')) || 100));
-  const r = must(await alpaca(env, `/v2/orders?status=${status}&limit=${limit}&nested=true`, {}, fetchFn), 'the orders');
+  const r = must(await alpaca(env, `/v2/orders?status=${status}&limit=${limit}&nested=true`, {}, fetchFn), 'the orders')?.filter((o) => !isTestTrade(o.symbol, o.submitted_at || o.created_at));
   return json({ ok: true, paper: true, orders: status === 'open' ? await withLegs(env, r || [], fetchFn) : r || [] });
 }
 const OPEN_ST = new Set(['new', 'accepted', 'pending_new', 'partially_filled', 'held', 'pending_replace', 'accepted_for_bidding', 'calculated']);
@@ -216,7 +216,7 @@ export async function activities(env, url, fetchFn) {
   const page = cursor ? '&page_token=' + encodeURIComponent(cursor) : '';
   const r = must(await alpaca(env, `/v2/account/activities/FILL?direction=desc&page_size=100${q}${page}`, {}, fetchFn), 'the activity') || [];
   const journal = url.searchParams.get('journal') === '1';
-  const fills = r.map((f) => ({ id: f.id, at: Date.parse(f.transaction_time), order: f.order_id, symbol: f.symbol, side: f.side, qty: num(f.qty), price: num(f.price), type: f.type }));
+  const fills = r.filter((f) => !isTestTrade(f.symbol, f.transaction_time)).map((f) => ({ id: f.id, at: Date.parse(f.transaction_time), order: f.order_id, symbol: f.symbol, side: sideOf(f.side), qty: num(f.qty), price: num(f.price), type: f.type }));
   return json({ ok: true, paper: true, next: r.length === 100 ? r.at(-1).id : null,
     ...(journal ? { attributed: true } : {}), fills: journal ? await attributePaperFills(env.DB, 'alpaca', fills) : fills });
 }
@@ -440,9 +440,9 @@ export async function dailyRecord(env, ms = Date.now(), fetchFn = fetch) {
     const [a, f] = await Promise.all([alpaca(env, '/v2/account', {}, fetchFn), alpaca(env, '/v2/account/activities/FILL?direction=desc&page_size=100' + after, {}, fetchFn)]);
     if (!a.ok) { await letGo(); return { error: 'account HTTP ' + a.status }; }
     const equity = num(a.body && a.body.equity), fills = f.ok && Array.isArray(f.body) ? f.body : [];
-    const q = fills.filter((x) => x && /^[\w:.-]{1,80}$/.test(String(x.id)) && SYM_RE.test(String(x.symbol)))
+    const q = fills.filter((x) => x && /^[\w:.-]{1,80}$/.test(String(x.id)) && SYM_RE.test(String(x.symbol)) && !isTestTrade(x.symbol, x.transaction_time))
       .map((x) => env.DB.prepare('INSERT OR IGNORE INTO paper_fills (id, at, order_id, run, symbol, side, qty, price) VALUES (?, ?, ?, NULL, ?, ?, ?, ?)')
-        .bind(String(x.id), Date.parse(x.transaction_time) || null, x.order_id || null, x.symbol, x.side === 'sell' ? 'sell' : 'buy', num(x.qty), num(x.price)));
+        .bind(String(x.id), Date.parse(x.transaction_time) || null, x.order_id || null, x.symbol, sideOf(x.side) === 'sell' ? 'sell' : 'buy', num(x.qty), num(x.price)));
     if (Number.isFinite(equity)) q.push(env.DB.prepare('INSERT INTO paper_equity (run, day, equity) VALUES (?, ?, ?) ON CONFLICT (run, day) DO UPDATE SET equity = excluded.equity').bind('account', day, equity));
     q.push(env.DB.prepare("DELETE FROM meta WHERE k LIKE 'paper_record:%' AND at < ?").bind(ms - 30 * 86_400_000));
     await env.DB.batch(q);
