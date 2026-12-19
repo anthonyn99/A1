@@ -8,6 +8,8 @@
 //   scout   New York: pre-market 9 AM, midday 1 PM (not on a half day), post-close 5 PM (half day 2 PM), Invest 6 PM on a
 //           trading Wednesday and Saturday 11 AM
 //   study   7 AM Mountain, every day
+//   news    Orca's own News hours on the PC (ORCA app/news/feed.py), OC4: 5:50 AM Mountain every day, and in New York
+//           9:35 AM, 12:30 PM and 3:15 PM (not on a half day) on a trading day
 //   heal    five past every hour (OC6): the council looks whether the PC is away with a Helios issue waiting
 import { isTradingDay, nyseHalfDays } from './holidays.js';
 
@@ -22,10 +24,23 @@ function scoutDue(weekday, hour, open, half) {
   if (!open) return weekday === 'Sat' && hour === 11 ? 'invest' : null;
   return hour === 9 ? 'premarket' : hour === 13 && !half ? 'midday' : hour === (half ? 14 : 17) ? 'postclose' : hour === 18 && weekday === 'Wed' ? 'invest' : null;
 }
+/** The News search due at minute `t` or the two before it, or null. Only these minutes look at a clock. */
+const NEWS_AT = { 50: 5, 35: 9, 30: 12, 15: 15 };
+function newsDue(t) {
+  const m = Math.floor(t / MIN) % 60, at = Object.keys(NEWS_AT).map(Number).find((x) => m >= x && m < x + AGAIN);
+  if (at === undefined) return null;
+  const p = parts(t, at === 50 ? 'America/Denver' : 'America/New_York'), day = `${p.year}-${p.month}-${p.day}`, hour = Number(p.hour);
+  if (hour !== NEWS_AT[at]) return null;
+  if (at === 50) return { what: 'news', slot: day + ':morning' };
+  if (!isTradingDay(day) || (hour === 15 && nyseHalfDays(Number(p.year)).has(day))) return null;
+  return { what: 'news', slot: `${day}:${p.hour}${at}` };
+}
 /** What came due at minute `t` or the two before it → [{ what, day, at, session? }]. */
 export function allDue(t) {
   if (Math.floor(t / MIN) % 60 === 5) return [{ what: 'heal' }];
-  // Cheap first: every due time falls in the first minutes of an hour.
+  const news = newsDue(t);
+  if (news) return [news];
+  // Cheap first: every other due time falls in the first minutes of an hour.
   if (Math.floor(t / MIN) % 60 >= AGAIN) return [];
   const out = [];
   for (const what of ['daily', 'movers', 'weekly', 'scout', 'study']) {

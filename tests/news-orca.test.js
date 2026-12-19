@@ -54,6 +54,16 @@ const realFetch = globalThis.fetch;
     check('long headlines are cut', c.articles[2].h.length === 300);
     check('a huge list is cut', W.cleanOrcaFeed({ articles: Array.from({ length: 2000 }, (_, i) => story(['MU'], 'Micron ' + i)) }, now).articles.length === W.ORCA_MAX);
 
+    console.log('the cloud adds to it while the PC is off');
+    env = { NEWSHUB_CACHE: kv(), TONY_ORCA_KEY: KEY };
+    await post(env, { articles: [story(['MU'], 'Micron wins a deal', { by: 'Grok' }), story(['MU'], 'Micron from last week', { ts: now - 80 * H })] }, KEY);
+    const cloud = await (await post(env, { add: true, articles: [story(['MU', 'NVDA'], 'Nvidia sues a rival'), story(['MU', 'NVDA'], 'Weather today in Ohio'), story(['MU'], 'Micron wins a deal!')],
+      search: { at: now, units: [{ name: 'Cloud search', found: 3 }] } }, KEY)).json();
+    const kept = JSON.parse(env.NEWSHUB_CACHE.m.get('orca:feed'));
+    check('the PC\'s recent stories stay, its old ones go, and nothing is there twice', cloud.articles === 2 && kept.articles.map(a => a.h).sort().join('|') === 'Micron wins a deal!|Nvidia sues a rival', kept.articles.map(a => a.h));
+    check('each story is only about the companies its headline names', kept.articles.find(a => /Nvidia/.test(a.h)).t.join() === 'NVDA');
+    check('what was kept is counted', kept.search.units[0].kept === 2 && kept.search.units[0].found === 3, kept.search);
+
     console.log('merge');
     const feed = { at: now, search: { at: now - H, units: [] }, articles: [
       story(['MU'], 'Micron wins a supply deal'), story(['MU'], 'Weather today in Ohio'), story(['MU'], 'Micron old news', { ts: now - 100 * H }),

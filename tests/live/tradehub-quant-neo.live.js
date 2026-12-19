@@ -103,11 +103,11 @@ const ok = (name, cond, extra) => {
   ok('no ORCA call so far (three answers and a retry)', orca().length === 0, JSON.stringify(orca()));
   const unitsUp = api.state.orca.models;
   api.state.orca.models = unitsUp.map((m) => ({ ...m, routable: false }));
-  api.state.ai.plan.push({ fail: [{ provider: 'groq', why: 'HTTP 503' }, { provider: 'cerebras', why: 'no first token in 8 s' }] });
+  api.state.ai.plan.push({ fail: [{ provider: 'groq', why: 'HTTP 503' }, { provider: 'nvidia', why: 'no first token in 8 s' }] });
   await ask('What about AMD?');
   await doneA();
   const fl = await js(`var a=${lastA()}; return JSON.stringify({ state: a.dataset.state, text: a.innerText, chip: !!a.querySelector('[data-nq-verdict]') });`).then(JSON.parse);
-  ok('every provider failing, no unit up: what was tried and why, no reply text, no verdict', fl.state === 'failed' && /Groq: HTTP 503/.test(fl.text) && /Cerebras: no first token/.test(fl.text) && /PC/.test(fl.text) && !fl.chip && !/VERDICT/.test(fl.text), JSON.stringify(fl));
+  ok('every provider failing, no unit up: what was tried and why, no reply text, no verdict', fl.state === 'failed' && /Groq: HTTP 503/.test(fl.text) && /NVIDIA: no first token/.test(fl.text) && /PC/.test(fl.text) && !fl.chip && !/VERDICT/.test(fl.text), JSON.stringify(fl));
   ok('...with Try again and Ask the units', await js(`var a=${lastA()}; return !!a.querySelector('[data-nq-retry]') && !!a.querySelector('[data-nq-askunits]');`));
   ok('...the backup only listed the units (asked none)', orca().length === 1 && orca()[0].p === '/v1/models', JSON.stringify(orca()));
 

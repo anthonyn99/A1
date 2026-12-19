@@ -81,7 +81,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (a.chunks) return sse(a, init.signal);
   return new Response(typeof a.body === 'string' ? a.body : JSON.stringify(a.body || {}), { status: a.status || 200, headers: { 'content-type': 'application/json', ...(a.headers || {}) } });
 };
-const GROQ = 'api.groq.com', CERE = 'api.cerebras.ai', OPENR = 'openrouter.ai', GOOGLE = 'generativelanguage.googleapis.com';
+const GROQ = 'api.groq.com', NVID = 'integrate.api.nvidia.com', OPENR = 'openrouter.ai', GOOGLE = 'generativelanguage.googleapis.com';
 /** The named events and the text of a streamed answer. */
 function readSse(text) {
   const events = [];
@@ -105,9 +105,9 @@ function readSse(text) {
   const NOW = Date.now();
   const seed = (env, provider, id, o = {}) => env.DB.prepare('INSERT INTO models (provider, id, family, rank, caps, limits, spent, state, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(provider, id, o.family || 'chat', o.rank || 0, JSON.stringify(o.caps || {}), JSON.stringify(o.limits || {}), JSON.stringify(o.spent || {}), o.state || 'ok', o.at || NOW).run();
-  const mkEnv = async (keys = { GROQ_KEY: 'gk', CEREBRAS_KEY: 'ck', OPENROUTER_KEY: 'ok' }, seeded = true) => {
+  const mkEnv = async (keys = { GROQ_KEY: 'gk', NVIDIA_KEY: 'nk', OPENROUTER_KEY: 'ok' }, seeded = true) => {
     const env = { DB: realD1(), ALLOWED_KEYS: hash(KEY), ...keys };
-    if (seeded) { await seed(env, 'groq', 'llama-3.3-70b-versatile'); await seed(env, 'cerebras', 'llama-3.3-70b'); await seed(env, 'openrouter', 'meta-llama/llama-3.3-70b-instruct:free'); }
+    if (seeded) { await seed(env, 'groq', 'llama-3.3-70b-versatile'); await seed(env, 'nvidia', 'llama-3.3-70b'); await seed(env, 'openrouter', 'meta-llama/llama-3.3-70b-instruct:free'); }
     return env;
   };
   const call = async (env, p, { method = 'GET', body, key = KEY } = {}) => {
@@ -144,13 +144,13 @@ function readSse(text) {
   ok('no Orca key: refused', (await call(env, '/ai/chat', { method: 'POST', body: ASK, key: null })).status === 401);
 
   env = await mkEnv(); P.reset();
-  P.plan[GROQ] = [{ status: 500 }]; P.plan[CERE] = [{ chunks: [DONE] }]; P.plan[OPENR] = [{ chunks: [oai('NO TRADE.'), DONE] }];
+  P.plan[GROQ] = [{ status: 500 }]; P.plan[NVID] = [{ chunks: [DONE] }]; P.plan[OPENR] = [{ chunks: [oai('NO TRADE.'), DONE] }];
   r = await call(env, '/ai/chat', { method: 'POST', body: ASK });
-  ok('every provider failing in turn: HTTP 500, then an empty stream, then the third answers', r.sse.text === 'NO TRADE.' && r.sse.ev('done').provider === 'openrouter' && JSON.stringify(r.sse.ev('done').tried.map((t) => [t.provider, t.why])) === '[["groq","HTTP 500"],["cerebras","the stream ended empty"]]', r.text);
-  ok('...each failure in provider health', (await health(env, 'groq')).ok === 0 && (await health(env, 'cerebras')).detail === 'the stream ended empty');
+  ok('every provider failing in turn: HTTP 500, then an empty stream, then the third answers', r.sse.text === 'NO TRADE.' && r.sse.ev('done').provider === 'openrouter' && JSON.stringify(r.sse.ev('done').tried.map((t) => [t.provider, t.why])) === '[["groq","HTTP 500"],["nvidia","the stream ended empty"]]', r.text);
+  ok('...each failure in provider health', (await health(env, 'groq')).ok === 0 && (await health(env, 'nvidia')).detail === 'the stream ended empty');
 
   env = await mkEnv(); P.reset();
-  P.plan[GROQ] = [{ chunks: [oai('GO: buy the '), oai('breakout')], cut: true }]; P.plan[CERE] = [{ chunks: [oai('WAIT.'), DONE] }];
+  P.plan[GROQ] = [{ chunks: [oai('GO: buy the '), oai('breakout')], cut: true }]; P.plan[NVID] = [{ chunks: [oai('WAIT.'), DONE] }];
   r = await call(env, '/ai/chat', { method: 'POST', body: ASK });
   ok('a stream cut mid-way: a reset event, then the next provider; the half answer is not kept', r.sse.events.map((e) => e[0]).join() === 'meta,reset,meta,done' && r.sse.text === 'WAIT.' && r.sse.ev('done').tried[0].provider === 'groq', r.text);
 
@@ -158,19 +158,19 @@ function readSse(text) {
   P.plan[GROQ] = [{ status: 429, headers: { 'retry-after': '0' } }, { chunks: [oai('OK'), DONE] }];
   r = await call(env, '/ai/chat', { method: 'POST', body: ASK });
   ok('a 429 with Retry-After ≤ 2 s: one retry, same provider', r.sse.text === 'OK' && r.sse.ev('done').provider === 'groq' && P.calls.filter((c) => c === GROQ).length === 2);
-  P.reset(); P.plan[GROQ] = [{ status: 429, headers: { 'retry-after': '30' } }]; P.plan[CERE] = [{ chunks: [oai('OK2'), DONE] }];
+  P.reset(); P.plan[GROQ] = [{ status: 429, headers: { 'retry-after': '30' } }]; P.plan[NVID] = [{ chunks: [oai('OK2'), DONE] }];
   r = await call(env, '/ai/chat', { method: 'POST', body: ASK });
   ok('a 429 asking for longer: the next provider at once', r.sse.text === 'OK2' && P.calls.filter((c) => c === GROQ).length === 1 && r.sse.ev('done').tried[0].why === 'HTTP 429');
 
   env = await mkEnv(); P.reset();
   AI.TIMING.firstSign = 60;
-  P.plan[GROQ] = [{ wait: 5000, chunks: [oai('late'), DONE] }]; P.plan[CERE] = [{ chunks: [], hang: true }]; P.plan[OPENR] = [{ chunks: [oai('fast'), DONE] }];
+  P.plan[GROQ] = [{ wait: 5000, chunks: [oai('late'), DONE] }]; P.plan[NVID] = [{ chunks: [], hang: true }]; P.plan[OPENR] = [{ chunks: [oai('fast'), DONE] }];
   r = await call(env, '/ai/chat', { method: 'POST', body: ASK });
   ok('no first token in time (a slow connection, a stream that says nothing): the next provider', r.sse.text === 'fast' && r.sse.ev('done').tried.length === 2 && r.sse.ev('done').tried.every((t) => /no first token/.test(t.why)), r.text);
   AI.TIMING.firstSign = 8000;
 
   env = await mkEnv(); P.reset();
-  P.plan[GROQ] = [{ status: 503 }]; P.plan[CERE] = [{ status: 401 }]; P.plan[OPENR] = [{ chunks: ['data: {"error":{"message":"overloaded"}}\n\n'] }];
+  P.plan[GROQ] = [{ status: 503 }]; P.plan[NVID] = [{ status: 401 }]; P.plan[OPENR] = [{ chunks: ['data: {"error":{"message":"overloaded"}}\n\n'] }];
   r = await call(env, '/ai/chat', { method: 'POST', body: ASK });
   ok('all failed: a fail event listing what was tried and why, no text', r.sse.text === '' && !r.sse.ev('done') && JSON.stringify(r.sse.ev('fail').tried.map((t) => t.why)) === '["HTTP 503","HTTP 401","overloaded"]', r.text);
   r = await call(env, '/ai/chat', { method: 'POST', body: { ...ASK, stream: false } });
@@ -181,40 +181,40 @@ function readSse(text) {
   ok('no key set at all: said so, nobody called', r.sse.ev('fail').tried[0].why === 'no provider has a key set' && P.calls.length === 0);
 
   env = await mkEnv(); P.reset();
-  await env.DB.prepare("INSERT INTO meta (k, v, at) VALUES ('lat:groq', '[900,950,1000]', 1), ('lat:cerebras', '[200,210,190]', 1)").run();
-  P.plan[CERE] = [{ chunks: [oai('C'), DONE] }]; P.plan[GROQ] = [{ chunks: [oai('G'), DONE] }];
+  await env.DB.prepare("INSERT INTO meta (k, v, at) VALUES ('lat:groq', '[900,950,1000]', 1), ('lat:nvidia', '[200,210,190]', 1)").run();
+  P.plan[NVID] = [{ chunks: [oai('C'), DONE] }]; P.plan[GROQ] = [{ chunks: [oai('G'), DONE] }];
   r = await call(env, '/ai/chat', { method: 'POST', body: ASK });
-  ok('the fastest healthy provider goes first (the median of its last first-token times)', r.sse.ev('done').provider === 'cerebras' && P.calls[0] === CERE);
+  ok('the fastest healthy provider goes first (the median of its last first-token times)', r.sse.ev('done').provider === 'nvidia' && P.calls[0] === NVID);
   r = await call(env, '/ai/chat', { method: 'POST', body: { ...ASK, provider: 'groq' } });
   ok('one provider asked for by name (the eval run)', r.sse.ev('done').provider === 'groq' && (await call(env, '/ai/chat', { method: 'POST', body: { ...ASK, provider: 'nope' } })).status === 400);
 
-  r = await call(env, '/ai/evals', { method: 'POST', body: { provider: 'cerebras', model: 'llama-3.3-70b', n: 150, numeric: 0.82, verdict: 0.9, detail: { missed: ['q12'] } } });
+  r = await call(env, '/ai/evals', { method: 'POST', body: { provider: 'nvidia', model: 'llama-3.3-70b', n: 150, numeric: 0.82, verdict: 0.9, detail: { missed: ['q12'] } } });
   ok('an eval under the bar is stored and reported as not used', r.status === 200 && r.body.used === false);
   await call(env, '/ai/evals', { method: 'POST', body: { provider: 'groq', n: 150, numeric: 0.93, verdict: 0.88 } });
-  P.reset(); P.plan[CERE] = [{ chunks: [oai('C'), DONE] }]; P.plan[GROQ] = [{ chunks: [oai('G'), DONE] }];
+  P.reset(); P.plan[NVID] = [{ chunks: [oai('C'), DONE] }]; P.plan[GROQ] = [{ chunks: [oai('G'), DONE] }];
   r = await call(env, '/ai/chat', { method: 'POST', body: ASK });
-  ok('a provider under 85% numeric (or 80% verdict) is not used for answers, and never called', r.sse.ev('done').provider === 'groq' && !P.calls.includes(CERE) && /under the bar.*numeric 82%/.test(r.sse.ev('done').tried[0].why), r.text);
-  r = await call(env, '/ai/chat', { method: 'POST', body: { ...ASK, provider: 'cerebras' } });
-  ok('...but the eval run can still reach it by name', r.sse.ev('done').provider === 'cerebras');
+  ok('a provider under 85% numeric (or 80% verdict) is not used for answers, and never called', r.sse.ev('done').provider === 'groq' && !P.calls.includes(NVID) && /under the bar.*numeric 82%/.test(r.sse.ev('done').tried[0].why), r.text);
+  r = await call(env, '/ai/chat', { method: 'POST', body: { ...ASK, provider: 'nvidia' } });
+  ok('...but the eval run can still reach it by name', r.sse.ev('done').provider === 'nvidia');
   await new Promise((x) => setTimeout(x, 5));
-  await call(env, '/ai/evals', { method: 'POST', body: { provider: 'cerebras', n: 150, numeric: 0.9, verdict: 0.85 } });
-  P.reset(); P.plan[CERE] = [{ chunks: [oai('C'), DONE] }];
-  ok('a newer eval over the bar puts it back', (await call(env, '/ai/chat', { method: 'POST', body: ASK })).sse.ev('done').provider === 'cerebras');
+  await call(env, '/ai/evals', { method: 'POST', body: { provider: 'nvidia', n: 150, numeric: 0.9, verdict: 0.85 } });
+  P.reset(); P.plan[NVID] = [{ chunks: [oai('C'), DONE] }];
+  ok('a newer eval over the bar puts it back', (await call(env, '/ai/chat', { method: 'POST', body: ASK })).sse.ev('done').provider === 'nvidia');
   r = await call(env, '/ai/evals');
-  ok('GET /ai/evals: newest first, with the bar', r.body.evals.length === 3 && r.body.evals[0].provider === 'cerebras' && r.body.bar.numeric === 0.85 && r.body.bar.verdict === 0.8);
+  ok('GET /ai/evals: newest first, with the bar', r.body.evals.length === 3 && r.body.evals[0].provider === 'nvidia' && r.body.bar.numeric === 0.85 && r.body.bar.verdict === 0.8);
   ok('a bad eval is refused', (await call(env, '/ai/evals', { method: 'POST', body: { provider: 'x', n: 0, numeric: 2, verdict: 1 } })).status === 400);
   // Strategy Lab (A1-Priv phase-09b): its own graded set, stored as 'lab:<provider>', bar 90%, only for job: 'spec'.
   await new Promise((x) => setTimeout(x, 5));
-  await call(env, '/ai/evals', { method: 'POST', body: { provider: 'lab:cerebras', n: 60, numeric: 0.8, verdict: 0.8 } });
-  P.reset(); P.plan[CERE] = [{ chunks: [oai('C'), DONE] }]; P.plan[GROQ] = [{ chunks: [oai('G'), DONE] }];
+  await call(env, '/ai/evals', { method: 'POST', body: { provider: 'lab:nvidia', n: 60, numeric: 0.8, verdict: 0.8 } });
+  P.reset(); P.plan[NVID] = [{ chunks: [oai('C'), DONE] }]; P.plan[GROQ] = [{ chunks: [oai('G'), DONE] }];
   r = await call(env, '/ai/chat', { method: 'POST', body: { ...ASK, job: 'spec' } });
-  ok('job spec: a provider under 90% on the strategy set is not asked to write a spec', r.sse.ev('done').provider === 'groq' && !P.calls.includes(CERE) && /strategy set.*80%/.test(r.sse.ev('done').tried[0].why), r.text);
-  P.reset(); P.plan[CERE] = [{ chunks: [oai('C'), DONE] }];
-  ok('...but it still answers everything else (the question-set bar is its own)', (await call(env, '/ai/chat', { method: 'POST', body: ASK })).sse.ev('done').provider === 'cerebras');
+  ok('job spec: a provider under 90% on the strategy set is not asked to write a spec', r.sse.ev('done').provider === 'groq' && !P.calls.includes(NVID) && /strategy set.*80%/.test(r.sse.ev('done').tried[0].why), r.text);
+  P.reset(); P.plan[NVID] = [{ chunks: [oai('C'), DONE] }];
+  ok('...but it still answers everything else (the question-set bar is its own)', (await call(env, '/ai/chat', { method: 'POST', body: ASK })).sse.ev('done').provider === 'nvidia');
   await new Promise((x) => setTimeout(x, 5));
-  await call(env, '/ai/evals', { method: 'POST', body: { provider: 'lab:cerebras', n: 60, numeric: 0.95, verdict: 0.95 } });
-  P.reset(); P.plan[CERE] = [{ chunks: [oai('C'), DONE] }];
-  ok('...and a newer strategy-set score over 90% puts it back for specs', (await call(env, '/ai/chat', { method: 'POST', body: { ...ASK, job: 'spec' } })).sse.ev('done').provider === 'cerebras');
+  await call(env, '/ai/evals', { method: 'POST', body: { provider: 'lab:nvidia', n: 60, numeric: 0.95, verdict: 0.95 } });
+  P.reset(); P.plan[NVID] = [{ chunks: [oai('C'), DONE] }];
+  ok('...and a newer strategy-set score over 90% puts it back for specs', (await call(env, '/ai/chat', { method: 'POST', body: { ...ASK, job: 'spec' } })).sse.ev('done').provider === 'nvidia');
 
   console.log('\nModels are read from the provider, not named');
   env = await mkEnv({ GROQ_KEY: 'gk' }, false); P.reset();
@@ -222,7 +222,7 @@ function readSse(text) {
   P.plan[GROQ] = [{ chunks: [oai('hi'), DONE] }];
   r = await call(env, '/ai/chat', { method: 'POST', body: ASK });
   let rows = (await env.DB.prepare("SELECT id, rank FROM models WHERE provider = 'groq' ORDER BY rank").all()).results;
-  ok('no model known: its /models list is read, the best matches kept in D1', r.sse.ev('done').model === 'llama-3.3-70b-versatile' && rows.map((x) => x.id).join() === 'llama-3.3-70b-versatile,openai/gpt-oss-120b' && (await usage(env)).groq === 2);
+  ok('no model known: its /models list is read, the best matches kept in D1', r.sse.ev('done').model === 'openai/gpt-oss-120b' && rows.map((x) => x.id).join() === 'openai/gpt-oss-120b,llama-3.3-70b-versatile' && (await usage(env)).groq === 2);
   P.reset(); P.plan[GROQ] = [{ chunks: [oai('hi'), DONE] }];
   await call(env, '/ai/chat', { method: 'POST', body: ASK });
   ok('...and not read again while it is fresh', !P.calls.includes(GROQ + '/models'));
@@ -232,7 +232,7 @@ function readSse(text) {
   ok('a retired model (404): dropped, said so', /is gone/.test(r.sse.ev('fail').tried[0].why) && rows[0].state === 'dropped');
   P.reset(); P.plan[GROQ] = [{ chunks: [oai('again'), DONE] }];
   r = await call(env, '/ai/chat', { method: 'POST', body: ASK });
-  ok('...the next question uses the next one kept', r.sse.ev('done').model === 'openai/gpt-oss-120b');
+  ok('...the next question uses the next one kept', r.sse.ev('done').model === 'llama-3.3-70b-versatile');
   env = await mkEnv({ OPENROUTER_KEY: 'ok' }, false); P.reset();
   P.plan[OPENR + '/models'] = [{ body: { data: [{ id: 'openai/gpt-5' }, { id: 'qwen/qwen3:free' }, { id: 'meta-llama/llama-3.3-70b-instruct' }] } }];
   P.plan[OPENR] = [{ chunks: [oai('free'), DONE] }];
@@ -318,7 +318,7 @@ function readSse(text) {
 
   console.log('\nThe page going away');
   env = await gemEnv(); P.reset();
-  P.plan[GROQ] = [{ chunks: [oai('a long '), oai('answer '), oai('that '), oai('keeps going'), DONE] }]; P.plan[CERE] = [{ chunks: [oai('never'), DONE] }];
+  P.plan[GROQ] = [{ chunks: [oai('a long '), oai('answer '), oai('that '), oai('keeps going'), DONE] }]; P.plan[NVID] = [{ chunks: [oai('never'), DONE] }];
   {
     const waits = [];
     const res = await W.fetch(new Request('https://quant-api.test/ai/chat', { method: 'POST', headers: { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify(ASK) }), env, { waitUntil: (x) => waits.push(x) });
@@ -327,7 +327,7 @@ function readSse(text) {
     await rd.cancel();   // Stop pressed
     await Promise.all(waits);
   }
-  ok('Stop mid-answer: no other provider is asked, and it is not counted against the one answering', !P.calls.includes(CERE) && ((await health(env, 'groq')) || { ok: 1 }).ok === 1, JSON.stringify(P.calls));
+  ok('Stop mid-answer: no other provider is asked, and it is not counted against the one answering', !P.calls.includes(NVID) && ((await health(env, 'groq')) || { ok: 1 }).ok === 1, JSON.stringify(P.calls));
 
   env = await gemEnv();
   await call(env, '/ai/gemini/discover', { method: 'POST' });
@@ -376,9 +376,9 @@ function readSse(text) {
 
   console.log('\nThe model table, briefs, the migration');
   r = await call(env, '/ai/models');
-  ok('GET /ai/models: which keys are set, the ladder, the bar', r.body.keys.gemini === true && r.body.keys.groq === true && r.body.keys.cerebras === false && r.body.models.some((m) => m.provider === 'gemini' && m.family === 'gemma') && r.body.bar.numeric === 0.85);
+  ok('GET /ai/models: which keys are set, the ladder, the bar', r.body.keys.gemini === true && r.body.keys.groq === true && r.body.keys.nvidia === false && r.body.models.some((m) => m.provider === 'gemini' && m.family === 'gemma') && r.body.bar.numeric === 0.85);
   r = await call(env, '/usage');
-  ok('/usage tells Control which AI keys are set', r.body.keys.gemini === true && r.body.keys.groq === true && r.body.keys.mistral === false);
+  ok('/usage tells Control which AI keys are set', r.body.keys.gemini === true && r.body.keys.groq === true && r.body.keys.openrouter === false);
   ok('no brief yet: null', (await call(env, '/brief?kind=daily')).body.brief === null);
   r = await call(env, '/brief', { method: 'POST', body: { day: '2026-11-13', kind: 'daily', body: { text: 'VERDICT: Constructive.', facts: ['F1'], model: 'llama', provider: 'groq' } } });
   await call(env, '/brief', { method: 'POST', body: { day: '2026-11-14', kind: 'daily', body: { text: 'VERDICT: Choppy.' } } });

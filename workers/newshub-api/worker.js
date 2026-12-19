@@ -1353,6 +1353,20 @@ function cleanOrcaFeed(b, now){
 async function readOrcaFeed(env){
   try { const j = JSON.parse(await env.NEWSHUB_CACHE.get(ORCA_KEY) || 'null'); return Array.isArray(j?.articles) ? j : null; } catch(e){ return null; }
 }
+// With the PC off, Orca's cloud search (ORCA worker/src/cloud/news.ts) sends only what it
+// found, marked `add`: the PC's last list stays until it ages out of the news window.
+// `kept` is counted here, where a headline's company is recognized.
+function addToOrcaFeed(had, feed, now){
+  const fresh = feed.articles.map(a => ({ ...a, t: a.t.filter(t => isRelevant(t, a.h)) })).filter(a => a.t.length);
+  const seen = new Set(), articles = [];
+  for (const a of [...fresh, ...(had ? had.articles : [])]){
+    const key = a.h.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 70);
+    if (a.ts < now - ORCA_TTL * 1000 || seen.has(key)) continue;
+    seen.add(key); articles.push(a);
+  }
+  if (feed.search && feed.search.units.length) feed.search.units[0].kept = fresh.length;
+  return { at: now, articles: articles.slice(0, ORCA_MAX), search: feed.search };
+}
 // → { articles, note }; the note is what the finished build says about Orca.
 async function fetchOrcaFeed(env, wl, cutoff){
   const j = await readOrcaFeed(env), articles = [];
@@ -5644,7 +5658,14 @@ export default {
       if (req.method === 'POST'){
         if (!isOrca) return new Response(JSON.stringify({ ok:false, error:'forbidden' }), { status:403, headers:head });
         let feed;
-        try { feed = cleanOrcaFeed(await req.json(), Date.now()); }
+        try {
+          const sent = await req.json();
+          feed = cleanOrcaFeed(sent, Date.now());
+          if (sent.add === true){
+            await resolveCronWatchlist(env);   // each ticker's names, for isRelevant
+            feed = addToOrcaFeed(await readOrcaFeed(env), feed, Date.now());
+          }
+        }
         catch(e){ return new Response(JSON.stringify({ ok:false, error:e.message }), { status:400, headers:head }); }
         await env.NEWSHUB_CACHE.put(ORCA_KEY, JSON.stringify(feed), { expirationTtl: ORCA_TTL });
         return new Response(JSON.stringify({ ok:true, articles:feed.articles.length }), { headers:head });

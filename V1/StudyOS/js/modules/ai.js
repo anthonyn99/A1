@@ -54,6 +54,8 @@ export const ORCA_MODELS = {
  *  short site name, else the id as ORCA gave it. */
 export function servedName(model) {
   const m = String(model || '');
+  // ORCA's cloud answer names itself: "GPT-OSS (cloud)".
+  if (/ \(cloud\)$/.test(m)) return m;
   // ORCA names a picked model's reply by its backend key ("claude/free"), an
   // auto-routed one by the site's id ("claude-web"): either finds the row.
   const known = (settings().orcaModels.list || []).find((x) => m && (x.backend_key === m || x.provider_model_id === m));
@@ -1085,9 +1087,20 @@ async function viaOpenAI(a, spec) {
           res = await post(null);
           continue;
         }
+        const body = await res.clone().json().catch(() => null);
+        // The PC is off: ORCA's cloud answers, when she allows it in ORCA's
+        // settings ("Answer my programs too"). A refusal is not asked again
+        // for ten minutes, and the wait goes on as before.
+        if (!spec.test && /on your PC is offline/i.test(errorDetail(body)) && Date.now() >= cloudNoUntil) {
+          const picked = model;
+          model = 'cloud';
+          const cloud = await post(null);
+          if (cloud.ok) { res = cloud; break; }
+          model = picked;
+          cloudNoUntil = Date.now() + 10 * 60 * 1000;
+        }
         const wait = retryAfterMs(res);
         if (Date.now() + wait > deadline) break;
-        const body = await res.clone().json().catch(() => null);
         if (spec.onWait) spec.onWait({ until: Date.now() + wait, why: errorDetail(body) });
         await _sleep(wait);
         if (spec.onWait) spec.onWait(null);
@@ -1112,6 +1125,7 @@ async function viaOpenAI(a, spec) {
 
 // ── ORCA: waiting, and long text as files ─────────────────────────────────
 const MAX_BUSY_WAIT_MS = 10 * 60 * 1000;
+let cloudNoUntil = 0;
 let _sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Tests replace the clock's waiting. */
 export function setSleep(fn) { _sleep = fn || ((ms) => new Promise((r) => setTimeout(r, ms))); }

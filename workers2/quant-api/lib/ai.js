@@ -37,12 +37,9 @@ export const LAB_BAR = 0.9;
 export const PRIVATE_PACKS = new Set(['portfolio', 'journal']);
 
 export const PROVIDERS = [
-  { id: 'groq', key: 'GROQ_KEY', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', prefer: [/^llama-3\.3-70b-versatile$/, /^openai\/gpt-oss-120b$/, /^meta-llama\/llama-4.*$/, /llama.*70b/, /gpt-oss/] },
-  { id: 'cerebras', key: 'CEREBRAS_KEY', base: 'https://api.cerebras.ai/v1', model: 'llama-3.3-70b', prefer: [/^llama-?3\.3-70b$/, /^gpt-oss-120b$/, /llama.*70b/, /qwen/] },
-  { id: 'openrouter', key: 'OPENROUTER_KEY', base: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free', only: /:free$/, prefer: [/llama-3\.3-70b-instruct:free$/, /gpt-oss-120b:free$/, /deepseek.*:free$/, /:free$/] },
-  { id: 'mistral', key: 'MISTRAL_KEY', base: 'https://api.mistral.ai/v1', model: 'mistral-small-latest', prefer: [/^mistral-medium-latest$/, /^mistral-small-latest$/] },
-  { id: 'github', key: 'GITHUB_MODELS_KEY', base: 'https://models.github.ai/inference', list: 'https://models.github.ai/catalog/models', model: 'openai/gpt-4o-mini', prefer: [/^openai\/gpt-4\.1-mini$/, /^openai\/gpt-4o-mini$/, /^meta\/.*llama-3\.3-70b/i] },
+  { id: 'groq', key: 'GROQ_KEY', base: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b', prefer: [/^openai\/gpt-oss-120b$/, /gpt-oss/, /llama.*70b/, /qwen/] },
   { id: 'nvidia', key: 'NVIDIA_KEY', base: 'https://integrate.api.nvidia.com/v1', model: 'meta/llama-3.3-70b-instruct', prefer: [/^meta\/llama-3\.3-70b-instruct$/, /^openai\/gpt-oss-120b$/] },
+  { id: 'openrouter', key: 'OPENROUTER_KEY', base: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free', only: /:free$/, prefer: [/llama-3\.3-70b-instruct:free$/, /gpt-oss-120b:free$/, /deepseek.*:free$/, /:free$/] },
   // Workers AI through its binding (wrangler.toml [ai]); no key, a small free daily allowance.
   { id: 'workersai', binding: 'AI', model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', prefer: [] },
 ];
@@ -201,7 +198,9 @@ async function tryStream(env, L, P, model, p, write) {
     if (!pk.ok) throw new Error(why || pk.why);
     const firstMs = Date.now() - t0;
     arm(TIMING.stream, 'the answer ran past ' + TIMING.stream / 1000 + ' s');
-    await write(sseEvent('meta', { provider: P.id, model }));
+    // `perDay`: the provider's own word on its daily limit, to check CAPS (lib/ledger.js) against.
+    const perDay = Number(r.headers && r.headers.get && r.headers.get('x-ratelimit-limit-requests')) || 0;
+    await write(sseEvent('meta', { provider: P.id, model, ...(perDay ? { perDay } : {}) }));
     for (const c of pk.head) await write(c);
     const cut = await pipeRest(pk.reader, write, { signal: ac.signal });
     if (cut) {

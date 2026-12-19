@@ -362,6 +362,17 @@ console.log('\norca on any site');
   r = await ai.generateJSON({ system: 's', prompt: 'p', pdf: PDF, schema: SCHEMA, docText: '', onWait: (w) => seen.push(w) });
   t('a 503 with Retry-After waits that long, then succeeds', r.data.x === 3 && waits[0] === 90000 && calls.length === 2, { waits, n: calls.length });
   t('the wait is reported, then cleared', seen.length === 2 && seen[0] && /rate-limited/.test(seen[0].why) && seen[1] === null, seen);
+  // The PC is off: ORCA's cloud, once, when she allows it; a refusal changes nothing and is not asked again.
+  const off = () => reply('ORCA on your PC is offline (no heartbeat)', '', 503, { 'Retry-After': '90' });
+  const modelOf = (c) => c.body.model;
+  calls = []; waits.length = 0;
+  responder = () => (calls.length === 1 ? off() : reply('{"x": 4}', 'GPT-OSS (cloud)'));
+  r = await ai.generateJSON({ system: 's', prompt: 'p', pdf: PDF, schema: SCHEMA, docText: '' });
+  t('PC off: the cloud answers at once, and says so', r.data.x === 4 && calls.length === 2 && modelOf(calls[1]) === 'cloud' && !waits.length && ai.servedName(r.servedBy) === 'GPT-OSS (cloud)', { waits, models: calls.map(modelOf) });
+  calls = []; waits.length = 0;
+  responder = () => (calls.length === 2 ? reply('off', '', 404) : calls.length < 4 ? off() : reply('{"x": 5}'));
+  r = await ai.generateJSON({ system: 's', prompt: 'p', pdf: PDF, schema: SCHEMA, docText: '' });
+  t('PC off, cloud not allowed: asked once, then it waits as before', r.data.x === 5 && calls.filter((c) => modelOf(c) === 'cloud').length === 1 && waits.length === 2, { waits, models: calls.map(modelOf) });
   // Busy past the limit: a `rate` error (retried later), not a setup stop.
   responder = () => reply('busy', '', 503, { 'Retry-After': '900' });
   let err = null;

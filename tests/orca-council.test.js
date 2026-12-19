@@ -15,7 +15,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const day = (from, hours) => {           // every minute of a stretch → the distinct reports, and how often each was told
     const told = new Map();
     for (let t = Date.parse(from), end = t + hours * 3600000; t < end; t += 60000) {
-      for (const r of allDue(t).filter((x) => !['scout', 'study', 'heal'].includes(x.what))) { const k = `${r.what} ${r.day} ${new Date(r.at).toISOString().slice(0, 16)}`; told.set(k, (told.get(k) || 0) + 1); }
+      for (const r of allDue(t).filter((x) => !['scout', 'study', 'heal', 'news'].includes(x.what))) { const k = `${r.what} ${r.day} ${new Date(r.at).toISOString().slice(0, 16)}`; told.set(k, (told.get(k) || 0) + 1); }
     }
     return [...told];
   };
@@ -27,6 +27,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok('a half day: the movers at 2 PM in New York', same(day('2026-12-24T05:00:00Z', 24).map((x) => x[0]), ['daily 2026-12-24 2026-12-24T13:00', 'movers 2026-12-24 2026-12-24T19:00']), day('2026-12-24T05:00:00Z', 24));
   ok('a holiday: nothing', day('2026-12-25T05:00:00Z', 24).length === 0, day('2026-12-25T05:00:00Z', 24));
   ok('a holiday Monday still has no Daily Report or movers', day('2027-01-18T05:00:00Z', 24).length === 0, day('2027-01-18T05:00:00Z', 24));
+
+  const slots = (from) => { const out = new Map(); for (let t = Date.parse(from), end = t + 24 * 3600000; t < end; t += 60000) for (const r of allDue(t)) if (r.what === 'news') { const k = r.slot + ' ' + new Date(t).toISOString().slice(11, 16); out.set(r.slot, [...(out.get(r.slot) || []), k.slice(-5)]); } return [...out].map(([k, v]) => `${k} ${v[0]} x${v.length}`); };
+  ok('News with the PC off: the PC\'s own four times on a trading day', same(slots('2026-12-18T05:00:00Z'), ['2026-12-18:morning 12:50 x3', '2026-12-18:0935 14:35 x3', '2026-12-18:1230 17:30 x3', '2026-12-18:1515 20:15 x3']), slots('2026-12-18T05:00:00Z'));
+  ok('...the morning only on a weekend, no 3:15 PM on a half day', slots('2026-12-19T05:00:00Z').length === 1 && same(slots('2026-12-24T05:00:00Z').map((s) => s.slice(11, 18).trim()), ['morning', '0935 14', '1230 17']), slots('2026-12-24T05:00:00Z'));
 
   const realFetch = globalThis.fetch;
   let sent = [];
@@ -96,6 +100,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok('a report is watched until it exists', await go(report, () => (++n < 3 ? { state: 'wait', minutes: 8 } : { state: 'done' })) === 'done' && sent.length === 3 && same(sleeps, ['8 minutes', '8 minutes']), sleeps);
   ok('...and given up on in the end', await go(report, () => ({ state: 'wait', minutes: 0 })) === 'gave up' && sent.length === REPORT_CHECKS && sleeps.every((s) => s === '2 minutes'), sleeps);
 
+  ok('News: one step, and what it found', await go({ type: 'news', slot: '2026-12-18:0935' }, () => ({ state: 'done', found: 41 })) === 'done 41' && sent.length === 1 && same(sent[0].body, { slot: '2026-12-18:0935' }) && sent[0].path === '/cloud/news', sent);
+
   // -- its doors ----------------------------------------------------------------------------------
   const made = new Map(), events = [];
   env.COUNCIL = {
@@ -111,6 +117,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok('no secret, no run', (await call('/run', { auth: 'Bearer wrong', body: ask })).status === 401 && (await call('/due', { auth: '', body: {} })).status === 401 && made.size === 0);
   ok('a run starts once however often it is sent', (await call('/run', { body: ask })).json.started === true && (await call('/run', { body: ask })).json.started === false && made.size === 1);
   ok('a report starts once a day', (await call('/due', { body: { what: 'daily', day: '2026-12-18', at: 1 } })).json.started === true && (await call('/due', { body: { what: 'daily', day: '2026-12-18', at: 1 } })).json.started === false);
+  ok('a News round starts once a slot, and only for a real slot', (await call('/due', { body: { what: 'news', slot: '2026-12-18:0935' } })).json.started === true && (await call('/due', { body: { what: 'news', slot: '2026-12-18:0935' } })).json.started === false && (await call('/due', { body: { what: 'news', slot: 'now' } })).status === 400);
   ok('a malformed one starts nothing', (await call('/run', { body: { ...ask, id: 'x' } })).status === 400 && (await call('/run', { body: { ...ask, profile: 'other' } })).status === 400 && (await call('/due', { body: { what: 'hourly', day: '2026-12-18', at: 1 } })).status === 400);
   sent = []; orca = (p, b) => (b.read ? { text: 'the council' } : { said: 'kept' });
   ok('Claude reads its material as plain text', (await call(`/claude/tony/${ID}`, { method: 'GET', auth: 'Bearer ' + PASS })).text === 'the council' && sent[0].body.pass === PASS && sent[0].body.profile === 'tony');

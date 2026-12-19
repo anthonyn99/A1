@@ -27,10 +27,7 @@ export const CAPS = {
   tiingo: 400,      // free: 1,000 a day
   groq: 800,        // free: about 1,000 a day
   // Iris's other fast-lane providers (lib/ai.js); each is skipped without its key.
-  cerebras: 800,
   openrouter: 40,   // free models: 50 a day without credits
-  mistral: 400,
-  github: 100,      // GitHub Models, free tier
   nvidia: 400,
   workersai: 150,   // Workers AI's free daily allowance is small
   // Iris's hearing (lib/hear.js): Groq's Whisper has its own allowance (about 2,000 a day), apart from its chat.

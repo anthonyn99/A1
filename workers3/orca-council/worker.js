@@ -4,6 +4,7 @@
 //   POST /run    { profile, id, seats }   one council run         from Orca
 //   POST /guard  { profile, id }          watch a run on the PC   from Orca
 //   POST /due    { what, day, at }        a scheduled report      from quant-api's clock
+//   POST /due    { what: 'news', slot }   News's searches with the PC off (OC4), the same way
 //   GET, POST /helios/<job>/...           Helios's jobs with the PC off (helios.js), the same way
 //   GET, POST /claude/<profile>/<id>      Claude's cloud task reads its material and posts its verdict. Its network
 //                                         allows no address but this account's, so this passes them on. The pass it
@@ -13,7 +14,7 @@ import { WorkflowEntrypoint } from 'cloudflare:workers';
 import { BOT, JOB_ID, SESSIONS, hear, idOf, lease, look, markIssue, media, passFor, readPass, relay, toHeal } from './helios.js';
 
 const PROFILES = ['tony', 'veda'], REPORTS = ['daily', 'movers', 'weekly'];
-const RUN_ID = /^dl_[0-9a-f]{16}$/, DAY = /^\d{4}-\d\d-\d\d$/, SEAT = /^[\w-]{1,30}$/;
+const RUN_ID = /^dl_[0-9a-f]{16}$/, DAY = /^\d{4}-\d\d-\d\d$/, SEAT = /^[\w-]{1,30}$/, SLOT = /^\d{4}-\d\d-\d\d:[a-z0-9]{4,8}$/;
 const MAX_BODY = 600_000;
 // Not exported: a Worker may export nothing but its handlers and classes.
 const GUARD_CHECKS = 6, REPORT_CHECKS = 12, HELIOS_CHECKS = 8, HELIOS_STARTS = 2;
@@ -36,7 +37,13 @@ const ONCE_MORE = (timeout) => ({ retries: { limit: 1, delay: '10 seconds', back
 export class Council extends WorkflowEntrypoint {
   async run(event, step) {
     const p = event.payload;
-    return p.type === 'run' ? this.council(p, step) : p.type === 'guard' ? this.guard(p, step) : p.type === 'helios' ? (p.job === 'healer' ? this.heal(p, step) : this.helios(p, step)) : this.report(p, step);
+    return p.type === 'run' ? this.council(p, step) : p.type === 'guard' ? this.guard(p, step) : p.type === 'helios' ? (p.job === 'healer' ? this.heal(p, step) : this.helios(p, step)) : p.type === 'news' ? this.news(p, step) : this.report(p, step);
+  }
+
+  /** One round of news searches. Orca makes it only while the PC is off, and only once. */
+  async news(p, step) {
+    const r = await step.do('search', ONCE_MORE('3 minutes'), () => orca(this.env, '/cloud/news', { slot: p.slot }, 120_000));
+    return r.state + (r.found ? ' ' + r.found : '') + (r.why ? ': ' + r.why : '');
   }
 
   async council(p, step) {
@@ -213,6 +220,7 @@ export default {
     if (path === '/guard' && run) return json({ ok: true, started: await start(env, 'guard-' + b.id, { type: 'guard', profile: b.profile, id: b.id }) });
     if (path === '/due' && REPORTS.includes(b.what) && DAY.test(b.day) && Number.isFinite(b.at))
       return json({ ok: true, started: await start(env, `report-${b.what}-${b.day}`, { type: 'report', what: b.what, day: b.day, at: b.at }) });
+    if (path === '/due' && b.what === 'news' && SLOT.test(b.slot)) return json({ ok: true, started: await start(env, 'news-' + b.slot.replace(':', '-'), { type: 'news', slot: b.slot }) });
     // Asked once an hour; a Workflow starts only when there is something to fix and the PC is away.
     if (path === '/due' && b.what === 'heal') {
       const x = await toHeal(env);

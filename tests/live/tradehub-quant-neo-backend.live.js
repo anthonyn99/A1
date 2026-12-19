@@ -37,7 +37,7 @@ const ok = (name, cond, extra) => {
   ok('the chip beside Send reads Auto', await js(`return ${CHIP}.textContent.indexOf('Auto') === 0 && ${MENU}.hidden;`), await js(`return ${CHIP} ? ${CHIP}.textContent : 'no chip';`));
   await openMenu();
   const rows = JSON.parse(await js(`return JSON.stringify([...${MENU}.querySelectorAll('[data-nq-be]')].map(function(b){return b.getAttribute('data-nq-be');}));`));
-  ok('the menu: Auto, the providers with a key (Groq), Gemini, the units that are up (DeepSeek, Perplexity)', ['auto', 'fast:groq', 'gemini', 'unit:deepseek/free', 'unit:perplexity/free'].every((x) => rows.includes(x)) && !rows.includes('fast:cerebras'), rows.join());
+  ok('the menu: Auto, the providers with a key (Groq), Gemini, the units that are up (DeepSeek, Perplexity)', ['auto', 'fast:groq', 'gemini', 'unit:deepseek/free', 'unit:perplexity/free'].every((x) => rows.includes(x)) && !rows.includes('fast:nvidia'), rows.join());
   ok('...Auto is ticked', await js(`return ${MENU}.querySelector('[data-nq-be="auto"]').getAttribute('aria-selected') === 'true';`));
   ok('...it sits inside the screen, above the composer', await js(`var r=${MENU}.getBoundingClientRect(), s=${D}.querySelector('[data-nq-send]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= s.top + 1;`), await js(`return JSON.stringify(${MENU}.getBoundingClientRect());`));
   await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`); await sleep(150);
