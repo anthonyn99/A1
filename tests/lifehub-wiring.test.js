@@ -351,7 +351,7 @@ ok('MAGI hands over its own lazily-started Firebase', /window\.LifeHubFirebase\s
 // answered, and LifeHub still held the "yes" from page load, so every tap went to
 // it. The real ping block runs here: a yes must not outlive the page coming back.
 {
-  const block = src.slice(src.indexOf('var extOk = false, tabExtOk = false;'), src.indexOf('function openAll()'));
+  const block = src.slice(src.indexOf('var extOk = false, tabExtOk = false, tabShowOk = false;'), src.indexOf('function openAll()'));
   const on = {}, posted = [];
   const add = (t, f) => { (on[t] = on[t] || []).push(f); };
   const ctx = {
@@ -360,13 +360,16 @@ ok('MAGI hands over its own lazily-started Firebase', /window\.LifeHubFirebase\s
     window: { addEventListener: add, postMessage: (m) => posted.push(m) },
   };
   ctx.window.window = ctx.window;
-  vm.runInNewContext(block + '\nthis.state = function () { return [extOk, tabExtOk]; };', ctx);
-  const pong = () => on.message.forEach((f) => f({ source: ctx.window, data: { source: 'vault-extension', action: 'tabPong', ok: true } }));
+  vm.runInNewContext(block + '\nthis.state = function () { return [extOk, tabExtOk, tabShowOk]; };', ctx);
+  const pong = (more) => on.message.forEach((f) => f({ source: ctx.window, data: { source: 'vault-extension', action: 'tabPong', ok: true, ...more } }));
   on.load.forEach((f) => f());
   pong();
   ok('a live bridge\'s answer turns the extension path on', ctx.state()[1] === true, ctx.state());
+  ok('an extension before 1.6.3 is never asked to show a debrief in the open tab', ctx.state()[2] === false);
+  pong({ show: true });
+  ok('1.6.3 says it can', ctx.state()[2] === true);
   (on.visibilitychange || []).forEach((f) => f());
-  ok('the page coming back (wake, tab switch) asks again and forgets the old yes', ctx.state()[1] === false && posted.some((m) => m.action === 'tabPing'), ctx.state());
+  ok('the page coming back (wake, tab switch) asks again and forgets the old yes', ctx.state()[1] === false && ctx.state()[2] === false && posted.some((m) => m.action === 'tabPing'), ctx.state());
   pong();
   ok('…a live bridge answers again and it is back on', ctx.state()[1] === true);
   (on.pageshow || []).forEach((f) => f({ persisted: true }));

@@ -1756,19 +1756,20 @@
      a plain window.open is only allowed inside the click itself). */
   // tabExtOk: the extension build can also switch to an app's existing tab
   // (launch). Asked separately, so an older build never swallows a tap.
-  var extOk = false, tabExtOk = false;
+  // tabShowOk: it can also show that tab an address's #fragment (LifeHub.showTab).
+  var extOk = false, tabExtOk = false, tabShowOk = false;
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (e.source !== window || !d || d.source !== 'vault-extension') return;
     if (d.action === 'aiLaunchPong') extOk = !!d.ok;
-    if (d.action === 'tabPong') tabExtOk = !!d.ok;
+    if (d.action === 'tabPong') { tabExtOk = !!d.ok; tabShowOk = !!(d.ok && d.show); }
   });
   // Every ping starts from "no extension": a bridge orphaned by an extension
   // reload or update (it happens overnight; 2026-11-03) never answers, and a
   // stale yes would hand every tap to it — nothing opens until a refresh.
   // Without a yes, taps use openTab, which always works.
   function pingExt() {
-    extOk = false; tabExtOk = false;
+    extOk = false; tabExtOk = false; tabShowOk = false;
     try { window.postMessage({ source: 'tradehub-vault', action: 'aiLaunchPing' }, location.origin); } catch (e) {}
     try { window.postMessage({ source: 'a1-tabs', action: 'tabPing' }, location.origin); } catch (e) {}
   }
@@ -2238,6 +2239,14 @@
       var st = storeFor(p), a = byId(st.apps, id);
       if (!a) return false;
       launch(a, st);
+      return true;
+    },
+    // Bring a program's open tab forward and show it `url`'s #fragment, however
+    // that tab was opened; opens it if there is none. False without the Vault
+    // extension (1.6.3 or later): the caller then opens the tab itself.
+    showTab: function (url, key) {
+      if (!tabShowOk) return false;
+      try { window.postMessage({ source: 'a1-tabs', action: 'focusOrOpen', url: url, key: storeKey(key), show: true }, location.origin); } catch (e) { return false; }
       return true;
     },
     // Edits, as operations (they merge like the panel's). A link normUrl
