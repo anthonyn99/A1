@@ -27,9 +27,13 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
 const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength', 'volume', 'analogs'];
 
 (async () => {
-  // Batch 16 HR5: what Days like today and Streaks have been worth (quant-bot's record), one read for both cards.
-  const miss = { 1: { n: 900, pass: false }, 5: { n: 900, pass: false }, 20: { n: 900, pass: false } };
-  const forecasts = { view: { day: '2026-11-13', replay: { years: 7, days: { sp100: miss }, streak: { up3: miss } }, record: { days: { sp100: { 1: { days: 8, n: 8, right: 5, plain: 6, edge: 0, t: 0 } } }, streak: {} }, newest: [], lean: null } };
+  // 2026-12-20: the track record behind Days like today and Streaks (quant-bot GET /forecasts?scores=1), one read for both cards.
+  const h = (one, five, twenty) => ({ 1: one, 5: five, 20: twenty }), past = h([1754, 888], [1750, 899], [1735, 919]);
+  const log = Array.from({ length: 23 }, (_, i) => ({ day: new Date(Date.UTC(2026, 11, 18) - i * 86_400_000).toISOString().slice(0, 10), f: [0.0061, -0.0092, 0.01], a: i === 0 ? [null, null, null] : [i % 2 ? 0.0115 : -0.0127, i > 4 ? -0.0313 : null, i > 18 ? -0.0694 : null] }));
+  const forecasts = { scores: { at: 1, since: '2026-11-16', days: { sp100: { sym: 'SPY', from: '2026-11-16', h: h([23, 10, 11, 1, 23], [19, 9, 7, 5, 19], [4, 2, 1, 20, 4]), log } },
+    streak: { from: '2026-11-16', h: h([248, 119, 107, 28, 22], [200, 75, 74, 76, 18], [0, 0, 0, 217, 0]), buckets: { up3: h([78, 42, 32, 26, 15], [66, 30, 23, 38, 12], [0, 0, 0, 102, 0]), down5: h([31, 19, 18, 0, 10], [19, 8, 9, 12, 7], [0, 0, 0, 24, 0]) },
+      syms: { AMD: h([12, 7, 6, 1, 12], [9, 4, 3, 3, 9], [0, 0, 0, 12, 0]), SPY: h([9, 5, 5, 1, 9], [7, 3, 3, 3, 7], [0, 0, 0, 9, 0]) }, log: [{ day: '2026-12-18', calls: 28, h: h([0, 0, 0, 28, 0], [0, 0, 0, 28, 0], [0, 0, 0, 28, 0]) }, { day: '2026-12-17', calls: 9, h: h([9, 6, 6, 0, 1], [0, 0, 0, 9, 0], [0, 0, 0, 9, 0]) }] },
+    past: { years: 7, days: { sp100: past }, streak: past } } };
   const api = quantApi({ forecasts });
   const c = await connect({ mock: api.mock });
   const errs = [];
@@ -96,8 +100,7 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
   ok('Relative strength: the picked universe (R5), strongest against SPY first', await js(`var r=[...document.querySelectorAll('[data-mk-strength] tbody tr')]; var v=r.map(function(x){return parseFloat(x.children[2].textContent);}); return r.length > 0 && v.every(function(x,i){return i===0||x<=v[i-1];});`),
     await js(`return [...document.querySelectorAll('[data-mk-strength] tbody tr')].map(function(x){return x.children[0].textContent+' '+x.children[2].textContent;}).join(' | ');`));
   ok('Days like today: five days, an average and a count', await js(`return document.querySelectorAll('[data-mk-analogs] tbody tr[data-day]').length === 5 && /Average/.test(document.querySelector('[data-mk-analogs]').innerText) && /of 5/.test(document.querySelector('[data-mk-analogs]').innerText);`));
-  ok('HR5: both cards say what they are worth as forecasts, from one read', await until(`/did not beat the plain average.*right 5 of 8 for the next day/.test((document.querySelector('[data-mk-forecast="days"]')||{}).innerText||'') && /Graded live from here on/.test((document.querySelector('[data-mk-forecast="streak"]')||{}).innerText||'')`, 6000) && forecasts.reads === 1,
-    await js(`return [...document.querySelectorAll('[data-mk-forecast]')].map(function(x){return x.innerText;}).join(' | ');`) + ' reads ' + forecasts.reads);
+  ok('neither card reads its track record until it is opened', !forecasts.scoreReads && !forecasts.reads && await js(`return document.querySelectorAll('[data-mk-score-btn]').length === 2 && !document.querySelector('[data-mk-scores]');`), `${forecasts.scoreReads} ${forecasts.reads}`);
   const meta = await js(`return document.querySelector('[data-mk-meta]').innerText;`);
   ok('the meta line: as of, who built it, the bars\' day', /As of \d/.test(meta) && /scheduled runner/.test(meta) && /bars to/.test(meta), meta);
   ok('...with a freshness chip from the live stream, LIVE', await until(`document.querySelector('[data-mk-label]').dataset.mkLabel === 'LIVE'`, 6000), await js(`return document.querySelector('[data-mk-label]').dataset.mkLabel;`));
@@ -126,10 +129,23 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
     await shot('quant-market-' + w + '-b');
     await js(`document.querySelector('.lay-card[data-card="strength"]').scrollIntoView({block:'start'}); 1`); await sleep(300);
     await shot('quant-market-' + w + '-c');
-    const cut = await js(`return [...document.querySelectorAll('[data-mk-forecast]')].filter(function(e){ e.scrollIntoView({block:'center'}); var b=e.getBoundingClientRect(), k=e.closest('.lay-card').getBoundingClientRect(); return !b.width || b.right>k.right+1 || b.bottom>k.bottom+1; }).length;`);
-    ok(`${w} px: the forecast lines are whole inside their cards`, cut === 0, String(cut));
+    // The track record (2026-12-20): turned over by the header's button, whole at every width, and back.
+    for (const id of ['analogs', 'streaks']) {
+      const card = `document.querySelector('.lay-card[data-card="${id}"]')`;
+      await js(`${card}.scrollIntoView({block:'center'}); ${card}.querySelector('[data-mk-score-btn]').click(); 1`);
+      ok(`${w} px: ${id} turns over to its track record`, await until(`${card}.querySelectorAll('[data-mk-score-h]').length === 3 && ${card}.querySelector('[data-mk-score-btn]').getAttribute('aria-pressed') === 'true'`, 6000), await js(`return ${card}.innerText.slice(0,200);`));
+      await sleep(350);
+      const fit = JSON.parse(await js(`var c=${card}, b=c.querySelector('.lay-body'), k=b.getBoundingClientRect(); return JSON.stringify({ side: b.scrollWidth - b.clientWidth, spill: [...b.querySelectorAll('.mk-sc *')].filter(function(e){ if (e.closest('.mk-sc-sr')) return false; var q=e.getBoundingClientRect(); return q.width && (q.right > k.right + 1 || q.left < k.left - 1); }).length,
+        over: [...b.querySelectorAll('.mk-sc-tile > *, .mk-sc-line > *')].filter(function(e){ return e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline'; }).length, wrapped: [...b.querySelectorAll('.mk-sc-line')].filter(function(e){ return e.getBoundingClientRect().height > 26; }).length, head: [...c.querySelectorAll('.lay-tools button')].filter(function(e){ var q=e.getBoundingClientRect(), d=c.getBoundingClientRect(); return q.width && q.right > d.right; }).length });`));
+      ok(`${w} px: ${id}: nothing spills, wraps or scrolls sideways`, fit.side <= 0 && !fit.spill && !fit.over && !fit.wrapped && !fit.head, JSON.stringify(fit));
+      await shot(`quant-market-${w}-record-${id}`);
+    }
+    ok(`${w} px: the numbers: 10 of 23 right, the usual direction beside it, each call marked`, await js(`var t=document.querySelector('[data-mk-scores="days"]').innerText.replace(/\\s+/g,' '); return /43%/.test(t) && /10 of 23 right/.test(t) && /Usual 48%/.test(t) && /7 years 51%/.test(t) && document.querySelectorAll('[data-mk-score-days] tbody tr').length === 23 && document.querySelectorAll('[data-mk-score-days] [data-call="ok"]').length > 0 && document.querySelectorAll('[data-mk-score-days] [data-call="wait"]').length > 0;`), await js(`return document.querySelector('[data-mk-scores="days"]').innerText.slice(0,300);`));
+    await js(`document.querySelectorAll('[data-mk-score-btn]').forEach(function(b){ b.click(); }); 1`);
+    ok(`${w} px: and back to the forecasts`, await until(`!document.querySelector('[data-mk-scores]') && document.querySelector('[data-mk-analogs]') && document.querySelector('[data-mk-streaks]')`, 3000));
     await shot('quant-market-' + w + '-d');
   }
+  ok('six openings cost one read', forecasts.scoreReads === 1 && !forecasts.reads, `${forecasts.scoreReads} ${forecasts.reads}`);
   await size(DESK_W, 900); await sleep(600);
   await js(`document.querySelector('.tb-scroll-visible').scrollTop = 0; 1`);
 

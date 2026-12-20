@@ -304,6 +304,7 @@ function quantApi({ forecasts = null, marks = null } = {}) {   // marks (HR7): w
     patterns: [LWC, 'https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*', 'https://quant-api.av1-2.workers.dev/*', 'https://orca.vedapatel05.workers.dev/*', ...(forecasts ? ['https://quant-bot.anthony-account-3.workers.dev/forecasts*'] : []), ...(marks ? ['https://quant-bot.anthony-account-3.workers.dev/scanner/marks*'] : [])],
     handle(req) {
       if (req.method === 'OPTIONS') return { status: 204, text: '' };
+      if (forecasts && req.url.includes('/forecasts?scores=1')) { forecasts.scoreReads = (forecasts.scoreReads || 0) + 1; return { json: { ok: true, scores: forecasts.scores || null } }; }   // 2026-12-20: the cards' track record
       if (forecasts && req.url.includes('/forecasts')) { forecasts.reads = (forecasts.reads || 0) + 1; return { json: { ok: true, ...forecasts.view } }; }
       if (marks && req.url.includes('/scanner/marks')) { posted.marksReads = (posted.marksReads || 0) + 1; return { json: { ok: true, at: CLOCK, marks } }; }
       if (req.url === LWC) return lwc().then((text) => ({ text, type: 'text/javascript' }), () => ({ status: 503, text: '' }));
