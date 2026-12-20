@@ -145,6 +145,20 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
     ok(`${w} px: and back to the forecasts`, await until(`!document.querySelector('[data-mk-scores]') && document.querySelector('[data-mk-analogs]') && document.querySelector('[data-mk-streaks]')`, 3000));
     await shot('quant-market-' + w + '-d');
   }
+  // Grouped as tabs, the header's button is the open tab's own.
+  await size(DESK_W, 900); await sleep(500);
+  await js(`document.querySelector('.lay-card[data-card="streaks"] [data-act="group"]').click(); 1`);
+  await until(`document.querySelector('[data-lay-gwith="analogs"]')`, 3000);
+  await js(`document.querySelector('[data-lay-gwith="analogs"]').click(); 1`);
+  const btnOf = `[...document.querySelectorAll('.lay-card.is-tabbed .lay-tools [data-mk-score-btn]')].map(function(b){return b.getAttribute('aria-label');}).join()`, tabOn = (id) => js(`document.querySelector('.lay-card.is-tabbed [data-lay-tab="${id}"]').click(); 1`);
+  ok('grouped: the two cards share one', await until(`document.querySelector('.lay-card.is-tabbed [data-lay-tab="streaks"]')`, 4000));
+  await tabOn('streaks'); ok('...on Streaks the button is Streaks\'', await until(`${btnOf} === 'Streaks: track record'`, 3000), await js(`return ${btnOf};`));
+  await tabOn('analogs'); ok('...on Days like today it is its own, and it works', await until(`${btnOf} === 'Days like today: track record'`, 3000), await js(`return ${btnOf};`));
+  await js(`document.querySelector('.lay-card.is-tabbed [data-mk-score-btn]').click(); 1`);
+  ok('...and turns that card over', await until(`document.querySelector('.lay-card.is-tabbed [data-mk-scores="days"]')`, 3000));
+  await js(`document.querySelector('.lay-card.is-tabbed [data-mk-score-btn]').click(); document.querySelector('.lay-card.is-tabbed [data-act="group"]').click(); 1`);
+  await until(`document.querySelector('[data-lay-gout]')`, 3000); await js(`document.querySelector('[data-lay-gout]').click(); 1`);
+  ok('taken out, each has its button again', await until(`!document.querySelector('.lay-card.is-tabbed') && ['streaks','analogs'].every(function(id){ return document.querySelectorAll('.lay-card[data-card="'+id+'"] .lay-tools [data-mk-score-btn]').length === 1; })`, 4000));
   ok('six openings cost one read', forecasts.scoreReads === 1 && !forecasts.reads, `${forecasts.scoreReads} ${forecasts.reads}`);
   await size(DESK_W, 900); await sleep(600);
   await js(`document.querySelector('.tb-scroll-visible').scrollTop = 0; 1`);
