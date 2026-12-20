@@ -4,12 +4,15 @@
 //   GET  /forecasts             the record, the newest forecasts and the seven-year test (one stored row)
 //   GET  /forecasts?open=1      rows still waiting for a grade (the PC grades them)
 //   GET  /forecasts?series=1    SPY's lean day by day (the rule `forecast.market` in a backtest)
+//   GET  /forecasts?scores=1    the Market cards' track record since SCORE_SINCE (one stored row, read when a card's is opened)
 //   POST /forecasts { rows?, grades?, replay? }
-import { HORIZONS, weightOf } from '../core/market-forecast.js';
+import { HORIZONS, weightOf, SCORE_SINCE } from '../core/market-forecast.js';
 import { json } from './lab.js';
 
-const VIEW = 'forecast:view', REPLAY = 'forecast:replay';
-export const ROWS_MAX = 2000, OPEN_DAYS = 60, LEAN_KEEP = 10;
+const VIEW = 'forecast:view', REPLAY = 'forecast:replay', SCORES = 'forecast:scores';
+export const ROWS_MAX = 2000, OPEN_DAYS = 60, LEAN_KEEP = 10, LOG_DAYS = 30;
+/** The rows a track record counts: written live, or worked out later from that day's stored snapshot (never the seven-year test). */
+const COUNTED = "src IN ('live','backfill')";
 const DAY = /^\d{4}-\d{2}-\d{2}$/, SYM = /^\^?[A-Z0-9][A-Z0-9.\-]{0,11}$/, KEY = /^[A-Za-z0-9^.\-]{1,24}$/;
 const bad = (error) => json({ ok: false, error }, 400);
 const move = (x) => x == null || (Number.isFinite(x) && Math.abs(x) < 5);
@@ -20,9 +23,9 @@ function rowError(r) {
   if (!r || !DAY.test(r.day) || !['days', 'streak'].includes(r.kind) || !KEY.test(String(r.key)) || !SYM.test(String(r.sym)) || !KEY.test(String(r.bucket))) return 'a forecast needs day, kind (days or streak), key, sym and bucket';
   if (r.id !== `${r.day}:${r.kind}:${r.key}`) return 'a forecast\'s id is day:kind:key';
   if (!['f', 'b', 'a'].every((p) => HORIZONS.every((h) => move(r[p + h])))) return 'a move is a fraction or null';
-  if (r.src != null && !['live', 'replay'].includes(r.src)) return 'src is live or replay';
-  // A live forecast is written before its outcome is known.
-  if (r.src !== 'replay' && HORIZONS.some((h) => r['a' + h] != null)) return 'a live forecast cannot arrive already graded';
+  if (r.src != null && !['live', 'backfill', 'replay'].includes(r.src)) return 'src is live, backfill or replay';
+  // A live forecast is written before its outcome is known; a backfilled one is graded by the same pass, never by its sender.
+  if (r.src !== 'replay' && HORIZONS.some((h) => r['a' + h] != null)) return 'a live or backfilled forecast cannot arrive already graded';
   return null;
 }
 
@@ -64,7 +67,33 @@ export async function postForecasts({ DB: db }, body, now = Date.now()) {
   if (replay) st.push(put(db, REPLAY, replay, now));
   if (st.length) await db.batch(st);
   const view = await buildView(db, now);
+  await put(db, SCORES, await buildScores(db, now, view.replay), now).run();
   return json({ ok: true, stored: rows.length, graded: grades.length, view });
+}
+
+/** The Market cards' track record (core/market-forecast.js scoreRows has the shape), added up by SQLite. */
+export async function buildScores(db, now, replay = null) {
+  const stale = new Date(now - OPEN_DAYS * 86_400_000).toISOString().slice(0, 10), has = (h) => `f${h} IS NOT NULL AND b${h} IS NOT NULL`;
+  const sums = HORIZONS.map((h) => `COUNT(CASE WHEN ${has(h)} THEN a${h} END) n${h}, SUM(CASE WHEN ${has(h)} THEN (f${h} > 0) = (a${h} > 0) END) r${h}, SUM(CASE WHEN ${has(h)} THEN (b${h} > 0) = (a${h} > 0) END) u${h}, ` +
+    `SUM(${has(h)} AND a${h} IS NULL AND day >= ?2) w${h}, COUNT(DISTINCT CASE WHEN ${has(h)} AND a${h} IS NOT NULL THEN day END) d${h}`).join(', ');
+  const from = `FROM market_forecasts WHERE ${COUNTED} AND day >= ?1`, moves = ['f', 'a'].flatMap((p) => HORIZONS.map((h) => p + h)).join(', ');
+  const [byKey, byBucket, all, dayLog, streakLog] = (await db.batch([
+    db.prepare(`SELECT kind, key, sym, MIN(day) first, ${sums} ${from} GROUP BY kind, key`).bind(SCORE_SINCE, stale),
+    db.prepare(`SELECT bucket, ${sums} ${from} AND kind = 'streak' GROUP BY bucket`).bind(SCORE_SINCE, stale),
+    db.prepare(`SELECT MIN(day) first, ${sums} ${from} AND kind = 'streak'`).bind(SCORE_SINCE, stale),
+    db.prepare(`SELECT key, day, ${moves} ${from} AND kind = 'days' AND day >= (SELECT MIN(day) FROM (SELECT DISTINCT day ${from} AND kind = 'days' ORDER BY day DESC LIMIT ${LOG_DAYS})) ORDER BY day DESC`).bind(SCORE_SINCE),
+    db.prepare(`SELECT day, COUNT(*) calls, ${sums} ${from} AND kind = 'streak' GROUP BY day ORDER BY day DESC LIMIT ${LOG_DAYS}`).bind(SCORE_SINCE, stale),
+  ])).map((x) => x.results || []);
+  const set = (r) => Object.fromEntries(HORIZONS.map((h) => [h, ['n', 'r', 'u', 'w', 'd'].map((p) => r[p + h] || 0)])), r5 = (x) => (x == null ? null : Math.round(x * 1e5) / 1e5);
+  const out = { at: now, since: SCORE_SINCE, days: {}, streak: { from: all[0] ? all[0].first : null, h: set(all[0] || {}), buckets: Object.fromEntries(byBucket.map((r) => [r.bucket, set(r)])), syms: {}, log: streakLog.map((r) => ({ day: r.day, calls: r.calls, h: set(r) })) }, past: { days: {}, streak: {} } };
+  for (const r of byKey) { if (r.kind === 'days') out.days[r.key] = { sym: r.sym, from: r.first, h: set(r), log: [] }; else out.streak.syms[r.key] = set(r); }
+  for (const r of dayLog) out.days[r.key].log.push({ day: r.day, f: HORIZONS.map((h) => r5(r['f' + h])), a: HORIZONS.map((h) => r5(r['a' + h])) });
+  // The seven-year test beside it: [graded, right].
+  const rep = replay || {}, two = (s) => [(s && s.n) || 0, (s && s.right) || 0];
+  for (const [id, s] of Object.entries(rep.days || {})) out.past.days[id] = Object.fromEntries(HORIZONS.map((h) => [h, two(s[h])]));
+  for (const h of HORIZONS) out.past.streak[h] = Object.values(rep.streak || {}).map((s) => two(s[h])).reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]);
+  out.past.years = rep.years || null;
+  return out;
 }
 
 /** Everything a reader needs in one stored row, rebuilt only when something was written. */
@@ -81,9 +110,10 @@ async function buildView(db, now) {
 export async function getForecasts({ DB: db }, url, now = Date.now()) {
   if (url.searchParams.get('open')) {
     const from = new Date(now - OPEN_DAYS * 86_400_000).toISOString().slice(0, 10);
-    const r = await db.prepare("SELECT id, day, kind, key, sym, a1, a5, a20 FROM market_forecasts WHERE src = 'live' AND day >= ? AND a20 IS NULL ORDER BY day LIMIT 3000").bind(from).all();
+    const r = await db.prepare(`SELECT id, day, kind, key, sym, a1, a5, a20 FROM market_forecasts WHERE ${COUNTED} AND day >= ? AND a20 IS NULL ORDER BY day LIMIT 3000`).bind(from).all();
     return json({ ok: true, rows: r.results || [] });
   }
+  if (url.searchParams.get('scores')) return json({ ok: true, scores: await meta(db, SCORES) });
   if (url.searchParams.get('series')) return json({ ok: true, lean: toLean((await leanRows(db, 4000)).results) });
   const view = await meta(db, VIEW);
   return json({ ok: true, ...(view || { at: null, day: null, record: { days: {}, streak: {} }, replay: null, newest: [], lean: null }) });

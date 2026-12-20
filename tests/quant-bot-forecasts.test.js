@@ -87,3 +87,22 @@ test('a rule on the forecast: the bot and the backtest read the day before insid
   assert.equal(evalLast(spec, bars, { lean: { ...lean, 1: [0.01, -0.01] } }).fire, false);
   assert.equal(evalLast(spec, bars, {}).fire, false);
 });
+
+test('the cards\' track record: live and backfilled days count from November 16, the seven-year test never does', async () => {
+  const f = await fixture(), M = await load('core/market-forecast.js');
+  const streak = (d, sym, o = {}) => ({ ...row(d), id: `${d}:streak:${sym}`, kind: 'streak', key: sym, sym, bucket: 'up3', run: 3, past: 9, ...o });
+  await f.post({ rows: [row('2026-11-13', { src: 'backfill' }), row('2026-11-16', { src: 'backfill' }), row('2026-11-17', { src: 'backfill', f1: -0.004 }), row('2026-11-18', { src: 'replay', a1: 0.5 }), row('2026-12-16'), streak('2026-12-16', 'AMD'), streak('2026-12-16', 'NVDA', { f1: -0.01 })],
+    replay: { years: 7, days: { sp100: { 1: { n: 100, right: 51 } } }, streak: { up3: { 1: { n: 10, right: 4 } }, up5: { 1: { n: 10, right: 5 } } } } });
+  assert.equal((await f.post({ rows: [row('2026-12-15', { src: 'backfill', a1: 0.1 })] })).ok, false, 'a backfilled day is graded by the pass, never by its sender');
+  assert.ok((await f.get('?open=1')).rows.some((r) => r.day === '2026-11-16'), 'a backfilled day waits for its grades like a live one');
+  await f.post({ grades: [{ id: '2026-11-16:days:sp100', a1: 0.01, a5: -0.01 }, { id: '2026-11-17:days:sp100', a1: 0.02 }, { id: '2026-12-16:streak:AMD', a1: 0.03 }, { id: '2026-12-16:streak:NVDA', a1: 0.01 }] });
+  const { scores } = await f.get('?scores=1'), d = scores.days.sp100;
+  assert.equal(scores.since, '2026-11-16'); assert.equal(d.from, '2026-11-16');
+  assert.deepEqual(d.h, { 1: [2, 1, 2, 1, 2], 5: [1, 0, 0, 2, 1], 20: [0, 0, 0, 3, 0] });
+  assert.deepEqual(d.log.map((x) => x.day), ['2026-12-16', '2026-11-17', '2026-11-16']); assert.deepEqual(d.log[2], { day: '2026-11-16', f: [0.004, 0.01, -0.01], a: [0.01, -0.01, null] });
+  assert.deepEqual(scores.streak.h[1], [2, 1, 2, 0, 1], 'two calls on one day are one day'); assert.deepEqual(scores.streak.syms.AMD[1], [1, 1, 1, 0, 1]); assert.deepEqual(scores.streak.buckets.up3[5], [0, 0, 0, 2, 0]);
+  assert.deepEqual(scores.past.days.sp100[1], [100, 51]); assert.deepEqual(scores.past.streak[1], [20, 9]);
+  const [one] = M.scoreRows(scores, 'days', 'sp100'); assert.equal(one.share, 0.5); assert.equal(one.past, 0.51);
+  assert.match(M.scoreLine(scores, 'days', 'sp100'), /^Since 2026-11-16: right 1 of 2 for the next day \(its usual direction alone: 2; 1 waiting\)/);
+  assert.equal(M.scoreLine(scores, 'days', 'XLF'), ''); assert.deepEqual((await f.get()).record.days, {}, 'a backfilled day earns no weight');
+});

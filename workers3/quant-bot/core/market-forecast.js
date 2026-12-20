@@ -8,6 +8,7 @@
 //   actuals(row, bars)          what really happened, for the horizons that have passed
 //   weightOf(rec)               how much a forecast may count: 0 until its own record beats the plain average
 //   recordText(rec, h)          "right 12 of 20 ..." in plain words
+//   scoreRows / scoreLine       the cards' track record since SCORE_SINCE, as numbers and in words
 //   leanOn(bars, lean, intraday)  the forecast lined up on a strategy's bars (the rule `forecast.market`)
 //
 // A forecast is judged against the PLAIN AVERAGE: what that symbol does over the same number of days anyway. A stock that
@@ -106,6 +107,28 @@ export function cardText(view, kind, key) {
   }
   const now = rightText(live && live[1], 1);
   return ['As a forecast:', (replayText(test, years) || 'Not tested on past years.').replace(/^./, (x) => x.toLowerCase()), now ? 'Live: ' + now[0].toLowerCase() + now.slice(1) : 'Graded live from here on.'].join(' ');
+}
+
+/* ── the cards' track record (Tony 2026-12-20: "how accurate the predictions are now with the CURRENT market") ──────
+   Every forecast since SCORE_SINCE: the ones written live after each close, and the days before 2026-12-17 worked out
+   afterward from that day's own stored closing snapshot and only the bars that had closed by then (src 'backfill').
+   Weight (weightOf) still reads the live ones alone. `scores` = quant-bot GET /forecasts?scores=1 (lib/forecasts.js):
+     { at, since, days: { id: { sym, from, h, log } }, streak: { from, h, buckets, syms, log }, past: { days: { id: h }, streak: h } }
+   with h = { 1: [graded, right, usualRight, waiting, days], 5: …, 20: … }. Right = the direction came true. */
+export const SCORE_SINCE = '2026-11-16';
+/** One card's three horizons → [{ h, n, right, usual, waiting, days, share, usualShare, past }] (shares 0 to 1, null with nothing graded). */
+export function scoreRows(scores, kind, key) {
+  const set = scores && (kind === 'days' ? (scores.days || {})[key] : scores.streak), past = scores && scores.past && (kind === 'days' ? (scores.past.days || {})[key] : scores.past.streak);
+  return HORIZONS.map((h) => {
+    const [n = 0, right = 0, usual = 0, waiting = 0, days = 0] = (set && set.h && set.h[h]) || [], p = past && past[h];
+    return { h, n, right, usual, waiting, days, share: n ? right / n : null, usualShare: n ? usual / n : null, past: p && p[0] ? p[1] / p[0] : null };
+  });
+}
+/** The same in words, for Iris: "right 14 of 23 for the next day (its usual direction alone: 15; 2 waiting); …". */
+export function scoreLine(scores, kind, key) {
+  const rows = scoreRows(scores, kind, key).filter((r) => r.n || r.waiting);
+  if (!rows.length) return '';
+  return `Since ${scores.since}: ` + rows.map((r) => (r.n ? `right ${r.right} of ${r.n} for ${span(r.h)} (its usual direction alone: ${r.usual}${r.waiting ? `; ${r.waiting} waiting` : ''})` : `${r.waiting} waiting for ${span(r.h)}`)).join('; ') + '.';
 }
 
 /** Why a strategy on `forecast.market` stays off paper: the forecast itself has not earned any weight yet (null = it may go).
