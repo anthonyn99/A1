@@ -9,14 +9,14 @@
      .../ids?queue=2400                           [] for that account and for 30
          other sampled ARAM players, while ?queue=450 and ?queue=480 both answer
          normally.
-     /lol/match/v5/matches/{matchId}              serves ANY match id, including
-         one belonging to a player the caller has never met.
+     /lol/match/v5/matches/{matchId}              403 Forbidden for a Mayhem match
+         (checked on six, 2026-12-20): Riot keeps the mode private.
 
-   So the games exist in Riot's store and are missing only from the list the app
-   pages through — no classifier change can find them. The spectator endpoint
-   does report Mayhem (it is where the Live Game card gets the name), so the app
-   writes down `gameId` while the game is up and fetches ${platformId}_${gameId}
-   by id once it is over.
+   So Mayhem itself comes from the League client (A1-Priv RiftIQ/client-history.js,
+   tested there). What is tested here is the capture for games Riot DOES serve by
+   id while its index lost them or is slow: the app writes down `gameId` while the
+   game is up and fetches ${platformId}_${gameId} once it is over. And the mode
+   table that puts every game in its chip.
 
    The failure mode this guards is silent: nothing throws, nothing 429s, the
    profile loads fine — a whole queue is just quietly absent from Match History.
@@ -49,6 +49,7 @@ function slice(startMarker, endMarker) {
 const store = {};
 const ctx = {
   console,
+  navigator: { userAgent: '' },
   localStorage: {
     getItem: k => (k in store ? store[k] : null),
     setItem: (k, v) => { store[k] = String(v); },
@@ -146,6 +147,19 @@ const seed = list => { store.wr_livecap_v1 = JSON.stringify({ ME: list }); };
     check('gives up after WRCAP_TRIES attempts', spent === run('WRCAP_TRIES'), String(spent));
   }
 
+  console.log('\nA private mode (403) is asked for once, never again');
+  {
+    seed([aged('NA1_KIWI')]);
+    ctx.respond = () => { throw new Error('403'); };
+    let spent = 0;
+    for (let i = 0; i < 4; i++) {
+      ctx.calls.length = 0;
+      await run("backfillCapturedGames('ME','americas')");
+      spent += ctx.calls.length;
+    }
+    check('one request', spent === 1, String(spent));
+  }
+
   console.log('\nBut a rate limit is "ask later", not "does not exist"');
   {
     seed([aged('NA1_RL')]);
@@ -197,6 +211,14 @@ const seed = list => { store.wr_livecap_v1 = JSON.stringify({ ME: list }); };
     check('Mayhem on an unpublished map still buckets correctly',
       cat(2400, 99, 'ARAM') === 'ARAM Mayhem', cat(2400, 99, 'ARAM'));
     check('plain ARAM is not swept into the Mayhem chip', cat(450, 12, 'ARAM') === 'ARAM', cat(450, 12, 'ARAM'));
+    // The client's own mode names (its queue list, 2026-12-20).
+    check('KIWI is ARAM Mayhem even on an unknown queue', cat(9999, 12, 'KIWI') === 'ARAM Mayhem', cat(9999, 12, 'KIWI'));
+    check('2450 is Mayhem, not plain ARAM', cat(2450, 12, 'KIWI_JADE') === 'ARAM Mayhem' && /Mayhem/.test(label(2450, 12, 'KIWI_JADE')));
+    check('4310 is Classic', cat(4310, 453, 'JADE') === 'Classic' && label(4310, 453, 'JADE') === 'Classic');
+    check('4210 is Doom Bots', cat(4210, 11, 'RUBY') === 'Doom Bots', cat(4210, 11, 'RUBY'));
+    check('a Swiftplay-mode bot game stays Co-op vs AI', cat(890, 11, 'SWIFTPLAY') === 'Co-op vs AI', cat(890, 11, 'SWIFTPLAY'));
+    check('an unknown Swiftplay queue is Normal', cat(9998, 11, 'SWIFTPLAY') === 'Normal', cat(9998, 11, 'SWIFTPLAY'));
+    check('a custom lobby is Custom on any map', vm.runInContext("matchCategory({info:{queueId:3270,mapId:12,gameMode:'KIWI',gameType:'CUSTOM_GAME'}})", c2) === 'Custom');
     // 1750 is live in NA match data and is in no static table Riot publishes.
     check('an undocumented Arena id still reads off gameMode',
       cat(1750, 30, 'CHERRY') === 'Arena', cat(1750, 30, 'CHERRY'));
