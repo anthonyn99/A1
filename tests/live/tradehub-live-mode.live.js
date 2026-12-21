@@ -1,7 +1,7 @@
 // TradeHub Paper | Live (A1-Priv TradeHub/ui/live-mode.js, Tony 2026-12-08): only the pills swap (Tony 2026-12-09: no wave
 // at all), nothing moves. Trading in Live sends no order anywhere (the ticket, the position and order buttons, the chart's
 // order menu, the store itself), but the ticket is filled in as on Paper. Live's passcode (Tony 2026-12-21): Unlock
-// Trading on the ticket asks for Guardian's 6-digit passcode (chosen the first time), once per page start; unlocked, the
+// Trading on the ticket asks for Guardian's passcode (any length, any characters) (chosen the first time), once per page start; unlocked, the
 // buttons stay greyed (no live account) and their tooltip says why. Helios in Live changes the pill only. Trading keeps
 // its mode when left and opened again.
 //
@@ -90,20 +90,19 @@ const ok = (name, cond, extra) => {
     ok('...and it takes input: not inert, a quantity typed in stays', await js(`var c=document.querySelector('${TK}'), i=c.querySelector('[data-ot-size]'); if (c.inert || c.closest('[inert]') || !i) return false; i.focus(); i.value='7'; i.dispatchEvent(new Event('input',{bubbles:true})); i.dispatchEvent(new Event('change',{bubbles:true})); return c.querySelector('[data-ot-size]').value==='7';`));
     await shot('live-locked');
 
-    console.log('\n2b. The first time: Unlock Trading sets the 6-digit passcode');
+    console.log('\n2b. The first time: Unlock Trading sets the passcode (any length, any characters)');
     const G = (e) => js(`var R=document.querySelector('guardian-lock'); R=R&&R.shadowRoot; ` + e);
     await js(`document.querySelector('${TK} [data-ot-unlock]').click(); return 1;`);
-    ok('Guardian\'s card: a new passcode, six boxes per field, the word is passcode', await until(`(function(){ var R=document.querySelector('guardian-lock'); R=R&&R.shadowRoot; if(!R||!R.querySelector('.card')) return false; var t=R.querySelector('.card').textContent; return R.querySelectorAll('.pin').length===2 && [...R.querySelectorAll('.pin')].every(function(p){ return p.querySelectorAll('.pin-b').length===6; }) && /passcode/.test(t) && !/password/i.test(t); })()`, 6000),
+    ok('Guardian\'s card: a new passcode in two ordinary text fields, the word is passcode', await until(`(function(){ var R=document.querySelector('guardian-lock'); R=R&&R.shadowRoot; if(!R||!R.querySelector('.card')) return false; var t=R.querySelector('.card').textContent; return R.querySelectorAll('.pw input').length===2 && !R.querySelector('[maxlength],[inputmode="numeric"]') && /passcode/.test(t) && !/password/i.test(t); })()`, 6000),
       await G(`return R ? R.querySelector('.card').textContent.slice(0,300) : 'no card';`));
     await shot('passcode-set');
-    await G(`R.querySelectorAll('.pin input')[0].focus(); return 1;`);
-    await c.send('Input.insertText', { text: '12a34' });
-    ok('only digits go in, and the boxes fill', await G(`return R.querySelectorAll('.pin input')[0].value==='1234' && R.querySelectorAll('.pin')[0].querySelectorAll('.pin-b.on').length===4;`));
-    await c.send('Input.insertText', { text: '56' });
-    ok('six digits: the next field takes the focus', await G(`return R.activeElement===R.querySelectorAll('.pin input')[1];`));
-    await c.send('Input.insertText', { text: '123456' });
+    await G(`R.querySelectorAll('.pw input')[0].focus(); return 1;`);
+    await c.send('Input.insertText', { text: 'Tr4de!' });
+    ok('letters, digits and symbols all go in', await G(`return R.querySelectorAll('.pw input')[0].value==='Tr4de!';`));
+    await G(`R.querySelectorAll('.pw input')[1].focus(); return 1;`);
+    await c.send('Input.insertText', { text: 'Tr4de!' });
     await G(`[...R.querySelectorAll('button.b.pri')].pop().click(); return 1;`);
-    ok('set: the card closes, Live is unlocked, the passcode reached the lock worker', await until(`!document.querySelector('guardian-lock') || !document.querySelector('guardian-lock').shadowRoot.querySelector('.card')`, 6000) && lock.code === '123456', lock.code + ' / ' + await G(`return R && R.querySelector('.card') ? R.querySelector('.card').textContent.slice(0,300) : 'closed';`));
+    ok('set: the card closes, Live is unlocked, the passcode reached the lock worker', await until(`!document.querySelector('guardian-lock') || !document.querySelector('guardian-lock').shadowRoot.querySelector('.card')`, 6000) && lock.code === 'Tr4de!', lock.code + ' / ' + await G(`return R && R.querySelector('.card') ? R.querySelector('.card').textContent.slice(0,300) : 'closed';`));
 
     console.log('\n2c. Unlocked, with no live account: everything greyed with the other reason');
     ok('the send button is back, greyed and aria-disabled, its tooltip says there is no live account', await until(`(function(){ var g=document.querySelector('${TK} [data-ot-go]'); return g && !document.querySelector('${TK} [data-ot-unlock]') && g.classList.contains('tbx-off') && g.getAttribute('aria-disabled')==='true' && g.title===${JSON.stringify(L.none)} && !g.disabled; })()`, 6000));
@@ -124,15 +123,17 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('${T} [data-pp-new]').click(); return 1;`);
     ok('...and the ticket has Unlock Trading again', await until(`!!document.querySelector('${TK} [data-ot-unlock]')`, 6000));
     await js(`document.querySelector('${TK} [data-ot-unlock]').click(); return 1;`);
-    ok('Trading verification: one passcode field of six boxes', await until(`(function(){ var R=document.querySelector('guardian-lock'); R=R&&R.shadowRoot; return R && R.querySelectorAll('.pin').length===1 && /Trading verification/.test(R.querySelector('.card').textContent) && R.activeElement===R.querySelector('.pin input'); })()`, 6000),
+    ok('Trading verification: one passcode field, focused', await until(`(function(){ var R=document.querySelector('guardian-lock'); R=R&&R.shadowRoot; return R && R.querySelectorAll('.pw input').length===1 && /Trading verification/.test(R.querySelector('.card').textContent) && R.activeElement===R.querySelector('.pw input'); })()`, 6000),
       await G(`return R ? R.querySelector('.card').textContent.slice(0,300) : 'no card';`));
     await shot('passcode-verify');
     const v0 = lock.verifies;
-    await c.send('Input.insertText', { text: '111111' });
-    ok('the sixth digit sends it at once; wrong: "Wrong passcode." and the boxes empty', await until(`(function(){ var R=document.querySelector('guardian-lock').shadowRoot; return /Wrong passcode\\./.test(R.querySelector('.err').textContent) && R.querySelector('.pin input').value==='' && !R.querySelector('.pin-b.on'); })()`, 6000) && lock.verifies === v0 + 1);
+    await c.send('Input.insertText', { text: '42' });
+    await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    ok('Enter sends it; wrong: "Wrong passcode." and the field empties', await until(`(function(){ var R=document.querySelector('guardian-lock').shadowRoot; return /Wrong passcode\\./.test(R.querySelector('.err').textContent) && R.querySelector('.pw input').value===''; })()`, 6000) && lock.verifies === v0 + 1);
     ok('still locked', await js(`return !!document.querySelector('${TK} [data-ot-unlock]');`));
     await sleep(500);
-    await c.send('Input.insertText', { text: '123456' });
+    await c.send('Input.insertText', { text: 'Tr4de!' });
+    await G(`[...R.querySelectorAll('button.b.pri')].pop().click(); return 1;`);
     ok('the right passcode unlocks it', await until(`!document.querySelector('${TK} [data-ot-unlock]') && !!document.querySelector('${TK} [data-ot-go].tbx-off')`, 6000));
     await js(`return import(UI+'order-ticket.js').then(function(m){ m.closeOrderTicket(); return 1; });`);
     ok('nothing was ever sent to a broker', sent.length === 0, sent.join(', '));
