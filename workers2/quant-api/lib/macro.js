@@ -9,8 +9,12 @@
 //   GET  /macro/want   { want: [{ id, url }] }   what is due now: each series every MACRO_TTL, this year's release dates
 //                      weekly (a past year is final once read after it ended), the yields' whole history daily
 //                      Also every US stock's share count from Nasdaq, daily (it refuses Cloudflare too; the heat map's sizes)
-//   POST /macro        { rows: { id: [[day, v]…] | [day…] } } → { stored, refused }
+//   POST /macro        { rows: { id: [[day, v]…] | [day…] }, calls? } → { stored, refused }
+//                      calls (2026-12-21): the courier's own calls to each St. Louis Fed site, { fred|alfred: { n, ms: [answer
+//                      times…], last: { ok, status, detail } } }, kept in `usage` and `provider_health` like a call this
+//                      worker made, so Control ▸ Data & AI status shows them (CALLERS)
 import { fail, json } from './http.js';
+import { Ledger } from './ledger.js';
 import { bodyOf } from './charts.js';
 import { nyDate } from './time.js';
 import * as M from '../providers/macro.js';
@@ -79,9 +83,31 @@ export function cleanRows(id, list) {
   const ok = list.every((r, i) => Array.isArray(r) && r.length === 2 && isDay(r[0]) && Number.isFinite(r[1]) && (!i || r[0] > list[i - 1][0]));
   return ok ? list : null;
 }
+/** The sites the courier reads and reports its calls to (POST /macro `calls`). */
+export const CALLERS = ['fred', 'alfred'];
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+/** The courier's calls as ledger entries: counted, each good answer time sampled, the last answer kept as the health row. */
+export async function noteCalls(env, calls, now = Date.now()) {
+  if (!isObj(calls)) return;
+  const L = await Ledger.load(env, now);
+  for (const p of CALLERS) {
+    const c = calls[p];
+    if (!isObj(c)) continue;
+    const n = Math.max(0, Math.min(500, Math.round(Number(c.n) || 0)));
+    if (!n) continue;
+    L.spend(p, n);
+    for (const ms of (Array.isArray(c.ms) ? c.ms : []).slice(-15)) if (Number.isFinite(ms) && ms >= 0) L.note(p, true, 200, Math.min(ms, 120_000));
+    const last = isObj(c.last) ? c.last : null;
+    if (last && !last.ok) L.note(p, false, Number.isFinite(last.status) ? last.status : null, null, String(last.detail || 'failed').slice(0, 120));
+    else if (last && !L.last[p]) L.note(p, true, 200, null);
+  }
+  await L.flush();
+}
+
 export async function postMacro(env, req, now = Date.now()) {
-  const b = await bodyOf(req, 1_500_000), rows = b && b.rows;
+  const b = await bodyOf(req, 1_500_000), rows = (b && b.rows) || (b && isObj(b.calls) ? {} : null);
   if (!rows || typeof rows !== 'object' || Array.isArray(rows)) throw fail(400, 'rows is needed');
+  await noteCalls(env, b.calls, now);
   const stored = [], refused = [], stmts = [];
   for (const [id, list] of Object.entries(rows).slice(0, 60)) {
     const clean = cleanRows(id, list);
