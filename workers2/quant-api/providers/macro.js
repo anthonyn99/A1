@@ -1,6 +1,7 @@
 // Rates, credit, the dollar and oil (A1-Priv docs/TradeHub/quant/phase-13.md,
-// "Rates and credit"), from FRED's public CSV (fredgraph.csv: no key; the
-// Treasury's own yields are FRED's DGS series), and Nasdaq's free earnings
+// "Rates and credit"), from the St. Louis Fed's public CSV (no key; the
+// Treasury's own yields are FRED's DGS series. Read from ALFRED's alfredgraph.csv since 2026-12-21: FRED's
+// fredgraph.csv began refusing the PC and GitHub with 403, while ALFRED serves the same current figures), and Nasdaq's free earnings
 // calendar by date (no key) for the earnings history.
 import { call, noteBad, UA_BROWSER } from '../lib/net.js';
 
@@ -20,8 +21,8 @@ Object.assign(SERIES, RELEASE_SERIES);
 export const KEEP_DAYS = 400, RELEASE_DAYS = 800;
 const DAY = 86_400_000;
 
-/** A series as FRED's public CSV from `from` on (no key; A1-Priv tools/macro-feed.mjs reads it, never this worker). */
-export const csvUrl = (id, from) => `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${encodeURIComponent(id)}&cosd=${from}`;
+/** A series as the St. Louis Fed's public CSV (ALFRED, latest figures) from `from` on (no key; A1-Priv tools/macro-feed.mjs reads it, never this worker). */
+export const csvUrl = (id, from) => `https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=${encodeURIComponent(id)}&cosd=${from}`;
 /** The first day kept of a series: KEEP_DAYS back, RELEASE_DAYS for a release's. */
 export const sinceDay = (id, now = Date.now()) => new Date(now - (RELEASE_SERIES[id] ? RELEASE_DAYS : KEEP_DAYS) * DAY).toISOString().slice(0, 10);
 

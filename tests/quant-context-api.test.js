@@ -158,10 +158,10 @@ globalThis.fetch = async (url) => {
   const X = await import(pathToFileURL(path.join(QA, 'lib', 'macro.js')).href);
   const before = W.calls.length, age = (id, ms) => env.DB.sql.prepare('UPDATE macro_series SET at = at - ? WHERE id = ?').run(ms, id), HR = 3600000;
   r = await call(env, 'GET', '/macro/want');
-  const csvs = r.body.want.filter((w) => /fredgraph\.csv\?id=/.test(w.url)), dated = r.body.want.filter((w) => /releases\/calendar/.test(w.url));
+  const csvs = r.body.want.filter((w) => /alfredgraph\.csv\?id=/.test(w.url)), dated = r.body.want.filter((w) => /releases\/calendar/.test(w.url));
   const year = new Date().getUTCFullYear(), kinds = Object.keys(M.RIDS).length;
   ok('nothing stored: every series, both yield histories and each release\'s years are wanted, no key in any address',
-    r.body.want.filter((w) => w.id === 'shares:us' && w.url.startsWith('https://api.nasdaq.com/')).length === 1 && csvs.length === Object.keys(M.SERIES).length + 2 && dated.length === kinds * (year - 2025 + 1) && r.body.want.every((w) => w.id === 'shares:us' || w.url.startsWith('https://fred.stlouisfed.org/') && !/api_key/.test(w.url)), csvs.length + ' / ' + dated.length);
+    r.body.want.filter((w) => w.id === 'shares:us' && w.url.startsWith('https://api.nasdaq.com/')).length === 1 && csvs.length === Object.keys(M.SERIES).length + 2 && dated.length === kinds * (year - 2025 + 1) && r.body.want.every((w) => w.id === 'shares:us' || /^https:\/\/(alfred|fred)\.stlouisfed\.org\//.test(w.url) && !/api_key/.test(w.url)), csvs.length + ' / ' + dated.length);
   const cosd = (id) => Date.parse(csvs.find((w) => w.id === id).url.split('cosd=')[1]);
   ok('a release\'s series goes back ~800 days so a year-ago month exists', cosd('CPIAUCSL') < cosd('DGS10') - 300 * 86_400_000);
   const ser = [['2026-11-12', 3.2], ['2026-11-14', 3.23]], rows = {};
