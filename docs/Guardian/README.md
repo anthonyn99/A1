@@ -15,7 +15,7 @@ One thing is deliberately not on Guardian: **Vault's master-password encryption*
 | MyList | `mylist:profile_<p>` | separate passwords from index's profile locks |
 | OneInbox | `tony_oneinbox` | `session` → oneinbox-api token; hard gate; no Remove |
 | MAGI | `<p>_magi` | the picker stays; one record shared with index's MAGI nav gate |
-| TradeHub (A1-Priv) | `tony_tradehub_standalone`, `tony_tradehub_tab_<tab>`, `tony_tradehub_live` | app lock and per-tab locks; `tony_tradehub_live` is Live trading's 6-digit passcode (`pin: 6`, `noBio`, `approve`), asked with `verify()` once per page start (A1-Priv `TradeHub/ui/live-mode.js`) |
+| TradeHub (A1-Priv) | `tony_tradehub_standalone`, `tony_tradehub_tab_<tab>`, `tony_tradehub_live` | app lock and per-tab locks; `tony_tradehub_live` is Live trading's passcode (any length, any characters; `passcode`, `noBio`, `approve`), asked with `verify()` once per page start (A1-Priv `TradeHub/ui/live-mode.js`) |
 | Insight (A1-Priv) | `tony_insight` | `session` → insight-api token (Plaid); no Remove |
 | Vault / RiftIQ (A1-Priv) | `tony_vault_standalone` / `tony_warroom_standalone` | hard gates |
 | Everwell (A1-Priv) | `tony_everwell_standalone`, `tony_everwell_tab_<tab>`; index's nav button `tony_everwell` | hard gate and per-tab locks (Solace's `tony_solace*` retired 2026-10-11) |
@@ -87,7 +87,7 @@ Removing a lock means deleting those lines. Nothing else in the program knows ab
 | `removeNote` | — | with `allowRemove: false`, the menu's reason why the lock stays on |
 | `offline` | false | keep a PBKDF2 verifier so `verify()` works with no network (Shield) |
 | `bioOnly` | false | a biometric with no password behind it (Plans) |
-| `pin` | 0 | a digits-only passcode of this many digits: one box per digit, the card says "passcode", an unlock goes as soon as the last digit is typed, and a new one must be exactly that many digits |
+| `passcode` | false | the card says "passcode" instead of "password" everywhere, its later messages too (the field is the same: any length, any characters) |
 | `noBio` | false | only the password opens it: no biometric is offered, registered or used |
 | `session` | — | `{mint(pw), check(), end()}`: a server token the password mints |
 | `backend` | the worker | `{status, verify, set, remove, hint, resetRequest, resetConfirm, bio?}`. `status` may return `unlocked` (server-held session); `bio.available` may rule biometrics out |
