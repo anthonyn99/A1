@@ -660,8 +660,9 @@ function B(cls, icon, text, onclick) { return setBtnText(btn(cls, icon, text, on
 // A digits-only passcode (define `pin`): one box per digit over ONE real input, so every screen reads `.input.value`
 // as it does a password. The input sits invisible over the boxes (it takes the taps, the keyboard and paste); setting
 // its value from code repaints the boxes too. Full: `outer.onFull()` if a screen set one, else the next passcode field.
-var VALUE = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+var VALUE = null;   // the input's own value property, read once a passcode field is first made
 function pinField(n, ph, opts) {
+  VALUE = VALUE || Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
   var inp = h('input', { type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: String(n), autocomplete: opts.autocomplete || 'off', 'aria-label': ph, spellcheck: 'false' });
   var boxes = [], focused = false;
   for (var i = 0; i < n; i++) boxes.push(h('i', { 'class': 'pin-b', 'aria-hidden': 'true' }));
