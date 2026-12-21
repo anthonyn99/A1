@@ -97,6 +97,9 @@ function define(id, o) {
     // A biometric with no password behind it (Plans' consent check): never
     // asked about on the worker, only enrolled / verified on this device.
     bioOnly: o.bioOnly !== undefined ? !!o.bioOnly : !!prev.bioOnly,
+    // A digits-only passcode of this many digits (TradeHub's Live trading, 6): one box per digit, the card says
+    // "passcode", and an unlock goes as soon as the last digit is in. 0 = an ordinary password.
+    pin: o.pin !== undefined ? Math.max(0, Math.min(12, Math.round(Number(o.pin) || 0))) : (prev.pin || 0),
     session: o.session || prev.session || null,
     backend: o.backend || prev.backend || null,
     legacy: o.legacy !== undefined ? o.legacy : prev.legacy,
@@ -585,6 +588,14 @@ var CSS = [
 /* Touch screens: a 44px target for the eye. */
 '@media (pointer:coarse){.eye{width:44px;height:44px;right:2px}.pw input{padding-right:50px}input.big{padding-left:50px;padding-right:50px}}',
 '.err{font:600 12px/1.4 var(--f);color:var(--red);text-align:center;min-height:16px}',
+/* A passcode (define `pin`): one outlined box per digit, a dot once typed, the next box ringed; the real input lies
+   invisible over the row and takes every tap and key. */
+'.pin{position:relative;display:flex;justify-content:center;gap:8px;width:100%}',
+'.pin-b{flex:0 1 44px;height:48px;border:1px solid var(--bdl);border-radius:var(--rb);background:var(--bg);display:flex;align-items:center;justify-content:center;transition:border-color .15s,box-shadow .15s}',
+'.pin-b.on::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--tx)}',
+'.pin-b.cur{border-color:var(--ac);box-shadow:0 0 0 3px var(--ring)}',
+'.pin:has(input.bad) .pin-b{border-color:var(--red)}',
+'.pin input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;margin:0;font-size:16px;color:transparent;background:transparent;caret-color:transparent;cursor:text}',
 '.caps{font:600 11px var(--f);color:#e0b874;margin:5px 0 0 2px;text-align:left}.caps[hidden]{display:none}',
 '.note{font:500 12px/1.45 var(--f);color:var(--txd);text-align:center}',
 'button.b{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:42px;padding:10px 14px;border-radius:var(--rb);border:1px solid var(--bdl);background:var(--s2);color:var(--tx);font:700 var(--btn-fs) var(--f);letter-spacing:var(--btn-ls);text-transform:var(--btn-tt);cursor:pointer;transition:filter .15s,border-color .15s,box-shadow .15s,transform .05s}',
@@ -646,8 +657,53 @@ function h(tag, attrs, kids) {
 function btn(cls, icon, text, onclick) { return h('button', { 'class': 'b ' + (cls || ''), type: 'button', onclick: onclick, html: (icon ? I[icon] : '') + '<span></span>' }); }
 function setBtnText(b, t) { b.querySelector('span').textContent = t; return b; }
 function B(cls, icon, text, onclick) { return setBtnText(btn(cls, icon, text, onclick), text); }
+// A digits-only passcode (define `pin`): one box per digit over ONE real input, so every screen reads `.input.value`
+// as it does a password. The input sits invisible over the boxes (it takes the taps, the keyboard and paste); setting
+// its value from code repaints the boxes too. Full: `outer.onFull()` if a screen set one, else the next passcode field.
+var VALUE = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+function pinField(n, ph, opts) {
+  var inp = h('input', { type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: String(n), autocomplete: opts.autocomplete || 'off', 'aria-label': ph, spellcheck: 'false' });
+  var boxes = [], focused = false;
+  for (var i = 0; i < n; i++) boxes.push(h('i', { 'class': 'pin-b', 'aria-hidden': 'true' }));
+  var outer = h('div', { 'class': 'pin', 'data-pin': String(n) }, boxes.concat([inp]));
+  function paint() {
+    var len = VALUE.get.call(inp).length;
+    boxes.forEach(function (b, k) { b.classList.toggle('on', k < len); b.classList.toggle('cur', focused && k === Math.min(len, n - 1)); });
+  }
+  Object.defineProperty(inp, 'value', { configurable: true, get: function () { return VALUE.get.call(inp); }, set: function (v) { VALUE.set.call(inp, v); paint(); } });
+  inp.addEventListener('input', function () {
+    var v = VALUE.get.call(inp), d = v.replace(/\D/g, '').slice(0, n);
+    if (d !== v) VALUE.set.call(inp, d);
+    paint();
+    if (d.length < n) return;
+    if (outer.onFull) { outer.onFull(); return; }
+    var all = [].slice.call((outer.getRootNode ? outer.getRootNode() : document).querySelectorAll('.pin input')), next = all[all.indexOf(inp) + 1];
+    if (next) { try { next.focus(); } catch (e) {} }
+  });
+  // The caret always at the end: the boxes fill left to right.
+  var toEnd = function () { var l = VALUE.get.call(inp).length; try { inp.setSelectionRange(l, l); } catch (e) {} };
+  inp.addEventListener('focus', function () { focused = true; paint(); setTimeout(toEnd, 0); });
+  inp.addEventListener('blur', function () { focused = false; paint(); });
+  inp.addEventListener('click', toEnd);
+  paint();
+  outer.input = inp;
+  return outer;
+}
+/* In a passcode card, every "password" the card says is "passcode", screens and later messages alike. */
+var WORD_RE = /([Pp])assword/g;
+function reword(node) {
+  var w = document.createTreeWalker(node, 4), t;
+  while ((t = w.nextNode())) if (WORD_RE.test(t.nodeValue)) { WORD_RE.lastIndex = 0; t.nodeValue = t.nodeValue.replace(WORD_RE, '$1asscode'); }
+  WORD_RE.lastIndex = 0;
+  [].slice.call(node.querySelectorAll('[placeholder],[aria-label],[title]')).forEach(function (el) {
+    ['placeholder', 'aria-label', 'title'].forEach(function (a) { var v = el.getAttribute(a); if (v && v.indexOf('assword') >= 0) el.setAttribute(a, v.replace(WORD_RE, '$1asscode')); });
+  });
+}
+/* A new passcode that is not exactly `pin` digits, as the words to show; '' when fine (and always '' for a password). */
+function pinBad(d, p) { return d.pin && !new RegExp('^\\d{' + d.pin + '}$').test(p) ? 'Enter all ' + d.pin + ' digits.' : ''; }
 function pwField(ph, opts) {
   opts = opts || {};
+  if (OPEN && OPEN.d && OPEN.d.pin) return pinField(OPEN.d.pin, ph, opts);
   var inp = h('input', { type: 'password', placeholder: ph, autocomplete: opts.autocomplete || 'off', 'class': opts.big ? 'big' : '', spellcheck: 'false' });
   var eye = h('button', { 'class': 'eye', type: 'button', 'aria-label': 'Show password', 'aria-pressed': 'false', title: 'Show password', html: I.eye });
   eye.addEventListener('pointerdown', function (e) { e.preventDefault(); });
@@ -708,6 +764,7 @@ function open(d, screen, onClose) {
 function settle(v) {
   if (!OPEN) return;
   var o = OPEN; OPEN = null;
+  if (o.mo) o.mo.disconnect();
   try { o.ov.remove(); } catch (e) {}
   emit('close', { id: o.d.id });
   o.resolve(v);
@@ -716,6 +773,10 @@ function fill(card, parts) {
   card.innerHTML = '';
   card.classList.remove('shake');
   parts.forEach(function (p) { if (p) card.appendChild(p); });
+  if (OPEN && OPEN.d && OPEN.d.pin && OPEN.card === card) {
+    reword(card);
+    if (!OPEN.mo && typeof MutationObserver !== 'undefined') { OPEN.mo = new MutationObserver(function () { reword(card); }); OPEN.mo.observe(card, { childList: true, subtree: true, characterData: true }); }
+  }
   var f = card.querySelector('input'); if (f) setTimeout(function () { try { f.focus(); } catch (e) {} }, 60);
 }
 function shake(card) { card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake'); }
@@ -762,6 +823,7 @@ function scrUnlock(d, card, opts) {
   if (!opts.hard) parts.push(footer('Cancel', function () { settle(OPEN ? OPEN.cancelValue : false); }));
   fill(card, parts);
   if (opts.error) err.textContent = opts.error;
+  if (d.pin) pw.onFull = function () { if (!go.disabled) go.click(); };
 
   function success(password) {
     if (purpose === 'verify') { settle(password); return; }
@@ -784,6 +846,7 @@ function scrUnlock(d, card, opts) {
   go.onclick = function () {
     var p = pw.input.value;
     if (!p.trim()) { pw.input.classList.add('bad'); err.textContent = 'Password required.'; return; }
+    if (pinBad(d, p)) { err.textContent = pinBad(d, p); return; }
     var w = tooMany(d); if (w) { err.textContent = 'Too many attempts. Wait ' + w + 's.'; return; }
     busy(go, true, 'Checking…'); err.textContent = '';
     be(d).verify(d, p).then(function (r) {
@@ -915,6 +978,7 @@ function scrResetCode(d, card, back, to) {
     var c = code.value.trim(), p = np.input.value, p2 = np2.input.value;
     if (!c) { err.textContent = 'Enter the code from the email.'; return; }
     if (!p.trim()) { err.textContent = 'Choose a new password.'; return; }
+    if (pinBad(d, p)) { err.textContent = pinBad(d, p); return; }
     if (p !== p2) { err.textContent = 'The passwords don\'t match.'; np2.input.classList.add('bad'); return; }
     busy(go, true, 'Resetting…'); err.textContent = '';
     var hadBio = !!bioRec(d);
@@ -957,6 +1021,7 @@ function scrSet(d, card) {
   go.onclick = function () {
     var p = np.input.value, p2 = np2.input.value;
     if (!p.trim()) { err.textContent = 'Choose a password.'; np.input.classList.add('bad'); return; }
+    if (pinBad(d, p)) { err.textContent = pinBad(d, p); np.input.classList.add('bad'); return; }
     if (p !== p2) { err.textContent = 'The passwords don\'t match.'; np2.input.classList.add('bad'); return; }
     busy(go, true, 'Saving…'); err.textContent = '';
     be(d).set(d, p, hintIn.value).then(function (r) {
@@ -991,6 +1056,7 @@ function scrChange(d, card) {
     var c = cur.input.value, p = np.input.value, p2 = np2.input.value;
     if (!c) { err.textContent = 'Enter your current password.'; cur.input.classList.add('bad'); return; }
     if (!p.trim()) { err.textContent = 'Choose a new password.'; return; }
+    if (pinBad(d, p)) { err.textContent = pinBad(d, p); return; }
     if (p !== p2) { err.textContent = 'The new passwords don\'t match.'; np2.input.classList.add('bad'); return; }
     var w = tooMany(d); if (w) { err.textContent = 'Too many attempts. Wait ' + w + 's.'; return; }
     busy(go, true, 'Changing…'); err.textContent = '';
