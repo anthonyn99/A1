@@ -99,6 +99,8 @@ function define(id, o) {
     bioOnly: o.bioOnly !== undefined ? !!o.bioOnly : !!prev.bioOnly,
     // The card calls it a passcode instead of a password (TradeHub's Live trading).
     passcode: o.passcode !== undefined ? !!o.passcode : !!prev.passcode,
+    // Only the password opens it: no biometric is offered, registered or used (TradeHub's Live trading passcode).
+    noBio: o.noBio !== undefined ? !!o.noBio : !!prev.noBio,
     session: o.session || prev.session || null,
     backend: o.backend || prev.backend || null,
     legacy: o.legacy !== undefined ? o.legacy : prev.legacy,
