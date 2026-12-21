@@ -7,7 +7,7 @@ import { nyClock, nyMidnight } from './clock.js';
 import { isTradingDay, nyseHalfDays, addDays } from './holidays.js';
 import { mondayOf } from './weekly.js';
 import { RULE_DAY_SETUPS as DAY_SETUPS } from './detect-day.js';
-import { evalLast, warmupOf } from './live-eval.js';
+import { evalLast, warmupOf, fitSpec, SHORT_FLOOR } from './live-eval.js';
 import { entryPrices } from './pilot.js';
 import { liquidityOf } from './costs.js';
 import { flattenDue } from './risk-book.js';
@@ -55,6 +55,10 @@ export function isFresh(bar, tf, now, session) {
   return date === session.date && now - bar.t <= (BAR_MINUTES[tf] + 3) * MIN;
 }
 
+// Tony 2026-12-21: a new listing or a thin IEX name has fewer than 19 earlier sessions at some minute (ANT, LMND, ERO
+// skipped "No same-minute volume baseline" on Dec 10). From MIN_VOLUME_SESSIONS on, the sum is scaled up to 19 sessions
+// from the ones there are, so withVolume reads the same kind of ratio; with all 19 it is the exact sum, as before.
+export const MIN_VOLUME_SESSIONS = 5;
 /** Same-minute data for the nineteen previous closed bars that make a 20-session relative-volume ratio. */
 export function minuteVolume(history, before) {
   const samples = new Map();
@@ -66,8 +70,8 @@ export function minuteVolume(history, before) {
     values.push(volume);
     if (values.length > 19) values.shift();
   }
-  return Object.fromEntries([...samples].filter(([, values]) => values.length === 19)
-    .map(([minute, values]) => [minute, values.reduce((sum, value) => sum + value, 0)]));
+  return Object.fromEntries([...samples].filter(([, values]) => values.length >= MIN_VOLUME_SESSIONS)
+    .map(([minute, values]) => [minute, values.reduce((sum, value) => sum + value, 0) * (values.length === 19 ? 1 : 19 / values.length)]));
 }
 
 /** Today's bars with closedRvol: the bar's volume against the same minute of the 19 sessions before (minuteVolume). */
@@ -148,11 +152,13 @@ export function candidate(row, sym, data, { now, session }) {
   const bar = bars.at(-1);
   if (dayVolume && bar.closedRvol == null) return { skip: 'No same-minute volume baseline', barTime: bar.t };
   const need = warmupOf(spec, { dayVolume });
-  if (bars.length < need) return { skip: 'Needs ' + (Number.isFinite(need) ? need : 'unbounded') + ' bars for this strategy', barTime: bar.t };
+  // Tony 2026-12-21: short history no longer skips; the rules are read on the bars there are (live-eval.js fitSpec).
+  if (bars.length < need && bars.length < SHORT_FLOOR) return { skip: 'Needs at least ' + SHORT_FLOOR + ' bars (has ' + bars.length + ')', barTime: bar.t };
+  const short = bars.length < need ? fitSpec(spec, bars.length) : null, read = short ? short.spec : spec;
   const daily = data.bars?.['1d']?.[sym];
   const bench = data.bars?.[tf]?.SPY;
   const lead = leaderOf(spec) ? data.bars?.[tf]?.[leaderOf(spec)] || [] : null;   // D6: the leader, same timeframe
-  const result = evalLast(spec, bars, { dayVolume, side: spec.side, daily, bench, htf: htfOf(spec, sym, data), lead, lean: data.lean || null, withContext: true });
+  const result = evalLast(read, bars, { dayVolume, side: spec.side, daily, bench, htf: htfOf(spec, sym, data), lead, lean: data.lean || null, withContext: true });
   if (!result.fire) return null;
   let lifted = null;
   if (session && 'regime' in session) {
@@ -179,8 +185,9 @@ export function candidate(row, sym, data, { now, session }) {
   // inside the budget at the worst fill. Not when the band would reach a target.
   const sgn = spec.side === 'short' ? -1 : 1, banded = r2(plan.price * (1 + sgn * (isIntraday(tf) ? 0 : DAILY_BAND)));
   const price = target != null && sgn * (target - banded) < 0.01 ? r2(plan.price) : banded;
-  const why = explain(context, spec, bar, session) + ', stop $' + stop.toFixed(2) +
-    (target == null ? '' : ct ? ', ' + chartTargetText(ct) : ', target $' + target.toFixed(2)) + '.' + (lifted ? ` Opened on the session: ${lifted}.` : '') + (row.sizeX < 1 ? ` Size x${row.sizeX} after a losing streak.` : '');
+  const shortNote = short ? ' Read on ' + bars.length + ' bars of history' + (short.cuts.length ? ' (' + short.cuts.join(', ') + ')' : '') + '.' : '';
+  const why = explain(context, read, bar, session) + ', stop $' + stop.toFixed(2) +
+    (target == null ? '' : ct ? ', ' + chartTargetText(ct) : ', target $' + target.toFixed(2)) + '.' + (lifted ? ` Opened on the session: ${lifted}.` : '') + (row.sizeX < 1 ? ` Size x${row.sizeX} after a losing streak.` : '') + shortNote;
   return { symbol: sym, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style: styleOf(spec),
     price, stop, target, why, thesis: spec.thesis || null, barTime: bar.t, window: spec.window, flattenBy: spec.flattenBy,
     maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction), ...(row.sizeX < 1 ? { sizeX: row.sizeX } : {}),
@@ -226,8 +233,9 @@ export function exitReason(position, spec, bars, { now, session, daily, bench, v
   const maxBars = spec.exit.any.find(isTime)?.bars;
   if (maxBars && raw.filter((bar) => bar.t >= position.opened).length >= maxBars) return 'Maximum hold of ' + maxBars + ' bars reached';
   const dayVolume = usesDaySetup(spec), input = dayVolume && volume ? withVolume(raw, session.date, volume) : raw;
-  if (input.length < warmupOf(spec, { dayVolume }) || (dayVolume && input.at(-1).closedRvol == null)) return null;
-  const result = evalLast(spec, input, { side: position.side, daily, bench, htf, lead, lean, dayVolume, rules: 'exit' });
+  if ((dayVolume && input.at(-1).closedRvol == null) || input.length < SHORT_FLOOR) return null;
+  const read = input.length < warmupOf(spec, { dayVolume }) ? fitSpec(spec, input.length).spec : spec;   // 2026-12-21, as candidate()
+  const result = evalLast(read, input, { side: position.side, daily, bench, htf, lead, lean, dayVolume, rules: 'exit' });
   return result.fire ? 'Signal exit at $' + last.c.toFixed(2) : null;   // CR2: was "Exit rule fired"
 }
 

@@ -15,7 +15,7 @@
 //                                       lead = the leader's bars on the same timeframe (core/leader.js)
 import { rulesOf, isStop, isTarget, isTime } from './strategy.js';
 import { isIntraday } from './timeframes.js';
-import { argsOf } from './strategy-rules.js';
+import { argsOf, INDICATORS } from './strategy-rules.js';
 import { buildContexts, entrySeries } from './simulate.js';
 import { nyClock } from './clock.js';
 import { RULE_DAY_SETUPS as DAY_SETUPS } from './detect-day.js';
@@ -47,6 +47,56 @@ export function warmupOf(spec, { dayVolume = false } = {}) {
   let setupNeed = 0;
   for (const r of rulesOf(spec)) { const x = needOf(r, spec.timeframe, dayVolume); if (r.setup != null) setupNeed = Math.max(setupNeed, x); else need = Math.max(need, x); }
   return Math.max(setupNeed, MIN_WINDOW, need + 2);
+}
+
+// Tony 2026-12-21 ("doesn't matter if price history too little"): a symbol with fewer bars than warmupOf asks (a new
+// listing: ANT, DRAM, SKHY, SPCX skipped every daily strategy from Dec 7) is still read. fitSpec keeps every rule whose
+// raw look-back fits (a smoothed one just settles less) and shrinks the length of each one that does not to the bars
+// there are, so "above the 200-day average" reads "above its average since it listed". Under SHORT_FLOOR bars (an ATR(14)
+// stop and a 20-bar band need that much) it still skips.
+export const SHORT_FLOOR = 20;
+const LENGTH_ARGS = new Set(['length', 'fast', 'slow', 'signal']);
+
+/** The bars one rule reference needs to have any value at all (no convergence margin). */
+function rawNeedOf(r, a) {
+  if (r.ind.startsWith('macd')) return (a[1] || 26) + (a[2] || 9);
+  if (r.ind === 'adx') return (a[0] || 14) * 2;
+  const n = typeof a[0] === 'number' ? a[0] : 0;
+  const extra = (r.op === 'rising' || r.op === 'falling') && typeof r.than === 'number' ? r.than : 0;
+  return n + 1 + extra + (r.op === 'crossesAbove' || r.op === 'crossesBelow' ? 1 : 0);
+}
+
+/** `spec` with each indicator length cut to fit `have` bars → { spec, cuts: ['sma(200) as sma(148)', ...] }. The spec
+ *  comes back unchanged (the same object) when every rule already fits. Pure. */
+export function fitSpec(spec, have) {
+  const cuts = [];
+  const fit = (r) => {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return r;
+    if (r.any || r.all) { const k = r.any ? 'any' : 'all', list = r[k].map(fit); return list.some((x, i) => x !== r[k][i]) ? { ...r, [k]: list } : r; }
+    let out = r;
+    if (r.than && typeof r.than === 'object' && !Array.isArray(r.than)) { const t = fit(r.than); if (t !== r.than) out = { ...out, than: t }; }
+    const meta = r.ind && INDICATORS[r.ind];
+    if (!meta || r.ind === 'streak') return out;
+    const a = argsOf(r.ind, r.args);
+    if (rawNeedOf(r, a) <= have) return out;
+    const b = a.slice(), keys = meta.args.map((x, k) => (LENGTH_ARGS.has(x.name) && typeof b[k] === 'number' ? k : -1)).filter((k) => k >= 0);
+    if (!keys.length) return out;
+    const f = have / rawNeedOf(r, a);
+    for (const k of keys) b[k] = Math.max(meta.args[k].min || 1, Math.floor(b[k] * f));
+    for (let guard = 0; rawNeedOf(r, b) > have && guard < 400; guard++) {
+      const k = keys.reduce((m, x) => (b[x] > b[m] ? x : m), keys[0]);
+      if (b[k] <= (meta.args[k].min || 1)) break;
+      b[k]--;
+    }
+    if (r.ind.startsWith('macd') && b[0] >= b[1]) b[0] = Math.max(meta.args[0].min || 1, b[1] - 1);
+    cuts.push(r.ind + '(' + a.filter((x) => typeof x === 'number').join(',') + ') as ' + r.ind + '(' + b.filter((x) => typeof x === 'number').join(',') + ')');
+    return { ...out, args: b };
+  };
+  const entry = fit(spec.entry || {});
+  const exitAny = (spec.exit && spec.exit.any) || [];
+  const exits = exitAny.map((x) => (isStop(x) || isTarget(x) || isTime(x) ? x : fit(x)));
+  if (!cuts.length) return { spec, cuts };
+  return { spec: { ...spec, entry, exit: { ...spec.exit, any: exits } }, cuts: [...new Set(cuts)] };
 }
 
 /** The window's first bar: `need` back, moved to a session's first bar, with the previous session whole. */
