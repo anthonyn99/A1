@@ -99,6 +99,8 @@ function define(id, o) {
     bioOnly: o.bioOnly !== undefined ? !!o.bioOnly : !!prev.bioOnly,
     // A digits-only passcode of this many digits (TradeHub's Live trading, 6): one box per digit, the card says
     // "passcode", and an unlock goes as soon as the last digit is in. 0 = an ordinary password.
+    // Only the password opens it: no biometric is offered, registered or used (TradeHub's Live trading passcode).
+    noBio: o.noBio !== undefined ? !!o.noBio : !!prev.noBio,
     pin: o.pin !== undefined ? Math.max(0, Math.min(12, Math.round(Number(o.pin) || 0))) : (prev.pin || 0),
     session: o.session || prev.session || null,
     backend: o.backend || prev.backend || null,
@@ -409,6 +411,7 @@ function bioAvailable() {
 }
 // Per lock: a backend may know better (ORCA refuses an IP-address host).
 function bioAvailFor(d) {
+  if (d.noBio) return Promise.resolve(false);
   if (d.backend && d.backend.bio && d.backend.bio.available) return Promise.resolve(d.backend.bio.available(d)).then(function (v) { return !!v; }, function () { return false; });
   return bioAvailable();
 }
