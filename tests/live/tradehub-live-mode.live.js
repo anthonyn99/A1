@@ -32,7 +32,7 @@ const ok = (name, cond, extra) => {
   };
   const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*', LOCKS + '*'], handle: (req) => {
     if (req.url.startsWith(LOCKS)) return req.method === 'OPTIONS' ? { status: 204, text: '' } : lockReply(req);
-    if (req.method !== 'GET' && /\/(paper|trade)\//.test(req.url) && !/\/book/.test(req.url)) sent.push(req.method + ' ' + req.url);   // an order sent, changed or cancelled
+    if (req.method !== 'GET' && req.method !== 'OPTIONS' && /\/(paper|trade)\//.test(req.url) && !/\/book/.test(req.url)) sent.push(req.method + ' ' + req.url);   // an order sent, changed or cancelled
     return req.url.startsWith(BOT) ? bot.handle(req) : base(req);
   } };
   const c = await connect({ mock });
@@ -103,7 +103,7 @@ const ok = (name, cond, extra) => {
     ok('six digits: the next field takes the focus', await G(`return R.activeElement===R.querySelectorAll('.pin input')[1];`));
     await c.send('Input.insertText', { text: '123456' });
     await G(`[...R.querySelectorAll('button.b.pri')].pop().click(); return 1;`);
-    ok('set: the card closes, Live is unlocked, the passcode reached the lock worker', await until(`!document.querySelector('guardian-lock') || !document.querySelector('guardian-lock').shadowRoot.querySelector('.card')`, 6000) && lock.code === '123456');
+    ok('set: the card closes, Live is unlocked, the passcode reached the lock worker', await until(`!document.querySelector('guardian-lock') || !document.querySelector('guardian-lock').shadowRoot.querySelector('.card')`, 6000) && lock.code === '123456', lock.code + ' / ' + await G(`return R && R.querySelector('.card') ? R.querySelector('.card').textContent.slice(0,300) : 'closed';`));
 
     console.log('\n2c. Unlocked, with no live account: everything greyed with the other reason');
     ok('the send button is back, greyed and aria-disabled, its tooltip says there is no live account', await until(`(function(){ var g=document.querySelector('${TK} [data-ot-go]'); return g && !document.querySelector('${TK} [data-ot-unlock]') && g.classList.contains('tbx-off') && g.getAttribute('aria-disabled')==='true' && g.title===${JSON.stringify(L.none)} && !g.disabled; })()`, 6000));
