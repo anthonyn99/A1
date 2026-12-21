@@ -88,7 +88,7 @@ const ok = (name, cond, extra) => {
     ok('New order still opens its ticket in Live', await until(`!!document.querySelector('${TK}')`, 4000));
     ok('the ticket: Unlock Trading in the send button\'s place, a padlock first, LIVE · Alpaca', await until(`(function(){ var c=document.querySelector('${TK}'); return c && c.querySelector('[data-ot-unlock] .tbx-lock-ic svg') && !c.querySelector('[data-ot-go]') && /^LIVE · Alpaca$/.test(c.querySelector('[data-ot-paper]').textContent); })()`, 8000));
     ok('...and it takes input: not inert, a quantity typed in stays', await js(`var c=document.querySelector('${TK}'), i=c.querySelector('[data-ot-size]'); if (c.inert || c.closest('[inert]') || !i) return false; i.focus(); i.value='7'; i.dispatchEvent(new Event('input',{bubbles:true})); i.dispatchEvent(new Event('change',{bubbles:true})); return c.querySelector('[data-ot-size]').value==='7';`));
-    await shot('live-locked');
+    await sleep(700); await shot('live-locked');   // after the ticket's fade-in
 
     console.log('\n2b. The first time: Unlock Trading sets the passcode (any length, any characters)');
     const G = (e) => js(`var R=document.querySelector('guardian-lock'); R=R&&R.shadowRoot; ` + e);
