@@ -38,13 +38,15 @@ const worker = {
     if (!/Bearer orca_sk_livetest/.test(req.headers.Authorization || req.headers.authorization || '')) return { status: 401, json: { ok: false, error: 'an Orca key is needed' } };
     if (p === '/usage') {
       const t = Date.now();
-      return { json: { ok: true, day: '2026-11-10', usage: [{ service: 'alpaca', n: 120, cap: 30000 }, { service: 'yahoo', n: 5000, cap: 5000 }],
+      return { json: { ok: true, day: '2026-11-10', usage: [{ service: 'alpaca', n: 120, cap: 30000 }, { service: 'yahoo', n: 5000, cap: 5000 }, { service: 'alfred', n: 17, cap: null }, { service: 'fred', n: 1, cap: null }],
         caps: { alpaca: 30000, public: 5000, finnhub: 20000, yahoo: 5000, tiingo: 400, groq: 800 },
-        keys: { alpaca: true, public: false, finnhub: true, yahoo: true, tiingo: false, groq: true },
+        keys: { alpaca: true, public: false, finnhub: true, yahoo: true, fred: true, alfred: true, tiingo: false, groq: true },
         health: [
           { provider: 'alpaca', ok: 1, ok_at: t - 4000, median_ms: 180, fails: 0 },
           { provider: 'finnhub', ok: 0, ok_at: t - 900000, fails: 3, skip_until: t + 200000, detail: 'HTTP 500' },
           { provider: 'groq', ok: 1, ok_at: t - 60000, median_ms: 2600, fails: 0 },
+          { provider: 'alfred', ok: 1, ok_at: t - 1800000, median_ms: 140, fails: 0 },
+          { provider: 'fred', ok: 0, status: 403, ok_at: t - 86400000, fails: 1, detail: 'HTTP 403' },
         ] } };
     }
     if (p === '/corrections') return { json: { ok: true, corrections: [{ id: 1, at: Date.now() - 60000, kind: 'quote', symbol: 'NVDA', field: 'price', old_v: '190', new_v: '168.9', source: 'finnhub', note: 'outlier' }] } };
@@ -128,6 +130,7 @@ const PAGE_SETUP = `(() => {
   const st = await js(`var o={}; document.querySelectorAll('[data-qs-providers] [data-provider]').forEach(function(r){ o[r.dataset.provider]=r.dataset.state; }); return JSON.stringify(o);`);
   const s = JSON.parse(st);
   ok('each provider\'s chip: Working, Down, At its cap, Slow, No key', s.alpaca === 'Working' && s.finnhub === 'Down' && s.yahoo === 'At its cap' && s.groq === 'Slow' && s.public === 'No key' && s.tiingo === 'No key', st);
+  ok('FRED and ALFRED: ALFRED working with its calls today and no bar; FRED refused', s.alfred === 'Working' && s.fred === 'Refused' && await js(`var r=document.querySelector('[data-provider="alfred"]'); return /17 today/.test(r.innerText) && !r.querySelector('.qs-bar') && /median 140 ms/.test(r.innerText);`), st);
   ok('today\'s calls against the cap, with a thin bar', await js(`var r=document.querySelector('[data-provider="alpaca"]'); return /120 \\/ 30,000 today/.test(r.innerText) && !!r.querySelector('.qs-bar i');`));
   ok('median answer time shown', await js(`return /median 180 ms/.test(document.querySelector('[data-provider="alpaca"]').innerText);`));
   ok('the corrections log', await js(`return /NVDA price: 190 → 168.9 \\(finnhub, outlier\\)/.test(document.querySelector('.ctl-status').innerText);`));
