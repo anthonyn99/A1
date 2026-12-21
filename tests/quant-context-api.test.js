@@ -183,6 +183,12 @@ globalThis.fetch = async (url) => {
   ok('a series two days old is named stale, and `at` is the oldest read, not the newest', r.body.stale.join() === 'DGS10' && Date.now() - r.body.at > 40 * HR);
   r = await call(env, 'POST', '/macro', { rows: { DGS2: [], DGS10: [['2026-11-14', 3], ['2026-11-12', 3]], UNRATE: [['2026-11-01', null]] } });
   ok('an empty, disordered or valueless list never replaces what is stored', r.body.refused.length === 3 && !r.body.stored.length);
+  r = await call(env, 'POST', '/macro', { calls: { alfred: { n: 3, ms: [80, 120, 100], last: { ok: true } }, fred: { n: 2, ms: [90], last: { ok: false, status: 403, detail: 'HTTP 403' } }, nasdaq: { n: 9 } } });
+  ok('the courier\'s own calls: posted without rows, counted and kept as health', r.status === 200 && !r.body.stored.length, JSON.stringify(r.body));
+  r = await call(env, 'GET', '/usage');
+  const uOf = (s) => (r.body.usage.find((u) => u.service === s) || {}).n, hOf = (s) => r.body.health.find((h) => h.provider === s) || {};
+  ok('/usage: ALFRED 3 calls, answering, median 100 ms; FRED 2 calls, last refused (403); a site it does not read is ignored',
+    uOf('alfred') === 3 && uOf('fred') === 2 && !uOf('nasdaq') && hOf('alfred').ok === 1 && hOf('alfred').median_ms === 100 && hOf('fred').ok === 0 && hOf('fred').status === 403 && r.body.keys.fred && r.body.keys.alfred, JSON.stringify(r.body.health).slice(0, 300));
   r = await call(env, 'POST', '/macro', { nope: 1 });
   ok('no rows → 400', r.status === 400);
   r = await call(env, 'GET', '/macro/dates');
