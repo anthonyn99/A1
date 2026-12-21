@@ -68,9 +68,6 @@ const ok = (name, cond, extra) => {
     const pv2 = await posV(); ok('nothing moved by a pixel', pv2 === pv1, pv1 + ' / ' + pv2);
     console.log('\n2. Trading in Live, before the passcode: the ticket fills in, nothing is sent');
     const L = await js(`return import(UI+'live-mode.js').then(function(m){ return JSON.stringify({ locked: m.LOCKED_NOTE, none: m.NO_ACCOUNT_NOTE }); });`).then(JSON.parse);
-    ok('the Trade card: Unlock Trading in the send button\'s place, a padlock first, LIVE · Alpaca', await until(`(function(){ var c=document.querySelector('${T} [data-pp-trade]'); return c && c.querySelector('[data-ot-unlock] .tbx-lock-ic svg') && !c.querySelector('[data-ot-go]') && /^LIVE · Alpaca$/.test(c.querySelector('[data-ot-paper]').textContent); })()`, 8000));
-    ok('...and it takes input: not inert, a quantity typed in stays', await js(`var c=document.querySelector('${T} [data-pp-trade]'), i=c.querySelector('[data-ot-size]'); if (c.inert || c.closest('[inert]') || !i) return false; i.focus(); i.value='7'; i.dispatchEvent(new Event('input',{bubbles:true})); i.dispatchEvent(new Event('change',{bubbles:true})); return c.querySelector('[data-ot-size]').value==='7';`));
-    ok('New order works: its ticket opens, with Unlock Trading too', await js(`var b=document.querySelector('${T} [data-pp-new]'); b.click(); var s=document.querySelector('[data-ot-scrim="ticket"]'); var good=!b.disabled && !!s && !!s.querySelector('[data-ot-unlock]') && !s.querySelector('[data-ot-go]'); return import(UI+'order-ticket.js').then(function(m){ m.closeOrderTicket(); return good && !document.querySelector('[data-ot-scrim="ticket"]'); });`));
     const refused = await js(`return JSON.stringify([...document.querySelectorAll('${T} :is([data-pp-close],[data-pp-cancel],[data-pp-reprice],[data-pp-legprice],[data-pp-legx],[data-pp-kill])')].map(function(b){ return [b.classList.contains('tbx-off'), b.getAttribute('aria-disabled'), b.getAttribute('title'), getComputedStyle(b).pointerEvents, getComputedStyle(b).cursor]; }));`).then(JSON.parse);
     ok('every send / change / cancel button: greyed, aria-disabled, the locked reason as its tooltip, still hoverable', refused.length > 0 && refused.every((r) => r[0] && r[1] === 'true' && r[2] === L.locked && r[3] !== 'none' && r[4] === 'not-allowed'), JSON.stringify(refused).slice(0, 300));
     // A real mouse over the kill switch: A1's tooltip (Shared/controls.js) shows the reason.
@@ -85,9 +82,17 @@ const ok = (name, cond, extra) => {
     ok('the chart order menu: Unlock Trading first, order rows greyed with the reason, Open ticket and Alert here kept', await js(`return import(UI+'chart-order-menu.js').then(function(m){ var o=m.openOrderMenu({ x:200, y:200, symbol:'AAPL', price:100, last:101, broker:'alpaca', locked:true }); var el=o.el, rows=[...el.querySelectorAll('[data-com]')], off=rows.filter(function(r){return r.getAttribute('aria-disabled')==='true';}); var good = el.querySelector('[data-cho-unlock] svg') && off.length===rows.length-2 && off.every(function(r){ return r.title===${JSON.stringify(L.locked)} && !r.disabled; }) && !el.querySelector('[data-com="alert"]').getAttribute('aria-disabled') && !el.querySelector('[data-com="ticket"]').getAttribute('aria-disabled') && /^LIVE · Alpaca$/.test(el.querySelector('.pt-badge').textContent) && getComputedStyle(el.querySelector('.pt-badge')).color==='rgb(240, 112, 127)'; o.close(); return !!good; });`));
     ok('the chart lines know about the lock (tradeLocked)', await js(`return import(UI+'live-mode.js').then(function(m){ return m.tradeLocked() && !m.liveUnlocked() && m.getMode('trading')==='live' && m.getMode('cortex')==='paper'; });`));
 
+    // The ticket (the New order popup: the Trade card is the same ticket, ui/order-ticket.js).
+    const TK = '[data-ot-scrim="ticket"]';
+    await js(`document.querySelector('${T} [data-pp-new]').click(); return 1;`);
+    ok('New order still opens its ticket in Live', await until(`!!document.querySelector('${TK}')`, 4000));
+    ok('the ticket: Unlock Trading in the send button\'s place, a padlock first, LIVE · Alpaca', await until(`(function(){ var c=document.querySelector('${TK}'); return c && c.querySelector('[data-ot-unlock] .tbx-lock-ic svg') && !c.querySelector('[data-ot-go]') && /^LIVE · Alpaca$/.test(c.querySelector('[data-ot-paper]').textContent); })()`, 8000));
+    ok('...and it takes input: not inert, a quantity typed in stays', await js(`var c=document.querySelector('${TK}'), i=c.querySelector('[data-ot-size]'); if (c.inert || c.closest('[inert]') || !i) return false; i.focus(); i.value='7'; i.dispatchEvent(new Event('input',{bubbles:true})); i.dispatchEvent(new Event('change',{bubbles:true})); return c.querySelector('[data-ot-size]').value==='7';`));
+    await shot('live-locked');
+
     console.log('\n2b. The first time: Unlock Trading sets the 6-digit passcode');
     const G = (e) => js(`var R=document.querySelector('guardian-lock'); R=R&&R.shadowRoot; ` + e);
-    await js(`document.querySelector('${T} [data-ot-unlock]').click(); return 1;`);
+    await js(`document.querySelector('${TK} [data-ot-unlock]').click(); return 1;`);
     ok('Guardian\'s card: a new passcode, six boxes per field, the word is passcode', await until(`(function(){ var R=document.querySelector('guardian-lock'); R=R&&R.shadowRoot; if(!R||!R.querySelector('.card')) return false; var t=R.querySelector('.card').textContent; return R.querySelectorAll('.pin').length===2 && [...R.querySelectorAll('.pin')].every(function(p){ return p.querySelectorAll('.pin-b').length===6; }) && /passcode/.test(t) && !/password/i.test(t); })()`, 6000),
       await G(`return R ? R.querySelector('.card').textContent.slice(0,300) : 'no card';`));
     await shot('passcode-set');
@@ -101,31 +106,35 @@ const ok = (name, cond, extra) => {
     ok('set: the card closes, Live is unlocked, the passcode reached the lock worker', await until(`!document.querySelector('guardian-lock') || !document.querySelector('guardian-lock').shadowRoot.querySelector('.card')`, 6000) && lock.code === '123456');
 
     console.log('\n2c. Unlocked, with no live account: everything greyed with the other reason');
-    ok('the send button is back, greyed and aria-disabled, its tooltip says there is no live account', await until(`(function(){ var g=document.querySelector('${T} [data-pp-trade] [data-ot-go]'); return g && !document.querySelector('${T} [data-ot-unlock]') && g.classList.contains('tbx-off') && g.getAttribute('aria-disabled')==='true' && g.title===${JSON.stringify(L.none)} && !g.disabled; })()`, 6000));
+    ok('the send button is back, greyed and aria-disabled, its tooltip says there is no live account', await until(`(function(){ var g=document.querySelector('${TK} [data-ot-go]'); return g && !document.querySelector('${TK} [data-ot-unlock]') && g.classList.contains('tbx-off') && g.getAttribute('aria-disabled')==='true' && g.title===${JSON.stringify(L.none)} && !g.disabled; })()`, 6000));
     ok('the refused buttons\' tooltips changed to it too', await js(`return [...document.querySelectorAll('${T} [data-pp-kill]')].every(function(b){ return b.title===${JSON.stringify(L.none)}; });`));
-    await js(`document.querySelector('${T} [data-pp-trade] [data-ot-go]').click(); return 1;`);
+    await js(`document.querySelector('${TK} [data-ot-go]').click(); return 1;`);
     await sleep(300);
     ok('pressing send sends nothing and opens no confirmation', sent.length === 0 && await js(`return !document.querySelector('[data-order-confirm],.oc-dlg');`), sent.join(', '));
     ok('the chart menu: no Unlock row now, the no-account reason', await js(`return import(UI+'chart-order-menu.js').then(function(m){ var o=m.openOrderMenu({ x:200, y:200, symbol:'AAPL', price:100, last:101, broker:'alpaca', locked:true }); var el=o.el; var good=!el.querySelector('[data-cho-unlock]') && el.querySelector('[data-cho-locked]').textContent===${JSON.stringify(L.none)}; o.close(); return good; });`));
     ok('Iris reads it: Live, unlocked, no live account', await js(`return import(UI+'../iris/registry.js').then(function(R){ return import(UI+'../iris/reg/trading.js').then(function(){ var r=R.Registry.get ? R.Registry.get('trading') : null; return r ? r.readers.liveMode.read() : null; }); }).then(function(x){ return !!x && x.mode==='live' && x.unlocked===true && x.liveAccount===false; });`));
     await shot('live-unlocked');
+    await js(`return import(UI+'order-ticket.js').then(function(m){ m.closeOrderTicket(); return 1; });`);
 
     console.log('\n2d. A fresh start asks again: a wrong passcode is refused, the right one unlocks');
     await c.send('Page.reload', {});
     await until(`document.querySelector('.tb-navtab')`, 20000); await sleep(800);
     await tab('trading');
-    ok('after the reload: Live, and Unlock Trading is back', await until(`document.querySelector('${T}[data-tb-live]') && document.querySelector('${T} [data-pp-trade] [data-ot-unlock]')`, 15000));
-    await js(`document.querySelector('${T} [data-ot-unlock]').click(); return 1;`);
+    ok('after the reload: Live', await until(`document.querySelector('${T}[data-tb-live]') && document.querySelector('${T} [data-pp-new]')`, 15000));
+    await js(`document.querySelector('${T} [data-pp-new]').click(); return 1;`);
+    ok('...and the ticket has Unlock Trading again', await until(`!!document.querySelector('${TK} [data-ot-unlock]')`, 6000));
+    await js(`document.querySelector('${TK} [data-ot-unlock]').click(); return 1;`);
     ok('Trading verification: one passcode field of six boxes', await until(`(function(){ var R=document.querySelector('guardian-lock'); R=R&&R.shadowRoot; return R && R.querySelectorAll('.pin').length===1 && /Trading verification/.test(R.querySelector('.card').textContent) && R.activeElement===R.querySelector('.pin input'); })()`, 6000),
       await G(`return R ? R.querySelector('.card').textContent.slice(0,300) : 'no card';`));
     await shot('passcode-verify');
     const v0 = lock.verifies;
     await c.send('Input.insertText', { text: '111111' });
     ok('the sixth digit sends it at once; wrong: "Wrong passcode." and the boxes empty', await until(`(function(){ var R=document.querySelector('guardian-lock').shadowRoot; return /Wrong passcode\\./.test(R.querySelector('.err').textContent) && R.querySelector('.pin input').value==='' && !R.querySelector('.pin-b.on'); })()`, 6000) && lock.verifies === v0 + 1);
-    ok('still locked', await js(`return !!document.querySelector('${T} [data-ot-unlock]');`));
+    ok('still locked', await js(`return !!document.querySelector('${TK} [data-ot-unlock]');`));
     await sleep(500);
     await c.send('Input.insertText', { text: '123456' });
-    ok('the right passcode unlocks it', await until(`!document.querySelector('${T} [data-ot-unlock]') && !!document.querySelector('${T} [data-pp-trade] [data-ot-go].tbx-off')`, 6000));
+    ok('the right passcode unlocks it', await until(`!document.querySelector('${TK} [data-ot-unlock]') && !!document.querySelector('${TK} [data-ot-go].tbx-off')`, 6000));
+    await js(`return import(UI+'order-ticket.js').then(function(m){ m.closeOrderTicket(); return 1; });`);
     ok('nothing was ever sent to a broker', sent.length === 0, sent.join(', '));
 
     console.log('\n3. Leaving and coming back keeps Live; then back to Paper');
