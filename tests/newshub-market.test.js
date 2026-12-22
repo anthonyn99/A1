@@ -48,8 +48,10 @@ ok('the refresh age is 45 minutes', M.INTRADAY_REFRESH_MS === 45 * 60000);
 console.log('/news?intraday=1');
 const news = SRC.slice(SRC.indexOf("if (url.pathname !== '/news')"));
 ok('a cache hit is skipped only when the intraday rebuild is due', /if \(!fresh && cachedRaw && cachedHasEvents && !intradayDue\)/.test(news));
-ok('due = asked + real news cached + regular session + older than 45 min',
-  /intradayDue = url\.searchParams\.get\('intraday'\) === '1' && cachedHasEvents\s*&& isRegularSessionET\(Date\.now\(\)\) && Date\.now\(\) - cachedGen > INTRADAY_REFRESH_MS/.test(news));
+ok('due = asked + real news cached + (regular session and older than 45 min, or before the open and older than Orca\'s list)',
+  /intradayAsk = url\.searchParams\.get\('intraday'\) === '1' && cachedHasEvents;/.test(news)
+  && /isRegularSessionET\(Date\.now\(\)\) \? Date\.now\(\) - cachedGen > INTRADAY_REFRESH_MS/.test(news)
+  && /isMorningBeforeOpenET\(Date\.now\(\)\) && Date\.now\(\) - cachedGen > ORCA_LATE_MIN_AGE_MS\s*&& \(\(await readOrcaFeed\(env\)\)\?\.at \|\| 0\) > cachedGen/.test(news));
 ok('it never counts as a force: the budget is only checked and bumped on fresh', !/intraday[^\n]*(checkRateLimit|bumpRateLimit)/.test(news) && /useLimited = fresh;/.test(news));
 
 console.log('/market');
