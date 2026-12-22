@@ -83,12 +83,11 @@ def move_logins() -> list[str]:
         children = sorted(src.iterdir())
     except OSError:
         return moved
+    children = [c for c in children if (c.is_dir() and "-" in c.name) or c.name == "labels.json"]
+    if any((dst / c.name).exists() for c in children):
+        return moved   # both folders hold one: never overwrite a login, never split them (left for a person)
     for c in children:
-        if not ((c.is_dir() and "-" in c.name) or c.name == "labels.json"):
-            continue
         target = dst / c.name
-        if target.exists():
-            continue
         try:
             os.rename(c, target)
             moved.append(c.name)

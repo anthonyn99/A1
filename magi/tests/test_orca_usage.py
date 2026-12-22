@@ -157,6 +157,6 @@ def test_a_login_already_in_orcas_folder_is_never_overwritten(homes):
     slots, magi_cli, orca = homes
     (orca / "codex-codex1").mkdir(parents=True)
     (orca / "codex-codex1" / "auth.json").write_text('{"newer": 1}', encoding="utf-8")
-    slots.move_logins()
+    assert slots.move_logins() == []
     assert (orca / "codex-codex1" / "auth.json").read_text(encoding="utf-8") == '{"newer": 1}'
-    assert (magi_cli / "codex-codex1").is_dir()
+    assert (magi_cli / "codex-codex1").is_dir() and (magi_cli / "claude-spare").is_dir()
