@@ -35,10 +35,66 @@ SYSTEM_SLOT = "system"
 _SLOT_OK = re.compile(r"^[a-z0-9][a-z0-9_-]{0,23}$")
 
 
+def _magi_root() -> Path:
+    return profiles_dir() / "cli"
+
+
+def orca_root() -> Path:
+    """Where the logins live since 2026-12-22: ORCA's folder, outside every repository
+    (%LOCALAPPDATA%\\orch\\logins\\<profile>, ORCA app/usage/logins.py; ORCA docs/usage-move.md Phase 3)."""
+    from ...settings import active_profile
+
+    base = os.environ.get("ORCA_LOGINS_ROOT") or str(
+        Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local")) / "orch" / "logins")
+    return Path(base) / active_profile()
+
+
+def _has_logins(d: Path) -> bool:
+    try:
+        return d.is_dir() and any(c.is_dir() and "-" in c.name for c in d.iterdir())
+    except OSError:
+        return False
+
+
 def cli_root() -> Path:
-    d = profiles_dir() / "cli"
+    """ORCA's folder once the logins moved there (`move_logins`); MAGI's own until then, and whenever the move is
+    switched off (ORCA_USAGE_TAKEOVER=0, the tests)."""
+    from . import orca_usage
+
+    old = _magi_root()
+    d = orca_root() if orca_usage.enabled() and not _has_logins(old) else old
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+def move_logins() -> list[str]:
+    """Move this profile's logins between MAGI's folder and ORCA's: into ORCA's while the move is on, back with
+    ORCA_USAGE_TAKEOVER=0. By rename on the same drive (the sandbox junctions inside move with them), never a copy;
+    a folder in use (a CLI running in it) stays and moves on the next start. Run at engine start, before any run.
+    Returns what moved."""
+    from . import orca_usage
+
+    src, dst = (_magi_root(), orca_root()) if orca_usage.enabled() else (orca_root(), _magi_root())
+    moved: list[str] = []
+    if not src.is_dir():
+        return moved
+    try:
+        dst.mkdir(parents=True, exist_ok=True)
+        children = sorted(src.iterdir())
+    except OSError:
+        return moved
+    for c in children:
+        if not ((c.is_dir() and "-" in c.name) or c.name == "labels.json"):
+            continue
+        target = dst / c.name
+        if target.exists():
+            continue
+        try:
+            os.rename(c, target)
+            moved.append(c.name)
+        except OSError:
+            continue
+    return moved
 
 
 def slot_dir(agent: str, slot: str) -> Path | None:
