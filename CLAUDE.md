@@ -211,6 +211,9 @@ here in full and wins over any older doc:
 - **Orca and Helios without the PC** ("continue Orca cloud"; Batch 18, 2026-12-18, OC0-OC8, with one gate for all Claude use): read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\orca-cloud.md`. **LIVE 2026-12-18** (OC7 waits for Oracle capacity; two trading days with the PC off still to be watched).
   Artifact section `#orcacloud` (chapter 39) + the repo copy.
+- **Iris on Claude** ("continue Iris Claude"; Batch 20, 2026-12-22, IC0-IC8: Iris rebuilt as a Claude Code tool-calling
+  loop on Tony's PC through Orca, the registry's actions as its tools, the old regex/DO-line pipeline removed): read §0 of
+  `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\iris-claude.md`; artifact chapter `#irisclaude` (chapter 40) + the repo copy, updated as you go.
 - **Iris improvements** ("continue Iris", any change to Iris or TradeHub): Batch 9 (planned 2026-12-09, I0-I12 + MEM):
   **COMPLETE 2026-12-10**. Read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\iris.md`. Rulebook 23
   (every TradeHub change keeps Iris current) and 24 (Iris deletes only safely: asks first, undoable, never permanent) apply to every TradeHub edit.
