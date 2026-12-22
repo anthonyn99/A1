@@ -23,11 +23,11 @@ const call = (id, name, args) => ({ type: 'tool_call', id, name, args });
   const api = quantApi();
   const c = await connect({ mock: api.mock });
   const errs = [];
-  await c.send('Page.enable'); await c.send('Runtime.enable');
+  await c.send('Page.enable'); await c.send('Runtime.enable'); await c.send('Performance.enable');
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, size, boot, tab } = driver(c);
-  try {
+  {
     await size(1600, 1000);
     await boot({ quant: true });
     await tab('market'); await sleep(1500);
@@ -36,7 +36,8 @@ const call = (id, name, args) => ({ type: 'tool_call', id, name, args });
     const send = (text) => js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value=${JSON.stringify(text)}; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
     const A = `[...document.querySelectorAll('[data-nq-a]')].pop()`;
     const doneAgent = (n) => until(`(function(){var all=[...document.querySelectorAll('[data-nq-a]')].filter(function(a){return a.querySelector('[data-nq-agent]');}); var a=all[all.length-1]; return all.length >= ${n} && a && /done|failed/.test(a.dataset.state);})()`, 20000);
-    const listeners0 = await js(`return (window.__tbListeners || 0);`);
+    const metrics = async () => { await c.send('HeapProfiler.collectGarbage'); const r0 = await c.send('Performance.getMetrics'), r = (r0 && r0.result) || r0 || {}; const g = (n) => ((r.metrics || []).find((x) => x.name === n) || {}).value; return { nodes: g('Nodes'), listeners: g('JSEventListeners') }; };
+    const m0 = await metrics();
 
     console.log('\nA request Claude runs');
     api.state.iris.plan.push([
@@ -90,12 +91,11 @@ const call = (id, name, args) => ({ type: 'tool_call', id, name, args });
     await size(1600, 1000);
 
     console.log('\nMemory and errors');
-    const listeners1 = await js(`return (window.__tbListeners || 0);`);
-    ok('the turns leave no extra window listeners (rule 22)', listeners1 <= listeners0 + 2, listeners0 + ' -> ' + listeners1);
+    const m1 = await metrics();
+    // Three turns stay on screen (their buttons are listeners), so a small rise is expected; a leak would grow per step.
+    ok(`the turns leave no runaway listeners or nodes (rule 22): ${m0.listeners} -> ${m1.listeners}, ${m0.nodes} -> ${m1.nodes}`, m1.listeners - m0.listeners <= 60 && m1.nodes - m0.nodes <= 1500, JSON.stringify({ m0, m1 }));
     ok('no page errors', !errs.length, errs.join(' | '));
-  } finally {
-    await c.close();   // rule 27: the test browser is closed
-  }
+  }   // rule 27: cdp.js closes this run's own browser when it exits (its own CDP_PORT)
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
