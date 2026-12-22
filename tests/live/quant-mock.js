@@ -210,6 +210,12 @@ function aiRoutes(state, posted, req, u, p) {
     const grounded = next.sources ? 'data: ' + JSON.stringify({ candidates: [{ groundingMetadata: { groundingChunks: next.sources.map((x) => ({ web: { uri: x.url, title: x.title } })) } }] }) + '\n\n' : '';
     return { text: sseEv('meta', { provider, model }) + sseChunk(t.slice(0, half)) + sseChunk(t.slice(half)) + grounded + 'data: [DONE]\n\n' + sseEv('done', { provider, model, firstMs: 320, ms: 900, tried: [] }), type: 'text/event-stream' };
   }
+  // Iris settings ▸ Limits: the lighter model's steps a day (state.ai.agentLimits).
+  if (p === '/ai/agent/limits') {
+    const L = state.ai.agentLimits = state.ai.agentLimits || { cap: 30, used: 7, default: 30, max: 60 };
+    if (req.method === 'PUT') { const b = body(); (posted.agentLimits = posted.agentLimits || []).push(b); if (!Number.isInteger(b.cap) || b.cap < 1 || b.cap > 60) return { status: 400, json: { ok: false, error: 'cap is a whole number from 1 to 60' } }; L.cap = b.cap; }
+    return { json: { ok: true, ...L } };
+  }
   // IC6: one step of Iris's loop on the lighter model: state.ai.agent holds the model's messages, in order.
   if (p === '/ai/agent' && req.method === 'POST') {
     (posted.agent = posted.agent || []).push(body());
