@@ -586,7 +586,8 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
       if (asset.shortable !== true || asset.easy_to_borrow !== true || asset.tradable !== true) skip = 'Alpaca borrow eligibility is unavailable';
     }
     // Batch 13 (lib/live.js): a Live (mock) entry carries its ramp step (0.25, 0.5, 1) of the size its book's limits allow,
-    // never under one share (Tony 2026-12-14: one share already fits every limit, or verdict would refuse it).
+    // never under one whole share when a fraction cannot be used (Tony 2026-12-14: one share already fits every limit, or
+    // verdict would refuse it); where it can, a step under one share is that fraction (Tony 2026-12-22, above).
     const qty = !frac ? stepShares(verdict.qty, p.step) : p.step != null ? +floorFraction(verdict.qty * p.step).toFixed(3) : verdict.qty;
     if (!skip && frac && !(qty * p.price >= MIN_NOTIONAL)) skip = 'Under $' + MIN_NOTIONAL + ' at this step (Alpaca\'s smallest fractional order)';
     const needed = p.price * qty * (p.side === 'short' ? 1.03 : 1);
