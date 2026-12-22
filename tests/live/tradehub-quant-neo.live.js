@@ -3,13 +3,12 @@
 //
 //   1. the dock on every tab: the Halo launcher, Ctrl+K, an overlay that never narrows the page (no Iris tab since
 //      2026-12-08)
-//   2. a question streams in: verdict chip, labelled sections, cited facts (a tap shows one);
-//      the request carried the asked-for packs; the conversation kept one row per turn
-//   3. a number not on the sheet: one retry with the same model, then struck with a note
-//   4. every provider failing (no browser unit up): what was tried and why, never a made-up reply
-//   5. the backup: with the fast lane down, a browser unit answers, with no account figures;
-//      otherwise the units only on a press: a press lists them, another asks one
-//   6. research goes to Gemini with search, with no account figure on its sheet
+//   2. a question goes to Claude on the PC (Iris on Claude, the relay played by quant-mock.js state.iris): its answer
+//      draws with the verdict chip; History keeps it
+//   3. a number in none of the turn's reads is marked (dotted), never struck or retried (IC4)
+//   4. the PC off and no lighter model: said plainly, with what still works, never a made-up reply (IC8)
+//   5. a browser unit picked beside Send answers the question, with no account figure in what it is sent
+//   6. Gemini picked beside Send: research with search, with no account figure on its sheet
 //   7. Deep dive hands the question to Orca
 //   8. Settings opens from the dock in a popup (the brief, What changed? and the sidebar: tradehub-neo-dock.live.js)
 //   9. the pink only on Iris's surfaces; 1280, 820, 390 px (panel, slide-over, sheet);
@@ -69,79 +68,65 @@ const ok = (name, cond, extra) => {
     && await js(`return parseFloat(getComputedStyle(document.querySelector('#tradeboard-root .tb-scroll-visible')).marginRight) < 1;`));
   ok('...the empty conversation offers questions to start with', await js(`return document.querySelectorAll('[data-nq-dock] [data-nq-tip]').length >= 3;`));
 
-  console.log('\nA question');
+  console.log('\nA question: Claude on the PC answers');
+  const iris = () => api.posted.iris || [];
+  const MENU = `document.querySelector('[data-nq-dock] [data-nq-be-menu]')`;
+  const pick = async (id) => {
+    await js(`if(${MENU}.hidden) document.querySelector('[data-nq-dock] [data-nq-backend]').click(); 1`);
+    await until(`!${MENU}.hidden && ${MENU}.querySelector('[data-nq-be="${id}"]')`, 8000);
+    await js(`${MENU}.querySelector('[data-nq-be="${id}"]').click(); 1`); await sleep(150);
+  };
   await js('window.__long=[]; 1');
+  api.state.iris.plan.push([{ type: 'text', text: 'VERDICT: WATCH. NVDA is near its high.' }, { type: 'done', ok: true, text: 'VERDICT: WATCH. NVDA is near its high.\nWHY: Momentum is fine but the open is close.\nRISK: A gap down.\nWATCH: The first hour.' }]);
   await ask('Is NVDA a buy here?');
   ok('the answer streams in and finishes', await doneA());
-  const req = ai()[0] && ai()[0].body;
-  ok('one fast-lane call, with the system prompt and the packs the question needs', ai().length === 1 && ai()[0].p === '/ai/chat' && /You are Iris/.test(req.system) && req.facts.some((f) => f.pack === 'ticker' && /NVDA/.test(f.text)) && req.facts.some((f) => f.pack === 'market') && req.facts.some((f) => f.pack === 'now'), JSON.stringify(req && req.facts.map((f) => f.pack)));
-  ok('...the question is the last message', req.messages[req.messages.length - 1].content === 'Is NVDA a buy here?');
-  const a1 = await js(`var a=${lastA()}; return JSON.stringify({ chip: (a.querySelector('[data-nq-verdict]')||{}).textContent, secs: [...a.querySelectorAll('.nq-sec')].map(function(s){return s.dataset.sec;}), cites: a.querySelectorAll('[data-nq-cite]').length, struck: !!a.querySelector('[data-nq-struck]') });`).then(JSON.parse);
-  // B9: the VERDICT line is the headline beside the chip (data-nq-headline), so the sections below are WHY, RISK, WATCH.
-  ok('verdict chip WATCH with its headline, the labelled sections, cited facts, nothing struck', a1.chip === 'WATCH' && a1.secs.join() === 'WHY,RISK,WATCH' && a1.cites >= 2 && !a1.struck && await js(`return !!document.querySelector('[data-nq-dock] [data-nq-headline]');`), JSON.stringify(a1));
-  await js(`${lastA()}.querySelector('[data-nq-cite]').click(); 1`);
-  ok('a tap on a cited fact shows it, its source and how fresh it is', await until(`(function(){var f=${lastA()}.querySelector('[data-nq-fact]'); return f && /NVDA/.test(f.innerText) && f.querySelector('.nq-label');})()`, 3000));
+  const t1 = iris().filter((b) => b.text).pop();
+  ok('it went to Claude on the PC (no fast-lane call), with the turn note and the question', t1 && /Is NVDA a buy here\?$/.test(t1.text) && /open tab: market/.test(t1.text) && !ai().some((x) => x.p === '/ai/chat'), JSON.stringify(t1 && t1.text).slice(0, 300));
+  const a1 = await js(`var a=${lastA()}; return JSON.stringify({ chip: (a.querySelector('[data-nq-verdict]')||{}).textContent, agent: !!a.querySelector('[data-nq-agent]'), text: a.innerText.slice(0, 300) });`).then(JSON.parse);
+  ok('the verdict chip shows (a trade-idea answer keeps it)', a1.chip === 'WATCH' && a1.agent, JSON.stringify(a1));
   const turns = api.posted.turns || [];
-  ok('the conversation is kept: one row per turn, the question and the reply in one conversation', turns.length === 2 && turns[0].turn.role === 'q' && turns[1].turn.role === 'a' && turns[0].conv === turns[1].conv && turns[1].turn.verdict === 'WATCH' && turns[1].turn.tickers.includes('NVDA'), JSON.stringify(turns.map((t) => [t.conv, t.turn.role])));
+  ok('History keeps the answer', turns.some((t) => t.turn.role === 'a' && /NVDA is near its high/.test(t.turn.text)), JSON.stringify(turns.map((t) => t.turn.role)));
   const long1 = await js(`return JSON.stringify(window.__long||[]);`).then(JSON.parse);
   ok('no main-thread task over 50 ms while it answered', long1.every((x) => x[1] <= 50), JSON.stringify(long1));
   await shot('neo-dock-1280');
 
-  console.log('\nThe number checker');
-  const n0 = ai().length;
-  api.state.ai.plan.push({ text: 'VERDICT: GO. NVDA trades at 999.99 [F1].\nWHY: It will hit 1234.56.\nRISK: none.\nWATCH: nothing.' }, { text: 'VERDICT: GO. NVDA is at 999.99 and heads to 1234.56.\nWHY: momentum.\nRISK: none.\nWATCH: nothing.' });
+  console.log('\nThe number mark');
+  api.state.iris.plan.push([{ type: 'done', ok: true, text: 'NVDA trades at 999.99 and could reach 1234.56.' }]);
   await ask('And for a swing?');
   await doneA();
-  const retry = ai()[n0 + 1] && ai()[n0 + 1].body;
-  ok('a made-up number: one retry, the same model, quoting the numbers', ai().length === n0 + 2 && retry.provider === 'groq' && /999\.99/.test(retry.messages[retry.messages.length - 1].content));
-  const st = await js(`var a=${lastA()}; return JSON.stringify({ s: [...a.querySelectorAll('s.nq-struck')].map(function(x){return x.textContent;}), note: (a.querySelector('[data-nq-struck]')||{}).textContent||'' });`).then(JSON.parse);
-  ok('...failing again: shown with those numbers struck, and a note', st.s.includes('999.99') && st.s.includes('1234.56') && /not on the fact sheet/.test(st.note), JSON.stringify(st));
-  ok('...and the follow-up carried the conversation so far', ai()[n0].body.messages.length === 3);
+  const st = await js(`var a=${lastA()}; return JSON.stringify({ unsure: [...a.querySelectorAll('[data-nq-unsure], .nq-unsure')].map(function(x){return x.textContent;}), struck: a.querySelectorAll('s.nq-struck').length });`).then(JSON.parse);
+  ok('a number in none of the reads is marked, never struck', st.unsure.some((x) => /999\.99/.test(x)) && !st.struck, JSON.stringify(st));
+  ok('...and nothing was retried (one relay turn for it)', iris().filter((b) => /And for a swing/.test(b.text || '')).length === 1);
 
-  console.log('\nAll failed');
-  // The fast lane failing with no browser unit up (the PC off): the backup cannot answer either.
-  ok('no ORCA call so far (three answers and a retry)', orca().length === 0, JSON.stringify(orca()));
-  const unitsUp = api.state.orca.models;
-  api.state.orca.models = unitsUp.map((m) => ({ ...m, routable: false }));
-  api.state.ai.plan.push({ fail: [{ provider: 'groq', why: 'HTTP 503' }, { provider: 'nvidia', why: 'no first token in 8 s' }] });
+  console.log('\nThe PC off, no lighter model');
+  api.state.ai.agent.length = 0;
   await ask('What about AMD?');
   await doneA();
-  const fl = await js(`var a=${lastA()}; return JSON.stringify({ state: a.dataset.state, text: a.innerText, chip: !!a.querySelector('[data-nq-verdict]') });`).then(JSON.parse);
-  ok('every provider failing, no unit up: what was tried and why, no reply text, no verdict', fl.state === 'failed' && /Groq: HTTP 503/.test(fl.text) && /NVIDIA: no first token/.test(fl.text) && /PC/.test(fl.text) && !fl.chip && !/VERDICT/.test(fl.text), JSON.stringify(fl));
-  ok('...with Try again and Ask the units', await js(`var a=${lastA()}; return !!a.querySelector('[data-nq-retry]') && !!a.querySelector('[data-nq-askunits]');`));
-  ok('...the backup only listed the units (asked none)', orca().length === 1 && orca()[0].p === '/v1/models', JSON.stringify(orca()));
+  const fl = await js(`var a=${lastA()}; return JSON.stringify({ text: a.innerText, chip: !!a.querySelector('[data-nq-verdict]') });`).then(JSON.parse);
+  ok('said plainly, with what still works; no verdict, no made-up reply', /not reachable/.test(fl.text) && /Undo, redo, stop and going to a tab still work/.test(fl.text) && !fl.chip, JSON.stringify(fl));
 
-  console.log('\nThe backup: a browser unit answers when the fast lane fails (Tony 2026-11-15)');
-  api.state.orca.models = unitsUp;
-  api.state.ai.plan.push({ fail: [{ provider: 'groq', why: 'HTTP 429' }] });
+  console.log('\nA browser unit picked beside Send');
+  await pick('unit:deepseek/free');
+  const o0 = orca().filter((x) => x.p === '/v1/chat/completions').length;
   await ask('Is AMD a buy here?');
   await doneA();
-  const bk = await js(`var a=${lastA()}; return JSON.stringify({ state: a.dataset.state, text: a.innerText });`).then(JSON.parse);
-  ok('the backup answers, labelled with its unit, saying the account figures were left out', bk.state === 'done' && /Backup · DeepSeek \(browser\)/.test(bk.text) && /account figures were left out/.test(bk.text), JSON.stringify(bk));
-  const bq = orca().filter((x) => x.p === '/v1/chat/completions').map((x) => JSON.parse(x.body));
-  ok('...one unit asked, the question alone, no account figure in what it was sent', bq.length === 1 && bq[0].model === 'deepseek/free' && bq[0].messages.filter((m) => m.role === 'user').length === 1 && !/52,310|Equity|win rate/i.test(bq[0].messages[0].content), JSON.stringify(bq.map((b) => b.messages.length)));
+  const bq = orca().filter((x) => x.p === '/v1/chat/completions').slice(o0).map((x) => JSON.parse(x.body));
+  ok('the unit is asked once, with no account figure in what it was sent', bq.length === 1 && bq[0].model === 'deepseek/free' && !/52,310|Equity|win rate/i.test(JSON.stringify(bq[0].messages)), JSON.stringify(bq).slice(0, 400));
+  ok('...its reply is shown as the browser unit\'s', await js(`return /DeepSeek|browser unit/i.test(${lastA()}.innerText);`), await js(`return ${lastA()}.innerText.slice(0, 200);`));
 
-  console.log('\nThe browser units: on a press');
-  const o0 = orca().length;
-  await js(`${lastA()}.querySelector('[data-nq-askunits]').click(); 1`);
-  ok('a press lists the units that are up (not the offline one)', await until(`${lastA()}.querySelectorAll('[data-nq-unit]').length === 2`, 5000) && orca().length === o0 + 1 && orca()[o0].p === '/v1/models');
-  // Wait for the NEW answer: the backup answer above is already "done" and names a browser unit.
-  const nA = await js(`return document.querySelectorAll('[data-nq-a]').length;`);
-  await js(`${lastA()}.querySelector('[data-nq-unit="deepseek/free"]').click(); 1`);
-  ok('another press asks that unit; its reply is shown as the browser unit\'s (not as the backup)', await until(`(function(){var all=document.querySelectorAll('[data-nq-a]'), a=all[all.length-1]; return all.length > ${nA} && a.dataset.state==='done' && /DeepSeek \\(browser\\)/.test(a.innerText) && !/Backup/.test(a.innerText);})()`, 8000)
-    && orca().filter((x) => x.p === '/v1/chat/completions' && JSON.parse(x.body).model === 'deepseek/free').length === 2);
-
-  console.log('\nResearch and Deep dive');
+  console.log('\nGemini picked: research and Deep dive');
+  await pick('gemini');
   const n1 = ai().length;
   await ask('Why is TSLA down today?');
   await doneA();
-  const g = ai()[n1];
-  ok('research goes to Gemini with search', g && g.p === '/ai/gemini' && g.body.job === 'search', JSON.stringify(ai().slice(Math.max(0, n1 - 2)).map((x) => [x.p, x.body && x.body.job])) + ' | ' + (await js(`return [...document.querySelectorAll('[data-nq-a]')].map(function(a){return a.dataset.state+':'+a.innerText.replace(/\\s+/g,' ').slice(0,60);}).join(' || ');`)));
+  const g = ai().slice(n1).find((x) => x.p === '/ai/gemini');
+  ok('research goes to Gemini with search', g && g.body.job === 'search', JSON.stringify(ai().slice(n1).map((x) => [x.p, x.body && x.body.job])));
   ok('...with no account figure on its sheet', g && !g.body.facts.some((f) => f.private || f.pack === 'portfolio' || f.pack === 'journal'));
   await js(`window.__opened=[]; ${lastA()}.querySelector('[data-nq-deep]').click(); 1`);
   for (let i = 0; i < 30 && !orca().some((x) => x.method === 'POST' && /^\/v1\/deliberations/.test(x.p)); i++) await sleep(150);
   const dv = orca().find((x) => x.method === 'POST' && /^\/v1\/deliberations/.test(x.p));
-  ok('Deep dive hands the question to Orca, and opens no MAGI tab', dv && /TSLA/.test(dv.body || '') && await js(`return window.__opened.length === 0;`), JSON.stringify((api.posted.orca || []).slice(-4)).slice(0, 400) + await js(`return JSON.stringify(window.__opened);`));
+  ok('Deep dive hands the question to Orca, and opens no MAGI tab', dv && /TSLA/.test(dv.body || '') && await js(`return window.__opened.length === 0;`), JSON.stringify((api.posted.orca || []).slice(-4)).slice(0, 400));
+  await pick('haiku');
 
   console.log('\nSettings, from the dock');
   await js(`document.querySelector('[data-nq-dock] [data-nq-settings-btn]').click(); 1`);
