@@ -5461,7 +5461,7 @@ async function yahooSpark(symbols){
       const closes = (((x.indicators || {}).quote || [])[0] || {}).close || [];
       const ts = x.timestamp || [];
       let li = closes.length - 1; while (li >= 0 && !(typeof closes[li] === 'number')) li--;
-      out[res.symbol] = { meta: x.meta, last: li >= 0 ? closes[li] : null, lastTs: li >= 0 ? ts[li] : null, closes };
+      out[res.symbol] = { meta: x.meta, last: li >= 0 ? closes[li] : null, lastTs: li >= 0 ? ts[li] : null, closes, ts };
     }
   }
   return out;
@@ -5484,7 +5484,20 @@ function sparkStock(s){
   }
   return { c: reg, pc: prev, dp, ext, points: sparkPoints(s.closes, 48) };
 }
-async function buildMarket(tickers){
+// TradeHub Widgets (2026-12-22, ?times=1): the line with each point's time
+// (epoch seconds) and the day's session bounds, so a widget can lay the move
+// out across the trading day and dim pre/after hours. Up to 96 points.
+function sparkTimed(s, n){
+  const v = [];
+  const ts = s.ts || [];
+  (s.closes || []).forEach((x, i) => { if (typeof x === 'number' && isFinite(x) && ts[i]) v.push([ts[i], +x.toFixed(4)]); });
+  let pts = v;
+  if (v.length > n){ pts = []; for (let i = 0; i < n; i++) pts.push(v[Math.round(i * (v.length - 1) / (n - 1))]); }
+  const tp = (s.meta && s.meta.currentTradingPeriod) || {};
+  const per = (p) => p && p.start && p.end ? [p.start, p.end] : null;
+  return { t: pts.map(p => p[0]), v: pts.map(p => p[1]), sess: { pre: per(tp.pre), reg: per(tp.regular), post: per(tp.post) } };
+}
+async function buildMarket(tickers, withTimes){
   const want = [...MARKET_CONTEXT.map(x => x.sym), ...tickers];
   const got = await yahooSpark(want);
   const context = MARKET_CONTEXT.map(c => {
@@ -5494,7 +5507,7 @@ async function buildMarket(tickers){
     return { ...c, price: s.last, dp: prev ? (s.last - prev) / prev * 100 : null, points: sparkPoints(s.closes, 48) };
   });
   const stocks = {};
-  for (const t of tickers){ const s = got[t]; if (s && s.meta) stocks[t] = sparkStock(s); }
+  for (const t of tickers){ const s = got[t]; if (s && s.meta){ stocks[t] = sparkStock(s); if (withTimes) stocks[t].line = sparkTimed(s, 96); } }
   return { ok: context.some(c => c.price != null) || Object.keys(stocks).length > 0, source:'yahoo', context, stocks, asOf: Date.now() };
 }
 
@@ -5636,10 +5649,11 @@ export default {
     // prices and sparklines for the tickers (see buildMarket).
     if (url.pathname === '/market'){
       const tk = (parseTickers(url.searchParams.get('tickers')) || []).slice(0, 40);
-      const cacheReq = new Request('https://newshub-cache.internal/market/' + (tk.length ? wlHash(tk) : 'ctx'));
+      const withTimes = url.searchParams.get('times') === '1' && tk.length > 0;
+      const cacheReq = new Request('https://newshub-cache.internal/market/' + (tk.length ? wlHash(tk) : 'ctx') + (withTimes ? '/t' : ''));
       try { const hit = await caches.default.match(cacheReq); if (hit) return new Response(await hit.text(), { headers:{ ...cors(), 'Content-Type':'application/json', 'X-Cache':'HIT' } }); } catch(e){}
       let payload;
-      try { payload = await buildMarket(tk); }
+      try { payload = await buildMarket(tk, withTimes); }
       catch(e){ payload = { ok:false, error: e.message, context: [], stocks: {}, asOf: Date.now() }; }
       const body = JSON.stringify(payload);
       if (payload.ok) ctx.waitUntil(caches.default.put(cacheReq, new Response(body, { headers:{ 'Content-Type':'application/json', 'Cache-Control':'max-age=' + MARKET_TTL } })).catch(()=>{}));
