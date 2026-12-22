@@ -97,6 +97,7 @@ const CH = `${TAB}.active()`;
   const x0 = s.l + s.w * 0.45, y0 = s.t + s.h * 0.4;
   let t0 = await timeAt(x0, s);
   const scroll0 = await js(`return window.scrollY + ',' + document.querySelector('.tbq-view, #tradeboard-root').scrollTop;`);
+  const idleFps = await js(`return new Promise(function(ok){ var n=0, t0=performance.now(); (function f(){ n++; if(performance.now()-t0<600) requestAnimationFrame(f); else ok(n/((performance.now()-t0)/1000)); })(); });`);
   await js(`window.__fr=0; window.__frOn=true; (function f(){ if(!window.__frOn) return; window.__fr++; requestAnimationFrame(f); })(); window.__fr0=performance.now(); 1`);
   for (let i = 0; i < 30; i++) { await c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: x0, y: y0, deltaX: 0, deltaY: -60 }); await sleep(16); }
   await sleep(300);
@@ -105,7 +106,7 @@ const CH = `${TAB}.active()`;
   const x1 = await xOf(t0, s);
   ok('wheel zoom: the bar under the cursor stays within 1 px', Math.abs(x1 - x0) <= 1, x1 - x0);
   ok('...and it did zoom in', I.view.to - I.view.from < 300, JSON.stringify(I.view));
-  ok(`frames during the zoom: ${Math.round(fps)} a second (at least 55)`, fps >= 55, fps);
+  ok(`frames during the zoom: ${Math.round(fps)} a second (at least 55)`, fps >= 55, 'zoom ' + fps + ' / idle ' + idleFps);
   ok('the page did not scroll', (await js(`return window.scrollY + ',' + document.querySelector('.tbq-view, #tradeboard-root').scrollTop;`)) === scroll0);
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0, y: y0 });
   await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', clickCount: 1 });
