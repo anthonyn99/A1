@@ -182,8 +182,8 @@ const GROQ = 'api.groq.com', FLASH = 'gemini-3.8-flash', LITE = 'gemini-3.5-flas
   env = await mkEnv(); P.reset();
   r = await call(env, { ...WAV, speechMs: 120 });
   ok('a clip with too little voice (a click, a cough): text "", nobody asked, nothing counted', r.status === 200 && r.body.text === '' && P.calls.length === 0 && !Object.keys(await usage(env)).length, JSON.stringify(r.body));
-  const junk = [['ATR, RSI, BRK, FB, WINTS.', 1800], ['TAMARA KEITH, M.D. TAMARA KEITH, M.D.', 1800], ['A.', 900], ['Thank you.', 400], ['Subtitles by the Amara.org community', 2000]];
-  const keep = [['Add RSI and ATR to the chart.', 1800], ['NVDA and AMD', 900], ['NVDA', 500], ['Thank you.', 1200], ['Is NVDA a buy here?', 1600]];
+  const junk = [['ATR, RSI, BRK, FB, WINTS.', 1800], ['TAMARA KEITH, M.D. TAMARA KEITH, M.D.', 1800], ['A.', 900], ['Thank you.', 400], ['Subtitles by the Amara.org community', 2000], ["Iris, show me today's VWAP for TSLA.", 400]];
+  const keep = [['Add RSI and ATR to the chart.', 1800], ['NVDA and AMD', 900], ['NVDA', 500], ['Thank you.', 1200], ['Is NVDA a buy here?', 1600], ["Iris, show me today's VWAP for TSLA.", 1800], ['Put Tesla in set two, then add the RSI and the ATR to every chart in set two please.', 2600]];
   const wlj = ['NVDA', 'AMD', 'FB', 'BRK.B'];
   ok('noise made into words is caught: ' + junk.map((x) => x[0]).join(' | '), junk.every(([t, ms]) => H.invented(t, { watchlist: wlj, speechMs: ms })), junk.filter(([t, ms]) => !H.invented(t, { watchlist: wlj, speechMs: ms })).join(' | '));
   ok('...real asks are kept: ' + keep.map((x) => x[0]).join(' | '), keep.every(([t, ms]) => !H.invented(t, { watchlist: wlj, speechMs: ms })), keep.filter(([t, ms]) => H.invented(t, { watchlist: wlj, speechMs: ms })).join(' | '));

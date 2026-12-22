@@ -48,8 +48,9 @@ export const WHISPER_PROMPT = 'Iris, put NVDA on the five minute chart with VWAP
 const CREDITS = /\b(tamara keith|m\.? ?d\.|subtitles? (by|from)|captions? by|transcri(bed|ption) by|amara\.org|thanks? (you )?for watching|please subscribe|like and subscribe|see you (in the )?next (time|video)|copyright|all rights reserved)\b|©/i;
 /**
  * A transcript that is noise made into words → true. A lone letter or sound ("A.", "Hmm."), a subtitle credit, a bare
- * "you" / "thank you" under 700 ms of voice, or a short answer made mostly of the terms and tickers the hearing was
- * told to expect ("ATR, RSI, BRK, FB, WINTS.").
+ * "you" / "thank you" under 700 ms of voice, a short answer made mostly of the terms and tickers the hearing was
+ * told to expect ("ATR, RSI, BRK, FB, WINTS."), or more words than the voice could hold (nobody says seven words in
+ * 0.4 s: an older Gemini wrote "Iris, show me today's VWAP for TSLA." over hiss, 2026-12-22).
  */
 export function invented(text, { watchlist = [], speechMs = null } = {}) {
   const t = String(text || '').trim();
@@ -58,6 +59,7 @@ export function invented(text, { watchlist = [], speechMs = null } = {}) {
   if (CREDITS.test(t)) return true;
   if (speechMs != null && speechMs < 700 && /^(you|thank you|thanks|bye)[.!]*$/i.test(t)) return true;
   const words = t.match(/[A-Za-z0-9.-]+/g) || [], vocab = new Set([...TERMS.map((x) => x.toUpperCase()), ...symsOf(watchlist)]);
+  if (speechMs != null && words.length > 3 + speechMs / 120) return true;
   if (words.length < 2 || words.length > 10) return false;
   const known = words.filter((w) => vocab.has(w.replace(/\.$/, '').toUpperCase())).length / words.length;
   return known >= 0.75 || (known >= 0.6 && (t.match(/,/g) || []).length >= 2);
