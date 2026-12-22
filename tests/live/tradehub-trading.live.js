@@ -149,9 +149,12 @@ async function n10a({ js, until, tab }) {
       await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
       await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
       await sleep(450);   // the new look eases the label's ink to dark; read it once settled, the pointer still over it
-      const colorAfterClick = await js(`var b=document.querySelector('[data-ctl-sub=watchlists]'), css=getComputedStyle(b);
-        return [b.getAttribute('aria-selected'), document.documentElement.classList.contains('tb-v2') ? css.color : css.backgroundColor, document.documentElement.classList.contains('tb-v2') ? 'none' : css.filter];`);
-      ok('TR5', 'Control selects the tab in purple while the pointer stays over it', colorAfterClick.join('|') === ['true', purple, 'none'].join('|'), colorAfterClick);
+      // Look v2: the selected tab is the sliding pill under it (look-v2-refine), its label stays light; the old look fills the button.
+      const colorAfterClick = await js(`var b=document.querySelector('[data-ctl-sub=watchlists]'), css=getComputedStyle(b), v2=document.documentElement.classList.contains('tb-v2');
+        if (v2) { var p=b.closest('.tbv2-seg').querySelector('.tbv2-seg-pill'), R=b.getBoundingClientRect(), Q=p&&p.getBoundingClientRect();
+          return [b.getAttribute('aria-selected'), !!Q && Math.abs(Q.left-R.left)<=3 && Math.abs(Q.width-R.width)<=3 && getComputedStyle(p).backgroundColor!=='rgba(0, 0, 0, 0)' ? 'pill' : 'no pill', 'none']; }
+        return [b.getAttribute('aria-selected'), css.backgroundColor, css.filter];`);
+      ok('TR5', 'Control selects the tab in purple while the pointer stays over it', colorAfterClick.join('|') === ['true', document.documentElement ? (await js("return document.documentElement.classList.contains('tb-v2')") ? 'pill' : purple) : purple, 'none'].join('|'), colorAfterClick);
       await js("document.querySelector('[data-ctl-sub=quant]').click(); 1");
       ok('TR5', 'BOATS uses the existing Alpaca key in Control', await until("document.querySelector('[data-provider=alpaca-boats]')?.dataset.state === 'Not used yet'", 5000));
 
@@ -969,7 +972,7 @@ async function n10a({ js, until, tab }) {
       ok('T9', 'Add card is a button that opens the popup', await openPk('[data-trading-tab]') && await until(`!!${PK}`, 3000));
       ok('T9', '...a section per card tab: Trading first ("This tab"); no Risk, Scanner, Invest, Iris or Helios since 2026-12-04', await js(`var t=[].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join(); return t==='trading,market,charts' && /This tab/.test(${PK}.querySelector('[data-cpk-tab="trading"]').textContent);`),
         await js(`return [].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join();`));
-      ok('T9', '...each card with a drawn preview (its line as the tooltip); the ones on the grid say so', await js(`var a=${PK}.querySelector('[data-cpk-item="trading:account"]'); return !!a && /On this tab/.test(a.textContent) && !!a.querySelector('.cpk-pv svg') && (a.getAttribute('title') || '').length > 20;`));
+      ok('T9', '...each card with a drawn preview (its line as the tooltip); the ones on the grid say so', await js(`var a=${PK}.querySelector('[data-cpk-item="trading:account"]'); return !!a && /On this tab/.test(a.textContent) && !!a.querySelector('.cpk-pv svg') && (a.getAttribute('title') || '').length > 20;`) || await js(`var a=${PK}.querySelector('[data-cpk-item="trading:account"]'); return a ? JSON.stringify({text:a.textContent.slice(0,80), svg:!!a.querySelector('.cpk-pv svg'), title:(a.getAttribute('title')||'').length}) : 'no account item';`));
       await until(`!${PK}.closest('.cpk-scrim').getAnimations({ subtree: true }).some(function(a){ return a.playState === 'running'; })`, 2000);   // its opening move plays as it shows (2026-12-21)
       ok('T9', '...the popup fits the screen' + (w < 600 ? ' as a bottom sheet, tabs as chips' : ', centred'), await js(`var r=${PK}.getBoundingClientRect(); return r.width <= innerWidth && ${w < 600 ? 'Math.abs(r.bottom - innerHeight) < 2 && getComputedStyle(' + PK + '.querySelector(".cpk-nav")).flexDirection==="row"' : 'r.left > 0 && r.top > 0'};`), await js(`return JSON.stringify(${PK}.getBoundingClientRect());`));
       await shot('t9-picker-' + w);
