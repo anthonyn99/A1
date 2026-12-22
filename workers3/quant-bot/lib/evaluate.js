@@ -1,4 +1,4 @@
-import { checkEntry, riskPct, size, LIMITS } from '../core/risk-book.js';
+import { checkEntry, riskPct, size, LIMITS, floorFraction } from '../core/risk-book.js';
 import { scaleShares } from '../core/size-learn.js';
 
 const SHARD = 10;
@@ -15,18 +15,22 @@ export function shardsFor(strategies, held = []) {
   return out;
 }
 
-export function checkCandidate(p, exposure, limits = LIMITS, { session, earningsSoon = false } = {}) {
+export function checkCandidate(p, exposure, limits = LIMITS, { session, earningsSoon = false, fractional = false } = {}) {
   const count = exposure.positions.filter((pos) => pos.strategy === p.strategy).length;
   if (count >= p.maxPositions) return { ok: false, why: 'Strategy position cap of ' + p.maxPositions };
   const riskPctOverride = Number.isFinite(p.riskPct) ? p.riskPct : null;
   // D8b: after a losing streak the review set a size factor under 1 (core/size-learn.js): fewer shares, never under one.
-  const sized = size({ ...p, riskPctOverride }, exposure, limits), qty = splitShares(scaleShares(sized.shares, p.sizeX), p, limits);
-  const result = checkEntry({ ...p, sym: p.symbol, qty }, exposure, limits, {
+  // 2026-12-22 `fractional` (lib/orders.js decides it: a Day or Scalp long on a fractionable stock, in the regular
+  // session, that whole shares cannot size): the same risk in thousandths of a share; the size factor still applies.
+  const sized = size({ ...p, riskPctOverride, fractional }, exposure, limits);
+  const qty = fractional ? +floorFraction(sized.shares * (Number.isFinite(p.sizeX) && p.sizeX < 1 ? p.sizeX : 1)).toFixed(3)
+    : splitShares(scaleShares(sized.shares, p.sizeX), p, limits);
+  const result = checkEntry({ ...p, sym: p.symbol, qty, fractional }, exposure, limits, {
     nyMinutes: session.minutes, half: session.half, window: p.window, flattenBy: p.flattenBy, earningsSoon, liquidity: p.liquidity || null,
   });
   // 2026-12-01: AMZN was journaled "not a whole number of shares" when the stop was wider than the risk allows.
-  if (!result.ok && qty < 1 && sized.capped.length) return { ok: false, qty, why: underOneShare(p, sized, riskPctOverride, limits) };
-  return { ...result, qty };
+  if (!result.ok && !fractional && qty < 1 && sized.capped.length) return { ok: false, qty, why: underOneShare(p, sized, riskPctOverride, limits), underOne: true };
+  return { ...result, qty, ...(fractional ? { fractional: true } : {}) };
 }
 
 /** Batch 16 HR1: a candidate with `split` (the Scanner's day lanes, lib/scanner.js DAY_SPLIT) takes at most that fraction of

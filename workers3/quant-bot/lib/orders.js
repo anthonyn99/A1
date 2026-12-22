@@ -20,11 +20,17 @@ export const FILL_PAGES = 3, FILL_OVERLAP = 5 * MIN;
 export const clientId = (p) => ['nc', p.strategy, p.version, p.symbol, p.barTime].join('-');
 
 function limitOrder(p, qty, id) {
-  if (!(p.price >= 1) || !Number.isInteger(qty) || qty < 1 || !(p.stop > 0) ||
+  const frac = Number.isFinite(qty) && !Number.isInteger(qty);
+  if (frac && p.side !== 'long') throw new Error('Alpaca does not sell a fraction of a share short');
+  if (!(p.price >= 1) || !(frac ? qty > 0 : Number.isInteger(qty) && qty >= 1) || !(p.stop > 0) ||
       (p.side === 'long' ? p.stop > p.price - 0.0099 || (p.target != null && p.target < p.price + 0.0099)
         : p.stop < p.price + 0.0099 || (p.target != null && p.target > p.price - 0.0099))) {
     throw new Error('The limit entry and protective orders need valid prices at least one cent apart');
   }
+  // 2026-12-22: a fraction is a plain DAY limit (Alpaca puts no bracket on one); its stop goes on right after the fill
+  // (restoreProtection, as a DAY stop) and its target is the bot's (core/live-signal.js exitReason `legless`).
+  if (frac) return { symbol: p.symbol, qty: String(qty), side: OPEN_ACTION[p.side], position_intent: OPEN_ACTION[p.side] + '_to_open',
+    type: 'limit', time_in_force: 'day', client_order_id: id, limit_price: p.price.toFixed(2) };
   return { symbol: p.symbol, qty: String(qty), side: OPEN_ACTION[p.side], position_intent: OPEN_ACTION[p.side] + '_to_open',
     type: 'limit', time_in_force: p.side === 'short' ? 'day' : 'gtc', client_order_id: id, limit_price: p.price.toFixed(2),
     order_class: p.target == null ? 'oto' : 'bracket', stop_loss: { stop_price: p.stop.toFixed(2) },
@@ -309,7 +315,7 @@ export async function restoreProtection(db, broker, row, at, position, orders) {
   let placed;
   try {
     placed = await broker.submit({ symbol: row.symbol, qty: String(qty), side, position_intent: side + '_to_close',
-      type: 'stop', time_in_force: 'gtc', stop_price: Number(row.stop).toFixed(2), client_order_id: cid });
+      type: 'stop', time_in_force: Number.isInteger(qty) ? 'gtc' : 'day', stop_price: Number(row.stop).toFixed(2), client_order_id: cid });   // a fraction's stop can only be DAY
   } catch (error) {
     if (quantityHeld(error)) return false;
     throw error;
@@ -557,7 +563,19 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
     const controls = settings.settings;
     if (controls.mode !== 'paper' || controls.paused || status.halted || status.killPending || status.errors >= 3) return;
     const earnings = earningsGuard(calendar, p.symbol, session.date, now);
-    const verdict = checkCandidate(p, exposure, controls.limits, { session, earningsSoon: earnings.soon });
+    let verdict = checkCandidate(p, exposure, controls.limits, { session, earningsSoon: earnings.soon });
+    // 2026-12-22 (Tony: "Helios can trade under 1 share"): where whole shares fall under one share (the risk, or a Live
+    // (mock) step), a Day or Scalp long on a fractionable stock in the regular session takes a fraction instead. One
+    // asset read, only then. Everything else keeps whole shares and its bracket.
+    const stepped = verdict.ok && p.step != null ? verdict.qty * p.step : null;
+    let frac = false;
+    if ((verdict.underOne || (stepped != null && stepped < 1)) && fractionalOK(p) && regularSession(session)) {
+      const asset = await broker.asset(p.symbol).catch(() => null);
+      if (asset && asset.fractionable === true && asset.tradable === true) {
+        frac = true;
+        if (verdict.underOne) verdict = checkCandidate(p, exposure, controls.limits, { session, earningsSoon: earnings.soon, fractional: true });
+      }
+    }
     let skip = !earnings.known ? 'Earnings coverage is unavailable' : verdict.ok ? null : verdict.why;
     if (!skip && p.side === 'short') {
       const asset = await broker.asset(p.symbol);
@@ -565,7 +583,8 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
     }
     // Batch 13 (lib/live.js): a Live (mock) entry carries its ramp step (0.25, 0.5, 1) of the size its book's limits allow,
     // never under one share (Tony 2026-12-14: one share already fits every limit, or verdict would refuse it).
-    const qty = stepShares(verdict.qty, p.step);
+    const qty = !frac ? stepShares(verdict.qty, p.step) : p.step != null ? +floorFraction(verdict.qty * p.step).toFixed(3) : verdict.qty;
+    if (!skip && frac && !(qty * p.price >= MIN_NOTIONAL)) skip = 'Under $' + MIN_NOTIONAL + ' at this step (Alpaca\'s smallest fractional order)';
     const needed = p.price * qty * (p.side === 'short' ? 1.03 : 1);
     if (!skip && needed > exposure.buyingPower) skip = 'Insufficient Alpaca buying power';
     if (!skip && broker.latestTrades) {
