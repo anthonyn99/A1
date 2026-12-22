@@ -210,6 +210,12 @@ function aiRoutes(state, posted, req, u, p) {
     const grounded = next.sources ? 'data: ' + JSON.stringify({ candidates: [{ groundingMetadata: { groundingChunks: next.sources.map((x) => ({ web: { uri: x.url, title: x.title } })) } }] }) + '\n\n' : '';
     return { text: sseEv('meta', { provider, model }) + sseChunk(t.slice(0, half)) + sseChunk(t.slice(half)) + grounded + 'data: [DONE]\n\n' + sseEv('done', { provider, model, firstMs: 320, ms: 900, tried: [] }), type: 'text/event-stream' };
   }
+  // IC6: one step of Iris's loop on the lighter model: state.ai.agent holds the model's messages, in order.
+  if (p === '/ai/agent' && req.method === 'POST') {
+    (posted.agent = posted.agent || []).push(body());
+    if (!state.ai.agent.length) return { status: 503, json: { ok: false, error: 'no AI provider answered', tried: [] } };
+    return { json: { ok: true, provider: 'groq', model: 'gpt-oss-test', message: state.ai.agent.shift(), tried: [] } };
+  }
   if (p === '/brief' && req.method === 'GET') return { json: { ok: true, brief: state.ai.brief } };
   if (p === '/brief' && req.method === 'POST') { const b = body(); (posted.briefs = posted.briefs || []).push(b); if (b.kind === 'daily') state.ai.brief = { day: b.day, kind: b.kind, at: CLOCK, ...b.body }; return { json: { ok: true } }; }
   if (p === '/ai/models') return { json: { ok: true, keys: { groq: true, gemini: true }, models: [], evals: [], bar: { numeric: 0.85, verdict: 0.8 } } };
@@ -293,7 +299,10 @@ function quantApi({ forecasts = null, marks = null } = {}) {   // marks (HR7): w
     // Phase 8: memory cards, conversations ({ id, title, created, pinned, turns: [] }), the archive.
     cards: [], convs: [], archive: { configured: true, files: [] },
     // Phase 9: Iris's planned answers, the stored brief, the snapshot before (What changed?), the browser units.
-    ai: { plan: [], brief: null }, prevSnapshot: null,
+    ai: { plan: [], brief: null, agent: [] }, prevSnapshot: null,
+    // Iris on Claude (A1-Priv iris-claude.md): each /v1/iris/turn plays the next script (a list of events, or
+    // { status, json }); with none, the PC is off (503 pc_offline), so a test that does not script it takes the fallback.
+    iris: { plan: [], manifests: 0 },
     // Phase 9C: quant-api's /paper/… over Alpaca paper, played here.
     pp: { kill: false, defaultCapital: 100000, book: null, account: { equity: 100000, last_equity: 99600, cash: 98000, buying_power: 392000 }, positions: [{ symbol: 'NVDA', qty: 10, side: 'long', avg: 160, price: 164, value: 1640, pnl: 40, pnlPct: 0.025, dayPnl: 12 }],
       orders: [], closed: [], log: [], fills: [], next: 1 },
@@ -315,6 +324,19 @@ function quantApi({ forecasts = null, marks = null } = {}) {   // marks (HR7): w
         // The Claude Code list and the Claude Free account's claude.ai menu, re-read on the PC (Helios's Refresh).
         if (ou.pathname === '/v1/models/refresh' || ou.pathname === '/v1/models/refresh-free') return { json: { ok: true } };
         if (ou.pathname === '/v1/chat/completions') return { json: { choices: [{ message: { content: 'VERDICT: WAIT. From a browser unit.\nWHY: Nothing more to add.' } }] } };
+        // Iris on Claude: the relay to the PC (worker/src/iris.ts), played from state.iris.plan.
+        if (ou.pathname === '/v1/iris/turn') {
+          const b = JSON.parse(req.postData || '{}');
+          (posted.iris = posted.iris || []).push(b);
+          if (!state.iris.plan.length) return { status: 503, json: { error: { message: 'ORCA on your PC is offline', kind: 'pc_offline' } } };
+          if (!b.manifest && !state.iris.hash) return { status: 412, json: { error: { message: 'send the manifest', kind: 'need_manifest' } } };
+          if (b.manifest) { state.iris.hash = b.hash; state.iris.manifests++; state.iris.tools = b.manifest.tools.map((t) => t.name); }
+          const next = state.iris.plan.shift();
+          if (!Array.isArray(next)) return { status: next.status || 500, json: next.json || {} };
+          return { text: [{ type: 'session', session: 'live1' }, ...next].map((e) => JSON.stringify(e)).join('\n') + '\n', type: 'application/x-ndjson' };
+        }
+        if (ou.pathname === '/v1/iris/result') { (posted.irisResults = posted.irisResults || []).push(JSON.parse(req.postData || '{}')); return { json: { ok: true } }; }
+        if (ou.pathname === '/v1/iris/stop' || ou.pathname === '/v1/iris/close') { (posted.irisStops = posted.irisStops || []).push(ou.pathname); return { json: { ok: true } }; }
         // Phase 10: the voice (Edge with word timings; Aura without).
         if (ou.pathname === '/v1/audio/speech') { const b = JSON.parse(req.postData || '{}'), w = String(b.input || '').split(/\s+/).filter(Boolean); return { json: { format: 'mp3', engine: b.model === 'aura' ? 'aura' : 'edge', voice: b.voice, words: b.model === 'aura' ? null : w.map((x, i) => [i * 0.04, 0.04, x]), audio: TONE } }; }
         return { status: 404, json: {} };
