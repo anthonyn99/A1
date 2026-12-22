@@ -37,7 +37,7 @@ const ok = (name, cond, extra) => {
   const n = await js(`var s=${scrollers}; s.forEach(function(x){ x.scrollTop=Math.round((x.scrollHeight-x.clientHeight)/2); }); return s.length;`);
   ok('the card scrolls (a short window)', n >= 1, n);
   const pos = () => js(`return JSON.stringify(${scrollers}.map(function(x){ return Math.round(x.scrollTop); }));`);
-  for (const [what, sel] of [['− / + on the take profit', '[data-ot-step="tpPrice+"]'], ['− / + on the stop loss', '[data-ot-step="slPrice-"]'], ['− / + on the limit', '[data-ot-step="limit+"]'], ['a quick size', '[data-ot-quick="50"]'], ['+1', '[data-ot-quick="+1"]'], ['the stop loss switch', '[data-ot-sl]']]) {
+  for (const [what, sel] of [['− / + on the take profit', '[data-ot-step="tpPrice+"]'], ['− / + on the stop loss', '[data-ot-step="slPrice-"]'], ['− / + on the limit', '[data-ot-step="limit+"]'], ['a quick size', '[data-ot-quick="10"]'], ['+1', '[data-ot-quick="+1"]'], ['the stop loss switch', '[data-ot-sl]']]) {
     const before = await pos();
     const heights = () => js(`return [].map.call(${T}.children, function(e){ return (e.className.split(' ')[0] || e.tagName) + ':' + Math.round(e.getBoundingClientRect().height); }).join(' ');`);
     const hb = process.env.TICKET_DIAG ? await heights() : '';
