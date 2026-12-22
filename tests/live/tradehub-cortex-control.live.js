@@ -118,8 +118,9 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
     // Tony 2026-12-22: TradeHub's outline buttons fill on hover (body data-hoverfx-fill), never an accent ring; a red one fills red.
     const kb = JSON.parse(await js(`var r=${q('[data-ncx="kill"]')}.getBoundingClientRect(); return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2});`));
     await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: kb.x, y: kb.y }); await sleep(300);
-    ok('hover: the Kill switch fills in its own red, no accent ring, and keeps its red words', await js(`var b=${q('[data-ncx="kill"]')}, cs=getComputedStyle(b), m=function(c){return (c.match(/[\d.]+/g)||[]).map(Number);}, bg=m(cs.backgroundColor), tx=m(cs.color);
-      return b.classList.contains('hoverfx-fill') && !b.style.outline && cs.outlineStyle !== 'solid' && bg.length >= 3 && (bg[3] === undefined || bg[3] > 0) && bg[0] > bg[2] && tx[0] > tx[2] + 30;`),
+    // The fill eases in (.18 s): wait for it. A color reads as rgb() or color(srgb 0-1), so red is compared with blue.
+    ok('hover: the Kill switch fills in its own red, no accent ring, and keeps its red words', await until(`(function(){ var b=${q('[data-ncx="kill"]')}, cs=getComputedStyle(b), m=function(c){return (c.match(/[\\d.]+/g)||[]).map(Number);}, bg=m(cs.backgroundColor), tx=m(cs.color);
+      return b.classList.contains('hoverfx-fill') && !b.style.outline && cs.outlineStyle !== 'solid' && bg.length >= 4 && bg[3] > 0.08 && bg[0] > bg[2] * 1.3 && tx[0] > tx[2] * 1.3; })()`, 2500),
       await js(`var b=${q('[data-ncx="kill"]')}, cs=getComputedStyle(b), rules=[]; [...document.styleSheets].forEach(function(x){ try { [...x.cssRules].forEach(function(r){ if (/hoverfx-fill/.test(r.cssText)) rules.push(r.cssText.slice(0,160)); }); } catch (e) {} }); return b.className + ' | ' + cs.backgroundColor + ' | ' + cs.color + ' | ' + cs.transition.slice(0,120) + ' | ' + b.style.cssText + ' | ' + rules.join(' ;; ');`));
     await shot('cortex-control-hover-kill');
     await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await sleep(200);
