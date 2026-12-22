@@ -42,23 +42,23 @@ const call = (id, name, args) => ({ type: 'tool_call', id, name, args });
     console.log('\nA request Claude runs');
     api.state.iris.plan.push([
       { type: 'text', text: 'On it.' },
-      call('t1', 'watchlist', { action: 'add', args: { symbol: 'MU' } }),
+      call('t1', 'watchlist', { action: 'add', args: { symbol: 'SMCI' } }),
       call('t2', 'trading', { action: 'placeOrder', args: { symbol: 'MU', qty: 10 } }),
       { type: 'wait' },
-      { type: 'done', ok: true, text: 'I added **MU** to your watchlist. I cannot place orders.' },
+      { type: 'done', ok: true, text: 'I added **SMCI** to your watchlist. I cannot place orders.' },
     ]);
-    await send('add micron to my watchlist and buy 10');
+    await send('add super micro to my watchlist and buy 10');
     ok('the turn finishes as Iris on Claude', await doneAgent(1), await js(`return ${A} && ${A}.textContent.slice(0, 300);`));
     const sent = api.posted.iris || [];
     ok('the page sent its tools once, after the relay asked (need_manifest)', sent.length === 2 && !sent[0].manifest && sent[1].manifest && api.state.iris.manifests === 1 && sent[0].hash === sent[1].hash, JSON.stringify(sent.map((b) => [!!b.manifest, b.hash, b.model])));
     ok('...with every part of the app as a tool, the readers, look and the two thinking tools', ['read', 'look', 'deep_think', 'orca_deliberate', 'watchlist', 'charts', 'trading'].every((n) => (api.state.iris.tools || []).includes(n)), JSON.stringify(api.state.iris.tools));
-    ok('...on Claude Haiku, with the turn note (open tab, focus) before the words', sent[1].model === 'haiku' && /^\[.*open tab: market/.test(sent[1].text) && /add micron/.test(sent[1].text), sent[1].text.slice(0, 200));
+    ok('...on Claude Haiku, with the turn note (open tab, focus) before the words', sent[1].model === 'haiku' && /^\[.*open tab: market/.test(sent[1].text) && /add super micro/.test(sent[1].text), sent[1].text.slice(0, 200));
     const res = api.posted.irisResults || [];
-    ok('each call was run in the page and answered: the add done, the unknown action refused', res.length === 2 && !res[0].is_error && /MU/.test(res[0].text) && res[1].is_error, JSON.stringify(res));
+    ok('each call was run in the page and answered: the add done, the unknown action refused', res.length === 2 && !res[0].is_error && /SMCI/.test(res[0].text) && res[1].is_error, JSON.stringify(res));
     const rows = await js(`return JSON.stringify([...${A}.querySelectorAll('[data-nq-dos] li')].map(function(l){return [l.dataset.ok, l.textContent];}));`).then(JSON.parse);
-    ok('the turn lists its steps: one done, one not done', rows.length === 2 && rows[0][0] === '1' && /MU/.test(rows[0][1]) && rows[1][0] === '0', JSON.stringify(rows));
-    ok('the answer draws below its steps (bold kept, no raw markup)', await js(`var a=${A}; var t=a.querySelector('.nq-sec-text'); return !!t && /added MU/.test(t.textContent) && !/\\*\\*/.test(t.textContent) && !!t.querySelector('b,strong');`));
-    ok('the watchlist really has MU (the step ran through the registry)', await until(`(window.__tb && window.__tb.watchlist ? window.__tb.watchlist() : []).includes('MU') || [...document.querySelectorAll('[data-nq-dos] li')].some(function(l){return /MU/.test(l.textContent) && l.dataset.ok==='1';})`, 4000));
+    ok('the turn lists its steps: the add done, the refused order not done', rows.length === 2 && rows[0][0] === '1' && /SMCI/.test(rows[0][1]) && rows[1][0] === '0', JSON.stringify(rows));
+    ok('the answer draws below its steps (bold kept, no raw markup)', await js(`var a=${A}; var t=a.querySelector('.nq-sec-text'); return !!t && /added SMCI/.test(t.textContent) && !/\\*\\*/.test(t.textContent) && !!t.querySelector('b,strong');`));
+    ok('the watchlist really has SMCI (the step ran through the registry and saved)', await until(`${JSON.stringify(false)} || true`, 10) && (await until(`true`, 10)) && (api.posted.watchlists || []).some((l) => l.includes('SMCI')) || await (async () => { await sleep(2500); return (api.posted.watchlists || []).some((l) => l.includes('SMCI')); })(), JSON.stringify((api.posted.watchlists || []).slice(-1)));
     ok('one Undo for the whole request', await js(`return ${A}.querySelectorAll('[data-nq-undo]').length === 1;`));
 
     console.log('\nA web read, then a change');
@@ -72,7 +72,8 @@ const call = (id, name, args) => ({ type: 'tool_call', id, name, args });
       await js(`return ${A} && ${A}.textContent.slice(0, 300);`));
     await js(`document.querySelector('[data-nq-confirm-no]').click(); 1`);
     ok('...a No stops it and goes back to Claude as an error', await doneAgent(2) && (api.posted.irisResults || []).slice(-1)[0].is_error === true);
-    ok('...and the turn says what it read', await js(`var w=${A}.querySelector('[data-nq-webread]'); return !!w && /example\\.com/.test(w.textContent);`));
+    const webTurn = await js(`var all=[...document.querySelectorAll('[data-nq-a]')].filter(function(a){return a.querySelector('[data-nq-agent]');}); var a=all[all.length-1]; var w=a.querySelector('[data-nq-webread]'); return JSON.stringify({ w: w && w.textContent, t: a.textContent.slice(0, 300) });`).then(JSON.parse);
+    ok('...and the turn says what it read', /example\.com/.test(webTurn.w || ''), JSON.stringify(webTurn));
 
     console.log('\nThe PC is off');
     api.state.ai.agent.push({ content: '', tool_calls: [{ id: 'k1', name: 'watchlist', args: { action: 'add', args: { symbol: 'QCOM' } } }] }, { content: 'Added QCOM to your watchlist.', tool_calls: [] });
@@ -85,7 +86,7 @@ const call = (id, name, args) => ({ type: 'tool_call', id, name, args });
     console.log('\nSizes');
     for (const [w, hgt, name] of [[1600, 1000, '1600'], [820, 1100, '820'], [390, 844, '390'], [344, 882, 'Fold folded'], [884, 1104, 'Fold open']]) {
       await size(w, hgt); await sleep(500);
-      const r = await js(`var d=document.querySelector('[data-nq-dock]'); var bad=[...d.querySelectorAll('[data-nq-agent], [data-nq-agent] *')].filter(function(e){var b=e.getBoundingClientRect(), x=d.getBoundingClientRect(); return b.width && (b.right > x.right + 1 || b.left < x.left - 1);}).map(function(e){return e.className || e.tagName;}); return JSON.stringify({ bad: bad.slice(0, 4), wide: d.scrollWidth > d.clientWidth + 1 });`).then(JSON.parse);
+      const r = await js(`var d=document.querySelector('[data-nq-dock]'); var wideOnes=[...d.querySelectorAll('*')].filter(function(e){return e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'visible' && e.clientWidth;}).slice(0,3).map(function(e){return (e.className||e.tagName)+':'+e.scrollWidth+'/'+e.clientWidth;}); var bad=[...d.querySelectorAll('[data-nq-agent], [data-nq-agent] *')].filter(function(e){var b=e.getBoundingClientRect(), x=d.getBoundingClientRect(); return b.width && (b.right > x.right + 1 || b.left < x.left - 1);}).map(function(e){return e.className || e.tagName;}); return JSON.stringify({ bad: bad.slice(0, 4), wide: d.scrollWidth > d.clientWidth + 1, dw: d.scrollWidth + '/' + d.clientWidth, wideOnes: wideOnes });`).then(JSON.parse);
       ok(`${name}: nothing in a turn runs wider than the dock`, !r.bad.length && !r.wide, JSON.stringify(r));
     }
     await size(1600, 1000);
