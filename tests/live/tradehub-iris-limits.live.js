@@ -119,13 +119,13 @@ function fakeOrca() {
   await js(`import('./TradeHub/iris/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
   await until(`window.__tbNeoApp && window.__tbNeoApp.session`, 8000);
   const read = await js(`const R = (await import('./TradeHub/iris/reg/index.js')).Registry; return JSON.stringify(await R.reader('neo.limits').def.read({}));`).then(JSON.parse);
-  ok('the reader neo.limits gives all four', read.session === 70 && read.week === null && read.perDay === 50 && read.lighterModel.cap === 35, JSON.stringify(read));
+  ok('the reader neo.limits gives all four', read.session === 70 && read.week === null && read.perDay === 12 && read.lighterModel.cap === 45, JSON.stringify(read));
   const set = await js(`const s = window.__tbNeoApp.session; const r = await s.actions.run('neo.setLimit', { which: 'session', value: 80 }, { who: 'neo' }); return JSON.stringify({ ok: r.ok, shown: r.shown, why: r.why });`).then(JSON.parse);
   ok('neo.setLimit changes one, and says what it was', set.ok && /5-hour session: 80% \(was 70%\)/.test(set.shown) && orca.limits.iris.session === 0.8, JSON.stringify(set));
   await js(`await window.__tbNeoApp.session.actions.undo(); return 1;`);
   ok('...undo puts it back', orca.limits.iris.session === 0.7, orca.limits.iris.session);
   const bad = await js(`const r = await window.__tbNeoApp.session.actions.run('neo.setLimit', { which: 'light', value: 99 }, { who: 'neo' }); return JSON.stringify({ ok: r.ok, why: r.why || r.shown });`).then(JSON.parse);
-  ok('...a value out of range is refused in words, nothing saved', !bad.ok && /1 to 60/.test(bad.why) && api.state.ai.agentLimits.cap === 35, JSON.stringify(bad));
+  ok('...a value out of range is refused in words, nothing saved', !bad.ok && /1 to 60/.test(bad.why) && api.state.ai.agentLimits.cap === 45, JSON.stringify(bad));
 
   console.log('\nMemory (rule 22)');
   const metrics = async () => { await c.send('HeapProfiler.collectGarbage'); const r0 = await c.send('Performance.getMetrics'), r = (r0 && r0.result) || r0 || {}; const g = (n) => ((r.metrics || []).find((x) => x.name === n) || {}).value; return { nodes: g('Nodes'), listeners: g('JSEventListeners') }; };
