@@ -3243,6 +3243,27 @@ async function readSavedWatchlist(env){
   return null;
 }
 
+/** Up to WL_RECENT_MAX lists TradeHub devices pushed lately (KV 'wl:recent', sorted
+ *  hashes, newest first). Each device sends its own followed lists, so two devices can
+ *  differ; only wl:current used to count, and the device that pushed second never got an
+ *  intraday rebuild (2026-12-22: the PC's News stuck at 6 AM). */
+const WL_RECENT_MAX = 4;
+async function recentWatchlists(env){
+  try { const j = JSON.parse(await env.NEWSHUB_CACHE.get('wl:recent') || '[]'); return Array.isArray(j) ? j.filter((h) => typeof h === 'string') : []; }
+  catch(e){ return []; }
+}
+async function rememberWatchlist(env, tickers){
+  const h = wlHash(tickers), list = await recentWatchlists(env);
+  if (list[0] === h) return;
+  await env.NEWSHUB_CACHE.put('wl:recent', JSON.stringify([h, ...list.filter((x) => x !== h)].slice(0, WL_RECENT_MAX))).catch(() => {});
+}
+/** A list a TradeHub device pushed: wl:current (or the default when none), or one of wl:recent. */
+async function isKnownWatchlist(env, wl){
+  const h = wlHash(wl);
+  if (h === wlHash((await readSavedWatchlist(env)) || WATCHLIST)) return true;
+  return (await recentWatchlists(env)).includes(h);
+}
+
 async function resolveCronWatchlist(env){
   const saved = await readSavedWatchlist(env);
   const isCustom = !!saved && wlHash(saved) !== wlHash(WATCHLIST);
@@ -5561,6 +5582,9 @@ export default {
         const next = JSON.stringify(tickers);
         const prev = await env.NEWSHUB_CACHE.get('wl:current').catch(() => null);
         if (prev !== next) await env.NEWSHUB_CACHE.put('wl:current', next);
+        // The last few lists TradeHub devices pushed (a phone following one list, the PC three):
+        // each may refresh intraday (see intradayDue). Written only when a new list joins.
+        if (prev !== next) await rememberWatchlist(env, tickers);
         // Warm sector/alias classification for any non-static tickers in the
         // background so the next cron/news build already has them cached.
         const unknown = tickers.filter(t => !SECTOR_LOOKUP[t]);
@@ -6389,13 +6413,13 @@ export default {
 
     // Intraday refresh (see INTRADAY_REFRESH_MS): during the regular session a
     // build older than 45 min is rebuilt on the ordinary path below.
-    // Only for the watchlist TradeHub last pushed (wl:current): a stray list (a
+    // Only for a watchlist a TradeHub device pushed (wl:current or wl:recent): a stray list (a
     // headless test page left running on a fixture watchlist, 2026-12-10) gets its
     // cached build back instead of a real rebuild every 45 min. One KV read, and
     // only when a rebuild would otherwise be due.
     const intradayDue = url.searchParams.get('intraday') === '1' && cachedHasEvents
       && isRegularSessionET(Date.now()) && Date.now() - cachedGen > INTRADAY_REFRESH_MS
-      && wlHash(wl) === wlHash((await readSavedWatchlist(env)) || WATCHLIST);
+      && await isKnownWatchlist(env, wl);
 
     // Cache hit with REAL news → return immediately (free, no rate limit).
     if (!fresh && cachedRaw && cachedHasEvents && !intradayDue){
