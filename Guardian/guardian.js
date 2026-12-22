@@ -91,6 +91,8 @@ function define(id, o) {
     // the sentence that says what it is for. The menu then has no Lock / Unlock.
     approve: o.approve || prev.approve || '',
     removeNote: o.removeNote || prev.removeNote || '',   // why, when allowRemove is false
+    // A lock that can never come off shows no Remove lock at all (TradeHub's Live passcode, Tony 2026-12-22).
+    hideRemove: o.hideRemove !== undefined ? !!o.hideRemove : !!prev.hideRemove,
     // Only a signed-in device may create this lock (the worker checks its pass).
     needsPass: o.needsPass !== undefined ? !!o.needsPass : !!prev.needsPass,
     offline: o.offline !== undefined ? !!o.offline : !!prev.offline,
@@ -1074,7 +1076,7 @@ function scrMenu(d, card) {
     : B('pri', 'unlock', 'Unlock this device', function () { scrUnlock(d, card, {}); }));
   var bioSlot = h('div', { 'class': 'menu' }); menu.appendChild(bioSlot);
   menu.appendChild(B('', 'key', 'Change password', function () { scrChange(d, card); }));
-  menu.appendChild(B('dg', 'trash', 'Remove lock', function () {
+  if (!d.hideRemove) menu.appendChild(B('dg', 'trash', 'Remove lock', function () {
     if (d.allowRemove) { scrRemove(d, card); return; }
     info(d, 'This lock stays on', d.removeNote || d.label + "'s password also protects its data on the server, so removing it would open that to anyone. You can change it instead.", false,
       function () { scrMenu(d, card); });

@@ -59,7 +59,7 @@ const ok = (name, cond, extra) => {
   await sleep(500);
   const scrolls = await js(`var p=${P}; p.scrollTop=Math.round((p.scrollHeight-p.clientHeight)/2); return p.scrollHeight > p.clientHeight + 4 ? p.scrollTop : -1;`);
   ok('the popup scrolls (a short window)', scrolls > 0, scrolls);
-  for (const [what, sel] of [['popup: − / + on the take profit', '[data-ot-step="tpPrice+"]'], ['popup: − / + on the limit', '[data-ot-step="limit-"]'], ['popup: a quick size', '[data-ot-quick="100"]'], ['popup: +1', '[data-ot-quick="+1"]']]) {
+  for (const [what, sel] of [['popup: − / + on the take profit', '[data-ot-step="tpPrice+"]'], ['popup: − / + on the limit', '[data-ot-step="limit-"]'], ['popup: a quick size', '[data-ot-quick="15"]'], ['popup: +1', '[data-ot-quick="+1"]']]) {
     const before = await js(`return ${P}.scrollTop;`);
     const at = JSON.parse(await js(`var r=${P}.querySelector('${sel}').getBoundingClientRect(); return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2});`));
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await c.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });

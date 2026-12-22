@@ -85,6 +85,7 @@ Removing a lock means deleting those lines. Nothing else in the program knows ab
 | `approve` | — | a sentence: the password approves an action and is asked for every time. The menu has no "Lock this device" ([Claude Lockdown](lockdown.md)) |
 | `needsPass` | false | setting the password sends this device's Guardian pass, for a lock the worker guards |
 | `removeNote` | — | with `allowRemove: false`, the menu's reason why the lock stays on |
+| `hideRemove` | false | the menu shows no Remove lock at all (a lock that never comes off, as TradeHub's Live passcode) |
 | `offline` | false | keep a PBKDF2 verifier so `verify()` works with no network (Shield) |
 | `bioOnly` | false | a biometric with no password behind it (Plans) |
 | `passcode` | false | the card says "passcode" instead of "password" everywhere, its later messages too (the field is the same: any length, any characters) |
