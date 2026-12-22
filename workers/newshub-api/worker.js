@@ -3051,8 +3051,8 @@ async function fetchEarningsNasdaq(wl, env, fromD, toD, diag, cov){
   // Nasdaq DOWN (2026-12-21/22: every page hung to its timeout, from the PC as well): the first
   // round all failing means the rest will too. Stop there and skip the second pass, so the
   // pages it would have burned (46 of the build's 50) stay with Finnhub, which still answers.
-  const dead = () => !ok && tried >= CONC;
-  let tried = 0;
+  const dead = () => !ok && misses >= CONC;
+  let misses = 0;
   async function scan(list){
     const failed = [];
     let idx = 0;
@@ -3060,14 +3060,13 @@ async function fetchEarningsNasdaq(wl, env, fromD, toD, diag, cov){
       while (idx < list.length){
         if (dead()){ failed.push(...list.slice(idx)); idx = list.length; break; }
         const date = list[idx++];
-        tried++;
         if (cov) cov.nasdaqTries = (cov.nasdaqTries || 0) + 1;   // each page is one of the build's 50 subrequests
         try {
           const r = await fetch(`https://api.nasdaq.com/api/calendar/earnings?date=${date}`, {
             headers: { 'User-Agent': 'tradehub-newshub/1.0', 'Accept': 'application/json' },
             signal: AbortSignal.timeout(8000),
           });
-          if (!r.ok){ failed.push(date); continue; }
+          if (!r.ok){ failed.push(date); misses++; continue; }
           const j = await r.json();
           const rows = ((j && j.data) || {}).rows || [];
           ok++;
@@ -3082,7 +3081,7 @@ async function fetchEarningsNasdaq(wl, env, fromD, toD, diag, cov){
             const epsRaw = String(row.epsForecast || '').replace(/[^0-9.\-]/g,'');
             out.push({ ticker: sym, date, when, epsEst: epsRaw ? parseFloat(epsRaw) : null });
           }
-        } catch(e){ failed.push(date); }
+        } catch(e){ failed.push(date); misses++; }
       }
     }
     await Promise.all(Array.from({ length: Math.min(CONC, list.length) }, drain));
