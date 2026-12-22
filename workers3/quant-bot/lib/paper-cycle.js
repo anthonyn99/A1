@@ -6,6 +6,8 @@ import { clientId, closeIntent, liveIntents, nightDue, paperEntries, repairFills
 import { logEvent, readBotState, readSettings } from './state.js';
 import { readMarketContext } from './context.js';
 import { noteSlot } from './lifecycle.js';
+import { weeklyGuard } from './live-guard.js';
+import { recheckKill } from './kill.js';
 
 const MIN = 60000;
 const bySymbol = (positions) => new Map(positions.map((row) => [row.symbol, row]));
@@ -55,22 +57,36 @@ async function markRisk(db, broker, session, status, book, limits, at) {
   }
 }
 
-export async function paperCycle(env, input, broker, clock = Date.now) {
+/** opts.weekly: the weekly loss limit (lib/live-guard.js; by default on every capped book, i.e. Live (mock)), checked on this cycle's reconciled equity
+ *  BEFORE any entry (audit 2026-12-22 finding 2); a hit blocks entries and cancels unfilled entry remainders, while every
+ *  exit and stop keeps working. */
+export async function paperCycle(env, input, broker, clock = Date.now, opts = {}) {
   const { now: scheduledAt, session, outcomes, exits, rows, dataError, trails = [], scales = [] } = input;
   const db = env.DB, config = await readSettings(db);
   const status = await readBotState(db);
-  if (config.settings.mode !== 'paper' || status.killPending) return { skipped: 'mode-or-kill' };
+  if (config.settings.mode !== 'paper') return { skipped: 'mode-or-kill' };
+  // Audit 2026-12-22 (finding 4): a kill switch that has not finished is rechecked every cycle (bounded: one read of
+  // positions and orders, a re-close at most every 5 minutes); flat clears kill_pending only, the halt stays for Tony.
+  if (status.killPending) return { skipped: 'mode-or-kill', recheck: await recheckKill(env, broker, scheduledAt).catch((e) => ({ ok: false, problems: [e.message] })) };
   try {
     const [account, positions, orders, known, calendar] = await Promise.all([
       broker.account(), broker.positions(), broker.orders(), liveIntents(db), readMarketContext(env.CONTEXT_DB || db),   // Batch 13: Live (mock) reads the main book's calendar
     ]);
     const refreshed = await syncIntents(db, broker, known, positions, orders, scheduledAt);
     const book = reconcile(account, positions, orders, refreshed, { ...status, dayPaused: status.pauseDay === session.date }, config.settings.limits);
-    const raw = bySymbol(positions), exitReasons = new Map(exits.map((row) => [row.id, row.why])), trailTo = new Map(trails.map((row) => [row.id, row])), scaleTo = new Map(scales.map((row) => [row.id, row]));
+    // Finding 5: an exit, trail or partial exit worked out on the other book's row is not this book's (a Live Desk one
+    // carries no book and applies to both).
+    const mine = (x) => !x.book || x.book === (input.book || 'paper');
+    const raw = bySymbol(positions), exitReasons = new Map(exits.filter(mine).map((row) => [row.id, row.why])), trailTo = new Map(trails.filter(mine).map((row) => [row.id, row])), scaleTo = new Map(scales.filter(mine).map((row) => [row.id, row]));
     const working = new Map(orders.map((order) => [order.client_order_id, order]));
     let protective = true;
     // AQ8: a daily-loss hit (today's, or already marked) closes what Settings ▸ Money's "Daily loss action" says; 'pause' closes nothing.
     const L = config.settings.limits, lossHit = status.pauseDay === session.date || (book.dayPnl != null && book.dayPnl <= -L.book * L.dailyLossPct / 100);
+    // Finding 2: the week's loss on the equity reconciled a moment ago, latched before any order can be reserved.
+    // A capped book (Live (mock), lib/live.js cappedDb) always has it: no caller can forget it.
+    const weekly = opts.weekly ?? (db.limitCap ? (d, at, equity) => weeklyGuard(d, at, { equity }) : null);
+    const week = weekly ? await weekly(db, scheduledAt, book.equity) : null;
+    const weekHit = !!week?.hit;
     const lossWhy = L.dailyLossAction === 'close-all' ? 'The daily loss limit was hit; closing every position (Settings: close everything)' : 'The daily loss limit was hit; closing Day and Scalp positions (Settings: close day trades)';
     for (const row of refreshed) {
       const carry = row.side === 'short' && nyClock(row.opened || row.requested).date < session.date;
@@ -84,7 +100,7 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
       // (NET, 9:32 ET), silently. The cancel is journaled now.
       // A Scanner swing lane's zone entry (lib/scanner.js) may take longer to trade into: it works 3 hours.
       const works = String(row.strategy).startsWith('scanner-') && row.style === 'swing' ? 180 : 30;
-      const stale = scheduledAt - (row.requested || row.bar_time) > works * MIN;
+      const stale = scheduledAt - (row.requested || row.bar_time) > works * MIN || weekHit;
       if ((why || stale) && pending && ['working','held'].includes(row.status) &&
           Number(pending.qty) > Number(pending.filled_qty || 0) && pending.id) {
         try { if (pending.status !== 'pending_cancel') await broker.cancel(pending.id); }
@@ -99,12 +115,24 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
         if (!why && !(Number(pending.filled_qty) > 0)) {
           await logEvent(db, { key: 'unfilled-' + row.client_id, ts: scheduledAt, kind: 'skip', symbol: row.symbol, side: row.side,
             strategy: row.strategy, version: row.version, barTime: row.bar_time, fired: true,
-            why: `The limit entry at $${Number(row.entry_price).toFixed(2)} did not fill within ${works === 180 ? '3 hours' : '30 minutes'}, so it was cancelled.` });
+            why: weekHit ? `The limit entry at $${Number(row.entry_price).toFixed(2)} was canceled: the week's loss reached the weekly limit.`
+              : `The limit entry at $${Number(row.entry_price).toFixed(2)} did not fill within ${works === 180 ? '3 hours' : '30 minutes'}, so it was canceled.` });
         }
       }
-      if (why && raw.has(row.symbol)) await closeIntent(db, broker, row, why, scheduledAt, orders);
+      // Audit 2026-12-22 (finding 3): an exit Alpaca did not accept, or a partial exit that left shares unverified, holds
+      // new entries this cycle (it was logged and the cycle went on to enter).
+      if (why && raw.has(row.symbol)) { if (!(await closeIntent(db, broker, row, why, scheduledAt, orders))) protective = false; }
       // AQ7: a partial exit due this bar (it puts a stop on the rest itself; the next minute's check confirms it).
-      else if (raw.has(row.symbol) && scaleTo.has(row.client_id) && row.status === 'held') await scaleOutIntent(db, broker, row, scaleTo.get(row.client_id), scheduledAt, orders, raw.get(row.symbol));
+      else if (raw.has(row.symbol) && scaleTo.has(row.client_id) && row.status === 'held') {
+        const part = {};
+        await scaleOutIntent(db, broker, row, scaleTo.get(row.client_id), scheduledAt, orders, raw.get(row.symbol), part);
+        if (part.protected === false) {
+          protective = false;
+          await logEvent(db, { key: 'pending-stop-' + row.client_id + '-' + Math.floor(scheduledAt / (15 * MIN)),
+            ts: scheduledAt, kind: 'guard', symbol: row.symbol, side: row.side, strategy: row.strategy, version: row.version,
+            why: 'Waiting to confirm a protective stop on the shares left after the partial exit. New entries remain paused.' });
+        }
+      }
       else if (raw.has(row.symbol) && await restoreProtection(db, broker, row, scheduledAt, raw.get(row.symbol), orders)) {
         // D5: protected this tick, so the stop may move toward profit (a trailing stop or breakeven).
         if (trailTo.has(row.client_id) && row.status === 'held') await trailIntent(db, broker, row, trailTo.get(row.client_id), scheduledAt, orders);
@@ -115,25 +143,27 @@ export async function paperCycle(env, input, broker, clock = Date.now) {
           why: 'Waiting to confirm a protective stop for the full Alpaca position. New entries remain paused.' });
       }
     }
+    // Finding 2: the book is marked (its snapshot, the daily-loss pause, the guard) even when a data shard failed; the
+    // broker's balances were read fine, only the market data was not.
+    await markRisk(db, broker, session, status, book, config.settings.limits, scheduledAt);
     if (dataError) {
       await noteHeldBack(db, outcomes, scheduledAt, 'Live (mock) could not read its account: ' + dataError);
       await failure(db, status, scheduledAt, dataError);
       return { skipped: 'stale-data', reason: dataError };
     }
-    await markRisk(db, broker, session, status, book, config.settings.limits, scheduledAt);
     const marketCurrent = session.open && clock() - scheduledAt < MIN;
     const managed = new Set(refreshed.map((row) => row.symbol));
-    if (marketCurrent && protective && !status.halted && !config.settings.paused && book.risk.state === 'ok' &&
+    if (marketCurrent && protective && !weekHit && !status.halted && !config.settings.paused && book.risk.state === 'ok' &&
         positions.every((row) => managed.has(row.symbol))) {
       await paperEntries(db, broker, outcomes, rows, { ...book, positions: [...book.positions, ...book.pending] }, calendar, session, scheduledAt);
       if (rows.length && (session.minutes - session.openMin) % 15 === 1) await noteSlot(db, session.date, Math.floor((session.minutes - session.openMin) / 15));
     } else {
       await noteHeldBack(db, outcomes, scheduledAt, !marketCurrent ? 'The minute had passed before Live (mock) could place it'
-        : status.halted ? 'Live (mock) was stopped (' + status.halted + ')' : config.settings.paused ? 'Live (mock) was paused'
+        : weekHit ? 'Live (mock) was past its weekly loss limit' : status.halted ? 'Live (mock) was stopped (' + status.halted + ')' : config.settings.paused ? 'Live (mock) was paused'
         : book.risk.state !== 'ok' ? 'Live (mock) was past a loss limit (' + book.risk.state + ')'
         : 'Live (mock) was waiting on a protective stop or held a position it does not manage');
     }
-    return { checked: true };
+    return { checked: true, ...(week ? { week } : {}) };
   } catch (error) {
     await failure(db, status, scheduledAt, error.message);
     return { skipped: 'broker', reason: error.message };

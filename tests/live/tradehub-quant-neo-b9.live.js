@@ -21,7 +21,7 @@ const ok = (name, cond, extra) => {
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, size, boot, tab } = driver(c);
   const D = `document.querySelector('[data-nq-dock]')`;
-  const openDock = async () => { await js(`if(${D}.hidden) document.querySelector('[data-nq-launch]').click(); 1`); await until(`!${D}.hidden && ${D}.querySelector('[data-nq-side-btn]')`, 8000); await sleep(400); };
+  const openDock = async () => { await until(`!!${D}`, 20000); await js(`if(${D}.hidden) document.querySelector('[data-nq-launch]').click(); 1`); await until(`!${D}.hidden && ${D}.querySelector('[data-nq-side-btn]')`, 8000); await sleep(400); };
 
   api.state.convs = [{ id: 'cold000001', title: 'AMD into earnings', created: CLOCK - 86400000, pinned: false, turns: [
     { id: 'to1', at: CLOCK - 86400000, role: 'q', text: 'AMD into earnings?', tickers: ['AMD'] },

@@ -83,6 +83,22 @@ const ok = (name, cond, extra) => {
     await js(`${P}.querySelector('[data-ncx="live-resume"]').click(); return 1;`);
     ok('Resume asks first, then it runs again', await yes() && await until(`${P}.querySelector('[data-ncx-live-status="Running"]')`, 4000) && posts().map((x) => x[0]).join() === '/live/enroll,/live/demote,/live/kill,/live/resume');
     ok('nothing polls: one read on open, one for the Iris reader, one after each of the four actions', bot.liveReads === 6, bot.liveReads);
+    // Audit 2026-12-22 (finding 4): a kill that leaves something open: Stopping, the report, Recheck (asks first) and no
+    // Resume until a recheck finds the book flat. Recheck never resumes.
+    bot.killLeaves = true;
+    await js(`${P}.querySelector('[data-ncx="live-kill"]').click(); return 1;`); await yes();
+    ok('a kill that leaves AMD open says Stopping, names it and what could not be read, and offers Recheck, not Resume',
+      await until(`${P}.querySelector('[data-ncx-live-status="Stopping"]') && ${P}.querySelector('[data-ncx="live-recheck"]') && !${P}.querySelector('[data-ncx="live-resume"]')`, 4000)
+      && await js(`var t=${P}.querySelector('[data-ncx-live-note]').textContent; return /still open: AMD 3/.test(t) && /orders could not be read/.test(t) && /stops were canceled/.test(${P}.innerText);`),
+      await js(`return ${P}.querySelector('[data-ncx-live-note]').textContent + ' | ' + ${P}.querySelector('.ncl-lead').textContent;`));
+    ok('Recheck sits out of Iris\'s reach', await js(`return !!${P}.querySelector('[data-ncx="live-recheck"]').closest('[data-iris-skip]');`));
+    await js(`${P}.querySelector('[data-ncx="live-recheck"]').click(); return 1;`);
+    ok('Recheck asks first; once flat the book says Stopped and offers Resume; nothing resumed by itself', await yes()
+      && await until(`${P}.querySelector('[data-ncx-live-status="Stopped"]') && ${P}.querySelector('[data-ncx="live-resume"]')`, 4000)
+      && posts().slice(-2).map((x) => x[0]).join() === '/live/kill,/live/recheck');
+    bot.killLeaves = false;
+    await js(`${P}.querySelector('[data-ncx="live-resume"]').click(); return 1;`); await yes();
+    await until(`${P}.querySelector('[data-ncx-live-status="Running"]')`, 4000);
 
     console.log('\n4. Leaving, the alert link, the phone');
     await js(`document.querySelector('[data-ncx-okind="overview"]').click(); return 1;`);

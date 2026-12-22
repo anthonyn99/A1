@@ -54,7 +54,9 @@ const sat = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16), r = (n >
   const wheel = async (n, dy, dx = 0) => { const s = await stage(); const x = s.l + s.w * 0.5, y = s.t + s.h * 0.4; for (let i = 0; i < n; i++) { await c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: dx, deltaY: dy }); await sleep(12); } await sleep(400); };
   // The chart's own bars only (the rail reads each ticker's daily bars for its rows and levels).
   // (and the levels' daily bars), so daily requests are not counted: a coarser step from 5 minutes is 15 first.
-  const otherTf = (tf) => api.asked.filter((a) => a.p === '/bars' && !/tf=1d&/.test(a.q) && !new RegExp('tf=' + tf + '(&|$)').test(a.q)).map((a) => a.q.slice(0, 60));
+  // The watchlist rail's sparklines (ui/rail-data.js, since 2026-12-21) read 15-minute bars over exactly 5 days: theirs, not the chart's.
+  const railSpark = (q) => { const m = /tf=15m&from=(\d+)&to=(\d+)/.exec(q); return !!m && +m[2] - +m[1] === 5 * 86400000; };
+  const otherTf = (tf) => api.asked.filter((a) => a.p === '/bars' && !/tf=1d&/.test(a.q) && !railSpark(a.q) && !new RegExp('tf=' + tf + '(&|$)').test(a.q)).map((a) => a.q.slice(0, 60));
   const doc = `(window.__fakeFs.docs['dashboards/tradehub_layout']||{})`;
 
   await size(DESK_W, 900);
@@ -215,6 +217,8 @@ const sat = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16), r = (n >
     ok('...selected: Delete lights up', await until(`!!${CH}.draw().selected() && !document.querySelector('[data-ch-del]').disabled`, 2000),
       await js(`var d=${CH}.draw(); return JSON.stringify({sel:d.selected(), n:d.get().length, y:d.get()[0] && ${CH}.geo.y(d.get()[0].pts[0].p), dis:document.querySelector('[data-ch-del]').disabled});`) + ' clickY ' + (s.h * 0.35));
     await js(`document.querySelector('[data-ch-del]').click(); 1`);
+    ok('...Delete asks first, in the page', await until(`document.getElementById('uim-ok') && /drawing/.test((document.getElementById('uim-msg')||{}).textContent||'')`, 3000));
+    await js(`document.getElementById('uim-ok').click(); 1`);
     ok('...deleted: both dimmed again', await until(`${CH}.info().drawings === 0 && document.querySelector('[data-ch-del]').disabled && document.querySelector('[data-ch-clear]').disabled`, 2000)); }
 
   console.log('\n4. Compare, and settings synced');

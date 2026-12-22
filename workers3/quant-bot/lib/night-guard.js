@@ -17,6 +17,8 @@ import { logEvent, readBotState, readSettings } from './state.js';
 
 const r2 = (x) => Math.round(x * 100) / 100;
 const SLOT = 30 * 60_000;
+/** A newest bar older than this behind the check's end means the position is watched blind (audit finding 9). */
+export const BLIND_MS = 20 * 60_000;
 export const BUFFER = 0.005;   // the exit limit sits 0.5% through the last price, so a thin book still fills it
 
 /** The strategies Tony allowed to trade overnight (the main D1). */
@@ -108,7 +110,16 @@ export async function nightGuard(env, at, makeBroker) {
     if (!held.length) return out;
     const end = at - SIP_DELAY, symbols = [...new Set(held.map((r) => r.symbol))], bars = {};
     for (let i = 0; i < symbols.length; i += 40) Object.assign(bars, await broker.bars(symbols.slice(i, i + 40), '1m', end - 45 * 60_000, end, 'sip'));
-    const due = held.map((row) => ({ row, last: Number(bars[row.symbol]?.at(-1)?.[4] ?? NaN) })).filter(({ row, last }) => breached(row, last) || (nightDue(row) && last > 0));
+    // Audit 2026-12-22 (finding 9): a held position with no usable bar (none in the window, or the newest over BLIND_MS
+    // behind the check's end) is watched blind; that is said once a night per position, never left as "no action".
+    const seen = held.map((row) => { const b = bars[row.symbol]?.at(-1); return { row, last: Number(b?.[4] ?? NaN), t: Number(b?.[0]) || 0 }; });
+    for (const { row, t } of seen.filter((x) => !(x.last > 0) || end - x.t > BLIND_MS)) {
+      out.blind = (out.blind || 0) + 1;
+      await logEvent(db, { key: 'night-blind-' + row.client_id + '-' + Math.floor(at / (6 * 3_600_000)), ts: at, kind: 'guard', symbol: row.symbol, side: row.side, strategy: row.strategy, version: row.version,
+        why: t ? `Overnight, the newest price for ${row.symbol} is ${Math.round((end - t) / 60_000)} minutes older than the check, so its mental stop at $${Number(row.stop).toFixed(2)} is watched on old data; it is closed at the open at the latest if the stop was passed`
+          : `Overnight, no price came back for ${row.symbol}, so its mental stop at $${Number(row.stop).toFixed(2)} cannot be checked until a bar arrives; it is closed at the open at the latest if the stop was passed` }).catch(() => null);
+    }
+    const due = seen.filter(({ row, last }) => breached(row, last) || (nightDue(row) && last > 0));
     if (!due.length) return out;
     const orders = await broker.orders();
     for (const { row, last } of due) {

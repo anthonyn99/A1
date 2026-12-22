@@ -49,12 +49,15 @@ export function againstSession(lane, c) {
  *  (lib/orders.js submitEntry). A lane has no backtest, so its win chance starts neutral and follows its own paper record. */
 export async function scannerLanes(db) {
   const { results } = await db.prepare(
-    "SELECT s.id, s.version, s.stage, s.spec, s.report, l.conviction, l.trades, l.wins, l.r_trades, l.sum_r FROM strategies s LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
+    "SELECT s.id, s.version, s.stage, s.spec, s.report, l.conviction, l.size_x, l.trades, l.wins, l.r_trades, l.sum_r FROM strategies s LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
     "WHERE s.stage IN ('paper','active') AND s.id LIKE 'scanner-%' ORDER BY s.id").all();
   return results.map((r) => {
     const spec = JSON.parse(r.spec);
     const forecast = forecastOf({ report: parseReport(r.report), life: { trades: r.trades, wins: r.wins, rTrades: r.r_trades, sumR: r.sum_r }, spec });
-    return { id: r.id, version: r.version, stage: r.stage, spec, conviction: Number(r.conviction) || 0, forecast };
+    // Audit 2026-12-22 (finding 16): the review's size factor after a losing streak (lib/lifecycle.js size_x), as rule
+    // strategies carry it, so a lane announced as "trading smaller" really does.
+    const sizeX = Number(r.size_x) > 0 && Number(r.size_x) < 1 ? Number(r.size_x) : 1;
+    return { id: r.id, version: r.version, stage: r.stage, spec, conviction: Number(r.conviction) || 0, sizeX, forecast };
   }).filter((r) => r.spec.source === 'scanner');
 }
 const parseReport = (json) => { try { return json ? JSON.parse(json) : null; } catch (e) { return null; } };
@@ -86,6 +89,7 @@ export function laneCandidate(lane, s, tape = null) {
     symbol: s.symbol, strategy: lane.id, version: lane.version, stage: lane.stage, side: s.dir, style: lane.spec.horizon,
     price, stop, target, barTime: s.at, window: day ? { ...DAY_WINDOW } : undefined, flattenBy: undefined,
     maxPositions: lane.spec.maxPositions, riskPct: riskPctOf(lane.spec, lane.conviction), thesis: lane.spec.thesis || null,
+    ...(lane.sizeX > 0 && lane.sizeX < 1 ? { sizeX: lane.sizeX } : {}),
     ...(day ? { split: DAY_SPLIT } : {}), ...(today ? { today } : {}),
     why: `Scanner ${s.verdict}: ${s.setup} ${s.dir} on ${s.symbol} (score ${Math.round(Number(s.score) || 0)}), entry $${price.toFixed(2)}, stop $${stop.toFixed(2)}, target 1 $${target.toFixed(2)}.`
       + (today ? ` Today is ${TAPE_TEXT[today.tape] || today.tape}, ${today.side === 'mixed' ? 'which backs neither side' : `${today.side} this ${s.dir}`}.` : ''),

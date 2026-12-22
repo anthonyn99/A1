@@ -50,14 +50,14 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
     const why = exitReason(row, row.spec, data.bars[frame]?.[symbol], {
       now, session, daily: data.bars['1d']?.[symbol], bench: data.bars[frame]?.SPY, volume: volume[symbol], htf: htfOf(row.spec, symbol, data), lead: leaderOf(row.spec) ? data.bars[frame]?.[leaderOf(row.spec)] || [] : null, lean: data.lean,
     });
-    if (why) outcomes.push({ exit: true, id: row.id, why });
+    if (why) outcomes.push({ exit: true, id: row.id, book: row.book, why });
     else {
       // D5: the trailing stop, once a bar (this shard runs once per bar of the strategy's timeframe).
       const t = trailFor(row, row.spec, data.bars[frame]?.[symbol], { now, session });
-      if (t) outcomes.push({ trail: true, id: row.id, stop: t.stop, why: t.why });
+      if (t) outcomes.push({ trail: true, id: row.id, book: row.book, stop: t.stop, why: t.why });
       // AQ7: a partial exit due (exit.scaleOut), once a bar, like the trail.
       const s = scaleFor(row, row.spec, data.bars[frame]?.[symbol], { now, session });
-      if (s) outcomes.push({ scale: true, id: row.id, ...s });
+      if (s) outcomes.push({ scale: true, id: row.id, book: row.book, ...s });
     }
   }
   return outcomes;

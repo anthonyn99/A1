@@ -30,9 +30,9 @@ import { postIdea, getIdeas, setIdea, getRequest, claimRequest } from './lib/ton
 import { getSettings, putSettings, getState, getToday, getBrief } from './lib/state.js';
 import { getAccount } from './lib/account.js';
 import { putMarketContext } from './lib/context.js';
-import { killBot } from './lib/kill.js';
+import { killBot, latchKill, recheckKill } from './lib/kill.js';
 import { killLive } from './lib/live-guard.js';
-import { liveConfigured } from './lib/live.js';
+import { LIVE_LABEL, liveBroker, liveConfigured, liveEnv } from './lib/live.js';
 import { getLiveBook, getLiveToday, getLiveTrades, postDemote, postEnroll, postResume } from './lib/live-routes.js';
 import { getLifecycle, getFires, postReplay, postStage, postSessions, getTrades } from './lib/lifecycle.js';
 import { getBriefs } from './lib/brief.js';
@@ -194,16 +194,38 @@ async function alertNow(env, res) {
 /** Batch 13: Helios's kill switch stops both books: paper, then Live (mock) when it is set up. Paper's answer comes back,
  *  with the live book's beside it. */
 export async function killBoth(env, body, opts = {}) {
-  const paper = await killBot(env, body, opts).catch((e) => json({ ok: false, problems: [e.message || String(e)] }, 502));
-  if (body?.confirm !== true || !liveConfigured(env)) return paper;
-  const live = await killLive(env, body, opts.live || {}).then((r) => r.json()).catch((e) => ({ ok: false, problems: [e.message] }));
-  const out = await paper.json().catch(() => ({}));
-  return json({ ...out, live }, paper.status === 200 && live.ok ? 200 : 502);
+  if (body?.confirm !== true || !liveConfigured(env)) return killBot(env, body, opts).catch((e) => json({ ok: false, problems: [e.message || String(e)] }, 502));
+  // Audit 2026-12-22 (finding 4): BOTH books are latched before either broker is waited on (a slow paper liquidation once
+  // delayed the live latch), then both flatten side by side; each answer is reported on its own.
+  const now = opts.now || Date.now();
+  const latched = await Promise.allSettled([latchKill(env.DB, now), latchKill(env.LIVE_DB, now, LIVE_LABEL)]);
+  const [pl, ll] = latched.map((r) => r.status === 'fulfilled');
+  const [paperRes, live] = await Promise.all([
+    killBot(env, body, { ...opts, now, latched: pl }).catch((e) => json({ ok: false, problems: [e.message || String(e)] }, 502)),
+    killLive(env, body, { ...(opts.live || {}), now, latched: ll }).then((r) => r.json()).catch((e) => ({ ok: false, problems: [e.message] })),
+  ]);
+  const out = await paperRes.json().catch(() => ({}));
+  return json({ ...out, live }, paperRes.status === 200 && live.ok ? 200 : 502);
+}
+
+/** Audit finding 4: Control's and Live (mock)'s safe recheck after a kill switch that has not finished: one book, read and
+ *  (at most once every 5 minutes) close what has no working close; clears kill_pending when flat; never resumes. */
+export async function postRecheck(env, book, body, { now = Date.now(), broker = null } = {}) {
+  if (body?.confirm !== true) return json({ ok: false, error: 'Confirm first' }, 400);
+  if (book === 'live') {
+    if (!liveConfigured(env)) return json({ ok: false, error: LIVE_LABEL + ' is not set up' }, 409);
+    if (!broker && env.EXECUTION) return json(await env.EXECUTION.getByName('live').liveRecheck());
+    return json(await recheckKill(liveEnv(env), broker || liveBroker(env), now));
+  }
+  if (!broker && env.EXECUTION) return json(await env.EXECUTION.getByName('account').recheck());
+  return json(await recheckKill(env, broker || paperBroker(env), now));
 }
 
 const ROUTES = {
   'POST /bot/kill': async (req, env) => alertNow(env, await killBoth(env, await req.json().catch(() => null))),
   'POST /live/kill': async (req, env) => alertNow(env, await killLive(env, await req.json().catch(() => null))),   // Batch 13: Live (mock) only
+  'POST /bot/recheck': async (req, env) => alertNow(env, await postRecheck(env, 'paper', await req.json().catch(() => null))),   // audit 2026-12-22 finding 4
+  'POST /live/recheck': async (req, env) => alertNow(env, await postRecheck(env, 'live', await req.json().catch(() => null))),
   'GET /live': (req, env) => getLiveBook(env), 'GET /live/trades': (req, env, url) => getLiveTrades(env, url), 'GET /live/today': (req, env, url) => getLiveToday(req, env, url),
   'POST /live/enroll': async (req, env) => postEnroll(env, await req.json().catch(() => null)),   // lib/live-routes.js
   'POST /live/demote': async (req, env) => postDemote(env, await req.json().catch(() => null)), 'POST /live/resume': async (req, env) => postResume(env, await req.json().catch(() => null)),

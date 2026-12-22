@@ -270,11 +270,13 @@ const q = (value) => JSON.stringify(value);
         document.querySelector('[data-cw-name]').value = 'Do not save'; return true;`);
       await click('.cw-pane');
       await check('An outside click cancels the draft and keeps the saved name', `!document.querySelector('[data-cw-name]') && document.querySelector('[data-cw-tab="${id}"]').textContent === 'Intraday'`);
-      await check('The selected subtab has solid purple fill', `(() => {
+      // The look since 2026-12-17 (A1-Priv TradeHub/ui/look-v2-refine.css): the selected subtab wears the soft lilac
+      // selection fill every selected segment wears (--v2-sel), unselected ones none.
+      await check('The selected subtab has the selection fill', `(() => {
         const el = document.querySelector('[data-cw-tab="${id}"]'), style = getComputedStyle(el);
-        const probe = document.createElement('span'); probe.style.color = 'var(--ac)'; el.append(probe);
-        const purple = getComputedStyle(probe).color; probe.remove();
-        return style.backgroundColor === purple && style.backgroundImage === 'none';
+        const other = [...document.querySelectorAll('[data-cw-tab]')].find((b) => b !== el);
+        const clear = (c) => !c || c === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(c);
+        return !clear(style.backgroundColor) && (!other || getComputedStyle(other).backgroundColor !== style.backgroundColor);
       })()`);
       await click('[data-cw-add]');
       await check('Card picker opens to Charts', "document.querySelector('[data-cpk-add=\"charts:chart\"]')");
@@ -338,7 +340,8 @@ const q = (value) => JSON.stringify(value);
       await click('[data-cw-tab="' + id + '"]');
       await check('Switching subtabs repaints both at once (no fade, no dark text on the one left)', `(() => {
         const left = getComputedStyle(document.querySelector('[data-cw-tab=overview]')), on = getComputedStyle(document.querySelector('[data-cw-tab="${id}"]'));
-        return left.backgroundColor === 'rgba(0, 0, 0, 0)' && left.color !== on.color && parseFloat(left.transitionDuration) === 0;
+        // look-v2: the one left drops the selection fill at once (its text color may match the selected one's ink).
+        return left.backgroundColor !== on.backgroundColor && parseFloat(left.transitionDuration) === 0 && parseFloat(on.transitionDuration) === 0;
       })()`, 1);
       await check('"+" stays the last button, so new buttons never slide under the cursor', "document.querySelector('.cw-actions > :last-child')?.matches('[data-cw-new]')");
       await check('Switching away kept the custom layout', `${ws}.querySelectorAll('[data-card]').length === 5`);

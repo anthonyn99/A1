@@ -7,6 +7,7 @@
 // Phase 6): the SEC's Section 31 fee on the value sold and FINRA's trading
 // activity fee per share sold, capped per trade. Rates change by notice; when
 // they do, change them here.
+import { nyClock } from './clock.js';
 
 export const SLIPPAGE_CENTS = 1;          // a cent a share, each way
 export const SEC_RATE = 27.80 / 1e6;      // dollars per dollar sold
@@ -60,9 +61,50 @@ export function slipPerShare(price, liq, { slippageCents = SLIPPAGE_CENTS, notio
   return Math.max(floor, price * (liq.halfSpreadBps + impactBps) / 1e4);
 }
 
-/** { SYM: liquidityOf(daily[SYM]) } for the symbols that have enough bars. */
+/** { SYM: liquidityOf(daily[SYM]) } for the symbols that have enough bars: TODAY's liquidity (the latest 20 sessions).
+ *  Right for an order placed now (the bot, risk-book) and for a labeled "current liquidity" stress; never for a past
+ *  fill, which must read liquiditySeriesMap below (a backtest priced with today's volume charged old trades for it). */
 export function liquidityMap(dailyBySym) {
   const out = {};
   for (const [s, d] of Object.entries(dailyBySym || {})) { const l = liquidityOf(d); if (l) out[s] = l; }
   return out;
+}
+
+/* ── point-in-time liquidity (2026-12-22 audit F12) ────────────────────────────────────────────────────────────────────
+ * A fill on day D gives up the spread and impact the stock had THROUGH THE SESSION BEFORE D: the 20 usable daily bars
+ * ending on the last session strictly before D's date, never D itself (its volume is not known until it closes) and
+ * never a later one. So appending future bars changes no earlier fill. A daily bar's date is its New York date at noon
+ * (as core/simulate.js lineUp reads it); a fill's date is its New York date (`daily`: the fill is at a daily bar's time). */
+const dayOfDaily = (t) => nyClock(t + 12 * 3_600_000).date;
+const seriesMemo = new WeakMap();
+/** A stock's liquidity at every daily bar → { dates: ['YYYY-MM-DD'], vals: [liquidityOf(through that bar) | null] }. */
+export function liquiditySeries(daily, days = LIQ_DAYS) {
+  if (!Array.isArray(daily)) return { dates: [], vals: [] };
+  const memo = seriesMemo.get(daily);
+  if (memo && memo.days === days && memo.n === daily.length) return memo.s;
+  const b = daily.filter((x) => x && x.c > 0 && x.v > 0), dates = new Array(b.length), vals = new Array(b.length);
+  for (let k = 0; k < b.length; k++) { dates[k] = dayOfDaily(b[k].t); vals[k] = liquidityOf(b.slice(Math.max(0, k - days), k + 1), days); }
+  const s = { dates, vals };
+  seriesMemo.set(daily, { days, n: daily.length, s });
+  return s;
+}
+/** { SYM: liquiditySeries(daily[SYM]) } for every symbol with daily bars (simulate's point-in-time `liquidity`). */
+export function liquiditySeriesMap(dailyBySym) {
+  const out = {};
+  for (const [s, d] of Object.entries(dailyBySym || {})) { const l = liquiditySeries(d); if (l.dates.length) out[s] = l; }
+  return out;
+}
+/** The liquidity a fill at `t` may use: a series' value through the session before the fill's date (null when there
+ *  are not yet enough sessions), or a single liquidityOf value as it is. `daily`: `t` is a daily bar's time. */
+export function liquidityAt(liq, t, { daily = false } = {}) {
+  if (!liq || !Array.isArray(liq.dates)) return liq || null;
+  const d = daily ? dayOfDaily(t) : nyClock(t).date, ds = liq.dates;
+  let lo = 0, hi = ds.length - 1, hit = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (ds[mid] < d) { hit = mid; lo = mid + 1; } else hi = mid - 1; }
+  return hit < 0 ? null : liq.vals[hit];
+}
+/** A liquidity (single or series) with its spread and volatility `x` times worse: the cost stress. */
+export function scaleLiquidity(liq, x) {
+  const one = (l) => (l ? { ...l, halfSpreadBps: l.halfSpreadBps * x, sigma: l.sigma * x } : l);
+  return liq && Array.isArray(liq.dates) ? { dates: liq.dates, vals: liq.vals.map(one) } : one(liq);
 }

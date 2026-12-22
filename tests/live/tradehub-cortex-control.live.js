@@ -36,12 +36,17 @@ function fakeBot() {
       s.versions.push({ version: c.version + 1, at: Date.parse('2026-11-27T15:00:00Z') + s.versions.length * 60000, author: body.author, reason: body.reason, settings: next });
       return { json: { ok: true, version: c.version + 1, settings: next } };
     }
-    if (p === '/state') return { json: { ok: true, mode: current().settings.mode, paused: current().settings.paused, halted: s.kills ? 'Tony pressed the kill switch' : null, killPending: false, lastCheck: Date.parse('2026-11-27T14:45:00Z') } };
+    if (p === '/state') return { json: { ok: true, mode: current().settings.mode, paused: current().settings.paused, halted: s.kills ? 'Tony pressed the kill switch' : null, killPending: !!s.pending, lastCheck: Date.parse('2026-11-27T14:45:00Z') } };
     if (p === '/lab/runs') return { json: { ok: true, runs: [{ id: 'run-1', session: 'premarket', day: '2026-11-27', started: Date.parse('2026-11-27T12:50:00Z'), outcome: 'ok', count: 2 }] } };
     if (p === '/research/request') { s.research++; return { json: { ok: true, id: 1 } }; }
     if (p === '/refresh' && m === 'POST') return { json: { ok: true, state: body.source === 'news' ? 'queued' : 'refused', why: 'today\'s 2 refreshes are used' } };
     if (p === '/refresh') return { json: FRESH() };
-    if (p === '/bot/kill') { if (body.confirm !== true) return { status: 400, json: { ok: false } }; s.kills++; return { json: { ok: true, halted: true, canceled: 0, closing: [], positions: [], orders: [], problems: [] } }; }
+    if (p === '/bot/kill') { if (body.confirm !== true) return { status: 400, json: { ok: false } }; s.kills++;
+      // Audit 2026-12-22 (finding 4): paper flat, Live (mock) left with AMD and its orders unread: a 502 that still halted.
+      s.pending = true;
+      return { status: 502, json: { ok: true, halted: true, canceled: 0, closing: [], positions: [], orders: [], problems: [], checkedAt: Date.parse('2026-11-27T15:10:00Z'),
+        live: { ok: false, halted: true, positions: [{ symbol: 'AMD', qty: '3', side: 'long' }], orders: null, problems: ['Read remaining orders: 500'] } } }; }
+    if (p === '/bot/recheck') { if (body.confirm !== true) return { status: 400, json: { ok: false } }; s.rechecks = (s.rechecks || 0) + 1; s.pending = false; return { json: { ok: true, halted: true, pending: false, positions: [], orders: [], problems: [] } }; }
     return { status: 404, json: { ok: false, error: 'no route ' + p } };
   };
   return s;
@@ -181,6 +186,12 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
     await js(`${q('[data-ncx="kill"]')}.click(); 1`); await until(`!!${q('[data-ncx-confirm="kill"] [data-ncx="yes"]')}`, 3000);
     await js(`${q('[data-ncx-confirm="kill"] [data-ncx="yes"]')}.click(); 1`);
     ok('...Kill now sends the confirmed kill and shows the halt and the report', await until(`/Halted: Tony pressed the kill switch/.test(${q('[data-ncx-group="status"]')}.innerText) && !!${q('[data-ncx-killreport]')}`, 6000) && bot.kills === 1);
+    ok('...the report names both books: paper flat, Live (mock) still holding AMD, its orders unread',
+      await js(`var t=${q('[data-ncx-killreport]')}.innerText; return /Paper: flat/.test(t) && /Live \\(mock\\): not flat yet, still open: AMD 3; its orders could not be read/.test(t);`), await js(`return ${q('[data-ncx-killreport]')}.innerText;`));
+    ok('...while the kill is unfinished: Recheck, never Resume after halt', !!(await js(`return !!${q('[data-ncx="kill-recheck"]')} && !${q('[data-ncx="unhalt"]')};`)));
+    await js(`${q('[data-ncx="kill-recheck"]')}.click(); 1`);
+    ok('...Recheck reads again; once flat Resume after halt shows, and nothing resumed', await until(`!!${q('[data-ncx="unhalt"]')} && !${q('[data-ncx="kill-recheck"]')}`, 6000)
+      && bot.rechecks === 1 && /Halted: Tony pressed the kill switch/.test(await js(`return ${q('[data-ncx-group="status"]')}.innerText;`)));
     ok('History lists the changes, newest first, by you', await js(`var t=${q('[data-ncx-group="history"]')}.innerText; return /v8/.test(t) && t.indexOf('v8') < t.indexOf('v2') && /You ·/.test(t);`), await js(`return ${q('[data-ncx-group="history"]')}.innerText;`));
     await js(`${q('[data-ncx="undo"]')}.click(); 1`);
     ok('Undo saves the previous version\'s settings as a new version (undoing Turn back on restores the stored off; Turn back on returns)', await until(`/Version 10 ·/.test(${q('[data-ncx-group="status"]')}.innerText) && !!${q('[data-ncx="turn-on"]')}`, 6000) && (() => { const x = bot.posted.filter((y) => y.p === '/settings').pop(); return /undo v9/.test(x.body.reason) && x.body.settings.mode === 'off'; })(),

@@ -40,11 +40,19 @@ export async function getHosts(env, now = Date.now()) {
  *  each job's last result (lib/issues.js opens and resolves issues from it); `claude` = what MAGI last read of Claude's
  *  usage windows ({ fiveHour, sevenDay: { used, resetsAt }, at }), kept with the beat so the Desk shows when the Scouts'
  *  Claude resets. Batch 16 HR4: `seen` = how new each source's copy is; the answer's `refresh` = the open refreshes. */
+/** Audit 2026-12-22 (finding 7): the Live Desk's own word on its minute (A1-Priv tools/strat/live-desk.mjs minuteTick). */
+function deskOf(d) {
+  if (!d || typeof d !== 'object') return null;
+  const n = (x) => (Number.isFinite(x) ? x : null);
+  return { ok: d.ok !== false, readFailed: d.readFailed === true, intentFailed: d.intentFailed === true, newestBar: n(d.newestBar), symbols: n(d.symbols), freshSymbols: n(d.freshSymbols) };
+}
+
 export async function postBeat(env, b, now = Date.now()) {
   if (!b || !HOSTS.includes(b.host)) return bad('host must be one of ' + HOSTS.join(', '));
   const jobs = Array.isArray(b.jobs) ? b.jobs.filter((j) => JOBS.includes(j) || j === 'live-desk').slice(0, 12) : [];
   const claude = claudeOf(b.claude), seen = seenOf(b.seen);
-  const v = { jobs, ...(typeof b.version === 'string' ? { version: b.version.slice(0, 40) } : {}), ...(claude ? { claude } : {}), ...(Object.keys(seen).length ? { seen } : {}) };
+  const desk = deskOf(b.desk);
+  const v = { jobs, ...(typeof b.version === 'string' ? { version: b.version.slice(0, 40) } : {}), ...(claude ? { claude } : {}), ...(Object.keys(seen).length ? { seen } : {}), ...(desk ? { desk } : {}) };
   await env.DB.prepare(UPSERT).bind('host:' + b.host, JSON.stringify(v), now).run();
   let issues = null;
   try { issues = await noteBeat(env, b.host, b.health, now); } catch (e) { console.warn('Helios issues (beat):', e.message); }

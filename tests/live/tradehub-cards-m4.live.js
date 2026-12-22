@@ -40,7 +40,9 @@ const ok = (name, cond, extra) => {
   const CARD = `[data-mk] .lay-card[data-card="${first}"]`;
   const t1 = await tools(CARD);
   ok('the "..." menu replaces collapse, group and remove', t1.more && !t1.fold && !t1.group && !t1.hide, JSON.stringify(t1));
-  ok('the card tools are 40 px', t1.size >= 40, t1.size);
+  // Since 2026-12-10 (A1-Priv TradeHub/ui/look-v2-refine.css section 8) a card's head buttons size to the CARD: under
+  // 380 px wide they are 26 px so their outlines stay inside the head (a phone card is ~360 px).
+  ok('the card tools fit the head (26 px or more)', t1.size >= 26, t1.size);
   ok('one column: every card is full width', await js(`var cs=[...document.querySelectorAll('[data-mk] .lay-card')].filter(function(e){return e.offsetParent;}); var g=document.querySelector('[data-mk] .lay-grid').getBoundingClientRect(); return cs.every(function(e){ var r=e.getBoundingClientRect(); return Math.abs(r.width - g.width) < 2; });`));
   const openMenu = async () => { await js(`document.querySelector('${CARD} .lay-tools [data-act="more"]').click(); return 1;`); await sleep(300); };
   await openMenu();
@@ -84,15 +86,17 @@ const ok = (name, cond, extra) => {
   console.log('\n2. Tablet (820)');
   await set(820, 1180, true);
   await boot({ quant: true }); await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(1200);
-  const t2 = await tools(CARD);
-  ok('the tools as on a desktop (no "..." menu), 36 px', !t2.more && t2.fold && t2.hide && t2.size >= 36, JSON.stringify(t2));
+  // look-v2-refine.css section 8: a card narrower than 560 px shows the "..." menu at any width, so a full-width card
+  // (Sectors, 8 of 8 columns) is the one that keeps its three tools, 32 px on a tablet.
+  const t2 = await tools('[data-mk] .lay-card[data-card="sectors"]');
+  ok('a wide card keeps its tools (no "..." menu), 32 px', !t2.more && t2.fold && t2.hide && t2.size >= 32, JSON.stringify(t2));
   ok('two columns: two cards side by side', await js(`var cs=[...document.querySelectorAll('[data-mk] .lay-card')].filter(function(e){return e.offsetParent;}).map(function(e){return e.getBoundingClientRect();}); return cs.some(function(a){ return cs.some(function(b){ return a!==b && Math.abs(a.top-b.top)<2 && b.left > a.right; }); });`));
   ok('the layout is the tablet one (8 columns)', await js(`return document.querySelector('[data-mk] .lay').dataset.cls === 'tablet' && getComputedStyle(document.querySelector('[data-mk] .lay-grid')).gridTemplateColumns.split(' ').length === 8;`), await js(`return document.querySelector('[data-mk] .lay').dataset.cls;`));
 
   console.log('\n3. Desktop (1280)');
   await set(1280, 800, false);
   await boot({ quant: true }); await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(1200);
-  const t3 = await tools(CARD);
+  const t3 = await tools('[data-mk] .lay-card[data-card="macro"]');   // a wide card (12 of 12): a narrow one shows "..." (section 8)
   const coarse = await js(`return matchMedia('(pointer: coarse)').matches;`);   // the emulator's finger can linger after the touch screens
   ok('no "..." menu; collapse, group and remove as they were (26 px, 34 with a finger)', !t3.more && t3.fold && t3.group && t3.hide && t3.size === (coarse ? 34 : 26), JSON.stringify(t3) + ' coarse ' + coarse);
 

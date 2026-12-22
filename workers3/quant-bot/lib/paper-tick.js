@@ -29,7 +29,7 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
   if (session.openMin == null || (!session.open && !session.closedForDay)) return { skipped: 'market-unavailable' };
   intents = unionHeld(intents, liveHeld);   // Batch 13: Live (mock)'s open rows get their exits too (lib/live.js)
   const held = intents.filter((row) => ['held', 'closing'].includes(row.status)).map((row) => ({
-    id: row.client_id, sym: row.symbol, side: row.side, style: row.style, opened: row.opened || row.requested, spec: JSON.parse(row.spec),
+    id: row.client_id, book: row.book || 'paper', sym: row.symbol, side: row.side, style: row.style, opened: row.opened || row.requested, spec: JSON.parse(row.spec),
     entry: Number(row.entry_price), stop: Number(row.stop), stop0: row.stop0 == null ? Number(row.stop) : Number(row.stop0),
     target: row.target == null ? null : Number(row.target), scaled: scaledOf(row),   // AQ7: a part taken at T1 (lib/orders.js)
   }));

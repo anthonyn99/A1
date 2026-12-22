@@ -70,7 +70,8 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
       await js('cb.click();');
       assert.ok(await until(ch + '.info().volumeProfile == null', 5000));
       if (width === 1280) {
-        const colors = await js(`const url = performance.getEntriesByType('resource').find(r => r.name.includes('/ui/chart-profile.js')).name;
+        const colors = await js(`const hit = performance.getEntriesByType('resource').find(r => r.name.includes('/ui/chart-profile.js'));   // the resource buffer holds 250 entries; TradeHub loads more
+          const url = hit ? hit.name : new URL('TradeHub/ui/chart-profile.js', location.href).href;
           const { drawProfile } = await import(url);
           const profile = { rows: [{ low: 0, high: 1, volume: 2 }, { low: 1, high: 2, volume: 4 }],
             peak: 4, bottom: 0, top: 0, poc: NaN, vah: NaN, val: NaN, hoverIndex: 0 };
@@ -84,11 +85,12 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
           drawProfile(target, profile, { y: price => 100 - price * 20 });
           return JSON.stringify([blueHover, context.colors]);`);
         const [blueHover, grayHover] = JSON.parse(colors);
-        assert.match(blueHover[0], /194, 230/);
-        assert.match(grayHover[1], /184, 202/);
+        assert.match(blueHover[0], /22, 172, 207/);   // ui/chart-profile.js's hover tones since 2026-12-06
+        assert.match(grayHover[1], /156, 160, 177/);
         assert.notEqual(blueHover[0], grayHover[0]);
         assert.notEqual(blueHover[1], grayHover[1]);
-        const tickResult = await js(`const url = performance.getEntriesByType('resource').find(r => r.name.includes('/ui/chart-profile.js')).name;
+        const tickResult = await js(`const hit = performance.getEntriesByType('resource').find(r => r.name.includes('/ui/chart-profile.js'));   // the resource buffer holds 250 entries; TradeHub loads more
+          const url = hit ? hit.name : new URL('TradeHub/ui/chart-profile.js', location.href).href;
           const { profileStudy } = await import(url);
           const candles = [{ t: 1, l: 10, h: 12, v: 5 }];
           let paints = 0;

@@ -36,6 +36,7 @@ import { traderOf, pruneBrain } from './desk.js';
 import { roleOf } from '../core/roles.js';
 import { forecastBlock, usesForecast } from '../core/market-forecast.js';
 import { forecastView } from './forecasts.js';
+import { settle, rOf, pendingByVersion, LEDGER_HOLD_DAYS } from './ledger.js';
 export { LIFE_DEFAULTS, LIFE_RANGES, lifeSettings, patchLife } from './life-rules.js';
 
 export const LIVE = ['paper', 'active'];
@@ -95,21 +96,12 @@ export async function tradesOf(db, id, version, from = 0) {
   const { results } = await db.prepare(
     // R is measured against the stop the order OPENED with (stop0): a trailed stop moved `stop` (D5), which once shrank the
     // risk and inflated R (D8 found it).
-    "SELECT o.client_id, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    "SELECT o.client_id, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.status, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
     "WHERE o.strategy = ? AND o.version = ? AND o.status = 'closed' AND o.requested >= ? ORDER BY f.ts").bind(id, version, Number(from) || 0).all();
-  const by = new Map();
-  for (const r of results) {
-    const t = by.get(r.client_id) || { id: r.client_id, side: r.side, entry: r.entry_price, stop: r.stop, opened: 0, cash: 0, at: 0 };
-    const opens = (r.side === 'long') === (r.fside === 'buy');
-    if (opens) t.opened += r.qty;
-    t.cash += (r.fside === 'sell' ? 1 : -1) * r.qty * r.price;
-    t.at = Math.max(t.at, r.ts);
-    by.set(r.client_id, t);
-  }
-  return [...by.values()].filter((t) => t.opened > 0).sort((a, b) => a.at - b.at).map((t) => {
-    const risk = Math.abs(t.entry - t.stop) * t.opened;
-    return { id: t.id, at: t.at, pnl: r2(t.cash), r: risk > 0 ? t.cash / risk : null };
-  });
+  // Audit 2026-12-22 (finding 1, lib/ledger.js): only trades whose fills balance are graded; one still waiting on its
+  // closing fill is left out of every number until it does.
+  return [...settle(results).values()].filter((t) => t.final).sort((a, b) => a.at - b.at)
+    .map((t) => ({ id: t.id, at: t.at, pnl: r2(t.cash), r: rOf(t) }));
 }
 
 /** Trades → the numbers the rules read. */
@@ -526,13 +518,24 @@ export async function review(env, at, { force = false } = {}) {
   const life = lifeSettings(settings.lifecycle), limits = settings.limits;
   const rows = (await rowsOf(db)).filter((r) => ['paper', 'active', 'paused'].includes(r.stage) && (r.stage !== 'paused' || ['paper', 'active'].includes(r.prior_stage)));
   const out = [];
+  // Audit 2026-12-22 (finding 1): a version with a closed trade still waiting on fills makes no decision today (no stage
+  // move, no size or conviction change); its numbers count only the trades that balance. One read for every version. A gap
+  // older than LEDGER_HOLD_DAYS stops holding (it stays out of every number, and lib/orders.js repairFills raises it as an
+  // incident), so one unrepairable record cannot freeze a strategy for good.
+  const unsettled = await pendingByVersion(db, at - LEDGER_HOLD_DAYS * 86_400_000);
   for (const row of rows) {
     const trades = await tradesOf(db, row.id, row.version, row.trial_from), st = statsOf(trades);
-    const sx = sizeFactor(trades.map((t) => t.r));   // D8b: smaller after a losing streak, back up a win at a time
+    const waiting = (unsettled.get(row.id + ':' + row.version) || []).filter((t) => t.requested >= (Number(row.trial_from) || 0));
+    const sx = waiting.length ? { x: Number(row.size_x) || 1, why: null } : sizeFactor(trades.map((t) => t.r));   // D8b: smaller after a losing streak, back up a win at a time
     const tradedToday = row.stage !== 'paused' && (row.since == null || row.since < nyMidnight(day) + closeOf(day) * 60000) && row.last_day !== day;
     const paperDays = (Number(row.paper_days) || 0) + (tradedToday ? 1 : 0);
-    const conv = life.calibratedSizing ? calibratedOf(trades, row.report) : convictionOf(st, row.report?.expectancyR);
     const before = Number(row.conviction) || 0;
+    const conv = waiting.length ? { conviction: before, pWin: null, e: 0, ePaper: null, n: trades.length }
+      : life.calibratedSizing ? calibratedOf(trades, row.report) : convictionOf(st, row.report?.expectancyR);
+    if (waiting.length) {
+      await logEvent(db, { key: ['ledger-hold', row.id, row.version, day].join('-'), ts: at, kind: 'guard', strategy: row.id, version: row.version,
+        why: `Review held: ${waiting.length} closed trade${waiting.length === 1 ? '' : 's'} still wait${waiting.length === 1 ? 's' : ''} on ${waiting.length === 1 ? 'its' : 'their'} closing fills (${waiting.slice(0, 3).map((t) => t.id).join(', ')}), so no stage, size or conviction change today` });
+    }
     await db.prepare('INSERT INTO strategy_life (id, version, stage, since, updated) VALUES (?,?,?,?,?) ON CONFLICT(id, version) DO NOTHING').bind(row.id, row.version, row.stage, row.updated, at).run();
     await db.prepare('UPDATE strategy_life SET trades = ?, wins = ?, gross_win = ?, gross_loss = ?, sum_r = ?, r_trades = ?, pnl = ?, peak = ?, paper_days = ?, last_day = ?, conviction = ?, size_x = ?, updated = ? WHERE id = ? AND version = ?')
       .bind(st.trades, st.wins, st.grossWin, st.grossLoss, st.sumR, st.rTrades, st.pnl, st.peak, paperDays, tradedToday ? day : row.last_day, conv.conviction, sx.x, at, row.id, row.version).run();
@@ -547,11 +550,11 @@ export async function review(env, at, { force = false } = {}) {
           : `Conviction ${before.toFixed(2)} → ${conv.conviction.toFixed(2)}: ${st.rTrades} paper trades at ${conv.ePaper == null ? 'n/a' : conv.ePaper.toFixed(2)} R, backtest ${Number.isFinite(row.report?.expectancyR) ? row.report.expectancyR.toFixed(2) : 'n/a'} R, shrunk to ${conv.e.toFixed(2)} R` });
     }
     const cur = { ...row, paper_days: paperDays, last_day: tradedToday ? day : row.last_day, conviction: conv.conviction };
-    const killed = row.stage === 'paused' ? null : killReason(st, row, life, limits);
+    const killed = row.stage === 'paused' || waiting.length ? null : killReason(st, row, life, limits);
     let verdict = killed ? { stage: 'killed', why: killed } : null;
-    if (!verdict && row.stage === 'paper') verdict = trialVerdict(st, paperDays, life);
+    if (!verdict && row.stage === 'paper' && !waiting.length) verdict = trialVerdict(st, paperDays, life);
     const back = verdict && (await move(db, cur, verdict.stage, verdict.why, at)) && INACTIVE.includes(verdict.stage) ? await revertParent(db, row, at) : null;
-    out.push({ id: row.id, version: row.version, stage: verdict ? verdict.stage : row.stage, ...(back ? { reverted: back } : {}), ...(({ rs, sdR, ...x }) => x)(st), pf: st.pf === Infinity ? null : st.pf, paperDays, conviction: conv.conviction, why: verdict?.why || null });
+    out.push({ id: row.id, version: row.version, stage: verdict ? verdict.stage : row.stage, ...(back ? { reverted: back } : {}), ...(({ rs, sdR, ...x }) => x)(st), pf: st.pf === Infinity ? null : st.pf, paperDays, conviction: conv.conviction, why: verdict?.why || null, ...(waiting.length ? { held: 'accounting', waiting: waiting.length } : {}) });
   }
   // Shadow records (2026-12-05 night): stopped only on evidence (shadowVerdict); the promotions happen in admit.
   const totals = await shadowTotals(db), shadows = [];
@@ -731,29 +734,36 @@ export async function paperDetail(db, rows) {
   if (!rows.length) return out;
   const ids = [...new Set(rows.map((r) => r.id))].slice(0, 40);
   const { results } = await db.prepare(
-    'SELECT o.client_id, o.strategy, o.version, o.side, o.entry_price, o.stop, o.stop0, o.requested, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id ' +
+    'SELECT o.client_id, o.strategy, o.version, o.side, o.entry_price, o.stop, o.stop0, o.requested, o.order_body, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id ' +
     `WHERE o.status = 'closed' AND o.strategy IN (${ids.map(() => '?').join(',')}) ORDER BY f.ts`).bind(...ids).all();
-  const from = new Map(rows.map((r) => [r.id + ':' + r.version, Number(r.trial_from) || 0])), by = new Map();
-  for (const r of results) {
-    const key = r.strategy + ':' + r.version;
-    if (!from.has(key) || r.requested < from.get(key)) continue;
-    const t = by.get(r.client_id) || { key, side: r.side, entry: r.entry_price, stop0: r.stop0 ?? r.stop, moved: r.stop0 != null && r.stop !== r.stop0, opened: 0, cash: 0, openCost: 0 };
-    const opens = (r.side === 'long') === (r.fside === 'buy');
-    if (opens) { t.opened += r.qty; t.openCost += r.qty * r.price; }
-    t.cash += (r.fside === 'sell' ? 1 : -1) * r.qty * r.price;
-    by.set(r.client_id, t);
-  }
-  for (const t of by.values()) {
-    if (!(t.opened > 0)) continue;
-    const d = out.get(t.key) || { rs: [], slipSum: 0, fills: 0, moved: 0, trades: 0 };
-    const risk = Math.abs(t.entry - t.stop0) * t.opened, avgIn = t.openCost / t.opened;
+  const from = new Map(rows.map((r) => [r.id + ':' + r.version, Number(r.trial_from) || 0]));
+  const kept = results.filter((r) => from.has(r.strategy + ':' + r.version) && r.requested >= from.get(r.strategy + ':' + r.version));
+  const info = new Map(kept.map((r) => [r.client_id, r]));
+  for (const t of settle(kept.map((r) => ({ ...r, stop: r.stop0 ?? r.stop, status: 'closed' }))).values()) {
+    if (!t.final) continue;   // audit finding 1: a trade still waiting on fills is not evidence yet
+    const r = info.get(t.id), key = r.strategy + ':' + r.version;
+    const d = out.get(key) || { rs: [], slipSum: 0, fills: 0, benchSum: 0, benched: 0, moved: 0, trades: 0 };
+    const risk = Math.abs(t.entry - t.stop) * t.opened, avgIn = t.openCost / t.opened;
     if (risk > 0) d.rs.push(t.cash / risk);
+    // Audit 2026-12-22 (finding 17): against its own limit a limit fill always looks free (slipSum, kept as price
+    // improvement); the readiness check reads the shortfall against the price Helios decided at (order_body.bench).
     d.slipSum += (t.side === 'long' ? avgIn - t.entry : t.entry - avgIn); d.fills++;
-    if (t.moved) d.moved++;
+    const bench = benchPrice(r.order_body);
+    if (bench) { d.benchSum += (t.side === 'long' ? avgIn - bench : bench - avgIn); d.benched++; }
+    if (r.stop0 != null && r.stop !== r.stop0) d.moved++;
     d.trades++;
-    out.set(t.key, d);
+    out.set(key, d);
   }
   return out;
+}
+
+const benchPrice = (body) => { try { const b = body && JSON.parse(body).bench; return b && Number(b.price) > 0 ? Number(b.price) : null; } catch (e) { return null; } };
+/** Finding 17: readiness's fills figure. `fills`/`avg` count only fills with a decision price (shortfall a share, adverse
+ *  positive); `vsLimit` is the old figure against the limit (price improvement shows negative); `unknown` the fills from
+ *  before the decision price was kept. Too few measured fills reads as "not enough fills yet", never as a pass. */
+export function slipOf(d, model) {
+  if (!d || !d.fills) return null;
+  return { fills: d.benched || 0, avg: d.benched ? d.benchSum / d.benched : 0, model, vsLimit: d.slipSum / d.fills, unknown: d.fills - (d.benched || 0) };
 }
 
 /** One paper strategy's live readiness (core/readiness.js): its life row, its paper detail and its shadow twin's record.
@@ -765,7 +775,7 @@ export function readinessOf(r, spec, d, total, life) {
   const pf = r.gross_loss > 0 ? r.gross_win / r.gross_loss : r.gross_win > 0 ? Infinity : null;
   return readiness({ style, need, sessions: r.paper_days || 0, critic: criticOf(r), replay: { signals: r.signals || 0, matched: r.matched || 0 },
     paper: { trades: n, wins: r.wins || 0, pf, pnl: r.pnl || 0, rs: d ? d.rs : [] }, shadow: total ? shadowStats(total) : null,
-    slip: d && d.fills ? { fills: d.fills, avg: d.slipSum / d.fills, model } : null,
+    slip: slipOf(d, model),
     trail: spec.exit && Array.isArray(spec.exit.trail) && spec.exit.trail.length ? { on: true, moved: d ? d.moved : 0, trades: d ? d.trades : 0 } : null });
 }
 
@@ -841,7 +851,7 @@ export async function getTrades({ DB }, url) {
   const by = new Map();
   for (const r of results) {
     const t = by.get(r.client_id) || { id: r.client_id, strategy: r.strategy, version: r.version, symbol: r.symbol, side: r.side, entry: r.entry_price, stop: r.stop, stopNow: r.stop_now, target: r.target, why: r.why, thesis: r.thesis, expect: r.expect, opened: r.opened, qty: 0, cash: 0, closed: 0, status: r.status, fills: [] };
-    if ((r.side === 'long') === (r.fside === 'buy')) t.qty += r.qty;
+    if ((r.side === 'long') === (r.fside === 'buy')) t.qty += r.qty; else t.out = (t.out || 0) + r.qty;
     t.cash += (r.fside === 'sell' ? 1 : -1) * r.qty * r.price;
     t.closed = Math.max(t.closed, r.ts);
     if (journal) t.fills.push({ id: r.fill_id, side: r.fside, at: r.ts, qty: r.qty, price: r.price });
@@ -863,9 +873,14 @@ export async function getTrades({ DB }, url) {
     const risk = Math.abs(t.entry - t.stop) * t.qty, ev = moves.get(t.id) || [], exit = exitOf(ev, t);
     // Batch 12 AQ4: what Helios expected (stored at entry) and, once closed, how the trade did against it.
     // 2026-12-17: an open trade has no result yet. Its cash is only the purchase, which read as a loss of the whole position.
-    const done = t.status === 'closed', r = done && risk > 0 ? t.cash / risk : null, expect = parseReport(t.expect);
+    // Audit 2026-12-22 (finding 1, lib/ledger.js): a closed trade whose closing shares do not equal its opening shares is
+    // broker-flat but not final; it shows as pending accounting, with no P&L, R or grade until its fills balance.
+    const flat = t.status === 'closed', balanced = Math.abs((t.out || 0) - t.qty) <= 1e-6, done = flat && balanced;
+    const r = done && risk > 0 ? t.cash / risk : null, expect = parseReport(t.expect);
     const score = expect && done ? scoreOf(expect, { r, bars: barsHeld(expect.tf, t.opened, t.closed) }) : null;
     return { id: t.id, strategy: t.strategy, version: t.version, symbol: t.symbol, side: t.side, opened: t.opened, closed: t.closed, pnl: done ? Math.round(t.cash * 100) / 100 : null, r,
+      ...(flat && !balanced ? { pending: true, pendingWhy: (t.out || 0) > t.qty ? `${+(((t.out || 0) - t.qty).toFixed(4))} more shares closed than opened (a duplicated fill); no result until it is reconciled`
+        : `${+((t.qty - (t.out || 0)).toFixed(4))} of ${t.qty} shares have no closing fill recorded yet; no result until they do` } : {}),
       ...(expect ? { expect, score } : {}),
       ...(journal ? { status: t.status, stop: t.stop, stopNow: t.stopNow, target: t.target, entry: t.entry, why: t.why, thesis: t.thesis, exitWhy: exit ? exit.why : null,
         stopMoves: ev.filter((e) => e.kind === 'stop-move').map((e) => ({ at: e.ts, why: e.why })), fills: t.fills } : {}) };

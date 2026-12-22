@@ -35,6 +35,7 @@ export const JOBS = {
   outlook: { agent: 'quant', label: 'Daily outlook', severity: 'warn', what: 'the day\'s outlook was not written or graded' },   // HR6
   macro: { agent: 'researcher', label: 'Macro figures', severity: 'warn', what: 'FRED\'s yields, credit and release figures were not read; Helios works from the last ones' },   // HR11 (A1-Priv tools/macro-feed.mjs)
   books: { agent: 'guardian', label: 'Trade records', severity: 'error', what: 'Helios\'s stored trades and Alpaca\'s do not agree' },   // HR8 (lib/books.js)
+  'books-live': { agent: 'guardian', label: 'Live (mock) trade records', severity: 'error', what: 'Live (mock)\'s stored trades and its Alpaca account do not agree' },   // audit 2026-12-22 finding 8
   study: { agent: 'librarian', label: 'Content study', severity: 'warn', what: 'new posts were not studied' },
   sources: { agent: 'researcher', label: 'Internet sources', severity: 'warn', what: 'the strategy sources (Quantocracy, arXiv, ...) could not be read' },   // Batch 11 E7
   watchlist: { agent: null, label: 'Watchlist', severity: 'warn', what: 'Tony\'s watchlist was not read; the last one is used' },

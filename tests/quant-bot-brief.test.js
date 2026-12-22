@@ -225,7 +225,7 @@ test('outbox: a 5xx, a network error or a secret mismatch keeps the cursor (trie
   const { conn, env } = await fixture(t);
   await flushOutbox(env, 1);   // learn the empty journal
   conn.prepare('INSERT INTO bot_events (event_key, ts, day, kind, why) VALUES (?,?,?,?,?)').run('g1', ny(MON, '11:00'), MON, 'guard', 'three broker errors');
-  assert.match((await flushOutbox(env, 2)).skipped, /CORTEX_SECRET/);   // no secret: the cursor moves, nothing piles up
+  assert.match((await flushOutbox(env, 2)).skipped, /CORTEX_SECRET/);   // no secret: nothing read, the cursor stays (audit 2026-12-22 finding 18)
   env.CORTEX_SECRET = 'x';
   conn.prepare('INSERT INTO bot_events (event_key, ts, day, kind, why) VALUES (?,?,?,?,?)').run('g2', ny(MON, '11:05'), MON, 'guard', 'drawdown');
   let calls = 0;
@@ -235,16 +235,28 @@ test('outbox: a 5xx, a network error or a secret mismatch keeps the cursor (trie
   const seen = [];
   const ok = async (u, init) => { seen.push(JSON.parse(init.body).items.map((i) => i.body)); return new Response('{"ok":true,"fired":[]}', { status: 200 }); };
   await flushOutbox(env, 5, { fetchFn: ok });
-  assert.deepEqual(seen, [['drawdown']]);   // the same item, once, after the outage
+  assert.deepEqual(seen, [['three broker errors', 'drawdown']]);   // the alert held while the secret was missing, and the outage's, each once
   conn.prepare('INSERT INTO bot_events (event_key, ts, day, kind, why) VALUES (?,?,?,?,?)').run('g3', ny(MON, '11:10'), MON, 'guard', 'stale');
   assert.equal((await flushOutbox(env, 6, { fetchFn: async () => new Response('{"ok":false,"error":"bad secret"}', { status: 401 }) })).error, 'quant-api 401');
   await flushOutbox(env, 7, { fetchFn: ok });
-  assert.deepEqual(seen, [['drawdown'], ['stale']]);   // the two secrets matched again: the batch goes out
+  assert.deepEqual(seen, [['three broker errors', 'drawdown'], ['stale']]);   // the two secrets matched again: the batch goes out
   conn.prepare('INSERT INTO bot_events (event_key, ts, day, kind, why) VALUES (?,?,?,?,?)').run('g4', ny(MON, '11:15'), MON, 'guard', 'malformed');
   assert.match((await flushOutbox(env, 8, { fetchFn: async () => new Response('{"ok":false,"error":"bad item"}', { status: 400 }) })).error, /400: bad item/);
   await flushOutbox(env, 9, { fetchFn: ok });
   assert.equal(seen.length, 2);   // a 400 batch is not resent
   assert.equal(calls, 1);
+  assert.equal(JSON.parse(conn.prepare("SELECT v FROM bot_meta WHERE k = 'outbox:failed'").get().v)[0].status, 400, 'a refused batch is kept for Tony to see');
+  // Finding 18: a rate limit keeps the cursor and honors Retry-After; the next allowed tick delivers it, once.
+  conn.prepare('INSERT INTO bot_events (event_key, ts, day, kind, why) VALUES (?,?,?,?,?)').run('g5', ny(MON, '11:20'), MON, 'guard', 'rate limited');
+  const limited = await flushOutbox(env, 10, { fetchFn: async () => new Response('{}', { status: 429, headers: { 'retry-after': '120' } }) });
+  assert.equal(limited.error, 'quant-api 429');
+  let early = 0;
+  assert.match((await flushOutbox(env, 60_000, { fetchFn: async () => { early++; return new Response('{}', { status: 200 }); } })).skipped, /rate limited/);
+  assert.equal(early, 0, 'no call inside the Retry-After');
+  await flushOutbox(env, 200_000, { fetchFn: ok });
+  assert.deepEqual(seen[2], ['rate limited']);
+  await flushOutbox(env, 260_000, { fetchFn: ok });
+  assert.equal(seen.length, 3, 'delivered exactly once');
 });
 
 test('outbox review: shadow verdict stages read right, Tony\'s settings saves stay quiet, a late run is announced once, a broken brief never blocks', async (t) => {

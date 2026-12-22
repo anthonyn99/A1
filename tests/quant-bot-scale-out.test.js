@@ -60,12 +60,13 @@ function realD1() {
   const read = (cid = 'nc-s-1-AMD-1') => db.sql.prepare('SELECT * FROM bot_order_intents WHERE client_id = ?').get(cid);
   const legsOpen = [{ id: 'b1', symbol: 'AMD', side: 'buy', status: 'filled', legs: [
     { id: 'leg-tp', symbol: 'AMD', side: 'sell', type: 'limit', status: 'new', qty: '10', filled_qty: '0', group_id: 'g' },
-    { id: 'leg-stop', symbol: 'AMD', side: 'sell', type: 'stop', status: 'held', qty: '10', filled_qty: '0', group_id: 'g' }] }];
+    { id: 'leg-stop', symbol: 'AMD', side: 'sell', type: 'stop', status: 'held', qty: '10', filled_qty: '0', group_id: 'g', stop_price: '98' }] }];
   const calls = [];
   let left = { symbol: 'AMD', side: 'long', qty: '5', qty_available: '5', avg_entry_price: '100.10' };
   const broker = {
     async cancel(id) { calls.push(['cancel', id]); if (id === 'leg-stop') { const e = new Error('gone'); e.status = 422; throw e; } },
-    async orderWithLegs(id) { calls.push(['get', id]); return { id, status: id === 'b1' ? 'filled' : 'canceled', legs: [] }; },
+    // The part's market order fills (audit 2026-12-22 finding 3: only Alpaca's filled_qty counts as sold).
+    async orderWithLegs(id) { calls.push(['get', id]); return id === 'part-1' ? { id, status: 'filled', qty: '5', filled_qty: '5', filled_avg_price: '102' } : { id, status: id === 'b1' ? 'filled' : 'canceled', legs: [] }; },
     async submit(body) { calls.push(['submit', body]); return body.type === 'market' ? { id: 'part-1', symbol: 'AMD', side: 'sell', type: 'market', status: 'new', qty: body.qty } : { id: 'stop-new', ...body, status: 'new' }; },
     async position() { return left; },
     async orders() { return []; },
@@ -83,6 +84,19 @@ function realD1() {
   ok('journaled in plain words', ev && /^Part taken at T1: 5 of 10 shares sold at market at 1 R; the rest's stop moves to breakeven at \$100\.10, from \$98\.00/.test(ev.why), ev && ev.why);
   const n = calls.length;
   ok('once a trade: a second call does nothing', await O.scaleOutIntent(db, broker, read(), s, now + M5, legsOpen, position) === false && calls.length === n);
+
+  // Audit finding 3: Alpaca accepts the part and fills none. Nothing is recorded as sold, the stop stays at the plan, the
+  // journal says so, and the order stays in the leg history so its later fill still counts to the trade.
+  db.sql.exec("DELETE FROM bot_order_intents; DELETE FROM bot_events"); ins('nc-s-1-AMD-4', 10); calls.length = 0;
+  left = { symbol: 'AMD', side: 'long', qty: '10', qty_available: '5' };   // half the shares held by the working sell
+  const slow = { ...broker, async orderWithLegs(id) { calls.push(['get', id]); return id === 'part-1' ? { id, status: 'accepted', qty: '5', filled_qty: '0' } : { id, status: 'canceled', legs: [] }; } };
+  const out = {};
+  await O.scaleOutIntent(db, slow, read('nc-s-1-AMD-4'), s, now, legsOpen, position, out);
+  const r4 = read('nc-s-1-AMD-4'), b4 = JSON.parse(r4.order_body);
+  ok('zero filled: nothing recorded as sold, the stop stays at the plan', b4.scaled.qty === 0 && b4.scaled.asked === 5 && b4.scaled.pending === true && r4.stop === 98, JSON.stringify(b4.scaled) + ' stop ' + r4.stop);
+  ok('zero filled: the journal describes no sale', /^Part sent at T1: 5 of 10 shares at market at 1 R; Alpaca has filled none yet; the rest keeps its stop/.test(db.sql.prepare("SELECT why FROM bot_events WHERE event_key = 'part-nc-s-1-AMD-4'").get().why));
+  ok('zero filled: the part order is kept, so its later fill counts to this trade', b4.legs.some((l) => l.id === 'part-1'));
+  ok('zero filled: the shares left are unverified, so the caller holds new entries', out.protected === false);
 
   // One share never splits: marked, no orders.
   db.sql.exec("DELETE FROM bot_order_intents"); ins('nc-s-1-AMD-2', 1); calls.length = 0;
@@ -102,9 +116,9 @@ function realD1() {
 
   // The wiring
   const shard = fs.readFileSync(path.join(WDIR, 'lib', 'shard.js'), 'utf8'), cycle = fs.readFileSync(path.join(WDIR, 'lib', 'paper-cycle.js'), 'utf8'), tick = fs.readFileSync(path.join(WDIR, 'lib', 'paper-tick.js'), 'utf8');
-  ok('the shard asks for the part once a bar, beside the trail', /outcomes\.push\(\{ scale: true, id: row\.id, \.\.\.s \}\)/.test(shard));
+  ok('the shard asks for the part once a bar, beside the trail', /outcomes\.push\(\{ scale: true, id: row\.id, book: row\.book, \.\.\.s \}\)/.test(shard));
   ok('parts never become entries; they reach the cycle on their own', /!result\.scale\)/.test(tick) && /scales: failed \? \[\] : outcomes\.filter\(\(result\) => result\.scale\)/.test(tick) && /scaled: scaledOf\(row\)/.test(tick));
-  ok('the cycle takes the part on a held row, after any exit', /else if \(raw\.has\(row\.symbol\) && scaleTo\.has\(row\.client_id\) && row\.status === 'held'\) await scaleOutIntent/.test(cycle));
+  ok('the cycle takes the part on a held row, after any exit, and holds entries when the rest is not verified', cycle.includes("else if (raw.has(row.symbol) && scaleTo.has(row.client_id) && row.status === 'held') {") && cycle.includes('scheduledAt, orders, raw.get(row.symbol), part);') && cycle.includes('if (part.protected === false) {'));
   const orders = fs.readFileSync(path.join(WDIR, 'lib', 'orders.js'), 'utf8');
   ok('a rewrite of the order history keeps the mark', /\.\.\.\(prev\.scaled \? \{ scaled: prev\.scaled \} : \{\}\)/.test(orders));
 

@@ -75,13 +75,39 @@ export function nextStop(pos, trail, ctx = {}, close = null) {
   return { stop, why };
 }
 
+/* Which bars a held position may read (2026-12-22 audit F13): ONLY bars that START at or after the fill. A bar's high,
+ * low and close are known only as a whole, so a bar that was already running when the order filled (a 10:04 fill inside
+ * the 10:00-10:05 bar) may have made its high before the fill: counting it would move a stop, take a partial or count a
+ * bar of hold on a price the position never had. That bar is skipped by the trail, the scale-out, the take-profit on the
+ * rest, the time exit and the exit signal alike (core/live-signal.js); the first bar opening at or after the fill is the
+ * first one counted, for all of them. The backtest's fills are at a bar's open (core/simulate.js), so there the entry bar
+ * itself starts at the fill and counts, the same rule; a fill inside a bar (an extended-hours limit) reads only its stop
+ * there. Conservative on purpose: a fill exactly on a bar's start counts that bar, a fill a moment later does not. */
+/** Is bar `b` one a position filled at `opened` (ms) may read? */
+export const afterFill = (b, opened) => !!b && Number.isFinite(b.t) && Number.isFinite(opened) && b.t >= opened;
+/** The index of the first bar of `bars` (oldest first) a position filled at `opened` may read, or -1 when none yet. */
+export function firstAfterFill(bars, opened) {
+  const list = bars || [];
+  for (let i = 0; i < list.length; i++) if (afterFill(list[i], opened)) return i;
+  return -1;
+}
+
+/** The backtest's bar a position filled INSIDE (core/simulate.js, an extended-hours limit; not afterFill): only the
+ *  adverse side of its range counts (a long's high may have come before the fill) → true when it reaches the stop. */
+export function insideBar(q, b) {
+  const long = q.side === 'long';
+  if (long) q.lo = Math.min(q.lo, q.stop != null ? Math.max(b.l, q.stop) : b.l); else q.hi = Math.max(q.hi, q.stop != null ? Math.min(b.h, q.stop) : b.h);
+  return q.stop != null && (long ? b.l <= q.stop : b.h >= q.stop);
+}
+
 /** The smallest move worth replacing a resting broker stop for: a cent, or a tenth of an ATR. */
 export const minMove = (atr) => Math.max(TICK, Number.isFinite(atr) && atr > 0 ? 0.1 * atr : 0);
 
 /**
  * The bot's view: replay the trail over the bars since the entry, exactly as the backtest moves it bar by bar
  * → { stop, why, bar } (bar = the index of the last bar that moved it, why its rule). bars = [{ t, h, l, c }] oldest first,
- * the entry bar first; atrs / hiN / loN = per-bar values lined up on `bars` (null where unknown).
+ * the first bar the position may read first (afterFill: in the backtest the entry bar, filled at its open; live the first
+ * bar starting at or after the fill); atrs / hiN / loN = per-bar values lined up on `bars` (null where unknown).
  */
 export function replayTrail(bars, { side, entry, stop }, trail, { atrs = [], hiN = [], loN = [] } = {}) {
   const long = side !== 'short', risk = Math.abs(entry - stop);

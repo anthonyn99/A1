@@ -99,10 +99,11 @@ async function n10a({ js, until, tab }) {
 
     if (want('TR5')) {
       await tab('catalysts');
-      const toggle = "document.querySelector('.tbx-actions [aria-expanded][title*=\"MAGI\"]').click(); 1";
+      // Batch 17 (2026-12-18): debriefs moved from MAGI to Orca; Catalysts keeps the popup as Debrief settings (its gear).
+      const toggle = "document.querySelector('.cat-dgear').click(); 1";
       await js(toggle);
       // Debrief became a popup on 2026-12-02 (it was a slide-down panel): the dialog with outlined groups, and Escape closes it.
-      ok('TR5', 'Debrief opens as a popup with outlined groups', await until("document.querySelector('.dbf-modal[role=dialog]')") && await js("const p=document.querySelector('.dbf-modal'); const g=getComputedStyle(p.querySelector('.dbf-sec')); return p.getAttribute('aria-label')==='Debrief in MAGI' && g.borderTopWidth==='1px' && ['10px','12px'].includes(g.borderRadius) && !!p.closest('.dbf-overlay');"),
+      ok('TR5', 'Debrief opens as a popup with outlined groups', await until("document.querySelector('.dbf-modal[role=dialog]')") && await js("const p=document.querySelector('.dbf-modal'); const g=getComputedStyle(p.querySelector('.dbf-sec')); return p.getAttribute('aria-label')==='Debrief settings' && g.borderTopWidth==='1px' && ['10px','12px'].includes(g.borderRadius) && !!p.closest('.dbf-overlay');"),
         await js("const p=document.querySelector('.dbf-modal'); return p ? getComputedStyle(p.querySelector('.dbf-sec')||p).borderRadius : 'no popup';"));
       await shot('tr5-debrief-' + w);
       await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1");
@@ -112,9 +113,9 @@ async function n10a({ js, until, tab }) {
       ok('TR5', 'Macro sections have solid panel fills', await until("document.querySelector('[data-cx-group]')", 8000) && await js("return [...document.querySelectorAll('[data-cx-group]')].every(e=>{const s=getComputedStyle(e);return s.borderRadius==='10px' && s.backgroundImage==='none' && s.backgroundColor!=='rgba(0, 0, 0, 0)';});"));
       await tab('prompt');
       await js("document.querySelector('[data-ctl-sub=alerts]').click(); 1");
-      const alertsLook = await until("document.querySelector('[data-ctl-sub=alerts].is-on') && document.querySelector('.tal-sec') && (document.documentElement.classList.contains('tb-v2') ? getComputedStyle(document.querySelector('[data-ctl-sub=alerts]')).color==='rgb(23, 21, 28)' : getComputedStyle(document.querySelector('[data-ctl-sub=alerts]')).backgroundColor==='rgb(192, 174, 234)')", 5000)
-        && await js("const b=document.querySelector('[data-ctl-sub=alerts]'), v2=document.documentElement.classList.contains('tb-v2'); const active=getComputedStyle(b); const fill=v2 ? 'rgb(192, 174, 234)' : active.backgroundColor; const group=getComputedStyle(document.querySelector('.tal-sec')); return [active.backgroundImage, fill, v2 ? '10px' : group.borderRadius].join('|');");
-      ok('TR5', 'Control uses a solid active tab and grouped Alerts settings', /^none\|/.test(alertsLook) && !alertsLook.includes('rgba(0, 0, 0, 0)') && alertsLook.endsWith('|10px'), alertsLook || await js("return document.querySelector('[data-ctl-pane=alerts]')?.innerText;"));
+      const alertsLook = await until("document.querySelector('[data-ctl-sub=alerts].is-on') && document.querySelector('.tal-sec') && (document.documentElement.classList.contains('tb-v2') ? (function(){ var r=document.querySelector('[data-ctl-sub=alerts]').closest('.tbv2-seg'), p=r&&r.querySelector('.tbv2-seg-pill'); return !!p && getComputedStyle(p).backgroundColor!=='rgba(0, 0, 0, 0)'; })() : getComputedStyle(document.querySelector('[data-ctl-sub=alerts]')).backgroundColor==='rgb(192, 174, 234)')", 5000)
+        && await js("const b=document.querySelector('[data-ctl-sub=alerts]'), v2=document.documentElement.classList.contains('tb-v2'); const active=getComputedStyle(b); const pill=b.closest('.tbv2-seg')&&b.closest('.tbv2-seg').querySelector('.tbv2-seg-pill'); const fill=v2 ? getComputedStyle(pill).backgroundColor : active.backgroundColor; if(v2&&getComputedStyle(pill).backgroundImage!=='none') return 'pill gradient'; const group=getComputedStyle(document.querySelector('.tal-sec')); return [active.backgroundImage, fill, v2 ? '10px' : group.borderRadius].join('|');");
+      ok('TR5', 'Control uses a solid active tab and grouped Alerts settings', /^none\|/.test(alertsLook) && !alertsLook.includes('rgba(0, 0, 0, 0)') && alertsLook.endsWith('|10px'), alertsLook || await js("const b=document.querySelector('[data-ctl-sub=alerts]'); return b ? 'class='+b.className+' color='+getComputedStyle(b).color+' bg='+getComputedStyle(b).backgroundColor+' sec='+!!document.querySelector('.tal-sec') : 'no Alerts sub-tab';"));
       ok('TR5', 'Alerts shows every notification source in its own section', await until("document.querySelector('[data-tal-group=signals-and-trades] [data-tal-kind=graded]') && document.querySelector('[data-tal-group=market] [data-tal-kind=regime]')", 5000)
         && await js("return ['price','signal','graded','regime','catalyst','data','order'].every(k=>document.querySelector('[data-tal-kind-on='+k+']')) && !!document.querySelector('[data-tal-devices]') && !!document.querySelector('[data-tal-all-off]');"));
       ok('TR5', 'Alerts fits without horizontal clipping', await js("const e=document.querySelector('[data-tal-control]'), p=document.querySelector('[data-ctl-pane=alerts]'); return e && p && e.scrollWidth <= e.clientWidth+2 && p.scrollWidth <= p.clientWidth+2;"));
@@ -123,17 +124,19 @@ async function n10a({ js, until, tab }) {
       for (const kind of ['regime', 'order']) {
         const sel = `[data-tal-kind-on=${kind}]`;
         await settled();
+        // The sub-tab's entrance (an 8 px slide) must be over first, or "before" is read mid-slide.
+        await until("document.getAnimations().every(a=>a.playState!=='running'||!isFinite(a.effect&&a.effect.getComputedTiming().endTime))", 3000);
         const alertBefore = await js(`var e=document.querySelector('${sel}'); e.scrollIntoView({block:'${kind === 'order' ? 'end' : 'center'}'}); e.focus({preventScroll:true});
           window.__alertToggleOld=e;
           var scrolls=[document.scrollingElement,...(function*(n){while(n){if(n.scrollHeight>n.clientHeight+2)yield n;n=n.parentElement;}})(e.parentElement)];
-          return {top:e.getBoundingClientRect().top, scrolls:scrolls.map(n=>n.scrollTop)};`);
+          return {top:e.getBoundingClientRect().top, scrolls:scrolls.map(n=>n.scrollTop), sc:scrolls.map(n=>(n.className||n.nodeName)+':'+n.scrollHeight+'/'+n.clientHeight), kids:[...document.querySelector('[data-tal-control]').children].map(c=>c.className+':'+Math.round(c.getBoundingClientRect().height))};`);
         await js('window.__alertToggleOld.click(); 1');
         await until(`document.querySelector('${sel}') !== window.__alertToggleOld`, 5000);
         await sleep(200);
         const alertAfter = await js(`var e=document.querySelector('${sel}');
           var scrolls=[document.scrollingElement,...(function*(n){while(n){if(n.scrollHeight>n.clientHeight+2)yield n;n=n.parentElement;}})(e.parentElement)];
-          return {top:e.getBoundingClientRect().top, scrolls:scrolls.map(n=>n.scrollTop),focused:document.activeElement===e};`);
-        ok('TR5', `switching ${kind} notifications keeps the viewport and focus still`, alertAfter.focused && Math.abs(alertAfter.top-alertBefore.top)<=2 && alertBefore.scrolls.length===alertAfter.scrolls.length && alertBefore.scrolls.every((v,i)=>Math.abs(v-alertAfter.scrolls[i])<=2), {before:alertBefore,after:alertAfter});
+          return {top:e.getBoundingClientRect().top, scrolls:scrolls.map(n=>n.scrollTop),focused:document.activeElement===e, sc:scrolls.map(n=>(n.className||n.nodeName)+':'+n.scrollHeight+'/'+n.clientHeight), kids:[...document.querySelector('[data-tal-control]').children].map(c=>c.className+':'+Math.round(c.getBoundingClientRect().height))};`);
+        ok('TR5', `switching ${kind} notifications keeps the viewport and focus still`, alertAfter.focused && Math.abs(alertAfter.top-alertBefore.top)<=2 && alertBefore.scrolls.length===alertAfter.scrolls.length && alertBefore.scrolls.every((v,i)=>Math.abs(v-alertAfter.scrolls[i])<=2), JSON.stringify({before:alertBefore,after:alertAfter}));
         await settled();
         await js(`window.__alertToggleOld=document.querySelector('${sel}'); window.__alertToggleOld.click(); 1`);
         await until(`document.querySelector('${sel}') !== window.__alertToggleOld && document.querySelector('${sel}').checked`, 5000);

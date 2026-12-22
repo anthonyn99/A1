@@ -138,7 +138,11 @@ function fakeBot() {
       if (req.method === 'POST') { const b = JSON.parse(req.postData || '{}'); L.posts.push([p, b]);
         if (p === '/live/enroll') { const r = L.ready.find((x) => x.id === b.strategy); L.ready = L.ready.filter((x) => x !== r); L.enrolled.unshift({ strategy: b.strategy, version: b.version, status: 'live', step: 0.25, enrolled: now, stepped: now, why: 'Tony sent ' + (r ? r.name : b.strategy) + ' v1 to Live (mock) at a quarter of its size', updated: now }); return { json: { ok: true, step: 0.25, said: 'Tony sent ' + (r ? r.name : b.strategy) + ' v1 to Live (mock) at a quarter of its size' } }; }
         if (p === '/live/demote') { const r = L.enrolled.find((x) => x.strategy === b.strategy); if (r) { r.status = 'demoted'; r.why = 'Tony sent it back to paper'; } return { json: { ok: true, said: 'back to paper' } }; }
-        if (p === '/live/kill') { L.halted = 'Tony pressed the kill switch'; return { json: { ok: true, halted: true, positions: [], orders: [], problems: [] } }; }
+        // Audit 2026-12-22 (finding 4): s.killLeaves = a kill that leaves AMD open (502, kill_pending) until a recheck finds it flat.
+        if (p === '/live/kill') { L.halted = 'Tony pressed the kill switch';
+          if (s.killLeaves) { L.killPending = true; return { status: 502, json: { ok: false, halted: true, positions: [{ symbol: 'AMD', qty: '3', side: 'long' }], orders: null, problems: ['Read remaining orders: 500'], checkedAt: now } }; }
+          return { json: { ok: true, halted: true, positions: [], orders: [], problems: [] } }; }
+        if (p === '/live/recheck') { L.killPending = false; return { json: { ok: true, halted: true, pending: false, positions: [], orders: [], problems: [], checkedAt: now } }; }
         if (p === '/live/resume') { L.halted = null; return { json: { ok: true } }; }
       }
       if (p === '/live/trades') { s.liveTradeReads = (s.liveTradeReads || 0) + 1; return { json: { ok: true, configured: true, status: { lastCheck: now - 60000, positions: [{ sym: 'NVDA', order: 'l2', qty: 2, price: 181 }] }, trades: [
@@ -147,7 +151,7 @@ function fakeBot() {
       if (p === '/live/today') return { json: { ok: true, events: [{ id: 91, ts: now - 3600000, kind: 'entry', sym: 'NVDA', side: 'long', qty: 2, price: 180, strategy: 'trend-ma-pullback', version: 1, why: 'Pullback to the 20-day' }] } };
       if (p === '/live') { s.liveReads = (s.liveReads || 0) + 1; const caps = { book: 5000, maxDeployed: 2500, maxPosition: 1000, maxPositions: 4, riskMinPct: 0.25, riskMaxPct: 0.5, dailyLossPct: 2, drawdownPct: 8, shortsAllowed: true, maxShortExposure: 1250, stopRequired: true };
         return { json: { ok: true, label: 'Live (mock)', configured: s.liveConfigured !== false, caps, limits: caps, weeklyLossPct: 4, styles: ['day', 'swing', 'invest', 'scalp'], firstStep: 0.25, host: 'paper', mode: 'paper',
-          state: s.liveConfigured === false ? null : { equity: 5031.4, dayPnl: 12.6, deployed: 640, positions: [{ sym: 'AMD' }], lastCheck: now - 60000, halted: L.halted },
+          state: s.liveConfigured === false ? null : { equity: 5031.4, dayPnl: 12.6, deployed: 640, positions: [{ sym: 'AMD' }], lastCheck: now - 60000, halted: L.halted, killPending: !!L.killPending },
           week: { week: '2026-11-30', equity: 5010.1, hit: null }, enrolled: s.liveConfigured === false ? [] : L.enrolled, ready: L.ready,
           review: { day: '2026-11-27', at: now - 3 * 86400000, strategies: [{ strategy: 'trend-ma-pullback', version: 1, pairs: 3, drift: 0.02, missed: 0, paper: 3, live: 3, decision: 'step' }] },
           events: [{ ts: now - 3600000, kind: 'entry', symbol: 'AMD', side: 'long', qty: 3, price: 162.4, strategy: 'trend-ma-pullback', version: 1, why: 'Pullback to the 20-day in an uptrend; stop $158.10, target $171.00.' },

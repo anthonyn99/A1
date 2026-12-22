@@ -3,8 +3,8 @@
 // sent there. It is a mock: the account is a second Alpaca PAPER account, started at $5,000.
 //
 //   liveConfigured(env)          the live D1 and the live account's keys are all there
-//   liveHost(env, settings)      the trading host: paper, unless LIVE_REAL=yes AND the live settings hold Tony's typed
-//                                confirmation (nothing in Batch 13 writes it, so the real host is unreachable)
+//   liveHost()                   the trading host: Alpaca's PAPER host, always (audit 2026-12-22 finding 10: the dormant
+//                                real-money branch is gone; entries, exits, reads, liquidation and recovery all use it)
 //   liveBroker(env, settings)    the live account (lib/alpaca.js alpacaBroker on liveHost)
 //   liveEnv(env)                 env for paperCycle: DB = the live book, CONTEXT_DB = the main book (the earnings calendar)
 //   liveRoster(env)              ONE D1 batch: the enrolled strategies and the live book's open rows; null when unset
@@ -15,8 +15,6 @@ import { alpacaBroker, ALPACA_PAPER } from './alpaca.js';
 import { styleOf } from '../core/scalp.js';
 import { LIMITS } from '../core/risk-book.js';
 
-export const ALPACA_REAL = 'https://api.alpaca.markets';
-export const REAL_PHRASE = 'trade real money';
 export const LIVE_LABEL = 'Live (mock)';
 /** Tony 2026-12-14 (evening): every desk; whatever passes the paper stage may go. */
 export const LIVE_STYLES_DEFAULT = Object.freeze(['day', 'swing', 'invest', 'scalp']);
@@ -24,16 +22,17 @@ const OPEN = "'reserved','working','held','closing'";
 
 export const liveConfigured = (env) => !!(env && env.LIVE_DB && env.LIVE_ALPACA_KEY && env.LIVE_ALPACA_SECRET);
 
-export function liveHost(env, settings = null) {
-  return env?.LIVE_REAL === 'yes' && settings?.real?.confirm === REAL_PHRASE ? ALPACA_REAL : ALPACA_PAPER;
-}
+/** Live (mock) is a paper account: its host is pinned here, whatever the env or its settings say. */
+export const liveHost = () => ALPACA_PAPER;
 
+/** `settings` is accepted and ignored (callers pass it), so every operation builds the same broker. */
 export function liveBroker(env, settings = null, fetchFn = fetch) {
   if (!liveConfigured(env)) throw new Error('The Live (mock) Alpaca account is not configured');
-  const trade = liveHost(env, settings), broker = alpacaBroker({ key: env.LIVE_ALPACA_KEY, secret: env.LIVE_ALPACA_SECRET, trade }, fetchFn);
-  if (trade !== ALPACA_PAPER) return broker;
-  // Design §2: on the paper host, an account whose number does not start with PA is refused (no extra call: the cycle
-  // reads the account anyway).
+  // Audit finding 10: the second book must be a second account. Its keys equal to the paper book's would trade paper's
+  // account twice, so it stops here, out loud, and never falls back to another account.
+  if (env.BOT_ALPACA_KEY && env.LIVE_ALPACA_KEY === env.BOT_ALPACA_KEY) throw new Error('The Live (mock) keys are the paper book\'s own; Live (mock) needs its own Alpaca paper account');
+  const broker = alpacaBroker({ key: env.LIVE_ALPACA_KEY, secret: env.LIVE_ALPACA_SECRET, trade: liveHost() }, fetchFn);
+  // Design §2: an account whose number does not start with PA is refused (no extra call: the cycle reads the account anyway).
   return { ...broker, account: async () => {
     const a = await broker.account();
     if (a && a.account_number != null && !String(a.account_number).startsWith('PA')) throw new Error('The Live (mock) keys are not for a paper account (its number does not start with PA)');
@@ -66,11 +65,12 @@ export async function liveRoster(env) {
   return { enrolled: enrolled.results || [], intents: open.results || [] };
 }
 
-/** Paper's open rows plus the live book's: a position only live still holds gets its exits too. A pair shares one order
- *  id, and paper's row stands for both. */
+/** Paper's open rows plus the live book's, each tagged with its `book`. Audit 2026-12-22 (finding 5): a pair shares one
+ *  order id but not its state (a mock fill beside a working paper entry, different entry times, stops or partial exits),
+ *  so both rows stay and every exit, trail and partial exit is keyed by book + order id. The shards read each symbol's bars
+ *  once however many rows hold it. */
 export function unionHeld(paper, live = []) {
-  const ids = new Set(paper.map((row) => row.client_id));
-  return paper.concat(live.filter((row) => !ids.has(row.client_id)));
+  return paper.map((row) => ({ ...row, book: 'paper' })).concat(live.map((row) => ({ ...row, book: 'live' })));
 }
 
 export const liveOn = (roster) => !!roster && (roster.enrolled.length > 0 || roster.intents.length > 0);
@@ -78,10 +78,13 @@ export const liveOn = (roster) => !!roster && (roster.enrolled.length > 0 || ros
 /** The live book's share of one paper tick. Exits, trails and partial exits are keyed by the shared order id, so they
  *  pass whole: the live cycle acts only on its own rows. Entries are kept to enrolled versions of an allowed style, and
  *  each carries its step (lib/orders.js paperEntries sizes by it). */
-export function liveInput(input, enrolled, styles = LIVE_STYLES_DEFAULT) {
+export function liveInput(input, enrolled, styles = LIVE_STYLES_DEFAULT, { paused = false } = {}) {
   const step = new Map(enrolled.map((row) => [row.strategy + ':' + row.version, Number(row.step)]));
   const style = new Map((input.rows || []).map((row) => [row.id, styleOf(row.spec || {})]));
   const outcomes = (input.outcomes || []).filter((p) => p.skip == null && step.get(p.strategy + ':' + p.version) > 0 &&
-    styles.includes(p.style || style.get(p.strategy))).map((p) => ({ ...p, step: step.get(p.strategy + ':' + p.version) }));
+    styles.includes(p.style || style.get(p.strategy))).map((p) => ({ ...p, step: step.get(p.strategy + ':' + p.version),
+      // Audit 2026-12-22 (finding 6): Helios's Pause ("no new entries") covers both books, from cron, Scanner and the Live
+      // Desk alike; each entry is journaled as a stated skip, and exits, trails and stops keep working.
+      ...(paused ? { skip: 'Helios is paused: no new entries on either book' } : {}) }));
   return { ...input, outcomes };
 }

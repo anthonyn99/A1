@@ -30,18 +30,23 @@ function rowError(r) {
 }
 
 /** The record of the live forecasts, by kind and bucket: { days: { sp100: { 1: rec } }, streak: { up5: { 1: rec } } }.
- *  Each day counts once (its forecasts averaged), and t is cut by √h because h-day moves of neighboring days overlap. */
+ *  Each day counts once (its forecasts averaged), and t is cut by √h because h-day moves of neighboring days overlap.
+ *  Audit 2026-12-22 (finding 19), grading method 2: a forecast equal to its baseline (within TIE, after the rows' 6-place
+ *  rounding) takes no view, so it adds nothing to the edge and its share is reported (`ties`). Method 1 counted a tie as a
+ *  view in the baseline's direction, so a forecast identical to the plain average earned full weight in a rising market.
+ *  The stored forecasts are unchanged; only the grading is versioned (`method`). */
+export const GRADING_METHOD = 2, TIE = 5e-7;
 export async function recordOf(db) {
   const out = { days: {}, streak: {} };
   const res = await db.batch(HORIZONS.map((h) => db.prepare(
-    `WITH g AS (SELECT kind, bucket, day, COUNT(*) n, AVG((CASE WHEN f${h} >= b${h} THEN 1 ELSE -1 END) * (a${h} - b${h})) e, ` +
-    `SUM((f${h} > 0) = (a${h} > 0)) ok, SUM((b${h} > 0) = (a${h} > 0)) plain FROM market_forecasts ` +
+    `WITH g AS (SELECT kind, bucket, day, COUNT(*) n, AVG((CASE WHEN f${h} - b${h} > ${TIE} THEN 1 WHEN b${h} - f${h} > ${TIE} THEN -1 ELSE 0 END) * (a${h} - b${h})) e, ` +
+    `SUM(ABS(f${h} - b${h}) <= ${TIE}) ties, SUM((f${h} > 0) = (a${h} > 0)) ok, SUM((b${h} > 0) = (a${h} > 0)) plain FROM market_forecasts ` +
     `WHERE src = 'live' AND a${h} IS NOT NULL AND f${h} IS NOT NULL AND b${h} IS NOT NULL GROUP BY kind, bucket, day) ` +
-    'SELECT kind, bucket, COUNT(*) days, SUM(n) n, SUM(ok) ok, SUM(plain) plain, AVG(e) e, AVG(e * e) ee FROM g GROUP BY kind, bucket')));
+    'SELECT kind, bucket, COUNT(*) days, SUM(n) n, SUM(ok) ok, SUM(plain) plain, SUM(ties) ties, AVG(e) e, AVG(e * e) ee FROM g GROUP BY kind, bucket')));
   HORIZONS.forEach((h, i) => {
     for (const r of res[i].results || []) {
       const sd = Math.sqrt(Math.max(0, r.ee - r.e * r.e));
-      const rec = { days: r.days, n: r.n, right: r.ok, plain: r.plain, edge: Math.round(r.e * 1e6) / 1e6, t: r.days > 2 && sd > 0 ? Math.round(r.e / (sd / Math.sqrt(r.days - 1)) / Math.sqrt(h) * 100) / 100 : 0 };
+      const rec = { method: GRADING_METHOD, days: r.days, n: r.n, right: r.ok, plain: r.plain, ties: r.ties || 0, edge: Math.round(r.e * 1e6) / 1e6, t: r.days > 2 && sd > 0 ? Math.round(r.e / (sd / Math.sqrt(r.days - 1)) / Math.sqrt(h) * 100) / 100 : 0 };
       ((out[r.kind][r.bucket] ||= {})[h] = { ...rec, weight: weightOf(rec) });
     }
   });

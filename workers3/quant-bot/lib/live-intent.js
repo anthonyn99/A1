@@ -27,6 +27,7 @@ import { tapeCanLift } from '../core/desk-tape.js';
 import { styleOf } from '../core/scalp.js';
 import { BAR_MINUTES, riskPctOf } from '../core/live-signal.js';
 import { liveInput, liveOn, liveRoster, unionHeld } from './live.js';
+import { readSettings } from './state.js';
 
 export const LIVE_FRESH_MS = 3 * 60_000;
 export const LIVE_STYLES = ['day', 'scalp'];
@@ -35,10 +36,16 @@ const bad = (error) => json({ ok: false, error }, 400);
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : null);
 
-/** Is the Live Desk beating (its last beat under 3 minutes old)? An unreadable table counts as not. */
+/** Is the Live Desk beating (its last beat under 3 minutes old) AND did its last minute work? An unreadable table counts as
+ *  not. Audit 2026-12-22 (finding 7): a beat sent after a failed bar read, a failed intent POST or a silent stream says so
+ *  (`desk.ok` false), and the cron takes Day and Scalp entries back at once; the same signal's order id is the same either
+ *  way (lib/orders.js clientId), so a late VM post never doubles an entry. A beat without `desk` (an older Live Desk) counts
+ *  as working, as before. */
 export async function liveFresh(env, now) {
-  const row = await env.DB.prepare("SELECT at FROM bot_meta WHERE k = 'host:live'").first().catch(() => null);
-  return !!(row && now - Number(row.at) < LIVE_FRESH_MS);
+  const row = await env.DB.prepare("SELECT v, at FROM bot_meta WHERE k = 'host:live'").first().catch(() => null);
+  if (!row || !(now - Number(row.at) < LIVE_FRESH_MS)) return false;
+  let v = null; try { v = JSON.parse(row.v || '{}'); } catch (e) { v = null; }
+  return !(v && v.desk && v.desk.ok === false);
 }
 
 /** One VM candidate → the candidate the cycle acts on, or { refuse }. `rows` = the strategies on paper now. */
@@ -99,7 +106,7 @@ export async function postIntent(env, b, { now = Date.now(), broker = paperBroke
   const result = await execute(input);
   let mock = null;
   if (live) {
-    const share = liveInput(input, roster.enrolled);
+    const share = liveInput(input, roster.enrolled, undefined, { paused: (await readSettings(env.DB).catch(() => null))?.settings?.paused === true });
     if (share.outcomes.length || goodExits.length || goodTrails.length) {
       try { mock = await executeLive(share) || null; } catch (e) { mock = { skipped: 'error', reason: e.message || String(e) }; }
       if (mock?.reason) console.warn('Helios Live (mock):', mock.reason);

@@ -36,17 +36,42 @@ async function strategiesOf(env) {
   return body.strategies || [];
 }
 
+/** Audit 2026-12-22 (finding 15): ONE status for the Live (mock) book, the same words for the tab, the alerts and Iris:
+ *  whether it may open trades now and, when not, the first reason, each fact with its source and age. Pure. */
+export function liveStatus({ configured, settings, state, week, enrolledLive, now }) {
+  if (!configured) return { canTrade: false, blocking: LIVE_LABEL + ' is not set up', facts: [] };
+  const age = (at) => (Number.isFinite(at) && at > 0 ? Math.round((now - at) / 1000) : null);
+  const snap = state || {};
+  const facts = [
+    { k: 'mode', v: settings.mode, src: 'Live (mock) settings' },
+    { k: 'paused', v: !!settings.paused, src: 'Live (mock) settings' },
+    { k: 'halted', v: snap.halted || null, src: 'book state' },
+    { k: 'killPending', v: !!snap.killPending, src: 'book state', ...(snap.killReport ? { checkedAt: snap.killReport.checkedAt || snap.killReport.at || null } : {}) },
+    { k: 'weekHit', v: !!week?.hit, src: 'live_week', since: week?.at ?? null },
+    { k: 'enrolled', v: enrolledLive, src: 'live_enroll (active set)' },
+    { k: 'lastCheck', v: snap.lastCheck || null, src: 'last broker reconciliation', ageS: age(snap.lastCheck) },
+  ];
+  const blocking = settings.mode !== 'paper' ? `${LIVE_LABEL} is off` : snap.killPending ? 'The kill switch has not finished closing everything (recheck it)'
+    : snap.halted ? `${LIVE_LABEL} is stopped: ${snap.halted}` : week?.hit ? "This week's loss passed the weekly limit" : settings.paused ? `${LIVE_LABEL} is paused`
+    : !enrolledLive ? 'No strategy is enrolled' : null;
+  return { canTrade: !blocking, blocking, facts };
+}
+
 export async function getLiveBook(env, { now = Date.now(), strategies: given = null } = {}) {
   const strategies = given || await strategiesOf(env);
-  const ready = strategies.filter((s) => !notReady(s)).map((s) => ({ id: s.id, version: s.version, name: s.name, style: s.style, score: s.readiness ? s.readiness.score : null }));
+  // Finding 16: a Scanner lane goes on its paper trial alone; that is said, not shown as a passed checklist.
+  const ready = strategies.filter((s) => !notReady(s)).map((s) => ({ id: s.id, version: s.version, name: s.name, style: s.style, score: s.readiness ? s.readiness.score : null,
+    basis: s.readiness ? 'readiness checklist' : 'Scanner paper trial (no readiness checklist: no backtest or shadow twin)' }));
   const base = { ok: true, label: LIVE_LABEL, configured: liveConfigured(env), caps: LIVE_CAPS, weeklyLossPct: LIVE_WEEKLY_LOSS_PCT, styles: LIVE_STYLES_DEFAULT, firstStep: FIRST_STEP };
-  if (!base.configured) return json({ ...base, ready, enrolled: [], state: null, week: null, events: [], review: null, host: 'paper' });
+  if (!base.configured) return json({ ...base, ready, enrolled: [], state: null, week: null, events: [], review: null, host: 'paper', status: liveStatus({ configured: false }) });
   const db = env.LIVE_DB, week = weekOf(now);
   const [settings, state, rows] = await Promise.all([
     readSettings(cappedDb(db)), readBotState(db),
     db.batch([
-      db.prepare('SELECT strategy, version, status, step, enrolled, stepped, why, updated FROM live_enroll ORDER BY updated DESC LIMIT 40'),
-      db.prepare('SELECT week, equity, hit FROM live_week WHERE week = ?').bind(week),
+      // Finding 15: the whole active set, then the newest history (demotions could push an active row out of one list of 40).
+      db.prepare("SELECT strategy, version, status, step, enrolled, stepped, why, updated FROM live_enroll WHERE status = 'live' UNION " +
+        'SELECT * FROM (SELECT strategy, version, status, step, enrolled, stepped, why, updated FROM live_enroll ORDER BY updated DESC LIMIT 40) ORDER BY updated DESC'),
+      db.prepare('SELECT week, equity, hit, at FROM live_week WHERE week = ?').bind(week),
       db.prepare('SELECT ts, kind, symbol, side, qty, price, strategy, version, why FROM bot_events ORDER BY ts DESC LIMIT 30'),
       db.prepare('SELECT day, at, body FROM live_review ORDER BY day DESC LIMIT 1'),   // L4/L5: the last review (each strategy against its paper twin)
     ]),
@@ -55,7 +80,8 @@ export async function getLiveBook(env, { now = Date.now(), strategies: given = n
   let review = null;
   try { review = reviews[0] ? { day: reviews[0].day, at: reviews[0].at, ...JSON.parse(reviews[0].body) } : null; } catch (e) { review = null; }
   const live = new Set(enrolled.filter((r) => r.status === 'live').map((r) => r.strategy + ':' + r.version));
-  return json({ ...base, host: liveHost(env, settings.settings) === ALPACA_PAPER ? 'paper' : 'real', mode: settings.settings.mode,
+  const status = liveStatus({ configured: true, settings: settings.settings, state, week: weeks[0] || null, enrolledLive: live.size, now });
+  return json({ ...base, host: liveHost() === ALPACA_PAPER ? 'paper' : 'real', mode: settings.settings.mode, status,
     limits: settings.settings.limits, state, week: weeks[0] || null, enrolled, review,
     ready: ready.filter((s) => !live.has(s.id + ':' + s.version)), events });
 }
@@ -88,7 +114,10 @@ export async function postEnroll(env, body, { now = Date.now(), strategies = nul
   if (!liveConfigured(env)) return bad(LIVE_LABEL + ' is not set up yet (its Alpaca account)', 409);
   const db = env.LIVE_DB, state = await readBotState(db);
   if (state.halted || state.killPending) return bad(LIVE_LABEL + ' is stopped by its kill switch; resume it first', 409);
-  const week = await db.prepare('SELECT hit FROM live_week WHERE week = ?').bind(weekOf(now)).first().catch(() => null);
+  // Audit 2026-12-22 (finding 2): an unreadable week record refuses the enrollment (it read as "no breach" before).
+  let week;
+  try { week = await db.prepare('SELECT hit FROM live_week WHERE week = ?').bind(weekOf(now)).first(); }
+  catch (e) { return bad(`${LIVE_LABEL}'s weekly loss record could not be read, so nothing can go live right now: ${e.message}`, 503); }
   if (week?.hit) return bad(`This week's loss passed the ${LIVE_LABEL} weekly limit; a strategy can go live again next week`, 409);
   const s = (strategies || await strategiesOf(env)).find((x) => x.id === t.id && x.version === t.version);
   const why = notReady(s);

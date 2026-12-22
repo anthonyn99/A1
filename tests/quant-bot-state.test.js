@@ -246,7 +246,7 @@ test('a filled Alpaca bracket with a held stop clears the guard and admits a fre
     barTime: moment - 300000, why: 'Bracket fixture', style: 'swing', side: 'long' };
   const closing = { symbol: 'SNOW', side: 'sell', qty: '1', filled_qty: '0', group_id: 'snow-bracket' };
   const target = { ...closing, id: 'target', type: 'limit', status: 'new' };
-  const stop = { ...closing, id: 'stop', type: 'stop', status: 'held' };
+  const stop = { ...closing, id: 'stop', type: 'stop', status: 'held', stop_price: '258' };
   const parent = { id: 'parent', client_order_id: clientId(held), status: 'filled', qty: '1', filled_qty: '1', legs: [target, stop] };
   await enableFixturePaper(conn, moment);
   await submitEntry(DB, { submit: async () => parent }, held, { spec: { id: held.strategy, horizon: 'swing' } }, 1, moment - 60000);
@@ -280,6 +280,12 @@ test('a filled Alpaca bracket with a held stop clears the guard and admits a fre
   assert.equal(activeProtection(row, [target, { ...stop, group_id: 'another-bracket' }], position), false);
   assert.equal(activeProtection(row, [target, stop], { ...position, qty: '2' }), false);
   assert.equal(activeProtection(row, [{ ...parent, status: 'partially_filled', qty: '2' }], position), false);
+  // Audit 2026-12-22 finding 3: a stop proves coverage only when it is this trade's own and at least as tight as its plan.
+  assert.equal(activeProtection(row, [target, { ...stop, stop_price: '5' }], position), false, 'a $5 stop under a $258 plan');
+  assert.equal(activeProtection(row, [{ ...stop, id: 'foreign', group_id: null, status: 'new' }], position), false, 'an unrelated sell stop');
+  assert.equal(activeProtection(row, [{ ...stop, status: 'new', group_id: null }], position), true, 'its own working stop at the plan');
+  assert.equal(activeProtection(row, [{ ...stop, status: 'pending_replace', group_id: null }], position), false, 'a pending replace is not final coverage');
+  assert.equal(activeProtection(row, [{ id: 'mkt', symbol: 'SNOW', side: 'sell', type: 'market', status: 'new', qty: '1', filled_qty: '0' }], position), false, 'a market sell that is not its own exit');
   assert.equal(await restoreProtection(DB, {
     orderWithLegs: async () => ({ ...parent, legs: [target] }),
     position: async () => position,

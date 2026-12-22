@@ -292,6 +292,9 @@ const CH = `${TAB}.active()`;
     await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: s.l + s.w * 0.4, y: s.t + alertY, button: 'left', clickCount: 1 });
     await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: s.l + s.w * 0.4, y: s.t + alertY, button: 'left', clickCount: 1 });
     await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 }); await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 });
+    // Rulebook 14: Delete asks first, in the page.
+    ok('Delete on an alert line asks first, in the page', await until(`document.getElementById('uim-ok') && /price alert/.test((document.getElementById('uim-msg')||{}).textContent||'')`, 3000));
+    await js(`document.getElementById('uim-ok').click(); 1`);
   }
   ok('a pressed alert line is selected, and Delete removes it and its rule', alertY != null && await until(`${CH}.info().alerts === 1`, 3000) && api.asked.some((x) => x.p === '/alerts' && x.method === 'DELETE'), JSON.stringify(await info()).slice(0, 200));
 

@@ -5,11 +5,10 @@ import { inspectShard } from './lib/shard.js';
 import { paperBroker } from './lib/alpaca.js';
 import { loadVolume } from './lib/market.js';
 import { readSettings } from './lib/state.js';
-import { flattenPaper } from './lib/kill.js';
+import { flattenPaper, recheckKill } from './lib/kill.js';
 import { paperCycle } from './lib/paper-cycle.js';
 import { runPaper } from './lib/paper-tick.js';
 import { liveBroker, liveConfigured, liveEnv, liveInput, liveOn, liveRoster } from './lib/live.js';
-import { weeklyGuard } from './lib/live-guard.js';
 import { liveReviewTick } from './lib/live-review.js';
 import { admit, review, closeOf } from './lib/lifecycle.js';
 import { briefTick } from './lib/brief.js';
@@ -51,14 +50,23 @@ export class CortexExecution extends DurableObject {
     return this.#serial(() => flattenPaper(this.env));
   }
 
+  /** Audit 2026-12-22 finding 4: the kill switch's recheck, in the same queue as the cycle. */
+  recheck() {
+    return this.#serial(() => recheckKill(this.env, paperBroker(this.env)));
+  }
+
+  liveRecheck() {
+    return this.#serial(() => recheckKill(liveEnv(this.env), liveBroker(this.env)));
+  }
+
   /** Batch 13: the Live (mock) book, on the instance named 'live' (its own queue): the same cycle on LIVE_DB and the
    *  live account (lib/live.js). */
   liveCycle(input) {
     return this.#serial(async () => {
       const env = liveEnv(this.env), { settings } = await readSettings(env.DB);
-      const out = await paperCycle(env, input, liveBroker(this.env, settings));
-      if (out?.checked) await weeklyGuard(env.DB, input.now);   // L2: the week's loss, after the book is marked
-      return out;
+      // L2 + audit 2026-12-22 finding 2: the week's loss is checked inside the cycle, on the equity just reconciled, before
+      // any entry (it was checked after the cycle, on the 15-minute snapshot, so one order could pass a breach).
+      return paperCycle(env, { ...input, book: 'live' }, liveBroker(this.env, settings));
     });
   }
 
@@ -121,13 +129,16 @@ export default {
         const outcome = await runPaper(env, at, inspect, async (input) => {
           const done = await env.EXECUTION.getByName('account').cycle(input);
           if (live) await step(results, 'live', async () => {
-            const o = await env.EXECUTION.getByName('live').liveCycle(liveInput(input, roster.enrolled));
+            const o = await env.EXECUTION.getByName('live').liveCycle(liveInput(input, roster.enrolled, undefined, { paused: settings.paused === true }));
             return o?.reason ? o.reason : o?.checked ? null : undefined;
           }, 'Live (mock)');
           return done;
         }, { liveHeld: live ? roster.intents : [] });
         if (outcome?.reason) console.warn('Helios:', outcome.reason);
         if (outcome?.skipped === 'market-unavailable') return 'the market clock could not be read' + (outcome.reason ? ': ' + outcome.reason : '');
+        // Audit 2026-12-22 (finding 7): a cycle the broker or the market data stopped is an issue until a cycle really runs.
+        if (outcome?.skipped === 'broker') return 'the paper broker could not be reconciled' + (outcome.reason ? ': ' + outcome.reason : '');
+        if (outcome?.skipped === 'stale-data') return 'the market data could not be read' + (outcome.reason ? ': ' + outcome.reason : '');
         return outcome?.skipped === 'outside-session' ? undefined : null;
       }, 'trading');
     }
@@ -135,6 +146,8 @@ export default {
     if (env.LIVE_DB && settings.mode === 'paper') await step(results, 'live-review', () => liveReviewTick(env, at), 'Live (mock) review');
     // Batch 16 HR8: every trade logged? Once after the close (lib/books.js).
     if (settings.mode === 'paper') await step(results, 'books', () => booksTick(env, at, () => paperBroker(env)), 'trade records');
+    // Audit 2026-12-22 (finding 8): the Live (mock) book's records too, against its own account, kept in its own bot_meta.
+    if (settings.mode === 'paper' && liveConfigured(env)) await step(results, 'books-live', () => booksTick(liveEnv(env), at, () => liveBroker(env)), 'Live (mock) trade records');
     // N8: the daily brief after the close (lib/brief.js); never in the way of the trading tick.
     if (settings.mode !== 'off') await step(results, 'brief', async () => { await briefTick(env, at); return null; }, 'brief');
     // N8: what happened this tick goes to quant-api as alerts (lib/outbox.js), in every mode (a kill while off too).

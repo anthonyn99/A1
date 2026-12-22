@@ -17,7 +17,7 @@ import { styleOf } from './scalp.js';
 import { leaderOf } from './leader.js';
 import { evalRule, series } from './strategy-rules.js';
 import { atr } from './indicators.js';
-import { replayTrail, extremes, minMove, scaleLevel } from './trail.js';
+import { replayTrail, extremes, minMove, scaleLevel, afterFill, firstAfterFill } from './trail.js';
 import { liveTape, entryCheck } from './desk-tape.js';
 import { chartTarget, chartTargetOn, wallSetOf, levelsOfDaily, chartTargetText, CT_YEAR } from './chart-target.js';
 
@@ -189,7 +189,8 @@ export function candidate(row, sym, data, { now, session }) {
   const why = explain(context, read, bar, session) + ', stop $' + stop.toFixed(2) +
     (target == null ? '' : ct ? ', ' + chartTargetText(ct) : ', target $' + target.toFixed(2)) + '.' + (lifted ? ` Opened on the session: ${lifted}.` : '') + (row.sizeX < 1 ? ` Size x${row.sizeX} after a losing streak.` : '') + shortNote;
   return { symbol: sym, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style: styleOf(spec),
-    price, stop, target, why, thesis: spec.thesis || null, barTime: bar.t, window: spec.window, flattenBy: spec.flattenBy,
+    // Audit 2026-12-22 (finding 17): `signal` is the price Helios decided at (the bar's close), kept beside the limit `price`.
+    price, signal: r2(plan.price), stop, target, why, thesis: spec.thesis || null, barTime: bar.t, window: spec.window, flattenBy: spec.flattenBy,
     maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction), ...(row.sizeX < 1 ? { sizeX: row.sizeX } : {}),
     // Skills Q7: the stock's liquidity from its daily bars, so risk-book refuses a stop inside the estimated spread.
     liquidity: liquidityOf(daily) };
@@ -204,16 +205,16 @@ export function riskPctOf(spec, conviction) {
   return Number.isFinite(value) ? value : null;
 }
 
-/** D5: where a held position's stop should be now → { stop, why } or null. The trail is replayed over the bars since the
- *  entry bar exactly as the backtest moves it (core/trail.js), from the stop the order opened with (stop0); a move under
- *  max(a cent, 0.1 ATR) is not worth a broker replace. position = { side, entry, stop, stop0, opened }. */
+/** D5: where a held position's stop should be now → { stop, why } or null. The trail is replayed over the bars the
+ *  position may read (core/trail.js afterFill: those starting at or after the fill, never the bar the order filled
+ *  inside) exactly as the backtest moves it, from the stop the order opened with (stop0); a move under max(a cent,
+ *  0.1 ATR) is not worth a broker replace. position = { side, entry, stop, stop0, opened }. */
 export function trailFor(position, spec, bars, { now, session } = {}) {
   const trail = spec && spec.exit && spec.exit.trail;
   if (!Array.isArray(trail) || !trail.length || !(position.entry > 0) || !(position.stop > 0)) return null;
   const raw = bars || [], last = raw.at(-1);
   if (!isFresh(last, spec.timeframe, now, session)) return null;
-  let i0 = -1;
-  for (let i = 0; i < raw.length; i++) if (raw[i].t <= position.opened) i0 = i;
+  const i0 = firstAfterFill(raw, position.opened);
   if (i0 < 0) return null;
   const A = atr(raw, 14), ch = trail.find((t) => t.kind === 'chandelier'), x = ch ? extremes(raw, ch.length || 22) : null;
   const r = replayTrail(raw.slice(i0), { side: position.side, entry: position.entry, stop: position.stop0 > 0 ? position.stop0 : position.stop }, trail,
@@ -223,15 +224,16 @@ export function trailFor(position, spec, bars, { now, session } = {}) {
   return better >= minMove(A.at(-1)) - 1e-9 ? { stop: r.stop, why: r.why } : null;
 }
 
-/** Why a held position should close on this bar (flatten, time exit, its exit signal), or null. */
+/** Why a held position should close on this bar (flatten, time exit, its exit signal), or null. Only a bar starting at
+ *  or after the fill is read (core/trail.js afterFill), as the trail and the scale-out read them. */
 export function exitReason(position, spec, bars, { now, session, daily, bench, volume, htf = null, lead = null, lean = null } = {}) {
   if (flattenDue(position, session.minutes, { half: session.half, flattenBy: spec.flattenBy })) return 'Session flatten due';
   const raw = bars || [], last = raw.at(-1);
-  if (!isFresh(last, spec.timeframe, now, session) || last.t < position.opened) return null;
+  if (!isFresh(last, spec.timeframe, now, session) || !afterFill(last, position.opened)) return null;
   // AQ7: once part is taken at T1 the rest's take-profit order is gone (only a stop protects it), so the target is the bot's.
   if (position.scaled && position.target > 0 && (position.side === 'short' ? last.l <= position.target : last.h >= position.target)) return 'TP hit on the rest at $' + Number(position.target).toFixed(2);
   const maxBars = spec.exit.any.find(isTime)?.bars;
-  if (maxBars && raw.filter((bar) => bar.t >= position.opened).length >= maxBars) return 'Maximum hold of ' + maxBars + ' bars reached';
+  if (maxBars && raw.filter((bar) => afterFill(bar, position.opened)).length >= maxBars) return 'Maximum hold of ' + maxBars + ' bars reached';
   const dayVolume = usesDaySetup(spec), input = dayVolume && volume ? withVolume(raw, session.date, volume) : raw;
   if ((dayVolume && input.at(-1).closedRvol == null) || input.length < SHORT_FLOOR) return null;
   const read = input.length < warmupOf(spec, { dayVolume }) ? fitSpec(spec, input.length).spec : spec;   // 2026-12-21, as candidate()
@@ -239,7 +241,8 @@ export function exitReason(position, spec, bars, { now, session, daily, bench, v
   return result.fire ? 'Signal exit at $' + last.c.toFixed(2) : null;   // CR2: was "Exit rule fired"
 }
 
-/** Batch 12 AQ7: is a partial exit due (exit.scaleOut, core/trail.js)? Once any closed bar since the entry reached atR R in
+/** Batch 12 AQ7: is a partial exit due (exit.scaleOut, core/trail.js)? Once any closed bar the position may read
+ *  (core/trail.js afterFill: starting at or after the fill, the trail's rule) reached atR R in
  *  the trade's favor, and not yet taken (position.scaled) → { atR, part, then, level }, else null. The backtest sells
  *  inside the bar at the level; the bot sells at market once the bar has closed (the gap is the bot's slippage). */
 export function scaleFor(position, spec, bars, { now, session } = {}) {
@@ -250,5 +253,5 @@ export function scaleFor(position, spec, bars, { now, session } = {}) {
   const level = scaleLevel(position, so);
   if (level == null) return null;
   const long = position.side !== 'short';
-  return raw.some((b) => b.t >= position.opened && (long ? b.h >= level : b.l <= level)) ? { atR: so.atR, part: so.part, then: so.then || 'breakeven', level } : null;
+  return raw.some((b) => afterFill(b, position.opened) && (long ? b.h >= level : b.l <= level)) ? { atR: so.atR, part: so.part, then: so.then || 'breakeven', level } : null;
 }

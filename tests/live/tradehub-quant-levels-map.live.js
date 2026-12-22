@@ -30,7 +30,7 @@ const ok = (name, cond, extra) => {
   await size(1280 + 224, 900);
   await boot({ quant: true }); await tab('charts');
   ok('the full-chart button is in the Levels card\'s header, just left of ↑, the four corners alone (no words)', await until(`${BTN} && document.querySelectorAll('[data-ch-levels] [data-ch-level]').length > 0`, 20000)
-    && await js(`var b=${BTN}, up=b.parentElement.querySelector('[data-act="collapse"]'); return !!up && b.nextElementSibling === up && b.textContent.trim() === '' && !!b.querySelector('svg') && /Full chart/.test(b.getAttribute('aria-label'));`),
+    && await js(`var b=${BTN}, own=b.closest('.lay-own')||b, up=own.parentElement.querySelector('[data-act="collapse"]'); return !!up && own.nextElementSibling === up && b.textContent.trim() === '' && !!b.querySelector('svg') && /Full chart/.test(b.getAttribute('aria-label'));`),   // layout.js holds a card's own head buttons in .lay-own (2026-12-20)
     await js(`var b=${BTN}; return b ? b.parentElement.outerHTML.slice(0, 300) : 'no button';`));
   const want = await nLevels();
 
@@ -125,8 +125,10 @@ const ok = (name, cond, extra) => {
   const cb = JSON.parse(await js(`var b=document.querySelector('[data-ch-kind="rvol"]'), s=getComputedStyle(b), o=getComputedStyle(document.querySelector('[data-ch-kind="atr"]')); return JSON.stringify({checked:b.checked, focus:document.activeElement===b, shadow:s.boxShadow, border:s.borderColor, other:o.borderColor});`));
   ok('ask 60: Relative volume ticked then unticked, mouse away: no ring, its border like the others', !cb.checked && cb.shadow === 'none' && cb.border === cb.other, JSON.stringify(cb));
   // A text field keeps its focus ring.
+  // The look since 2026-12-17: a focused field shows the accent border (chart.css .ch-len:focus), no box-shadow ring.
+  const lenBorder = () => js(`return getComputedStyle(document.querySelector('[data-ch-len="ema"]')).borderColor;`), lenBlur = await lenBorder();
   await js(`document.querySelector('[data-ch-len="ema"]').focus(); 1`); await sleep(100);
-  ok('...a text field still gets its focus ring', /3px/.test(await js(`return getComputedStyle(document.querySelector('[data-ch-len="ema"]')).boxShadow;`)));
+  ok('...a text field still shows its focus (the accent border)', (await lenBorder()) !== lenBlur, lenBlur);
 
   console.log('\n3. Treasury yield series');
   for (const sym of ['US2Y', 'US10Y', 'SOXX']) {

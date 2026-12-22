@@ -23,15 +23,20 @@ function d1(t) {
   return { conn, DB: { prepare: bind, batch: async (list) => { conn.exec('BEGIN'); try { const r = list.map((s) => s._now()); conn.exec('COMMIT'); return r; } catch (e) { conn.exec('ROLLBACK'); throw e; } } } };
 }
 
-test('the real-money host needs BOTH LIVE_REAL=yes and the typed confirmation; nothing else reaches it', async () => {
-  const { liveHost, ALPACA_REAL, REAL_PHRASE } = await live;
+test('audit 2026-12-22 finding 10: Live (mock) is pinned to the paper host for every operation; no real-money branch', async () => {
+  const L = await live;
   const { ALPACA_PAPER } = await import('../workers3/quant-bot/lib/alpaca.js');
-  assert.equal(liveHost({}), ALPACA_PAPER);
-  assert.equal(liveHost({ LIVE_REAL: 'yes' }, {}), ALPACA_PAPER);
-  assert.equal(liveHost({ LIVE_REAL: 'yes' }, { real: { confirm: 'trade real' } }), ALPACA_PAPER);
-  assert.equal(liveHost({ LIVE_REAL: 'true' }, { real: { confirm: REAL_PHRASE } }), ALPACA_PAPER);
-  assert.equal(liveHost({}, { real: { confirm: REAL_PHRASE } }), ALPACA_PAPER);
-  assert.equal(liveHost({ LIVE_REAL: 'yes' }, { real: { confirm: REAL_PHRASE } }), ALPACA_REAL);
+  assert.equal(L.liveHost(), ALPACA_PAPER);
+  assert.equal(L.liveHost({ LIVE_REAL: 'yes' }, { real: { confirm: 'trade real money' } }), ALPACA_PAPER, 'nothing reaches a real host');
+  assert.equal(L.ALPACA_REAL, undefined); assert.equal(L.REAL_PHRASE, undefined);
+  // Every broker operation, with or without settings, goes to the paper host (a recording stub).
+  const seen = [], fetchFn = async (url) => { seen.push(new URL(url).origin); return new Response(JSON.stringify([]), { status: 200 }); };
+  const env = { LIVE_DB: {}, LIVE_ALPACA_KEY: 'live-k', LIVE_ALPACA_SECRET: 's', LIVE_REAL: 'yes', BOT_ALPACA_KEY: 'bot-k' };
+  for (const b of [L.liveBroker(env, null, fetchFn), L.liveBroker(env, { real: { confirm: 'trade real money' } }, fetchFn)]) {
+    await b.positions(); await b.orders(); await b.cancelAll(); await b.closeAll(); await b.fills(0);
+  }
+  assert.ok(seen.length >= 10 && seen.every((o) => o === new URL(ALPACA_PAPER).origin), seen.join(' '));
+  assert.throws(() => L.liveBroker({ ...env, LIVE_ALPACA_KEY: 'bot-k' }), /paper book's own/, 'the same keys as paper are refused');
 });
 
 test('the live broker uses the live keys on the paper host, never the bot\'s keys', async () => {
@@ -72,7 +77,10 @@ test('the live share of a tick: only enrolled versions, each with its step; exit
   assert.equal(liveInput(input, [{ strategy: 'day-b', version: 1, step: 1 }], ['swing']).outcomes.length, 0, 'a desk left out by setting');
   assert.equal(liveOn(null), false); assert.equal(liveOn({ enrolled: [], intents: [] }), false);
   assert.equal(liveOn({ enrolled: [{}], intents: [] }), true); assert.equal(liveOn({ enrolled: [], intents: [{}] }), true, 'a held position keeps it running');
-  assert.deepEqual(unionHeld([{ client_id: 'a', b: 'paper' }], [{ client_id: 'a', b: 'live' }, { client_id: 'z' }]).map((r) => r.client_id + (r.b || '')), ['apaper', 'z']);
+  // Audit 2026-12-22 finding 5: both rows of a pair stay, each tagged with its book (it was paper's row for both).
+  assert.deepEqual(unionHeld([{ client_id: 'a' }], [{ client_id: 'a' }, { client_id: 'z' }]).map((r) => r.client_id + ':' + r.book), ['a:paper', 'a:live', 'z:live']);
+  const row = { client_id: 'x', symbol: 'TEST', side: 'long', entry_price: 100, stop: 99 };
+  assert.equal(unionHeld([{ ...row, status: 'working' }], [{ ...row, stop: 100, status: 'held' }]).filter((r) => r.status === 'held').length, 1, 'a mock fill survives a working paper twin');
 });
 
 test('the roster is one D1 batch of enrolled strategies and open live rows; none without the live book', async (t) => {
@@ -97,6 +105,10 @@ async function books(t) {
   await putMarketContext({ DB: main.DB }, { earnings: { AMD: { next: null, asOf: at } } }, at);   // the calendar lives in the main book only
   return { main, side, at };
 }
+/** Audit 2026-12-22 (findings 2 and 6): a Live (mock) order is reserved only while its strategy is enrolled at that step. */
+function enroll(side, strategy, step, version = 1) {
+  side.conn.prepare("INSERT INTO live_enroll (strategy,version,status,step,enrolled,author,updated) VALUES (?,?,'live',?,1,'tony',1) ON CONFLICT (strategy, version) DO UPDATE SET status = 'live', step = excluded.step").run(strategy, version, step);
+}
 const account = async () => ({ equity: '5000', last_equity: '5000', buying_power: '20000' });
 
 test('paperCycle on the live book: its own D1, the main book\'s calendar, a quarter of the size; paper untouched', async (t) => {
@@ -111,7 +123,9 @@ test('paperCycle on the live book: its own D1, the main book\'s calendar, a quar
   const p = { strategy: 'amd-swing', symbol: 'AMD', version: 1, price: 20, stop: 18, target: 24, style: 'swing', side: 'long', barTime: at - 60000, why: 'fixture', maxPositions: 6 };
   const base = { now: at, session: { date: '2026-12-07', minutes: 575, openMin: 570, open: true, half: false, closeMin: 960 },
     rows: [{ id: 'amd-swing', version: 1, stage: 'active', spec: { id: 'amd-swing', horizon: 'swing' } }], exits: [], dataError: null };
-  assert.deepEqual(await paperCycle(env, { ...base, outcomes: [{ ...p, step: 1 }] }, broker, () => at), { checked: true });
+  enroll(side, 'amd-swing', 1);
+  const done = await paperCycle(env, { ...base, outcomes: [{ ...p, step: 1 }] }, broker, () => at);
+  assert.equal(done.checked, true); assert.equal(done.week.hit, false, 'the weekly limit is checked in the cycle (finding 2)');
   const full = Number(submitted[0].qty);
   assert.ok(full >= 4, 'a full-size entry on the $5,000 book (' + full + ' shares)');
   assert.equal(side.conn.prepare('SELECT COUNT(*) n FROM bot_order_intents').get().n, 1, 'the order is in the live book');
@@ -120,6 +134,9 @@ test('paperCycle on the live book: its own D1, the main book\'s calendar, a quar
   const q = { ...p, symbol: 'AMD', barTime: at - 30000, step: 0.25 };
   side.conn.exec('DELETE FROM bot_order_intents');
   submitted.length = 0;
+  await paperCycle(env, { ...base, outcomes: [q] }, broker, () => at);
+  assert.equal(submitted.length, 0, 'enrolled at 100%: a stale 25% candidate is refused at reservation');
+  enroll(side, 'amd-swing', 0.25);
   await paperCycle(env, { ...base, outcomes: [q] }, broker, () => at);
   assert.equal(Number(submitted[0].qty), Math.floor(full * 0.25));
   assert.equal(submitted[0].client_order_id, 'nc-amd-swing-1-AMD-' + q.barTime, 'the same id paper would give it');
@@ -131,6 +148,7 @@ test('a step that rounds to no shares buys one; a share past the position cap is
   const { main, side, at } = await books(t);
   const sent = [], broker = { account, positions: async () => [], orders: async () => [], fills: async () => [], submit: async (b) => { sent.push(b); return { id: 'o1', status: 'new', filled_qty: '0' }; } };
   const p = { strategy: 'amd-swing', symbol: 'AMD', version: 1, price: 400, stop: 390, target: 420, style: 'swing', side: 'long', barTime: at - 60000, why: 'fixture', maxPositions: 6, step: 0.25 };
+  enroll(side, 'amd-swing', 0.25);
   const run = (o) => paperCycle(liveEnv({ DB: main.DB, LIVE_DB: side.DB }), { now: at, session: { date: '2026-12-07', minutes: 575, openMin: 570, open: true, half: false, closeMin: 960 },
     rows: [{ id: 'amd-swing', version: 1, stage: 'active', spec: { id: 'amd-swing', horizon: 'swing' } }], outcomes: [o], exits: [], dataError: null }, broker, () => at);
   await run(p);
@@ -195,6 +213,7 @@ test('Day, Scalp and Invest entries open in the live book at their step; a Day s
   const { paperCycle } = await import('../workers3/quant-bot/lib/paper-cycle.js');
   for (const [style, dir] of [['day', 'long'], ['day', 'short'], ['scalp', 'long'], ['invest', 'long']]) {
     const { main, side, at } = await books(t), sent = [], short = dir === 'short';
+    enroll(side, 'amd-x', 0.25);
     const broker = { account, positions: async () => [], orders: async () => [], fills: async () => [], asset: async () => ({ shortable: true, easy_to_borrow: true, tradable: true }),
       orderByClient: async () => null, submit: async (b) => { sent.push(b); return { id: 'x', status: 'accepted', qty: b.qty, filled_qty: '0', ...b }; } };
     const spec = { id: 'amd-x', horizon: style === 'scalp' ? 'day' : style, ...(style === 'scalp' ? { style } : {}) };
@@ -223,7 +242,7 @@ test('a week\'s loss past 4% of the book demotes every Live (mock) strategy, onc
   const snap = (equity) => conn.prepare('UPDATE bot_state SET snapshot = ? WHERE id = 1').run(JSON.stringify({ equity }));
   conn.prepare("INSERT INTO live_enroll (strategy,version,status,step,enrolled,author,updated) VALUES ('a',1,'live',0.25,1,'tony',1), ('b',2,'live',0.5,1,'tony',1)").run();
   assert.equal(await weeklyGuard(DB, mon), null, 'nothing marked yet');
-  snap(5000); assert.deepEqual(await weeklyGuard(DB, mon), { week: '2026-12-14', pnl: 0, hit: false });
+  snap(5000); assert.deepEqual(await weeklyGuard(DB, mon), { week: '2026-12-14', pnl: 0, hit: false, since: mon });
   snap(4810); assert.equal((await weeklyGuard(DB, wed)).hit, false, '-$190 is inside the $200 limit');
   snap(4795); const r = await weeklyGuard(DB, wed);
   assert.equal(r.demoted, true); assert.match(r.why, /^Live \(mock\): this week's loss \(\$205\.00\) passed the weekly limit \(\$200\.00/);
@@ -381,7 +400,7 @@ function trade(conn, id, { requested, r = null, qty = 2, status = 'closed', stra
 test('the decision: demote on missed entries or drift, step up after a week of keeping up, never past 100%', async () => {
   const { decide, REVIEW } = await review;
   const row = { strategy: 's', version: 1, step: 0.25, enrolled: 0, stepped: 0 };
-  const ok = { paper: 6, live: 6, missed: 0, pairs: 5, drift: 0.05 };
+  const ok = { paper: 6, live: 6, missed: 0, pairs: 5, drift: 0.05, sessions: 3, pending: 0 };
   assert.equal(decide(row, { ...ok, missed: 1 }, ok, DAYMS).decision, 'hold', '1 of 6 missed is inside 30%');
   const m = decide(row, { ...ok, paper: 6, missed: 2 }, ok, DAYMS);
   assert.ok(2 / 6 > REVIEW.missedMax);
@@ -397,13 +416,21 @@ test('the decision: demote on missed entries or drift, step up after a week of k
   assert.equal(decide({ ...row, step: 1 }, ok, ok, 70 * DAYMS).decision, 'hold', 'nothing past 100%');
   assert.equal(decide(row, ok, { ...ok, pairs: 2 }, 7 * DAYMS).decision, 'hold', '3 shared trades on the step');
   assert.equal(decide(row, ok, { ...ok, drift: -0.2 }, 7 * DAYMS).decision, 'hold', 'within a tenth of an R');
+  // Audit 2026-12-22 finding 14: tracking alone is not evidence. Shared trades from one or two sessions, or a twin that took a
+  // small share of paper's entries (here 3 of 100, the other 97 explained), never steps up; nor does a pending trade (finding 1).
+  assert.equal(decide(row, ok, { ...ok, sessions: 2 }, 7 * DAYMS).decision, 'hold', 'shared trades on 3 different days');
+  assert.equal(decide(row, ok, { ...ok, paper: 100, live: 3, pairs: 3, drift: 0 }, 7 * DAYMS).decision, 'hold', '3 of 100 is not coverage');
+  const p = decide(row, { ...ok, pending: 1 }, ok, 7 * DAYMS);
+  assert.equal(p.decision, 'hold'); assert.match(p.why, /still waiting on fills/);
 });
 
 test('the twin: an entry live skipped for a stated reason is not missed', async () => {
   const { twinOf } = await review;
   const P = new Map([['a', { closed: true, r: 1 }], ['b', { closed: true, r: -1 }], ['c', { closed: false, r: null }]]);
   const L = new Map([['a', { closed: true, r: 0.8 }]]);
-  assert.deepEqual({ ...twinOf(P, L, new Set(['b'])), missedIds: undefined }, { paper: 3, live: 1, missed: 1, missedIds: undefined, pairs: 1, drift: -0.2, liveR: 0.8, paperR: 1 });
+  const L2 = new Map([['a', { closed: true, r: 0.8, day: '2026-12-01' }]]);
+  assert.deepEqual({ ...twinOf(P, L2, new Set(['b'])), missedIds: undefined }, { paper: 3, live: 1, missed: 1, missedIds: undefined, pairs: 1, pending: 0, sessions: 1, explained: 1, coverage: 0.33, drift: -0.2, liveR: 0.8, paperR: 1 });
+  assert.equal(twinOf(P, new Map([['a', { closed: false, r: null, pending: true }]])).pending, 1, 'a trade waiting on fills is counted, never paired');
 });
 
 test('the daily review steps a strategy that kept up, once a day, and journals it in the live book', async (t) => {
@@ -411,7 +438,8 @@ test('the daily review steps a strategy that kept up, once a day, and journals i
   const { main, side, env } = liveEnvOf(t);
   const t0 = Date.parse('2026-12-01T15:00:00Z');
   side.conn.prepare("INSERT INTO live_enroll (strategy,version,status,step,enrolled,author,stepped,updated) VALUES ('trend-ma-pullback',1,'live',0.25,?,'tony',?,?)").run(t0, t0, t0);
-  for (let i = 0; i < 4; i++) { trade(main.conn, 'nc-' + i, { requested: t0 + i * 3600e3, r: 1 }); trade(side.conn, 'nc-' + i, { requested: t0 + i * 3600e3 + 5000, r: 0.95, qty: 1 }); }
+  // One trade a day (audit 2026-12-22 finding 14: shared trades on 3 different days before a step).
+  for (let i = 0; i < 4; i++) { trade(main.conn, 'nc-' + i, { requested: t0 + i * DAYMS, r: 1 }); trade(side.conn, 'nc-' + i, { requested: t0 + i * DAYMS + 5000, r: 0.95, qty: 1 }); }
   const before = Date.parse('2026-12-09T20:00:00Z'), after = Date.parse('2026-12-09T21:15:00Z');   // 3:00 PM and 4:15 PM New York
   assert.equal(await liveReviewTick(env, before), undefined, 'not before 4:10 PM');
   assert.equal(await liveReviewTick({ DB: main.DB, LIVE_DB: side.DB }, after), undefined, 'not set up: nothing read');

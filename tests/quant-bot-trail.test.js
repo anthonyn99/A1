@@ -76,7 +76,7 @@ function realD1() {
 
   // The wiring
   const shard = fs.readFileSync(path.join(WDIR, 'lib', 'shard.js'), 'utf8'), cycle = fs.readFileSync(path.join(WDIR, 'lib', 'paper-cycle.js'), 'utf8'), tick = fs.readFileSync(path.join(WDIR, 'lib', 'paper-tick.js'), 'utf8');
-  ok('the shard asks for a trail only when no exit fired', /if \(why\) outcomes\.push\(\{ exit: true, id: row\.id, why \}\);\n    else \{/.test(shard) && /outcomes\.push\(\{ trail: true, id: row\.id, stop: t\.stop, why: t\.why \}\)/.test(shard));
+  ok('the shard asks for a trail only when no exit fired', /if \(why\) outcomes\.push\(\{ exit: true, id: row\.id, book: row\.book, why \}\);\n    else \{/.test(shard) && /outcomes\.push\(\{ trail: true, id: row\.id, book: row\.book, stop: t\.stop, why: t\.why \}\)/.test(shard));
   ok('trails never become entries; they reach the cycle on their own', /!result\.exit && !result\.trail/.test(tick) && /trails: failed \? \[\] : outcomes\.filter\(\(result\) => result\.trail\)/.test(tick));
   ok('the cycle moves a stop only after the protection check passed', /await restoreProtection\(db, broker, row, scheduledAt, raw\.get\(row\.symbol\), orders\)\) \{\n[^\n]*\n\s+if \(trailTo\.has\(row\.client_id\) && row\.status === 'held'\) await trailIntent/.test(cycle));
 

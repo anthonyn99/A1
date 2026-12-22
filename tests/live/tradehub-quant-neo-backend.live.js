@@ -24,7 +24,7 @@ const ok = (name, cond, extra) => {
   const { js, until, size, boot, tab } = driver(c);
   const D = `document.querySelector('[data-nq-dock]')`;
   const CHIP = `${D}.querySelector('[data-nq-backend]')`, MENU = `${D}.querySelector('[data-nq-be-menu]')`;
-  const openDock = async () => { await js(`if(${D}.hidden) document.querySelector('[data-nq-launch]').click(); 1`); await until(`!${D}.hidden && ${CHIP}`, 8000); await sleep(400); };
+  const openDock = async () => { await until(`!!${D}`, 20000); await js(`if(${D}.hidden) document.querySelector('[data-nq-launch]').click(); 1`); await until(`!${D}.hidden && ${CHIP}`, 8000); await sleep(400); };
   const openMenu = async () => { await js(`if(${MENU}.hidden) ${CHIP}.click(); 1`); await until(`!${MENU}.hidden && ${MENU}.querySelector('[data-nq-be="unit:deepseek/free"]')`, 8000); };
   const askTyped = async (q) => js(`var i=${D}.querySelector('[data-nq-input]'); i.value=${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); ${D}.querySelector('[data-nq-send]').click(); 1`);
   const lastChat = () => (api.posted.ai || []).filter((x) => x.p === '/ai/chat').slice(-1)[0];

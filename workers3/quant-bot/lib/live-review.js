@@ -13,6 +13,7 @@
 import { nyClock } from '../core/clock.js';
 import { isTradingDay } from '../core/holidays.js';
 import { logEvent } from './state.js';
+import { settle, rOf } from './ledger.js';
 import { LIVE_LABEL, liveConfigured } from './live.js';
 
 export const RAMP = Object.freeze([0.25, 0.5, 1]);
@@ -21,6 +22,10 @@ export const REVIEW = Object.freeze({
   minPairs: 5, driftR: -0.25,      // demote: live a quarter R a trade worse than paper, over 5 shared trades
   stepDays: 7, stepPairs: 3,       // step up: a week on this step and 3 shared trades closed on it
   stepDrift: -0.1, stepMissed: 0.1,  // ... with live within a tenth of an R of paper and at most 10% missed
+  // Audit 2026-12-22 (finding 14): tracking is not coverage. A step also needs its shared trades closed on stepSessions
+  // different days and the live book to have taken at least stepCoverage of paper's entries (explained omissions such as
+  // the book's caps are still omissions: three shared trades out of a hundred say little about the other 97).
+  stepSessions: 3, stepCoverage: 0.25,
 });
 const DAY = 86_400_000, REVIEW_FROM = 16 * 60 + 10;
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -31,21 +36,19 @@ const r2 = (x) => (x == null ? null : Math.round(x * 100) / 100);
 export async function tradesOf(db, strategy, version, from) {
   const [intents, fills] = await db.batch([
     db.prepare("SELECT client_id, status, opened FROM bot_order_intents WHERE strategy = ? AND version = ? AND requested >= ? AND opened IS NOT NULL").bind(strategy, version, from),
-    db.prepare("SELECT o.client_id, o.side, o.entry_price, o.stop, o.stop0, f.side AS fside, f.qty, f.price FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    db.prepare("SELECT o.client_id, o.side, o.entry_price, o.stop, o.stop0, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
       "WHERE o.strategy = ? AND o.version = ? AND o.requested >= ? AND o.status = 'closed' ORDER BY f.ts").bind(strategy, version, from),
   ]);
   const out = new Map((intents.results || []).map((r) => [r.client_id, { closed: r.status === 'closed', r: null }]));
-  const acc = new Map();
-  for (const f of fills.results || []) {
-    const t = acc.get(f.client_id) || { side: f.side, entry: f.entry_price, stop0: f.stop0 ?? f.stop, opened: 0, cash: 0 };
-    if ((f.side === 'long') === (f.fside === 'buy')) t.opened += f.qty;
-    t.cash += (f.fside === 'sell' ? 1 : -1) * f.qty * f.price;
-    acc.set(f.client_id, t);
+  // Audit 2026-12-22 (finding 1, lib/ledger.js): R only for a trade whose fills balance; one still waiting on its closing
+  // fill is `pending` and never counts as a closed pair.
+  for (const t of settle((fills.results || []).map((f) => ({ ...f, stop: f.stop0 ?? f.stop, status: 'closed' }))).values()) {
+    const row = out.get(t.id);
+    if (!row) continue;
+    if (t.final) { row.r = rOf(t); row.day = nyClock(t.at).date; }
+    else { row.pending = true; row.closed = false; }
   }
-  for (const [id, t] of acc) {
-    const risk = Math.abs(t.entry - t.stop0) * t.opened, row = out.get(id);
-    if (row && risk > 0) row.r = t.cash / risk;
-  }
+  for (const row of out.values()) if (row.closed && row.r == null && !row.pending) row.pending = true;   // closed with no fills at all
   return out;
 }
 
@@ -53,7 +56,11 @@ export function twinOf(paper, live, explained = new Set()) {
   const missedIds = [...paper.keys()].filter((id) => !live.has(id) && !explained.has(id));
   const pairs = [...live.entries()].filter(([id, l]) => l.closed && l.r != null && paper.get(id)?.closed && paper.get(id).r != null)
     .map(([id, l]) => ({ id, live: l.r, paper: paper.get(id).r }));
-  return { paper: paper.size, live: live.size, missed: missedIds.length, missedIds: missedIds.slice(0, 10), pairs: pairs.length,
+  const pending = [...paper.values(), ...live.values()].filter((t) => t.pending).length;
+  const sessions = new Set(pairs.map((p) => live.get(p.id).day).filter(Boolean)).size;
+  const explainedN = [...paper.keys()].filter((id) => !live.has(id) && explained.has(id)).length;
+  return { paper: paper.size, live: live.size, missed: missedIds.length, missedIds: missedIds.slice(0, 10), pairs: pairs.length, pending, sessions, explained: explainedN,
+    coverage: paper.size ? r2(live.size / paper.size) : null,
     drift: r2(mean(pairs.map((p) => p.live - p.paper))), liveR: r2(mean(pairs.map((p) => p.live))), paperR: r2(mean(pairs.map((p) => p.paper))) };
 }
 
@@ -66,8 +73,12 @@ export function decide(row, twin, onStep, now, R = REVIEW) {
   if (twin.pairs >= R.minPairs && twin.drift < R.driftR) {
     return { decision: 'demote', why: `${LIVE_LABEL}: ${name} made ${Math.abs(twin.drift).toFixed(2)} R a trade less than its paper twin over ${twin.pairs} trades, so it went back to paper` };
   }
+  // Audit finding 1: a trade on either book still waiting on its closing fills holds every ramp change until it balances.
+  if (twin.pending || onStep.pending) return { decision: 'hold', why: `${LIVE_LABEL}: ${name} has ${Math.max(twin.pending || 0, onStep.pending || 0)} closed trade(s) still waiting on fills; no step until they balance` };
   const at = RAMP.indexOf(Number(row.step)), next = RAMP[at + 1];
+  const covered = onStep.paper === 0 || onStep.live / onStep.paper >= R.stepCoverage;
   if (next && now - (row.stepped || row.enrolled) >= R.stepDays * DAY && onStep.pairs >= R.stepPairs && onStep.drift >= R.stepDrift &&
+      (onStep.sessions ?? 0) >= R.stepSessions && covered &&
       (onStep.paper === 0 || onStep.missed / onStep.paper <= R.stepMissed)) {
     return { decision: 'step', step: next, why: `${LIVE_LABEL}: ${name} kept up with its paper twin over ${onStep.pairs} trades (${onStep.drift >= 0 ? '+' : ''}${onStep.drift.toFixed(2)} R a trade), so it trades ${Math.round(next * 100)}% of its size now (from ${Math.round(Number(row.step) * 100)}%)` };
   }
@@ -95,7 +106,7 @@ export async function reviewLive(env, now) {
       await ldb.prepare("UPDATE live_enroll SET step = ?, stepped = ?, why = ?, updated = ? WHERE strategy = ? AND version = ? AND status = 'live'").bind(d.step, now, d.why, now, row.strategy, row.version).run();
       await logEvent(ldb, { key: `live-step-${row.strategy}-${row.version}-${now}`, ts: now, kind: 'stage', strategy: row.strategy, version: row.version, why: d.why });
     }
-    out.push({ strategy: row.strategy, version: row.version, step: d.step || Number(row.step), ...twin, onStep: { pairs: onStep.pairs, drift: onStep.drift }, decision: d.decision, why: d.why });
+    out.push({ strategy: row.strategy, version: row.version, step: d.step || Number(row.step), ...twin, onStep: { pairs: onStep.pairs, drift: onStep.drift, sessions: onStep.sessions, coverage: onStep.coverage, pending: onStep.pending }, decision: d.decision, why: d.why });
   }
   return out;
 }

@@ -48,7 +48,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
       await js(`var hd=document.querySelector('.ch-head'); return hd ? hd.parentNode.className + ' h=' + hd.getBoundingClientRect().height : 'no head';`));
     ok(`${name}: every interval and the range are at the bottom, under the chart`, await js(`var b=document.querySelector('[data-ch-bottom]'), s=document.querySelector('[data-ch-main] .ch-stage').getBoundingClientRect(); return !!b && !b.hidden && b.querySelectorAll('[data-ch-tf]').length === 9 && !!b.querySelector('[data-ch-range]') && b.getBoundingClientRect().top >= s.bottom - 1 && !document.querySelector('.ch-main-row [data-ch-tf]');`));
     ok(`${name}: the picked interval is a filled pill`, await js(`var on=document.querySelector('[data-ch-bottom] [data-ch-tf].is-on'); return !!on && getComputedStyle(on).backgroundColor !== 'rgba(0, 0, 0, 0)';`));
-    ok(`${name}: the indicators as one line ("Volume, …")`, await js(`var l=document.querySelector('[data-ch-indline]'); return !!l && !l.hidden && /^Volume/.test(l.innerText) && l.getBoundingClientRect().height <= 40;`), await js(`var l=document.querySelector('[data-ch-indline]'); return l ? l.innerText : 'none';`));
+    ok(`${name}: the indicators as one line ("Volume, …")`, await js(`var l=document.querySelector('[data-ch-indline]'); return !!l && !l.hidden && /^Volume/.test((l.querySelector('[data-ch-indline-text]')||l).innerText) && l.getBoundingClientRect().height <= 40;`), await js(`var l=document.querySelector('[data-ch-indline]'); return l ? l.innerText : 'none';`));
     ok(`${name}: the chart is edge to edge (no padding in its card)`, await js(`var b=document.querySelector('.lay-card[data-card="chart"] .lay-body'); return parseFloat(getComputedStyle(b).paddingLeft) === 0 && parseFloat(getComputedStyle(b).paddingRight) === 0;`));
     ok(`${name}: a narrow price axis, volume inside the price pane, RSI in a short pane of its own`, await until(`${CH}.chart().priceScale('right').width() < 70 && ${CH}.chart().panes().length === 2`, 8000),
       await js(`return ${CH}.chart().priceScale('right').width() + ' / panes ' + ${CH}.chart().panes().length;`));
@@ -68,7 +68,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   await js(`document.querySelector('[data-ch-main]').scrollIntoView({ block: 'center' }); 1`);
   await sleep(1200);
   await layoutChecks('phone');
-  ok('phone: the line names them, "Volume, VWAP, EMA 9, 1 more"', await js(`return document.querySelector('[data-ch-indline]').innerText.indexOf('Volume, VWAP, EMA 9, 1 more') === 0;`), await js(`return document.querySelector('[data-ch-indline]').innerText;`));
+  ok('phone: the line names them, "Volume, VWAP, EMA 9, 1 more"', await js(`return document.querySelector('[data-ch-indline-text]').innerText.indexOf('Volume, VWAP, EMA 9, 1 more') === 0;`), await js(`return document.querySelector('[data-ch-indline]').innerText;`));
   await js(`document.querySelector('[data-ch-indline]').click(); 1`);
   ok('phone: a tap on the line opens the indicators (add, remove, lengths)', await until(`!document.querySelector('[data-ch-indmenu]').hidden && document.querySelectorAll('[data-ch-indmenu] [data-ch-kind]').length >= 8`, 3000));
   await js(`document.querySelector('[data-ch-indline]').click(); 1`);

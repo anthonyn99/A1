@@ -34,7 +34,7 @@ const ok = (name, cond, extra) => {
   const { js, until, size, boot, tab, shot } = driver(c);
   const D = `document.querySelector('[data-nq-dock]')`;
   const pageRect = () => js(`var p=document.querySelector('#tradeboard-root .tb-scroll-visible'); var r=p.getBoundingClientRect(); return JSON.stringify([Math.round(r.left),Math.round(r.width),getComputedStyle(p).marginRight]);`);
-  const openDock = async () => { await js(`if(${D}.hidden) document.querySelector('[data-nq-launch]').click(); 1`); return until(`!${D}.hidden && ${D}.querySelector('[data-nq-input]')`, 8000); };
+  const openDock = async () => { await until(`!!${D}`, 20000); await js(`if(${D}.hidden) document.querySelector('[data-nq-launch]').click(); 1`); return until(`!${D}.hidden && ${D}.querySelector('[data-nq-input]')`, 8000); };
   const sideOpen = async (want) => { const on = await js(`return ${D}.querySelector('[data-nq-side-btn]').getAttribute('aria-expanded')==='true';`); if (on !== want) { await js(`${D}.querySelector('[data-nq-side-btn]').click(); 1`); await sleep(350); } };
   const inView = () => js(`var r=${D}.getBoundingClientRect(); return r.left>=0 && r.top>=0 && r.right<=innerWidth+0.5 && r.bottom<=innerHeight+0.5 && document.documentElement.scrollWidth<=innerWidth;`);
 

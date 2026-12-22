@@ -10,13 +10,13 @@ const AT = Date.parse('2026-12-16T15:00:00Z'), NOW = Date.parse('2026-12-16T21:2
 
 function book() {
   const db = new DatabaseSync(':memory:');
-  db.exec(`CREATE TABLE bot_order_intents (client_id TEXT PRIMARY KEY, symbol TEXT, status TEXT, requested INTEGER, opened INTEGER);
+  db.exec(`CREATE TABLE bot_order_intents (client_id TEXT PRIMARY KEY, symbol TEXT, status TEXT, requested INTEGER, opened INTEGER, broker_id TEXT, close_id TEXT, order_body TEXT);
     CREATE TABLE bot_fills (id TEXT PRIMARY KEY, client_id TEXT, ts INTEGER, qty REAL, price REAL, side TEXT);
     CREATE TABLE bot_events (id INTEGER PRIMARY KEY, event_key TEXT UNIQUE);
     CREATE TABLE bot_state (id INTEGER PRIMARY KEY, snapshot TEXT);
     CREATE TABLE bot_meta (k TEXT PRIMARY KEY, v TEXT, at INTEGER);
     INSERT INTO bot_state VALUES (1, '{"startingEquity":1000}');
-    INSERT INTO bot_order_intents VALUES ('a','NVDA','closed',${AT},${AT});
+    INSERT INTO bot_order_intents VALUES ('a','NVDA','closed',${AT},${AT},'o-in','o-out',NULL);
     INSERT INTO bot_fills VALUES ('f1','a',${AT},3,100,'sell'),('f2','a',${AT + 60000},2,99,'buy'),('f3','a',${AT + 61000},1,99,'buy');
     INSERT INTO bot_events (event_key) VALUES ('fill-f1'),('fill-f2'),('fill-f3');`);
   const stmt = (sql, args = []) => ({ bind: (...a) => stmt(sql, a), all: async () => ({ results: db.prepare(sql).all(...args) }), first: async () => db.prepare(sql).get(...args) || null, run: async () => db.prepare(sql).run(...args) });
@@ -37,6 +37,17 @@ test('a fill the record lacks, a trade that does not balance and a fill missing 
   const r = await checkBooks(env, broker(ALL), NOW);
   assert.equal(r.ok, false); assert.equal(r.differs.length, 1); assert.equal(r.differs[0].key, 'NVDA buy 2026-12-16'); assert.deepEqual(r.unbalanced, ['a']); assert.deepEqual(r.unlisted, ['f2']);
   assert.match(r.words, /Alpaca 3, stored 2/); assert.match(r.words, /do not balance/); assert.match(r.words, /no line in Activity/);
+});
+test('audit 2026-12-22 finding 8: an unexplained cash residual and a fill stored under the wrong trade are each named', async () => {
+  const { checkBooks, booksWords, MONEY_TOL } = await load('workers3/quant-bot/lib/books.js'), env = book();
+  assert.equal(booksWords({ differs: [], unbalanced: [], unlisted: [], money: { other: -1.48 } }), null, 'fees alone are not a difference');
+  assert.match(booksWords({ differs: [], unbalanced: [], unlisted: [], money: { other: 1000 } }), /differs from the record by \$1000\.00/);
+  assert.ok(MONEY_TOL >= 1 && MONEY_TOL <= 10);
+  const own = ALL.map((f, i) => ({ ...f, order_id: i ? 'o-out' : 'o-in' }));
+  assert.equal((await checkBooks(env, broker(own), NOW)).ok, true, 'each fill is its own trade\'s order');
+  const swapped = own.map((f, i) => (i === 2 ? { ...f, order_id: 'someone-else' } : f));
+  const r = await checkBooks(env, broker(swapped), NOW);
+  assert.equal(r.ok, false); assert.deepEqual(r.misattributed, ['a']); assert.match(r.words, /belong to a different order/);
 });
 test('the nightly step runs once, after 4:15 PM on a trading day, and never calls an unfinished read a match', async () => {
   const { booksTick } = await load('workers3/quant-bot/lib/books.js'), env = book(); let reads = 0;

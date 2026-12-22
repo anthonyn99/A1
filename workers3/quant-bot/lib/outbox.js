@@ -126,12 +126,23 @@ export async function probeAlerts(env, { fetchFn = fetch } = {}) {
   return new Response(JSON.stringify({ ok: r.ok, status: r.status, quantApi: (() => { try { return JSON.parse(text); } catch (e) { return text.slice(0, 200); } })() }), { status: r.ok ? 200 : 502, headers: { 'content-type': 'application/json' } });
 }
 
+const metaOf = async (db, k) => {
+  try { const r = await db.prepare('SELECT v FROM bot_meta WHERE k = ?').bind(k).first(); return r && r.v ? JSON.parse(r.v) : null; } catch (e) { return null; }
+};
+const putMeta = (db, k, v, at) => Promise.resolve().then(() => (v == null ? db.prepare('DELETE FROM bot_meta WHERE k = ?').bind(k).run()
+  : db.prepare('INSERT INTO bot_meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at').bind(k, JSON.stringify(v), at).run())).catch(() => null);
+
 /** The cron's outbox step. → { learned } | { sent, items } | { skipped } | { error }. */
 export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
   const db = env.DB;
   const cur = await db.prepare('SELECT event_id, run_end, brief_day, runs_sent, at FROM bot_outbox WHERE id = 1').first();
   if (!cur) return { skipped: 'no outbox (migrations 0008, 0009)' };
   const save = (c) => db.prepare('UPDATE bot_outbox SET event_id = ?, run_end = ?, brief_day = ?, runs_sent = ?, at = ? WHERE id = 1').bind(c.event_id, c.run_end, c.brief_day, JSON.stringify(c.runs_sent), at).run();
+  // Audit 2026-12-22 (finding 18): without the secret nothing can be delivered, so nothing is read and no cursor moves:
+  // the alerts wait (they went past before, lost). A rate limit's Retry-After is honored the same way, with no reads.
+  if (cur.at != null && !env.CORTEX_SECRET) return { skipped: 'CORTEX_SECRET is not set on quant-bot', items: 1 };
+  const wait = await metaOf(db, 'outbox:retry');
+  if (cur.at != null && wait && Number(wait.until) > at) return { skipped: 'quant-api asked to wait (rate limited)', items: 1, retryAt: Number(wait.until) };
   if (cur.at == null) {   // first run: learn where things are, send nothing
     const [ev, run, br] = await Promise.all([
       db.prepare('SELECT MAX(id) AS id FROM bot_events').first(), db.prepare('SELECT MAX(ended) AS e FROM lab_runs').first(), db.prepare('SELECT MAX(day) AS d FROM bot_briefs').first()]);
@@ -171,7 +182,7 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
   const items = [...evRows.filter((e) => !late(e)).map(eventItem), ...runRows.map((r) => runItem(r, nyClock(at).date)), ...ideaRows.map(ideaItem), ...ready.map(briefItem), ...iss.items, ...liveIt].filter(Boolean);
   if (next.event_id === cur.event_id && !runRows.length && !ideaRows.length && next.brief_day === cur.brief_day && !iss.items.length && !live?.moved) return { sent: 0, items: 0 };
   if (!items.length) { await save(next); await live?.save(); return { sent: 0, items: 0 }; }
-  if (!env.CORTEX_SECRET) { await save(next); await live?.save(); return { skipped: 'CORTEX_SECRET is not set on quant-bot', items: items.length }; }
+  if (!env.CORTEX_SECRET) return { skipped: 'CORTEX_SECRET is not set on quant-bot', items: items.length };   // the cursor stays
   let res;
   try {
     res = await fetchFn((env.QUANT_API_URL || QUANT_API) + '/alerts/cortex', { method: 'POST', headers: { 'content-type': 'application/json', 'x-cortex-secret': env.CORTEX_SECRET }, body: JSON.stringify({ items, day: nyClock(at).date }) });
@@ -179,6 +190,20 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
   // A 5xx, or 401/403 (the two secrets differ: fixed by setting them, then these go out), keep the cursor and try next
   // tick; quant-api dedupes by key, so nothing pushes twice. Only a 400 (a malformed batch) moves on.
   if (res.status >= 500 || res.status === 401 || res.status === 403) return { error: 'quant-api ' + res.status, items: items.length };
+  // Finding 18: a 429 is "not now", never "drop it": the cursor stays, and its Retry-After (capped at 15 minutes, at least a
+  // minute) is kept so the next ticks do not ask again before it. quant-api dedupes by key, so the retry pushes once.
+  if (res.status === 429) {
+    const ra = Number(res.headers?.get?.('retry-after')), until = at + Math.min(15, Math.max(1, Number.isFinite(ra) ? Math.ceil(ra / 60) : 1)) * 60_000 - 1000;
+    await putMeta(db, 'outbox:retry', { until, status: 429 }, at);
+    return { error: 'quant-api 429', items: items.length, retryAt: until };
+  }
+  if (wait) await putMeta(db, 'outbox:retry', null, at);
+  // A permanent refusal (a malformed batch, 400/404/413/422) moves on, so one bad item cannot stop every later alert, and
+  // is kept in a short list Tony sees (GET /issues shows bot_meta outbox:failed; at most 10).
+  if (!res.ok) {
+    const failed = (await metaOf(db, 'outbox:failed')) || [];
+    await putMeta(db, 'outbox:failed', [{ at, status: res.status, items: items.length, keys: items.slice(0, 5).map((x) => x.key) }, ...failed].slice(0, 10), at);
+  }
   await save(next);
   await live?.save();
   if (iss.rows.length) await markSent(db, iss.rows);   // taken (or a malformed batch, which is never retried either)
