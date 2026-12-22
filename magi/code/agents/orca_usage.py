@@ -88,7 +88,7 @@ def _call(method: str, path: str, body: dict | None = None) -> dict | None:
                                  data=None if body is None else json.dumps(body).encode("utf-8"),
                                  headers={"X-Orca-Profile": _profile(), "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S if method != "GET" or "fresh=1" not in path else 20) as r:
+        with urllib.request.urlopen(req, timeout=30 if "read=1" in path else TIMEOUT_S) as r:
             got = json.loads(r.read().decode("utf-8"))
             return got if isinstance(got, dict) else None
     except (OSError, ValueError):
@@ -110,7 +110,9 @@ def view(fresh: bool = False) -> dict | None:
         hit = _views.get(prof)
         if hit and not fresh and now - hit[0] < CACHE_S:
             return hit[1]
-    got = _call("GET", f"/v1/usage?fresh={1 if fresh else 0}")
+    # A plain look is ORCA's stored figures only (fast, nothing asked of a provider); `fresh` has ORCA read every
+    # login first (its readers still read each one at most once a minute).
+    got = _call("GET", "/v1/usage?fresh=1&read=1" if fresh else "/v1/usage?read=0")
     with _lock:
         _views[prof] = (now, got)
     return got

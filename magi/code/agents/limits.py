@@ -6,6 +6,11 @@ a CLI launch and a few seconds to be told what it was told ten minutes ago.
 
 Local to the engine and never synced: a limit belongs to an account slot on
 THIS machine, and the slot's login does not exist anywhere else.
+
+Since 2026-12-22 ORCA keeps these figures (ORCA docs/usage-move.md, Phase 3):
+every write here is also sent to ORCA, and every read takes the newer of
+MAGI's file and ORCA's store, so ORCA's own runs and readings show here too.
+ORCA stopped (or ORCA_USAGE_TAKEOVER=0): this file alone, as before.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ import time
 from pathlib import Path
 
 from ...settings import data_dir
+from . import orca_usage
 
 # When an agent says "limited" without saying until when, assume a short wait
 # rather than none. Retrying immediately just hits the wall again; waiting a
@@ -69,6 +75,7 @@ def mark(agent: str, slot: str, resets_at: float | None, reason: str = "") -> fl
     d = _load()
     d[key(agent, slot)] = {"until": until, "reason": reason, "at": time.time()}
     _save(d)
+    _tell(agent, slot, block={"resets_at": until, "reason": reason})
     return until
 
 
@@ -77,14 +84,15 @@ def clear(agent: str, slot: str) -> None:
     d = _load()
     if d.pop(key(agent, slot), None) is not None:
         _save(d)
+    if _remote(agent, slot).get("limited_until"):
+        _tell(agent, slot, clear=True)
 
 
 def blocked_until(agent: str, slot: str) -> float | None:
-    """When this slot is usable again, or None if it is usable now."""
-    rec = _load().get(key(agent, slot))
-    if not rec:
-        return None
-    until = float(rec.get("until") or 0)
+    """When this slot is usable again, or None if it is usable now (the later
+    of MAGI's own limit and the one ORCA remembers, from its own runs)."""
+    rec = _load().get(key(agent, slot)) or {}
+    until = max(float(rec.get("until") or 0), float(_remote(agent, slot).get("limited_until") or 0))
     if until <= time.time():
         return None
     return until
@@ -103,6 +111,7 @@ def note_usage(agent: str, slot: str, window: str, utilization: float,
     u = d.setdefault("_usage", {}).setdefault(key(agent, slot), {})
     u[window] = {"utilization": utilization, "resets_at": resets_at, "at": time.time()}
     _save(d)
+    _tell(agent, slot, usage={window: {"utilization": utilization, "resets_at": resets_at}})
 
 
 @_locked
@@ -120,14 +129,47 @@ def note_account(agent: str, slot: str, info: dict) -> None:
         return
     acc[k] = new
     _save(d)
+    _tell(agent, slot, account=info)
 
 
 def account(agent: str, slot: str) -> dict:
-    return (_load().get("_account") or {}).get(key(agent, slot), {})
+    mine = (_load().get("_account") or {}).get(key(agent, slot), {})
+    theirs = _remote(agent, slot).get("account") or {}
+    return theirs if float(theirs.get("at") or 0) > float(mine.get("at") or 0) else mine
 
 
 def usage(agent: str, slot: str) -> dict:
-    return (_load().get("_usage") or {}).get(key(agent, slot), {})
+    return _newer((_load().get("_usage") or {}).get(key(agent, slot), {}), _remote(agent, slot).get("usage") or {})
+
+
+# ── ORCA's side (docs/usage-move.md Phase 3) ───────────────────────────────
+
+def _orca_agent(agent: str) -> bool:
+    return agent in ("claude", "codex")   # ORCA keeps the coding accounts; the browser units stay MAGI's
+
+
+def _remote(agent: str, slot: str) -> dict:
+    """This login as ORCA has it ({} when ORCA is not there or has no such login)."""
+    if not _orca_agent(agent):
+        return {}
+    try:
+        return (orca_usage.logins() or {}).get(key(agent, slot)) or {}
+    except Exception:  # noqa: BLE001 -- ORCA's answer must never break a run
+        return {}
+
+
+def _tell(agent: str, slot: str, **body) -> None:
+    if _orca_agent(agent):
+        orca_usage.note(key(agent, slot), **body)
+
+
+def _newer(mine: dict, theirs: dict) -> dict:
+    """Per window, the reading taken last (ORCA's lanes read it too)."""
+    out = dict(mine or {})
+    for win, w in (theirs or {}).items():
+        if isinstance(w, dict) and float(w.get("at") or 0) > float((out.get(win) or {}).get("at") or 0):
+            out[win] = w
+    return out
 
 
 def aged(usage_by_window: dict, now: float | None = None) -> dict:
@@ -151,8 +193,11 @@ def snapshot() -> dict:
     """Everything, for /api/code/agents."""
     d = _load()
     now = time.time()
-    return {
-        "limits": {k: v for k, v in d.items()
-                   if not k.startswith("_") and float(v.get("until") or 0) > now},
-        "usage": {k: aged(v, now) for k, v in (d.get("_usage") or {}).items()},
-    }
+    lim = {k: v for k, v in d.items()
+           if not k.startswith("_") and float(v.get("until") or 0) > now}
+    use = {k: dict(v) for k, v in (d.get("_usage") or {}).items()}
+    for k, x in (orca_usage.logins() or {}).items():
+        if float(x.get("limited_until") or 0) > max(now, float((lim.get(k) or {}).get("until") or 0)):
+            lim[k] = {"until": float(x["limited_until"]), "reason": x.get("limit_reason") or "", "at": now}
+        use[k] = _newer(use.get(k, {}), x.get("usage") or {})
+    return {"limits": lim, "usage": {k: aged(v, now) for k, v in use.items()}}
