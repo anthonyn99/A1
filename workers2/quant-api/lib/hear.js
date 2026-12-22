@@ -1,6 +1,6 @@
 // Iris's hearing (A1-Priv docs/TradeHub/quant/phase-10.md).
 //
-//   POST /ai/hear { audio: base64, mime: 'audio/wav', watchlist?: ['NVDA', …], speechMs?: 1840 }
+//   POST /ai/hear { audio: base64, mime: 'audio/wav', watchlist?: ['NVDA', …], speechMs?: 1840, prefer?: 'accurate' | 'fast' }
 //        → { ok, text, provider, model, ms, tried }   (text '' = nobody spoke)
 //
 // Brave has no speech recognition of its own, so the page records Tony and
@@ -164,10 +164,11 @@ async function gemini(env, L, clip) {
   return { why: (r.tried && r.tried.length ? r.tried.map((t) => (t.model || 'gemini') + ': ' + t.why).join('; ') : 'no model could take it').slice(0, 300), tried: r.tried };
 }
 export const RUNGS = [['groq', groq], ['workersai', workersAi], ['gemini', gemini]];
-/** The order for a clip: Gemini first for WAV (and the other formats it reads); Whisper first for webm. */
-export function rungsFor(ext) {
+/** The order for a clip: Gemini first for WAV (and the other formats it reads), unless Tony chose Fast hearing
+ *  (Iris settings ▸ Voice ▸ Hearing: Whisper in about 1 s, Gemini in a few); Whisper first for webm. */
+export function rungsFor(ext, prefer = 'accurate') {
   const by = Object.fromEntries(RUNGS);
-  return (ext === 'webm' ? ['groq', 'workersai', 'gemini'] : ['gemini', 'groq', 'workersai']).map((id) => [id, by[id]]);
+  return (ext === 'webm' || prefer === 'fast' ? ['groq', 'workersai', 'gemini'] : ['gemini', 'groq', 'workersai']).map((id) => [id, by[id]]);
 }
 
 /* ── the route ───────────────────────────────────────────────────────────── */
@@ -185,7 +186,7 @@ export async function hear(env, req) {
   const clip = { b64: audio, bytes: b64bytes(audio), mime, ext, hint: hint(b.watchlist) };
   const L = await Ledger.load(env), t0 = Date.now(), tried = [];
   try {
-    for (const [id, rung] of rungsFor(ext)) {
+    for (const [id, rung] of rungsFor(ext, b.prefer === 'fast' ? 'fast' : 'accurate')) {
       const r = await rung(env, L, clip);
       if (r.ok) {
         const junk = invented(r.text, { watchlist: b.watchlist, speechMs });

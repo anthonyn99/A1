@@ -167,7 +167,7 @@ const GROQ = 'api.groq.com', FLASH = 'gemini-3.8-flash', LITE = 'gemini-3.5-flas
 
   console.log('\nHeard like MyList, and no invented words (2026-12-22)');
   const WAV = { ...CLIP, mime: 'audio/wav', speechMs: 1800 };
-  ok('the order: Gemini first for WAV, Whisper first for webm', H.rungsFor('wav').map((x) => x[0]).join() === 'gemini,groq,workersai' && H.rungsFor('webm').map((x) => x[0]).join() === 'groq,workersai,gemini');
+  ok('the order: Gemini first for WAV, Whisper first for webm', H.rungsFor('wav').map((x) => x[0]).join() === 'gemini,groq,workersai' && H.rungsFor('webm').map((x) => x[0]).join() === 'groq,workersai,gemini' && H.rungsFor('wav', 'fast').map((x) => x[0]).join() === 'groq,workersai,gemini');
   env = await mkEnv(); P.reset();
   P.plan[FLASH] = [{ body: gemText('Put TSLA in set two.') }];
   r = await call(env, WAV);
@@ -192,6 +192,11 @@ const GROQ = 'api.groq.com', FLASH = 'gemini-3.8-flash', LITE = 'gemini-3.5-flas
   r = await call(env, { ...CLIP, speechMs: 900 });
   ok('Whisper writing its terms back: text "" (nobody spoke), what it wrote kept for the log', r.status === 200 && r.body.text === '' && /ATR, RSI/.test(r.body.dropped), JSON.stringify(r.body));
   ok('Whisper segments it is unsure of are dropped (low log-probability, repeating text, likely silence)', H.whisperText({ segments: [{ text: 'Chart NVDA.', no_speech_prob: 0.05, avg_logprob: -0.3, compression_ratio: 1.2 }, { text: 'Tamara Keith.', no_speech_prob: 0.6, avg_logprob: -0.9 }, { text: 'la la la la', avg_logprob: -0.3, compression_ratio: 3.1 }, { text: 'mumble', avg_logprob: -1.4 }] }) === 'Chart NVDA.');
+
+  env = await mkEnv(); P.reset();
+  P.plan[GROQ] = [{ body: { text: 'Debrief me.', segments: [{ text: 'Debrief me.', no_speech_prob: 0.02, avg_logprob: -0.2 }] } }];
+  r = await call(env, { ...WAV, prefer: 'fast' });
+  ok('Fast hearing chosen: a WAV goes to Whisper first, Gemini untouched', r.status === 200 && r.body.provider === 'groq' && !P.calls.includes(FLASH), JSON.stringify({ body: r.body, calls: P.calls }));
 
   console.log('\nRefused');
   env = await mkEnv(); P.reset();
