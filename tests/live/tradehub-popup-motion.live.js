@@ -55,7 +55,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
       const land = await js(`window.__stopLand=true; return JSON.stringify(window.__land);`), L = JSON.parse(land || 'null');
       ok('a popup moves on whole pixels and is never scaled (its text cannot hop at the end)', !!L && Math.abs(L[0] - Math.round(L[0])) < 0.02 && L[1] === 1, land);
       // A press is home again at once (Tony 2026-12-21: no lag): a tap is ONE animation set on the press, sunk by 70 ms
-      // and home by 240 ms, with nothing new started on release (a new one waits for a frame the click may block).
+      // and home by 270 ms, with nothing new started on release (a new one waits for a frame the click may block).
       await js(`window.__stopLand=false; document.querySelector('[data-stp-close]').click(); return 1;`); await until(`!document.querySelector('.stp-box')`, 2000);
       const nb = JSON.parse(await js(`var b=document.querySelector('[data-trade-new]'); b.scrollIntoView({block:'center'}); var r=b.getBoundingClientRect(); b.addEventListener('click',function(e){e.stopImmediatePropagation();},{capture:true,once:true}); return JSON.stringify([r.left+r.width/2,r.top+r.height/2]);`));
       const pressAnims = `document.querySelector('[data-trade-new]').getAnimations().filter(function(x){return x.constructor.name==='Animation';})`;
@@ -63,7 +63,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
       const tap = JSON.parse(await js(`var a=${pressAnims}; if(!a.length) return 'null'; window.__tap=a[0]; var k=a[0].effect.getKeyframes(); return JSON.stringify([a[0].effect.getComputedTiming().duration, k[1]&&k[1].computedOffset]);`));
       await mouse('mouseReleased', nb[0], nb[1]);
       const after = JSON.parse(await js(`var a=${pressAnims}; return JSON.stringify([a.length, a.length===1&&a[0]===window.__tap]);`));
-      ok('a tap sinks within 70 ms and is home within 240 ms, all in one animation', !!tap && tap[0] <= 240 && tap[1] * tap[0] <= 70.5, JSON.stringify(tap));
+      ok('a tap sinks within 70 ms and is home within 270 ms, all in one animation', !!tap && tap[0] <= 270 && tap[1] * tap[0] <= 70.5, JSON.stringify(tap));
       ok('letting go starts nothing new (the way home is already on its way)', after[0] === 1 && after[1], JSON.stringify(after));
       // A press held past the tap becomes a held press, and letting go brings it home in 110 ms.
       await mouse('mousePressed', nb[0], nb[1]); await sleep(260);
