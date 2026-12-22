@@ -404,6 +404,16 @@ function readSse(text) {
     P.reset(); P.plan[GROQ] = [{ body: toolCall }];
     r = await call(e2, '/ai/agent', { method: 'POST', body: STEP });
     ok('past Iris\'s own allowance: 429 rate_limited, and no provider is asked', r.status === 429 && r.body.kind === 'rate_limited' && !P.calls.includes(GROQ), JSON.stringify(r.body));
+    r = await call(e2, '/ai/agent/limits');
+    ok('the limits: the default cap, today\'s use, the most it may be', r.status === 200 && r.body.cap === 30 && r.body.used === 30 && r.body.default === 30 && r.body.max === 60, JSON.stringify(r.body));
+    r = await call(e2, '/ai/agent/limits', { method: 'PUT', body: { cap: 45 } });
+    ok('Tony raises it to 45: saved', r.status === 200 && r.body.cap === 45 && (await call(e2, '/ai/agent/limits')).body.cap === 45);
+    P.reset(); P.plan[GROQ] = [{ body: toolCall }];
+    r = await call(e2, '/ai/agent', { method: 'POST', body: STEP });
+    ok('...and the step past the old 30 now runs', r.status === 200 && P.calls.includes(GROQ), JSON.stringify(r.body));
+    const badCaps = await Promise.all([0, 61, 2.5, '20', null].map((cap) => call(e2, '/ai/agent/limits', { method: 'PUT', body: { cap } })));
+    ok('a cap outside 1 to 60 (or not a whole number) is refused, the saved one kept', badCaps.every((x) => x.status === 400) && (await call(e2, '/ai/agent/limits')).body.cap === 45);
+    ok('no Orca key: the limits are refused too', (await call(e2, '/ai/agent/limits', { key: null })).status === 401);
     e2 = await mkEnv({ GROQ_KEY: '' }, false);
     r = await call(e2, '/ai/agent', { method: 'POST', body: STEP });
     ok('no provider with tools has a key: 503 with why', r.status === 503 && /takes tools/.test(JSON.stringify(r.body.tried)));
