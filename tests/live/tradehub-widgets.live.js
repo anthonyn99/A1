@@ -55,21 +55,21 @@ function marketReply(url) {
   await size(1500, 1000); await boot({ quant: true }); await sleep(800);
   ok('Widgets is in the nav with its own icon', await js(`const t=document.querySelector('.tb-navtab[data-navid="widgets"]'); return !!(t && t.querySelector('svg rect'));`));
   await tab('widgets');
-  ok('the Watchlist widget draws a row for every ticker', await until(`document.querySelectorAll('.wgw-row').length === ${n}`, 12000), await js(`return document.querySelectorAll('.wgw-row').length`));
+  ok('the Watchlist widget draws a row for every ticker', await until(`document.querySelectorAll('.wgw-row').length === ${n}`, 12000), await js(`return document.querySelectorAll('.wgw-row').length;`));
   ok('...each with a price and a change', await until(`[...document.querySelectorAll('.wgw-row')].every(r => /\\d/.test(r.querySelector('.wgw-px').textContent) && /%/.test(r.querySelector('.wgw-chg').textContent))`, 8000));
-  ok('...and the day\'s line, against the dashed last close', await js(`return [...document.querySelectorAll('.wgw-row')].every(r => (r.querySelector('.wgw-line').getAttribute('d')||'').length > 20) && !!document.querySelector('.wgw-ref')`));
-  ok('pre-market and after hours are dimmed on the line', await js(`return document.querySelectorAll('.wgw-row .wgw-dim rect').length >= ${n}`));
+  ok('...and the day\'s line, against the dashed last close', await js(`return [...document.querySelectorAll('.wgw-row')].every(r => (r.querySelector('.wgw-line').getAttribute('d')||'').length > 20) && !!document.querySelector('.wgw-ref');`));
+  ok('pre-market and after hours are dimmed on the line', await js(`return document.querySelectorAll('.wgw-row .wgw-dim rect').length >= ${n};`));
   ok('the after-hours price shows under the first ticker', await js(`const e=document.querySelector('.wgw-row .wgw-ext'); return !!e && !e.hidden && /After/.test(e.textContent)`));
-  ok('the market state and the last update are in the header', await js(`return /Open|Pre|After|Overnight|Closed/.test(document.querySelector('.wgw-state').textContent) && /(AM|PM)/.test(document.querySelector('.wgw-at').textContent)`));
+  ok('the market state and the last update are in the header', await js(`return /Open|Pre|After|Overnight|Closed/.test(document.querySelector('.wgw-state').textContent) && /(AM|PM)/.test(document.querySelector('.wgw-at').textContent);`));
   ok('Settings, Install and the size switch are outlined buttons', await js(`const b=[...document.querySelectorAll('.wg-card button')]; return b.length >= 5 && b.every(x => parseFloat(getComputedStyle(x).borderTopWidth) >= 1 || x.closest('.wg-size,.wgw-seg'))`));
   await shot('widgets-tab-standard');
 
   console.log('\nPreview sizes');
   await js(`window._tbOps.widgets.size('compact'); 1`); await sleep(400);
-  ok('Compact: the line steps aside (ticker, price, change)', await js(`return getComputedStyle(document.querySelector('.wgw-row .wgw-sparkbox')).display === 'none'`));
+  ok('Compact: the line steps aside (ticker, price, change)', await js(`return getComputedStyle(document.querySelector('.wgw-row .wgw-sparkbox')).display === 'none';`));
   await shot('widgets-tab-compact');
   await js(`window._tbOps.widgets.size('wide'); 1`); await sleep(400);
-  ok('Wide: the company name shows', await js(`return getComputedStyle(document.querySelector('.wgw-row .wgw-name')).display !== 'none'`));
+  ok('Wide: the company name shows', await js(`return getComputedStyle(document.querySelector('.wgw-row .wgw-name')).display !== 'none';`));
   await shot('widgets-tab-wide');
   await js(`window._tbOps.widgets.size('standard'); 1`); await sleep(300);
   ok('the rows scroll inside the widget, not the page', await js(`const r=document.querySelector('.wgw-rows'); return getComputedStyle(r).overflowY === 'auto' && (r.scrollHeight <= r.clientHeight || r.scrollHeight > r.clientHeight)`));
@@ -96,18 +96,18 @@ function marketReply(url) {
 
   console.log('\nMemory: in and out of the tab');
   const heap = async () => { await c.send('HeapProfiler.collectGarbage'); await sleep(200); return (await c.send('Runtime.getHeapUsage')).result.usedSize; };
-  const listeners = () => js(`return typeof getEventListeners === 'function' ? -1 : -1`);
+  const listeners = () => js(`return typeof getEventListeners === 'function' ? -1 : -1;`);
   for (let i = 0; i < 2; i++) { await tab('portfolio'); await sleep(500); await tab('widgets'); await until(`document.querySelectorAll('.wgw-row').length === ${n}`, 8000); }
   const h0 = await heap();
   for (let i = 0; i < 12; i++) { await tab('portfolio'); await sleep(450); await tab('widgets'); await until(`document.querySelectorAll('.wgw-row').length === ${n}`, 8000); }
   const h1 = await heap();
-  ok('one widget on screen after 12 trips', await js(`return document.querySelectorAll('.wgw').length === 1`));
+  ok('one widget on screen after 12 trips', await js(`return document.querySelectorAll('.wgw').length === 1;`));
   ok('the heap does not grow with the trips (under 3 MB)', h1 - h0 < 3e6, ((h1 - h0) / 1e6).toFixed(2) + ' MB');
   void listeners;
 
   console.log('\nThe installable page');
   await c.send('Page.navigate', { url: ORIGIN + '/A1/tradehub-widgets.html?w=watchlist&install=1' });
-  ok('tradehub-widgets.html draws the widget', await until(`document.querySelectorAll('.wgw-row').length === ${n}`, 15000), await js(`return document.body.innerText.slice(0,200)`));
+  ok('tradehub-widgets.html draws the widget', await until(`document.querySelectorAll('.wgw-row').length === ${n}`, 15000), await js(`return document.body.innerText.slice(0,200);`));
   const man = await c.send('Page.getAppManifest');
   const mf = (() => { try { return JSON.parse(man.result.data); } catch (e) { return null; } })();
   ok('its own manifest: TradeHub Widgets, its own id and scope', mf && mf.name === 'TradeHub Widgets' && /tradehub-widgets\.html$/.test(mf.id) && /tradehub-widgets$/.test(mf.scope), man.result && man.result.data && man.result.data.slice(0, 200));
