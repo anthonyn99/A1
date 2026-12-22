@@ -18,6 +18,23 @@
   },
   "items": [
     {
+      "id": "tradehub-widgets-tab-leftovers",
+      "store": "localStorage",
+      "program": "tradehub",
+      "category": "unused",
+      "capDays": 0,
+      "exact": [
+        "tb_widget_watchlist_v1",
+        "tb_widgets_installed",
+        "tb_widgets_preview_size",
+        "tb_widgets_window_sized"
+      ],
+      "owner": "tradehub.html Widgets tab and tradehub-widgets.html",
+      "reason": "The Watchlist widget's per-device settings, install flag, preview size and window size. The Widgets tab and its installable page were removed 2026-12-22 (Tony: only the Claude app widget now).",
+      "delete": true,
+      "approved": "2026-12-22: Tony asked to remove all of it from TradeHub"
+    },
+    {
       "id": "mjd-rail-leftovers",
       "store": "localStorage",
       "program": "index",
