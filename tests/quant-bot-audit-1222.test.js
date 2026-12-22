@@ -435,12 +435,12 @@ test('fractional: not fractionable, a short, or a swing keeps the old whole-shar
 
 test('fractional: a Live (mock) step under one share takes the fraction instead of rounding up to one share', async (t) => {
   const { paperCycle } = await load('lib/paper-cycle.js');
-  const one = { ...signal, price: 200, stop: 180, target: 240, step: 0.25 };
+  const one = { ...signal, price: 200, stop: 195, target: 210, step: 0.25 };   // 2 whole shares; a quarter of them is half a share
   for (const fractionable of [true, false]) {
     const { conn, DB, broker, sent } = await liveBook(t, { equity: 5000 });
     conn.exec('UPDATE live_enroll SET step = 0.25');
     await paperCycle({ DB }, input([one]), fracBroker(broker, fractionable), () => NOW);
-    assert.equal(sent.length, 1);
+    assert.equal(sent.length, 1, fractionable + ' ' + JSON.stringify(conn.prepare("SELECT why FROM bot_events WHERE kind = 'skip'").all()));
     if (fractionable) { assert.ok(Number(sent[0].qty) < 1, sent[0].qty); assert.equal(sent[0].time_in_force, 'day'); }
     else assert.equal(sent[0].qty, '1', 'not fractionable: one whole share, as before');
   }
