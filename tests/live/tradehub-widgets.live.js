@@ -66,7 +66,7 @@ function marketReply(url) {
 
   console.log('\nPreview sizes');
   await js(`window._tbOps.widgets.size('compact'); 1`); await sleep(400);
-  ok('Compact: the line steps aside (ticker, price, change)', await js(`return getComputedStyle(document.querySelector('.wgw-row .wgw-sparkbox')).display === 'none';`));
+  ok('Compact: the line steps aside (ticker, price, change), the price at the right edge', await js(`const r=document.querySelector('.wgw-row'), f=r.querySelector('.wgw-fig').getBoundingClientRect(), b=r.getBoundingClientRect(); return getComputedStyle(r.querySelector('.wgw-sparkbox')).display === 'none' && b.right - f.right < 16;`));
   await shot('widgets-tab-compact');
   await js(`window._tbOps.widgets.size('wide'); 1`); await sleep(400);
   ok('Wide: the company name shows', await js(`return getComputedStyle(document.querySelector('.wgw-row .wgw-name')).display !== 'none';`));
