@@ -62,7 +62,7 @@ def orca_has_it(profile: str, job: str, now: float | None = None) -> bool:
 def magi_turn(profile: str, job: str, now: float | None = None) -> bool:
     """MAGI's tick: whether MAGI runs the job now; says so (or that it stands down) in its own file."""
     t = time.time() if now is None else now
-    if orca_has_it(profile, job, t):
+    if os.environ.get("ORCA_USAGE_TAKEOVER", "1").strip() != "0" and orca_has_it(profile, job, t):
         _write(profile, job, "released", t)
         return False
     _write(profile, job, "running", t)

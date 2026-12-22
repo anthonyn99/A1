@@ -6,6 +6,10 @@ import pytest
 
 # ...nor in ORCA's: MAGI's usage client (code/agents/orca_usage.py) never asks this PC's real ORCA in a test.
 os.environ["ORCA_USAGE_TAKEOVER"] = "0"
+# ...and never reads or writes this PC's real handover files (engine/handover.py).
+import tempfile as _tempfile
+
+os.environ["ORCA_HANDOVER_DIR"] = _tempfile.mkdtemp(prefix="magi-handover-test-")
 
 
 @pytest.fixture(autouse=True)

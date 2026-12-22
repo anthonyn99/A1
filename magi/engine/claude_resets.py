@@ -96,7 +96,17 @@ def save_config(changes: dict, agent: str = "claude") -> dict:
                                      if k in DEFAULTS}})
     d["config"] = {**cfg, "rev": CONFIG_REV}
     _save(d, agent)
+    _to_orca(agent, "PUT", cfg)   # both keep it, so a rollback keeps the choice
     return cfg
+
+
+def _to_orca(agent: str, method: str, body: dict | None = None) -> dict | None:
+    """ORCA's resets panel for this profile (ORCA app/usage/resets.py), or None."""
+    try:
+        from ..code.agents import orca_usage
+        return orca_usage._call(method, f"/v1/usage/resets/{agent}", body)
+    except Exception:  # noqa: BLE001 -- ORCA's answer must never break a page
+        return None
 
 
 def state(agent: str = "claude") -> dict:
@@ -301,6 +311,11 @@ async def tick(force: bool = False, agent: str = "claude") -> dict | None:
 
 
 async def _tick(force: bool, agent: str) -> None:
+    from . import handover
+    # ORCA posts this profile's resets once it has claimed the job (ORCA
+    # docs/usage-move.md, Phase 4); MAGI stands down until it gives it back.
+    if not handover.magi_turn(active_profile(), "resets"):
+        return
     cfg, st = config(agent), state(agent)
     now = time.time()
     slot = account_slot(agent)
@@ -352,9 +367,14 @@ async def auto_loop(agent: str = "claude") -> None:
 
 
 def panel(agent: str = "claude") -> dict | None:
-    """Reset settings and status for the Units sheet."""
+    """Reset settings and status for the Units sheet: ORCA's while ORCA posts them."""
     if not available():
         return None
+    from . import handover
+    if handover.orca_has_it(active_profile(), "resets"):
+        got = _to_orca(agent, "GET")
+        if got and got.get("agent") == agent:
+            return {**got, "busy": bool(got.get("busy")) or _locks[agent].locked()}
     st = state(agent)
     slot = account_slot(agent)
     plan = plan_of(slot, agent) if slot else ""
