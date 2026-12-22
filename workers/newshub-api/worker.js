@@ -5403,6 +5403,14 @@ function etClock(ms){
   const hh = (+p.hour) % 24;
   return { date: `${p.year}-${p.month}-${p.day}`, mins: hh * 60 + (+p.minute), weekday: p.weekday };
 }
+/** 8:00 to 9:30 AM ET on a trading day: after the 6 AM Mountain build, before the bell. */
+const ORCA_LATE_MIN_AGE_MS = 10 * 60 * 1000;
+function isMorningBeforeOpenET(ms){
+  const c = etClock(ms);
+  if (c.weekday === 'Sat' || c.weekday === 'Sun') return false;
+  if (mktHolYear(+c.date.slice(0, 4)).H[c.date]) return false;
+  return c.mins >= 8 * 60 && c.mins < 9 * 60 + 30;
+}
 function isRegularSessionET(ms){
   const c = etClock(ms);
   if (c.weekday === 'Sat' || c.weekday === 'Sun') return false;
@@ -6423,8 +6431,14 @@ export default {
     // headless test page left running on a fixture watchlist, 2026-12-10) gets its
     // cached build back instead of a real rebuild every 45 min. One KV read, and
     // only when a rebuild would otherwise be due.
-    const intradayDue = url.searchParams.get('intraday') === '1' && cachedHasEvents
-      && isRegularSessionET(Date.now()) && Date.now() - cachedGen > INTRADAY_REFRESH_MS
+    // Before the open (2026-12-22): the PC is never woken for Orca's 5:50 AM search, so it runs
+    // when the PC does, after the 6 AM build. From 8:00 AM ET a build older than what Orca last
+    // sent (and over ORCA_LATE_MIN_AGE_MS old) is rebuilt once, so its stories land before the bell.
+    const intradayAsk = url.searchParams.get('intraday') === '1' && cachedHasEvents;
+    const intradayDue = intradayAsk && (
+        isRegularSessionET(Date.now()) ? Date.now() - cachedGen > INTRADAY_REFRESH_MS
+          : isMorningBeforeOpenET(Date.now()) && Date.now() - cachedGen > ORCA_LATE_MIN_AGE_MS
+            && ((await readOrcaFeed(env))?.at || 0) > cachedGen)
       && await isKnownWatchlist(env, wl);
 
     // Cache hit with REAL news → return immediately (free, no rate limit).
