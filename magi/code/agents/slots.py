@@ -67,6 +67,21 @@ def cli_root() -> Path:
     return d
 
 
+def tell_orca_where_magi_is() -> None:
+    """%LOCALAPPDATA%\\orch\\magi.json: this MAGI's folder, so ORCA finds its data wherever A1 was cloned
+    (ORCA app/usage/logins.py magi_root). A path, nothing secret."""
+    from ...settings import ROOT
+
+    p = orca_root().parent.parent / "magi.json"
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        want = json.dumps({"root": str(ROOT)})
+        if not p.is_file() or p.read_text(encoding="utf-8") != want:
+            p.write_text(want, encoding="utf-8")
+    except OSError:
+        pass
+
+
 def move_logins() -> list[str]:
     """Move this profile's logins between MAGI's folder and ORCA's: into ORCA's while the move is on, back with
     ORCA_USAGE_TAKEOVER=0. By rename on the same drive (the sandbox junctions inside move with them), never a copy;

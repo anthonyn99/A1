@@ -132,6 +132,7 @@ async def lifespan(app: FastAPI):
         try:
             from .code.agents import slots as _slots
             await asyncio.get_running_loop().run_in_executor(None, _slots.move_logins)
+            await asyncio.get_running_loop().run_in_executor(None, _slots.tell_orca_where_magi_is)
         except Exception:
             pass
     # Holds the machine awake while MAGI runs, but only on mains power -- see
