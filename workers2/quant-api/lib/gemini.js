@@ -109,8 +109,7 @@ function geminiBody(p, job, images) {
     contents,
     ...(job === 'search' ? { tools: [{ google_search: {} }] } : {}),
     // Thinking counts against the output, so the ceiling is well above what the answer needs.
-    // Hearing is transcription, not reasoning: the least thinking the model allows (a clip took 10 s with its default, 2026-12-22).
-    generationConfig: { maxOutputTokens: p.maxTokens + 2048, temperature: p.temperature, ...(job === 'hear' ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {}) },
+    generationConfig: { maxOutputTokens: p.maxTokens + 2048, temperature: p.temperature },
   });
 }
 const partsText = (j) => { const c = j && j.candidates && j.candidates[0]; return ((c && c.content && c.content.parts) || []).filter((x) => x && !x.thought && typeof x.text === 'string').map((x) => x.text).join(''); };
