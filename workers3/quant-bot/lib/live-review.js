@@ -26,6 +26,9 @@ export const REVIEW = Object.freeze({
   // different days and the live book to have taken at least stepCoverage of paper's entries (explained omissions such as
   // the book's caps are still omissions: three shared trades out of a hundred say little about the other 97).
   stepSessions: 3, stepCoverage: 0.25,
+  // Decided 2026-12-22 (audit follow-up): keeping up with a losing paper twin is not a reason to grow. A step also needs
+  // the live trades on it to average at least stepMinR (break-even or better).
+  stepMinR: 0,
 });
 const DAY = 86_400_000, REVIEW_FROM = 16 * 60 + 10;
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -78,7 +81,7 @@ export function decide(row, twin, onStep, now, R = REVIEW) {
   const at = RAMP.indexOf(Number(row.step)), next = RAMP[at + 1];
   const covered = onStep.paper === 0 || onStep.live / onStep.paper >= R.stepCoverage;
   if (next && now - (row.stepped || row.enrolled) >= R.stepDays * DAY && onStep.pairs >= R.stepPairs && onStep.drift >= R.stepDrift &&
-      (onStep.sessions ?? 0) >= R.stepSessions && covered &&
+      (onStep.sessions ?? 0) >= R.stepSessions && covered && (onStep.liveR ?? 0) >= R.stepMinR &&
       (onStep.paper === 0 || onStep.missed / onStep.paper <= R.stepMissed)) {
     return { decision: 'step', step: next, why: `${LIVE_LABEL}: ${name} kept up with its paper twin over ${onStep.pairs} trades (${onStep.drift >= 0 ? '+' : ''}${onStep.drift.toFixed(2)} R a trade), so it trades ${Math.round(next * 100)}% of its size now (from ${Math.round(Number(row.step) * 100)}%)` };
   }

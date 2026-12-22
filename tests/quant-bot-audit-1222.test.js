@@ -381,6 +381,16 @@ test('finding 19: ties earn nothing; a real lean still earns', async (t) => {
   assert.ok(rec.lean[1].edge > 0 && rec.lean[1].ties === 0);
 });
 
+test('ramp follow-up: a strategy keeping up with paper but losing on its step does not step up', async () => {
+  const { decide, REVIEW } = await load('lib/live-review.js');
+  assert.equal(REVIEW.stepMinR, 0);
+  const row = { strategy: 's', version: 1, step: 0.25, enrolled: NOW - 10 * 86400000, stepped: NOW - 10 * 86400000 };
+  const twin = { paper: 6, live: 6, missed: 0, pairs: 6, drift: 0, pending: 0 };
+  const step = { ...twin, sessions: 3, liveR: 0.4 };
+  assert.equal(decide(row, twin, step, NOW).decision, 'step');
+  assert.notEqual(decide(row, twin, { ...step, liveR: -0.3 }, NOW).decision, 'step');
+});
+
 test('finding 17: the decision price rides on the order, and readiness measures fills against it, not the limit', async (t) => {
   const { submitEntry, benchOf } = await load('lib/orders.js');
   const { slipOf } = await load('lib/lifecycle.js');
