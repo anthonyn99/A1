@@ -148,7 +148,7 @@ export async function discover(env, L, P, now = Date.now()) {
   }
   return top;
 }
-async function modelFor(env, L, P, rows, now) {
+export async function modelFor(env, L, P, rows, now) {
   const mine = rows.filter((r) => r.provider === P.id && r.state === 'ok').sort((a, b) => a.rank - b.rank);
   if (mine.length && now - mine[0].at < MODELS_TTL) return mine[0].id;
   const found = await discover(env, L, P, now);
@@ -174,7 +174,7 @@ async function send(env, P, model, p, stream, signal) {
     await wait(ra * 1000);
   }
 }
-async function refusal(env, P, model, r) {
+export async function refusal(env, P, model, r) {
   let t = '';
   try { t = (await r.text()).slice(0, 300); } catch (e) {}
   // A model the provider no longer serves: forget it, so the next question reads the list again.
