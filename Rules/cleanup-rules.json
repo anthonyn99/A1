@@ -568,6 +568,21 @@
       "reason": "Remembered that the “Everwell sync” bookmark had been used once, so Sync skipped the how-to and went straight to Instagram. Since 2026-11-04 the worker reads collections itself (live sync) and Refresh never opens Instagram, so nothing reads this key.",
       "delete": false,
       "origin": "a1-priv"
+    },
+    {
+      "id": "practice-old-settings-key",
+      "store": "localStorage",
+      "program": "practice",
+      "category": "unused",
+      "capDays": 0,
+      "exact": [
+        "yun_settings"
+      ],
+      "prefix": [],
+      "owner": "practice.html on a1-priv.av1.workers.dev (was yun.html until 2026-12-22)",
+      "reason": "The program's settings before it was renamed Practice. Its loadSettings copies them to practice_settings once and removes the old key itself, so this only catches a copy left by a page that never ran again.",
+      "delete": false,
+      "origin": "a1-priv"
     }
   ],
   "handledElsewhere": [
