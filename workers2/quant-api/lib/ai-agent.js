@@ -15,7 +15,7 @@
 import { fail, json } from './http.js';
 import { bodyOf } from './charts.js';
 import { Ledger, spend } from './ledger.js';
-import { order, modelRows, modelFor, refusal, isReasoning, REASONING_MIN, todayLine } from './ai.js';
+import { order, modelRows, modelFor, refusal, isReasoning, todayLine } from './ai.js';
 
 export const AGENT_BODY_MAX = 90_000, AGENT_TIMEOUT_MS = 30_000, AGENT_MAX_TOKENS = 1200;
 export const LIMITS = { system: 12_000, tools: 48, toolDesc: 2_000, toolSchema: 8_000, messages: 40, content: 16_000 };
@@ -74,7 +74,7 @@ async function askOne(env, L, P, model, p) {
       method: 'POST', signal: AbortSignal.timeout(AGENT_TIMEOUT_MS),
       headers: { authorization: 'Bearer ' + env[P.key], 'content-type': 'application/json' },
       body: JSON.stringify({ model, temperature: 0.2, tool_choice: 'auto', tools: p.tools,
-        max_tokens: isReasoning(model) ? Math.max(AGENT_MAX_TOKENS, REASONING_MIN) : AGENT_MAX_TOKENS,
+        max_tokens: AGENT_MAX_TOKENS,   // one step: a tool call or a short answer (low reasoning effort needs no more)
         ...(isReasoning(model) ? { reasoning_effort: 'low' } : {}),
         messages: [{ role: 'system', content: p.system }, ...p.messages] }),
     });
