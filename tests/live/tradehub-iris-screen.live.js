@@ -18,7 +18,7 @@ const ok = (name, cond, extra) => {
   if (cond) { pass++; console.log('  ok   ' + name); }
   else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? '  -> ' + String(extra).slice(0, 500) : '')); }
 };
-const TABS = ['portfolio', 'journal', 'playbook', 'prompt', 'catalysts', 'news', 'analysis', 'market', 'charts', 'scanner', 'trading', 'cortex', 'widgets'];
+const TABS = ['portfolio', 'journal', 'playbook', 'prompt', 'catalysts', 'news', 'analysis', 'market', 'charts', 'scanner', 'trading', 'cortex'];
 
 (async () => {
   const api = quantApi();

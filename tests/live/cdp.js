@@ -158,7 +158,7 @@ const PAGES_URL = PAGES + 'magi.html';
 // (tests/live/theme-shots.live.js).
 const A1 = path.resolve(process.env.A1_ROOT || path.join(__dirname, '..', '..'));
 // TradeHub/ = TradeHub Quant's modules (core/, data/, ui/), which the page imports.
-const MOVED = /^(?:(?:tradehub|tradehub-widgets|insight|vault|riftiq|everwell|oneinbox)\.html$|Vault\/|TradeHub\/)/;   // tests/moved.js
+const MOVED = /^(?:(?:tradehub|insight|vault|riftiq|everwell|oneinbox)\.html$|Vault\/|TradeHub\/)/;   // tests/moved.js
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg' };
 

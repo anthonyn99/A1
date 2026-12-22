@@ -25,7 +25,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 // A1_PRIV points the suites at another checkout (e.g. a git worktree under test).
 const PRIV = process.env.A1_PRIV ? path.resolve(process.env.A1_PRIV) : path.join(ROOT, '..', 'A1-Priv');
-const MOVED = /^(?:(?:tradehub|tradehub-widgets|insight|vault|riftiq|everwell|oneinbox|practice)\.html$|Vault[\\/])/;
+const MOVED = /^(?:(?:tradehub|insight|vault|riftiq|everwell|oneinbox|practice)\.html$|Vault[\\/])/;
 const PRIV_DIR = { 'tradehub.html': 'TradeHub', 'insight.html': 'Insight', 'vault.html': 'Vault',
   'riftiq.html': 'RiftIQ', 'everwell.html': 'Everwell', 'oneinbox.html': 'OneInbox' };
 
