@@ -1,5 +1,6 @@
 // Iris I12 (A1-Priv docs/TradeHub/iris.md): Iris left open a long time (rulebook 22). Live ticks 10 times a second,
-// a tab change every few seconds, and every cycle the dock opens, a question is answered (in blocks), an action runs
+// a tab change every few seconds, and every cycle the dock opens, Claude answers a question (in blocks, played by the
+// mock relay, quant-mock.js state.iris; every third cycle with the PC off, said plainly), an action runs
 // and is undone, a new conversation starts and the dock closes. Every SAMPLE_MIN minutes, on the same tab with the
 // dock closed, it forces a garbage collection and records the JS heap, DOM nodes and listeners. Passes when the
 // heap after GC ends within 10% of the first sample after warm-up, nodes and listeners stay within 10%, and no
@@ -43,11 +44,11 @@ const BLOCKS = 'VERDICT: WATCH. Semis lead [F1].\nWHY: Three things:\n- semis le
     await js(`window.__go('${TABS[i++ % TABS.length]}'); 1`); await sleep(1500);
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true})); 1`);
     await until(`document.querySelector('[data-nq-dock]') && !document.querySelector('[data-nq-dock]').hidden`, 5000);
-    if (cycles % 2 === 0) api.state.ai.plan.push({ text: BLOCKS });
+    if (cycles % 3 !== 2) api.state.iris.plan.push([{ type: 'text', text: BLOCKS.slice(0, 40) }, { type: 'done', ok: true, text: BLOCKS }]);
     const before = await js(`return document.querySelectorAll('[data-nq-a]').length;`);
     await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value=${JSON.stringify(QUESTIONS[cycles % QUESTIONS.length])}; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
     if (await until(`(function(){var all=document.querySelectorAll('[data-nq-a]'), a=all[all.length-1]; return all.length > ${before} && a && /done|failed/.test(a.dataset.state);})()`, 15000)) answered++;
-    api.state.ai.plan.length = 0;
+    api.state.iris.plan.length = 0;
     // An action and its undo (a view change: no Yes needed).
     await js(`const s = window.__tbNeoApp.session; await s.actions.run('nav.go', { tab: 'market' }, { who: 'tony' }); await s.actions.undo(); return 1;`).catch(() => 0);
     await js(`var b=document.querySelector('[data-nq-dock] [data-nq-new]'); if (b) b.click(); 1`); await sleep(300);
