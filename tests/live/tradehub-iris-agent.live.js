@@ -56,9 +56,10 @@ const call = (id, name, args) => ({ type: 'tool_call', id, name, args });
     const res = api.posted.irisResults || [];
     ok('each call was run in the page and answered: the add done, the unknown action refused', res.length === 2 && !res[0].is_error && /SMCI/.test(res[0].text) && res[1].is_error, JSON.stringify(res));
     const rows = await js(`return JSON.stringify([...${A}.querySelectorAll('[data-nq-dos] li')].map(function(l){return [l.dataset.ok, l.textContent];}));`).then(JSON.parse);
-    ok('the turn lists its steps: the add done, the refused order not done', rows.length === 2 && rows[0][0] === '1' && /SMCI/.test(rows[0][1]) && rows[1][0] === '0', JSON.stringify(rows));
+    ok('the turn lists the step it took (a call to an action that does not exist is Claude\'s to explain, not a row)', rows.length === 1 && rows[0][0] === '1' && /SMCI/.test(rows[0][1]), JSON.stringify(rows));
     ok('the answer draws below its steps (bold kept, no raw markup)', await js(`var a=${A}; var t=a.querySelector('.nq-sec-text'); return !!t && /added SMCI/.test(t.textContent) && !/\\*\\*/.test(t.textContent) && !!t.querySelector('b,strong');`));
-    ok('the watchlist really has SMCI (the step ran through the registry and saved)', await until(`${JSON.stringify(false)} || true`, 10) && (await until(`true`, 10)) && (api.posted.watchlists || []).some((l) => l.includes('SMCI')) || await (async () => { await sleep(2500); return (api.posted.watchlists || []).some((l) => l.includes('SMCI')); })(), JSON.stringify((api.posted.watchlists || []).slice(-1)));
+    await sleep(2500);   // the watchlist saves on a short debounce
+    ok('the watchlist really has SMCI (the step ran through the registry and saved)', (api.posted.watchlists || []).some((l) => l.includes('SMCI')), JSON.stringify((api.posted.watchlists || []).slice(-1)));
     ok('one Undo for the whole request', await js(`return ${A}.querySelectorAll('[data-nq-undo]').length === 1;`));
 
     console.log('\nA web read, then a change');
