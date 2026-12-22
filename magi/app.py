@@ -131,9 +131,7 @@ async def lifespan(app: FastAPI):
     if not os.environ.get("PYTEST_CURRENT_TEST"):
         try:
             from .code.agents import slots as _slots
-            moved = await asyncio.get_running_loop().run_in_executor(None, _slots.move_logins)
-            if moved:
-                log.info("code logins moved to %s: %s", _slots.orca_root(), ", ".join(moved))
+            await asyncio.get_running_loop().run_in_executor(None, _slots.move_logins)
         except Exception:
             pass
     # Holds the machine awake while MAGI runs, but only on mains power -- see

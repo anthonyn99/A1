@@ -104,3 +104,59 @@ def test_caps_are_orcas_and_a_set_goes_to_both(orca, monkeypatch, tmp_path):
     models.set_warn(80)
     puts = [c[2] for c in calls if c[0] == "PUT"]
     assert {"agent": "claude", "window": "seven_day", "pct": 90} in puts and {"warn_at": 80} in puts
+
+
+# -- the login folders move into ORCA's (Phase 3) ------------------------------------------------------------
+
+@pytest.fixture()
+def homes(monkeypatch, tmp_path):
+    from magi.code.agents import slots
+
+    magi_cli = tmp_path / "magi" / "cli"
+    (magi_cli / "codex-codex1").mkdir(parents=True)
+    (magi_cli / "codex-codex1" / "auth.json").write_text("{}", encoding="utf-8")
+    (magi_cli / "claude-spare").mkdir()
+    (magi_cli / "labels.json").write_text('{"codex:codex1": "ashtayray1"}', encoding="utf-8")
+    monkeypatch.setattr(slots, "_magi_root", lambda: magi_cli)
+    monkeypatch.setenv("ORCA_LOGINS_ROOT", str(tmp_path / "orch"))
+    monkeypatch.setattr("magi.settings.active_profile", lambda: "tony")
+    monkeypatch.setenv(orca_usage.TAKEOVER_ENV, "1")
+    return slots, magi_cli, tmp_path / "orch" / "tony"
+
+
+def test_logins_move_to_orcas_folder_and_back(homes, monkeypatch):
+    slots, magi_cli, orca = homes
+    assert slots.cli_root() == magi_cli                     # not moved yet: MAGI's folder
+    assert sorted(slots.move_logins()) == ["claude-spare", "codex-codex1", "labels.json"]
+    assert slots.cli_root() == orca and (orca / "codex-codex1" / "auth.json").is_file()
+    assert slots.label_of("codex", "codex1") == "ashtayray1" and "spare" in slots.list_slots("claude")
+    assert slots.move_logins() == []                        # once
+    monkeypatch.setenv(orca_usage.TAKEOVER_ENV, "0")        # the rollback switch brings them back
+    assert sorted(slots.move_logins()) == ["claude-spare", "codex-codex1", "labels.json"]
+    assert slots.cli_root() == magi_cli and (magi_cli / "codex-codex1" / "auth.json").is_file()
+
+
+def test_a_login_in_use_keeps_them_all_where_they_are(homes, monkeypatch):
+    import os as _os
+
+    slots, magi_cli, orca = homes
+    real = _os.rename
+
+    def busy(a, b):
+        if str(a).endswith("codex-codex1"):
+            raise PermissionError("in use")
+        real(a, b)
+
+    monkeypatch.setattr(slots.os, "rename", busy)
+    assert slots.move_logins() == []
+    assert (magi_cli / "claude-spare").is_dir() and (magi_cli / "labels.json").is_file()
+    assert slots.cli_root() == magi_cli
+
+
+def test_a_login_already_in_orcas_folder_is_never_overwritten(homes):
+    slots, magi_cli, orca = homes
+    (orca / "codex-codex1").mkdir(parents=True)
+    (orca / "codex-codex1" / "auth.json").write_text('{"newer": 1}', encoding="utf-8")
+    slots.move_logins()
+    assert (orca / "codex-codex1" / "auth.json").read_text(encoding="utf-8") == '{"newer": 1}'
+    assert (magi_cli / "codex-codex1").is_dir()
