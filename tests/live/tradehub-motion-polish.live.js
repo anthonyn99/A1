@@ -67,10 +67,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
     const midO = JSON.parse(await js(`var i=document.querySelector('[data-mp-o]'), k=i.nextElementSibling; return JSON.stringify([i.checked, k.getAnimations({subtree:true}).filter(function(x){return x.transitionProperty==='transform';}).length]);`));
     ok('flipping an order-ticket switch slides its knob', midO[0] === true && midO[1] >= 1, JSON.stringify(midO));
     await click(await at('[data-mp-r]'));
-    const red = JSON.parse(await js(`var n=document.querySelector('[data-mp-r]'); var an=n.getAnimations().filter(function(x){return x.effect&&x.effect.pseudoElement==='::after';}); var k=an[0]&&an[0].effect.getKeyframes(); return JSON.stringify([n.checked, an.length, k&&k[0].transform, k&&k[1].transform]);`));
+    const red = JSON.parse(await js(`var n=document.querySelector('[data-mp-r]'); var all=n.getAnimations({subtree:true}), an=all.filter(function(x){return x.effect&&x.effect.pseudoElement==='::after';}); var k=an[0]&&an[0].effect.getKeyframes(); return JSON.stringify([n.checked, an.length, k&&k[0].transform, k&&k[1].transform, all.map(function(x){return x.constructor.name+':'+(x.effect&&x.effect.pseudoElement)+':'+(x.transitionProperty||'')+':'+x.effect.getComputedTiming().duration;})]);`));
     ok('a switch its screen redraws at once carries the slide on (from off to on)', red[0] === true && red[1] === 1 && red[2] !== red[3], JSON.stringify(red));
     await sleep(300);
-    ok('the flip leaves nothing running', await js(`return document.querySelector('[data-mp-r]').getAnimations().length===0;`));
+    ok('the flip leaves nothing running', await js(`return document.querySelector('[data-mp-r]').getAnimations({subtree:true}).length===0;`));
     await js(`document.getElementById('mp-box').remove(); return 1;`);
   } catch (e) { fail++; console.log('  FAIL crashed: ' + (e && e.stack || e)); }
   console.log(`\n${pass} passed, ${fail} failed`);
