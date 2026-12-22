@@ -18,7 +18,7 @@ const ok = (name, cond, extra) => {
   if (cond) { pass++; console.log('  ok   ' + name); }
   else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? '  -> ' + String(extra).slice(0, 500) : '')); }
 };
-const TABS = ['portfolio', 'journal', 'playbook', 'prompt', 'catalysts', 'news', 'analysis', 'market', 'charts', 'scanner', 'trading', 'cortex'];
+const TABS = ['portfolio', 'journal', 'playbook', 'prompt', 'catalysts', 'news', 'analysis', 'market', 'charts', 'scanner', 'trading', 'cortex', 'widgets'];
 
 (async () => {
   const api = quantApi();
@@ -39,7 +39,7 @@ const TABS = ['portfolio', 'journal', 'playbook', 'prompt', 'catalysts', 'news',
       const r = JSON.parse(b);
       if (!r.n || r.bad.length) bad.push(id + ': ' + (r.n ? r.bad.join(', ') : 'no controls found'));
     }
-    ok(`${w} px: every tab's visible buttons, tabs and switches are named (12 tabs)`, !bad.length, bad.join(' | '));
+    ok(`${w} px: every tab's visible buttons, tabs and switches are named (${TABS.length} tabs)`, !bad.length, bad.join(' | '));
   }
 
   await size(1500, 1000); await boot({ quant: true }); await sleep(1500);
