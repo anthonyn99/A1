@@ -1,6 +1,11 @@
 """Shared test setup: nothing a test does may land in the engine's own data."""
 
+import os
+
 import pytest
+
+# ...nor in ORCA's: MAGI's usage client (code/agents/orca_usage.py) never asks this PC's real ORCA in a test.
+os.environ["ORCA_USAGE_TAKEOVER"] = "0"
 
 
 @pytest.fixture(autouse=True)

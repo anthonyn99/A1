@@ -196,7 +196,11 @@ def snapshot() -> dict:
     lim = {k: v for k, v in d.items()
            if not k.startswith("_") and float(v.get("until") or 0) > now}
     use = {k: dict(v) for k, v in (d.get("_usage") or {}).items()}
-    for k, x in (orca_usage.logins() or {}).items():
+    try:
+        remote = orca_usage.logins() or {}
+    except Exception:  # noqa: BLE001 -- ORCA's answer must never break a page
+        remote = {}
+    for k, x in remote.items():
         if float(x.get("limited_until") or 0) > max(now, float((lim.get(k) or {}).get("until") or 0)):
             lim[k] = {"until": float(x["limited_until"]), "reason": x.get("limit_reason") or "", "at": now}
         use[k] = _newer(use.get(k, {}), x.get("usage") or {})
