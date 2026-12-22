@@ -88,6 +88,8 @@ function fakeOrca() {
   const n0 = (api.posted.agentLimits || []).length;
   await js(`${L}.querySelector('[data-nql-value="light"]').focus(); 1`);
   await c.send('Input.insertText', { text: '4x5' });
+  await sleep(300);
+  ok('...focused, it gets no clear X (TradeHub\'s clear box stays out: the number keeps its room on a phone)', await js(`var i=${L}.querySelector('[data-nql-value="light"]'); return !i.hasAttribute('data-tb-clearbox') && !i.parentNode.querySelector('[data-tb-clearbox-x]');`));
   ok('the box takes typing (all of it selected on focus); a letter is dropped', await js(`return ${L}.querySelector('[data-nql-value="light"]').value === '45';`), await js(`return ${L}.querySelector('[data-nql-value="light"]').value;`));
   await key('Enter', 'Enter');
   ok('...Enter saves it once: 45 to quant-api', await until(`${L}.querySelector('[data-nql="light"] .nql-st').textContent === 'Saved'`, 4000) && api.posted.agentLimits.length === n0 + 1 && api.state.ai.agentLimits.cap === 45, JSON.stringify(api.posted.agentLimits.slice(-2)));
