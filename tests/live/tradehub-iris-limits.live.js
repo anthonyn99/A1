@@ -99,7 +99,6 @@ function fakeOrca() {
   await close();
   await js(`import('./TradeHub/iris/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
   await until(`window.__tbNeoApp && window.__tbNeoApp.session`, 8000);
-  const rd = await js(`return JSON.stringify(await window.__tbNeoApp.session.actions.registry ? null : null);`).catch(() => null);
   const read = await js(`const R = (await import('./TradeHub/iris/reg/index.js')).Registry; return JSON.stringify(await R.reader('neo.limits').def.read({}));`).then(JSON.parse);
   ok('the reader neo.limits gives all four', read.session === 70 && read.week === null && read.perDay === 50 && read.lighterModel.cap === 35, JSON.stringify(read));
   const set = await js(`const s = window.__tbNeoApp.session; const r = await s.actions.run('neo.setLimit', { which: 'session', value: 80 }, { who: 'neo' }); return JSON.stringify({ ok: r.ok, shown: r.shown, why: r.why });`).then(JSON.parse);
