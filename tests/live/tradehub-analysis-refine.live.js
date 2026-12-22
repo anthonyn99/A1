@@ -2,7 +2,7 @@
 // Firestore and a stubbed Orca, at PC, tablet and phone size:
 //   the saved searches live in Searches and are edited in a popup (add, change, drag, remove after a question), saved
 //   once as it closes; Launch holds none of it;
-//   each report has a prompt linked to it (its gear, the cards over Launch), or none; the stars are gone; a double tap
+//   each report has a prompt linked to it (its sub-tab's gear), or none; the stars are gone; a double tap
 //   still sends a prompt at once; the settings reach the worker only when they changed.
 //
 // Run: CDP_PORT=9361 node tests/live/tradehub-analysis-refine.live.js
