@@ -311,8 +311,12 @@ const workspaceWatch = extract('window._fbWatchChartWorkspace =', 'window._fbSav
 check('the workspace watcher listens only to the existing layout document',
       (workspaceWatch.match(/onSnapshot\(/g) || []).length === 1 &&
       /onSnapshot\(doc\(db, 'dashboards', 'tradehub_layout'\)/.test(workspaceWatch));
+// The paper journal's watcher (a block since 2026-12-22: it listens again after a teardown, like the workspace's).
+const paperWatch = extract('window._fbWatchPaperJournal =', 'window._fbChangePaperJournal =');
+check('the paper journal watcher listens only to its own document',
+      (paperWatch.match(/onSnapshot\(/g) || []).length === 1 && /tradeboard_paper_journal/.test(paperWatch));
 check('trash continues to use the existing watchlist and prompt listeners',
-      (SRC.replace(workspaceWatch, '').replace(/window\._fbWatchPaperJournal[^\n]+/, '').match(/onSnapshot\(/g) || []).length === 8);
+      (SRC.replace(workspaceWatch, '').replace(paperWatch, '').match(/onSnapshot\(/g) || []).length === 8);
 
 section('The auto-purge does not cost a write when nothing expired');
 check('each sweep compares lengths before persisting',
