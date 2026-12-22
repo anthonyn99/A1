@@ -226,7 +226,9 @@
     { from: /^https:\/\/anthonyn99\.github\.io\/A1\/magi\/magi\.html(?=[?#]|$)/i, to: BASE + 'magi.html' },
     { from: /^https:\/\/anthonyn99\.github\.io\/A1\/Shield\/shield\.html(?=[?#]|$)/i, to: BASE + 'shield.html' },
     { from: /^https:\/\/anthonyn99\.github\.io\/A1\/Backup\/backup-(restore|export)\.html(?=[?#]|$)/i, to: BASE + 'backup-$1.html' },
-    { from: /^https:\/\/anthonyn99\.github\.io\/A1\/Shruti\/shruti\.html(?=[?#]|$)/i, to: BASE + 'shruti.html' }
+    { from: /^https:\/\/anthonyn99\.github\.io\/A1\/Shruti\/shruti\.html(?=[?#]|$)/i, to: BASE + 'shruti.html' },
+    // Yun became Practice on 2026-12-22 (A1-Priv practice.html); a tile still named Yun takes the new name too.
+    { from: /^https:\/\/a1-priv\.av1\.workers\.dev\/yun(?:\.html)?(?=[?#]|$)/i, to: PRIV + 'practice.html', oldName: /^yun$/i, name: 'Practice' }
   ];
   var DEFAULT_APPS = [
     { id: 'oneinbox', name: 'OneInbox', url: PRIV + 'oneinbox.html', icon: 'a1:oneinbox', tab: 'oneinbox' },
@@ -599,12 +601,17 @@
       var moves = [];
       list.forEach(function (x) {
         MOVED_PAGES.forEach(function (m) {
-          if (typeof x.url === 'string' && m.from.test(x.url)) moves.push({ id: x.id, url: x.url.replace(m.from, m.to) });
+          if (typeof x.url === 'string' && m.from.test(x.url)) {
+            moves.push({ id: x.id, url: x.url.replace(m.from, m.to), name: m.name && m.oldName.test(String(x.name || '').trim()) ? m.name : null });
+          }
         });
       });
       if (moves.length) {
         st.movedDone = true;
-        moves.forEach(function (m) { commit(st, patchOp(m.id, { url: m.url })); });
+        moves.forEach(function (m) {
+          commit(st, patchOp(m.id, { url: m.url }));
+          if (m.name) commit(st, patchOp(m.id, { name: m.name }));
+        });
       }
     }
     var a = byId(list, 'shield'), d = byId(st.defaults, 'shield');

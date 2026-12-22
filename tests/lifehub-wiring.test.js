@@ -147,6 +147,11 @@ console.log('\nPrograms that moved to A1-Priv (docs/A1-Priv/a1-priv-move-plan.md
       nf.includes("'" + from.toLowerCase() + "': '" + to + "'") && mv('https://anthonyn99.github.io/A1/' + from + '?q=1#h') === 'https://anthonyn99.github.io/A1/' + to + '?q=1#h');
     ok('…and a tile already on ' + to + ' is left alone', mv('https://anthonyn99.github.io/A1/' + to) === 'https://anthonyn99.github.io/A1/' + to);
   }
+  ok('a stored Yun tile moves to Practice, query and hash kept',
+    mv('https://a1-priv.av1.workers.dev/yun.html?a=1#b') === 'https://a1-priv.av1.workers.dev/practice.html?a=1#b'
+    && mv('https://a1-priv.av1.workers.dev/yun') === 'https://a1-priv.av1.workers.dev/practice.html'
+    && mv('https://a1-priv.av1.workers.dev/yunara.html') === 'https://a1-priv.av1.workers.dev/yunara.html');
+  ok('...and a tile still named Yun is renamed Practice', /if \(m\.name\) commit\(st, patchOp\(m\.id, \{ name: m\.name \}\)\)/.test(src));
   ok('migrate() applies it as a patch, once per sync', /if \(!st\.movedDone\)/.test(src) && /MOVED_PAGES\.forEach/.test(src) && /patchOp\(m\.id, \{ url: m\.url \}\)/.test(src));
 }
 

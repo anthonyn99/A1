@@ -160,3 +160,16 @@ def test_a_login_already_in_orcas_folder_is_never_overwritten(homes):
     assert slots.move_logins() == []
     assert (orca / "codex-codex1" / "auth.json").read_text(encoding="utf-8") == '{"newer": 1}'
     assert (magi_cli / "codex-codex1").is_dir() and (magi_cli / "claude-spare").is_dir()
+
+
+def test_magi_tells_orca_where_it_is(monkeypatch, tmp_path):
+    import json as _json
+
+    from magi.code.agents import slots
+    from magi.settings import ROOT
+
+    monkeypatch.setenv("ORCA_LOGINS_ROOT", str(tmp_path / "orch" / "logins"))
+    monkeypatch.setattr("magi.settings.active_profile", lambda: "tony")
+    slots.tell_orca_where_magi_is()
+    # ORCA reads <logins root>/../magi.json (ORCA app/usage/logins.py magi_root)
+    assert _json.loads((tmp_path / "orch" / "magi.json").read_text(encoding="utf-8")) == {"root": str(ROOT)}
