@@ -2587,6 +2587,12 @@ is never coming.
 
 ### Daily kickstart
 
+**Since 2026-12-22 ORCA sends it** (ORCA `app/usage/kickstart.py`, the same rules and commands), and ORCA posts
+the reset times to TaskHub too (`app/usage/resets.py`). MAGI stands down through the handshake files in
+`%LOCALAPPDATA%\orch\handover\` (`magi/engine/handover.py`), its Units panels show ORCA's, and its settings are
+saved in both. `ORCA_USAGE_TAKEOVER=0` gives both jobs back to MAGI. The usage readings, limits and caps are
+ORCA's as well (`code/agents/orca_usage.py`). The record: ORCA `docs/usage-move.md`.
+
 In **Units**, Claude (Paid) and ChatGPT show a kickstart for the corresponding
 signed-in Code Mode account. Tony and Veda each have their own settings.
 Claude and Codex share that profile's **Not before** time, 6 AM local by default.

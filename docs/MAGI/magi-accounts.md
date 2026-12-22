@@ -22,7 +22,7 @@ login ever lives in Firestore or in the browser.
 | **Person** | profile `tony` / `veda`, plus a password gate | Firestore `dashboards/magi` (Tony) or `dashboards/magi_veda`; browser storage `magi.<profile>.*`; password record `jlock:applock:<profile>_magi` on the `taskhub-reminders` worker |
 | **Engine** | one Python engine process per person, with its own API token | `magi/data/<profile>/engine.json`; env var `MAGI_API_TOKEN` (Tony) or `MAGI_API_TOKEN_VEDA` |
 | **Council units** | one logged-in Chrome profile per chat site (ChatGPT, Claude, Gemini, ...) | `magi/profiles/<profile>/<site>/` plus notes in `magi/data/<profile>/accounts.json` |
-| **Coding agents** | CLI login "slots" for Claude Code and Codex | `magi/profiles/<profile>/cli/<agent>-<slot>/`; the Claude `system` slot is this PC's own `~/.claude` |
+| **Coding agents** | CLI login "slots" for Claude Code and Codex | `%LOCALAPPDATA%\orch\logins\<profile>\<agent>-<slot>\` since 2026-12-22 (ORCA's folder, outside every repo; moved there from `magi/profiles/<profile>/cli/` at engine start by `slots.move_logins`); the Claude `system` slot is this PC's own `~/.claude` |
 | **GitHub** | one token per GitHub login | Windows Credential Manager entry `magi-github:<profile>:<login>`; public metadata in `magi/data/<profile>/github/accounts.json` |
 
 `magi/profiles/` and `magi/data/` are git-ignored because they hold logins.
@@ -201,7 +201,7 @@ slot.
 
 | Piece | Detail |
 |---|---|
-| Directory | `slot_dir(agent, slot)` returns `magi/profiles/<profile>/cli/<agent>-<slot>/` (via `cli_root`). The CLI writes its own credentials there: Claude `.credentials.json`, Codex `auth.json`. MAGI never writes them. |
+| Directory | `slot_dir(agent, slot)` returns `%LOCALAPPDATA%\orch\logins\<profile>\<agent>-<slot>\` (via `cli_root`; `magi/profiles/<profile>/cli/` before the move, and again with `ORCA_USAGE_TAKEOVER=0`, which moves them back). The CLI writes its own credentials there: Claude `.credentials.json`, Codex `auth.json`. MAGI never writes them. |
 | The `system` slot | Claude only. `slot_dir` returns `None`, so `CLAUDE_CONFIG_DIR` is left unset and the CLI uses this PC's own Claude Code login in `~/.claude`. It is always listed first and cannot be created or removed. |
 | Environment | `env_for(agent, slot)` removes `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY` and `CODEX_API_KEY`, so a stray key cannot outrank the slot's login. It then sets `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. |
 | Names | `check_slot_name` accepts `^[a-z0-9][a-z0-9_-]{0,23}$`. Display names are stored in `cli/labels.json` under the key `"agent:slot"`. |
@@ -232,7 +232,7 @@ slot.
 | File | Role |
 |---|---|
 | `usage_fetch.py` `refresh`, `refresh_all` | Reads the slot's token and asks the provider directly. Claude: `api.anthropic.com/api/oauth/usage`. Codex: `chatgpt.com/backend-api/wham/usage`. At most once a minute per slot. It **never refreshes a token**: if the token has expired it skips, and the CLI renews it on its next run. |
-| `limits.py` | `magi/data/<profile>/agent_limits.json`. `mark` records that a slot hit its limit and when it resets (15 minutes if no reset time is given). `blocked_until` answers "can this slot run now?". |
+| `limits.py` | `magi/data/<profile>/agent_limits.json`, and since 2026-12-22 ORCA's store too: every write is sent to ORCA (`orca_usage.note`), every read takes the newer of the two (ORCA `docs/usage-move.md`). `mark` records that a slot hit its limit and when it resets (15 minutes if no reset time is given). `blocked_until` answers "can this slot run now?". |
 | `models.py` | Model catalogue, your caps (`cap_block`), credits (`plan_used_up`, `needs_credits`), and Auto model choice. Your preferences live in `code_models.json`. |
 
 ### Choosing an account and failing over: `chain.py`
