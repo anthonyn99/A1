@@ -235,7 +235,7 @@ function aiRoutes(state, posted, req, u, p) {
   // Phase 10: hearing. state.ai.heard = the transcript (a list: used in order, the last repeats), or { fail: tried }.
   if (p === '/ai/hear' && req.method === 'POST') {
     const b = body() || {};
-    (posted.hear = posted.hear || []).push({ mime: b.mime, bytes: Math.floor(String(b.audio || '').length * 3 / 4), watchlist: b.watchlist });
+    (posted.hear = posted.hear || []).push({ mime: b.mime, bytes: Math.floor(String(b.audio || '').length * 3 / 4), watchlist: b.watchlist, speechMs: b.speechMs });
     const list = state.ai.heard || ['Is NVDA a buy here?'];
     const next = list.length > 1 ? list.shift() : list[0];
     if (next && next.fail) return { status: 503, json: { ok: false, error: 'nothing could transcribe that', tried: next.fail } };

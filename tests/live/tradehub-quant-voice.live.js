@@ -5,7 +5,7 @@
 //
 //   1. nothing is asked of the microphone, quant-api's hearing or ORCA's voice before a press
 //   2. Talk on every tab at 1280, 820 and 390: the mic button (the composer's on the Iris
-//      Quant tab) records, the sage dot shows, silence sends the clip to /ai/hear (opus),
+//      Quant tab) records, the sage dot shows, silence sends the clip to /ai/hear (a trimmed 16 kHz WAV, MyList's way, with its voiced ms),
 //      the question is asked, the answer is spoken (ORCA /v1/audio/speech, Emily by default, worded
 //      for the ear, citations gone), words light up, and the mic track is stopped after
 //   3. hands-free: two turns, then it stops on its own and releases the mic
@@ -76,8 +76,8 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
     await sleep(200);
     const live = await micLive();
     const clip = hear()[h0] || {}, q = ai()[a0] && ai()[a0].body, said = speech().slice(s0);
-    ok(`${label}: records (sage dot), the clip goes to /ai/hear as opus, the question is asked, the answer spoken, the mic released`,
-      listening && heardOk && /webm|ogg/.test(clip.mime || '') && clip.bytes > 1500 && asked && q && q.messages[q.messages.length - 1].content === 'Is NVDA a buy here?' && spoke && back && !live,
+    ok(`${label}: records (sage dot), the clip goes to /ai/hear as a WAV with its voiced ms, the question is asked, the answer spoken, the mic released`,
+      listening && heardOk && clip.mime === 'audio/wav' && clip.bytes > 1500 && clip.speechMs >= 250 && asked && q && q.messages[q.messages.length - 1].content === 'Is NVDA a buy here?' && spoke && back && !live,
       JSON.stringify({ listening, heardOk, clip, asked, spoke, back, live }));
     return { clip, said };
   }
@@ -92,7 +92,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   console.log('\nTalk');
   const first = await turn('[data-nq-mic]', '1280 Market');
   ok('...the clip carried the watchlist (the transcriber\'s hint)', Array.isArray(first.clip.watchlist) && first.clip.watchlist.includes('NVDA'));
-  ok('...the mic asked for echo cancellation, noise suppression and auto gain', await js(`var a=window.__gum[0].audio; return !!(a.echoCancellation && a.noiseSuppression && a.autoGainControl);`));
+  ok('...the mic asked for echo cancellation and noise suppression, auto gain off (MyList\'s)', await js(`var a=window.__gum[0].audio; return !!(a.echoCancellation && a.noiseSuppression && a.autoGainControl === false);`));
   const s1 = first.said;
   ok('...spoken in Emily\'s voice (the default since 2026-11-17, an Edge voice), worded for the ear: no citations, Nvidia named', s1.length >= 2 && s1.every((b) => b.voice === 'en-IE-EmilyNeural' && b.model === 'edge-neural' && !/\[F\d/.test(b.input)) && s1.some((b) => /Nvidia|watch/i.test(b.input)), JSON.stringify(s1.map((b) => [b.voice, b.input])));
   ok('...at most the brief: no more than 45 words in all', s1.map((b) => b.input).join(' ').split(/\s+/).length <= 45 + 10);
