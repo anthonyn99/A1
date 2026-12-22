@@ -1,0 +1,151 @@
+"""ORCA keeps the coding accounts' usage now; MAGI asks it (ORCA docs/usage-move.md, Phase 3).
+
+ORCA's `orch serve` on this PC answers `GET /v1/usage` (every login of the profile: its windows, account,
+remembered limit), takes `POST /v1/usage/note` (a limit or a reading a MAGI run saw) and `PUT /v1/usage/caps`
+(Tony's caps). Local only: ORCA refuses anything that is not from this PC.
+
+ORCA down, or `ORCA_USAGE_TAKEOVER=0`: every caller falls back to MAGI's own files, as before the move, so a
+stopped ORCA never stops a Code Mode run. Standard library only. Never sends or holds a token.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+#: The rollback switch (docs/usage-move.md): "0" gives every job back to MAGI.
+TAKEOVER_ENV = "ORCA_USAGE_TAKEOVER"
+#: One answer is reused this long: the readers behind it read each provider at most once a minute anyway.
+CACHE_S = 30.0
+#: Where ORCA was not found is not asked again for this long (no retry storm on a PC with ORCA stopped).
+MISS_S = 60.0
+TIMEOUT_S = 4.0
+#: ORCA moves off 8000 when MAGI holds it (ORCA app/localport.py): its first free fallback ports.
+CANDIDATES = (8000, 8010, *range(8050, 8060))
+
+_lock = threading.Lock()
+_port: tuple[float, int | None] = (0.0, None)
+_views: dict[str, tuple[float, dict | None]] = {}
+
+
+def enabled() -> bool:
+    return os.environ.get(TAKEOVER_ENV, "1").strip() != "0"
+
+
+def _orca_repo() -> Path:
+    return Path(os.environ.get("ORCA_REPO") or (Path(__file__).resolve().parents[4] / "ORCA"))
+
+
+def _is_orca(port: int) -> bool:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=2) as r:
+            return json.loads(r.read().decode("utf-8")).get("service") == "orca"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def port() -> int | None:
+    """ORCA's port on this PC, or None. ORCA_PORT, then ORCA's data/port.json, then its usual ports."""
+    global _port
+    now = time.time()
+    with _lock:
+        if now - _port[0] < (300.0 if _port[1] else MISS_S):
+            return _port[1]
+    tries: list[int] = []
+    if os.environ.get("ORCA_PORT", "").isdigit():
+        tries.append(int(os.environ["ORCA_PORT"]))
+    try:
+        saved = json.loads((_orca_repo() / "data" / "port.json").read_text(encoding="utf-8")).get("port")
+        if isinstance(saved, int):
+            tries.append(saved)
+    except (OSError, ValueError, AttributeError):
+        pass
+    found = next((p for p in dict.fromkeys([*tries, *CANDIDATES]) if _is_orca(p)), None)
+    with _lock:
+        _port = (now, found)
+    return found
+
+
+def _profile() -> str:
+    from ...settings import active_profile
+
+    return active_profile()
+
+
+def _call(method: str, path: str, body: dict | None = None) -> dict | None:
+    if not enabled():
+        return None
+    p = port()
+    if p is None:
+        return None
+    req = urllib.request.Request(f"http://127.0.0.1:{p}{path}", method=method,
+                                 data=None if body is None else json.dumps(body).encode("utf-8"),
+                                 headers={"X-Orca-Profile": _profile(), "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT_S if method != "GET" or "fresh=1" not in path else 20) as r:
+            got = json.loads(r.read().decode("utf-8"))
+            return got if isinstance(got, dict) else None
+    except (OSError, ValueError):
+        forget_port()
+        return None
+
+
+def forget_port() -> None:
+    global _port
+    with _lock:
+        _port = (time.time(), None) if _port[1] else _port
+
+
+def view(fresh: bool = False) -> dict | None:
+    """ORCA's answer for this profile ({logins: [...], caps, warn_at}), at most once per CACHE_S unless fresh."""
+    prof = _profile()
+    now = time.time()
+    with _lock:
+        hit = _views.get(prof)
+        if hit and not fresh and now - hit[0] < CACHE_S:
+            return hit[1]
+    got = _call("GET", f"/v1/usage?fresh={1 if fresh else 0}")
+    with _lock:
+        _views[prof] = (now, got)
+    return got
+
+
+def invalidate() -> None:
+    with _lock:
+        _views.clear()
+
+
+def logins(fresh: bool = False) -> dict[str, dict] | None:
+    """{"<agent>:<slot>": login} from ORCA, or None when ORCA is not there."""
+    v = view(fresh)
+    if v is None:
+        return None
+    return {str(x.get("id")): x for x in (v.get("logins") or []) if isinstance(x, dict) and x.get("id")}
+
+
+def note(key: str, **body: Any) -> None:
+    """Tell ORCA what a run saw (usage, account, block, clear), off the caller's thread; never raises."""
+    if not enabled():
+        return
+
+    def send() -> None:
+        try:
+            if _call("POST", "/v1/usage/note", {"key": key, **body}) is not None:
+                invalidate()
+        except Exception:  # noqa: BLE001 -- a note must never break a run
+            pass
+
+    threading.Thread(target=send, name="orca-usage-note", daemon=True).start()
+
+
+def put_caps(body: dict) -> dict | None:
+    got = _call("PUT", "/v1/usage/caps", body)
+    if got is not None:
+        invalidate()
+    return got
