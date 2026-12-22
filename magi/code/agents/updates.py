@@ -84,6 +84,46 @@ def _npm() -> str | None:
     return None
 
 
+def _npm_root() -> "Path | None":
+    """npm's global node_modules on this PC (Windows: %APPDATA%\\npm\\node_modules), or None."""
+    from pathlib import Path
+    appdata = os.environ.get("APPDATA")
+    root = Path(appdata) / "npm" / "node_modules" if appdata else None
+    return root if root and root.is_dir() else None
+
+
+def _codex_left_behind() -> bool:
+    """Codex's npm package is on disk but its `codex` command is gone: an install stopped half way (2026-12-22, the
+    vendor folder empty and no codex.cmd). `cli_path` then says "not installed", which kept both the rollback and
+    the 30-minute repair from ever running, so the CLI stayed broken until someone reinstalled it by hand."""
+    root = _npm_root()
+    return bool(root and (root / "@openai" / "codex").is_dir() and not slots.cli_path("codex"))
+
+
+def _clear_npm_leftovers() -> list[str]:
+    """npm renames a package to `.<name>-XXXXXXXX` while it replaces it and removes that folder at the end; one left
+    behind by an install that was cut off makes the next install of the same package fail (ENOTEMPTY). Only
+    Codex's own leftovers are removed, and only folders npm itself made."""
+    root = _npm_root()
+    gone = []
+    if root and (root / "@openai").is_dir():
+        for d in (root / "@openai").glob(".codex-*"):
+            if d.is_dir():
+                shutil.rmtree(d, ignore_errors=True)
+                gone.append(d.name)
+    return gone
+
+
+def _log(line: str) -> None:
+    """One line per update in the profile's data folder, so a CLI broken by an update leaves a trace."""
+    try:
+        from ...settings import data_dir
+        with (data_dir() / "cli_updates.log").open("a", encoding="utf-8") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')}  {line}\n")
+    except OSError:
+        pass
+
+
 def _platform_tag() -> str:
     """Codex's platform package suffix for this PC ("win32-x64")."""
     import platform
@@ -176,6 +216,10 @@ def _env() -> dict[str, str]:
 def _run(job: Job) -> None:
     argv = _argv(job.agent)
     try:
+        if job.agent == "codex":
+            left = _clear_npm_leftovers()
+            if left:
+                _log(f"codex: removed npm leftovers {', '.join(left)}")
         if not argv:
             raise RuntimeError(f"{NAME[job.agent]} or npm is not installed on this PC.")
         r = proc.run(argv, capture_output=True, text=True, timeout=UPDATE_TIMEOUT, env=_env(),
@@ -211,13 +255,14 @@ def _run(job: Job) -> None:
     finally:
         job.ended = time.time()
         models.cli_version(job.agent, fresh=True)
+        _log(f"{job.agent}: {job.state} ({'auto' if job.auto else 'by hand'}) {job.before or '-'} -> {job.after or '-'}: {(job.text or '')[:300]}")
 
 
 def start(agent: str, *, auto: bool = False, wait: bool = False) -> Job:
     """Begin updating one CLI. Raises ValueError with the reason it cannot."""
     if agent not in PACKAGE:
         raise ValueError(f"Unknown agent {agent!r}.")
-    if not slots.cli_path(agent):
+    if not slots.cli_path(agent) and not (agent == "codex" and _codex_left_behind()):
         raise ValueError(f"{NAME[agent]} is not installed on this PC.")
     with _lock:
         if updating(agent):
@@ -247,9 +292,10 @@ def auto_tick(now: float | None = None) -> list[str]:
         return []
     started = []
     for agent in PACKAGE:
-        if not slots.cli_path(agent) or updating(agent):
+        broken = agent == "codex" and _codex_left_behind()
+        if (not slots.cli_path(agent) and not broken) or updating(agent):
             continue
-        if agent == "codex" and not models.cli_version(agent, fresh=True):
+        if agent == "codex" and (broken or not models.cli_version(agent, fresh=True)):
             # Installed but it does not start -- e.g. a version with no build
             # for this PC got in before the check that now keeps it out. No
             # version means it never looks "behind", so it is repaired here:
