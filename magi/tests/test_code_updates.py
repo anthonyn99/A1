@@ -241,3 +241,43 @@ def test_a_codex_that_no_longer_starts_is_repaired(world, monkeypatch):
         _t.sleep(0.05)
     assert ["C:/node/npm.cmd", "install", "-g", "@openai/codex@0.156.1"] in world.calls
     assert U.auto_tick(now=1_000_100) == [], "not again within 30 minutes"
+
+
+def test_a_half_installed_codex_with_no_command_is_still_repaired(world, monkeypatch, tmp_path):
+    """2026-12-22: an install stopped half way left @openai/codex on disk with no `codex` command. MAGI took that
+    for "not installed", so neither the rollback nor the repair ever ran. Now it is repaired, and the npm leftover
+    folder that makes the next install fail is removed first."""
+    monkeypatch.setenv("APPDATA", str(tmp_path / "AppData"))
+    pkg = tmp_path / "AppData" / "npm" / "node_modules" / "@openai"
+    (pkg / "codex").mkdir(parents=True)
+    (pkg / ".codex-UYrlZWRT" / "bin").mkdir(parents=True)
+    (pkg / "codex-other").mkdir()
+    gone = {"cmd": True}
+    monkeypatch.setattr(slots, "cli_path", lambda a: None if a == "codex" and gone["cmd"] else f"C:/npm/{a}.cmd")
+    monkeypatch.setattr(U, "_last_repair", {})
+    run = U.proc.run
+
+    def r(argv, **kw):
+        if argv[1:3] == ["install", "-g"] and "codex" in argv[3]:
+            gone["cmd"] = False
+        return run(argv, **kw)
+    monkeypatch.setattr(U.proc, "run", r)
+    import magi.proc as P
+    monkeypatch.setattr(P, "run", r)
+    assert U._codex_left_behind()
+    assert "codex" in U.auto_tick(now=2_000_000)
+    for _ in range(100):
+        if U.JOBS["codex"].state != "running":
+            break
+        time.sleep(0.05)
+    assert any(c[1:3] == ["install", "-g"] for c in world.calls)
+    assert not (pkg / ".codex-UYrlZWRT").exists() and (pkg / "codex-other").exists()
+    assert "codex:" in (tmp_path / "cli_updates.log").read_text(encoding="utf-8")
+
+
+def test_codex_never_installed_is_not_repaired(world, monkeypatch, tmp_path):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "AppData"))
+    monkeypatch.setattr(slots, "cli_path", lambda a: None if a == "codex" else f"C:/npm/{a}.cmd")
+    assert not U._codex_left_behind()
+    with pytest.raises(ValueError):
+        U.start("codex")

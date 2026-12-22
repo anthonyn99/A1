@@ -117,8 +117,7 @@ def _clear_npm_leftovers() -> list[str]:
 def _log(line: str) -> None:
     """One line per update in the profile's data folder, so a CLI broken by an update leaves a trace."""
     try:
-        from ...settings import data_dir
-        with (data_dir() / "cli_updates.log").open("a", encoding="utf-8") as fh:
+        with (models.data_dir() / "cli_updates.log").open("a", encoding="utf-8") as fh:
             fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')}  {line}\n")
     except OSError:
         pass
