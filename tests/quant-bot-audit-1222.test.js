@@ -406,3 +406,52 @@ test('finding 17: the decision price rides on the order, and readiness measures 
   const legacy = slipOf({ fills: 8, slipSum: -0.4, benched: 0, benchSum: 0 }, 0.02);
   assert.equal(legacy.fills, 0, 'fills without a decision price prove nothing: "not enough fills yet"'); assert.equal(legacy.unknown, 8);
 });
+
+// ---- 2026-12-22 follow-up (Tony: "Helios can trade under 1 share"): fractional shares. Core side: A1-Priv
+// tests/cortex-fractional.test.js. ----
+
+const wide = { ...signal, price: 1000, stop: 900, target: 1100 };   // one share risks $100: more than this book allows a trade
+const fracBroker = (broker, fractionable = true) => ({ ...broker, asset: async () => ({ fractionable, tradable: true, shortable: true, easy_to_borrow: true }) });
+
+test('fractional: a Day long that whole shares cannot size goes out as a fraction, a plain DAY limit with no bracket', async (t) => {
+  const { paperCycle } = await load('lib/paper-cycle.js');
+  const { DB, broker, sent } = await liveBook(t, { equity: 5000 });
+  await paperCycle({ DB }, input([wide]), fracBroker(broker), () => NOW);
+  assert.equal(sent.length, 1);
+  const q = Number(sent[0].qty);
+  assert.ok(q > 0 && q < 1, sent[0].qty);
+  assert.equal(sent[0].time_in_force, 'day'); assert.equal(sent[0].order_class, undefined); assert.equal(sent[0].stop_loss, undefined);
+  assert.ok(q * 1000 >= 1, 'at least $1');
+});
+
+test('fractional: not fractionable, a short, or a swing keeps the old whole-share refusal', async (t) => {
+  const { paperCycle } = await load('lib/paper-cycle.js');
+  for (const [p, fractionable] of [[wide, false], [{ ...wide, side: 'short', stop: 1100, target: 900 }, true], [{ ...wide, style: 'swing' }, true]]) {
+    const { DB, broker, sent } = await liveBook(t, { equity: 5000 });
+    await paperCycle({ DB }, input([p]), fracBroker(broker, fractionable), () => NOW);
+    assert.equal(sent.length, 0, JSON.stringify([p.side, p.style, fractionable, sent[0]]));
+  }
+});
+
+test('fractional: a Live (mock) step under one share takes the fraction instead of rounding up to one share', async (t) => {
+  const { paperCycle } = await load('lib/paper-cycle.js');
+  const one = { ...signal, price: 200, stop: 180, target: 240, step: 0.25 };
+  for (const fractionable of [true, false]) {
+    const { conn, DB, broker, sent } = await liveBook(t, { equity: 5000 });
+    conn.exec('UPDATE live_enroll SET step = 0.25');
+    await paperCycle({ DB }, input([one]), fracBroker(broker, fractionable), () => NOW);
+    assert.equal(sent.length, 1);
+    if (fractionable) { assert.ok(Number(sent[0].qty) < 1, sent[0].qty); assert.equal(sent[0].time_in_force, 'day'); }
+    else assert.equal(sent[0].qty, '1', 'not fractionable: one whole share, as before');
+  }
+});
+
+test('fractional: the stop that protects a fraction is a DAY stop (Alpaca takes no GTC fraction)', async (t) => {
+  const { restoreProtection } = await load('lib/orders.js');
+  const { conn, DB } = d1(t);
+  conn.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status) VALUES ('nc-a-1-X-1','X','a',1,'long','day',0.125,1000,900,NULL,1,?,'held')").run(NOW);
+  const row = conn.prepare('SELECT * FROM bot_order_intents').get(), sent = [];
+  const broker = { position: async () => ({ symbol: 'X', qty: '0.125', qty_available: '0.125', side: 'long' }), submit: async (o) => { sent.push(o); return { id: 's1', status: 'accepted' }; } };
+  assert.equal(await restoreProtection(DB, broker, row, NOW, { qty: '0.125', side: 'long' }, []), true);
+  assert.equal(sent[0].type, 'stop'); assert.equal(sent[0].qty, '0.125'); assert.equal(sent[0].time_in_force, 'day');
+});
