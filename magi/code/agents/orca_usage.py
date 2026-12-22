@@ -31,7 +31,7 @@ CANDIDATES = (8000, 8010, *range(8050, 8060))
 
 _lock = threading.Lock()
 _port: tuple[float, int | None] = (0.0, None)
-_views: dict[str, tuple[float, dict | None]] = {}
+_views: dict[tuple[str, bool], tuple[float, dict | None]] = {}
 
 
 def enabled() -> bool:
@@ -102,19 +102,22 @@ def forget_port() -> None:
         _port = (time.time(), None) if _port[1] else _port
 
 
-def view(fresh: bool = False) -> dict | None:
-    """ORCA's answer for this profile ({logins: [...], caps, warn_at}), at most once per CACHE_S unless fresh."""
+def view(read: bool = False, force: bool = False) -> dict | None:
+    """ORCA's answer for this profile ({logins: [...], caps, warn_at}), reused for CACHE_S.
+    A plain look is ORCA's stored figures only (fast, nothing asked of a provider); `read` has ORCA read every
+    login first (its readers still read each one at most once a minute); `force` skips that minute, for the end
+    of a run."""
     prof = _profile()
     now = time.time()
     with _lock:
-        hit = _views.get(prof)
-        if hit and not fresh and now - hit[0] < CACHE_S:
+        hit = _views.get((prof, read))
+        if hit and not force and now - hit[0] < CACHE_S:
             return hit[1]
-    # A plain look is ORCA's stored figures only (fast, nothing asked of a provider); `fresh` has ORCA read every
-    # login first (its readers still read each one at most once a minute).
-    got = _call("GET", "/v1/usage?fresh=1&read=1" if fresh else "/v1/usage?read=0")
+    got = _call("GET", "/v1/usage?read=1&fresh=1" if force else "/v1/usage?read=1" if read else "/v1/usage?read=0")
     with _lock:
-        _views[prof] = (now, got)
+        _views[(prof, read)] = (now, got)
+        if read and got is not None:
+            _views[(prof, False)] = (now, got)
     return got
 
 
@@ -123,9 +126,9 @@ def invalidate() -> None:
         _views.clear()
 
 
-def logins(fresh: bool = False) -> dict[str, dict] | None:
+def logins(read: bool = False, force: bool = False) -> dict[str, dict] | None:
     """{"<agent>:<slot>": login} from ORCA, or None when ORCA is not there."""
-    v = view(fresh)
+    v = view(read, force)
     if v is None:
         return None
     return {str(x.get("id")): x for x in (v.get("logins") or []) if isinstance(x, dict) and x.get("id")}

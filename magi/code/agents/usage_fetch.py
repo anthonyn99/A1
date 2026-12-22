@@ -37,7 +37,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import limits, slots
+from . import limits, orca_usage, slots
 
 MIN_INTERVAL = 60.0
 TIMEOUT = 10
@@ -230,6 +230,10 @@ def refresh(agent: str, slot: str, *, force: bool = False) -> dict[str, dict]:
     hit = _last.get(k)
     if hit and not force and now - hit[0] < MIN_INTERVAL:
         return hit[1]
+    got = _from_orca(agent, slot, force)
+    if got is not None:
+        _last[k] = (now, got)
+        return got
     windows: dict[str, dict] = {}
     acct: dict = {}
     allowed: bool | None = None
@@ -253,6 +257,28 @@ def refresh(agent: str, slot: str, *, force: bool = False) -> dict[str, dict]:
     # The provider says there is room: a remembered limit is out of date.
     if windows and allowed and limits.blocked_until(agent, slot):
         limits.clear(agent, slot)
+    return windows
+
+
+def _from_orca(agent: str, slot: str, force: bool) -> dict[str, dict] | None:
+    """ORCA reads the coding accounts now (ORCA docs/usage-move.md, Phase 3): its windows for this slot, or None
+    to read here as before (ORCA stopped, or a login ORCA does not know). ORCA clears its own outdated limit;
+    MAGI's own remembered one is cleared here on the same rule (the provider says there is room)."""
+    try:
+        x = (orca_usage.logins(read=True, force=force) or {}).get(limits.key(agent, slot))
+    except Exception:  # noqa: BLE001 -- ORCA's answer must never break a page
+        return None
+    if not x:
+        return None
+    windows = {w: {"utilization": float(v.get("utilization") or 0), "resets_at": v.get("resets_at")}
+               for w, v in (x.get("usage") or {}).items() if isinstance(v, dict)}
+    acct = x.get("account") or {}
+    allowed = acct.get("allowed") if agent == "codex" else (all(w["utilization"] < 1.0 for w in windows.values()) if windows else None)
+    cr = acct.get("credits") or {}
+    if allowed is False and cr.get("enabled") and not cr.get("exhausted"):
+        allowed = True
+    if windows and allowed and not x.get("limited_until"):
+        limits.clear_local(agent, slot)
     return windows
 
 

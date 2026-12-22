@@ -80,6 +80,14 @@ def mark(agent: str, slot: str, resets_at: float | None, reason: str = "") -> fl
 
 
 @_locked
+def clear_local(agent: str, slot: str) -> None:
+    """MAGI's own remembered limit only (ORCA already cleared its own)."""
+    d = _load()
+    if d.pop(key(agent, slot), None) is not None:
+        _save(d)
+
+
+@_locked
 def clear(agent: str, slot: str) -> None:
     d = _load()
     if d.pop(key(agent, slot), None) is not None:
