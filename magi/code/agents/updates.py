@@ -52,6 +52,7 @@ NAME = {"claude": "Claude Code", "codex": "Codex CLI"}
 LATEST_TTL = 6 * 3600
 CHECK_EVERY = 10 * 60
 UPDATE_TIMEOUT = 10 * 60
+LOG_KEEP = 200
 
 _latest: dict[str, tuple[float, str]] = {}
 _lock = threading.Lock()
@@ -115,10 +116,12 @@ def _clear_npm_leftovers() -> list[str]:
 
 
 def _log(line: str) -> None:
-    """One line per update in the profile's data folder, so a CLI broken by an update leaves a trace."""
+    """One line per update in the profile's data folder, so a CLI broken by an update leaves a trace.
+    Keeps its newest LOG_KEEP lines (a few updates a week, so months of history)."""
+    p = models.data_dir() / "cli_updates.log"
     try:
-        with (models.data_dir() / "cli_updates.log").open("a", encoding="utf-8") as fh:
-            fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')}  {line}\n")
+        old = p.read_text(encoding="utf-8").splitlines()[-(LOG_KEEP - 1):] if p.exists() else []
+        p.write_text("\n".join(old + [f"{time.strftime('%Y-%m-%dT%H:%M:%S')}  {line}"]) + "\n", encoding="utf-8")
     except OSError:
         pass
 

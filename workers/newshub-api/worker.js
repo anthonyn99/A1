@@ -3048,12 +3048,19 @@ async function fetchEarningsNasdaq(wl, env, fromD, toD, diag, cov){
   // from the whole build (TSM vanished from Catalysts this way, 2026-10). Failed
   // dates get a second pass, and the dates that really answered are reported in
   // `cov.nasdaqDates` so the front-end can tell "not listed" from "never checked".
+  // Nasdaq DOWN (2026-12-21/22: every page hung to its timeout, from the PC as well): the first
+  // round all failing means the rest will too. Stop there and skip the second pass, so the
+  // pages it would have burned (46 of the build's 50) stay with Finnhub, which still answers.
+  const dead = () => !ok && tried >= CONC;
+  let tried = 0;
   async function scan(list){
     const failed = [];
     let idx = 0;
     async function drain(){
       while (idx < list.length){
+        if (dead()){ failed.push(...list.slice(idx)); idx = list.length; break; }
         const date = list[idx++];
+        tried++;
         if (cov) cov.nasdaqTries = (cov.nasdaqTries || 0) + 1;   // each page is one of the build's 50 subrequests
         try {
           const r = await fetch(`https://api.nasdaq.com/api/calendar/earnings?date=${date}`, {
@@ -3082,7 +3089,7 @@ async function fetchEarningsNasdaq(wl, env, fromD, toD, diag, cov){
     return failed;
   }
   let failed = await scan(dates);
-  if (failed.length) failed = await scan(failed);
+  if (failed.length && !dead()) failed = await scan(failed);
   if (cov) cov.nasdaqFailed = failed.slice().sort();
   diag&&diag.push('nasdaq: '+out.length+' earnings across '+ok+'/'+dates.length+' dates'+(failed.length?', still failing: '+failed.join(' '):''));
   return out;

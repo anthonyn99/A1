@@ -381,7 +381,9 @@
       "origin": "a1-priv",
       "category": "unused",
       "capDays": 0,
-      "exact": ["tb_debrief_tab"],
+      "exact": [
+        "tb_debrief_tab"
+      ],
       "owner": "TradeHub Analysis Debrief popup, retired 2026-12-11 (its tabs became Analysis sub-tabs)",
       "reason": "The popup's last tab. Analysis remembers its sub-tab under tb_ana_sub now; nothing reads this key.",
       "delete": false
@@ -393,7 +395,9 @@
       "origin": "a1-priv",
       "category": "unused",
       "capDays": 0,
-      "exact": ["tradehub_backtest_spec"],
+      "exact": [
+        "tradehub_backtest_spec"
+      ],
       "owner": "TradeHub Scanner Backtest builder, retired in N3",
       "reason": "The retired builder held a draft in this key. Saved results stay in the history database.",
       "delete": false
@@ -405,7 +409,9 @@
       "origin": "a1-priv",
       "category": "unused",
       "capDays": 0,
-      "exact": ["tb_morning_market_slot"],
+      "exact": [
+        "tb_morning_market_slot"
+      ],
       "owner": "TradeHub's morning Market check, once a morning until 2026-11-27",
       "reason": "Marked the Market snapshot done for the 6 AM slot, which came before the premarket slot was due, so the snapshot waited for a Market visit. The check now asks the loader whether the slot due now is missing; nothing reads this key. A number, no user data.",
       "delete": true,
@@ -418,7 +424,9 @@
       "origin": "a1-priv",
       "category": "unused",
       "capDays": 0,
-      "exact": ["tb_look"],
+      "exact": [
+        "tb_look"
+      ],
       "owner": "tradehub.html's New look / Old look switch, removed 2026-12-17",
       "reason": "Held 'classic' on a device switched to the old look. The old look and its switch are gone; nothing reads this key. A display flag, no user data.",
       "delete": true,
@@ -583,6 +591,18 @@
       "reason": "The program's settings before it was renamed Practice. Its loadSettings copies them to practice_settings once and removes the old key itself, so this only catches a copy left by a page that never ran again.",
       "delete": false,
       "origin": "a1-priv"
+    },
+    {
+      "id": "magi-old-kickstart-claims",
+      "store": "disk",
+      "program": "magi",
+      "category": "outdated",
+      "capDays": 1,
+      "glob": "data/{profile}/_kickstart_claims/*.json",
+      "owner": "magi/engine/kickstart.py _claims_dir (moved to data/_kickstart_claims, shared by every profile)",
+      "reason": "Claims from before the kickstart's claims moved out of the profile folder into data/_kickstart_claims. Nothing reads this folder any more; one claim from 2026-10-02 was still there on 2026-12-22.",
+      "delete": true,
+      "approved": "2026-12-22: Tony asked for every bug found during the usage move to ORCA to be fixed"
     }
   ],
   "handledElsewhere": [
