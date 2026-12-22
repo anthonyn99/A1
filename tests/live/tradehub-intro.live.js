@@ -122,7 +122,7 @@ const worker = {
     await js(`window.tbIntro.show(); 1`); await sleep(1700);
     await shot('meaning-' + label + '-title');
     const pt = JSON.parse(await js(`var r=document.querySelector('.tbi-mark').getBoundingClientRect(); return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2,ratio:r.width/r.height,top:r.top});`));
-    ok('the logo is on screen at its own shape', pt.top >= 0 && Math.abs(pt.ratio - 520 / 731) < .01, JSON.stringify(pt));
+    ok('the logo is on screen at its own shape', pt.top >= 0 && Math.abs(pt.ratio - 379.5 / 573.5) < .01, JSON.stringify(pt));
     for (const type of ['mousePressed', 'mouseReleased']) await c.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
     await sleep(320); await shot('meaning-' + label + '-flight');
     await sleep(1100);
@@ -158,7 +158,7 @@ const worker = {
       }
     }
     ok('with the arrow, every part is lit', (await js(`return ${lit};`)) === 'bow,curves,flame,head,shaft,string', await js(`return ${lit};`));
-    await js(`var r=document.querySelector('.tbm-stage').getBoundingClientRect(), s=r.height/731; document.querySelector('.tbm-scroll').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+(420-18-142)*s,clientY:r.top+(335-34)*s})); 1`);
+    await js(`var r=document.querySelector('.tbm-stage').getBoundingClientRect(), s=r.height/573.5; document.querySelector('.tbm-scroll').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+(316-128)*s,clientY:r.top+(262-25.5)*s})); 1`);
     ok('a tap on the arrowhead goes to its words', await until(`document.querySelector('.tbm-ch.now').dataset.id==='head'`, 3000));
     ok('nothing scrolls sideways', await js(`var s=document.querySelector('.tbm-scroll'); return s.scrollWidth<=s.clientWidth;`));
     await js(`document.querySelector('.tbm-back').click(); 1`);
