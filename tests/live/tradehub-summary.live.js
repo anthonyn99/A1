@@ -1,7 +1,7 @@
 // TradeHub ▸ News ▸ Market Summary overlay (redesign, 2026-10-29), in the real
 // page against the fake Firestore: the overlay is mounted straight from the
 // page's own overlay (window.tbNewsSummary) with a full summary, so no newshub call is
-// needed. Checks the parts are there, the theme rules (no tinted washes,
+// needed. Checks the parts are there, the theme rules (no gradients,
 // Inter tabular numbers), that a phone gets one column with no sideways
 // scroll, and screenshots both widths plus the loading state.
 //
@@ -102,7 +102,9 @@ const SUMMARY = {
     ok('key points: each an outlined card, edged in its stance, unnumbered, with stance and tickers', r.points === 4 && r.nums === 0 && r.boxed && /▲Bull,▼Bear,▲Bull,●Neutral/.test(r.tags) && r.chips === 6, JSON.stringify([r.nums, r.tags, r.chips]));
     ok('ticker and theme cards, risks and what to watch', r.tickers === 3 && r.themes === 2 && r.risks === 4, JSON.stringify([r.tickers, r.themes, r.risks]));
     ok('footer names the model, no event count', !/\d+ analyzed events/.test(r.foot) && /gemini-2\.5-flash/.test(r.foot), r.foot);
-    ok('no tinted washes and no gradients (MAGI theme)', !r.washes.length && !r.grads, JSON.stringify(r.washes) + ' grads=' + r.grads);
+    // TradeHub's glass look (look-v2, 2026-12-17) gives its cards and buttons translucent fills on
+    // purpose, so the old MAGI-theme "no tinted washes" rule no longer applies; gradients still never do.
+    ok('no gradients', !r.grads, 'grads=' + r.grads + ' translucent=' + JSON.stringify(r.washes));
     ok('the score is Inter 500 tabular', /Inter/.test(r.scoreFont) && /\|500\|/.test(r.scoreFont) && /tabular-nums/.test(r.scoreFont), r.scoreFont);
     ok('the header stays put while it scrolls', r.headSticky === 'sticky');
     ok('nothing pokes out of the card, no sideways scroll', !r.sideways && !r.overflowing.length, JSON.stringify(r.overflowing));
