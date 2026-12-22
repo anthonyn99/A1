@@ -1,7 +1,11 @@
 // quant-api, Phase 10 (A1-Priv docs/TradeHub/quant/phase-10.md): Iris's
-// hearing, POST /ai/hear. The chain Groq Whisper → Workers AI Whisper → Gemini
-// audio, each rung failing in turn; all failing says what was tried; the hint
-// carries the watchlist; Whisper's silence segments dropped; the ledger counts
+// hearing, POST /ai/hear. A webm clip: Groq Whisper → Workers AI Whisper →
+// Gemini audio; a WAV clip (the page's since 2026-12-22, MyList's way): Gemini
+// first, Whisper after. Each rung failing in turn; all failing says what was
+// tried; Gemini's context carries the watchlist, Whisper's prompt is one plain
+// sentence; Whisper's silence and unsure segments dropped; noise made into
+// words ("ATR, RSI, BRK, FB", "Tamara Keith, M.D.", "A.") taken as nobody
+// speaking; a clip with too little voice asks nobody; the ledger counts
 // each rung; bad bodies refused; the Orca key required. A REAL SQLite D1 with
 // every migration, fake providers.
 //
@@ -86,7 +90,7 @@ const GROQ = 'api.groq.com', FLASH = 'gemini-3.8-flash', LITE = 'gemini-3.5-flas
   r = await call(env, CLIP);
   ok('Groq Whisper answers first', r.status === 200 && r.body.text === 'Is NVDA a buy here?' && r.body.provider === 'groq' && r.body.model === H.GROQ_MODEL && r.body.tried.length === 0, JSON.stringify(r.body));
   const f = P.forms[0] || {};
-  ok('...sent as a file named for its format, English, the hint as the prompt', f.file && f.file.name === 'speech.webm' && f.file.type === 'audio/webm' && f.file.size > 10 && f.model === 'whisper-large-v3-turbo' && f.language === 'en' && f.response_format === 'verbose_json' && /NVDA/.test(f.prompt), JSON.stringify(f));
+  ok('...sent as a file named for its format, English, the hint as the prompt', f.file && f.file.name === 'speech.webm' && f.file.type === 'audio/webm' && f.file.size > 10 && f.model === 'whisper-large-v3-turbo' && f.language === 'en' && f.response_format === 'verbose_json' && f.prompt === H.WHISPER_PROMPT && !/Terms:|Tickers:|AMD|SPY/.test(f.prompt), JSON.stringify(f));
   ok('...one call counted on its own ledger line (apart from Groq\'s chat)', (await usage(env))['whisper-groq'] === 1 && !(await usage(env)).groq);
 
   env = await mkEnv(); P.reset();
@@ -160,6 +164,34 @@ const GROQ = 'api.groq.com', FLASH = 'gemini-3.8-flash', LITE = 'gemini-3.5-flas
   P.plan['generativelanguage.googleapis.com'] = [{ status: 500 }];
   r = await call(env, CLIP);
   ok('Google\'s model list failing: still a 503 listing every rung (Groq\'s why kept)', r.status === 503 && r.body.tried.map((t) => t.provider).join() === 'groq,workersai,gemini' && r.body.tried[0].why === 'HTTP 500' && /model list/.test(r.body.tried[2].why), JSON.stringify(r.body));
+
+  console.log('\nHeard like MyList, and no invented words (2026-12-22)');
+  const WAV = { ...CLIP, mime: 'audio/wav', speechMs: 1800 };
+  ok('the order: Gemini first for WAV, Whisper first for webm', H.rungsFor('wav').map((x) => x[0]).join() === 'gemini,groq,workersai' && H.rungsFor('webm').map((x) => x[0]).join() === 'groq,workersai,gemini');
+  env = await mkEnv(); P.reset();
+  P.plan[FLASH] = [{ body: gemText('Put TSLA in set two.') }];
+  r = await call(env, WAV);
+  const gw = JSON.parse((P.bodies.find((b) => b.key === FLASH) || {}).body || '{}'), sys = JSON.stringify(gw.systemInstruction || {});
+  ok('a WAV clip: Gemini hears it first, no Whisper call', r.status === 200 && r.body.text === 'Put TSLA in set two.' && r.body.provider === 'gemini' && P.calls[0] === FLASH && !P.calls.includes(GROQ), JSON.stringify({ body: r.body, calls: P.calls }));
+  ok('...told who speaks, the watchlist as context only, never to write a term not heard, and nothing for noise', /Tony speaking/.test(sys) && /NVDA, AMD, PLTR, SPY/.test(sys) && /Never write a term or ticker/.test(sys) && /write nothing at all/.test(sys) && (gw.contents[0].parts || []).some((x) => x.inline_data && x.inline_data.mime_type === 'audio/wav'), sys.slice(0, 400));
+  env = await mkEnv(); P.reset();
+  P.plan[FLASH] = [{ status: 429, body: '{"error":{"status":"RESOURCE_EXHAUSTED"}}' }]; P.plan[LITE] = [{ status: 503 }];
+  P.plan[GROQ] = [{ body: { text: 'Debrief me.', segments: [{ text: 'Debrief me.', no_speech_prob: 0.02, avg_logprob: -0.2, compression_ratio: 1.1 }] } }];
+  r = await call(env, WAV);
+  ok('...Gemini spent: Groq Whisper hears the WAV', r.status === 200 && r.body.text === 'Debrief me.' && r.body.provider === 'groq' && P.forms[0].file.name === 'speech.wav', JSON.stringify(r.body));
+  env = await mkEnv(); P.reset();
+  r = await call(env, { ...WAV, speechMs: 120 });
+  ok('a clip with too little voice (a click, a cough): text "", nobody asked, nothing counted', r.status === 200 && r.body.text === '' && P.calls.length === 0 && !Object.keys(await usage(env)).length, JSON.stringify(r.body));
+  const junk = [['ATR, RSI, BRK, FB, WINTS.', 1800], ['TAMARA KEITH, M.D. TAMARA KEITH, M.D.', 1800], ['A.', 900], ['Thank you.', 400], ['Subtitles by the Amara.org community', 2000]];
+  const keep = [['Add RSI and ATR to the chart.', 1800], ['NVDA and AMD', 900], ['NVDA', 500], ['Thank you.', 1200], ['Is NVDA a buy here?', 1600]];
+  const wlj = ['NVDA', 'AMD', 'FB', 'BRK.B'];
+  ok('noise made into words is caught: ' + junk.map((x) => x[0]).join(' | '), junk.every(([t, ms]) => H.invented(t, { watchlist: wlj, speechMs: ms })), junk.filter(([t, ms]) => !H.invented(t, { watchlist: wlj, speechMs: ms })).join(' | '));
+  ok('...real asks are kept: ' + keep.map((x) => x[0]).join(' | '), keep.every(([t, ms]) => !H.invented(t, { watchlist: wlj, speechMs: ms })), keep.filter(([t, ms]) => H.invented(t, { watchlist: wlj, speechMs: ms })).join(' | '));
+  env = await mkEnv(); P.reset();
+  P.plan[GROQ] = [{ body: { text: 'ATR, RSI, NVDA, AMD.', segments: [{ text: 'ATR, RSI, NVDA, AMD.', no_speech_prob: 0.3, avg_logprob: -0.4 }] } }];
+  r = await call(env, { ...CLIP, speechMs: 900 });
+  ok('Whisper writing its terms back: text "" (nobody spoke), what it wrote kept for the log', r.status === 200 && r.body.text === '' && /ATR, RSI/.test(r.body.dropped), JSON.stringify(r.body));
+  ok('Whisper segments it is unsure of are dropped (low log-probability, repeating text, likely silence)', H.whisperText({ segments: [{ text: 'Chart NVDA.', no_speech_prob: 0.05, avg_logprob: -0.3, compression_ratio: 1.2 }, { text: 'Tamara Keith.', no_speech_prob: 0.6, avg_logprob: -0.9 }, { text: 'la la la la', avg_logprob: -0.3, compression_ratio: 3.1 }, { text: 'mumble', avg_logprob: -1.4 }] }) === 'Chart NVDA.');
 
   console.log('\nRefused');
   env = await mkEnv(); P.reset();
