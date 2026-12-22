@@ -45,6 +45,9 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
 
 (async () => {
   const api = quantApi();
+  // Iris on Claude (since IC8 every question is Claude's): each turn on the PC relay answers with the same verdict.
+  const REPLY = 'VERDICT: WATCH. NVDA is near its high.\nWHY: Nvidia holds above its open.\nRISK: A gap down.\nWATCH: The first hour.';
+  api.state.iris.plan = new Proxy([], { get: (t, k) => (k === 'length' ? 1 : k === 'shift' ? () => [{ type: 'text', text: REPLY }, { type: 'done', ok: true, text: REPLY }] : t[k]) });
   const c = await connect({ mock: api.mock });
   const errs = [];
   await c.send('Page.enable'); await c.send('Runtime.enable');
@@ -56,7 +59,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   });
   const { js, until, size, boot, shot } = driver(c);
   const hear = () => api.posted.hear || [];
-  const ai = () => api.posted.ai || [];
+  const ai = () => (api.posted.iris || []).map((b) => ({ body: { messages: [{ content: b.text }] } }));   // the questions Claude was asked
   const speech = () => (api.posted.orca || []).filter((x) => x.p === '/v1/audio/speech').map((x) => JSON.parse(x.body || '{}'));
   const micLive = () => js(`return window.__streams.some(function(s){ return s.getTracks().some(function(t){ return t.readyState === 'live'; }); });`);
   const mode = () => js(`var m=document.querySelector('[data-nq-mic]')||document.querySelector('[data-nq-talk]'); return m ? m.dataset.mode || 'off' : 'none';`);
