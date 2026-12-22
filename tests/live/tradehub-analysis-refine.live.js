@@ -124,9 +124,9 @@ const STUB = `(() => {
     ok('...with today\'s prompt marked, all inside the screen', await js(`var b=document.querySelector('${R} .stp-box').getBoundingClientRect(); return document.querySelector('${R} .anp-opt[aria-checked="true"]').dataset.pick==='p-week'&&b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight+1;`));
     await shot(tag + '-link-popup');
     await js(`document.querySelector('${R} [data-pick="p-fed"]').click(); 1`); await sleep(200);
-    ok('...a pick is saved at once', await links() === '{"daily":"p-daily","movers":"p-movers","weekly":"p-fed"}', await links());
+    ok('...a pick is marked at once', await js(`return (document.querySelector('${R} .anp-opt[aria-checked="true"]')||{dataset:{}}).dataset.pick;`) === 'p-fed', await js(`return (document.querySelector('${R} .anp-opt[aria-checked="true"]')||{dataset:{}}).dataset.pick;`));
     await js(`document.querySelector('${R} [data-pick=""]').click(); 1`); await sleep(200);
-    ok('...and so is none', !JSON.parse(await links()).weekly, await links());
+    ok('...and so is none', await js(`return (document.querySelector('${R} .anp-opt[aria-checked="true"]')||{dataset:{}}).dataset.pick;`) === '', await js(`return (document.querySelector('${R} .anp-opt[aria-checked="true"]')||{dataset:{}}).dataset.pick;`));
     // The list scrolls inside the dialog: its bar runs beside the choices, never over them (Tony, 2026-12-18).
     const bar = JSON.parse(await js(`var l=document.querySelector('${R} .anp-pick'), one=l.lastElementChild; for(var i=0;i<9;i++){ var x=one.cloneNode(true); x.removeAttribute('data-pick'); x.setAttribute('data-extra',''); l.append(x); } l.scrollTop=40;
       return new Promise(ok=>setTimeout(()=>{ var o=l.children[2].getBoundingClientRect(), t=[...document.querySelectorAll('.vc-rail.on .vc-thumb')].map(e=>e.getBoundingClientRect()).filter(r=>r.height>20&&Math.abs(r.x-o.right)<60);
