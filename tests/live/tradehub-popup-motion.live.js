@@ -54,13 +54,24 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
       await until(`!!document.querySelector('.stp-box') && !document.querySelector('.stp-box').getAnimations().length && !!window.__land`, 4000);
       const land = await js(`window.__stopLand=true; return JSON.stringify(window.__land);`), L = JSON.parse(land || 'null');
       ok('a popup moves on whole pixels and is never scaled (its text cannot hop at the end)', !!L && Math.abs(L[0] - Math.round(L[0])) < 0.02 && L[1] === 1, land);
-      // A press is home again at once.
+      // A press is home again at once (Tony 2026-12-21: no lag): a tap is ONE animation set on the press, sunk by 70 ms
+      // and home by 240 ms, with nothing new started on release (a new one waits for a frame the click may block).
       await js(`window.__stopLand=false; document.querySelector('[data-stp-close]').click(); return 1;`); await until(`!document.querySelector('.stp-box')`, 2000);
       const nb = JSON.parse(await js(`var b=document.querySelector('[data-trade-new]'); b.scrollIntoView({block:'center'}); var r=b.getBoundingClientRect(); b.addEventListener('click',function(e){e.stopImmediatePropagation();},{capture:true,once:true}); return JSON.stringify([r.left+r.width/2,r.top+r.height/2]);`));
-      await mouse('mousePressed', nb[0], nb[1]); const sunk = await js(`var a=document.querySelector('[data-trade-new]').getAnimations().filter(function(x){return x.constructor.name==='Animation';}); return a.length ? a[0].effect.getComputedTiming().duration : 0;`);
+      const pressAnims = `document.querySelector('[data-trade-new]').getAnimations().filter(function(x){return x.constructor.name==='Animation';})`;
+      await mouse('mousePressed', nb[0], nb[1]);
+      const tap = JSON.parse(await js(`var a=${pressAnims}; if(!a.length) return 'null'; window.__tap=a[0]; var k=a[0].effect.getKeyframes(); return JSON.stringify([a[0].effect.getComputedTiming().duration, k[1]&&k[1].computedOffset]);`));
       await mouse('mouseReleased', nb[0], nb[1]);
-      const back = await js(`var a=document.querySelector('[data-trade-new]').getAnimations().filter(function(x){return x.constructor.name==='Animation';}); return Math.max.apply(null,[0].concat(a.map(function(x){return x.effect.getComputedTiming().duration;})));`);
-      ok('a pressed button sinks and is home within 110 ms', sunk <= 70 && back <= 110, sunk + ' / ' + back);
+      const after = JSON.parse(await js(`var a=${pressAnims}; return JSON.stringify([a.length, a.length===1&&a[0]===window.__tap]);`));
+      ok('a tap sinks within 70 ms and is home within 240 ms, all in one animation', !!tap && tap[0] <= 240 && tap[1] * tap[0] <= 70.5, JSON.stringify(tap));
+      ok('letting go starts nothing new (the way home is already on its way)', after[0] === 1 && after[1], JSON.stringify(after));
+      // A press held past the tap becomes a held press, and letting go brings it home in 110 ms.
+      await mouse('mousePressed', nb[0], nb[1]); await sleep(260);
+      const heldK = await js(`var a=${pressAnims}; return a.length===1 && a[0].effect.getComputedTiming().fill==='forwards' ? 1 : 0;`);
+      await js(`var b=document.querySelector('[data-trade-new]'); b.addEventListener('click',function(e){e.stopImmediatePropagation();},{capture:true,once:true}); return 1;`);
+      await mouse('mouseReleased', nb[0], nb[1]);
+      const heldBack = await js(`var a=${pressAnims}; return a.length ? a[0].effect.getComputedTiming().duration : 0;`);
+      ok('a held press waits at the bottom, then is home in 110 ms', heldK === 1 && heldBack > 0 && heldBack <= 110, heldK + ' / ' + heldBack);
       await run('A question (delete, reset)', `window.uiConfirm('Sure?',{title:'A question'}); return 1;`, '#uim-overlay.show #uim-box', '#uim-overlay');
     }
   } catch (e) { fail++; console.log('  FAIL crashed: ' + (e && e.stack || e)); }
