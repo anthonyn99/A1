@@ -25,7 +25,7 @@ ok('its console tools never open a window', (SRC.match(/execSync\(/g) || []).len
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 (async () => {
-  if (process.platform !== 'win32') { console.log('  skip the end-to-end run (Windows only)'); return done(); }
+  if (!['win32', 'linux'].includes(process.platform)) { console.log('  skip the end-to-end run (Windows and Linux only)'); return done(); }
   const PORT = 9300 + Math.floor(Math.random() * 20);   // never a real test port
   // The stand-in browser: any process whose command line names the port is what the watchdog looks for.
   const fake = spawn(process.execPath, ['-e', 'setTimeout(()=>{},60000)', '--', `--remote-debugging-port=${PORT}`], { detached: true, stdio: 'ignore', windowsHide: true });

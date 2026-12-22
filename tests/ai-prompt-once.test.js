@@ -26,8 +26,10 @@
 const fs = require('fs');
 const path = require('path');
 
+const M = require('./moved');   // Vault/ lives in A1-Priv; A1/Vault is a junction only Tony's PC has
 const ROOT = path.join(__dirname, '..');
-const SRC = fs.readFileSync(path.join(ROOT, 'Vault', 'vault-ai-prompt.js'), 'utf8');
+if (!M.has('Vault/vault-ai-prompt.js')) { M.skipNote('Vault/vault-ai-prompt.js'); process.exit(0); }
+const SRC = M.read('Vault/vault-ai-prompt.js');
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => {

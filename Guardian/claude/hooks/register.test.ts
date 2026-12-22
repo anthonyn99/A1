@@ -13,6 +13,8 @@ type World = {
   hasPasscode: boolean; lk: Record<string, number>; all: number; un: Record<string, number>; rem: number
   calls: string[]; runs: string[]; now: number; entered: string[]; tools: string[]
 }
+// Off Windows the engine takes 'C:/...' for a relative path and puts its own folder in front: drop that.
+const at = (p: unknown) => String(p).replace(/\\/g, '/').replace(/^.*\/(?=[A-Za-z]:\/)/, '')
 // The engine beneath the plugin: files, the network (a small stand-in worker), programs, the clock.
 function world(on: any, over: Partial<World> = {}): World {
   const w: World = {
@@ -26,8 +28,8 @@ function world(on: any, over: Partial<World> = {}): World {
   const state = () => ({ ok: true, hasPasscode: w.hasPasscode, all: { on: w.all > 0, v: w.all }, remote: { locked: w.all > w.rem }, verifier: w.hasPasscode ? CHECK : undefined,
     devices: [...enrolled].map(id => ({ id, name: names[id] ?? 'new', locked: v(id) > 0, v: v(id), offlineAt: null })) })
   on('env.get', (_: any, e: any) => ({ value: w.env[e.name] ?? undefined }))
-  on('fs.read', (_: any, e: any) => { const t = w.files[String(e.path).replace(/\\/g, '/')]; if (t === undefined) throw new Error('ENOENT'); return { value: t } })
-  on('fs.write', (_: any, e: any) => { w.files[String(e.path).replace(/\\/g, '/')] = e.text; return { value: undefined } })
+  on('fs.read', (_: any, e: any) => { const t = w.files[at(e.path)]; if (t === undefined) throw new Error('ENOENT'); return { value: t } })
+  on('fs.write', (_: any, e: any) => { w.files[at(e.path)] = e.text; return { value: undefined } })
   on('clock.now', () => ({ value: w.now }))
   on('clock.sleep', () => ({ value: undefined }))
   on('process.run', (_: any, e: any) => { w.runs.push(e.argv.join(' ')); return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } } })

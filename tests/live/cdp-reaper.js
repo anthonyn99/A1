@@ -32,6 +32,9 @@ const get = (u) => new Promise((res) => {
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 function browserPids() {
+  if (process.platform !== 'win32') {
+    try { return execSync(`pgrep -f -- "remote-debugging-port=${port}( |$)"`, { encoding: 'utf8', windowsHide: true }).split(/\s+/).map(Number).filter((n) => n > 0); } catch (e) { return []; }
+  }
   const ps = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'remote-debugging-port=${port}( |$)' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.ProcessId }`;
   try {
     const out = execSync(`powershell -NoProfile -Command "${ps}"`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000, windowsHide: true });
@@ -42,6 +45,7 @@ function browserPids() {
 async function reap() {
   if (own) {
     for (const pid of browserPids()) {
+      if (process.platform !== 'win32') { try { process.kill(pid, 'SIGKILL'); } catch (e) {} continue; }
       try { execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore', timeout: 10000, windowsHide: true }); } catch (e) {}
     }
   } else {

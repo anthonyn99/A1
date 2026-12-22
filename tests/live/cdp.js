@@ -36,7 +36,11 @@ const EDGE_CANDIDATES = [
   'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  '/opt/pw-browsers/chromium', '/usr/bin/google-chrome',   // a cloud session
 ];
+// A cloud session runs as root and has no mouse: without these Chrome will not start, and (hover: hover) never matches.
+const LINUX_ARGS = process.platform === 'linux' ? ['--no-sandbox',
+  '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'] : [];
 
 // A test browser left open after its run keeps its last page alive with no mocks in front of it (the
 // Fetch interception ends with the run). A TradeHub page left like that went on polling the REAL workers
@@ -45,9 +49,9 @@ const EDGE_CANDIDATES = [
 // So a run on its OWN port closes its browser when it exits. Port 9333 is shared with other sessions:
 // its browser stays, but its pages are closed after the run (give a run its own CDP_PORT); CDP_KEEP=1
 // keeps the browser and its page for a quick rerun.
-let closeOnExit = false;
+let closeOnExit = false, child0 = null;   // child0: the browser this run started
 function browserPids() {
-  if (process.platform !== 'win32') return [];
+  if (process.platform !== 'win32') return child0 ? [child0.pid] : [];
   try {
     const out = require('child_process').execSync(
       `powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'remote-debugging-port=${PORT}( |$)' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.ProcessId }"`,
@@ -65,6 +69,7 @@ function armClose() {
   if (PORT === 9333) return;
   process.on('exit', () => {
     for (const pid of browserPids()) {
+      if (process.platform !== 'win32') { try { process.kill(-pid, 'SIGKILL'); } catch (e) {} continue; }   // its whole group
       try { require('child_process').execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore', timeout: 10000 }); } catch (e) {}
     }
   });
@@ -80,14 +85,14 @@ async function launch() {
     // Silent: a live test can play a real video (Tony heard one, 2026-10-12).
     '--mute-audio',
     '--window-size=1440,900', `--user-data-dir=${UDD}`, '--no-first-run',
-    '--no-default-browser-check',
+    '--no-default-browser-check', ...LINUX_ARGS,
     // CDP_EXTRA_ARGS: extra flags, one per line (e.g. a fake microphone for
     // tests/live/neo-assistant.live.js). Use with its own CDP_PORT so the
     // browser is launched fresh with them.
     ...(process.env.CDP_EXTRA_ARGS ? process.env.CDP_EXTRA_ARGS.split('\n').filter(Boolean) : []),
     'about:blank',
   ], { detached: true, stdio: 'ignore' });
-  child.unref();
+  child.unref(); child0 = child;
   for (let i = 0; i < 60; i++) {
     await new Promise((r) => setTimeout(r, 250));
     if (await portAlive()) return;
