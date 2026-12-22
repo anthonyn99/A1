@@ -138,6 +138,7 @@ def save_config(changes: dict, agent: str = "claude") -> dict:
     cfg = clean({**config(agent), **(changes or {})})
     d["config"] = cfg
     _save(d, agent)
+    _to_orca(agent, "PUT", "", cfg)   # both keep it, so a rollback keeps the choice
     return cfg
 
 
@@ -450,8 +451,29 @@ def _local_now() -> datetime:
     return datetime.now().astimezone()
 
 
+def _to_orca(agent: str, method: str, path: str = "", body: dict | None = None) -> dict | None:
+    """ORCA's kickstart for this profile (ORCA app/usage/kickstart.py), or None."""
+    try:
+        from ..code.agents import orca_usage
+        return orca_usage._call(method, f"/v1/usage/kickstart/{agent}{path}", body)
+    except Exception:  # noqa: BLE001 -- ORCA's answer must never break a page
+        return None
+
+
+def _orca_owns() -> bool:
+    from . import handover
+    return os.environ.get("ORCA_USAGE_TAKEOVER", "1").strip() != "0" and \
+        handover.orca_has_it(active_profile(), "kickstart")
+
+
 async def tick(force: bool = False, agent: str = "claude") -> dict | None:
-    """Decide, and send if that is the decision. Returns the panel."""
+    """Decide, and send if that is the decision. Returns the panel. ORCA sends
+    it once it has claimed the job (ORCA docs/usage-move.md, Phase 5): "Send
+    now" is then ORCA's send."""
+    if force and _orca_owns():
+        got = await asyncio.to_thread(_to_orca, agent, "POST", "/run", {})
+        if got is not None:
+            return panel(agent)
     if available(agent):
         async with _locks[agent]:
             sent = await _tick(force, agent)
@@ -473,6 +495,9 @@ async def push_resets(agent: str = "claude") -> None:
 
 async def _tick(force: bool, agent: str = "claude") -> bool:
     """One pass. -> True when a message was sent."""
+    from . import handover
+    if not handover.magi_turn(active_profile(), "kickstart"):
+        return False          # ORCA sends it now; MAGI stands down until ORCA gives it back
     from ..code.agents import limits, models, updates
     slot = account_slot(agent)
     if slot is None:
@@ -562,6 +587,10 @@ def panel(agent: str = "claude") -> dict | None:
     (no Claude Paid account signed in to this profile's Code Mode)."""
     if not available(agent):
         return None
+    if _orca_owns():
+        got = _to_orca(agent, "GET")
+        if got and "enabled" in got:
+            return {**got, "busy": bool(got.get("busy")) or _locks[agent].locked()}
     st = state(agent)
     today = _local_now().date().isoformat()
     return {**config(agent), "state": st if st.get("day") == today else {},

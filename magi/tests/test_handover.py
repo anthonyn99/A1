@@ -53,3 +53,13 @@ def test_the_reset_loop_posts_nothing_while_orca_has_it(shake, monkeypatch):
     monkeypatch.setattr(claude_resets, "account_slot", lambda agent: pytest.fail("MAGI looked at the account"))
     asyncio.run(claude_resets._tick(True, "claude"))
     assert said(shake) == "released"
+
+
+def test_the_kickstart_sends_nothing_while_orca_has_it(shake, monkeypatch):
+    from magi.engine import kickstart
+
+    claim(shake, job="kickstart")
+    monkeypatch.setattr(kickstart, "active_profile", lambda: "tony")
+    monkeypatch.setattr(kickstart, "account_slot", lambda agent: pytest.fail("MAGI looked at the account"))
+    assert asyncio.run(kickstart._tick(True, "claude")) is False
+    assert said(shake, "kickstart") == "released"
