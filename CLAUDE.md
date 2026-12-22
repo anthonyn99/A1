@@ -218,9 +218,9 @@ here in full and wins over any older doc:
   **COMPLETE 2026-12-10**. Read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\iris.md`. Rulebook 23
   (every TradeHub change keeps Iris current) and 24 (Iris deletes only safely: asks first, undoable, never permanent) apply to every TradeHub edit.
 - **TradeHub Widgets** ("widgets", "the watchlist widget", "home screen widget", a new widget; Batch 21, 2026-12-22):
-  read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\widgets.md`. The Widgets tab and the installable page
-  `tradehub-widgets.html` (code in A1-Priv `TradeHub/widgets/`); the line comes from newshub `/market?times=1`.
-  Phase 2 (Claude app home-screen widgets, Android + iPhone, source in `TradeHub/widgets/phone/`) built 2026-12-22. Artifact chapter `#widgets` (chapter 41) + the repo copy.
+  read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\widgets.md`. Only the Claude app home-screen widgets
+  (Android + iPhone artifacts, source in A1-Priv `TradeHub/widgets/phone/`); the Widgets tab and `tradehub-widgets.html`
+  were removed 2026-12-22 at Tony's word, never re-add them. Lists come from newshub `/watchlist?lists=1`. Artifact chapter `#widgets` (chapter 41) + the repo copy.
 - **A new PC** ("I switched PCs", "set up TradeHub here"; rulebook 21): clone A1 and A1-Priv side by side, then run
   `C:\Users\antho\Desktop\A1-Priv\tools\pc-setup.ps1`; what stays local and why is A1-Priv
   `docs/TradeHub/new-pc.md` (keep it true: anything new that lives only on a PC joins it in the same change).
