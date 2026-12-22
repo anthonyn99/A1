@@ -34,10 +34,10 @@ const DESK_W = 1280 + 224;
   await size(DESK_W, 900);
   await boot({ quant: true });
   await tab('prompt');
-  ok('four sub-tabs: Watchlists, Prompts, Data & AI, Alerts (Quant renamed Data & AI; Rules went in TR7; Iris and Helios moved to their own tabs 2026-11-29)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Prompts|Data & AI|Alerts'`, 10000),
+  ok('three sub-tabs: Watchlists, Data & AI, Alerts (Quant renamed Data & AI; Rules went in TR7; Iris and Helios moved to their own tabs 2026-11-29; Prompts moved to Analysis ▸ Launch 2026-12-11)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Data & AI|Alerts'`, 10000),
     await js(`return [...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|');`));
   ok('...Watchlists first, only its section shown', (await shown()) === 'watchlists', await shown());
-  for (const [id, want] of [['prompts', 'prompts'], ['quant', 'quant'], ['alerts', 'alerts']]) {
+  for (const [id, want] of [['quant', 'quant'], ['alerts', 'alerts']]) {
     await js(`document.querySelector('[data-ctl-sub="${id}"]').click(); 1`); await sleep(250);
     ok(`"${id}" shows only its section, its tab pressed`, (await shown()) === want && await js(`return document.querySelector('[data-ctl-sub="${id}"]').getAttribute('aria-selected') === 'true';`), await shown());
   }
@@ -95,7 +95,7 @@ const DESK_W = 1280 + 224;
   ok('390 px: each sub-tab is big enough for a finger (32 px)', await js(`return [...document.querySelectorAll('[data-ctl-sub]')].every(function(b){ return b.getBoundingClientRect().height >= 32; });`));
   await size(DESK_W, 900);
   await boot({ quant: false }); await tab('prompt');
-  ok('Quant off: Watchlists, Prompts, Data & AI and Alerts (no Iris, no Helios)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Prompts|Data & AI|Alerts'`, 10000),
+  ok('Quant off: Watchlists, Data & AI and Alerts (no Iris, no Helios)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Data & AI|Alerts'`, 10000),
     await js(`return [...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|');`));
 
   ok('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
