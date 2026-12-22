@@ -949,7 +949,7 @@ async function n10a({ js, until, tab }) {
       const did = await REG(`R.get('alerts').actions.trading.run({ what: 'rejected', on: false })`);
       ok('T8', 'Iris switches a trade alert off (rejected): saved; no order went anywhere', /rejected off/.test(did.shown) && ((api.posted.alertCfg || []).slice(-1)[0] || {}).trading.rejected === false && (api.posted.pp || []).filter(([m]) => m !== 'GET').length === posts, JSON.stringify(did));
       await REG(`R.get('alerts').actions.trading.run({ what: 'rejected', on: true })`);
-      ok('T8', 'the trading entry has no order, cancel, book or kill action', await REG(`Object.keys(R.get('trading').actions)`).then((k) => k.join() === 'refresh,broker,alerts'));
+      ok('T8', 'the trading entry has no order, cancel, book or kill action', await REG(`Object.keys(R.get('trading').actions)`).then((k) => k.length > 0 && !k.some((x) => /order|cancel|book|kill|flatten|close/i.test(x))));   // since 2026-12-14 it also sets the ticket's defaults (ticketDefault)
       await REG(`R.get('trading').actions.alerts.run({})`);
       ok('T8', 'Iris opens Control ▸ Alerts ▸ Trading', await until(`(function(){var e=document.querySelector('[data-al-trading]'); if(!e) return false; var r=e.getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight - 40;})()`, 5000));
       ok('T8', 'no sideways scroll', await js(`return document.documentElement.scrollWidth <= window.innerWidth + 1;`));
@@ -967,6 +967,7 @@ async function n10a({ js, until, tab }) {
       ok('T9', '...a section per card tab: Trading first ("This tab"); no Risk, Scanner, Invest, Iris or Helios since 2026-12-04', await js(`var t=[].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join(); return t==='trading,market,charts' && /This tab/.test(${PK}.querySelector('[data-cpk-tab="trading"]').textContent);`),
         await js(`return [].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join();`));
       ok('T9', '...each card with a drawn preview (its line as the tooltip); the ones on the grid say so', await js(`var a=${PK}.querySelector('[data-cpk-item="trading:account"]'); return !!a && /On this tab/.test(a.textContent) && !!a.querySelector('.cpk-pv svg') && (a.getAttribute('title') || '').length > 20;`));
+      await until(`!${PK}.closest('.cpk-scrim').getAnimations({ subtree: true }).some(function(a){ return a.playState === 'running'; })`, 2000);   // its opening move plays as it shows (2026-12-21)
       ok('T9', '...the popup fits the screen' + (w < 600 ? ' as a bottom sheet, tabs as chips' : ', centred'), await js(`var r=${PK}.getBoundingClientRect(); return r.width <= innerWidth && ${w < 600 ? 'Math.abs(r.bottom - innerHeight) < 2 && getComputedStyle(' + PK + '.querySelector(".cpk-nav")).flexDirection==="row"' : 'r.left > 0 && r.top > 0'};`), await js(`return JSON.stringify(${PK}.getBoundingClientRect());`));
       await shot('t9-picker-' + w);
       ok('T9', 'Trading\'s own hidden card (Trade) comes back', await pkAdd('trading:trade') && await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="trade"]')`, 3000));
