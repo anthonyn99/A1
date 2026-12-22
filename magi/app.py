@@ -126,6 +126,16 @@ async def lifespan(app: FastAPI):
             await asyncio.get_running_loop().run_in_executor(None, lambda: _sweep.run(force=True))
         except Exception:
             pass
+    # The Code Mode logins live in ORCA's folder since 2026-12-22 (ORCA
+    # docs/usage-move.md, Phase 3): moved at start, before any run can use one.
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        try:
+            from .code.agents import slots as _slots
+            moved = await asyncio.get_running_loop().run_in_executor(None, _slots.move_logins)
+            if moved:
+                log.info("code logins moved to %s: %s", _slots.orca_root(), ", ".join(moved))
+        except Exception:
+            pass
     # Holds the machine awake while MAGI runs, but only on mains power -- see
     # power.py. Started here so it covers `magi serve` and `magi cloud` alike.
     KEEP_AWAKE.start()

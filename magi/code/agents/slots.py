@@ -70,7 +70,7 @@ def cli_root() -> Path:
 def move_logins() -> list[str]:
     """Move this profile's logins between MAGI's folder and ORCA's: into ORCA's while the move is on, back with
     ORCA_USAGE_TAKEOVER=0. By rename on the same drive (the sandbox junctions inside move with them), never a copy;
-    a folder in use (a CLI running in it) stays and moves on the next start. Run at engine start, before any run.
+    all or nothing: a folder in use (a CLI running in it) keeps them all where they are until the next start. Run at engine start, before any run.
     Returns what moved."""
     from . import orca_usage
 
@@ -93,7 +93,14 @@ def move_logins() -> list[str]:
             os.rename(c, target)
             moved.append(c.name)
         except OSError:
-            continue
+            # One in use: all of them stay where they were (half moved would hide the moved ones: cli_root reads
+            # one folder), and the next start tries again.
+            for name in reversed(moved):
+                try:
+                    os.rename(dst / name, src / name)
+                except OSError:
+                    pass
+            return []
     return moved
 
 
