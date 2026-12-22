@@ -64,6 +64,13 @@
  * like StudyOS"). Keyboard focus gets a 2px ring in her accent. No press sink.
  * The accent is --fx-ac on the subtree (default her mauve #8D769A).
  *
+ * FILL — data-hoverfx-fill on any ancestor (TradeHub, Tony 2026-12-22: "fill
+ * highlights ... not outline highlights")
+ * An outline button answers with a fill instead of the accent ring: its own
+ * text colour at 11% behind it (so a red Kill switch fills red, a gray one
+ * gray), or --fx-fill when the subtree sets one. The press and focus ring of
+ * the mode stay.
+ *
  * The extensions (Vault/, V1/Launcher/) cannot reach outside their
  * own folder, so each carries a byte-identical copy. tests/hoverfx-wiring.test.js
  * fails if a copy drifts.
@@ -129,7 +136,9 @@
     ':not([data-hoverfx]:not(' + STUDY + ') *),' +
     STUDY + ':is(button,select,summary,a[href],[role="button"]):focus-visible' +
     '{outline:2px solid var(--fx-ac,#8D769A)!important;outline-offset:1px!important}' +
-    '.hoverfx-ol.hoverfx-glow{box-shadow:0 0 0 3px var(--fx-ring),0 0 12px var(--fx-glow)!important}';
+    '.hoverfx-ol.hoverfx-glow{box-shadow:0 0 0 3px var(--fx-ring),0 0 12px var(--fx-glow)!important}' +
+    /* FILL: the outline button fills with its own colour instead of a ring. */
+    '.hoverfx-ol.hoverfx-fill{background-color:var(--fx-fill,color-mix(in srgb,currentColor 11%,transparent))!important}';
   (document.head || document.documentElement).appendChild(css);
 
   // ── colour ───────────────────────────────────────────────────────────────
@@ -265,8 +274,9 @@
     if (bg && bg.a > 0.3) return;                                       // a filled button: highlight only
     var r = el.getBoundingClientRect();
     if (r.height > 48 || r.width > 520) return;                         // a card, not a button
-    var ac = cs.getPropertyValue('--fx-ac').trim() || (study ? '#8D769A' : '#c0aeea');
     ringSaved = { el: el, o: el.style.outline, off: el.style.outlineOffset };
+    if (el.closest('[data-hoverfx-fill]')) { el.classList.add('hoverfx-ol', 'hoverfx-fill'); return; }   // FILL: no ring
+    var ac = cs.getPropertyValue('--fx-ac').trim() || (study ? '#8D769A' : '#c0aeea');
     if (/inset/.test(cs.boxShadow)) el.classList.add('hoverfx-inset');
     el.classList.add('hoverfx-ol');
     if (study) {
@@ -283,7 +293,7 @@
   function unring() {
     if (!ringSaved) return;
     var s = ringSaved; ringSaved = null;
-    s.el.classList.remove('hoverfx-ol', 'hoverfx-inset', 'hoverfx-glow');
+    s.el.classList.remove('hoverfx-ol', 'hoverfx-inset', 'hoverfx-glow', 'hoverfx-fill');
     s.el.style.removeProperty('--fx-ring');
     s.el.style.removeProperty('--fx-glow');
     s.el.style.outline = s.o;
