@@ -111,7 +111,10 @@ function marketReply(url) {
   const man = await c.send('Page.getAppManifest');
   const mf = (() => { try { return JSON.parse(man.result.data); } catch (e) { return null; } })();
   ok('its own manifest: TradeHub Widgets, its own id and scope', mf && mf.name === 'TradeHub Widgets' && /tradehub-widgets\.html$/.test(mf.id) && /tradehub-widgets$/.test(mf.scope), man.result && man.result.data && man.result.data.slice(0, 200));
-  ok('...with no manifest errors', !(man.result.errors || []).length, JSON.stringify(man.result.errors));
+  // The test serves the page from Pages' origin, not a1-priv.av1.workers.dev: the browser then ignores the manifest's
+  // own-origin fields (start_url, id, and so scope). Those are the host's, checked in A1-Priv tests/wiring.test.js.
+  const errs = (man.result.errors || []).filter((e) => !/same origin as document|within scope of scope URL/.test(e.message));
+  ok('...with no manifest errors (beyond the test origin)', !errs.length, JSON.stringify(errs));
   ok('the install sheet shows the steps for this browser', await js(`const s=document.querySelector('.wg-sheet'); return !!s && s.querySelectorAll('li').length >= 2`));
   for (const [name, w, h, mobile] of [['fold-cover', 360, 800, true], ['fold-open', 884, 1000, true], ['iphone', 393, 852, true], ['desktop-window', 420, 700, false], ['desktop-wide', 1280, 800, false]]) {
     await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: mobile ? 2 : 1, mobile });
