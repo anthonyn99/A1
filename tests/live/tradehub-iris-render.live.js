@@ -1,6 +1,7 @@
 // Iris I11 (A1-Priv docs/TradeHub/iris.md §2 item 8): answer blocks in the real page.
-//   An answer written in the line markup (a list, a table, metric tiles, status chips, a comparison, a card, a closed
-//   "more" section) draws as blocks in the dock; web sources show as chips; then the dock at 1600, 820 and 390 px and
+//   An answer Claude writes in the line markup (a list, a table, metric tiles, status chips, a comparison, a card, a
+//   closed "more" section), played by the mock relay (quant-mock.js state.iris), draws as blocks in the dock; a question
+//   to Gemini (picked beside Send) shows its web sources as chips; then the dock at 1600, 820 and 390 px and
 //   both Galaxy Fold sizes (folded 344 x 882, open 884 x 1104): nothing in an answer runs wider than the dock, and
 //   tables scroll inside their own frame. Memory (rule 22): thirty re-renders leave no extra listeners or nodes.
 // Run: node tests/live/tradehub-iris-render.live.js
@@ -54,7 +55,7 @@ const REPLY = [
   await tab('market'); await sleep(1500);
   await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true})); 1`);
   ok('the dock opens', await until(`document.querySelector('[data-nq-dock]') && !document.querySelector('[data-nq-dock]').hidden`, 8000));
-  api.state.ai.plan.push({ text: REPLY }, { text: REPLY });
+  api.state.iris.plan.push([{ type: 'done', ok: true, text: REPLY }]);
   await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value='How do semis look into the open?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
   const fin = await until(`(function(){var a=[...document.querySelectorAll('[data-nq-a]')].pop(); return a && a.dataset.state==='done';})()`, 15000);
   ok('the answer finishes', fin, await js(`var a=[...document.querySelectorAll('[data-nq-a]')].pop(); return JSON.stringify({n: document.querySelectorAll('[data-nq-a]').length, st: a && a.dataset.state, t: a && a.textContent.slice(0,300)});`));
@@ -68,9 +69,12 @@ const REPLY = [
   ok('citations inside a table cell work like any other', await js(`return ${A}.querySelectorAll('.nq-table [data-nq-cite]').length >= 2;`));
   ok('nothing was struck (no new number in the reply)', await js(`return !${A}.querySelector('.nq-struck');`));
 
-  // Web sources as chips: a research question goes to Gemini's search, which cites two pages.
+  // Web sources as chips: Gemini picked beside Send takes the question to its search, which cites two pages.
+  const MENU = `document.querySelector('[data-nq-dock] [data-nq-be-menu]')`;
+  await js(`if(${MENU}.hidden) document.querySelector('[data-nq-dock] [data-nq-backend]').click(); 1`);
+  await until(`!${MENU}.hidden && ${MENU}.querySelector('[data-nq-be="gemini"]')`, 8000);
+  await js(`${MENU}.querySelector('[data-nq-be="gemini"]').click(); 1`); await sleep(150);
   const SRC = { text: 'VERDICT: WATCH. Export curbs weighed on chips, the reports say.\nWHY: Two outlets reported the curbs.\nRISK: More curbs.\nWATCH: A policy reply.', sources: [{ title: 'Chip stocks fall on export curbs', url: 'https://www.reuters.com/a' }, { title: 'Semis slide as curbs widen', url: 'https://apnews.com/b' }] };
-  api.state.ai.plan.length = 0;   // the first answer's spare copy (it needed no retry)
   api.state.ai.plan.push(SRC, SRC);
   const before = await js(`return document.querySelectorAll('[data-nq-a]').length;`);
   await js(`var i=document.querySelector('[data-nq-dock] [data-nq-input]'); i.value='Why are semis down today?'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})); 1`);
