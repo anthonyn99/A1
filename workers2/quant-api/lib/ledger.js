@@ -32,6 +32,9 @@ export const CAPS = {
   workersai: 150,   // Workers AI's free daily allowance is small
   // Iris's hearing (lib/hear.js): Groq's Whisper has its own allowance (100 a day), apart from its chat.
   'whisper-groq': 90,
+  // Iris with the PC off (lib/ai-agent.js): each step of its tool loop, on top of the provider's own count, so the
+  // lighter model can never use up the fast lane's day (about 8 requests of a few steps).
+  'iris-agent': 30,
   'whisper-workersai': 1000,   // account 3's own allowance (workers3/quant-hear): about 4,000 short clips a day
 };
 export const SKIP_MS = 5 * 60_000;

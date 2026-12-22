@@ -15,7 +15,7 @@
 import { fail, json } from './http.js';
 import { bodyOf } from './charts.js';
 import { Ledger, spend } from './ledger.js';
-import { PROVIDERS, order, modelRows, modelFor, refusal, isReasoning, REASONING_MIN, todayLine } from './ai.js';
+import { order, modelRows, modelFor, refusal, isReasoning, REASONING_MIN, todayLine } from './ai.js';
 
 export const AGENT_BODY_MAX = 90_000, AGENT_TIMEOUT_MS = 30_000, AGENT_MAX_TOKENS = 1200;
 export const LIMITS = { system: 12_000, tools: 48, toolDesc: 2_000, toolSchema: 8_000, messages: 40, content: 16_000 };
@@ -110,4 +110,3 @@ export async function agent(env, req) {
   throw fail(503, 'no AI provider answered', { tried });
 }
 
-export const PROVIDER_IDS = PROVIDERS.map((P) => P.id);

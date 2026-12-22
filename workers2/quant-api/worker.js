@@ -87,6 +87,7 @@ import * as mem from './lib/memory.js';
 import { getWanted, postWanted, deleteWanted } from './lib/wanted.js';
 import * as arc from './lib/archive.js';
 import * as ai from './lib/ai.js';
+import { agent as aiAgent } from './lib/ai-agent.js';
 import * as gem from './lib/gemini.js';
 import { hear } from './lib/hear.js';
 import * as paper from './lib/paper.js';
@@ -272,6 +273,8 @@ async function route(req, env, url, ctx) {
   if (p === '/wanted' && m === 'DELETE') return deleteWanted(env, url);
   // Phase 9: Iris's AI lanes, the model table, evals, briefs.
   if (p === '/ai/chat' && m === 'POST') return ai.chat(env, req, ctx);
+  // Iris on Claude, IC6: one step of Iris's tool loop on a free model while the PC is off.
+  if (p === '/ai/agent' && m === 'POST') return aiAgent(env, req);
   if (p === '/ai/gemini' && m === 'POST') return gem.gemini(env, req, ctx);
   if (p === '/ai/gemini/discover' && m === 'POST') return gem.discoverRoute(env);
   if (p === '/ai/hear' && m === 'POST') return hear(env, req);
