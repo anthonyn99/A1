@@ -359,6 +359,8 @@
       return (x.origin + x.pathname.replace(/\/index\.html?$/i, '/').replace(/\/+$/, '')).toLowerCase();
     } catch (e) { return ''; }
   }
+  // TradeHub is Tony's alone: Veda's LifeHub never draws it, opens it or offers its logo (Tony, 2026-12-22).
+  function tonyOnly(a) { return S.profile === 'veda' && /\/tradehub(\.html?)?$/.test(destKey(normUrl(a.url))); }
   function isHere(u) { return isWeb(u) && destKey(u) === destKey(location.href); }
 
   /* ── Named tabs — ported from index.html's _tnOpenTab ─────────────────────
@@ -1662,7 +1664,7 @@
 
   function render() {
     if (!ui.open || D || ui.view !== 'grid') return;
-    var list = S.apps.filter(function (a) { return ui.edit || (!a.hidden && (CAN_LOCAL || !isLocalPath(normUrl(a.url)))); });
+    var list = S.apps.filter(function (a) { return !tonyOnly(a) && (ui.edit || (!a.hidden && (CAN_LOCAL || !isLocalPath(normUrl(a.url))))); });
     var grid = ui.grid, keep = {}, i = 0;
     list.forEach(function (a) {
       var t = ui.tiles[a.id];
@@ -1781,7 +1783,7 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pingExt(); });
   window.addEventListener('pageshow', function (e) { if (e.persisted) pingExt(); });
   function openAll() {
-    var all = S.apps.filter(function (a) { return !a.hidden; }).map(function (a) {
+    var all = S.apps.filter(function (a) { return !a.hidden && !tonyOnly(a); }).map(function (a) {
       return { a: a, url: normUrl(a.url) };
     }).filter(function (x) { return x.url && isWeb(x.url); });
     // The program you're on is already open: with the extension it is pulled
@@ -2069,6 +2071,7 @@
     }
     chip('auto', 'Auto', 'Automatic — the program’s own icon, or the site’s');
     ICON_KEYS.forEach(function (k) {
+      if (k === 'tradehub' && S.profile === 'veda') return;
       var s = el('span'); s.innerHTML = iconSvg(k);
       chip('a1:' + k, s.firstChild, k);
     });

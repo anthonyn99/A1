@@ -200,6 +200,9 @@ const names = (b) => [...b.matchAll(/\{ id: '([a-z_]+)', name: '([^']+)'/g)].map
 const tony = block('DEFAULT_APPS'), veda = block('VEDA_APPS');
 ok("seeds exactly Tony's twelve programs, in order", names(tony).join() === 'OneInbox,TradeHub,MyList,Insight,Vault,Everwell,Shield,Shield (HTML),RiftIQ,MAGI,Shruti,Lockdown', names(tony));
 ok("seeds Veda's own list: the programs with a Veda profile", names(veda).join() === 'TaskHub,StudyOS,MyList,Shield,Shield (HTML),Wellness,MAGI,Shruti', names(veda));
+ok("Veda's LifeHub never shows TradeHub: not in her list, a saved tile, Open all or the icon picker",
+  !/tradehub/i.test(veda) && /function tonyOnly\(a\) \{ return S\.profile === 'veda'/.test(src) && (src.match(/!tonyOnly\(a\)/g) || []).length === 2 &&
+  /if \(k === 'tradehub' && S\.profile === 'veda'\) return;/.test(src));
 // A program added after the lists exist reaches them once per device, never twice.
 ok('a later program is added to existing lists once (ADDED_LATER)', /var ADDED_LATER = \['shruti', 'lockdown'\];/.test(src) && /ADDED_LATER\.forEach\([\s\S]{0,400}localStorage\.setItem\(mark, '1'\)[\s\S]{0,120}if \(!byId\(list, id\)\) commit\(st, addOp/.test(src));
 ok("each profile has its own document and mirror (Tony's unchanged)",
