@@ -2740,7 +2740,7 @@ $action   = New-ScheduledTaskAction -Execute '{pw}' -Argument '"{script}"{arg}' 
 # Settings tuned for a LAPTOP:
 #   -AllowStartIfOnBatteries / -DontStopIfGoingOnBatteries → run even when unplugged
 #     (this is the #1 reason a laptop task silently never runs)
-#   -WakeToRun          → let the daily trigger wake the machine
+#   no -WakeToRun       → never wakes the PC (Tony, 2026-12-22): it runs when the PC is on
 #   -StartWhenAvailable → re-run a missed trigger as soon as possible
 #   -RestartCount       → retry a few times if it fails to start
 $settings = New-ScheduledTaskSettingsSet `
@@ -2749,7 +2749,6 @@ $settings = New-ScheduledTaskSettingsSet `
     -MultipleInstances IgnoreNew `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
-    -WakeToRun `
     -RestartCount 3 `
     -RestartInterval (New-TimeSpan -Minutes 1)
 
