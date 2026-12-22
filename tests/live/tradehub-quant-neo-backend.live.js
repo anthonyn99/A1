@@ -1,7 +1,7 @@
-// Tony 2026-11-21: Iris's backend picker (A1-Priv TradeHub/iris/backend.js) in the real page, quant-api
-// and Orca played here: the chip beside Send, its menu (Auto, the providers with a key, Gemini, the browser
-// units that are up), a pick sent with the next typed question, Escape and a click outside close it, the menu
-// inside the screen at 1280, 820 and 390 px.
+// Tony 2026-11-21, redone for Iris on Claude 2026-12-22 (IC5): Iris's backend picker (A1-Priv TradeHub/iris/backend.js)
+// in the real page, quant-api and Orca played here: the chip beside Send, its menu (Claude Haiku and Sonnet, Gemini,
+// the browser units that are up), a pick sent with the next typed request, Escape and a click outside close it, the
+// menu inside the screen at 1280, 820 and 390 px.
 //
 // Run: node tests/live/tradehub-quant-neo-backend.live.js   (own CDP_PORT)
 'use strict';
@@ -34,11 +34,11 @@ const ok = (name, cond, extra) => {
   await openDock();
 
   console.log('\n1. The chip and its menu');
-  ok('the chip beside Send reads Auto', await js(`return ${CHIP}.textContent.indexOf('Auto') === 0 && ${MENU}.hidden;`), await js(`return ${CHIP} ? ${CHIP}.textContent : 'no chip';`));
+  ok('the chip beside Send reads Claude Haiku (the default)', await js(`return ${CHIP}.textContent.indexOf('Claude Haiku') === 0 && ${MENU}.hidden;`), await js(`return ${CHIP} ? ${CHIP}.textContent : 'no chip';`));
   await openMenu();
   const rows = JSON.parse(await js(`return JSON.stringify([...${MENU}.querySelectorAll('[data-nq-be]')].map(function(b){return b.getAttribute('data-nq-be');}));`));
-  ok('the menu: Auto, the providers with a key (Groq), Gemini, the units that are up (DeepSeek, Perplexity)', ['auto', 'fast:groq', 'gemini', 'unit:deepseek/free', 'unit:perplexity/free'].every((x) => rows.includes(x)) && !rows.includes('fast:nvidia'), rows.join());
-  ok('...Auto is ticked', await js(`return ${MENU}.querySelector('[data-nq-be="auto"]').getAttribute('aria-selected') === 'true';`));
+  ok('the menu: Claude Haiku and Sonnet, Gemini, the units that are up (DeepSeek, Perplexity); no fast-lane picks', ['haiku', 'sonnet', 'gemini', 'unit:deepseek/free', 'unit:perplexity/free'].every((x) => rows.includes(x)) && !rows.some((x) => /^fast:|^auto$/.test(x)), rows.join());
+  ok('...Haiku is ticked', await js(`return ${MENU}.querySelector('[data-nq-be="haiku"]').getAttribute('aria-selected') === 'true';`));
   ok('...it sits inside the screen, above the composer', await js(`var r=${MENU}.getBoundingClientRect(), s=${D}.querySelector('[data-nq-send]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= s.top + 1;`), await js(`return JSON.stringify(${MENU}.getBoundingClientRect());`));
   await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`); await sleep(150);
   ok('Escape closes it, and only it (the dock stays open)', await js(`return ${MENU}.hidden && !${D}.hidden;`));
@@ -46,15 +46,16 @@ const ok = (name, cond, extra) => {
   await js(`document.querySelector('.tb-page, main, body').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})); 1`); await sleep(150);
   ok('a click outside closes it', await js(`return ${MENU}.hidden;`));
 
-  console.log('\n2. A pick goes with the next typed question');
+  console.log('\n2. A pick goes with the next typed request');
   await openMenu();
-  await js(`${MENU}.querySelector('[data-nq-be="fast:groq"]').click(); 1`); await sleep(150);
-  ok('Groq picked: the chip says Groq, the menu shut, the pick kept on the device', await js(`return ${CHIP}.textContent.indexOf('Groq') === 0 && ${MENU}.hidden && JSON.parse(localStorage.getItem('tradehub.neoBackend')).id === 'groq';`));
-  const n0 = (api.posted.ai || []).length;
+  await js(`${MENU}.querySelector('[data-nq-be="sonnet"]').click(); 1`); await sleep(150);
+  ok('Sonnet picked: the chip says Claude Sonnet, the menu shut, the pick kept on the device', await js(`return ${CHIP}.textContent.indexOf('Claude Sonnet') === 0 && ${MENU}.hidden && JSON.parse(localStorage.getItem('tradehub.neoBackend')).kind === 'sonnet';`));
+  api.state.iris.plan.push([{ type: 'done', ok: true, text: 'The market is mixed.' }]);
+  const i0 = (api.posted.iris || []).length;
   await askTyped('How is the market today?');
-  await until(`${D}.querySelectorAll('[data-nq-turn]').length > 0`, 4000);
-  for (let i = 0; i < 40 && (api.posted.ai || []).length === n0; i++) await sleep(200);
-  ok('the question went to /ai/chat with provider groq', lastChat() && lastChat().body.provider === 'groq', JSON.stringify(lastChat() && lastChat().body.provider));
+  for (let i = 0; i < 40 && (api.posted.iris || []).length <= i0 + 1; i++) await sleep(200);
+  const turn = (api.posted.iris || []).slice(i0).pop();
+  ok('the request went to Claude on the PC, on Sonnet', turn && turn.model === 'sonnet', JSON.stringify(turn && turn.model));
   await sleep(1200);
   await openMenu();
   await js(`${MENU}.querySelector('[data-nq-be="unit:deepseek/free"]').click(); 1`); await sleep(150);
@@ -62,17 +63,12 @@ const ok = (name, cond, extra) => {
   await askTyped('Is NVDA a buy here?');
   for (let i = 0; i < 40 && !(api.posted.orca || []).slice(o0).some((x) => /chat\/completions/.test(x.p)); i++) await sleep(200);
   const oc = (api.posted.orca || []).slice(o0).find((x) => /chat\/completions/.test(x.p));
-  ok('DeepSeek picked: the typed question went to that browser unit through Orca', !!oc && /deepseek\/free/.test(oc.body || ''), JSON.stringify((api.posted.orca || []).slice(o0).map((x) => x.p)));
+  ok('DeepSeek picked: the typed question went straight to that browser unit through Orca, not to Claude', !!oc && /deepseek\/free/.test(oc.body || '') && !(api.posted.orca || []).slice(o0).some((x) => x.p === '/v1/iris/turn'), JSON.stringify((api.posted.orca || []).slice(o0).map((x) => x.p)));
   await sleep(1500);
   await openMenu();
-  await js(`${MENU}.querySelector('[data-nq-be="auto"]').click(); 1`); await sleep(150);
-  const n1 = (api.posted.ai || []).length;
-  await askTyped('How is the market today, in a line?');
-  for (let i = 0; i < 40 && (api.posted.ai || []).length === n1; i++) await sleep(200);
-  // The question's own request (a follow-up check of the answer names the provider that answered, by design).
-  const firstAuto = (api.posted.ai || []).slice(n1).find((x) => x.p === '/ai/chat');
-  ok('back on Auto: no provider sent, and nothing kept on the device', firstAuto && !firstAuto.body.provider && localStorage_none(await js(`return localStorage.getItem('tradehub.neoBackend');`)), JSON.stringify(firstAuto && firstAuto.body.provider));
-  await sleep(1200);
+  await js(`${MENU}.querySelector('[data-nq-be="haiku"]').click(); 1`); await sleep(150);
+  ok('back on Haiku: nothing kept on the device', localStorage_none(await js(`return localStorage.getItem('tradehub.neoBackend');`)));
+  await sleep(400);
 
   console.log('\n3. Every width');
   for (const [w, hgt, name] of [[1280 + 224, 900, 'desktop'], [820 + 224, 1000, 'tablet'], [390, 844, 'phone']]) {

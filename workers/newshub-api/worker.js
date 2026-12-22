@@ -5585,6 +5585,22 @@ export default {
 
     // ── /watchlist (POST) — front-end pushes TB_WL (Control-tab list) so cron +
     // builds use the exact same list the app requests. Stored at KV 'wl:current'.
+    // ── /watchlist/lists (POST) — Tony's lists by name (2026-12-22), for the Claude app's home-screen widget to
+    // switch between; GET /watchlist?lists=1 returns them. KV 'wl:lists', written only when they changed.
+    if (url.pathname === '/watchlist/lists' && req.method === 'POST'){
+      const body = await req.json().catch(() => null);
+      if (!Array.isArray(body?.lists))
+        return new Response(JSON.stringify({ ok:false, error:'lists must be an array' }), { status:400, headers:{ ...cors(), 'Content-Type':'application/json' } });
+      const lists = body.lists.slice(0, 20).map(l => ({
+        id: String(l && l.id || '').slice(0, 40),
+        name: String(l && l.name || '').trim().slice(0, 40),
+        tickers: (Array.isArray(l && l.tickers) ? l.tickers : []).map(t => String(t||'').trim().toUpperCase()).filter(t => /^[A-Z0-9.\-^=]{1,12}$/.test(t)).slice(0, 80),
+      })).filter(l => l.id && l.name && l.tickers.length);
+      const next = JSON.stringify(lists);
+      const prev = await env.NEWSHUB_CACHE.get('wl:lists').catch(() => null);
+      if (prev !== next) await env.NEWSHUB_CACHE.put('wl:lists', next);
+      return new Response(JSON.stringify({ ok:true, count:lists.length }), { headers:{ ...cors(), 'Content-Type':'application/json' } });
+    }
     if (url.pathname === '/watchlist'){
       if (req.method === 'POST'){
         const body = await req.json().catch(() => null);
@@ -5599,18 +5615,6 @@ export default {
         // The last few lists TradeHub devices pushed (a phone following one list, the PC three):
         // each may refresh intraday (see intradayDue). Written only when a new list joins.
         if (prev !== next) await rememberWatchlist(env, tickers);
-        // Tony's lists by name (2026-12-22), for the Claude app's home-screen widget to switch between. Sent with
-        // `lists`; kept at KV 'wl:lists', written only when they changed.
-        if (Array.isArray(body.lists)){
-          const lists = body.lists.slice(0, 20).map(l => ({
-            id: String(l && l.id || '').slice(0, 40),
-            name: String(l && l.name || '').trim().slice(0, 40),
-            tickers: (Array.isArray(l && l.tickers) ? l.tickers : []).map(t => String(t||'').trim().toUpperCase()).filter(t => /^[A-Z0-9.\-^=]{1,12}$/.test(t)).slice(0, 80),
-          })).filter(l => l.id && l.name && l.tickers.length);
-          const nextLists = JSON.stringify(lists);
-          const prevLists = await env.NEWSHUB_CACHE.get('wl:lists').catch(() => null);
-          if (prevLists !== nextLists) await env.NEWSHUB_CACHE.put('wl:lists', nextLists);
-        }
         // Warm sector/alias classification for any non-static tickers in the
         // background so the next cron/news build already has them cached.
         const unknown = tickers.filter(t => !SECTOR_LOOKUP[t]);
