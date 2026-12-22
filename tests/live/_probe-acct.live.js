@@ -7,12 +7,15 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
     await c.send('Network.enable'); await c.send('Page.enable'); await c.send('Runtime.enable');
     await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
     const { js, size, boot, tab } = driver(c);
-    await size(+process.argv[2]||1280, +process.argv[3]||900);
+    await size(1280, 900);
     await boot({ quant: true, ls: { tradehub_layout: '{}' } });
-    await tab('trading'); await sleep(2500);
-    console.log(await js(`var e=document.querySelector('[data-pp-equity]'); var out=[]; for(var n=e;n&&n!==document.body;n=n.parentElement){ var s=getComputedStyle(n); if(s.backdropFilter!=='none'||s.boxShadow!=='none'||s.borderTopWidth!=='0px'||s.animationName!=='none'||s.transitionProperty!=='all'||s.outlineStyle!=='none'||s.contentVisibility!=='visible'||s.overflow!=='visible') out.push(n.tagName+'.'+String(n.className).slice(0,60)+' | bf='+s.backdropFilter+' | bg='+s.backgroundColor+' | bd='+s.borderTopWidth+' '+s.borderTopColor+' / '+s.borderRightColor+' | sh='+s.boxShadow.slice(0,80)+' | an='+s.animationName+' | tr='+s.transitionProperty.slice(0,60)+' '+s.transitionDuration.slice(0,30)+' | cv='+s.contentVisibility+' | ov='+s.overflow+' | ol='+s.outlineStyle+' | will='+s.willChange+' | iso='+s.isolation+' | contain='+s.contain); } return out.join('\\n');`));
-    const shot = await c.send('Page.captureScreenshot', { format: 'png' });
-    require('fs').writeFileSync('C:/Users/antho/AppData/Local/Temp/claude/s/825871471450/scratchpad/acct.png', Buffer.from(shot.data, 'base64'));
+    for (const t of ['trading','market','charts','news','catalysts','scanner','analysis','journal','portfolio','cortex']) {
+      try { await tab(t); } catch (e) { console.log(t, 'no tab'); continue; }
+      await sleep(2000);
+      console.log(t, await js(`var o={}; document.querySelectorAll('#tradeboard-root *').forEach(function(n){ if(!n.getClientRects().length) return; var s=getComputedStyle(n); if(s.backdropFilter!=='none'){ var r=n.getBoundingClientRect(); if(r.width*r.height<1500) return; var k=n.tagName+'.'+String(n.className).trim().split(/\\s+/).slice(0,2).join('.'); o[k]=(o[k]||0)+1; } }); return JSON.stringify(o);`));
+    }
+    await tab('trading'); await sleep(1500);
+    console.log('acct', await js(`var n=document.querySelector('[data-pp-equity]').closest('.lay-card'), s=getComputedStyle(n); return s.backdropFilter+' '+s.backgroundColor;`));
   } catch (e) { console.log(e.stack); }
   try { await c.send('Page.navigate', { url: 'about:blank' }); } finally { c.ws.close(); }
   process.exit(0);
