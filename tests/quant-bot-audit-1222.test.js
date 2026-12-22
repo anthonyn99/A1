@@ -449,7 +449,7 @@ test('fractional: a Live (mock) step under one share takes the fraction instead 
 test('fractional: the stop that protects a fraction is a DAY stop (Alpaca takes no GTC fraction)', async (t) => {
   const { restoreProtection } = await load('lib/orders.js');
   const { conn, DB } = d1(t);
-  conn.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status) VALUES ('nc-a-1-X-1','X','a',1,'long','day',0.125,1000,900,NULL,1,?,'held')").run(NOW);
+  conn.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status,why,spec) VALUES ('nc-a-1-X-1','X','a',1,'long','day',0.125,1000,900,NULL,1,?,'held','synthetic','{}')").run(NOW);
   const row = conn.prepare('SELECT * FROM bot_order_intents').get(), sent = [];
   const broker = { position: async () => ({ symbol: 'X', qty: '0.125', qty_available: '0.125', side: 'long' }), submit: async (o) => { sent.push(o); return { id: 's1', status: 'accepted' }; } };
   assert.equal(await restoreProtection(DB, broker, row, NOW, { qty: '0.125', side: 'long' }, []), true);
