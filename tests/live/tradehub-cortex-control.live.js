@@ -110,7 +110,20 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
     await tabTo('money');
     ok('Money: the eight fields four across, the three daily-loss choices side by side', await js(`var f=[...${q('[data-ncx-group="money"] .ncx-grid')}.children].map(function(e){return Math.round(e.getBoundingClientRect().top);}), b=[...${q('[data-ncx-field="limits.dailyLossAction"]')}.querySelectorAll('button')].map(function(e){return Math.round(e.getBoundingClientRect().top);});
       return f.length === 8 && f.slice(0,4).every(function(x){return x===f[0];}) && f[4] > f[0] && b.length === 3 && b.every(function(x){return x===b[0];});`));
+    await tabTo('lifecycle');
+    ok('Lifecycle: its boxes in two columns that stack on their own, no gap under a short one (Tony 2026-12-22)', await js(`var b=[...${q('[data-ncx-group="lifecycle"]')}.querySelectorAll(':scope > .ncx-box')].map(function(e){return e.getBoundingClientRect();}), l=b.filter(function(r){return r.left < b[0].left + 5;});
+      return b.length === 5 && b.some(function(r){return r.left > b[0].right;}) && l.slice(1).every(function(r,i){ var g=r.top-l[i].bottom; return g > 10 && g < 18; });`),
+      await js(`return JSON.stringify([...${q('[data-ncx-group="lifecycle"]')}.querySelectorAll(':scope > .ncx-box')].map(function(e){var r=e.getBoundingClientRect(); return [Math.round(r.left),Math.round(r.top),Math.round(r.bottom)];}));`));
     await tabTo('overview');
+    // Tony 2026-12-22: TradeHub's outline buttons fill on hover (body data-hoverfx-fill), never an accent ring; a red one fills red.
+    const kb = JSON.parse(await js(`var r=${q('[data-ncx="kill"]')}.getBoundingClientRect(); return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2});`));
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: kb.x, y: kb.y }); await sleep(300);
+    ok('hover: the Kill switch fills in its own red, no accent ring, and keeps its red words', await js(`var b=${q('[data-ncx="kill"]')}, cs=getComputedStyle(b), m=function(c){return (c.match(/[\d.]+/g)||[]).map(Number);}, bg=m(cs.backgroundColor), tx=m(cs.color);
+      return b.classList.contains('hoverfx-fill') && !b.style.outline && cs.outlineStyle !== 'solid' && bg.length >= 3 && (bg[3] === undefined || bg[3] > 0) && bg[0] > bg[2] && tx[0] > tx[2] + 30;`),
+      await js(`var b=${q('[data-ncx="kill"]')}, cs=getComputedStyle(b); return b.className + ' | ' + cs.backgroundColor + ' | ' + cs.color + ' | ' + b.style.outline;`));
+    await shot('cortex-control-hover-kill');
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await sleep(200);
+    ok('...and the fill goes when the pointer leaves', await js(`return !${q('[data-ncx="kill"]')}.classList.contains('hoverfx-fill');`));
     ok('...no Off/Paper switch (Tony 2026-12-07); a stored mode of off offers Turn back on (NC11: and says Off)', await js(`return !document.querySelector('[data-ncx-settings-pop] [data-ncx-mode]') && !!${q('[data-ncx="turn-on"]')} && !${q('[data-ncx-status="on"]')} && !!${q('[data-ncx-status="off"]')};`));
     ok('NC11: no subtitle; every section heads with its title and a "?" (the old paragraphs gone), status buttons side by side at one height',
       await js(`var p=document.querySelector('[data-ncx-settings-pop]'), gs=[...p.querySelectorAll('[data-ncx-group]')], b=[...p.querySelectorAll('[data-ncx-group="status"] .ncx-par > button')];
