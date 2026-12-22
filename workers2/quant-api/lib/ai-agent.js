@@ -3,6 +3,8 @@
 //   POST /ai/agent { system, tools: [{ name, description, parameters }], messages }
 //        messages are OpenAI-shaped: { role: 'user' | 'assistant' | 'tool', content, tool_calls?, tool_call_id? }
 //        → { ok, provider, model, message: { content, tool_calls: [{ id, name, args }] }, used, cap, tried }
+//   GET /ai/agent/limits → { cap, used, default, max }    PUT /ai/agent/limits { cap } → the same
+//        the steps a day, set in Iris Settings ▸ Limits (meta `iris_agent_cap`; CAPS['iris-agent'] until one is set)
 //
 // The loop itself runs in the page (A1-Priv TradeHub/iris/agent.js, the same one Claude on the PC drives): every
 // tool call still runs there, through registry.check and actions.run. This route only asks the model for its next
@@ -14,7 +16,7 @@
 // one try per provider, the next one on a failure.
 import { fail, json } from './http.js';
 import { bodyOf } from './charts.js';
-import { Ledger, spend } from './ledger.js';
+import { Ledger, spend, CAPS, day } from './ledger.js';
 import { order, modelRows, modelFor, refusal, isReasoning, todayLine } from './ai.js';
 
 export const AGENT_BODY_MAX = 90_000, AGENT_TIMEOUT_MS = 30_000, AGENT_MAX_TOKENS = 1200;
@@ -22,6 +24,28 @@ export const LIMITS = { system: 12_000, tools: 48, toolDesc: 2_000, toolSchema: 
 /** The providers that take tools the OpenAI way (Workers AI's binding does not). */
 export const TOOL_PROVIDERS = ['groq', 'nvidia', 'openrouter'];
 const NAME = /^[A-Za-z0-9_]{1,64}$/;
+/** Tony's own cap on the lighter model's steps a day; at most AGENT_CAP_MAX, since Groq's ~90 a day is shared with the
+ *  rest of quant-api. */
+export const AGENT_CAP_KEY = 'iris_agent_cap', AGENT_CAP_MAX = 60;
+export async function agentCap(env) {
+  const row = await env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind(AGENT_CAP_KEY).first();
+  const n = row ? Number(row.v) : NaN;
+  return Number.isInteger(n) && n >= 1 && n <= AGENT_CAP_MAX ? n : CAPS['iris-agent'];
+}
+async function limitsView(env) {
+  const [cap, row] = await Promise.all([agentCap(env), env.DB.prepare('SELECT n FROM usage WHERE day = ? AND service = ?').bind(day(), 'iris-agent').first()]);
+  return { ok: true, cap, used: (row && row.n) || 0, default: CAPS['iris-agent'], max: AGENT_CAP_MAX };
+}
+/** GET / PUT /ai/agent/limits. */
+export async function agentLimits(env, req) {
+  if (req.method === 'PUT') {
+    const b = await bodyOf(req, 200);
+    const n = b && b.cap;
+    if (!Number.isInteger(n) || n < 1 || n > AGENT_CAP_MAX) throw fail(400, `cap is a whole number from 1 to ${AGENT_CAP_MAX}`);
+    await env.DB.prepare('INSERT INTO meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at').bind(AGENT_CAP_KEY, String(n), Date.now()).run();
+  }
+  return json(await limitsView(env));
+}
 const ROLES = new Set(['user', 'assistant', 'tool']);
 
 /** The body → { system, tools, messages } or a 400 that says what is wrong. */
@@ -94,7 +118,7 @@ async function askOne(env, L, P, model, p) {
 export async function agent(env, req) {
   const p = agentPrompt(await bodyOf(req, AGENT_BODY_MAX));
   // Iris's own allowance first: past it, nothing is asked at all.
-  if (!(await spend(env, 'iris-agent'))) throw fail(429, 'Iris\'s lighter model has used its steps for today', { kind: 'rate_limited' });
+  if (!(await spend(env, 'iris-agent', 1, await agentCap(env)))) throw fail(429, 'Iris\'s lighter model has used its steps for today', { kind: 'rate_limited' });
   const L = await Ledger.load(env);
   const tried = [];
   try {

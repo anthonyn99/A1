@@ -65,9 +65,8 @@ export const day = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 const capOf = (service) => CAPS[service.split(':')[0]];
 
 /** Count `n` calls to `service` today. Resolves false (and counts nothing)
- *  when the service is at its cap, so the caller moves to the next source. */
-export async function spend(env, service, n = 1) {
-  const cap = capOf(service);
+ *  when the service is at its cap, so the caller moves to the next source. `cap`: a cap Tony set (ai-agent.js). */
+export async function spend(env, service, n = 1, cap = capOf(service)) {
   const d = day();
   if (cap) {
     const row = await env.DB.prepare('SELECT n FROM usage WHERE day = ? AND service = ?').bind(d, service).first();
