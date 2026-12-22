@@ -56,7 +56,7 @@ function fakeOrca() {
 
   console.log('\nThe view');
   ok('Iris settings has a Limits tab; it shows four cards in two groups', await open(), await js(`return ${P} ? ${P}.innerText.slice(0, 400) : 'no popup';`));
-  const v = await js(`var q=function(w){return ${L}.querySelector('[data-nql="'+w+'"]');}; return JSON.stringify({ s: q('session').querySelector('.nql-v').textContent, w: q('week').querySelector('.nql-v').textContent, d: q('perDay').querySelector('.nql-n').textContent, l: q('light').querySelector('.nql-n').textContent, groups: [...${L}.querySelectorAll('.nql-g h3')].map(function(x){return x.textContent;}), use: q('session').querySelector('.nql-use').textContent, light: q('light').querySelector('.nql-use').textContent, tick: !!q('session').querySelector('.nql-now') });`).then(JSON.parse);
+  const v = await js(`var q=function(w){return ${L}.querySelector('[data-nql="'+w+'"]');}; return JSON.stringify({ s: q('session').querySelector('.nql-v').textContent, w: q('week').querySelector('.nql-v').textContent, d: q('perDay').querySelector('.nql-n').value, l: q('light').querySelector('.nql-n').value, groups: [...${L}.querySelectorAll('.nql-g h3')].map(function(x){return x.textContent;}), use: q('session').querySelector('.nql-use').textContent, light: q('light').querySelector('.nql-use').textContent, tick: !!q('session').querySelector('.nql-now') });`).then(JSON.parse);
   ok('each limit as saved: 85%, 90%, 40 a day, 30 steps', v.s === '85%' && v.w === '90%' && v.d === '40' && v.l === '30', JSON.stringify(v));
   ok('...the groups: Claude on your PC, PC off', v.groups.join('|') === 'Claude on your PC|PC off: lighter model', v.groups.join('|'));
   ok('...the 5-hour card says how much is used now, with Iris\'s part, marked on its slider', /42% used/.test(v.use) && /Iris about 6%/.test(v.use) && v.tick, v.use);
@@ -74,14 +74,33 @@ function fakeOrca() {
     && await js(`return ${L}.querySelector('[data-nql="week"] .nql-v').textContent === 'No stop' && ${L}.querySelector('[data-nql-range="week"]').disabled;`));
   const puts0 = orca.calls.filter((x) => x.m === 'PUT').length;
   await js(`var b=${L}.querySelector('[data-nql-plus="perDay"]'); b.click(); b.click(); b.click(); 1`);
-  ok('three taps on +: 43 shown at once, then ONE save of 43', await js(`return ${L}.querySelector('[data-nql-value="perDay"]').textContent === '43';`)
+  ok('three taps on +: 43 shown at once, then ONE save of 43', await js(`return ${L}.querySelector('[data-nql-value="perDay"]').value === '43';`)
     && await until(`${L}.querySelector('[data-nql="perDay"] .nql-st').textContent === 'Saved'`, 4000) && orca.limits.iris.perDay === 43 && orca.calls.filter((x) => x.m === 'PUT').length === puts0 + 1);
   await js(`var b=${L}.querySelector('[data-nql-plus="light"]'); for (var i=0;i<5;i++) b.click(); 1`);
   ok('the lighter model: five taps, one save of 35 to quant-api', await until(`${L}.querySelector('[data-nql="light"] .nql-st').textContent === 'Saved'`, 4000)
     && (api.posted.agentLimits || []).length === 1 && api.posted.agentLimits[0].cap === 35 && api.state.ai.agentLimits.cap === 35, JSON.stringify(api.posted.agentLimits));
   await js(`var b=${L}.querySelector('[data-nql-plus="perDay"]'); for (var i=0;i<20;i++) b.click(); 1`);
-  ok('+ stops at the most allowed (50), and turns off there', await js(`return ${L}.querySelector('[data-nql-value="perDay"]').textContent === '50' && ${L}.querySelector('[data-nql-plus="perDay"]').disabled;`));
+  ok('+ stops at the most allowed (50), and turns off there', await js(`return ${L}.querySelector('[data-nql-value="perDay"]').value === '50' && ${L}.querySelector('[data-nql-plus="perDay"]').disabled;`));
   await until(`${L}.querySelector('[data-nql="perDay"] .nql-st').textContent === 'Saved'`, 4000);
+
+  console.log('\nTyping a number (2026-12-22: the boxes could not be typed in)');
+  const key = async (k, code) => { for (const type of ['keyDown', 'keyUp']) await c.send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: k === 'Enter' ? 13 : k === 'Tab' ? 9 : 0 }); };
+  const n0 = (api.posted.agentLimits || []).length;
+  await js(`${L}.querySelector('[data-nql-value="light"]').focus(); 1`);
+  await c.send('Input.insertText', { text: '4x5' });
+  ok('the box takes typing (all of it selected on focus); a letter is dropped', await js(`return ${L}.querySelector('[data-nql-value="light"]').value === '45';`), await js(`return ${L}.querySelector('[data-nql-value="light"]').value;`));
+  await key('Enter', 'Enter');
+  ok('...Enter saves it once: 45 to quant-api', await until(`${L}.querySelector('[data-nql="light"] .nql-st').textContent === 'Saved'`, 4000) && api.posted.agentLimits.length === n0 + 1 && api.state.ai.agentLimits.cap === 45, JSON.stringify(api.posted.agentLimits.slice(-2)));
+  await js(`${L}.querySelector('[data-nql-value="perDay"]').focus(); 1`);
+  await c.send('Input.insertText', { text: '99' });
+  await js(`${L}.querySelector('[data-nql-value="perDay"]').blur(); 1`);
+  ok('...a number past the most allowed, then leaving the box: kept at 50 (nothing new saved)', await js(`return ${L}.querySelector('[data-nql-value="perDay"]').value === '50';`) && orca.limits.iris.perDay === 50);
+  await js(`${L}.querySelector('[data-nql-value="perDay"]').focus(); 1`);
+  await c.send('Input.insertText', { text: '12' });
+  await js(`${L}.querySelector('[data-nql-value="perDay"]').blur(); 1`);
+  ok('...12 typed, then leaving the box: saved to Orca as 12', await until(`${L}.querySelector('[data-nql="perDay"] .nql-st').textContent === 'Saved'`, 4000) && orca.limits.iris.perDay === 12, JSON.stringify(orca.limits.iris));
+  const green = await js(`var bad=[]; [${P}].concat([...${P}.querySelectorAll('*')]).forEach(function(e){ var s=getComputedStyle(e); [s.color,s.borderTopColor,s.backgroundColor,s.accentColor,s.outlineColor].forEach(function(c){ if (/134, 197, 160|196, 228, 209|94, 156, 120/.test(c||'')) bad.push((e.className||e.tagName)+': '+c); }); }); return JSON.stringify(bad.slice(0,5));`).then(JSON.parse);
+  ok('no green anywhere in Iris settings (the popup wears the purple, pink and gray theme)', !green.length, green);
   await shot('iris-limits-1600');
 
   console.log('\nSizes');
