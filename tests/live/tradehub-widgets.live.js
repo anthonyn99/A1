@@ -128,6 +128,52 @@ function marketReply(url) {
   await sleep(800);
   ok('scrolling reads nothing', counts.market === before2.market);
 
+  // 2026-12-22: on the installed page the Settings popup drew as a block under the card, and the card's bottom moved
+  // by itself (a rule gave every child of the root position:relative, so popups, menus and tooltips mounted there
+  // joined the column). The card keeps its size through all of them, and the popup floats over the whole window.
+  console.log('\nThe installable page: popups, menus and tooltips float, the card holds still');
+  await c.send('Emulation.setDeviceMetricsOverride', { width: 420, height: 700, deviceScaleFactor: 1, mobile: false });
+  await sleep(500);
+  const bottom = () => js(`return Math.round(document.querySelector('.wgw').getBoundingClientRect().bottom);`);
+  const b0 = await bottom();
+  const moved = [];
+  for (const sel of ['.wgw-head [title]', '.wgw-head button', '.wgw-row']) {
+    const pts = await js(`return JSON.stringify([...document.querySelectorAll('${sel}')].slice(0, 4).map((e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }));`).then(JSON.parse);
+    for (const [x, y] of pts) {
+      await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      for (const wait of [150, 700]) { await sleep(wait); const b = await bottom(); if (b !== b0) moved.push(sel + ' ' + b); }
+    }
+  }
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 690 });
+  await sleep(400);
+  ok('hovering the header and rows never moves the card\'s bottom', !moved.length && await bottom() === b0, b0 + ' ' + moved.join(', '));
+  await js(`[...document.querySelectorAll('.wgw-head button')].find((b) => /settings/i.test(b.getAttribute('aria-label') || '')).click(); 1`);
+  await until(`!!document.querySelector('.stp-scrim .stp-box') && getComputedStyle(document.querySelector('.stp-scrim')).visibility !== 'hidden'`, 6000);
+  await sleep(500);
+  const pop = await js(`const s = document.querySelector('.stp-scrim'), r = s.getBoundingClientRect(), b = s.querySelector('.stp-box').getBoundingClientRect(), cs = getComputedStyle(s);
+    return JSON.stringify({ pos: cs.position, x: r.x, y: r.y, w: r.width, h: r.height, boxTop: b.top, boxBottom: b.bottom, top: document.elementFromPoint(innerWidth / 2, Math.min(b.top + 30, innerHeight - 5))?.closest('.stp-box') ? 'popup' : 'other' });`).then(JSON.parse);
+  ok('Settings opens over the whole window (fixed, full size, on top)', pop.pos === 'fixed' && pop.x === 0 && pop.y === 0 && pop.w >= 419 && pop.h >= 699 && pop.top === 'popup', JSON.stringify(pop));
+  ok('...its box is inside the window', pop.boxTop >= 0 && pop.boxBottom <= 701, JSON.stringify(pop));
+  ok('...and the card behind it keeps its size', await bottom() === b0);
+  await shot('widgets-page-settings');
+  await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  ok('Escape closes it', await until(`!document.querySelector('.stp-scrim')`, 3000));
+  ok('...and the card is the same size after', await bottom() === b0);
+  const trig = await js(`const t = document.querySelector('.wgw-head .a1c-trig, .wgw-head select'); if (!t) return null; const r = t.getBoundingClientRect(); return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]);`).then((v) => v && JSON.parse(v));
+  if (trig) {
+    await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: trig[0], y: trig[1], button: 'left', clickCount: 1 });
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: trig[0], y: trig[1], button: 'left', clickCount: 1 });
+    await sleep(500);
+    ok('the list menu opens without moving the card', await bottom() === b0);
+    await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await sleep(300);
+  }
+  await js(`[...document.querySelectorAll('.wgw-head button')].find((b) => /refresh/i.test(b.getAttribute('aria-label') || '')).click(); 1`);
+  const during = [];
+  for (let i = 0; i < 8; i++) { await sleep(150); during.push(await bottom()); }
+  ok('a refresh never moves the card\'s bottom', during.every((b) => b === b0), b0 + ' ' + during.join(','));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   try { await c.send('Browser.close'); } catch (e) { /* closed */ }
   process.exit(fail ? 1 : 0);
