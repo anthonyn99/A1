@@ -137,6 +137,12 @@ const ok = (name, cond, extra) => {
     ok('the right passcode unlocks it', await until(`!document.querySelector('${TK} [data-ot-unlock]') && !!document.querySelector('${TK} [data-ot-go].tbx-off')`, 6000));
     await js(`return import(UI+'order-ticket.js').then(function(m){ m.closeOrderTicket(); return 1; });`);
     ok('nothing was ever sent to a broker', sent.length === 0, sent.join(', '));
+    // Tony 2026-12-22: Passcode settings has no Remove lock (Live always asks), and its button sits clear of its label.
+    await js(`return import(UI+'live-mode.js').then(function(m){ m.managePasscode(); return 1; });`);
+    ok('Passcode settings: Change passcode, and no Remove lock', await until(`(function(){ var R=document.querySelector('guardian-lock'); R=R&&R.shadowRoot; if(!R||!R.querySelector('.card .menu')) return false; var t=R.querySelector('.card').textContent; return /Change passcode/i.test(t) && !/Remove lock/i.test(t); })()`, 6000),
+      await G(`return R && R.querySelector('.card') ? R.querySelector('.card').textContent.slice(0,300) : 'closed';`));
+    await G(`var b=[...R.querySelectorAll('button')].find(function(x){ return /Cancel/i.test(x.textContent); }); if (b) b.click(); return 1;`);
+    await until(`!document.querySelector('guardian-lock') || !document.querySelector('guardian-lock').shadowRoot.querySelector('.card')`, 4000);
 
     console.log('\n3. Leaving and coming back keeps Live; then back to Paper');
     await tab('portfolio');
