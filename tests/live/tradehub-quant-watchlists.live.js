@@ -196,7 +196,9 @@ const WB = [
   await js(`var i=document.querySelector('[data-wlm] .wlm-name input'); var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'Chips'); i.dispatchEvent(new Event('input',{bubbles:true})); 1`);
   await press('[data-wlm-name-ok]'); await sleep(300);
   ok('Rename: Chips', await js(`return /^Chips/.test(${mgr('[data-wlm-pick]')}.selectedOptions[0].textContent);`));
-  await press('[data-wlm-act="delete"]'); await sleep(400);
+  await press('[data-wlm-act="delete"]'); await sleep(300);
+  ok('Delete asks first, in the page (rulebook 14)', await until(`document.getElementById('uim-msg') && /Chips/.test(document.getElementById('uim-msg').textContent)`, 3000));
+  await js(`document.getElementById('uim-ok').click(); 1`); await sleep(400);
   ok('Delete: the list leaves, TradeHub opens, the list waits in wl2.listTrash', await js(`return ![...${mgr('[data-wlm-pick]')}.options].some(function(o){return /Chips/.test(o.textContent);}) && ${mgr('[data-wlm-pick]')}.value==='tradehub';`) && await until(`((${DOC}.wl2||{}).listTrash||[]).some(function(l){return l.name==='Chips';})`, 4000));
   await js(`[...document.querySelectorAll('button')].find(function(b){return /Trash/.test(b.textContent) && b.offsetParent;}).click(); 1`); await sleep(400);
   ok('Trash has a Lists section with Chips (1)', await js(`return /\\bLists\\b/i.test(document.body.innerText) && /Chips \\(1\\)/.test(document.body.innerText);`));
