@@ -231,7 +231,8 @@ export function exitReason(position, spec, bars, { now, session, daily, bench, v
   const raw = bars || [], last = raw.at(-1);
   if (!isFresh(last, spec.timeframe, now, session) || !afterFill(last, position.opened)) return null;
   // AQ7: once part is taken at T1 the rest's take-profit order is gone (only a stop protects it), so the target is the bot's.
-  if (position.scaled && position.target > 0 && (position.side === 'short' ? last.l <= position.target : last.h >= position.target)) return 'TP hit on the rest at $' + Number(position.target).toFixed(2);
+  // 2026-12-22: a fractional position has no take-profit order either (Alpaca puts no bracket on a fraction): same rule.
+  if ((position.scaled || position.legless) && position.target > 0 && (position.side === 'short' ? last.l <= position.target : last.h >= position.target)) return (position.scaled ? 'TP hit on the rest at $' : 'TP hit at $') + Number(position.target).toFixed(2);
   const maxBars = spec.exit.any.find(isTime)?.bars;
   if (maxBars && raw.filter((bar) => afterFill(bar, position.opened)).length >= maxBars) return 'Maximum hold of ' + maxBars + ' bars reached';
   const dayVolume = usesDaySetup(spec), input = dayVolume && volume ? withVolume(raw, session.date, volume) : raw;

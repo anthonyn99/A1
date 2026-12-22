@@ -125,22 +125,31 @@ export function room(state, { style, side }, L = LIMITS) {
   return { dollars: Math.max(0, best[1]), binding: best[0] };
 }
 
-/** Shares for an entry: the conviction's risk over the stop distance, then every cap → { shares, riskUsd, notional, capped }. */
-export function size({ price, stop, conviction = null, style = 'day', side = 'long', riskPctOverride = null }, state, L = LIMITS) {
-  const capped = [];
+/** Fractional shares (Tony 2026-12-22: "Helios can trade under 1 share"). Alpaca takes a fraction only as a DAY order,
+ *  never short and never inside a bracket, so a fraction is only for a long on a desk that is flat by the close (Day,
+ *  Scalp), on a stock Alpaca marks fractionable; its stop goes on right after the fill (quant-bot lib/orders.js). Sizes
+ *  step by FRACTION; an order is at least MIN_NOTIONAL dollars (Alpaca's minimum). */
+export const FRACTION = 0.001, MIN_NOTIONAL = 1;
+export const fractionalOK = (o) => o.side === 'long' && dayStyle(o.style);
+export const floorFraction = (x) => Math.floor(x / FRACTION + 1e-6) * FRACTION;
+
+/** Shares for an entry: the conviction's risk over the stop distance, then every cap → { shares, riskUsd, notional, capped }.
+ *  `fractional`: in steps of FRACTION instead of whole shares (only where fractionalOK). */
+export function size({ price, stop, conviction = null, style = 'day', side = 'long', riskPctOverride = null, fractional = false }, state, L = LIMITS) {
+  const capped = [], whole = fractional ? (x) => +floorFraction(x).toFixed(3) : Math.floor;
   const dist = Math.abs(price - stop);
   if (!(price > 0) || !(stop > 0) || !(dist > 0)) return { shares: 0, riskUsd: 0, notional: 0, capped: ['no valid stop'] };
   const pct = riskPctOverride != null ? Math.min(Math.max(riskPctOverride, L.riskMinPct), L.riskMaxPct) : riskPct(conviction, L);
-  let shares = Math.floor(L.book * pct / 100 / dist);
+  let shares = whole(L.book * pct / 100 / dist);
   const r = room(state, { style, side }, L);
-  const maxByRoom = Math.floor(r.dollars / price);
+  const maxByRoom = whole(r.dollars / price);
   if (maxByRoom < shares) { shares = maxByRoom; capped.push(r.binding); }
   // Q7: a day trade or short also fits what is left of the daily loss limit at the stops (checkEntry refuses the rest).
   if (dayStyle(style) || side === 'short') {
-    const left = L.book * L.dailyLossPct / 100 - Math.max(0, -(state.dayPnl || 0)) - dayRisk(state), maxByDay = Math.floor(Math.max(0, left) / dist + 1e-9);
+    const left = L.book * L.dailyLossPct / 100 - Math.max(0, -(state.dayPnl || 0)) - dayRisk(state), maxByDay = whole(Math.max(0, left) / dist + 1e-9);
     if (maxByDay < shares) { shares = maxByDay; capped.push('daily loss budget'); }
   }
-  if (shares < 1) return { shares: 0, riskUsd: 0, notional: 0, capped: capped.length ? capped : ['under one share at this risk'] };
+  if (fractional ? !(shares > 0) || shares * price < MIN_NOTIONAL : shares < 1) return { shares: 0, riskUsd: 0, notional: 0, capped: capped.length ? capped : [fractional ? 'under $' + MIN_NOTIONAL + ' at this risk' : 'under one share at this risk'] };
   return { shares, riskUsd: +(shares * dist).toFixed(2), notional: +(shares * price).toFixed(2), riskPct: +pct.toFixed(4), capped };
 }
 
@@ -175,7 +184,10 @@ export function checkEntry(o, state, L = LIMITS, ctx = {}) {
   const g = guard(state, L);
   if (g.state !== 'ok') return no(g.why);
   if (o.side !== 'long' && o.side !== 'short') return no(`the side must be long or short, not ${o.side}`);
-  if (!(o.qty >= 1) || !Number.isInteger(o.qty)) return no('the size is not a whole number of shares');
+  if (o.fractional) {
+    if (!fractionalOK(o)) return no('a fraction of a share is only for a Day or Scalp long');
+    if (!(o.qty > 0) || !(o.qty * o.price >= MIN_NOTIONAL)) return no('a fraction of a share needs an order of at least $' + MIN_NOTIONAL);
+  } else if (!(o.qty >= 1) || !Number.isInteger(o.qty)) return no('the size is not a whole number of shares');
   if (!(o.price > 0)) return no('no price');
   const long = o.side === 'long';
   if (o.side === 'short') {
