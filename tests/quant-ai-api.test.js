@@ -374,6 +374,42 @@ function readSse(text) {
   ok('a timeout: no retry (it already cost the wait), the model rests, the next rung answers', r.sse.text === 'after a timeout' && P.calls.filter((c) => c === 'gemini-3.8-flash').length === before38 + 1 && /timed out|no first words/.test(r.sse.ev('done').tried[0].why), JSON.stringify(r.sse.ev('done')));
   AI.TIMING.geminiFirst = 15000;
 
+  console.log('\nIris with the PC off: one step of its tool loop (IC6)');
+  {
+    const AG = await import(pathToFileURL(path.join(QA, 'lib', 'ai-agent.js')).href);
+    const STEP = { system: 'You are Iris.', tools: [{ name: 'charts', description: 'Charts: show', parameters: { type: 'object', properties: { action: { type: 'string', enum: ['show'] }, args: { type: 'object' } }, required: ['action'] } }], messages: [{ role: 'user', content: 'chart nvda' }] };
+    const toolCall = { choices: [{ message: { content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'charts', arguments: '{"action":"show","args":{"symbol":"NVDA"}}' } }] } }] };
+    let e2 = await mkEnv();
+    P.reset(); P.plan[GROQ] = [{ body: toolCall }];
+    r = await call(e2, '/ai/agent', { method: 'POST', body: STEP });
+    ok('a tool call comes back parsed: id, name, args', r.status === 200 && r.body.provider === 'groq' && r.body.message.tool_calls[0].name === 'charts' && r.body.message.tool_calls[0].args.args.symbol === 'NVDA', JSON.stringify(r.body));
+    const sent = JSON.parse(P.bodies.find((x) => x.key === GROQ).body);
+    ok('...the model got the tools OpenAI-style, tool_choice auto, the system first with today\'s date', sent.tools[0].type === 'function' && sent.tools[0].function.name === 'charts' && sent.tool_choice === 'auto' && sent.messages[0].role === 'system' && /Today is/.test(sent.messages[0].content));
+    ok('...and the step was counted twice: the provider and Iris\'s own allowance', (await usage(e2)).groq === 1 && (await usage(e2))['iris-agent'] === 1, JSON.stringify(await usage(e2)));
+    P.reset(); P.plan[GROQ] = [{ body: { choices: [{ message: { content: 'Opened NVDA.' } }] } }];
+    r = await call(e2, '/ai/agent', { method: 'POST', body: { ...STEP, messages: [...STEP.messages, { role: 'assistant', content: '', tool_calls: [{ id: 'c1', function: { name: 'charts', arguments: '{"action":"show"}' } }] }, { role: 'tool', tool_call_id: 'c1', content: 'Done: Opened NVDA' }] } });
+    const sent2 = JSON.parse(P.bodies.find((x) => x.key === GROQ).body);
+    ok('a final answer is text; the earlier call and its result went back to the model', r.body.message.content === 'Opened NVDA.' && !r.body.message.tool_calls.length && sent2.messages[2].tool_calls[0].function.name === 'charts' && sent2.messages[3].role === 'tool' && sent2.messages[3].tool_call_id === 'c1');
+    P.reset(); P.plan[GROQ] = [{ status: 500 }]; P.plan[NVID] = [{ body: { choices: [{ message: { content: 'From NVIDIA.' } }] } }];
+    r = await call(e2, '/ai/agent', { method: 'POST', body: STEP });
+    ok('a failing provider: the next one that takes tools answers, and says what was tried', r.body.provider === 'nvidia' && r.body.tried[0].provider === 'groq');
+    P.reset(); P.plan[GROQ] = [{ body: { choices: [{ message: { content: '', tool_calls: [{ id: 'c9', function: { name: 'charts', arguments: '{not json' } }] } }] } }];
+    r = await call(e2, '/ai/agent', { method: 'POST', body: STEP });
+    ok('a call whose arguments are not JSON is kept with args null (the page answers it as an error)', r.status === 200 && r.body.message.tool_calls[0].args === null);
+    const bad = [{ ...STEP, tools: [{ name: 'bad name!' }] }, { ...STEP, messages: [] }, { ...STEP, messages: [{ role: 'system', content: 'x' }] }, { ...STEP, messages: [{ role: 'assistant', content: 'x' }] }, { ...STEP, tools: Array.from({ length: 60 }, (_, i) => ({ name: 't' + i })) }];
+    ok('a malformed step is refused (400) and asks nothing', (await Promise.all(bad.map((b) => call(e2, '/ai/agent', { method: 'POST', body: b })))).every((x) => x.status === 400));
+    ok('no Orca key: refused', (await call(e2, '/ai/agent', { method: 'POST', body: STEP, key: null })).status === 401);
+    e2 = await mkEnv();
+    await e2.DB.prepare('INSERT INTO usage (day, service, n) VALUES (?, ?, ?)').bind(new Date().toISOString().slice(0, 10), 'iris-agent', 30).run();
+    P.reset(); P.plan[GROQ] = [{ body: toolCall }];
+    r = await call(e2, '/ai/agent', { method: 'POST', body: STEP });
+    ok('past Iris\'s own allowance: 429 rate_limited, and no provider is asked', r.status === 429 && r.body.kind === 'rate_limited' && !P.calls.includes(GROQ), JSON.stringify(r.body));
+    e2 = await mkEnv({ GROQ_KEY: '' }, false);
+    r = await call(e2, '/ai/agent', { method: 'POST', body: STEP });
+    ok('no provider with tools has a key: 503 with why', r.status === 503 && /takes tools/.test(JSON.stringify(r.body.tried)));
+    ok('Workers AI is never asked for tools', !AG.TOOL_PROVIDERS.includes('workersai'));
+  }
+
   console.log('\nThe model table, briefs, the migration');
   r = await call(env, '/ai/models');
   ok('GET /ai/models: which keys are set, the ladder, the bar', r.body.keys.gemini === true && r.body.keys.groq === true && r.body.keys.nvidia === false && r.body.models.some((m) => m.provider === 'gemini' && m.family === 'gemma') && r.body.bar.numeric === 0.85);
