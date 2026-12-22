@@ -32,6 +32,7 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
     id: row.client_id, book: row.book || 'paper', sym: row.symbol, side: row.side, style: row.style, opened: row.opened || row.requested, spec: JSON.parse(row.spec),
     entry: Number(row.entry_price), stop: Number(row.stop), stop0: row.stop0 == null ? Number(row.stop) : Number(row.stop0),
     target: row.target == null ? null : Number(row.target), scaled: scaledOf(row),   // AQ7: a part taken at T1 (lib/orders.js)
+    legless: !Number.isInteger(Number(row.qty)),   // 2026-12-22: a fraction has no take-profit order; its target is the bot's
   }));
   const active = rows.filter((row) => ['paper', 'active'].includes(row.stage));
   const groups = shardsFor(active, held).slice(0, 4);

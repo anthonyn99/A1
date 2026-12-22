@@ -3,6 +3,7 @@ import { expectAt } from '../core/forecast.js';
 import { scaleShares } from '../core/trail.js';
 import { scaleShares as stepShares } from '../core/size-learn.js';
 import { checkCandidate } from './evaluate.js';
+import { fractionalOK, floorFraction, MIN_NOTIONAL } from '../core/risk-book.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { earningsGuard } from './context.js';
 import { weekOf } from './live-guard.js';
@@ -16,6 +17,9 @@ const OPEN_ACTION = { long: 'buy', short: 'sell' };
 const CLOSE_ACTION = { long: 'sell', short: 'buy' };
 const MIN = 60000;
 export const FILL_PAGES = 3, FILL_OVERLAP = 5 * MIN;
+
+/** The regular session only: Alpaca takes a fraction outside it only as a limit, and a fraction's stop is a DAY order. */
+const regularSession = (s) => !!s && s.open === true && s.minutes >= s.openMin && s.minutes < s.closeMin;
 
 export const clientId = (p) => ['nc', p.strategy, p.version, p.symbol, p.barTime].join('-');
 
