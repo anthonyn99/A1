@@ -48,7 +48,7 @@ const LOOK = `function(e){ var s=getComputedStyle(e), r=e.getBoundingClientRect(
     }
     ok('no page errors', errs.length === 0, errs.join(' | '));
   } catch (e) { fail++; console.log('  FAIL crashed: ' + (e && e.stack || e)); }
-  finally { await c.close(); }
   console.log(`\n${pass} passed, ${fail} failed`);
+  try { await c.close(); } catch (e) { /* closed */ }
   process.exit(fail ? 1 : 0);
 })();
