@@ -171,7 +171,7 @@ const STUB = `(() => {
     if (tag === 'desktop') ok('opening Analysis clears the nav dot', await until(`!document.querySelector('.tb-navtab[data-navid="analysis"] .tb-new-dot')`, 4000));
     ok('each sub-tab with a new report wears the pink dot', await until(`['magi','movers','weekly'].every(id=>document.querySelector('${R} [data-ana-sub="'+id+'"] .tb-new-dot'))`, 6000),
       await js(`return [...document.querySelectorAll('${R} [data-ana-sub] .tb-new-dot')].map(d=>d.closest('[data-ana-sub]').getAttribute('data-ana-sub')).join(',');`));
-    ok('Launch dates: last sent (each report card has its next run)', /Last sent /.test(await head()) && await js(`return document.querySelectorAll('${R} [data-ana-link] small').length===3;`), await head());
+    ok('Launch dates: last sent (each report\'s next run is on its own sub-tab)', /Last sent /.test(await head()) && await js(`return !document.querySelector('${R} [data-ana-link]');`), await head());
     ok('Control no longer holds the prompts', await js(`return !document.querySelector('.ctl-pr-bar,.ctl-pr-list') && !(window.tbControlSubs||[]).includes?.('prompts');`));
     await shot(`analysis-${tag}-launch`);
 

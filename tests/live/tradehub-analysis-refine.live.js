@@ -107,25 +107,26 @@ const STUB = `(() => {
     await shot(tag + '-launch');
 
     // ── AR2 and AR3: which prompt each report uses ──
-    const cards = () => js(`return [...document.querySelectorAll('${R} [data-ana-link]')].map(b=>b.querySelector('b').textContent).join('|');`);
+    // Each report's prompt is set from its own sub-tab's gear (Launch's three report cards went 2026-12-22).
+    const links = () => js(`return JSON.stringify(__fakeFs.docs['dashboards/tradeboard_analysis'].cfg.links);`);
+    const openLink = async (kind) => { const sub = kind === 'daily' ? 'magi' : kind; await js(`window.tbAnalysis.show('${sub}'); 1`); await until(`document.querySelector('${R} [data-ana-gear="${kind}"]')`, 12000); await js(`document.querySelector('${R} [data-ana-gear="${kind}"]').click(); 1`); };
     const cfgNow = () => js(`return JSON.stringify(__fakeFs.docs['dashboards/tradeboard_analysis'].cfg.links);`);
-    const P3 = PROMPTS.slice(0, 3).map((p) => p.name).join('|');
     ok('the links are saved once from today\'s prompts', await until(`JSON.stringify((__fakeFs.docs['dashboards/tradeboard_analysis'].cfg||{}).links||0)==='{"daily":"p-daily","movers":"p-movers","weekly":"p-week"}'`, 4000), await cfgNow());
-    ok('Launch shows each report, its prompt and its next run', await cards() === P3 && await js(`return [...document.querySelectorAll('${R} [data-ana-link] small')].every(x=>/^Next run \\w+, /.test(x.textContent));`), await js(`return [...document.querySelectorAll('${R} [data-ana-link] small')].map(x=>x.textContent).join('|');`));
+    ok('Launch holds no report cards: each sub-tab sets its own prompt', await js(`return !document.querySelector('${R} [data-ana-link],${R} .ana-sum');`));
     ok('no stars left', await js(`return !document.querySelector('${R} .tb-star-hit') && !/starred|Star /.test(document.querySelector('${R} [data-ana-pane="launch"]').textContent);`));
     const chip = (id) => js(`document.querySelector('${R} [data-prompt-id="${id}"]').click(); 1`);
     await chip('p-movers'); await sleep(150);
     ok('a linked prompt says which report uses it', await js(`return document.querySelector('${R} .ana-used').textContent;`) === 'Used by Today’s Movers');
     await sleep(450); await chip('p-fed'); await sleep(150);
     ok('...an unlinked one says nothing', await js(`return !document.querySelector('${R} .ana-used');`));
-    await js(`document.querySelector('${R} [data-ana-link="weekly"]').click(); 1`);
-    ok('a report card opens its prompt picker', await until(`document.querySelector('${R} [data-anp="link"] .anp-opt')`)); await sleep(350);
+    await openLink('weekly');
+    ok('a report\'s gear opens its prompt picker', await until(`document.querySelector('${R} [data-anp="link"] .anp-opt')`)); await sleep(350);
     ok('...with today\'s prompt marked, all inside the screen', await js(`var b=document.querySelector('${R} .stp-box').getBoundingClientRect(); return document.querySelector('${R} .anp-opt[aria-checked="true"]').dataset.pick==='p-week'&&b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight+1;`));
     await shot(tag + '-link-popup');
     await js(`document.querySelector('${R} [data-pick="p-fed"]').click(); 1`); await sleep(200);
-    ok('...a pick is saved at once', await cards() === [PROMPTS[0].name, PROMPTS[1].name, 'Fed check'].join('|'), await cards());
+    ok('...a pick is saved at once', await links() === '{"daily":"p-daily","movers":"p-movers","weekly":"p-fed"}', await links());
     await js(`document.querySelector('${R} [data-pick=""]').click(); 1`); await sleep(200);
-    ok('...and so is none', /No prompt linked$/.test(await cards()));
+    ok('...and so is none', !JSON.parse(await links()).weekly, await links());
     // The list scrolls inside the dialog: its bar runs beside the choices, never over them (Tony, 2026-12-18).
     const bar = JSON.parse(await js(`var l=document.querySelector('${R} .anp-pick'), one=l.lastElementChild; for(var i=0;i<9;i++){ var x=one.cloneNode(true); x.removeAttribute('data-pick'); x.setAttribute('data-extra',''); l.append(x); } l.scrollTop=40;
       return new Promise(ok=>setTimeout(()=>{ var o=l.children[2].getBoundingClientRect(), t=[...document.querySelectorAll('.vc-rail.on .vc-thumb')].map(e=>e.getBoundingClientRect()).filter(r=>r.height>20&&Math.abs(r.x-o.right)<60);
@@ -146,8 +147,9 @@ const STUB = `(() => {
     await sleep(600); await js(`window.dispatchEvent(new Event('tb-prompts-done')); 1`); await sleep(400);
     await js(`window.__sent=[]; var e=document.querySelector('${R} [data-prompt-id="p-fed"]'); e.click(); document.querySelector('${R} [data-prompt-id="p-fed"]').click(); 1`);
     ok('a double tap still sends that prompt at once', await until(`(window.__sent||[]).length===1&&/Fed say/.test(JSON.stringify(window.__sent[0]))`, 5000), await js(`return JSON.stringify(window.__sent);`));
-    await js(`document.querySelector('${R} [data-ana-link="daily"]').click(); 1`); await until(`document.querySelector('${R} [data-pick=""]')`);
+    await openLink('daily'); await until(`document.querySelector('${R} [data-pick=""]')`);
     await js(`document.querySelector('${R} [data-pick=""]').click(); document.querySelector('${R} [data-anp-done]').click(); 1`); await sleep(250);
+    await js(`window.tbAnalysis.show('launch'); 1`); await sleep(400);
     await js(`window.__sent=[]; document.querySelector('${R} .ana-launch').click(); 1`); await sleep(300);
     ok('Launch with nothing linked to Daily Report sends nothing and says so', await js(`return !window.__sent.length && /No prompt is linked to Daily Report/.test(document.querySelector('${R} .ana-results').textContent);`));
     await js(`[...document.querySelectorAll('${R} .ana-result button')].find(b=>b.textContent==='Link a prompt').click(); 1`); await until(`document.querySelector('${R} [data-pick="p-daily"]')`);
