@@ -130,7 +130,42 @@ def prefs() -> dict:
         d["warn_at"] = int(w)
     if isinstance(got.get("auto_update"), bool):
         d["auto_update"] = got["auto_update"]
+    _orca_caps(d)
     return d
+
+
+def _orca_caps(d: dict) -> None:
+    """ORCA keeps the caps and the warning line since 2026-12-22 (ORCA docs/usage-move.md, Phase 3): its figures
+    win while it answers; a set here goes to both, so they match whenever ORCA is down."""
+    try:
+        from . import orca_usage
+
+        v = orca_usage.view()
+    except Exception:  # noqa: BLE001 -- ORCA's answer must never break a page
+        v = None
+    if not v:
+        return
+    for a in ("claude", "codex"):
+        if a in d["caps"]:
+            d["caps"][a] = {str(k): int(x) for k, x in ((v.get("caps") or {}).get(a) or {}).items()
+                            if isinstance(x, (int, float)) and 1 <= x <= 100}
+    w = v.get("warn_at")
+    if isinstance(w, (int, float)) and 50 <= w <= 99:
+        d["warn_at"] = int(w)
+
+
+def _send_caps(body: dict) -> None:
+    try:
+        from . import orca_usage
+
+        if agent_ok(body.get("agent", "claude")):
+            orca_usage.put_caps(body)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def agent_ok(agent: str) -> bool:
+    return agent in ("claude", "codex")
 
 
 def set_auto_update(on: bool) -> dict:
@@ -185,6 +220,7 @@ def set_cap(agent: str, window: str, percent: int | None) -> dict:
         else:
             caps[window] = percent
         _write(_prefs_path(), d)
+    _send_caps({"agent": agent, "window": window, "pct": percent})
     return prefs()
 
 
@@ -195,6 +231,7 @@ def set_warn(percent: int) -> dict:
         d = _read(_prefs_path())
         d["warn_at"] = int(percent)
         _write(_prefs_path(), d)
+    _send_caps({"warn_at": int(percent)})
     return prefs()
 
 
