@@ -78,6 +78,7 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, size, boot, tab, shot } = driver(c);
   const q = (sel) => `document.querySelector('[data-ncx-settings-pop] ${sel}')`;
+  const tabTo = async (id) => { await js(`${q(`[data-ncx-tab="${id}"]`)}.click(); 1`); await sleep(120); };   // 2026-12-22: the popup's tabs
   const setField = (key, v) => js(`var i=${q(`[data-ncx-field="${key}"]`)}; i.value='${v}'; i.dispatchEvent(new Event('change',{bubbles:true})); 1`);
 
   try {
@@ -88,18 +89,28 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
     ok('Control has no Helios section any more', await until(`!!document.querySelector('[data-ctl-sub="alerts"]') && !document.querySelector('[data-ctl-sub="cortex"]')`, 10000));
     await tab('cortex');
     ok('the Helios tab has a Settings button', await until(`!!document.querySelector('[data-ncx-settings-btn]')`, 10000));
-    await js(`document.querySelector('[data-ncx-settings-btn]').click(); 1`);
+    await js(`try { localStorage.removeItem('th.cortex-settings-tab'); } catch (e) {} document.querySelector('[data-ncx-settings-btn]').click(); 1`);
     ok('...it opens a popup with its header and ×', await until(`document.querySelector('[data-ncx-settings-pop]') && /Helios settings/.test(document.querySelector('[data-ncx-settings-pop] .stp-head').innerText) && document.querySelector('[data-ncx-settings-pop] [data-stp-close]')`, 8000));
-    ok('...it draws its groups (F10: Money and Traders first, then Status, then the B11 Watchlist picker; the rest folded)', await until(`[...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') === 'money,styles,claude,status,watchlist,shorts,strategist,fresh,lifecycle,alerts,history'`, 10000) && await js(`return ['shorts','strategist','fresh','lifecycle','alerts','history'].every(function(k){ var g=document.querySelector('[data-ncx-settings-pop] [data-ncx-group="'+k+'"]'); return g.tagName === 'DETAILS' && !g.open; }) && document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-trader]').length === 4;`),
+    const ORDER = 'status,watchlist,alerts,money,styles,shorts,strategist,fresh,lifecycle,claude,history';
+    ok('...it draws its groups, one tab each (Tony 2026-12-22): Overview, Money, Traders, Research, Lifecycle, Claude usage, History; no folds', await until(`[...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') === '${ORDER}'`, 10000)
+      && await js(`var p=document.querySelector('[data-ncx-settings-pop]'); return !p.querySelector('details') && [...p.querySelectorAll('.stp-head [role=tab]')].map(function(b){return b.dataset.ncxTab;}).join() === 'overview,money,traders,research,lifecycle,claude,history' && p.querySelectorAll('[data-ncx-trader]').length === 4;`),
       await js(`return [...document.querySelectorAll('[data-ncx-settings-pop] [data-ncx-group]')].map(function(g){return g.dataset.ncxGroup;}).join(',') + ' | ' + (document.querySelector('[data-ncx-settings-pop]')||{}).innerText;`));
-    await shot('cortex-control-folded-1280');
-    // F10: open every fold (each remembers it is open across redraws), so the checks below read their text.
-    await js(`document.querySelectorAll('[data-ncx-settings-pop] details.ncx-fold').forEach(function(d){ d.open = true; }); 1`); await sleep(100);
-    // Screenshots only with SHOTS_DIR: the top, then scrolled to Lifecycle.
-    await sleep(600); await shot('cortex-control-1280');
-    await js(`${q('[data-ncx-group="shorts"]')}.scrollIntoView({block:'start'}); 1`); await sleep(200); await shot('cortex-control-1280-b');
-    await js(`${q('[data-ncx-group="status"]')}.scrollIntoView({block:'start'}); 1`);
-    ok('...two columns on a wide screen', await js(`var c=${q('.ncx-col')}, d=document.querySelectorAll('[data-ncx-settings-pop] .ncx-col')[1]; return !!d && Math.abs(c.getBoundingClientRect().top - d.getBoundingClientRect().top) < 2 && d.getBoundingClientRect().left > c.getBoundingClientRect().right;`));
+    ok('...it opens on Overview: one panel shown, its tab pressed, the tabs in the head beside the title', await js(`var p=document.querySelector('[data-ncx-settings-pop]'), shown=[...p.querySelectorAll('[data-ncx-panel]')].filter(function(x){return !x.hidden;}), on=p.querySelector('[role=tab][aria-selected=true]'), t=p.querySelector('.stp-tt').getBoundingClientRect(), b=p.querySelector('.ncx-tabs').getBoundingClientRect();
+      return shown.length === 1 && shown[0].dataset.ncxPanel === 'overview' && on.dataset.ncxTab === 'overview' && on.classList.contains('is-on') && Math.abs((t.top+t.bottom)/2 - (b.top+b.bottom)/2) < 6 && b.left > t.right;`));
+    ok('...wide: Status and At a glance side by side, the popup wider than before', await js(`var a=${q('[data-ncx-group="status"]')}.getBoundingClientRect(), g=${q('[data-ncx-glance-card]')}.getBoundingClientRect(), box=document.querySelector('[data-ncx-settings-pop]').getBoundingClientRect(); return Math.abs(a.top-g.top) < 2 && g.left > a.right && box.width > 1100;`));
+    await shot('cortex-control-overview-1280');
+    await js(`${q('[data-ncx-glance="risk"]')}.click(); 1`); await sleep(120);
+    ok('a glance tile opens the tab where it is set (Risk per trade: Money)', await js(`return !${q('[data-ncx-panel="money"]')}.hidden && ${q('[data-ncx-panel="overview"]')}.hidden && ${q('[data-ncx-tab="money"]')}.getAttribute('aria-selected') === 'true';`));
+    await js(`${q('[data-ncx-tab="money"]')}.focus(); ${q('[data-ncx-tab="money"]')}.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})); 1`); await sleep(100);
+    ok('...the arrow keys move along the tabs', await js(`return !${q('[data-ncx-panel="traders"]')}.hidden && document.activeElement === ${q('[data-ncx-tab="traders"]')};`));
+    ok('...and the tab picked is kept on this device', await js(`return localStorage.getItem('th.cortex-settings-tab') === 'traders';`));
+    const boxH = await js(`return Math.round(document.querySelector('[data-ncx-settings-pop]').getBoundingClientRect().height);`);
+    for (const t of ['money', 'research', 'lifecycle', 'claude', 'history', 'traders']) { await tabTo(t); await sleep(250); await shot('cortex-control-' + t + '-1280'); }
+    ok('...the popup keeps one height whichever tab shows', await js(`return Math.round(document.querySelector('[data-ncx-settings-pop]').getBoundingClientRect().height);`) === boxH);
+    await tabTo('money');
+    ok('Money: the eight fields four across, the three daily-loss choices side by side', await js(`var f=[...${q('[data-ncx-group="money"] .ncx-grid')}.children].map(function(e){return Math.round(e.getBoundingClientRect().top);}), b=[...${q('[data-ncx-field="limits.dailyLossAction"]')}.querySelectorAll('button')].map(function(e){return Math.round(e.getBoundingClientRect().top);});
+      return f.length === 8 && f.slice(0,4).every(function(x){return x===f[0];}) && f[4] > f[0] && b.length === 3 && b.every(function(x){return x===b[0];});`));
+    await tabTo('overview');
     ok('...no Off/Paper switch (Tony 2026-12-07); a stored mode of off offers Turn back on (NC11: and says Off)', await js(`return !document.querySelector('[data-ncx-settings-pop] [data-ncx-mode]') && !!${q('[data-ncx="turn-on"]')} && !${q('[data-ncx-status="on"]')} && !!${q('[data-ncx-status="off"]')};`));
     ok('NC11: no subtitle; every section heads with its title and a "?" (the old paragraphs gone), status buttons side by side at one height',
       await js(`var p=document.querySelector('[data-ncx-settings-pop]'), gs=[...p.querySelectorAll('[data-ncx-group]')], b=[...p.querySelectorAll('[data-ncx-group="status"] .ncx-par > button')];
@@ -111,6 +122,7 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
     ok('...the money fields show the plan\'s values as defaults (no ceiling)', await js(`return ${q('[data-ncx-field="limits.book"]')}.value === '5000' && /Default \\$5,000/.test(${q('[data-ncx-group="money"]')}.innerText) && /\\$12\\.50 to \\$62\\.50/.test(${q('[data-ncx-group="money"]')}.innerText);`));
 
     console.log('\n2. Saving');
+    await tabTo('money');
     await setField('limits.book', 4000);
     ok('a changed limit is saved as Tony with its reason, and the page shows the new version', await until(`/Version 1 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.p === '/settings' && x.body.author === 'tony' && x.body.settings.limits && x.body.settings.limits.book === 4000 && x.body.settings.limits.maxDeployed === 2400 && x.body.settings.limits.maxPosition === 1200 && /book .*scaled/.test(x.body.reason)),
       JSON.stringify(bot.posted.slice(-1)));
@@ -137,6 +149,7 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
 
     console.log('\n2b. Staying current (Batch 16 HR4)');
     const fr = q('[data-ncx-group="fresh"]');
+    await tabTo('research');   // showing its tab is what reads the sources
     ok('opening it reads each source: its newest copy, the day\'s count, who asked last', await until(`${fr}.querySelectorAll('[data-ncx-fresh]').length === 7 && /1 of 4 today/.test(${fr}.innerText) && /Day Scout/.test(${fr}.innerText) && /ChatGPT needs Tony/.test(${fr}.innerText)`, 5000), await js(`return ${fr}.innerText;`));
     ok('...a used-up source cannot be pressed, another can', await js(`return ${q('[data-ncx="fresh-calendar"]')}.disabled && !${q('[data-ncx="fresh-news"]')}.disabled;`));
     await js(`${q('[data-ncx="fresh-news"]')}.click(); 1`);
@@ -157,7 +170,7 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
       return o === 'fable-,opus-,sonnet+,haiku+' && a.value === 'sonnet' && /Opus 5\.5 · needs a paid plan/.test(a.innerText);
     })()`, 6000), await js(`var a=${q('[data-ncx-field="strategist.free_premarket"]')}; return a ? [...a.options].map(function(x){return x.value+':'+x.disabled}).join(',') : 'none';`));
     ok('...and says when the Free menu was read', await js(`return /Claude Free read /.test(${q('[data-ncx-group="strategist"]')}.innerText);`), await js(`return ${q('[data-ncx-group="strategist"]')}.innerText;`));
-    ok('...its parts keep an even 12 px between them (Tony 2026-12-15: the boxes touched)', await js(`var k=[...${q('[data-ncx-group="strategist"]')}.children].filter(e=>e.tagName!=='SUMMARY'&&e.offsetParent).map(e=>e.getBoundingClientRect()); return k.length>3 && k.slice(1).every((r,i)=>{ var g=r.top-k[i].bottom; return g>=11.5&&g<=18.5; });`));
+    ok('...its parts keep an even 12 px between them (Tony 2026-12-15: the boxes touched)', await js(`var k=[...${q('[data-ncx-group="strategist"]')}.children].filter(e=>!e.matches('.ncx-h')&&e.offsetParent).map(e=>e.getBoundingClientRect()); return k.length>3 && k.slice(1).every((r,i)=>{ var g=r.top-k[i].bottom; return g>=11.5&&g<=18.5; });`));
     await until(`!document.querySelector('[data-ncx-settings-pop] .ncx-busy')`, 8000); await sleep(300);
     await setField('strategist.free_postclose', 'haiku');
     ok('...picking a Free model saves it', await until(`true`, 100) && await (async () => { for (let i = 0; i < 60 && !bot.posted.some((x) => x.body.settings && x.body.settings.strategist && x.body.settings.strategist.free_postclose === 'haiku'); i++) await sleep(100); return bot.posted.some((x) => x.body.settings && x.body.settings.strategist && x.body.settings.strategist.free_postclose === 'haiku'); })());
@@ -200,8 +213,18 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
     console.log('\n5. Tablet and phone');
     for (const [w, label] of [[820, 'tablet'], [390, 'phone']]) {
       await size(w, 900); await sleep(500);
-      ok(`${label}: one column, nothing wider than the screen`, await js(`var cols=document.querySelectorAll('[data-ncx-settings-pop] .ncx-col'); var a=cols[0].getBoundingClientRect(), b=cols[1].getBoundingClientRect(); var wide=[...document.querySelectorAll('[data-ncx-settings-pop] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }); return b.top > a.bottom - 1 && wide.length === 0;`),
-        await js(`return [...document.querySelectorAll('[data-ncx-settings-pop] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1; }).slice(0,4).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);}).join(' ');`));
+      const bad = [];
+      for (const t of ['overview', 'money', 'traders', 'research', 'lifecycle', 'claude', 'history']) {
+        await tabTo(t); await sleep(150);
+        const r = JSON.parse(await js(`var p=document.querySelector('[data-ncx-settings-pop]'), cards=[...p.querySelectorAll('[data-ncx-panel="${t}"] > *')].filter(function(e){return e.offsetParent;}).map(function(e){return e.getBoundingClientRect();}),
+          wide=[...p.querySelectorAll('[data-ncx-panel="${t}"] *')].filter(function(e){ var r=e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).slice(0,3).map(function(e){return e.className+':'+Math.round(e.getBoundingClientRect().right);}),
+          tab=p.querySelector('[data-ncx-tab="${t}"]').getBoundingClientRect(), bar=p.querySelector('.ncx-tabs').getBoundingClientRect();
+          return JSON.stringify({ one: cards.every(function(c){ return Math.abs(c.left - cards[0].left) < 1; }), wide: wide, tabIn: tab.left >= bar.left - 1 && tab.right <= bar.right + 1 });`));
+        if (!r.one || r.wide.length || !r.tabIn) bad.push(t + ':' + JSON.stringify(r));
+        if (label === 'phone') await shot('cortex-control-' + t + '-390');
+      }
+      ok(`${label}: every tab one column, nothing wider than the screen, the chosen tab scrolled into view`, bad.length === 0, bad.join(' '));
+      ok(`${label}: the tabs sit on their own row under the title`, await js(`var p=document.querySelector('[data-ncx-settings-pop]'); return p.querySelector('.ncx-tabs').getBoundingClientRect().top > p.querySelector('.stp-tt').getBoundingClientRect().bottom - 1;`));
     }
     console.log('\n6. A changed field keeps its value and shows its own save mark (Tony 2026-12-15)');
     await size(1280 + 224, 900); await sleep(500);
@@ -216,6 +239,7 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
     const val = (key) => js(`return ${q(`[data-ncx-field="${key}"]`)}.value;`);
     const stored = () => bot.versions[bot.versions.length - 1].settings;
     const n0 = bot.versions.length;
+    await tabTo('money');
     await js(`__watch('limits.maxPositions'); 1`);
     await type('limits.maxPositions', '9'); await type('limits.dailyLossPct', '4');   // straight on to the next field, still typing there
     await sleep(250);
@@ -248,7 +272,7 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
     await setField('strategist.postclose', 'claude_code/sonnet');
     await js(`var x=${q('[data-ncx-field="limits.shortsAllowed"]')}; x.click(); 1`); await sleep(200);
     await shot('cortex-control-marks');
-    await js(`${q('[data-ncx-group="shorts"]')}.scrollIntoView({block:'start'}); 1`); await sleep(150); await shot('cortex-control-marks-b');
+    await tabTo('traders'); await shot('cortex-control-marks-b'); await tabTo('money');
     ok('...the Traders table, a model and a checkbox save the same way', await until(`${q('[data-ncx-mark="limits.shortsAllowed"]')}.dataset.s === 'saved'`, 8000) && stored().limits.styleShare.day === 0.45 && stored().limits.maxPositions === 5 && stored().limits.dailyLossAction === 'pause' && stored().strategist.postclose === 'claude_code/sonnet');
     await size(390, 900); await sleep(600);
     await setField('limits.book', 250000); await setField('limits.styleShare.swing', 30); await setField('strategist.premarket', 'claude_code/sonnet');
