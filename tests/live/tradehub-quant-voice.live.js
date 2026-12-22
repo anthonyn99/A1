@@ -59,7 +59,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   });
   const { js, until, size, boot, shot } = driver(c);
   const hear = () => api.posted.hear || [];
-  const ai = () => (api.posted.iris || []).map((b) => ({ body: { messages: [{ content: b.text }] } }));   // the questions Claude was asked
+  const ai = () => (api.posted.iris || []).map((b) => ({ body: { messages: [{ content: String(b.text).split('\n').pop() }] } }));   // the questions Claude was asked
   const speech = () => (api.posted.orca || []).filter((x) => x.p === '/v1/audio/speech').map((x) => JSON.parse(x.body || '{}'));
   const micLive = () => js(`return window.__streams.some(function(s){ return s.getTracks().some(function(t){ return t.readyState === 'live'; }); });`);
   const mode = () => js(`var m=document.querySelector('[data-nq-mic]')||document.querySelector('[data-nq-talk]'); return m ? m.dataset.mode || 'off' : 'none';`);
