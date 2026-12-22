@@ -130,7 +130,9 @@ export function room(state, { style, side }, L = LIMITS) {
  *  Scalp), on a stock Alpaca marks fractionable; its stop goes on right after the fill (quant-bot lib/orders.js). Sizes
  *  step by FRACTION; an order is at least MIN_NOTIONAL dollars (Alpaca's minimum). */
 export const FRACTION = 0.001, MIN_NOTIONAL = 1;
+/** May this entry take a fraction of a share? Only a Day or Scalp long (flat by the close, so a DAY stop covers it). */
 export const fractionalOK = (o) => o.side === 'long' && dayStyle(o.style);
+/** `x` shares rounded down to FRACTION (a thousandth of a share). */
 export const floorFraction = (x) => Math.floor(x / FRACTION + 1e-6) * FRACTION;
 
 /** Shares for an entry: the conviction's risk over the stop distance, then every cap → { shares, riskUsd, notional, capped }.
