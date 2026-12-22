@@ -26,6 +26,8 @@ import { askWhole } from './gemini.js';
 
 export const AUDIO_MAX = 2_000_000;   // base64 characters: 45 s of 16 kHz WAV is about 1.9 M (the page trims the quiet off)
 export const MIN_SPEECH_MS = 200;     // the page's measure of voice in the clip; under this nobody is asked
+// Accurate hearing waits this long for Gemini before Whisper takes the clip (Gemini took 10 to 40 s live, 2026-12-22).
+export const GEMINI_WAIT_MS = 12_000;
 export const GROQ_STT = 'https://api.groq.com/openai/v1/audio/transcriptions';
 export const GROQ_MODEL = 'whisper-large-v3-turbo', WAI_MODEL = '@cf/openai/whisper-large-v3-turbo';
 export const TIMEOUT_MS = 15_000;
@@ -186,8 +188,12 @@ export async function hear(env, req) {
   const clip = { b64: audio, bytes: b64bytes(audio), mime, ext, hint: hint(b.watchlist) };
   const L = await Ledger.load(env), t0 = Date.now(), tried = [];
   try {
-    for (const [id, rung] of rungsFor(ext, b.prefer === 'fast' ? 'fast' : 'accurate')) {
-      const r = await rung(env, L, clip);
+    const order = rungsFor(ext, b.prefer === 'fast' ? 'fast' : 'accurate'), wait = Number(env.HEAR_GEMINI_MS) || GEMINI_WAIT_MS;
+    for (const [i, [id, rung]] of order.entries()) {
+      // Gemini with Whisper still to come: only so long, then the clip moves on (its late answer is left unread).
+      const r = id === 'gemini' && i < order.length - 1
+        ? await Promise.race([rung(env, L, clip), new Promise((ok) => setTimeout(() => ok({ why: 'no answer in ' + wait / 1000 + ' s' }), wait))])
+        : await rung(env, L, clip);
       if (r.ok) {
         const junk = invented(r.text, { watchlist: b.watchlist, speechMs });
         return json({ ok: true, text: junk ? '' : r.text, provider: r.provider, model: r.model, ms: Date.now() - t0, tried: tried.concat(r.tried || []), ...(junk ? { dropped: r.text.slice(0, 120) } : {}) });

@@ -198,6 +198,14 @@ const GROQ = 'api.groq.com', FLASH = 'gemini-3.8-flash', LITE = 'gemini-3.5-flas
   r = await call(env, { ...WAV, prefer: 'fast' });
   ok('Fast hearing chosen: a WAV goes to Whisper first, Gemini untouched', r.status === 200 && r.body.provider === 'groq' && !P.calls.includes(FLASH), JSON.stringify({ body: r.body, calls: P.calls }));
 
+  env = await mkEnv(); env.HEAR_GEMINI_MS = '60'; P.reset();
+  const realF = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (String(url).includes(FLASH) ? new Promise(() => {}) : realF(url, init));
+  P.plan[GROQ] = [{ body: { text: 'Debrief me.', segments: [{ text: 'Debrief me.', no_speech_prob: 0.02, avg_logprob: -0.2 }] } }];
+  r = await call(env, WAV);
+  globalThis.fetch = realF;
+  ok('Accurate hearing with Gemini slow: past its wait, Whisper answers (never 40 s)', r.status === 200 && r.body.provider === 'groq' && /no answer in/.test(r.body.tried[0].why), JSON.stringify(r.body));
+
   console.log('\nRefused');
   env = await mkEnv(); P.reset();
   ok('no Orca key → 401', (await call(env, CLIP, { key: null })).status === 401);
