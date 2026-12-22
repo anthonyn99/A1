@@ -154,7 +154,7 @@ async function n10a({ js, until, tab }) {
         if (v2) { var p=b.closest('.tbv2-seg').querySelector('.tbv2-seg-pill'), R=b.getBoundingClientRect(), Q=p&&p.getBoundingClientRect();
           return [b.getAttribute('aria-selected'), !!Q && Math.abs(Q.left-R.left)<=3 && Math.abs(Q.width-R.width)<=3 && getComputedStyle(p).backgroundColor!=='rgba(0, 0, 0, 0)' ? 'pill' : 'no pill', 'none']; }
         return [b.getAttribute('aria-selected'), css.backgroundColor, css.filter];`);
-      ok('TR5', 'Control selects the tab in purple while the pointer stays over it', colorAfterClick.join('|') === ['true', document.documentElement ? (await js("return document.documentElement.classList.contains('tb-v2')") ? 'pill' : purple) : purple, 'none'].join('|'), colorAfterClick);
+      ok('TR5', 'Control selects the tab in purple while the pointer stays over it', colorAfterClick.join('|') === ['true', colorAfterClick[1] === 'pill' || colorAfterClick[1] === 'no pill' ? 'pill' : purple, 'none'].join('|'), colorAfterClick);
       await js("document.querySelector('[data-ctl-sub=quant]').click(); 1");
       ok('TR5', 'BOATS uses the existing Alpaca key in Control', await until("document.querySelector('[data-provider=alpaca-boats]')?.dataset.state === 'Not used yet'", 5000));
 
