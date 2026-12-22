@@ -104,16 +104,29 @@ export function bollinger(c, n = 20, k = 2) {
   return { mid, upper, lower, width };
 }
 
+/** Where each trading day starts in a run of bars: the industry's 20:00-to-20:00
+ *  day (see clock.js tradeDate), so overnight bars from 20:00 New York belong to the
+ *  day they lead into and the 04:00 pre-market does not start VWAP over at midnight.
+ *  `starts[i]` is 1 where bar `i` opens a new day. */
+export function tradeDayStarts(bars) {
+  const { day, minute } = nyDays(bars.map((b) => b.t)), starts = new Uint8Array(bars.length);
+  for (let i = 1; i < bars.length; i++) {
+    const eve = minute[i] >= 1200, prevEve = minute[i - 1] >= 1200;
+    starts[i] = day[i] !== day[i - 1] ? (prevEve && !eve && bars[i].t - bars[i - 1].t < 12 * 3_600_000 ? 0 : 1) : (eve && !prevEve ? 1 : 0);
+  }
+  return starts;
+}
+
 /** Session VWAP: cumulative `Σ(tp·v)/Σv`, `tp = (h+l+c)/3`, starting again at
  *  each session start. `sessionStart(bar, prevBar)` says where one begins; by
- *  default a new New York date. Null while the session has no volume. */
+ *  default a new trading day (tradeDayStarts). Null while the session has no volume. */
 export function vwap(bars, { sessionStart } = {}) {
   const out = nulls(bars.length);
-  const day = sessionStart ? null : nyDays(bars.map((b) => b.t)).day;
+  const starts = sessionStart ? null : tradeDayStarts(bars);
   let pv = 0, vol = 0;
   for (let i = 0; i < bars.length; i++) {
     const b = bars[i];
-    if (i > 0 && (sessionStart ? sessionStart(b, bars[i - 1]) : day[i] !== day[i - 1])) { pv = 0; vol = 0; }
+    if (i > 0 && (sessionStart ? sessionStart(b, bars[i - 1]) : starts[i])) { pv = 0; vol = 0; }
     const v = volOf(b);
     pv += (b.h + b.l + b.c) / 3 * v;
     vol += v;
