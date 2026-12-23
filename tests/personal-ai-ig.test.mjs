@@ -3,7 +3,7 @@
 // photo); no network and no real Instagram content.
 // Run: node tests/personal-ai-ig.test.mjs
 import { withPass } from './pass-worker.mjs';
-import rawWorker, { igContext, igMedia, igParseSession, igPostOf, igWhy, igCodeToId } from '../workers/personal-ai/worker.js';
+import rawWorker, { igContext, igMedia, igParseSession, igPostOf, igWhy, igCodeToId, igRefererOk } from '../workers/personal-ai/worker.js';
 const worker = withPass(rawWorker);
 
 let pass = 0, fail = 0;
@@ -140,6 +140,13 @@ res = await post('/ig/disconnect', { key });
 ok('the old key no longer works after a reconnect', res.status === 403);
 res = await post('/ig/disconnect', { key: key2 });
 ok('disconnect forgets the session', res.j.ok && !kv.has('ig_sess'));
+
+// The open relays (/ig/media, /ig/thumb, /ig/px) refuse other sites' pages.
+console.log('\nRelay referers');
+ok('our pages and no Referer at all are let through', igRefererOk('https://a1-priv.av1.workers.dev/everwell.html') && igRefererOk('https://anthonyn99.github.io/A1/') && igRefererOk('http://localhost:8080/x') && igRefererOk(null) && igRefererOk(''));
+ok('another site, or a look-alike host, is refused', !igRefererOk('https://evil.example/') && !igRefererOk('https://a1-priv.av1.workers.dev.evil.example/') && !igRefererOk('https://anthonyn99.github.io.evil.example/') && !igRefererOk('http://localhost.evil.example/'));
+res = await worker.fetch(new Request('https://personal-ai.av1.workers.dev/ig/px?u=' + encodeURIComponent(CDN + 'a.jpg'), { headers: { Referer: 'https://evil.example/page' } }), env, { waitUntil() {} });
+ok('a relay call from another site gets 403', res.status === 403);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
