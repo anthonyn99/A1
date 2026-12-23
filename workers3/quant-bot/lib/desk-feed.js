@@ -17,9 +17,10 @@ export const EVENTS_KEY = 'desk:events', EVENTS_MAX = 200, FEED_GAP_MS = 15 * 60
 const firstLine = (s, n = 200) => String(s || '').split('\n').map((x) => x.trim()).find(Boolean)?.slice(0, n) || null;
 const pf = (x) => (x == null ? 'n/a' : x === Infinity || x > 99 ? 'no losses' : Number(x).toFixed(2));
 
-/** Batch 7: the desk each scheduled session belongs to (Tony 2026-12-08: Day before the open, Scalp at midday, Swing
- *  after the close; Invest on Saturday and Wednesday after the close, named by the run itself). */
-export const SESSION_DESK = { premarket: 'day', midday: 'scalp', postclose: 'swing', invest: 'invest' };
+/** Batch 7: the desk each scheduled session belongs to (Day before the open, Swing at midday and after the close since
+ *  2026-12-23, Invest on Saturday and Wednesday after the close, Scalp on Saturday afternoon). A run's own `role` comes
+ *  first, so the midday runs from before 2026-12-23 stay Scalp's. */
+export const SESSION_DESK = { premarket: 'day', midday: 'swing', postclose: 'swing', invest: 'invest', scalp: 'scalp' };
 /** A result row's desk: its own, its report's, or its spec's. */
 export const rowDesk = (r) => { const d = r && (r.role || (r.report && r.report.role) || (r.spec && roleOf(r.spec))); return ROLES.includes(d) ? d : null; };
 /** A run's desk: the run's own `role`, else its session's, else the desk most of its proposals belong to, else Day. */
