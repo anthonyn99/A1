@@ -523,7 +523,7 @@ globalThis.fetch = async (url, opts = {}) => {
     globalThis.fetch = prev;
     // TaskHub's own reminders code is untouched by this route: the send path and the scoping function are the same text.
     const rs = fs.readFileSync(REM, 'utf8');
-    ok('TaskHub\'s reminders path does not call the quant route (runReminders → sendFCM only)', /async function runReminders[\s\S]*?sendFCM\(projectId, token, title, id, accessToken, dash/.test(rs) && !/runReminders[\s\S]{0,8000}handleQuantPush/.test(rs.slice(rs.indexOf('async function runReminders'), rs.indexOf('async function maybeReschedule'))));
+    ok('TaskHub\'s reminders path does not call the quant route (runReminders → sendFCM only)', /async function runReminders[\s\S]*?sendFCM\(projectId, token, title, id, accessToken, dash/.test(rs) && !/runReminders[\s\S]{0,8000}handleQuantPush/.test(rs.slice(rs.indexOf('async function runReminders'), rs.indexOf('async function sendFCM'))));
   }
 
   console.log('\nB10: a kind that is On fires with no rule of Tony\'s (his screen: "No alerts yet"), and every kind sent once');
