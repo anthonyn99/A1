@@ -265,7 +265,8 @@ export default {
       try {
         return await handleFixDashboards(request, env, origin);
       } catch (e) {
-        return json({ ok: false, error: e.message || 'server error', stack: (e.stack||'').slice(0,400) }, origin, 500);
+        console.error(path, e && e.stack);
+        return json({ ok: false, error: e.message || 'server error' }, origin, 500);
       }
     }
 
@@ -273,7 +274,8 @@ export default {
       try {
         return await handleNotifDebug(request, env, origin);
       } catch (e) {
-        return json({ ok: false, error: e.message || 'server error', stack: (e.stack||'').slice(0,400) }, origin, 500);
+        console.error(path, e && e.stack);
+        return json({ ok: false, error: e.message || 'server error' }, origin, 500);
       }
     }
 
