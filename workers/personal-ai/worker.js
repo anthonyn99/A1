@@ -3219,15 +3219,17 @@ function fsDecode(val) {
 }
 
 // ── Service-account access token (ported from taskhub-reminders). Cached in
-//    memory + KV under a key of its own so it can't clobber the
-//    reminders worker's 'gat' entry even though both share the KV namespace. ──
+//    memory + KV as 'gat', the entry taskhub-reminders, keychain-sync and
+//    vault-pw-sync already share: same namespace, project, scopes and shape, so
+//    one token an hour serves all four (it had its own 'pai_gat', a second KV
+//    write every hour). ──
 let _googleToken = null;
 async function getGoogleAccessToken(env) {
   const nowSec = Math.floor(Date.now() / 1000);
   if (_googleToken && _googleToken.expiresAt > nowSec + 300) return _googleToken.token;
   if (env.TOKEN_CACHE) {
     try {
-      const kv = await env.TOKEN_CACHE.get('pai_gat', 'json');
+      const kv = await env.TOKEN_CACHE.get('gat', 'json');
       if (kv && kv.expiresAt > nowSec + 300) { _googleToken = kv; return kv.token; }
     } catch (e) { console.warn('KV read error:', e.message); }
   }
@@ -3257,7 +3259,7 @@ async function getGoogleAccessToken(env) {
   const entry = { token: j.access_token, expiresAt: nowSec + 3600 };
   _googleToken = entry;
   if (env.TOKEN_CACHE) {
-    try { await env.TOKEN_CACHE.put('pai_gat', JSON.stringify(entry), { expirationTtl: 3300 }); } catch (e) { console.warn('KV write error:', e.message); }
+    try { await env.TOKEN_CACHE.put('gat', JSON.stringify(entry), { expirationTtl: 3300 }); } catch (e) { console.warn('KV write error:', e.message); }
   }
   return entry.token;
 }
