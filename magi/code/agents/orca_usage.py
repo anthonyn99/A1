@@ -27,6 +27,8 @@ CACHE_S = 30.0
 #: Where ORCA was not found is not asked again for this long (no retry storm on a PC with ORCA stopped).
 MISS_S = 60.0
 TIMEOUT_S = 4.0
+#: A write may wait on a kickstart send (up to 90 s in ORCA) or a forced reset post.
+SEND_S = 120.0
 #: ORCA moves off 8000 when MAGI holds it (ORCA app/localport.py): its first free fallback ports.
 CANDIDATES = (8000, 8010, *range(8050, 8060))
 
@@ -85,7 +87,7 @@ def ask(method: str, path: str, body: dict | None = None) -> tuple[int, dict | N
                                  data=None if body is None else json.dumps(body).encode("utf-8"),
                                  headers={"X-Orca-Profile": _profile(), "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=30 if ("read=1" in path or method != "GET") else TIMEOUT_S) as r:
+        with urllib.request.urlopen(req, timeout=SEND_S if method != "GET" else 30 if "read=1" in path else TIMEOUT_S) as r:
             got = json.loads(r.read().decode("utf-8"))
             return r.status, got if isinstance(got, dict) else None
     except urllib.error.HTTPError as e:
