@@ -621,6 +621,54 @@
       "delete": true,
       "approved": "2026-12-22: Tony asked for every bug found during the usage move to ORCA to be fixed"
     }
+    {
+      "id": "magi-old-agent-limits",
+      "store": "disk",
+      "program": "magi",
+      "category": "unused",
+      "capDays": 14,
+      "glob": "data/{profile}/agent_limits.json*",
+      "owner": "magi/code/agents/limits.py (Claude and Codex in ORCA since 2026-12-23; the browser units moved to browser_limits.json)",
+      "reason": "MAGI's old limits and usage file for every unit. ORCA keeps Claude's and Codex's figures (ORCA data/<profile>/usage.json, imported from this file once) and the browser units write browser_limits.json, so nothing writes or reads it any more. 14 days after its last write, so a PC whose ORCA updates late still imports it first.",
+      "delete": true,
+      "approved": "2026-12-23: Phase 6 of the usage move Tony asked for (ORCA docs/usage-move.md), which retires these files through this registry"
+    },
+    {
+      "id": "magi-old-reset-reminders",
+      "store": "disk",
+      "program": "magi",
+      "category": "unused",
+      "capDays": 14,
+      "glob": "data/{profile}/*_resets.*",
+      "owner": "magi/engine/claude_resets.py (only shows ORCA's panel since 2026-12-23; ORCA app/usage/resets.py posts the resets)",
+      "reason": "MAGI's reset-reminder settings and state (claude_resets.json, codex_resets.json, a leftover .tmp). ORCA imported them into its own data/<profile>/ files and posts the reset times; MAGI's loop is gone. 14 days after the last write, so a PC whose ORCA updates late still imports them first.",
+      "delete": true,
+      "approved": "2026-12-23: Phase 6 of the usage move Tony asked for (ORCA docs/usage-move.md), which retires these files through this registry"
+    },
+    {
+      "id": "magi-old-kickstart",
+      "store": "disk",
+      "program": "magi",
+      "category": "unused",
+      "capDays": 14,
+      "glob": "data/{profile}/*kickstart.*",
+      "owner": "magi/engine/kickstart.py (only shows ORCA's panel since 2026-12-23; ORCA app/usage/kickstart.py sends it)",
+      "reason": "MAGI's kickstart settings and state (kickstart.json, codex_kickstart.json, a leftover .tmp). ORCA imported them into its own data/<profile>/ files and sends the kickstart; MAGI's loop is gone. 14 days after the last write, so a PC whose ORCA updates late still imports them first.",
+      "delete": true,
+      "approved": "2026-12-23: Phase 6 of the usage move Tony asked for (ORCA docs/usage-move.md), which retires these files through this registry"
+    },
+    {
+      "id": "magi-old-machine-kickstart-claims",
+      "store": "disk",
+      "program": "magi",
+      "category": "unused",
+      "capDays": 2,
+      "glob": "data/_kickstart_claims/*.json",
+      "owner": "ORCA app/usage/kickstart.py _claims_dir (ORCA's own %LOCALAPPDATA%\\orch\\kickstart_claims since 2026-12-23)",
+      "reason": "The machine-wide claims folder MAGI's kickstart and then ORCA's used until 2026-12-23. ORCA claims in its own folder now and MAGI sends nothing, so a claim left here is spent once its day is over.",
+      "delete": true,
+      "approved": "2026-12-23: Phase 6 of the usage move Tony asked for (ORCA docs/usage-move.md), which retires these files through this registry"
+    }
   ],
   "handledElsewhere": [
     "KV caches, tokens and locks that expire on their own (expirationTtl): newshub-api (meta, quota_block, stage:*, cal, summary, quotes, locks), WX_CACHE, PV_CACHE, oi:state, oi:toks, oi:sched, gat/pw_gat/oi:gat/kroger_tok, reset:, fail:, wb_account, tesla labels",
@@ -629,6 +677,7 @@
     "MAGI Code Mode sandboxes: magi/code/sandbox.py sweep() at startup",
     "MAGI artifacts over 200 files: BrowserProvider._prune_artifacts after each save",
     "MAGI upload folders: removed with their run or brainstorm session",
+    "ORCA's handover folder (%LOCALAPPDATA%\\orch\\handover): ORCA app/usage/handover.py removes MAGI's old <profile>-<job>.magi.json once it is a day old; MAGI's emptied login folder (magi/profiles/<profile>/cli): magi/code/agents/slots.py move_logins",
     "index.html _freeWebStorage and riftiq WR_EVICTABLE: quota relief for regenerable caches when localStorage is full"
   ],
   "never": [
