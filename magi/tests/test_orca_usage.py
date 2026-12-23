@@ -252,3 +252,35 @@ def test_the_routes_forward_to_orca_and_say_when_it_is_away(panels, monkeypatch)
     r = c.post("/api/units/codex/resets", json={"enabled": False, "evil": 1}, headers=h)
     assert r.status_code == 200 and r.json()["resets_push"]["enabled"] is False
     assert ("PUT", "/v1/usage/resets/codex", {"enabled": False}) in calls
+
+
+def test_the_units_sheet_hears_how_far_behind_orca_is(monkeypatch):
+    """Veda's ORCA sat 32 commits behind unnoticed (2026-12-23): /healthz's "update" reaches the sheet."""
+    import io
+    import json as _json
+
+    asked = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(orca_usage, "port", lambda: 8010)
+    monkeypatch.setattr(orca_usage.urllib.request, "urlopen",
+                        lambda url, timeout=None: (asked.append(url), Resp(_json.dumps(
+                            {"service": "orca", "update": {"behind": 32, "stuck": True,
+                                                           "blocked_by": [".claude/settings.json"], "checked_at": 1.0,
+                                                           "head": "abc"}}).encode()))[1])
+    orca_usage.invalidate()
+    got = orca_usage.update_status()
+    assert got == {"behind": 32, "stuck": True, "blocked_by": [".claude/settings.json"], "checked_at": 1.0}
+    assert orca_usage.update_status() == got and len(asked) == 1  # reused, not asked again
+    orca_usage.invalidate()
+
+
+def test_no_orca_no_update_line():
+    orca_usage.invalidate()
+    assert orca_usage.update_status() is None
