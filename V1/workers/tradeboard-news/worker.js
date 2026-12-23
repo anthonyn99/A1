@@ -3516,13 +3516,11 @@ async function writeRawFallback(env, meta, articles, events){
 }
 
 // Delete all staging keys for a build.
+// Only the meta key is deleted: without it a stray late stage call answers 410
+// instead of running the build again. The other three expire with STAGE_TTL on
+// their own, and a delete spends the same 1,000-a-day budget as a write.
 async function cleanupStage(env, k){
-  await Promise.all([
-    env.NEWSHUB_CACHE.delete(k.meta).catch(()=>{}),
-    env.NEWSHUB_CACHE.delete(k.articles).catch(()=>{}),
-    env.NEWSHUB_CACHE.delete(k.events).catch(()=>{}),
-    env.NEWSHUB_CACHE.delete(k.enriched).catch(()=>{}),
-  ]);
+  await env.NEWSHUB_CACHE.delete(k.meta).catch(()=>{});
 }
 
 // Handle a single stage invocation. Returns a Response (the dispatcher ignores
