@@ -39,6 +39,7 @@ const TARGETS = [
   'workers/studyos-ai/worker.js',
   'workers2/trade-dashboard/worker.js',
   'workers2/index-backups/worker.js',
+  'workers2/taskhub-weather-api/worker.js',
   'workers/studyos-files/worker.js',
   'V1/workers/studyos-files/worker.js',
 ];
