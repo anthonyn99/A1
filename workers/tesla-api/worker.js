@@ -34,7 +34,7 @@
 //        → whether a vehicle is linked, its name, and token freshness —
 //          without ever echoing the tokens themselves.
 //
-//   GET  /vehicle
+//   GET  /vehicle  (needs X-Firebase-AppCheck, since 2026-12-23)
 //        → what the widget's THTS.configure({endpoint:...}) actually calls.
 //          Refreshes the access token if needed (Tesla ROTATES the refresh
 //          token on every use — the new one is written back to KV immediately,
@@ -221,6 +221,10 @@ export default {
       if (url.pathname === '/admin/register-partner') return await handleRegisterPartner(url, request, env, cors);
       if (url.pathname === '/admin/status') return await handleStatus(url, env, cors);
       if (url.pathname === '/vehicle') {
+        // The reading holds the car's location and ?wake=1 wakes it: only
+        // TaskHub's own page (its App Check token) may ask.
+        const denied = await requireAppCheck(request, cors);
+        if (denied) return denied;
         return await handleVehicle(env, cors, url.searchParams.get('wake') === '1');
       }
       if (url.pathname === '/') {
