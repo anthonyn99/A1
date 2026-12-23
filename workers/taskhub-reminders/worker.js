@@ -1264,12 +1264,19 @@ async function handleShield(path, request, env, origin, url) {
     const profile = String(body.profile || '').toLowerCase();
     if (!SHIELD_PROFILES.includes(profile)) return json({ ok: false, error: 'bad profile' }, origin, 400);
 
-    const lock = await getJSON(env, jKey('applock', `${profile}_shield`));
+    const lockKey = jKey('applock', `${profile}_shield`);
+    const lock = await getJSON(env, lockKey);
     if (lock) {
+      // The same guess budget as every /auth lock: a passcode may be short
+      // (any length is allowed), so unlimited online guessing would find it.
+      const wait = await guessBlocked(env, lockKey);
+      if (wait) return throttled(wait, origin);
       const password = String(body.password || '');
       if (!password || !(await verifyHash(password, lock))) {
+        if (password) await guessFail(env, lockKey);
         return json({ ok: false, error: 'badpassword' }, origin, 403);
       }
+      await guessClear(env, lockKey);
     }
     // No passcode set: nothing to verify against. Same reasoning as the OFF
     // path — refusing would leave the user unable to set this up at all.
@@ -1359,12 +1366,17 @@ async function handleShield(path, request, env, origin, url) {
     // Lifting a lockdown requires the profile's Shield passcode, checked here
     // rather than trusted from the client. Raising one does not.
     if (!active) {
-      const rec = await getJSON(env, jKey('applock', `${profile}_shield`));
+      const lockKey = jKey('applock', `${profile}_shield`);
+      const rec = await getJSON(env, lockKey);
       if (rec) {
+        const wait = await guessBlocked(env, lockKey);
+        if (wait) return throttled(wait, origin);
         const password = String(body.password || '');
         if (!password || !(await verifyHash(password, rec))) {
+          if (password) await guessFail(env, lockKey);
           return json({ ok: false, error: 'badpassword' }, origin, 403);
         }
+        await guessClear(env, lockKey);
       }
       // No passcode set for that profile: nothing to verify against, and
       // refusing would strand every device in a lockdown nobody can lift.
