@@ -36,6 +36,8 @@ import { checkTrail, trailText, checkScaleOut, scaleOutText } from './trail.js';
 import { ALL_TFS, TF_WORDS, TF_MIN, isIntraday } from './timeframes.js';
 import { checkStyle, scalpHold } from './scalp.js';
 import { checkLeader, leaderOf } from './leader.js';
+import { PROSE_MAX } from './prose.js';
+export { PROSE_MAX, clipProse } from './prose.js';
 
 export const STRATEGY_V = 1, STRATEGY_V2 = 2;
 export const SESSIONS = ['regular', 'pre', 'post', 'overnight'];
@@ -207,24 +209,6 @@ export function riskValueOf(sizing = {}) {
 
 /** 'HH:MM' → minutes after midnight, or null when it is not HH:MM. */
 export const hhmm = (s) => (HHMM_RE.test(String(s || '')) ? +s.slice(0, 2) * 60 + +s.slice(3) : null);
-
-/** The longest each prose field of a spec may be (characters). */
-export const PROSE_MAX = Object.freeze({ thesis: 600, invalidation: 300, edge: 200 });
-
-/** A copy of `spec` with each over-long prose field cut to its limit at a word, ending in "...": a long thesis is
- *  trimmed, never a reason to refuse the strategy (2026-12-23, three Swing ideas died on Dec 21 for their length alone). */
-export function clipProse(spec) {
-  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return spec;
-  let out = spec;
-  for (const [k, n] of Object.entries(PROSE_MAX)) {
-    const v = spec[k];
-    if (typeof v !== 'string' || v.length <= n) continue;
-    const cut = v.slice(0, n - 3), at = cut.lastIndexOf(' ');
-    out = out === spec ? { ...spec } : out;
-    out[k] = (at > n * 0.6 ? cut.slice(0, at) : cut).replace(/[\s,;:.-]+$/, '') + '...';
-  }
-  return out;
-}
 
 function checkV2(spec, e) {
   if (spec.id != null && !ID_RE.test(String(spec.id))) e.push('the id is 3 to 40 lowercase letters, digits or dashes');
