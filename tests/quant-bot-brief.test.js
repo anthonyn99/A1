@@ -298,6 +298,11 @@ test('outbox: a failed run from an earlier day (closed late) makes no push; toda
   assert.match(runItem({ ...ok, session: 'invest' }, MON).body, /^Invest run:/);
   assert.match(runItem({ ...ok, session: 'now' }, MON).body, /^Research now:/);
   assert.match(runItem({ ...ok, session: 'odd' }, MON).body, /^Research run:/);
+  // 2026-12-23: a refusal for the deflated Sharpe alone is named a near miss.
+  const near = { pass: false, reasons: ['deflated Sharpe 0.24, under 0.5 for the variants tried'] }, bad = { pass: false, reasons: ['profit factor 0.9, under 1.2', 'deflated Sharpe 0.01'] };
+  assert.equal(runItem({ ...ok, session: 'premarket', results: JSON.stringify([near, near]) }, MON).body, 'Before the open: 0 passed, 2 refused (all near misses: only the luck test failed).');
+  assert.equal(runItem({ ...ok, session: 'premarket', results: JSON.stringify([near, bad]) }, MON).body, 'Before the open: 0 passed, 2 refused (1 near miss: only the luck test failed).');
+  assert.equal(runItem({ ...ok, session: 'premarket', results: JSON.stringify([bad]) }, MON).body, 'Before the open: 0 passed, 1 refused.');
 });
 
 test('a post-close run that finishes after the 17:15 template (the PC opened late) fills the brief when it is read', async (t) => {
