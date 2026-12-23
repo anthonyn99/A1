@@ -9,12 +9,12 @@
 // a file, and must never be committed — this repo auto-commits every turn.
 //
 // Usage:
-//   Git Bash:    CF_ANALYTICS_TOKEN=xxxx node workers/kv-usage.mjs [days]
-//   PowerShell:  $env:CF_ANALYTICS_TOKEN="xxxx"; node workers/kv-usage.mjs 7
+//   Git Bash:    CF_ANALYTICS_TOKEN=xxxx node tools/kv-usage.mjs [days]
+//   PowerShell:  $env:CF_ANALYTICS_TOKEN="xxxx"; node tools/kv-usage.mjs 7
 //
 // Needs an API token with:  Account -> Account Analytics -> Read
 //
-// Account 2 (workers2/):  CF_ACCOUNT=2 node workers/kv-usage.mjs 7
+// Account 2 (workers2/):  CF_ACCOUNT=2 node tools/kv-usage.mjs 7
 // (or CF_ACCOUNT=<32-hex account id> for any other account)
 
 const ACCOUNTS = { 1: 'b9a33dd573c14d5f446516ea8b46285f', 2: 'dbde452fc0d60264a7e9339460b7188c' };
