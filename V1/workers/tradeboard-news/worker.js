@@ -4285,8 +4285,9 @@ export default {
     // Operator / diagnostic routes the app never calls. Several spend Gemini or
     // source quota (/ai-test, /test-ai, /nim-scan, /_stage-debug?trigger=1) or
     // wipe state (/clear-cache, /reset-exhausted), and /calendar has no consumer
-    // in TradeBoard — so they need ?admin=<ADMIN_KEY>.
-    if (['/_stage-debug','/build-trace','/nim-scan','/ai-test','/reset-exhausted','/clear-cache','/test-ai','/calendar'].includes(url.pathname)){
+    // in TradeBoard — so they need ?admin=<ADMIN_KEY>. /_stage-status spends a
+    // KV LIST per hit (1,000 a day per account), so it is admin-only too.
+    if (['/_stage-status','/_stage-debug','/build-trace','/nim-scan','/ai-test','/reset-exhausted','/clear-cache','/test-ai','/calendar'].includes(url.pathname)){
       const denied = requireAdmin(url, env);
       if (denied) return denied;
     }
