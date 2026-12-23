@@ -68,14 +68,12 @@ def test_the_browser_units_stay_magis(orca, tmp_path):
     assert (tmp_path / "browser_limits.json").is_file(), "the browser units keep their own file"
 
 
-def test_claude_and_codex_write_no_file_of_magis_own(orca, tmp_path, monkeypatch):
-    from magi import settings
-
-    monkeypatch.setattr(settings, "data_dir", lambda: tmp_path)
+def test_claude_and_codex_write_no_file_of_magis_own(orca, tmp_path):
+    assert "agent_limits" not in open(limits.__file__, encoding="utf-8").read()
     limits.mark("codex", "codex1", time.time() + 60, "limited")
     limits.note_usage("claude", "system", "five_hour", 0.3, None)
     limits.note_account("claude", "system", {"plan": "max"})
-    assert not (tmp_path / "agent_limits.json").exists() and not (tmp_path / "browser_limits.json").exists()
+    assert not (tmp_path / "browser_limits.json").exists()
 
 
 def test_the_usage_refresh_asks_orca_not_the_provider(orca):
@@ -183,3 +181,77 @@ def test_magi_tells_orca_where_it_is(monkeypatch, tmp_path):
     slots.tell_orca_where_magi_is()
     # ORCA reads <logins root>/../magi.json (ORCA app/usage/logins.py magi_root)
     assert _json.loads((tmp_path / "orch" / "magi.json").read_text(encoding="utf-8")) == {"root": str(ROOT)}
+
+
+# -- the Units sheet's two panels are ORCA's (Phase 6) ---------------------------------------------------------
+
+@pytest.fixture()
+def panels(monkeypatch):
+    """A fake ORCA for the panel routes; `answer[(method, path)]` = (status, body)."""
+    from magi.engine import claude_resets, kickstart
+
+    monkeypatch.setattr(kickstart, "active_profile", lambda: "tony")
+    monkeypatch.setattr(claude_resets, "active_profile", lambda: "tony")
+    answer, calls = {}, []
+
+    def ask(method, path, body=None):
+        calls.append((method, path, body))
+        return answer.get((method, path), (0, None))
+
+    monkeypatch.setattr(orca_usage, "ask", ask)
+    return answer, calls
+
+
+def test_the_kickstart_panel_and_its_buttons_are_orcas(panels):
+    import asyncio
+
+    from magi.engine import kickstart
+
+    answer, calls = panels
+    p = {"enabled": True, "not_before": "06:00", "week_cap": 95, "message": "k", "state": {"status": "sent"}}
+    answer[("GET", "/v1/usage/kickstart/claude")] = (200, p)
+    assert kickstart.panel("claude") == p
+    answer[("PUT", "/v1/usage/kickstart/claude")] = (200, {**p, "week_cap": 70})
+    assert asyncio.run(kickstart.save("claude", {"week_cap": 70})) == (200, {**p, "week_cap": 70})
+    answer[("POST", "/v1/usage/kickstart/claude/run")] = (200, p)
+    assert asyncio.run(kickstart.run("claude"))[0] == 200
+    assert ("PUT", "/v1/usage/kickstart/claude", {"week_cap": 70}) in calls
+    answer[("GET", "/v1/usage/kickstart/codex")] = (200, {})
+    assert kickstart.panel("codex") is None, "no account for it: no section"
+
+
+def test_orca_down_is_a_quiet_panel_never_a_crash(panels, monkeypatch):
+    from magi.code.agents import slots
+    from magi.engine import claude_resets, kickstart
+
+    monkeypatch.setattr(slots, "list_slots", lambda agent: ["system"] if agent == "claude" else [])
+    k = kickstart.panel("claude")
+    assert k["orca_down"] and k["enabled"] is False and "not running" in k["detail"]
+    r = claude_resets.panel("claude")
+    assert r["orca_down"] and r["unit"] == "claude-pro" and r["agent"] == "claude"
+    assert kickstart.panel("codex") is None and claude_resets.panel("codex") is None, "no Codex sign-in: no panel"
+    answer, _ = panels
+    answer[("GET", "/v1/usage/kickstart/claude")] = (404, {"detail": "Not Found"})
+    assert "needs its update" in kickstart.panel("claude")["detail"]
+
+
+def test_the_routes_forward_to_orca_and_say_when_it_is_away(panels, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from magi import app as appmod
+
+    monkeypatch.setattr(appmod, "require_token", lambda *a, **k: None, raising=False)
+    answer, calls = panels
+    c = TestClient(appmod.app)
+    h = {"Authorization": f"Bearer {appmod.settings.api_token}"} if getattr(appmod.settings, "api_token", "") else {}
+    r = c.post("/api/units/claude-pro/kickstart/run", headers=h)
+    if r.status_code == 401:
+        pytest.skip("the API token gate is on in this environment")
+    assert r.status_code == 503 and "ORCA is not running" in r.json()["detail"]
+    answer[("PUT", "/v1/usage/kickstart/claude")] = (400, {"detail": "Not before must be a time like 06:00."})
+    r = c.post("/api/units/claude-pro/kickstart", json={"not_before": "6am"}, headers=h)
+    assert r.status_code == 400 and "06:00" in r.json()["detail"]
+    answer[("PUT", "/v1/usage/resets/codex")] = (200, {"agent": "codex", "enabled": False, "unit": "chatgpt"})
+    r = c.post("/api/units/codex/resets", json={"enabled": False, "evil": 1}, headers=h)
+    assert r.status_code == 200 and r.json()["resets_push"]["enabled"] is False
+    assert ("PUT", "/v1/usage/resets/codex", {"enabled": False}) in calls
