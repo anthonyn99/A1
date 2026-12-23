@@ -21,7 +21,9 @@ import { fileURLToPath } from 'node:url';
 
 const CODE = /\.(html?|js|mjs|cjs|jsx|ts|tsx|py|css|rs|ps1)$/i;
 const SCRIPT = /\.(html?|js|mjs|cjs|jsx|ts|tsx)$/i;
-const SKIP = /(^|\/)(docs|tests|Rules|node_modules|\.venv|vendor|dist|target)\/|\.min\.|(^|\/)package(-lock)?\.json$/;
+// Skills/ (A1-Priv) is the backup of installed third-party skills, not code written here; this file
+// names the words it looks for.
+const SKIP = /(^|\/)(docs|tests|Rules|Skills|node_modules|\.venv|vendor|dist|target)\/|\.min\.|\.test\.|(^|\/)test_[^/]*\.py$|(^|\/)tools\/rule-lint\.mjs$/;
 
 const BRITISH = new RegExp('\\b(' + [
   'colour', 'colours', 'coloured', 'colouring', 'centre', 'centres', 'centred', 'centring',
