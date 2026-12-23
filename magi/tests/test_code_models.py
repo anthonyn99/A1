@@ -49,17 +49,6 @@ CODEX_MODELS = {"models": [
      "supported_reasoning_levels": [{"effort": e} for e in ("low", "medium", "high", "xhigh")]},
     {"slug": "codex-auto-review", "visibility": "hide", "priority": 43},
 ]}
-CLAUDE_USAGE_OFF = {
-    "five_hour": {"utilization": 6.0, "resets_at": "2099-09-24T17:40:00+00:00"},
-    "seven_day": {"utilization": 1.0, "resets_at": "2099-10-01T05:00:00+00:00"},
-    "extra_usage": {"is_enabled": False, "monthly_limit": None, "used_credits": None,
-                    "disabled_reason": None, "user_disabled": True, "spend_limit_reached": False},
-}
-CODEX_USAGE_FREE = {"plan_type": "free", "rate_limit": {
-    "allowed": True, "limit_reached": False,
-    "primary_window": {"used_percent": 7, "limit_window_seconds": 2592000, "reset_at": 4102444800},
-    "secondary_window": None},
-    "credits": {"has_credits": False, "unlimited": False, "overage_limit_reached": False, "balance": None}}
 
 
 @pytest.fixture
@@ -179,12 +168,6 @@ def test_turning_credits_on_after_a_limit_lets_the_account_work_again(home, monk
     U.refresh("claude", "system", force=True)
     assert limits.blocked_until("claude", "system") is None, "credits on: the limit is lifted"
     assert M.credits("claude", "system")["enabled"] is True
-
-
-def _creds(home):
-    p = home / "creds.json"
-    p.write_text(json.dumps({"claudeAiOauth": {"accessToken": "tok", "expiresAt": (time.time() + 3600) * 1000}}))
-    return p
 
 
 def test_the_account_record_is_not_resent_when_nothing_changed(home, monkeypatch):

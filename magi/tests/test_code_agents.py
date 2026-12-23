@@ -270,10 +270,13 @@ def test_a_limit_is_remembered_until_it_resets(fresh_limits):
 
 def test_a_past_reset_time_does_not_block(fresh_limits):
     limits.mark("claude", "system", time.time() + 600)
-    d = json.loads((fresh_limits / "agent_limits.json").read_text())
-    d["claude:system"]["until"] = time.time() - 1
-    (fresh_limits / "agent_limits.json").write_text(json.dumps(d))
+    limits._load("claude")["claude:system"]["until"] = time.time() - 1
     assert limits.blocked_until("claude", "system") is None
+    limits.mark("browser", "chatgpt", time.time() + 600)
+    d = json.loads((fresh_limits / "browser_limits.json").read_text())
+    d["browser:chatgpt"]["until"] = time.time() - 1
+    (fresh_limits / "browser_limits.json").write_text(json.dumps(d))
+    assert limits.blocked_until("browser", "chatgpt") is None
 
 
 def test_a_limit_without_a_reset_time_backs_off_not_forever(fresh_limits):
