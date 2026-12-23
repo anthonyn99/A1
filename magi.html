@@ -19731,7 +19731,8 @@ async function unitRefreshModels(id) {
 
 /* ══ UNITS: DAILY KICKSTART ════════════════════════════════════════════════
    Claude Paid and Codex use their own Code Mode logins and share a start time.
-   The engine supplies each panel in /api/units/usage when a login is present. */
+   ORCA sends it (ORCA app/usage/kickstart.py); the engine passes ORCA's panel on
+   in /api/units/usage when a login is present, or a quiet `orca_down` one. */
 const UNITS_KICK = {
   "claude-pro": { busy: false, err: "" },
   chatgpt: { busy: false, err: "" },
@@ -19748,6 +19749,7 @@ const kickHHMM = (hhmm) => {
 
 /** Where today's kickstart stands, as [text, tone]. */
 function kickLine(k, busy) {
+  if (k.orca_down) return [`${k.detail || "ORCA is not running on this PC"} — the kickstart waits for it`, "muted"];
   if (busy) return ["Sending…", "muted"];
   if (!k.enabled) return ["Off", "muted"];
   const s = k.state || {};
@@ -19766,7 +19768,7 @@ function kickLine(k, busy) {
     case "failed": return [`Failed (try ${s.tries || 1}/3) — ${s.detail || "no answer"}`, "bad"];
     case "gave_up": return [`Gave up today — ${s.detail || "3 tries failed"}`, "bad"];
   }
-  return [`Sends at ${kickHHMM(k.not_before)}, or when the engine comes online`, "muted"];
+  return [`Sends at ${kickHHMM(k.not_before)}, or when ORCA comes online`, "muted"];
 }
 
 function unitKickBox(id) {
@@ -19777,7 +19779,7 @@ function unitKickBox(id) {
   if (!k || !local) return box;
   const codex = id === "chatgpt";
   const busy = local.busy || !!k.busy;
-  const off = !online();
+  const off = !online() || !!k.orca_down;
 
   const hd = el("div", "kick-hd");
   const sw = el("label", "kick-sw");
@@ -19907,13 +19909,14 @@ async function unitKickRun(id) {
 }
 
 /* ══ UNITS: RESET TIMES → TASKHUB (Claude, every profile) ═════════════════
-   The engine reads this profile's Claude account (its Code Mode sign-in: Pro
+   ORCA reads this profile's Claude account (its Code Mode sign-in: Pro
    first, else whichever is signed in) and pushes the next reset to the SAME
    person's TaskHub: an event in the week view and a push notification at the
    reset. Each device shows it in its own time zone. The old one goes when the
-   next arrives, and turning this off removes both. Engine side:
-   magi/engine/claude_resets.py, through the taskhub-reminders worker. It comes
-   in /api/units/usage as `resets_push`. Codex's Code Mode account is under
+   next arrives, and turning this off removes both. ORCA posts it (ORCA
+   app/usage/resets.py, through the taskhub-reminders worker); the engine passes
+   ORCA's panel on in /api/units/usage as `resets_push` (`orca_down` while ORCA
+   is away). Codex's Code Mode account is under
    ChatGPT. Claude's account is on its matching Claude row. */
 const UNITS_RS = { claude: {}, codex: {} };
 const RS_KIND = { five_hour: "5-hour", seven_day: "Weekly", thirty_day: "30-day" };
@@ -19927,6 +19930,7 @@ function rsWhen(at) {
 
 /** Where the push stands, as [text, tone]. */
 function rsLine(r, name, saving) {
+  if (r.orca_down) return [`${r.detail || "ORCA is not running on this PC"} — reset times wait for it`, "muted"];
   if (saving || r.busy) return ["Saving…", "muted"];
   if (!r.enabled) return ["Off", "muted"];
   if (!r.account) return [`No ${name} sign-in in Code Mode on this engine. Add one in Accounts to read reset times.`, "warn"];
@@ -19958,7 +19962,7 @@ function unitResetsBox(id) {
   const agent = r.agent || "claude";
   const name = AGENT_NAME[agent];
   const status = UNITS_RS[agent];
-  const off = !online() || status.busy;
+  const off = !online() || status.busy || !!r.orca_down;
 
   const hd = el("div", "kick-hd");
   const main = rsSwitch(agent === "codex" ? "Codex reset times → TaskHub" : "Reset times → TaskHub", r.enabled, off,
