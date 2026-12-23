@@ -2119,8 +2119,13 @@ async function guessFail(env, key) {
     await env.TOKEN_CACHE.put('fail:' + key, JSON.stringify({ n, until }), { expirationTtl: GUESS_WINDOW });
   } catch (e) {}
 }
+// A delete spends the same 1,000-a-day KV budget as a write, and most correct
+// answers have no wrong ones before them: delete only a count that exists.
 async function guessClear(env, key) {
-  try { await env.TOKEN_CACHE.delete('fail:' + key); } catch (e) {}
+  try {
+    if (await env.TOKEN_CACHE.get('fail:' + key) == null) return;
+    await env.TOKEN_CACHE.delete('fail:' + key);
+  } catch (e) {}
 }
 function throttled(secs, origin) {
   return json({ ok: false, error: 'throttled', retryAfter: secs }, origin, 429);
