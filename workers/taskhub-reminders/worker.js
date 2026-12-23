@@ -2536,74 +2536,11 @@ async function runReminders(env, scheduledTime) {
   }));
 }
 
-async function maybeReschedule(fsDoc, baseUrl, authHdr) {
-  // DISABLED. The client now pre-expands all future occurrences (~3-week
-  // horizon, deterministic ids) and re-arms on every app open. Worker-side
-  // rescheduling is redundant AND introduces a timezone bug: `cur.getDay()`
-  // here is UTC, but the client stores `notifyRepeatDays` in LOCAL Mon-based
-  // index. For a user in Mountain Time who picks Friday evening (e.g. 6pm MT
-  // → 01:00 UTC Sat), this worker sees Saturday, walks forward looking for
-  // Friday, lands on next Fri 01:00 UTC = Thursday evening MT → notification
-  // fires ONE DAY EARLY. Returning early eliminates the bug entirely. The
-  // pre-expanded occurrence docs the client writes carry `notifyRepeat:'none'`
-  // anyway, so live data never reaches the buggy branch — this guard catches
-  // any legacy 'daily'/'weekly' docs that still exist.
-  return;
-  /* eslint-disable no-unreachable */
-  const f = fsDoc.fields || {};
-  const notifyRepeat = f.notifyRepeat?.stringValue || 'none';
-  if (notifyRepeat === 'none') return;
-
-  const notifyAt   = f.notifyAt?.stringValue;
-  const title      = f.title?.stringValue      || '';
-  const id         = f.id?.stringValue         || '';
-  const dashboard  = f.dashboard?.stringValue  || 'all';
-  const repeatId   = f.notifyRepeatId?.stringValue || null;
-  const repeatDays = (f.notifyRepeatDays?.arrayValue?.values || [])
-                       .map(v => parseInt(v.integerValue ?? v.stringValue ?? '0'));
-
-  if (!notifyAt || !repeatId) return;
-
-  const cur = new Date(notifyAt);
-  let next  = null;
-
-  if (notifyRepeat === 'daily') {
-    next = new Date(cur); next.setDate(next.getDate() + 1);
-  } else if (notifyRepeat === 'weekly' && repeatDays.length) {
-    const toMonIdx = d => (d === 0 ? 6 : d - 1);
-    for (let i = 1; i <= 7; i++) {
-      const c = new Date(cur); c.setDate(cur.getDate() + i);
-      if (repeatDays.includes(toMonIdx(c.getDay()))) { next = c; break; }
-    }
-  }
-
-  if (!next) return;
-
-  // Use the SAME deterministic id scheme as the client's pre-expansion
-  // ('<series>_<ms>') so that if both the client and this worker schedule the
-  // same future occurrence, they write the SAME doc id and overwrite each
-  // other instead of creating two docs that would fire twice. (The old
-  // '<id>_r<ts>' scheme diverged from the client and produced duplicates.)
-  next.setSeconds(0, 0); // align to the minute so ids match the client's
-  const series = repeatId || id.replace(/_r?\d{10,}$/, '') || id;
-  const nextId = series + '_' + next.getTime();
-  await fetch(`${baseUrl}/reminders/${nextId}`, {
-    method: 'PATCH', headers: authHdr,
-    body: JSON.stringify({
-      fields: {
-        id:               { stringValue: nextId },
-        title:            { stringValue: title },
-        notifyAt:         { stringValue: next.toISOString() },
-        dashboard:        { stringValue: dashboard },
-        notifyRepeat:     { stringValue: notifyRepeat },
-        notifyRepeatDays: { arrayValue: { values: repeatDays.map(d => ({ integerValue: String(d) })) } },
-        notifyRepeatId:   { stringValue: repeatId },
-        fired:            { booleanValue: false },
-        createdAt:        { integerValue: String(Date.now()) }
-      }
-    })
-  }).catch(e => console.warn('Reschedule write failed:', e.message));
-}
+// This worker never reschedules a repeating reminder: the client pre-expands
+// every future occurrence (~3-week horizon, deterministic ids) and re-arms on
+// each app open. (The old worker-side rescheduler read weekdays in UTC and fired
+// a day early for evenings in Mountain Time; it was disabled, then removed
+// 2026-12-23.)
 
 async function sendFCM(projectId, token, title, id, accessToken, dash, kind) {
   const res = await fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, {
