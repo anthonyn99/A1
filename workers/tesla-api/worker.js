@@ -602,7 +602,7 @@ function corsHeaders(env, origin) {
   return {
     'Access-Control-Allow-Origin': allowed ? (origin || env.ALLOWED_ORIGIN) : env.ALLOWED_ORIGIN,
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Firebase-AppCheck',
     'Content-Type': 'application/json',
   };
 }
