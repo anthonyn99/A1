@@ -90,7 +90,18 @@ const GROQ = 'api.groq.com', FLASH = 'gemini-3.8-flash', LITE = 'gemini-3.5-flas
   r = await call(env, CLIP);
   ok('Groq Whisper answers first', r.status === 200 && r.body.text === 'Is NVDA a buy here?' && r.body.provider === 'groq' && r.body.model === H.GROQ_MODEL && r.body.tried.length === 0, JSON.stringify(r.body));
   const f = P.forms[0] || {};
-  ok('...sent as a file named for its format, English, the hint as the prompt', f.file && f.file.name === 'speech.webm' && f.file.type === 'audio/webm' && f.file.size > 10 && f.model === 'whisper-large-v3-turbo' && f.language === 'en' && f.response_format === 'verbose_json' && f.prompt === H.WHISPER_PROMPT && !/Terms:|Tickers:|AMD|SPY/.test(f.prompt), JSON.stringify(f));
+  ok('...sent as a file named for its format, English, the hint as the prompt', f.file && f.file.name === 'speech.webm' && f.file.type === 'audio/webm' && f.file.size > 10 && f.model === 'whisper-large-v3' && f.language === 'en' && f.response_format === 'verbose_json' && f.prompt === H.WHISPER_PROMPT && !/Terms:|Tickers:|AMD|SPY/.test(f.prompt), JSON.stringify(f));
+  env = await mkEnv(); P.reset();
+  P.plan[GROQ] = [{ body: { text: 'Show me held catalysts.', segments: [{ text: 'Show me held catalysts.', no_speech_prob: 0.01 }] } }];
+  r = await call(env, { ...CLIP, tab: 'catalysts' });
+  ok('2026-12-23: the tab Tony is on leads the prompt as one sentence (no list), the full Whisper model', P.forms[0].prompt === 'I am on the Catalysts tab. ' + H.WHISPER_PROMPT && P.forms[0].model === 'whisper-large-v3' && r.body.text === 'Show me held catalysts.', JSON.stringify(P.forms[0].prompt));
+  ok('...a tab id is cleaned (letters only, capped); none: the plain prompt', H.whisperPrompt('<b>x</b>"; DROP') === 'I am on the B X B DROP tab. ' + H.WHISPER_PROMPT && H.whisperPrompt('') === H.WHISPER_PROMPT && H.whisperPrompt('a'.repeat(99)).length < 30 + 30 + H.WHISPER_PROMPT.length);
+  ok('...the prompt written back over noise is taken as nobody speaking; an ask using its words is kept',
+    H.invented(H.whisperPrompt('catalysts'), { speechMs: 3000, prompt: H.whisperPrompt('catalysts') }) && H.invented(H.WHISPER_PROMPT, { speechMs: 4000 })
+    && !H.invented('Show me the held catalysts.', { speechMs: 1200 }) && !H.invented('Iris, show me the held catalysts and the news.', { speechMs: 2000 }) && !H.invented('Put NVDA on the five minute chart with VWAP and the RSI.', { speechMs: 2600 }));
+  env = await mkEnv(); P.reset();
+  P.plan[GROQ] = [{ body: { text: 'Is NVDA a buy here?', segments: [{ text: 'Is NVDA a buy here?', no_speech_prob: 0.01 }] } }];
+  r = await call(env, CLIP);
   ok('...one call counted on its own ledger line (apart from Groq\'s chat)', (await usage(env))['whisper-groq'] === 1 && !(await usage(env)).groq);
 
   env = await mkEnv(); P.reset();

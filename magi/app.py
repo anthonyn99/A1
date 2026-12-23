@@ -149,16 +149,6 @@ async def lifespan(app: FastAPI):
     if not os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("MAGI_NO_AUTO_UPDATE"):
         from .code.agents import updates as _updates
         auto_update = asyncio.create_task(_updates.auto_loop())
-    # Daily kickstarts on each profile's signed-in Code Mode accounts.
-    kicks = []
-    if not os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("MAGI_NO_KICKSTART"):
-        from .engine import kickstart as _kickstart
-        kicks = [asyncio.create_task(_kickstart.auto_loop(agent)) for agent in _kickstart.AGENTS]
-    # Claude and Codex reset times -> this profile's TaskHub.
-    resets = []
-    if not os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("MAGI_NO_RESETS_PUSH"):
-        from .engine import claude_resets as _resets
-        resets = [asyncio.create_task(_resets.auto_loop(agent)) for agent in _resets.AGENTS]
     # Claude (free)'s message cap, watched without a tap (engine/limit_watch.py).
     capwatch = None
     if not os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("MAGI_NO_LIMIT_WATCH"):
