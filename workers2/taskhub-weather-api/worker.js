@@ -24,15 +24,18 @@
 // entry for a coordinate stays identical no matter who asked for it:
 //   X-Wx-Source: client | ip      X-Wx-Lat / X-Wx-Lon: coords actually used
 //
-// Caching:
-//   fc:<lat>:<lon>:<units>         7 days  forecast payload. Fresh for the first
-//                                          15 min (metadata.at); past that it is
-//                                          the fallback served when upstream is
-//                                          down. One key, so one write per miss.
-//   geo:<lat>:<lon>               30 days  reverse-geocoded place label
+// Caching (two layers, so the 15-minute freshness costs no KV writes):
+//   Cache API  fc:<lat>:<lon>:<units>  15 min  the fresh copy (free, per data
+//                                              center).
+//   KV  fc:<lat>:<lon>:<units>         7 days  the last-known-good, read on a
+//                                              Cache API miss and served when
+//                                              upstream is down. Rewritten at most
+//                                              once an hour per point (KV_REFRESH):
+//                                              account 2 has 1,000 writes a day.
+//   KV  geo2:<lat>:<lon>              30 days  reverse-geocoded place label
 //
 // Bindings (wrangler.toml):
-//   WX_CACHE   KV namespace (id b70722a46ddb40d49906e2e4aedc7b4a)
+//   WX_CACHE   KV namespace "WX_CACHE" (id 6d6051f0790844c594cfdebd414accae)
 //
 // No secrets — neither upstream requires a key.
 // ============================================================================
@@ -44,39 +47,12 @@ const FRESH_FORECAST = 15 * 60;    // 15 min — matches the client's ~12 min po
 // How long the last-known-good stays available to serve when upstream is down.
 // The entry is only FRESH for FRESH_FORECAST; past that it is a stale fallback.
 const TTL_FORECAST = 7 * 24 * 3600;
+const KV_REFRESH = 60 * 60;        // rewrite the KV fallback at most hourly
 const TTL_PLACE = 30 * 24 * 3600;  // 30 days — a city name doesn't move
 
 const CURRENT_VARS = 'temperature_2m,apparent_temperature,relative_humidity_2m,is_day,precipitation,weather_code,wind_speed_10m,wind_direction_10m';
 const HOURLY_VARS = 'temperature_2m,weather_code,precipitation_probability';
 const DAILY_VARS = 'weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,sunrise,sunset,uv_index_max,precipitation_probability_max,wind_speed_10m_max';
-
-// ── One-time cleanup of the legacy `<key>:stale` twins ───────────────────────
-// The previous cache wrote every payload twice and gave the second copy no TTL,
-// so those keys never expire on their own. This removes them once and records a
-// marker so it never runs again. Cost after the first pass: a single KV read on
-// the first cache miss a cold isolate serves, and nothing once it is warm.
-const SWEEP_KEY = '_swept:stale-twins';
-let _sweptLegacy = false;
-async function sweepLegacyStale(kv){
-  if (_sweptLegacy) return;
-  _sweptLegacy = true;
-  try {
-    if (await kv.get(SWEEP_KEY)) return;          // already done, nothing to do
-    let cursor, removed = 0;
-    do {
-      const page = await kv.list({ cursor });
-      cursor = page.list_complete ? undefined : page.cursor;
-      for (const k of page.keys) {
-        if (k.name.endsWith(':stale')) { await kv.delete(k.name); removed++; }
-      }
-    } while (cursor);
-    await kv.put(SWEEP_KEY, String(removed));
-    console.log('[sweep] removed ' + removed + ' legacy :stale key(s)');
-  } catch (e) {
-    _sweptLegacy = false;                          // transient failure — retry later
-    console.warn('[sweep] failed:', e.message);
-  }
-}
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -112,7 +88,21 @@ export default {
     const key = `fc:${rlat}:${rlon}:${units}`;
     const meta = { 'X-Wx-Source': source, 'X-Wx-Lat': rlat, 'X-Wx-Lon': rlon };
 
-    // One read serves both roles: `cached` is the fresh hit when it is inside
+    // The fresh copy first, from the Cache API (free); KV only on its miss.
+    const cache = (typeof caches !== 'undefined' && caches.default) || null;
+    const ckey = new Request('https://taskhub-weather.cache/' + key);
+    try {
+      const hit = cache && await cache.match(ckey);
+      if (hit) return new Response(await hit.text(), { headers: { ...CORS, ...meta, 'X-Cache': 'HIT' } });
+    } catch (e) {}
+    const remember = (body, at) => {
+      const left = Math.floor(FRESH_FORECAST - (Date.now() - at) / 1000);
+      if (!cache || left < 30) return;
+      const p = cache.put(ckey, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + left } })).catch(() => {});
+      if (ctx && ctx.waitUntil) ctx.waitUntil(p);
+    };
+
+    // One KV read serves both roles: `cached` is the fresh hit when it is inside
     // the freshness window, and the stale fallback when it isn't.
     let cached = null;
     try {
@@ -121,8 +111,10 @@ export default {
     } catch (e) {}
 
     try {
-      if (cached && Date.now() - cached.at < FRESH_FORECAST * 1000)
+      if (cached && Date.now() - cached.at < FRESH_FORECAST * 1000) {
+        remember(cached.body, cached.at);
         return new Response(cached.body, { headers: { ...CORS, ...meta, 'X-Cache': 'HIT' } });
+      }
 
       const qs = new URLSearchParams({
         latitude: rlat,
@@ -153,12 +145,13 @@ export default {
       data.fetched_at = Date.now();
       const body = JSON.stringify(data);
 
-      await env.WX_CACHE.put(key, body, {
-        expirationTtl: TTL_FORECAST,
-        metadata: { at: data.fetched_at },
-      });
-      if (ctx && ctx.waitUntil) ctx.waitUntil(sweepLegacyStale(env.WX_CACHE));
-      else await sweepLegacyStale(env.WX_CACHE);
+      remember(body, data.fetched_at);
+      if (!cached || Date.now() - cached.at >= KV_REFRESH * 1000) {
+        await env.WX_CACHE.put(key, body, {
+          expirationTtl: TTL_FORECAST,
+          metadata: { at: data.fetched_at },
+        }).catch(() => {});
+      }
       return new Response(body, { headers: { ...CORS, ...meta, 'X-Cache': 'MISS' } });
     } catch (e) {
       if (cached) return new Response(cached.body, { headers: { ...CORS, ...meta, 'X-Cache': 'STALE' } });

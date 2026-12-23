@@ -37,10 +37,8 @@ globalThis.fetch = async (u) => {
 
 const waits = [];
 const ctx = { waitUntil(p) { waits.push(p); } };
-const ask = async () => { const r = await worker.fetch(new Request('https://w/forecast?lat=40.17&lon=-105.10'), {}, ctx); await Promise.all(waits.splice(0)); return { status: r.status, x: r.headers.get('X-Cache'), j: await r.json() }; };
 const env = { WX_CACHE: kv };
 const call = async () => { const r = await worker.fetch(new Request('https://w/forecast?lat=40.17&lon=-105.10'), env, ctx); await Promise.all(waits.splice(0)); return { status: r.status, x: r.headers.get('X-Cache'), j: await r.json() }; };
-void ask;
 
 let r = await call();
 ok('first ask: a miss, upstream once, the forecast with its place', r.status === 200 && r.x === 'MISS' && upstream === 1 && r.j.place === 'Longmont, Colorado', r);
