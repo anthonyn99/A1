@@ -5755,6 +5755,16 @@ export default {
       return new Response(JSON.stringify(out), { headers:head });
     }
 
+    // Operator routes: diagnostics and AI probes. Several spend the Gemini / NIM
+    // quotas or the news APIs' daily budgets, and two wipe the cache or the
+    // cooldown flags, so they need STAGE_SECRET (x-stage-key header, or ?key=),
+    // like /_stage. No page calls them; until 2026-12-23 anyone could.
+    if (OPS_ROUTES.has(url.pathname)){
+      const key = req.headers.get('x-stage-key') || url.searchParams.get('key') || '';
+      if (!env.STAGE_SECRET || key !== env.STAGE_SECRET)
+        return new Response(JSON.stringify({ error:'forbidden' }), { status:403, headers:{...cors(),'Content-Type':'application/json'} });
+    }
+
     // ── /_stage-status — read-only diagnostic: is staged build configured/active?
     if (url.pathname === '/_stage-status'){
       const lock = await env.NEWSHUB_CACHE.get('build:lock').catch(()=>null);
@@ -5925,7 +5935,7 @@ export default {
               } else {
                 res = await callNIM(entry.model, buildNIMPrompt(tryBatches[bi], WATCHLIST, SECTORS), env, null, 'k');
               }
-            } catch(e){ err = e.message + ' | ' + (e.stack||'').slice(0,200); }
+            } catch(e){ err = e.message; }
             batchTrace.attempts.push({ model: entry.model, ok: !!res, count: res?res.length:0, ms: Date.now()-t0, err });
             if (res) break;
           }
@@ -5934,7 +5944,7 @@ export default {
         _aiDeadline = 0;
         return new Response(JSON.stringify({ totalBatches: batches.length, traced: trace.length, trace }, null, 2), { headers:{...cors(),'Content-Type':'application/json'} });
       } catch(e){
-        return new Response(JSON.stringify({ error:e.message, stack:(e.stack||'').slice(0,400) }), { status:500, headers:{...cors(),'Content-Type':'application/json'} });
+        return new Response(JSON.stringify({ error:e.message }), { status:500, headers:{...cors(),'Content-Type':'application/json'} });
       }
     }
 
