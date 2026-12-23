@@ -132,8 +132,10 @@ def view(read: bool = False, force: bool = False) -> dict | None:
 
 
 def invalidate() -> None:
+    global _update
     with _lock:
         _views.clear()
+        _update = (0.0, None)
 
 
 def logins(read: bool = False, force: bool = False) -> dict[str, dict] | None:
@@ -155,6 +157,32 @@ def note(key: str, **body: Any) -> None:
             pass
 
     threading.Thread(target=send, name="orca-usage-note", daemon=True).start()
+
+
+_update: tuple[float, dict | None] = (0.0, None)
+
+
+def update_status() -> dict | None:
+    """ORCA's updater on this PC from its /healthz ({behind, stuck, blocked_by, ...}), reused for 5 minutes, so the
+    Units sheet shows a stuck ORCA the same day. None when ORCA is down or too old to say."""
+    global _update
+    now = time.time()
+    with _lock:
+        if now - _update[0] < 300.0:
+            return _update[1]
+    got: dict | None = None
+    p = port()
+    if p is not None:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{p}/healthz", timeout=TIMEOUT_S) as r:
+                u = json.loads(r.read().decode("utf-8")).get("update")
+                if isinstance(u, dict):
+                    got = {k: u.get(k) for k in ("behind", "stuck", "blocked_by", "checked_at")}
+        except (OSError, ValueError, AttributeError):
+            pass
+    with _lock:
+        _update = (now, got)
+    return got
 
 
 def put_caps(body: dict) -> dict | None:

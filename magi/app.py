@@ -2463,8 +2463,11 @@ async def units_usage():
     Mode's usage numbers for the same account. Opens no browser; see
     engine/units.py. Per profile: the database and the checks file live in
     the profile's own data folder."""
+    from .code.agents import orca_usage
     providers = build_providers(settings)
-    return {"ok": True, "units": await units.all_units(settings.db_path, providers)}
+    return {"ok": True, "units": await units.all_units(settings.db_path, providers),
+            # ORCA's updater on this PC: the sheet says when it is stuck behind GitHub.
+            "orca": await asyncio.to_thread(orca_usage.update_status)}
 
 
 @app.post("/api/units/{provider_id}/check")
