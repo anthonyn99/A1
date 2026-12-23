@@ -26,8 +26,18 @@ const SRC = path.join(__dirname, '..', 'workers', 'newshub-api', 'worker.js');
   let src = fs.readFileSync(SRC, 'utf8');
   src += '\nexport { startStagedBuild, handleStage, stageKeys };\n';
   fs.writeFileSync(path.join(dir, 'w.mjs'), src);
-  // The AI window is faked: nothing leaves this process.
-  globalThis.fetch = async () => new Response('{}', { status: 404 });
+  // The AI window is faked: nothing leaves this process. App Check's key set is
+  // a test key, so the watchlist posts below carry a token it accepts.
+  const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const jwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+  globalThis.fetch = async (u) => String(u).startsWith('https://firebaseappcheck.googleapis.com/v1/jwks')
+    ? new Response(JSON.stringify({ keys: [{ kid: 'test', kty: jwk.kty, n: jwk.n, e: jwk.e, alg: 'RS256' }] }))
+    : new Response('{}', { status: 404 });
+  const b64u = (x) => Buffer.from(x).toString('base64url');
+  const nowS = Math.floor(Date.now() / 1000);
+  const acHead = b64u(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'test' }));
+  const acBody = b64u(JSON.stringify({ aud: ['projects/982539604706'], iss: 'https://firebaseappcheck.googleapis.com/982539604706', exp: nowS + 3600, iat: nowS }));
+  const AC = acHead + '.' + acBody + '.' + Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', kp.privateKey, Buffer.from(acHead + '.' + acBody))).toString('base64url');
   const W = await import(pathToFileURL(path.join(dir, 'w.mjs')).href);
 
   const kv = new Map(), puts = [];
@@ -61,8 +71,13 @@ const SRC = path.join(__dirname, '..', 'workers', 'newshub-api', 'worker.js');
   ok('no other place seeds an empty articles or enriched key', !/put\(k\.(articles|enriched), '\[\]'/.test(s));
 
   // /watchlist: every TradeHub load pushes its list once; only a CHANGED list is written.
-  const post = (tickers) => W.default.fetch(new Request('https://newshub-api.test/watchlist', { method: 'POST', body: JSON.stringify({ tickers }) }), env, ctx);
+  const post = (tickers, token = AC) => W.default.fetch(new Request('https://newshub-api.test/watchlist', { method: 'POST', headers: token ? { 'X-Firebase-AppCheck': token } : {}, body: JSON.stringify({ tickers }) }), env, ctx);
   kv.delete('wl:current'); puts.length = 0;
+  // Anyone could overwrite the list (and spend the write budget) until 2026-12-23.
+  const anon = await post(['SPY'], '');
+  ok('/watchlist refuses a post without App Check, and writes nothing', anon.status === 401 && !puts.length, [anon.status, puts]);
+  const anonLists = await W.default.fetch(new Request('https://newshub-api.test/watchlist/lists', { method: 'POST', body: JSON.stringify({ lists: [{ id: 'a', name: 'A', tickers: ['SPY'] }] }) }), env, ctx);
+  ok('/watchlist/lists refuses one too', anonLists.status === 401 && !puts.length, [anonLists.status, puts]);
   await post(['NVDA', 'MU', 'AMD']);
   ok('/watchlist writes a new list', puts.filter((x) => x === 'wl:current').length === 1, puts);
   puts.length = 0;
