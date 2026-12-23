@@ -37,7 +37,19 @@ const files = [
   ...(fs.existsSync(path.join(DIR, FIRST)) ? [FIRST] : []),
   // .test.mjs too: the worker suites are ES modules (they import worker.js).
   ...fs.readdirSync(DIR).filter((f) => f.endsWith('.test.js') || f.endsWith('.test.mjs')).sort(),
+  // .test.py: offline tests of PC-side Python (V1/TradeBoard/wb_sync.py). They had never run here.
+  ...fs.readdirSync(DIR).filter((f) => f.endsWith('.test.py')).sort(),
 ];
+
+// The first Python 3 on this machine, or null (then the .test.py suites are skipped, said once).
+function findPython() {
+  for (const [cmd, args] of [['py', ['-3']], ['python3', []], ['python', []]]) {
+    const r = spawnSync(cmd, [...args, '-c', 'import sys; print(sys.version_info[0])'], { encoding: 'utf8' });
+    if (r.status === 0 && r.stdout.trim() === '3') return [cmd, args];
+  }
+  return null;
+}
+let python;
 
 // Claude Queue's check after each task: only the suites the change can affect
 // (see select-suites.js). The queue runs the full suite at night.
@@ -58,9 +70,15 @@ if (process.env.CLAUDE_QUEUE_CHECK === 'changed') {
 const failed = [];
 for (const f of toRun) {
   process.stdout.write(`\n\u001b[1m── ${f}\u001b[0m\n`);
+  if (f.endsWith('.py')) {
+    if (python === undefined) python = findPython();
+    if (!python) { console.log('skipped: no Python 3 on this machine'); continue; }
+  }
   const r = f === STUDYOS
     ? spawnSync('npm run test:studyos', { cwd: path.join(DIR, '..', 'V1'), stdio: 'inherit', shell: true })
-    : spawnSync(process.execPath, [path.join(DIR, f)], { stdio: 'inherit' });
+    : f.endsWith('.py')
+      ? spawnSync(python[0], [...python[1], path.join(DIR, f)], { stdio: 'inherit' })
+      : spawnSync(process.execPath, [path.join(DIR, f)], { stdio: 'inherit' });
   const code = r.status === null ? 1 : r.status;
   if (code !== 0) failed.push(`${f} (exit ${code})`);
 }
