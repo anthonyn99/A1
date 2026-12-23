@@ -4,12 +4,26 @@ import os
 
 import pytest
 
-# ...nor in ORCA's: MAGI's usage client (code/agents/orca_usage.py) never asks this PC's real ORCA in a test.
-os.environ["ORCA_USAGE_TAKEOVER"] = "0"
-# ...and never reads or writes this PC's real handover files (engine/handover.py).
 import tempfile as _tempfile
 
-os.environ["ORCA_HANDOVER_DIR"] = _tempfile.mkdtemp(prefix="magi-handover-test-")
+# ...nor in ORCA's: no test reaches the logins ORCA keeps on this PC (code/agents/slots.py orca_root).
+os.environ["ORCA_LOGINS_ROOT"] = _tempfile.mkdtemp(prefix="magi-logins-test-")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_orca(monkeypatch, tmp_path_factory):
+    """MAGI's usage client (code/agents/orca_usage.py) never asks this PC's real ORCA in a test: ORCA is "not
+    running" unless a test fakes it. Each test gets its own logins folder and an empty in-memory limits store."""
+    from magi.code.agents import limits, orca_usage, usage_fetch
+
+    monkeypatch.setattr(orca_usage, "port", lambda: None)
+    monkeypatch.setenv("ORCA_LOGINS_ROOT", str(tmp_path_factory.mktemp("orch-logins")))
+    orca_usage.invalidate()
+    usage_fetch._last.clear()
+    limits._MEM.clear()
+    yield
+    orca_usage.invalidate()
+    limits._MEM.clear()
 
 
 @pytest.fixture(autouse=True)
