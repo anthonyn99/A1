@@ -87,3 +87,11 @@ export function addDays(date, n) {
   const [y, m, d] = date.split('-').map(Number), x = new Date(Date.UTC(y, m - 1, d + n));
   return iso(x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate());
 }
+
+/** The first trading day of `date`'s week (Monday to Friday), as 'YYYY-MM-DD', or null for a week with none. The Day
+ *  desk's Scout runs on it (research.mjs, 2026-12-23): a Monday, or the next trading day after a Monday holiday. */
+export function weekFirstTradingDay(date) {
+  const [y, m, d] = date.split('-').map(Number), monday = addDays(date, -((dow(y, m, d) + 6) % 7));
+  for (let i = 0; i < 5; i++) { const x = addDays(monday, i); if (isTradingDay(x)) return x; }
+  return null;
+}
