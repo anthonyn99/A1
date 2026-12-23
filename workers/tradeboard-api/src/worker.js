@@ -1113,7 +1113,7 @@ async function fetchSequential(accountId, env) {
    allowed / denied (401, 403, 417) / errored, and how many fields or rows the
    answer had. Never the token, the secret, an account id or any balance,
    position or order value. The one write-shaped call is Webull's token check
-   (a POST that only reads the token's state, as /token-status does). No order,
+   (a POST that only reads the token's state). No order,
    preview, replace or cancel endpoint is ever named here: Webull stays
    read-only in TradeHub.
    ══════════════════════════════════════════════════════════════════════════ */
@@ -1313,24 +1313,6 @@ async function handleRequest(request, env) {
         createTime: new Date().toISOString(),
       });
       return json({ ok: true, status: data.status, message: 'Token created. Open Webull app → Menu → Messages → OpenAPI Notifications → verify SMS code.' });
-    } catch(err) {
-      return json({ ok: false, error: err.message }, 500);
-    }
-  }
-
-  // ── Token status ──────────────────────────────────────────────────────────
-  if (path === '/api/portfolio/token-status' && method === 'GET') {
-    try {
-      const cached = await loadToken(env);
-      if (!cached?.token) return json({ ok: true, status: 'NONE', message: 'No token created yet.' });
-      const endpoint = '/openapi/auth/token/check';
-      const body     = { token: cached.token };
-      const headers  = await makeHeaders({ reqPath: endpoint, body: JSON.stringify(body), env });
-      const res    = await fetch(`${WB_BASE}${endpoint}`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
-      const data   = await res.json();
-      const status = data.status || data.token_status || cached.status;
-      await saveToken(env, { ...cached, status });
-      return json({ ok: true, status, message: status === 'NORMAL' ? '✓ Token active.' : `Status: ${status}. Verify in Webull app.` });
     } catch(err) {
       return json({ ok: false, error: err.message }, 500);
     }
