@@ -5589,6 +5589,13 @@ export default {
     // builds use the exact same list the app requests. Stored at KV 'wl:current'.
     // ── /watchlist/lists (POST) — Tony's lists by name (2026-12-22), for the Claude app's home-screen widget to
     // switch between; GET /watchlist?lists=1 returns them. KV 'wl:lists', written only when they changed.
+    // Both writes need App Check (TradeHub's fetch wrapper adds it): until
+    // 2026-12-23 anyone could overwrite the list, spend account 1's KV write
+    // budget with changing lists, and set Gemini classifying made-up tickers.
+    if ((url.pathname === '/watchlist' || url.pathname === '/watchlist/lists') && req.method === 'POST'){
+      const denied = await requireAppCheck(req, cors());
+      if (denied) return denied;
+    }
     if (url.pathname === '/watchlist/lists' && req.method === 'POST'){
       const body = await req.json().catch(() => null);
       if (!Array.isArray(body?.lists))
