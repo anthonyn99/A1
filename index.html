@@ -2590,7 +2590,10 @@ function load(force){
   _inflight=resolveLoc().then(function(loc){
     // No coords in the URL — the Worker geolocates the request IP at the edge.
     var q=loc?('?lat='+loc.lat+'&lon='+loc.lon):'';
-    return fetch(WORKER+'/forecast'+q).then(function(r){
+    // The App Check token lets the worker keep this point's fallback copy
+    // (no token: still a forecast, nothing stored).
+    var tok=window._acToken?Promise.resolve(window._acToken()).catch(function(){return '';}):Promise.resolve('');
+    return tok.then(function(t){return fetch(WORKER+'/forecast'+q,t?{headers:{'X-Firebase-AppCheck':t}}:undefined);}).then(function(r){
       if(!r.ok)throw new Error('HTTP '+r.status);
       S.source=r.headers.get('X-Wx-Source')||(loc?'client':'ip');
       return r.json();
