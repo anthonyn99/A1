@@ -9,7 +9,6 @@
  *
  *   GET  /                     health
  *   GET  /calendar             Catalysts feed (deterministic macro + Finnhub earnings)
- *   GET/POST /watchlist        the universal Control-tab ticker list (KV)
  *   GET/POST /analysis-config  Analysis-tab selection (prompt + searches + MAGI units);
  *                              Trading Auto Launch reads it to send the prompt (MAGI or a chat site)
  *   GET/POST /daily-reminder   Playbook's "Daily Reminder" page (Markdown);
@@ -19,7 +18,8 @@
  * SECRETS (wrangler secret put — NEVER in code):
  *   FINNHUB_KEY    earnings for /calendar
  *
- * KV (TD_KV):  wl:current · td_analysis_prompt · td_daily_reminder
+ * KV (TD_KV):  td_analysis_prompt · td_daily_reminder (wl:current, written by the
+ *              retired /watchlist until 2026-12-23, is never read)
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /* ════════════════════════ CONFIG ════════════════════════ */
@@ -142,10 +142,6 @@ async function requireAppCheck(request, cors) {
 const VERSION = '2026-08-03-support-only';
 const FH_BASE = 'https://finnhub.io/api/v1';
 
-/* Watchlist fallback — used until the front-end first pushes POST /watchlist. */
-const WATCHLIST = ['DRAM','SNDK','MU','INTC','WDC','AMD','CRWD','BE','GOOGL','PLTR',
-  'NVDA','MRVL','CRDO','TSLA','SPCX','AAPL','MSFT','NET','SCCO','ERO','WMT','AMZN','BABA'];
-
 async function fhFetch(path, env){
   if(!env.FINNHUB_KEY) return null;
   const sep = path.includes('?')?'&':'?';
@@ -200,13 +196,6 @@ function cors(req){
 function json(d,s,req){ return new Response(JSON.stringify(d),{status:s||200,headers:{'Content-Type':'application/json; charset=utf-8',...cors(req)}}); }
 async function kvGet(env,k){ try{ return await env.TD_KV.get(k,'json'); }catch{ return null; } }
 async function kvPut(env,k,v,ttl){ await env.TD_KV.put(k,JSON.stringify(v), ttl?{expirationTtl:ttl}:undefined); }
-
-/* Live watchlist — the Control-tab list the front-end pushes via POST /watchlist.
-   Falls back to the hardcoded WATCHLIST until the first push. */
-async function currentWatchlist(env){
-  try{ const j=await env.TD_KV.get('wl:current','json'); if(Array.isArray(j)) return j; }catch{}
-  return WATCHLIST;
-}
 
 /* Analysis-tab config — the front-end pushes the Analysis section's selection:
    the selected prompt PLUS the configured search/URL list and the AI destination.
@@ -346,8 +335,7 @@ async function handle(request, env, ctx){
   if(path==='/'&&method==='GET')
     return json({ok:true,service:'trade-dashboard',version:VERSION},200,request);
 
-  // App Check gate. The watchlist is a personal position list and the calendar
-  // is derived from it. /analysis-config is deliberately NOT gated: the Vault
+  // App Check gate. The calendar is built from the caller's own tickers. /analysis-config is deliberately NOT gated: the Vault
   // browser extension reads it and cannot hold a credential (public repo, and
   // extensions get no App Check token) - it returns a prompt template, not
   // personal data, so that is the accepted line.
@@ -357,27 +345,13 @@ async function handle(request, env, ctx){
   // POST /analysis-config is gated the same way (2026-11-03): its aiUrl is what
   // the 6 AM launcher hands straight to the browser, so an open write let anyone
   // point the morning at any site. Only TradeHub writes it; the GET stays open.
-  if (path === '/watchlist' || path === '/calendar' || ((path === '/daily-reminder' || path === '/analysis-config') && method === 'POST')) {
+  if (path === '/calendar' || ((path === '/daily-reminder' || path === '/analysis-config') && method === 'POST')) {
     const denied = await requireAppCheck(request, cors(request));
     if (denied) return denied;
   }
 
   if(path==='/calendar'&&method==='GET')
     return await calendarHandler(url,env,request);
-
-  // Universal watchlist — front-end pushes TB_WL here so /calendar uses the exact
-  // Control-tab list. Stored in KV; read by currentWatchlist().
-  if(path==='/watchlist'&&method==='POST'){
-    const body=await request.json().catch(()=>({}));
-    if(!Array.isArray(body.tickers)) return json({ok:false,error:'tickers must be an array'},400,request);
-    const tickers=body.tickers.map(t=>String(t||'').trim().toUpperCase()).filter(Boolean).slice(0,80);
-    await env.TD_KV.put('wl:current',JSON.stringify(tickers));
-    return json({ok:true,count:tickers.length},200,request);
-  }
-  if(path==='/watchlist'&&method==='GET'){
-    const wl=await currentWatchlist(env);
-    return json({ok:true,tickers:wl,count:wl.length},200,request);
-  }
 
   // Analysis-tab config — the front-end pushes the Analysis selection (prompt +
   // search list) here; the Trading Auto Launch GETs it to send that exact
