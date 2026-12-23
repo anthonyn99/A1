@@ -1,6 +1,6 @@
-"""MAGI reads and writes the coding accounts' usage through ORCA (ORCA docs/usage-move.md, Phase 3).
+"""MAGI reads and writes the coding accounts' usage through ORCA (ORCA docs/usage-move.md, Phases 3 and 6).
 
-A fake ORCA stands in (orca_usage._call), so no test asks this PC's real one.
+A fake ORCA stands in (orca_usage._call / ask), so no test asks this PC's real one (conftest.py).
 """
 
 import time
@@ -13,8 +13,7 @@ from magi.code.agents import limits, models, orca_usage, usage_fetch
 @pytest.fixture()
 def orca(monkeypatch, tmp_path):
     """ORCA on, answering from `state`; → (state, calls)."""
-    monkeypatch.setattr(limits, "_path", lambda: tmp_path / "agent_limits.json")
-    monkeypatch.setenv(orca_usage.TAKEOVER_ENV, "1")
+    monkeypatch.setattr(limits, "_path", lambda: tmp_path / "browser_limits.json")
     monkeypatch.setattr(orca_usage, "_profile", lambda: "tony")
     orca_usage.invalidate()
     now = time.time()
@@ -61,38 +60,45 @@ def test_every_write_is_told_to_orca(orca):
     assert ("claude:system", ["clear"]) in told
 
 
-def test_the_browser_units_stay_magis(orca):
+def test_the_browser_units_stay_magis(orca, tmp_path):
     _, calls = orca
     limits.mark("browser", "chatgpt", time.time() + 60, "x")
     assert not [c for c in calls if c[0] == "NOTE"]
     assert limits.blocked_until("browser", "chatgpt")
+    assert (tmp_path / "browser_limits.json").is_file(), "the browser units keep their own file"
 
 
-def test_the_usage_refresh_asks_orca_not_the_provider(orca, monkeypatch):
-    monkeypatch.setattr(usage_fetch, "fetch_codex_full", lambda slot: pytest.fail("MAGI read the provider itself"))
+def test_claude_and_codex_write_no_file_of_magis_own(orca, tmp_path, monkeypatch):
+    from magi import settings
+
+    monkeypatch.setattr(settings, "data_dir", lambda: tmp_path)
+    limits.mark("codex", "codex1", time.time() + 60, "limited")
+    limits.note_usage("claude", "system", "five_hour", 0.3, None)
+    limits.note_account("claude", "system", {"plan": "max"})
+    assert not (tmp_path / "agent_limits.json").exists() and not (tmp_path / "browser_limits.json").exists()
+
+
+def test_the_usage_refresh_asks_orca_not_the_provider(orca):
+    import inspect
+
+    src = inspect.getsource(usage_fetch)
+    assert "urlopen" not in src and "api.anthropic.com" not in src and "chatgpt.com" not in src
     usage_fetch._last.clear()
     limits.mark("codex", "codex1", time.time() + 999, "old")
     got = usage_fetch.refresh("codex", "codex1")
     assert got == {"30d": {"utilization": 0.25, "resets_at": got["30d"]["resets_at"]}}
-    rec = limits._load().get("codex:codex1")
-    assert rec is None, "the provider says there is room: MAGI's own stale limit is cleared"
+    assert limits._load("codex").get("codex:codex1") is None, \
+        "the provider says there is room: this engine's own stale limit is cleared"
 
 
-def test_orca_down_means_magi_reads_as_before(monkeypatch, tmp_path):
-    monkeypatch.setattr(limits, "_path", lambda: tmp_path / "agent_limits.json")
-    monkeypatch.setenv(orca_usage.TAKEOVER_ENV, "1")
-    monkeypatch.setattr(orca_usage, "port", lambda: None)
-    orca_usage.invalidate()
-    usage_fetch._last.clear()
-    monkeypatch.setattr(usage_fetch, "fetch_codex_full", lambda slot: ({"5h": {"utilization": 0.1, "resets_at": None}}, {}))
-    assert usage_fetch.refresh("codex", "anthonypn99") == {"5h": {"utilization": 0.1, "resets_at": None}}
-    assert limits.usage("codex", "anthonypn99")["5h"]["utilization"] == 0.1
-
-
-def test_the_rollback_switch_keeps_orca_out(monkeypatch):
-    monkeypatch.setenv(orca_usage.TAKEOVER_ENV, "0")
-    monkeypatch.setattr(orca_usage, "port", lambda: pytest.fail("asked for ORCA with the switch off"))
+def test_orca_down_means_no_reading_but_a_runs_own_limit_still_counts():
+    assert usage_fetch.refresh("codex", "anthonypn99") == {}
     assert orca_usage.view() is None and orca_usage.logins() is None
+    assert orca_usage.ask("GET", "/v1/usage") == (0, None)
+    limits.mark("claude", "system", time.time() + 600, "rate_limit_event")
+    limits.note_usage("claude", "system", "five_hour", 0.9, time.time() + 600)
+    assert limits.blocked_until("claude", "system") and limits.usage("claude", "system")["five_hour"]["utilization"] == 0.9
+    assert "claude:system" in limits.snapshot()["limits"]
 
 
 def test_caps_are_orcas_and_a_set_goes_to_both(orca, monkeypatch, tmp_path):
@@ -120,20 +126,24 @@ def homes(monkeypatch, tmp_path):
     monkeypatch.setattr(slots, "_magi_root", lambda: magi_cli)
     monkeypatch.setenv("ORCA_LOGINS_ROOT", str(tmp_path / "orch"))
     monkeypatch.setattr("magi.settings.active_profile", lambda: "tony")
-    monkeypatch.setenv(orca_usage.TAKEOVER_ENV, "1")
     return slots, magi_cli, tmp_path / "orch" / "tony"
 
 
-def test_logins_move_to_orcas_folder_and_back(homes, monkeypatch):
+def test_logins_move_to_orcas_folder_once_and_magis_empty_folder_goes(homes):
     slots, magi_cli, orca = homes
     assert slots.cli_root() == magi_cli                     # not moved yet: MAGI's folder
     assert sorted(slots.move_logins()) == ["claude-spare", "codex-codex1", "labels.json"]
     assert slots.cli_root() == orca and (orca / "codex-codex1" / "auth.json").is_file()
     assert slots.label_of("codex", "codex1") == "ashtayray1" and "spare" in slots.list_slots("claude")
+    assert not magi_cli.exists(), "MAGI's emptied login folder is removed"
     assert slots.move_logins() == []                        # once
-    monkeypatch.setenv(orca_usage.TAKEOVER_ENV, "0")        # the rollback switch brings them back
-    assert sorted(slots.move_logins()) == ["claude-spare", "codex-codex1", "labels.json"]
-    assert slots.cli_root() == magi_cli and (magi_cli / "codex-codex1" / "auth.json").is_file()
+
+
+def test_a_folder_with_something_else_in_it_is_kept(homes):
+    slots, magi_cli, orca = homes
+    (magi_cli / "notes.txt").write_text("mine", encoding="utf-8")
+    slots.move_logins()
+    assert (magi_cli / "notes.txt").is_file()
 
 
 def test_a_login_in_use_keeps_them_all_where_they_are(homes, monkeypatch):
