@@ -379,9 +379,10 @@ never touches the login. Labels live in
 `magi/profiles/<profile>/cli/labels.json`.
 
 **Usage is shown before the wall, not after, and it is current.** Every
-`/api/code/agents` and `/api/code/usage` asks each provider directly
-(`magi/code/agents/usage_fetch.py`) — the same read the CLIs make for their
-own `/usage` and `/status` screens:
+`/api/code/agents` and `/api/code/usage` asks ORCA on this PC
+(`magi/code/agents/usage_fetch.py` → `orca_usage.py`), and ORCA reads each
+provider (ORCA `app/usage/readers.py`, since 2026-12-23 the only reader) — the
+same read the CLIs make for their own `/usage` and `/status` screens:
 
 | Agent | Read | Windows |
 |---|---|---|
@@ -448,7 +449,9 @@ failure: if the agent read everything and could not answer, another author
 would fail the same way. The next agent is told what the previous one had
 worked out and to continue, not start over.
 
-**Limits are remembered** (`magi/data/<profile>/agent_limits.json`). A limit
+**Limits are remembered** (by ORCA for Claude and Codex, `code/agents/limits.py`
+also keeping this engine's own in memory; `magi/data/<profile>/browser_limits.json`
+for the browser units). A limit
 with a reset time — Claude's `rate_limit_event`, Codex's "try again in 2
 hours" — makes the chain skip that slot until then, instead of walking into
 the same wall on every task. **Clear limit** in Accounts overrides it.
@@ -1202,10 +1205,10 @@ for 10 min, and the old list is kept). No model call, nothing billed. The
 **Re-check** button re-reads now.
 
 **Usage credits** come from the usage read that already runs every minute or
-five (`usage_fetch.py`): Claude's `extra_usage {is_enabled,
+five (ORCA's, asked through `usage_fetch.py`): Claude's `extra_usage {is_enabled,
 spend_limit_reached}`, Codex's `credits {has_credits, unlimited,
 overage_limit_reached}` and `plan_type`, stored per account
-(`limits.note_account`, written only when it changed). So **turning credits
+by ORCA (`limits.account` reads it; `limits.note_account` sends only a change). So **turning credits
 on is noticed within minutes, no restart**.
 
 - **Verified live (2026-09-24):** Fable 5.1 on this Pro account with credits
@@ -2587,11 +2590,12 @@ is never coming.
 
 ### Daily kickstart
 
-**Since 2026-12-22 ORCA sends it** (ORCA `app/usage/kickstart.py`, the same rules and commands), and ORCA posts
-the reset times to TaskHub too (`app/usage/resets.py`). MAGI stands down through the handshake files in
-`%LOCALAPPDATA%\orch\handover\` (`magi/engine/handover.py`), its Units panels show ORCA's, and its settings are
-saved in both. `ORCA_USAGE_TAKEOVER=0` gives both jobs back to MAGI. The usage readings, limits and caps are
-ORCA's as well (`code/agents/orca_usage.py`). The record: ORCA `docs/usage-move.md`.
+**ORCA sends it** (ORCA `app/usage/kickstart.py`, the same rules and commands MAGI's engine used until
+2026-12-22), and ORCA posts the reset times to TaskHub too (`app/usage/resets.py`). Since 2026-12-23 MAGI has no
+copy of either: `magi/engine/kickstart.py` and `claude_resets.py` only show ORCA's panels in Units and forward
+their settings and **Send now** (`/v1/usage/kickstart|resets/<agent>`). With ORCA stopped the panels say so,
+quietly, with their controls off. The usage readings, limits and caps are ORCA's as well
+(`code/agents/orca_usage.py`). The record: ORCA `docs/usage-move.md`.
 
 In **Units**, Claude (Paid) and ChatGPT show a kickstart for the corresponding
 signed-in Code Mode account. Tony and Veda each have their own settings.
@@ -2602,7 +2606,8 @@ Codex sends `k` by default in a single ephemeral CLI turn using an included
 lightweight model when available and its lowest supported effort. It waits
 out an open window, skips capped usage, and publishes the reset through the
 existing Codex-to-TaskHub sync. Accounts with only a monthly window wait for
-that window. An automatic send is claimed once per login per PC each day.
+that window. An automatic send is claimed once per login per PC each day
+(ORCA's `%LOCALAPPDATA%\orch\kickstart_claims`).
 
 ## Adding a unit
 
