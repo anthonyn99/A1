@@ -620,7 +620,7 @@
       "reason": "Claims from before the kickstart's claims moved out of the profile folder into data/_kickstart_claims. Nothing reads this folder any more; one claim from 2026-10-02 was still there on 2026-12-22.",
       "delete": true,
       "approved": "2026-12-22: Tony asked for every bug found during the usage move to ORCA to be fixed"
-    }
+    },
     {
       "id": "magi-old-agent-limits",
       "store": "disk",
