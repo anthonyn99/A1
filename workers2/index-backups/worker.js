@@ -442,9 +442,17 @@ export default {
         // lost — would never be re-sent, and this snapshot would restore
         // incomplete with nothing reporting it. One listing (not one read per
         // hash) answers it, and the client repairs by uploading just these.
+        //
+        // Objects leave the store only through collectOrphans(), so when this
+        // device already had a snapshot and no collection has deleted anything
+        // since, nothing it uploaded can be gone: the listing (1,000 a day per
+        // account on the free plan, and it ran on every push) is skipped.
         let missing = [];
         try {
-          if (Array.isArray(parsed.objects) && parsed.objects.length) {
+          const prevAt = stamps.length > 1 ? Number(stamps[stamps.length - 2].split('/').pop()) : 0;
+          const gc = prevAt ? await env.A1_BACKUPS.get(GC_KEY, { type: 'json' }) : null;
+          const goneSince = !prevAt || (gc && gc.deleted > 0 && gc.at >= prevAt);
+          if (goneSince && Array.isArray(parsed.objects) && parsed.objects.length) {
             const have = new Set((await listAll(env.A1_BACKUPS, 'o/')).map((k) => k.name.slice(2)));
             missing = parsed.objects.map(String).filter((h) => !have.has(h));
           }
@@ -517,6 +525,10 @@ export default {
       const now = Date.now();
       if (cur && cur.until > now && cur.device !== who) {
         return json({ ok: true, granted: false, holder: cur.device, until: cur.until }, 200, c);
+      }
+      // The holder asking again with most of its lease left: no rewrite.
+      if (cur && cur.device === who && cur.until - now > LEASE_MS / 2) {
+        return json({ ok: true, granted: true, until: cur.until }, 200, c);
       }
       const next = { device: who, until: now + LEASE_MS };
       await env.A1_BACKUPS.put('lease/' + name, JSON.stringify(next),
