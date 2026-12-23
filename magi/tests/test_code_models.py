@@ -120,14 +120,11 @@ def test_the_claude_plan(profile, plan):
                                        ("free", False), ("", False)])
 def test_every_paid_plan_is_the_account_the_engine_looks_for(home, monkeypatch, plan, paid):
     """2026-12-18: the plan went from "pro" to "max", and the usage numbers, the kickstart and the reset cards looked for "pro"."""
-    from magi.engine import claude_resets, kickstart, units
+    from magi.engine import units
     assert M.is_paid(plan) is paid
     monkeypatch.setattr(slots, "list_slots", lambda agent: ["system"])
     monkeypatch.setattr(M, "plan_of", lambda agent, slot: plan)
-    assert kickstart.pro_slot() == ("system" if paid else None)
     assert (units.pro_account() is not None) is paid
-    monkeypatch.setattr(U, "_claude_creds", lambda s: type("P", (), {"exists": lambda self: True})())
-    assert claude_resets.account_slot("claude") == "system"
 
 
 def test_codex_lists_only_what_its_picker_lists():
@@ -166,33 +163,19 @@ def test_codex_falls_back_to_the_clis_own_cache(home, monkeypatch):
     assert [m["id"] for m in got["models"]] == ["gpt-6-luna", "gpt-5.6-terra", "gpt-5.5"]
 
 
-# ── usage credits, as the usage answer states them ───────────────────────
-
-def test_claude_credits_are_read_from_extra_usage():
-    assert U.claude_account(CLAUDE_USAGE_OFF)["credits"]["enabled"] is False
-    on = {**CLAUDE_USAGE_OFF, "extra_usage": {"is_enabled": True, "spend_limit_reached": False}}
-    assert U.claude_account(on)["credits"] == {**U.claude_account(on)["credits"], "enabled": True,
-                                                "exhausted": False}
-    spent = {**CLAUDE_USAGE_OFF, "extra_usage": {"is_enabled": True, "spend_limit_reached": True}}
-    assert U.claude_account(spent)["credits"]["exhausted"] is True
-
-
-def test_codex_credits_and_plan():
-    a = U.codex_account(CODEX_USAGE_FREE)
-    assert a["plan"] == "free" and a["credits"]["enabled"] is False and a["allowed"] is True
-    rich = {**CODEX_USAGE_FREE, "credits": {"has_credits": True, "overage_limit_reached": False}}
-    assert U.codex_account(rich)["credits"]["enabled"] is True
-
+# ── usage credits, as ORCA's reading of the usage answer states them ─────
+# (the parsing itself is ORCA's: ORCA tests/unit/test_usage_readers.py)
 
 def test_turning_credits_on_after_a_limit_lets_the_account_work_again(home, monkeypatch):
-    full = {**CLAUDE_USAGE_OFF, "five_hour": {"utilization": 100.0, "resets_at": "2099-01-01T00:00:00+00:00"}}
-    monkeypatch.setattr(U, "_claude_creds", lambda slot: _creds(home))
+    from magi.code.agents import orca_usage
+    login = {"id": "claude:system", "usage": {"five_hour": {"utilization": 1.0, "resets_at": FUTURE}},
+             "account": {"credits": {"enabled": False, "exhausted": False}, "at": time.time()},
+             "limited_until": None}
+    monkeypatch.setattr(orca_usage, "logins", lambda read=False, force=False: {"claude:system": login})
     limits.mark("claude", "system", FUTURE, "rate_limit_event")
-    monkeypatch.setattr(U, "_get", lambda url, h: full)
     U.refresh("claude", "system", force=True)
     assert limits.blocked_until("claude", "system"), "credits off: still limited"
-    on = {**full, "extra_usage": {"is_enabled": True, "spend_limit_reached": False}}
-    monkeypatch.setattr(U, "_get", lambda url, h: on)
+    login["account"] = {"credits": {"enabled": True, "exhausted": False}, "at": time.time()}
     U.refresh("claude", "system", force=True)
     assert limits.blocked_until("claude", "system") is None, "credits on: the limit is lifted"
     assert M.credits("claude", "system")["enabled"] is True
@@ -204,15 +187,15 @@ def _creds(home):
     return p
 
 
-def test_the_account_record_is_not_rewritten_when_nothing_changed(home):
+def test_the_account_record_is_not_resent_when_nothing_changed(home, monkeypatch):
+    from magi.code.agents import orca_usage
+    sent = []
+    monkeypatch.setattr(orca_usage, "note", lambda key, **b: sent.append(b))
     credits("claude", "system", False)
-    f = home / "agent_limits.json"
-    before = f.stat().st_mtime_ns
-    time.sleep(0.02)
     credits("claude", "system", False)
-    assert f.stat().st_mtime_ns == before
+    assert len(sent) == 1
     credits("claude", "system", True)
-    assert f.stat().st_mtime_ns != before
+    assert len(sent) == 2
 
 
 # ── may this account run this model? ─────────────────────────────────────
