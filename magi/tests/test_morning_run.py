@@ -107,7 +107,7 @@ import pytest  # noqa: E402
 from magi.browser import completion  # noqa: E402
 from magi.browser.completion import CompletionReason  # noqa: E402
 from magi.errors import FailureKind, ProviderError  # noqa: E402
-from tests.test_completion import FakeLocator, FakePage, make_site  # noqa: E402
+from test_completion import FakeLocator, FakePage, make_site  # noqa: E402
 
 
 class LimitPage(FakePage):

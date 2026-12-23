@@ -25,7 +25,7 @@ from magi.code.agents.base import Mode, Task
 from magi.github import accounts as A
 from magi.github import pulls as P
 from magi.github.client import GitHub
-from tests.test_code_write import Editor
+from test_code_write import Editor
 
 
 def _git(cwd, *a):

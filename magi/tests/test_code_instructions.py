@@ -7,7 +7,7 @@ import asyncio
 from magi.code import instructions as I
 from magi.code.agents import browser
 from magi.code.agents.base import Mode, Task
-from tests.test_code_agents import _Ans, _ScriptedUnit
+from test_code_agents import _Ans, _ScriptedUnit
 
 
 def _tree(tmp_path):

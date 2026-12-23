@@ -24,7 +24,7 @@ from magi.errors import FailureKind, ProviderError, explain
 from magi.providers.base import Answer, ProviderState
 from magi.providers.browser_base import fallback_note
 from magi.settings import load_settings
-from tests.test_completion import FakeLocator, FakePage, make_site
+from test_completion import FakeLocator, FakePage, make_site
 
 FIX = Path(__file__).parent / "fixtures" / "units"
 

@@ -11,7 +11,7 @@ import sys
 
 from magi.code.agents import browser
 from magi.code.agents.base import Mode, Outcome, Task
-from tests.test_code_agents import _Ans, _ScriptedUnit
+from test_code_agents import _Ans, _ScriptedUnit
 
 CHECK = f'"{sys.executable}" check.py'
 

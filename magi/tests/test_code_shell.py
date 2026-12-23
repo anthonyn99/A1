@@ -22,7 +22,7 @@ from magi.code.agents import browser
 from magi.code.agents import claude_cli as CC
 from magi.code.agents import codex_cli as CX
 from magi.code.agents.base import Mode, Outcome, Task
-from tests.test_code_agents import _Ans, _ScriptedUnit
+from test_code_agents import _Ans, _ScriptedUnit
 
 
 def test_settings_default_on_without_internet(tmp_path, monkeypatch):

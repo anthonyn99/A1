@@ -18,7 +18,7 @@ from magi.code import ws_mcp as W
 from magi.code.agents import browser
 from magi.code.agents import claude_cli as CC
 from magi.code.agents.base import Mode, Outcome, Task
-from tests.test_code_agents import _Ans, _ScriptedUnit
+from test_code_agents import _Ans, _ScriptedUnit
 
 PY = f'"{sys.executable}"'
 
