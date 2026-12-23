@@ -231,6 +231,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   reset(); pcAgo = -1e15; open1 = [bug(7)]; globalThis.fetch = async (u, i) => (new URL(u).pathname === '/host' ? Response.json({ ok: true, beats: {} }) : bots(u, i));
   ok('asked again in the same hour, one Workflow', (await call('/due', { body: { what: 'heal' } })).json.started === true && (await call('/due', { body: { what: 'heal' } })).json.started === false);
   Date.now = clock;
+  globalThis.fetch = async () => { throw new Error('The operation was aborted due to timeout'); };
+  const down = await call(`/claude/tony/${ID}`, { method: 'GET', auth: 'Bearer ' + PASS });
+  ok('Orca not answering comes back as JSON, not an error page', down.status === 500 && down.json && down.json.error === 'server error', down);
 
   globalThis.fetch = realFetch;
   console.log(`\n${pass} passed, ${fail} failed`);
