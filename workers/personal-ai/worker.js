@@ -3843,6 +3843,9 @@ async function handleYtPlaylist(url, ctx) {
 // falls back to Instagram's own embed.
 const IG_CACHE_S = 3600;
 const IG_CDN = /^https:\/\/[a-z0-9.-]+\.(cdninstagram\.com|fbcdn\.net)\//;
+// The pages allowed to use the open relays below (Everwell lives on A1-Priv).
+const IG_REFERERS = /^https:\/\/(a1-priv\.av1\.workers\.dev|anthonyn99\.github\.io)(\/|$)|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/;
+export const igRefererOk = (ref) => !ref || IG_REFERERS.test(ref);
 export function igContext(h) {
   const m = String(h || '').match(/"contextJSON":("(?:[^"\\]|\\.)*")/); if (!m) return null;
   try { const s = JSON.parse(m[1]); return s ? JSON.parse(s) : null; } catch (e) { return null; }
@@ -4673,10 +4676,15 @@ export default {
     }
 
     // Open: relays of PUBLIC Instagram media, loaded straight by <img>/<video>
-    // tags, which cannot send a header. No AI, no key, nothing of ours.
-    if (req.method === 'GET' && path === '/ig/media') return handleIgMedia(url, ctx);
-    if (req.method === 'GET' && path === '/ig/thumb') return handleIgThumb(url, req, ctx);
-    if (req.method === 'GET' && path === '/ig/px') return handleIgPx(url, req, ctx);
+    // tags, which cannot send a header. No AI, no key, nothing of ours. Another
+    // site embedding them is refused by its Referer (a browser always sends the
+    // page's origin); none at all (a privacy setting) still works.
+    if (req.method === 'GET' && (path === '/ig/media' || path === '/ig/thumb' || path === '/ig/px')) {
+      if (!igRefererOk(req.headers.get('Referer'))) return json({ ok: false, error: 'not from our pages' }, 403);
+      if (path === '/ig/media') return handleIgMedia(url, ctx);
+      if (path === '/ig/thumb') return handleIgThumb(url, req, ctx);
+      return handleIgPx(url, req, ctx);
+    }
 
     // Everything else spends our Gemini / ORCA allowance or reads for us, so it
     // needs the Guardian pass (X-A1-Pass; workers/_shared/a1pass.js): a device
