@@ -146,7 +146,7 @@ def pro_account(refresh: bool = False) -> dict | None:
 
     Picked by PLAN, never by position: a free Claude slot's numbers are a
     different allowance and must not be shown as this unit's. Blocking (a
-    refresh is one small HTTP GET, throttled to a minute); run it in a thread.
+    refresh is one local call to ORCA, throttled to a minute); run it in a thread.
     """
     try:
         from ..code.agents import limits, models, slots, usage_fetch

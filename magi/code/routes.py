@@ -714,11 +714,11 @@ async def agent_usage() -> dict[str, Any]:
 
     Separate from /agents deliberately. /agents asks each CLI who it is
     signed in as, which starts a process per slot; that is the right cost
-    once, and the wrong cost every minute. This reads the remembered usage
-    file, each provider's own usage endpoint (usage_fetch.py -- one small GET
-    per account, throttled to once a minute) and, for Codex, the tail of its
-    newest session log: no processes, no model calls, so the console can keep
-    the percentages live while you work.
+    once, and the wrong cost every minute. This asks ORCA (usage_fetch.py --
+    ORCA reads each provider's usage endpoint at most once a minute per
+    account) and, for Codex, reads the tail of its newest session log: no
+    processes, no model calls, so the console can keep the percentages live
+    while you work.
     """
     loop = _asyncio.get_running_loop()
     await loop.run_in_executor(None, _usage_fetch.refresh_all)
