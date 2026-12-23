@@ -1,11 +1,14 @@
-"""ORCA keeps the coding accounts' usage now; MAGI asks it (ORCA docs/usage-move.md, Phase 3).
+"""ORCA keeps the coding accounts' usage, and runs the reset reminders and the morning kickstart; MAGI asks it
+(ORCA docs/usage-move.md, Phases 3 and 6).
 
 ORCA's `orch serve` on this PC answers `GET /v1/usage` (every login of the profile: its windows, account,
 remembered limit), takes `POST /v1/usage/note` (a limit or a reading a MAGI run saw) and `PUT /v1/usage/caps`
-(Tony's caps). Local only: ORCA refuses anything that is not from this PC.
+(Tony's caps), and serves the Units sheet's two panels (`/v1/usage/resets/<agent>`, `/v1/usage/kickstart/<agent>`).
+Local only: ORCA refuses anything that is not from this PC.
 
-ORCA down, or `ORCA_USAGE_TAKEOVER=0`: every caller falls back to MAGI's own files, as before the move, so a
-stopped ORCA never stops a Code Mode run. Standard library only. Never sends or holds a token.
+ORCA down: no reading (the CLI's own limit message is the backstop, and a run's limits are kept in memory meanwhile,
+code/agents/limits.py), and the panels say ORCA is not running. A stopped ORCA never stops a Code Mode run.
+Standard library only. Never sends or holds a token.
 """
 
 from __future__ import annotations
@@ -19,8 +22,6 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-#: The rollback switch (docs/usage-move.md): "0" gives every job back to MAGI.
-TAKEOVER_ENV = "ORCA_USAGE_TAKEOVER"
 #: One answer is reused this long: the readers behind it read each provider at most once a minute anyway.
 CACHE_S = 30.0
 #: Where ORCA was not found is not asked again for this long (no retry storm on a PC with ORCA stopped).
@@ -32,10 +33,6 @@ CANDIDATES = (8000, 8010, *range(8050, 8060))
 _lock = threading.Lock()
 _port: tuple[float, int | None] = (0.0, None)
 _views: dict[tuple[str, bool], tuple[float, dict | None]] = {}
-
-
-def enabled() -> bool:
-    return os.environ.get(TAKEOVER_ENV, "1").strip() != "0"
 
 
 def _orca_repo() -> Path:
@@ -78,22 +75,33 @@ def _profile() -> str:
     return active_profile()
 
 
-def _call(method: str, path: str, body: dict | None = None) -> dict | None:
-    if not enabled():
-        return None
+def ask(method: str, path: str, body: dict | None = None) -> tuple[int, dict | None]:
+    """(status, answer) from ORCA; status 0 when ORCA is not there. An error ORCA itself gave (400, 404) keeps the
+    port: ORCA answered."""
     p = port()
     if p is None:
-        return None
+        return 0, None
     req = urllib.request.Request(f"http://127.0.0.1:{p}{path}", method=method,
                                  data=None if body is None else json.dumps(body).encode("utf-8"),
                                  headers={"X-Orca-Profile": _profile(), "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=30 if "read=1" in path else TIMEOUT_S) as r:
+        with urllib.request.urlopen(req, timeout=30 if ("read=1" in path or method != "GET") else TIMEOUT_S) as r:
             got = json.loads(r.read().decode("utf-8"))
-            return got if isinstance(got, dict) else None
+            return r.status, got if isinstance(got, dict) else None
+    except urllib.error.HTTPError as e:
+        try:
+            got = json.loads(e.read().decode("utf-8") or "{}")
+        except (OSError, ValueError):
+            got = {}
+        return e.code, got if isinstance(got, dict) else {}
     except (OSError, ValueError):
         forget_port()
-        return None
+        return 0, None
+
+
+def _call(method: str, path: str, body: dict | None = None) -> dict | None:
+    status, got = ask(method, path, body)
+    return got if 200 <= status < 300 else None
 
 
 def forget_port() -> None:
@@ -136,8 +144,6 @@ def logins(read: bool = False, force: bool = False) -> dict[str, dict] | None:
 
 def note(key: str, **body: Any) -> None:
     """Tell ORCA what a run saw (usage, account, block, clear), off the caller's thread; never raises."""
-    if not enabled():
-        return
 
     def send() -> None:
         try:
