@@ -156,14 +156,24 @@ function findEdge() {
           'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find((p) => p && fs.existsSync(p));
 }
 async function device(name) {
-  const port = 9400 + Math.floor(Math.random() * 500);
+  // Edge picks its own free port (0) and writes it to DevToolsActivePort in its
+  // profile folder. A random port from a fixed range could land on another
+  // suite's browser that was still shutting down in the full run, and this
+  // test then drove (and lost) a browser that was not its own.
   const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'a1-sync-' + name + '-'));
   const proc = spawn(findEdge(), ['--headless=new', '--disable-gpu', '--no-first-run', '--mute-audio',
-    '--remote-debugging-port=' + port, '--user-data-dir=' + udd, '--window-size=1280,900']
+    '--remote-debugging-port=0', '--user-data-dir=' + udd, '--window-size=1280,900']
     .concat(process.platform === 'linux' ? ['--no-sandbox'] : [], ['about:blank']), { stdio: 'ignore' });
+  let port = 0;
+  for (let i = 0; i < 100 && !port; i++) {
+    try { port = Number(fs.readFileSync(path.join(udd, 'DevToolsActivePort'), 'utf8').split('\n')[0]) || 0; } catch (e) { /* not written yet */ }
+    if (!port) await sleep(100);
+  }
+  if (!port) { try { proc.kill(); } catch (e) {} throw new Error('device ' + name + ': Edge never reported its debugging port'); }
   require('./live/cdp-reaper.js').watch(port);   // closes this browser even if the run is killed
   let list;
   for (let i = 0; i < 60 && !list; i++) { try { list = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json(); } catch (e) { await sleep(200); } }
+  if (!list) { try { proc.kill(); } catch (e) {} throw new Error('device ' + name + ': no DevTools answer on port ' + port); }
   const ws = new WebSocket(list.find((x) => x.type === 'page').webSocketDebuggerUrl);
   await new Promise((r) => { ws.onopen = r; });
   let id = 0; const pend = new Map();
