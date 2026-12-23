@@ -1827,14 +1827,17 @@ var HOLD_MS        = 800;
 var HIST_LOCAL_MAX = 25;               // full entries kept on this device
 var HIST_SYNC_MAX  = 10;               // trimmed entries mirrored to Firestore
 
-// Every A1 lock id, per profile — mirrors AL_LABELS in index.html. Used
+// Every A1 lock id, per profile — the same ids as AL_LABELS in index.html
+// (tests/shield-lock-ids.test.js keeps them equal: MAGI, Veda's Reels and Rules
+// were missing until 2026-12-23, so the emergency lock left them open). Used
 // by the "lock A1 apps" emergency action, which clears THIS device's unlock
 // markers for the profile. That is a purely local operation: no version bump,
 // so no other device is disturbed and nothing needs a password reset after.
 var A1_IDS = {
   tony: ['profile_tony','tony_taskhub','tony_tradehub','tony_everwell','tony_keychain',
-         'tony_myjournal','tony_proview','tony_warroom','tony_shield'],
-  veda: ['profile_veda','veda_taskhub','veda_gita','veda_journal','veda_links','veda_shield']
+         'tony_myjournal','tony_magi','tony_warroom','tony_shield'],
+  veda: ['profile_veda','veda_taskhub','veda_gita','veda_journal','veda_reels','veda_rules',
+         'veda_shield']
 };
 
 /* ── State ────────────────────────────────────────────────────────────────── */
