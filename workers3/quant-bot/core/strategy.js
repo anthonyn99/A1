@@ -208,10 +208,28 @@ export function riskValueOf(sizing = {}) {
 /** 'HH:MM' → minutes after midnight, or null when it is not HH:MM. */
 export const hhmm = (s) => (HHMM_RE.test(String(s || '')) ? +s.slice(0, 2) * 60 + +s.slice(3) : null);
 
+/** The longest each prose field of a spec may be (characters). */
+export const PROSE_MAX = Object.freeze({ thesis: 600, invalidation: 300, edge: 200 });
+
+/** A copy of `spec` with each over-long prose field cut to its limit at a word, ending in "...": a long thesis is
+ *  trimmed, never a reason to refuse the strategy (2026-12-23, three Swing ideas died on Dec 21 for their length alone). */
+export function clipProse(spec) {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return spec;
+  let out = spec;
+  for (const [k, n] of Object.entries(PROSE_MAX)) {
+    const v = spec[k];
+    if (typeof v !== 'string' || v.length <= n) continue;
+    const cut = v.slice(0, n - 3), at = cut.lastIndexOf(' ');
+    out = out === spec ? { ...spec } : out;
+    out[k] = (at > n * 0.6 ? cut.slice(0, at) : cut).replace(/[\s,;:.-]+$/, '') + '...';
+  }
+  return out;
+}
+
 function checkV2(spec, e) {
   if (spec.id != null && !ID_RE.test(String(spec.id))) e.push('the id is 3 to 40 lowercase letters, digits or dashes');
   if (spec.version != null && !(Number.isInteger(spec.version) && spec.version >= 1)) e.push('the version is a whole number from 1');
-  for (const [k, n] of [['thesis', 600], ['invalidation', 300], ['edge', 200]]) if (spec[k] != null && (typeof spec[k] !== 'string' || spec[k].length > n)) e.push(`${k} is text of up to ${n} characters`);
+  for (const [k, n] of Object.entries(PROSE_MAX)) if (spec[k] != null && (typeof spec[k] !== 'string' || spec[k].length > n)) e.push(`${k} is text of up to ${n} characters`);
   if (spec.earningsBlackout != null && typeof spec.earningsBlackout !== 'boolean') e.push('earningsBlackout is true or false');
   if (spec.entryAt != null && !['open', 'close'].includes(spec.entryAt)) e.push('entryAt is open or close');
   else if (spec.entryAt === 'close' && spec.timeframe !== '1d') e.push('an entry at the close is for daily bars (a market-on-close order)');
