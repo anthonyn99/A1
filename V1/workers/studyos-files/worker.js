@@ -264,7 +264,9 @@ export default {
       const deny = await requireAppCheck(req, cors());
       if (deny) return deny;
     }
-    if (req.method === 'PUT' && env.PASS_SECRET) {
+    // Deleting needs the pass as well as App Check (2026-12-23): App Check alone
+    // is minted by any browser on StudyOS's public page. StudyOS sends both.
+    if ((req.method === 'PUT' || req.method === 'DELETE') && env.PASS_SECRET) {
       const deny = await requireA1Pass(req, env, cors());
       if (deny) return deny;
     }

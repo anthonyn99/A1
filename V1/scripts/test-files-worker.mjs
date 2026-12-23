@@ -48,6 +48,18 @@ const bytes = n => new Uint8Array(n).fill(7);
 const env = { FILES: memKV() };
 
 console.log('\nstrangers cannot list or delete');
+{
+  // With the pass key set (as on Veda's account), a DELETE also needs the Guardian pass.
+  const penv = { FILES: memKV(), PASS_SECRET: 'test-secret' };
+  await penv.FILES.put('sf_keep', 'x');
+  const r1 = await raw(penv, 'DELETE', '/f/sf_keep', undefined, { ...AC });
+  t('DELETE with App Check but no pass is 401 when the pass key is set', r1.status === 401 && penv.FILES.m.has('sf_keep'), r1.status);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('test-secret'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const pb = b64u(JSON.stringify({ o: 'veda', v: 1, iat: now, exp: now + 600 }));
+  const ps = b64u(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('a1p.' + pb))));
+  const r2 = await raw(penv, 'DELETE', '/f/sf_keep', undefined, { ...AC, 'X-A1-Pass': 'a1p.' + pb + '.' + ps });
+  t('...and goes through with a valid pass', r2.ok && !penv.FILES.m.has('sf_keep'), r2.status);
+}
 await call(env, 'PUT', '/f/sf_gate', bytes(2));
 t('GET /keys without App Check is 401', (await raw(env, 'GET', '/keys')).status === 401);
 t('GET /usage without App Check is 401', (await raw(env, 'GET', '/usage')).status === 401);
