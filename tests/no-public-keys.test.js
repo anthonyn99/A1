@@ -27,13 +27,16 @@ const PATTERNS = [
   ['an AWS access key', /\bAKIA[0-9A-Z]{16}\b/],
   ['a Groq key', /\bgsk_[A-Za-z0-9]{40,}/],
   ['a Brevo key', /\bxkeysib-[A-Za-z0-9-]{40,}/],
-  ['a private key block', /-----BEGIN (RSA |EC )?PRIVATE KEY-----[A-Za-z0-9+/=\s]{40,}/],
+  ['a private key', /-----BEGIN (RSA |EC )?PRIVATE KEY-----(\\n[A-Za-z0-9+/]{20}|\s*$)/],
 ];
 // Fixture tokens the MAGI tests build on purpose (never real).
 const FAKE = /SENTINEL|PUSHTEST|WRONG0123|OTHER0123|rnd\(/;
 
-const files = execFileSync('git', ['grep', '-lIE', PATTERNS.map(([, re]) => re.source).join('|')], { cwd: ROOT, encoding: 'utf8' })
-  .split('\n').filter(Boolean).filter((f) => f !== 'tests/no-public-keys.test.js');
+// git grep exits 1 when nothing matches: that is the passing case.
+let listed = '';
+try { listed = execFileSync('git', ['grep', '-lIE', PATTERNS.map(([, re]) => re.source).join('|')], { cwd: ROOT, encoding: 'utf8' }); }
+catch (e) { if (e.status !== 1) throw e; }
+const files = listed.split('\n').filter(Boolean).filter((f) => f !== 'tests/no-public-keys.test.js');
 
 let fails = 0;
 for (const f of files) {
