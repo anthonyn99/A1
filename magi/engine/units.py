@@ -297,20 +297,20 @@ async def unit(db_path: str | Path, provider, *, checks: dict | None = None,
                     account=account if provider.id == PRO_UNIT else None)
     out.update(menu(provider))
     if provider.id in (PRO_UNIT, "chatgpt"):
-        # Each kickstart uses the profile's corresponding Code Mode login.
+        # Each kickstart uses the profile's corresponding Code Mode login; ORCA sends it.
         from . import kickstart
         try:
-            ks = kickstart.panel("codex" if provider.id == "chatgpt" else "claude")
+            ks = await asyncio.to_thread(kickstart.panel, "codex" if provider.id == "chatgpt" else "claude")
         except Exception:  # noqa: BLE001 -- the Units sheet must still render
             ks = None
         if ks:
             out["kickstart"] = ks
     if provider.id in ("claude", PRO_UNIT, "chatgpt"):
         # The ChatGPT row shows Codex's Code Mode resets. Claude's appear
-        # under the row matching the profile's selected Claude account.
+        # under the row matching the profile's selected Claude account. ORCA posts them.
         from . import claude_resets
         try:
-            cr = claude_resets.panel("codex" if provider.id == "chatgpt" else "claude")
+            cr = await asyncio.to_thread(claude_resets.panel, "codex" if provider.id == "chatgpt" else "claude")
         except Exception:  # noqa: BLE001 -- the Units sheet must still render
             cr = None
         if cr and cr["unit"] == provider.id:

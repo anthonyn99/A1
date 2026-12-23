@@ -56,11 +56,13 @@ export function whisperPrompt(tab) {
   return (t ? 'I am on the ' + t.replace(/\b\w/g, (c) => c.toUpperCase()) + ' tab. ' : '') + WHISPER_PROMPT;
 }
 const wordsOf = (s) => String(s || '').toLowerCase().match(/[a-z0-9]+/g) || [];
-/** The prompt written back over noise: ten words or more, nearly all of them the prompt's. */
+/** The prompt written back over noise: ten words or more, nearly all of them the prompt's, and most of the prompt
+ *  in them (a real ask in a few of its words, "put NVDA on the five minute chart with the RSI", is kept). */
 export function echoesPrompt(text, prompt = WHISPER_PROMPT) {
   const w = wordsOf(text), p = new Set(wordsOf(prompt));
   if (w.length < 10) return false;
-  return w.filter((x) => p.has(x)).length / w.length >= 0.8;
+  const inP = w.filter((x) => p.has(x));
+  return inP.length / w.length >= 0.85 && new Set(inP).size / p.size >= 0.65;
 }
 // Subtitle credits and sign-offs Whisper writes over noise (its training was subtitled video).
 const CREDITS = /\b(tamara keith|m\.? ?d\.|subtitles? (by|from)|captions? by|transcri(bed|ption) by|amara\.org|thanks? (you )?for watching|please subscribe|like and subscribe|see you (in the )?next (time|video)|copyright|all rights reserved)\b|©/i;

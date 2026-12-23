@@ -169,10 +169,6 @@ async def lifespan(app: FastAPI):
             capwatch.cancel()
         if auto_update:
             auto_update.cancel()
-        for task in kicks:
-            task.cancel()
-        for task in resets:
-            task.cancel()
         KEEP_AWAKE.stop()
 
 
@@ -2496,46 +2492,57 @@ async def units_check(provider_id: str):
             "message": rec["error"], "unit": await units.unit(settings.db_path, p)}
 
 
-# ── units: daily Claude and Codex kickstarts ──────────────────────────────────
-def _kickstart_or_404(unit: str):
-    from .engine import kickstart
+# ── units: daily Claude and Codex kickstarts (sent by ORCA) ───────────────────
+_ORCA_DOWN = "ORCA is not running on this PC, so the kickstart and the reset times wait for it."
+
+
+def _from_orca(status: int, got: dict, what: str) -> dict:
+    """ORCA's answer to a sheet change, or the error the sheet shows."""
+    if 200 <= status < 300:
+        return got
+    if status == 0:
+        raise HTTPException(503, _ORCA_DOWN)
+    raise HTTPException(status if status in (400, 404) else 502,
+                        str(got.get("detail") or f"ORCA could not update the {what} ({status})."))
+
+
+def _kickstart_agent(unit: str) -> str:
     agent = {"claude-pro": "claude", "chatgpt": "codex"}.get(unit)
-    if not agent or not kickstart.available(agent):
+    if not agent:
         raise HTTPException(404, "The daily kickstart needs an eligible account "
                                  "signed in to this profile's Code Mode.")
-    return kickstart, agent
+    return agent
 
 
 @app.post("/api/units/{unit}/kickstart")
 async def units_kickstart_save(unit: str, request: Request):
-    """Save the settings and re-evaluate the schedule."""
-    ks, agent = _kickstart_or_404(unit)
+    """Save the settings (ORCA keeps them and re-decides at once, so the status line matches)."""
+    from .engine import kickstart
+    agent = _kickstart_agent(unit)
     try:
         body = await request.json()
     except Exception:
         body = {}
     body = body if isinstance(body, dict) else {}
-    try:
-        ks.save_config({k: body[k] for k in ("enabled", "message", "not_before", "week_cap")
-                        if k in body}, agent)
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from None
-    # Re-decide at once, so the status line matches the new settings.
-    return {"ok": True, "kickstart": await ks.tick(agent=agent)}
+    status, got = await kickstart.save(agent, {k: body[k] for k in ("enabled", "message", "not_before", "week_cap")
+                                               if k in body})
+    return {"ok": True, "kickstart": _from_orca(status, got, "kickstart") or None}
 
 
 @app.post("/api/units/{unit}/kickstart/run")
 async def units_kickstart_run(unit: str):
-    """Send the kickstart now, subject to usage caps and limits."""
-    ks, agent = _kickstart_or_404(unit)
-    return {"ok": True, "kickstart": await ks.tick(force=True, agent=agent)}
+    """Send now (ORCA's send), subject to usage caps and limits."""
+    from .engine import kickstart
+    agent = _kickstart_agent(unit)
+    status, got = await kickstart.run(agent)
+    return {"ok": True, "kickstart": _from_orca(status, got, "kickstart") or None}
 
 
-# ── units: Claude and Codex reset times -> TaskHub ──────────────────────────
+# ── units: Claude and Codex reset times -> TaskHub (posted by ORCA) ─────────
 @app.post("/api/units/{agent}/resets")
 async def units_resets_save(agent: str, request: Request):
-    """Save any of enabled, notify, weekly, then push at once so TaskHub
-    matches the new settings (turning it off removes the events and the
+    """Save any of enabled, notify, weekly; ORCA keeps them and posts at once so
+    TaskHub matches the new settings (turning it off removes the events and the
     reminders)."""
     from .engine import claude_resets
     if agent not in claude_resets.AGENTS or not claude_resets.available():
@@ -2544,8 +2551,8 @@ async def units_resets_save(agent: str, request: Request):
         body = await request.json()
     except Exception:
         body = {}
-    claude_resets.save_config(body if isinstance(body, dict) else {}, agent)
-    return {"ok": True, "resets_push": await claude_resets.tick(force=True, agent=agent)}
+    status, got = await claude_resets.save(agent, body if isinstance(body, dict) else {})
+    return {"ok": True, "resets_push": _from_orca(status, got, "reset times")}
 
 
 # ── units: choose the model (Phase U4) ──────────────────────────────────────
