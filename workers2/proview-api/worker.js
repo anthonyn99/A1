@@ -59,34 +59,6 @@ export default {
     }catch(e){return j({error:e.message},502);}
   }
 };
-// ── One-time cleanup of the legacy `<key>:stale` twins ───────────────────────
-// The previous cache wrote every payload twice and gave the second copy no TTL,
-// so those keys never expire on their own. This removes them once and records a
-// marker so it never runs again. Cost after the first pass: a single KV read on
-// the first cache miss a cold isolate serves, and nothing once it is warm.
-const SWEEP_KEY = '_swept:stale-twins';
-let _sweptLegacy = false;
-async function sweepLegacyStale(kv){
-  if (_sweptLegacy) return;
-  _sweptLegacy = true;
-  try{
-    if (await kv.get(SWEEP_KEY)) return;          // already done, nothing to do
-    let cursor, removed = 0;
-    do{
-      const page = await kv.list({ cursor });
-      cursor = page.list_complete ? undefined : page.cursor;
-      for (const k of page.keys){
-        if (k.name.endsWith(':stale')){ await kv.delete(k.name); removed++; }
-      }
-    } while (cursor);
-    await kv.put(SWEEP_KEY, String(removed));
-    console.log('[sweep] removed ' + removed + ' legacy :stale key(s)');
-  }catch(e){
-    _sweptLegacy = false;                          // transient failure — retry later
-    console.warn('[sweep] failed:', e.message);
-  }
-}
-
 // How long a cached entry stays available as a last-known-good fallback after it
 // stops being fresh. `ttl` still decides freshness; this only decides how long
 // the fallback survives.
@@ -175,7 +147,6 @@ async function cachedFetch(env,key,ttl,url,ctx,transform){
     await env.PV_CACHE.put(key,body,{expirationTtl:PV_KEEP,metadata:{at:Date.now()}});
   }
   pvEdgePut(edge,edgeKey,body,ttl,ctx);
-  if(ctx&&ctx.waitUntil) ctx.waitUntil(sweepLegacyStale(env.PV_CACHE)); else await sweepLegacyStale(env.PV_CACHE);
   return pvCorsResponse(body,unchanged?'REVALIDATED':'MISS');
 }
 
