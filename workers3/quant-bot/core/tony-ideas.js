@@ -114,15 +114,17 @@ export function settleIdea(idea, rec) {
   return { done: true, outcome, role: desk, tries: Number(idea.tries) || 0, path, status: 'done', result: clip(ideaLine(path), 600) };
 }
 
-const START = { day: 8 * 60 + 40, scalp: 12 * 60 + 15 };
-/** When a desk's Scout runs next (ms): Day before the open, Scalp at midday, Swing after the close, Invest on Wednesday
- *  after the close and on Saturday morning (research.mjs AT). Null when none is found within ten days. */
+const START = { day: 8 * 60 + 40, midday: 12 * 60 + 15, scalpSat: 13 * 60 };
+/** When a desk's Scout runs next (ms): Day before the open, Swing at midday (not on a Wednesday or a half day) and after
+ *  the close, Invest on Wednesday after the close and on Saturday morning, Scalp on Saturday afternoon (research.mjs AT,
+ *  2026-12-23). Null when none is found within ten days. */
 export function nextLook(role, now = Date.now()) {
   const c = nyClock(now);
   for (let i = 0; i < 10; i++) {
     const date = addDays(c.date, i), dow = new Date(date + 'T12:00:00Z').getUTCDay(), open = isTradingDay(date), half = open && nyseHalfDays(Number(date.slice(0, 4))).has(date);
     const post = half ? 13 * 60 + 25 : 16 * 60 + 25;
-    const m = role === 'invest' ? (dow === 6 ? 10 * 60 + 45 : dow === 3 && open ? post : null) : !open ? null : role === 'swing' ? post : role === 'scalp' ? (half ? null : START.scalp) : START.day;
+    const swingAt = !open ? null : !half && dow !== 3 && !(i === 0 && START.midday <= c.minutes) ? START.midday : post;
+    const m = role === 'invest' ? (dow === 6 ? 10 * 60 + 45 : dow === 3 && open ? post : null) : role === 'scalp' ? (dow === 6 ? START.scalpSat : null) : !open ? null : role === 'swing' ? swingAt : START.day;
     if (m == null || (i === 0 && m <= c.minutes)) continue;
     const at = now + (i * 1440 + m - c.minutes) * 60_000, off = nyClock(at).minutes - m;   // a clock change in between moves it by an hour
     return Math.floor((at - (Math.abs(off) < 120 ? off : 0) * 60_000) / 60_000) * 60_000;
