@@ -231,8 +231,8 @@ slot.
 
 | File | Role |
 |---|---|
-| `usage_fetch.py` `refresh`, `refresh_all` | Reads the slot's token and asks the provider directly. Claude: `api.anthropic.com/api/oauth/usage`. Codex: `chatgpt.com/backend-api/wham/usage`. At most once a minute per slot. It **never refreshes a token**: if the token has expired it skips, and the CLI renews it on its next run. |
-| `limits.py` | `magi/data/<profile>/agent_limits.json`, and since 2026-12-22 ORCA's store too: every write is sent to ORCA (`orca_usage.note`), every read takes the newer of the two (ORCA `docs/usage-move.md`). `mark` records that a slot hit its limit and when it resets (15 minutes if no reset time is given). `blocked_until` answers "can this slot run now?". |
+| `usage_fetch.py` `refresh`, `refresh_all` | Asks ORCA on this PC (`orca_usage.py`); since 2026-12-23 MAGI reads no provider itself. ORCA reads Claude's `api.anthropic.com/api/oauth/usage` and Codex's `chatgpt.com/backend-api/wham/usage` at most once a minute per login and **never refreshes a token** (ORCA `app/usage/readers.py`). ORCA stopped: no fresh reading. |
+| `limits.py` | Claude and Codex: ORCA's store (every write sent with `orca_usage.note`), plus this engine's own in memory, read as the newer of the two (ORCA `docs/usage-move.md`). The browser units: `magi/data/<profile>/browser_limits.json`. `mark` records that a slot hit its limit and when it resets (15 minutes if no reset time is given). `blocked_until` answers "can this slot run now?". |
 | `models.py` | Model catalogue, your caps (`cap_block`), credits (`plan_used_up`, `needs_credits`), and Auto model choice. Your preferences live in `code_models.json`. |
 
 ### Choosing an account and failing over: `chain.py`
@@ -525,7 +525,8 @@ sections, top to bottom.
     migration.
   - `test_gate.py`, `test_route_gate.py`: when the token is required.
   - `test_code_agents.py`: slots and the chain.
-  - `test_code_usage_fetch.py`: usage reads.
+  - `test_orca_usage.py`: usage, limits and the Units panels through ORCA
+    (the provider reads are tested in ORCA, `tests/unit/test_usage_readers.py`).
   - `test_github_device.py`, `test_github_client.py`: device flow and token
     scrubbing.
 - **Console**, under `tests/`:

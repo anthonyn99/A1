@@ -390,8 +390,8 @@ same read the CLIs make for their own `/usage` and `/status` screens:
 | Codex | `GET chatgpt.com/backend-api/wham/usage` with the slot's own token | free: one 30-day window; Plus: 5h + weekly |
 
 No model call and nothing billed. The token is read from the slot's login
-file and goes only to the provider that issued it. **MAGI never refreshes a
-token:** both providers rotate refresh tokens, and a second refresher racing
+file and goes only to the provider that issued it. **ORCA never refreshes a
+token** (nor does MAGI, which reads no provider any more): both providers rotate refresh tokens, and a second refresher racing
 the CLI can sign the CLI out. An expired token means "skip this read"; the
 CLI renews it on its next run. Reads are throttled to one per slot per
 minute. When the provider says there is room, a remembered limit is cleared.
