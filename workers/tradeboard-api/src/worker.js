@@ -1,7 +1,7 @@
 /**
  * TradeBoard — Cloudflare Worker
  *
- * Drop-in replacement for server.js.
+ * Replaced the old local Express server (removed 2026-12-23).
  * Secrets stored in Cloudflare (never in code).
  * Token + journal stored in Cloudflare KV.
  *
