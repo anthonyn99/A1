@@ -72,6 +72,11 @@ jobs:
 
   # ---------------------------------------------------------------
   # One deploy job per worker. Each runs ONLY if its folder changed.
+  # Each deploys the NEWEST main, not this push's commit, inside a queue of its
+  # own: two auto-commits seconds apart used to deploy at once, and the older
+  # one could finish last and leave its code live. Whichever runs last now
+  # ships the latest code, and a replaced queued job loses nothing (the one
+  # that replaced it deploys the same worker from the newer main).
   # If you ever want to force-deploy everything, run the workflow
   # manually from the Actions tab (workflow_dispatch) — see notes.
   # ---------------------------------------------------------------
@@ -79,8 +84,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.taskhub == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-taskhub-reminders, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
@@ -95,8 +102,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.tradeboard == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-tradeboard-api, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
@@ -107,8 +116,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.newshub == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-newshub-api, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
@@ -119,8 +130,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.lifehubicon == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-lifehub-icon, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
@@ -131,8 +144,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.warroom == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-warroom-api, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
@@ -143,8 +158,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.personalai == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-personal-ai, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
@@ -155,8 +172,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.studyosfiles == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-studyos-files, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
@@ -171,8 +190,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.studyosai == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-studyos-ai, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
@@ -183,8 +204,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.vaultfiles == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-vault-files, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
@@ -197,8 +220,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.keychainsync == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-keychain-sync, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
@@ -209,8 +234,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.vaultpwsync == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-vault-pw-sync, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
@@ -224,8 +251,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.insight == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-insight-api, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
@@ -241,8 +270,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.oneinbox == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-oneinbox-api, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
@@ -254,8 +285,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.tesla == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    concurrency: { group: deploy-tesla-api, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}

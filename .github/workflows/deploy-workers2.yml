@@ -51,6 +51,15 @@ on:
         required: false
         default: ""
 
+# One deploy at a time, queued, not cancelled (as deploy-v1-workers.yml): two
+# auto-commits seconds apart otherwise upload the same scripts at once, and the
+# older run can finish last and leave its code live. Every run deploys every
+# worker from its own commit, so the newest queued run (GitHub keeps only that
+# one) always ships the latest code. A manual `only` run queues on its own.
+concurrency:
+  group: deploy-workers2-${{ github.event.inputs.only || 'all' }}
+  cancel-in-progress: false
+
 jobs:
   # ── 0. Skip cleanly when account 2 is not wired up yet ────────────────────
   # A missing secret would otherwise surface as an opaque wrangler auth error
