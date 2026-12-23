@@ -25,7 +25,7 @@
  * answer any caller with Access-Control-Allow-Origin: *, which made it a free
  * public Riot proxy running on Tony's key — a third-party page could spend the
  * whole rate limit. Requests that carry a browser Origin must now carry an
- * allowed one.
+ * allowed one, and requests with no Origin at all are refused (2026-12-23).
  */
 
 // a1-priv: RiftIQ's host since 2026-10-10 (docs/A1-Priv/a1-priv-move-plan.md).
@@ -81,7 +81,11 @@ function corsFor(request) {
 
 function originAllowed(request) {
   const origin = request.headers.get('Origin');
-  if (!origin) return true;              // no Origin = not a cross-origin browser call
+  // No Origin = not a browser page (curl, a script). Every caller is a page on
+  // another origin, which always sends one, so a call without it is someone
+  // reusing the key (2026-12-23). A forged header still gets past this; it only
+  // stops the casual kind.
+  if (!origin) return false;
   if (origin === 'null') return true;    // file:// during local testing
   return isAllowedOrigin(origin);
 }
