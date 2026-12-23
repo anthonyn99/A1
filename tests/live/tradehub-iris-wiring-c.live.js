@@ -103,7 +103,10 @@ const ok = (name, cond, extra) => {
   const start = await order();
   r = await run('workspaces.arrangeCharts', { workspace: 'Iris nine', sort: 'ticker' });
   ok('rearrange every chart A to Z in one step', r.ok && (await order()) === 'AMD,MU,NVDA,TSLA', JSON.stringify(r) + ' ' + (await order()));
-  const drawn = await js(`return JSON.stringify([...document.querySelectorAll('[data-lay-grid] [data-card]')].filter((e) => e.offsetParent).map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.left), e.textContent.match(/\\b(AMD|MU|NVDA|TSLA)\\b/)?.[1]]; }).filter((x) => x[2]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]));`).then(JSON.parse);
+  const nine = await js(`const R = (await import(new URL('TradeHub/iris/registry.js', location.href).href)).Registry; return JSON.stringify(await R.reader('workspaces.cards').def.read());`).then(JSON.parse).then((x) => Object.fromEntries((x.cards || []).filter((c) => c.workspace === 'Iris nine' && c.kind === 'chart').map((c) => [c.id, c.ticker])));
+  await sleep(800);
+  const boxes = await js(`return JSON.stringify([...document.querySelectorAll('[data-card]')].filter((e) => e.offsetParent).map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.left), e.getAttribute('data-card')]; }));`).then(JSON.parse);
+  const drawn = boxes.filter((x) => nine[x[2]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => nine[x[2]]);
   ok('...and the page draws them in that order', drawn.join() === 'AMD,MU,NVDA,TSLA', drawn.join());
   r = await run('workspaces.arrangeCharts', { workspace: 'Iris nine', order: '4,1', swap: true });
   ok('swap two charts', r.ok && (await order()) === 'TSLA,MU,NVDA,AMD', JSON.stringify(r) + ' ' + (await order()));
