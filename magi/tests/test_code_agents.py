@@ -190,7 +190,7 @@ def test_codex_read_mode_is_sandboxed_and_ignores_repo_config():
 def test_codex_is_not_tied_to_any_other_login(tmp_path, monkeypatch):
     """Each slot is its own directory, so Codex can be signed in to ANY
     ChatGPT account -- not the one the council's ChatGPT unit uses."""
-    monkeypatch.setattr(slots, "profiles_dir", lambda: tmp_path)
+    monkeypatch.setattr(slots, "cli_root", lambda: tmp_path / "cli")
     a = slots.env_for("codex", "work")["CODEX_HOME"]
     b = slots.env_for("codex", "personal")["CODEX_HOME"]
     assert a != b
