@@ -64,8 +64,6 @@
  */
 
 // Firebase project number (messagingSenderId), not the project id.
-
-
 const APPCHECK_PROJECT_NUM = '982539604706';
 const APPCHECK_JWKS_URL = 'https://firebaseappcheck.googleapis.com/v1/jwks';
 const APPCHECK_JWKS_TTL = 60 * 60 * 1000;
