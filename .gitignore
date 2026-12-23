@@ -120,3 +120,18 @@ magi/.pytest_cache/
 # Shield moved to Shield/desktop (2026-11-03). A Tauri build run from an old
 # checkout regenerates src-tauri/gen + permissions here; never re-add them.
 /desktop/
+# ── Claude Code's local files ──────────────────────────────────────────────
+# Per-PC settings and runtime state. Until 2026-12-23 only this PC's own git
+# config kept them out, so the auto-commit watcher on a new PC would have
+# pushed settings.local.json into this PUBLIC repo.
+**/.claude/settings.local.json
+**/.claude/scheduled_tasks.lock
+**/.claude/scheduled_tasks.json
+**/.claude/routines/.state/
+**/.claude/worktrees/
+**/.claude/checkpoints/
+**/.claude/mailbox/
+**/.claude/agent-registry.json
+**/.claude/agent-memory-local
+**/.claude/first-run
+**/.claude/assistant-daemon-state.json
