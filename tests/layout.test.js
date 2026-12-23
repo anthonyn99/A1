@@ -98,5 +98,13 @@ for (const f of L.root.orcaCopies || []) {
     'copy Shared/' + f + ' over it (or delete it and its Rules/layout.json entry once ORCA loads Shared/' + f + ')');
 }
 
+// Programs that cannot load a URL bundle their own copy of a Shared/ file (an extension, the
+// Shield desktop app). They must stay exact copies; A1-Priv's Vault copies are checked by its
+// tests/wiring.test.js. After a Shared/ change, copy the file over these too.
+for (const f of ['Shield/desktop/ui/hoverfx.js', 'V1/Launcher/hoverfx.js', 'V1/Launcher/apphead.js']) {
+  const src = 'Shared/' + path.basename(f);
+  ok(f + ' is identical to ' + src, fs.existsSync(path.join(ROOT, f)) && norm(f) === norm(src), 'copy ' + src + ' over it');
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
