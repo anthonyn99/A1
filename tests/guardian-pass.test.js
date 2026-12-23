@@ -119,7 +119,7 @@ ok('every worker carries the current workers/_shared/a1pass.js', synced);
   const vf = read(path.join(ROOT, 'workers', 'vault-files', 'worker.js'));
   ok('vault-files needs the pass to upload or delete', /if \(req\.method === 'PUT' \|\| req\.method === 'DELETE'\) \{\s*const deny = await requireA1Pass/.test(vf));
   for (const rel of ['workers/studyos-files/worker.js', 'V1/workers/studyos-files/worker.js']) {
-    ok(rel + ' needs the pass to upload', /if \(req\.method === 'PUT'[^)]*\) \{\s*const deny = await requireA1Pass/.test(read(path.join(ROOT, rel))));
+    ok(rel + ' needs the pass to upload', /if \(\(?req\.method === 'PUT'[^{]*\) \{\s*const deny = await requireA1Pass/.test(read(path.join(ROOT, rel))));
   }
   const rem = read(path.join(ROOT, 'workers', 'taskhub-reminders', 'worker.js'));
   ok('the profile locks cannot be removed', /if \(isGuardedLock\(journal, entryId\)\) return json\(\{ ok: false, error: 'pass-lock' \}/.test(rem));
