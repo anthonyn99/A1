@@ -30,6 +30,10 @@ here in full and wins over any older doc:
   [docs/MAGI/magi-plan.md](docs/MAGI/magi-plan.md) §8; §0 names the next
   phase and [docs/MAGI/magi-cloud-setup.md](docs/MAGI/magi-cloud-setup.md) is
   the runbook. One phase per session; the PC engine and tunnel must keep working.
+- **Coding accounts' usage, limits, reset reminders and the daily kickstart** (Claude Code, Codex; "the
+  kickstart", "reset times on TaskHub", MAGI's Units panels): ORCA owns them since 2026-12-23 (ORCA
+  `app/usage/`); MAGI only asks ORCA (`magi/code/agents/orca_usage.py`) and shows its panels. The record is
+  §0 of `C:\Users\antho\Desktop\ORCA\docs\usage-move.md` (COMPLETE); never give MAGI a reader or loop again.
 - **Checking Veda's MAGI is separate from Tony's** ("do the isolation check",
   "run the Veda check", "check MAGI is separate"), on Veda's PC: follow
   [docs/MAGI/magi-veda-isolation-check.md](docs/MAGI/magi-veda-isolation-check.md)
