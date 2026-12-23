@@ -166,7 +166,7 @@ Events: `guardian:pass` when a device gets or renews one.
 
 | worker | needs the pass for | stays open |
 |---|---|---|
-| personal-ai | every AI route, `/link/preview`, `/yt/playlist`, `/ig/connect|collection|posts|disconnect`, `/ig/content/new` | `/health`; `/ig/media`, `/ig/thumb`, `/ig/px` (relays of public Instagram media that `<img>`/`<video>` load directly) |
+| personal-ai | every AI route, `/link/preview`, `/yt/playlist`, `/ig/connect|collection|posts|disconnect`, `/ig/content/new` | `/health`; `/ig/media`, `/ig/thumb`, `/ig/px` (relays of public Instagram media that `<img>`/`<video>` load directly; a Referer from any other site gets 403, none at all is let through) |
 | vault-files | `PUT`, `DELETE` | `GET` one file by its key |
 | studyos-files (both) | `PUT` (listing and delete still need App Check) | `GET` one file by its key; the `reel_` listing |
 
