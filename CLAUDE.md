@@ -51,7 +51,7 @@ here in full and wins over any older doc:
   A1. Read §0 of `C:\Users\antho\Desktop\ORCA\docs\refine-plan.md`, build
   exactly the phase it names, then test, commit, push, deploy and rewrite §0.
 - **Everwell** (any Everwell ask): Tony's Mind, Health, Faith program that
-  replaced Solace. It lives in A1-Priv (`Everwell/everwell.html`). **All 9 phases are
+  replaced Solace. It lives in A1-Priv (`everwell.html` at its root). **All 9 phases are
   done (2026-10-11).** Read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\Everwell\plan.md`
   (standing rules, what to do with a new ask), then run the tests (A1-Priv
   `npm test` and A1 `node tests/live/everwell.live.js`).
@@ -119,8 +119,8 @@ here in full and wins over any older doc:
   with a new theme ask; §2 is the spec. Never change Veda's side.
 - **TradeHub, Insight, Vault, RiftIQ, Everwell, OneInbox and the Vault Launcher
   are NOT in A1** (moved 2026-10-10; OneInbox 2026-10-28). They live in the private repo `C:\Users\antho\Desktop\A1-Priv`
-  (anthonyn99/A1-Priv), each in its own folder there (`TradeHub/tradehub.html`, ...)
-  but still served at `https://a1-priv.av1.workers.dev/<page>.html`.
+  (anthonyn99/A1-Priv), each page at its root (`tradehub.html`, ...) and its code in a folder named
+  after it (`TradeHub/`, ...), served at `https://a1-priv.av1.workers.dev/<page>.html`.
   Edit them there; its own CLAUDE.md applies. A1 has no copy of them (its old
   redirect stubs were removed 2026-10-22); `Vault/` is a junction into A1-Priv. Shared files (`Shared/`, LifeHub, Notebook, ...) and
   workers stay here. **Moving another program to A1-Priv** ("move X to the
