@@ -89,6 +89,12 @@ for (const f of ['AGENTS.md', 'GEMINI.md']) {
 const strayTests = files.filter((f) => /(\.test\.m?js|\.live\.js)$/.test(f) && !/^(tests|Shruti|magi|V1|node_modules)\//.test(f));
 ok('no test suite outside tests/', strayTests.length === 0, strayTests.join(', ') + ' — move it into tests/ (run-all.js picks up *.test.js and *.test.mjs)');
 
+// Every doc lives in docs/ (rulebook, CLAUDE.md). The written exceptions: the four agent files
+// at the root, Rules/rulebook.md (loaded by CLAUDE.md), Shruti's own docs/, and skills.
+const strayDocs = files.filter((f) => /\.md$/i.test(f) && !/^(docs|Shruti\/docs|\.claude\/skills|node_modules)\//.test(f) &&
+  !/^(README|CLAUDE|AGENTS|GEMINI)\.md$/.test(f) && f !== 'Rules/rulebook.md' && !/(^|\/)node_modules\//.test(f));
+ok('no doc outside docs/', strayDocs.length === 0, strayDocs.join(', ') + ' — move it into docs/<Program>/ and list it in docs/README.md');
+
 // ORCA (Veda's repo) still loads these three from the old root address until
 // its templates switch to Shared/. Until then they must be exact copies, so a
 // change to Shared/ can never leave ORCA on a stale file.
