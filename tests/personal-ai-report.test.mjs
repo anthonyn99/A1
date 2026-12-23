@@ -123,6 +123,14 @@ await t('Gemini capped: falls down the chain to Workers AI', async () => {
   const r = await post({ kind: 'daily', id: 'run4', text: REPORT });
   eq(r.status, 200); ok(r.body.model.startsWith('@cf/'), r.body.model);
 });
+await t('the lead 503s (2026-12-23): another Gemini model answers next, schema-less, its id without the form', async () => {
+  GEMINI = (m) => (m === 'gemini-3.5-flash-lite' ? { status: 503 } : { text: JSON.stringify(DAILY) });
+  const r = await post({ kind: 'daily', id: 'run4b', text: REPORT });
+  eq(r.status, 200); eq(r.body.model, 'gemini-3.1-flash-lite');
+  const c = CALLS.find((x) => x.model === 'gemini-3.1-flash-lite');
+  ok(c && !c.schema, 'schema sent to 3.1-flash-lite'); ok(/exactly this shape/.test(c.prompt), 'shape missing from the prompt');
+  ok(CALLS.filter((x) => x.model === 'gemini-3.5-flash-lite').every((x) => x.schema), 'the lead lost its schema');
+});
 await t('an answer without drivers is not usable: the next model is asked', async () => {
   let n = 0;
   GEMINI = (m) => (n++ === 0 ? { text: JSON.stringify({ headline: 'x' }) } : { text: JSON.stringify(DAILY) });
