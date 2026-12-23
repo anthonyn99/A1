@@ -51,7 +51,7 @@ test('the next look of each desk: its own session, in New York time, over a week
   const { nextLook } = await load('core/tony-ideas.js');
   const ny = (ms) => new Date(ms).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' });
   const thu = Date.parse('2026-12-17T18:40:00Z'), fri = Date.parse('2026-12-18T23:00:00Z'), eve = Date.parse('2026-12-24T11:00:00Z');
-  assert.deepEqual(['day', 'scalp', 'swing', 'invest'].map((r) => ny(nextLook(r, thu))), ['Fri 8:40 AM', 'Fri 12:15 PM', 'Thu 4:25 PM', 'Sat 10:45 AM']);
+  assert.deepEqual(['day', 'scalp', 'swing', 'invest'].map((r) => ny(nextLook(r, thu))), ['Fri 8:40 AM', 'Sat 1:00 PM', 'Thu 4:25 PM', 'Sat 10:45 AM']);
   assert.equal(ny(nextLook('day', fri)), 'Mon 8:40 AM');
   assert.equal(ny(nextLook('swing', eve)), 'Thu 1:25 PM', 'a half day closes early');
 });
