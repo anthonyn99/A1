@@ -672,7 +672,7 @@
   ],
   "handledElsewhere": [
     "KV caches, tokens and locks that expire on their own (expirationTtl): newshub-api (meta, quota_block, stage:*, cal, summary, quotes, locks), WX_CACHE, PV_CACHE, oi:state, oi:toks, oi:sched, gat/pw_gat/oi:gat/kroger_tok, reset:, fail:, wb_account, tesla labels",
-    "workers2/taskhub-weather-api and workers2/proview-api: one-time sweeps of legacy TTL-less keys, already run",
+    "workers2/taskhub-weather-api and workers2/proview-api: legacy TTL-less :stale keys, swept once (0 left on 2026-12-23, sweep code removed)",
     "A1_BACKUPS objects: the index-backups GC, which must keep failing closed (memory index-backups-object-gc)",
     "MAGI Code Mode sandboxes: magi/code/sandbox.py sweep() at startup",
     "MAGI artifacts over 200 files: BrowserProvider._prune_artifacts after each save",
