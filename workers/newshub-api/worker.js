@@ -1252,6 +1252,8 @@ async function fetchEntityNews(env, wl, cutoff){
 // Google News refuses Cloudflare but answers Tony's PC, so Orca reads it there (see
 // fetchOrcaFeed). Nasdaq's RSS refuses both. Don't re-add either here.
 const HELPER_TICKERS = 9;                 // 9 x 4 = 36 requests per helper
+// Diagnostics and AI probes that need STAGE_SECRET (see the gate in fetch).
+const OPS_ROUTES = new Set(['/_stage-status', '/_stage-debug', '/build-trace', '/nim-scan', '/ai-test', '/reset-exhausted', '/clear-cache', '/test-ai']);
 const RSS_HEADERS = { 'User-Agent': 'Mozilla/5.0 (compatible; RSSReader/1.0)' };
 const RSS_TIMEOUT = 8000;
 const SUMMARY_MAX = 500;                  // the AI prompt never needs more
