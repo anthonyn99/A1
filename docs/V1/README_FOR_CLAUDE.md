@@ -1,5 +1,8 @@
 # README FOR CLAUDE — StudyOS migration into V1
 
+> **Done, kept as history.** StudyOS moved into V1 long ago and V1 now lives inside A1 (`V1/`). Do not follow
+> the steps below; `docs/V1/README.md` is the current guide.
+
 **You are Claude Code, running in VS Code on Veda's computer.** This folder is a
 complete, self-contained StudyOS application, extracted from the Index project
 so it can live in Veda's **V1** project instead. Your job is to install it there
