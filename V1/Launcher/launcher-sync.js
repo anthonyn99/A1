@@ -23,12 +23,26 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 const LauncherDB = (() => {
-  // The keychain-sync Worker's Links endpoint + shared key. The worker accepts
-  // its LINKS_KEY secret here if one is set, otherwise VAULT_KEY — see
-  // workers/keychain-sync/worker.js. If LINKS_KEY is ever provisioned, change
-  // LAUNCHER_KEY to match and repackage.
+  // The keychain-sync Worker's Links endpoint. Its key (the worker's LINKS_KEY
+  // secret) is NOT in this file: this folder is in a public repo, so a key here
+  // is a key for everyone (the old one was, until 2026-12-23). It is typed once
+  // into the popup and kept in this browser's extension storage.
   const WORKER_URL = "https://keychain-sync.av1.workers.dev/links";
-  const LAUNCHER_KEY = "vh-Ou55y3rGmjUn_ZGFTdSIFph2xN_OK";
+  const KEY_STORE = "launcher_sync_key";
+
+  async function getKey() {
+    try { const d = await chrome.storage.local.get(KEY_STORE); return (d && d[KEY_STORE]) || ""; } catch (_) { return ""; }
+  }
+  async function setKey(k) { await chrome.storage.local.set({ [KEY_STORE]: String(k || "").trim() }); }
+
+  // A missing or refused key is its own error, so the popup can ask for it
+  // instead of saying the network is down.
+  function keyError(code) { const e = new Error("Launcher key " + code); e.code = code; return e; }
+  async function headers(extra) {
+    const k = await getKey();
+    if (!k) throw keyError("missing");
+    return Object.assign({ "X-Vault-Key": k }, extra || {});
+  }
 
   // Last good payload, so the popup paints instantly instead of showing a
   // spinner on every open, and still shows something useful when offline.
@@ -44,9 +58,10 @@ const LauncherDB = (() => {
 
   async function load() {
     const r = await fetch(WORKER_URL, {
-      headers: { "X-Vault-Key": LAUNCHER_KEY },
+      headers: await headers(),
       cache: "no-store"
     });
+    if (r.status === 401) throw keyError("refused");
     if (!r.ok) throw new Error("Launcher load failed: " + r.status + " " + (await safeText(r)));
     return normalizeDoc(await r.json());
   }
@@ -61,9 +76,10 @@ const LauncherDB = (() => {
     };
     const r = await fetch(WORKER_URL, {
       method: "PUT",
-      headers: { "X-Vault-Key": LAUNCHER_KEY, "Content-Type": "application/json" },
+      headers: await headers({ "Content-Type": "application/json" }),
       body: JSON.stringify(body)
     });
+    if (r.status === 401) throw keyError("refused");
     if (!r.ok) throw new Error("Launcher save failed: " + r.status + " " + (await safeText(r)));
     return await r.json();
   }
@@ -95,7 +111,7 @@ const LauncherDB = (() => {
 
   async function safeText(r) { try { return await r.text(); } catch { return ""; } }
 
-  return { load, save, refresh, linksOf, readCache, writeCache, CACHE_KEY, WORKER_URL };
+  return { load, save, refresh, linksOf, readCache, writeCache, getKey, setKey, CACHE_KEY, WORKER_URL };
 })();
 
 if (typeof globalThis !== "undefined") globalThis.LauncherDB = LauncherDB;
