@@ -220,7 +220,6 @@
   "workers2/quant-api/lib/sse.js": 1,
   "workers2/quant-api/worker.js": 1,
   "workers3/quant-bot/core/desk-tape.js": 1,
-  "workers3/quant-bot/core/fit.js": 1,
   "workers3/quant-bot/core/simulate.js": 2,
   "workers3/quant-bot/core/strength.js": 1,
   "workers3/quant-bot/core/venue.js": 2,
