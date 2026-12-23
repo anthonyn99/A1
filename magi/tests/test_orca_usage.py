@@ -240,13 +240,10 @@ def test_the_routes_forward_to_orca_and_say_when_it_is_away(panels, monkeypatch)
 
     from magi import app as appmod
 
-    monkeypatch.setattr(appmod, "require_token", lambda *a, **k: None, raising=False)
     answer, calls = panels
-    c = TestClient(appmod.app)
-    h = {"Authorization": f"Bearer {appmod.settings.api_token}"} if getattr(appmod.settings, "api_token", "") else {}
+    c = TestClient(appmod.app, base_url="http://127.0.0.1:8000", raise_server_exceptions=False)
+    h: dict = {}
     r = c.post("/api/units/claude-pro/kickstart/run", headers=h)
-    if r.status_code == 401:
-        pytest.skip("the API token gate is on in this environment")
     assert r.status_code == 503 and "ORCA is not running" in r.json()["detail"]
     answer[("PUT", "/v1/usage/kickstart/claude")] = (400, {"detail": "Not before must be a time like 06:00."})
     r = c.post("/api/units/claude-pro/kickstart", json={"not_before": "6am"}, headers=h)
