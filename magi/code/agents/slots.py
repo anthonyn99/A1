@@ -57,12 +57,10 @@ def _has_logins(d: Path) -> bool:
 
 
 def cli_root() -> Path:
-    """ORCA's folder once the logins moved there (`move_logins`); MAGI's own until then, and whenever the move is
-    switched off (ORCA_USAGE_TAKEOVER=0, the tests)."""
-    from . import orca_usage
-
+    """ORCA's folder once the logins moved there (`move_logins`); MAGI's own only until then (a login in use at the
+    engine's start kept them all where they were)."""
     old = _magi_root()
-    d = orca_root() if orca_usage.enabled() and not _has_logins(old) else old
+    d = old if _has_logins(old) else orca_root()
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -83,13 +81,11 @@ def tell_orca_where_magi_is() -> None:
 
 
 def move_logins() -> list[str]:
-    """Move this profile's logins between MAGI's folder and ORCA's: into ORCA's while the move is on, back with
-    ORCA_USAGE_TAKEOVER=0. By rename on the same drive (the sandbox junctions inside move with them), never a copy;
-    all or nothing: a folder in use (a CLI running in it) keeps them all where they are until the next start. Run at engine start, before any run.
+    """Move this profile's logins from MAGI's folder into ORCA's. By rename on the same drive (the sandbox junctions
+    inside move with them), never a copy; all or nothing: a folder in use (a CLI running in it) keeps them all where
+    they are until the next start. Run at engine start, before any run. MAGI's emptied folder goes too.
     Returns what moved."""
-    from . import orca_usage
-
-    src, dst = (_magi_root(), orca_root()) if orca_usage.enabled() else (orca_root(), _magi_root())
+    src, dst = _magi_root(), orca_root()
     moved: list[str] = []
     if not src.is_dir():
         return moved
@@ -99,6 +95,9 @@ def move_logins() -> list[str]:
     except OSError:
         return moved
     children = [c for c in children if (c.is_dir() and "-" in c.name) or c.name == "labels.json"]
+    if not children:
+        _drop_if_empty(src)
+        return moved
     if any((dst / c.name).exists() for c in children):
         return moved   # both folders hold one: never overwrite a login, never split them (left for a person)
     for c in children:
@@ -115,7 +114,16 @@ def move_logins() -> list[str]:
                 except OSError:
                     pass
             return []
+    _drop_if_empty(src)
     return moved
+
+
+def _drop_if_empty(d: Path) -> None:
+    """MAGI's old login folder, once nothing is left in it (rmdir refuses a folder that is not empty)."""
+    try:
+        d.rmdir()
+    except OSError:
+        pass
 
 
 def slot_dir(agent: str, slot: str) -> Path | None:
