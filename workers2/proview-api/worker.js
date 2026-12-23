@@ -42,6 +42,11 @@ export default {
     const path=url.pathname;
     const league=url.searchParams.get('leagueId')||'';
     const tourny=url.searchParams.get('tournamentId')||'';
+    // LoL Esports ids are long numbers. Anything else would become a KV key of
+    // its own (account 2: 1,000 writes a day, shared with backups and weather)
+    // and part of the upstream query, so it is refused here.
+    const ID=/^\d{6,24}$/;
+    if((league&&!ID.test(league))||(tourny&&!ID.test(tourny))) return j({error:'Bad id'},400);
     try{
       if(path==='/schedule'&&league)
         return await cachedFetch(env,'schedule:'+league,TTL_SCHEDULE,
