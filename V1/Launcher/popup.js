@@ -33,7 +33,7 @@ const REORDER_KEY = "launcher_reorder_mode";
 const COL_MIN_W   = 240;
 const MAX_COLS    = 2;
 const COL2_MIN    = 560;
-const POLL_MS     = 5000;   // live refresh cadence while the popup is open
+const POLL_MS     = 30000;  // live refresh cadence while the popup is open (each one is a worker request + a Firestore read)
 const ECHO_MS     = 8000;   // ignore server reads for this long after our own save
 
 let connections = [];
@@ -512,6 +512,23 @@ function applyRemote(doc) {
   apply(doc);
 }
 
+// The sync key lives only in this browser (launcher-sync.js says why). With none
+// saved, or one the worker refuses, the popup asks for it once, in the page.
+function askKey(refused) {
+  loadingEl.style.display = "none";
+  groupsEl.innerHTML = `<div class="empty">${refused ? "The saved sync key no longer works." : "Launcher needs its sync key once."}<br />Paste it here to connect to Links.
+    <form class="keyform"><input type="password" autocomplete="off" spellcheck="false" placeholder="Sync key" aria-label="Sync key" /><button type="submit">Save</button></form></div>`;
+  const form = groupsEl.querySelector(".keyform"), input = form.querySelector("input");
+  input.focus();
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const k = input.value.trim();
+    if (!k) { input.focus(); return; }
+    await LauncherDB.setKey(k);
+    location.reload();
+  });
+}
+
 async function boot() {
   // Paint from the cached document first so the popup never opens empty, then
   // reconcile against the worker.
@@ -526,6 +543,7 @@ async function boot() {
     if (loadingEl.style.display !== "none") apply(doc);
     setSync("ok");
   } catch (e) {
+    if (e && (e.code === "missing" || e.code === "refused")) { askKey(e.code === "refused"); setSync("off"); return; }
     if (!connections.length) {
       loadingEl.style.display = "none";
       groupsEl.innerHTML = `<div class="empty">Couldn't reach Links.<br />Check your connection and reopen.</div>`;

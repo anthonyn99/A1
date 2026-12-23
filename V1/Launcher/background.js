@@ -10,12 +10,12 @@
 
 importScripts("launcher-sync.js");
 
-// How often to re-pull the Links document in the background. One minute keeps
-// the popup effectively live without being chatty; the popup also polls while
-// it is actually open (see popup.js), which is what makes an edit made in the
-// Links program show up in a popup that is already on screen.
+// How often to re-pull the Links document in the background: every 15 minutes
+// (it was every minute, 1,440 worker requests and Firestore reads a day per
+// browser). The popup paints from this cache and refreshes on open, then polls
+// while it is open (see popup.js), so an edit made in Links still shows up.
 const REFRESH_ALARM = "launcher-refresh";
-const REFRESH_MINUTES = 1;
+const REFRESH_MINUTES = 15;
 
 function normalize(url) {
   if (!url) return null;
