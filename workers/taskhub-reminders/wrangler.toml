@@ -29,20 +29,10 @@ database_name = "lockdown"
 database_id = "a2043015-42f6-4f4d-95bc-ee5c2249f827"
 migrations_dir = "migrations"
 
-# Service binding for the OneInbox piggyback (this worker's cron drives
-# oneinbox-api's /cron — see scheduled()). A binding is the supported way to
-# call another Worker on the same account: it dispatches in-process, needs no
-# public round-trip, doesn't spend a subrequest against the public URL, and is
-# not subject to the same-account workers.dev fetch quirks that can silently
-# swallow a plain fetch(). The URL fetch is kept as a fallback in code so the
-# piggyback still works if the binding is ever missing.
-[[services]]
-binding = "ONEINBOX"
-service = "oneinbox-api"
-
 # StudyOS pipeline drain (upgrade spec P-1). studyos-ai has no cron trigger of
-# its own — this every-minute tick is what moves its job queue. Same binding
-# reasoning as ONEINBOX above: a plain same-account fetch() can be dropped.
+# its own — this every-minute tick is what moves its job queue. Through a
+# service binding, because a plain fetch() to another Worker on the same
+# account can be silently dropped.
 #
 # ⚠️ COMMENTED OUT UNTIL studyos-ai IS ACTUALLY DEPLOYED.
 #
