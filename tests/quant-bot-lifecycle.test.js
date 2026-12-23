@@ -731,6 +731,14 @@ test('Batch 5 D4: a strategy the Critic flagged moves to paper only on a stronge
   assert.equal(shadowVerdict(st(25, 1.6), L, { pass: true }).promote, true);        // clean: the usual rule
   assert.deepEqual(criticOf({ critic_pass: 0, critic_cause: 'pbo: x', gate_pass: 1 }), { pass: false, cause: 'pbo: x', gate: true });
   assert.deepEqual(criticOf({}), { pass: null, cause: null, gate: null });
+  // 2026-12-23: a near miss (the deflated Sharpe alone, at 0.1 or more) is judged like a Gate pass; anything else stays flagged.
+  const dsr = (v, n = 1) => ({ gate_pass: 0, gate_n: n, gate_why: `deflated Sharpe ${v}, under 0.5 for the variants tried` });
+  assert.deepEqual(criticOf(dsr('0.24')), { pass: null, cause: null, gate: true, nearMiss: true });
+  assert.equal(criticOf(dsr('0.05')).pass, false, 'too far under: still flagged');
+  assert.equal(criticOf(dsr('0.24', 2)).pass, false, 'two reasons: still flagged');
+  assert.equal(criticOf({ gate_pass: 0, gate_n: 1, gate_why: 'profit factor 1.1, under 1.2' }).pass, false);
+  assert.match(shadowVerdict(st(1, 1), L, criticOf(dsr('0.24'))).need, /near miss: only the luck test failed/);
+  assert.doesNotMatch(shadowVerdict(st(1, 1), L, criticOf(dsr('0.24'))).need, /stricter/);
   assert.equal(CRITIC_OVERRIDE.tradesX, 2);
 
   setMode(conn, 'paper');
