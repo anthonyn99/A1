@@ -204,7 +204,15 @@ async function claude(request, env, profile, id) {
 }
 
 export default {
+  // Anything that throws (Orca not answering inside its timeout, a Workflow
+  // already gone) answers JSON, never Cloudflare's HTML error page.
   async fetch(request, env) {
+    try { return await route(request, env); }
+    catch (e) { console.error('orca-council:', String((e && e.message) || e)); return json({ error: 'server error' }, 500); }
+  },
+};
+
+async function route(request, env) {
     const path = new URL(request.url).pathname;
     if (path === '/health') return json({ ok: true, ready: !!env.COUNCIL_SECRET, helios: !!(env.COUNCIL_SECRET && env.ORCA_KEY && env.A1_PASS && env.AI) });
     const c = /^\/claude\/(tony|veda)\/(dl_[0-9a-f]{16})$/.exec(path);
@@ -234,5 +242,4 @@ export default {
       return json({ ok: true, started: await start(env, 'helios-' + idOf(p), p) });
     }
     return json({ error: 'bad request' }, 400);
-  },
-};
+}
