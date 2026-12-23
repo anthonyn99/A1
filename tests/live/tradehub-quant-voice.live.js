@@ -46,8 +46,12 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
 (async () => {
   const api = quantApi();
   // Iris on Claude (since IC8 every question is Claude's): each turn on the PC relay answers with the same verdict.
-  const REPLY = 'VERDICT: WATCH. NVDA is near its high.\nWHY: Nvidia holds above its open.\nRISK: A gap down.\nWATCH: The first hour.';
-  api.state.iris.plan = new Proxy([], { get: (t, k) => (k === 'length' ? 1 : k === 'shift' ? () => [{ type: 'text', text: REPLY }, { type: 'done', ok: true, text: REPLY }] : t[k]) });
+  // Each turn's reply differs by a word: the speaker keeps short lines it has said (speak.js CLIP_CACHE, 2026-12-23), so
+  // the same reply again would be played from memory and never reach ORCA, where this test counts what is spoken.
+  const WORDS = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliet', 'Kilo', 'Lima', 'Mike', 'November', 'Oscar', 'Papa', 'Quebec', 'Romeo', 'Sierra', 'Tango'];
+  let turnN = 0;
+  const REPLY = () => { const w = WORDS[turnN++ % WORDS.length] + ' ' + WORDS[Math.floor(turnN / WORDS.length) % WORDS.length]; return 'VERDICT: WATCH. NVDA is near its high, ' + w + '.\nWHY: Nvidia holds above its open, ' + w + '.\nRISK: A gap down.\nWATCH: The first hour.'; };
+  api.state.iris.plan = new Proxy([], { get: (t, k) => (k === 'length' ? 1 : k === 'shift' ? () => { const r = REPLY(); return [{ type: 'text', text: r }, { type: 'done', ok: true, text: r }]; } : t[k]) });
   const c = await connect({ mock: api.mock });
   const errs = [];
   await c.send('Page.enable'); await c.send('Runtime.enable');
