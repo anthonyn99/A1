@@ -514,11 +514,17 @@ function applyRemote(doc) {
 
 // The sync key lives only in this browser (launcher-sync.js says why). With none
 // saved, or one the worker refuses, the popup asks for it once, in the page.
+// Links already cached stay on screen and still open (that needs no key); the
+// key field sits above them.
 function askKey(refused) {
   loadingEl.style.display = "none";
-  groupsEl.innerHTML = `<div class="empty">${refused ? "The saved sync key no longer works." : "Launcher needs its sync key once."}<br />Paste it here to connect to Links.
-    <form class="keyform"><input type="password" autocomplete="off" spellcheck="false" placeholder="Sync key" aria-label="Sync key" /><button type="submit">Save</button></form></div>`;
-  const form = groupsEl.querySelector(".keyform"), input = form.querySelector("input");
+  const box = document.createElement("div");
+  box.className = "empty keybox";
+  box.innerHTML = `${refused ? "The saved sync key no longer works." : "Launcher needs its sync key once."}<br />Paste it here to connect to Links.
+    <form class="keyform"><input type="password" autocomplete="off" spellcheck="false" placeholder="Sync key" aria-label="Sync key" /><button type="submit">Save</button></form>`;
+  if (connections.length) groupsEl.parentNode.insertBefore(box, groupsEl);
+  else { groupsEl.innerHTML = ""; groupsEl.appendChild(box); }
+  const form = box.querySelector(".keyform"), input = form.querySelector("input");
   input.focus();
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
