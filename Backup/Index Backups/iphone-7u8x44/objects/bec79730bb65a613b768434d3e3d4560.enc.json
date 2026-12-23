@@ -1,0 +1,1 @@
+{"v":1,"alg":"AES-256-GCM","gz":true,"kdf":{"name":"PBKDF2","hash":"SHA-256","iter":600000,"salt":"5XxutE6YQ4PTQMtLwPpsJA=="},"iv":"+7TE2zPD3mFN2mkv","ct":"PfNOfDsGl9lWev1hrb95UcOJrLlDlUv69tKmrczvWcupl1GDx1Onb6cZrl/MfTzsMw1a6kEE8xnBe4SadKdA8RyGg3XeMt9PxQQOZ9L7GpZZ4MRSJTH9ehb5TZ9bPKt+DscrcS0ti7EGZVvM1qwbAPR5I9Q="}
