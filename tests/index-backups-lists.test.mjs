@@ -20,12 +20,12 @@ globalThis.fetch = async (u) => String(u).startsWith('https://firebaseappcheck.g
 const b64u = (x) => Buffer.from(x).toString('base64url');
 const nowS = Math.floor(Date.now() / 1000);
 const acHead = b64u(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'test' }));
-const acBody = b64u(JSON.stringify({ aud: ['projects/982539604706'], iss: 'https://firebaseappcheck.googleapis.com/982539604706', exp: nowS + 3600, iat: nowS }));
+const acBody = b64u(JSON.stringify({ aud: ['projects/982539604706'], iss: 'https://firebaseappcheck.googleapis.com/982539604706', exp: nowS + 2 * 86400, iat: nowS }));
 const AC = acHead + '.' + acBody + '.' + Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', kp.privateKey, Buffer.from(acHead + '.' + acBody))).toString('base64url');
 
 const worker = (await import(pathToFileURL(file).href)).default;
 
-let now = Date.parse('2026-12-23T12:00:00Z');
+let now = Date.now();
 Date.now = () => now;
 const store = new Map();
 const count = { list: 0, listO: 0, put: 0, del: 0 };
