@@ -37,7 +37,6 @@ import { ALL_TFS, TF_WORDS, TF_MIN, isIntraday } from './timeframes.js';
 import { checkStyle, scalpHold } from './scalp.js';
 import { checkLeader, leaderOf } from './leader.js';
 import { PROSE_MAX } from './prose.js';
-export { PROSE_MAX, clipProse } from './prose.js';
 
 export const STRATEGY_V = 1, STRATEGY_V2 = 2;
 export const SESSIONS = ['regular', 'pre', 'post', 'overnight'];
