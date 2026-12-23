@@ -265,14 +265,13 @@ async function servePagesFromWorkingCopy(ws, send, mock) {
     // TradeHub, Insight, Vault (+ Vault/), RiftIQ (and Everwell, built there) are in ../A1-Priv since 2026-10-10;
     // A1 has no copy. Serve the real pages from that checkout, still
     // under this origin, so their tests exercise the code that ships.
-    // Each A1-Priv program sits in its own folder there (host/pages.json maps
-    // the served page to its source; RiftIQ's riftiq-live/ moved with it).
+    // Its pages sit at its root, so the served path is the file's path (RiftIQ's riftiq-live/ is
+    // in RiftIQ/).
     // A1-Priv's host passes A1's Beacon through at /a1/dm/ (host/worker.js: Brave blocks a third-party beacon.js).
     const bd = /^a1\/dm\/(core\.js|beacon-ui\.js)$/.exec(rel);
     if (bd) rel = 'Beacon/' + (bd[1] === 'core.js' ? 'beacon.js' : bd[1]);
     const priv = process.env.A1_PRIV ? path.resolve(process.env.A1_PRIV) : path.join(A1, '..', 'A1-Priv');
     let privRel = rel;
-    try { privRel = JSON.parse(fs.readFileSync(path.join(priv, 'host', 'pages.json'), 'utf8'))[rel] || rel; } catch (e) {}
     if (/^riftiq-live\//.test(rel) && fs.existsSync(path.join(priv, 'RiftIQ', rel))) privRel = 'RiftIQ/' + rel;
     const moved = (MOVED.test(rel) || /^(riftiq-live|RiftIQ)\//.test(rel)) && fs.existsSync(path.join(priv, privRel));
     const base = moved ? priv : A1;
