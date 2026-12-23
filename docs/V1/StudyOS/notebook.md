@@ -4,7 +4,7 @@ Since 2026-10-29 every text editor in Veda's StudyOS and TradeBoard is A1's
 Notebook, on **Veda's side** (`profile: 'veda'`): the same editor, templates,
 AI tools, Trash, tags, phone layout and sync as her journal (Brainstorm) in
 index.html. The contract for any Notebook host is
-[../Notebook/README.md](../Notebook/README.md); this page is what is specific
+[../Notebook/README.md](../../Notebook/README.md); this page is what is specific
 to these two.
 
 | Program | Where | key | Store (Index project) | Folders |

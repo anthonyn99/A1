@@ -26,7 +26,7 @@ be silently destroyed on the next build. All work happens in `V1/StudyOS/js/`,
 `V1/StudyOS/css/`, `V1/StudyOS/config/`, and `V1/studyos.html`.
 
 Line counts confirm the spec's audit is otherwise accurate:
-`studyos.js` 4,764 · `docx-engine.js` 3,473 · `notes-sync.js` 932 (both removed 2026-10-29: notes are V's Notebook, [notebook.md](notebook.md)) ·
+`studyos.js` 4,764 · `docx-engine.js` 3,473 · `notes-sync.js` 932 (both removed 2026-10-29: notes are V's Notebook, [notebook.md](../StudyOS/notebook.md)) ·
 `d2l-sync.js` 679 · `firebase-sync.js` 481 · `taskmirror.js` 322.
 
 ---
@@ -69,7 +69,7 @@ document; see `_sosSerializeClasses()` below.
 | Path | Contents |
 |---|---|
 | `dashboards/studyos` | One doc: `{ classes, events, tasks, notes, ksu, d2l }` |
-| `studyos_notes/{moduleId}` | One doc per Notes module (rich-text bodies). Read-only backup since 2026-10-29: notes are V's Notebook, `dashboards/studyos_notebook` (see [notebook.md](notebook.md)) |
+| `studyos_notes/{moduleId}` | One doc per Notes module (rich-text bodies). Read-only backup since 2026-10-29: notes are V's Notebook, `dashboards/studyos_notebook` (see [notebook.md](../StudyOS/notebook.md)) |
 | `dashboards/studyos_lock` | App-lock state |
 | `dashboards/studyos_shield_apps` | Shield app list |
 | `dashboards/studyos_assignment_prep` | Assignment prep: `{ v, items: { '<ou>_<id>': Prep }, seen: { ou: [newsIds] }, at }`. Written only by the PC with the helper, fetched (not subscribed) by every device. See ARCHITECTURE.md §8 |
@@ -421,7 +421,7 @@ per session gets its own document.**
 | Entity | Document | Conflict policy |
 |---|---|---|
 | classes, events, tasks, notes, ksu, d2l | `dashboards/studyos` (one doc) | Whole-document last-write-wins, on a 400 ms debounce |
-| Notes (V's Notebook) | `dashboards/studyos_notebook` (was `studyos_notes/{moduleId}`) | Notebook's per-page sync ([notebook.md](notebook.md)) |
+| Notes (V's Notebook) | `dashboards/studyos_notebook` (was `studyos_notes/{moduleId}`) | Notebook's per-page sync ([notebook.md](../StudyOS/notebook.md)) |
 | **Study sessions** | `dashboards/studyos_sessions` | **Union by id** (append-only, so nothing is ever lost) |
 | Assignment prep | `dashboards/studyos_assignment_prep` | One writer (the PC with the helper); fetched fresh before each write, never written before the server copy is seen, unchanged writes skipped |
 

@@ -18,7 +18,7 @@ How to use it and change it is in [README.md](README.md). This file is the recor
 Notebook gained `folder` / `Notebook.folder`, `Notebook.importPages` and
 `Notebook.putPage` for them (README), a fit-width default measured on the
 editor's own box, and two instance fixes (Tony's tabular numerals, a reset
-line-height). See [../V1/notebook.md](../V1/notebook.md).
+line-height). See [../V1/notebook.md](../V1/StudyOS/notebook.md).
 
 **2026-11-27:** Fixed intermittent, unrecoverable broken page images on every
 Notebook side and instance. The local cache had treated an assigned image key as

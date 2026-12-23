@@ -474,30 +474,30 @@ sections, top to bottom.
 
 | File | What it covers |
 |---|---|
-| [magi/accounts.py](../magi/accounts.py) | Council unit accounts: listing, check, sign in, sign out, labels, chairman |
-| [magi/settings.py](../magi/settings.py) | Profile resolution, per-profile paths, token env name, site selectors model |
-| [magi/code/agents/slots.py](../magi/code/agents/slots.py) | What a coding-agent slot is, its environment, the `system` slot |
-| [magi/code/agents/login.py](../magi/code/agents/login.py) | Claude and Codex CLI sign-in jobs, including the device code |
-| [magi/github/accounts.py](../magi/github/accounts.py) | GitHub token storage in keyring |
-| [magi.html](../magi.html) | Console. Search for `renderAccounts`, `startLogin`, `codeLogin`, `renderGhAccounts`, `connectTo`, `probe`, `lockSubmit`, `MAGI_PROFILES` |
+| [magi/accounts.py](../../magi/accounts.py) | Council unit accounts: listing, check, sign in, sign out, labels, chairman |
+| [magi/settings.py](../../magi/settings.py) | Profile resolution, per-profile paths, token env name, site selectors model |
+| [magi/code/agents/slots.py](../../magi/code/agents/slots.py) | What a coding-agent slot is, its environment, the `system` slot |
+| [magi/code/agents/login.py](../../magi/code/agents/login.py) | Claude and Codex CLI sign-in jobs, including the device code |
+| [magi/github/accounts.py](../../magi/github/accounts.py) | GitHub token storage in keyring |
+| [magi.html](../../magi.html) | Console. Search for `renderAccounts`, `startLogin`, `codeLogin`, `renderGhAccounts`, `connectTo`, `probe`, `lockSubmit`, `MAGI_PROFILES` |
 
 ### Supporting
 
 | File | What it covers |
 |---|---|
-| [magi/app.py](../magi/app.py) | `_require_token`, `_arrived_over_the_tunnel`, `/api/health`, `/api/token`, `/api/accounts/*` routes |
-| [magi/agent_guard.py](../magi/agent_guard.py) | Stops coding agents from calling their own engine |
-| [magi/code/routes.py](../magi/code/routes.py) | `/api/code/agents/*`, `/api/code/github/*` routes |
-| [magi/browser/launcher.py](../magi/browser/launcher.py) | Chrome profile launch, lock, orphan reclaim |
-| [magi/browser/resolve.py](../magi/browser/resolve.py) | `is_challenge_page`, `resolve`, `signed_out` |
-| [magi/config/selectors.yaml](../magi/config/selectors.yaml) | Per-site `url`, `input`, `login_selectors`, `challenge_selectors` |
-| [magi/cli/onboard.py](../magi/cli/onboard.py) | Token generation, ports, engine identity |
-| [magi/cli/login.py](../magi/cli/login.py) | `magi login <site>` |
-| [magi/code/agents/usage_fetch.py](../magi/code/agents/usage_fetch.py), [limits.py](../magi/code/agents/limits.py), [models.py](../magi/code/agents/models.py) | Usage, limits, caps, credits |
-| [magi/code/agents/chain.py](../magi/code/agents/chain.py) | Per-slot failover |
-| [magi/github/device.py](../magi/github/device.py), [client.py](../magi/github/client.py), [askpass.py](../magi/github/askpass.py) | GitHub device flow, token-safe client, askpass |
-| [magi/code/git.py](../magi/code/git.py) | `Auth`, `clone`, `push` |
-| [workers2/magi-link/worker.js](../workers2/magi-link/worker.js) | Tunnel address book keyed by token hash |
+| [magi/app.py](../../magi/app.py) | `_require_token`, `_arrived_over_the_tunnel`, `/api/health`, `/api/token`, `/api/accounts/*` routes |
+| [magi/agent_guard.py](../../magi/agent_guard.py) | Stops coding agents from calling their own engine |
+| [magi/code/routes.py](../../magi/code/routes.py) | `/api/code/agents/*`, `/api/code/github/*` routes |
+| [magi/browser/launcher.py](../../magi/browser/launcher.py) | Chrome profile launch, lock, orphan reclaim |
+| [magi/browser/resolve.py](../../magi/browser/resolve.py) | `is_challenge_page`, `resolve`, `signed_out` |
+| [magi/config/selectors.yaml](../../magi/config/selectors.yaml) | Per-site `url`, `input`, `login_selectors`, `challenge_selectors` |
+| [magi/cli/onboard.py](../../magi/cli/onboard.py) | Token generation, ports, engine identity |
+| [magi/cli/login.py](../../magi/cli/login.py) | `magi login <site>` |
+| [magi/code/agents/usage_fetch.py](../../magi/code/agents/usage_fetch.py), [limits.py](../../magi/code/agents/limits.py), [models.py](../../magi/code/agents/models.py) | Usage, limits, caps, credits |
+| [magi/code/agents/chain.py](../../magi/code/agents/chain.py) | Per-slot failover |
+| [magi/github/device.py](../../magi/github/device.py), [client.py](../../magi/github/client.py), [askpass.py](../../magi/github/askpass.py) | GitHub device flow, token-safe client, askpass |
+| [magi/code/git.py](../../magi/code/git.py) | `Auth`, `clone`, `push` |
+| [workers2/magi-link/worker.js](../../workers2/magi-link/worker.js) | Tunnel address book keyed by token hash |
 
 ### Docs
 

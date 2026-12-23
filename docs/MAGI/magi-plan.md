@@ -1227,12 +1227,12 @@ against those services' terms of use… at your own risk."* Same posture, knowin
 ### What gets reused rather than rebuilt
 
 **`index.html`'s profile system** — `PROFILES = {tony:{key,label,emoji,color}, veda:{…}}`
-([index.html:17520](index.html#L17520)); a full-screen `#profile-overlay` with one card per person
-([:17675](index.html#L17675)); `clickCard(who)` → `window.alGate("profile_"+who, enter, back)`
-([:17712](index.html#L17712)) so each profile is gated by the **shared App Lock** with cross-device password
-sync; `goTony()`/`goVeda()` ([:17570](index.html#L17570), [:17611](index.html#L17611)) set
+([index.html:17520](../../index.html)); a full-screen `#profile-overlay` with one card per person
+([:17675](../../index.html)); `clickCard(who)` → `window.alGate("profile_"+who, enter, back)`
+([:17712](../../index.html)) so each profile is gated by the **shared App Lock** with cross-device password
+sync; `goTony()`/`goVeda()` ([:17570](../../index.html), [:17611](../../index.html)) set
 `window._activeProfile` and swap which roots are visible. Data separation is by **document path** —
-`dashboards/main` vs `dashboards/vedasdash` ([:10644](index.html#L10644)) — not by auth, because Firebase auth
+`dashboards/main` vs `dashboards/vedasdash` ([:10644](../../index.html)) — not by auth, because Firebase auth
 is a single anonymous identity for the whole suite. MAGI copies this wholesale.
 
 **MAGI's own App Lock** already exists and is already namespaced per person:

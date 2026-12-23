@@ -271,7 +271,7 @@ a see-through tint or soft halo that reads as one.
 - Dialogs: an s1 box on a hairline border, radius 8. The backdrop was
   `rgba(0,0,0,.62)` + 2px blur until 2026-11-03; every popup in A1 now
   gets `rgba(0,0,0,.6)` + `blur(7px) saturate(.9)` from `popups.js`
-  ([popups.md](popups.md)). The phase notes below keep the old values as
+  ([popups.md](../Shared/popups.md)). The phase notes below keep the old values as
   the record.
 
 ### Button mechanics (magi.html "global hover layer")
@@ -363,7 +363,7 @@ copy.
   the theme.
 - **Tony's TaskHub** was left out of this overhaul at first (Tony,
   2026-10-02). On 2026-10-27 Tony asked for BOTH TaskHubs to move onto A1Drag,
-  and they did: see [TaskHub/drag-and-drop.md](TaskHub/drag-and-drop.md).
+  and they did: see [TaskHub/drag-and-drop.md](../TaskHub/drag-and-drop.md).
   `useTouchReorder*` and `_XDRAG` are gone.
 - A phase's drag work is verified on desktop AND phone width over CDP. Use
   `Input.dispatchMouseEvent` for the mouse, and `Input.dispatchTouchEvent` for
@@ -516,7 +516,7 @@ adding `axis` and cross-list `group`.
 - Add the file to the root-script list in `tests/syntax-check.js`.
 
 **2. Leave the TaskHub alone.** Superseded 2026-10-27: both TaskHubs now
-drag with A1Drag ([TaskHub/drag-and-drop.md](TaskHub/drag-and-drop.md)).
+drag with A1Drag ([TaskHub/drag-and-drop.md](../TaskHub/drag-and-drop.md)).
 
 **3. Tony's chrome drags in index.html** (outside the TaskHub itself):
 - Program nav buttons and the dropdown items (`attachPanelDrag`, nav

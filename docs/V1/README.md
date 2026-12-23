@@ -6,7 +6,7 @@ design language, shared infrastructure — with each app fully modular.
 | App | What it does | URL |
 | --- | ------------ | --- |
 | **[TradeBoard](../../V1/TradeBoard)** | Trading journal + portfolio, with live Webull sync | site root `/` |
-| **[Finance](../../V1/Finance)** | Personal finance: accounts, transactions, budgets, insights, recurring payments, cash | `/finance/` |
+| **[Finance](../../V1/finance.html)** | Personal finance: accounts, transactions, budgets, insights, recurring payments, cash | `/finance/` |
 
 ---
 
@@ -35,7 +35,7 @@ npm install
 npm run build          # emits dist/ with both apps
 ```
 
-**Before production, work through [docs/MANUAL_SETUP.md](docs/MANUAL_SETUP.md).**
+**Before production, work through [docs/MANUAL_SETUP.md](Suite/MANUAL_SETUP.md).**
 It lists every action that needs your credentials or a console; everything else
 is automated.
 
@@ -45,10 +45,10 @@ is automated.
 
 | Document | Purpose |
 | -------- | ------- |
-| [MANUAL_SETUP.md](docs/MANUAL_SETUP.md) | One-time actions only you can do. **Start here.** |
-| [PLAID_SETUP.md](docs/PLAID_SETUP.md) | Plaid account → API keys → sandbox → production |
-| [SECURITY.md](docs/SECURITY.md) | Trust model, secret handling, findings, recommendations |
-| [TESTING.md](docs/TESTING.md) | Verification checklist for every feature |
+| [MANUAL_SETUP.md](Suite/MANUAL_SETUP.md) | One-time actions only you can do. **Start here.** |
+| [PLAID_SETUP.md](Suite/PLAID_SETUP.md) | Plaid account → API keys → sandbox → production |
+| [SECURITY.md](Suite/SECURITY.md) | Trust model, secret handling, findings, recommendations |
+| [TESTING.md](Suite/TESTING.md) | Verification checklist for every feature |
 
 ---
 
