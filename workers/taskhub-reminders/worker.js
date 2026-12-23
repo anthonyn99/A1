@@ -1425,13 +1425,11 @@ async function handleAuth(path, request, env, origin) {
   // profile lock, PASS_LOCKS). /auth/pass checks it once per device and hands
   // back two things: `pass`, an HMAC-signed device token (30 days, renewed by
   // /auth/pass/refresh) that the workers check offline, and `token`, a Firebase
-  // custom token whose claim
-  // a1=<owner> is what firestore.rules require. After a profile password
-  // changes, /auth/pass/refresh refuses the old pass ('changed'), so pages sign
-  // out at their next sign-in; but the workers, which check it offline, accept
-  // an old pass until it expires (up to 30 days). Guardian.pass does the rest.
-  // (Original line, kept for the diff reader:) the claim
-  // a1=<owner> is what firestore.rules require. Guardian.pass does the rest.
+  // custom token whose claim a1=<owner> is what firestore.rules require.
+  // After a profile password changes, /auth/pass/refresh refuses the old pass
+  // ('changed'), so pages sign out at their next sign-in; but the workers,
+  // which check it offline, accept an old pass until it expires (up to 30
+  // days). Guardian.pass does the rest.
   if (path === '/auth/pass') {
     const owner = body.owner;
     const lockId = PASS_LOCKS[owner];
