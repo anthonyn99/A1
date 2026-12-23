@@ -45,6 +45,15 @@ for (const rel of TARGETS) {
   let next;
   if (i >= 0 && j > i) {
     const cur = s.slice(i, j + END.length);
+    // Another tool's generated block inside this one would be deleted by the
+    // rewrite below (studyos-files had the a1pass block inside the appcheck
+    // one until 2026-12-23: the next appcheck sync would have removed
+    // requireA1Pass and broken every upload). Refuse instead.
+    if (cur.slice(BEGIN.length).includes('// ─── BEGIN GENERATED:')) {
+      console.error('  NESTED        ' + rel + ': another generated block sits inside this one. Move it out first.');
+      process.exitCode = 1;
+      continue;
+    }
     if (same(cur, block)) { console.log('  in sync       ' + rel); continue; }
     next = s.slice(0, i) + asFile(block) + s.slice(j + END.length);
     stale.push(rel);
