@@ -270,9 +270,10 @@ def test_the_model_claims_still_hold():
     assert "urlopen" not in src and "_http_json" not in src and "Stream" not in src
     # "Fable runs only on usage credits" on Pro, seeded and live-verified.
     assert "fable" in M.CREDIT_FAMILIES and "pro" in M.CREDIT_PLANS
-    # "notices within a few minutes": credits come from the usage read.
+    # "notices within a few minutes": credits come from ORCA's usage read, asked each refresh.
     fetch = (REPO / "magi" / "code" / "agents" / "usage_fetch.py").read_text(encoding="utf-8")
-    assert "limits.note_account(agent, slot, acct)" in fetch
+    lim = (REPO / "magi" / "code" / "agents" / "limits.py").read_text(encoding="utf-8")
+    assert "orca_usage.logins(read=True" in fetch and '_remote(agent, slot).get("account")' in lim
     # "even mid-task": both agents run the cap watch and trip on it.
     for f in ("claude_cli.py", "codex_cli.py"):
         src = (REPO / "magi" / "code" / "agents" / f).read_text(encoding="utf-8")
