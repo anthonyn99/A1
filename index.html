@@ -4747,7 +4747,7 @@ function load(force,wake){
   // still never disturbed on its own.
   var url=CFG.endpoint+(wake?((CFG.endpoint.indexOf('?')>=0?'&':'?')+'wake=1'):'');
   S.loading=true;S.waking=!!wake;lastTry=Date.now();emit();
-  inflight=fetch(url,{headers:{Accept:'application/json'},cache:'no-store'})
+  inflight=teslaHeaders().then(function(h){return fetch(url,{headers:h,cache:'no-store'});})
     .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
     .then(function(j){
       // Tesla took the wake (200) but the car wasn't up inside the worker's
@@ -4773,10 +4773,17 @@ function load(force,wake){
   return inflight;
 }
 var WAKE_SETTLE_MS=2*60*1000,WAKE_SETTLE_STEP=10*1000;
+// The car worker answers only this page (its App Check token, minted for
+// this origin): the reading holds the car's location and can wake it.
+function teslaHeaders(){
+  var t=window._acToken?window._acToken():Promise.resolve('');
+  return Promise.resolve(t).then(function(tok){var h={Accept:'application/json'};if(tok)h['X-Firebase-AppCheck']=tok;return h;},function(){return {Accept:'application/json'};});
+}
 function settleWake(last,deadline){
   if(Date.now()>=deadline)return Promise.resolve(last);
   return new Promise(function(r){setTimeout(r,WAKE_SETTLE_STEP);})
-    .then(function(){return fetch(CFG.endpoint,{headers:{Accept:'application/json'},cache:'no-store'});})
+    .then(teslaHeaders)
+    .then(function(h){return fetch(CFG.endpoint,{headers:h,cache:'no-store'});})
     .then(function(r){return r.ok?r.json():null;},function(){return null;})
     .then(function(j){
       var st=j&&j.response&&j.response.state;
