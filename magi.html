@@ -19410,6 +19410,7 @@ async function loadUnitsUsage() {
     if (!r.ok) return;                     // an older engine: no panel, no dots
     const d = await r.json();
     for (const u of d.units || []) UNITS_USE.byId[u.id] = u;
+    UNITS_USE.orca = d.orca || null;       // ORCA's updater on this PC (orcaUpdateLine)
   } catch { return; }
   if (S.providers.length) renderUnitChips();
   refreshUnitSheet();
@@ -19771,6 +19772,16 @@ function kickLine(k, busy) {
   return [`Sends at ${kickHHMM(k.not_before)}, or when ORCA comes online`, "muted"];
 }
 
+/** How far ORCA on this PC is behind GitHub, as [text, tone], or null when it is current or unknown. */
+function orcaUpdateLine(o) {
+  if (!o || !(o.behind > 0)) return null;
+  const n = `${o.behind} update${o.behind === 1 ? "" : "s"}`;
+  if (o.blocked_by && o.blocked_by.length)
+    return [`ORCA is ${n} behind: local edits to ${o.blocked_by.join(", ")} block it. Commit or discard them.`, "bad"];
+  if (o.stuck) return [`ORCA is ${n} behind and its updater is stopped (see its data/logs/selfupdate.log).`, "bad"];
+  return o.behind > 5 ? [`ORCA is ${n} behind; it updates within minutes.`, "warn"] : null;
+}
+
 function unitKickBox(id) {
   const box = el("div", "unit-kick");
   box.dataset.unit = id;
@@ -19804,6 +19815,11 @@ function unitKickBox(id) {
   now.onclick = () => unitKickRun(id);
   hd.append(sw, now, st);
   box.append(hd);
+  // ORCA's updater on this PC, once per sheet (on the first kickstart box): a
+  // stuck one is seen the same day (Veda's sat 32 commits behind, 2026-12-23).
+  const firstKick = UNITS_USE.byId["claude-pro"] && UNITS_USE.byId["claude-pro"].kickstart ? "claude-pro" : "chatgpt";
+  const upd = id === firstKick && orcaUpdateLine(UNITS_USE.orca);
+  if (upd) box.append(el("div", `kick-st ${upd[1]}`, upd[0]));
 
   if (k.enabled) {
     const opts = el("div", "kick-opts");
