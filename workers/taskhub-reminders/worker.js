@@ -317,7 +317,7 @@ export default {
       }
     }
 
-    // MAGI engines push Claude and Codex reset times.
+    // ORCA on each PC (Tony's, Veda's) pushes Claude and Codex reset times.
     if (path === '/claude-resets' || path === '/codex-resets') {
       try {
         return await handleMagiResets(request, env, origin, path.slice(1, -7));
@@ -678,9 +678,10 @@ async function handleMagiAuto(request, env, origin) {
 // ══════════════════════════════════════════════════════════════════════════
 //  MAGI RESETS — POST /claude-resets or /codex-resets
 //
-//  Each MAGI engine (Tony's PC, Veda's PC) reads its Code Mode account's reset
-//  times and posts the ones that should be on the calendar here, only when
-//  they change. The engine has no Firebase credentials and Firestore enforces
+//  ORCA on each PC (Tony's, Veda's; ORCA app/usage/resets.py, MAGI's engine
+//  until 2026-12-22) reads that profile's Code Mode account's reset times and
+//  posts the ones that should be on the calendar here, only when they change.
+//  It has no Firebase credentials and Firestore enforces
 //  App Check, so this worker -- which already holds the service account and
 //  owns the reminder docs -- does the two writes:
 //
@@ -691,7 +692,7 @@ async function handleMagiAuto(request, env, origin) {
 //    reminders/<id>                      the push at the reset, scoped to
 //                                        that person's main devices.
 //
-//  Auth is the engine's MAGI API token, checked against the copy the console
+//  Auth is the profile's MAGI API token, checked against the copy the console
 //  already publishes in dashboards/magi (Tony) or dashboards/magi_veda, so no
 //  new secret exists anywhere. A reminder is CREATED only (never overwritten),
 //  so a re-post can never un-fire one that already went off. Every reminder
