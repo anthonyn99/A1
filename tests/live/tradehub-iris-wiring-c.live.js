@@ -3,7 +3,8 @@
 //           Sectors' switches by name, every Regime universe, a "?" popup opened and closed, the Layout menu (save as my
 //           default, reset to my default, reset to original, undo), Add card from another tab, the Add card popup,
 //           the Rotation tail, a ticker's panel opened from Market and closed.
-//   Charts: a named subtab, fill it from symbols, the timeframe on every chart at once, refresh every chart, read them.
+//   Charts: a named subtab, fill it from symbols, the timeframe on every chart at once, refresh every chart, read them,
+//           rearrange them (sort A to Z, swap two, undo), drawn in that order.
 // Run: node tests/live/tradehub-iris-wiring-c.live.js
 'use strict';
 process.env.CDP_PORT = process.env.CDP_PORT || '9359';
@@ -97,6 +98,17 @@ const ok = (name, cond, extra) => {
   const rd = await js(`const R = (await import(new URL('TradeHub/iris/registry.js', location.href).href)).Registry; return JSON.stringify(await R.reader('workspaces.cards').def.read());`).then(JSON.parse);
   const mine = (rd.cards || []).filter((x) => x.workspace === 'Iris nine' && x.kind === 'chart');
   ok('read every chart: four on the new subtab, with their tickers', mine.length === 4 && mine.map((x) => x.ticker).sort().join() === 'AMD,MU,NVDA,TSLA', JSON.stringify(mine).slice(0, 400));
+
+  const order = async () => { const x = await js(`const R = (await import(new URL('TradeHub/iris/registry.js', location.href).href)).Registry; return JSON.stringify(await R.reader('workspaces.cards').def.read());`).then(JSON.parse); return (x.cards || []).filter((c) => c.workspace === 'Iris nine' && c.kind === 'chart').sort((p, q) => p.chart - q.chart).map((c) => c.ticker).join(); };
+  const start = await order();
+  r = await run('workspaces.arrangeCharts', { workspace: 'Iris nine', sort: 'ticker' });
+  ok('rearrange every chart A to Z in one step', r.ok && (await order()) === 'AMD,MU,NVDA,TSLA', JSON.stringify(r) + ' ' + (await order()));
+  const drawn = await js(`return JSON.stringify([...document.querySelectorAll('[data-lay-grid] [data-card]')].filter((e) => e.offsetParent).map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.left), e.textContent.match(/\\b(AMD|MU|NVDA|TSLA)\\b/)?.[1]]; }).filter((x) => x[2]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]));`).then(JSON.parse);
+  ok('...and the page draws them in that order', drawn.join() === 'AMD,MU,NVDA,TSLA', drawn.join());
+  r = await run('workspaces.arrangeCharts', { workspace: 'Iris nine', order: '4,1', swap: true });
+  ok('swap two charts', r.ok && (await order()) === 'TSLA,MU,NVDA,AMD', JSON.stringify(r) + ' ' + (await order()));
+  await undo(); await undo();
+  ok('two undos put the original order back', (await order()) === start, await order());
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
