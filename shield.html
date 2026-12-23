@@ -1827,7 +1827,7 @@ var HOLD_MS        = 800;
 var HIST_LOCAL_MAX = 25;               // full entries kept on this device
 var HIST_SYNC_MAX  = 10;               // trimmed entries mirrored to Firestore
 
-// Every A1 lock id, per profile — mirrors AL_LABELS in index.html:40473. Used
+// Every A1 lock id, per profile — mirrors AL_LABELS in index.html. Used
 // by the "lock A1 apps" emergency action, which clears THIS device's unlock
 // markers for the profile. That is a purely local operation: no version bump,
 // so no other device is disturbed and nothing needs a password reset after.
@@ -1891,7 +1891,7 @@ function clock(ts){
    The id is an IDENTIFIER, not a credential — it is client-generated and
    freely forgeable. What actually authorises a device is the profile passcode
    it had to clear to get here (and, from Phase 4, the anon uid the Worker adds
-   to shieldOwners). Shape matches getDeviceId() in index.html:14626. */
+   to shieldOwners). Shape matches getDeviceId() in index.html. */
 function deviceId(){
   var v = lsGet('sh_device_id', '');
   if (!v){ v = 'dev_' + Math.random().toString(36).slice(2,8) + Date.now().toString(36); lsSet('sh_device_id', v); }
