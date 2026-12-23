@@ -16,7 +16,7 @@ which is the fallback when the read fails.
 **May it run that one right now?** Some models run on usage credits rather
 than the plan (verified live: Fable 5.1 on a Pro account with credits off is
 refused `credits_required`, and nothing is billed). Whether credits are on is
-in each provider's usage answer (usage_fetch.py), read every minute or five,
+in each provider's usage answer (read by ORCA, usage_fetch.py), every minute or five,
 so turning credits on at claude.ai is noticed without a restart -- and the
 same goes for an account that has used its plan's allowance and then turned
 credits on. A model the provider refuses for credits is REMEMBERED for that
@@ -35,6 +35,7 @@ model to call.
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -345,14 +346,26 @@ def parse_codex_models(body: dict) -> list[dict]:
 # ── the catalog: reading it from the provider ─────────────────────────────
 
 def _http_json(url: str, headers: dict[str, str]) -> dict | None:
-    from . import usage_fetch
-    return usage_fetch._get(url, headers)
+    import urllib.error
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=10) as r:
+            return json.loads(r.read().decode("utf-8", "replace"))
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
+def _claude_creds(slot: str) -> Path:
+    d = slots.slot_dir("claude", slot)
+    if d is None:
+        d = Path(os.environ.get("CLAUDE_CONFIG_DIR") or (Path.home() / ".claude"))
+    return d / ".credentials.json"
 
 
 def _claude_token(slot: str) -> str | None:
-    from . import usage_fetch
     try:
-        cred = json.loads(usage_fetch._claude_creds(slot).read_text(encoding="utf-8"))
+        cred = json.loads(_claude_creds(slot).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     oauth = cred.get("claudeAiOauth") or {}

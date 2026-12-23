@@ -1,12 +1,13 @@
 // Iris's hearing (A1-Priv docs/TradeHub/quant/phase-10.md).
 //
-//   POST /ai/hear { audio: base64, mime: 'audio/wav', watchlist?: ['NVDA', …], speechMs?: 1840, prefer?: 'accurate' | 'fast' }
+//   POST /ai/hear { audio: base64, mime: 'audio/wav', watchlist?: ['NVDA', …], speechMs?: 1840, tab?: 'catalysts', prefer?: 'accurate' | 'fast' }
 //        → { ok, text, provider, model, ms, tried }   (text '' = nobody spoke)
 //
 // Brave has no speech recognition of its own, so the page records Tony and
 // sends the clip here. Each rung goes through the ledger (spend()):
 //   gemini     Gemini audio (lib/gemini.js, job `hear`: Phase 9's ladder)
-//   groq       Groq Whisper (whisper-large-v3-turbo; GROQ_KEY; its own allowance, apart from Groq's chat)
+//   groq       Groq Whisper (whisper-large-v3, the full model, since 2026-12-23: turbo heard "show me held catalysts"
+//              as "show me hell to come"; both are free on Groq at the same limits; GROQ_KEY; its own allowance)
 //   workersai  Workers AI Whisper on Cloudflare account 3 (A1 workers3/quant-hear; HEAR_URL + HEAR_SECRET)
 // Since 2026-12-22 a WAV clip (what the page records now, MyList's way) is
 // heard by Gemini FIRST, told who is talking and what he may say, the way
@@ -16,7 +17,10 @@
 // BRK, FB") and subtitle credits ("Tamara Keith, M.D."). So its prompt is
 // one plain sentence with no list in it, unsure segments are dropped
 // (whisperText), and an answer that is mostly the prompt's terms, a credit,
-// or a lone letter is taken as nobody speaking (invented()). A clip the page
+// or a lone letter is taken as nobody speaking (invented()). Since 2026-12-23
+// the prompt starts with the tab Tony is on, as a sentence ("I am on the
+// Catalysts tab."), and names a few of TradeHub's words in a sentence of his;
+// a transcript that is that prompt written back is noise too. A clip the page
 // measured under MIN_SPEECH_MS of voice is not sent to anyone. The page's
 // fixTerms snaps the tickers. Every rung failing is said so, with what was tried.
 import { fail, json } from './http.js';
@@ -29,7 +33,7 @@ export const MIN_SPEECH_MS = 200;     // the page's measure of voice in the clip
 // Accurate hearing waits this long for Gemini before Whisper takes the clip (Gemini took 10 to 40 s live, 2026-12-22).
 export const GEMINI_WAIT_MS = 12_000;
 export const GROQ_STT = 'https://api.groq.com/openai/v1/audio/transcriptions';
-export const GROQ_MODEL = 'whisper-large-v3-turbo', WAI_MODEL = '@cf/openai/whisper-large-v3-turbo';
+export const GROQ_MODEL = 'whisper-large-v3', WAI_MODEL = '@cf/openai/whisper-large-v3-turbo';
 export const TIMEOUT_MS = 15_000;
 // A Whisper segment this sure that nobody spoke is dropped (Whisper writes "Thank you." over silence), and so is one it
 // is unsure of (OpenAI's own rules: a low average log-probability, or text repeating itself).
@@ -45,7 +49,19 @@ export function hint(watchlist = []) {
   return ('A trader talking to Iris about stocks. Terms: ' + TERMS.join(', ') + '.' + (syms.length ? ' Tickers: ' + syms.join(', ') + '.' : '')).slice(0, 700);
 }
 /** Whisper's prompt: one plain sentence in Tony's style, never a list (Whisper writes a list back over noise). */
-export const WHISPER_PROMPT = 'Iris, put NVDA on the five minute chart with VWAP, then tell me if it is a buy here.';
+export const WHISPER_PROMPT = 'Iris, show me the held catalysts and the news, then put NVDA on the five minute chart with VWAP.';
+/** The prompt for one clip: the tab Tony is on as a sentence first (a tab id, cleaned), then WHISPER_PROMPT. */
+export function whisperPrompt(tab) {
+  const t = String(tab || '').replace(/[^a-z ]+/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
+  return (t ? 'I am on the ' + t.replace(/\b\w/g, (c) => c.toUpperCase()) + ' tab. ' : '') + WHISPER_PROMPT;
+}
+const wordsOf = (s) => String(s || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+/** The prompt written back over noise: ten words or more, nearly all of them the prompt's. */
+export function echoesPrompt(text, prompt = WHISPER_PROMPT) {
+  const w = wordsOf(text), p = new Set(wordsOf(prompt));
+  if (w.length < 10) return false;
+  return w.filter((x) => p.has(x)).length / w.length >= 0.8;
+}
 // Subtitle credits and sign-offs Whisper writes over noise (its training was subtitled video).
 const CREDITS = /\b(tamara keith|m\.? ?d\.|subtitles? (by|from)|captions? by|transcri(bed|ption) by|amara\.org|thanks? (you )?for watching|please subscribe|like and subscribe|see you (in the )?next (time|video)|copyright|all rights reserved)\b|©/i;
 /**
@@ -54,9 +70,10 @@ const CREDITS = /\b(tamara keith|m\.? ?d\.|subtitles? (by|from)|captions? by|tra
  * told to expect ("ATR, RSI, BRK, FB, WINTS."), or more words than the voice could hold (nobody says seven words in
  * 0.4 s: an older Gemini wrote "Iris, show me today's VWAP for TSLA." over hiss, 2026-12-22).
  */
-export function invented(text, { watchlist = [], speechMs = null } = {}) {
+export function invented(text, { watchlist = [], speechMs = null, prompt = WHISPER_PROMPT } = {}) {
   const t = String(text || '').trim();
   if (!t) return false;
+  if (echoesPrompt(t, prompt)) return true;
   if (!/[a-z0-9]{2,}/i.test(t) || /^(a|ah|oh|uh|um|hmm+|mm+|huh|the|so|i)[.!?]*$/i.test(t)) return true;
   if (CREDITS.test(t)) return true;
   if (speechMs != null && speechMs < 700 && /^(you|thank you|thanks|bye)[.!]*$/i.test(t)) return true;
@@ -99,7 +116,7 @@ async function groq(env, L, clip) {
     fd.append('language', 'en');
     fd.append('temperature', '0');
     fd.append('response_format', 'verbose_json');
-    fd.append('prompt', WHISPER_PROMPT);
+    fd.append('prompt', clip.prompt || WHISPER_PROMPT);
     const r = await fetch(GROQ_STT, { method: 'POST', headers: { authorization: 'Bearer ' + env.GROQ_KEY }, body: fd, signal: AbortSignal.timeout(TIMEOUT_MS) });
     status = r.status;
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -128,14 +145,14 @@ async function workersAi(env, L, clip) {
     let out;
     if (remote) {
       const r = await fetch(String(env.HEAR_URL).replace(/\/+$/, '') + '/whisper', { method: 'POST', signal: AbortSignal.timeout(TIMEOUT_MS),
-        headers: { 'content-type': 'application/json', 'x-hear-key': env.HEAR_SECRET }, body: JSON.stringify({ audio: clip.b64, language: 'en', initial_prompt: WHISPER_PROMPT }) });
+        headers: { 'content-type': 'application/json', 'x-hear-key': env.HEAR_SECRET }, body: JSON.stringify({ audio: clip.b64, language: 'en', initial_prompt: clip.prompt || WHISPER_PROMPT }) });
       status = r.status;
       const j = await r.json().catch(() => null);
       if (!r.ok || !j || !j.ok) throw new Error((j && j.error ? String(j.error).slice(0, 120) + ' ' : '') + '(HTTP ' + r.status + ')');
       out = j;
     } else {
       out = await Promise.race([
-        env.AI.run(WAI_MODEL, { audio: clip.b64, language: 'en', initial_prompt: WHISPER_PROMPT, vad_filter: true }),
+        env.AI.run(WAI_MODEL, { audio: clip.b64, language: 'en', initial_prompt: clip.prompt || WHISPER_PROMPT, vad_filter: true }),
         new Promise((_, no) => setTimeout(() => no(new Error('timed out after ' + TIMEOUT_MS / 1000 + ' s')), TIMEOUT_MS)),
       ]);
     }
@@ -185,7 +202,7 @@ export async function hear(env, req) {
   const speechMs = Number.isFinite(Number(b.speechMs)) && b.speechMs !== null && b.speechMs !== '' ? Number(b.speechMs) : null;
   // Under MIN_SPEECH_MS of voice there is nothing to hear: no rung is spent inventing words for it.
   if (speechMs != null && speechMs < MIN_SPEECH_MS) return json({ ok: true, text: '', provider: 'none', model: null, ms: 0, tried: [], dropped: 'too little voice' });
-  const clip = { b64: audio, bytes: b64bytes(audio), mime, ext, hint: hint(b.watchlist) };
+  const clip = { b64: audio, bytes: b64bytes(audio), mime, ext, hint: hint(b.watchlist), prompt: whisperPrompt(b.tab) };
   const L = await Ledger.load(env), t0 = Date.now(), tried = [];
   try {
     const order = rungsFor(ext, b.prefer === 'fast' ? 'fast' : 'accurate'), wait = Number(env.HEAR_GEMINI_MS) || GEMINI_WAIT_MS;
@@ -195,7 +212,7 @@ export async function hear(env, req) {
         ? await Promise.race([rung(env, L, clip), new Promise((ok) => setTimeout(() => ok({ why: 'no answer in ' + wait / 1000 + ' s' }), wait))])
         : await rung(env, L, clip);
       if (r.ok) {
-        const junk = invented(r.text, { watchlist: b.watchlist, speechMs });
+        const junk = invented(r.text, { watchlist: b.watchlist, speechMs, prompt: clip.prompt });
         return json({ ok: true, text: junk ? '' : r.text, provider: r.provider, model: r.model, ms: Date.now() - t0, tried: tried.concat(r.tried || []), ...(junk ? { dropped: r.text.slice(0, 120) } : {}) });
       }
       tried.push({ provider: id, why: r.why });
