@@ -121,17 +121,26 @@ export function statsOf(trades) {
 
 // Batch 5 D4: the Critic's verdict, read out of the stored gate (two small values, not the whole gate text).
 const CRITIC_COLS = "json_extract(s.gate, '$.critic.pass') AS critic_pass, json_extract(s.gate, '$.critic.cause') AS critic_cause, " +
-  "json_extract(s.gate, '$.pass') AS gate_pass, json_extract(s.gate, '$.reasons[0]') AS gate_why";
+  "json_extract(s.gate, '$.pass') AS gate_pass, json_extract(s.gate, '$.reasons[0]') AS gate_why, json_array_length(json_extract(s.gate, '$.reasons')) AS gate_n";
 /** A row's Critic verdict → { pass: true | false | null (not run), cause, gate }. Batch 11 E1a: a strategy that FAILED the
  *  Helios Gate (the Critic never runs on those) is judged as flagged, never as clean: before this, a Gate failure had the
  *  easy road to paper (the sessions shortcut) while a Gate pass the Critic flagged had the hard one. It still runs in
  *  shadow (Tony 2026-12-05: shadow is the playground); only its road to paper is the stricter one. `gate` is false then. */
 export const criticOf = (r) => {
+  // 2026-12-23 (Tony): a near miss, refused by the deflated Sharpe alone at 0.1 or more (it passed every other test), is
+  // judged in shadow like a Gate pass; the shadow luck check (luckCheck) still guards its road to paper.
+  if (r.critic_pass == null && (r.gate_pass === 0 || r.gate_pass === false) && nearMiss(r)) return { pass: null, cause: null, gate: true, nearMiss: true };
   if (r.critic_pass == null && (r.gate_pass === 0 || r.gate_pass === false)) {
     return { pass: false, cause: 'it failed the Helios Gate' + (r.gate_why ? ` (${String(r.gate_why).slice(0, 120)})` : ''), gate: false };
   }
   return { pass: r.critic_pass == null ? null : !!r.critic_pass, cause: r.critic_cause || null, gate: r.gate_pass == null ? null : !!r.gate_pass };
 };
+/** A Gate refusal whose only reason is the deflated Sharpe, at NEAR_MISS_DSR or more. */
+export const NEAR_MISS_DSR = 0.1;
+export function nearMiss(r) {
+  const m = /^deflated Sharpe (-?[\d.]+)/.exec(String(r.gate_why || ''));
+  return Number(r.gate_n) === 1 && !!m && Number(m[1]) >= NEAR_MISS_DSR;
+}
 /** A strategy the Critic flagged moves to paper only on a stronger shadow record: twice the trades, profit factor +0.15. */
 export const CRITIC_OVERRIDE = Object.freeze({ tradesX: 2, pfPlus: 0.15 });
 
