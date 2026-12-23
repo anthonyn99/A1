@@ -2434,7 +2434,6 @@ async function runReminders(env, scheduledTime) {
 
   for (const r of stale) {
     await markFired(r.document.name, accessToken);
-    await maybeReschedule(r.document, baseUrl, authHdr);
   }
 
   // Collapse duplicate due docs so any legacy pile of duplicate reminders can't
@@ -2513,8 +2512,6 @@ async function runReminders(env, scheduledTime) {
       const wait = isNaN(at) ? 0 : holdFor(at, Date.now());
       if (wait > 0) await new Promise(res => setTimeout(res, wait));
     }
-
-    await maybeReschedule(r.document, baseUrl, authHdr);
 
     // Scope: profile-tagged notification → only that person's devices. STRICT
     // for scheduled reminders, widened to the device's last-used profile for
