@@ -1239,7 +1239,9 @@ function runStaggered(models, key, o) {
       const model = models[next++];
       clearTimeout(timer);
       if (live + 1 < (o.maxLive || 3)) timer = setTimeout(launch, o.staggerMs || 4000);
-      run(model, o, model, (r) => {
+      // o.forModel(id) → [the model to call, the options for it] (reports: a schema form per model).
+      const [callee, mo] = o.forModel ? o.forModel(model) : [model, o];
+      run(callee, mo, model, (r) => {
         if (r.cls === 'ok') {
           if (!o.validate || o.validate(r.value)) return finish({ value: r.value, model });
           if (!soft) soft = { value: r.value, model, soft: true };
@@ -4365,12 +4367,18 @@ async function handleContentSync(req, body, env) {
 // filled; 3.5-flash 9-12 s, as complete; Llama 4 Scout ~55 s, thinner; 3.1-flash-lite filled nothing with the
 // schema (fine without one); 3.8-flash 50 s or a timeout. The full schema (maxItems, nested required) is refused
 // by every Gemini model ("too many states"), hence REPORT_SCHEMA_MODE 'lite'.
+// Measured again 2026-12-23 on that morning's 15k Daily Report (Tony: "could not be made" until Retry): 3.5-flash-lite
+// 503'd about one call in five (after its own quick retry), and every model behind it failed the same report:
+// 3.5-flash and Llama 4 Scout timed out at 45 s, 3.1-flash-lite with a schema was unparseable. So one bad moment at
+// Google ended the build. 3.1-flash-lite WITHOUT a schema (the shape in the prompt) 9.5 s and 2.5-flash with the lite
+// schema 9 s both filled every section: other models, so the lead's 503 does not take them down too. A "~none" /
+// "~lite" suffix picks the schema form for that model (REPORT_SCHEMA_MODE when there is none).
 const REPORT_MODELS = [
   'gemini-3.5-flash-lite',                     // fastest and complete
-  'gemini-3.5-flash',                          // the stronger reader, a few seconds slower
-  '@cf/meta/llama-4-scout-17b-16e-instruct',   // Workers AI: survives a Gemini-wide 503 / cap
-  'gemini-3.1-flash-lite',
-  'gemini-3.8-flash',
+  'gemini-3.1-flash-lite~none',                // another model, no schema: complete in ~10 s
+  'gemini-2.5-flash',                          // another generation again, ~9 s
+  '@cf/meta/llama-4-scout-17b-16e-instruct',   // Workers AI: survives a Gemini-wide 503 / cap (slow, thinner)
+  'gemini-3.5-flash',                          // the stronger reader, but 45 s+ on a long report
 ];
 const REPORT_TTL = 14 * 86400;   // a report is never rewritten; two weeks covers every look back
 const REPORT_MAX_IN = 60000;     // characters of report the model reads (the daily one runs ~20k)
@@ -4603,11 +4611,22 @@ async function handleReport(body, env) {
   // A pinned (comparison) run may try another schema form; the cached path always uses REPORT_SCHEMA_MODE.
   const mode = pin && ['full', 'lite', 'none'].includes(body.schemaMode) ? body.schemaMode : REPORT_SCHEMA_MODE;
   try {
-    const r = await runStaggered(pin ? [pin] : REPORT_MODELS, keyFor(env, 'tony'), {
-      env, prompt: reportPrompt(kind, text, mode), schema: mode === 'full' ? K.schema : mode === 'lite' ? liteSchema(K.schema) : undefined, maxOutputTokens: K.maxOut,
+    const base = {
+      env, maxOutputTokens: K.maxOut,
       deadlineMs: 85000, timeoutMs: 45000, staggerMs: K.stagger, maxLive: 2,
       validate: (v) => K.ok(normalizeReport(v, K.schema)),
+    };
+    const forms = {};
+    const formFor = (m) => forms[m] || (forms[m] = {
+      prompt: reportPrompt(kind, text, m), schema: m === 'full' ? K.schema : m === 'lite' ? liteSchema(K.schema) : undefined,
     });
+    base.forModel = (id) => {
+      const [name, own] = id.split('~');
+      return [name, { ...base, ...formFor(pin ? mode : (['full', 'lite', 'none'].includes(own) ? own : mode)) }];
+    };
+    const r = await runStaggered(pin ? [pin] : REPORT_MODELS, keyFor(env, 'tony'), base);
+    // The id names the model that answered, without its schema form.
+    if (r.model) r.model = String(r.model).split('~')[0];
     // A "soft" answer failed the check (no drivers, ...): never shown as a dashboard, never cached.
     if (r.soft) return json({ ok: false, error: 'no model returned a usable dashboard', detail: (r.errs || []).slice(-3).join(' | '), tried: r.tried || [] }, 503);
     const digest = normalizeReport(r.value, K.schema);
