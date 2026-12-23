@@ -102,11 +102,13 @@ export function runItem(r, today = null) {
   let res = [];
   try { res = JSON.parse(r.results || '[]'); } catch (e) {}
   const passed = res.filter((x) => x.pass).length, refused = res.filter((x) => x.pass === false).length, retired = res.filter((x) => x.retire).length;
+  // 2026-12-23: a refusal whose only reason is the deflated Sharpe passed every other test (a near miss), said apart.
+  const near = res.filter((x) => x.pass === false && Array.isArray(x.reasons) && x.reasons.length === 1 && /^deflated Sharpe/.test(x.reasons[0])).length;
   const when = RUN_LABEL[r.session] || 'Research run';   // Batch 11 E1h: was "Research now" for every other session
   const failed = r.outcome === 'failed';
   return { key: 'run:' + r.id, type: 'research', ts: r.ended,
     title: failed ? 'Helios: strategist did not run' : 'Helios research ready',
-    body: clip(failed ? r.summary : `${when}: ${passed} passed, ${refused} refused${retired ? ', ' + retired + ' retired' : ''}${r.outcome === 'no-edge' ? ' (no edge today)' : ''}.`, 400),
+    body: clip(failed ? r.summary : `${when}: ${passed} passed, ${refused} refused${near ? ` (${near === refused ? (near === 1 ? 'a near miss' : 'all near misses') : near + ' near ' + (near === 1 ? 'miss' : 'misses')}: only the luck test failed)` : ''}${retired ? ', ' + retired + ' retired' : ''}${r.outcome === 'no-edge' ? ' (no edge today)' : ''}.`, 400),
     route: 'cortex:lab' };
 }
 
