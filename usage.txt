@@ -1,0 +1,105 @@
+Requests per day (UTC), per worker:
+  2026-12-16  total 9808  quant-api 9458, index-backups 196, trade-dashboard 102, taskhub-weather-api 37, magi-link 15
+  2026-12-17  total 11367  quant-api 10960, trade-dashboard 235, index-backups 115, magi-link 32, taskhub-weather-api 17, shruti-drive 4, __unknown__ 4
+  2026-12-18  total 10473  quant-api 9772, trade-dashboard 366, index-backups 236, magi-link 57, taskhub-weather-api 35, shruti-drive 5, canary 2
+  2026-12-19  total 8175  quant-api 7956, index-backups 121, magi-link 59, trade-dashboard 20, taskhub-weather-api 18, shruti-drive 1
+  2026-12-20  total 3951  quant-api 3746, proview-api 80, index-backups 71, magi-link 43, taskhub-weather-api 9, trade-dashboard 2
+  2026-12-21  total 9943  quant-api 9776, index-backups 82, magi-link 50, taskhub-weather-api 20, trade-dashboard 15
+  2026-12-22  total 19775  quant-api 19366, trade-dashboard 203, index-backups 98, magi-link 80, taskhub-weather-api 28
+  2026-12-23  total 7055  quant-api 6766, index-backups 205, magi-link 46, taskhub-weather-api 21, trade-dashboard 17
+
+By location and outcome (last 2 days):
+  trade-dashboard: DEN/success 186, MCI/success 26, SLC/success 12, DFW/success 4, ORD/success 3, SJC/success 2, MAD/success 2
+  quant-api: MCI/success 16193, DEN/success 7389, SLC/success 6624, LAX/success 1109, ORD/success 1102, MAD/success 989, MXP/success 564, DFW/success 504, KIX/success 219, IAD/success 210
+  taskhub-weather-api: MCI/success 26, ATL/success 21, DEN/success 15, SLC/success 6, DFW/success 1
+  magi-link: MCI/success 88, DEN/success 40, ATL/success 31, SLC/success 16, DFW/success 1
+  index-backups: MCI/success 229, ATL/success 74, DEN/success 56, SLC/success 21, DFW/success 5
+
+quant-api by hour and location:
+  12-22T20:00  HKG 2, EWR 3, MAD 22, MXP 6, MCI 1356, PIT 1, ORD 10, BNA 4, FRA 1, DFW 5, SLC 100, LAX 14, SIN 5
+  12-22T21:00  MXP 9, DFW 1, SLC 4, EWR 16, SIN 2, CDG 1, ATL 1, ORD 13, SEA 4, KIX 4, HKG 3, MAD 15, MCI 870, LAX 14
+  12-22T22:00  LAX 13, KIX 6, DFW 196, HKG 4, SIN 2, MCI 539, SLC 10, SJC 2, MAD 14, ORD 14, MXP 6
+  12-22T23:00  SEA 5, MAD 11, MCI 394, KIX 1, DFW 8, ORD 18, LAX 16, SIN 2, MXP 9, HKG 2
+  12-23T00:00  MCI 10, HKG 2, ORD 13, MXP 5, KIX 7, LAX 12, SIN 2, MSP 12, MAD 18
+  12-23T01:00  SLC 17, LAX 21, MXP 5, HKG 1, ORD 13, MSP 75, MAD 14, SIN 3, KIX 2
+  12-23T02:00  SLC 142, SIN 5, MXP 12, MAD 10, MCI 489, HKG 2, ORD 8, KIX 8, LAX 14
+  12-23T03:00  LAX 17, KIX 4, MXP 7, ORD 14, MCI 233, SLC 1, HKG 3, SIN 2, MAD 13
+  12-23T04:00  ORD 17, ATL 3, MAD 16, MXP 6, KIX 2, SIN 5, HKG 2, LAX 12
+  12-23T05:00  ORD 17, MAD 15, HKG 1, MXP 12, LAX 13, KIX 2
+  12-23T06:00  KIX 3, MXP 12, LAX 18, MAD 11, HKG 7, ORD 9, SIN 2
+  12-23T07:00  MAD 17, KIX 5, HKG 3, MXP 7, ORD 9, LAX 16, SIN 3
+  12-23T08:00  LAX 17, MAD 18, HKG 2, MXP 8, ORD 15
+  12-23T09:00  ORD 18, MXP 6, LAX 10, SEA 89, KIX 3, MAD 13, HKG 6, SIN 4
+  12-23T10:00  SIN 2, MXP 6, ORD 18, MAD 14, HKG 2, LAX 16, KIX 1
+  12-23T11:00  MXP 4, ORD 16, LAX 13, KIX 2, MAD 18, SIN 4, HKG 2
+  12-23T12:00  SIN 3, DEN 220, LAX 15, MAD 13, ORD 18, MXP 8, KIX 2
+  12-23T13:00  DEN 769, CDG 1, MAD 11, ATL 1, LAX 14, SJC 12, DFW 1, MXP 9, FRA 1, KIX 9, SIN 6, HKG 5, ORD 9
+  12-23T14:00  DEN 32, FRA 2, CDG 6, MAD 13, HKG 1, KIX 12, DFW 2, LAX 11, ORD 17, SEA 2, SIN 1, ATL 1, MXP 14
+  12-23T15:00  FRA 1, NRT 1, SIN 4, DTW 3, EWR 5, MCI 212, BNA 2, MAD 8, MXP 3, DFW 4, HKG 2, LAX 25, CDG 1, ATL 9, KIX 4, ORD 22
+  12-23T16:00  MCI 444, HKG 3, FRA 3, SIN 3, DFW 10, MXP 10, KIX 3, ATL 8, LAX 11, MAD 22, ORD 15, CDG 2
+  12-23T17:00  ATL 1, FRA 1, SEA 1, CDG 1, CMH 5, LAX 18, MXP 8, MAD 16, SIN 5, MCI 429, KIX 1, ORD 13, HKG 3
+  12-23T18:00  MCI 392, SIN 3, IAD 2, MXP 11, MSP 5, MAD 8, LAX 21, HKG 1, CDG 3, KIX 5, ATL 1, EWR 3, ORD 10
+  12-23T19:00  FRA 1, MCI 407, CDG 2, MXP 5, LAX 27, MAD 9, SIN 4, ORD 20, HKG 1, EWR 1, KIX 2, DFW 11
+  12-23T20:00  MXP 9, CDG 2, HKG 5, ORD 17, EWR 7, IAD 1, SIN 1, MAD 12, LAX 11, KIX 4, MCI 395, ATL 2
+  12-23T21:00  MCI 781, CDG 1, IAD 14, LAX 12, MXP 11, KIX 1, MAD 14, SIN 1, ATL 1, ORD 12, DFW 1, HKG 7, EWR 4
+  12-23T22:00  MCI 23, LAX 18, KIX 4, HKG 1, SIN 3, ORD 17, MXP 8, MAD 7
+  12-23T23:00  SEA 2, MXP 5, ORD 7, LAX 9, MAD 5, KIX 1, MCI 4
+
+quant-api ledger (outside calls per provider per day):
+  refused: [{"code":7403,"message":"The given account is not valid or is not authorized to access this service"}]
+
+quant-api provider health (last answers):
+  refused: [{"code":7403,"message":"The given account is not valid or is not authorized to access this service"}]
+
+Per hour, 2026-12-22 (UTC):
+  00:00  quant-api 59
+  01:00  quant-api 372, magi-link 1
+  02:00  quant-api 71, index-backups 7, taskhub-weather-api 2
+  03:00  quant-api 503, magi-link 7, taskhub-weather-api 2, index-backups 1, trade-dashboard 1
+  04:00  quant-api 435, index-backups 4, magi-link 3, taskhub-weather-api 3
+  05:00  quant-api 171, index-backups 2
+  06:00  quant-api 61
+  07:00  quant-api 60
+  08:00  quant-api 60
+  09:00  quant-api 60
+  10:00  quant-api 165
+  11:00  quant-api 60
+  12:00  quant-api 124, trade-dashboard 1
+  13:00  quant-api 2167, trade-dashboard 63, index-backups 11, magi-link 6, taskhub-weather-api 2
+  14:00  quant-api 1514, trade-dashboard 116, magi-link 8, index-backups 7, taskhub-weather-api 3
+  15:00  quant-api 3257, index-backups 5, magi-link 4, taskhub-weather-api 2
+  16:00  quant-api 2378, trade-dashboard 10, magi-link 5, index-backups 3, taskhub-weather-api 1
+  17:00  quant-api 1577, index-backups 8, magi-link 6, trade-dashboard 4, taskhub-weather-api 1
+  18:00  quant-api 961, index-backups 10, magi-link 4, taskhub-weather-api 2
+  19:00  quant-api 1553, index-backups 21, magi-link 8, taskhub-weather-api 3
+  20:00  quant-api 1529, magi-link 25, index-backups 3, trade-dashboard 1, taskhub-weather-api 1
+  21:00  quant-api 957, index-backups 5, taskhub-weather-api 3, magi-link 2, trade-dashboard 1
+  22:00  quant-api 806, trade-dashboard 6
+  23:00  quant-api 466, index-backups 11, taskhub-weather-api 3, magi-link 1
+
+Per hour, 2026-12-23 (UTC):
+  00:00  quant-api 81
+  01:00  quant-api 151, trade-dashboard 1
+  02:00  quant-api 690, trade-dashboard 2, magi-link 1, taskhub-weather-api 1
+  03:00  quant-api 294
+  04:00  quant-api 63
+  05:00  quant-api 60, index-backups 5, magi-link 1, taskhub-weather-api 1
+  06:00  quant-api 62, index-backups 2, taskhub-weather-api 1
+  07:00  quant-api 60
+  08:00  quant-api 60
+  09:00  quant-api 149
+  10:00  quant-api 59
+  11:00  quant-api 59, magi-link 1
+  12:00  quant-api 279, trade-dashboard 1
+  13:00  quant-api 848, index-backups 10, magi-link 6, trade-dashboard 5, taskhub-weather-api 1
+  14:00  quant-api 114, magi-link 7, trade-dashboard 1
+  15:00  quant-api 306
+  16:00  quant-api 534, index-backups 13, magi-link 7, taskhub-weather-api 2, trade-dashboard 1
+  17:00  quant-api 502, index-backups 10, magi-link 4, taskhub-weather-api 3, trade-dashboard 3
+  18:00  quant-api 465, magi-link 4, taskhub-weather-api 2, index-backups 1
+  19:00  quant-api 490, index-backups 5, magi-link 4, taskhub-weather-api 3
+  20:00  quant-api 466, magi-link 5, index-backups 4, taskhub-weather-api 2, trade-dashboard 1
+  21:00  quant-api 860, index-backups 9, magi-link 6, taskhub-weather-api 2, trade-dashboard 1
+  22:00  index-backups 144, quant-api 81, taskhub-weather-api 1, trade-dashboard 1
+  23:00  quant-api 33, taskhub-weather-api 2, index-backups 2
+Wed Dec 23 23:30:21 UTC 2026
