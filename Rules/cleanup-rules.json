@@ -678,7 +678,8 @@
       "glob": "data/{profile}/.update.lock",
       "owner": "magi/selfupdate.py _lock_path (data/.update.lock, one per engine folder, not per profile)",
       "reason": "The self-updater's lock from when it lived in the profile folder. Nothing takes or reads this path any more; Tony's was last written 2026-11-03.",
-      "delete": true
+      "delete": true,
+      "approved": "2026-12-23: Tony said retire all the old stuff at the end of the suite sweep (dry run listed only his two files)"
     },
     {
       "id": "magi-empty-db-backups",
@@ -689,7 +690,8 @@
       "glob": "data/{profile}/magi.db.empty-*.bak",
       "owner": "none: a one-time copy of an empty database set aside 2026-09-20; no code makes these",
       "reason": "A backup of an EMPTY magi.db (no runs in it) set aside during a 2026-09-20 repair. Nothing reads it.",
-      "delete": true
+      "delete": true,
+      "approved": "2026-12-23: Tony said retire all the old stuff at the end of the suite sweep (dry run listed only his two files)"
     }
   ],
   "handledElsewhere": [
