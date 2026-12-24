@@ -1,6 +1,6 @@
 // Tony 2026-11-21, redone for Iris on Claude 2026-12-22 (IC5): Iris's backend picker (A1-Priv TradeHub/iris/backend.js)
-// in the real page, quant-api and Orca played here: the chip beside Send, its menu (Claude Haiku and Sonnet, Gemini,
-// the browser units that are up), a pick sent with the next typed request, Escape and a click outside close it, the
+// in the real page, quant-api and Orca played here: the chip beside Send, its menu (Claude Haiku and Sonnet only since
+// the old engine went, 2026-12-23), a pick sent with the next typed request, Escape and a click outside close it, the
 // menu inside the screen at 1280, 820 and 390 px.
 //
 // Run: node tests/live/tradehub-quant-neo-backend.live.js   (own CDP_PORT)
@@ -25,7 +25,7 @@ const ok = (name, cond, extra) => {
   const D = `document.querySelector('[data-nq-dock]')`;
   const CHIP = `${D}.querySelector('[data-nq-backend]')`, MENU = `${D}.querySelector('[data-nq-be-menu]')`;
   const openDock = async () => { await until(`!!${D}`, 20000); await js(`if(${D}.hidden) document.querySelector('[data-nq-launch]').click(); 1`); await until(`!${D}.hidden && ${CHIP}`, 8000); await sleep(400); };
-  const openMenu = async () => { await js(`if(${MENU}.hidden) ${CHIP}.click(); 1`); await until(`!${MENU}.hidden && ${MENU}.querySelector('[data-nq-be="unit:deepseek/free"]')`, 8000); };
+  const openMenu = async () => { await js(`if(${MENU}.hidden) ${CHIP}.click(); 1`); await until(`!${MENU}.hidden && ${MENU}.querySelector('[data-nq-be="sonnet"]')`, 8000); };
   const askTyped = async (q) => js(`var i=${D}.querySelector('[data-nq-input]'); i.value=${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); ${D}.querySelector('[data-nq-send]').click(); 1`);
 
   await size(1280 + 224, 900);
@@ -36,7 +36,7 @@ const ok = (name, cond, extra) => {
   ok('the chip beside Send reads Claude Haiku (the default)', await js(`return ${CHIP}.textContent.indexOf('Claude Haiku') === 0 && ${MENU}.hidden;`), await js(`return ${CHIP} ? ${CHIP}.textContent : 'no chip';`));
   await openMenu();
   const rows = JSON.parse(await js(`return JSON.stringify([...${MENU}.querySelectorAll('[data-nq-be]')].map(function(b){return b.getAttribute('data-nq-be');}));`));
-  ok('the menu: Claude Haiku and Sonnet, Gemini, the units that are up (DeepSeek, Perplexity); no fast-lane picks', ['haiku', 'sonnet', 'gemini', 'unit:deepseek/free', 'unit:perplexity/free'].every((x) => rows.includes(x)) && !rows.some((x) => /^fast:|^auto$/.test(x)), rows.join());
+  ok('the menu: Claude Haiku and Sonnet, nothing else (no Gemini, browser-unit or fast-lane picks)', rows.join() === 'haiku,sonnet', rows.join());
   ok('...Haiku is ticked', await js(`return ${MENU}.querySelector('[data-nq-be="haiku"]').getAttribute('aria-selected') === 'true';`));
   ok('...it sits inside the screen, above the composer', await js(`var r=${MENU}.getBoundingClientRect(), s=${D}.querySelector('[data-nq-send]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= s.top + 1;`), await js(`return JSON.stringify(${MENU}.getBoundingClientRect());`));
   await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`); await sleep(150);
@@ -57,14 +57,6 @@ const ok = (name, cond, extra) => {
   ok('the request went to Claude on the PC, on Sonnet', turn && turn.model === 'sonnet', JSON.stringify(turn && turn.model));
   await sleep(1200);
   await openMenu();
-  await js(`${MENU}.querySelector('[data-nq-be="unit:deepseek/free"]').click(); 1`); await sleep(150);
-  const o0 = (api.posted.orca || []).length;
-  await askTyped('Is NVDA a buy here?');
-  for (let i = 0; i < 40 && !(api.posted.orca || []).slice(o0).some((x) => /chat\/completions/.test(x.p)); i++) await sleep(200);
-  const oc = (api.posted.orca || []).slice(o0).find((x) => /chat\/completions/.test(x.p));
-  ok('DeepSeek picked: the typed question went straight to that browser unit through Orca, not to Claude', !!oc && /deepseek\/free/.test(oc.body || '') && !(api.posted.orca || []).slice(o0).some((x) => x.p === '/v1/iris/turn'), JSON.stringify((api.posted.orca || []).slice(o0).map((x) => x.p)));
-  await sleep(1500);
-  await openMenu();
   await js(`${MENU}.querySelector('[data-nq-be="haiku"]').click(); 1`); await sleep(150);
   ok('back on Haiku: nothing kept on the device', localStorage_none(await js(`return localStorage.getItem('tradehub.neoBackend');`)));
   await sleep(400);
@@ -73,7 +65,7 @@ const ok = (name, cond, extra) => {
   for (const [w, hgt, name] of [[1280 + 224, 900, 'desktop'], [820 + 224, 1000, 'tablet'], [390, 844, 'phone']]) {
     await size(w, hgt); await sleep(700); await openDock();
     await openMenu();
-    ok(`${name}: the menu inside the screen, no sideways scroll`, await js(`var r=${MENU}.getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.height > 120 && document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1;`), await js(`return JSON.stringify(${MENU}.getBoundingClientRect()) + ' / ' + innerWidth;`));
+    ok(`${name}: the menu inside the screen, no sideways scroll`, await js(`var r=${MENU}.getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.height > 60 && document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1;`), await js(`return JSON.stringify(${MENU}.getBoundingClientRect()) + ' / ' + innerWidth;`));
     ok(`${name}: the chip fits in the composer row`, await js(`var c=${CHIP}.getBoundingClientRect(), s=${D}.getBoundingClientRect(); return c.width > 40 && c.left >= s.left - 1 && c.right <= s.right + 1;`));
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`); await sleep(100);
   }
