@@ -436,10 +436,11 @@ body { max-width: 2000px; margin-inline: auto; }
         <input class="wl-input" id="wl-cat-name" placeholder="Sleep" maxlength="40">
         <div class="wl-err" id="wl-cat-name-err">Name is required</div>
       </div>
-      <div class="wl-field" style="width:70px;flex-shrink:0;">
-        <label for="wl-cat-icon">Icon</label>
-        <input class="wl-input" id="wl-cat-icon" placeholder="🌙" maxlength="4" style="text-align:center;">
-      </div>
+    </div>
+    <div class="wl-field">
+      <label>Icon</label>
+      <input type="hidden" id="wl-cat-icon">
+      <div class="wl-chip-row" id="wl-cat-icons"></div>
     </div>
     <div class="wl-field">
       <label>Color</label>
@@ -678,46 +679,74 @@ window.__wellness = { validateEntry, computeStreak, weekStrip, dayKey, fmtDurati
 const PALETTE = ['#8D769A','#5DAF6D','#6AA0D8','#D9A33A','#E05B4E','#6FBFA8','#BFA6E0','#B4AEC0'];
 
 const STARTERS = [
-  { name:'Sleep',      icon:'🌙', color:'#8D769A', fields:[
+  { name:'Sleep',      icon:'moon', color:'#8D769A', fields:[
       { label:'Hours',   type:'duration', required:true },
       { label:'Quality', type:'scale', scaleMin:1, scaleMax:5, required:false } ] },
-  { name:'Water',      icon:'💧', color:'#6AA0D8', fields:[
+  { name:'Water',      icon:'water', color:'#6AA0D8', fields:[
       { label:'Glasses', type:'number', unit:'glasses', required:true } ] },
-  { name:'Mood',       icon:'🌤', color:'#D9A33A', fields:[
+  { name:'Mood',       icon:'sun', color:'#D9A33A', fields:[
       { label:'Rating',  type:'scale', scaleMin:1, scaleMax:5, required:true },
       { label:'Notes',   type:'text', required:false } ] },
-  { name:'Exercise',   icon:'🏃', color:'#5DAF6D', fields:[
+  { name:'Exercise',   icon:'dumbbell', color:'#5DAF6D', fields:[
       { label:'Activity',  type:'text', required:true },
       { label:'Duration',  type:'duration', required:true },
       { label:'Intensity', type:'scale', scaleMin:1, scaleMax:5, required:false } ] },
-  { name:'Meals',      icon:'🍽', color:'#E05B4E', fields:[
+  { name:'Meals',      icon:'meals', color:'#E05B4E', fields:[
       { label:'Description', type:'text', required:true },
       { label:'Notes',       type:'text', required:false } ] },
-  { name:'Meditation', icon:'🧘', color:'#6FBFA8', fields:[
+  { name:'Meditation', icon:'lotus', color:'#6FBFA8', fields:[
       { label:'Duration', type:'duration', required:true } ] }
 ];
 
-/* The starter categories draw an outline icon. A saved category keeps the
-   starter's stored icon untouched; it is only drawn as the outline while both
-   its name and its icon are still the starter's own. An icon she typed herself
-   shows exactly as typed. */
-const STARTER_SVG = {
-  Sleep:      '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
-  Water:      '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7Z"/>',
-  Mood:       '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
-  Exercise:   '<path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/>',
-  Meals:      '<path d="M3 2v7a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6a2 2 0 0 0 2 2h3Zm0 0v7"/>',
-  Meditation: '<path d="M12 4c2.5 3 2.5 9 0 12-2.5-3-2.5-9 0-12Z"/><path d="M4 10c3.5 0 6.5 2 8 6-4 .5-7.5-1.5-8-6Z"/><path d="M20 10c-3.5 0-6.5 2-8 6 4 .5 7.5-1.5 8-6Z"/><path d="M5 20h14"/>'
+/* Category icons are clean outline SVGs (rulebook 13; Tony, 2026-12-24),
+   picked in the category editor and stored by name. A category saved with an
+   emoji (the starters before 2026-12-24, or one she typed) is drawn as the
+   matching outline, and an emoji with no match as a plain dot; text she typed
+   that is not an emoji shows as typed. Nothing stored changes until she saves
+   that category. */
+const CAT_ICONS = {
+  moon:     '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  water:    '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7Z"/>',
+  sun:      '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+  dumbbell: '<path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/>',
+  meals:    '<path d="M3 2v7a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6a2 2 0 0 0 2 2h3Zm0 0v7"/>',
+  lotus:    '<path d="M12 4c2.5 3 2.5 9 0 12-2.5-3-2.5-9 0-12Z"/><path d="M4 10c3.5 0 6.5 2 8 6-4 .5-7.5-1.5-8-6Z"/><path d="M20 10c-3.5 0-6.5 2-8 6 4 .5 7.5-1.5 8-6Z"/><path d="M5 20h14"/>',
+  heart:    '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  book:     '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+  pill:     '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>',
+  leaf:     '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>',
+  coffee:   '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M6 2v2M10 2v2M14 2v2"/>',
+  smile:    '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/>',
+  star:     '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1Z"/>',
+  dot:      '<circle cx="12" cy="12" r="3"/>'
 };
-function starterOf(c){
-  const name = String((c && c.name) || '').trim().toLowerCase();
-  return STARTERS.find(s => s.icon === c.icon && s.name.toLowerCase() === name) || null;
+// The editor's choices, in order ('dot' is only the fallback).
+const CAT_ICON_PICK = ['moon','water','sun','dumbbell','meals','lotus','heart','activity','book','pill','leaf','coffee','smile','star'];
+const EMOJI_ICON = {
+  '\u{1F319}':'moon', '\u{1F4A7}':'water', '\u{1F324}':'sun', '\u2600':'sun', '\u{1F31E}':'sun', '\u{1F3C3}':'dumbbell',
+  '\u{1F4AA}':'dumbbell', '\u{1F3CB}':'dumbbell', '\u{1F37D}':'meals', '\u{1F34E}':'meals', '\u{1F957}':'meals',
+  '\u{1F9D8}':'lotus', '\u2764':'heart', '\u{1F496}':'heart', '\u{1F4D6}':'book', '\u{1F4DA}':'book', '\u{1F48A}':'pill',
+  '\u{1F33F}':'leaf', '\u{1F331}':'leaf', '\u2615':'coffee', '\u{1F60A}':'smile', '\u{1F642}':'smile', '\u{1F600}':'smile',
+  '\u2B50':'star', '\u{1F31F}':'star'
+};
+// A category's icon name: a stored name, the outline matching a stored emoji,
+// 'dot' for any other emoji, '' for none or for plain text.
+function catIconKey(icon){
+  const s = String(icon || '').trim();
+  if (CAT_ICONS[s]) return s;
+  const bare = s.replace(/[\uFE0E\uFE0F\u200D]|\p{Emoji_Modifier}/gu, '');
+  if (EMOJI_ICON[bare]) return EMOJI_ICON[bare];
+  const first = (bare.match(/\p{Extended_Pictographic}/u) || [])[0];
+  return first ? (EMOJI_ICON[first] || 'dot') : '';
 }
-// A category's icon as HTML: the starter's outline, or her own icon as typed.
+function catIconSvg(key){
+  return '<svg class="wli" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (CAT_ICONS[key] || CAT_ICONS.dot) + '</svg>';
+}
+// A category's icon as HTML: its outline, or her own text as typed.
 function catIconHtml(c){
-  const s = c && starterOf(c);
-  if (!s) return esc((c && c.icon) || '');
-  return '<svg class="wli" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + STARTER_SVG[s.name] + '</svg>';
+  const k = catIconKey(c && c.icon);
+  return k ? catIconSvg(k) : esc((c && c.icon) || '');
 }
 
 const state = {
@@ -1333,7 +1362,9 @@ function openCatModal(cat){
   fbOriginal = JSON.parse(JSON.stringify(fbFields));
   $('#wl-cat-modal-title').textContent = cat ? 'Edit Category' : 'New Category';
   $('#wl-cat-name').value = cat ? cat.name : '';
-  $('#wl-cat-icon').value = cat ? (cat.icon || '') : '';
+  // Her stored emoji opens as its outline; her own text is kept until she picks.
+  $('#wl-cat-icon').value = cat ? (catIconKey(cat.icon) === 'dot' ? '' : (catIconKey(cat.icon) || cat.icon || '')) : '';
+  renderIcons($('#wl-cat-icon').value);
   $('#wl-cat-archive').style.display = cat ? '' : 'none';
   $('#wl-cat-name-err').classList.remove('show');
   $('#wl-cat-fields-err').classList.remove('show');
@@ -1353,6 +1384,15 @@ function renderColors(sel){
     'style="width:30px;padding:0;' + (c === sel ? '' : 'border-color:' + c + ';') + '">' +
     '<span style="display:block;width:12px;height:12px;border-radius:50%;background:' + c + ';margin:auto;"></span></button>').join('');
   $('#wl-cat-colors').querySelectorAll('[data-color]').forEach(b => b.onclick = () => renderColors(b.dataset.color));
+}
+
+function renderIcons(sel){
+  $('#wl-cat-icon').value = sel || '';
+  const chip = (k, inner, title) => '<button type="button" class="wl-chip' + ((sel || '') === k ? ' on' : '') + '" data-icon="' + k + '" title="' + title + '" aria-label="' + title + '" ' +
+    'style="width:30px;padding:0;justify-content:center;font-size:14px;">' + inner + '</button>';
+  $('#wl-cat-icons').innerHTML = chip('', '<span style="font-size:9px;">—</span>', 'No icon') +
+    CAT_ICON_PICK.map(k => chip(k, catIconSvg(k), k.charAt(0).toUpperCase() + k.slice(1))).join('');
+  $('#wl-cat-icons').querySelectorAll('[data-icon]').forEach(b => b.onclick = () => renderIcons(b.dataset.icon));
 }
 
 function renderFB(){
