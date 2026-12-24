@@ -96,7 +96,7 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
         : lossHit && lossCloses(row.style, L) ? lossWhy : exitReasons.get(row.client_id);
       const pending = working.get(row.client_id);
       // An unfilled entry works for 30 minutes from when it was PLACED. It counted from the signal bar until 2026-12-04:
-      // a daily strategy's bar is the previous session's, so every daily limit entry was cancelled on the next minute
+      // a daily strategy's bar is the previous session's, so every daily limit entry was canceled on the next minute
       // (NET, 9:32 ET), silently. The cancel is journaled now.
       // A Scanner swing lane's zone entry (lib/scanner.js) may take longer to trade into: it works 3 hours.
       const works = String(row.strategy).startsWith('scanner-') && row.style === 'swing' ? 180 : 30;

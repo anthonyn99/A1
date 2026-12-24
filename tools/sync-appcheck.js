@@ -59,7 +59,7 @@ for (const rel of TARGETS) {
   // stays LF — in the same tree, for the same worker. Comparing raw bytes then
   // reports "stale" for a block that is character-for-character identical, and
   // a check that cries wolf is a check nobody reads when it is finally right.
-  // Compare on normalised text; write in whatever the file already uses.
+  // Compare on normalized text; write in whatever the file already uses.
   const eol = /\r\n/.test(s) ? '\r\n' : '\n';
   const asFile = (t) => t.replace(/\r?\n/g, eol);
   const same = (a, b) => a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n');

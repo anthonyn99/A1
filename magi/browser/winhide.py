@@ -65,8 +65,8 @@ def _top_level_windows(pids: set[int]) -> list[int]:
 
 
 #: Where every background run parks its window (MAGI, ORCA and StudyOS all
-#: pass --window-position=-32000,-32000). A minimised window reports the same
-#: spot, so only frames that are NOT minimised count as parked.
+#: pass --window-position=-32000,-32000). A minimized window reports the same
+#: spot, so only frames that are NOT minimized count as parked.
 _PARKED_AT = -30000
 
 

@@ -126,7 +126,7 @@ async def type_text(page: Page, target: Locator, text: str, pacing: Pacing) -> N
     await pause(0.15, 0.4)
     await _clear_composer(page)
 
-    # Normalised again here, not only in insert_text: this is public and called
+    # Normalized again here, not only in insert_text: this is public and called
     # directly, and a single stray "\r" reaching page.keyboard.type() IS an
     # Enter press, which submits the half-written prompt.
     text = normalise_newlines(text)

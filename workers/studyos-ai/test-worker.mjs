@@ -1,7 +1,7 @@
 // Tests for workers/studyos-ai/worker.js — the pipeline worker (spec P-1…P-7).
 //
 // Runs the real module against an in-memory KV stub and a stubbed Anthropic
-// endpoint. Four behaviours here are the reason the file exists, and each one
+// endpoint. Four behaviors here are the reason the file exists, and each one
 // is a place where being silently wrong would be expensive:
 //
 //   "slide gap is caught"

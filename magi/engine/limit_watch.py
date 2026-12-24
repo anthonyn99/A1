@@ -1,4 +1,4 @@
-"""Claude (free)'s message cap, recognised without anyone tapping "Check now".
+"""Claude (free)'s message cap, recognized without anyone tapping "Check now".
 
 Claude (Paid) is read from Code Mode's usage numbers. The free account has no
 such numbers, but its cap is written on the page itself: a plain load of

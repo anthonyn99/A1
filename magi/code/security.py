@@ -249,7 +249,7 @@ def split_patch(patch: str) -> list[FileChange]:
     close()
 
     for f in files:
-        # The name you would recognise: the new side, or the old for a delete.
+        # The name you would recognize: the new side, or the old for a delete.
         f.path = (f.paths[-1] if f.status != "deleted" else f.paths[0]) if f.paths else "?"
         f.path = f.path.replace("\\", "/")
     return files

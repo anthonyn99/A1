@@ -113,7 +113,7 @@ class Flow:
     uri: str
     expires_at: float
     interval: int
-    state: str = "pending"            # pending | done | expired | denied | error | cancelled
+    state: str = "pending"            # pending | done | expired | denied | error | canceled
     account: str = ""
     message: str = ""
     _device: str = field(default="", repr=False)
@@ -177,7 +177,7 @@ def _wait(f: Flow, cid: str) -> None:
                 f.state, f.message = "expired", "The code expired. Start again."
                 return
             if err == "access_denied":
-                f.state, f.message = "denied", "Cancelled on GitHub."
+                f.state, f.message = "denied", "Canceled on GitHub."
                 return
             if err or not d.get("access_token"):
                 f.state = "error"

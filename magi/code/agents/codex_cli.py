@@ -174,7 +174,7 @@ def gave_up(text: str, tools: list[str]) -> bool:
 
 
 def parse_line(line: str) -> dict[str, Any] | None:
-    """One JSONL line -> a normalised event, or None. Pure, for tests."""
+    """One JSONL line -> a normalized event, or None. Pure, for tests."""
     line = line.strip()
     if not line.startswith("{"):
         return None

@@ -110,9 +110,9 @@ export async function bookRoute(env, req, broker, rest, m, { rawAccount, flatten
     const done = await flatten();
     // A position the broker would not close (Webull outside market hours) leaves the book as it was: a "fresh"
     // book with old positions in it would mislead. The cancels stand; Tony resets again in market hours.
-    if (done.failed && done.failed.length) throw fail(409, `${done.canceled || 0} open order(s) were cancelled, but ${done.failed.join(', ')} could not be closed now (Webull takes market orders only in market hours): the book was not reset; press Reset again in market hours`, { canceled: done.canceled || 0, failed: done.failed });
+    if (done.failed && done.failed.length) throw fail(409, `${done.canceled || 0} open order(s) were canceled, but ${done.failed.join(', ')} could not be closed now (Webull takes market orders only in market hours): the book was not reset; press Reset again in market hours`, { canceled: done.canceled || 0, failed: done.failed });
     const a = await rawAccount();
-    if (!(a && fin(num(a.equity)) && num(a.equity) > 0)) throw fail(502, 'the orders were cancelled and the positions sent to close, but the account could not be read for the new baseline: press Reset again');
+    if (!(a && fin(num(a.equity)) && num(a.equity) > 0)) throw fail(502, 'the orders were canceled and the positions sent to close, but the account could not be read for the new baseline: press Reset again');
     const shownBefore = was ? applyBook(was, a, now).equity : num(a.equity);
     const resets = [{ at: now, capital, from: fin(shownBefore) ? Math.round(shownBefore * 100) / 100 : null, canceled: done.canceled || 0, closing: done.closing || [] }, ...(was ? was.resets : [])].slice(0, MAX_RESETS);
     const next = { capital, baseline: num(a.equity), bp_cap, at: now, resets };

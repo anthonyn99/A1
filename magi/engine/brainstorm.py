@@ -86,9 +86,9 @@ def classify_topic(topic: str) -> str:
     asking a question that is not a build -- "compare vector databases" is
     research ABOUT databases, not a request to build one -- so matching the
     build vocabulary first would misroute exactly the questions the old
-    single-template behaviour handled worst.
+    single-template behavior handled worst.
 
-    Build is the default when nothing matches: it is the original behaviour,
+    Build is the default when nothing matches: it is the original behavior,
     and it is the safer error. An advice session wrongly given Files to Touch
     invents busywork to fill the heading, while a build session given the
     advice shape merely loses some structure.
@@ -165,7 +165,7 @@ plan at all until it is answered -- when the answer changes the plan's \
 STRUCTURE rather than its detail. Use it sparingly and only where you mean it: \
 a blocking question stops the person being told the plan is finished, so \
 tagging a detail wastes their time, while leaving a structural question \
-untagged lets them build on a guess. If you would say "I would not finalise \
+untagged lets them build on a guess. If you would say "I would not finalize \
 this until X is known", then X is blocking and must carry the tag.
 
 RISKS
@@ -188,10 +188,10 @@ THE TOPIC
 WHAT EACH MEMBER PROPOSED THIS ROUND
 {responses}
 
-YOUR OWN PROPOSAL WAS THE ONE LABELLED "{me}".
+YOUR OWN PROPOSAL WAS THE ONE LABELED "{me}".
 
 Your job now is to attack these proposals -- including your own where it \
-deserves it. Do not summarise them, do not praise them, and do not restate \
+deserves it. Do not summarize them, do not praise them, and do not restate \
 your own approach. The person convened several models so that each one's \
 mistakes would be caught by another; agreement that adds nothing wastes that.
 
@@ -348,7 +348,7 @@ No preamble and no closing offer of help. Keep the five headings exactly as \
 written. No code fences around the whole response, no horizontal rules."""
 
 
-# The finalise document has a shared frame and a per-task body. The old code
+# The finalize document has a shared frame and a per-task body. The old code
 # had one template -- the coding handoff -- and used it for every session, so
 # an advice session still had "Files to Touch" to fill in and invented a build
 # task to fill it. The frame below is what every document needs regardless of
@@ -416,7 +416,7 @@ none, write "None."
 ## Open questions
 Anything still genuinely undecided, with what you recommend defaulting to and \
 why. If a question was marked blocking and never answered, it goes FIRST here \
-and is labelled as blocking.
+and is labeled as blocking.
 
 ## Glossary
 Every specialist term used anywhere above, one line each: the term, then what \
@@ -568,7 +568,7 @@ What this deliberately does not cover, and anything worth returning to later."""
 # Combined into one call on purpose. The evaluation this implements asked for
 # three separate "cheap" passes, but nothing here is cheap: every call is a
 # real Chrome launch against a logged-in web UI, ~10s of startup before a
-# single token. Three passes would add roughly a minute to every finalise for
+# single token. Three passes would add roughly a minute to every finalize for
 # checks that share the same input and produce one edited document either way.
 #
 # It returns the CORRECTED document rather than a report, because a report the
@@ -652,7 +652,7 @@ def build_review_prompt(document: str, turns: list[dict], answers: list[Answer])
 # A review that returns far less than it was given has not reviewed the
 # document, it has replaced it -- a summary, a refusal, or a truncated capture.
 # The document is the thing the person is about to keep, so a suspicious review
-# is discarded in favour of the original rather than trusted.
+# is discarded in favor of the original rather than trusted.
 REVIEW_MIN_RATIO = 0.6
 
 
@@ -725,7 +725,7 @@ def _build_transcript(turns: list[dict]) -> str:
     """Compose prior rounds into the block both prompts embed.
 
     Deliberately asymmetric about what it keeps. The user's own replies are
-    never summarised or dropped -- they are the whole point of the session, and
+    never summarized or dropped -- they are the whole point of the session, and
     a council that forgets an answer will ask for it again. Everything else is
     reconstructable from the latest plan draft.
 
@@ -748,7 +748,7 @@ def _build_transcript(turns: list[dict]) -> str:
                 parsed = json.loads(t["parsed_json"])
             except (TypeError, ValueError):
                 continue
-            # The finalise turn holds the finished plan, not a round merge.
+            # The finalize turn holds the finished plan, not a round merge.
             if parsed.get("kind") == "plan":
                 continue
             chairman_rounds.append((t["round_no"], parsed))
@@ -854,7 +854,7 @@ def _same_question(a: str, b: str) -> bool:
 
     Jaccard overlap on content words. Deliberately blunt: the cost of a false
     positive is one dropped question the council can re-ask next round, while
-    the cost of a false negative is the behaviour this exists to stop. The
+    the cost of a false negative is the behavior this exists to stop. The
     threshold is high enough that merely sharing a topic is not enough --
     "which database?" and "which database migration tool?" stay distinct.
     """
@@ -1267,10 +1267,10 @@ def build_finalize_prompt(
         body=_FINALIZE_BODIES.get(task, _FINALIZE_BODIES[BUILD]),
     )
 
-    # A plan finalised over an unanswered blocking question is the failure this
+    # A plan finalized over an unanswered blocking question is the failure this
     # exists to stop -- the session that shipped "unresolved: default to
     # long-term" for the variable that decided the whole answer. The person is
-    # still allowed to finalise; what changes is that the document has to say
+    # still allowed to finalize; what changes is that the document has to say
     # so at the top instead of burying it.
     still_blocking = unanswered_blocking(turns)
     if still_blocking:
@@ -1631,7 +1631,7 @@ def format_reply(questions: list, answers: list | None, notes: str = "") -> str:
 
     notes = (notes or "").strip()
     # With no questions to attach them to, the notes ARE the reply -- passing
-    # them through bare is exactly the old free-text behaviour, and what a
+    # them through bare is exactly the old free-text behavior, and what a
     # legacy client (or a round whose questions failed to parse) still sends.
     if not out:
         return notes
@@ -1686,9 +1686,9 @@ def build_transcript_appendix(turns: list[dict]) -> str:
     this is the evidence, folded into <details> so it does not compete with
     the brief for the reader's attention but is never lost either.
     """
-    # Keyed by phase as well as round/attempt. The finalise pass reuses the
+    # Keyed by phase as well as round/attempt. The finalize pass reuses the
     # round number it was launched from, so keying on (round, attempt) alone
-    # put the round's user reply and the finalise reply in the SAME entry --
+    # put the round's user reply and the finalize reply in the SAME entry --
     # and `entry["user"] = ...` below silently overwrote the first. That lost
     # a real answer from a document whose summary promises "every answer
     # given", which is exactly the claim this appendix has to keep.
@@ -1726,7 +1726,7 @@ def build_transcript_appendix(turns: list[dict]) -> str:
         return ""
 
     # Which attempt at each round is the one that counted. Scoped per phase:
-    # a finalise pass and the round it followed share a number but are not
+    # a finalize pass and the round it followed share a number but are not
     # attempts at the same thing, so one must never mark the other superseded.
     latest: dict[tuple[int, str], int] = {}
     for rn, at, ph in rounds:
@@ -1744,12 +1744,12 @@ def build_transcript_appendix(turns: list[dict]) -> str:
         "",
     ]
 
-    # Round before finalise when they share a number: the finalise pass always
+    # Round before finalize when they share a number: the finalize pass always
     # happens after the round it was launched from.
     for rn, at, ph in sorted(rounds, key=lambda k: (k[0], k[2] == "finalize", k[1])):
         entry = rounds[(rn, at, ph)]
         superseded = at < latest.get((rn, ph), 1)
-        label = "Finalise pass" if ph == "finalize" else f"Round {rn}"
+        label = "Finalize pass" if ph == "finalize" else f"Round {rn}"
         if at > 1 or superseded:
             label += f" · attempt {at}"
         if superseded:
@@ -1951,7 +1951,7 @@ async def review_plan(
 ) -> tuple[str, bool, str | None, int]:
     """One pass over the finished document. Returns (markdown, changed, note, ms).
 
-    Never fails the finalise. The document already exists and is already worth
+    Never fails the finalize. The document already exists and is already worth
     keeping by the time this runs, so every failure path returns the original
     text -- a review that errors, returns nothing, or comes back suspiciously
     short leaves the person with the unreviewed document rather than nothing.

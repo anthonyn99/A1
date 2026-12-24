@@ -69,7 +69,7 @@ _studio_jobs: dict[str, dict] = {}
 # watchdog compares it with the checkout and restarts a stale engine.
 CODE_REV = selfupdate.code_rev()
 
-# job_id -> live state for one brainstorm round or finalise. Keyed by job
+# job_id -> live state for one brainstorm round or finalize. Keyed by job
 # rather than session for the same reason as Studio: the stream belongs to the
 # work, not to the thing the work is about.
 _brainstorm_jobs: dict[str, dict] = {}
@@ -270,7 +270,7 @@ def _arrived_over_the_tunnel(request: Request) -> bool:
 
     Failing CLOSED is the point of using both: the gate drops only when the
     request looks local by both measures at once, so one of them changing
-    behaviour cannot silently open the API.
+    behavior cannot silently open the API.
     """
     if request.headers.get("cf-ray") or request.headers.get("cf-connecting-ip"):
         return True
@@ -1316,7 +1316,7 @@ def _next_round_no(turns: list[dict]) -> int:
     """The round this request belongs to.
 
     A round only counts as finished once the chairman merged it. If the last
-    round failed before that -- quorum shortfall, a cancelled fan-out -- the
+    round failed before that -- quorum shortfall, a canceled fan-out -- the
     retry belongs to the SAME round number as a second attempt, not to a new
     round. Advancing regardless is what made three tries at round one look
     like rounds one, two and three, none of which had answers to the ones
@@ -1346,7 +1346,7 @@ def _last_questions(turns: list[dict]) -> list:
                 parsed = json.loads(t["parsed_json"])
             except (TypeError, ValueError):
                 return []
-            # The finalise turn stores the plan, not a round merge; it has no
+            # The finalize turn stores the plan, not a round merge; it has no
             # questions and must not be mistaken for the last round's.
             if parsed.get("kind") == "plan":
                 continue
@@ -1356,7 +1356,7 @@ def _last_questions(turns: list[dict]) -> list:
 
 async def _bs_phase(state: dict, phase: str, message: str) -> None:
     """Move a brainstorm job to its next step: council → critique → merging
-    (a round) or → writing → reviewing (finalise).
+    (a round) or → writing → reviewing (finalize).
 
     Kept on the job as well as sent, because the stream's `init` replays it:
     a console that reloads mid-job shows the step the job is really on rather
@@ -1400,7 +1400,7 @@ def _compose_reply(turns: list[dict], answers_json: str, notes: str) -> str:
     """Structured card answers + notes -> the prose stored as the user turn.
 
     A request with no `answers` field falls straight through to the notes,
-    which is exactly the old free-text behaviour.
+    which is exactly the old free-text behavior.
     """
     parsed: list = []
     if answers_json:
@@ -1561,7 +1561,7 @@ async def create_brainstorm_round(
         "done": False,
         "result": None,
         "session": session_id,
-        # The members go first in a round AND in finalise; _bs_phase moves it.
+        # The members go first in a round AND in finalize; _bs_phase moves it.
         "phase": "council",
         "providers": {
             p.id: {
@@ -1639,7 +1639,7 @@ async def create_brainstorm_round(
                     f"a round needs at least {need}."
                 )
             if state["cancel"].is_set():
-                raise RuntimeError("Round cancelled before the merge.")
+                raise RuntimeError("Round canceled before the merge.")
 
             await _bs_phase(
                 state, "critique", "The members are reviewing each other's proposals"
@@ -1650,7 +1650,7 @@ async def create_brainstorm_round(
             )
 
             if state["cancel"].is_set():
-                raise RuntimeError("Round cancelled before the merge.")
+                raise RuntimeError("Round canceled before the merge.")
 
             chairs = orch.chair_candidates(members, answers)
             if not chairs:
@@ -1664,7 +1664,7 @@ async def create_brainstorm_round(
             errs: list[str] = []
             for chair in chairs:
                 if state["cancel"].is_set():
-                    raise RuntimeError("Round cancelled before the merge.")
+                    raise RuntimeError("Round canceled before the merge.")
                 # The chairman drives the same browser profile as the member of
                 # the same name, and Chrome's profile lock outlives the
                 # Playwright context. A session hits these profiles once per
@@ -1835,7 +1835,7 @@ async def finalize_brainstorm(
     session = data["session"]
     if session["status"] != "active":
         raise HTTPException(
-            400, f"This session is {session['status']}, so it cannot be finalised again."
+            400, f"This session is {session['status']}, so it cannot be finalized again."
         )
     if not any(t["role"] == "chairman" for t in data["turns"]):
         raise HTTPException(
@@ -1872,7 +1872,7 @@ async def finalize_brainstorm(
         "done": False,
         "result": None,
         "session": session_id,
-        # The members go first in a round AND in finalise; _bs_phase moves it.
+        # The members go first in a round AND in finalize; _bs_phase moves it.
         "phase": "council",
         "providers": {
             p.id: {
@@ -1951,7 +1951,7 @@ async def finalize_brainstorm(
                     settings,
                     # `provider_ids` is this session's selection, and the
                     # fallback has to stay inside it: an emergency is not a
-                    # licence to drive a unit that was unticked.
+                    # license to drive a unit that was unticked.
                     studio_engine.pick_generator_id(settings, None, provider_ids),
                 )]
 
@@ -1961,7 +1961,7 @@ async def finalize_brainstorm(
             errs: list[str] = []
             for chair in chairs:
                 if state["cancel"].is_set():
-                    raise RuntimeError("Session cancelled before the plan was written.")
+                    raise RuntimeError("Session canceled before the plan was written.")
                 await orch._await_profile_release(chair)
                 await state["queue"].put(
                     {
@@ -2406,7 +2406,7 @@ async def doctor(
         watching nothing happen is indistinguishable from a Stop button that
         does not work, which is exactly how it was reported.
 
-        Cancelling unwinds launcher.launch's context manager, so the browsers
+        Canceling unwinds launcher.launch's context manager, so the browsers
         it opened are closed rather than left orphaned holding profile locks.
         """
         while not gathered.done():
@@ -2470,7 +2470,7 @@ async def doctor(
                         "matched": s.matched,
                         "count": s.count,
                         "ok": s.ok,
-                        # `status` is what the UI should colour on: a bare
+                        # `status` is what the UI should color on: a bare
                         # ok=False conflates a broken selector with one that
                         # simply cannot match on an idle page.
                         "status": s.status,

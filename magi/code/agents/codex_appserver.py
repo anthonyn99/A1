@@ -166,7 +166,7 @@ def answer_server(d: dict[str, Any]) -> str:
 
 
 def parse(line: str) -> dict[str, Any] | None:
-    """One line from the server -> a normalised event, or None. Pure.
+    """One line from the server -> a normalized event, or None. Pure.
 
       {"k":"resp","id":n,"result":{...}|None,"error":"..."}
       {"k":"server","raw":{...}}            a request to answer (answer_server)

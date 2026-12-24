@@ -208,7 +208,7 @@ def cancel(project_id: str) -> bool:
     PENDING.pop(project_id, None)
     _promote(project_id)
     _note(project_id, ok=False, code="cancelled",
-          text=f"Auto commit cancelled; {_files(p.files)} left uncommitted.")
+          text=f"Auto commit canceled; {_files(p.files)} left uncommitted.")
     return True
 
 

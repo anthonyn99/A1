@@ -180,7 +180,7 @@ async def _check_sentinels(page: Page, site: SiteSelectors) -> None:
 async def _read_latest(page: Page, site: SiteSelectors) -> tuple[str, int]:
     """Markdown of the last assistant turn, plus the current turn count.
 
-    Serialised from the DOM rather than read with inner_text(): the UI has
+    Serialized from the DOM rather than read with inner_text(): the UI has
     already rendered the model's markdown into real elements, and reading the
     text flattens headings, bullets and tables back into anonymous prose that
     nothing downstream can tell apart. See browser/markdown.py.
@@ -195,7 +195,7 @@ async def _read_latest(page: Page, site: SiteSelectors) -> tuple[str, int]:
     except Exception:
         # The node can be swapped out mid-read while React re-renders; treat as
         # "not ready yet" and let the next poll pick it up. Fall back to plain
-        # text so a serializer failure degrades to the old behaviour rather
+        # text so a serializer failure degrades to the old behavior rather
         # than losing the answer.
         try:
             return (await node.inner_text()).strip(), r.count
@@ -291,7 +291,7 @@ async def wait_for_completion(
 
     while True:
         if cancel is not None and cancel.is_set():
-            raise ProviderError(FailureKind.CANCELLED, "Cancelled by user.")
+            raise ProviderError(FailureKind.CANCELLED, "Canceled by user.")
         if interrupt is not None and interrupt.is_set():
             return await stop_reply(page, site, baseline, start)
         if cutoff is not None and cutoff.is_set():
@@ -535,7 +535,7 @@ async def wait_for_completion(
         # paused eight seconds to think keeps a window long enough to outlast
         # another pause like it. It is never longer than the configured window,
         # so this can only ever return sooner than before, and never on weaker
-        # evidence than the answer's own behaviour supports.
+        # evidence than the answer's own behavior supports.
         quiet_needed = needed * poll_s
         if not has_semantic_signal and growths >= ADAPTIVE_MIN_GROWTHS:
             quiet_needed = min(quiet_needed, max(ADAPTIVE_QUIET_FLOOR_S, max_gap * ADAPTIVE_QUIET_FACTOR))

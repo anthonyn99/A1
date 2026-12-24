@@ -615,7 +615,7 @@ class Composed:
 
 
 def _piece_block(rel: str, body: str, budget: int) -> str:
-    """As much of `body` as fits in whole lines, labelled with its range."""
+    """As much of `body` as fits in whole lines, labeled with its range."""
     total = line_count(body)
     room = max(200, budget - 300)
     ps = pieces(body, room)

@@ -36,7 +36,7 @@ for (const rel of TARGETS) {
   const p = path.join(ROOT, rel);
   if (!fs.existsSync(p)) { console.log('  skip (missing) ' + rel); continue; }
   let s = fs.readFileSync(p, 'utf8');
-  // Compare on normalised line endings; write in whatever the file uses.
+  // Compare on normalized line endings; write in whatever the file uses.
   const eol = /\r\n/.test(s) ? '\r\n' : '\n';
   const asFile = (t) => t.replace(/\r?\n/g, eol);
   const same = (a, b) => a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n');

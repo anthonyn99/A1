@@ -302,7 +302,7 @@ class GeminiAPIProvider(Provider):
                     self.id,
                     self.display_name,
                     FailureKind.CANCELLED,
-                    "Cancelled before Gemini responded.",
+                    "Canceled before Gemini responded.",
                     started_at=started,
                     latency_ms=int((time.monotonic() - t0) * 1000),
                     provider_kind=self.kind,

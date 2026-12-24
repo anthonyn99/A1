@@ -1,7 +1,7 @@
 """Config loading for MAGI.
 
 Two files, deliberately separate:
-  config/magi.yaml      -- behaviour (pacing, which providers, chairman)
+  config/magi.yaml      -- behavior (pacing, which providers, chairman)
   config/selectors.yaml -- per-site CSS selectors
 
 Selectors are split out because they are the thing that breaks when a site
@@ -223,7 +223,7 @@ def migrate_legacy_layout() -> list[str]:
 
 
 def _as_list(value: Any) -> list[str]:
-    """Selector fields may be a bare string or a list; normalise to list.
+    """Selector fields may be a bare string or a list; normalize to list.
 
     Being permissive here matters: someone hand-editing selectors.yaml at 1am
     to unbreak a scrape should not have their fix silently ignored because they

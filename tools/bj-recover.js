@@ -66,7 +66,7 @@
     var appMod = await import('https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js');
     var fsMod  = await import('https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js');
     var apps = appMod.getApps();
-    if (!apps.length) throw new Error('Firebase is not initialised on this page');
+    if (!apps.length) throw new Error('Firebase is not initialized on this page');
     var db = fsMod.getFirestore(apps[0]);
     var snap = await fsMod.getDocFromServer(fsMod.doc(db, 'dashboards/journal'));
     if (!snap.exists()) throw new Error('dashboards/journal does not exist');

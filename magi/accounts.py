@@ -242,7 +242,7 @@ def sign_out(site_id: str) -> dict:
 @dataclass
 class LoginJob:
     site_id: str
-    state: str = "opening"        # opening | waiting | done | failed | cancelled
+    state: str = "opening"        # opening | waiting | done | failed | canceled
     detail: str = ""
     started: float = field(default_factory=time.monotonic)
     cancel: asyncio.Event = field(default_factory=asyncio.Event)
@@ -288,7 +288,7 @@ async def run_login(settings: Settings, job: LoginJob) -> None:
             while time.monotonic() < deadline:
                 if job.cancel.is_set():
                     job.state, job.detail = "cancelled", "Cancelled."
-                    _record_check(job.site_id, False, "Sign-in was cancelled.")
+                    _record_check(job.site_id, False, "Sign-in was canceled.")
                     return
                 if page.is_closed():
                     job.state = "failed"

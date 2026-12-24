@@ -1961,7 +1961,7 @@ def _fetch_daily_reminder(attempts: int = DAILY_REMINDER_FETCH_ATTEMPTS, delay: 
 
 # Dialog palette — mirrors TradeHub's MAGI theme (tradehub.html #tradeboard-root):
 # charcoal surfaces and the pastel MAGI purple. Gold is NOT used here: in the
-# theme it only ever means a favourite or a warning, never "this is the accent".
+# theme it only ever means a favorite or a warning, never "this is the accent".
 _RD_BG, _RD_SURF, _RD_BORDER = "#1a1a1d", "#232327", "#34343a"
 _RD_BDL                      = "#45454c"   # outline at rest (--bdl)
 _RD_TX, _RD_DIM              = "#f4f3f0", "#adadb2"
@@ -1996,7 +1996,7 @@ def _rd_shade(c: str, k: float) -> str:
 
 def _rd_theme_titlebar(root):
     """Paint the native title bar in the dialog's charcoal (Windows 11 DWM
-    attributes: dark mode, caption colour, caption text, border). Older Windows
+    attributes: dark mode, caption color, caption text, border). Older Windows
     just ignores them and keeps its stock bar."""
     import ctypes
     from ctypes import wintypes
@@ -2262,7 +2262,7 @@ class _RdOverlayScrollbar:
         h, top, length = self._geom()
         if top <= e.y <= top + length:
             self.grab = e.y - top
-        else:                            # track click: centre the thumb there, then drag on
+        else:                            # track click: center the thumb there, then drag on
             self.grab = length / 2
             self._move(e)
         self.drag = True
@@ -2291,7 +2291,7 @@ def _show_reminder_dialog(title: str, markdown: str, notice: str = "") -> bool:
     root.configure(bg=_RD_BG)
     UI = _rd_ui_font(root)
 
-    # Centre on the primary monitor's work area. On the 5120-wide ultrawide a
+    # Center on the primary monitor's work area. On the 5120-wide ultrawide a
     # full-width dialog would be unreadable, so it stays a comfortable column.
     w, h = 940, min(820, max(520, _work_area_height() - 160))
     sw = _u32.GetSystemMetrics(0) or SCREEN_W
@@ -2429,7 +2429,7 @@ def _show_reminder_dialog(title: str, markdown: str, notice: str = "") -> bool:
     # MAGI's .btn: 10px / 700 / uppercase / tracked, a 1px --bdl outline at rest
     # that turns accent on hover, no fill. Hover LIFTS (brightness 1.15); a press
     # sinks it (brightness .94 and 1px down) until the pointer lets go: the same
-    # mechanics hoverfx.js gives the web side. The outer Frame's colour is the 1px
+    # mechanics hoverfx.js gives the web side. The outer Frame's color is the 1px
     # outline, since Tk has no border-radius.
     kbd = {"on": False}                  # focus ring is keyboard-only, like :focus-visible
     root.bind_all("<KeyPress>", lambda e: kbd.update(on=True), add="+")
@@ -2560,12 +2560,12 @@ def daily_reminder_gate() -> bool:
     try:
         confirmed = _show_reminder_dialog(title, markdown, notice)
     except Exception as e:
-        log(f"Daily Reminder: could not show the dialog ({e}) — cancelling the launch "
+        log(f"Daily Reminder: could not show the dialog ({e}) — canceling the launch "
             f"rather than skipping the gate.")
         return False
 
     log("Daily Reminder: confirmed — continuing with the launch." if confirmed
-        else "Daily Reminder: NOT confirmed — launch cancelled.")
+        else "Daily Reminder: NOT confirmed — launch canceled.")
     return confirmed
 
 
@@ -2581,7 +2581,7 @@ def _launch_all(test: bool, from_tradehub: bool = False):
     # confirmed. On refusal we return WITHOUT mark_ran(), so the next wake/unlock
     # asks again rather than the launch being silently skipped.
     if not daily_reminder_gate():
-        log("=== Cancelled at the Daily Reminder — nothing was launched ===")
+        log("=== Canceled at the Daily Reminder — nothing was launched ===")
         return
 
     if from_tradehub:

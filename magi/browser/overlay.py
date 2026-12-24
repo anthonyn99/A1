@@ -47,7 +47,7 @@ from collections.abc import Sequence
 
 from playwright.async_api import Locator, Page
 
-# How long one click attempt may block. The old behaviour inherited
+# How long one click attempt may block. The old behavior inherited
 # Playwright's 30s default, so a covered composer cost half a minute before
 # anything else was even tried; nothing that is genuinely clickable needs more
 # than a few seconds once the page is loaded and idle.
@@ -152,7 +152,7 @@ async def focus_composer(
 
       click            the normal one, and the only one that proves the
                        composer is genuinely interactive.
-      dismiss + click  something we recognise was in the way; it is gone now.
+      dismiss + click  something we recognize was in the way; it is gone now.
       focus            no hit testing, so nothing painted on top matters. Read
                        back from document.activeElement before it is believed.
       force click      skips the actionability checks outright. Last, because a

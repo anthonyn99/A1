@@ -850,7 +850,7 @@ function boldLead(text) {
   return { label: m[1].replace(/[:：]\s*$/, "").trim(), rest, joined: !labelled && /^[,;.)\]a-z]/.test(rest) };
 }
 
-/** A list, as cards when it is a list of labelled points, as numbered steps
+/** A list, as cards when it is a list of labeled points, as numbered steps
  *  when it is ordered, and as a plain list otherwise. */
 function briefList(list) {
   const items = list.items;
@@ -903,7 +903,7 @@ function briefList(list) {
   return renderList(list);
 }
 
-/* What a model writes, recognised as more than prose. Every unit reaches for
+/* What a model writes, recognized as more than prose. Every unit reaches for
    the same handful of devices -- a bold label on its own line over a list
    ("**Bullish if:**"), a bold run of tickers, "**Important:**" asides,
    "A ↑ → B ↑ → C ↓" chains -- so recognising them is what lets an answer from
@@ -952,7 +952,7 @@ function briefFlow(text) {
 }
 
 function briefBlocks(host, blocks) {
-  let groups = null;             // the grid a run of labelled groups shares
+  let groups = null;             // the grid a run of labeled groups shares
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
     if (b.kind === "hr") continue;                  // cards already separate

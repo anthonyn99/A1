@@ -192,7 +192,7 @@ def _env() -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not _SECRET.search(k)
            and not k.startswith("CLAUDE_CODE_")}
     # Test runners that would otherwise wait for a keypress (jest --watch),
-    # colour their output, or open a pager.
+    # color their output, or open a pager.
     env.update({"CI": "1", "NO_COLOR": "1", "FORCE_COLOR": "0", "PAGER": "cat",
                 "GIT_PAGER": "cat", "PYTHONUNBUFFERED": "1",
                 # The copy is edited and re-checked within seconds (V5): a

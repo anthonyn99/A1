@@ -253,7 +253,7 @@ DOM_TO_MARKDOWN_JS = """
 
       if (/^H[1-6]$/.test(tag)) {
         const t = inline(c).replace(/\\u0000/g, ' ').trim();
-        // The level is kept. It used to be normalised to ### on the grounds
+        // The level is kept. It used to be normalized to ### on the grounds
         // that the console drew every level alike; it no longer does, and an
         // H1 title and its H4 sub-points arriving as equals was the bug.
         // A screen-reader-only heading (ChatGPT's "Footnotes") is chrome.

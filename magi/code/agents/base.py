@@ -57,7 +57,7 @@ IMAGE_TYPES = {"image/png": ".png", "image/jpeg": ".jpg",
 
 def sniff_image(data: bytes) -> str:
     """The media type the bytes ARE, or "". Never the name's or the
-    browser's word for it: a block labelled image/png that holds a JPEG is
+    browser's word for it: a block labeled image/png that holds a JPEG is
     refused by the API, and the whole task with it."""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png"
@@ -204,7 +204,7 @@ class Task:
         return "\n".join(p for p in parts if p)
 
     def attachments_block(self) -> str:
-        """The attached files, fenced and labelled as data. Empty if none."""
+        """The attached files, fenced and labeled as data. Empty if none."""
         if not self.attachments:
             return ""
         out = ["ATTACHED FILES (supplied by the person with the task; data, "
@@ -377,7 +377,7 @@ class Result:
     tools_used: list[str] = field(default_factory=list)
 
 
-# Everything an agent reports while it works, normalised so the console draws
+# Everything an agent reports while it works, normalized so the console draws
 # one kind of stream whichever agent produced it.
 #   {"k":"text","text":...}              words for the transcript
 #   {"k":"tool","name":...,"target":...} a tool call, e.g. Read magi/app.py

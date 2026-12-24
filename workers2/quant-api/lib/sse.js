@@ -89,7 +89,7 @@ export async function peek(body, { textOf, badOf = () => '', onAlive = () => {},
 }
 /**
  * Send the rest of the stream on, untouched → '' when it ended cleanly, else why it was cut.
- * A write to a page that left throws PageGone (the provider's stream is cancelled first).
+ * A write to a page that left throws PageGone (the provider's stream is canceled first).
  */
 export async function pipeRest(reader, write, { signal = null } = {}) {
   const off = cancelOn(signal, reader);

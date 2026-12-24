@@ -18,7 +18,7 @@ from .pulls import BAD
 
 TAIL_LINES = 80
 _TS = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?")
-# ANSI colour codes: runners print them, a transcript cannot show them.
+# ANSI color codes: runners print them, a transcript cannot show them.
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
@@ -84,7 +84,7 @@ def jobs(gh: GitHub, owner: str, name: str, run_id: int) -> list[dict[str, Any]]
 
 
 def clean_log(text: str) -> list[str]:
-    """Timestamps and colour codes off; `##[group]` markers made readable."""
+    """Timestamps and color codes off; `##[group]` markers made readable."""
     out = []
     for line in (text or "").splitlines():
         line = _ANSI.sub("", _TS.sub("", line)).rstrip()

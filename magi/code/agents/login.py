@@ -38,7 +38,7 @@ class LoginJob:
     agent: str
     slot: str
     started: float = field(default_factory=time.time)
-    state: str = "starting"     # starting | waiting | done | failed | cancelled
+    state: str = "starting"     # starting | waiting | done | failed | canceled
     url: str = ""
     code: str = ""
     where: str = ""             # "any device" | "engine PC"

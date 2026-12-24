@@ -482,7 +482,7 @@ class BrowserProvider(Provider):
                 await asyncio.sleep(self.settings.pacing.sample_post_nav())
 
                 if cancel is not None and cancel.is_set():
-                    return fail(FailureKind.CANCELLED, "Cancelled before sending.")
+                    return fail(FailureKind.CANCELLED, "Canceled before sending.")
                 if ctx.interrupt is not None and ctx.interrupt.is_set():
                     # Interrupted before anything was typed: nothing to keep.
                     return stopped("", "interrupted")
@@ -537,7 +537,7 @@ class BrowserProvider(Provider):
                 # FailureKind: a wrong answer presented as a good one is the one
                 # outcome this system must not produce.
                 # (Not on the guest retry: signed out is the point of it, and
-                # its answer is labelled as such below.)
+                # its answer is labeled as such below.)
                 if not guest and await resolve.signed_out(page, site.login_selectors):
                     artifacts = await self._save_artifacts(page, "signed-out")
                     return fail(

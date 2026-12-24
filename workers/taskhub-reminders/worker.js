@@ -1693,7 +1693,7 @@ async function handleAuth(path, request, env, origin) {
   // ── RECOVERY-MAIL SELF-TEST ──────────────────────────────────────────────
   // Delivery cannot be observed from here: Formspree answers a dropped
   // submission exactly as it answers a delivered one, so the only way to tell
-  // them apart is to send labelled probes and look in the inbox. This sends one
+  // them apart is to send labeled probes and look in the inbox. This sends one
   // probe per transport shape and reports what Formspree said to each, so a
   // silent-mail report can be diagnosed in a single call instead of by guessing.
   //
@@ -2475,7 +2475,7 @@ async function runReminders(env, scheduledTime) {
   // had accumulated five (May 7 → Jul 18) and shipped five pushes per Friday.
   // Two docs that render the same text, for the same profile, at the same minute
   // are ONE reminder to the person receiving them — the card shows nothing else
-  // to tell them apart — so only the first is sent. Title is normalised because
+  // to tell them apart — so only the first is sent. Title is normalized because
   // re-typing an edited task changes its casing ("Charge car" vs "Charge Car").
   function contentKeyFor(fields){
     const dash  = fields.dashboard?.stringValue || 'all';

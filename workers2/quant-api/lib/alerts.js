@@ -37,7 +37,7 @@ export const ALERT_COUNT_EVERY = 10;
 import { getQuotes } from './data.js';
 import { overnightSession } from './night-watch.js';
 
-export const KINDS = ['price', 'signal', 'graded', 'regime', 'catalyst', 'data', 'order', 'cortex'];   // N8: cortex = Helios (quant-bot's outbox, lib/cortex-alerts.js). T7: order = a paper order filled, partly filled, cancelled or rejected (lib/order-watch.js)
+export const KINDS = ['price', 'signal', 'graded', 'regime', 'catalyst', 'data', 'order', 'cortex'];   // N8: cortex = Helios (quant-bot's outbox, lib/cortex-alerts.js). T7: order = a paper order filled, partly filled, canceled or rejected (lib/order-watch.js)
 export const DIRS = ['above', 'below', 'cross', 'enter'];
 export const ALERTS_MAX = 200, COOLDOWN_MIN = 30, HYST_ATR = 0.3, ATR_GUESS = 0.01, FIRES_MAX = 200;
 export const PUSH_URL = 'https://taskhub-reminders.av1.workers.dev';

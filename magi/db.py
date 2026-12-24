@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS brainstorm_sessions(
   status TEXT NOT NULL CHECK(status IN
     ('active','finalizing','complete','failed','cancelled')),
   provider_ids TEXT,                   -- JSON array, frozen at creation
-  plan_path TEXT,                      -- legacy: where finalise used to write
+  plan_path TEXT,                      -- legacy: where finalize used to write
                                        -- the plan automatically. Now always
                                        -- NULL -- the plan is handed to the
                                        -- person to save where they choose.
@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS brainstorm_turns(
   degraded_reason TEXT,
   latency_ms INTEGER,
   char_count INTEGER,
-  -- 'round' | 'finalize': the finalise pass is a different kind of turn and
+  -- 'round' | 'finalize': the finalize pass is a different kind of turn and
   -- should not read as just another round in the history.
   phase TEXT DEFAULT 'round',
   created_at TEXT NOT NULL

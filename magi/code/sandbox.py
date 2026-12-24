@@ -342,7 +342,7 @@ def _blob(repo: Path, tree: str, path: str) -> str | None:
 
 
 def _clean_blob_of_file(repo: Path, path: str) -> str | None:
-    """The working file as git would store it (line endings normalised)."""
+    """The working file as git would store it (line endings normalized)."""
     f = repo / path
     if not f.is_file():
         return None

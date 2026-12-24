@@ -653,7 +653,7 @@ async def _review_and_apply(t: TaskState, sb: sandbox.Sandbox) -> dict[str, Any]
                          "paths": [w.label(p) if w else p for p in paths],
                          "adds": sum(f.adds for f in prv.files),
                          "dels": sum(f.dels for f in prv.files), **a1})
-    # The card's top-level A1 flags: any section that ships (labelled paths),
+    # The card's top-level A1 flags: any section that ships (labeled paths),
     # so a console that predates sections still says so.
     a1 = {}
     for sec in sections:

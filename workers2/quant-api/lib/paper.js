@@ -160,7 +160,7 @@ export async function flatten(env, fetchFn = fetch) {
   const c = await alpaca(env, '/v2/orders', { method: 'DELETE' }, fetchFn);
   if (!c.ok) throw fail(502, 'Alpaca did not cancel the open orders (HTTP ' + c.status + '): the book was not reset; press Reset again');
   const p = await alpaca(env, '/v2/positions?cancel_orders=true', { method: 'DELETE' }, fetchFn);
-  if (!p.ok) throw fail(502, `${Array.isArray(c.body) ? c.body.length : 0} open order(s) were cancelled (stops included), but Alpaca did not close the positions (HTTP ${p.status}): the book was not reset; press Reset again`);
+  if (!p.ok) throw fail(502, `${Array.isArray(c.body) ? c.body.length : 0} open order(s) were canceled (stops included), but Alpaca did not close the positions (HTTP ${p.status}): the book was not reset; press Reset again`);
   const list = Array.isArray(p.body) ? p.body : [];
   return { canceled: Array.isArray(c.body) ? c.body.length : 0, closing: list.filter((x) => !x.status || x.status < 300).map((x) => x.symbol), failed: list.filter((x) => x.status >= 300).map((x) => x.symbol) };
 }
@@ -304,7 +304,7 @@ export async function cancel(env, id, fetchFn = fetch, { wait = sleep } = {}) {
     if (r.status === 422 && /pending/i.test(why) && i < 5) { await wait(350); continue; }
     must(r, 'the cancel');
   }
-  // Out of tries (a long chain of replacements, or one still being replaced): never reported as cancelled (review).
+  // Out of tries (a long chain of replacements, or one still being replaced): never reported as canceled (review).
   if (!done) throw fail(409, `Alpaca paper did not cancel the order (${(last && last.body && last.body.message) || 'still being changed'}): look again in a moment`, { alpaca: last && last.status });
   await db(env.DB.prepare("UPDATE paper_orders SET status = 'canceled' WHERE alpaca_id = ? OR alpaca_id = ?").bind(id, cur).run()).catch(() => {});
   return json({ ok: true, paper: true, canceled: cur, asked: id });
@@ -324,8 +324,8 @@ async function until(env, id, done, { fetchFn, wait, ms = 6000, step = 300 }) {
 }
 /**
  * POST /paper/orders/:id/drop { parent, who }: take one take profit or stop loss off an order and keep the rest (TR1,
- * Tony's #37). Alpaca cancels a whole bracket when one held leg is cancelled, and the other exit when one exit is
- * cancelled after the fill (both measured 2026-11-23), so:
+ * Tony's #37). Alpaca cancels a whole bracket when one held leg is canceled, and the other exit when one exit is
+ * canceled after the fill (both measured 2026-11-23), so:
  *   entry not filled (bracket / OTO): cancel the group, wait for Alpaca to say so, place the entry again with the kept
  *     exit (an OTO) or alone; the kill switch refuses this (only cancels and closing orders go out while it is on).
  *   entry filled, or an OCO pair on a position: cancel the dropped exit; a kept exit Alpaca took with it is placed again
@@ -358,12 +358,12 @@ export async function dropLeg(env, req, id, { fetchFn = fetch, now = Date.now(),
   const entryOpen = cls !== 'oco' && OPEN_ST.has(String(g.status)) && !filled;
   if (cls !== 'oco' && !entryOpen && g.status !== 'filled') throw fail(409, `the entry is ${g.status}${filled ? ' (part filled)' : ''}: cancel the order, or wait for the fill`);
   if (entryOpen) {
-    if (await killOn(env)) throw fail(409, 'the kill switch is on: the order can be cancelled, not placed again without its ' + what);
+    if (await killOn(env)) throw fail(409, 'the kill switch is on: the order can be canceled, not placed again without its ' + what);
     const c = await alpaca(env, '/v2/orders/' + pid, { method: 'DELETE' }, fetchFn);
-    if (!c.ok && c.status !== 404) must(c, 'cancelling the order to take its ' + what + ' off');
+    if (!c.ok && c.status !== 404) must(c, 'canceling the order to take its ' + what + ' off');
     const after = await until(env, pid, (x) => x && (x.status === 'canceled' || x.status === 'filled' || num(x.filled_qty) > 0), { fetchFn, wait });
     if (!after || after.status !== 'canceled') throw fail(409, after && (after.status === 'filled' || num(after.filled_qty) > 0) ? 'the entry filled while the ' + what + ' was being taken off: its exits stand, look again' : 'Alpaca did not confirm the cancel in time: look again before placing anything');
-    steps.push('the order was cancelled');
+    steps.push('the order was canceled');
     const o = { symbol: g.symbol, side: g.side, type: g.type, time_in_force: g.time_in_force, qty: num(g.qty) };
     for (const k of ['limit_price', 'stop_price', 'trail_percent', 'trail_price']) if (num(g[k]) != null && !(g.type === 'trailing_stop' && k === 'stop_price')) o[k] = num(g[k]);
     if (g.extended_hours) o.extended_hours = true;
@@ -375,7 +375,7 @@ export async function dropLeg(env, req, id, { fetchFn = fetch, now = Date.now(),
   // The exits of a position: cancel the one dropped; whatever Alpaca took with it goes back on its own.
   const c = await alpaca(env, '/v2/orders/' + id, { method: 'DELETE' }, fetchFn);
   if (!c.ok && c.status !== 404) must(c, 'the cancel');
-  steps.push('the ' + what + ' was cancelled');
+  steps.push('the ' + what + ' was canceled');
   let order = null;
   for (const k of kept) {
     const after = await until(env, k.id, (x) => x && x.status === 'canceled', { fetchFn, wait, ms: 2400 });
@@ -401,7 +401,7 @@ export async function kill(env, req, fetchFn) {
   const c = await alpaca(env, '/v2/orders', { method: 'DELETE' }, fetchFn);
   // Only closing orders go out either way; a cancel-all Alpaca did not take is said, never reported as done.
   if (!c.ok) throw fail(502, 'the kill switch is on, but Alpaca did not cancel the open orders (HTTP ' + c.status + '): press it again', { kill: true });
-  // Cancelling everything also cancels the bracket stops on open positions: say how many positions are left without one.
+  // Canceling everything also cancels the bracket stops on open positions: say how many positions are left without one.
   const held = await alpaca(env, '/v2/positions', {}, fetchFn);
   return json({ ok: true, kill: true, canceled: Array.isArray(c.body) ? c.body.length : 0, unprotected: held.ok && Array.isArray(held.body) ? held.body.length : null });
 }

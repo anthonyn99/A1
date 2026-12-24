@@ -91,7 +91,7 @@ def _enter_future() -> asyncio.Future:
     the composer selector has gone stale and polling can never win.
 
     Deliberately a DAEMON thread rather than run_in_executor: whichever of the
-    two waits loses gets cancelled, but cancelling a future does not unblock
+    two waits loses gets canceled, but canceling a future does not unblock
     the thread already sitting in readline(). A default-executor thread is
     non-daemon, and the interpreter joins those at exit -- so the normal,
     successful path (the page poll wins) would print "Logged in" and then hang

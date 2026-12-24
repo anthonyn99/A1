@@ -150,7 +150,7 @@ export default {
         .catch((e) => console.warn('order watch (night):', e.message || e)));
       return;
     }
-    // T7: a paper order filled, partly filled, cancelled or rejected → an alert (one read per broker; nothing when off).
+    // T7: a paper order filled, partly filled, canceled or rejected → an alert (one read per broker; nothing when off).
     ctx.waitUntil(orderWatch.watch(env, t).catch((e) => console.warn('order watch:', e.message || e)));
   },
 };

@@ -543,7 +543,7 @@ body:not([data-profile=veda]) .store-chip .x:hover{background:transparent;color:
 
 /* ── Events ──────────────────────────────────────────────────────────────────
    Tony's EventRec and Veda's Timeline, rebuilt on MyList's own primitives. Every
-   colour here resolves through the profile variables, so the rail, dots and date
+   color here resolves through the profile variables, so the rail, dots and date
    ink come out MAGI purple for Tony and muted purple for Veda with no per-app
    palette anywhere — the thing the two standalone apps each hard-coded. */
 .ev-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:2px;}
@@ -678,7 +678,7 @@ body[data-profile=veda] .ta-wrap > .a1-grip{display:none;}
 <style id="ui-cap-2000">
 /* == Suite-wide 2000px UI cap ==============================================
    Past 2000px the interface stops growing and only the page BACKGROUND keeps
-   going, so on an ultrawide monitor MyList stays a readable centred column
+   going, so on an ultrawide monitor MyList stays a readable centered column
    instead of stretching its layout across a metre of glass. index.html has
    worked this way from the start; this is the same cap, stated once.
 
@@ -690,12 +690,12 @@ body[data-profile=veda] .ta-wrap > .a1-grip{display:none;}
    listed below by name, so a NEW fixed bar shows up as absent from this list
    instead of silently inheriting nothing.
 
-   `margin-inline:auto` is what centres them: for a fixed box with both left
+   `margin-inline:auto` is what centers them: for a fixed box with both left
    and right resolved, auto margins split the leftover space. So the bars need
    no transform and keep their own inset rules intact.
 
    The background still fills the screen: a body background propagates to the
-   canvas, and the apps that also paint html paint it the same colour.
+   canvas, and the apps that also paint html paint it the same color.
 
    tests/ui-width-cap.test.js fails the build if any of this goes missing. */
 body { max-width: 2000px; margin-inline: auto; }
@@ -709,7 +709,7 @@ body { max-width: 2000px; margin-inline: auto; }
 <script>
 if (window.Beacon) Beacon.mount('mylist', {
   // ML.profile() (activeProfile) is null while the picker is up (body[data-profile] then says
-  // 'tony' only for the colours); the attribute is watched for the switch.
+  // 'tony' only for the colors); the attribute is watched for the switch.
   label: 'MyList', fcm: true, profileAttr: 'data-profile',
   profile: function () { return window.ML && window.ML.profile ? window.ML.profile() : null; },
   push: function () {
@@ -722,7 +722,7 @@ if (window.Beacon) Beacon.mount('mylist', {
      In <head> so it is there before this page's own code. -->
 <script src="Shared/scrollbar.js"></script>
 <!-- A1's own form controls (controls.js): no select, date, time, checkbox,
-     colour or tooltip is left for the browser to draw. Before any page code. -->
+     color or tooltip is left for the browser to draw. Before any page code. -->
 <script src="Shared/controls.js"></script>
 <!-- A1's popups (popups.js): every popup backdrop dims and blurs like TaskHub's,
      a click outside closes it, a drag that ends outside never does. -->
@@ -2305,7 +2305,7 @@ function recDelete(id){
 // ════════ EVENTS (Tony's EventRec · Veda's Timeline) ════════
 // One module serves both profiles: the data shape was already identical in the two
 // standalone apps ({id,date,content}), and everything that used to differ between
-// them — fonts, accent colour, chrome — now comes from the profile variables.
+// them — fonts, accent color, chrome — now comes from the profile variables.
 var evEditingId = null;   // null = modal closed · '' = adding · id = editing that event
 var evSort = localStorage.getItem('ml_ev_sort') || 'newest';
 
@@ -2543,7 +2543,7 @@ function enableDrag(container, kind){
     if(e.pointerType==='mouse') e.preventDefault();
     armDrag(container, kind, row, e);
   });
-  // Mobile browsers only let a touchmove be cancelled if a NON-passive listener
+  // Mobile browsers only let a touchmove be canceled if a NON-passive listener
   // covered the spot when the touch began. One added at pick-up (after the
   // hold) is too late: the page scrolls and the browser cancels the drag. So
   // this one is always there, and blocks scrolling only while a drag is live.

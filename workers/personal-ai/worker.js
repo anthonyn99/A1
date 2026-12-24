@@ -1194,7 +1194,7 @@ function isListDictation(transcript, audio) {
 // SAME request swings from ~1 s to >14 s, and the slow spells hit every model
 // at once. A sequential chain then stacks timeouts (14 s + 14 s + …) before
 // anyone answers. Instead the lead model starts alone; if it hasn't answered
-// within `staggerMs`, the next model starts ALONGSIDE it (never cancelling the
+// within `staggerMs`, the next model starts ALONGSIDE it (never canceling the
 // leader, which may be seconds from done), and so on, up to `maxLive` calls in
 // flight. A quota/error outcome starts the next model at once. First answer
 // that passes `validate` wins; a well-formed but lossy one is kept as a
@@ -1803,7 +1803,7 @@ function buildTaskPrompt(profile, transcript, state, today, weekday, hasAudio, o
     `"delete all completed tasks from this month" → [{"type":"clear_completed","box":"calendar","from":"<1st of this month>","to":"<last day of this month>"}]`,
     ``,
     ...(isTony ? (o.neo ? tonyNeoRuleLines() : []) : vedaNeoRuleLines(!!o.neo)),
-    `Return ONLY the actions object. "actions" may be long — never truncate it, never stop halfway, never summarise instead of acting.`,
+    `Return ONLY the actions object. "actions" may be long — never truncate it, never stop halfway, never summarize instead of acting.`,
   ].join('\n');
 }
 
@@ -1826,7 +1826,7 @@ function vedaNeoActionLines() {
     `- {type:"gita_next"} | {type:"gita_prev"} | {type:"gita_open", lesson:<number>}   (Gita lessons: "next lesson", "open lesson 12")`,
     `- {type:"week_view", collapsed:true|false} | {type:"goals_tab", target:"short"|"long"} | {type:"month_shift", by:1|-1}   (collapse/expand the week, switch the goals tab, next/previous month. "go to today" → go_to_date with TODAY)`,
     `- {type:"lock_app", target:"taskhub"|"gita"|"notebook"|"rules"|"shield"}   (lock it now. Unlocking is never by voice: she does that herself)`,
-    `- {type:"journal_entry", text, title?}   ("journal entry: …", "note in my journal that …" → her words as text, lightly cleaned up, never summarised away)`,
+    `- {type:"journal_entry", text, title?}   ("journal entry: …", "note in my journal that …" → her words as text, lightly cleaned up, never summarized away)`,
     `- {type:"start_class", name}   ("start my CS class" → opens that StudyOS class's apps and sites; state.classes lists them)`,
     `- {type:"plan_add", title, date?, time?, text?} | {type:"plan_propose", match:{title}} | {type:"plan_confirm", match:{title}} | {type:"plan_decline", match:{title}, reason?} | {type:"plan_cancel_request", match:{title}, reason?} | {type:"plan_done", match:{title}}   (plans she shares with Tony — state.plans. plan_add makes an IDEA, not a commitment. Only HER side is ever acted on; Tony confirms his own.)`,
     `- {type:"reels_shuffle"}   (show a different saved reel)`,
@@ -1889,7 +1889,7 @@ function tonyNeoActionLines() {
     `- {type:"open_link", label}   (a program or link in his header — state.links lists their labels, e.g. TradeHub, WarRoom, Keychain)`,
     `- {type:"week_view", collapsed:true|false} | {type:"goals_tab", target:"short"|"long"} | {type:"month_shift", by:1|-1}   (collapse/expand the week, switch the goals tab, next/previous month. "go to today" → go_to_date with TODAY)`,
     `- {type:"lock_app", target:"taskhub"|"notebook"|"shield"}   (lock it now. Unlocking is never by voice: he does that himself)`,
-    `- {type:"journal_entry", text, title?}   ("journal entry: …", "note in my journal that …" → his words as text, lightly cleaned up, never summarised away. It goes into T's Notebook)`,
+    `- {type:"journal_entry", text, title?}   ("journal entry: …", "note in my journal that …" → his words as text, lightly cleaned up, never summarized away. It goes into T's Notebook)`,
     `- {type:"plan_add", title, date?, time?, text?} | {type:"plan_propose", match:{title}} | {type:"plan_confirm", match:{title}} | {type:"plan_decline", match:{title}, reason?} | {type:"plan_cancel_request", match:{title}, reason?} | {type:"plan_done", match:{title}}   (plans he shares with Veda — state.plans. plan_add makes an IDEA, not a commitment. Only HIS side is ever acted on; Veda confirms her own.)`,
     `- {type:"prep_task", match:{date?, title}, aiNote?, aiSite?}   (turn on AI PREP for an existing calendar task and build its kit: "prep my email task", "turn on AI prep for X". aiNote = any details he gives for the AI; aiSite = "perplexity"|"chatgpt"|"claude"|"gemini" if he names one. The kit takes a moment: "say" that you are preparing it, never that it is ready)`,
     `- {type:"prep_off", match}   ("turn off AI prep for X") | {type:"prep_open", match}   ("start my email task", "open the prep for X": opens the assistant, sites and apps) | {type:"prep_show", match}   ("show me the prep for X": the Prep panel)`,

@@ -1,5 +1,5 @@
 // Trade alerts (Batch 4 T7, A1-Priv docs/TradeHub/quant/t4-07.md; ask P2-5): a paper order filled, partly filled,
-// cancelled or rejected → an alert of kind `order` (lib/alerts.js fire(): the bell, and a push through /quant-push to
+// canceled or rejected → an alert of kind `order` (lib/alerts.js fire(): the bell, and a push through /quant-push to
 // the devices Beacon lets hear TradeHub). Run by the cron every minute of a New York session (04:00-20:00, trading days).
 //
 // Cheap by design (rule 11): ONE read per broker a minute (Alpaca: its latest 100 orders, legs nested; Webull: its order
@@ -37,7 +37,7 @@ export function wordsOf(broker, event, o) {
   const at = o.type === 'limit' || o.type === 'stop_limit' ? num(o.limit_price) : o.type === 'stop' ? num(o.stop_price) : null;
   const title = event === 'filled' ? `Filled: ${side} ${fq || qty} ${o.symbol}${avg ? ' at ' + px(avg) : ''}`
     : event === 'partial' ? `Partly filled: ${side} ${fq} of ${qty} ${o.symbol}${avg ? ' at ' + px(avg) : ''}`
-    : event === 'canceled' ? `Cancelled: ${side} ${qty} ${o.symbol}${at ? ' ' + (TYPE[o.type] || o.type) + ' ' + px(at) : ''}`
+    : event === 'canceled' ? `Canceled: ${side} ${qty} ${o.symbol}${at ? ' ' + (TYPE[o.type] || o.type) + ' ' + px(at) : ''}`
     : `Rejected: ${side} ${qty} ${o.symbol}${at ? ' ' + (TYPE[o.type] || o.type) + ' ' + px(at) : ''}`;
   const body = `${BROKERS[broker].label} paper · ${TYPE[o.type] || o.type || 'order'} order` + (o.reject_reason ? ' · ' + String(o.reject_reason).slice(0, 120) : '');
   return { title, body };

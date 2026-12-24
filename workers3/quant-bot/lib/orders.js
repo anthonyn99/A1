@@ -460,7 +460,7 @@ async function partFilled(broker, sold, tries = 4, pause = 300) {
   return last;
 }
 
-/** Waits (about 2 s at most, only on the rare exit-blocked path) until Alpaca reports every cancelled order ended. */
+/** Waits (about 2 s at most, only on the rare exit-blocked path) until Alpaca reports every canceled order ended. */
 export async function cancelsSettled(broker, orders, tries = 6, pause = 350) {
   if (!broker.orderWithLegs) return true;
   for (let i = 0; i < tries; i++) {

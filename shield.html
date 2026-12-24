@@ -42,7 +42,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- App icon: a heraldic shield on the suite's 96-grid at the same 5px stroke as
-     Vault's lock and Insight's lens, split down the centre — MAGI-purple half for T,
+     Vault's lock and Insight's lens, split down the center — MAGI-purple half for T,
      mauve half for V — around a gray keyhole. One mark that says security,
      protection and two profiles without spelling any of it out. -->
 <link rel="manifest" href="data:application/json,%7B%22name%22%3A%22Shield%22%2C%22short_name%22%3A%22Shield%22%2C%22display%22%3A%22standalone%22%2C%22id%22%3A%22https%3A%2F%2Fanthonyn99.github.io%2FA1%2Fshield.html%22%2C%22start_url%22%3A%22https%3A%2F%2Fanthonyn99.github.io%2FA1%2Fshield.html%22%2C%22background_color%22%3A%22%231a1a1d%22%2C%22theme_color%22%3A%22%231a1a1d%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage%2Fsvg%2Bxml%2C%253Csvg%2520xmlns%253D'http%253A%252F%252Fwww.w3.org%252F2000%252Fsvg'%2520viewBox%253D'0%25200%252096%252096'%253E%253Crect%2520width%253D'96'%2520height%253D'96'%2520rx%253D'22'%2520fill%253D'%25231a1a1d'%252F%253E%253Cg%2520fill%253D'none'%2520stroke-width%253D'5'%2520stroke-linecap%253D'round'%2520stroke-linejoin%253D'round'%253E%253Cpath%2520d%253D'M48%252014%252022%252023v24c0%252017%252013%252028%252026%252035'%2520stroke%253D'%2523c0aeea'%252F%253E%253Cpath%2520d%253D'M48%252014%252074%252023v24c0%252017-13%252028-26%252035'%2520stroke%253D'%25238D769A'%252F%253E%253Ccircle%2520cx%253D'48'%2520cy%253D'42'%2520r%253D'7'%2520stroke%253D'%2523adadb2'%252F%253E%253Cpath%2520d%253D'M48%252049v11'%2520stroke%253D'%2523adadb2'%252F%253E%253C%252Fg%253E%253C%252Fsvg%253E%22%2C%22sizes%22%3A%22any%22%2C%22type%22%3A%22image%2Fsvg%2Bxml%22%7D%5D%2C%22launch_handler%22%3A%7B%22client_mode%22%3A%22navigate-existing%22%7D%7D">
@@ -401,7 +401,7 @@ label.fld{display:block;font-size:9.5px;font-weight:700;letter-spacing:1.4px;tex
 }
 .big:hover .kbd{opacity:.95;color:var(--txd)}
 /* On the hold button the label sits above the sliding fill, and its border
-   picks up the danger colour so the chord reads as the same weight as the
+   picks up the danger color so the chord reads as the same weight as the
    action it fires. */
 .hold .kbd{z-index:1;border-color:var(--errl)}
 .hold:hover .kbd{opacity:.95;color:var(--err)}
@@ -754,8 +754,8 @@ label.fld{display:block;font-size:9.5px;font-weight:700;letter-spacing:1.4px;tex
 /* ══ MAGI — Tony's side (theme overhaul phase 9) ═══════════════════════════
    Every rule is behind body:not([data-profile="veda"]) so Veda's profile
    renders exactly as before. Tony's tokens are in the TONY block above:
-   --ac MAGI purple, --acl its deep line colour #9a86c9, --acx the light
-   title colour, --bd a hairline. Selected = a SOLID purple fill with a dark
+   --ac MAGI purple, --acl its deep line color #9a86c9, --acx the light
+   title color, --bd a hairline. Selected = a SOLID purple fill with a dark
    label, or an accent outline; no glows, no washes, no gradients. Hover and
    press come from hoverfx.js (body[data-hoverfx="magi"], set in themeFor). */
 body:not([data-profile="veda"]),
@@ -839,7 +839,7 @@ body:not([data-profile="veda"]) #toast{border-radius:8px}
 
 /* ══ SLEEK — Tony's side, redesigned 2026-10-27 ═══════════════════════════
    Still MAGI (tokens, purple for selection, no gradients or glows), but
-   quieter: one centred column, a segmented main nav, underline sub-tabs,
+   quieter: one centered column, a segmented main nav, underline sub-tabs,
    rows grouped into one rounded list (1px gaps of page background as the
    dividers), ghost buttons in section heads, controls that only appear on
    the row under the cursor, and larger, calmer type. The desktop agent loads
@@ -855,7 +855,7 @@ body:not([data-profile="veda"]){--rg:12px;--rr:10px}
 body:not([data-profile="veda"]) .topbar{padding-bottom:10px}
 body:not([data-profile="veda"]) .brand{font-size:19px}
 
-/* Main nav: one segmented control, centred over the column. */
+/* Main nav: one segmented control, centered over the column. */
 body:not([data-profile="veda"]) nav.nav{
   width:max-content;max-width:calc(100% - 28px);margin:20px auto 0;padding:3px;gap:2px;
   background:var(--s1);border:1px solid var(--bd);border-radius:var(--rr);
@@ -1102,7 +1102,7 @@ body:not([data-profile="veda"]) #toast{border-radius:var(--rr);background:var(--
 body:not([data-profile="veda"]) #uim-box{border-radius:14px}
 
 /* Outlines: every button's border is the soft gray, at rest, on hover and when
-   selected (Tony, 2026-10-27). Text keeps its colour; hover shows as a lifted
+   selected (Tony, 2026-10-27). Text keeps its color; hover shows as a lifted
    fill instead. The solid purple primaries are filled, so they are left out. */
 body:not([data-profile="veda"]) :is(.btn,.iconbtn,.setchip,.tut-btn,.big,.hold,.pick-tab,#uim-btns button):not(#a-download):not(#a-guard-get):not([data-revert]):not(.opt .btn.ac):not(.topbar .iconbtn):not(#uim-ok),
 body:not([data-profile="veda"]) :is(.btn,.iconbtn,.setchip,.tut-btn,.big,.hold,.pick-tab,#uim-btns button):not(#a-download):not(#a-guard-get):not([data-revert]):not(.opt .btn.ac):not(.topbar .iconbtn):not(#uim-ok):is(:hover,:focus-visible,.on){
@@ -1129,7 +1129,7 @@ body:not([data-profile="veda"]) .setchip.on{background:var(--s3)}
 <style id="ui-cap-2000">
 /* == Suite-wide 2000px UI cap ==============================================
    Past 2000px the interface stops growing and only the page BACKGROUND keeps
-   going, so on an ultrawide monitor Shield stays a readable centred column
+   going, so on an ultrawide monitor Shield stays a readable centered column
    instead of stretching its layout across a metre of glass. index.html has
    worked this way from the start; this is the same cap, stated once.
 
@@ -1141,12 +1141,12 @@ body:not([data-profile="veda"]) .setchip.on{background:var(--s3)}
    listed below by name, so a NEW fixed bar shows up as absent from this list
    instead of silently inheriting nothing.
 
-   `margin-inline:auto` is what centres them: for a fixed box with both left
+   `margin-inline:auto` is what centers them: for a fixed box with both left
    and right resolved, auto margins split the leftover space. So the bars need
    no transform and keep their own inset rules intact.
 
    The background still fills the screen: a body background propagates to the
-   canvas, and the apps that also paint html paint it the same colour.
+   canvas, and the apps that also paint html paint it the same color.
 
    tests/ui-width-cap.test.js fails the build if any of this goes missing. */
 body { max-width: 2000px; margin-inline: auto; }
@@ -1166,7 +1166,7 @@ body { max-width: 2000px; margin-inline: auto; }
      In <head> so it is there before this page's own code. -->
 <script src="Shared/scrollbar.js"></script>
 <!-- A1's own form controls (controls.js): no select, date, time, checkbox,
-     colour or tooltip is left for the browser to draw. Before any page code. -->
+     color or tooltip is left for the browser to draw. Before any page code. -->
 <script src="Shared/controls.js"></script>
 <!-- A1's popups (popups.js): every popup backdrop dims and blurs like TaskHub's,
      a click outside closes it, a drag that ends outside never does. -->
@@ -3315,7 +3315,7 @@ function renderHome(){
   h += '</div>';
 
   // Two-column only when there is something to put in the second column.
-  // A lone actions block beside empty space reads worse than one centred one.
+  // A lone actions block beside empty space reads worse than one centered one.
   h += tutorial('home');
 
   // Only go() decides which view is visible. renderHome() is also called to
@@ -3691,7 +3691,7 @@ function targetRowHtml(t, kind, ro, showHide){
                                           mk === 'folder' ? 'folder — all apps inside' : mk))
     +  ' · ' + esc((t.match && t.match.value) || '') + '</div></div>';
   if (showHide){
-    // Labelled, not a bare switch. An unlabelled toggle sitting next to a
+    // Labeled, not a bare switch. An unlabelled toggle sitting next to a
     // delete button is unguessable — it read as "no hide-icons option exists".
     h += '<span class="tgt-opt" title="Hide this app\'s desktop and Start-menu shortcuts while Emergency Mode is active. They are hidden in place, so each icon returns to exactly the same spot when it ends.">'
       +  '<span class="tgt-opt-l">Hide<br>icons</span>'
@@ -3948,7 +3948,7 @@ function tabEmergency(id, ro){
                  : '<div class="empty">No emergency targets yet.</div>';
   h += '</div>';
 
-  h += '<div class="sec"><div class="sec-head"><span class="sec-title">' + cp('Behaviour', 'Emergency behaviour') + '</span></div><div class="card">';
+  h += '<div class="sec"><div class="sec-head"><span class="sec-title">' + cp('Behaviour', 'Emergency behavior') + '</span></div><div class="card">';
   h += optHtml('lockA1Apps', cfg.lockA1Apps !== false, 'Re-lock A1 apps', cp('Instant and offline. This device only.', 'Re-locks every password-protected A1 app on this device. Instant, offline, and leaves your other devices alone.'), ro);
   h += optHtml('watchdog', cfg.watchdog !== false, 'Keep targets closed', cp('Closes them again if they reopen.', 'Re-closes a target that starts again while Emergency Mode is on. Checks a few times a second, so an app flashes before it dies.'), ro || !c.watchdog);
   h += optHtml('lockWorkstation', !!cfg.lockWorkstation, cp('Lock Windows', 'Lock the workstation'), cp('Locks the PC right after closing.', 'Locks Windows right after closing. The most reliable thing Shield can do, and the fastest way to make a screen safe.'), ro || !c.lockWorkstation);
@@ -4526,7 +4526,7 @@ function pickFinish(v){
 /* Show the picker. Resolves with the chosen app, the string 'manual', or null. */
 function openPicker(title, installed, running){
   return new Promise(function(resolve){
-    // Normalise both lists to one shape so the renderer has a single contract.
+    // Normalize both lists to one shape so the renderer has a single contract.
     var inst = (installed || []).map(function(a){
       return { _name: a.name, _path: a.folder || a.exe, _file: a.file,
                running: !!a.running, app: a };
@@ -5006,10 +5006,10 @@ async function chooseProfile(p){
   });
 }
 
-/* ── Favourite profile ────────────────────────────────────────────────────
+/* ── Favorite profile ────────────────────────────────────────────────────
    Same idea as MyList's ml_fav_profile: mark one profile on this device and
    Shield opens straight into it, which for an emergency tool is the difference
-   between one tap and two. Per device, never synced — the favourite is a
+   between one tap and two. Per device, never synced — the favorite is a
    property of the machine, not the account. */
 function favProfile(){ return lsGet('sh_fav_profile', ''); }
 function toggleFav(p){
@@ -5039,9 +5039,9 @@ function boot(){
 
   document.body.setAttribute('data-gate', 'boot');
 
-  // Favourite profile: skip the chooser entirely. `_skipFav` is set by the
+  // Favorite profile: skip the chooser entirely. `_skipFav` is set by the
   // profile-switch button, so switching profiles does not immediately bounce
-  // you back into the favourite.
+  // you back into the favorite.
   var fav = favProfile();
   if (fav && !S._skipFav && (!claimedBy() || claimedBy() === fav)){
     chooseProfile(fav);

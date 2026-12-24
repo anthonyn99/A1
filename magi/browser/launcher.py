@@ -227,7 +227,7 @@ async def launch(
     interact with -- signing in, clearing a challenge by hand -- must appear on
     screen, or they are being asked to type into a window they cannot see.
 
-    Jobs on the same profile are serialised (see _profile_locks): holding the
+    Jobs on the same profile are serialized (see _profile_locks): holding the
     lock is what makes it true that any Chrome still on the profile is an
     orphan, which is the only thing the reclaim below may ever kill.
     """

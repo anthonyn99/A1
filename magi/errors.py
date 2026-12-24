@@ -110,7 +110,7 @@ EXPLANATIONS: dict[FailureKind, tuple[str, str]] = {
         "Chrome profile, so your normal browser can stay open.",
     ),
     FailureKind.CANCELLED: (
-        "The run was cancelled.",
+        "The run was canceled.",
         "",
     ),
     FailureKind.SITE_ERROR: (

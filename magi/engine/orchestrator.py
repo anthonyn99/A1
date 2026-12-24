@@ -1,6 +1,6 @@
 """The council run: dispatch to members, then synthesise.
 
-Two behaviours the original sketch lacked and this depends on:
+Two behaviors the original sketch lacked and this depends on:
 
   * Graceful degradation. One member failing does not fail the run. The council
     proceeds with whoever answered, and the shortfall is stated in the verdict
@@ -66,7 +66,7 @@ STILL_WRITING_S = 20.0
 SILENT_GRACE_S = 30.0
 SILENT_GRACE_LONG_S = 60.0
 # How long a cut straggler gets to press Stop and return what it wrote
-# (RunContext.cutoff) before it is cancelled outright.
+# (RunContext.cutoff) before it is canceled outright.
 CUTOFF_WRAP_S = 20.0
 
 
@@ -165,7 +165,7 @@ class Orchestrator:
         Cut, since 2026-11-18, means ASKED to stop first: `cutoffs` maps unit
         id -> its RunContext.cutoff event, and a straggler gets CUTOFF_WRAP_S
         to press Stop and hand back what it wrote (an answer with reason
-        cut_off). Only a unit still not back after that is cancelled outright.
+        cut_off). Only a unit still not back after that is canceled outright.
         Before, the cancel threw away Gemini's 2,127 written characters.
         """
         if floor is None:
@@ -304,7 +304,7 @@ class Orchestrator:
         when someone presses Halt.
 
         So the ask is raced against the event. When the event wins, the task is
-        cancelled outright: that unwinds `async with launcher.launch(...)`,
+        canceled outright: that unwinds `async with launcher.launch(...)`,
         which closes the browser, whatever phase it had reached. Halting a
         four-member fan-out used to mean waiting for four browsers to finish
         what they were doing; now it means four `CancelledError`s and four
@@ -329,7 +329,7 @@ class Orchestrator:
 
         task.cancel()
         # Let the cancellation propagate so the browser context closes before
-        # this returns; the browser teardown is the whole point of cancelling.
+        # this returns; the browser teardown is the whole point of canceling.
         with contextlib.suppress(BaseException):
             await task
         from ..errors import FailureKind
@@ -591,7 +591,7 @@ class Orchestrator:
                 f"The individual answers above are unaffected.{note}"
             )
         elif cancel and cancel.is_set():
-            syn_err = "Run cancelled before synthesis."
+            syn_err = "Run canceled before synthesis."
         elif len(responded) == 1 and not additions:
             # Nothing to synthesise. Handing a single answer to a chairman to
             # "compare" costs a second browser run against a paid account and
@@ -612,7 +612,7 @@ class Orchestrator:
             failures: list[str] = []
             for chair in chairs:
                 if cancel and cancel.is_set():
-                    syn_err = "Run cancelled before synthesis."
+                    syn_err = "Run canceled before synthesis."
                     break
                 # The chairman drives the SAME browser profile as the member of
                 # the same name, so the member's context must be fully released

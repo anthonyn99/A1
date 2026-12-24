@@ -17,7 +17,7 @@
 //   (T5) the account and the order checks follow the book (lib/books.js); rawAccount + flatten serve its reset
 //
 // Found on the sandbox (2026-11-21, quant/t4-01.md): place/replace/cancel answer only in market hours for
-// DAY orders and for combos (brackets); a GTC single order can be placed, changed and cancelled any time;
+// DAY orders and for combos (brackets); a GTC single order can be placed, changed and canceled any time;
 // replace must keep the order's time in force; reads (balance, positions, orders) allow 2 requests per 2 s,
 // so they are cached here for READ_TTL and shared by concurrent callers.
 import { fail, json } from '../http.js';
@@ -376,7 +376,7 @@ export async function cancel(env, url, id, fetchFn = fetch) {
 }
 /**
  * Take one take profit or stop loss off an order and keep the rest (TR1, Tony's #37). On the sandbox (2026-11-23) a
- * bracket's leg cancels alone: the entry and the other leg stay. So the leg is cancelled; if Webull took the other exit
+ * bracket's leg cancels alone: the entry and the other leg stay. So the leg is canceled; if Webull took the other exit
  * with it all the same (an OCO pair on a position), that exit is placed again as a closing order of its own.
  */
 export async function dropLeg(env, req, url, id, { fetchFn = fetch, now = Date.now(), wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
@@ -396,7 +396,7 @@ export async function dropLeg(env, req, url, id, { fetchFn = fetch, now = Date.n
   clearCache();
   if (!r.ok && !(r.status === 417 && /not present/i.test(JSON.stringify(r.body || '')))) must(r, 'the cancel');
   await env.DB.prepare("UPDATE paper_orders SET status = 'canceled' WHERE id = ? AND broker = 'webull'").bind(id).run().catch(() => {});
-  const steps = ['the ' + name(drop) + ' was cancelled'];
+  const steps = ['the ' + name(drop) + ' was canceled'];
   let order = null;
   // While the entry waits, the sandbox keeps the other leg (measured): nothing to wait for or put back.
   const waiting = group.order_class !== 'oco' && OPEN.has(group.status) && !(group.filled_qty > 0);
@@ -449,7 +449,7 @@ async function cancelAll(env, a, fetchFn) {
 export async function flatten(env, url, { fetchFn = fetch, now = Date.now() } = {}) {
   const a = await pick(env, url, fetchFn);
   const { canceled, failed: notCanceled } = await cancelAll(env, a, fetchFn);
-  if (notCanceled.length) throw fail(502, `${canceled} open Webull order(s) were cancelled but ${notCanceled.length} were not: the book was not reset; press Reset again`, { canceled, failed: notCanceled });
+  if (notCanceled.length) throw fail(502, `${canceled} open Webull order(s) were canceled but ${notCanceled.length} were not: the book was not reset; press Reset again`, { canceled, failed: notCanceled });
   const closing = [], failed = [];
   for (const p of (await rawPositions(env, a, fetchFn)).map(positionOut)) {
     if (!pos(p.qty)) continue;
@@ -471,7 +471,7 @@ export async function kill(env, req, url, fetchFn = fetch) {
   if (!on) return json({ ok: true, broker: 'webull', kill: false });
   const a = await pick(env, url, fetchFn);
   const { canceled, failed } = await cancelAll(env, a, fetchFn);
-  if (failed.length) throw fail(502, `the Webull kill switch is on, but ${failed.length} open order(s) were not cancelled: press it again`, { kill: true, failed });
+  if (failed.length) throw fail(502, `the Webull kill switch is on, but ${failed.length} open order(s) were not canceled: press it again`, { kill: true, failed });
   const held = (await rawPositions(env, a, fetchFn)).length;
   return json({ ok: true, broker: 'webull', kill: true, canceled, unprotected: held });
 }

@@ -56,7 +56,7 @@ button,[role="button"],input[type="button"],input[type="submit"],input[type="res
 :root{
   /* Palette lifted from riftiq.html, which is the suite's current reference:
      the same gray/purple family, but the surfaces are warmer and every
-     semantic colour is a PASTEL rather than a saturated signal colour. MAGI's
+     semantic color is a PASTEL rather than a saturated signal color. MAGI's
      old red (#f85149) and green (#5DAF6D) were the loudest things on screen
      and pulled the eye away from the answers, which are the point. */
   --bg:#1a1a1d;          /* suite ground   */
@@ -88,7 +88,7 @@ button,[role="button"],input[type="button"],input[type="submit"],input[type="res
   --r-sm:4px; --r-btn:6px; --r-card:8px;
 }
 /* Veda's MAGI wears HER theme, StudyOS's (V1/StudyOS/css/studyos.css): its grays, its
-   mauve accent, its pastel status colours, and its faces -- Nunito for running
+   mauve accent, its pastel status colors, and its faces -- Nunito for running
    UI, Lora for headings, IBM Plex Mono kept for numbers. PROFILE sets the
    attribute the moment it resolves; Tony's side never sees any of this. */
 :root[data-profile="veda"]{
@@ -100,7 +100,7 @@ button,[role="button"],input[type="button"],input[type="submit"],input[type="res
   --font:'MAGI Symbols','Nunito','Noto Sans Math',system-ui,-apple-system,sans-serif;
   --font-display:'MAGI Symbols','Lora','Noto Sans Math',Georgia,serif;
 }
-/* The in-UI dialog owns its colours (see #uim-box below); restate them. */
+/* The in-UI dialog owns its colors (see #uim-box below); restate them. */
 :root[data-profile="veda"] #uim-box{background:#232427;border-color:#4A4B51;font-family:'Nunito',system-ui,sans-serif;}
 :root[data-profile="veda"] #uim-title,:root[data-profile="veda"] .uim-label{font-family:'Lora',Georgia,serif;color:#ECECEE;}
 :root[data-profile="veda"] #uim-msg{color:#AFB0B5;}
@@ -172,7 +172,7 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
   padding: 12px 8px 10px;
   border-bottom: 1px solid var(--bd);
   /* FIXED, not min-height. Collapsing hides .side-brand, so a min-height row
-     shrank from 77px to 60px and the centred toggle moved 8px up with it -- a
+     shrank from 77px to 60px and the centered toggle moved 8px up with it -- a
      button that jumps away from the cursor that just pressed it. 109px is the
      expanded height (brand row + the .side-actions row), measured, so neither
      state moves. */
@@ -188,7 +188,7 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
   flex: 0 0 auto; align-self: center; border-radius: 7px;
   /* 16px, not 14 -- and this is the whole reason the middle bar of the menu
      icon looked wrong. The icon is a 24-unit viewBox with rules at y=6, 12 and
-     18, so at a rendered size S their centres land at S/4, S/2 and 3S/4. At
+     18, so at a rendered size S their centers land at S/4, S/2 and 3S/4. At
      S=14 that is 3.5, 7 and 10.5: the outer two straddle a pixel boundary and
      antialias across two rows, the middle one sits ON a whole pixel and does
      not -- so it drew crisper and thinner than its neighbours. Any S divisible
@@ -231,7 +231,7 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
 }
 .side-item.active .side-ic { color: var(--acl); }
 .side-item.danger .side-ic { color: var(--red); }
-/* Studio rows carry their format's own accent, the same colour the open
+/* Studio rows carry their format's own accent, the same color the open
    artifact is keyed to -- so the rail and the content agree at a glance. */
 .side-ic.studio-ic { color: var(--sa, var(--ac)); }
 .side-label {
@@ -350,9 +350,9 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
    whole block rises to the top, making room for the units, the grid and the
    verdict underneath.
 
-   A margin rather than a centring flex container: .page is the scroller and
+   A margin rather than a centering flex container: .page is the scroller and
    holds the sticky mobile header, the offline banner and every drawer, so
-   turning it into a centred column would drag all of those into the middle
+   turning it into a centered column would drag all of those into the middle
    too. This moves only the thing that should move, and animates while doing
    it. */
 .page .qbar, .page .view-hd { transition: margin-top .28s cubic-bezier(.4, 0, .2, 1); }
@@ -375,7 +375,7 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
    composer DOCKS under all of it (placeComposer moves it there). Sticky, not
    fixed: it stays inside .page, so the 2000px cap holds and the bar is in the
    flow -- the thread never slides underneath its last line. An empty session
-   keeps the centred composer above. */
+   keeps the centered composer above. */
 .thread { max-width: 900px; margin: 0 auto 14px; width: 100%;
           display: flex; flex-direction: column; gap: 14px; }
 .turn { display: flex; flex-direction: column; gap: 8px; min-width: 0;
@@ -499,7 +499,7 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
 }
 
 /* ── composer ─────────────────────────────────────────────────────────── */
-/* Modelled on Claude's own input box: one rounded card holding the text, an
+/* Modeled on Claude's own input box: one rounded card holding the text, an
    attachment strip, and a toolbar row -- rather than a bare textarea beside a
    button. The card itself is the focus target so the whole thing lights up
    together, not just the textarea inside it. */
@@ -625,8 +625,8 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
 .qbar-refine.busy:disabled { opacity: 1; }
 /* A fixed square that owns the glyph's footprint: the rotation happens inside
    this box, so no amount of spinning changes what the flex row measures.
-   grid+place-items keeps the glyph optically centred, which is what stops the
-   wobble -- rotating around a box's centre is only stable if it starts there. */
+   grid+place-items keeps the glyph optically centered, which is what stops the
+   wobble -- rotating around a box's center is only stable if it starts there. */
 .qbar-refine-ico {
   width: 12px; height: 12px;
   display: grid; place-items: center;
@@ -640,7 +640,7 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
 .qbar-refine-ico .spin-svg { width: 12px; height: 12px; display: block; }
 /* Reserve the wider of the two labels ("Refining…") at all times, so pressing
    the button changes only pixels inside it -- never its width, and never the
-   position of anything beside it. Centred so the shorter idle label sits
+   position of anything beside it. Centered so the shorter idle label sits
    evenly rather than hugging the glyph. */
 .qbar-refine-txt {
   /* Measured: "Refining…" needs 58.5px at this size/letter-spacing, "Refine"
@@ -651,7 +651,7 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
   text-align: center;
   white-space: nowrap;
 }
-/* Respect a reduced-motion preference: keep the state legible via colour and
+/* Respect a reduced-motion preference: keep the state legible via color and
    the label, drop the spin. */
 @media (prefers-reduced-motion: reduce) {
   .qbar-refine.busy .qbar-refine-ico { animation: none; }
@@ -708,13 +708,13 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
 .chipfile-x:hover:not(:disabled) { color: var(--red); background: rgba(248, 81, 73, .12); }
 .chipfile-x:disabled { opacity: .4; cursor: not-allowed; }
 
-/* The composer is a centred column, not a full-bleed bar.
+/* The composer is a centered column, not a full-bleed bar.
    At 2000px a question box spanning the whole content area puts the caret
    nowhere near the middle of the screen and leaves the Convene button a
    thousand pixels from the text it sends. The grid and the verdict below stay
    full width, because those genuinely use it. */
 .qbar, .members { max-width: 900px; margin-left: auto; margin-right: auto; width: 100%; }
-/* A column: the label above, the chips below, both centred under the
+/* A column: the label above, the chips below, both centered under the
    composer so the three read as one control. */
 .members {
   display: flex; flex-direction: column; align-items: center;
@@ -732,7 +732,7 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
 .members .label { color: var(--txm); font-size: 11px; letter-spacing: .2px; }
 
 /* Two stacked labels: the model name (what you are actually toggling) over
-   its MAGI codename. Centred so the pair reads as one chip rather than two
+   its MAGI codename. Centered so the pair reads as one chip rather than two
    left-aligned lines. */
 .chip {
   border: 1px solid var(--bd); border-radius: var(--r-sm);
@@ -760,13 +760,13 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
 .chip.is-chair { padding-right: 18px; }
 .chip:not(.on) .chip-chair { color: var(--ac); }
 /* The star is the whole signal. An inset ring on top of it read as a dark
-   box drawn around one chip -- three marks (colour, ticked state, chair) on an
+   box drawn around one chip -- three marks (color, ticked state, chair) on an
    object that only needs to carry two. */
 
 /* "Units" is a button now -- it opens the chair picker -- so it has to look
    like one without becoming loud: it is still a section label. */
 .label-btn {
-  /* Never stretches. In a centred column a full-width dashed box reads as an
+  /* Never stretches. In a centered column a full-width dashed box reads as an
      empty text field, which is the last thing a section label should look
      like. */
   flex: 0 0 auto; align-self: center;
@@ -1274,7 +1274,7 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
 .verdict-body {
   padding: 22px 24px 24px;
   /* The console runs to 2000px but prose does not; the whole verdict block is
-     capped and centred so the answer and its sidebar sit together in the
+     capped and centered so the answer and its sidebar sit together in the
      middle rather than leaving a dead gutter down one side. */
   max-width: 1180px; margin: 0 auto;
   font-size: 14px; line-height: 1.72; color: var(--tx);
@@ -1287,9 +1287,9 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
   letter-spacing: .1px;
 }
 /* The answer column is capped near 78ch for readability and the sidebar is
-   fixed-width, so on a very wide screen the pair is centred as a unit rather
+   fixed-width, so on a very wide screen the pair is centered as a unit rather
    than being flung to opposite edges with dead space between them. */
-/* The pair is centred as a unit and capped, rather than the answer track being
+/* The pair is centered as a unit and capped, rather than the answer track being
    allowed to grow to the full 2000px page. `1fr` on the answer with a max-width
    on the wrapper keeps the two columns adjacent instead of being pushed to
    opposite edges with a dead gutter between them. */
@@ -1309,7 +1309,7 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
 }
 /* Without a sidebar there is no grid to cap the measure, so on a 2000px page
    the answer ran the full width -- ~200 characters a line, which is the single
-   worst thing you can do to a block of prose. Cap and centre it so a
+   worst thing you can do to a block of prose. Cap and center it so a
    one-column verdict reads the same as the answer column of a split one. */
 .verdict-body:not(.split) > .v-main {
   max-width: 78ch;
@@ -1474,7 +1474,7 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
 /* A scale measured against the 14px body, so every level is visibly its own
    size: H3 at 14.5px sat level with the text around it and read as bold
    prose, which is what "headings aren't different sizes" was. H4 keeps the
-   accent colour; H5-H6 keep the small caps label, the verdict's own
+   accent color; H5-H6 keep the small caps label, the verdict's own
    section-marker look. */
 .verdict-body .md-h1 { font-size: 25px; margin: 26px 0 12px; }
 .verdict-body .md-h2 { font-size: 20.5px; margin: 24px 0 10px; }
@@ -2047,7 +2047,7 @@ table.doctor, table.doctor code,
 
 /* ══ STUDIO ═══════════════════════════════════════════════════════════ */
 /* ── history / doctor drawers ─────────────────────────────────────────── */
-/* The two lists are capped and centred, like the accounts column -- a row of
+/* The two lists are capped and centered, like the accounts column -- a row of
    history spanning 1,400px puts the date a hand's width from the question it
    belongs to. 900px rather than the accounts' 720 so each aligns with the
    composer directly above it and the pair reads as one column. */
@@ -2187,7 +2187,7 @@ table.doctor, table.doctor code,
   font-size: 10px; color: var(--txd);
 }
 .q-units { display: inline-flex; gap: 3px; }
-/* The units as their own colours, small -- the same identity the chips above
+/* The units as their own colors, small -- the same identity the chips above
    use, so a row reads as "these ones" without naming them. */
 .q-unit {
   width: 7px; height: 7px; border-radius: 2px;
@@ -2258,7 +2258,7 @@ table.doctor, table.doctor code,
 .row .meta { color: var(--txm); font-size: 10.5px; white-space: nowrap; }
 
 /* The in-progress state of a doctor pass, carrying its own Stop control so
-   cancelling does not depend on finding the sidebar row again. */
+   canceling does not depend on finding the sidebar row again. */
 .doctor-running {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 12px 14px; color: var(--txd); font-size: 11.5px; line-height: 1.5;
@@ -2268,7 +2268,7 @@ table.doctor, table.doctor code,
 /* ── accounts ─────────────────────────────────────────────────────────────
    ORCA's Accounts page, row for row (ORCA app.css "one card per account"):
    a section title with its actions on the right, then one compact row per
-   account -- the unit's letter in its colour, the name with its status pill,
+   account -- the unit's letter in its color, the name with its status pill,
    the label you gave it and the facts on one line under it, one main action
    and a ⋯ menu for the rest. Rows of one agent share a rounded group. */
 .acc-sec-row, .acc-group, .acc-empty {
@@ -2500,7 +2500,7 @@ table.doctor td.ok    { color: var(--grn); }
 table.doctor td.stale { color: var(--amber); }
 table.doctor td.miss  { color: var(--red); }
 /* Fields that could not have matched in this page state. Deliberately the
-   dimmest row in the table: they are normal, and colouring them like faults
+   dimmest row in the table: they are normal, and coloring them like faults
    is what made a working install read as broken. */
 table.doctor td.na    { color: var(--txm); opacity: .65; }
 table.doctor code { color: var(--txd); font-size: 11px; }
@@ -2519,7 +2519,7 @@ table.doctor code { color: var(--txd); font-size: 11px; }
    part of this console rather than a pasted-in widget. */
 /* The header is a neutral graphite bar for every card. It was tinted with
    each card's accent (8% gold for Report, amber for Quiz...), which on this
-   palette read as a muddy yellow rather than as a colour. The accent now lives
+   palette read as a muddy yellow rather than as a color. The accent now lives
    only in the icon chip, where it identifies the card without staining it. */
 .studio-view {
   background: var(--s1);
@@ -2887,7 +2887,7 @@ th.sorted.desc .st-sort { transform: scaleY(-1); }
   display: flex; justify-content: space-between; font-size: 1.2cqw;
   color: var(--txm); letter-spacing: .15cqw; text-transform: uppercase;
 }
-/* title slide: centred, larger */
+/* title slide: centered, larger */
 .sd-inner.is-title .sd-body { align-items: center; text-align: center; }
 .sd-inner.is-title .sd-title { font-size: 5.2cqw; }
 .sd-inner.is-title .sd-bullets { align-items: center; }
@@ -3152,7 +3152,7 @@ body.sd-presenting { overflow: hidden; }
   .st-search { flex: 1 1 100%; width: auto; order: 5; height: 38px; }
   .st-btn { height: 36px; }
   .st-btn.round { width: 44px; height: 44px; }
-  /* Data table: every row becomes a card, each cell labelled with its column,
+  /* Data table: every row becomes a card, each cell labeled with its column,
      rather than a table the phone has to scroll sideways through. */
   .st-tbl-wrap { border: 0; background: none; overflow: visible; }
   .st-tbl, .st-tbl tbody, .st-tbl tr, .st-tbl td { display: block; width: 100%; }
@@ -3215,7 +3215,7 @@ body.sd-presenting { overflow: hidden; }
 .bs { display: flex; flex-direction: column; gap: 16px; margin-bottom: 16px; }
 
 .bs-hd { display: flex; flex-direction: column; gap: 4px; }
-/* The exit sits with the heading, on the same centred measure as everything
+/* The exit sits with the heading, on the same centered measure as everything
    else in this panel. */
 .bs-backbar {
   display: flex; width: 100%; max-width: 900px;
@@ -3223,15 +3223,15 @@ body.sd-presenting { overflow: hidden; }
 }
 .bs-backbar .navitem { border: 1px solid var(--bd); border-radius: 8px; padding: 6px 12px; }
 .bs-backbar .navitem:hover:not(:disabled) { border-color: var(--ac); }
-/* Centred over the centred composer, and the blurb dimmed to match the
+/* Centered over the centered composer, and the blurb dimmed to match the
    council's idle hint -- it is context, not content. */
 /* EVERY brainstorm heading, not only the start screen's. A round's title and
    topic sat hard against the left edge while the reply box they belong to was
-   centred 900px away -- two halves of one screen laid out by different rules. */
+   centered 900px away -- two halves of one screen laid out by different rules. */
 .bs .bs-hd { align-items: center; text-align: center; max-width: 900px; margin: 0 auto; }
 .bs .bs-sub { color: color-mix(in srgb, var(--txm) 78%, transparent); }
 .bs-backbar { justify-content: center; }
-/* Sits above the grid on the council view, on the same centred measure as the
+/* Sits above the grid on the council view, on the same centered measure as the
    composer -- it belongs to the screen, not to the answers. */
 .view-backbar { margin-bottom: 12px; }
 /* Big enough to be a page title. At 11px with 2.2px of tracking it read as a
@@ -3244,7 +3244,7 @@ body.sd-presenting { overflow: hidden; }
 .council-title { color: var(--acl); }
 .bs-sub { color: var(--txd); font-size: 12.5px; line-height: 1.55; }
 
-/* The council's heading lives outside .bs, so it centres on its own. */
+/* The council's heading lives outside .bs, so it centers on its own. */
 .view-hd {
   width: 100%; max-width: 900px; margin: 0 auto 12px;
   align-items: center; text-align: center;
@@ -3260,9 +3260,9 @@ body.sd-presenting { overflow: hidden; }
 /* A hint with nothing in it should not hold 36px of padding open. */
 .empty-state:empty { display: none; }
 
-/* The brainstorm composer is the council composer: same centred column, same
+/* The brainstorm composer is the council composer: same centered column, same
    width, same units row underneath. They are the two ways of asking the same
-   council a question, and there was no reason for one to be a centred card
+   council a question, and there was no reason for one to be a centered card
    and the other a full-bleed bar. */
 .bs-start, .bs-reply, .bs-plan-bar, .bs-round-hd {
   /* width: 100% is load-bearing. .bs is a flex COLUMN, and auto side margins
@@ -3278,7 +3278,7 @@ body.sd-presenting { overflow: hidden; }
 /* Only while there is nothing below it, exactly as the council does -- and
    applied to the HEADING, which sits directly above the box: putting it on
    the box left the title stranded at the top of the page while the thing it
-   labelled sat in the middle. */
+   labeled sat in the middle. */
 .council-idle .bs:has(.bs-start) .bs-hd { margin-top: clamp(0px, calc(26vh - 170px), 190px); }
 .bs:has(.bs-start) { gap: 12px; }
 @media (max-width: 760px) {
@@ -3613,7 +3613,7 @@ textarea.bs-topic:focus, textarea.bs-topic:focus-visible { outline: none; }
 }
 .lock-in:focus { border-color: var(--ac); }
 
-/* The profile chip: the person's mark alone, in a ring of their colour --
+/* The profile chip: the person's mark alone, in a ring of their color --
    ⚜ or ✦ already says whose MAGI this is, and the name lives in the tooltip
    and on the gate the moment you tap it. */
 .prof-btn {
@@ -3672,7 +3672,7 @@ textarea.bs-topic:focus, textarea.bs-topic:focus-visible { outline: none; }
 .q-src { color: var(--txd); font-style: italic; }
 .q-rw.write { color: var(--amber); }
 
-/* Brainstorm: the one control that hides or shows Past sessions, centred
+/* Brainstorm: the one control that hides or shows Past sessions, centered
    above the list it governs. */
 .bs-past-bar { display: flex; justify-content: center; margin: 18px 0 8px; }
 .bs-past-toggle {
@@ -3712,7 +3712,7 @@ textarea.bs-topic:focus, textarea.bs-topic:focus-visible { outline: none; }
 .row.is-held:hover { background: none; }
 .row.is-held.pinned:hover { background: color-mix(in srgb, var(--ac) 8%, transparent); }
 
-/* Centred under the composer, like the unit chips are in Deliberation.
+/* Centered under the composer, like the unit chips are in Deliberation.
    Left-aligned, a 620px card under a full-width box read as two unrelated
    things stacked rather than one screen. */
 .code-view { display: flex; flex-direction: column; align-items: center; gap: 14px; }
@@ -3722,7 +3722,7 @@ textarea.bs-topic:focus, textarea.bs-topic:focus-visible { outline: none; }
    being glanceable exactly where glanceable matters most. */
 .code-strip {
   display: flex; gap: 7px; align-items: center;
-  /* `safe` centring: a plain `center` with overflow-x clips the FIRST pill
+  /* `safe` centering: a plain `center` with overflow-x clips the FIRST pill
      off the left edge once the row is wider than the screen, which is
      exactly the phone case this row is scrollable for. */
   justify-content: safe center;
@@ -4374,7 +4374,7 @@ button.code-git-br:hover, button.code-git-br:focus-visible { border-color: var(-
    agents are allowed to propose edits at all. */
 .code-rw { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 /* Read|Write and, while Write is on, Manual|Auto: side by side, wrapping
-   onto two centred lines on a narrow phone rather than overflowing. */
+   onto two centered lines on a narrow phone rather than overflowing. */
 .code-rw-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .code-rw-sw {
   display: inline-flex; border: 1px solid var(--bd); border-radius: 999px;
@@ -4615,7 +4615,7 @@ button.code-git-br:hover, button.code-git-br:focus-visible { border-color: var(-
 }
 .code-order-row.off { opacity: .5; }
 /* The number is the chain's real subject -- the swatch only echoes the same
-   colour the chip already carries. A pill rather than a bare digit, so nine
+   color the chip already carries. A pill rather than a bare digit, so nine
    rows of "1" through "9" still read as a column of controls and not as a
    list index bleeding off the edge of the design. */
 .code-order-num {
@@ -4686,7 +4686,7 @@ button.code-git-br:hover, button.code-git-br:focus-visible { border-color: var(-
    LifeHub) together on a second row, flush right. Sharing one row with three
    buttons left the tagline ~90px and it clipped to "DELIBERATION SYSTE"
    however the tracking was trimmed; on its own row it has the whole rail. */
-/* Top-aligned rather than centred, so the toggle sits at the same height
+/* Top-aligned rather than centered, so the toggle sits at the same height
    whether the rail is expanded (two rows) or collapsed (toggle alone) -- the
    same no-jump rule the fixed height above exists for. */
 .side-top { flex-wrap: wrap; align-content: flex-start; row-gap: 6px; }
@@ -4737,7 +4737,7 @@ button.code-git-br:hover, button.code-git-br:focus-visible { border-color: var(-
    A phone gives you no scrollbar at all, so a long verdict has no indication
    of how much is left and no way to jump; a desktop gives you the platform's,
    which on Windows is a permanent light-grey slab that fights everything else
-   on the page. This is one behaviour for both: nothing while you are reading,
+   on the page. This is one behavior for both: nothing while you are reading,
    a thumb while you are moving, and something you can actually grab -- with a
    finger or a cursor.
 
@@ -5051,7 +5051,7 @@ html.modal-open .page, html.modal-open .sidebar { overflow: hidden; }
 
 @media (max-width: 760px) {
   .sheet.how-sheet { padding: 0; align-items: stretch; }
-  /* Full-bleed on a phone. A centred card with margins wastes the width that
+  /* Full-bleed on a phone. A centered card with margins wastes the width that
      long sentences need, and the rounded corners only read as "dialog" on a
      screen big enough to show what is behind them. */
   .how-box { max-width: none; max-height: 100dvh; height: 100dvh; border: none; border-radius: 0; }
@@ -5388,10 +5388,10 @@ html.modal-open .page, html.modal-open .sidebar { overflow: hidden; }
      label it was not drawing, and on a 360px screen that pushed Convene's
      row wide enough to clip. A hidden element must not hold space. */
   .qbar-refine-txt { display: none; }
-  /* The chip is a column of two centred lines. Without an explicit width the
+  /* The chip is a column of two centered lines. Without an explicit width the
      flex row stretches each chip to fill, and the text then sits left in a
      box wider than itself -- which is what made "DEEPSEEK / ADAM" look
-     misaligned rather than centred. */
+     misaligned rather than centered. */
   .chip {
     padding: 7px 12px; min-height: 44px;
     align-items: center; justify-content: center; text-align: center;
@@ -5554,7 +5554,7 @@ html.modal-open .page, html.modal-open .sidebar { overflow: hidden; }
 <style id="ui-cap-2000">
 /* == Suite-wide 2000px UI cap ==============================================
    Past 2000px the interface stops growing and only the page BACKGROUND keeps
-   going, so on an ultrawide monitor MAGI stays a readable centred column
+   going, so on an ultrawide monitor MAGI stays a readable centered column
    instead of stretching its sidebar-plus-content grid across a metre of glass.
    Every other A1 program carries the identical cap.
 
@@ -5565,7 +5565,7 @@ html.modal-open .page, html.modal-open .sidebar { overflow: hidden; }
 
    MAGI needs no such exception today, and the reason is worth recording so a
    future reader does not "fix" a bar that is already fine. Its fixed elements
-   are .lock-screen, .sheet and #uim-overlay -- backdrops, whose cards centre
+   are .lock-screen, .sheet and #uim-overlay -- backdrops, whose cards center
    themselves -- plus .sidebar and .scrim, which exist ONLY inside
    `@media (max-width: 760px)` as the phone drawer. None of them can be on
    screen at a width where this cap applies. The DESKTOP sidebar is not fixed
@@ -5616,7 +5616,7 @@ body { max-width: 2000px; margin-inline: auto; }
      into Tony, and as Tony the console refused her engine and went remote.
 
      So a write that does not fit is kept in memory for this tab, and MAGI's
-     own settings -- which profile, the favourite, the ticked units, Brief/
+     own settings -- which profile, the favorite, the ticked units, Brief/
      Text, staying unlocked -- also go in a cookie, which has its own quota,
      so they survive a reload and a fresh open. Scoped to this page's path:
      no other A1 page, and no other request, carries them. Never a secret:
@@ -5714,7 +5714,7 @@ body { max-width: 2000px; margin-inline: auto; }
      In <head> so it is there before this page's own code. -->
 <script src="Shared/scrollbar.js"></script>
 <!-- A1's own form controls (controls.js): no select, date, time, checkbox,
-     colour or tooltip is left for the browser to draw. Before any page code. -->
+     color or tooltip is left for the browser to draw. Before any page code. -->
 <script src="Shared/controls.js"></script>
 <!-- A1's popups (popups.js): every popup backdrop dims and blurs like TaskHub's,
      a click outside closes it, a drag that ends outside never does. -->
@@ -5750,7 +5750,7 @@ body { max-width: 2000px; margin-inline: auto; }
   var CSS =
     '#uim-overlay{position:fixed;inset:0;z-index:2147483000;display:none;align-items:center;justify-content:center;background:rgba(14,14,16,.66);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);padding:20px;box-sizing:border-box;}'
   + '#uim-overlay.show{display:flex;}'
-  // Self-contained on purpose - it owns every colour, face and metric it uses,
+  // Self-contained on purpose - it owns every color, face and metric it uses,
   // so it renders identically whether it opens over the app or over the lock
   // screen before the app's own stylesheet has meant anything. The values are
   // RiftIQ's: its surfaces, its ProView purple, its three faces.
@@ -5765,7 +5765,7 @@ body { max-width: 2000px; margin-inline: auto; }
   + '#uim-err{font-family:\'IBM Plex Mono\',ui-monospace,monospace;font-size:12px;color:#d68a7c;min-height:15px;margin-bottom:4px;}'
   + '#uim-btns{display:flex;gap:10px;margin-top:20px;justify-content:flex-end;}'
   // A button is an OUTLINE in this program, and primary vs destructive differ
-  // by which colour that outline GLOWS - never by filling it in. A solid purple
+  // by which color that outline GLOWS - never by filling it in. A solid purple
   // block in the dialog would be the one control in RiftIQ that reads that way.
   + '#uim-btns button{flex:0 0 auto;min-height:38px;border:1px solid #45454c;background:transparent;border-radius:8px;padding:0 18px;font-family:\'IBM Plex Mono\',ui-monospace,monospace;font-size:12px;font-weight:700;letter-spacing:.2px;cursor:pointer;transition:border-color .18s,color .18s,box-shadow .18s;}'
   + '#uim-cancel{color:#adadb2;}'
@@ -6118,7 +6118,7 @@ body { max-width: 2000px; margin-inline: auto; }
 /* ══════════════════════════════════════════════════════════════════════════
    MAGI console.
 
-   Vanilla port of Veda's React/Vite frontend. The behaviour it describes is
+   Vanilla port of Veda's React/Vite frontend. The behavior it describes is
    hers; what changed is the shape (one file, no build) and how the page finds
    the backend (see `link` below). Comments explaining WHY something is the way
    it is are carried over — they document decisions that cost a debugging round
@@ -6138,7 +6138,7 @@ const show = (n, on) => { n.hidden = !on; };
    Two people, two MAGIs. Tony and Veda each get their own AI accounts, their
    own history, their own settings and their own password -- the same split
    index.html has had for its TaskHubs, built the same way and deliberately
-   sharing its colours so the suite reads as one product.
+   sharing its colors so the suite reads as one product.
 
    A profile is a DOCUMENT PATH plus a set of credentials, not an identity.
    Firebase auth stays a single anonymous session for the whole suite, exactly
@@ -6172,10 +6172,10 @@ const LAST_PROFILE_LS = "magi.lastProfile";
 // straight there. Per device, never synced -- which of you usually picks up
 // this particular phone is a fact about the phone, not about either person.
 const FAV_PROFILE_LS = "magi.favProfile";
-// A deliberate switch has to beat the favourite, or picking the other
+// A deliberate switch has to beat the favorite, or picking the other
 // profile would bounce you back on the reload that performs the switch.
 // sessionStorage, so it lasts as long as this tab and no longer: a NEW
-// window is a fresh start and gets the favourite again.
+// window is a fresh start and gets the favorite again.
 const PICK_SS = "magi.pick";
 // A prompt handed over by another A1 program belongs to a PERSON. TradeHub's
 // Analysis tab and the morning launcher (which builds the same link in
@@ -6225,12 +6225,12 @@ const PROFILE = {
   // Resolved synchronously, before any key constant below is evaluated. The
   // gate may change it, and when it does it reloads rather than reassigning.
   id: (() => {
-    // A handoff outranks everything, including a favourite pointing the
+    // A handoff outranks everything, including a favorite pointing the
     // other way: the link names the work, and the work is one person's.
     try {
       if (hasHandoffHash() || sessionStorage.getItem(HANDOFF_SS)) return pendingHandoffProfile();
     } catch {}
-    // Then this tab's explicit pick, the favourite, whoever was here last,
+    // Then this tab's explicit pick, the favorite, whoever was here last,
     // and the default.
     try {
       const p = sessionStorage.getItem(PICK_SS);
@@ -6300,7 +6300,7 @@ const lsKey = (name) => `magi.${PROFILE.id}.${name}`;
    suite draws from. They were Unicode dingbats -- ✦ ✚ ◈ ☰ ▦ -- which is why
    they never quite matched: a dingbat is whatever the platform's fallback font
    decides it is, so the set was inconsistent across devices and a couple
-   rendered in colour on Windows. These are drawn, so they are identical
+   rendered in color on Windows. These are drawn, so they are identical
    everywhere and inherit currentColor. */
 const ICON = (body, extra) =>
   '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" ' +
@@ -6361,9 +6361,9 @@ const IC = {
 /** An indeterminate spinner: a rotating arc, not a spinning glyph.
  *
  *  The old one was ◐ with a CSS rotation. A dingbat rotated by CSS wobbles --
- *  its ink is not centred in its em box, so it orbits instead of spinning --
+ *  its ink is not centered in its em box, so it orbits instead of spinning --
  *  and it was the first thing you saw when the doctor started. This is a
- *  stroked arc with a round cap, centred by construction. */
+ *  stroked arc with a round cap, centered by construction. */
 const SPINNER =
   '<svg class="spin-svg" viewBox="0 0 24 24" width="1em" height="1em" fill="none" ' +
   'stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">' +
@@ -7046,7 +7046,7 @@ const online = () => link.api !== null && (link.where === "local" || link.where 
 
    KEEP THIS TRUE. It is the only documentation most people will ever read,
    and a confidently wrong explanation is worse than none: it teaches you to
-   expect behaviour the program does not have. Any change to how a run fans
+   expect behavior the program does not have. Any change to how a run fans
    out, how completion is decided, what unticking a unit does, what the doctor
    checks, how long history is kept, or where the engine has to be, changes
    this panel IN THE SAME COMMIT. magi/tests/test_howitworks.py fails when the
@@ -7115,7 +7115,7 @@ const HOW = [
     a: [
       "<b>The prompt box continues the session.</b> Once a verdict is on screen the button says <b>Follow up</b>, and what you type next is the next turn of the same deliberation: every unit is given the conversation so far (the earlier questions and verdicts, trimmed to fit each site) followed by your new message. The earlier turns read top-down above the current one, each with its verdict and a <b>Units</b> fold holding what every unit said, and the prompt box docks under them. <b>New deliberation</b> starts an empty one.",
       "<b>While it runs, the box adds to the run.</b> The button says <b>Add to run</b>. A message sent before the chairman starts is handed to the chairman, who applies it to the verdict &mdash; your addition wins where it conflicts with the question. Until the chairman starts, <b>Edit</b> and <b>✕</b> on it change or take it back, and <b>Interrupt now</b> stops the units still answering (each site&rsquo;s Stop button) and asks each of them once more with what it had written and your notes &mdash; units that had already finished keep their answers; once per run. One that arrives after the chairman has started is <b>held</b> (edit it or &#x2715; it) and goes out as the next follow-up by itself when the verdict lands &mdash; from the tab that watched the run, never after a Halt, and as a draft instead if you have moved on. Up to ten per run; text only &mdash; files stay in the box for the next follow-up.",
-      "<b>Any History entry can be continued.</b> A session is one row (&ldquo;3 turns&rdquo;), titled by its first question and dated by its latest. Opening it brings back every turn with an empty box labelled Follow up &mdash; including deliberations from before follow-ups existed, ones made on another device or by the other engine (the memory is the thread&rsquo;s own turns, read from the cloud), and one whose earlier answer is no longer stored (its question still carries). A pin, a name, the 30-day window and Delete all apply to the whole session.",
+      "<b>Any History entry can be continued.</b> A session is one row (&ldquo;3 turns&rdquo;), titled by its first question and dated by its latest. Opening it brings back every turn with an empty box labeled Follow up &mdash; including deliberations from before follow-ups existed, ones made on another device or by the other engine (the memory is the thread&rsquo;s own turns, read from the cloud), and one whose earlier answer is no longer stored (its question still carries). A pin, a name, the 30-day window and Delete all apply to the whole session.",
     ],
   },
   {
@@ -7123,7 +7123,7 @@ const HOW = [
     a: [
       "<b>The box continues the session.</b> After a task, the button says <b>Follow up</b> (&ldquo;Follow up &middot; edits&rdquo; in Write): the next task is the next turn, and the agent is given every earlier prompt and answer. A command-line agent that ran the last turn on this PC picks up its own session where it left off. Read or Write is chosen per turn. Every follow-up also says what is actually in your folder &mdash; which earlier diffs were applied and which were denied &mdash; so an agent never assumes an edit you turned down. Earlier turns read top-down, their logs folded to one line, and the box docks under them. <b>New session</b> (or Clear) starts an empty one, and choosing another workspace does too: a session&rsquo;s memory is about its own folder.",
       "<b>While a task runs, the box messages it</b>, the way Claude Code in VS Code does. The button says <b>Send</b>. Claude and Codex take your message at their next step without stopping &mdash; it goes into the turn they are already running. Until the agent takes it, the message is <b>queued</b>: <b>Edit</b> and <b>✕</b> on its bubble change or take it back, and <b>Interrupt now</b> stops the current step and gives it the message at once (not a Halt: the task goes on). A browser unit gets it right after its current reply, or at once with Interrupt now (its site&rsquo;s Stop button; it is asked again with what it had written, and nothing half-written is applied). A Codex that cannot take messages mid-run (an older one) is stopped and carries on with your message, keeping its edits (&ldquo;Interrupted &mdash; continuing with your message&rdquo;). While a diff waits for Approve, a message sends it back: nothing is applied, the same agent revises it, and a new card follows. A message that arrives after the work is over goes out as the next follow-up by itself (from the tab that sent it, never after a Halt, and as a draft if you have moved on). Up to twenty per task; text only. Halt still wins.",
-      "<b>Any Code History entry can be continued.</b> A session is one row (&ldquo;3 turns&rdquo;), titled by its first prompt. Opening it brings back every turn with an empty box labelled Follow up &mdash; tasks from before follow-ups, ones run by the other engine or read from the cloud, and one whose transcript is no longer stored. If its workspace has no folder on this engine, it says so instead of quietly starting a new session. Pins, names, the 30-day window and Delete apply to the whole session.",
+      "<b>Any Code History entry can be continued.</b> A session is one row (&ldquo;3 turns&rdquo;), titled by its first prompt. Opening it brings back every turn with an empty box labeled Follow up &mdash; tasks from before follow-ups, ones run by the other engine or read from the cloud, and one whose transcript is no longer stored. If its workspace has no folder on this engine, it says so instead of quietly starting a new session. Pins, names, the 30-day window and Delete apply to the whole session.",
     ],
   },
   {
@@ -7170,8 +7170,8 @@ const HOW = [
     q: "Taking a result with you",
     a: [
       "Every finished result has a <b>Copy</b> button: the verdict, each unit&rsquo;s own answer, a brainstorm plan, an earlier round&rsquo;s draft, a Studio report. A run reopened from History has it too.",
-      "One click puts the result on the clipboard <i>twice</i>, and the app you paste into takes the one it understands: the original <b>markdown</b> for another model, a code editor or a commit message, and <b>formatted text</b> &mdash; headings, bold, lists, tables, colour, emoji &mdash; for a document or an email.",
-      "The colours are inverted on the way out. This console is white on black and a document is black on white, so pasting the colours verbatim would put near-white text on a white page; what lands keeps the hue and the hierarchy, set for paper.",
+      "One click puts the result on the clipboard <i>twice</i>, and the app you paste into takes the one it understands: the original <b>markdown</b> for another model, a code editor or a commit message, and <b>formatted text</b> &mdash; headings, bold, lists, tables, color, emoji &mdash; for a document or an email.",
+      "The colors are inverted on the way out. This console is white on black and a document is black on white, so pasting the colors verbatim would put near-white text on a white page; what lands keeps the hue and the hierarchy, set for paper.",
     ],
   },
   {
@@ -7709,7 +7709,7 @@ function renderOfflineNote() {
    Evangelion deliberation sequence -- the right idea, played through every odd
    harmonic at full strength, and wearing at 2kHz every 1.6 seconds. Then
    struck sines with an octave partial, which fixed the harshness and landed
-   somewhere anonymous: an octave adds no colour, so it read as a clean beep
+   somewhere anonymous: an octave adds no color, so it read as a clean beep
    rather than as an instrument.
 
    Then struck glass on stacked fifths, which fixed the anonymity and brought
@@ -7839,7 +7839,7 @@ window.addEventListener("touchend", unlockAudio, { capture: true, passive: true 
  *  (an Evangelion console) carried by every odd harmonic at full strength, and
  *  genuinely tiring over a two-minute run. Then struck sines with an octave
  *  partial: clean, and a little anonymous, because an octave is the one
- *  interval that adds no colour.
+ *  interval that adds no color.
  *
  *  Then struck glass, with bell partials at 2.76x and 5.40x. Those ratios are
  *  what a tubular bell really has, and they are also why a bell needs a
@@ -7961,7 +7961,7 @@ const beepResolved = () => {
 
 /** No quorum: the same gesture inverted. Falling, and landing on a low D that
  *  is still ringing after everything above it has gone -- with an F natural on
- *  the way down, so what is left is a minor colour rather than a buzzer. It
+ *  the way down, so what is left is a minor color rather than a buzzer. It
  *  should read as "this did not land", never as an alarm. */
 const beepBlocked = () => {
   strike({ freq: N.A4, at: 0,    dur: 1.10, gain: 0.051, bright: 0.7, pan: 0.20, wet: 0.32 });
@@ -8035,9 +8035,9 @@ const WORKING = new Set(["queued", "launching", "navigating", "typing", "waiting
 /** The MAGI units are named systems, not brands — each member gets one. */
 // Adam and Lilith are the two seeds of life; the first four are the MAGI
 // themselves. A fifth unit needed a name that belongs to the same story.
-/* Each unit's name and colour, known to the console itself.
+/* Each unit's name and color, known to the console itself.
  *
- *  The colour used to come ONLY from the engine's provider list, so on a
+ *  The color used to come ONLY from the engine's provider list, so on a
  *  device that had not reached the engine yet -- a phone, a fresh tab, the
  *  first second after load -- every unit dot in the queue fell back to grey,
  *  and a row stopped saying who it was going to ask. Same values as
@@ -8062,7 +8062,7 @@ function knownUnits() {
   });
 }
 
-/** One unit's colour, never grey for a unit MAGI knows. */
+/** One unit's color, never grey for a unit MAGI knows. */
 function unitAccent(id) {
   const p = (S.providers || []).find((x) => x.id === id)
          || UNIT_FALLBACK.find((x) => x.id === id);
@@ -8922,7 +8922,7 @@ function boldLead(text) {
   return { label: m[1].replace(/[:：]\s*$/, "").trim(), rest, joined: !labelled && /^[,;.)\]a-z]/.test(rest) };
 }
 
-/** A list, as cards when it is a list of labelled points, as numbered steps
+/** A list, as cards when it is a list of labeled points, as numbered steps
  *  when it is ordered, and as a plain list otherwise. */
 function briefList(list) {
   const items = list.items;
@@ -8975,7 +8975,7 @@ function briefList(list) {
   return renderList(list);
 }
 
-/* What a model writes, recognised as more than prose. Every unit reaches for
+/* What a model writes, recognized as more than prose. Every unit reaches for
    the same handful of devices -- a bold label on its own line over a list
    ("**Bullish if:**"), a bold run of tickers, "**Important:**" asides,
    "A ↑ → B ↑ → C ↓" chains -- so recognising them is what lets an answer from
@@ -9024,7 +9024,7 @@ function briefFlow(text) {
 }
 
 function briefBlocks(host, blocks) {
-  let groups = null;             // the grid a run of labelled groups shares
+  let groups = null;             // the grid a run of labeled groups shares
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
     if (b.kind === "hr") continue;                  // cards already separate
@@ -9313,23 +9313,23 @@ function briefBody(text, opts = {}) {
                  what a markdown editor wants, and what a commit message
                  wants. Emoji are just characters and survive as themselves.
      text/html   the rendered thing, with its styling inlined, for a document
-                 or an email -- headings, bold, lists, tables and colour.
+                 or an email -- headings, bold, lists, tables and color.
 
-   WHY THE COLOURS ARE FLIPPED ON THE WAY OUT. This console is white-on-black;
-   documents are black-on-white. Copying the computed colours verbatim would
-   paste near-white text onto a white page -- technically "the colours", and
-   unreadable. So each colour's LIGHTNESS is inverted while its hue and
+   WHY THE COLORS ARE FLIPPED ON THE WAY OUT. This console is white-on-black;
+   documents are black-on-white. Copying the computed colors verbatim would
+   paste near-white text onto a white page -- technically "the colors", and
+   unreadable. So each color's LIGHTNESS is inverted while its hue and
    saturation are kept: the gold stays gold, the green stays green, the near
    white becomes near black, and the muted greys stay muted rather than
-   flattening into one colour. What arrives looks like the panel, set for
+   flattening into one color. What arrives looks like the panel, set for
    paper.
 
-   Only typography is inlined -- colour, weight, slant, monospace, underline,
+   Only typography is inlined -- color, weight, slant, monospace, underline,
    pre-wrap. Deliberately NOT the box model: this console's padding, widths
    and flex layout are for a 2000px console, and carrying them into a Word
    document is what makes pasted HTML look broken. */
 
-/** rgb(...) -> a colour that reads on white, keeping hue and saturation. */
+/** rgb(...) -> a color that reads on white, keeping hue and saturation. */
 function forPaper(css) {
   const m = /rgba?\(([^)]+)\)/.exec(css || "");
   if (!m) return null;
@@ -9355,7 +9355,7 @@ function forPaper(css) {
  *
  *  Walked in parallel rather than read from the clone: a detached node has no
  *  computed style at all, so the original is the only thing that can answer
- *  what colour anything actually is. */
+ *  what color anything actually is. */
 function inlineStyle(src, dst) {
   const cs = getComputedStyle(src);
   const out = [];
@@ -9507,7 +9507,7 @@ function paintIcons(root) {
 }
 
 /** A drawn spinner element. The old one rotated the dingbat ◐, whose ink is
- *  not centred in its em box -- so it orbited rather than spun, which is what
+ *  not centered in its em box -- so it orbited rather than spun, which is what
  *  made the doctor look broken the moment it started. */
 function spinnerEl() {
   const n = el("span", "spin");
@@ -9737,7 +9737,7 @@ function updateNode(p) {
   }
   if (p.low_confidence) {
     // No glyph: U+26A0 is one of the few characters here with EMOJI
-    // presentation, so it rendered as a colour pictograph among monochrome
+    // presentation, so it rendered as a color pictograph among monochrome
     // dingbats. The amber already carries the caution.
     const w = el("div", null, "End of response inferred, not confirmed — may be truncated");
     w.style.cssText = "color:var(--amber);font-size:10px;margin-top:10px;letter-spacing:.4px";
@@ -9764,7 +9764,7 @@ function renderGrid() {
   for (const p of S.panels) grid.append(buildNode(p));
 
   // The core owns its own grid column, so it renders once and stays
-  // vertically centred against the units beside it.
+  // vertically centered against the units beside it.
   const cell = el("div", "magi-core-cell");
   const core = el("div", "core");
   core.id = "core";
@@ -10362,7 +10362,7 @@ function updateEnabled() {
   const busy = S.running || S.refining || (S.bs && S.bs.busy);
   const up = online();
   // In Code Mode the buttons below belong to a council run, which is not
-  // what this box does there. Held, and labelled with what they WILL do,
+  // what this box does there. Held, and labeled with what they WILL do,
   // rather than hidden: a control that vanishes teaches you the mode has
   // fewer capabilities, when it simply has not been built yet.
   const coding = typeof codeMode === "function" && codeMode();
@@ -10407,7 +10407,7 @@ function updateEnabled() {
   $("btnRefine").className = `qbar-refine ${S.refining ? "busy" : ""}`;
   const rico = $("btnRefine").querySelector(".qbar-refine-ico");
   // The same stroked arc the doctor spins. The old glyph was a dotted circle
-  // whose ink is not centred in its em box, so it orbited rather than spun.
+  // whose ink is not centered in its em box, so it orbited rather than spun.
   if (S.refining) rico.innerHTML = SPINNER;
   else rico.textContent = "✦";
   $("btnRefine").querySelector(".qbar-refine-txt").textContent = S.refining ? "Refining…" : "Refine";
@@ -11686,7 +11686,7 @@ function onHandoffHash() {
 
 /* A prompt TradeHub sends while a council is running (or one is already
  * waiting) becomes a row in MAGI's queue (2026-11-09), not an invisible
- * "1 prompt queued" line: it shows in the queue drawer, labelled with where it
+ * "1 prompt queued" line: it shows in the queue drawer, labeled with where it
  * came from, with the units it was sent with, and it can be edited (text and
  * units), reordered or removed like any queued prompt. The queue is started
  * so it convenes by itself: queueDrain waits out the running council first
@@ -11907,7 +11907,7 @@ function ackSettled() {
 
 /** Halt a run -- and make the FIRST click do it.
  *
- *  Cancelling is cooperative on the engine: it sets an event, and a provider
+ *  Canceling is cooperative on the engine: it sets an event, and a provider
  *  acts on it at the points where it can safely stop. That is the right design
  *  and it is not instant, so this used to POST, await the response, and change
  *  nothing at all on screen. The units went on saying "thinking", the tone went
@@ -12142,7 +12142,7 @@ function turnFromRecord(data, id, local) {
       ...(notes.followup || []).map((text) => ({ text, applied: "followup" })),
       ...(notes.unapplied || []).map((text) => ({ text, applied: "unapplied" })),
     ],
-    // Studio cards travelled with a cloud body; a local run asks the engine.
+    // Studio cards traveled with a cloud body; a local run asks the engine.
     studio: local ? null : (data.studio || []),
   };
 }
@@ -12176,7 +12176,7 @@ function historyGroupOf(id) {
 
 /* Open a History entry: the WHOLE session, every turn, ready to continue.
  *
- *  The composer is left EMPTY and labelled Follow up -- what is typed next is
+ *  The composer is left EMPTY and labeled Follow up -- what is typed next is
  *  the session's next turn, carrying its memory. That holds for a run from
  *  before follow-ups (a one-turn session), for one made on another device or
  *  by another engine (its turns come from the cloud), and for a turn whose
@@ -12223,7 +12223,7 @@ function showSession(sess) {
   S.preRefine = null;
   setQuestion("");
   resetStudio();
-  // Studio cards travelled with the body, so a card generated on the PC
+  // Studio cards traveled with the body, so a card generated on the PC
   // opens on the phone without regenerating it -- each one costs a real
   // browser run, so re-earning them would be the expensive mistake here.
   for (const c of (has && last.studio) || []) {
@@ -12522,7 +12522,7 @@ function renderDoctor(data) {
     thead.append(htr);
     const tb = el("tbody");
     for (const x of d.selectors) {
-      // Colour on `status`, not on ok. A field that cannot match while the
+      // Color on `status`, not on ok. A field that cannot match while the
       // chat is idle is not a fault, and painting it red made a healthy
       // install look catastrophically broken.
       const st = x.status || (x.ok ? "ok" : "miss");
@@ -12609,7 +12609,7 @@ function accStatus(a) {
    One builder for every row on Accounts (browser units, coding agents,
    GitHub), so the three sections read the same, and the same as ORCA's
    Accounts page (ORCA browserAccounts.ts accountCard): the unit's letter in
-   its colour, the name with its status pills, a line of facts under it
+   its color, the name with its status pills, a line of facts under it
    (the editable label first), one main action and a ⋯ menu for the rest. */
 function accSecRow(title, ...right) {
   const row = el("div", "acc-sec-row");
@@ -19279,7 +19279,7 @@ function renderUnitChips() {
       b.title = `${p.display_name}: ${unitLimLine(use)}`;
     }
     if (CHAIR.id === p.id) {
-      // A star, not a colour or a border: the chip already uses both for the
+      // A star, not a color or a border: the chip already uses both for the
       // unit's identity and for whether it is ticked.
       const st = el("span", "chip-chair");
       st.innerHTML = IC.chair;
@@ -19559,7 +19559,7 @@ async function unitCheckNow(id) {
    Per unit, per person: the engine keeps the pick in the profile's own
    accounts.json, beside the chairman. "Site default" (first, and what
    nothing-chosen means) leaves the site's picker alone -- exactly the
-   behaviour before U4. A pick is made on the unit's next turn, before it
+   behavior before U4. A pick is made on the unit's next turn, before it
    types; one the site will not give is never a failed run: the unit answers
    on what it gets and its card says "Asked for X, got Y". Only Claude, Gemini
    and Grok have a picker an account can drive. The list is what MAGI saw on
@@ -20407,7 +20407,7 @@ async function cancelStudio(kind) {
   try {
     await fetch(`${link.api}/api/runs/${S.runId}/studio/${jobId}/cancel`,
                 authed({ method: "POST" }));
-  } catch { /* the card is already shown as cancelled; nothing to add */ }
+  } catch { /* the card is already shown as canceled; nothing to add */ }
 }
 
 function renderStudioNav() {
@@ -22382,7 +22382,7 @@ const VIDEO_PAINT = {
 };
 
 /** Background: deep gradient, three slow orbs that drift toward the current
- *  scene's colour, and a faint dot grid -- motion even while the text holds. */
+ *  scene's color, and a faint dot grid -- motion even while the text holds. */
 function vBackground(ctx, T, acc, accPrev, mix) {
   const W = VID.W, H = VID.H;
   const g = ctx.createLinearGradient(0, 0, W, H);
@@ -22969,7 +22969,7 @@ function renderVideo(script) {
     if (rec._restoreCc) rec._restoreCc();
     pause();
     try { rec.stop(); } catch {}
-    if (cancelled) note.textContent = "Export cancelled.";
+    if (cancelled) note.textContent = "Export canceled.";
   }
 
   play.onclick = toggle;
@@ -23069,7 +23069,7 @@ function normaliseQuestion(q) {
   };
 }
 
-/** Who wrote the finished plan, and on which model: the last finalise turn.
+/** Who wrote the finished plan, and on which model: the last finalize turn.
  *  null before a plan exists; model "" on sessions from before it was kept. */
 function planChairOf(turns) {
   const t = [...(turns || [])].reverse().find((x) => x.role === "chairman"
@@ -23115,7 +23115,7 @@ function roundsFromTurns(turns) {
       });
     } else if (t.role === "chairman" && t.parsed_json) {
       const p = t.parsed_json;
-      // The finalise turn holds the finished plan, not a round merge; the plan
+      // The finalize turn holds the finished plan, not a round merge; the plan
       // has its own view and must not masquerade as a round (planChairOf).
       if (p.kind === "plan") continue;
       round.chairman_model = t.model || "";
@@ -23239,7 +23239,7 @@ async function openBsSession(id) {
   setView("brainstorm");
 }
 
-/** Subscribes to a round or finalise job. Both stream the same per-member
+/** Subscribes to a round or finalize job. Both stream the same per-member
  *  events the council grid already renders, so they feed it unchanged. */
 function listenBs(sid, jobId, kind) {
   const es = new EventSource(streamUrl(`/api/brainstorm/${sid}/job/${jobId}/stream`));
@@ -23289,7 +23289,7 @@ function listenBs(sid, jobId, kind) {
       // to show for the minutes it cost.
       await refreshTurns(sid);
       Object.assign(S.bs, { busy: false, phase: "idle" });
-      // Finalise failure puts the session back to active server-side, so the
+      // Finalize failure puts the session back to active server-side, so the
       // local view has to agree or the retry button stays hidden.
       if (kind === "finalize") S.bs.status = "active";
       closeBsStream();
@@ -23446,12 +23446,12 @@ async function bsFinalize() {
     form.append("answers", answersPayload());
     const res = await fetch(`${link.api}/api/brainstorm/${S.bs.sessionId}/finalize`,
                             authed({ method: "POST", body: form }));
-    if (!res.ok) throw new Error(((await res.json()) || {}).detail || "Could not finalise.");
+    if (!res.ok) throw new Error(((await res.json()) || {}).detail || "Could not finalize.");
     const { job_id } = await res.json();
     listenBs(S.bs.sessionId, job_id, "finalize");
   } catch (e) {
     Object.assign(S.bs, {
-      error: (e && e.message) || "Could not finalise the plan.",
+      error: (e && e.message) || "Could not finalize the plan.",
       busy: false, phase: "idle", status: "active",
     });
     renderBsView(); updateEnabled();
@@ -23482,7 +23482,7 @@ function bsReset() {
   // setView, not the two renderers directly. They redraw the panel but not
   // the things AROUND it: the units row stays hidden because its `hidden` is
   // set by setView from bs.sessionId, and the idle class stays off, so the
-  // composer loses its centred offset and the whole screen jumps to the top.
+  // composer loses its centered offset and the whole screen jumps to the top.
   setView("brainstorm");
 }
 
@@ -23560,7 +23560,7 @@ function renderBsNav() {
 
 const BS_PHASES = ["council", "critique", "merging", "writing", "reviewing"];
 
-/** Which phase a round or finalise job is in, from one stream message.
+/** Which phase a round or finalize job is in, from one stream message.
  *  The engine says so itself: a `phase` event at each step, and the current
  *  one in `init`, so a reload picks up where the job really is. The chairman's
  *  own "… is merging / is writing / is checking" line is the only other thing
@@ -23599,7 +23599,7 @@ function bsCallout(kind, cause, remedy) {
 }
 
 /** One question as a card: header chip, the question, then either selectable
- *  options or a text input. Modelled on Claude Code's AskUserQuestion, which is
+ *  options or a text input. Modeled on Claude Code's AskUserQuestion, which is
  *  the interaction this is meant to feel like. */
 function questionCard(index, question, disabled) {
   const answer = S.bs.answers[index];
@@ -24184,7 +24184,7 @@ function renderBsView() {
 
     const past = bs.sessions.filter((y) => !bsExpired(y));
     if (bs.sessions.length) {
-      // Hidden or shown by one centred button, remembered per profile: the
+      // Hidden or shown by one centered button, remembered per profile: the
       // list is reference, and on a phone it pushed the composer's caption
       // and the units off the screen you open to start something new.
       const shown = !bsPastHidden();
@@ -25599,7 +25599,7 @@ async function codeDeleteTask(r) {
 
 /** Open a session (a History entry): EVERY turn -- each replayed from this
  *  engine while it holds the task, else read from its saved copy, else its
- *  prompt alone ("no longer stored") -- with the box EMPTY and labelled
+ *  prompt alone ("no longer stored") -- with the box EMPTY and labeled
  *  Follow up: what is typed next is the next turn of THIS session, whichever
  *  engine or device ran the earlier ones. A last turn still running in this
  *  engine opens attached. Takes a session entry or a single task row. */
@@ -25722,7 +25722,7 @@ async function cloudPublishToken(tok, onlyIfEmpty) {
    a coding task waited behind every council prompt ahead of it and a council
    rate limit held up the coding tasks -- two unrelated lines of work forced
    into single file. The engine already keeps them apart where it matters: a
-   browser profile both want is serialised there (launcher._profile_lock),
+   browser profile both want is serialized there (launcher._profile_lock),
    and Code Mode runs one task at a time (codeQueueRun waits on codeBusy).
    Everything below takes the lane it acts on; a row finds its own by kind.
    ════════════════════════════════════════════════════════════════════════ */
@@ -25765,7 +25765,7 @@ const DEVICE_ID = (() => {
 })();
 
 /* The actual File objects for queued attachments, by item id.
-   Deliberately NOT in a lane's items: those are what gets serialised to
+   Deliberately NOT in a lane's items: those are what gets serialized to
    Firestore, and a File cannot be and must not be. */
 const QUEUE_FILES = new Map();
 
@@ -26049,9 +26049,9 @@ function queueEdit(id) {
       // browser's default button text -- a different-looking font.
       const b = el("button", `chip${isCode ? " code-chip" : ""}${on ? " on" : ""}`);
       b.type = "button";
-      // Filled exactly as the composer's row fills them -- the colour IS
+      // Filled exactly as the composer's row fills them -- the color IS
       // the ticked state there, and a chip that reads as ticked in one
-      // place and unticked in another is worse than no colour at all.
+      // place and unticked in another is worse than no color at all.
       if (on) { b.style.background = p.accent; b.style.borderColor = p.accent; }
       else { b.style.color = p.accent; b.style.borderColor = p.accent + "66"; }
       b.append(el("span", "chip-model", p.name), el("span", "chip-unit", p.sub));
@@ -26422,7 +26422,7 @@ async function resumeBrainstorm() {
     await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
   }
   // The step the pin last saw, until the stream's `init` says where the job
-  // really is -- a finalise starts with the members too, so guessing
+  // really is -- a finalize starts with the members too, so guessing
   // "writing" from the kind of job was wrong.
   Object.assign(S.bs, {
     busy: true,
@@ -27024,7 +27024,7 @@ function renderQueue() {
       meta.append(rw);
     }
 
-    // Who is being asked, as colour rather than seven names.
+    // Who is being asked, as color rather than seven names.
     const who = (isCode ? it.agents : it.units) || [];
     const units = el("span", "q-units");
     for (const id of who) {
@@ -27267,7 +27267,7 @@ async function codeQueueOpen(it) {
   setView("codeHistory");
 }
 
-/** An agent's name and colour for a queued row, whether or not this device
+/** An agent's name and color for a queued row, whether or not this device
  *  has loaded Code Mode's agents. */
 function codeAgentInfo(id) {
   const m = codeMembers().find((x) => x.id === id);
@@ -27368,7 +27368,7 @@ function savePins() {
  *  at all; unpinning stamps it, so every pin/unpin gives a fresh 30 days.
  *
  *  Items never pinned have no entry and fall back to created_at, which is the
- *  behaviour everything already had.
+ *  behavior everything already had.
  */
 const UNPIN_KEY = lsKey("unpinned");
 const UNPINNED_AT = (() => {
@@ -28276,7 +28276,7 @@ function selectProfile(id) {
     unlockGate();
     return;
   }
-  // Beats the favourite for this tab, so switching actually switches. Its
+  // Beats the favorite for this tab, so switching actually switches. Its
   // own try, and first: with both in one block a store that refused the
   // other write skipped this one, and the reload landed back on Tony.
   try { sessionStorage.setItem(PICK_SS, id); } catch {}
@@ -28303,7 +28303,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 /** A profile's avatar. An `ink` profile (Tony) gets a drawn fleur-de-lis in
- *  the profile colour, em-sized to sit like Veda's ✦: the ⚜️ emoji is
+ *  the profile color, em-sized to sit like Veda's ✦: the ⚜️ emoji is
  *  always gold, and a glyph's size depends on the font. */
 function avatar(tag, cls, p) {
   if (!p.ink) return el(tag, cls, p.emoji);
@@ -28653,7 +28653,7 @@ function attachScrollbar(sc, z) {
     thumb.setPointerCapture(e.pointerId);
     const r = sc.getBoundingClientRect();
     const th = thumb.offsetHeight;
-    // Grab OFFSET, not thumb centre: jumping the thumb to the finger on
+    // Grab OFFSET, not thumb center: jumping the thumb to the finger on
     // contact throws away the reader's position before the drag even starts.
     const grab = e.clientY - thumb.getBoundingClientRect().top;
     const travel = Math.max(1, r.height - th);
@@ -28832,7 +28832,7 @@ async function hardReload() {
   // the resize handle or a unit reorder took the pointer. But a touch pointer
   // is captured IMPLICITLY by whatever it lands on, so that event fires just
   // before the first move of every touch -- and every pull on a phone was
-  // cancelled before it began. Pulling here simply never worked. The controls
+  // canceled before it began. Pulling here simply never worked. The controls
   // that capture are excluded by OWNED instead, and a unit reorder that is
   // somehow live mid-pull is checked for directly in touchmove.
 

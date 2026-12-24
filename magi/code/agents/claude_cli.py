@@ -277,7 +277,7 @@ def _target(inp: dict[str, Any]) -> str:
 
 
 def parse_line(line: str) -> dict[str, Any] | None:
-    """One stream-json line -> a normalised event, or None to ignore it.
+    """One stream-json line -> a normalized event, or None to ignore it.
 
     Pure, so it can be tested against a recorded run without a CLI.
     """
