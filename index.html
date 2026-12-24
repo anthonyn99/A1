@@ -9849,7 +9849,7 @@ function App(){
   const tgDelete=async q=>{
     const t=q.text.length>90?q.text.slice(0,90).trim()+"…":q.text;
     const msg="Delete “"+t+"”? This can’t be undone.";
-    const ok=window.uiConfirm?await window.uiConfirm(msg,{title:"Delete quote",okLabel:"Delete",cancelLabel:"Cancel",danger:true}):window.confirm(msg);
+    const ok=window.uiConfirm?await window.uiConfirm(msg,{title:"Delete quote",okLabel:"Delete",cancelLabel:"Cancel",danger:true}):false;
     if(!ok)return;
     if(tgEdit&&tgEdit.id===q.id)setTgEdit(null);
     setTgQuotes(tgQuotesRef.current.filter(x=>x.id!==q.id));
