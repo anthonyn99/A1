@@ -126,10 +126,10 @@ const periodOf = (t, kind, intraday) => (kind === 'weekly' ? mondayOf(t) : nyClo
  *   onProgress ({ share }) about every 5% of the timeline
  *   uncapped   { notional } (shadow only, 2026-12-05 night, Tony: "Do unlimited shadow trades, whatever is being tested,
  *              uncapped"): every signal is taken, no position cap, no cash limit, each position about `notional` dollars
- *   deskRegime core/desk-regime.js deskRegimeSeries(SPY daily) (Batch 5 D4): each trade is labelled with the Desk regime
+ *   deskRegime core/desk-regime.js deskRegimeSeries(SPY daily) (Batch 5 D4): each trade is labeled with the Desk regime
  *              it opened in, and a spec with `regimes` opens only on the days listed
  *   deskTape   core/desk-tape.js tapeBook(the funds' bars on the spec's intraday frame) (Tony 2026-12-09): each trade is
- *              labelled with ITS TICKER's session (SPY + QQQ + its sector fund, desk-tape.js tapeFunds); an older caller's
+ *              labeled with ITS TICKER's session (SPY + QQQ + its sector fund, desk-tape.js tapeFunds); an older caller's
  *              deskTapeSeries(SPY) still works (every ticker reads SPY); a spec with `tapes` opens only in those, and a Day or Scalp spec whose
  *              `regimes` leave the day out still opens when the session backs its side (desk-tape.js entryCheck)
  *   caps       { maxPosition, maxDeployed } (Batch 11 E1e, opt-in): the bot's own caps (core/risk-book.js LIMITS, the deployed

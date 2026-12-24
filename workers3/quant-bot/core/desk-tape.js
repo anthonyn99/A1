@@ -12,7 +12,7 @@
 //   selloff    down 0.75% or more, not bouncing
 // Each ticker reads ITS OWN market (Tony 2026-12-09, later): SPY always, the Nasdaq 100 (QQQ) when it is a Nasdaq 100
 // stock, and its own sector fund (SOXX for chips, XLF for banks, ...), never a sector it is not in. The funds' moves are
-// averaged (equal weights) and labelled as above: NVDA reads SPY + QQQ + SOXX, JPM reads SPY + XLF, a fund reads SPY and
+// averaged (equal weights) and labeled as above: NVDA reads SPY + QQQ + SOXX, JPM reads SPY + XLF, a fund reads SPY and
 // itself, a ticker with no known sector reads SPY alone. tapeFunds() names them; tickerTape() blends one moment's reads;
 // tapeBook() does it at any past time for the backtest and the shadow.
 // When SPY is within 0.15% of the previous close, the move since today's open decides (a gap down bought back up is an

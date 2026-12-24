@@ -36,7 +36,7 @@ export const LEADING = 'Leading', WEAKENING = 'Weakening', LAGGING = 'Lagging', 
 
 /** Rotation, as on a relative rotation graph → `{ ratio, momentum, quadrant }`
  *  (three series). `rs = 100·c/b`; `ratio = 100·rs/SMA(rs, n)`;
- *  `momentum = 100·ratio/SMA(ratio, n)`; both centre on 100. Quadrant: ratio
+ *  `momentum = 100·ratio/SMA(ratio, n)`; both center on 100. Quadrant: ratio
  *  and momentum ≥ 100 Leading; ratio ≥ 100 only Weakening; neither Lagging;
  *  momentum ≥ 100 only Improving. */
 export function rotation(c, bench, n = 10) {

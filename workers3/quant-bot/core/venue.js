@@ -89,7 +89,7 @@ export function orderText(o) {
   const how = o.type === 'market' ? 'at market' : o.type === 'limit' ? `with a limit at ${px(num(o.limit_price))}` : o.type === 'stop' ? `on a stop at ${px(num(o.stop_price))}`
     : o.type === 'stop_limit' ? `on a stop at ${px(num(o.stop_price))}, limit ${px(num(o.limit_price))}` : `with a trailing stop ${o.trail_percent != null ? o.trail_percent + '%' : '$' + o.trail_price} behind`;
   const legs = o.order_class === 'bracket' ? `, then a target at ${px(num(o.take_profit.limit_price))} and a stop at ${px(num(o.stop_loss.stop_price))}` : '';
-  const tif = o.time_in_force === 'gtc' ? 'good till cancelled'
+  const tif = o.time_in_force === 'gtc' ? 'good till canceled'
     : o.session === 'night' ? 'in the overnight session (8 PM to 4 AM New York)' : o.session === 'all_day' ? 'for 24 hours (8 PM to 8 PM New York)'
     : 'for today' + (o.extended_hours ? ', extended hours too' : '');
   return `PAPER: ${side} ${size} ${o.symbol} ${how}${legs}, ${tif}.`;
@@ -126,7 +126,7 @@ export const CAPABILITIES = {
     note: 'Alpaca paper: fills against live quotes; brackets, OCO, OTO; trailing stops on single orders.' },
   webull: { label: 'Webull', types: TYPES, tifs: TIFS, classes: CLASSES, fractional: false, notional: false, trailingTifs: ['day'],
     extended: 'limit orders', sessions: ['core', 'all', 'night', 'all_day'], clientIdMax: 32, defaultCapital: 1000000,
-    note: 'Webull paper (sandbox): day orders and brackets go in only during market hours; a GTC order can be placed, changed and cancelled any time; trailing stops are day orders.' },
+    note: 'Webull paper (sandbox): day orders and brackets go in only during market hours; a GTC order can be placed, changed and canceled any time; trailing stops are day orders.' },
   cortex: { label: 'Helios', readOnly: true, types: [], tifs: [], classes: [], fractional: false, notional: false, trailingTifs: [],
     extended: false, sessions: [], clientIdMax: 0 },
 };
