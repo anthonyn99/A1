@@ -167,7 +167,7 @@
       case 'add_task':
         if (a.box === 'dailyHabits') return { icon: '✦', label: 'HABIT ADDED', detail: t };
         if (a.box === 'shortTermGoals' || a.box === 'longTermGoals') return { icon: '◆', label: 'GOAL ADDED', detail: t };
-        return { icon: '✓', label: (a.kind === 'event' || a.time) ? 'EVENT ADDED' : 'TASK ADDED', detail: [t || (a.altSeqTitles || []).join(' / '), when].filter(Boolean).join(' · ') + (a.notify ? ' · 🔔' : '') };
+        return { icon: '✓', label: (a.kind === 'event' || a.time) ? 'EVENT ADDED' : 'TASK ADDED', detail: [t || (a.altSeqTitles || []).join(' / '), when].filter(Boolean).join(' · ') + (a.notify ? ' · REMINDER' : '') };
       case 'edit_task': return { icon: '✎', label: 'UPDATED', detail: t };
       case 'remove_task': return { icon: '✕', label: 'REMOVED', detail: t };
       case 'toggle_task': return { icon: a.done === false ? '○' : '✓', label: a.done === false ? 'UNCHECKED' : 'COMPLETED', detail: t };
@@ -180,12 +180,12 @@
       case 'go_to_date': return { icon: '◎', label: 'NAVIGATING', detail: fmtDate(a.date) };
       case 'set_edit_mode': return { icon: '✎', label: 'EDIT MODE', detail: a.on ? 'ON' : 'OFF' };
       case 'refresh_quote': return { icon: '❝', label: 'NEW QUOTE', detail: '' };
-      case 'timer_set': return { icon: '⏱', label: 'TIMER', detail: pad2(a.minutes || 0) + ':00' };
-      case 'timer_start': return { icon: '⏱', label: 'TIMER', detail: 'RUNNING' };
-      case 'timer_stop': return { icon: '⏱', label: 'TIMER', detail: 'PAUSED' };
-      case 'timer_reset': return { icon: '⏱', label: 'TIMER', detail: 'RESET' };
-      case 'timer_open': return { icon: '⏱', label: 'TIMER', detail: 'OPEN' };
-      case 'timer_close': return { icon: '⏱', label: 'TIMER', detail: 'CLOSED' };
+      case 'timer_set': return { icon: '◷', label: 'TIMER', detail: pad2(a.minutes || 0) + ':00' };
+      case 'timer_start': return { icon: '◷', label: 'TIMER', detail: 'RUNNING' };
+      case 'timer_stop': return { icon: '◷', label: 'TIMER', detail: 'PAUSED' };
+      case 'timer_reset': return { icon: '◷', label: 'TIMER', detail: 'RESET' };
+      case 'timer_open': return { icon: '◷', label: 'TIMER', detail: 'OPEN' };
+      case 'timer_close': return { icon: '◷', label: 'TIMER', detail: 'CLOSED' };
       case 'undo': return { icon: '↶', label: 'UNDONE', detail: '' };
       case 'redo': return { icon: '↷', label: 'REDONE', detail: '' };
       case 'rules_add': return { icon: '☐', label: 'RULE ADDED', detail: t };
@@ -204,8 +204,8 @@
       case 'prep_open': return { icon: '✦', label: 'STARTING', detail: t };
       case 'prep_show': return { icon: '✦', label: 'PREP PANEL', detail: t };
       case 'clear_reminder': return { icon: '🔕', label: 'REMINDER CLEARED', detail: t };
-      case 'timer_mode': return { icon: '⏱', label: 'TIMER', detail: String(a.mode || '').toUpperCase() };
-      case 'timer_add': return { icon: '⏱', label: 'TIMER', detail: (a.minutes > 0 ? '+' : '') + a.minutes + ' MIN' };
+      case 'timer_mode': return { icon: '◷', label: 'TIMER', detail: String(a.mode || '').toUpperCase() };
+      case 'timer_add': return { icon: '◷', label: 'TIMER', detail: (a.minutes > 0 ? '+' : '') + a.minutes + ' MIN' };
       case 'rules_run': return { icon: '☐', label: 'RULES CHECK', detail: 'NOW' };
       case 'rules_check': return { icon: '☑', label: 'RULE TICKED', detail: t };
       case 'rules_move': return { icon: '☐', label: 'RULE MOVED', detail: t };
@@ -218,7 +218,7 @@
       case 'week_view': return { icon: '▤', label: 'WEEK', detail: a.collapsed === false ? 'EXPANDED' : 'COLLAPSED' };
       case 'goals_tab': return { icon: '◆', label: 'GOALS', detail: /long/i.test(a.tab || '') ? 'LONG TERM' : 'SHORT TERM' };
       case 'month_shift': return { icon: '◎', label: 'MONTH', detail: (a.by > 0 ? 'NEXT' : 'PREVIOUS') };
-      case 'lock_app': return { icon: '🔒', label: 'LOCKED', detail: String(a.target || '').toUpperCase() };
+      case 'lock_app': return { icon: '⊘', label: 'LOCKED', detail: String(a.target || '').toUpperCase() };
       case 'journal_entry': return { icon: '✎', label: 'JOURNAL ENTRY', detail: a.title || clip(a.text, 30) };
       case 'start_class': return { icon: '▶', label: 'CLASS', detail: a.name || t };
       case 'plan_add': return { icon: '✧', label: 'PLAN IDEA', detail: t };

@@ -514,7 +514,7 @@ section('worker: state shaping');
   {
     const card = (a) => T.cardFor(a) || {};
     t('add_task → TASK ADDED with title and date', card({ type: 'add_task', box: 'calendar', title: 'Buy milk', date: '2026-11-06' }).label === 'TASK ADDED' && card({ type: 'add_task', box: 'calendar', title: 'Buy milk', date: '2026-11-06' }).detail === 'Buy milk · FRI 6 NOV');
-    t('a timed add is an EVENT, with a 🔔 for a reminder', card({ type: 'add_task', title: 'Gym', time: '17:00', notify: { date: '2026-11-06', time: '16:45' } }).label === 'EVENT ADDED' && /17:00 · 🔔$/.test(card({ type: 'add_task', title: 'Gym', time: '17:00', notify: {} }).detail));
+    t('a timed add is an EVENT, 12-hour, marked REMINDER for a reminder', card({ type: 'add_task', title: 'Gym', time: '17:00', notify: { date: '2026-11-06', time: '16:45' } }).label === 'EVENT ADDED' && /5:00 PM · REMINDER$/.test(card({ type: 'add_task', title: 'Gym', time: '17:00', notify: {} }).detail));
     t('habits and goals get their own labels', card({ type: 'add_task', box: 'dailyHabits', title: 'Read' }).label === 'HABIT ADDED' && card({ type: 'add_task', box: 'longTermGoals', title: 'X' }).label === 'GOAL ADDED');
     t('timer_set shows mm:00', card({ type: 'timer_set', minutes: 25 }).detail === '25:00');
     t('toggle off reads UNCHECKED', card({ type: 'toggle_task', match: { title: 'x' }, done: false }).label === 'UNCHECKED');
