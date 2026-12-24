@@ -456,44 +456,6 @@ input[type=time]{color-scheme:dark;}
     gap: 12px;
   }
 
-  .theme-toggle {
-    width: 52px;
-    height: 28px;
-    background: var(--bg-slot);
-    border-radius: 14px;
-    border: 1.5px solid var(--border);
-    cursor: pointer;
-    position: relative;
-    transition: var(--transition);
-  }
-
-  .theme-toggle::after {
-    content: '☀️';
-    position: absolute;
-    left: 3px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 20px;
-    height: 20px;
-    background: var(--bg-card);
-    border-radius: 50%;
-    box-shadow: var(--shadow-sm);
-    display: grid;
-    place-items: center;
-    font-size: 11px;
-    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .theme-toggle.active {
-    background: var(--accent);
-    border-color: var(--accent);
-  }
-
-  .theme-toggle.active::after {
-    content: '🌙';
-    left: 27px;
-  }
-
   .theme-label {
     font-size: 13px;
     font-weight: 500;
@@ -10964,7 +10926,6 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
   import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
   import { initializeAppCheck, ReCaptchaV3Provider, getToken as getAppCheckToken } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app-check.js";
   import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, persistentSingleTabManager, terminate, clearIndexedDbPersistence, doc, setDoc, updateDoc, runTransaction, onSnapshot, getDoc, getDocFromServer, getDocFromCache, deleteField, deleteDoc, collection, getDocs, query, orderBy, limit, startAt, startAfter, endBefore, documentId } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
-  import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-storage.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyC2aKunOKj5WS8NpgZhpyMzOYecBr5t2_4",
@@ -11478,7 +11439,6 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     }
     return null;
   }
-  const storage = getStorage(app);
   const DOC_PATH    = "dashboards/main";
   const VD_DOC_PATH = "dashboards/vedasdash";
   const KC_DOC_PATH = "dashboards/keychain";
@@ -11504,7 +11464,6 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
   let _mcCalUnsub     = null;
   let _cdCfgUnsub     = null;   // Catalysts debrief settings (TradeHub writes)
   let _vdUnsubscribe  = null;
-  let _kcUnsubscribe  = null;
   let _sosMirrorUnsub = null;   // StudyOS → TaskHub task mirror (read-only)
   let _sosAckUnsub    = null;   // our own done-flips, read back (see _sosMergeAck)
   let _vdPrepUnsub    = null;   // Veda AI task prep kits (see VD-PREP block)
@@ -12928,21 +12887,6 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
       writeRetry: _fbWriteRetry, upsert: _fbUpsert, byteSize: _fbByteSize, maxWriteBytes: FB_MAX_WRITE_BYTES, a1b: _a1b,
       freshGet: _freshGet, isServerSnap: _fbIsServerSnap, watchStall: _fbWatchStall, stopStall: _fbStopStall, stallRetry: _stallRetry });
 
-    // ── File upload helper ────────────────────────────────────────────────────
-    window._fbUploadFile = async (storagePath, file) => {
-      const r = storageRef(storage, storagePath);
-      await uploadBytes(r, file, { contentType: file.type || 'application/octet-stream' });
-      return await getDownloadURL(r);
-    };
-
-    window._fbDeleteFile = async (storagePath) => {
-      try {
-        const r = storageRef(storage, storagePath);
-        await deleteObject(r);
-      } catch(e) {
-        console.warn('Storage delete failed (may already be gone):', e.code);
-      }
-    };
 
 
     // ── TradeBoard Firebase moved to standalone tradehub.html ──
@@ -13315,7 +13259,6 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     _hideTimer = null; _idleTimer = null;
     if (_unsubscribe)    { _unsubscribe();    _unsubscribe    = null; }
     if (_vdUnsubscribe)  { _vdUnsubscribe();  _vdUnsubscribe  = null; }
-    if (_kcUnsubscribe)  { _kcUnsubscribe();  _kcUnsubscribe  = null; }
     window.Notebook.fb.unsubscribe();   // both journals' listeners
     if (_sosMirrorUnsub) { _sosMirrorUnsub(); _sosMirrorUnsub = null; }
     if (_sosAckUnsub)    { _sosAckUnsub();    _sosAckUnsub    = null; }
@@ -13503,213 +13446,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     _startIdleTimer(); // begin idle countdown on page load
   });
 </script>
-<!-- ── KcFileStore: IndexedDB local file storage (shared by KC + VedaLinks) ── -->
 <script>
-(function(){
-'use strict';
-const DB_NAME='kc_file_store', DB_VER=1, STORE='files';
-let _db=null;
-
-function openDB(){
-  if(_db)return Promise.resolve(_db);
-  return new Promise((res,rej)=>{
-    const req=indexedDB.open(DB_NAME,DB_VER);
-    req.onupgradeneeded=e=>{e.target.result.createObjectStore(STORE,{keyPath:'id'});};
-    req.onsuccess=e=>{_db=e.target.result;res(_db);};
-    req.onerror=e=>rej(e.target.error);
-  });
-}
-
-window.KcFileStore={
-  // Save a File/Blob → returns generated id string
-  save:async function(file){
-    const db=await openDB();
-    const id='kf_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);
-    const buf=await file.arrayBuffer();
-    return new Promise((res,rej)=>{
-      const tx=db.transaction(STORE,'readwrite');
-      tx.objectStore(STORE).put({id,buf,name:file.name,mime:file.type||'application/octet-stream'});
-      tx.oncomplete=()=>res(id);
-      tx.onerror=e=>rej(e.target.error);
-    });
-  },
-  // Get a Blob by id
-  get:async function(id){
-    const db=await openDB();
-    return new Promise((res,rej)=>{
-      const tx=db.transaction(STORE,'readonly');
-      const req=tx.objectStore(STORE).get(id);
-      req.onsuccess=e=>{
-        const r=e.target.result;
-        if(!r){res(null);return;}
-        res(new Blob([r.buf],{type:r.mime}));
-      };
-      req.onerror=e=>rej(e.target.error);
-    });
-  },
-  // Delete by id (fire and forget ok)
-  delete:async function(id){
-    if(!id)return;
-    const db=await openDB();
-    return new Promise((res,rej)=>{
-      const tx=db.transaction(STORE,'readwrite');
-      tx.objectStore(STORE).delete(id);
-      tx.oncomplete=()=>res();
-      tx.onerror=e=>rej(e.target.error);
-    });
-  },
-  // Open file in new tab
-  view:async function(id,mime){
-    const blob=await window.KcFileStore.get(id);
-    if(!blob){alert('File not found in local storage.');return;}
-    const url=URL.createObjectURL(new Blob([blob],{type:mime||blob.type||'application/octet-stream'}));
-    const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();document.body.removeChild(a);
-    setTimeout(()=>URL.revokeObjectURL(url),60000);
-  },
-  // Download file
-  download:async function(id,name,mime){
-    const blob=await window.KcFileStore.get(id);
-    if(!blob){alert('File not found in local storage.');return;}
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement('a');a.href=url;a.download=name||'document';
-    document.body.appendChild(a);a.click();document.body.removeChild(a);
-    setTimeout(()=>URL.revokeObjectURL(url),5000);
-  }
-};
-})();
-</script>
-<script>
-// ── KC file helpers: open/download from base64 fileData ──────────────────
-// Convert base64 dataUrl → Blob → object URL (works for View AND Download)
-function _kcDataUrlToBlob(dataUrl, mime) {
-  const base64 = dataUrl.startsWith('data:') ? dataUrl.split(',')[1] : dataUrl;
-  const actualMime = dataUrl.startsWith('data:') ? dataUrl.split(';')[0].slice(5) : (mime||'application/octet-stream');
-  const bytes = atob(base64);
-  const arr = new Uint8Array(bytes.length);
-  for(let i=0;i<bytes.length;i++) arr[i]=bytes.charCodeAt(i);
-  return {blob: new Blob([arr],{type:actualMime}), mime:actualMime};
-}
-window.kcOpenFileData = function(dataUrl, mime) {
-  if(!dataUrl){alert('File not available.');return;}
-  try{
-    const {blob} = _kcDataUrlToBlob(dataUrl, mime);
-    const url = URL.createObjectURL(blob);
-    window.open(url, '_blank', 'noopener,noreferrer');
-    // Revoke after 60s to free memory
-    setTimeout(()=>URL.revokeObjectURL(url), 60000);
-  }catch(e){console.error('kcOpenFileData error:',e);alert('Could not open file.');}
-};
-window.kcDownloadFileData = function(dataUrl, name, mime) {
-  if(!dataUrl){alert('File not available.');return;}
-  try{
-    const {blob} = _kcDataUrlToBlob(dataUrl, mime);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href=url; a.download=name||'document';
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    setTimeout(()=>URL.revokeObjectURL(url), 5000);
-  }catch(e){console.error('kcDownloadFileData error:',e);alert('Could not download file.');}
-};
-
-// ── Cloudflare KV file storage for Keychain (Tony) + Links (Veda) ─────────
-// Replaces base64-in-Firestore. Each app has its own KV namespace via the
-// free `vault-files` worker. Only the URL rides in Firestore, so files sync
-// (viewable + downloadable) on every device with no 900KB limit.
-const KC_CLOUD_BASE = 'https://vault-files.av1.workers.dev';
-const KC_CLOUD_MAX  = 25 * 1024 * 1024; // KV value limit (free plan)
-function _kcMakeCloud(bucket) {
-  const base = KC_CLOUD_BASE + '/' + bucket + '/f/';
-  return {
-    async upload(key, file) {
-      if (file.size > KC_CLOUD_MAX) { const e = new Error('too-large'); e.tooLarge = true; throw e; }
-      const u = base + encodeURIComponent(key);
-      // Uploads carry the Guardian pass (vault-files refuses them otherwise).
-      const resp = await Guardian.pass.fetch(u, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': file.type || 'application/octet-stream',
-          'X-File-Name': encodeURIComponent(file.name || 'document'),
-        },
-        body: file,
-      });
-      if (!resp.ok) throw new Error('upload ' + resp.status);
-      return u;
-    },
-    async remove(key) { if (!key) return; try { await Guardian.pass.fetch(base + encodeURIComponent(key), { method: 'DELETE' }); } catch (_) {} },
-  };
-}
-window.KcCloud   = _kcMakeCloud('keychain'); // Tony's Keychain
-
-// Shared: upload one pending doc entry (from _kcDocs) to KV.
-// Keeps a local IDB cache, sets storageUrl/storagePath, clears fileData.
-// Falls back to base64-in-Firestore only if the worker fails AND file ≤900KB.
-window._kcUploadDocEntry = async function(d, statusPrefix, cloud) {
-  const statusEl = document.getElementById(statusPrefix + d.id);
-  const file = d._origFile || d.file;
-  const setS = (t, c) => { if (statusEl) { statusEl.textContent = t; statusEl.className = 'kc-doc-row-status' + (c ? ' ' + c : ''); } };
-  if (!file) return true;
-  // Local IDB cache first — its id doubles as the stable cloud key.
-  let key;
-  try { key = await window.KcFileStore.save(file); } catch (_) { key = 'kf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8); }
-  d.fileId = key;
-  if (file.size <= KC_CLOUD_MAX) {
-    try {
-      setS('uploading…', 'uploading');
-      d.storageUrl = await cloud.upload(key, file);
-      d.storagePath = key;
-      d.fileData = '';                 // no base64 in Firestore anymore
-      d.saved = true; d.file = null; d._origFile = null;
-      setS('Saved');
-      return true;
-    } catch (e) { console.warn('KC cloud upload failed, trying local fallback:', file.name, e); }
-  }
-  // Fallback: base64 into Firestore (only viable ≤900KB).
-  if (file.size <= 900000) {
-    try {
-      d.fileData = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = e => res(e.target.result); fr.onerror = () => rej(new Error('read fail')); fr.readAsDataURL(file); });
-      d.saved = true; d.file = null; d._origFile = null;
-      setS('Saved locally');
-      return true;
-    } catch (e) { console.error('KC base64 fallback failed:', file.name, e); }
-  }
-  setS('failed!', 'error');
-  return false;
-};
-
-// Shared: migrate a connections array's legacy base64 docs → KV. Mutates in
-// place (sets storageUrl/storagePath/fileId, clears fileData). Returns counts.
-window._kcMigrateConnsToCloud = async function(conns, cloud, onProgress) {
-  // Collect legacy docs first so progress totals are known.
-  const todo = [];
-  (conns || []).forEach(c => (c.items || []).forEach(it => {
-    if (it.type === 'doc' && !it.storageUrl && it.fileData) todo.push(it);
-  }));
-  const total = todo.length;
-  let uploaded = 0, tooBig = 0, failed = 0, strikes = 0, seen = 0;
-  for (const it of todo) {
-    seen++;
-    if (onProgress) onProgress(seen, total);
-    let blob;
-    try { blob = _kcDataUrlToBlob(it.fileData, it.mimeType).blob; } catch (_) { failed++; continue; }
-    if (blob.size > KC_CLOUD_MAX) { tooBig++; continue; }
-    const key = it.fileId || ('kf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8));
-    try {
-      const file = new File([blob], it.fileName || 'document', { type: it.mimeType || blob.type || 'application/octet-stream' });
-      it.storageUrl = await cloud.upload(key, file);
-      it.storagePath = key;
-      it.fileId = key;
-      it.fileData = '';               // slim the Firestore doc
-      uploaded++; strikes = 0;
-    } catch (e) {
-      failed++;
-      console.warn('KC migrate failed:', it.fileName, e);
-      if (++strikes >= 3) break;      // worker likely down — stop, retry next load
-    }
-  }
-  return { uploaded, total, tooBig, failed };
-};
-
-// Shared "Sync Files" button handler for Keychain + Links.
-
 // ── A1 suite app icons ────────────────────────────────────────────────────
 // Every A1 program is served off the one host (anthonyn99.github.io/A1), so
 // the favicon service below hands back the same generic globe for all of
@@ -23103,52 +22840,6 @@ window._vaultClick = function(){
     }
   }
 };
-// ── Everwell ──
-// Tony's Mind, Health, Faith program at https://a1-priv.av1.workers.dev/everwell.html
-// (A1-Priv). It replaced Solace on 2026-10-11 (A1-Priv docs/Everwell/plan.md,
-// Phase 9). Opened exactly like TradeHub / Vault / RiftIQ: a named tab so a
-// second click focuses the one already open, and a popup-blocked fallback.
-window._everwellClick = function(){
-  var URL_EW = _legacyOpenUrl('tony','everwell','https://a1-priv.av1.workers.dev/everwell.html');
-  var w = window._tnOpenTab(URL_EW, 'everwell');
-  if(!w || w.closed || typeof w.closed === 'undefined'){
-    if(window.confirm('Everwell opens in a new tab, but your browser blocked the popup.\n\nPlease allow popups/redirects for this site, then press OK to try again.')){
-      var w2 = window._tnOpenTab(URL_EW, 'everwell');
-      if(!w2 || w2.closed || typeof w2.closed === 'undefined'){
-        var a=document.createElement('a');
-        a.href=URL_EW; a.target=window._tnTabName('everwell');
-        document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      }
-    }
-  }
-};
-
-// ── MAGI ──
-// The multi-model council at /A1/magi.html. Opened exactly like Everwell — named
-// tab, popup-blocked fallback.
-//
-// Unlike every other program in this list, MAGI's page is only the console: the
-// council itself runs on Tony's PC, driving four real logged-in Chrome profiles
-// that cannot leave the machine. So the button opens whether or not that PC is
-// awake, and magi.html says which it is. Gating the button on reachability was
-// considered and rejected — TaskHub would have to poll a tunnel to draw its own
-// nav, and a button that vanishes when a PC sleeps is harder to understand than
-// a page that explains itself.
-window._magiClick = function(){
-  var URL_MAGI = _legacyOpenUrl('tony','magi','https://anthonyn99.github.io/A1/magi.html');
-  var w = window._tnOpenTab(URL_MAGI, 'magi');
-  if(!w || w.closed || typeof w.closed === 'undefined'){
-    if(window.confirm('MAGI opens in a new tab, but your browser blocked the popup.\n\nPlease allow popups/redirects for this site, then press OK to try again.')){
-      var w2 = window._tnOpenTab(URL_MAGI, 'magi');
-      if(!w2 || w2.closed || typeof w2.closed === 'undefined'){
-        var a=document.createElement('a');
-        a.href=URL_MAGI; a.target=window._tnTabName('magi');
-        document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      }
-    }
-  }
-};
-
 // ── Catalysts ▸ Show debrief ── Tony's debriefs are read in TradeHub ▸ Catalysts, in their popup. With the Vault
 // extension the TradeHub tab already open comes forward, however it was opened; a page alone finds only tabs it opened.
 window._mcShowDebrief = function(tag){
