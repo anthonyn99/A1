@@ -14,6 +14,10 @@
 import * as C from './core.js';
 
 export const DRIVE = 'https://shruti-drive.av1-2.workers.dev';
+/** Where a ready-made file plays from: a name is the repo's copy beside the
+ *  index; a link is a re-recording kept on Tony's Drive (tools/drive.py,
+ *  since 2026-12-24, so new audio never lands in git). */
+export const shippedUrl = (book, name) => (/^https:\/\//.test(name || '') ? name : 'Shruti/books/' + book + '/media/' + name);
 export const KINDS = ['podcast', 'video', 'read', 'lessons'];
 export const KIND_NAME = { podcast: 'Podcast', video: 'Video', read: 'Read-aloud', lessons: 'Lessons' };
 const JOB_FRESH = 10 * 60 * 1000;

@@ -60,7 +60,7 @@ export async function sourceFor(book, n) {
   const a = M.docFor(book).get('assets.' + book + '.ch' + n + '.video', null);
   if (a && a.mp3 && a.json) return { where: 'drive', mp3: a.mp3, json: a.json, duration: a.duration };
   const s = (await shipped(book))[String(n)];
-  if (s) return { where: 'shipped', mp3: 'Shruti/books/' + book + '/media/' + s.mp3, json: 'Shruti/books/' + book + '/media/' + s.json, duration: s.duration };
+  if (s) return { where: 'shipped', mp3: M.shippedUrl(book, s.mp3), json: M.shippedUrl(book, s.json), duration: s.duration };
   return null;
 }
 async function open(src) {

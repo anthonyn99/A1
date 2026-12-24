@@ -65,7 +65,7 @@ export async function readyFor(book, n) {
   const out = [];
   const idx = await shipped(book);
   const s = idx && idx[String(n)];
-  if (s) out.push({ where: 'shipped', voice: s.voice, mp3: 'Shruti/books/' + book + '/media/' + s.mp3, json: 'Shruti/books/' + book + '/media/' + s.json, duration: s.duration });
+  if (s) out.push({ where: 'shipped', voice: s.voice, mp3: M.shippedUrl(book, s.mp3), json: M.shippedUrl(book, s.json), duration: s.duration });
   const a = M.docFor(book).get('assets.' + book + '.ch' + n + '.read', null);
   if (a && a.mp3 && a.json) out.push({ where: 'drive', voice: a.voice, mp3: a.mp3, json: a.json, duration: a.duration, by: a.by, at: a.at });
   return out;
