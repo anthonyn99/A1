@@ -860,6 +860,29 @@
       stored++;
     }
 
+    // Carry forward what this visit has not loaded. TaskHub attaches only the
+    // listeners of the side on screen (2026-12-24), so a visit to Tony's side
+    // never observes Veda's documents (veda_reels) and the other way round.
+    // Leaving them out made every snapshot look like it had emptied them, and
+    // the guard refused it. The previous snapshot's copy is still the newest
+    // one known, and objects are never deleted, so the new manifest points at
+    // it. A document someone emptied is still observed, so the guard still sees it.
+    var carried = 0;
+    try {
+      var lastAt = await vGet('meta', 'lastSnapshot');
+      var prevMan = lastAt != null ? await vGet('snapshots', String(lastAt)) : null;
+      if (prevMan && prevMan.docs) {
+        for (var cp in prevMan.docs) {
+          if (manifest.docs[cp] || !(await vGet('objects', prevMan.docs[cp]))) continue;
+          manifest.docs[cp] = prevMan.docs[cp];
+          var csz = prevMan.sizes && typeof prevMan.sizes[cp] === 'number' ? prevMan.sizes[cp] : 0;
+          manifest.sizes[cp] = csz;
+          manifest.bytes += csz;
+          carried++;
+        }
+      }
+    } catch (e) {}
+
     if (!_lastSummary) await loadSummary();
     var guard = shrinkOk(_lastSummary, manifest);
     if (!guard.ok && !opts.acceptShrink) {
