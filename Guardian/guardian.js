@@ -333,6 +333,9 @@ function applyStatus(d, h, v, held) {
   if (b && b.ver !== '?' && b.ver !== v) { sDel('gd.b.' + d.key); sSet('gd.s.' + d.key, '1'); }
   if (changed || (old.h === false && !isUnlocked(d.id))) blocked(d, changed ? 'changed' : 'locked');
 }
+// A check that failed (the worker down, no network) is asked again after
+// 30 s, not on the very next focus: switching windows used to send one each time.
+function failedAt() { return Date.now() - REFRESH_MIN_MS + 30000; }
 function refresh(ids, force) {
   var list = (ids == null ? Object.keys(DEFS) : [].concat(ids)).map(def).filter(function (d) {
     return !d.bioOnly && (force || !LAST[d.key] || Date.now() - LAST[d.key] > REFRESH_MIN_MS);
@@ -347,12 +350,12 @@ function refresh(ids, force) {
       .then(function (r) {
         if (!r || !r.ok || !r.locks) throw new Error('status');
         chunk.forEach(function (d) { var s = r.locks[d.key]; if (s) applyStatus(d, s.hasLock, s.ver); });
-      }).catch(function () { chunk.forEach(function (d) { LAST[d.key] = 0; }); }));
+      }).catch(function () { chunk.forEach(function (d) { LAST[d.key] = failedAt(); }); }));
   })(own.slice(i, i + 60));
   custom.forEach(function (d) {
     if (!d.backend.status) return;
     jobs.push(Promise.resolve(d.backend.status(d)).then(function (s) { if (s) applyStatus(d, s.hasLock, s.ver, s.unlocked); })
-      .catch(function () { LAST[d.key] = 0; }));
+      .catch(function () { LAST[d.key] = failedAt(); }));
   });
   // A session lock (OneInbox, Insight) is also void once the server forgets its token.
   list.forEach(function (d) {
