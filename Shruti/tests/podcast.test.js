@@ -39,7 +39,9 @@ const frames = (buf) => { const out = []; let at = 0; while (at + 4 <= buf.lengt
   ok('the page\'s silent clip is tools/silence.mp3', Buffer.from(POD.SILENCE_B64, 'base64').equals(silence));
   const sf = frames(silence);
   ok('…in Edge\'s format: 144-byte MPEG-2 Layer III frames, 24 kHz mono 48 kbps', sf && sf.length === 12 && sf.every((h) => h === 'fff364c4'), sf && sf[0]);
-  const ed = frames(fs.readFileSync(path.join(DIR, 'books/gita/media/ch01-podcast.mp3')).subarray(0, 144 * 50));
+  // any episode still in the repo (a re-recording lives on Drive, tools/drive.py)
+  const localPod = Object.values(JSON.parse(read('books/gita/media/podcasts.json'))).map((e) => e.mp3).find((m) => !/^https:\/\//.test(m));
+  const ed = frames(fs.readFileSync(path.join(DIR, 'books/gita/media', localPod)).subarray(0, 144 * 50));
   ok('Edge\'s frames have the same header', ed && ed.every((h) => /^fff364c[04]$/.test(h)), ed && ed.slice(0, 3));
 
   const lessons = JSON.parse(read('books/gita/lessons.json'));
@@ -62,7 +64,7 @@ const frames = (buf) => { const out = []; let at = 0; while (at + 4 <= buf.lengt
     const e = index[String(n)];
     if (!e) { ok('the episode is built and listed', false, 'not in podcasts.json'); continue; }
     const meta = JSON.parse(read('books/gita/media/' + e.json));
-    const bytes = fs.statSync(path.join(DIR, 'books/gita/media', e.mp3)).size;
+    const bytes = /^https:\/\//.test(e.mp3) ? e.bytes : fs.statSync(path.join(DIR, 'books/gita/media', e.mp3)).size;
     ok('the episode matches its script, turn for turn', meta.turns.length === turns.length && meta.turns.every((t, i) => t.text === turns[i].t && t.s === turns[i].s && JSON.stringify(t.L) === JSON.stringify(turns[i].L || [])));
     ok('its length is its MP3\'s bytes at 48 kbps, and the index agrees', Math.abs(meta.duration - bytes / 6000) < 0.01 && Math.abs(e.duration - meta.duration) < 0.01);
     ok('turns follow each other', meta.turns.every((t, i) => t.end > t.start && (i === 0 || t.start > meta.turns[i - 1].end)));
@@ -78,7 +80,7 @@ const frames = (buf) => { const out = []; let at = 0; while (at + 4 <= buf.lengt
   const turns = [{ start: 0 }, { start: 2 }, { start: 5 }];
   ok('turnAt finds the turn playing', POD.turnAt(turns, 0) === 0 && POD.turnAt(turns, 3) === 1 && POD.turnAt(turns, 9) === 2);
   ok('coverage() names what is missing', JSON.stringify(POD.coverage({ turns: [{ L: ['L1'] }, { L: ['L3'] }] }, ['L1', 'L2', 'L3']).missing) === '["L2"]');
-  const clip = fs.readFileSync(path.join(DIR, 'books/gita/media/ch01-podcast.mp3')).subarray(0, 6048);   // 42 whole frames, 1.008 s (a build takes whole Edge frames only)
+  const clip = fs.readFileSync(path.join(DIR, 'books/gita/media', localPod)).subarray(0, 6048);   // 42 whole frames, 1.008 s (a build takes whole Edge frames only)
   const fake = async ({ text, voice }) => ({ audio: new Blob([clip]), words: text.split(' ').map((w, i) => [i * 0.2, 0.15, w]), engine: 'edge', voice });
   const script = { book: 'gita', n: 9, title: 't', hosts: [{ id: 'A', name: 'Ava', voice: 'v1' }, { id: 'B', name: 'Andrew', voice: 'v2' }],
     segments: [{ title: 'One', turns: [{ s: 'A', t: 'Hello there', L: ['L1'] }, { s: 'B', t: 'Hi' }] }, { title: 'Two', turns: [{ s: 'B', t: 'Again here' }] }] };

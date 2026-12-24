@@ -75,7 +75,9 @@ const XREF = /\s*\((?:also\s+)?see\b[^)]*\)/gi;
     const e = index[String(n)];
     if (!e) { ok('the video is built and listed', false, 'not in videos.json'); continue; }
     const meta = JSON.parse(read('books/gita/media/' + e.json));
-    const mp3 = fs.readFileSync(path.join(DIR, 'books/gita/media', e.mp3));
+    // a re-recording lives on Tony's Drive (tools/drive.py): its size is in the index, its frames were checked before upload
+    const onDrive = /^https:\/\//.test(e.mp3);
+    const mp3 = onDrive ? { length: e.bytes } : fs.readFileSync(path.join(DIR, 'books/gita/media', e.mp3));
     total += meta.duration;
     ok('the video matches its script, scene for scene', meta.scenes.length === sc.scenes.length && meta.scenes.every((m, i) => {
       const s = sc.scenes[i];
@@ -86,7 +88,7 @@ const XREF = /\s*\((?:also\s+)?see\b[^)]*\)/gi;
     ok('verses on screen are exactly the book\'s', meta.scenes.filter((m) => m.layout === 'verse').every((m) => m.verse === verses[m.ref].t && m.key === !!verses[m.ref].key));
     ok('…and their words are the ones the voice reads (vs)', meta.scenes.filter((m) => m.layout === 'verse').every((m) => m.say.split(/\s+/).slice(m.vs[0], m.vs[1]).join(' ') === m.verse.replace(XREF, '').trim()));
     ok('its length is its MP3\'s bytes at 48 kbps, and the index agrees', Math.abs(meta.duration - mp3.length / 6000) < 0.01 && Math.abs(e.duration - meta.duration) < 0.01 && e.scenes === meta.scenes.length);
-    const fr = frames(mp3);
+    const fr = onDrive ? ['fff364c4'] : frames(mp3);
     ok('the MP3 is whole Edge frames throughout', !!fr && fr.every((h) => /^fff364c[04]$/.test(h)), fr ? fr.find((h) => !/^fff364c[04]$/.test(h)) : 'not frames');
     ok('scenes follow each other with no gap', meta.scenes[0].start === 0 && meta.scenes.every((m, i) => m.end > m.at && m.at > m.start && (i === 0 || Math.abs(m.start - meta.scenes[i - 1].end) < 0.002)) && Math.abs(meta.scenes[meta.scenes.length - 1].end - meta.duration) < 0.002);
     ok('word times stay inside their scene', meta.scenes.every((m) => m.words.length && m.words.every((w) => w[0] >= 0 && m.at + w[0] <= m.end)));

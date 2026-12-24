@@ -72,7 +72,8 @@ const ok = (name, cond, extra) => {
   for (const [n, e] of Object.entries(index)) {
     const meta = JSON.parse(read('books/gita/media/' + e.json));
     const ch = JSON.parse(read('books/gita/ch' + String(n).padStart(2, '0') + '.json'));
-    const bytes = fs.statSync(path.join(DIR, 'books/gita/media', e.mp3)).size;
+    // a re-recording lives on Tony's Drive (tools/drive.py): the index keeps its size
+    const bytes = /^https:\/\//.test(e.mp3) ? e.bytes : fs.statSync(path.join(DIR, 'books/gita/media', e.mp3)).size;
     const blocks = [...new Set(meta.segs.map((s) => s.b))];
     ok(`ch${n}: every block spoken, in order`, blocks.join() === ch.blocks.map((_, i) => i).join());
     ok(`ch${n}: each segment's text is the page's own`, meta.segs.every((s) => T.blockText(ch.blocks[s.b]).includes(s.text)));
