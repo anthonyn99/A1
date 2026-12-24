@@ -83,7 +83,7 @@ const NEW = { ...OLD, data: { [TODAY]: [task('t_old', 'Old task'), task('t_new',
 
   console.log('\nThe page comes back');
   await js(`Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
-    document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('pageshow')); 1`);
+    document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); 1`);
   let cloud = [];
   for (let i = 0; i < 50; i++) { await sleep(200); cloud = await cloudIds(); if (JSON.stringify(cloud) === ALL) break; }
   ok('the stale copy never replaced the newer doc: the PC\'s task and the phone\'s are both in the cloud', JSON.stringify(cloud) === ALL, JSON.stringify(cloud));
