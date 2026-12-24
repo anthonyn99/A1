@@ -10,7 +10,7 @@ target. Someone who never builds it loses nothing except the ability to launch
 things.
 
 ```
-tradeboard.html ──┬── scripts/build.mjs        → public/index.html   → Cloudflare Pages
+tradeboard.html ──┬── V1/scripts/build.mjs     → dist/index.html     → the V1 site (workers/site)
                   └── scripts/build-desktop.mjs → desktop/dist/index.html → Tauri shell
 ```
 

@@ -36,8 +36,9 @@ as you, enforced by Google's servers, not just the UI.
 `firebase deploy --only firestore:rules` has been run. To re-deploy after edits:
 ```
 firebase deploy --only firestore:rules      # rules only
-.\deploy.ps1                                 # app (hosting) only
 ```
+The app itself ships with every push: `V1/scripts/build.mjs` puts `tradeboard.html` at the V1 site's root and
+the deploy workflow publishes it (`deploy.ps1` and `sync.ps1` were removed 2026-12-23).
 
 ## Notes
 - The old anonymous shared doc `tradeboard/veda` is now abandoned and locked out
