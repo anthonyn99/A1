@@ -3856,7 +3856,9 @@ TB.startAutoSync = async function () {
   }
   TB.setLive("", "live", "Connecting to the sync server…");
   tick();
-  setInterval(tick, 15000);
+  // Hidden tabs skip the local poll; the first look back catches up at once.
+  setInterval(() => { if (!document.hidden) tick(); }, 15000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 };
 /* ═══════════════════════════════════════════════════════════════════════════
    STRATS — V's Notebook (A1's Notebook, docs/Notebook/README.md; 2026-10-29).
@@ -5496,13 +5498,15 @@ TB.news = {
       if (TB.news.building && TB.news.timer) { clearTimeout(TB.news.timer); TB.news.timer = null; TB.news._poll(); }
       if (TB.news.active()) TB.news._fetchQuotes();
       TB.news._morning();
+      if (TB.news._intradayMissed) { TB.news._intradayMissed = false; TB.news._intraday(); }
     });
     // 1-minute tick: "Breaking" badges and "x min ago" stay honest; every 5th
     // tick re-runs the morning check (same cadence as TradeHub's orchestrator).
     let n = 0;
     setInterval(() => { TB.news.renderIfActive(); if (++n % 5 === 0) TB.news._morning(); }, 60000);
     // Intraday: every 15 min; the first tick waits 90 s so the morning check goes first.
-    const itick = async () => { try { await TB.news._intraday(); } catch (e) {} TB.news._intradayTimer = setTimeout(itick, TBN_INTRADAY_TICK_MS); };
+    // A hidden tab skips its tick and runs it the moment it is looked at again.
+    const itick = async () => { try { if (document.hidden) TB.news._intradayMissed = true; else await TB.news._intraday(); } catch (e) {} TB.news._intradayTimer = setTimeout(itick, TBN_INTRADAY_TICK_MS); };
     TB.news._intradayTimer = setTimeout(itick, 90 * 1000);
     TB.news._cloudInit();
   },
@@ -6433,7 +6437,7 @@ TB.nav = {
   });
 
   // market clock ticks every second; portfolio refreshes it
-  setInterval(() => TB.pf.tickClock(), 1000);
+  setInterval(() => { if (!document.hidden) TB.pf.tickClock(); }, 1000);
   window.addEventListener("resize", () => TB.pf.fit());
   TB.pf.tickClock();
 
