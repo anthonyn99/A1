@@ -79,6 +79,10 @@ it isn't in Veda's defaults, so hers is skipped).
 
 - **React headers** (TradeHub): write `<a1-lifehub style={{'--lh-size':'30px'}}></a1-lifehub>`
   in the JSX. It's a custom element, so it upgrades itself whenever React inserts it.
+- **No Guardian on the page** (ORCA): LifeHub loads Guardian itself and signs in with the pass:
+  silently from a stored pass, or by asking for the profile password when the panel opens (once;
+  after Cancel, only from the refresh button). Before 2026-12-24 such a page stayed "Connecting…"
+  then "Offline", because Firestore refuses a device without the pass. See Guardian's README, "The pass".
 - **Firebase started lazily** (MAGI): set `window.LifeHubFirebase = () => Promise<{ db, fs }>`
   so LifeHub borrows the program's own Firestore. Otherwise LifeHub could create a
   default instance first and make the program's `initializeFirestore` throw.
