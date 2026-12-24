@@ -19497,7 +19497,11 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
   function lsSet(k,v){try{localStorage.setItem(k,v);return true;}catch(e){return false;}}
   function markFired(id){var f=getFired();if(hasFired(id))return;f.push(id);if(f.length>2000)f=f.slice(-2000);lsSet(FIRE_KEY,JSON.stringify(f));}
   function getCancelled(){try{return JSON.parse(localStorage.getItem(CANCEL_KEY)||'{}')||{};}catch(e){return{};}}
-  function markCancelled(id,repeatId){var c=getCancelled();c[id]=1;if(repeatId)c['_rid_'+repeatId]=1;lsSet(CANCEL_KEY,JSON.stringify(c));}
+  // Each mark holds when it was made, and marks older than 180 days are dropped as
+  // the next one is written: this list only ever grew (one entry per removed reminder).
+  // An old mark saved as 1 gets today's date, so it ages out like the rest.
+  var CANCEL_KEEP_MS=180*86400000;
+  function markCancelled(id,repeatId){var c=getCancelled(),now=Date.now();Object.keys(c).forEach(function(k){if(c[k]===1||c[k]===true)c[k]=now;else if(!(c[k]>now-CANCEL_KEEP_MS))delete c[k];});c[id]=now;if(repeatId)c['_rid_'+repeatId]=now;lsSet(CANCEL_KEY,JSON.stringify(c));}
   function isCancelled(id,repeatId){var c=getCancelled();if(c[id])return true;if(repeatId&&c['_rid_'+repeatId])return true;return false;}
   function getReg(){try{return JSON.parse(localStorage.getItem(REG_KEY)||'[]');}catch(e){return[];}}
   function saveReg(arr){lsSet(REG_KEY,JSON.stringify(arr));}
