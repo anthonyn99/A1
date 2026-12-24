@@ -16656,8 +16656,11 @@ function codeCountdown(expires) {
 }
 
 /* One ticker for every countdown on screen. It rewrites the text of the
-   countdown elements only -- never the view -- so an open diff stays open. */
+   countdown elements only -- never the view -- so an open diff stays open.
+   Nothing to update while the tab is hidden (two whole-page lookups a second
+   for as long as MAGI was open); the next tick after it shows catches up. */
 setInterval(() => {
+  if (document.hidden) return;
   for (const n of document.querySelectorAll(".code-appr-cd[data-expires]")) {
     n.textContent = codeCountdown(+n.dataset.expires);
   }
