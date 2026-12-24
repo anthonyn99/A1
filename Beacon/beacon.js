@@ -738,6 +738,7 @@ function open(o) {
   var h = HOSTS[app] || {};
   var profile = validProfile(o.profile) || profileOf(h);
   if (!profile) return Promise.resolve(false);
+  PASS_ASK_OK = true;   // someone asked for the panel: a missing pass may be asked for
   checkIn(app, true);
   return loadUI().then(function (U) {
     var pushLists = [];
