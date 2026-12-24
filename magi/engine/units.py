@@ -281,9 +281,11 @@ def summarize(*, provider_id: str, display_name: str, recent: dict, facts: dict,
 # ── the route's worker ───────────────────────────────────────────────────────
 
 async def unit(db_path: str | Path, provider, *, checks: dict | None = None,
-               account: dict | None | bool = False) -> dict:
+               account: dict | None | bool = False, panels: bool = True) -> dict:
     """One provider's entry. `account=False` means "look it up" (Claude Paid
-    only); pass a dict or None to reuse one already read."""
+    only); pass a dict or None to reuse one already read. `panels=False`
+    leaves out ORCA's kickstart and resets panels (two local calls), for a
+    caller that only wants the limit (limit_watch)."""
     if checks is None:
         checks = load_checks(db_path)
     rules = provider.site.rate_limit_selectors
@@ -296,6 +298,8 @@ async def unit(db_path: str | Path, provider, *, checks: dict | None = None,
                     recent=recent, facts=f, check=checks.get(provider.id),
                     account=account if provider.id == PRO_UNIT else None)
     out.update(menu(provider))
+    if not panels:
+        return out
     if provider.id in (PRO_UNIT, "chatgpt"):
         # Each kickstart uses the profile's corresponding Code Mode login; ORCA sends it.
         from . import kickstart

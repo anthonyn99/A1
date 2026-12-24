@@ -80,13 +80,13 @@ async def auto_loop(settings, build_providers) -> None:
                 if pid not in settings.sites:
                     continue
                 p = build_providers(settings, [pid])[0]
-                entry = await units.unit(settings.db_path, p)
+                entry = await units.unit(settings.db_path, p, panels=False)
                 now = datetime.now(timezone.utc)
                 w, go = next_wait(entry, now, last.get(pid), limited.get(pid, False))
                 if go:
                     if await probe(settings, build_providers, pid):
                         last[pid] = datetime.now(timezone.utc)
-                        entry = await units.unit(settings.db_path, p)
+                        entry = await units.unit(settings.db_path, p, panels=False)
                         w, _ = next_wait(entry, datetime.now(timezone.utc),
                                          last[pid], False)
                     else:
