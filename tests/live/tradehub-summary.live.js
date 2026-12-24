@@ -117,10 +117,11 @@ const SUMMARY = {
     }
     await shot(`summary-${tag}`);
     // Scroll down the digest for the lower half.
-    await js(`var s=document.querySelector('${tag === 'mobile' ? '.nhs' : '.nhs-overlay'}'); s.scrollTop=s.scrollHeight; 1`);
+    if (tag === 'desktop') ok('desktop: the card fits the window and scrolls inside itself, under its head', await js(`var o=document.querySelector('.nhs-overlay'),c=o.querySelector('.nhs').getBoundingClientRect(),b=o.querySelector('.nhs-body'); return o.scrollHeight<=o.clientHeight+1 && c.bottom<=innerHeight && b.scrollHeight>b.clientHeight+20 && b.getBoundingClientRect().right<=c.right;`));
+    await js(`var s=document.querySelector('${tag === 'mobile' ? '.nhs' : '.nhs-overlay .nhs-body'}'); s.scrollTop=s.scrollHeight; 1`);
     await sleep(300);
     await shot(`summary-${tag}-bottom`);
-    await js(`var s=document.querySelector('${tag === 'mobile' ? '.nhs' : '.nhs-overlay'}'); s.scrollTop=0; 1`);
+    await js(`var s=document.querySelector('${tag === 'mobile' ? '.nhs' : '.nhs-overlay .nhs-body'}'); s.scrollTop=0; 1`);
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})); 1`);
     ok('Escape closes it', await js(`return window.__closed===1;`));
     await mount({ summary: null, loading: true, error: '' });

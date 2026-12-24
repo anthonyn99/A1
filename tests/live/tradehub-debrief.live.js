@@ -139,7 +139,8 @@ const STUB = `(() => {
     ok('...when it was built is written out', await js(`return /^Built \\w+, \\w+ \\d+, \\d+:\\d\\d [AP]M/.test(document.querySelector('${R} .cdb-built').textContent);`), await js(`return document.querySelector('${R} .cdb-built').textContent;`));
     ok('...inside the screen, nothing cut sideways', await inside(`${R} .cdb-pop`) && await js(`var p=document.querySelector('${R} .cdb-pop'); return p.scrollWidth<=p.clientWidth+1 && [...p.querySelectorAll('.rpd *')].every(e=>e.getBoundingClientRect().right<=p.getBoundingClientRect().right+1);`));
     await sleep(600); await shot(tag + '-popup');
-    await js(`var p=document.querySelector('${R} .cdb-overlay'), q=document.querySelector('${R} .cdb-pop'); p.scrollTop=1e5; q.scrollTop=1e5; 1`); await sleep(250); await shot(tag + '-popup-end');
+    ok('...the window itself never scrolls: the card does', await js(`var o=document.querySelector('${R} .cdb-overlay'); return o.scrollHeight<=o.clientHeight+1 && document.querySelector('${R} .cdb-pop').getBoundingClientRect().bottom<=innerHeight+1;`));
+    await js(`var p=document.querySelector('${R} .cdb-body'), q=document.querySelector('${R} .cdb-pop'); p.scrollTop=1e5; q.scrollTop=1e5; 1`); await sleep(250); await shot(tag + '-popup-end');
     const opts = () => js(`return [...document.querySelectorAll('${R} .cdb-pick optgroup')].map(g=>g.label+'>'+[...g.children].map(o=>o.textContent).join(',')).join('|');`);
     const list = await opts();
     ok('the picker has a heading per day, newest first', /^Today · \w+.*>November CPI Report, Initial Jobless Claims\|\w+, .*>NVDA, MU earnings$/.test(list), list);

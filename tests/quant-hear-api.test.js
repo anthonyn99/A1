@@ -209,6 +209,17 @@ const GROQ = 'api.groq.com', FLASH = 'gemini-3.8-flash', LITE = 'gemini-3.5-flas
   r = await call(env, { ...WAV, prefer: 'fast' });
   ok('Fast hearing chosen: a WAV goes to Whisper first, Gemini untouched', r.status === 200 && r.body.provider === 'groq' && !P.calls.includes(FLASH), JSON.stringify({ body: r.body, calls: P.calls }));
 
+  // Voice the first engine made nothing of is asked of the next one, once (2026-12-24).
+  env = await mkEnv(); P.reset();
+  P.plan[GROQ] = [{ body: { text: '', segments: [] } }];
+  P.plan[FLASH] = [{ body: { candidates: [{ content: { parts: [{ text: 'Show me the VIX chart.' }] }, finishReason: 'STOP' }] } }];
+  r = await call(env, { ...WAV, prefer: 'fast', speechMs: 1500 });
+  ok('Whisper heard nothing over 1.5 s of voice: the next engine is asked', r.status === 200 && r.body.text === 'Show me the VIX chart.' && r.body.tried.some((x) => /heard no words/.test(x.why)), JSON.stringify({ body: r.body, calls: P.calls }));
+  env = await mkEnv(); P.reset();
+  P.plan[GROQ] = [{ body: { text: '', segments: [] } }];
+  r = await call(env, { ...WAV, prefer: 'fast', speechMs: 300 });
+  ok('...a short sound is believed: nobody else is asked', r.status === 200 && r.body.text === '' && P.calls.length === 1, JSON.stringify({ body: r.body, calls: P.calls }));
+
   env = await mkEnv(); env.HEAR_GEMINI_MS = '60'; P.reset();
   const realF = globalThis.fetch;
   globalThis.fetch = async (url, init) => (String(url).includes(FLASH) ? new Promise(() => {}) : realF(url, init));
