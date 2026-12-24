@@ -145,7 +145,6 @@ const STUBS = {
   'firebase-app-check.js': 'export const initializeAppCheck = () => ({}); export class ReCaptchaV3Provider {} export const getToken = async () => ({ token: "t" });',
   'firebase-firestore.js': FS_STUB,
   'firebase-messaging.js': 'export const getMessaging = () => ({}); export const getToken = async () => { throw new Error("no push in tests"); }; export const onMessage = () => () => {}; export const deleteToken = async () => true;',
-  'firebase-storage.js': 'export const getStorage = () => ({}); export const ref = () => ({}); export const uploadBytes = async () => ({}); export const getDownloadURL = async () => ""; export const deleteObject = async () => {};'
 };
 
 // ── A device: its own Edge, its own profile ─────────────────────────────────

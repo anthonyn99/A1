@@ -151,13 +151,6 @@ export const onMessage = () => () => {};
 export const deleteToken = () => Promise.resolve(true);
 export const isSupported = () => Promise.resolve(false);
 
-// ── firebase-storage ──
-export const getStorage = () => ({});
-export const ref = (s, p) => ({ fullPath: p });
-export const uploadBytes = (r) => Promise.resolve({ ref: r });
-export const uploadString = (r) => Promise.resolve({ ref: r });
-export const getDownloadURL = (r) => Promise.resolve('data:text/plain,' + encodeURIComponent(r.fullPath || ''));
-export const deleteObject = () => Promise.resolve();
 
 // ── firebase-firestore ──
 // Each initializeFirestore() is its own client. With window.__fakeStrictTerminate
