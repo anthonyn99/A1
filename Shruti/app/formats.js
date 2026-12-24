@@ -1,11 +1,11 @@
 // What Make with AI asks a unit for, and how its reply is read.
 //
-// Every kind is asked for MAGI Studio's kind of labelled plain text (PART: /
+// Every kind is asked for MAGI Studio's kind of labeled plain text (PART: /
 // A: / B:, SCENE n / LAYOUT: / NARRATION:, LESSON n / TITLE: / BODY:), not
 // JSON (Tony, 2026-10-22: Perplexity and Gemini could not make a video or
 // lessons). A web chat shows JSON in a code block, and what Orca reads back
 // from a long code block came back cut or garbled ('{ "lessons { "lessons');
-// labelled text reads back whole, and these parsers still read it when a
+// labeled text reads back whole, and these parsers still read it when a
 // unit bolds its labels, loses its newlines, adds citations ([1]) or chatter.
 // A reply that is JSON anyway is still read (the older format).
 //
@@ -395,7 +395,7 @@ export function normLessons(obj) {
   return { lessons, summary: str(obj.summary) };
 }
 
-/** Read a reply of any kind: the labelled format, else JSON. ctx: {hosts, lessonIds}. */
+/** Read a reply of any kind: the labeled format, else JSON. ctx: {hosts, lessonIds}. */
 export function parseReply(kind, raw, ctx = {}) {
   const ids = ctx.lessonIds || [];
   try {

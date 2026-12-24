@@ -1,6 +1,6 @@
 /* Notebook — VizEngine (Whiteboard / Mind Map) styles. Moved verbatim from
    index.html (docs/Notebook/plan.md, Phase 1). */
-/* The shell is deliberately token-driven: every colour resolves against the
+/* The shell is deliberately token-driven: every color resolves against the
    surrounding #bj-root / #tj-root, so Veda's purple and Tony's gold arrive for
    free and neither journal needs a duplicated stylesheet. */
 .viz-shell{display:none;flex-direction:column;flex:1;min-height:0;position:relative;background:var(--bg);}

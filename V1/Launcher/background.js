@@ -23,7 +23,7 @@ function normalize(url) {
 }
 
 // Map an arbitrary pastel hex (from Links) to the nearest of the browser's fixed
-// tab-group colours, so a launched group visually matches its Launcher card.
+// tab-group colors, so a launched group visually matches its Launcher card.
 const TAB_GROUP_HUES = [
   ["red", 0], ["orange", 30], ["yellow", 55], ["green", 120],
   ["cyan", 185], ["blue", 215], ["purple", 275], ["pink", 330],
@@ -149,7 +149,7 @@ async function replaceOldGroups(title, groupId, ids, urls) {
   try { await chrome.storage.session.set({ [GROUP_TABS_KEY]: next }); } catch (_) {}
 }
 
-// Open a set of links and wrap them in a single named, coloured tab group in the
+// Open a set of links and wrap them in a single named, colored tab group in the
 // current window. Verbatim in intent from Vault/background.js — the two things
 // that keep each launch its own independent group are load-bearing:
 //
@@ -279,7 +279,7 @@ const INDEX_ORIGIN    = "https://anthonyn99.github.io";
 const INDEX_PAGE      = INDEX_ORIGIN + "/A1/index.html";
 const INDEX_LINKS_URL = INDEX_PAGE + "?goto=links";
 
-// Bring a window/tab to the front. Both calls are best-effort: a minimised or
+// Bring a window/tab to the front. Both calls are best-effort: a minimized or
 // otherwise odd window can reject focus on some forks without that meaning the
 // steer failed.
 async function focusTab(tab) {

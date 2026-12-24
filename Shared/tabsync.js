@@ -60,7 +60,7 @@
  *     history.length === 1 — but a page that pushes history entries as you use
  *     it can grow out of it. A retired tab that cannot close has
  *     already given up the key, so the next click is clean; that one time you
- *     are left with the old tab sitting there, which is the behaviour we had
+ *     are left with the old tab sitting there, which is the behavior we had
  *     before and never worse.
  *
  * A tab can also be handed its key in the url as ?a1tab=<key>, for an opener

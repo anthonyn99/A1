@@ -3577,8 +3577,8 @@ function _tjEsc(s) {
       lockBtn.classList.add('locked');
       lockBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
       lockBtn.setAttribute('aria-label', 'Entry locked: manage its lock');
-      // Class, not an inline colour — the unlocked branch used to clear the
-      // inline colour and fall back to the UA's black buttontext.
+      // Class, not an inline color — the unlocked branch used to clear the
+      // inline color and fall back to the UA's black buttontext.
       if (mobileLockBtn) { mobileLockBtn.innerHTML = TNI.lock; mobileLockBtn.classList.add('tl-locked'); mobileLockBtn.style.color = ''; }
     } else {
       lockBtn.classList.remove('locked');
@@ -3633,7 +3633,7 @@ function _tjEsc(s) {
     });
   };
 
-    // Resolves '' (no password needed), the verified password, or null (cancelled).
+    // Resolves '' (no password needed), the verified password, or null (canceled).
   window._tjLockDeleteAsk = function(id) {
     if (!tlGetLock(id)) return Promise.resolve('');
     var g = tlDefine(id);

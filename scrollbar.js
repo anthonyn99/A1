@@ -66,7 +66,7 @@
     '.vc-rail.h.vc-thin .vc-thumb{bottom:2px;height:4px}',
     '.vc-rail.h.vc-thin .vc-thumb::before{inset:-2px 0}',
     '.vc-rail.drag .vc-thumb{cursor:grabbing}',
-    // Veda's colours: her mauve (StudyOS's --ac / --acl), the same bar.
+    // Veda's colors: her mauve (StudyOS's --ac / --acl), the same bar.
     'html.vc-veda .vc-thumb{background:rgba(168,146,176,.42)}',
     'html.vc-veda .vc-rail:hover .vc-thumb,html.vc-veda .vc-rail.drag .vc-thumb{background:#A892B0}',
     '@media (pointer:coarse){',

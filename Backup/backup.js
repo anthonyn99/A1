@@ -1580,7 +1580,7 @@
 
       // How CURRENT the copy is, which is a different question from whether it
       // can be restored. A snapshot taken before today's edits will differ from
-      // this device and that is correct behaviour, not corruption — there is no
+      // this device and that is correct behavior, not corruption — there is no
       // way to tell "changed since" from "damaged" by comparison alone, so this
       // is reported and never used to fail the drill. Treating an older backup
       // as a broken one told the user not to rely on a copy that was fine.

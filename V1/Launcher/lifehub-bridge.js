@@ -1,6 +1,6 @@
 // LifeHub "Open all" bridge. A web page can't make a tab group, so LifeHub
 // (lifehub.js) posts the request here and this content script relays it to the
-// background, which already builds the named, coloured group (openLinksAsGroup).
+// background, which already builds the named, colored group (openLinksAsGroup).
 // Same message shapes as the Vault extension's vault-bio-sync.js, so one
 // LifeHub works with either extension.
 (function () {

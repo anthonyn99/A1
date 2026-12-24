@@ -468,7 +468,7 @@ function wire(p) {
     if (act === 'rename') { p.form = { id: dev.id, type: 'rename', kind: devKind(dev) }; render(); focusIn('input'); return; }
     if (act === 'lock') { p.form = { id: dev.id, type: 'lock' }; render(); focusIn('[data-ok]'); return; }
     if (act === 'remove') { p.form = { id: dev.id, type: 'remove' }; render(); focusIn('[data-cancel]'); return; }
-    if (act === 'uncmd') { run(function () { return B.cancel(dev.owner, dev.id); }, 'Lock cancelled.'); return; }
+    if (act === 'uncmd') { run(function () { return B.cancel(dev.owner, dev.id); }, 'Lock canceled.'); return; }
     if (t.hasAttribute('data-cancel')) { p.form = null; render(); return; }
     if (t.hasAttribute('data-kind')) {
       p.form.kind = t.getAttribute('data-kind');

@@ -382,7 +382,7 @@
   function isYes(t) { return /^\s*(yes|yeah|yep|yup|sure|ok(ay)?|do it|go ahead|confirm(ed)?|please( do)?|affirmative|correct|right)\b/i.test(String(t || '')); }
   function isNo(t) { return /^\s*(no|nope|nah|don'?t|do not|cancel|stop|never ?mind|leave it|wait)\b/i.test(String(t || '')); }
 
-  // What people call an app → its Start-menu name (normalised: lower case, spaces).
+  // What people call an app → its Start-menu name (normalized: lower case, spaces).
   var APP_ALIASES = {
     'vs code': 'visual studio code', 'vscode': 'visual studio code', 'code': 'visual studio code',
     'chrome': 'google chrome', 'google': 'google chrome', 'explorer': 'file explorer', 'files': 'file explorer',
@@ -768,7 +768,7 @@
     var g = cv.getContext('2d'); if (!g) return;
     var t = (now - t0) / 1000, m = S.mode;
     // sound in: her voice while listening, Neo's while speaking, a synthetic
-    // shimmer otherwise (device speech can't be analysed)
+    // shimmer otherwise (device speech can't be analyzed)
     var an = m === 'capture' || m === 'follow' ? S.anMic : (m === 'speaking' && speakingViaAudio ? S.anOut : null);
     var lvl = 0;
     if (an) { try { var fb = fbuf && fbuf.length === an.frequencyBinCount ? fbuf : (fbuf = new Uint8Array(an.frequencyBinCount)); an.getByteFrequencyData(fb); for (var i = 0; i < 64; i++) bins[i] = fb[Math.min(fb.length - 1, 2 + Math.floor(i * (fb.length * 0.55) / 64))]; } catch (e) {} }

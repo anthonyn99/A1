@@ -3,7 +3,7 @@
  *
  * WHAT IT DOES
  * Every clickable control answers the cursor the same way: a dim control lifts a
- * step, a bright one settles a step. That is StudyOS's behaviour, ported out —
+ * step, a bright one settles a step. That is StudyOS's behavior, ported out —
  * see V1/StudyOS/css/studyos.css, where `.btn` goes bg3 (#26272A) -> bg4 (#2e2f33) on
  * hover and `.btn.primary` goes to `opacity: .88`. Roughly +20% and -12%.
  *
@@ -14,7 +14,7 @@
  * thousands of controls — no class to hang a rule on, and no version of
  * "hand-write a hover onto each" that anyone could keep correct.
  *
- * So on hover this composites the control's own painted colour and picks the
+ * So on hover this composites the control's own painted color and picks the
  * direction from its luminance. One delegated listener therefore covers controls
  * that do not exist yet: a dialog's buttons, a row rendered three renders from
  * now, a chip on a panel someone adds next year. It also means the layer is
@@ -48,11 +48,11 @@
  * (default MAGI purple #c0aeea). This is how the theme overhaul
  * (docs/Theme/theme-overhaul-plan.md) carries MAGI's mechanics into inline-styled
  * React and hand-built DOM that have no classes to hang CSS on; removing the
- * attribute puts a subtree straight back on the measured behaviour above.
+ * attribute puts a subtree straight back on the measured behavior above.
  * The press writes the `translate` property, never `transform`, for the same
  * reason only `filter` is written: React owns inline transform on some nodes.
  * The NEAREST data-hoverfx declaration wins, so a subtree can step back out:
- * data-hoverfx="classic" inside a magi subtree keeps the measured behaviour
+ * data-hoverfx="classic" inside a magi subtree keeps the measured behavior
  * (index.html marks <body> magi while Tony's profile is open, and his journal,
  * not themed yet, says classic).
  *
@@ -67,7 +67,7 @@
  * FILL — data-hoverfx-fill on any ancestor (TradeHub, Tony 2026-12-22: "fill
  * highlights ... not outline highlights")
  * An outline button answers with a fill instead of the accent ring: its own
- * text colour at 11% behind it (so a red Kill switch fills red, a gray one
+ * text color at 11% behind it (so a red Kill switch fills red, a gray one
  * gray), or --fx-fill when the subtree sets one. The press and focus ring of
  * the mode stay.
  *
@@ -137,11 +137,11 @@
     STUDY + ':is(button,select,summary,a[href],[role="button"]):focus-visible' +
     '{outline:2px solid var(--fx-ac,#8D769A)!important;outline-offset:1px!important}' +
     '.hoverfx-ol.hoverfx-glow{box-shadow:0 0 0 3px var(--fx-ring),0 0 12px var(--fx-glow)!important}' +
-    /* FILL: the outline button fills with its own colour instead of a ring. */
+    /* FILL: the outline button fills with its own color instead of a ring. */
     '.hoverfx-ol.hoverfx-fill{background-color:var(--fx-fill,color-mix(in srgb,currentColor 11%,transparent))!important}';
   (document.head || document.documentElement).appendChild(css);
 
-  // ── colour ───────────────────────────────────────────────────────────────
+  // ── color ───────────────────────────────────────────────────────────────
   function hexRgb(str) {
     var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((str || '').trim());
     if (!m) return null;

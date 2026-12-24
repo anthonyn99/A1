@@ -48,7 +48,7 @@ var NATIVE = { brainstorm: 'bj', myjournal: 'tj' };
 //   Notebook.mount({ profile: 'tony' })   T's Notebook (myjournal app, tj)
 //   Notebook.mount({ profile: 'veda' })   V's Notebook (brainstorm app, bj)
 // They work and are named the same way (OurJournal + MyJournal, the person's
-// own); only the header, the colours and fonts, and Veda's extra templates
+// own); only the header, the colors and fonts, and Veda's extra templates
 // differ. profile + key + store mounts an instance of that side, and every
 // instance says which side it is ("Editing in T's Notebook").
 var PROFILES = {
@@ -339,7 +339,7 @@ function hostF(h) {
 // order; myjournal.css goes in at TJ_AT (after Brainstorm's, before the docx
 // sheet). Brainstorm's sheet holds the ribbon rule both journals share
 // (.docx-toolbar's flex row, padding and gap), and notebook.css's tj rules must
-// come AFTER myjournal.css or its .pt-btn colour outranks the AI button's.
+// come AFTER myjournal.css or its .pt-btn color outranks the AI button's.
 // Leaving a sheet out, or taking them in another order, is how Everwell's
 // ribbon lost its layout (2026-10-12). tests/notebook-instance.test.js holds
 // this order to index.html's.
@@ -609,7 +609,7 @@ window.Notebook = {
     if (!cfg.store || !/^[a-z0-9_]+$/.test(cfg.store) || cfg.store === 'tony_journal' || cfg.store === 'journal') throw new Error('Notebook.mount: an instance needs its own store');
     checkOptions(cfg);
     // Menus and dialogs are appended to <body> and read its side to wear the
-    // right colours. A host that does not mark one (TradeHub) showed Tony's
+    // right colors. A host that does not mark one (TradeHub) showed Tony's
     // dialogs in the default saturated blue; notebook.css honours this only
     // while the host sets no data-th-profile of its own.
     try { if (document.body && !document.body.hasAttribute('data-nb-side')) document.body.setAttribute('data-nb-side', cfg.profile); } catch (e) {}
@@ -807,7 +807,7 @@ window.Notebook = {
   _spec: SPEC,
   // DOCX editor config per app key (tj, bj, ...). core/docx.js reads this
   // object as its APPS registry; an app registered after the editor has
-  // initialised is initialised on arrival.
+  // initialized is initialized on arrival.
   docxApps: {},
   // Persist every mounted journal's pending edit right now (the host's
   // pagehide / hidden-tab safety net calls this). Mount order: bj, then tj.

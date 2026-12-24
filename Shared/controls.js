@@ -19,10 +19,10 @@
  *                restyled, unless the page already draws its own (appearance
  *                none). A box keeps its page's accent-color (gold stays gold);
  *                otherwise it takes the side's accent.
- *   number spinners, search ✕, autofill colours, <details> markers — gone or
+ *   number spinners, search ✕, autofill colors, <details> markers — gone or
  *                restyled. title="" tooltips become A1 ones (mouse / pen).
  *
- * Popovers take their colours and font from the page around their control, so
+ * Popovers take their colors and font from the page around their control, so
  * a light page (Veda's light TaskHub) gets a light list. They open in the
  * browser's top layer, so a modal's overflow never clips them, but stay inside
  * the modal in the DOM, so its outside-click checks still count them as in.
@@ -73,7 +73,7 @@
     'input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-search-decoration{-webkit-appearance:none;display:none}',
     'input[type=number]:not([data-native]){-moz-appearance:textfield;appearance:textfield}',
     'input[type=number]:not([data-native])::-webkit-inner-spin-button,input[type=number]:not([data-native])::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}',
-    // Browser autofill paints fields pale yellow/blue: keep the page's colours.
+    // Browser autofill paints fields pale yellow/blue: keep the page's colors.
     'input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus,textarea:-webkit-autofill,select:-webkit-autofill{',
     '  transition:background-color 600000s 0s,color 600000s 0s}',
     // ── checkbox / radio (JS marks them data-a1c; inside an editor, CSS alone) ──
@@ -116,7 +116,7 @@
     'select[data-a1c][aria-expanded=true],.a1c-trig[aria-expanded=true]{border-color:color-mix(in srgb,var(--a1c-ac,var(--a1c-side-ac)) 55%,transparent)!important;outline:none!important;box-shadow:none!important}',
     'select[data-a1c]:focus:not(:focus-visible),.a1c-trig:focus:not(:focus-visible){outline:none!important}',
     'select[data-a1c]:focus-visible,.a1c-trig:focus-visible{outline:1.5px solid color-mix(in srgb,var(--a1c-ac,var(--a1c-side-ac)) 55%,transparent)!important;outline-offset:1px!important;box-shadow:none!important}',
-    // ── colour ── a visible colour input is a plain swatch; its dialog is A1's.
+    // ── color ── a visible color input is a plain swatch; its dialog is A1's.
     'input[type=color]:not([data-native]){-webkit-appearance:none;appearance:none;width:28px;height:28px;padding:2px;box-sizing:border-box;cursor:pointer;',
     '  border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:6px;background:transparent}',
     'input[type=color]:not([data-native])::-webkit-color-swatch-wrapper{padding:0}',
@@ -269,7 +269,7 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  // ── colours from the page ──────────────────────────────────────────────────
+  // ── colors from the page ──────────────────────────────────────────────────
   function rgb(s) {
     var m = /rgba?\(([^)]+)\)/.exec(s || '');
     if (!m) return null;
@@ -396,7 +396,7 @@
       top = up ? r.top - gap - maxH : r.bottom + gap;
     } else {
       // Too little room either side (a control near an edge, or a keyboard
-      // up): over the control, centred on it.
+      // up): over the control, centered on it.
       maxH = natural;
       top = r.top + r.height / 2 - maxH / 2;
     }
@@ -986,11 +986,11 @@
     }
   }
 
-  // ── colour ─────────────────────────────────────────────────────────────────
-  // A colour input's click (a user's, or code's `input.click()`) is cancelled,
+  // ── color ─────────────────────────────────────────────────────────────────
+  // A color input's click (a user's, or code's `input.click()`) is canceled,
   // so the system dialog never opens, and A1's picker opens at the input
   // instead: shade square, hue bar, hex field, swatches. Every move fires
-  // `input`, closing fires `change` (once, if the colour moved), like the
+  // `input`, closing fires `change` (once, if the color moved), like the
   // system dialog does.
   var SWATCHES = ['#ffffff', '#d9d9de', '#9a9aa5', '#5c5c66', '#000000', '#c0aeea', '#8d769a', '#e0b874',
     '#d68a7c', '#e0b57c', '#e5c84a', '#a4b986', '#5daf6d', '#22d3ee', '#8fa6d8', '#a78bda'];
@@ -1022,11 +1022,11 @@
     var hsv = rgbToHsv(hexRgb(start) || { r: 0, g: 0, b: 0 });
     var pop = h('div', 'a1c-pop a1c-color');
     pop.setAttribute('role', 'dialog');
-    pop.setAttribute('aria-label', 'Choose a colour');
+    pop.setAttribute('aria-label', 'Choose a color');
     var sv = h('div', 'a1c-sv'), svK = h('span', 'a1c-knob'); sv.appendChild(svK);
     var hue = h('div', 'a1c-hue'), hueK = h('span', 'a1c-knob'); hue.appendChild(hueK);
     var row = h('div', 'a1c-crow'), prev = h('span', 'a1c-cprev'), hex = h('input', 'a1c-hex');
-    hex.type = 'text'; hex.maxLength = 7; hex.spellcheck = false; hex.setAttribute('aria-label', 'Hex colour');
+    hex.type = 'text'; hex.maxLength = 7; hex.spellcheck = false; hex.setAttribute('aria-label', 'Hex color');
     row.appendChild(prev); row.appendChild(hex);
     var sws = h('div', 'a1c-sws');
     SWATCHES.forEach(function (c) {
@@ -1147,7 +1147,7 @@
       tip.setAttribute('role', 'tooltip');
       var pal = palette(el);
       paint(tip, pal);
-      // A tooltip is chrome, not the control: plain text colour for its
+      // A tooltip is chrome, not the control: plain text color for its
       // ground (never the control's accent or a mono font), each side's UI face.
       tip.style.setProperty('--p-tx', pal.dark ? '#f4f3f0' : '#26232b');
       tip.style.setProperty('--a1c-tip-font', isVeda(el) ? "'Nunito','Inter',system-ui,sans-serif" : "'Inter',system-ui,sans-serif");

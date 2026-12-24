@@ -82,7 +82,7 @@
  * scrolls, a box with overflow hidden) goes flat (.dsort-flat): no 1.06, its
  * ring drawn inside its own box, no shadow, so no outline is cut off.
  *
- * Colours come from --ds-ac / --ds-s2 / --ds-tx / --ds-txm / --ds-shadow, with
+ * Colors come from --ds-ac / --ds-s2 / --ds-tx / --ds-txm / --ds-shadow, with
  * MAGI's values as the fallbacks, so a program can tint it.
  */
 (function () {
@@ -117,7 +117,7 @@
     // The same two, one notch more specific: hoverfx's `.hoverfx { transition-
     // property: ... !important }` ties with them, and on a page whose styles
     // load in the other order (Vault) it won -- the lifted chip kept fading its
-    // filter, colour, outline and hover lift through the drag, repainting a
+    // filter, color, outline and hover lift through the drag, repainting a
     // scaled, shadowed row every frame, so it trailed a fast cursor. Lifted, a
     // row animates NOTHING and rides its own GPU layer (will-change), so each
     // frame only moves it.
@@ -157,7 +157,7 @@
   // gone -- and the copy's own line-height, copied as px, is inherited instead
   // of the list's ratio: a 9px pill took a 22.5px line and grew, and the text
   // beside it moved, the moment a row was lifted. Each part keeps exactly the
-  // type it had (colour excepted: a lifted row is always light on s2).
+  // type it had (color excepted: a lifted row is always light on s2).
   var TYPE = ['line-height', 'letter-spacing', 'word-spacing', 'font-family', 'font-size', 'font-weight',
     'font-style', 'font-stretch', 'font-variant-numeric', 'font-feature-settings', 'text-transform',
     'text-align', 'white-space'];

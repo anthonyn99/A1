@@ -502,7 +502,7 @@ select { cursor: pointer; }
   .cash-ctl input { width: 100%; }
   .card-pad { padding: 18px; }
   /* Four money columns can't fit a phone: the month takes its own line and the
-     three figures sit beneath it, each labelled by its own ::before. */
+     three figures sit beneath it, each labeled by its own ::before. */
   .mh-row { grid-template-columns: repeat(3, 1fr); gap: 3px 8px; padding: 10px 14px; }
   .mh-row.head { display: none; }
   .mh-row .mo { grid-column: 1 / -1; font-size: 12px; margin-bottom: 2px; }
@@ -955,7 +955,7 @@ const setLockedFlag = on => { try { on ? localStorage.setItem(LOCKED_LS,'1') : l
    localStorage so reopening Finance goes straight in. Turning it off keeps the
    session in memory only: it survives navigation within the tab but never
    outlives the browser, so a shared or borrowed device asks every time.
-   Unset means on, so existing installs keep the behaviour they already had. */
+   Unset means on, so existing installs keep the behavior they already had. */
 const rememberDevice = () => { try { return localStorage.getItem(REMEMBER_LS) !== '0'; } catch { return true; } };
 function setRememberDevice(on) {
   try {
@@ -1149,7 +1149,7 @@ async function bioUnlock() {
   const r = await Bio.authenticate(BIO_APP, BIO_ID);
   if (!r.ok) {
     if (r.error === 'notregistered') { $('lockBio').style.display = 'none'; return; }
-    if (r.error === 'cancelled' || r.error === 'NotAllowedError') { lockMsg('Cancelled — or use your password.'); return; }
+    if (r.error === 'cancelled' || r.error === 'NotAllowedError') { lockMsg('Canceled — or use your password.'); return; }
     lockMsg(Bio.label() + ' check failed — use your password.');
     return;
   }
@@ -1186,7 +1186,7 @@ async function maybeOfferBio() {
     'Enable'))) return;
   const r = await Bio.register(BIO_APP, BIO_ID, { rpName: 'Finance', userName: 'finance-veda', displayName: 'Finance' });
   if (r.ok) toast(name + ' enabled', true);
-  else if (r.error === 'cancelled' || r.error === 'NotAllowedError') toast('Setup cancelled');
+  else if (r.error === 'cancelled' || r.error === 'NotAllowedError') toast('Setup canceled');
   else toast('Could not enable ' + name);
 }
 function forgetBio() {
@@ -2728,7 +2728,7 @@ function parseCsvAmount(s) {
   return neg ? -n : n;
 }
 // Stable id for institutions that don't export one, so re-importing the same
-// statement is still recognised as already-imported.
+// statement is still recognized as already-imported.
 function synthId(inst, date, amount, name, seq) {
   const s = `${inst}|${date}|${amount.toFixed(2)}|${normName(name)}|${seq}`;
   let h = 0;

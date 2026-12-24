@@ -246,7 +246,7 @@ function install(F) {
     };
     // String fast path for the journals' image extraction (below). Autosave runs
     // every 1.5s while typing, and the extraction used to parse the WHOLE page
-    // into a DOM and serialise it back on every one: with pasted screenshots,
+    // into a DOM and serialize it back on every one: with pasted screenshots,
     // tens of MB a save and the main cause of typing lag on an illustrated page
     // (Tony, 2026-11-20). The page's html comes from the editor's innerHTML,
     // whose markup is regular (double quotes, lower-case names, only & " < >
@@ -461,7 +461,7 @@ function install(F) {
     // the write entirely if the page unloaded or the active entry changed first.
     let _bjPendingGetState = null;
     let _bjSaveInFlight = null;
-    // SERIALISED. Two overlapping writes of the same whole entry are a race: if they
+    // SERIALIZED. Two overlapping writes of the same whole entry are a race: if they
     // land out of order the OLDER payload wins and the newest keystrokes are gone.
     // A save requested while one is still crossing the network is CHAINED behind it
     // instead — and because the chained link reads _bjPendingGetState fresh when it
@@ -1078,7 +1078,7 @@ function install(F) {
     // Save: write active entry + _order array + activeId. FLUSHABLE — see BJ above.
     let _tjPendingGetState = null;
     let _tjSaveInFlight = null;
-    // SERIALISED. Two overlapping writes of the same whole entry are a race: if they
+    // SERIALIZED. Two overlapping writes of the same whole entry are a race: if they
     // land out of order the OLDER payload wins and the newest keystrokes are gone.
     // A save requested while one is still crossing the network is CHAINED behind it
     // instead — and because the chained link reads _tjPendingGetState fresh when it

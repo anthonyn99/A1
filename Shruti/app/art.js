@@ -1,6 +1,6 @@
 // The artwork in Shruti's videos (Tony, 2026-10-22: "graphics and animations
 // of what's going on, not just a bunch of slide decks"). Each motif is drawn
-// live on the video's canvas in fine strokes of the scene's colour, and moves
+// live on the video's canvas in fine strokes of the scene's color, and moves
 // gently: a chariot wheel turns, banners wave, a conch's sound spreads, a
 // lotus opens, a flame flickers, waves roll. A frame is a pure function of
 // the time, so pausing, scrubbing and export land on exactly what played.
@@ -10,7 +10,7 @@
 //                                   else chosen from its words (the shipped
 //                                   scripts carry none)
 //
-// Motif functions take (c, s, t, k): the origin is the motif's centre, s is
+// Motif functions take (c, s, t, k): the origin is the motif's center, s is
 // its size (it stays within ±s/2), t seconds into the scene, k the palette.
 
 const TAU = Math.PI * 2;
@@ -159,7 +159,7 @@ const M = {
     const u = s / 10, open = ease(t / 3.2);
     // Water rings.
     for (let i = 0; i < 3; i++) { const p = (t * 0.25 + i / 3) % 1; c.strokeStyle = alpha(k.alt, 0.5 * (1 - p)); c.beginPath(); c.ellipse(0, 2.6 * u, (2 + p * 4) * u, (0.4 + p * 0.8) * u, 0, 0, TAU); c.stroke(); }
-    // Petals open from the centre.
+    // Petals open from the center.
     const petals = [[-0.95, 0.75], [-0.55, 0.95], [0, 1.1], [0.55, 0.95], [0.95, 0.75]];
     petals.forEach(([a, h], i) => {
       c.save(); c.translate(0, 2.2 * u); c.rotate(a * open * 0.9);
@@ -463,7 +463,7 @@ export function draw(ctx, names, box, t, k, { fade = 1 } = {}) {
   if (!list.length) return;
   // One large; a second smaller beneath it, as the ground of the scene; a third small, high.
   const slots = list.length === 1 ? [[0.5, 0.52, 0.9]] : list.length === 2 ? [[0.5, 0.4, 0.7], [0.5, 0.86, 0.34]] : [[0.5, 0.42, 0.66], [0.5, 0.87, 0.32], [0.86, 0.12, 0.24]];
-  // A soft glow behind, in the scene's colour.
+  // A soft glow behind, in the scene's color.
   const cx = box.x + box.w / 2, cy = box.y + box.h / 2, R = Math.min(box.w, box.h) * 0.6;
   const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R); g.addColorStop(0, alpha(k.acc || k.ac, 0.12 * fade)); g.addColorStop(1, alpha(k.acc || k.ac, 0));
   ctx.fillStyle = g; ctx.fillRect(box.x, box.y, box.w, box.h);

@@ -98,7 +98,7 @@ function mountMap(rootEl, A, { book, set, title }, toArrange) {
   svg.setAttribute('class', 'mm-links'); svg.setAttribute('aria-hidden', 'true');
   // Both sides of the root (Tony, 2026-10-22: "WAY more elegant"): the first
   // half of the branches to the right, the rest to the left, as a mind map is
-  // drawn by hand; points under a branch are underlined in its colour.
+  // drawn by hand; points under a branch are underlined in its color.
   const rootNode = h('div', 'mm-node mm-root', '<span>' + esc(map.root) + '</span>');
   const right = h('div', 'mm-side mm-right'), left = h('div', 'mm-side mm-left');
   const half = map.branches.length > 3 ? Math.ceil(map.branches.length / 2) : map.branches.length;

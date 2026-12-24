@@ -311,7 +311,7 @@ async function fsCommitChunked(env, writes) {
 }
 
 /* ── Plaid → app record shape ──────────────────────────────────────────────
-   Normalised to exactly what the browser renders, so the client needs no
+   Normalized to exactly what the browser renders, so the client needs no
    knowledge of Plaid's payload shape. Plaid's sign convention (positive =
    money out) is preserved. */
 function mapTransaction(t, institution) {

@@ -108,7 +108,7 @@ body:is([data-th-profile="tony"],[data-nb-side="tony"]:not([data-th-profile])) .
 #tj-root .docx-sheet { box-shadow: 0 1px 3px rgba(0,0,0,.55), 0 14px 40px rgba(0,0,0,.5), 0 0 0 1px rgba(192,174,234,.10); }
 /* Both forms are needed: the descendant one covers text inside blocks, the element one
    covers text sitting DIRECTLY in the sheet (contenteditable routinely leaves the first
-   line unwrapped) -- without it that line highlighted in the browser's default colour. */
+   line unwrapped) -- without it that line highlighted in the browser's default color. */
 #tj-root .docx-sheet ::selection,
 #bj-root .docx-sheet ::selection,
 #tj-root .docx-sheet::selection,
@@ -435,14 +435,14 @@ a.tj-file-chip:hover .docx-clip, a.bj-file-chip:hover .docx-clip { opacity: 1; }
 .docx-modal-b { padding: 12px 18px; overflow-y: auto; flex: 1; font-size: 13px; }
 .docx-modal-f { display: flex; align-items: center; gap: 8px; padding: 11px 18px; border-top: 1px solid rgba(255,255,255,.08); flex-wrap: wrap; }
 /* Dialog buttons: no outline ring and no bloom on hover. The border and a faint
-   tint shift colour instead, both ways, every time (2026-11-15). The primary is
+   tint shift color instead, both ways, every time (2026-11-15). The primary is
    a pastel fill with a dark label, never a saturated blue. */
 .docx-btn { background: #2C2D33; border: 1px solid #3B3C42; border-radius: 7px; color: #f4f3f0; padding: 7px 13px; font-size: 12px; cursor: pointer; font-family: inherit; transition: background-color .15s ease, border-color .15s ease, color .15s ease, filter .15s ease; }
 .docx-btn:hover { background: #34353b; border-color: #5a5b63; box-shadow: none; }
 .docx-btn.pri { background: #a9b6ef; border-color: #a9b6ef; color: #17181c; font-weight: 700; }
 .docx-btn.pri:hover { background: #a9b6ef; border-color: #a9b6ef; box-shadow: none; }
 /* The primary answers the pointer too, on both sides (TradeHub Quant R9, Tony's ask 6: Trash's "Restore selected"
-   had no hover): a brighter fill on hover, a press that sinks 1 px. Each side keeps its own colours. */
+   had no hover): a brighter fill on hover, a press that sinks 1 px. Each side keeps its own colors. */
 .docx-btn.pri:not(:disabled):hover { filter: brightness(1.1) saturate(1.05); }
 .docx-btn.pri:not(:disabled):active { filter: brightness(.9); transform: translateY(1px); }
 .docx-btn.danger { background: transparent; color: #e39a8e; border-color: rgba(227,154,142,.42); }
@@ -774,7 +774,7 @@ a.tj-file-chip:hover .docx-clip, a.bj-file-chip:hover .docx-clip { opacity: 1; }
   #tj-root #tj-page-color-pick, #tj-root #tj-je-color-pick, #bj-root #bj-page-color-pick { width: 30px !important; height: 30px !important; }
 }
 
-/* The native colour swatch renders ~10px tall under the roots' padding reset —
+/* The native color swatch renders ~10px tall under the roots' padding reset —
    far too small to hit with a finger on any touch device. */
 @media (pointer: coarse) {
   #tj-root #tj-page-color-pick, #bj-root #bj-page-color-pick,
@@ -915,7 +915,7 @@ a.tj-file-chip:hover .docx-clip, a.bj-file-chip:hover .docx-clip { opacity: 1; }
 #tj-root .docx-fs-a, #bj-root .docx-fs-a { font-weight: 700; line-height: 1; }
 #tj-root .docx-fs-pm, #bj-root .docx-fs-pm { font-size: 11px; font-weight: 700; line-height: 1; opacity: .7; margin-top: -4px; }
 
-/* Text colour and highlight: an icon with a bar of the current colour under it. */
+/* Text color and highlight: an icon with a bar of the current color under it. */
 #tj-root .docx-swatch-ic, #bj-root .docx-swatch-ic {
   display: inline-flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1;
 }
@@ -1246,9 +1246,9 @@ a.tj-file-chip:hover .docx-clip, a.bj-file-chip:hover .docx-clip { opacity: 1; }
 }
 
 /* ════════ Lock icons ════════
-   The mobile lock button is a bare <button>, so with no colour of its own it
+   The mobile lock button is a bare <button>, so with no color of its own it
    inherited the UA's black buttontext — the icon rendered solid black on every
-   phone. Give both states an explicit colour, and make a locked document's
+   phone. Give both states an explicit color, and make a locked document's
    badge read at a glance in the entry list. */
 #tj-root #tj-mobile-lock-btn { color: var(--text2); }
 #bj-root #bj-mobile-lock-btn { color: var(--text2); }
@@ -1265,7 +1265,7 @@ a.tj-file-chip:hover .docx-clip, a.bj-file-chip:hover .docx-clip { opacity: 1; }
 
 /* ════════ Lock overlay menu buttons ════════
    Each button is icon markup + a <span> label, so it needs to lay out as a row
-   rather than inherit the default centred text run. */
+   rather than inherit the default centered text run. */
 #tj-lock-overlay .tl-btn, #bj-lock-overlay .tl-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 9px;
   line-height: 1.25; text-align: center;
@@ -1608,7 +1608,7 @@ html[data-nb-doc="tj"] #tj-root { padding-top: env(safe-area-inset-top, 0px) !im
 #tj-root.nb-mdock .docx-ai-caret, #bj-root.nb-mdock .docx-ai-caret,
 #tj-root.nb-mdock .docx-ai-lbl, #bj-root.nb-mdock .docx-ai-lbl,
 #tj-root.nb-mdock .docx-copyall-btn:not(.copied) .docx-copyall-lbl, #bj-root.nb-mdock .docx-copyall-btn:not(.copied) .docx-copyall-lbl { display: none !important; }
-/* The order: AI, style, size, B I U, colours, lists, image, then the rest;
+/* The order: AI, style, size, B I U, colors, lists, image, then the rest;
    Undo and Redo last, pinned to the right edge while the row scrolls. */
 #tj-root.nb-mdock .docx-ribbonrow .docx-grp > *, #bj-root.nb-mdock .docx-ribbonrow .docx-grp > * { order: 50; }
 #tj-root.nb-mdock .docx-grp > .docx-ai-btn, #bj-root.nb-mdock .docx-grp > .docx-ai-btn { order: 1; }

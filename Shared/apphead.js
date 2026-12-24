@@ -1,7 +1,7 @@
 /* apphead.js — the two pieces every A1 program's header shares.
 
    1. The app mark beside the title, the way Shield draws it: a line glyph in
-      the accent colour, one title-height square, a small gap before the word.
+      the accent color, one title-height square, a small gap before the word.
         <span class="a1-app-ic" data-a1-app="mylist"></span>MyList
       The span is filled on load (and by A1Head.fill(root) for markup added
       later). Its size is 1em and its gap .4em, so it follows whatever size

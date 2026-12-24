@@ -3,7 +3,7 @@
 // sheet around it; tests/import.test.js runs all of this in Node.
 //
 // A paragraph is {t, h}: t is the source's own text (lines joined, line-break
-// hyphens taken out, spaces normalised: nothing else), h is 0 for body text or
+// hyphens taken out, spaces normalized: nothing else), h is 0 for body text or
 // 1-3 for a heading. PDF paragraphs also carry pg (their page, 1-based), EPUB
 // ones doc and ids (their file and the element ids in them), so a table of
 // contents can point at them.

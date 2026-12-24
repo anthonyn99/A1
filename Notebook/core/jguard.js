@@ -454,7 +454,7 @@ function backup(app, entry, nextData) {
       _bakMem[k] = list;
       _bakPut(k, list).then(function (ok) {
         if (ok) { try { localStorage.removeItem(k); } catch (e) {} return; }
-        // IndexedDB refused: keep the old localStorage behaviour for this one.
+        // IndexedDB refused: keep the old localStorage behavior for this one.
         try { localStorage.setItem(k, JSON.stringify(list)); }
         catch (e) { try { localStorage.setItem(k, JSON.stringify(list.slice(0, 2))); } catch (x) {} }
       });

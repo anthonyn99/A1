@@ -114,8 +114,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .wl-icon-btn{background:transparent;border:none;padding:3px 6px;border-radius:4px;cursor:pointer;font-size:12px;line-height:1;transition:background .12s,color .12s;color:var(--txd);font-weight:700;display:inline-flex;align-items:center;justify-content:center;}
 .wl-icon-btn:hover{background:var(--s2);color:var(--tx);}
 /* SVG icon set — sized in em so each glyph tracks the font-size of the
-   control it sits in, and coloured by currentColor so it picks up Veda's
-   accent (--ac), the muted text tone or the amber streak colour. */
+   control it sits in, and colored by currentColor so it picks up Veda's
+   accent (--ac), the muted text tone or the amber streak color. */
 .wli{width:1em;height:1em;flex:none;display:block;}
 .wl-streak .wli{width:1.05em;height:1.05em;}
 .wl-icon-btn.del-x{color:var(--txm);font-size:14px;}
@@ -263,7 +263,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <style id="ui-cap-2000">
 /* == Suite-wide 2000px UI cap ==============================================
    Past 2000px the interface stops growing and only the page BACKGROUND keeps
-   going, so on an ultrawide monitor Wellness stays a readable centred column
+   going, so on an ultrawide monitor Wellness stays a readable centered column
    instead of stretching its layout across a metre of glass. index.html has
    worked this way from the start; this is the same cap, stated once.
 
@@ -275,19 +275,19 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
    listed below by name, so a NEW fixed bar shows up as absent from this list
    instead of silently inheriting nothing.
 
-   `margin-inline:auto` is what centres them: for a fixed box with both left
+   `margin-inline:auto` is what centers them: for a fixed box with both left
    and right resolved, auto margins split the leftover space. So the bars need
    no transform and keep their own inset rules intact.
 
    The background still fills the screen: a body background propagates to the
-   canvas, and the apps that also paint html paint it the same colour.
+   canvas, and the apps that also paint html paint it the same color.
 
    tests/ui-width-cap.test.js fails the build if any of this goes missing. */
 body { max-width: 2000px; margin-inline: auto; }
 </style>
 <script src="https://anthonyn99.github.io/A1/Shared/apphead.js"></script>
 <!-- A1's own form controls (controls.js): no select, date, time, checkbox,
-     colour or tooltip is left for the browser to draw. Before any page code. -->
+     color or tooltip is left for the browser to draw. Before any page code. -->
 <script src="https://anthonyn99.github.io/A1/Shared/controls.js" data-profile="veda"></script>
 <!-- A1's popups (popups.js): every popup backdrop dims and blurs like TaskHub's,
      a click outside closes it, a drag that ends outside never does. -->

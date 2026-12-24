@@ -9,7 +9,7 @@
      parallel with page parse, instead of only when the module script (~4200 lines
      down) executes. Saves one full DNS+TCP+TLS round-trip on the first Firestore
      read/auth call — the biggest single win on cold launches, esp. on mobile.
-     Behaviour is unchanged; these are hints the browser is free to ignore. ── -->
+     Behavior is unchanged; these are hints the browser is free to ignore. ── -->
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
@@ -110,11 +110,11 @@ button,[role="button"],input[type="button"],input[type="submit"],input[type="res
 /* ── Suite hover-glow standard ─────────────────────────────────────────────
    Every hoverable control in the suite lights up at ONE brightness: a 1px ring
    at .42 over a 10px bloom at .42. Only the hue changes. --suite-glow carries
-   whichever hue the surrounding app uses; a button that owns a different colour
+   whichever hue the surrounding app uses; a button that owns a different color
    (a red Delete, a blue primary) names its own token on its hover rule.
    Each token spells its own rgb out on purpose. A var() nested inside another
    custom property is substituted where that property is DECLARED, not where it
-   is used, so one parameterised glow reading a colour off the app root would
+   is used, so one parameterised glow reading a color off the app root would
    quietly resolve to the :root gold for every app.
    The ring is what reads as "outlined"; the blur is what reads as "glow" —
    the old .10 ring was too faint to see, which is why some buttons looked
@@ -152,7 +152,7 @@ body[data-th-profile="tony"] .th-banner-action:hover{border-color:#c0aeea!import
    set border-color/color, never box-shadow, so this never fights them.
    The roots are wrapped in :where() to keep the whole selector at class-level
    specificity: this is a DEFAULT, and the handful of controls that want another
-   colour (a red danger button) or another effect entirely (.pt-hl-swatch, which
+   color (a red danger button) or another effect entirely (.pt-hl-swatch, which
    lifts instead of glowing) must be able to win with a plain class rule.
    Nothing glows at rest; a button that wants no hover glow opts out with
    data-noglow. */
@@ -2217,8 +2217,8 @@ window.THSHEET={
      Each browser resolves its own geolocation (cached in localStorage), so
      Tony's device and Veda's device independently show their own weather.
 
-     Colour comes entirely from CSS custom properties set inline by the caller,
-     so the widget inherits each TaskHub's palette. The only fixed colours are
+     Color comes entirely from CSS custom properties set inline by the caller,
+     so the widget inherits each TaskHub's palette. The only fixed colors are
      the icon glyph tints (sun/cloud/rain/snow) — weather semantics, not brand,
      and tuned to read on both the dark and light themes.
 ══════════════════════════════════════════════════════════════════════════ -->
@@ -2255,7 +2255,7 @@ window.THSHEET={
   min-width:0;flex-shrink:0;}
 .thwx-band > .thwx{flex:0 1 330px;max-width:330px;}
 .thwx-band > .thwx-bq{flex:1 1 auto;min-width:0;display:flex;align-items:center;}
-/* Phantom column mirroring the weather bar. Without it the quote is centred on
+/* Phantom column mirroring the weather bar. Without it the quote is centered on
    the space LEFT OVER beside the bar, which reads as pushed-right; with it the
    quote's midpoint is the band's midpoint, i.e. the middle of the screen. */
 .thwx-band::after{content:'';flex:0 1 330px;max-width:330px;pointer-events:none;}
@@ -2334,7 +2334,7 @@ window.THSHEET={
    length. `color` is set explicitly rather than left to inherit — that is what
    broke when this was a <body> portal: temps and percentages fell back to black.
    Calm by design: hairlines and soft tiles, no boxes inside boxes, and solid
-   colour only (each day's bar is ONE colour for its high, no gradients). */
+   color only (each day's bar is ONE color for its high, no gradients). */
 .thwx-panel{position:absolute;top:calc(100% + 8px);left:0;z-index:2;
   width:min(540px,calc(100vw - 28px));
   max-height:min(74vh,640px);
@@ -2893,7 +2893,7 @@ window.THWX={Widget:Widget,refresh:function(){return load(true);}};
      Public surface: window.THRL = {Widget, refresh, ingest, configure, config,
                                     syncFromCloud, applyRemote}
 
-     Same shape as the two widgets above: ONE module, ONE data layer, colour
+     Same shape as the two widgets above: ONE module, ONE data layer, color
      supplied entirely by the host through CSS custom properties so the widget
      inherits TaskHub's palette. Rendered from a plain <script> (not text/babel)
      for the same reason THWX and THTS are — it stays out of the shared babel
@@ -2937,7 +2937,7 @@ window.THWX={Widget:Widget,refresh:function(){return load(true);}};
 .thrl.thrl-open{z-index:10050;}
 
 /* ── Band: Veda's band reserves a 330px phantom ::after purely to keep the
-   quote optically centred against the weather bar. With a real third child
+   quote optically centered against the weather bar. With a real third child
    that phantom would double-count the right column and push the quote left,
    so this class retires it — exactly as .thts-band does on Tony's side. It is
    only ever on Veda's band. ── */
@@ -3058,7 +3058,7 @@ window.THWX={Widget:Widget,refresh:function(){return load(true);}};
    mounted: its chrome lives in a cross-origin document no CSS can clean up
    (see "NO INSTAGRAM EMBED, EVER" in the widget). */
 .thrl-feed{
-  /* Full-bleed inside the panel: the panel's own padding is cancelled so a
+  /* Full-bleed inside the panel: the panel's own padding is canceled so a
      slide is edge to edge, like a phone screen. */
   margin:-10px;
   /* Kept in step with the panel cap the widget asks THSHEET for while
@@ -3532,11 +3532,11 @@ function Widget(props){
   // the only way a reel plays without a tap. Unmuting is therefore a control,
   // not a default — one tap arms it, and it then sticks for the rest of the
   // session so it is not one tap PER reel. Deliberately not persisted to
-  // localStorage: a widget that opens making noise is the behaviour every
+  // localStorage: a widget that opens making noise is the behavior every
   // autoplay policy exists to prevent.
   var mu = useState(true), muted = mu[0], setMuted = mu[1];
 
-  // Track which slide is centred, so the mount window follows the scroll.
+  // Track which slide is centered, so the mount window follows the scroll.
   // IntersectionObserver rather than a scroll handler: it reports the slide
   // actually on screen without running on every frame.
   useEffect(function(){
@@ -3685,7 +3685,7 @@ function Widget(props){
               // exists, and the pause only lands afterwards — leaving it
               // running (muted, so inaudible, but still looping and still
               // fetching). Playback is driven ENTIRELY from the ref, which
-              // knows which slide is centred.
+              // knows which slide is centered.
               ? h('video',{key:'v',src:r.videoUrl,muted:true,
                   loop:true,playsInline:true,controls:false,preload:'auto',
                   title:r.caption||('Reel '+r.shortcode),
@@ -3695,7 +3695,7 @@ function Widget(props){
                   // loopable players like this one — so without the check
                   // below they all play at once, forever, and scrolling away
                   // from a reel left its audio running underneath the next.
-                  // Only the centred slide plays and carries the sound; its
+                  // Only the centered slide plays and carries the sound; its
                   // neighbours are muted AND paused (muting alone would leave
                   // them silently burning through their loop, and unmuting
                   // later would jump in mid-reel).
@@ -3959,7 +3959,7 @@ window.THRL={
      Public surface: window.THTS = {Widget, refresh, ingest, configure, config,
                                     disconnect, afterCommand}
 
-     Same shape as the weather widget above: ONE module, ONE data layer, colour
+     Same shape as the weather widget above: ONE module, ONE data layer, color
      supplied entirely by the host through CSS custom properties so the widget
      inherits TaskHub's palette. Rendered from a plain <script> (not text/babel)
      for the same reason THWX is — it stays out of the shared babel scope that
@@ -3987,7 +3987,7 @@ window.THRL={
 <style>
 /* Status tints. Semantic (battery health, charging, alerts), not brand, and
    tuned to read against TaskHub's dark surfaces. Every one is paired with a
-   number or a word in the markup — state never rests on colour alone. */
+   number or a word in the markup — state never rests on color alone. */
 .thts{
   --ts-grn:#a4b986; --ts-grn-d:#a4b986;  /* the suite pastel green (THEMES.dark), flat: no darker step */
   --ts-amb:#e0b874; --ts-amb-d:#b8935a;
@@ -4010,7 +4010,7 @@ window.THRL={
 .thts.thts-open{z-index:10050;}
 
 /* Right-hand column of Tony's band. The band's phantom ::after exists only to
-   centre the quote against the weather bar; with a real card on the right it
+   center the quote against the weather bar; with a real card on the right it
    would double-count, so Tony's band opts out. Veda's band keeps the phantom
    and is untouched — this class is only ever on Tony's. */
 .thts-band::after{display:none;}
@@ -4381,7 +4381,7 @@ var CLOSED_REFRESH_MS=60*1000;             // floor between background refreshes
 // endpoint         : Fleet API proxy URL (a Worker; keeps the OAuth token server-side)
 // model/trim/paint : optional display overrides, for when the car is titled
 //                    differently to the way the API badges it
-// paintHex         : override the hero render's body colour
+// paintHex         : override the hero render's body color
 // places           : [{name,lat,lon,radius_m}] — turns coordinates into "Home"
 function readCfg(){try{var c=JSON.parse(localStorage.getItem(LS_CFG));return(c&&typeof c==='object')?c:{};}catch(e){return{};}}
 function writeCfg(c){try{localStorage.setItem(LS_CFG,JSON.stringify(c));}catch(e){}}
@@ -4416,7 +4416,7 @@ function ms(t){var n=N(t);return n==null?null:(n<1e11?n*1000:n);}   // seconds �
 function cToF(c){return c==null?null:c*9/5+32;}
 function barToPsi(b){return b==null?null:b*14.5037738;}
 
-// ── Vehicle catalogue ────────────────────────────────────────────────────
+// ── Vehicle catalog ────────────────────────────────────────────────────
 var MODELS={models:'Model S',model3:'Model 3',modelx:'Model X',modely:'Model Y',modelct:'Cybertruck'};
 var SEDANS={models:1,model3:1};             // lower roofline in the hero render
 var TRIMS={'74':'Long Range','74d':'Long Range','p74d':'Performance','100d':'Long Range',
@@ -4670,7 +4670,7 @@ function normSession(s){
 }
 
 // This calendar month, from the sessions we have — unless the feed already
-// summarised it (a proxy with odometer history knows miles driven; we don't).
+// summarized it (a proxy with odometer history knows miles driven; we don't).
 function summarise(sessions,given){
   var now=new Date(),y=now.getFullYear(),m=now.getMonth();
   var mine=sessions.filter(function(s){
@@ -4846,7 +4846,7 @@ function dayLbl(t){
   try{return new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'});}
   catch(e){return '';}
 }
-// Battery status colour: >50 green, 20–50 amber, <20 red. Always rendered right
+// Battery status color: >50 green, 20–50 amber, <20 red. Always rendered right
 // next to the number itself, so the state never rests on hue alone.
 function lvlTone(l){
   return l==null?['var(--ts-txd)','var(--ts-txm)']
@@ -4912,7 +4912,7 @@ var CAR={
   }
 };
 function carSvg(hex,sedan,charging){
-  // Default illustration: a sleek graphite sedan in side profile. Paint colour is
+  // Default illustration: a sleek graphite sedan in side profile. Paint color is
   // ignored on purpose — it sits on a dark card and one tuned finish looks better
   // than a tinted render. Static markup (ids are unique to this one instance).
   var art="<defs><clipPath id=\"thtsC\"><path d=\"M20 136C20 124 26 116 42 112L118 98C148 92 172 76 204 63C226 56 262 54 292 60C322 67 344 82 360 95C378 99 396 104 402 118C406 128 405 136 403 143Q402 149 395 149L28 149Q20 149 20 142Z\"/></clipPath><linearGradient id=\"thtsB\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#5a606b\"/><stop offset=\".38\" stop-color=\"#363a42\"/><stop offset=\".78\" stop-color=\"#22252b\"/><stop offset=\"1\" stop-color=\"#15171b\"/></linearGradient><linearGradient id=\"thtsG\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#3b434e\"/><stop offset=\"1\" stop-color=\"#0c0e11\"/></linearGradient><linearGradient id=\"thtsR\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#9aa0a9\"/><stop offset=\".55\" stop-color=\"#4b5058\"/><stop offset=\"1\" stop-color=\"#2a2d33\"/></linearGradient><linearGradient id=\"thtsS\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\".5\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient><radialGradient id=\"thtsH\"><stop offset=\"0\" stop-color=\"#000\" stop-opacity=\".65\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\"0\"/></radialGradient></defs><ellipse cx=\"212\" cy=\"170\" rx=\"190\" ry=\"9\" fill=\"url(#thtsH)\"/><path id=\"thtsBody\" d=\"M20 136C20 124 26 116 42 112L118 98C148 92 172 76 204 63C226 56 262 54 292 60C322 67 344 82 360 95C378 99 396 104 402 118C406 128 405 136 403 143Q402 149 395 149L28 149Q20 149 20 142Z\" fill=\"url(#thtsB)\"/><path d=\"M20 136C20 124 26 116 42 112L118 98C148 92 172 76 204 63C226 56 262 54 292 60C322 67 344 82 360 95C378 99 396 104 402 118\" fill=\"none\" stroke=\"#8a919c\" stroke-opacity=\".55\" stroke-width=\"1.3\" stroke-linejoin=\"round\"/><path d=\"M150 96C172 80 194 68 220 65L220 96Z\" fill=\"url(#thtsG)\"/><path d=\"M229 65C258 64 288 69 312 82C322 87 332 92 342 96L229 96Z\" fill=\"url(#thtsG)\"/><path d=\"M158 94C176 82 194 72 214 68\" stroke=\"#fff\" stroke-opacity=\".28\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M236 68C262 68 288 72 308 82\" stroke=\"#fff\" stroke-opacity=\".18\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M44 114C130 108 250 104 358 106\" stroke=\"url(#thtsS)\" stroke-width=\"2.2\" fill=\"none\" stroke-linecap=\"round\" opacity=\".7\"/><path d=\"M222 98L222 138M130 100L132 138M326 96L330 138\" stroke=\"#0d0e11\" stroke-opacity=\".5\" stroke-width=\"1.2\" fill=\"none\"/><rect x=\"190\" y=\"104\" width=\"22\" height=\"3.6\" rx=\"1.8\" fill=\"#0d0e11\" opacity=\".7\"/><rect x=\"280\" y=\"103\" width=\"22\" height=\"3.6\" rx=\"1.8\" fill=\"#0d0e11\" opacity=\".7\"/><path d=\"M26 122C32 119 42 117 54 116\" stroke=\"#f4f1e8\" stroke-width=\"2.6\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M398 116C402 122 404 128 403 134\" stroke=\"#d9524a\" stroke-width=\"3\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M30 141L394 141L394 149L30 149Z\" fill=\"#0d0e11\" opacity=\".5\" clip-path=\"url(#thtsC)\"/><g clip-path=\"url(#thtsC)\" fill=\"#07080a\"><circle cx=\"100\" cy=\"139\" r=\"37\"/><circle cx=\"328\" cy=\"139\" r=\"37\"/></g><g transform=\"translate(100,139)\"><circle r=\"29\" fill=\"#0b0c0e\"/><circle r=\"29\" fill=\"none\" stroke=\"#2a2d33\" stroke-width=\"1.5\"/><circle r=\"21\" fill=\"url(#thtsR)\"/><g stroke=\"#1b1d21\" stroke-width=\"3\" stroke-linecap=\"round\"><path d=\"M0 -6V-18M5.7 -1.9L17.1 -5.6M3.5 4.9L10.6 14.6M-3.5 4.9L-10.6 14.6M-5.7 -1.9L-17.1 -5.6\"/></g><circle r=\"7\" fill=\"#2a2d33\"/><circle r=\"2.6\" fill=\"#a0a6af\"/></g><g transform=\"translate(328,139)\"><circle r=\"29\" fill=\"#0b0c0e\"/><circle r=\"29\" fill=\"none\" stroke=\"#2a2d33\" stroke-width=\"1.5\"/><circle r=\"21\" fill=\"url(#thtsR)\"/><g stroke=\"#1b1d21\" stroke-width=\"3\" stroke-linecap=\"round\"><path d=\"M0 -6V-18M5.7 -1.9L17.1 -5.6M3.5 4.9L10.6 14.6M-3.5 4.9L-10.6 14.6M-5.7 -1.9L-17.1 -5.6\"/></g><circle r=\"7\" fill=\"#2a2d33\"/><circle r=\"2.6\" fill=\"#a0a6af\"/></g>";
@@ -4922,7 +4922,7 @@ function carSvg(hex,sedan,charging){
 }
 
 // Compact-bar glyph: the same measured body+glass silhouette as the hero,
-// in the real paint colour, but stripped of everything that only reads at
+// in the real paint color, but stripped of everything that only reads at
 // hero size — wheel spokes, shut lines, the contact shadow, lamp signatures.
 // Left in, that detail line-work vanishes into mush at ~30px tall; stripped
 // down to body/glass/wheel-discs it still reads unmistakably as "a car" —
@@ -4944,7 +4944,7 @@ function miniCarSvg(hex,sedan){
     h('circle',{key:'w2',cx:C.axles[1],cy:wy,r:C.wheel-4,fill:'#141517'}));
 }
 
-// Tire section's centre gutter: a schematic top-down outline, nose at the
+// Tire section's center gutter: a schematic top-down outline, nose at the
 // top (Front Left/Right sit above it), tail at the bottom (Rear Left/Right
 // below) — same sedan/SUV split as the side-profile renders, so a Model Y
 // reads boxier here too, not just in the hero. Neutral chrome, not paint —
@@ -5323,7 +5323,7 @@ function Widget(props){
             style:{transform:'perspective(1100px) rotateY('+tilt+'deg)'}},
           // A supplied photo wins over the drawn car. It falls back to the
           // drawing if the file 404s or the path is wrong, so a bad path
-          // degrades to the old behaviour instead of an empty hero.
+          // degrades to the old behavior instead of an empty hero.
           (photoSrc&&!photoErr)
             ? h('img',{className:'thts-photo',src:photoSrc,alt:'',draggable:false,
                 onError:function(){setPhotoErr(true);}})
@@ -5774,7 +5774,7 @@ window.THTS={
 <style id="ui-cap-2000">
 /* == Suite-wide 2000px UI cap ==============================================
    Past 2000px the interface stops growing and only the page BACKGROUND keeps
-   going, so on an ultrawide monitor TaskHub stays a readable centred column
+   going, so on an ultrawide monitor TaskHub stays a readable centered column
    instead of stretching its layout across a metre of glass. index.html has
    worked this way from the start; this is the same cap, stated once.
 
@@ -5786,12 +5786,12 @@ window.THTS={
    listed below by name, so a NEW fixed bar shows up as absent from this list
    instead of silently inheriting nothing.
 
-   `margin-inline:auto` is what centres them: for a fixed box with both left
+   `margin-inline:auto` is what centers them: for a fixed box with both left
    and right resolved, auto margins split the leftover space. So the bars need
    no transform and keep their own inset rules intact.
 
    The background still fills the screen: a body background propagates to the
-   canvas, and the apps that also paint html paint it the same colour.
+   canvas, and the apps that also paint html paint it the same color.
 
    tests/ui-width-cap.test.js fails the build if any of this goes missing. */
 body { max-width: 2000px; margin-inline: auto; }
@@ -5837,7 +5837,7 @@ body { max-width: 2000px; margin-inline: auto; }
 }
 .th-agt::-webkit-scrollbar { width: 0; height: 0; display: none; }
 
-/* The thumb. The visible pill is 6px, but it is centred inside a wider
+/* The thumb. The visible pill is 6px, but it is centered inside a wider
    transparent strip so the HIT AREA is a fingertip, not a hairline -- wider
    still on a touch screen, where there is no cursor to aim with. */
 .th-agt-bar {
@@ -6121,7 +6121,7 @@ if (window.Beacon) Beacon.mount('taskhub', {
      In <head> so it is there before this page's own code. -->
 <script src="Shared/scrollbar.js"></script>
 <!-- A1's own form controls (controls.js): no select, date, time, checkbox,
-     colour or tooltip is left for the browser to draw. Before any page code. -->
+     color or tooltip is left for the browser to draw. Before any page code. -->
 <script src="Shared/controls.js"></script>
 <!-- A1's popups (popups.js): every popup backdrop dims and blurs like TaskHub's,
      a click outside closes it, a drag that ends outside never does. -->
@@ -6181,7 +6181,7 @@ try{ if(localStorage.getItem('td6_mainDash')==='veda') document.getElementById('
        LifeHub/lifehub.js). ensureTonyCustomBtns() injects one <button> per app here. -->
   <button id="tn-settings-btn" onclick="window._openSettings&&window._openSettings('tony')" title="Settings" style="padding:0 7px;justify-content:center;touch-action:manipulation;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   <!-- Whose TaskHub this is: Tony's own mark (MAGI's avatar(): the fleur-de-lis
-       drawn in his colour), not a generic star. This bar is Tony's only. -->
+       drawn in his color), not a generic star. This bar is Tony's only. -->
   <button class="tn-star" onclick="window._profileGoSelect&&window._profileGoSelect()" title="Signed in as Tony — switch profile" aria-label="Signed in as Tony — switch profile"><svg viewBox="0 0 24 22" aria-hidden="true" style="color:var(--tn-ac,#c0aeea)"><path d="M12 1C14.7 3.7 15.5 7.6 13.7 13H10.3C8.5 7.6 9.3 3.7 12 1ZM13.9 13C14.4 9.1 17.3 6.7 20.3 7.7C22.7 8.5 23.4 11.6 21.4 13.4C21.6 11.8 20.6 10.4 19 10.6C17.3 10.9 16.2 12.2 15.8 13ZM10.1 13C9.6 9.1 6.7 6.7 3.7 7.7C1.3 8.5 .6 11.6 2.6 13.4C2.4 11.8 3.4 10.4 5 10.6C6.7 10.9 7.8 12.2 8.2 13ZM7.4 13.4H16.6A.85 .85 0 0 1 16.6 15.1H7.4A.85 .85 0 0 1 7.4 13.4ZM10.9 15.5H13.1C13.1 17.6 12.7 19.4 12 21.2C11.3 19.4 10.9 17.6 10.9 15.5ZM13.6 15.5H15.3C15.6 17.1 16.7 18.1 18.4 17.9C17.8 19.5 16.1 20 14.9 19.2C14.1 18.6 13.7 17.4 13.6 15.5ZM10.4 15.5H8.7C8.4 17.1 7.3 18.1 5.6 17.9C6.2 19.5 7.9 20 9.1 19.2C9.9 18.6 10.3 17.4 10.4 15.5Z" fill="currentColor"/></svg></button>
   </div>
 </div>
@@ -6217,8 +6217,8 @@ try{ if(localStorage.getItem('td6_mainDash')==='veda') document.getElementById('
             sat on the baseline and a bare <svg> would not;
           • `flex:none` so the icon never collapses inside the flex rows that
             Veda's header, cards and toolbars are built from.
-        Colour is always `currentColor`: Veda's purple (#8D769A / var(--ac)),
-        her greens and reds all reach the icon through the host's own colour,
+        Color is always `currentColor`: Veda's purple (#8D769A / var(--ac)),
+        her greens and reds all reach the icon through the host's own color,
         so nothing renders as an uncoloured black glyph. ══ -->
 <script>
 (function(){
@@ -6462,7 +6462,7 @@ function mcTicker(nm){const m=String(nm||'').match(/^\$?([A-Z]{1,6})\b/);return 
 // mcEarnWhen: when an earnings card's reports land ("After close"), shown where a
 // release shows its time. A day's earnings get a card per session (catdebrief.js).
 function mcEarnWhen(e){return e&&e.kind==='earnings'?({bmo:'Before open',amc:'After close',dmh:'During the day'})[e.when]||'':'';}
-// mcChipC: the category chip's colour. Earnings keep TradeHub's pink; the rest are neutral.
+// mcChipC: the category chip's color. Earnings keep TradeHub's pink; the rest are neutral.
 function mcChipC(e,base){return e&&e.kind==='earnings'?'#e7a6b4':base;}
 // mcTitleC: a card's title. Today's stays white; other days' a light grey, a clear step
 // above the chip and time under it (TXM), so the name reads first.
@@ -6473,7 +6473,7 @@ function mcCardTitle(e){return e&&e.kind==='earnings'?String(e.title||'').replac
 // earnings share one card, releases within TradeHub's window share one).
 // Without catdebrief.js: one earnings card, every other event on its own.
 function mcGroupsOf(day){const D=window.A1Debrief;if(D&&D.groups)return D.groups(day,mcMacroET);const earn=day.filter(e=>e.kind==='earnings');return (earn.length?[earn]:[]).concat(day.filter(e=>e.kind!=='earnings').map(e=>[e]));}
-// mcLead: the group's highest-impact release (it colours the card and its pill).
+// mcLead: the group's highest-impact release (it colors the card and its pill).
 function mcLead(g){const R={high:3,medium:2,low:1};return g.reduce((a,e)=>(R[e.importance]||0)>(R[a.importance]||0)?e:a,g[0]);}
 // mcDebriefName: what a ▶ says it debriefs ("NVDA, AMD earnings", "ECB Rate Decision + 3 more").
 function mcDebriefName(l){if(l.length===1)return l[0].kind==='earnings'?mcTicker(l[0].title)+' earnings':l[0].title;if(l[0].kind==='earnings')return l.map(x=>mcTicker(x.title)).join(', ')+' earnings';return l.map(x=>x.title).join(', ');}
@@ -6482,7 +6482,7 @@ const CL  = ["work","finance","study","health","personal","urgent","other"];
 
 // ── Selected state, JS side ─────────────────────────────────────────────────
 // What marks a control as selected/active here (a chosen repeat option, today's
-// date cell, an open Timer) is an inline border colour only React knows, so the
+// date cell, an open Timer) is an inline border color only React knows, so the
 // emphasis has to be painted from JS too.
 //
 // GLOW() is the suite's ring+bloom (1px @ .42 over 10px @ .42). NOTE: babel
@@ -6502,7 +6502,7 @@ const GLOW=(hex)=>{
   return "0 0 0 1px rgba("+r+","+g+","+b+",.42),0 0 10px rgba("+r+","+g+","+b+",.42)";
 };
 // Tony's selected state is the control's own SOLID fill (like Veda's buttons,
-// in his colours) or its accent outline: nothing is laid over it. An inset
+// in his colors) or its accent outline: nothing is laid over it. An inset
 // wash here once painted a dark film over the solid purple mic button, and a
 // see-through tint reads as a gradient (Tony, 2026-10-02).
 const TH_SEL=()=>"none";
@@ -6905,7 +6905,7 @@ function useScrollLock(active){
 
 // The AI prep note box with A1's corner grip (resizegrip.js, theme plan §2
 // "Resize handles") in place of the native resize corner: the same grip as
-// every other A1 box, and one a phone can drag. tint colours it per profile.
+// every other A1 box, and one a phone can drag. tint colors it per profile.
 function ThPrepNote({gripKey,tint,style,label,...rest}){
   const ta=useRef(null),wrap=useRef(null);
   useEffect(()=>{
@@ -7092,7 +7092,7 @@ function ItemModal({open,onClose,onSave,initial,dateLabel,startDateKey,T}){
 // what lets one component wear Tony's gold and Veda's purple.
 //
 // `P` is the palette the host TaskHub passes in (see PLAN_PAL_TONY /
-// PLAN_PAL_VEDA). Every colour below comes from it, so the two profiles differ
+// PLAN_PAL_VEDA). Every color below comes from it, so the two profiles differ
 // in that one object and nowhere else.
 // The "done" green, per profile. Tony's is his TaskHub's own GRN, so a finished
 // plan matches a ticked task on his board exactly. Veda's TaskHub green
@@ -7275,7 +7275,7 @@ function PlanPanel({P,startDateKey,onExit,focusId}){
   const bioOn=PC.bioReady(),bioName=PC.bioLabel();
 
   // ── Derived palette ───────────────────────────────────────────────────────
-  // Only base colours are passed in; the soft fills and hairlines every card
+  // Only base colors are passed in; the soft fills and hairlines every card
   // needs are derived here so the two profiles stay one line of difference.
   const AC_SOFT=P.AC+"1f",AC_LINE=P.AC+"55";
   const tone=c=>({fg:c,bg:c+"1c",line:c+"4d"});
@@ -7332,7 +7332,7 @@ function PlanPanel({P,startDateKey,onExit,focusId}){
 
   const startDelete=(id)=>{
     // A confirmed plan cannot be erased by one person — same two-sided flow as
-    // cancelling it. Everything else either of you may delete outright.
+    // canceling it. Everything else either of you may delete outright.
     if(PC.needsTwoSidedDelete(id))setDlg({mode:'cancel',id,del:true});
     else setDlg({mode:'confirmDelete',id});
   };
@@ -8220,10 +8220,10 @@ function HabitModal({open,onClose,onSave,initial,T,titleFont}){
 // package is a light, luminous coral (hue ~16deg, L~77%). Kept clear of bill's
 // dusty rose #d68a7c (darker, pinker), appointment's tan #d9b38f (duller, more
 // yellow) and the danger red #f85149, so no two card kinds in a weekly cell
-// share a colour.
+// share a color.
 const OI_COLOR={coupon:"#8d8d94",package:"#f7a48b",bill:"#d68a7c",subscription:"#b8a6d0",travel:"#7fc4b8",appointment:"#d9b38f"};
 // Every OneInbox card fills with the SAME soft grey gradient the macro-catalyst
-// cards use (wkCatalystCard below reads this constant too). The kind's colour
+// cards use (wkCatalystCard below reads this constant too). The kind's color
 // still carries the left bar, the outline, the header, the amount and the
 // buttons — what it no longer does is wash the whole box orange or pink. A week
 // with three parcels, a bill and a subscription used to read as a paint swatch
@@ -8570,7 +8570,7 @@ function EC_useCards(){
 // Match cards used to be written INTO this TaskHub document. Those rows are
 // still there in older data, and with the card-specific render path gone they
 // now draw as ordinary events — a duplicate of the real card, greyed out and
-// carrying a reminder bell. Recognise them so they can be dropped on sight and
+// carrying a reminder bell. Recognize them so they can be dropped on sight and
 // swept out of the document once.
 function EC_isLeftover(i){
   return !!(i && (i._pvMatch || i._pvMatchId ||
@@ -9430,7 +9430,7 @@ function App(){
       if(archiveRanRef.current||!fbLoadedRef.current||!window._fbArchiveDays)return;
       // Never prune before the restore has run. The restore REBUILDS the archived
       // registry from the sidecars, so running the archiver first would either be
-      // measuring history it has not recognised yet, or have its fresh flags
+      // measuring history it has not recognized yet, or have its fresh flags
       // overwritten by a rebuild moments later. Offline, this correctly means we
       // do not prune at all: never remove from the live doc what you cannot verify
       // is safely stored somewhere else.
@@ -10014,7 +10014,7 @@ function App(){
     // docs); otherwise CANCEL so a removed reminder's pre-expanded occurrence
     // docs are deleted from Firestore instead of firing at the original time.
     // A display-only badge (_notifyView) is the series' business: arming it would
-    // add a duplicate push, and cancelling it would resolve to the whole series.
+    // add a duplicate push, and canceling it would resolve to the whole series.
     if(item._notifyView&&!effNotify){}
     else if(item.notifyAt&&window.thScheduleNotif){window.thScheduleNotif(effNotify?{...item,notifyRepeat:effNotify.notifyRepeat,notifyRepeatDays:effNotify.notifyRepeatDays,notifyRepeatId:effNotify.notifyRepeatId,dashboard:'tony'}:{...item,dashboard:'tony'});}
     else if(window.thCancelNotif){try{window.thCancelNotif(item.id,item.notifyRepeatId);}catch(e){}}
@@ -10340,7 +10340,7 @@ function App(){
         React.createElement("button",{type:"button",disabled:!ok,onClick:tgSaveEdit,style:{...hbtn(false),background:T.AC,color:T.BG,border:"1px solid "+T.AC,opacity:ok?1:0.4,cursor:ok?"pointer":"default"}},"Save")));
   };
   const ebtn={background:"transparent",border:"none",color:T.TXD,cursor:"pointer",fontSize:12,padding:"0 3px",lineHeight:1,fontFamily:"inherit"};
-  // AI prep ✦ on a flagged row (the same button as Veda's, in Tony's colours): opens
+  // AI prep ✦ on a flagged row (the same button as Veda's, in Tony's colors): opens
   // the assistant with the kit's prompt and the Prep panel. Dim until ready.
   const thPrepBtn=(t,k)=>{const g=window._thPrepKitFor?window._thPrepKitFor(t,k):null;const ready=!!(g&&g.fresh);
     const busy=!!(window._thPrepBusy&&window._thPrepBusy[t.id]);const nm=((window._thPrepSites||{})[window._thPrepSite?window._thPrepSite(t):""]||{}).name||"your assistant";
@@ -10351,7 +10351,7 @@ function App(){
   // outline. In this theme T.ACL and T.AC are the SAME gold, so marking both in
   // the accent made them pixel-identical — with the 21st selected and the 30th
   // being today you could not tell which was which. Today keeps the gold: it is
-  // the fixed landmark. The cursor takes the neutral parchment, the same colour
+  // the fixed landmark. The cursor takes the neutral parchment, the same color
   // the CSS --glow-neutral token uses, so the two never read as the same state.
   // On today the two collapse and gold wins, which is right — it is both.
   const CURSOR=T.TX, GLOW_CURSOR=(T.SEL||GLOW)(T.TX), GLOW_AC=(T.SEL||GLOW)(T.AC);
@@ -10448,7 +10448,7 @@ function App(){
   // releases (Tony, 2026-10-29): the league and "N matches" on top, then each
   // match with its time. `c` = the narrow 5/7-day grid.
   // Team 1 on the left edge (logo, code), team 2 mirrored on the right (code,
-  // logo), VS centred between them. Teams go by their short code (HLE, not
+  // logo), VS centered between them. Teams go by their short code (HLE, not
   // Hanwha Life Esports: Tony, 2026-10-30), which RiftIQ writes as
   // team1Code/team2Code; a card written before that falls back to the name,
   // which wraps between words. Always VS, live or not.
@@ -10610,7 +10610,7 @@ function App(){
 
     // Weather bar + Quote Banner + Tesla card share ONE horizontal band, so the
     // compact views cost no vertical space above Weekly. Weather anchors the
-    // left, Tesla the right, quote centred between them. Under 1080px the quote
+    // left, Tesla the right, quote centered between them. Under 1080px the quote
     // drops to its own row; under 780px all three stack. The extra thts-band
     // class is what retires the band's phantom right-hand column (see the Tesla
     // widget's stylesheet) — Veda's band keeps the phantom and is untouched.
@@ -10620,7 +10620,7 @@ function App(){
         hov:T.S2,radius:8,font:"'Inter',system-ui,-apple-system,sans-serif"}}),
     React.createElement("div",{className:"thwx-bq",style:{flexDirection:"column",justifyContent:"center",alignItems:"stretch",position:"relative"}},
       React.createElement("p",{className:"thwx-bq-line",style:{color:T.TXD}},tgLesson?"“"+tgLesson.text+"”":""),
-      // Attribution and controls sit centred directly beneath the quote. They
+      // Attribution and controls sit centered directly beneath the quote. They
       // used to be flushed right, which parked them under the Tesla card rather
       // than under the line they belong to.
       React.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"center",marginTop:2,gap:4}},
@@ -10629,7 +10629,7 @@ function App(){
         React.createElement("button",{type:"button",onClick:()=>setTgShowAll(true),title:"View all quotes",style:{background:"transparent",border:"1px solid "+T.BD,borderRadius:6,cursor:"pointer",padding:"1px 7px",color:T.TXM,fontSize:10,fontWeight:700,lineHeight:"18px",fontFamily:"inherit",letterSpacing:0.5,opacity:0.6,transition:"all .15s"},onMouseEnter:function(e){e.currentTarget.style.opacity="1";e.currentTarget.style.borderColor=T.AC;e.currentTarget.style.color=T.AC;},onMouseLeave:function(e){e.currentTarget.style.opacity="0.6";e.currentTarget.style.borderColor=T.BD;e.currentTarget.style.color=T.TXM;}},React.createElement("span",{style:{width:13,height:13,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.notes}})))),
       // Tesla — Tony's only. Same token contract the weather widget takes, so
       // the card inherits this TaskHub's palette, radius and type instead of
-      // carrying colours of its own.
+      // carrying colors of its own.
       window.THTS&&React.createElement(window.THTS.Widget,{key:"ts",t:{
         BG:T.BG,S1:T.S1,S2:T.S2,BD:T.BD,BDL:T.BDL,TX:T.TX,TXD:T.TXD,TXM:T.TXM,AC:T.AC,ACG:T.ACG,
         hov:T.S2,radius:8,font:"'Inter',system-ui,-apple-system,sans-serif"}})),
@@ -10710,7 +10710,7 @@ function App(){
                   thPlanSlot(edit,{tx:T.TXD,bd:T.BDL,bdHi:T.TXM,radius:5},t.time&&React.createElement("span",{style:{fontSize:10,fontWeight:700,color:T.AC,opacity:.85,whiteSpace:"nowrap"}},fmt12h(t.time,k,t.tz)),()=>{setEi({type:"plan",_focusPlan:t._planId});setMdt(k);setMo(true);})),
                 React.createElement("span",{style:{fontSize:14,fontWeight:t.done?500:700,color:t.done?T.TXDONE:(wkPlanOverdue(t,k)?T.TX:dayTX),opacity:t.done?0.55:1,textDecoration:t.done?"line-through":"none",lineHeight:1.4,...wkTitleFit}},t.title))
               :React.createElement("div",{key:t.id,"data-dkey":t.id,...thRowData(t),style:({...wkTaskCard(t.done,td),display:"flex",alignItems:"flex-start",gap:6,marginBottom:4,opacity:t.done?0.85:1,cursor:"grab"})},
-                                /* Completed box takes the task's category colour so a
+                                /* Completed box takes the task's category color so a
                                    finished row still says what kind of work it was;
                                    uncategorised tasks fall back to gold. */
                                 React.createElement("div",{onClick:()=>tog(k,t.id),style:{width:20,height:20,minWidth:20,borderRadius:6,border:"2px solid "+(t.done?(CC[t.category]||T.AC):T.BDL),background:t.done?(CC[t.category]||T.AC):"transparent",opacity:t.done?0.5:1,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",marginTop:-0.5,flexShrink:0,transition:"all .15s"}},t.done&&React.createElement(Chk,{s:10,col:T.BG})),
@@ -10886,7 +10886,7 @@ function App(){
           tab==="short"&&oiCoupons.map(c=>OI_couponRow(c,T,edit)),
           (()=>{const _gl=tab==="short"?mgMonthly:mg,_act=_gl.filter(g=>!g.done);return (tab==="short"?goalPrefs.hideShort:goalPrefs.hideLong)?_act:[..._act,..._gl.filter(g=>g.done)];})().map(g=>g._planId
           /* An undated confirmed plan mirrors here. Owned by dashboards/plans:
-             inert, and labelled "Plan" so it is not mistaken for a goal Tony
+             inert, and labeled "Plan" so it is not mistaken for a goal Tony
              wrote himself. */
           ?React.createElement("div",{key:g.id,style:{...wkPlanCard(true),display:"flex",flexDirection:"column",gap:2,marginBottom:5,opacity:g.done?0.62:1,cursor:"default"}},
             React.createElement("div",{style:{display:"flex",alignItems:"center",gap:5}},
@@ -11754,13 +11754,13 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     // ── TaskHub save (flushable + echo-aware) ─────────────────────────────────
     // _savePending stays true from the moment an edit is queued until the write is
     // CONFIRMED, so the live listener below never overwrites an unpushed local edit.
-    // _lastWrittenSavedAt lets the listener recognise (and skip) our OWN write echoed
+    // _lastWrittenSavedAt lets the listener recognize (and skip) our OWN write echoed
     // back by Firestore, while applying genuine changes from other devices instantly.
     let _pendingPayload = null;
     let _savePending = false;
     let _lastWrittenSavedAt = 0;
     let _thSaveInFlight = null;
-    // Every savedAt this session has written, so the listener can recognise any of
+    // Every savedAt this session has written, so the listener can recognize any of
     // our own echoes (not merely the most recent one) — see the listener comment.
     const _thOwnWrites = new Set();
     // A remote snapshot that arrived while our own write was pending. Parked rather
@@ -11961,7 +11961,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
           const r = await _casWrite('main', docRef, payload, 'TaskHub',
             () => window._thRebuildPayload && window._thRebuildPayload(), _thApplyMerged);
           if (r.ok) {
-            // Our own echo is recognised by its savedAt.
+            // Our own echo is recognized by its savedAt.
             _lastWrittenSavedAt = r.payload.savedAt;
             _thOwnWrites.add(_lastWrittenSavedAt);
             if (_thOwnWrites.size > 50) _thOwnWrites.delete(_thOwnWrites.values().next().value);
@@ -12072,7 +12072,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     };
 
     // ── TaskHub real-time listener — live cross-device sync ────────────────────
-    // Old behaviour suppressed ALL remote updates for a flat 8s after any local save,
+    // Old behavior suppressed ALL remote updates for a flat 8s after any local save,
     // which meant a change on device B could take up to 8s to appear on device A (and
     // never, if A kept saving). Now we hold off ONLY while a local write is pending/
     // in-flight (so an unpushed edit can't be clobbered); the instant it's confirmed we
@@ -13041,7 +13041,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     // holds IS the document id. Cards are only ever written for emails that are
     // NEW to dashboards/oneinbox/emails, so a dismissed card does not come back
     // on the next ingest tick — only a genuinely new email about the same parcel
-    // or offer would recreate it, which is the wanted behaviour.
+    // or offer would recreate it, which is the wanted behavior.
     window._fbDeleteOICard = async (id) => {
       if (!id) return;
       try { await deleteDoc(doc(db, 'dashboards/oneinbox/cards', String(id))); }
@@ -14141,7 +14141,7 @@ function mcTicker(nm){const m=String(nm||'').match(/^\$?([A-Z]{1,6})\b/);return 
 // mcEarnWhen: when an earnings card's reports land ("After close"), shown where a
 // release shows its time. A day's earnings get a card per session (catdebrief.js).
 function mcEarnWhen(e){return e&&e.kind==='earnings'?({bmo:'Before open',amc:'After close',dmh:'During the day'})[e.when]||'':'';}
-// mcChipC: the category chip's colour. Earnings keep TradeHub's pink; the rest are neutral.
+// mcChipC: the category chip's color. Earnings keep TradeHub's pink; the rest are neutral.
 function mcChipC(e,base){return e&&e.kind==='earnings'?'#e7a6b4':base;}
 // mcTitleC: a card's title. Today's stays white; other days' a light grey, a clear step
 // above the chip and time under it (TXM), so the name reads first.
@@ -15089,7 +15089,7 @@ function VdIcon({name,size,color,style}){
 }
 // The AI prep note box with A1's corner grip (resizegrip.js, theme plan §2
 // "Resize handles") in place of the native resize corner: the same grip as
-// every other A1 box, and one a phone can drag. tint colours it per profile.
+// every other A1 box, and one a phone can drag. tint colors it per profile.
 function VdPrepNote({gripKey,tint,style,...rest}){
   const ta=useRef(null),wrap=useRef(null);
   useEffect(()=>{
@@ -15700,8 +15700,8 @@ function VdRulesChecklist({open,mode,rules,daily,onComplete,onClose,onSetRules,o
 
   const ov={position:"fixed",inset:0,background:"rgba(6,6,10,.82)",backdropFilter:"blur(7px) saturate(.9)",WebkitBackdropFilter:"blur(7px) saturate(.9)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:3000,padding:16};
   const bx={background:S1,border:"1px solid "+BDL,borderRadius:14,boxShadow:"0 20px 60px rgba(0,0,0,.5)",width:560,maxWidth:"100%",maxHeight:"88vh",display:"flex",flexDirection:"column",overflow:"hidden",fontFamily:"'IBM Plex Mono',monospace"};
-  // display:inline-flex + centring: these hold a 13px SVG now, not a text glyph,
-  // so the button can no longer lean on the glyph's own line box to centre it.
+  // display:inline-flex + centering: these hold a 13px SVG now, not a text glyph,
+  // so the button can no longer lean on the glyph's own line box to center it.
   const iconBtn={background:"transparent",border:"1px solid transparent",borderRadius:4,color:TXD,cursor:"pointer",fontSize:12,lineHeight:1,padding:"3px 6px",fontFamily:"inherit",transition:"all .15s",display:"inline-flex",alignItems:"center",justifyContent:"center"};
   const manage=mode==="manage";
   // "reviewed today" reflects the gate, not this view — opening the list to read
@@ -16164,7 +16164,7 @@ function App(){
       if(archiveRanRef.current||!fbLoadedRef.current||!window._fbArchiveDays)return;
       // Never prune before the restore has run. The restore REBUILDS the archived
       // registry from the sidecars, so running the archiver first would either be
-      // measuring history it has not recognised yet, or have its fresh flags
+      // measuring history it has not recognized yet, or have its fresh flags
       // overwritten by a rebuild moments later. Offline, this correctly means we
       // do not prune at all: never remove from the live doc what you cannot verify
       // is safely stored somewhere else.
@@ -16815,10 +16815,10 @@ function App(){
   // border logic is untouched. Spread it AFTER the card factory: those set the
   // `border` shorthand (which resets all four sides), and a later borderLeft
   // longhand overrides only the left edge, leaving the today/done outline
-  // colours on the other three intact.
+  // colors on the other three intact.
   // `passed` keeps a finished event on its grey spine rather than relighting it.
   // sosPastel is called exactly as the class badge does, so spine and chip
-  // always agree; it is idempotent, so an already-pastel colour is unchanged.
+  // always agree; it is idempotent, so an already-pastel color is unchanged.
   const vdSosSpine=(t,passed)=>(t&&t._sosId&&t._sosClassColor&&!passed)
     ?{borderLeft:"3px solid "+(sosPastel(t._sosClassColor)||"#8b949e")}
     :{};
@@ -16850,8 +16850,8 @@ function App(){
   // ── Row icon buttons (edit / delete) ──
   // The old markup put a 12px inline-flex span inside a text button whose own
   // font-size drove the 1em SVG — so the glyph rendered undersized and baseline-
-  // aligned rather than centred, which is what read as "glitched". These give the
-  // icon a real square box, centre it on both axes, and let the SVG fill it.
+  // aligned rather than centered, which is what read as "glitched". These give the
+  // icon a real square box, center it on both axes, and let the SVG fill it.
   const vdIcoBtn=(col)=>({background:"transparent",border:"none",color:col||TXD,cursor:"pointer",padding:0,width:22,height:22,display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,lineHeight:0,fontFamily:"inherit",borderRadius:5,transition:"color .15s, background .15s"});
   const vdPrepBtn=(t,k)=>{const g=window._vdPrepKitFor?window._vdPrepKitFor(t,k):null;const ready=!!(g&&g.fresh);
     const busy=!!(window._vdPrepBusy&&window._vdPrepBusy[t.id]);const nm=((window._vdPrepSites||{})[window._vdPrepSite?window._vdPrepSite(t):""]||{}).name||"your assistant";
@@ -16879,7 +16879,7 @@ function App(){
       RC("span",{style:{width:13,height:13,flexShrink:0,marginTop:2,display:"inline-flex"},dangerouslySetInnerHTML:{__html:e.kind==="earnings"?TNI.chartUp:e.kind==="holiday"?TNI.bank:TNI.calendar}}),
       RC("span",{style:{fontSize:11,fontWeight:700,color:tt,lineHeight:1.35,flex:1,minWidth:0,wordBreak:"break-word"}},mcCardTitle(e)),
       vdDebriefBtn(e,false)));};   // the ▶ on the name's first line (Tony 2026-12-11)
-  // Grouped releases: the same card as Tony's mcGroupChip, in Veda's colours.
+  // Grouped releases: the same card as Tony's mcGroupChip, in Veda's colors.
   const mcGroupChip=(g,tone)=>{const lead=mcLead(g),tms=g.map(mcTimeLocal),D=window.A1Debrief;
     // Untimed Fed events of one day (A1Debrief.isFedGroup): "Fed" once, ONE impact tag when they share it, else each line its own.
     const fed=!!(D&&D.isFedGroup&&D.isFedGroup(g,mcMacroET)),shared=fed&&D.sharedImportance?D.sharedImportance(g):null;
@@ -17063,10 +17063,10 @@ function App(){
       RC("button",{type:"button",title:"Next lesson",onClick:function(e){e.stopPropagation();vgNextBanner();},style:{position:"absolute",bottom:8,right:10,background:"transparent",border:"none",cursor:"pointer",color:"inherit",fontSize:13,lineHeight:1,opacity:0.35,transition:"opacity .15s",fontFamily:"inherit",padding:"2px 4px"},onMouseEnter:function(e){e.currentTarget.style.opacity="0.7";},onMouseLeave:function(e){e.currentTarget.style.opacity="0.35";}},RC("span",{style:{width:13,height:13,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.refresh}}))
     ),
     // Saved reels — Veda's only. Takes the 330px slot the band's phantom
-    // ::after was reserving to centre the quote (retired by .thrl-band above),
+    // ::after was reserving to center the quote (retired by .thrl-band above),
     // so the row gains a card without gaining height. Same token contract the
     // weather bar takes, so it inherits this TaskHub's palette, radius and
-    // mono type rather than carrying colours of its own.
+    // mono type rather than carrying colors of its own.
     window.THRL&&RC(window.THRL.Widget,{key:"rl",t:{
       BG:BG,S1:S1,BD:BD,BDL:BDL,TX:TX,TXD:TXD,TXM:TXM,AC:A,ACG:ABG,
       hov:"#303135",radius:8,font:"'IBM Plex Mono',monospace",upper:true}})),
@@ -17255,7 +17255,7 @@ function App(){
           RC("button",{style:sbtn,onClick:goalTab==="short"?addMM:addM},"+"))),
         ["short","long"].map(tab=>RC("div",{key:tab,ref:thDragRef("veda",tab==="short"?"goalm":"goal",thDrag),style:{...thDragVars,...goalListStyle(tab,{flex:1,minHeight:(Math.max(mg.length,mgMonthly.length)*37)+"px"})}},(()=>{const _gl=tab==="short"?mgMonthly:mg,_act=_gl.filter(g=>!g.done);return (tab==="short"?goalPrefs.hideShort:goalPrefs.hideLong)?_act:[..._act,..._gl.filter(g=>g.done)];})().map(g=>g._planId
         /* An undated confirmed plan mirrors here. Owned by dashboards/plans:
-           inert, and labelled "Plan" so it is not mistaken for one of her own. */
+           inert, and labeled "Plan" so it is not mistaken for one of her own. */
         ?RC("div",{key:g.id,style:{...vdPlanCard(),display:"flex",flexDirection:"column",gap:2,marginBottom:5,opacity:g.done?0.62:1,cursor:"default"}},
           RC("div",{style:{display:"flex",alignItems:"center",gap:5}},
             g.done&&RC(PlanCheck,{size:11,color:PLAN_GRN_VEDA}),
@@ -17295,7 +17295,7 @@ ReactDOM.render(RC(App),document.getElementById("vr-root"));
 // ── Profile selection overlay — pure JS, no React deps ────────
 (function(){
   const PROFILES={
-    // Tony's colour is MAGI purple since the theme overhaul (docs/Theme/theme-overhaul-plan.md).
+    // Tony's color is MAGI purple since the theme overhaul (docs/Theme/theme-overhaul-plan.md).
     tony:{key:"profile_tony_unlocked",label:"Tony",emoji:"\u269C\uFE0E",color:"#c0aeea"},
     veda:{key:"profile_veda_unlocked",label:"Veda",emoji:"✦",color:"#8D769A"}
   };
@@ -17336,7 +17336,7 @@ ReactDOM.render(RC(App),document.getElementById("vr-root"));
   // Which profile is on screen, for CSS and hoverfx. The theme overhaul
   // (docs/Theme/theme-overhaul-plan.md) gives Tony MAGI's look; the dialogs, app lock,
   // settings and voice overlays are SHARED and appended to <body>, so they read
-  // body[data-th-profile="tony"] to know whose colours to wear, and
+  // body[data-th-profile="tony"] to know whose colors to wear, and
   // data-hoverfx="magi" on <body> gives them MAGI's hover/press. Veda and the
   // chooser carry neither, so they render exactly as before.
   function _markProfile(who){
@@ -17692,7 +17692,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
   // getMessaging() throw → messaging stays null → ensureFCMToken bailed before
   // ever registering the worker → showNotification() had no registration to draw
   // through. Result on Brave: the in-app banner appeared (the poll writes that
-  // straight into the DOM) but NOTHING reached the Windows notification centre.
+  // straight into the DOM) but NOTHING reached the Windows notification center.
   // Registering unconditionally costs nothing and makes OS cards work even when
   // push itself is blocked — the app just has to be open for the poll to fire.
   let _swRegPromise=null;
@@ -18045,7 +18045,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
     document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')check();});
   })();
 
-  // ── Firebase init (reuse existing app if already initialised) ─────────
+  // ── Firebase init (reuse existing app if already initialized) ─────────
   const FB_CONFIG={
     apiKey:"AIzaSyC2aKunOKj5WS8NpgZhpyMzOYecBr5t2_4",
     authDomain:"task-dashboard-d2b53.firebaseapp.com",
@@ -18057,7 +18057,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
   // Use a SEPARATE named app for FCM so terminating the main app's Firestore
   // (during visibility hide) doesn't break reminder writes.
   const fbApp = getApps().find(a => a.name === 'fcm') || initializeApp(FB_CONFIG, 'fcm');
-  // App Check MUST be initialised on THIS app instance too. App Check tokens are
+  // App Check MUST be initialized on THIS app instance too. App Check tokens are
   // per-app-instance; without it every Firestore write (reminders, fcm_tokens)
   // AND the FCM getToken from this app are rejected once App Check is enforced —
   // which is exactly why cross-device push silently never fired on any device.
@@ -18699,7 +18699,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
   // worker sent five pushes and the device drew five OS cards plus a banner each.
   //
   // Collapse them at the source: walk the upcoming reminder docs, group by
-  // profile + normalised title + minute, and keep exactly ONE per group. The
+  // profile + normalized title + minute, and keep exactly ONE per group. The
   // keeper is the doc whose series is live in this device's task data (see
   // thNotifyPlan); failing that, the most recently created. Docs of a series
   // this device knows is DEAD are deleted outright, whatever their time — a
@@ -18928,7 +18928,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
   //
   // The Worker only started sending `kind` alongside this change, so a push in
   // flight from the old build (or from an older deployed worker) arrives without
-  // one and is treated as a reminder — the previous behaviour exactly.
+  // one and is treated as a reminder — the previous behavior exactly.
   function _dashAllowedHere(dash,kind){
     const mainD=localStorage.getItem('td6_mainDash')||'all';
     // Un-mained device: linked to neither profile, so nothing surfaces here —
@@ -19049,14 +19049,14 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
     // no cloud and no waiting. If ②b says OK but no card appears in Windows,
     // the app is fine and the block is in the OS/browser (see ②c).
     if(IS_DESKTOP){
-      const drew=await showOSNotif('OS notification test — if you can see this card in the notification centre, desktop alerts work.','diagtest_'+Date.now());
+      const drew=await showOSNotif('OS notification test — if you can see this card in the notification center, desktop alerts work.','diagtest_'+Date.now());
       showBanner(drew
-        ? '②b OS notification: DREW OK → check your Windows notification centre now. No card there = blocked by Windows/Brave, not by this app (see ②c).'
+        ? '②b OS notification: DREW OK → check your Windows notification center now. No card there = blocked by Windows/Brave, not by this app (see ②c).'
         : '②b OS notification: FAILED — '+(window._thLastOSNotifError||'unknown'));
     }
     // ②c Brave-specific guidance. Brave disables Google push messaging by
     // DEFAULT, which kills background push (app closed) while leaving in-app
-    // banners working — the exact "banner but no notification centre" symptom.
+    // banners working — the exact "banner but no notification center" symptom.
     const isBrave=!!(navigator.brave&&navigator.brave.isBrave)||/\bBrave\b/.test(navigator.userAgent||'');
     if(isBrave||!messaging){
       showBanner('②c Brave/push check → brave://settings/privacy ▸ turn ON "Use Google services for push messaging" (needed for alerts when the app is CLOSED), then fully quit and reopen Brave. Also: Windows Settings ▸ System ▸ Notifications ▸ Brave = On, and Focus assist Off.');
@@ -19326,7 +19326,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
     return main===dash;
   }
 
-  // Desktop = both surfaces (in-app banner + OS notification centre); mobile
+  // Desktop = both surfaces (in-app banner + OS notification center); mobile
   // keeps banner-only. Mirrors IS_DESKTOP in the FCM module but is computed
   // locally so this classic script never depends on that async module having
   // executed yet.
@@ -19378,7 +19378,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
     // and, firing on its own 30s tick, it usually BEATS the FCM push — and it
     // marked the occurrence fired, which deduped the push into silence. That is
     // precisely how a reminder landed on the phone but produced nothing in the
-    // Windows notification centre. _thShowOSNotif claims the same occurrence key
+    // Windows notification center. _thShowOSNotif claims the same occurrence key
     // in the service worker's dedup cache, so the push arriving a moment later
     // still can't draw a second card.
     if(occ&&isDesktop()&&window._thShowOSNotif){
@@ -19520,7 +19520,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
       scanHabits(src,nowMs);
     });
     // Drop anything already registered for a dead series, so a desktop with the
-    // tab open stops banner-ing it too. Not marked cancelled: if the series ever
+    // tab open stops banner-ing it too. Not marked canceled: if the series ever
     // comes back to life, the next scan may register it again.
     // Same for an entry a superseded row registered under a series id that a
     // newer row now owns (the old time would keep firing beside the new one).
@@ -19839,7 +19839,7 @@ Notebook.load('docx');
 #thv-toast.err{border-color:#e05a5a;color:#e89a9a;}
 
 /* ── Text → AI composer ───────────────────────────────────────────────────
-   Desktop: a centred card. Phones: a bottom sheet that rides above the
+   Desktop: a centered card. Phones: a bottom sheet that rides above the
    on-screen keyboard (--thv-kb is kept in sync with visualViewport). */
 #thv-txt-overlay{position:fixed;inset:0;z-index:99400;display:flex;align-items:center;justify-content:center;padding:22px;box-sizing:border-box;
   background:rgba(8,8,11,.62);backdrop-filter:blur(7px) saturate(.9);-webkit-backdrop-filter:blur(7px) saturate(.9);overscroll-behavior:contain;
@@ -20245,8 +20245,8 @@ function applyTask(b,W,a,mark,fx){
         if(set.time!=null){if(newTime){it.time=newTime;it.tz=tzName();it.type='event';}else{delete it.time;delete it.tz;}}
         if(typeof set.done==='boolean')it.done=set.done;
         if(applyAi(it,set)==='on'&&t===f)aiOn=true;
-        // Reminders: a new one replaces the old (cancelled first, or both fire);
-        // a cleared one is cancelled; otherwise one moves with its item's date and time.
+        // Reminders: a new one replaces the old (canceled first, or both fire);
+        // a cleared one is canceled; otherwise one moves with its item's date and time.
         if(clearN){if(hadN){fx.cancel.push(before);dropNotify(it);}}
         else if(set.notify&&t===f){if(setNotify(it,set.notify,b)){if(hadN)fx.cancel.push(before);fx.schedule.push(it);}}
         else if(hadN&&(dd||dm)){shiftNotify(it,dd,dm);fx.cancel.push(before);fx.schedule.push(it);}
@@ -20664,7 +20664,7 @@ function txtBlockScroll(e){
   }
   e.preventDefault();
 }
-// Cancelling the gestures is enough on its own — and unlike overflow:hidden on
+// Canceling the gestures is enough on its own — and unlike overflow:hidden on
 // <html> it doesn't collapse the page's scroll offset to 0, which made the
 // TaskHub visibly jump to the top the moment the composer opened.
 function txtLockScroll(on){
@@ -20899,7 +20899,7 @@ window._THV={
   // This app already sets overflow:hidden on html/body — the document does not
   // scroll, an inner container does. So locking the document achieves nothing
   // here, and the gesture itself has to be refused: any wheel or drag outside
-  // the open dialog is cancelled. Registered in the CAPTURE phase so it wins
+  // the open dialog is canceled. Registered in the CAPTURE phase so it wins
   // before any scroll container sees it.
   //
   // Covers every modal overlay in the app, not just this dialog system: the
@@ -21498,7 +21498,7 @@ window._alRegisterCustom = function(profile, linkId, label){
      click lands on the tab that is already open instead of stacking up a new
      one.
 
-     How it works (all three behaviours verified in Chromium):
+     How it works (all three behaviors verified in Chromium):
        • window.open('', NAME) re-targets an existing tab WITHOUT navigating it
          (empty url = no navigation), so a live app tab is never reloaded and
          never loses its state — it just comes to the front.
@@ -21710,7 +21710,7 @@ window._tnOpenTab = function(url, key, at){
  * compare would therefore never match and the duplicate tab would survive.
  *
  * Deliberately conservative: query and hash are ignored, and only a trailing
- * "index.html" and trailing slashes are normalised away. Anything else stays
+ * "index.html" and trailing slashes are normalized away. Anything else stays
  * significant, so an unrelated site that merely lives on the same host is not
  * swallowed by mistake. */
 window._sosIsSameStudyOs = function(a, b){
@@ -22769,7 +22769,7 @@ window._sosLaunchClassClick = function(classId, className){
      The address comes from LifeHub (Tony's External Links are LifeHub's list),
      so each opener asks here first and only falls back to the address it
      shipped with. Defined ahead of the openers below because each of them is
-     its own IIFE. If the nav module has not initialised yet, the built-in
+     its own IIFE. If the nav module has not initialized yet, the built-in
      default is the right answer anyway.
      None of these is gated by App Lock any more (2026-10-12): every one of
      these programs has its own lock, so a second one in front was redundant. ── -->
@@ -23510,7 +23510,7 @@ function vedaAppForRow(row){
 }
 
 // A nav button's LABEL, ignoring any decorative span inside it. Buttons here
-// are recognised by their text, so a count chip would otherwise become part of
+// are recognized by their text, so a count chip would otherwise become part of
 // it, orphan the button, and get a duplicate appended next to it.
 function vedaBtnLabel(el){
   var t='';

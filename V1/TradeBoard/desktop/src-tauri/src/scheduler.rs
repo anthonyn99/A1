@@ -6,7 +6,7 @@
 //!
 //!   • Missed triggers (PC asleep, shell not running) self-correct on the next
 //!     tick — including the very first tick at startup, which is the "catch-up"
-//!     behaviour in spec §4.
+//!     behavior in spec §4.
 //!   • Duplicate/overlapping rules cannot double-launch: "should be open" is a
 //!     single boolean OR across rules, and we only act when it disagrees with
 //!     reality.

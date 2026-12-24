@@ -5,10 +5,10 @@
    faint glow along the bottom edge and a fine grain; the app's mark rising,
    its name settling from wide letter-spacing, a thin rule, a spaced line of
    what the app is for, "Who goes there?", then one frosted card per person
-   whose emblem glows in that person's colour.
+   whose emblem glows in that person's color.
 
    The host keeps everything that is its own: which profile is chosen, the
-   lock, the favourite, when the screen shows. This file only draws it, and
+   lock, the favorite, when the screen shows. This file only draws it, and
    never manages a password: that lives in each profile's settings (Tony,
    2026-10-27).
 
@@ -77,7 +77,7 @@
     'transition:transform .35s ' + E + ',border-color .35s,box-shadow .35s,background .35s,opacity .35s}',
     '.a1-pk .pk-card+.pk-card{animation-delay:.48s}',
     '.a1-pk .pk-card.veda{--pk:#b79fc4;--pk-rgb:183,159,196}',
-    // A soft pool of the person's colour behind the emblem, brighter on hover.
+    // A soft pool of the person's color behind the emblem, brighter on hover.
     ".a1-pk .pk-card::before{content:'';position:absolute;left:50%;top:-40px;width:220px;height:200px;transform:translateX(-50%);pointer-events:none;",
     'background:radial-gradient(closest-side,rgba(var(--pk-rgb),.22),rgba(var(--pk-rgb),0));opacity:.55;transition:opacity .35s}',
     '.a1-pk .pk-card:hover,.a1-pk .pk-card:focus-visible{transform:translateY(-6px);border-color:rgba(var(--pk-rgb),.5);background:rgba(36,36,44,.62);',
@@ -100,7 +100,7 @@
     "font:700 9.5px 'Inter',system-ui,sans-serif;letter-spacing:1.6px;text-transform:uppercase;color:rgba(var(--pk-rgb),.85)}",
     '.a1-pk .pk-note.warn{color:#d68a7c}.a1-pk .pk-note.dim{color:#8a8a96}',
     '.a1-pk .pk-note svg{width:11px;height:11px}',
-    // The corner: the favourite star.
+    // The corner: the favorite star.
     '.a1-pk .pk-star{position:absolute;top:8px;right:8px;z-index:1;width:32px;height:32px;min-width:0;min-height:0;margin:0;padding:0;display:grid;place-items:center;',
     'border-radius:50%;color:#8a8a96;border:0;background:transparent;box-shadow:none;cursor:pointer;opacity:0;transition:opacity .25s,background .2s,color .2s}',
     '.a1-pk .pk-card:hover .pk-star,.a1-pk .pk-card:focus-within .pk-star,.a1-pk .pk-star.on{opacity:1}',

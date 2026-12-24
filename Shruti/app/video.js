@@ -1,7 +1,7 @@
 // Watch: a chapter as a narrated video, drawn live on a canvas.
 //
 // The pictures are painted here, frame by frame, on a 1920x1080 canvas (the
-// painters are MAGI Studio's, magi.html VIDEO_PAINT, in Shruti's colours and
+// painters are MAGI Studio's, magi.html VIDEO_PAINT, in Shruti's colors and
 // type, plus the verse, story and lesson layouts); the narration is one MP3.
 // Time is the audio's own clock, so speed, seeking and the lock screen all
 // work as for the podcast, and a frame is a pure function of (scene, time):
@@ -121,7 +121,7 @@ export function prepare(meta) {
   return meta;
 }
 
-/* ── colours and type ────────────────────────────────────────────────────── */
+/* ── colors and type ────────────────────────────────────────────────────── */
 const PAL = {
   tony: { bg0: '#0e0e11', bg1: '#1c1a23', tx: '#f3f1f8', txm: '#b6b3c1', txd: '#7e7b89', ac: '#c0aeea', gold: '#e0b874', alt: '#8cc7c4', rose: '#e7a6bb' },
   veda: { bg0: '#111113', bg1: '#24202a', tx: '#efedf1', txm: '#b9b4be', txd: '#827d87', ac: '#b49ebc', gold: '#d8b47a', alt: '#9fbcae', rose: '#cf9eac' },
@@ -411,7 +411,7 @@ function layoutTokens(ctx, toks, maxW) {
 }
 
 /** Background: deep gradient and three slow orbs that drift toward the
- *  scene's colour, so the picture moves even while the text holds. */
+ *  scene's color, so the picture moves even while the text holds. */
 function background(ctx, T0, acc, accPrev, mix) {
   const g = ctx.createLinearGradient(0, 0, W, H);
   g.addColorStop(0, K.bg1); g.addColorStop(1, K.bg0);
@@ -477,7 +477,7 @@ function chrome(ctx, meta, i, T0, sc, t) {
   ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(0, H - 8, W, 8);
   ctx.fillStyle = accOf(sc); ctx.fillRect(0, H - 8, W * (meta.duration ? T0 / meta.duration : 0), 8);
 }
-/** Word-level captions: the piece being said, the word being said in colour. */
+/** Word-level captions: the piece being said, the word being said in color. */
 function caption(ctx, sc, into, acc) {
   const cc = sc.cc;
   if (!cc || !cc.cues.length || into < 0 || into > cc.cues[cc.cues.length - 1].t1) return;
@@ -738,7 +738,7 @@ function stopExport(cancelled) {
   if (audio) audio.pause();
   V.playing = false;
   try { r.stop(); } catch (e) {}
-  if (cancelled && V.view) V.view.note('Export cancelled.');
+  if (cancelled && V.view) V.view.note('Export canceled.');
 }
 
 /* ── the Watch tab ───────────────────────────────────────────────────────── */

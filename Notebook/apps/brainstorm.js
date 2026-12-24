@@ -1085,7 +1085,7 @@ function renderSidebar() {
       if (e.target.classList.contains('entry-delete') || e.target.closest('.entry-delete')) return;
       if (e.target.classList.contains('entry-drag-handle') || e.target.closest('.entry-drag-handle')) return;
       // Flush the just-edited entry to Firebase BEFORE changing activeId, so its
-      // pending debounced save can't be redirected to (or dropped in favour of) the
+      // pending debounced save can't be redirected to (or dropped in favor of) the
       // entry we're switching to.
       saveCurrentEntry(); _bjFbFlush(); state.activeId = entry.id; renderSidebar(); loadActiveEntry();
     });
@@ -2803,8 +2803,8 @@ window.hideBrainstormJournal = function() {
       lockBtn.classList.add('locked');
       lockBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
       lockBtn.setAttribute('aria-label', 'Entry locked: manage its lock');
-      // Class, not an inline colour — the unlocked branch used to clear the
-      // inline colour and fall back to the UA's black buttontext.
+      // Class, not an inline color — the unlocked branch used to clear the
+      // inline color and fall back to the UA's black buttontext.
       if (mobileLockBtn) { mobileLockBtn.innerHTML = TNI.lock; mobileLockBtn.classList.add('tl-locked'); mobileLockBtn.style.color = ''; }
     } else {
       lockBtn.classList.remove('locked');
@@ -2859,7 +2859,7 @@ window.hideBrainstormJournal = function() {
     });
   };
 
-  // Resolves '' (no password needed), the verified password, or null (cancelled).
+  // Resolves '' (no password needed), the verified password, or null (canceled).
   window._bjLockDeleteAsk = function(id) {
     if (!blGetLock(id)) return Promise.resolve('');
     var g = blDefine(id);

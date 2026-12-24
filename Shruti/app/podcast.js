@@ -1,6 +1,6 @@
 // Listen: a chapter told as a conversation between two hosts.
 //
-// The player: turn bubbles (avatar, name, colour per host), the turn being
+// The player: turn bubbles (avatar, name, color per host), the turn being
 // spoken lit and kept in view, the word being said lit, tap a turn or a word
 // to go there, segment chips (Welcome, The story, Lesson 1…), subtitles over
 // the page, the lessons this episode teaches, speed, download, the

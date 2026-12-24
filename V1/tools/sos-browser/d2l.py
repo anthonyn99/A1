@@ -619,7 +619,7 @@ async def auto_login(host: str, *, force: bool = False, dry_run: bool = False) -
                         if val and val == rec["email"].strip().lower():
                             _mark(host, bad=True)
                             notify("D2L sign-in failed",
-                                   "Your saved D2L email was not recognised. Save it again in StudyOS > Brightspace.")
+                                   "Your saved D2L email was not recognized. Save it again in StudyOS > Brightspace.")
                             return {"ok": False, "kind": "login_bad", "error": "The saved D2L email was rejected."}
                     if await _first(page, S.get("kmsi_marker")):
                         box = await _first(page, S.get("kmsi_dont_ask"))

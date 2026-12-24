@@ -876,7 +876,7 @@ mod tests {
         //    moment later — Shield starts the bare image and does not replay the
         //    captured command line, so a target that needs arguments (this stand-in
         //    is a copy of ping.exe, which prints usage and exits without them)
-        //    legitimately goes away again. That is the documented behaviour and
+        //    legitimately goes away again. That is the documented behavior and
         //    it is right for the real targets: for a multi-process app like a
         //    browser, the manifest holds the main process AND its renderers, all
         //    sharing one image path, and replaying a renderer's command line
@@ -1225,7 +1225,7 @@ fn active_chromium_profile_dir(exe_path: &str) -> Option<(std::path::PathBuf, St
 /// has no way to caption a window it did not create the content of — the class
 /// name lives in the page titles/tab strip instead).
 ///
-/// This is the "all of a class's sites in one place" behaviour: a browser
+/// This is the "all of a class's sites in one place" behavior: a browser
 /// still allows only one new WINDOW to be spawned from a single OS process
 /// launch, but that one process can be handed any number of URLs as separate
 /// arguments and it opens all of them as tabs inside that same new window —
@@ -1237,9 +1237,9 @@ fn active_chromium_profile_dir(exe_path: &str) -> Option<(std::path::PathBuf, St
 /// alone is not enough once the browser is already running. When that lookup
 /// fails (profile folder not found, `Local State` unreadable — a non-Chromium
 /// default browser, for instance) this still passes `--new-window` on its own,
-/// which is the previous best-effort behaviour rather than a regression.
+/// which is the previous best-effort behavior rather than a regression.
 ///
-/// Falls back to the old one-`start`-per-url behaviour (still no grouping, but
+/// Falls back to the old one-`start`-per-url behavior (still no grouping, but
 /// still opens everything) when the default browser can't be resolved at all,
 /// so a machine where the registry lookup fails is no worse off than before
 /// this existed.
@@ -1396,7 +1396,7 @@ pub fn launch(items: &[(String, Vec<LaunchItem>)]) -> Vec<LaunchResult> {
             // one-shot arguments (a crash-handler pipe, a parent PID, an update
             // token) that are meaningless or actively harmful the second time.
             // Starting the image from its own directory is the predictable
-            // behaviour, and it is what "reopen the app" actually means.
+            // behavior, and it is what "reopen the app" actually means.
             let mut c = Command::new(&l.path);
             if !l.dir.is_empty() && std::path::Path::new(&l.dir).is_dir() {
                 c.current_dir(&l.dir);

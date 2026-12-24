@@ -120,7 +120,7 @@ body[data-profile=veda] #top .brand { font-weight: 600; }
 #top #sync-pill { width: 84px; flex-shrink: 0; justify-content: flex-start; }
 /* Whose Shruti this is: the person's mark in a ring (MAGI's ⚜ / ✦). */
 #switch-btn .pf-av { width: 26px; height: 26px; border-radius: 50%; border: 1.6px solid currentColor; display: grid; place-items: center; font-size: 15px; line-height: 1; color: var(--ac); }
-/* The hover box is a circle concentric with the ring: both centre on the same point. */
+/* The hover box is a circle concentric with the ring: both center on the same point. */
 #switch-btn { box-sizing: border-box; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
 #switch-btn .pf-av { box-sizing: border-box; flex: none; padding: 0; margin: 0; }
 #switch-btn .pf-av svg { display: block; width: 15px; height: 14px; margin: auto; }
@@ -388,7 +388,7 @@ body[data-profile=veda] { --paper: #232427; }
 .ra-list { margin: 0 0 12px; padding-left: 18px; color: var(--txm); font-size: 13.5px; }
 
 /* "Import a book": a quiet tile at the end of each shelf, much smaller than a
-   book so the books stand out (Tony, 2026-10-22), centred where a cover would
+   book so the books stand out (Tony, 2026-10-22), centered where a cover would
    be; what it takes is said in the Import sheet, not on the tile. */
 .shelf-add { display: flex; align-items: center; justify-content: center; aspect-ratio: 2 / 3; padding: 0; border: 0; background: none; cursor: pointer; text-align: center; color: var(--txm); font: inherit; border-radius: var(--r2); align-self: start; }
 .sa-cover { position: relative; width: min(132px, 72%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 18px 10px;
@@ -1068,7 +1068,7 @@ body[data-profile=veda] .qz-kicker { text-transform: none; letter-spacing: 0; fo
 .mm-port.grab { cursor: grabbing; }
 /* The map (rebuilt 2026-10-22, Tony: "WAY more elegant"): the root in the
    middle, branches as soft pills to both sides, their points underlined in
-   the branch's colour, joined by curves that are bolder near the root. */
+   the branch's color, joined by curves that are bolder near the root. */
 .mm-canvas { position: absolute; left: 0; top: 0; padding: 36px; transform-origin: 0 0; width: max-content; }
 .mm-branches { display: flex; align-items: center; gap: 72px; }
 .mm-side { display: flex; flex-direction: column; gap: 26px; }

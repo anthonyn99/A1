@@ -66,7 +66,7 @@ function distToPolyline(px, py, pts) {
   return d;
 }
 
-// Colour of a single sample point in 96-space. Returns [r,g,b].
+// Color of a single sample point in 96-space. Returns [r,g,b].
 function sample(x, y, variant) {
   const half = STROKE / 2;
   const gold = variant === 'veda' ? PURP : (variant === 'alert' ? ALERT : TONY);
@@ -119,7 +119,7 @@ function render(size, variant) {
 }
 
 function icoEntry(size, bgra) {
-  // BITMAPINFOHEADER with doubled height (colour rows + AND mask rows).
+  // BITMAPINFOHEADER with doubled height (color rows + AND mask rows).
   const hdr = Buffer.alloc(40);
   hdr.writeUInt32LE(40, 0);
   hdr.writeInt32LE(size, 4);

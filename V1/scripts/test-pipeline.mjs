@@ -5,7 +5,7 @@
 //       If the client silently stops sending the header, every bridge call
 //       401s and the failure looks like a server problem.
 //
-//   "watchJob backs off and can be cancelled"
+//   "watchJob backs off and can be canceled"
 //       An answer takes minutes. A fixed fast poll would hammer the bridge, and
 //       a watch that outlives its view leaks a timer.
 //
@@ -44,7 +44,7 @@ globalThis.fetch = async (url, init) => {
 t('enabled() reflects config', pipeline.enabled() === true);
 
 const { job, cached } = await pipeline.ask({
-  fileId: 'f1', sourceName: 'Lecture 3.pdf', prompt: 'summarise it', promptId: 'p1', promptVersion: 'h1', classId: 'c1',
+  fileId: 'f1', sourceName: 'Lecture 3.pdf', prompt: 'summarize it', promptId: 'p1', promptVersion: 'h1', classId: 'c1',
 });
 t('posts to /api/ai/jobs', lastReq.url === 'http://127.0.0.1:8781/api/ai/jobs');
 t('sends the App Check token', lastReq.init.headers['X-Firebase-AppCheck'] === 'tok-123');
@@ -89,7 +89,7 @@ console.log('\npipeline: watchJob');
   t('reported progress along the way', seen.length >= 2);
 }
 {
-  // Cancelling must stop the polling, or a closed panel leaks a timer forever.
+  // Canceling must stop the polling, or a closed panel leaks a timer forever.
   let calls = 0;
   globalThis.fetch = async () => {
     calls++;

@@ -16,7 +16,7 @@
 //! the user's own Desktop, the all-users Public Desktop, and namespace items
 //! like the Recycle Bin. An item id built from a file path only lines up with
 //! what the view enumerates for the user's own folder — for a Public Desktop
-//! shortcut the view holds a different id, `GetItemPosition` does not recognise
+//! shortcut the view holds a different id, `GetItemPosition` does not recognize
 //! it, and the position is silently lost.
 //!
 //! That is not hypothetical: `CapCut.lnk` and `League of Legends.lnk` live in

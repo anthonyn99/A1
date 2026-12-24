@@ -162,7 +162,7 @@
     /* ── Columns + cards ──────────────────────────────────────────────────────
        Columns are laid out by an auto-fill grid rather than a fixed 1-or-2 flex
        split, so as the popup is dragged wider the cards WRAP into as many
-       columns as actually fit — the same behaviour as the Links program's
+       columns as actually fit — the same behavior as the Links program's
        connection grid. popup.js measures the available width, decides the
        count, and sets --cols — one source of truth for both the CSS track
        list and the JS that distributes cards into the columns.
@@ -207,7 +207,7 @@
     }
     .card-headline { display:flex; align-items:center; gap:6px; flex:1; min-width:0; }
     /* Turning Reorder on must not resize a single card. The grip is therefore a
-       ZERO-HEIGHT flex item: align-items:center puts it on the row's centre
+       ZERO-HEIGHT flex item: align-items:center puts it on the row's center
        line and its dots simply overflow (overflow is visible), so it draws
        normally while contributing nothing to the row's height. Sized as an
        ordinary item it was taller than the card title and pushed every card

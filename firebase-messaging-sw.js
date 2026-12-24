@@ -270,7 +270,7 @@ if (messaging) messaging.onBackgroundMessage(function(payload){
     // to do with it: a DESKTOP window renders the in-app banner too, so an
     // open-but-unfocused desktop gets BOTH surfaces. Previously it got the OS
     // card and nothing in-app, while a FOCUSED desktop got the banner and
-    // nothing in the notification centre. MOBILE pages ignore the post, keeping
+    // nothing in the notification center. MOBILE pages ignore the post, keeping
     // the OS card as the single surface there.
       return self.registration.showNotification('\u2726 TaskHub', {
         body: body,

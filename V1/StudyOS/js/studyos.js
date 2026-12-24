@@ -14,7 +14,7 @@
  *   window.studyOsOpen() called by host  self-boots on DOMContentLoaded
  *
  * Everything else — every render function, every persist call, every guard —
- * is byte-for-byte what shipped, so behaviour is identical by construction.
+ * is byte-for-byte what shipped, so behavior is identical by construction.
  *
  * OPTIONAL host hooks (window._vedaAddTask / _vedaUpdateTask / _vedaRemoveTask
  * / _vedaTogTask) mirror dated items into a sibling weekly planner. They were
@@ -24,7 +24,7 @@
 
 /* ── SOI — StudyOS icon set ────────────────────────────────────────────────
  * Replaces the emoji this file used to render as UI chrome. Every glyph is a
- * 24px-grid line icon drawn in `currentColor`, so it inherits whatever colour
+ * 24px-grid line icon drawn in `currentColor`, so it inherits whatever color
  * its host already sets — Veda's accent (--accent), the muted text tone, the
  * red of a delete control — instead of arriving as a flat black character.
  * Sized in em (see `.soi` in css/so-notes.css) so an icon is exactly as big as
@@ -473,7 +473,7 @@ function openKsuModuleDetail(mod) {
   _sosOpen('modal-module-detail');
 }
 
-/* The module popup's title row: type icon in the class's colour, the name. */
+/* The module popup's title row: type icon in the class's color, the name. */
 function _sosModuleHeader(cls, mod) {
   _sosEl('module-detail-title-text').textContent = mod.name;
   const modal = _sosEl('module-detail-modal');
@@ -1169,7 +1169,7 @@ function _sosResHint() {
     el.textContent = 'Website — opens in a browser tab anywhere.';
     el.style.color = 'var(--text3)';
   } else {
-    el.textContent = 'Not recognised. Use a full https:// URL, or Browse… for a program.';
+    el.textContent = 'Not recognized. Use a full https:// URL, or Browse… for a program.';
     el.style.color = '#ef9f9f';
   }
 }
@@ -2219,7 +2219,7 @@ async function sosResolveBlob(f) {
 // Put a file on the system clipboard so it can be pasted into ANOTHER web app
 // (Gemini, NotebookLM, ChatGPT, Slack…). This is the only path that actually
 // crosses origins: a drag from one web page to another cannot carry a file,
-// because a script-created File is never serialised outside its own browsing
+// because a script-created File is never serialized outside its own browsing
 // context — the target's dropzone lights up on dragover (it sees a file-kind
 // item) and then reads an empty dataTransfer.files on drop. See _sosDragOutHint.
 // navigator.clipboard.write() only accepts a small set of MIME types; anything
@@ -2254,7 +2254,7 @@ function _sosDragOutHint() {
 }
 
 /* ═══════════ Native file drag-out (desktop shell only) ═══════════
-   In a browser this is impossible: a File built in script is not serialised
+   In a browser this is impossible: a File built in script is not serialized
    across browsing contexts, so dragging onto Gemini/NotebookLM highlights
    their dropzone and delivers nothing. The Tauri shell (V1/StudyOS/desktop)
    fixes it properly — it stages the bytes to a real file and asks the OS to
@@ -2352,7 +2352,7 @@ async function sosDownloadFile(f) {
 
 // Push a freshly-uploaded file to Firebase Storage, then re-sync metadata so
 // the storageUrl reaches every device. Non-blocking; failure leaves the file
-// fully usable locally (degrades to the pre-cloud behaviour).
+// fully usable locally (degrades to the pre-cloud behavior).
 async function sosUploadToCloud(file, meta, cls, mod, modId) {
   if (!meta.fileId) return;
   const fileId = meta.fileId;
@@ -2430,7 +2430,7 @@ function _sosRefreshModFiles(cls, mod, modId) {
   if (liveCls && liveMod) refreshDocList(listEl, liveCls, liveMod);
 }
 
-/* A labelled row action: text, not a lone glyph, so what it does is obvious
+/* A labeled row action: text, not a lone glyph, so what it does is obvious
  * without hovering. Shared with the module scripts via window. */
 function _sosRowActionBtn(label, title) {
   const b = document.createElement('button');
@@ -2476,7 +2476,7 @@ function refreshDocList(listEl, cls, mod) {
     // DownloadURL is what makes the OS shell write a real file out on drop, and
     // items.add() covers drop targets inside this same page. What neither can do
     // is reach ANOTHER web page (Gemini, NotebookLM, ChatGPT): a File built in
-    // script is not serialised across browsing contexts, so their dropzone
+    // script is not serialized across browsing contexts, so their dropzone
     // highlights on dragover — it sees a file-kind item — and then reads an
     // empty dataTransfer.files on drop and discards it. That silent failure is
     // why dragend below offers Copy/Save instead of leaving the user retrying.
@@ -3110,9 +3110,9 @@ function _sosOpenStage() {
 }
 
 // Read every staged record and delete them in the SAME pass. Draining before
-// ingesting is deliberate: if the picker is cancelled, or ingest throws, the
+// ingesting is deliberate: if the picker is canceled, or ingest throws, the
 // share must not resurface on every future app open. Losing a share the user
-// explicitly cancelled is correct; re-prompting forever is not.
+// explicitly canceled is correct; re-prompting forever is not.
 async function _sosDrainStage() {
   let db;
   try { db = await _sosOpenStage(); } catch (_) { return []; }
@@ -3364,7 +3364,7 @@ async function removeFile(classId, modId, which) {
 
 // File-type badge in the documents list. Each type gets a drawn icon rather
 // than an emoji, so the column reads as one set at any size and takes the
-// list's own colour instead of the platform's emoji font.
+// list's own color instead of the platform's emoji font.
 function fileEmoji(name) {
   const ext = name.split('.').pop().toLowerCase();
   const PAGE = '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/>';
@@ -3946,9 +3946,9 @@ function renderCalendar() {
 
 /* ── The day view (Tony, 2026-10-29) ─────────────────────────────────────────
  * A day on the calendar opens everything on it: events and tasks in time
- * order, each in its class colour. A row opens its editor (which opens ABOVE
+ * order, each in its class color. A row opens its editor (which opens ABOVE
  * this popup and leaves it there); the footer adds an event or a task on that
- * day. On a phone the cells are only coloured lines, so a tap anywhere in a
+ * day. On a phone the cells are only colored lines, so a tap anywhere in a
  * cell, line or not, opens the day. */
 let _sosDayOpen = null;
 function _sosCalLinesOnly() { return window.matchMedia('(max-width: 640px)').matches; }
@@ -4014,7 +4014,7 @@ window.sosOpenDay = sosOpenDay;
 window.sosDayAdd = sosDayAdd;
 
 /* The next fortnight of events AND open tasks, grouped by day, each with a
- * date tile in its class's colour. */
+ * date tile in its class's color. */
 function renderUpcoming() {
   const list = _sosEl('upcoming-list');
   if (!list) return;

@@ -14,7 +14,7 @@
    Rule of thumb when building a new app:
      · Never introduce a new hue. Use --accent for emphasis and the semantic
        four (green/red/amber/blue) for meaning — nothing else.
-     · Every colour has a `-dim` companion for backgrounds; use the pair, never
+     · Every color has a `-dim` companion for backgrounds; use the pair, never
        a hand-mixed opacity.
      · Radii, shadows and the transition curve are fixed. Reuse them.
    ═══════════════════════════════════════════════════════════════════════════ */

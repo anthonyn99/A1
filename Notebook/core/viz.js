@@ -334,7 +334,7 @@ window.VizStore = {
 /* ── VizEngine boards ────────────────────────────────────────────────────────
  *
  * One controller shape serves both templates. They differ in three places only
- * — which library they mount, how a document is serialised, and what the node
+ * — which library they mount, how a document is serialized, and what the node
  * bar does — so they share one file rather than one base class and two
  * subclasses; the branches are marked `kind === 'wb'` / `'mm'` and there are
  * only a handful.
@@ -346,7 +346,7 @@ window.VizStore = {
  *   pointer → library's own state (untouched by us)
  *           → onChange: ONE integer scene-version compare, then a timer poke
  *           → debounce (idle 1.5s, hard ceiling 8s)
- *           → serialise once → IndexedDB → Firestore → entry fingerprint
+ *           → serialize once → IndexedDB → Firestore → entry fingerprint
  *
  * No serialisation, no JSON, no Firestore call and no journal save happens
  * per stroke. A continuous drawing session writes at most once every 8s, and a
@@ -503,7 +503,7 @@ function createBoard(cfg) {
     ? '<span class="viz-hint-h">A blank canvas</span>'
       + '<span class="viz-hint-p">Pick a tool and draw &middot; scroll or pinch to zoom<br>space or two fingers to pan</span>'
     : '<span class="viz-hint-h">Start with one idea</span>'
-      + '<span class="viz-hint-p">Double-tap the centre node to name it<br>then Child and Sibling to branch out</span>';
+      + '<span class="viz-hint-p">Double-tap the center node to name it<br>then Child and Sibling to branch out</span>';
   cfg.mount.appendChild(hint);
 
   function setVeil(state, msg, onRetry) {
@@ -603,7 +603,7 @@ function createBoard(cfg) {
     B.idleTimer = setTimeout(function () { save(); }, wait);
   }
 
-  /* ── serialise ──────────────────────────────────────────────────────── */
+  /* ── serialize ──────────────────────────────────────────────────────── */
   function serialise() {
     if (cfg.kind === 'wb') {
       if (!B.api) return null;
@@ -652,7 +652,7 @@ function createBoard(cfg) {
       doc: { v: 2, kind: 'mm', mind: data },
       files: {},
       // "Content" is branches plus a named root, so a freshly created map with
-      // its untouched default centre node counts as 0 and the journal's own
+      // its untouched default center node counts as 0 and the journal's own
       // empty-entry guards keep treating it as empty.
       count: (n - 1) + (named ? 1 : 0),
       title: named ? firstLine(root.topic) : ''
@@ -662,7 +662,7 @@ function createBoard(cfg) {
 
   /* ── save ─────────────────────────────────────────────────────────────
    *
-   * Two halves, and the split is the whole point. The LOCAL half — serialise,
+   * Two halves, and the split is the whole point. The LOCAL half — serialize,
    * write to IndexedDB, tell the journal — runs on EVERY save, unconditionally.
    * The CLOUD half is allowed to be slow, to fail, or (offline, where Firestore
    * queues a write that neither resolves nor rejects) to hang indefinitely.
@@ -676,7 +676,7 @@ function createBoard(cfg) {
     clearTimeout(B.idleTimer);
     if (!B.ready || !B.entryId) return Promise.resolve();
     var s;
-    try { s = serialise(); } catch (e) { console.warn('[viz] serialise failed:', e && e.message); return Promise.resolve(); }
+    try { s = serialise(); } catch (e) { console.warn('[viz] serialize failed:', e && e.message); return Promise.resolve(); }
     if (!s) return Promise.resolve();
     var str;
     try { str = JSON.stringify(s.doc); } catch (e) { console.warn('[viz] stringify failed:', e && e.message); return Promise.resolve(); }
@@ -738,7 +738,7 @@ function createBoard(cfg) {
     // local mutation queue until the connection comes back. Saying "Saving…"
     // for that whole flight is the one thing this indicator must never do: it
     // reads as "your work is on its way" while nothing is moving. So the status
-    // runs on its own clock. The write is NOT cancelled — it is still queued and
+    // runs on its own clock. The write is NOT canceled — it is still queued and
     // will land on reconnect — only the label is corrected.
     armSlow(id);
     B.saving = (function () {
@@ -753,7 +753,7 @@ function createBoard(cfg) {
         if (extra.w && B.entryId === id) { B.known = { w: extra.w, str: str }; remember(extra.w, str); }
         if (B.entryId === id) setStatus('saved');
         window.dispatchEvent(new CustomEvent('fb-' + cfg.app + '-canvas-saved', { detail: id }));
-        // Anything serialised while that was in the air goes now.
+        // Anything serialized while that was in the air goes now.
         if (B.entryId === id && B.lastSerial !== B.cloudSerial) pushCloud(id);
         else if (B.dirty) markDirty();
       })
@@ -968,7 +968,7 @@ function createBoard(cfg) {
     });
     var rootN = nodes.find(function (n) { return n.root; }) || nodes[0];
     // Field names come straight from the old canvas model: label / imageData /
-    // imgW / imgH / fill / stroke. Anything it does not recognise is left
+    // imgW / imgH / fill / stroke. Anything it does not recognize is left
     // behind rather than guessed at — the original entry.data.nodes is still
     // there, unmodified, if something needs to be recovered by hand later.
     function conv(n) {
@@ -1308,7 +1308,7 @@ function createBoard(cfg) {
     return {
       name: 'Index',
       type: 'dark',
-      // Branch colours: the profile accent leads, then a spread that reads
+      // Branch colors: the profile accent leads, then a spread that reads
       // clearly on the journal's charcoal without importing another palette.
       palette: [accent, tok('--green', '#5daf6d'), tok('--cyan', '#22d3ee'), tok('--orange', '#fb923c'),
                 tok('--red', '#e74c3c'), tok('--purple2', '#6e5c7a'), tok('--text2', '#afb0b5'), accent],
@@ -1388,7 +1388,7 @@ function createBoard(cfg) {
       ['sibling', 'Sibling', 'Add sibling node (Enter)',    function () { B.mind.insertSibling('after'); }],
       ['pencil',  'Rename',  'Rename node (F2)',            function () { B.mind.beginEdit(); }],
       ['fold',    'Fold',    'Collapse or expand branch',   function () { var n = B.mind.currentNode; if (n) { B.mind.expandNode(n); markDirty(); } }],
-      ['center',  'Centre',  'Centre the map',              function () { B.mind.toCenter(); }],
+      ['center',  'Centre',  'Center the map',              function () { B.mind.toCenter(); }],
       ['undo',    'Undo',    'Undo',                        function () { if (B.mind.undo) B.mind.undo(); }],
       ['redo',    'Redo',    'Redo',                        function () { if (B.mind.redo) B.mind.redo(); }],
       ['trash',   'Delete',  'Delete selected node',        function () {
@@ -1417,7 +1417,7 @@ function createBoard(cfg) {
   /* Enable each action only when it can actually do something. Two of them
    * cannot always act, and a button that silently no-ops reads as a broken app:
    *  - Fold needs a node that HAS children. Mind Elixir hangs the expander off
-   *    the parent wrapper, and the root has none, so folding the centre node is
+   *    the parent wrapper, and the root has none, so folding the center node is
    *    not a thing the library can do at all.
    *  - Delete refuses the root, because a mind map without one is not a map. */
   function syncNodeBar() {

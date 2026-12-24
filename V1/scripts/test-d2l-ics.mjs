@@ -288,7 +288,7 @@ const built = buildItems(FEED, { now: "2026-10-01" });
 const find = (title) => built.items.filter(i => i.title === title && i.phase !== "start");
 const starts = (title) => built.items.filter(i => i.title === title && i.phase === "start");
 
-t("19. LOCATION is the course: one per course, labelled, with a term", () => {
+t("19. LOCATION is the course: one per course, labeled, with a term", () => {
   eq(built.courses.map(c => [c.key, c.label, c.term, c.section]).sort(),
     [["ou111", "Data Structures", "Fall 2026", "W03"], ["ou222", "Art in Society", "Fall 2026", "BWI"]]);
   truthy(!built.courses.some(c => /Quiz|Exam/.test(c.label)), "an item name never becomes a course");

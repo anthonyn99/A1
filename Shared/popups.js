@@ -12,7 +12,7 @@
  *    A backdrop is found by what it is, not by its class: a position:fixed
  *    element covering the viewport whose background is see-through (not
  *    clear, not solid) or that already blurs. It gets data-a1-scrim, and the
- *    rule below wins over the program's own colour and blur. A clear layer
+ *    rule below wins over the program's own color and blur. A clear layer
  *    (a menu's click-catcher), a solid one (a page, a title screen) and one
  *    with pointer-events:none (a glow) are left alone.
  *
@@ -36,7 +36,7 @@
  * Guardian's lock lives in a shadow root and is never touched here (it carries
  * the same look in its own CSS and never closes on a click).
  *
- * Prove behaviour with: node tests/live/popups.live.js
+ * Prove behavior with: node tests/live/popups.live.js
  * ──────────────────────────────────────────────────────────────────────────── */
 (function () {
   'use strict';
@@ -187,7 +187,7 @@
     return null;
   }
   // The point is on the backdrop: the backdrop itself, or a clear wrapper that
-  // fills it (a centring layer between it and the window).
+  // fills it (a centering layer between it and the window).
   function onBackdrop(target, scrim) {
     if (!scrim) return false;
     var sr = scrim.getBoundingClientRect();

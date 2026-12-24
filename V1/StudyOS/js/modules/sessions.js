@@ -84,7 +84,7 @@ export function dayKey(ts = Date.now()) {
 export function log(kind, fields = {}) {
   load();
   const durationMs = Math.max(0, Math.round(fields.durationMs || 0));
-  // A timer started and cancelled after ten seconds is not a study session, and
+  // A timer started and canceled after ten seconds is not a study session, and
   // logging it would inflate every streak and total built on top of this.
   if (durationMs < MIN_LOGGED_MS) return null;
 

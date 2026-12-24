@@ -28,7 +28,7 @@
  *                      (on <body>, else <html>) that holds the active profile
  *                      ("tony" or "veda"). The launcher follows it live.
  *   A tag naming neither gets Tony's.
- *   data-accent        The program's accent colour (default MAGI purple #c0aeea).
+ *   data-accent        The program's accent color (default MAGI purple #c0aeea).
  *   data-accent-veda   Veda's accent in a profile program (default #A892B0).
  *
  * A program whose Firebase starts lazily (MAGI) sets window.LifeHubFirebase to
@@ -180,7 +180,7 @@
   };
   var ICON_KEYS = Object.keys(ICONS);
   // An icon's markup for the page. Gradient ids get a number of their own each time, so a copy in a hidden list
-  // never takes the colours away from the one on screen.
+  // never takes the colors away from the one on screen.
   var iconSeq = 0;
   function iconSvg(k) {
     if (ICONS[k].indexOf("url(#") < 0) return ICONS[k];
@@ -703,7 +703,7 @@
       for (var i = 0; i < a.length; i++) if (a[i].name === '[DEFAULT]') return a[i];
       return null;
     }
-    // Normally the host has long since initialised everything by the time
+    // Normally the host has long since initialized everything by the time
     // anyone reaches for the launcher; the waits only matter on a cold start.
     var app = await waitFor(defApp, 4000);
     var own = false, db = null;

@@ -9,7 +9,7 @@
 //      as attached .txt files, as StudyOS sends it);
 //   2. Orca streams the reply from one unit at a time, in the person's order;
 //      a reply that stops before its END is continued by the same unit;
-//   3. the labelled text is read tolerantly (formats.js; older JSON too);
+//   3. the labeled text is read tolerantly (formats.js; older JSON too);
 //   4. every lesson must be taught: a missing one is asked for on its own and
 //      put in its place (twice at most), and the checklist shows the result;
 //      a unit that still cannot finish hands the job to the next one;
@@ -54,7 +54,7 @@ export function bindProblem(box, close) {
   box.querySelectorAll('[data-ai-settings]').forEach((b) => b.addEventListener('click', () => { if (close) close(); ui.openSettings(); }));
 }
 
-// The asks and the reading of replies live in formats.js (labelled text, not
+// The asks and the reading of replies live in formats.js (labeled text, not
 // JSON, since 2026-10-22); these names stay here for the rest of Shruti.
 export const { LENGTHS, sourceText, lessonsText, buildPrompt, spill, SPILL_CHARS, parseJSON, normPodcast, normVideo, normLessons, coverage, longLessons } = F;
 // The host pairs (redone 2026-10-22). Sonia and Ryan are first and the
@@ -249,7 +249,7 @@ export async function run(o, on = {}, { signal, chat = O.chat, speak = O.speak, 
 /* ── study sets (Phase 7) ────────────────────────────────────────────────── */
 // MAGI Studio's prompts (magi/engine/studio.py), reworded from "the question
 // and its answer" to "this reading", sized by length and scope, and asking
-// for MAGI's labelled formats so its tolerant parsers (study/parse.js) read
+// for MAGI's labeled formats so its tolerant parsers (study/parse.js) read
 // the reply.
 export const STUDY_SIZES = {
   concise: { flashcards: '6 to 10', quiz: '5', mindmap: '3 to 5', slides: '5 to 7' },

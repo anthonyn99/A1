@@ -2,7 +2,7 @@
    index.html (docs/Notebook/plan.md, Phase 1). */
 /* ══════════════ OurJournal — tabs + shared-entry chrome (both journals) ══════════════
    Every rule is root-prefixed: #bj-root * / #tj-root * zero padding at id
-   specificity, so an unprefixed class here would collapse. Colours come from each
+   specificity, so an unprefixed class here would collapse. Colors come from each
    app's own tokens, so the tab reads gold in MyJournal and purple in Brainstorm. */
 #bj-root .oj-rail, #tj-root .oj-rail { display: flex; gap: 6px; padding: 12px 12px 4px; flex-shrink: 0; }
 #bj-root .oj-tab, #tj-root .oj-rail .oj-tab {

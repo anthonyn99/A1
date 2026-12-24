@@ -266,7 +266,7 @@
         var PC = window.PlansCore, p = planNamed(a.title);
         if (!PC || !PC.removePlan) return bad('no_bridge');
         if (!p) return bad('not_found');
-        if (p.stage !== 'idea') return bad('invalid', 'Only an idea can be deleted from here. A plan with Tony is cancelled together.');
+        if (p.stage !== 'idea') return bad('invalid', 'Only an idea can be deleted from here. A plan with Tony is canceled together.');
         PC.removePlan(p.id); return true;
       } },
     },

@@ -22,7 +22,7 @@
  * unconfigured this module exits immediately and StudyOS runs purely local —
  * localStorage + IndexedDB — with the sync pill showing "offline".
  *
- * PRESERVED BEHAVIOUR (do not "simplify" these — each one is a fixed bug):
+ * PRESERVED BEHAVIOR (do not "simplify" these — each one is a fixed bug):
  *   • stale-overwrite guard: no write may land until this session has confirmed
  *     real server state once. Without it, a refresh that fell back to the
  *     offline cache would write the OLD class list back over the newer server

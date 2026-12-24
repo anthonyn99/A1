@@ -401,7 +401,7 @@ function placeFixed(el, left, top) {
   }
 }
 // A second click on the button that opened a pop closes it (every pop: menus,
-// font, colour, table grid, spacing, AI Tools) and returns null.
+// font, color, table grid, spacing, AI Tools) and returns null.
 function showPop(anchor, build, opts) {
   if (openPop && openPop._btn === anchor) { closePop(); return null; }
   closePop();
@@ -1131,7 +1131,7 @@ function dropEmptyHighlights(ed) {
     if (inside) { try { sel.collapse(p, Math.min(i, p.childNodes.length)); } catch (e) {} }
   });
 }
-// Text colours the highlighter sets for contrast (dark on pastel); they must go with the highlight.
+// Text colors the highlighter sets for contrast (dark on pastel); they must go with the highlight.
 var _hlTextColors = null;
 function _isHLTextColor(c) {
   if (!c) return false;
@@ -1502,7 +1502,7 @@ window._docxStripHighlight = function(ed, range) {
       if (!el.attributes.length) _unwrap(el);
     }
   });
-  // Leftover highlight text colour (spans/fonts the browser split off) would show as odd-coloured text.
+  // Leftover highlight text color (spans/fonts the browser split off) would show as odd-coloured text.
   Array.prototype.slice.call(ed.querySelectorAll('span[style],font[color]')).forEach(function(el) {
     var hit = false;
     try { hit = r.intersectsNode(el); } catch (e) { hit = true; }
@@ -1624,7 +1624,7 @@ function modal(title, buildBody, buildFooter) {
     box.appendChild(f);
   }
   buildBody(b, close);
-  // A dialog's buttons answer the cursor with their own colour shift
+  // A dialog's buttons answer the cursor with their own color shift
   // (notebook.css .docx-btn), never hoverfx's outline ring — rows re-rendered
   // later (Trash) included.
   var noRing = function() { box.querySelectorAll('button:not([data-noglow])').forEach(function(el) { el.setAttribute('data-noglow', ''); }); };
@@ -3773,7 +3773,7 @@ function injectRibbonExtras(ctx) {
   setBtnIcon(tb.querySelector('[id$="-page-img-btn"], [id$="-je-img-btn"]'), IC.image);
   var clearAllB = tb.querySelector('[id$="-pt-clear"]');
   if (clearAllB) { setBtnIcon(clearAllB, IC.eraser); if (!clearAllB.title) clearAllB.title = 'Clear all content'; }
-  // Highlight: a marker pen over a bar in the current colour, then the caret.
+  // Highlight: a marker pen over a bar in the current color, then the caret.
   // The bar is the app's own -hl-icon element (its script recolours it by id),
   // so it is kept; only the glyphs around it are replaced.
   var hlIcon = tb.querySelector('[id$="-hl-icon"]');
@@ -5229,7 +5229,7 @@ var DOCX_COLORS = [
   ['#e0b874', 'Pink'], ['#d68a7c', 'Red'], ['#e0b57c', 'Orange'], ['#E5C84A', 'Yellow'],
   ['#5DAF6D', 'Green'], ['#22D3EE', 'Cyan'], ['#6DA8F5', 'Blue'], ['#A78BDA', 'Purple']
 ];
-// The last eight custom colours, newest first (this device).
+// The last eight custom colors, newest first (this device).
 function docxRecentColors() {
   try { var a = JSON.parse(localStorage.getItem('docx_recent_colors') || '[]'); return Array.isArray(a) ? a.filter(function (c) { return /^#[0-9a-f]{6}$/i.test(c); }).slice(0, 7) : []; } catch (e) { return []; }
 }
@@ -5258,12 +5258,12 @@ function _cpFromHsv(h, s, v) {
   return _cpHex(f(5), f(3), f(1));
 }
 // The custom text-colour picker (Tony, 2026-11-04: "WAY cleaner, far more
-// modern and elegant, use our A1 theme buttons"). A popover under the colour
+// modern and elegant, use our A1 theme buttons"). A popover under the color
 // button like every other ribbon pop: a shade square, a hue bar, the before/
 // after chip beside a hex field (and the eyedropper where the browser has
 // one), then Cancel / Apply as each side's own buttons. The selection
 // previews live; Apply sets it, Cancel or a click outside puts it back.
-// Each side's colours come from its ribbon (--nbt-acc, --nbt-pop, its font).
+// Each side's colors come from its ribbon (--nbt-acc, --nbt-pop, its font).
 function openCustomColor(ctx, anchor, current, hooks) {
   var start = _cpRgb(current) || { r: 255, g: 255, b: 255 };
   var was = _cpHex(start.r, start.g, start.b);
@@ -5282,19 +5282,19 @@ function openCustomColor(ctx, anchor, current, hooks) {
     if (acc) p.style.setProperty('--cp-acc', acc);
     if (bg) p.style.setProperty('--cp-bg', bg);
     p.style.fontFamily = face || (side === 'veda' ? "'Nunito','Inter',system-ui,sans-serif" : "'Inter',system-ui,sans-serif");
-    p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Custom text colour');
-    var head = el('div', 'docx-cp-head'); head.textContent = 'Custom colour';
+    p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Custom text color');
+    var head = el('div', 'docx-cp-head'); head.textContent = 'Custom color';
     var sv = el('div', 'docx-cp-sv', { role: 'slider', tabindex: '0', 'aria-label': 'Shade' }), svK = el('span', 'docx-cp-knob'); sv.appendChild(svK);
     var hue = el('div', 'docx-cp-hue', { role: 'slider', tabindex: '0', 'aria-label': 'Hue', 'aria-valuemin': '0', 'aria-valuemax': '360' }), hueK = el('span', 'docx-cp-knob'); hue.appendChild(hueK);
     var row = el('div', 'docx-cp-row');
     var chip = el('span', 'docx-cp-chip', { title: 'Before · after' }), cWas = el('i'), cNow = el('i');
     cWas.style.background = was; chip.appendChild(cWas); chip.appendChild(cNow);
     var hexWrap = el('label', 'docx-cp-hexwrap'), hash = el('span'); hash.textContent = '#';
-    var hex = el('input', 'docx-cp-hex', { type: 'text', maxlength: '7', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Hex colour' });
+    var hex = el('input', 'docx-cp-hex', { type: 'text', maxlength: '7', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Hex color' });
     hexWrap.appendChild(hash); hexWrap.appendChild(hex);
     row.appendChild(chip); row.appendChild(hexWrap);
     if (window.EyeDropper) {
-      var eye = el('button', 'docx-cp-icon', { type: 'button', title: 'Pick from screen', 'aria-label': 'Pick a colour from the screen' });
+      var eye = el('button', 'docx-cp-icon', { type: 'button', title: 'Pick from screen', 'aria-label': 'Pick a color from the screen' });
       eye.innerHTML = svg('<path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/>', 15);
       eye.addEventListener('click', function () {
         try { new window.EyeDropper().open().then(function (r) { var c = _cpRgb(r.sRGBHex); if (c) { hsv = _cpToHsv(c); draw(); } }).catch(function () {}); } catch (e) {}
@@ -5359,13 +5359,13 @@ function openCustomColor(ctx, anchor, current, hooks) {
     if (ok) hooks.apply(now); else hooks.cancel(was);
   }
   if (!pop) { hooks.cancel(was); return; }
-  // A click outside (or the colour button again) closes it as Cancel.
+  // A click outside (or the color button again) closes it as Cancel.
   pop._onClose = function () { finish(false); };
   // Focus the hex field on a mouse; a phone keeps its keyboard down.
   if (!matchMedia('(pointer: coarse)').matches) { var hx = pop.querySelector('.docx-cp-hex'); try { hx.focus({ preventScroll: true }); hx.select(); } catch (e) {} }
 }
 function wireColorShortcuts(ctx) {
-  // Any editor's colour input, not just the Page one (the Journal editor's is
+  // Any editor's color input, not just the Page one (the Journal editor's is
   // tj-je-color-pick); the lookup is already scoped to this context's toolbar.
   var input = ctx.tbEl.querySelector('[id$="-color-pick"]');
   if (!input) return;
@@ -5381,7 +5381,7 @@ function wireColorShortcuts(ctx) {
   // keep the native input in the DOM (its position anchors the OS picker) but invisible
   input.style.cssText = 'position:absolute;width:22px;height:10px;opacity:0;border:none;padding:0;margin:0;pointer-events:none;';
   var dot = btn.querySelector('.docx-color-dot');
-  // Apply a colour to the current selection (swatch clicks + collapsed-caret typing colour).
+  // Apply a color to the current selection (swatch clicks + collapsed-caret typing color).
   function applyColor(c) {
     restoreSel(ctx);
     document.execCommand('styleWithCSS', false, true);
@@ -5422,8 +5422,8 @@ function wireColorShortcuts(ctx) {
     }
     return true;
   }
-  // Apply from the custom picker: the preview span goes, and the colour is
-  // set the normal way, so text that had its own colour takes the new one too.
+  // Apply from the custom picker: the preview span goes, and the color is
+  // set the normal way, so text that had its own color takes the new one too.
   function commitLive(c) { unwrapLive(); applyColor(c); }
   function cancelLive() { if (unwrapLive()) fireInput(ctx.edEl); }
   btn.addEventListener('mousedown', function (e) { e.preventDefault(); saveSel(ctx); });
@@ -5431,7 +5431,7 @@ function wireColorShortcuts(ctx) {
     showPop(btn, function (pop) {
       pop.classList.add('docx-colorpop');
       if (!_legacyRibbon(ctx)) pop.classList.add('docx-colorpop-v2');
-      if (!_legacyRibbon(ctx)) pop.appendChild(mlabel('Text colour'));
+      if (!_legacyRibbon(ctx)) pop.appendChild(mlabel('Text color'));
       var grid = document.createElement('div'); grid.className = 'docx-color-grid';
       DOCX_COLORS.forEach(function (c) {
         var s = document.createElement('button'); s.className = 'docx-color-sw'; s.title = c[1];
@@ -5452,10 +5452,10 @@ function wireColorShortcuts(ctx) {
         });
         pop.appendChild(rg);
       }
-      var custom = document.createElement('button'); custom.className = 'docx-mi'; custom.textContent = 'Custom colour…';
+      var custom = document.createElement('button'); custom.className = 'docx-mi'; custom.textContent = 'Custom color…';
       custom.addEventListener('click', function () {
         closePop();
-        // Notebook's own picker, under the colour button (it was the shared
+        // Notebook's own picker, under the color button (it was the shared
         // controls.js picker at the hidden <input>, which sat wherever the
         // ribbon's offset parent put it: off at the window's right edge).
         openCustomColor(ctx, btn, dot.style.background || '#ffffff', {

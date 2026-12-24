@@ -2,7 +2,7 @@
    Notebook.mount({ app: 'brainstorm' }) right before apps/brainstorm.js. */
 
 /* ── Icon sizing for the `.bji` set (Veda's counterpart to MyJournal's `.tji`):
-      sizing only, colour always inherited, so each icon takes the purple / red /
+      sizing only, color always inherited, so each icon takes the purple / red /
       muted tone its own button already had. These are cross-cutting layout
       rules that sat in index.html's icon sheet; they stay ahead of the rules
       below, and none of their properties collide with them. ── */
@@ -21,7 +21,7 @@
    `.bji`, so without this the pair sat at 11px and 15px side by side. */
 #bj-root #bj-bottom-bar svg{width:13px;height:13px;flex:none;}
 /* Dropdown caret for the highlight picker. A border triangle, not a glyph:
-   it stays crisp at any zoom and takes its colour from the button it sits in. */
+   it stays crisp at any zoom and takes its color from the button it sits in. */
 #bj-root .bj-pt-caret{
   width:0;height:0;flex:none;margin-left:4px;opacity:.7;
   border-left:3.5px solid transparent;border-right:3.5px solid transparent;

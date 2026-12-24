@@ -3,7 +3,7 @@
 // studioParseQuiz, studioParseSlides, studioParseMindmap): a model's reply
 // often loses its newlines or bolds its labels, and these still read it.
 // `items(kind, x)` is the one entry point: it takes Shruti's own JSON shape
-// (the ready-made sets), or a model's labelled text.
+// (the ready-made sets), or a model's labeled text.
 
 /** "**FRONT:**", "**FRONT**:", "__TITLE__:" -> "FRONT:", so every parser sees
  *  one label shape whichever way a model decided to bold it. */

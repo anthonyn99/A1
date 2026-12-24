@@ -1,6 +1,6 @@
 // studyos-files Worker: DELETE must free every part of a file, with or without
 // its manifest. A removed video kept its storage because the old delete found
-// parts only through the manifest, which an interrupted or cancelled upload
+// parts only through the manifest, which an interrupted or canceled upload
 // never wrote (2026-09-30). Runs the real worker.js against an in-memory KV.
 import worker from '../workers/studyos-files/worker.js';
 
@@ -69,7 +69,7 @@ t('reading one file by key stays open (PC harvester)', (await raw(env, 'GET', '/
 t('the reel_ thumbnail listing stays open', (await raw(env, 'GET', '/keys?prefix=reel_')).status === 200);
 await call(env, 'DELETE', '/f/sf_gate');
 
-console.log('\nparts with NO manifest (upload stopped or was cancelled)');
+console.log('\nparts with NO manifest (upload stopped or was canceled)');
 for (let i = 0; i < 3; i++) await call(env, 'PUT', '/p/sf_vid/' + i, bytes(10));
 t('three orphan parts stored', [...env.FILES.m.keys()].filter(k => k.startsWith('sf_vid__p')).length === 3);
 let r = await (await call(env, 'DELETE', '/f/sf_vid')).json();

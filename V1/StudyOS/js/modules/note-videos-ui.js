@@ -77,7 +77,7 @@ const I = {
 const TOOLS = [['read', 'Read: a finger or the mouse scrolls'], ['pen', 'Pen'], ['hl', 'Highlighter'], ['erase', 'Eraser'], ['laser', 'Laser pointer']];
 const TOOLBAR = `<div class="snv-tools" role="toolbar" aria-label="Notes tools">
   ${TOOLS.map(([k, t]) => `<button type="button" class="snv-tb" data-tool="${k}" title="${t}" aria-label="${t}">${I[k]}</button>`).join('')}
-  <button type="button" class="snv-tb snv-dot" data-color title="Pen colour" aria-label="Pen colour"><i></i></button>
+  <button type="button" class="snv-tb snv-dot" data-color title="Pen color" aria-label="Pen color"><i></i></button>
   <button type="button" class="snv-tb" data-eopts title="Eraser options" aria-label="Eraser options" hidden></button>
   <span class="snv-sep"></span>
   <button type="button" class="snv-tb" data-undo title="Undo" aria-label="Undo" disabled>${I.undo}</button>
@@ -329,7 +329,7 @@ async function renderPage(v, pg, pxW) {
   c.setAttribute('aria-label', `Page ${pg.n}`);
   const task = page.render({ canvasContext: c.getContext('2d'), viewport: vp });
   pg.rt = task;
-  try { await task.promise; } catch (e) { c.width = c.height = 0; page.cleanup(); return; }   // cancelled
+  try { await task.promise; } catch (e) { c.width = c.height = 0; page.cleanup(); return; }   // canceled
   page.cleanup();
   if (v.closed || tok !== pg.tok) { c.width = c.height = 0; return; }
   pg.rt = null;
@@ -917,7 +917,7 @@ function paintMark(v, pg) {
   else if (!on && rib) rib.remove();
 }
 
-// ── The two small popovers: pen colour and the bookmarks list ──
+// ── The two small popovers: pen color and the bookmarks list ──
 function openPop(v, btn, kind) {
   const again = v.pop && v.pop.kind === kind;
   closePop(v);
@@ -926,7 +926,7 @@ function openPop(v, btn, kind) {
   box.className = 'snv-pop';
   if (kind === 'color') {
     box.classList.add('row');
-    box.innerHTML = ink.COLORS.map((c, i) => `<button type="button" class="snv-swatch${i === v.color ? ' on' : ''}" data-i="${i}" aria-label="Colour ${i + 1}"><i style="background:${c}"></i></button>`).join('');
+    box.innerHTML = ink.COLORS.map((c, i) => `<button type="button" class="snv-swatch${i === v.color ? ' on' : ''}" data-i="${i}" aria-label="Color ${i + 1}"><i style="background:${c}"></i></button>`).join('');
     box.onclick = (e) => {
       const b = e.target.closest('[data-i]');
       if (!b) return;

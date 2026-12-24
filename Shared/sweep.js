@@ -47,7 +47,7 @@
   var REPORT = 'a1_sweep_report:' + PROGRAM;
   var DONE = 'a1_sweep_done';
   var STORES = { localStorage: 1, firestore: 1, kv: 1, disk: 1, indexeddb: 1, cloudfiles: 1 };
-  // Stores whose trash only the page can recognise. Each item names a page
+  // Stores whose trash only the page can recognize. Each item names a page
   // adapter in the window object below and waits at least a day.
   var ADAPTED = { indexeddb: { global: '_a1SweepIdb', label: 'IndexedDB' }, cloudfiles: { global: '_a1SweepCloud', label: 'cloud' } };
   var CATEGORIES = { failed: 1, unused: 1, outdated: 1, corrupt: 1 };

@@ -28,7 +28,7 @@
  *
  * The box's parent must be positioned (the grip is absolute). A hand-sized box
  * carries data-user-h, so an auto-grow routine can leave it alone.
- * Colours come from --ds-ac / --ds-tx / --ds-txd with MAGI's values as the
+ * Colors come from --ds-ac / --ds-tx / --ds-txd with MAGI's values as the
  * fallbacks, the same tint variables as dragsort.js.
  */
 (function () {

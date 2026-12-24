@@ -1,6 +1,6 @@
 // Tests for js/modules/prompts.js — the prompt library (spec P-6).
 //
-// Two behaviours here are the reason the file exists:
+// Two behaviors here are the reason the file exists:
 //
 //   "an unknown variable is left verbatim"
 //       Replacing {{exam_date}} with '' produces "the exam on  covering ",

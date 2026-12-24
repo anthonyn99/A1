@@ -118,7 +118,7 @@ pub fn set_items(items: Vec<LaunchItem>, state: State<'_, AppState>) -> Result<(
 /// is always undefined here. Routing the picker through `invoke` keeps the whole
 /// bridge on one mechanism that actually exists.
 ///
-/// Returns the chosen path, or `None` if the user cancelled.
+/// Returns the chosen path, or `None` if the user canceled.
 #[tauri::command]
 pub async fn pick_executable(app: AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;

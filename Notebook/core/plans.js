@@ -19,7 +19,7 @@
    rearm (core/fb.js passes the host's Firestore on), and its TaskHubs draw the
    panel through window.PlansCore and mirror confirmed plans onto their grids
    from the fb-plans-update event (window._plansLatest). Nothing here knows a
-   colour or an element. */
+   color or an element. */
 (function(){
 'use strict';
 // ── Plans ───────────────────────────────────────────────────────────────────
@@ -159,7 +159,7 @@ function stamp(verified){
     sinceSwitch:window._plProfileSwitchedAt?(Date.now()-window._plProfileSwitchedAt):null,
     // 'bio'  = the OS verified this person's biometric on this device
     // 'none' = no biometric was enrolled here, so the profile chooser is the only
-    //          evidence — exactly as forgeable as before, and labelled as such.
+    //          evidence — exactly as forgeable as before, and labeled as such.
     v:verified?'bio':'none'};
 }
 
@@ -194,7 +194,7 @@ function refreshBioOK(){
 // Checked when the store is installed (a host with Plans), not on load: every
 // host that loads Notebook loads this file, and only index.html has Plans.
 // Resolves true only when the OS positively verified this profile's own
-// credential. A cancelled prompt or a failure resolves false — never throws, so
+// credential. A canceled prompt or a failure resolves false — never throws, so
 // a confirm can still proceed as unverified rather than dead-ending.
 function bioVerify(who){
   if(!bioEnrolled(who))return Promise.resolve(false);
@@ -222,7 +222,7 @@ function confirmFlags(p){
     devName:m.tony.devName||m.veda.devName||'the same device'};
 }
 
-// Normalise anything we read, so a legacy or half-written record renders instead
+// Normalize anything we read, so a legacy or half-written record renders instead
 // of throwing. Mirrors _planCoerce in the Firebase layer.
 function coerce(p){
   const c=(p&&p.confirms&&typeof p.confirms==='object')?p.confirms:{};
@@ -483,7 +483,7 @@ function restorePlan(id){
   save(p,'restored');
 }
 
-// Cancelling a confirmed plan is symmetric with confirming it: one person files
+// Canceling a confirmed plan is symmetric with confirming it: one person files
 // a request, the plan STAYS confirmed (and its TaskHub items stay put) until the
 // other agrees. A second request from the other party IS that agreement.
 function requestCancel(id,reason){
@@ -600,7 +600,7 @@ function applyEdit(id,t,notes,d,tm){
   // The plan itself is NOT touched. It stays confirmed, stays on both TaskHubs
   // and stays exactly as the two of you agreed it, until the other person
   // approves the change. One person cannot rewrite a shared commitment alone —
-  // that is the same rule as confirming, cancelling and finishing one.
+  // that is the same rule as confirming, canceling and finishing one.
   //
   // Proposing the change re-asserts the editor's own consent to the NEW version,
   // so it is verified exactly like a confirm and the stamp is carried on the
@@ -718,7 +718,7 @@ function withdrawEdit(id){
   p.pendingEdit=null;save(p,kind);
 }
 
-// Deleting a CONFIRMED plan needs the same two-sided flow as cancelling — one
+// Deleting a CONFIRMED plan needs the same two-sided flow as canceling — one
 // person cannot unilaterally erase something both agreed to. Everything else
 // (ideas, proposed, archived) either person may delete outright.
 function needsTwoSidedDelete(id){

@@ -697,7 +697,7 @@ function pwField(ph, opts) {
 function field(label, el) { return h('label', { 'class': 'fl' }, [label, el]); }
 
 /* Opens the card. Exactly one is open at a time: a new request settles the
-   previous one as cancelled. `screen(d, card, done)` fills the card. */
+   previous one as canceled. `screen(d, card, done)` fills the card. */
 function open(d, screen, onClose) {
   mount();
   if (OPEN) settle(OPEN.cancelValue);

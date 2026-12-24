@@ -17,7 +17,7 @@ const toggleEl  = document.getElementById("reorder-toggle");
 // the Links program — the same trick Vault's popup uses with ?vaulttab=.
 const INDEX_LINKS_URL = "https://anthonyn99.github.io/A1/index.html?goto=links";
 
-// Same palette Links uses for connection colours, so cards match exactly.
+// Same palette Links uses for connection colors, so cards match exactly.
 const CD = ['#f1b0c4','#f6c29e','#f1e19e','#cfe39c','#a9dcb4','#9bd8d0','#a3c8ec','#c3aee6',
             '#e795ae','#f0ac7e','#e7d07e','#b9d683','#8fc99c','#82c6be','#8aafe2','#ab92dc'];
 
@@ -100,7 +100,7 @@ chrome.storage.local.get([LauncherSize.KEY, REORDER_KEY], (d) => {
 // Deltas are INCREMENTAL: each move adjusts the size we last asked for, rather
 // than re-deriving it from where the drag began. An absolute baseline keeps
 // accumulating past the clamp, so dragging well beyond the maximum and then
-// back left the popup frozen until the pointer had travelled all the way back.
+// back left the popup frozen until the pointer had traveled all the way back.
 // Screen coordinates (not client) because the window re-anchors as it resizes.
 //
 // The size is saved DURING the drag, not on release: a popup dismisses the
@@ -182,7 +182,7 @@ if (!IS_SHEET) {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-// Map any stored colour to the nearest pastel in CD by hue (non-destructive —
+// Map any stored color to the nearest pastel in CD by hue (non-destructive —
 // mirrors index.html's _pastelize so Launcher matches Links exactly).
 function pastelize(hex) {
   if (!hex) return CD[0];

@@ -99,7 +99,7 @@ window.STUDYOS_CONFIG = {
      * `appCheck/recaptcha-error` followed by permission-denied on every
      * operation — while index.html works normally in production.
      *
-     * HOW TO RECOGNISE IT: the console logs `appCheck/recaptcha-error`
+     * HOW TO RECOGNIZE IT: the console logs `appCheck/recaptcha-error`
      * alongside the denials. A plain auth problem denies without that line.
      *
      * Setting enabled:false does NOT work around it — with enforcement on, a

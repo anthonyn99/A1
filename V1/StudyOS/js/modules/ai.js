@@ -374,7 +374,7 @@ const MAX_CONTINUATIONS = 2;
 export function repairPrompt(error, answer, schemaHint) {
   return 'The text below was meant to be a single valid JSON object but it could not be ' +
     `used (${error}). Fix it and return ONLY the corrected JSON. Keep every item; ` +
-    'do not summarise, shorten or drop content.' +
+    'do not summarize, shorten or drop content.' +
     (schemaHint ? `\n\nThe required shape:\n${schemaHint}` : '') +
     `\n\n${INLINE_RULE}\n\n<broken>\n${String(answer).slice(0, 120000)}\n</broken>`;
 }

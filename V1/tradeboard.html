@@ -41,7 +41,7 @@
 <!-- Strats is V's Notebook (A1's Notebook, docs/Notebook/README.md), loaded
      from A1's Pages URL so it is the same Notebook every program runs.
      data-lazy: its engines load the first time Strats opens (TB.st). -->
-<script src="https://anthonyn99.github.io/A1/Notebook/notebook.js?v=c0272524a7" data-lazy></script>
+<script src="https://anthonyn99.github.io/A1/Notebook/notebook.js?v=f9fd1e582b" data-lazy></script>
 <!-- The suite's hover layer (A1's hoverfx.js), on the notes only, so they answer
      the cursor as her journal does; nothing else here changes. -->
 <!-- MAGI's drag (A1's dragsort.js): the top bar's tabs drag to rearrange (TB.nav). -->
@@ -591,7 +591,7 @@
      tab, minus Prompts). NEWS — AI-curated news for that watchlist.
      ═══════════════════════════════════════════════════════════════════════ */
   /* One page grammar for Control and News, TradeHub's (2026-10-27) in
-     TradeBoard's own colours and type: a header (title, one quiet meta line,
+     TradeBoard's own colors and type: a header (title, one quiet meta line,
      the actions on the right), notes in one style, then the content. */
   .tbx-page { max-width: 1180px; margin: 0 auto; width: 100%; }
   .tbx-page.narrow { max-width: 920px; }
@@ -722,7 +722,7 @@
   .nh-mover { text-align: left; padding: 11px 13px; border: 1px solid var(--border-soft); border-radius: var(--radius-sm);
     background: var(--bg-card); min-width: 0; color: inherit; transition: border-color var(--transition); }
   .nh-mover:hover { border-color: var(--border); }
-  /* Selected reads white, not accent: the move colour already speaks. */
+  /* Selected reads white, not accent: the move color already speaks. */
   .nh-mover.on { border-color: var(--text); }
   .nh-mover-top { display: flex; align-items: baseline; gap: 8px; font-family: var(--mono); white-space: nowrap; min-width: 0; }
   .nh-mover-top b { font-size: 13.5px; font-weight: 600; color: var(--text); }
@@ -801,10 +801,10 @@
   .nh-pill small { font-family: var(--mono); font-size: 10px; font-weight: 500; opacity: 0.75; }
   @media (prefers-reduced-motion: reduce) { .nh-breaking i, .tbx-spin { animation: none; } }
 
-  /* Market Summary: TradeHub's 2026-10-29 redesign in TradeBoard's colours and
+  /* Market Summary: TradeHub's 2026-10-29 redesign in TradeBoard's colors and
      type. One reading column: a hero (headline + where the read sits between
      bearish and bullish), numbered key points, ticker and theme cards, then
-     risks beside what to watch. Colour carries the stance: green bullish, red
+     risks beside what to watch. Color carries the stance: green bullish, red
      bearish, grey neutral. */
   #nh-sum-modal .modal { width: 860px; padding: 0; overscroll-behavior: contain; }
   .nhs-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px 14px 26px; border-bottom: 1px solid var(--border-soft);
@@ -1265,8 +1265,8 @@
     #jr-body .jr-day b, #jr-cards .m-day b, #jr-cards .m-card-val, #jr-cards .m-card-facts b, #jr-cards .jr-res:not(.open)
   ) { filter: blur(.34em); user-select: none; -webkit-user-select: none; }
   /* ...and nothing under the blur is green or red (2026-11-09): a blurred
-     figure's colour alone said win or loss. Every blurred figure reads in the
-     plain text colour, the Win / Loss / Wash result blurs with them (Open stays:
+     figure's color alone said win or loss. Every blurred figure reads in the
+     plain text color, the Win / Loss / Wash result blurs with them (Open stays:
      it is not a result), and the stat tiles drop their tints. */
   html.tb-privacy :is(
     #pf-hero .v, #pf-hero > div:nth-child(4) .s, #pf-details .v,
@@ -1281,7 +1281,7 @@
   }
   html.tb-privacy .jr-res:not(.open)::before { background: var(--text) !important; }
   /* The equity curve is not drawn at all in display mode (TradeHub, 2026-11-09):
-     a blur still shows the trend. Its table goes too (each row's colour gives
+     a blur still shows the trend. Its table goes too (each row's color gives
      the trend away), and a same-height placeholder takes the curve's place. */
   html.tb-privacy #jr-curve-host :is(#curve-svg, .tb-eq-tog, .tb-eq-tbl, .jr-curve-dates, .jr-curve-tip, .jr-curve-dot) { display: none !important; }
   html.tb-privacy #jr-curve-host:has(#curve-svg)::before {
@@ -1299,7 +1299,7 @@
   /* ── SVG icon set (replaces the emoji this chrome used to render).
         Sized in em so every glyph matches the font-size of the control that
         holds it, and drawn in currentColor so it inherits the button's own
-        colour — accent, muted or danger — instead of a flat black glyph. ── */
+        color — accent, muted or danger — instead of a flat black glyph. ── */
   .tbi{width:1em;height:1em;flex:none;display:block;}
   th.sortable .arrow{display:inline-flex;align-items:center;margin-left:4px;font-size:.9em;vertical-align:-.1em;}
   .btn-icon{display:inline-flex;align-items:center;justify-content:center;}
@@ -1329,7 +1329,7 @@
   .section-nav button .navlock{font-size:10px;margin-left:4px;opacity:.85;}
 </style>
 <style id="tb-pfj-2026-11">
-/* Portfolio + Journal, TradeHub's 2026-11-04 layout in TradeBoard's own colours
+/* Portfolio + Journal, TradeHub's 2026-11-04 layout in TradeBoard's own colors
    and fonts (her tokens only: --accent, --bg-card, DM Sans, IBM Plex Mono). */
 .tbp{display:flex;flex-direction:column;gap:14px;}
 .tbp-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;}
@@ -2775,7 +2775,7 @@ TB.pf = {
   data() { return TBStore.get(TBStore.KEYS.positions, null); },
 
   /* Portfolio, rebuilt 2026-11-06 to TradeHub's layout (A1-Priv tradehub.html,
-     TBPortfolioPage, 2026-11-04) in TradeBoard's own colours: a header with one
+     TBPortfolioPage, 2026-11-04) in TradeBoard's own colors: a header with one
      meta line, the market clock card, the account figures (Total Value first),
      Account details, then Positions / Open Orders / History / Activity, each a
      table that scrolls inside a window-height box with a sticky header.
@@ -4787,7 +4787,7 @@ TB.apps = {
     const item = TB.apps.items.find(x => x.id === id);
     if (!item) return;
     const ok = await window.uiConfirm(
-      `Remove "${item.name}"?\n\nIts schedule is cancelled. If it's running and this feature opened it, it will be closed.`,
+      `Remove "${item.name}"?\n\nIts schedule is canceled. If it's running and this feature opened it, it will be closed.`,
       { title: "Remove item", okLabel: "Remove" });
     if (!ok) return;
 
@@ -4801,7 +4801,7 @@ TB.apps = {
     }
     TB.apps.items = TB.apps.items.filter(x => x.id !== id);
     delete TB.apps.status[id];
-    TB.apps._save();               // also re-pushes the list, cancelling the schedule
+    TB.apps._save();               // also re-pushes the list, canceling the schedule
     TB.apps._renderList();
     U.toast("Item removed.", "ok");
     TB.apps.addLog(`Removed "${item.name}".`);
@@ -4881,7 +4881,7 @@ TB.apps = {
     }
     try {
       const path = await TB.apps.shell.invoke("pick_executable");
-      if (!path) return;                     // user cancelled
+      if (!path) return;                     // user canceled
       document.getElementById("ap-f-path").value = path;
       // Offer the filename as a default label when the name box is still empty.
       const nameEl = document.getElementById("ap-f-name");
@@ -6414,7 +6414,7 @@ TB.nav = {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); }
   }, true);
 
-  // Apps: same backdrop/Escape behaviour as the trade modal. No Enter-to-save —
+  // Apps: same backdrop/Escape behavior as the trade modal. No Enter-to-save —
   // the form has a schedule editor, so Enter inside it must not submit.
   document.getElementById("apps-modal").addEventListener("click", e => {
     if (e.target.id === "apps-modal") TB.apps.closeModal();

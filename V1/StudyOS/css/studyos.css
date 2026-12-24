@@ -46,7 +46,7 @@ body { display: flex; flex-direction: column; }
 
 /* == Suite-wide 2000px UI cap (ui-cap-2000) ================================
    Past 2000px the interface stops growing and only the page BACKGROUND keeps
-   going, so on an ultrawide monitor StudyOS stays a readable centred column
+   going, so on an ultrawide monitor StudyOS stays a readable centered column
    instead of stretching its sidebar-plus-content layout across a metre of
    glass. Every other A1 program carries the identical cap.
 
@@ -57,7 +57,7 @@ body { display: flex; flex-direction: column; }
    #sos-bottom-nav needs the cap restated because a position:fixed element is
    laid out against the VIEWPORT and ignores an ancestor's max-width entirely;
    without this it is the one bar still running the full width of the screen.
-   `margin-inline:auto` centres it: with left and right both 0, auto margins
+   `margin-inline:auto` centers it: with left and right both 0, auto margins
    split the leftover space, so its existing inset rules stay untouched. */
 body { max-width: 2000px; margin-inline: auto; }
 #sos-bottom-nav { max-width: 2000px; margin-inline: auto; }
@@ -647,7 +647,7 @@ body[data-sos-gate="locked"]  #study-root { visibility: hidden; }
    the screen. --sos-panel-max is the ceiling for one body; both panels plus
    their headers and the 14px gap still have to fit under the sticky header,
    hence the vh split. Generic on the class, so every panel added to this
-   column inherits the behaviour. */
+   column inherits the behavior. */
 #study-root .class-events-panel { display: flex; flex-direction: column; max-height: calc(100vh - var(--sos-sticky-top, 88px) - 28px); max-height: calc(100dvh - var(--sos-sticky-top, 88px) - 28px); }
 #study-root .class-events-panel > .files-panel-header { flex-shrink: 0; }
 #study-root .class-panel-body {
@@ -1385,7 +1385,7 @@ body[data-sos-gate="locked"]  #study-root { visibility: hidden; }
    comes from an inline shorthand in that JS, which is why the hover has to say
    !important to reach it.
    --al-glow / --al-glowl are painted on the card from the lock's configured
-   accent (config.js § appLock.accent), so no colour is hardcoded here.
+   accent (config.js § appLock.accent), so no color is hardcoded here.
    `.al-ac` = accent rows (unlock / lock this device now), `.al-dg` = destructive. */
 #applock-box { --al-glow: #8D769A; --al-glowl: rgba(141,118,154,.40); }
 #applock-bio button, #al-menu-btns button {
@@ -1451,7 +1451,7 @@ body[data-sos-gate="locked"]  #study-root { visibility: hidden; }
   display: flex; align-items: center; justify-content: center;
   color: var(--text3, #76777C);
 }
-/* Past the commit threshold: accent colour tells the thumb it can let go. */
+/* Past the commit threshold: accent color tells the thumb it can let go. */
 .sos-ptr-ready { color: var(--accent, #8D769A); border-color: var(--accent, #8D769A); }
 .sos-ptr-spinner { display: flex; align-items: center; justify-content: center; }
 .sos-ptr-spin .sos-ptr-spinner {
@@ -1934,7 +1934,7 @@ textarea:not(.sos-nb-host *) { resize: none; }
   }
 }
 /* Phone + menu (shell.js): Add Event, New Task, New Class and Brightspace,
-   labelled, under the + button. */
+   labeled, under the + button. */
 #sos-tb-menu {
   position: fixed; z-index: 10060;
   display: flex; flex-direction: column; gap: 6px;

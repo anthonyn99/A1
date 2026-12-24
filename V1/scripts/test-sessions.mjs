@@ -127,7 +127,7 @@ console.log('\nrollups');
   t('classes are rolled up', by.length === 3, by);
   t('biggest first', by[0].minutes >= by[1].minutes, by.map(x => x.minutes));
   t('names are resolved', by[0].name === 'Databases', by[0]);
-  t('an unassigned session is labelled, not dropped',
+  t('an unassigned session is labeled, not dropped',
     by.some(x => x.name === 'Unassigned'), by.map(x => x.name));
   t('class names with & are untouched here',
     by.some(x => x.name === 'Comp Org & Arch'), by.map(x => x.name));

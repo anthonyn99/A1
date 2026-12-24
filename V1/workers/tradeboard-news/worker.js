@@ -4006,7 +4006,7 @@ function normalizeDigest(d){
 }
 
 // Hold the digest's stances to the per-ticker verdicts it was given. The model
-// still writes the read; this only stops it labelling a ticker "neutral" when
+// still writes the read; this only stops it labeling a ticker "neutral" when
 // that ticker's own news clearly points one way (the NVDA CEO story, 2026-11-12),
 // or the opposite way when the evidence is overwhelming.
 //   net(t) = impact-weighted mean of t's own scores (subject 1x, others 0.6x).
