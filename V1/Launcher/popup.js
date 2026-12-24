@@ -287,7 +287,7 @@ function setSync(state) {
 }
 
 // Open one or more links. When `group` is set (a multi-link launch), the
-// background wraps them in a named, colour-matched browser tab group.
+// background wraps them in a named, color-matched browser tab group.
 function openUrls(urls, group) {
   const clean = urls.filter(Boolean);
   if (!clean.length) return;

@@ -4868,7 +4868,7 @@ function lvlTone(l){
 //
 // The single strongest identifier is the panoramic glass roof: on a Model Y the
 // glass runs unbroken from the base of the windshield, over the roof, down the
-// hatch, with only a thin body-coloured rail either side. That is drawn here as
+// hatch, with only a thin body-colored rail either side. That is drawn here as
 // ONE continuous dark shape, which is why the profile reads as a Tesla and not
 // as a generic crossover.
 var CAR={
@@ -12434,7 +12434,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     // vedasdash listener does it. THIS IS THE "IT REVERTS RIGHT AFTER I OPEN THE
     // PHONE" BUG: on a cold open Firestore delivers the CACHED mirror almost
     // instantly — well before vedasdash has loaded — and the reconcile effect below
-    // then rewrote Veda's whole day-grid from half-initialised state and queued a
+    // then rewrote Veda's whole day-grid from half-initialized state and queued a
     // full-document write of it. The write was correctly HELD by the _vdServerSeen
     // gate, but held writes replay the moment the server confirms, so it landed on
     // top of the good cloud doc a second later. A cached mirror snapshot carries no
@@ -14155,7 +14155,7 @@ function mcDebriefName(l){if(l.length===1)return l[0].kind==='earnings'?mcTicker
 function fmt12h(t,dateKey,tz){if(!t)return '';const[hh,mm]=t.split(':').map(Number);if(tz&&dateKey){try{const d=new Date(thZonedTs(dateKey,hh,mm,tz));return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' '+thTzAbbr(d);}catch(e){}}const ap=hh<12?'AM':'PM';const h=hh%12||12;const lbl=thTzAbbr(dateKey?new Date(dateKey+'T12:00:00'):new Date());return h+':'+String(mm).padStart(2,'0')+' '+ap+(lbl?' '+lbl:'');}
 const A="#8D769A",AL="#A892B0",AD="#6E5C7A",ABG="rgba(141,118,154,.08)";
 // The ✦ profile switcher lives in a 10px uppercase nav button, so the bare glyph
-// rendered tiny and sat off-centre (the button's letter-spacing pads its right
+// rendered tiny and sat off-center (the button's letter-spacing pads its right
 // side). Give it its own type scale and cancel the tracking. Kept as a text node
 // so the self-healing gear injector, which matches on textContent === '✦', still
 // finds the button.
@@ -16808,7 +16808,7 @@ function App(){
   // that you have not both finished stays at full strength and says "Overdue" in
   // the urgent-tag red, instead of receding with the rest of that day (vdDim).
   // ── StudyOS spine ─────────────────────────────────────────────────────────
-  // A row mirrored from StudyOS wears a class-coloured left spine — the same
+  // A row mirrored from StudyOS wears a class-colored left spine — the same
   // "owned by another system" signal the plan cards use, so a study task reads
   // as foreign at a glance instead of relying on the class badge alone.
   // Returns {} for Veda's own tasks so the spread is a no-op and the existing
@@ -17669,10 +17669,10 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
   // you saw. Sitting on the app meant NO Windows notification at all, and the
   // 30s poll firing first consumed the occurrence (shared fired-set) so the
   // push behind it was deduped into silence. On DESKTOP we now always draw the
-  // in-app banner AND the OS notification-centre card, deduped on the shared
+  // in-app banner AND the OS notification-center card, deduped on the shared
   // occurrence key so it stays exactly one of each.
   // MOBILE is deliberately unchanged: a phone drawing a banner AND a
-  // notification-centre card is the "fires twice" complaint this build fixed.
+  // notification-center card is the "fires twice" complaint this build fixed.
   const IS_DESKTOP=(function(){
     try{
       const ua=navigator.userAgent||'';
@@ -17685,7 +17685,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
   window._thIsDesktop=IS_DESKTOP;
 
   // ── Service-worker registration (INDEPENDENT of FCM) ───────────────────
-  // The service worker is what draws every OS notification-centre card, and it
+  // The service worker is what draws every OS notification-center card, and it
   // does NOT need FCM to do that. It used to be registered only inside
   // ensureFCMToken(), AFTER an early `if(!messaging) return null`. Brave ships
   // with "Use Google services for push messaging" OFF by default, which makes
@@ -17717,7 +17717,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
 
   const TH_ICON='data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2096%2096%27%3E%3Crect%20width%3D%2796%27%20height%3D%2796%27%20rx%3D%2722%27%20fill%3D%27%234a7c59%27/%3E%3Ctext%20x%3D%2750%25%27%20y%3D%2765%25%27%20text-anchor%3D%27middle%27%20font-size%3D%2756%27%3E%E2%9C%93%3C/text%3E%3C/svg%3E';
 
-  // Draw an OS notification-centre card FROM THE PAGE, through the existing
+  // Draw an OS notification-center card FROM THE PAGE, through the existing
   // service-worker registration (the bare Notification constructor is
   // unavailable in installed PWAs and on Android). Claims the occurrence key in
   // the SW's dedup cache FIRST, so a push for the same occurrence arriving a
@@ -18988,7 +18988,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
       // even when it arrives from a different (orphaned) cloud series.
       if(claimContent(dash,title))return;
       // The app is in the FOREGROUND here (onMessage only runs focused).
-      // MOBILE: banner ONLY — a phone drawing a banner AND a notification-centre
+      // MOBILE: banner ONLY — a phone drawing a banner AND a notification-center
       // card is the "fires twice" double, so mobile stays single-surface.
       // DESKTOP: banner AND OS card. The app being focused doesn't mean you're
       // looking at it; the Windows notification is what actually catches you.
@@ -19045,7 +19045,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
     }
     showBanner('② Service worker: '+swState+(window._thSWError?('  [err: '+window._thSWError+']'):''));
     // ②b LIVE OS-NOTIFICATION TEST. This is the check that actually matters on
-    // desktop: it draws a real notification-centre card RIGHT NOW, with no FCM,
+    // desktop: it draws a real notification-center card RIGHT NOW, with no FCM,
     // no cloud and no waiting. If ②b says OK but no card appears in Windows,
     // the app is fine and the block is in the OS/browser (see ②c).
     if(IS_DESKTOP){
@@ -19370,7 +19370,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
     stack.appendChild(item);
     // Banner stays until user taps × — no auto-dismiss timer.
     //
-    // MOBILE: banner only. The OS notification-centre entry there is drawn
+    // MOBILE: banner only. The OS notification-center entry there is drawn
     // solely by the service worker (onBackgroundMessage); drawing one here too
     // produced a second alert alongside the SW's — the "fires twice" bug.
     //
@@ -19613,7 +19613,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
      OurJournal) and their Firestore adapters, loaded in place by notebook.js.
      MyJournal itself still lives below until Phase 3
      (docs/Notebook/plan.md). ── -->
-<script src="Notebook/notebook.js?v=f9fd1e582b"></script>
+<script src="Notebook/notebook.js?v=cc19ccfeb1"></script>
 
 <!-- ── Brainstorm Journal: Notebook's brainstorm app (Notebook/apps/brainstorm.*). ── -->
 <script>Notebook.mount({ profile: 'veda' });</script>

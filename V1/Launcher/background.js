@@ -1,6 +1,6 @@
 // MV3 service worker.
 //  1. Opens tabs on request from the popup — a single link, or a whole card's
-//     links wrapped in one named, colour-matched browser tab group.
+//     links wrapped in one named, color-matched browser tab group.
 //  2. Keeps the cached copy of Veda's Links document warm on an alarm, so the
 //     popup paints instantly and already-fresh on open.
 //

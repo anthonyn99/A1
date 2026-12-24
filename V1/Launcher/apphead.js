@@ -42,7 +42,7 @@
     launcher: '<rect x="22" y="22" width="20" height="20" rx="5"/><rect x="54" y="22" width="20" height="20" rx="5"/><rect x="22" y="54" width="20" height="20" rx="5"/><rect x="54" y="54" width="20" height="20" rx="5"/>',
     wellness: '<path d="M26 52c0-10 8-18 18-18s18 8 18 18"/><path d="M22 62h12l5-10 6 20 5-10h24"/>'
   };
-  // A program whose logo is full-colour art, not a line glyph: shown as its own picture (its gradients keep to
+  // A program whose logo is full-color art, not a line glyph: shown as its own picture (its gradients keep to
   // themselves however many are on the page), taller than the title so it reads beside it. TradeHub's is stamped here
   // by A1-Priv tools/tradehub-logo.mjs from TradeHub/img/logo.svg.
   var ART = {
@@ -62,7 +62,7 @@
     '.a1-app-ic{display:inline-block;width:1em;height:1em;margin:0 .4em 0 0!important;vertical-align:-.15em;flex-shrink:0;' +
       'color:var(--a1-app-ic,var(--ac,var(--accent,#c0aeea)));line-height:0}' +
     '.a1-app-ic svg{width:100%;height:100%;display:block}' +
-    // Full-colour art: 1.5em tall, its extra height taken out of the line so the title's row stays as it was.
+    // Full-color art: 1.5em tall, its extra height taken out of the line so the title's row stays as it was.
     '.a1-app-ic[data-a1-app="tradehub"]{width:1.067em;height:1.5em;margin:-.25em .34em -.25em 0!important;vertical-align:-.42em}' +
     '.a1-app-ic img{width:100%;height:100%;display:block;object-fit:contain}' +
     // Inside a flex title the gap is the title's own; the margin is dropped.

@@ -448,7 +448,7 @@ function _tjOmitCanvas(k, v) {
   // Page images the cloud already holds are cached as their tj-fbimg://
   // placeholder rather than their bytes — loadActiveEntry rehydrates them on
   // paint, exactly as it does for an entry that arrived from Firebase. This is
-  // most of the blob by size, and it is re-serialised on every autosave.
+  // most of the blob by size, and it is re-serialized on every autosave.
   if (k === 'html' && typeof v === 'string' && v.length > 8192 && v.indexOf('data-tjkey="') >= 0) return _tjSlimMemo(v);
   return v;
 }

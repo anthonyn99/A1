@@ -159,7 +159,7 @@
   /* ── Public API ─────────────────────────────────────────────────────────── */
 
   /* Scheduling is AUTHORITATIVE: re-scheduling an id always overwrites whatever
-   * was there, including a previously-cancelled entry. Otherwise a reminder the
+   * was there, including a previously-canceled entry. Otherwise a reminder the
    * user removed and then re-added would be silently refused. */
   /* WRITE FLOOD (2026-09-30): studyos.js calls these for EVERY event and task
    * on every render (scheduleNotifications runs on each sync update). Each call

@@ -1,4 +1,4 @@
-// Study parsers. The labelled-text parsers are MAGI Studio's, ported verbatim
+// Study parsers. The labeled-text parsers are MAGI Studio's, ported verbatim
 // from magi.html (studioClean, numberedBlocks, studioParseFlashcards,
 // studioParseQuiz, studioParseSlides, studioParseMindmap): a model's reply
 // often loses its newlines or bolds its labels, and these still read it.

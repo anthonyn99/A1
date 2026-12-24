@@ -1502,7 +1502,7 @@ window._docxStripHighlight = function(ed, range) {
       if (!el.attributes.length) _unwrap(el);
     }
   });
-  // Leftover highlight text color (spans/fonts the browser split off) would show as odd-coloured text.
+  // Leftover highlight text color (spans/fonts the browser split off) would show as odd-colored text.
   Array.prototype.slice.call(ed.querySelectorAll('span[style],font[color]')).forEach(function(el) {
     var hit = false;
     try { hit = r.intersectsNode(el); } catch (e) { hit = true; }
@@ -4141,7 +4141,7 @@ function clearAllFormatting(ctx) {
     if (intersects(el) && !inMath(el)) _unwrap(el);
   });
   // 4) Strip character styles left on spans, on the block elements themselves
-  //    (block-level strikethrough/colour on a <p>/<blockquote>/<li>), and on the
+  //    (block-level strikethrough/color on a <p>/<blockquote>/<li>), and on the
   //    list/table/section containers a paste may have painted.
   Array.prototype.slice.call(ctx.edEl.querySelectorAll('[style],[bgcolor]')).forEach(function(el) {
     if (!intersects(el)) return;
@@ -5257,7 +5257,7 @@ function _cpFromHsv(h, s, v) {
   var f = function (n) { var k = (n + h / 60) % 6; return (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))) * 255; };
   return _cpHex(f(5), f(3), f(1));
 }
-// The custom text-colour picker (Tony, 2026-11-04: "WAY cleaner, far more
+// The custom text-color picker (Tony, 2026-11-04: "WAY cleaner, far more
 // modern and elegant, use our A1 theme buttons"). A popover under the color
 // button like every other ribbon pop: a shade square, a hue bar, the before/
 // after chip beside a hex field (and the eyedropper where the browser has

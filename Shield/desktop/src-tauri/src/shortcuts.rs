@@ -217,7 +217,7 @@ fn resolve_lnk(path: &Path) -> Option<String> {
     use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 
     unsafe {
-        // Already-initialised returns S_FALSE / RPC_E_CHANGED_MODE; both are
+        // Already-initialized returns S_FALSE / RPC_E_CHANGED_MODE; both are
         // fine, so the result is deliberately ignored rather than treated as
         // fatal — this runs on whichever thread the emergency happens to be on.
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);

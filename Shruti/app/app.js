@@ -227,7 +227,7 @@ C.on('doc:me', resumeJobs); C.on('doc:shared', resumeJobs);
 
 /* ── header buttons ───────────────────────────────────────────────────────── */
 $('#lock-btn').addEventListener('click', () => Guardian.manage(GID).then(updateLockBtn));
-// Veda's star is drawn, not the ✦ glyph: a font's glyph sits off-centre in the ring.
+// Veda's star is drawn, not the ✦ glyph: a font's glyph sits off-center in the ring.
 $('#switch-btn').innerHTML = '<span class="pf-av">' + (P === 'veda' ? SPARK : FLEUR) + '</span>';
 $('#switch-btn').addEventListener('click', () => showPicker());
 $('#settings-btn').addEventListener('click', () => openSettings());

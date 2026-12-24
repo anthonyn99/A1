@@ -265,7 +265,7 @@ if (messaging) messaging.onBackgroundMessage(function(payload){
     if(!allowed) return; // wrong profile for this device — draw nothing
     return alreadyShown([key, swContentKey(dash, body)]).then(function(dup){
       if(dup) return; // same occurrence already shown on this device — skip
-    // Draw the OS notification-centre card, then hand the same reminder to any
+    // Draw the OS notification-center card, then hand the same reminder to any
     // open window (see the .then after showNotification). The PAGE decides what
     // to do with it: a DESKTOP window renders the in-app banner too, so an
     // open-but-unfocused desktop gets BOTH surfaces. Previously it got the OS

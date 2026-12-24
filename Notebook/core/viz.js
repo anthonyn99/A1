@@ -1291,7 +1291,7 @@ function createBoard(cfg) {
   function onExcChange(elements, appState) {
     if (!B.ready) return;
     // The ONLY work done per pointer event: one integer compare over the scene
-    // version plus a background-colour string compare. No JSON, no allocation,
+    // version plus a background-color string compare. No JSON, no allocation,
     // no React state of ours.
     var v = B.lib.getSceneVersion(elements);
     var bg = appState && appState.viewBackgroundColor || '';
