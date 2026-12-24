@@ -114,7 +114,7 @@ const noWait = async () => {};
     // An endless chain of replacements: never reported as canceled (review).
     const loopFetch = async (url, init = {}) => { const m = (init.method || 'GET').toUpperCase(); if (m === 'DELETE') return res({ message: 'order is already in "replaced" state' }, 422); return res({ id: 'q', status: 'replaced', replaced_by: 'q' + Math.random().toString(36).slice(2, 6) }); };
     let e = null; try { await P.cancel(env, 'q0', loopFetch, { wait: noWait }); } catch (x) { e = x; }
-    ok('a cancel that runs out of tries says so (409), never "cancelled"', e && e.status === 409, e && e.message);
+    ok('a cancel that runs out of tries says so (409), never "canceled"', e && e.status === 409, e && e.message);
   }
   ok('Alpaca\'s cryptic refusals are said plainly (wash trade, shares held by an order)', /trade against one of your own working orders/.test(P.refusalText('potential wash trade detected. use complex orders')) && /already held by a working order/.test(P.refusalText('insufficient qty available for order (requested: 1, available: 0)')));
 
@@ -138,7 +138,7 @@ const noWait = async () => {};
   const again = A.orders.get(r.order.id);
   ok('the old bracket is canceled', A.orders.get(b1.id).status === 'canceled');
   ok('the entry is placed again with the take profit kept (an OTO), same price and size', again && again.order_class === 'oto' && again.limit_price === '10' && again.qty === '1' && nested(again).legs.length === 1 && nested(again).legs[0].type === 'limit' && nested(again).legs[0].limit_price === '10.5', JSON.stringify(again && nested(again)));
-  ok('it says what happened, and that the take profit stayed', r.kept === 'tp' && /cancelled/.test(r.steps.join()) && /without its stop loss/.test(r.steps.join()), JSON.stringify(r));
+  ok('it says what happened, and that the take profit stayed', r.kept === 'tp' && /canceled/.test(r.steps.join()) && /without its stop loss/.test(r.steps.join()), JSON.stringify(r));
   const row = env.DB.sql.prepare("SELECT * FROM paper_orders WHERE reason LIKE 'dropped the stop loss%'").get();
   ok('the new order is logged with who and why before it went out', row && row.who === 'tony' && row.alpaca_id === r.order.id);
   A.reset();
@@ -163,7 +163,7 @@ const noWait = async () => {};
   r = await read(await P.dropLeg(env, req({ parent: b4.id, who: 'tony' }), b4.legIds[0], { fetchFn: fakeFetch, wait: noWait }));
   const put = A.orders.get(r.order && r.order.id);
   ok('the take profit is canceled and the stop Alpaca took with it is back on its own', A.orders.get(b4.legIds[0]).status === 'canceled' && put && put.type === 'stop' && put.side === 'sell' && put.stop_price === '10.5' && put.order_class === 'simple' && put.time_in_force === 'gtc', JSON.stringify(r));
-  ok('the steps say both', /take profit was cancelled/.test(r.steps.join()) && /stop loss was placed again/.test(r.steps.join()));
+  ok('the steps say both', /take profit was canceled/.test(r.steps.join()) && /stop loss was placed again/.test(r.steps.join()));
   A.reset();
   const b5 = addOrder({ symbol: 'F', side: 'buy', type: 'market', qty: 5, time_in_force: 'gtc', order_class: 'bracket', take_profit: { limit_price: '12.5' }, stop_loss: { stop_price: '10.5' } });
   b5.status = 'filled'; b5.filled_qty = '5'; A.held = 2; A.orders.get(b5.legIds[0]).status = 'new';

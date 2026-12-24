@@ -57,7 +57,7 @@ const NOW = Date.UTC(2026, 10, 23, 15, 0);   // Monday 10:00 New York
   const wf = W.wordsOf('alpaca', 'filled', evs[0].o);
   ok('"Filled: Buy 10 NVDA at 164.20" / "Alpaca paper · limit order"', wf.title === 'Filled: Buy 10 NVDA at 164.20' && wf.body === 'Alpaca paper · limit order', JSON.stringify(wf));
   ok('"Partly filled: Buy 4 of 10 AMD"', W.wordsOf('webull', 'partial', evs[2].o).title === 'Partly filled: Buy 4 of 10 AMD' && /^Webull paper/.test(W.wordsOf('webull', 'partial', evs[2].o).body));
-  ok('"Canceled: Sell 10 NVDA stop 150.00"', W.wordsOf('alpaca', 'canceled', evs[1].o).title === 'Cancelled: Sell 10 NVDA stop 150.00');
+  ok('"Canceled: Sell 10 NVDA stop 150.00"', W.wordsOf('alpaca', 'canceled', evs[1].o).title === 'Canceled: Sell 10 NVDA stop 150.00');
 
   console.log('\nThe watch');
   const orders = { alpaca: [{ id: 'o1', symbol: 'NVDA', side: 'buy', type: 'limit', qty: 10, limit_price: 160, status: 'new' }], webull: [] };

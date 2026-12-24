@@ -91,7 +91,7 @@ const throwsOf = async (fn) => { try { await fn(); return null; } catch (e) { re
     ok('a first reset with no capital starts at the broker\'s default ($1,000,000 Webull)', j.book.capital === 1000000 && j.book.baseline === 999000);
     e = await throwsOf(() => BK.bookRoute(env2, req({ who: 'tony', confirm: true, capital: 5000 }), 'webull', '/book/reset', 'POST', { rawAccount: async () => ({ equity: 980000 }), flatten: async () => ({ canceled: 3, closing: [], failed: ['AAPL'] }), now: 6 }));
     const after = await BK.readBook(env2, 'webull');
-    ok('a position the broker would not close refuses the reset (409, in words: the cancels stand) and the book does not move', e && e.status === 409 && /3 open order\(s\) were cancelled, but AAPL could not be closed/.test(e.message) && after.capital === 1000000 && after.baseline === 999000 && after.resets.length === 1, e && e.message);
+    ok('a position the broker would not close refuses the reset (409, in words: the cancels stand) and the book does not move', e && e.status === 409 && /3 open order\(s\) were canceled, but AAPL could not be closed/.test(e.message) && after.capital === 1000000 && after.baseline === 999000 && after.resets.length === 1, e && e.message);
     const env3 = { DB: realD1(['0015_books.sql']) };
     ok('before migration 0015: no book (reads), and a write says which migration', (await BK.readBook(env3, 'alpaca')) === null
       && /0015_books/.test(((await throwsOf(() => BK.bookRoute(env3, req({ capital: 5000, who: 'tony' }, 'PUT'), 'alpaca', '/book', 'PUT', deps()))) || {}).message || ''));
