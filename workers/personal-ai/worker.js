@@ -4346,6 +4346,13 @@ export async function runTradeHubContentCron(env, at = Date.now(), { force = nul
 // POST /ig/content/sync (the same key as /ig/content/new) → { ok, record }: today's record; { part: 'ig' | 'yt' } runs it now.
 async function handleContentSync(req, body, env) {
   if (!(await contentKeyOk(req, env))) return json({ ok: false, error: 'bad-key' }, 403);
+  // { probe: cid }: what Instagram's own list of one collection answers now (status, type, counts; no post, no session).
+  if (/^\d{5,25}$/.test(String(body?.probe || ''))) {
+    let s = null; try { s = await env.TOKEN_CACHE.get(IG_SESS_KEY, 'json'); } catch (e) {}
+    if (!s?.sid) return json({ ok: false, error: 'not-connected' });
+    const t = await igApi('feed/collection/' + body.probe + '/posts/', s), it = (t.j && t.j.items) || [];
+    return json({ ok: !!t.j, why: t.why || null, said: t.said || null, items: it.length, read: it.map((x) => igPostOf(x?.media || x)).filter(Boolean).length, more: !!(t.j && t.j.more_available), next: !!(t.j && t.j.next_max_id), keys: t.j ? Object.keys(t.j).slice(0, 12) : [] });
+  }
   if (['ig', 'yt'].includes(body?.part)) return json({ ok: true, record: await runTradeHubContentCron(env, Date.now(), { force: body.part }) });
   return json({ ok: true, record: env.TOKEN_CACHE ? await env.TOKEN_CACHE.get(CONTENT_DAY_KEY, 'json') : null });
 }
