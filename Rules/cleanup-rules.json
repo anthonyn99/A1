@@ -668,6 +668,28 @@
       "reason": "The machine-wide claims folder MAGI's kickstart and then ORCA's used until 2026-12-23. ORCA claims in its own folder now and MAGI sends nothing, so a claim left here is spent once its day is over.",
       "delete": true,
       "approved": "2026-12-23: Phase 6 of the usage move Tony asked for (ORCA docs/usage-move.md), which retires these files through this registry"
+    },
+    {
+      "id": "magi-old-profile-update-lock",
+      "store": "disk",
+      "program": "magi",
+      "category": "outdated",
+      "capDays": 7,
+      "glob": "data/{profile}/.update.lock",
+      "owner": "magi/selfupdate.py _lock_path (data/.update.lock, one per engine folder, not per profile)",
+      "reason": "The self-updater's lock from when it lived in the profile folder. Nothing takes or reads this path any more; Tony's was last written 2026-11-03.",
+      "delete": false
+    },
+    {
+      "id": "magi-empty-db-backups",
+      "store": "disk",
+      "program": "magi",
+      "category": "outdated",
+      "capDays": 30,
+      "glob": "data/{profile}/magi.db.empty-*.bak",
+      "owner": "none: a one-time copy of an empty database set aside 2026-09-20; no code makes these",
+      "reason": "A backup of an EMPTY magi.db (no runs in it) set aside during a 2026-09-20 repair. Nothing reads it.",
+      "delete": false
     }
   ],
   "handledElsewhere": [
