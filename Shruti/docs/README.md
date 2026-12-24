@@ -290,8 +290,8 @@ from the working tree (a deletion, never new bytes). The page plays a link throu
 `media.js shippedUrl`. The `.json` transcripts stay in the repo. The files already here
 stay until a chapter is re-recorded; the old history is never rewritten.
 
-- **The key:** Tony's Orca key (Shruti Settings), as `SHRUTI_ORCA_KEY` or one line in
-  `%USERPROFILE%\.shruti\orca-key` (local only; on A1-Priv `docs/TradeHub/new-pc.md`).
+- **The key:** Tony's Orca key, the user variable `QUANT_API_KEY` that A1-Priv
+  `tools/pc-setup.ps1` already sets (`SHRUTI_ORCA_KEY` overrides it). Nothing new is local.
 - **The guard:** `.githooks/pre-commit` section 6 unstages any added or changed MP3 under
   `Shruti/books/*/media/` (never blocks the commit). `node Shruti/tests/drive-audio.test.js`
   checks the tools, the page, every index entry, the hook, and `drive.py` against a fake worker.

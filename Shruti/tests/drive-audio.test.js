@@ -93,7 +93,7 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; console.log
     const base = 'http://127.0.0.1:' + srv.address().port;
     const run = (code, key) => new Promise((resolve) => {
       const p = spawn(py, ['-I', '-c', 'import sys; sys.path.insert(0, sys.argv[1]); from drive import ship\n' + code, path.join(DIR, 'tools')],
-        { env: Object.assign({}, process.env, { SHRUTI_DRIVE: base, SHRUTI_ORCA_KEY: key, USERPROFILE: path.join(DIR, 'tests'), HOME: path.join(DIR, 'tests') }), windowsHide: true });
+        { env: Object.assign({}, process.env, { SHRUTI_DRIVE: base, SHRUTI_ORCA_KEY: key, QUANT_API_KEY: '' }), windowsHide: true });
       let out = '', err = '';
       p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (err += d));
       p.on('close', (c) => resolve({ c, out: out.trim(), err: err.trim() }));
@@ -112,7 +112,7 @@ const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; console.log
     r = await run('ship(' + mp3 + ', "gita", "ch1", "x.mp3")', 'wrong');
     ok('a refused key stops the run with the worker\'s reason', r.c !== 0 && /Orca rejected this key/.test(r.err));
     r = await run('ship(' + mp3 + ', "gita", "ch1", "x.mp3")', '');
-    ok('no key stops the run and says where the key goes', r.c !== 0 && /SHRUTI_ORCA_KEY/.test(r.out + r.err));
+    ok('no key stops the run and says where the key comes from', r.c !== 0 && /QUANT_API_KEY/.test(r.out + r.err));
     srv.close();
   }
 

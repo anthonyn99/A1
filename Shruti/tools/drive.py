@@ -10,10 +10,10 @@ Shruti/<book>/<chapter>/, and the index keeps its permanent link. The page
 plays an index entry whose mp3 is a link from there (media.js shippedUrl).
 The transcript (.json, small text) stays in the repo beside the index.
 
-The key is Tony's Orca key, the one Shruti's Settings holds: set
-SHRUTI_ORCA_KEY, or keep it in %USERPROFILE%\\.shruti\\orca-key (one line,
-never committed; listed in A1-Priv docs/TradeHub/new-pc.md). SHRUTI_DRIVE
-points the tools at another worker (tests use a local fake).
+The key is Tony's Orca key: the user variable QUANT_API_KEY that
+A1-Priv tools/pc-setup.ps1 sets on his PC (A1-Priv docs/TradeHub/new-pc.md),
+or SHRUTI_ORCA_KEY to use another. SHRUTI_DRIVE points the tools at another
+worker (tests use a local fake).
 
 The repo's pre-commit hook (.githooks/pre-commit, section 6) also unstages any
 added or changed MP3 under Shruti/books/*/media/, so one can never land again.
@@ -27,16 +27,13 @@ import urllib.request
 from pathlib import Path
 
 DRIVE = os.environ.get("SHRUTI_DRIVE", "https://shruti-drive.av1-2.workers.dev").rstrip("/")
-KEY_FILE = Path.home() / ".shruti" / "orca-key"
 BYTES_PER_SECOND = 48000 / 8   # every ready-made MP3 is 48 kbps constant bitrate
 
 
 def key():
-    k = os.environ.get("SHRUTI_ORCA_KEY", "").strip()
-    if not k and KEY_FILE.exists():
-        k = KEY_FILE.read_text(encoding="utf-8").strip()
+    k = (os.environ.get("SHRUTI_ORCA_KEY") or os.environ.get("QUANT_API_KEY") or "").strip()
     if not k:
-        raise SystemExit("No Orca key: set SHRUTI_ORCA_KEY or put Tony's Orca key (Shruti Settings) in " + str(KEY_FILE))
+        raise SystemExit("No Orca key: QUANT_API_KEY is not set (A1-Priv tools/pc-setup.ps1 sets it), or set SHRUTI_ORCA_KEY")
     return k
 
 
