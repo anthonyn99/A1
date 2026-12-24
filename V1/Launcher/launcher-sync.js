@@ -25,13 +25,32 @@
 const LauncherDB = (() => {
   // The keychain-sync Worker's Links endpoint. Its key (the worker's LINKS_KEY
   // secret) is NOT in this file: this folder is in a public repo, so a key here
-  // is a key for everyone (the old one was, until 2026-12-23). It is typed once
-  // into the popup and kept in this browser's extension storage.
+  // is a key for everyone (the old one was, until 2026-12-23). It is kept in
+  // this browser's extension storage, put there from the popup or from the
+  // git-ignored launcher-key.local.json below.
   const WORKER_URL = "https://keychain-sync.av1.workers.dev/links";
   const KEY_STORE = "launcher_sync_key";
 
+  // A key can also arrive as launcher-key.local.json ({"key":"vh-..."}) in
+  // this folder, written on the PC and ignored by git, so nobody has to paste
+  // it. Read once per load; when it differs from the stored key it replaces it
+  // (a rotated key reaches the browser the same way).
+  let fileKey = null;
+  async function readFileKey() {
+    if (fileKey !== null) return fileKey;
+    fileKey = "";
+    try {
+      const r = await fetch(chrome.runtime.getURL("launcher-key.local.json"), { cache: "no-store" });
+      if (r.ok) { const j = await r.json(); fileKey = String((j && j.key) || "").trim(); }
+    } catch (_) {}
+    return fileKey;
+  }
   async function getKey() {
-    try { const d = await chrome.storage.local.get(KEY_STORE); return (d && d[KEY_STORE]) || ""; } catch (_) { return ""; }
+    let stored = "";
+    try { const d = await chrome.storage.local.get(KEY_STORE); stored = (d && d[KEY_STORE]) || ""; } catch (_) {}
+    const f = await readFileKey();
+    if (f && f !== stored) { try { await setKey(f); } catch (_) {} return f; }
+    return stored;
   }
   async function setKey(k) { await chrome.storage.local.set({ [KEY_STORE]: String(k || "").trim() }); }
 
