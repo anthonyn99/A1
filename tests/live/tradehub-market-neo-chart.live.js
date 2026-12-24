@@ -1,4 +1,4 @@
-// Regression for cached Market cards, offscreen Iris reads/navigation and chart studies.
+// Regression for cached Market cards, Iris on Claude answering about offscreen tabs, its navigation, and chart studies.
 'use strict';
 const assert = require('node:assert/strict');
 const { connect } = require('./cdp.js');
@@ -30,12 +30,12 @@ const { quantApi, driver, PAGE_SETUP, CLOCK, FIXTURE } = require('./quant-mock.j
       await until("document.querySelector('[data-nq-launch]')", 10000);
       await js("if(" + dock + ".hidden) document.querySelector('[data-nq-launch]').click(); 1");
       assert.ok(await until(dock + ".querySelector('[data-nq-input]')", 10000), 'Iris opens');
+      // Claude answers (the old fact sheet went 2026-12-23): it reads the Market and the Catalysts through its tools.
+      api.state.iris.plan.push([{ type: 'done', ok: true, text: 'The regime is Constructive. Test CPI release is out this morning.' }]);
       await send('What is the market regime and upcoming macros?');
-      assert.ok(await until(answer + "?.dataset.state === 'done'", 13000), 'Iris answers from offscreen stores');
-      const asked = api.posted.ai?.filter((a) => a.p === '/ai/chat').at(-1);
-      assert.ok(asked?.body?.facts?.some((x) => /Market regime/i.test(x.text)), 'regime is in the fact sheet');
-      assert.ok(asked.body.facts.some((x) => /Test CPI release/i.test(x.text)), 'macro event is in the same fact sheet');
-      assert.ok(await js("var d=" + answer + ".querySelector('.nq-details'); return !!d && !d.open && !!d.querySelector('[data-nq-pieces]');"), 'answer evidence is collapsed');
+      assert.ok(await until(answer + "?.dataset.state === 'done'", 13000), 'Iris answers');
+      assert.ok((api.posted.iris || []).at(-1)?.text?.includes('market regime') || JSON.stringify((api.posted.iris || []).at(-1) || {}).includes('market regime'), 'the question went to Claude');
+      assert.ok(['read', 'market', 'catalysts'].every((n) => (api.state.iris.tools || []).includes(n)), 'Claude can read the Market and the Catalysts: ' + JSON.stringify(api.state.iris.tools));
       await send('go to Control -> Alerts');
       assert.ok(await until("document.querySelector('[data-ctl-sub-on=alerts]')", 10000), 'qualified subtab opens');
       await js(dock + ".querySelector('[data-nq-close]')?.click(); 1");
