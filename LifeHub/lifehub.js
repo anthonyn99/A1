@@ -794,8 +794,13 @@
         dropConnection(st);
         goOffline(st);
       });
-    }).catch(function () {
-      if (gen === st.gen) goOffline(st);
+    }).catch(function (e) {
+      if (gen !== st.gen) return;
+      // A silent attempt found no pass while the panel was opening: ask now,
+      // not after the backoff.
+      var askNow = e && e.message === 'no-pass' && ui.open && st === S && !passDeclined;
+      goOffline(st);
+      if (askNow) { st.subscribing = false; retry(st); }
     }).then(function () { if (gen === st.gen) st.subscribing = false; });
   }
 
@@ -848,7 +853,7 @@
   function retry(st, manual) {
     clearTimeout(st.retryT);
     st.retryT = 0;
-    if (manual) st.retryN = 0;
+    if (manual) { st.retryN = 0; passDeclined = false; }
     if (st.inflight) { st.again = true; return; }
     dropConnection(st);
     // 'retry' says "Connecting…" (we were offline); 'refresh' is a manual
