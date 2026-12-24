@@ -12668,6 +12668,20 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
       }
     }, label);
 
+    // ── Side-only listeners (Tony, 2026-12-24) ─────────────────────────────
+    // Documents only one side shows (Tony: Everwell, Helios alert cards, his Neo
+    // settings, OneInbox cards; Veda: her saved reels) attach for the side on
+    // screen, and the other side's on the first switch to it (goTony/goVeda call
+    // _thSideOpen). Once attached they stay until the usual teardown, so a
+    // switch back is instant. Both main documents and anything reminders or
+    // either side need keep attaching at once, as before.
+    const _sideQ = { tony: [], veda: [] };
+    window._thSideOpen = (who) => {
+      const q = _sideQ[who];
+      while (q && q.length) { try { q.shift()(); } catch (e) { console.warn('[TaskHub] side listener failed:', who, e); } }
+    };
+    const _onSide = (who, fn) => { _sideQ[who].push(fn); if (window._activeProfile === who) window._thSideOpen(who); };
+
     // ── Everwell → Tony's TaskHub (A1-Priv/docs/Everwell/plan.md, Phase 5) ────
     // Everwell (A1-Priv/everwell.html) never writes dashboards/main. It feeds
     // Tony's TaskHub through two documents it owns:
