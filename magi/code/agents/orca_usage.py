@@ -18,6 +18,7 @@ import os
 import threading
 import time
 import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,8 @@ SEND_S = 120.0
 CANDIDATES = (8000, 8010, *range(8050, 8060))
 
 _lock = threading.Lock()
+# One port scan at a time: callers that arrive together used to each probe all 14 ports.
+_scan_lock = threading.Lock()
 _port: tuple[float, int | None] = (0.0, None)
 _views: dict[tuple[str, bool], tuple[float, dict | None]] = {}
 
@@ -52,10 +55,21 @@ def _is_orca(port: int) -> bool:
 def port() -> int | None:
     """ORCA's port on this PC, or None. ORCA_PORT, then ORCA's data/port.json, then its usual ports."""
     global _port
-    now = time.time()
     with _lock:
-        if now - _port[0] < (300.0 if _port[1] else MISS_S):
+        if time.time() - _port[0] < (300.0 if _port[1] else MISS_S):
             return _port[1]
+    with _scan_lock:
+        now = time.time()
+        with _lock:   # another caller may have just scanned
+            if now - _port[0] < (300.0 if _port[1] else MISS_S):
+                return _port[1]
+        found = _scan()
+        with _lock:
+            _port = (now, found)
+        return found
+
+
+def _scan() -> int | None:
     tries: list[int] = []
     if os.environ.get("ORCA_PORT", "").isdigit():
         tries.append(int(os.environ["ORCA_PORT"]))
@@ -65,10 +79,7 @@ def port() -> int | None:
             tries.append(saved)
     except (OSError, ValueError, AttributeError):
         pass
-    found = next((p for p in dict.fromkeys([*tries, *CANDIDATES]) if _is_orca(p)), None)
-    with _lock:
-        _port = (now, found)
-    return found
+    return next((p for p in dict.fromkeys([*tries, *CANDIDATES]) if _is_orca(p)), None)
 
 
 def _profile() -> str:
@@ -96,8 +107,11 @@ def ask(method: str, path: str, body: dict | None = None) -> tuple[int, dict | N
         except (OSError, ValueError):
             got = {}
         return e.code, got if isinstance(got, dict) else {}
-    except (OSError, ValueError):
-        forget_port()
+    except (OSError, ValueError) as e:
+        # Refused or reset: ORCA is gone, look for it again. A timeout is a busy ORCA, not a missing one
+        # (forgetting it made the next minute say "ORCA is not running" while it was).
+        if not isinstance(getattr(e, "reason", e), TimeoutError):
+            forget_port()
         return 0, None
 
 
@@ -156,7 +170,19 @@ def note(key: str, **body: Any) -> None:
         except Exception:  # noqa: BLE001 -- a note must never break a run
             pass
 
-    threading.Thread(target=send, name="orca-usage-note", daemon=True).start()
+    _notes().submit(send)
+
+
+_note_pool: ThreadPoolExecutor | None = None
+
+
+def _notes() -> ThreadPoolExecutor:
+    """One thread sends the notes, in order (it was a new thread per note)."""
+    global _note_pool
+    with _lock:
+        if _note_pool is None:
+            _note_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="orca-usage-note")
+        return _note_pool
 
 
 _update: tuple[float, dict | None] = (0.0, None)
