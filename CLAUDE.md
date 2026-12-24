@@ -224,7 +224,7 @@ here in full and wins over any older doc:
 - **TradeHub Widgets** ("widgets", "the watchlist widget", "home screen widget", a new widget; Batch 21, 2026-12-22):
   read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\widgets.md`. Only the Claude app home-screen widgets
   (Android + iPhone artifacts, source in A1-Priv `TradeHub/widgets/phone/`); the Widgets tab and `tradehub-widgets.html`
-  were removed 2026-12-22 at Tony's word, never re-add them. Lists come from newshub `/watchlist?lists=1`. Artifact chapter `#widgets` (chapter 41) + the repo copy.
+  were removed 2026-12-22 at Tony's word, never re-add them. Lists come from newshub `/watchlist?lists=1`, rows and lines from `/watchlist/rows`. Rulebook 28: a Watchlist change reaches the widget in the same change. Artifact chapter `#widgets` (chapter 41) + the repo copy.
 - **A new PC** ("I switched PCs", "set up TradeHub here"; rulebook 21): clone A1 and A1-Priv side by side, then run
   `C:\Users\antho\Desktop\A1-Priv\tools\pc-setup.ps1`; what stays local and why is A1-Priv
   `docs/TradeHub/new-pc.md` (keep it true: anything new that lives only on a PC joins it in the same change).

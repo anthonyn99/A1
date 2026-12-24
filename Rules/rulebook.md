@@ -130,3 +130,9 @@ doc disagree, this file wins.
     (`/etc/neo-cortex`, `~/.neo-cortex`, the VM's display name and deploy
     key) keep the old name, because renaming them would break the running
     machine; internal file names like `cortex.js` stay as they are.
+28. **The Watchlist and its phone widget move together.** Any update to
+    TradeHub's Watchlist (its prices, its line, its columns, its look or how
+    often it reads) also reaches the watchlist phone widget in the same
+    change, so both always show the same thing the same way. Contract:
+    A1-Priv `docs/TradeHub/widgets.md`; `tests/widget-lines.test.js` there
+    fails when their lines differ.
