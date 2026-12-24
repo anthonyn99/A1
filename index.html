@@ -19613,7 +19613,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
      OurJournal) and their Firestore adapters, loaded in place by notebook.js.
      MyJournal itself still lives below until Phase 3
      (docs/Notebook/plan.md). ── -->
-<script src="Notebook/notebook.js?v=7aac7ebda1"></script>
+<script src="Notebook/notebook.js?v=c0bc24621d"></script>
 
 <!-- ── Brainstorm Journal: Notebook's brainstorm app (Notebook/apps/brainstorm.*). ── -->
 <script>Notebook.mount({ profile: 'veda' });</script>
@@ -22895,7 +22895,7 @@ window._navTabGearRefresh = function(){
     var gear = document.getElementById(pair[0]);
     if (!gear) return;
     var locked = window.alIsLocked && window.alIsLocked(pair[1]);
-    gear.title = locked ? ('🔒 ' + (pair[1]==='tony_tradehub'?'TradeHub':'RiftIQ') + ' locked — click to manage') : 'Manage lock';
+    gear.title = locked ? ((pair[1]==='tony_tradehub'?'TradeHub':'RiftIQ') + ' locked — click to manage') : 'Manage lock';
     gear.style.opacity = locked ? '0.9' : '0.45';
   });
 };

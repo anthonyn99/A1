@@ -308,7 +308,7 @@ var html = `
 </div>
 </div><!-- end tj-body -->
 <div id="tj-bottom-bar" style="display:none;">
-  <button id="tj-bb-edit" style="flex:1;background:transparent;color:var(--text2);border:1px solid var(--border2);border-radius:5px;padding:7px 0;font-size:11px;font-weight:500;font-family:var(--font);text-transform:uppercase;letter-spacing:0.5px;cursor:pointer;touch-action:manipulation;">✏ Edit</button>
+  <button id="tj-bb-edit" style="flex:1;background:transparent;color:var(--text2);border:1px solid var(--border2);border-radius:5px;padding:7px 0;font-size:11px;font-weight:500;font-family:var(--font);text-transform:uppercase;letter-spacing:0.5px;cursor:pointer;touch-action:manipulation;">✎ Edit</button>
   <button id="tj-bb-new" style="flex:2;background:var(--purple);color:#1a1a1d;border:none;border-radius:5px;padding:7px 0;font-size:11px;font-weight:600;font-family:var(--font);text-transform:uppercase;letter-spacing:0.5px;cursor:pointer;touch-action:manipulation;">+ New</button>
 </div>
 </div>
