@@ -106,7 +106,9 @@ const STUB = `(() => {
     if (!String(url).includes('/tradehub/report')) return real.apply(this, arguments);
     const body = JSON.parse(opts.body); window.__digestCalls.push(body.kind);
     if (body.kind === 'movers') return Promise.resolve(new Response(JSON.stringify({ ok: true, digest: ${JSON.stringify(DIGEST)}, model: 'gemini' }), { status: 200 }));
-    return Promise.resolve(new Response(JSON.stringify({ error: 'organizer down' }), { status: 503 }));
+    // 422, not 503: a 5xx is asked once more 45 seconds later before the card gives up (report-digest.js, covered by
+    // A1-Priv tests/report-digest.test.js), and this checks only what the card says when it does.
+    return Promise.resolve(new Response(JSON.stringify({ error: 'organizer down' }), { status: 422 }));
   };
 })();`;
 
@@ -149,6 +151,8 @@ const STUB = `(() => {
       localStorage.setItem('td6_analysis_cfg', ${JSON.stringify(JSON.stringify(CFG))});
       localStorage.setItem('tradeboard_prompts_v2', JSON.stringify(${JSON.stringify([PROMPT, QUICK, ...AUTOS])}));
       __fakeFs.remote('dashboards/tradeboard_analysis', {cfg:${JSON.stringify(CFG)}});
+      // A fresh device: what the last size opened is kept for every device (analysisSeen), so it starts empty here.
+      __fakeFs.remote('dashboards/tradeboard_dashboard', {analysisSeen:{init: Date.now() - 86400e3}}, {merge:true});
       window.__orca.d = { mode: '', runs: ${JSON.stringify([orcaRun('movers', MOVERS), orcaRun('daily', DAILY, 0, { title: PROMPT.name }), orcaRun('weekly', WEEKLY)])} };
       window.MagiBrief && window.MagiBrief.setView('brief'); 1`);
     await c.send('Page.navigate', { url: ORIGIN + '/A1/tradehub.html' });
