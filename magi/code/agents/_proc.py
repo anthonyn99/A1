@@ -198,6 +198,15 @@ class Stream:
         return await self._loop.run_in_executor(None, self.p.wait)
 
 
+async def reap(s: "Stream", timeout: float = 5) -> None:
+    """Wait briefly for a killed run's process, so a halt does not leave its
+    handle (and the pump threads' pipes) open until garbage collection."""
+    try:
+        await asyncio.wait_for(s.wait(), timeout)
+    except Exception:   # noqa: BLE001 -- already killed; nothing more to do
+        pass
+
+
 def _span(s: float) -> str:
     """30*60 -> "30 minutes", 4*3600 -> "4 hours"."""
     if s >= 3600 and s % 3600 == 0:

@@ -50,7 +50,7 @@ from typing import Any
 
 from .base import CodingAgent, EventFn, Mode, Outcome, Result, Task, stage_images
 from . import codex_appserver as AS, codex_sandbox, limits, models, slots
-from ._proc import WAKE, Stream
+from ._proc import WAKE, Stream, reap
 
 _UNAUTH = re.compile(r"401 unauthorized|missing bearer|not logged in|"
                      r"please (log|sign) in|unauthori[sz]ed|token (is )?expired", re.I)
@@ -454,6 +454,7 @@ class CodexCLIAgent(CodingAgent):
         text = "\n\n".join(t for t in texts if t).strip()
         if cancel.is_set():
             # Halt, or an interrupt (the chain tells them apart).
+            await reap(s)
             return Result(Outcome.CANCELLED, text=text, session_id=session, tools_used=tools)
         await s.wait()
 

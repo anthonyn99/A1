@@ -61,7 +61,7 @@ from typing import Any
 
 from .base import SUGGEST_LINES, CodingAgent, EventFn, Image, Mode, Outcome, Result, Task
 from . import limits, models, slots
-from ._proc import WAKE, Stream
+from ._proc import WAKE, Stream, reap
 
 READ_TOOLS = "Read,Glob,Grep"
 WRITE_TOOLS = "Read,Glob,Grep,Edit,Write"
@@ -573,6 +573,7 @@ class ClaudeCLIAgent(CodingAgent):
         if cancel.is_set():
             # Halt -- or an interrupt for a message (the chain tells them
             # apart). What it had said is kept for the continuation.
+            await reap(s)
             return Result(Outcome.CANCELLED, text="\n".join(texts).strip(),
                           session_id=session, tools_used=tools), ""
 
