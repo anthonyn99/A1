@@ -24,6 +24,11 @@ from pathlib import Path
 from . import proc
 
 SETTLE_S = 60          # the newest wb_*.py must be this old before a restart
+# This repo's copy of the sync. The process scan (a PowerShell start, every
+# couple of minutes on every engine, Tony's too) runs only when its code has
+# changed since the last scan that could act: a restart is only ever needed then.
+TB_DIR = Path(__file__).resolve().parents[1] / "V1" / "TradeBoard"
+_acted_on = 0.0        # the newest wb_*.py mtime a settled scan has seen
 _PS = (
     "$p = Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | "
     "Where-Object { $_.CommandLine -match 'wb_(boot|server)\\.py' } | "
@@ -81,9 +86,17 @@ def _start(folder: Path, exe: str | None) -> None:
 
 def tick(now: float | None = None, procs=None, kill=None, start=None) -> str:
     """One watchdog pass. '' when there was nothing to do, else a short note."""
+    global _acted_on
     if os.name != "nt" and procs is None:
         return ""
     now = time.time() if now is None else now
+    here = 0.0
+    if procs is None:
+        here = _code_mtime(TB_DIR)
+        if here <= _acted_on:
+            return ""
+        if now - here >= SETTLE_S:
+            _acted_on = here   # this scan can act on it; the next waits for a change
     try:
         running = _procs() if procs is None else procs
     except Exception:  # noqa: BLE001 — the watchdog must never die of this
