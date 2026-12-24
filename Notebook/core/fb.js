@@ -898,11 +898,18 @@ function install(F) {
         window.dispatchEvent(new CustomEvent('fb-bj-prompt-saved'));
       } catch(e) { console.warn('BJ prompt save failed:', e.message); }
     };
+    // One live listener per side document: init runs again after a teardown, and each
+    // run used to add another without dropping the last (keyed by document, so an
+    // instance store made from the template below keeps its own).
+    const _sideWatch = (id, fn) => {
+      const side = (window._nbSideUnsubs = window._nbSideUnsubs || {});
+      if (side[id]) { try { side[id](); } catch(e) {} }
+      side[id] = onSnapshot(doc(db(), 'dashboards', id), fn);
+    };
     try {
-      onSnapshot(doc(db(), 'dashboards', 'journal_aiprompt'), (snap) => {
+      _sideWatch('journal_aiprompt', (snap) => {
         if (snap.exists() && typeof snap.data().prompt === 'string') {
           try { localStorage.setItem('docx_aiprompt_bj', JSON.stringify(snap.data().prompt)); } catch(e) {}
-          window.dispatchEvent(new CustomEvent('docx-prompt-updated', { detail: { app: 'bj', prompt: snap.data().prompt } }));
         }
       });
     } catch(e) {}
@@ -921,10 +928,9 @@ function install(F) {
       }
     };
     try {
-      onSnapshot(doc(db(), 'dashboards', 'journal_aitools'), (snap) => {
+      _sideWatch('journal_aitools', (snap) => {
         if (!snap.exists() || typeof snap.data().tools !== 'string') return;
         try { localStorage.setItem('docx_aitools_bj', snap.data().tools); } catch(e) {}
-        window.dispatchEvent(new CustomEvent('docx-aitools-updated', { detail: { app: 'bj' } }));
       });
     } catch(e) {}
 
@@ -1374,11 +1380,18 @@ function install(F) {
       } catch(e) { console.warn('TJ prompt save failed:', e.message); }
     };
     // Live-sync the remote prompt into localStorage so AI Format always uses the latest.
+    // One live listener per side document: init runs again after a teardown, and each
+    // run used to add another without dropping the last (keyed by document, so an
+    // instance store made from the template below keeps its own).
+    const _sideWatch = (id, fn) => {
+      const side = (window._nbSideUnsubs = window._nbSideUnsubs || {});
+      if (side[id]) { try { side[id](); } catch(e) {} }
+      side[id] = onSnapshot(doc(db(), 'dashboards', id), fn);
+    };
     try {
-      onSnapshot(doc(db(), 'dashboards', 'myjournal_aiprompt'), (snap) => {
+      _sideWatch('myjournal_aiprompt', (snap) => {
         if (snap.exists() && typeof snap.data().prompt === 'string') {
           try { localStorage.setItem('docx_aiprompt_tj', JSON.stringify(snap.data().prompt)); } catch(e) {}
-          window.dispatchEvent(new CustomEvent('docx-prompt-updated', { detail: { app: 'tj', prompt: snap.data().prompt } }));
         }
       });
     } catch(e) {}
@@ -1397,10 +1410,9 @@ function install(F) {
       }
     };
     try {
-      onSnapshot(doc(db(), 'dashboards', 'myjournal_aitools'), (snap) => {
+      _sideWatch('myjournal_aitools', (snap) => {
         if (!snap.exists() || typeof snap.data().tools !== 'string') return;
         try { localStorage.setItem('docx_aitools_tj', snap.data().tools); } catch(e) {}
-        window.dispatchEvent(new CustomEvent('docx-aitools-updated', { detail: { app: 'tj' } }));
       });
     } catch(e) {}
     // @nb-store }
