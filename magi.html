@@ -11885,13 +11885,20 @@ if (HANDOFF) {
  *  interval, so the sound lands with the animation instead of a beat late. */
 function startProcessingTone() {
   stopProcessingTone();
-  if (S.muted || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (S.muted || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   beepProcessing();
   S.procTimer = setInterval(beepProcessing, 1600);
 }
 function stopProcessingTone() {
   if (S.procTimer) { clearInterval(S.procTimer); S.procTimer = null; }
 }
+// A hidden tab stays quiet while the council works (Tony, 2026-12-24): the tone
+// stops when the tab hides and picks up again when it is back mid-run. The
+// "finished" and "needs you" sounds still play hidden; they are the call back.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopProcessingTone();
+  else if (S.running && !S.halting && !S.procTimer) startProcessingTone();
+});
 
 /** One acknowledgement tick as each unit reports in. Tracked in a set so a
  *  unit only ever beeps on the transition, not on every streaming update that
@@ -11900,7 +11907,7 @@ function ackSettled() {
   for (const p of S.panels) {
     if ((p.state === "done" || p.state === "failed") && !S.settled.has(p.id)) {
       S.settled.add(p.id);
-      if (!S.muted) beepUnit();
+      if (!S.muted && !document.hidden) beepUnit();
     }
   }
 }
