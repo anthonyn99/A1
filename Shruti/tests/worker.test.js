@@ -38,6 +38,7 @@ global.fetch = async (url, init = {}) => {
   if (url === 'https://oauth2.googleapis.com/token') {
     const b = new URLSearchParams(init.body);
     if (b.get('grant_type') === 'authorization_code') return b.get('code') === 'cv' ? Response.json({ access_token: 'atv', refresh_token: 'rtv', expires_in: 3600 }) : Response.json({ access_token: 'at1', refresh_token: 'rt1', expires_in: 3600 });
+    if (b.get('refresh_token') === 'rt_dead') return Response.json({ error: 'invalid_grant' }, { status: 400 });
     return Response.json({ access_token: b.get('refresh_token') === 'rtv' ? 'atv2' : 'at2', expires_in: 3600 });
   }
   if (url.startsWith('https://www.googleapis.com/oauth2/v2/userinfo')) return Response.json({ email: h.get('authorization') === 'Bearer atv' ? 'veda@example.com' : 'tony@example.com' });
@@ -177,6 +178,29 @@ global.fetch = async (url, init = {}) => {
   r = await call('/disconnect', { method: 'POST', headers: auth(GOOD) });
   ok('disconnect forgets the token', r.status === 200 && !store.has('google'));
   ok('…and revokes it at Google', calls.some((c) => c.url.startsWith('https://oauth2.googleapis.com/revoke?token=rt1')));
+
+  console.log('\nA token Google revoked (2026-12-24)');
+  // A fresh copy of the worker (empty token caches), with a stored token Google now refuses.
+  const W2 = (await import(pathToFileURL(path.join(__dirname, '..', 'worker', 'worker.js')).href + '?revoked')).default;
+  const call2 = (p, init = {}) => W2.fetch(new Request(BASE + p, init), env, { waitUntil() {} });
+  store.set('google', JSON.stringify({ refresh_token: 'rt_dead', email: 'tony@example.com', at: 1 }));
+  const tokenCalls = () => calls.filter((c) => c.url === 'https://oauth2.googleapis.com/token').length;
+  let t0 = tokenCalls();
+  r = await call2('/f?book=gita&chapter=ch1&name=a.mp3&owner=tony', { method: 'PUT', headers: Object.assign(auth(GOOD), { 'content-type': 'audio/mpeg' }), body: 'abcde' });
+  j = await r.json();
+  ok('an upload says to connect again', r.status === 409 && /connect again/.test(j.error), r.status + ' ' + JSON.stringify(j));
+  ok('…and the token is marked, once', !!JSON.parse(store.get('google')).dead && JSON.parse(store.get('google')).refresh_token === 'rt_dead' && tokenCalls() === t0 + 1);
+  t0 = tokenCalls();
+  r = await call2('/f?book=gita&chapter=ch1&name=a.mp3&owner=tony', { method: 'PUT', headers: Object.assign(auth(GOOD), { 'content-type': 'audio/mpeg' }), body: 'abcde' });
+  ok('a marked token never asks Google again', r.status === 409 && tokenCalls() === t0);
+  j = await (await call2('/health')).json();
+  ok('/health no longer says connected, so Settings offers Connect', j.accounts.tony.connected === false && j.connected === false, JSON.stringify(j));
+  j = await (await call2('/health', { headers: auth(GOOD) })).json();
+  ok('…and with a key it says why (expired)', j.accounts.tony.expired === true || j.expired === true || JSON.stringify(j).includes('expired'), JSON.stringify(j));
+  r = await call2('/callback?state=' + encodeURIComponent((await (await call2('/connect', { method: 'POST', headers: auth(GOOD) })).json()).url.split('state=')[1].split('&')[0]) + '&code=c1');
+  ok('connecting again stores a fresh token with no mark', /connected/i.test(await r.text()) && !JSON.parse(store.get('google')).dead && JSON.parse(store.get('google')).refresh_token === 'rt1');
+  j = await (await call2('/health')).json();
+  ok('…and /health says connected again', j.accounts.tony.connected === true);
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
