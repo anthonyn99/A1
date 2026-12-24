@@ -18267,6 +18267,9 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
     }
     function check(){
       if(shown||busy||navigator.onLine===false)return;
+      // A hidden tab asks nothing (one HEAD per script, every 15 minutes): it
+      // checks the moment it is shown again (the visibilitychange below).
+      if(document.visibilityState==='hidden')return;
       if(Date.now()-last<60000)return;   // a burst of tab switches checks once
       busy=true;last=Date.now();
       collect();
