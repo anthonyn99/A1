@@ -187,7 +187,7 @@ const noteLine = (n) => `Add one line to the end of NOTES.md, exactly: "- auto c
     if (await runTask(c, noteLine(3))) {
       ok('Cancel is offered', await waitFor(c, '/Cancel/.test((document.querySelector(".code-auto")||{}).textContent||"")', 15000), await autoBtns(c));
       await evalJs(c, '[...document.querySelectorAll(".code-auto .code-git-act")].find(b=>b.textContent==="Cancel").click(); return 1;');
-      ok('it says cancelled, left uncommitted', await waitFor(c, '/Auto commit cancelled\\x3b 1 file left uncommitted\\./.test((document.querySelector(".code-git")||{}).textContent||"")', 15000), await gitLine(c));
+      ok('it says canceled, left uncommitted', await waitFor(c, '/Auto commit canceled\\x3b 1 file left uncommitted\\./.test((document.querySelector(".code-git")||{}).textContent||"")', 15000), await gitLine(c));
       await sleep(70000);   // past the window it would have had
       ok('still nothing committed or pushed after the window', remoteMain() === before
          && /^ ?M NOTES\.md$/.test(git(OURS, 'status', '--porcelain')), git(OURS, 'status', '--porcelain'));
