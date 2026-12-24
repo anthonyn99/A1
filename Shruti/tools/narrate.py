@@ -3,8 +3,9 @@
     magi\\.venv\\Scripts\\python Shruti\\tools\\narrate.py [chapters] [--voice NAME]
 
 Default: the introduction and chapters 1-3 of the Gita in Ava, the default
-voice. Writes Shruti/books/gita/media/chNN-read.mp3, chNN-read.json and
-index.json. The page plays these with no Orca call (narrate.js, "file" mode).
+voice. Writes Shruti/books/gita/media/chNN-read.json and index.json; the MP3
+goes to Tony's Google Drive (drive.py, since 2026-12-24) and the index keeps
+its permanent link. The page plays these with no Orca call (narrate.js).
 
 The voice is Microsoft Edge's neural read-aloud, the same service Orca's
 /v1/audio/speech uses, through the edge-tts package (7.3.1 or newer: older
@@ -25,6 +26,7 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # -I leaves the tool's folder off the path
 from speech import speak  # noqa: E402  the lexicon, word timings, whole frames
+from drive import ship  # noqa: E402  the MP3 goes to Tony's Drive, never the repo (2026-12-24)
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -77,7 +79,7 @@ def segments(ch):
 
 
 
-async def chapter(n, voice):
+async def chapter(n, voice, old=None):
     ch = json.loads((BOOK / f"ch{n:02d}.json").read_text(encoding="utf-8"))
     segs = segments(ch)
     sem = asyncio.Semaphore(PARALLEL)
@@ -91,10 +93,10 @@ async def chapter(n, voice):
         t += dur
     meta = {"v": 1, "book": "gita", "n": n, "voice": voice, "engine": "edge", "duration": round(t, 3), "segs": segs}
     MEDIA.mkdir(exist_ok=True)
-    (MEDIA / f"ch{n:02d}-read.mp3").write_bytes(bytes(mp3))
+    up = ship(bytes(mp3), "gita", f"ch{n:02d}", f"ch{n:02d}-read.mp3", old)
     (MEDIA / f"ch{n:02d}-read.json").write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"ch{n:02d}: {t / 60:.1f} min, {len(mp3) / 1e6:.1f} MB")
-    return {"voice": voice, "mp3": f"ch{n:02d}-read.mp3", "json": f"ch{n:02d}-read.json", "duration": round(t, 3)}
+    return {"voice": voice, **up, "json": f"ch{n:02d}-read.json", "duration": round(t, 3)}
 
 
 async def main():
@@ -108,8 +110,9 @@ async def main():
     idx_path = MEDIA / "index.json"
     index = json.loads(idx_path.read_text(encoding="utf-8")) if idx_path.exists() else {}
     for n in chapters:
-        index[str(n)] = await chapter(n, voice)
-    idx_path.write_text(json.dumps(dict(sorted(index.items(), key=lambda kv: int(kv[0]))), indent=2), encoding="utf-8")
+        index[str(n)] = await chapter(n, voice, index.get(str(n)))
+        # after every chapter: its MP3 is already on Drive, so a run cut short keeps the link
+        idx_path.write_text(json.dumps(dict(sorted(index.items(), key=lambda kv: int(kv[0]))), indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":
