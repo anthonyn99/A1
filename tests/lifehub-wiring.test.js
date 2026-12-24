@@ -192,8 +192,14 @@ for (const msg of ['claim', 'claimed', 'retire']) {
 ok('the named-tab path never passes noopener', !/window\.open\('',\s*name,/.test(src) && !/noopener['"]\)/.test(src));
 // The keys TaskHub's own buttons use. Different keys = two tabs of one program.
 const tabOf = (id) => (new RegExp("\\{ id: '" + id + "'[^}]*tab: '([^']+)'").exec(src) || [])[1];
-for (const [id, key] of [['tradehub', 'tradehub'], ['riftiq', 'warroom'], ['vault', 'vault'], ['everwell', 'everwell'], ['magi', 'magi']]) {
+for (const [id, key] of [['tradehub', 'tradehub'], ['riftiq', 'warroom'], ['vault', 'vault']]) {
   ok(`${id} opens under TaskHub's key '${key}'`, tabOf(id) === key && index.includes("_tnOpenTab(URL_" ) && new RegExp("_tnOpenTab\\([A-Z_]+, '" + key + "'\\)").test(index), tabOf(id));
+}
+// TaskHub has no opener of its own for these two since 2026-12-23 (the dead
+// _everwellClick / _magiClick went): LifeHub's key is the one tab.
+for (const [id, key] of [['everwell', 'everwell'], ['magi', 'magi']]) {
+  ok(`${id} opens under the key '${key}', and TaskHub opens no second tab for it`,
+    tabOf(id) === key && !new RegExp("_tnOpenTab\\([A-Z_]+, '" + key + "'\\)").test(index), tabOf(id));
 }
 ok("Shield (HTML) opens under TaskHub's Tony key 'shield_tony'",
   tabOf('shield_html') === 'shield_tony' && /var tab = 'shield_' \+ profile;/.test(index), tabOf('shield_html'));
