@@ -104,6 +104,9 @@ class Stream:
             pass
         finally:
             self._loop.call_soon_threadsafe(self._q.put_nowait, _EOF)
+            # The child has gone: let the stdin writer end too (with keep_stdin
+            # it waited on its queue forever when nobody called close_stdin).
+            self._wq.put(None)
 
     def _pump_err(self):
         try:
@@ -181,6 +184,7 @@ class Stream:
     def kill(self):
         """The whole tree. A .cmd shim spawns node, and killing only the shim
         leaves the real agent running with nobody listening."""
+        self._wq.put(None)   # and the stdin writer thread with it
         try:
             proc.run(["taskkill", "/PID", str(self.p.pid), "/T", "/F"],
                      capture_output=True, timeout=10)
