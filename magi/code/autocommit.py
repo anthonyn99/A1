@@ -55,6 +55,7 @@ def _spawn(coro) -> asyncio.Task:
     task.add_done_callback(_bg.discard)
     return task
 
+
 PREFIX = "magi: "        # distinct from the hook's `auto:` and `auto: claude code`
 DEFAULT_WINDOW_MIN = 0
 BUSY_RETRY = 30          # seconds: a write task still running on the project

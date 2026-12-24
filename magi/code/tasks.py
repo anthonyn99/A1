@@ -63,6 +63,7 @@ def _spawn(coro) -> asyncio.Task:
     task.add_done_callback(_bg.discard)
     return task
 
+
 MAX_EVENTS = 4000        # a long task's transcript, capped so memory is bounded
 KEEP_FINISHED = 40       # finished tasks kept for reattaching, newest first
 APPROVAL_TIMEOUT = 300   # seconds; no answer is a No
