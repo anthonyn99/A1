@@ -23,7 +23,6 @@ const TARGETS = [
   'workers/taskhub-reminders/worker.js',
   'workers/personal-ai/worker.js',
   'workers/vault-files/worker.js',
-  'workers/studyos-files/worker.js',
   'V1/workers/studyos-files/worker.js',
 ];
 
