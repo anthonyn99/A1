@@ -749,6 +749,8 @@
         var ask = ui.open && !passDeclined;
         var u = await G.pass.signIn(auth, authM, { owner: readProfile() || undefined, prompt: ask, reload: false });
         if (!u) { if (ask) passDeclined = true; throw new Error('no-pass'); }
+        // Guardian's card hid the launcher and closed the panel: bring it back.
+        if (ask) reopenAfterPass = true;
       }
     }
     return { db: db, fs: fs };
@@ -758,7 +760,7 @@
      pass for Firestore, so LifeHub (or Beacon, the same code) brings Guardian in
      unpinned and marks the tag, which says "nobody here asks for the password". */
   var GUARDIAN_SRC = 'https://anthonyn99.github.io/A1/Guardian/guardian.js';
-  var gLoad = null, passDeclined = false;
+  var gLoad = null, passDeclined = false, reopenAfterPass = false;
   function guardianBorrowed() { return !!document.querySelector('script[data-a1-borrowed]'); }
   function borrowGuardian() {
     if (window.Guardian) return Promise.resolve(window.Guardian);
@@ -1034,6 +1036,7 @@
     lastVis = v;
     launchers.forEach(function (l) { if (l.hidden === v) l.hidden = !v; });
     if (!v) close();
+    else if (reopenAfterPass) { reopenAfterPass = false; if (!ui.open && ui.anchor && launchers.has(ui.anchor)) open(); }
   }
   function tick() { if (document.visibilityState === 'visible') applyVisible(false); }
   // A cheap local check twice a second — no DOM writes unless the answer
