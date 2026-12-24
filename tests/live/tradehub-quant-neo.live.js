@@ -7,11 +7,10 @@
 //      draws with the verdict chip; History keeps it
 //   3. a number in none of the turn's reads is marked (dotted), never struck or retried (IC4)
 //   4. the PC off and no lighter model: said plainly, with what still works, never a made-up reply (IC8)
-//   5. a browser unit picked beside Send answers the question, with no account figure in what it is sent
-//   6. Gemini picked beside Send: research with search, with no account figure on its sheet
-//   7. Deep dive hands the question to Orca
-//   8. Settings opens from the dock in a popup (the brief, What changed? and the sidebar: tradehub-neo-dock.live.js)
-//   9. the pink only on Iris's surfaces; 1280, 820, 390 px (panel, slide-over, sheet);
+//   (the browser-unit and Gemini picks went with the old engine, 2026-12-23; Deep dive is Claude's orca_deliberate
+//   tool, tradehub-iris-agent.live.js)
+//   5. Settings opens from the dock in a popup (the brief, What changed? and the sidebar: tradehub-neo-dock.live.js)
+//   6. the pink only on Iris's surfaces; 1280, 820, 390 px (panel, slide-over, sheet);
 //      no task over 50 ms while an answer streams; no uncaught error
 //
 // Run: node tests/live/tradehub-quant-neo.live.js   (SHOTS_DIR=… for screenshots;
@@ -104,29 +103,6 @@ const ok = (name, cond, extra) => {
   await doneA();
   const fl = await js(`var a=${lastA()}; return JSON.stringify({ text: a.innerText, chip: !!a.querySelector('[data-nq-verdict]') });`).then(JSON.parse);
   ok('said plainly, with what still works; no verdict, no made-up reply', /not reachable/.test(fl.text) && /Undo, redo, stop and going to a tab still work/.test(fl.text) && !fl.chip, JSON.stringify(fl));
-
-  console.log('\nA browser unit picked beside Send');
-  await pick('unit:deepseek/free');
-  const o0 = orca().filter((x) => x.p === '/v1/chat/completions').length;
-  await ask('Is AMD a buy here?');
-  await doneA();
-  const bq = orca().filter((x) => x.p === '/v1/chat/completions').slice(o0).map((x) => JSON.parse(x.body));
-  ok('the unit is asked once, with no account figure in what it was sent', bq.length === 1 && bq[0].model === 'deepseek/free' && !/52,310|Equity|win rate/i.test(JSON.stringify(bq[0].messages)), JSON.stringify(bq).slice(0, 400));
-  ok('...its reply is shown as the browser unit\'s', await js(`return /DeepSeek|browser unit/i.test(${lastA()}.innerText);`), await js(`return ${lastA()}.innerText.slice(0, 200);`));
-
-  console.log('\nGemini picked: research and Deep dive');
-  await pick('gemini');
-  const n1 = ai().length;
-  await ask('Why is TSLA down today?');
-  await doneA();
-  const g = ai().slice(n1).find((x) => x.p === '/ai/gemini');
-  ok('research goes to Gemini with search', g && g.body.job === 'search', JSON.stringify(ai().slice(n1).map((x) => [x.p, x.body && x.body.job])));
-  ok('...with no account figure on its sheet', g && !g.body.facts.some((f) => f.private || f.pack === 'portfolio' || f.pack === 'journal'));
-  await js(`window.__opened=[]; ${lastA()}.querySelector('[data-nq-deep]').click(); 1`);
-  for (let i = 0; i < 30 && !orca().some((x) => x.method === 'POST' && /^\/v1\/deliberations/.test(x.p)); i++) await sleep(150);
-  const dv = orca().find((x) => x.method === 'POST' && /^\/v1\/deliberations/.test(x.p));
-  ok('Deep dive hands the question to Orca, and opens no MAGI tab', dv && /TSLA/.test(dv.body || '') && await js(`return window.__opened.length === 0;`), JSON.stringify((api.posted.orca || []).slice(-4)).slice(0, 400));
-  await pick('haiku');
 
   console.log('\nSettings, from the dock');
   await js(`document.querySelector('[data-nq-dock] [data-nq-settings-btn]').click(); 1`);
