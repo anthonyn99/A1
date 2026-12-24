@@ -14,12 +14,16 @@
 // the fast lane) and against Iris's own `iris-agent` cap (lib/ledger.js CAPS), so the lighter model can never use up
 // the fast lane's day. Only providers that take OpenAI-style tools are asked (Workers AI is not); no retry storms:
 // one try per provider, the next one on a failure.
+//
+// A provider's per-minute limit (Groq's free plan takes about three of these steps a minute) is not a failure: the
+// answer is 429 { kind: 'busy', retryMs }, the step is given back to the day's allowance, the provider's health is left
+// alone (three "failures" would bench it for the whole fast lane), and the page asks again once that time has passed.
 import { fail, json } from './http.js';
 import { bodyOf } from './charts.js';
 import { Ledger, spend, CAPS, day } from './ledger.js';
 import { order, modelRows, modelFor, refusal, isReasoning, todayLine } from './ai.js';
 
-export const AGENT_BODY_MAX = 90_000, AGENT_TIMEOUT_MS = 30_000, AGENT_MAX_TOKENS = 1200;
+export const AGENT_BODY_MAX = 90_000, AGENT_TIMEOUT_MS = 30_000, AGENT_MAX_TOKENS = 1200, AGENT_BUSY_MAX_MS = 60_000;
 export const LIMITS = { system: 12_000, tools: 48, toolDesc: 2_000, toolSchema: 8_000, messages: 40, content: 16_000 };
 /** The providers that take tools the OpenAI way (Workers AI's binding does not). */
 export const TOOL_PROVIDERS = ['groq', 'nvidia', 'openrouter'];
@@ -87,6 +91,13 @@ export function messageOf(j) {
   return { content: String(m.content || '').trim(), tool_calls };
 }
 
+/** A 429's wait in ms when it is a per-minute limit; 0 when it is longer (the day's) or not a 429. */
+export function busyMs(r) {
+  if (r.status !== 429) return 0;
+  const h = r.headers && r.headers.get && r.headers.get('retry-after'), s = h == null || h === '' ? 15 : Number(h);
+  return s >= 0 && s * 1000 <= AGENT_BUSY_MAX_MS ? Math.max(1000, Math.ceil(s * 1000)) : 0;
+}
+
 async function askOne(env, L, P, model, p) {
   const blocked = L.blocked(P.id);
   if (blocked) return { ok: false, why: blocked };
@@ -103,6 +114,8 @@ async function askOne(env, L, P, model, p) {
         messages: [{ role: 'system', content: p.system }, ...p.messages] }),
     });
     status = r.status;
+    const retryMs = busyMs(r);
+    if (retryMs) return { ok: false, why: 'at its per-minute limit', retryMs };
     if (!r.ok) { const x = await refusal(env, P, model, r); throw new Error(x.why); }
     const msg = messageOf(await r.json());
     if (!msg.content && !msg.tool_calls.length) throw new Error('an empty answer');
@@ -121,15 +134,21 @@ export async function agent(env, req) {
   if (!(await spend(env, 'iris-agent', 1, await agentCap(env)))) throw fail(429, 'Iris\'s lighter model has used its steps for today', { kind: 'rate_limited' });
   const L = await Ledger.load(env);
   const tried = [];
+  let retryMs = 0;
   try {
     const rows = await modelRows(env);
     for (const P of order(env, L).filter((x) => TOOL_PROVIDERS.includes(x.id))) {
       const model = await modelFor(env, L, P, rows, Date.now());
       const r = await askOne(env, L, P, model, p);
       if (r.ok) return json({ ok: true, provider: P.id, model, message: r.message, ms: r.ms, tried });
+      if (r.retryMs) retryMs = retryMs ? Math.min(retryMs, r.retryMs) : r.retryMs;
       tried.push({ provider: P.id, model, why: r.why });
     }
   } finally { await L.flush(); }
+  if (retryMs) {
+    await spend(env, 'iris-agent', -1, 0);   // no step was taken: give it back
+    throw fail(429, 'the lighter model is at its per-minute limit', { kind: 'busy', retryMs, tried });
+  }
   if (!tried.length) tried.push({ provider: 'fast lane', why: 'no provider that takes tools has a key' });
   throw fail(503, 'no AI provider answered', { tried });
 }

@@ -396,6 +396,16 @@ function readSse(text) {
     P.reset(); P.plan[GROQ] = [{ body: { choices: [{ message: { content: '', tool_calls: [{ id: 'c9', function: { name: 'charts', arguments: '{not json' } }] } }] } }];
     r = await call(e2, '/ai/agent', { method: 'POST', body: STEP });
     ok('a call whose arguments are not JSON is kept with args null (the page answers it as an error)', r.status === 200 && r.body.message.tool_calls[0].args === null);
+    { // Groq's per-minute limit: "ask again in N s", not a failure
+      const e3 = await mkEnv({}, false);
+      P.reset(); P.plan[GROQ] = [{ status: 429 }];
+      const busy = [];
+      for (let i = 0; i < 4; i++) busy.push(await call(e3, '/ai/agent', { method: 'POST', body: STEP }));
+      ok('at the per-minute limit: 429 busy with the wait, every time (the provider is never benched for it)', busy.every((x) => x.status === 429 && x.body.kind === 'busy' && x.body.retryMs === 15000), JSON.stringify(busy.map((x) => x.body)));
+      ok('...and no step of the day is used up', (await usage(e3))['iris-agent'] === 0, JSON.stringify(await usage(e3)));
+      const H = (v) => ({ status: 429, headers: { get: () => v } });
+      ok('...the wait is the provider\'s own; a wait past a minute (the day\'s limit) is a plain refusal', AG.busyMs(H('7.5')) === 7500 && AG.busyMs(H('3600')) === 0 && AG.busyMs({ status: 500 }) === 0);
+    }
     const bad = [{ ...STEP, tools: [{ name: 'bad name!' }] }, { ...STEP, messages: [] }, { ...STEP, messages: [{ role: 'system', content: 'x' }] }, { ...STEP, messages: [{ role: 'assistant', content: 'x' }] }, { ...STEP, tools: Array.from({ length: 60 }, (_, i) => ({ name: 't' + i })) }];
     ok('a malformed step is refused (400) and asks nothing', (await Promise.all(bad.map((b) => call(e2, '/ai/agent', { method: 'POST', body: b })))).every((x) => x.status === 400));
     ok('no Orca key: refused', (await call(e2, '/ai/agent', { method: 'POST', body: STEP, key: null })).status === 401);
