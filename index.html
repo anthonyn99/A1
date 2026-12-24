@@ -24051,6 +24051,10 @@ function attachPanelDrag(item,app,panel,orderArr,itemClass,dataAttr,who){
     dragging=false;
     document.removeEventListener('pointermove',onMove);
     document.removeEventListener('touchmove',onMove);
+    // Only one of the two ends fires: drop the other, or (touchend on a desktop)
+    // it stayed on the document for good, holding this row.
+    document.removeEventListener('pointerup',onUp);
+    document.removeEventListener('touchend',onUp);
     if(ghost){ ghost.remove(); ghost=null; }
     panel.querySelectorAll('.'+itemClass).forEach(function(b){ b.style.boxShadow=''; });
     if(moved){
@@ -24951,6 +24955,8 @@ function attachSettingsDrag(grip,row,container,profile){
     dragging=false;
     document.removeEventListener('pointermove',move);
     document.removeEventListener('touchmove',move);
+    document.removeEventListener('pointerup',up);   // the end that did not fire (see attachPanelDrag)
+    document.removeEventListener('touchend',up);
     row.style.opacity='';
     if(moved){
       var ids=rowsArr().map(function(r){ return r.getAttribute('data-link-id'); });
