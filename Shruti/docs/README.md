@@ -40,7 +40,7 @@ Live: https://anthonyn99.github.io/A1/shruti.html
 | `text.js` | DOM-free helpers: a block's spoken text, segments, words, lining the voice's words up with the page's |
 | `styles.css` | the one stylesheet (Tony = MAGI look, Veda = StudyOS look) |
 | `books/gita/` | the shipped Gita: `book.json` (contents), `ch00.json` (introduction), `ch01.json`–`ch18.json`, `lessons.json`, `lessons-more.json` (each lesson's popup detail) |
-| `books/gita/media/` | ready-made media: read-aloud for the introduction and all 18 chapters (Libby, the default read-aloud voice since 2026-10-22; before that Ava; `chNN-read.mp3/.json`, listed in `index.json`) the podcast for all 18 chapters (Sonia and Brian; `chNN-podcast.mp3/.json`, listed in `podcasts.json`) and the video narration for all 18 chapters (Sonia; `chNN-video.mp3/.json`, listed in `videos.json`) |
+| `books/gita/media/` | ready-made media: read-aloud for the introduction and all 18 chapters (Libby, the default read-aloud voice since 2026-10-22; before that Ava; `chNN-read.mp3/.json`, listed in `index.json`) the podcast for all 18 chapters (Sonia and Brian; `chNN-podcast.mp3/.json`, listed in `podcasts.json`) and the video narration for all 18 chapters (Sonia; `chNN-video.mp3/.json`, listed in `videos.json`). **Re-recordings go to Drive (Tony, 2026-12-24):** a rebuilt MP3 is uploaded to Tony's Drive by `tools/drive.py` and its index entry keeps the permanent link plus `bytes`; only the `.json` transcripts stay here. The pre-commit hook leaves any new or changed MP3 here out of git (see "Ready-made audio lives on Drive") |
 | `books/gita/study/`, `books/gita/study.json` | the ready-made study sets, written by Claude: `chNN.json` = `{n, title, flashcards:[{front, back, ref, L}], quiz:[{text, options:{A..D}, correct, why, L}], mindmap:{root, branches:[{text, L, children:[{text, L}]}]}, slides:[{title, bullets, L}]}` for the introduction and all 18 chapters; every lesson tagged (`L`) in the flashcards, the slides and the mind map. `study.json` lists them with their counts (`node Shruti/tools/study-index.js`) |
 | `books/gita/scripts/` | the podcast and video scripts, written by Claude: `chNN-podcast.json` = `{hosts, segments:[{title, turns:[{s, t, L}]}]}`; `chNN-video.json` = `{narrator, scenes:[{layout, headline, visual, say, L, ref, beyond}]}`. Every lesson of the chapter is tagged (`L`) where it is taught and has its own part or scene |
 | `worker/` | `shruti-drive`, the Google Drive media worker (deployed to account 2) |
@@ -226,6 +226,7 @@ In Google Cloud Console, project `task-dashboard-d2b53` (the one OneInbox uses):
 - `node Shruti/tests/reader.live.js`: the reader and read-aloud (Aa, partial highlights, bookmarks,
   resume, the shipped narration playing and lighting words, seek, speed, sleep, live Orca speech,
   Save narration), Tony at 1280 and Veda at 390. Clicks that start audio are real mouse events.
+- `node Shruti/tests/drive-audio.test.js`: re-recorded MP3s go to Drive (the three tools, `shippedUrl`, every index entry is a repo file or a permanent link, the pre-commit guard, `drive.py` against a fake worker).
 - `node Shruti/tests/podcast.test.js`: the silent clip's format, every script (two hosts, every lesson tagged and given a part), every episode (matches its script, times from bytes, word timings), `build()` with a fake voice.
 - `node Shruti/tests/podcast.live.js`: the Listen tab (turns, parts, lessons, play, lit turn and word, part chips, tap a word, subtitles, speed, read-aloud and the episode pausing each other, `build()`/`save()`), Tony at 1280 and Veda at 390.
 - `node Shruti/tests/video.test.js`: every video script (one narrator, layouts, every lesson on its own scene in order, verses that exist, text that fits) and every built video (matches its script, verses exactly the book's, times from bytes, whole Edge frames, words line up, captions cover every word), and the timing helpers.
@@ -276,6 +277,24 @@ node ../tests/content.test.js
 ```
 
 The sources are in `C:\Users\antho\Desktop\Gita\` (the IGS PDF and the notes PDFs).
+
+### Ready-made audio lives on Drive (2026-12-24)
+
+Tony: "future re-recordings go to drive, so Git stops stacking memory". Every MP3 byte
+committed stays in A1's history for good, and the three October re-recordings left about
+517 MB of old copies there. So `narrate.py`, `podcast.py` and `video.py` hand each finished
+MP3 to `tools/drive.py`: it goes up through `shruti-drive` (`PUT /f`, Tony's Drive, folder
+`Shruti/<book>/<chapter>/`), the index entry gets the permanent link (`mp3`) and its size
+(`bytes`), the Drive copy it replaces is deleted, and a repo copy it replaces is removed
+from the working tree (a deletion, never new bytes). The page plays a link through
+`media.js shippedUrl`. The `.json` transcripts stay in the repo. The files already here
+stay until a chapter is re-recorded; the old history is never rewritten.
+
+- **The key:** Tony's Orca key (Shruti Settings), as `SHRUTI_ORCA_KEY` or one line in
+  `%USERPROFILE%\.shruti\orca-key` (local only; on A1-Priv `docs/TradeHub/new-pc.md`).
+- **The guard:** `.githooks/pre-commit` section 6 unstages any added or changed MP3 under
+  `Shruti/books/*/media/` (never blocks the commit). `node Shruti/tests/drive-audio.test.js`
+  checks the tools, the page, every index entry, the hook, and `drive.py` against a fake worker.
 
 The ready-made narrations (need edge-tts 7.3.1 or newer, which MAGI's venv has):
 
