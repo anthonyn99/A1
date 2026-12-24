@@ -22,12 +22,9 @@ jobs:
       newshub: ${{ steps.filter.outputs.newshub }}
       warroom: ${{ steps.filter.outputs.warroom }}
       personalai: ${{ steps.filter.outputs.personalai }}
-      studyosfiles: ${{ steps.filter.outputs.studyosfiles }}
-      # deploy-studyos-ai gates on this and it was never declared here, so the
-      # expression resolved to empty, the job skipped on every run, and
-      # studyos-ai was never deployed at all. Adding a filter and a deploy job
-      # is not enough — the output has to be forwarded out of this job too.
-      studyosai: ${{ steps.filter.outputs.studyosai }}
+      # A deploy job's filter output has to be forwarded out of this job too:
+      # one that was not resolved to empty, so its job skipped on every run
+      # (tests/worker-deploy.test.js checks every output is declared).
       vaultfiles: ${{ steps.filter.outputs.vaultfiles }}
       keychainsync: ${{ steps.filter.outputs.keychainsync }}
       vaultpwsync: ${{ steps.filter.outputs.vaultpwsync }}
@@ -53,10 +50,6 @@ jobs:
               - 'workers/warroom-api/**'
             personalai:
               - 'workers/personal-ai/**'
-            studyosfiles:
-              - 'workers/studyos-files/**'
-            studyosai:
-              - 'workers/studyos-ai/**'
             vaultfiles:
               - 'workers/vault-files/**'
             keychainsync:
@@ -167,38 +160,6 @@ jobs:
           apiToken: ${{ secrets.CF_API_TOKEN }}
           wranglerVersion: "4"
           workingDirectory: workers/personal-ai
-
-  deploy-studyos-files:
-    needs: changes
-    if: ${{ needs.changes.outputs.studyosfiles == 'true' || github.event_name == 'workflow_dispatch' }}
-    runs-on: ubuntu-latest
-    concurrency: { group: deploy-studyos-files, cancel-in-progress: false }
-    steps:
-      - uses: actions/checkout@v4
-        with: { ref: main }
-      - uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CF_API_TOKEN }}
-          wranglerVersion: "4"
-          workingDirectory: workers/studyos-files
-
-  # The StudyOS pipeline (upgrade spec Phase 1). Needs two things set once,
-  # outside CI, before its first deploy succeeds:
-  #   wrangler kv namespace create JOBS     -> paste the id into its wrangler.toml
-  #   wrangler secret put ANTHROPIC_API_KEY -> never committed, never sent to a client
-  deploy-studyos-ai:
-    needs: changes
-    if: ${{ needs.changes.outputs.studyosai == 'true' || github.event_name == 'workflow_dispatch' }}
-    runs-on: ubuntu-latest
-    concurrency: { group: deploy-studyos-ai, cancel-in-progress: false }
-    steps:
-      - uses: actions/checkout@v4
-        with: { ref: main }
-      - uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CF_API_TOKEN }}
-          wranglerVersion: "4"
-          workingDirectory: workers/studyos-ai
 
   deploy-vault-files:
     needs: changes
