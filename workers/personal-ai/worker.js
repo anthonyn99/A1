@@ -3767,6 +3767,8 @@ async function handleFuel(body, env) {
 // goes to KV (its writes are the daily limit). Mixes (RD…) and private lists
 // have no playlist page: { ok: false, error: 'unavailable' }. &fresh=1 (the
 // playlist's Refresh button) skips the cached answer and stores the new one.
+// `partial: true`: a later page did not answer (asked twice), so videos are missing
+// from the end; the reader keeps those it holds, and the answer is not cached.
 const YT_MAX = 500;
 const YT_CACHE_S = 600;
 const YT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
@@ -3811,21 +3813,25 @@ async function handleYtPlaylist(url, ctx) {
   if (!d || !out.videos.length) return json({ ok: false, error: 'unavailable' });
   const md = d.metadata && d.metadata.playlistMetadataRenderer;
   const key = (page.match(/"INNERTUBE_API_KEY":"([^"]+)"/) || [])[1], ver = (page.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/) || [])[1];
+  let partial = !!(out.next && !ver), missed = 0;
   while (out.next && out.videos.length < YT_MAX && ver) {
-    const token = out.next; out.next = null;
+    if (missed > 1) { partial = true; break; }
+    const token = out.next, before = out.videos.length;
     try {
       const r = await fetch('https://www.youtube.com/youtubei/v1/browse?prettyPrint=false' + (key ? '&key=' + key : ''), {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': YT_UA },
         body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: ver, hl: 'en' } }, continuation: token }) });
-      if (!r.ok) break;
-      const j = await r.json(); const before = out.videos.length;
-      ytWalk(j.onResponseReceivedActions, out);
-      if (out.videos.length === before) break;
-    } catch (e) { break; }
+      if (!r.ok) { missed++; continue; }
+      const j = await r.json(), got = ytWalk(j.onResponseReceivedActions, { videos: [], next: null });
+      if (!got.videos.length && !got.next) break;   // the end (YouTube names a last page that is empty)
+      if (got.next === token) { missed++; continue; }
+      out.videos.push(...got.videos); out.next = got.next; missed = 0;
+      if (out.videos.length === before) { missed++; }
+    } catch (e) { missed++; }
   }
   const seen = new Set(), videos = out.videos.filter((v) => !seen.has(v.id) && seen.add(v.id)).slice(0, YT_MAX);
-  const body = JSON.stringify({ ok: true, list, title: String((md && md.title) || '').slice(0, 120), videos, more: !!out.next || out.videos.length > YT_MAX });
-  if (ctx) ctx.waitUntil(cache.put(ckey, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + YT_CACHE_S } })));
+  const body = JSON.stringify({ ok: true, list, title: String((md && md.title) || '').slice(0, 120), videos, more: partial || out.videos.length > YT_MAX || (!!out.next && out.videos.length >= YT_MAX), ...(partial ? { partial: true } : {}) });
+  if (ctx && !partial) ctx.waitUntil(cache.put(ckey, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + YT_CACHE_S } })));
   return new Response(body, { headers: { 'Content-Type': 'application/json', ...cors() } });
 }
 
@@ -3969,16 +3975,17 @@ async function handleIgPx(url, req, ctx) {
 //   POST /ig/connect    {sessionid}      → { ok, key }  checks the session
 //        against Instagram first; a new key every time. Replacing a session
 //        for a DIFFERENT Instagram account needs the current key.
-//   POST /ig/collection {key, cid, quick, from} → { ok, cid, posts, drop, more, next }
-//        quick: the newest saves only, for the automatic checks; otherwise
-//        IG_SYNC_PAGES pages of the saved feed from `from` (see below).
+//   POST /ig/collection {key, cid, quick, from} → { ok, cid, list, posts, drop, more, next }
+//        list: true = Instagram's own list of the collection, from `from`;
+//        false = the saved feed (see igCollPages). quick counts there only:
+//        the newest saves, otherwise IG_SYNC_PAGES pages.
 //   POST /ig/disconnect {key}            → forgets the session.
 // The key lives in Tony's Everwell settings, like the posts it reads, so it
 // opens nothing his settings do not already show. Only these reads are ever
 // made with the session: no writes, no other account, no other endpoint.
 const IG_APP_ID = '936619743392459';
 const IG_SYNC_PAGES = 10;   // per call: ~15 s (Instagram takes ~1.5 s a page), so Everwell merges as it goes
-const IG_QUICK_PAGES = 2;  // the automatic checks: the newest ~40 saves
+const IG_QUICK_PAGES = 2;  // of the saved feed, when that is all there is: the newest ~40 saves
 const IG_SESS_KEY = 'ig_sess';
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function sha256(t) { return b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(t))))); }
@@ -4068,20 +4075,48 @@ async function handleIgDisconnect(body, env) {
   await env.TOKEN_CACHE.delete(IG_SESS_KEY);
   return json({ ok: true });
 }
-// Instagram retired the web route for one collection (feed/collection/<id>/posts/
-// answers its HTML app shell, found 2026-11-05), so a collection is read out of
-// the saved feed: every saved post, newest save first, each naming the
-// collections it is in (saved_collection_ids). One call reads IG_SYNC_PAGES
-// pages from `from` (Instagram's cursor) and answers `next` when more are
-// there; Everwell chains calls for a whole read. `drop`: the posts this call
-// saw that are NOT in the collection (taken out of it, or never in it), so a
-// read that stops early can still take them out.
+// One collection, whole. Instagram's own list of it (feed/collection/<id>/posts/,
+// about 12 posts a page) answers again with IG_WEB_HDR (2026-12-24; from
+// 2026-11-05 it gave its HTML app shell), so every sync reads the collection to
+// its end: an old save moved into it counts too, which the newest saves alone
+// never showed (Tony: "synced 1h ago", then Refresh found one more).
+// If the list gives the app shell again, the caller falls back to the saved
+// feed: every saved post, newest save first, each naming its collections
+// (saved_collection_ids). `drop`: the posts that read saw outside the collection.
+const IG_LIST = 'c:';   // marks a cursor of the collection's own list; the saved feed's has no mark
+/** Up to `pages` pages from `cursor` → { posts, next, read } | { why } | { shell: true } (no list: use the saved feed). */
+export async function igCollPages(cid, s, cursor = '', pages = IG_SYNC_PAGES, api = igApi) {
+  const posts = [], seen = new Set();
+  let next = cursor, read = 0, why = null;
+  while (read < pages) {
+    const t = await api('feed/collection/' + cid + '/posts/' + (next ? '?max_id=' + encodeURIComponent(next) : ''), s);
+    if (!t.j || !Array.isArray(t.j.items)) {
+      if (read) { why = t.why || 'unavailable'; break; }   // what was read is still good
+      // A page that is not JSON is the app shell or the login page: the saved feed tells which.
+      if (!cursor && (t.j || !t.said || t.said.ct !== 'application/json') && t.why !== 'unreachable' && t.why !== 'busy') return { shell: true };
+      return { why: t.why || 'unavailable' };
+    }
+    read++;
+    for (const x of t.j.items) { const q = igPostOf(x && (x.media || x)); if (q && !seen.has(q.c)) { seen.add(q.c); posts.push(q); } }
+    const to = t.j.more_available && t.j.next_max_id ? String(t.j.next_max_id) : '';
+    if (t.j.more_available && (!to || to === next)) { why = 'unavailable'; break; }   // more, with no way there: not the end
+    next = to;
+    if (!next || posts.length >= 600) break;
+  }
+  return { posts, next, read, whole: !next && !why };
+}
 async function handleIgCollection(body, env) {
   const cid = String((body && body.cid) || ''), quick = !!(body && body.quick);
   const from = typeof (body && body.from) === 'string' && /^[\w:=+\/-]{1,400}$/.test(body.from) ? body.from : '';
   if (!/^(\d{5,25}|all)$/.test(cid)) return json({ ok: false, error: 'bad cid' }, 400);
   const g = await igSess(env, body && body.key);
   if (!g.s) return json({ ok: false, error: g.why }, g.why === 'bad-key' ? 403 : 200);
+  if (cid !== 'all' && (!from || from.startsWith(IG_LIST))) {
+    const c = await igCollPages(cid, g.s, from.slice(IG_LIST.length));
+    if (c.why) return json({ ok: false, error: c.why });
+    if (!c.shell) return json({ ok: true, cid, quick, list: true, more: !c.whole, next: c.next ? IG_LIST + c.next : '', read: c.read, posts: c.posts.slice(0, 600), drop: [] });
+    console.warn('[ig] collection list gave no JSON; reading the saved feed');
+  }
   const posts = [], drop = [], seen = new Set();
   let max = from, more = false, read = 0;
   for (let i = 0; i < (quick ? IG_QUICK_PAGES : IG_SYNC_PAGES); i++) {
@@ -4102,7 +4137,7 @@ async function handleIgCollection(body, env) {
     max = more ? String(t.j.next_max_id) : '';
     if (!more || posts.length >= 600) break;
   }
-  return json({ ok: true, cid, quick, more, next: more ? max : '', read, posts: posts.slice(0, 600), drop });
+  return json({ ok: true, cid, quick, list: false, more, next: more ? max : '', read, posts: posts.slice(0, 600), drop });
 }
 
 // POST /ig/posts {key, cid, codes} → { ok, posts, out, miss }: the posts
@@ -4231,13 +4266,14 @@ async function handleContentNew(req, body, env) {
 }
 
 // Playbook Content has its own Firestore document, and everything in it refreshes by itself at 6 AM Mountain (Tony
-// 2026-12-14): the Instagram collections ('ig': Instagram's newest saves, read once) and the opened YouTube playlists
+// 2026-12-14): the Instagram collections ('ig': each read to its end) and the opened YouTube playlists
 // ('yt'). The cron fires every 10 minutes of that hour and each firing does at most ONE part, the first not done today
 // (each is a big page to parse), so a part that could not be reached is tried again the same morning. What happened is
 // kept in KV (CONTENT_DAY_KEY), so once both are done a firing costs one KV read. An Instagram refusal (signed out, a
 // checkpoint) is final for the day: asking again earns a checkpoint.
-// A check that found nothing new still stamps igc.at, so "synced" on the tile is the last real check.
-export function igMorningMerge(list, seen, at) {
+// "Synced" on the tile (igc.at) is stamped only by a read that reached the collection's end, also when nothing changed.
+// `seen`: posts with their collections; `whole`: the collections read to the end (what is not in `seen` has left them).
+export function igMorningMerge(list, seen, at, whole = new Set()) {
   let changed = false;
   const next = (Array.isArray(list) ? list : []).map((it) => {
     const cid = String(it?.igc?.cid || '');
@@ -4245,16 +4281,17 @@ export function igMorningMerge(list, seen, at) {
     const old = Array.isArray(it.posts) ? it.posts : [];
     const fresh = seen.filter((x) => cid === 'all' || x.ids.includes(cid));
     const freshCodes = new Set(fresh.map((x) => x.q.c));
+    const all = whole.has(cid), stamp = all ? { ...it.igc, at, full: at } : it.igc;
     const dropped = new Set(seen.filter((x) => cid !== 'all' && !x.ids.includes(cid)).map((x) => x.q.c));
     const oldCodes = new Set(old.map((x) => x.c));
     const added = fresh.filter((x) => !oldCodes.has(x.q.c)).map((x) => x.q);
-    const kept = old.filter((x) => !dropped.has(x.c)).map((x) => freshCodes.has(x.c) ? fresh.find((f) => f.q.c === x.c).q : x);
+    const kept = old.filter((x) => (all ? freshCodes.has(x.c) : !dropped.has(x.c))).map((x) => freshCodes.has(x.c) ? fresh.find((f) => f.q.c === x.c).q : x);
+    if (!added.length && kept.length === old.length && !all) return it;
     changed = true;
-    if (!added.length && kept.length === old.length) return { ...it, igc: { ...it.igc, at } };
     const posts = added.concat(kept).slice(0, 600).map((x) => ({ ...x }));
     for (let i = posts.length - 1; i >= 0 && JSON.stringify(posts).length > 300000; i--) delete posts[i].m;
     for (let i = posts.length - 1; i >= 0 && JSON.stringify(posts).length > 300000; i--) delete posts[i].i;
-    return { ...it, posts, igc: { ...it.igc, at } };
+    return { ...it, posts, igc: stamp };
   });
   return { changed, next };
 }
@@ -4266,6 +4303,8 @@ export function igMorningDue(at) {
 export function ytMorningMerge(it, j) {
   const vs = (j.videos || []).filter((v) => v && /^[A-Za-z0-9_-]{11}$/.test(v.id)).map((v) => ({ id: v.id, title: String(v.title || '').slice(0, 120) }));
   const pos = new Map((Array.isArray(it.order) ? it.order : []).map((id, i) => [id, i]));
+  // A list cut short on YouTube's side never takes a video out.
+  if (j.partial) { const got = new Set(vs.map((v) => v.id)); vs.push(...(it.videos || []).filter((v) => v && !got.has(v.id))); }
   const videos = !pos.size ? vs : vs.filter((v) => !pos.has(v.id)).concat(vs.filter((v) => pos.has(v.id)).sort((a, b) => pos.get(a.id) - pos.get(b.id)));
   if (!videos.length || (JSON.stringify(videos) === JSON.stringify(it.videos) && !!it.more === !!j.more)) return it;
   return { ...it, videos, more: !!j.more };
@@ -4273,7 +4312,28 @@ export function ytMorningMerge(it, j) {
 const ytListOf = (it) => { try { const u = new URL(String(it?.url || '')); return /(^|\.)youtube\.com$/.test(u.hostname) ? u.searchParams.get('list') : null; } catch (e) { return null; } };
 
 const CONTENT_DAY_KEY = 'tradehub_content_day', CONTENT_REFUSED = new Set(['expired', 'checkpoint', 'not-connected']);
-async function contentSaves(s) {   // Instagram's newest saves → [{ q: the post, ids: its collections }]
+const CONTENT_PAGES = 12;   // Instagram pages a firing: a big set of collections takes several firings
+/** Each collection of `cids` read to its end, as many as fit in CONTENT_PAGES → { seen, whole, left } (left: for the next firing). */
+export async function contentCollections(cids, s, api = igApi) {
+  const seen = [], whole = new Set(), left = [];
+  let pages = 0, shell = false;
+  for (const cid of cids) {
+    if (cid === 'all' || shell) { shell = true; continue; }
+    if (pages >= CONTENT_PAGES) { left.push(cid); continue; }
+    const at = seen.length;
+    let cursor = '', c;
+    do {   // one collection is always finished: 30 pages is past the 600 posts Content keeps
+      c = await igCollPages(cid, s, cursor, 6, api);
+      if (c.shell) { shell = true; break; }
+      if (c.why) { const e = new Error(c.why); e.why = c.why; throw e; }
+      pages += c.read; cursor = c.next;
+      for (const q of c.posts) seen.push({ q, ids: [cid] });
+    } while (cursor && !c.whole && seen.length - at < 600 && pages < 30);
+    if (!c.shell) { if (c.whole) whole.add(cid); else if (seen.length - at < 600) left.push(cid); }
+  }
+  return { seen, whole, left, shell };
+}
+async function contentSaves(s) {   // the fallback: Instagram's newest saves → [{ q: the post, ids: its collections }]
   const seen = [], codes = new Set();
   let cursor = '';
   for (let page = 0; page < IG_QUICK_PAGES; page++) {
@@ -4289,21 +4349,28 @@ async function contentSaves(s) {   // Instagram's newest saves → [{ q: the pos
   return seen;
 }
 /** One part of Content's refresh → what it did, in a word or two. Throws when it should be tried again. */
-async function refreshContent(env, part, at) {
+async function refreshContent(env, part, at, force = null) {
   const token = await getGoogleAccessToken(env);
   const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/dashboards/tradehub_content`;
   const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
   if (r.status === 404) return 'nothing linked';
   if (!r.ok) throw new Error('settings read ' + r.status);
   const doc = await r.json(), list = fsDecode(doc.fields?.items);
-  let next = list, said = 'nothing linked';
+  let next = list, said = 'nothing linked', left = 0;
   if (part === 'ig') {
     if (!Array.isArray(list) || !list.some((it) => /^(\d{5,25}|all)$/.test(String(it?.igc?.cid || '')))) return said;
     const s = await env.TOKEN_CACHE.get(IG_SESS_KEY, 'json');
     if (!s?.sid) { const e = new Error('not-connected'); e.why = 'not-connected'; throw e; }
-    const seen = await contentSaves(s), had = new Set(list.flatMap((it) => (it?.igc && it.posts) || []).map((p) => p.c));
-    next = igMorningMerge(list, seen, at).next;
-    said = next.flatMap((it) => (it?.igc && it.posts) || []).filter((p) => !had.has(p.c)).length + ' new';
+    const had = new Set(list.flatMap((it) => (it?.igc && it.posts) || []).map((p) => p.c));
+    // Those not yet read to the end since 6 AM (an earlier firing did the others); { force } reads them all.
+    const since = force ? at : at - at % 3600000;
+    const cids = [...new Set(list.filter((it) => /^(\d{5,25}|all)$/.test(String(it?.igc?.cid || '')) && !(Number(it.igc.full) >= since)).map((it) => String(it.igc.cid)))];
+    const c = await contentCollections(cids, s);
+    next = igMorningMerge(list, c.seen, at, c.whole).next;
+    // No list from Instagram (or "all saved", which has none): the newest saves only add, and "synced" stays as it was.
+    if (c.shell) next = igMorningMerge(next, (await contentSaves(s)).map((x) => ({ q: x.q, ids: x.ids.filter((id) => !c.whole.has(id)) })), at).next;
+    left = c.left.length;
+    said = next.flatMap((it) => (it?.igc && it.posts) || []).filter((p) => !had.has(p.c)).length + ' new' + (left ? ', ' + left + ' left' : '');
   } else {
     if (!Array.isArray(list) || !list.some((it) => it?.expanded && it.videos && ytListOf(it))) return said;
     let missed = 0, changed = 0;
@@ -4324,6 +4391,7 @@ async function refreshContent(env, part, at) {
   if (doc.updateTime) patch.searchParams.set('currentDocument.updateTime', doc.updateTime);   // an edit made meanwhile wins; the next firing tries again
   const wr = await fetch(patch, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { items: fsEncode(next), savedAt: fsEncode(Date.now()) } }) });
   if (!wr.ok) throw new Error('settings patch ' + wr.status);
+  if (left) throw new Error(said);   // saved what it read; the next firing reads the rest
   return said;
 }
 /** The next part due today, run and recorded → the day's record { day, ig, yt } (each { done, said, at }). */
@@ -4335,7 +4403,7 @@ export async function runTradeHubContentCron(env, at = Date.now(), { force = nul
   if (rec?.day !== day) rec = { day };
   const part = force || ['ig', 'yt'].find((p) => !rec[p]?.done);
   if (!part) return rec;
-  try { rec[part] = { done: true, said: await run(env, part, at), at }; }
+  try { rec[part] = { done: true, said: await run(env, part, at, force), at }; }
   catch (e) {
     rec[part] = { done: CONTENT_REFUSED.has(e?.why), failed: true, said: String(e?.message || e).slice(0, 120), at };
     console.warn('[tradehub-content] 6 AM', part, rec[part].said);
@@ -4346,13 +4414,6 @@ export async function runTradeHubContentCron(env, at = Date.now(), { force = nul
 // POST /ig/content/sync (the same key as /ig/content/new) → { ok, record }: today's record; { part: 'ig' | 'yt' } runs it now.
 async function handleContentSync(req, body, env) {
   if (!(await contentKeyOk(req, env))) return json({ ok: false, error: 'bad-key' }, 403);
-  // { probe: cid }: what Instagram's own list of one collection answers now (status, type, counts; no post, no session).
-  if (/^\d{5,25}$/.test(String(body?.probe || ''))) {
-    let s = null; try { s = await env.TOKEN_CACHE.get(IG_SESS_KEY, 'json'); } catch (e) {}
-    if (!s?.sid) return json({ ok: false, error: 'not-connected' });
-    const t = await igApi('feed/collection/' + body.probe + '/posts/', s), it = (t.j && t.j.items) || [];
-    return json({ ok: !!t.j, why: t.why || null, said: t.said || null, items: it.length, read: it.map((x) => igPostOf(x?.media || x)).filter(Boolean).length, more: !!(t.j && t.j.more_available), next: !!(t.j && t.j.next_max_id), keys: t.j ? Object.keys(t.j).slice(0, 12) : [] });
-  }
   if (['ig', 'yt'].includes(body?.part)) return json({ ok: true, record: await runTradeHubContentCron(env, Date.now(), { force: body.part }) });
   return json({ ok: true, record: env.TOKEN_CACHE ? await env.TOKEN_CACHE.get(CONTENT_DAY_KEY, 'json') : null });
 }
