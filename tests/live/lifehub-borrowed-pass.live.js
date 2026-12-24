@@ -32,19 +32,21 @@ const ORCA = 'https://orca.vedapatel05.workers.dev';
 const LOCK = 'https://taskhub-reminders.av1.workers.dev';
 const PAGE = ORCA + '/lifehub-pass-test';
 
-// The fake, signed out until signInWithCustomToken; a refused listener until then.
+// The fake, signed out until signInWithCustomToken; a refused listener until
+// then. The page imports the module once per SDK URL (app, auth, firestore are
+// separate instances), so the signed-in state lives on window, shared by all.
 function replaceOnce(src, a, b) {
   if (src.indexOf(a) < 0) throw new Error('fake-firebase.js changed; update this test: ' + a.slice(0, 60));
   return src.replace(a, b);
 }
 let MODULE = FAKE_FIREBASE_MODULE;
-MODULE = replaceOnce(MODULE, 'const AUTH = { currentUser: USER,', 'const AUTH = { currentUser: W.__fakeSignedOut ? null : USER,');
+MODULE = replaceOnce(MODULE, 'const AUTH = { currentUser: USER,', 'const AUTH = { get currentUser() { return W.__fakeSignedOut ? null : USER; },');
 MODULE = replaceOnce(MODULE, 'export const signInWithCustomToken = () => Promise.resolve({ user: USER });',
-  'export const signInWithCustomToken = () => { W.__signIns = (W.__signIns || 0) + 1; AUTH.currentUser = USER; return Promise.resolve({ user: USER }); };');
+  'export const signInWithCustomToken = () => { W.__signIns = (W.__signIns || 0) + 1; W.__fakeSignedOut = false; return Promise.resolve({ user: USER }); };');
 MODULE = replaceOnce(MODULE, 'export const onAuthStateChanged = (a, cb) => { setTimeout(() => cb(USER), 0);',
   'export const onAuthStateChanged = (a, cb) => { setTimeout(() => cb(AUTH.currentUser), 0);');
 MODULE = replaceOnce(MODULE, '  fs.listeners.push(l);\n',
-  "  fs.listeners.push(l);\n  if (!AUTH.currentUser) { l.dead = true; W.__refused = (W.__refused || 0) + 1; setTimeout(() => err && err(Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' })), 0); return () => {}; }\n");
+  "  fs.listeners.push(l);\n  if (W.__fakeSignedOut) { l.dead = true; W.__refused = (W.__refused || 0) + 1; setTimeout(() => err && err(Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' })), 0); return () => {}; }\n");
 
 const HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>ORCA (test)</title>
 <script>window.__fakeSignedOut = true;</script></head>
