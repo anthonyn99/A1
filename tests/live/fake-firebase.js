@@ -174,6 +174,8 @@ export const doc = (db, ...p) => { const path = joinPath(p); return { path, id: 
 export const collection = (db, ...p) => { const path = joinPath(p); return { path, id: path.split('/').pop(), type: 'collection' }; };
 export const query = (c) => c;
 export const where = () => ({}); export const orderBy = () => ({}); export const limit = () => ({});
+// count() for Shared/feedcache.js's delete check: the collection's size (where() is ignored here too).
+export const getCountFromServer = (q) => Promise.resolve({ data: () => ({ count: colSnap(q.path).size }) });
 export const startAt = () => ({}); export const startAfter = () => ({}); export const endAt = () => ({}); export const endBefore = () => ({});
 export const documentId = () => '__name__';
 export const deleteField = () => DEL;
