@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { isTracked } = require('./tracked');
 
 const ROOT = path.resolve(__dirname, '..');
 const NB = path.join(ROOT, 'Notebook');
@@ -39,6 +40,7 @@ function stamp() {
 // Notebook from this repo's Pages URL, so it needs the same stamp. Rewriting
 // it there is picked up by A1-Priv's own watcher, which commits and deploys.
 // A1_PRIV points it at another checkout (a git worktree under test), as in tests/moved.js.
+// Only files git tracks count (tools/tracked.js): a page only one PC has is no host.
 const SIBLINGS = [process.env.A1_PRIV ? path.resolve(process.env.A1_PRIV) : path.join(ROOT, '..', 'A1-Priv')];
 function hosts() {
   const skip = new Set(['.git', 'node_modules', 'Notebook', 'Vault']);
@@ -48,7 +50,7 @@ function hosts() {
       if (skip.has(d.name)) continue;
       const p = path.join(dir, d.name);
       if (d.isDirectory()) walk(p);
-      else if (d.name.endsWith('.html') && fs.readFileSync(p, 'utf8').includes('Notebook/notebook.js')) out.push(p);
+      else if (d.name.endsWith('.html') && isTracked(ROOT, p) && fs.readFileSync(p, 'utf8').includes('Notebook/notebook.js')) out.push(p);
     }
   })(ROOT);
   // The whole sibling tree (a host in a subfolder counts too), minus build and
@@ -60,7 +62,7 @@ function hosts() {
         if (d.name.startsWith('.') || d.name === 'node_modules') continue;
         const p = path.join(dir, d.name);
         if (d.isDirectory()) walk(p);
-        else if (d.name.endsWith('.html') && fs.readFileSync(p, 'utf8').includes('Notebook/notebook.js')) out.push(p);
+        else if (d.name.endsWith('.html') && isTracked(sib, p) && fs.readFileSync(p, 'utf8').includes('Notebook/notebook.js')) out.push(p);
       }
     })(sib);
   }

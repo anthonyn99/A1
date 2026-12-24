@@ -37,6 +37,8 @@ const OTHER_PROJECT = {
   'V1/finance.html': 1,            // tradeboard-6b2ea
   'V1/StudyOS/js/taskmirror.js': 1, // only for a SEPARATE mirror project (config taskMirror.firebase, null today)
 };
+// Only files git tracks (tools/tracked.js): local copies and builds on one PC are not shipped code.
+const { isTracked } = require('../tools/tracked');
 const SKIP = /(^|[\\/])(node_modules|\.git|\.deploy|tests|dist|docs|_archive)([\\/]|$)/;
 function walk(dir, base, out) {
   if (!fs.existsSync(dir)) return out;
@@ -44,7 +46,7 @@ function walk(dir, base, out) {
     const full = path.join(dir, e.name), rel = path.relative(base, full).replace(/\\/g, '/');
     if (SKIP.test(rel)) continue;
     if (e.isDirectory()) walk(full, base, out);
-    else if (/\.(html|js|mjs|jsx)$/.test(e.name)) out.push({ full, rel });
+    else if (/\.(html|js|mjs|jsx)$/.test(e.name) && isTracked(base, full)) out.push({ full, rel });
   }
   return out;
 }
