@@ -105,6 +105,8 @@ phase is done so he can open a fresh session for the next one.
   - Fixed on the way: a click during the popup's fade-out landed on the old backdrop (it now takes no clicks while fading); the Study set pill was a button inside a row, so the mouse could not drag it.
   - Tests: new `refine2.test.js` (30) and `refine2.live.js` (198); live podcast 27, video 43, study 57, import 82, generate 38, shell 56, reader 47, lessons-pdf 19, qa 185, all green.
 
+**2026-12-24 (the suite sweep):** at Tony's word, re-recorded ready-made MP3s go to his Drive, never into git (README, "Ready-made audio lives on Drive"; `tools/drive.py`, pre-commit section 6, `tests/drive-audio.test.js`). The same day Google refused Tony's Drive token (`invalid_grant`) although `/health` still said connected: the worker now marks a refused token once, `/health` reports `expired`, and Settings says "Google ended the link: connect again". **Tony: Settings → Google Drive → Connect your Drive** (until then nothing saved to his Drive plays, and no upload works).
+
 **Waiting on Tony (not blocking):** each person pastes their Orca key once in Settings (Tony's is in). **Veda presses Settings → Google Drive → Connect your Drive on her PC** (her own Google account). Tony runs Settings → **Test each unit** once and reports any unit that fails. Read-aloud of every chapter in Libby and every episode work without a key; other voices need it.
 
 **Fix at the end (Tony, 2026-10-20: "note these down, we'll fix at the end"):**

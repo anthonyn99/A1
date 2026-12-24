@@ -111,7 +111,9 @@ here in full and wins over any older doc:
   "docs go in docs/". **All 9 phases
   are done (2026-10-20).** Read §0 of [Shruti/docs/plan.md](Shruti/docs/plan.md) (what is
   left with Tony, what to do with a new ask), then test and update §0. All AI goes
-  through Orca with each person's own key.
+  through Orca with each person's own key. **Re-recorded ready-made audio goes to Tony's Drive,
+  never into git** (Tony, 2026-12-24): the tools upload through `Shruti/tools/drive.py`, and the
+  pre-commit hook leaves a new or changed MP3 under `Shruti/books/*/media/` out of a commit.
 - **Theme overhaul** ("continue theme", "next theme phase"): MAGI's look on
   Tony's side of every program, plus MAGI's drag and drop everywhere except
   Tony's TaskHub. **All 11 phases are done (2026-10-03).** §0 of
