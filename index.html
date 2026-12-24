@@ -13192,6 +13192,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     };
 
     if (window._rlUnsubscribe) { window._rlUnsubscribe(); window._rlUnsubscribe = null; }
+    _onSide('veda', () => {
     window._rlUnsubscribe = onSnapshot(_rlDocRef, { includeMetadataChanges: true }, (snap) => {
       // CACHED SNAPSHOTS ARE DROPPED. This is a second document with its own
       // listener, and its cached copy lands before vedasdash has loaded — the
@@ -13204,8 +13205,10 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
       if (window.THRL && window.THRL.syncFromCloud) window.THRL.syncFromCloud(data);
       _a1b('dashboards/veda_reels', data);
     }, (err) => { console.warn('[Reels] onSnapshot error:', err); });
+    });
 
     if (window._rlCfgUnsubscribe) { window._rlCfgUnsubscribe(); window._rlCfgUnsubscribe = null; }
+    _onSide('veda', () => {
     window._rlCfgUnsubscribe = onSnapshot(_rlCfgDocRef, (snap) => {
       // Unlike the list above, the CONFIG does not bail on a missing doc: a
       // device already set up needs to publish its own, so the others stop
@@ -13214,6 +13217,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
       if (window.THRL && window.THRL.syncCfgFromCloud) window.THRL.syncCfgFromCloud(data);
       _a1b('dashboards/veda_reels_cfg', data);
     }, (err) => { console.warn('[Reels] config onSnapshot error:', err); });
+    });
 
     // ── Saved reels: cloud only ──────────────────────────────────
     // There is NOTHING local in this path. The widget renders the Firestore
@@ -13296,6 +13300,8 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     if (_ecUnsubscribe)  { _ecUnsubscribe();  _ecUnsubscribe  = null; }
     _crUnsubs.forEach(u => { try { u(); } catch (e) {} }); _crUnsubs = [];
     if (_qaUnsub) { try { _qaUnsub(); } catch (e) {} _qaUnsub = null; }
+    if (_neoTonyUnsub) { try { _neoTonyUnsub(); } catch (e) {} _neoTonyUnsub = null; }
+    if (_oiUnsubscribe) { try { _oiUnsubscribe(); } catch (e) {} _oiUnsubscribe = null; }
     if (_alUnsubscribe)  { _alUnsubscribe();  _alUnsubscribe  = null; }
     if (window._tsUnsubscribe) { window._tsUnsubscribe(); window._tsUnsubscribe = null; }
     if (window._rlUnsubscribe) { window._rlUnsubscribe(); window._rlUnsubscribe = null; }
@@ -17397,6 +17403,7 @@ ReactDOM.render(RC(App),document.getElementById("vr-root"));
     }
     window._activeProfile="tony";
     _markProfile("tony");
+    if(window._thSideOpen)window._thSideOpen("tony");   // Tony's own documents, on first visit
     // Tell the push layer which profile this device is being used as, so a Plans
     // event addressed to Tony can reach it even when its main is Veda's.
     if(window._fcmNoteActiveDash)window._fcmNoteActiveDash("tony");
@@ -17434,6 +17441,7 @@ ReactDOM.render(RC(App),document.getElementById("vr-root"));
     }
     window._activeProfile="veda";
     _markProfile("veda");
+    if(window._thSideOpen)window._thSideOpen("veda");   // Veda's own documents, on first visit
     // See goTony.
     if(window._fcmNoteActiveDash)window._fcmNoteActiveDash("veda");
     const ov=document.getElementById("profile-overlay");

@@ -4281,7 +4281,8 @@ export function igMorningMerge(list, seen, at, whole = new Set()) {
     const old = Array.isArray(it.posts) ? it.posts : [];
     const fresh = seen.filter((x) => cid === 'all' || x.ids.includes(cid));
     const freshCodes = new Set(fresh.map((x) => x.q.c));
-    const all = whole.has(cid), stamp = all ? { ...it.igc, at, full: at } : it.igc;
+    const all = whole.has(cid) && (fresh.length > 0 || !old.length);   // an empty list for a full collection is not believed
+    const stamp = all ? { ...it.igc, at, full: at } : it.igc;
     // A post one collection's list named (list: true) says nothing about the others.
     const dropped = new Set(seen.filter((x) => !x.list && cid !== 'all' && !x.ids.includes(cid)).map((x) => x.q.c));
     const oldCodes = new Set(old.map((x) => x.c));
