@@ -6,8 +6,8 @@
 //
 //   tradeboard.html  ->  desktop/dist/index.html
 //
-// This is intentionally the same one-file copy that scripts/build.mjs does for
-// Cloudflare Pages — the two targets share one source of truth, and neither
+// This is intentionally the same one-file copy that V1/scripts/build.mjs does
+// for the V1 site — the two targets share one source of truth, and neither
 // build can drift from the other.
 //
 // Run with:  npm run build:desktop
