@@ -22,13 +22,16 @@
 // Catalysts tab."), and names a few of TradeHub's words in a sentence of his;
 // a transcript that is that prompt written back is noise too. A clip the page
 // measured under MIN_SPEECH_MS of voice is not sent to anyone. The page's
-// fixTerms snaps the tickers. Every rung failing is said so, with what was tried.
+// fixTerms snaps the tickers. Voice the first engine made nothing of is heard
+// by the next one before "nobody spoke" is believed (2026-12-24, Tony: "it
+// will say didnt catch what i spoke"): one second opinion, no more. Every rung failing is said so, with what was tried.
 import { fail, json } from './http.js';
 import { bodyOf } from './charts.js';
 import { Ledger } from './ledger.js';
 import { askWhole } from './gemini.js';
 
 export const AUDIO_MAX = 2_000_000;   // base64 characters: 45 s of 16 kHz WAV is about 1.9 M (the page trims the quiet off)
+export const BURST_MS = 800, SECOND_MS = 400;   // SECOND_MS of voice or more that came back as nothing is asked of a second engine
 export const MIN_SPEECH_MS = 200;     // the page's measure of voice in the clip; under this nobody is asked
 // Accurate hearing waits this long for Gemini before Whisper takes the clip (Gemini took 10 to 40 s live, 2026-12-22).
 export const GEMINI_WAIT_MS = 12_000;
@@ -69,8 +72,9 @@ const CREDITS = /\b(tamara keith|m\.? ?d\.|subtitles? (by|from)|captions? by|tra
 /**
  * A transcript that is noise made into words → true. A lone letter or sound ("A.", "Hmm."), a subtitle credit, a bare
  * "you" / "thank you" under 700 ms of voice, a short answer made mostly of the terms and tickers the hearing was
- * told to expect ("ATR, RSI, BRK, FB, WINTS."), or more words than the voice could hold (nobody says seven words in
- * 0.4 s: an older Gemini wrote "Iris, show me today's VWAP for TSLA." over hiss, 2026-12-22).
+ * told to expect ("ATR, RSI, BRK, FB, WINTS."), or, over a burst of sound (under BURST_MS), more words than it could hold
+ * (nobody says seven words in 0.4 s: an older Gemini wrote "Iris, show me today's VWAP for TSLA." over hiss, 2026-12-22).
+ * Never over a longer turn: the page's measure leaves soft words out, and real requests were thrown away (2026-12-24).
  */
 export function invented(text, { watchlist = [], speechMs = null, prompt = WHISPER_PROMPT } = {}) {
   const t = String(text || '').trim();
@@ -80,7 +84,7 @@ export function invented(text, { watchlist = [], speechMs = null, prompt = WHISP
   if (CREDITS.test(t)) return true;
   if (speechMs != null && speechMs < 700 && /^(you|thank you|thanks|bye)[.!]*$/i.test(t)) return true;
   const words = t.match(/[A-Za-z0-9.-]+/g) || [], vocab = new Set([...TERMS.map((x) => x.toUpperCase()), ...symsOf(watchlist)]);
-  if (speechMs != null && words.length > 3 + speechMs / 120) return true;
+  if (speechMs != null && speechMs < BURST_MS && words.length > 3 + speechMs / 120) return true;
   if (words.length < 2 || words.length > 10) return false;
   const known = words.filter((w) => vocab.has(w.replace(/\.$/, '').toUpperCase())).length / words.length;
   return known >= 0.75 || (known >= 0.6 && (t.match(/,/g) || []).length >= 2);
@@ -206,6 +210,7 @@ export async function hear(env, req) {
   if (speechMs != null && speechMs < MIN_SPEECH_MS) return json({ ok: true, text: '', provider: 'none', model: null, ms: 0, tried: [], dropped: 'too little voice' });
   const clip = { b64: audio, bytes: b64bytes(audio), mime, ext, hint: hint(b.watchlist), prompt: whisperPrompt(b.tab) };
   const L = await Ledger.load(env), t0 = Date.now(), tried = [];
+  let nothing = null;   // the first engine's answer when it heard no words
   try {
     const order = rungsFor(ext, b.prefer === 'fast' ? 'fast' : 'accurate'), wait = Number(env.HEAR_GEMINI_MS) || GEMINI_WAIT_MS;
     for (const [i, [id, rung]] of order.entries()) {
@@ -215,10 +220,15 @@ export async function hear(env, req) {
         : await rung(env, L, clip);
       if (r.ok) {
         const junk = invented(r.text, { watchlist: b.watchlist, speechMs, prompt: clip.prompt });
-        return json({ ok: true, text: junk ? '' : r.text, provider: r.provider, model: r.model, ms: Date.now() - t0, tried: tried.concat(r.tried || []), ...(junk ? { dropped: r.text.slice(0, 120) } : {}) });
+        const out = { ok: true, text: junk ? '' : r.text, provider: r.provider, model: r.model, ms: Date.now() - t0, tried: tried.concat(r.tried || []), ...(junk ? { dropped: r.text.slice(0, 120) } : {}) };
+        if (out.text || nothing || speechMs == null || speechMs < SECOND_MS || i === order.length - 1) return json(out.text || !nothing ? out : nothing);
+        nothing = out;
+        tried.push({ provider: id, why: 'heard no words' });
+        continue;
       }
       tried.push({ provider: id, why: r.why });
     }
   } finally { await L.flush(); }
+  if (nothing) return json(nothing);   // no second engine could be reached
   throw fail(503, 'nothing could transcribe that', { tried });
 }
