@@ -87,8 +87,8 @@ function fakeBot() {
         ok('HR6 outlook: where each input points, the releases and the stocks in the news', /Midday: 1 input points up, 1 down/.test(ol.summary) && ol.inputs.length === 4 && ol.inputs[3].old === true && ol.stocksInTheNews[1].unconfirmed === true && /ISM/.test(ol.releases[0].name), JSON.stringify(ol));
         const s = await read('cortex.strategy', { name: 'vwap rejection' });
         ok('strategy by name', s.id === 'vwap-rej' && s.stage === 'paper', JSON.stringify(s));
-        const facts = await js(`var m=await import('./TradeHub/iris/registry-facts.js'); var f=await m.registryFacts('what did Helios do today?', { tickers: [] }, Date.now()); return JSON.stringify(f.map(function(x){return x.text;}));`);
-        ok('"what did Helios do today?": the journal is in the fact sheet', /Helios · today, summary/.test(facts) && /Rejected at VWAP|Target 2R/.test(facts), facts);
+        const td = await read('cortex.today');
+        ok('"what did Helios do today?": Claude reads the day from the today reader', /Rejected at VWAP|Target 2R/.test(JSON.stringify(td)), JSON.stringify(td).slice(0, 400));
       }
       // The dock shows the Yes / No.
       await js(`var d=document.querySelector('[data-nq-dock]'); if(d && d.hidden) document.querySelector('[data-nq-launch]').click(); 1`);
