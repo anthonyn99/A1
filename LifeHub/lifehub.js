@@ -750,7 +750,7 @@
         var u = await G.pass.signIn(auth, authM, { owner: readProfile() || undefined, prompt: ask, reload: false });
         if (!u) { if (ask) passDeclined = true; throw new Error('no-pass'); }
         // Guardian's card hid the launcher and closed the panel: bring it back.
-        if (ask) reopenAfterPass = true;
+        if (ask) { reopenAfterPass = true; applyVisible(true); }
       }
     }
     return { db: db, fs: fs };
