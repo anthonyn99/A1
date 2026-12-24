@@ -217,7 +217,7 @@ const flush = (c) => ev(c, `return window.Shruti.core.me.flush().then(()=>1)`);
   await ev(c, `document.querySelector('#mini [data-mp=close]').click(); return 1`);
 
   console.log('\nSave narration to Drive');
-  const rec = await ev(c, `return import('./narrate.js').then(async (N)=>{ const L=window.Shruti.library; const ch=await L.loadChapter('gita','ch01.json'); const r=await N.saveNarration({book:'gita', n:1, ch, title:'x'}, 'en-GB-RyanNeural'); return JSON.stringify(r); })`).then(JSON.parse).catch((e) => ({ err: String(e) }));
+  const rec = await ev(c, `return import('./Shruti/app/narrate.js').then(async (N)=>{ const L=window.Shruti.library; const ch=await L.loadChapter('gita','ch01.json'); const r=await N.saveNarration({book:'gita', n:1, ch, title:'x'}, 'en-GB-RyanNeural'); return JSON.stringify(r); })`).then(JSON.parse).catch((e) => ({ err: String(e) }));
   ok('chapter 1 is spoken and uploaded as one MP3 and its timings', uploads.length === 2 && uploads[0].name === 'read-ryan.mp3' && uploads[1].name === 'read-ryan.json' && uploads.every((u) => u.chapter === 'ch1' && u.owner === 'tony' && u.auth === 'Bearer ' + KEY), JSON.stringify(uploads));
   ok('the shared doc records it for both of them', await waitFor(c, `const d=window.__fakeFs.docs['dashboards/shruti_shared']; return d && d.assets && d.assets.gita.ch1.read.voice==='en-GB-RyanNeural' && d.assets.gita.ch1.read.mp3.id==='drive-1'`), JSON.stringify(rec));
   ok('…and it is offered from then on', await ev(c, `return window.Shruti.narrate.readyFor('gita',1).then(r=>r.some(x=>x.where==='drive' && x.voice==='en-GB-RyanNeural'))`));
