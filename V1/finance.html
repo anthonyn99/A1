@@ -14,6 +14,8 @@
 <link rel="manifest" href="data:application/json,%7B%22name%22%3A%22Finance%22%2C%22short_name%22%3A%22Finance%22%2C%22display%22%3A%22standalone%22%2C%22start_url%22%3A%22.%22%2C%22background_color%22%3A%22%231B1C1E%22%2C%22theme_color%22%3A%22%231B1C1E%22%7D">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<!-- The institution feed is kept on this device; only changes are read (A1 Shared/feedcache.js, as Insight). -->
+<script src="https://anthonyn99.github.io/A1/Shared/feedcache.js"></script>
 <style>
 /* ═══════════════════════════════════════════════════════════════════════════
    V1 SUITE DESIGN TOKENS — mirrored verbatim from shared/tokens.css, which is
@@ -892,7 +894,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/fireba
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app-check.js";
 import { initializeFirestore, memoryLocalCache, collection, query, orderBy, limit, onSnapshot,
-         doc, getDoc, setDoc, deleteDoc, writeBatch } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
+         doc, getDoc, setDoc, deleteDoc, writeBatch, where, getDocs, getCountFromServer } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    CONFIG — all of it Veda's own infrastructure.
@@ -1437,13 +1439,38 @@ onSnapshot(metaRef, snap => {
   const at = meta.lastSyncAt;
   $('lastSync').textContent = at ? fmtUpdatedAt(at) : 'No institution data yet';
   snapOk('meta');
+  if (plaidFeed) { try { plaidFeed.onMeta(); } catch (e) {} }   // a sync may have deleted transactions
   maybeAutoSync();
 }, e => snapFail('meta', e));
 
-onSnapshot(query(collection(db, ROOT, 'meta', 'plaid_transactions'), orderBy('date','desc'), limit(2000)), snap => {
-  plaidTxs = snap.docs.map(d => d.data());
-  renderAll(); snapOk('plaid');
-}, e => snapFail('plaid_transactions', e));
+// ── Institution feed: cached on this device, only CHANGES read (Tony, 2026-12-24) ──
+// The live query re-read up to 2,000 transactions on every open and every
+// reconnect, because this page keeps no Firestore cache. A1's Shared/feedcache.js
+// (Insight's engine) keeps them in IndexedDB and reads only docs changed since
+// the newest cached one, plus a count() after each worker sync to catch deletes.
+// finance-api is the only writer of plaid_transactions and stamps updatedAt on
+// every write (mapTransaction), then stamps meta after the batch. Without the
+// shared file, or if anything goes wrong, the old live query runs instead.
+const plaidCol = collection(db, ROOT, 'meta', 'plaid_transactions');
+function plaidLive(why) {
+  if (why && why !== 'no storage' && why !== 'over window') console.warn('[Finance] cached feed off, live full query instead:', why);
+  onSnapshot(query(plaidCol, orderBy('date','desc'), limit(2000)), snap => {
+    plaidTxs = snap.docs.map(d => d.data());
+    renderAll(); snapOk('plaid');
+  }, e => snapFail('plaid_transactions', e));
+}
+const plaidFeed = window.A1FeedCache ? window.A1FeedCache.engine({
+  ...window.A1FeedCache.idbStore('finance_cache', 'plaid'),
+  now: () => Date.now(),
+  render: (list) => { plaidTxs = list; renderAll(); },
+  ok: () => snapOk('plaid'),
+  fullFetch: async () => (await getDocs(query(plaidCol, orderBy('date','desc'), limit(2000)))).docs.map(d => ({ id: d.id, doc: d.data() })),
+  listenSince: (ms, onChanges, onErr) => onSnapshot(query(plaidCol, where('updatedAt', '>=', ms)),
+    snap => onChanges(snap.docChanges().map(c => ({ type: c.type, id: c.doc.id, doc: c.doc.data() }))), onErr),
+  count: async () => (await getCountFromServer(plaidCol)).data().count,
+  legacy: plaidLive,
+}) : null;
+if (plaidFeed) plaidFeed.start(); else plaidLive('no shared feed cache');
 
 onSnapshot(query(collection(db, ROOT, 'meta', 'manual_transactions'), orderBy('date','desc'), limit(2000)), snap => {
   manualTxs = snap.docs.map(d => d.data());
