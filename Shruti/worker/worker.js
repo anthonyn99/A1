@@ -73,7 +73,7 @@ async function route(req, env, url, ctx) {
     let full = false;
     if (req.headers.get('authorization')) { try { await requireKey(req, env, ctx); full = true; } catch (e) {} }
     const accounts = {};
-    for (const a of ACCTS) { const l = await linkedAs(env, a); accounts[a] = full ? { connected: l.connected, email: l.email } : { connected: l.connected }; }
+    for (const a of ACCTS) { const l = await linkedAs(env, a); accounts[a] = Object.assign(full ? { connected: l.connected, email: l.email } : { connected: l.connected }, l.expired ? { expired: true } : {}); }
     // The top-level fields are the asked account's (Tony's by default), as before.
     const out = { ok: true, configured: configured(env), connected: accounts[acct].connected, acct, accounts, signing: !!env.SIGN_KEY };
     if (full) out.email = accounts[acct].email;
@@ -188,7 +188,9 @@ async function linkedAs(env, acct) {
   const c = linked.get(acct);
   if (c && Date.now() - c.at < HEALTH_TTL) return c;
   const t = await readToken(env, acct);
-  const v = { connected: !!t, email: (t && t.email) || null, at: Date.now() };
+  // A token Google revoked (marked by accessToken) is not a connection: Settings offers Connect again.
+  const v = { connected: !!(t && !t.dead), email: (t && t.email) || null, at: Date.now() };
+  if (t && t.dead) v.expired = true;
   linked.set(acct, v);
   return v;
 }
@@ -243,11 +245,19 @@ async function accessToken(env, acct) {
   if (a && a.exp > Date.now()) return a.token;
   const t = await readToken(env, acct);
   if (!t || !t.refresh_token) throw fail(409, (acct === 'veda' ? 'Veda\'s' : 'Tony\'s') + ' Google Drive is not connected');
+  if (t.dead) throw fail(409, 'Google refused the Drive token (invalid_grant); connect again');
   const r = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, refresh_token: t.refresh_token, grant_type: 'refresh_token' }),
   });
   const j = await r.json().catch(() => ({}));
+  if (j.error === 'invalid_grant' && env.DRIVE) {
+    // Revoked or expired for good (2026-12-24: /health still said connected, and every
+    // play asked Google again). Marked once, so /health tells the truth and no further
+    // call reaches Google until the person connects again (the callback writes a fresh token).
+    await env.DRIVE.put(tokenKey(acct), JSON.stringify(Object.assign({}, t, { dead: Date.now() }))).catch(() => {});
+    linked.delete(acct);
+  }
   if (!r.ok || !j.access_token) throw fail(r.status === 400 ? 409 : 502, 'Google refused the Drive token (' + (j.error || r.status) + '); connect again');
   access.set(acct, { token: j.access_token, exp: Date.now() + ((j.expires_in || 3600) - 60) * 1000 });
   return j.access_token;
