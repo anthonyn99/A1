@@ -62,7 +62,7 @@
  *   POST /ai/reply            draft a reply in the user's voice
  *   POST /gmail/watch         (re)register Gmail push for every account
  *   POST /pubsub/push?token=  Gmail → Pub/Sub → here. Real-time ingestion.
- *   POST /cron                driven by taskhub-reminders' every-minute cron
+ *   POST /cron                a manual run (an unlocked session's ?token=); the schedule is scheduled()
  *
  * ── Firestore layout (project task-dashboard-d2b53) ─────────────────────────
  *   dashboards/oneinbox                  meta: accounts, settings, lastSync
@@ -2292,7 +2292,8 @@ async function handlePubSub(request, env, origin) {
   return new Response(null, { status: 204 });
 }
 
-// Driven by taskhub-reminders' every-minute cron. Most ticks do almost nothing;
+// Driven by scheduled() (once its [triggers] cron is set) and the open app's
+// nudge. Most ticks do almost nothing;
 // the expensive work is rate-limited by timestamps in one KV key.
 // `force` ignores the rate-limit gates and runs the poll (with a snapshot) now.
 // Without it, hitting /cron to recover from a problem can silently do nothing
@@ -2613,9 +2614,9 @@ export default {
     }
   },
 
-  // Inert today (no [triggers] — taskhub-reminders drives /cron instead). NOT
-  // because the account is out of cron slots: it uses 4 of 5 as of 2026-09-07.
-  // Kept so adopting a real trigger is a one-line wrangler.toml change.
+  // Runs once wrangler.toml has its [triggers] cron (waiting on Tony, sweep
+  // 2026-12-23: taskhub-reminders' piggyback 401ed from 2026-12-07 and was
+  // removed). Until then only the open app's nudge and manual runs reach runCron.
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runCron(env));
   }
