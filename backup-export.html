@@ -82,10 +82,15 @@ button,[role="button"],input[type="button"],input[type="submit"],input[type="res
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(parts, { type: 'application/json' }));
     a.download = 'taskhub-restore-' + out.device + '-' + out.exportedAt + '.json';
-    document.body.appendChild(a); a.click();
-    var first = new Date(out.snapshots[out.snapshots.length - 1].at), last = new Date(out.snapshots[0].at);
-    say('Done — ' + out.snapshots.length + ' backups saved to Downloads (' +
-        first.toLocaleString() + ' to ' + last.toLocaleString() + ').\n' +
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);   // the download has its copy by then
+    // The repo's copies are added after this browser's, so the list is not in time
+    // order: the range is the earliest and latest of all, and each kind is counted.
+    var ats = out.snapshots.map(function (s) { return +new Date(s.at); }).filter(isFinite);
+    var when = function (t) { return new Date(t).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }); };
+    var fromRepo = out.repo.filter(function (r) { return r.ok; }).length, here = out.snapshots.length - fromRepo;
+    say('Done — ' + here + ' backups from this browser and ' + fromRepo + ' from other devices saved to Downloads (' +
+        when(Math.min.apply(null, ats)) + ' to ' + when(Math.max.apply(null, ats)) + ').\n' +
         'Other devices opened: ' + (out.repo.filter(function (r) { return r.ok; })
           .map(function (r) { return r.device; }).join(', ') || 'none') +
         '.\nYou can close this tab.', 'ok');
