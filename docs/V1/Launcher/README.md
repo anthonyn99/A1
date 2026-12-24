@@ -38,10 +38,18 @@ Only order changes originate in Launcher. Every other field of every connection
 (emails, phones, usernames, notes, attached documents) is round-tripped
 untouched, so a reorder can never drop data the popup doesn't render.
 
-**Auth.** The worker's `/links` route accepts its `LINKS_KEY` secret if one is
-set, otherwise `VAULT_KEY`. Nothing needs provisioning for Launcher to work. If
-you later split the two extensions onto separate keys, set `LINKS_KEY` on the
-worker *and* change `LAUNCHER_KEY` in `launcher-sync.js` in the same change.
+**Auth.** Since 2026-12-23 the worker's `/links` route takes only its own
+`LINKS_KEY` secret (the Vault's key no longer opens it), and no key is in this
+public repo. The Launcher keeps the key in its extension storage, put there one
+of two ways:
+- **The local file (no pasting):** `V1/Launcher/launcher-key.local.json`, holding
+  `{"key":"vh-..."}`. It is ignored by git and lives only on the PC it was
+  written on. `launcher-sync.js` reads it once per load and stores it when it
+  differs from the stored key, so a rotated key arrives the same way. On a new
+  PC, write the file again (Tony has the key) and reload the extension.
+- **The popup:** with no key stored, it asks for one.
+
+`tests/launcher-key-file.test.js` covers both, and that git ignores the file.
 
 ---
 
