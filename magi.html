@@ -7132,7 +7132,7 @@ const HOW = [
       "<b>Queue</b> beside Convene puts a prompt in a list instead of running it now. Each row keeps its OWN units, so a queue can ask three units one thing and one unit the next, and they run one at a time in order.",
       "<b>Deliberation and Code Mode each have their own queue.</b> Queue on the council screen adds to the council's list; Queue in Code Mode adds a task to Code Mode's list, fixing its workspace, agents and Read or Write. Each list has its own Run, Pause and usage-limit hold, and they run side by side &mdash; a queued deliberation never waits behind a queued coding task, or the other way round. The drawer shows the list for the mode you are in.",
       "<b>It follows you between devices.</b> The queue rides the same document as your history, so a prompt added on your phone is on the PC without a single extra read. Attachment <i>names</i> travel; the files themselves stay on the device that picked them, and a row says so rather than quietly running a prompt without the file it refers to.",
-      "<b>Only one device runs it.</b> Whichever device presses Run takes a lease and refreshes it as it works; the others see that it is running elsewhere. A lease nobody refreshes for 90 seconds is treated as abandoned, so a closed laptop cannot freeze the queue.",
+      "<b>Only one device runs it.</b> Whichever device presses Run takes a lease and refreshes it as it works; the others see that it is running elsewhere. A lease nobody refreshes for six minutes is treated as abandoned, so a closed laptop cannot freeze the queue.",
       "<b>Watch one as it happens.</b> A running row has a ◉ that puts its units back on screen. The deliberation runs in the engine, not in this page, so it survives a refresh &mdash; MAGI reconnects to it on load and picks up the grid mid-flight rather than leaving it blank, and it never re-asks a question the engine is already answering.",
       "<b>Pause stops after the prompt in flight</b> &mdash; never mid-deliberation. A failed prompt does not stop the rest, because queued prompts are separate questions rather than steps. A finished or failed row has a ↻ that puts it back at the front, with its units and files.",
       "<b>A usage limit holds the queue instead of ending it.</b> The prompt that hit it goes back in the queue &mdash; not down as failed &mdash; and the queue sleeps until the limit lifts: the reset time the agents or sites gave, or a fresh try every 15 minutes when none was given (12 of those in a row and it stops). Never less than a minute, never more than six hours at a stretch. <b>Try now</b> ends the wait; Pause cancels it. This page has to stay open for it &mdash; the queue runs here, not in the engine.",
@@ -25725,8 +25725,12 @@ const MAX_QUEUE = 100;
    changing and never a renumbering of its siblings. In a document that syncs
    as one field that keeps a move to a single small diff. */
 const QUEUE_STEP = 1000;
-const LEASE_STALE_MS = 90000;
-const LEASE_REFRESH_MS = 30000;
+// Two minutes, not 30 s: each refresh rewrites the shared index document,
+// which every other open MAGI then reads again (120 writes an hour, each
+// read on every device, while a queue drained). A closed laptop's lease now
+// frees after six minutes instead of 90 s.
+const LEASE_STALE_MS = 360000;
+const LEASE_REFRESH_MS = 120000;
 
 /** This browser, named well enough to say where a queue item came from. */
 const DEVICE_NAME = (() => {
