@@ -654,13 +654,6 @@ async def list_agents() -> dict[str, Any]:
         until, why = _m.cap_block(agent, slot)
         d["capped"] = {"until": until, "why": why} if until else None
         d["usage"] = snap["usage"].get(key) or {}
-        if agent == "codex" and st.signed_in:
-            # Codex does not report its windows while it runs, so they are
-            # read from the account's own session log instead of being
-            # discovered by walking into the limit.
-            from .agents.codex_cli import session_usage
-            d["usage"] = {**_limits.aged(await loop.run_in_executor(None, session_usage, slot)),
-                          **d["usage"]}
         return d
 
     cli = []
@@ -716,7 +709,7 @@ async def agent_usage() -> dict[str, Any]:
     signed in as, which starts a process per slot; that is the right cost
     once, and the wrong cost every minute. This asks ORCA (usage_fetch.py --
     ORCA reads each provider's usage endpoint at most once a minute per
-    account) and, for Codex, reads the tail of its newest session log: no
+    account, and Codex's own session log when that endpoint is silent): no
     processes, no model calls, so the console can keep the percentages live
     while you work.
     """
@@ -724,19 +717,6 @@ async def agent_usage() -> dict[str, Any]:
     await loop.run_in_executor(None, _usage_fetch.refresh_all)
     snap = _limits.snapshot()
     usage = {k: dict(v) for k, v in snap["usage"].items()}
-    from .agents.codex_cli import session_usage
-    for slot in _slots.list_slots("codex"):
-        key = _limits.key("codex", slot)
-        fresh = _limits.aged(await loop.run_in_executor(None, session_usage, slot))
-        have = usage.get(key) or {}
-        # Per window, the newer reading wins -- so a remembered figure from a
-        # run is not shadowed by an older log, nor the other way round.
-        merged = dict(have)
-        for win, v in fresh.items():
-            if float(v.get("at") or 0) >= float((have.get(win) or {}).get("at") or 0):
-                merged[win] = v
-        if merged:
-            usage[key] = merged
     from .agents import models as _m
 
     def extra():

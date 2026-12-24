@@ -721,35 +721,6 @@ _ROLLOUT = (
 )
 
 
-def _rollout(tmp_path, monkeypatch, body: str):
-    monkeypatch.setattr(slots, "profiles_dir", lambda: tmp_path)
-    d = slots.create("codex", "codex1") / "sessions" / "2026" / "09" / "20"
-    d.mkdir(parents=True)
-    (d / "rollout-2026-09-20T18-20-01-abc.jsonl").write_text(body, encoding="utf-8")
-
-
-def test_codex_usage_is_read_from_its_own_session_log(tmp_path, monkeypatch):
-    """`codex exec --json` reports tokens, never windows. The percentages do
-    exist -- in the rollout file -- so MAGI reads them instead of walking
-    into the limit to find out."""
-    _rollout(tmp_path, monkeypatch, _ROLLOUT)
-    u = codex_cli.session_usage("codex1")
-    assert u["5h"]["utilization"] == 0.375
-    assert u["30d"]["utilization"] == 0.04
-    assert u["5h"]["resets_at"] == 1792542002
-
-
-def test_the_latest_reading_wins(tmp_path, monkeypatch):
-    later = _ROLLOUT.replace('"used_percent":37.5', '"used_percent":91.0')
-    _rollout(tmp_path, monkeypatch, _ROLLOUT + later)
-    assert codex_cli.session_usage("codex1")["5h"]["utilization"] == 0.91
-
-
-def test_codex_usage_survives_a_log_that_never_mentions_limits(tmp_path, monkeypatch):
-    _rollout(tmp_path, monkeypatch, '{"type":"turn.completed","usage":{"input_tokens":9}}\n')
-    assert codex_cli.session_usage("codex1") == {}
-
-
 def test_codex_windows_are_named_the_way_you_would_say_them():
     assert codex_cli._window_name(300) == "5h"
     assert codex_cli._window_name(43200) == "30d"
