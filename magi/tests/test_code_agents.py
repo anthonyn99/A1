@@ -711,14 +711,7 @@ def test_the_name_you_gave_an_account_is_what_the_transcript_says(tmp_path, monk
     assert claude_cli.ClaudeCLIAgent(slots.SYSTEM_SLOT).label == "Claude (this PC)"
 
 
-# ── Codex's usage, which it does not report while it runs ──────────────────
-
-_ROLLOUT = (
-    '{"timestamp":"2026-09-20T18:20:02","type":"event_msg","payload":{"type":"token_count",'
-    '"rate_limits":{"limit_id":"codex","primary":{"used_percent":37.5,"window_minutes":300,'
-    '"resets_at":1792542002},"secondary":{"used_percent":4.0,"window_minutes":43200,'
-    '"resets_at":1792550000},"plan_type":"free"}}}\n'
-)
+# ── Codex's window names (its usage itself is ORCA's since 2026-12-23) ─────
 
 
 def test_codex_windows_are_named_the_way_you_would_say_them():
