@@ -95,6 +95,8 @@ const strayDocs = files.filter((f) => /\.md$/i.test(f) && !/^(docs|Shruti\/docs|
   !/^(README|CLAUDE|AGENTS|GEMINI)\.md$/.test(f) && f !== 'Rules/rulebook.md' && !/(^|\/)node_modules\//.test(f));
 ok('no doc outside docs/', strayDocs.length === 0, strayDocs.join(', ') + ' — move it into docs/<Program>/ and list it in docs/README.md');
 
+const norm = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
+
 // Programs that cannot load a URL bundle their own copy of a Shared/ file (an extension, the
 // Shield desktop app). They must stay exact copies; A1-Priv's Vault copies are checked by its
 // tests/wiring.test.js. After a Shared/ change, copy the file over these too.
