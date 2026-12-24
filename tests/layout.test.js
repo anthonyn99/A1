@@ -95,15 +95,6 @@ const strayDocs = files.filter((f) => /\.md$/i.test(f) && !/^(docs|Shruti\/docs|
   !/^(README|CLAUDE|AGENTS|GEMINI)\.md$/.test(f) && f !== 'Rules/rulebook.md' && !/(^|\/)node_modules\//.test(f));
 ok('no doc outside docs/', strayDocs.length === 0, strayDocs.join(', ') + ' — move it into docs/<Program>/ and list it in docs/README.md');
 
-// ORCA (Veda's repo) still loads these three from the old root address until
-// its templates switch to Shared/. Until then they must be exact copies, so a
-// change to Shared/ can never leave ORCA on a stale file.
-const norm = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
-for (const f of L.root.orcaCopies || []) {
-  ok('root ' + f + ' (ORCA\'s copy) is identical to Shared/' + f, fs.existsSync(path.join(ROOT, f)) && norm(f) === norm('Shared/' + f),
-    'copy Shared/' + f + ' over it (or delete it and its Rules/layout.json entry once ORCA loads Shared/' + f + ')');
-}
-
 // Programs that cannot load a URL bundle their own copy of a Shared/ file (an extension, the
 // Shield desktop app). They must stay exact copies; A1-Priv's Vault copies are checked by its
 // tests/wiring.test.js. After a Shared/ change, copy the file over these too.

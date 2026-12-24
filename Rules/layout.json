@@ -11,10 +11,7 @@
       "package.json": "npm (test tooling) runs from the root.",
       ".gitignore": "git",
       ".gitattributes": "git",
-      ".nojekyll": "GitHub Pages",
-      "scrollbar.js": "Copy of Shared/scrollbar.js for ORCA, which loads it from this old root address. The pre-commit hook rewrites it from Shared/ in every commit that changes Shared/scrollbar.js; tests/layout.test.js checks they match. Delete once ORCA loads Shared/scrollbar.js.",
-      "popups.js": "Copy of Shared/popups.js for ORCA, which loads it from this old root address. The pre-commit hook rewrites it from Shared/ in every commit that changes Shared/popups.js; tests/layout.test.js checks they match. Delete once ORCA loads Shared/popups.js.",
-      "dragsort.js": "Copy of Shared/dragsort.js for ORCA, which loads it from this old root address. The pre-commit hook rewrites it from Shared/ in every commit that changes Shared/dragsort.js; tests/layout.test.js checks they match. Delete once ORCA loads Shared/dragsort.js."
+      ".nojekyll": "GitHub Pages"
     },
     "folders": {
       "Beacon": "the device manager (beacon.js, and beacon-ui.js its panel); hosts load beacon.js from this path",
@@ -39,11 +36,6 @@
       ".githooks": "git hooks",
       ".github": "GitHub workflows"
     },
-    "orcaCopies": [
-      "scrollbar.js",
-      "popups.js",
-      "dragsort.js"
-    ],
     "pages": {
       "index.html": "TaskHub and the journals (the site root serves it)",
       "magi.html": "MAGI (its engine is magi/)",
