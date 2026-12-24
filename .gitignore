@@ -117,6 +117,10 @@ magi/.pytest_cache/
 /Vault
 /Vault/
 
+# Veda's Launcher key, written on her PC so the extension stores it by itself
+# (V1/Launcher/launcher-sync.js). A key in this public repo is a key for everyone.
+/V1/Launcher/launcher-key.local.json
+
 # Shield moved to Shield/desktop (2026-11-03). A Tauri build run from an old
 # checkout regenerates src-tauri/gen + permissions here; never re-add them.
 /desktop/
