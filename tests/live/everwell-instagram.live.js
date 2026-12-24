@@ -209,7 +209,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64').rep
   ok('playing again moves them again', await js(`const c = document.querySelector('.igc-cell.on'); return EWMedia.now().paused === false && !c.classList.contains('paused') && getComputedStyle(c.querySelector('.igc-eq i')).animationPlayState === 'running';`));
   await js(`document.querySelector('#media-grid [data-igstage]').focus(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); return 1;`); await sleep(900);
   s = await stage();
-  ok("a post the worker cannot read plays in Instagram's own embed, and says Next is by hand", s.frame === 'https://www.instagram.com/p/BADaaaa5/embed/captioned/' && /embed/.test(s.cls) && /Use Next/.test(s.note) && s.pos === 'Discipline · 5 of 5', JSON.stringify(s));
+  ok('a saved post nothing here can read says so, with Connect (never an embed that will not play)', !s.frame && /\bgone\b/.test(s.cls) && !/embed|loading|buffer/.test(s.cls) && await js(`return !!document.querySelector('[data-ig-gone] [data-igs="connect"]');`) && s.pos === 'Discipline · 5 of 5', JSON.stringify(s));
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); return 1;`); for (let w = 0; w < 30 && (await js(`return document.querySelector('[data-ig-pos]').textContent;`)) === 'Discipline · 5 of 5'; w++) await sleep(50);
   s = await stage();
   ok('Advance wraps round from the last to the first (↓ moves a post)', s.pos === 'Discipline · 1 of 5' && s.v === 'https://cdn.test/VIDaaaa1.wav', JSON.stringify(s));
@@ -549,15 +549,40 @@ const b64 = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64').rep
   ok('…with the full caption and account from the worker (the sync keeps only a snippet)', s.who === '@nov.acct' && /the whole caption of NOVreel01/.test(s.cap), JSON.stringify(s));
   await click('#media-grid [data-igstage] .ig-ctl [data-igs="next"]'); await sleep(900);
   s = await stage();
-  ok("a reel with no synced video (an older worker answer: a cover, no flag) plays in Instagram's own player, not as a silent still", s.frame === 'https://www.instagram.com/p/OLDreel02/embed/captioned/' && /embed/.test(s.cls) && !s.img, JSON.stringify(s));
+  ok('a reel with no video link and Instagram not connected says to connect: no silent still, no embed, no spinner', !s.frame && /\bgone\b/.test(s.cls) && !/loading|buffer/.test(s.cls) && !s.img, JSON.stringify(s));
   await click('#media-grid [data-igstage] .ig-ctl [data-igs="next"]'); await sleep(1200);
   s = await stage();
-  ok("a synced video link that ran out falls back to Instagram's player (the post is public), not \"needs a sync\"", s.frame === 'https://www.instagram.com/p/NOVgone03/embed/captioned/' && !/gone/.test(s.cls), JSON.stringify(s));
+  ok('...the same for a link that ran out', !s.frame && /\bgone\b/.test(s.cls) && !/loading|buffer/.test(s.cls), JSON.stringify(s));
   await click('#media-grid [data-igstage] .ig-ctl [data-igs="next"]'); await sleep(900);
   s = await stage();
   ok('an unflagged cover for a reel still prefers the synced video', s.v === 'https://personal-ai.av1.workers.dev/ig/px?u=' + encodeURIComponent('https://scontent-x.cdninstagram.com/OLDreel04.mp4'), JSON.stringify(s));
   await js(`EWMedia.stopAll(); return 1;`); await sleep(300);
 
+  console.log('\nLinks that ran out are renewed on the spot (2026-12-24)');
+  const px = (u) => 'https://personal-ai.av1.workers.dev/ig/px?u=' + encodeURIComponent(u), old = (c) => 'https://scontent-x.cdninstagram.com/' + c + '.mp4?oe=60000000', live = (c) => 'https://scontent-x.cdninstagram.com/' + c + '-new.mp4?oe=7fffffff';
+  const reel = (c, u) => Object.assign(post(c, 'r', 6), { m: [{ t: 'v', u, w: 720, h: 1280 }] });
+  const rnSeed = SEED();
+  rnSeed['dashboards/everwell_tony'].igLive = { key: 'KEY-1', at: 1 };
+  rnSeed['dashboards/everwell_tony'].mindsetMedia = [{ id: 'nv', url: NV, title: 'Mindset', igc: { cid: '17966666666666666', user: 'tony', slug: 'mindset', at: Date.now(), full: Date.now() }, expanded: true,
+    posts: [reel('NOVold01', old('NOVold01')), reel('NOVold02', old('NOVold02')), reel('NOVgone05', 'https://scontent-x.cdninstagram.com/gone5.mp4')] }];
+  const answer0 = LIVE.answer;
+  LIVE.answer = () => ({ ok: true, posts: ['NOVold01', 'NOVold02', 'NOVgone05'].map((c) => reel(c, live(c))), drop: [], more: false });
+  await fresh({ seed: rnSeed }); await go('mindset'); await sleep(600); LIVE.calls.length = 0;
+  await click('#media-grid .igc-cell[data-id="nv~NOVold01"]'); await sleep(1200);
+  s = await stage();
+  ok('a reel whose link ran out plays from a fresh one, with no press of Refresh', s.v === px(live('NOVold01')) && !s.frame && !/gone|embed|loading/.test(s.cls), JSON.stringify(s));
+  const asks = LIVE.calls.filter((x) => x.path === '/ig/posts');
+  ok('...one lookup for it, one for the others whose links ran out', asks.length === 2 && asks[0].codes.join() === 'NOVold01' && asks[1].codes.join() === 'NOVold02', JSON.stringify(asks));
+  await sleep(1500);
+  ok('...and the new links are kept in the collection, in the same order', (await media())[0].posts.map((x) => x.c + ':' + /-new/.test(x.m[0].u)).join() === 'NOVold01:true,NOVold02:true,NOVgone05:false', JSON.stringify((await media())[0].posts));
+  await click('#media-grid [data-igstage] .ig-ctl [data-igs="next"]'); await sleep(900);
+  s = await stage();
+  ok('the next one starts from its new link, asking nothing more', s.v === px(live('NOVold02')) && LIVE.calls.filter((x) => x.path === '/ig/posts').length === 2, JSON.stringify(s));
+  await click('#media-grid [data-igstage] .ig-ctl [data-igs="next"]'); await sleep(1500);
+  s = await stage();
+  ok('a link Instagram refuses before its time is renewed too', s.v === px(live('NOVgone05')) && !/gone|embed|buffer/.test(s.cls), JSON.stringify(s));
+  await js(`EWMedia.stopAll(); return 1;`); await sleep(300);
+  LIVE.answer = answer0;
 
   ok('no page errors', errs.length === 0, errs.join(' | '));
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
