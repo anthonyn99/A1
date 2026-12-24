@@ -162,7 +162,7 @@
   function cardFor(a) {
     if (!a || !a.type) return null;
     var m = a.match || {}, t = a.title || m.title || '';
-    var when = [fmtDate(a.date), a.time ? a.time : ''].filter(Boolean).join(' · ');
+    var when = [fmtDate(a.date), a.time ? shownTime(a.time) : ''].filter(Boolean).join(' · ');
     switch (a.type) {
       case 'add_task':
         if (a.box === 'dailyHabits') return { icon: '✦', label: 'HABIT ADDED', detail: t };
