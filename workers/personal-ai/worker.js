@@ -4099,7 +4099,7 @@ export async function igCollPages(cid, s, cursor = '', pages = IG_SYNC_PAGES, ap
     read++;
     for (const x of t.j.items) { const q = igPostOf(x && (x.media || x)); if (q && !seen.has(q.c)) { seen.add(q.c); posts.push(q); } }
     const to = t.j.more_available && t.j.next_max_id ? String(t.j.next_max_id) : '';
-    if (t.j.more_available && (!to || to === next)) { why = 'unavailable'; break; }   // more, with no way there: not the end
+    if (t.j.more_available && (!to || to === next)) { why = 'unavailable'; next = ''; break; }   // more, with no way there: not the end
     next = to;
     if (!next || posts.length >= 600) break;
   }
@@ -4282,7 +4282,8 @@ export function igMorningMerge(list, seen, at, whole = new Set()) {
     const fresh = seen.filter((x) => cid === 'all' || x.ids.includes(cid));
     const freshCodes = new Set(fresh.map((x) => x.q.c));
     const all = whole.has(cid), stamp = all ? { ...it.igc, at, full: at } : it.igc;
-    const dropped = new Set(seen.filter((x) => cid !== 'all' && !x.ids.includes(cid)).map((x) => x.q.c));
+    // A post one collection's list named (list: true) says nothing about the others.
+    const dropped = new Set(seen.filter((x) => !x.list && cid !== 'all' && !x.ids.includes(cid)).map((x) => x.q.c));
     const oldCodes = new Set(old.map((x) => x.c));
     const added = fresh.filter((x) => !oldCodes.has(x.q.c)).map((x) => x.q);
     const kept = old.filter((x) => (all ? freshCodes.has(x.c) : !dropped.has(x.c))).map((x) => freshCodes.has(x.c) ? fresh.find((f) => f.q.c === x.c).q : x);
@@ -4321,15 +4322,15 @@ export async function contentCollections(cids, s, api = igApi) {
     if (cid === 'all' || shell) { shell = true; continue; }
     if (pages >= CONTENT_PAGES) { left.push(cid); continue; }
     const at = seen.length;
-    let cursor = '', c;
-    do {   // one collection is always finished: 30 pages is past the 600 posts Content keeps
+    let cursor = '', c, own = 0;
+    do {
       c = await igCollPages(cid, s, cursor, 6, api);
       if (c.shell) { shell = true; break; }
       if (c.why) { const e = new Error(c.why); e.why = c.why; throw e; }
-      pages += c.read; cursor = c.next;
-      for (const q of c.posts) seen.push({ q, ids: [cid] });
+      pages += c.read; own += c.read; cursor = c.next;
+      for (const q of c.posts) seen.push({ q, ids: [cid], list: true });
     } while (cursor && !c.whole && seen.length - at < 600 && pages < 30);
-    if (!c.shell) { if (c.whole) whole.add(cid); else if (seen.length - at < 600) left.push(cid); }
+    if (!c.shell) { if (c.whole) whole.add(cid); else if (own < 18) left.push(cid); }   // longer than one firing can read: the page itself reads it to the end
   }
   return { seen, whole, left, shell };
 }
@@ -4368,7 +4369,7 @@ async function refreshContent(env, part, at, force = null) {
     const c = await contentCollections(cids, s);
     next = igMorningMerge(list, c.seen, at, c.whole).next;
     // No list from Instagram (or "all saved", which has none): the newest saves only add, and "synced" stays as it was.
-    if (c.shell) next = igMorningMerge(next, (await contentSaves(s)).map((x) => ({ q: x.q, ids: x.ids.filter((id) => !c.whole.has(id)) })), at).next;
+    if (c.shell) { const by = igMorningMerge(next, await contentSaves(s), at).next; next = next.map((it, i) => (c.whole.has(String(it?.igc?.cid || '')) ? it : by[i])); }
     left = c.left.length;
     said = next.flatMap((it) => (it?.igc && it.posts) || []).filter((p) => !had.has(p.c)).length + ' new' + (left ? ', ' + left + ' left' : '');
   } else {

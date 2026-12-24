@@ -23,9 +23,33 @@ const assert = require('node:assert/strict');
   assert.deepEqual(result.next[1].posts.map((x) => x.c), ['BBBBB', 'CCCCC']);
   assert.equal(result.next[0].igc.full, 42);
   assert.deepEqual(list[0].posts.map((x) => x.c), ['AAAAA', 'BBBBB']);
+  assert.equal(result.next[0].igc.at, undefined, 'the newest saves alone never say "synced"');
   const same = igMorningMerge(result.next, seen, 101);
-  assert.equal(same.next[0].igc.at, 101, 'a check with nothing new still says when it was');
-  assert.deepEqual(same.next[0].posts, result.next[0].posts);
+  assert.equal(same.next[0], result.next[0], 'nothing new in the newest saves: the same item');
+
+  // 2026-12-24 (Tony: "synced 1h ago", then Refresh found one more): each collection is read to its end.
+  const { igCollPages, contentCollections } = await import('../workers/personal-ai/worker.js');
+  const asked = [], raw = (code) => ({ media: { code, media_type: 2, image_versions2: { candidates: [] }, video_versions: [{ url: 'https://scontent.cdninstagram.com/' + code + '.mp4' }] } });
+  const lists = { 179123456789: [['DDDDD', 'AAAAA'], ['OLD01']], 179987654321: [['CCCCC']] };
+  const api = async (p) => { asked.push(p); const m = p.match(/collection\/(\d+)\/posts\/(?:\?max_id=(\d+))?/), pg = lists[m[1]], n = +(m[2] || 0);
+    return { j: { items: pg[n].map(raw), more_available: n + 1 < pg.length, ...(n + 1 < pg.length ? { next_max_id: String(n + 1) } : {}) } }; };
+  const read = await contentCollections(['179123456789', '179987654321'], {}, api);
+  assert.deepEqual([asked.length, [...read.whole], read.left, read.shell], [3, ['179123456789', '179987654321'], [], false]);
+  const whole = igMorningMerge(list, read.seen, 200, read.whole);
+  assert.deepEqual(whole.next[0].posts.map((x) => x.c), ['DDDDD', 'OLD01', 'AAAAA'], 'an old save moved in counts; what left the collection leaves');
+  assert.deepEqual([whole.next[0].igc.at, whole.next[0].igc.full, whole.next[1].igc.at], [200, 200, 200], 'synced = read to the end');
+  assert.deepEqual(whole.next[1].posts.map((x) => x.c), ['CCCCC']);
+  const partial = igMorningMerge([list[0], { ...list[1], posts: [post('AAAAA')] }], read.seen.filter((x) => x.ids[0] === '179123456789'), 200, new Set(['179123456789']));
+  assert.deepEqual(partial.next[1].posts.map((x) => x.c), ['AAAAA'], 'one collection\'s list never empties another');
+  assert.equal(partial.next[1].igc.at, undefined);
+  const html = { why: 'expired', said: { st: 200, ct: 'text/html' } }, js = (why) => ({ why, said: { st: 400, ct: 'application/json' } });
+  assert.deepEqual(await igCollPages('1', {}, '', 5, async () => html), { shell: true }, 'the app shell → the saved feed');
+  assert.deepEqual(await igCollPages('1', {}, '', 5, async () => js('checkpoint')), { why: 'checkpoint' });
+  assert.deepEqual(await igCollPages('1', {}, '', 5, async () => ({ why: 'unreachable' })), { why: 'unreachable' });
+  let n = 0;
+  const cutShort = await igCollPages('1', {}, '', 5, async () => (n++ ? js('busy') : { j: { items: [raw('AAAAA')], more_available: true, next_max_id: '9' } }));
+  assert.deepEqual([cutShort.whole, cutShort.next, cutShort.posts.length], [false, '9', 1], 'a page that fails is not the end');
+  assert.equal((await igCollPages('1', {}, '', 5, async () => ({ j: { items: [], more_available: true } }))).whole, false, 'more, with no cursor, is not the end');
 
   // The 6 AM hour: one part a firing, a miss is tried again, a refusal is final for the day, then a KV read only.
   const { runTradeHubContentCron, ytMorningMerge } = await import('../workers/personal-ai/worker.js');
@@ -45,6 +69,7 @@ const assert = require('node:assert/strict');
   const pl = { url: 'https://www.youtube.com/playlist?list=PLx', expanded: true, order: [v('b').id, v('a').id], videos: [v('b'), v('a')] };
   assert.deepEqual(ytMorningMerge(pl, { videos: [v('a'), v('n'), v('b')] }).videos.map((x) => x.title), ['n', 'b', 'a'], 'new on top, his order kept');
   assert.equal(ytMorningMerge(pl, { videos: [v('a'), v('b')] }), pl, 'unchanged: the same item');
+  assert.deepEqual(ytMorningMerge(pl, { partial: true, more: true, videos: [v('n'), v('a')] }).videos.map((x) => x.title), ['n', 'b', 'a'], 'a list cut short takes nothing out');
   console.log('Playbook 6 AM Instagram merge: added, moved, unchanged and source isolation passed.');
 
   // /ig/content/new: only the strategy collection(s), studied posts skipped, a post in two of them once, newest first.

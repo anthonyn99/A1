@@ -12701,6 +12701,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     const ewPrayRef = doc(db, 'dashboards/everwell_prayer');
     if (_ewRotUnsub) { _ewRotUnsub(); _ewRotUnsub = null; }
     if (_ewPrayUnsub) { _ewPrayUnsub(); _ewPrayUnsub = null; }
+    _onSide('tony', () => {
     _ewRotUnsub = onSnapshot(ewRotRef, { includeMetadataChanges: true }, (snap) => {
       // A cached snapshot carries no news (same rule as the Plans mirror).
       if (snap.metadata && snap.metadata.fromCache) return;
@@ -12722,6 +12723,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
         window.dispatchEvent(new CustomEvent('fb-ew-prayer-row', { detail: row }));
       }
     }, (err) => { console.warn('[Everwell] prayer onSnapshot error:', err && err.code); });
+    });
     // One date, merged: a tick here never rewrites another day or another device's tick.
     window._fbEwPrayerSet = (dk, val) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dk || '')) return Promise.resolve();
@@ -12735,6 +12737,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     // with its ew_workout_<date> task). One date per write, merged.
     const ewWorkRef = doc(db, 'dashboards/everwell_workout');
     if (_ewWorkUnsub) { _ewWorkUnsub(); _ewWorkUnsub = null; }
+    _onSide('tony', () => {
     _ewWorkUnsub = onSnapshot(ewWorkRef, { includeMetadataChanges: true }, (snap) => {
       if (snap.metadata && snap.metadata.fromCache) return;
       if (snap.metadata && snap.metadata.hasPendingWrites) return;
@@ -12742,6 +12745,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
       window._ewWorkout = Object.assign({}, d.done || {});
       window.dispatchEvent(new CustomEvent('fb-ew-workout', { detail: window._ewWorkout }));
     }, (err) => { console.warn('[Everwell] workout onSnapshot error:', err && err.code); });
+    });
     window._fbEwWorkoutSet = (dk, val) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dk || '')) return Promise.resolve();
       window._ewWorkout = Object.assign({}, window._ewWorkout || {}, { [dk]: !!val });
@@ -12931,10 +12935,12 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     // Written by workers/taskhub-reminders /quant-push (A1-Priv quant Phase 14).
     // Tony's only; TaskHub listens and renders, see QA_useCards.
     if (_qaUnsub) { try { _qaUnsub(); } catch (e) {} }
+    _onSide('tony', () => {
     _qaUnsub = onSnapshot(doc(db, 'dashboards/quant_alerts_tony'), (snap) => {
       window._qaAlerts = snap.exists() ? snap.data() : null;
       window.dispatchEvent(new CustomEvent('qa-alerts-update', { detail: window._qaAlerts }));
     }, (err) => { console.warn('[TradeHubAlerts] onSnapshot error:', err); });
+    });
 
     // Store the user's edits separately from the push worker's rolling list.
     // An undo can restore a card even if newer alerts displaced it from that list.
@@ -12984,12 +12990,14 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     // His microphone (by name), voice and typed-reply choice, on every device of
     // his. Only this one document, and only written from his side.
     try { if (_neoTonyUnsub) _neoTonyUnsub(); } catch (e) {}
+    _onSide('tony', () => {
     _neoTonyUnsub = onSnapshot(doc(db, 'dashboards/neo_tony'), (snap) => {
       const data = snap.exists() ? snap.data() : null;
       if (!data) return;
       window._thNeoRemote = data;
       window.dispatchEvent(new CustomEvent('th-neo-remote', { detail: data }));
     }, (err) => { console.warn('[TonyNeo] onSnapshot error:', err); });
+    });
     window._fbSaveNeoTony = async (o) => {
       if (window._activeProfile !== 'tony' || !o || typeof o !== 'object') return false;
       try { await setDoc(doc(db, 'dashboards/neo_tony'), o, { merge: true }); return true; }
@@ -13043,12 +13051,14 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
     // The collection is small and self-pruning (oneinbox-api sweeps expired
     // coupons and delivered packages daily), so a live listener on it is cheap.
     if (_oiUnsubscribe) { _oiUnsubscribe(); _oiUnsubscribe = null; }
+    _onSide('tony', () => {
     _oiUnsubscribe = onSnapshot(collection(db, 'dashboards/oneinbox/cards'), (snap) => {
       const cards = snap.docs.map(d => d.data()).filter(Boolean);
       window._oiCards = cards;
       _a1b('dashboards/oneinbox/cards', { cards: cards });
       window.dispatchEvent(new CustomEvent('oi-cards-update', { detail: cards }));
     }, (err) => { console.warn('[OneInbox] cards onSnapshot error:', err); });
+    });
 
     // Dismiss one card from TaskHub's edit mode. The worker names each card doc
     // by card.id (workers/oneinbox-api ingestMessages), so the id the UI already
