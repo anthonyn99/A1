@@ -64,7 +64,19 @@ ok('no page signs in anonymously on the main project', offenders.length === 0, o
 const SIGNERS = ['index.html', 'mylist.html', 'shield.html', 'magi.html', 'backup-restore.html',
   'V1/wellness.html', 'V1/tradeboard.html', 'V1/StudyOS/js/firebase-sync.js', 'LifeHub/lifehub.js',
   'Beacon/beacon.js', 'Shruti/app/core.js'];
-for (const rel of SIGNERS) ok(rel + ' signs in with Guardian.pass', /Guardian\.pass\.signIn\(/.test(read(path.join(ROOT, rel))));
+for (const rel of SIGNERS) ok(rel + ' signs in with Guardian.pass', /(?:Guardian|\bG)\.pass\.signIn\(/.test(read(path.join(ROOT, rel))));
+// A host with no Guardian of its own (ORCA, 2026-12-24: "LifeHub says
+// Connecting… then Offline"): LifeHub and Beacon bring Guardian in themselves,
+// sign in silently from a stored pass, and ask only from their open panel.
+for (const rel of ['LifeHub/lifehub.js', 'Beacon/beacon.js']) {
+  const src = read(path.join(ROOT, rel));
+  ok(rel + ' loads Guardian unpinned when the host has none',
+    /https:\/\/anthonyn99\.github\.io\/A1\/Guardian\/guardian\.js'/.test(src) && /setAttribute\('data-a1-borrowed'/.test(src));
+  ok(rel + ' never asks for the password unprompted on a borrowed Guardian',
+    /signIn\(auth, authM, \{[^}]*prompt: ask, reload: false \}\)/.test(src) && /throw new Error\('no-pass'\)/.test(src));
+}
+ok('LifeHub asks only with its panel open', /var ask = ui\.open && !passDeclined;/.test(read(path.join(ROOT, 'LifeHub/lifehub.js'))));
+ok('Beacon asks only after its panel was opened', /PASS_ASK_OK = true;/.test(read(path.join(ROOT, 'Beacon/beacon.js'))));
 for (const rel of ['everwell.html', 'insight.html', 'oneinbox.html', 'riftiq.html', 'tradehub.html', 'vault.html']) {
   const p = path.join(PRIV, rel);
   if (fs.existsSync(p)) ok('A1-Priv/' + rel + ' signs in with Guardian.pass', /Guardian\.pass\.signIn\(/.test(read(p)));
