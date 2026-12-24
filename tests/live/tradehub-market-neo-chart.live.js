@@ -39,7 +39,7 @@ const { quantApi, driver, PAGE_SETUP, CLOCK, FIXTURE } = require('./quant-mock.j
       // Not an instant command: Claude opens the subtab through the nav tool (played here, the way the relay sends it).
       api.state.iris.plan.push([{ type: 'tool_call', id: 'n1', name: 'nav', args: { action: 'section', args: { tab: 'control', name: 'Alerts' } } }, { type: 'wait' }, { type: 'done', ok: true, text: 'Opened Control, Alerts.' }]);
       await send('go to Control -> Alerts');
-      assert.ok(await until("document.querySelector('[data-ctl-sub-on=alerts]')", 10000), 'qualified subtab opens');
+      assert.ok(await until("document.querySelector('[data-ctl-sub-on=alerts]')", 10000), 'qualified subtab opens: ' + JSON.stringify(api.posted.irisResults || []).slice(-600));
       await js(dock + ".querySelector('[data-nq-close]')?.click(); 1");
       await tab('market');
       assert.ok(await until("document.querySelector('[data-mk-score]')", 9000), 'Market renders');
