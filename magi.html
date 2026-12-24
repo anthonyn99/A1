@@ -6728,6 +6728,15 @@ function linkLabel(where = link.where, detail = link.detail) {
    looking at it. */
 const RETRY_STEPS = [1500, 3000, 5000, 8000, 12000];
 const RETRY = { timer: 0, step: 0, busy: false, lastTry: 0 };
+/* After about two minutes at 12s an engine still down is off, not restarting:
+   then every 30s, and every minute after about seven more (each try away from
+   the PC is one magi-link read; a phone left on this screen read it some 300
+   times an hour). Any gesture (retryNow) starts the steps again. */
+function retryDelay(step) {
+  if (step < RETRY_STEPS.length) return RETRY_STEPS[step];
+  const over = step - RETRY_STEPS.length;
+  return over < 10 ? 12000 : over < 24 ? 30000 : 60000;
+}
 
 /* A handed-over prompt waiting on the engine is the one reason to keep trying
    while the tab is hidden: the morning launcher opens MAGI as a BACKGROUND tab
@@ -6752,7 +6761,7 @@ function stopRetry() {
 function scheduleRetry(delay) {
   clearTimeout(RETRY.timer);
   if (hiddenPause() || online()) return;
-  const wait = delay != null ? delay : RETRY_STEPS[Math.min(RETRY.step, RETRY_STEPS.length - 1)];
+  const wait = delay != null ? delay : retryDelay(RETRY.step);
   RETRY.timer = setTimeout(tryReconnect, wait);
 }
 
