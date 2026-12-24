@@ -6,8 +6,8 @@ nothing sent (app.py units_refresh_models). A site that adds a model -- a new
 Sonnet, a new Gemini mode -- is invisible until someone taps Refresh. So the
 engine taps it for every unit with a picker, once a week:
 
-  * The slot is **Monday 4:00 AM local**: before the 6 AM kickstart and the
-    6 AM daily Analysis, when nothing else wants a browser. A PC that was off
+  * The slot is **Monday 4:00 AM local**: before the 6 AM kickstart (ORCA's
+    since 2026-12-23), when nothing else wants a browser. A PC that was off
     or asleep then catches up at the first moment after (the slot is "the
     most recent Monday 4 AM", done once).
   * Units go one at a time. One busy in a run is retried every few minutes;

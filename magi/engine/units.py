@@ -9,7 +9,8 @@ happened on THIS engine, for THIS profile:
 * the last "Check now" (or doctor pass) per unit, kept beside the database in
   `unit_checks.json`: signed in or not, a notice on the page, the model label;
 * for Claude (Paid), Code Mode's own usage numbers for the same account
-  (`code/agents/limits`, read from Anthropic's usage endpoint). claude.ai and
+  (`code/agents/limits`, read by ORCA from Anthropic's usage endpoint since
+  2026-12-23, `code/agents/orca_usage.py`). claude.ai and
   Claude Code share one allowance, so those percentages ARE this unit's.
 
 The database and the checks file both live in the profile's own data folder,
