@@ -42,7 +42,10 @@ const HOSTS = [
     press2: "var x=document.querySelector('#settings [data-devices]'); if(!x) throw new Error('no Devices button in Settings'); x.click(); 1" },
   { page: 'V1/studyos.html', app: 'studyos', who: 'veda',
     choose: "1",
-    press: "document.getElementById('sos-devices-btn').click(); 1" },
+    // No Devices button of its own since 2026-11-17 (no profiles; managed from TaskHub's Settings):
+    // the panel is opened through the API, as TaskHub does.
+    noButton: true,
+    press: "Beacon.open({app:'studyos',profile:'veda'}); 1" },
 ];
 
 async function host(c, h, errs) {
@@ -75,7 +78,8 @@ async function host(c, h, errs) {
   if (h.press2) { await evalJs(c, h.press2); await sleep(900); }
   let open = false;
   for (let i = 0; i < 20 && !open; i++) { open = await evalJs(c, 'return !!' + SR + ' && !!' + SR + ".querySelector('[data-dev]');"); if (!open) await sleep(300); }
-  ok('its Devices button opens the panel, with this device in it', open);
+  if (h.noButton) ok('it has no Devices button of its own', await evalJs(c, "return !document.getElementById('sos-devices-btn');"));
+  ok((h.noButton ? 'Beacon.open' : 'its Devices button') + ' opens the panel, with this device in it', open);
   const theme = await evalJs(c, 'return ' + SR + " ? " + SR + ".querySelector('.ov').getAttribute('data-theme') : null;");
   ok('in ' + h.who + '’s theme', theme === h.who, theme);
   ok('the panel shows ' + h.page.replace(/^V1\//, '').replace('.html', '') + '’s own tab', await evalJs(c, 'return !!' + SR + " && !!" + SR + ".querySelector('[data-scope=\"app\"]');"));
