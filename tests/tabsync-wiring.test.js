@@ -100,8 +100,10 @@ console.log('\nA debrief opens MAGI through the same pairing');
 // A second opener for a tab TaskHub also opens. Two openers that disagree about
 // the key are two tabs.
 const magiKey = (/var TAB_KEY = '([^']+)'/.exec(debrief) || [])[1];
-ok("its tab key is the one index.html uses for MAGI ('" + magiKey + "')",
-  !!magiKey && index.includes("_tnOpenTab(URL_MAGI, '" + magiKey + "')"));
+// LifeHub is the one other opener of MAGI (TaskHub's own went 2026-12-23).
+const lifehubMagi = (/\{ id: 'magi'[^}]*tab: '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'LifeHub', 'lifehub.js'), 'utf8')) || [])[1];
+ok("its tab key is the one LifeHub uses for MAGI ('" + magiKey + "')",
+  !!magiKey && magiKey === lifehubMagi, lifehubMagi);
 ok('and it builds the same window name', /TAB_NAME = 'a1tab_' \+ TAB_KEY/.test(debrief));
 const opener = debrief.slice(debrief.indexOf('function openMagiTab(url)'));
 const openerFn = opener.slice(0, opener.indexOf('\n  }\n'));
