@@ -309,8 +309,46 @@ async function openFirestore() {
       off = authM.onAuthStateChanged(auth, function (u) { if (u) done(); });
     });
   }
-  if (window.Guardian && Guardian.pass) await Guardian.pass.signIn(auth, authM);
+  var G = window.Guardian || await borrowGuardian();
+  if (G && G.pass) {
+    if (!guardianBorrowed()) await G.pass.signIn(auth, authM);
+    else {
+      // The host does not sign in (ORCA): a stored pass signs in silently; the
+      // password is asked only after someone opens the panel, once per open.
+      var ask = PASS_ASK_OK;
+      var u = await G.pass.signIn(auth, authM, { prompt: ask, reload: false });
+      if (!u) { if (ask) PASS_ASK_OK = false; throw new Error('no-pass'); }
+    }
+  }
   return { db: db, fs: fs };
+}
+/* Every lock host loads Guardian and signs its Firebase in with the pass. A
+   host that has neither (ORCA, whose own lock is server-side) still needs the
+   pass for Firestore, so Beacon (or LifeHub, the same code) brings Guardian in
+   unpinned and marks the tag, which says "nobody here asks for the password". */
+var GUARDIAN_SRC = 'https://anthonyn99.github.io/A1/Guardian/guardian.js';
+var GLOAD = null, PASS_ASK_OK = false;
+function guardianBorrowed() { return !!document.querySelector('script[data-a1-borrowed]'); }
+function borrowGuardian() {
+  if (window.Guardian) return Promise.resolve(window.Guardian);
+  if (GLOAD) return GLOAD;
+  GLOAD = new Promise(function (res) {
+    var s = document.querySelector('script[data-a1-borrowed]');
+    if (!s) {
+      s = document.createElement('script');
+      s.src = GUARDIAN_SRC;
+      s.setAttribute('data-a1-borrowed', '');
+      (document.head || document.documentElement).appendChild(s);
+    }
+    var done = function () { s.removeEventListener('load', done); s.removeEventListener('error', fail); res(window.Guardian || null); };
+    var fail = function () { s.removeEventListener('load', done); s.removeEventListener('error', fail); if (s.parentNode) s.parentNode.removeChild(s); res(null); };
+    s.addEventListener('load', done);
+    s.addEventListener('error', fail);
+    // Already loaded by the time we looked (the other module's tag).
+    if (window.Guardian) done();
+  });
+  GLOAD.then(function (g) { if (!g) GLOAD = null; });
+  return GLOAD;
 }
 function docRef(c, owner) { return c.fs.doc(c.db, COLL, DOCS[owner]); }
 // updateDoc replaces exactly the named fields; a missing document is created
