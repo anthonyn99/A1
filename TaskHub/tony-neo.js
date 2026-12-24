@@ -1346,7 +1346,7 @@
       var pend = S.pending; S.pending = null;
       if (Date.now() - pend.at < 30000) {
         if (isYes(heard)) return runHeld(pend);
-        if (isNo(heard) || !heard.trim()) { hudCards([]); respond('Cancelled.', 'Canceled — nothing changed.', true); return; }
+        if (isNo(heard) || !heard.trim()) { hudCards([]); respond('Canceled.', 'Canceled — nothing changed.', true); return; }
       }
     }
     // "Undo" / "redo" heard clearly by the browser: done here, no round trip.
@@ -1497,7 +1497,7 @@
   function confirmTap(yes) {
     var p = S.pending; if (!p) return; S.pending = null;
     stopVoice();
-    if (yes) runHeld(p); else { hudCards([]); respond('Cancelled.', 'Canceled — nothing changed.', true); }
+    if (yes) runHeld(p); else { hudCards([]); respond('Canceled.', 'Canceled — nothing changed.', true); }
   }
 
   // ══ answering: spoken, or on screen only ═══════════════════════════════════
@@ -2193,7 +2193,7 @@
       if (S.pending && Date.now() - S.pending.at < 120000) {
         var pend = S.pending;
         if (isYes(text)) { S.pending = null; hudShow(true); showYou(text); await runHeld(pend); return { ok: true }; }
-        if (isNo(text)) { S.pending = null; hudShow(true); showYou(text); hudCards([]); respond('Cancelled.', 'Canceled — nothing changed.', false); return { ok: true }; }
+        if (isNo(text)) { S.pending = null; hudShow(true); showYou(text); hudCards([]); respond('Canceled.', 'Canceled — nothing changed.', false); return { ok: true }; }
         S.pending = null;
       }
       if (isUndo(text) || isRedo(text)) { setMode('thinking'); showYou(text); await localUndo(isUndo(text) ? 'undo' : 'redo', text); return { ok: true }; }

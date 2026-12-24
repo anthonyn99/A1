@@ -76,7 +76,7 @@ Write-Host "  Send these changes to GitHub? (Y/N)" -ForegroundColor Cyan
 $ok = Read-Host "  "
 if ($ok -notmatch '^[Yy]') {
   Write-Host ""
-  Write-Host "  Cancelled - nothing was sent. Your files are untouched." -ForegroundColor Yellow
+  Write-Host "  Canceled - nothing was sent. Your files are untouched." -ForegroundColor Yellow
   Bye 0
 }
 

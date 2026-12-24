@@ -63,7 +63,7 @@ def test_finalize_pass_is_labelled_as_one():
     ]
     out = b.build_transcript_appendix(turns)
     assert "### Round 2" in out
-    assert "### Finalise pass" in out
+    assert "### Finalize pass" in out
 
 
 def test_superseded_is_scoped_per_phase():

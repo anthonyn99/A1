@@ -1388,7 +1388,7 @@ function createBoard(cfg) {
       ['sibling', 'Sibling', 'Add sibling node (Enter)',    function () { B.mind.insertSibling('after'); }],
       ['pencil',  'Rename',  'Rename node (F2)',            function () { B.mind.beginEdit(); }],
       ['fold',    'Fold',    'Collapse or expand branch',   function () { var n = B.mind.currentNode; if (n) { B.mind.expandNode(n); markDirty(); } }],
-      ['center',  'Centre',  'Center the map',              function () { B.mind.toCenter(); }],
+      ['center',  'Center',  'Center the map',              function () { B.mind.toCenter(); }],
       ['undo',    'Undo',    'Undo',                        function () { if (B.mind.undo) B.mind.undo(); }],
       ['redo',    'Redo',    'Redo',                        function () { if (B.mind.redo) B.mind.redo(); }],
       ['trash',   'Delete',  'Delete selected node',        function () {

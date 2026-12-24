@@ -113,7 +113,7 @@ export function preflight(key, prefs, mdl) {
  *  action 'settings' (the fix is there) or 'retry'. */
 export function explain(e) {
   const code = e && e.code;
-  if (code === 'abort') return { code, title: 'Cancelled', text: 'Cancelled.', action: null };
+  if (code === 'abort') return { code, title: 'Canceled', text: 'Canceled.', action: null };
   if (code === 'key') return { code, title: 'Orca rejected your key', text: 'It may have been deleted or changed on Orca\'s Keys page. Paste a working key in Settings.', action: 'settings' };
   if (e && e.title && e.text) return e;
   if (code === 'none' && Array.isArray(e.tried) && e.tried.length) {

@@ -88,7 +88,7 @@ def _is_parked(hwnd: int) -> bool:
 
 
 def _parked_frames() -> list[int]:
-    """Visible, non-minimised Chrome frames parked off-screen: only a
+    """Visible, non-minimized Chrome frames parked off-screen: only a
     background run puts a frame there, so it can be hidden before its
     process is known (closing the flash at launch)."""
     found: list[int] = []

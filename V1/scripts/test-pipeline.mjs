@@ -53,7 +53,7 @@ t('cached defaults false', cached === false);
 
 const sent = JSON.parse(lastReq.init.body);
 t('is an ask job on the claude site', sent.mode === 'ask' && sent.site === 'claude');
-t('carries fileId and the prompt text', sent.fileId === 'f1' && sent.prompt === 'summarise it');
+t('carries fileId and the prompt text', sent.fileId === 'f1' && sent.prompt === 'summarize it');
 
 // A missing token must not throw here — the bridge answers 401 and that is
 // the single failure path.

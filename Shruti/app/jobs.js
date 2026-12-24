@@ -63,7 +63,7 @@ export const latest = (book, n, kind) => forChapter(book, n, kind)[0] || null;
 export function cancel(id) {
   const t = get(id);
   if (!t) return;
-  if (t.state === 'queued') { t.state = 'cancelled'; t.text = 'Cancelled'; persist(); emit(true); return; }
+  if (t.state === 'queued') { t.state = 'cancelled'; t.text = 'Canceled'; persist(); emit(true); return; }
   if (t.state === 'running' && t.abort) t.abort.abort();
 }
 export function cancelGroup(group) { tasks.filter((t) => t.group === group).forEach((t) => cancel(t.id)); }
@@ -134,7 +134,7 @@ async function exec(t, lane) {
   } catch (e) {
     const ex = O.explain(e);
     if (e && e.code === 'key') O.forget();
-    Object.assign(t, { state: e && e.code === 'abort' ? 'cancelled' : 'failed', error: e && e.code === 'abort' ? null : ex, text: e && e.code === 'abort' ? 'Cancelled' : ex.title });
+    Object.assign(t, { state: e && e.code === 'abort' ? 'cancelled' : 'failed', error: e && e.code === 'abort' ? null : ex, text: e && e.code === 'abort' ? 'Canceled' : ex.title });
   } finally {
     t.abort = null; t.ended = Date.now();
     running[lane] = null;

@@ -3948,7 +3948,7 @@ function tabEmergency(id, ro){
                  : '<div class="empty">No emergency targets yet.</div>';
   h += '</div>';
 
-  h += '<div class="sec"><div class="sec-head"><span class="sec-title">' + cp('Behaviour', 'Emergency behavior') + '</span></div><div class="card">';
+  h += '<div class="sec"><div class="sec-head"><span class="sec-title">' + cp('Behavior', 'Emergency behavior') + '</span></div><div class="card">';
   h += optHtml('lockA1Apps', cfg.lockA1Apps !== false, 'Re-lock A1 apps', cp('Instant and offline. This device only.', 'Re-locks every password-protected A1 app on this device. Instant, offline, and leaves your other devices alone.'), ro);
   h += optHtml('watchdog', cfg.watchdog !== false, 'Keep targets closed', cp('Closes them again if they reopen.', 'Re-closes a target that starts again while Emergency Mode is on. Checks a few times a second, so an app flashes before it dies.'), ro || !c.watchdog);
   h += optHtml('lockWorkstation', !!cfg.lockWorkstation, cp('Lock Windows', 'Lock the workstation'), cp('Locks the PC right after closing.', 'Locks Windows right after closing. The most reliable thing Shield can do, and the fastest way to make a screen safe.'), ro || !c.lockWorkstation);

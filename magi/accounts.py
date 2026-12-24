@@ -287,7 +287,7 @@ async def run_login(settings: Settings, job: LoginJob) -> None:
             deadline = time.monotonic() + LOGIN_TIMEOUT_S
             while time.monotonic() < deadline:
                 if job.cancel.is_set():
-                    job.state, job.detail = "cancelled", "Cancelled."
+                    job.state, job.detail = "cancelled", "Canceled."
                     _record_check(job.site_id, False, "Sign-in was canceled.")
                     return
                 if page.is_closed():

@@ -2515,7 +2515,7 @@ table.doctor code { color: var(--txd); font-size: 11px; }
 
 
    the content area, as one full-width panel. Same hard-edged block language
-   as .node and .verdict (2px radius, coloured left accent) so it reads as
+   as .node and .verdict (2px radius, colored left accent) so it reads as
    part of this console rather than a pasted-in widget. */
 /* The header is a neutral graphite bar for every card. It was tinted with
    each card's accent (8% gold for Report, amber for Quiz...), which on this
@@ -20399,7 +20399,7 @@ async function cancelStudio(kind) {
   const jobId = S.studio.jobs[kind];
   const a = S.studio.artifacts[kind];
   if (!a || (a.status !== "pending" && a.status !== "running")) return;
-  S.studio.artifacts[kind] = { status: "failed", error_detail: "Cancelled." };
+  S.studio.artifacts[kind] = { status: "failed", error_detail: "Canceled." };
   delete S.studio.jobs[kind];
   renderStudioNav();
   if (S.studio.active === kind) renderStudioView();
@@ -23729,7 +23729,7 @@ function roundHistory(rounds) {
     const box = el("div", `bs-hist-round ${r.superseded ? "superseded" : ""}`);
     const hd = el("div", "bs-hist-hd");
     hd.append(document.createTextNode(
-      (r.phase === "finalize" ? "Finalise pass" : `Round ${r.round_no}`) +
+      (r.phase === "finalize" ? "Finalize pass" : `Round ${r.round_no}`) +
       (r.attempt > 1 ? ` · attempt ${r.attempt}` : "")));
     if (r.superseded) hd.append(el("span", "bs-hist-note", " — retried, did not complete"));
     box.append(hd);
