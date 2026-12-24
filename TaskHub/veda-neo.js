@@ -757,7 +757,8 @@
 
   // ── the arc-reactor orb ─────────────────────────────────────────────────────
   var now0 = function () { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); };
-  var raf = 0, bins = new Uint8Array(64), smooth = new Float32Array(64), t0 = now0();
+  // fbuf: the analyser's frame, reused (a new array every frame was 60 a second of garbage).
+  var raf = 0, bins = new Uint8Array(64), smooth = new Float32Array(64), t0 = now0(), fbuf = null;
   function startAnim() { if (!raf) raf = requestAnimationFrame(frame); }
   function frame(now) {
     raf = 0;
@@ -770,7 +771,7 @@
     // shimmer otherwise (device speech can't be analysed)
     var an = m === 'capture' || m === 'follow' ? S.anMic : (m === 'speaking' && speakingViaAudio ? S.anOut : null);
     var lvl = 0;
-    if (an) { try { var fb = new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(fb); for (var i = 0; i < 64; i++) bins[i] = fb[Math.min(fb.length - 1, 2 + Math.floor(i * (fb.length * 0.55) / 64))]; } catch (e) {} }
+    if (an) { try { var fb = fbuf && fbuf.length === an.frequencyBinCount ? fbuf : (fbuf = new Uint8Array(an.frequencyBinCount)); an.getByteFrequencyData(fb); for (var i = 0; i < 64; i++) bins[i] = fb[Math.min(fb.length - 1, 2 + Math.floor(i * (fb.length * 0.55) / 64))]; } catch (e) {} }
     else for (var j = 0; j < 64; j++) bins[j] = m === 'speaking' ? 90 + 70 * Math.max(0, Math.sin(t * 9 + j * 0.7) * Math.sin(t * 3.3 + j * 0.23)) : m === 'thinking' ? 40 + 40 * Math.max(0, Math.sin(t * 6 - j * 0.4)) : 18 + 10 * Math.sin(t * 2 + j * 0.5);
     for (var k = 0; k < 64; k++) { smooth[k] += (bins[k] / 255 - smooth[k]) * 0.35; lvl += smooth[k]; }
     lvl /= 64; S.level = lvl;
@@ -1468,7 +1469,8 @@
   var curAudio = null, speakingViaAudio = false, speakSeq = 0;
   function stopVoice() {
     speakSeq++;
-    if (curAudio) { try { curAudio.pause(); } catch (e) {} try { URL.revokeObjectURL(curAudio.src); } catch (e) {} curAudio = null; }
+    // Its source node is unhooked too: each one stayed wired into the analyser.
+    if (curAudio) { try { curAudio.pause(); } catch (e) {} try { curAudio._src && curAudio._src.disconnect(); } catch (e) {} try { URL.revokeObjectURL(curAudio.src); } catch (e) {} curAudio = null; }
     speakingViaAudio = false;
     try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
   }
@@ -1507,7 +1509,7 @@
           orcaOk = true; lastVoice = 'RYAN'; refreshTele();
           var el = new Audio(URL.createObjectURL(r.audio));
           curAudio = el;
-          if (S.ctx && S.anOut && S.ctx.state !== 'closed') { try { S.ctx.createMediaElementSource(el).connect(S.anOut); speakingViaAudio = true; } catch (e) {} }
+          if (S.ctx && S.anOut && S.ctx.state !== 'closed') { try { el._src = S.ctx.createMediaElementSource(el); el._src.connect(S.anOut); speakingViaAudio = true; } catch (e) {} }
           var words = r.words || null;
           el.ontimeupdate = function () {
             var ct = el.currentTime, n = 0;
