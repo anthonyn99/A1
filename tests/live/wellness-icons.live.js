@@ -83,6 +83,9 @@ const SEED = {
   ok('the picker offers outline icons only', await js(`const b = Array.from(document.querySelectorAll('#wl-cat-icons [data-icon]')); return b.length >= 10 && b.filter(x => x.dataset.icon).every(x => !!x.querySelector('svg.wli'));`));
   ok('nothing was written, and the saved document is untouched', await js(`return __fakeFs.log.length === 0 && JSON.stringify(__fakeFs.docs['dashboards/wellness']) === ${JSON.stringify(JSON.stringify(SEED['dashboards/wellness']))};`),
     await js(`return JSON.stringify(__fakeFs.log).slice(0, 300);`));
+  await js(`document.querySelector('#wl-cat-icons [data-icon="heart"]').click(); document.getElementById('wl-cat-save').click(); return 1;`); await sleep(900);
+  ok('picking an outline and saving stores its name', await js(`return ((__fakeFs.docs['dashboards/wellness'] || {}).categories || []).find(c => c.id === 'c1').icon === 'heart';`),
+    await js(`return JSON.stringify(((__fakeFs.docs['dashboards/wellness'] || {}).categories || []).map(c => c.icon));`));
   ok('no page errors', errs.length === 0, errs.join(' | '));
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
