@@ -287,6 +287,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 body { max-width: 2000px; margin-inline: auto; }
 </style>
 <script src="https://anthonyn99.github.io/A1/Shared/apphead.js"></script>
+<!-- Entries are kept on this device; only changes are read (A1 Shared/feedcache.js, as Insight). -->
+<script src="https://anthonyn99.github.io/A1/Shared/feedcache.js"></script>
 <!-- A1's own form controls (controls.js): no select, date, time, checkbox,
      color or tooltip is left for the browser to draw. Before any page code. -->
 <script src="https://anthonyn99.github.io/A1/Shared/controls.js" data-profile="veda"></script>
@@ -494,7 +496,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app-check.js";
 import { initializeFirestore, persistentLocalCache, persistentSingleTabManager,
          doc, collection, setDoc, getDoc, getDocs, addDoc, deleteDoc, updateDoc,
-         onSnapshot, query, where, orderBy, serverTimestamp
+         onSnapshot, query, where, orderBy, serverTimestamp, getCountFromServer
        } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
 
 const FB_CONFIG = {
@@ -848,8 +850,13 @@ async function loadAll(){
     state.settings = Object.assign({ reminderTime:'20:00', remindersEnabled:false }, d.settings || {});
   }
 
-  const es = await guard('Load entries', () => getDocs(query(entriesCol, orderBy('timestamp','desc'))));
-  if (es) state.entries = es.docs.map(d => Object.assign({ id:d.id }, d.data()));
+  if (signedIn && entryFeed){
+    // Paint from the device at once; a first open waits for the full read, as before.
+    await Promise.race([entryFeed.start(), entryFirstPaint]);
+  } else {
+    const es = await guard('Load entries', () => getDocs(query(entriesCol, orderBy('timestamp','desc'))));
+    if (es) state.entries = es.docs.map(d => Object.assign({ id:d.id }, d.data()));
+  }
 
   state.loaded = true;
   if (!state.offline) setSync('idle');
@@ -859,6 +866,8 @@ async function loadAll(){
 
   // Live updates from other devices.
   onSnapshot(wellnessDoc, s => {
+    // entriesAt: another device deleted an entry; recount (the entry feed's check).
+    if (entryFeed) { try { entryFeed.onMeta(); } catch (e) {} }
     if (!s.exists()) return;
     const d = s.data() || {};
     if (Array.isArray(d.categories)) state.categories = d.categories;
@@ -866,11 +875,39 @@ async function loadAll(){
     renderAll();
   }, e => console.warn('[wellness] categories listener:', e));
 
+  if (!entryFeed) entriesLive('no shared feed cache');   // else started above
+}
+
+/* ── Entries: kept on this device, only CHANGES read (Tony, 2026-12-24) ──
+   Opening Wellness used to read every entry ever twice: a full getDocs, then a
+   full listener. A1's Shared/feedcache.js (Insight's engine) keeps them in
+   IndexedDB and reads only entries changed since the newest cached one, plus a
+   count() on open and whenever another device signals a delete (entriesAt on
+   the wellness doc). Every entry write stamps updatedAt (this page is the only
+   writer); entries from before 2026-12-24 have none and are covered by the
+   first full read. Without the shared file, or if anything goes wrong, the old
+   live query runs instead. */
+function entriesLive(why){
+  if (why && why !== 'no storage' && why !== 'over window') console.warn('[wellness] cached entries off, live query instead:', why);
   onSnapshot(query(entriesCol, orderBy('timestamp','desc')), s => {
     state.entries = s.docs.map(d => Object.assign({ id:d.id }, d.data()));
-    renderAll();
+    if (state.loaded) renderAll();
   }, e => console.warn('[wellness] entries listener:', e));
 }
+let entryPainted = null;
+const entryFirstPaint = new Promise(res => { entryPainted = res; });
+const entryFeed = window.A1FeedCache ? window.A1FeedCache.engine({
+  ...window.A1FeedCache.idbStore('wellness_cache', 'entries'),
+  now: () => Date.now(),
+  max: 50000, sortKey: 'timestamp',
+  render: (list) => { state.entries = list; entryPainted(); if (state.loaded) renderAll(); },
+  ok: () => {},
+  fullFetch: async () => (await getDocs(query(entriesCol, orderBy('timestamp','desc')))).docs.map(d => ({ id: d.id, doc: Object.assign({ id: d.id }, d.data()) })),
+  listenSince: (ms, onChanges, onErr) => onSnapshot(query(entriesCol, where('updatedAt', '>=', ms)),
+    snap => onChanges(snap.docChanges().map(c => ({ type: c.type, id: c.doc.id, doc: Object.assign({ id: c.doc.id }, c.doc.data()) }))), onErr),
+  count: async () => (await getCountFromServer(entriesCol)).data().count,
+  legacy: entriesLive,
+}) : null;
 
 /* ══════════════════════════════════════════════════════════════════════════
    DERIVED
@@ -1105,20 +1142,23 @@ $('#wl-log-form').addEventListener('submit', async e => {
   // The snapshot that follows is idempotent — it replaces the array wholesale.
   if (state.editingEntryId){
     const id = state.editingEntryId;
-    const r = await guard('Update', () => updateDoc(doc(db, ENTRIES_PATH, id), { timestamp: ts, values }));
+    const at = Date.now();
+    const r = await guard('Update', () => updateDoc(doc(db, ENTRIES_PATH, id), { timestamp: ts, values, updatedAt: at }));
     btn.disabled = false;
     if (r === null) return;
     const row = state.entries.find(e => e.id === id);
-    if (row){ row.timestamp = ts; row.values = values; }
+    if (row){ row.timestamp = ts; row.values = values; row.updatedAt = at; }
+    if (row && entryFeed) entryFeed.local([{ type: 'modified', id, doc: Object.assign({}, row) }]);
     state.editingEntryId = null;
     toast('Updated');
     nav('history');
   } else {
-    const rec = { categoryId: cat.id, timestamp: ts, createdAt: Date.now(), values };
+    const rec = { categoryId: cat.id, timestamp: ts, createdAt: Date.now(), updatedAt: Date.now(), values };
     const r = await guard('Save', () => addDoc(entriesCol, rec));
     btn.disabled = false;
     if (r === null) return;
     state.entries.unshift(Object.assign({ id: (r && r.id) || uid() }, rec));
+    if (r && r.id && entryFeed) entryFeed.local([{ type: 'added', id: r.id, doc: Object.assign({ id: r.id }, rec) }]);
     toast('Logged · ' + cat.name);
     nav('dash');
   }
@@ -1163,6 +1203,11 @@ function renderHistory(){
       const r = await guard('Delete', () => deleteDoc(doc(db, ENTRIES_PATH, id)));
       if (r === null) return;
       state.entries = state.entries.filter(e => e.id !== id);   // don't wait for the listener
+      if (entryFeed){
+        entryFeed.local([{ type: 'removed', id }]);
+        // Other devices' caches only learn of a delete from a recount: this stamp asks for one.
+        setDoc(wellnessDoc, { entriesAt: Date.now() }, { merge: true }).catch(() => {});
+      }
       toast('Deleted');
       renderAll();
     });
