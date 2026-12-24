@@ -63,8 +63,8 @@ const mock = {
     }
     if (u.host === 'personal-ai.av1.workers.dev' && p === '/ig/thumb') return /^BLK/.test(u.searchParams.get('code')) ? { status: 404, text: 'not found' } : { text: svg(u.searchParams.get('code'), 360, 480), type: 'image/svg+xml' };
     if (u.host === 'personal-ai.av1.workers.dev' && p === '/ig/px') {
-      const t = u.searchParams.get('u') || '';
-      if (/gone/.test(t)) return { status: 403, text: 'URL signature expired' };
+      const t = (u.searchParams.get('u') || '').replace(/\?.*$/, '');
+      if (/gone/.test(t) && !/-new/.test(t)) return { status: 403, text: 'URL signature expired' };
       return /\.mp4$/.test(t) ? { text: WAV, type: 'audio/wav' } : { text: svg(t.split('/').pop(), 400, 500), type: 'image/svg+xml' };
     }
     if (u.host === 'personal-ai.av1.workers.dev' && p === '/ig/media') {
@@ -284,7 +284,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64').rep
   console.log('\nA pasted reel');
   await click('#media-grid .media-tile[data-id="m1"] [data-play]'); await sleep(900);
   ok('it opens the player in place of its tile, alone in its sequence', await js(`const h = document.querySelector('#media-grid .ig-host[data-id="m1"]'); return !!h && !!h.querySelector('[data-igstage]') && h.querySelector('[data-ig-pos]').textContent === '';`));
-  await click('#media-grid [data-igstage] [data-igs="mode"]'); await click('#media-grid [data-igstage] [data-igs="mode"]'); await sleep(2200);
+  await click('#media-grid [data-igstage] [data-igs="mode"]'); await click('#media-grid [data-igstage] [data-igs="mode"]'); for (let i = 0; i < 50 && !(await js(`return document.querySelector('[data-igstage]').classList.contains('done');`)); i++) await sleep(100);
   ok('in Once mode it stops at the end and offers Play again', await js(`return document.querySelector('[data-igstage]').classList.contains('done') && getComputedStyle(document.querySelector('.ig-done')).display === 'flex';`));
   await click('#media-grid [data-igs="replay"]'); await sleep(400);
   ok('Play again restarts it', await js(`return !document.querySelector('[data-igstage]').classList.contains('done') && !!document.querySelector('[data-igstage] video');`));
