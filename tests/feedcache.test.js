@@ -60,7 +60,7 @@ function harness(docs, opts) {
     ok('a larger window (Wellness) holds 2,500', big.legacy === null && big.last().length === 2500);
   }
   {
-    const docs = {}; for (let i = 0; i < 300; i++) docs['e' + i] = { id: 'e' + i, date: '2026-12-01', updatedAt: 1000 + i };
+    const docs = {}; for (let i = 0; i < 300; i++) docs['e' + i] = { id: 'e' + i, date: '2026-12-01', updatedAt: 1e12 + i * 3600e3 };   // an hour apart
     const first = harness(docs); await first.feed.start(); await tick(500);
     const rec = first.saved;
     const again = harness(docs, { load: async () => JSON.parse(JSON.stringify(rec)) });
