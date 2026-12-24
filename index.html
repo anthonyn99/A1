@@ -13432,9 +13432,12 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
       // to touch something, and any edit you made first was a stale-overwrite risk.
       // Reconnecting here re-pulls the doc and re-confirms the write guard before
       // you can interact. Cheap: init() is a no-op when listeners are still live.
-      if (!_fbRecovering && !_unsubscribe) init();
+      // The journals' forced server read (below) is only needed after a teardown:
+      // with the listeners still live it was one read per journal per focus.
+      const down = !_unsubscribe;
+      if (!_fbRecovering && down) init();
       _startIdleTimer();
-      _fbResyncVisibleJournals();
+      if (down) _fbResyncVisibleJournals();
     }
   });
 
@@ -13467,16 +13470,16 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
   // tasks with a dead connection until something happened to be tapped.
   // `resume` is the Page Lifecycle counterpart to `freeze` (Chrome/Android).
   // init() is a no-op while listeners are still live, so these are cheap.
-  window.addEventListener("pageshow", (e) => {
-    if (!_fbRecovering && !_unsubscribe) init();
+  // Only a restore from that cache (persisted): the first load's pageshow ran
+  // init() before the auth wait below and read the journals a second time.
+  const _resumed = () => {
+    const down = !_unsubscribe;
+    if (!_fbRecovering && down) init();
     _startIdleTimer();
-    _fbResyncVisibleJournals();
-  });
-  document.addEventListener("resume", () => {
-    if (!_fbRecovering && !_unsubscribe) init();
-    _startIdleTimer();
-    _fbResyncVisibleJournals();
-  });
+    if (down) _fbResyncVisibleJournals();
+  };
+  window.addEventListener("pageshow", (e) => { if (e.persisted) _resumed(); });
+  document.addEventListener("resume", _resumed);
 
   // sweep.js deletes the dead-feature docs listed in cleanup-rules.json by
   // their fixed ids: no read, no query. It waits until MyJournal has confirmed
