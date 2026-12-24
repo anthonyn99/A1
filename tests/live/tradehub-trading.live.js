@@ -908,7 +908,7 @@ async function n10a({ js, until, tab }) {
     if (want('T7')) {
       const TR = `document.querySelector('[data-al-trading]')`;
       ok('T7', 'Trading\'s Alerts button lands there: the section on screen', await until(`(function(){var r=${TR}.getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight - 40;})()`, 3000), await js(`return JSON.stringify(${TR}.getBoundingClientRect());`));
-      ok('T7', '...When: Filled, Partly filled, Cancelled, Rejected; Broker: Alpaca, Webull', await js(`var t=${TR}.innerText; return /Filled/.test(t) && /Partly filled/.test(t) && /Cancelled/.test(t) && /Rejected/.test(t) && /Alpaca/.test(t) && /Webull/.test(t);`));
+      ok('T7', '...When: Filled, Partly filled, Canceled, Rejected; Broker: Alpaca, Webull', await js(`var t=${TR}.innerText; return /Filled/.test(t) && /Partly filled/.test(t) && /Canceled/.test(t) && /Rejected/.test(t) && /Alpaca/.test(t) && /Webull/.test(t);`));
       await shot('t7-trading-' + w);
       ok('T7', '...defaults: everything on except his own cancels', await js(`var g=function(k){return ${TR}.querySelector('[data-al-trading-on="'+k+'"]').checked;}; return g('filled') && g('partial') && !g('canceled') && g('rejected') && g('alpaca') && g('webull');`));
       ok('T7', 'Kinds lists "Your paper orders"', await js(`return /Your paper orders/.test((document.querySelector('[data-tal-kind="order"]')||{}).textContent||'');`));
@@ -972,7 +972,8 @@ async function n10a({ js, until, tab }) {
       ok('T9', 'Add card is a button that opens the popup', await openPk('[data-trading-tab]') && await until(`!!${PK}`, 3000));
       ok('T9', '...a section per card tab: Trading first ("This tab"); no Risk, Scanner, Invest, Iris or Helios since 2026-12-04', await js(`var t=[].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join(); return t==='trading,market,charts' && /This tab/.test(${PK}.querySelector('[data-cpk-tab="trading"]').textContent);`),
         await js(`return [].map.call(${PK}.querySelectorAll('[data-cpk-tab]'),function(b){return b.dataset.cpkTab;}).join();`));
-      const pvState = JSON.parse(await js(`var a=${PK}.querySelector('[data-cpk-item="trading:account"]'); return JSON.stringify(a ? {grid:/On this tab/.test(a.textContent), svg:!!a.querySelector('.cpk-pv svg'), title:(a.getAttribute('title')||'').length} : null);`));
+      // Under the pointer Shared/controls.js moves a title to _a1cTitle and shows its own tooltip: read either.
+      const pvState = JSON.parse(await js(`var a=${PK}.querySelector('[data-cpk-item="trading:account"]'); return JSON.stringify(a ? {grid:/On this tab/.test(a.textContent), svg:!!a.querySelector('.cpk-pv svg'), title:(a.getAttribute('title')||a._a1cTitle||'').length} : null);`));
       ok('T9', '...each card with a drawn preview (its line as the tooltip); the ones on the grid say so', !!pvState && pvState.grid && pvState.svg && pvState.title > 20, JSON.stringify(pvState));
       await until(`!${PK}.closest('.cpk-scrim').getAnimations({ subtree: true }).some(function(a){ return a.playState === 'running'; })`, 2000);   // its opening move plays as it shows (2026-12-21)
       ok('T9', '...the popup fits the screen' + (w < 600 ? ' as a bottom sheet, tabs as chips' : ', centred'), await js(`var r=${PK}.getBoundingClientRect(); return r.width <= innerWidth && ${w < 600 ? 'Math.abs(r.bottom - innerHeight) < 2 && getComputedStyle(' + PK + '.querySelector(".cpk-nav")).flexDirection==="row"' : 'r.left > 0 && r.top > 0'};`), await js(`return JSON.stringify(${PK}.getBoundingClientRect());`));
