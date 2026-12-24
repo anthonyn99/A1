@@ -284,3 +284,25 @@ def test_the_units_sheet_hears_how_far_behind_orca_is(monkeypatch):
 def test_no_orca_no_update_line():
     orca_usage.invalidate()
     assert orca_usage.update_status() is None
+
+
+def test_a_busy_orca_keeps_its_port_a_gone_one_does_not(monkeypatch):
+    """A timeout is a busy ORCA (sweep 2026-12-23): only refused or reset forgets the port."""
+    import urllib.error
+
+    from magi.code.agents import orca_usage
+
+    forgot = []
+    monkeypatch.setattr(orca_usage, "port", lambda: 8010)
+    monkeypatch.setattr(orca_usage, "forget_port", lambda: forgot.append(1))
+    for err, want in ((urllib.error.URLError(TimeoutError("timed out")), []),
+                      (TimeoutError("timed out"), []),
+                      (urllib.error.URLError(ConnectionRefusedError()), [1])):
+        forgot.clear()
+
+        def boom(*a, _e=err, **k):
+            raise _e
+
+        monkeypatch.setattr(orca_usage.urllib.request, "urlopen", boom)
+        assert orca_usage.ask("GET", "/v1/usage?read=0") == (0, None)
+        assert forgot == want, err
