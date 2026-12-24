@@ -134,6 +134,9 @@ async function connect(opts) {
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
   let id = 0;
   const pending = new Map();
+  // The browser went away mid-run (another run's watchdog on the same port, a crash): its answers never come, and node
+  // would then run out of work and exit 0, a false pass. Runs back to back need a CDP_PORT each.
+  ws.onclose = () => { if (pending.size) { console.log('  FAIL the test browser closed before the run ended'); process.exit(1); } };
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }

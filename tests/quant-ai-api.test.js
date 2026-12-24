@@ -403,6 +403,13 @@ function readSse(text) {
       for (let i = 0; i < 4; i++) busy.push(await call(e3, '/ai/agent', { method: 'POST', body: STEP }));
       ok('at the per-minute limit: 429 busy with the wait, every time (the provider is never benched for it)', busy.every((x) => x.status === 429 && x.body.kind === 'busy' && x.body.retryMs === 15000), JSON.stringify(busy.map((x) => x.body)));
       ok('...and no step of the day is used up', (await usage(e3))['iris-agent'] === 0, JSON.stringify(await usage(e3)));
+      const e4 = await mkEnv({ GROQ_KEY: 'gk' });
+      P.reset(); P.plan[GROQ] = [{ status: 400, body: { error: { code: 'tool_use_failed', message: 'Failed to call a function.' } } }, { body: toolCall }];
+      const again = await call(e4, '/ai/agent', { method: 'POST', body: STEP });
+      ok('a malformed tool call by the model: the step is asked once more', again.status === 200 && again.body.message.tool_calls[0].name === 'charts' && P.calls.filter((x) => x === GROQ).length === 2, JSON.stringify(again.body));
+      P.reset(); P.plan[GROQ] = [{ status: 400, body: { error: { code: 'tool_use_failed' } } }];
+      const twice = await call(e4, '/ai/agent', { method: 'POST', body: STEP });
+      ok('...once only, then it says so', twice.status === 503 && /malformed tool call/.test(twice.body.tried[0].why) && P.calls.filter((x) => x === GROQ).length === 2, JSON.stringify(twice.body));
       const H = (v) => ({ status: 429, headers: { get: () => v } });
       ok('...the wait is the provider\'s own; a wait past a minute (the day\'s limit) is a plain refusal', AG.busyMs(H('7.5')) === 7500 && AG.busyMs(H('3600')) === 0 && AG.busyMs({ status: 500 }) === 0);
     }

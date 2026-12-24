@@ -18,6 +18,7 @@
 // A provider's per-minute limit (Groq's free plan takes about three of these steps a minute) is not a failure: the
 // answer is 429 { kind: 'busy', retryMs }, the step is given back to the day's allowance, the provider's health is left
 // alone (three "failures" would bench it for the whole fast lane), and the page asks again once that time has passed.
+// Groq answers 400 when the model itself wrote a malformed tool call: that step is asked once more, then refused.
 import { fail, json } from './http.js';
 import { bodyOf } from './charts.js';
 import { Ledger, spend, CAPS, day } from './ledger.js';
@@ -116,6 +117,7 @@ async function askOne(env, L, P, model, p) {
     status = r.status;
     const retryMs = busyMs(r);
     if (retryMs) return { ok: false, why: 'at its per-minute limit', retryMs };
+    if (r.status === 400 && /tool_use_failed|tool call validation|failed to call a function/i.test(await r.clone().text().catch(() => ''))) return { ok: false, why: 'the model wrote a malformed tool call', again: true };
     if (!r.ok) { const x = await refusal(env, P, model, r); throw new Error(x.why); }
     const msg = messageOf(await r.json());
     if (!msg.content && !msg.tool_calls.length) throw new Error('an empty answer');
@@ -139,7 +141,8 @@ export async function agent(env, req) {
     const rows = await modelRows(env);
     for (const P of order(env, L).filter((x) => TOOL_PROVIDERS.includes(x.id))) {
       const model = await modelFor(env, L, P, rows, Date.now());
-      const r = await askOne(env, L, P, model, p);
+      let r = await askOne(env, L, P, model, p);
+      if (r.again) r = await askOne(env, L, P, model, p);
       if (r.ok) return json({ ok: true, provider: P.id, model, message: r.message, ms: r.ms, tried });
       if (r.retryMs) retryMs = retryMs ? Math.min(retryMs, r.retryMs) : r.retryMs;
       tried.push({ provider: P.id, model, why: r.why });
