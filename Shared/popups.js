@@ -134,9 +134,13 @@
   // Newly added subtrees and elements whose class / style changed are looked
   // at once a frame. A big subtree (a program's first render) is read in full
   // only when small; the full-page scans after load catch the rest.
-  var pendingAdd = [], pendingAttr = [], queued = false;
+  // A hidden tab runs no frames, so the lists only grow (holding every node a
+  // program added and dropped meanwhile, rulebook 22): past QUEUE_CAP they are
+  // dropped and the next flush reads the whole page once instead.
+  var pendingAdd = [], pendingAttr = [], queued = false, rescan = false, QUEUE_CAP = 2000;
   function flush() {
     queued = false;
+    if (rescan) { rescan = false; pendingAdd = []; pendingAttr = []; scanAll(); return; }
     var add = pendingAdd, attr = pendingAttr;
     pendingAdd = []; pendingAttr = [];
     if (attr.length > 1) attr = Array.from(new Set(attr));
@@ -171,7 +175,8 @@
         pendingAttr.push(m.target);
       }
     }
-    if (pendingAdd.length || pendingAttr.length) queue();
+    if (pendingAdd.length + pendingAttr.length > QUEUE_CAP) { pendingAdd = []; pendingAttr = []; rescan = true; }
+    if (rescan || pendingAdd.length || pendingAttr.length) queue();
   });
 
   // ── Click outside ───────────────────────────────────────────────────────
