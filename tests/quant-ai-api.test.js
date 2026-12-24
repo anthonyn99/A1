@@ -397,7 +397,7 @@ function readSse(text) {
     r = await call(e2, '/ai/agent', { method: 'POST', body: STEP });
     ok('a call whose arguments are not JSON is kept with args null (the page answers it as an error)', r.status === 200 && r.body.message.tool_calls[0].args === null);
     { // Groq's per-minute limit: "ask again in N s", not a failure
-      const e3 = await mkEnv({}, false);
+      const e3 = await mkEnv({ GROQ_KEY: 'gk' });
       P.reset(); P.plan[GROQ] = [{ status: 429 }];
       const busy = [];
       for (let i = 0; i < 4; i++) busy.push(await call(e3, '/ai/agent', { method: 'POST', body: STEP }));
