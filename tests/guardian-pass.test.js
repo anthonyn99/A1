@@ -118,7 +118,7 @@ ok('every worker carries the current workers/_shared/a1pass.js', synced);
   ok('personal-ai allows the X-A1-Pass header', /Allow-Headers': 'Content-Type, X-A1-Pass'/.test(pai));
   const vf = read(path.join(ROOT, 'workers', 'vault-files', 'worker.js'));
   ok('vault-files needs the pass to upload or delete', /if \(req\.method === 'PUT' \|\| req\.method === 'DELETE'\) \{\s*const deny = await requireA1Pass/.test(vf));
-  for (const rel of ['workers/studyos-files/worker.js', 'V1/workers/studyos-files/worker.js']) {
+  for (const rel of ['V1/workers/studyos-files/worker.js']) {
     ok(rel + ' needs the pass to upload', /if \(\(?req\.method === 'PUT'[^{]*\) \{\s*const deny = await requireA1Pass/.test(read(path.join(ROOT, rel))));
   }
   const rem = read(path.join(ROOT, 'workers', 'taskhub-reminders', 'worker.js'));

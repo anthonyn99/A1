@@ -154,8 +154,8 @@ t('workers/ and workers2/ do not overlap', dupes.length === 0,
 // hints, reset codes — so a fix for recovery email sat in main, committed and
 // undeployed, while reset codes went on not arriving.
 section('Every output a deploy job reads is actually declared');
-// deploy-studyos-ai gates on `needs.changes.outputs.studyosai`. The filter
-// existed, the job existed, and the OUTPUT did not — so the expression
+// deploy-studyos-ai (a worker since removed, 2026-12-23) gated on
+// `needs.changes.outputs.studyosai`. The filter existed, the job existed, and the OUTPUT did not — so the expression
 // resolved to empty string, the job skipped on every run since the day it was
 // added, and studyos-ai was never deployed even once. Nothing reported it: a
 // skipped job is green.
@@ -181,7 +181,7 @@ section('No worker binds to a worker that is not deployable');
 // A service binding is resolved by Cloudflare AT DEPLOY TIME. Binding to a
 // worker that does not exist on the account does not degrade — it makes
 // `wrangler deploy` REJECT the worker doing the binding. That is how one
-// unfinished feature (studyos-ai, whose KV namespace is deliberately still
+// unfinished feature (studyos-ai, since removed, whose KV namespace was still
 // commented out) took the whole auth worker off the air.
 //
 // A config that is not ready to ship says so with the marker below, and this

@@ -91,7 +91,7 @@ if (!window.STUDYOS_CONFIG_READY || !window.STUDYOS_CONFIG_READY('firebase')) {
         isTokenAutoRefreshEnabled: true,
       });
       /* Hand the App Check token to callers that talk to a WORKER rather than
-       * to Firebase (js/modules/pipeline.js and studyos-ai's /api/ai/* routes).
+       * to Firebase (js/modules/pipeline.js).
        *
        * Those Workers sit on public URLs in a public repo, so there is no
        * secret the page could hold instead — an App Check token is the one
