@@ -118,6 +118,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
    accent (--ac), the muted text tone or the amber streak color. */
 .wli{width:1em;height:1em;flex:none;display:block;}
 .wl-streak .wli{width:1.05em;height:1.05em;}
+.wl-section-title .wli{display:inline-block;vertical-align:-.15em;}
 .wl-icon-btn.del-x{color:var(--txm);font-size:14px;}
 .wl-icon-btn.del-x:hover{color:var(--err);}
 
@@ -696,6 +697,29 @@ const STARTERS = [
       { label:'Duration', type:'duration', required:true } ] }
 ];
 
+/* The starter categories draw an outline icon. A saved category keeps the
+   starter's stored icon untouched; it is only drawn as the outline while both
+   its name and its icon are still the starter's own. An icon she typed herself
+   shows exactly as typed. */
+const STARTER_SVG = {
+  Sleep:      '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  Water:      '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7Z"/>',
+  Mood:       '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+  Exercise:   '<path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/>',
+  Meals:      '<path d="M3 2v7a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6a2 2 0 0 0 2 2h3Zm0 0v7"/>',
+  Meditation: '<path d="M12 4c2.5 3 2.5 9 0 12-2.5-3-2.5-9 0-12Z"/><path d="M4 10c3.5 0 6.5 2 8 6-4 .5-7.5-1.5-8-6Z"/><path d="M20 10c-3.5 0-6.5 2-8 6 4 .5 7.5-1.5 8-6Z"/><path d="M5 20h14"/>'
+};
+function starterOf(c){
+  const name = String((c && c.name) || '').trim().toLowerCase();
+  return STARTERS.find(s => s.icon === c.icon && s.name.toLowerCase() === name) || null;
+}
+// A category's icon as HTML: the starter's outline, or her own icon as typed.
+function catIconHtml(c){
+  const s = c && starterOf(c);
+  if (!s) return esc((c && c.icon) || '');
+  return '<svg class="wli" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + STARTER_SVG[s.name] + '</svg>';
+}
+
 const state = {
   categories: [],           // Category[]
   settings: { reminderTime:'20:00', remindersEnabled:false },
@@ -893,7 +917,7 @@ function renderDash(){
       '<i class="' + (d.on ? 'on' : '') + (d.isToday ? ' today' : '') + '" title="' + d.key + '"></i>').join('');
     return '<button class="wl-card wl-cat-card" data-cat="' + esc(c.id) + '" style="--card-accent:' + esc(c.color || '#8D769A') + ';">' +
       '<div class="wl-cat-top">' +
-        '<span class="wl-cat-icon">' + esc(c.icon || '•') + '</span>' +
+        '<span class="wl-cat-icon">' + (catIconHtml(c) || '•') + '</span>' +
         '<span class="wl-cat-name">' + esc(c.name) + '</span>' +
       '</div>' +
       '<div class="wl-week">' + strip + '</div>' +
@@ -967,7 +991,7 @@ function renderLogForm(){
   const editing = state.editingEntryId ? state.entries.find(e => e.id === state.editingEntryId) : null;
   const vals = editing ? (editing.values || {}) : {};
 
-  $('#wl-log-title').textContent = (cat.icon ? cat.icon + ' ' : '') + cat.name + (editing ? ' · Edit' : '');
+  $('#wl-log-title').innerHTML = (cat.icon ? catIconHtml(cat) + ' ' : '') + esc(cat.name) + (editing ? ' · Edit' : '');
   $('#wl-log-save').textContent = editing ? 'Update Entry' : 'Save Entry';
 
   $('#wl-log-fields').innerHTML = (cat.fields || []).map(f =>
@@ -1079,7 +1103,7 @@ $('#wl-log-history').onclick = () => nav('history');
 function renderHistory(){
   const cat = catById(state.activeCatId);
   if (!cat){ nav('dash'); return; }
-  $('#wl-hist-title').textContent = (cat.icon ? cat.icon + ' ' : '') + cat.name;
+  $('#wl-hist-title').innerHTML = (cat.icon ? catIconHtml(cat) + ' ' : '') + esc(cat.name);
 
   const rows = entriesFor(cat.id).slice().sort((a,b) => b.timestamp - a.timestamp);
   const fieldById = id => (cat.fields || []).find(f => f.id === id);
@@ -1242,7 +1266,7 @@ function renderManager(){
       '<span class="wl-grip">⠿</span>' +
       '<div class="wl-mgr-main">' +
         '<div class="wl-mgr-name"><span class="wl-swatch" style="background:' + esc(c.color||'#8D769A') + ';"></span>' +
-          esc(c.icon || '') + ' ' + esc(c.name) + '</div>' +
+          catIconHtml(c) + ' ' + esc(c.name) + '</div>' +
         '<div class="wl-mgr-sub">' + (c.fields||[]).length + ' field' + ((c.fields||[]).length===1?'':'s') +
           ' · ' + entriesFor(c.id).length + ' entr' + (entriesFor(c.id).length===1?'y':'ies') + '</div>' +
       '</div>' +
@@ -1261,7 +1285,7 @@ function renderManager(){
     '<div class="wl-mgr-row" data-id="' + esc(c.id) + '">' +
       '<div class="wl-mgr-main">' +
         '<div class="wl-mgr-name" style="color:var(--txm);"><span class="wl-swatch" style="background:' + esc(c.color||'#8D769A') + ';opacity:.5;"></span>' +
-          esc(c.icon||'') + ' ' + esc(c.name) + '</div>' +
+          catIconHtml(c) + ' ' + esc(c.name) + '</div>' +
         '<div class="wl-mgr-sub">' + entriesFor(c.id).length + ' entries kept</div>' +
       '</div>' +
       '<button class="wl-new-btn" data-unarch="' + esc(c.id) + '">Unarchive</button>' +
