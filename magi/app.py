@@ -74,6 +74,31 @@ CODE_REV = selfupdate.code_rev()
 # work, not to the thing the work is about.
 _brainstorm_jobs: dict[str, dict] = {}
 
+# A finished run or job stays so a stream that attaches late still gets its end
+# and result; past the newest KEEP_DONE finished of each kind it goes. Before
+# this every finished one kept its broadcast and full text for the life of
+# the process (days, on an engine that never restarts).
+KEEP_DONE = 24
+
+
+def _prune_done(jobs: dict[str, dict], keep: int = KEEP_DONE) -> None:
+    done = [k for k, st in jobs.items() if st.get("done")]   # oldest first
+    for k in done[: max(0, len(done) - keep)]:
+        jobs.pop(k, None)
+
+
+# Background tasks this module starts and nobody awaits. asyncio holds only a
+# weak reference to a task, so one without a strong reference can be
+# collected part way through; kept here until it ends.
+_bg: set[asyncio.Task] = set()
+
+
+def _spawn(coro) -> asyncio.Task:
+    task = asyncio.create_task(coro)
+    _bg.add(task)
+    task.add_done_callback(_bg.discard)
+    return task
+
 # Uploads are staged to disk per run and handed to each provider as a real
 # file path -- Playwright's set_input_files needs one, and streaming an
 # UploadFile straight into the browser call would mean re-reading it once per
@@ -142,7 +167,7 @@ async def lifespan(app: FastAPI):
     # a restart finds the sizes cached (accounts.SIZE_TTL_S) instead of
     # waiting ~6 s for them.
     if not os.environ.get("PYTEST_CURRENT_TEST"):
-        asyncio.create_task(asyncio.to_thread(accounts_mod.listing, settings))
+        _spawn(asyncio.to_thread(accounts_mod.listing, settings))
     # Keeps Claude Code and Codex current, only while nothing is running
     # (magi/code/agents/updates.py; on unless turned off in the model sheet).
     auto_update = None
@@ -492,7 +517,7 @@ async def restart_engine(request: Request, force: bool = False):
         await asyncio.sleep(0.4)
         os._exit(0)
 
-    asyncio.create_task(bye())
+    _spawn(bye())
     return {"ok": True, "restarting": True, "pid": os.getpid()}
 
 
@@ -745,12 +770,13 @@ async def create_run(
             state["steer"].finish()
             state["done"] = True
             await state["queue"].put({"type": "__eof__"})
+            _prune_done(_runs)
             # Every provider has either read these or failed trying; nothing
             # downstream needs the staged copies past this point.
             if staged_paths:
                 shutil.rmtree(_uploads() / run_id, ignore_errors=True)
 
-    asyncio.create_task(work())
+    _spawn(work())
     # The pick travels with the run id so the console can name the model
     # before the first answer lands -- and can show WHY, which is the only
     # thing that makes an automatic choice arguable rather than mysterious.
@@ -1085,8 +1111,9 @@ async def create_studio_artifact(run_id: str, kind: str, providers: str = Form("
         finally:
             state["done"] = True
             await state["queue"].put({"type": "__eof__"})
+            _prune_done(_studio_jobs)
 
-    asyncio.create_task(work())
+    _spawn(work())
     return {"job_id": job_id}
 
 
@@ -1466,11 +1493,14 @@ async def delete_brainstorm(session_id: str):
     deleting the rows a live stream is still writing to leaves half a session
     behind and a stream reporting progress on something that no longer exists.
     """
-    job = _brainstorm_jobs.get(session_id)
-    if job and not job.get("done"):
+    # Jobs are keyed by job id, each carrying its session (looking the session
+    # id up in the map found nothing, so a mid-round delete was never refused).
+    jobs = [j for j, st in _brainstorm_jobs.items() if st.get("session") == session_id]
+    if any(not _brainstorm_jobs[j].get("done") for j in jobs):
         raise HTTPException(409, "That session is in the middle of a round.")
     removed = await db.delete_session(session_id)
-    _brainstorm_jobs.pop(session_id, None)
+    for j in jobs:
+        _brainstorm_jobs.pop(j, None)
     # Attachments were staged under the session's own directory.
     shutil.rmtree(_uploads() / session_id, ignore_errors=True)
     return {"id": session_id, "removed": removed}
@@ -1530,6 +1560,7 @@ async def create_brainstorm_round(
         "cancel": asyncio.Event(),
         "done": False,
         "result": None,
+        "session": session_id,
         # The members go first in a round AND in finalise; _bs_phase moves it.
         "phase": "council",
         "providers": {
@@ -1714,8 +1745,9 @@ async def create_brainstorm_round(
         finally:
             state["done"] = True
             await state["queue"].put({"type": "__eof__"})
+            _prune_done(_brainstorm_jobs)
 
-    asyncio.create_task(work())
+    _spawn(work())
     return {"job_id": job_id, "round_no": round_no}
 
 
@@ -1839,6 +1871,7 @@ async def finalize_brainstorm(
         "cancel": asyncio.Event(),
         "done": False,
         "result": None,
+        "session": session_id,
         # The members go first in a round AND in finalise; _bs_phase moves it.
         "phase": "council",
         "providers": {
@@ -2029,8 +2062,9 @@ async def finalize_brainstorm(
         finally:
             state["done"] = True
             await state["queue"].put({"type": "__eof__"})
+            _prune_done(_brainstorm_jobs)
 
-    asyncio.create_task(work())
+    _spawn(work())
     return {"job_id": job_id}
 
 
@@ -2308,7 +2342,7 @@ async def start_login(site_id: str):
 
     job = accounts_mod.LoginJob(site_id=site_id)
     _logins[site_id] = job
-    asyncio.create_task(accounts_mod.run_login(settings, job))
+    _spawn(accounts_mod.run_login(settings, job))
     return job.snapshot()
 
 
