@@ -40,6 +40,7 @@ def key():
 def _call(method, url, body=None, ctype=None, k=None):
     req = urllib.request.Request(url, data=body, method=method)
     req.add_header("authorization", "Bearer " + (k or key()))
+    req.add_header("user-agent", "Shruti-tools/1")   # Cloudflare refuses Python's default one (error 1010)
     if ctype:
         req.add_header("content-type", ctype)
     try:

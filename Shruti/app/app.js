@@ -364,7 +364,8 @@ async function drawDrive() {
       '<div class="drv">' + rows.map(([a, label, whose]) => {
         const s = !h ? { k: 'busy', t: 'Checking…' } : h.err ? { k: 'bad', t: 'Unreachable' } : !h.configured ? { k: 'bad', t: 'Not set up' }
           : h.accounts && h.accounts[a] && h.accounts[a].connected ? { k: 'good', t: h.accounts[a].email || 'Connected' }
-          : driveWaiting === a ? { k: 'busy', t: 'Finish in the Google tab' } : { k: '', t: 'Not connected' };
+          : driveWaiting === a ? { k: 'busy', t: 'Finish in the Google tab' }
+          : h.accounts && h.accounts[a] && h.accounts[a].expired ? { k: 'bad', t: 'Google ended the link: connect again' } : { k: '', t: 'Not connected' };
         const can = h && !h.err && h.configured && keyOf() && (a === P || (P === 'tony' && a === 'tony'));
         const btn = can && s.k !== 'good' ? '<button class="btn sm" data-drive="' + a + '">' + (driveWaiting === a ? 'Check again' : 'Connect ' + (a === P ? 'your' : 'Tony\'s') + ' Drive') + '</button>' : '';
         return '<div class="drv-row"><div><b>' + esc(label) + '</b><span>' + esc(whose) + '</span></div><div class="stat ' + s.k + '"><i></i><span>' + esc(s.t) + '</span></div>' + btn + '</div>';
