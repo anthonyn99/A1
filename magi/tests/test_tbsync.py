@@ -56,3 +56,23 @@ def test_nothing_on_a_pc_without_the_sync():
 def test_the_real_process_query_runs():
     # On a PC with no sync running it finds none; it must never raise.
     assert isinstance(tbsync._procs() if os.name == "nt" else [], list)
+
+
+def test_the_process_scan_runs_only_after_the_code_changed(monkeypatch):
+    """Sweep 2026-12-23: the scan is a PowerShell start; it ran every two
+    minutes on every engine. Now once per settled change of wb_*.py."""
+    if tbsync.os.name != "nt":
+        return
+    scans = []
+    monkeypatch.setattr(tbsync, "_acted_on", 0.0)
+    monkeypatch.setattr(tbsync, "_procs", lambda: scans.append(1) or [])
+    mtime = {"t": 1000.0}
+    monkeypatch.setattr(tbsync, "_code_mtime", lambda folder: mtime["t"])
+    tbsync.tick(now=5000.0)          # first look: scans
+    tbsync.tick(now=5120.0)          # nothing changed: no scan
+    assert len(scans) == 1
+    mtime["t"] = 5130.0              # a pull lands
+    tbsync.tick(now=5140.0)          # still settling: scans, and looks again later
+    tbsync.tick(now=5200.0)          # settled: scans once more
+    tbsync.tick(now=5320.0)          # and then stops
+    assert len(scans) == 3
