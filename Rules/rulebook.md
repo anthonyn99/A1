@@ -139,12 +139,10 @@ doc disagree, this file wins.
 
 ## RiftLab
 
-29. **RiftLab is exactly League, unless Tony says otherwise.** Whatever Tony
-    asks for in RiftLab is built from the game's own files, and from relevant
-    online sources too (https://modelviewer.lol/league and anything else that
-    helps) whenever they are needed to do what he asked. Models, animations,
-    abilities, numbers, effects, sounds, icons, names, texts and screens are
-    implemented exactly as they are in League, never re-created or
-    approximated. Only Tony's own word changes that. Where no source settles
-    something, it is marked "inferred" in A1-Priv
-    `docs/RiftLab/accuracy.md`, never presented as exact.
+29. **RiftLab matches League exactly.** Anything Tony asks for in RiftLab
+    works, looks and sounds just as it does in League of Legends, unless he
+    says otherwise. Take it from the game's own files first. When those are
+    not enough, use reliable online sources, such as
+    https://modelviewer.lol/league, and as many as the job needs. Use the
+    real thing, never a remake or a guess. If no source gives an answer, mark
+    that detail "inferred" in A1-Priv `docs/RiftLab/accuracy.md`.
