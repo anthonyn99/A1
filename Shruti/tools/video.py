@@ -4,7 +4,8 @@
 
 Reads Shruti/books/gita/scripts/chNN-video.json (written by hand: every
 lesson of the chapter tagged on the scenes that teach it) and writes
-Shruti/books/gita/media/chNN-video.mp3, chNN-video.json and videos.json.
+Shruti/books/gita/media/chNN-video.json and videos.json; the MP3 goes to
+Tony's Google Drive (drive.py, since 2026-12-24), its permanent link in the index.
 The page draws the pictures itself (video.js, a canvas); only the narration
 is a file.
 
@@ -36,6 +37,7 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # -I leaves the tool's folder off the path
 from speech import speak  # noqa: E402  the lexicon, word timings, whole frames
+from drive import ship  # noqa: E402  the MP3 goes to Tony's Drive, never the repo (2026-12-24)
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -109,7 +111,7 @@ def prepare(n, script, lessons, verses):
     return out
 
 
-async def build(n, lessons):
+async def build(n, lessons, old=None):
     script = json.loads((SCRIPTS / f"ch{n:02d}-video.json").read_text(encoding="utf-8"))
     voice = script["narrator"]["voice"]
     scenes = prepare(n, script, lessons, verses_of(n))
@@ -131,10 +133,10 @@ async def build(n, lessons):
     duration = round(len(mp3) / BPS, 3)
     meta = {"v": 1, "book": script["book"], "n": n, "title": script["title"], "narrator": script["narrator"],
             "duration": duration, "scenes": scenes}
-    (MEDIA / f"ch{n:02d}-video.mp3").write_bytes(bytes(mp3))
+    up = ship(bytes(mp3), script["book"], f"ch{n:02d}", f"ch{n:02d}-video.mp3", old)
     (MEDIA / f"ch{n:02d}-video.json").write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"ch{n:02d}: {duration / 60:.1f} min, {len(mp3) / 1e6:.1f} MB")
-    return {"mp3": f"ch{n:02d}-video.mp3", "json": f"ch{n:02d}-video.json", "duration": duration,
+    return {**up, "json": f"ch{n:02d}-video.json", "duration": duration,
             "scenes": len(scenes), "narrator": script["narrator"]["name"]}
 
 
@@ -144,7 +146,7 @@ async def main():
     idx_path = MEDIA / "videos.json"
     index = json.loads(idx_path.read_text(encoding="utf-8")) if idx_path.exists() else {}
     for n in chapters:
-        index[str(n)] = await build(n, lessons)
+        index[str(n)] = await build(n, lessons, index.get(str(n)))
         # after every chapter, so a run cut short (the network drops) keeps what it built
         idx_path.write_text(json.dumps(dict(sorted(index.items(), key=lambda kv: int(kv[0]))), indent=2), encoding="utf-8")
 

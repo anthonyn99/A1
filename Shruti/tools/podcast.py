@@ -4,7 +4,8 @@
 
 Reads Shruti/books/gita/scripts/chNN-podcast.json (written by hand: every
 lesson of the chapter tagged on the turns that teach it) and writes
-Shruti/books/gita/media/chNN-podcast.mp3, chNN-podcast.json and podcasts.json.
+Shruti/books/gita/media/chNN-podcast.json and podcasts.json; the MP3 goes to
+Tony's Google Drive (drive.py, since 2026-12-24), its permanent link in the index.
 
 Each turn is spoken in its host's Edge voice (edge-tts 7.3.1 or newer, the
 same voices as Orca's /v1/audio/speech). Edge's MP3 is 24 kHz mono, 48 kbps
@@ -25,6 +26,7 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # -I leaves the tool's folder off the path
 from speech import speak  # noqa: E402  the lexicon, word timings, whole frames
+from drive import ship  # noqa: E402  the MP3 goes to Tony's Drive, never the repo (2026-12-24)
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,7 +45,7 @@ RATE = "-5%"
 
 
 
-async def build(n):
+async def build(n, old=None):
     script = json.loads((SCRIPTS / f"ch{n:02d}-podcast.json").read_text(encoding="utf-8"))
     voices = {h["id"]: h["voice"] for h in script["hosts"]}
     flat = [(si, t) for si, seg in enumerate(script["segments"]) for t in seg["turns"]]
@@ -66,10 +68,10 @@ async def build(n):
     duration = round(len(mp3) / BPS, 3)
     meta = {"v": 1, "book": script["book"], "n": n, "title": script["title"], "hosts": script["hosts"],
             "duration": duration, "segments": segments, "turns": turns}
-    (MEDIA / f"ch{n:02d}-podcast.mp3").write_bytes(bytes(mp3))
+    up = ship(bytes(mp3), script["book"], f"ch{n:02d}", f"ch{n:02d}-podcast.mp3", old)
     (MEDIA / f"ch{n:02d}-podcast.json").write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"ch{n:02d}: {duration / 60:.1f} min, {len(mp3) / 1e6:.1f} MB")
-    return {"mp3": f"ch{n:02d}-podcast.mp3", "json": f"ch{n:02d}-podcast.json", "duration": duration,
+    return {**up, "json": f"ch{n:02d}-podcast.json", "duration": duration,
             "hosts": [h["name"] for h in script["hosts"]]}
 
 
@@ -78,7 +80,7 @@ async def main():
     idx_path = MEDIA / "podcasts.json"
     index = json.loads(idx_path.read_text(encoding="utf-8")) if idx_path.exists() else {}
     for n in chapters:
-        index[str(n)] = await build(n)
+        index[str(n)] = await build(n, index.get(str(n)))
         # after every chapter, so a run cut short (the network drops) keeps what it built
         idx_path.write_text(json.dumps(dict(sorted(index.items(), key=lambda kv: int(kv[0]))), indent=2), encoding="utf-8")
 
