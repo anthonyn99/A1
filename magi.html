@@ -10332,7 +10332,7 @@ function syncCouncilIdle() {
   // composer with nothing under it yet.
   const bsIdle = S.view === "brainstorm" && S.bs && !S.bs.sessionId && !S.bs.busy;
   // Another screen's grid does not make this one busy: a brainstorm round
-  // left on screen used to un-centre the council's composer even though the
+  // left on screen used to un-center the council's composer even though the
   // council had nothing to show.
   const ownGrid = S.gridOwner === "council"
     && (S.panels.length > 0 || !!S.verdict || S.session.turns.length > 0);

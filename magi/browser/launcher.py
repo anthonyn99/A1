@@ -328,7 +328,7 @@ async def _launch_unlocked(
                     "--no-pings",
                     "--metrics-recording-only",
                     "--disable-breakpad",
-                    # Windows throttles work in occluded/minimised windows.
+                    # Windows throttles work in occluded/minimized windows.
                     # Four overlapping windows means most of them ARE occluded,
                     # which would otherwise slow the very members we launched
                     # in parallel to speed up.
