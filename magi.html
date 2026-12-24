@@ -14166,8 +14166,9 @@ function codeSandboxFollow(tries = 0) {
 
    1. The task stream itself. Claude reports its windows on every run, so an
       agent working IS the freshest possible reading, and it costs nothing.
-   2. `/api/code/usage` on a timer -- a file read on the engine, no CLI
-      processes, no model calls. Codex only updates its log when it runs, so
+   2. `/api/code/usage` on a timer -- ORCA's figures through the engine
+      (ORCA reads them since 2026-12-23), no CLI processes, no model calls.
+      Codex's numbers move only when it runs, so
       once a minute during a task and once every five otherwise is as often
       as the numbers can actually change.
    3. The full `/agents` reload, which starts a process per slot to ask who
