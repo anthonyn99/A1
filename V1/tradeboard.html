@@ -3484,16 +3484,16 @@ TB.jr = {
     bar.classList.toggle("show", n > 0);
     document.getElementById("jr-sel-count").textContent = n + " selected";
   },
-  deleteSelected() {
+  async deleteSelected() {
     const n = TB.jr.selected.size; if (!n) return;
-    if (!confirm(`Delete ${n} selected trade(s)? This cannot be undone.`)) return;
+    if (!await window.uiConfirm(`Delete ${n} selected trade(s)? This cannot be undone.`)) return;
     TB.jr.trades = TB.jr.trades.filter(t => !TB.jr.selected.has(t.id));
     TB.jr.selected = new Set(); TB.jr.save(); TB.jr.render();
     U.toast(`Deleted ${n} trade(s).`, "ok");
   },
-  tagSelected() {
+  async tagSelected() {
     const n = TB.jr.selected.size; if (!n) return;
-    const raw = prompt(`Add tag(s) to ${n} trade(s) (comma-separated):`);
+    const raw = await window.uiPrompt(`Add tag(s) to ${n} trade(s) (comma-separated):`);
     if (raw === null) return;
     const add = U.parseTags(raw); if (!add.length) return;
     TB.jr.trades.forEach(t => {
@@ -3737,9 +3737,9 @@ TB.jr = {
     TB.jr.save(); TB.jr.render(); TB.jr.closeModal();
     U.toast(TB.jr.editingId ? "Trade updated." : "Trade logged.", "ok");
   },
-  remove(id) {
+  async remove(id) {
     const t = TB.jr.trades.find(x => x.id === id); if (!t) return;
-    if (!confirm(`Delete the ${t.symbol} trade from ${t.date}?`)) return;
+    if (!await window.uiConfirm(`Delete the ${t.symbol} trade from ${t.date}?`)) return;
     TB.jr.trades = TB.jr.trades.filter(x => x.id !== id);
     TB.jr.selected.delete(id);
     TB.jr.save(); TB.jr.render();
@@ -3776,17 +3776,17 @@ TB.jr = {
     TB.jr.save();
     return { changed: true, n: incoming.length };
   },
-  resetBroker() {
+  async resetBroker() {
     const n = TB.jr.trades.filter(TB.jr.isBroker).length;
     if (!n) { U.toast("No broker trades to remove."); return; }
-    if (!confirm(`Remove ${n} broker-imported trade(s)? Manual trades kept.`)) return;
+    if (!await window.uiConfirm(`Remove ${n} broker-imported trade(s)? Manual trades kept.`)) return;
     TB.jr.trades = TB.jr.trades.filter(t => !TB.jr.isBroker(t));
     TB.jr.save(); TB.jr.render(); U.toast(`Removed ${n} broker trade(s).`, "ok");
   },
-  removeManual() {
+  async removeManual() {
     const manual = TB.jr.trades.filter(t => !TB.jr.isBroker(t));
     if (!manual.length) { U.toast("No manual trades to remove."); return; }
-    if (!confirm(`Remove ${manual.length} manual trade(s)? Broker trades kept. Export a backup first if unsure.`)) return;
+    if (!await window.uiConfirm(`Remove ${manual.length} manual trade(s)? Broker trades kept. Export a backup first if unsure.`)) return;
     TB.jr.trades = TB.jr.trades.filter(TB.jr.isBroker);
     TB.jr.save(); TB.jr.render(); U.toast(`Removed ${manual.length} manual trade(s).`, "ok");
   },
@@ -3794,7 +3794,7 @@ TB.jr = {
   // ── re-merge: collapse fills sharing symbol+side+exit-date into one entry ──────
   // Mirrors wb_sync.py's _merge_roundtrips: weighted-avg entry/exit, summed
   // qty/fees. Applies to broker-tagged closed trades (fills). P&L preserved.
-  remerge() {
+  async remerge() {
     const broker = TB.jr.trades.filter(t => TB.jr.isBroker(t) && !TB.jr.isOpen(t));
     if (broker.length < 2) { U.toast("Nothing to re-merge (need ≥2 broker fills).", ""); return; }
     const rest = TB.jr.trades.filter(t => !(TB.jr.isBroker(t) && !TB.jr.isOpen(t)));
@@ -3819,7 +3819,7 @@ TB.jr = {
       mergedCount += rows.length - 1;
     });
     if (mergedCount === 0) { U.toast("Already merged — no fragmented fills found.", ""); return; }
-    if (!confirm(`Re-merge will collapse ${mergedCount + Object.values(groups).filter(g=>g.length>1).length} fills into ${Object.values(groups).filter(g=>g.length>1).length} entries. Continue?`)) return;
+    if (!await window.uiConfirm(`Re-merge will collapse ${mergedCount + Object.values(groups).filter(g=>g.length>1).length} fills into ${Object.values(groups).filter(g=>g.length>1).length} entries. Continue?`)) return;
     TB.jr.trades = rest.concat(merged);
     TB.jr.save(); TB.jr.render(); U.toast(`Re-merged ${mergedCount} fragmented fill(s).`, "ok");
   },
