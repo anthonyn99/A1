@@ -1383,13 +1383,13 @@ function install(F) {
     // One live listener per side document: init runs again after a teardown, and each
     // run used to add another without dropping the last (keyed by document, so an
     // instance store made from the template below keeps its own).
-    const _sideWatch = (id, fn) => {
+    const _storeSideWatch = (id, fn) => {
       const side = (window._nbSideUnsubs = window._nbSideUnsubs || {});
       if (side[id]) { try { side[id](); } catch(e) {} }
       side[id] = onSnapshot(doc(db(), 'dashboards', id), fn);
     };
     try {
-      _sideWatch('myjournal_aiprompt', (snap) => {
+      _storeSideWatch('myjournal_aiprompt', (snap) => {
         if (snap.exists() && typeof snap.data().prompt === 'string') {
           try { localStorage.setItem('docx_aiprompt_tj', JSON.stringify(snap.data().prompt)); } catch(e) {}
         }
@@ -1410,7 +1410,7 @@ function install(F) {
       }
     };
     try {
-      _sideWatch('myjournal_aitools', (snap) => {
+      _storeSideWatch('myjournal_aitools', (snap) => {
         if (!snap.exists() || typeof snap.data().tools !== 'string') return;
         try { localStorage.setItem('docx_aitools_tj', snap.data().tools); } catch(e) {}
       });
