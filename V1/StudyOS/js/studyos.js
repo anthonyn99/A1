@@ -1055,7 +1055,7 @@ function openAddClass() {
 
 function saveClass() {
   const name = _sosEl('inp-class-name').value.trim();
-  if (!name) { alert('Class name required.'); return; }
+  if (!name) { window.uiAlert('Class name required.'); return; }
   const cls = {
     id: Date.now().toString(),
     name,
@@ -1107,7 +1107,7 @@ function saveEditClass() {
   const cls = classes.find(c => c.id === currentClassId);
   if (!cls) return;
   const name = _sosEl('inp-edit-class-name').value.trim();
-  if (!name) { alert('Class name required.'); return; }
+  if (!name) { window.uiAlert('Class name required.'); return; }
   cls.name = name;
   cls.code = _sosEl('inp-edit-class-code').value.trim();
   cls.instructor = _sosEl('inp-edit-class-instructor').value.trim();
@@ -1335,17 +1335,17 @@ function saveResource() {
   if (!cls) return;
   const label  = _sosEl('inp-res-label').value.trim();
   const target = _sosEl('inp-res-target').value.trim();
-  if (!label)  { alert('Label required.'); return; }
-  if (!target) { alert('Website URL required, or pick a program with Browse….'); return; }
+  if (!label)  { window.uiAlert('Label required.'); return; }
+  if (!target) { window.uiAlert('Website URL required, or pick a program with Browse….'); return; }
   const picked = _sosPickedFor(target);
   // A typed path is refused: the bridge opens only programs from its own list.
   if (!picked && _sosIsLocalPath(target)) {
-    alert('A typed path cannot be opened. Use Browse… to pick the program.');
+    window.uiAlert('A typed path cannot be opened. Use Browse… to pick the program.');
     return;
   }
   // A bare "google.com" would ship a button that does nothing.
   if (!picked && !/^https?:\/\//i.test(target)) {
-    alert('Enter a full website URL starting with http:// or https://, or pick a program with Browse….');
+    window.uiAlert('Enter a full website URL starting with http:// or https://, or pick a program with Browse….');
     return;
   }
   // Drop every key of the other kind, or an app->web edit leaves a stale
@@ -1660,7 +1660,7 @@ function openModuleCreate(type) {
 
 function saveModule() {
   const name = _sosEl('inp-module-name').value.trim();
-  if (!name) { alert('Module name required.'); return; }
+  if (!name) { window.uiAlert('Module name required.'); return; }
   const ICONS = { documents: 'doc', prompts: 'ai', notes: 'txt' };
   const newMod = {
     id: Date.now().toString(),
@@ -3625,7 +3625,7 @@ function populateEventClassSelect() {
 function saveEvent() {
   const name = _sosEl('inp-event-name').value.trim();
   const date = _sosEl('inp-event-date').value;
-  if (!name || !date) { alert('Name and date required.'); return; }
+  if (!name || !date) { window.uiAlert('Name and date required.'); return; }
   const repeatEndDate = (_sosEl('inp-event-repeat-end') || {}).value || '';
   const baseData = {
     name, date,
@@ -4520,7 +4520,7 @@ function _sosBuildTaskNotifyAt(dueDate, notifVal, dueTime) {
 
 function saveTask() {
   const name = _sosEl('inp-task-name').value.trim();
-  if (!name) { alert('Task name required.'); return; }
+  if (!name) { window.uiAlert('Task name required.'); return; }
   const dueDate = _sosEl('inp-task-date').value;
   const dueTime = (_sosEl('inp-task-time') || {}).value || '';
   const repeatEndDate = (_sosEl('inp-task-repeat-end') || {}).value || '';
