@@ -401,13 +401,15 @@ async function runReminders(env) {
 
   // Fetch device tokens only when something is actually due.
   let tokens = [];
+  const tokenDoc = new Map(), gone = new Set();   // token -> its document; tokens FCM says no longer exist
   try {
     const tRes = await fetch(`${baseUrl}/${TOKENS}`, { headers: authHdr });
     if (tRes.ok) {
       const tj = await tRes.json();
-      tokens = (tj.documents || [])
-        .map(d => d.fields?.token?.stringValue)
-        .filter(Boolean);
+      for (const d of tj.documents || []) {
+        const tk = d.fields?.token?.stringValue;
+        if (tk) { tokens.push(tk); tokenDoc.set(tk, d.name); }
+      }
     }
   } catch (e) { console.warn('[reminders] token fetch failed:', e.message); }
 
@@ -421,10 +423,12 @@ async function runReminders(env) {
 
     let delivered = false;
     for (const token of tokens) {
+      if (gone.has(token)) continue;
       try { await sendFCM(projectId, token, title, bodyT, id, accessToken); delivered = true; }
       catch (e) {
-        // An unregistered token is a device that uninstalled or cleared data.
-        // Not an error worth retrying — just note it and move on.
+        // An unregistered token is a device that uninstalled or cleared data. It was kept, so every later
+        // reminder tried it again for good: its document goes now (below), once.
+        if (e.status === 404 || e.code === 'UNREGISTERED') gone.add(token);
         console.warn('[reminders] send failed:', e.message);
       }
     }
@@ -435,6 +439,12 @@ async function runReminders(env) {
       await fetch(`https://firestore.googleapis.com/v1/${r.document.name}`, { method: 'DELETE', headers: authHdr });
     } catch (e) { console.warn('[reminders] delete failed:', e.message); }
     if (delivered) console.log(`[reminders] sent "${title}" (${id})`);
+  }
+  for (const tk of gone) {
+    const name = tokenDoc.get(tk);
+    if (!name) continue;
+    try { await fetch(`https://firestore.googleapis.com/v1/${name}`, { method: 'DELETE', headers: authHdr }); }
+    catch (e) { console.warn('[reminders] token delete failed:', e.message); }
   }
 }
 
@@ -509,7 +519,10 @@ async function sendFCM(projectId, token, title, body, id, accessToken) {
   });
   if (!res.ok) {
     const j = await res.json().catch(() => ({}));
-    throw new Error(j.error?.message || String(res.status));
+    const err = new Error(j.error?.message || String(res.status));
+    err.status = res.status;
+    err.code = (j.error?.details || []).map(d => d && d.errorCode).find(Boolean) || j.error?.status || '';
+    throw err;
   }
 }
 
