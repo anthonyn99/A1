@@ -70,5 +70,35 @@ t('no devices: says so', r.status === 404);
 r = await worker.fetch(new Request('https://w/notify', { headers: { 'X-Reels-Key': 'k' } }), env);
 t('GET is refused', r.status === 405);
 
+// The reminder cron (sweep 2026-12-23): a token FCM calls unregistered loses its document, once, and the
+// next reminder in the same tick skips it. Live devices are untouched.
+{
+  const deleted = [], sentTo = [];
+  const T = 'projects/p/databases/(default)/documents/studyos_fcm_tokens/';
+  globalThis.fetch = async (u, o = {}) => {
+    u = String(u);
+    if (u.endsWith(':runQuery')) {
+      const doc = (n) => ({ document: { name: 'projects/p/databases/(default)/documents/studyos_reminders/' + n, fields: { id: { stringValue: n }, title: { stringValue: 'Due ' + n } } } });
+      return new Response(JSON.stringify([doc('r1'), doc('r2')]));
+    }
+    if (u.includes('/documents/studyos_fcm_tokens') && !o.method) {
+      return new Response(JSON.stringify({ documents: [{ name: T + 'a', fields: { token: { stringValue: 'live' } } }, { name: T + 'b', fields: { token: { stringValue: 'dead' } } }] }));
+    }
+    if (u.includes('fcm.googleapis.com')) {
+      const m = JSON.parse(o.body).message; sentTo.push(m.token);
+      if (m.token === 'dead') return new Response(JSON.stringify({ error: { message: 'Requested entity was not found.', status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }), { status: 404 });
+      return new Response('{}');
+    }
+    if (o.method === 'DELETE') { deleted.push(u); return new Response('{}'); }
+    throw new Error('no network in this test: ' + u);
+  };
+  let waits = [];
+  await worker.scheduled({}, env, { waitUntil: (p) => waits.push(p) });
+  await Promise.all(waits);
+  t('a dead token is tried once, then skipped', sentTo.filter((x) => x === 'dead').length === 1 && sentTo.filter((x) => x === 'live').length === 2, sentTo);
+  t('its document is deleted, the live one kept', deleted.some((u) => u.endsWith('studyos_fcm_tokens/b')) && !deleted.some((u) => u.endsWith('studyos_fcm_tokens/a')), deleted);
+  t('both reminders are deleted once handled', deleted.filter((u) => /studyos_reminders\/r[12]$/.test(u)).length === 2, deleted);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
