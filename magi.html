@@ -21221,8 +21221,11 @@ function renderMindMap(d, raw) {
   // Same measure-after-layout approach as the council wiring: element positions
   // are only real once the browser has laid them out, so draw on rAF and redraw
   // on resize.
+  let shown = false, ro = null;
   const draw = () => {
-    if (!host.isConnected) return;
+    // Gone from the page after being on it: stop watching its size.
+    if (!host.isConnected) { if (shown && ro) { ro.disconnect(); ro = null; } return; }
+    shown = true;
     const H = host.getBoundingClientRect(), R = rootEl.getBoundingClientRect();
     if (!R.width) return;
     const rx = R.left - H.left + R.width + host.scrollLeft, ry = R.top - H.top + R.height / 2;
@@ -21246,7 +21249,8 @@ function renderMindMap(d, raw) {
     walk(branches, "b", rx, ry);
   };
   requestAnimationFrame(draw);
-  new ResizeObserver(() => requestAnimationFrame(draw)).observe(host);
+  ro = new ResizeObserver(() => requestAnimationFrame(draw));
+  ro.observe(host);
 
   const outline = [`# ${mdPlain(root)}`, ...branches.flatMap((b) =>
     [`- ${b.text}`, ...(b.children || []).map((c) => `  - ${c.text}`)])].join("\n");
