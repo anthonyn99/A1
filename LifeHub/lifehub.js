@@ -732,15 +732,54 @@
     }
     var auth = authM.getAuth(app);
     try { if (auth.authStateReady) await auth.authStateReady(); } catch (e) {}
-    if (!auth.currentUser && !own) {
+    var G = window.Guardian || await borrowGuardian();
+    if (!auth.currentUser && !own && !guardianBorrowed()) {
       await new Promise(function (res) {
         var t = setTimeout(done, 5000), off = null;
         function done() { clearTimeout(t); try { off && off(); } catch (e) {} res(); }
         off = authM.onAuthStateChanged(auth, function (u) { if (u) done(); });
       });
     }
-    if (window.Guardian && Guardian.pass) await Guardian.pass.signIn(auth, authM);
+    if (G && G.pass) {
+      if (!guardianBorrowed()) await G.pass.signIn(auth, authM);
+      else {
+        // The host does not sign in (ORCA): a stored pass signs in silently; the
+        // password is asked only with the panel open, and once declined, not
+        // again until the refresh button is pressed.
+        var ask = ui.open && !passDeclined;
+        var u = await G.pass.signIn(auth, authM, { owner: readProfile() || undefined, prompt: ask, reload: false });
+        if (!u) { if (ask) passDeclined = true; throw new Error('no-pass'); }
+      }
+    }
     return { db: db, fs: fs };
+  }
+  /* Every lock host loads Guardian and signs its Firebase in with the pass. A
+     host that has neither (ORCA, whose own lock is server-side) still needs the
+     pass for Firestore, so LifeHub (or Beacon, the same code) brings Guardian in
+     unpinned and marks the tag, which says "nobody here asks for the password". */
+  var GUARDIAN_SRC = 'https://anthonyn99.github.io/A1/Guardian/guardian.js';
+  var gLoad = null, passDeclined = false;
+  function guardianBorrowed() { return !!document.querySelector('script[data-a1-borrowed]'); }
+  function borrowGuardian() {
+    if (window.Guardian) return Promise.resolve(window.Guardian);
+    if (gLoad) return gLoad;
+    gLoad = new Promise(function (res) {
+      var s = document.querySelector('script[data-a1-borrowed]');
+      if (!s) {
+        s = document.createElement('script');
+        s.src = GUARDIAN_SRC;
+        s.setAttribute('data-a1-borrowed', '');
+        (document.head || document.documentElement).appendChild(s);
+      }
+      var done = function () { s.removeEventListener('load', done); s.removeEventListener('error', fail); res(window.Guardian || null); };
+      var fail = function () { s.removeEventListener('load', done); s.removeEventListener('error', fail); if (s.parentNode) s.parentNode.removeChild(s); res(null); };
+      s.addEventListener('load', done);
+      s.addEventListener('error', fail);
+      // Already loaded by the time we looked (the other module's tag).
+      if (window.Guardian) done();
+    });
+    gLoad.then(function (g) { if (!g) gLoad = null; });
+    return gLoad;
   }
 
   // Idempotent: the one listener per profile, attached on first use and kept.
