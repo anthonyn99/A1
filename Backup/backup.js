@@ -777,8 +777,10 @@
   // is refused rather than allowed to overwrite a good one. Biased toward
   // refusing — a blocked good backup costs one retry, a permitted bad one costs
   // everything. The baseline (`prev`) is persisted in the vault, so it survives
-  // reloads. The check is per document because `observed` never loses keys: a
-  // count of paths can not fall, but one document can still be emptied.
+  // reloads. The check is per document because a manifest never loses paths
+  // (`observed` only gains keys, and captureNow carries forward what a visit
+  // has not loaded): a count of paths can not fall, but one document can
+  // still be emptied.
   function shrinkOk(prev, next) {
     if (!prev) return { ok: true };
     var pd = Object.keys(prev.docs || {}).length, nd = Object.keys(next.docs || {}).length;
@@ -906,7 +908,7 @@
     try { schedulePush(); } catch (e) {}
     announce();
     return { at: manifest.at, docs: paths.length, stored: stored, reused: reused,
-             bytes: manifest.bytes };
+             carried: carried, bytes: manifest.bytes };
   }
 
   // ── Read back ────────────────────────────────────────────────────────────

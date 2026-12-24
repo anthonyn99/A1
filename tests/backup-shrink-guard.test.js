@@ -161,6 +161,26 @@ async function main() {
     t('accepted', !!r.at, JSON.stringify(r));
   }
 
+  section('7. A reload that never loads a document (side-only listeners) keeps its last copy');
+  {
+    // TaskHub on Tony's side no longer listens to dashboards/veda_reels
+    // (2026-12-24). That reload must not look like Reels was emptied.
+    const v = newVault();
+    const reels = big(128049);
+    await cap(boot(v), { 'dashboards/main': big(80000), 'dashboards/veda_reels': reels });
+    const B = boot(v);
+    const r = await cap(B, { 'dashboards/main': big(80000) });
+    t('accepted', !!r.at, JSON.stringify(r));
+    t('carried the unloaded document', r.carried === 1, JSON.stringify(r));
+    const back = await B.restore();
+    t('the new snapshot still restores veda_reels',
+      back.docs['dashboards/veda_reels'] && back.docs['dashboards/veda_reels'].goals[0].length === reels.goals[0].length);
+    const again = await cap(boot(v), { 'dashboards/main': big(80000) });
+    t('and the next reload after that too', !!again.at && again.carried === 1, JSON.stringify(again));
+    const gutted = await cap(boot(v), { 'dashboards/main': big(80000), 'dashboards/veda_reels': tiny });
+    t('an emptied veda_reels that IS loaded is still refused', !!gutted.refused, JSON.stringify(gutted));
+  }
+
   console.log('\n' + '─'.repeat(64));
   if (failures.length) {
     console.log(failures.length + ' FAILED:\n  - ' + failures.join('\n  - '));
