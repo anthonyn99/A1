@@ -43,6 +43,18 @@ from typing import Any, Awaitable, Callable
 
 from . import git as G
 
+
+# Tasks nobody awaits are held here until they end: asyncio keeps only a weak
+# reference to a task, so a run's own task could be collected part way through.
+_bg: set[asyncio.Task] = set()
+
+
+def _spawn(coro) -> asyncio.Task:
+    task = asyncio.ensure_future(coro)
+    _bg.add(task)
+    task.add_done_callback(_bg.discard)
+    return task
+
 PREFIX = "magi: "        # distinct from the hook's `auto:` and `auto: claude code`
 DEFAULT_WINDOW_MIN = 0
 BUSY_RETRY = 30          # seconds: a write task still running on the project
@@ -182,7 +194,7 @@ def _arm(p: Pending, delay: float, *, start: bool = True) -> None:
     p.due = time.time() + delay
     if start:
         loop = asyncio.get_running_loop()
-        p.timer = loop.call_later(delay, lambda: asyncio.ensure_future(fire(p.project_id)))
+        p.timer = loop.call_later(delay, lambda: _spawn(fire(p.project_id)))
 
 
 def cancel(project_id: str) -> bool:

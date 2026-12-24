@@ -51,6 +51,18 @@ from . import autocommit, followup, sandbox, security
 from .agents import chain, inventory
 from .agents.base import Mode, Outcome, Task
 
+
+# Tasks nobody awaits are held here until they end: asyncio keeps only a weak
+# reference to a task, so a run's own task could be collected part way through.
+_bg: set[asyncio.Task] = set()
+
+
+def _spawn(coro) -> asyncio.Task:
+    task = asyncio.ensure_future(coro)
+    _bg.add(task)
+    task.add_done_callback(_bg.discard)
+    return task
+
 MAX_EVENTS = 4000        # a long task's transcript, capped so memory is bounded
 KEEP_FINISHED = 40       # finished tasks kept for reattaching, newest first
 APPROVAL_TIMEOUT = 300   # seconds; no answer is a No
@@ -443,7 +455,7 @@ async def start(*, project_id: str, root: Path, prompt: str, order: list[str],
             for q in list(t.viewers):
                 q.put_nowait(None)
 
-    asyncio.create_task(work())
+    _spawn(work())
     return t
 
 
@@ -791,7 +803,7 @@ async def message(t: TaskState, text: str) -> dict[str, Any]:
     if t.steer.on_deliver is None:
         # Every viewer hears when a queued message stops being editable.
         def delivered(ids: list[str], how: str) -> None:
-            asyncio.ensure_future(publish(t, {"k": "msg_sent", "ids": ids, "how": how}))
+            _spawn(publish(t, {"k": "msg_sent", "ids": ids, "how": how}))
         t.steer.on_deliver = delivered
     mid = ""
     try:
