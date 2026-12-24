@@ -7,8 +7,8 @@
 // (they live in Launch); window.tbAnalysis.show opens a sub-tab; nothing scrolls the page sideways.
 // The reports run in Orca (2026-12-15), stubbed here: Launch starts one and opens nothing, the indicator shows on
 // Launch and on the report it becomes (units, verdict, stalled, Stop asks first), several go at once, a failed run
-// says why and runs again, the PC off or the key missing is said plainly, MAGI's last reports show until Orca has
-// one, and nothing is asked of Orca while nothing runs.
+// says why and runs again, the PC off or the key missing is said plainly, and nothing is asked of Orca while nothing
+// runs. Every report comes from Orca (MAGI's old reports are no longer read, 2026-12-23).
 // Desktop, tablet and phone. Replaces tradehub-debrief.live.js (the popup it tested is gone).
 //
 // Run: node tests/live/tradehub-analysis.live.js
@@ -149,10 +149,7 @@ const STUB = `(() => {
       localStorage.setItem('td6_analysis_cfg', ${JSON.stringify(JSON.stringify(CFG))});
       localStorage.setItem('tradeboard_prompts_v2', JSON.stringify(${JSON.stringify([PROMPT, QUICK, ...AUTOS])}));
       __fakeFs.remote('dashboards/tradeboard_analysis', {cfg:${JSON.stringify(CFG)}});
-      __fakeFs.remote('dashboards/magi/runs/daily-1', ${JSON.stringify(DAILY)});
-      __fakeFs.remote('dashboards/magi', {runs:[{id:'daily-1', question:${JSON.stringify(PROMPT.text)}, created_at:${JSON.stringify(DAILY.run.created_at)}, ended_at:${JSON.stringify(DAILY.run.ended_at)}}]});
-      __fakeFs.remote('dashboards/tb_debrief_auto', {movers:${JSON.stringify(JSON.stringify(MOVERS))}, weekly:${JSON.stringify(JSON.stringify(WEEKLY))}});
-      window.__orca.d = { mode: '', runs: ${JSON.stringify(tag === 'desktop' ? [orcaRun('movers', MOVERS), orcaRun('daily', DAILY, 0, { title: PROMPT.name }), orcaRun('weekly', WEEKLY)] : [])} };
+      window.__orca.d = { mode: '', runs: ${JSON.stringify([orcaRun('movers', MOVERS), orcaRun('daily', DAILY, 0, { title: PROMPT.name }), orcaRun('weekly', WEEKLY)])} };
       window.MagiBrief && window.MagiBrief.setView('brief'); 1`);
     await c.send('Page.navigate', { url: ORIGIN + '/A1/tradehub.html' });
     if (!(await until("document.querySelector('.tb-navtab') && window.tbAnalysis", 25000))) { ok('TradeHub reloaded', false); continue; }
@@ -211,7 +208,7 @@ const STUB = `(() => {
       ok(`...Key days read short and all seven fit the tile whole: one line, or two at the 13px floor, never smaller (${tag})`, kd && kd.text === 'Mon, Tue, Wed, Thu, Fri, Sat and Sun' && kd.fits && parseFloat(kd.font) >= 13 && (kd.lines === 1 || (kd.lines === 2 && parseFloat(kd.font) < 13.5)), JSON.stringify(kd));
     }
 
-    // Daily Report: the starred prompt's MAGI run.
+    // Daily Report: the starred prompt's run.
     await sub('magi');
     ok('Daily Report shows its prompt\'s run', await until(`(document.querySelector('${R} [data-ana-pane="magi"] .ana-orig')||{}).textContent?.includes('units responded')`, 8000));
     await js(`document.querySelector('${R} [data-ana-pane="magi"] details.ana-full').open=true; 1`);
