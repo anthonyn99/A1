@@ -174,7 +174,7 @@ const throwsOf = async (fn) => { try { await fn(); return null; } catch (e) { re
     WB.clearCache(); calls.length = 0;
     const f = await WB.flatten(env, U, { fetchFn: fake, now: 7 });
     const placed = calls.filter(([, p]) => p === '/trading/orders/place').map(([, , b]) => b);
-    ok('flatten: the open order cancelled; MSFT sold 10 and TSLA bought back 2 at market', f.canceled === 1 && f.closing.join() === 'MSFT,TSLA' && placed.length === 2 && JSON.stringify(placed).includes('SELL') && JSON.stringify(placed).includes('BUY'), JSON.stringify(placed).slice(0, 300));
+    ok('flatten: the open order canceled; MSFT sold 10 and TSLA bought back 2 at market', f.canceled === 1 && f.closing.join() === 'MSFT,TSLA' && placed.length === 2 && JSON.stringify(placed).includes('SELL') && JSON.stringify(placed).includes('BUY'), JSON.stringify(placed).slice(0, 300));
     const logged = env.DB.sql.prepare("SELECT reason, who, broker FROM paper_orders WHERE reason = 'book reset'").all();
     ok('...each close logged before it went, as yours, under Webull', logged.length === 2 && logged.every((r) => r.who === 'tony' && r.broker === 'webull'));
     WB.clearCache(); placeOk = false;

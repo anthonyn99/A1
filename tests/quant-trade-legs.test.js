@@ -2,7 +2,7 @@
 // that behaves as the real one did on 2026-11-23 (measured with 1-share orders), and on Webull's sandbox replies:
 //   - a replaced order cancels through its replacement (Alpaca's replaced_by), never "already in replaced state"
 //   - after a bracket's entry fills, the open list's lone take profit is swapped for its parent with BOTH legs
-//   - dropping a leg before the fill: the bracket is cancelled, then the entry is placed again with the other leg (OTO)
+//   - dropping a leg before the fill: the bracket is canceled, then the entry is placed again with the other leg (OTO)
 //   - dropping a leg after the fill: the cancel takes the other exit too, which is placed again on its own (closing)
 //   - the kill switch refuses re-placing an entry; a leg that is not part of the order is refused
 //   - Webull: a bracket's parts (one combo id) become one order with legs, held while the entry waits; a drop cancels
@@ -106,12 +106,12 @@ const noWait = async () => {};
   const moved = await read(await P.replace(env, new Request('https://x/', { method: 'PATCH', body: JSON.stringify({ limit_price: 10.1, who: 'tony' }) }), lim.id, { fetchFn: fakeFetch, priceOf: async () => 11.6 }));
   ok('a replace answers a new id (as Alpaca does)', moved.order.id !== lim.id && A.orders.get(lim.id).status === 'replaced');
   const c = await read(await P.cancel(env, lim.id, fakeFetch, { wait: noWait }));
-  ok('cancelling the OLD id cancels its replacement', c.ok && c.canceled === moved.order.id && A.orders.get(moved.order.id).status === 'canceled', JSON.stringify(c));
+  ok('canceling the OLD id cancels its replacement', c.ok && c.canceled === moved.order.id && A.orders.get(moved.order.id).status === 'canceled', JSON.stringify(c));
   let threw = null; try { await P.cancel(env, 'nope', fakeFetch, { wait: noWait }); } catch (e) { threw = e; }
   ok('an unknown order is fine (already gone)', threw === null);
 
   {
-    // An endless chain of replacements: never reported as cancelled (review).
+    // An endless chain of replacements: never reported as canceled (review).
     const loopFetch = async (url, init = {}) => { const m = (init.method || 'GET').toUpperCase(); if (m === 'DELETE') return res({ message: 'order is already in "replaced" state' }, 422); return res({ id: 'q', status: 'replaced', replaced_by: 'q' + Math.random().toString(36).slice(2, 6) }); };
     let e = null; try { await P.cancel(env, 'q0', loopFetch, { wait: noWait }); } catch (x) { e = x; }
     ok('a cancel that runs out of tries says so (409), never "cancelled"', e && e.status === 409, e && e.message);
@@ -136,7 +136,7 @@ const noWait = async () => {};
   const [tp1, sl1] = b1.legIds;
   r = await read(await P.dropLeg(env, req({ parent: b1.id, who: 'tony' }), sl1, { fetchFn: fakeFetch, wait: noWait }));
   const again = A.orders.get(r.order.id);
-  ok('the old bracket is cancelled', A.orders.get(b1.id).status === 'canceled');
+  ok('the old bracket is canceled', A.orders.get(b1.id).status === 'canceled');
   ok('the entry is placed again with the take profit kept (an OTO), same price and size', again && again.order_class === 'oto' && again.limit_price === '10' && again.qty === '1' && nested(again).legs.length === 1 && nested(again).legs[0].type === 'limit' && nested(again).legs[0].limit_price === '10.5', JSON.stringify(again && nested(again)));
   ok('it says what happened, and that the take profit stayed', r.kept === 'tp' && /cancelled/.test(r.steps.join()) && /without its stop loss/.test(r.steps.join()), JSON.stringify(r));
   const row = env.DB.sql.prepare("SELECT * FROM paper_orders WHERE reason LIKE 'dropped the stop loss%'").get();
@@ -149,7 +149,7 @@ const noWait = async () => {};
   A.reset();
   const b3 = addOrder({ symbol: 'F', side: 'buy', type: 'limit', qty: 1, time_in_force: 'gtc', limit_price: '10', order_class: 'bracket', take_profit: { limit_price: '10.5' }, stop_loss: { stop_price: '9.5' } });
   threw = null; try { await P.dropLeg(env, req({ parent: b3.id, who: 'tony' }), b3.legIds[0], { fetchFn: fakeFetch, wait: noWait }); } catch (e) { threw = e; }
-  ok('the kill switch refuses placing an entry again (nothing cancelled)', threw && threw.status === 409 && A.orders.get(b3.id).status === 'new');
+  ok('the kill switch refuses placing an entry again (nothing canceled)', threw && threw.status === 409 && A.orders.get(b3.id).status === 'new');
   env.DB.sql.exec("DELETE FROM meta WHERE k = 'paper_kill'");
   threw = null; try { await P.dropLeg(env, req({ parent: b3.id, who: 'tony' }), 'a999', { fetchFn: fakeFetch, wait: noWait }); } catch (e) { threw = e; }
   ok('a leg that is not part of the order is refused', threw && threw.status === 404);
@@ -162,7 +162,7 @@ const noWait = async () => {};
   b4.status = 'filled'; b4.filled_qty = '1'; A.held = 1; A.orders.get(b4.legIds[0]).status = 'new';
   r = await read(await P.dropLeg(env, req({ parent: b4.id, who: 'tony' }), b4.legIds[0], { fetchFn: fakeFetch, wait: noWait }));
   const put = A.orders.get(r.order && r.order.id);
-  ok('the take profit is cancelled and the stop Alpaca took with it is back on its own', A.orders.get(b4.legIds[0]).status === 'canceled' && put && put.type === 'stop' && put.side === 'sell' && put.stop_price === '10.5' && put.order_class === 'simple' && put.time_in_force === 'gtc', JSON.stringify(r));
+  ok('the take profit is canceled and the stop Alpaca took with it is back on its own', A.orders.get(b4.legIds[0]).status === 'canceled' && put && put.type === 'stop' && put.side === 'sell' && put.stop_price === '10.5' && put.order_class === 'simple' && put.time_in_force === 'gtc', JSON.stringify(r));
   ok('the steps say both', /take profit was cancelled/.test(r.steps.join()) && /stop loss was placed again/.test(r.steps.join()));
   A.reset();
   const b5 = addOrder({ symbol: 'F', side: 'buy', type: 'market', qty: 5, time_in_force: 'gtc', order_class: 'bracket', take_profit: { limit_price: '12.5' }, stop_loss: { stop_price: '10.5' } });
@@ -195,7 +195,7 @@ const noWait = async () => {};
   const wenv = { WEBULL_PAPER_KEY: 'k', WEBULL_PAPER_SECRET: 's', DB: realD1() };
   WB.clearCache();
   r = await read(await WB.dropLeg(wenv, req({ parent: 'z1m', who: 'tony' }), new URL('https://x/'), 'z1s', { fetchFn: wfetch, wait: noWait }));
-  ok('the stop loss alone is cancelled; the entry and take profit stand; nothing is placed', r.ok && W.open.length === 2 && !W.calls.some((x) => /place/.test(x)) && r.kept === 'tp', JSON.stringify(r) + ' ' + W.calls.join(','));
+  ok('the stop loss alone is canceled; the entry and take profit stand; nothing is placed', r.ok && W.open.length === 2 && !W.calls.some((x) => /place/.test(x)) && r.kept === 'tp', JSON.stringify(r) + ' ' + W.calls.join(','));
   WB.clearCache();
   threw = null; try { await WB.dropLeg(wenv, req({ parent: 'z1m', who: 'tony' }), new URL('https://x/'), 'zzz9', { fetchFn: wfetch, wait: noWait }); } catch (e) { threw = e; }
   ok('Webull: a leg that is not part of the order is refused', threw && threw.status === 404);

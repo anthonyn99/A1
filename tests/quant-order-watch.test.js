@@ -1,5 +1,5 @@
 // TradeHub Batch 4 T7: trade alerts, worker side (A1-Priv docs/TradeHub/quant/t4-07.md; workers2/quant-api/lib/order-watch.js,
-// lib/alerts.js kind `order` + config `trading`, worker.js cron). A paper order filled, partly filled, cancelled or rejected
+// lib/alerts.js kind `order` + config `trading`, worker.js cron). A paper order filled, partly filled, canceled or rejected
 // → an alert of kind `order` through fire() (the bell + /quant-push), in words; per event and per broker switches; the
 // first run only learns (no flood); one read per broker a minute and NO D1 write on a quiet minute; a partial fill new
 // each time it grows; a broker that fails does not stop the other; off = not one read past the config.
@@ -53,11 +53,11 @@ const NOW = Date.UTC(2026, 10, 23, 15, 0);   // Monday 10:00 New York
   const evs = W.eventsOf([{ id: 'a', symbol: 'NVDA', side: 'buy', type: 'limit', qty: 10, filled_qty: 10, filled_avg_price: 164.2, status: 'filled',
     legs: [{ id: 'a-tp', symbol: 'NVDA', side: 'sell', type: 'limit', qty: 10, limit_price: 175, status: 'new' }, { id: 'a-sl', symbol: 'NVDA', side: 'sell', type: 'stop', qty: 10, stop_price: 150, status: 'canceled' }] },
     { id: 'b', symbol: 'AMD', side: 'buy', type: 'limit', qty: 10, filled_qty: 4, status: 'partially_filled' }, { id: 'c', status: 'expired' }, { id: 'd', symbol: 'X', status: 'rejected', side: 'sell', type: 'market', qty: 1 }]);
-  ok('filled, a leg cancelled, a partial (keyed by its filled qty), a rejection; open and expired orders make none', evs.map((e) => e.key).join() === 'a:filled,a-sl:canceled,b:partial:4,d:rejected', evs.map((e) => e.key).join());
+  ok('filled, a leg canceled, a partial (keyed by its filled qty), a rejection; open and expired orders make none', evs.map((e) => e.key).join() === 'a:filled,a-sl:canceled,b:partial:4,d:rejected', evs.map((e) => e.key).join());
   const wf = W.wordsOf('alpaca', 'filled', evs[0].o);
   ok('"Filled: Buy 10 NVDA at 164.20" / "Alpaca paper · limit order"', wf.title === 'Filled: Buy 10 NVDA at 164.20' && wf.body === 'Alpaca paper · limit order', JSON.stringify(wf));
   ok('"Partly filled: Buy 4 of 10 AMD"', W.wordsOf('webull', 'partial', evs[2].o).title === 'Partly filled: Buy 4 of 10 AMD' && /^Webull paper/.test(W.wordsOf('webull', 'partial', evs[2].o).body));
-  ok('"Cancelled: Sell 10 NVDA stop 150.00"', W.wordsOf('alpaca', 'canceled', evs[1].o).title === 'Cancelled: Sell 10 NVDA stop 150.00');
+  ok('"Canceled: Sell 10 NVDA stop 150.00"', W.wordsOf('alpaca', 'canceled', evs[1].o).title === 'Cancelled: Sell 10 NVDA stop 150.00');
 
   console.log('\nThe watch');
   const orders = { alpaca: [{ id: 'o1', symbol: 'NVDA', side: 'buy', type: 'limit', qty: 10, limit_price: 160, status: 'new' }], webull: [] };
