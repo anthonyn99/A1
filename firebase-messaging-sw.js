@@ -65,6 +65,21 @@ function swContentKey(dash, body){
 }
 var SW_DEDUP_CACHE = 'th-notif-dedup';
 var SW_DEDUP_WINDOW = 5 * 60 * 1000;
+// Entries older than the window mean nothing, yet were never deleted (two or
+// three per reminder, forever). Swept at most hourly, when a reminder arrives.
+var _swDedupSwept = 0;
+async function sweepDedup(cache){
+  if(Date.now() - _swDedupSwept < 60 * 60 * 1000) return;
+  _swDedupSwept = Date.now();
+  try{
+    var reqs = await cache.keys();
+    for(var i = 0; i < reqs.length; i++){
+      var r = await cache.match(reqs[i]);
+      var ts = r ? (parseInt(await r.text(), 10) || 0) : 0;
+      if(Date.now() - ts >= SW_DEDUP_WINDOW) await cache.delete(reqs[i]);
+    }
+  }catch(e){}
+}
 // Claim every key at once: if ANY of them was claimed inside the window this is
 // a duplicate delivery and nothing is drawn; otherwise all of them are claimed
 // so no later path can draw the same reminder again.
@@ -84,6 +99,7 @@ async function alreadyShown(keys){
     await Promise.all(list.map(function(k){
       return cache.put('/__th_dedup__/' + encodeURIComponent(k), new Response(String(Date.now())));
     }));
+    await sweepDedup(cache);
     return false;
   }catch(e){ return false; }
 }
