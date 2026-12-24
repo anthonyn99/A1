@@ -67,7 +67,7 @@ const SEED = {
   ok('the open category\'s title draws the outline icon beside its name, on one line', shown.length > 0 && shown.every((t) => t.svg && /^\s*Sleep/.test(t.text) && t.h < 24), JSON.stringify(titles));
   await js(`document.querySelector('.wl-hbtn[data-nav="dash"]').click(); return 1;`); await sleep(300);
   await js(`document.querySelector('.wl-cat-card[data-cat="c7"]').click(); return 1;`); await sleep(600);
-  ok('her own category\'s title draws the outline too', await js(`return ['wl-log-title', 'wl-hist-title'].map(id => document.getElementById(id)).filter(e => e.offsetParent).every(e => !!e.querySelector('svg.wli') && /^\s*Night walk/.test(e.textContent));`));
+  ok('her own category\'s title draws the outline too', await js(`return ['wl-log-title', 'wl-hist-title'].map(id => document.getElementById(id)).filter(e => e.offsetParent).every(e => !!e.querySelector('svg.wli') && /^\\s*Night walk/.test(e.textContent));`));
 
   console.log('\nSettings: the category lists');
   await js(`const b = Array.from(document.querySelectorAll('.wl-hbtn[data-nav]')).find(x => !['dash'].includes(x.dataset.nav) && document.getElementById('view-' + x.dataset.nav) && document.getElementById('view-' + x.dataset.nav).querySelector('#wl-mgr-list')); b.click(); return 1;`); await sleep(600);
