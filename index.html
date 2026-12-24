@@ -22787,20 +22787,28 @@ window._legacyOpenUrl = function(profile, id, fallback){
 (function(){
 'use strict';
 
+// A launch the browser's popup blocker stopped: ask in the page (never a native
+// confirm, rulebook 15), then try again. The OK press is a click of its own, so
+// the second open is allowed; the last resort is an anchor with the same target
+// name, so even that reuses the tab (no rel=noopener: it would break the name).
+function _openBlocked(name, url, tab){
+  var again = function(){
+    var w2 = window._tnOpenTab(url, tab);
+    if(!w2 || w2.closed || typeof w2.closed === 'undefined'){
+      var a=document.createElement('a');
+      a.href=url; a.target=window._tnTabName(tab);
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    }
+  };
+  var msg = name + ' opens in a new tab, but your browser blocked the popup.\n\nPlease allow popups/redirects for this site, then press Try again.';
+  if (window.uiConfirm) window.uiConfirm(msg, { okLabel: 'Try again' }).then(function(ok){ if (ok) again(); });
+}
+
 window._wrClick = function(){
   var URL_WR = _legacyOpenUrl('tony','warroom','https://a1-priv.av1.workers.dev/riftiq.html');
   var w = window._tnOpenTab(URL_WR, 'warroom');
   if(!w || w.closed || typeof w.closed === 'undefined'){
-    if(window.confirm('RiftIQ opens in a new tab, but your browser blocked the popup.\n\nPlease allow popups/redirects for this site, then press OK to try again.')){
-      var w2 = window._tnOpenTab(URL_WR, 'warroom');
-      if(!w2 || w2.closed || typeof w2.closed === 'undefined'){
-        // Last resort: an anchor with the SAME target name, so even this path
-        // reuses the tab (no rel=noopener — it would break the name).
-        var a=document.createElement('a');
-        a.href=URL_WR; a.target=window._tnTabName('warroom');
-        document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      }
-    }
+    _openBlocked('RiftIQ', URL_WR, 'warroom');
   }
 };
 
@@ -22810,14 +22818,7 @@ window._thubClick = function(){
   var URL_THUB = _legacyOpenUrl('tony','tradehub','https://a1-priv.av1.workers.dev/tradehub.html');
   var w = window._tnOpenTab(URL_THUB, 'tradehub');
   if(!w || w.closed || typeof w.closed === 'undefined'){
-    if(window.confirm('TradeHub opens in a new tab, but your browser blocked the popup.\n\nPlease allow popups/redirects for this site, then press OK to try again.')){
-      var w2 = window._tnOpenTab(URL_THUB, 'tradehub');
-      if(!w2 || w2.closed || typeof w2.closed === 'undefined'){
-        var a=document.createElement('a');
-        a.href=URL_THUB; a.target=window._tnTabName('tradehub');
-        document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      }
-    }
+    _openBlocked('TradeHub', URL_THUB, 'tradehub');
   }
 };
 
@@ -22830,14 +22831,7 @@ window._vaultClick = function(){
   var URL_VAULT = _legacyOpenUrl('tony','vault','https://a1-priv.av1.workers.dev/vault.html');
   var w = window._tnOpenTab(URL_VAULT, 'vault');
   if(!w || w.closed || typeof w.closed === 'undefined'){
-    if(window.confirm('Vault opens in a new tab, but your browser blocked the popup.\n\nPlease allow popups/redirects for this site, then press OK to try again.')){
-      var w2 = window._tnOpenTab(URL_VAULT, 'vault');
-      if(!w2 || w2.closed || typeof w2.closed === 'undefined'){
-        var a=document.createElement('a');
-        a.href=URL_VAULT; a.target=window._tnTabName('vault');
-        document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      }
-    }
+    _openBlocked('Vault', URL_VAULT, 'vault');
   }
 };
 // ── Catalysts ▸ Show debrief ── Tony's debriefs are read in TradeHub ▸ Catalysts, in their popup. With the Vault
@@ -22867,7 +22861,7 @@ window._mcDebrief = function(events, profile, macroET){
 
 // ── Shield ──
 // The emergency application closer / lockdown system at /A1/shield.html. Opened
-// exactly like Everwell — named tab, popup-blocked fallback — with one
+// exactly like Vault — named tab, popup-blocked fallback — with one
 // difference: Shield belongs to BOTH profiles, so the tab depends on who is
 // opening it (one profile's emergency configuration must never open under the
 // other's). Veda's button keeps its App Lock (veda_shield); Tony's has none,
@@ -22879,14 +22873,7 @@ window._shieldClick = function(profile){
   var open = function(){
     var w = window._tnOpenTab(URL_SHIELD, tab);
     if(!w || w.closed || typeof w.closed === 'undefined'){
-      if(window.confirm('Shield opens in a new tab, but your browser blocked the popup.\n\nPlease allow popups/redirects for this site, then press OK to try again.')){
-        var w2 = window._tnOpenTab(URL_SHIELD, tab);
-        if(!w2 || w2.closed || typeof w2.closed === 'undefined'){
-          var a=document.createElement('a');
-          a.href=URL_SHIELD; a.target=window._tnTabName(tab);
-          document.body.appendChild(a); a.click(); document.body.removeChild(a);
-        }
-      }
+      _openBlocked('Shield', URL_SHIELD, tab);
     }
   };
   if (profile === 'veda' && window.alGate) window.alGate('veda_shield', open); else open();
