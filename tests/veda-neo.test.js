@@ -530,6 +530,8 @@ section('worker: state shaping');
     const ds = T.dayStats(st, at(16, 30));
     t('telemetry: tasks 1/3, habits 1/2, next Gym', ds.done === 1 && ds.total === 3 && ds.habitsDone === 1 && ds.habits === 2 && ds.next && ds.next.title === 'Gym');
     t('spoken times', T.spokenTime('17:00') === '5 PM' && T.spokenTime('07:30') === '7:30 AM' && T.spokenTime('12:00') === 'noon');
+    t('the HUD clock and "next" time read 12-hour', T.shownTime('17:05') === '5:05 PM' && T.shownTime('00:30') === '12:30 AM' && T.shownTime('12:00') === '12:00 PM' && T.shownTime('09:07') === '9:07 AM' && T.shownTime('') === '');
+    t('the HUD writes both through shownTime', /h\.clock\.textContent = shownTime\(/.test(asrc) && /esc\(shownTime\(s\.next\.time\)\)/.test(asrc));
 
     section('veda-neo.js: opening apps on her PC');
     const APPS = [{ id: 'a1', name: 'Spotify' }, { id: 'a2', name: 'Visual Studio Code' }, { id: 'a3', name: 'Google Chrome' }, { id: 'a4', name: 'Chrome Remote Desktop' },

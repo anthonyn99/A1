@@ -125,6 +125,11 @@
     if (h === 12 && mi === 0) return 'noon';
     return h12 + (mi ? ':' + pad2(mi) : '') + ' ' + ap;
   }
+  // The HUD's clock and "next" time read 12-hour (rulebook 18): '17:05' -> '5:05 PM'.
+  function shownTime(hhmm) {
+    var m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm || '')); if (!m) return String(hhmm || '');
+    var h = +m[1]; return (h % 12 || 12) + ':' + m[2] + ' ' + (h >= 12 ? 'PM' : 'AM');
+  }
   function clip(s, n) { s = String(s || '').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 
   // The day at a glance, from Veda's bridge state. Used by the telemetry strip
@@ -699,10 +704,10 @@
   function refreshTele() {
     var h = H; if (!h) return;
     var now = new Date();
-    h.clock.textContent = pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ' · ' + DOW[now.getDay()] + ' ' + pad2(now.getDate()) + ' ' + MON[now.getMonth()];
+    h.clock.textContent = shownTime(pad2(now.getHours()) + ':' + pad2(now.getMinutes())) + ' · ' + DOW[now.getDay()] + ' ' + pad2(now.getDate()) + ' ' + MON[now.getMonth()];
     var s = dayStats(bridgeState(), now);
     var parts = ['TASKS <b>' + s.done + '/' + s.total + '</b>'];
-    parts.push('NEXT · <b>' + (s.next ? esc(clip(s.next.title, 22)) + ' ' + s.next.time : '—') + '</b>');
+    parts.push('NEXT · <b>' + (s.next ? esc(clip(s.next.title, 22)) + ' ' + esc(shownTime(s.next.time)) : '—') + '</b>');
     if (s.habits) parts.push('HABITS <b>' + s.habitsDone + '/' + s.habits + '</b>');
     parts.push('VOICE <b>' + (lastVoice || (orcaOk === false ? 'DEVICE' : 'RYAN')) + '</b>');
     h.tele.innerHTML = parts.map(function (p) { return '<span>' + p + '</span>'; }).join('');
@@ -1920,6 +1925,6 @@
     _test: { fixCaption: fixCaption, tidyText: tidyText, spotStops: spotStops, spotBefore: spotBefore, spotAfter: spotAfter, spotlightBefore: spotlightBefore, spotlightAfter: spotlightAfter, spot: SP, skel: skel, isWake: isWake, vadStep: vadStep, threshold: threshold, encodeWav: encodeWav, rms: rms, GRAMMAR: GRAMMAR, MODEL_URL: MODEL_URL, VOICE: VOICE,
       cardFor: cardFor, failCard: failCard, failLine: failLine, failSpeech: failSpeech, compose: compose, needsConfirm: needsConfirm, guardTurn: guardTurn, overlap: overlap, isReplay: isReplay, isYes: isYes, isNo: isNo,
       mergeLater: mergeLater, queueClose: queueClose, closeNote: closeNote, closeAll: closeAll, timerRun: timerRun, ops: NEO_OPS, onPc: onPc,
-      greeting: greeting, matchApp: matchApp, adopt: adopt, profiles: PROFILES, bridgeLaunch: bridgeLaunch, webUrl: webUrl, launchIssue: launchIssue, queueLaunch: queueLaunch, dayStats: dayStats, pickVoiceFrom: pickVoiceFrom, spokenTime: spokenTime, sync: sync, state: S },
+      greeting: greeting, matchApp: matchApp, adopt: adopt, profiles: PROFILES, bridgeLaunch: bridgeLaunch, webUrl: webUrl, launchIssue: launchIssue, queueLaunch: queueLaunch, dayStats: dayStats, pickVoiceFrom: pickVoiceFrom, spokenTime: spokenTime, shownTime: shownTime, sync: sync, state: S },
   };
 })();
