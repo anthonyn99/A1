@@ -279,10 +279,6 @@ def candidates(text: str) -> list[str]:
     return words[:40]
 
 
-def keywords(prompt: str) -> list[str]:
-    return candidates(prompt)[:MAX_TERMS]
-
-
 @dataclass
 class Plan:
     """What a browser unit should be shown, decided once per task."""

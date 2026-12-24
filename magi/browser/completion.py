@@ -164,12 +164,6 @@ async def capture_baseline(page: Page, site: SiteSelectors) -> Baseline:
     return Baseline(turns=count, last_text=text)
 
 
-async def count_turns(page: Page, site: SiteSelectors) -> int:
-    """How many assistant turns are on the page right now."""
-    r = await resolve.resolve(page, site.assistant_turn, timeout_ms=0, require_visible=False)
-    return r.count if r else 0
-
-
 async def _check_sentinels(page: Page, site: SiteSelectors) -> None:
     """Fail fast on a login wall or bot challenge instead of waiting it out."""
     if await resolve.is_challenge_page(page, site.challenge_selectors):

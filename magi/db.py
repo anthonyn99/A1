@@ -441,17 +441,6 @@ class Database:
                 (project_id, engine_id, fingerprint, json.dumps(payload), _now()))
             await db.commit()
 
-    async def log_code_event(self, task_id: str | None, project_id: str | None,
-                             tool: str, target: str | None, outcome: str,
-                             detail: str | None = None) -> None:
-        async with aiosqlite.connect(self.path) as db:
-            await db.execute(
-                """INSERT INTO code_events
-                     (task_id,project_id,tool,target,outcome,detail,created_at)
-                   VALUES(?,?,?,?,?,?,?)""",
-                (task_id, project_id, tool, target, outcome, detail, _now()))
-            await db.commit()
-
     async def init(self) -> None:
         async with aiosqlite.connect(self.path) as db:
             await db.executescript(SCHEMA)
@@ -688,16 +677,6 @@ class Database:
                 "attempted_count=?,notes_json=? WHERE id=?",
                 (status, _now(), total_ms, responded, attempted,
                  json.dumps(notes) if notes else None, run_id),
-            )
-            await db.commit()
-
-    async def log_event(
-        self, run_id: str, provider_id: str | None, state: str, message: str = ""
-    ) -> None:
-        async with aiosqlite.connect(self.path) as db:
-            await db.execute(
-                "INSERT INTO run_events(run_id,ts,provider_id,state,message) VALUES(?,?,?,?,?)",
-                (run_id, _now(), provider_id, state, message),
             )
             await db.commit()
 
