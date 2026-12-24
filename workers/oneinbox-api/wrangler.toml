@@ -7,22 +7,16 @@ account_id = "b9a33dd573c14d5f446516ea8b46285f"
 main = "worker.js"
 compatibility_date = "2025-06-01"
 
-# ── Cron: this worker has none, and the reason has CHANGED ──────────────────
-# It used to be that account 1's 5-cron free-plan limit was full. It is not any
-# more: as of 2026-11-02 the account uses 3 of 5 (taskhub-reminders every
-# minute, newshub-api 12:00+13:00 (6 AM Mountain), personal-ai 10:00; tradeboard-api's unused 12:30 was removed) — slots
-# freed up when trade-dashboard's MacroBoard pre-build was removed. Account 2
-# (workers2/, av1-2) has all five free.
-#
-# So the piggyback below is now a CHOICE, not a constraint. Verify before
-# relying on either statement — the previous version of this comment outlived
-# the fact it described and would have stopped anyone using the free slot:
+# ── Cron: its own, every 5 minutes (since 2026-12-23) ────────────────────────
+# runCron reads the wall clock to decide what is due (scheduled sends every tick,
+# the history poll every 15 minutes, watch re-arm and card sweep once a day).
+# It used to ride taskhub-reminders' cron by POSTing /cron, which 401ed from the
+# 2026-12-07 security pass on, so nothing ran until this trigger was added.
+# Account 1 now uses all 5 free cron slots: taskhub-reminders, newshub-api,
+# personal-ai, this worker and insight-api. Check before adding another:
 #   npx wrangler triggers list --name <worker>     (or the Workers dashboard)
-#
-# taskhub-reminders' every-minute cron POSTs to /cron here every 5 minutes (same
-# piggyback pattern insight-api uses), and runCron reads the wall clock to decide
-# what is due. The scheduled() handler below stays ready — to give this worker
-# its own cron instead, add:  [triggers] crons = ["*/5 * * * *"]
+[triggers]
+crons = ["*/5 * * * *"]
 
 [vars]
 WORKER_ORIGIN = "https://oneinbox-api.av1.workers.dev"

@@ -2292,7 +2292,7 @@ async function handlePubSub(request, env, origin) {
   return new Response(null, { status: 204 });
 }
 
-// Driven by scheduled() (once its [triggers] cron is set) and the open app's
+// Driven by scheduled() (every 5 minutes) and the open app's
 // nudge. Most ticks do almost nothing;
 // the expensive work is rate-limited by timestamps in one KV key.
 // `force` ignores the rate-limit gates and runs the poll (with a snapshot) now.
@@ -2614,9 +2614,8 @@ export default {
     }
   },
 
-  // Runs once wrangler.toml has its [triggers] cron (waiting on Tony, sweep
-  // 2026-12-23: taskhub-reminders' piggyback 401ed from 2026-12-07 and was
-  // removed). Until then only the open app's nudge and manual runs reach runCron.
+  // Every 5 minutes from wrangler.toml's [triggers] (its own cron since
+  // 2026-12-23; taskhub-reminders' piggyback 401ed from 2026-12-07 and is gone).
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runCron(env));
   }
