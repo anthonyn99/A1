@@ -69,7 +69,8 @@ async function chart(L, sym, tf, from, to) {
   const splits = Object.values((r.events && r.events.splits) || {})
     .map((s) => ({ t: tf === '1d' ? dailyStamp(s.date * 1000) : s.date * 1000, ratio: s.numerator / s.denominator }))
     .filter((s) => s.ratio > 0 && Number.isFinite(s.ratio));
-  return { bars: out, splits };
+  const price = r.meta && r.meta.regularMarketPrice, t = r.meta && r.meta.regularMarketTime * 1000;
+  return { bars: out, splits, last: price > 0 && t > 0 ? { price, t } : null };
 }
 
 /** Bars of a base timeframe. Yahoo's prices are split-adjusted; raw (adj
@@ -83,12 +84,13 @@ export async function bars(L, env, sym, tf, from, to, adj, now) {
   if (from > to) return Object.assign([], { clipped });
   const step = reach ? reach[1] : Infinity;
   const parts = [], splits = [];
+  let last = null;   // Yahoo's latest price, from the answer's header (tracker-gap.js)
   // Never a zero-width last request (period1 = period2), which Yahoo refuses.
   for (let a = from; a < to || a === from; a += step) {
     const p = await chart(L, sym, tf, a, Math.min(to, a + step));
-    parts.push(p.bars); splits.push(...p.splits);
+    parts.push(p.bars); splits.push(...p.splits); last = p.last || last;
   }
   const all = mergeBars(...parts);
   if (tf !== '1d') markYahooVolume(all);   // BV: Yahoo's intraday volume has zeros and lumps; never shown as real
-  return Object.assign(adj ? all : unsplit(all, splits), { clipped });
+  return Object.assign(adj ? all : unsplit(all, splits), { clipped, last });
 }

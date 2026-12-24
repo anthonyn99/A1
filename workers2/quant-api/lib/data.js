@@ -11,6 +11,7 @@ import { ProviderError } from './net.js';
 import { getSplits, resplit } from './splits.js';
 import { BASE_TF, INTRADAY, mergeBars, toTimeframe, within } from './bars.js';
 import { isTracker, isYield, yieldBars, yieldQuotes } from '../providers/trackers.js';
+import { gapBars } from '../providers/tracker-gap.js';
 import { nyClock } from './time.js';
 import { overnightSession } from './night-watch.js';
 import { isTradingDay, addDays } from './holidays.js';
@@ -187,6 +188,10 @@ export async function getBars(L, env, sym, tf, from, to, adj, now, { night = fal
   if (isTracker(sym)) {
     const r = await stretch(L, env, [isYield(sym) ? 'fred' : 'yahoo'], sym, base, from, to, adj, now, tried);
     if (!r) return null;
+    if (r.provider === 'yahoo' && INTRADAY.has(base)) try {
+      const add = await gapBars(L, sym, base, r.bars, r.bars.last, from, to, now);
+      if (add.length) { tried.push({ provider: 'cnbc-chart', answered: add.length }); r.bars = mergeBars(r.bars, add); r.provider += '+cnbc'; }
+    } catch (e) { if (!(e instanceof ProviderError)) throw e; tried.push({ provider: 'cnbc-chart', error: e.message }); }
     return { symbol: sym, tf, bars: toTimeframe(within(r.bars, from, to), tf, { continuous: !isYield(sym) }), provider: r.provider, complete: !r.clipped, tried };
   }
   if (isCrypto(sym)) {
