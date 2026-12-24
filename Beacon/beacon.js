@@ -507,9 +507,16 @@ async function applyCmd(c, owner, cmd) {
   if (!cmd || !cmd.lock) return;
   // Only a page that can drop the unlocks (Guardian, or a program's own
   // lockNow) carries it out; otherwise it waits for one that can.
+  var f = {}; f['cmd.' + deviceId()] = c.fs.deleteField();
+  // A command already carried out whose delete failed is only deleted again:
+  // re-running it locked the device anew on every check-in.
+  if (String(cmd.lock) === lsGet('a1.beacon.cmdDone')) {
+    try { await c.fs.updateDoc(docRef(c, owner), f); } catch (e) {}
+    return;
+  }
   var hosts = hostLockers();
   if (!guardianLockDevice('remote') && !hosts.length) return;
-  var f = {}; f['cmd.' + deviceId()] = c.fs.deleteField();
+  lsSet('a1.beacon.cmdDone', cmd.lock);
   try { await c.fs.updateDoc(docRef(c, owner), f); } catch (e) {}
   emit('locked', { by: cmd.by || '' });
   await runHostLocks(hosts, 'remote');
