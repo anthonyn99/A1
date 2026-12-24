@@ -136,3 +136,15 @@ doc disagree, this file wins.
     change, so both always show the same thing the same way. Contract:
     A1-Priv `docs/TradeHub/widgets.md`; `tests/widget-lines.test.js` there
     fails when their lines differ.
+
+## RiftLab
+
+29. **RiftLab is exactly League, unless Tony says otherwise.** Whatever Tony
+    asks for in RiftLab is built from the game's own files, and from relevant
+    online sources too (https://modelviewer.lol/league and anything else that
+    helps) whenever they are needed to do what he asked. Models, animations,
+    abilities, numbers, effects, sounds, icons, names, texts and screens are
+    implemented exactly as they are in League, never re-created or
+    approximated. Only Tony's own word changes that. Where no source settles
+    something, it is marked "inferred" in A1-Priv
+    `docs/RiftLab/accuracy.md`, never presented as exact.
