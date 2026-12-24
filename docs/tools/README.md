@@ -8,6 +8,7 @@ Scripts run by hand or by a scheduled task (`tools/`). Each one's header says ho
 | `sync-a1pass.js` | The same for `workers/_shared/a1pass.js`, the Guardian pass check (docs/Guardian/README.md, "The pass"). Both refuse a generated block nested inside another |
 | `build-magibrief.js` | Builds `Shared/magibrief.js` from `magi.html` (never edit the built file) |
 | `notebook-stamp.js` | Rewrites every host page's `Notebook/notebook.js?v=` stamp to a hash of `Notebook/`, so GitHub Pages' cache never serves a mismatched journal |
+| `tracked.js` | The files git tracks in a checkout. `notebook-stamp.js` and tests that walk the disk use it so a file only one PC has (a local copy, an old build) is never treated as shipped code |
 | `pull-backups.mjs` | Folds every device's encrypted A1Backup snapshot into `Backup/Index Backups/` (ciphertext only) |
 | `pull-backups-task.ps1` | Registers the "A1 Backup Pull" task that runs `pull-backups.mjs` daily and at logon, never waking the PC |
 | `bj-recover.js`, `bj-restore-from-backup.js` | Bring back Brainstorm Journal entries that vanished from the sidebar, or that are gone from Firestore (from the A1Backup vault) |
