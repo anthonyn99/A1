@@ -37,7 +37,9 @@ const BRITISH = new RegExp('\\b(' + [
 ].join('|') + ')\\b', 'gi');
 
 export const RULES = {
-  dialog: { only: SCRIPT, re: /(?<![\w$.])(?:alert|confirm|prompt)\s*\(|\bwindow\.(?:alert|confirm|prompt)\s*\(/g },
+  // A call, not prose ("the prompt (..."): no space before the bracket, not on a comment line. A file that
+  // routes window.alert to its in-page dialog, or that has its own confirm/prompt helper, is left out for that name.
+  dialog: { only: SCRIPT, re: /(?<![\w$.])(?:alert|confirm|prompt)\(|\bwindow\.(?:alert|confirm|prompt)\(/g, comment: true, own: true },
   // Extended_Pictographic, less the three that are ordinary text marks (copyright, registered, trademark).
   emoji: { re: /(?![\u00A9\u00AE\u2122])\p{Extended_Pictographic}/gu },
   clock24: { re: /hour12\s*:\s*false|hourCycle\s*:\s*['"]h2[34]['"]|['"`]HH:mm/g },
@@ -60,15 +62,28 @@ export function scan(root) {
     for (const [name, rule] of Object.entries(RULES)) {
       if (rule.only && !rule.only.test(file)) continue;
       let n = 0;
+      const mine = rule.own ? ownDialogs(text) : null;
       for (const line of text.split('\n')) {
         if (rule.keep && rule.keep.test(line)) continue;
+        if (rule.comment && /^\s*(\/\/|\/?\*|#|<!--)/.test(line)) continue;
         const m = line.match(rule.re);
-        if (m) n += m.length;
+        if (m) n += mine ? m.filter((x) => !mine.has(x.replace(/^window\./, '').replace('(', ''))).length : m.length;
       }
       if (n) counts[name][file] = n;
     }
   }
   return counts;
+}
+
+// The dialog names a file handles itself: window.alert routed to an in-page dialog, or a confirm/prompt of
+// its own (a function, a parameter, an injected option such as Iris's confirm or the chart's prompt).
+function ownDialogs(text) {
+  const out = new Set();
+  for (const name of ['alert', 'confirm', 'prompt']) {
+    if (new RegExp('window\\.' + name + '\\s*=\\s*function').test(text)) out.add(name);
+    else if (new RegExp('function\\s+' + name + '\\s*\\(|\\b(?:const|let|var)\\s+' + name + '\\b|[({,]\\s*' + name + '\\s*[,)}=]|^\\s*' + name + '\\s*\\([^)]*\\)\\s*\\{', 'm').test(text)) out.add(name);
+  }
+  return out;
 }
 
 export function baselinePath(root) { return path.join(root, 'tests', 'fixtures', 'rule-lint-baseline.json'); }
