@@ -97,9 +97,12 @@ const LOOPBACK_ORIGIN = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
 // Veda's V1 suite is also served from her own "tradeboard" site worker; its
 // pages ask /auth/pass for the Guardian pass like any A1 page.
 const V1_ORIGIN = 'https://tradeboard.vedapatel05.workers.dev';
+// ORCA's cloud UI: its LifeHub and Beacon sign Firebase in with the pass from
+// there (they load Guardian themselves; ORCA's own lock is server-side).
+const ORCA_ORIGIN = 'https://orca.vedapatel05.workers.dev';
 
 function allowedOrigin(origin) {
-  if (origin === ALLOWED_ORIGIN || origin === PRIV_ORIGIN || origin === V1_ORIGIN) return origin;
+  if (origin === ALLOWED_ORIGIN || origin === PRIV_ORIGIN || origin === V1_ORIGIN || origin === ORCA_ORIGIN) return origin;
   if (origin && LOOPBACK_ORIGIN.test(origin)) return origin;
   return ALLOWED_ORIGIN;
 }
