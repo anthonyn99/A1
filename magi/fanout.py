@@ -44,7 +44,3 @@ class Broadcast:
     def put_nowait(self, item: dict) -> None:
         for q in list(self._subs):
             q.put_nowait(item)
-
-    @property
-    def listeners(self) -> int:
-        return len(self._subs)
