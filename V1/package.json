@@ -2,7 +2,7 @@
   "name": "v1-suite",
   "version": "1.0.0",
   "private": true,
-  "description": "V1 — Veda's application suite. TradeBoard (trading journal) + Finance (personal finance). Static apps deployed to Cloudflare Pages; Workers in /workers deploy from GitHub Actions.",
+  "description": "V1 — Veda's application suite. TradeBoard (trading journal) + Finance (personal finance). Static apps built by scripts/build.mjs and served by the site Worker (workers/site); every Worker in /workers deploys from GitHub Actions.",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -35,8 +35,6 @@
     "studyos:build": "cd StudyOS/desktop && cargo build --release",
     "studyos:bundle": "cd StudyOS/desktop/src-tauri && cargo tauri build",
     "studyos:test": "cd StudyOS/desktop && cargo test",
-    "test:lesson-v2": "node scripts/test-lesson-v2.mjs",
-    "test:diagram": "node scripts/test-diagram.mjs",
 
     "test:notes-gen": "node scripts/test-notes-gen.mjs",
     "test:assignment-prep": "node scripts/test-assignment-prep.mjs",
