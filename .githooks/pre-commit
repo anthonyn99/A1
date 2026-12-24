@@ -5,6 +5,7 @@
 #   3. Notebook stamp        — re-stamps the hosts when Notebook/ changes (runs first).
 #   4. ORCA's root copies    — keeps them identical to Shared/ (never blocks).
 #   5. MAGI's answer views   — rebuilds Shared/magibrief.js from magi.html (never blocks).
+#   6. Shruti's audio        — keeps new or changed MP3s out of git (never blocks).
 #
 # Enable once per clone:   git config core.hooksPath .githooks
 # Bypass in an emergency:  git commit --no-verify
@@ -112,6 +113,19 @@ if command -v node >/dev/null 2>&1 && git diff --cached --name-only | grep -qx '
     printf 'pre-commit: tools/build-magibrief.js failed; Shared/magibrief.js not rebuilt\n' >&2
   fi
 fi
+
+# ── 6. Shruti's ready-made audio stays out of git ────────────────────────────
+# Tony, 2026-12-24: "future re-recordings go to drive, so Git stops stacking
+# memory". Every MP3 byte committed stays in history for good (the Gita's three
+# October re-recordings left ~517 MB). Shruti/tools/drive.py puts rebuilt MP3s
+# on Tony's Drive; this unstages any MP3 under Shruti/books/*/media/ that is new
+# or changed, so the rest of the commit goes through. Deleting one is allowed.
+# Never blocks: the watcher must keep committing everything else.
+git diff --cached --name-only --diff-filter=AM | grep -E '^Shruti/books/[^/]+/media/.*\.mp3$' | \
+while IFS= read -r f; do
+  git reset -q -- "$f" && \
+    printf 'pre-commit: left %s out (Shruti audio goes to Drive: Shruti/tools/drive.py)\n' "$f" >&2
+done
 
 if git diff --cached --name-only | grep -qE '^(index\.html|tests/|Notebook/)'; then
   command -v node >/dev/null 2>&1 || {
