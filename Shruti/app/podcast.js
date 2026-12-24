@@ -435,6 +435,8 @@ export async function build(script, { key = keyOf(), onStep, parallel = 3, speak
 /** Play an episode made here before (or without) saving it: this device only. */
 export function useLocal(book, n, title, { mp3, meta }) {
   stop();
+  // The last local one is let go: each kept its whole MP3 in memory.
+  if (P.src === 'local' && P.url) URL.revokeObjectURL(P.url);
   const url = URL.createObjectURL(mp3);
   Object.assign(P, { book, n, title, meta, url, src: 'local', turn: -1, word: null, away: false });
   if (audio) audio.src = url;

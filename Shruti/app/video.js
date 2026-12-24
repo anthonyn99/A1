@@ -1045,6 +1045,8 @@ export async function build(script, { ch, lessons, key = keyOf(), onStep, parall
 /** Play a video made here before (or without) saving it: this device only. */
 export function useLocal(book, n, title, { mp3, meta }) {
   stop();
+  // The last local one is let go: each kept its whole MP3 in memory.
+  if (V.src === 'local' && V.url) URL.revokeObjectURL(V.url);
   const url = URL.createObjectURL(mp3);
   Object.assign(V, { book, n, title, meta: prepare(JSON.parse(JSON.stringify(meta))), url, src: 'local', scene: -1 });
   if (audio) audio.src = url;

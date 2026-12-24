@@ -427,7 +427,8 @@ function unlockAudio() {
     const silent = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
     audio.src = silent;
     // Paused only if the voice has not taken over the element meanwhile.
-    audio.play().then(() => { if (audio.src === silent) audio.pause(); }).catch(() => {});
+    audio.play().then(() => { if (audio.src === silent) audio.pause(); }).catch(() => {})
+      .then(() => URL.revokeObjectURL(silent));   // loaded by now; a new one is made per unlock
   } catch (e) {}
 }
 

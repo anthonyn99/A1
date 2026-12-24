@@ -185,13 +185,16 @@ export class Doc {
         } else throw e;
       }
     })();
-    try { await this.writing; report(this.name, this.error ? 'err' : 'ok'); }
+    try { await this.writing; this.retryMs = 0; report(this.name, this.error ? 'err' : 'ok'); }
     catch (e) {
       console.warn('Shruti save ' + this.path, e);
       // Put it back (unless something newer replaced it) and try again later.
       for (const [k, v] of Object.entries(batch)) if (!(k in this.pending)) this.pending[k] = v;
       report(this.name, 'err');
-      this.flushSoon(15000);
+      // 15 s, then 30, 60 ... up to 5 minutes: a write that keeps failing (no
+      // permission, Firestore down) retried every 15 s for as long as the page was open.
+      this.retryMs = Math.min((this.retryMs || 7500) * 2, 300000);
+      this.flushSoon(this.retryMs);
     } finally { this.writing = null; }
   }
 }
