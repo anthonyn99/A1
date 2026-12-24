@@ -105,19 +105,6 @@ Two consequences worth knowing:
 - An exact title match is required. The script never fuzzy-matches, because
   silently binding to the wrong namespace deploys green and loses data.
 
-## Moving a worker's DATA here
-
-`workers2/kv-migrate.mjs`, driven by the **Migrate a KV namespace to Account 2**
-workflow (manual dispatch). It holds both accounts' tokens, which no laptop
-does — wrangler's OAuth login only has account 1 in scope.
-
-It only ever writes to the destination and never deletes from either side, so
-the source namespace survives as a rollback and a re-run is harmless. Start with
-the dry run; it is the default.
-
-A pure TTL cache does not need this at all — PV_CACHE and WX_CACHE were left to
-refill themselves.
-
 ## What cannot cross the line
 
 KV namespaces, D1, R2, Durable Objects and Queues belong to one account. A
@@ -149,15 +136,3 @@ this lane deploys it from there too. Today that is one:
 `deploy-workers2.yml` lists the folder in its push paths and in its `find`, and
 runs `kv-provision.mjs` by its workspace path, so it resolves `kv:` titles from
 any folder. Adding another means adding its folder to those two lines.
-
-## canary
-
-`workers2/canary` is the smoke test for this lane, not a real project. It holds
-no data, no secrets and no bindings, so it is safe to redeploy or delete.
-
-    curl https://canary.av1-2.workers.dev/health
-
-Keep it. When a future `workers2/` deploy fails, one request to the canary
-separates "the lane is broken" (token expired, account access revoked,
-subdomain changed) from "my new worker is broken" — which otherwise costs an
-afternoon of guessing.
