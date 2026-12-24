@@ -5608,6 +5608,22 @@ export default {
       if (prev !== next) await env.NEWSHUB_CACHE.put('wl:lists', next);
       return new Response(JSON.stringify({ ok:true, count:lists.length }), { headers:{ ...cors(), 'Content-Type':'application/json' } });
     }
+    // ── /watchlist/rows?tickers= (at most 40): the phone widget's rows, as TradeHub's own Watchlist draws them (live
+    // price, change, line). quant-api builds them (workers2/quant-api/lib/widget-rows.js); passed on here because the
+    // widget may only call this host (another one would reset the settings saved in it). Cached at the edge 60 s.
+    if (url.pathname === '/watchlist/rows' && req.method === 'GET'){
+      const tk = String(url.searchParams.get('tickers') || '').toUpperCase().split(',').filter(t => /^[A-Z0-9.\-^=]{1,12}$/.test(t)).slice(0, 40);
+      const hdrs = { ...cors(), 'Content-Type':'application/json' };
+      if (!tk.length) return new Response(JSON.stringify({ ok:false, error:'no tickers' }), { status:400, headers:hdrs });
+      const cacheReq = new Request('https://newshub-cache.internal/wl-rows/' + encodeURIComponent(tk.join(',')));
+      try { const hit = await caches.default.match(cacheReq); if (hit) return new Response(await hit.text(), { headers:hdrs }); } catch(e){}
+      try {
+        const r = await fetch('https://quant-api.av1-2.workers.dev/widget/rows?symbols=' + encodeURIComponent(tk.join(',')), { signal: AbortSignal.timeout(14000) });
+        const body = await r.text();
+        if (r.ok) ctx.waitUntil(caches.default.put(cacheReq, new Response(body, { headers:{ 'Content-Type':'application/json', 'Cache-Control':'max-age=60' } })).catch(()=>{}));
+        return new Response(body, { status:r.status, headers:hdrs });
+      } catch(e){ return new Response(JSON.stringify({ ok:false, error:'quotes are not answering' }), { status:502, headers:hdrs }); }
+    }
     if (url.pathname === '/watchlist'){
       if (req.method === 'POST'){
         const body = await req.json().catch(() => null);

@@ -126,6 +126,15 @@ export async function barsMany(L, env, syms, tf, from, to, adj, now) {
   return { bars: out, clipped: sip.clipped || iex.clipped };
 }
 
+/** The daily bars of many stocks at once, split-adjusted, stamped as bars() stamps one's → { SYM: [...] }. */
+export async function dailyMany(L, env, syms, from, now) {
+  const list = syms.filter(canQuote);
+  if (!list.length || !has(env)) return {};
+  const { bars: got } = await pageMany(L, env, list, '1d', from, now - SIP_LAG, true, 'sip');
+  for (const s of Object.keys(got)) for (const b of got[s]) b.t = dailyStamp(b.t);
+  return got;
+}
+
 /** Bars of a base timeframe (TF above) between `from` and `to` (ms). History
  *  comes from SIP; the newest 16 minutes, for intraday, from IEX. */
 export async function bars(L, env, sym, tf, from, to, adj, now) {

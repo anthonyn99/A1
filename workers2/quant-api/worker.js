@@ -73,6 +73,7 @@ import { getSplits } from './lib/splits.js';
 import { debriefSearch } from './lib/debrief-search.js';
 import { getPlan, putPlan } from './lib/debrief-plan.js';
 import { isTracker, isYield } from './providers/trackers.js';
+import { widgetRows, WIDGET_MAX, WIDGET_TTL } from './lib/widget-rows.js';
 import { TFS, INTRADAY } from './lib/bars.js';
 import { marketHours, nyMonthStart, nyMidnight } from './lib/time.js';
 import * as alpaca from './providers/alpaca.js';
@@ -181,6 +182,8 @@ async function route(req, env, url, ctx) {
     if (!same(req.headers.get('x-cortex-secret') || '', env.CORTEX_SECRET)) throw fail(401, 'bad secret');
     return cortexSignals(env, url);
   }
+  // The phone widget's rows: prices only, no key (lib/widget-rows.js says why).
+  if (m === 'GET' && p === '/widget/rows') return widgetRowsRoute(env, url, ctx);
   await auth(req, env);
   if (m === 'GET' && p === '/whoami') return json({ ok: true });
   if (m === 'GET' && p === '/usage') return usage(env);
@@ -587,6 +590,23 @@ async function bars(env, url, ctx) {
     : adj ? 'public, max-age=86400' : 'public, max-age=31536000, immutable';
   const r = json({ ok: true, ...out }, 200, { 'cache-control': cc });
   if (closed && out.complete) await later(ctx, cachePut(cacheKey, r.clone()));
+  return r;
+}
+async function widgetRowsRoute(env, url, ctx) {
+  const symbols = parseSymbols(url.searchParams.get('symbols')).slice(0, WIDGET_MAX);
+  if (!symbols.length) throw fail(400, 'symbols= is needed');
+  const key = 'https://quant-api.cache/widget-rows?v=1&s=' + encodeURIComponent(symbols.join(','));
+  const hit = await cacheGet(key);
+  if (hit) return hit;
+  const now = Date.now(), L = await Ledger.load(env, now);
+  let out;
+  try {
+    if (!L.spend('widget-rows', 1)) throw fail(429, 'the widget has had its builds for today');
+    out = await widgetRows(L, env, symbols.join(','), now);
+  } finally { await later(ctx, L.flush()); }
+  if (!out.rows.length) throw fail(503, 'no provider answered');
+  const r = json(out, 200, { 'cache-control': 'public, max-age=' + WIDGET_TTL });
+  await later(ctx, cachePut(key, r.clone()));
   return r;
 }
 /* ── /bars/many (Batch 11 E2) ─────────────────────────────────────────────

@@ -20,6 +20,7 @@ export const CAPS = {
   'debrief-gdelt': 150,
   treasury: 500,    // official daily yield CSV; used when FRED has not published the latest rates
   'treasury-month': 500, // separate current-month file when the annual archive is unavailable
+  'widget-rows': 700, // the phone widget's open route (lib/widget-rows.js): each build is about 5 calls, edge-cached 60 s
   'cnbc-chart': 4000, // the futures', dollar's and VIX's minutes while Yahoo has none (2026-12-24), edge-cached 60 s a symbol
   cnbc: 3000,       // live 2- and 10-year yields (Tradeweb, no key; 2026-12-03), edge-cached 60 s: about one call a minute at most
   sec: 2000,
