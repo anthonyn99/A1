@@ -142,7 +142,8 @@ const MEASURE = (touch, scope) => `
       await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`);
       await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
       await js(`document.querySelector('[data-ncx-settings-btn]').click(); return 1;`);
-      const st = await until(`!!document.querySelector('[data-ncx-settings-pop] [data-ncx-group="money"]')`, 8000) && JSON.parse(await js(MEASURE(touch, '[data-ncx-settings-pop]')));
+      // Measured once it has eased open: mid-way a 40 px button is drawn a little smaller.
+      const st = await until(`(function(){ var p=document.querySelector('[data-ncx-settings-pop]'); return !!p && !!p.querySelector('[data-ncx-group="money"]') && !p.closest('body > *').getAnimations({subtree:true}).some(function(a){ var t=a.effect && a.effect.getComputedTiming(); return a.playState==='running' && t && isFinite(t.endTime); }); })()`, 8000) && JSON.parse(await js(MEASURE(touch, '[data-ncx-settings-pop]')));
       const sb = st && JSON.parse(await js(`var r=document.querySelector('[data-ncx-settings-pop]').getBoundingClientRect(); return JSON.stringify({ l: r.left, r: r.right });`));
       ok(`${key}: the Settings popup fits the screen${touch ? ', its controls at least ' + SMALL + ' px' : ''}`, !!st && sb.l >= -1 && sb.r <= w + 1 && !st.over.length && (!touch || !st.small.length), JSON.stringify({ sb, over: st && st.over, small: st && st.small.slice(0, 10) }));
       await shot(`${key}-settings`);
