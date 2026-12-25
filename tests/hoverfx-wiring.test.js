@@ -51,6 +51,8 @@ const srcPath = path.join(ROOT, 'Shared/hoverfx.js');
 ok('hoverfx.js exists at the repo root', fs.existsSync(srcPath));
 if (!fs.existsSync(srcPath)) { console.log('\n  1 failed'); process.exit(1); }
 const src = fs.readFileSync(srcPath);
+// Same text, any line endings: a Windows checkout with core.autocrlf writes CRLF.
+const lf = (b) => b.toString('utf8').replace(/\r\n/g, '\n');
 
 // The listener is delegated from `document`, so it must not be deferred behind
 // anything: it is loaded last on purpose, but a `defer`/`async` attribute would
@@ -97,7 +99,7 @@ for (const [folder, page] of COPIES) {
   const copy = M.file(path.join(folder, 'hoverfx.js'));
   const label = path.join(folder, 'hoverfx.js');
   if (!fs.existsSync(copy)) { ok(label + ' exists', false); continue; }
-  ok(label + ' is identical to the root file', fs.readFileSync(copy).equals(src));
+  ok(label + ' is identical to the root file', lf(fs.readFileSync(copy)) === lf(src));
 
   const file = M.file(path.join(folder, page));
   if (!fs.existsSync(file)) { ok(path.join(folder, page) + ' exists', false); continue; }

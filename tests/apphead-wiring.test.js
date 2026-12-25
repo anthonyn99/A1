@@ -50,6 +50,8 @@ const ok = (name, cond, extra) => {
 
 const srcPath = path.join(ROOT, 'Shared/apphead.js');
 const src = fs.readFileSync(srcPath);
+// Same text, any line endings: a Windows checkout with core.autocrlf writes CRLF.
+const lf = (b) => b.toString('utf8').replace(/\r\n/g, '\n');
 // Load it in a bare sandbox to learn the glyph names.
 const sandbox = { window: {}, document: { readyState: 'complete', getElementById: () => null, createElement: () => ({}), head: { appendChild() {} }, querySelectorAll: () => [] }, navigator: {}, setTimeout, clearTimeout, WeakMap };
 vm.runInNewContext(src.toString(), sandbox);
@@ -111,7 +113,7 @@ for (const [folder, page, mark] of COPIES) {
   const copy = M.file(copyRel);
   ok(copyRel + ' exists', fs.existsSync(copy));
   if (!fs.existsSync(copy)) continue;
-  ok(copyRel + ' is identical to the root file', fs.readFileSync(copy).equals(src));
+  ok(copyRel + ' is identical to the root file', lf(fs.readFileSync(copy)) === lf(src));
   const html = fs.readFileSync(M.file(path.join(folder, page)), 'utf8');
   ok(path.join(folder, page) + ' loads apphead.js', /<script[^>]+src=["']apphead\.js["']/.test(html));
   if (mark) ok(path.join(folder, page) + ' shows the ' + mark + ' mark', marks(html).has(mark));
