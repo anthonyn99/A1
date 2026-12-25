@@ -21,9 +21,8 @@ change was lost.
   206 of 207 suites passed, `taskhub-sync` included.
 - The one failure, `layout.test.js`, is not from this change: a video, `tCR6Hmzx4sU.mp4`, is
   committed at the repo root (`128b6b7e`). It was left there for Tony to move or remove.
-- Live: GitHub Pages serves a `push.js` identical to the repo's, and so does the StudyOS Worker.
-  Sync guard, Pages and
-  Deploy V1 Workers all succeeded.
+- Live: GitHub Pages serves a `push.js` identical to the repo's, and so does the
+  StudyOS Worker. Sync guard, Pages and Deploy V1 Workers all succeeded.
 - Known gap, not changed: if the page closes after a write is queued and the server
   refuses it later, the entry stays marked saved and is not retried.
 
@@ -429,4 +428,9 @@ dashboards/main rev=3 today=n2,t2 yest=n1,t1
 
 - `V1/Launcher/launcher-key.local.json` exists and git ignores it. The manifest is 1.2.1.
 - The key works: GET `/links` answered 200.
-- Brave restart: pending.
+- Brave was **not** restarted: Claude Code's permission check blocked closing it.
+- Brave had already started at 11:16 AM on December 25, after the new files arrived. It had
+  version 1.2.1 loaded, but the key was not in the Launcher's storage.
+- Instead, only the Launcher was reloaded, from Brave's extensions page in a separate window
+  that was then closed. No other window or tab was closed.
+- Launcher picked up the key: **yes** (checked in its extension storage after the reload).
