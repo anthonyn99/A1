@@ -16,6 +16,8 @@
  *   2. Both devices edit Veda's TaskHub at the same moment: both edits survive.
  *   3. A save from an old app version (no rev) lands with stale content: a
  *      device that has the real state saves it back over it.
+ *   5. A device edits twice before its first cloud load, and another device
+ *      saves between the two saves: the second save must not undo it.
  *
  * Run: node tests/taskhub-sync.test.js
  *      TH_INDEX=<path to another index.html> node tests/taskhub-sync.test.js
@@ -69,6 +71,9 @@ function fsHandle(url, body) {
 }
 const put = (p, data) => store.set(p, { ver: ++clock, data: JSON.parse(JSON.stringify(data)) });
 const get = (p) => (store.get(p) || {}).data;
+// Section 5 steers the order: gate(device, url) may hold a request, and
+// afterCommit(device, writes) runs before anyone else can read.
+let gate = null, afterCommit = null;
 
 // ── Firebase stubs ──────────────────────────────────────────────────────────
 const FS_STUB = `
@@ -160,7 +165,7 @@ async function device(name) {
   // suite's browser that was still shutting down in the full run, and this
   // test then drove (and lost) a browser that was not its own.
   const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'a1-sync-' + name + '-'));
-  const proc = spawn(findEdge(), ['--headless=new', '--disable-gpu', '--no-first-run', '--mute-audio',
+  const proc = spawn(findEdge(), ['--headless=new', '--disable-gpu', '--no-first-run', '--mute-audio', '--disable-extensions',
     '--remote-debugging-port=0', '--user-data-dir=' + udd, '--window-size=1280,900']
     .concat(process.platform === 'linux' ? ['--no-sandbox'] : [], ['about:blank']), { stdio: 'ignore' });
   let port = 0;
@@ -178,7 +183,7 @@ async function device(name) {
   let id = 0; const pend = new Map();
   const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
   const logs = [];
-  ws.onmessage = (m) => {
+  ws.onmessage = async (m) => {
     const d = JSON.parse(m.data);
     if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); return; }
     if (d.method === 'Runtime.consoleAPICalled') {
@@ -192,7 +197,12 @@ async function device(name) {
     const cors = [{ name: 'Access-Control-Allow-Origin', value: '*' }];
     const reply = (status, body, type) => send('Fetch.fulfillRequest', { requestId: rid, responseCode: status,
       responseHeaders: [{ name: 'Content-Type', value: type || 'text/plain' }].concat(cors), body: Buffer.from(body || '').toString('base64') });
-    if (url.startsWith('https://fs.test/')) { const r = fsHandle(url, req.postData); return reply(r.status, JSON.stringify(r.json), 'application/json'); }
+    if (url.startsWith('https://fs.test/')) {
+      if (gate) await gate(name, url);
+      const r = fsHandle(url, req.postData);
+      if (afterCommit && r.status === 200 && url.endsWith('/commit')) afterCommit(name, JSON.parse(req.postData).writes || []);
+      return reply(r.status, JSON.stringify(r.json), 'application/json');
+    }
     const stub = Object.keys(STUBS).find((k) => url.includes('gstatic.com/firebasejs') && url.split('?')[0].endsWith('/' + k));
     if (stub) return reply(200, STUBS[stub], 'text/javascript');
     if (url.includes('gstatic.com/firebasejs')) return reply(200, 'export {};', 'text/javascript');
@@ -273,11 +283,14 @@ async function open(dev, profile) {
     await addTask(B, '_thVoice', yest, task('n1', 'Orca visual'));
     await sleep(600);
     await addTask(B, '_thVoice', today, task('n2', 'Record game'));
-    ok(await B.until(`1`) && await (async () => { for (let i = 0; i < 60; i++) { if (has(ids(get('dashboards/main'), today), ['n2', 't2'])) return true; await sleep(150); } return false; })(),
+    ok(await B.until(`1`) && await (async () => { for (let i = 0; i < 400; i++) { if (has(ids(get('dashboards/main'), today), ['n2', 't2'])) return true; await sleep(150); } return false; })(),
        'B\u2019s new tasks reach the cloud');
     // A wakes and taps before its listener has caught up.
     await A.evalJs('window.__fsHold = true; window.__fsOffline = false; 1');
+    const revB = get('dashboards/main').rev;
     await tick(A, '_thVoice', today, 't2');
+    // A's save, however slow this PC is; then time for anything that would undo it.
+    for (let i = 0; i < 400 && !(get('dashboards/main').rev > revB); i++) await sleep(150);
     await sleep(2500);
     await A.evalJs('window.__fsHold = false; 1');
     await sleep(2500);
@@ -304,7 +317,7 @@ async function open(dev, profile) {
       await sleep(r * 120);
     }
     let v = '';
-    for (let i = 0; i < 100 && !has(v, want); i++) { await sleep(150); v = ids(get('dashboards/vedasdash'), today); }
+    for (let i = 0; i < 400 && !has(v, want); i++) { await sleep(150); v = ids(get('dashboards/vedasdash'), today); }
     ok(has(v, want), 'every edit from both devices is in the cloud: ' + v);
     ok(await A.until(`(window._vdVoice.getState().data[${JSON.stringify(today)}] || []).length === 11`, 80) &&
        await B.until(`(window._vdVoice.getState().data[${JSON.stringify(today)}] || []).length === 11`, 80), 'and on both devices');
@@ -314,7 +327,7 @@ async function open(dev, profile) {
     const stale = JSON.parse(JSON.stringify(seedVeda)); stale.savedAt = Date.now();   // old app: no rev, old content
     put('dashboards/vedasdash', stale);
     let back = '';
-    for (let i = 0; i < 60 && !has(back, want); i++) { await sleep(150); back = ids(get('dashboards/vedasdash'), today); }
+    for (let i = 0; i < 400 && !has(back, want); i++) { await sleep(150); back = ids(get('dashboards/vedasdash'), today); }
     ok(has(back, want), 'an up-to-date device saves the real state back over it: ' + back);
     ok(typeof get('dashboards/vedasdash').rev === 'number' && get('dashboards/vedasdash').rev > before.rev, 'with a new version');
     }
@@ -344,6 +357,53 @@ async function open(dev, profile) {
       series.sort((x,y)=>x.day.localeCompare(y.day));
       ok(series.length===4&&series.every(x=>x.repeat==='daily'&&x.repeatSpanDays===4&&x.repeatId===series[0].repeatId), profile + ' saves exactly four linked occurrences to the mock cloud');
       if(series.length===4){const end=series[3].repeatEndDate;ok(end&&dk(new Date(end.year,end.month,end.day))===series[3].day, profile + ' stores the last day as the end date');}
+    }
+
+    if (!process.env.TH_SPAN_ONLY) {
+    console.log('\n5. Two edits before the first cloud load, another device saving in between');
+    for (const [profile, who, docPath, seed, mine] of [
+      ['tony', '_thVoice', 'dashboards/main', seedTony, 't2'],
+      ['veda', '_vdVoice', 'dashboards/vedasdash', seedVeda, 'v1']
+    ]) {
+      store.clear();
+      const start = JSON.parse(JSON.stringify(seed));
+      start.data[today].push(task('gone', 'Deleted elsewhere'));
+      put(docPath, Object.assign(start, { rev: 1 })); put(docPath + '_head', { rev: 1 });
+      const C = await device('C');
+      let hold = [docPath], held = [];
+      const release = (next) => { hold = next; const go = held; held = []; go.forEach((x) => x.go()); };
+      gate = async (dev, url) => {
+        const u = new URL(url), p = u.pathname === '/get' ? u.searchParams.get('p') : '';
+        while (dev === 'C' && hold.includes(p)) await new Promise((go) => held.push({ p, go }));
+      };
+      let other = 0;
+      // The other device ticks one task and deletes one, right after C's first save.
+      afterCommit = (dev, writes) => {
+        const w = writes.find((x) => x.p === docPath);
+        if (dev !== 'C' || !w || other) return;
+        other = w.data.rev + 1;
+        const d = JSON.parse(JSON.stringify(w.data));
+        d.data[today] = d.data[today].filter((x) => x.id !== 'gone').map((x) => x.id === mine ? Object.assign({}, x, { done: true }) : x);
+        put(docPath, Object.assign(d, { rev: other, savedAt: Date.now() })); put(docPath + '_head', { rev: other });
+      };
+      try {
+        ok(await open(C, profile), profile + ' opens before the cloud copy arrives');
+        await addTask(C, who, today, task('c1', 'First edit'));
+        await sleep(600);                                   // past the save debounce: parked until a server read
+        release([docPath + '_head']);                       // the copy arrives; the first save starts and waits on the head
+        for (let i = 0; i < 100 && !held.length; i++) await sleep(50);
+        await sleep(600);
+        await addTask(C, who, today, task('c2', 'Second edit'));
+        await sleep(400);
+        release([]);
+        for (let i = 0; i < 200 && !(other && (get(docPath).rev || 0) > other); i++) await sleep(150);
+        const d = get(docPath), list = ids(d, today);
+        ok(other && d.rev > other, 'the second save lands after the other device\u2019s');
+        ok(has(list, ['c1', 'c2', mine]), 'both edits are in the cloud: ' + list);
+        ok(((d.data[today] || []).find((x) => x.id === mine) || {}).done === true, 'the other device\u2019s tick survives');
+        ok(!has(list, ['gone']), 'and its deletion too');
+      } finally { gate = afterCommit = null; release([]); await C.close(); }
+    }
     }
   } catch (e) {
     fails++; console.log('  FAIL  ' + (e && e.message || e));

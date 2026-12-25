@@ -72,11 +72,21 @@ device's change was lost). Now a parked save, or one still on the wire
 keeps the old base and waits for the save, which merges, and the listeners hold
 a server copy until it lands. `tests/live/veda-stale-write.live.js` replays it.
 
+## Two edits before the first cloud load (fixed 2026-12-25)
+
+An edit made before the first cloud load carries no base, so its save merges
+as a union. A second edit queued before that merge finished also carried none,
+though by then the state was built on the merged copy. Its save merged as a
+union too, so this device's old values undid what another device had saved in
+between: a tick was lost and a deleted task came back. Once a save has merged
+and been shown (`_cas[doc].merged`), a later save uses the current state and
+the current base. Section 5 of `tests/taskhub-sync.test.js` replays it.
+
 ## Tests
 
 | Test | What it proves |
 |---|---|
-| `node tests/taskhub-sync.test.js` | Two separate browsers run the REAL index.html against a fake Firestore that this test controls. It replays the 2026-10-19 reset, runs 5 rounds of both devices editing Veda's TaskHub at once, and checks that an old-version save gets repaired. Run it with `TH_INDEX=<an older index.html>` to see an old build lose the data. |
+| `node tests/taskhub-sync.test.js` | Two separate browsers run the REAL index.html against a fake Firestore that this test controls. It replays the 2026-10-19 reset, runs 5 rounds of both devices editing Veda's TaskHub at once, and checks that an old-version save gets repaired, and that two edits before the first load don't undo another device's save. Run it with `TH_INDEX=<an older index.html>` to see an old build lose the data. |
 | `node tests/taskhub-merge.test.js` | The merge rules |
 | `node tests/sync-guard.test.js` | The static guards, including "Static: versioned save" |
 | `node tests/backup-restore-page.test.js` | A restore moves the doc and its head together |
