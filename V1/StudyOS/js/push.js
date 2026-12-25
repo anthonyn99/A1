@@ -105,6 +105,10 @@
       }
     });
     if (changed) writeReg(reg);
+    // Retry what the server refused. Some callers schedule a reminder only once.
+    Object.keys(reg).forEach(function (id) {
+      if (reg[id] && !reg[id].saved && !reg[id].fired) saveRemote(reg[id]);
+    });
   }
 
   /* ── FCM registration ───────────────────────────────────────────────────── */
@@ -156,6 +160,51 @@
     }
   }
 
+  /* ── Server copy (Firestore /reminders) ─────────────────────────────────── */
+  // A refused write is retried by poll() and by the next render, after 1 min
+  // doubling to 30, so renders can't turn a refusal into a write storm. After
+  // RETRY_MAX tries (about 90 min) it rests until the next page load or edit.
+  var RETRY_MIN_MS = 60 * 1000, RETRY_MAX_MS = 30 * 60 * 1000, RETRY_MAX = 8;
+  var _retry = {};                      // id -> { notifyAt, title, wait, next, tries }
+  function sameReminder(a, b) { return !!(a && b && a.notifyAt === b.notifyAt && a.title === b.title); }
+
+  async function saveRemote(entry) {
+    // Only meaningful in the future, and only if push is set up.
+    var at = new Date(entry.notifyAt).getTime();
+    if (!PUSH_OK || PUSH_CFG.enabled === false || !window._fbSaveReminder || !(at > Date.now())) return;
+    var back = sameReminder(_retry[entry.id], entry) ? _retry[entry.id] : null;
+    if (back && (back.tries >= RETRY_MAX || Date.now() < back.next)) return;
+
+    // Marked as soon as the write is queued: the persistent cache keeps it
+    // until it lands, and awaiting the server here would re-queue it on every
+    // render while the network is slow.
+    entry.saved = true;
+    var reg = readReg();
+    reg[entry.id] = entry;
+    writeReg(reg);
+
+    var ok = false;
+    try {
+      ok = await window._fbSaveReminder({
+        id: entry.id,
+        title: entry.title,
+        body: entry.body || 'StudyOS',
+        notifyAt: at,               // epoch ms — what the cron compares against
+        app: 'studyos',
+        createdAt: Date.now(),
+      });
+    } catch (e) {}
+
+    reg = readReg();                    // it may have changed during the write
+    var cur = reg[entry.id];
+    if (!cur) return;                               // canceled meanwhile
+    if (!sameReminder(cur, entry)) return;          // edited meanwhile: that write owns it
+    if (ok !== false) { delete _retry[entry.id]; return; }
+    var wait = back ? Math.min(back.wait * 2, RETRY_MAX_MS) : RETRY_MIN_MS;
+    _retry[entry.id] = { notifyAt: entry.notifyAt, title: entry.title, wait: wait, next: Date.now() + wait, tries: (back ? back.tries : 0) + 1 };
+    cur.saved = false; writeReg(reg);
+  }
+
   /* ── Public API ─────────────────────────────────────────────────────────── */
 
   /* Scheduling is AUTHORITATIVE: re-scheduling an id always overwrites whatever
@@ -184,6 +233,7 @@
     reg[item.id] = {
       id: item.id,
       title: title,
+      body: item.body || 'StudyOS',
       notifyAt: item.notifyAt,
       fired: same ? !!prev.fired : false,
       saved: same ? !!prev.saved : false,
@@ -191,29 +241,14 @@
     writeReg(reg);
     if (same && prev.saved) return;          // already in Firestore, unchanged
 
-    // Server-side leg: only meaningful in the future, and only if push is set up.
-    if (PUSH_OK && PUSH_CFG.enabled !== false && window._fbSaveReminder && at > Date.now()) {
-      // Marked as soon as the write is queued: the persistent cache keeps it
-      // until it lands, and awaiting the server here would re-queue it on every
-      // render while the network is slow.
-      reg[item.id].saved = true; writeReg(reg);
-      try {
-        await window._fbSaveReminder({
-          id: item.id,
-          title: item.title || 'StudyOS reminder',
-          body: item.body || 'StudyOS',
-          notifyAt: at,               // epoch ms — what the cron compares against
-          app: 'studyos',
-          createdAt: Date.now(),
-        });
-      } catch (e) {}
-    }
+    await saveRemote(reg[item.id]);
   };
 
   // An explicit cancel (the user edited or deleted the item): always delete,
   // since another device may have written the reminder.
   window.thCancelNotif = async function (id) {
     if (!id) return;
+    delete _retry[id];
     var reg = readReg();
     if (reg[id]) { delete reg[id]; writeReg(reg); }
     if (window._fbDeleteReminder) { try { await window._fbDeleteReminder(id); } catch (e) {} }
