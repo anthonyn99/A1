@@ -76,6 +76,8 @@ export function changesOf(before, after, max = 8) {
   }
   return out.slice(0, max);
 }
+/** Signals made from the PC's wrong 5-minute bars (December 5 to 24, 2026; docs/TradeHub/scanner-helios.md): kept, never learned from. */
+export const BAD_BARS = 'runner-bad-bars';
 /** The change log with today's changes on top: the newest 20 kept. */
 export function logChanges(log, changes, at) {
   return [...changes.map((c) => ({ at, ...c })), ...(Array.isArray(log) ? log : [])].slice(0, 20);
