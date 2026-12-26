@@ -72,7 +72,7 @@ export function scanBatch(scan) {
   const tasks = (Array.isArray(i.lead) ? i.lead : []).slice(0, 3).filter((s) => s && /^s[0-9a-z]{4,16}$/.test(s.id) && /^[A-Z0-9.\-]{1,10}$/.test(s.symbol) && ['GO', 'WATCH'].includes(s.verdict))
     .map((s) => ({ id: 'scan:' + s.id, agent: 'scanner', kind: 'scan', source: 'self', status: 'done', created: scan.at, role: s.horizon === 'swing' ? 'swing' : 'day', link: s.id,
       subject: `${s.verdict}: ${s.symbol} ${s.dir === 'short' ? 'short' : 'long'}, ${words(s.setup, 24).replace(/-/g, ' ')}`, result: 'Its stop is wide enough to pay for the trade. Handed to the Traders.' }));
-  return { agents: [{ id: 'scanner', status: 'ok', gapMs: SCAN_GAP_MS, msg: `${n(i.tickers)} stocks, ${n(i.found)} setups today: ${n(i.go)} GO, ${n(i.watch)} WATCH` }], tasks };
+  return { agents: [{ id: 'scanner', status: 'ok', gapMs: SCAN_GAP_MS, msg: `${n(i.tickers)} stocks, ${n(i.found)} setups today: ${n(i.go)} GO, ${n(i.watch)} WATCH${n(i.helios) ? `. ${n(i.helios)} of your Helios strategies scanned` : ''}${i.learned ? '. It ' + String(i.learned).replace(/\s+/g, ' ').slice(0, 240) : ''}` }], tasks };
 }
 let scanSeen = 0;
 async function noteScan(db, scan, now) {
