@@ -422,6 +422,9 @@ globalThis.fetch = async (url, init = {}) => {
   env.DB.usage.set(Wk.day() + '|alpaca', Wk.CAPS.alpaca);
   await call(env, '/quotes?symbols=NVDA', { key: GOOD });
   ok('a provider at its cap is passed over without adding a failure', env.DB.health.get('alpaca').fails === 2 && W.count('alpaca') === 0);
+  const DT = await import(pathToFileURL(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', 'data.js')).href);
+  ok('intraday bars someone else served because Alpaca refused are never "complete" (so never kept for good)', DT.alpacaRefused([{ provider: 'alpaca', error: 'HTTP 429' }, { provider: 'yahoo', answered: 9 }]) && DT.alpacaRefused([{ provider: 'alpaca', error: 'failing, skipped until x' }])
+    && !DT.alpacaRefused([{ provider: 'alpaca', error: 'no bars' }]) && !DT.alpacaRefused([{ provider: 'alpaca', error: 'no key' }]) && !DT.alpacaRefused([{ provider: 'alpaca', answered: 5 }]) && !DT.alpacaRefused([]));
   const LG = await import(pathToFileURL(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', 'ledger.js')).href);
   let led = await LG.Ledger.load(env);
   ok('...and reads "at its daily cap", not "failing"', led.blocked('alpaca') === 'at its daily cap');
