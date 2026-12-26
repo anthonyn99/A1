@@ -39,7 +39,9 @@ const ok = (name, cond, extra) => {
       shown: kids.map(function(k,i){ return vis(k) ? i+1 : 0; }).filter(Boolean).join(','),
       inside: kids.filter(vis).every(function(k){ var r=k.getBoundingClientRect(); return r.left >= br.left - 1 && r.right <= br.right + 1; }) });`;
   const openSig = async () => { await view('board'); await until(`document.querySelectorAll('[data-scanner] .sc-sig').length > 0`, 10000);
-    await js(`${VIS} var s=[...document.querySelectorAll('[data-scanner] .sc-sig')].find(vis); s.click(); return 1;`); await until(`!!document.querySelector('.tkp-box')`, 8000); await sleep(400); };
+    await js(`${VIS} var s=[...document.querySelectorAll('[data-scanner] .sc-sig')].find(vis);
+      if (!s) { s=document.querySelector('[data-scanner] .sc-sig'); var tab=document.querySelector('[data-sc-lanetab="'+s.closest('[data-sc-lane]').dataset.scLane+'"]'); if (tab) tab.click(); }   // the lane shown can be empty
+      s.click(); return 1;`); await until(`!!document.querySelector('.tkp-box')`, 8000); await sleep(400); };
   const BOX = `var b=document.querySelector('.tkp-box').getBoundingClientRect(); return JSON.stringify({ l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), iw: innerWidth, ih: innerHeight });`;
   const shut = async () => { await js(`var x=document.querySelector('.tkp-x'); if (x) x.click(); return 1;`); await until(`!document.querySelector('.tkp-box')`, 5000); };
 
