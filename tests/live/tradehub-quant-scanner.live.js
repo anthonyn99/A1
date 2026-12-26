@@ -46,7 +46,19 @@ function seed(id, verdict, o = {}) {
     verdicts: { GO: { n: 1180, rate: 0.46, avgR: -0.045 }, WATCH: { n: 1600, rate: 0.47, avgR: -0.02 }, 'NO-GO': { n: 1900, rate: 0.6, avgR: -0.05 } },
     pays: { wide: pay(1700, 0.01, -0.019), tight: pay(1900, 0.02, -0.051), long: pay(900, 0.02, -0.01), short: pay(800, 0, -0.03), with: pay(0, null, null), mixed: pay(0, null, null), against: pay(0, null, null) } };
   api.state.calibration.changes = [{ at: CLOCK - 86400000, setup: 'orb', what: 'stop 10% tighter' }];
+  // 2026-12-25: Helios's strategies as setups, and the Scanner's review of its own calls (A1-Priv docs/TradeHub/scanner-helios.md).
+  const hx = (id, name, horizon, timeframe, tier) => ({ key: 'hx-' + id, id, name, side: 'long', timeframe, horizon, tier, version: 1, hash: 'h' + id, since: CLOCK - 86400000, proof: CLOCK - 30 * 86400000,
+    spec: { v: 2, id, horizon, timeframe, side: 'long', entry: { all: [{ ind: 'rsi', args: [2], op: '<', than: 10 }] }, exit: { any: [{ stop: 'atr', value: 2 }, { target: 'r', value: 2 }, { bars: 5 }] }, sizing: { kind: 'equal' }, maxPositions: 1 } });
+  Object.assign(api.state.calibration, {
+    helios: { v: 1, at: CLOCK - 3600000, skipped: {}, items: [hx('dip', 'Two-day dip in an uptrend, bought at the open', 'swing', '1d', 'paper'), hx('gap', 'Gap fill', 'day', '5m', 'shadow')], forward: { 'hx-dip': { n: 34, days: 20, meanR: 0.31, lo: 0.05 }, 'hx-gap': { n: 3, days: 2, meanR: -0.2, lo: null } } },
+    coverage: { want: 14, have: 13, sessions: 498, fewest: 118, dropped: 24, missing: [{ sym: 'BRK.B', why: 'x' }] },
+    review: { v: 1, at: CLOCK - 3600000, day: '2026-11-12', n: 3547, setups: { sweep: { status: 'probation', why: 'it is losing: -0.13 R a trade over 173', n: 173, days: 20, net: -0.13, recent: -0.19, since: CLOCK }, divergence: { status: 'benched', why: 'it loses 0.20 R a trade over 300 live trades, more than chance explains', n: 300, days: 20, net: -0.2, recent: -0.2, since: CLOCK } },
+      cautions: [{ key: 'day|session-against', n: 420, days: 21, net: -0.14, rest: 0.02, t: -3, since: CLOCK - 86400000, held: { n: 0, net: null } }], resting: {}, track: [], calls: { down: { n: 12, net: -0.3 }, up: { n: 0, net: null } },
+      today: { day: '2026-11-12', ended: 76, won: 24, go: { n: 2, net: -0.6 }, watch: { n: 39, net: 0.1 }, nogo: { n: 35, net: 0 }, best: [], wrong: [], movers: 5, caught: 3, missed: [{ symbol: 'NET', dir: 'long', pct: 0.103, gap: 0.05, rv: 2.4, prev5: 0.01, over20: true }] } },
+  });
+  api.state.calibration.setups['hx-dip'] = { from: CLOCK - 900 * 86400000, all: cell(140, 80, 1.2, 0.9, 0.2, 0.05, 0.35, { significant: true }) };
   api.state.signals = [
+    seed('shelios01', 'WATCH', { symbol: 'AMD', setup: 'hx-dip', horizon: 'swing', at: CLOCK - 86400000, expires: CLOCK + 6 * 86400000, helios: { id: 'dip', name: 'Two-day dip in an uptrend, bought at the open', tier: 'paper', tf: '1d', hash: 'hdip' }, reviewed: { from: 'GO', keys: ['day|session-against'] }, notes: ['it learned to hold back day trades against today\'s session'] }),
     seed('sgo00001', 'GO'),
     seed('swatch001', 'WATCH', { symbol: 'AMD', setup: 'ma-pullback', horizon: 'swing', expires: CLOCK + 4 * 86400000 }),
     seed('snogo0001', 'NO-GO', { symbol: 'TSLA', dir: 'short', setup: 'vwap-reject', stop: 164.5, targets: [163.4, 162.8] }),
@@ -100,6 +112,8 @@ function seed(id, verdict, o = {}) {
   await sleep(150);
   cs = await cards();
   ok('Short: only short signals', cs.every((x) => x[2] === 'short') && cs.some((x) => x[0] === 'snogo0001'), JSON.stringify(cs));
+  ok('a setup from Helios goes by its name, says so, and says what the Scanner changed', await js(`document.querySelector('[data-sc-dir="all"]').click(); var e=document.querySelector('[data-sc-sig="shelios01"]'); return !!e && /Two-day dip/.test(e.innerText) && !!e.querySelector('[data-sc-hx]') && e.querySelector('[data-sc-reviewed]').dataset.scReviewed==='GO';`));
+  ok('...and the filter lists Helios\'s setups', await js(`return [...document.querySelectorAll('[data-sc-setup] option')].filter(function(o){return /^hx-/.test(o.value) && /^Helios: /.test(o.textContent);}).length === 2;`));
   await js(`document.querySelector('[data-sc-dir="all"]').click(); var s=document.querySelector('[data-sc-setup]'); s.value='orb'; s.dispatchEvent(new Event('change',{bubbles:true})); return 1;`);
   await sleep(150);
   cs = await cards();
@@ -116,6 +130,9 @@ function seed(id, verdict, o = {}) {
   ok('HR7: the live record is the whole stored one, not just the signals on screen', await js(`var t=document.querySelector('[data-sc-live]').innerText; return /1200/.test(t) && /90 days/.test(t);`), await js(`return document.querySelector('[data-sc-live]').innerText;`));
   ok('...What pays, before and after costs; kinds with no trades yet are left out', await js(`var k=[...document.querySelectorAll('[data-sc-pay]')].map(function(x){return x.dataset.scPay;}).join(); return k==='wide,tight,long,short' && /0\\.9%/.test(document.querySelector('[data-sc-pays]').innerText);`));
   ok('...What it changed lists the Scanner\'s own changes', await js(`return /10% tighter/.test(document.querySelector('[data-sc-changes]').innerText);`));
+  ok('What it learned: standing, what it holds back, its own calls and the moves nothing called', await js(`var e=document.querySelector('[data-sc-review]'), t=e.innerText; return !!e.querySelector('[data-sc-standing="benched"]') && !!e.querySelector('[data-sc-standing="probation"]') && !!e.querySelector('[data-sc-caution]') && /3 of 5/.test(t) && /NET [+]10[.]3%/i.test(t);`), await js(`return (document.querySelector('[data-sc-review]')||{}).innerText;`));
+  ok('From Helios: each strategy, proven only by its trades since it was written', await js(`var r=function(k){return document.querySelector('[data-sc-hx="'+k+'"]').innerText;}; return /Proven/i.test(r('hx-dip')) && /34 of 30/.test(r('hx-dip')) && /Proving/i.test(r('hx-gap'));`), await js(`return (document.querySelector('[data-sc-fromhelios]')||{}).innerText;`));
+  ok('...marked in the measured table, and the bars it was measured on are stated', await js(`return !!document.querySelector('[data-sc-row="hx-dip"] .sc2-from') && /13 of 14/.test(document.querySelector('[data-sc-coverage]').textContent) && /BRK/.test(document.querySelector('[data-sc-coverage]').textContent);`));
   await js(`document.querySelector('[data-sc-exp="orb"]').click(); return 1;`);
   ok('...+ opens a setup\'s regimes', await until(`document.querySelectorAll('[data-sc-measured] .sc2-row.is-sub').length === 3`, 2000));
   ok('Scorecard: per setup, the graded signal counted', await js(`var e=document.querySelector('[data-sc-score]'); return !!e && /Opening range breakout/.test(e.innerText) && /hit rate/i.test(e.innerText) && /[0-9]+%/.test(e.innerText);`), await js(`var e=document.querySelector('[data-sc-score]'); return e ? e.innerText.slice(0, 300) : 'none';`));
@@ -168,6 +185,11 @@ function seed(id, verdict, o = {}) {
       ok('...a lane tab shows that lane', await js(`var c=document.querySelector('.sp-card[data-card="nogo"]'); return getComputedStyle(c).display!=='none' && getComputedStyle(document.querySelector('.sp-card[data-card="go"]')).display==='none';`));
     }
     if (process.env.SHOTS_DIR) await shot(`scanner-${w}`);
+    // The Scorecard at this size: nothing runs out of its card.
+    await js(`document.querySelector('[data-sc-view="score"]').click(); return 1;`); await sleep(250);
+    ok(`${name}: the Scorecard fits (no card's content is cut off)`, await js(`return document.documentElement.scrollWidth <= window.innerWidth + 1 && [...document.querySelectorAll('.sc2-card, .sc2-srow, .sc2-row, .sc2-lrow')].every(function(e){return e.scrollWidth <= e.clientWidth + 1;});`), await js(`return [...document.querySelectorAll('.sc2-card, .sc2-srow, .sc2-row, .sc2-lrow')].filter(function(e){return e.scrollWidth > e.clientWidth + 1;}).slice(0,4).map(function(e){return e.className+' '+e.scrollWidth+'>'+e.clientWidth+' '+e.innerText.slice(0,40);}).join(' | ');`));
+    if (process.env.SHOTS_DIR) await shot(`scorecard-${w}`);
+    await js(`document.querySelector('[data-sc-view="board"]').click(); return 1;`); await sleep(200);
   }
 
   ok('no uncaught errors', !errs.length, errs.slice(0, 3).join(' | '));
