@@ -14,7 +14,7 @@
 // Run: node tests/live/tradehub-quant-scanner.live.js   (TH_PAGE_FILE=… to test a copy; SHOTS_DIR=… for screenshots)
 'use strict';
 const { connect, sleep } = require('./cdp.js');
-const { quantApi, driver, PAGE_SETUP, CLOCK } = require('./quant-mock.js');
+const { quantApi, driver, PAGE_SETUP, CLOCK, FIXTURE, WATCHLIST } = require('./quant-mock.js');
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => {
@@ -172,7 +172,6 @@ function seed(id, verdict, o = {}) {
     worst.push(Math.max(0, ...JSON.parse(await js(`return JSON.stringify(window.__lt||[]);`))));
   }
   ok('no main-thread task over 50 ms during a scan (best of three)', Math.min(...worst) <= 50, worst.join(','));
-  FULL_SIZE_HERE
   console.log('       longest task of each scan: ' + worst.map((d) => Math.round(d)).join(', ') + ' ms');
 
   console.log('\nThree sizes');
@@ -193,6 +192,30 @@ function seed(id, verdict, o = {}) {
     if (process.env.SHOTS_DIR) await shot(`scorecard-${w}`);
     await js(`document.querySelector('[data-sc-view="board"]').click(); return 1;`); await sleep(200);
   }
+
+  // 2026-12-26: a real watchlist (35 tickers, ~115 cards). The small board above never showed the 90 ms the bars took to reach
+  // the worker, nor the 190 ms every redraw took to lay all the cards out again.
+  console.log('\nA full-size board');
+  const WL = [...new Set([...WATCHLIST, ...Object.keys(FIXTURE.rows)])].filter((x) => /^[A-Z]{1,5}$/.test(x)).slice(0, 35);
+  api.state.watchlist = WL;
+  api.state.signals = Array.from({ length: 600 }, (_, i) => seed('sfull' + (1000 + i), ['GO', 'WATCH', 'NO-GO'][i % 3], { symbol: WL[i % WL.length], horizon: i % 4 === 3 ? 'swing' : 'day', at: CLOCK - (3 + i % 200) * MIN, score: 50 + i % 40, ...(i < 90 ? {} : { expires: CLOCK - MIN, status: 'expired', done: true, r: 0.3 }) }));
+  await size(1280, 900);
+  await boot({ quant: true, watchlist: WL });
+  await tab('scanner');
+  await until(`document.querySelectorAll('[data-sc-sig]').length >= 90 && /ago/.test(document.querySelector('[data-sc-meta]').textContent)`, 45000);
+  await sleep(1500);
+  const order = await js(`var t=[...document.querySelectorAll('[data-sc-lane]')].flatMap(function(l){return [...l.querySelectorAll('[data-sc-sig]')].map(function(x){return x.dataset.scSig;});}); return JSON.stringify([t, window._tbOps.scanner.signals().map(function(x){return x.id;})]);`).then(JSON.parse);
+  ok('every signal has its card, in the board\'s order', order[0].length >= 90 && order[0].join() === order[1].join(), order[0].length + ' cards, ' + order[1].length + ' signals');
+  await js(`document.querySelectorAll('[data-sc-sig]').forEach(function(x){x.__mine=1;}); window.__lt=[]; try{ new PerformanceObserver(function(l){ l.getEntries().forEach(function(e){ window.__lt.push(e.duration); }); }).observe({type:'longtask', buffered:false}); }catch(e){} return 1;`);
+  const full = [];
+  for (let i = 0; i < 4; i++) {
+    await js(`window.__lt=[]; return ${TAB}.scanNow({ refresh: true }).then(function(){return 1;});`);
+    await sleep(400);
+    full.push(Math.round(Math.max(0, ...JSON.parse(await js(`return JSON.stringify(window.__lt||[]);`)))));
+  }
+  ok('35 tickers: no main-thread task over 50 ms during a scan (best of four)', Math.min(...full) <= 50, full.join(','));
+  ok('...and the cards that did not change are the same elements', await js(`var a=[...document.querySelectorAll('[data-sc-sig]')]; return a.filter(function(x){return x.__mine;}).length >= a.length * 0.9;`));
+  console.log('       longest task of each scan: ' + full.join(', ') + ' ms');
 
   ok('no uncaught errors', !errs.length, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
