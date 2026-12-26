@@ -45,7 +45,7 @@ function cboe(sym, now, iv30 = 31.5) {
   }
   return { timestamp: 'x', data: { symbol: sym, current_price: 100, iv30, options } };
 }
-const W = { calls: [], down: new Set(), cboeNow: Date.now(), nasdaqNoData: false, lateEps: null };
+const W = { calls: [], down: new Set(), cboeNow: Date.now() };
 const res = (body, status = 200, text = false) => new Response(text ? body : JSON.stringify(body), { status, headers: { 'content-type': text ? 'text/csv' : 'application/json' } });
 globalThis.fetch = async (url) => {
   const u = String(url);
@@ -210,34 +210,32 @@ globalThis.fetch = async (url) => {
   ok('backfill: the newest weekdays never asked, so every hole is filled (Nov 11 to 9, then Nov 4…)', bf.join() === '2026-11-11,2026-11-10,2026-11-09,2026-11-04,2026-11-03', JSON.stringify(bf));
   ok('backfill never asks a day already asked', bf.every((d) => !askedSet.has(d)));
   ok('never further back than 10 years', (() => { const all = new Set(); for (let t = Date.UTC(2016, 11, 1); t < Date.UTC(2026, 10, 17); t += 86400000) all.add(new Date(t).toISOString().slice(0, 10)); return C.daysToAsk('backfill', all, { now: at20, max: 40 }).every((d) => d >= '2016-11-15'); })());
+  // The worker never asks Nasdaq (it refuses Cloudflare): it says which days, A1-Priv tools/earnings-feed.mjs reads and posts them.
   const nb = W.calls.length;
-  r = await call(env, 'POST', '/earnings/fetch', { mode: 'backfill', max: 3 });
-  ok('backfill: 3 days asked, one Nasdaq call each', r.status === 200 && r.body.asked.length === 3 && W.calls.slice(nb).filter((u) => /nasdaq/.test(u)).length === 3, JSON.stringify(r.body));
-  ok('only $5B+ kept (BIG, LOSS), not TINY or one with no cap', r.body.stored === 6 && env.DB.sql.prepare("SELECT COUNT(*) n FROM earnings WHERE symbol IN ('TINY','NOCAP')").get().n === 0);
-  const first = r.body.asked;
-  r = await call(env, 'POST', '/earnings/fetch', { mode: 'backfill', max: 3 });
-  ok('resumed: the next 3 days back, none repeated', r.body.asked.length === 3 && r.body.asked.every((d) => !first.includes(d) && d < first[first.length - 1]), JSON.stringify([first, r.body.asked]));
+  const row = (symbol, marketCap, eps = '$1.23') => ({ symbol, marketCap, time: symbol === 'LOSS' ? 'time-pre-market' : 'time-after-hours', eps: symbol === 'LOSS' ? '($0.45)' : eps, epsForecast: '$1.10' });
+  const rowsOf = (eps) => [row('BIG', '$90,000,000,000', eps), row('LOSS', '$6,000,000,000'), row('TINY', '$900,000,000'), row('NOCAP', '')];
+  const post = (days, eps) => call(env, 'POST', '/earnings/days', { days: days.map((day) => ({ day, asOf: 'Fri', rows: rowsOf(eps) })) });
+  const want = async (mode, max) => (await call(env, 'GET', '/earnings/want?mode=' + mode + '&max=' + max)).body;
+  const w1 = await want('backfill', 3), first = w1.days;
+  ok('backfill: the 3 newest weekdays to ask', w1.ok && first.length === 3 && !w1.done, JSON.stringify(w1));
+  r = await post(first);
+  ok('only $5B+ kept (BIG, LOSS), not TINY or one with no cap', r.status === 200 && r.body.days.length === 3 && r.body.stored === 6 && env.DB.sql.prepare("SELECT COUNT(*) n FROM earnings WHERE symbol IN ('TINY','NOCAP')").get().n === 0, JSON.stringify(r.body));
+  const w2 = (await want('backfill', 3)).days;
+  ok('resumed: the next 3 days back, none repeated', w2.length === 3 && w2.every((d) => !first.includes(d) && d < first[first.length - 1]), JSON.stringify([first, w2]));
+  await post(w2);
   // An EPS Nasdaq had not filled in: a later read fills it; a later blank never wipes one.
   const dLate = first[0];
-  W.lateEps = { day: dLate, eps: '' };
-  const fixed0 = env.DB.sql.prepare("SELECT eps FROM earnings WHERE symbol='BIG' AND day=?").get(dLate).eps;
-  env.DB.sql.prepare("DELETE FROM earnings_days WHERE day=?").run(dLate);
-  await call(env, 'POST', '/earnings/fetch', { mode: 'backfill', max: 1 });
-  ok('a blank EPS on a later read never wipes the stored one', env.DB.sql.prepare("SELECT eps FROM earnings WHERE symbol='BIG' AND day=?").get(dLate).eps === fixed0 && fixed0 === 1.23);
-  W.lateEps = null;
+  await post([dLate], '');
+  ok('a blank EPS on a later read never wipes the stored one', env.DB.sql.prepare("SELECT eps FROM earnings WHERE symbol='BIG' AND day=?").get(dLate).eps === 1.23);
   r = await call(env, 'GET', '/earnings?symbols=BIG,LOSS,NONE');
   const big = r.body.reports.BIG;
   ok('GET: each symbol\'s reports, oldest first, with time and EPS', big.length === 6 && big[0].day < big[5].day && big[0].time === 'amc' && big[0].eps === 1.23 && big[0].est === 1.1 && r.body.reports.NONE.length === 0, JSON.stringify(big[0]));
   ok('negative EPS read from "($0.45)"', r.body.reports.LOSS[0].eps === -0.45 && r.body.reports.LOSS[0].time === 'bmo');
   ok('GET says which days have been asked', r.body.asked && r.body.asked.days === 6);
-  W.down.add('nasdaq');
-  r = await call(env, 'POST', '/earnings/fetch', { mode: 'backfill', max: 3 });
-  ok('Nasdaq down: stops, says so, marks nothing asked', r.body.asked.length === 0 && /Nasdaq/.test(r.body.stop || '') && env.DB.sql.prepare('SELECT COUNT(*) n FROM earnings_days').get().n === 6, JSON.stringify(r.body));
-  W.down.delete('nasdaq');
-  W.nasdaqNoData = true;
-  r = await call(env, 'POST', '/earnings/fetch', { mode: 'backfill', max: 3 });
-  ok('Nasdaq answers 200 with no data (throttled): stops, the day is NOT marked asked', r.body.asked.length === 0 && /did not answer/.test(r.body.stop || '') && env.DB.sql.prepare('SELECT COUNT(*) n FROM earnings_days').get().n === 6, JSON.stringify(r.body));
-  W.nasdaqNoData = false;
+  r = await call(env, 'POST', '/earnings/days', { days: [{ day: '2025-11-03', asOf: null, rows: null }, { day: '2099-01-04', asOf: 'x', rows: [] }, { day: '2025-11-02', asOf: 'x', rows: [] }, { day: '2025-11-04', asOf: 'x', rows: 'no' }] });
+  ok('a day Nasdaq did not answer, one ahead, a weekend and rows that are no list are refused and stay to be asked', r.body.days.length === 0 && r.body.refused.length === 4 && env.DB.sql.prepare('SELECT COUNT(*) n FROM earnings_days').get().n === 6, JSON.stringify(r.body));
+  ok('an empty or oversized list is a 400', (await call(env, 'POST', '/earnings/days', { days: [] })).status === 400 && (await call(env, 'POST', '/earnings/days', { days: Array(21).fill({}) })).status === 400);
+  ok('the worker never called Nasdaq', !W.calls.slice(nb).some((u) => /nasdaq/.test(u)));
   ok('a real empty day (a holiday: asOf, rows null) is an empty day', JSON.stringify(M.parseEarnings(null, '2025-12-25')) === '[]');
 
   console.log('\nbefore the migration, the key, newshub');
