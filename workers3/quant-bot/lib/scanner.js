@@ -64,6 +64,7 @@ const parseReport = (json) => { try { return json ? JSON.parse(json) : null; } c
 
 /** Is signal `s` one `lane` takes at `now`? → null (yes) or the reason it is not. */
 export function laneSkip(lane, s, { now, session }) {
+  if (/^hx-/.test(String(s.setup || ''))) return 'one of Helios\'s own strategies';   // it trades or tests it itself (A1-Priv scanner-helios.md)
   const want = lane.spec.scanner || {};
   if (!(want.verdicts || []).includes(s.verdict) || s.horizon !== want.horizon) return 'other lane';
   if (s.done || !['open', undefined, null].includes(s.status)) return 'already graded';

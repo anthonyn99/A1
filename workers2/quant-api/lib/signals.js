@@ -21,7 +21,7 @@ import { symOf, bodyOf } from './charts.js';
 export const SIGNALS_PER_CALL = 100, GRADES_PER_CALL = 200, SIGNALS_PER_DAY = 600, LIST_MAX = 1000, SLIM_MAX = 2000;
 export const SIGNAL_BYTES = 4000;
 const DAY = 86400_000;
-const ID_RE = /^s[0-9a-z]{4,16}$/, SETUP_RE = /^[a-z][a-z-]{1,23}$/;
+const ID_RE = /^s[0-9a-z]{4,16}$/, SETUP_RE = /^[a-z][a-z0-9-]{1,47}$/;   // `hx-…`: one of Helios's strategies (A1-Priv TradeHub/core/helios-setups.js)
 const HORIZONS = ['day', 'swing', 'invest'], DIRS = ['long', 'short'], VERDICTS = ['GO', 'WATCH', 'NO-GO'];
 const STATUSES = ['open', 'triggered', 'target1', 'target2', 'stopped', 'expired'];
 const fin = (x) => (Number.isFinite(x) ? x : null);
@@ -41,12 +41,12 @@ function rowOut(r) {
 
 /** The learning read (tools/quant-runner.mjs learnStep): 90 days of finished signals without their words. Journal ▸ Edge
  *  matches trades to it too (data/signals.js history: expires, taken). */
-const SLIM_COLS = "id, symbol, setup, horizon, dir, at, expires, taken, verdict, status, done, r, json_extract(body, '$.entry') AS entry, json_extract(body, '$.stop') AS stop, json_extract(body, '$.rr') AS rr, "
-  + "json_extract(body, '$.regimeScore') AS regimeScore, json_extract(body, '$.today') AS today, json_extract(grade, '$.mfe') AS mfe, json_extract(grade, '$.mae') AS mae, json_extract(grade, '$.mfe0') AS mfe0";
+const SLIM_COLS = "id, symbol, setup, horizon, dir, at, expires, taken, verdict, status, done, r, by, score, json_extract(body, '$.entry') AS entry, json_extract(body, '$.stop') AS stop, json_extract(body, '$.rr') AS rr, "
+  + "json_extract(body, '$.regimeScore') AS regimeScore, json_extract(body, '$.today') AS today, json_extract(body, '$.tape') AS tape, json_extract(body, '$.reviewed') AS reviewed, json_extract(grade, '$.closedAt') AS closedAt, json_extract(grade, '$.mfe') AS mfe, json_extract(grade, '$.mae') AS mae, json_extract(grade, '$.mfe0') AS mfe0";
 const parsed = (x) => { try { return x ? JSON.parse(x) : null; } catch (e) { return null; } };
 function slimOut(r) {
-  const { rr, today, mfe0, ...rest } = r, t = parsed(today);
-  return { ...rest, done: !!r.done, rr: parsed(rr), ...(mfe0 != null ? { mfe0 } : {}), ...(t ? { today: t } : {}) };
+  const { rr, today, mfe0, tape, reviewed, closedAt, ...rest } = r, t = parsed(today), tp = parsed(tape), rv = parsed(reviewed);
+  return { ...rest, done: !!r.done, rr: parsed(rr), ...(mfe0 != null ? { mfe0 } : {}), ...(t ? { today: t } : {}), ...(tp ? { tape: tp } : {}), ...(rv ? { reviewed: rv } : {}), ...(closedAt != null ? { closedAt } : {}) };
 }
 
 /** GET /signals: one read. */
@@ -69,14 +69,15 @@ export async function getSignals(env, url) {
 }
 
 /** GET /cortex/signals?since&horizons: the open GO and WATCH day, swing and invest signals since `since` (default 5 days), newest first, for
- *  quant-bot's Scanner lanes (it trades them on paper). One read. */
+ *  quant-bot's Scanner lanes (it trades them on paper). One read. Never the `hx-` setups: those ARE Helios's strategies, which
+ *  it already trades or tests itself, so a lane taking them would double the position. */
 export async function cortexSignals(env, url) {
   const now = Date.now(), since = Math.max(Number(url.searchParams.get('since')) || now - 5 * DAY, now - 10 * DAY);
   // `horizons` (comma list; default all three): the bot asks only for the lanes it reads that minute. Before 2026-12-11
   // 'invest' was left out here, so the Invest lane (Batch 7 F4) never saw a tranche.
   const asked = String(url.searchParams.get('horizons') || HORIZONS.join(',')).split(',').map((h) => h.trim()).filter((h) => HORIZONS.includes(h));
   if (!asked.length) return json({ ok: true, signals: [] });
-  const rows = (await env.DB.prepare("SELECT * FROM signals WHERE at >= ? AND done = 0 AND verdict IN ('GO','WATCH') AND horizon IN (SELECT value FROM json_each(?)) AND expires > ? ORDER BY at DESC LIMIT 300")
+  const rows = (await env.DB.prepare("SELECT * FROM signals WHERE at >= ? AND done = 0 AND verdict IN ('GO','WATCH') AND horizon IN (SELECT value FROM json_each(?)) AND expires > ? AND setup NOT LIKE 'hx-%' ORDER BY at DESC LIMIT 300")
     .bind(since, JSON.stringify([...new Set(asked)]), now).all()).results || [];
   return json({ ok: true, signals: rows.map(rowOut) });
 }
@@ -120,7 +121,7 @@ export async function postSignals(env, req, after) {
   if (env.DB.batch) await env.DB.batch(stmts); else for (const st of stmts) await st.run();
   if (after) {
     const byId = new Map(list.map((x) => [String(x.id), x]));
-    await after(fresh.map((x) => { const s = byId.get(x.id) || {}; return { id: x.id, symbol: x.symbol, setup: x.setup, horizon: x.horizon, dir: x.dir, verdict: x.verdict, entry: s.entry, stop: s.stop }; }));
+    await after(fresh.map((x) => { const s = byId.get(x.id) || {}; return { id: x.id, symbol: x.symbol, setup: x.setup, horizon: x.horizon, dir: x.dir, verdict: x.verdict, entry: s.entry, stop: s.stop, ...(s.helios && s.helios.name ? { name: String(s.helios.name).slice(0, 80) } : {}) }; }));
   }
   return json({ ok: true, sent: rows.length, added: fresh.length });
 }
