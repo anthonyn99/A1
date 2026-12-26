@@ -113,7 +113,7 @@ function seed(id, verdict, o = {}) {
   await sleep(150);
   cs = await cards();
   ok('Short: only short signals', cs.every((x) => x[2] === 'short') && cs.some((x) => x[0] === 'snogo0001'), JSON.stringify(cs));
-  ok('a setup from Helios goes by its name, says so, and says what the Scanner changed', await js(`document.querySelector('[data-sc-dir="all"]').click(); var e=document.querySelector('[data-sc-sig="shelios01"]'); return !!e && /Two-day dip/.test(e.innerText) && !!e.querySelector('[data-sc-hx]') && e.querySelector('[data-sc-reviewed]').dataset.scReviewed==='GO';`));
+  ok('a setup from Helios goes by its name, says so, and says what the Scanner changed', await js(`document.querySelector('[data-sc-dir="all"]').click(); var e=document.querySelector('[data-sc-sig="shelios01"]'); return !!e && /Two-day dip/.test(e.textContent) && !!e.querySelector('[data-sc-hx]') && e.querySelector('[data-sc-reviewed]').dataset.scReviewed==='GO';`));
   ok('...and the filter lists Helios\'s setups', await js(`return [...document.querySelectorAll('[data-sc-setup] option')].filter(function(o){return /^hx-/.test(o.value) && /^Helios: /.test(o.textContent);}).length === 2;`));
   await js(`document.querySelector('[data-sc-dir="all"]').click(); var s=document.querySelector('[data-sc-setup]'); s.value='orb'; s.dispatchEvent(new Event('change',{bubbles:true})); return 1;`);
   await sleep(150);
