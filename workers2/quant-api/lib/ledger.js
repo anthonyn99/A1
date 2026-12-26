@@ -111,6 +111,24 @@ function capStmt(env, provider, now) {
     .bind(provider, 'at its daily cap', now, now + SKIP_MS);
 }
 
+/* ── counts merged across requests ───────────────────────────────────────── */
+// The day's counter was the most written row on account 2: about 5,300 writes a weekday, each adding a call or two to the
+// same few rows (2026-12-26). A request that has a ctx now leaves its counts here, and one write every MERGE_MS adds up
+// everything this isolate counted meanwhile. Only services with a high cap: a low one is counted at once, exactly.
+export const MERGE_MS = 20_000;   // inside the 30 s Cloudflare lets waitUntil run after the answer
+export const MERGE_CAP = 2000;
+const held = new Map();           // 'day|service' -> calls not written yet
+let heldUntil = 0;                // when the request holding the timer writes them; long past = it was cut off, so the next one takes over
+async function writeHeld(env) {
+  if (Date.now() < heldUntil + 5000) return;   // another request's timer is on it
+  heldUntil = Date.now() + MERGE_MS;
+  await new Promise((r) => setTimeout(r, MERGE_MS));
+  const rows = [...held]; held.clear(); heldUntil = 0;
+  const q = rows.map(([k, n]) => { const i = k.indexOf('|'); return env.DB.prepare(UPSERT_USAGE).bind(k.slice(0, i), k.slice(i + 1), n); });
+  if (!q.length) return;
+  if (env.DB.batch) await env.DB.batch(q); else for (const s of q) await s.run();
+}
+
 /**
  * One request's view of the ledger: today's usage, every provider's health and
  * answer times read once (three reads); the writes gathered and sent together
@@ -126,6 +144,7 @@ export class Ledger {
       readLatency(env),
     ]);
     for (const r of (u && u.results) || []) L.used[r.service] = r.n;
+    for (const [k, n] of held) if (k.startsWith(day(now) + '|')) { const p = k.slice(k.indexOf('|') + 1); L.used[p] = (L.used[p] || 0) + n; }
     for (const r of (h && h.results) || []) { L.health[r.provider] = r; L.stored[r.provider] = r; }
     L.lat = lat;
     return L;
@@ -177,9 +196,15 @@ export class Ledger {
     return !!(x.ok && !x.failTail && h && h.ok === 1 && !(h.fails > 0) && !(h.skip_until > this.now)
       && !this.capped.has(p) && Number.isFinite(h.at) && this.now - h.at < HEALTH_EVERY_MS);
   }
-  async flush() {
-    const q = [];
-    for (const [p, n] of Object.entries(this.spent)) q.push(this.env.DB.prepare(UPSERT_USAGE).bind(day(this.now), p, n));
+  /** Write what this request counted. With `ctx` (its promise goes to waitUntil), the busy services' counts wait to be
+   *  merged with other requests' (writeHeld); without it everything is written now. */
+  async flush(ctx) {
+    const q = [], merge = !!(ctx && ctx.waitUntil);
+    let kept = false;
+    for (const [p, n] of Object.entries(this.spent)) {
+      if (merge && this.caps[p] == null && capOf(p) >= MERGE_CAP) { const k = day(this.now) + '|' + p; held.set(k, (held.get(k) || 0) + n); kept = true; }
+      else q.push(this.env.DB.prepare(UPSERT_USAGE).bind(day(this.now), p, n));
+    }
     for (const [p, x] of Object.entries(this.last)) {
       if (this.quiet(p, x)) continue;
       q.push(healthStmt(this.env, p, x.ok, x.status, x.latencyMs, x.detail, this.now, x.failTail));
@@ -190,8 +215,11 @@ export class Ledger {
     }
     for (const p of this.capped) if (!this.last[p]) q.push(capStmt(this.env, p, this.now));
     this.spent = {}; this.last = {}; this.capped.clear();
-    if (!q.length) return;
-    if (this.env.DB.batch) await this.env.DB.batch(q);
-    else for (const s of q) await s.run();
+    const write = async () => {
+      if (!q.length) return;
+      if (this.env.DB.batch) await this.env.DB.batch(q);
+      else for (const s of q) await s.run();
+    };
+    await Promise.all([write(), kept ? writeHeld(this.env) : null]);
   }
 }

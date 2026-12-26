@@ -85,7 +85,7 @@ export async function getFilings(env, url, ctx, later, { now = Date.now(), fetch
         + 'ON CONFLICT (symbol, part) DO UPDATE SET error = excluded.error, err_at = excluded.err_at').bind(s, e.message, now));
     }
   }
-  if (L) await later(ctx, L.flush());
+  if (L) await later(ctx, L.flush(ctx));
   if (writes.length) { try { await (env.DB.batch ? env.DB.batch(writes) : Promise.all(writes.map((w) => w.run()))); } catch (e) { if (!noTable(e)) throw e; } }
   return json({ ok: true, items, failed, pending, calls });
 }

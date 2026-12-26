@@ -72,7 +72,7 @@ export async function getSummary(env, url, ctx, later) {
     }
     // The old facts (if any) still answer, marked with their time; the page says how old they are.
     return json({ ok: true, symbol: sym, src: 'yahoo', at: facts ? row.at : null, facts, failed: why });
-  } finally { await later(ctx, L.flush()); }
+  } finally { await later(ctx, L.flush(ctx)); }
 }
 
 /** The free routes' stats for `sym`, kept as dossier part 'stats' for SUMMARY_TTL → { at, stats, statSrc } or null. */
@@ -142,5 +142,5 @@ export async function getHeatmap(env, url, ctx, later) {
     await jsonCache.put(key, out, marketHours(now) ? HEAT_LIVE_S : HEAT_QUIET_S);
     await jsonCache.put(key + '/last', out, HEAT_LAST_S);
     return json({ ok: true, ...out, cached: false });
-  } finally { await later(ctx, L.flush()); }
+  } finally { await later(ctx, L.flush(ctx)); }
 }

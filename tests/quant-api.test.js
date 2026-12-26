@@ -465,6 +465,14 @@ globalThis.fetch = async (url, init = {}) => {
   ok('no doubles, oldest first, every bar stamped 00:00 New York', bs.every((b, i) => i === 0 || b.t > bs[i - 1].t) && bs.every((b) => T.nyClock(b.t).minutes === 0));
   ok('the join has no gap at the seam', bs.some((b) => T.nyDate(b.t) === '2015-12-31') && bs.some((b) => T.nyDate(b.t) === '2016-01-04'));
   ok('bars_meta records what history is known', env.DB.meta.get('NVDA|1d').first_t === bs[0].t && r.body.known.last_t === bs[bs.length - 1].t);
+  // The newest bar moves on every read of a live chart: stored once a day (D1's rows written, 2026-12-26), still answered.
+  const m0 = env.DB.meta.get('NVDA|1d'), rNew = { ...m0, last_t: m0.last_t - 3600_000 }, rOld = { ...m0, last_t: m0.last_t - 3 * 86400_000 };
+  env.DB.meta.set('NVDA|1d', rNew);
+  r = await call(env, '/bars?symbol=NVDA&tf=1d&from=2015-06-01&to=2016-03-01', { key: GOOD });
+  ok('bars_meta: an hour newer writes nothing, and the answer has the newest bar', env.DB.meta.get('NVDA|1d') === rNew && r.body.known.last_t === m0.last_t, JSON.stringify(r.body.known));
+  env.DB.meta.set('NVDA|1d', rOld);
+  await call(env, '/bars?symbol=NVDA&tf=1d&from=2015-06-01&to=2016-03-01', { key: GOOD });
+  ok('...a day or more newer is stored', env.DB.meta.get('NVDA|1d').last_t === m0.last_t);
   W.reset(); W.down.add('alpaca');
   r = await call(env, '/bars?symbol=NVDA&tf=1d&from=2024-01-01&to=2024-03-01', { key: GOOD });
   ok('Alpaca down: Yahoo serves the whole range', r.status === 200 && r.body.provider === 'yahoo' && r.body.bars.length > 30);

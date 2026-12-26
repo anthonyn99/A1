@@ -135,7 +135,7 @@ export async function getDossier(env, url, ctx, later) {
         }
       }
     }
-  } finally { await later(ctx, L.flush()); }
+  } finally { await later(ctx, L.flush(ctx)); }
   if (writes.length) await batch(env, writes);
   // FINRA short volume: the runner's rows, no call.
   const sv = (await guarded(env.DB.prepare('SELECT day, short, total FROM short_volume WHERE symbol = ? ORDER BY day DESC LIMIT 40').bind(sym).all(), { results: [] })).results || [];
@@ -168,7 +168,7 @@ export async function getFundamentals(env, url, ctx, later) {
             + 'ON CONFLICT (symbol, part) DO UPDATE SET at = excluded.at, src = excluded.src, body = excluded.body, error = NULL').bind(s, now, JSON.stringify(facts)));
         } catch (e) { if (!(e instanceof ProviderError)) throw e; failed[s] = e.message; }
       }
-    } finally { await later(ctx, L.flush()); }
+    } finally { await later(ctx, L.flush(ctx)); }
   }
   if (writes.length) await batch(env, writes);
   return json({ ok: true, items, failed, calls });
@@ -193,7 +193,8 @@ export async function postIdeas(env, req) {
   return json({ ok: true, at: now });
 }
 
-/** POST /short-volume { rows }: one batch of upserts, rows older than 60 days removed. */
+/** POST /short-volume { rows }: one batch of upserts, rows older than 60 days removed. A row sent again as it is writes
+ *  nothing: a new listing with under 40 sessions makes the runner send 45 days of every symbol each evening. */
 export async function postShortVolume(env, req) {
   const b = await bodyOf(req, 400_000);
   const rows = Array.isArray(b && b.rows) ? b.rows : null;
@@ -203,7 +204,8 @@ export async function postShortVolume(env, req) {
   for (const r of rows) {
     const sym = symOf(r && r.symbol), day = String((r && r.day) || '');
     if (!sym || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !(r.total > 0) || !(r.short >= 0) || r.short > r.total) throw fail(400, 'each row needs symbol, day, short ≤ total');
-    stmts.push(env.DB.prepare('INSERT INTO short_volume (symbol, day, short, total) VALUES (?, ?, ?, ?) ON CONFLICT (symbol, day) DO UPDATE SET short = excluded.short, total = excluded.total')
+    stmts.push(env.DB.prepare('INSERT INTO short_volume (symbol, day, short, total) VALUES (?, ?, ?, ?) ON CONFLICT (symbol, day) DO UPDATE SET short = excluded.short, total = excluded.total '
+      + 'WHERE excluded.short <> short_volume.short OR excluded.total <> short_volume.total')
       .bind(sym, day, Math.round(r.short), Math.round(r.total)));
   }
   stmts.push(env.DB.prepare('DELETE FROM short_volume WHERE day < ?').bind(new Date(Date.now() - SHORT_KEEP_DAYS * DAY).toISOString().slice(0, 10)));

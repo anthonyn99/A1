@@ -197,7 +197,7 @@ async function route(req, env, url, ctx) {
   if (m === 'GET' && p === '/bars/many') return barsMany(env, url, ctx);
   if (m === 'GET' && p === '/splits') {   // the page joins bars from different reads by these (lib/splits.js)
     const sym = String(url.searchParams.get('symbol') || '').trim().toUpperCase(), now = Date.now(), L = await Ledger.load(env, now);
-    try { return json({ ok: true, symbol: sym, splits: await getSplits(L, env, sym, now) }); } finally { await later(ctx, L.flush()); }
+    try { return json({ ok: true, symbol: sym, splits: await getSplits(L, env, sym, now) }); } finally { await later(ctx, L.flush(ctx)); }
   }
   if (m === 'GET' && p === '/stream-keys') {
     return json({
@@ -540,7 +540,7 @@ async function quotes(env, url, ctx) {
   const L = await Ledger.load(env, now);
   let out;
   try { out = await getQuotes(L, env, syms, now); }
-  finally { await later(ctx, L.flush()); }
+  finally { await later(ctx, L.flush(ctx)); }
   if (!Object.keys(out.quotes).length) throw fail(503, 'no provider answered', { tried: out.tried, missing: out.missing });
   const r = json({ ok: true, quotes: out.quotes, asOf: now, missing: out.missing, tried: out.tried }, 200, { 'cache-control': 'public, max-age=' + ttl });
   await later(ctx, cachePut(key, r.clone()));
@@ -582,7 +582,7 @@ async function bars(env, url, ctx) {
   if (q.get('lane') === 'cortex' && cortexLaneFull(L)) throw fail(429, 'the Helios lane is spent for today; the rest is kept for the charts');
   let out;
   try { out = await getBars(L, env, symbol, tf, from, to, adj, now, { night, edge }); }
-  finally { await later(ctx, L.flush()); }
+  finally { await later(ctx, L.flush(ctx)); }
   if (!out) throw fail(503, 'no provider answered', { tried: [] });
   out.known = await noteHistory(env, symbol, tf, out, now);
   // Days where Yahoo's old history and Tiingo disagree go to the data doctor's log.
@@ -604,7 +604,7 @@ async function widgetRowsRoute(env, url, ctx) {
   try {
     if (!L.spend('widget-rows', 1)) throw fail(429, 'the widget has had its builds for today');
     out = await widgetRows(L, env, symbols.join(','), now);
-  } finally { await later(ctx, L.flush()); }
+  } finally { await later(ctx, L.flush(ctx)); }
   if (!out.rows.length) throw fail(503, 'no provider answered');
   const r = json(out, 200, { 'cache-control': 'public, max-age=' + WIDGET_TTL });
   await later(ctx, cachePut(key, r.clone()));
@@ -637,16 +637,18 @@ async function barsMany(env, url, ctx) {
     try { out = await alpaca.barsMany(L, env, symbols, tf, from, now, q.get('adj') !== '0', now); }
     catch (e) { if (e && e.status) throw e; throw fail(503, 'Alpaca: ' + (e.message || e)); }
     return json({ ok: true, tf, from, to: now, bars: out.bars, complete: !out.clipped, provider: 'alpaca' }, 200, { 'cache-control': 'no-store' });
-  } finally { await later(ctx, L.flush()); }
+  } finally { await later(ctx, L.flush(ctx)); }
 }
 
-/** bars_meta: widen what is known of this symbol's history; one read, a write only when it grew. */
+/** bars_meta: widen what is known of this symbol's history; one read, and a write only when it reaches further back or a
+ *  day further on. The newest bar alone moved the row on every read of a live chart (1,300 writes a weekday, 2026-12-26);
+ *  the answer still carries the newest bar served. */
 async function noteHistory(env, symbol, tf, out, now) {
   const row = await env.DB.prepare('SELECT first_t, last_t FROM bars_meta WHERE symbol = ? AND tf = ?').bind(symbol, tf).first();
   if (!out.bars.length) return row || null;
   const first = out.bars[0].t, last = out.bars[out.bars.length - 1].t;
   const next = { first_t: row && row.first_t != null ? Math.min(row.first_t, first) : first, last_t: row && row.last_t != null ? Math.max(row.last_t, last) : last };
-  if (!row || next.first_t !== row.first_t || next.last_t !== row.last_t) {
+  if (!row || row.last_t == null || next.first_t !== row.first_t || next.last_t - row.last_t >= DAY) {
     await env.DB.prepare('INSERT INTO bars_meta (symbol, tf, first_t, last_t, provider, at) VALUES (?, ?, ?, ?, ?, ?) '
       + 'ON CONFLICT (symbol, tf) DO UPDATE SET first_t = excluded.first_t, last_t = excluded.last_t, provider = excluded.provider, at = excluded.at')
       .bind(symbol, tf, next.first_t, next.last_t, out.provider, now).run();
