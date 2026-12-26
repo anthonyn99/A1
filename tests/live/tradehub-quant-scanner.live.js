@@ -172,6 +172,7 @@ function seed(id, verdict, o = {}) {
     worst.push(Math.max(0, ...JSON.parse(await js(`return JSON.stringify(window.__lt||[]);`))));
   }
   ok('no main-thread task over 50 ms during a scan (best of three)', Math.min(...worst) <= 50, worst.join(','));
+  FULL_SIZE_HERE
   console.log('       longest task of each scan: ' + worst.map((d) => Math.round(d)).join(', ') + ' ms');
 
   console.log('\nThree sizes');
