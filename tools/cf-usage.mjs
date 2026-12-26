@@ -88,6 +88,15 @@ for (const d of [day(new Date(now - 86400000)), day(now)]) {
   for (const r of (await d1('d1AnalyticsAdaptiveGroups', `datetime_geq:"${today}T00:00:00Z", datetime_leq:"${now.toISOString()}"`, 'rowsWritten writeQueries', 'datetimeHour databaseId')).sort((a, b) => (a.dimensions.datetimeHour < b.dimensions.datetimeHour ? -1 : 1))) {
     if (r.sum.rowsWritten) console.log(`  ${r.dimensions.datetimeHour.slice(11, 16)}  ${r.dimensions.databaseId.slice(0, 8)}  ${r.sum.rowsWritten}  (${r.sum.writeQueries} writes)`);
   }
+  // How bunched the call counter's writes are: `usage` rows, and how many different minutes they fell in (lib/ledger.js merges them).
+  console.log('\nquant-api call counter, rows written and the minutes with any:');
+  for (let i = Math.min(days, 7); i >= 0; i--) {
+    const d = day(new Date(now - i * 86400000)), per = {};
+    for (let h = 0; h < 24; h += 6) {
+      for (const r of await d1('d1QueriesAdaptiveGroups', `datetime_geq:"${d}T${String(h).padStart(2, '0')}:00:00Z", datetime_leq:"${d}T${String(h + 5).padStart(2, '0')}:59:59Z", query_like:"INSERT INTO usage%"`, 'rowsWritten', 'datetimeMinute')) per[r.dimensions.datetimeMinute] = (per[r.dimensions.datetimeMinute] || 0) + r.sum.rowsWritten;
+    }
+    console.log(`  ${d}  ${Object.values(per).reduce((a, b) => a + b, 0)} rows in ${Object.keys(per).length} minutes`);
+  }
   for (let i = days; i >= 0; i--) {
     const d = day(new Date(now - i * 86400000));
     console.log(`\nD1 statements that wrote the most rows, ${d} (UTC):`);
