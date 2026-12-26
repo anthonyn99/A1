@@ -68,3 +68,31 @@ for (const d of [day(new Date(now - 86400000)), day(now)]) {
   console.log(`\nPer hour, ${d} (UTC):`);
   for (const k of Object.keys(h).sort()) console.log('  ' + k.slice(11, 16) + '  ' + Object.entries(h[k]).sort((a, b) => b[1] - a[1]).map(([s, v]) => `${s} ${v}`).join(', '));
 }
+
+// D1 rows written and read: the free plan allows 100,000 written a day for the whole account, reset at 00:00 UTC. Per
+// day and database, per hour today, and the statements that wrote the most (2026-12-26, at 81% of that limit).
+{
+  const d1 = async (set, filter, sums, dims, extra = '') => {
+    const query = `{ viewer { accounts(filter:{accountTag:"${acct}"}) { ${set}(limit:2000, filter:{${filter}}${extra}) { sum { ${sums} } dimensions { ${dims} } } } } }`;
+    const r = await fetch('https://api.cloudflare.com/client/v4/graphql', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) });
+    const j = await r.json();
+    if (j.errors) { console.log('  refused:', JSON.stringify(j.errors).slice(0, 400)); return []; }
+    return j.data.viewer.accounts[0][set];
+  };
+  const today = day(now), from = day(new Date(now - days * 86400000));
+  console.log('\nD1 rows per day (UTC), per database:');
+  for (const r of (await d1('d1AnalyticsAdaptiveGroups', `date_geq:"${from}", date_leq:"${today}"`, 'rowsWritten rowsRead writeQueries readQueries', 'date databaseId')).sort((a, b) => (a.dimensions.date + a.dimensions.databaseId < b.dimensions.date + b.dimensions.databaseId ? -1 : 1))) {
+    console.log(`  ${r.dimensions.date}  ${r.dimensions.databaseId.slice(0, 8)}  written ${r.sum.rowsWritten}  read ${r.sum.rowsRead}  (${r.sum.writeQueries} writes, ${r.sum.readQueries} reads)`);
+  }
+  console.log('\nD1 rows written per hour, today (UTC):');
+  for (const r of (await d1('d1AnalyticsAdaptiveGroups', `datetime_geq:"${today}T00:00:00Z", datetime_leq:"${now.toISOString()}"`, 'rowsWritten writeQueries', 'datetimeHour databaseId')).sort((a, b) => (a.dimensions.datetimeHour < b.dimensions.datetimeHour ? -1 : 1))) {
+    if (r.sum.rowsWritten) console.log(`  ${r.dimensions.datetimeHour.slice(11, 16)}  ${r.dimensions.databaseId.slice(0, 8)}  ${r.sum.rowsWritten}  (${r.sum.writeQueries} writes)`);
+  }
+  for (let i = days; i >= 0; i--) {
+    const d = day(new Date(now - i * 86400000));
+    console.log(`\nD1 statements that wrote the most rows, ${d} (UTC):`);
+    for (const r of await d1('d1QueriesAdaptiveGroups', `date_geq:"${d}", date_leq:"${d}"`, 'rowsWritten rowsRead', 'query databaseId', ', orderBy:[sum_rowsWritten_DESC]').then((x) => x.slice(0, 14))) {
+      if (r.sum.rowsWritten) console.log(`  ${String(r.sum.rowsWritten).padStart(7)}  ${r.dimensions.databaseId.slice(0, 8)}  ${String(r.dimensions.query || '').replace(/\s+/g, ' ').slice(0, 150)}`);
+    }
+  }
+}
