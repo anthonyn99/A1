@@ -6,17 +6,20 @@
 //                              only when the cached one is older than REFRESH_MS; the 30-day IV is
 //                              logged once a day (iv_log)
 //   GET  /earnings?symbols=A,B { reports: { SYM: [{ day, time, eps, est }] } }   no outside call
-//   POST /earnings/fetch       { mode: 'nightly' | 'backfill', max } → { asked, stored, stop, done }
+//   GET  /earnings/want?mode=nightly|backfill&max=N   { days, done }   the days still to ask Nasdaq for. Nasdaq refuses
+//                              Cloudflare (HTTP 520, found 2026-12-25), so A1-Priv tools/earnings-feed.mjs reads them.
 //                              nightly: the last 3 weekdays again (late EPS) and any of the last 7 not asked
 //                              (today only after 20:00 New York); backfill: the newest weekdays never asked,
 //                              back 10 years, at most `max` (≤ 20) a call; a backfill never asks a day twice
+//   POST /earnings/days        { days: [{ day, asOf, rows: [{ symbol, marketCap, time, eps, epsForecast }] }] }
+//                              → { stored, days, refused }   what the courier read; a day without Nasdaq's asOf is refused
 import { fail, json } from './http.js';
 import { Ledger } from './ledger.js';
 import { ProviderError } from './net.js';
 import { bodyOf, symOf } from './charts.js';
 import { nyDate, nyClock } from './time.js';
 import * as O from '../providers/options.js';
-import * as M from '../providers/macro.js';
+import { parseEarnings } from '../providers/macro.js';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 export const MAX_CALLS = 2, REFRESH_MS = 3 * HOUR, IV_KEEP = 260;
@@ -106,30 +109,30 @@ export function daysToAsk(mode, asked, { now = Date.now(), max = FETCH_MAX } = {
   return out;
 }
 
-export async function postEarningsFetch(env, req) {
-  const b = (await bodyOf(req, 2000)) || {};
-  const mode = b.mode === 'backfill' ? 'backfill' : 'nightly';
-  const max = Math.max(1, Math.min(FETCH_MAX, Number(b.max) || FETCH_MAX));
-  const now = Date.now();
-  const askedRows = (await guarded(env.DB.prepare('SELECT day FROM earnings_days').all())).results || [];
-  const asked = new Set(askedRows.map((r) => r.day));
-  const days = daysToAsk(mode, asked, { now, max });
-  const L = await Ledger.load(env, now);
-  let stored = 0, stop = null;
-  const done = [];
-  try {
-    for (const d of days) {
-      let rows;
-      try { rows = await M.earningsOn(L, d); }
-      catch (e) { if (!(e instanceof ProviderError)) throw e; stop = 'Nasdaq: ' + e.message; break; }
-      // A value Nasdaq has not filled in yet never wipes one already stored.
-      const stmts = rows.map((r) => env.DB.prepare('INSERT INTO earnings (symbol, day, time, eps, est) VALUES (?, ?, ?, ?, ?) ON CONFLICT (symbol, day) DO UPDATE SET time = COALESCE(excluded.time, earnings.time), eps = COALESCE(excluded.eps, earnings.eps), est = COALESCE(excluded.est, earnings.est)')
-        .bind(r.symbol, r.day, r.time, r.eps, r.est));
-      stmts.push(env.DB.prepare('INSERT INTO earnings_days (day, at, n) VALUES (?, ?, ?) ON CONFLICT (day) DO UPDATE SET at = excluded.at, n = excluded.n').bind(d, now, rows.length));
-      await batch(env, stmts);
-      stored += rows.length; done.push(d);
-    }
-  } finally { await L.flush(); }
-  const left = mode === 'backfill' ? daysToAsk('backfill', new Set([...asked, ...done]), { now, max: 1 }).length : 0;
-  return json({ ok: true, mode, asked: done, stored, stop, done: mode === 'backfill' ? !left : true });
+const askedDays = async (env) => new Set(((await guarded(env.DB.prepare('SELECT day FROM earnings_days').all())).results || []).map((r) => r.day));
+export async function getEarningsWant(env, url) {
+  const q = url.searchParams, mode = q.get('mode') === 'backfill' ? 'backfill' : 'nightly';
+  const max = Math.max(1, Math.min(FETCH_MAX, Number(q.get('max')) || FETCH_MAX));
+  const days = daysToAsk(mode, await askedDays(env), { max });
+  return json({ ok: true, mode, days, done: !days.length });
+}
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+export async function postEarningsDays(env, req) {
+  const b = await bodyOf(req, 1_500_000), list = Array.isArray(b && b.days) ? b.days : null;
+  if (!list || !list.length || list.length > FETCH_MAX) throw fail(400, 'days must be a list of 1 to ' + FETCH_MAX);
+  const now = Date.now(), today = nyDate(now), stmts = [], days = [], refused = [];
+  let stored = 0;
+  for (const d of list) {
+    // A real day with no reports (a holiday) has asOf and no rows; an answer without asOf is a failure, so the day stays to be asked.
+    if (!d || !DAY_RE.test(d.day || '') || !isWeekday(d.day) || d.day > today || !d.asOf || (d.rows != null && !Array.isArray(d.rows))) { refused.push(String((d && d.day) || '?').slice(0, 10)); continue; }
+    const rows = parseEarnings((d.rows || []).slice(0, 2000), d.day);
+    // A value Nasdaq has not filled in yet never wipes one already stored.
+    for (const r of rows) stmts.push(env.DB.prepare('INSERT INTO earnings (symbol, day, time, eps, est) VALUES (?, ?, ?, ?, ?) ON CONFLICT (symbol, day) DO UPDATE SET time = COALESCE(excluded.time, earnings.time), eps = COALESCE(excluded.eps, earnings.eps), est = COALESCE(excluded.est, earnings.est)')
+      .bind(r.symbol, r.day, r.time, r.eps, r.est));
+    stmts.push(env.DB.prepare('INSERT INTO earnings_days (day, at, n) VALUES (?, ?, ?) ON CONFLICT (day) DO UPDATE SET at = excluded.at, n = excluded.n').bind(d.day, now, rows.length));
+    stored += rows.length; days.push(d.day);
+  }
+  if (stmts.length) await guarded(batch(env, stmts));
+  return json({ ok: true, stored, days, refused });
 }

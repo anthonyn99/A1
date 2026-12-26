@@ -57,7 +57,7 @@
 //   GET  /options?symbol=X         CBOE's delayed chain (compact) + our IV log; ≤ 2 CBOE calls a symbol a day (lib/context.js)
 //   GET  /macro                    rates, credit, the dollar and oil from FRED (no key), refreshed ≤ every 6 h
 //   GET  /macro/dates              past release days per kind (FRED's release calendar, 2025 on) for the event studies
-//   GET  /earnings?symbols=A,B     earnings history from D1; POST /earnings/fetch { mode: nightly|backfill } fills it from Nasdaq
+//   GET  /earnings?symbols=A,B     earnings history from D1; GET /earnings/want + POST /earnings/days fill it (A1-Priv tools/earnings-feed.mjs reads Nasdaq)
 //   GET  /summary?symbol=X         Yahoo's analysts, targets and key stats (R7's Analysis and Key Stats cards; lib/stock.js)
 //   GET  /heatmap?symbols=A,B      market cap and the day's change for up to 600 symbols (R7's Heat Map; edge-cached)
 //
@@ -96,7 +96,7 @@ import { readBook, bookRoute } from './lib/books.js';
 import * as webullProbe from './lib/webull-probe.js';
 import * as webull from './lib/brokers/webull.js';
 import { getBrief, postBrief } from './lib/brief.js';
-import { getOptions, getEarnings, postEarningsFetch } from './lib/context.js';
+import { getOptions, getEarnings, getEarningsWant, postEarningsDays } from './lib/context.js';
 import { getMacro, getMacroDates, getMacroWant, postMacro } from './lib/macro.js';
 import { DRAWINGS_KEEP_MS, getDrawings, putDrawings } from './lib/charts.js';
 import * as alerts from './lib/alerts.js';
@@ -296,7 +296,8 @@ async function route(req, env, url, ctx) {
   // R7: the Analysis, Key Stats and Heat Map cards (lib/stock.js, Yahoo).
   if (p === '/summary' && m === 'GET') return getSummary(env, url, ctx, later);
   if (p === '/heatmap' && m === 'GET') return getHeatmap(env, url, ctx, later);
-  if (p === '/earnings/fetch' && m === 'POST') return postEarningsFetch(env, req);
+  if (p === '/earnings/want' && m === 'GET') return getEarningsWant(env, url);
+  if (p === '/earnings/days' && m === 'POST') return postEarningsDays(env, req);
   if (p === '/brief' && m === 'POST') return postBrief(env, req);
   const bt = /^\/backtests\/([\w-]+)$/.exec(p);
   if (bt && m === 'GET') return getBacktest(env, bt[1]);

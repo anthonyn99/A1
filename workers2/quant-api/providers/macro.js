@@ -3,7 +3,6 @@
 // Treasury's own yields are FRED's DGS series. Read from ALFRED's alfredgraph.csv since 2026-12-21: FRED's
 // fredgraph.csv began refusing the PC and GitHub with 403, while ALFRED serves the same current figures), and Nasdaq's free earnings
 // calendar by date (no key) for the earnings history.
-import { call, noteBad, UA_BROWSER } from '../lib/net.js';
 
 // The series of the `macro` pack. Missing days in FRED's CSV are '.'.
 export const SERIES = {
@@ -38,16 +37,8 @@ export function money(s) {
 export const capOf = (s) => { const x = parseFloat(String(s || '').replace(/[^0-9.]/g, '')); return Number.isFinite(x) ? x : null; };
 export const MIN_CAP = 5e9;   // only companies worth $5B or more are kept (D1's daily write allowance)
 
-/** Nasdaq's earnings calendar for one day → [{ symbol, day, time, eps, est }] of
- *  companies worth MIN_CAP or more (one Nasdaq call). */
-export async function earningsOn(L, day) {
-  const j = await call(L, 'nasdaq', `https://api.nasdaq.com/api/calendar/earnings?date=${day}`, { timeout: 10000, headers: { 'user-agent': UA_BROWSER, accept: 'application/json' } });
-  // A real day with no reports (a weekend, a holiday) answers asOf + rows: null + rCode 200; anything
-  // else (no data, another status, rows not a list) is a failure, so the day is NOT marked asked.
-  const d = j && j.data, rc = j && j.status && j.status.rCode;
-  if (!d || !d.asOf || (rc != null && rc !== 200) || (d.rows != null && !Array.isArray(d.rows))) throw noteBad(L, 'nasdaq', 'the earnings calendar did not answer for ' + day);
-  return parseEarnings(d.rows || [], day);
-}
+/** Nasdaq's calendar rows for one day (A1-Priv tools/earnings-feed.mjs reads them) → [{ symbol, day, time, eps, est }]
+ *  of companies worth MIN_CAP or more. */
 export function parseEarnings(rows, day) {
   const out = [];
   for (const r of rows || []) {
