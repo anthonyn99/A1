@@ -53,17 +53,6 @@ globalThis.fetch = async (url) => {
   const h = /cboe\.com/.test(u) ? 'cboe' : /stlouisfed/.test(u) ? 'fred' : /nasdaq\.com/.test(u) ? 'nasdaq' : 'other';
   if (W.down.has(h)) return res({ error: 'down' }, 500);
   if (h === 'cboe') { const sym = /options\/([A-Z.]+)\.json/.exec(u)[1]; return res(cboe(sym, W.cboeNow)); }
-  if (h === 'nasdaq') {
-    const d = /date=(\d{4}-\d{2}-\d{2})/.exec(u)[1];
-    // Throttled the way the review feared: HTTP 200 with no data and another status code.
-    if (W.nasdaqNoData) return res({ data: null, message: null, status: { rCode: 400 } });
-    return res({ status: { rCode: 200 }, data: { asOf: d, rows: [
-      { symbol: 'BIG', time: 'time-after-hours', eps: W.lateEps && W.lateEps.day === d ? W.lateEps.eps : '$1.23', epsForecast: '$1.10', marketCap: '$90,000,000,000' },
-      { symbol: 'LOSS', time: 'time-pre-market', eps: '($0.45)', epsForecast: '($0.50)', marketCap: '$6,000,000,000' },
-      { symbol: 'TINY', time: 'time-pre-market', eps: '$0.10', epsForecast: '$0.09', marketCap: '$300,000,000' },
-      { symbol: 'NOCAP', time: 'time-not-supplied', eps: '', epsForecast: '$0.20', marketCap: '' },
-    ].map((r) => ({ ...r, d })) } });
-  }
   return res({ error: 'no' }, 404);
 };
 
