@@ -223,6 +223,24 @@ globalThis.fetch = async (url) => {
   ok('GET says which days have been asked', r.body.asked && r.body.asked.days === 6);
   r = await call(env, 'POST', '/earnings/days', { days: [{ day: '2025-11-03', asOf: null, rows: null }, { day: '2099-01-04', asOf: 'x', rows: [] }, { day: '2025-11-02', asOf: 'x', rows: [] }, { day: '2025-11-04', asOf: 'x', rows: 'no' }] });
   ok('a day Nasdaq did not answer, one ahead, a weekend and rows that are no list are refused and stay to be asked', r.body.days.length === 0 && r.body.refused.length === 4 && env.DB.sql.prepare('SELECT COUNT(*) n FROM earnings_days').get().n === 6, JSON.stringify(r.body));
+  // D1 allows 100,000 rows written a day: a re-read that brings nothing new writes no report, and the backfill has a day's cap.
+  const changes = () => env.DB.sql.prepare('SELECT total_changes() n').get().n;
+  let c0 = changes(); await post([dLate]);
+  ok('a day read again unchanged writes only its own mark, no report', changes() - c0 === 1, changes() - c0);
+  c0 = changes(); await post([dLate], '$1.30');
+  ok('a corrected EPS is still stored, alone', changes() - c0 === 2 && env.DB.sql.prepare("SELECT eps FROM earnings WHERE symbol='BIG' AND day=?").get(dLate).eps === 1.3, changes() - c0);
+  ok('no index on the report day (nothing reads by it)', !env.DB.sql.prepare("SELECT 1 FROM sqlite_master WHERE name='earnings_day'").get());
+  const mark = env.DB.sql.prepare('INSERT INTO earnings_days (day, at, n) VALUES (?, ?, 0)');
+  for (let i = 0; i < C.BACKFILL_A_DAY - 8; i++) mark.run('1990-' + String(i).padStart(5, '0'), Date.now());
+  const near = await want('backfill', 20), nightlyFull = async () => (await want('nightly', 20)).days.length;
+  ok('backfill: only what is left of the day\'s cap is wanted', near.days.length === 2 && !near.paused, JSON.stringify(near));
+  for (let i = 0; i < 2; i++) mark.run('1991-' + i, Date.now());
+  const full = await want('backfill', 20);
+  ok('backfill: at the cap it pauses, and does not say it is done', full.ok && !full.days.length && !full.done && /00:00 UTC/.test(full.paused), JSON.stringify(full));
+  ok('the nightly read is not held by the backfill\'s cap', (await nightlyFull()) >= 3);
+  env.DB.sql.prepare("UPDATE earnings_days SET at = at - 86400000 WHERE day LIKE '199%'").run();
+  ok('backfill: the next UTC day it goes on', (await want('backfill', 20)).days.length === 20);
+  env.DB.sql.prepare("DELETE FROM earnings_days WHERE day LIKE '199%'").run();
   ok('an empty or oversized list is a 400', (await call(env, 'POST', '/earnings/days', { days: [] })).status === 400 && (await call(env, 'POST', '/earnings/days', { days: Array(21).fill({}) })).status === 400);
   ok('the worker never called Nasdaq', !W.calls.slice(nb).some((u) => /nasdaq/.test(u)));
   ok('a real empty day (a holiday: asOf, rows null) is an empty day', JSON.stringify(M.parseEarnings(null, '2025-12-25')) === '[]');

@@ -10,7 +10,8 @@
 //                              Cloudflare (HTTP 520, found 2026-12-25), so A1-Priv tools/earnings-feed.mjs reads them.
 //                              nightly: the last 3 weekdays again (late EPS) and any of the last 7 not asked
 //                              (today only after 20:00 New York); backfill: the newest weekdays never asked,
-//                              back 10 years, at most `max` (≤ 20) a call; a backfill never asks a day twice
+//                              back 10 years, at most `max` (≤ 20) a call and BACKFILL_A_DAY a UTC day (then `paused`:
+//                              D1 allows 100,000 rows written a day); a backfill never asks a day twice
 //   POST /earnings/days        { days: [{ day, asOf, rows: [{ symbol, marketCap, time, eps, epsForecast }] }] }
 //                              → { stored, days, refused }   what the courier read; a day without Nasdaq's asOf is refused
 import { fail, json } from './http.js';
@@ -24,6 +25,10 @@ import { parseEarnings } from '../providers/macro.js';
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 export const MAX_CALLS = 2, REFRESH_MS = 3 * HOUR, IV_KEEP = 260;
 export const FETCH_MAX = 20, NIGHTLY_DAYS = 7, RECHECK_DAYS = 3, BACKFILL_YEARS = 10;
+// Days the backfill may store in one UTC day, however often it is started. A day averages 18 reports at 2 rows written each
+// (the row and its key), so 400 days are about 15,000 rows. Four runs on 2026-12-26, with nothing counting them, took
+// about 85,000 of the account's 100,000.
+export const BACKFILL_A_DAY = 400;
 export const LABEL = '15 min delayed';
 
 const noTable = (e) => /no such table/i.test(String((e && e.message) || e));
@@ -109,11 +114,16 @@ export function daysToAsk(mode, asked, { now = Date.now(), max = FETCH_MAX } = {
   return out;
 }
 
-const askedDays = async (env) => new Set(((await guarded(env.DB.prepare('SELECT day FROM earnings_days').all())).results || []).map((r) => r.day));
 export async function getEarningsWant(env, url) {
   const q = url.searchParams, mode = q.get('mode') === 'backfill' ? 'backfill' : 'nightly';
-  const max = Math.max(1, Math.min(FETCH_MAX, Number(q.get('max')) || FETCH_MAX));
-  const days = daysToAsk(mode, await askedDays(env), { max });
+  let max = Math.max(1, Math.min(FETCH_MAX, Number(q.get('max')) || FETCH_MAX));
+  const now = Date.now(), rows = (await guarded(env.DB.prepare('SELECT day, at FROM earnings_days').all())).results || [];
+  const asked = new Set(rows.map((r) => r.day));
+  if (mode === 'backfill') {
+    max = Math.min(max, BACKFILL_A_DAY - rows.filter((r) => r.at >= now - (now % DAY)).length);   // DAY from the epoch = the UTC day, as D1 counts it
+    if (max <= 0) return json({ ok: true, mode, days: [], done: false, paused: 'today\'s ' + BACKFILL_A_DAY + ' days are in, more after 00:00 UTC' });
+  }
+  const days = daysToAsk(mode, asked, { now, max });
   return json({ ok: true, mode, days, done: !days.length });
 }
 
@@ -127,8 +137,9 @@ export async function postEarningsDays(env, req) {
     // A real day with no reports (a holiday) has asOf and no rows; an answer without asOf is a failure, so the day stays to be asked.
     if (!d || !DAY_RE.test(d.day || '') || !isWeekday(d.day) || d.day > today || !d.asOf || (d.rows != null && !Array.isArray(d.rows))) { refused.push(String((d && d.day) || '?').slice(0, 10)); continue; }
     const rows = parseEarnings((d.rows || []).slice(0, 2000), d.day);
-    // A value Nasdaq has not filled in yet never wipes one already stored.
-    for (const r of rows) stmts.push(env.DB.prepare('INSERT INTO earnings (symbol, day, time, eps, est) VALUES (?, ?, ?, ?, ?) ON CONFLICT (symbol, day) DO UPDATE SET time = COALESCE(excluded.time, earnings.time), eps = COALESCE(excluded.eps, earnings.eps), est = COALESCE(excluded.est, earnings.est)')
+    // A value Nasdaq has not filled in yet never wipes one already stored, and a report read again unchanged writes nothing.
+    for (const r of rows) stmts.push(env.DB.prepare('INSERT INTO earnings (symbol, day, time, eps, est) VALUES (?, ?, ?, ?, ?) ON CONFLICT (symbol, day) DO UPDATE SET time = COALESCE(excluded.time, earnings.time), eps = COALESCE(excluded.eps, earnings.eps), est = COALESCE(excluded.est, earnings.est) '
+      + 'WHERE COALESCE(excluded.time, earnings.time) IS NOT earnings.time OR COALESCE(excluded.eps, earnings.eps) IS NOT earnings.eps OR COALESCE(excluded.est, earnings.est) IS NOT earnings.est')
       .bind(r.symbol, r.day, r.time, r.eps, r.est));
     stmts.push(env.DB.prepare('INSERT INTO earnings_days (day, at, n) VALUES (?, ?, ?) ON CONFLICT (day) DO UPDATE SET at = excluded.at, n = excluded.n').bind(d.day, now, rows.length));
     stored += rows.length; days.push(d.day);
