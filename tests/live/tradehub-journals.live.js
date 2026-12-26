@@ -59,6 +59,16 @@ const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle
       await sendCsv();
       assert(await until("document.body.textContent.includes('1 duplicate')"), 'Reimport deduplicates');
       await shot('journal-paper-' + w);
+      // 2026-12-25: the bar has no All | Wins | Losses | Open buttons; the stat cards filter, a second click or Clear lets go.
+      const card = (label) => js("[...document.querySelectorAll('#tbj-panel .tbf-j button')].find(b => b.querySelector('.k').textContent === '" + label + "').click(); 1");
+      const count = (n) => until("document.querySelector('#tbj-panel .tbj-count')?.textContent.startsWith('" + n + " trade')");
+      assert(await js("!document.querySelector('#tbj-panel .tbj-bar .tbx-seg') && !document.querySelector('#tbj-panel .tbj-bar .tbj-clear')"), 'The search bar has no result buttons');
+      assert(await count(3), 'All trades show first');
+      await card('Losses'); assert(await count(0), 'The Losses card filters');
+      await card('Wins'); assert(await count(3), 'The Wins card filters');
+      await card('Wins'); assert(await until("!document.querySelector('#tbj-panel .tbf-j button.on')"), 'A second click lets go');
+      await card('Open'); assert(await count(0), 'The Open card filters');
+      await js("document.querySelector('#tbj-panel .tbj-clear').click(); 1"); assert(await count(3), 'Clear shows every trade again');
       const pickView = (label) => js("Array.from(document.querySelectorAll('[data-journal-view] button')).find(b=>b.textContent===" + JSON.stringify(label) + ").click(); 1");
       await pickView('Edge');
       assert(await until("window._tbOps?.edge?.get().section==='paper' && window._tbOps.edge.get().n===3 && window._tbOps.edge.get().overall.total===22 && document.querySelector('.ed-bar-v')?.textContent==='$7.33'"), 'Paper Edge measures both broker closes and the CSV trade, excluding the open lot');
