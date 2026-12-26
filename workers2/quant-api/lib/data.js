@@ -179,6 +179,10 @@ async function fillHoles(L, env, sym, s, now, tried) {
   } catch (e) { if (!(e instanceof ProviderError)) throw e; tried.push({ provider: 'yahoo', error: 'holes: ' + e.message }); }
 }
 
+/** Did Alpaca refuse (its limit, a timeout, the skip window) rather than say it has no bars? Whoever answered in its place keeps
+ *  only the last weeks of intraday bars, so that answer is never "complete": the page and this worker kept such half-empty
+ *  months for good until 2026-12-25. */
+export const alpacaRefused = (tried) => { const a = (tried || []).find((x) => x.provider === 'alpaca'); return !!a && !!a.error && a.error !== 'no bars' && a.error !== 'no key'; };
 /** { symbol, tf, bars, provider, complete, tried } or null when nobody answered. */
 /** `edge: false` skips the Yahoo patch of the IEX edge bars (fillEdge): the PC's strategist reads (edge=0) re-read those
  *  bars from the SIP on their next top-up anyway, and the patch cost one Yahoo call per read (2026-12-10: Yahoo at its cap). */
@@ -265,7 +269,7 @@ export async function getBars(L, env, sym, tf, from, to, adj, now, { night = fal
   return {
     symbol: sym, tf, bars,
     provider: [...new Set(ok.map((p) => p.provider))].join('+'),
-    complete: ok.length === parts.length && !ok.some((p) => p.clipped) && nightStatus !== 'unavailable',
+    complete: !(INTRADAY.has(base) && alpacaRefused(tried)) && ok.length === parts.length && !ok.some((p) => p.clipped) && nightStatus !== 'unavailable',
     tried,
     ...(nightStatus ? { night: nightStatus } : {}),
     ...(check ? { check } : {}),

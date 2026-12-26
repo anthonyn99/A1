@@ -574,7 +574,7 @@ async function bars(env, url, ctx) {
   // raw. Split-adjusted history changes the day a split happens, so it is
   // kept for a day only.
   const closed = to < nyMonthStart(now) && !(isYield(symbol) && to >= now - 7 * DAY);
-  const key = `https://quant-api.cache/bars?v=3&s=${symbol}&tf=${tf}&from=${from}&to=${to}&adj=${adj ? 1 : 0}`;
+  const key = `https://quant-api.cache/bars?v=4&s=${symbol}&tf=${tf}&from=${from}&to=${to}&adj=${adj ? 1 : 0}`;
   const cacheKey = night ? key + '&night=1' : key;
   if (closed) { const hit = await cacheGet(cacheKey); if (hit) return hit; }
   const L = await Ledger.load(env, now);
