@@ -42,11 +42,11 @@ function rowOut(r) {
 /** The learning read (tools/quant-runner.mjs learnStep): 90 days of finished signals without their words. Journal ▸ Edge
  *  matches trades to it too (data/signals.js history: expires, taken). */
 const SLIM_COLS = "id, symbol, setup, horizon, dir, at, expires, taken, verdict, status, done, r, by, score, json_extract(body, '$.entry') AS entry, json_extract(body, '$.stop') AS stop, json_extract(body, '$.rr') AS rr, "
-  + "json_extract(body, '$.regimeScore') AS regimeScore, json_extract(body, '$.today') AS today, json_extract(body, '$.tape') AS tape, json_extract(body, '$.reviewed') AS reviewed, json_extract(grade, '$.closedAt') AS closedAt, json_extract(grade, '$.mfe') AS mfe, json_extract(grade, '$.mae') AS mae, json_extract(grade, '$.mfe0') AS mfe0";
+  + "json_extract(body, '$.regimeScore') AS regimeScore, json_extract(body, '$.today') AS today, json_extract(body, '$.tape') AS tape, json_extract(body, '$.reviewed') AS reviewed, json_extract(body, '$.helios.hash') AS hx, json_extract(grade, '$.closedAt') AS closedAt, json_extract(grade, '$.mfe') AS mfe, json_extract(grade, '$.mae') AS mae, json_extract(grade, '$.mfe0') AS mfe0";
 const parsed = (x) => { try { return x ? JSON.parse(x) : null; } catch (e) { return null; } };
 function slimOut(r) {
-  const { rr, today, mfe0, tape, reviewed, closedAt, ...rest } = r, t = parsed(today), tp = parsed(tape), rv = parsed(reviewed);
-  return { ...rest, done: !!r.done, rr: parsed(rr), ...(mfe0 != null ? { mfe0 } : {}), ...(t ? { today: t } : {}), ...(tp ? { tape: tp } : {}), ...(rv ? { reviewed: rv } : {}), ...(closedAt != null ? { closedAt } : {}) };
+  const { rr, today, mfe0, tape, reviewed, closedAt, hx, ...rest } = r, t = parsed(today), tp = parsed(tape), rv = parsed(reviewed);
+  return { ...rest, done: !!r.done, rr: parsed(rr), ...(mfe0 != null ? { mfe0 } : {}), ...(t ? { today: t } : {}), ...(tp ? { tape: tp } : {}), ...(rv ? { reviewed: rv } : {}), ...(closedAt != null ? { closedAt } : {}), ...(hx ? { hx } : {}) };   // hx: which version of a Helios strategy made it
 }
 
 /** GET /signals: one read. */
