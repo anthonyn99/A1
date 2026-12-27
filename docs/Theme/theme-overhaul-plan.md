@@ -182,7 +182,8 @@ this on 2026-10-02.
 **And drag and drop:** every reorder, on desktop AND mobile, behaves like
 MAGI's unit chips and queues (added by Tony 2026-10-02: "make it proper").
 **Veda's side is never touched.** That covers her TaskHub, Brainstorm Journal,
-MyList and Shield profiles, and her colours in shared dialogs.
+MyList and Shield profiles, and her colours in shared dialogs. (Veda gave her own
+TaskHub a new look on 2026-12-27: [veda-console.md](veda-console.md).)
 
 **Undo.** Every phase is bracketed by tags. To undo one phase:
 `git revert --no-edit theme-pN-start..theme-pN-end`, then push.

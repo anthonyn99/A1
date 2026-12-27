@@ -123,7 +123,7 @@ async function scan(c, label, scope) {
   const vb = await evalJs(c, 'getComputedStyle(document.body).fontVariantNumeric');
   ok('index Veda: body figures untouched (normal)', vb === 'normal', vb);
   const vp = await evalJs(c, 'typeof PLAN_PAL_VEDA!=="undefined" ? PLAN_PAL_VEDA.MONO : "(none)"');
-  ok("index Veda: her Plans keep IBM Plex Mono", /Plex Mono/.test(vp), vp);
+  ok("index Veda: her Plans read in Geist Mono", /Geist Mono/.test(vp), vp);
 
   // ── OneInbox ───────────────────────────────────────────────────────────
   console.log('oneinbox.html');

@@ -23,7 +23,7 @@ const ok = (name, cond, extra) => {
 };
 const ORIGIN = 'https://anthonyn99.github.io';
 const J = async (c, js) => JSON.parse(await evalJs(c, `return JSON.stringify((() => { ${js} })());`));
-const box = (c) => J(c, "const b=document.querySelector('.a1-timer'); if(!b) return null; const r=b.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height};");
+const box = (c) => J(c, "const b=[...document.querySelectorAll('.a1-timer')].find(e=>e.offsetWidth); if(!b) return null; const r=b.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height};");
 const hdrBottom = (c) => J(c, "let b=0; document.querySelectorAll('[data-sb-top]').forEach(h=>{const r=h.getBoundingClientRect(); if(r.height>0&&r.width>0&&r.top<=1&&r.bottom>b) b=r.bottom;}); return b;");
 const arcOff = (c) => J(c, "const a=[...document.querySelectorAll('.a1-timer circle')][1]; return parseFloat(a.style.strokeDashoffset);");
 const timerBtn = "[...document.querySelectorAll('button[title=\"Timer\"]')].find(b=>b.offsetParent)";
@@ -36,7 +36,7 @@ async function load(c, who, w, h, mobile, keepStorage) {
     await evalJs(c, `localStorage.clear(); localStorage.setItem('td6_mainDash','${who}'); 1`);
   }
   await c.send('Page.navigate', { url: ORIGIN + '/A1/index.html' });
-  await sleep(9000);
+  for(let i=0;i<50;i++){await sleep(500);if(await evalJs(c,`!!document.body&&!!(${timerBtn})`))break;}await sleep(2500);
   await evalJs(c, "var l=document.getElementById('th-boot-loader'); if(l) l.remove(); 1");
 }
 async function openTimer(c) {
@@ -83,7 +83,7 @@ const OLD_ALARM = `function(ctx){const notes=[523.25,659.25,783.99,659.25,783.99
   let b = await box(c);
   ok('timer opens', !!b);
   ok('starts bottom-right', b && Math.abs(1440 - (b.x + b.w) - 22) <= 2 && Math.abs(900 - (b.y + b.h) - 22) <= 2, JSON.stringify(b));
-  const tLook = await J(c, "const r=document.querySelector('.a1-timer'); const p=r.querySelector('button[aria-label=Start]'); const n=[...r.querySelectorAll('div')].find(d=>/^\\d\\d:\\d\\d$/.test(d.textContent)); const cs=getComputedStyle(n); return {bg:getComputedStyle(p).backgroundColor, font:cs.fontFamily, num:cs.fontVariantNumeric, fx:!!r.querySelector('[data-hoverfx=magi]')};");
+  const tLook = await J(c, "const r=[...document.querySelectorAll('.a1-timer')].find(e=>e.offsetWidth); const p=r.querySelector('button[aria-label=Start]'); const n=[...r.querySelectorAll('div')].find(d=>/^\\d\\d:\\d\\d$/.test(d.textContent)); const cs=getComputedStyle(n); return {bg:getComputedStyle(p).backgroundColor, font:cs.fontFamily, num:cs.fontVariantNumeric, fx:!!r.querySelector('[data-hoverfx=magi]')};");
   ok("Tony's Start is MAGI purple #c0aeea", tLook.bg === 'rgb(192, 174, 234)', tLook.bg);
   ok("Tony's numbers are Inter tabular", /Inter/.test(tLook.font) && /tabular/.test(tLook.num), JSON.stringify(tLook));
   ok("Tony's buttons carry MAGI hover fx", tLook.fx);
@@ -98,7 +98,7 @@ const OLD_ALARM = `function(ctx){const notes=[523.25,659.25,783.99,659.25,783.99
   const before = await box(c);
   await evalJs(c, "document.querySelector('.a1-timer button[aria-label=Start]').click(); 1");
   await sleep(1600);
-  const st = await J(c, "const r=document.querySelector('.a1-timer'); return {t:r.textContent, pause:!!r.querySelector('button[aria-label=Pause]')};");
+  const st = await J(c, "const r=[...document.querySelectorAll('.a1-timer')].find(e=>e.offsetWidth); return {t:r.textContent, pause:!!r.querySelector('button[aria-label=Pause]')};");
   ok('Start runs the timer', st.pause && /Focusing/.test(st.t) && /24:5\d/.test(st.t), st.t);
   ok('clicking a button does not move it', JSON.stringify(await box(c)) === JSON.stringify(before));
   ok('no +1 button', await J(c, "return !document.querySelector('.a1-timer button[aria-label=\"Add a minute\"]') && ![...document.querySelectorAll('.a1-timer button')].some(b=>b.textContent.trim()==='+1');"));
@@ -109,7 +109,7 @@ const OLD_ALARM = `function(ctx){const notes=[523.25,659.25,783.99,659.25,783.99
   ok('ring moves between ticks (smooth)', offs.every((v, i) => i === 0 || v > offs[i - 1]), JSON.stringify(offs));
   await evalJs(c, "document.querySelector('.a1-timer button[aria-label=Pause]').click(); 1");
   await sleep(300);
-  ok('Pause pauses', await J(c, "return /Paused/.test(document.querySelector('.a1-timer').textContent);"));
+  ok('Pause pauses', await J(c, "return /Paused/.test([...document.querySelectorAll('.a1-timer')].find(e=>e.offsetWidth).textContent);"));
   const p1 = await arcOff(c); await sleep(1200); const p2 = await arcOff(c);
   ok('ring holds still when paused', Math.abs(p1 - p2) < 0.01, p1 + ' vs ' + p2);
   ok('paused ring keeps its exact spot (not snapped to the second)', Math.abs(p1 - offs[offs.length - 1]) < 2, p1 + ' vs ' + offs[offs.length - 1]);
@@ -122,7 +122,7 @@ const OLD_ALARM = `function(ctx){const notes=[523.25,659.25,783.99,659.25,783.99
     await sleep(run);
     await evalJs(c, "document.querySelector('.a1-timer button[aria-label=Reset]').click(); 1");
     await sleep(900);
-    const r = await J(c, "const t=document.querySelector('.a1-timer'); return {off:parseFloat([...t.querySelectorAll('circle')][1].style.strokeDashoffset), g:t.querySelector('g').style.transform, txt:/01:00/.test(t.textContent)};");
+    const r = await J(c, "const t=[...document.querySelectorAll('.a1-timer')].find(e=>e.offsetWidth); return {off:parseFloat([...t.querySelectorAll('circle')][1].style.strokeDashoffset), g:t.querySelector('g').style.transform, txt:/01:00/.test(t.textContent)};");
     if (!(r.off === 0 && r.g === 'rotate(360deg)' && r.txt)) resetBad.push(run + ':' + JSON.stringify(r));
   }
   ok('Reset while running puts the ring back at the top (6 runs)', resetBad.length === 0, resetBad.join(' '));
@@ -154,10 +154,10 @@ const OLD_ALARM = `function(ctx){const notes=[523.25,659.25,783.99,659.25,783.99
   const vBtn = await J(c, `const b=${timerBtn}; return b ? {txt:b.textContent.trim(), svg:!!b.querySelector('svg')} : null;`);
   ok('Veda\'s header button is the clock icon, no text', vBtn && vBtn.svg && vBtn.txt === '', JSON.stringify(vBtn));
   await openTimer(c);
-  const vLook = await J(c, "const r=document.querySelector('.a1-timer'); if(!r) return null; const p=r.querySelector('button[aria-label=Start]'); const n=[...r.querySelectorAll('div')].find(d=>/^\\d\\d:\\d\\d$/.test(d.textContent)); return {bg:getComputedStyle(p).backgroundColor, card:getComputedStyle(r).backgroundColor, font:getComputedStyle(n).fontFamily};");
-  ok("Veda's Start is her mauve #8D769A", vLook && vLook.bg === 'rgb(141, 118, 154)', JSON.stringify(vLook));
-  ok("Veda's card is her S1 #26272A", vLook && vLook.card === 'rgb(38, 39, 42)', vLook && vLook.card);
-  ok("Veda's numbers are IBM Plex Mono", vLook && /Plex Mono/.test(vLook.font), vLook && vLook.font);
+  const vLook = await J(c, "const r=[...document.querySelectorAll('.a1-timer')].find(e=>e.offsetWidth); if(!r) return null; const p=r.querySelector('button[aria-label=Start]'); const n=[...r.querySelectorAll('div')].find(d=>/^\\d\\d:\\d\\d$/.test(d.textContent)); return {bg:getComputedStyle(p).backgroundColor, card:getComputedStyle(r).backgroundColor, font:getComputedStyle(n).fontFamily};");
+  ok("Veda's Start is Console's primary #f3f0e5", vLook && vLook.bg === 'rgb(243, 240, 229)', JSON.stringify(vLook));
+  ok("Veda's card is her S1 #1f1f21", vLook && vLook.card === 'rgb(31, 31, 33)', vLook && vLook.card);
+  ok("Veda's numbers are Geist Mono", vLook && /Geist Mono/.test(vLook.font), vLook && vLook.font);
   await c.send('Page.captureScreenshot', { format: 'png' }).then(r => require('fs').writeFileSync(shotPath('timer-veda'), Buffer.from(r.result.data, 'base64')));
   b = await box(c);
   await mouseDrag(c, b.x + 120, b.y + 20, 0, -2000);
@@ -166,7 +166,7 @@ const OLD_ALARM = `function(ctx){const notes=[523.25,659.25,783.99,659.25,783.99
   ok("can't be dragged over Veda's header", Math.abs(b2.y - (hb + 6)) <= 1, JSON.stringify({ b2, hb }));
   ok('voice hook still wired', await J(c, "return typeof window._vdTimerExec === 'function';"));
   await evalJs(c, "window._vdTimerExec('set', '10'); 1"); await sleep(300);
-  ok('voice "set 10" sets 10:00', await J(c, "return /10:00/.test(document.querySelector('.a1-timer').textContent);"));
+  ok('voice "set 10" sets 10:00', await J(c, "return /10:00/.test([...document.querySelectorAll('.a1-timer')].find(e=>e.offsetWidth).textContent);"));
 
   console.log('\nVeda, phone');
   await load(c, 'veda', 390, 844, true);
