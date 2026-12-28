@@ -14,12 +14,11 @@
 // same simple ratio. That needs no calendar. The calendar (Alpaca and Yahoo) is asked only when a position looks wrong and
 // that does not explain it, at most every 15 minutes a stock.
 import { nyClock } from '../core/clock.js';
-import { cancelsSettled, exitsOf, liveIntents, protectionState, restoreProtection, splitsOf } from './orders.js';
+import { cancelsSettled, exitsOf, liveIntents, protectionState, restoreProtection, splitsOf, tick } from './orders.js';
 import { logEvent } from './state.js';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR, EPS = 1e-6, ROLL = 20 * 60, LATE_DAYS = 4;
 const clean = (x) => Number(x.toPrecision(12));
-const tick = (p) => (p < 1 ? Math.round(p * 1e4) / 1e4 : Math.round(p * 100) / 100);
 const usd = (p) => '$' + Number(p).toFixed(p < 1 ? 4 : 2), shares = (n) => `${+Number(n).toFixed(4)} share${n === 1 ? '' : 's'}`;
 /** The trading day of a moment: from 8 PM New York on it is the next one, when a split's new prices start. */
 const dayOf = (ms) => nyClock(ms + 4 * HOUR).date;

@@ -59,7 +59,9 @@ function realD1() {
   const row = db.sql.prepare("SELECT * FROM bot_order_intents WHERE client_id = 'nc-s-1-AMD-1'").get();
   const orders = [{ id: 'b1', symbol: 'AMD', side: 'buy', status: 'filled', legs: [{ id: 'leg-stop-1', symbol: 'AMD', side: 'sell', type: 'stop', status: 'new', qty: '10', filled_qty: '0', stop_price: '98.00' }] }];
   const calls = [];
-  const broker = { async replace(id, body) { calls.push([id, body]); return { id: 'leg-stop-2', symbol: 'AMD', side: 'sell', type: 'stop', status: 'new', stop_price: body.stop_price }; } };
+  let open = orders;
+  const reads = { orders: async () => open, orderWithLegs: async () => null };
+  const broker = { ...reads, async replace(id, body) { calls.push([id, body]); return { id: 'leg-stop-2', symbol: 'AMD', side: 'sell', type: 'stop', status: 'new', stop_price: body.stop_price }; } };
   ok('the stop leg is replaced at the new price', await O.trailIntent(db, broker, row, { stop: 100, why: 'breakeven' }, now, orders) === true && calls.length === 1 && calls[0][0] === 'leg-stop-1' && calls[0][1].stop_price === '100.00');
   const after = db.sql.prepare("SELECT stop, stop0, order_body FROM bot_order_intents WHERE client_id = 'nc-s-1-AMD-1'").get();
   ok('the intent keeps the new stop, the first stop, and the new leg in its history', after.stop === 100 && after.stop0 === 98 && JSON.parse(after.order_body).legs.some((l) => l.id === 'leg-stop-2'));
@@ -67,11 +69,13 @@ function realD1() {
   ok('the move is journaled in plain words', ev && /^Stop trailed to \$100\.00 \(breakeven\), from \$98\.00/.test(ev.why) && ev.price === 100, ev && ev.why);
   const row2 = db.sql.prepare("SELECT * FROM bot_order_intents WHERE client_id = 'nc-s-1-AMD-1'").get();
   ok('never back: a looser stop is refused without a call', await O.trailIntent(db, broker, row2, { stop: 99, why: 'atr' }, now, orders) === false && calls.length === 1);
-  const failing = { async replace() { throw new Error('order is not replaceable'); } };
+  const failing = { ...reads, async replace() { throw new Error('order is not replaceable'); } };
   const orders2 = [{ ...orders[0], legs: [{ ...orders[0].legs[0], id: 'leg-stop-2', stop_price: '100.00' }] }];
+  open = orders2;
   ok('a refused replace keeps the old stop', await O.trailIntent(db, failing, row2, { stop: 101, why: 'atr' }, now + M5, orders2) === false
     && db.sql.prepare("SELECT stop FROM bot_order_intents WHERE client_id = 'nc-s-1-AMD-1'").get().stop === 100);
   ok('and is journaled as a guard', /Alpaca could not move the stop to \$101\.00 \(the trailing stop\): order is not replaceable; it stays at \$100\.00/.test(db.sql.prepare("SELECT why FROM bot_events WHERE kind = 'guard' ORDER BY ts DESC").get().why));
+  open = [];
   ok('no working stop order: waits, journaled, no call', await O.trailIntent(db, broker, row2, { stop: 101, why: 'atr' }, now + 2 * M5, []) === false && calls.length === 1);
 
   // The wiring

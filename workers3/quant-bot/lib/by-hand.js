@@ -15,7 +15,7 @@
 // changed in the book's own queue (service.js), so nothing here competes with the cycle.
 import { json } from './lab.js';
 import { sessionAt } from '../core/clock.js';
-import { WORKING, closeIntent, exitsOf, handOf, liveIntents, restoreProtection, splitsOf, syncIntents } from './orders.js';
+import { closeIntent, handOf, isStop, isTarget, liveIntents, moveExit, priceText, restoreProtection, splitsOf, syncIntents, tick, withLeg } from './orders.js';
 import { settleSplits } from './splits.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { LIVE_LABEL, liveBroker, liveConfigured, liveEnv } from './live.js';
@@ -89,33 +89,7 @@ export async function manualClose(env, { id, undo = false }, broker, now = Date.
   }
 }
 
-const tick = (p) => (p < 1 ? Math.round(p * 1e4) / 1e4 : Math.round(p * 100) / 100);
-const text = (p) => p.toFixed(p < 1 ? 4 : 2), usd = (p) => '$' + text(p);
-const isStop = (o) => o.type === 'stop' || o.type === 'stop_limit', isTarget = (o) => o.type === 'limit';
-const BUSY = new Set(['pending_new', 'pending_replace', 'pending_cancel']);   // Alpaca has not settled it: neither done nor changeable
-const DEAD = new Set(['canceled', 'expired', 'rejected', 'suspended', 'done_for_day', 'filled']);
-
-/** Move one resting exit to `price` and read it back → { order } confirmed | { order, soon } taken, not confirmed yet |
- *  { none } there is no such order | { error }. */
-async function moveExit(broker, row, is, field, price, pause) {
-  const leg = (await exitsOf(broker, row)).filter(is).sort((a, b) => Number(a.status === 'pending_replace') - Number(b.status === 'pending_replace'))[0];
-  if (!leg) return { none: true };
-  if (BUSY.has(leg.status)) return { error: 'Alpaca is still working on the last change. Try again in a moment' };
-  let placed = null, failed = null;
-  try { placed = await broker.replace(leg.id, { [field]: text(price) }); } catch (e) { failed = e; }
-  if (placed && (!placed.id || DEAD.has(placed.status))) failed = new Error('it answered ' + (placed.status || 'without an order'));
-  // A lost answer can still have moved it, and a taken one can still be refused: only the order itself says so.
-  const known = placed?.id ? { ...row, order_body: withHand(withLeg(row, placed), { ids: { ...handOf(row)?.ids, moved: placed.id } }) } : row;
-  for (let i = 0; i < TRIES; i++) {
-    if (i) await new Promise((done) => setTimeout(done, pause));
-    const now = await exitsOf(broker, known).catch(() => []);
-    const there = now.find((o) => is(o) && Math.abs(Number(o[field]) - price) < 1e-6 && WORKING.has(o.status) && !BUSY.has(o.status));
-    if (there) return { order: { ...there, group_id: there.group_id || leg.group_id } };
-    if (failed) break;
-  }
-  return failed ? { error: 'Alpaca said: ' + failed.message } : { order: { ...placed, group_id: placed.group_id || leg.group_id }, soon: true };
-}
-const withLeg = (row, order) => { const h = JSON.parse(row.order_body || '{}'); return JSON.stringify({ ...h, legs: [...(h.legs || []).filter((o) => o.id !== order.id), order] }); };
+const usd = (p) => '$' + priceText(p);
 
 const withHand = (body, hand) => { const h = JSON.parse(body || '{}'); return JSON.stringify({ ...h, hand: { ...(h.hand || {}), ...hand } }); };
 

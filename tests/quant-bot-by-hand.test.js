@@ -165,3 +165,29 @@ test('his own level moves raise no alert', async () => {
   const e = { id: 1, kind: 'stop-move', event_key: 'hand-stop-T1-1', symbol: 'AAA', ts: NOON, why: 'x' };
   assert.equal(eventItem(e), null); assert.equal(liveItem(e), null); assert.ok(eventItem({ ...e, event_key: 'trail-T1' }));
 });
+
+test('Helios trails the stop of a trade that has a target: the held stop is found, moved, and still counted as its protection', async (t) => {
+  for (const o of [{ side: 'long', to: [101.234, 103], px: 110, want: [101.23, 103] }, { side: 'short', stop: 110, target: 80, px: 95, to: [99, 97], want: [99, 97] }, { kind: 'oto', px: 110, to: [101, 103], want: [101, 103] }]) {
+    const w = world(t, o), trail = (stop) => ({ trails: [{ id: 'T1', stop, why: 'chandelier' }] }), M = 60_000;
+    await w.tick(NOON + M, trail(o.to[0]));
+    assert.equal(w.row().stop, o.want[0]); assert.match(w.exits(), new RegExp('stop@' + o.want[0]));
+    if (w.kind !== 'oto' && o.kind !== 'oto') assert.match(w.exits(), /limit@/, 'the target stays');
+    for (let i = 2; i < 5; i++) await w.tick(NOON + i * M);
+    await w.tick(NOON + 5 * M, trail(o.to[1])); await w.tick(NOON + 6 * M, trail(o.to[1])); await w.tick(NOON + 7 * M);
+    assert.equal(w.row().stop, o.want[1]); assert.equal(w.exits().match(/stop@/g).length, 1, 'one stop, never two');
+    assert.equal(w.events().filter((e) => e.kind === 'guard').length, 0, 'never read as unprotected'); assert.equal(w.calls.filter((c) => /^(submit|cancel|close)/.test(c)).length, 0);
+    assert.equal(w.events('trail-T1%').length, 2);
+    // Tony may still move it, and then it is his.
+    const mine = o.side === 'short' ? 96 : 104; assert.equal((await w.levels({ stop: mine }, NOON + 8 * M)).ok, true);
+    await w.tick(NOON + 9 * M, trail(o.side === 'short' ? 95.5 : 106)); assert.equal(w.row().stop, mine);
+  }
+});
+
+test('a trail Alpaca refuses, or answers and loses, leaves the stop where it says it is', async (t) => {
+  const no = world(t, { px: 110 }); no.refuse = 'order is not replaceable';
+  await no.tick(NOON + 60_000, { trails: [{ id: 'T1', stop: 101, why: 'breakeven' }] });
+  assert.equal(no.row().stop, 90); assert.equal(no.exits(), 'limit@120,stop@90'); assert.match(no.events('trail-error%')[0].why, /not replaceable; it stays at \$90\.00/);
+  const lost = world(t, { px: 110, kind: 'oto' }); lost.lose = true;
+  await lost.tick(NOON + 60_000, { trails: [{ id: 'T1', stop: 101, why: 'breakeven' }] });
+  assert.equal(lost.row().stop, 101); await lost.tick(NOON + 120_000); assert.match(lost.exits(), /^stop@101/);
+});
