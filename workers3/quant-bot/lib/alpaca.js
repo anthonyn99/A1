@@ -82,6 +82,13 @@ export function alpacaBroker({ key, secret, trade }, fetchFn = fetch) {
       }
       return { fills: out, complete: false };
     },
+    /** The stock's splits between two moments, by Alpaca's own list → [{ ex, ratio }] (lib/splits.js). */
+    async corporateActions(symbol, from, to) {
+      if (!SYMBOL.test(symbol)) throw new Error('Invalid split symbol');
+      const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+      const { corporate_actions: c = {} } = await send(ALPACA_DATA, '/v1/corporate-actions?' + new URLSearchParams({ symbols: symbol, types: 'forward_split,reverse_split', start: day(from), end: day(to), limit: '100' }));
+      return [...(c.forward_splits || []), ...(c.reverse_splits || [])].filter((s) => !s.symbol || s.symbol === symbol).map((s) => ({ ex: String(s.ex_date).slice(0, 10), ratio: s.new_rate / s.old_rate }));
+    },
     asset: (symbol) => {
       if (!SYMBOL.test(symbol)) throw new Error('Invalid asset symbol');
       return send(trade, '/v2/assets/' + encodeURIComponent(symbol));

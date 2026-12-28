@@ -51,7 +51,7 @@ async function updateOrder(db, row, order) {
   const prev = row.order_body ? JSON.parse(row.order_body) : {}, preceding = prev.legs || [];
   const legs = [...new Map([...preceding, ...(order.legs || [])].map((leg) => [leg.id, leg])).values()];
   await db.prepare("UPDATE bot_order_intents SET broker_id = ?, opened = COALESCE(opened, ?), order_body = ?, status = ? WHERE client_id = ?")
-    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}), ...(prev.closeWhy ? { closeWhy: prev.closeWhy } : {}), ...(prev.manual ? { manual: prev.manual } : {}), ...(prev.hand ? { hand: prev.hand } : {}), ...(prev.night ? { night: prev.night } : {}), ...(prev.check ? { check: prev.check } : {}), ...(prev.bench ? { bench: prev.bench } : {}) }), status, row.client_id).run();
+    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}), ...(prev.closeWhy ? { closeWhy: prev.closeWhy } : {}), ...(prev.manual ? { manual: prev.manual } : {}), ...(prev.hand ? { hand: prev.hand } : {}), ...(prev.night ? { night: prev.night } : {}), ...(prev.check ? { check: prev.check } : {}), ...(prev.bench ? { bench: prev.bench } : {}), ...(prev.splits ? { splits: prev.splits } : {}) }), status, row.client_id).run();
 }
 
 /** Batch 12 AQ4: the entry's forecast record (core/forecast.js expectAt) as JSON, or null for a row without one.
@@ -117,6 +117,16 @@ export function ownExits(row, orders) {
   for (const o of legs(orders.find((x) => x.id === row.broker_id))) known.add(o.id);
   return all.filter((o) => isClose(o, row) && WORKING.has(o.status) && (known.has(o.id) || known.has(o.replaces) || String(o.client_order_id || '').startsWith('stop-' + row.client_id + '-')));
 }
+/** This trade's exits working at Alpaca now, the held half of a bracket included (the open list can leave it out). */
+export async function exitsOf(broker, row) {
+  const [open, own] = await Promise.all([broker.orders(), row.broker_id ? broker.orderWithLegs(row.broker_id) : null]);
+  const seen = [...open, ...(own ? [own] : [])], ids = Object.values(handOf(row)?.ids || {}).filter((id) => !seen.some((o) => o.id === id || (o.legs || []).some((l) => l.id === id)));
+  return ownExits(row, [...seen, ...(await Promise.all(ids.map((id) => broker.orderWithLegs(id)))).filter(Boolean)]);
+}
+/** The stock splits this trade went through (lib/splits.js), oldest first: { at, from, day, ratio, fit?, watch? }. */
+export const splitsOf = (row) => { try { return (row.order_body && JSON.parse(row.order_body).splits) || []; } catch (e) { return []; } };
+/** New shares per share as Alpaca reported a fill at `ts`: what the stored fills were put on. */
+export const splitFactor = (row, ts) => splitsOf(row).reduce((f, s) => (ts < s.from ? f * s.ratio : f), 1);
 const orderRemaining = (order) => Number(order.qty) - Number(order.filled_qty || 0);
 const quantityHeld = (error) => error.status === 403 && /insufficient qty available/i.test(error.message);
 /** A fill's side as bot_fills stores it. Alpaca reports a short sale's opening fill as 'sell_short' (its docs list only
@@ -197,7 +207,10 @@ export async function repairFills(db, broker, now) {
       const orders = new Map();
       for (const id of idsFor(row)) {
         if (orders.has(id)) continue;
-        for (const o of legs(await broker.orderWithLegs(id))) orders.set(o.id, o);
+        for (const o of legs(await broker.orderWithLegs(id))) {
+          const f = splitFactor(row, Date.parse(o.filled_at || o.updated_at));   // Alpaca keeps a filled order in the shares of its day
+          orders.set(o.id, f === 1 ? o : { ...o, filled_qty: Number(o.filled_qty) * f, filled_avg_price: Number(o.filled_avg_price) / f });
+        }
       }
       for (const side of ['buy', 'sell']) {
         const filled = [...orders.values()].filter((o) => FILL_SIDE[o.side] === side && Number(o.filled_qty) > 0 && Number(o.filled_avg_price) > 0);
@@ -296,7 +309,7 @@ export function protectionState(row, orders, position) {
 
 export const activeProtection = (row, orders, position) => !!protectionState(row, orders, position);
 
-export async function restoreProtection(db, broker, row, at, position, orders) {
+export async function restoreProtection(db, broker, row, at, position, orders, said = 'Replaced a missing broker stop at the original risk price.') {
   if (activeProtection(row, orders, position)) return true;
   const parent = orders.find((order) => order.client_order_id === row.client_id && Number(order.qty) > Number(order.filled_qty || 0));
   let partial = null;
@@ -345,12 +358,13 @@ export async function restoreProtection(db, broker, row, at, position, orders) {
   }
   if (!placed.id) throw new Error('Alpaca did not confirm the replacement stop');
   history.legs = [...(history.legs || []), placed];
-  await db.prepare('UPDATE bot_order_intents SET order_body = ? WHERE client_id = ?').bind(JSON.stringify(history), row.client_id).run();
+  row.order_body = JSON.stringify(history);
+  await db.prepare('UPDATE bot_order_intents SET order_body = ? WHERE client_id = ?').bind(row.order_body, row.client_id).run();
   const sh = (n) => n + (n === 1 ? ' share' : ' shares');
   await logEvent(db, { key: (partial ? 'partial-' : 'protect-') + placed.id, ts: at, kind: 'stop-move', symbol: row.symbol,
     side: row.side, qty, price: row.stop, strategy: row.strategy, version: row.version,
     why: partial ? `The entry filled ${partial.filled} of ${partial.of} shares, so the rest was canceled and a stop at $${Number(row.stop).toFixed(2)} now protects the ${sh(qty)} held.`
-      : 'Replaced a missing broker stop at the original risk price.' });
+      : said });
   return true;
 }
 

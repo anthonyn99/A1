@@ -16,8 +16,15 @@ import { liveFresh, LIVE_STYLES } from './live-intent.js';
 import { unionHeld } from './live.js';
 import { stampEntries } from './outlook.js';
 
+const PREOPEN = new Set([562, 567]);   // 9:22 and 9:27
+
 export async function runPaper(env, now, inspect, execute, { broker = paperBroker(env), cache = globalThis.caches?.default, fetchFn = fetch, liveHeld = [] } = {}) {
   const clock = nyClock(now);
+  // A split's new shares before the first trade (lib/splits.js): two looks, only for what was held overnight.
+  if (PREOPEN.has(clock.minutes) && isTradingDay(clock.date)) {
+    const rows = unionHeld(await liveIntents(env.DB).catch(() => []), liveHeld);
+    return rows.some((row) => row.status === 'held') ? execute({ now, preopen: true, session: { date: clock.date, open: false } }) : { skipped: 'outside-session' };
+  }
   if (!isTradingDay(clock.date) || clock.minutes < 570 || clock.minutes > 970) return { skipped: 'outside-session' };
   let session, rows, intents;
   try {

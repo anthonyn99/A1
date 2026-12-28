@@ -40,6 +40,7 @@ export function eventItem(e) {
   if (e.kind === 'stop-move') {   // D9b: a trailed stop (orders.js trailIntent, key trail-…); a replaced missing stop is a guard
     // A partly filled entry's stop (orders.js restoreProtection, key partial-...) is routine, and its title says so.
     const partial = String(e.event_key || '').startsWith('partial-');
+    if (/^split-/.test(e.event_key || '')) return { key: 'ev:' + e.id, type: 'guards', ts: e.ts, symbol: e.symbol || null, title: clip(`Helios: ${e.symbol || ''} split, levels moved with it`, 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
     if (!String(e.event_key || '').startsWith('trail-')) return { key: 'ev:' + e.id, type: 'guards', ts: e.ts, symbol: e.symbol || null, title: clip(`Helios: ${e.symbol || ''} ${partial ? 'partly filled, stop placed' : 'stop replaced'}`, 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
     return { key: 'ev:' + e.id, type: 'trail', ts: e.ts, symbol: e.symbol || null,
       title: clip(`Helios: ${e.symbol || ''} stop ${e.side === 'short' ? 'lowered' : 'raised'}${e.price ? ' to ' + px(e.price) : ''}`, 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };

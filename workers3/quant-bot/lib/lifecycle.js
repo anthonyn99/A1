@@ -855,13 +855,13 @@ export async function getTrades({ DB }, url) {
   const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 30, 1), 365), since = Date.now() - days * 86_400_000;
   const journal = url.searchParams.get('journal') === '1';
   const { results } = await DB.prepare(
-    "SELECT o.client_id, o.strategy, o.version, o.symbol, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.stop AS stop_now, o.target, o.why, o.thesis, o.expect, o.opened, o.status, o.style, json_extract(o.order_body, '$.manual.at') AS asked, json_extract(o.order_body, '$.hand') AS hand, CASE WHEN o.status = 'closed' THEN NULL ELSE o.spec END AS spec, f.id AS fill_id, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    "SELECT o.client_id, o.strategy, o.version, o.symbol, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.stop AS stop_now, o.target, o.why, o.thesis, o.expect, o.opened, o.status, o.style, json_extract(o.order_body, '$.manual.at') AS asked, json_extract(o.order_body, '$.hand') AS hand, json_extract(o.order_body, '$.splits') AS splits, CASE WHEN o.status = 'closed' THEN NULL ELSE o.spec END AS spec, f.id AS fill_id, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
     (journal ? "WHERE (o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills GROUP BY client_id HAVING MAX(ts) >= ?)) OR o.status IN ('working','held','closing') " :
       "WHERE o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills GROUP BY client_id HAVING MAX(ts) >= ? ORDER BY MAX(ts) DESC LIMIT 1000) ") +
     "ORDER BY f.ts, f.id").bind(journal ? 0 : since).all();
   const by = new Map();
   for (const r of results) {
-    const t = by.get(r.client_id) || { id: r.client_id, strategy: r.strategy, version: r.version, symbol: r.symbol, side: r.side, entry: r.entry_price, stop: r.stop, stopNow: r.stop_now, target: r.target, why: r.why, thesis: r.thesis, expect: r.expect, opened: r.opened, qty: 0, cash: 0, closed: 0, status: r.status, asked: r.asked, hand: parseReport(r.hand), style: r.style, spec: r.spec, fills: [] };
+    const t = by.get(r.client_id) || { id: r.client_id, strategy: r.strategy, version: r.version, symbol: r.symbol, side: r.side, entry: r.entry_price, stop: r.stop, stopNow: r.stop_now, target: r.target, why: r.why, thesis: r.thesis, expect: r.expect, opened: r.opened, qty: 0, cash: 0, closed: 0, status: r.status, asked: r.asked, hand: parseReport(r.hand), splits: parseReport(r.splits), style: r.style, spec: r.spec, fills: [] };
     if ((r.side === 'long') === (r.fside === 'buy')) t.qty += r.qty; else t.out = (t.out || 0) + r.qty;
     t.cash += (r.fside === 'sell' ? 1 : -1) * r.qty * r.price;
     t.closed = Math.max(t.closed, r.ts);
@@ -896,6 +896,7 @@ export async function getTrades({ DB }, url) {
       ...(journal && t.spec ? { hold: holdOf(t.spec, { style: t.style, side: t.side }) } : {}),   // when an open trade runs out of time (2026-12-28)
       ...(journal ? { status: t.status, stop: t.stop, stopNow: t.stopNow, target: t.target, entry: t.entry, why: t.why, thesis: t.thesis, exitWhy: exit ? exit.why : null,
         ...(flat ? (exit && String(exit.why).startsWith(MANUAL_WHY) ? { closedBy: 'tony' } : {}) : t.asked ? { closeAsked: t.asked } : {}),   // 2026-12-28: closed, or asked to be, by Tony (lib/by-hand.js)
+        ...(t.splits?.length ? { splits: t.splits.map((s) => ({ at: s.at, ratio: s.ratio })) } : {}),   // the fills below are already on these shares (lib/splits.js)
         ...(t.hand ? { hand: { stop: t.hand.stop ?? null, target: t.hand.target ?? null } } : {}),
         stopMoves: ev.filter((e) => e.kind === 'stop-move').map((e) => ({ at: e.ts, why: e.why })), fills: t.fills } : {}) };
   });

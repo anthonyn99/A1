@@ -15,7 +15,8 @@
 // changed in the book's own queue (service.js), so nothing here competes with the cycle.
 import { json } from './lab.js';
 import { sessionAt } from '../core/clock.js';
-import { WORKING, closeIntent, handOf, liveIntents, ownExits, restoreProtection, syncIntents } from './orders.js';
+import { WORKING, closeIntent, exitsOf, handOf, liveIntents, restoreProtection, splitsOf, syncIntents } from './orders.js';
+import { settleSplits } from './splits.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { LIVE_LABEL, liveBroker, liveConfigured, liveEnv } from './live.js';
 import { paperBroker } from './alpaca.js';
@@ -28,6 +29,7 @@ export function manualAsk(row) {
 }
 
 const TRIES = 5, PAUSE = 600;
+const splitting = (row) => `${row.symbol} just split and Alpaca has not changed the shares yet. Try again later`;
 const no = (error, status = 409) => ({ ok: false, error, status });
 
 /** The closing order's fills, once they cover the position; null when they have not all come within a few seconds. */
@@ -60,6 +62,7 @@ export async function manualClose(env, { id, undo = false }, broker, now = Date.
   catch (e) { return no('Alpaca could not be read, so nothing was sent: ' + e.message, 502); }
   const position = positions.find((p) => p.symbol === row.symbol && p.side === row.side);
   if (!position) return no(`Alpaca no longer holds ${row.symbol}. The journal catches up within a minute`);
+  if ((await settleSplits(db, broker, [row], [position], now, { refit: false })).waiting.size) return no(splitting(row));
 
   await db.prepare("UPDATE bot_order_intents SET order_body = json_set(COALESCE(order_body, '{}'), '$.manual', json(?)) WHERE client_id = ?").bind(JSON.stringify({ at: now }), id).run();
   const done = (state, extra) => ({ ok: true, state, symbol: row.symbol, ...extra });
@@ -91,13 +94,6 @@ const text = (p) => p.toFixed(p < 1 ? 4 : 2), usd = (p) => '$' + text(p);
 const isStop = (o) => o.type === 'stop' || o.type === 'stop_limit', isTarget = (o) => o.type === 'limit';
 const BUSY = new Set(['pending_new', 'pending_replace', 'pending_cancel']);   // Alpaca has not settled it: neither done nor changeable
 const DEAD = new Set(['canceled', 'expired', 'rejected', 'suspended', 'done_for_day', 'filled']);
-
-/** This trade's exits working at Alpaca now, the held half of a bracket included (the open list can leave it out). */
-async function exitsOf(broker, row) {
-  const [open, own] = await Promise.all([broker.orders(), row.broker_id ? broker.orderWithLegs(row.broker_id) : null]);
-  const seen = [...open, ...(own ? [own] : [])], ids = Object.values(handOf(row)?.ids || {}).filter((id) => !seen.some((o) => o.id === id || (o.legs || []).some((l) => l.id === id)));
-  return ownExits(row, [...seen, ...(await Promise.all(ids.map((id) => broker.orderWithLegs(id)))).filter(Boolean)]);
-}
 
 /** Move one resting exit to `price` and read it back → { order } confirmed | { order, soon } taken, not confirmed yet |
  *  { none } there is no such order | { error }. */
@@ -135,6 +131,9 @@ export async function manualLevels(env, { id, stop = null, target = null }, brok
   let position;
   try { position = await broker.position(row.symbol); } catch (e) { return no('Alpaca could not be read, so nothing was changed: ' + e.message, 502); }
   if (!position || position.side !== row.side) return no(`Alpaca no longer holds ${row.symbol}. The journal catches up within a minute`);
+  const split = await settleSplits(db, broker, [row], [position], now);   // his levels are typed on today's shares, so the trade is first
+  if (split.waiting.size) return no(splitting(row));
+  if (split.unfit.size) return no(`${row.symbol} just split and its orders are still being moved to the new shares. Try again in a minute`);
 
   const long = row.side !== 'short', px = Number(position.current_price), wasStop = Number(row.stop), wasTarget = row.target == null ? null : Number(row.target);
   const s = stop == null ? null : tick(stop), t = target == null ? null : tick(target);
@@ -182,8 +181,8 @@ export async function manualLevels(env, { id, stop = null, target = null }, brok
 /** A target only the bot watches (no order at Alpaca for it): why this position closes now, or null. */
 export function handTarget(row, position) {
   const h = handOf(row), t = Number(row.target), px = Number(position?.current_price);
-  if (!h?.watch || !(t > 0) || !(px > 0) || !(row.side === 'short' ? px <= t : px >= t)) return null;
-  return `TP hit: the target Tony set, ${usd(t)}, was reached; closed`;
+  if (!(h?.watch || splitsOf(row).at(-1)?.watch) || !(t > 0) || !(px > 0) || !(row.side === 'short' ? px <= t : px >= t)) return null;
+  return `TP hit: the target${Number(h?.target) > 0 ? ' Tony set' : ''}, ${usd(t)}, was reached; closed`;
 }
 
 /** Both routes: checked here, run in the book's own queue. */

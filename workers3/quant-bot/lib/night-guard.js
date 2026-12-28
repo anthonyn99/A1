@@ -13,6 +13,7 @@
 import { sessionAt } from '../core/clock.js';
 import { SIP_DELAY } from './alpaca.js';
 import { WORKING, cancelsSettled, legs, nightDue } from './orders.js';
+import { settleSplits } from './splits.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -105,7 +106,9 @@ export async function nightGuard(env, at, makeBroker) {
     const [{ settings }, state, over] = await Promise.all([readSettings(db), readBotState(db), main === db ? null : readSettings(main)]);
     if (settings.mode !== 'paper' || state.killPending || (over && over.settings.mode !== 'paper')) return out;
     const broker = makeBroker(settings), positions = new Map((await broker.positions()).map((p) => [p.symbol, p]));
-    const held = rows.filter((r) => positions.get(r.symbol)?.side === r.side);
+    // A split's new prices start at 8 PM: the stop is read on the same shares as the price, or not at all (lib/splits.js).
+    const { waiting } = await settleSplits(db, broker, rows, [...positions.values()], at, { refit: false });
+    const held = rows.filter((r) => positions.get(r.symbol)?.side === r.side && !waiting.has(r.client_id));
     out.checked = held.length;
     if (!held.length) return out;
     const end = at - SIP_DELAY, symbols = [...new Set(held.map((r) => r.symbol))], bars = {};

@@ -9,6 +9,7 @@
 // Usage: one Alpaca page a 100 fills and three small reads, once a day. Nothing here writes a trade; lib/orders.js
 // repairFills adds a fill the record lacks.
 import { json } from './lab.js';
+import { splitFactor } from './orders.js';
 import { nyClock } from '../core/clock.js';
 import { isTradingDay } from '../core/holidays.js';
 
@@ -60,7 +61,8 @@ export async function checkBooks({ DB: db }, broker, now, days = BOOKS_DAYS) {
   const inside = (f) => nyClock(f.ts).date >= first;
   const raw = await broker.fillsAll(since);
   const there = raw.fills.map((f) => ({ symbol: f.symbol, side: f.side, ts: Date.parse(f.transaction_time), qty: Number(f.qty), price: Number(f.price) })).filter(inside);
-  const mine = (stored.results || []).filter(inside);
+  // A trade a split touched keeps its fills on the new shares (lib/splits.js); Alpaca lists them as they filled.
+  const mine = (stored.results || []).filter((f) => inside(f) && !String(f.id).startsWith('split-')).map((f) => { const x = splitFactor(f, f.ts); return x === 1 ? f : { ...f, qty: f.qty / x, price: f.price * x }; });
   // Audit finding 8: equal totals per stock and day can hide a fill stored under the wrong trade. Each stored fill keeps
   // Alpaca's own fill id, so the broker's fill says which order it was; that order must be one of the trade's own.
   const brokerById = new Map(raw.fills.map((f) => [String(f.id), f]));
