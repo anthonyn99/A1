@@ -16,7 +16,7 @@ import { flushOutbox } from './lib/outbox.js';
 import { refreshWatchlist } from './lib/watchlist.js';
 import { feedEvents } from './lib/desk-feed.js';
 import { booksTick } from './lib/books.js';
-import { manualClose } from './lib/manual-close.js';
+import { manualClose, manualLevels } from './lib/by-hand.js';
 import { nightGuard } from './lib/night-guard.js';
 import { noteSteps, staleBeat } from './lib/issues.js';
 import { nyClock } from './core/clock.js';
@@ -56,13 +56,13 @@ export class CortexExecution extends DurableObject {
     return this.#serial(() => recheckKill(this.env, paperBroker(this.env)));
   }
 
-  /** Tony closes one position by hand (lib/manual-close.js), in the same queue as the cycle. */
-  closeTrade(ask) {
-    return this.#serial(() => manualClose(this.env, ask, paperBroker(this.env)));
+  /** Tony closes a position, or moves its stop and target, by hand (lib/by-hand.js), in the same queue as the cycle. */
+  closeTrade(ask, live) {
+    return this.#serial(() => manualClose(live ? liveEnv(this.env) : this.env, ask, live ? liveBroker(this.env) : paperBroker(this.env)));
   }
 
-  liveCloseTrade(ask) {
-    return this.#serial(() => manualClose(liveEnv(this.env), ask, liveBroker(this.env)));
+  tradeLevels(ask, live) {
+    return this.#serial(() => manualLevels(live ? liveEnv(this.env) : this.env, ask, live ? liveBroker(this.env) : paperBroker(this.env)));
   }
 
   liveRecheck() {

@@ -51,7 +51,7 @@ async function updateOrder(db, row, order) {
   const prev = row.order_body ? JSON.parse(row.order_body) : {}, preceding = prev.legs || [];
   const legs = [...new Map([...preceding, ...(order.legs || [])].map((leg) => [leg.id, leg])).values()];
   await db.prepare("UPDATE bot_order_intents SET broker_id = ?, opened = COALESCE(opened, ?), order_body = ?, status = ? WHERE client_id = ?")
-    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}), ...(prev.closeWhy ? { closeWhy: prev.closeWhy } : {}), ...(prev.manual ? { manual: prev.manual } : {}), ...(prev.night ? { night: prev.night } : {}), ...(prev.check ? { check: prev.check } : {}), ...(prev.bench ? { bench: prev.bench } : {}) }), status, row.client_id).run();
+    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}), ...(prev.closeWhy ? { closeWhy: prev.closeWhy } : {}), ...(prev.manual ? { manual: prev.manual } : {}), ...(prev.hand ? { hand: prev.hand } : {}), ...(prev.night ? { night: prev.night } : {}), ...(prev.check ? { check: prev.check } : {}), ...(prev.bench ? { bench: prev.bench } : {}) }), status, row.client_id).run();
 }
 
 /** Batch 12 AQ4: the entry's forecast record (core/forecast.js expectAt) as JSON, or null for a row without one.
@@ -109,6 +109,14 @@ export async function submitEntry(db, broker, p, row, qty, now, check = null) {
 export const legs = (order) => [order, ...(order?.legs || [])].filter(Boolean);
 const isClose = (o, row) => o.symbol === row.symbol && o.side === CLOSE_ACTION[row.side];
 const idsFor = (row) => new Set([row.broker_id, row.close_id, ...legs(row.order_body ? JSON.parse(row.order_body) : null).map((o) => o.id)].filter(Boolean));
+/** What Tony set by hand on this trade (lib/by-hand.js): { stop, target, watch, at }, or null. */
+export const handOf = (row) => { try { return (row.order_body && JSON.parse(row.order_body).hand) || null; } catch (e) { return null; } };
+/** This trade's own working exits among `orders` (their legs too), one per order, whatever replaced them included. */
+export function ownExits(row, orders) {
+  const known = idsFor(row), all = [...new Map(orders.flatMap(legs).map((o) => [o.id, o])).values()];
+  for (const o of legs(orders.find((x) => x.id === row.broker_id))) known.add(o.id);
+  return all.filter((o) => isClose(o, row) && WORKING.has(o.status) && (known.has(o.id) || known.has(o.replaces) || String(o.client_order_id || '').startsWith('stop-' + row.client_id + '-')));
+}
 const orderRemaining = (order) => Number(order.qty) - Number(order.filled_qty || 0);
 const quantityHeld = (error) => error.status === 403 && /insufficient qty available/i.test(error.message);
 /** A fill's side as bot_fills stores it. Alpaca reports a short sale's opening fill as 'sell_short' (its docs list only
@@ -239,8 +247,10 @@ export function exitWhy(row, orderId, price) {
   const o = legs(h).find((x) => x.id === orderId);
   const type = o && o.type;
   const entry = Number(row.entry_price), s0 = Number(row.stop0 || row.stop), sNow = Number(o && o.stop_price) || Number(row.stop);
-  if (type === 'limit') return 'TP hit' + at + (Number(o.limit_price) > 0 ? ' (target ' + usd(o.limit_price) + ')' : '') + '.';
+  const byHand = (level, px) => Number(h.hand?.[level]) > 0 && Math.abs(h.hand[level] - px) < 0.005;
+  if (type === 'limit') return 'TP hit' + at + (Number(o.limit_price) > 0 ? ' (target ' + usd(o.limit_price) + (byHand('target', Number(o.limit_price)) ? ', set by Tony' : '') + ')' : '') + '.';
   if (type === 'trailing_stop') return 'Trail stop hit' + at + '.';
+  if ((type === 'stop' || type === 'stop_limit') && byHand('stop', sNow)) return 'SL hit' + at + ' (stop ' + usd(sNow) + ', set by Tony).';
   if (type === 'stop' || type === 'stop_limit') {
     const long = row.side !== 'short', moved = sNow > 0 && s0 > 0 && Math.abs(sNow - s0) > 0.005;
     if (moved && entry > 0 && Math.abs(sNow - entry) <= Math.max(0.01, entry * 0.0005)) return 'Breakeven stop hit' + at + ' (the stop was moved to the entry, ' + usd(sNow) + ').';
@@ -267,7 +277,9 @@ export function protectionState(row, orders, position) {
   const owned = (o) => known.has(o.id) || String(o.client_order_id || '').startsWith('stop-' + row.client_id + '-');
   const closing = orders.flatMap(legs).filter((o) => isClose(o, row) && owned(o));
   const stop = (o) => o.type === 'stop' || o.type === 'stop_limit';
-  const floor = Number(row.stop0 ?? row.stop), long = row.side !== 'short';
+  // A stop Tony set by hand may sit looser than the plan's: then his is the one to hold it to.
+  const long = row.side !== 'short', plan = Number(row.stop0 ?? row.stop), his = Number(handOf(row)?.stop);
+  const floor = his > 0 ? (long ? Math.min(plan, his) : Math.max(plan, his)) : plan;
   const tightEnough = (o) => { const px = Number(o.stop_price); return px > 0 && floor > 0 && (long ? px >= floor - 0.005 : px <= floor + 0.005); };
   if (closing.some((o) => stop(o) && ACTIVE.has(o.status) && o.status !== 'pending_replace' && orderRemaining(o) >= qty && tightEnough(o))) return 'stop';
   if (closing.some((o) => o.type === 'market' && o.id === row.close_id && ACTIVE.has(o.status) && orderRemaining(o) >= qty)) return 'exiting';

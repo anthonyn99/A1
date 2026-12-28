@@ -36,6 +36,7 @@ export function eventItem(e) {
     return { key: 'ev:' + e.id, type: night ? 'overnight' : 'trades', ts: e.ts, symbol: e.symbol || null,
       title: clip(`Helios${night ? ' (outside hours)' : ''}: ${verb} ${e.qty ?? ''} ${e.symbol || ''}${e.price ? ' at ' + px(e.price) : ''}`.replace(/\s+/g, ' '), 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
   }
+  if (String(e.event_key || '').startsWith('hand-')) return null;   // a stop or target Tony moved himself is his doing: no alert
   if (e.kind === 'stop-move') {   // D9b: a trailed stop (orders.js trailIntent, key trail-…); a replaced missing stop is a guard
     // A partly filled entry's stop (orders.js restoreProtection, key partial-...) is routine, and its title says so.
     const partial = String(e.event_key || '').startsWith('partial-');

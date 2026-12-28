@@ -2,13 +2,13 @@ import { flattenDue, lossCloses } from '../core/risk-book.js';
 import { dayStyle } from '../core/scalp.js';
 import { nyClock } from '../core/clock.js';
 import { reconcile, deployedOf } from './reconcile.js';
-import { clientId, closeIntent, liveIntents, nightDue, paperEntries, repairFills, restoreProtection, scaleOutIntent, syncIntents, trailIntent } from './orders.js';
+import { clientId, closeIntent, handOf, liveIntents, nightDue, paperEntries, repairFills, restoreProtection, scaleOutIntent, syncIntents, trailIntent } from './orders.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { readMarketContext } from './context.js';
 import { noteSlot } from './lifecycle.js';
 import { weeklyGuard } from './live-guard.js';
 import { recheckKill } from './kill.js';
-import { MANUAL_WHY, manualAsk } from './manual-close.js';
+import { MANUAL_WHY, handTarget, manualAsk } from './by-hand.js';
 
 const MIN = 60000;
 const bySymbol = (positions) => new Map(positions.map((row) => [row.symbol, row]));
@@ -95,7 +95,7 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
       if (carry) protective = false;
       const why = carry ? 'A short carried past its entry session; covering immediately' : nightDue(row) ? 'The stop was hit overnight and the overnight exit did not fill in full; closing the rest at the open'
         : session.open && manualAsk(row) ? MANUAL_WHY : time ? 'End of day: flat by the session close'
-        : lossHit && lossCloses(row.style, L) ? lossWhy : exitReasons.get(row.client_id);
+        : lossHit && lossCloses(row.style, L) ? lossWhy : exitReasons.get(row.client_id) || (session.open ? handTarget(row, raw.get(row.symbol)) : null);
       const pending = working.get(row.client_id);
       // An unfilled entry works for 30 minutes from when it was PLACED. It counted from the signal bar until 2026-12-04:
       // a daily strategy's bar is the previous session's, so every daily limit entry was canceled on the next minute
@@ -127,7 +127,7 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
       // AQ7: a partial exit due this bar (it puts a stop on the rest itself; the next minute's check confirms it).
       else if (raw.has(row.symbol) && scaleTo.has(row.client_id) && row.status === 'held') {
         const part = {};
-        await scaleOutIntent(db, broker, row, scaleTo.get(row.client_id), scheduledAt, orders, raw.get(row.symbol), part);
+        await scaleOutIntent(db, broker, row, handOf(row)?.stop ? { ...scaleTo.get(row.client_id), then: 'hold' } : scaleTo.get(row.client_id), scheduledAt, orders, raw.get(row.symbol), part);
         if (part.protected === false) {
           protective = false;
           await logEvent(db, { key: 'pending-stop-' + row.client_id + '-' + Math.floor(scheduledAt / (15 * MIN)),
@@ -137,7 +137,8 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
       }
       else if (raw.has(row.symbol) && await restoreProtection(db, broker, row, scheduledAt, raw.get(row.symbol), orders)) {
         // D5: protected this tick, so the stop may move toward profit (a trailing stop or breakeven).
-        if (trailTo.has(row.client_id) && row.status === 'held') await trailIntent(db, broker, row, trailTo.get(row.client_id), scheduledAt, orders);
+        // One Tony set by hand stays where he put it (lib/by-hand.js).
+        if (trailTo.has(row.client_id) && row.status === 'held' && !handOf(row)?.stop) await trailIntent(db, broker, row, trailTo.get(row.client_id), scheduledAt, orders);
       } else if (raw.has(row.symbol)) {
         protective = false;
         await logEvent(db, { key: 'pending-stop-' + row.client_id + '-' + Math.floor(scheduledAt / (15 * MIN)),
