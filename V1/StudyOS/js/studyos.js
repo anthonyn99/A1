@@ -3900,16 +3900,7 @@ function renderCalendar() {
       box.onclick = e => {
         e.stopPropagation();
         if (_sosCalLinesOnly()) { sosOpenDay(dateStr); return; }
-        task.done = !task.done;
-        persistTasks();
-        box.classList.toggle('on', task.done);
-        row.classList.toggle('done', task.done);
-        box.innerHTML = task.done ? SOI.checkBold : '';
-        // Sync to Veda TaskHub
-        if (window._vedaTogTask) window._vedaTogTask('t_' + task.id, task.done);
-        // refresh class tasks panel if open
-        const cls2 = classes.find(c => c.id === currentClassId);
-        if (cls2) renderClassTasks(cls2);
+        toggleTaskDone(task.id);
       };
       const label = document.createElement('span');
       label.textContent = task.name + (task.dueTime ? ' · ' + _sosFmtTime(task.dueTime) : '');
