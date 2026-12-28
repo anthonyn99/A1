@@ -51,7 +51,7 @@ async function updateOrder(db, row, order) {
   const prev = row.order_body ? JSON.parse(row.order_body) : {}, preceding = prev.legs || [];
   const legs = [...new Map([...preceding, ...(order.legs || [])].map((leg) => [leg.id, leg])).values()];
   await db.prepare("UPDATE bot_order_intents SET broker_id = ?, opened = COALESCE(opened, ?), order_body = ?, status = ? WHERE client_id = ?")
-    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}), ...(prev.closeWhy ? { closeWhy: prev.closeWhy } : {}), ...(prev.night ? { night: prev.night } : {}), ...(prev.check ? { check: prev.check } : {}), ...(prev.bench ? { bench: prev.bench } : {}) }), status, row.client_id).run();
+    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}), ...(prev.closeWhy ? { closeWhy: prev.closeWhy } : {}), ...(prev.manual ? { manual: prev.manual } : {}), ...(prev.night ? { night: prev.night } : {}), ...(prev.check ? { check: prev.check } : {}), ...(prev.bench ? { bench: prev.bench } : {}) }), status, row.client_id).run();
 }
 
 /** Batch 12 AQ4: the entry's forecast record (core/forecast.js expectAt) as JSON, or null for a row without one.

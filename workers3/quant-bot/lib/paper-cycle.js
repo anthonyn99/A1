@@ -8,6 +8,7 @@ import { readMarketContext } from './context.js';
 import { noteSlot } from './lifecycle.js';
 import { weeklyGuard } from './live-guard.js';
 import { recheckKill } from './kill.js';
+import { MANUAL_WHY, manualAsk } from './manual-close.js';
 
 const MIN = 60000;
 const bySymbol = (positions) => new Map(positions.map((row) => [row.symbol, row]));
@@ -33,7 +34,7 @@ async function markRisk(db, broker, session, status, book, limits, at) {
     startingEquity: book.startingEquity, book: book.book, equity: book.equity, peak: book.peak, dayPnl: book.dayPnl,
     ...deployedOf(book, status, session.date), positions: book.positions,
     pending: book.pending, guard: book.risk, buyingPower: book.buyingPower };
-  if (fresh || (book.risk.state === 'halt' && !status.halted) || status.errors || pauseDay !== (status.pauseDay || null) || !status.peak || book.peak > status.peak || status.book !== book.book) {
+  if (fresh || (book.risk.state === 'halt' && !status.halted) || status.errors || pauseDay !== (status.pauseDay || null) || !status.peak || book.peak > status.peak || status.book !== book.book || status.recount) {
     await db.prepare('UPDATE bot_state SET last_check = ?, snapshot = ?, errors = 0, halted = COALESCE(halted, ?) WHERE id = 1')
       .bind(at, JSON.stringify(state), book.risk.state === 'halt' ? book.risk.why : null).run();
   }
@@ -92,7 +93,8 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
       const carry = row.side === 'short' && nyClock(row.opened || row.requested).date < session.date;
       const time = isTimed(row, session) || (session.closedForDay && dayStyle(row.style));
       if (carry) protective = false;
-      const why = carry ? 'A short carried past its entry session; covering immediately' : nightDue(row) ? 'The stop was hit overnight and the overnight exit did not fill in full; closing the rest at the open' : time ? 'End of day: flat by the session close'
+      const why = carry ? 'A short carried past its entry session; covering immediately' : nightDue(row) ? 'The stop was hit overnight and the overnight exit did not fill in full; closing the rest at the open'
+        : session.open && manualAsk(row) ? MANUAL_WHY : time ? 'End of day: flat by the session close'
         : lossHit && lossCloses(row.style, L) ? lossWhy : exitReasons.get(row.client_id);
       const pending = working.get(row.client_id);
       // An unfilled entry works for 30 minutes from when it was PLACED. It counted from the signal bar until 2026-12-04:

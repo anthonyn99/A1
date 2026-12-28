@@ -16,6 +16,7 @@ import { flushOutbox } from './lib/outbox.js';
 import { refreshWatchlist } from './lib/watchlist.js';
 import { feedEvents } from './lib/desk-feed.js';
 import { booksTick } from './lib/books.js';
+import { manualClose } from './lib/manual-close.js';
 import { nightGuard } from './lib/night-guard.js';
 import { noteSteps, staleBeat } from './lib/issues.js';
 import { nyClock } from './core/clock.js';
@@ -53,6 +54,15 @@ export class CortexExecution extends DurableObject {
   /** Audit 2026-12-22 finding 4: the kill switch's recheck, in the same queue as the cycle. */
   recheck() {
     return this.#serial(() => recheckKill(this.env, paperBroker(this.env)));
+  }
+
+  /** Tony closes one position by hand (lib/manual-close.js), in the same queue as the cycle. */
+  closeTrade(ask) {
+    return this.#serial(() => manualClose(this.env, ask, paperBroker(this.env)));
+  }
+
+  liveCloseTrade(ask) {
+    return this.#serial(() => manualClose(liveEnv(this.env), ask, liveBroker(this.env)));
   }
 
   liveRecheck() {

@@ -32,6 +32,7 @@ import { getAccount } from './lib/account.js';
 import { putMarketContext } from './lib/context.js';
 import { killBot, latchKill, recheckKill } from './lib/kill.js';
 import { killLive } from './lib/live-guard.js';
+import { postCloseTrade } from './lib/manual-close.js';
 import { LIVE_LABEL, liveBroker, liveConfigured, liveEnv } from './lib/live.js';
 import { getLiveBook, getLiveToday, getLiveTrades, postDemote, postEnroll, postResume } from './lib/live-routes.js';
 import { getLifecycle, getFires, postReplay, postStage, postSessions, getTrades } from './lib/lifecycle.js';
@@ -226,6 +227,7 @@ const ROUTES = {
   'POST /live/kill': async (req, env) => alertNow(env, await killLive(env, await req.json().catch(() => null))),   // Batch 13: Live (mock) only
   'POST /bot/recheck': async (req, env) => alertNow(env, await postRecheck(env, 'paper', await req.json().catch(() => null))),   // audit 2026-12-22 finding 4
   'POST /live/recheck': async (req, env) => alertNow(env, await postRecheck(env, 'live', await req.json().catch(() => null))),
+  'POST /trades/close': async (req, env) => alertNow(env, await postCloseTrade(env, await req.json().catch(() => null))),   // Tony's own close (lib/manual-close.js)
   'GET /live': (req, env) => getLiveBook(env), 'GET /live/trades': (req, env, url) => getLiveTrades(env, url), 'GET /live/today': (req, env, url) => getLiveToday(req, env, url),
   'POST /live/enroll': async (req, env) => postEnroll(env, await req.json().catch(() => null)),   // lib/live-routes.js
   'POST /live/demote': async (req, env) => postDemote(env, await req.json().catch(() => null)), 'POST /live/resume': async (req, env) => postResume(env, await req.json().catch(() => null)),
