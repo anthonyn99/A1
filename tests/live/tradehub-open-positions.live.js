@@ -65,7 +65,7 @@ const journal = { savedAt: CLOCK - 3600000,
       f = await fits(); ok('...nothing cut, sideways, against an edge or without its P&L on screen', f.page && f.cut === 0 && f.tight === 0 && f.blank === 0, f);
       await show('open-paper-' + w);
       await js(`${S}.querySelector('[data-open-pos="NVDA"]').click(); 1`);
-      ok('...a click opens the trade, which says when it expires too', await until("/Expires \\w+day, /.test((document.querySelector('[data-trade-expires]')||{}).textContent || '')"));
+      ok('...a click opens the trade, which says when it expires too', await until("/Expires\\w+day, /.test((document.querySelector('[data-position-editor=\"NVDA\"] .tbpe-stat.is-exp')||{}).textContent || '')"));
       await sleep(400); await shot('open-trade-' + w);
       await js("window._tbOps.journal.closeModal(); 1");
 

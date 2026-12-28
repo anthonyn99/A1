@@ -134,7 +134,7 @@ const D = 86400000;
       ok('Details keeps the fills, and the chart is gone with its tab', await js(`return !${P} && document.querySelectorAll('.tbmd-legs').length === 1;`)); await shot('pos-details-' + w);
       await shut();
       // Rulebook 22: opened and closed again and again, the page keeps nothing of it.
-      const count = async () => { await c.send('HeapProfiler.collectGarbage'); await sleep(200); await c.send('HeapProfiler.collectGarbage'); return c.send('Memory.getDOMCounters'); };
+      const count = async () => { await c.send('HeapProfiler.collectGarbage'); await sleep(200); await c.send('HeapProfiler.collectGarbage'); return (await c.send('Memory.getDOMCounters')).result; };
       for (let i = 0; i < 3; i++) { await open('AAPL'); await sleep(250); await shut(); }
       const m0 = await count(); for (let i = 0; i < 8; i++) { await open(i % 2 ? 'AMD' : 'AAPL'); await sleep(250); await shut(); } await sleep(800);
       const m1 = await count();
