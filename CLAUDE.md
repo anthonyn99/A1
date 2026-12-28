@@ -230,6 +230,9 @@ here in full and wins over any older doc:
 - **The Scanner, linked to Helios** ("the Scanner's setups", "what did the Scanner learn", the Scorecard; 2026-12-25): the Scanner takes its new
   strategies from Helios after every session, tests them on Saturdays and reviews its own calls. Read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\scanner-helios.md`; artifact chapter `#scanhelios` (chapter 43) + the repo copy.
+- **Helios sees everything** ("continue Helios evidence"; Batch 22, 2026-12-28, HE0-HE8: earnings rules, Orca's debriefs and every ledger for the
+  Scouts, look-alike positions, insider buying, a fairer luck check): read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\helios-evidence.md`;
+  tick it, log it and update the artifact's `#evidence` section (chapter 44) + the repo copy after every sub-step.
 - **A new PC** ("I switched PCs", "set up TradeHub here"; rulebook 21): clone A1 and A1-Priv side by side, then run
   `C:\Users\antho\Desktop\A1-Priv\tools\pc-setup.ps1`; what stays local and why is A1-Priv
   `docs/TradeHub/new-pc.md` (keep it true: anything new that lives only on a PC joins it in the same change).
