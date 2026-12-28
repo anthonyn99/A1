@@ -74,6 +74,13 @@ const journal = { savedAt: CLOCK - 3600000,
       await js(`${S}.querySelector('[data-open-more]').click(); 1`);
       ok('...more on a press, then fewer', await js(`return ${S}.querySelectorAll('.tbop-c').length === ${w < 600 ? 28 : 30};`));
       await js("window._tbOps.openPositions.showFewer(); 1");
+      // Iris (rulebook 23): reads the section on screen, answers when Helios's positions expire, and opens the whole list.
+      await js("import('./TradeHub/iris/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1"); await until('window.__tbNeoApp && window.__tbNeoApp.session', 8000);
+      const read = (id) => js(`const R = (await import(new URL('TradeHub/iris/registry.js', location.href).href)).Registry; return JSON.stringify(await R.reader('${id}').def.read({}));`).then(JSON.parse);
+      const seen = await read('journal.open'), ends = await read('cortex.expiries');
+      ok('Iris reads the open section and each expiry', seen.open === 40 && ends.open === 4 && ends.positions[0].symbol === 'SPY' && /^Thursday, November 12, /.test(ends.positions[0].expires) && ends.positions[1].held === cards[1][2].replace(' held', ''), { seen: seen.open, ends });
+      const all = JSON.parse(await js("return JSON.stringify(await window.__tbNeoApp.session.actions.run('journal.openPositions', { show: 'all' }, { who: 'tony' }));"));
+      ok('...and shows all of them, undoable', all.ok && await js(`return ${S}.querySelectorAll('.tbop-c').length === 40;`) && await js(`await window.__tbNeoApp.session.actions.undo(); return ${S}.querySelectorAll('.tbop-c').length < 10;`), all);
       ok('Helios Live (mock): its one open trade', await book('live', 1));
       await js(`document.querySelector('[data-journal-view] [data-seg="edge"]').click(); 1`);
       ok('leaving Trades takes the section and its hooks away', await until(`!${S} && !window._tbOps.openPositions`));
