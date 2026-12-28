@@ -71,8 +71,10 @@ export function biasOf(text) {
  *  ("bullish for the labor market") is not one for stocks. */
 export function debriefBias(text) {
   const t = String(text || '').replace(/[*_#|>]/g, ' ').replace(/[ \t]+/g, ' '), W = '((?:neutral[- ]to[- ])?(?:slightly |mildly |modestly |moderately |strongly )?(?:bullish|bearish|neutral|mixed))';
-  const m = new RegExp(W + ' for (?:us |u\\.s\\. )?(?:equities|stocks|the stock market|s&p)', 'i').exec(t) || new RegExp('(?:^|\\n) ?(?:final |overall |net )?verdict\\W{0,4}' + W + '(?! (?:for|on) )', 'i').exec(t)
-    || new RegExp('(?:^|\\n) ?' + W + '[.]? ?(?=\\n|$)', 'i').exec(t.slice(0, 600));
+  // "not bullish for equities", "no longer bearish", "less bullish than hoped": no clear side, so the next statement is read.
+  const plain = (re, s = t) => [...s.matchAll(re)].find((m) => !/\b(?:not|no longer|never|less|nor|neither|hardly|isn['’]t|wasn['’]t|than|if|unless)\s+(?:\w+\s+)?$/i.test(s.slice(Math.max(0, m.index - 30), m.index + (m[0].length - m[0].trimStart().length)))) || null;
+  const m = plain(new RegExp(W + ' for (?:us |u\\.s\\. )?(?:equities|stocks|the stock market|s&p)', 'gi')) || plain(new RegExp('(?:^|\\n) ?(?:final |overall |net )?verdict\\W{0,4}' + W + '(?! (?:for|on) )', 'gi'))
+    || plain(new RegExp('(?:^|\\n) ?' + W + '[.]? ?(?=\\n|$)', 'gi'), t.slice(0, 600));
   if (!m) return null;
   const w = m[1].toLowerCase(), vote = /neutral|mixed/.test(w) ? 0 : w.includes('bullish') ? 1 : -1;
   return { vote, text: w + ' for stocks' };

@@ -17,6 +17,8 @@ export const SCHEDULE_DAYS = 20;
 /** The EPS surprise is a share of the expected figure; near zero that share means nothing, so it is held to these. */
 export const EST_FLOOR = 0.05, SURPRISE_CAP = 2;
 export const EARNINGS_INDS = ['daysToEarnings', 'daysSinceEarnings', 'earningsSurprise', 'earningsGap'];
+/** Reports read longer ago than this may miss a newer one, so the bot, the shadow and the backtest all leave them out. */
+export const REPORTS_FRESH_MS = 5 * 86_400_000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const fin = Number.isFinite;
 
@@ -101,6 +103,9 @@ export function sessionsTo(days, day) {
   for (let x = addDays(day, 1); x <= next && n < SCHEDULE_DAYS; x = addDays(x, 1)) if (isTradingDay(x)) n++;
   return n;
 }
+
+/** The earnings blackout as the bot keeps it (quant-bot lib/context.js earningsGuard): a report on `day` or the session after. */
+export const reportSoon = (reports, day) => { const next = after(day); return (reports || []).some((r) => r.day === day || r.day === next); };
 
 // What core/strategy-rules.js reads, from its series context S.
 /** Reports as the rules read them: `reports` (rows) and `earnings` (the days, with gapOn for the drift setup). */

@@ -95,7 +95,8 @@ export function earningsStudy(bars, reports) {
     let i = barOfDay(b, r && r.day);
     if (i < 0) continue;
     if (r.time === 'amc') i += 1;
-    else if (r.time !== 'bmo' && i + 1 < b.length && (i < 1 || Math.abs(b[i + 1].o / b[i].c - 1) >= Math.abs(b[i].o / b[i - 1].c - 1))) i += 1;
+    else if (r.time !== 'bmo' && i + 1 >= b.length) continue;   // unknown time: the reaction may be the open still to come
+    else if (r.time !== 'bmo' && (i < 1 || Math.abs(b[i + 1].o / b[i].c - 1) >= Math.abs(b[i].o / b[i - 1].c - 1))) i += 1;
     if (i < 1 || i >= b.length || used.has(i)) continue;
     used.add(i);
     gaps.push(b[i].o / b[i - 1].c - 1);

@@ -86,7 +86,7 @@ const j = async (r) => ({ status: r.status, ...(await r.json()) });
   ok('GET /magi empty: both null', (await j(await call(W, e, 'GET', '/magi'))).movers === null);
   ok('a bad job or a missing time → 400', (await call(W, e, 'POST', '/magi', { job: 'diary', at: 1, data: {} })).status === 400
     && (await call(W, e, 'POST', '/magi', { job: 'movers', data: {} })).status === 400);
-  ok('over 16 KB → 413', (await call(W, e, 'POST', '/magi', { job: 'movers', at: 5, data: { s: 'x'.repeat(17000) } })).status === 413);
+  ok('over 64 KB → 413', (await call(W, e, 'POST', '/magi', { job: 'movers', at: 5, data: { s: 'x'.repeat(66000) } })).status === 413);
   ok('a mirrored answer reads back with its time', (await j(await call(W, e, 'POST', '/magi', { job: 'movers', at: 1765000000000, data: { synthesis: 'NVDA led' } }))).ok
     && (await j(await call(W, e, 'GET', '/magi'))).movers.data.synthesis === 'NVDA led' && (await j(await call(W, e, 'GET', '/magi'))).movers.at === 1765000000000);
 

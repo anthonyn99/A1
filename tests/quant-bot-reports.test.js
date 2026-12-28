@@ -44,9 +44,13 @@ test('a debrief is kept once; only a newer run replaces it; the reader gets it n
   let r = (await request('/reports')).reports;
   assert.deepEqual(r.map((x) => x.title), ['CPI', 'TSM, MS']);
   assert.equal(r[1].verdict, 'Beat on both.'); assert.deepEqual(r[1].tickers, ['TSM', 'MS']);
-  await request('/reports', { method: 'POST', body: { reports: [row({ at: now, verdict: 'x'.repeat(9000) })] } });
+  await request('/reports', { method: 'POST', body: { reports: [row({ at: now, verdict: 'x'.repeat(19000) })] } });
   r = (await request('/reports')).reports;
-  assert.equal(r[0].verdict.length, 4000);
+  assert.equal(r[0].verdict.length, 12000);
+  // An old one is found by its name or ticker, not only among the newest 60.
+  assert.deepEqual((await request('/reports?days=30&q=cpi')).reports.map((x) => x.title), ['CPI']);
+  assert.deepEqual((await request('/reports?days=30&q=ms')).reports.map((x) => x.title), ['TSM, MS']);
+  assert.deepEqual((await request('/reports?days=30&q=%25')).reports.length, 2);
   assert.equal(conn.prepare('SELECT COUNT(*) n FROM report_facts').get().n, 2);
 });
 

@@ -19,7 +19,7 @@ import { nyClock, OPEN, tradeDate } from './clock.js';
 import { mondayOf } from './weekly.js'; import { leanOn } from './market-forecast.js';
 import { CAPITAL, DAY_WINDOW, STRATEGY_V2, hhmm, isStop, isTarget, isTime, riskValueOf, sessionsOf } from './strategy.js';
 import { flattenMinute } from './risk-book.js';
-import { nyseHalfDays } from './holidays.js';
+import { nyseHalfDays } from './holidays.js'; import { reportSoon, dailyDate } from './earnings-facts.js';
 import { regimeAt } from './desk-regime.js';
 import { tapeOf, entryCheck } from './desk-tape.js';
 import { nextStop, extremes, scaleStep, insideBar } from './trail.js';
@@ -230,6 +230,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     const dreg = deskRegime ? regimeAt(deskRegime, b.t) : null, dtape = tapeOf(deskTape, sym, b.t);
     if ((spec.regimes && deskRegime) || spec.tapes) { if (!entryCheck(spec, side, dreg, dtape).ok) return false; }
     const p = P[sym], a = p.atr[iSig], long = side === 'long', sgn = long ? 1 : -1;
+    if (spec.earningsBlackout !== false && p.S.reports && reportSoon(p.S.reports, intraday ? nyClock(b.t).date : dailyDate(b.t))) return false;   // Batch 22: the bot's own blackout (reports are held only for rules that read them)
     const px = long ? buy(at, sym) : sell(at, sym);
     let stop = null;
     if (stopX) {

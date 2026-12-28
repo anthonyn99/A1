@@ -1,6 +1,6 @@
 import { addDays, isTradingDay } from '../core/holidays.js';
 import { json } from './lab.js';
-import { unpackReports } from '../core/earnings-facts.js';
+import { unpackReports, REPORTS_FRESH_MS } from '../core/earnings-facts.js';
 
 const SYMBOL = /^[A-Z][A-Z0-9.-]{0,9}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -8,8 +8,7 @@ const FRESH_MS = 36 * 3600000;
 // 2026-12-17 (Batch 16 HR2): WMT and BABA were refused on a date read 40 hours earlier, though both report months away. A
 // date up to a week old still clears a stock whose report is at least two weeks off; a near one needs a fresh read.
 // Batch 22 HE3: a row may carry the stock's last three reports ([day, 'bmo' | 'amc' | null, eps, est]) and when they were read.
-// Past this age a newer report may be missing, so they are not used (the longest weekend is four days).
-const REPORTS_FRESH_MS = 5 * 86400000;
+// Past REPORTS_FRESH_MS a newer report may be missing, so they are not used (the longest weekend is four days).
 const num = (x) => x === null || Number.isFinite(x);
 const reportsOk = (row) => row.reports === undefined || (Array.isArray(row.reports) && row.reports.length <= 3 && Number.isFinite(row.reportsAt) &&
   row.reports.every((r) => Array.isArray(r) && r.length === 4 && DAY.test(r[0]) && [null, 'bmo', 'amc'].includes(r[1]) && num(r[2]) && num(r[3])));
