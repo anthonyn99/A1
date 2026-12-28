@@ -45,6 +45,7 @@ export function reactionDays(r) {
   const first = onOrAfter(r.day);
   return first === r.day ? [first, after(first)] : [first];   // reported on a closed day: the next open is the reaction
 }
+/** The session by whose close this report was surely public. */
 export const knownBy = (r) => reactionDays(r).at(-1);
 
 /** (actual - expected) / |expected|, or null. */
@@ -62,6 +63,7 @@ export function gapDays(list) {
   return days;
 }
 
+/** The New York day of a daily bar. */
 export const dailyDate = (t) => nyClock(t + 12 * 3_600_000).date;
 
 /**
@@ -141,4 +143,5 @@ export function earningsFact(S, k) {
 
 /** What the bot is sent for a stock: its last three reports up to `today`, small ([day, time, eps, est]). */
 export const packReports = (list, today) => reportsOf(list).filter((r) => r.day <= today).slice(-3).map((r) => [r.day, r.time, r.eps, r.est]);
+/** packReports' rows back as reports. */
 export const unpackReports = (rows) => (Array.isArray(rows) ? rows : []).map(([day, time, eps, est]) => ({ day, time, eps, est }));
