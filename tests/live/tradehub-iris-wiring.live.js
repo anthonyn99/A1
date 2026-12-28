@@ -54,9 +54,9 @@ const ok = (name, cond, extra) => {
   await tab('journal'); await sleep(1500);
   await until(`${Q('.tbj-count')} && /\\d+ trade/.test(${Q('.tbj-count')}.textContent)`, 6000);
   r = await run('journal.filter', { status: 'WIN', side: 'long', text: 'NVDA' });
-  ok('journal.filter combines "winning long NVDA"', r.ok && await until(`${Q('.tbj-search input')}.value==='NVDA' && ${Q('.tbx-seg button.on')}.textContent==='Wins'`, 2000), JSON.stringify(r));
+  ok('journal.filter combines "winning long NVDA"', r.ok && await until(`${Q('.tbj-search input')}.value==='NVDA' && ${Q('.tbf-j button.on .k')}?.textContent==='Wins'`, 2000), JSON.stringify(r));
   r = await run('journal.clear', {});
-  ok('journal.clear puts every filter back', r.ok && await until(`${Q('.tbj-search input')}.value==='' && ${Q('.tbx-seg button.on')}.textContent==='All'`, 2000), JSON.stringify(r));
+  ok('journal.clear puts every filter back', r.ok && await until(`${Q('.tbj-search input')}.value==='' && !${Q('.tbf-j button.on')}`, 2000), JSON.stringify(r));
   r = await run('journal.manual', {});
   ok('journal.manual opens the Manual Trade panel', r.ok && await until(`window._tbOps.journal.modalNow()==='add'`, 2000), JSON.stringify(r));
   ok('...Undo closes it', (await undo()).ok && await until(`window._tbOps.journal.modalNow()===null`, 2000));
