@@ -2827,7 +2827,7 @@ function computedMacro(fromD, toD, rec){
   // Christmas / New Year's / July 4th / Juneteenth / Veterans Day).
   for (let d = fromD; d <= toD; d = addDaysIso(d, 1)){
     if (isoDow(d) !== 4) continue;
-    let rel = d;
+    let rel = d === '2026-12-24' ? '2026-12-23' : d;   // moved that once for Christmas Eve, which is not a federal holiday
     while (fedHolidaySet(+rel.slice(0,4)).has(rel) || isoDow(rel) === 0 || isoDow(rel) === 6) rel = addDaysIso(rel, -1);
     add(rel, 'Initial Jobless Claims', 'jobs', 'claims');
   }

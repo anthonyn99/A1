@@ -63,6 +63,20 @@ export async function outlookNow(db, now = Date.now()) {
 export async function stampEntries(db, entries, now) {
   if (!entries.length) return entries;
   const view = await outlookNow(db, now);
-  return entries.map((p) => { const ctx = contextOf(view, p.symbol, p.side, now); return ctx ? { ...p, ctx, why: (p.why || '') + contextText(ctx) } : p; });
+  const known = await stampReports(db, entries, now).catch(() => entries);
+  return known.map((p) => { const ctx = contextOf(view, p.symbol, p.side, now); return ctx ? { ...p, ctx, why: (p.why || '') + contextText(ctx) } : p; });
 }
 export const resetOutlookMemo = () => { memo = null; };
+
+/** Batch 22 HE2: what was known of each stock's last report when the trade was opened, kept with its forecast (`known`): the
+ *  report, how it was taken, and Orca's newest debrief that names the stock. A record to learn from; it changes no trade. */
+async function stampReports(db, entries, now) {
+  const symbols = [...new Set(entries.map((p) => p.symbol))], today = nyClock(now).date;
+  const [reports, rows] = await Promise.all([readMarketContext(db).then((c) => reportsFrom(c, symbols, now)),
+    db.prepare("SELECT tag, tickers FROM report_facts WHERE kind = 'earnings' AND day >= ? ORDER BY day DESC LIMIT 60").bind(addDays(today, -100)).all()]);
+  return entries.map((p) => {
+    const last = (reports[p.symbol] || []).filter((r) => knownBy(r) < today).at(-1), d = (rows.results || []).find((r) => JSON.parse(r.tickers).includes(p.symbol));
+    if (!last && !d) return p;
+    return { ...p, known: { ...(last ? { report: last.day, surprise: surpriseOf(last) } : {}), ...(d ? { debrief: d.tag } : {}) } };
+  });
+}

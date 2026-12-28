@@ -59,7 +59,7 @@ async function updateOrder(db, row, order) {
  *  told from one that could not run. No extra write: it rides in the same insert. */
 export function expectJson(row, p, check = null) {
   const e = expectAt(row?.forecast || null, p, row?.spec?.timeframe || null);
-  return e ? JSON.stringify({ ...e, ...(check ? { check } : {}), ...(p.today ? { today: p.today } : {}), ...(p.ctx ? { ctx: p.ctx } : {}) }) : null;
+  return e ? JSON.stringify({ ...e, ...(check ? { check } : {}), ...(p.today ? { today: p.today } : {}), ...(p.ctx ? { ctx: p.ctx } : {}), ...(p.known ? { known: p.known } : {}) }) : null;
 }
 
 /** Audit 2026-12-22 (findings 2 and 6): the reservation itself rechecks what may have changed since the cycle read it, in
