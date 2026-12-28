@@ -25,7 +25,9 @@ const D = 86400000;
       sent.push([u.pathname, b]);
       if (refuse) return { status: 502, json: { ok: false, error: refuse, stop: t.stopNow, target: t.target } };
       if (u.pathname === '/trades/levels') { if (b.stop) t.stopNow = b.stop; if (b.target) t.target = b.target; t.hand = { stop: b.stop ?? t.hand?.stop ?? null, target: b.target ?? t.hand?.target ?? null }; return { json: { ok: true, stop: t.stopNow, target: t.target } }; }
-      if (b.undo) { delete t.closeAsked; return { json: { ok: true, state: 'open' } }; }
+      if (u.pathname === '/trades/note') { t.closeNote = b.note || undefined; return { json: { ok: true, note: b.note || null } }; }
+      if (b.undo) { delete t.closeNote; delete t.closeAsked; return { json: { ok: true, state: 'open' } }; }
+      if (b.note) t.closeNote = b.note;
       if (state === 'queued') { t.closeAsked = CLOCK; return { json: { ok: true, state } }; }
       const px = last[t.symbol];
       Object.assign(t, { status: 'closed', closed: CLOCK, closedBy: 'tony', exitWhy: `Closed manually by Tony at $${px}.`, pnl: Math.round((px - t.entry) * 4 * (t.side === 'long' ? 1 : -1) * 100) / 100 });
@@ -52,7 +54,6 @@ const D = 86400000;
         : c.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }));
       await ev('mousePressed', a.y); for (let i = 1; i <= steps; i++) { await ev('mouseMoved', a.y + dy * i / steps); await sleep(20); } await ev('mouseReleased', a.y + dy); await sleep(150);
     };
-    const answer = async (word) => { await until(`[...document.querySelectorAll('button')].some(function(b){return b.textContent.trim()==='${word}' && !b.closest('[data-position-editor]') && b.getClientRects().length;})`); await js(`[...document.querySelectorAll('button')].filter(function(b){return b.textContent.trim()==='${word}' && !b.closest('[data-position-editor]') && b.getClientRects().length;}).pop().click(); 1`); };
 
     for (const w of process.env.W ? [Number(process.env.W)] : [1504, 1024, 390]) {
       const phone = w < 600, touch = phone;
@@ -108,18 +109,36 @@ const D = 86400000;
       refuse = null; await js(`${q('[data-undo-levels]')}.click(); 1`);
 
       const n = sent.length;
-      await js(`${q('[data-close-position]')}.click(); 1`); await sleep(500); await shot('pos-confirm-' + w); await answer('Keep it'); await sleep(250);
-      ok('Close asks first, and Keep it sends nothing', sent.length === n && await js(`return !!${P};`));
-      await js(`${q('[data-close-position]')}.click(); 1`); await sleep(200); await answer('Close position');
+      await js(`${q('[data-close-position]')}.click(); 1`); await sleep(400);
+      ok('Close asks in the window, with a box for why and A1\'s grip', await js(`var b=${q('[data-close-reason]')}, g=b.parentElement.querySelector('.a1-grip'); return /^Close NVDA\\? Sell 4 shares/.test(${q('.tbpe-ask')}.textContent) && b.getClientRects().length===1 && !!g && ${phone ? 'true' : 'document.activeElement===b'} && ${q('[data-save-levels]')}.hidden;`));
+      await js(`var b=${q('[data-close-reason]')}; b.value='Too extended,\\nand earnings are tomorrow'; b.dispatchEvent(new Event('input',{bubbles:true})); 1`); await shot('pos-confirm-' + w);
+      const h0 = await js(`return ${q('[data-close-reason]')}.offsetHeight;`), gp = await js(`var r=${q('.tbpe-reason .a1-grip')}.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2,hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===${q('.tbpe-reason .a1-grip')}};`);
+      await js(`var g=${q('.tbpe-reason .a1-grip')}, f=function(t,y){g.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,pointerId:1,button:0,clientX:${gp.x},clientY:y}));}; f('pointerdown',${gp.y}); f('pointermove',${gp.y}+60); f('pointerup',${gp.y}+60); 1`); await sleep(200);
+      const h1 = await js(`return ${q('[data-close-reason]')}.offsetHeight;`);
+      ok('...the grip can be reached and makes it taller', gp.hit && h1 === h0 + 60, [h0, h1, gp]); await shot('pos-grown-' + w);
+      const seen = await js(`var B=innerHeight; return ['[data-close-position]','[data-cancel-close]','.tbpe-reason .a1-grip'].map(function(s){var r=${P}.querySelector(s).getBoundingClientRect();return r.top>=0&&r.bottom<=B+1&&r.right<=innerWidth;});`);
+      ok('...and nothing of it leaves the screen', seen.every(Boolean), seen);
+      await js(`localStorage.removeItem('a1.h.th.close-reason'); var b=${q('[data-close-reason]')}; b.style.height=b.style.minHeight=b.style.maxHeight=''; ${q('[data-cancel-close]')}.click(); 1`); await sleep(250);
+      ok('Close asks first, and Keep it sends nothing', sent.length === n && await js(`return !!${P} && ${q('.tbpe-reason')}.hidden && !${q('[data-close-position]')}.hidden;`));
+      await js(`${q('[data-close-position]')}.click(); 1`); await sleep(200); await js(`${q('[data-close-position]')}.click(); 1`);
       ok('confirmed, it closes and says so with the price', await until(`/^Closed by you at \\$/.test(${q('[data-position-note]')}.textContent) && ${P}.dataset.state === 'closed'`) && sent[n][0] === '/trades/close' && sent[n][1].by === 'tony', [sent, await note()]);
+      ok('...what he typed went with it', sent[n][1].note === 'Too extended,\nand earnings are tomorrow', sent[n]);
+      ok('...and can still be changed', await js(`return ${q('[data-save-reason]')}.disabled && !${q('.tbpe-reason')}.hidden;`));
       await sleep(400); await shot('pos-closed-' + w); await shut();
       ok('the journal has it as closed by him', await until("document.querySelectorAll('[data-open-pos]').length === 2 && [...document.querySelectorAll('.tbj-tag.is-hand')].some(function(e){return e.textContent==='Closed by you' && e.getClientRects().length;})"));
       await js("var t=[...document.querySelectorAll('.tbj-tag.is-hand')].find(function(e){return e.getClientRects().length;}); t.scrollIntoView({block:'center'}); 1"); await sleep(300); await shot('pos-journal-' + w);
+      await js("var t=[...document.querySelectorAll('.tbj-tag.is-hand')].find(function(e){return e.getClientRects().length;}); t.click(); 1");
+      await until("[...document.querySelectorAll('.tbmd [role=tab]')].some(function(b){return b.textContent==='Journal';})"); await js("[...document.querySelectorAll('.tbmd [role=tab]')].find(function(b){return b.textContent==='Journal';}).click(); 1");
+      const M = "document.querySelector('.tbmd [data-close-reason]')";
+      ok('its Notes start with his reason, and the box under them holds it', await until(M) && await js(`return /^Your reason: Too extended/.test(document.querySelector('.tbmd .tb-notes-box').value) && /earnings are tomorrow$/.test(${M}.value);`));
+      await js(`${M}.value='Trend broke'; ${M}.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.tbmd [data-save-reason]').click(); 1`);
+      ok('a changed reason is saved and the Notes follow', await until("/^Saved/.test(document.querySelector('.tbmd .tbpe-after .tbpe-note').textContent) && /^Your reason: Trend broke/.test(document.querySelector('.tbmd .tb-notes-box').value)") && sent.at(-1)[0] === '/trades/note' && sent.at(-1)[1].note === 'Trend broke', sent.at(-1));
+      await js(`${M}.scrollIntoView({block:'center'}); 1`); await sleep(300); await shot('pos-reason-' + w); await js("window._tbOps.journal.closeModal(); 1"); await until(`!${M}`);
 
       ok('a short opens the other way up', await open('AMD') && await js(`var y=function(k){return ${P}.querySelector('[data-line="'+k+'"]').getBoundingClientRect().top;};return y('stop')<y('entry')&&y('entry')<y('target');`));
       await type('stop', at('AMD', 0.98)); ok('...its stop belongs above the price', /has to be above the last price/.test(await note()), await note());
       await js(`${q('[data-undo-levels]')}.click(); 1`); state = 'queued';
-      await js(`${q('[data-close-position]')}.click(); 1`); await sleep(200); await answer('Close position');
+      await js(`${q('[data-close-position]')}.click(); 1`); await sleep(200); await js(`${q('[data-close-position]')}.click(); 1`);
       ok('a close that waits for the open says so and can be withdrawn', await until(`/when the market opens/.test(${q('[data-position-note]')}.textContent) && !${q('[data-keep-open]')}.hidden && ${q('[data-close-position]')}.hidden`));
       await shot('pos-queued-' + w);
       await js(`${q('[data-keep-open]')}.click(); 1`); ok('...withdrawn', await until(`!${q('[data-close-position]')}.hidden`) && sent.at(-1)[1].undo === true);
