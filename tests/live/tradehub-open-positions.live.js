@@ -1,6 +1,6 @@
 // The Journal's Open positions (A1-Priv TradeHub/ui/open-positions.js; Tony 2026-12-28) in the real page, on a desktop, a
 // tablet and a phone: open P&L in Live Trades and in Helios's journals, when each Helios position expires, and Iris.
-// Run: CDP_PORT=9471 node tests/live/tradehub-open-positions.live.js   (about a minute; SHOTS_DIR=... keeps pictures)
+// Run: CDP_PORT=9471 [W=390] node tests/live/tradehub-open-positions.live.js   (about a minute; SHOTS_DIR=... keeps pictures)
 'use strict';
 const { connect, sleep } = require('./cdp.js');
 const { quantApi, driver, PAGE_SETUP, CLOCK } = require('./quant-mock.js');
@@ -38,10 +38,10 @@ const journal = { savedAt: CLOCK - 3600000,
     const { js, until, size, boot, tab, shot } = driver(c);
     const S = "document.querySelector('[data-open-positions]')", ops = 'window._tbOps.openPositions.get()';
     const show = async (name) => { await js(`${S}.scrollIntoView({block:'center'}); 1`); await sleep(500); await shot(name); };
-    const fits = () => js(`var s=${S}, r=s.getBoundingClientRect(); return { page: document.documentElement.scrollWidth <= innerWidth, cut: [...s.querySelectorAll('.tbop-c, .tbop-c .at, .tbop-c .pnl, .tbop-sum')].filter(function(e){ var b=e.getBoundingClientRect(); return b.width && (b.right > r.right + 0.5 || b.left < r.left - 0.5); }).length };`);
+    const fits = () => js(`var s=${S}, r=s.getBoundingClientRect(); return { page: document.documentElement.scrollWidth <= innerWidth, cut: [...s.querySelectorAll('.tbop-c, .tbop-c .at, .tbop-c .pnl, .tbop-sum')].filter(function(e){ var b=e.getBoundingClientRect(); return b.width && (b.right > r.right + 0.5 || b.left < r.left - 0.5); }).length, tight: [...s.querySelectorAll('.tbop-c')].filter(function(e){ return e.querySelector('.sym').getBoundingClientRect().left - e.getBoundingClientRect().left < 10; }).length + (s.querySelector('h3').getBoundingClientRect().left - r.left < 10 ? 1 : 0), blank: [...s.querySelectorAll('.tbop-c .pnl, .tbop-sum b')].filter(function(e){ return !/\\d/.test(e.textContent); }).length };`);
     const book = async (kind, n) => { await tab('cortex'); await js("document.querySelector('[data-ncx-sub=\"journal\"]').click(); 1"); await until("document.querySelector('[data-ncx-jkind]')"); await js(`document.querySelector('[data-ncx-jkind="${kind}"]').click(); 1`); return until(`${S} && ${S}.dataset.openPositions === '${kind === 'paper' ? 'cortex' : 'cortex-' + kind}' && ${ops}.open === ${n}`); };
 
-    for (const w of [1504, 1024, 390]) {
+    for (const w of process.env.W ? [Number(process.env.W)] : [1504, 1024, 390]) {
       console.log('\n' + w + ' px');
       await size(w, w < 600 ? 844 : 950);
       await boot({ quant: true, docs: { 'dashboards/tradeboard_journal': journal }, ls: { tradehub_journal_view: 'trades' } });
@@ -51,7 +51,7 @@ const journal = { savedAt: CLOCK - 3600000,
       const p = g && g.positions[0];
       ok('...4 shares at the average $110, P&L = the move times the shares', p && p.shares === 4 && p.entry === 110 && Math.abs(p.openPnL - (p.price - 110) * 4) < 0.01 && Math.abs(g.openPnL - p.openPnL) < 0.01, g);
       ok('...and no expiry on Tony\'s own trades', await js(`return !${S}.querySelector('[data-open-expires]');`));
-      let f = await fits(); ok('...nothing cut or sideways', f.page && f.cut === 0, f);
+      let f = await fits(); ok('...nothing cut, sideways, against an edge or without its P&L on screen', f.page && f.cut === 0 && f.tight === 0 && f.blank === 0, f);
       await show('open-live-' + w);
       await js(`${S}.querySelector('[data-open-pos="NVDA"]').click(); 1`);
       ok('...a click on two lots lists them', await until("/^2 trades/.test(document.querySelector('.tbj-count').textContent)"));
@@ -62,7 +62,7 @@ const journal = { savedAt: CLOCK - 3600000,
       ok('...soonest first: SPY today, NVDA, AMD, then QQQ with no limit', cards.map((x) => x[0]).join() === 'SPY,NVDA,AMD,QQQ', cards);
       ok('...the exact moment, in the viewer\'s zone, spelled out', await js(`var w=window.tbWhen, at=Date.parse('2026-11-12T15:55:00-05:00'); return ${S}.querySelector('.at').textContent === w.longDay(at) + ', ' + w.time(at, { zoneName: false });`), cards);
       ok('...days held, and no limit said plainly', /^\d+ of 10 trading days held$/.test(cards[1][2]) && cards[3][1] === 'No time limit', cards);
-      f = await fits(); ok('...nothing cut or sideways', f.page && f.cut === 0, f);
+      f = await fits(); ok('...nothing cut, sideways, against an edge or without its P&L on screen', f.page && f.cut === 0 && f.tight === 0 && f.blank === 0, f);
       await show('open-paper-' + w);
       await js(`${S}.querySelector('[data-open-pos="NVDA"]').click(); 1`);
       ok('...a click opens the trade, which says when it expires too', await until("/Expires \\w+day, /.test((document.querySelector('[data-trade-expires]')||{}).textContent || '')"));
