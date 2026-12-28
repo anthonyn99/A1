@@ -5,7 +5,7 @@
 import { json } from './lab.js';
 
 const TAG = /^\d{4}-\d{2}-\d{2}_[a-z0-9.]{1,200}$/, TICKER = /^[A-Z][A-Z0-9.-]{0,9}$/, DAY = 86_400_000;
-export const VERDICT_MAX = 3000, KEEP_DAYS = 730;
+export const VERDICT_MAX = 4000, KEEP_DAYS = 730;
 const bad = (error) => json({ ok: false, error }, 400);
 
 export async function getReports({ DB }, url, now = Date.now()) {

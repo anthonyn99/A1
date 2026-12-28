@@ -46,7 +46,7 @@ test('a debrief is kept once; only a newer run replaces it; the reader gets it n
   assert.equal(r[1].verdict, 'Beat on both.'); assert.deepEqual(r[1].tickers, ['TSM', 'MS']);
   await request('/reports', { method: 'POST', body: { reports: [row({ at: now, verdict: 'x'.repeat(9000) })] } });
   r = (await request('/reports')).reports;
-  assert.equal(r[0].verdict.length, 3000);
+  assert.equal(r[0].verdict.length, 4000);
   assert.equal(conn.prepare('SELECT COUNT(*) n FROM report_facts').get().n, 2);
 });
 
