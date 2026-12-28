@@ -260,10 +260,11 @@ export async function getShadowTrades({ DB }, url) {
   }
   const open = [];
   if (!before) {
-    const { results } = await DB.prepare('SELECT o.id, o.version, o.at, o.body, s.name FROM shadow_open o LEFT JOIN strategies s ON s.id = o.id AND s.version = o.version').all();
+    const { results } = await DB.prepare('SELECT o.id, o.version, o.at, o.body, s.name, s.spec FROM shadow_open o LEFT JOIN strategies s ON s.id = o.id AND s.version = o.version').all();
     for (const r of results) {
       let list = null; try { list = JSON.parse(r.body); } catch (e) { continue; }
-      for (const p of Array.isArray(list) ? list : []) open.push({ ...p, strategy: r.id, version: r.version, name: r.name || r.id, asOf: r.at });
+      const hold = r.spec ? holdOf(r.spec) : null;   // when it runs out of time (2026-12-28)
+      for (const p of Array.isArray(list) ? list : []) open.push({ ...p, strategy: r.id, version: r.version, name: r.name || r.id, asOf: r.at, ...(hold ? { hold: { ...hold, side: p.side || hold.side } } : {}) });
     }
   }
   return json({ ok: true, trades, open, next });
