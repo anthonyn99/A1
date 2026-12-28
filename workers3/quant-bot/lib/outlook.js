@@ -76,8 +76,8 @@ export const resetOutlookMemo = () => { memo = null; };
  *  report, how it was taken, and Orca's newest debrief that names the stock. A record to learn from; it changes no trade. */
 async function stampReports(db, entries, now) {
   const symbols = [...new Set(entries.map((p) => p.symbol))], today = nyClock(now).date;
-  const [reports, rows] = await Promise.all([readMarketContext(db).then((c) => reportsFrom(c, symbols, now)),
-    db.prepare("SELECT tag, tickers FROM report_facts WHERE kind = 'earnings' AND day >= ? ORDER BY day DESC LIMIT 60").bind(addDays(today, -100)).all()]);
+  const reports = reportsFrom(await readMarketContext(db), symbols, now);
+  const rows = await db.prepare("SELECT tag, tickers FROM report_facts WHERE kind = 'earnings' AND day >= ? ORDER BY day DESC LIMIT 60").bind(addDays(today, -100)).all();
   return entries.map((p) => {
     const last = (reports[p.symbol] || []).filter((r) => knownBy(r) < today).at(-1), d = (rows.results || []).find((r) => JSON.parse(r.tickers).includes(p.symbol));
     if (!last && !d) return p;
