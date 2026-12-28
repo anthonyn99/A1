@@ -62,7 +62,7 @@ test('entries are marked with the news on the stock and a release close ahead; n
   assert.match(b.why, /^Entry\. News on it today is good, against this trade\. FOMC Rate Decision is due in 25 minutes\.$/);
   assert.deepEqual([a.price, a.stop, a.target, a.symbol], [100, 99, 103, 'NVDA']);
   await f.O.stampEntries(f.env.DB, [mk('NVDA', 'long')], NOW + 60_000);
-  assert.equal(f.reads() - before, 1, 'one read per ten minutes');
+  assert.equal(f.reads() - before, 3, 'the outlook once per ten minutes, and one context row each time entries come');
   const { expectJson } = await load('lib/orders.js');
   const e = JSON.parse(expectJson({ forecast: { pWin: 0.5, expR: 0.1 }, spec: { timeframe: '5m' } }, a));
   assert.equal(e.ctx.news.side, 'with', 'it is kept with the trade');
@@ -80,7 +80,7 @@ test('Batch 22: an entry keeps what was known of the last report and its debrief
   const f = await fixture(), day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(NOW);
   f.sql.prepare('INSERT INTO bot_market_context (id, at, body) VALUES (1, ?, ?)').run(NOW, JSON.stringify({ NVDA: { asOf: NOW, next: null, reportsAt: NOW, reports: [['2026-11-18', 'amc', 1.2, 1], [day, null, 9, 1]] } }));
   f.sql.prepare("INSERT INTO report_facts (tag, day, at, kind, title, tickers, units, verdict) VALUES ('2026-11-19_nvda', '2026-11-19', 1, 'earnings', 'NVDA earnings', '[\"NVDA\"]', 4, 'v')").run();
-  const [n, x] = await f.O.stampEntries(f.env.DB, [{ symbol: 'NVDA', side: 'long', price: 100, why: 'Entry.' }, { symbol: 'XOM', side: 'long', why: 'Entry.' }], NOW);
+  const [n, x] = await f.O.stampEntries(f.env.DB, [{ symbol: 'NVDA', side: 'long', price: 100, stop: 99, target: 103, why: 'Entry.' }, { symbol: 'XOM', side: 'long', why: 'Entry.' }], NOW);
   assert.equal(n.known.report, '2026-11-18'); assert.ok(Math.abs(n.known.surprise - 0.2) < 1e-9); assert.equal(n.known.debrief, '2026-11-19_nvda');
   assert.equal(n.why, 'Entry.'); assert.equal(n.price, 100); assert.equal(x.known, undefined);
   const { expectJson } = await load('lib/orders.js');
