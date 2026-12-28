@@ -89,6 +89,7 @@ export async function manualClose(env, { id, undo = false }, broker, now = Date.
 const tick = (p) => (p < 1 ? Math.round(p * 1e4) / 1e4 : Math.round(p * 100) / 100);
 const text = (p) => p.toFixed(p < 1 ? 4 : 2), usd = (p) => '$' + text(p);
 const isStop = (o) => o.type === 'stop' || o.type === 'stop_limit', isTarget = (o) => o.type === 'limit';
+const BUSY = new Set(['pending_new', 'pending_replace', 'pending_cancel']);   // Alpaca has not settled it: neither done nor changeable
 const DEAD = new Set(['canceled', 'expired', 'rejected', 'suspended', 'done_for_day', 'filled']);
 
 /** This trade's exits working at Alpaca now, the held half of a bracket included (the open list can leave it out). */
@@ -103,7 +104,7 @@ async function exitsOf(broker, row) {
 async function moveExit(broker, row, is, field, price, pause) {
   const leg = (await exitsOf(broker, row)).filter(is).sort((a, b) => Number(a.status === 'pending_replace') - Number(b.status === 'pending_replace'))[0];
   if (!leg) return { none: true };
-  if (['pending_replace', 'pending_cancel'].includes(leg.status)) return { error: 'Alpaca is still working on the last change. Try again in a moment' };
+  if (BUSY.has(leg.status)) return { error: 'Alpaca is still working on the last change. Try again in a moment' };
   let placed = null, failed = null;
   try { placed = await broker.replace(leg.id, { [field]: text(price) }); } catch (e) { failed = e; }
   if (placed && (!placed.id || DEAD.has(placed.status))) failed = new Error('it answered ' + (placed.status || 'without an order'));
@@ -112,7 +113,7 @@ async function moveExit(broker, row, is, field, price, pause) {
   for (let i = 0; i < TRIES; i++) {
     if (i) await new Promise((done) => setTimeout(done, pause));
     const now = await exitsOf(broker, known).catch(() => []);
-    const there = now.find((o) => is(o) && Math.abs(Number(o[field]) - price) < 1e-6 && WORKING.has(o.status) && !['pending_replace', 'pending_cancel'].includes(o.status));
+    const there = now.find((o) => is(o) && Math.abs(Number(o[field]) - price) < 1e-6 && WORKING.has(o.status) && !BUSY.has(o.status));
     if (there) return { order: { ...there, group_id: there.group_id || leg.group_id } };
     if (failed) break;
   }

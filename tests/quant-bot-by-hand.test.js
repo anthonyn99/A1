@@ -24,10 +24,10 @@ function db(t) {
 }
 
 /** One position and its exits at a played Alpaca. kind: 'bracket' (target live, stop held) | 'oto' (a stop alone) | 'bare' (none). */
-function world(t, { side = 'long', qty = 4, kind = 'bracket', entry = 100, stop = 90, target = 120, px = 105, groups = true } = {}) {
+function world(t, { side = 'long', qty = 4, kind = 'bracket', entry = 100, stop = 90, target = 120, px = 105} = {}) {
   const { conn, DB } = db(t), out = side === 'long' ? 'sell' : 'buy', a = { px, held: qty, calls: [], fills: [], settle: 0, n: 0, refuse: null, lose: false, stuckCancel: false };
   const orders = new Map(), add = (o) => { const x = { id: 'o' + (++a.n), symbol: 'AAA', status: 'new', filled_qty: '0', qty: String(qty), side: out, ...o }; orders.set(x.id, x); return x; };
-  const group = groups ? { group_id: 'g1' } : {};
+  const group = { group_id: 'g1' };
   const parent = add({ id: 'entry', client_order_id: 'T1', side: side === 'long' ? 'buy' : 'sell', type: 'limit', status: 'filled', filled_qty: String(qty) });
   const tp = kind === 'bracket' ? add({ id: 'tp', type: 'limit', limit_price: String(target), ...group }) : null;
   const sl = kind !== 'bare' ? add({ id: 'sl', type: 'stop', stop_price: String(stop), status: kind === 'bracket' ? 'held' : 'new', ...group }) : null;
@@ -149,13 +149,12 @@ test('nothing is sent when the broker no longer holds it, the bot is off, or a k
 });
 
 test('stop and target move at Alpaca, in both directions, and the bot keeps them', async (t) => {
-  for (const o of [{ side: 'long', px: 105, stop: 95, target: 130, loose: 80 }, { side: 'short', at: { stop: 110, target: 80 }, px: 95, stop: 105, target: 70, loose: 120 }]) for (const groups of [true, false]) {
-    if (!groups) continue;
+  for (const o of [{ side: 'long', px: 105, stop: 95, target: 130, loose: 80 }, { side: 'short', at: { stop: 110, target: 80 }, px: 95, stop: 105, target: 70, loose: 120 }]) {
     const w = world(t, { side: o.side, px: o.px, ...(o.at || {}) });
     let r = await w.levels({ stop: o.stop, target: o.target });
     assert.deepEqual({ ok: r.ok, stop: r.stop, target: r.target, soon: r.soon }, { ok: true, stop: o.stop, target: o.target, soon: undefined });
     assert.equal(w.exits(), [`limit@${o.target}.00`, `stop@${o.stop}.00`].join());
-    r = await w.levels({ stop: o.loose });
+    r = await w.levels({ stop: o.loose }, NOON + 1000);
     assert.equal(r.ok, true); assert.equal(w.row().stop, o.loose); assert.equal(w.row().stop0, o.at ? 110 : 90, 'R stays counted from the first stop');
     const before = w.calls.length;
     await w.tick(); await w.tick(NOON + 120_000);
@@ -168,8 +167,8 @@ test('stop and target move at Alpaca, in both directions, and the bot keeps them
 });
 
 test('a stop set by hand is not trailed or moved to breakeven; one he left alone still is', async (t) => {
-  const w = world(t), trail = { trails: [{ id: 'T1', stop: 99, why: 'atr' }] };
-  await w.levels({ target: 125 }); await w.tick(NOON + 60_000, trail);
+  const w = world(t, { kind: 'oto' }), trail = { trails: [{ id: 'T1', stop: 99, why: 'atr' }] };
+  await w.tick(NOON + 60_000, trail);
   assert.equal(w.row().stop, 99);
   await w.levels({ stop: 92 }); await w.tick(NOON + 120_000, trail);
   assert.equal(w.row().stop, 92); assert.match(w.exits(), /stop@92/);
