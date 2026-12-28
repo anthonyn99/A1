@@ -50,7 +50,7 @@ function fakeBot() {
     s.calls.push({ p, inm: req.headers['If-None-Match'] || req.headers['if-none-match'] || null, at: Date.now() });
     if (auth !== 'Bearer ' + KEY) return { status: 401, json: { error: 'unauthorized' } };
     if (p === '/settings' && req.method === 'GET') return { json: { ok: true, version: 3, history: [], settings: DEFAULTS } };
-    if (p === '/state') return { json: { ok: true, mode: 'paper', paused: false, market: 'open', equity: 5084.2, dayPnl: 84.2, deployed: 1940, positions: [{ sym: 'NVDA' }], shadowSessions: 2, halted: null, lastCheck: now - 60000 } };
+    if (p === '/state') return { json: { ok: true, mode: 'paper', paused: false, market: 'open', equity: 5084.2, dayPnl: 84.2, deployed: 1940, positions: [{ sym: 'NVDA', side: 'long', qty: 6, price: 180, style: 'swing' }, { sym: 'AMD', side: 'long', qty: 5, price: 172, style: 'swing' }], shadowSessions: 2, halted: null, lastCheck: now - 60000 } };
     if (p === '/today') {
       const tag = '"neo-' + day + '-0-3"';
       if ((req.headers['If-None-Match'] || req.headers['if-none-match']) === tag) return { status: 304, text: '', headers: { etag: tag } };
@@ -92,6 +92,7 @@ function fakeBot() {
     // Batch 16 HR8: last night's check of the trade records against Alpaca (lib/books.js).
     if (p === '/books') { s.booksReads = (s.booksReads || 0) + 1; return { json: { ok: true, books: { at: Date.now() - 3600000, days: 7, from: '2026-11-23', fills: { broker: 12, stored: 12 }, complete: true, differs: [], unbalanced: [], unlisted: [], money: { account: 8, record: 8.4, other: -0.4 }, ok: true, words: null } } }; }
     // Batch 16 HR6: the daily outlook (lib/outlook.js): midday, then the morning's, one day graded.
+    if (p === '/overlap') return { json: { ok: true, table: { day: new Date(Date.now() - 86400000).toISOString().slice(0, 10), days: 60, syms: ['AMD', 'NVDA'], beta: [2.1, 1.8], sd: [0.03, 0.025], corr: [78] } } };
     if (p === '/outlook') { const at = Date.now() - 1800000, mk = (o) => ({ day: '2026-11-30', slot: 'midday', at, price: 690, move: null, releases: [{ name: 'November ISM Manufacturing PMI', kind: 'ism', date: '2026-12-01', at: Date.now() + 20 * 3600000 }],
         inputs: [{ id: 'regime', vote: -1, text: 'a risk-off market, as of the last close', source: 'SPY daily bars', at: null }, { id: 'session', vote: 1, text: 'a rally (SPY +2.80% on the day, +1.00% since the open)', source: 'SPY 5-minute bars', at }, { id: 'rates', vote: 0, text: '4.40%, flat (+0.1%)', source: 'News, market strip', at }, { id: 'weekly', vote: 1, text: 'Cautiously bullish', source: 'Analysis, Next Week', at: at - 9 * 86400000, stale: true }],
         stocks: [{ symbol: 'NVDA', tone: 'good', impact: 90, n: 2, text: 'A large order for its newest chips was reported.', at: at - 3600000 }, { symbol: 'AMD', tone: 'bad', impact: 75, n: 1, text: 'A supplier cut its forecast.', at: at - 7200000, unconfirmed: true }], ...o });
@@ -151,7 +152,7 @@ function fakeBot() {
       if (p === '/live/today') return { json: { ok: true, events: [{ id: 91, ts: now - 3600000, kind: 'entry', sym: 'NVDA', side: 'long', qty: 2, price: 180, strategy: 'trend-ma-pullback', version: 1, why: 'Pullback to the 20-day' }] } };
       if (p === '/live') { s.liveReads = (s.liveReads || 0) + 1; const caps = { book: 5000, maxDeployed: 2500, maxPosition: 1000, maxPositions: 4, riskMinPct: 0.25, riskMaxPct: 0.5, dailyLossPct: 2, drawdownPct: 8, shortsAllowed: true, maxShortExposure: 1250, stopRequired: true };
         return { json: { ok: true, label: 'Live (mock)', configured: s.liveConfigured !== false, caps, limits: caps, weeklyLossPct: 4, styles: ['day', 'swing', 'invest', 'scalp'], firstStep: 0.25, host: 'paper', mode: 'paper',
-          state: s.liveConfigured === false ? null : { equity: 5031.4, dayPnl: 12.6, deployed: 640, positions: [{ sym: 'AMD' }], lastCheck: now - 60000, halted: L.halted, killPending: !!L.killPending },
+          state: s.liveConfigured === false ? null : { equity: 5031.4, dayPnl: 12.6, deployed: 640, positions: [{ sym: 'AMD', side: 'long', qty: 3, price: 164, style: 'swing' }], lastCheck: now - 60000, halted: L.halted, killPending: !!L.killPending },
           week: { week: '2026-11-30', equity: 5010.1, hit: null }, enrolled: s.liveConfigured === false ? [] : L.enrolled, ready: L.ready,
           review: { day: '2026-11-27', at: now - 3 * 86400000, strategies: [{ strategy: 'trend-ma-pullback', version: 1, pairs: 3, drift: 0.02, missed: 0, paper: 3, live: 3, decision: 'step' }] },
           events: [{ ts: now - 3600000, kind: 'entry', symbol: 'AMD', side: 'long', qty: 3, price: 162.4, strategy: 'trend-ma-pullback', version: 1, why: 'Pullback to the 20-day in an uptrend; stop $158.10, target $171.00.' },

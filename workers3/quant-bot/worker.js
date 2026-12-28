@@ -10,6 +10,7 @@
 // 2026-12-08 (Batch 7 F3): POST /desk/handoff (a Scout's idea for another desk's Scout)        lib/desk.js
 // 2026-12-08 (Batch 7 F7): GET /host, POST /host/beat|lease|cutover (PC + Oracle VM)          lib/hosts.js
 //   GET /reports, POST /reports (Orca's catalyst debriefs, kept two years)                     lib/reports.js
+//   GET /overlap, PUT /overlap (how alike the watchlist's stocks move, one table a session)   lib/overlap.js
 //   GET /magi, POST /magi (MAGI's standing answers, mirrored by the PC for the VM)            lib/knowledge.js
 //   GET /sources, POST /sources (Batch 11 E7: the internet sources the PC reads for ideas)      lib/knowledge.js
 // 2026-12-08 (Batch 7 F8): POST /trader/intent, GET /trader/live (the Live Desk's Day/Scalp rows + decisions) lib/live-intent.js
@@ -26,6 +27,7 @@
 // Auth: Authorization: Bearer <Tony's Orca key>; the worker holds only its SHA-256 (secret ALLOWED_KEYS, as
 // quant-api). The probes also take PROBE_KEY (N0's session key).
 import { getReports, postReports } from './lib/reports.js';
+import { getOverlap, putOverlap } from './lib/overlap.js';
 import { withDefaults } from './core/strategy.js';
 import { getRuns, postRun, getStrategies, postStrategy, postRequest } from './lib/lab.js';
 import { postIdea, getIdeas, setIdea, getRequest, claimRequest } from './lib/tony-ideas.js';
@@ -267,6 +269,7 @@ const ROUTES = {
   'GET /forecasts': (req, env, url) => getForecasts(env, url), 'POST /forecasts': async (req, env) => postForecasts(env, await req.json().catch(() => null)),   // Batch 16 HR5: Days like today and Streaks, graded
   'POST /refresh/take': async (req, env) => takeRefresh(env, await req.json().catch(() => null)), 'POST /refresh/done': async (req, env) => doneRefresh(env, await req.json().catch(() => null)),
   'GET /reports': (req, env, url) => getReports(env, url), 'POST /reports': async (req, env) => postReports(env, await req.json().catch(() => null)),   // Batch 22 HE2: Orca's debriefs, kept
+  'GET /overlap': (req, env) => getOverlap(env), 'PUT /overlap': async (req, env) => putOverlap(env, await req.json().catch(() => null)),   // Batch 22 HE5: how alike the stocks move
   'GET /magi': (req, env) => getMagi(env), 'POST /magi': async (req, env) => postMagi(env, await req.json().catch(() => null)),   // F7: MAGI's answers for the VM
   'POST /trader/intent': async (req, env) => alertNow(env, await postIntent(env, await req.json().catch(() => null))),   // F8: the Live Desk's decisions
   'GET /trader/live': (req, env) => getLive(env),
