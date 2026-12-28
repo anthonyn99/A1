@@ -87,6 +87,7 @@ const worker = {
     if (u.pathname === '/orca-news') return S.orcaDown ? { status: 500, json: {} } : { json: { ok: true, at: S.orcaAt, articles: 612, search: { at: NOW - 3600000, units: [{ name: 'Grok', found: 5, kept: 4 }, { name: 'ChatGPT', found: 0, kept: 0, why: 'No answer in 4 minutes.' }] } } };
     if (u.pathname === '/analysis-config' && req.method === 'POST') { S.config = JSON.parse(req.postData || '{}'); return { json: { ok: true } }; }
     if (u.pathname === '/market') return { json: MARKET };
+    if (u.pathname === '/watchlist/rows') { S.rows = (S.rows || 0) + 1; return { json: { ok: true, asOf: NOW, rows: u.searchParams.get('tickers').split(',').map((t) => ({ s: t, c: 1, dp: -1, up: true, y: '#-7A~' })) } }; }
     if (u.pathname === '/news' && u.searchParams.get('intraday') === '1') return { json: { events: [NEWER, ...EVENTS], generatedAt: S.intradayGen || GEN, cached: false } };
     if (u.pathname === '/news') return { json: { events: EVENTS, generatedAt: GEN, cached: true } };
     if (u.pathname === '/calendar') return { json: { events: CAL, generatedAt: GEN } };
@@ -148,6 +149,9 @@ const worker = {
   if (PHASE === 'pre') ok('pre-market: the pre move leads', /Pre\s?▼ -0\.58%/.test(lm), lm);
   else ok('today\'s move, then the after-hours move', /▲ \+2\.29%/.test(lm) && /After\s?-0\.58%/.test(lm), lm);
   ok('top movers carry sparklines', await js(`return [...document.querySelectorAll('.nh-mover')].filter(m=>m.querySelector('svg.nh-spark')).length>=2`));
+  ok('...the Watchlist\'s own line, rising in green whatever the day\'s percent, all points',
+    await js(`return [...document.querySelectorAll('.nh-mover svg.nh-spark polyline')].every(p=>p.getAttribute('stroke')==='var(--tbb)'&&p.getAttribute('stroke-width')==='1.2'&&p.getAttribute('points').split(' ').length===5)`));
+  ok('...asked at most once a read of the quotes', S.rows >= 1 && S.rows <= 3, S.rows);
   ok('…and a dot on the one you hold', await js(`var m=[...document.querySelectorAll('.nh-mover')].find(x=>x.querySelector('b').textContent==='NVDA'); return !!(m&&m.querySelector('.nh-held-dot'));`));
   ok('Webull was asked for quotes once…', S.wbMarket === 1, S.wbMarket);
   ok('…and its "no market data" answer is remembered', await js(`return +localStorage.getItem('tb_wb_md_off')>${NOW - 1000}`));
