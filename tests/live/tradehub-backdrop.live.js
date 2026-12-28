@@ -14,7 +14,9 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
   try {
     await c.send('Network.enable'); await c.send('Page.enable'); await c.send('Runtime.enable');
     await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP + `;(() => { const P = WebGL2RenderingContext.prototype, o = P.drawArrays; window.__bg = 0;
-      P.drawArrays = function (...a) { if (this.canvas.closest && this.canvas.closest('.tbx-live-bg')) window.__bg++; return o.apply(this, a); }; })();` });
+      P.drawArrays = function (...a) { if (this.canvas.closest && this.canvas.closest('.tbx-live-bg')) window.__bg++; return o.apply(this, a); };
+      // The test browser has no GPU, where the page keeps the still gradient: let it draw in software here.
+      const H = HTMLCanvasElement.prototype, g = H.getContext; H.getContext = function (k, o) { return g.call(this, k, o && { ...o, failIfMajorPerformanceCaveat: false }); }; })();` });
     const { js, until, size, boot } = driver(c);
     for (const [name, w, h] of [['desktop', 1600, 900], ['phone', 390, 844]]) {
       console.log('\n' + name);
@@ -35,7 +37,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
       if (process.env.SHOTS) for (const [i, id] of ['horizon', 'aurora', 'current'].entries()) {
         await js(`var sh=document.querySelector('.tb-shell'), n=0; window.tbLiveBg().then(function(m){ window.__b=m.attachLiveBg(sh,sh,{rnd:function(){ return n++?Math.random():${(i + 0.5) / 3}; }}); }); return 1;`);
         await sleep(900);
-        fs.writeFileSync(`${process.env.SHOTS}/real-${name}-${id}.jpg`, Buffer.from((await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 88 })).data, 'base64'));
+        fs.writeFileSync(`${process.env.SHOTS}/real-${name}-${id}.jpg`, Buffer.from(((r) => (r.result || r).data)(await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 88 })), 'base64'));
         await js(`window.__b.destroy(); return 1;`);
       }
       ok('taken down, it leaves only the page\'s own canvas', (await js(`document.querySelector('.tbx-live-bg').style.display=''; return document.querySelectorAll('.tbx-live-bg').length;`)) === 1);
