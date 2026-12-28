@@ -1,14 +1,16 @@
-// Tony's own hand on one of Helios's open positions (2026-12-28; A1-Priv docs/TradeHub/open-positions.md). Both take
+// Tony's own hand on one of Helios's open positions (2026-12-28; A1-Priv docs/TradeHub/open-positions.md). All take
 // { id, book: 'paper' | 'live', confirm: true, by: 'tony' }:
 //
-//   POST /trades/close    close it; { undo: true } withdraws a request not sent yet
+//   POST /trades/close    close it, with { note } (why, in his words; optional); { undo: true } withdraws a request not sent yet
 //     → { ok, state }     closed (filled and recorded) | sent (Alpaca has the order) | soon (the minute check finishes it)
 //                         | queued (the market is closed: it goes at the next open) | open (withdrawn)
+//   POST /trades/note     { note }: write or change why he closed it, before or after it fills (empty clears it)
+//     → { ok, note }        A1-Priv tools/strat/tony-hand.mjs reads it: Helios learns from his closes
 //   POST /trades/levels   { stop?, target? }: move its stop loss and take profit
 //     → { ok, stop, target, soon? }   the levels now; `error` says what did not move (the other may have)
 //
 // Only the position window's buttons send them: Iris cannot press those, and nothing in Helios calls this. A close asked
-// for is kept on the order's row (order_body.manual), so an exit Alpaca does not take at once is tried again by the minute
+// for is kept on the order's row (order_body.manual: { at, note }), so an exit Alpaca does not take at once is tried again by the minute
 // check (lib/paper-cycle.js), and the stop stays on until the exit goes. The levels are kept there too (order_body.hand):
 // a stop set by hand stays where he put it (no trailing, no breakeven move), looser than the plan's if he chose so, and a
 // target with no order at Alpaca (`watch`) is watched by the minute check. The orders are the bot's own (lib/orders.js),
@@ -28,6 +30,10 @@ export function manualAsk(row) {
   try { return Number(JSON.parse(row.order_body || '{}').manual?.at) || null; } catch (e) { return null; }
 }
 
+/** Why he closed it, as kept: up to NOTE_MAX characters, line breaks his own; null for none. */
+export const NOTE_MAX = 1000;
+export const noteText = (x) => (typeof x === 'string' && x.replace(/\r\n?/g, '\n').trim().slice(0, NOTE_MAX).trim()) || null;
+
 const TRIES = 5, PAUSE = 600;
 const splitting = (row) => `${row.symbol} just split and Alpaca has not changed the shares yet. Try again later`;
 const no = (error, status = 409) => ({ ok: false, error, status });
@@ -44,7 +50,7 @@ async function filled(broker, orderId, qty, at, pause) {
 }
 
 /** One request on one book, inside its queue → the answer above. */
-export async function manualClose(env, { id, undo = false }, broker, now = Date.now(), { pause = PAUSE } = {}) {
+export async function manualClose(env, { id, undo = false, note = null }, broker, now = Date.now(), { pause = PAUSE } = {}) {
   const db = env.DB;
   const row = await db.prepare('SELECT * FROM bot_order_intents WHERE client_id = ?').bind(id).first();
   if (!row) return no('Helios has no such trade', 404);
@@ -64,7 +70,7 @@ export async function manualClose(env, { id, undo = false }, broker, now = Date.
   if (!position) return no(`Alpaca no longer holds ${row.symbol}. The journal catches up within a minute`);
   if ((await settleSplits(db, broker, [row], [position], now, { refit: false })).waiting.size) return no(splitting(row));
 
-  await db.prepare("UPDATE bot_order_intents SET order_body = json_set(COALESCE(order_body, '{}'), '$.manual', json(?)) WHERE client_id = ?").bind(JSON.stringify({ at: now }), id).run();
+  await db.prepare("UPDATE bot_order_intents SET order_body = json_set(COALESCE(order_body, '{}'), '$.manual', json(?)) WHERE client_id = ?").bind(JSON.stringify({ at: now, ...(note ? { note } : {}) }), id).run();
   const done = (state, extra) => ({ ok: true, state, symbol: row.symbol, ...extra });
   if (sessionAt(now) !== 'regular') return done('queued');
   // An entry still filling: the minute check cancels the rest of it first, then closes what was bought.
@@ -87,6 +93,12 @@ export async function manualClose(env, { id, undo = false }, broker, now = Date.
     console.warn('Helios manual close, recording the fill:', e.message);   // the minute check records it
     return done('sent');
   }
+}
+
+/** Why he closed it, written or changed on its own: only a trade he closed, or asked to. */
+export async function manualNote(env, { id, note }) {
+  const r = await env.DB.prepare("UPDATE bot_order_intents SET order_body = CASE WHEN ?1 IS NULL THEN json_remove(order_body, '$.manual.note') ELSE json_set(order_body, '$.manual.note', ?1) END WHERE client_id = ?2 AND json_extract(order_body, '$.manual.at') IS NOT NULL").bind(note, id).run();
+  return r.meta.changes ? { ok: true, note } : no('Only a trade you closed by hand has a reason', 404);
 }
 
 const usd = (p) => '$' + priceText(p);
@@ -159,7 +171,7 @@ export function handTarget(row, position) {
   return `TP hit: the target${Number(h?.target) > 0 ? ' Tony set' : ''}, ${usd(t)}, was reached; closed`;
 }
 
-/** Both routes: checked here, run in the book's own queue. */
+/** Every route: checked here, run in the book's own queue. */
 async function send(env, body, ask, live, method, run, { broker = null, now = Date.now(), pause } = {}) {
   if (body?.confirm !== true || body?.by !== 'tony') return json({ ok: false, error: 'Only Tony changes a position by hand, and confirms it first' }, 400);
   if (typeof body.id !== 'string' || !body.id || body.id.length > 200 || !['paper', 'live'].includes(body.book)) return json({ ok: false, error: 'Which trade, and in which book?' }, 400);
@@ -169,7 +181,8 @@ async function send(env, body, ask, live, method, run, { broker = null, now = Da
   const { status = 200, ...answer } = out;
   return json(answer, status);
 }
-export const postCloseTrade = (env, body, opts) => send(env, body, { id: body?.id, undo: body?.undo === true }, body?.book === 'live', 'closeTrade', manualClose, opts);
+export const postCloseTrade = (env, body, opts) => send(env, body, { id: body?.id, undo: body?.undo === true, note: noteText(body?.note) }, body?.book === 'live', 'closeTrade', manualClose, opts);
+export const postNote = (env, body, opts) => send(env, body, { id: body?.id, note: noteText(body?.note) }, body?.book === 'live', 'tradeNote', manualNote, opts);
 export function postLevels(env, body, opts) {
   const num = (x) => (x == null ? null : typeof x === 'number' && Number.isFinite(x) && x > 0 && x < 1e6 ? x : NaN);
   const ask = { id: body?.id, stop: num(body?.stop), target: num(body?.target) };

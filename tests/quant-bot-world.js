@@ -74,7 +74,7 @@ function world(t, { side = 'long', qty = 4, kind = 'bracket', entry = 100, stop 
   a.row = () => conn.prepare("SELECT * FROM bot_order_intents WHERE client_id = 'T1'").get();
   a.events = (like = '%') => conn.prepare('SELECT * FROM bot_events WHERE event_key LIKE ? ORDER BY id').all(like);
   const run = (fn) => async (more = {}, now = NOON) => { a.now = now; const r = await (await hand)[fn](env, { ...ask, ...more }, { broker: a.broker, now, pause: 0 }); return { status: r.status, ...(await r.json()) }; };
-  a.close = run('postCloseTrade'); a.levels = run('postLevels');
+  a.close = run('postCloseTrade'); a.levels = run('postLevels'); a.note = run('postNote');
   a.tick = async (now = NOON + 60_000, input = {}) => { a.now = now; return (await cycle).paperCycle(env, { now, session: { date: new Date(now - 5 * 3_600_000).toISOString().slice(0, 10), open: true, half: false, minutes: 720, openMin: 570, closeMin: 960 }, outcomes: [], exits: [], rows: [], trails: [], scales: [], ...input }, a.broker, () => now); };
   a.trades = async () => (await (await (await life).getTrades({ DB }, new URL('https://x/trades?journal=1'))).json()).trades;
   a.conn = conn;

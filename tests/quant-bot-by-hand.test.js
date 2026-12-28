@@ -57,6 +57,24 @@ test('with the market closed it waits, keeps its stop, and can be withdrawn', as
   assert.equal(w.held, 0); assert.equal((await w.trades())[0].closedBy, 'tony');
 });
 
+test('his reason goes with the close, survives the fill, can be changed after, and goes when he keeps the trade', async (t) => {
+  const w = world(t);
+  assert.equal((await w.note({ note: 'x' })).status, 404, 'an untouched trade has no reason');
+  assert.equal((await w.note({ note: 'x', by: 'neo' })).status, 400);
+  assert.equal((await w.close({ note: '  Earnings tomorrow,\r\n"don\'t" hold it  ' })).state, 'closed');
+  let [tr] = await w.trades();
+  assert.equal(tr.closeNote, 'Earnings tomorrow,\n"don\'t" hold it'); assert.equal(tr.exitWhy, 'Closed manually by Tony at $105.00.'); assert.ok(tr.hold, 'its time limit goes with it, for the comparison');
+  assert.equal((await w.note({ note: 'Too extended' })).note, 'Too extended'); assert.equal((await w.trades())[0].closeNote, 'Too extended');
+  assert.equal((await w.note({ note: 'y'.repeat(3000) })).note.length, 1000);
+  await w.note({ note: ' ' }); [tr] = await w.trades(); assert.equal(tr.closeNote, undefined); assert.equal(tr.closedBy, 'tony');
+
+  const q = world(t);
+  await q.close({ note: 'Trend broke' }, EVENING); [tr] = await q.trades(); assert.equal(tr.closeNote, 'Trend broke'); assert.equal(tr.closeAsked, EVENING);
+  await q.close({ undo: true }, EVENING); assert.equal((await q.trades())[0].closeNote, undefined);
+  await q.close({ note: 'Trend broke' }, EVENING); await q.tick(); await q.tick(NOON + 120_000);
+  assert.equal((await q.trades())[0].closeNote, 'Trend broke', 'kept through the minute checks');
+});
+
 test('a stop that fills before the queued close is a stop, not his close', async (t) => {
   const w = world(t);
   await w.close({}, EVENING);
