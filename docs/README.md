@@ -18,6 +18,7 @@ Everwell) are in A1-Priv's own `docs/`.
 | [Shared/resizegrip.md](Shared/resizegrip.md) | Resizing in every program through `resizegrip.js`: the corner grip for text boxes, and `edges` (every edge and corner, 2026-11-18) for TradeHub's cards |
 | [Theme/theme-overhaul-plan.md](Theme/theme-overhaul-plan.md) | MAGI's look and drag on Tony's side. Done 2026-10-03; §0 says what to do with a new theme ask, §2 is the spec |
 | [Theme/veda-console.md](Theme/veda-console.md) | Console, the look of Veda's TaskHub since 2026-12-27: values, where it lives, how Tony's side stays out of it |
+| [Theme/studyos-console.md](Theme/studyos-console.md) | Console, the look of StudyOS since 2026-12-27: tokens, type, tiles, what did not change |
 
 ## By project
 

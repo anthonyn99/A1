@@ -6,8 +6,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#131216",
-  "theme_color": "#131216",
+  "background_color": "#111015",
+  "theme_color": "#111015",
   "icons": [
     {
       "src": "StudyOS/assets/icon-192.png",

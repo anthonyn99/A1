@@ -251,7 +251,6 @@ window.STUDYOS_CONFIG = {
    * ------------------------------------------------------------------------ */
   shell: {
     title: 'StudyOS',
-    accent: '#8D769A',
     /* Deliberately EMPTY: StudyOS is used as its own app, so the header carries
      * nothing but the title and the App Lock button. The sibling apps are still
      * served by the same Worker (TradeBoard at /, Finance at /finance/) — they

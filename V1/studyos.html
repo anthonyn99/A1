@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
 <title>StudyOS</title>
 <meta name="description" content="Classes, calendar, tasks, notes and documents — one study workspace.">
-<meta name="theme-color" content="#131216">
+<meta name="theme-color" content="#111015">
 
 <!-- Installable as a home-screen app on iOS/Android. -->
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -28,7 +28,8 @@
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 
-<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Manrope:wght@600..800&family=IBM+Plex+Mono:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,400..700&display=swap" rel="stylesheet">
+<!-- Chakra Petch and Kode Mono are StudyOS; Inter, Manrope and Nunito are V's Notebook. -->
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500&family=Kode+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Manrope:wght@600..800&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="StudyOS/css/studyos.css">
 
@@ -87,15 +88,12 @@ if (window.Beacon) Beacon.mount('studyos', {
 <body data-sos-gate="pending">
 
 <!-- ══ COVER — shown on every launch, and again from the mark in the sidebar.
-     The canvas behind it is drawn by js/intro.js (soft lavender and pink light,
-     slow rising motes) and stops whenever the cover is hidden. ══ -->
+     js/intro.js shows and hides it. ══ -->
 <div id="sos-intro" role="button" tabindex="0" aria-label="Continue to StudyOS">
-  <canvas id="sos-intro-canvas" aria-hidden="true"></canvas>
-  <div class="sos-intro-scrim" aria-hidden="true"></div>
+  <svg class="sos-intro-rings" viewBox="0 0 400 400" fill="none" stroke="currentColor" stroke-width=".5" aria-hidden="true"><circle cx="200" cy="200" r="60"/><circle cx="200" cy="200" r="95"/><circle cx="200" cy="200" r="130"/><circle cx="200" cy="200" r="165"/><circle cx="200" cy="200" r="199"/></svg>
   <div class="sos-intro-inner">
-    <svg class="sos-intro-mark" viewBox="0 0 96 96" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M48 22 14 38l34 16 34-16Z"/><path d="M28 46v14c0 6 9 12 20 12s20-6 20-12V46"/><path d="M82 38v18"/></g><circle cx="82" cy="62" r="5" fill="#F0B3CB"/></svg>
+    <svg class="sos-intro-mark" viewBox="0 0 96 96" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M48 22 14 38l34 16 34-16Z"/><path d="M28 46v14c0 6 9 12 20 12s20-6 20-12V46"/><path d="M82 38v18"/></g><circle cx="82" cy="62" r="5" fill="currentColor"/></svg>
     <div class="sos-intro-word">StudyOS</div>
-    <div class="sos-intro-rule"></div>
     <div class="sos-intro-sub">Learn. Focus. Remember.</div>
   </div>
   <div class="sos-intro-foot"><div class="sos-intro-cta">Tap to continue</div></div>
@@ -111,7 +109,7 @@ if (window.Beacon) Beacon.mount('studyos', {
        disappears, and shell.js re-homes both into the topbar. -->
   <div class="sidebar-logo">
       <div class="sidebar-logo-row">
-        <button type="button" class="logo-mark" id="sos-mark-btn" title="Back to the cover" aria-label="Back to the cover"><svg viewBox="10 16 80 62" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"><path d="M48 22 14 38l34 16 34-16Z"/><path d="M28 46v14c0 6 9 12 20 12s20-6 20-12V46"/><path d="M82 38v18"/></g><circle cx="82" cy="62" r="6" fill="#F0B3CB"/></svg></button>
+        <button type="button" class="logo-mark" id="sos-mark-btn" title="Back to the cover" aria-label="Back to the cover"><svg viewBox="10 16 80 62" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"><path d="M48 22 14 38l34 16 34-16Z"/><path d="M28 46v14c0 6 9 12 20 12s20-6 20-12V46"/><path d="M82 38v18"/></g><circle cx="82" cy="62" r="6" fill="currentColor"/></svg></button>
         <div class="logo-text">StudyOS</div>
       </div>
       <span id="sos-sync-status"></span>
@@ -136,7 +134,7 @@ if (window.Beacon) Beacon.mount('studyos', {
       </div>
       <div class="nav-item" onclick="switchView('notes')" id="nav-notes">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-        <span class="nav-label">Quick Notes</span>
+        <span class="nav-label">Quick notes</span>
       </div>
       <div class="nav-item" onclick="switchView('pomodoro')" id="nav-pomodoro">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
@@ -162,7 +160,7 @@ if (window.Beacon) Beacon.mount('studyos', {
       </button>
       <button class="btn" id="sos-cloud-sync-btn" onclick="sosCloudSyncClick()" title="Upload every file on this device to the cloud so it's available everywhere" style="width:100%;justify-content:center;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><polyline points="8 12 12 8 16 12"/><line x1="12" y1="8" x2="12" y2="16"/></svg>
-        <span class="sos-cloud-sync-label">Sync to Cloud</span>
+        <span class="sos-cloud-sync-label">Sync to cloud</span>
         <span id="sos-cloud-badge" class="sos-cloud-badge" style="display:none;"></span>
       </button>
       <!-- Cloud capacity. Hidden until the worker answers, so it can never show
@@ -189,7 +187,7 @@ if (window.Beacon) Beacon.mount('studyos', {
     <div class="topbar">
       <!-- Phones only (no sidebar there): the mark, back to the cover. -->
       <button type="button" class="sb-mark tb-mark" id="sos-mark-btn-top" aria-label="Back to the cover">
-        <svg viewBox="10 16 80 62" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"><path d="M48 22 14 38l34 16 34-16Z"/><path d="M28 46v14c0 6 9 12 20 12s20-6 20-12V46"/><path d="M82 38v18"/></g><circle cx="82" cy="62" r="6" fill="#F0B3CB"/></svg>
+        <svg viewBox="10 16 80 62" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"><path d="M48 22 14 38l34 16 34-16Z"/><path d="M28 46v14c0 6 9 12 20 12s20-6 20-12V46"/><path d="M82 38v18"/></g><circle cx="82" cy="62" r="6" fill="currentColor"/></svg>
       </button>
       <div class="topbar-title" id="topbar-title">Dashboard</div>
       <div id="topbar-pomo" style="display:none" onclick="switchView('pomodoro')" title="Open the timer">
@@ -203,15 +201,15 @@ if (window.Beacon) Beacon.mount('studyos', {
       <div class="topbar-actions">
         <button class="btn" onclick="openAddEvent()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M12 13v5"/><path d="M9.5 15.5h5"/></svg>
-          <span class="btn-label">Add Event</span>
+          <span class="btn-label">Add event</span>
         </button>
         <button class="btn" onclick="openAddTaskGlobal()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
-          <span class="btn-label">New Task</span>
+          <span class="btn-label">New task</span>
         </button>
         <button class="btn primary" onclick="openAddClass()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span class="btn-label">New Class</span>
+          <span class="btn-label">New class</span>
         </button>
       </div>
     </div>
@@ -225,61 +223,63 @@ if (window.Beacon) Beacon.mount('studyos', {
            clock. "Just 10 minutes" lowers the bar to something that cannot
            reasonably be refused — a ten-minute session that happens beats a
            fifty-minute one that does not. -->
-      <div id="sos-start-row" style="display:flex;gap:10px;align-items:stretch;margin-bottom:14px">
-        <button class="btn primary" id="sos-start-btn"
-                onclick="window.sosStartSession && window.sosStartSession()"
-                style="flex:1;min-height:52px;font-size:15px;font-weight:700;font-family:'Lora',serif">
-          Start Session
+      <div id="sos-start-row">
+        <button class="start-main" id="sos-start-btn" type="button"
+                onclick="window.sosStartSession && window.sosStartSession()">
+          <span>
+            <span class="start-title">Start session</span>
+            <span class="start-sub">Opens your top priority and starts the timer.</span>
+          </span>
+          <span class="start-go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span>
         </button>
-        <button class="btn" id="sos-start-10"
-                onclick="window.sosStartSession && window.sosStartSession(10)"
-                style="min-height:52px;padding:0 16px;font-size:12px;white-space:nowrap">
+        <button class="btn" id="sos-start-10" type="button"
+                onclick="window.sosStartSession && window.sosStartSession(10)">
           Just 10 min
         </button>
       </div>
 
       <div class="stats-bar" id="stats-bar">
         <div class="stat-card">
-          <div class="stat-label">Events This Week</div>
+          <div class="stat-label">Events this week</div>
           <div class="stat-value" id="stat-events">0</div>
         </div>
-        <div class="stat-card">
-          <div class="stat-label">Next Exam In</div>
-          <div class="stat-value" id="stat-next-exam" style="font-size:18px;padding-top:4px">—</div>
+        <div class="stat-card now">
+          <div class="stat-label">Next exam in</div>
+          <div class="stat-value" id="stat-next-exam">—</div>
         </div>
         <!-- A number that goes UP, to counterbalance a dashboard otherwise made
              entirely of numbers counting DOWN (spec M-1). -->
         <div class="stat-card" id="stat-card-streak">
           <div class="stat-label">Streak</div>
-          <div class="stat-value" id="stat-streak" style="font-size:22px;padding-top:2px">0</div>
+          <div class="stat-value" id="stat-streak">0</div>
         </div>
       </div>
 
       <!-- EXAM COUNTDOWN + PRIORITY QUEUE (two-column) -->
-      <div id="sos-planner-row" style="display:grid;grid-template-columns:1fr 320px;gap:16px;margin-bottom:24px">
+      <div id="sos-planner-row">
 
         <!-- LEFT: EXAM COUNTDOWNS -->
-        <div style="background:var(--bg3);border:1px solid var(--border);border-radius:5px;overflow:hidden">
-          <div class="files-panel-header" style="padding:12px 16px">
-            <h3 style="font-size:13px;font-weight:700;flex:1;display:flex;align-items:center;gap:7px"><svg class="soi" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/></svg><span>Exam Countdown</span></h3>
-            <button class="btn" style="padding:4px 10px;font-size:11px" onclick="openAddEvent()">+ Add Exam</button>
+        <div class="files-panel">
+          <div class="files-panel-header">
+            <h3><svg class="soi" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/></svg><span>Exam countdown</span></h3>
+            <button class="btn small" onclick="openAddEvent()">+ Add exam</button>
           </div>
-          <div id="sos-exam-countdown-list" style="padding:0"></div>
+          <div id="sos-exam-countdown-list"></div>
         </div>
 
         <!-- RIGHT: PRIORITY QUEUE -->
-        <div style="background:var(--bg3);border:1px solid var(--border);border-radius:5px;overflow:hidden">
-          <div class="files-panel-header" style="padding:12px 16px">
-            <h3 style="font-size:13px;font-weight:700;flex:1;display:flex;align-items:center;gap:7px"><svg class="soi" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg><span>Priority Queue</span></h3>
-            <span id="sos-pq-sort-label" style="font-size:10px;color:var(--text3);font-family:var(--mono);font-weight:600">urgency × weight</span>
+        <div class="files-panel">
+          <div class="files-panel-header">
+            <h3><svg class="soi" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg><span>Priority queue</span></h3>
+            <span id="sos-pq-sort-label" class="note">urgency × weight</span>
           </div>
-          <div id="sos-priority-queue-list" style="padding:0"></div>
+          <div id="sos-priority-queue-list"></div>
         </div>
       </div>
 
       <!-- CLASSES -->
       <div class="section-header">
-        <h2>My Classes</h2>
+        <h2>My classes</h2>
         <span class="count" id="class-count">0</span>
       </div>
       <div class="classes-grid" id="classes-grid">
@@ -304,20 +304,20 @@ if (window.Beacon) Beacon.mount('studyos', {
             </button>
           </div>
           <div class="cal-days">
-            <div class="cal-day-label">SUN</div>
-            <div class="cal-day-label">MON</div>
-            <div class="cal-day-label">TUE</div>
-            <div class="cal-day-label">WED</div>
-            <div class="cal-day-label">THU</div>
-            <div class="cal-day-label">FRI</div>
-            <div class="cal-day-label">SAT</div>
+            <div class="cal-day-label">Sun</div>
+            <div class="cal-day-label">Mon</div>
+            <div class="cal-day-label">Tue</div>
+            <div class="cal-day-label">Wed</div>
+            <div class="cal-day-label">Thu</div>
+            <div class="cal-day-label">Fri</div>
+            <div class="cal-day-label">Sat</div>
           </div>
           <div class="cal-cells" id="cal-cells"></div>
         </div>
         <div class="timeline-panel" id="timeline-mini">
           <div class="files-panel-header">
             <h3>Upcoming</h3>
-            <button class="btn" style="padding:4px 10px;font-size:11px" onclick="openAddEvent()">+ Add</button>
+            <button class="btn small" onclick="openAddEvent()">+ Add</button>
           </div>
           <div id="upcoming-list"></div>
         </div>
@@ -334,7 +334,6 @@ if (window.Beacon) Beacon.mount('studyos', {
       <div class="pomo-wrap">
         <div class="pomo-card">
           <div class="pomo-head">
-            <span class="pomo-led" id="pomo-led"></span>
             <span class="pomo-kicker">Timer</span>
             <span class="pomo-for" id="pomo-for"></span>
           </div>
@@ -348,7 +347,6 @@ if (window.Beacon) Beacon.mount('studyos', {
               <circle class="pomo-ring-bg" cx="140" cy="140" r="122"/>
               <circle class="pomo-ring-fg" id="pomo-ring" cx="140" cy="140" r="122" transform="rotate(-90 140 140)"
                 stroke-dasharray="766.5" stroke-dashoffset="0"/>
-              <g id="pomo-ring-dot" class="pomo-ring-dot"><circle cx="140" cy="18" r="7"/></g>
             </svg>
             <div class="pomo-time-display">
               <div class="pomo-time" id="pomo-display">25:00</div>
@@ -393,18 +391,18 @@ if (window.Beacon) Beacon.mount('studyos', {
     <!-- AI SETTINGS — rendered by js/modules/ai-settings.js. Which model the AI
          uses, and the API keys (kept on this device only). -->
     <div class="view" id="view-ai">
-      <div id="sos-ai-root"><div style="font-size:13px;color:var(--text3)">Loading…</div></div>
+      <div id="sos-ai-root"><div class="class-events-empty">Loading…</div></div>
     </div>
 
     <!-- KSU VIEW -->
     <div class="view" id="view-ksu">
-      <div class="detail-header" style="margin-bottom:24px;padding-bottom:20px;border-bottom:1px solid var(--border)">
-        <div class="detail-color-bar" style="background:#8D769A"></div>
+      <div class="detail-header">
+        <div class="detail-color-bar"></div>
         <div>
           <div class="detail-title">KSU</div>
         </div>
         <div style="margin-left:auto">
-          <button class="btn" onclick="openKsuAddModule()">+ Add Module</button>
+          <button class="btn" onclick="openKsuAddModule()">+ Add module</button>
         </div>
       </div>
       <div class="modules-grid" id="ksu-modules-grid"></div>
@@ -415,18 +413,18 @@ if (window.Beacon) Beacon.mount('studyos', {
       <div class="detail-header">
         <div class="detail-color-bar" id="detail-color-bar"></div>
         <div>
-          <div class="detail-title" id="detail-title">Class Name</div>
+          <div class="detail-title" id="detail-title">Class name</div>
           <div class="detail-subtitle" id="detail-subtitle">Code · Instructor</div>
         </div>
         <div style="margin-left:auto;display:flex;gap:8px">
-          <button class="btn" onclick="openEditClass()">Edit Class</button>
-          <button class="btn" onclick="openAddModule()">+ Add Module</button>
-          <button class="btn" style="color:#ef9f9f" onclick="deleteCurrentClass()">Remove Class</button>
+          <button class="btn" onclick="openEditClass()">Edit class</button>
+          <button class="btn" onclick="openAddModule()">+ Add module</button>
+          <button class="btn danger" onclick="deleteCurrentClass()">Remove class</button>
         </div>
       </div>
       <div class="class-detail-layout">
         <div class="class-detail-main">
-          <div class="section-header" style="margin-bottom:14px">
+          <div class="section-header">
             <h2>Modules</h2>
           </div>
           <div class="modules-grid" id="modules-grid"></div>
@@ -436,8 +434,8 @@ if (window.Beacon) Beacon.mount('studyos', {
             <div class="files-panel-header">
               <h3>Upcoming</h3>
               <div style="display:flex;gap:6px">
-                <button class="btn" style="padding:4px 10px;font-size:11px" onclick="openAddEventForClass()">+ Event</button>
-                <button class="btn" style="padding:4px 10px;font-size:11px" onclick="openAddTaskForClass()">+ Task</button>
+                <button class="btn small" onclick="openAddEventForClass()">+ Event</button>
+                <button class="btn small" onclick="openAddTaskForClass()">+ Task</button>
               </div>
             </div>
             <div class="class-panel-body" id="class-events-list"></div>
@@ -445,7 +443,7 @@ if (window.Beacon) Beacon.mount('studyos', {
           <div class="class-events-panel">
             <div class="files-panel-header">
               <h3>Resources</h3>
-              <button class="btn" style="padding:4px 10px;font-size:11px" onclick="openAddResource()">+ Resource</button>
+              <button class="btn small" onclick="openAddResource()">+ Resource</button>
             </div>
             <div class="class-panel-body" id="class-resources-list"></div>
           </div>
@@ -505,14 +503,14 @@ if (window.Beacon) Beacon.mount('studyos', {
 <!-- MODAL: ADD CLASS -->
 <div class="modal-overlay sos-modal" id="modal-add-class">
   <div class="modal">
-    <div class="modal-title">Create Class</div>
+    <div class="modal-title">Create class</div>
     <div class="modal-scroll-body">
     <div class="field">
-      <label>Class Name</label>
+      <label>Class name</label>
       <input type="text" id="inp-class-name" placeholder="e.g. Discrete Mathematics">
     </div>
     <div class="field">
-      <label>Course Code</label>
+      <label>Course code</label>
       <input type="text" id="inp-class-code" placeholder="e.g. CSE 2813">
     </div>
     <div class="field">
@@ -526,7 +524,7 @@ if (window.Beacon) Beacon.mount('studyos', {
     </div>
     <div class="modal-footer">
       <button class="btn" onclick="_sosClose('modal-add-class')">Cancel</button>
-      <button class="btn primary" onclick="saveClass()">Create Class</button>
+      <button class="btn primary" onclick="saveClass()">Create class</button>
     </div>
   </div>
 </div>
@@ -534,13 +532,13 @@ if (window.Beacon) Beacon.mount('studyos', {
 <!-- MODAL: EDIT CLASS -->
 <div class="modal-overlay sos-modal" id="modal-edit-class">
   <div class="modal">
-    <div class="modal-title">Edit Class</div>
+    <div class="modal-title">Edit class</div>
     <div class="field">
-      <label>Class Name</label>
+      <label>Class name</label>
       <input type="text" id="inp-edit-class-name" placeholder="e.g. Discrete Mathematics">
     </div>
     <div class="field">
-      <label>Course Code</label>
+      <label>Course code</label>
       <input type="text" id="inp-edit-class-code" placeholder="e.g. CSE 2813">
     </div>
     <div class="field">
@@ -553,7 +551,7 @@ if (window.Beacon) Beacon.mount('studyos', {
     </div>
     <div class="modal-footer">
       <button class="btn" onclick="_sosClose('modal-edit-class')">Cancel</button>
-      <button class="btn primary" onclick="saveEditClass()">Save Changes</button>
+      <button class="btn primary" onclick="saveEditClass()">Save changes</button>
     </div>
   </div>
 </div>
@@ -561,13 +559,13 @@ if (window.Beacon) Beacon.mount('studyos', {
 <!-- MODAL: ADD / EDIT RESOURCE -->
 <div class="modal-overlay sos-modal" id="modal-resource">
   <div class="modal">
-    <div class="modal-title" id="resource-modal-title">Add Resource</div>
+    <div class="modal-title" id="resource-modal-title">Add resource</div>
     <div class="field">
       <label>Label</label>
       <input type="text" id="inp-res-label" placeholder="e.g. Brightspace, MATLAB">
     </div>
     <div class="field">
-      <label>Website URL or Program Path</label>
+      <label>Website URL or program path</label>
       <div style="display:flex;gap:8px;align-items:stretch">
         <input type="text" id="inp-res-target" style="flex:1;min-width:0" placeholder="https://...  or Browse… for a program" oninput="_sosResHint()">
         <!-- Picks from the program list Shield published for this PC. A browser
@@ -576,7 +574,7 @@ if (window.Beacon) Beacon.mount('studyos', {
              actually launches. -->
         <button type="button" class="btn" id="btn-res-browse" style="white-space:nowrap;flex:0 0 auto" onclick="openResourceBrowse()">Browse…</button>
       </div>
-      <div id="res-kind-hint" style="font-size:11px;color:var(--text3);margin-top:5px;min-height:14px"></div>
+      <div id="res-kind-hint" style="font-size:13px;line-height:18px;color:var(--text2);margin-top:8px;min-height:18px"></div>
     </div>
     <div class="modal-footer">
       <button class="btn" onclick="_sosClose('modal-resource')">Cancel</button>
@@ -607,9 +605,9 @@ if (window.Beacon) Beacon.mount('studyos', {
 <!-- MODAL: ADD MODULE (type picker) -->
 <div class="modal-overlay sos-modal" id="modal-add-module">
   <div class="modal">
-    <div class="modal-title">Add Module</div>
-    <p style="font-size:13px;color:var(--text2);margin-bottom:20px">Choose a module type:</p>
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+    <div class="modal-title">Add module</div>
+    <p class="lead">Choose a module type.</p>
+    <div class="type-grid">
       <div class="module-type-card" onclick="openModuleCreate('documents')">
         <div class="module-type-name">Documents</div>
         <div class="module-type-desc">Upload files from your laptop</div>
@@ -632,9 +630,9 @@ if (window.Beacon) Beacon.mount('studyos', {
 <!-- MODAL: MODULE CREATE (name step) -->
 <div class="modal-overlay sos-modal" id="modal-module-create">
   <div class="modal">
-    <div class="modal-title" id="module-create-title">New Module</div>
+    <div class="modal-title" id="module-create-title">New module</div>
     <div class="field">
-      <label>Module Name</label>
+      <label>Module name</label>
       <input type="text" id="inp-module-name" placeholder="e.g. Lecture Slides, Homework Prompts...">
     </div>
     <div class="modal-footer">
@@ -665,7 +663,7 @@ if (window.Beacon) Beacon.mount('studyos', {
   <div class="modal" id="module-detail-modal" style="width:820px;max-width:96vw;max-height:92vh;overflow-y:auto">
     <div class="modal-title" id="module-detail-title" style="display:flex;align-items:center;gap:8px">
       <span id="module-detail-title-text">Module</span>
-      <button class="btn" id="module-detail-rename-btn" style="padding:2px 8px;font-size:11px" title="Rename" aria-label="Rename" onclick="openRenameModule(_sosCurrentModuleClassId, _sosCurrentModuleId)"><svg class="soi" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
+      <button class="btn small" id="module-detail-rename-btn" title="Rename" aria-label="Rename" onclick="openRenameModule(_sosCurrentModuleClassId, _sosCurrentModuleId)"><svg class="soi" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
     </div>
     <div id="module-detail-body"></div>
     <div class="modal-footer">
@@ -692,10 +690,10 @@ if (window.Beacon) Beacon.mount('studyos', {
 <!-- MODAL: ADD TASK -->
 <div class="modal-overlay sos-modal" id="modal-add-task">
   <div class="modal" style="max-height:90vh;overflow-y:auto;">
-    <div class="modal-title" id="add-task-modal-title">New Task</div>
+    <div class="modal-title" id="add-task-modal-title">New task</div>
     <div class="modal-scroll-body">
     <div class="field">
-      <label>Task Name</label>
+      <label>Task name</label>
       <input type="text" id="inp-task-name" placeholder="e.g. Read chapter 5, finish problem set...">
     </div>
     <div class="field" id="inp-task-class-field">
@@ -705,11 +703,11 @@ if (window.Beacon) Beacon.mount('studyos', {
       </select>
     </div>
     <div class="field">
-      <label>Due Date (optional)</label>
+      <label>Due date (optional)</label>
       <input type="date" id="inp-task-date">
     </div>
     <div class="field">
-      <label>Due Time (optional)</label>
+      <label>Due time (optional)</label>
       <input type="time" id="inp-task-time">
     </div>
     <div class="field">
@@ -736,16 +734,16 @@ if (window.Beacon) Beacon.mount('studyos', {
       <textarea id="inp-task-notes" rows="2" style="resize:vertical" placeholder="Any extra details..."></textarea>
     </div>
     <div class="field">
-      <label>Push Notification <span style="font-weight:400;color:var(--text3);text-transform:none;letter-spacing:0">(optional — set exact date &amp; time)</span></label>
+      <label>Push notification <span class="opt">(optional — set exact date &amp; time)</span></label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <input type="date" id="inp-task-notif-date" style="flex:1;min-width:130px;">
         <input type="time" id="inp-task-notif-time" style="flex:1;min-width:110px;">
       </div>
     </div>
     <!-- TASK REPEAT SECTION -->
-    <div class="field" style="border-top:1px solid var(--border2);padding-top:16px;margin-top:4px;">
+    <div class="field field-rule">
       <label>Repeat</label>
-      <div id="sos-task-repeat-warning" style="display:none;font-size:11px;color:#ef9f9f;font-weight:600;margin-bottom:8px;padding:6px 10px;background:rgba(239,159,159,0.08);border-radius:4px;border:1px solid rgba(239,159,159,0.2);">
+      <div id="sos-task-repeat-warning" class="field-warn" style="display:none">
         <svg class="soi" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>This is a repeating task. Setting "No repeat" will remove all future occurrences.</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
@@ -754,7 +752,7 @@ if (window.Beacon) Beacon.mount('studyos', {
         <button type="button" class="sos-repeat-btn"        id="sos-trep-weekly" onclick="sosSetTaskRepeat('weekly')">Specific days</button>
       </div>
       <div id="sos-task-repeat-days" style="display:none;margin-bottom:10px;">
-        <div style="font-size:10px;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px;font-family:'Lora',serif;">Repeat on</div>
+        <div class="sub-label">Repeat on</div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;" id="sos-task-day-btns">
           <button type="button" class="sos-day-btn" data-day="0" data-ctx="task" onclick="sosToggleTaskDay(0)">Mon</button>
           <button type="button" class="sos-day-btn" data-day="1" data-ctx="task" onclick="sosToggleTaskDay(1)">Tue</button>
@@ -766,15 +764,15 @@ if (window.Beacon) Beacon.mount('studyos', {
         </div>
       </div>
       <div id="sos-task-repeat-until" style="display:none;">
-        <div style="font-size:10px;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px;font-family:'Lora',serif;">Until</div>
-        <input type="date" id="inp-task-repeat-end" style="background:var(--bg3);border:1px solid var(--border2);border-radius:4px;padding:10px 12px;font-size:14px;color:var(--text);font-family:var(--sans);font-weight:600;width:auto;">
+        <div class="sub-label">Until</div>
+        <input type="date" id="inp-task-repeat-end">
       </div>
     </div>
     </div>
     <div class="modal-footer">
-      <button class="btn" id="btn-delete-task" style="color:#ef9f9f;display:none" onclick="deleteEditingTask()">Delete</button>
+      <button class="btn danger" id="btn-delete-task" style="display:none" onclick="deleteEditingTask()">Delete</button>
       <button class="btn" onclick="_sosClose('modal-add-task')">Cancel</button>
-      <button class="btn primary" onclick="saveTask()">Save Task</button>
+      <button class="btn primary" onclick="saveTask()">Save task</button>
     </div>
   </div>
 </div>
@@ -782,10 +780,10 @@ if (window.Beacon) Beacon.mount('studyos', {
 <!-- MODAL: ADD EVENT -->
 <div class="modal-overlay sos-modal" id="modal-add-event">
   <div class="modal">
-    <div class="modal-title">Add Event</div>
+    <div class="modal-title">Add event</div>
     <div class="modal-scroll-body">
     <div class="field">
-      <label>Event Name</label>
+      <label>Event name</label>
       <input type="text" id="inp-event-name" placeholder="e.g. Midterm Exam, HW Due...">
     </div>
     <div class="field">
@@ -814,20 +812,20 @@ if (window.Beacon) Beacon.mount('studyos', {
       </select>
     </div>
     <div class="field">
-      <label>Grade Weight % <span style="font-weight:400;color:var(--text3);text-transform:none;letter-spacing:0">(optional — for priority score)</span></label>
+      <label>Grade weight % <span class="opt">(optional — for priority score)</span></label>
       <input type="number" id="inp-event-weight" min="0" max="100" step="1" placeholder="e.g. 30 for a 30% final">
     </div>
     <div class="field">
-      <label>Push Notification <span style="font-weight:400;color:var(--text3);text-transform:none;letter-spacing:0">(optional — set exact date &amp; time)</span></label>
+      <label>Push notification <span class="opt">(optional — set exact date &amp; time)</span></label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <input type="date" id="inp-event-notif-date" style="flex:1;min-width:130px;">
         <input type="time" id="inp-event-notif-time" style="flex:1;min-width:110px;">
       </div>
     </div>
     <!-- REPEAT SECTION -->
-    <div class="field" style="border-top:1px solid var(--border2);padding-top:16px;margin-top:4px;">
+    <div class="field field-rule">
       <label>Repeat</label>
-      <div id="sos-repeat-warning" style="display:none;font-size:11px;color:#ef9f9f;font-weight:600;margin-bottom:8px;padding:6px 10px;background:rgba(239,159,159,0.08);border-radius:4px;border:1px solid rgba(239,159,159,0.2);">
+      <div id="sos-repeat-warning" class="field-warn" style="display:none">
         <svg class="soi" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>This is a repeating event. Setting "No repeat" will remove all future occurrences.</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
@@ -836,7 +834,7 @@ if (window.Beacon) Beacon.mount('studyos', {
         <button type="button" class="sos-repeat-btn"        id="sos-rep-weekly" onclick="sosSetRepeat('weekly')" style="">Specific days</button>
       </div>
       <div id="sos-repeat-days" style="display:none;margin-bottom:10px;">
-        <div style="font-size:10px;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px;font-family:'Lora',serif;">Repeat on</div>
+        <div class="sub-label">Repeat on</div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;" id="sos-day-btns">
           <button type="button" class="sos-day-btn" data-day="0" onclick="sosToggleDay(0)">Mon</button>
           <button type="button" class="sos-day-btn" data-day="1" onclick="sosToggleDay(1)">Tue</button>
@@ -848,15 +846,15 @@ if (window.Beacon) Beacon.mount('studyos', {
         </div>
       </div>
       <div id="sos-repeat-until" style="display:none;">
-        <div style="font-size:10px;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px;font-family:'Lora',serif;">Until</div>
-        <input type="date" id="inp-event-repeat-end" style="background:var(--bg3);border:1px solid var(--border2);border-radius:4px;padding:10px 12px;font-size:14px;color:var(--text);font-family:var(--sans);font-weight:600;width:auto;">
+        <div class="sub-label">Until</div>
+        <input type="date" id="inp-event-repeat-end">
       </div>
     </div>
     </div>
     <div class="modal-footer">
-      <button class="btn" id="btn-delete-event" style="color:#ef9f9f;display:none" onclick="deleteEditingEvent()">Delete</button>
+      <button class="btn danger" id="btn-delete-event" style="display:none" onclick="deleteEditingEvent()">Delete</button>
       <button class="btn" onclick="_sosClose('modal-add-event')">Cancel</button>
-      <button class="btn primary" onclick="saveEvent()">Save Event</button>
+      <button class="btn primary" onclick="saveEvent()">Save event</button>
     </div>
   </div>
 </div>

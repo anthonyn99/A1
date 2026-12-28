@@ -23,25 +23,25 @@ const when = (ms) => `${ap.fmtWhen(ms)}, ${ap.ago(ms)}`;
 
 const CSS = `
 .aprep-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--border2);
-  border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; font-size: 13px; color: var(--text2); }
+ padding: 10px 12px; margin: 0 0 14px; font-size: 13px; color: var(--text2); }
 .aprep-row span { flex: 1; min-width: 180px; line-height: 1.45; }
-.aprep-row b { color: var(--text); font-weight: 600; }
+.aprep-row b { color: var(--text); font-weight: 500; }
 .aprep { display: flex; flex-direction: column; gap: 12px; }
-.aprep-meta { font-size: 12.5px; color: var(--text3); line-height: 1.5; }
-.aprep-meta b { color: var(--text2); font-weight: 600; }
-.aprep-note { font-size: 12.5px; line-height: 1.5; color: var(--text2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px; }
-.aprep-note.warn { border-color: #F0B3CB; }
-.aprep-card { border: 1px solid var(--border2); border-radius: 10px; padding: 12px 14px; font-size: 13.5px; line-height: 1.6; color: var(--text);
+.aprep-meta { font-size: 13px; color: var(--text3); line-height: 1.5; }
+.aprep-meta b { color: var(--text2); font-weight: 500; }
+.aprep-note { font-size: 13px; line-height: 1.5; color: var(--text2); border: 1px solid var(--border); padding: 8px 11px; }
+.aprep-note.warn { border-color: var(--warn); }
+.aprep-card { border: 1px solid var(--border2); padding: 12px 14px; font-size: 14px; line-height: 1.6; color: var(--text);
   overflow-wrap: anywhere; }
-.aprep-card h3, .aprep-card h4 { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--text2);
+.aprep-card h3, .aprep-card h4 { font-size: 13px; font-weight: 500; color: var(--text2);
   margin: 14px 0 6px; }
 .aprep-card h3:first-child, .aprep-card h4:first-child { margin-top: 0; }
 .aprep-card ul, .aprep-card ol { margin: 4px 0 8px; padding-left: 20px; }
 .aprep-card p { margin: 4px 0 8px; }
-.aprep-card pre { background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; overflow-x: auto; font-size: 12.5px; }
-.aprep-lbl { font-size: 10.5px; font-weight: 800; color: var(--text2); letter-spacing: 1.2px; text-transform: uppercase; }
-.aprep-status { font-size: 13px; line-height: 1.5; color: var(--text2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; }
-.aprep-status.err { color: var(--rose, #F2AFAF); border-color: rgba(242, 175, 175, .4); }
+.aprep-card pre { background: var(--bg3); border: 1px solid var(--border); padding: 8px 10px; overflow-x: auto; font-size: 13px; }
+.aprep-lbl { font-size: 13px; font-weight: 500; color: var(--text2); }
+.aprep-status { font-size: 13px; line-height: 1.5; color: var(--text2); border: 1px solid var(--border); padding: 9px 11px; }
+.aprep-status.err { color: var(--danger); border-color: var(--danger); }
 /* The brief scrolls; the title and the buttons stay in view. */
 .sos-ai-sheet.aprep-sheet .modal { display: flex; flex-direction: column; overflow: hidden; }
 .sos-ai-sheet.aprep-sheet .modal-scroll-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }

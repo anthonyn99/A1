@@ -86,11 +86,11 @@ var SOI = (function () {
  * used to pass ('⚠️', '✅' …) and draws these instead, so no toast anywhere
  * shows an emoji (Tony, 2026-10-29). Each carries its pastel tone. */
 var SOS_NOTIF = {
-  alert: ['alert', '#F2C9A0'], check: ['check', '#A8DCC0'], info: ['info', '#A9CBEF'],
-  calendar: ['calendar', '#B8A2C6'], bolt: ['bolt', '#B8A2C6'],
-  plug: ['plug', '#F2C9A0'], file: ['doc', '#B8A2C6'], cloud: ['cloud', '#A9CBEF'],
-  trash: ['trash', '#F2AFAF'], task: ['task', '#B8A2C6'], pencil: ['pencil', '#B8A2C6'],
-  bell: ['bell', '#B8A2C6'], download: ['download', '#A9CBEF'], timer: ['flame', '#B8A2C6'], bookmark: ['bookmark', '#B8A2C6']
+  alert: ['alert', 'var(--warn)'], check: ['check', 'var(--done)'], info: ['info', 'var(--ink-dim)'],
+  calendar: ['calendar', 'var(--ink-dim)'], bolt: ['bolt', 'var(--ink-dim)'],
+  plug: ['plug', 'var(--warn)'], file: ['doc', 'var(--ink-dim)'], cloud: ['cloud', 'var(--ink-dim)'],
+  trash: ['trash', 'var(--danger)'], task: ['task', 'var(--ink-dim)'], pencil: ['pencil', 'var(--ink-dim)'],
+  bell: ['bell', 'var(--ink-dim)'], download: ['download', 'var(--ink-dim)'], timer: ['flame', 'var(--ink-dim)'], bookmark: ['bookmark', 'var(--ink-dim)']
 };
 var SOS_EMOJI_NOTIF = {
   '⚠️': 'alert', '⚠': 'alert', '✅': 'check', 'ℹ️': 'info', '🗓️': 'calendar', '📅': 'calendar',
@@ -416,7 +416,7 @@ function renderKsuModules() {
     btn.innerHTML = `
       <button class="rename-btn" title="Rename" onclick="event.stopPropagation();openRenameModule('ksu','${m.id}')">${SOI.pencil}</button>
       <button class="delete-btn" title="Delete" aria-label="Delete" onclick="event.stopPropagation();deleteKsuModule('${m.id}')">${SOI.x}</button>
-      <div class="module-btn-icon" style="background:#8D769A22;color:#8D769A;font-size:11px">${sosModuleLabel(m.type)}</div>
+      <div class="module-btn-icon">${sosModuleLabel(m.type)}</div>
       <div class="module-btn-name">${escHtml(m.name)}</div>
       <div class="module-btn-meta">${meta}</div>
     `;
@@ -896,7 +896,7 @@ async function sosCloudSyncClick() {
   // innerHTML: some states carry an icon (SOI.check). Through textContent they
   // printed as raw "<svg …>" text in the sidebar.
   const setLabel = t => { if (label) label.innerHTML = t; };
-  const orig = label ? label.textContent : 'Sync to Cloud';
+  const orig = label ? label.textContent : 'Sync to cloud';
   if (btn) btn.disabled = true;
   setLabel('Syncing…');
   try {
@@ -919,7 +919,7 @@ async function sosCloudSyncClick() {
     setLabel(SOI.alert + ' Failed — retry');
   } finally {
     if (btn) btn.disabled = false;
-    setTimeout(() => setLabel('Sync to Cloud'), 4000);
+    setTimeout(() => setLabel('Sync to cloud'), 4000);
     _sosCloudSyncBusy = false;
     _sosUpdateCloudBadge();
   }
@@ -1006,7 +1006,7 @@ function switchView(view, classId) {
   if (view === 'notes' && window.SOSNotes) window.SOSNotes.show(_sosEl('sos-notes-host'), window.SOSNotes.QUICK);
   else if (activeView === 'notes' && window.SOSNotes) window.SOSNotes.hide(_sosEl('sos-notes-host'));
   activeView = view;
-  const titles = { home:'Dashboard', calendar:'Calendar', notes:'Quick Notes', class:'Class', pomodoro:'Timer', ksu:'KSU', ai:'AI Settings' };
+  const titles = { home:'Dashboard', calendar:'Calendar', notes:'Quick notes', class:'Class', pomodoro:'Timer', ksu:'KSU', ai:'AI settings' };
   if (view === 'ksu') renderKsuModules();
   // ES-module views, reached through window.SOS (this is a classic script).
   try {
@@ -1164,13 +1164,13 @@ function _sosResHint() {
     el.style.color = 'var(--text3)';
   } else if (_sosIsLocalPath(v)) {
     el.textContent = 'A typed path cannot be opened. Use Browse… to pick the program.';
-    el.style.color = '#ef9f9f';
+    el.style.color = 'var(--danger)';
   } else if (/^https?:\/\//i.test(v)) {
     el.textContent = 'Website — opens in a browser tab anywhere.';
     el.style.color = 'var(--text3)';
   } else {
     el.textContent = 'Not recognized. Use a full https:// URL, or Browse… for a program.';
-    el.style.color = '#ef9f9f';
+    el.style.color = 'var(--danger)';
   }
 }
 
@@ -1180,7 +1180,7 @@ function renderClassResources(cls) {
   list.innerHTML = '';
   const res = cls.resources || [];
   if (res.length === 0) {
-    list.innerHTML = '<div class="class-events-empty">No linked resources.<br><span style="font-size:10px">Click + Resource to add a site or app.</span></div>';
+    list.innerHTML = '<div class="class-events-empty">No linked resources.<br><span>Click + Resource to add a site or app.</span></div>';
     return;
   }
   res.forEach(r => {
@@ -1196,13 +1196,13 @@ function renderClassResources(cls) {
     const shown = target.length > 46 ? target.slice(0, 46) + '\u2026' : target;
     const icon = r.kind === 'app' ? SOI.monitor : SOI.globe;
     item.innerHTML = `
-      <div style="width:14px;flex-shrink:0;margin-top:3px;color:${cls.color};font-size:12px;display:flex">${icon}</div>
+      <div class="res-ic">${icon}</div>
       <div style="flex:1;min-width:0">
         <div class="class-event-name">${escHtml(r.label)}</div>
-        <div class="class-event-meta"${legacyApp ? ' style="color:#ef9f9f"' : ''}>${escHtml(shown)}</div>
+        <div class="class-event-meta"${legacyApp ? ' style="color:var(--danger)"' : ''}>${escHtml(shown)}</div>
       </div>
-      <button style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:11px;padding:2px 4px;border-radius:3px;transition:0.15s" onmouseover="this.style.color='var(--text)'" onmouseout="this.style.color='var(--text3)'" title="Edit" aria-label="Edit" onclick="openEditResource('${r.id}')">${SOI.pencil}</button>
-      <button style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:11px;padding:2px 4px;border-radius:3px;transition:0.15s" onmouseover="this.style.color='#ef9f9f'" onmouseout="this.style.color='var(--text3)'" title="Delete" aria-label="Delete" onclick="deleteResource('${r.id}')">${SOI.x}</button>
+      <button class="row-act quiet" title="Edit" aria-label="Edit" onclick="openEditResource('${r.id}')">${SOI.pencil}</button>
+      <button class="row-act quiet danger" title="Delete" aria-label="Delete" onclick="deleteResource('${r.id}')">${SOI.x}</button>
     `;
     list.appendChild(item);
   });
@@ -1416,14 +1416,14 @@ function renderClasses() {
   classes.forEach(cls => {
     const card = document.createElement('div');
     card.className = 'class-card';
-    card.style.setProperty('--card-color', cls.color);
+    card.style.setProperty('--card-color', sosPastel(cls.color));
     card.onclick = () => switchView('class', cls.id);
     card.innerHTML = `
+      <div class="class-code">${escHtml([cls.code, cls.instructor].filter(Boolean).join(' · '))}</div>
       <div class="class-name">${escHtml(sosClassName(cls))}</div>
-      <div class="class-code">${escHtml(cls.code)}${cls.instructor ? ' · ' + escHtml(cls.instructor) : ''}</div>
       <div class="class-modules">
         ${cls.modules.map(m => `<div class="module-chip">${escHtml(m.name)}</div>`).join('')}
-        ${cls.modules.length === 0 ? '<div class="module-chip" style="color:var(--text3)">No modules yet</div>' : ''}
+        ${cls.modules.length === 0 ? '<div class="module-chip">No modules yet</div>' : ''}
       </div>
     `;
     grid.appendChild(card);
@@ -1463,8 +1463,7 @@ function renderSidebarClasses() {
     const item = document.createElement('div');
     item.className = 'nav-item nav-class';
     item.dataset.cls = cls.id;
-    item.style.borderLeft = '3px solid ' + cls.color;
-    item.style.paddingLeft = '9px';
+    item.style.setProperty('--card-color', sosPastel(cls.color));
     item.onclick = () => switchView('class', cls.id);
     // textContent, not innerHTML: a class named "Computer Organization &
     // Architecture" is stored raw, so assigning it as HTML made the browser
@@ -1473,7 +1472,9 @@ function renderSidebarClasses() {
     label.className = 'nav-label';
     label.textContent = sosClassName(cls);
     item.title = label.textContent;
-    item.appendChild(label);
+    const mark = document.createElement('span');
+    mark.className = 'cls-mark';
+    item.append(mark, label);
     if (activeView === 'class' && cls.id === currentClassId) item.classList.add('active');
     el.appendChild(item);
   });
@@ -1521,7 +1522,7 @@ function renderClassEvents(cls) {
     .forEach(t => items.push({ kind: 'task', date: t.dueDate || todayStr, data: t }));
 
   if (items.length === 0) {
-    list.innerHTML = '<div class="class-events-empty">No upcoming events or tasks.<br><span style="font-size:10px">Click + Event or + Task to create one.</span></div>';
+    list.innerHTML = '<div class="class-events-empty">No upcoming events or tasks.<br><span>Click + Event or + Task to create one.</span></div>';
     return;
   }
 
@@ -1551,22 +1552,22 @@ function renderClassEvents(cls) {
         <div class="class-event-dot" style="background:${color}"></div>
         <div style="flex:1;min-width:0">
           <div class="class-event-name">${escHtml(ev.name)}</div>
-          <div class="class-event-meta">${formatDate(ev.date)}${ev.time ? ' · ' + escHtml(ev.time) : ''} · ${escHtml(ev.type)}</div>
+          <div class="class-event-meta">${formatDate(ev.date)}${ev.time ? ' · ' + escHtml(_sosFmtTime(ev.time)) : ''} · ${escHtml(ev.type)}</div>
         </div>
-        <button style="background:none;border:1px solid var(--border2);color:var(--text3);cursor:pointer;font-size:9px;font-weight:700;padding:2px 6px;border-radius:3px;white-space:nowrap;flex-shrink:0;font-family:inherit;transition:0.15s" title="Convert to Task" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--text3)'" onclick="event.stopPropagation();convertEventToTask('${ev.id}')">→ Task</button>
+        <button class="row-act" title="Convert to Task" onclick="event.stopPropagation();convertEventToTask('${ev.id}')">→ Task</button>
       `;
     } else {
       const t = data;
       const pColor = PRIORITY_COLORS[t.priority] || '#888';
       item.style.cursor = 'default';
       item.innerHTML = `
-        <div style="width:8px;height:8px;border-radius:2px;margin-top:5px;flex-shrink:0;border:1.5px solid ${pColor};background:${t.done ? pColor : 'transparent'};cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:7px;color:#1B1C1E;font-weight:700;transition:0.2s" onclick="toggleTaskDone('${t.id}')">${t.done ? SOI.checkBold : ''}</div>
+        <div class="task-tick${t.done ? ' on' : ''}" style="${t.done ? '' : 'border-color:' + pColor}" onclick="toggleTaskDone('${t.id}')">${t.done ? SOI.checkBold : ''}</div>
         <div style="flex:1;min-width:0">
           <div class="class-event-name" style="${t.done ? 'text-decoration:line-through;color:var(--text3)' : ''}">${escHtml(t.name)}</div>
-          ${t.dueDate ? `<div class="class-event-meta">${formatDate(t.dueDate)}${t.dueTime ? ' · ' + escHtml(t.dueTime) : ''} · ${escHtml(t.type || 'task')}</div>` : (t.notes ? `<div class="class-event-meta">${escHtml(t.notes.slice(0,40))}${t.notes.length>40?'…':''}</div>` : '')}
+          ${t.dueDate ? `<div class="class-event-meta">${formatDate(t.dueDate)}${t.dueTime ? ' · ' + escHtml(_sosFmtTime(t.dueTime)) : ''} · ${escHtml(t.type || 'task')}</div>` : (t.notes ? `<div class="class-event-meta">${escHtml(t.notes.slice(0,40))}${t.notes.length>40?'…':''}</div>` : '')}
         </div>
-        <button style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:11px;padding:2px 4px;border-radius:3px;transition:0.15s" onmouseover="this.style.color='var(--text)'" onmouseout="this.style.color='var(--text3)'" title="Edit" aria-label="Edit" onclick="openEditTask('${t.id}')">${SOI.pencil}</button>
-        <button style="background:none;border:1px solid var(--border2);color:var(--text3);cursor:pointer;font-size:9px;font-weight:700;padding:2px 6px;border-radius:3px;white-space:nowrap;flex-shrink:0;font-family:inherit;transition:0.15s" title="Convert to Event" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--text3)'" onclick="convertTaskToEvent('${t.id}')">→ Event</button>
+        <button class="row-act quiet" title="Edit" aria-label="Edit" onclick="openEditTask('${t.id}')">${SOI.pencil}</button>
+        <button class="row-act" title="Convert to Event" onclick="convertTaskToEvent('${t.id}')">→ Event</button>
       `;
     }
 
@@ -1597,7 +1598,7 @@ function _sosTypeLabel(t) { return _SOS_TYPE_LABELS[t] || (t ? t.charAt(0).toUpp
 function openAddEventForClass() {
   populateEventClassSelect();
   editingEventId = null;
-  document.querySelector('#modal-add-event .modal-title').textContent = 'Add Event';
+  document.querySelector('#modal-add-event .modal-title').textContent = 'Add event';
   setTodayDate();
   _sosEl('inp-event-name').value = '';
   _sosEl('inp-event-time').value = '';
@@ -1625,6 +1626,7 @@ function renderModules(cls) {
 
     const btn = document.createElement('div');
     btn.className = 'module-btn';
+    btn.style.setProperty('--card-color', sosPastel(cls.color));
     btn.dataset.id = m.id;
     const meta = m.type === 'documents' ? (m.files.length + ' file' + (m.files.length !== 1 ? 's' : ''))
                 : m.type === 'prompts' ? (m.prompts.length + ' prompt' + (m.prompts.length !== 1 ? 's' : ''))
@@ -1632,7 +1634,7 @@ function renderModules(cls) {
     btn.innerHTML = `
       <button class="rename-btn" title="Rename" onclick="event.stopPropagation();openRenameModule('${cls.id}','${m.id}')">${SOI.pencil}</button>
       <button class="delete-btn" title="Delete" aria-label="Delete" onclick="event.stopPropagation();deleteModule('${cls.id}','${m.id}')">${SOI.x}</button>
-      <div class="module-btn-icon" style="background:${cls.color}22;color:${cls.color};font-size:11px">${sosModuleLabel(m.type)}</div>
+      <div class="module-btn-icon">${sosModuleLabel(m.type)}</div>
       <div class="module-btn-name">${escHtml(m.name)}</div>
       <div class="module-btn-meta">${meta}</div>
     `;
@@ -1651,7 +1653,7 @@ let _ksuAddPending = false;
 
 function openModuleCreate(type) {
   pendingModuleType = type;
-  const titles = { documents: 'New Documents Module', prompts: 'New AI Prompts Module', notes: 'New Notes Module' };
+  const titles = { documents: 'New documents module', prompts: 'New AI prompts module', notes: 'New notes module' };
   _sosEl('module-create-title').textContent = titles[type];
   _sosEl('inp-module-name').value = '';
   _sosClose('modal-add-module');
@@ -1820,9 +1822,9 @@ function renderDocumentsModule(body, cls, mod) {
     const zone = document.createElement('div');
     zone.className = 'upload-zone';
     zone.innerHTML = `
-      <div style="font-size:28px;margin-bottom:8px;opacity:.45;display:flex;justify-content:center">${SOI.clip}</div>
-      <div style="font-weight:700;margin-bottom:4px">Drop files or click to upload</div>
-      <div style="font-size:11px;color:var(--text3);font-family:var(--mono)">Any file type — stored locally in browser</div>
+      <div style="font-size:20px;margin-bottom:8px;display:flex;justify-content:center">${SOI.clip}</div>
+      <div style="font-weight:500;margin-bottom:4px;color:var(--text)">Drop files or click to upload</div>
+      <div style="font-size:13px">Any file type — stored locally in browser</div>
       <input type="file" multiple id="file-input-${mod.id}" onchange="handleFileUpload(event,'${cls.id}','${mod.id}')">
     `;
     zone.ondragover = e => { e.preventDefault(); zone.style.borderColor = 'var(--accent)'; };
@@ -2434,12 +2436,9 @@ function _sosRefreshModFiles(cls, mod, modId) {
  * without hovering. Shared with the module scripts via window. */
 function _sosRowActionBtn(label, title) {
   const b = document.createElement('button');
-  b.className = 'doc-item-act';
+  b.className = 'doc-item-act row-act';
   b.title = title || label;
   b.textContent = label;
-  b.style.cssText = 'background:none;cursor:pointer;color:var(--text3);font-size:11px;font-family:var(--mono);padding:4px 8px;border-radius:4px;transition:0.15s;border:1px solid var(--border);white-space:nowrap';
-  b.addEventListener('mouseover', () => { b.style.color='var(--accent)'; b.style.borderColor='var(--accent)'; });
-  b.addEventListener('mouseout',  () => { b.style.color='var(--text3)';  b.style.borderColor='var(--border)'; });
   return b;
 }
 window._sosRowActionBtn = _sosRowActionBtn;
@@ -2453,7 +2452,7 @@ function refreshDocList(listEl, cls, mod) {
   const editOn = !!moduleEditMode[mod.id];
   listEl.innerHTML = '';
   if (!mod.files || mod.files.length === 0) {
-    listEl.innerHTML = `<div style="font-size:12px;color:var(--text3);font-family:var(--mono);padding:4px 0 8px">${editOn ? 'No files yet. Upload below.' : 'No files uploaded.'}</div>`;
+    listEl.innerHTML = `<div style="font-size:14px;line-height:20px;color:var(--text2);padding:12px 0">${editOn ? 'No files yet. Upload below.' : 'No files uploaded.'}</div>`;
     return;
   }
   mod.files.forEach((f, idx) => {
@@ -2591,16 +2590,12 @@ function refreshDocList(listEl, cls, mod) {
     sizeEl.className = 'doc-item-size';
     sizeEl.textContent = formatBytes(f.size);
 
-    const btnCss = 'background:none;cursor:pointer;color:var(--text3);text-decoration:none;font-size:14px;padding:4px 8px;border-radius:4px;transition:0.15s;border:1px solid var(--border);display:inline-flex;align-items:center';
-    const hover = (b, on) => { b.style.color = on ? 'var(--accent)' : 'var(--text3)'; b.style.borderColor = on ? 'var(--accent)' : 'var(--border)'; };
 
     // Download button
     const dlBtn = document.createElement('a');
     dlBtn.title = 'Download';
     dlBtn.innerHTML = SOI.download;
-    dlBtn.style.cssText = btnCss;
-    dlBtn.addEventListener('mouseover', () => hover(dlBtn, true));
-    dlBtn.addEventListener('mouseout',  () => hover(dlBtn, false));
+    dlBtn.className = 'row-act';
     dlBtn.addEventListener('click', e => { e.stopPropagation(); sosDownloadFile(f); });
 
     // Copy to clipboard — the one route into another web app's upload box
@@ -2611,9 +2606,7 @@ function refreshDocList(listEl, cls, mod) {
     cpBtn.dataset.act = 'copy';
     cpBtn.title = 'Send to another app — copies images to the clipboard, downloads everything else';
     cpBtn.innerHTML = SOI.clip;
-    cpBtn.style.cssText = btnCss;
-    cpBtn.addEventListener('mouseover', () => hover(cpBtn, true));
-    cpBtn.addEventListener('mouseout',  () => hover(cpBtn, false));
+    cpBtn.className = 'row-act';
     cpBtn.addEventListener('click', async e => {
       e.stopPropagation();
       const ok = await sosCopyFileToClipboard(f);
@@ -3585,7 +3578,7 @@ function openAddEvent(ev, prefillDate) {
   populateEventClassSelect();
   if (ev) {
     editingEventId = ev.id;
-    document.querySelector('#modal-add-event .modal-title').textContent = 'Edit Event';
+    document.querySelector('#modal-add-event .modal-title').textContent = 'Edit event';
     _sosEl('inp-event-name').value = ev.name;
     _sosEl('inp-event-date').value = ev.date;
     _sosEl('inp-event-time').value = ev.time || '';
@@ -3597,7 +3590,7 @@ function openAddEvent(ev, prefillDate) {
     _sosResetRepeatUI(ev);
   } else {
     editingEventId = null;
-    document.querySelector('#modal-add-event .modal-title').textContent = 'Add Event';
+    document.querySelector('#modal-add-event .modal-title').textContent = 'Add event';
     if (prefillDate) { _sosEl('inp-event-date').value = prefillDate; } else { setTodayDate(); }
     _sosEl('inp-event-name').value = '';
     _sosEl('inp-event-time').value = '';
@@ -3884,10 +3877,10 @@ function renderCalendar() {
       dot.className = 'cal-event';
       const cls = classes.find(c => c.id === ev.classId);
       const color = cls ? sosPastel(cls.color) : (EVENT_COLORS[ev.type] || '#c2cdda');
-      dot.style.background = color + '33';
-      dot.style.color = color;
-      dot.style.cursor = 'pointer';
-      dot.textContent = ev.name;
+      dot.style.setProperty('--c', color);
+      const evName = document.createElement('span');
+      evName.textContent = ev.name;
+      dot.appendChild(evName);
       dot.onclick = e => { e.stopPropagation(); if (_sosCalLinesOnly()) sosOpenDay(dateStr); else openAddEvent(ev); };
       cell.appendChild(dot);
     });
@@ -3899,19 +3892,19 @@ function renderCalendar() {
       const pColor = tCls ? sosPastel(tCls.color)
                           : (EVENT_COLORS[task.type] || PRIORITY_COLORS[task.priority] || '#c2cdda');
       const row = document.createElement('div');
-      row.style.cssText = `display:flex;align-items:center;gap:3px;font-size:10px;padding:2px 4px;border-radius:4px;margin-bottom:2px;background:${pColor}18;color:${pColor};font-family:var(--mono);font-weight:700;min-width:0;overflow:hidden;`;
+      row.className = 'cal-event task' + (task.done ? ' done' : '');
+      row.style.setProperty('--c', pColor);
       const box = document.createElement('div');
-      box.style.cssText = `width:9px;height:9px;border-radius:2px;flex-shrink:0;border:1.5px solid ${pColor};background:${task.done ? pColor : 'transparent'};cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:7px;color:#1B1C1E;transition:0.15s`;
+      box.className = 'task-tick' + (task.done ? ' on' : '');
       box.innerHTML = task.done ? SOI.checkBold : '';
       box.onclick = e => {
         e.stopPropagation();
         if (_sosCalLinesOnly()) { sosOpenDay(dateStr); return; }
         task.done = !task.done;
         persistTasks();
-        box.style.background = task.done ? pColor : 'transparent';
+        box.classList.toggle('on', task.done);
+        row.classList.toggle('done', task.done);
         box.innerHTML = task.done ? SOI.checkBold : '';
-        label.style.textDecoration = task.done ? 'line-through' : '';
-        label.style.opacity = task.done ? '0.5' : '1';
         // Sync to Veda TaskHub
         if (window._vedaTogTask) window._vedaTogTask('t_' + task.id, task.done);
         // refresh class tasks panel if open
@@ -3919,9 +3912,7 @@ function renderCalendar() {
         if (cls2) renderClassTasks(cls2);
       };
       const label = document.createElement('span');
-      label.textContent = task.name + (task.dueTime ? ' · ' + task.dueTime : '');
-      label.style.cssText = `overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;${task.done ? 'text-decoration:line-through;opacity:0.5' : ''}`;
-      label.style.cursor = 'pointer';
+      label.textContent = task.name + (task.dueTime ? ' · ' + _sosFmtTime(task.dueTime) : '');
       label.onclick = e => { e.stopPropagation(); if (_sosCalLinesOnly()) sosOpenDay(dateStr); else openEditTask(task.id); };
       row.appendChild(box);
       row.appendChild(label);
@@ -4030,7 +4021,7 @@ function renderUpcoming() {
     .sort((a,b) => a.date.localeCompare(b.date) || (a.time || '99').localeCompare(b.time || '99'))
     .slice(0, 10);
   if (future.length === 0) {
-    list.innerHTML = '<div style="padding:20px 18px;font-size:13px;color:var(--text3)">No upcoming events.</div>';
+    list.innerHTML = '<div class="class-events-empty">No upcoming events.</div>';
     return;
   }
   future.forEach(it => {
@@ -4044,12 +4035,11 @@ function renderUpcoming() {
     item.onclick = () => isTask ? openEditTask(ev.id) : openAddEvent(ev);
     item.innerHTML = `
       <div class="timeline-dot" style="background:${color}"></div>
-      <div class="timeline-content" style="flex:1;min-width:0">
+      <div class="timeline-content">
         <div class="timeline-title">${escHtml(ev.name)}</div>
-        <div class="timeline-meta">${formatDate(it.date)}${it.time ? ' · ' + escHtml(it.time) : ''}${cls ? ' · ' + escHtml(sosClassName(cls)) : ''}${isTask ? ' · task' : ''}</div>
+        <div class="timeline-meta">${formatDate(it.date)}${it.time ? ' · ' + escHtml(_sosFmtTime(it.time)) : ''}${cls ? ' · ' + escHtml(sosClassName(cls)) : ''}${isTask ? ' · task' : ''}</div>
       </div>
-      <button style="background:none;border:1px solid var(--border2);color:var(--text3);cursor:pointer;font-size:9px;font-weight:700;padding:2px 6px;border-radius:3px;white-space:nowrap;flex-shrink:0;font-family:inherit;transition:0.15s;margin-right:4px" title="${isTask ? 'Mark done' : 'Convert to Task'}" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--text3)'" onclick="event.stopPropagation();${isTask ? `toggleTaskDone('${ev.id}')` : `convertEventToTask('${ev.id}')`}">${isTask ? 'Done' : '→ Task'}</button>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12" style="color:var(--text3);flex-shrink:0"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+      <button class="row-act" title="${isTask ? 'Mark done' : 'Convert to Task'}" onclick="event.stopPropagation();${isTask ? `toggleTaskDone('${ev.id}')` : `convertEventToTask('${ev.id}')`}">${isTask ? 'Done' : '→ Task'}</button>
     `;
     list.appendChild(item);
   });
@@ -4071,7 +4061,7 @@ function showNotif(icon, title, body) {
   // the emoji older callers pass; a name or an emoji draws as its SVG, so no
   // toast ever shows an emoji.
   let ic = String(icon == null ? '' : icon).trim();
-  let tone = '#B8A2C6';
+  let tone = 'var(--ink-dim)';
   const named = SOS_NOTIF[ic] || SOS_NOTIF[SOS_EMOJI_NOTIF[ic]];
   if (named) { tone = named[1]; ic = SOI[named[0]] || ''; }
   else if (ic && ic.charAt(0) !== '<') ic = SOI.info;            // any other emoji or text
@@ -4143,7 +4133,7 @@ function scheduleNotifications() {
 }
 
 function openNotifSettings() {
-  showNotif(SOI.bell, 'Notifications', 'Set reminders when adding events via "Add Event" button.');
+  showNotif(SOI.bell, 'Notifications', 'Set reminders when adding events via "Add event" button.');
 }
 
 // ===== STATS =====
@@ -4171,7 +4161,6 @@ function updateStats() {
       const n = window.SOS.sessions.streak();
       const day = window.SOS.sessions.dayTotals();
       streakEl.textContent = n === 0 ? '—' : n + (n === 1 ? ' day' : ' days');
-      streakEl.style.color = n > 0 ? 'var(--accent2)' : 'var(--text3)';
       const tile = _sosEl('stat-card-streak');
       if (tile) {
         tile.title = day.minutes
@@ -4183,11 +4172,9 @@ function updateStats() {
   if (nextExamEl) {
     if (upcomingExams.length > 0) {
       const daysUntil = _sosDaysLeft(upcomingExams[0].date);
-      nextExamEl.textContent = daysUntil === 0 ? 'TODAY' : daysUntil === 1 ? '1 day' : daysUntil + ' days';
-      nextExamEl.style.color = daysUntil <= 3 ? '#ef9f9f' : daysUntil <= 7 ? '#f0bd86' : 'var(--accent2)';
+      nextExamEl.textContent = daysUntil === 0 ? 'Today' : daysUntil === 1 ? '1 day' : daysUntil + ' days';
     } else {
       nextExamEl.textContent = '—';
-      nextExamEl.style.color = 'var(--accent2)';
     }
   }
   renderExamCountdown();
@@ -4258,39 +4245,33 @@ function renderExamCountdown() {
     .slice(0, 6);
 
   if (exams.length === 0) {
-    el.innerHTML = '<div class="sos-exam-empty">No upcoming exams or quizzes.<br>Add one via <strong>+ Add Exam</strong> above,<br>or set type to Exam/Quiz when adding events or tasks.</div>';
+    el.innerHTML = '<div class="sos-exam-empty">No upcoming exams or quizzes.<br>Add one via <strong>+ Add exam</strong> above,<br>or set type to Exam/Quiz when adding events or tasks.</div>';
     return;
   }
 
   el.innerHTML = '';
   exams.forEach(ev => {
     const cls = classes.find(c => c.id === ev.classId);
-    const color = cls ? cls.color : (EVENT_COLORS[ev.type] || '#8D769A');
     const daysLeft = _sosDaysLeft(ev.date);
-    const daysLabel = daysLeft === 0 ? 'TODAY' : daysLeft === 1 ? '1 day' : daysLeft + ' days';
     const weight = parseFloat(ev.weight) || 0;
 
-    // Badge color based on urgency
-    let badgeBg, badgeText;
-    if (daysLeft <= 2)       { badgeBg = 'rgba(239,159,159,0.18)'; badgeText = '#ef9f9f'; }
-    else if (daysLeft <= 7)  { badgeBg = 'rgba(240,189,134,0.18)';  badgeText = '#f0bd86'; }
-    else if (daysLeft <= 14) { badgeBg = 'rgba(220,192,138,0.15)';  badgeText = '#dcc08a'; }
-    else                     { badgeBg = 'rgba(141,118,154,0.15)'; badgeText = '#A892B0'; }
+    // The count turns amber inside a week and coral inside two days.
+    const urgency = daysLeft <= 2 ? ' urgent' : daysLeft <= 7 ? ' soon' : '';
 
     const item = document.createElement('div');
     item.className = 'sos-exam-item';
     item.title = 'Click to edit';
     item.onclick = () => ev.src === 'task' ? openEditTask(ev.id) : openAddEvent(ev.ref);
     item.innerHTML = `
-      <div class="sos-exam-cd-badge" style="background:${badgeBg}">
-        <div class="sos-exam-cd-days" style="color:${badgeText}">${daysLeft <= 0 ? '0' : daysLeft}</div>
-        <div class="sos-exam-cd-lbl" style="color:${badgeText}">${daysLeft === 0 ? 'TODAY' : daysLeft === 1 ? 'day' : 'days'}</div>
+      <div class="sos-exam-cd-badge${urgency}">
+        <div class="sos-exam-cd-days">${daysLeft <= 0 ? '0' : daysLeft}</div>
+        <div class="sos-exam-cd-lbl">${daysLeft === 0 ? 'today' : daysLeft === 1 ? 'day' : 'days'}</div>
       </div>
       <div class="sos-exam-info">
         <div class="sos-exam-name">${escHtml(ev.name)}</div>
-        <div class="sos-exam-meta">${formatDate(ev.date)}${ev.time ? ' · ' + escHtml(ev.time) : ''}${cls ? ' · ' + escHtml(sosClassName(cls)) : ''} · ${escHtml(ev.type)}</div>
+        <div class="sos-exam-meta">${formatDate(ev.date)}${ev.time ? ' · ' + escHtml(_sosFmtTime(ev.time)) : ''}${cls ? ' · ' + escHtml(sosClassName(cls)) : ''} · ${escHtml(ev.type)}</div>
       </div>
-      ${weight > 0 ? `<div class="sos-exam-score-pill" style="background:${badgeBg};color:${badgeText}">${weight}%</div>` : ''}
+      ${weight > 0 ? `<div class="sos-exam-score-pill">${weight}%</div>` : ''}
     `;
     el.appendChild(item);
   });
@@ -4341,17 +4322,13 @@ function renderPriorityQueue() {
         <div class="sos-pq-name">${escHtml(ev.name)}</div>
         <div class="sos-pq-meta">${daysStr} away${cls ? ' · ' + escHtml(sosClassName(cls)) : ''} · ${escHtml(ev.type)}${weight > 0 ? ' · ' + weight + '%' : ''}</div>
       </div>
-      <div class="sos-pq-actions" style="display:flex;gap:4px;align-items:center">
-        <button class="sos-pq-btn" data-act="start" title="Start a focus session on this"
-          style="background:none;border:1px solid var(--border);color:var(--text3);border-radius:4px;cursor:pointer;font-size:10px;padding:3px 6px;min-height:26px;display:inline-flex;align-items:center">${SOI.play}</button>
-        ${ev.src === 'task' ? `<button class="sos-pq-btn" data-act="done" title="Mark done"
-          style="background:none;border:1px solid var(--border);color:var(--text3);border-radius:4px;cursor:pointer;font-size:10px;padding:3px 6px;min-height:26px;display:inline-flex;align-items:center">${SOI.check}</button>` : ''}
+      <div class="sos-pq-actions">
+        <button class="sos-pq-btn row-act" data-act="start" title="Start a focus session on this">${SOI.play}</button>
+        ${ev.src === 'task' ? `<button class="sos-pq-btn row-act" data-act="done" title="Mark done">${SOI.check}</button>` : ''}
       </div>
       <div class="sos-pq-score">${pct}</div>
     `;
     item.querySelectorAll('.sos-pq-btn').forEach(b => {
-      b.onmouseover = () => { b.style.color = 'var(--accent)'; b.style.borderColor = 'var(--accent)'; };
-      b.onmouseout  = () => { b.style.color = 'var(--text3)';  b.style.borderColor = 'var(--border)'; };
       b.onclick = (e) => {
         e.stopPropagation();                 // the row itself opens the editor
         if (b.dataset.act === 'done' && ev.src === 'task') {
@@ -4423,7 +4400,7 @@ function persistTasks() { _sosLsSet('studyos_tasks', JSON.stringify(tasks)); _so
 
 function openAddTaskForClass() {
   editingTaskId = null;
-  _sosEl('add-task-modal-title').textContent = 'New Task';
+  _sosEl('add-task-modal-title').textContent = 'New task';
   _sosEl('inp-task-name').value = '';
   const today = sosLocalDate();
   _sosEl('inp-task-date').value = today;
@@ -4443,7 +4420,7 @@ function openAddTaskForClass() {
 
 function openAddTaskGlobal() {
   editingTaskId = null;
-  _sosEl('add-task-modal-title').textContent = 'New Task';
+  _sosEl('add-task-modal-title').textContent = 'New task';
   _sosEl('inp-task-name').value = '';
   const today = sosLocalDate();
   _sosEl('inp-task-date').value = today;
@@ -4474,7 +4451,7 @@ function openEditTask(taskId) {
   const t = tasks.find(x => x.id === taskId);
   if (!t) return;
   editingTaskId = taskId;
-  _sosEl('add-task-modal-title').textContent = 'Edit Task';
+  _sosEl('add-task-modal-title').textContent = 'Edit task';
   _sosEl('inp-task-name').value = t.name;
   _sosEl('inp-task-date').value = t.dueDate || '';
   _sosEl('inp-task-time').value = t.dueTime || '';
@@ -5049,7 +5026,7 @@ function _sosPaintPomoToday() {
   } catch (e) { el.textContent = ''; }
 }
 
-/* The arc shows the time LEFT; the dot rides its end. While running, a frame
+/* The arc shows the time LEFT. While running, a frame
  * loop writes it straight from the exact end time, so it glides instead of
  * stepping once a second. */
 function _pomoFrac() {
@@ -5061,8 +5038,6 @@ function updatePomoRing() {
   const p = _pomoFrac();
   const ring = _sosEl('pomo-ring');
   if (ring) ring.style.strokeDashoffset = POMO_CIRCUMFERENCE * (1 - p);
-  const dot = _sosEl('pomo-ring-dot');
-  if (dot) { dot.style.transform = 'rotate(' + (360 * p) + 'deg)'; dot.style.opacity = p > 0.004 && p < 0.9995 ? 1 : 0; }
 }
 let _pomoRaf = 0;
 function _pomoRingLoop() {
@@ -5172,14 +5147,11 @@ var _sosSyncTimer = null;
 function _sosSetSync(status) {
   var el = document.getElementById('sos-sync-status');
   if (!el) return;
-  // The indicator sits under the sidebar wordmark on a dark panel, where the old
-  // forest green and dusty salmon barely registered. Both states now use the
-  // saturated success/danger pair, so a failed save is something you notice out
-  // of the corner of your eye.
-  var accentColor = '#8D769A';
-  var greenColor  = '#8fd6ad';
-  var errColor    = '#ef9f9f';
-  var mutedColor  = 'var(--text2,#888)';
+  // Saved is green and failed is coral, so a failed save is something you
+  // notice out of the corner of your eye.
+  var greenColor  = 'var(--done)';
+  var errColor    = 'var(--danger)';
+  var mutedColor  = 'var(--ink-dim)';
   if (status === 'saving') {
     el.style.visibility = 'visible'; el.dataset.on = '1';
     el.style.color = mutedColor;
