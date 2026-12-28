@@ -5,7 +5,7 @@
 //     → { ok, state }     closed (filled and recorded) | sent (Alpaca has the order) | soon (the minute check finishes it)
 //                         | queued (the market is closed: it goes at the next open) | open (withdrawn)
 //   POST /trades/note     { note }: write or change why he closed it, before or after it fills (empty clears it)
-//     → { ok, note }        A1-Priv tools/strat/tony-hand.mjs reads it: Helios learns from his closes
+//     → { ok, note }        A1-Priv tools/strat/tony-hand.mjs reads it: Helios remembers it as context
 //   POST /trades/levels   { stop?, target? }: move its stop loss and take profit
 //     → { ok, stop, target, soon? }   the levels now; `error` says what did not move (the other may have)
 //
