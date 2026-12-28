@@ -94,7 +94,8 @@ const DEAD = new Set(['canceled', 'expired', 'rejected', 'suspended', 'done_for_
 /** This trade's exits working at Alpaca now, the held half of a bracket included (the open list can leave it out). */
 async function exitsOf(broker, row) {
   const [open, own] = await Promise.all([broker.orders(), row.broker_id ? broker.orderWithLegs(row.broker_id) : null]);
-  return ownExits(row, own ? [...open, own] : open);
+  const seen = [...open, ...(own ? [own] : [])], ids = Object.values(handOf(row)?.ids || {}).filter((id) => !seen.some((o) => o.id === id || (o.legs || []).some((l) => l.id === id)));
+  return ownExits(row, [...seen, ...(await Promise.all(ids.map((id) => broker.orderWithLegs(id)))).filter(Boolean)]);
 }
 
 /** Move one resting exit to `price` and read it back → { order } confirmed | { order, soon } taken, not confirmed yet |
@@ -107,17 +108,19 @@ async function moveExit(broker, row, is, field, price, pause) {
   try { placed = await broker.replace(leg.id, { [field]: text(price) }); } catch (e) { failed = e; }
   if (placed && (!placed.id || DEAD.has(placed.status))) failed = new Error('it answered ' + (placed.status || 'without an order'));
   // A lost answer can still have moved it, and a taken one can still be refused: only the order itself says so.
-  const known = placed?.id ? { ...row, order_body: withLeg(row, placed) } : row;
+  const known = placed?.id ? { ...row, order_body: withHand(withLeg(row, placed), { ids: { ...handOf(row)?.ids, moved: placed.id } }) } : row;
   for (let i = 0; i < TRIES; i++) {
     if (i) await new Promise((done) => setTimeout(done, pause));
     const now = await exitsOf(broker, known).catch(() => []);
     const there = now.find((o) => is(o) && Math.abs(Number(o[field]) - price) < 1e-6 && WORKING.has(o.status) && !['pending_replace', 'pending_cancel'].includes(o.status));
-    if (there) return { order: there };
+    if (there) return { order: { ...there, group_id: there.group_id || leg.group_id } };
     if (failed) break;
   }
-  return failed ? { error: 'Alpaca said: ' + failed.message } : { order: placed, soon: true };
+  return failed ? { error: 'Alpaca said: ' + failed.message } : { order: { ...placed, group_id: placed.group_id || leg.group_id }, soon: true };
 }
 const withLeg = (row, order) => { const h = JSON.parse(row.order_body || '{}'); return JSON.stringify({ ...h, legs: [...(h.legs || []).filter((o) => o.id !== order.id), order] }); };
+
+const withHand = (body, hand) => { const h = JSON.parse(body || '{}'); return JSON.stringify({ ...h, hand: { ...(h.hand || {}), ...hand } }); };
 
 /** Move the stop and the target of one position, inside its book's queue. */
 export async function manualLevels(env, { id, stop = null, target = null }, broker, now = Date.now(), { pause = PAUSE } = {}) {
@@ -141,9 +144,8 @@ export async function manualLevels(env, { id, stop = null, target = null }, brok
   const problems = [];
   let soon = false, moved = false;
   const save = async (sets, hand, order) => {
-    const h = JSON.parse((order ? withLeg(row, order) : row.order_body) || '{}');
-    h.hand = { ...(h.hand || {}), ...hand, at: now };
-    await db.prepare(`UPDATE bot_order_intents SET stop0 = COALESCE(stop0, stop), ${sets[0]} = ?, order_body = ? WHERE client_id = ?`).bind(sets[1], JSON.stringify(h), id).run();
+    const body = withHand(order ? withLeg(row, order) : row.order_body, { ...hand, ...(order ? { ids: { ...handOf(row)?.ids, [sets[0]]: order.id } } : {}), at: now });
+    await db.prepare(`UPDATE bot_order_intents SET stop0 = COALESCE(stop0, stop), ${sets[0]} = ?, order_body = ? WHERE client_id = ?`).bind(sets[1], body, id).run();
     row = await read();
     moved = true;
   };

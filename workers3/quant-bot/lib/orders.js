@@ -287,8 +287,10 @@ export function protectionState(row, orders, position) {
   // linked stop in "held" status until triggered. A held stop on an unfilled
   // parent, or without a working take-profit in its group, is insufficient.
   if (orders.some((o) => o.client_order_id === row.client_id && o.status !== 'filled' && orderRemaining(o) > 0)) return null;
-  return closing.some((o) => stop(o) && o.status === 'held' && o.group_id && tightEnough(o) &&
-    orderRemaining(o) >= qty && closing.some((target) => target.group_id === o.group_id &&
+  // An exit Tony moved is a new order of the same group; when Alpaca does not repeat the group, the one saved with it says so.
+  const saved = new Map((row.order_body ? legs(JSON.parse(row.order_body)) : []).map((x) => [x.id, x.group_id])), group = (o) => o.group_id || saved.get(o.id);
+  return closing.some((o) => stop(o) && o.status === 'held' && group(o) && tightEnough(o) &&
+    orderRemaining(o) >= qty && closing.some((target) => group(target) === group(o) &&
       target.type === 'limit' && ACTIVE.has(target.status) && orderRemaining(target) >= qty)) ? 'stop' : null;
 }
 
@@ -316,6 +318,11 @@ export async function restoreProtection(db, broker, row, at, position, orders) {
     const bracket = await broker.orderWithLegs(row.broker_id);
     if (bracket?.status === 'filled' && activeProtection(row, [bracket], position)) return true;
     if (bracket) orders = [bracket, ...orders];
+  }
+  const moved = Object.values(handOf(row)?.ids || {}).filter((id) => !orders.flatMap(legs).some((o) => o.id === id));
+  if (moved.length) {   // an exit Tony moved that neither list shows is asked for by its own id
+    orders = [...orders, ...(await Promise.all(moved.map((id) => broker.orderWithLegs(id)))).filter(Boolean)];
+    if (activeProtection(row, orders, position)) return true;
   }
   if (orders.flatMap(legs).some((o) => isClose(o, row) && ['held','pending_cancel'].includes(o.status))) return false;
   // Recheck the position before placing an order. Only request a stop when
