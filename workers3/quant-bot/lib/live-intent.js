@@ -21,6 +21,8 @@ import { stagedStrategies } from './shard.js';
 import { todayRegime } from './regime.js';
 import { regimeAllows } from '../core/desk-regime.js';
 import { usesForecast } from '../core/market-forecast.js';
+import { usesEarnings } from '../core/earnings-facts.js';
+import { readMarketContext, reportsFrom } from './context.js';
 import { leanNow } from './forecasts.js';
 import { stampEntries } from './outlook.js';
 import { tapeCanLift } from '../core/desk-tape.js';
@@ -125,5 +127,7 @@ export async function getLive(env, { now = Date.now(), broker = paperBroker(env)
   const regime = await todayRegime(env, date, now, { broker }).catch(() => ({ label: null }));
   const strategies = rows.filter((r) => ['paper', 'active'].includes(r.stage) && LIVE_STYLES.includes(styleOf(r.spec)) && (regimeAllows(r.spec, regime.label) || tapeCanLift(r.spec)))
     .map((r) => ({ id: r.id, version: r.version, stage: r.stage, spec: r.spec }));
-  return json({ ok: true, date, regime: regime.label || null, strategies, ...(strategies.some((s) => usesForecast(s.spec)) ? { lean: await leanNow(env.DB, now) } : {}) });
+  const er = strategies.filter((s) => usesEarnings(s.spec));   // Batch 22 HE3
+  const earnings = er.length ? reportsFrom(await readMarketContext(env.CONTEXT_DB || env.DB), [...new Set(er.flatMap((s) => s.spec.universe.symbols))], now) : null;
+  return json({ ok: true, date, regime: regime.label || null, strategies, ...(earnings ? { earnings } : {}), ...(strategies.some((s) => usesForecast(s.spec)) ? { lean: await leanNow(env.DB, now) } : {}) });
 }

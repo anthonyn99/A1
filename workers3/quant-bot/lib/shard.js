@@ -9,6 +9,8 @@ import { leaderOf } from '../core/leader.js';
 import { loadBars, loadVolume, objects } from './market.js';
 import { usesForecast } from '../core/market-forecast.js';
 import { leanNow } from './forecasts.js';
+import { usesEarnings } from '../core/earnings-facts.js';
+import { readMarketContext, reportsFrom } from './context.js';
 
 // `due` (is a strategy's bar just closed) lives in core/live-signal.js (Batch 7 F8), shared with the Live Desk.
 export { due } from '../core/live-signal.js';
@@ -25,7 +27,8 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   const all = [...work, ...exits];
   if (!all.length) return [];
   const tf = new Set(all.map(({ spec }) => spec.timeframe));
-  if (all.some(({ spec }) => usesDaySetup(spec) || spec.timeframe === '1w')) tf.add('1d');   // a weekly strategy's liquidity reads daily bars
+  const er = all.some(({ spec }) => usesEarnings(spec));   // Batch 22 HE3: the reports, and the daily bars that show the gap
+  if (all.some(({ spec }) => usesDaySetup(spec) || spec.timeframe === '1w') || er) tf.add('1d');   // a weekly strategy's liquidity reads daily bars
   for (const { spec } of all) for (const x of timeframesOf(spec)) tf.add(x);   // D6: the higher timeframes the rules read
   // D6: a strategy's leader is read on its own timeframe, so its bars join that timeframe's group (one read per tick).
   const leaders = (frame) => all.filter(({ spec }) => spec.timeframe === frame && leaderOf(spec)).map(({ spec }) => leaderOf(spec));
@@ -36,7 +39,8 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   const volumeSymbols = symbols.filter((symbol) => all.some(({ spec }) => spec.universe.symbols.includes(symbol) && usesDaySetup(spec)));
   const volume = volumeOf ? Object.assign({}, ...(await Promise.all(volumeSymbols.map((symbol) => volumeOf(symbol, session.date))))) : await loadVolume(broker, volumeSymbols, session.date, cache);
   // HR5: SPY's forecast lean, only when a rule here reads it (`forecast.market`).
-  const data = { bars: Object.fromEntries(groups), volume, lean: all.some(({ spec }) => usesForecast(spec)) ? await leanNow(env.DB, now) : null };
+  const data = { bars: Object.fromEntries(groups), volume, lean: all.some(({ spec }) => usesForecast(spec)) ? await leanNow(env.DB, now) : null,
+    earnings: er ? reportsFrom(await readMarketContext(env.CONTEXT_DB || env.DB), symbols, now) : null };
   const outcomes = [];
   for (const row of work) {
     for (const symbol of symbols) {
@@ -48,7 +52,7 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   for (const row of exits) {
     const symbol = row.sym, frame = row.spec.timeframe;
     const why = exitReason(row, row.spec, data.bars[frame]?.[symbol], {
-      now, session, daily: data.bars['1d']?.[symbol], bench: data.bars[frame]?.SPY, volume: volume[symbol], htf: htfOf(row.spec, symbol, data), lead: leaderOf(row.spec) ? data.bars[frame]?.[leaderOf(row.spec)] || [] : null, lean: data.lean,
+      now, session, daily: data.bars['1d']?.[symbol], bench: data.bars[frame]?.SPY, volume: volume[symbol], htf: htfOf(row.spec, symbol, data), lead: leaderOf(row.spec) ? data.bars[frame]?.[leaderOf(row.spec)] || [] : null, lean: data.lean, earnings: data.earnings?.[symbol] || null,
     });
     if (why) outcomes.push({ exit: true, id: row.id, book: row.book, why });
     else {

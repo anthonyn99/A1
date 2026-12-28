@@ -195,9 +195,8 @@ export function followWatchlist(spec, watchlist) {
   return { ...spec, universe: { ...spec.universe, symbols: [...new Set([...wl, ...FOLLOW_EXTRA])].slice(0, maxSymbols(spec)) } };
 }
 /** Indicators and setups the bot cannot compute every minute (n4-01.md). */
-export const BOT_UNSUPPORTED = { 'level.nearestSupport': 'levels', 'level.nearestResistance': 'levels', daysToEarnings: 'earnings (the earnings blackout covers it)', 'breadth.above50': 'breadth',
+export const BOT_UNSUPPORTED = { 'level.nearestSupport': 'levels', 'level.nearestResistance': 'levels', 'breadth.above50': 'breadth',
   'regime.score': 'the regime per bar (choose strategies by the regime in the dossier instead)', 'regime.label': 'the regime per bar (choose strategies by the regime in the dossier instead)' };
-export const BOT_UNSUPPORTED_SETUPS = ['earnings-drift'];
 /** The % risked per trade for a fixed-risk or conviction sizing (the band's floor when no conviction is measured;
  *  N5 sets sizing.conviction 0..1), else the plain value. */
 export function riskValueOf(sizing = {}) {
@@ -279,7 +278,6 @@ function checkBot(spec, e, shadow = false, approvedSessions = []) {
   // Shadow only for now (Tony 2026-12-05: "dont paper trade this yet just shadow"): no market-on-close orders in the bot.
   if (spec.entryAt === 'close' && !shadow) e.push('the bot does not place entries at the close yet: a close entry runs in shadow only');
   for (const r of rulesOf(spec)) {
-    if (r.setup != null && BOT_UNSUPPORTED_SETUPS.includes(r.setup)) e.push(`the bot cannot run the ${r.setup} setup`);
     if (r.ind && BOT_UNSUPPORTED[r.ind]) e.push(`the bot cannot compute ${BOT_UNSUPPORTED[r.ind]} every minute (${r.ind})`);
     if (r.ind === 'relStrength' && argsOf('relStrength', r.args)[1] === 'sector') e.push('the bot compares relative strength with SPY only');
   }

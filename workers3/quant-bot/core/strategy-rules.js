@@ -21,7 +21,7 @@ import { streak } from './streaks.js';
 import { MORE_INDICATORS, MORE_HTF } from './indicator-rules.js';   // Batch 11 E5: Keltner, Stochastic, OBV, Ichimoku, SuperTrend, floor pivots
 import { relStrength } from './strength.js';
 import { nyClock } from './clock.js';
-import { isTradingDay, addDays } from './holidays.js';
+import { earningsOf, daysToEarnings, earningsFact, KNOWN_FOR, SCHEDULE_DAYS } from './earnings-facts.js';   // Batch 22 HE3
 import { prepSwing, levelsAsOf, detectSwing, SWING_SETUPS as SCANNER_SWING } from './detect-swing.js';
 import { demandZones } from './supply-demand.js';
 /** Swing setups a rule may name: the Scanner's, plus rule-only ones the Scanner does not show (2026-12-05 evening: the
@@ -39,9 +39,6 @@ const len = (def, min = 2, max = 400) => num('length', def, min, max);
 /** The highest (max) or lowest value of xs over the n bars BEFORE each bar (null for the first n): a breakout's level. */
 const prior = (xs, n, max) => { const out = new Array(xs.length).fill(null), q = []; for (let i = 0; i < xs.length; i++) { while (q.length && q[0] < i - n) q.shift(); if (i >= n) out[i] = xs[q[0]]; while (q.length && (max ? xs[q[q.length - 1]] <= xs[i] : xs[q[q.length - 1]] >= xs[i])) q.pop(); q.push(i); } return out; };
 const DAILY = new Set(['1d', '1w']);   // not intraday (the swing setups read daily bars only: S.tf === '1d')
-// The earnings history lives in the Catalysts calendar (Firestore, recent dates
-// only), so a backtest has no past earnings dates to read yet.
-const NO_EARNINGS = 'earnings history is not available to the backtester yet';
 
 /** Every indicator: `{ text, args, kind, fn(S, args) → series, needs? }`.
  *  kind: 'price' (in the stock's price units), 'number', 'fraction' (0.05 = 5%), 'label'.
@@ -79,11 +76,14 @@ export const INDICATORS = {
   gapPct: { text: 'the opening gap', args: [], kind: 'fraction', fn: (S) => gapSeries(S) },
   dayOfWeek: { text: 'the day of the week (1 Monday to 5 Friday)', args: [], kind: 'number', fn: (S) => S.t.map((t) => nyClock(S.daily === S.bars ? t + 12 * 3_600_000 : t).dow) },
   'lag.ret': { text: 'the leader\'s return minus this stock\'s', args: [len(5, 1, 100)], kind: 'fraction', needs: 'leader', fn: (S, [n]) => lagRet(S, n) },
-  daysToEarnings: { text: 'trading days to the next earnings report', args: [], kind: 'number', fn: (S) => daysToEarnings(S), unavailable: NO_EARNINGS },
+  // Batch 22 HE3 (earnings-facts.js): null, so no entry, wherever the stock's reports are not known.
+  daysToEarnings: { text: `trading days to the next earnings report (${SCHEDULE_DAYS} means ${SCHEDULE_DAYS} or more)`, args: [], kind: 'number', needs: 'earnings', fn: (S) => daysToEarnings(S) },
+  daysSinceEarnings: { text: `trading days since the last earnings report was known (0 is the first close that knew it; none after ${KNOWN_FOR})`, args: [], kind: 'number', needs: 'earnings', fn: (S) => earningsFact(S, 'since') },
+  earningsSurprise: { text: 'the last earnings surprise (EPS over expected, as a share of expected)', args: [], kind: 'fraction', needs: 'earnings', fn: (S) => earningsFact(S, 'surprise') },
+  earningsGap: { text: 'the opening gap the last earnings report caused', args: [], kind: 'fraction', needs: 'earnings', fn: (S) => earningsFact(S, 'gap') },
   'forecast.market': { text: 'what Days like today leans to for SPY, over its usual move', args: [choice('days', '1', ['1', '5', '20'])], kind: 'fraction', needs: 'forecast', fn: (S, [h]) => (S.lean ? S.lean[h] : S.c.map(() => null)) },   // Batch 16 HR5: core/market-forecast.js
   ...MORE_INDICATORS,
 };
-export const UNAVAILABLE_SETUPS = { 'earnings-drift': NO_EARNINGS };
 export const OPS = ['>', '<', 'crossesAbove', 'crossesBelow', 'between', 'rising', 'falling', 'is'];
 export const OP_TEXT = { '>': 'is above', '<': 'is below', crossesAbove: 'crosses above', crossesBelow: 'crosses below', between: 'is between', rising: 'is rising', falling: 'is falling', is: 'is' };
 export const SETUPS = [...DAY_SETUPS, ...SWING_SETUPS];
@@ -95,13 +95,13 @@ export const LEVEL_STEP = 5;   // daily levels for level.* are worked out again 
  *     earnings, daily, cache }
  * bench / sector = closes lined up on `bars` (null where unknown); regime =
  * { score[], label[] } and breadth = above50[] lined up the same way;
- * earnings = a Set of 'YYYY-MM-DD'; daily = the symbol's daily bars (for an
+ * earnings = the stock's reports (earnings-facts.js rows, or plain days); daily = the symbol's daily bars (for an
  * intraday run's levels and setups; the bars themselves on a daily run).
  */
 export function seriesContext(bars, { tf = '1d', symbol = '', bench = null, sector = null, regime = null, breadth = null, earnings = null, daily = null, htf = null, lead = null, lean = null, lastSetupOnly = false } = {}) {
   return {
     bars, tf, symbol, htf, lead, lean, t: bars.map((b) => b.t), o: bars.map((b) => b.o), h: bars.map((b) => b.h), l: bars.map((b) => b.l), c: bars.map((b) => b.c), v: bars.map((b) => b.v),
-    bench, sector, regime, breadth, earnings: earnings ? new Set(earnings) : null,
+    bench, sector, regime, breadth, ...earningsOf(earnings),
     daily: DAILY.has(tf) ? bars : daily, lastSetupOnly, cache: new Map(),
   };
 }
@@ -255,24 +255,6 @@ function gapSeries(S) {
   return out;
 }
 
-/** Trading days from each bar's day to the next earnings report (0 on the day; null when none is known). */
-function daysToEarnings(S) {
-  const out = new Array(S.bars.length).fill(null);
-  if (!S.earnings || !S.earnings.size) return out;
-  const dates = [...S.earnings].sort(), memo = new Map();
-  for (let i = 0; i < S.bars.length; i++) {
-    const d = nyClock(S.t[i] + (DAILY.has(S.tf) ? 12 * 3_600_000 : 0)).date;
-    if (!memo.has(d)) {
-      const next = dates.find((x) => x >= d);
-      let n = null;
-      if (next) { n = 0; for (let x = addDays(d, 1); x <= next && n < 400; x = addDays(x, 1)) if (isTradingDay(x)) n++; }
-      memo.set(d, n);
-    }
-    out[i] = memo.get(d);
-  }
-  return out;
-}
-
 /** Is `x` a usable indicator reference → a reason it is not, or ''. */
 export function checkRef(x, tf) {
   if (!x || typeof x !== 'object') return 'a series must be { ind, args }';
@@ -289,7 +271,7 @@ export function checkRef(x, tf) {
     if (!HTF_INDICATORS.includes(x.ind)) return `\`${x.ind}\` cannot be read on another timeframe (${HTF_INDICATORS.join(', ')} can)`;
   }
   if (spec.needs === 'intraday' && !isIntraday(x.tf || tf)) return `\`${x.ind}\` needs an intraday timeframe`;
-  if (spec.unavailable) return `\`${x.ind}\` cannot be backtested: ${spec.unavailable}`;
+  if (spec.needs === 'earnings' && (x.tf || tf) === '1w') return `\`${x.ind}\` is read on daily bars or shorter`;
   const want = spec.args, got = x.args == null ? [] : x.args;
   if (!Array.isArray(got)) return `\`${x.ind}\` takes its arguments as a list`;
   const words = ['no', 'one', 'two', 'three'];
@@ -311,7 +293,6 @@ export function checkRule(rule, tf = '1d') {
   if (!rule || typeof rule !== 'object') return ['a rule must be an object'];
   if (rule.setup != null) {
     if (!SETUPS.includes(rule.setup)) return [`"${rule.setup}" is not a setup (${SETUPS.join(', ')})`];
-    if (UNAVAILABLE_SETUPS[rule.setup]) return [`the ${rule.setup} setup cannot be backtested: ${UNAVAILABLE_SETUPS[rule.setup]}`];
     if (rule.tf != null || rule.src != null) return ['a setup runs on the strategy\'s own bars and timeframe'];
     if (SWING_SETUPS.includes(rule.setup) && tf !== '1d') return [`the ${rule.setup} setup runs on daily bars`];
     if (DAY_SETUPS.includes(rule.setup) && tf !== '5m') return [`the ${rule.setup} setup runs on 5-minute bars`];

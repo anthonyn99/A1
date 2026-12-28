@@ -118,7 +118,9 @@ const DET = {
     for (let g = i - 1; g >= Math.max(1, i - DRIFT_BARS); g--) {
       const gap = b[g].o / b[g - 1].c - 1;
       // Reported before the open that day, or after the close the session before.
-      if (!(gap >= GAP_MIN && topThird(b[g]) && (er.has(p.date[g]) || er.has(p.date[g - 1])))) continue;
+      // `gapOn` (earnings-facts.js gapDays) knows the report's time where there is one: a report before yesterday's open did
+      // not cause today's gap (Batch 22 HE3).
+      if (!(gap >= GAP_MIN && topThird(b[g]) && (er.gapOn ? er.gapOn(p.date[g]) : er.has(p.date[g]) || er.has(p.date[g - 1])))) continue;
       const low = b[g].l;
       for (let j = g + 1; j < i; j++) {
         if (b[j].c < low) return null;                                     // the gap failed

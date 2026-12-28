@@ -158,7 +158,7 @@ export function candidate(row, sym, data, { now, session }) {
   const daily = data.bars?.['1d']?.[sym];
   const bench = data.bars?.[tf]?.SPY;
   const lead = leaderOf(spec) ? data.bars?.[tf]?.[leaderOf(spec)] || [] : null;   // D6: the leader, same timeframe
-  const result = evalLast(read, bars, { dayVolume, side: spec.side, daily, bench, htf: htfOf(spec, sym, data), lead, lean: data.lean || null, withContext: true });
+  const result = evalLast(read, bars, { dayVolume, side: spec.side, daily, bench, htf: htfOf(spec, sym, data), lead, lean: data.lean || null, earnings: data.earnings?.[sym] || null, withContext: true });
   if (!result.fire) return null;
   let lifted = null;
   if (session && 'regime' in session) {
@@ -226,7 +226,7 @@ export function trailFor(position, spec, bars, { now, session } = {}) {
 
 /** Why a held position should close on this bar (flatten, time exit, its exit signal), or null. Only a bar starting at
  *  or after the fill is read (core/trail.js afterFill), as the trail and the scale-out read them. */
-export function exitReason(position, spec, bars, { now, session, daily, bench, volume, htf = null, lead = null, lean = null } = {}) {
+export function exitReason(position, spec, bars, { now, session, daily, bench, volume, htf = null, lead = null, lean = null, earnings = null } = {}) {
   if (flattenDue(position, session.minutes, { half: session.half, flattenBy: spec.flattenBy })) return 'Session flatten due';
   const raw = bars || [], last = raw.at(-1);
   if (!isFresh(last, spec.timeframe, now, session) || !afterFill(last, position.opened)) return null;
@@ -238,7 +238,7 @@ export function exitReason(position, spec, bars, { now, session, daily, bench, v
   const dayVolume = usesDaySetup(spec), input = dayVolume && volume ? withVolume(raw, session.date, volume) : raw;
   if ((dayVolume && input.at(-1).closedRvol == null) || input.length < SHORT_FLOOR) return null;
   const read = input.length < warmupOf(spec, { dayVolume }) ? fitSpec(spec, input.length).spec : spec;   // 2026-12-21, as candidate()
-  const result = evalLast(read, input, { side: position.side, daily, bench, htf, lead, lean, dayVolume, rules: 'exit' });
+  const result = evalLast(read, input, { side: position.side, daily, bench, htf, lead, lean, earnings, dayVolume, rules: 'exit' });
   return result.fire ? 'Signal exit at $' + last.c.toFixed(2) : null;   // CR2: was "Exit rule fired"
 }
 

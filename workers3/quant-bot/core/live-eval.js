@@ -19,12 +19,14 @@ import { argsOf, INDICATORS } from './strategy-rules.js';
 import { buildContexts, entrySeries } from './simulate.js';
 import { nyClock } from './clock.js';
 import { RULE_DAY_SETUPS as DAY_SETUPS } from './detect-day.js';
+import { KNOWN_FOR } from './earnings-facts.js';
 
 export const MIN_WINDOW = 30, SWING_SETUP_WINDOW = 260;   // no upper cap: a cut window would change the answer
 // Day setups rate volume against the same minute of the last 20 sessions (indicators.js relVolumeIntraday), so they
 // need 21 whole sessions. N4 carries that baseline from a once-a-day computation instead (n4-01.md); until then the
 // window is honest and long.
 export const DAY_SETUP_SESSIONS = 21, BARS_PER_SESSION = { '1m': 390, '2m': 195, '5m': 78, '15m': 26, '30m': 13, '1h': 7, '2h': 4, '4h': 2 };
+const EARNINGS_WINDOW = KNOWN_FOR + 5;
 // Smoothed indicators (EMA-style recursion) carry their whole past; x4 their length leaves < e^-8 of the start in them.
 const SMOOTHED = new Set(['ema', 'rsi', 'atr', 'adx']);
 
@@ -32,6 +34,7 @@ const SMOOTHED = new Set(['ema', 'rsi', 'atr', 'adx']);
 function needOf(r, tf, dayVolume) {
   if (r.setup != null) return DAY_SETUPS.includes(r.setup) && isIntraday(tf) ? (dayVolume ? 82 : DAY_SETUP_SESSIONS * (BARS_PER_SESSION[tf] || 78)) : SWING_SETUP_WINDOW;
   if (!r.ind) return 0;
+  if (INDICATORS[r.ind] && INDICATORS[r.ind].needs === 'earnings') return isIntraday(tf) ? 0 : EARNINGS_WINDOW;   // the bar that reacted to the report
   if (r.ind === 'streak') return Infinity;   // a run of up or down closes has no fixed length
   const a = argsOf(r.ind, r.args);
   if (r.ind.startsWith('macd')) return ((a[1] || 26) + (a[2] || 9)) * 4;
@@ -113,12 +116,12 @@ export function windowStart(bars, need, intraday) {
 
 /** Does the spec's entry (or its exit rules) fire on the last bar of `bars`? `cutSessions` (D8): cut the bars to the spec's
  *  sessions first; off by default, since the bot's bars are Alpaca IEX regular hours already. */
-export function evalLast(spec, bars, { daily = null, bench = null, regime = null, htf = null, lead = null, lean = null, side = 'long', rules = 'entry', mirror = false, dayVolume = false, withContext = false, cutSessions = false } = {}) {
+export function evalLast(spec, bars, { daily = null, bench = null, regime = null, htf = null, lead = null, lean = null, earnings = null, side = 'long', rules = 'entry', mirror = false, dayVolume = false, withContext = false, cutSessions = false } = {}) {
   const n = bars.length;
   if (!n) return { fire: false, i: -1, from: 0 };
   const intraday = isIntraday(spec.timeframe);
   const from = windowStart(bars, warmupOf(spec, { dayVolume }), intraday), win = from ? bars.slice(from) : bars;
-  const ctx = buildContexts(spec, { bars: { X: win }, daily: daily ? { X: daily } : {}, bench, regime, htf: htf ? { X: htf } : {}, leader: lead, lean, lastSetupOnly: true, cutSessions }).X;
+  const ctx = buildContexts(spec, { bars: { X: win }, daily: daily ? { X: daily } : {}, bench, regime, htf: htf ? { X: htf } : {}, leader: lead, lean, earnings: earnings ? { X: earnings } : {}, lastSetupOnly: true, cutSessions }).X;
   const block = rules === 'exit' ? { any: ((spec.exit && spec.exit.any) || []).filter((x) => !isStop(x) && !isTarget(x) && !isTime(x)) } : spec.entry || {};
   const s = entrySeries(ctx, block, side, mirror);
   return { fire: !!s[win.length - 1], i: n - 1, from, ...(withContext ? { context: ctx } : {}) };
