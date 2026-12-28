@@ -148,7 +148,7 @@ export function passGate(rep, G = GATE) {
   const why = [];
   const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : String(x));
   if (!(rep.trades >= G.minTrades)) why.push(`${rep.trades ?? 0} trades, under the ${G.minTrades} needed`);
-  if (!(rep.oosExpectancy > 0) || (rep.oosCagr != null && !(rep.oosCagr > 0))) why.push(`not profitable out of sample after costs (expectancy ${f2(rep.oosExpectancy)})`);
+  if (!(rep.oosExpectancy > 0) || (rep.oosCagr != null && !(rep.oosCagr > 0))) why.push(`not profitable out of sample after costs (expectancy ${rep.oosTrades === 0 ? 'unknown: no trades there' : f2(rep.oosExpectancy)})`);
   if (!(rep.profitFactor >= G.minPF)) why.push(`profit factor ${f2(rep.profitFactor)}, under ${G.minPF}`);
   if (!(Math.abs(rep.maxDD ?? 1) <= G.maxDD)) why.push(`drawdown ${(Math.abs(rep.maxDD ?? 1) * 100).toFixed(1)}%, over ${G.maxDD * 100}%`);
   if (rep.fragile) why.push('fragile: a nearby setting stops it working');
