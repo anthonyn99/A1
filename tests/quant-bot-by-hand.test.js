@@ -26,6 +26,7 @@ function db(t) {
 /** One position and its exits at a played Alpaca. kind: 'bracket' (target live, stop held) | 'oto' (a stop alone) | 'bare' (none). */
 function world(t, { side = 'long', qty = 4, kind = 'bracket', entry = 100, stop = 90, target = 120, px = 105} = {}) {
   const { conn, DB } = db(t), out = side === 'long' ? 'sell' : 'buy', a = { px, held: qty, calls: [], fills: [], settle: 0, n: 0, refuse: null, lose: false, stuckCancel: false };
+  const AT = side === 'long' ? NOON - 3 * DAY : NOON - 3_600_000;   // Helios never carries a short overnight
   const orders = new Map(), add = (o) => { const x = { id: 'o' + (++a.n), symbol: 'AAA', status: 'new', filled_qty: '0', qty: String(qty), side: out, ...o }; orders.set(x.id, x); return x; };
   const group = { group_id: 'g1' };
   const parent = add({ id: 'entry', client_order_id: 'T1', side: side === 'long' ? 'buy' : 'sell', type: 'limit', status: 'filled', filled_qty: String(qty) });
@@ -65,8 +66,8 @@ function world(t, { side = 'long', qty = 4, kind = 'bracket', entry = 100, stop 
     },
   };
   conn.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,opened,status,why,spec,broker_id,order_body) VALUES ('T1','AAA','s',1,?,'swing',?,?,?,?,1,?,?,'held','fixture',?,'entry',?)")
-    .run(side, qty, entry, stop, kind === 'bracket' ? target : null, NOON - 3 * DAY, NOON - 3 * DAY, SPEC, JSON.stringify({ ...parent, legs: [tp, sl].filter(Boolean).map(view) }));
-  conn.prepare("INSERT INTO bot_fills (id,client_id,ts,qty,price,side) VALUES ('in','T1',?,?,?,?)").run(NOON - 3 * DAY, qty, entry, side === 'long' ? 'buy' : 'sell');
+    .run(side, qty, entry, stop, kind === 'bracket' ? target : null, AT, AT, SPEC, JSON.stringify({ ...parent, legs: [tp, sl].filter(Boolean).map(view) }));
+  conn.prepare("INSERT INTO bot_fills (id,client_id,ts,qty,price,side) VALUES ('in','T1',?,?,?,?)").run(AT, qty, entry, side === 'long' ? 'buy' : 'sell');
   const ask = { id: 'T1', book: 'paper', confirm: true, by: 'tony' }, env = { DB };
   a.row = () => conn.prepare("SELECT * FROM bot_order_intents WHERE client_id = 'T1'").get();
   a.events = (like = '%') => conn.prepare('SELECT * FROM bot_events WHERE event_key LIKE ? ORDER BY id').all(like);
