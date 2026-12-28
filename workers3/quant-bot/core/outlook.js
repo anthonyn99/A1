@@ -66,6 +66,18 @@ export function biasOf(text) {
   return { vote: up === down ? 0 : up ? 1 : -1, text: cutWords(s, 90) };
 }
 
+/** What a macro debrief says it means for stocks → { vote, text } or null. Orca's debriefs state no bias line: they say
+ *  "mildly bullish for equities", "Verdict: Bearish" or put the word alone under the title. A verdict for something else
+ *  ("bullish for the labor market") is not one for stocks. */
+export function debriefBias(text) {
+  const t = String(text || '').replace(/[*_#|>]/g, ' ').replace(/[ \t]+/g, ' '), W = '((?:neutral[- ]to[- ])?(?:slightly |mildly |modestly |moderately |strongly )?(?:bullish|bearish|neutral|mixed))';
+  const m = new RegExp(W + ' for (?:us |u\\.s\\. )?(?:equities|stocks|the stock market|s&p)', 'i').exec(t) || new RegExp('(?:^|\\n) ?(?:final |overall |net )?verdict\\W{0,4}' + W + '(?! (?:for|on) )', 'i').exec(t)
+    || new RegExp('(?:^|\\n) ?' + W + '[.]? ?(?=\\n|$)', 'i').exec(t.slice(0, 600));
+  if (!m) return null;
+  const w = m[1].toLowerCase(), vote = /neutral|mixed/.test(w) ? 0 : w.includes('bullish') ? 1 : -1;
+  return { vote, text: w + ' for stocks' };
+}
+
 /** The watchlist's news by stock, the biggest first: [{ symbol, tone, impact, n, text, at, unconfirmed }]. */
 export function stockNews(news, now) {
   const by = new Map();
@@ -97,7 +109,7 @@ export function buildOutlook({ slot, day, now, price = null, regime = null, tape
   const stocks = stockNews(news && news.data, now), good = stocks.filter((s) => s.tone === 'good' && !s.unconfirmed).length, bad = stocks.filter((s) => s.tone === 'bad' && !s.unconfirmed).length;
   if (stocks.length) add('stocks', good >= bad + 2 ? 1 : bad >= good + 2 ? -1 : 0, `good news on ${good} stock${good === 1 ? '' : 's'}, bad on ${bad}`, 'News', news.at, news.stale);
   for (const id of ['daily', 'movers', 'weekly']) { const r = reports[id], b = r && r.data && biasOf(r.data.synthesis); if (b) add(id, b.vote, b.text, 'Analysis, ' + INPUTS[id], r.at, r.stale); }
-  const told = ((debriefs && debriefs.data) || []).filter((x) => x.kind === 'macro' && now - Date.parse(x.at) < DEBRIEF_FRESH).sort((x, y) => Date.parse(y.at) - Date.parse(x.at))[0], tb = told && biasOf(told.verdict);
+  const told = ((debriefs && debriefs.data) || []).filter((x) => x.kind === 'macro' && now - Date.parse(x.at) < DEBRIEF_FRESH).sort((x, y) => Date.parse(y.at) - Date.parse(x.at))[0], tb = told && debriefBias(told.verdict);
   if (tb) add('debrief', tb.vote, `${told.of}: ${tb.text}`, 'Catalysts, debriefs', Date.parse(told.at));
   const d = forecasts && (forecasts.newest || []).find((x) => x.kind === 'days' && x.key === 'sp100');
   if (d && fin(d.f1) && fin(d.b1)) add('days', sign(d.f1 - d.b1, 0.0005), `SPY next day ${pct(d.f1 * 100)}, usually ${pct(d.b1 * 100)}`, 'Market', Date.parse(forecasts.day + 'T21:00:00Z'));

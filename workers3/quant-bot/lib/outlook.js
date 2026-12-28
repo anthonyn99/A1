@@ -7,6 +7,10 @@
 // Nothing here can place, size or block an order.
 import { SLOT_IDS, INPUTS, recordOf, contextOf, contextText } from '../core/outlook.js';
 import { json } from './lab.js';
+import { readMarketContext, reportsFrom } from './context.js';
+import { knownBy, surpriseOf } from '../core/earnings-facts.js';
+import { nyClock } from '../core/clock.js';
+import { addDays } from '../core/holidays.js';
 
 const VIEW = 'outlook:view', KEEP = 800;
 const DAY = /^\d{4}-\d{2}-\d{2}$/, bad = (error) => json({ ok: false, error }, 400);

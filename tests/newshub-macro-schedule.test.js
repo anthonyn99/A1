@@ -209,6 +209,7 @@ ok('no schedule at all: the built-in 2026 table still serves', novB.some(e => e.
 const claims = (a, b) => M.computedMacro(a, b, null).filter(e => e.series === 'claims').map(e => e.date);
 ok('jobless claims: Thanksgiving week releases Wednesday (2026-11-25)', claims('2026-11-20', '2026-11-30').includes('2026-11-25') && !claims('2026-11-20', '2026-11-30').includes('2026-11-26'));
 ok('jobless claims: Christmas Thursday 2025 → Wed Dec 24; New Year Thursday 2026 → Wed Dec 31', eq(claims('2025-12-22', '2026-01-02'), ['2025-12-24', '2025-12-31']));
+ok('jobless claims: Christmas Eve 2026 came out the day before; December 31 is a normal Thursday', eq(claims('2026-12-21', '2027-01-02'), ['2026-12-23', '2026-12-31']));
 ok('jobless claims: an ordinary Thursday is unchanged', eq(claims('2026-12-01', '2026-12-07'), ['2026-12-03']));
 
 // ─────────────────────────────────────────────────────────────────────────────
