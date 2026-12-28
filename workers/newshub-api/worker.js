@@ -2778,8 +2778,24 @@ function isFedBiz(Y,M,d,hol){ const w = mktDow(Y,M,d); return w>=1 && w<=5 && !h
 function nthBusinessDay(Y,M,n){ const hol = fedHolidaySet(Y); const dim = new Date(Date.UTC(Y,M,0)).getUTCDate(); let c=0; for (let d=1; d<=dim; d++){ if (isFedBiz(Y,M,d,hol) && ++c===n) return mktIso(Y,M,d); } return null; }
 function lastBusinessDay(Y,M){ const hol = fedHolidaySet(Y); const dim = new Date(Date.UTC(Y,M,0)).getUTCDate(); for (let d=dim; d>=1; d--){ if (isFedBiz(Y,M,d,hol)) return mktIso(Y,M,d); } return null; }
 
+// Michigan Sentiment, [preliminary, final] by month: the survey's own list (data.sca.isr.umich.edu, "2027 Release Dates";
+// it posts the next year's each December). It has no fixed rule: "last Friday" put December 2026's final on Christmas Day,
+// a week late. A month not listed: the final on the 4th Friday (the 3rd in November and December), the preliminary two
+// weeks before, moved off a holiday.
+const MICHIGAN_DATES = {
+  '2026-11': ['06','20'], '2026-12': ['04','18'],
+  '2027-01': ['08','22'], '2027-02': ['12','26'], '2027-03': ['12','25'], '2027-04': ['09','23'], '2027-05': ['07','21'], '2027-06': ['11','25'],
+  '2027-07': ['16','30'], '2027-08': ['13','27'], '2027-09': ['10','24'], '2027-10': ['08','22'], '2027-11': ['05','19'], '2027-12': ['03','17'],
+};
+function michiganDates(Y, M){
+  const ym = mktIso(Y,M,1).slice(0,7), listed = MICHIGAN_DATES[ym];
+  if (listed) return listed.map(d => ym + '-' + d);
+  const final = mktIso(Y, M, mktNthDow(Y,M,5, M >= 11 ? 3 : 4));
+  return [addDaysIso(final, -14), final].map(d => { while (fedHolidaySet(+d.slice(0,4)).has(d)) d = addDaysIso(d, -1); return d; });
+}
+
 // Rule-based macro releases that follow a fixed scheduling rule, so they're exact
-// by construction for every year. ADP and FOMC Minutes hang off the official
+// by construction for every year (Michigan has its own list above). ADP and FOMC Minutes hang off the official
 // jobs/FOMC dates, so they exist exactly where those do.
 function computedMacro(fromD, toD, rec){
   const out = [];
@@ -2795,8 +2811,9 @@ function computedMacro(fromD, toD, rec){
       add(nthBusinessDay(Y,M,1), `${prevLbl} ISM Manufacturing PMI`, 'growth', 'ism');  // 1st business day
       add(nthBusinessDay(Y,M,3), `${prevLbl} ISM Services PMI`,      'growth', 'ism');  // 3rd business day
       add(mktIso(Y,M,mktLastDow(Y,M,2)), `${lbl} Consumer Confidence`, 'sentiment', 'confidence'); // last Tue
-      add(mktIso(Y,M,mktNthDow(Y,M,5,2)), `${lbl} Michigan Sentiment (Prelim)`, 'sentiment', 'michigan'); // 2nd Fri
-      add(mktIso(Y,M,mktLastDow(Y,M,5)),  `${lbl} Michigan Sentiment (Final)`,  'sentiment', 'michigan'); // last Fri
+      const [prelim, final] = michiganDates(Y, M);
+      add(prelim, `${lbl} Michigan Sentiment (Prelim)`, 'sentiment', 'michigan');
+      add(final,  `${lbl} Michigan Sentiment (Final)`,  'sentiment', 'michigan');
       add(lastBusinessDay(Y,M), `${lbl} Chicago PMI`, 'growth', 'chicago'); // last business day
     }
   }
