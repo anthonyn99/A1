@@ -32,7 +32,7 @@ test('a shard asks for the context only when a rule reads earnings', async () =>
   const { inspectShard } = await import('../workers3/quant-bot/lib/shard.js');
   const { withDefaults } = await import('../workers3/quant-bot/core/strategy.js');
   const spec = (all) => withDefaults({ v: 2, id: 'e', version: 1, name: 'E', side: 'long', horizon: 'swing', timeframe: '1d', entry: { all }, exit: { any: [{ stop: 'atr', value: 2 }, { bars: 5 }] }, universe: { symbols: ['AMD'] } }).spec;
-  const session = { open: true, date: '2026-12-28', minutes: 571, half: false }, frames = [];
+  const session = { open: true, date: '2026-12-28', minutes: 571, openMin: 570, half: false }, frames = [];
   const broker = { bars: async (symbols, tf) => { frames.push(tf); return {}; } };
   for (const [all, want] of [[[{ ind: 'rsi', op: '<', than: 99 }], 0], [[{ ind: 'daysSinceEarnings', op: '<', than: 9 }], 1]]) {
     let reads = 0;
