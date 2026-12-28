@@ -38,9 +38,10 @@ export const SLOT_IDS = Object.freeze(Object.keys(SLOTS));
 export const INPUTS = Object.freeze({
   regime: 'The longer regime', session: "Today's session", futures: 'Index futures', vix: 'Volatility (VIX)', rates: '10-year yield', news: 'News, the day\'s tone',
   stocks: 'News on your watchlist', daily: 'Daily Report', movers: "Today's Movers", weekly: 'Next Week', days: 'Days like today',
+  debrief: "Orca's macro debrief",   // Batch 22 HE1: graded like the rest, no weight until it has earned one
 });
 /** News moves a stock's note from this impact on, and stays fresh this long. */
-export const BIG_NEWS = 70, NEWS_FRESH = 20 * HOUR, RELEASE_NEAR = 60;
+export const BIG_NEWS = 70, NEWS_FRESH = 20 * HOUR, RELEASE_NEAR = 60, DEBRIEF_FRESH = 30 * HOUR;
 const fin = Number.isFinite, sign = (x, dead) => (!fin(x) ? null : x > dead ? 1 : x < -dead ? -1 : 0);
 const pct = (x) => (x >= 0 ? '+' : '') + x.toFixed(1) + '%';
 
@@ -83,7 +84,7 @@ export function stockNews(news, now) {
 }
 
 /** Each input is { id, vote: 1 up | 0 neither | -1 down, text, source, at, stale }; one that cannot be read is left out. */
-export function buildOutlook({ slot, day, now, price = null, regime = null, tape = null, market = null, summary = null, news = null, catalysts = null, reports = {}, forecasts = null }) {
+export function buildOutlook({ slot, day, now, price = null, regime = null, tape = null, market = null, summary = null, news = null, catalysts = null, reports = {}, forecasts = null, debriefs = null }) {
   const inputs = [], add = (id, vote, text, source, at, stale = false) => { if (vote != null && text) inputs.push({ id, vote, text, source, at: at || null, ...(stale ? { stale: true } : {}) }); };
   const ctx = Object.fromEntries((((market && market.data) || {}).context || []).map((x) => [x.key, x])), mk = (k) => (ctx[k] && fin(Number(ctx[k].dp)) ? Number(ctx[k].dp) : NaN);
   if (regime && regime.label) add('regime', { 'trend-up': 1, 'trend-down': -1, 'risk-off': -1 }[regime.label] || 0, (REGIME_TEXT[regime.label] || regime.label) + ', as of the last close', 'SPY daily bars', regime.at);
@@ -96,6 +97,8 @@ export function buildOutlook({ slot, day, now, price = null, regime = null, tape
   const stocks = stockNews(news && news.data, now), good = stocks.filter((s) => s.tone === 'good' && !s.unconfirmed).length, bad = stocks.filter((s) => s.tone === 'bad' && !s.unconfirmed).length;
   if (stocks.length) add('stocks', good >= bad + 2 ? 1 : bad >= good + 2 ? -1 : 0, `good news on ${good} stock${good === 1 ? '' : 's'}, bad on ${bad}`, 'News', news.at, news.stale);
   for (const id of ['daily', 'movers', 'weekly']) { const r = reports[id], b = r && r.data && biasOf(r.data.synthesis); if (b) add(id, b.vote, b.text, 'Analysis, ' + INPUTS[id], r.at, r.stale); }
+  const told = ((debriefs && debriefs.data) || []).filter((x) => x.kind === 'macro' && now - Date.parse(x.at) < DEBRIEF_FRESH).sort((x, y) => Date.parse(y.at) - Date.parse(x.at))[0], tb = told && biasOf(told.verdict);
+  if (tb) add('debrief', tb.vote, `${told.of}: ${tb.text}`, 'Catalysts, debriefs', Date.parse(told.at));
   const d = forecasts && (forecasts.newest || []).find((x) => x.kind === 'days' && x.key === 'sp100');
   if (d && fin(d.f1) && fin(d.b1)) add('days', sign(d.f1 - d.b1, 0.0005), `SPY next day ${pct(d.f1 * 100)}, usually ${pct(d.b1 * 100)}`, 'Market', Date.parse(forecasts.day + 'T21:00:00Z'));
   const releases = nextReleases((catalysts && catalysts.data) || [], now - 12 * HOUR, 12).filter((r) => r.date >= nyClock(now).date && r.at < now + 4 * DAY).slice(0, 6).map(({ name, kind, date, at }) => ({ name, kind, date, at }));

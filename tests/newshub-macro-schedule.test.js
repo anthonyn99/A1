@@ -198,6 +198,9 @@ ok('Jan 2027 GDP/PCE from BEA (Jan 28: Q4 2026 GDP, December PCE Report)', names
 ok('Jan 2027 FOMC decision (Jan 27) and its minutes from Dec 9 2026 (Dec 30)', names(win).includes('2027-01-27 FOMC Rate Decision') && names(win).includes('2026-12-30 FOMC Minutes'));
 ok('no 2027 CPI / jobs / ADP until FRED publishes them (AI fills in, Est.)', !win.some(e => e.date >= '2027-01-01' && ['cpi','jobs','adp','ppi','jolts'].includes(e.series)));
 ok('rule-based releases now exist for 2027 too (ISM Jan 4, Michigan prelim Jan 8)', names(win).includes('2027-01-04 December ISM Manufacturing PMI') && names(win).includes('2027-01-08 January Michigan Sentiment (Prelim)'), names(win).filter(n => /ISM|Michigan/.test(n)));
+const mich = (a, b) => M.computedMacro(a, b, null).filter(e => e.series === 'michigan').map(e => e.date);
+ok('Michigan: the survey\'s own dates (December 2026 final on the 18th, not Christmas Day; March 2027 final on a Thursday)', eq(mich('2026-12-01', '2027-01-31'), ['2026-12-04','2026-12-18','2027-01-08','2027-01-22']) && mich('2027-03-01', '2027-03-31').includes('2027-03-25'));
+ok('Michigan: a year not listed yet is estimated on Fridays, never on a holiday', mich('2028-01-01', '2028-12-31').length === 24 && mich('2028-01-01', '2028-12-31').every(d => !M.fedHolidaySet(2028).has(d)));
 ok('every event names its release (series)', win.every(e => typeof e.series === 'string' && e.series));
 const nov = M.authoritativeMacro('2026-11-09', '2026-12-31', r1), novB = M.authoritativeMacro('2026-11-09', '2026-12-31', null);
 const strip = (ev) => names(ev).filter(n => !/Jobless Claims/.test(n)).sort();

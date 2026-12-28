@@ -86,7 +86,7 @@ export function study(kind, bars, dates) {
  * The symbol's own past earnings: `reports` = [{ day, time: 'bmo' | 'amc' | … }]
  * → `{ n, avgGap, avgAbsGap, gapUpShare, drift1, drift5, drift20, few, note }`.
  * The reaction day is the report day before the open, the next session after
- * the close (unknown time = after). gap = its open / the close before − 1;
+ * the close (unknown time, nearly every row: whichever of the two opened with the larger gap). gap = its open / the close before − 1;
  * driftN = the close N bars after the reaction day's close / that close − 1.
  */
 export function earningsStudy(bars, reports) {
@@ -94,7 +94,8 @@ export function earningsStudy(bars, reports) {
   for (const r of reports || []) {
     let i = barOfDay(b, r && r.day);
     if (i < 0) continue;
-    if (r.time !== 'bmo') i += 1;
+    if (r.time === 'amc') i += 1;
+    else if (r.time !== 'bmo' && i + 1 < b.length && (i < 1 || Math.abs(b[i + 1].o / b[i].c - 1) >= Math.abs(b[i].o / b[i - 1].c - 1))) i += 1;
     if (i < 1 || i >= b.length || used.has(i)) continue;
     used.add(i);
     gaps.push(b[i].o / b[i - 1].c - 1);
