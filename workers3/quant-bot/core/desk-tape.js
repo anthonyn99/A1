@@ -92,7 +92,14 @@ export function tapeNow(bars, tfMin, t) {
   if (!Array.isArray(bars) || !bars.length) return null;
   const today = nyClock(t).date;
   let i = bars.length - 1, dates = 0, last = null;
-  for (; i >= 0; i--) { const d = nyClock(bars[i].t).date; if (d !== last) { if (d < today && ++dates > 1) break; last = d; } }
+  // Only a date with regular hours counts: on a Monday the date before is Sunday, all overnight bars, and stopping there lost
+  // Friday's close, so every fund with overnight bars had no tape (fixed 2026-12-28).
+  for (; i >= 0; i--) {
+    const k = nyClock(bars[i].t);
+    if (k.minutes < OPEN || k.minutes >= CLOSE || k.date === last) continue;
+    if (k.date < today && ++dates > 1) break;
+    last = k.date;
+  }
   return tapeAt(deskTapeSeries(bars.slice(i + 1), tfMin), t);
 }
 
