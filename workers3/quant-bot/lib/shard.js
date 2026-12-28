@@ -40,7 +40,7 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   const volume = volumeOf ? Object.assign({}, ...(await Promise.all(volumeSymbols.map((symbol) => volumeOf(symbol, session.date))))) : await loadVolume(broker, volumeSymbols, session.date, cache);
   // HR5: SPY's forecast lean, only when a rule here reads it (`forecast.market`).
   const data = { bars: Object.fromEntries(groups), volume, lean: all.some(({ spec }) => usesForecast(spec)) ? await leanNow(env.DB, now) : null,
-    earnings: er ? reportsFrom(await readMarketContext(env.CONTEXT_DB || env.DB), symbols, now) : null };
+    earnings: er ? reportsFrom(await readMarketContext(env.CONTEXT_DB || env.DB).catch(() => ({})), symbols, now) : null };
   const outcomes = [];
   for (const row of work) {
     for (const symbol of symbols) {

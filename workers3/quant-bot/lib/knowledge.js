@@ -97,7 +97,7 @@ export async function postMagi({ DB }, b) {
   if (!Number.isFinite(at) || at <= 0) return bad('at is when MAGI answered (ms)');
   if (!b.data || typeof b.data !== 'object') return bad('data is the compact answer');
   const v = JSON.stringify(b.data);
-  if (v.length > 16384) return bad('data is over 16 KB', 413);
+  if (v.length > 65536) return bad('data is over 64 KB', 413);   // 2026-12-28: the whole report, not only its start
   await DB.prepare('INSERT INTO bot_meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at').bind('magi:' + b.job, v, Math.round(at)).run();
   return json({ ok: true, job: b.job });
 }

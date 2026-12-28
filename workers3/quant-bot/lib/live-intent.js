@@ -128,6 +128,6 @@ export async function getLive(env, { now = Date.now(), broker = paperBroker(env)
   const strategies = rows.filter((r) => ['paper', 'active'].includes(r.stage) && LIVE_STYLES.includes(styleOf(r.spec)) && (regimeAllows(r.spec, regime.label) || tapeCanLift(r.spec)))
     .map((r) => ({ id: r.id, version: r.version, stage: r.stage, spec: r.spec }));
   const er = strategies.filter((s) => usesEarnings(s.spec));   // Batch 22 HE3
-  const earnings = er.length ? reportsFrom(await readMarketContext(env.CONTEXT_DB || env.DB), [...new Set(er.flatMap((s) => s.spec.universe.symbols))], now) : null;
+  const earnings = er.length ? reportsFrom(await readMarketContext(env.CONTEXT_DB || env.DB).catch(() => ({})), [...new Set(er.flatMap((s) => s.spec.universe.symbols))], now) : null;
   return json({ ok: true, date, regime: regime.label || null, strategies, ...(earnings ? { earnings } : {}), ...(strategies.some((s) => usesForecast(s.spec)) ? { lean: await leanNow(env.DB, now) } : {}) });
 }
