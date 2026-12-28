@@ -85,6 +85,24 @@ const journal = { savedAt: CLOCK - 3600000,
       await js(`document.querySelector('[data-journal-view] [data-seg="edge"]').click(); 1`);
       ok('leaving Trades takes the section and its hooks away', await until(`!${S} && !window._tbOps.openPositions`));
     }
+    // A split between the buy and today (Tony 2026-12-28, SNDK): core/trade-splits.js. The buy is 8 times today's price on
+    // the old basis; the split went ex two days ago. The page learns it after its first draw, and from the device on the next.
+    console.log('\nsplit');
+    const W = process.env.W ? Number(process.env.W) : 1504;
+    api.state.splits = { AMD: [{ t: CLOCK - 2 * D, ratio: 8, ex: '2026-11-10' }] };
+    const old = { savedAt: CLOCK - 3600000, t_9: { id: '9', source: 'webull', ticker: 'AMD', createdAt: CLOCK - 9 * D, status: 'OPEN', legs: [leg('z', 'BUY', CLOCK - 9 * D, 1, 4800)] } };
+    await size(W, W < 600 ? 844 : 950);
+    await boot({ quant: true, docs: { 'dashboards/tradeboard_journal': old }, ls: { tradehub_journal_view: 'trades' } });
+    await tab('journal');
+    ok('1 share at $4,800 before an 8-for-1 is 8 at $600', await until(`${S} && ${ops}.open === 1 && ${ops}.positions[0].shares === 8 && ${ops}.positions[0].entry === 600 && ${ops}.withoutPrice === 0`), await js(`return ${S} && ${ops};`));
+    const one = await js(`return ${ops}.positions[0];`);
+    ok('...its P&L is the move on 8 shares', one && Math.abs(one.openPnL - (one.price - 600) * 8) < 0.01, one);
+    ok('...the journal row says the same', await js("return [...document.querySelectorAll('.tb-money')].some(function(e){return e.textContent.trim()==='$600.00';}) && ![...document.querySelectorAll('.tbj-page td, .tbj-m-sub')].some(function(e){return /In \\$4,800|^\\$4,800\\.00$/.test(e.textContent) && !e.classList.contains('mut');});"));
+    ok('...the split is kept on this device for the next page', await js("return /AMD/.test(localStorage.getItem('tb_splits_v1')||'');"));
+    await show('split-' + W);
+    await js(`${S}.querySelector('[data-open-pos="AMD"]').click(); 1`);
+    ok('...its trade says so and keeps the fill as reported', await until("/AMD split 8-for-1 on .*today that is 8 shares at \\$600\\.00/.test((document.querySelector('[data-trade-split]')||{}).textContent||'') && [...document.querySelectorAll('.tbmd input')].some(function(i){return i.value==='4800';})"), await js("return (document.querySelector('[data-trade-split]')||{}).textContent;"));
+    await sleep(400); await shot('split-trade-' + W);
     ok('no page errors', errs.length === 0, errs);
   } finally { try { await c.send('Page.navigate', { url: 'about:blank' }); } finally { c.ws.close(); } }
   console.log(fail ? '\n' + fail + ' failed' : '\nall passed');
