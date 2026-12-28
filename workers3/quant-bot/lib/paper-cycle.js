@@ -2,14 +2,14 @@ import { flattenDue, lossCloses } from '../core/risk-book.js';
 import { dayStyle } from '../core/scalp.js';
 import { nyClock } from '../core/clock.js';
 import { reconcile, deployedOf } from './reconcile.js';
-import { clientId, closeIntent, handOf, liveIntents, nightDue, paperEntries, repairFills, restoreProtection, scaleOutIntent, splitsOf, syncIntents, trailIntent } from './orders.js';
+import { clientId, closeIntent, confirmMoves, handOf, liveIntents, nightDue, paperEntries, repairFills, restoreProtection, scaleOutIntent, splitsOf, syncIntents, trailIntent } from './orders.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { readMarketContext } from './context.js';
 import { noteSlot } from './lifecycle.js';
 import { weeklyGuard } from './live-guard.js';
 import { recheckKill } from './kill.js';
 import { MANUAL_WHY, handTarget, manualAsk } from './by-hand.js';
-import { preopen, settleClosed, settleSplits } from './splits.js';
+import { nextSession, preopen, settleClosed, settleSplits } from './splits.js';
 
 const MIN = 60000;
 const bySymbol = (positions) => new Map(positions.map((row) => [row.symbol, row]));
@@ -81,7 +81,8 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
     const split = await settleSplits(db, broker, refreshed, positions, scheduledAt);
     const orders = split.applied.size || split.unfit.size ? await broker.orders() : open;
     if (split.applied.size) status.recount = 1;
-    const newShares = (row) => splitsOf(row).at(-1)?.day === session.date;   // its bars may still be in the old ones today
+    // Its bars may still be in the old ones that day and the next: what is worked out from bars waits; stop and target go on.
+    const newShares = (row) => { const day = splitsOf(row).at(-1)?.day; return !!day && session.date <= nextSession(day); };
     const book = reconcile(account, positions, orders, refreshed, { ...status, dayPaused: status.pauseDay === session.date }, config.settings.limits);
     // Finding 5: an exit, trail or partial exit worked out on the other book's row is not this book's (a Live Desk one
     // carries no book and applies to both).
@@ -99,7 +100,7 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
     const lossWhy = L.dailyLossAction === 'close-all' ? 'The daily loss limit was hit; closing every position (Settings: close everything)' : 'The daily loss limit was hit; closing Day and Scalp positions (Settings: close day trades)';
     for (const row of refreshed) {
       if (split.waiting.has(row.client_id)) continue;
-      if (split.applied.has(row.client_id) || (newShares(row) && /^Signal exit/.test(exitReasons.get(row.client_id) || ''))) exitReasons.delete(row.client_id);
+      if (split.applied.has(row.client_id) || (newShares(row) && /^(Signal exit|TP hit)/.test(exitReasons.get(row.client_id) || ''))) exitReasons.delete(row.client_id);
       if (newShares(row)) { trailTo.delete(row.client_id); scaleTo.delete(row.client_id); }
       // A split trade's stop never trails to the price or past it: bars still in the old shares would put it there.
       if (splitsOf(row).length && Number(raw.get(row.symbol)?.current_price) <= trailTo.get(row.client_id)?.stop) trailTo.delete(row.client_id);
@@ -151,6 +152,7 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
       else if (raw.has(row.symbol) && await restoreProtection(db, broker, row, scheduledAt, raw.get(row.symbol), orders)) {
         // D5: protected this tick, so the stop may move toward profit (a trailing stop or breakeven).
         // One Tony set by hand stays where he put it (lib/by-hand.js).
+        if (row.status === 'held') await confirmMoves(db, broker, row, scheduledAt);   // a move Alpaca had not confirmed
         if (trailTo.has(row.client_id) && row.status === 'held' && !handOf(row)?.stop) await trailIntent(db, broker, row, trailTo.get(row.client_id), scheduledAt, orders);
       } else if (raw.has(row.symbol)) {
         protective = false;

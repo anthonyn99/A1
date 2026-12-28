@@ -4,7 +4,7 @@
 'use strict';
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { world, NOON, DAY } = require('./quant-bot-world.js');
+const { world, NOON, EVENING, DAY } = require('./quant-bot-world.js');
 
 const splits = import('../workers3/quant-bot/lib/splits.js');
 const MIN = 60_000, OPEN_31 = Date.parse('2026-12-28T09:31:00-05:00'), near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-6, `${m || ''} ${a} is not ${b}`);
@@ -100,10 +100,10 @@ test('Alpaca late with the shares: nothing is sold, halted or opened until it ha
   for (let i = 0; i < 3; i++) await w.tick(OPEN_31 + i * MIN);
   assert.equal(w.held, 10); assert.equal(w.row().entry_price, 800); assert.equal(state(w).halted, null);
   assert.equal(w.events('split-wait%').length, 1); assert.equal(w.events('risk-guard%').length, 0); assert.equal(state(w).last_check, OPEN_31 + 2 * MIN);
-  let r = await w.close({}, OPEN_31 + 2 * MIN); assert.equal(r.status, 409); assert.match(r.error, /just split/);
+  let r = await w.close({}, OPEN_31 + 2 * MIN); assert.equal(r.status, 409); assert.equal(w.exits(), '', 'a stop above the new price is off'); assert.match(r.error, /just split/);
   w.split(8, 105); w.last = 840;
   await w.tick(OPEN_31 + 3 * MIN);
-  assert.deepEqual([w.row().qty, w.row().stop], [80, 90]); assert.equal(w.exits(), 'stop@90'); assert.equal(state(w).halted, null);
+  assert.deepEqual([w.row().qty, w.row().stop], [80, 90]); assert.equal(w.exits(), 'stop@90.00'); assert.equal(state(w).halted, null);
 });
 
 test('a crash, a spin-off, a fill not recorded yet and a split before the buy are not splits', async (t) => {
@@ -154,4 +154,66 @@ test('the calendar: Yahoo and Alpaca are one list, and one of them is enough', a
   const y = { chart: { result: [{ events: { splits: { 1: { date: Date.parse('2026-12-28T09:30:00-05:00') / 1000, numerator: 8, denominator: 1 } } } }] } }, a = { corporate_actions: { reverse_splits: [{ symbol: 'AAA', ex_date: '2026-12-10', new_rate: 1, old_rate: 10 }] } };
   assert.deepEqual((await ask(y, a)).map((s) => [s.ex, s.ratio]).sort(), [['2026-12-10', 0.1], ['2026-12-28', 8]]);
   assert.equal((await ask(y, null)).length, 1); assert.equal((await ask(null, a)).length, 1); await assert.rejects(ask(null, null));
+});
+
+test('a split nobody lists yet is waited for until 10:00, then the drop counts; a failed calendar is asked again at once', async (t) => {
+  const big = { qty: 10, entry: 800, stop: 720, px: 840, kind: 'oto' }, acct = (w) => { w.last = 840; w.px = 105; w.broker.account = async () => ({ equity: String(100000 - (w.held === 10 ? 7350 : 0)), last_equity: '100000', buying_power: '200000' }); };
+  const w = world(t, big); acct(w); w.broker.corporateActions = async () => [];
+  await w.tick(OPEN_31); assert.equal(w.events('risk-guard%').length, 0); assert.equal(w.held, 10);
+  w.split(8, 105); w.last = 840; await w.tick(OPEN_31 + 4 * MIN); assert.equal(w.row().stop, 90); assert.equal(w.events('risk-guard%').length, 0);
+  (await splits).forgetSplits();
+  const x = world(t, big); acct(x); let n = 0; x.broker.corporateActions = async () => { if (!n++) throw new Error('down'); return [{ ex: '2026-12-28', ratio: 8 }]; };
+  await x.tick(OPEN_31 - 9 * MIN, { preopen: true }); await x.tick(OPEN_31); assert.equal(n, 2); assert.equal(x.events('risk-guard%').length, 0); assert.equal(x.events('split-wait%').length, 1);
+  (await splits).forgetSplits();
+  const y = world(t, big); acct(y); await y.tick(OPEN_31 + 40 * MIN); assert.equal(y.events('risk-guard%').length, 1, 'after 10:00 it is a loss');
+});
+
+test('new shares with yesterday\'s price: no target, no sale; a spin-off listed as an odd split holds nothing up', async (t) => {
+  const w = world(t, { qty: 1, entry: 800, stop: 720, target: 960, px: 840 });
+  w.split(8, 840); w.last = 840; await w.tick(OPEN_31); await w.tick(OPEN_31 + MIN);
+  assert.equal(w.held, 8); assert.equal(w.row().target, 120); w.px = 105; await w.tick(OPEN_31 + 2 * MIN); assert.equal(w.exits(), 'stop@90.00'); assert.equal(w.held, 8);
+  const s = world(t, { kind: 'oto', px: 82, stop: 75 }); s.last = 100; s.broker.corporateActions = async () => [{ ex: '2026-12-28', ratio: 1.323 }];
+  await s.tick(OPEN_31); assert.equal(s.events('split-wait%').length, 0); assert.ok(state(s).snapshot); assert.equal(s.exits(), 'stop@75');
+});
+
+test('applied the evening before, it is that split and not a second one', async (t) => {
+  const w = world(t, { qty: 1, entry: 800, stop: 720, px: 840, kind: 'oto' }), eve = Date.parse('2026-12-28T18:30:00-05:00'), next = OPEN_31 + DAY;
+  w.broker.corporateActions = async () => [{ ex: '2026-12-29', ratio: 8 }]; w.split(8, 105); w.last = 105;
+  const r = await w.levels({ stop: 95 }, eve); assert.equal(r.ok, true, r.error); assert.equal(w.row().stop, 95);
+  const [tr] = await w.trades(); assert.equal(new Date(tr.splits[0].at).toISOString().slice(0, 13) >= '2026-12-29T01', true); assert.equal(JSON.parse(w.row().order_body).splits[0].day, '2026-12-29');
+  w.px = 125; await w.tick(next); assert.equal(w.events('split-wait%').length, 0); assert.equal(w.events('split-T1%').length, 1); assert.equal(w.row().entry_price, 100);
+  // A holding bought that same day is in the old shares too.
+  (await splits).forgetSplits();
+  const x = world(t, { qty: 1, entry: 800, stop: 720, px: 840, kind: 'oto' }); x.conn.prepare('UPDATE bot_fills SET ts = ?').run(NOON); x.split(8, 105);
+  assert.equal((await x.levels({ stop: 95 }, eve)).ok, true); assert.equal(x.row().stop, 95); assert.equal(x.row().qty, 8);
+});
+
+test('a partial\'s target exit read from old bars waits too; a stock dividend gets its stop on every share', async (t) => {
+  const w = world(t, { qty: 2, entry: 200, stop: 180, px: 210, kind: 'oto' }); w.split(4, 52.5);
+  await w.tick(OPEN_31 - 9 * MIN, { preopen: true });
+  for (const d of [0, DAY]) await w.tick(OPEN_31 + d, { exits: [{ id: 'T1', why: 'TP hit on the rest at $60.00' }] });
+  assert.equal(w.held, 8); await w.tick(OPEN_31 + 2 * DAY, { exits: [{ id: 'T1', why: 'TP hit on the rest at $60.00' }] }); assert.equal(w.held, 0);
+  const d = world(t, { qty: 100, kind: 'oto' }); d.split(1.03, 102, { stop: false, shares: 103 }); await d.tick(OPEN_31); await d.tick(OPEN_31 + MIN);
+  assert.equal(d.row().qty, 103); near(list(d)[0].qty * list(d)[0].price, 10000); assert.match(d.exits(), /^stop@87\.38/); assert.equal([...d.orders.values()].at(-1).qty, '103'); assert.match(said(d), /1\.03-for-1/);
+});
+
+test('kept bars from before a split are read again, whole', async () => {
+  const { loadBars } = await import('../workers3/quant-bot/lib/market.js'), store = new Map(), cache = { match: async (k) => { const v = store.get(k.url || k); return v ? new Response(v) : undefined; }, put: async (k, r) => { store.set(k.url || k, await r.text()); } };
+  const D = 86_400_000, day = (n) => Date.parse('2026-12-28T05:00:00Z') + n * D; let f = 1, asked = [];
+  const broker = { bars: async (g, tf, a, b) => { asked.push(Math.round((b - a) / D)); return { AAA: Array.from({ length: 60 }, (_, i) => day(i - 55)).filter((x) => x >= a && x < b).map((x) => { const p = (x < day(0) ? 800 : 800 / 8 * (f === 1 ? 8 : 1)) / (x < day(0) ? f : 1); return [x, p, p, p, p, 1]; }) }; } };
+  const at = (n) => day(n) + 9.6 * 3_600_000, read = async (n) => (await loadBars(broker, ['AAA'], '1d', at(n), { date: new Date(day(n)).toISOString().slice(0, 10) }, cache)).AAA;
+  assert.equal((await read(0)).at(-1)[4], 800); f = 8;
+  const bars = await read(1); assert.ok(bars.every((b) => b[4] === 100), JSON.stringify(bars.slice(-3))); assert.equal(asked.length, 3);
+  asked = []; await read(1); assert.equal(asked.length, 0); await read(2); assert.equal(asked.length, 1); asked = []; await read(3); assert.equal(asked.length, 1, 'and then as before'); assert.ok(asked[0] < 5);
+});
+
+test('before the open, a stop still on the old shares comes off, so it cannot sell at a fraction of their worth', async (t) => {
+  const w = world(t, { qty: 10, entry: 800, stop: 720, px: 840, kind: 'oto' });
+  w.last = 840; w.px = 105; w.broker.corporateActions = async () => [{ ex: '2026-12-28', ratio: 8 }];
+  await w.tick(OPEN_31 - 4 * MIN, { preopen: true, session: { date: '2026-12-28', open: false } });
+  assert.deepEqual(w.calls.filter((c) => /^cancel/.test(c)), ['cancel sl']);
+  await w.tick(OPEN_31); assert.equal(w.exits(), ''); assert.equal(w.held, 10); assert.ok(!state(w).halted);
+  w.split(8, 105); w.last = 840;
+  for (let i = 1; i < 4; i++) await w.tick(OPEN_31 + i * MIN);
+  assert.equal(w.held, 80); assert.equal(w.row().stop, 90); assert.equal(w.exits(), 'stop@90.00');
 });

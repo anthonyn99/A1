@@ -85,7 +85,17 @@ function initialOf(tf, now, session) {
   return morning + START * MIN;
 }
 
-/** A cache entry is a compact range for one fixed symbol group and timeframe. */
+/** Did a split go by since these bars were kept? A bar read again comes back at another price, or the next one opens a third
+ *  away: the kept bars may be in the old shares, so everything is read once more, split-adjusted by Alpaca (2026-12-28). */
+function restated(kept, fresh) {
+  if (!kept?.length || !fresh?.length) return false;
+  const was = new Map(kept.map((b) => [b[0], b[4]])), far = (a, b, by) => a > 0 && b > 0 && Math.abs(Math.log(a / b)) > by;
+  if (fresh.some((b) => was.has(b[0]) && far(was.get(b[0]), b[4], 0.04))) return true;
+  const last = kept[kept.length - 1], next = fresh.find((b) => b[0] > last[0]);
+  return !!next && far(last[4], next[1], 0.33);
+}
+/** A cache entry is a compact range for one fixed symbol group and timeframe. `seam`: the day such a jump was read again and
+ *  was still there (a real crash, or Alpaca's history not adjusted yet): it is read whole once more the next day. */
 export async function loadBars(broker, symbols, tf, now, session, cache) {
   const group = [...new Set(symbols)].sort();
   if (!group.length) return {};
@@ -93,20 +103,25 @@ export async function loadBars(broker, symbols, tf, now, session, cache) {
   if (BASE_OF[tf] !== tf) return loadBuilt(broker, group, tf, now, session, cache);
   // Daily bars moved from IEX to SIP on 3 Dec 2026; their own key keeps an IEX history from mixing in.
   const key = cacheKey('bars/' + (tf === '1d' ? '1d-sip' : tf) + '/' + encodeURIComponent(group.join(',')));
-  const cached = await read(cache, key);
+  const kept = await read(cache, key);
+  let cached = kept?.seam && kept.seam !== session.date ? null : kept, seam = cached?.seam || null;
   // Read the newest completed bar once. The overlap includes a bar that arrived late.
   const interval = (BAR_MINUTES[tf] || 1440) * MIN;
   const end = Math.floor((now - 10000) / interval) * interval;
   if (cached?.end === end) return cached.bars;
   const start = cached ? cached.end - interval : initialOf(tf, now, session);
-  const fresh = await broker.bars(group, tf, start, Math.max(start + 1, now));
+  let fresh = await broker.bars(group, tf, start, Math.max(start + 1, now));
+  if (cached && !seam && group.some((symbol) => restated(cached.bars?.[symbol], fresh[symbol]))) {
+    cached = null; seam = session.date;
+    fresh = await broker.bars(group, tf, initialOf(tf, now, session), now);
+  }
   const result = {};
   for (const symbol of group) {
     const byTime = new Map((cached?.bars?.[symbol] || []).map((b) => [b[0], b]));
     for (const bar of fresh[symbol] || []) if (validBar(bar[0], tf, now, session)) byTime.set(bar[0], bar);
     result[symbol] = [...byTime.values()].sort((a, b) => a[0] - b[0]).slice(-KEEP[tf]);
   }
-  await put(cache, key, { end, bars: result }, 3 * 24 * 3600);
+  await put(cache, key, { end, bars: result, ...(seam ? { seam } : {}) }, 3 * 24 * 3600);
   return result;
 }
 
@@ -124,11 +139,15 @@ function weekly(daily, session) {
  *  bars from the end of the newest closed bucket (the forming one is rebuilt whole), at most once per base bar. */
 async function loadBuilt(broker, group, tf, now, session, cache) {
   const base = BASE_OF[tf], w = BAR_MINUTES[tf] * MIN, key = cacheKey('bars/' + tf + '/' + encodeURIComponent(group.join(',')));
-  const cached = await read(cache, key);
+  const kept = await read(cache, key);
+  let cached = kept?.seam && kept.seam !== session.date ? null : kept, seam = cached?.seam || null;
   const interval = BAR_MINUTES[base] * MIN, end = Math.floor((now - 10000) / interval) * interval;
   if (cached?.end === end) return cached.bars;
-  const start = cached?.next ?? initialOf(tf, now, session);
-  const fresh = await broker.bars(group, base, start, Math.max(start + 1, now));
+  let start = cached?.next ?? initialOf(tf, now, session), fresh = await broker.bars(group, base, start, Math.max(start + 1, now));
+  if (cached && !seam && group.some((symbol) => restated(cached.bars?.[symbol], fresh[symbol]))) {
+    cached = null; seam = session.date; start = initialOf(tf, now, session);
+    fresh = await broker.bars(group, base, start, now);
+  }
   const result = {};
   let next = Infinity;
   for (const symbol of group) {
@@ -140,7 +159,7 @@ async function loadBuilt(broker, group, tf, now, session, cache) {
     if (last) next = Math.min(next, last[0] + w);
   }
   // A stale symbol never drags the window back more than five days.
-  await put(cache, key, { end, next: Number.isFinite(next) ? Math.max(next, start, now - 5 * DAY) : start, bars: result }, 3 * 24 * 3600);
+  await put(cache, key, { end, next: Number.isFinite(next) ? Math.max(next, start, now - 5 * DAY) : start, bars: result, ...(seam ? { seam } : {}) }, 3 * 24 * 3600);
   return result;
 }
 

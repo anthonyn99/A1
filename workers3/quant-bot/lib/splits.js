@@ -14,7 +14,8 @@
 // same simple ratio. That needs no calendar. The calendar (Alpaca and Yahoo) is asked only when a position looks wrong and
 // that does not explain it, at most every 15 minutes a stock.
 import { nyClock } from '../core/clock.js';
-import { cancelsSettled, exitsOf, liveIntents, protectionState, restoreProtection, splitsOf, tick } from './orders.js';
+import { addDays, isTradingDay } from '../core/holidays.js';
+import { cancelsSettled, exitsOf, isStop, liveIntents, protectionState, restoreProtection, splitsOf, tick } from './orders.js';
 import { logEvent } from './state.js';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR, EPS = 1e-6, ROLL = 20 * 60, LATE_DAYS = 4;
@@ -24,10 +25,23 @@ const usd = (p) => '$' + Number(p).toFixed(p < 1 ? 4 : 2), shares = (n) => `${+N
 const dayOf = (ms) => nyClock(ms + 4 * HOUR).date;
 /** The last 8 PM New York at or before `at`: fills before it are in the old shares. */
 const evening = (at) => at - at % 60_000 - ((nyClock(at).minutes - ROLL + 1440) % 1440) * 60_000;
-/** "8-for-1", "1-for-10", "3-for-2" */
+/** The first trading day after `day`. */
+export function nextSession(day) { let d = addDays(day, 1); while (!isTradingDay(d)) d = addDays(d, 1); return d; }
+/** When a split seen at `at` counts from: Alpaca may change the shares from the close of the day before on (or on a weekend),
+ *  so then every fill so far is in the old shares and the split belongs to the next trading day. → { from, day, on } (`on`:
+ *  that day's first moment, 8 PM the evening before, or `at`) */
+function basis(at) {
+  const c = nyClock(at), early = !isTradingDay(c.date) || c.minutes >= 960, from = evening(at);
+  let day = dayOf(at);
+  if (early && c.minutes < ROLL && isTradingDay(c.date)) day = nextSession(c.date);
+  while (!isTradingDay(day)) day = addDays(day, 1);
+  const days = Math.round((Date.parse(day) - Date.parse(dayOf(from))) / DAY);
+  return { from: early ? at : from, day, on: Math.max(at, from + days * DAY + (days ? HOUR : 0)) };   // an hour for a clock change
+}
+/** "8-for-1", "1-for-10", "3-for-2", or as it is (a stock dividend: "1.03-for-1") */
 export function ratioWords(r) {
   for (let m = 1; m <= 10; m++) if (Math.abs(r * m - Math.round(r * m)) < 1e-6) return `${Math.round(r * m)}-for-${m}`;
-  return `1-for-${clean(1 / r)}`;
+  return Math.abs(1 / r - Math.round(1 / r)) < 1e-6 ? `1-for-${Math.round(1 / r)}` : `${+r.toFixed(4)}-for-1`;
 }
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : a), RATIOS = [];
@@ -44,30 +58,34 @@ function simple(x, tol) {
 export async function listSplits(broker, sym, at) {
   const from = at - 45 * DAY;
   const yahoo = async () => {
-    const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym.replace('.', '-'))}?period1=${Math.floor(from / 1000)}&period2=${Math.ceil(at / 1000)}&interval=1d&events=split`,
+    const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym.replace('.', '-'))}?period1=${Math.floor(from / 1000)}&period2=${Math.ceil((at + DAY) / 1000)}&interval=1d&events=split`,
       { headers: { 'user-agent': 'Mozilla/5.0', accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
     if (!r.ok) throw new Error('Yahoo ' + r.status);
     return Object.values((await r.json())?.chart?.result?.[0]?.events?.splits || {}).map((s) => ({ ex: nyClock(s.date * 1000).date, ratio: s.numerator / s.denominator }));
   };
   const got = await Promise.allSettled([yahoo(), broker.corporateActions(sym, from, at + DAY)]);
   if (got.every((g) => g.status === 'rejected')) throw got[1].reason;
-  return [...new Map(got.flatMap((g) => g.value || []).filter((s) => s.ratio > 0 && Number.isFinite(s.ratio) && /^\d{4}-\d\d-\d\d$/.test(s.ex)).map((s) => [s.ex, s])).values()];
+  const list = [...new Map(got.flatMap((g) => g.value || []).filter((s) => s.ratio > 0 && Number.isFinite(s.ratio) && /^\d{4}-\d\d-\d\d$/.test(s.ex)).map((s) => [s.ex, s])).values()];
+  return Object.assign(list, { whole: got.every((g) => g.status === 'fulfilled') });
 }
-const asked = new Map(), ASK_MS = 15 * 60_000;   // 'SYM' → { at, list }, capped
+const asked = new Map(), ASK_MS = 15 * 60_000, NONE_MS = 2 * 60_000;   // 'SYM' → { at, until, list }, capped
 /** Ask the calendar afresh (tests). */
 export const forgetSplits = () => asked.clear();
 async function calendar(broker, sym, at) {
   const kept = asked.get(sym);
-  if (kept && at - kept.at >= 0 && at - kept.at < ASK_MS) return kept.list;
+  if (kept && at >= kept.at && at < kept.until) return kept.list;
   const list = broker.corporateActions ? await listSplits(broker, sym, at).catch((e) => { console.warn('Helios splits ' + sym + ':', e.message); return []; }) : [];
+  // "No split" is asked again soon around the open, when a new one is first listed; so is an answer one source is missing from.
+  const m = nyClock(at).minutes, sure = list.length || (list.whole && (m < 540 || m >= 600));
   if (asked.size > 100) asked.clear();
-  asked.set(sym, { at, list });
+  asked.set(sym, { at, list, until: at + (sure ? ASK_MS : NONE_MS) });
   return list;
 }
 /** The listed splits this trade has gone through by `by` and does not carry yet → { ratio, ex } or null. */
 async function listed(broker, row, at, by = at) {
-  const done = splitsOf(row).at(-1)?.day || '', from = dayOf(row.opened || row.requested), today = dayOf(by);
-  const due = (await calendar(broker, row.symbol, at)).filter((s) => s.ratio > 0 && s.ex > from && s.ex > done && s.ex <= today);
+  const last = splitsOf(row).at(-1), done = last?.day || '', from = dayOf(row.opened || row.requested), today = dayOf(by);
+  const due = (await calendar(broker, row.symbol, at)).filter((s) => s.ratio > 0 && s.ex > from && s.ex > done && s.ex <= today &&
+    !(last && Math.abs(s.ratio / last.ratio - 1) < 0.001 && Date.parse(s.ex) - Date.parse(done) <= LATE_DAYS * DAY));   // the one it carries, listed under another day
   return due.length ? { ratio: due.reduce((r, s) => r * s.ratio, 1), ex: due.map((s) => s.ex).sort().at(-1) } : null;
 }
 
@@ -81,34 +99,54 @@ async function ownShares(db, row, from) {
 }
 const heldAs = (own, r, qty) => { const short = own.net * r + own.since - qty; return short > -EPS * Math.max(1, qty) && short < 1; };   // under one share: paid in cash
 
-/** What a split did to this position → { ratio } | { waiting, ratio } | null. */
-async function readSplit(db, broker, row, position, at) {
+/** Minutes after the open a price drop that looks like a split nobody lists yet is given before it counts as a loss. */
+const GRACE = 600;   // until 10:00 AM New York
+const nearer = (x, a, b) => Math.abs(Math.log(x / a)) < Math.abs(Math.log(x / b));
+
+/** The shares are the new ones and the price is not yet: neither a target nor a loss can be read from it. */
+function priceLate(row, position, at) {
+  const c = nyClock(at), s = splitsOf(row).at(-1), px = Number(position.current_price), last = Number(position.lastday_price) || px;
+  return s?.day === c.date && c.minutes >= 570 && c.minutes < GRACE && px > 0 && nearer(px, row.entry_price * s.ratio, row.entry_price) && nearer(last, px, px / s.ratio);
+}
+
+/** What a split did to this position → { ratio, own } | { waiting, ratio, sure } | null. `force`: ask the calendar anyway. */
+async function readSplit(db, broker, row, position, at, force) {
   const avg = Math.abs(Number(position.avg_entry_price)), qty = Math.abs(Number(position.qty)), px = Number(position.current_price), last = Number(position.lastday_price);
   if (!(avg > 0) || !(qty > 0) || position.side !== row.side) return null;
-  const off = Math.abs(avg / row.entry_price - 1) > 0.04, long = row.side !== 'short';
+  const c = nyClock(at), early = c.minutes >= 570 && c.minutes < GRACE, done = splitsOf(row).at(-1);
+  const off = Math.abs(avg / row.entry_price - 1) > 0.04 || Math.abs(qty - row.qty) > EPS, long = row.side !== 'short';
   const odd = px > 0 && ((long ? px <= row.stop : px >= row.stop) || (row.target > 0 && (long ? px >= row.target : px <= row.target)) || (last > 0 && Math.abs(px / last - 1) > 0.15));
-  if (!off && !odd) return null;
-  const own = await ownShares(db, row, evening(at));
+  if (!off && !odd && !force) return null;
+  const own = await ownShares(db, row, basis(at).from);
   if (!(own.net > 0) || !(own.entry > 0)) return null;
-  const as = simple(own.entry / avg, 0.01), same = Math.abs(own.net + own.since - qty) <= EPS * Math.max(1, qty);
-  if (as && !same && heldAs(own, as, qty)) return { ratio: as, own };
+  const same = Math.abs(own.net + own.since - qty) <= EPS * Math.max(1, qty), by = (qty - own.since) / own.net, is = simple(own.entry / avg, 0.01);
+  if (is && !same && heldAs(own, is, qty)) return { ratio: is, own };
+  // A stock dividend is no simple ratio: the shares and the average have to say the same one.
+  if (!same && by > 0 && Math.abs(by - 1) > 0.005 && Math.abs(own.entry / avg / by - 1) < 0.002) return { ratio: by, own };
+  if (!odd && !force && Math.abs(own.entry / avg - 1) <= 0.02) return null;
   const s = await listed(broker, row, at);
-  if (!s) return null;
+  if (!s) {
+    const fresh = !done || Date.parse(c.date) - Date.parse(done.day) > LATE_DAYS * DAY;   // else yesterday's price is only still the old one
+    const jump = fresh && same && early && px > 0 && last > 0 ? simple(last / px, 0.06) : null;
+    return jump && (jump >= 1.9 || jump <= 0.53) && Math.abs(Math.log(own.entry / avg)) < 0.02 ? { waiting: true, ratio: jump } : null;
+  }
   const moved = Math.abs(own.entry / avg / s.ratio - 1) <= 0.02;
   if (heldAs(own, s.ratio, qty) && (moved || !same)) return { ratio: s.ratio, own };
-  return same && !moved && Date.parse(dayOf(at)) - Date.parse(s.ex) < LATE_DAYS * DAY ? { waiting: true, ratio: s.ratio } : null;
+  // Only a real split is waited for: a spin-off is listed as an odd one (1323-for-1000) and never changes the shares.
+  return same && !moved && simple(s.ratio, 1e-6) && Date.parse(dayOf(at)) - Date.parse(s.ex) < LATE_DAYS * DAY ? { waiting: true, sure: true, ratio: s.ratio } : null;
 }
 
 const atRatio = (o, r, keys) => { const out = { ...o }; for (const k of keys) if (Number(out[k]) > 0) out[k] = typeof out[k] === 'string' ? String(tick(out[k] / r)) : tick(out[k] / r); return out; };
 
 /** The trade on the new shares, in one batch, once: its row, its fills and a line in Activity. `row` follows. */
-async function apply(db, row, { ratio: r, own }, at, { qty = null, price = null, from = evening(at) } = {}) {
+async function apply(db, row, { ratio: r, own }, at, { qty = null, price = null, from = basis(at).from } = {}) {
+  const { day, on } = qty == null ? { day: dayOf(at), on: at } : basis(at);
   const h = JSON.parse(row.order_body || '{}'), prices = ['stop_price', 'limit_price'];
   const body = { ...atRatio(h, r, prices), ...(h.legs ? { legs: h.legs.map((o) => atRatio(o, r, prices)) } : {}),
     ...(h.hand ? { hand: atRatio(h.hand, r, ['stop', 'target']) } : {}),
     ...(Number(h.bench?.price) > 0 ? { bench: { ...h.bench, price: h.bench.price / r } } : {}),
     ...(h.scaled ? { scaled: { ...h.scaled, ...Object.fromEntries(['qty', 'asked', 'of'].filter((k) => h.scaled[k] > 0).map((k) => [k, clean(h.scaled[k] * r)])) } } : {}),
-    splits: [...(h.splits || []), { at, from, day: dayOf(at), ratio: r, ...(qty == null ? { fit: true } : {}) }] };
+    splits: [...(h.splits || []), { at: on, from, day, ratio: r, ...(qty == null ? { fit: true } : {}) }] };
   const e = row.expect ? JSON.parse(row.expect) : null;
   if (e) for (const k of ['entry', 'invalid', 'target']) if (Number.isFinite(e[k])) e[k] /= r;
   const paid = qty == null ? 0 : own.net * r + own.since - qty, cash = paid > EPS * Math.max(1, qty) ? paid : 0;   // a part of a share a reverse split leaves is paid out
@@ -162,17 +200,28 @@ async function refit(db, broker, row, position, at) {
 }
 
 const slot = (at) => Math.floor(at / (15 * 60_000));
-export async function settleSplits(db, broker, rows, positions, at, { refit: orders = true, quiet = false } = {}) {
+/** Alpaca still counts the old shares and the split is certain: a resting stop above the new price would sell them at a
+ *  fraction of their worth at the open. It comes off; refit puts the right one on with the new shares. */
+async function holdFire(broker, row, position, ratio) {
+  const px = Number(position.current_price), long = row.side !== 'short', now = nearer(px, row.entry_price / ratio, row.entry_price) ? px : px / ratio;
+  if (!(px > 0)) return;
+  for (const o of (await exitsOf(broker, row)).filter((x) => isStop(x) && x.status !== 'pending_cancel' && (long ? Number(x.stop_price) >= now : Number(x.stop_price) <= now))) {
+    try { await broker.cancel(o.id); } catch (e) { if (![404, 422].includes(e.status)) throw e; }
+  }
+}
+
+export async function settleSplits(db, broker, rows, positions, at, { refit: orders = true, quiet = false, force = false } = {}) {
   const out = { applied: new Set(), waiting: new Set(), unfit: new Set() }, by = new Map(positions.map((p) => [p.symbol, p]));
   for (const row of rows) {
     const position = by.get(row.symbol);
     if (!position || !['held', 'closing'].includes(row.status)) continue;
     const say = (key, why, n = slot(at)) => logEvent(db, { key: `split-${key}-${row.client_id}-${n}`, ts: at, kind: 'guard', symbol: row.symbol, side: row.side, strategy: row.strategy, version: row.version, why });
     try {
-      const s = await readSplit(db, broker, row, position, at);
+      const s = await readSplit(db, broker, row, position, at, force);
       if (s?.waiting) {
         out.waiting.add(row.client_id);
-        if (!quiet) await say('wait', `${row.symbol} split ${ratioWords(s.ratio)} and Alpaca still counts the old shares. Helios leaves this position alone, opens nothing new and does not measure the book's loss until it does.`, dayOf(at));
+        if (orders && s.sure && row.status === 'held') await holdFire(broker, row, position, s.ratio);
+        if (!quiet && s.sure) await say('wait', `${row.symbol} split ${ratioWords(s.ratio)} and Alpaca still counts the old shares. Helios leaves this position alone, opens nothing new and does not measure the book's loss until it does.`, dayOf(at));
         continue;
       }
       if (s) {
@@ -180,6 +229,7 @@ export async function settleSplits(db, broker, rows, positions, at, { refit: ord
         await apply(db, row, s, at, { qty, price: px > 0 ? px : s.own.entry / s.ratio });
         out.applied.add(row.client_id);
       }
+      if (priceLate(row, position, at)) out.waiting.add(row.client_id);
       if (orders && row.status === 'held' && splitsOf(row).at(-1)?.fit === undefined && splitsOf(row).length && !await refit(db, broker, row, position, at)) out.unfit.add(row.client_id);
     } catch (e) {
       out.unfit.add(row.client_id);
@@ -209,5 +259,5 @@ export async function settleClosed(db, broker, at) {
 export async function preopen(db, broker, at) {
   const rows = (await liveIntents(db)).filter((r) => r.status === 'held');
   if (!rows.length) return null;
-  return settleSplits(db, broker, rows, await broker.positions(), at, { quiet: true });
+  return settleSplits(db, broker, rows, await broker.positions(), at, { quiet: true, force: rows.length <= 12 });   // the one time a day the calendar is asked for each
 }

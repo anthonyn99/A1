@@ -191,3 +191,17 @@ test('a trail Alpaca refuses, or answers and loses, leaves the stop where it say
   await lost.tick(NOON + 60_000, { trails: [{ id: 'T1', stop: 101, why: 'breakeven' }] });
   assert.equal(lost.row().stop, 101); await lost.tick(NOON + 120_000); assert.match(lost.exits(), /^stop@101/);
 });
+
+test('a move Alpaca turns down after taking it is put again, and in the end the trade shows the stop really held', async (t) => {
+  const M = 60_000, turnDown = (w) => { for (const o of w.orders.values()) if (o.next) { o.status = 'rejected'; delete o.next; w.orders.get(o.replaces).status = 'new'; } };
+  const once = world(t, { kind: 'oto' }); once.slow = 1000;
+  assert.equal((await once.levels({ stop: 95 })).ok, true); turnDown(once); once.slow = 1; once.settle = 0;
+  for (let i = 1; i < 4; i++) await once.tick(NOON + i * M);
+  assert.match(once.exits(), /^stop@95/); assert.equal(once.row().stop, 95); assert.equal(JSON.parse(once.row().order_body).confirm, undefined);
+  const never = world(t, { kind: 'oto' }); never.slow = 1000;
+  await never.levels({ stop: 95 }); turnDown(never);
+  for (let i = 1; i < 8; i++) { await never.tick(NOON + i * M); turnDown(never); }
+  assert.match(never.exits(), /^stop@90/); assert.equal(never.row().stop, 90); assert.equal(never.held, 4);
+  assert.match(never.events('move-refused%')[0].why, /did not keep the stop at \$95\.00; it is at \$90\.00/);
+  const n = never.calls.length; await never.tick(NOON + 9 * M); assert.equal(never.calls.slice(n).filter((c) => /^replace/.test(c)).length, 0);
+});

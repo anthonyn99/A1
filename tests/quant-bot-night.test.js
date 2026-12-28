@@ -188,9 +188,9 @@ test('a night exit that filled whole: the open only closes the row', async (t) =
 
 test('the cron itself: paper, then Live (mock), each on its own account; Live (mock) goes on when paper\'s account fails', async (t) => {
   // service.js is Cloudflare's entrypoint: its one platform import is played.
-  const stub = 'data:text/javascript,' + encodeURIComponent('export class DurableObject {} export class WorkerEntrypoint {}');
+  const stub = 'data:text/javascript,' + encodeURIComponent('export class DurableObject { constructor(ctx, env) { this.env = env; } } export class WorkerEntrypoint {}');
   require('node:module').register('data:text/javascript,' + encodeURIComponent(`export const resolve = (s, c, next) => (s === 'cloudflare:workers' ? { url: ${JSON.stringify(stub)}, shortCircuit: true } : next(s, c));`));
-  const service = (await import('../workers3/quant-bot/service.js')).default;
+  const { default: service, CortexExecution } = await import('../workers3/quant-bot/service.js');
   const main = book(t), side = book(t), real = globalThis.fetch, seen = [];
   t.after(() => { globalThis.fetch = real; });
   let paperDown = false;
@@ -205,6 +205,8 @@ test('the cron itself: paper, then Live (mock), each on its own account; Live (m
     return send([]);
   };
   const env = { DB: main.DB, LIVE_DB: side.DB, BOT_ALPACA_KEY: 'paper-k', BOT_ALPACA_SECRET: 's', LIVE_ALPACA_KEY: 'live-k', LIVE_ALPACA_SECRET: 's' };
+  const books = { account: new CortexExecution({}, env), live: new CortexExecution({}, env) };   // each book's own queue
+  env.EXECUTION = { getByName: (name) => books[name] };
   const run = (at) => service.scheduled({ scheduledTime: at }, env, {});
   await run(NIGHT);
   assert.equal(seen.length, 0, 'nothing approved: no request at all'); assert.equal(side.reads.length, 0, 'and Live (mock) is not read');

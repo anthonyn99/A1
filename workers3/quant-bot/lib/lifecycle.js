@@ -844,7 +844,7 @@ export async function getLifecycle({ DB }) {
 /** The Activity line that says why trade `t` ended: its own last closing fill's (an event's key names its fill), else the
  *  last one before it closed. By time alone a stock traded again within ten minutes lent this trade its own reason. */
 export function exitOf(ev, t) {
-  const exits = ev.filter((e) => e.kind === 'exit'), own = new Set((t.fills || []).map((f) => 'fill-' + f.id));
+  const exits = ev.filter((e) => e.kind === 'exit' && !String(e.event_key).startsWith('fill-split-')), own = new Set((t.fills || []).map((f) => 'fill-' + f.id));
   return exits.filter((e) => own.has(e.event_key)).pop() || (t.status === 'closed' ? exits.filter((e) => e.ts <= t.closed + 1000).pop() || exits[0] : exits.pop());
 }
 

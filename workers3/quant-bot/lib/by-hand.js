@@ -15,7 +15,7 @@
 // changed in the book's own queue (service.js), so nothing here competes with the cycle.
 import { json } from './lab.js';
 import { sessionAt } from '../core/clock.js';
-import { closeIntent, handOf, isStop, isTarget, liveIntents, moveExit, priceText, restoreProtection, splitsOf, syncIntents, tick, withLeg } from './orders.js';
+import { closeIntent, handOf, isStop, isTarget, liveIntents, moveExit, priceText, restoreProtection, splitsOf, syncIntents, tick, withConfirm, withLeg } from './orders.js';
 import { settleSplits } from './splits.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { LIVE_LABEL, liveBroker, liveConfigured, liveEnv } from './live.js';
@@ -117,8 +117,8 @@ export async function manualLevels(env, { id, stop = null, target = null }, brok
 
   const problems = [];
   let soon = false, moved = false;
-  const save = async (sets, hand, order) => {
-    const body = withHand(order ? withLeg(row, order) : row.order_body, { ...hand, ...(order ? { ids: { ...handOf(row)?.ids, [sets[0]]: order.id } } : {}), at: now });
+  const save = async (sets, hand, order, unsure) => {
+    const body = (unsure ? (x) => withConfirm(x, sets[0]) : (x) => x)(withHand(order ? withLeg(row, order) : row.order_body, { ...hand, ...(order ? { ids: { ...handOf(row)?.ids, [sets[0]]: order.id } } : {}), at: now }));
     await db.prepare(`UPDATE bot_order_intents SET stop0 = COALESCE(stop0, stop), ${sets[0]} = ?, order_body = ? WHERE client_id = ?`).bind(sets[1], body, id).run();
     row = await read();
     moved = true;
@@ -129,7 +129,7 @@ export async function manualLevels(env, { id, stop = null, target = null }, brok
       const r = await moveExit(broker, row, isStop, 'stop_price', s, pause);
       if (r.error) problems.push(`The stop stays at ${usd(wasStop)}. ${r.error}`);
       else {
-        await save(['stop', s], { stop: s }, r.order);
+        await save(['stop', s], { stop: s }, r.order, r.soon);
         // No stop is resting (a fraction's ends with each day): the new one goes on now, or at the next open's first check.
         if (r.none) soon = !(sessionAt(now) === 'regular' && await restoreProtection(db, broker, row, now, position, await broker.orders()).catch(() => false)) || soon;
         if (r.none) row = await read();
@@ -141,7 +141,7 @@ export async function manualLevels(env, { id, stop = null, target = null }, brok
       const r = await moveExit(broker, row, isTarget, 'limit_price', t, pause);
       if (r.error) problems.push(`The target stays ${wasTarget == null ? 'off' : 'at ' + usd(wasTarget)}. ${r.error}`);
       else {
-        await save(['target', t], { target: t, watch: !!r.none }, r.order);
+        await save(['target', t], { target: t, watch: !!r.none }, r.order, r.soon);
         soon = soon || !!r.soon;
         await note('target', wasTarget == null ? `Target set by Tony at ${usd(t)}` : `Target moved by Tony to ${usd(t)}, from ${usd(wasTarget)}`, t);
       }

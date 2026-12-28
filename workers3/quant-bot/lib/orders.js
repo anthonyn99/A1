@@ -51,7 +51,7 @@ async function updateOrder(db, row, order) {
   const prev = row.order_body ? JSON.parse(row.order_body) : {}, preceding = prev.legs || [];
   const legs = [...new Map([...preceding, ...(order.legs || [])].map((leg) => [leg.id, leg])).values()];
   await db.prepare("UPDATE bot_order_intents SET broker_id = ?, opened = COALESCE(opened, ?), order_body = ?, status = ? WHERE client_id = ?")
-    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}), ...(prev.closeWhy ? { closeWhy: prev.closeWhy } : {}), ...(prev.manual ? { manual: prev.manual } : {}), ...(prev.hand ? { hand: prev.hand } : {}), ...(prev.night ? { night: prev.night } : {}), ...(prev.check ? { check: prev.check } : {}), ...(prev.bench ? { bench: prev.bench } : {}), ...(prev.splits ? { splits: prev.splits } : {}), ...(prev.moved ? { moved: prev.moved } : {}) }), status, row.client_id).run();
+    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}), ...(prev.closeWhy ? { closeWhy: prev.closeWhy } : {}), ...(prev.manual ? { manual: prev.manual } : {}), ...(prev.hand ? { hand: prev.hand } : {}), ...(prev.night ? { night: prev.night } : {}), ...(prev.check ? { check: prev.check } : {}), ...(prev.bench ? { bench: prev.bench } : {}), ...(prev.splits ? { splits: prev.splits } : {}), ...(prev.moved ? { moved: prev.moved } : {}), ...(prev.confirm ? { confirm: prev.confirm } : {}) }), status, row.client_id).run();
 }
 
 /** Batch 12 AQ4: the entry's forecast record (core/forecast.js expectAt) as JSON, or null for a row without one.
@@ -207,6 +207,9 @@ export async function repairFills(db, broker, now) {
     let changed = 0;
     try {
       const orders = new Map();
+      // The part of a share a split paid out in cash is no order's fill: it does not count toward what the orders filled.
+      const paid = splitsOf(row).length ? await db.prepare("SELECT side, SUM(qty) AS qty, SUM(qty * price) AS cash FROM bot_fills WHERE client_id = ? AND id LIKE 'split-%'").bind(row.client_id).first() : null;
+      if (paid?.side) { row[paid.side + '_qty'] -= paid.qty; row[paid.side + '_cash'] -= paid.cash; }
       for (const id of idsFor(row)) {
         if (orders.has(id)) continue;
         for (const o of legs(await broker.orderWithLegs(id))) {
@@ -381,6 +384,7 @@ const withMoved = (body, id) => { const h = JSON.parse(body || '{}'); return JSO
 export async function moveExit(broker, row, is, field, price, pause = 600) {
   const leg = (await exitsOf(broker, row)).filter(is).sort((a, b) => Number(a.status === 'pending_replace') - Number(b.status === 'pending_replace'))[0];
   if (!leg) return { none: true };
+  if (!BUSY.has(leg.status) && Math.abs(Number(leg[field]) - price) < 1e-6) return { order: leg };   // it is there already
   if (BUSY.has(leg.status)) return { busy: true, error: 'Alpaca is still working on the last change. Try again in a moment' };
   let placed = null, failed = null;
   try { placed = await broker.replace(leg.id, { [field]: priceText(price) }); } catch (e) { failed = e; }
@@ -398,6 +402,33 @@ export async function moveExit(broker, row, is, field, price, pause = 600) {
 }
 /** The order kept in the trade's leg history → its order_body. */
 export const withLeg = (row, order) => { const h = JSON.parse(row.order_body || '{}'); return JSON.stringify({ ...h, legs: [...(h.legs || []).filter((o) => o.id !== order.id), order] }); };
+
+/** A move Alpaca took and had not confirmed (order_body.confirm) is looked at again until its order says so: put again when
+ *  it was turned down after all, and after three tries the trade shows the level Alpaca really holds. */
+export async function confirmMoves(db, broker, row, at) {
+  const h = JSON.parse(row.order_body || '{}');
+  if (!h.confirm) return;
+  const left = {};
+  for (const [level, tries] of Object.entries(h.confirm)) {
+    const stop = level === 'stop', is = stop ? isStop : isTarget, field = stop ? 'stop_price' : 'limit_price', want = Number(row[level]);
+    if (!(want > 0)) continue;
+    let r; try { r = await moveExit(broker, row, is, field, want); } catch (e) { r = { error: e.message }; }
+    if (r.none || (r.order && !r.soon)) { if (r.order) h.legs = JSON.parse(withLeg(row, r.order)).legs; continue; }
+    if (r.busy || tries < 3) { left[level] = r.busy ? tries : tries + 1; if (r.order) { h.legs = JSON.parse(withLeg(row, r.order)).legs; h.moved = { ...(h.moved || {}), [level]: r.order.id }; } continue; }
+    const real = (await exitsOf(broker, row)).find(is), px = Number(real?.[field]);
+    if (!(px > 0)) continue;
+    if (h.hand?.[level]) h.hand[level] = px;
+    await db.prepare(`UPDATE bot_order_intents SET ${stop ? 'stop' : 'target'} = ? WHERE client_id = ?`).bind(px, row.client_id).run();
+    row[level] = px;
+    await logEvent(db, { key: `move-refused-${level}-${row.client_id}-${at}`, ts: at, kind: 'guard', symbol: row.symbol, side: row.side, strategy: row.strategy, version: row.version,
+      why: `Alpaca did not keep the ${level} at $${priceText(want)}; it is at $${priceText(px)}` });
+  }
+  if (Object.keys(left).length) h.confirm = left; else delete h.confirm;
+  row.order_body = JSON.stringify(h);
+  await db.prepare('UPDATE bot_order_intents SET order_body = ? WHERE client_id = ?').bind(row.order_body, row.client_id).run();
+}
+/** `level` still has to be confirmed by Alpaca → its order_body. */
+export const withConfirm = (body, level) => { const h = JSON.parse(body || '{}'); return JSON.stringify({ ...h, confirm: { ...(h.confirm || {}), [level]: 1 } }); };
 
 /** D5: move the resting stop to `t.stop` (a trailing stop or breakeven, worked out by the shard: lib/evaluate.js trailFor).
  *  Only toward profit and only when the protection check passed this tick. Alpaca replaces the stop leg (a new order id,
@@ -417,6 +448,7 @@ export async function trailIntent(db, broker, row, t, at) {
   // Audit finding 3: a replacement Alpaca did not take (no id, or ended at once) is not a moved stop.
   if (r.error) return stays('trail-error', `Alpaca could not move the stop to $${to.toFixed(2)} (${word}): ${r.cause || r.error}`);
   row.order_body = withMoved(withLeg(row, r.order), r.order.id);
+  if (r.soon) row.order_body = withConfirm(row.order_body, 'stop');
   await db.prepare('UPDATE bot_order_intents SET stop = ?, stop0 = COALESCE(stop0, ?), order_body = ? WHERE client_id = ?').bind(to, cur, row.order_body, row.client_id).run();
   await logEvent(db, { key: 'trail-' + row.client_id + '-' + to.toFixed(2), ts: at, kind: 'stop-move', symbol: row.symbol, side: row.side, qty: row.qty,
     price: to, strategy: row.strategy, version: row.version, why: `Stop trailed to $${to.toFixed(2)} (${word}), from $${cur.toFixed(2)}` });

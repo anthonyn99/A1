@@ -51,6 +51,11 @@ export class CortexExecution extends DurableObject {
     return this.#serial(() => flattenPaper(this.env));
   }
 
+  /** The overnight stop, in the same queue: it writes the same rows as Tony's own closes and levels. */
+  night(at, live = false) {
+    return this.#serial(() => (live ? nightGuard(liveEnv(this.env), at, (settings) => liveBroker(this.env, settings)) : nightGuard(this.env, at, () => paperBroker(this.env))));
+  }
+
   /** Audit 2026-12-22 finding 4: the kill switch's recheck, in the same queue as the cycle. */
   recheck() {
     return this.#serial(() => recheckKill(this.env, paperBroker(this.env)));
@@ -113,10 +118,10 @@ export default {
     const at = controller.scheduledTime, results = {};
     // D9: the overnight runs (00:00-09:59 UTC, every 5 minutes) do only the overnight mental stop, and nothing else.
     if (new Date(at).getUTCHours() < 10) {
-      const night = await nightGuard(env, at, () => paperBroker(env));
+      const night = await env.EXECUTION.getByName('account').night(at);
       if (night) results['night-guard'] = night.error || null;
       // The same check on the Live (mock) book and its account; skipped when nothing is approved for overnight.
-      const live = night && night.approved !== 0 && liveConfigured(env) ? await nightGuard(liveEnv(env), at, (settings) => liveBroker(env, settings)) : null;
+      const live = night && night.approved !== 0 && liveConfigured(env) ? await env.EXECUTION.getByName('live').night(at, true) : null;
       if (night && liveConfigured(env)) results['night-guard-live'] = live?.error || null;
       if ([night, live].some((r) => r && (r.acted || r.error))) await step(results, 'outbox', async () => { const o = await flushOutbox(env, at); return o.error || (o.items ? null : undefined); }, 'alerts');
       await noteSteps(env, results, at).catch((e) => console.warn('Helios issues:', e.message));
