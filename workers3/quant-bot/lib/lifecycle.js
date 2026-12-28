@@ -27,6 +27,7 @@ import { sizeFactor } from '../core/size-learn.js';
 import { isTradingDay, nyseHalfDays } from '../core/holidays.js';
 import { BOT_MAX_SYMBOLS, checkStrategy, describe, rulesOf, sessionsOf } from '../core/strategy.js';
 import { json, regate } from './lab.js';
+import { holdOf } from './hold.js';
 import { logEvent, readSettings } from './state.js';
 import { lifeSettings } from './life-rules.js';
 import { following, readWatchlist } from './watchlist.js';

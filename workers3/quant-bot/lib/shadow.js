@@ -15,6 +15,7 @@
 //                       sessions; 304 when nothing changed
 //   GET  /shadow/trades every shadow trade, a page of whole days at a time (the Helios journal's Shadow sub-tab)
 import { json } from './lab.js';
+import { holdOf } from './hold.js';
 import { feedAgent } from './desk-feed.js';
 import { readWatchlist } from './watchlist.js';
 import { nyClock, nyMidnight } from '../core/clock.js';

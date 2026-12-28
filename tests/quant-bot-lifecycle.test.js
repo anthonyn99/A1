@@ -413,7 +413,7 @@ test('the Cortex journal includes old closed trades and held trades with their o
   addTrade(conn, 'keeper', 0, 10, { at: old });
   const cid = 'nc-held-1-AMD-x';
   conn.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status,why,spec) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-    .run(cid, 'AMD', 'held', 1, 'long', 'swing', 2, 100, 90, 130, old, old, 'held', 'fixture', '{}');
+    .run(cid, 'AMD', 'held', 1, 'long', 'swing', 2, 100, 90, 130, old, old, 'held', 'fixture', JSON.stringify({ timeframe: '1d', horizon: 'swing', side: 'long', exit: { any: [{ stop: 'atr', value: 2 }, { bars: 15 }] } }));
   conn.prepare('INSERT INTO bot_fills (id,client_id,ts,qty,price,side) VALUES (?,?,?,?,?,?)').run('held-entry', cid, old, 2, 100, 'buy');
   conn.prepare('INSERT INTO bot_events (event_key,ts,day,kind,symbol,strategy,version,why) VALUES (?,?,?,?,?,?,?,?)').run('stop-held-1', old + 60_000, '2025-01-02', 'stop-move', 'AMD', 'held', 1, 'Trail to break-even at +1R');
   conn.prepare('INSERT INTO bot_events (event_key,ts,day,kind,symbol,strategy,version,why) VALUES (?,?,?,?,?,?,?,?)').run('stop-other', old + 60_000, '2025-01-02', 'stop-move', 'MSFT', 'held', 1, 'not this trade');
@@ -425,6 +425,8 @@ test('the Cortex journal includes old closed trades and held trades with their o
   // D9 (A20): every stored field for the journal: the target, why it entered, its stop moves (this ticker's only), no exit yet
   assert.equal(held.target, 130); assert.equal(held.why, 'fixture'); assert.equal(held.stopNow, 90); assert.equal(held.exitWhy, null);
   assert.deepEqual(held.stopMoves, [{ at: old + 60_000, why: 'Trail to break-even at +1R' }]);
+  assert.deepEqual(held.hold, { tf: '1d', bars: 15, style: 'swing', side: 'long' }, 'an open trade carries its own exit clock (when it expires)');
+  assert(journal.trades.every((x) => x.status !== 'closed' || !('hold' in x)), 'a closed one does not');
   assert(journal.trades.some((x) => x.status === 'closed' && x.pnl === 10 && x.fills.length === 2));
   assert.deepEqual((await request('/trades')).trades, []);
 });
