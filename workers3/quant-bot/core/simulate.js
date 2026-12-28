@@ -26,8 +26,7 @@ import { nextStop, extremes, scaleStep, insideBar } from './trail.js';
 import { TF_MIN, isIntraday, sessionCut, barSessions } from './timeframes.js';
 /** D8: a fill outside regular hours gives up a wider spread (pre and post x2, overnight x4, D2's probe: overnight quotes are wide). */
 export const EXT_SPREAD = Object.freeze({ pre: 2, post: 2, overnight: 4 });
-import { costXOf } from './scalp.js';
-import { chartTargetAt } from './chart-target.js';
+import { costXOf } from './scalp.js'; import { chartTargetAt } from './chart-target.js';
 export const STOP_PAD_ATR = 0.25, FALLBACK_STOP_ATR = 2;
 
 /** Rules of an entry block → one yes/no series (all AND, any OR, groups one level deep).
