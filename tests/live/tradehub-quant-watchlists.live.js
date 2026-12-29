@@ -104,7 +104,7 @@ const WB = [
   api.state.barsFail = [];
   ok('...and fills in by itself once its bars come back (no reload)', await until(`/%/.test(${sndk})`, 12000), await js(`return ${sndk};`));
   ok('the rail shows Webull\'s Main by default', await until(`[...document.querySelectorAll('[data-ch-rail] .ch-row')].map(function(e){return e.dataset.sym;}).join()==='NVDA,SNDK,AMD'`, 15000), await rail());
-  ok('the picker lists Webull\'s lists and Mine (My Positions is empty: hidden)', await js(`var s=document.querySelector('[data-ch-list]'); var o=[...s.options].map(function(x){return x.textContent;}); return !s.hidden && o.some(function(t){return /^Main \\(3\\)/.test(t);}) && o.some(function(t){return /^Cryptos/.test(t);}) && o.some(function(t){return /^TradeHub/.test(t);}) && !o.some(function(t){return /My Positions/.test(t);});`));
+  ok('the picker lists Webull\'s lists and TradeHub\'s (My Positions is empty: hidden)', await js(`var s=document.querySelector('[data-ch-list]'); var o=[...s.options].map(function(x){return x.textContent;}); return !s.hidden && [...s.querySelectorAll('optgroup')].map(function(g){return g.label;}).join() === 'Webull,TradeHub' && o.some(function(t){return /^Main \\(3\\)/.test(t);}) && o.some(function(t){return /^Cryptos/.test(t);}) && o.some(function(t){return /^TradeHub/.test(t);}) && !o.some(function(t){return /My Positions/.test(t);});`));
   ok('Webull was read once for the visit', webullCalls === 1, webullCalls);
   await pickRail('wb:14');
   ok('Trackers retains all nine symbols in Webull app order', (await rail()) === 'US2Y,US10Y,CLMAIN,BZMAIN,VIX,DXY,SOXX,NQMAIN,HGMAIN', await rail());

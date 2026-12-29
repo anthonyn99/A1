@@ -49,9 +49,9 @@ const NDX = { id: 'ndx', name: 'Nasdaq 100', bench: 'QQQ', n: 101, have: 101,
   await boot({ quant: true });
   await tab('market');
   ok('the picker sits above the cards, on the S&P 100 by default', await until(`document.querySelector('[data-mk-score]') && document.querySelector('[data-mk-universe]') && document.querySelector('[data-mk-universe]').value === 'sp100'`, 15000));
-  ok('...grouped Mine / Indexes / S&P 500 sectors, 15 choices', await js(`var s=document.querySelector('[data-mk-universe]'); return s.options.length === 15 && [...s.querySelectorAll('optgroup')].map(function(g){return g.label;}).join() === 'Mine,Indexes,S&P 500 sectors';`));
+  ok('...grouped Watchlist / Indexes / S&P 500 sectors, 15 choices', await js(`var s=document.querySelector('[data-mk-universe]'); return s.options.length === 15 && [...s.querySelectorAll('optgroup')].map(function(g){return g.label;}).join() === 'Watchlist,Indexes,S&P 500 sectors';`));
   ok('the line says it: "Measuring S&P 100: 101 tickers …, trend of SPY"', /^Measuring S&P 100: \d+ tickers .*trend of SPY$/.test(await text('[data-mk-uni-line]')), await text('[data-mk-uni-line]'));
-  ok('Regime: S&P 100, Nasdaq 100, Semis and My watchlist stay in the row', await js(`var b=[...document.querySelectorAll('[data-mk-uni-row] [data-uni]')]; return b.map(function(x){return x.dataset.uni;}).join() === 'sp100,ndx,semis,mine' && b[0].classList.contains('is-on') && /\\d/.test(b[0].querySelector('b').textContent) && b[1].querySelector('b').textContent === '—';`));
+  ok('Regime: S&P 100, Nasdaq 100, Semis and TradeHub stay in the row', await js(`var b=[...document.querySelectorAll('[data-mk-uni-row] [data-uni]')]; return b.map(function(x){return x.dataset.uni;}).join() === 'sp100,ndx,semis,mine' && b[0].classList.contains('is-on') && /\\d/.test(b[0].querySelector('b').textContent) && b[1].querySelector('b').textContent === '—';`));
   ok('...and says what it is measured on, VIX and credit market-wide', /Measured on S&P 100: the trend of SPY, the breadth of its \d+ tickers; the VIX and credit are market-wide\./.test(await text('[data-mk-measured]')), await text('[data-mk-measured]'));
   ok('Breadth and Days like today name the universe', /^S&P 100 · \d+ tickers/.test(await text('[data-mk-breadth-of]')) && /^SPY after the 5 past days when S&P 100 looked most like today/.test(await text('[data-mk-analogs-of]')));
 
@@ -99,12 +99,12 @@ const NDX = { id: 'ndx', name: 'Nasdaq 100', bench: 'QQQ', n: 101, have: 101,
   await js(`document.querySelector('[data-mk-sectors-mode="all"]').click(); 1`);
   ok('All sectors brings the 12 back', await until(`document.querySelectorAll('[data-mk-sectors="all"] .mk-tile').length === 12`, 3000));
 
-  console.log('\nMy watchlist, and Iris');
+  console.log('\nThe TradeHub watchlist, and Iris');
   api.asked.length = 0;
   await pick('semis'); await sleep(300); await pick('mine');
-  // Tony 2026-12-11: My watchlist's trend follows the index or sector picked last (Semis here), not SPY only; its line
+  // Tony 2026-12-11: the TradeHub watchlist's trend follows the index or sector picked last (Semis here), not SPY only; its line
   // says "N tickers" with no "(the stocks on the lists you follow)".
-  ok('My watchlist is measured from its own tickers against the fund picked last (Semis: SOXX), not SPY', await until(`/^My watchlist · \\d+ tickers/.test((document.querySelector('[data-mk-breadth-of]')||{}).innerText||'') && /^Measuring My watchlist: \\d+ tickers, trend of SOXX/.test(document.querySelector('[data-mk-uni-line]').innerText)`, 20000), await text('[data-mk-uni-line]'));
+  ok('The TradeHub watchlist is measured from its own tickers against the fund picked last (Semis: SOXX), not SPY', await until(`/^TradeHub · \\d+ tickers/.test((document.querySelector('[data-mk-breadth-of]')||{}).innerText||'') && /^Measuring TradeHub: \\d+ tickers, trend of SOXX/.test(document.querySelector('[data-mk-uni-line]').innerText)`, 20000), await text('[data-mk-uni-line]'));
   ok('...and that fund is kept with the other Market picks', await until(`((window.__fakeFs.docs['dashboards/tradehub_layout']||{}).market_prefs||{}).mineBench === 'SOXX'`, 5000), await layoutDoc());
   ok('...no crypto or index symbol asked as a member', !bars().some((s) => /USD$|^\^(?!VIX)/.test(s)), bars().join());
   const said = JSON.parse(await js(`var R = (await import('/A1/TradeHub/iris/registry.js')).Registry; var r = await R.get('market').actions.universe.run({ name: 'health care' }); return JSON.stringify(r);`));

@@ -51,7 +51,7 @@ const ok = (name, cond, extra) => {
   r = await run('market.sectors', { mode: 'mine' });
   ok('Sectors: Mine', r.ok, JSON.stringify(r));
   await run('market.sectors', { mode: 'all' });
-  for (const u of ['Nasdaq 100', 'Semis', 'my watchlist', 'S&P 100']) {
+  for (const u of ['Nasdaq 100', 'Semis', 'TradeHub', 'my watchlist', 'S&P 100']) {
     r = await run('market.universe', { name: u });
     ok('Regime universe: ' + u, r.ok && /measures/.test(r.shown), JSON.stringify(r));
   }

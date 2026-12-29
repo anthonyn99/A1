@@ -13,14 +13,14 @@
 import { BREADTH, SECTORS, SECTOR_OF, universe, snapshotLists } from './universe.js';
 import { SP500_BY_SECTOR, NDX, SEMIS } from './universe-members.js';
 
-export const DEFAULT_UNIVERSE = 'sp100', MINE = 'mine';
-export const MINE_MAX = 40;   // the followed list is capped at 40 (R2), so is "My watchlist"
+export const DEFAULT_UNIVERSE = 'sp100', MINE = 'mine', MINE_NAME = 'TradeHub';   // the id stays 'mine' (saved picks and snapshots hold it); Tony 2026-12-29: the watchlist is called TradeHub, never "Mine"
+export const MINE_MAX = 40;   // the followed list is capped at 40 (R2), so is this universe
 
 const split = (s) => s.split(' ').filter(Boolean);
 
 export const INDEX_GROUP = 'Indexes', SECTOR_GROUP = 'S&P 500 sectors';
 
-/** Every universe the picker offers, in its order (My watchlist is added per page: universeById).
+/** Every universe the picker offers, in its order (the TradeHub watchlist is added per page: universeById).
  *  `group` = the picker's heading; `rot: 'members'` = Rotation draws its own stocks against its fund
  *  (R6), else the sector funds against SPY. */
 export const UNIVERSES = [
@@ -38,16 +38,16 @@ export const ROW_IDS = ['sp100', 'ndx', 'semis', 'mine'];
 /** A plain stock symbol (no index '^', no future '=F', no crypto pair): what breadth can count. */
 export const isStock = (s) => /^[A-Z][A-Z0-9.\-]{0,9}$/.test(String(s || '')) && !/USD$|USDT$/.test(String(s));
 
-/** True when `sym` is the fund of an index or sector the picker offers: what My watchlist's trend may follow. */
+/** True when `sym` is the fund of an index or sector the picker offers: what the TradeHub watchlist's trend may follow. */
 export const benchOk = (sym) => UNIVERSES.some((u) => u.bench === sym);
 /** The followed watchlist as a universe: its tickers, measured against `bench`, the fund of the index or sector picked
  *  last (Tony 2026-12-11: it followed SPY only; now the S&P 100's SPY until another is picked). */
 export function mineOf(watchlist = [], bench = 'SPY') {
   const members = [...new Set((watchlist || []).map((s) => String(s).toUpperCase()).filter(isStock))].slice(0, MINE_MAX);
-  return { id: MINE, name: 'My watchlist', bench: benchOk(bench) ? bench : 'SPY', members, about: '' };
+  return { id: MINE, name: MINE_NAME, bench: benchOk(bench) ? bench : 'SPY', members, about: '' };
 }
 
-/** The universe `id` (My watchlist from `watchlist`, its trend `mineBench`'s), or the default one for an unknown id. */
+/** The universe `id` (the TradeHub watchlist from `watchlist`, its trend `mineBench`'s), or the default one for an unknown id. */
 export function universeById(id, watchlist = [], mineBench) {
   if (id === MINE) return mineOf(watchlist, mineBench);
   return BY_ID.get(id) || BY_ID.get(DEFAULT_UNIVERSE);
@@ -59,11 +59,11 @@ export const knownUniverse = (id) => id === MINE || BY_ID.has(id);
 export function pickerChoices() {
   return [
     ...[INDEX_GROUP, SECTOR_GROUP].flatMap((g) => UNIVERSES.filter((u) => u.group === g).map((u) => ({ id: u.id, name: u.name, group: g }))),
-    { id: MINE, name: 'My watchlist', group: 'Mine' },
+    { id: MINE, name: MINE_NAME, group: 'Watchlist' },
   ];
 }
 
-/** One line saying what a universe is: "Semis: 25 tickers (…), trend of SOXX"; My watchlist has no "(…)". */
+/** One line saying what a universe is: "Semis: 25 tickers (…), trend of SOXX"; TradeHub has no "(…)". */
 export function describe(u, have) {
   const n = Number.isFinite(have) && have !== u.members.length ? `${have} of ${u.members.length}` : String(u.members.length);
   return `${u.name}: ${n} tickers${u.about ? ` (${u.about})` : ''}, trend of ${u.bench}`;
@@ -85,7 +85,7 @@ export function mySectors(watchlist = []) {
   return SECTORS.filter((s) => n[s.sym]).map((s) => ({ sym: s.sym, name: s.name, count: n[s.sym] }));
 }
 
-/** The Streaks card's fixed sections (My watchlist and Sectors come from the page). `fred` = a FRED
+/** The Streaks card's fixed sections (TradeHub and Sectors come from the page). `fred` = a FRED
  *  series (quant-api /macro), a day behind; the rest are Yahoo daily bars. Yields are percent. */
 export const STREAK_SECTIONS = [
   { id: 'indexes', name: 'Indexes', items: [{ sym: 'SPY', name: 'S&P 500' }, { sym: 'QQQ', name: 'Nasdaq 100' }, { sym: 'SOXX', name: 'Semis' }] },
@@ -97,7 +97,7 @@ export const STREAK_SYMS = [...new Set(STREAK_SECTIONS.flatMap((s) => s.items.fi
 /** The FRED series the Streaks card reads (from quant-api /macro). */
 export const STREAK_FRED = STREAK_SECTIONS.flatMap((s) => s.items.filter((i) => i.fred).map((i) => i.sym));
 
-/** The universes the runner measures: all but the S&P 100 (the core snapshot is it), plus My watchlist. */
+/** The universes the runner measures: all but the S&P 100 (the core snapshot is it), plus the TradeHub watchlist. */
 const measuredUniverses = (watchlist) => [...UNIVERSES.filter((u) => u.id !== DEFAULT_UNIVERSE), mineOf(watchlist)];
 
 /** Every member and benchmark the runner measures (all universes but the S&P 100, which the core snapshot is). */
