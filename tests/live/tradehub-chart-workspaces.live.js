@@ -40,6 +40,12 @@ const q = (value) => JSON.stringify(value);
   const say = (text, mode = 'text', wait = true) => js(`const session = (await import('./TradeHub/iris/app.js')).getNeoApp().session;
     const result = session.say(${q(text)}, {mode: ${q(mode)}});
     return ${wait ? 'await result' : 'true'};`);
+  // Iris on Claude (2026-12-22): Claude's step is played from the mock; the page runs it through the registry.
+  let step = 0;
+  const claude = (text, action, args = {}, mode = 'text', wait = true) => {
+    market.state.iris.plan.push([{ type: 'tool_call', id: 'cw' + (++step), name: 'workspaces', args: { action, args } }, { type: 'wait' }, { type: 'done', ok: true, text: 'Done.' }]);
+    return say(text, mode, wait);
+  };
   const add = async (workspace, card, symbol) => {
     const result = await run('workspaces.addCard', { workspace, card, ...(symbol ? { symbol } : {}) });
     assert(result.ok, JSON.stringify(result));
@@ -55,7 +61,7 @@ const q = (value) => JSON.stringify(value);
   async function checkNeoBatch() {
     await tab('charts');
     await check('Overview chart is ready for Iris', "window._tbOps.chartWorkspace.chartAt('overview','charts_chart')?.info().bars > 0");
-    await say('Make all charts 15 minutes');
+    await claude('Make all charts 15 minutes', 'viewCharts', { tf: '15m' });
     await check('The Overview takes the same bulk interval command', "window._tbOps.charts.get().tf === '15m'");
 
     const make = async (name, symbols) => {
@@ -70,20 +76,20 @@ const q = (value) => JSON.stringify(value);
     const span = (n) => `(() => {const v = ${card(n)}?.info().view; return v && v.to-v.from})()`;
     const view = (n) => `(await import('./TradeHub/data/chart-workspace.js')).chartWorkspace().get()[${q('prefs_' + set.cards[n])}]`;
     await check('The first chart of Set 2 has loaded', `${card(0)}?.info().ready && ${card(0)}.info().bars > 0`);
-    await say('Change charts 1 and 3 to 15 minutes');
+    await claude('Change charts 1 and 3 to 15 minutes', 'viewCharts', { charts: '1,3', tf: '15m' });
     await check('Text edits only the numbered charts', `${view(0)}?.tf === '15m' && ${view(2)}?.tf === '15m' && !${view(1)}?.tf`);
     await check('The first chart has loaded its new timeframe', `${card(0)}?.info().ready && ${card(0)}.get().tf === '15m' && ${span(0)} > 12`);
     const before = await js(`await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); return ${span(0)};`);
-    await say('Zoom in on chart 1', 'voice');
+    await claude('Zoom in on chart 1', 'moveCharts', { charts: '1', operation: 'in' }, 'voice');
     await check('A voice command zooms the numbered chart', `${span(0)} < ${before * 0.8}`);
     const undone = await say('Undo');
     if (!await until(`Math.abs(${span(0)} - ${before}) < 1`, 5000)) {
       assert.fail(JSON.stringify({ before, after: await js(`return ${span(0)};`), undone: undone?.text }));
     }
     console.log('  ok One undo restores the chart’s previous zoom');
-    await say('Swap NVDA with AMD on charts 1-2');
+    await claude('Swap NVDA with AMD on charts 1-2', 'tickerCharts', { charts: '1-2', from: 'NVDA', symbol: 'AMD', swap: true });
     await check('Iris exchanges tickers in the chosen chart cards', hasTicker(set.cards[0], 'AMD'));
-    await say('Change all charts in Trackers to 1 hour');
+    await claude('Change all charts in Trackers to 1 hour', 'viewCharts', { workspace: 'Trackers', tf: '1h' });
     await check('A named subtab edit stays on the current subtab', `window._tbOps.chartWorkspace.current() === ${q(set.id)}`);
     const values = await js(`const {chartWorkspace} = await import('./TradeHub/data/chart-workspace.js');
       const state = chartWorkspace().get();
@@ -91,7 +97,7 @@ const q = (value) => JSON.stringify(value);
     assert.deepEqual(values, ['1h', '1h', null], 'Trackers should honor the daily-only Treasury chart');
     const visible = await js(`return window._tbOps.chartWorkspace.onScreen();`);
     assert(visible.includes(set.cards[0]));
-    await say('Show volume on all charts on screen');
+    await claude('Show volume on all charts on screen', 'viewCharts', { visible: true, volume: true });
     const volumes = await js(`const {chartWorkspace} = await import('./TradeHub/data/chart-workspace.js');
       const state = chartWorkspace().get();
       return ${q(set.cards)}.map(id => state['prefs_' + id]?.volume === true);`);
@@ -99,10 +105,8 @@ const q = (value) => JSON.stringify(value);
     console.log('  ok the viewport command leaves off-screen chart settings alone');
 
     const spoken = 'Change the time frame to five day for all these charts.';
-    const beforeAI = market.posted.ai?.length || 0;
-    await say(spoken, 'voice');
+    await claude(spoken, 'viewCharts', { range: '5D' }, 'voice');
     await check('The reported voice wording sets 5D on the whole subtab', `${view(0)}?.range === '5D' && ${view(1)}?.range === '5D' && ${view(2)}?.range === '5D'`);
-    assert.equal(market.posted.ai?.length || 0, beforeAI);
 
     if (await js('return innerWidth;') > 1000) {
       await js(`const {getDrawings} = await import('./TradeHub/data/drawings.js');
@@ -125,7 +129,7 @@ const q = (value) => JSON.stringify(value);
       await check('The named chart opens with its saved timeframe', `${target}?.info().ready && ${target}.get().tf === '1h'`);
       const width = await js(`const v = ${target}.info().view; return v.to-v.from;`);
       await click('[data-cw-tab="' + set.id + '"]');
-      await say('Zoom in on chart 1 in Trackers');
+      await claude('Zoom in on chart 1 in Trackers', 'moveCharts', { workspace: 'Trackers', charts: '1', operation: 'in' });
       await click('[data-cw-tab="' + trackers.id + '"]');
       await check('A queued viewport edit applies when the named chart becomes active',
         `(() => {const v = ${target}?.info().view; return v && v.to-v.from < ${width * 0.9};})()`);
@@ -135,8 +139,7 @@ const q = (value) => JSON.stringify(value);
       await check('The wide grid starts on 5m candles and a 1D range',
         `window._tbOps.chartWorkspace.chartAt(${q(grid.id)},${q(grid.cards[0])})?.get().tf === '5m' &&
          document.querySelector(${q(quoted(grid.cards[0]) + ' [data-ch-range]')})?.value === '1D'`);
-      const noProvider = { fail: [{ provider: 'groq', model: 'openai/gpt-oss-120b', error: 'HTTP 413' }] };
-      market.state.ai.plan.push(noProvider);
+      market.state.iris.plan.push([{ type: 'tool_call', id: 'dock', name: 'workspaces', args: { action: 'viewCharts', args: { range: '5D' } } }, { type: 'wait' }, { type: 'done', ok: true, text: 'Done.' }]);
       await click('[data-nq-launch]');
       await check('Iris opens its actual chat composer', "document.querySelector('[data-nq-input]')");
       await js(`const input = document.querySelector('[data-nq-input]');
@@ -154,8 +157,6 @@ const q = (value) => JSON.stringify(value);
       await check('The chart toolbar shows a 5D range with its original 5m candle interval',
         `document.querySelector(${q(quoted(grid.cards[0]) + ' [data-ch-range]')})?.value === '5D' &&
          window._tbOps.chartWorkspace.chartAt(${q(grid.id)}, ${q(grid.cards[0])})?.get().tf === '5m'`);
-      assert.equal(market.posted.ai?.length || 0, beforeAI, 'chart commands must not request AI');
-      assert.equal(market.state.ai.plan.pop(), noProvider, 'the injected Groq failure was never needed');
     }
   }
   async function checkOverviewReturn() {
@@ -352,8 +353,7 @@ const q = (value) => JSON.stringify(value);
       if (width === 1280) {
         const made = await run('workspaces.create', { name: 'Twelve' });
         assert(made.ok, JSON.stringify(made));
-        const aiCalls = market.posted.ai?.length || 0;
-        await say('Add charts for AMD, NVDA, MU, TSLA, META, PLTR, AAPL, MSFT, QQQ, SPY, AVGO, and GOOG to this subtab');
+        await claude('Add twelve charts to this subtab', 'addCharts', { symbols: 'AMD,NVDA,MU,TSLA,META,PLTR,AAPL,MSFT,QQQ,SPY,AVGO,GOOG' });
         await check('Iris adds a twelve-ticker list to the active subtab', `${ws}.querySelectorAll('[data-home-card=chart]').length === 12`);
         const twelve = await js(`return [...${ws}.querySelectorAll('[data-home-card=chart]')].map(el => el.dataset.card);`);
         await check('Twelve chart modules fit in four columns at desktop width', `
@@ -385,25 +385,24 @@ const q = (value) => JSON.stringify(value);
         await checkWarmSets({ id: twelveId, symbol: 'AMD' });
         await click('[data-cw-tab="' + twelveId + '"]');
         const survivor = await add('Twelve', 'Watchlist');
-        await say('Remove chart number 2', 'voice', false);
+        await claude('Remove chart number 2', 'removeCharts', { charts: '2' }, 'voice', false);
         await js(`const session = (await import('./TradeHub/iris/app.js')).getNeoApp().session; window.__chartSession = session; return true;`);
         await check('The specific-chart confirmation names the exact subtab and ticker', `window.__chartSession.pending()?.q?.includes('Twelve (NVDA)')`);
         await say('yes');
         await check('Iris removes only the selected chart', `!${node(twelve[1])} && ${ws}.querySelectorAll('[data-home-card=chart]').length === 11`);
-        await say('Remove all charts on this subtab', 'text', false);
+        await claude('Remove all charts on this subtab', 'removeCharts', {}, 'text', false);
         await check('Bulk removal asks once and states the count', `window.__chartSession.pending()?.q?.includes('Remove 11 charts from Twelve')`);
         await say('no');
         await check('Declining keeps all eleven charts', `!window.__chartSession.pending() && ${ws}.querySelectorAll('[data-home-card=chart]').length === 11`);
-        await say('Remove all charts on this subtab', 'text', false);
+        await claude('Remove all charts on this subtab', 'removeCharts', {}, 'text', false);
         await check('Bulk removal confirmation returns', `window.__chartSession.pending()?.q?.includes('Remove 11 charts')`);
         await click('[data-cw-tab="' + id + '"]');
         await say('yes');
         await check('Confirming after a tab switch keeps the other workspace intact', `${ws}.dataset.cwWorkspace === '${id}' && ${ws}.querySelectorAll('[data-home-card=chart]').length === 2`);
         await js(`return window._tbOps.chartWorkspace.tabs().find(t => t.name === 'Twelve').id;`).then((bulkId) => click('[data-cw-tab="' + bulkId + '"]'));
         await check('The original workspace retains its watchlist after removing every chart', `${node(survivor)} && !${ws}.querySelector('[data-home-card=chart]')`);
-        await say('Add two charts');
+        await claude('Add two charts', 'addCharts', { count: 2 });
         await check('Iris adds a count of default charts in one operation', `${ws}.querySelectorAll('[data-home-card=chart]').length === 2`);
-        assert.equal(market.posted.ai?.length || 0, aiCalls, 'explicit bulk commands should not call the model');
         await click('[data-cw-tab="' + id + '"]');
         await js(`window.open = (url, name, options) => (window.__detach = { url, name, options, focus() {} }); return true;`);
         await click('[data-cw-detach]');
@@ -416,7 +415,7 @@ const q = (value) => JSON.stringify(value);
         await check('Detached mode has a single workspace toolbar and matching window title', `document.title === 'Intraday · TradeHub' &&
           document.querySelector('.cw-window-brand')?.textContent === 'TradeHub' && document.querySelector('.cw-chrome [data-cw-add]') && !document.querySelector('[data-cw-detach]')`);
         await check('Detached Charts have the Iris dock', "document.querySelector('[data-nq-launch]')");
-        await say('Set all charts to 1 hour');
+        await claude('Set all charts to 1 hour', 'viewCharts', { tf: '1h' });
         await check('Iris edits the detached subtab', "window._tbOps.charts.get().tf === '1h'");
         await shot('workspaces-detached');
         // The popped-out window is a copy beside the TradeHub tab: it must never answer or send the
