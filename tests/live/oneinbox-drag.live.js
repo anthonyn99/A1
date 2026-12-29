@@ -31,6 +31,10 @@ const ok = (name, cond, extra) => {
 const ORIGIN = 'https://anthonyn99.github.io';
 const SHOTS = process.argv[2] === '--shots' ? (process.argv[3] || 'oneinbox') : null;
 
+// A device pass (shape only, never checked here): without one Guardian's "Sign in
+// this device" card covers the page and takes every press.
+const PASS = "localStorage.setItem('gd.pass', 'x.' + btoa(JSON.stringify({ o: 'tony' })).split('=').join('') + '.test');";
+
 const ACCTS = ['alpha@example.com', 'bravo@example.com', 'charlie@example.com'];
 const T0 = 1790000000000;
 const MSGS = (acct) => [
@@ -116,7 +120,7 @@ async function load(c, w, h, mobile, keepStorage) {
   await c.send('Emulation.setTouchEmulationEnabled', { enabled: mobile, maxTouchPoints: mobile ? 5 : 0 });
   if (!keepStorage) {
     await c.send('Page.navigate', { url: ORIGIN + '/A1/oneinbox.html?blank' }); await sleep(800);
-    await evalJs(c, "localStorage.clear(); sessionStorage.clear(); localStorage.setItem('oneinbox_lock_session', JSON.stringify({token:'test'})); 1");
+    await evalJs(c, "localStorage.clear(); sessionStorage.clear(); localStorage.setItem('oneinbox_lock_session', JSON.stringify({token:'test'})); " + PASS + ' 1');
   }
   await c.send('Page.navigate', { url: ORIGIN + '/A1/oneinbox.html' });
   await sleep(2500);
@@ -177,7 +181,8 @@ async function shot(c, name, w, h) {
     await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 5, y: 895, button: 'left', clickCount: 1 });
     await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 895 }); await sleep(300);
     await evalJs(c, "var m=document.getElementById('composeModal'); if(m) m.classList.remove('open'); 1");
-    ok('hover lifts brightness(1.15)', hv === 'brightness(1.15)', hv);
+    // Compose is a bright fill: it settles a step (hoverfx.js SETTLE, since 2026-11-03).
+    ok('hover settles the bright fill (brightness 0.86)', hv === 'brightness(0.86)', hv);
     ok('press is brightness(0.94) + 1px', /brightness\(0\.94\)/.test(pr) && /1px/.test(pr), pr);
   }
 

@@ -381,15 +381,16 @@ async function drag(target, from, to, kind) {
 
   // A hand is never still. Held where the rows change places, a 2px wobble used to send
   // them back and forth on every move (Vault Launcher's tabs, 2026-12-29).
-  for (const axis of ['y', 'grid']) {
-    L = vlist(4, 0, { axis });
+  // With `give` even a hard shake (10px each way) does not.
+  for (const [axis, give, shake] of [['y', 0, 2], ['grid', 0, 2], ['grid', .7, 10]]) {
+    L = vlist(4, 0, { axis, give });
     const h = L.rows[0].querySelector('.txt');
     let flips = 0, was = null;
     const at = (y) => { ptr('pointermove', h, 50, y); const k = L.rows.map((r) => r === L.rows[0] ? '' : r.style.top).join(); if (was !== null && k !== was) flips++; was = k; };
     ptr('pointerdown', h, 50, 20);
     let worst = 0;
-    for (let y = 26; y <= 110; y++) { const b = flips; for (const d of [2, -2, 2, -2, 0]) at(y + d); worst = Math.max(worst, flips - b); }
-    ok(axis + ': a wobble at a tipping point moves the rows once, not back and forth', flips > 0 && worst <= 1, flips + ' moves, ' + worst + ' at one spot');
+    for (let y = 26; y <= 110; y++) { const b = flips; for (const d of [shake, -shake, shake, -shake, 0]) at(y + d); worst = Math.max(worst, flips - b); }
+    ok(axis + (give ? ' with give' : '') + ': a ' + shake + 'px wobble at a tipping point moves the rows once, not back and forth', flips > 0 && worst <= 1, flips + ' moves, ' + worst + ' at one spot');
     const down = flips;
     for (let y = 110; y >= 20; y--) at(y);
     ok(axis + ': and dragging back still brings them back', flips > down && L.rows.slice(1).every((r) => !parseFloat(r.style.top)), was);

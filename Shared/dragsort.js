@@ -52,6 +52,10 @@
  *     onOutsideDrop(row, x, y),
  *                          a free row released away from all lists
  *     onKey(row, dir),     a focused grip's arrow key, dir -1 / +1
+ *     give,                grid axis: 0 to 1, how much of the way back the row
+ *                          must be before its neighbors return (default: 6px).
+ *                          For a short bar dragged by a restless hand; .7 in
+ *                          Vault Launcher's tabs
  *     slots(from, to),     grid axis: where every row WOULD sit if row `from`
  *                          moved to slot `to` -- an array, by row index as
  *                          drawn, of { x, y } relative to the list's content.
@@ -520,7 +524,12 @@
         var a = at(t), b = at(to);
         if (!a || !b) return t;
         var apart = Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2));
-        return dist(to) - dist(t) > Math.min(STICK * 2, apart / 2) ? t : to;
+        // give (0 to 1, an option): going back needs the row to be that much of the
+        // way back, so even a shaken pointer cannot send its neighbors to and fro
+        // (Vault Launcher's tabs).
+        var need = Math.min(STICK * 2, apart / 2);
+        if (me.o.give && Math.abs(t - from) <= Math.abs(to - from)) need = Math.max(need, me.o.give * apart);
+        return dist(to) - dist(t) > need ? t : to;
       };
 
       // Same-list placement: MAGI's, along the axis; nearest slot in a grid.
