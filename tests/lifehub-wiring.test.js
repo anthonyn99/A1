@@ -358,12 +358,12 @@ ok('writes are debounced', /st\.wt = setTimeout\(function \(\) \{ flush\(st\); \
 ok('Firestore is reached only through ensureSync and flush', (src.match(/\bconnect\(\)/g) || []).length === 3,   // its definition + those two calls
   (src.match(/\bconnect\(\)/g) || []).length);
 // ensureSync's callers: warm() (launcher hover/focus/touch), open(), a finished
-// save, retry(), localLinks (inside the Shield agent only), watch (a headless
+// save, retry(), mount() (the Vault Launcher's tab), localLinks (inside the Shield agent only), watch (a headless
 // host: Index) and reconnect (that host's Firestore was replaced).
 const ensureCalls = [...src.matchAll(/^.*\bensureSync\b.*$/gm)].map((m) => m[0].trim())
   .filter((l) => !/^function ensureSync/.test(l) && !/^\/\//.test(l));
-ok('the listener starts only on launcher approach, open, a save, a retry, the agent, or a headless host',
-  ensureCalls.length === 7 &&
+ok('the listener starts only on launcher approach, open, a save, a retry, a mount in the page, the agent, or a headless host',
+  ensureCalls.length === 8 &&
   [...src.matchAll(/addEventListener\('(pointerenter|focus|touchstart)', warm/g)].length === 3 &&
   /function warm\(\) \{[\s\S]*?ensureSync\(S\);/.test(src),
   ensureCalls.join(' | '));
