@@ -438,7 +438,7 @@ function instanceCss(cfg) {
 // how a program drifts from the others: refuse it. A new setting is added
 // here, documented in docs/Notebook/README.md, and defaults so that every
 // other program keeps working unchanged.
-var OPTIONS = { profile: 1, app: 1, key: 1, store: 1, container: 1, mode: 1, title: 1, templates: 1, features: 1, pinned: 1, onSave: 1, onReady: 1, done: 1, sideNote: 1, folder: 1, displayDates: 1, look: 1 };
+var OPTIONS = { profile: 1, app: 1, key: 1, store: 1, container: 1, mode: 1, title: 1, templates: 1, features: 1, pinned: 1, onSave: 1, onReady: 1, done: 1, sideNote: 1, folder: 1, displayDates: 1, look: 1, surface: 1 };
 // A host's skin for its instance (look option, Notebook.look): lumen is TradeHub's new look (apps/lumen.css); off is
 // MyJournal's own. The sheet loads only for a mount that passes look, and only applies while the root has its class.
 var LOOKS = { lumen: 1, off: 1 };
@@ -447,6 +447,27 @@ function applyLook(cfg) {
   if (root) root.classList.toggle('nb-look-lumen', cfg.look === 'lumen');
   return !!root;
 }
+// How see-through an instance is (surface option, Notebook.surface; notebook.css "A see-through instance"): 'solid'
+// (the default), 'clear' (the tints below), or { layer: color } over them. A color is anything CSS takes, a host's own
+// variable included. Either side, any host; it works with or without look.
+var SURFACES = { shell: 'rgba(38,37,44,.74)', list: 'rgba(12,11,16,.12)', bar: 'rgba(12,11,16,.24)', ribbon: 'rgba(12,11,16,.16)',
+  stage: 'rgba(12,11,16,.2)', page: 'rgba(62,61,70,.6)', field: 'rgba(12,11,16,.2)', line: 'rgba(255,255,255,.08)' };
+function checkSurface(v) {
+  if (v == null || v === 'solid' || v === 'clear') return '';
+  if (typeof v !== 'object') return 'surface is solid, clear or { layer: color }';
+  var bad = Object.keys(v).filter(function (k) { return !SURFACES[k] || typeof v[k] !== 'string' || !window.CSS.supports('color', v[k]); });
+  return bad.length ? 'surface has no such layer or color: ' + bad.join(', ') : '';
+}
+function applySurface(cfg) {
+  var root = document.getElementById(cfg.key + '-root'), v = cfg.surface, on = v != null && v !== 'solid';
+  if (!root) return false;
+  Object.keys(SURFACES).forEach(function (k) {
+    if (on) root.style.setProperty('--nb-sf-' + k, (typeof v === 'object' && v[k]) || SURFACES[k]);
+    else root.style.removeProperty('--nb-sf-' + k);
+  });
+  root.classList.toggle('nb-surface', on);
+  return true;
+}
 var FEATURES = { ourjournal: 1, locks: 1, sidebar: 1 };
 function checkOptions(cfg) {
   // side is mount's own (Notebook.side of the profile), not a host's option.
@@ -454,6 +475,8 @@ function checkOptions(cfg) {
   Object.keys(cfg.features || {}).forEach(function (k) { if (!FEATURES[k]) throw new Error('Notebook.mount: unknown feature ' + k); });
   if (cfg.mode && cfg.mode !== 'inline' && cfg.mode !== 'overlay') throw new Error('Notebook.mount: mode is inline or overlay');
   if (cfg.look != null && !LOOKS[cfg.look]) throw new Error('Notebook.mount: look is lumen or off');
+  var sf = checkSurface(cfg.surface);
+  if (sf) throw new Error('Notebook.mount: ' + sf);
 }
 
 // Veda's faces, for a host that does not load them (index.html does).
@@ -623,7 +646,7 @@ window.Notebook = {
     // its failed promise, and every later mount() got that same failure back
     // until the page was reloaded.
     var self = this;
-    return (cfg._ready = instantiate(cfg).then(function (r) { addDone(cfg); applyLook(cfg); if (window.NotebookMobile) window.NotebookMobile.wire(cfg.key); return r; }, function (e) {
+    return (cfg._ready = instantiate(cfg).then(function (r) { addDone(cfg); applyLook(cfg); applySurface(cfg); if (window.NotebookMobile) window.NotebookMobile.wire(cfg.key); return r; }, function (e) {
       if (self.mounts[cfg.key] === cfg) delete self.mounts[cfg.key];
       [].forEach.call(document.querySelectorAll('[data-notebook="' + cfg.key + '"]'), function (n) { n.remove(); });
       var root = document.getElementById(cfg.key + '-root');
@@ -642,6 +665,14 @@ window.Notebook = {
     if (!cfg || !LOOKS[value]) return false;
     cfg.look = value;
     return applyLook(cfg);
+  },
+  // How see-through it is, changed while it runs: 'solid', 'clear' or { layer: color }. False when nothing is mounted
+  // under key or the value is not one of those.
+  surface: function (key, value) {
+    var cfg = this.mounts[key];
+    if (!cfg || value == null || checkSurface(value)) return false;
+    cfg.surface = value;
+    return applySurface(cfg);
   },
   attach: function (key, container) {
     var root = document.getElementById(key + '-root');

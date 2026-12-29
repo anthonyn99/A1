@@ -246,6 +246,7 @@ Notebook.mount({
   features: { ourjournal: false, locks: false, sidebar: true },   // an instance's defaults
   pinned: [{ id: 'daily-reminder', title: 'Daily Reminder' }],
   // displayDates: { day, time },   // optional host callbacks, each taking milliseconds
+  // surface: 'clear', // optional see-through layers: 'clear', 'solid' or { layer: color } (below)
   // look: 'lumen',   // optional skin: 'lumen' (TradeHub's new look, apps/lumen.css) or 'off'
   onSave: (entry) => {},     // after the cloud confirms a save of `entry`
   onReady: () => {}          // after the first load from the server
@@ -406,6 +407,31 @@ to the instance's key, and every rule in it needs the root's `nb-look-lumen` cla
 instance runs (TradeHub mounts with lumen and never changes it). A mount
 without `look` never loads the sheet and keeps MyJournal's look exactly. lumen is
 TradeHub's list: Geist, sharp corners, a purple chosen page, the pink focus ring.
+
+### A see-through instance (surface, Notebook.surface)
+
+Any host, either side, may let what is behind an inline instance show through (2026-12-29).
+Without it Notebook is solid, exactly as before. At mount, or later with
+`Notebook.surface(key, value)` (false when the value or key is wrong):
+
+- `surface: 'solid'` (the default) or `'clear'` (Notebook's own tints).
+- `surface: { layer: color, ... }`: the host's own; a layer left out keeps `clear`'s tint.
+  A color is anything CSS takes, the host's variables included: `'var(--v2-glass)'`.
+
+| Layer | What it tints | Lies on |
+|---|---|---|
+| `shell` | the whole notebook | the host's page |
+| `list` | the page list | shell |
+| `bar` | the title bar (and the phone's) | shell |
+| `ribbon` | the menus and ribbon | shell |
+| `stage` | the area around the page, the ruler | shell |
+| `page` | the sheet of paper | stage |
+| `field` | the search box | list |
+| `line` | the hairlines between them, the page's edge | |
+
+Each layer is painted once, so tints add up only where one lies on another. Popups, dialogs,
+the lock screen, Typewriter's paper and the two full-window modes (a phone editing, page
+fullscreen) stay solid. No layer blurs: a blur over a moving backdrop flashes at its edges.
 
 ## Data layout
 

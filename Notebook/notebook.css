@@ -1672,3 +1672,35 @@ html[data-nb-doc="tj"] #tj-root { padding-top: env(safe-area-inset-top, 0px) !im
 #tj-root .nb-convert-t, #bj-root .nb-convert-t { font-size: 15px; font-weight: 600; color: var(--text); }
 #tj-root .nb-convert-s, #bj-root .nb-convert-s { font-size: 12.5px; max-width: 340px; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { #tj-root .nb-convert-spin, #bj-root .nb-convert-spin { animation: none; } }
+
+/* ── A see-through instance (mount option surface, Notebook.surface; 2026-12-29) ──
+   Off unless a host asks. Each layer is one tint over what is behind it, never painted twice: the shell is the
+   whole notebook's sheet, the list, title bar, ribbon and stage lie on it, the page lies on the stage. The host
+   sets the tints (--nb-sf-*, notebook.js applySurface). Popups, dialogs and the lock screen stay solid, and so do
+   the two full-window modes (a phone editing, page fullscreen), which cover the host's page. Typewriter's paper too. */
+#tj-root.nb-surface:not(.nb-mfull):not(.tj-page-fs),
+#bj-root.nb-surface:not(.nb-mfull):not(.bj-page-fs) { background: var(--nb-sf-shell); }
+#tj-root.nb-surface:not(.nb-mfull):not(.tj-page-fs) #tj-nav-header,
+#tj-root.nb-surface:not(.nb-mfull):not(.tj-page-fs) #tj-main,
+#bj-root.nb-surface:not(.nb-mfull):not(.bj-page-fs) #bj-nav-header,
+#bj-root.nb-surface:not(.nb-mfull):not(.bj-page-fs) #bj-main { background: transparent; }
+#tj-root.nb-surface:not(.nb-mfull):not(.tj-page-fs) #tj-sidebar,
+#bj-root.nb-surface:not(.nb-mfull):not(.bj-page-fs) #bj-sidebar { background: var(--nb-sf-list) !important; border-right-color: var(--nb-sf-line); }
+#tj-root.nb-surface:not(.nb-mfull):not(.tj-page-fs) #tj-toolbar,
+#tj-root.nb-surface:not(.nb-mfull):not(.tj-page-fs) #tj-mobile-header,
+#bj-root.nb-surface:not(.nb-mfull):not(.bj-page-fs) #bj-toolbar,
+#bj-root.nb-surface:not(.nb-mfull):not(.bj-page-fs) #bj-mobile-header { background: var(--nb-sf-bar) !important; border-bottom-color: var(--nb-sf-line) !important; }
+#tj-root.nb-surface:not(.nb-mfull):not(.tj-page-fs):not(.nb-mdock) .docx-toolbar:not(#tj-none),
+#bj-root.nb-surface:not(.nb-mfull):not(.bj-page-fs):not(.nb-mdock) .docx-toolbar:not(#bj-none) { background: var(--nb-sf-ribbon) !important; border-bottom-color: var(--nb-sf-line) !important; }
+#tj-root.nb-surface:not(.nb-mfull):not(.tj-page-fs) .docx-ruler:not(#tj-none),
+#bj-root.nb-surface:not(.nb-mfull):not(.bj-page-fs) .docx-ruler:not(#bj-none) { background: var(--nb-sf-stage); }
+#tj-root.nb-surface:not(.nb-mfull):not(.tj-page-fs) :not(.nbtw-on) > .docx-wrap:not(#tj-none),
+#bj-root.nb-surface:not(.nb-mfull):not(.bj-page-fs) :not(.nbtw-on) > .docx-wrap:not(#bj-none) { background-color: var(--nb-sf-stage) !important; }
+#tj-root.nb-surface:not(.nb-mfull):not(.tj-page-fs) :not(.nbtw-on) > .docx-wrap > .docx-sheet:not(#tj-none),
+#bj-root.nb-surface:not(.nb-mfull):not(.bj-page-fs) :not(.nbtw-on) > .docx-wrap > .docx-sheet:not(#bj-none) { background-color: var(--nb-sf-page) !important; box-shadow: 0 0 0 1px var(--nb-sf-line); }
+#tj-root.nb-surface:not(.nb-mfull):not(.tj-page-fs) #tj-search-box,
+#bj-root.nb-surface:not(.nb-mfull):not(.bj-page-fs) #bj-search-box { background: var(--nb-sf-field); }
+/* Phones: the list covers the editor, which would show through it. */
+@media (max-width: 900px) {
+  #tj-root.nb-surface.nb-mlist:not(.nb-mfull) #tj-main, #bj-root.nb-surface.nb-mlist:not(.nb-mfull) #bj-main { visibility: hidden; }
+}
