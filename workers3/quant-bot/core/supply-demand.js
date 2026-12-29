@@ -16,6 +16,40 @@ import { atr } from './indicators.js';
 
 export const PIVOT = 2, IMPULSE_ATR = 1.5, QUIET_ATR = 0.8, MIN_RR = 2.5, STOP_PAD_ATR = 0.1, ZONE_LIFE = 60, MIN_GAP = 2;
 
+/** The zones themselves, both ways, for the chart (Batch 27 BC3) → `[{ at, lo, hi, up, tested, broken }]`, oldest first, by
+ *  the same rule demandZones uses: a quiet candle, then an impulsive one out of it. `at` = the impulsive bar, whose close
+ *  makes the zone known; the zone is the quiet candle's own range. `tested` = the bar price first came back into it,
+ *  `broken` = the bar that closed through its far side (null until then). Only the first `closed` bars count. */
+export function zonesOf(bars, { closed = bars.length } = {}) {
+  const n = Math.min(closed, bars.length), out = [], A = atr(bars, 14);
+  let live = [];
+  for (let i = 1; i < n; i++) {
+    const b = bars[i], q = bars[i - 1], a = A[i];
+    for (const z of live) {
+      if (z.tested == null && i - z.at >= MIN_GAP && (z.up ? b.l <= z.hi : b.h >= z.lo)) z.tested = i;
+      if (z.up ? b.c < z.lo : b.c > z.hi) z.broken = i;
+    }
+    live = live.filter((z) => z.broken == null);
+    if (!(a > 0) || q.h - q.l > QUIET_ATR * a || b.h - b.l < IMPULSE_ATR * a || Math.abs(b.c - b.o) < 0.6 * (b.h - b.l)) continue;
+    const up = b.c > q.h && b.c > b.o;
+    if (!up && !(b.c < q.l && b.c < b.o)) continue;
+    const z = { at: i, lo: q.l, hi: q.h, up, tested: null, broken: null };
+    out.push(z); live.push(z);
+  }
+  return out;
+}
+
+/** The zones worth drawing: unbroken, at most `each` a side, the newest of any that overlap. */
+export function openZones(zones, each = 4) {
+  const kept = [];
+  for (let k = zones.length - 1; k >= 0; k--) {
+    const z = zones[k];
+    if (z.broken != null || kept.filter((x) => x.up === z.up).length >= each || kept.some((x) => x.up === z.up && z.lo < x.hi && z.hi > x.lo)) continue;
+    kept.push(z);
+  }
+  return kept.reverse();
+}
+
 /** Per bar: whether the setup fires for `dir`, where it is proven wrong (the far side of the zone, padded) and its target
  *  (the recent high or low) → { fire: Uint8Array, invalid: Float64Array, target: Float64Array }. */
 export function demandZones(bars, dir = 'long') {
