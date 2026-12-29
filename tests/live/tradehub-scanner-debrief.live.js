@@ -50,7 +50,7 @@ function made() {
   api.state.signals = signals.slice(0, 60); api.state.olderSignals = signals.slice(60); api.state.signalDays = record;
   const c = await connect({ mock: api.mock }), errs = [];
   await c.send('Page.enable'); await c.send('Runtime.enable');
-  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP + `;try{localStorage.setItem('tradehub_dev_debrief','1')}catch(e){}` });
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, size, boot, tab, shot } = driver(c);
   const asked = (p) => api.asked.filter((x) => x.p === p).length;
