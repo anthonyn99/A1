@@ -115,6 +115,8 @@ const LIST = [app('oneinbox', 'OneInbox', PRIV + 'oneinbox.html'), app('tradehub
     ok('writes, and leaves the other fields alone', w.status === 200 && docs[LH].fields.extra.stringValue === 'keep me' && !!docs[LH].fields.defaults);
     ok('/keychain still answers', (await (await call('GET', '/keychain')).json()).connections.length === 1);
 
+    ok('/keychain/tabs refuses anything but an order', (await call('PUT', '/keychain/tabs', { connections: [] })).status === 400 && (await call('PUT', '/keychain/tabs', { tabOrder: ['a', 'a'] })).status === 400);
+
     // The extension, pointed at that worker.
     const ext = path.join(tmp, 'ext');
     fs.cpSync(EXT, ext, { recursive: true });
@@ -143,10 +145,10 @@ const LIST = [app('oneinbox', 'OneInbox', PRIV + 'oneinbox.html'), app('tradehub
     let sw = null; const seen = {};
     for (let i = 0; i < 40 && !sw; i++) {
       for (const t of (await targets()).filter((x) => x.type === 'service_worker' && !seen[x.targetId])) {
-        seen[t.targetId] = 1;
         try {
           const { sessionId } = await send('Target.attachToTarget', { targetId: t.targetId, flatten: true });
           const r = await send('Runtime.evaluate', { expression: 'chrome.runtime.getManifest().name', returnByValue: true }, sessionId);
+          if (r.result.value) seen[t.targetId] = 1;   // still starting: ask again
           if (r.result.value === 'Vault Launcher') sw = t;
         } catch (e) {}
       }
@@ -214,6 +216,7 @@ const LIST = [app('oneinbox', 'OneInbox', PRIV + 'oneinbox.html'), app('tradehub
     // A real mouse drag: OneInbox onto MyList.
     const at = (nm) => p.js(`const r = tile('${nm}').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }`);
     const drag = async (from, to) => {
+      await p.s('Page.bringToFront');   // Open all put its tabs in front, and a hidden page never answers the mouse
       const a = await at(from), b = await at(to), m = (type, x, y, more) => p.s('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, buttons: 1, ...more });
       await m('mousePressed', a.x, a.y);
       for (let i = 1; i <= 8; i++) { await m('mouseMoved', a.x + (b.x - a.x) * i / 8, a.y + (b.y - a.y) * i / 8); await sleep(30); }
@@ -265,6 +268,45 @@ const LIST = [app('oneinbox', 'OneInbox', PRIV + 'oneinbox.html'), app('tradehub
     ok('scrolled down, the header stays in view', await p.js("const h = R().querySelector('.hd').getBoundingClientRect(), s = document.getElementById('scroll').getBoundingClientRect(); return Math.abs(h.top - s.top) < 2"));
     await p.js("document.getElementById('tab-links').click(); await nap(200);");
     ok('the other tabs still work', await p.js("return document.querySelectorAll('.card').length === 1 && document.getElementById('panel-lifehub').classList.contains('hidden')"));
+
+    console.log('\nDragging the tabs');
+    const saved = () => dec(docs['dashboards/keychain'].fields.tabOrder).join();
+    const bar = (q) => q.js("return [...document.querySelectorAll('.tabs > .tab')].map(t => t.dataset.panel).join()");
+    const dragTab = async (q, from, to, finger) => {
+      await q.s('Page.bringToFront');
+      const c = (k) => q.js(`const r = document.querySelector('.tab[data-panel="${k}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }`);
+      const a = await c(from), b = await c(to), steps = 12;
+      const go = (type, x, y) => finger ? q.s('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+        : q.s('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, buttons: type === 'mouseReleased' ? 0 : 1 });
+      await go(finger ? 'touchStart' : 'mousePressed', a.x, a.y);
+      if (finger) await sleep(400);
+      for (let i = 1; i <= steps; i++) { await go(finger ? 'touchMove' : 'mouseMoved', a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps); await sleep(25); }
+      await sleep(200);
+      if (!finger) await q.shot('tab-drag-' + from);
+      await go(finger ? 'touchEnd' : 'mouseReleased', b.x, b.y);
+      await sleep(900);
+    };
+    // The app's own tabs (Sensitive Info, Cloud) are in the saved order too.
+    setDoc('dashboards/keychain', { ...dec({ mapValue: { fields: docs['dashboards/keychain'].fields } }), tabOrder: ['links', 'cloud', 'passwords', 'payments', 'sensitive', 'iddocs', 'apikeys'] });
+    p = await openPopup(577, 580);
+    ok('the popup follows the app\'s order, LifeHub last', await bar(p) === 'links,passwords,payments,iddocs,apikeys,lifehub', await bar(p));
+    const m1 = log.length;
+    await dragTab(p, 'lifehub', 'links');
+    ok('LifeHub drags to the front', await bar(p) === 'lifehub,links,passwords,payments,iddocs,apikeys', await bar(p));
+    ok('...saved, and the app-only tabs keep their places', saved() === 'lifehub,cloud,links,passwords,sensitive,payments,iddocs,apikeys', saved());
+    ok('...in one request that leaves the links alone', log.slice(m1).filter((l) => /PUT/.test(l)).join() === 'PUT /keychain/tabs' && dec(docs['dashboards/keychain'].fields.connections).length === 1, log.slice(m1));
+    ok('...and the drag did not switch tabs', await p.js("return document.querySelector('.tab.active').dataset.panel") === 'links');
+    await dragTab(p, 'links', 'payments');
+    ok('a tab drags the other way too', await bar(p) === 'lifehub,passwords,payments,links,iddocs,apikeys', await bar(p));
+    await p.js("document.getElementById('tab-lifehub').click(); await nap(300)");
+    ok('a plain click still switches', await p.js("return document.querySelector('.tab.active').dataset.panel") === 'lifehub');
+    p = await openPopup(344, 580);
+    ok('reopened, the order holds', await bar(p) === 'lifehub,passwords,payments,links,iddocs,apikeys', await bar(p));
+    await dragTab(p, 'apikeys', 'passwords');
+    ok('narrow: a tab drags between the two rows', await bar(p) === 'lifehub,apikeys,passwords,payments,links,iddocs', await bar(p));
+    await p.s('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await dragTab(p, 'lifehub', 'apikeys', true);
+    ok('a finger, after a hold, too', await bar(p) === 'apikeys,lifehub,passwords,payments,links,iddocs', await bar(p));
     ok('no script errors', !errors.length, errors);
     try { await send('Browser.close'); } catch (e) {}
   } finally {
