@@ -27,7 +27,7 @@ module.exports = { watch };
 const [parent, port, own] = require.main === module ? process.argv.slice(2).map(Number) : [];
 
 const get = (u) => new Promise((res) => {
-  http.get(u, (r) => { let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => res(b)); }).on('error', () => res(''));
+  http.get(u, (r) => { let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => res(b)); }).on('error', () => res('')).setTimeout(8000, () => res('slow'));   // slow = still there
 });
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
@@ -58,9 +58,15 @@ async function reap() {
 
 if (require.main === module) {
   if (!parent || !port) process.exit(2);
-  setInterval(async () => {
+  const timer = setInterval(async () => {
     if (alive(parent)) return;
-    await reap();
+    clearInterval(timer);
+    // Until the browser is really gone: on a busy PC the lookup times out, and one try left browsers open for good (2026-12-29).
+    for (let i = 0; i < 20; i++) {
+      await reap();
+      if (!own || !await get(`http://127.0.0.1:${port}/json/version`)) break;
+      await new Promise((r) => setTimeout(r, 5000));
+    }
     process.exit(0);
   }, 3000);
 }
