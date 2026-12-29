@@ -33,6 +33,7 @@ import { familyHash, FAMILIES, familyOf } from './family.js';
 import { DESK_REGIMES, REGIME_TEXT } from './desk-regime.js';
 import { DESK_TAPES, TAPE_TEXT } from './desk-tape.js';
 import { checkTrail, trailText, checkScaleOut, scaleOutText } from './trail.js';
+import { checkRecycle, recycleText } from './recycle.js';
 import { ALL_TFS, TF_WORDS, TF_MIN, isIntraday } from './timeframes.js';
 import { checkStyle, scalpHold } from './scalp.js';
 import { checkLeader, leaderOf } from './leader.js';
@@ -138,7 +139,8 @@ export function checkStrategy(spec, { bot = false, shadow = false, approvedSessi
   else if ((en.all ? rulesIn(en.all, true) : 0) + (en.any ? rulesIn(en.any, true) : 0) === 0) e.push('an entry rule is needed');
 
   const ex = spec.exit && spec.exit.any;
-  for (const why of [...checkTrail(spec.exit && spec.exit.trail, { hasStop: Array.isArray(ex) && ex.some(isStop) }), ...checkScaleOut(spec.exit && spec.exit.scaleOut, { hasStop: Array.isArray(ex) && ex.some(isStop) })]) e.push(why);   // D5, AQ7
+  for (const why of [...checkTrail(spec.exit && spec.exit.trail, { hasStop: Array.isArray(ex) && ex.some(isStop) }), ...checkScaleOut(spec.exit && spec.exit.scaleOut, { hasStop: Array.isArray(ex) && ex.some(isStop) }),
+    ...checkRecycle(spec.exit && spec.exit.recycle, { hasStop: Array.isArray(ex) && ex.some(isStop), hasTarget: Array.isArray(ex) && ex.some(isTarget), scaleOut: spec.exit && spec.exit.scaleOut, rebalance: spec.rebalance })]) e.push(why);   // D5, AQ7
   if (spec.exit && spec.exit.chartTarget != null && typeof spec.exit.chartTarget !== 'boolean' && !['all', 'strong', 'year'].includes(spec.exit.chartTarget)) e.push('exit.chartTarget is true, false, or the walls it reads: all, strong or year');   // core/chart-target.js
   for (const why of [...checkStyle(spec), ...checkLeader(spec, rulesOf(spec))]) e.push(why);   // D6: the scalp style, the leader
   if (!Array.isArray(ex) || !ex.length) e.push('an exit is needed (a stop, a target, a number of bars or a rule)');
@@ -349,7 +351,7 @@ export function describeParts(spec) {
   const c = spec.costs || {};
   return [
     `${hz}, ${side}, on ${TF_TEXT[spec.timeframe] || spec.timeframe}: ${verb} when ${parts.join(' ') || 'nothing'}` + (spec.side === 'both' ? ' (and sell short when the opposite holds)' : '') + (Array.isArray(spec.regimes) && spec.regimes.length ? `, only in ${joinWords(spec.regimes.map((x) => REGIME_TEXT[x] || x), 'or')}` : '') + (Array.isArray(spec.tapes) && spec.tapes.length ? `, only during ${joinWords(spec.tapes.map((x) => TAPE_TEXT[x] || x), 'or')}` : '') + '.',
-    `Exit at ${joinWords(ex, 'or')}${ex.length > 1 ? ', whichever comes first' : ''}` + (spec.exit && spec.exit.trail && spec.exit.trail.length ? `; ${trailText(spec.exit.trail)}` : '') + (spec.exit && spec.exit.scaleOut ? `; ${scaleOutText(spec.exit.scaleOut)}` : '') + '.',
+    `Exit at ${joinWords(ex, 'or')}${ex.length > 1 ? ', whichever comes first' : ''}` + (spec.exit && spec.exit.trail && spec.exit.trail.length ? `; ${trailText(spec.exit.trail)}` : '') + (spec.exit && spec.exit.scaleOut ? `; ${scaleOutText(spec.exit.scaleOut)}` : '') + (spec.exit && spec.exit.recycle ? `; ${recycleText(spec.exit.recycle)}` : '') + '.',
     `${size}, at most ${spec.maxPositions} position${spec.maxPositions === 1 ? '' : 's'} at once` + (spec.rebalance && spec.rebalance !== 'none' ? `, resized ${spec.rebalance}` : '') + '.',
     `Universe: ${joinWords(names, 'and')}, ${span}.` + (leaderOf(spec) ? ` Leader: ${leaderOf(spec)}.` : ''),
     `Costs: ${fmtNum(c.slippageCents)} cent${c.slippageCents === 1 ? '' : 's'} a share each way${c.fees === 'webull' ? ' plus Webull\'s fees' : ''}. Compared with ${spec.benchmark}.`,
