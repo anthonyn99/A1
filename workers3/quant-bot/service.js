@@ -12,7 +12,7 @@ import { liveBroker, liveConfigured, liveEnv, liveInput, liveOn, liveRoster } fr
 import { liveReviewTick } from './lib/live-review.js';
 import { admit, review, closeOf } from './lib/lifecycle.js';
 import { briefTick } from './lib/brief.js';
-import { flushOutbox } from './lib/outbox.js';
+import { flushOutbox, QUANT_API } from './lib/outbox.js';
 import { refreshWatchlist } from './lib/watchlist.js';
 import { feedEvents } from './lib/desk-feed.js';
 import { booksTick } from './lib/books.js';
@@ -31,6 +31,18 @@ export class CortexShard extends WorkerEntrypoint {
 
   volume(symbol, date) {
     return loadVolume(paperBroker(this.env), [symbol], date, caches.default);
+  }
+}
+
+/** Oracle gave Helios a VM (workers3/neo-vm, over a service binding only): one alert to Tony by the same road as every
+ *  Helios alert. quant-api fires each key once, so asking again is harmless. -> did quant-api take it? */
+export class VmNews extends WorkerEntrypoint {
+  async claimed({ id, title, body }) {
+    if (!this.env.CORTEX_SECRET) return false;
+    const items = [{ key: 'vm:' + String(id).slice(-40), type: 'issues', ts: Date.now(), title, body, route: 'cortex:desk' }];
+    const res = await fetch((this.env.QUANT_API_URL || QUANT_API) + '/alerts/cortex', { method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-cortex-secret': this.env.CORTEX_SECRET }, body: JSON.stringify({ items }) });
+    return res.ok;
   }
 }
 
