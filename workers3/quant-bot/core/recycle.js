@@ -82,10 +82,11 @@ export function recycler({ rc, pos, wait, pendOut, trades, lastClose, sectorOf, 
   }
   /** The wait is over without a re-entry: the trade ends as it was sold. */
   function endWait(sym) { const q = wait.get(sym); wait.delete(sym); record(sym, q, q.bankFill, q.bankT, 'banked', q.realized); }
-  /** Buy the same shares back → false when the price is at the target already, or the cash is not there. */
+  /** Buy the same shares back → false when the price is at the target already, or the cash is not there (5% of
+   *  give: the same shares can cost a little more than their sale brought). */
   function rebuy(sym, px) {
     const q = wait.get(sym), long = q.side === 'long', fill = long ? buy(px, sym) : sell(px, sym);
-    if ((long ? fill >= q.target : fill <= q.target) || (!uncapped && q.shares * fill > free() + 1e-6)) return false;
+    if ((long ? fill >= q.target : fill <= q.target) || (!uncapped && q.shares * fill * 0.95 > free())) return false;
     q.entryFee = long ? 0 : feeOf('sell', q.shares, fill);
     pay(long ? -q.shares * fill : q.shares * fill - q.entryFee);
     Object.assign(q, { entry: fill, stop: long ? fill - q.riskPS : fill + q.riskPS, hi: fill, lo: fill, legs: q.legs + 1, again: false });
