@@ -81,7 +81,9 @@ async function launch() {
   const exe = EDGE_CANDIDATES.find((p) => fs.existsSync(p));
   if (!exe) throw new Error('no Edge/Chrome found');
   const child = spawn(exe, [
-    `--remote-debugging-port=${PORT}`, '--headless=new', '--disable-gpu',
+    `--remote-debugging-port=${PORT}`, '--headless=new',
+    // CDP_GPU=1: draw with the PC's own graphics card (speed tests); every other run needs no GPU.
+    ...(process.env.CDP_GPU ? ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] : ['--disable-gpu']),
     // Silent: a live test can play a real video (Tony heard one, 2026-10-12).
     '--mute-audio',
     '--window-size=1440,900', `--user-data-dir=${UDD}`, '--no-first-run',

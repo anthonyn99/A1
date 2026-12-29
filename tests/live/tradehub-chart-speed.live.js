@@ -2,10 +2,11 @@
 // One heavy chart (1 minute, seven indicators, volume), measured in the real page:
 //   1. the Charts tab opens; how long a full redraw takes; how long adding one indicator takes
 //   2. thirty drags and sixty wheel turns with live ticks: the worst frame, frames a second
-//   3. ten seconds of live ticks with nobody touching it
+//   3. eight seconds of fifty ticks a second with nobody touching it
 //   4. idle, no ticks: how many times anything is painted
 //   5. the chart window opened and closed SPEED_OPENS times: heap, nodes and listeners come back
 //   6. a four-chart workspace under live ticks
+// CDP_GPU=1 draws with this PC's graphics card, as Tony's browser does (without it the frame rate is the CPU's).
 // SPEED_OUT=file.json keeps the numbers. Run it ALONE (nothing else using the PC), on its own CDP_PORT.
 // Run: CDP_PORT=94xx node tests/live/tradehub-chart-speed.live.js
 'use strict';
@@ -21,10 +22,11 @@ const HEAVY = [{ type: 'vwap' }, { type: 'ema', n: 9 }, { type: 'ema', n: 21 }, 
 const PROBE = `(() => {
   const P = window.__sp = { frames: [], long: [], paints: 0, on: false };
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (P.on) P.long.push(Math.round(e.duration)); }).observe({ entryTypes: ['longtask'] }); } catch (e) {}
-  for (const k of ['clearRect', 'fillRect', 'stroke', 'fill', 'drawImage']) { const f = CanvasRenderingContext2D.prototype[k]; CanvasRenderingContext2D.prototype[k] = function () { P.paints++; return f.apply(this, arguments); }; }
+  P.count = () => { for (const k of ['clearRect', 'fillRect', 'stroke', 'fill', 'drawImage']) { const f = CanvasRenderingContext2D.prototype[k]; CanvasRenderingContext2D.prototype[k] = function () { P.paints++; return f.apply(this, arguments); }; } };
   let last = 0; const f = (t) => { if (P.on && last) P.frames.push(t - last); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f);
-  P.start = () => { P.frames.length = P.long.length = 0; P.paints = 0; P.on = true; };
+  P.start = () => { P.frames.length = P.long.length = 0; P.on = true; };
   P.stop = () => { P.on = false; const x = P.frames.slice().sort((a, b) => a - b), n = x.length, sum = x.reduce((a, b) => a + b, 0); return { fps: +(1000 * n / sum).toFixed(1), p95: Math.round(x[Math.floor(n * 0.95)] || 0), worst: Math.round(x[n - 1] || 0), over34: x.filter((v) => v > 34).length, long: P.long.length, worstTask: Math.max(0, ...P.long), paints: P.paints }; };
+
 })();`;
 
 (async () => {
@@ -35,6 +37,8 @@ const PROBE = `(() => {
   const { js, until, size, boot, tab } = driver(c);
   const jj = async (e) => JSON.parse(await js(e));
   const mouse = (type, x, y, o = {}) => c.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', ...o });
+  const busy = async () => { const m = (await c.send('Performance.getMetrics')).result.metrics; return ['ScriptDuration', 'TaskDuration', 'Timestamp'].map((k) => m.find((x) => x.name === k).value); };
+  const share = (a, b) => ({ scriptPct: Math.round(100 * (b[0] - a[0]) / (b[2] - a[2])), busyPct: Math.round(100 * (b[1] - a[1]) / (b[2] - a[2])) });
   const metrics = async () => {
     for (let i = 0; i < 3; i++) { await c.send('HeapProfiler.collectGarbage'); await sleep(200); }
     const m = (await c.send('Performance.getMetrics')).result.metrics, g = (k) => (m.find((x) => x.name === k) || {}).value || 0;
@@ -60,7 +64,7 @@ const PROBE = `(() => {
   console.log('\n2. Pan and zoom under live ticks');
   const b = await jj(`const b = document.querySelector('[data-ch-main] .ch-stage').getBoundingClientRect(); return JSON.stringify({ l: b.left, t: b.top, w: b.width, h: b.height });`);
   const y = b.t + b.h * 0.3;
-  await js(`window.__ws.auto(100); window.__sp.start(); 1`);
+  await js(`window.__ws.auto(100); window.__sp.start(); 1`); let was = await busy();
   for (let k = 0; k < 30; k++) {
     const back = k % 3 !== 2, x0 = b.l + b.w * (back ? 0.2 : 0.7), dx = b.w * (back ? 0.5 : -0.5);
     await mouse('mouseMoved', x0, y); await mouse('mousePressed', x0, y, { buttons: 1, clickCount: 1 });
@@ -68,17 +72,17 @@ const PROBE = `(() => {
     await mouse('mouseReleased', x0 + dx, y, { buttons: 0, clickCount: 1 }); await sleep(120);
   }
   for (let k = 0; k < 60; k++) { await mouse('mouseWheel', b.l + b.w * 0.5, y, { deltaX: 0, deltaY: k % 20 < 10 ? -120 : 120 }); await sleep(30); }
-  out.pan = await jj(`return JSON.stringify(window.__sp.stop());`); out.barsAfter = await js(`return ${CH}.info().bars;`);
+  out.pan = await jj(`return JSON.stringify(window.__sp.stop());`); Object.assign(out.pan, share(was, await busy())); out.barsAfter = await js(`return ${CH}.info().bars;`);
   console.log('    ' + JSON.stringify(out.pan));
   ok('no pan or zoom stalls a frame past 100 ms', out.pan.worst <= 100, out.pan.worst);
 
   console.log('\n3. Live ticks, nobody touching it');
-  await js(`${CH}.fit(); window.__sp.start(); 1`); await sleep(11000);
-  out.ticks = await jj(`return JSON.stringify(window.__sp.stop());`); console.log('    ' + JSON.stringify(out.ticks));
+  await js(`${CH}.fit(); window.__ws.auto(20); window.__sp.start(); 1`); was = await busy(); await sleep(8000);
+  out.ticks = await jj(`return JSON.stringify(window.__sp.stop());`); Object.assign(out.ticks, share(was, await busy())); console.log('    ' + JSON.stringify(out.ticks));
   ok('live ticks never hold a frame past 100 ms', out.ticks.worst <= 100, out.ticks.worst);
 
   console.log('\n4. Idle');
-  await js(`window.__ws.auto(0); 1`); await sleep(6500); await js(`window.__sp.start(); 1`); await sleep(4000);
+  await js(`window.__ws.auto(0); 1`); await sleep(6500); await js(`window.__sp.count(); window.__sp.start(); 1`); await sleep(4000);
   out.idle = await jj(`return JSON.stringify(window.__sp.stop());`); console.log('    paints: ' + out.idle.paints);
   ok('an idle chart draws nothing', out.idle.paints === 0, out.idle.paints);
 
@@ -86,7 +90,7 @@ const PROBE = `(() => {
   await tab('market'); await sleep(800);
   const W = `document.querySelector('.cpw-scrim[data-cpw="NVDA"]')`;
   const once = async () => {
-    await js(`window.tbOpenChart('NVDA'); 1`); await until(`${W} && ${W}.querySelector('.ch-cell canvas')`, 8000); await sleep(150);
+    await js(`window.tbOpenChart('NVDA'); 1`); await until(`${W} && ${W}.querySelector('.ch-cell canvas')`, 8000); await sleep(60);
     await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await until(`!${W}`, 4000);
   };
