@@ -138,7 +138,10 @@ for (const prog of browserPrograms) {
     studyos: 'V1/studyos.html', wellness: 'V1/wellness.html', shruti: 'shruti.html' };
   const page = PAGE_OF[prog] || prog + '.html';
   if (M.isMoved(page) && !M.has(page)) { M.skipNote(page); continue; }
-  const html = M.isMoved(page) ? M.read(page) : fs.existsSync(path.join(ROOT, page)) ? read(page) : '';
+  // RiftLab has its own repository since 2026-12-28, beside this one; its old page here only forwards.
+  const own = prog === 'riftlab' ? path.join(ROOT, '..', 'RiftLab', 'index.html') : null;
+  if (own && !fs.existsSync(own)) { M.skipNote(page); continue; }
+  const html = own ? fs.readFileSync(own, 'utf8') : M.isMoved(page) ? M.read(page) : fs.existsSync(path.join(ROOT, page)) ? read(page) : '';
   // A moved page loads it from A1's host by absolute URL.
   ok(`${page} loads sweep.js as data-program="${prog}"`,
     new RegExp(`<script src="((?:\\.\\./)*|https://anthonyn99\\.github\\.io/A1/)Shared/sweep\\.js" data-program="${prog}" defer></script>`).test(html));
