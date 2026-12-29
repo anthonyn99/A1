@@ -50,6 +50,9 @@ const NEW = ['structure', 'zones', 'sessionProfile', 'prior', 'helios', 'agree',
     ok('the menu is grouped under headings, every new one explained, nothing cut', menu.heads.length === 5 && menu.in && menu.wide <= 1 && menu.rows, JSON.stringify(menu));
     const tick = async (k) => { await click(`[data-ch-indmenu] [data-ch-kind="${k}"]`); await sleep(250); };
     for (const k of ['structure', 'zones']) await tick(k);
+    // Tony 2026-12-29: the divider over the volume lit up and dragged through the open menu.
+    const through = await js(`const m = document.querySelector('[data-ch-indmenu]'), r = m.getBoundingClientRect(), st = document.querySelector('[data-ch-main] .ch-stage').getBoundingClientRect(); let over = 0, bad = ''; for (let y = Math.max(r.top + 2, st.top, 0); y < Math.min(r.bottom - 2, st.bottom, innerHeight); y += 2) { over++; const e = document.elementFromPoint((r.left + r.right) / 2, y); if (e && !m.contains(e) && e.closest('.ch-stage')) bad = y + ' ' + e.tagName + ' ' + (e.className || e.style.cssText); } return JSON.stringify({ over, bad });`);
+    ok('nothing of the chart reaches through the open menu', JSON.parse(through).over > 20 && !JSON.parse(through).bad, through);
     await click(opener); await sleep(700); await js(`document.querySelector('[data-ch-main]').scrollIntoView({ block: 'start' }); 1`); await sleep(300);
     let i = await jj(`${CH}.info()`);
     ok('structure and zones are drawn', i.structure && i.structure.breaks > 3 && /BOS|CHoCH/.test(i.structure.last.kind) && Array.isArray(i.zones), JSON.stringify([i.structure, i.zones]));
