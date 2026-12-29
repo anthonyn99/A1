@@ -56,7 +56,7 @@ const NEW = ['structure', 'zones', 'sessionProfile', 'prior', 'helios', 'agree',
     await js(`${CH}.look({ from: ${CH}.geo.bars().length - ${w < 600 ? 110 : 240}, to: ${CH}.geo.bars().length + 4 }); 1`); await sleep(500); await shot(w + '-structure');
     await set({ indicators: [{ type: 'sessionProfile' }, { type: 'prior' }] }); await js(`${CH}.fit(); 1`); await sleep(1200);
     i = await jj(`${CH}.info()`);
-    ok('each day has its own profile, and the prior lines are named on the axis', i.sessionProfiles >= 4 && i.sessionProfile.val < i.sessionProfile.vah && await jj(`['PDH', 'PDL', 'PWH', 'PWL'].filter((n) => ${CH}.info().series.length && [...document.querySelectorAll('[data-ch-main] .ch-tag')].some((t) => t.textContent.startsWith(n + ' '))).length >= 1`), JSON.stringify(i.series.map((s) => s.id)) + (await js(`return [...document.querySelectorAll('[data-ch-main] .ch-tag')].map((t) => t.textContent).join('|')`)));
+    ok('each day has its own profile, and the prior lines are named on the axis', i.sessionProfiles >= 4 && i.sessionProfile.val < i.sessionProfile.vah && await jj(`['PDH', 'PDL', 'PWH', 'PWL'].filter((n) => ${CH}.info().series.length && [...document.querySelectorAll('[data-ch-main] .ch-tag')].some((t) => t.textContent.startsWith(n + ' '))).length >= 1`), JSON.stringify(i.series.map((s) => s.id)) + (await js(`1; return [...document.querySelectorAll('[data-ch-main] .ch-tag')].map((t) => t.textContent).join('|')`)));
     await shot(w + '-profile');
     const b0 = bars;
     await set({ range: '1D', indicators: [{ type: 'helios' }, { type: 'agree' }, { type: 'adx' }, { type: 'squeeze' }] });
