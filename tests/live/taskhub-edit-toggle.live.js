@@ -69,13 +69,13 @@ async function side(c, who) {
   await sleep(1500);
   const bridge = who === 'tony' ? '_thVoice' : '_vdVoice';
   const set = (on) => js(`window.${bridge}.setEdit(${on}); 1`);
-  const card = `[...document.querySelectorAll('[title^="Fresh 5-hour window · from MAGI"]')].find(e => e.offsetParent && e.textContent.includes('Codex resets'))`;
+  const card = `[...document.querySelectorAll('[title^="Fresh 5-hour window · from ORCA"]')].find(e => e.offsetParent && e.textContent.includes('Codex resets'))`;
   for (const [width, height] of [[1666, 1300], [390, 844]]) {
     await c.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width === 390 });
     await sleep(300);
     ok(`Codex card and bell show alongside Claude at ${width}px`, await js(`return !!(${card})?.querySelector('[aria-label="Notifies at reset"]') &&
-      [...document.querySelectorAll('[title^="Fresh 5-hour window · from MAGI"]')].some(e => e.offsetParent && e.textContent.includes('Claude resets'))`));
-    ok(`the other profile's Codex reset is absent at ${width}px`, await js(`![...document.querySelectorAll('[title^="Weekly limit resets · from MAGI"]')].some(e => e.offsetParent)`));
+      [...document.querySelectorAll('[title^="Fresh 5-hour window · from ORCA"]')].some(e => e.offsetParent && e.textContent.includes('Claude resets'))`));
+    ok(`the other profile's Codex reset is absent at ${width}px`, await js(`![...document.querySelectorAll('[title^="Weekly limit resets · from ORCA"]')].some(e => e.offsetParent)`));
   }
   await c.send('Emulation.setDeviceMetricsOverride', { width: 1666, height: 1300, deviceScaleFactor: 1, mobile: false });
   await set(true);

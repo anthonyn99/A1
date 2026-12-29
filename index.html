@@ -8714,7 +8714,7 @@ function TgScrollBox(props){
 /* ══════════════════════════════════════════════════════════════════════════
    Claude and Codex reset times → both TaskHubs
    ══════════════════════════════════════════════════════════════════════════
-   Each person's MAGI engine posts their Code Mode resets through the reminders
+   ORCA on each person's PC posts their coding resets through the reminders
    worker to dashboards/<agent>_resets_<profile>. The Firebase module listens
    and fires 'cr-resets-update'; everything here is
    pure RENDER, never written into dashboards/main or vedasdash, for the same
@@ -8785,7 +8785,7 @@ function CR_rows(list,o){
     const title=CR_AGENT[r.agent]+(r.kind==="seven_day"?" weekly reset":" resets");
     let time=d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
     try{const z=typeof thTzAbbr==="function"?thTzAbbr(d):"";if(z)time+=" "+z;}catch(e){}
-    return React.createElement("div",{key:r.id,title:CR_SUB[r.kind]+" · from MAGI"+(r.notify?" · notifies at "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):""),
+    return React.createElement("div",{key:r.id,title:CR_SUB[r.kind]+" · from ORCA"+(r.notify?" · notifies at "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):""),
         style:{...(o.card||{}),borderLeft:"3px solid "+CR_COLOR,display:"flex",alignItems:"flex-start",gap:7,marginBottom:4,opacity:o.dim==null?1:o.dim,cursor:"default"}},
       React.createElement("div",{style:{width:6,height:6,borderRadius:"50%",background:CR_COLOR,marginTop:5,flexShrink:0}}),
       React.createElement("div",{style:{flex:1,minWidth:0,display:"flow-root"}},
@@ -8874,7 +8874,7 @@ function App(){
   const oiCoupons=(oiCards||[]).filter(c=>c.kind==="coupon");
   const oiByDay=OI_byDay(oiCards,true);
   const ecByDay=EC_byDay(EC_useCards());
-  // Reset times from MAGI join the calendar through CR_useResets.
+  // Reset times from ORCA join the calendar through CR_useResets.
   const crByDay=CR_useResets("tony");
   // TradeHub alerts that asked for a TaskHub card.
   const qaByDay=QA_useCards();
@@ -10685,7 +10685,7 @@ function App(){
                  leaving a stale one behind. */
               (oiByDay[k]||[]).map(c=>OI_weekCard(c,T,dayTX,edit)),
               pvRender(pvMatches,k,dayTX,false),
-              /* MAGI resets sit below the ProView cards. */
+              /* ORCA resets sit below the ProView cards. */
               CR_rows(crByDay[k],{card:wkEventCard(null,false),profile:"tony",edit:edit,box:{del:T.ERR,bd:T.BDL,bdHi:T.TXM,radius:5},tx:T.TXD,ac:T.AC,dim:dimA,fit:wkTitleFit}),
               QA_rows(qaByDay[k],{card:wkEventCard(null,false),edit:edit,box:{del:T.ERR,bd:T.BDL,bdHi:T.TXM,radius:5},tx:T.TXD,dim:dimA,fit:wkTitleFit}),
               React.createElement("div",{ref:thDragRef("tony","week:"+k,thDrag),style:thDragList},
@@ -11486,7 +11486,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
   let _ewWorkUnsub    = null;   // Everwell workout done (two-way, its own doc)
   let _plansSaveTimer = null;
   let _ecUnsubscribe  = null;
-  let _crUnsubs       = [];     // MAGI reset subscriptions for both profiles
+  let _crUnsubs       = [];     // ORCA reset subscriptions for both profiles
   let _qaUnsub        = null;   // TradeHub alerts' TaskHub cards, Tony's (read-only)
   let _neoTonyUnsub   = null;   // Tony's Neo AI settings (dashboards/neo_tony)
   let _alUnsubscribe  = null;
@@ -12931,7 +12931,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
       window.dispatchEvent(new CustomEvent('ec-cards-update', { detail: cards }));
     }, (err) => { console.warn('[Cards] onSnapshot error:', err); });
 
-    // ── MAGI reset times ─────────────────────────────────────────────────
+    // ── ORCA reset times ─────────────────────────────────────────────────
     _crUnsubs.forEach(u => { try { u(); } catch (e) {} });
     window._crResets = window._crResets || {};
     _crUnsubs = ['claude', 'codex'].flatMap(agent => {
@@ -12968,7 +12968,7 @@ ReactDOM.render(React.createElement(Root),document.getElementById("root"));
       catch(e){console.warn('[TradeHubAlerts] edit failed:',e);return false;}
     };
 
-    // Remove one MAGI reset (edit-mode ×). The id goes in the doc's
+    // Remove one ORCA reset (edit-mode ×). The id goes in the doc's
     // `dismissed` map, which the worker reads on its next post so the reset is
     // never re-armed, and its push reminder is deleted now. The next reset has
     // a new id, so it comes through as usual.
@@ -16916,7 +16916,7 @@ function App(){
   useEffect(()=>{const D=window.A1Debrief;if(!D)return;const nd=D.nextDue(marketCal,e=>mcMacroET(e));if(!nd)return;const bump=()=>setMcDueTick(x=>x+1);const id=setTimeout(bump,Math.min(Math.max(nd-Date.now(),0)+500,2147000000));const wake=()=>{if(document.visibilityState==="visible"&&Date.now()>=nd)bump();};document.addEventListener("visibilitychange",wake);window.addEventListener("focus",wake);return()=>{clearTimeout(id);document.removeEventListener("visibilitychange",wake);window.removeEventListener("focus",wake);};},[marketCal,mcDueTick]);
   // TradeHub's grouping window lives in the same settings doc: redraw when it changes.
   useEffect(()=>{const f=()=>setMcDueTick(x=>x+1);window.addEventListener("a1debrief:config",f);return()=>window.removeEventListener("a1debrief:config",f);},[]);
-  // Reset times from MAGI join the calendar through CR_useResets.
+  // Reset times from ORCA join the calendar through CR_useResets.
   const crByDay=CR_useResets("veda");
   // Macro catalyst cards get a bordered card with a category-colored left stripe,
   // matching Tony's TaskHub (wkCatalystCard). Veda is dark-only, so dark values inline.
