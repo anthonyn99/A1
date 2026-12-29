@@ -136,6 +136,15 @@ doc disagree, this file wins.
     change, so both always show the same thing the same way. Contract:
     A1-Priv `docs/TradeHub/widgets.md`; `tests/widget-lines.test.js` there
     fails when their lines differ.
+30. **Every TradeHub batch lives on the Roadmap.** Each batch of TradeHub
+    work gets its own chapter in the TradeHub Roadmap artifact
+    (https://claude.ai/artifact/PhrgRdR8vw32JutAsgNgRR) before any building
+    starts, listing its phases and what each one does. The chapter is
+    updated as the work happens, not at the end: when a phase starts,
+    finishes, changes, is put on hold or is dropped, it says so in the same
+    session, in plain words, with the date. It never shows something as done
+    before it is live and checked. The repo copy, A1-Priv
+    `docs/TradeHub/quant-plan-page.html`, gets the same edit every time.
 
 ## RiftLab
 
