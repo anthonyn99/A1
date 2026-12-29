@@ -3,6 +3,7 @@
 // same panes and order, the same colors, the same points, the same picture. Also here: a chart that cannot be seen
 // draws nothing and catches up when it is seen; a pane height set by hand stays; the toolbar follows a change made
 // elsewhere; the view helpers Iris uses.
+// PART=1 the changes of indicators, sessions and style; PART=2 intervals, tickers and the rest (no PART: both).
 // Run: CDP_PORT=94xx node tests/live/tradehub-chart-inplace.live.js
 'use strict';
 const { connect, sleep } = require('./cdp.js');
@@ -12,6 +13,8 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
 const CH = "document.querySelector('[data-charts]').__charts.active()";
 const E = (n) => ({ type: 'ema', n });
 const ALL = [{ type: 'vwap' }, E(9), E(21), { type: 'boll' }, { type: 'rsi' }, { type: 'macd' }, { type: 'rvol' }];
+
+const P1 = process.env.PART !== '2', P2 = process.env.PART !== '1';
 
 (async () => {
   const api = quantApi(), c = await connect({ mock: api.mock }), errs = [];
@@ -41,7 +44,9 @@ const ALL = [{ type: 'vwap' }, E(9), E(21), { type: 'boll' }, { type: 'rsi' }, {
   const held = () => js(`const now = new Set(${CH}.chart().panes().flatMap((p) => p.getSeries())); return window.__held.filter((s) => now.has(s)).length;`);
 
   console.log('\n1. Every change, against a chart built from nothing');
-  await set({ range: '5D', tf: '5m', indicators: ALL }, 1500); await same('seven indicators at 5 minutes');
+  await set({ range: '5D', tf: '5m', indicators: ALL }, 1500);
+  if (P1) {
+  await same('seven indicators at 5 minutes');
   const n = await mark();
   await set({ indicators: [...ALL, { type: 'atr' }, { type: 'sma', n: 50 }] }); ok('adding two indicators keeps every series', (await held()) === n, (await held()) + ' of ' + n); await same('two indicators added');
   await set({ indicators: ALL.filter((x) => x.type !== 'rsi') }); await same('a middle pane removed');
@@ -51,6 +56,8 @@ const ALL = [{ type: 'vwap' }, E(9), E(21), { type: 'boll' }, { type: 'rsi' }, {
   await set({ indicators: ALL, ext: false }); await same('regular hours only'); await set({ ext: true }); await same('all hours');
   await set({ type: 'ha' }); await same('Heikin Ashi'); await set({ type: 'line' }); await same('a line'); await set({ type: 'candles' });
   await set({ tz: 'utc' }); await same('another time zone'); await set({ tz: 'local' });
+  }
+  if (P2) {
   for (const tf of ['1m', '15m', '1h', '4h', '1d', '1w', '1mo']) { await set({ tf, range: tf === '1m' ? '1D' : tf === '1w' || tf === '1mo' ? '5Y' : '1M' }, 700); await same(tf); }
   await set({ tf: '5m', range: '5D' }, 700); await set({ symbol: 'NVDA' }, 900); await same('another ticker');
   await set({ symbol: 'BTCUSD' }, 1200); await same('a coin'); await set({ symbol: 'NVDA' }, 900);
@@ -81,6 +88,7 @@ const ALL = [{ type: 'vwap' }, E(9), E(21), { type: 'boll' }, { type: 'rsi' }, {
   ok('the toolbar follows a change made elsewhere', await js(`return document.querySelector('[data-ch-tf="15m"]').classList.contains('is-on');`));
   const v = JSON.parse(await js(`const c = ${CH}; c.fit(); await new Promise((r) => setTimeout(r, 100)); const a = c.view(); c.zoom('in'); await new Promise((r) => setTimeout(r, 100)); const b = c.view(); c.look(a); await new Promise((r) => setTimeout(r, 100)); return JSON.stringify([a, b, c.view()]);`));
   ok('zoom halves the view, look puts it back', Math.abs((v[1].to - v[1].from) - (v[0].to - v[0].from) / 2) < 1 && Math.abs(v[2].from - v[0].from) < 0.6 && Math.abs(v[2].to - v[0].to) < 0.6, JSON.stringify(v));
+  }
   ok('no page errors', errs.length === 0, errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
