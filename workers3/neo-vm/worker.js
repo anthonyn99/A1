@@ -1,25 +1,35 @@
-// neo-vm: asks Oracle for Helios's free Arm VM every 15 minutes, from Cloudflare, so the asking goes on while
-// Tony's PC is off (A1-Priv docs/TradeHub/quant-roles.md F5, 2026-12-08). Phoenix had no free A1 capacity for hours.
-// It ONLY launches. Setup (bootstrap.sh: Helios, the deploy key, the VM's secrets) stays on the PC, whose task
-// "TradeHub Helios VM" finds the VM the next time the PC is on. The PC no longer launches, so the two never race.
+// neo-vm: asks Oracle for Helios's two free VMs every 15 minutes, from Cloudflare, so the asking goes on while
+// Tony's PC is off (A1-Priv docs/TradeHub/quant-cloud-vm.md; quant-roles.md F5, 2026-12-08).
+//   neo-cortex     the big one: Arm, 1 OCPU / 6 GB, a 100 GB boot volume. Phoenix has had no room since 2026-12-08.
+//   helios-micro   the small one (Tony 2026-12-28): x86, 1/8 OCPU / 1 GB, a 50 GB boot volume.
+// It ONLY launches. The big VM's setup (bootstrap.sh: Helios, the deploy key, the VM's secrets) stays on the PC, whose
+// task "TradeHub Helios VM" finds it the next time the PC is on. The PC never launches, so the two never race. The small
+// VM gets no job until it is measured.
 //
-// ALWAYS FREE ONLY (Tony 2026-12-08): VM.Standard.A1.Flex at 1 OCPU / 6 GB (half the free Arm allowance; smaller asks
-// find room sooner), one 100 GB boot volume, the existing neo-cortex subnet, never a second VM, never a paid shape.
+// ALWAYS FREE ONLY (Tony 2026-12-08): one VM of each name, never a paid shape, both disks together under the free 200 GB
+// (half the free Arm allowance; smaller asks find room sooner), the existing neo-cortex subnet.
 //
-// Each run: one GET for an existing neo-cortex VM. None (or only TERMINATED ones): the newest Ubuntu 24.04 Arm image,
-// the availability domains, then one launch per domain until one takes. "Out of host capacity" tries the next domain;
-// 429 ends the round. Once the VM exists a run is that one read and nothing else (Oracle reads are free; no
-// Cloudflare storage is used): if Oracle ever terminates the VM, this worker grabs a new slot by itself. A STOPPED VM
-// is left alone.
+// Each run asks for each VM on its own: whatever happens to one never stops the other. For each: one GET for an existing
+// VM of its name. None (or only TERMINATED ones): the newest Ubuntu 24.04 image for its shape, the availability domains
+// (for the small one, only those that offer its shape), then one launch per domain until one takes. "Out of host
+// capacity" tries the next domain; 429 ends that VM's round. A VM that exists costs that one read and nothing else
+// (Oracle reads are free; no Cloudflare storage is used); if Oracle ever terminates it, this worker asks again by
+// itself. A STOPPED VM is left alone.
+//
+// A claimed VM sends Tony one alert (quant-bot VmNews, a service binding). It is sent again on the runs of the VM's first
+// hour in case one failed; quant-api pushes each VM once.
 //
 // Secrets (wrangler secret put, CLOUDFLARE_ACCOUNT_ID = account 3; none in this public repo):
 //   OCI_KEY   the API signing key, PKCS#8 PEM (the PC's ~/.oci/oci_api_key.pem)
 //   OCI_CFG   JSON { tenancy, user, fingerprint, region, subnet, sshKey }
 // Missing either: the run logs it and does nothing.
 
-export const NAME = 'neo-cortex';
-export const SHAPE = 'VM.Standard.A1.Flex';
-export const OCPUS = 1, MEM_GB = 6, BOOT_GB = 100;
+export const BIG = Object.freeze({ name: 'neo-cortex', shape: 'VM.Standard.A1.Flex', config: Object.freeze({ ocpus: 1, memoryInGBs: 6 }), bootGB: 100,
+  title: 'Helios: Oracle gave us the big VM', body: 'The free 6 GB cloud VM is claimed. Your PC sets it up the next time it is on.' });
+export const SMALL = Object.freeze({ name: 'helios-micro', shape: 'VM.Standard.E2.1.Micro', bootGB: 50, someDomains: true,
+  title: 'Helios: Oracle gave us the small VM', body: 'The free 1 GB cloud VM is claimed. Tell Claude, so it can be measured and put to work.' });
+export const VMS = [BIG, SMALL];
+export const NEWS_MS = 60 * 60_000;   // how long after its creation a VM's alert is sent again
 
 const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -54,45 +64,71 @@ export async function signedRequest(cfg, key, method, url, body) {
   return { method, headers: out, body };
 }
 
-export function launchBody(cfg, ad, imageId) {
+export function launchBody(cfg, ad, imageId, vm = BIG) {
   return {
     compartmentId: cfg.tenancy,
     availabilityDomain: ad,
-    displayName: NAME,
-    shape: SHAPE,
-    shapeConfig: { ocpus: OCPUS, memoryInGBs: MEM_GB },
-    sourceDetails: { sourceType: 'image', imageId, bootVolumeSizeInGBs: BOOT_GB },
+    displayName: vm.name,
+    shape: vm.shape,
+    ...(vm.config ? { shapeConfig: { ...vm.config } } : {}),
+    sourceDetails: { sourceType: 'image', imageId, bootVolumeSizeInGBs: vm.bootGB },
     createVnicDetails: { subnetId: cfg.subnet, assignPublicIp: true },
     metadata: { ssh_authorized_keys: cfg.sshKey },
   };
 }
 
-// One run. `call(method, url, body)` returns { status, json, text }; `log` records a line. Returns what happened.
-export async function runOnce(cfg, call, { log = console.log } = {}) {
+// One VM's round. `call(method, url, body)` returns { status, json, text }; `log` records a line; `news(vm, id)` tells
+// Tony. Returns what happened.
+export async function runOnce(cfg, call, { log = console.log, vm = BIG, news = async () => {}, now = Date.now() } = {}) {
   const core = `https://iaas.${cfg.region}.oraclecloud.com/20160918`;
   const idn = `https://identity.${cfg.region}.oraclecloud.com/20160918`;
   const ten = encodeURIComponent(cfg.tenancy);
-  const list = await call('GET', `${core}/instances?compartmentId=${ten}&displayName=${NAME}`);
+  const list = await call('GET', `${core}/instances?compartmentId=${ten}&displayName=${vm.name}`);
   if (list.status === 429) { log('rate limited on the instance list; next run'); return 'rate-limited'; }
   if (list.status !== 200) { log(`instance list failed: ${list.status} ${String(list.text).slice(0, 200)}`); return 'error'; }
   const alive = (list.json || []).filter((i) => i.lifecycleState !== 'TERMINATED');
-  if (alive.length) { log(`VM exists (${alive[0].lifecycleState}); nothing to do`); return 'exists'; }
+  if (alive.length) {
+    if (now - Date.parse(alive[0].timeCreated) < NEWS_MS) await news(vm, alive[0].id);
+    log(`VM exists (${alive[0].lifecycleState}); nothing to do`); return 'exists';
+  }
 
-  const imgs = await call('GET', `${core}/images?compartmentId=${ten}&operatingSystem=${encodeURIComponent('Canonical Ubuntu')}&operatingSystemVersion=24.04&shape=${SHAPE}&sortBy=TIMECREATED&sortOrder=DESC&limit=1`);
+  const imgs = await call('GET', `${core}/images?compartmentId=${ten}&operatingSystem=${encodeURIComponent('Canonical Ubuntu')}&operatingSystemVersion=24.04&shape=${vm.shape}&sortBy=TIMECREATED&sortOrder=DESC&limit=1`);
   const image = imgs.status === 200 && imgs.json && imgs.json[0] && imgs.json[0].id;
-  if (!image) { log(`no Ubuntu 24.04 Arm image: ${imgs.status} ${String(imgs.text).slice(0, 200)}`); return 'error'; }
+  if (!image) { log(`no Ubuntu 24.04 image: ${imgs.status} ${String(imgs.text).slice(0, 200)}`); return 'error'; }
   const adr = await call('GET', `${idn}/availabilityDomains?compartmentId=${ten}`);
-  const ads = adr.status === 200 ? (adr.json || []).map((a) => a.name) : [];
+  let ads = adr.status === 200 ? (adr.json || []).map((a) => a.name) : [];
   if (!ads.length) { log(`no availability domains: ${adr.status} ${String(adr.text).slice(0, 200)}`); return 'error'; }
 
+  if (vm.someDomains) {
+    const offers = [];
+    for (const ad of ads) {
+      const sh = await call('GET', `${core}/shapes?compartmentId=${ten}&availabilityDomain=${encodeURIComponent(ad)}&limit=500`);
+      if (sh.status === 200 && (sh.json || []).some((x) => x.shape === vm.shape)) offers.push(ad);
+    }
+    if (!offers.length) { log('no availability domain offers it'); return 'not-offered'; }
+    ads = offers;
+  }
+
   for (const ad of ads) {
-    const r = await call('POST', `${core}/instances`, JSON.stringify(launchBody(cfg, ad, image)));
-    if (r.status === 200 && r.json && r.json.id) { log(`LAUNCHED ${r.json.id} in ${ad}`); return 'launched'; }
+    const r = await call('POST', `${core}/instances`, JSON.stringify(launchBody(cfg, ad, image, vm)));
+    if (r.status === 200 && r.json && r.json.id) { log(`LAUNCHED ${r.json.id} in ${ad}`); await news(vm, r.json.id); return 'launched'; }
     if (r.status === 429) { log(`rate limited at ${ad}; next run`); return 'rate-limited'; }
     if (/capacity/i.test(String(r.text))) { log(`${ad}: out of capacity`); continue; }
     log(`launch failed at ${ad}: ${r.status} ${String(r.text).slice(0, 300)}`); return 'error';
   }
   return 'no-capacity';
+}
+
+// Every VM's round, one after the other; one that throws never stops the next. -> { name: what happened }
+export async function runAll(cfg, call, { log = console.log, news, now } = {}) {
+  const out = {};
+  for (const vm of VMS) {
+    const say = (m) => log(`${vm.name}: ${m}`);
+    const tell = async (v, id) => { try { if (news) await news(v, id); } catch (e) { say('alert failed: ' + e.message); } };
+    try { out[vm.name] = await runOnce(cfg, call, { log: say, vm, news: tell, now }); }
+    catch (e) { say('failed: ' + e.message); out[vm.name] = 'error'; }
+  }
+  return out;
 }
 
 export default {
@@ -109,7 +145,8 @@ export default {
       let json = null; try { json = JSON.parse(text); } catch {}
       return { status: res.status, json, text };
     };
-    await runOnce(cfg, call, { log: (m) => console.log('neo-vm: ' + m) });
+    await runAll(cfg, call, { log: (m) => console.log('neo-vm: ' + m),
+      news: async (vm, id) => { if (!(await env.NEWS.claimed({ id, title: vm.title, body: vm.body }))) throw new Error('quant-api did not take it'); } });
   },
   async fetch() { return new Response('Not found', { status: 404 }); },
 };

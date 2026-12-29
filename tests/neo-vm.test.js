@@ -1,4 +1,4 @@
-// neo-vm (workers3/neo-vm): the worker that asks Oracle for Helios's free Arm VM every 15 minutes. A fake
+// neo-vm (workers3/neo-vm): the worker that asks Oracle for Helios's two free VMs every 15 minutes. A fake
 // Oracle plays every answer; a throwaway RSA key checks the request signature verifies.
 //
 // Run: node tests/neo-vm.test.js
@@ -16,13 +16,14 @@ const ok = (name, cond, extra) => {
 const CFG = { tenancy: 'ocid1.tenancy.oc1..t', user: 'ocid1.user.oc1..u', fingerprint: 'aa:bb', region: 'us-phoenix-1', subnet: 'ocid1.subnet.oc1.phx.s', sshKey: 'ssh-ed25519 AAAA test' };
 
 // A fake Oracle: `instances` is the list answer, `launch` maps each availability domain to { status, text }.
-function oracle({ instances = [], launch = {}, listStatus = 200 } = {}) {
+function oracle({ instances = [], launch = {}, listStatus = 200, offers = ['AD-2'] } = {}) {
   const calls = [];
   const call = async (method, url, body) => {
     calls.push({ method, url, body });
-    if (method === 'GET' && url.includes('/instances?')) return { status: listStatus, json: listStatus === 200 ? instances : null, text: listStatus === 429 ? 'TooManyRequests' : '' };
+    if (method === 'GET' && url.includes('/instances?')) return { status: listStatus, json: listStatus === 200 ? instances.filter((i) => !i.displayName || url.includes('displayName=' + i.displayName)) : null, text: listStatus === 429 ? 'TooManyRequests' : '' };
     if (url.includes('/images?')) return { status: 200, json: [{ id: 'ocid1.image.ubuntu' }], text: '' };
     if (url.includes('/availabilityDomains?')) return { status: 200, json: [{ name: 'AD-1' }, { name: 'AD-2' }, { name: 'AD-3' }], text: '' };
+    if (url.includes('/shapes?')) return { status: 200, json: [{ shape: 'VM.Standard.A1.Flex' }, ...(offers.some((ad) => url.includes('availabilityDomain=' + ad + '&')) ? [{ shape: 'VM.Standard.E2.1.Micro' }] : [])], text: '' };
     if (method === 'POST') {
       const ad = JSON.parse(body).availabilityDomain;
       const r = launch[ad] || { status: 500, text: '{"code":"InternalError","message":"Out of host capacity."}' };
@@ -63,6 +64,41 @@ function oracle({ instances = [], launch = {}, listStatus = 200 } = {}) {
   ok('A1.Flex at 1 OCPU / 6 GB', b.shape === 'VM.Standard.A1.Flex' && b.shapeConfig.ocpus === 1 && b.shapeConfig.memoryInGBs === 6);
   ok('100 GB boot, the existing subnet, public IP, the SSH key', b.sourceDetails.bootVolumeSizeInGBs === 100 && b.createVnicDetails.subnetId === CFG.subnet && b.createVnicDetails.assignPublicIp === true && b.metadata.ssh_authorized_keys === CFG.sshKey);
   ok('named neo-cortex (what the PC task looks for)', b.displayName === 'neo-cortex');
+
+  console.log('the small VM');
+  const m = w.launchBody(CFG, 'AD-2', 'img', w.SMALL);
+  ok('E2.1.Micro, no shape config, its own name, 50 GB', m.shape === 'VM.Standard.E2.1.Micro' && !('shapeConfig' in m) && m.displayName === 'helios-micro' && m.sourceDetails.bootVolumeSizeInGBs === 50);
+  ok('only the two Always Free shapes, disks together inside 200 GB', w.VMS.map((v) => v.shape).join() === 'VM.Standard.A1.Flex,VM.Standard.E2.1.Micro' && w.VMS.reduce((a, v) => a + v.bootGB, 0) <= 200);
+  const small = (x) => x.launches().map((c) => JSON.parse(c.body)).filter((x) => x.displayName === 'helios-micro');
+  o = oracle();
+  let out = await w.runAll(CFG, o.call, quiet);
+  ok('both asked; the small one only where it is offered', out['neo-cortex'] === 'no-capacity' && out['helios-micro'] === 'no-capacity' && o.launches().length === 4 && small(o).length === 1 && small(o)[0].availabilityDomain === 'AD-2');
+  o = oracle({ offers: [] });
+  out = await w.runAll(CFG, o.call, quiet);
+  ok('offered nowhere: never launched', out['helios-micro'] === 'not-offered' && small(o).length === 0);
+  o = oracle({ launch: { 'AD-1': { status: 401, text: '{}' } } });
+  out = await w.runAll(CFG, o.call, quiet);
+  ok('an error on the big one does not stop the small one', out['neo-cortex'] === 'error' && small(o).length === 1);
+  const o2 = oracle();
+  out = await w.runAll(CFG, async (me, u, bo) => { if (u.includes('displayName=neo-cortex')) throw new Error('network'); return o2.call(me, u, bo); }, quiet);
+  ok('nor does a thrown one', out['neo-cortex'] === 'error' && small(o2).length === 1);
+  o = oracle({ instances: [{ displayName: 'helios-micro', lifecycleState: 'RUNNING' }] });
+  out = await w.runAll(CFG, o.call, quiet);
+  ok('the small one exists: never a second, the big one still asked', out['helios-micro'] === 'exists' && small(o).length === 0 && o.launches().length === 3);
+
+  console.log('the alert');
+  const told = [], news = async (v, id) => { told.push(v.name + ' ' + id); };
+  o = oracle({ launch: { 'AD-2': { status: 200, text: '{"id":"new"}' } } });
+  await w.runAll(CFG, o.call, { ...quiet, news });
+  ok('each claimed VM is told', told.join() === 'neo-cortex new,helios-micro new', told.join());
+  const T = Date.parse('2026-12-29T00:00:00Z'), at = (min) => oracle({ instances: [{ id: 'x', displayName: 'helios-micro', lifecycleState: 'RUNNING', timeCreated: new Date(T - min * 60000).toISOString() }] });
+  told.length = 0; await w.runAll(CFG, at(30).call, { ...quiet, news, now: T });
+  ok('told again in its first hour', told.join() === 'helios-micro x', told.join());
+  told.length = 0; await w.runAll(CFG, at(90).call, { ...quiet, news, now: T });
+  ok('and not after it', told.length === 0);
+  o = oracle({ launch: { 'AD-2': { status: 200, text: '{"id":"new"}' } } });
+  out = await w.runAll(CFG, o.call, { ...quiet, news: async () => { throw new Error('down'); } });
+  ok('a failed alert never undoes the claim', out['neo-cortex'] === 'launched' && out['helios-micro'] === 'launched');
 
   console.log('signature');
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
