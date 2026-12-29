@@ -239,6 +239,10 @@ here in full and wins over any older doc:
 - **Morning scalps** ("continue Morning scalps"; Batch 23, 2026-12-28, CL then MS0-MS7: claim a free Oracle VM first, then Helios scalps the
   open): read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\open-scalp.md`; artifact chapter `#openscalp` (chapter 45) + the repo copy.
   **Studied 2026-12-29: nothing beat the opening costs (0 of 126), so no opening scalp trades;** a daily shadow record and a weekly review run on the PC. The big VM is still being asked for.
+- **Bank and re-enter, the Scanner's Debrief, better charts** (Batches 25-27, 2026-12-29, all **COMPLETE**): any change to the shared chart
+  (`ui/chart.js`: replay, drawing tools, indicators, linked crosshairs) = read `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\better-charts.md` and run its §1 checklist. No Vela code and
+  no credit or watermark on charts (Tony). Scanner ▸ Debrief: `scanner-debrief.md` beside it. Selling at a checkpoint and re-entering was tested
+  and lost to simply holding: `recycle.md`, not used.
 - **A new PC** ("I switched PCs", "set up TradeHub here"; rulebook 21): clone A1 and A1-Priv side by side, then run
   `C:\Users\antho\Desktop\A1-Priv\tools\pc-setup.ps1`; what stays local and why is A1-Priv
   `docs/TradeHub/new-pc.md` (keep it true: anything new that lives only on a PC joins it in the same change).
