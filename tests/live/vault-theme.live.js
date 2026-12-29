@@ -197,7 +197,7 @@ const row = (name) => `[...document.querySelectorAll('#kc-conns-list .kc-item-ro
   ok('grip drag grows the box ~70px', t0 && t1 && Math.abs(t1.h - t0.h - 70) <= 6, t0 && t1 && (t0.h + ' -> ' + t1.h));
   ok('height stored per box (a1.h.vault.kc-f-info)', (await evalJs(c, `return localStorage.getItem('a1.h.vault.kc-f-info');`)) === String(Math.round(t1.h)), await evalJs(c, `return Object.keys(localStorage).filter(function(k){return k.indexOf('a1.h.')===0;});`));
   const mod = JSON.parse(await evalJs(c, `var m=document.querySelector('.kc-modal'), o=document.querySelector('.kc-overlay'); return JSON.stringify({ bg: getComputedStyle(m).backgroundColor, ov: getComputedStyle(o).backgroundColor, blur: getComputedStyle(o).backdropFilter, title: getComputedStyle(document.querySelector('.kc-modal-title')).color });`));
-  ok('connection modal is MAGI\'s dialog (s1 box, .62 backdrop, 2px blur)', mod.bg === 'rgb(35, 35, 39)' && /0\.62/.test(mod.ov) && /blur\(2px\)/.test(mod.blur), mod);
+  ok('connection modal is MAGI\'s dialog (s1 box) on the shared popup backdrop (popups.js)', mod.bg === 'rgb(35, 35, 39)' && /0\.6\)/.test(mod.ov) && /blur\(7px\)/.test(mod.blur), mod);
   await shot(c, 'connection-modal');
   await evalJs(c, `kcCloseModal(); return 1;`);
 

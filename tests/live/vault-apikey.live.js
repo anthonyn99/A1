@@ -380,7 +380,7 @@ const panelHtml = `document.getElementById('vault-apikeys-panel').innerHTML`;
   await nav(c, BASE + '../../Vault/popup.html');
   await sleep(600);
   ok(await evalJs(c, `!!document.getElementById('tab-api')`), 'popup has an API Keys tab');
-  ok(await waitFor(c, `[...document.querySelectorAll('.tab')].map(t => t.dataset.panel).join(',') === 'links,apikeys,iddocs,passwords,payments'`), "popup tabs follow the app's tab order", await evalJs(c, `[...document.querySelectorAll('.tab')].map(t => t.dataset.panel).join(',')`));
+  ok(await waitFor(c, `[...document.querySelectorAll('.tab')].map(t => t.dataset.panel).join(',') === 'links,apikeys,iddocs,passwords,payments,lifehub'`), "popup tabs follow the app's tab order", await evalJs(c, `[...document.querySelectorAll('.tab')].map(t => t.dataset.panel).join(',')`));
   ok(await evalJs(c, `getComputedStyle(document.getElementById('scroll')).scrollbarWidth`) === 'none', 'popup uses the themed scrollbar');
   await evalJs(c, `document.getElementById('tab-api').click(); true`);
   ok(await waitFor(c, `!document.getElementById('panel-apikeys').classList.contains('hidden') && !!document.querySelector('#panel-apikeys .pw-input')`), 'API Keys tab shows the unlock form');
