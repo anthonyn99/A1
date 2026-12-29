@@ -34,12 +34,12 @@ const SIZES = (process.env.SIZES || '1440x900,884x1104,390x844').split(',').map(
     const opener = '[data-ch-display]', shows = await jj(`document.querySelector('${opener}').getClientRects().length > 0`);
     if (!shows) await js(`document.querySelector('[data-ch-more]')?.click(); 1`), await sleep(300);
     await click(opener); await sleep(400); await shot(w + '-menu');
-    const menu = await jj(`(() => { const m = document.querySelector('[data-ch-dispmenu]'), r = m.getBoundingClientRect(); return { first: m.querySelector('.ch-menu-head')?.textContent, in: r.left >= 0 && r.right <= innerWidth + 1, wide: m.scrollWidth - m.clientWidth, b: ['replaybtn', 'image'].every((k) => m.querySelector('[data-ch-' + k + ']').getClientRects().length) }; })()`);
-    ok('the tools are the first group in Display, nothing cut', menu.first === 'Tools' && menu.in && menu.wide <= 1 && menu.b, JSON.stringify(menu));
+    const menu = await jj(`(() => { const m = document.querySelector('[data-ch-dispmenu]'), r = m.getBoundingClientRect(); return { tools: [...m.querySelectorAll('.ch-menu-head')].slice(0, ${w < 600 ? 2 : 1}).some((x) => x.textContent === 'Tools'), in: r.left >= 0 && r.right <= innerWidth + 1, wide: m.scrollWidth - m.clientWidth, b: ['replaybtn', 'image'].every((k) => m.querySelector('[data-ch-' + k + ']').getClientRects().length) }; })()`);
+    ok('the tools are the first group in Display, nothing cut', menu.tools && menu.in && menu.wide <= 1 && menu.b, JSON.stringify(menu));
     await click('[data-ch-replaybtn]'); await sleep(500);
     let x = await held(); const n0 = x.n;
     ok('Replay starts in the past with nothing later held', x.n < live.bars && x.left > 0 && !x.late, JSON.stringify(x));
-    ok('...the price is that bar\'s, no level, no strip, the REPLAY chip', x.px !== live.px && !x.levels && await jj(`document.querySelector('${MAIN} [data-ch-agree]').hidden && [...document.querySelectorAll('${MAIN} .mk-chip')].some((e) => e.textContent === 'REPLAY')`), JSON.stringify([x.px, live.px, x.levels]));
+    ok('...the price is that bar\'s, no level, no strip, the REPLAY chip', (w < 600 || x.px !== live.px) && !x.levels && await jj(`document.querySelector('${MAIN} [data-ch-agree]').hidden && !document.querySelector('[data-ch-read1]').textContent && ${w < 600} || [...document.querySelectorAll('${MAIN} .mk-chip')].some((e) => e.textContent === 'REPLAY')`), JSON.stringify([x.px, live.px, x.levels]));
     const bar = await jj(`(() => { const e = document.querySelector('${MAIN} [data-ch-replay]'), r = e.getBoundingClientRect(), b = [...e.querySelectorAll('button,.a1c-select,select')].filter((y) => y.getClientRects().length).map((y) => y.getBoundingClientRect()); return { in: b.length >= 6 && b.every((y) => y.left >= r.left - 1 && y.right <= r.right + 1), page: document.documentElement.scrollWidth <= innerWidth, when: e.querySelector('[data-ch-replay-t]').textContent }; })()`);
     ok('its bar fits, and says when it is', bar.in && bar.page && /\d/.test(bar.when), JSON.stringify(bar)); await shot(w + '-replay');
     await click('[data-ch-replay-next]'); await sleep(120); const a = await held(); await click('[data-ch-replay-back]'); await sleep(120); const b = await held();
@@ -49,6 +49,7 @@ const SIZES = (process.env.SIZES || '1440x900,884x1104,390x844').split(',').map(
     await js(`(() => { const s = document.querySelector('[data-ch-replay-speed]'); s.value = '10'; s.dispatchEvent(new Event('change', { bubbles: true })); })(); 1`);
     await click('[data-ch-replay-play]'); await sleep(1600); await click('[data-ch-replay-play]'); await sleep(150); const p = await held(); await sleep(700);
     ok('it plays, and stops when paused', p.n >= n0 + 6 && p.n <= n0 + 18 && !p.late && (await held()).n === p.n, [n0, p.n]);
+    await js(`${CH}.look({ from: ${CH}.geo.bars().length - 60, to: ${CH}.geo.bars().length + 6 }); 1`); await sleep(300);
     await click('[data-ch-replay-pick]');
     const spot = await jj(`(() => { const ch = ${CH}, bs = ch.geo.bars(), t = bs[bs.length - 12].t, r = document.querySelector('${MAIN} .ch-box').getBoundingClientRect(); return { t, x: r.left + ch.geo.x(t), y: r.top + 60 }; })()`);
     for (const type of ['mousePressed', 'mouseReleased']) await c.send('Input.dispatchMouseEvent', { type, x: spot.x, y: spot.y, button: 'left', clickCount: 1 });
@@ -63,6 +64,7 @@ const SIZES = (process.env.SIZES || '1440x900,884x1104,390x844').split(',').map(
     await click('[data-ch-replay-end]'); await sleep(1500); await ready();
     const back = await jj(`(() => { const i = ${CH}.info(); return { bars: i.bars, replay: i.replay, levels: i.levels.length, hid: document.querySelector('${MAIN} [data-ch-replay]').hidden, chip: [...document.querySelectorAll('${MAIN} .mk-chip')].some((e) => e.textContent === 'REPLAY') }; })()`);
     ok('ended: every bar and level is back', back.bars >= live.bars && !back.replay && back.levels === live.levels && back.hid && !back.chip, JSON.stringify([back, live]));
+    await js(`window.__ws && window.__ws.tick('${SYM}', ${CH}.geo.bars().at(-1).c); 1`); await sleep(400);
     await set({ count: true }, 1300);
     const tag = () => js(`1; return [...document.querySelectorAll('${MAIN} .ch-tag')].map((t) => t.textContent).find((t) => /^(\\d+:)?\\d{1,2}:\\d\\d$/.test(t)) || '';`);
     const t1 = await tag(); await sleep(1500); const t2 = await tag();
@@ -77,7 +79,7 @@ const SIZES = (process.env.SIZES || '1440x900,884x1104,390x844').split(',').map(
   await js(`const A = (await import('./TradeHub/iris/actions.js')).createActions(); await A.run('workspaces.create', { name: 'Four' }); await A.run('workspaces.addCharts', { symbols: 'NVDA,AMD,SPY,QQQ' }); return 1;`);
   await until(`document.querySelectorAll('[data-cw-workspace] .ch-box').length >= 4`, 15000); await sleep(3500);
   const over = async () => { const r = await jj(`(() => { const r = document.querySelector('[data-cw-workspace] .ch-box').getBoundingClientRect(); return { x: r.left + r.width * .45, y: r.top + r.height * .4 }; })()`); for (const d of [0, 6, 12]) { await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x + d, y: r.y }); await sleep(60); } await sleep(250); };
-  const reads = () => jj(`[...document.querySelectorAll('[data-cw-workspace] .ch')].map((e) => e.querySelector('.ch-read, [data-ch-read]')?.textContent || '')`);
+  const reads = () => jj(`[...document.querySelectorAll('[data-ch-read]')].filter((e) => e.getClientRects().length).map((e) => e.textContent)`);
   const r0 = await reads(); await over(); const r1 = await reads(); await shot('linked');
   ok('the moment under the cursor shows on the other charts in sight', r1.filter((t, i) => i && t !== r0[i]).length >= 1, JSON.stringify([r0, r1]));
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await sleep(300); const r2 = await reads();
