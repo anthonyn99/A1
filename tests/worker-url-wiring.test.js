@@ -55,6 +55,7 @@ ACCT2['shruti-drive'] = 'Shruti/worker';
 // The private programs' host is a Worker too, deployed from the A1-Priv repo
 // (its wrangler.toml pins account 1). Known by name even without a checkout.
 ACCT1['a1-priv'] = '../A1-Priv';
+ACCT1['riftlab'] = '../RiftLab';   // its own private repository's site
 
 section('Both lanes were discovered');
 t('workers/ has workers', Object.keys(ACCT1).length > 0, Object.keys(ACCT1).length + ' found');
