@@ -46,7 +46,8 @@ async function reap() {
   if (own) {
     for (const pid of browserPids()) {
       if (process.platform !== 'win32') { try { process.kill(pid, 'SIGKILL'); } catch (e) {} continue; }
-      try { execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore', timeout: 10000, windowsHide: true }); } catch (e) {}
+      // never /T: Windows reuses process ids, so "its children" can be a stranger (the A1-Priv auto-sync watcher, 2026-12-29); the browser's own processes end with it
+      try { execSync(`taskkill /PID ${pid} /F`, { stdio: 'ignore', timeout: 10000, windowsHide: true }); } catch (e) {}
     }
   } else {
     let list = [];

@@ -22,6 +22,8 @@ ok('the watchdog is never started through conhost', !/spawn\(\s*conhost/.test(SR
 ok('the watchdog starts as a plain detached node', /spawn\(process\.execPath, args, \{ detached: true, stdio: 'ignore', windowsHide: true \}\)/.test(SRC));
 ok('its console tools never open a window', (SRC.match(/execSync\(/g) || []).length === (SRC.match(/windowsHide: true \}\)/g) || []).length - 1);
 
+for (const f of ['cdp.js', 'cdp-reaper.js']) ok(f + ' closes only its own browser, never a process tree (ids are reused)', !/taskkill[^`]*\/T/i.test(fs.readFileSync(path.join(__dirname, 'live', f), 'utf8')));
+
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 (async () => {
@@ -38,7 +40,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { 
   let gone = false;
   for (let i = 0; i < 40 && !gone; i++) { await new Promise((r) => setTimeout(r, 500)); gone = !alive(fake.pid); }
   ok('the watchdog closes the browser after the run is gone', gone);
-  if (!gone) { try { execSync(`taskkill /PID ${fake.pid} /T /F`, { stdio: 'ignore', windowsHide: true }); } catch (e) {} }
+  if (!gone) { try { execSync(`taskkill /PID ${fake.pid} /F`, { stdio: 'ignore', windowsHide: true }); } catch (e) {} }
   done();
 })();
 
