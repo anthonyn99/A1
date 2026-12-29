@@ -276,7 +276,7 @@ function checkBot(spec, e, shadow = false, approvedSessions = []) {
   if (s.kind === 'conviction') { if (!(s.min >= BOT_RISK_BAND.min && s.max <= BOT_RISK_BAND.max)) e.push(`conviction sizing stays inside ${BOT_RISK_BAND.min}-${BOT_RISK_BAND.max}% of the book`); }
   else if (s.kind === 'fixedRisk') { if (!(s.value >= BOT_RISK_BAND.min && s.value <= BOT_RISK_BAND.max)) e.push(`fixed risk stays inside ${BOT_RISK_BAND.min}-${BOT_RISK_BAND.max}% of the book`); }
   else if (!(shadow && (s.kind === 'equal' || s.kind === 'percent'))) e.push('the bot sizes by conviction (or a fixed risk inside the band)');
-  if (spec.rebalance && spec.rebalance !== 'none') e.push('the bot does not rebalance');
+  if (spec.rebalance && spec.rebalance !== 'none') e.push('the bot does not rebalance'); if (spec.exit && spec.exit.recycle && !shadow) e.push('the bot does not bank and re-enter: that exit runs in shadow only (docs/TradeHub/recycle.md)');
   // Shadow only for now (Tony 2026-12-05: "dont paper trade this yet just shadow"): no market-on-close orders in the bot.
   if (spec.entryAt === 'close' && !shadow) e.push('the bot does not place entries at the close yet: a close entry runs in shadow only');
   for (const r of rulesOf(spec)) {
