@@ -1,0 +1,173 @@
+Requests per day (UTC), per worker:
+  2026-12-24  total 6636  quant-api 6133, index-backups 167, trade-dashboard 146, magi-link 91, taskhub-weather-api 80, shruti-drive 19
+  2026-12-25  total 2025  quant-api 1828, magi-link 79, index-backups 71, taskhub-weather-api 42, trade-dashboard 5
+  2026-12-26  total 7729  quant-api 7488, index-backups 112, magi-link 87, taskhub-weather-api 28, trade-dashboard 13, shruti-drive 1
+  2026-12-27  total 3156  quant-api 2708, index-backups 253, taskhub-weather-api 107, magi-link 86, trade-dashboard 2
+  2026-12-28  total 8844  quant-api 8521, index-backups 200, magi-link 53, taskhub-weather-api 52, trade-dashboard 18
+  2026-12-29  total 1287  quant-api 1285, trade-dashboard 2
+
+By location and outcome (last 2 days):
+  trade-dashboard: MCI/success 12, DEN/success 7, ORD/success 1, FRA/success 1, LAX/success 1
+  quant-api: MCI/success 6621, DEN/success 1287, SLC/success 911, LAX/success 893, ORD/success 830, MAD/success 662, MXP/success 410, IAD/success 165, KIX/success 155, SEA/success 144
+  taskhub-weather-api: ATL/success 111, MCI/success 37, DEN/success 5, SLC/success 4, DFW/success 2
+  magi-link: MCI/success 71, DEN/success 44, ATL/success 17, SLC/success 7
+  index-backups: MCI/success 211, DEN/success 130, ATL/success 107, SLC/success 5
+
+quant-api by hour and location:
+  12-28T20:00  NRT 1, LAX 17, HKG 2, ORD 16, MAD 12, SIN 4, FRA 1, MSP 5, MXP 7, ATL 1, DFW 4, MCI 400, KIX 1
+  12-28T21:00  FRA 2, ORD 17, MXP 6, HKG 3, SIN 2, MSP 18, CDG 1, MCI 614, LAX 15, KIX 2, MAD 14
+  12-28T22:00  HKG 2, MXP 10, KIX 2, MAD 15, EWR 14, MCI 3, LAX 16, ORD 15
+  12-28T23:00  MCI 342, KIX 4, ORD 13, IAD 12, LAX 14, MAD 11, SIN 4, HKG 5, MXP 18
+  12-29T00:00  MCI 693, SIN 1, HKG 5, MAD 10, KIX 2, LAX 19, MXP 3, ORD 20
+  12-29T01:00  ORD 17, HKG 1, MXP 7, KIX 5, SIN 3, LAX 96, MAD 13, MCI 339
+  12-29T02:00  MAD 7, HKG 3, KIX 1, LAX 8, SIN 1, ORD 23, MXP 7, MCI 1
+
+quant-api ledger (outside calls per provider per day):
+  refused: [{"code":7403,"message":"The given account is not valid or is not authorized to access this service"}]
+
+quant-api provider health (last answers):
+  refused: [{"code":7403,"message":"The given account is not valid or is not authorized to access this service"}]
+
+Per hour, 2026-12-28 (UTC):
+  00:00  quant-api 61
+  01:00  quant-api 60
+  02:00  quant-api 120, index-backups 26, taskhub-weather-api 8, trade-dashboard 2
+  03:00  quant-api 81, index-backups 7, taskhub-weather-api 6, magi-link 3
+  04:00  quant-api 76, index-backups 9, taskhub-weather-api 2, magi-link 1
+  05:00  quant-api 59, index-backups 1
+  06:00  quant-api 68, index-backups 3
+  07:00  quant-api 60, index-backups 1
+  08:00  quant-api 61, index-backups 1
+  09:00  quant-api 59, index-backups 3
+  10:00  quant-api 61, index-backups 1, magi-link 1
+  11:00  quant-api 215, index-backups 2
+  12:00  quant-api 61, index-backups 15, taskhub-weather-api 2, trade-dashboard 1
+  13:00  quant-api 861, index-backups 50, trade-dashboard 6, magi-link 5, taskhub-weather-api 3
+  14:00  quant-api 441, magi-link 4, taskhub-weather-api 2, index-backups 1, trade-dashboard 1
+  15:00  quant-api 946, magi-link 4, taskhub-weather-api 4, index-backups 1
+  16:00  quant-api 693, index-backups 9, magi-link 5, taskhub-weather-api 3
+  17:00  quant-api 889, index-backups 17, magi-link 3, trade-dashboard 3
+  18:00  quant-api 859, index-backups 14, taskhub-weather-api 6, magi-link 4, trade-dashboard 2
+  19:00  quant-api 1125, magi-link 3, taskhub-weather-api 2
+  20:00  quant-api 471, index-backups 5, taskhub-weather-api 4, magi-link 4, trade-dashboard 1
+  21:00  quant-api 694, index-backups 22, taskhub-weather-api 10, magi-link 8, trade-dashboard 1
+  22:00  quant-api 77, index-backups 12, magi-link 7, trade-dashboard 1
+  23:00  quant-api 423, magi-link 1
+
+Per hour, 2026-12-29 (UTC):
+  00:00  quant-api 753, trade-dashboard 2
+  01:00  quant-api 481
+  02:00  quant-api 51
+
+D1 rows per day (UTC), per database:
+  2026-12-24  25323b25  written 8718  read 667381  (7929 writes, 19103 reads)
+  2026-12-24  8d3070ca  written 47  read 476  (20 writes, 39 reads)
+  2026-12-25  25323b25  written 3186  read 264932  (2853 writes, 2530 reads)
+  2026-12-25  8d3070ca  written 41  read 490  (18 writes, 36 reads)
+  2026-12-26  25323b25  written 96241  read 1870246  (35962 writes, 21692 reads)
+  2026-12-26  8d3070ca  written 54  read 728  (22 writes, 42 reads)
+  2026-12-27  25323b25  written 344  read 1635220  (331 writes, 3567 reads)
+  2026-12-27  8d3070ca  written 20  read 392  (8 writes, 22 reads)
+  2026-12-28  25323b25  written 3487  read 2639898  (2905 writes, 27639 reads)
+  2026-12-28  8d3070ca  written 31  read 523  (13 writes, 32 reads)
+  2026-12-29  25323b25  written 988  read 67435  (533 writes, 4585 reads)
+
+D1 rows written per hour, today (UTC):
+  00:00  25323b25  157  (133 writes)
+  01:00  25323b25  825  (394 writes)
+  02:00  25323b25  6  (6 writes)
+
+quant-api call counter, rows written and the minutes with any:
+  2026-12-24  3052 rows in 110 minutes
+  2026-12-25  180 rows in 33 minutes
+  2026-12-26  4560 rows in 104 minutes
+  2026-12-27  105 rows in 28 minutes
+  2026-12-28  533 rows in 139 minutes
+  2026-12-29  53 rows in 14 minutes
+
+D1 statements that wrote the most rows, 2026-12-24 (UTC):
+     3052  25323b25  INSERT INTO usage (day, service, n) VALUES (?, ?, ?) ON CONFLICT (day, service) DO UPDATE SET n = n + excluded.n
+     1259  25323b25  INSERT INTO short_volume (symbol, day, short, total) VALUES (?, ?, ?, ?) ON CONFLICT (symbol, day) DO UPDATE SET short = excluded.short, total = exclu
+      784  25323b25  INSERT INTO bars_meta (symbol, tf, first_t, last_t, provider, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (symbol, tf) DO UPDATE SET first_t = excluded.
+      397  25323b25  INSERT INTO provider_health (provider, ok, status, latency_ms, detail, at, ok_at, fails, skip_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (p
+      351  25323b25  INSERT INTO signals (id, symbol, setup, horizon, dir, at, expires, verdict, score, regime, by, created, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+      311  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, ?, ?, ?, ?, NULL, NULL) ON CONFLICT (symbol, part) DO UPDATE SET at 
+      243  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, ?, 0, ?, '{}', ?, ?) ON CONFLICT (symbol, part) DO UPDATE SET error 
+      220  25323b25  INSERT INTO meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at
+      165  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error) VALUES (?, 'metric', ?, 'finnhub', ?, NULL) ON CONFLICT (symbol, part) DO UPDATE SET at
+      109  25323b25  UPDATE signals SET status = ?, done = ?, r = ?, taken = COALESCE(?, taken), graded_at = ?, grade = ? WHERE id = ? AND done = 0
+       63  25323b25  INSERT INTO macro_series (id, at, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, body = excluded.body
+       54  25323b25  INSERT INTO snapshots (day, slot, due, at, by, body) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (day, slot) DO UPDATE SET due = excluded.due, at = excluded
+       52  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, 'filings', ?, 'sec', ?, NULL, NULL) ON CONFLICT (symbol, part) DO UP
+       48  8d3070ca  INSERT INTO files (id, path, sha, size, mime, enc, chunks, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (path) DO UPDATE SET sha = excluded.sha, si
+
+D1 statements that wrote the most rows, 2026-12-25 (UTC):
+     1617  25323b25  INSERT INTO short_volume (symbol, day, short, total) VALUES (?, ?, ?, ?) ON CONFLICT (symbol, day) DO UPDATE SET short = excluded.short, total = exclu
+      231  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error) VALUES (?, 'metric', ?, 'finnhub', ?, NULL) ON CONFLICT (symbol, part) DO UPDATE SET at
+      204  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, ?, ?, ?, ?, NULL, NULL) ON CONFLICT (symbol, part) DO UPDATE SET at 
+      180  25323b25  INSERT INTO usage (day, service, n) VALUES (?, ?, ?) ON CONFLICT (day, service) DO UPDATE SET n = n + excluded.n
+      118  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, ?, 0, ?, '{}', ?, ?) ON CONFLICT (symbol, part) DO UPDATE SET error 
+       93  25323b25  INSERT INTO provider_health (provider, ok, status, latency_ms, detail, at, ok_at, fails, skip_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (p
+       60  25323b25  INSERT INTO macro_series (id, at, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, body = excluded.body
+       25  25323b25  INSERT INTO meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at
+       24  25323b25  DELETE FROM history_turns WHERE conv IN (SELECT value FROM json_each(?))
+       22  25323b25  UPDATE meta SET v=?, at=? WHERE k=? AND at=?
+        4  25323b25  INSERT INTO meta (k,v,at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v, at=excluded.at WHERE meta.at<=?
+        2  25323b25  INSERT OR IGNORE INTO meta (k, v, at) VALUES (?, ?, ?)
+        2  25323b25  UPDATE alert_fires SET seen = 1 WHERE seen = 0 AND id IN (?)
+        2  8d3070ca  DELETE FROM chunks WHERE sha = ?
+
+D1 statements that wrote the most rows, 2026-12-26 (UTC):
+    88320  25323b25  INSERT INTO earnings (symbol, day, time, eps, est) VALUES (?, ?, ?, ?, ?) ON CONFLICT (symbol, day) DO UPDATE SET time = COALESCE(excluded.time, earni
+     4560  25323b25  INSERT INTO usage (day, service, n) VALUES (?, ?, ?) ON CONFLICT (day, service) DO UPDATE SET n = n + excluded.n
+     3106  25323b25  INSERT INTO earnings_days (day, at, n) VALUES (?, ?, ?) ON CONFLICT (day) DO UPDATE SET at = excluded.at, n = excluded.n
+      350  25323b25  INSERT INTO provider_health (provider, ok, status, latency_ms, detail, at, ok_at, fails, skip_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (p
+      223  25323b25  INSERT INTO bars_meta (symbol, tf, first_t, last_t, provider, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (symbol, tf) DO UPDATE SET first_t = excluded.
+      201  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, ?, 0, ?, '{}', ?, ?) ON CONFLICT (symbol, part) DO UPDATE SET error 
+      198  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, ?, ?, ?, ?, NULL, NULL) ON CONFLICT (symbol, part) DO UPDATE SET at 
+      127  25323b25  INSERT INTO meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at
+      105  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, 'filings', ?, 'sec', ?, NULL, NULL) ON CONFLICT (symbol, part) DO UP
+       61  25323b25  INSERT INTO macro_series (id, at, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, body = excluded.body
+       56  25323b25  DELETE FROM models WHERE provider = 'gemini'
+       40  8d3070ca  INSERT INTO chunks (sha, n, data) VALUES (?, ?, ?)
+       40  8d3070ca  INSERT INTO files (id, path, sha, size, mime, enc, chunks, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (path) DO UPDATE SET sha = excluded.sha, si
+       18  25323b25  DELETE FROM meta WHERE k LIKE 'debrief-search:%' AND at < ?
+
+D1 statements that wrote the most rows, 2026-12-27 (UTC):
+      105  25323b25  INSERT INTO usage (day, service, n) VALUES (?, ?, ?) ON CONFLICT (day, service) DO UPDATE SET n = n + excluded.n
+       84  25323b25  INSERT INTO provider_health (provider, ok, status, latency_ms, detail, at, ok_at, fails, skip_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (p
+       60  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, 'filings', ?, 'sec', ?, NULL, NULL) ON CONFLICT (symbol, part) DO UP
+       45  25323b25  INSERT INTO meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at
+       25  25323b25  INSERT INTO macro_series (id, at, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, body = excluded.body
+       24  25323b25  INSERT INTO earnings_days (day, at, n) VALUES (?, ?, ?) ON CONFLICT (day) DO UPDATE SET at = excluded.at, n = excluded.n
+       12  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, ?, ?, ?, ?, NULL, NULL) ON CONFLICT (symbol, part) DO UPDATE SET at 
+        1  25323b25  INSERT INTO meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at WHERE meta.v <> excluded.v RETURNING at
+
+D1 statements that wrote the most rows, 2026-12-28 (UTC):
+      533  25323b25  INSERT INTO usage (day, service, n) VALUES (?, ?, ?) ON CONFLICT (day, service) DO UPDATE SET n = n + excluded.n
+      433  25323b25  INSERT INTO bars_meta (symbol, tf, first_t, last_t, provider, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (symbol, tf) DO UPDATE SET first_t = excluded.
+      413  25323b25  INSERT INTO provider_health (provider, ok, status, latency_ms, detail, at, ok_at, fails, skip_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (p
+      342  25323b25  INSERT INTO signals (id, symbol, setup, horizon, dir, at, expires, verdict, score, regime, by, created, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+      339  25323b25  INSERT INTO meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at
+      199  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, ?, ?, ?, ?, NULL, NULL) ON CONFLICT (symbol, part) DO UPDATE SET at 
+      165  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, ?, 0, ?, '{}', ?, ?) ON CONFLICT (symbol, part) DO UPDATE SET error 
+      150  25323b25  UPDATE signals SET status = ?, done = ?, r = ?, taken = COALESCE(?, taken), graded_at = ?, grade = ? WHERE id = ? AND done = 0
+       93  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, 'filings', ?, 'sec', ?, NULL, NULL) ON CONFLICT (symbol, part) DO UP
+       58  25323b25  INSERT INTO macro_series (id, at, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, body = excluded.body
+       40  8d3070ca  DELETE FROM chunks WHERE sha = ?
+       40  25323b25  INSERT OR IGNORE INTO meta (k, v, at) VALUES (?, ?, ?)
+       39  25323b25  INSERT INTO alert_fires (rule_id, trigger_key, at, kind, symbol, title, body, url, pushed, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?) ON CONFLICT (
+       32  25323b25  DELETE FROM history_turns WHERE conv IN (SELECT value FROM json_each(?))
+
+D1 statements that wrote the most rows, 2026-12-29 (UTC):
+      113  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, ?, 0, ?, '{}', ?, ?) ON CONFLICT (symbol, part) DO UPDATE SET error 
+       96  25323b25  INSERT INTO signals (id, symbol, setup, horizon, dir, at, expires, verdict, score, regime, by, created, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+       75  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, ?, ?, ?, ?, NULL, NULL) ON CONFLICT (symbol, part) DO UPDATE SET at 
+       53  25323b25  INSERT INTO usage (day, service, n) VALUES (?, ?, ?) ON CONFLICT (day, service) DO UPDATE SET n = n + excluded.n
+       26  25323b25  INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, 'filings', ?, 'sec', ?, NULL, NULL) ON CONFLICT (symbol, part) DO UP
+       22  25323b25  INSERT INTO provider_health (provider, ok, status, latency_ms, detail, at, ok_at, fails, skip_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (p
+       18  25323b25  INSERT INTO meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v, at = excluded.at
+        8  25323b25  UPDATE meta SET v=?, at=? WHERE k=? AND at=?
+        2  25323b25  INSERT OR IGNORE INTO meta (k, v, at) VALUES (?, ?, ?)
+        1  25323b25  INSERT INTO meta (k,v,at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v, at=excluded.at WHERE meta.at<=?
+Tue Dec 29 02:52:40 UTC 2026
