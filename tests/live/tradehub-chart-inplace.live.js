@@ -27,17 +27,18 @@ const P1 = process.env.PART !== '2', P2 = process.env.PART !== '1';
   await size(1440, 900); await boot({ quant: true }); await tab('charts');
   await until(`document.querySelector('[data-charts]') && ${CH} && ${CH}.info().bars > 0`, 20000); await sleep(1200);
   await js(`window.__dump = () => { const ch = ${CH}.chart(); return ch.panes().map((p) => p.getSeries().map((s) => { const o = s.options(); return { k: s.seriesType(), col: o.color || '', st: o.lineStyle, lv: o.lastValueVisible, f: o.priceFormat && o.priceFormat.type, guides: s.priceLines().map((l) => l.options().price), d: s.data() }; })); };
+    window.__shape = () => ${CH}.chart().panes().map((p) => { const q = p.getSeries()[0], v = q.priceScale().getVisibleRange(); return [p.getHeight(), v && v.from, v && v.to]; });
     window.__pic = () => { const x = ${CH}.chart().takeScreenshot(); return x.toDataURL(); };
     window.__diff = async () => { const two = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const c = ${CH}; await two();
       const last = (a) => a.map((p) => p.map((s) => ({ ...s, guides: s.guides.length === 1 ? 0 : s.guides })));   // the main's one line is the last price: it follows the quote
-      const a = last(window.__dump()), pa = window.__pic(), va = c.view(), t = c.get().type; c.set({ type: t === 'bars' ? 'candles' : 'bars' }); c.set({ type: t }); await two(); const b = last(window.__dump()), pb = window.__pic();
+      const a = last(window.__dump()), pa = window.__pic(), va = c.view(), sa = window.__shape(), t = c.get().type; c.set({ type: t === 'bars' ? 'candles' : 'bars' }); c.set({ type: t }); await two(); const b = last(window.__dump()), pb = window.__pic();
       if (a.length !== b.length) return 'panes ' + a.length + ' vs ' + b.length;
       for (let i = 0; i < a.length; i++) { if (a[i].length !== b[i].length) return 'pane ' + i + ': ' + a[i].length + ' vs ' + b[i].length;
         for (let j = 0; j < a[i].length; j++) { const x = a[i][j], y = b[i][j]; for (const k of ['k', 'col', 'st', 'lv', 'f']) if (x[k] !== y[k]) return [i, j, k, x[k], y[k]].join(' '); if (JSON.stringify(x.guides) !== JSON.stringify(y.guides)) return 'guides ' + i + ' ' + j;
           if (x.d.length !== y.d.length) return 'points ' + i + ' ' + j + ' ' + x.d.length + ' ' + y.d.length; for (let q = 0; q < x.d.length; q++) if (JSON.stringify(x.d[q]) !== JSON.stringify(y.d[q])) return 'point ' + [i, j, q, JSON.stringify(x.d[q]), JSON.stringify(y.d[q])].join(' '); } }
       if (pa === pb) return ''; const px = async (u) => { const i = new Image(); i.src = u; await i.decode(); const k = document.createElement('canvas'); k.width = i.width; k.height = i.height; const g = k.getContext('2d'); g.drawImage(i, 0, 0); return [g.getImageData(0, 0, i.width, i.height).data, i.width]; };
       const [x, w] = await px(pa), [y] = await px(pb); let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) + Math.abs(x[i + 3] - y[i + 3]) > 6) { n++; const q = i / 4, X = q % w, Y = (q - X) / w; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
-      return n ? 'the picture differs: ' + JSON.stringify({ n, x0, x1, y0, y1, w, views: [va, c.view()] }) : ''; }; 1`);
+      return n ? 'the picture differs: ' + JSON.stringify({ n, x0, x1, y0, y1, w, views: [va, c.view()], shapes: [sa, window.__shape()] }) : ''; }; 1`);
   const same = async (name) => { const d = await js(`return await window.__diff();`); ok(name + ': the same as built from nothing', d === '', d); };
   const set = async (patch, wait = 250) => { await js(`${CH}.set(${JSON.stringify(patch)}); 1`); await until(`${CH}.info().ready`, 12000); await sleep(wait); };
   const mark = () => js(`window.__held = ${CH}.chart().panes().flatMap((p) => p.getSeries()); return window.__held.length;`);
