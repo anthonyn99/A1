@@ -20,7 +20,7 @@ const NEW = ['structure', 'zones', 'sessionProfile', 'prior', 'helios', 'agree',
     if (/\/bars\?/.test(req.url)) bars++;
     if (!req.url.startsWith(BOT)) return base(req);
     const u = new URL(req.url);
-    if (u.pathname === '/trades' && u.searchParams.get('days') === '365') { asked++; return { json: { ok: true, trades } }; }
+    if (req.method === 'GET' && u.pathname === '/trades' && u.searchParams.get('days') === '365') { asked++; return { json: { ok: true, trades } }; }
     if (u.pathname === '/live/trades') return { json: { ok: true, trades: [], status: null } };
     return bot.handle(req);
   } };
