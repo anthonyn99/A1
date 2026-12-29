@@ -218,7 +218,8 @@ const worker = {
   ok('Notebook.surface refuses a wrong key, layer or color', await js(`return !Notebook.surface('nope','clear') && !Notebook.surface('pb',{roof:'red'}) && !Notebook.surface('pb',{page:'nonsense'}) && !Notebook.surface('pb','glass');`));
   await js(`return Notebook.surface('pb','solid');`);
   const solid = await fills();
-  ok("'solid' is Notebook's own look again", solid.every((a, i) => i === 4 || a === 1), solid);
+  // The list keeps the lumen skin's own tint, and the content box has no fill of its own.
+  ok("'solid' is Notebook's own look again", solid.every((a, i) => i === 2 || i === 4 || a === 1), solid);
   await js(`return Notebook.surface('pb',{page:'rgba(10,20,30,.25)'});`);
   ok('a host sets one layer and the rest keep the clear tints', (await fills())[6] === 0.25 && (await fills())[0] < 1);
   await js(`return Notebook.surface('pb',window.__sf);`);
