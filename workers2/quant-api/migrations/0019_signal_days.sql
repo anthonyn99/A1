@@ -14,9 +14,9 @@ CREATE TABLE IF NOT EXISTS signal_days (
   bad INTEGER NOT NULL,
   at INTEGER NOT NULL,
   PRIMARY KEY (day, horizon, verdict)
-) WITHOUT ROWID;
+);
 CREATE TABLE IF NOT EXISTS signal_day_notes (
   day TEXT PRIMARY KEY,
   body TEXT NOT NULL,
   at INTEGER NOT NULL
-) WITHOUT ROWID;
+);
