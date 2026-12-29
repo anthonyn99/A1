@@ -509,6 +509,20 @@
         return null;
       };
 
+      // Give at every tipping point: rows that moved aside stay there until the
+      // pointer is STICK px clearly back past it (in a grid, past it either way). Switching at one exact pixel, a
+      // hand's own wobble sent them back and forth (2026-12-29).
+      var STICK = 6;
+      // In a grid: slot t only if it is clearly nearer than the slot held now.
+      // dist(i): how far the dragged row is from slot i.
+      var stick = function (t, dist, at) {
+        if (t === to || to < sLo || to > sHi) return t;
+        var a = at(t), b = at(to);
+        if (!a || !b) return t;
+        var apart = Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2));
+        return dist(to) - dist(t) > Math.min(STICK * 2, apart / 2) ? t : to;
+      };
+
       // Same-list placement: MAGI's, along the axis; nearest slot in a grid.
       var placeHome = function () {
         var d = drag(), t = from;
@@ -526,6 +540,8 @@
             var sd = Math.pow(sp0.x - sx, 2) + Math.pow(sp0.y - sy, 2);
             if (sd < sb) { sb = sd; t = si; }
           }
+          var spot = function (i) { return slotsAt(i)[from]; };
+          t = stick(t, function (i) { return Math.sqrt(Math.pow(spot(i).x - sx, 2) + Math.pow(spot(i).y - sy, 2)); }, spot);
         } else if (grid) {
           row.style.transform = lift(pos2(d.dx, d.dy));
           var cx = boxes[from].x + boxes[from].w / 2 + d.dx, cy = boxes[from].y + boxes[from].h / 2 + d.dy, best = Infinity;
@@ -534,6 +550,8 @@
             var dd = Math.pow(b.x + b.w / 2 - cx, 2) + Math.pow(b.y + b.h / 2 - cy, 2);
             if (dd < best) { best = dd; t = i; }
           });
+          var mid = function (i) { return { x: boxes[i].x + boxes[i].w / 2, y: boxes[i].y + boxes[i].h / 2 }; };
+          t = stick(t, function (i) { return Math.sqrt(Math.pow(mid(i).x - cx, 2) + Math.pow(mid(i).y - cy, 2)); }, mid);
         } else {
           var lo = boxes[sLo][P] - boxes[from][P];
           var hi = boxes[sHi][P] + boxes[sHi][S] - (boxes[from][P] + boxes[from][S]);
@@ -544,9 +562,18 @@
           // A neighbour gives way once the dragged row's LEADING edge passes
           // its middle -- by the dragged row's own middle, the first and last
           // slots were out of reach at the list's clamped ends.
-          var lead = boxes[from][P] + v, trail = lead + boxes[from][S];
-          for (var i = sLo; i < from; i++) if (lead < boxes[i][P] + boxes[i][S] / 2) { t = i; break; }
-          if (t === from) for (var j = sHi; j > from; j--) if (trail > boxes[j][P] + boxes[j][S] / 2) { t = j; break; }
+          var slotAt = function (v) {
+            var lead = boxes[from][P] + v, trail = lead + boxes[from][S];
+            for (var i = sLo; i < from; i++) if (lead < boxes[i][P] + boxes[i][S] / 2) return i;
+            for (var j = sHi; j > from; j--) if (trail > boxes[j][P] + boxes[j][S] / 2) return j;
+            return from;
+          };
+          t = slotAt(v);
+          // Moving on switches at once; only going back toward the start needs the give.
+          if (to >= sLo && to <= sHi && (to > from ? t < to : to < from && t > to)) {
+            var st = Math.min(STICK, boxes[t][S] / 4, boxes[to][S] / 4);
+            t = to > from ? Math.min(to, slotAt(v + st)) : Math.max(to, slotAt(v - st));
+          }
         }
         if (t !== to || tgt) {
           to = t;
