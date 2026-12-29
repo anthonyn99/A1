@@ -319,11 +319,11 @@ const q = (value) => JSON.stringify(value);
       assert(changed.ok, JSON.stringify(changed));
       await check('Iris replaces a chart ticker and linked cards follow', `${hasTicker(a, 'META')} && ${hasTicker(level, 'META')} && ${hasTicker(stats, 'META')}`);
       if (width === 1280) {
-        market.state.ai.plan.push({ text: 'DO: workspaces.ticker card=META symbol=MU workspace=Intraday kind=chart' });
+        market.state.iris.plan.push([{ type: 'tool_call', id: 'w1', name: 'workspaces', args: { action: 'ticker', args: { card: 'META', symbol: 'MU', workspace: 'Intraday', kind: 'chart' } } }, { type: 'wait' }, { type: 'done', ok: true, text: 'Changed META to MU.' }]);
         await say('Replace META with MU on the linked chart in Intraday', 'text');
         await check('Iris typed command reaches the right chart and its linked cards', hasTicker(a, 'MU'));
         assert(market.posted.ai.some(({ body }) => body.system.includes('Current interface data') && body.system.includes('Intraday')));
-        market.state.ai.plan.push({ text: 'DO: workspaces.recolor from=blue to=mint' });
+        market.state.iris.plan.push([{ type: 'tool_call', id: 'w2', name: 'workspaces', args: { action: 'recolor', args: { from: 'blue', to: 'mint' } } }, { type: 'wait' }, { type: 'done', ok: true, text: 'Changed the blue group to mint.' }]);
         await say('Recolor the blue group to mint', 'voice');
         await check('Iris voice transcript recolors the whole group', `[${node(a)}, ${node(level)}, ${node(stats)}].every(c => c.dataset.tickerGroup === 'mint')`);
         assert((await run('workspaces.recolor', { from: 'mint', to: 'blue' })).ok);
