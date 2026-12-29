@@ -31,6 +31,8 @@
 //   polls. PUT is a MASKED patch of connections/colmap/savedAt only, so a card
 //   reorder from the Launcher can never wipe the tab order (or any other field
 //   the app adds later).
+//   PUT  /keychain/tabs  ← { tabOrder }                 that field alone (a tab
+//                      dragged in the Launcher; the Vault app listens to the doc)
 //   GET  /links      → { connections, colmap, savedAt }     dashboards/veda_links
 //   PUT  /links      ← { connections, colmap }              (savedAt server-side)
 //
@@ -60,6 +62,7 @@
 const DOC_PATHS = {
   "/keychain": "dashboards/keychain",
   "/": "dashboards/keychain",
+  "/keychain/tabs": "dashboards/keychain",
   "/links": "dashboards/veda_links",
   "/lifehub": "dashboards/lifehub"
 };
@@ -101,6 +104,7 @@ export default {
     try {
       const token = await getGoogleAccessToken(env);
 
+      if (url.pathname === "/keychain/tabs") return await saveTabs(request, docUrl, token);
       if (url.pathname === "/lifehub") return await lifehub(request, docUrl, token);
 
       if (request.method === "GET") {
@@ -145,6 +149,24 @@ export default {
     }
   }
 };
+
+// ── The Vault tab bar's order ─────────────────────────────────────────────────
+// Its own route, so a request without connections can never reach the writer above.
+async function saveTabs(request, docUrl, token) {
+  if (request.method !== "PUT") return json({ error: "method not allowed" }, 405);
+  let body;
+  try { body = await request.json(); } catch { return json({ error: "bad json" }, 400); }
+  const order = body && body.tabOrder;
+  if (!Array.isArray(order) || !order.length || order.length > 40 || new Set(order).size !== order.length ||
+      !order.every((k) => typeof k === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(k))) return json({ error: "bad order" }, 400);
+  const r = await fetch(docUrl + "?updateMask.fieldPaths=tabOrder&currentDocument.exists=true", {
+    method: "PATCH",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: { tabOrder: encode(order) } })
+  });
+  if (!r.ok) return json({ error: "firestore write " + r.status, detail: await r.text() }, 502);
+  return json({ ok: true });
+}
 
 // ── LifeHub's document ────────────────────────────────────────────────────────
 const LIFEHUB_FIELDS = ["v", "rev", "by", "apps", "defaults"];
