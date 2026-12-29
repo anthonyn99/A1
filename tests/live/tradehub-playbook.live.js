@@ -209,6 +209,19 @@ const worker = {
       ok('Stop in Notebook ends Content playback', await js(`return !document.querySelector('.tb-pb-playing') && !document.querySelector('.tb-pb-content iframe').contentWindow.EWMedia.now();`));
     }
   }
+  // See-through (2026-12-29): the surface option, its layers, and the ways it changes.
+  await size(1280, 900); await sleep(600);
+  const fills = () => js(`return JSON.stringify(['#pb-root','#pb-main','#pb-sidebar','#pb-toolbar','#pb-content-area','#pb-root .docx-wrap','#pb-root .docx-sheet'].map(function(s){ var m=getComputedStyle(document.querySelector(s)).backgroundColor.match(/[\\d.]+/g).map(Number); return m.length>3?m[3]:1; }))`).then(JSON.parse);
+  const see = await fills();
+  ok('the Playbook is see-through, layer by layer', see.every((a) => a < 0.8) && see[0] > 0.5 && see[6] > 0.4 && see[1] === 0 && see[5] === 0, see);
+  await js(`window.__sf = window.Notebook.mounts.pb.surface; return 1;`);
+  ok('Notebook.surface refuses a wrong key, layer or color', await js(`return !Notebook.surface('nope','clear') && !Notebook.surface('pb',{roof:'red'}) && !Notebook.surface('pb',{page:'nonsense'}) && !Notebook.surface('pb','glass');`));
+  await js(`return Notebook.surface('pb','solid');`);
+  const solid = await fills();
+  ok("'solid' is Notebook's own look again", solid.every((a, i) => i === 4 || a === 1), solid);
+  await js(`return Notebook.surface('pb',{page:'rgba(10,20,30,.25)'});`);
+  ok('a host sets one layer and the rest keep the clear tints', (await fills())[6] === 0.25 && (await fills())[0] < 1);
+  await js(`return Notebook.surface('pb',window.__sf);`);
   ok('no page errors', errs.length === 0, errs.join(' | '));
 
   c.ws.close();

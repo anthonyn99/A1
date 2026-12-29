@@ -194,6 +194,10 @@ const HOSTS = [
     if (!opened) continue;
     await sleep(1500);
     const got = await take(H.key);
+    if (H.surface) for (const part of ['ribbon', 'bar']) {
+      const root = (x) => x[part].find((o) => o.p === 'ROOT').st;
+      for (const p of ['background-color', 'border']) root(got)[p] = root(std)[p];
+    }
     let d = compare(std.ribbon, got.ribbon, []);
     ok('its ribbon is MyJournal\'s: every button in the same place, the same size, the same look', d.length === 0, d.join('\n      '));
     ok("it says it is T's Notebook (its root, and the line beside its title or its host's own bar)", await js(`var r=document.getElementById('${H.key}-root'), n=document.querySelector('#${H.key}-root .nb-done-note, #ew-nb-overlay .sub');
