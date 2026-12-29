@@ -558,6 +558,19 @@ export async function cancelsSettled(broker, orders, tries = 6, pause = 350) {
   return false;
 }
 
+/** 2026-12-29: an exit that waits on its stop's cancel is kept on the row (order_body.exitDue: { at, why }), so the minute
+ *  check sends it once the shares are free instead of putting the stop back (lib/paper-cycle.js). A daily strategy works
+ *  its exit out at 9:31 ET only, so before this AAPL (bb-fade-swing) stayed held past its 10-bar limit on Dec 28 and 29.
+ *  It is tried for EXIT_RETRY_MIN minutes at most; any other refusal ends it and the stop goes back on. */
+export const EXIT_RETRY_MIN = 15;
+/** The exit still due on this row at `at` (its reason), or null. */
+export function exitDueOf(row, at) {
+  let due = null;
+  try { due = JSON.parse(row.order_body || '{}').exitDue || null; } catch (e) { return null; }
+  return due && typeof due.why === 'string' && Number(due.at) > 0 && at - Number(due.at) <= EXIT_RETRY_MIN * MIN ? due.why : null;
+}
+const clearExitDue = (db, row) => db.prepare("UPDATE bot_order_intents SET order_body = json_remove(order_body, '$.exitDue') WHERE client_id = ? AND json_extract(order_body, '$.exitDue') IS NOT NULL").bind(row.client_id).run();
+
 /** -> true when this trade's exit is accepted or already working; false when it is not (the caller holds new entries). */
 export async function closeIntent(db, broker, row, reason, at, orders) {
   const live = orders.flatMap(legs);
@@ -581,8 +594,14 @@ export async function closeIntent(db, broker, row, reason, at, orders) {
       const released = await cancelsSettled(broker, protection);
       try { result = await broker.close(row.symbol); }
       catch (retry) {
-        // Cancels issued this tick and not yet confirmed: the next minute's check closes it, no alarm.
-        if (fresh && !released && quantityHeld(retry)) return false;
+        // Cancels issued this tick and not yet confirmed: the next minute's check closes it (exitDue), no alarm.
+        if (fresh && !released && quantityHeld(retry)) {
+          // No journal line or alert while it waits (CRDO, 2026-12-08): the exit's own line follows when Alpaca takes it.
+          const since = exitDueOf(row, at) ? JSON.parse(row.order_body).exitDue.at : at;
+          await db.prepare("UPDATE bot_order_intents SET order_body = json_set(COALESCE(order_body, '{}'), '$.exitDue', json(?)) WHERE client_id = ?")
+            .bind(JSON.stringify({ at: since, why: String(reason).slice(0, 200) }), row.client_id).run();
+          return false;
+        }
         try {
           const [position, open] = await Promise.all([broker.position(row.symbol), broker.orders()]);
           if (position) await restoreProtection(db, broker, row, at, position, open);
@@ -600,6 +619,7 @@ export async function closeIntent(db, broker, row, reason, at, orders) {
       symbol: row.symbol, side: row.side, why: reason + '. Alpaca accepted the exit.' });
     return true;
   } catch (e) {
+    await clearExitDue(db, row).catch(() => {});
     await logEvent(db, { key: 'close-error-' + row.client_id + '-' + Math.floor(at / (15 * MIN)), ts: at, kind: 'guard',
       symbol: row.symbol, side: row.side, strategy: row.strategy, version: row.version,
       why: reason + '. Alpaca could not accept the exit: ' + e.message });

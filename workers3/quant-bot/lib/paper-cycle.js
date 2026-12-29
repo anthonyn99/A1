@@ -2,7 +2,7 @@ import { flattenDue, lossCloses } from '../core/risk-book.js';
 import { dayStyle } from '../core/scalp.js';
 import { nyClock } from '../core/clock.js';
 import { reconcile, deployedOf } from './reconcile.js';
-import { clientId, closeIntent, confirmMoves, handOf, liveIntents, nightDue, paperEntries, repairFills, restoreProtection, scaleOutIntent, splitsOf, syncIntents, trailIntent } from './orders.js';
+import { clientId, closeIntent, confirmMoves, exitDueOf, handOf, liveIntents, nightDue, paperEntries, repairFills, restoreProtection, scaleOutIntent, splitsOf, syncIntents, trailIntent } from './orders.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { readMarketContext } from './context.js';
 import { noteSlot } from './lifecycle.js';
@@ -109,7 +109,10 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
       if (carry) protective = false;
       const why = carry ? 'A short carried past its entry session; covering immediately' : nightDue(row) ? 'The stop was hit overnight and the overnight exit did not fill in full; closing the rest at the open'
         : session.open && manualAsk(row) ? MANUAL_WHY : time ? 'End of day: flat by the session close'
-        : lossHit && lossCloses(row.style, L) ? lossWhy : exitReasons.get(row.client_id) || (session.open ? handTarget(row, raw.get(row.symbol)) : null);
+        : lossHit && lossCloses(row.style, L) ? lossWhy : exitReasons.get(row.client_id)
+        // 2026-12-29: an exit worked out earlier that waited on its stop's cancel (lib/orders.js exitDueOf).
+        || (session.open && !split.applied.has(row.client_id) ? exitDueOf(row, scheduledAt) : null)
+        || (session.open ? handTarget(row, raw.get(row.symbol)) : null);
       const pending = working.get(row.client_id);
       // An unfilled entry works for 30 minutes from when it was PLACED. It counted from the signal bar until 2026-12-04:
       // a daily strategy's bar is the previous session's, so every daily limit entry was canceled on the next minute
