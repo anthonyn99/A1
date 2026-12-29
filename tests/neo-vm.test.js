@@ -100,6 +100,17 @@ function oracle({ instances = [], launch = {}, listStatus = 200, offers = ['AD-2
   out = await w.runAll(CFG, o.call, { ...quiet, news: async () => { throw new Error('down'); } });
   ok('a failed alert never undoes the claim', out['neo-cortex'] === 'launched' && out['helios-micro'] === 'launched');
 
+  console.log('the daily cost check');
+  const cost = async (items, status = 200) => { const t = [], asked = []; const r = await w.costCheck(CFG, async (m, u, bo) => { asked.push([m, u, JSON.parse(bo)]); return { status, json: { items }, text: '' }; }, { ...quiet, now: Date.parse('2026-12-30T16:00:05Z'), news: async (v, id) => { t.push(id + '|' + v.title + '|' + v.body); } }); return { r, t, asked }; };
+  const line = (sku, amount, qty = 5) => ({ skuPartNumber: sku, skuName: 'name ' + sku, computedQuantity: qty, computedAmount: amount });
+  let k = await cost([line('B91962', 0), line('B91961', 0)]);
+  ok('free disk speed is told once, by a fixed key', k.r === 'free' && k.t.length === 1 && k.t[0].startsWith('disk-speed-free|'));
+  ok('it reads seven days, grouped by part', k.asked[0][2].timeUsageStarted === '2026-12-23T00:00:00.000Z' && k.asked[0][2].timeUsageEnded === '2026-12-31T00:00:00.000Z' && k.asked[0][2].groupBy[0] === 'skuPartNumber');
+  k = await cost([line('B91962', 0.05), line('B1', 0.02), line('B2', 0)]);
+  ok('any charge is told, once a month, and never called free', k.r === 'charged' && k.t.length === 1 && k.t[0].startsWith('cost-2026-12|') && k.t[0].includes('$0.07'));
+  k = await cost([line('B91961', 0)]); ok('no line for the disk speed yet: nothing is claimed', k.r === 'no-lines' && !k.t.length);
+  k = await cost([], 500); ok('a failed read is an error, not good news', k.r === 'error' && !k.t.length);
+
   console.log('signature');
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }) + 'OCI_API_KEY\n';

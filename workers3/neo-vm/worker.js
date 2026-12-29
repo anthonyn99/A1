@@ -19,6 +19,10 @@
 // A claimed VM sends Tony one alert (quant-bot VmNews, a service binding). It is sent again on the runs of the VM's first
 // hour in case one failed; quant-api pushes each VM once.
 //
+// Once a day (COST_HOUR UTC) it also reads what the account was charged in the last 7 days: Tony is told of any charge (once
+// a month), and, once, that the small VM's disk is really free, the last question before a Pay As You Go upgrade
+// (A1-Priv docs/TradeHub/open-scalp.md CL5).
+//
 // Secrets (wrangler secret put, CLOUDFLARE_ACCOUNT_ID = account 3; none in this public repo):
 //   OCI_KEY   the API signing key, PKCS#8 PEM (the PC's ~/.oci/oci_api_key.pem)
 //   OCI_CFG   JSON { tenancy, user, fingerprint, region, subnet, sshKey }
@@ -131,8 +135,29 @@ export async function runAll(cfg, call, { log = console.log, news, now } = {}) {
   return out;
 }
 
+export const COST_HOUR = 16, DISK_SPEED = 'B91962';   // Oracle's part number for Block Volume Performance Units
+/** The last 7 days' charges by part number -> what it found: 'charged', 'free', 'no-lines', or 'error'. */
+export async function costCheck(cfg, call, { log = console.log, news = async () => {}, now = Date.now() } = {}) {
+  const day = (n) => new Date(Math.floor(now / 86_400_000 + n) * 86_400_000).toISOString();
+  const r = await call('POST', `https://usageapi.${cfg.region}.oci.oraclecloud.com/20200107/usage`, JSON.stringify({ tenantId: cfg.tenancy,
+    timeUsageStarted: day(-7), timeUsageEnded: day(1), granularity: 'DAILY', queryType: 'COST', groupBy: ['skuPartNumber', 'skuName'] }));
+  if (r.status !== 200 || !r.json || !Array.isArray(r.json.items)) { log(`cost check failed: ${r.status} ${String(r.text).slice(0, 200)}`); return 'error'; }
+  const used = r.json.items.filter((i) => Number(i.computedQuantity) > 0), paid = used.filter((i) => Number(i.computedAmount) > 0);
+  log(`cost check: ${used.length} lines, ${paid.length} charged` + (used.length ? ': ' + [...new Set(used.map((i) => `${i.skuPartNumber} ${i.skuName}`))].join('; ').slice(0, 600) : ''));
+  if (paid.length) {
+    const sum = paid.reduce((n, i) => n + Number(i.computedAmount), 0), names = [...new Set(paid.map((i) => i.skuName || i.skuPartNumber))].join(', ').slice(0, 160);
+    await news({ title: 'Helios: Oracle shows a charge', body: `$${sum.toFixed(2)} in the last 7 days (${names}). Don't upgrade; tell Claude.` }, `cost-${new Date(now).toISOString().slice(0, 7)}`);
+    return 'charged';
+  }
+  if (used.some((i) => i.skuPartNumber === DISK_SPEED)) {
+    await news({ title: 'Helios: the Oracle disk is free', body: 'Oracle lists the disk speed at $0.00, so nothing is left to check before Pay As You Go. The steps are in the Morning scalps chapter of the Roadmap.' }, 'disk-speed-free');
+    return 'free';
+  }
+  return 'no-lines';
+}
+
 export default {
-  async scheduled(_event, env) {
+  async scheduled(event, env) {
     let cfg;
     try { cfg = JSON.parse(env.OCI_CFG || ''); } catch { cfg = null; }
     if (!cfg || !env.OCI_KEY || !cfg.tenancy || !cfg.user || !cfg.fingerprint || !cfg.region || !cfg.subnet || !cfg.sshKey) {
@@ -145,8 +170,11 @@ export default {
       let json = null; try { json = JSON.parse(text); } catch {}
       return { status: res.status, json, text };
     };
-    await runAll(cfg, call, { log: (m) => console.log('neo-vm: ' + m),
-      news: async (vm, id) => { if (!(await env.NEWS.claimed({ id, title: vm.title, body: vm.body }))) throw new Error('quant-api did not take it'); } });
+    const log = (m) => console.log('neo-vm: ' + m);
+    const news = async (vm, id) => { if (!(await env.NEWS.claimed({ id, title: vm.title, body: vm.body }))) throw new Error('quant-api did not take it'); };
+    await runAll(cfg, call, { log, news });
+    const at = new Date(event.scheduledTime);
+    if (at.getUTCHours() === COST_HOUR && at.getUTCMinutes() < 15) await costCheck(cfg, call, { log, news }).catch((e) => log('cost check failed: ' + e.message));
   },
   async fetch() { return new Response('Not found', { status: 404 }); },
 };
