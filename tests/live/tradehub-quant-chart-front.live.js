@@ -38,7 +38,7 @@ const TAB = `document.querySelector('[data-charts]').__charts`, CH = `${TAB}.act
     await size(w, h);
     await boot({ quant: true });
     await tab('charts');
-    await until(`${TAB} && ${CH}`, 20000); await settled();
+    await until(`(document.querySelector('[data-charts]') || {}).__charts && ${CH}`, 20000); await settled();
     console.log(`\n${w} px (opens on ${fmt(await info())})`);
     const steps = [{ range: '1D', tf: '5m' }, { tf: '4h' }, { tf: '5m' }, { tf: '1h' }, { tf: '4h' }, { range: '1Y', tf: '1d' }, { tf: '4h' }, { range: '6M' }, { tf: '1d' }, { tf: '4h' }, { symbol: 'MU' }, { tf: '15m' }];
     const seen = [];
@@ -108,7 +108,7 @@ const TAB = `document.querySelector('[data-charts]').__charts`, CH = `${TAB}.act
     for (const round of [1, 2]) {   // round 2 = the device's month store already holds SNDK (Tony's "loading again")
       await boot({ quant: true });
       await tab('charts');
-      await until(`${TAB} && ${CH}`, 20000); await settled();
+      await until(`(document.querySelector('[data-charts]') || {}).__charts && ${CH}`, 20000); await settled();
       for (const tf of ['5m', '1h', '4h', '1d']) {
         await set({ symbol: 'SNDK', range: tf === '1d' ? '1Y' : tf === '4h' ? '6M' : '5D', tf });
         const I = await info();

@@ -288,6 +288,7 @@ const CH = `${TAB}.active()`;
   await js(`var a=${CH}.draw().alerts().find(function(x){return x.kind==='price';}); if (a) ${CH}.center(a.price); 1`);
   await sleep(300);
   const alertY = JSON.parse(await js(`var a=${CH}.draw().alerts().find(function(x){return x.kind==='price';}); return JSON.stringify(a ? ${CH}.geo.y(a.price) : null);`));
+  s = await stage();   // the page may still be settling after the reload: where the chart is now
   if (alertY != null) {
     await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: s.l + s.w * 0.4, y: s.t + alertY, button: 'left', clickCount: 1 });
     await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: s.l + s.w * 0.4, y: s.t + alertY, button: 'left', clickCount: 1 });
@@ -296,7 +297,7 @@ const CH = `${TAB}.active()`;
     ok('Delete on an alert line asks first, in the page', await until(`document.getElementById('uim-ok') && /price alert/.test((document.getElementById('uim-msg')||{}).textContent||'')`, 3000));
     await js(`document.getElementById('uim-ok').click(); 1`);
   }
-  ok('a pressed alert line is selected, and Delete removes it and its rule', alertY != null && await until(`${CH}.info().alerts === 1`, 3000) && api.asked.some((x) => x.p === '/alerts' && x.method === 'DELETE'), JSON.stringify(await info()).slice(0, 200));
+  ok('a pressed alert line is selected, and Delete removes it and its rule', alertY != null && await until(`${CH}.info().alerts === 1`, 3000) && (await (async () => { for (let i = 0; i < 20; i++) { if (api.asked.some((x) => x.p === '/alerts' && x.method === 'DELETE')) return true; await sleep(100); } return false; })()), JSON.stringify(await info()).slice(0, 200));
 
   console.log('\nThe watchlist, mirrored');
   let rounds = 0;
