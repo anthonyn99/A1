@@ -46,9 +46,10 @@ const held = [{ id: 'p1', strategy: 'gap-fade', version: 1, symbol: 'AMD', side:
     await sleep(1200); await shot('short-helios');
     await is('its window\'s SHORT label', '.tbmd-pill', 'color');
     await js("window._tbOps.journal.closeModal(); 1");
+    await tab('scanner'); await until("document.getElementById('tradeboard-root') && [...document.styleSheets].some(function(x){ return /scanner\\.css/.test(x.href||''); })");   // its sheet loads with the tab
     const probe = await js(`var r=document.getElementById('tradeboard-root'), out={}, put=function(cls,attrs){ var e=document.createElement('span'); e.className=cls; for(var k in attrs||{}) e.setAttribute(k,attrs[k]); r.append(e); var s=getComputedStyle(e), v=[s.color,s.backgroundColor]; e.remove(); return v; };
       return { pill: put('nc-pill is-short')[0], word: put('nc-short')[0], scan: put('sc-short')[0], paper: put('pp-chip',{'data-tone':'short'})[0], ticket: put('ot-side is-on',{'data-ot-side':'short'})[1], send: put('ot-go',{'data-tone':'short'})[1], confirm: put('oc-go',{'data-tone':'short'})[1] };`);
     ok('Helios\'s moves and shadow table, the Scanner, Paper, the ticket and its confirmation', Object.values(probe).every((v) => v === ORANGE), probe);
-  } finally { c.close && c.close(); }
+  } finally { try { await c.send('Page.navigate', { url: 'about:blank' }); } finally { c.ws.close(); } }
   console.log(fail ? '\n' + fail + ' failed' : '\nall ok'); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
