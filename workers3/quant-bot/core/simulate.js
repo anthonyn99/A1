@@ -390,19 +390,4 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
   if (equity.length) { eqPrev = value(); equity[equity.length - 1] = [equity[equity.length - 1][0], eqPrev]; }
   return { trades, equity, exposure, capital, unpriced, start: times[0] == null ? null : times[0], end: times.length ? times[times.length - 1] : null, symbols: syms.length };
 }
-
-/** A buy-and-hold curve on `times`: `capital` split equally over `barsList` (each bought at its first bar on or after the
- *  start, cash until then), marked at each time's last known close. */
-export function holdCurve(times, barsList, capital = CAPITAL) {
-  const list = barsList.filter((b) => b && b.length);
-  if (!times.length || !list.length) return [];
-  const share = capital / list.length, ptr = list.map(() => 0), held = list.map(() => null), last = list.map(() => null);
-  return times.map((T) => {
-    let v = 0;
-    list.forEach((b, k) => {
-      while (ptr[k] < b.length && b[ptr[k]].t <= T) { last[k] = b[ptr[k]].c; if (held[k] == null && b[ptr[k]].t >= times[0]) held[k] = share / b[ptr[k]].o; ptr[k]++; }
-      v += held[k] == null ? share : held[k] * last[k];
-    });
-    return [T, v];
-  });
-}
+export { holdCurve } from './hold-curve.js';
