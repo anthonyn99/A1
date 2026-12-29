@@ -37,6 +37,7 @@
 //   GET  /signals?since&status&symbol&limit   { signals }   the scanner's ledger, newest first (lib/signals.js)
 //   POST /signals                  { signals }   new signals; one already stored is left as it is
 //   POST /grades                   { grades }    what happened to open signals
+//   GET/PUT /signal-days          the Scanner's record per session and verdict (lib/signal-days.js)
 //   GET/PUT /calibration           the setups' measured table (lib/backtest.js)
 //   /paper/…                       paper trading on Alpaca's PAPER account (lib/paper.js: the only order code)
 //   GET /backtests, GET /backtests/:id   read-only strategy backtest history
@@ -80,6 +81,7 @@ import * as alpaca from './providers/alpaca.js';
 import { finnhub, publicCom, tiingo } from './providers/others.js';
 import { fail, json } from './lib/http.js';
 import { getSignals, postSignals, postGrades, cortexSignals } from './lib/signals.js';
+import { getSignalDays, putSignalDays } from './lib/signal-days.js';
 import { getCalibration, putCalibration, listBacktests, getBacktest } from './lib/backtest.js';
 import { getDossier, getFundamentals, getIdeas, postIdeas, postShortVolume } from './lib/dossier.js';
 import { getFilings } from './lib/filings.js';
@@ -224,6 +226,8 @@ async function route(req, env, url, ctx) {
   if (p === '/drawings' && m === 'PUT') return putDrawings(env, req);
   if (p === '/alerts' || p.startsWith('/alerts/')) return alertsRoute(req, env, url, p, m);
   if (p === '/signals' && m === 'GET') return getSignals(env, url);
+  if (p === '/signal-days' && m === 'GET') return getSignalDays(env, url);
+  if (p === '/signal-days' && m === 'PUT') return putSignalDays(env, req);
   // New GO signals and graded signals he took raise their alerts after the answer (Phase 14).
   if (p === '/signals' && m === 'POST') return postSignals(env, req, (fresh) => later(ctx, alerts.raise(env, 'signal', fresh).catch((e) => console.warn('signal alerts:', e.message || e))));
   if (p === '/grades' && m === 'POST') return postGrades(env, req, (hits) => later(ctx, alerts.raise(env, 'graded', hits).catch((e) => console.warn('graded alerts:', e.message || e))));
