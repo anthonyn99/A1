@@ -181,6 +181,8 @@
     wellness: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'><rect width='96' height='96' rx='22' fill='#1B1C1E'/><g fill='none' stroke='#8D769A' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'><path d='M26 52c0-10 8-18 18-18s18 8 18 18'/><path d='M22 62h12l5-10 6 20 5-10h24'/></g></svg>",
     // StudyOS (Veda's), V1/StudyOS/assets/icon.svg with single quotes, on one line.
     studyos: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='112' fill='#26272A'/><g transform='translate(-19.4 2.2) scale(5.4)' fill='none' stroke='#B8A2C6' stroke-width='4.4' stroke-linecap='round' stroke-linejoin='round'><path d='M48 22 14 38l34 16 34-16Z'/><path d='M28 46v14c0 6 9 12 20 12s20-6 20-12V46'/><path d='M82 38v18'/></g><circle cx='423.4' cy='337' r='30' fill='#F0B3CB'/></svg>",
+    // RiftLab (its own repo), its favicon, stamped by RiftLab tools/logo.mjs.
+    riftlab: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'><rect width='96' height='96' rx='22' fill='#1a1a1d'/><g transform='translate(9.6 9.6) scale(0.8)'><path fill='#c0aeea' d='M8 48L31 13.5H45L22 48L45 82.5H31Z'/><path fill='#8f7cc4' d='M88 48L65 13.5H51L74 48L51 82.5H65Z'/><path fill='#F0B3CB' d='M48 30L60 48L48 66L36 48Z'/></g></svg>",
     // Orca (ORCA repo, app/web/templates/base.html), its favicon verbatim.
     orca: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'><rect width='96' height='96' rx='22' fill='#1a1a1d'/><g fill='none' stroke='#c0aeea' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'><circle cx='48' cy='48' r='28'/><path d='M31 58C38 56 50 46 56 26C57 40 59 52 67 58Z' fill='#c0aeea' stroke='none'/><path d='M30 59H66'/><path d='M39 69H57' stroke='#dbd0f5'/></g></svg>",
     // Reserv (Veda's, RESERV repo), frontend/public/icon.svg with single quotes, on one line.
@@ -1611,8 +1613,9 @@
   // Programs served from Veda's Cloudflare site are not under A1's or the
   // private host, so they are named by address. Without this their tiles drew
   // the page's favicon at 26px inside a bordered tile, smaller than every
-  // built-in mark.
+  // built-in mark. RiftLab has its own site too.
   var HOSTED_ICONS = [
+    { re: /^https?:\/\/riftlab\.av1\.workers\.dev(?=[\/?#]|$)/i, key: 'riftlab' },
     { re: /^https?:\/\/orca\.vedapatel05\.workers\.dev(?=[\/?#]|$)/i, key: 'orca' },
     { re: /^https?:\/\/reserv\.vedapatel05\.workers\.dev(?=[\/?#]|$)/i, key: 'reserv' },
     { re: /^https?:\/\/tradeboard\.vedapatel05\.workers\.dev\/studyos(?=[\/?#]|$)/i, key: 'studyos' }
@@ -1646,7 +1649,7 @@
     // Automatic, or a built-in icon that no longer exists: the program's own.
     var auto = !ic || ic === 'auto' || (key && !ICONS[key]);
     if (auto) key = a1IconFor(a.url) || localIconFor(a.url);
-    // These three are always their own mark, even if the tile stored a site icon.
+    // These are always their own mark, even if the tile stored a site icon.
     else if (hostedIconFor(a.url)) key = hostedIconFor(a.url);
     if (key && ICONS[key]) { d.innerHTML = iconSvg(key); return d; }
     var cands = [];
@@ -2196,6 +2199,7 @@
     chip('auto', 'Auto', 'Automatic — the program’s own icon, or the site’s');
     ICON_KEYS.forEach(function (k) {
       if (k === 'tradehub' && S.profile === 'veda') return;
+      if (k === 'riftlab' && S.profile === 'veda') return;   // Tony's alone too
       var s = el('span'); s.innerHTML = iconSvg(k);
       chip('a1:' + k, s.firstChild, k);
     });

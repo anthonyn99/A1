@@ -294,6 +294,7 @@ console.log('\nIcons');
     f('https://orca.vedapatel05.workers.dev/') === 'orca' && f('https://reserv.vedapatel05.workers.dev/x') === 'reserv' &&
     f('https://tradeboard.vedapatel05.workers.dev/studyos/') === 'studyos' && iconKeys.includes('orca') && iconKeys.includes('reserv'),
     [f('https://orca.vedapatel05.workers.dev/'), f('https://reserv.vedapatel05.workers.dev/x'), f('https://tradeboard.vedapatel05.workers.dev/studyos/')].join());
+  ok('RiftLab gets its built-in mark on its own site', f('https://riftlab.av1.workers.dev/') === 'riftlab' && f('https://riftlab.av1.workers.dev') === 'riftlab');
   ok('…the rest of that site is not StudyOS', f('https://tradeboard.vedapatel05.workers.dev/') === '');
   ok('an automatic tile on the private host gets its built-in icon (Everwell)', f('https://a1-priv.av1.workers.dev/everwell.html') === 'everwell', f('https://a1-priv.av1.workers.dev/everwell.html'));
   ok('…and on A1\'s host', f('https://anthonyn99.github.io/A1/magi.html') === 'magi');
@@ -318,7 +319,7 @@ console.log('\nIcons');
   // its program's <link rel="icon"> (private-repo pages when that repo is here).
   const PAGES = { oneinbox: '../A1-Priv/oneinbox.html', tradehub: '../A1-Priv/tradehub.html', mylist: 'mylist.html', insight: '../A1-Priv/insight.html', vault: '../A1-Priv/vault.html',
     everwell: '../A1-Priv/everwell.html', shield: 'shield.html', riftiq: '../A1-Priv/riftiq.html', magi: 'magi.html', lockdown: 'lockdown.html', taskhub: 'index.html', wellness: 'V1/wellness.html', studyos: 'V1/studyos.html', shruti: 'Shruti/shruti.html',
-    orca: '../ORCA/app/web/templates/base.html' };
+    orca: '../ORCA/app/web/templates/base.html', riftlab: '../RiftLab/index.html' };
   const svgs = {};
   for (const m of keys.matchAll(/^\s*'?([a-z-]+)'?:\s*"([^"]*)"/gm)) svgs[m[1]] = m[2];
   const favicon = (f) => {
