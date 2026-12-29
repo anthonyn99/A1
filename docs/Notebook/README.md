@@ -423,8 +423,8 @@ Without it Notebook is solid, exactly as before. At mount, or later with
 | `shell` | the whole notebook | the host's page |
 | `list` | the page list | shell |
 | `bar` | the title bar (and the phone's) | shell |
-| `ribbon` | the menus and ribbon | shell |
-| `stage` | the area around the page, the ruler | shell |
+| `stage` | everything under the title bar, around the page | shell |
+| `ribbon` | the menus and ribbon | stage |
 | `page` | the sheet of paper | stage |
 | `field` | the search box | list |
 | `line` | the hairlines between them, the page's edge | |

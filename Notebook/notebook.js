@@ -450,7 +450,7 @@ function applyLook(cfg) {
 // How see-through an instance is (surface option, Notebook.surface; notebook.css "A see-through instance"): 'solid'
 // (the default), 'clear' (the tints below), or { layer: color } over them. A color is anything CSS takes, a host's own
 // variable included. Either side, any host; it works with or without look.
-var SURFACES = { shell: 'rgba(38,37,44,.74)', list: 'rgba(12,11,16,.12)', bar: 'rgba(12,11,16,.24)', ribbon: 'rgba(12,11,16,.16)',
+var SURFACES = { shell: 'rgba(38,37,44,.74)', list: 'rgba(12,11,16,.12)', bar: 'rgba(12,11,16,.24)', ribbon: 'rgba(12,11,16,.06)',
   stage: 'rgba(12,11,16,.2)', page: 'rgba(62,61,70,.6)', field: 'rgba(12,11,16,.2)', line: 'rgba(255,255,255,.08)' };
 function checkSurface(v) {
   if (v == null || v === 'solid' || v === 'clear') return '';

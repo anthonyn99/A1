@@ -8,6 +8,7 @@
 //   - a real mouse over Bold, then a press: hoverfx's lift and sink
 // Only what a host's mount config turns off may be missing (locks: the Lock
 // button; sidebar: the title bar's sidebar toggle); the sync pill is left out, its colour is its state (idle/synced).
+// A host that mounts see-through (surface, TradeHub's) differs in the fill and hairline of the two bars; nothing on them may.
 // A new host goes in HOSTS below.
 //
 // Run: node tests/live/notebook-look.live.js
@@ -124,7 +125,7 @@ const HOSTS = [
       await js(`const b = document.querySelector('#pray-note [data-note-edit], #pray-note [data-rd="edit"], [data-note-edit="prayer"]'); if (b) b.click(); return 1;`);
       return until(`document.querySelector('#ewn-root .docx-toolbar.edit-mode')`, 20000);
     } },
-  { name: 'TradeHub Playbook', key: 'pb', missing: [/#K-btn-lock/],
+  { name: 'TradeHub Playbook', key: 'pb', surface: true, missing: [/#K-btn-lock/],
     async open(c, js, until) {
       await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('a1_sweep_day:tradehub', new Date().toISOString().slice(0,10));
         sessionStorage.setItem('__fakefs_docs', JSON.stringify({ 'dashboards/tradehub_playbook': { _order: ['daily-reminder'], 'e_daily-reminder': ${JSON.stringify(entry('daily-reminder', 'Daily Reminder'))} } })); return 1;`);
@@ -138,7 +139,7 @@ const HOSTS = [
       return until(`document.querySelector('#pb-root .docx-toolbar.edit-mode')`, 10000);
     } },
   // Analysis' prompt editor (Launch): no sidebar, opened in place by the prompt list's Edit.
-  { name: 'TradeHub prompts', key: 'prm', missing: [/#K-btn-lock/, /#K-fullscreen-btn/],
+  { name: 'TradeHub prompts', key: 'prm', surface: true, missing: [/#K-btn-lock/, /#K-fullscreen-btn/],
     async open(c, js, until) {
       await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('a1_sweep_day:tradehub', new Date().toISOString().slice(0,10));
         sessionStorage.setItem('__fakefs_docs', JSON.stringify({ 'dashboards/tradeboard_prompts': { prompts: [{ id: 'p_look', name: 'Look', text: '## Heading' }] },
