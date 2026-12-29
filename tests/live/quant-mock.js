@@ -432,7 +432,9 @@ function quantApi({ forecasts = null, marks = null } = {}) {   // marks (HR7): w
       if (p === '/alerts/order') { const ids = JSON.parse(req.postData).ids; state.alerts = ids.map((id) => state.alerts.find((a) => a.id === id)).filter(Boolean).concat(state.alerts.filter((a) => !ids.includes(a.id))); (posted.orders = posted.orders || []).push(ids); return { json: { ok: true } }; }
       if (p === '/alerts' && req.method === 'POST') { const a = JSON.parse(req.postData).alert, id = a.id || 'a' + (state.alerts.length + 1) + '_' + Math.round(Math.random() * 1e6); state.alerts = state.alerts.filter((x) => x.id !== id).concat([{ ...a, id, active: 1 }]); (posted.alerts = posted.alerts || []).push({ ...a, id }); return { json: { ok: true, id } }; }
       if (p === '/alerts' && req.method === 'DELETE') { const id = u.searchParams.get('id'); state.alerts = state.alerts.filter((x) => x.id !== id); return { json: { ok: true, id } }; }
-      if (p === '/signals' && req.method === 'GET') return { json: { ok: true, signals: state.signals } };
+      // The Scanner's Debrief: its stored rows, and one day's signals (a read with `before`).
+      if (p === '/signal-days' && req.method === 'GET') { if (state.signalDaysDown) return { status: 503, json: { ok: false, error: 'down' } }; return { json: { ok: true, days: [], notes: {}, ...(state.signalDays || {}) } }; }
+      if (p === '/signals' && req.method === 'GET') { const to = Number(u.searchParams.get('before')), from = Number(u.searchParams.get('since')); return { json: { ok: true, signals: to ? [...state.signals, ...(state.olderSignals || [])].filter((x) => x.at >= from && x.at < to) : state.signals } }; }
       if (p === '/signals' && req.method === 'POST') { const b = JSON.parse(req.postData); (posted.signals = posted.signals || []).push(b); for (const x of b.signals) if (!state.signals.some((y) => y.id === x.id)) state.signals.push({ ...x, done: false }); return { json: { ok: true, sent: b.signals.length } }; }
       // Phase 6: calibration, saved backtests.
       if (p === '/calibration' && req.method === 'GET') return { json: { ok: true, calibration: state.calibration } };
