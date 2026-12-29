@@ -82,6 +82,15 @@ const PROBE = `(() => {
       var later=box.lastElementChild.getAnimations().length; box.remove(); return JSON.stringify({ a, later });`));
     ok('what takes a ring\'s place rises in', late.a.every((x) => x === 1), JSON.stringify(late));
     ok('...once: a later redraw stays still', late.later === 0, JSON.stringify(late));
+    console.log('\nPortfolio: Activity, a slow read');
+    await tab('portfolio'); await until(`document.querySelector('.tbv2-bar')`, 8000);
+    const act = JSON.parse(await js(`var real=window.fetch, wait=700, w=[], on=true;
+      window.fetch=function(u){ return /portfolio\\/activities/.test(String(u&&u.url||u)) ? new Promise(r=>setTimeout(()=>r(new Response(JSON.stringify({ok:true,items:[{id:'1',type:'DIVIDENDS',symbol:'NVDA',amount:4.1,date:'${day(-3)}'}]}),{headers:{'Content-Type':'application/json'}})),wait)) : real.apply(this,arguments); };
+      var see=()=>{ if(!on) return; var p=document.querySelector('.tbv2'), e=p&&p.querySelector(':scope>.tb-act,:scope>.tb-act-empty'); if(e){ var b=e.getBoundingClientRect(), k=[!!p.querySelector('.tb-act-empty'),Math.round(b.left),Math.round(b.width)].join(); if(w[w.length-1]!==k) w.push(k); } requestAnimationFrame(see); };
+      requestAnimationFrame(see); [...document.querySelectorAll('.tbv2-bar button')].find(b=>/^Activity/.test(b.textContent.trim())).click();
+      await new Promise(r=>setTimeout(r,1700)); on=false; window.fetch=real; return JSON.stringify(w);`));
+    const [reading, loaded] = [act.filter((x) => x.startsWith('true')), act.filter((x) => x.startsWith('false'))];
+    ok('the card is as wide while it reads as when it is loaded', reading.length === 1 && loaded.length === 1 && reading[0].slice(5) === loaded[0].slice(6), act.join(' | '));
   } catch (e) { ok('the run finished', false, e.stack || e); }
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
