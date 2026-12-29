@@ -88,6 +88,7 @@ const SIZES = (process.env.SIZES || '1440x900,884x1104,390x844').split(',').map(
   ok('switched off, each keeps to itself', r3.filter((t, i) => i && t !== r0[i]).length === 0 && r3[0] !== r0[0], JSON.stringify(r3));
   const orders = () => jj(`(() => { const e = document.querySelector('[data-cw-workspace] .cho'); return e ? getComputedStyle(e).display !== 'none' && /Long/.test(e.textContent) : null; })()`);
   const o0 = await orders(); await js(`window._tbOps.chartWorkspace.chartAt(window._tbOps.chartWorkspace.current(), document.querySelector('[data-cw-workspace] [data-card]').dataset.card).replay.start(); 1`); await sleep(400); const o1 = await orders(); await shot('workspace-replay');
+  ok('...its bar fits a workspace card', await jj(`(() => { const e = [...document.querySelectorAll('[data-cw-workspace] [data-ch-replay]')].find((y) => !y.hidden), r = e.getBoundingClientRect(); return e.querySelector('[data-ch-replay-end]').getBoundingClientRect().right <= r.right + 1; })()`));
   ok('position and order lines are gone during a replay, so none can be dragged', o0 === true && o1 === false, [o0, o1]);
   ok('no page errors', !errs.length, errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
