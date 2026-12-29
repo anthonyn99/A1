@@ -178,6 +178,19 @@ console.log("\nIndex: Tony's External Links are his LifeHub list");
     ['watch', 'list', 'launch', 'add', 'update', 'remove', 'reorder', 'reconnect', 'canLocal'].every((k) => new RegExp('\\n    ' + k + ': ').test(src)));
 }
 
+console.log('\nMounted in the page (the Vault Launcher extension)');
+ok('LifeHub.mount, flush and the host openers are there', ['mount', 'flush'].every((k) => new RegExp('\\n    ' + k + ': ').test(src)) && /'openTab' in o/.test(src) && /'openGroup' in o/.test(src));
+ok('a host can turn off adding programs to a saved list', (src.match(/if \(CFG\.additions\) \(?(ADDED_LATER|READDED)/g) || []).length === 2);
+{
+  // An edit kept from an earlier visit is replayed as what changed, not as the whole list.
+  const b = {};
+  vm.runInNewContext(['clone', 'same', 'byId', 'patchOp', 'addOp', 'removeOp', 'reorderOp', 'diffOp'].map((n) => (new RegExp('\\n  function ' + n + '\\([^\\n]*\\) \\{(?:[^\\n]*\\}(?=\\n)|[\\s\\S]*?\\n  \\})').exec(src) || [''])[0]).join('\n') + ';this.d = diffOp;', b);
+  const L = (s) => s.split(' ').map((x) => ({ id: x[0], name: x }));
+  const S = (l) => l.map((x) => x.name).join(' ');
+  ok('...keeping another device\'s rename and new app', S(b.d(L('a b c'), L('c a b1'))(L('a2 b c d'))) === 'c a2 b1 d', S(b.d(L('a b c'), L('c a b1'))(L('a2 b c d'))));
+  ok('...with a delete and an add', S(b.d(L('a b c'), L('n a c'))(L('a b c d'))) === 'n a d c' || S(b.d(L('a b c'), L('n a c'))(L('a b c d'))).split(' ').sort().join() === 'a,c,d,n', S(b.d(L('a b c'), L('n a c'))(L('a b c d'))));
+}
+
 console.log('\nNowhere it does not belong');
 for (const f of NEVER) {
   const html = read(f);

@@ -133,6 +133,30 @@ slots are links. Tony's old navorder `tonyLinks` list was brought into LifeHub o
 (`_lhImport`, flag `tonyLinksInLifeHub`) and is kept unchanged. Veda's links are
 still her navorder list.
 
+## Mounted in the page (the Vault Launcher)
+
+`LifeHub.mount(element, { scroller })` draws the panel as part of the page: no
+launcher, no backdrop, nothing to dismiss. `scroller` is the page's element that
+scrolls it. Once per page. The Vault Launcher extension's **LifeHub** tab
+(2026-12-29) is the one host that uses it; its side is A1-Priv
+`Vault/vault-lifehub.js`, and it asks for no password.
+
+An extension can't load remote scripts, so it ships its own copy:
+**after any change to `lifehub.js`, copy it to A1-Priv `Vault/lifehub.js`**
+(A1-Priv `tests/wiring.test.js` fails until you do). It also can't reach
+Firestore (App Check), so its `window.LifeHubFirebase` goes through the
+`keychain-sync` worker's `/lifehub`, which refuses a write made over a newer
+save. What that needed, usable by any host:
+
+| Option | Does |
+|---|---|
+| `configure({ openTab })` | `fn(url, tabKey, app)`, true if the host opened the app itself |
+| `configure({ openGroup })` | `fn(urls)`, true if the host did "Open all" itself |
+| `data-additions="off"` | never add `ADDED_LATER` / `READDED` programs from this host |
+| `LifeHub.flush()` | send unsaved changes now (the page is closing) |
+
+Test, in the real extension: `node tests/live/vault-lifehub.live.js`.
+
 ## Local programs
 
 A browser can't start a program. So a tile whose link is a local path hands off to
@@ -172,6 +196,8 @@ the same as any unhandled protocol.
 | The Shield agent (only on PCs that have one) | 1 per profile list at startup, then 1 per change | 0 |
 | A save (drag drop, edit, add, delete, reset) | 1 (transaction) | 1 |
 | Dragging, typing, toggling before save | 0 | 0 |
+| The Vault Launcher's LifeHub tab, first opened in a popup | 1 | 0 |
+| A save there | 0 (1 if another device saved since) | 1 |
 
 - Saves are batched for 350ms and committed in a transaction that re-applies the
   local change to whatever the server holds. Two devices editing at once merge

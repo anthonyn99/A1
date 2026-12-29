@@ -29,6 +29,9 @@
  *                      ("tony" or "veda"). The launcher follows it live.
  *   A tag naming neither gets Tony's.
  *   data-accent        The program's accent color (default MAGI purple #c0aeea).
+ *   data-additions     "off": never add the programs in ADDED_LATER / READDED to
+ *                      a saved list from this host (the Vault Launcher: its own
+ *                      storage would make it look like a new device).
  *   data-accent-veda   Veda's accent in a profile program (default #A892B0).
  *
  * A program whose Firebase starts lazily (MAGI) sets window.LifeHubFirebase to
@@ -52,6 +55,11 @@
  * inserted, so a React header, a hand-written one and a future one all get the
  * same launcher with nothing to re-wire. Everything inside lives in shadow DOM:
  * no host stylesheet can bend it and none of its styles can leak out.
+ *
+ * MOUNTED INSIDE A PAGE
+ * LifeHub.mount(element) draws the panel in the page itself instead of behind
+ * a launcher: no backdrop, nothing to dismiss. The Vault Launcher extension's
+ * LifeHub tab is one (docs/LifeHub/README.md, "Mounted in the page").
  *
  * FIREBASE (Spark plan — every read and write counts)
  *   • Nothing touches Firestore until the launcher is hovered, focused or
@@ -130,11 +138,14 @@
     accentVeda: sattr('data-accent-veda') || '#A892B0',
     locked: null,     // optional fn, via LifeHub.configure
     profile: null,    // optional fn, via LifeHub.configure
+    additions: sattr('data-additions') !== 'off',
     openLocal: null,  // optional fn(path, app) → true if the host launched it
+    openTab: null,    // optional fn(url, tabKey, app) → true if the host opened it
+    openGroup: null,  // optional fn(urls) → true if the host opened them all
     here: null        // optional fn(app) → true if that app IS this window
   };
 
-  var VERSION = '1.5.0';
+  var VERSION = '1.6.0';
   var DOC_COLL = 'dashboards';
   var FB_VER = '12.12.0';
   var FB_CONFIG = {
@@ -496,8 +507,9 @@
     st.base = base || clone(defsOf(st));
     st.apps = apps || clone(st.base);
     // Edits made while offline that never reached the server survive a reload
-    // as one "make it look like this" operation.
-    if (c && c.pending && apps && !same(apps, st.base)) st.ops = [replaceOp(apps)];
+    // as one operation holding only what changed, so another device's edits
+    // made meanwhile are kept.
+    if (c && c.pending && apps && !same(apps, st.base)) st.ops = [diffOp(st.base, apps)];
     return st;
   }
 
@@ -577,17 +589,40 @@
       return list.map(function (a) { return set[a.id] ? map[ids[k++]] : a; });
     };
   }
+  // What turned `from` into `to`, as one operation: the removed, changed and
+  // added apps, and the order if it changed.
+  function diffOp(from, to) {
+    from = clone(from); to = clone(to);
+    var gone = from.filter(function (a) { return !byId(to, a.id); });
+    var added = to.filter(function (a) { return !byId(from, a.id); });
+    var patches = [];
+    to.forEach(function (a) {
+      var was = byId(from, a.id), p = {};
+      if (!was) return;
+      Object.keys(a).forEach(function (k) { if (a[k] !== was[k]) p[k] = a[k]; });
+      if (Object.keys(p).length) patches.push(patchOp(a.id, p));
+    });
+    var ids = function (l) { return l.map(function (a) { return a.id; }); };
+    var order = ids(to);
+    var moved = !same(order, ids(from.filter(function (a) { return byId(to, a.id); }).concat(added)));
+    return function (list) {
+      gone.forEach(function (a) { list = removeOp(a.id)(list); });
+      patches.forEach(function (op) { list = op(list); });
+      added.forEach(function (a) { list = addOp(clone(a))(list); });
+      return moved ? reorderOp(order)(list) : list;
+    };
+  }
   // The Shield tile used to hand off with shieldopen:show. Move a list that
   // still carries it to the agent's real path — once, as an ordinary patch,
   // so it merges and is never written twice (an identical result is skipped).
   function migrate(st, list) {
-    ADDED_LATER.forEach(function (id) {
+    if (CFG.additions) ADDED_LATER.forEach(function (id) {
       var app = byId(st.defaults, id), mark = st.lsKey + ':added:' + id;
       if (!app) return;
       try { if (localStorage.getItem(mark)) return; localStorage.setItem(mark, '1'); } catch (e) { return; }
       if (!byId(list, id)) commit(st, addOp(clone(app)));
     });
-    (READDED[st.profile] || []).forEach(function (r) {
+    if (CFG.additions) (READDED[st.profile] || []).forEach(function (r) {
       var app = byId(st.defaults, r.id), mark = st.lsKey + ':added:' + r.mark;
       if (!app) return;
       try { if (localStorage.getItem(mark)) return; localStorage.setItem(mark, '1'); } catch (e) { return; }
@@ -1233,6 +1268,17 @@
     '.b:hover{background:var(--hov)}.b.pri{color:var(--ac);border-color:color-mix(in srgb,var(--ac) 55%,transparent)}' +
     '.b.pri:hover{background:color-mix(in srgb,var(--ac) 10%,transparent)}' +
     '.b.dng{color:var(--bad);border-color:rgba(214,138,124,.35)}.b.dng.sure{background:rgba(214,138,124,.14);border-color:var(--bad)}' +
+    // Mounted in the page (LifeHub.mount): the page's own scroller scrolls it,
+    // the header and edit bar stay in view, and its buttons are outlined.
+    '.pg{--bg:var(--lh-bg,#1c1c20)}.pg .bd,.pg .grab{display:none}' +
+    '.pg .pop{position:static;overflow:visible;border:0;border-radius:0;box-shadow:none;animation:none}' +
+    '.pg .hd{position:sticky;top:0;z-index:2;background:var(--bg);padding:8px 0 8px 2px}' +
+    '.pg .sc{overflow:visible;padding:0 0 6px}.pg .ed{padding:2px 2px 6px}' +
+    '.pg .grid{grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:4px}' +
+    '.pg .chips{grid-template-columns:repeat(auto-fill,minmax(38px,1fr))}' +
+    '.pg .ft{position:sticky;bottom:0;z-index:2;background:var(--bg);padding:10px 0 8px}' +
+    '.pg .ib{width:32px;height:32px;border:1px solid var(--bd2);border-radius:6px}.pg .ib:hover{color:var(--ac);border-color:var(--ac)}' +
+    '.pg .ib.rf{margin-right:0}' +
     '@media (pointer:coarse){.t{padding:16px 4px 14px}.in{font-size:16px}.ib{width:40px;height:40px}.b{height:42px}}' +
     '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}';
 
@@ -1245,22 +1291,24 @@
   var ui = {
     host: null, root: null, wrap: null, pop: null, sc: null, grid: null, ed: null, ft: null,
     ttl: null, st: null, btnEdit: null, btnAll: null, btnDone: null, btnBack: null, btnRetry: null,
-    open: false, edit: false, view: 'grid', anchor: null, tiles: {}, addTile: null,
+    open: false, embed: false, edit: false, view: 'grid', anchor: null, tiles: {}, addTile: null,
     closeT: 0, noClickUntil: 0, lastFocus: null, placeRaf: 0
   };
 
-  function build() {
+  // `into`: the element LifeHub.mount draws in; none = the popup panel.
+  function build(into) {
     var host = el('div');
     host.id = 'a1-lifehub-panel';
     host.setAttribute('data-no-hoverfx', '');
-    host.style.cssText = 'position:fixed;inset:0;z-index:2147482600;display:none;pointer-events:none;';
+    host.style.cssText = into ? 'display:block;'
+      : 'position:fixed;inset:0;z-index:2147482600;display:none;pointer-events:none;';
     var ac0 = accentFor(AP, null);
     if (ac0) host.style.setProperty('--lh-ac', ac0);
     var root = host.attachShadow({ mode: 'open' });
     root.innerHTML = '<style>' + PANEL_CSS + '</style>' +
-      '<div class="wrap">' +
+      '<div class="wrap' + (into ? ' pg' : '') + '">' +
         '<div class="bd" style="pointer-events:auto"></div>' +
-        '<div class="pop" role="dialog" aria-label="A1 apps" tabindex="-1" style="pointer-events:auto">' +
+        '<div class="pop" role="' + (into ? 'region' : 'dialog') + '" aria-label="A1 apps" tabindex="-1" style="pointer-events:auto">' +
           '<div class="grab"></div>' +
           '<div class="hd">' +
             '<button class="ib back" type="button" aria-label="Back" hidden>' + SVG_BACK + '</button>' +
@@ -1274,7 +1322,7 @@
           '<div class="ft" hidden><span class="hint">Drag to reorder · tap to edit · v' + VERSION + '</span><div class="fb"><button class="b sm setdef" type="button">Set as default</button><button class="b sm reset" type="button">Reset</button></div></div>' +
         '</div>' +
       '</div>';
-    document.body.appendChild(host);
+    (into || document.body).appendChild(host);
 
     ui.host = host; ui.root = root;
     ui.wrap = root.querySelector('.wrap');
@@ -1377,11 +1425,11 @@
     }
   }
 
-  function isSheet() { return window.innerWidth < 600; }
+  function isSheet() { return !ui.embed && window.innerWidth < 600; }
 
   function place() {
     ui.placeRaf = 0;
-    if (!ui.open) return;
+    if (!ui.open || ui.embed) return;
     var sheet = isSheet(), pop = ui.pop, vw = window.innerWidth, vh = window.innerHeight;
     ui.wrap.classList.toggle('m', sheet);
     if (sheet) {
@@ -1421,7 +1469,22 @@
     tiles[j].focus();
   }
 
+  // The panel as part of the page: always open, nothing to dismiss (close()
+  // leaves it alone). `scroller` is the page's element that scrolls it.
+  function mount(into, scroller) {
+    if (!into || ui.host) return false;
+    ui.embed = true;
+    build(into);
+    if (scroller) ui.sc = scroller;
+    ui.open = true;
+    setEdit(false, true);
+    setStatus(S, S.status);
+    ensureSync(S);
+    return true;
+  }
+
   function open(anchor) {
+    if (ui.embed) return;
     if (!ui.host) build();
     clearTimeout(ui.closeT);
     stopExit();
@@ -1490,6 +1553,7 @@
   function close(instant, byPointer) {
     if (!ui.open) return;
     if (D) endDrag(true);
+    if (ui.embed) return;
     if (ui.view === 'ed') closeEditor(true);
     ui.open = false;
     // Focus goes back to the launcher only for keyboard users; after a tap it
@@ -1774,6 +1838,9 @@
       return;
     }
     var key = a.tab || ('lh_' + a.id);
+    if (typeof CFG.openTab === 'function') {
+      try { if (CFG.openTab(url, storeKey(key), clone(a))) { close(true); return; } } catch (e) {}
+    }
     if (tabExtOk) {
       // Desktop with the Vault extension: it sees every tab — opened by hand,
       // restored after a restart, on either origin — so it switches to the
@@ -1840,6 +1907,9 @@
     var all = S.apps.filter(function (a) { return !a.hidden && !tonyOnly(a); }).map(function (a) {
       return { a: a, url: normUrl(a.url) };
     }).filter(function (x) { return x.url && isWeb(x.url); });
+    if (all.length && typeof CFG.openGroup === 'function') {
+      try { if (CFG.openGroup(all.map(function (x) { return x.url; }))) { close(true); return; } } catch (e) {}
+    }
     // The program you're on is already open: with the extension it is pulled
     // into the group at its grid position; without, it is just left alone.
     var items = [], adoptPos = null;
@@ -2245,6 +2315,8 @@
       if ('lock' in o) CFG.lock = o.lock;
       if ('profileAttr' in o) CFG.profileAttr = o.profileAttr;
       if ('openLocal' in o) CFG.openLocal = o.openLocal;
+      if ('openTab' in o) CFG.openTab = o.openTab;
+      if ('openGroup' in o) CFG.openGroup = o.openGroup;
       if ('here' in o) { CFG.here = o.here; Object.keys(ui.tiles).forEach(function (id) { ui.tiles[id]._sig = ''; }); render(); }
       if (o.accentVeda) CFG.accentVeda = o.accentVeda;
       if (o.accent || o.accentVeda) {
@@ -2264,6 +2336,16 @@
       open(a || null);
     },
     close: close,
+    // Draw the panel inside `el`, part of the page (no launcher, no backdrop).
+    // { scroller }: the page's element that scrolls it. Once per page.
+    mount: function (el, o) { return mount(el, o && o.scroller); },
+    // Send unsaved changes now, not after the 350 ms batch (a page closing).
+    flush: function () {
+      Object.keys(stores).forEach(function (p) {
+        var st = stores[p];
+        if (st.wt) { clearTimeout(st.wt); flush(st); }
+      });
+    },
     apps: function () { return clone(S.apps); },
     // Which profile's list is on screen ('tony' | 'veda').
     profile: function () { return AP; },
