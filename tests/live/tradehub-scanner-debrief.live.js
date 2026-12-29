@@ -87,7 +87,7 @@ function made() {
   await sleep(300); await shot('debrief-day-1280');
   await click('[data-db-only="GO"]'); await sleep(120);
   ok('...the table can show one verdict', await js(`var r=[...document.querySelectorAll('[data-db-journal] [data-sc-lrow] .sc-v')]; return r.length>0 && r.every(function(x){return x.textContent==='GO';});`));
-  await click('[data-db-best] .db-call'); ok('...and a call opens its chart', await until(`document.querySelector('[data-ticker-panel], .tkp, .tk-panel')`, 8000)); await sleep(300);
+  await click('[data-db-best] .db-call'); ok('...and a call opens its chart', await until(`document.querySelector("[data-tkp]")`, 8000)); await sleep(300);
   await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1;`); await sleep(400);
 
   // Other weeks, spans and risks.
@@ -123,7 +123,7 @@ function made() {
   await size(1280, 1000);
 
   // Memory: a hundred switches leave the page as it was.
-  const nodes = async () => { await c.send('HeapProfiler.collectGarbage'); const { metrics } = await c.send('Performance.getMetrics'); const g = (k) => metrics.find((x) => x.name === k).value; return { nodes: g('Nodes'), listeners: g('JSEventListeners') }; };
+  const nodes = async () => { await c.send('HeapProfiler.collectGarbage'); const r = await c.send("Performance.getMetrics"), { metrics } = r.result || r; const g = (k) => metrics.find((x) => x.name === k).value; return { nodes: g('Nodes'), listeners: g('JSEventListeners') }; };
   await c.send('Performance.enable');
   const churn = (n) => js(`var d=globalThis._tbOps.scanner.debrief(), i=0; return new Promise(function(r){(function f(){ if(i++>=${n}) return r(1); d.set({period:['week','month','all'][i%3]}); setTimeout(f,12);})();});`);
   await churn(30); await sleep(400); const a = await nodes(); await churn(90); await sleep(400); const b = await nodes();
