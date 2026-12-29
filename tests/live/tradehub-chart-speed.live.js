@@ -6,7 +6,8 @@
 //   4. idle, no ticks: how many times anything is painted
 //   5. the chart window opened and closed SPEED_OPENS times: heap, nodes and listeners come back
 //   6. a four-chart workspace under live ticks
-// CDP_GPU=1 draws with this PC's graphics card, as Tony's browser does (without it the frame rate is the CPU's).
+// The browser here draws without a graphics card, so frames a second are far below a real screen's: compare two runs
+// with each other, by the script time (`scriptPct`) and the redraw times first.
 // SPEED_OUT=file.json keeps the numbers. Run it ALONE (nothing else using the PC), on its own CDP_PORT.
 // Run: CDP_PORT=94xx node tests/live/tradehub-chart-speed.live.js
 'use strict';
