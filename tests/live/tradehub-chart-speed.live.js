@@ -1,12 +1,14 @@
 // TradeHub's charts: speed and memory (Batch 27 "Better charts"; the record is A1-Priv docs/TradeHub/better-charts.md).
 // One heavy chart (1 minute, seven indicators, volume), measured in the real page:
 //   1. the Charts tab opens; how long a full redraw takes; how long adding one indicator takes
-//   2. thirty drags and sixty wheel turns with live ticks: the worst frame, frames a second
+//   2. thirty drags and sixty wheel turns with live ticks: the worst frame, frames a second. `held` = the worst while the
+//      button was down; older bars wait for it to come up and then join in one frame (ui/chart-older.js), counted apart
 //   3. eight seconds of fifty ticks a second with nobody touching it
 //   4. idle, no ticks: how many times anything is painted
 //   5. the chart window opened and closed SPEED_OPENS times: heap, nodes and listeners come back
 //   6. a four-chart workspace under live ticks
 // The browser here draws without a graphics card, so frames a second are far below a real screen's: compare two runs
+// (a frame can wait 150 ms for that drawing with the page itself free, so live ticks are judged by the page's own tasks)
 // with each other, by the script time (`scriptPct`) and the redraw times first.
 // SPEED_OUT=file.json keeps the numbers. Run it ALONE (nothing else using the PC), on its own CDP_PORT.
 // Run: CDP_PORT=94xx node tests/live/tradehub-chart-speed.live.js
@@ -24,9 +26,10 @@ const PROBE = `(() => {
   const P = window.__sp = { frames: [], long: [], paints: 0, on: false };
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (P.on) P.long.push(Math.round(e.duration)); }).observe({ entryTypes: ['longtask'] }); } catch (e) {}
   P.count = () => { for (const k of ['clearRect', 'fillRect', 'stroke', 'fill', 'drawImage']) { const f = CanvasRenderingContext2D.prototype[k]; CanvasRenderingContext2D.prototype[k] = function () { P.paints++; return f.apply(this, arguments); }; } };
-  let last = 0; const f = (t) => { if (P.on && last) P.frames.push(t - last); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f);
-  P.start = () => { P.frames.length = P.long.length = 0; P.on = true; };
-  P.stop = () => { P.on = false; const x = P.frames.slice().sort((a, b) => a - b), n = x.length, sum = x.reduce((a, b) => a + b, 0); return { fps: +(1000 * n / sum).toFixed(1), p95: Math.round(x[Math.floor(n * 0.95)] || 0), worst: Math.round(x[n - 1] || 0), over34: x.filter((v) => v > 34).length, long: P.long.length, worstTask: Math.max(0, ...P.long), paints: P.paints }; };
+  let last = 0, down = false, was = false; addEventListener('pointerdown', () => { down = true; }, true); addEventListener('pointerup', () => { down = false; was = false; }, true);
+  const f = (t) => { if (P.on && last) { P.frames.push(t - last); if (was && down) P.held = Math.max(P.held, Math.round(t - last)); } was = down; last = t; requestAnimationFrame(f); }; requestAnimationFrame(f);
+  P.start = () => { P.frames.length = P.long.length = P.held = 0; P.on = true; };
+  P.stop = () => { P.on = false; const x = P.frames.slice().sort((a, b) => a - b), n = x.length, sum = x.reduce((a, b) => a + b, 0); return { fps: +(1000 * n / sum).toFixed(1), p95: Math.round(x[Math.floor(n * 0.95)] || 0), worst: Math.round(x[n - 1] || 0), held: P.held, over34: x.filter((v) => v > 34).length, long: P.long.length, worstTask: Math.max(0, ...P.long), paints: P.paints }; };
 
 })();`;
 
@@ -75,12 +78,13 @@ const PROBE = `(() => {
   for (let k = 0; k < 60; k++) { await mouse('mouseWheel', b.l + b.w * 0.5, y, { deltaX: 0, deltaY: k % 20 < 10 ? -120 : 120 }); await sleep(30); }
   out.pan = await jj(`return JSON.stringify(window.__sp.stop());`); Object.assign(out.pan, share(was, await busy())); out.barsAfter = await js(`return ${CH}.info().bars;`);
   console.log('    ' + JSON.stringify(out.pan));
-  ok('no pan or zoom stalls a frame past 100 ms', out.pan.worst <= 100, out.pan.worst);
+  ok('no drag stalls a frame past 100 ms', out.pan.held > 0 && out.pan.held <= 100, out.pan.held);
+  ok('older bars join within half a second, after the button is up', out.pan.worst <= 500, out.pan.worst);
 
   console.log('\n3. Live ticks, nobody touching it');
   await js(`${CH}.fit(); window.__ws.auto(20); window.__sp.start(); 1`); was = await busy(); await sleep(8000);
   out.ticks = await jj(`return JSON.stringify(window.__sp.stop());`); Object.assign(out.ticks, share(was, await busy())); console.log('    ' + JSON.stringify(out.ticks));
-  ok('live ticks never hold a frame past 100 ms', out.ticks.worst <= 100, out.ticks.worst);
+  ok('live ticks never hold the page past 100 ms', out.ticks.worstTask <= 100, out.ticks.worstTask);
 
   console.log('\n4. Idle');
   await js(`window.__ws.auto(0); 1`); await sleep(6500); await js(`window.__sp.count(); window.__sp.start(); 1`); await sleep(4000);
