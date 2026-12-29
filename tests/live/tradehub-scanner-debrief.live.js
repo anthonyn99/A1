@@ -63,6 +63,7 @@ function made() {
   // First, a record that cannot be read.
   api.state.signalDaysDown = true; await click('[data-sc-view="debrief"]');
   ok('unreadable: it says so and offers Try again', await until(`/could not be read/.test((document.querySelector('.db-body')||{}).innerText||'')`, 15000));
+  ok('...without asking over and over', asked('/signal-days') <= 3, asked('/signal-days'));
   api.state.signalDaysDown = false; api.asked.length = 0; await js(`document.querySelector('.db-body button').click(); return 1;`);
   ok('...and Try again opens it', await until(`document.querySelector('[data-db-curve] .lc svg') && document.querySelectorAll('[data-db-verdict]').length===3`, 8000));
   ok('the Debrief opens: a curve, three verdict cards, five day cards', await until(`document.querySelector('[data-db-curve] .lc svg') && document.querySelectorAll('[data-db-verdict]').length===3 && document.querySelectorAll('[data-db-day]').length===5`, 10000));
