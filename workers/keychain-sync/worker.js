@@ -34,7 +34,16 @@
 //   GET  /links      → { connections, colmap, savedAt }     dashboards/veda_links
 //   PUT  /links      ← { connections, colmap }              (savedAt server-side)
 //
+//   GET  /lifehub    → { exists, updateTime, data }         dashboards/lifehub
+//   PUT  /lifehub    ← { data, updateTime }                 409 if it changed since
+//
+//   Tony's LifeHub list, for the Launcher's LifeHub tab (Vault/vault-lifehub.js).
+//   `updateTime` is the version the write was based on (null = no document yet):
+//   if another device saved since, nothing is written and the caller re-reads and
+//   re-applies its change, so neither edit is lost.
+//
 // AUTH
+//   /lifehub   accepts VAULT_KEY only.
 //   /keychain  accepts VAULT_KEY only — unchanged, Tony's Vault is untouched.
 //   /links     accepts LINKS_KEY if that secret is set, otherwise VAULT_KEY. The
 //              fallback means Launcher works the moment this file deploys, with
@@ -51,7 +60,8 @@
 const DOC_PATHS = {
   "/keychain": "dashboards/keychain",
   "/": "dashboards/keychain",
-  "/links": "dashboards/veda_links"
+  "/links": "dashboards/veda_links",
+  "/lifehub": "dashboards/lifehub"
 };
 
 const CORS = {
@@ -90,6 +100,8 @@ export default {
 
     try {
       const token = await getGoogleAccessToken(env);
+
+      if (url.pathname === "/lifehub") return await lifehub(request, docUrl, token);
 
       if (request.method === "GET") {
         const r = await fetch(docUrl, { headers: { Authorization: "Bearer " + token } });
@@ -133,6 +145,60 @@ export default {
     }
   }
 };
+
+// ── LifeHub's document ────────────────────────────────────────────────────────
+const LIFEHUB_FIELDS = ["v", "rev", "by", "apps", "defaults"];
+const LIFEHUB_MAX = 600000;    // characters; Firestore's own cap is 1 MiB
+
+function isAppList(l) {
+  return Array.isArray(l) && l.length <= 300 &&
+    l.every((a) => a && typeof a === "object" && typeof a.id === "string" && a.id && typeof a.url === "string");
+}
+
+async function lifehub(request, docUrl, token) {
+  const auth = { Authorization: "Bearer " + token };
+  if (request.method === "GET") {
+    const r = await fetch(docUrl, { headers: auth });
+    if (r.status === 404) return json({ exists: false, updateTime: null, data: null });
+    if (!r.ok) return json({ error: "firestore read " + r.status, detail: await r.text() }, 502);
+    const doc = await r.json();
+    return json({ exists: true, updateTime: doc.updateTime, data: decode({ mapValue: { fields: doc.fields || {} } }) });
+  }
+  if (request.method === "PUT") {
+    const raw = await request.text();
+    if (raw.length > LIFEHUB_MAX) return json({ error: "too large" }, 413);
+    let body;
+    try { body = JSON.parse(raw); } catch { return json({ error: "bad json" }, 400); }
+    const data = body && body.data;
+    if (!data || !isAppList(data.apps) || (data.defaults !== undefined && !isAppList(data.defaults))) {
+      return json({ error: "bad list" }, 400);
+    }
+    // Every write names the version it was based on; one that doesn't is refused.
+    if (body.updateTime !== null && typeof body.updateTime !== "string") return json({ error: "updateTime required" }, 400);
+    const q = new URLSearchParams();
+    const fields = {};
+    for (const f of LIFEHUB_FIELDS) {
+      if (data[f] === undefined) continue;
+      fields[f] = encode(sanitize(data[f]));
+      q.append("updateMask.fieldPaths", f);
+    }
+    if (body.updateTime === null) q.append("currentDocument.exists", "false");
+    else q.append("currentDocument.updateTime", body.updateTime);
+    const r = await fetch(docUrl + "?" + q, {
+      method: "PATCH",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ fields })
+    });
+    if (!r.ok) {
+      const detail = await r.text();
+      const moved = r.status === 409 || r.status === 412 || /FAILED_PRECONDITION|ALREADY_EXISTS|ABORTED/.test(detail) ||
+        (r.status === 404 && body.updateTime !== null);
+      return moved ? json({ error: "changed" }, 409) : json({ error: "firestore write " + r.status, detail }, 502);
+    }
+    return json({ ok: true, updateTime: (await r.json()).updateTime });
+  }
+  return json({ error: "method not allowed" }, 405);
+}
 
 // ── Firestore typed-value <-> plain JS ────────────────────────────────────────
 function encode(val) {
