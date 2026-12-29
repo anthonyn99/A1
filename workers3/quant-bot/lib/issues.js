@@ -34,6 +34,7 @@ export const JOBS = {
   forecasts: { agent: 'quant', label: 'Market forecasts', severity: 'warn', what: 'the day\'s forecasts (Days like today, Streaks) were not written or graded' },   // Batch 16 HR5
   outlook: { agent: 'quant', label: 'Daily outlook', severity: 'warn', what: 'the day\'s outlook was not written or graded' },   // HR6
   macro: { agent: 'researcher', label: 'Macro figures', severity: 'warn', what: 'FRED\'s yields, credit and release figures were not read; Helios works from the last ones' },   // HR11 (A1-Priv tools/macro-feed.mjs)
+  open: { agent: 'quant', label: 'Morning scalps record', severity: 'warn', what: 'the morning\'s opening scalps were not recorded or reviewed (shadow only)' },   // Batch 23 (A1-Priv tools/strat/open-daily.mjs)
   books: { agent: 'guardian', label: 'Trade records', severity: 'error', what: 'Helios\'s stored trades and Alpaca\'s do not agree' },   // HR8 (lib/books.js)
   'books-live': { agent: 'guardian', label: 'Live (mock) trade records', severity: 'error', what: 'Live (mock)\'s stored trades and its Alpaca account do not agree' },   // audit 2026-12-22 finding 8
   study: { agent: 'librarian', label: 'Content study', severity: 'warn', what: 'new posts were not studied' },
@@ -49,7 +50,7 @@ export const JOBS = {
   'night-guard': { agent: 'guardian', label: 'Overnight guard', severity: 'error', what: 'the overnight mental stop did not run' },
   'night-guard-live': { agent: 'guardian', label: 'Live (mock) overnight guard', severity: 'error', what: 'the overnight mental stop did not run on Live (mock)' },
 };
-export const PC_JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'knowledge', 'mirror', 'study', 'sources', 'calibration', 'refresh', 'forecasts', 'outlook', 'macro'];
+export const PC_JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'knowledge', 'mirror', 'study', 'sources', 'calibration', 'refresh', 'forecasts', 'outlook', 'macro', 'open'];
 const DESKS = ['day', 'swing', 'invest', 'scalp'];
 const DESK_NAME = { day: 'Day', swing: 'Swing', invest: 'Invest', scalp: 'Scalp' };
 
