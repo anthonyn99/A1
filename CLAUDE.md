@@ -238,7 +238,7 @@ here in full and wins over any older doc:
   tick it, log it and update the artifact's `#evidence` section (chapter 44) + the repo copy after every sub-step. **COMPLETE 2026-12-28.**
 - **Morning scalps** ("continue Morning scalps"; Batch 23, 2026-12-28, CL then MS0-MS7: claim a free Oracle VM first, then Helios scalps the
   open): read §0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\open-scalp.md`; artifact chapter `#openscalp` (chapter 45) + the repo copy.
-  MS0-MS7 are on hold until a VM is claimed and Tony settles them.
+  **Studied 2026-12-29: nothing beat the opening costs (0 of 126), so no opening scalp trades;** a daily shadow record and a weekly review run on the PC. The big VM is still being asked for.
 - **A new PC** ("I switched PCs", "set up TradeHub here"; rulebook 21): clone A1 and A1-Priv side by side, then run
   `C:\Users\antho\Desktop\A1-Priv\tools\pc-setup.ps1`; what stays local and why is A1-Priv
   `docs/TradeHub/new-pc.md` (keep it true: anything new that lives only on a PC joins it in the same change).
