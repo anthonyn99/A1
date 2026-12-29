@@ -2045,7 +2045,7 @@
   }
 
   // Hit-test against each tile's LAYOUT slot (offsetLeft/Top ignore
-  // transforms), not where it is drawn: mid-slide a neighbour is still painted
+  // transforms), not where it is drawn: mid-slide a neighbor is still painted
   // under the pointer, and testing that would bounce the order back and forth.
   function retarget() {
     var g = ui.grid.getBoundingClientRect();
@@ -2090,14 +2090,14 @@
     D.raf = requestAnimationFrame(autoScroll);
   }
 
-  function endDrag(cancelled) {
+  function endDrag(canceled) {
     var d = D;
     if (!d) return;
     D = null;
     cancelAnimationFrame(d.raf);
     ui.pop.classList.remove('dragging');
     var order = gridOrder();
-    if (cancelled) {
+    if (canceled) {
       // Put the tiles back as they were; nothing is saved.
       d.start.forEach(function (id) { var t = ui.tiles[id]; if (t) ui.grid.appendChild(t); });
       if (ui.addTile && ui.addTile.parentNode) ui.grid.appendChild(ui.addTile);
@@ -2110,7 +2110,7 @@
       if (d.g.parentNode) d.g.parentNode.removeChild(d.g);
       d.t.classList.remove('ph');
     }, 170);
-    if (!cancelled && order.join('\n') !== d.start.join('\n')) commit(S, reorderOp(order));
+    if (!canceled && order.join('\n') !== d.start.join('\n')) commit(S, reorderOp(order));
     endBusy();
     render();
   }
