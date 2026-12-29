@@ -147,7 +147,7 @@ console.log('\nPrograms that moved to A1-Priv (docs/A1-Priv/a1-priv-move-plan.md
       nf.includes("'" + from.toLowerCase() + "': '" + to + "'") && mv('https://anthonyn99.github.io/A1/' + from + '?q=1#h') === 'https://anthonyn99.github.io/A1/' + to + '?q=1#h');
     ok('…and a tile already on ' + to + ' is left alone', mv('https://anthonyn99.github.io/A1/' + to) === 'https://anthonyn99.github.io/A1/' + to);
   }
-  ok('a stored Yun, Practice or RiftLab tile moves to RiftLab's own site, query and hash kept',
+  ok('a stored Yun, Practice or RiftLab tile moves to its own site, query and hash kept',
     mv('https://a1-priv.av1.workers.dev/yun.html?a=1#b') === 'https://riftlab.av1.workers.dev/?a=1#b'
     && mv('https://a1-priv.av1.workers.dev/practice.html?a=1#b') === 'https://riftlab.av1.workers.dev/?a=1#b'
     && mv('https://a1-priv.av1.workers.dev/practice') === 'https://riftlab.av1.workers.dev/'
