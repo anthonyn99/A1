@@ -43,13 +43,13 @@ const tabs = (c, sel) => evalJs(c, `return JSON.stringify([...document.querySele
 // The saved order also keeps tabs that are not on screen (Helios with Quant off, P2-21's privacy tabs), each where it
 // was: compare only the tabs shown.
 const savedNav = (c) => evalJs(c, "var s=JSON.parse(localStorage.getItem('tb_nav_order_v1')||'null'); if(!s) return 'null'; var shown=new Set([...document.querySelectorAll('.tb-navtab')].map(function(b){return b.dataset.navid;})); return JSON.stringify(s.filter(function(id){return shown.has(id);}));").then(JSON.parse);
-const chips = (c) => evalJs(c, "return JSON.stringify([...document.querySelectorAll('.tb-pchip')].map(b=>b.dataset.dkey));").then(JSON.parse);
+const chips = (c) => evalJs(c, "return JSON.stringify([...document.querySelectorAll('.ana-pchip')].map(b=>b.dataset.dkey));").then(JSON.parse);
 const savedPrompts = (c) => evalJs(c, "return JSON.stringify((JSON.parse(localStorage.getItem('tradeboard_prompts_v2')||'[]')).map(p=>p.id));").then(JSON.parse);
 const rect = async (c, js) => JSON.parse(await evalJs(c, `return JSON.stringify((() => { const e = (${js}); if (!e) return null; const b = e.getBoundingClientRect(); return {x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, left: b.left, right: b.right, top: b.top, bottom: b.bottom}; })());`));
 const css = (c, sel, prop) => evalJs(c, `var e=document.querySelector(${JSON.stringify(sel)}); return e?getComputedStyle(e)[${JSON.stringify(prop)}]:'(none)';`);
 const DESK = '.tb-desktop-header', MOB = '.tb-mobile-header';
 const tab = (scope, id) => `document.querySelector('${scope} .tb-navtab[data-navid="${id}"]')`;
-const chip = (id) => `document.querySelector('.tb-pchip[data-dkey="${id}"]')`;
+const chip = (id) => `document.querySelector('.ana-pchip[data-dkey="${id}"]')`;
 
 async function mouseDrag(c, x, y, dx, dy, steps = 16) {
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
@@ -95,8 +95,8 @@ const see = (c, js) => evalJs(c, `var e=(${js}); if(e) e.scrollIntoView({block:'
 // The phone's tabs live in the bottom bar + its More sheet (Batch 6 M3): open More first.
 const openDrawer = async (c) => { await evalJs(c, "var m=document.querySelector('.tb-mobile-header'); if(m&&!m.classList.contains('is-open')) document.querySelector('[data-bnav=more]').click(); 1"); await sleep(400); };
 async function goTo(c, scope, id) {
-  // R9: Control opens on its Watchlists section; the prompt checks here need Prompts.
-  if (id === 'prompt') await evalJs(c, `window.tbControlShow && window.tbControlShow('prompts'); 1`);
+  // The prompts live on Analysis (they were Control's until 2026-11).
+  if (id === 'prompt') id = 'analysis';
   if (scope === MOB) await openDrawer(c);
   const r = await rect(c, tab(scope, id));
   if (r) await click(c, r.x, r.y);
@@ -164,7 +164,7 @@ async function gripChecks(c, name, boxJs, key, reopen) {
   console.log('theme');
   await load(c, 1440, 900, false);
   ok('--ac is MAGI purple', (await evalJs(c, "return getComputedStyle(document.getElementById('tradeboard-root')).getPropertyValue('--ac').trim();")) === '#c0aeea');
-  ok('--gold is still real gold', (await evalJs(c, "return getComputedStyle(document.getElementById('tradeboard-root')).getPropertyValue('--gold').trim();")) === '#e0b874');
+  ok('--gold is still real gold', (await evalJs(c, "return getComputedStyle(document.getElementById('tradeboard-root')).getPropertyValue('--gold').trim();")) === '#e8cf9a');
   ok('no Fraunces / DM fonts loaded', (await evalJs(c, "return [...document.querySelectorAll('link[href*=\"fonts.googleapis\"]')].map(l=>l.href).join(' ');")).search(/Fraunces|DM\+Sans|Bebas/) < 0);
   ok('body is data-hoverfx="magi"', (await evalJs(c, "return document.body.dataset.hoverfx;")) === 'magi');
   // The sidebar since 2026-11-15 (a pill bar before): the active tab is tinted.
@@ -224,10 +224,9 @@ async function gripChecks(c, name, boxJs, key, reopen) {
   await goTo(c, DESK, 'prompt');
   await see(c, chip('pa'));
   ok('three chips', JSON.stringify(await chips(c)) === '["pa","pb","pc"]', JSON.stringify(await chips(c)));
-  // Control's redesign (2026-10-27): on a desktop the prompts are a list down the
-  // card's side, and the selected row carries the accent line.
-  const isSel = (id) => `(${chip(id)}.classList.contains('on') && /192, 174, 234/.test(getComputedStyle(${chip(id)}).boxShadow))`;
-  ok('the selected row carries the accent line', await evalJs(c, `return ${isSel('pa')};`));
+  // The chips wrap in rows; the selected one has the accent border.
+  const isSel = (id) => `(${chip(id)}.classList.contains('lit') && ${chip(id)}.getAttribute('aria-pressed') === 'true' && getComputedStyle(${chip(id)}).borderTopColor !== getComputedStyle(document.querySelector('.ana-pchip:not(.lit)')).borderTopColor)`;
+  ok('the selected chip carries the accent border', await evalJs(c, `return ${isSel('pa')};`));
   const ca = await rect(c, chip('pa')), cc = await rect(c, chip('pc'));
   // Lifted, the selected chip sits on s2: its dark label went black (Tony, 2026-10-02).
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ca.x, y: ca.y });
@@ -237,21 +236,21 @@ async function gripChecks(c, name, boxJs, key, reopen) {
   ok('lifted selected chip keeps a light label', liftC === 'true rgb(244, 243, 240)', liftC);
   await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ca.x + 20, y: ca.y, button: 'left', clickCount: 1 });
   await sleep(600);
-  await mouseDrag(c, ca.x, ca.y, 0, cc.bottom - ca.y - 4);
+  await mouseDrag(c, ca.x, ca.y, cc.right - 4 - ca.x, cc.y - ca.y);
   ok('mouse drag moves Alpha to the end', JSON.stringify(await chips(c)) === '["pb","pc","pa"]', JSON.stringify(await chips(c)));
   ok('order saved (tradeboard_prompts_v2)', JSON.stringify(await savedPrompts(c)) === '["pb","pc","pa"]', JSON.stringify(await savedPrompts(c)));
   ok('the selection follows Alpha', await evalJs(c, `return ${isSel('pa')};`));
   await see(c, chip('pb'));
   const cb = await rect(c, chip('pb'));
   await click(c, cb.x, cb.y);
-  ok('a plain click selects Bravo', await evalJs(c, `return ${isSel('pb')} && /bravo prompt/.test(document.querySelector('.tb-prompt-render').textContent);`));
+  ok('a plain click selects Bravo', await evalJs(c, `return ${isSel('pb')} && /bravo prompt/.test(document.querySelector('.ana-pm-pane .ana-preview-doc').textContent);`));
 
   // ── 5. grips ─────────────────────────────────────────────────────────────
   console.log('grips');
   await see(c, chip('pa'));
   const ca2 = await rect(c, chip('pa'));
   await click(c, ca2.x, ca2.y);   // the long one
-  await gripChecks(c, 'prompt preview', "document.querySelector('.tb-prompt-render')", 'th.prompt',
+  await gripChecks(c, 'prompt preview', "document.querySelector('.ana-pm-pane .ana-preview-doc')", 'th.prompt',
     async () => { await load(c, 1440, 900, false, true); await goTo(c, DESK, 'prompt'); });
   await goTo(c, DESK, 'analysis');
   await gripChecks(c, 'quick prompt', "document.querySelector('textarea.tb-quick-box')", 'th.quick',
@@ -261,11 +260,11 @@ async function gripChecks(c, name, boxJs, key, reopen) {
   const depJs = "[...document.querySelectorAll('button')].find(b=>/Deploy Auto Launch/.test(b.textContent))";
   await see(c, depJs);
   const dp = await rect(c, depJs);
+  const depRest = await evalJs(c, `return getComputedStyle(${depJs}).backgroundColor;`);
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: dp.x, y: dp.y }); await sleep(300);
-  // Analysis redesign (2026-10-27): Deploy is a MAGI button in the header; hover lights its outline.
-  // hoverfx draws its ring as an outline over the border (since 2026-12-06), so either one in the accent counts.
-  const depOn = await evalJs(c, `var s=getComputedStyle(${depJs}); return s.outlineStyle !== 'none' && s.outlineColor === 'rgb(192, 174, 234)' ? s.outlineColor : s.borderTopColor;`);
-  ok('Deploy hover: the accent outline', depOn === 'rgb(192, 174, 234)', depOn);
+  // TradeHub's buttons fill on hover, never an accent ring (Tony, 2026-12-22).
+  const depOn = await evalJs(c, `var s=getComputedStyle(${depJs}); return s.backgroundColor + ' | ' + s.outlineStyle;`);
+  ok('Deploy hover: a fill, no accent ring', depOn.split(' | ')[0] !== depRest && / none$/.test(depOn), depRest + ' -> ' + depOn);
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: dp.x, y: dp.bottom + 120 });
   const depOff = await evalJs(c, `var s=getComputedStyle(${depJs}); return s.backgroundColor+' | '+s.transitionProperty;`);
   // Set Password kept an old inline transparent background over the solid
@@ -274,9 +273,11 @@ async function gripChecks(c, name, boxJs, key, reopen) {
   await evalJs(c, 'window._tbManageLock(); return 1;'); await sleep(500);
   const setPw = await evalJs(c, `var b=document.querySelector('guardian-lock').shadowRoot.querySelector('button.pri'), s=getComputedStyle(b); var r=b.textContent.trim()+' | '+s.backgroundColor+' | '+s.borderTopColor; Guardian.close(); return r;`);
   ok('Set password: the shared gray button with an accent outline', setPw === 'Set password | rgb(44, 44, 49) | rgb(192, 174, 234)', setPw);
-  ok('Deploy leave: the fill is gone at once (no background fade)', /^rgba\(0, 0, 0, 0\) \| /.test(depOff) && !/\b(all|background)/.test(depOff.split('|')[1]), depOff);
+  ok('Deploy leave: the fill is gone at once (no background fade)', depOff.split(' | ')[0] === depRest && !/\b(all|background)/.test(depOff.split('|')[1]), depOff);
   const openTrade = async () => {
     await goTo(c, DESK, 'journal');
+    // Nothing signs in here, so no trades ever arrive: hand the page an empty list, as Firebase would.
+    await evalJs(c, "window.dispatchEvent(new CustomEvent('fb-tb-journal-remote', { detail: [] })); return 1;"); await sleep(600);
     await evalJs(c, "var b=[...document.querySelectorAll('button')].find(b=>/Manual Trade/i.test(b.textContent)); if(b) b.click(); 1");
     await sleep(600);
     await evalJs(c, "var b=[...document.querySelectorAll('.tb-modal-inner button')].find(b=>/^Journal$/.test(b.textContent.trim())); if(b) b.click(); 1");
