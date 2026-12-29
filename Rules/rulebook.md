@@ -145,16 +145,3 @@ doc disagree, this file wins.
     session, in plain words, with the date. It never shows something as done
     before it is live and checked. The repo copy, A1-Priv
     `docs/TradeHub/quant-plan-page.html`, gets the same edit every time.
-
-## RiftLab
-
-29. **RiftLab is identical to League of Legends.** It is an exact copy in
-    every aspect: gameplay, numbers, controls, camera, graphics, lighting,
-    animations, effects, sounds, interface and settings. The only
-    differences are the ones Tony asks for. Take everything from the game's
-    own files first. When those are not enough, use reliable online sources,
-    such as https://modelviewer.lol/league, and as many as the job needs. Use
-    the real thing, never a remake or a guess. If no source gives an answer,
-    mark that detail "inferred" in A1-Priv `docs/RiftLab/accuracy.md`. Audit
-    every change against the real game, and leave no bugs, before calling it
-    done.

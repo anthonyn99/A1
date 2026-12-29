@@ -227,8 +227,8 @@
     { from: /^https:\/\/anthonyn99\.github\.io\/A1\/Shield\/shield\.html(?=[?#]|$)/i, to: BASE + 'shield.html' },
     { from: /^https:\/\/anthonyn99\.github\.io\/A1\/Backup\/backup-(restore|export)\.html(?=[?#]|$)/i, to: BASE + 'backup-$1.html' },
     { from: /^https:\/\/anthonyn99\.github\.io\/A1\/Shruti\/shruti\.html(?=[?#]|$)/i, to: BASE + 'shruti.html' },
-    // RiftLab (A1-Priv riftlab.html) was Yun, then Practice until 2026-12-24; a tile still named either takes the new name too.
-    { from: /^https:\/\/a1-priv\.av1\.workers\.dev\/(?:yun|practice)(?:\.html)?(?=[?#]|$)/i, to: PRIV + 'riftlab.html', oldName: /^(?:yun|practice)$/i, name: 'RiftLab' }
+    // RiftLab has its own site and repository since 2026-12-28. It was Yun, then Practice; a tile still named either takes the new name too.
+    { from: /^https:\/\/a1-priv\.av1\.workers\.dev\/(?:yun|practice|riftlab)(?:\.html)?(?=[?#]|$)/i, to: 'https://riftlab.av1.workers.dev/', oldName: /^(?:yun|practice)$/i, name: 'RiftLab' }
   ];
   var DEFAULT_APPS = [
     { id: 'oneinbox', name: 'OneInbox', url: PRIV + 'oneinbox.html', icon: 'a1:oneinbox', tab: 'oneinbox' },

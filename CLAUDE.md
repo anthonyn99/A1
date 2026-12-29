@@ -129,6 +129,9 @@ here in full and wins over any older doc:
   private repo"): follow
   [docs/A1-Priv/a1-priv-move-plan.md](docs/A1-Priv/a1-priv-move-plan.md), section "Moving
   another program later".
+- **RiftLab** (the League of Legends simulator) has its own private repository since 2026-12-28: `C:\Users\antho\Desktop\RiftLab`
+  (anthonyn99/RiftLab), live at https://riftlab.av1.workers.dev/, with its own rulebook and CLAUDE.md. Work on it there; A1 only holds its
+  LifeHub tile and the forwards from its old addresses.
 - **"continue TradeHub Quant" (Claude, Codex or Antigravity; the three hand off to each other):** read
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-trading.md` §0 (Part 2, Helios N0-N10: the NEXT
   phase, the Part 2 hand-off block and log; TR1-TR8 are complete) and build from there, updating §0 after every step. Codex reads [AGENTS.md](AGENTS.md), Antigravity

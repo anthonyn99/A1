@@ -23141,8 +23141,8 @@ var _MOVED_LINKS = [
   [/^(https:\/\/anthonyn99\.github\.io\/A1\/)Backup\/(backup-(?:restore|export)\.html)(?=[?#]|$)/i, '$1$2'],
   [/^(https:\/\/anthonyn99\.github\.io\/A1\/)(?:V1\/Wellness\/)?(wellness\.html)(?=[?#]|$)/i, '$1V1/$2'],
   [/^(https:\/\/anthonyn99\.github\.io\/A1\/V1\/)(?:StudyOS|TradeBoard|Finance)\/((?:studyos|tradeboard|finance)\.html)(?=[?#]|$)/i, '$1$2'],
-  // RiftLab was Yun, then Practice until 2026-12-24.
-  [/^(https:\/\/a1-priv\.av1\.workers\.dev\/)(?:yun|practice)(?:\.html)?(?=[?#]|$)/i, '$1riftlab.html']
+  // RiftLab (was Yun, then Practice) has its own site since 2026-12-28.
+  [/^https:\/\/a1-priv\.av1\.workers\.dev\/(?:yun|practice|riftlab)(?:\.html)?(?=[?#]|$)/i, 'https://riftlab.av1.workers.dev/']
 ];
 function _moveOldLinkUrls(list){
   var changed = false;
