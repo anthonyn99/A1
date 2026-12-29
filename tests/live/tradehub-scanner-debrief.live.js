@@ -60,7 +60,11 @@ function made() {
 
   await size(1280, 1000); await boot({ quant: true }); await tab('scanner');
   await until(`document.querySelector('[data-sc-view="debrief"]')`, 20000);
-  await click('[data-sc-view="debrief"]');
+  // First, a record that cannot be read.
+  api.state.signalDaysDown = true; await click('[data-sc-view="debrief"]');
+  ok('unreadable: it says so and offers Try again', await until(`/could not be read/.test((document.querySelector('.db-body')||{}).innerText||'')`, 15000));
+  api.state.signalDaysDown = false; api.asked.length = 0; await js(`document.querySelector('.db-body button').click(); return 1;`);
+  ok('...and Try again opens it', await until(`document.querySelector('[data-db-curve] .lc svg') && document.querySelectorAll('[data-db-verdict]').length===3`, 8000));
   ok('the Debrief opens: a curve, three verdict cards, five day cards', await until(`document.querySelector('[data-db-curve] .lc svg') && document.querySelectorAll('[data-db-verdict]').length===3 && document.querySelectorAll('[data-db-day]').length===5`, 10000));
   if (process.env.DEBRIEF_DATA) {
     const go = async (tag) => { await sleep(900); await shot('debrief-real-' + tag); };
@@ -129,11 +133,6 @@ function made() {
   await churn(30); await sleep(400); const a = await nodes(); await churn(90); await sleep(400); const b = await nodes();
   ok('ninety switches leave no nodes or listeners behind', b.nodes - a.nodes < 400 && b.listeners - a.listeners < 60, JSON.stringify([a, b]));
 
-  // A record that cannot be read.
-  api.state.signalDaysDown = true; await boot({ quant: true }); await tab('scanner'); await until(`document.querySelector('[data-sc-view="debrief"]')`, 20000); await click('[data-sc-view="debrief"]');
-  ok('unreadable: it says so and offers Try again', await until(`/could not be read/.test((document.querySelector('.db-body')||{}).innerText||'')`, 15000));
-  api.state.signalDaysDown = false; await js(`document.querySelector('.db-body button').click(); return 1;`);
-  ok('...which works', await until(`document.querySelectorAll('[data-db-verdict]').length===3`, 8000));
   ok('no page errors', !errs.length, errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
