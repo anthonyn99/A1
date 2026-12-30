@@ -14,6 +14,7 @@ StudyOS and TaskHub need:
   POST   /api/launch        open a prep kit's apps + sites  (origin-gated)
   POST   /api/close         close her apps by id, gracefully unless force  (origin-gated, Neo)
   GET    /api/running       which of her apps are open now  (origin-gated, Neo)
+  POST   /api/clip-images   a Notebook page's images -> files' paths, for Copy all (origin-gated, clip_images.py)
 
 ── WHY A SEPARATE PROCESS AND NOT THE WORKER ─────────────────────────────────
 A Cloudflare Worker cannot drive a browser. The whole point of the browser route
@@ -56,6 +57,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+import clip_images
 import driver
 import launcher
 
@@ -857,6 +859,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         p = urlparse(self.path).path
         length = int(self.headers.get("Content-Length") or 0)
+        if p == "/api/clip-images":
+            # Writes files on this PC, so only the sites that show a Notebook
+            # may ask. Both checks come before the body is read.
+            origin = self.headers.get("Origin")
+            refused = (("origin not allowed", 403) if not (launcher.origin_allowed(origin) or d2l_origin_allowed(origin))
+                       else ("too big", 413) if length > clip_images.MAX_BODY else None)
+            if refused:
+                self.close_connection = True     # the unread body must not become the next request
+                return self._send({"ok": False, "error": refused[0]}, refused[1])
         raw = self.rfile.read(length) if length else b"{}"
         try:
             body = json.loads(raw or b"{}")
@@ -910,6 +921,9 @@ class Handler(BaseHTTPRequestHandler):
             launcher.log("close", self.headers.get("Origin"),
                          {"asked": {"apps": body.get("apps"), "force": body.get("force") is True}, **res})
             return self._send(res)
+
+        if p == "/api/clip-images":
+            return self._send(clip_images.save(body.get("images") if isinstance(body, dict) else None))
 
         if p == "/api/convert/pdf":
             return self._convert(body)

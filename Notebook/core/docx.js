@@ -3611,13 +3611,89 @@ function setBtnIcon(btn, paths) {
 // Copy all: the whole document onto the clipboard exactly as Select All + Copy
 // would put it — Markdown as the plain text, the rich markup as text/html (the
 // same two flavours the editor's own copy handler writes).
+// On Veda's PC the Markdown also names each image's file: Claude Code takes
+// image files OR text from one paste, never both, but opens images by path. The
+// StudyOS bridge saves them (V1/tools/sos-browser/clip_images.py).
+// Resolves { ok, images, missed, why }: missed counts images left out of the text.
+var CLIP_BRIDGE = 'http://127.0.0.1:8781/api/clip-images';
 function docxCopyAll(ctx) {
   var holder = document.createElement('div');
   holder.innerHTML = ctx.edEl.innerHTML;
+  if (!_clipWantsFiles(ctx, holder)) return _clipWrite(ctx, holder, null);
+  return _clipLoadImages(ctx, holder).then(function (full) {
+    var srcs = [];
+    full.querySelectorAll('img').forEach(function (im) {
+      var s = im.getAttribute('src') || '';
+      if (/^data:image\//i.test(s) && srcs.indexOf(s) < 0) srcs.push(s);
+    });
+    return _clipSave(ctx, srcs).then(function (r) { return _clipWrite(ctx, full, r); });
+  });
+}
+function _clipWantsFiles(ctx, holder) {
+  if (!APPS[ctx.app] || APPS[ctx.app].side !== 'veda' || !/Windows/i.test(navigator.userAgent || '')) return false;
+  return Array.prototype.some.call(holder.querySelectorAll('img'), function (im) {
+    return /^data:image\/|fbimg:\/\//i.test(im.getAttribute('src') || '');
+  });
+}
+// An image still on its way from the cloud is a placeholder; fetch it first.
+function _clipLoadImages(ctx, holder) {
+  var app = ctx.app;
+  var load = window['_fbRehydrate' + (app === 'bj' ? '' : app.charAt(0).toUpperCase() + app.slice(1)) + 'PageImages'];
+  if (typeof load !== 'function' || !holder.querySelector('img[src*="fbimg://"]')) return Promise.resolve(holder);
+  return load(holder.innerHTML).then(function (html) {
+    var full = document.createElement('div');
+    full.innerHTML = html;
+    return full;
+  }).catch(function () { return holder; });
+}
+// The images' file paths, by src: { paths, why }. Kept for a minute, so a second
+// click after a slow first one copies at once.
+function _clipSave(ctx, srcs) {
+  var kept = ctx._clipPaths;
+  if (kept && srcs.every(function (s) { return kept[s]; })) return Promise.resolve({ paths: kept });
+  if (!srcs.length) return Promise.resolve({ paths: {} });
+  return _clipPermission().then(function (perm) {
+    if (perm === 'denied') return { paths: {}, why: 'blocked' };
+    var ac = new AbortController();
+    // The browser's one-time "allow this site" question needs time to be answered.
+    var timer = setTimeout(function () { ac.abort(); }, perm === 'prompt' ? 30000 : 4000);
+    return fetch(CLIP_BRIDGE, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ images: srcs }), signal: ac.signal })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok || !Array.isArray(j.paths)) return { paths: {}, why: 'down' };
+        var paths = {};
+        srcs.forEach(function (s, i) { if (j.paths[i]) paths[s] = j.paths[i]; });
+        ctx._clipPaths = paths;
+        setTimeout(function () { if (ctx._clipPaths === paths) ctx._clipPaths = null; }, 60000);
+        return { paths: paths };
+      })
+      .catch(function () { return { paths: {}, why: 'down' }; })
+      .then(function (r) { clearTimeout(timer); return r; });
+  });
+}
+// 'granted' | 'prompt' | 'denied' | null (a browser without the permission).
+function _clipPermission() {
+  function ask(name) {
+    try { return navigator.permissions.query({ name: name }).then(function (r) { return r.state; }, function () { return null; }); }
+    catch (e) { return Promise.resolve(null); }
+  }
+  return ask('loopback-network').then(function (st) { return st || ask('local-network-access'); });
+}
+function _clipWrite(ctx, holder, saved) {
+  var res = { ok: false, images: 0, missed: 0, why: (saved && saved.why) || '' };
+  var opts = saved ? { imgSrc: function (im) {
+    var p = saved.paths[im.getAttribute('src') || ''];
+    if (!p) { res.missed++; return ''; }
+    res.images++;
+    return /[\s()]/.test(p) ? '<' + p + '>' : p;
+  } } : null;
   var md = '';
-  try { md = _docxHtmlToMd(holder); } catch (e) { md = ctx.edEl.innerText || ''; }
+  try { md = _docxHtmlToMd(holder, opts); } catch (e) { md = ctx.edEl.innerText || ''; }
   var html = holder.innerHTML;
-  if (!md.trim()) return Promise.resolve(false);
+  // Failing after a wait means it outlived the click's permission to copy.
+  function end(ok) { res.ok = ok; if (!ok && saved && md.trim()) res.why = 'again'; return res; }
+  if (!md.trim()) return Promise.resolve(end(false));
   // A copy event lets us set both flavours synchronously, inside the click.
   var done = false;
   function onCopy(e) {
@@ -3630,11 +3706,11 @@ function docxCopyAll(ctx) {
     done = true;
   }
   document.addEventListener('copy', onCopy, true);
-  try { document.execCommand('copy'); } catch (e) {}
+  try { if (!document.execCommand('copy')) done = false; } catch (e) { done = false; }
   document.removeEventListener('copy', onCopy, true);
-  if (done) return Promise.resolve(true);
+  if (done) return Promise.resolve(end(true));
   var cb = navigator.clipboard;
-  if (!cb) return Promise.resolve(false);
+  if (!cb) return Promise.resolve(end(false));
   var rich = window.ClipboardItem && cb.write
     ? cb.write([new ClipboardItem({
         'text/plain': new Blob([md], { type: 'text/plain' }),
@@ -3642,21 +3718,32 @@ function docxCopyAll(ctx) {
       })])
     : Promise.reject();
   return rich.catch(function () { return cb.writeText(md); })
-    .then(function () { return true; }, function () { return false; });
+    .then(function () { return end(true); }, function () { return end(false); });
 }
 function docxCopyAllBtn(ctx) {
-  var b = ptBtn(svg(IC.copy) + '<span class="docx-copyall-lbl">Copy all</span>',
-                'Copy the whole document (keeps its Markdown formatting)');
+  var TIP = 'Copy the whole document (keeps its Markdown formatting)';
+  var b = ptBtn(svg(IC.copy) + '<span class="docx-copyall-lbl">Copy all</span>', TIP);
   b.classList.add('docx-copyall-btn', 'docx-r1');
   b.addEventListener('mousedown', function(e) { e.preventDefault(); });
-  var timer = null;
+  var timer = null, busy = false;
   b.addEventListener('click', function() {
-    docxCopyAll(ctx).then(function(ok) {
-      var lbl = b.querySelector('.docx-copyall-lbl');
-      lbl.textContent = ok ? 'Copied' : 'Nothing to copy';
-      b.classList.toggle('copied', ok);
+    if (busy) return;
+    busy = true;
+    var lbl = b.querySelector('.docx-copyall-lbl');
+    clearTimeout(timer);
+    timer = setTimeout(function() { lbl.textContent = 'Copying'; }, 250);
+    docxCopyAll(ctx).catch(function() { return { ok: false, images: 0, missed: 0, why: 'again' }; }).then(function(r) {
+      busy = false;
+      var short = r.ok && r.missed > 0;
+      lbl.textContent = short ? (r.images ? 'Copied, ' + r.missed + (r.missed === 1 ? ' image' : ' images') + ' missing' : 'Copied, text only')
+        : r.ok ? 'Copied' : r.why === 'again' ? 'Click again' : 'Nothing to copy';
+      b.title = !short ? TIP
+        : r.why === 'blocked' ? 'Your browser blocks this site from reaching apps on this device. Allow it in the site settings, left of the address bar.'
+        : r.why === 'down' ? 'The StudyOS helper on this PC did not answer, so the images were left out. Restart the PC or start "StudyOS Bridge".'
+        : 'Some images could not be saved as files, so they were left out.';
+      b.classList.toggle('copied', r.ok);
       clearTimeout(timer);
-      timer = setTimeout(function() { lbl.textContent = 'Copy all'; b.classList.remove('copied'); }, 1600);
+      timer = setTimeout(function() { lbl.textContent = 'Copy all'; b.classList.remove('copied'); }, short || !r.ok ? 4000 : 1600);
     });
   });
   return b;
@@ -4351,6 +4438,11 @@ function _docxHtmlToMd(root, opts) {
     opts.keep.push(el.cloneNode(true));
     return DOCX_KEEP_OPEN + (opts.keep.length - 1) + DOCX_KEEP_CLOSE;
   }
+  // opts.imgSrc(img): Copy all's file path for an embedded image ('' = none).
+  function imgFile(img, alt) {
+    var p = opts.imgSrc && img ? opts.imgSrc(img) : '';
+    return p ? '![' + alt + '](' + p + ')' : '';
+  }
   function kids(node) { var s = ''; Array.prototype.slice.call(node.childNodes).forEach(function (c) { s += ser(c); }); return s; }
   function listMd(listEl, ordered, depth) {
     var lines = [], idx = (ordered && parseInt(listEl.getAttribute('start'), 10)) || 1;
@@ -4398,7 +4490,7 @@ function _docxHtmlToMd(root, opts) {
         var wImg = el.querySelector('img');
         var wSrc = wImg ? (wImg.getAttribute('src') || '') : '';
         var wAlt = wImg ? (wImg.getAttribute('alt') || '') : '';
-        if (_docxIsEmbeddedUrl(wSrc)) return keepNode(el, '![' + wAlt + '](embedded-image)');
+        if (_docxIsEmbeddedUrl(wSrc)) return imgFile(wImg, wAlt) || keepNode(el, '![' + wAlt + '](embedded-image)');
         return keepNode(el, '![' + wAlt + '](' + wSrc + ')');
       }
     }
@@ -4423,7 +4515,7 @@ function _docxHtmlToMd(root, opts) {
       }
       case 'img': {
         var isrc = el.getAttribute('src') || '', ialt = el.getAttribute('alt') || '';
-        if (_docxIsEmbeddedUrl(isrc)) return keepNode(el, '![' + ialt + '](embedded-image)');
+        if (_docxIsEmbeddedUrl(isrc)) return imgFile(el, ialt) || keepNode(el, '![' + ialt + '](embedded-image)');
         return '![' + ialt + '](' + isrc + ')';
       }
       case 'h1': case 'h2': case 'h3': case 'h4': case 'h5': case 'h6':

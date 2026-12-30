@@ -520,6 +520,23 @@ their own side**, never the other's:
 Writes wait until the server has been seen once per connection (the stale-overwrite
 guard), so a cold start from cache never overwrites newer cloud data.
 
+## Copy all and images
+
+Copy all writes Markdown (plain text) and the page's HTML with its images inside.
+Claude Code's prompt box takes image files or text from one paste, never both, and
+ignores images inside HTML. So on Veda's side, on Windows, a page with images first
+sends them to the StudyOS bridge on the PC (`POST /api/clip-images`,
+`V1/tools/sos-browser/clip_images.py`). It saves them in
+`%LOCALAPPDATA%\StudyOS\copied-images` and the Markdown names each file where the
+image sits: `![image](C:/.../3f2a.png)`. Claude Code opens them by path.
+
+- Names are content hashes, so copying a page again writes nothing new. Files unused
+  for 14 days are removed on a later copy.
+- With no bridge, or when the browser blocks it, the text is still copied and the
+  button says "Copied, text only"; its tooltip says why.
+- Tony's side, phones and pages without images never call the bridge.
+- Ctrl+C on a selection still writes `embedded-image` for an image.
+
 ## Typing cost on long pages
 
 A page's pictures live in its html as base64, so a page of screenshots is many
