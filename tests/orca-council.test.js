@@ -104,7 +104,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok('...Orca out all along: six checks, two tries each, then it ends', out === 'still going' && steps.length === GUARD_CHECKS && sent.length === GUARD_CHECKS * 2, [out, sent.length, steps]);
   const tonys = await go({ ...vedaGuard, profile: 'tony' }, down500);
   ok("...Tony's guard is as it was", /^threw/.test(tonys) && sent.length === 2, [tonys, sent.length]);
-  const report ={ type: 'report', what: 'daily', day: '2026-12-18', at: 1 };
+  const report = { type: 'report', what: 'daily', day: '2026-12-18', at: 1 };
   let n = 0;
   ok('a report is watched until it exists', await go(report, () => (++n < 3 ? { state: 'wait', minutes: 8 } : { state: 'done' })) === 'done' && sent.length === 3 && same(sleeps, ['8 minutes', '8 minutes']), sleeps);
   ok('...and given up on in the end', await go(report, () => ({ state: 'wait', minutes: 0 })) === 'gave up' && sent.length === REPORT_CHECKS && sleeps.every((s) => s === '2 minutes'), sleeps);
