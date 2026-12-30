@@ -22,6 +22,9 @@ export { MIN_STOP_PCT, sessionSide };
 
 /** A day signal is taken within this long after its bar closed; a swing or invest signal in its first session's first two hours. */
 export const DAY_FRESH_MS = 20 * 60_000, SWING_FIRST_MIN = 120, BAR_MS = 5 * 60_000;
+/** A daily signal is stamped at its day's midnight, so after a long weekend (Thursday to Monday, Friday to Tuesday) it is 4 days
+ *  and up to 11.5 hours old in its first two hours. Four days flat dropped every one of those (found 2026-12-30). */
+export const DAILY_FRESH_MS = 4.5 * 86_400_000;
 // Batch 16 HR1 (A1-Priv docs/TradeHub/helios-refine-6.md §5: a year of the Scanner's day signals replayed, the last 77
 // sessions held back). Before costs they are a coin flip, so a tight stop loses its trading cost: a day signal needs a stop
 // at least MIN_STOP_PCT from its entry (core/scan-cost.js). The old lanes lost 0.06 to 0.07 R a trade; with this, 0.00 and +0.08 R.
@@ -77,7 +80,7 @@ export function laneSkip(lane, s, { now, session }) {
     if (s.dir === 'short') return 'a short is a day trade only';   // swing and invest lanes are long only
     if (nyClock(s.at + 12 * 3_600_000).date >= session.date) return 'not closed yet';
     if (session.minutes - session.openMin > SWING_FIRST_MIN) return 'past its first two hours';
-    if (now - s.at > 4 * 86_400_000) return 'stale';
+    if (now - s.at > DAILY_FRESH_MS) return 'stale';
   }
   return null;
 }
@@ -91,6 +94,7 @@ export function laneCandidate(lane, s, tape = null) {
     price, stop, target, barTime: s.at, window: day ? { ...DAY_WINDOW } : undefined, flattenBy: undefined,
     maxPositions: lane.spec.maxPositions, riskPct: riskPctOf(lane.spec, lane.conviction), thesis: lane.spec.thesis || null,
     ...(lane.sizeX > 0 && lane.sizeX < 1 ? { sizeX: lane.sizeX } : {}),
+    ...(lane.spec.horizon === 'invest' ? { oneShare: true } : {}),   // core/risk-book.js ONE_SHARE_RISK_PCT
     ...(day ? { split: DAY_SPLIT } : {}), ...(today ? { today } : {}),
     why: `Scanner ${s.verdict}: ${s.setup} ${s.dir} on ${s.symbol} (score ${Math.round(Number(s.score) || 0)}), entry $${price.toFixed(2)}, stop $${stop.toFixed(2)}, target 1 $${target.toFixed(2)}.`
       + (today ? ` Today is ${TAPE_TEXT[today.tape] || today.tape}, ${today.side === 'mixed' ? 'which backs neither side' : `${today.side} this ${s.dir}`}.` : ''),

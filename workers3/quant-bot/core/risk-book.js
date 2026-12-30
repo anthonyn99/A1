@@ -135,14 +135,23 @@ export const fractionalOK = (o) => o.side === 'long' && dayStyle(o.style);
 /** `x` shares rounded down to FRACTION (a thousandth of a share). */
 export const floorFraction = (x) => Math.floor(x / FRACTION + 1e-6) * FRACTION;
 
+/** One share of an index (Tony 2026-12-30: the Invest lane "should be able to invest with higher capital"). SPY or QQQ with a
+ *  stop 5 to 11% away risks $32 to $72 a share, over the band's dollars on a $5,000 book, so the lane never traded. An entry
+ *  that asks for it (`oneShare`, an Invest long) and sizes under one share takes exactly one while that share risks at most
+ *  this % of the book. Every other cap still applies. */
+export const ONE_SHARE_RISK_PCT = 2;
+/** May this entry take one share at this stop distance, past the risk band? */
+export const oneShareOK = (o, dist, L = LIMITS) => o.oneShare === true && o.style === 'invest' && o.side === 'long' && !o.fractional && dist <= L.book * ONE_SHARE_RISK_PCT / 100 + 0.005;
+
 /** Shares for an entry: the conviction's risk over the stop distance, then every cap → { shares, riskUsd, notional, capped }.
- *  `fractional`: in steps of FRACTION instead of whole shares (only where fractionalOK). */
-export function size({ price, stop, conviction = null, style = 'day', side = 'long', riskPctOverride = null, fractional = false }, state, L = LIMITS) {
+ *  `fractional`: in steps of FRACTION instead of whole shares (only where fractionalOK). `oneShare`: see ONE_SHARE_RISK_PCT. */
+export function size({ price, stop, conviction = null, style = 'day', side = 'long', riskPctOverride = null, fractional = false, oneShare = false }, state, L = LIMITS) {
   const capped = [], whole = fractional ? (x) => +floorFraction(x).toFixed(3) : Math.floor;
   const dist = Math.abs(price - stop);
   if (!(price > 0) || !(stop > 0) || !(dist > 0)) return { shares: 0, riskUsd: 0, notional: 0, capped: ['no valid stop'] };
   const pct = riskPctOverride != null ? Math.min(Math.max(riskPctOverride, L.riskMinPct), L.riskMaxPct) : riskPct(conviction, L);
   let shares = whole(L.book * pct / 100 / dist);
+  if (shares < 1 && oneShareOK({ oneShare, style, side, fractional }, dist, L)) shares = 1;
   const r = room(state, { style, side }, L);
   const maxByRoom = whole(r.dollars / price);
   if (maxByRoom < shares) { shares = maxByRoom; capped.push(r.binding); }
@@ -211,7 +220,7 @@ export function checkEntry(o, state, L = LIMITS, ctx = {}) {
   if (o.side === 'short' && shortExposure(state) + n > L.maxShortExposure + 1e-9) return no(`over the $${L.maxShortExposure} short exposure cap`);
   if (o.stop > 0) {
     const risk = o.qty * Math.abs(o.price - o.stop), most = L.book * L.riskMaxPct / 100;
-    if (risk > most + 0.005) return no(`risks $${risk.toFixed(2)}, over ${L.riskMaxPct}% of the book ($${most.toFixed(2)})`);
+    if (risk > most + 0.005 && !(o.qty === 1 && oneShareOK(o, Math.abs(o.price - o.stop), L))) return no(`risks $${risk.toFixed(2)}, over ${L.riskMaxPct}% of the book ($${most.toFixed(2)})`);
   }
   // Q7: the day's loss so far, plus what today's open trades lose if every stop fills, plus this one, must fit the daily
   // loss limit: a day can no longer pass it with every stop honoured (a gap through a stop still can).

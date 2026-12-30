@@ -713,6 +713,25 @@ test('Scanner lanes: seeded on paper, outside the slot pool; GO and WATCH signal
   assert.equal(laneSkip(inv, sw, { now: at, session }), 'other lane', '...nor the Invest lane a swing setup');
   const ic = laneCandidate(inv, tr);
   assert.deepEqual([ic.symbol, ic.side, ic.style, ic.price, ic.stop, ic.target, ic.window], ['SPY', 'long', 'invest', 600, 570, 660, undefined], 'the invest share of the risk book, no day window');
+  // 2026-12-30: the four tranches the caps refused all fit now, one share each; Live (mock) keeps its own band
+  {
+    const { checkCandidate } = await import('../workers3/quant-bot/lib/evaluate.js'), { LIMITS } = await import('../workers3/quant-bot/core/risk-book.js');
+    const limits = { ...LIMITS, maxDeployed: 5000, riskMinPct: 1, styleShare: { ...LIMITS.styleShare, invest: 0.3 } };
+    const take = (symbol, entry, stop, extra = {}) => checkCandidate({ ...laneCandidate(inv, { ...tr, symbol, entry, stop, targets: [entry * 1.2] }), ...extra }, { positions: [], dayPnl: 0 }, limits, { session });
+    for (const [sym, e, s] of [['SPY', 719.14, 686.75], ['QQQ', 638.94, 606.23], ['QQQ', 677.99, 606.23], ['SPY', 740.23, 686.75]]) {
+      const v = take(sym, e, s);
+      assert.deepEqual([v.ok, v.qty], [true, 1], sym + ' ' + e + ': ' + v.why);
+    }
+    assert.equal(take('QQQ', 677.99, 606.23, { step: 0.25 }).ok, false, 'a Live (mock) entry never takes the allowance');
+    assert.equal(take('QQQ', 677.99, 570).ok, false, 'over 2% of the book is still refused');
+  }
+  // 2026-12-30: a signal from the last session before a long weekend is still fresh; one from the session before is not
+  {
+    const at0 = ny('2026-12-24', '00:00'), mon = ny('2026-12-28', '11:00'), s28 = { ...session, date: '2026-12-28', minutes: 11 * 60 };
+    const w = { ...tr, at: at0, expires: at0 + 183 * 86_400_000 };
+    assert.equal(laneSkip(inv, w, { now: mon, session: s28 }), null, 'Thursday to Monday');
+    assert.equal(laneSkip(inv, { ...w, at: ny('2026-12-23', '00:00') }, { now: mon, session: s28 }), 'stale');
+  }
   const { roleOf } = await import('../workers3/quant-bot/core/roles.js');
   assert.deepEqual(lanes.map((l) => [l.id, roleOf(l.spec)]).sort(), [['scanner-go-day', 'day'], ['scanner-go-swing', 'swing'], ['scanner-invest', 'invest'], ['scanner-watch-day', 'day'], ['scanner-watch-swing', 'swing']], 'each lane belongs to its desk\'s Trader');
 });
