@@ -31,6 +31,8 @@ export const SELL_MS = 3 * MIN, BUY_MS = 5 * MIN, NEAR_CLOSE = 5;
 const TRIES = 5, PAUSE = 500;
 const usd = (p) => '$' + priceText(Number(p)), r2 = (x) => Math.round(x * 100) / 100, sh = (n) => `${+Number(n).toFixed(4)} ${Number(n) === 1 ? 'share' : 'shares'}`;
 const signed = (x) => (x < 0 ? '-$' : '+$') + Math.abs(x).toFixed(2);
+/** The words for the way out and the way back in. */
+const said = (row) => (row.side === 'short' ? { out: 'covered', back: 'sold short again', sell: 'cover', again: 'sell them short again' } : { out: 'sold', back: 'bought back', sell: 'sell', again: 'buy them back' });
 const no = (error, status = 409) => ({ ok: false, error, status });
 /** Alpaca said no (it did not merely fail to answer). */
 const refused = (e) => [400, 401, 403, 404, 422].includes(e.status);
@@ -148,7 +150,7 @@ async function finish(db, broker, row, at, buy, why = null) {
     sellId: lk.sellId, buyId: buy?.id || lk.buyId || null, note: lk.note || null, result: all ? 'locked' : back ? 'part' : 'sold', ...(why ? { why } : {}) };
   if (!back) {
     await save(db, row, (h) => { delete h.lock; h.locks = [...(h.locks || []), done]; }, { status: 'closed' });
-    await say(db, row, at, 'sold', `${row.symbol}'s profit was locked in (${signed(banked)}, sold at ${usd(lk.sold)}) but the shares were not bought back: ${why}. The trade ends there.`, { qty: lk.qty, price: lk.sold });
+    await say(db, row, at, 'sold', `${row.symbol}'s profit was locked in (${signed(banked)}, ${said(row).out} at ${usd(lk.sold)}) but the shares were not ${said(row).back}: ${why}. The trade ends there.`, { qty: lk.qty, price: lk.sold });
     return { state: 'sold', ...done, protected: true };
   }
   if (!buy.legs?.length) buy = (await broker.orderWithLegs(buy.id).catch(() => null)) || buy;   // an answer without its stop and target: their ids are how their fills are known
@@ -160,8 +162,8 @@ async function finish(db, broker, row, at, buy, why = null) {
     return { ...buy, ...kept, legs: [...new Map(history.map((o) => [o.id, o])).values()], locks: [...(h.locks || []), done] };
   }, { broker_id: buy.id, ...(all ? {} : { qty: back }) });
   const position = await broker.position(row.symbol);
-  const safe = position ? await restoreProtection(db, broker, row, at, position, [buy, ...await broker.orders()], `A stop at ${usd(row.stop)} went under the shares bought back.`) : true;
-  await say(db, row, at, 'done', `Tony locked in ${signed(banked)} on ${row.symbol}: ${sh(lk.qty)} sold at ${usd(lk.sold)}, ${all ? 'bought' : `${sh(back)} bought`} back at ${usd(bought)}. Stop ${usd(row.stop)}${row.target == null ? '' : `, target ${usd(row.target)}`} and expiry are unchanged.${all ? '' : ` The rest was not bought back: ${why}.`}`, { quiet: all, qty: back, price: bought });
+  const safe = position ? await restoreProtection(db, broker, row, at, position, [buy, ...await broker.orders()], `A stop at ${usd(row.stop)} went on the shares ${said(row).back}.`) : true;
+  await say(db, row, at, 'done', `Tony locked in ${signed(banked)} on ${row.symbol}: ${sh(lk.qty)} ${said(row).out} at ${usd(lk.sold)}, ${all ? '' : sh(back) + ' '}${said(row).back} at ${usd(bought)}. Stop ${usd(row.stop)}${row.target == null ? '' : `, target ${usd(row.target)}`} and expiry are unchanged.${all ? '' : ` The rest was not ${said(row).back}: ${why}.`}`, { quiet: all, qty: back, price: bought });
   return { state: 'locked', ...done, protected: safe };
 }
 
@@ -201,7 +203,7 @@ export async function runLock(db, broker, row, at, { stop = null, pause = PAUSE,
     if (!(sold > 0)) return giveUp(db, broker, row, at, 'Alpaca ended the sale without a fill (' + sell.status + ')');
     await step(db, row, { sold: donePrice(sell), soldAt: at });
     if (sold < lk.qty - 1e-6) {   // Alpaca ended the sale part way: what was sold stays sold, the rest is held as before
-      const held = +(lk.qty - sold).toFixed(6), sgn = row.side === 'short' ? -1 : 1, banked = r2((donePrice(sell) - lk.avg) * sgn * sold), why = `Alpaca sold only ${sh(sold)} of ${lk.qty}`;
+      const held = +(lk.qty - sold).toFixed(6), sgn = row.side === 'short' ? -1 : 1, banked = r2((donePrice(sell) - lk.avg) * sgn * sold), why = `Alpaca ${said(row).out} only ${sh(sold)} of ${lk.qty}`;
       await save(db, row, (h) => { h.locks = [...(h.locks || []), { n: lk.n, from: lk.from, at, qty: sold, avg: lk.avg, sold: donePrice(sell), soldAt: at, bought: null, back: 0, banked, cost: null, sellId: sell.id, buyId: null, note: lk.note || null, result: 'part', why }]; delete h.lock; }, { qty: held });
       const position = await broker.position(row.symbol), safe = position ? await restoreProtection(db, broker, row, at, position, await broker.orders(), `The stop went back under the ${sh(held)} still held.`) : true;
       await say(db, row, at, 'part', `Locking in the profit on ${row.symbol}: ${why}, at ${usd(donePrice(sell))} (${signed(banked)}). The rest is held with its stop.`, { qty: sold, price: donePrice(sell) });
@@ -214,7 +216,7 @@ export async function runLock(db, broker, row, at, { stop = null, pause = PAUSE,
   let buy = await find(broker, lk.buyId, backId(row, lk.n));
   if (!buy) {
     let why = stop || await bookStops(db, broker, at);
-    if (!why && at - lk.soldAt >= BUY_MS) why = 'it could not be bought back within 5 minutes';
+    if (!why && at - lk.soldAt >= BUY_MS) why = `it could not be ${said(row).back} within 5 minutes`;
     if (!why && sessionAt(at) !== 'regular') why = 'the market closed first';
     if (!why && row.side === 'short') why = await borrow(broker, row);
     if (!why) {
@@ -299,7 +301,7 @@ export async function manualLock(env, { id, undo = false, note = null }, broker,
     return { ok: true, state: 'queued', symbol: row.symbol };
   }
   await save(db, row, (h) => { h.lock = { ...base, step: 'selling', from: now }; });
-  await say(db, row, now, 'asked', `Tony asked to lock in the profit on ${row.symbol}: sell ${sh(qty)} at the market and buy them back.`, { quiet: true, qty });
+  await say(db, row, now, 'asked', `Tony asked to lock in the profit on ${row.symbol}: ${said(row).sell} ${sh(qty)} at the market and ${said(row).again}.`, { quiet: true, qty });
   let out;
   try { out = await runLock(db, broker, row, now, { pause }); }
   catch (e) { console.warn('Helios lock in profit:', e.message); out = { state: 'soon' }; }   // saved: the minute check carries on

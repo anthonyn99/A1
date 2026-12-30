@@ -28,10 +28,10 @@ export function offHours(ms) {
 const PROMOTED = new Set(['paper', 'active']), STOPPED = new Set(['killed', 'retired']);
 
 /** Lock in profit (lib/lock.js): what did not go as asked, in a title; null for any other row. */
-const LOCK_TITLES = { sold: 'sold, not bought back', kept: 'profit not locked in', not: 'profit not locked in', part: 'only partly sold', done: 'only partly bought back' };
+const LOCK_TITLES = { sold: ['sold, not bought back', 'covered, not sold short again'], kept: ['profit not locked in'], not: ['profit not locked in'], part: ['only partly sold', 'only partly covered'], done: ['only partly bought back', 'only partly sold short again'] };
 function lockTitle(e) {
-  const m = /^lock-(sold|kept|not|part|done)-/.exec(String(e.event_key || ''));
-  return m ? `${e.symbol || ''} ${LOCK_TITLES[m[1]]}`.trim() : null;
+  const m = /^lock-(sold|kept|not|part|done)-/.exec(String(e.event_key || '')), t = m && LOCK_TITLES[m[1]];
+  return t ? `${e.symbol || ''} ${(e.side === 'short' && t[1]) || t[0]}`.trim() : null;
 }
 
 /** A journal row → an alert item, or null when it is not one Tony hears about. Each item's type is one of the

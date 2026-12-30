@@ -36,6 +36,7 @@ test('sold and bought back at once: one trade, same levels, everything recorded'
     assert.equal(w.sent.length, 2, 'nothing else was sent: the stop came with the buy-back');
     assert.equal(row.broker_id, r && locks(w)[0].buyId);
     // The record.
+    assert.match(w.events('hand-lock-done-%')[0].why, long ? /4 shares sold at \$105\.00, bought back at \$105\.00/ : /4 shares covered at \$95\.00, sold short again at \$95\.00/);
     assert.equal(under(w), null);
     const [k] = locks(w);
     assert.deepEqual({ n: k.n, qty: k.qty, avg: k.avg, sold: k.sold, bought: k.bought, back: k.back, banked: k.banked, cost: k.cost, note: k.note, result: k.result }, { n: 1, qty: 4, avg: 100, sold: o.px, bought: o.px, back: 4, banked: 20, cost: 0, note: 'Took the pop', result: 'locked' });
