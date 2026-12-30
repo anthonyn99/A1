@@ -29,9 +29,11 @@ const ok = (name, cond, extra) => {
 
 const asked = [];
 const worker = {
-  patterns: ['https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*', 'https://quant-api.av1-2.workers.dev/*'],
+  patterns: ['https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*', 'https://quant-api.av1-2.workers.dev/*', 'https://quant-bot.anthony-account-3.workers.dev/*'],
   handle(req) {
     if (req.method === 'OPTIONS') return { status: 204, text: '' };
+    if (req.url.includes('/api/health')) return { json: { ok: true, configured: true, tokenStatus: 'NORMAL' } };
+    if (req.url.includes('quant-bot')) return { json: { ok: true, configured: true } };
     if (!req.url.includes('quant-api')) return { json: { ok: true } };
     const p = new global.URL(req.url).pathname;
     asked.push({ p, auth: (req.headers.Authorization || req.headers.authorization || '') });
@@ -49,6 +51,8 @@ const worker = {
           { provider: 'fred', ok: 0, status: 403, ok_at: t - 86400000, fails: 1, detail: 'HTTP 403' },
         ] } };
     }
+    if (p === '/trade/alpaca/account') return { json: { ok: true, account: { equity: 5000 } } };
+    if (p === '/trade/webull/account') return { status: 502, json: { ok: false, error: 'Webull paper refused the account list' } };
     if (p === '/corrections') return { json: { ok: true, corrections: [{ id: 1, at: Date.now() - 60000, kind: 'quote', symbol: 'NVDA', field: 'price', old_v: '190', new_v: '168.9', source: 'finnhub', note: 'outlier' }] } };
     if (p === '/stream-keys') return { json: { ok: true, alpaca: { key: 'AK', secret: 'AS' }, finnhub: { key: 'FK' } } };
     if (p === '/quotes') return { status: 503, json: { ok: false, error: 'no provider answered', missing: {} } };
@@ -140,6 +144,10 @@ const PAGE_SETUP = `(() => {
   ok('...with its provider and time', /alpaca/.test(spyText) && /\d{1,2}:\d{2}:\d{2}/.test(spyText) && /600\.\d\d/.test(spyText), spyText);
   ok('the stream row says Live', await until(`(document.querySelector('[data-stream="alpaca"]')||{}).dataset && document.querySelector('[data-stream="alpaca"]').dataset.state === 'live'`, 5000));
 
+  ok('the connected accounts: six, three of them Alpaca, each with its role and state', await until(`(function(){ var r=[...document.querySelectorAll('[data-qs-accounts] [data-account]')], s={}; r.forEach(function(e){ s[e.dataset.account]=e.dataset.state; });
+    return r.length===6 && r.filter(function(e){ return /^Alpaca · /.test(e.innerText); }).length===3 && s.webull==='Connected' && s['alpaca-helios']==='Connected' && s['alpaca-data']==='Connected' && s['webull-paper']==='Not answering' && s.public==='No key'; })()`, 8000),
+    await js(`return document.querySelector('[data-qs-accounts]').innerText;`));
+
   console.log('\nLayouts');
   for (const [w, h] of [[1280, 900], [820, 1180], [390, 844]]) {
     await size(w, h); await sleep(700);
@@ -176,7 +184,7 @@ const PAGE_SETUP = `(() => {
 
   console.log('\nSide effects');
   const used = asked.reduce((m, a) => { m[a.p] = (m[a.p] || 0) + 1; return m; }, {});
-  ok('a minute on the card costs a handful of quant-api requests', asked.length <= 6, JSON.stringify(used));
+  ok('a minute on the card costs a handful of quant-api requests', asked.length <= 8, JSON.stringify(used));
   ok('no page errors', errs.length === 0, errs.join(' | '));
 
   console.log(`\n${pass} passed, ${fail} failed`);
