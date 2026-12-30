@@ -69,7 +69,12 @@ export class Council extends WorkflowEntrypoint {
   async guard(p, step) {
     for (let i = 1; i <= GUARD_CHECKS; i++) {
       await step.sleep('wait ' + i, '10 minutes');
-      if (!(await step.do('check ' + i, ONCE_MORE('2 minutes'), () => orca(this.env, '/cloud/quiet', { profile: p.profile, id: p.id }))).watch) return 'over';
+      const r = await step.do('check ' + i, ONCE_MORE('2 minutes'), () => orca(this.env, '/cloud/quiet', { profile: p.profile, id: p.id })).catch((e) => {
+        if (p.profile !== 'veda') throw e;   // Tony's side is unchanged (D-1053)
+        console.error('guard:', String((e && e.message) || e));
+        return { watch: true };   // Orca was out for a moment: the next check asks again
+      });
+      if (!r.watch) return 'over';
     }
     return 'still going';
   }
