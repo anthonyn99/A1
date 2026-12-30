@@ -1,6 +1,6 @@
 // An open Helios position's window (A1-Priv TradeHub/ui/position-editor.js; Tony 2026-12-28) in the real page, on a desktop,
-// a tablet and a phone: the chart with its lines, a stop dragged and typed, what is refused, Save, Close position, and that
-// none of it can be reached by Iris. The bot is played here; its own rules are tests/quant-bot-by-hand.test.js.
+// a tablet and a phone: the chart with its lines, a stop dragged and typed, what is refused, Save, Lock in profit, Close position, and that
+// none of it can be reached by Iris. The bot is played here; its own rules are tests/quant-bot-by-hand.test.js and tests/quant-bot-lock.test.js.
 // Run: CDP_PORT=9472 [W=390] node tests/live/tradehub-position-editor.live.js   (about a minute; SHOTS_DIR=... keeps pictures)
 'use strict';
 const { connect, sleep } = require('./cdp.js');
@@ -13,7 +13,15 @@ const D = 86400000;
 (async () => {
   const api = quantApi(), bot = fakeBot(), base = api.mock.handle.bind(api.mock);
   const sent = [];
-  let book, refuse = null, state = 'closed';
+  let book, refuse = null, state = 'closed', lockState = 'locked';
+  /** Sold and, for 'locked', bought back a few cents on: what quant-bot answers and what the journal then holds. */
+  const lockIn = (t, note) => {
+    const long = t.side === 'long', px = last[t.symbol], back = Math.round((px + (long ? 0.02 : -0.02)) * 100) / 100, n = (t.locks?.length || 0) + 1, avg = t.locks?.at(-1)?.bought ?? t.entry, banked = Math.round((px - avg) * 4 * (long ? 1 : -1) * 100) / 100, all = lockState === 'locked', why = all ? undefined : 'Alpaca said: insufficient buying power';
+    delete t.locking; t.fills.push({ id: t.id + 's' + n, side: long ? 'sell' : 'buy', at: CLOCK - 60000 + n * 2000, qty: 4, price: px }); if (all) t.fills.push({ id: t.id + 'b' + n, side: long ? 'buy' : 'sell', at: CLOCK - 59000 + n * 2000, qty: 4, price: back });
+    t.locks = [...(t.locks || []), { n, at: CLOCK - 60000 + n * 2000, qty: 4, avg, sold: px, bought: all ? back : null, back: all ? 4 : 0, banked, cost: all ? 0.08 : null, note, result: all ? 'locked' : 'sold', ...(why ? { why } : {}) }];
+    if (!all) Object.assign(t, { status: 'closed', closed: CLOCK, pnl: Math.round((px - t.entry) * 4 * (long ? 1 : -1) * 100) / 100, r: 1, closedBy: 'tony', closeNote: note, exitWhy: `Profit locked in by Tony at $${px}.` });
+    return { ok: true, state: lockState, symbol: t.symbol, sold: px, bought: all ? back : null, banked, qty: 4, ...(why ? { why } : {}) };
+  };
   const make = (id, symbol, side, entry, stop, target, extra = {}) => ({ id, strategy: 'rs-momentum-swing', version: 1, symbol, side, opened: CLOCK - 6 * D, closed: CLOCK - 6 * D, pnl: null, r: null, status: 'held', entry, stop, stopNow: stop, target,
     why: 'fixture', stopMoves: [], fills: [{ id: id + 'f', side: side === 'long' ? 'buy' : 'sell', at: CLOCK - 6 * D, qty: 4, price: entry }], hold: { tf: '1d', bars: 15, style: 'swing', side }, ...extra });
   const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle: (req) => {
@@ -25,6 +33,11 @@ const D = 86400000;
       sent.push([u.pathname, b]);
       if (refuse) return { status: 502, json: { ok: false, error: refuse, stop: t.stopNow, target: t.target } };
       if (u.pathname === '/trades/levels') { if (b.stop) t.stopNow = b.stop; if (b.target) t.target = b.target; t.hand = { stop: b.stop ?? t.hand?.stop ?? null, target: b.target ?? t.hand?.target ?? null }; return { json: { ok: true, stop: t.stopNow, target: t.target } }; }
+      if (u.pathname === '/trades/lock') {
+        if (b.undo) { delete t.locking; return { json: { ok: true, state: 'open' } }; }
+        if (lockState === 'queued' || lockState === 'soon') { t.locking = { step: lockState === 'queued' ? 'asked' : 'buying', at: CLOCK, qty: 4, ...(lockState === 'soon' ? { sold: last[t.symbol] } : {}) }; if (lockState === 'soon') t.fills.push({ id: b.id + 'z', side: 'sell', at: CLOCK, qty: 4, price: last[t.symbol] }); return { json: { ok: true, state: lockState } }; }
+        return { json: lockIn(t, b.note) };
+      }
       if (u.pathname === '/trades/note') { t.closeNote = b.note || undefined; return { json: { ok: true, note: b.note || null } }; }
       if (b.undo) { delete t.closeNote; delete t.closeAsked; return { json: { ok: true, state: 'open' } }; }
       if (b.note) t.closeNote = b.note;
@@ -58,7 +71,7 @@ const D = 86400000;
     for (const w of process.env.W ? [Number(process.env.W)] : [1504, 1024, 390]) {
       const phone = w < 600, touch = phone;
       console.log('\n' + w + ' px');
-      book = {}; refuse = null; state = 'closed'; sent.length = 0;
+      book = {}; refuse = null; state = 'closed'; lockState = 'locked'; sent.length = 0;
       await size(w, phone ? 844 : 950);
       if (touch) await c.send('Emulation.setTouchEmulationEnabled', { enabled: true });
       await boot({ quant: true, ls: { tradehub_journal_view: 'trades' } });
@@ -107,6 +120,34 @@ const D = 86400000;
       refuse = 'The stop stays at $1.00. Alpaca said no'; await type('stop', at('NVDA', 0.95)); await js(`${q('[data-save-levels]')}.click(); 1`);
       ok('a refusal shows in words and keeps what was typed', await until(`/Alpaca said no/.test(${q('[data-position-note]')}.textContent)`) && await val('stop') === at('NVDA', 0.95) && await js(`return !${q('[data-save-levels]')}.disabled;`), [await note(), await val('stop')]);
       refuse = null; await js(`${q('[data-undo-levels]')}.click(); 1`);
+
+      // Lock in profit: sold and bought back, one trade (docs/TradeHub/lock-profit.md).
+      const L = '[data-lock-profit]', lockHere = async () => { await js(`${q(L)}.click(); 1`); await sleep(250); await js(`${q(L)}.click(); 1`); };
+      ok('Lock in profit is there, outlined, with its icon, beside Close position', await js(`var b=${q(L)}, c=${q('[data-close-position]')}; return b.getClientRects().length===1 && !b.disabled && !!b.querySelector('svg') && getComputedStyle(b).borderTopWidth!=='0px' && Math.abs(b.getBoundingClientRect().top-c.getBoundingClientRect().top)<2;`));
+      await type('stop', at('NVDA', 0.95)); ok('...not while a level is unsaved', await js(`return ${q(L)}.disabled && /Save or undo/.test(${q(L)}.title);`)); await js(`${q('[data-undo-levels]')}.click(); 1`);
+      const k0 = sent.length;
+      await js(`${q(L)}.click(); 1`); await sleep(400);
+      ok('it asks first: three figures, the risk in one sentence, his reason', await js(`var f=${q('[data-lock-figures]')}; return !f.hidden && f.children.length===3 && /^4$/.test(f.children[0].lastChild.textContent) && /^\\+\\$/.test(f.children[2].lastChild.textContent) && /can still lose the profit if the price falls to the stop, \\$/.test(${q('.tbpe-ask')}.textContent) && /locking it in/.test(${q('.tbpe-reason label')}.textContent) && ${q('[data-close-position]')}.hidden && ${q('[data-save-levels]')}.hidden;`) && sent.length === k0, await js(`return ${q('.tbpe-bar')}.innerText;`));
+      const lf = await js(`var m=document.querySelector('.tbmd').getBoundingClientRect(), B=innerHeight; return [...${P}.querySelectorAll('.tbpe-figs,.tbpe-figs b,[data-lock-profit],[data-cancel-close],.tbpe-ask')].filter(function(e){var r=e.getBoundingClientRect();return r.left<m.left||r.right>m.right+0.5||r.top<0||r.bottom>B+1||e.scrollWidth>e.clientWidth+1&&e.clientWidth;}).map(function(e){return e.className+e.textContent.slice(0,30);});`);
+      ok('...all of it on screen, nothing cut', !lf.length, lf); await shot('lock-confirm-' + w);
+      await js(`${q('[data-cancel-close]')}.click(); 1`); await sleep(200); ok('...Keep it sends nothing', sent.length === k0 && await js(`return ${q('[data-lock-figures]')}.hidden && !${q('[data-close-position]')}.hidden;`));
+      await js(`${q(L)}.click(); 1`); await js(`var b=${q('[data-close-reason]')}; b.value='Took the pop before the Fed'; b.dispatchEvent(new Event('input',{bubbles:true})); ${q(L)}.click(); 1`);
+      ok('confirmed, it goes as Tony with his reason, and says what it banked', await until(`/locked in: sold at \\$.*bought back at \\$/.test(${q('[data-position-note]')}.textContent)`) && JSON.stringify(sent[k0]) === JSON.stringify(['/trades/lock', { id: 'p1', book: 'paper', confirm: true, by: 'tony', note: 'Took the pop before the Fed' }]), [sent.slice(k0), await note()]);
+      ok('the position stays open with the same levels, its banked profit and a card for the lock', await until(`${P}.dataset.banked === 'true' && ${P}.querySelectorAll('[data-lock-row]').length === 1`) && await js(`return ${P}.dataset.state==='open' && /Took the pop/.test(${q('[data-lock-row]')}.textContent) && /4 shares . first \\$/.test(${P}.querySelector('.tbpe-stats').textContent) && !${q('[data-close-position]')}.hidden;`) && await val('stop') === want, await js(`return ${P}.innerText.slice(0,600);`));
+      const lg = await js(`var m=document.querySelector('.tbmd').getBoundingClientRect(); return [...${P}.querySelectorAll('.tbpe-stat,.tbpe-stat b,.tbpe-stat span,.tbpe-lk,.tbpe-lk b,.tbpe-bar button')].filter(function(e){var r=e.getBoundingClientRect();return r.width&&(r.left<m.left-0.5||r.right>m.right+0.5||e.scrollWidth>e.clientWidth+1&&e.clientWidth>0);}).map(function(e){return e.className+':'+e.textContent.slice(0,30);});`);
+      ok('...nothing cut or sideways', !lg.length, lg); await shot('lock-done-' + w); if (phone) { await js(`${q('[data-locks]')}.scrollIntoView({block:'center'}); 1`); await sleep(200); await shot('lock-row-' + w); }
+      ok('...and right after it there is no new profit to lock in', await js(`return ${q(L)}.disabled && /in profit/.test(${q(L)}.title);`));
+      await shut(); ok('its card shows what is banked; still one open trade of 4 shares', await until(`(function(){var c=document.querySelector('[data-open-pos="NVDA"]');return c&&/Banked/.test(c.innerText)&&/4 shares/.test(c.innerText)&&document.querySelectorAll('[data-open-pos]').length===3;})()`), await js(`return document.querySelector('[data-open-pos="NVDA"]').innerText;`)); await shot('lock-card-' + w);
+      lockState = 'queued'; await open('AMD'); await sleep(500); await lockHere();
+      ok('with the market closed it waits, and can be withdrawn', await until(`${P}.dataset.state === 'lockasked' && !${q('[data-keep-open]')}.hidden && /when the market opens/.test(${q('[data-position-note]')}.textContent)`)); await shot('lock-queued-' + w);
+      await js(`${q('[data-keep-open]')}.click(); 1`); ok('...withdrawn', await until(`${P}.dataset.state === 'open' && /^Withdrawn/.test(${q('[data-position-note]')}.textContent)`) && sent.at(-1)[0] === '/trades/lock' && sent.at(-1)[1].undo === true);
+      const keepAMD = JSON.parse(JSON.stringify(book.p2)); await shut(); lockState = 'sold'; await open('AMD'); await sleep(500); await lockHere();
+      ok('sold and not bought back: the trade ends there, and it says why', await until(`${P}.dataset.state === 'closed' && /not sold short again: Alpaca said/.test(${q('[data-position-note]')}.textContent)`), await note()); await sleep(300); await shot('lock-sold-' + w); await shut();
+      book.p2 = keepAMD; book.p4 = make('p4', 'AAPL', 'long', at('AAPL', 0.97), at('AAPL', 0.9), at('AAPL', 1.1)); delete book.p3; lockState = 'soon'; await js("window._tbOps.journal.sync(); 1"); await until(`document.querySelector('[data-open-pos="AMD"]')`); await sleep(400);
+      await open('AAPL'); await sleep(500); await lockHere();
+      ok('still buying back: it says so, and offers nothing that would get in the way', await until(`${P}.dataset.state === 'locking' && /Buying the same shares back|Selling now/.test(${q('[data-position-note]')}.textContent)`) && await js(`return ['[data-lock-profit]','[data-close-position]','[data-save-levels]'].every(function(s){return ${P}.querySelector(s).hidden;});`), await note()); await shot('lock-soon-' + w); await shut();
+      ok('...its card stays, with nothing at risk meanwhile', await js(`var c=document.querySelector('[data-open-pos="AAPL"]'); return !!c && /buying the shares back now/.test(c.innerText);`), await js(`return (document.querySelector('[data-open-pos="AAPL"]')||{}).innerText;`));
+      delete book.p4; book.p3 = make('p3', 'AAPL', 'long', at('AAPL', 1.01), at('AAPL', 0.93), null); await js("window._tbOps.journal.sync(); 1"); await sleep(500); await open('NVDA'); await sleep(400);
 
       const n = sent.length;
       await js(`${q('[data-close-position]')}.click(); 1`); await sleep(400);
