@@ -147,7 +147,8 @@ doc disagree, this file wins.
     `docs/TradeHub/quant-plan-page.html`, gets the same edit every time.
 31. **"How Helios works" is always up to date.** Whenever Helios changes in
     any way (a rule, limit, schedule, agent, desk, test, screen, alert, where
-    it runs, or anything else), the artifact "How Helios works" is revised in
+    it runs, or anything else), the artifact "How Helios works"
+    (https://claude.ai/artifact/4xhcDuPYvzyS51Jpw9J9zk) is revised in
     the same change, along with the date at its top, so everything on it is
     true. Tony and Veda read it, so it stays in plain words, short and
     complete. Check each fact against the running code and live settings,
