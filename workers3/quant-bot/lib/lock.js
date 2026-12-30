@@ -2,7 +2,8 @@
 // same shares back at once with the same strategy, stop, target and expiry. It stays ONE trade (lib/ledger.js).
 //
 //   POST /trades/lock   { id, book: 'paper' | 'live', confirm: true, by: 'tony', note? }; { undo: true } withdraws a waiting one
-//     → { ok, state }   locked (sold and bought back) | sold (sold, not bought back: `why`) | soon (the minute check finishes it)
+//     → { ok, state }   locked (sold and bought back) | sold (sold, not bought back: `why`) | part (only some were sold,
+//                       the rest is `held` with its stop: `why`) | soon (the minute check finishes it)
 //                       | queued (the market is closed: it goes at the next open) | open (withdrawn) | kept (nothing was sold: `why`)
 //
 // Only the position window's button sends it: Iris cannot press it, and nothing in Helios calls it.
@@ -168,7 +169,7 @@ async function finish(db, broker, row, at, buy, why = null) {
 }
 
 /** Carry this trade's lock as far as Alpaca lets it. `stop`: why the shares must not be bought back (an exit due, a loss limit).
- *  → { state: 'locked' | 'sold' | 'kept' | 'soon' | 'gone', protected } */
+ *  → { state: 'locked' | 'sold' | 'part' | 'kept' | 'soon' | 'gone', protected } */
 export async function runLock(db, broker, row, at, { stop = null, pause = PAUSE, again = false } = {}) {
   const soon = { state: 'soon', protected: false };
   let lk = lockOf(row);
@@ -207,7 +208,7 @@ export async function runLock(db, broker, row, at, { stop = null, pause = PAUSE,
       await save(db, row, (h) => { h.locks = [...(h.locks || []), { n: lk.n, from: lk.from, at, qty: sold, avg: lk.avg, sold: donePrice(sell), soldAt: at, bought: null, back: 0, banked, cost: null, sellId: sell.id, buyId: null, note: lk.note || null, result: 'part', why }]; delete h.lock; }, { qty: held });
       const position = await broker.position(row.symbol), safe = position ? await restoreProtection(db, broker, row, at, position, await broker.orders(), `The stop went back under the ${sh(held)} still held.`) : true;
       await say(db, row, at, 'part', `Locking in the profit on ${row.symbol}: ${why}, at ${usd(donePrice(sell))} (${signed(banked)}). The rest is held with its stop.`, { qty: sold, price: donePrice(sell) });
-      return { state: 'sold', banked, sold: donePrice(sell), why, protected: safe };
+      return { state: 'part', banked, sold: donePrice(sell), qty: sold, held, why, protected: safe };
     }
     await step(db, row, { step: 'buying' });
     lk = lockOf(row);
@@ -309,7 +310,7 @@ export async function manualLock(env, { id, undo = false, note = null }, broker,
   catch (e) { console.warn('Helios lock in profit, recording the fills:', e.message); }   // the minute check records them
   if (out.state === 'gone') return no(`${row.symbol}'s stop or target filled first. The journal catches up within a minute`);
   const { state, sold, bought, banked, back, why } = out;
-  return { ok: true, state, symbol: row.symbol, ...(state === 'locked' || state === 'sold' ? { sold, bought: bought ?? null, banked, qty: back || qty } : {}), ...(why ? { why } : {}) };
+  return { ok: true, state, symbol: row.symbol, ...(state === 'locked' || state === 'sold' ? { sold, bought: bought ?? null, banked, qty: back || qty } : state === 'part' ? { sold, bought: null, banked, qty: out.qty, held: out.held } : {}), ...(why ? { why } : {}) };
 }
 /** Outside market hours only the switches are checked; money, price and time are checked at the open. */
 async function queueStops(db, row, position) {

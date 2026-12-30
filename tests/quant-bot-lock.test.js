@@ -133,6 +133,11 @@ test('the sale: refused, lost, never sent, and part filled', async (t) => {
   for (let i = 1; i <= 5; i++) await part.tick(NOON + i * M);
   assert.equal(part.held, 3); assert.equal(part.row().qty, 3); assert.equal(part.row().status, 'held'); assert.equal(part.exits(), 'stop@90.00'); assert.equal(locks(part)[0].result, 'part'); assert.equal(locks(part)[0].banked, 5); assert.equal(sent(part, 'lockin').length, 0);
   assert.equal(part.events('lock-part-%').length, 1);
+  const half = world(t), legsOf = half.broker.orderWithLegs; half.sell = 1;   // Alpaca ends the sale part way while he waits
+  half.broker.orderWithLegs = async (id) => { const o = half.orders.get(id); if (o && o.status === 'partially_filled') o.status = 'canceled'; return legsOf(id); };
+  r = await half.lock();
+  assert.deepEqual([r.state, r.qty, r.held, r.banked, r.sold], ['part', 1, 3, 5, 105], 'not "sold": the trade goes on'); assert.equal(half.row().status, 'held'); assert.equal(half.exits(), 'stop@90.00'); assert.equal(sent(half, 'lockin').length, 0);
+
   part.px = 110; await part.close({}, NOON + 10 * M); const [tr] = await part.trades(); assert.equal(tr.pnl, 35); assert.equal(tr.r, 0.875);
 });
 

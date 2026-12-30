@@ -36,6 +36,7 @@ const D = 86400000;
       if (u.pathname === '/trades/lock') {
         if (b.undo) { delete t.locking; return { json: { ok: true, state: 'open' } }; }
         if (lockState === 'queued' || lockState === 'soon') { t.locking = { step: lockState === 'queued' ? 'asked' : 'buying', at: CLOCK, qty: 4, ...(lockState === 'soon' ? { sold: last[t.symbol] } : {}) }; if (lockState === 'soon') t.fills.push({ id: b.id + 'z', side: 'sell', at: CLOCK, qty: 4, price: last[t.symbol] }); return { json: { ok: true, state: lockState } }; }
+        if (lockState === 'part') { const px = last[t.symbol], banked = Math.round(Math.abs(px - t.entry) * 100) / 100, out = { sold: px, bought: null, banked, qty: 1, why: 'Alpaca covered only 1 share of 4' }; t.fills.push({ id: b.id + 'h', side: t.side === 'long' ? 'sell' : 'buy', at: CLOCK, qty: 1, price: px }); t.locks = [{ n: 1, at: CLOCK, avg: t.entry, back: 0, cost: null, note: null, result: 'part', ...out }]; return { json: { ok: true, state: 'part', ...out, held: 3 } }; }
         return { json: lockIn(t, b.note) };
       }
       if (u.pathname === '/trades/note') { t.closeNote = b.note || undefined; return { json: { ok: true, note: b.note || null } }; }
@@ -141,7 +142,9 @@ const D = 86400000;
       lockState = 'queued'; await open('AMD'); await sleep(500); await lockHere();
       ok('with the market closed it waits, and can be withdrawn', await until(`${P}.dataset.state === 'lockasked' && !${q('[data-keep-open]')}.hidden && /when the market opens/.test(${q('[data-position-note]')}.textContent)`)); await shot('lock-queued-' + w);
       await js(`${q('[data-keep-open]')}.click(); 1`); ok('...withdrawn', await until(`${P}.dataset.state === 'open' && /^Withdrawn/.test(${q('[data-position-note]')}.textContent)`) && sent.at(-1)[0] === '/trades/lock' && sent.at(-1)[1].undo === true);
-      const keepAMD = JSON.parse(JSON.stringify(book.p2)); await shut(); lockState = 'sold'; await open('AMD'); await sleep(500); await lockHere();
+      const keepAMD = JSON.parse(JSON.stringify(book.p2)); lockState = 'part'; await lockHere();
+      ok('only part of it covered: the rest is still held, and it does not say the trade ended', await until(`${P}.dataset.state === 'open' && /Only 1 share covered.*The other 3 shares are still held/.test(${q('[data-position-note]')}.textContent)`) && await until(`/3 shares/.test(${P}.querySelector('.tbpe-stats').textContent) && !${q('[data-close-position]')}.hidden`), await note()); await shot('lock-part-' + w);
+      book.p2 = JSON.parse(JSON.stringify(keepAMD)); await shut(); lockState = 'sold'; await open('AMD'); await sleep(500); await lockHere();
       ok('sold and not bought back: the trade ends there, and it says why', await until(`${P}.dataset.state === 'closed' && /not sold short again: Alpaca said/.test(${q('[data-position-note]')}.textContent)`), await note()); await sleep(300); await shot('lock-sold-' + w); await shut();
       book.p2 = keepAMD; book.p4 = make('p4', 'AAPL', 'long', at('AAPL', 0.97), at('AAPL', 0.9), at('AAPL', 1.1)); delete book.p3; lockState = 'soon'; await js("window._tbOps.journal.sync(); 1"); await until(`document.querySelector('[data-open-pos="AMD"]')`); await sleep(400);
       await open('AAPL'); await sleep(500); await lockHere();
