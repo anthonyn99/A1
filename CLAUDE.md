@@ -243,6 +243,9 @@ here in full and wins over any older doc:
   (`ui/chart.js`: replay, drawing tools, indicators, linked crosshairs) = read `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\better-charts.md` and run its §1 checklist. No Vela code and
   no credit or watermark on charts (Tony). Scanner ▸ Debrief: `scanner-debrief.md` beside it. Selling at a checkpoint and re-entering was tested
   and lost to simply holding: `recycle.md`, not used.
+- **Lock in profit** ("lock in profit", selling and buying back an open Helios position; Batch 28, 2026-12-29): the button in an open
+  position's window; one trade, same stop, target and expiry; Tony's alone, Iris only reads it. Read §0 of
+  `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\lock-profit.md`; artifact chapter `#lockprofit` (chapter 50) + the repo copy.
 - **A new PC** ("I switched PCs", "set up TradeHub here"; rulebook 21): clone A1 and A1-Priv side by side, then run
   `C:\Users\antho\Desktop\A1-Priv\tools\pc-setup.ps1`; what stays local and why is A1-Priv
   `docs/TradeHub/new-pc.md` (keep it true: anything new that lives only on a PC joins it in the same change).
