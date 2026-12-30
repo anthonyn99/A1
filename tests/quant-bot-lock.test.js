@@ -142,6 +142,8 @@ test('the buy-back: refused, too late, past a level, part filled', async (t) => 
   let [tr] = await no.trades();
   assert.equal(tr.pnl, 20); assert.equal(tr.r, 0.5); assert.equal(tr.closedBy, 'tony'); assert.equal(tr.closeNote, 'n'); assert.equal(tr.exitWhy, 'Profit locked in by Tony at $105.00.'); assert.equal(tr.locks[0].result, 'sold'); assert.match(tr.locks[0].why, /buying power/);
   assert.equal((await alerts(no)).filter((a) => a.title === 'Helios: AAA sold, not bought back').length, 1);
+  assert.ok(tr.hold, 'its time limit stays with it');
+  assert.equal((await no.note({ note: 'Later' })).note, 'Later'); assert.equal((await no.trades())[0].closeNote, 'Later'); await no.note({ note: ' ' }); assert.equal((await no.trades())[0].closeNote, undefined);
   await no.tick(); await no.tick(NOON + 9 * M); assert.equal(no.held, 0); assert.equal(sent(no, 'lockin').length, 1, 'never tried again');
 
   const late = world(t); late.buy = 'dropped';
@@ -199,7 +201,7 @@ test('a short that cannot be borrowed, a close he asked for, and the last minute
 test('with the market closed it waits for the open, can be withdrawn, and goes only if still in profit', async (t) => {
   const w = world(t);
   let r = await w.lock({ note: 'Lock it' }, EVENING);
-  assert.equal(r.state, 'queued'); assert.equal(w.sent.length, 0); assert.equal(w.exits(), 'limit@120,stop@90'); let [tr] = await w.trades(); assert.deepEqual(tr.locking, { step: 'asked', at: EVENING, note: 'Lock it' });
+  assert.equal(r.state, 'queued'); assert.equal(w.sent.length, 0); assert.equal(w.exits(), 'limit@120,stop@90'); let [tr] = await w.trades(); assert.deepEqual(tr.locking, { step: 'asked', at: EVENING, qty: 4, note: 'Lock it' });
   assert.equal((await w.levels({ stop: 91 }, EVENING + 500)).ok, true, 'its levels can still move');
   assert.equal((await w.lock({ undo: true }, EVENING + 1000)).state, 'open'); assert.equal((await w.trades())[0].locking, undefined); assert.equal(w.events('hand-lock-%').length, 2);
   const open = NOON + DAY;

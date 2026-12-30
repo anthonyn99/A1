@@ -101,7 +101,10 @@ export async function manualClose(env, { id, undo = false, note = null }, broker
 /** Why he closed it, written or changed on its own: only a trade he closed, or asked to. */
 export async function manualNote(env, { id, note }) {
   const r = await env.DB.prepare("UPDATE bot_order_intents SET order_body = CASE WHEN ?1 IS NULL THEN json_remove(order_body, '$.manual.note') ELSE json_set(order_body, '$.manual.note', ?1) END WHERE client_id = ?2 AND json_extract(order_body, '$.manual.at') IS NOT NULL").bind(note, id).run();
-  return r.meta.changes ? { ok: true, note } : no('Only a trade you closed by hand has a reason', 404);
+  if (r.meta.changes) return { ok: true, note };
+  // One that ended because its shares were not bought back (lib/lock.js): the reason is the lock's.
+  const l = await env.DB.prepare("UPDATE bot_order_intents SET order_body = json_set(order_body, '$.locks[#-1].note', ?1) WHERE client_id = ?2 AND status = 'closed' AND json_extract(order_body, '$.locks[#-1].result') = 'sold'").bind(note, id).run();
+  return l.meta.changes ? { ok: true, note } : no('Only a trade you closed by hand has a reason', 404);
 }
 
 const usd = (p) => '$' + priceText(p);

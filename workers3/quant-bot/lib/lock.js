@@ -204,7 +204,7 @@ export async function runLock(db, broker, row, at, { stop = null, pause = PAUSE,
       const held = +(lk.qty - sold).toFixed(6), sgn = row.side === 'short' ? -1 : 1, banked = r2((donePrice(sell) - lk.avg) * sgn * sold), why = `Alpaca sold only ${sh(sold)} of ${lk.qty}`;
       await save(db, row, (h) => { h.locks = [...(h.locks || []), { n: lk.n, from: lk.from, at, qty: sold, avg: lk.avg, sold: donePrice(sell), soldAt: at, bought: null, back: 0, banked, cost: null, sellId: sell.id, buyId: null, note: lk.note || null, result: 'part', why }]; delete h.lock; }, { qty: held });
       const position = await broker.position(row.symbol), safe = position ? await restoreProtection(db, broker, row, at, position, await broker.orders(), `The stop went back under the ${sh(held)} still held.`) : true;
-      await say(db, row, at, 'part', `${row.symbol}: ${why}, at ${usd(donePrice(sell))} (${signed(banked)}). The rest is held with its stop.`, { qty: sold, price: donePrice(sell) });
+      await say(db, row, at, 'part', `Locking in the profit on ${row.symbol}: ${why}, at ${usd(donePrice(sell))} (${signed(banked)}). The rest is held with its stop.`, { qty: sold, price: donePrice(sell) });
       return { state: 'sold', banked, sold: donePrice(sell), why, protected: safe };
     }
     await step(db, row, { step: 'buying' });

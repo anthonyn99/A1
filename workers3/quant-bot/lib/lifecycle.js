@@ -856,7 +856,7 @@ export async function getTrades({ DB }, url) {
   const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 30, 1), 365), since = Date.now() - days * 86_400_000;
   const journal = url.searchParams.get('journal') === '1';
   const { results } = await DB.prepare(
-    "SELECT o.client_id, o.strategy, o.version, o.symbol, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.stop AS stop_now, o.target, o.why, o.thesis, o.expect, o.opened, o.status, o.style, json_extract(o.order_body, '$.manual.at') AS asked, json_extract(o.order_body, '$.manual.note') AS note, json_extract(o.order_body, '$.hand') AS hand, json_extract(o.order_body, '$.splits') AS splits, json_extract(o.order_body, '$.lock') AS locking, " + LOCKS_SQL + ", CASE WHEN o.status = 'closed' AND json_extract(o.order_body, '$.manual') IS NULL AND json_extract(o.order_body, '$.hand') IS NULL THEN NULL ELSE o.spec END AS spec, f.id AS fill_id, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    "SELECT o.client_id, o.strategy, o.version, o.symbol, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.stop AS stop_now, o.target, o.why, o.thesis, o.expect, o.opened, o.status, o.style, json_extract(o.order_body, '$.manual.at') AS asked, json_extract(o.order_body, '$.manual.note') AS note, json_extract(o.order_body, '$.hand') AS hand, json_extract(o.order_body, '$.splits') AS splits, json_extract(o.order_body, '$.lock') AS locking, " + LOCKS_SQL + ", CASE WHEN o.status = 'closed' AND json_extract(o.order_body, '$.manual') IS NULL AND json_extract(o.order_body, '$.hand') IS NULL AND json_extract(o.order_body, '$.locks') IS NULL THEN NULL ELSE o.spec END AS spec, f.id AS fill_id, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
     (journal ? "WHERE (o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills GROUP BY client_id HAVING MAX(ts) >= ?)) OR o.status IN ('working','held','closing') " :
       "WHERE o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills GROUP BY client_id HAVING MAX(ts) >= ? ORDER BY MAX(ts) DESC LIMIT 1000) ") +
     "ORDER BY f.ts, f.id").bind(journal ? 0 : since).all();
@@ -900,7 +900,7 @@ export async function getTrades({ DB }, url) {
         ...(t.splits?.length ? { splits: t.splits.map((s) => ({ at: s.at, ratio: s.ratio })) } : {}),   // the fills below are already on these shares (lib/splits.js)
         // Lock in profit (lib/lock.js): each time Tony sold and bought back, and one under way.
         ...(t.locks.length ? { locks: t.locks.map(({ n, from, qty, avg, sold, bought, back, banked, cost, note, result, why }) => ({ n, at: from, qty, avg, sold, bought, back, banked, cost, note, result, ...(why ? { why } : {}) })) } : {}),
-        ...(t.locking ? { locking: { step: t.locking.step, at: t.locking.at, ...(t.locking.note ? { note: t.locking.note } : {}) } } : {}),
+        ...(t.locking ? { locking: { step: t.locking.step, at: t.locking.at, qty: t.locking.qty, ...(t.locking.sold ? { sold: t.locking.sold } : {}), ...(t.locking.note ? { note: t.locking.note } : {}) } } : {}),
         ...(t.hand ? { hand: { stop: t.hand.stop ?? null, target: t.hand.target ?? null } } : {}),
         stopMoves: ev.filter((e) => e.kind === 'stop-move').map((e) => ({ at: e.ts, why: e.why })), fills: t.fills } : {}) };
   });
