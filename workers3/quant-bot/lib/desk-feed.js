@@ -44,6 +44,10 @@ export function runReport(rec) {
   const taskStatus = running ? 'running' : status === 'failed' ? 'failed' : status === 'waiting' ? 'blocked' : 'done';
   out.tasks.push({ id: 'run:' + rec.id, agent, kind: sweep ? 'sweep' : rec.session === 'study' ? 'study' : 'idea', source, status: taskStatus, role: desk,
     subject: `${label} run` + (took ? `, with ${took} of your ideas` : ''), result: running ? null : summary, link: rec.id });
+  // A study starts before its ideas have a desk, so its start was marked on the Day Scout (runDesk). When it ends with another
+  // desk's Scout, the Day Scout is told too, or it would read "running" until its own next run (2026-12-30).
+  const starter = scoutOf(runDesk({ session: rec.session, role: rec.role }));
+  if (!running && !sweep && agent !== starter) out.agents.push({ id: starter, status: 'ok', msg: `${label} run finished; its ideas are the ${desk[0].toUpperCase() + desk.slice(1)} desk's` });
   if (running || sweep) return out;   // the sweep tests hundreds of library variants daily: one summary task, no graveyard
   const rows = (Array.isArray(rec.results) ? rec.results : []).filter((r) => r && 'pass' in r).slice(0, 20);
   for (const r of rows) {

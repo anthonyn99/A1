@@ -164,6 +164,11 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   ok('a run that names its desk wins (the Invest Scout\'s Saturday run)', F.runReport({ ...rec, session: 'now', role: 'invest' }).agents[0].id === 'scout-invest');
   const mixed = F.runReport({ ...rec, session: 'study', results: [{ id: 'a', version: 1, pass: true, report: { role: 'swing', trades: 30, profitFactor: 1.4 } }, { id: 'b', version: 1, pass: false, report: { role: 'swing' } }, { id: 'c', version: 1, pass: false, spec: { horizon: 'day', timeframe: '1m', style: 'scalp' } }] });
   ok('a study run goes to the desk most of its proposals belong to; each backtest carries its own desk', mixed.agents[0].id === 'scout-swing' && mixed.tasks.filter((t) => t.agent === 'quant').map((t) => t.role).join() === 'swing,swing,scalp');
+  ok('a study that starts on the Day Scout and ends on another desk leaves nobody running (2026-12-30)', (() => {
+    const start = F.runReport({ ...rec, session: 'study', role: undefined, outcome: 'running', results: undefined }).agents.filter((a) => a.status === 'running');
+    const same = (id) => mixed.agents.some((a) => a.id === id && a.status === 'ok');
+    return start.length === 1 && start[0].id === 'scout-day' && same('scout-day') && same('scout-swing');
+  })());
   ok('a run that tested your ideas says how many, and only their backtests carry your tag', (rb = F.runReport({ ...rec, ideas: [{ id: 7 }], results: [{ ...rec.results[0], idea: 7 }, rec.results[1]] })).tasks[0].subject === 'Pre-market run, with 1 of your ideas' && rb.tasks[1].source === 'tony' && rb.tasks[2].source === 'self');
   const e2 = env();
   await call(W, e2, 'POST', '/lab/runs', { id: 'run-2026-12-07-now-1', session: 'now', day: '2026-12-07', started: 1, outcome: 'ok', summary: 'Tested it.', trials: 3, results: rec.results });
