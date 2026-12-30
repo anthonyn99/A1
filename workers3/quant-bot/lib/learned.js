@@ -4,6 +4,7 @@
 // lesson count, and how the win rate and the average R a trade moved against the four weeks before.
 // Cost: four D1 reads, once a week (the last trading day's brief).
 import { dayTrades } from './brief.js';
+import { settle, rOf, LOCKS_SQL } from './ledger.js';
 import { nyMidnight } from '../core/clock.js';
 import { calibration, MIN_CAL } from '../core/forecast.js';
 
@@ -44,19 +45,15 @@ export function reviewOf(lessons, sizes, now, before, total) {
 /** Batch 12 AQ5: closed paper trades that carry a forecast (bot_order_intents.expect) → [{ style, pWin, expR, won, r }],
  *  R against the opening stop (rows = the intent joined to its fills, as D1 returns them). */
 export function forecastRows(rows = []) {
-  const by = new Map();
+  const info = new Map();
   for (const r of rows) {
-    let e = null; try { e = JSON.parse(r.expect); } catch (x) { continue; }
-    if (!e || !Number.isFinite(e.pWin)) continue;
-    const t = by.get(r.client_id) || { style: r.style, side: r.side, entry: r.entry_price, stop: r.stop, e, qty: 0, cash: 0 };
-    if ((r.side === 'long') === (r.fside === 'buy')) t.qty += r.qty;
-    t.cash += (r.fside === 'sell' ? 1 : -1) * r.qty * r.price;
-    by.set(r.client_id, t);
+    if (info.has(r.client_id)) continue;
+    let e = null; try { e = JSON.parse(r.expect); } catch (x) { /* not a forecast */ }
+    if (e && Number.isFinite(e.pWin)) info.set(r.client_id, { style: r.style, e });
   }
-  return [...by.values()].filter((t) => t.qty > 0 && Math.abs(t.entry - t.stop) > 0).map((t) => {
-    const r = t.cash / (Math.abs(t.entry - t.stop) * t.qty);
-    return { style: t.style, pWin: t.e.pWin, expR: Number.isFinite(t.e.expR) ? t.e.expR : null, won: r > 0 ? 1 : 0, r };
-  });
+  // The one ledger (lib/ledger.js, 2026-12-29): only trades whose fills balance are graded, on the first risk.
+  return [...settle(rows.filter((r) => info.has(r.client_id)).map((r) => ({ ...r, status: 'closed' }))).values()].map((t) => ({ t, r: rOf(t), ...info.get(t.id) })).filter((x) => x.r != null)
+    .map(({ r, style, e }) => ({ style, pWin: e.pWin, expR: Number.isFinite(e.expR) ? e.expR : null, won: r > 0 ? 1 : 0, r }));
 }
 
 /** The forecasts' honesty, all desks and by desk, plus ONE thing to try next week. Like a good coach's note it never says
@@ -87,7 +84,7 @@ export async function learnedWeek(db, monday, day) {
   ]);
   const review = reviewOf(lessons.results || [], sizes.results || [], rateOf(now), rateOf(before), Number(total && total.n) || 0);
   // Batch 12 AQ5: one more read, once a week: the forecasts of the last 12 weeks' closed paper trades.
-  const fc = await db.prepare("SELECT o.client_id, o.style, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.expect, f.side AS fside, f.qty, f.price FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+  const fc = await db.prepare("SELECT o.client_id, o.style, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.expect, " + LOCKS_SQL + ", f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
     "WHERE o.status = 'closed' AND o.expect IS NOT NULL AND o.requested >= ? AND o.requested < ?").bind(to - 12 * WEEK, to).all();
   return { ...review, forecasts: forecastReview(forecastRows(fc.results || []), review.mistakes) };
 }

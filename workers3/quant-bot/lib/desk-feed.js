@@ -94,7 +94,7 @@ export function eventsReport(events, { specs = new Map() } = {}) {
       t = { agent: traderOf(desk), kind: 'order', status: e.kind === 'refused' ? 'failed' : 'done',
         subject: `${e.kind === 'entry' ? 'Entered' : e.kind === 'exit' ? 'Exited' : e.kind === 'refused' ? 'Refused' : 'Order'} ${e.side || ''}${size} ${e.symbol || ''}${px}${who}`.replace(/\s+/g, ' ').trim() };
     } else if (e.kind === 'guard' || e.kind === 'kill') {
-      t = { agent: 'guardian', kind: 'review', status: e.kind === 'kill' ? 'failed' : 'done', subject: e.kind === 'kill' ? 'Kill switch' : `Guard${e.symbol ? ' ' + e.symbol : ''}${who}` };
+      t = { agent: 'guardian', kind: 'review', status: e.kind === 'kill' ? 'failed' : 'done', subject: e.kind === 'kill' ? 'Kill switch' : `${/^(hand-)?lock-/.test(e.event_key || '') ? 'Lock in profit' : 'Guard'}${e.symbol ? ' ' + e.symbol : ''}${who}` };
     } else if (e.kind === 'brief') {
       t = { agent: 'reporter', kind: 'brief', status: 'done', subject: `Daily brief for ${e.day}` };
     } else if (e.kind === 'stage') {

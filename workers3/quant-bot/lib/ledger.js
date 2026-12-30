@@ -9,7 +9,15 @@
 //                                       status, final, pending, why }
 //   final           closed, opened > 0, closing shares == opening shares, every price and quantity valid
 //   pending         closed (broker-flat) but not final: excluded from P&L, R, grades, readiness, ramps and reviews
+// Lock in profit (lib/lock.js, 2026-12-29): a trade Tony sold and bought back is still ONE trade. Its cash and its balance
+// count every fill; its size and average entry only the first position (`size`, `sizeCost`), so R is on the first risk and not
+// halved by shares bought twice. Rows carry `locks` (order_body.locks) for that.
 const EPS = 1e-6;
+/** SQL for a row's `locks`, on the order table `o`. */
+export const LOCKS_SQL = "json_extract(o.order_body, '$.locks') AS locks";
+const lockList = (locks) => { if (Array.isArray(locks)) return locks; try { return locks ? JSON.parse(locks) : []; } catch (e) { return []; } };
+/** Was an opening fill at `ts` a lock's buy-back, not the entry? */
+export const isRebuy = (locks, ts) => { const from = Number(lockList(locks)[0]?.from); return from > 0 && Number(ts) >= from; };
 /** A gap this old no longer holds a review (lib/lifecycle.js review, lib/live-review.js); it stays quarantined. */
 export const LEDGER_HOLD_DAYS = 30;
 
@@ -17,11 +25,11 @@ export function settle(rows) {
   const by = new Map();
   for (const r of rows) {
     const t = by.get(r.client_id) || { id: r.client_id, side: r.side, entry: Number(r.entry_price), stop: Number(r.stop), status: r.status,
-      opened: 0, closedQty: 0, cash: 0, openCost: 0, at: 0, first: Infinity, fills: 0, bad: 0 };
+      opened: 0, size: 0, sizeCost: 0, closedQty: 0, cash: 0, openCost: 0, at: 0, first: Infinity, fills: 0, bad: 0 };
     const qty = Number(r.qty), price = Number(r.price);
     if (!(qty > 0) || !(price > 0) || !['buy', 'sell'].includes(r.fside)) { t.bad++; by.set(r.client_id, t); continue; }
     const opens = (r.side === 'long') === (r.fside === 'buy');
-    if (opens) { t.opened += qty; t.openCost += qty * price; } else t.closedQty += qty;
+    if (opens) { t.opened += qty; t.openCost += qty * price; if (!isRebuy(r.locks, r.ts)) { t.size += qty; t.sizeCost += qty * price; } } else t.closedQty += qty;
     t.cash += (r.fside === 'sell' ? 1 : -1) * qty * price;
     t.at = Math.max(t.at, Number(r.ts) || 0);
     t.first = Math.min(t.first, Number(r.ts) || 0);
@@ -47,7 +55,7 @@ const round = (x) => Math.round(x * 1e4) / 1e4;
 /** R against the opening risk, only for a final trade (null otherwise). */
 export function rOf(t) {
   if (!t.final) return null;
-  const risk = Math.abs(t.entry - t.stop) * t.opened;
+  const risk = Math.abs(t.entry - t.stop) * t.size;
   return risk > 0 ? t.cash / risk : null;
 }
 

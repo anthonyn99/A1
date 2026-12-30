@@ -17,6 +17,7 @@ import { refreshWatchlist } from './lib/watchlist.js';
 import { feedEvents } from './lib/desk-feed.js';
 import { booksTick } from './lib/books.js';
 import { manualClose, manualLevels, manualNote } from './lib/by-hand.js';
+import { manualLock } from './lib/lock.js';
 import { nightGuard } from './lib/night-guard.js';
 import { noteSteps, staleBeat } from './lib/issues.js';
 import { nyClock } from './core/clock.js';
@@ -76,6 +77,11 @@ export class CortexExecution extends DurableObject {
   /** Tony closes a position, or moves its stop and target, by hand (lib/by-hand.js), in the same queue as the cycle. */
   closeTrade(ask, live) {
     return this.#serial(() => manualClose(live ? liveEnv(this.env) : this.env, ask, live ? liveBroker(this.env) : paperBroker(this.env)));
+  }
+
+  /** Tony locks in a profit: sold, then bought back (lib/lock.js), in the same queue. */
+  lockTrade(ask, live) {
+    return this.#serial(() => manualLock(live ? liveEnv(this.env) : this.env, ask, live ? liveBroker(this.env) : paperBroker(this.env)));
   }
 
   tradeNote(ask, live) {

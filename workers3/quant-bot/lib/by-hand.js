@@ -8,6 +8,7 @@
 //     → { ok, note }        A1-Priv tools/strat/tony-hand.mjs reads it: Helios remembers it as context
 //   POST /trades/levels   { stop?, target? }: move its stop loss and take profit
 //     → { ok, stop, target, soon? }   the levels now; `error` says what did not move (the other may have)
+//   POST /trades/lock     sell it to bank the profit and buy it back with the same levels (lib/lock.js)
 //
 // Only the position window's buttons send them: Iris cannot press those, and nothing in Helios calls this. A close asked
 // for is kept on the order's row (order_body.manual: { at, note }), so an exit Alpaca does not take at once is tried again by the minute
@@ -17,8 +18,9 @@
 // changed in the book's own queue (service.js), so nothing here competes with the cycle.
 import { json } from './lab.js';
 import { sessionAt } from '../core/clock.js';
-import { closeIntent, handOf, isStop, isTarget, liveIntents, moveExit, priceText, restoreProtection, splitsOf, syncIntents, tick, withConfirm, withLeg } from './orders.js';
+import { closeIntent, handOf, isStop, isTarget, liveIntents, lockBusy, moveExit, priceText, restoreProtection, splitsOf, syncIntents, tick, withConfirm, withLeg } from './orders.js';
 import { settleSplits } from './splits.js';
+import { manualLock } from './lock.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { LIVE_LABEL, liveBroker, liveConfigured, liveEnv } from './live.js';
 import { paperBroker } from './alpaca.js';
@@ -56,6 +58,7 @@ export async function manualClose(env, { id, undo = false, note = null }, broker
   if (!row) return no('Helios has no such trade', 404);
   if (row.status === 'closing') return no(`${row.symbol} is already closing`);
   if (!['held', 'working'].includes(row.status)) return no(`${row.symbol} is already closed`);
+  if (lockBusy(row)) return no(`${row.symbol}'s profit is being locked in now. Try again in a moment`);
   if (undo) {
     await db.prepare("UPDATE bot_order_intents SET order_body = json_remove(order_body, '$.manual') WHERE client_id = ? AND order_body IS NOT NULL").bind(id).run();
     return { ok: true, state: 'open', symbol: row.symbol };
@@ -70,7 +73,7 @@ export async function manualClose(env, { id, undo = false, note = null }, broker
   if (!position) return no(`Alpaca no longer holds ${row.symbol}. The journal catches up within a minute`);
   if ((await settleSplits(db, broker, [row], [position], now, { refit: false })).waiting.size) return no(splitting(row));
 
-  await db.prepare("UPDATE bot_order_intents SET order_body = json_set(COALESCE(order_body, '{}'), '$.manual', json(?)) WHERE client_id = ?").bind(JSON.stringify({ at: now, ...(note ? { note } : {}) }), id).run();
+  await db.prepare("UPDATE bot_order_intents SET order_body = json_set(json_remove(COALESCE(order_body, '{}'), '$.lock'), '$.manual', json(?)) WHERE client_id = ?").bind(JSON.stringify({ at: now, ...(note ? { note } : {}) }), id).run();
   const done = (state, extra) => ({ ok: true, state, symbol: row.symbol, ...extra });
   if (sessionAt(now) !== 'regular') return done('queued');
   // An entry still filling: the minute check cancels the rest of it first, then closes what was bought.
@@ -110,6 +113,7 @@ export async function manualLevels(env, { id, stop = null, target = null }, brok
   const db = env.DB, read = () => db.prepare('SELECT * FROM bot_order_intents WHERE client_id = ?').bind(id).first();
   let row = await read();
   if (!row) return no('Helios has no such trade', 404);
+  if (lockBusy(row)) return no(`${row.symbol}'s profit is being locked in now. Try again in a moment`);
   if (row.status !== 'held') return no(row.status === 'closing' ? `${row.symbol} is already closing` : row.status === 'working' ? `${row.symbol}'s entry is still filling. Try again once it has` : `${row.symbol} is already closed`);
   const [{ settings }, state] = await Promise.all([readSettings(db), readBotState(db)]);
   if (settings.mode !== 'paper') return no('Helios is off, so it cannot look after new levels. Turn it on first');
@@ -167,7 +171,8 @@ export async function manualLevels(env, { id, stop = null, target = null }, brok
 /** A target only the bot watches (no order at Alpaca for it): why this position closes now, or null. */
 export function handTarget(row, position) {
   const h = handOf(row), t = Number(row.target), px = Number(position?.current_price);
-  if (!(h?.watch || splitsOf(row).at(-1)?.watch) || !(t > 0) || !(px > 0) || !(row.side === 'short' ? px <= t : px >= t)) return null;
+  let alone = false; try { alone = JSON.parse(row.order_body || '{}').watch === true; } catch (e) { alone = false; }   // its order went with the old stop (lib/orders.js restoreProtection)
+  if (!(h?.watch || alone || splitsOf(row).at(-1)?.watch) || !(t > 0) || !(px > 0) || !(row.side === 'short' ? px <= t : px >= t)) return null;
   return `TP hit: the target${Number(h?.target) > 0 ? ' Tony set' : ''}, ${usd(t)}, was reached; closed`;
 }
 
@@ -182,6 +187,7 @@ async function send(env, body, ask, live, method, run, { broker = null, now = Da
   return json(answer, status);
 }
 export const postCloseTrade = (env, body, opts) => send(env, body, { id: body?.id, undo: body?.undo === true, note: noteText(body?.note) }, body?.book === 'live', 'closeTrade', manualClose, opts);
+export const postLock = (env, body, opts) => send(env, body, { id: body?.id, undo: body?.undo === true, note: noteText(body?.note) }, body?.book === 'live', 'lockTrade', manualLock, opts);   // lib/lock.js
 export const postNote = (env, body, opts) => send(env, body, { id: body?.id, note: noteText(body?.note) }, body?.book === 'live', 'tradeNote', manualNote, opts);
 export function postLevels(env, body, opts) {
   const num = (x) => (x == null ? null : typeof x === 'number' && Number.isFinite(x) && x > 0 && x < 1e6 ? x : NaN);

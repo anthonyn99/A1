@@ -15,7 +15,7 @@
 // that does not explain it, at most every 15 minutes a stock.
 import { nyClock } from '../core/clock.js';
 import { addDays, isTradingDay } from '../core/holidays.js';
-import { cancelsSettled, exitsOf, isStop, liveIntents, protectionState, restoreProtection, splitsOf, tick } from './orders.js';
+import { cancelsSettled, exitsOf, isStop, liveIntents, locksOf, protectionState, restoreProtection, splitsOf, tick } from './orders.js';
 import { logEvent } from './state.js';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR, EPS = 1e-6, ROLL = 20 * 60, LATE_DAYS = 4;
@@ -94,8 +94,9 @@ async function ownShares(db, row, from) {
   const { results } = await db.prepare('SELECT ts, qty, price, side FROM bot_fills WHERE client_id = ?').bind(row.client_id).all();
   const open = row.side === 'short' ? 'sell' : 'buy', old = results.filter((f) => f.ts < from);
   const net = (list) => list.reduce((a, f) => a + (f.side === open ? f.qty : -f.qty), 0), ins = old.filter((f) => f.side === open);
-  const bought = ins.reduce((a, f) => a + f.qty, 0);
-  return { net: net(old), since: net(results.filter((f) => f.ts >= from)), entry: bought > 0 ? ins.reduce((a, f) => a + f.qty * f.price, 0) / bought : null };
+  // The average of the shares held now, as Alpaca keeps it: only what was bought since Tony last locked in a profit (lib/lock.js).
+  const since = Number(locksOf(row).filter((l) => l.buyId).at(-1)?.from), now = since > 0 && ins.some((f) => f.ts >= since) ? ins.filter((f) => f.ts >= since) : ins, bought = now.reduce((a, f) => a + f.qty, 0);
+  return { net: net(old), since: net(results.filter((f) => f.ts >= from)), entry: bought > 0 ? now.reduce((a, f) => a + f.qty * f.price, 0) / bought : null };
 }
 const heldAs = (own, r, qty) => { const short = own.net * r + own.since - qty; return short > -EPS * Math.max(1, qty) && short < 1; };   // under one share: paid in cash
 
@@ -114,7 +115,8 @@ async function readSplit(db, broker, row, position, at, force) {
   const avg = Math.abs(Number(position.avg_entry_price)), qty = Math.abs(Number(position.qty)), px = Number(position.current_price), last = Number(position.lastday_price);
   if (!(avg > 0) || !(qty > 0) || position.side !== row.side) return null;
   const c = nyClock(at), early = c.minutes >= 570 && c.minutes < GRACE, done = splitsOf(row).at(-1);
-  const off = Math.abs(avg / row.entry_price - 1) > 0.04 || Math.abs(qty - row.qty) > EPS, long = row.side !== 'short';
+  const paid = Number(locksOf(row).filter((l) => l.buyId).at(-1)?.bought) || row.entry_price;   // what the shares held now cost
+  const off = Math.abs(avg / paid - 1) > 0.04 || Math.abs(qty - row.qty) > EPS, long = row.side !== 'short';
   const odd = px > 0 && ((long ? px <= row.stop : px >= row.stop) || (row.target > 0 && (long ? px >= row.target : px <= row.target)) || (last > 0 && Math.abs(px / last - 1) > 0.15));
   if (!off && !odd && !force) return null;
   const own = await ownShares(db, row, basis(at).from);
@@ -146,6 +148,7 @@ async function apply(db, row, { ratio: r, own }, at, { qty = null, price = null,
     ...(h.hand ? { hand: atRatio(h.hand, r, ['stop', 'target']) } : {}),
     ...(Number(h.bench?.price) > 0 ? { bench: { ...h.bench, price: h.bench.price / r } } : {}),
     ...(h.scaled ? { scaled: { ...h.scaled, ...Object.fromEntries(['qty', 'asked', 'of'].filter((k) => h.scaled[k] > 0).map((k) => [k, clean(h.scaled[k] * r)])) } } : {}),
+    ...(h.locks ? { locks: h.locks.map((l) => ({ ...atRatio(l, r, ['avg', 'sold', 'bought']), ...(l.qty > 0 ? { qty: clean(l.qty * r) } : {}), ...(l.back > 0 ? { back: clean(l.back * r) } : {}) })) } : {}),
     splits: [...(h.splits || []), { at: on, from, day, ratio: r, ...(qty == null ? { fit: true } : {}) }] };
   const e = row.expect ? JSON.parse(row.expect) : null;
   if (e) for (const k of ['entry', 'invalid', 'target']) if (Number.isFinite(e[k])) e[k] /= r;

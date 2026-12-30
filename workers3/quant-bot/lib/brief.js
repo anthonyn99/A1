@@ -11,6 +11,7 @@ import { paperBroker } from './alpaca.js';
 import { json } from './lab.js';
 import { stageOf } from './outbox.js';
 import { learnedWeek } from './learned.js';
+import { settle, rOf, LOCKS_SQL } from './ledger.js';
 
 export const NUMBERS_AFTER = 20, CLAUDE_DEADLINE = 75;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -20,19 +21,14 @@ const pct = (x) => (x > 0 ? '+' : '') + x.toFixed(2) + '%';
 /** Closed paper trades whose last fill landed in [from, to): { id, symbol, strategy, version, side, pnl, r, at }. */
 export async function dayTrades(db, from, to) {
   const { results } = await db.prepare(
-    "SELECT o.client_id, o.symbol, o.strategy, o.version, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    "SELECT o.client_id, o.symbol, o.strategy, o.version, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, " + LOCKS_SQL + ", f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
     "WHERE o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills WHERE ts >= ? AND ts < ?) ORDER BY f.ts").bind(from, to).all();
-  const by = new Map();
-  for (const r of results) {
-    const t = by.get(r.client_id) || { id: r.client_id, symbol: r.symbol, strategy: r.strategy, version: r.version, side: r.side, entry: r.entry_price, stop: r.stop, opened: 0, cash: 0, at: 0 };
-    if ((r.side === 'long') === (r.fside === 'buy')) t.opened += r.qty;
-    t.cash += (r.fside === 'sell' ? 1 : -1) * r.qty * r.price;
-    t.at = Math.max(t.at, r.ts);
-    by.set(r.client_id, t);
-  }
-  return [...by.values()].filter((t) => t.opened > 0 && t.at >= from && t.at < to).map((t) => {
-    const risk = Math.abs(t.entry - t.stop) * t.opened;
-    return { id: t.id, symbol: t.symbol, strategy: t.strategy, version: t.version, side: t.side, pnl: r2(t.cash), r: risk > 0 ? r2(t.cash / risk) : null, at: t.at };
+  // The one ledger (lib/ledger.js): a closed trade still waiting on a closing fill is left out until its shares balance. Before
+  // 2026-12-29 this counted it at once, and its opening fill alone read as the whole position lost.
+  const info = new Map(results.map((r) => [r.client_id, r]));
+  return [...settle(results.map((r) => ({ ...r, status: 'closed' }))).values()].filter((t) => t.final && t.at >= from && t.at < to).map((t) => {
+    const r = info.get(t.id), R = rOf(t);
+    return { id: t.id, symbol: r.symbol, strategy: r.strategy, version: r.version, side: t.side, pnl: r2(t.cash), r: R == null ? null : r2(R), at: t.at };
   });
 }
 

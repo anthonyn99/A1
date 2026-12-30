@@ -45,13 +45,18 @@ export async function liveIntents(db) {
   return (await db.prepare('SELECT * FROM bot_order_intents WHERE status IN (' + OPEN + ')').all()).results;
 }
 
+/** What Helios keeps on a trade's order_body beside Alpaca's own order: whatever rebuilds the body from an order carries all
+ *  of it. (exitDue and scaleTries were missing until 2026-12-29, so an exit waiting on its stop's cancel could be forgotten.) */
+export const KEPT = ['scaled', 'scaleTries', 'closeWhy', 'manual', 'hand', 'night', 'check', 'bench', 'splits', 'moved', 'confirm', 'exitDue', 'watch', 'lock', 'locks'];
+export const keptOf = (body) => Object.fromEntries(KEPT.filter((k) => body?.[k]).map((k) => [k, body[k]]));
+
 async function updateOrder(db, row, order) {
   const held = Number(order.filled_qty) > 0;
   const status = row.close_id ? 'closing' : held ? 'held' : ENDED.has(order.status) ? 'failed' : 'working';
   const prev = row.order_body ? JSON.parse(row.order_body) : {}, preceding = prev.legs || [];
   const legs = [...new Map([...preceding, ...(order.legs || [])].map((leg) => [leg.id, leg])).values()];
   await db.prepare("UPDATE bot_order_intents SET broker_id = ?, opened = COALESCE(opened, ?), order_body = ?, status = ? WHERE client_id = ?")
-    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...(prev.scaled ? { scaled: prev.scaled } : {}), ...(prev.closeWhy ? { closeWhy: prev.closeWhy } : {}), ...(prev.manual ? { manual: prev.manual } : {}), ...(prev.hand ? { hand: prev.hand } : {}), ...(prev.night ? { night: prev.night } : {}), ...(prev.check ? { check: prev.check } : {}), ...(prev.bench ? { bench: prev.bench } : {}), ...(prev.splits ? { splits: prev.splits } : {}), ...(prev.moved ? { moved: prev.moved } : {}), ...(prev.confirm ? { confirm: prev.confirm } : {}) }), status, row.client_id).run();
+    .bind(order.id, held ? Date.parse(order.filled_at || order.updated_at) || row.requested : null, JSON.stringify({ ...order, legs, ...keptOf(prev) }), status, row.client_id).run();
 }
 
 /** Batch 12 AQ4: the entry's forecast record (core/forecast.js expectAt) as JSON, or null for a row without one.
@@ -108,7 +113,14 @@ export async function submitEntry(db, broker, p, row, qty, now, check = null) {
 
 export const legs = (order) => [order, ...(order?.legs || [])].filter(Boolean);
 const isClose = (o, row) => o.symbol === row.symbol && o.side === CLOSE_ACTION[row.side];
-const idsFor = (row) => new Set([row.broker_id, row.close_id, ...legs(row.order_body ? JSON.parse(row.order_body) : null).map((o) => o.id)].filter(Boolean));
+/** Lock in profit (lib/lock.js): the one under way on this trade ({ n, step, ... }), or null; and the finished ones, oldest first. */
+export const lockOf = (row) => { try { return (row.order_body && JSON.parse(row.order_body).lock) || null; } catch (e) { return null; } };
+export const locksOf = (row) => { try { return (row.order_body && JSON.parse(row.order_body).locks) || []; } catch (e) { return []; } };
+/** Its orders are at Alpaca now: nothing else touches the trade until they are done. */
+export const lockBusy = (row) => ['selling', 'buying'].includes(lockOf(row)?.step);
+const lockIds = (row) => [lockOf(row), ...locksOf(row)].filter(Boolean).flatMap((l) => [l.sellId, l.buyId]);
+/** Every order id that is this trade's own. */
+export const idsFor = (row) => new Set([row.broker_id, row.close_id, ...lockIds(row), ...legs(row.order_body ? JSON.parse(row.order_body) : null).map((o) => o.id)].filter(Boolean));
 /** What Tony set by hand on this trade (lib/by-hand.js): { stop, target, watch, at }, or null. */
 export const handOf = (row) => { try { return (row.order_body && JSON.parse(row.order_body).hand) || null; } catch (e) { return null; } };
 /** This trade's own working exits among `orders` (their legs too), one per order, whatever replaced them included. */
@@ -146,14 +158,15 @@ export async function syncIntents(db, broker, rows, held, open, now) {
   const after = Math.max(cursor ? cursor - FILL_OVERLAP : 0, now - 86400000);
   const fills = !rows.length ? [] : broker.fillsAll ? (await broker.fillsAll(after, FILL_PAGES)).fills : await broker.fills(after);
   for (const row of rows) {
-    const current = openByClient.get(row.client_id);
+    // After a lock its first order is history: the one that bought it back is the trade's order now.
+    const current = lockBusy(row) || locksOf(row).length ? undefined : openByClient.get(row.client_id);
     if (row.status === 'reserved' || (row.status === 'working' && !current)) {
       const found = current || await broker.orderByClient(row.client_id);
       if (found) await updateOrder(db, row, found);
       else if (now - row.requested >= MIN) await db.prepare("UPDATE bot_order_intents SET status = 'failed' WHERE client_id = ?").bind(row.client_id).run();
     }
     if (row.status === 'held' && current && current.legs?.length !== (row.order_body ? JSON.parse(row.order_body).legs?.length : null)) await updateOrder(db, row, current);
-    if ((row.status === 'held' || row.status === 'closing') && !heldBySymbol.has(row.symbol) && !current) {
+    if ((row.status === 'held' || row.status === 'closing') && !heldBySymbol.has(row.symbol) && !current && !(row.status === 'held' && lockBusy(row))) {   // sold by a lock, not bought back yet
       await db.prepare("UPDATE bot_order_intents SET status = 'closed' WHERE client_id = ?").bind(row.client_id).run();
     }
   }
@@ -169,7 +182,7 @@ export async function syncIntents(db, broker, rows, held, open, now) {
       const side = FILL_SIDE[fill.side];
       if (!(ts >= row.requested) || !(qty > 0) || !(price > 0) || !side) continue;
       const openSide = side === OPEN_ACTION[row.side];
-      const why = openSide ? row.why : exitWhy(row, fill.order_id, price);
+      const why = openSide ? entryWhy(row, fill.order_id, price) : exitWhy(row, fill.order_id, price);
       await db.batch([
         db.prepare('INSERT OR IGNORE INTO bot_fills (id,client_id,ts,qty,price,side) VALUES (?,?,?,?,?,?)').bind(fill.id, row.client_id, ts, qty, price, side),
         db.prepare("INSERT OR IGNORE INTO bot_events (event_key,ts,day,kind,symbol,side,qty,price,strategy,version,why,thesis) " +
@@ -229,7 +242,7 @@ export async function repairFills(db, broker, now) {
         const done = await db.batch([
           db.prepare('INSERT OR IGNORE INTO bot_fills (id,client_id,ts,qty,price,side) VALUES (?,?,?,?,?,?)').bind(id, row.client_id, ts, qty, price, side),
           db.prepare("INSERT OR IGNORE INTO bot_events (event_key,ts,day,kind,symbol,side,qty,price,strategy,version,why,thesis) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE changes() = 1")
-            .bind('fill-' + id, ts, nyClock(ts).date, opens ? 'entry' : 'exit', row.symbol, row.side, qty, price, row.strategy, row.version, opens ? row.why : exitWhy(row, last.id, price), row.thesis),
+            .bind('fill-' + id, ts, nyClock(ts).date, opens ? 'entry' : 'exit', row.symbol, row.side, qty, price, row.strategy, row.version, opens ? entryWhy(row, last.id, price) : exitWhy(row, last.id, price), row.thesis),
         ]);
         changed += done[0].meta.changes;
       }
@@ -256,10 +269,17 @@ const usd = (n) => '$' + Number(n).toFixed(2);
 /** What closed a trade, from the Alpaca order that filled (Tony 2026-12-12: "tell me specifically if it was TP, SL, or
  *  whatever"): the take-profit (limit leg), the stop loss, the stop once moved to breakeven or trailed, an Alpaca
  *  trailing stop, the part taken at T1, or a close the bot sent (its own reason, saved when it was sent). */
+export const LOCK_WHY = 'Profit locked in by Tony';
+/** Why these shares were bought (or sold short): the entry's own reason, or a lock that bought them back. */
+export function entryWhy(row, orderId, price) {
+  if (!orderId || ![lockOf(row), ...locksOf(row)].some((l) => l && l.buyId === orderId)) return row.why;
+  return `${row.side === 'short' ? 'Sold short again' : 'Bought back'} at ${usd(price)} after Tony locked in the profit. Same trade: stop ${usd(row.stop)}${row.target == null ? '' : ', target ' + usd(row.target)}, same expiry.`;
+}
 export function exitWhy(row, orderId, price) {
   const h = row.order_body ? JSON.parse(row.order_body) : {};
   const at = price > 0 ? ' at ' + usd(price) : '';
   if (orderId && (h.night?.ids || []).includes(orderId)) return 'SL hit overnight' + at + ' (stop ' + usd(row.stop) + ', checked by the bot: the broker holds no stop overnight).';
+  if (orderId && [lockOf(row), ...locksOf(row)].some((l) => l && l.sellId === orderId)) return LOCK_WHY + at + '.';
   if (orderId === partOf(row)) return 'Part taken at T1' + at + ' (the partial exit).';
   if (orderId && orderId === row.close_id) return (h.closeWhy ? h.closeWhy : 'Closed by the strategy\'s exit rule') + at + '.';
   const o = legs(h).find((x) => x.id === orderId);
@@ -363,6 +383,9 @@ export async function restoreProtection(db, broker, row, at, position, orders, s
   }
   if (!placed.id) throw new Error('Alpaca did not confirm the replacement stop');
   history.legs = [...(history.legs || []), placed];
+  // 2026-12-29: the stop stands alone, so a take profit that went with the old orders rests nowhere: the minute check watches it
+  // (lib/by-hand.js handTarget). A part already taken and a fraction have their own rule (core/live-signal.js exitReason).
+  if (row.target != null && !history.scaled && Number.isInteger(Number(row.qty)) && Number.isInteger(qty)) history.watch = true;
   row.order_body = JSON.stringify(history);
   await db.prepare('UPDATE bot_order_intents SET order_body = ? WHERE client_id = ?').bind(row.order_body, row.client_id).run();
   const sh = (n) => n + (n === 1 ? ' share' : ' shares');

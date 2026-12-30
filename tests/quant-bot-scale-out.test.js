@@ -120,7 +120,7 @@ function realD1() {
   ok('parts never become entries; they reach the cycle on their own', /!result\.scale\)/.test(tick) && /scales: failed \? \[\] : outcomes\.filter\(\(result\) => result\.scale\)/.test(tick) && /scaled: scaledOf\(row\)/.test(tick));
   ok('the cycle takes the part on a held row, after any exit, and holds entries when the rest is not verified', cycle.includes("else if (raw.has(row.symbol) && scaleTo.has(row.client_id) && row.status === 'held') {") && cycle.includes('scheduledAt, orders, raw.get(row.symbol), part);') && cycle.includes('if (part.protected === false) {'));
   const orders = fs.readFileSync(path.join(WDIR, 'lib', 'orders.js'), 'utf8');
-  ok('a rewrite of the order history keeps the mark', /\.\.\.\(prev\.scaled \? \{ scaled: prev\.scaled \} : \{\}\)/.test(orders));
+  ok('a rewrite of the order history keeps the mark', /\.\.\.keptOf\(prev\)/.test(orders) && /KEPT = \['scaled', 'scaleTries'/.test(orders));
 
   console.log(`\nquant-bot-scale-out: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

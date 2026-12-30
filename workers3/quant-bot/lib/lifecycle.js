@@ -38,7 +38,8 @@ import { traderOf, pruneBrain } from './desk.js';
 import { roleOf } from '../core/roles.js';
 import { forecastBlock, usesForecast } from '../core/market-forecast.js';
 import { forecastView } from './forecasts.js';
-import { settle, rOf, pendingByVersion, LEDGER_HOLD_DAYS } from './ledger.js';
+import { settle, rOf, isRebuy, pendingByVersion, LEDGER_HOLD_DAYS, LOCKS_SQL } from './ledger.js';
+import { LOCK_WHY } from './orders.js';
 export { LIFE_DEFAULTS, LIFE_RANGES, lifeSettings, patchLife } from './life-rules.js';
 
 export const LIVE = ['paper', 'active'];
@@ -98,7 +99,7 @@ export async function tradesOf(db, id, version, from = 0) {
   const { results } = await db.prepare(
     // R is measured against the stop the order OPENED with (stop0): a trailed stop moved `stop` (D5), which once shrank the
     // risk and inflated R (D8 found it).
-    "SELECT o.client_id, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.status, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    "SELECT o.client_id, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.status, " + LOCKS_SQL + ", f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
     "WHERE o.strategy = ? AND o.version = ? AND o.status = 'closed' AND o.requested >= ? ORDER BY f.ts").bind(id, version, Number(from) || 0).all();
   // Audit 2026-12-22 (finding 1, lib/ledger.js): only trades whose fills balance are graded; one still waiting on its
   // closing fill is left out of every number until it does.
@@ -745,7 +746,7 @@ export async function paperDetail(db, rows) {
   if (!rows.length) return out;
   const ids = [...new Set(rows.map((r) => r.id))].slice(0, 40);
   const { results } = await db.prepare(
-    'SELECT o.client_id, o.strategy, o.version, o.side, o.entry_price, o.stop, o.stop0, o.requested, o.order_body, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id ' +
+    'SELECT o.client_id, o.strategy, o.version, o.side, o.entry_price, o.stop, o.stop0, o.requested, o.order_body, ' + LOCKS_SQL + ', f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id ' +
     `WHERE o.status = 'closed' AND o.strategy IN (${ids.map(() => '?').join(',')}) ORDER BY f.ts`).bind(...ids).all();
   const from = new Map(rows.map((r) => [r.id + ':' + r.version, Number(r.trial_from) || 0]));
   const kept = results.filter((r) => from.has(r.strategy + ':' + r.version) && r.requested >= from.get(r.strategy + ':' + r.version));
@@ -754,7 +755,7 @@ export async function paperDetail(db, rows) {
     if (!t.final) continue;   // audit finding 1: a trade still waiting on fills is not evidence yet
     const r = info.get(t.id), key = r.strategy + ':' + r.version;
     const d = out.get(key) || { rs: [], slipSum: 0, fills: 0, benchSum: 0, benched: 0, moved: 0, trades: 0 };
-    const risk = Math.abs(t.entry - t.stop) * t.opened, avgIn = t.openCost / t.opened;
+    const risk = Math.abs(t.entry - t.stop) * t.size, avgIn = t.sizeCost / t.size;
     if (risk > 0) d.rs.push(t.cash / risk);
     // Audit 2026-12-22 (finding 17): against its own limit a limit fill always looks free (slipSum, kept as price
     // improvement); the readiness check reads the shortfall against the price Helios decided at (order_body.bench).
@@ -855,14 +856,14 @@ export async function getTrades({ DB }, url) {
   const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 30, 1), 365), since = Date.now() - days * 86_400_000;
   const journal = url.searchParams.get('journal') === '1';
   const { results } = await DB.prepare(
-    "SELECT o.client_id, o.strategy, o.version, o.symbol, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.stop AS stop_now, o.target, o.why, o.thesis, o.expect, o.opened, o.status, o.style, json_extract(o.order_body, '$.manual.at') AS asked, json_extract(o.order_body, '$.manual.note') AS note, json_extract(o.order_body, '$.hand') AS hand, json_extract(o.order_body, '$.splits') AS splits, CASE WHEN o.status = 'closed' AND json_extract(o.order_body, '$.manual') IS NULL AND json_extract(o.order_body, '$.hand') IS NULL THEN NULL ELSE o.spec END AS spec, f.id AS fill_id, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    "SELECT o.client_id, o.strategy, o.version, o.symbol, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.stop AS stop_now, o.target, o.why, o.thesis, o.expect, o.opened, o.status, o.style, json_extract(o.order_body, '$.manual.at') AS asked, json_extract(o.order_body, '$.manual.note') AS note, json_extract(o.order_body, '$.hand') AS hand, json_extract(o.order_body, '$.splits') AS splits, json_extract(o.order_body, '$.lock') AS locking, " + LOCKS_SQL + ", CASE WHEN o.status = 'closed' AND json_extract(o.order_body, '$.manual') IS NULL AND json_extract(o.order_body, '$.hand') IS NULL THEN NULL ELSE o.spec END AS spec, f.id AS fill_id, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
     (journal ? "WHERE (o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills GROUP BY client_id HAVING MAX(ts) >= ?)) OR o.status IN ('working','held','closing') " :
       "WHERE o.status = 'closed' AND o.client_id IN (SELECT client_id FROM bot_fills GROUP BY client_id HAVING MAX(ts) >= ? ORDER BY MAX(ts) DESC LIMIT 1000) ") +
     "ORDER BY f.ts, f.id").bind(journal ? 0 : since).all();
   const by = new Map();
   for (const r of results) {
-    const t = by.get(r.client_id) || { id: r.client_id, strategy: r.strategy, version: r.version, symbol: r.symbol, side: r.side, entry: r.entry_price, stop: r.stop, stopNow: r.stop_now, target: r.target, why: r.why, thesis: r.thesis, expect: r.expect, opened: r.opened, qty: 0, cash: 0, closed: 0, status: r.status, asked: r.asked, note: r.note, hand: parseReport(r.hand), splits: parseReport(r.splits), style: r.style, spec: r.spec, fills: [] };
-    if ((r.side === 'long') === (r.fside === 'buy')) t.qty += r.qty; else t.out = (t.out || 0) + r.qty;
+    const t = by.get(r.client_id) || { id: r.client_id, strategy: r.strategy, version: r.version, symbol: r.symbol, side: r.side, entry: r.entry_price, stop: r.stop, stopNow: r.stop_now, target: r.target, why: r.why, thesis: r.thesis, expect: r.expect, opened: r.opened, qty: 0, cash: 0, closed: 0, status: r.status, asked: r.asked, note: r.note, hand: parseReport(r.hand), splits: parseReport(r.splits), locks: parseReport(r.locks) || [], locking: parseReport(r.locking), size: 0, style: r.style, spec: r.spec, fills: [] };
+    if ((r.side === 'long') === (r.fside === 'buy')) { t.qty += r.qty; if (!isRebuy(t.locks, r.ts)) t.size += r.qty; } else t.out = (t.out || 0) + r.qty;
     t.cash += (r.fside === 'sell' ? 1 : -1) * r.qty * r.price;
     t.closed = Math.max(t.closed, r.ts);
     if (journal) t.fills.push({ id: r.fill_id, side: r.fside, at: r.ts, qty: r.qty, price: r.price });
@@ -881,7 +882,7 @@ export async function getTrades({ DB }, url) {
     }
   }
   const trades = list.map((t) => {
-    const risk = Math.abs(t.entry - t.stop) * t.qty, ev = moves.get(t.id) || [], exit = exitOf(ev, t);
+    const risk = Math.abs(t.entry - t.stop) * t.size, ev = moves.get(t.id) || [], exit = exitOf(t.status === 'closed' ? ev : ev.filter((e) => !String(e.why).startsWith(LOCK_WHY)), t);   // a lock's sale is not an open trade's exit
     // Batch 12 AQ4: what Helios expected (stored at entry) and, once closed, how the trade did against it.
     // 2026-12-17: an open trade has no result yet. Its cash is only the purchase, which read as a loss of the whole position.
     // Audit 2026-12-22 (finding 1, lib/ledger.js): a closed trade whose closing shares do not equal its opening shares is
@@ -889,14 +890,17 @@ export async function getTrades({ DB }, url) {
     const flat = t.status === 'closed', balanced = Math.abs((t.out || 0) - t.qty) <= 1e-6, done = flat && balanced;
     const r = done && risk > 0 ? t.cash / risk : null, expect = parseReport(t.expect);
     const score = expect && done ? scoreOf(expect, { r, bars: barsHeld(expect.tf, t.opened, t.closed) }) : null;
-    return { id: t.id, strategy: t.strategy, version: t.version, symbol: t.symbol, side: t.side, opened: t.opened, closed: t.closed, pnl: done ? Math.round(t.cash * 100) / 100 : null, r,
+    return { id: t.id, strategy: t.strategy, version: t.version, symbol: t.symbol, side: t.side, opened: t.opened, closed: flat ? t.closed : null, pnl: done ? Math.round(t.cash * 100) / 100 : null, r,
       ...(flat && !balanced ? { pending: true, pendingWhy: (t.out || 0) > t.qty ? `${+(((t.out || 0) - t.qty).toFixed(4))} more shares closed than opened (a duplicated fill); no result until it is reconciled`
         : `${+((t.qty - (t.out || 0)).toFixed(4))} of ${t.qty} shares have no closing fill recorded yet; no result until they do` } : {}),
       ...(expect ? { expect, score } : {}),
       ...(journal && t.spec ? { hold: holdOf(t.spec, { style: t.style, side: t.side }) } : {}),   // when an open trade runs out of time, and when one Tony touched would have (2026-12-28)
       ...(journal ? { status: t.status, stop: t.stop, stopNow: t.stopNow, target: t.target, entry: t.entry, why: t.why, thesis: t.thesis, exitWhy: exit ? exit.why : null,
-        ...(flat ? (exit && String(exit.why).startsWith(MANUAL_WHY) ? { closedBy: 'tony', ...(t.note ? { closeNote: t.note } : {}) } : {}) : t.asked ? { closeAsked: t.asked, ...(t.note ? { closeNote: t.note } : {}) } : {}),   // 2026-12-28: closed, or asked to be, by Tony (lib/by-hand.js)
+        ...(flat ? (exit && String(exit.why).startsWith(MANUAL_WHY) ? { closedBy: 'tony', ...(t.note ? { closeNote: t.note } : {}) } : exit && String(exit.why).startsWith(LOCK_WHY) ? { closedBy: 'tony', ...(t.locks.at(-1)?.note ? { closeNote: t.locks.at(-1).note } : {}) } : {}) : t.asked ? { closeAsked: t.asked, ...(t.note ? { closeNote: t.note } : {}) } : {}),   // 2026-12-28: closed, or asked to be, by Tony (lib/by-hand.js)
         ...(t.splits?.length ? { splits: t.splits.map((s) => ({ at: s.at, ratio: s.ratio })) } : {}),   // the fills below are already on these shares (lib/splits.js)
+        // Lock in profit (lib/lock.js): each time Tony sold and bought back, and one under way.
+        ...(t.locks.length ? { locks: t.locks.map(({ n, from, qty, avg, sold, bought, back, banked, cost, note, result, why }) => ({ n, at: from, qty, avg, sold, bought, back, banked, cost, note, result, ...(why ? { why } : {}) })) } : {}),
+        ...(t.locking ? { locking: { step: t.locking.step, at: t.locking.at, ...(t.locking.note ? { note: t.locking.note } : {}) } } : {}),
         ...(t.hand ? { hand: { stop: t.hand.stop ?? null, target: t.hand.target ?? null } } : {}),
         stopMoves: ev.filter((e) => e.kind === 'stop-move').map((e) => ({ at: e.ts, why: e.why })), fills: t.fills } : {}) };
   });

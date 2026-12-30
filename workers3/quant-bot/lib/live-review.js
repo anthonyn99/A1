@@ -13,7 +13,7 @@
 import { nyClock } from '../core/clock.js';
 import { isTradingDay } from '../core/holidays.js';
 import { logEvent } from './state.js';
-import { settle, rOf } from './ledger.js';
+import { settle, rOf, LOCKS_SQL } from './ledger.js';
 import { LIVE_LABEL, liveConfigured } from './live.js';
 
 export const RAMP = Object.freeze([0.25, 0.5, 1]);
@@ -39,7 +39,7 @@ const r2 = (x) => (x == null ? null : Math.round(x * 100) / 100);
 export async function tradesOf(db, strategy, version, from) {
   const [intents, fills] = await db.batch([
     db.prepare("SELECT client_id, status, opened FROM bot_order_intents WHERE strategy = ? AND version = ? AND requested >= ? AND opened IS NOT NULL").bind(strategy, version, from),
-    db.prepare("SELECT o.client_id, o.side, o.entry_price, o.stop, o.stop0, f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    db.prepare("SELECT o.client_id, o.side, o.entry_price, o.stop, o.stop0, " + LOCKS_SQL + ", f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
       "WHERE o.strategy = ? AND o.version = ? AND o.requested >= ? AND o.status = 'closed' ORDER BY f.ts").bind(strategy, version, from),
   ]);
   const out = new Map((intents.results || []).map((r) => [r.client_id, { closed: r.status === 'closed', r: null }]));

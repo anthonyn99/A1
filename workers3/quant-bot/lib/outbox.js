@@ -27,6 +27,13 @@ export function offHours(ms) {
 }
 const PROMOTED = new Set(['paper', 'active']), STOPPED = new Set(['killed', 'retired']);
 
+/** Lock in profit (lib/lock.js): what did not go as asked, in a title; null for any other row. */
+const LOCK_TITLES = { sold: 'sold, not bought back', kept: 'profit not locked in', not: 'profit not locked in', part: 'only partly sold', done: 'only partly bought back' };
+function lockTitle(e) {
+  const m = /^lock-(sold|kept|not|part|done)-/.exec(String(e.event_key || ''));
+  return m ? `${e.symbol || ''} ${LOCK_TITLES[m[1]]}`.trim() : null;
+}
+
 /** A journal row → an alert item, or null when it is not one Tony hears about. Each item's type is one of the
  *  switches in Control ▸ Alerts ▸ Helios (quant-api lib/cortex-alerts.js TYPES). */
 export function eventItem(e) {
@@ -57,6 +64,8 @@ export function eventItem(e) {
     return { key: 'ev:' + e.id, type: 'changes', ts: e.ts, title: clip(`Helios: ${e.strategy || 'a strategy'} ${stage === 'edited' ? 'edited' : '→ ' + stage}`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
   }
   if (e.kind === 'guard') {
+    const lock = lockTitle(e);
+    if (lock) return { key: 'ev:' + e.id, type: 'trades', ts: e.ts, symbol: e.symbol || null, title: clip('Helios: ' + lock, 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
     const kill = String(e.event_key || '').startsWith('kill-');
     return { key: 'ev:' + e.id, type: 'guards', ts: e.ts, title: kill ? 'Helios: kill switch pressed' : 'Helios: guard', body: clip(e.why, 400), route: 'cortex:status' };
   }
@@ -72,6 +81,8 @@ export function liveItem(e) {
     const what = k.startsWith('live-enroll-') ? 'went to Live (mock)' : k.startsWith('live-demote-') ? 'back to paper' : k.startsWith('live-auto-') ? 'back to paper (drift)' : k.startsWith('live-step-') ? 'size stepped up' : 'changed';
     return { key, type: k.startsWith('live-auto-') ? 'guards' : 'changes', ts: e.ts, title: clip('Helios Live (mock): ' + (e.strategy || 'a strategy') + ' ' + what, 140), body: clip(e.why, 400), route };
   }
+  if (e.kind === 'guard' && k.startsWith('hand-')) return null;   // his own doing (lib/lock.js)
+  if (e.kind === 'guard' && lockTitle(e)) return { key, type: 'trades', ts: e.ts, symbol: e.symbol || null, title: clip('Helios Live (mock): ' + lockTitle(e), 140), body: clip(e.why, 400), route };
   if (e.kind === 'guard') return { key, type: 'guards', ts: e.ts, title: k.startsWith('kill-') ? 'Helios Live (mock): kill switch pressed' : 'Helios Live (mock): guard', body: clip(e.why, 400), route };
   const item = eventItem(e);
   return item ? { ...item, key, title: item.title.replace(/^Helios/, 'Helios Live (mock)'), route } : null;

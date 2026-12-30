@@ -36,7 +36,7 @@ import { getAccount } from './lib/account.js';
 import { putMarketContext } from './lib/context.js';
 import { killBot, latchKill, recheckKill } from './lib/kill.js';
 import { killLive } from './lib/live-guard.js';
-import { postCloseTrade, postLevels, postNote } from './lib/by-hand.js';
+import { postCloseTrade, postLevels, postLock, postNote } from './lib/by-hand.js';
 import { LIVE_LABEL, liveBroker, liveConfigured, liveEnv } from './lib/live.js';
 import { getLiveBook, getLiveToday, getLiveTrades, postDemote, postEnroll, postResume } from './lib/live-routes.js';
 import { getLifecycle, getFires, postReplay, postStage, postSessions, getTrades } from './lib/lifecycle.js';
@@ -232,6 +232,7 @@ const ROUTES = {
   'POST /bot/recheck': async (req, env) => alertNow(env, await postRecheck(env, 'paper', await req.json().catch(() => null))),   // audit 2026-12-22 finding 4
   'POST /live/recheck': async (req, env) => alertNow(env, await postRecheck(env, 'live', await req.json().catch(() => null))),
   'POST /trades/close': async (req, env) => alertNow(env, await postCloseTrade(env, await req.json().catch(() => null))),   // Tony's own hand on a position (lib/by-hand.js)
+  'POST /trades/lock': async (req, env) => alertNow(env, await postLock(env, await req.json().catch(() => null))),   // lock in profit (lib/lock.js)
   'POST /trades/note': async (req, env) => postNote(env, await req.json().catch(() => null)),   // why he closed it
   'POST /trades/levels': async (req, env) => postLevels(env, await req.json().catch(() => null)),
   'GET /live': (req, env) => getLiveBook(env), 'GET /live/trades': (req, env, url) => getLiveTrades(env, url), 'GET /live/today': (req, env, url) => getLiveToday(req, env, url),

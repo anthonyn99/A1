@@ -9,7 +9,7 @@
 // Usage: one Alpaca page a 100 fills and three small reads, once a day. Nothing here writes a trade; lib/orders.js
 // repairFills adds a fill the record lacks.
 import { json } from './lab.js';
-import { splitFactor } from './orders.js';
+import { idsFor, splitFactor } from './orders.js';
 import { nyClock } from '../core/clock.js';
 import { isTradingDay } from '../core/holidays.js';
 
@@ -70,9 +70,7 @@ export async function checkBooks({ DB: db }, broker, now, days = BOOKS_DAYS) {
   for (const f of mine) {
     const b = brokerById.get(String(f.id));
     if (!b || !b.order_id) continue;   // a repair- fill, or outside the broker's page
-    let legs = [];
-    try { const h = f.order_body ? JSON.parse(f.order_body) : null; legs = h ? [h, ...(h.legs || [])] : []; } catch (e) { legs = []; }
-    const own = new Set([f.broker_id, f.close_id, ...legs.map((o) => o && o.id)].filter(Boolean));
+    let own; try { own = idsFor(f); } catch (e) { own = new Set([f.broker_id, f.close_id]); }
     if (!own.has(b.order_id)) misattributed.push(f.client_id);
   }
   // The account's whole gain against the record's: closed and open trades in cash, plus what is still held. What is left is fees.

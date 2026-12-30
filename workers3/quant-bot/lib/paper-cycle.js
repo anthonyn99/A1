@@ -2,13 +2,14 @@ import { flattenDue, lossCloses } from '../core/risk-book.js';
 import { dayStyle } from '../core/scalp.js';
 import { nyClock } from '../core/clock.js';
 import { reconcile, deployedOf } from './reconcile.js';
-import { clientId, closeIntent, confirmMoves, exitDueOf, handOf, liveIntents, nightDue, paperEntries, repairFills, restoreProtection, scaleOutIntent, splitsOf, syncIntents, trailIntent } from './orders.js';
+import { clientId, closeIntent, confirmMoves, exitDueOf, handOf, liveIntents, lockOf, nightDue, paperEntries, repairFills, restoreProtection, scaleOutIntent, splitsOf, syncIntents, trailIntent } from './orders.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { readMarketContext } from './context.js';
 import { noteSlot } from './lifecycle.js';
 import { weeklyGuard } from './live-guard.js';
 import { recheckKill } from './kill.js';
 import { MANUAL_WHY, handTarget, manualAsk } from './by-hand.js';
+import { lockTick } from './lock.js';
 import { nextSession, preopen, settleClosed, settleSplits } from './splits.js';
 
 const MIN = 60000;
@@ -47,15 +48,20 @@ async function markRisk(db, broker, session, status, book, limits, at) {
     await repairFills(db, broker, at).catch((e) => console.warn('Helios fill repair:', e.message));   // before the sleeves are marked; never in the way of trading
     const slot = frame * 15 * MIN;
     const market = new Map(book.positions.filter((p) => p.order).map((p) => [p.order, p.qty * p.price * (p.side === 'short' ? -1 : 1)]));
-    const { results } = await db.prepare("SELECT o.strategy, o.version, f.client_id, SUM(CASE f.side WHEN 'sell' THEN f.qty*f.price ELSE -f.qty*f.price END) AS cash FROM bot_fills f JOIN bot_order_intents o ON f.client_id = o.client_id GROUP BY f.client_id, o.strategy, o.version").all();
-    const sleeves = new Map();
+    const { results } = await db.prepare("SELECT o.strategy, o.version, o.status, f.client_id, SUM(CASE f.side WHEN 'buy' THEN f.qty ELSE -f.qty END) AS net, SUM(CASE f.side WHEN 'sell' THEN f.qty*f.price ELSE -f.qty*f.price END) AS cash FROM bot_fills f JOIN bot_order_intents o ON f.client_id = o.client_id GROUP BY f.client_id, o.strategy, o.version").all();
+    const sleeves = new Map(), gap = (row) => row.status === 'closed' && Math.abs(row.net) > 1e-6;
+    let tried = {};   // when repairFills first met each gap
+    if (results.some(gap)) try { tried = JSON.parse((await db.prepare("SELECT v FROM bot_meta WHERE k = 'ledger:repair'").first())?.v || '{}'); } catch (e) { tried = {}; }
     for (const row of results) {
       const key = row.strategy + ':' + row.version;
       const sleeve = sleeves.get(key) || { strategy: row.strategy, version: row.version, pnl: 0 };
-      sleeve.pnl += row.cash + (market.get(row.client_id) || 0);
+      // 2026-12-29: a closed trade still waiting on a closing fill (lib/ledger.js) marked the whole position as lost in this slot,
+      // for good. Its strategy skips the slots until it balances; a gap not repaired within a day is left out, as everywhere else.
+      if (gap(row)) { if (tried[row.client_id] && at - tried[row.client_id].first < 86400000) sleeve.waiting = true; }
+      else sleeve.pnl += row.cash + (market.get(row.client_id) || 0);
       sleeves.set(key, sleeve);
     }
-    if (sleeves.size) await db.batch([...sleeves.values()].map((row) =>
+    if (sleeves.size) await db.batch([...sleeves.values()].filter((row) => !row.waiting).map((row) =>
       db.prepare('INSERT OR IGNORE INTO bot_equity (strategy,version,slot,equity) VALUES (?,?,?,?)').bind(row.strategy,row.version,slot,row.pnl)));
   }
 }
@@ -113,6 +119,12 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
         // 2026-12-29: an exit worked out earlier that waited on its stop's cancel (lib/orders.js exitDueOf).
         || (session.open && !split.applied.has(row.client_id) ? exitDueOf(row, scheduledAt) : null)
         || (session.open ? handTarget(row, raw.get(row.symbol)) : null);
+      // Lock in profit (lib/lock.js) first: a trade being sold and bought back is left alone by everything below, and whatever
+      // would close it now means it is not bought back.
+      if (lockOf(row) && row.status === 'held') {
+        const lock = await lockTick(db, broker, row, scheduledAt, { why: why || (lossHit ? 'the daily loss limit was hit' : weekHit ? "the week's loss limit was hit" : null), position: raw.get(row.symbol), open: session.open, pause: opts.pause });
+        if (lock) { if (!lock.protected) protective = false; status.recount = 1; continue; }
+      }
       const pending = working.get(row.client_id);
       // An unfilled entry works for 30 minutes from when it was PLACED. It counted from the signal bar until 2026-12-04:
       // a daily strategy's bar is the previous session's, so every daily limit entry was canceled on the next minute
