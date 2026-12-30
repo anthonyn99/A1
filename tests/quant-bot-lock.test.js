@@ -241,6 +241,17 @@ test('bug 2: an open trade has no close time', async (t) => {
   const w = world(t); assert.equal((await w.trades())[0].closed, null); await w.close(); assert.ok((await w.trades())[0].closed > 0);
 });
 
+test('bug 3: the brief and the forecast review leave out a trade whose closing fill is late, and grade a locked one on its first risk', async (t) => {
+  const { dayTrades } = await import('../workers3/quant-bot/lib/brief.js'), { forecastRows } = await import('../workers3/quant-bot/lib/learned.js'), { LOCKS_SQL } = await import('../workers3/quant-bot/lib/ledger.js');
+  const graded = (w) => forecastRows(w.conn.prepare("SELECT o.client_id, o.style, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, '{\"pWin\":0.5}' AS expect, " + LOCKS_SQL + ', f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id').all());
+  const read = (w) => ({ prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({ results: w.conn.prepare(sql).all(...a) }) }) }) });
+  const late = world(t), all = late.broker.fills; late.broker.fills = async () => []; late.buy = 'refuse'; await late.lock();
+  assert.equal(late.row().status, 'closed'); assert.deepEqual([await dayTrades(read(late), 0, NOON + DAY), graded(late)], [[], []], 'was the whole position lost');
+  late.broker.fills = all; await late.tick(NOON + 15 * M);
+  assert.deepEqual((await dayTrades(read(late), 0, NOON + DAY)).map((x) => [x.pnl, x.r]), [[20, 0.5]]); assert.deepEqual(graded(late).map((x) => x.r), [0.5]);
+  const w = world(t); await w.lock(); w.px = 110; await w.close({}, NOON + 5 * M); await w.tick(NOON + 6 * M);
+  assert.deepEqual((await dayTrades(read(w), 0, NOON + DAY)).map((x) => [x.pnl, x.r]), [[40, 1]], 'its first four shares, not eight'); assert.deepEqual(graded(w).map((x) => x.r), [1]);
+});
 test('bug 4: a target whose order went with a lost bracket is still taken', async (t) => {
   const w = world(t); for (const id of ['tp', 'sl']) w.orders.get(id).status = 'canceled';
   await w.tick(); assert.equal(w.exits(), 'stop@90.00'); w.px = 121; await w.tick(NOON + 2 * M); await w.tick(NOON + 3 * M);
