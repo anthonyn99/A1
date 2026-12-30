@@ -145,3 +145,11 @@ doc disagree, this file wins.
     session, in plain words, with the date. It never shows something as done
     before it is live and checked. The repo copy, A1-Priv
     `docs/TradeHub/quant-plan-page.html`, gets the same edit every time.
+31. **"How Helios works" is always up to date.** Whenever Helios changes in
+    any way (a rule, limit, schedule, agent, desk, test, screen, alert, where
+    it runs, or anything else), the artifact "How Helios works" is revised in
+    the same change, along with the date at its top, so everything on it is
+    true. Tony and Veda read it, so it stays in plain words, short and
+    complete. Check each fact against the running code and live settings,
+    never against memory. The repo copy, A1-Priv
+    `docs/TradeHub/helios-explained.html`, gets the same edit every time.
