@@ -127,6 +127,7 @@ const ok = (name, cond, extra) => {
   for (const [w, hgt, name] of [[1280 + 224, 900, 'desktop'], [820 + 224, 1000, 'tablet'], [390, 844, 'phone']]) {
     await size(w, hgt); await sleep(800); await tab('charts'); await sleep(500);
     ok(`${name}: it opens and draws`, await openMap());
+    await sleep(600);   // measured once its opening animation has settled
     const g = JSON.parse(await js(`var b=${BOX}.getBoundingClientRect(), p=${BOX}.querySelector('[data-lvm-plot]').getBoundingClientRect(), l=${BOX}.querySelector('[data-lvm-list]').getBoundingClientRect(); return JSON.stringify({b:[b.left,b.top,b.right,b.bottom], p:[p.left,p.top,p.width,p.height], l:[l.left,l.top,l.width,l.height], W:innerWidth, H:innerHeight, sx: document.documentElement.scrollWidth - document.documentElement.clientWidth});`));
     ok(`${name}: the box inside the screen, no sideways scroll`, g.b[0] >= -1 && g.b[1] >= -1 && g.b[2] <= g.W + 1 && g.b[3] <= g.H + 1 && g.sx <= 1, JSON.stringify(g));
     ok(`${name}: a real chart (at least 250 px tall, most of the width${name === 'phone' ? '' : ' beside the list'})`, g.p[3] >= 250 && g.p[2] >= (name === 'phone' ? g.W - 40 : g.W * 0.45), JSON.stringify(g));
@@ -149,6 +150,7 @@ const ok = (name, cond, extra) => {
   // A text field keeps its focus ring.
   // The look since 2026-12-17: a focused field shows the accent border (chart.css .ch-len:focus), no box-shadow ring.
   const lenBorder = () => js(`return getComputedStyle(document.querySelector('[data-ch-len="ema"]')).borderColor;`), lenBlur = await lenBorder();
+  await c.send('Emulation.setFocusEmulationEnabled', { enabled: true });   // a background test tab draws no :focus otherwise
   await js(`document.querySelector('[data-ch-len="ema"]').focus(); 1`); await sleep(100);
   ok('...a text field still shows its focus (the accent border)', (await lenBorder()) !== lenBlur, lenBlur);
 
