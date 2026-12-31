@@ -86,10 +86,12 @@ const TRADES = [...later, trade('d7b', 'SHOP', DEC7 + 12 * H, -30), trade('d7a',
     await shot('helios-journal-off');
     await js(`document.querySelector('[data-ncx-settings-btn]').click(); 1`);
     ok('Helios settings has the Helios Display switch, off', await until(`document.querySelector('[data-ncx-helios-display]')`, 8000) && await js(`return !document.querySelector('[data-ncx-helios-display]').checked;`));
+    ok('...the card is its name and a switch, no other words', await js(`var g=document.querySelector('[data-ncx-group="display"]'); return g.innerText.trim()==='Helios Display' && g.querySelector('input').getAttribute('role')==='switch';`));
     await js(`document.querySelector('[data-ncx-helios-display]').scrollIntoView({block:'center'}); 1`); await sleep(400);
     await shot('helios-display-setting');
     await js(`document.querySelector('[data-ncx-helios-display]').click(); 1`);
     ok('on: the journal leaves out the two December 7 trades', await until(has(25, 0), 8000), await journal());
+    await sleep(300); await shot('helios-display-on');
     ok('...and the switch is remembered', await js(`return localStorage.getItem('tradehub_helios_display')==='1' && document.querySelector('[data-ncx-helios-display]').checked;`));
     await js(`document.querySelector('[data-ncx-helios-display]').click(); 1`);
     ok('off: they are back', await until(has(27, 2), 8000), await journal());
