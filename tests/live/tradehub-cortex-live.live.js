@@ -1,6 +1,6 @@
-// TradeHub Helios ▸ Live (mock) in the real page (Batch 13 L6 + L7, A1-Priv docs/TradeHub/helios-live.md;
-// A1-Priv TradeHub/ui/cortex-live.js). The sub-tab says Live (mock), shows the book, its fixed limits, how a strategy
-// graduates, the strategies on it with their step and drift, the Ready list and its journal; Go live (mock), Back to
+// TradeHub Helios ▸ Live in the real page (Batch 13 L6 + L7, A1-Priv docs/TradeHub/helios-live.md;
+// A1-Priv TradeHub/ui/cortex-live.js). The sub-tab says Live, shows the book, its fixed limits, how a strategy
+// graduates, the strategies on it with their step and drift, the Ready list and its journal; Go live, Back to
 // paper, the kill switch and Resume each ask first in the page and send exactly what quant-bot needs; Iris can read the
 // book and never press those four; an alert's cortex:live link opens it; leaving it leaves nothing behind. Desktop and phone.
 //
@@ -36,7 +36,7 @@ const ok = (name, cond, extra) => {
     await boot({ quant: true });
     await tab('cortex');
     await until(`document.querySelector('[data-ncx-sub]')`, 15000);
-    ok('Overview has a Live (mock) | Paper | Shadow switch; neither side has a pill of its own (Tony 2026-12-14)', await js(`document.querySelector('[data-ncx-sub="overview"]').click(); var b=[...document.querySelectorAll('[data-ncx-okind]')]; return b.map(function(x){return x.textContent;}).join('|')==='Live (mock)|Paper|Shadow' && !document.querySelector('[data-ncx-sub="shadow"]') && b[0].offsetWidth>0 && !document.querySelector('[data-ncx-sub="live"]');`));
+    ok('Overview has a Live | Paper | Shadow switch; neither side has a pill of its own (Tony 2026-12-14)', await js(`document.querySelector('[data-ncx-sub="overview"]').click(); var b=[...document.querySelectorAll('[data-ncx-okind]')]; return b.map(function(x){return x.textContent;}).join('|')==='Live|Paper|Shadow' && !document.querySelector('[data-ncx-sub="shadow"]') && b[0].offsetWidth>0 && !document.querySelector('[data-ncx-sub="live"]');`));
     // Tony 2026-12-14: a first click never hides the whole tab for a stylesheet (it read as the page refreshing).
     await js(`window.__waits=[]; var was=document.documentElement.classList.contains('tb-css-wait'); new MutationObserver(function(){ var now=document.documentElement.classList.contains('tb-css-wait'), came=now&&!was; was=now; if(came) window.__waits.push([...document.querySelectorAll('link[data-loading]')].map(function(l){return l.id;}).join('+')+' at '+(document.querySelector('[data-ncx-sub].is-on')||{}).textContent); }).observe(document.documentElement,{attributes:true,attributeFilter:['class']}); return 1;`);
     ok('it opens on one GET /live and says Running; the switch and the Overview pill stay on', await openLive() && (bot.liveReads || 0) === 1
@@ -49,7 +49,7 @@ const ok = (name, cond, extra) => {
     ok('how a strategy graduates: 25%, 50%, 100%, then back to paper', await js(`return [...${P}.querySelectorAll('[data-ncx-live-ramp] li b')].map(function(b){return b.textContent;}).join()==='25%,50%,100%,Paper';`));
     ok('the strategy on it: its step (2 of 3 marks lit), its review against paper, since when (rulebook 18)', await js(`var r=${P}.querySelector('[data-ncx-live-row="trend-ma-pullback"]'), t=r.innerText; return r.querySelectorAll('.ncl-steps i.is-on').length===2 && /50% of its size/.test(t) && /over 3 shared trades: \\+0\\.02 R a trade; 0 of 3 entries missed/.test(t) && /(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]+ \\d{1,2}, \\d{1,2}:\\d{2} (AM|PM)/.test(t) && / · (just now|\\d+[mhd] ago)/.test(t);`),
       await js(`return ${P}.querySelector('[data-ncx-live-row]').innerText;`));
-    ok('the Ready list offers Go live (mock), outlined', await js(`var b=${P}.querySelector('[data-ncx-live-readyrow="rs-momentum-swing"] [data-ncx="live-go"]'); return !!b && b.textContent==='Go live (mock)' && getComputedStyle(b).borderTopStyle==='solid' && !b.disabled;`));
+    ok('the Ready list offers Go live, outlined', await js(`var b=${P}.querySelector('[data-ncx-live-readyrow="rs-momentum-swing"] [data-ncx="live-go"]'); return !!b && b.textContent==='Go live' && getComputedStyle(b).borderTopStyle==='solid' && !b.disabled;`));
     ok('the journal: each row its own outlined card', await js(`var r=[...${P}.querySelectorAll('[data-ncx-live-ev]')]; return r.length===2 && r.every(function(x){return getComputedStyle(x).borderTopStyle==='solid';});`));
     ok('the pink: the lit step marks', await js(`return getComputedStyle(${P}.querySelector('.ncl-steps i.is-on')).backgroundColor==='rgb(240, 179, 203)';`));
     ok('Refresh is the circular arrow; every card\'s "?" sits beside its name', await js(`var r=${P}.querySelector('[data-ncx="live-refresh"]'); return !!r.querySelector('svg') && !r.textContent.trim() && [...${P}.querySelectorAll('.nc-card-t')].length===6 && [...${P}.querySelectorAll('.nc-card-t')].every(function(t){ var a=t.querySelector('.nc-label').getBoundingClientRect(), q=t.querySelector('.nc-about').getBoundingClientRect(); return q.width>0 && q.left-a.right<14; });`));
@@ -58,14 +58,14 @@ const ok = (name, cond, extra) => {
     await sleep(900); await shot('live-1600'); await js(`document.querySelector('[data-ncx-okind="overview"]').click(); return 1;`); await sleep(1500); await shot('paper-1600'); bot.liveReads = 0; await openLive(); await sleep(400);
 
     console.log('\n2. Out of Iris\'s reach; Iris reads it');
-    ok('Go live (mock), Back to paper, the kill switch sit inside [data-iris-skip]', await js(`return ['live-go','live-demote','live-kill'].every(function(k){ var b=${P}.querySelector('[data-ncx="'+k+'"]'); return b && !!b.closest('[data-iris-skip]'); });`));
-    ok('Iris\'s screen control does not list them', await js(`var S=await import('/A1/TradeHub/iris/screen.js'); var list=(S.controls ? S.controls() : (S.census ? S.census() : [])); var names=list.map(function(x){return x.label;}).join("|"); return !/Go live \\(mock\\)|Back to paper|Kill switch/.test(names);`),
+    ok('Go live, Back to paper, the kill switch sit inside [data-iris-skip]', await js(`return ['live-go','live-demote','live-kill'].every(function(k){ var b=${P}.querySelector('[data-ncx="'+k+'"]'); return b && !!b.closest('[data-iris-skip]'); });`));
+    ok('Iris\'s screen control does not list them', await js(`var S=await import('/A1/TradeHub/iris/screen.js'); var list=(S.controls ? S.controls() : (S.census ? S.census() : [])); var names=list.map(function(x){return x.label;}).join("|"); return !/Go live|Back to paper|Kill switch/.test(names);`),
       await js(`var S=await import('/A1/TradeHub/iris/screen.js'); return Object.keys(S).join();`));
     ok('Iris reads the book (status, step, Ready) and has no Go live', await js(`var R=(await import('/A1/TradeHub/iris/reg/index.js')).Registry; var e=R.list().find(function(x){return x.id==='helios-live';}); var r=await e.readers.book.read(); return r.status==='running' && r.strategies[0].step===0.5 && r.ready[0].id==='rs-momentum-swing' && !Object.keys(e.actions).some(function(k){return /go|enroll|resume/i.test(k);});`));
 
     console.log('\n3. Each decision asks first, in the page');
     await js(`${P}.querySelector('[data-ncx="live-go"]').click(); return 1;`);
-    ok('Go live (mock) asks first (not the browser) and names what happens', await until(`document.querySelector('#uim-overlay.show') && /Send RS momentum swing to Live \\(mock\\)\\? It starts at a quarter of its size/.test(document.querySelector('#uim-msg').textContent)`, 3000));
+    ok('Go live asks first (not the browser) and names what happens', await until(`document.querySelector('#uim-overlay.show') && /Send RS momentum swing to Live\\? It starts at a quarter of its size/.test(document.querySelector('#uim-msg').textContent)`, 3000));
     await js(`document.querySelector('#uim-cancel').click(); return 1;`);
     ok('No sends nothing', await until(`!document.querySelector('#uim-overlay.show')`, 2000) && posts().length === 0);
     await js(`${P}.querySelector('[data-ncx="live-go"]').click(); return 1;`);
@@ -104,7 +104,7 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-ncx-okind="overview"]').click(); return 1;`);
     ok('Paper swaps back to its Overview and unmounts it: no Iris hook left', await until(`!document.querySelector('[data-ncx-livepage]')`, 4000) && await js(`return !(globalThis._tbOps && globalThis._tbOps.cortexLive);`));
     await js(`var A=await import('/A1/TradeHub/ui/alerts.js'); A.routeAlert('cortex:live'); return 1;`);
-    ok('an alert\'s cortex:live link opens Live (mock)', await until(`document.querySelector('[data-ncx-livepage]')`, 8000));
+    ok('an alert\'s cortex:live link opens Live', await until(`document.querySelector('[data-ncx-livepage]')`, 8000));
     for (const s of await js(`return [...document.querySelectorAll('[data-ncx-sub]')].map(function(x){return x.dataset.ncxSub;});`)) { await js(`document.querySelector('[data-ncx-sub="${s}"]').click(); return 1;`); await sleep(1500); }
     ok('no Helios sub-tab\'s first click hides the tab again (no stylesheet arrives late)', await js(`return window.__waits.length===0;`), await js(`return window.__waits.join();`));
     // The fill slides by a transform (the compositor's), so a side that builds on the click cannot freeze it halfway; and
@@ -127,7 +127,7 @@ const ok = (name, cond, extra) => {
     await shot('live-390'); await js(`${P}.querySelector('[data-ncx-live-journal]').scrollIntoView(); return 1;`); await sleep(300); await shot('live-390-b');
     bot.liveConfigured = false;
     await js(`globalThis._tbOps.cortexLive.refresh(); return 1;`);
-    ok('not set up: it says so, and Go live (mock) waits for the account', await until(`${P}.querySelector('[data-ncx-live-status="Not set up"]') && /Waiting for its Alpaca paper account/.test(${P}.innerText)`, 4000));
+    ok('not set up: it says so, and Go live waits for the account', await until(`${P}.querySelector('[data-ncx-live-status="Not set up"]') && /Waiting for its Alpaca paper account/.test(${P}.innerText)`, 4000));
     await shot('live-390-unset'); await size(1600, 1000); await sleep(700); await shot('live-1600-unset');
     ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
   } catch (e) { fail++; console.log('  FAIL crashed: ' + (e.stack || e)); }

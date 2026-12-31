@@ -1,10 +1,10 @@
-// Batch 13 L2: the Live (mock) book's own guards (A1-Priv docs/TradeHub/helios-live.md). Its limits are held under
+// Batch 13 L2: the Live book's own guards (A1-Priv docs/TradeHub/helios-live.md). Its limits are held under
 // LIVE_CAPS where they are read (lib/live.js cappedDb, lib/state.js readSettings); its daily loss is paper's own check
 // on those limits (lib/paper-cycle.js markRisk). Here: the weekly loss, and its kill switch.
 //
 //   weekOf(ms)                     the week's Monday (New York date)
 //   weeklyGuard(db, at)            after each live cycle: the week's loss past LIVE_WEEKLY_LOSS_PCT of the book demotes
-//                                  every Live (mock) strategy (they go back to paper only; positions keep their stops)
+//                                  every Live strategy (they go back to paper only; positions keep their stops)
 //   killLive(env, body)            Tony's kill for the live book: halt it, cancel its orders, close its positions
 import { nyClock } from '../core/clock.js';
 import { flattenPaper, latchKill } from './kill.js';

@@ -91,7 +91,7 @@ const KEY = 'orca_sk_test_tony_key_live_1';
   ok('exits and trails only for held Day/Scalp positions', r.exits === 1 && r.trails === 1 && r.refused.length === 1 && calls.at(-1).exits[0].exit === true && calls.at(-1).trails[0].stop === 99, JSON.stringify(r));
   ok('the route needs the key', (await W.default.fetch(new Request('https://quant-bot.test/trader/intent', { method: 'POST', body: '{}' }), env)).status === 401);
 
-  console.log('\nLive (mock) gets its share of what paper takes');
+  console.log('\nLive gets its share of what paper takes');
   const mock = realD1();
   const lenv = { ...env, LIVE_DB: mock, LIVE_ALPACA_KEY: 'k', LIVE_ALPACA_SECRET: 's' }, lcalls = [];
   const both = async (b, executeLive = async (i) => { lcalls.push(i); return { checked: true }; }) => (await L.postIntent(lenv, b, { now: NOW, broker: broker(), cache: null, execute, executeLive })).json();

@@ -713,7 +713,7 @@ test('Scanner lanes: seeded on paper, outside the slot pool; GO and WATCH signal
   assert.equal(laneSkip(inv, sw, { now: at, session }), 'other lane', '...nor the Invest lane a swing setup');
   const ic = laneCandidate(inv, tr);
   assert.deepEqual([ic.symbol, ic.side, ic.style, ic.price, ic.stop, ic.target, ic.window], ['SPY', 'long', 'invest', 600, 570, 660, undefined], 'the invest share of the risk book, no day window');
-  // 2026-12-30: the four tranches the caps refused all fit now, one share each; Live (mock) keeps its own band
+  // 2026-12-30: the four tranches the caps refused all fit now, one share each; Live keeps its own band
   {
     const { checkCandidate } = await import('../workers3/quant-bot/lib/evaluate.js'), { LIMITS } = await import('../workers3/quant-bot/core/risk-book.js');
     const limits = { ...LIMITS, maxDeployed: 5000, riskMinPct: 1, styleShare: { ...LIMITS.styleShare, invest: 0.3 } };
@@ -722,7 +722,7 @@ test('Scanner lanes: seeded on paper, outside the slot pool; GO and WATCH signal
       const v = take(sym, e, s);
       assert.deepEqual([v.ok, v.qty], [true, 1], sym + ' ' + e + ': ' + v.why);
     }
-    assert.equal(take('QQQ', 677.99, 606.23, { step: 0.25 }).ok, false, 'a Live (mock) entry never takes the allowance');
+    assert.equal(take('QQQ', 677.99, 606.23, { step: 0.25 }).ok, false, 'a Live entry never takes the allowance');
     assert.equal(take('QQQ', 677.99, 570).ok, false, 'over 2% of the book is still refused');
   }
   // 2026-12-30: a signal from the last session before a long weekend is still fresh; one from the session before is not

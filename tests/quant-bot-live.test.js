@@ -1,4 +1,4 @@
-// Batch 13 L1: Helios Live (mock)'s book (workers3/quant-bot/lib/live.js) against SQLite D1 stand-ins: the host gates,
+// Batch 13 L1: Helios Live's book (workers3/quant-bot/lib/live.js) against SQLite D1 stand-ins: the host gates,
 // the roster, the live share of a tick, and the real paperCycle on the live book (its own D1, the main book's calendar,
 // sized by its ramp step). A1-Priv docs/TradeHub/helios-live.md.
 'use strict';
@@ -23,7 +23,7 @@ function d1(t) {
   return { conn, DB: { prepare: bind, batch: async (list) => { conn.exec('BEGIN'); try { const r = list.map((s) => s._now()); conn.exec('COMMIT'); return r; } catch (e) { conn.exec('ROLLBACK'); throw e; } } } };
 }
 
-test('audit 2026-12-22 finding 10: Live (mock) is pinned to the paper host for every operation; no real-money branch', async () => {
+test('audit 2026-12-22 finding 10: Live is pinned to the paper host for every operation; no real-money branch', async () => {
   const L = await live;
   const { ALPACA_PAPER } = await import('../workers3/quant-bot/lib/alpaca.js');
   assert.equal(L.liveHost(), ALPACA_PAPER);
@@ -41,7 +41,7 @@ test('audit 2026-12-22 finding 10: Live (mock) is pinned to the paper host for e
 
 test('the live broker uses the live keys on the paper host, never the bot\'s keys', async () => {
   const { liveBroker, liveConfigured } = await live;
-  assert.throws(() => liveBroker({ LIVE_DB: {}, BOT_ALPACA_KEY: 'b', BOT_ALPACA_SECRET: 'b' }), /Live \(mock\) Alpaca account is not configured/);
+  assert.throws(() => liveBroker({ LIVE_DB: {}, BOT_ALPACA_KEY: 'b', BOT_ALPACA_SECRET: 'b' }), /Live Alpaca account is not configured/);
   assert.equal(liveConfigured({ LIVE_ALPACA_KEY: 'k', LIVE_ALPACA_SECRET: 's' }), false, 'no live D1, no live book');
   const seen = [];
   const fetchFn = async (url, init) => { seen.push([url, init.headers['APCA-API-KEY-ID']]); return new Response(JSON.stringify({ equity: '5000' }), { status: 200 }); };
@@ -100,12 +100,12 @@ async function books(t) {
   const { putMarketContext } = await import('../workers3/quant-bot/lib/context.js');
   const at = Date.parse('2026-12-07T14:35:00Z');
   main.conn.prepare('INSERT INTO bot_settings (version, at, author, reason, body) VALUES (1, ?, ?, ?, ?)').run(at, 'tony', 'paper', JSON.stringify({ ...DEFAULTS, mode: 'paper' }));
-  side.conn.prepare('INSERT INTO bot_settings (version, at, author, reason, body) VALUES (1, ?, ?, ?, ?)').run(at, 'tony', 'Live (mock)',
+  side.conn.prepare('INSERT INTO bot_settings (version, at, author, reason, body) VALUES (1, ?, ?, ?, ?)').run(at, 'tony', 'Live',
     JSON.stringify({ ...DEFAULTS, mode: 'paper', limits: { ...DEFAULTS.limits, book: 5000, maxDeployed: 5000 } }));
   await putMarketContext({ DB: main.DB }, { earnings: { AMD: { next: null, asOf: at } } }, at);   // the calendar lives in the main book only
   return { main, side, at };
 }
-/** Audit 2026-12-22 (findings 2 and 6): a Live (mock) order is reserved only while its strategy is enrolled at that step. */
+/** Audit 2026-12-22 (findings 2 and 6): a Live order is reserved only while its strategy is enrolled at that step. */
 function enroll(side, strategy, step, version = 1) {
   side.conn.prepare("INSERT INTO live_enroll (strategy,version,status,step,enrolled,author,updated) VALUES (?,?,'live',?,1,'tony',1) ON CONFLICT (strategy, version) DO UPDATE SET status = 'live', step = excluded.step").run(strategy, version, step);
 }
@@ -167,9 +167,9 @@ test('without its own settings row the live book does nothing (Helios off by def
   assert.deepEqual(r, { skipped: 'mode-or-kill' });
 });
 
-test('the issues history names the Live (mock) tick', async () => {
+test('the issues history names the Live tick', async () => {
   const { jobOf } = await import('../workers3/quant-bot/lib/issues.js');
-  assert.equal(jobOf('live').label, 'Live (mock) tick');
+  assert.equal(jobOf('live').label, 'Live tick');
 });
 
 // ---- L2: the hard caps, the weekly loss, the kill switch ----
@@ -235,7 +235,7 @@ test('the week starts on Monday (New York)', async () => {
   assert.equal(weekOf(Date.parse('2026-12-14T04:00:00Z')), '2026-12-07', 'Sunday night in New York is still last week');
 });
 
-test('a week\'s loss past 4% of the book demotes every Live (mock) strategy, once; a small loss does nothing', async (t) => {
+test('a week\'s loss past 4% of the book demotes every Live strategy, once; a small loss does nothing', async (t) => {
   const { weeklyGuard } = await import('../workers3/quant-bot/lib/live-guard.js');
   const { DB, conn } = d1(t);
   const mon = Date.parse('2026-12-14T14:31:00Z'), wed = Date.parse('2026-12-16T15:00:00Z');
@@ -245,7 +245,7 @@ test('a week\'s loss past 4% of the book demotes every Live (mock) strategy, onc
   snap(5000); assert.deepEqual(await weeklyGuard(DB, mon), { week: '2026-12-14', pnl: 0, hit: false, since: mon });
   snap(4810); assert.equal((await weeklyGuard(DB, wed)).hit, false, '-$190 is inside the $200 limit');
   snap(4795); const r = await weeklyGuard(DB, wed);
-  assert.equal(r.demoted, true); assert.match(r.why, /^Live \(mock\): this week's loss \(\$205\.00\) passed the weekly limit \(\$200\.00/);
+  assert.equal(r.demoted, true); assert.match(r.why, /^Live: this week's loss \(\$205\.00\) passed the weekly limit \(\$200\.00/);
   assert.deepEqual(conn.prepare('SELECT status FROM live_enroll').all().map((x) => x.status), ['demoted', 'demoted']);
   assert.equal(conn.prepare("SELECT COUNT(*) n FROM bot_events WHERE kind = 'guard'").get().n, 1);
   conn.prepare("UPDATE live_enroll SET status = 'live' WHERE strategy = 'a'").run();   // Tony sends one back the same week
@@ -273,7 +273,7 @@ test('the live kill switch asks for a confirm, halts the live book only, and fla
   assert.equal(main.conn.prepare('SELECT halted FROM bot_state').get().halted, null, 'paper keeps trading');
 });
 
-test('Helios\'s kill switch stops both books when Live (mock) is set up', async (t) => {
+test('Helios\'s kill switch stops both books when Live is set up', async (t) => {
   const { killBoth } = await import('../workers3/quant-bot/worker.js');
   const main = d1(t), side = d1(t), paperCalls = [], liveCalls = [];
   const env = { DB: main.DB, LIVE_DB: side.DB, LIVE_ALPACA_KEY: 'k', LIVE_ALPACA_SECRET: 's' };
@@ -286,18 +286,18 @@ test('Helios\'s kill switch stops both books when Live (mock) is set up', async 
   assert.equal((await only.json()).live, undefined, 'no live book: paper\'s answer alone');
 });
 
-// ---- L3: Go live (mock), back to paper, resume ----
+// ---- L3: Go live, back to paper, resume ----
 
 const routes = import('../workers3/quant-bot/lib/live-routes.js');
 const READY = { ready: true, score: 100 };
 const S = (o = {}) => ({ id: 'trend-ma-pullback', version: 1, name: 'Trend pullback', stage: 'active', style: 'swing', readiness: READY, ...o });
 
-test('any desk may go to Live (mock) once active and ready; a Scanner lane on its paper trial alone', async () => {
+test('any desk may go to Live once active and ready; a Scanner lane on its paper trial alone', async () => {
   const { notReady } = await routes;
   assert.equal(notReady(S()), null);
-  assert.match(notReady(S({ stage: 'paper' })), /is on paper: only an active strategy can go to Live \(mock\)/);
+  assert.match(notReady(S({ stage: 'paper' })), /is on paper: only an active strategy can go to Live/);
   for (const style of ['day', 'swing', 'invest', 'scalp']) assert.equal(notReady(S({ style })), null, style);
-  assert.match(notReady(S({ style: 'day' }), ['swing']), /is a day strategy: Live \(mock\) takes swing only/);
+  assert.match(notReady(S({ style: 'day' }), ['swing']), /is a day strategy: Live takes swing only/);
   assert.equal(notReady(S({ id: 'scanner-go-day', source: 'scanner', style: 'day', readiness: null })), null, 'a Scanner lane that passed its trial');
   assert.match(notReady(S({ id: 'scanner-go-day', source: 'scanner', stage: 'paper', readiness: null })), /is on paper/);
   assert.match(notReady(S({ readiness: { ready: false, score: 80 } })), /has not passed its readiness checklist/);
@@ -312,7 +312,7 @@ function liveEnvOf(t) {
 const body = (o = {}) => ({ strategy: 'trend-ma-pullback', version: 1, confirm: true, by: 'tony', ...o });
 const read = async (r) => ({ status: r.status, ...(await r.json()) });
 
-test('Go live (mock): Tony only, confirmed, set up, ready; starts at a quarter; writes the book\'s settings once', async (t) => {
+test('Go live: Tony only, confirmed, set up, ready; starts at a quarter; writes the book\'s settings once', async (t) => {
   const { postEnroll } = await routes;
   const { readSettings } = await import('../workers3/quant-bot/lib/state.js');
   const { main, side, env } = liveEnvOf(t);
@@ -325,11 +325,11 @@ test('Go live (mock): Tony only, confirmed, set up, ready; starts at a quarter; 
   assert.match((await read(await postEnroll(env, body({ version: 2 }), { strategies }))).error, /no such strategy/);
   const ok = await read(await postEnroll(env, body(), { strategies, now: 1000 }));
   assert.equal(ok.status, 200); assert.equal(ok.step, 0.25);
-  assert.equal(ok.said, 'Tony sent Trend pullback v1 to Live (mock) at a quarter of its size');
+  assert.equal(ok.said, 'Tony sent Trend pullback v1 to Live at a quarter of its size');
   assert.deepEqual(side.conn.prepare('SELECT strategy, status, step, author FROM live_enroll').all().map((r) => ({ ...r })), [{ strategy: 'trend-ma-pullback', status: 'live', step: 0.25, author: 'tony' }]);
   const set = (await readSettings(side.DB)).settings;
   assert.equal(set.mode, 'paper'); assert.equal(set.limits.book, 5000); assert.equal(set.limits.shortsAllowed, true);
-  assert.match((await read(await postEnroll(env, body(), { strategies }))).error, /already on Live \(mock\)/);
+  assert.match((await read(await postEnroll(env, body(), { strategies }))).error, /already on Live/);
   assert.equal(side.conn.prepare('SELECT COUNT(*) n FROM bot_settings').get().n, 1, 'the settings row is written once');
   assert.equal(main.conn.prepare('SELECT COUNT(*) n FROM bot_settings').get().n, 0, 'paper\'s settings untouched');
   assert.equal(side.conn.prepare("SELECT COUNT(*) n FROM bot_events WHERE kind = 'stage'").get().n, 1);
@@ -342,10 +342,10 @@ test('back to paper and Go live again; a stopped book refuses Go live until resu
   await postEnroll(env, body(), { strategies, now: 1 });
   assert.equal((await read(await postDemote(env, { ...body(), confirm: false }))).status, 400);
   const d = await read(await postDemote(env, body(), { now: 2 }));
-  assert.equal(d.status, 200); assert.match(d.said, /back to paper; its open Live \(mock\) positions keep their stops and exits/);
-  assert.equal((await read(await postDemote(env, body()))).status, 404, 'not on Live (mock) any more');
+  assert.equal(d.status, 200); assert.match(d.said, /back to paper; its open Live positions keep their stops and exits/);
+  assert.equal((await read(await postDemote(env, body()))).status, 404, 'not on Live any more');
   side.conn.prepare("UPDATE live_enroll SET step = 1").run();
-  assert.equal((await read(await postEnroll(env, body(), { strategies, now: 3 }))).step, 0.25, 'back on Live (mock): from a quarter again');
+  assert.equal((await read(await postEnroll(env, body(), { strategies, now: 3 }))).step, 0.25, 'back on Live: from a quarter again');
   side.conn.exec("UPDATE bot_state SET halted = 'Tony pressed the kill switch', kill_pending = 1");
   assert.match((await read(await postEnroll(env, body({ strategy: 'x-y' }), { strategies }))).error, /stopped by its kill switch/);
   assert.match((await read(await postResume(env, { confirm: true }))).error, /has not finished closing/);
@@ -360,7 +360,7 @@ test('GET /live: not set up shows the caps and the Ready list; set up adds the b
   const { main, side, env } = liveEnvOf(t);
   const strategies = [S(), S({ id: 'rs-momentum-swing', name: 'RS momentum' }), S({ id: 'p', stage: 'paper' })];
   const off = await read(await getLiveBook({ DB: main.DB }, { strategies }));
-  assert.equal(off.configured, false); assert.equal(off.label, 'Live (mock)'); assert.equal(off.caps.book, 5000);
+  assert.equal(off.configured, false); assert.equal(off.label, 'Live'); assert.equal(off.caps.book, 5000);
   assert.deepEqual(off.ready.map((s) => s.id), ['trend-ma-pullback', 'rs-momentum-swing']);
   await postEnroll(env, body(), { strategies, now: Date.parse('2026-12-14T15:00:00Z') });
   const on = await read(await getLiveBook(env, { strategies, now: Date.parse('2026-12-14T15:00:00Z') }));
@@ -404,7 +404,7 @@ test('the decision: demote on missed entries or drift, step up after a week of k
   assert.equal(decide(row, { ...ok, missed: 1 }, ok, DAYMS).decision, 'hold', '1 of 6 missed is inside 30%');
   const m = decide(row, { ...ok, paper: 6, missed: 2 }, ok, DAYMS);
   assert.ok(2 / 6 > REVIEW.missedMax);
-  assert.equal(m.decision, 'demote'); assert.equal(m.why, 'Live (mock): s v1 missed 2 of the 6 entries paper took, so it went back to paper');
+  assert.equal(m.decision, 'demote'); assert.equal(m.why, 'Live: s v1 missed 2 of the 6 entries paper took, so it went back to paper');
   assert.equal(decide(row, { ...ok, paper: 3, missed: 2 }, ok, DAYMS).decision, 'hold', 'not judged under 4 paper entries');
   const d = decide(row, { ...ok, drift: -0.4 }, ok, DAYMS);
   assert.equal(d.decision, 'demote'); assert.match(d.why, /made 0\.40 R a trade less than its paper twin over 5 trades/);
@@ -470,15 +470,15 @@ test('the daily review demotes a strategy that drifts from its paper twin, and o
   assert.equal(side.conn.prepare("SELECT COUNT(*) n FROM bot_events WHERE event_key LIKE 'live-auto-%'").get().n, 2);
 });
 
-test('the alerts: Live (mock) journal rows reach quant-api under their own keys, with their own cursor', async (t) => {
+test('the alerts: Live journal rows reach quant-api under their own keys, with their own cursor', async (t) => {
   const { liveItem, flushOutbox } = await import('../workers3/quant-bot/lib/outbox.js');
   assert.deepEqual(liveItem({ id: 7, event_key: 'live-auto-s-1-5', kind: 'stage', strategy: 's', ts: 5, why: 'drift' }),
-    { key: 'live:7', type: 'guards', ts: 5, title: 'Helios Live (mock): s back to paper (drift)', body: 'drift', route: 'cortex:live' });
-  assert.equal(liveItem({ id: 8, event_key: 'live-step-s-1-5', kind: 'stage', strategy: 's', ts: 5, why: 'w' }).title, 'Helios Live (mock): s size stepped up');
+    { key: 'live:7', type: 'guards', ts: 5, title: 'Helios Live: s back to paper (drift)', body: 'drift', route: 'cortex:live' });
+  assert.equal(liveItem({ id: 8, event_key: 'live-step-s-1-5', kind: 'stage', strategy: 's', ts: 5, why: 'w' }).title, 'Helios Live: s size stepped up');
   assert.equal(liveItem({ id: 9, event_key: 'live-enroll-s-1-5', kind: 'stage', strategy: 's', ts: 5, why: 'w' }).type, 'changes');
-  assert.equal(liveItem({ id: 10, event_key: 'kill-x', kind: 'guard', ts: 5, why: 'w' }).title, 'Helios Live (mock): kill switch pressed');
+  assert.equal(liveItem({ id: 10, event_key: 'kill-x', kind: 'guard', ts: 5, why: 'w' }).title, 'Helios Live: kill switch pressed');
   const buy = liveItem({ id: 11, event_key: 'entry-x', kind: 'entry', side: 'long', qty: 2, symbol: 'AMD', price: 101.5, ts: Date.parse('2026-12-14T15:00:00Z'), why: 'w' });
-  assert.equal(buy.title, 'Helios Live (mock): Buy 2 AMD at 101.50'); assert.equal(buy.key, 'live:11'); assert.equal(buy.route, 'cortex:live');
+  assert.equal(buy.title, 'Helios Live: Buy 2 AMD at 101.50'); assert.equal(buy.key, 'live:11'); assert.equal(buy.route, 'cortex:live');
   assert.equal(liveItem({ id: 12, event_key: 'skip-x', kind: 'skip', ts: 5, why: 'w' }), null);
 
   const { main, side } = liveEnvOf(t);
@@ -488,9 +488,9 @@ test('the alerts: Live (mock) journal rows reach quant-api under their own keys,
   const at = Date.parse('2026-12-14T15:00:00Z');
   assert.deepEqual(await flushOutbox(env, at, { fetchFn }), { learned: true });   // paper's cursor learns
   await flushOutbox(env, at + 1, { fetchFn });                                    // the live cursor learns
-  side.conn.prepare("INSERT INTO bot_events (event_key, ts, day, kind, strategy, why) VALUES ('live-enroll-s-1-9', ?, '2026-12-14', 'stage', 's', 'Tony sent s v1 to Live (mock)')").run(at);
+  side.conn.prepare("INSERT INTO bot_events (event_key, ts, day, kind, strategy, why) VALUES ('live-enroll-s-1-9', ?, '2026-12-14', 'stage', 's', 'Tony sent s v1 to Live')").run(at);
   const r = await flushOutbox(env, at + 2, { fetchFn });
-  assert.equal(r.items, 1); assert.equal(sent.at(-1)[0].title, 'Helios Live (mock): s went to Live (mock)');
+  assert.equal(r.items, 1); assert.equal(sent.at(-1)[0].title, 'Helios Live: s went to Live');
   assert.deepEqual(await flushOutbox(env, at + 3, { fetchFn }), { sent: 0, items: 0 }, 'nothing new: no request');
   assert.equal(sent.length, 1);
 });
@@ -504,7 +504,7 @@ test('audit: the live broker refuses keys whose account number does not start wi
   await assert.rejects(liveBroker(env, null, answer('3XYZ12')).account(), /not for a paper account/);
 });
 
-test('audit: no Go live (mock) in a week the weekly loss limit already hit', async (t) => {
+test('audit: no Go live in a week the weekly loss limit already hit', async (t) => {
   const { postEnroll } = await routes;
   const { weekOf } = await import('../workers3/quant-bot/lib/live-guard.js');
   const { side, env } = liveEnvOf(t);
@@ -525,13 +525,13 @@ test('audit: an entry the live book holds back for a book-wide reason is a state
     rows: [{ id: 'amd-swing', version: 1, stage: 'active', spec: { id: 'amd-swing', horizon: 'swing' } }], outcomes: [p], exits: [], dataError: null };
   await paperCycle(liveEnv({ DB: main.DB, LIVE_DB: side.DB }), input, broker, () => at + 2 * 60000);   // the minute has passed
   assert.deepEqual(side.conn.prepare("SELECT event_key, why FROM bot_events WHERE kind = 'skip'").all().map((r) => ({ ...r })),
-    [{ event_key: 'skip-nc-amd-swing-1-AMD-' + p.barTime, why: 'The minute had passed before Live (mock) could place it' }]);
+    [{ event_key: 'skip-nc-amd-swing-1-AMD-' + p.barTime, why: 'The minute had passed before Live could place it' }]);
   // Paper's own outcomes carry no step: paper writes nothing for the same late minute.
   await paperCycle({ DB: main.DB }, { ...input, outcomes: [{ ...p, step: undefined }] }, broker, () => at + 2 * 60000).catch(() => null);
   assert.equal(main.conn.prepare("SELECT COUNT(*) n FROM bot_events WHERE kind = 'skip'").get().n, 0);
 });
 
-test('audit: Helios\'s kill switch still stops Live (mock) when paper\'s kill throws', async (t) => {
+test('audit: Helios\'s kill switch still stops Live when paper\'s kill throws', async (t) => {
   const { killBoth } = await import('../workers3/quant-bot/worker.js');
   const { side, env } = liveEnvOf(t);
   const out = await killBoth({ ...env, DB: { prepare: () => { throw new Error('paper D1 down'); }, batch: async () => { throw new Error('paper D1 down'); } } },

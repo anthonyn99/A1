@@ -68,7 +68,7 @@ export function expectJson(row, p, check = null) {
 }
 
 /** Audit 2026-12-22 (findings 2 and 6): the reservation itself rechecks what may have changed since the cycle read it, in
- *  the same insert: the kill latch, mode and pause (as before); on a Live (mock) entry (it carries its ramp `step`) that the
+ *  the same insert: the kill latch, mode and pause (as before); on a Live entry (it carries its ramp `step`) that the
  *  strategy is still enrolled at THIS step and the week's loss limit is not latched; on a paper entry that the strategy
  *  version has not left paper or active (paused, retired, killed). A demotion, a pause or a breach that lands while a cycle is queued stops the order. */
 function reserveGuards(p, now) {
@@ -697,8 +697,7 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
     if (controls.mode !== 'paper' || controls.paused || status.halted || status.killPending || status.errors >= 3) return;
     const earnings = earningsGuard(calendar, p.symbol, session.date, now);
     let verdict = checkCandidate(p, exposure, controls.limits, { session, earningsSoon: earnings.soon });
-    // 2026-12-22 (Tony: "Helios can trade under 1 share"): where whole shares fall under one share (the risk, or a Live
-    // (mock) step), a Day or Scalp long on a fractionable stock in the regular session takes a fraction instead. One
+    // 2026-12-22 (Tony: "Helios can trade under 1 share"): where whole shares fall under one share (the risk, or a Live step), a Day or Scalp long on a fractionable stock in the regular session takes a fraction instead. One
     // asset read, only then. Everything else keeps whole shares and its bracket.
     const stepped = verdict.ok && p.step != null ? verdict.qty * p.step : null;
     let frac = false;
@@ -714,7 +713,7 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
       const asset = await broker.asset(p.symbol);
       if (asset.shortable !== true || asset.easy_to_borrow !== true || asset.tradable !== true) skip = 'Alpaca borrow eligibility is unavailable';
     }
-    // Batch 13 (lib/live.js): a Live (mock) entry carries its ramp step (0.25, 0.5, 1) of the size its book's limits allow,
+    // Batch 13 (lib/live.js): a Live entry carries its ramp step (0.25, 0.5, 1) of the size its book's limits allow,
     // never under one whole share when a fraction cannot be used (Tony 2026-12-14: one share already fits every limit, or
     // verdict would refuse it); where it can, a step under one share is that fraction (Tony 2026-12-22, above).
     const qty = !frac ? stepShares(verdict.qty, p.step) : p.step != null ? +floorFraction(verdict.qty * p.step).toFixed(3) : verdict.qty;

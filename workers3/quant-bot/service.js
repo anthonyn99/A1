@@ -96,7 +96,7 @@ export class CortexExecution extends DurableObject {
     return this.#serial(() => recheckKill(liveEnv(this.env), liveBroker(this.env)));
   }
 
-  /** Batch 13: the Live (mock) book, on the instance named 'live' (its own queue): the same cycle on LIVE_DB and the
+  /** Batch 13: the Live book, on the instance named 'live' (its own queue): the same cycle on LIVE_DB and the
    *  live account (lib/live.js). */
   liveCycle(input) {
     return this.#serial(async () => {
@@ -142,7 +142,7 @@ export default {
     if (new Date(at).getUTCHours() < 10) {
       const night = await env.EXECUTION.getByName('account').night(at);
       if (night) results['night-guard'] = night.error || null;
-      // The same check on the Live (mock) book and its account; skipped when nothing is approved for overnight.
+      // The same check on the Live book and its account; skipped when nothing is approved for overnight.
       const live = night && night.approved !== 0 && liveConfigured(env) ? await env.EXECUTION.getByName('live').night(at, true) : null;
       if (night && liveConfigured(env)) results['night-guard-live'] = live?.error || null;
       if ([night, live].some((r) => r && (r.acted || r.error))) await step(results, 'outbox', async () => { const o = await flushOutbox(env, at); return o.error || (o.items ? null : undefined); }, 'alerts');
@@ -160,7 +160,7 @@ export default {
     const inspect = (symbols, strategies, now, session, managed = []) => ctx.exports.CortexShard.inspect(symbols, strategies, now, session, managed);
     if (settings.mode === 'paper') {
       await step(results, 'trading', async () => {
-        // Batch 13: Live (mock) runs after paper on the same signals, only while it has a strategy or a position.
+        // Batch 13: Live runs after paper on the same signals, only while it has a strategy or a position.
         const roster = await liveRoster(env).catch((e) => { results.live = e.message || String(e); return null; });
         const live = liveOn(roster);
         const outcome = await runPaper(env, at, inspect, async (input) => {
@@ -168,7 +168,7 @@ export default {
           if (live) await step(results, 'live', async () => {
             const o = await env.EXECUTION.getByName('live').liveCycle(liveInput(input, roster.enrolled, undefined, { paused: settings.paused === true }));
             return o?.reason ? o.reason : o?.checked ? null : undefined;
-          }, 'Live (mock)');
+          }, 'Live');
           return done;
         }, { liveHeld: live ? roster.intents : [] });
         if (outcome?.reason) console.warn('Helios:', outcome.reason);
@@ -179,12 +179,12 @@ export default {
         return outcome?.skipped === 'outside-session' ? undefined : null;
       }, 'trading');
     }
-    // Batch 13 L4/L5: Live (mock)'s review after the close, once a day (lib/live-review.js): the ramp and the drift demotion.
-    if (env.LIVE_DB && settings.mode === 'paper') await step(results, 'live-review', () => liveReviewTick(env, at), 'Live (mock) review');
+    // Batch 13 L4/L5: Live's review after the close, once a day (lib/live-review.js): the ramp and the drift demotion.
+    if (env.LIVE_DB && settings.mode === 'paper') await step(results, 'live-review', () => liveReviewTick(env, at), 'Live review');
     // Batch 16 HR8: every trade logged? Once after the close (lib/books.js).
     if (settings.mode === 'paper') await step(results, 'books', () => booksTick(env, at, () => paperBroker(env)), 'trade records');
-    // Audit 2026-12-22 (finding 8): the Live (mock) book's records too, against its own account, kept in its own bot_meta.
-    if (settings.mode === 'paper' && liveConfigured(env)) await step(results, 'books-live', () => booksTick(liveEnv(env), at, () => liveBroker(env)), 'Live (mock) trade records');
+    // Audit 2026-12-22 (finding 8): the Live book's records too, against its own account, kept in its own bot_meta.
+    if (settings.mode === 'paper' && liveConfigured(env)) await step(results, 'books-live', () => booksTick(liveEnv(env), at, () => liveBroker(env)), 'Live trade records');
     // N8: the daily brief after the close (lib/brief.js); never in the way of the trading tick.
     if (settings.mode !== 'off') await step(results, 'brief', async () => { await briefTick(env, at); return null; }, 'brief');
     // N8: what happened this tick goes to quant-api as alerts (lib/outbox.js), in every mode (a kill while off too).

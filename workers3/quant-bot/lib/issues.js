@@ -36,19 +36,19 @@ export const JOBS = {
   macro: { agent: 'researcher', label: 'Macro figures', severity: 'warn', what: 'FRED\'s yields, credit and release figures were not read; Helios works from the last ones' },   // HR11 (A1-Priv tools/macro-feed.mjs)
   open: { agent: 'quant', label: 'Morning scalps record', severity: 'warn', what: 'the morning\'s opening scalps were not recorded or reviewed (shadow only)' },   // Batch 23 (A1-Priv tools/strat/open-daily.mjs)
   books: { agent: 'guardian', label: 'Trade records', severity: 'error', what: 'Helios\'s stored trades and Alpaca\'s do not agree' },   // HR8 (lib/books.js)
-  'books-live': { agent: 'guardian', label: 'Live (mock) trade records', severity: 'error', what: 'Live (mock)\'s stored trades and its Alpaca account do not agree' },   // audit 2026-12-22 finding 8
+  'books-live': { agent: 'guardian', label: 'Live trade records', severity: 'error', what: 'Live\'s stored trades and its Alpaca account do not agree' },   // audit 2026-12-22 finding 8
   study: { agent: 'librarian', label: 'Content study', severity: 'warn', what: 'new posts were not studied' },
   sources: { agent: 'researcher', label: 'Internet sources', severity: 'warn', what: 'the strategy sources (Quantocracy, arXiv, ...) could not be read' },   // Batch 11 E7
   watchlist: { agent: null, label: 'Watchlist', severity: 'warn', what: 'Tony\'s watchlist was not read; the last one is used' },
   lifecycle: { agent: 'guardian', label: 'Promotions and reviews', severity: 'error', what: 'strategies were not admitted or reviewed' },
   trading: { agent: null, label: 'Trading tick', severity: 'error', what: 'the paper trading tick did not run' },
-  'live-review': { agent: 'guardian', label: 'Live (mock) review', severity: 'error', what: 'Live (mock) was not held against paper after the close (no ramp, no drift check)' },
-  live: { agent: null, label: 'Live (mock) tick', severity: 'error', what: 'the Live (mock) book was not checked this minute' },   // Batch 13 (lib/live.js)
+  'live-review': { agent: 'guardian', label: 'Live review', severity: 'error', what: 'Live was not held against paper after the close (no ramp, no drift check)' },
+  live: { agent: null, label: 'Live tick', severity: 'error', what: 'the Live book was not checked this minute' },   // Batch 13 (lib/live.js)
   brief: { agent: 'reporter', label: 'Daily brief', severity: 'warn', what: 'the brief was not written' },
   outbox: { agent: 'reporter', label: 'Alerts', severity: 'error', what: 'Helios\'s alerts could not be handed to TradeHub' },
   desk: { agent: 'reporter', label: 'Desk feed', severity: 'warn', what: 'the Desk board did not get the tick\'s events' },
   'night-guard': { agent: 'guardian', label: 'Overnight guard', severity: 'error', what: 'the overnight mental stop did not run' },
-  'night-guard-live': { agent: 'guardian', label: 'Live (mock) overnight guard', severity: 'error', what: 'the overnight mental stop did not run on Live (mock)' },
+  'night-guard-live': { agent: 'guardian', label: 'Live overnight guard', severity: 'error', what: 'the overnight mental stop did not run on Live' },
 };
 export const PC_JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'knowledge', 'mirror', 'study', 'sources', 'calibration', 'refresh', 'forecasts', 'outlook', 'macro', 'open'];
 const DESKS = ['day', 'swing', 'invest', 'scalp'];

@@ -72,20 +72,20 @@ export function eventItem(e) {
   return null;
 }
 
-/** Batch 13: a Live (mock) journal row (the live book's own D1) → an alert item. Its trades and stops read as paper's do,
- *  under "Helios Live (mock)"; Go live, back to paper and size steps are changes; a demotion by Helios itself and every
+/** Batch 13: a Live journal row (the live book's own D1) → an alert item. Its trades and stops read as paper's do,
+ *  under "Helios Live"; Go live, back to paper and size steps are changes; a demotion by Helios itself and every
  *  guard are guards. Its own keys ('live:<id>') never meet paper's ('ev:<id>'). */
 export function liveItem(e) {
   const route = 'cortex:live', key = 'live:' + e.id, k = String(e.event_key || '');
   if (e.kind === 'stage') {
-    const what = k.startsWith('live-enroll-') ? 'went to Live (mock)' : k.startsWith('live-demote-') ? 'back to paper' : k.startsWith('live-auto-') ? 'back to paper (drift)' : k.startsWith('live-step-') ? 'size stepped up' : 'changed';
-    return { key, type: k.startsWith('live-auto-') ? 'guards' : 'changes', ts: e.ts, title: clip('Helios Live (mock): ' + (e.strategy || 'a strategy') + ' ' + what, 140), body: clip(e.why, 400), route };
+    const what = k.startsWith('live-enroll-') ? 'went to Live' : k.startsWith('live-demote-') ? 'back to paper' : k.startsWith('live-auto-') ? 'back to paper (drift)' : k.startsWith('live-step-') ? 'size stepped up' : 'changed';
+    return { key, type: k.startsWith('live-auto-') ? 'guards' : 'changes', ts: e.ts, title: clip('Helios Live: ' + (e.strategy || 'a strategy') + ' ' + what, 140), body: clip(e.why, 400), route };
   }
   if (e.kind === 'guard' && k.startsWith('hand-')) return null;   // his own doing (lib/lock.js)
-  if (e.kind === 'guard' && lockTitle(e)) return { key, type: 'trades', ts: e.ts, symbol: e.symbol || null, title: clip('Helios Live (mock): ' + lockTitle(e), 140), body: clip(e.why, 400), route };
-  if (e.kind === 'guard') return { key, type: 'guards', ts: e.ts, title: k.startsWith('kill-') ? 'Helios Live (mock): kill switch pressed' : 'Helios Live (mock): guard', body: clip(e.why, 400), route };
+  if (e.kind === 'guard' && lockTitle(e)) return { key, type: 'trades', ts: e.ts, symbol: e.symbol || null, title: clip('Helios Live: ' + lockTitle(e), 140), body: clip(e.why, 400), route };
+  if (e.kind === 'guard') return { key, type: 'guards', ts: e.ts, title: k.startsWith('kill-') ? 'Helios Live: kill switch pressed' : 'Helios Live: guard', body: clip(e.why, 400), route };
   const item = eventItem(e);
-  return item ? { ...item, key, title: item.title.replace(/^Helios/, 'Helios Live (mock)'), route } : null;
+  return item ? { ...item, key, title: item.title.replace(/^Helios/, 'Helios Live'), route } : null;
 }
 
 /** The live book's new journal rows since its own cursor (bot_outbox in LIVE_DB); null without a live book. */
@@ -177,7 +177,7 @@ export async function flushOutbox(env, at, { fetchFn = fetch } = {}) {
     // Batch 11 E3: issues confirmed and not alerted yet, and resolutions of ones that were (a few rows at most).
     issueItems(db).catch(() => ({ items: [], rows: [] })),
   ]);
-  const live = await liveRows(env, at).catch((e) => { console.warn('Helios Live (mock) alerts:', e.message); return null; });
+  const live = await liveRows(env, at).catch((e) => { console.warn('Helios Live alerts:', e.message); return null; });
   const liveIt = live ? live.rows.map(liveItem).filter(Boolean) : [];
   // An unreadable brief row is skipped (and passed), never left to stop every later alert.
   const briefRows = (briefs.results || []).map((r) => { try { return JSON.parse(r.body); } catch (e) { return { day: r.day, broken: true }; } });

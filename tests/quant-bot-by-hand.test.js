@@ -10,7 +10,7 @@ test('only Tony, confirmed, on a known trade', async (t) => {
   for (const bad of [{ confirm: false }, { by: 'neo' }, { by: undefined }, { book: 'x' }, { id: 5 }]) assert.equal((await w.close(bad)).status, 400, JSON.stringify(bad));
   assert.equal((await w.close({ id: 'nope' })).status, 404);
   for (const bad of [{}, { stop: 'x' }, { stop: -1 }, { target: 0 }, { stop: 95, by: 'neo' }]) assert.equal((await w.levels(bad)).status, 400, JSON.stringify(bad));
-  assert.equal((await w.close({ book: 'live' })).status, 409, 'Live (mock) not set up here');
+  assert.equal((await w.close({ book: 'live' })).status, 409, 'Live not set up here');
   assert.deepEqual(w.calls, [], 'Alpaca was never touched');
 });
 

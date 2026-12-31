@@ -28,7 +28,7 @@ export async function readSettings(db) {
   if (!row) return { version: 0, at: null, author: null, reason: null, settings: db.limitCap ? { ...DEFAULTS, limits: db.limitCap } : DEFAULTS };
   const body = JSON.parse(row.body);
   const mode = MODES.includes(body.mode) ? body.mode : 'off';
-  // Batch 13 L2: a book with a ceiling (the Live (mock) book, lib/live.js cappedDb) never reads limits looser than it.
+  // Batch 13 L2: a book with a ceiling (the Live book, lib/live.js cappedDb) never reads limits looser than it.
   const stored = { ...LIMITS, ...(object(body.limits) ? body.limits : {}) }, limits = db.limitCap ? tighten(db.limitCap, stored).limits : stored;
   return { version: row.version, at: row.at, author: row.author, reason: row.reason, settings: { ...DEFAULTS, ...body, mode, limits, strategist: { ...DEFAULTS.strategist, ...(object(body.strategist) ? body.strategist : {}) }, lifecycle: lifeSettings(body.lifecycle) } };
 }

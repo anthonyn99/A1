@@ -22,7 +22,7 @@ export function checkCandidate(p, exposure, limits = LIMITS, { session, earnings
   // D8b: after a losing streak the review set a size factor under 1 (core/size-learn.js): fewer shares, never under one.
   // 2026-12-22 `fractional` (lib/orders.js decides it: a Day or Scalp long on a fractionable stock, in the regular
   // session, that whole shares cannot size): the same risk in thousandths of a share; the size factor still applies.
-  // 2026-12-30 `oneShare` (the Invest lane, lib/scanner.js): one share where the risk band gives none. Never for Live (mock).
+  // 2026-12-30 `oneShare` (the Invest lane, lib/scanner.js): one share where the risk band gives none. Never for Live.
   const oneShare = p.oneShare === true && p.step == null;
   const sized = size({ ...p, riskPctOverride, fractional, oneShare }, exposure, limits);
   const qty = fractional ? +floorFraction(sized.shares * (Number.isFinite(p.sizeX) && p.sizeX < 1 ? p.sizeX : 1)).toFixed(3)

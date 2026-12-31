@@ -3,7 +3,7 @@
 // (strategy_approvals, his "Allow extended hours" switch) has nothing working under it. Every 5 minutes of that session
 // the bot looks at those positions only; when the last price is through the position's stop it places a limit exit
 // (extended hours, DAY: Alpaca's overnight order, D2's probe), marks the position closing and journals why.
-// 2026-12-14: one book a call, paper's or Live (mock)'s (lib/live.js liveEnv: approvals stay in the main D1, env.CONTEXT_DB).
+// 2026-12-14: one book a call, paper's or Live's (lib/live.js liveEnv: approvals stay in the main D1, env.CONTEXT_DB).
 // It sells what the account really holds, never the size that was ordered. An exit the price has run past is priced again;
 // one that has not filled by the open is closed at market by the first regular check (lib/orders.js nightDue).
 // Prices: the free SIP minute bars, which run about 16 minutes late (D2 probe: the IEX quote overnight is far too wide to

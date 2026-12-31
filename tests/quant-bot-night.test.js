@@ -1,4 +1,4 @@
-// Batch 5 D9 (A1-Priv docs/TradeHub/quant-desk.md): the overnight mental stop (quant-bot lib/night-guard.js), paper's book and Live (mock)'s, against
+// Batch 5 D9 (A1-Priv docs/TradeHub/quant-desk.md): the overnight mental stop (quant-bot lib/night-guard.js), paper's book and Live's, against
 // the real quant-bot schema in SQLite and a played Alpaca.
 'use strict';
 const { test } = require('node:test');
@@ -141,7 +141,7 @@ test('one position\'s failure is told and does not stop the others; the next run
   assert.equal(b.row('c-amd').status, 'closing'); assert.match(b.events('night-stop-%').at(-1).why, /back from the stop \$95\.00 it went through earlier tonight/);
 });
 
-test('Live (mock): approvals from the main book, its own rows, its own account; off when paper is off', async (t) => {
+test('Live: approvals from the main book, its own rows, its own account; off when paper is off', async (t) => {
   const { nightGuard } = await guard, { liveEnv } = await import('../workers3/quant-bot/lib/live.js');
   const main = book(t), side = book(t), env = liveEnv({ DB: main.DB, LIVE_DB: side.DB });
   approve(main, 'owl', ['overnight']);
@@ -186,7 +186,7 @@ test('a night exit that filled whole: the open only closes the row', async (t) =
   assert.equal(b.row('c-amd').status, 'closed'); assert.equal(a.closed, undefined); assert.match(b.events('fill-%')[0].why, /^SL hit overnight/);
 });
 
-test('the cron itself: paper, then Live (mock), each on its own account; Live (mock) goes on when paper\'s account fails', async (t) => {
+test('the cron itself: paper, then Live, each on its own account; Live goes on when paper\'s account fails', async (t) => {
   // service.js is Cloudflare's entrypoint: its one platform import is played.
   const stub = 'data:text/javascript,' + encodeURIComponent('export class DurableObject { constructor(ctx, env) { this.env = env; } } export class WorkerEntrypoint {}');
   require('node:module').register('data:text/javascript,' + encodeURIComponent(`export const resolve = (s, c, next) => (s === 'cloudflare:workers' ? { url: ${JSON.stringify(stub)}, shortCircuit: true } : next(s, c));`));
@@ -209,14 +209,14 @@ test('the cron itself: paper, then Live (mock), each on its own account; Live (m
   env.EXECUTION = { getByName: (name) => books[name] };
   const run = (at) => service.scheduled({ scheduledTime: at }, env, {});
   await run(NIGHT);
-  assert.equal(seen.length, 0, 'nothing approved: no request at all'); assert.equal(side.reads.length, 0, 'and Live (mock) is not read');
+  assert.equal(seen.length, 0, 'nothing approved: no request at all'); assert.equal(side.reads.length, 0, 'and Live is not read');
   approve(main, 'owl', ['overnight']);
   intent(main, 'c-amd', 'owl', 'AMD', 'long', 95, { qty: 40 }); intent(side, 'c-amd', 'owl', 'AMD', 'long', 95, { qty: 4 });
   paperDown = true;
   await run(NIGHT + RUN);
   assert.equal(main.row('c-amd').status, 'held'); assert.equal(side.row('c-amd').close_id, 'live-k-order');
   assert.equal(JSON.parse(side.row('c-amd').order_body).legs[0].qty, '4');
-  assert.deepEqual(main.conn.prepare('SELECT k FROM issues WHERE resolved IS NULL').all().map((r) => r.k), ['night-guard'], 'paper\'s failure is an issue, Live (mock) has none');
+  assert.deepEqual(main.conn.prepare('SELECT k FROM issues WHERE resolved IS NULL').all().map((r) => r.k), ['night-guard'], 'paper\'s failure is an issue, Live has none');
   paperDown = false;
   await run(NIGHT + 2 * RUN);
   assert.equal(main.row('c-amd').close_id, 'paper-k-order'); assert.equal(main.conn.prepare('SELECT COUNT(*) n FROM issues WHERE resolved IS NULL').get().n, 0, 'and it clears itself');

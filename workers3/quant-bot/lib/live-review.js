@@ -1,11 +1,11 @@
-// Batch 13 L4 + L5: Helios Live (mock)'s daily review (A1-Priv docs/TradeHub/helios-live.md). Once a session, after the
-// close, each Live (mock) strategy is held against its paper twin, trade by trade, by the order id they share
+// Batch 13 L4 + L5: Helios Live's daily review (A1-Priv docs/TradeHub/helios-live.md). Once a session, after the
+// close, each Live strategy is held against its paper twin, trade by trade, by the order id they share
 // (lib/orders.js clientId):
 //   missed   an entry paper took that the live book neither took nor skipped for a stated reason (its caps)
 //   drift    the mean of (live R - paper R) over the trades both books closed (R against the opening stop, from fills)
 // A break demotes it to paper by itself, says why, and Tony hears it (lib/outbox.js liveItem). Holding up steps it up the
 // ramp, 25% -> 50% -> 100% of its live size, at most one step a week. Nothing here ever enrolls a strategy (only Tony's
-// Go live (mock) does, lib/live-routes.js), and nothing steps past 100%.
+// Go live does, lib/live-routes.js), and nothing steps past 100%.
 //
 //   twinOf(paper, live, explained)   the comparison for one strategy (pure)
 //   decide(row, twin, now)           demote | step | hold, with the reason (pure)

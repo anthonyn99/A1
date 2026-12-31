@@ -42,7 +42,7 @@ function fakeBot() {
     if (p === '/refresh' && m === 'POST') return { json: { ok: true, state: body.source === 'news' ? 'queued' : 'refused', why: 'today\'s 2 refreshes are used' } };
     if (p === '/refresh') return { json: FRESH() };
     if (p === '/bot/kill') { if (body.confirm !== true) return { status: 400, json: { ok: false } }; s.kills++;
-      // Audit 2026-12-22 (finding 4): paper flat, Live (mock) left with AMD and its orders unread: a 502 that still halted.
+      // Audit 2026-12-22 (finding 4): paper flat, Live left with AMD and its orders unread: a 502 that still halted.
       s.pending = true;
       return { status: 502, json: { ok: true, halted: true, canceled: 0, closing: [], positions: [], orders: [], problems: [], checkedAt: Date.parse('2026-11-27T15:10:00Z'),
         live: { ok: false, halted: true, positions: [{ symbol: 'AMD', qty: '3', side: 'long' }], orders: null, problems: ['Read remaining orders: 500'] } } }; }
@@ -213,8 +213,8 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
     await js(`${q('[data-ncx="kill"]')}.click(); 1`); await until(`!!${q('[data-ncx-confirm="kill"] [data-ncx="yes"]')}`, 3000);
     await js(`${q('[data-ncx-confirm="kill"] [data-ncx="yes"]')}.click(); 1`);
     ok('...Kill now sends the confirmed kill and shows the halt and the report', await until(`/Halted: Tony pressed the kill switch/.test(${q('[data-ncx-group="status"]')}.innerText) && !!${q('[data-ncx-killreport]')}`, 6000) && bot.kills === 1);
-    ok('...the report names both books: paper flat, Live (mock) still holding AMD, its orders unread',
-      await js(`var t=${q('[data-ncx-killreport]')}.innerText; return /Paper: flat/.test(t) && /Live \\(mock\\): not flat yet, still open: AMD 3; its orders could not be read/.test(t);`), await js(`return ${q('[data-ncx-killreport]')}.innerText;`));
+    ok('...the report names both books: paper flat, Live still holding AMD, its orders unread',
+      await js(`var t=${q('[data-ncx-killreport]')}.innerText; return /Paper: flat/.test(t) && /Live: not flat yet, still open: AMD 3; its orders could not be read/.test(t);`), await js(`return ${q('[data-ncx-killreport]')}.innerText;`));
     ok('...while the kill is unfinished: Recheck, never Resume after halt', !!(await js(`return !!${q('[data-ncx="kill-recheck"]')} && !${q('[data-ncx="unhalt"]')};`)));
     await js(`${q('[data-ncx="kill-recheck"]')}.click(); 1`);
     ok('...Recheck reads again; once flat Resume after halt shows, and nothing resumed', await until(`!!${q('[data-ncx="unhalt"]')} && !${q('[data-ncx="kill-recheck"]')}`, 6000)

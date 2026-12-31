@@ -62,7 +62,7 @@ export function rOf(t) {
 /** The SQL a closed-but-unbalanced trade is found by (repairFills, books, /ledger): fills that do not net to zero shares. */
 export const UNBALANCED_HAVING = "COUNT(f.id) = 0 OR ABS(COALESCE(SUM(CASE f.side WHEN 'buy' THEN f.qty ELSE -f.qty END), 0)) > 0.000001";
 
-/** The closed trades still waiting on fills, per strategy version (the lifecycle and Live (mock) reviews hold on these). */
+/** The closed trades still waiting on fills, per strategy version (the lifecycle and Live reviews hold on these). */
 export async function pendingByVersion(db, from = 0) {
   const { results } = await db.prepare(
     "SELECT o.strategy, o.version, o.client_id, o.requested FROM bot_order_intents o LEFT JOIN bot_fills f ON f.client_id = o.client_id " +

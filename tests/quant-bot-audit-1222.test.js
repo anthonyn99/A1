@@ -28,7 +28,7 @@ function d1(t, { caps = null } = {}) {
   return { conn, DB };
 }
 
-/** A Live (mock) book at $5,000 whose week opened at $5,000, with one strategy enrolled at full size. */
+/** A Live book at $5,000 whose week opened at $5,000, with one strategy enrolled at full size. */
 async function liveBook(t, { equity, lastEquity = equity + 20 }) {
   const { LIVE_CAPS } = await load('lib/live.js');
   const { conn, DB } = d1(t, { caps: LIVE_CAPS });
@@ -90,7 +90,7 @@ test('finding 2: a failed data shard still marks the book before it returns', as
   assert.equal(snap.equity, 4790);
 });
 
-test('finding 2: an unreadable week record refuses Go live (mock)', async (t) => {
+test('finding 2: an unreadable week record refuses Go live', async (t) => {
   const { postEnroll } = await load('lib/live-routes.js');
   const side = d1(t);
   const broken = { prepare: (sql) => (/live_week/.test(sql) ? { bind: () => ({ first: async () => { throw new Error('D1 down'); } }) } : side.DB.prepare(sql)), batch: side.DB.batch };
@@ -267,7 +267,7 @@ test('finding 5: an exit worked out on one book\'s row never acts on the other\'
 
 // ---- Findings 6, 7, 9, 10 ----
 
-test('finding 6: Helios\'s Pause reaches the Live (mock) share as stated skips', async () => {
+test('finding 6: Helios\'s Pause reaches the Live share as stated skips', async () => {
   const { liveInput } = await load('lib/live.js');
   const share = liveInput({ rows: [], outcomes: [signal] }, [{ strategy: 'a', version: 1, step: 0.5 }], undefined, { paused: true });
   assert.match(share.outcomes[0].skip, /paused/);
@@ -308,7 +308,7 @@ test('finding 9: the overnight guard says when a position is watched without a u
   assert.match(conn.prepare("SELECT why FROM bot_events WHERE event_key LIKE 'night-blind-%'").get().why, /no price came back/);
 });
 
-test('finding 10: every Live (mock) broker operation goes to the paper host', async () => {
+test('finding 10: every Live broker operation goes to the paper host', async () => {
   const { liveBroker } = await load('lib/live.js');
   const { ALPACA_PAPER } = await load('lib/alpaca.js');
   const hosts = new Set();
@@ -335,7 +335,7 @@ test('finding 15: the active enrollments are read whole, and one status names wh
   for (let i = 0; i < 41; i++) side.conn.prepare("INSERT INTO live_enroll (strategy,version,status,step,enrolled,author,updated) VALUES (?,1,'demoted',0.25,1,'tony',?)").run('d' + i, 100 + i);
   const body = await (await getLiveBook({ DB: main.DB, LIVE_DB: side.DB, LIVE_ALPACA_KEY: 'k', LIVE_ALPACA_SECRET: 's' }, { strategies: [], now: NOW })).json();
   assert.ok(body.enrolled.some((r) => r.strategy === 'old' && r.status === 'live'), 'the older active row is not pushed out by 41 demotions');
-  assert.equal(body.status.blocking, 'Live (mock) is off', 'no settings row yet: off');
+  assert.equal(body.status.blocking, 'Live is off', 'no settings row yet: off');
   const s = liveStatus({ configured: true, settings: { mode: 'paper', paused: false }, state: { halted: 'Tony pressed the kill switch', killPending: true }, week: null, enrolledLive: 1, now: NOW });
   assert.match(s.blocking, /kill switch has not finished/); assert.equal(s.canTrade, false);
 });
@@ -433,7 +433,7 @@ test('fractional: not fractionable, a short, or a swing keeps the old whole-shar
   }
 });
 
-test('fractional: a Live (mock) step under one share takes the fraction instead of rounding up to one share', async (t) => {
+test('fractional: a Live step under one share takes the fraction instead of rounding up to one share', async (t) => {
   const { paperCycle } = await load('lib/paper-cycle.js');
   const one = { ...signal, price: 200, stop: 195, target: 210, step: 0.25 };   // 2 whole shares; a quarter of them is half a share
   for (const fractionable of [true, false]) {

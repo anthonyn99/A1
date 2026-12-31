@@ -66,7 +66,7 @@ async function markRisk(db, broker, session, status, book, limits, at) {
   }
 }
 
-/** opts.weekly: the weekly loss limit (lib/live-guard.js; by default on every capped book, i.e. Live (mock)), checked on this cycle's reconciled equity
+/** opts.weekly: the weekly loss limit (lib/live-guard.js; by default on every capped book, i.e. Live), checked on this cycle's reconciled equity
  *  BEFORE any entry (audit 2026-12-22 finding 2); a hit blocks entries and cancels unfilled entry remainders, while every
  *  exit and stop keeps working. */
 export async function paperCycle(env, input, broker, clock = Date.now, opts = {}) {
@@ -80,7 +80,7 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
   if (input.preopen) return preopen(db, broker, scheduledAt).then(() => ({ checked: true }), (e) => ({ skipped: 'preopen', reason: e.message }));
   try {
     const [account, positions, open, known, calendar] = await Promise.all([
-      broker.account(), broker.positions(), broker.orders(), liveIntents(db), readMarketContext(env.CONTEXT_DB || db),   // Batch 13: Live (mock) reads the main book's calendar
+      broker.account(), broker.positions(), broker.orders(), liveIntents(db), readMarketContext(env.CONTEXT_DB || db),   // Batch 13: Live reads the main book's calendar
     ]);
     const refreshed = await syncIntents(db, broker, known, positions, open, scheduledAt);
     // 2026-12-28: a position whose stock split goes on its new shares first (lib/splits.js); everything below reads those.
@@ -99,7 +99,7 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
     // AQ8: a daily-loss hit (today's, or already marked) closes what Settings ▸ Money's "Daily loss action" says; 'pause' closes nothing.
     const L = config.settings.limits, lossHit = status.pauseDay === session.date || (!split.waiting.size && book.dayPnl != null && book.dayPnl <= -L.book * L.dailyLossPct / 100);
     // Finding 2: the week's loss on the equity reconciled a moment ago, latched before any order can be reserved.
-    // A capped book (Live (mock), lib/live.js cappedDb) always has it: no caller can forget it.
+    // A capped book (Live, lib/live.js cappedDb) always has it: no caller can forget it.
     const weekly = opts.weekly ?? (db.limitCap ? (d, at, equity) => weeklyGuard(d, at, { equity }) : null);
     const week = weekly && !split.waiting.size ? await weekly(db, scheduledAt, book.equity) : null;
     const weekHit = !!week?.hit;
@@ -181,7 +181,7 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
     if (!split.waiting.size) await markRisk(db, broker, session, status, book, config.settings.limits, scheduledAt);
     else await db.prepare('UPDATE bot_state SET last_check = ? WHERE id = 1').bind(scheduledAt).run();
     if (dataError) {
-      await noteHeldBack(db, outcomes, scheduledAt, 'Live (mock) could not read its account: ' + dataError);
+      await noteHeldBack(db, outcomes, scheduledAt, 'Live could not read its account: ' + dataError);
       await failure(db, status, scheduledAt, dataError);
       return { skipped: 'stale-data', reason: dataError };
     }
@@ -192,10 +192,10 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
       await paperEntries(db, broker, outcomes, rows, { ...book, positions: [...book.positions, ...book.pending] }, calendar, session, scheduledAt);
       if (rows.length && (session.minutes - session.openMin) % 15 === 1) await noteSlot(db, session.date, Math.floor((session.minutes - session.openMin) / 15));
     } else {
-      await noteHeldBack(db, outcomes, scheduledAt, !marketCurrent ? 'The minute had passed before Live (mock) could place it'
-        : weekHit ? 'Live (mock) was past its weekly loss limit' : status.halted ? 'Live (mock) was stopped (' + status.halted + ')' : config.settings.paused ? 'Live (mock) was paused'
-        : book.risk.state !== 'ok' ? 'Live (mock) was past a loss limit (' + book.risk.state + ')'
-        : 'Live (mock) was waiting on a protective stop or held a position it does not manage');
+      await noteHeldBack(db, outcomes, scheduledAt, !marketCurrent ? 'The minute had passed before Live could place it'
+        : weekHit ? 'Live was past its weekly loss limit' : status.halted ? 'Live was stopped (' + status.halted + ')' : config.settings.paused ? 'Live was paused'
+        : book.risk.state !== 'ok' ? 'Live was past a loss limit (' + book.risk.state + ')'
+        : 'Live was waiting on a protective stop or held a position it does not manage');
     }
     return { checked: true, ...(week ? { week } : {}) };
   } catch (error) {

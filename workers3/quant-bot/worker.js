@@ -196,7 +196,7 @@ async function alertNow(env, res) {
   return res;
 }
 
-/** Batch 13: Helios's kill switch stops both books: paper, then Live (mock) when it is set up. Paper's answer comes back,
+/** Batch 13: Helios's kill switch stops both books: paper, then Live when it is set up. Paper's answer comes back,
  *  with the live book's beside it. */
 export async function killBoth(env, body, opts = {}) {
   if (body?.confirm !== true || !liveConfigured(env)) return killBot(env, body, opts).catch((e) => json({ ok: false, problems: [e.message || String(e)] }, 502));
@@ -213,7 +213,7 @@ export async function killBoth(env, body, opts = {}) {
   return json({ ...out, live }, paperRes.status === 200 && live.ok ? 200 : 502);
 }
 
-/** Audit finding 4: Control's and Live (mock)'s safe recheck after a kill switch that has not finished: one book, read and
+/** Audit finding 4: Control's and Live's safe recheck after a kill switch that has not finished: one book, read and
  *  (at most once every 5 minutes) close what has no working close; clears kill_pending when flat; never resumes. */
 export async function postRecheck(env, book, body, { now = Date.now(), broker = null } = {}) {
   if (body?.confirm !== true) return json({ ok: false, error: 'Confirm first' }, 400);
@@ -228,7 +228,7 @@ export async function postRecheck(env, book, body, { now = Date.now(), broker = 
 
 const ROUTES = {
   'POST /bot/kill': async (req, env) => alertNow(env, await killBoth(env, await req.json().catch(() => null))),
-  'POST /live/kill': async (req, env) => alertNow(env, await killLive(env, await req.json().catch(() => null))),   // Batch 13: Live (mock) only
+  'POST /live/kill': async (req, env) => alertNow(env, await killLive(env, await req.json().catch(() => null))),   // Batch 13: Live only
   'POST /bot/recheck': async (req, env) => alertNow(env, await postRecheck(env, 'paper', await req.json().catch(() => null))),   // audit 2026-12-22 finding 4
   'POST /live/recheck': async (req, env) => alertNow(env, await postRecheck(env, 'live', await req.json().catch(() => null))),
   'POST /trades/close': async (req, env) => alertNow(env, await postCloseTrade(env, await req.json().catch(() => null))),   // Tony's own hand on a position (lib/by-hand.js)

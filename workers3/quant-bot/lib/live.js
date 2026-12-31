@@ -1,4 +1,4 @@
-// Batch 13: Helios Live (mock) (A1-Priv docs/TradeHub/helios-live.md). A second book that runs the same order path as
+// Batch 13: Helios Live (A1-Priv docs/TradeHub/helios-live.md). A second book that runs the same order path as
 // paper (lib/paper-cycle.js) on its own Alpaca account and its own D1 (LIVE_DB, quantbot_live), for the strategies Tony
 // sent there. It is a mock: the account is a second Alpaca PAPER account, started at $5,000.
 //
@@ -15,27 +15,27 @@ import { alpacaBroker, ALPACA_PAPER } from './alpaca.js';
 import { styleOf } from '../core/scalp.js';
 import { LIMITS } from '../core/risk-book.js';
 
-export const LIVE_LABEL = 'Live (mock)';
+export const LIVE_LABEL = 'Live';
 /** Tony 2026-12-14 (evening): every desk; whatever passes the paper stage may go. */
 export const LIVE_STYLES_DEFAULT = Object.freeze(['day', 'swing', 'invest', 'scalp']);
 const OPEN = "'reserved','working','held','closing'";
 
 export const liveConfigured = (env) => !!(env && env.LIVE_DB && env.LIVE_ALPACA_KEY && env.LIVE_ALPACA_SECRET);
 
-/** Live (mock) is a paper account: its host is pinned here, whatever the env or its settings say. */
+/** Live is a paper account: its host is pinned here, whatever the env or its settings say. */
 export const liveHost = () => ALPACA_PAPER;
 
 /** `settings` is accepted and ignored (callers pass it), so every operation builds the same broker. */
 export function liveBroker(env, settings = null, fetchFn = fetch) {
-  if (!liveConfigured(env)) throw new Error('The Live (mock) Alpaca account is not configured');
+  if (!liveConfigured(env)) throw new Error('The Live Alpaca account is not configured');
   // Audit finding 10: the second book must be a second account. Its keys equal to the paper book's would trade paper's
   // account twice, so it stops here, out loud, and never falls back to another account.
-  if (env.BOT_ALPACA_KEY && env.LIVE_ALPACA_KEY === env.BOT_ALPACA_KEY) throw new Error('The Live (mock) keys are the paper book\'s own; Live (mock) needs its own Alpaca paper account');
+  if (env.BOT_ALPACA_KEY && env.LIVE_ALPACA_KEY === env.BOT_ALPACA_KEY) throw new Error('The Live keys are the paper book\'s own; Live needs its own Alpaca paper account');
   const broker = alpacaBroker({ key: env.LIVE_ALPACA_KEY, secret: env.LIVE_ALPACA_SECRET, trade: liveHost() }, fetchFn);
   // Design §2: an account whose number does not start with PA is refused (no extra call: the cycle reads the account anyway).
   return { ...broker, account: async () => {
     const a = await broker.account();
-    if (a && a.account_number != null && !String(a.account_number).startsWith('PA')) throw new Error('The Live (mock) keys are not for a paper account (its number does not start with PA)');
+    if (a && a.account_number != null && !String(a.account_number).startsWith('PA')) throw new Error('The Live keys are not for a paper account (its number does not start with PA)');
     return a;
   } };
 }
@@ -47,7 +47,7 @@ export function liveBroker(env, settings = null, fetchFn = fetch) {
 export const LIVE_CAPS = Object.freeze({ ...LIMITS, book: 5000, maxDeployed: 2500, riskMinPct: 0.25, riskMaxPct: 0.5, maxPosition: 1000,
   maxPositions: 4, dailyLossPct: 2, drawdownPct: 8, shortsAllowed: true, maxShortExposure: 1250, stopRequired: true, dailyLossAction: 'pause',
   styleShare: Object.freeze({ day: 1, swing: 1, invest: 1, scalp: 1 }) });
-/** A week's loss past this % of the book demotes every Live (mock) strategy (lib/live-guard.js). */
+/** A week's loss past this % of the book demotes every Live strategy (lib/live-guard.js). */
 export const LIVE_WEEKLY_LOSS_PCT = 4;
 
 /** A D1 handle whose settings reads are held under caps (the same statements, the same batch). */

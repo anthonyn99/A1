@@ -50,7 +50,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
       await size(W, H); await boot({ quant: true }); await js(`localStorage.setItem('tradehub_cortex_sub','journal'); localStorage.setItem('tradehub_cortex_jkind','paper'); return 1;`);
       await tab('cortex'); await until(`document.querySelector('.nc-journal:not(.nc-staged) [data-journal-view]')`, 12000);
       const h = JSON.parse(await js(`var a=document.querySelector('.nc-journal .nc-jseg').getBoundingClientRect(), b=document.querySelector('.nc-journal .nc-deskpills').getBoundingClientRect(); return JSON.stringify([a.top,a.height,b.top,b.height]);`));
-      if (W > 600) ok('Live (mock) | Shadow | Paper and the desks: one line, one height', Math.abs(h[0] - h[2]) < 1 && Math.abs(h[1] - h[3]) < 1, h.join());
+      if (W > 600) ok('Live | Shadow | Paper and the desks: one line, one height', Math.abs(h[0] - h[2]) < 1 && Math.abs(h[1] - h[3]) < 1, h.join());
       await js(`var b=[...document.querySelectorAll('.nc-journal [data-journal-view] button')].find(function(x){return /Activity/.test(x.textContent);}); b.click(); return 1;`);
       await until(`document.querySelector('[data-ncx-journal-events] .nc-fitlist')`, 6000); await sleep(600);
       const m = JSON.parse(await js(`var l=document.querySelector('[data-ncx-journal-events] .nc-fitlist'), bg=getComputedStyle(l.firstElementChild).backgroundColor; for(var i=0;i<30;i++) l.append(l.firstElementChild.cloneNode(true)); var s=l.closest('.tb-scroll-visible'); return JSON.stringify({ bg:bg, h:l.clientHeight, all:l.scrollHeight, page:s.scrollHeight-s.clientHeight });`));

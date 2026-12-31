@@ -1,10 +1,10 @@
-// Batch 13 L3: Helios Live (mock)'s routes (A1-Priv docs/TradeHub/helios-live.md). Tony's key, like every quant-bot route.
+// Batch 13 L3: Helios Live's routes (A1-Priv docs/TradeHub/helios-live.md). Tony's key, like every quant-bot route.
 //
 //   GET  /live            the live book for the Helios tab: set up or not, its caps, its state, the week, the enrolled
 //                         strategies, and the Ready list (read when the tab opens; nothing polls it)
-//   GET  /live/trades     the live book's trades, as GET /trades (Helios ▸ Journal ▸ Live (mock)), with what it holds now
+//   GET  /live/trades     the live book's trades, as GET /trades (Helios ▸ Journal ▸ Live), with what it holds now
 //   GET  /live/today      the live book's journal of one day, as GET /today
-//   POST /live/enroll     Go live (mock): { strategy, version, confirm: true, by: 'tony' }. Only an ACTIVE strategy
+//   POST /live/enroll     Go live: { strategy, version, confirm: true, by: 'tony' }. Only an ACTIVE strategy
 //                         (its paper trial passed), from any desk, whose readiness checklist passes; a Scanner lane has
 //                         no checklist (no backtest or shadow twin), so its trial is its pass. Starts at a quarter size.
 //                         Only Tony's button sends it: Iris cannot press it (data-iris-skip, iris/screen.js), and nothing
@@ -21,7 +21,7 @@ import { ALPACA_PAPER } from './alpaca.js';
 export const FIRST_STEP = 0.25;
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-/** May this strategy go to Live (mock)? → null (yes) or the reason, in words. */
+/** May this strategy go to Live? → null (yes) or the reason, in words. */
 export function notReady(s, styles = LIVE_STYLES_DEFAULT) {
   if (!s) return 'There is no such strategy';
   if (s.stage !== 'active') return `${s.name || s.id} is on ${s.stage}: only an active strategy can go to ${LIVE_LABEL}`;
@@ -36,15 +36,15 @@ async function strategiesOf(env) {
   return body.strategies || [];
 }
 
-/** Audit 2026-12-22 (finding 15): ONE status for the Live (mock) book, the same words for the tab, the alerts and Iris:
+/** Audit 2026-12-22 (finding 15): ONE status for the Live book, the same words for the tab, the alerts and Iris:
  *  whether it may open trades now and, when not, the first reason, each fact with its source and age. Pure. */
 export function liveStatus({ configured, settings, state, week, enrolledLive, now }) {
   if (!configured) return { canTrade: false, blocking: LIVE_LABEL + ' is not set up', facts: [] };
   const age = (at) => (Number.isFinite(at) && at > 0 ? Math.round((now - at) / 1000) : null);
   const snap = state || {};
   const facts = [
-    { k: 'mode', v: settings.mode, src: 'Live (mock) settings' },
-    { k: 'paused', v: !!settings.paused, src: 'Live (mock) settings' },
+    { k: 'mode', v: settings.mode, src: 'Live settings' },
+    { k: 'paused', v: !!settings.paused, src: 'Live settings' },
     { k: 'halted', v: snap.halted || null, src: 'book state' },
     { k: 'killPending', v: !!snap.killPending, src: 'book state', ...(snap.killReport ? { checkedAt: snap.killReport.checkedAt || snap.killReport.at || null } : {}) },
     { k: 'weekHit', v: !!week?.hit, src: 'live_week', since: week?.at ?? null },
@@ -133,7 +133,7 @@ export async function postEnroll(env, body, { now = Date.now(), strategies = nul
   // The book's own settings, once: paper mode on the live account, its limits at the ceilings.
   if (!(await db.prepare('SELECT 1 AS x FROM bot_settings LIMIT 1').first())) {
     steps.push(db.prepare('INSERT INTO bot_settings (version, at, author, reason, body) VALUES (1, ?, ?, ?, ?)')
-      .bind(now, 'tony', 'The first Go live (mock)', JSON.stringify({ ...DEFAULTS, mode: 'paper', paused: false, limits: LIVE_CAPS })));
+      .bind(now, 'tony', 'The first Go live', JSON.stringify({ ...DEFAULTS, mode: 'paper', paused: false, limits: LIVE_CAPS })));
   }
   await db.batch(steps);
   await logEvent(db, { key: 'live-enroll-' + t.id + '-' + t.version + '-' + now, ts: now, kind: 'stage', strategy: t.id, version: t.version, why: said });

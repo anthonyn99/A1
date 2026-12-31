@@ -8,7 +8,7 @@
 // Nothing the VM sends is trusted beyond the market facts it saw: each candidate must name a Day or Scalp strategy that is
 // on paper now, at its current version, trading that symbol on its own side, with a bar that just closed; the strategy's
 // own fields (caps, window, flatten time, risk) are taken from quant-bot's row, never from the request.
-// Batch 13: what paper takes from here goes to the Live (mock) book too, for the strategies on it (lib/live.js liveInput),
+// Batch 13: what paper takes from here goes to the Live book too, for the strategies on it (lib/live.js liveInput),
 // after paper, on its own execution object; a failure there never reaches paper's answer.
 // While the Live Desk beats (bot_meta host:live under 3 minutes old), the cron stops evaluating Day and Scalp entries
 // (lib/paper-tick.js) and keeps everything else (protection, flatten, exits, the kill switch); when it goes quiet, the
@@ -84,7 +84,7 @@ export async function postIntent(env, b, { now = Date.now(), broker = paperBroke
   if (outcomes.length + exits.length + trails.length === 0) return bad('nothing to do');
   if (outcomes.length + exits.length + trails.length > MAX) return bad(`at most ${MAX} items`);
   const [session, rows, intents, roster] = await Promise.all([marketClock(broker, now, cache), stagedStrategies(env.DB), liveIntents(env.DB),
-    liveRoster(env).catch((e) => { console.warn('Helios Live (mock):', e.message); return null; })]);
+    liveRoster(env).catch((e) => { console.warn('Helios Live:', e.message); return null; })]);
   const live = liveOn(roster);
   if (!session.open) return json({ ok: true, skipped: 'market closed' });
   const active = rows.filter((r) => ['paper', 'active'].includes(r.stage));
@@ -111,7 +111,7 @@ export async function postIntent(env, b, { now = Date.now(), broker = paperBroke
     const share = liveInput(input, roster.enrolled, undefined, { paused: (await readSettings(env.DB).catch(() => null))?.settings?.paused === true });
     if (share.outcomes.length || goodExits.length || goodTrails.length) {
       try { mock = await executeLive(share) || null; } catch (e) { mock = { skipped: 'error', reason: e.message || String(e) }; }
-      if (mock?.reason) console.warn('Helios Live (mock):', mock.reason);
+      if (mock?.reason) console.warn('Helios Live:', mock.reason);
     }
   }
   return json({ ok: true, acted: true, entries: good.length, exits: goodExits.length, trails: goodTrails.length, refused, result: result || null, ...(live ? { live: mock } : {}) });

@@ -81,7 +81,7 @@ const journal = { savedAt: CLOCK - 3600000,
       ok('Iris reads the open section and each expiry', seen.open === 40 && ends.open === 4 && ends.positions[0].symbol === 'SPY' && /^Thursday, November 12, /.test(ends.positions[0].expires) && ends.positions[1].held === cards[1][2].replace(' held', ''), { seen: seen.open, ends });
       const all = JSON.parse(await js("return JSON.stringify(await window.__tbNeoApp.session.actions.run('journal.openPositions', { show: 'all' }, { who: 'tony' }));"));
       ok('...and shows all of them, undoable', all.ok && await js(`return ${S}.querySelectorAll('.tbop-c').length === 40;`) && await js(`await window.__tbNeoApp.session.actions.undo(); return ${S}.querySelectorAll('.tbop-c').length < 10;`), all);
-      ok('Helios Live (mock): its one open trade', await book('live', 1));
+      ok('Helios Live: its one open trade', await book('live', 1));
       await js(`document.querySelector('[data-journal-view] [data-seg="edge"]').click(); 1`);
       ok('leaving Trades takes the section and its hooks away', await until(`!${S} && !window._tbOps.openPositions`));
     }

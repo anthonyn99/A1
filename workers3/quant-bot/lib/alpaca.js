@@ -20,7 +20,7 @@ export function paperBroker(env, fetchFn = fetch) {
 }
 
 /** One Alpaca account: its keys and its trading host (orders, positions, the account). Market data always comes from
- *  ALPACA_DATA. Batch 13: Helios Live (mock) is a second account on the same paper host (lib/live.js liveBroker). */
+ *  ALPACA_DATA. Batch 13: Helios Live is a second account on the same paper host (lib/live.js liveBroker). */
 export function alpacaBroker({ key, secret, trade }, fetchFn = fetch) {
   if (!key || !secret || !trade) throw new Error('An Alpaca account needs its key, secret and host');
   const headers = {

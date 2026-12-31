@@ -294,7 +294,7 @@ const ok = (name, cond, extra) => {
     await shot('journal-shadow-activity-1280');
     await jview('trades');
     await journal('live');
-    ok('Journal ▸ Live (mock) (Tony 2026-12-14): the same table, its own two trades (one open), its title, read only', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 2 && /Live \\(mock\\) trades/.test(j.innerText) && /NVDA/.test(j.innerText) && !/AMD|Manual Trade/.test(j.querySelector('tbody').innerText); })()`, 8000),
+    ok('Journal ▸ Live (Tony 2026-12-14): the same table, its own two trades (one open), its title, read only', await until(`(function(){ var j=document.querySelector('[data-ncx-journal]'); return j && j.querySelectorAll('tbody tr:not(.tbj-day)').length === 2 && /Live trades/.test(j.innerText) && /NVDA/.test(j.innerText) && !/AMD|Manual Trade/.test(j.querySelector('tbody').innerText); })()`, 8000),
       await js(`var j=document.querySelector('[data-ncx-journal]'); return j ? j.innerText.slice(0, 400) : 'none';`));
     await shot('journal-live-1280');
     await jview('activity');
