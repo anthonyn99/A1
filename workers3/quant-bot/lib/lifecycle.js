@@ -107,6 +107,34 @@ export async function tradesOf(db, id, version, from = 0) {
     .map((t) => ({ id: t.id, at: t.at, pnl: r2(t.cash), r: rOf(t) }));
 }
 
+/** Every closed trade whose fills balance, as one row each: { strategy, version, requested, at, pnl } (2026-12-31). */
+async function closedBook(db) {
+  const { results } = await db.prepare(
+    "SELECT o.strategy, o.version, o.requested, MAX(f.ts) AS at, SUM(CASE f.side WHEN 'sell' THEN f.qty * f.price ELSE -f.qty * f.price END) AS cash " +
+    "FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id WHERE o.status = 'closed' GROUP BY o.client_id " +
+    "HAVING ABS(SUM(CASE f.side WHEN 'buy' THEN f.qty ELSE -f.qty END)) <= 0.000001 ORDER BY at").all();
+  return results.map((r) => ({ strategy: r.strategy, version: r.version, requested: r.requested, at: r.at, pnl: r2(r.cash) }));
+}
+/** The open trades: how many each strategy version holds, and the profit Tony locked in on them (lib/lock.js), which the
+ *  Paper Journal counts on the day it was locked and a strategy counts only once the trade closes. */
+async function openBook(db) {
+  const { results } = await db.prepare("SELECT o.strategy, o.version, " + LOCKS_SQL + " FROM bot_order_intents o WHERE o.status IN ('held','closing')").all();
+  return results.map((r) => { let locks = []; try { locks = r.locks ? JSON.parse(r.locks) : []; } catch (e) { locks = []; }
+    return { key: r.strategy + ':' + r.version, locked: r2(locks.reduce((s, l) => s + (Number(l.banked) || 0), 0)) }; });
+}
+/** A stopped strategy's record still takes the trades that closed after it was stopped (2026-12-31: bb-fade-swing was
+ *  retired holding AAPL and its result was never counted). Numbers only: its stage never moves here. */
+async function recordStopped(db, at) {
+  const { results } = await db.prepare("SELECT s.id, s.version, l.trial_from, l.trades FROM strategies s JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
+    "WHERE s.stage IN ('killed','retired') AND EXISTS (SELECT 1 FROM bot_order_intents o WHERE o.strategy = s.id AND o.version = s.version AND o.status = 'closed')").all();
+  for (const r of results) {
+    const st = statsOf(await tradesOf(db, r.id, r.version, r.trial_from));
+    if (st.trades <= (Number(r.trades) || 0)) continue;
+    await db.prepare('UPDATE strategy_life SET trades = ?, wins = ?, gross_win = ?, gross_loss = ?, sum_r = ?, r_trades = ?, pnl = ?, peak = ?, updated = ? WHERE id = ? AND version = ?')
+      .bind(st.trades, st.wins, st.grossWin, st.grossLoss, st.sumR, st.rTrades, st.pnl, st.peak, at, r.id, r.version).run();
+  }
+}
+
 /** Trades → the numbers the rules read. */
 export function statsOf(trades) {
   let pnl = 0, peak = 0, dd = 0, wins = 0, gw = 0, gl = 0, sumR = 0, sumR2 = 0, rTrades = 0;
@@ -568,6 +596,7 @@ export async function review(env, at, { force = false } = {}) {
     const back = verdict && (await move(db, cur, verdict.stage, verdict.why, at)) && INACTIVE.includes(verdict.stage) ? await revertParent(db, row, at) : null;
     out.push({ id: row.id, version: row.version, stage: verdict ? verdict.stage : row.stage, ...(back ? { reverted: back } : {}), ...(({ rs, sdR, ...x }) => x)(st), pf: st.pf === Infinity ? null : st.pf, paperDays, conviction: conv.conviction, why: verdict?.why || null, ...(waiting.length ? { held: 'accounting', waiting: waiting.length } : {}) });
   }
+  await recordStopped(db, at);
   // Shadow records (2026-12-05 night): stopped only on evidence (shadowVerdict); the promotions happen in admit.
   const totals = await shadowTotals(db), shadows = [];
   for (const row of (await rowsOf(db)).filter((r) => r.stage === 'shadow')) {
@@ -812,16 +841,27 @@ export async function getLifecycle({ DB }) {
   const approvals = new Map(((await DB.prepare('SELECT id, sessions FROM strategy_approvals').all()).results || []).map((a) => [a.id, approvedOf(a.sessions)]));
   const onPaper = [...pick.values()].filter((r) => HOLDS_SLOT.includes(r.stage));
   const detail = await paperDetail(DB, onPaper);
+  // 2026-12-31: the trades shown are the ones closed so far, not the last evening review's count, so this page and the
+  // Paper Journal agree as soon as a trade closes. The stage rules still read the review's own record.
+  const [closed, open] = await Promise.all([closedBook(DB), openBook(DB)]);
+  const nowOf = (r) => {
+    const mine = closed.filter((t) => t.strategy === r.id && t.version === r.version && t.requested >= (Number(r.trial_from) || 0));
+    if (mine.length <= (r.trades || 0)) return r;
+    const st = statsOf(mine), d = detail.get(r.id + ':' + r.version);
+    return { ...r, trades: st.trades, wins: st.wins, gross_win: st.grossWin, gross_loss: st.grossLoss, pnl: st.pnl, ...(d && d.rs.length ? { sum_r: d.rs.reduce((a, b) => a + b, 0), r_trades: d.rs.length } : {}) };
+  };
   // E1d: the same luck check admit runs, over every shadow record shown (one per strategy, as admit races them).
   const luck = luckCheck([...pick.values()].filter((r) => r.stage === 'shadow')
     .map((r) => { const spec = JSON.parse(r.spec), st = shadowStats(eligibleShadow(spec, totals.get(r.id + ':' + r.version))); return { key: r.id + ':' + r.version, st, judged: shadowVerdict(st, life, criticOf(r), spec).judged }; }), life.shadow.luckFdr ?? 0.2);
   const forecasts = [...pick.values()].some((r) => r.stage === 'shadow' && String(r.spec).includes('"forecast.market"')) ? await forecastView(DB) : null;
-  const strategies = [...pick.values()].map((r) => {
+  const strategies = [...pick.values()].map(nowOf).map((r) => {
+    const held = open.filter((o) => o.key === r.id + ':' + r.version);
     const nx = newest.get(r.id);
     const spec = followWatchlist(JSON.parse(r.spec), wl && wl.symbols), report = r.report ? JSON.parse(r.report) : null, n = r.trades || 0;
     return { id: r.id, version: r.version, name: r.name, stage: r.stage, style: styleOf(spec), side: spec.side, timeframe: spec.timeframe, symbols: spec.universe?.symbols || [],
       since: r.since ?? r.updated, paperDays: r.paper_days || 0, trades: n, winRate: n ? r.wins / n : null,
       pf: r.gross_loss > 0 ? r.gross_win / r.gross_loss : null, pnl: r.pnl || 0, expectancyR: r.r_trades ? r.sum_r / r.r_trades : null,
+      open: held.length, lockedIn: r2(held.reduce((s, o) => s + o.locked, 0)),
       backtest: report && { trades: report.trades, winRate: report.winRate, pf: report.profitFactor, expectancyR: report.expectancyR },
       replay: { signals: r.signals || 0, matched: r.matched || 0 }, conviction: r.conviction || 0, sizeX: Number(r.size_x) || 1, why: r.why || null,
       source: spec.source || (spec.sources && spec.sources.length ? 'content' : 'strategist'), inactive: INACTIVE.includes(r.stage), trialFrom: r.trial_from || null,
@@ -839,7 +879,9 @@ export async function getLifecycle({ DB }) {
   }
   const setups = [...by.values()].map((a) => ({ setup: a.setup, strategies: a.strategies, trades: a.trades, conviction: Math.round(a.weighted / a.weight * 1000) / 1000 }));
   const last = await DB.prepare('SELECT day, at, body FROM bot_reviews ORDER BY day DESC LIMIT 1').first();
-  return json({ ok: true, strategies, setups, slots: life.slots, review: last ? { day: last.day, at: last.at, ...JSON.parse(last.body) } : null });   // slots: each desk's Trader (F10 Strategies)
+  // The whole paper book, every strategy that ever traded: closed + locked in = what the Paper Journal shows as realized.
+  const book = { trades: closed.length, closed: r2(closed.reduce((s, t) => s + t.pnl, 0)), open: open.length, lockedIn: r2(open.reduce((s, o) => s + o.locked, 0)) };
+  return json({ ok: true, strategies, book, setups, slots: life.slots, review: last ? { day: last.day, at: last.at, ...JSON.parse(last.body) } : null });   // slots: each desk's Trader (F10 Strategies)
 }
 
 /** The Activity line that says why trade `t` ended: its own last closing fill's (an event's key names its fill), else the
