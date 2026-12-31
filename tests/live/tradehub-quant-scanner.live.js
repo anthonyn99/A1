@@ -65,6 +65,10 @@ function seed(id, verdict, o = {}) {
     seed('snogo0001', 'NO-GO', { symbol: 'TSLA', dir: 'short', setup: 'vwap-reject', stop: 164.5, targets: [163.4, 162.8] }),
     seed('sold00001', 'GO', { symbol: 'MU', expires: CLOCK - 5 * MIN, status: 'target1', done: true, r: 1.6 }),
   ];
+  // Helios's risk book (2026-12-31): the size on every card comes from it (A1-Priv TradeHub/core/scan-size.js).
+  const lane = (id, verdicts, horizon) => ({ id, stage: 'paper', verdicts, horizon, riskPct: 0.25, sizeX: 1, maxPositions: 3 });
+  api.state.heliosBook = { limits: { book: 5000, maxDeployed: 5000, riskMinPct: 1, riskMaxPct: 1.25, maxPosition: 1500, maxPositions: 6, dailyLossPct: 3, drawdownPct: 10, shortsAllowed: true, maxShortExposure: 1500, stopRequired: true, dailyLossAction: 'pause', styleShare: { day: 0.3, swing: 0.6, invest: 0.3, scalp: 0.12 } },
+    mode: 'paper', paused: false, halted: null, dayPnl: 0, equity: 5000, peak: 5000, positions: [], lanes: [lane('scanner-go-day', ['GO'], 'day'), lane('scanner-watch-day', ['WATCH'], 'day'), lane('scanner-go-swing', ['GO'], 'swing'), lane('scanner-watch-swing', ['WATCH'], 'swing')] };
   const c = await connect({ mock: api.mock });
   const errs = [];
   await c.send('Page.enable'); await c.send('Runtime.enable');
@@ -99,6 +103,32 @@ function seed(id, verdict, o = {}) {
 
   ok('HR7: a day signal whose stop cannot pay for its costs says so, and shows what Helios did and why', await until(`(function(){var e=document.querySelector('[data-sc-sig="sgo00001"]'), k=e&&e.querySelector('[data-sc-helios]'); return !!(e && e.querySelector('[data-sc-tight]') && k && k.dataset.scHelios==='skipped' && /too tight/.test(k.title));})()`, 5000));
   ok('...a swing signal has no such note', await js(`return !document.querySelector('[data-sc-sig="swatch001"] [data-sc-tight]');`));
+
+  console.log('\nThe size follows Helios\'s book');
+  {
+    const { heliosSize } = await import(require('url').pathToFileURL(require('path').join(__dirname, '../../../A1-Priv/TradeHub/core/scan-size.js')).href);
+    const shown = async () => JSON.parse(await js(`var by={}; window._tbOps.scanner.signals().forEach(function(s){by[s.id]=s;}); return JSON.stringify([...document.querySelectorAll('[data-sc-sig]')].map(function(e){var z=e.querySelector('[data-sc-size]'), n=e.querySelector('[data-sc-size-note]'); return { s: by[e.dataset.scSig], size: z&&+z.dataset.scSize, text: z&&z.querySelector('b').textContent, note: n&&n.textContent, title: z&&z.title, cut: !!z&&[...z.children].some(function(x){return x.scrollWidth>x.clientWidth+1;}) }; }));`)).filter((x) => x.s);
+    const right = async () => { const l = await shown(); return { l, bad: l.filter((x) => { const z = heliosSize(x.s, api.state.heliosBook); return !z || x.size !== z.shares || x.text !== z.shares + ' sh'; }) }; };
+    await until(`document.querySelector('[data-sc-size]')`, 5000); await sleep(400);
+    let r = await right();
+    ok('every card shows the shares Helios would take under Tony\'s limits', r.l.length > 3 && !r.bad.length, r.l.length + ' ' + JSON.stringify(r.bad.slice(0, 2)));
+    ok('...the hover says the dollars at risk and where the limits are, no 1% or 20% written in', r.l.some((x) => /^Helios's size for this trade: risks \$[\d.,]+ at the stop, \$[\d.,]+ invested\./.test(x.title)) && !r.l.some((x) => /1% risk|20% cap|Kelly/i.test(x.title + x.note)));
+    ok('...no size text is cut', !r.l.some((x) => x.cut), JSON.stringify(r.l.filter((x) => x.cut).map((x) => x.note)));
+    const before = Object.fromEntries(r.l.map((x) => [x.s.id, x.size])), reads = api.posted.marksReads;
+    const save = (limits) => js(`var m=await import('./TradeHub/data/cortex.js'); await m.getCortex().saveSettings({ version: 1, reason: 'test', patch: { limits: ${JSON.stringify(limits)} } }); return 1;`);
+    await save({ book: 50000, maxDeployed: 50000, maxPosition: 15000, maxShortExposure: 15000 });
+    await sleep(900); r = await right();
+    ok('ten times the capital saved in Helios settings: every card follows at once, from one read', !r.bad.length && r.l.some((x) => x.size > before[x.s.id]) && api.posted.marksReads === reads + 1, JSON.stringify([r.bad.slice(0, 1), api.posted.marksReads - reads]));
+    await save({ maxPosition: 1000 }); await sleep(900); r = await right();
+    ok('...a smaller position cap holds them down and is named on the card', !r.bad.length && r.l.some((x) => x.note === '$1,000 position cap'), JSON.stringify(r.l.map((x) => x.note).slice(0, 6)));
+    ok('...the names fit their tile', !r.l.some((x) => x.cut)); await shot('scanner-size');
+    api.state.heliosBook = { ...api.state.heliosBook, positions: Array.from({ length: 6 }, (_, i) => ({ sym: 'Z' + i, side: 'long', qty: 1, price: 10, stop: 9, style: 'swing', strategy: 'x' })) };
+    await save({ maxPosition: 1500 }); await sleep(900); r = await right();
+    ok('a full book says so: the size stays, "No room now" under it', !r.bad.length && r.l.some((x) => x.note === 'No room now' && /6 positions open/.test(x.title)), JSON.stringify(r.l.map((x) => x.note).slice(0, 6)));
+    const iris = await js(`var A=(await import('./TradeHub/iris/registry.js')).Registry; var e=A.get?A.get('scanner'):A.all().find(function(x){return x.id==='scanner';}); var o=await e.readers.signals.read({}); return JSON.stringify(o.signals.slice(0,3).map(function(x){return x.size;}));`);
+    ok('Iris reads the same sizes', JSON.parse(iris).every((z) => z && z.shares >= 0 && z.room === 0), iris);
+    api.state.heliosBook = { ...api.state.heliosBook, positions: [] }; await save({ book: 5000, maxDeployed: 5000, maxPosition: 1500, maxShortExposure: 1500 }); await sleep(500);
+  }
 
   console.log('\nFilters and views');
   await js(`document.querySelector('[data-sc-horizon="swing"]').click(); return 1;`);

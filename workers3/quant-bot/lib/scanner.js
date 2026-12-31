@@ -18,6 +18,7 @@ import { QUANT_API } from './outbox.js';
 import { forecastOf } from '../core/forecast.js';
 import { liveTape, sessionSide, TAPE_TEXT } from '../core/desk-tape.js';
 import { MIN_STOP_PCT, stopPctOf } from '../core/scan-cost.js';
+import { DAY_SPLIT } from '../core/entry-check.js';
 export { MIN_STOP_PCT, sessionSide };
 
 /** A day signal is taken within this long after its bar closed; a swing or invest signal in its first session's first two hours. */
@@ -28,9 +29,7 @@ export const DAILY_FRESH_MS = 4.5 * 86_400_000;
 // Batch 16 HR1 (A1-Priv docs/TradeHub/helios-refine-6.md §5: a year of the Scanner's day signals replayed, the last 77
 // sessions held back). Before costs they are a coin flip, so a tight stop loses its trading cost: a day signal needs a stop
 // at least MIN_STOP_PCT from its entry (core/scan-cost.js). The old lanes lost 0.06 to 0.07 R a trade; with this, 0.00 and +0.08 R.
-/** One day trade used to take the whole day share, and the rest of the day was skipped. Each takes at most a third (one share
- *  always allowed): the same replay's drawdown fell from $511 to $249 and, held back, from $292 to $111. */
-export const DAY_SPLIT = 3;
+export { DAY_SPLIT };
 const r2 = (x) => Math.round(x * 100) / 100;
 
 /** Why a day signal's stop is too tight to pay for the trade, or null. Swing and invest signals are not limited here. */

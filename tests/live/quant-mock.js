@@ -316,12 +316,14 @@ function quantApi({ forecasts = null, marks = null } = {}) {   // marks (HR7): w
     wb: { kill: false, defaultCapital: 1000000, book: null, account: { id: 'MRG1', label: 'Individual Margin', equity: 1000000, last_equity: null, cash: 1000000, buying_power: 4000000, day_pnl: 0 }, positions: [],
       orders: [{ id: 'wbo1', symbol: 'AAPL', side: 'buy', type: 'limit', qty: 1, limit_price: 50, status: 'new', time_in_force: 'gtc', created_at: '2026-11-21T22:44:54.339Z' }], closed: [], log: [], fills: [], next: 1 }, orca: { models: [{ id: 'deepseek/free', routable: true }, { id: 'perplexity/free', routable: true }, { id: 'chatgpt/free', routable: false }] } };
   const worker = {
-    patterns: [LWC, 'https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*', 'https://quant-api.av1-2.workers.dev/*', 'https://orca.vedapatel05.workers.dev/*', ...(forecasts ? ['https://quant-bot.anthony-account-3.workers.dev/forecasts*'] : []), ...(marks ? ['https://quant-bot.anthony-account-3.workers.dev/scanner/marks*'] : [])],
+    patterns: [LWC, 'https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*', 'https://quant-api.av1-2.workers.dev/*', 'https://orca.vedapatel05.workers.dev/*', ...(forecasts ? ['https://quant-bot.anthony-account-3.workers.dev/forecasts*'] : []), ...(marks ? ['https://quant-bot.anthony-account-3.workers.dev/scanner/marks*', 'https://quant-bot.anthony-account-3.workers.dev/settings*'] : [])],
     handle(req) {
       if (req.method === 'OPTIONS') return { status: 204, text: '' };
       if (forecasts && req.url.includes('/forecasts?scores=1')) { forecasts.scoreReads = (forecasts.scoreReads || 0) + 1; return { json: { ok: true, scores: forecasts.scores || null } }; }   // 2026-12-20: the cards' track record
       if (forecasts && req.url.includes('/forecasts')) { forecasts.reads = (forecasts.reads || 0) + 1; return { json: { ok: true, ...forecasts.view } }; }
-      if (marks && req.url.includes('/scanner/marks')) { posted.marksReads = (posted.marksReads || 0) + 1; return { json: { ok: true, at: CLOCK, marks } }; }
+      if (marks && req.url.includes('/scanner/marks')) { posted.marksReads = (posted.marksReads || 0) + 1; return { json: { ok: true, at: CLOCK, marks, ...(state.heliosBook ? { book: state.heliosBook } : {}) } }; }
+      // Helios's settings saved from the page (the Scanner's sizes follow them): only the limits are played.
+      if (state.heliosBook && /quant-bot\..*\/settings$/.test(req.url) && req.method === 'PUT') { const p = JSON.parse(req.postData).settings || {}; state.heliosBook = { ...state.heliosBook, limits: { ...state.heliosBook.limits, ...(p.limits || {}) } }; return { json: { ok: true, version: 2 } }; }
       if (req.url === LWC) return lwc().then((text) => ({ text, type: 'text/javascript' }), () => ({ status: 503, text: '' }));
       if (req.url.includes('orca.vedapatel05')) {
         const ou = new global.URL(req.url);
