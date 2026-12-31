@@ -91,19 +91,11 @@ const JOURNAL = { savedAt: NOW - 86400000,
 
   console.log('\nDisplay mode');
   await js(`var b=[...document.querySelectorAll('[aria-label="Display mode"]')].find(x=>x.offsetParent); b.click(); return 1;`); await sleep(300);
-  // Since 2026-11-10 the blur is a text-shadow in the text colour over
-  // transparent glyphs (no filter: it lagged scroll), as tradehub-display-mode pins.
-  // Nothing under the blur may say win or loss by its colour (2026-11-09).
-  const textCol = `(function(){var t=document.createElement('span'); t.style.color='var(--tx)'; document.querySelector('#tradeboard-root').appendChild(t); var w=getComputedStyle(t).color; t.remove(); return w;})()`;
-  const blurredIn = `function(e,want){var cs=getComputedStyle(e); return cs.color==='rgba(0, 0, 0, 0)' && cs.textShadow.indexOf(want)===0;}`;
-  ok('Expectancy blurs too', await js(`var want=${textCol}, isB=${blurredIn}; var c=[...document.querySelectorAll('.tbf-j > *')].find(x=>(x.querySelector('.k')||{}).textContent==='Expectancy'); var v=c&&c.querySelector('.tb-money'); return !!v && isB(v,want);`));
-  ok('no blurred figure is green or red: each blurs in the text colour', await js(`var want=${textCol}, isB=${blurredIn}; return [...document.querySelectorAll('#tradeboard-root .tb-money')].filter(e=>e.offsetParent&&e.tagName!=='INPUT'&&e.textContent.trim()).every(e=>isB(e,want));`),
-    await js(`var want=${textCol}, isB=${blurredIn}; return want+' vs '+[...document.querySelectorAll('#tradeboard-root .tb-money')].filter(e=>e.offsetParent&&e.tagName!=='INPUT'&&e.textContent.trim()&&!isB(e,want)).slice(0,4).map(e=>e.textContent+':'+getComputedStyle(e).color+' / '+getComputedStyle(e).textShadow).join(', ');`));
-  ok('Win / Loss results blur and lose their colour', await js(`var want=${textCol}, isB=${blurredIn}; var r=[...document.querySelectorAll('.tbj-st')].filter(e=>/^(win|loss)$/i.test(e.textContent)); return r.length===4 && r.every(e=>isB(e,want));`));
-  ok('the win-rate bar is one grey, not green and red', await js(`var b=[...document.querySelectorAll('.tbf-split b')]; return b.length===2 && getComputedStyle(b[0]).backgroundColor===getComputedStyle(b[1]).backgroundColor;`));
+  // Since 2026-12-30 Display Mode hides Helios only: the journal's figures keep their text and their colors.
+  ok('no figure is blurred', await js(`return ![...document.querySelectorAll('#tradeboard-root .tb-money')].some(e=>getComputedStyle(e).color==='rgba(0, 0, 0, 0)');`));
+  ok('wins and losses keep their colors', await js(`var c=k=>{var e=[...document.querySelectorAll('.tbj-st')].find(x=>x.textContent.trim().toLowerCase()===k); return e&&getComputedStyle(e).color;}; return !!c('win') && !!c('loss') && c('win')!==c('loss');`));
   await shot('journal-display');
   await js(`var b=[...document.querySelectorAll('[aria-label="Display mode"]')].find(x=>x.offsetParent); b.click(); return 1;`); await sleep(200);
-  ok('display mode off: the colours are back', await js(`var r=[...document.querySelectorAll('.tbj-st')].find(e=>/^loss$/i.test(e.textContent)); return !!r && getComputedStyle(r).color!==${textCol};`));
 
   console.log('\nPhone');
   await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });

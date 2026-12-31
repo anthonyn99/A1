@@ -1,0 +1,94 @@
+// Tony 2026-12-30, two switches that hide things about Helios, in the real page with quant-api and quant-bot played here.
+// 1. Display Mode: with it on, no tab shows the word Helios anywhere (text, tooltips, labels), and his numbers stay.
+// 2. The journals' tables: at least 560px or 78% of the window tall, in the Journal tab and in Helios's journals.
+// 3. HELIOS-DISPLAY (temp): Helios settings ▸ Helios Display leaves the December 7 paper session out; off, it is back.
+//    This part goes with the switch (A1-Priv docs/TradeHub/helios-display.md).
+//
+// Run: CDP_PORT=94xx node tests/live/tradehub-helios-hidden.live.js   (SHOTS_DIR=<dir> for pictures)
+'use strict';
+const { connect, sleep } = require('./cdp.js');
+const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
+const { BOT, fakeBot } = require('./cortex-mock.js');
+let pass = 0, fail = 0;
+const ok = (name, cond, extra) => {
+  if (cond) { pass++; console.log('  ok   ' + name); }
+  else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? '  -> ' + String(extra).slice(0, 900) : '')); }
+};
+const DEC7 = 1796619600000, H = 3600000;
+const trade = (id, symbol, opened, pnl) => ({ id, strategy: 'scanner-go-day', version: 1, symbol, side: 'long', opened, closed: opened + H, pnl, r: pnl / 10, status: 'closed', stop: 95, target: 110, entry: 100,
+  fills: [{ id: id + 'b', side: 'buy', at: opened, qty: 2, price: 100 }, { id: id + 's', side: 'sell', at: opened + H, qty: 2, price: 100 + pnl / 2 }] });
+const TRADES = [trade('d8', 'NVDA', DEC7 + 34 * H, 12), trade('d7b', 'SHOP', DEC7 + 12 * H, -30), trade('d7a', 'COIN', DEC7 + 10 * H, -6.91)];
+
+(async () => {
+  const api = quantApi(), bot = fakeBot(), base = api.mock.handle.bind(api.mock);
+  const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle: (req) => {
+    if (!req.url.startsWith(BOT)) return base(req);
+    if (req.method === 'GET' && new URL(req.url).pathname === '/trades') return { json: { ok: true, trades: TRADES } };
+    return bot.handle(req);
+  } };
+  const c = await connect({ mock });
+  const errs = [];
+  await c.send('Page.enable'); await c.send('Runtime.enable');
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
+  c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
+  const { js, until, size, boot, tab, shot } = driver(c);
+  const display = async (on) => { await js(`window._tbOps.app.display(${on}); 1`); await sleep(400); };
+  /** Everything on screen that names Helios: text, titles, labels and placeholders. */
+  const named = () => js(`var out=[], see=function(e){ return e && e.getClientRects().length && getComputedStyle(e).visibility!=='hidden'; };
+    var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT), n;
+    while((n=w.nextNode())) if(/helios/i.test(n.data) && !/^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(n.parentElement.tagName) && see(n.parentElement)) out.push(n.parentElement.className+': '+n.data.trim().slice(0,90));
+    document.querySelectorAll('[title],[aria-label],[placeholder],[data-tip]').forEach(function(e){ ['title','aria-label','placeholder','data-tip'].forEach(function(a){ var v=e.getAttribute(a); if(v && /helios/i.test(v) && !/^Display mode/i.test(e.getAttribute('aria-label')||'') && see(e)) out.push(a+' '+e.className+': '+v.slice(0,90)); }); });
+    return out.join(' | ');`);
+  try {
+    await size(1440, 1000);
+    await boot({ quant: true });
+    console.log('\nDisplay Mode, every tab');
+    await display(true);
+    const ids = JSON.parse(await js(`return JSON.stringify([...new Set([...document.querySelectorAll('.tb-navtab')].filter(function(b){return b.offsetParent;}).map(function(b){return b.dataset.navid;}))]);`));
+    ok('the sidebar has its tabs, not Helios', ids.length > 5 && !ids.includes('cortex'), ids.join());
+    for (const id of ids) {
+      await tab(id); await sleep(1800);
+      const first = await named();
+      ok(id + ': nothing names Helios', !first, first);
+      await shot('display-' + id);
+      // Its sub-tabs too.
+      const n = await js(`return [...document.querySelectorAll('#tradeboard-root [role="tab"]')].filter(function(b){return b.offsetParent;}).length;`);
+      for (let i = 0; i < Math.min(n, 14); i++) {
+        const label = await js(`var b=[...document.querySelectorAll('#tradeboard-root [role="tab"]')].filter(function(b){return b.offsetParent;})[${i}]; if(!b) return ''; b.click(); return b.textContent.trim();`);
+        if (!label) continue;
+        await sleep(700);
+        const t = await named();
+        ok(id + ' ▸ ' + label + ': nothing names Helios', !t, t);
+      }
+    }
+    await display(false);
+    ok('off: Helios is back in the sidebar', await until(`[...document.querySelectorAll('.tb-navtab[data-navid="cortex"]')].some(function(b){return b.offsetParent;})`, 5000));
+
+    console.log('\nHelios Display (temp), and the journal\'s height');
+    const subtab = (name) => js(`var b=[...document.querySelectorAll('[data-ncx-subs] [role="tab"]')].find(function(x){return x.textContent.trim().indexOf(${JSON.stringify(name)})===0;}); if(b) b.click(); return !!b;`);
+    const journal = () => js(`return JSON.stringify([...document.querySelectorAll('[data-cortex-tab] .tbj-tbl tbody .sym')].filter(function(e){return e.offsetParent;}).map(function(e){return e.textContent.trim();}));`);
+    await tab('cortex');
+    await until(`document.querySelector('[data-ncx-subs]')`, 10000);
+    ok('Journal opens', await subtab('Journal'));
+    ok('Paper lists all three trades', await until(`[...document.querySelectorAll('[data-cortex-tab] .tbj-tbl tbody .sym')].length===3`, 10000), await journal());
+    const box = JSON.parse(await js(`var t=[...document.querySelectorAll('[data-cortex-tab] .tbj-tbl')].find(function(e){return e.offsetParent;}), b=t&&t.querySelector('.tbv2-tb-body')||t; return JSON.stringify({ h: b?b.getBoundingClientRect().height:0, max: b?getComputedStyle(b).maxHeight:'', cls: b&&b.className });`));
+    ok('its scroll box may be 780px tall in a 1000px window', parseFloat(box.max) >= 779 || box.h >= 779, JSON.stringify(box));
+    await shot('helios-journal-off');
+    await js(`document.querySelector('[data-ncx-settings-btn]').click(); 1`);
+    ok('Helios settings has the Helios Display switch, off', await until(`document.querySelector('[data-ncx-helios-display]')`, 8000) && await js(`return !document.querySelector('[data-ncx-helios-display]').checked;`));
+    await js(`document.querySelector('[data-ncx-helios-display]').scrollIntoView({block:'center'}); 1`); await sleep(400);
+    await shot('helios-display-setting');
+    await js(`document.querySelector('[data-ncx-helios-display]').click(); 1`);
+    ok('on: the journal keeps only the December 8 trade', await until(`(function(){var s=[...document.querySelectorAll('[data-cortex-tab] .tbj-tbl tbody .sym')]; return s.length===1 && s[0].textContent.trim()==='NVDA';})()`, 8000), await journal());
+    ok('...and the switch is remembered', await js(`return localStorage.getItem('tradehub_helios_display')==='1' && document.querySelector('[data-ncx-helios-display]').checked;`));
+    await js(`document.querySelector('[data-ncx-helios-display]').click(); 1`);
+    ok('off: all three are back', await until(`[...document.querySelectorAll('[data-cortex-tab] .tbj-tbl tbody .sym')].length===3`, 8000), await journal());
+    ok('...and nothing is left behind', await js(`return localStorage.getItem('tradehub_helios_display')===null;`));
+    const real = errs.filter((e) => !/firebase|gstatic|googleapis|Failed to fetch|NetworkError|appCheck/i.test(e));
+    ok('no page errors', !real.length, real.join(' | '));
+  } finally {
+    try { await c.send('Page.navigate', { url: 'about:blank' }); } finally { c.ws.close(); }
+  }
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

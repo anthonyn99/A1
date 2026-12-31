@@ -1,12 +1,9 @@
 // TradeHub Display mode (2026-11-07, after Insight's). Real tradehub.html
 // (TH_PAGE_FILE serves a work-in-progress copy), fake Firestore, fake worker.
 //
-// The eye button sits just left of the app lock on desktop and phone. On, it
-// blurs the personal figures on Portfolio (account tiles, position qty/value/
-// P&L, avg cost, percentages, history totals) and Journal (row P&L, totals,
-// qty, entry/exit, %, the stats card, the equity hero) but leaves the live
-// market price (Last) readable. It survives a reload, and off again
-// clears every blur.
+// The eye button sits just left of the app lock on desktop and phone. Since 2026-12-30 (Tony) it hides Helios and only
+// Helios: his own figures on Portfolio and Journal stay readable, the equity curve stays, nothing is blurred. It survives a
+// reload. tradehub-display-cortex.live.js checks that Helios is gone from every tab.
 //
 // Run: node tests/live/tradehub-display-mode.live.js   (TH_PAGE_FILE=<copy>)
 'use strict';
@@ -87,37 +84,24 @@ const worker = {
     ok('off: Total Value is readable', (await blurred('/^\\$48,213\\.55$/')) === false);
     await js(`[...document.querySelectorAll('[aria-label="Display mode"]')].find(x=>x.offsetParent).click(); 1`); await sleep(300);
     ok('on: the button reads pressed', (await btn()).pressed === 'true');
-    ok('on: Total Value is blurred', (await blurred('/^\\$48,213\\.55$/')) === true);
-    ok('on: Cash Balance is blurred', (await blurred('/^\\$9,120\\.40$/')) === true);
-    if (!mobile) {
-      ok('on: position market value is blurred', (await blurred('/^\\$7,404\\.00$/')) === true);
-      ok('on: position qty is blurred', (await blurred('/^40$/')) === true);
-      ok('on: the last price stays readable', (await blurred('/^\\$185\\.10$/')) === false);
-      ok('on: the P&L percentage is blurred', (await blurred('/^\\+23\\.40%$/')) === true);
-      ok('on: the average cost is blurred', (await blurred('/^\\$150\\.00$/')) === true);
-      ok('on: the share of total is blurred', (await blurred('/% of total$/')) === true);
-    }
+    ok('on: Total Value and Cash Balance stay readable', (await blurred('/^\\$48,213\\.55$/')) === false && (await blurred('/^\\$9,120\\.40$/')) === false);
+    if (!mobile) for (const re of ['/^\\$7,404\\.00$/', '/^40$/', '/^\\$185\\.10$/', '/^\\+23\\.40%$/', '/^\\$150\\.00$/', '/% of total$/'])
+      ok('on: ' + re + ' stays readable', (await blurred(re)) === false, await blurred(re));
     ok('on: the market strip is untouched', (await blurred('/^US markets/')) === false);
     await shot(`th-display-${label}-portfolio`);
 
     await nav('journal');
     ok('Journal rendered', await until(`/AMD/.test(document.querySelector('#tradeboard-root').innerText)`, 10000));
-    ok('on: the trade P&L is blurred', (await blurred('/^\\$407\\.00$/')) === true, await blurred('/^\\$407\\.00$/'));
-    ok('on: the equity hero is blurred', (await blurred('/^\\+\\$407\\.00$/')) === true, await blurred('/^\\+\\$407\\.00$/'));
-    ok('on: the trade % is blurred', (await blurred('/^\\+11\\.00%$/')) === true);
-    ok('on: the win rate is blurred', (await blurred('/^100%$/')) === true);
-    ok('on: the wins count is blurred', (await blurred('/^1$/')) === true);
-    if (!mobile) {
-      ok('on: the entry price is blurred', (await blurred('/^\\$100\\.00$/')) === true);
-      ok('on: the exit price is blurred', (await blurred('/^\\$111\\.00$/')) === true);
-    }
+    for (const re of ['/^\\$407\\.00$/', '/^\\+\\$407\\.00$/', '/^\\+11\\.00%$/', '/^100%$/'])
+      ok('on: ' + re + ' stays readable', (await blurred(re)) === false, await blurred(re));
+    ok('on: no figure anywhere is blurred', await js(`return ![...document.querySelectorAll('.tb-money')].some(${isBlur})`));
     await shot(`th-display-${label}-journal`);
 
     await load(w, h, mobile);
     ok('it is still on after a reload', (await btn()).pressed === 'true' && await js(`return document.documentElement.classList.contains('tb-privacy')`));
     await js(`[...document.querySelectorAll('[aria-label="Display mode"]')].find(x=>x.offsetParent).click(); 1`); await sleep(300);
     await nav('journal'); await sleep(500);
-    ok('off again: nothing is blurred', (await blurred('/^\\$407\\.00$/')) === false && await js(`return ![...document.querySelectorAll('.tb-money')].some(e=>getComputedStyle(e).textShadow!=='none'||getComputedStyle(e).color==='rgba(0, 0, 0, 0)')`));
+    ok('off again: the figures read as before', (await blurred('/^\\$407\\.00$/')) === false && await js(`return ![...document.querySelectorAll('.tb-money')].some(e=>getComputedStyle(e).textShadow!=='none'||getComputedStyle(e).color==='rgba(0, 0, 0, 0)')`));
     await nav('portfolio'); await sleep(800);
     await shot(`th-display-${label}-market-strip`);
   }

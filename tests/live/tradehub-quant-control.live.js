@@ -146,7 +146,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   await dockAsk('undo');
   ok('..."undo" brings it back', await until(`window._tbOps.app.watchlist().indexOf('AMD')>=0`, 6000));
   await dockAsk('display mode on');
-  ok('"display mode on" blurs the figures (html.tb-privacy); "off" brings them back', await until(`document.documentElement.classList.contains('tb-privacy')`, 4000) && (await dockAsk('display mode off'), await until(`!document.documentElement.classList.contains('tb-privacy')`, 4000)));
+  ok('"display mode on" hides Helios (html.tb-privacy); "off" brings it back', await until(`document.documentElement.classList.contains('tb-privacy')`, 4000) && (await dockAsk('display mode off'), await until(`!document.documentElement.classList.contains('tb-privacy')`, 4000)));
   await dockAsk('what can you do here?');
   ok('"what can you do here?" answers from the registry, the open tab first', await until(`/Here I can: Charts/.test([...document.querySelectorAll('[data-nq-dock] [data-nq-a]')].pop().innerText)`, 4000));
 
