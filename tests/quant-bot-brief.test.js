@@ -81,10 +81,11 @@ test('Claude\'s post-close run merges in and makes it ready; a failed or missing
   conn.prepare("INSERT INTO lab_runs (id, session, day, model, started, ended, outcome, summary, results) VALUES (?,?,?,?,?,?,?,?,?)")
     .run('r1', 'postclose', MON, 'claude_code/sonnet', ny(MON, '16:25'), ny(MON, '16:31'), 'ok', 'Semis lead; CPI tomorrow, half size until 10:00.',
       JSON.stringify([{ id: 'orb2', name: 'Semis ORB v2', pass: true }, { id: 'bad', pass: false }, { retire: 'gap-fade', why: 'no edge' }]));
+  const at = (stage) => conn.prepare('SELECT COUNT(DISTINCT id) AS n FROM strategies WHERE stage = ?').get(stage).n, seeded = { paper: at('paper'), shadow: at('shadow') };   // the migrations' own
   for (const [id, stage] of [['p1', 'paper'], ['p2', 'paper'], ['s1', 'shadow'], ['x1', 'retired']]) conn.prepare("INSERT INTO strategies (id, version, hash, name, spec, gate, edits, stage, created, updated) VALUES (?, 1, 'h', ?, '{}', '{}', '[]', ?, 1, 1)").run(id, id, stage);
   assert.equal(await briefTick(env, ny(MON, '16:32'), opts), 'ready');
   const b = read(conn, MON);
-  assert.deepEqual(b.stages, { paper: 2, shadow: 1 });   // the lineup beside the day's changes (2026-12-30)
+  assert.deepEqual(b.stages, { paper: seeded.paper + 2, shadow: seeded.shadow + 1 });   // the lineup beside the day's changes (2026-12-30)
   assert.equal(b.ready, true); assert.equal(b.claude, true);
   assert.equal(b.commentary, 'Semis lead; CPI tomorrow, half size until 10:00.');
   assert.deepEqual(b.lineup, [{ id: 'orb2', name: 'Semis ORB v2' }]);
