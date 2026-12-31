@@ -18,7 +18,8 @@
 //        cap = shares × price. Yahoo's batch quote only when Alpaca fails and Yahoo is not known down.
 //        fresh=1 (the card's refresh button): no cached copy older than HEAT_FRESH_MS, and Yahoo tried even when resting.
 //        Kept in the edge cache HEAT_LIVE_S in market hours (04:00-20:00 New York), HEAT_QUIET_S outside.
-import { fail, json, bodyOf } from './http.js';
+import { fail, json } from './http.js';
+import { bodyOf } from './charts.js';
 import { Ledger } from './ledger.js';
 import { symOf } from './charts.js';
 import { ProviderError } from './net.js';
