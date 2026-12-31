@@ -80,8 +80,11 @@ const SIZES = (process.env.SIZES || '1440x900,884x1104,390x844').split(',').map(
   await until(`document.querySelectorAll('[data-cw-workspace] .ch-box').length >= 4`, 15000); await sleep(3500);
   const over = async () => { const r = await jj(`(() => { const r = document.querySelector('[data-cw-workspace] .ch-box').getBoundingClientRect(); return { x: r.left + r.width * .45, y: r.top + r.height * .4 }; })()`); for (const d of [0, 6, 12]) { await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x + d, y: r.y }); await sleep(60); } await sleep(250); };
   const reads = () => jj(`[...document.querySelectorAll('[data-ch-read]')].filter((e) => e.getClientRects().length).map((e) => e.textContent)`);
-  const r0 = await reads(); await over(); const r1 = await reads(); await shot('linked');
-  ok('the moment under the cursor shows on the other charts in sight', r1.filter((t, i) => i && t !== r0[i]).length >= 1, JSON.stringify([r0, r1]));
+  const r0 = await reads(); await over(); const own = await reads();
+  ok('only the chart under the cursor reads out (Tony 2026-12-31)', own[0] !== r0[0] && own.every((t, i) => !i || t === r0[i]), JSON.stringify([r0, own]));
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await sleep(300);
+  await js(`(await import('./TradeHub/ui/chart-link.js')).setLinked(true); return 1;`); await over(); const r1 = await reads(); await shot('linked');
+  ok('switched on in Display, the moment shows on the other charts in sight', r1.filter((t, i) => i && t !== r0[i]).length >= 1, JSON.stringify([r0, r1]));
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); await sleep(300); const r2 = await reads();
   ok('...and leaves with it', r2.every((t, i) => t === r0[i]), JSON.stringify(r2));
   await js(`(await import('./TradeHub/ui/chart-link.js')).setLinked(false); return 1;`); await over(); const r3 = await reads();
