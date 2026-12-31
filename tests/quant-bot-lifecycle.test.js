@@ -1137,3 +1137,24 @@ test('Shadow trials: a streak fade\'s record takes shorts held overnight, and no
   const s = (await request('/shadow')).strategies.find((x) => x.id === 'streak-fade-1d');
   assert.equal(s.summary.trades, 1);
 });
+
+test('2026-12-31: the page counts a trade as soon as it closes, a stopped strategy keeps the result of a trade it still held, and the book adds up to the Paper Journal', async (t) => {
+  const { conn, env, request } = await fixture(t);
+  const { review } = await life;
+  setMode(conn, 'paper');
+  addStrategy(conn, 'runner', { stage: 'paper' }); addStrategy(conn, 'gone', { stage: 'retired' });
+  conn.prepare("INSERT INTO strategy_life (id, version, stage, since, updated, trades, pnl) VALUES ('gone', 1, 'retired', 1, 1, 0, 0)").run();
+  addTrade(conn, 'runner', 0, 5); addTrade(conn, 'runner', 1, -2); addTrade(conn, 'gone', 2, 1.89);
+  addTrade(conn, 'runner', 3, 40);   // still open, with profit locked in on it: never counted as closed
+  conn.prepare("DELETE FROM bot_fills WHERE side = 'sell' AND price = 140").run();
+  conn.prepare("UPDATE bot_order_intents SET status = 'held', order_body = ? WHERE client_id = (SELECT client_id FROM bot_order_intents WHERE strategy = 'runner' ORDER BY requested DESC LIMIT 1)")
+    .run(JSON.stringify({ locks: [{ n: 1, from: 1, banked: 27.16 }] }));
+  const view = await request('/lifecycle'), by = (id) => view.strategies.find((x) => x.id === id);
+  assert.deepEqual([by('runner').trades, by('runner').pnl, by('runner').winRate, by('runner').open, by('runner').lockedIn], [2, 3, 0.5, 1, 27.16]);
+  assert.deepEqual([by('gone').trades, by('gone').pnl, by('gone').inactive], [1, 1.89, true]);
+  assert.deepEqual(view.book, { trades: 3, closed: 4.89, open: 1, lockedIn: 27.16 });
+  await review(env, ny(MON, '16:06'));
+  const row = conn.prepare("SELECT trades, wins, pnl FROM strategy_life WHERE id = 'gone'").get();
+  assert.deepEqual([row.trades, row.wins, row.pnl], [1, 1, 1.89]);
+  assert.equal(stageOf(conn, 'gone'), 'retired');
+});
