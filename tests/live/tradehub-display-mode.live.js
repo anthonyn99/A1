@@ -98,7 +98,7 @@ const worker = {
 
     await nav('journal');
     ok('Journal rendered', await until(`/AMD/.test(document.querySelector('#tradeboard-root').innerText)`, 10000));
-    for (const re of ['/^\\$407\\.00$/', '/^\\+\\$407\\.00$/', '/^\\+11\\.00%$/', '/^100%$/'])
+    for (const re of ['/^\\$407\\.00$/', '/^\\+\\$357\\.00$/', '/^\\+11\\.00%$/', '/^50%$/'])
       ok('on: ' + re + ' stays readable', (await blurred(re)) === false, await blurred(re));
     ok('on: no figure anywhere is blurred', await js(`return ![...document.querySelectorAll('.tb-money')].some(${isBlur})`));
     const seen = () => js(`return (document.querySelector('#tradeboard-root').innerText.match(/\\b(AMD|TSLA|META)\\b/g)||[]).filter(function(x,i,a){return a.indexOf(x)===i;}).sort().join();`);
