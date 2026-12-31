@@ -7,13 +7,18 @@
 //        failure), the stats come from Nasdaq and Finnhub (providers/nasdaq-stats.js, dossier part
 //        'stats', SUMMARY_TTL) with each field's source in `statSrc`; `yahoo` says why Yahoo was not
 //        used. Analysis then falls back to the dossier on the page, as before.
+//        Since 2026-12-31 Tony's PC brings Yahoo's answer once a day (Yahoo and, since December 16, Nasdaq refuse Cloudflare,
+//        and Finnhub alone left most of Key Stats empty): a copy it brought serves PC_TTL, and an older one still fills
+//        the fields the free routes lack.
+//   GET /summary/want  { want: [SYM…] }   what the PC should read now: tickers looked at in 14 days with no copy under PC_DUE
+//   POST /summary      { items: { SYM: quoteSummary's result }, none: [SYM…] } → { stored }   (A1-Priv tools/stats-feed.mjs)
 //   GET /heatmap?symbols=A,B,…[&fresh=1]  { items: { SYM: { cap, chg, price, t, name } }, asOf, src, missing }
 //        The Heat Map: up to HEAT_MAX symbols. Today's price and change from Alpaca's stock snapshots
 //        (200 a call), the share count from Nasdaq's screener (read daily by the PC, providers/screener.js),
 //        cap = shares × price. Yahoo's batch quote only when Alpaca fails and Yahoo is not known down.
 //        fresh=1 (the card's refresh button): no cached copy older than HEAT_FRESH_MS, and Yahoo tried even when resting.
 //        Kept in the edge cache HEAT_LIVE_S in market hours (04:00-20:00 New York), HEAT_QUIET_S outside.
-import { fail, json } from './http.js';
+import { fail, json, bodyOf } from './http.js';
 import { Ledger } from './ledger.js';
 import { symOf } from './charts.js';
 import { ProviderError } from './net.js';
@@ -25,6 +30,7 @@ import { shares as screenerShares } from '../providers/screener.js';
 import { stats as freeStats } from '../providers/nasdaq-stats.js';
 
 const HOUR = 3600_000;
+export const PC_TTL = 26 * HOUR, PC_DUE = 20 * HOUR, PC_KEEP = 10 * 24 * HOUR, WANT_MAX = 90, POST_MAX = 12;
 export const SUMMARY_TTL = 6 * HOUR, FAIL_TTL = HOUR, HEAT_MAX = 600, HEAT_LIVE_S = 120, HEAT_QUIET_S = 1800, HEAT_LAST_S = 86400, YAHOO_DOWN_S = 3600, HEAT_FRESH_MS = 15_000;
 /** One flag for every Yahoo route: a Yahoo failure is not tried again for an hour, for any symbol. */
 const DOWN_KEY = 'https://quant-api.cache/yahoo-down';
@@ -40,9 +46,11 @@ export async function getSummary(env, url, ctx, later) {
   if (sym.startsWith('^')) throw fail(400, 'symbol= (a stock or fund) is needed');
   const fresh = url.searchParams.get('fresh') === '1', now = Date.now();
   let row = null;
-  try { row = await env.DB.prepare("SELECT at, body, error, err_at FROM dossier_parts WHERE symbol = ? AND part = 'yahoo'").bind(sym).first(); }
+  try { row = await env.DB.prepare("SELECT at, src, body, error, err_at FROM dossier_parts WHERE symbol = ? AND part = 'yahoo'").bind(sym).first(); }
   catch (e) { if (!noTable(e)) throw e; }
   const facts = row && row.at > 0 ? parse(row.body) : null;
+  const byPc = !!facts && row.src === 'yahoo-pc', held = () => json({ ok: true, symbol: sym, src: 'yahoo', at: row.at, facts });
+  if (byPc && now - row.at < PC_TTL && !fresh) return held();
   if (facts && (now - row.at < SUMMARY_TTL) && !fresh) return json({ ok: true, symbol: sym, src: 'yahoo', at: row.at, facts });
   // A failure rests an hour (no call), and so does Yahoo itself once it refused anything, unless Tony asks again (fresh=1).
   let why = null;
@@ -65,14 +73,47 @@ export async function getSummary(env, url, ctx, later) {
         if (!/HTTP 404/.test(e.message)) await markDown(e.message);
       }
     }
+    // Refresh pressed and Yahoo refused this server again: the copy the PC brought today is still the best there is.
+    if (byPc && now - row.at < PC_TTL) return held();
     // B1: the stats from Nasdaq and Finnhub. Yahoo's last analysis (if any) still answers, marked by `failed`.
     const alt = await altStats(env, L, sym, now, fresh);
     if (alt && Object.keys(alt.stats).length) {
+      if (facts && facts.stats && now - row.at < PC_KEEP) for (const [k, v] of Object.entries(facts.stats)) if (alt.stats[k] == null && !DAY_FIELDS.has(k)) { alt.stats[k] = v; alt.statSrc[k] = 'yahoo'; }
       return json({ ok: true, symbol: sym, src: 'nasdaq', at: alt.at, facts: { analysis: facts ? facts.analysis : undefined, stats: alt.stats, statSrc: alt.statSrc }, analysisAt: facts ? row.at : null, failed: why, yahoo: why });
     }
     // The old facts (if any) still answer, marked with their time; the page says how old they are.
     return json({ ok: true, symbol: sym, src: 'yahoo', at: facts ? row.at : null, facts, failed: why });
   } finally { await later(ctx, L.flush(ctx)); }
+}
+
+/** A day's own numbers: an old copy's are another day's, so they never fill a gap. */
+const DAY_FIELDS = new Set(['open', 'prevClose', 'dayHigh', 'dayLow', 'volume', 'priceAt']);
+
+/** GET /summary/want: the tickers whose stats or dossier were read in the last 14 days and whose copy of Yahoo is due. */
+export async function getSummaryWant(env) {
+  const now = Date.now();
+  const r = await env.DB.prepare("SELECT DISTINCT symbol FROM dossier_parts WHERE part IN ('stats', 'calendar', 'yahoo') AND max(at, coalesce(err_at, 0)) > ? "
+    + "AND symbol NOT IN (SELECT symbol FROM dossier_parts WHERE part = 'yahoo' AND (at > ? OR (src = 'yahoo-pc' AND error = 'none' AND err_at > ?))) ORDER BY symbol LIMIT ?")
+    .bind(now - 14 * 24 * HOUR, now - PC_DUE, now - PC_DUE, WANT_MAX).all();
+  return json({ ok: true, want: (r.results || []).map((x) => x.symbol).filter((s) => !s.startsWith('^')) });
+}
+
+/** POST /summary: Yahoo's answers as the PC read them, kept as part 'yahoo'. `none` = Yahoo does not know it (asked again in PC_DUE). */
+export async function postSummary(env, req) {
+  const b = await bodyOf(req, 1_500_000), items = b && b.items, none = Array.isArray(b && b.none) ? b.none : [], now = Date.now();
+  if (!items || typeof items !== 'object' || Array.isArray(items)) throw fail(400, 'items is needed');
+  const stmts = [], stored = [];
+  for (const [k, x] of Object.entries(items).slice(0, POST_MAX)) {
+    const sym = symOf(k), f = x && typeof x === 'object' ? Y.summaryFacts(x, now) : null;
+    if (!f || !Object.keys(f.stats).length) continue;
+    stmts.push(env.DB.prepare("INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, 'yahoo', ?, 'yahoo-pc', ?, NULL, NULL) "
+      + 'ON CONFLICT (symbol, part) DO UPDATE SET at = excluded.at, src = excluded.src, body = excluded.body, error = NULL, err_at = NULL').bind(sym, now, JSON.stringify(f)));
+    stored.push(sym);
+  }
+  for (const k of none.slice(0, WANT_MAX)) stmts.push(env.DB.prepare("INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, 'yahoo', 0, 'yahoo-pc', '{}', 'none', ?) "
+    + "ON CONFLICT (symbol, part) DO UPDATE SET src = 'yahoo-pc', error = excluded.error, err_at = excluded.err_at").bind(symOf(k), now));
+  if (stmts.length) await env.DB.batch(stmts);
+  return json({ ok: true, stored });
 }
 
 /** The free routes' stats for `sym`, kept as dossier part 'stats' for SUMMARY_TTL → { at, stats, statSrc } or null. */

@@ -108,7 +108,7 @@ import { cortexAlerts } from './lib/cortex-alerts.js';
 import { freshPick, getCortexList, putCortexList, parsePick } from './lib/cortex-list.js';   // the watchlist Helios watches (2026-12-09)
 import { tellCouncil } from './lib/council-clock.js';
 import { dispatch } from './lib/dispatch.js';   // 2026-11-29: starts the GitHub runner on time (its own cron ran hours late)
-import { getSummary, getHeatmap } from './lib/stock.js';
+import { getSummary, getSummaryWant, postSummary, getHeatmap } from './lib/stock.js';
 
 export { DRAWINGS_MAX, DRAWINGS_BYTES, DRAWINGS_KEEP_MS } from './lib/charts.js';
 export { ALERTS_MAX } from './lib/alerts.js';
@@ -298,6 +298,8 @@ async function route(req, env, url, ctx) {
   if (p === '/macro' && m === 'POST') return postMacro(env, req);
   if (p === '/earnings' && m === 'GET') return getEarnings(env, url);
   // R7: the Analysis, Key Stats and Heat Map cards (lib/stock.js, Yahoo).
+  if (p === '/summary/want' && m === 'GET') return getSummaryWant(env);
+  if (p === '/summary' && m === 'POST') return postSummary(env, req);
   if (p === '/summary' && m === 'GET') return getSummary(env, url, ctx, later);
   if (p === '/heatmap' && m === 'GET') return getHeatmap(env, url, ctx, later);
   if (p === '/earnings/want' && m === 'GET') return getEarningsWant(env, url);
