@@ -9,6 +9,7 @@ import { scaleShares } from './size-learn.js';
  *  the drawdown fell from $511 to $249, and held back from $292 to $111 (docs/TradeHub/helios-refine-6.md §5). */
 export const DAY_SPLIT = 3;
 
+/** Every check a new Scanner entry passes before Helios takes it: { ok, why, qty, ... } (the bot and the Scanner page share it). */
 export function checkCandidate(p, exposure, limits = LIMITS, { session, earningsSoon = false, fractional = false } = {}) {
   const count = exposure.positions.filter((pos) => pos.strategy === p.strategy).length;
   if (count >= p.maxPositions) return { ok: false, why: 'Strategy position cap of ' + p.maxPositions };

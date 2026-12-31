@@ -224,7 +224,7 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
   const n0 = api.asked.length;
   await tab('market');
   ok('opening Market shows it at once', await until(`document.querySelector('[data-mk-score]') && document.querySelectorAll('[data-mk-sectors] .mk-tile').length === 12`, 8000));
-  ok('...built on a device, says the meta line', /on a device/.test(await js(`return document.querySelector('[data-mk-meta]').innerText;`)));
+  ok('...built on a device, says the meta line', /by this device/.test(await js(`return document.querySelector('[data-mk-meta]').innerText;`)));
   await sleep(1000);
   ok('...without building again (only the Macro card\'s SPY bars, never the universe\'s)', api.asked.slice(n0).every((a) => a.p !== '/bars' || /symbol=SPY&tf=1d/.test(a.q || '')) && api.asked.slice(n0).filter((a) => a.p === '/bars').length <= 2 && api.posted.snapshots.length === 1, api.asked.slice(n0).map((a) => a.p + (a.p === '/bars' ? a.q.slice(0, 22) : '')).join());
   api.state.snapshot = FIXTURE; api.state.watchlist = WATCHLIST;
