@@ -35,6 +35,28 @@ const ok = (name, cond, extra) => {
   const want = await nLevels();
 
   console.log('\n1. The full chart');
+  // Tony 2026-12-31: the first opening after a refresh showed white for a split second. Its stylesheet is held back here
+  // (as a cold load), and every frame until it opens is checked: nothing of the popup shows until it is dressed.
+  await until(BTN, 15000);
+  const flash = JSON.parse(await js(`return new Promise((done) => {
+    var out = { frames: 0, early: 0, white: 0, opened: false, rose: false }, t0 = performance.now(), l = null;
+    var add = document.head.append.bind(document.head);
+    document.head.append = function (n) { if (n && n.id === 'tbq-levels-map-css') { var href = n.href; n.removeAttribute('href'); setTimeout(function () { n.href = href; }, 350); } return add.apply(null, arguments); };
+    ${BTN}.click();
+    (function frame() {
+      var b = ${BOX};
+      if (b) { out.frames++;
+        var s = b.closest('.lvm-scrim'), cs = getComputedStyle(s), seen = cs.visibility !== 'hidden' && Number(cs.opacity) > 0.02, link = document.getElementById('tbq-levels-map-css');
+        if (seen && link.hasAttribute('data-loading')) out.early++;
+        if (seen) { out.opened = true;
+          if (b.getAnimations().some(function (a) { return a.playState === 'running'; })) out.rose = true;
+          for (const x of [b, ...b.querySelectorAll('button')]) { var m = /rgba?\\((\\d+), (\\d+), (\\d+)(?:, ([\\d.]+))?/.exec(getComputedStyle(x).backgroundColor); if (m && (m[4] === undefined || Number(m[4]) > 0.5) && Math.min(+m[1], +m[2], +m[3]) > 200) out.white++; } }
+      }
+      if (performance.now() - t0 > 1500) { document.head.append = add; done(JSON.stringify(out)); } else requestAnimationFrame(frame);
+    })();
+  });`));
+  ok('the first opening waits for its look: never shown early, never white, and it rises in', flash.opened && flash.frames > 5 && !flash.early && !flash.white && flash.rose, JSON.stringify(flash));
+  await js(`document.querySelector('[data-lvm-close]').click(); 1`); await sleep(200);
   ok('a press opens the popup and its chart draws', await openMap(), await js(`return ${BOX} ? JSON.stringify(${BOX}.dataset) : 'no popup';`));
   const d = JSON.parse(await js(`return JSON.stringify(${BOX}.dataset);`));
   ok(`every level the card holds is in the list (${want})`, await js(`return ${BOX}.querySelectorAll('[data-lvm-level]').length;`) === want);
