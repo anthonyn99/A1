@@ -138,7 +138,7 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
     console.log('\n2. Saving');
     await tabTo('money');
     await setField('limits.book', 4000);
-    ok('a changed limit is saved as Tony with its reason, and the page shows the new version', await until(`/Version 1 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.p === '/settings' && x.body.author === 'tony' && x.body.settings.limits && x.body.settings.limits.book === 4000 && x.body.settings.limits.maxDeployed === 2400 && x.body.settings.limits.maxPosition === 1200 && /book .*scaled/.test(x.body.reason)),
+    ok('a changed limit is saved as Tony with its reason, and the page shows the new version', await until(`/Version 1\\b/.test(${q('[data-ncx-glance="version"]')}.innerText)`, 6000) && bot.posted.some((x) => x.p === '/settings' && x.body.author === 'tony' && x.body.settings.limits && x.body.settings.limits.book === 4000 && x.body.settings.limits.maxDeployed === 2400 && x.body.settings.limits.maxPosition === 1200 && /book .*scaled/.test(x.body.reason)),
       JSON.stringify(bot.posted.slice(-1)));
     ok('...the risk line follows the new book ($10 to $50)', await until(`/\\$10 to \\$50 at risk/.test(${q('[data-ncx-group="money"]')}.innerText)`, 4000));
     const before = bot.posted.length;
@@ -146,19 +146,19 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
     await sleep(500);
     ok('deploying more than the book is refused on the page (no leverage), nothing sent, the field restored', bot.posted.length === before && await js(`return ${q('[data-ncx-field="limits.maxDeployed"]')}.value === '2400';`));
     await setField('limits.book', 250000);
-    ok('any book can be set: $250,000 scales the caps to $150,000 deployed and $75,000 a position', await until(`/Version 2 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.limits && x.body.settings.limits.book === 250000 && x.body.settings.limits.maxDeployed === 150000 && x.body.settings.limits.maxPosition === 75000));
+    ok('any book can be set: $250,000 scales the caps to $150,000 deployed and $75,000 a position', await until(`/Version 2\\b/.test(${q('[data-ncx-glance="version"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.limits && x.body.settings.limits.book === 250000 && x.body.settings.limits.maxDeployed === 150000 && x.body.settings.limits.maxPosition === 75000));
     await setField('limits.book', 4000);
-    await until(`/Version 3 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000);
+    await until(`/Version 3\\b/.test(${q('[data-ncx-glance="version"]')}.innerText)`, 6000);
     await setField('limits.styleShare.invest', 0);
-    ok('a style at 0% is saved as a share of 0 (long-term off)', await until(`/Version 4 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.limits && x.body.settings.limits.styleShare && x.body.settings.limits.styleShare.invest === 0));
+    ok('a style at 0% is saved as a share of 0 (long-term off)', await until(`/Version 4\\b/.test(${q('[data-ncx-glance="version"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.limits && x.body.settings.limits.styleShare && x.body.settings.limits.styleShare.invest === 0));
     ok('Batch 7 F4: the Traders table has all four desks, Scalp\'s share included, each with its slots', await js(`var g=${q('[data-ncx-group="styles"]')}; return /Traders/.test(g.textContent) && ['day','swing','invest','scalp'].every(function(k){return g.querySelector('[data-ncx-field="limits.styleShare.'+k+'"]') && g.querySelector('[data-ncx-field="lifecycle.slots.'+k+'"]');});`));
     await setField('lifecycle.kill.sleeveDD', 6);
-    ok('a lifecycle rule saves as a nested patch', await until(`/Version 5 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.lifecycle && x.body.settings.lifecycle.kill && x.body.settings.lifecycle.kill.sleeveDD === 6));
+    ok('a lifecycle rule saves as a nested patch', await until(`/Version 5\\b/.test(${q('[data-ncx-glance="version"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.lifecycle && x.body.settings.lifecycle.kill && x.body.settings.lifecycle.kill.sleeveDD === 6));
 
     // Batch 12 AQ8: what a daily-loss hit does, three outlined buttons, the chosen one pressed; a click saves it as Tony.
     ok('AQ8: the daily-loss choice shows three buttons, Pause pressed', await js(`var b=[...${q('[data-ncx-field="limits.dailyLossAction"]')}.querySelectorAll('button')]; return b.length === 3 && b[0].getAttribute('aria-pressed') === 'true' && /Pause entries/.test(b[0].textContent) && /Close everything/.test(b[2].textContent) && b.every(function(x){ return getComputedStyle(x).borderStyle !== 'none'; });`));
     await js(`${q('[data-ncx="loss-close-day"]')}.click(); return true;`);
-    ok('...a click saves it as Tony, as a limit', await until(`/Version 6 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.limits && x.body.settings.limits.dailyLossAction === 'close-day' && x.body.author === 'tony'));
+    ok('...a click saves it as Tony, as a limit', await until(`/Version 6\\b/.test(${q('[data-ncx-glance="version"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.limits && x.body.settings.limits.dailyLossAction === 'close-day' && x.body.author === 'tony'));
     ok('...and the chosen one is pressed after the redraw', await until(`${q('[data-ncx="loss-close-day"]')}.getAttribute('aria-pressed') === 'true'`, 4000));
 
     console.log('\n2b. Staying current (Batch 16 HR4)');
@@ -175,7 +175,7 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
       await js(`return ${q('[data-ncx-field="strategist.premarket"]')}.innerText;`));
     ok('...the last run is shown', await js(`return /Last run: Before the open, .* · ok · 2 proposals/.test(${q('[data-ncx-lastrun]')}.innerText);`), await js(`return ${q('[data-ncx-lastrun]')}.innerText;`));
     await setField('strategist.postclose', 'claude_code/opus');
-    ok('...picking a model saves it', await until(`/Version 7 ·/.test(${q('[data-ncx-group="status"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.strategist && x.body.settings.strategist.postclose === 'claude_code/opus'));
+    ok('...picking a model saves it', await until(`/Version 7\\b/.test(${q('[data-ncx-glance="version"]')}.innerText)`, 6000) && bot.posted.some((x) => x.body.settings && x.body.settings.strategist && x.body.settings.strategist.postclose === 'claude_code/opus'));
     // Tony 2026-12-05: the Claude Free fallback has its own two pickers, from the Free account's menu.
     ok('the Claude Free fallback has its pickers: the Free menu, models it can\'t use shown but not offered', await until(`(function(){
       var a = ${q('[data-ncx-field="strategist.free_premarket"]')}, b = ${q('[data-ncx-field="strategist.free_postclose"]')};
@@ -221,7 +221,7 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
       && bot.rechecks === 1 && /Halted: Tony pressed the kill switch/.test(await js(`return ${q('[data-ncx-group="status"]')}.innerText;`)));
     ok('History lists the changes, newest first, by you', await js(`var t=${q('[data-ncx-group="history"]')}.innerText; return /v8/.test(t) && t.indexOf('v8') < t.indexOf('v2') && /You ·/.test(t);`), await js(`return ${q('[data-ncx-group="history"]')}.innerText;`));
     await js(`${q('[data-ncx="undo"]')}.click(); 1`);
-    ok('Undo saves the previous version\'s settings as a new version (undoing Turn back on restores the stored off; Turn back on returns)', await until(`/Version 10 ·/.test(${q('[data-ncx-group="status"]')}.innerText) && !!${q('[data-ncx="turn-on"]')}`, 6000) && (() => { const x = bot.posted.filter((y) => y.p === '/settings').pop(); return /undo v9/.test(x.body.reason) && x.body.settings.mode === 'off'; })(),
+    ok('Undo saves the previous version\'s settings as a new version (undoing Turn back on restores the stored off; Turn back on returns)', await until(`/Version 10\\b/.test(${q('[data-ncx-glance="version"]')}.innerText) && !!${q('[data-ncx="turn-on"]')}`, 6000) && (() => { const x = bot.posted.filter((y) => y.p === '/settings').pop(); return /undo v9/.test(x.body.reason) && x.body.settings.mode === 'off'; })(),
       JSON.stringify(bot.posted.filter((y) => y.p === '/settings').pop()));
 
     console.log('\n5. Tablet and phone');
