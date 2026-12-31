@@ -17,7 +17,8 @@ const ok = (name, cond, extra) => {
 const DEC7 = 1796619600000, H = 3600000;
 const trade = (id, symbol, opened, pnl) => ({ id, strategy: 'scanner-go-day', version: 1, symbol, side: 'long', opened, closed: opened + H, pnl, r: pnl / 10, status: 'closed', stop: 95, target: 110, entry: 100,
   fills: [{ id: id + 'b', side: 'buy', at: opened, qty: 2, price: 100 }, { id: id + 's', side: 'sell', at: opened + H, qty: 2, price: 100 + pnl / 2 }] });
-const TRADES = [trade('d8', 'NVDA', DEC7 + 34 * H, 12), trade('d7b', 'SHOP', DEC7 + 12 * H, -30), trade('d7a', 'COIN', DEC7 + 10 * H, -6.91)];
+const later = Array.from({ length: 40 }, (_, i) => trade('l' + i, 'NVDA', DEC7 + (34 + 24 * (i % 4)) * H + i * 60000, i % 3 ? 2 : -3));
+const TRADES = [...later, trade('d7b', 'SHOP', DEC7 + 12 * H, -30), trade('d7a', 'COIN', DEC7 + 10 * H, -6.91)];
 
 (async () => {
   const api = quantApi(), bot = fakeBot(), base = api.mock.handle.bind(api.mock);
@@ -66,23 +67,32 @@ const TRADES = [trade('d8', 'NVDA', DEC7 + 34 * H, 12), trade('d7b', 'SHOP', DEC
 
     console.log('\nHelios Display (temp), and the journal\'s height');
     const subtab = (name) => js(`var b=[...document.querySelectorAll('[data-ncx-subs] [role="tab"]')].find(function(x){return x.textContent.trim().indexOf(${JSON.stringify(name)})===0;}); if(b) b.click(); return !!b;`);
-    const journal = () => js(`return JSON.stringify([...document.querySelectorAll('[data-cortex-tab] .tbj-tbl tbody .sym')].filter(function(e){return e.offsetParent;}).map(function(e){return e.textContent.trim();}));`);
+    const rows = `[...document.querySelectorAll('[data-ncx-journal] tbody tr:not(.tbj-day)')]`;
+    const journal = () => js(`return ${rows}.length + ' rows: ' + ${rows}.map(function(e){return e.innerText.split('\\n')[0];}).join().slice(0,300);`);
+    const has = (n, dec7) => `(function(){ var t=${rows}, x=t.filter(function(e){return /COIN|SHOP/.test(e.innerText);}).length; return t.length===${n} && x===${dec7}; })()`;
     await tab('cortex');
     await until(`document.querySelector('[data-ncx-subs]')`, 10000);
     ok('Journal opens', await subtab('Journal'));
-    ok('Paper lists all three trades', await until(`[...document.querySelectorAll('[data-cortex-tab] .tbj-tbl tbody .sym')].length===3`, 10000), await journal());
-    const box = JSON.parse(await js(`var t=[...document.querySelectorAll('[data-cortex-tab] .tbj-tbl')].find(function(e){return e.offsetParent;}), b=t&&t.querySelector('.tbv2-tb-body')||t; return JSON.stringify({ h: b?b.getBoundingClientRect().height:0, max: b?getComputedStyle(b).maxHeight:'', cls: b&&b.className });`));
-    ok('its scroll box may be 780px tall in a 1000px window', parseFloat(box.max) >= 779 || box.h >= 779, JSON.stringify(box));
+    await until(`document.querySelector('[data-ncx-journal] [data-journal-view]')`, 8000);
+    await js(`[...document.querySelectorAll('[data-ncx-journal] [data-journal-view] button')].find(function(b){return b.textContent.trim()==='Trades';}).click(); 1`);
+    ok('Paper lists all 42 trades, two of them December 7', await until(has(42, 2), 10000), await journal());
+    const box = () => js(`var r=document.querySelector('.tbj-tbl tbody tr:not(.tbj-day)'), b=r; while(b && !(b.scrollHeight>b.clientHeight+2 && /auto|scroll/.test(getComputedStyle(b).overflowY))) b=b.parentElement; return b ? Math.round(b.getBoundingClientRect().height) : 0;`);
+    const tall = async () => { for (let i = 0; i < 20; i++) { if (await box() >= 779) return true; await sleep(150); } return false; };
+    ok('its scroll box is at least 780px tall in a 1000px window', await tall(), await box());
+    await size(1440, 640); await sleep(600);
+    const small = await box();
+    ok('...and 560px in a short window', small >= 559, small);
+    await size(1440, 1000); await sleep(400);
     await shot('helios-journal-off');
     await js(`document.querySelector('[data-ncx-settings-btn]').click(); 1`);
     ok('Helios settings has the Helios Display switch, off', await until(`document.querySelector('[data-ncx-helios-display]')`, 8000) && await js(`return !document.querySelector('[data-ncx-helios-display]').checked;`));
     await js(`document.querySelector('[data-ncx-helios-display]').scrollIntoView({block:'center'}); 1`); await sleep(400);
     await shot('helios-display-setting');
     await js(`document.querySelector('[data-ncx-helios-display]').click(); 1`);
-    ok('on: the journal keeps only the December 8 trade', await until(`(function(){var s=[...document.querySelectorAll('[data-cortex-tab] .tbj-tbl tbody .sym')]; return s.length===1 && s[0].textContent.trim()==='NVDA';})()`, 8000), await journal());
+    ok('on: the journal leaves out the two December 7 trades', await until(has(40, 0), 8000), await journal());
     ok('...and the switch is remembered', await js(`return localStorage.getItem('tradehub_helios_display')==='1' && document.querySelector('[data-ncx-helios-display]').checked;`));
     await js(`document.querySelector('[data-ncx-helios-display]').click(); 1`);
-    ok('off: all three are back', await until(`[...document.querySelectorAll('[data-cortex-tab] .tbj-tbl tbody .sym')].length===3`, 8000), await journal());
+    ok('off: they are back', await until(has(42, 2), 8000), await journal());
     ok('...and nothing is left behind', await js(`return localStorage.getItem('tradehub_helios_display')===null;`));
     const real = errs.filter((e) => !/firebase|gstatic|googleapis|Failed to fetch|NetworkError|appCheck/i.test(e));
     ok('no page errors', !real.length, real.join(' | '));
