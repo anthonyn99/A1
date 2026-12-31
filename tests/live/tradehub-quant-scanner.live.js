@@ -121,7 +121,7 @@ function seed(id, verdict, o = {}) {
     ok('ten times the capital saved in Helios settings: every card follows at once, from one read', !r.bad.length && r.l.some((x) => x.size > before[x.s.id]) && api.posted.marksReads === reads + 1, JSON.stringify([r.bad.slice(0, 1), api.posted.marksReads - reads]));
     await save({ maxPosition: 1000 }); await sleep(900); r = await right();
     ok('...a smaller position cap holds them down and is named on the card', !r.bad.length && r.l.some((x) => x.note === '$1,000 position cap'), JSON.stringify(r.l.map((x) => x.note).slice(0, 6)));
-    ok('...the names fit their tile', !r.l.some((x) => x.cut)); await shot('scanner-size');
+    ok('...the names fit their tile', !r.l.some((x) => x.cut)); await js(`document.querySelector('[data-sc-sig="swatch001"] [data-sc-size]').scrollIntoView({ block: 'center' }); return 1;`); await sleep(300); await shot('scanner-size');
     api.state.heliosBook = { ...api.state.heliosBook, positions: Array.from({ length: 6 }, (_, i) => ({ sym: 'Z' + i, side: 'long', qty: 1, price: 10, stop: 9, style: 'swing', strategy: 'x' })) };
     await save({ maxPosition: 1500 }); await sleep(900); r = await right();
     ok('a full book says so: the size stays, "No room now" under it', !r.bad.length && r.l.some((x) => x.note === 'No room now' && /6 positions open/.test(x.title)), JSON.stringify(r.l.map((x) => x.note).slice(0, 6)));

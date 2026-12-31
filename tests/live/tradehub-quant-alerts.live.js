@@ -99,17 +99,18 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-tal-unread]').click(); 1`); await until(`!!document.querySelector('[data-tal-fire="2"]')`, 4000);
     // Mark read, one at a time (Tony 2026-12-31): an alert, a group, a day; a check beside Clear, only while unread.
     const count = () => js(`var n=document.querySelector('${bell} [data-tal-count]'); return !n || n.hidden ? '0' : n.textContent;`), lastSeen = () => JSON.stringify((api.posted.seenBodies || []).slice(-1)[0]);
+    const posted = async (want) => { for (let i = 0; i < 30 && lastSeen() !== want; i++) await sleep(100); return lastSeen() === want; };   // the page changes at once, the save follows
     const cols = () => js(`return [...document.querySelectorAll('.tac-row')].map(function(r){var t=r.querySelector('.tac-time'),b=r.querySelector('.tac-rb'); if(!t||!b||!b.getClientRects().length) return 'ok'; var a=t.getBoundingClientRect(),z=b.getBoundingClientRect(),R=r.getBoundingClientRect(),k=[...b.children].map(function(x){return x.getBoundingClientRect();}); return a.right<=z.left+1 && z.right<=R.right && z.top>=R.top && z.bottom<=R.bottom+1 && (k.length<2 || k[0].right<=k[1].left+.5 || k[0].bottom<=k[1].top+.5) ? 'ok' : r.dataset.talRow+JSON.stringify([a.right,z.left,z.right,R.right,z.top,R.top,z.bottom,R.bottom]);}).join();`);
     ok('Mark read is offered on what is unread only (the test send and the NVDA group), beside Clear, over nothing', await js(`return [...document.querySelectorAll('[data-tal-read],[data-tal-read-stack]')].length === 2 && !!document.querySelector('[data-tal-row="6"] [data-tal-read]');`) && /^(ok,?)+$/.test(await cols()), await cols());
     await js(`document.querySelector('[data-tal-row="6"] [data-tal-read]').click(); 1`);
-    ok('...one alert read: only that one is posted, the popup stays, the bell says 1', await until(`!document.querySelector('[data-tal-row="6"].is-unread') && !document.querySelector('[data-tal-row="6"] [data-tal-read]') && !!document.querySelector('[data-tal-list]')`, 3000) && lastSeen() === '{"ids":[6]}' && await count() === '1', lastSeen() + ' ' + await count());
+    ok('...one alert read: only that one is posted, the popup stays, the bell says 1', await until(`!document.querySelector('[data-tal-row="6"].is-unread') && !document.querySelector('[data-tal-row="6"] [data-tal-read]') && !!document.querySelector('[data-tal-list]')`, 3000) && await posted('{"ids":[6]}') && await count() === '1', lastSeen() + ' ' + await count());
     await js(`document.querySelector('[data-tal-read-stack]').click(); 1`);
-    ok('...a group read at once: its unread one is posted, the bell clears', await until(`!document.querySelector('.tac-stack.is-unread')`, 3000) && (await sleep(300), true) && lastSeen() === '{"ids":[4]}' && await count() === '0', lastSeen() + ' ' + await count());
+    ok('...a group read at once: its unread one is posted, the bell clears', await until(`!document.querySelector('.tac-stack.is-unread')`, 3000) && (await sleep(300), true) && await posted('{"ids":[4]}') && await count() === '0', lastSeen() + ' ' + await count());
     ok('...a day with nothing unread offers no Mark read', await js(`return !document.querySelector('[data-tal-readday]');`));
     for (const f of api.state.alertFires) if (f.id === 6 || f.id === 4) f.seen = false;
     await js(`document.querySelector('[data-tal-filter="price"]').click(); 1`); await sleep(400); await js(`document.querySelector('[data-tal-filter="all"]').click(); 1`);
     await until(`!!document.querySelector('[data-tal-readday]')`, 4000); await js(`document.querySelector('[data-tal-readday]').click(); 1`);
-    ok('...a day read at once', await until(`!document.querySelector('.tac-row.is-unread, .tac-stack.is-unread, [data-tal-readday]')`, 3000) && lastSeen() === '{"ids":[6,4]}', lastSeen());
+    ok('...a day read at once', await until(`!document.querySelector('.tac-row.is-unread, .tac-stack.is-unread, [data-tal-readday]')`, 3000) && await posted('{"ids":[6,4]}'), lastSeen());
     // A press on an alert marks it read: opened again, it is read.
     for (const f of api.state.alertFires) if (f.id === 6 || f.id === 4) f.seen = false;
     await js(`document.querySelector('[data-tal-filter="price"]').click(); 1`); await sleep(400); await js(`document.querySelector('[data-tal-filter="all"]').click(); 1`);
@@ -117,7 +118,7 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-tal-fire="4"]') || document.querySelector('[data-tal-stack]').click(); 1`); await until(`!!document.querySelector('[data-tal-fire="4"]')`, 3000);
     await shot(`alerts-read-${w}`);
     await js(`document.querySelector('[data-tal-fire="4"]').click(); document.querySelector('${bell}').click(); 1`);   // reopened at once
-    ok('a press on an alert marks it read, even with the popup opened again at once', await until(`!!document.querySelector('[data-tal-stack]')`, 5000) && await js(`return !document.querySelector('.tac-stack.is-unread');`) && lastSeen() === '{"ids":[4]}', lastSeen());
+    ok('a press on an alert marks it read, even with the popup opened again at once', await until(`!!document.querySelector('[data-tal-stack]')`, 5000) && await js(`return !document.querySelector('.tac-stack.is-unread');`) && await posted('{"ids":[4]}'), lastSeen());
     await until(`!!document.querySelector('.cpw-scrim')`, 8000); await js(`var x=document.querySelector('[data-cpw-close]'); if(x) x.click(); 1`);
     await until(`!!document.querySelector('.tac-row[data-tal-row="2"]')`, 3000);
     // Clear: one, after a confirm; "No" keeps it.

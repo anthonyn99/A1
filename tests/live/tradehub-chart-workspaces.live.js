@@ -308,7 +308,7 @@ const q = (value) => JSON.stringify(value);
       await mouse('mouseReleased', x0);
       await check('A real press on X empties the name, keeps the box open and the caret in it', nameIs('') + " && document.activeElement === document.querySelector('[data-cw-name]') && document.querySelector('[aria-label=\"Save workspace name\"]').disabled");
       await c.send('Input.insertText', { text: 'Dragged' });
-      const from = await at('[data-cw-name]', .55), pane = await at('.cw-pane'), to = { x: pane.x, y: from.y + 170 };
+      const from = await at('[data-cw-name]', .08), pane = await at('.cw-pane'), to = { x: pane.x, y: from.y + 170 };
       await mouse('mouseMoved', from, { button: 'none' }); await mouse('mousePressed', from);
       for (let i = 1; i <= 6; i++) await mouse('mouseMoved', { x: from.x + (to.x - from.x) * i / 6, y: from.y + (to.y - from.y) * i / 6 }, { buttons: 1 });
       await mouse('mouseReleased', to); await new Promise((r) => setTimeout(r, 200));
