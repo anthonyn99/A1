@@ -3343,12 +3343,18 @@ TB.jr = {
     closed.forEach(t => { run += TB.jr.pnl(t); pts.push(run); });
     const W = 1000, H = 200, padX = 8, padTop = 12, padBot = 18;
     const min = Math.min(...pts, 0), max = Math.max(...pts, 0), range = (max - min) || 1;
-    const x = i => padX + (i / (pts.length - 1)) * (W - padX * 2);
+    // The x-axis is time, not trade number (TradeHub's, 2026-12-31). pts[0] is the zero
+    // before the first trade. Trades that all closed on one day spread evenly.
+    const ts = closed.map(t => Date.parse(String(t.date || "").slice(0, 10) + "T12:00:00"));
+    const t0 = ts[0], tSpan = ts[ts.length - 1] - t0, timed = tSpan > 0 && ts.every(Number.isFinite);
+    const x = i => padX + (timed ? (ts[Math.max(0, i - 1)] - t0) / tSpan : i / (pts.length - 1)) * (W - padX * 2);
     const y = v => padTop + (1 - (v - min) / range) * (H - padTop - padBot);
-    const line = pts.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+    // Realized P&L only moves when a trade closes, so the line holds level until then.
+    const steps = pts.flatMap((v, i) => (i ? [`${x(i).toFixed(1)},${y(pts[i - 1]).toFixed(1)}`] : []).concat(`${x(i).toFixed(1)},${y(v).toFixed(1)}`));
+    const line = steps.join(" ");
     const zeroY = y(0);
     const area = `M ${x(0).toFixed(1)},${zeroY.toFixed(1)} L ` +
-      pts.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" L ") +
+      steps.join(" L ") +
       ` L ${x(pts.length - 1).toFixed(1)},${zeroY.toFixed(1)} Z`;
     const color = run >= 0 ? "var(--green)" : "var(--red)";
     host.innerHTML = `
@@ -3375,7 +3381,8 @@ TB.jr = {
       const sgn = v => (v >= 0 ? "+" : "−") + U.money(Math.abs(v));
       const at = clientX => {
         const r = svg.getBoundingClientRect(); if (!r.width) return;
-        const i = Math.max(1, Math.min(pts.length - 1, Math.round((clientX - r.left) / r.width * (pts.length - 1))));
+        const mx = (clientX - r.left) / r.width * W; let i = 1;
+        for (let k = 2; k < pts.length; k++) if (Math.abs(x(k) - mx) <= Math.abs(x(i) - mx)) i = k;   // a tie: the later trade
         const t = closed[i - 1], px = x(i) / W * r.width, py = y(pts[i]) / H * r.height;
         dot.style.left = px + "px"; dot.style.top = py + "px"; dot.style.background = color; dot.hidden = false;
         tip.innerHTML = `<b class="${U.pnClass(pts[i])}">${sgn(pts[i])}</b><span>${U.esc(TB.jr._shortDay(t.date))} · ${U.esc(t.symbol || "")}</span><span>trade ${sgn(TB.jr.pnl(t) || 0)}</span>`;
