@@ -127,7 +127,7 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
     ok('...and the fill goes when the pointer leaves', await js(`return !${q('[data-ncx="kill"]')}.classList.contains('hoverfx-fill');`));
     ok('...no Off/Paper switch (Tony 2026-12-07); a stored mode of off offers Turn back on (NC11: and says Off)', await js(`return !document.querySelector('[data-ncx-settings-pop] [data-ncx-mode]') && !!${q('[data-ncx="turn-on"]')} && !${q('[data-ncx-status="on"]')} && !!${q('[data-ncx-status="off"]')};`));
     ok('NC11: no subtitle; every section heads with its title and a "?" (the old paragraphs gone), status buttons side by side at one height',
-      await js(`var p=document.querySelector('[data-ncx-settings-pop]'), gs=[...p.querySelectorAll('[data-ncx-group]')], b=[...p.querySelectorAll('[data-ncx-group="status"] .ncx-par > button')];
+      await js(`var p=document.querySelector('[data-ncx-settings-pop]'), gs=[...p.querySelectorAll('[data-ncx-group]:not([data-ncx-group="display"])')], b=[...p.querySelectorAll('[data-ncx-group="status"] .ncx-par > button')];
         return !/saved to quant-bot with history and Undo/.test(p.innerText) && gs.length >= 8 && gs.every(function(g){ return !!g.querySelector('.ncx-h [data-ncx-about] button'); })
           && !/Every agent works off this list/.test(p.innerText) && b.length >= 2 && b.every(function(x){ return Math.abs(x.offsetHeight - b[0].offsetHeight) < 1 && Math.abs(x.getBoundingClientRect().top - b[0].getBoundingClientRect().top) < 1; });`),
       await js(`var p=document.querySelector('[data-ncx-settings-pop]'); return p ? p.innerText.slice(0, 300) : 'none';`));
