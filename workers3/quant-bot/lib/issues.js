@@ -31,6 +31,7 @@ export const JOBS = {
   knowledge: { agent: 'researcher', label: 'Knowledge pack', severity: 'warn', what: 'the Scouts\' facts pack was not rebuilt' },
   mirror: { agent: 'researcher', label: 'Report mirror', severity: 'warn', what: 'Analysis reports were not copied for the Scouts' },
   refresh: { agent: 'researcher', label: 'Refreshes', severity: 'warn', what: 'A source Helios asked to refresh could not be refreshed; it works from the older copy' },
+  stats: { agent: 'data', label: 'Key stats', severity: 'info', what: 'Yahoo\'s key stats and analyst targets were not read by the PC; the cards keep the last copy' },   // 2026-12-31, A1-Priv tools/stats-feed.mjs
   forecasts: { agent: 'quant', label: 'Market forecasts', severity: 'warn', what: 'the day\'s forecasts (Days like today, Streaks) were not written or graded' },   // Batch 16 HR5
   outlook: { agent: 'quant', label: 'Daily outlook', severity: 'warn', what: 'the day\'s outlook was not written or graded' },   // HR6
   macro: { agent: 'researcher', label: 'Macro figures', severity: 'warn', what: 'FRED\'s yields, credit and release figures were not read; Helios works from the last ones' },   // HR11 (A1-Priv tools/macro-feed.mjs)
@@ -50,7 +51,7 @@ export const JOBS = {
   'night-guard': { agent: 'guardian', label: 'Overnight guard', severity: 'error', what: 'the overnight mental stop did not run' },
   'night-guard-live': { agent: 'guardian', label: 'Live overnight guard', severity: 'error', what: 'the overnight mental stop did not run on Live' },
 };
-export const PC_JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'knowledge', 'mirror', 'study', 'sources', 'calibration', 'refresh', 'forecasts', 'outlook', 'macro', 'open'];
+export const PC_JOBS = ['scan', 'replay', 'shadow', 'retest', 'tune', 'web', 'knowledge', 'mirror', 'study', 'sources', 'calibration', 'refresh', 'forecasts', 'outlook', 'macro', 'stats', 'open'];
 const DESKS = ['day', 'swing', 'invest', 'scalp'];
 const DESK_NAME = { day: 'Day', swing: 'Swing', invest: 'Invest', scalp: 'Scalp' };
 

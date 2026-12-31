@@ -30,6 +30,7 @@ function fakeDb() {
     async all() {
       if (/FROM usage WHERE day = \?/.test(sql)) return { results: [...usage].map(([service, n]) => ({ service, n })) };
       if (/FROM provider_health/.test(sql) || /FROM meta WHERE k (LIKE|>= 'lat:')/.test(sql)) return { results: [] };
+      if (/^SELECT DISTINCT symbol FROM dossier_parts/.test(sql)) { db.wantArgs = args; return { results: [{ symbol: 'AMD' }, { symbol: '^VIX' }] }; }
       throw new Error('all: ' + sql);
     },
     async run() {
@@ -42,6 +43,8 @@ function fakeDb() {
       }
       if (/^INSERT INTO dossier_parts .*VALUES \(\?, 'yahoo', \?, 'yahoo', \?, NULL, NULL\)/.test(sql)) { parts.set(args[0], { at: args[1], body: args[2], error: null, err_at: null }); return {}; }
       if (/^INSERT INTO dossier_parts .*VALUES \(\?, 'stats', \?, 'nasdaq', \?, NULL, NULL\)/.test(sql)) { stats.set(args[0], { at: args[1], body: args[2] }); return {}; }
+      if (/^INSERT INTO dossier_parts .*VALUES \(\?, 'yahoo', \?, 'yahoo-pc', \?, NULL, NULL\)/.test(sql)) { parts.set(args[0], { at: args[1], src: 'yahoo-pc', body: args[2], error: null, err_at: null }); return {}; }
+      if (/^INSERT INTO dossier_parts .*VALUES \(\?, 'yahoo', 0, 'yahoo-pc', '\{\}', 'none', \?\)/.test(sql)) { const old = parts.get(args[0]); parts.set(args[0], { ...(old || { at: 0, body: '{}' }), src: 'yahoo-pc', error: 'none', err_at: args[1] }); return {}; }
       throw new Error('run: ' + sql);
     },
   });
@@ -126,8 +129,8 @@ globalThis.fetch = async (url, o = {}) => {
   const S = await import(pathToFileURL(path.join(__dirname, '..', 'workers2', 'quant-api', 'lib', 'stock.js')).href);
   const worker = W8.default;
   const KEY = 'orca_sk_test_stock_0123456789', hash = crypto.createHash('sha256').update(KEY).digest('hex');
-  const call = async (env, p, { key = KEY } = {}) => {
-    const r = await worker.fetch(new Request('https://quant-api.test' + p, { headers: key ? { authorization: 'Bearer ' + key } : {} }), env, null);
+  const call = async (env, p, { key = KEY, post = null } = {}) => {
+    const r = await worker.fetch(new Request('https://quant-api.test' + p, { ...(post ? { method: 'POST', body: JSON.stringify(post) } : {}), headers: key ? { authorization: 'Bearer ' + key } : {} }), env, null);
     let j = null; try { j = await r.json(); } catch (e) {}
     return { status: r.status, body: j };
   };
@@ -191,6 +194,25 @@ globalThis.fetch = async (url, o = {}) => {
   r = await call(env, '/summary?symbol=QQQQ');
   ok('a symbol neither source knows: the old answer (no facts, `failed`)', r.status === 200 && r.body.facts === null && !!r.body.failed, JSON.stringify(r.body).slice(0, 200));
   clearDown();
+
+  console.log('\nYahoo brought by the PC (Tony 2026-12-31: Key Stats mostly empty)');
+  {
+    const env2 = { DB: fakeDb(), ALLOWED_KEYS: hash, FINNHUB_KEY: 'fh_test' };
+    Y.reset(); Y.down = true; N.down = false;
+    let q = await call(env2, '/summary/want');
+    ok('the tickers due are listed, indexes left out', q.status === 200 && q.body.want.join() === 'AMD' && env2.DB.wantArgs.length === 4, JSON.stringify(q.body));
+    ok('...and posting needs the key', (await call(env2, '/summary', { key: null, post: { items: {} } })).status === 401);
+    q = await call(env2, '/summary', { post: { items: { MU: SNDK, BAD: {} }, none: ['ZZZZ'] } });
+    ok('what the PC read is kept; an empty answer is not', q.body.stored.join() === 'MU' && env2.DB.parts.get('MU').src === 'yahoo-pc' && env2.DB.parts.get('ZZZZ').error === 'none', JSON.stringify(q.body));
+    q = await call(env2, '/summary?symbol=MU');
+    ok('the card gets float, average volume and forward P/E, with no call to Yahoo', q.body.src === 'yahoo' && !q.body.failed && q.body.facts.stats.float === 140.39e6 && q.body.facts.stats.avgVol3m === 10560000 && q.body.facts.stats.peFwd === 2.67 && Y.calls.length === 0, JSON.stringify(q.body).slice(0, 300));
+    q = await call(env2, '/summary?symbol=MU&fresh=1');
+    ok('Refresh with Yahoo refusing: today\'s copy, not the thin fallback', q.body.src === 'yahoo' && q.body.facts.stats.float === 140.39e6);
+    env2.DB.parts.get('MU').at = Date.now() - 40 * 3600_000; clearDown();
+    q = await call(env2, '/summary?symbol=MU');
+    ok('an older copy (the PC off for a day) still fills what the free routes lack, never its old day', q.body.src === 'nasdaq' && q.body.facts.stats.float === 140.39e6 && q.body.facts.statSrc.float === 'yahoo' && q.body.facts.stats.open === undefined, JSON.stringify(q.body.facts.stats));
+    Y.reset(); clearDown();
+  }
 
   console.log('\n/heatmap (B1): Alpaca x Nasdaq share counts; Yahoo as the fallback');
   EDGE.clear(); Y.reset(); AP.calls.length = 0; N.calls.length = 0;
