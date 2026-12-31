@@ -224,7 +224,30 @@ const q = (value) => JSON.stringify(value);
       `${ws}?.dataset.cwWorkspace === ${q(last.id)} && window.__warmCharts[${q(last.id)}].every(c => ${ws}.__charts.charts().includes(c) && c.info().bars > 0) && ${liveExtras}.has(${q(last.symbol)})`);
     assert.equal(historyReads(), beforeAway, 'Returning to Charts made extra history reads');
   }
+  /** The workspace in its own window, at every size (Tony 2026-12-31): no strip on the left, nothing cut, nothing under a button. */
+  async function checkPopout() {
+    await tab('charts');
+    assert((await run('workspaces.create', { name: 'Trackers' })).ok);
+    const id = await js('return window._tbOps.chartWorkspace.current();');
+    assert((await run('workspaces.addCharts', { symbols: 'US10Y,US2Y,CLMAIN,BZMAIN,VIX,DXY,SOXX,NQMAIN,HGMAIN' })).ok);
+    await until(`${ws}.querySelectorAll('[data-home-card=chart]').length === 9`);
+    await new Promise((r) => setTimeout(r, 1500));
+    await c.send('Page.navigate', { url: URL + '?chartWorkspace=' + id });
+    await check('The pop-out opens with its nine charts', `document.querySelector('[data-detached]') && ${ws}?.querySelectorAll('[data-home-card=chart]').length === 9`);
+    for (const [w, h] of [[1500, 900], [1049, 800], [900, 800], [760, 800], [600, 800], [480, 760], [390, 760]]) {
+      await size(w, h); await new Promise((r) => setTimeout(r, 900));
+      await js(`document.querySelectorAll('.cw-chart-caption .ch-px').forEach((n, i) => { if (i === 7) n.textContent = '27700.75'; }); return 1;`);
+      const r = await js(`const box = (n) => n.getBoundingClientRect(), W = document.querySelector('.cw-window'), wb = box(W), bar = box(document.querySelector('.cw-chrome')), cards = [...${ws}.querySelectorAll('.lay-card')].map(box);
+        const under = [...${ws}.querySelectorAll('.lay-card')].filter((el) => { const p = el.querySelector('.cw-chart-caption .ch-px'), b = el.querySelector('.lay-help'); return p && b && b.offsetWidth && box(p).right > box(b).left + .5; }).length;
+        const cut = [...${ws}.querySelectorAll('.cw-chart-caption .ch-px')].filter((p) => p.scrollWidth > p.clientWidth + 1).length;
+        return { dev: document.documentElement.dataset.dev, cls: ${ws}.querySelector('.lay')?.dataset.cls, win: wb.left, bar: bar.left, left: Math.min(...cards.map((b) => b.left)), right: innerWidth - Math.max(...cards.map((b) => b.right)), side: W.scrollWidth - W.clientWidth, cols: new Set(cards.map((b) => Math.round(b.left))).size, card: Math.round(Math.min(...cards.map((b) => b.width))), under, cut };`);
+      await shot('popout-' + w);
+      assert(r.win === 0 && r.bar <= 10 && r.left <= 10 && r.right <= 24 && r.side <= 0 && !r.under && !r.cut, w + ' px pop-out: ' + JSON.stringify(r));
+      console.log('  ok ' + w + ' px pop-out fills its window ' + JSON.stringify(r));
+    }
+  }
   try {
+    if (process.env.TH_CHART_POPOUT_ONLY) { await size(1280, 1024); await boot({ watchlist: ['AMD'], docs: {} }); await checkPopout(); return; }
     for (const [width, height] of [[1280, 1024], [820, 1050], [390, 844]]) {
       console.log('\n' + width + ' px');
       await size(width, height);
@@ -285,7 +308,7 @@ const q = (value) => JSON.stringify(value);
       await mouse('mouseReleased', x0);
       await check('A real press on X empties the name, keeps the box open and the caret in it', nameIs('') + " && document.activeElement === document.querySelector('[data-cw-name]') && document.querySelector('[aria-label=\"Save workspace name\"]').disabled");
       await c.send('Input.insertText', { text: 'Dragged' });
-      const from = await at('[data-cw-name]', .55), to = { x: from.x - 260, y: from.y + 170 };
+      const from = await at('[data-cw-name]', .55), pane = await at('.cw-pane'), to = { x: pane.x, y: from.y + 170 };
       await mouse('mouseMoved', from, { button: 'none' }); await mouse('mousePressed', from);
       for (let i = 1; i <= 6; i++) await mouse('mouseMoved', { x: from.x + (to.x - from.x) * i / 6, y: from.y + (to.y - from.y) * i / 6 }, { buttons: 1 });
       await mouse('mouseReleased', to); await new Promise((r) => setTimeout(r, 200));
@@ -457,6 +480,7 @@ const q = (value) => JSON.stringify(value);
         console.log('  ok Detached window leaves the original TradeHub tab alone');
       }
     }
+    await size(1280, 1024); await boot({ watchlist: ['AMD'], docs: {} }); await checkPopout();
     console.log('\nChart workspace browser checks passed. ' + market.asked.filter((r) => r.p === '/bars').length + ' bar requests during all scenarios.');
   } finally { c.ws.close(); }
 })().catch((e) => { console.error(e); process.exitCode = 1; });
