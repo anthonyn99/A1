@@ -128,6 +128,7 @@ function seed(id, verdict, o = {}) {
   await js(`document.querySelector('[data-sc-view="score"]').click(); return 1;`);
   await sleep(200);
   ok('Scorecard: a summary strip, then "Measured on history" with an EV range per setup and tinted equity curves (never black)', await js(`var e=document.querySelector('[data-sc-measured]'); if(!e) return false; var lines=[...e.querySelectorAll('.sc2-line')]; return document.querySelectorAll('.sc2-stat').length === 4 && e.querySelectorAll('.sc2-row:not(.sc2-rhead)').length === 5 && e.querySelectorAll('.sc2-ev-track').length === 5 && lines.length === 5 && lines.every(function(l){ var c=getComputedStyle(l); return c.fill === 'none' && c.stroke !== 'rgb(0, 0, 0)' && c.stroke !== 'none'; }) && /An edge/.test(e.textContent) && /Small sample/.test(e.textContent);`));
+  ok('...it is the first section, right under the summary (Tony 2026-12-31)', await js(`return !!document.querySelector('[data-sc-score]>.sc2-sum+[data-sc-measured]');`));
   ok('HR7: the live record is the whole stored one, not just the signals on screen', await js(`var t=document.querySelector('[data-sc-live]').innerText; return /1200/.test(t) && /90 days/.test(t);`), await js(`return document.querySelector('[data-sc-live]').innerText;`));
   ok('...What pays, before and after costs; kinds with no trades yet are left out', await js(`var k=[...document.querySelectorAll('[data-sc-pay]')].map(function(x){return x.dataset.scPay;}).join(); return k==='wide,tight,long,short' && /0\\.9%/.test(document.querySelector('[data-sc-pays]').innerText);`));
   ok('...What it changed lists the Scanner\'s own changes', await js(`return /10% tighter/.test(document.querySelector('[data-sc-changes]').innerText);`));
@@ -147,7 +148,8 @@ function seed(id, verdict, o = {}) {
   ok('...its entry, stop and targets are drawn on the chart, each named with its price (Tony 2026-12-31: as an open Helios position)', await until(`/^Entry [\\d.]+ · Stop [\\d.]+ · Target( 1)? [\\d.]+/.test(document.querySelector('[data-tkp] [data-ch-signal]')?.dataset.chSignal || '')`, 15000),
     await js(`return document.querySelector('[data-tkp] [data-ch-signal]')?.dataset.chSignal || 'none';`));
   ok('...and not a second time on the price axis', await js(`return ![...document.querySelectorAll('[data-tkp] .ch-tag')].some(function(x){return x.style.display!=='none' && ['entry','target','target2','stop'].includes(x.dataset.kind);});`));
-  await sleep(900); if (process.env.SHOTS_DIR) await shot('signal-1280');
+  await js(`document.querySelector('[data-tkp] [data-ch-signal]').scrollIntoView({block:'center'}); return 1;`); await sleep(900); if (process.env.SHOTS_DIR) await shot('signal-1280');
+  if (process.env.SHOTS_DIR) { await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(700); await js(`document.querySelector('[data-tkp] [data-ch-signal]').scrollIntoView({block:'center'}); return 1;`); await sleep(900); await shot('signal-390'); await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(500); }
   await js(`document.querySelector('[data-sc-news]').click(); return 1;`);
   ok('...News opens the News tab', await until(`!document.querySelector('[data-tkp]') && document.querySelector('.tb-navtab[data-navid="news"].active, .tb-navtab[data-navid="news"][aria-current], .tb-navtab[data-navid="news"][aria-selected="true"]')`, 5000));
   await tab('scanner');
