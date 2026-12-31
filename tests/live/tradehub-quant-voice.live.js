@@ -145,6 +145,16 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   await until(`(document.querySelector('[data-nq-mic]').dataset.mode||'off')==='off'`, 15000);
   await goTab('neo');
 
+  // Tony 2026-12-31: End and the mic button could not end a conversation.
+  console.log('\nEnding it');
+  const TALK = "document.querySelector('[data-nq-dock] [data-nq-talk]')";
+  for (const [how, sel] of [['End', '[data-nq-dock] [data-nq-vend]'], ['the panel\'s mic', '[data-nq-dock] [data-nq-talk]'], ['the corner mic', '[data-nq-mic]']]) {
+    await js(`document.querySelector('[data-nq-dock] [data-nq-hands]').click(); 1`);
+    await until(`${TALK}.dataset.mode==='listening'`, 6000);
+    await js(`document.querySelector('${sel}').click(); 1`); await sleep(1500);
+    ok(how + ' ends a hands-free conversation at once, and it stays ended', await js(`return ${TALK}.dataset.mode==='off' && document.querySelector('[data-nq-dock] [data-nq-hands]').getAttribute('aria-pressed')==='false';`) && !(await micLive()), await js(`return ${TALK}.dataset.mode;`));
+  }
+
   console.log('\nHearing fails');
   api.state.ai.heard = [{ fail: [{ provider: 'groq', why: 'HTTP 429' }, { provider: 'workersai', why: 'not bound' }, { provider: 'gemini', why: 'spent' }] }];
   const hf = hear().length, af = ai().length;
