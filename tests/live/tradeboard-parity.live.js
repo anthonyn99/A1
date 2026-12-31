@@ -94,6 +94,8 @@ const calls = [];
   const meta = () => js(`return document.getElementById('jr-curve-meta').textContent;`);
   ok('range chips: 1M 3M 6M YTD 1Y All, All selected', await js(`var b=[...document.querySelectorAll('#jr-curve-range button')]; return b.map(x=>x.textContent).join(' ')==='1M 3M 6M YTD 1Y All' && b[5].classList.contains('on');`));
   ok('All: every close (4)', /over 4 closed/.test(await meta()), await meta());
+  const xs = await js(`return document.querySelector('#curve-svg polyline').getAttribute('points').split(' ').map(p=>+p.split(',')[0]).join(',');`);
+  ok('the curve is drawn over time: closes 200, 10, 2 and 2 days back sit at 0, 96, 100 and 100% of the width', await js(`var x=[...new Set('${xs}'.split(',').map(Number))]; var f=x.map(v=>(v-8)/984); return f.length===3 && f[0]===0 && Math.abs(f[1]-190/198)<0.004 && Math.abs(f[2]-1)<0.001;`), xs);
   await js(`[...document.querySelectorAll('#jr-curve-range button')].find(b=>b.textContent==='1M').click(); 1`); await sleep(150);
   ok('1M: only the last month, re-based (NVDA +100, MU −100, AMD +20 → +$20.00 over 3)', /\+\$20\.00/.test(await meta()) && /over 3 closed/.test(await meta()), await meta());
   ok('the tooltip is not shown until the curve is hovered', await js(`var t=document.querySelector('.jr-curve-tip'), d=document.querySelector('.jr-curve-dot'); return !!t && getComputedStyle(t).display==='none' && getComputedStyle(d).display==='none';`));
