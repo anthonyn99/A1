@@ -37,6 +37,9 @@ const ok = (name, cond, extra) => {
   await openMenu();
   const rows = JSON.parse(await js(`return JSON.stringify([...${MENU}.querySelectorAll('[data-nq-be]')].map(function(b){return b.getAttribute('data-nq-be');}));`));
   ok('the menu: Claude Haiku and Sonnet, nothing else (no Gemini, browser-unit or fast-lane picks)', rows.join() === 'haiku,sonnet', rows.join());
+  // Tony 2026-12-31: the conversation showed through the menu.
+  ok('...the menu is solid, nothing behind it shows through', await js(`var s=getComputedStyle(${MENU}); return /^rgb\\(/.test(s.backgroundColor) && s.opacity === '1';`), await js(`var s=getComputedStyle(${MENU}); return s.backgroundColor+' '+s.opacity;`));
+  if (process.env.D9_SHOTS) { await sleep(400); const r = await c.send('Page.captureScreenshot', { format: 'png' }); require('fs').writeFileSync(require('path').join(process.env.D9_SHOTS, 'iris-menu.png'), Buffer.from(r.result.data, 'base64')); }
   ok('...Haiku is ticked', await js(`return ${MENU}.querySelector('[data-nq-be="haiku"]').getAttribute('aria-selected') === 'true';`));
   ok('...it sits inside the screen, above the composer', await js(`var r=${MENU}.getBoundingClientRect(), s=${D}.querySelector('[data-nq-send]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= s.top + 1;`), await js(`return JSON.stringify(${MENU}.getBoundingClientRect());`));
   await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); 1`); await sleep(150);
