@@ -104,7 +104,7 @@ const ok = (name, cond, extra) => {
     await js(`document.querySelector('[data-tal-row="6"] [data-tal-read]').click(); 1`);
     ok('...one alert read: only that one is posted, the popup stays, the bell says 1', await until(`!document.querySelector('[data-tal-row="6"].is-unread') && !document.querySelector('[data-tal-row="6"] [data-tal-read]') && !!document.querySelector('[data-tal-list]')`, 3000) && lastSeen() === '{"ids":[6]}' && await count() === '1', lastSeen() + ' ' + await count());
     await js(`document.querySelector('[data-tal-read-stack]').click(); 1`);
-    ok('...a group read at once: its unread one is posted, the bell clears', await until(`!document.querySelector('.tac-stack.is-unread')`, 3000) && lastSeen() === '{"ids":[4]}' && await count() === '0', lastSeen() + ' ' + await count());
+    ok('...a group read at once: its unread one is posted, the bell clears', await until(`!document.querySelector('.tac-stack.is-unread')`, 3000) && (await sleep(300), true) && lastSeen() === '{"ids":[4]}' && await count() === '0', lastSeen() + ' ' + await count());
     ok('...a day with nothing unread offers no Mark read', await js(`return !document.querySelector('[data-tal-readday]');`));
     for (const f of api.state.alertFires) if (f.id === 6 || f.id === 4) f.seen = false;
     await js(`document.querySelector('[data-tal-filter="price"]').click(); 1`); await sleep(400); await js(`document.querySelector('[data-tal-filter="all"]').click(); 1`);
