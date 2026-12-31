@@ -156,6 +156,7 @@ export async function getToday(req, { DB }, url, now = Date.now()) {
 export async function getBrief({ DB }, day) {
   if (!DAY.test(day)) return error('day must be YYYY-MM-DD');
   const row = await DB.prepare('SELECT at, body FROM bot_briefs WHERE day = ?').bind(day).first();
-  const { withLateRun } = await import('./brief.js');   // brief.js imports this file: loaded on use, not at start
-  return json({ ok: true, day, at: row?.at ?? null, brief: row ? await withLateRun(DB, day, JSON.parse(row.body)) : null });
+  const { withLateRun, withLocks } = await import('./brief.js');   // brief.js imports this file: loaded on use, not at start
+  const body = row ? await withLateRun(DB, day, JSON.parse(row.body)) : null;
+  return json({ ok: true, day, at: row?.at ?? null, brief: await withLocks(DB, body).catch(() => body) });
 }

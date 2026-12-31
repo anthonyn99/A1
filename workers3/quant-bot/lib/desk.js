@@ -13,7 +13,7 @@ import { nyClock, nyMidnight } from '../core/clock.js';
 import { ROLES, roleOf, scoutName, traderName } from '../core/roles.js';
 import { readSettings } from './state.js';
 import { lifeSettings } from './life-rules.js';
-import { dayTrades } from './brief.js';
+import { dayTrades, dayLocks } from './brief.js';
 
 // Batch 7 F2 (A1-Priv docs/TradeHub/quant-roles.md): four desks (Day, Swing, Invest, Scalp), each a Scout that hunts only
 // its kind of strategy and a Trader that trades only that kind (core/roles.js), plus nine agents that serve every desk (the Scanner since Batch 16 HR7).
@@ -232,7 +232,7 @@ export function hostOfAgent(a, { cutover = [], beats = {} } = {}, now = Date.now
  *  cap (strategies on paper before Tony lowered it, or before desks had slots); none of them is cut, but no new one joins
  *  that desk until it is back under its slots. Scanner lanes hold no slot. (Batch 10, Tony 2026-12-10: "Live 6 of 3".) */
 const HOLDS_SLOT = ['paper', 'active', 'paused'];
-export function deskNumbers(strategies, slots, trades) {
+export function deskNumbers(strategies, slots, trades, { locked = [], closed = [] } = {}) {
   const role = new Map(), out = Object.fromEntries(ROLES.map((r) => [r, { id: r, live: 0, slots: Number(slots[r]) || 0, shadow: 0, pnl: 0, trades: 0, over: 0 }]));
   const holding = Object.fromEntries(ROLES.map((r) => [r, new Set()])), shadowing = Object.fromEntries(ROLES.map((r) => [r, new Set()]));
   for (const s of strategies) {
@@ -245,6 +245,10 @@ export function deskNumbers(strategies, slots, trades) {
   }
   for (const r of ROLES) { out[r].live = holding[r].size; out[r].shadow = [...shadowing[r]].filter((id) => !holding[r].has(id)).length; out[r].over = Math.max(0, out[r].live - out[r].slots); }
   for (const t of trades) { const r = role.get(t.strategy); if (r && out[r]) { out[r].pnl = Math.round((out[r].pnl + t.pnl) * 100) / 100; out[r].trades++; } }
+  // A profit Tony locked in today is today's; a trade that closed today adds only what came after its locks (lib/brief.js).
+  const bank = (l, sgn) => { const r = role.get(l.strategy); if (r && out[r]) { out[r].pnl = Math.round((out[r].pnl + sgn * l.banked) * 100) / 100; if (sgn > 0) out[r].locked = (out[r].locked || 0) + 1; } };
+  for (const l of locked) bank(l, 1);
+  for (const l of closed) bank(l, -1);
   return ROLES.map((r) => out[r]);
 }
 
@@ -256,7 +260,7 @@ async function etagOf(s) {
 export async function getDesk(req, env, now = Date.now()) {
   if (!held || now - held.at > DESK_TTL_MS) {
     const db = env.DB, start = nyMidnight(nyClock(now).date);
-    const [agents, tasks, counts, brain, fun, strats, meta, settings, trades, iss, chan] = await Promise.all([
+    const [agents, tasks, counts, brain, fun, strats, meta, settings, trades, locks, iss, chan] = await Promise.all([
       db.prepare('SELECT id, status, last_run, last_msg FROM desk_agents').all(),
       db.prepare('SELECT id, agent, kind, subject, source, status, created, finished, result, link, role FROM desk_tasks ORDER BY created DESC LIMIT ?').bind(TASKS_SHOWN).all(),
       db.prepare("SELECT agent, SUM(CASE WHEN status = 'done' AND finished >= ? THEN 1 ELSE 0 END) AS done, SUM(CASE WHEN status IN ('queued','running') THEN 1 ELSE 0 END) AS open FROM desk_tasks WHERE created >= ? OR status IN ('queued','running') GROUP BY agent").bind(start, start - 7 * 86_400_000).all(),
@@ -266,6 +270,7 @@ export async function getDesk(req, env, now = Date.now()) {
       db.prepare("SELECT k, v, at FROM bot_meta WHERE k >= 'host' AND k < 'hosu'").all(),
       readSettings(db),
       dayTrades(db, start, start + 86_400_000),
+      dayLocks(db, start, start + 86_400_000),
       // Batch 11 E3/E4: the issues open now and those resolved in the last 30 days (lib/issues.js), for the rooms and agents.
       db.prepare('SELECT id, k, agent, desk, severity, title, detail, opened, seen, hits, resolved, resolution FROM issues WHERE resolved IS NULL OR resolved >= ? ORDER BY COALESCE(resolved, seen) DESC LIMIT ?')
         .bind(now - ISSUE_DAYS * 86_400_000, ISSUES_SHOWN).all().catch(() => ({ results: [] })),
@@ -291,7 +296,7 @@ export async function getDesk(req, env, now = Date.now()) {
         return { ...a, status: r.status || 'idle', lastRun: r.last_run || null, lastMsg: r.last_msg || null, done: Number(c.done || 0), open: Number(c.open || 0), host: hostOfAgent(a, hosts, now),
           issues: byAgent.get(a.id) || { open: 0, resolved: 0 } };
       }),
-      desks: deskNumbers(strats.results || [], lifeSettings(settings.settings.lifecycle).slots, trades),
+      desks: deskNumbers(strats.results || [], lifeSettings(settings.settings.lifecycle).slots, trades, locks),
       hosts,
       tasks: (tasks.results || []).map((t) => ({ ...t })),
       funnel: fun,

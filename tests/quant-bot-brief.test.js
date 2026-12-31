@@ -339,3 +339,79 @@ test('Tony 2026-12-07: a failed try followed by one that worked is said plainly 
   assert.deepEqual(b.tries, { failed: 1, at: ny(MON, '16:25'), why: 'the strategist did not answer with the JSON proposal', okAt: ny(MON, '16:50') });
   assert.equal(await failedTries(DB, TUE), null, 'a day with no failure has no tries');
 });
+
+// Tony 2026-12-31: "In the daily brief ensure profit locking shows in there/count towards the pNL." CVX as it happened on December 30.
+const LOCK_DAY = '2026-12-30', END_DAY = '2027-01-05', CVX = 'nc-rs-momentum-swing-1-CVX-1';
+const cvxLock = (day = LOCK_DAY, more = {}) => ({ n: 1, from: ny(day, '09:30'), at: ny(day, '09:34'), qty: 4, avg: 207.22, sold: 214.01, soldAt: ny(day, '09:33'), bought: 213.915, back: 4, banked: 27.16, cost: -0.38, result: 'locked', ...more });
+function addLocked(conn, { status = 'held', locks = [cvxLock()], fills }) {
+  conn.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,opened,status,why,spec,order_body) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .run(CVX, 'CVX', 'rs-momentum-swing', 1, 'long', 'swing', 4, 210.37, 199.24, 226.4, 1, 1, ny('2026-12-23', '09:32'), status, 'fixture', '{}', JSON.stringify({ locks }));
+  fills.forEach(([day, hhmm, side, qty, price], i) => conn.prepare('INSERT INTO bot_fills (id,client_id,ts,qty,price,side) VALUES (?,?,?,?,?,?)').run('cvx' + i, CVX, ny(day, hhmm), qty, price, side));
+}
+const IN = ['2026-12-23', '09:32', 'buy', 4, 207.22], SOLD = [LOCK_DAY, '09:32', 'sell', 4, 214.01], BACK = [[LOCK_DAY, '09:33', 'buy', 3, 213.9], [LOCK_DAY, '09:33', 'buy', 1, 213.96]];
+
+test('a profit locked in counts on its own day: shown, realized, and never added on top of the account\'s move', async (t) => {
+  const { briefTick } = await brief;
+  const { conn, env, request } = await fixture(t);
+  setMode(conn, 'paper');
+  addLocked(conn, { fills: [IN, SOLD, ...BACK] });
+  snapshot(conn, { date: LOCK_DAY, equity: 4983.66, dayPnl: -7.66 });
+  assert.equal(await briefTick(env, ny(LOCK_DAY, '16:20'), { broker: spyBroker(600, 600, LOCK_DAY) }), 'numbers');
+  const b = read(conn, LOCK_DAY);
+  assert.deepEqual([b.pnl, b.closedPnl, b.lockedPnl, b.realizedPnl, b.heldPnl], [-7.66, 0, 27.16, 27.16, -34.82]);
+  assert.deepEqual(b.locked.map((l) => [l.symbol, l.strategy, l.qty, l.sold, l.banked]), [['CVX', 'rs-momentum-swing', 4, 214.01, 27.16]]);
+  assert.deepEqual([b.trades, b.wins, b.winRate, b.pf, b.best], [0, 0, null, null, null], 'an open trade is not a win yet');
+  assert.deepEqual(b.perStrategy.filter((s) => s.locked), [{ id: 'rs-momentum-swing', trades: 0, wins: 0, pnl: 27.16, locked: 1 }]);
+  assert.match(b.headline, /^Down \$7\.66 \(-0\.15%\).* · no trades closed · \+\$27\.16 locked in on CVX · held positions -\$34\.82\.$/);
+
+  // A brief stored before briefs counted locks reads the same, and the stored one is left as it was.
+  const { locked, lockedPnl, closedLocked, realizedPnl, ...old } = b;
+  const stored = JSON.stringify({ ...old, perStrategy: [{ id: 'rs-momentum-swing', trades: 0, wins: 0, pnl: 0, stage: 'paper' }], closedPnl: 0, heldPnl: -7.66, headline: 'Down $7.66 · no trades closed · held positions -$7.66.', commentary: 'Written by Claude.', claude: true, ready: true });
+  conn.prepare('UPDATE bot_briefs SET body = ? WHERE day = ?').run(stored, LOCK_DAY);
+  const r = (await request('/brief/' + LOCK_DAY)).brief;
+  assert.deepEqual([r.pnl, r.closedPnl, r.lockedPnl, r.realizedPnl, r.heldPnl, r.headline, r.commentary], [-7.66, 0, 27.16, 27.16, -34.82, b.headline, 'Written by Claude.']);
+  assert.deepEqual(r.perStrategy, [{ id: 'rs-momentum-swing', trades: 0, wins: 0, pnl: 27.16, stage: 'paper', locked: 1 }]);
+  assert.equal(conn.prepare('SELECT body FROM bot_briefs WHERE day = ?').get(LOCK_DAY).body, stored);
+});
+
+test('the day the trade closes counts only what came after its lock; the week adds up once', async (t) => {
+  const { briefTick, rollup, withLocks } = await brief;
+  const { conn, env, DB } = await fixture(t);
+  setMode(conn, 'paper');
+  addLocked(conn, { status: 'closed', fills: [IN, SOLD, ...BACK, [END_DAY, '11:00', 'sell', 4, 226.4]] });
+  addTrade(conn, 'orb', 'AMD', -10, ny(END_DAY, '10:00'));
+  snapshot(conn, { date: END_DAY, equity: 5030, dayPnl: 41 });
+  await briefTick(env, ny(END_DAY, '16:20'), { broker: spyBroker(600, 600, END_DAY) });
+  const b = read(conn, END_DAY);
+  assert.deepEqual([b.closedPnl, b.lockedPnl, b.realizedPnl, b.heldPnl], [39.94, 0, 39.94, 1.06], '77.10 less the 27.16 of December 30, less the 10 lost');
+  assert.deepEqual([b.trades, b.wins, b.grossWin, b.grossLoss, b.best.pnl], [2, 1, 77.1, 10, 77.1], 'the record is about the whole trade');
+  assert.deepEqual(b.lockedBefore, [{ symbol: 'CVX', strategy: 'rs-momentum-swing', banked: 27.16 }]);
+  assert.deepEqual(b.perStrategy.map((s) => [s.id, s.trades, s.pnl]).sort(), [['orb', 1, -10], ['rs-momentum-swing', 1, 49.94]]);
+  assert.match(b.headline, /2 trades closed, 1 won \(\+\$39\.94 today, \+\$27\.16 locked in before\) · held positions \+\$1\.06\.$/);
+  // December 30, read once the trade is over: still that day's 27.16. The two days make the trade's 77.10.
+  const lockDay = await withLocks(DB, { day: LOCK_DAY, mode: 'paper', pnl: -7.66, pnlPct: -0.15, trades: 0, wins: 0, grossWin: 0, grossLoss: 0, perStrategy: [], headline: 'h' });
+  assert.deepEqual([lockDay.realizedPnl, lockDay.heldPnl], [27.16, -34.82]);
+  const w = rollup([lockDay, b]);
+  assert.deepEqual([w.pnl, w.locks, w.lockedPnl, w.trades], [33.34, 1, 27.16, 2]);
+  assert.deepEqual(w.perStrategy.find((s) => s.id === 'rs-momentum-swing'), { id: 'rs-momentum-swing', trades: 1, wins: 1, pnl: 77.1, locked: 1 });
+});
+
+test('locked in and closed the same day, sold and not bought back, or no lock at all', async (t) => {
+  const { dayLocks, countLocks, splitPnl, dayTrades, tally } = await brief, D0 = Date.parse(LOCK_DAY + 'T00:00:00-05:00');
+  const split = async (DB) => { const tr = await dayTrades(DB, D0, D0 + 86400000); return splitPnl(countLocks({ pnl: 60, ...tally(tr), perStrategy: [] }, await dayLocks(DB, D0, D0 + 86400000))); };
+  const same = await fixture(t); addLocked(same.conn, { status: 'closed', fills: [IN, SOLD, ...BACK, [LOCK_DAY, '15:00', 'sell', 4, 226.4]] });
+  assert.deepEqual(await split(same.DB), { closedPnl: 49.94, heldPnl: -17.1, realizedPnl: 77.1 });
+  const sold = await fixture(t); addLocked(sold.conn, { status: 'closed', locks: [cvxLock(LOCK_DAY, { bought: null, back: 0, result: 'sold' })], fills: [IN, SOLD] });
+  assert.deepEqual(await split(sold.DB), { closedPnl: 0, heldPnl: 32.84, realizedPnl: 27.16 });
+  const none = await fixture(t); addTrade(none.conn, 'orb', 'AMD', 10, ny(LOCK_DAY, '10:00'));
+  assert.deepEqual(await split(none.DB), { closedPnl: 10, heldPnl: 50, realizedPnl: 10 });
+});
+
+test('a desk\'s Today counts its locks the same way', async () => {
+  const { deskNumbers } = await import('../workers3/quant-bot/lib/desk.js');
+  const strategies = [{ id: 's', stage: 'paper', spec: JSON.stringify({ horizon: 'swing', side: 'long' }) }], L = (banked) => ({ strategy: 's', banked });
+  const swing = (trades, locks) => { const d = deskNumbers(strategies, {}, trades, locks).find((x) => x.id === 'swing'); return [d.trades, d.pnl, d.locked]; };
+  assert.deepEqual(swing([], { locked: [L(27.16)], closed: [] }), [0, 27.16, 1]);
+  assert.deepEqual(swing([{ strategy: 's', pnl: 77.1 }], { locked: [], closed: [L(27.16)] }), [1, 49.94, undefined]);
+  assert.deepEqual(swing([{ strategy: 's', pnl: 5 }]), [1, 5, undefined]);
+});

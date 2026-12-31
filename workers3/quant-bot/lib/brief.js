@@ -32,6 +32,52 @@ export async function dayTrades(db, from, to) {
   });
 }
 
+// Lock in profit (lib/lock.js; Tony 2026-12-31: "if I locked profit in for a day, it should count that as part of that day's total
+// profit"). A lock counts on the day it was made, and the day its trade closes counts only what came after, so no dollar is
+// counted twice. Win rate, profit factor, best and worst stay about whole closed trades, as Helios judges them.
+const LOCKS_FROM = '2026-12-29', sumOf = (xs) => r2(xs.reduce((s, x) => s + x.banked, 0));
+
+/** The locks of [from, to) and of the trades that closed in it → { locked: [{ symbol, strategy, side, qty, sold, banked, at }],
+ *  closed: [{ symbol, strategy, banked, before }] }; `before`: that lock was made on an earlier day. */
+export async function dayLocks(db, from, to) {
+  const { results } = await db.prepare(
+    "SELECT o.client_id, o.symbol, o.strategy, o.side, o.status, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, " + LOCKS_SQL + ", f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
+    "WHERE json_extract(o.order_body, '$.locks') IS NOT NULL AND o.client_id IN (SELECT client_id FROM bot_fills WHERE ts >= ? AND ts < ?) ORDER BY f.ts").bind(from, to).all();
+  const info = new Map(results.map((r) => [r.client_id, r])), out = { locked: [], closed: [] };
+  for (const t of settle(results).values()) {
+    const { symbol, strategy, side, locks } = info.get(t.id), ended = t.final && t.at >= from && t.at < to;
+    for (const l of JSON.parse(locks)) {
+      const at = l.soldAt ?? l.at;
+      if (!Number.isFinite(l.banked)) continue;
+      if (at >= from && at < to) out.locked.push({ symbol, strategy, side, qty: l.qty, sold: l.sold, banked: l.banked, at });
+      if (ended) out.closed.push({ symbol, strategy, banked: l.banked, before: at < from });
+    }
+  }
+  return out;
+}
+
+/** A brief's numbers with the day's locks counted: `locked`, `lockedPnl`, `closedLocked` (what the trades closed that day had
+ *  locked in, any day), `lockedBefore` (the part from earlier days), and each strategy's money that day. */
+export function countLocks(b, { locked, closed }) {
+  const per = new Map((b.perStrategy || []).map((s) => [s.id, { ...s }]));
+  const add = (id, x, n = 0) => { const s = per.get(id) || { id, trades: 0, wins: 0, pnl: 0 }; s.pnl = r2(s.pnl + x); if (n) s.locked = (s.locked || 0) + n; per.set(id, s); };
+  for (const l of locked) add(l.strategy, l.banked, 1);
+  for (const l of closed) add(l.strategy, -l.banked);
+  const before = closed.filter((l) => l.before);
+  return { ...b, perStrategy: [...per.values()], locked, lockedPnl: sumOf(locked), closedLocked: sumOf(closed), ...(before.length ? { lockedBefore: before.map(({ symbol, strategy, banked }) => ({ symbol, strategy, banked })) } : {}) };
+}
+
+/** A brief stored before briefs counted locks (2026-12-31), with that day's counted when it is read. The stored one is not changed. */
+export async function withLocks(db, body) {
+  if (!body || body.mode !== 'paper' || body.locked || body.day < LOCKS_FROM) return body;
+  const from = nyMidnight(body.day), L = await dayLocks(db, from, from + 86_400_000);
+  if (!L.locked.length && !L.closed.length) return body;
+  const next = countLocks(body, L);
+  Object.assign(next, splitPnl(next)); next.headline = headline(next);
+  if (!body.claude && body.commentary) next.commentary = body.commentary.replace(body.headline, () => next.headline);
+  return next;
+}
+
 /** Trades → { trades, wins, winRate, pf, grossWin, grossLoss, best, worst }. */
 export function tally(trades) {
   let wins = 0, gw = 0, gl = 0, best = null, worst = null;
@@ -68,12 +114,13 @@ export async function spyChange(broker, day, at) {
   } catch (e) { return null; }
 }
 
-/** The day's P&L split the way the Journal counts it: what today's closed trades made, and the rest, which is the day's move on
- *  positions held overnight. (Tony 2026-12-17: the Journal said -$1.24 and the brief +$3.96, with nothing to say why.) */
+/** The day's P&L split the way the Journal counts it: what today's closed trades made, what Tony locked in, and the rest, which is
+ *  the day's move on positions still held. `pnl` is the whole account's day, so the three always add up to it; `realizedPnl` is
+ *  the first two, the Journal's total for the day. (Tony 2026-12-17: the Journal said -$1.24 and the brief +$3.96, with nothing to say why.) */
 export function splitPnl(b) {
-  if (b.pnl == null || !Number.isFinite(b.grossWin) || !Number.isFinite(b.grossLoss)) return { closedPnl: null, heldPnl: null };
-  const closedPnl = r2(b.grossWin - b.grossLoss);
-  return { closedPnl, heldPnl: r2(b.pnl - closedPnl) };
+  if (b.pnl == null || !Number.isFinite(b.grossWin) || !Number.isFinite(b.grossLoss)) return { closedPnl: null, heldPnl: null, realizedPnl: null };
+  const closedPnl = r2(b.grossWin - b.grossLoss - (b.closedLocked || 0)), realizedPnl = r2(closedPnl + (b.lockedPnl || 0));
+  return { closedPnl, heldPnl: r2(b.pnl - realizedPnl), realizedPnl };
 }
 const signed = (x) => (x >= 0 ? '+' : '-') + money(Math.abs(x));
 
@@ -83,7 +130,9 @@ export function headline(b) {
   const parts = [];
   if (b.pnl != null) parts.push(`${b.pnl >= 0 ? 'Up' : 'Down'} ${money(Math.abs(b.pnl))} (${pct(b.pnlPct)})` + (b.spyPct != null ? ` vs SPY ${pct(b.spyPct)}` : ''));
   const { closedPnl, heldPnl } = splitPnl(b), held = heldPnl != null && Math.abs(heldPnl) >= 0.01;
-  parts.push(b.trades ? `${b.trades} trade${b.trades === 1 ? '' : 's'} closed, ${b.wins} won` + (held ? ` (${signed(closedPnl)})` : '') : 'no trades closed');
+  const before = sumOf(b.lockedBefore || []), locks = b.locked || [];
+  parts.push(b.trades ? `${b.trades} trade${b.trades === 1 ? '' : 's'} closed, ${b.wins} won` + (before ? ` (${signed(closedPnl)} today, ${signed(before)} locked in before)` : held || locks.length ? ` (${signed(closedPnl)})` : '') : 'no trades closed');
+  if (locks.length) parts.push(`${signed(b.lockedPnl)} locked in on ${[...new Set(locks.map((l) => l.symbol))].join(', ')}`);
   if (held) parts.push(`held positions ${signed(heldPnl)}`);
   return parts.join(' · ') + '.';
 }
@@ -91,13 +140,13 @@ export function headline(b) {
 /** The brief's numbers for `day` (code only). */
 export async function buildNumbers(env, day, at, { broker = paperBroker(env) } = {}) {
   const db = env.DB, from = nyMidnight(day), to = from + 86_400_000;
-  const [{ settings }, state, trades, changes, review, eq] = await Promise.all([
-    readSettings(db), readBotState(db), dayTrades(db, from, to), dayChanges(db, day),
+  const [{ settings }, state, trades, locks, changes, review, eq] = await Promise.all([
+    readSettings(db), readBotState(db), dayTrades(db, from, to), dayLocks(db, from, to), dayChanges(db, day),
     db.prepare('SELECT body FROM bot_reviews WHERE day = ?').bind(day).first(),
     db.prepare('SELECT slot, SUM(equity) AS pnl FROM bot_equity WHERE slot >= ? AND slot < ? GROUP BY slot ORDER BY slot').bind(from, to).all(),
   ]);
   const L = settings.limits, t = tally(trades), mode = settings.mode;
-  const pnl = mode === 'paper' && state.date === day && Number.isFinite(state.dayPnl) ? r2(state.dayPnl) : mode === 'paper' ? r2(trades.reduce((s, x) => s + x.pnl, 0)) : null;
+  const pnl = mode === 'paper' && state.date === day && Number.isFinite(state.dayPnl) ? r2(state.dayPnl) : mode === 'paper' ? r2(trades.reduce((s, x) => s + x.pnl, 0) - sumOf(locks.closed) + sumOf(locks.locked)) : null;
   const spyPct = mode === 'paper' ? await spyChange(broker, day, at) : null;
   const pnlPct = pnl != null ? r2(pnl / L.book * 100) : null;
   const reviewed = review ? JSON.parse(review.body).strategies || [] : [];
@@ -111,14 +160,14 @@ export async function buildNumbers(env, day, at, { broker = paperBroker(env) } =
     per.set(s.id, { ...cur, stage: s.stage, total: { trades: s.trades, winRate: s.winRate, pf: s.pf, pnl: s.pnl }, conviction: s.conviction });
   }
   const deployedPeak = state.date === day ? Number(state.deployedPeak ?? state.deployed) || 0 : 0;
-  const body = {
+  const body = countLocks({
     day, at, mode, book: L.book, maxDeployed: L.maxDeployed, equity: state.date === day && Number.isFinite(state.equity) ? r2(state.equity) : null,
     pnl, pnlPct, spyPct, vsSpy: pnlPct != null && spyPct != null ? r2(pnlPct - spyPct) : null,
     ...t, perStrategy: [...per.values()], changes,
     deployedPeak: r2(deployedPeak), riskUsedPct: L.maxDeployed ? r2(deployedPeak / L.maxDeployed * 100) : null,
     equityLine: (eq.results || []).map((r) => [r.slot, r2(L.book + r.pnl)]),
     commentary: null, lineup: [], retired: [], claude: null, ready: false, readyAt: null,
-  };
+  }, locks);
   Object.assign(body, splitPnl(body));
   body.headline = headline(body);
   return body;
@@ -167,10 +216,11 @@ export function lastOfWeek(day) {
 
 /** The week's roll-up from that week's earlier briefs and today's. */
 export function rollup(bodies) {
-  const w = { days: bodies.length, pnl: null, trades: 0, wins: 0, grossWin: 0, grossLoss: 0, best: null, worst: null, perStrategy: [] };
+  const w = { days: bodies.length, pnl: null, trades: 0, wins: 0, locks: 0, lockedPnl: 0, grossWin: 0, grossLoss: 0, best: null, worst: null, perStrategy: [] };
   const per = new Map();
   for (const b of bodies) {
     if (b.pnl != null) w.pnl = r2((w.pnl || 0) + b.pnl);
+    w.locks += (b.locked || []).length; w.lockedPnl = r2(w.lockedPnl + (b.lockedPnl || 0));
     w.trades += b.trades || 0; w.wins += b.wins || 0; w.grossWin = r2(w.grossWin + (b.grossWin || 0)); w.grossLoss = r2(w.grossLoss + (b.grossLoss || 0));
     for (const t of [b.best, b.worst]) {
       if (!t) continue;
@@ -179,13 +229,13 @@ export function rollup(bodies) {
     }
     for (const s of b.perStrategy || []) {
       const c = per.get(s.id) || { id: s.id, trades: 0, wins: 0, pnl: 0 };
-      c.trades += s.trades || 0; c.wins += s.wins || 0; c.pnl = r2(c.pnl + (s.pnl || 0)); per.set(s.id, c);
+      c.trades += s.trades || 0; c.wins += s.wins || 0; c.pnl = r2(c.pnl + (s.pnl || 0)); if (s.locked) c.locked = (c.locked || 0) + s.locked; per.set(s.id, c);
     }
   }
   if (w.best && w.worst && w.best === w.worst) w.worst = null;
   w.winRate = w.trades ? w.wins / w.trades : null;
   w.pf = w.grossLoss > 0 ? r2(w.grossWin / w.grossLoss) : null;
-  w.perStrategy = [...per.values()].filter((s) => s.trades);
+  w.perStrategy = [...per.values()].filter((s) => s.trades || s.locked);
   return w;
 }
 
@@ -208,7 +258,7 @@ export async function briefTick(env, at, opts = {}) {
     if (lastOfWeek(day)) {
       const monday = addDays(day, -((new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7));
       const { results } = await db.prepare('SELECT body FROM bot_briefs WHERE day >= ? AND day < ? ORDER BY day').bind(monday, day).all();
-      body.week = { from: monday, to: day, ...rollup([...results.map((r) => JSON.parse(r.body)), body]) };
+      body.week = { from: monday, to: day, ...rollup([...await Promise.all(results.map((r) => { const b = JSON.parse(r.body); return withLocks(db, b).catch(() => b); })), body]) };
       body.week.learned = await learnedWeek(db, monday, day).catch(() => null);
     }
   } else if (!made) return null;
