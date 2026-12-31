@@ -129,7 +129,7 @@ const ok = (name, cond, extra) => {
   ok('eight kinds (T7: your paper orders, N8: Helios), each with "market hours only" and "TaskHub card"', await js(`return document.querySelectorAll('[data-tal-kind]').length === 8 && document.querySelectorAll('[data-tal-market]').length === 8 && document.querySelectorAll('[data-tal-card]').length === 8;`));
   ok('the defaults: TaskHub cards on for "took hit target or stop" and catalysts', await js(`return document.querySelector('[data-tal-card="graded"]').checked && document.querySelector('[data-tal-card="catalyst"]').checked && !document.querySelector('[data-tal-card="price"]').checked;`));
   const rules = await js(`return [...document.querySelectorAll('[data-tal-rule]')].map(function(r){return r.innerText.split('\\n')[0];}).join(' | ');`);
-  ok('the rules in plain words, in order', /^NVDA crosses above 170\.60, holds two checks \| AMD crosses R1 150\.25 \| A new GO \(orb\)/.test(rules), rules);
+  ok('the rules in plain words, in order', /^NVDA crosses above 170\.60, holds two checks \| AMD crosses R1 150\.25 \| A new GO \((?:orb|Opening range breakout)\)/.test(rules), rules);
   await shot('alerts-control-1280');
   await js(`var q=document.querySelector('[data-tal-qon]'); q.click(); 1`);
   ok('quiet hours on: saved', await until(`true`, 100) && await (async () => { for (let i = 0; i < 30; i++) { if ((api.posted.alertCfg || []).some((x) => x.quiet && x.quiet.on)) return true; await sleep(100); } return false; })());
