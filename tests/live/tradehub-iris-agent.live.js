@@ -60,7 +60,7 @@ const call = (id, name, args) => ({ type: 'tool_call', id, name, args });
     ok('the answer draws below its steps (bold kept, no raw markup)', await js(`var a=${A}; var t=a.querySelector('.nq-sec-text'); return !!t && /added SMCI/.test(t.textContent) && !/\\*\\*/.test(t.textContent) && !!t.querySelector('b,strong');`));
     await sleep(2500);   // the watchlist saves on a short debounce
     ok('the watchlist really has SMCI (the step ran through the registry and saved)', (api.posted.watchlists || []).some((l) => l.includes('SMCI')), JSON.stringify((api.posted.watchlists || []).slice(-1)));
-    ok('one Undo for the whole request', await js(`return ${A}.querySelectorAll('[data-nq-undo]').length === 1;`));
+    ok('one Undo for the whole request', await js(`return ${A}.querySelectorAll('[data-nq-undo]').length === 1;`), await js(`return ${A}.outerHTML.slice(-900);`));
 
     console.log('\nA web read, then a change');
     api.state.iris.plan.push([

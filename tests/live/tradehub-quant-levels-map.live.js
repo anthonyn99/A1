@@ -149,10 +149,11 @@ const ok = (name, cond, extra) => {
   ok('ask 60: Relative volume ticked then unticked, mouse away: no ring, its border like the others', !cb.checked && cb.shadow === 'none' && cb.border === cb.other, JSON.stringify(cb));
   // A text field keeps its focus ring.
   // The look since 2026-12-17: a focused field shows the accent border (chart.css .ch-len:focus), no box-shadow ring.
+  await js(`var m=document.querySelector('[data-ch-indmenu]'); if (!m || m.hidden) document.querySelector('[data-ch-ind]').click(); 1`); await sleep(400);   // the mouse going away may have closed the menu
   const lenBorder = () => js(`return getComputedStyle(document.querySelector('[data-ch-len="ema"]')).borderColor;`), lenBlur = await lenBorder();
   await c.send('Emulation.setFocusEmulationEnabled', { enabled: true });   // a background test tab draws no :focus otherwise
   await js(`document.querySelector('[data-ch-len="ema"]').focus(); 1`); await sleep(100);
-  ok('...a text field still shows its focus (the accent border)', (await lenBorder()) !== lenBlur, lenBlur + ' ' + await js(`var e=document.querySelector('[data-ch-len="ema"]'); return JSON.stringify([document.activeElement===e, e.matches(':focus'), document.hasFocus(), getComputedStyle(e).transition, e.offsetWidth, e.className]);`));
+  ok('...a text field still shows its focus (the accent border)', (await lenBorder()) !== lenBlur, lenBlur);
 
   console.log('\n3. Treasury yield series');
   for (const sym of ['US2Y', 'US10Y', 'SOXX']) {
