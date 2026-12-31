@@ -655,7 +655,7 @@ async function n10a({ js, until, tab }) {
         const shown = await until(`!!(${rail})`, 2500);
         if (shown) {
           const point = await js(`var bar=(${rail}), r=bar.getBoundingClientRect(), s=${strip}, t=s.firstElementChild.getBoundingClientRect();
-            return {x:r.right-5,y:r.top+r.height/2,clear:r.top>=t.bottom && r.bottom<=s.getBoundingClientRect().bottom,thumb:bar.firstElementChild.getBoundingClientRect().height};`);
+            return {x:r.right-5,y:r.top+r.height/2,clear:r.top>=t.bottom && r.bottom<=s.getBoundingClientRect().bottom,at:[r.top,r.bottom,t.bottom,s.getBoundingClientRect().bottom],thumb:bar.firstElementChild.getBoundingClientRect().height};`);
           await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1 });
           await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1 });
           ok('TR4', 'the 4 px horizontal scrollbar stays clear of tabs and scrolls on click', point.clear && point.thumb===4 && await until(`(${strip}).scrollLeft>0`, 1500), JSON.stringify(point));
