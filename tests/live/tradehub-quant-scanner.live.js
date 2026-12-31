@@ -144,8 +144,10 @@ function seed(id, verdict, o = {}) {
   console.log('\nA signal opens its chart');
   await js(`document.querySelector('[data-sc-sig="sgo00001"]').click(); return 1;`);
   ok('the ticker panel opens with the signal\'s block', await until(`document.querySelector('[data-tkp="NVDA"] [data-sc-detail="sgo00001"]')`, 5000));
-  ok('...its entry, targets and stop are drawn on the chart (tags E, T1, T2, S)', await until(`(function(){var k=[...document.querySelectorAll('[data-tkp] .ch-tag')].filter(function(x){return x.style.display!=='none';}).map(function(x){return x.dataset.kind;}); return ['entry','target','target2','stop'].every(function(n){return k.includes(n);});})()`, 15000),
-    await js(`return [...document.querySelectorAll('[data-tkp] .ch-tag')].map(function(x){return x.dataset.kind+':'+x.style.display;}).join(' ');`));
+  ok('...its entry, stop and targets are drawn on the chart, each named with its price (Tony 2026-12-31: as an open Helios position)', await until(`/^Entry [\\d.]+ · Stop [\\d.]+ · Target( 1)? [\\d.]+/.test(document.querySelector('[data-tkp] [data-ch-signal]')?.dataset.chSignal || '')`, 15000),
+    await js(`return document.querySelector('[data-tkp] [data-ch-signal]')?.dataset.chSignal || 'none';`));
+  ok('...and not a second time on the price axis', await js(`return ![...document.querySelectorAll('[data-tkp] .ch-tag')].some(function(x){return x.style.display!=='none' && ['entry','target','target2','stop'].includes(x.dataset.kind);});`));
+  await sleep(900); if (process.env.SHOTS_DIR) await shot('signal-1280');
   await js(`document.querySelector('[data-sc-news]').click(); return 1;`);
   ok('...News opens the News tab', await until(`!document.querySelector('[data-tkp]') && document.querySelector('.tb-navtab[data-navid="news"].active, .tb-navtab[data-navid="news"][aria-current], .tb-navtab[data-navid="news"][aria-selected="true"]')`, 5000));
   await tab('scanner');
