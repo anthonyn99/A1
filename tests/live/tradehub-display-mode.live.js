@@ -67,7 +67,13 @@ const worker = {
       'dashboards/tradeboard_journal': { savedAt: ${NOW - 86400000},
         't_rt': { id: 'rt', source: 'manual', ticker: 'AMD', createdAt: ${NOW - 3 * 86400000}, status: 'CLOSED', legs: [
           { id: 'x1', action: 'BUY', datetime: '2026-10-20T08:00', qty: '37', price: '100', fee: '0' },
-          { id: 'x2', action: 'SELL', datetime: '2026-10-21T09:00', qty: '37', price: '111', fee: '0' } ] } } })); 1`);
+          { id: 'x2', action: 'SELL', datetime: '2026-10-21T09:00', qty: '37', price: '111', fee: '0' } ] },
+        // December 31, 2026: Display Mode leaves these two out of his Journal (Tony that day).
+        't_nye': { id: 'nye', source: 'manual', ticker: 'TSLA', createdAt: ${NOW - 2 * 86400000}, status: 'CLOSED', legs: [
+          { id: 'y1', action: 'BUY', datetime: '2026-12-30T08:00', qty: '10', price: '100', fee: '0' },
+          { id: 'y2', action: 'SELL', datetime: '2026-12-31T09:00', qty: '10', price: '95', fee: '0' } ] },
+        't_nyo': { id: 'nyo', source: 'manual', ticker: 'META', createdAt: ${NOW - 86400000}, status: 'OPEN', legs: [
+          { id: 'z1', action: 'BUY', datetime: '2026-12-31T08:00', qty: '1', price: '600', fee: '0' } ] } } })); 1`);
 
   for (const [label, w, h, mobile] of [['desktop', 1440, 1000, false], ['phone', 390, 844, true]]) {
     console.log(`\n${label}`);
@@ -95,12 +101,16 @@ const worker = {
     for (const re of ['/^\\$407\\.00$/', '/^\\+\\$407\\.00$/', '/^\\+11\\.00%$/', '/^100%$/'])
       ok('on: ' + re + ' stays readable', (await blurred(re)) === false, await blurred(re));
     ok('on: no figure anywhere is blurred', await js(`return ![...document.querySelectorAll('.tb-money')].some(${isBlur})`));
+    const seen = () => js(`return (document.querySelector('#tradeboard-root').innerText.match(/\\b(AMD|TSLA|META)\\b/g)||[]).filter(function(x,i,a){return a.indexOf(x)===i;}).sort().join();`);
+    ok('on: the trades of December 31, closed or still open, are not in the Journal', await seen() === 'AMD', await seen());
+    ok('...its stats and count leave them out, and the journal itself still holds them', await js(`return window._tbOps.app.trades().length===1 && window._tbJournalStore.trades.length===3 && window._tbOps.app.journalStats().losses===0;`));
     await shot(`th-display-${label}-journal`);
 
     await load(w, h, mobile);
     ok('it is still on after a reload', (await btn()).pressed === 'true' && await js(`return document.documentElement.classList.contains('tb-privacy')`));
     await js(`[...document.querySelectorAll('[aria-label="Display mode"]')].find(x=>x.offsetParent).click(); 1`); await sleep(300);
     await nav('journal'); await sleep(500);
+    ok('off again: the December 31 trades are back', await seen() === 'AMD,META,TSLA', await seen());
     ok('off again: the figures read as before', (await blurred('/^\\$407\\.00$/')) === false && await js(`return ![...document.querySelectorAll('.tb-money')].some(e=>getComputedStyle(e).textShadow!=='none'||getComputedStyle(e).color==='rgba(0, 0, 0, 0)')`));
     await nav('portfolio'); await sleep(800);
     await shot(`th-display-${label}-market-strip`);
