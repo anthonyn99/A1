@@ -52,6 +52,12 @@ export async function dayChanges(db, day) {
   return results.map((e) => ({ id: e.strategy, stage: e.kind === 'edit' ? 'edited' : stageOf(e.event_key), why: e.why }));
 }
 
+/** How many strategies stand at each running stage → { paper, active, shadow, paused }, for the brief's "Lineup" line. */
+export async function stageCounts(db) {
+  const { results } = await db.prepare("SELECT stage, COUNT(DISTINCT id) AS n FROM strategies WHERE stage IN ('paper', 'active', 'shadow', 'paused') GROUP BY stage").all();
+  return Object.fromEntries(results.map((r) => [r.stage, Number(r.n)]));
+}
+
 /** SPY's change on `day` from Alpaca's daily bars (null when the bar is not there). */
 export async function spyChange(broker, day, at) {
   try {
@@ -198,7 +204,7 @@ export async function briefTick(env, at, opts = {}) {
   if (run && run.outcome !== 'failed') done = mergeRun(body, run, await failedTries(db, day, run.ended).catch(() => null));
   else if (minutes >= close + CLAUDE_DEADLINE) done = mergeRun(body, run, await failedTries(db, day).catch(() => null));
   if (done) {
-    body = { ...done, ready: true, readyAt: at };
+    body = { ...done, stages: await stageCounts(db).catch(() => null), ready: true, readyAt: at };
     if (lastOfWeek(day)) {
       const monday = addDays(day, -((new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7));
       const { results } = await db.prepare('SELECT body FROM bot_briefs WHERE day >= ? AND day < ? ORDER BY day').bind(monday, day).all();
