@@ -129,6 +129,17 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
     await shot('quant-market-' + w + '-b');
     await js(`document.querySelector('.lay-card[data-card="strength"]').scrollIntoView({block:'start'}); 1`); await sleep(300);
     await shot('quant-market-' + w + '-c');
+    // Streaks in a narrow card (Tony 2026-12-31): all seven columns, one line a stock, nothing cut or sideways.
+    for (const cw of [640, 480, 350]) {
+      if (cw > w - 20) continue;
+      const r = JSON.parse(await js(`var c=document.querySelector('.lay-card[data-card="streaks"]'); c.style.setProperty('width','${cw}px','important'); c.style.setProperty('justify-self','start'); c.scrollIntoView({block:'center'}); var b=c.querySelector('.lay-body'), t=c.querySelector('[data-mk-streaks]'), k=t.getBoundingClientRect(), B=b.getBoundingClientRect();
+        var stock=[...t.querySelectorAll('tbody:first-of-type tr[data-sym]')].map(function(x){return x.getBoundingClientRect().height;});
+        return JSON.stringify({ w: Math.round(c.getBoundingClientRect().width), heads: [...t.querySelectorAll('thead th')].filter(function(x){return x.getClientRects().length;}).length, side: b.scrollWidth-b.clientWidth, spill: Math.round(k.right-B.right), row: Math.max.apply(null,stock),
+          cut: [...t.querySelectorAll('td')].filter(function(x){return x.getClientRects().length && x.scrollWidth>x.clientWidth+1;}).length });`));
+      ok(`${w} px: Streaks ${cw} px wide keeps its 7 columns, one line a stock, nothing sideways`, r.heads === 7 && r.side <= 0 && r.spill <= 0 && r.row <= 36 && !r.cut, JSON.stringify(r));
+      await sleep(150); await shot(`streaks-${w}-${cw}`);
+    }
+    await js(`var c=document.querySelector('.lay-card[data-card="streaks"]'); c.style.removeProperty('width'); c.style.removeProperty('justify-self'); 1`);
     // The track record (2026-12-20): turned over by the header's button, whole at every width, and back.
     for (const id of ['analogs', 'streaks']) {
       const card = `document.querySelector('.lay-card[data-card="${id}"]')`;

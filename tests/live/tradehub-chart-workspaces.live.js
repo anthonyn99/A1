@@ -271,6 +271,33 @@ const q = (value) => JSON.stringify(value);
         document.querySelector('[data-cw-name]').value = 'Do not save'; return true;`);
       await click('.cw-pane');
       await check('An outside click cancels the draft and keeps the saved name', `!document.querySelector('[data-cw-name]') && document.querySelector('[data-cw-tab="${id}"]').textContent === 'Intraday'`);
+      // With a real mouse (Tony 2026-12-31: "X doesnt work, highlighting and dragging cursor outside of textbox closes it").
+      const at = async (sel, fx = .5, fy = .5) => js(`const r = document.querySelector(${q(sel)}).getBoundingClientRect(); return { x: r.left + r.width * ${fx}, y: r.top + r.height * ${fy} };`);
+      const mouse = (type, p, more = {}) => c.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1, ...more });
+      const nameIs = (v) => `document.querySelector('[data-cw-name]')?.value === ${q(v)}`;
+      const openName = () => js(`document.querySelector('[data-cw-tab="${id}"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return true;`);
+      await openName();
+      const clearBtn = '[aria-label="Clear workspace name"]', x0 = await at(clearBtn, .5, .15);
+      await mouse('mouseMoved', x0, { button: 'none' }); await mouse('mousePressed', x0);
+      await new Promise((r) => setTimeout(r, 180));
+      const x1 = await at(clearBtn, .5, .15);
+      assert(Math.abs(x1.y - x0.y) < 1.5 && Math.abs(x1.x - x0.x) < 1.5, 'the X moved while pressed: ' + JSON.stringify([x0, x1]));
+      await mouse('mouseReleased', x0);
+      await check('A real press on X empties the name, keeps the box open and the caret in it', nameIs('') + " && document.activeElement === document.querySelector('[data-cw-name]') && document.querySelector('[aria-label=\"Save workspace name\"]').disabled");
+      await c.send('Input.insertText', { text: 'Dragged' });
+      const from = await at('[data-cw-name]', .55), to = { x: from.x - 260, y: from.y + 170 };
+      await mouse('mouseMoved', from, { button: 'none' }); await mouse('mousePressed', from);
+      for (let i = 1; i <= 6; i++) await mouse('mouseMoved', { x: from.x + (to.x - from.x) * i / 6, y: from.y + (to.y - from.y) * i / 6 }, { buttons: 1 });
+      await mouse('mouseReleased', to); await new Promise((r) => setTimeout(r, 200));
+      await check('Selecting the name and letting go outside keeps the box open, the words selected', nameIs('Dragged') + " && (() => { const i = document.querySelector('[data-cw-name]'); return i.selectionEnd > i.selectionStart; })()");
+      await shot('workspace-rename');
+      const save = await at('[aria-label="Save workspace name"]'); await mouse('mousePressed', save); await mouse('mouseReleased', save);
+      await check('Save keeps it', `!document.querySelector('[data-cw-name]') && document.querySelector('[data-cw-tab="${id}"]').textContent === 'Dragged'`);
+      await openName(); const cancel = await at('[aria-label="Cancel editing the name"]'); await mouse('mousePressed', cancel); await mouse('mouseReleased', cancel);
+      await check('Cancel closes it, the name kept', `!document.querySelector('[data-cw-name]') && document.querySelector('[data-cw-tab="${id}"]').textContent === 'Dragged'`);
+      await openName(); await mouse('mousePressed', to); await mouse('mouseReleased', to);
+      await check('A real click outside closes it', "!document.querySelector('[data-cw-name]')");
+      await openName(); await rename('Intraday');
       // The look since 2026-12-17 (A1-Priv TradeHub/ui/look-v2-refine.css): the selected subtab wears the soft lilac
       // selection fill every selected segment wears (--v2-sel), unselected ones none.
       await check('The selected subtab has the selection fill', `(() => {
