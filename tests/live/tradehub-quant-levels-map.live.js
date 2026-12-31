@@ -152,7 +152,7 @@ const ok = (name, cond, extra) => {
   const lenBorder = () => js(`return getComputedStyle(document.querySelector('[data-ch-len="ema"]')).borderColor;`), lenBlur = await lenBorder();
   await c.send('Emulation.setFocusEmulationEnabled', { enabled: true });   // a background test tab draws no :focus otherwise
   await js(`document.querySelector('[data-ch-len="ema"]').focus(); 1`); await sleep(100);
-  ok('...a text field still shows its focus (the accent border)', (await lenBorder()) !== lenBlur, lenBlur);
+  ok('...a text field still shows its focus (the accent border)', (await lenBorder()) !== lenBlur, lenBlur + ' ' + await js(`var e=document.querySelector('[data-ch-len="ema"]'); return JSON.stringify([document.activeElement===e, e.matches(':focus'), document.hasFocus(), getComputedStyle(e).transition, e.offsetWidth, e.className]);`));
 
   console.log('\n3. Treasury yield series');
   for (const sym of ['US2Y', 'US10Y', 'SOXX']) {
