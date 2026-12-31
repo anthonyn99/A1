@@ -641,6 +641,13 @@ async function n10a({ js, until, tab }) {
       ok('TR4', 'the grouped header keeps an 18 px blank drag corner', await js(`const grip=${TT}.querySelector('[data-card="positions"] .lay-group-grip');
         return !!grip && grip.getBoundingClientRect().width===18 && getComputedStyle(grip.querySelector('svg')).display==='none';`));
       if (w >= 600) {
+        // Tony 2026-12-31: no gray square or tooltip over that corner, and the names level with the other cards' titles.
+        const at = await js(`var g=${TT}.querySelector('[data-card="positions"] .lay-group-grip'); g.scrollIntoView({block:'center'}); var r=g.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2};`);
+        await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at }); await sleep(900);
+        const bare = await js(`var g=${TT}.querySelector('[data-card="positions"] .lay-group-grip'), s=getComputedStyle(g); return {over:g.matches(':hover'),bg:s.backgroundColor,shadow:s.boxShadow,title:g.getAttribute('title')||'',tip:[...document.querySelectorAll('body *')].some(e=>!e.children.length&&/move the whole card group/i.test(e.textContent)&&e.getClientRects().length)};`);
+        ok('TR4', 'the drag corner shows no square and no tooltip on hover', bare.over && /, 0\)$|transparent/.test(bare.bg) && bare.shadow==='none' && !bare.title && !bare.tip, bare);
+        const level = await js(`var mid=(e)=>{var r=e.getBoundingClientRect();return r.top+r.height/2;}, out=[]; for (const c of ${TT}.querySelectorAll('.lay-grid>.lay-card')) { var hd=c.querySelector(':scope>.lay-head'), t=c.classList.contains('is-tabbed')?hd.querySelector('.lay-tab'):hd.querySelector('.lay-title'); if (t&&t.getClientRects().length) out.push({id:c.dataset.card,tab:c.classList.contains('is-tabbed'),off:Math.round((mid(t)-c.getBoundingClientRect().top)*10)/10,w:Math.round(c.getBoundingClientRect().width)}); } return out;`);
+        ok('TR4', 'grouped names sit level with the other cards\' titles', level.some((x)=>x.tab) && level.filter((x)=>x.tab).every((x)=>level.filter((y)=>!y.tab&&(y.w>560)===(x.w>560)).every((y)=>Math.abs(y.off-x.off)<=2)), JSON.stringify(level));
         const strip = `document.querySelector('[data-card="positions"] [data-sb-strip].lay-tabs')`;
         const hover = await js(`var s=${strip}; s.style.maxWidth='130px'; var r=s.getBoundingClientRect(); return {x:r.left+12,y:r.top+16};`);
         await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...hover });
