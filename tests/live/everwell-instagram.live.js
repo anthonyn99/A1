@@ -571,6 +571,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64').rep
   await click('#media-grid .igc-cell[data-id="nv~NOVold01"]'); await sleep(1200);
   s = await stage();
   ok('a reel whose link ran out plays from a fresh one, with no press of Refresh', s.v === px(live('NOVold01')) && !s.frame && !/gone|embed|loading/.test(s.cls), JSON.stringify(s));
+  await js(`document.querySelector('#media-grid [data-igstage] video').pause(); return 1;`);   // the mock clip lasts 2 s: left playing, the player moves to the next post by itself before Next is pressed
   const asks = LIVE.calls.filter((x) => x.path === '/ig/posts');
   ok('...one lookup for it, one for the others whose links ran out', asks.length === 2 && asks[0].codes.join() === 'NOVold01' && asks[1].codes.join() === 'NOVold02', JSON.stringify(asks));
   await sleep(1500);
