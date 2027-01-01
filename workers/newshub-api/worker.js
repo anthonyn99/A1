@@ -690,6 +690,15 @@ async function budgetAvailable(env, api){
   return used < API_BUDGETS[api].limit;
 }
 
+/** Whether Google accepts a Gemini key: its model list, which spends no allowance. → { set, ok, status } (ok null: no answer) */
+async function checkGeminiKey(key){
+  if (!key) return { set:false, ok:null, status:null };
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers:{ 'x-goog-api-key':key }, signal:AbortSignal.timeout(8000) });
+    return { set:true, ok:r.ok ? true : r.status < 500 ? false : null, status:r.status };
+  } catch(e){ return { set:true, ok:null, status:null }; }
+}
+
 // ─── utils ────────────────────────────────────────────────────────────────
 function cors() {
   return {
@@ -6113,6 +6122,29 @@ export default {
         out.nimRaw = { httpStatus: rr.status, ok: rr.ok, bodyPreview: t.slice(0, 600) };
       } catch(e){ out.nimRaw = { threw: e.message }; }
       return new Response(JSON.stringify(out, null, 2), { headers:{...cors(),'Content-Type':'application/json'} });
+    }
+
+    // /keys: TradeHub's Control ▸ Data & AI. Which keys are set (never the keys), whether Google accepts the Gemini
+    // one (its model list: free, no allowance used), today's budgets, resting models, and how each news source
+    // answered the last build. Reads only, for TradeHub (App Check); the page asks at most every 10 minutes.
+    if (url.pathname === '/keys' && req.method === 'GET'){
+      const denied = await requireAppCheck(req, cors());
+      if (denied) return denied;
+      const kv = k => env.NEWSHUB_CACHE.get(k).catch(() => null);
+      const limited = ['marketaux', 'stockdata', 'alphavantage', 'tiingo'];
+      const [gemini, statsRaw, resting, used] = await Promise.all([
+        checkGeminiKey(env.GEMINI_KEY), kv('stage:fetchstats'),
+        Promise.all(GEMINI_CHAIN.map(m => kv('quota_block:' + m))), Promise.all(limited.map(a => getBudgetUsed(env, a))),
+      ]);
+      let last = null; try { last = statsRaw ? JSON.parse(statsRaw) : null; } catch(e){}
+      return new Response(JSON.stringify({
+        ok:true, gemini,
+        keys: { nvidia:!!env.NVIDIA_API_KEY, finnhub:!!env.FINNHUB_KEY, marketaux:!!env.MARKETAUX_KEY, stockdata:!!env.STOCKDATA_KEY,
+          alphavantage:!!env.ALPHAVANTAGE_KEY, polygon:!!env.POLYGON_KEY, tiingo:!!env.TIINGO_KEY, orca:!!env.TONY_ORCA_KEY },
+        models: Object.fromEntries(GEMINI_CHAIN.map((m, i) => [m, !resting[i]])),
+        budgets: Object.fromEntries(limited.map((a, i) => [a, { used:used[i], cap:API_BUDGETS[a].limit }])),
+        build: last ? { at:last.at, http:last.http || {} } : null,
+      }), { headers:{ ...cors(), 'Content-Type':'application/json', 'Cache-Control':'no-store' } });
     }
 
     // /debug — source fetch only, no Gemini. Uses Finnhub+TickerTick only (no quota burn).

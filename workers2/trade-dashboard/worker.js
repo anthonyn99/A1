@@ -345,9 +345,19 @@ async function handle(request, env, ctx){
   // POST /analysis-config is gated the same way (2026-11-03): its aiUrl is what
   // the 6 AM launcher hands straight to the browser, so an open write let anyone
   // point the morning at any site. Only TradeHub writes it; the GET stays open.
-  if (path === '/calendar' || ((path === '/daily-reminder' || path === '/analysis-config') && method === 'POST')) {
+  if (path === '/calendar' || path === '/keys' || ((path === '/daily-reminder' || path === '/analysis-config') && method === 'POST')) {
     const denied = await requireAppCheck(request, cors(request));
     if (denied) return denied;
+  }
+
+  // TradeHub's Control ▸ Data & AI: whether Finnhub accepts this worker's key (one quote; the page asks at most every 10 minutes).
+  if(path==='/keys'&&method==='GET'){
+    const finnhub={set:!!env.FINNHUB_KEY,ok:null,status:null};
+    if(finnhub.set) try{
+      const r=await fetch(`${FH_BASE}/quote?symbol=SPY`,{headers:{'X-Finnhub-Token':env.FINNHUB_KEY},signal:AbortSignal.timeout(8000)});
+      finnhub.status=r.status; finnhub.ok=r.ok?true:(r.status===401||r.status===403)?false:null;
+    }catch(e){/* no answer: not known, not refused */}
+    return json({ok:true,finnhub},200,request);
   }
 
   if(path==='/calendar'&&method==='GET')

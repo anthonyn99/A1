@@ -12,6 +12,7 @@
 //   GET  /quote/daily     — Everwell's quote of the day (ORCA → Gemini, cached per day); &kind=buddhist: a real Buddhist quote + its source
 //   POST /fuel/plan       — Everwell's nutrition plan: a person's stats, training and photos → calories, macros, meals, water (ORCA → Gemini)
 //   GET  /health          — status (which keys are configured)
+//   GET  /keys            — TradeHub's Control ▸ Data & AI: Tony's keys here, and whether Google accepts his Gemini one
 //
 // Each person (Tony / Veda) has a SINGLE key shared across all three features.
 // Free-tier Gemini limits are per-project AND per-model, so the model fallback
@@ -4879,6 +4880,18 @@ async function handleReport(body, env) {
   }
 }
 
+/** Tony's keys on this worker, never the keys themselves. Gemini's is checked with its model list, which spends no allowance. */
+async function handleKeys(env) {
+  const key = env.TONY_GEMINI_KEY, gemini = { set: !!key, ok: null, status: null };
+  if (key) {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(8000) });
+      gemini.status = r.status; gemini.ok = r.ok ? true : r.status < 500 ? false : null;
+    } catch (e) { /* no answer: not known, not refused */ }
+  }
+  return json({ ok: true, gemini, keys: { orca: !!env.TONY_ORCA_KEY, workersai: !!env.AI } });
+}
+
 export default {
   async fetch(req, env, ctx) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors() });
@@ -4889,7 +4902,7 @@ export default {
       return json({
         ok: true,
         service: 'personal-ai',
-        version: 63, // bump when verifying a deploy went live
+        version: 64, // bump when verifying a deploy went live
         features: ['tradehub-report', 'tradehub-debrief', 'tradehub-events', 'content-new','list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
         quoteModels: { orca: QUOTE_ORCA_MODELS, gemini: QUOTE_GEMINI_MODELS },
         fuelModels: { orcaVision: FUEL_ORCA_VISION, orca: FUEL_ORCA_TEXT, gemini: FUEL_GEMINI_MODELS },
@@ -4928,6 +4941,7 @@ export default {
     const deny = await requireA1Pass(req, env, cors());
     if (deny) return deny;
 
+    if (req.method === 'GET' && path === '/keys') return handleKeys(env);
     if (req.method === 'GET' && path === '/quote/daily') return handleQuote(url, env);
     if (req.method === 'GET' && path === '/yt/playlist') return handleYtPlaylist(url, ctx);
     if (req.method === 'GET' && path === '/link/preview') return handleLinkPreview(url);
