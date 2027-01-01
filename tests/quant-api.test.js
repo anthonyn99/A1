@@ -767,6 +767,9 @@ globalThis.fetch = async (url, init = {}) => {
   badSig.push((await call(env, '/grades', { key: GOOD, method: 'POST', body: { grades: [{ id: 'sdef456', status: 'won' }] } })).status);
   ok('refused: a bad id, an unknown verdict, expiry before the bar, no stop, an empty list, over 100, an unknown status', badSig.join() === '400,400,400,400,400,400,400', badSig.join());
   ok('...and nothing refused was stored', env.DB.signals.size === 2);
+  r = await call(env, '/signals', { key: GOOD, method: 'POST', body: { signals: [sig({ id: 'sgood01' }), sig({ id: 'sbad001', verdict: 'BUY' }), sig({ id: 'sbig001', why: ['x'.repeat(5000)] }), sig({ id: 'sgood02' })] } });
+  ok('one bad or oversized signal is named and left out; the rest of the batch is stored', r.status === 200 && r.body.skipped.length >= 1 && r.body.skipped.some((x) => x.id === 'sbad001' && x.error) && env.DB.signals.has('sgood01') && env.DB.signals.has('sgood02') && !env.DB.signals.has('sbad001'), JSON.stringify(r.body));
+  for (const id of ['sgood01', 'sgood02', 'sbig001']) env.DB.signals.delete(id);
   for (let i = 0; i < 598; i++) env.DB.signals.set('sfill' + i, { id: 'sfill' + i, at: NOW - 1000, created: Date.now() - 1000, done: 0 });
   r = await call(env, '/signals', { key: GOOD, method: 'POST', body: { signals: [sig({ id: 'sover1' })] } });
   ok('at most 600 new signals stored in a day', r.status === 429);
