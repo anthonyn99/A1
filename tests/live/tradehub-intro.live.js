@@ -130,6 +130,8 @@ const worker = {
     const lit = `[...document.querySelectorAll('.tbm-stage .lit')].map(e=>e.dataset.k).sort().join()`;
     const want = { intro: 'all', bow: 'bow', arrow: 'head,shaft', string: 'string', flame: 'flame', feather: 'curves', head: 'head', colors: 'all', held: 'bow,head,shaft,string', close: 'curves,flame' };
     for (const id of Object.keys(want)) {
+      // Each closing step lasts 1.1 s and a screenshot can outlast it, so the page itself notes what was lit.
+      if (id === 'close') await js(`window.__lit=[]; window.__litT=setInterval(function(){ var v=(function(){ return ${lit}; })(); if(window.__lit.indexOf(v)<0) window.__lit.push(v); }, 50); 1`);
       await js(`var s=document.querySelector('.tbm-scroll'), c=document.querySelector('.tbm-ch[data-id="${id}"]'), t=document.documentElement.matches('[data-dev="desktop"],[data-orient="landscape"]')?0:parseFloat(getComputedStyle(c.parentNode).paddingTop); s.scrollTop = c.offsetTop - t - (s.clientHeight - t - c.offsetHeight)/2; 1`);
       await sleep(id === 'close' ? 250 : 750);
       const got = await js(`return ${lit};`);
@@ -138,7 +140,8 @@ const worker = {
         await js(`var c=document.querySelector('.tbm-ch[data-id="${id}"]'), a=c.firstElementChild.getBoundingClientRect(), z=c.lastElementChild.getBoundingClientRect(), p=document.querySelector('.tbm-stage').getBoundingClientRect(); return [a.left,a.top,z.bottom,innerHeight,p.right,p.bottom].map(Math.round).join();`));
       if (id === 'close') {
         await shot('meaning-' + label + '-close-flame');
-        ok('then the bow and its string', await until(`${lit}==='bow,curves,flame,string'`, 2500));
+        ok('then the bow and its string', await until(`window.__lit.indexOf('bow,curves,flame,string')>=0`, 4000), await js(`return JSON.stringify(window.__lit);`));
+        await js(`clearInterval(window.__litT); 1`);
         await sleep(600); await shot('meaning-' + label + '-close-bow');
         await sleep(2400);
       }
