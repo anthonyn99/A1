@@ -294,7 +294,7 @@ export async function getDesk(req, env, now = Date.now()) {
         .bind(now - ISSUE_DAYS * 86_400_000, ISSUES_SHOWN).all().catch(() => ({ results: [] })),
     ]);
     // A strategy stopped today still traded today: its desk's P&L needs its spec too (deskNumbers counts it in no slot).
-    const known = new Set((strats.results || []).map((x) => x.id)), gone = [...new Set([...trades, ...locks].map((t) => t.strategy))].filter((id) => id && !known.has(id)).slice(0, 50);
+    const known = new Set((strats.results || []).map((x) => x.id)), gone = [...new Set([...trades, ...((locks && locks.locked) || []), ...((locks && locks.closed) || [])].map((t) => t.strategy))].filter((id) => id && !known.has(id)).slice(0, 50);
     const stopped = gone.length ? (await db.prepare(`SELECT id, stage, spec FROM strategies WHERE id IN (${gone.map(() => '?').join(',')})`).bind(...gone).all()).results || [] : [];
     const beats = {};
     let cutover = [];
