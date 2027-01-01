@@ -80,7 +80,8 @@ export function correlation(a, b, { minOverlap = GATE.minOverlap } = {}) {
 /**
  * `spec` brought inside the hard limits → { spec, edits, refused }. Every change is an edit with a reason in words;
  * what cannot be fixed by an edit (both sides, no symbols left, an unsupported indicator) is refused with
- * checkStrategy's reasons. ctx = { today, earningsWithin(sym, tradingDays) → bool } (the blackout through the longest hold).
+ * checkStrategy's reasons. ctx = { today, shadow }. A stock with a report ahead is
+ * tested like any other (Tony 2027-01-01); the bot's own check stops an entry on a report day or the session before.
  */
 export function clampSpec(raw, L = LIMITS, ctx = {}) {
   // Defaults first ("do whatever is best" for what the strategist left out), then the limits. ctx.today fills `to`.
@@ -129,11 +130,6 @@ export function clampSpec(raw, L = LIMITS, ctx = {}) {
   const u = spec.universe || {};
   let syms = Array.isArray(u.symbols) ? [...new Set(u.symbols.map((x) => String(x).toUpperCase()))] : [];
   if (syms.length > BOT_MAX_SYMBOLS) { edit('universe', syms.length + ' symbols', BOT_MAX_SYMBOLS + ' symbols', `at most ${BOT_MAX_SYMBOLS} symbols`); syms = syms.slice(0, BOT_MAX_SYMBOLS); }
-  if (ctx.earningsWithin) {
-    const hold = spec.horizon === 'day' ? 1 : spec.horizon === 'swing' ? ((spec.exit.any.find(isTime) || {}).bars || DEFAULT_SWING_HOLD) : 20;
-    const dropped = syms.filter((x) => ctx.earningsWithin(x, hold));
-    if (dropped.length) { edit('universe', dropped.join(', '), 'dropped', `earnings inside the ${hold}-day hold`); syms = syms.filter((x) => !dropped.includes(x)); }
-  }
   spec.universe = { symbols: syms };
   const chk = checkStrategy(spec, { bot: true, shadow: !!ctx.shadow });
   return { spec, edits, refused: chk.ok ? [] : chk.errors };
