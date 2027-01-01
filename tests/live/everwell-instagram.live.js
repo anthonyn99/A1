@@ -166,7 +166,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64').rep
   ok('it reads the post from personal-ai /ig/media: account and full caption, tags marked', s.who === '@reel.acct' && /Caption with a <span class="tag">#tag<\/span>/.test(s.cap), JSON.stringify(s));
   ok('the shell knows what plays (the "now playing" pill)', s.now === 'post VIDaaaa1');
   ok('the default mode is Advance', s.mode === 'Advance');
-  await sleep(2600);
+  for (let i = 0; i < 40 && /VIDaaaa1/.test((await stage()).v || ''); i++) await sleep(200);   // the clip lasts 2 s; a busy PC takes longer to start it
   s = await stage();
   ok('a reel that ends moves on by itself, and then the next', /VIDaaaa2|PICaaaa3/.test((s.v || '') + (s.img || '')) && (s.on === 'col1~VIDaaaa2' || s.on === 'col1~PICaaaa3'), JSON.stringify(s));
   await js(`EWMedia.stopAll(); return 1;`); await sleep(500);
