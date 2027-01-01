@@ -151,8 +151,10 @@ const STUB = `(() => {
     await js(`document.querySelector('${R} [data-pick=""]').click(); document.querySelector('${R} [data-anp-done]').click(); 1`); await sleep(250);
     await js(`window.tbAnalysis.show('launch'); 1`); await sleep(400);
     await js(`window.__sent=[]; document.querySelector('${R} .ana-launch').click(); 1`); await sleep(300);
-    ok('Launch with nothing linked to Daily Report sends nothing and says so', await js(`return !window.__sent.length && /No prompt is linked to Daily Report/.test(document.querySelector('${R} .ana-results').textContent);`));
-    await js(`[...document.querySelectorAll('${R} .ana-result button')].find(b=>b.textContent==='Link a prompt').click(); 1`); await until(`document.querySelector('${R} [data-pick="p-daily"]')`);
+    ok('Launch Analysis sends the selected prompt, a one-off here (2027-01-01)', await until(`(window.__sent||[]).length===1&&window.__sent[0].kind==='launch'&&/Fed say/.test(window.__sent[0].prompt)`, 5000), await js(`return JSON.stringify(window.__sent);`));
+    await sleep(500); await js(`window.__sent=[]; document.querySelector('${R} [data-prompt-id="p-week"]').click(); 1`); await sleep(200); await js(`document.querySelector('${R} .ana-launch').click(); 1`);
+    ok('...the weekly prompt selected: it runs as Next Week, never the Daily Report', await until(`(window.__sent||[]).length===1&&window.__sent[0].kind==='weekly'&&/tier list/.test(window.__sent[0].prompt)&&window.__sent[0].title==='Next week’s catalysts'`, 5000), await js(`return JSON.stringify(window.__sent);`));
+    await openLink('daily'); await until(`document.querySelector('${R} [data-pick="p-daily"]')`);
     await js(`document.querySelector('${R} [data-pick="p-daily"]').click(); document.querySelector('${R} [data-anp-done]').click(); 1`); await sleep(1200);
     // The same settings on a reload are not sent again.
     await js(`localStorage.setItem('td6_analysis_cfg', JSON.stringify(__fakeFs.docs['dashboards/tradeboard_analysis'].cfg)); window.__keep=JSON.stringify(__fakeFs.docs['dashboards/tradeboard_analysis'].cfg); sessionStorage.setItem('keepcfg', window.__keep); 1`);
