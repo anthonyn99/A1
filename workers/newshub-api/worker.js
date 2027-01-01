@@ -2127,6 +2127,7 @@ function macroImportance(name){
 //                           BLS's schedule; bls.gov refuses automated readers)
 //   PCE, GDP              → BEA's calendar feed (.ics), FRED as the cross-check
 //   Retail sales          → Census's indicator calendar, FRED as the cross-check
+//   Housing starts, new home sales, durable goods, trade → the same Census page
 //   FOMC                  → federalreserve.gov's meeting calendar
 //   ECB                   → the ECB's Governing Council calendar
 // A year counts as OFFICIAL for a release only when its list is complete and
@@ -2137,21 +2138,30 @@ function macroImportance(name){
 // an agency moves is followed within a day. macroScheduleStatus says what is not
 // official yet or not answering, and TradeHub's Catalysts shows it.
 //
-// MACRO_BUILTIN is the last fallback, used for a year the feed has never
-// completed (e.g. KV lost). It is the 2026 table that used to be the only source;
-// it is NOT maintained any more. Note its Jan-Mar 2026 PPI/PCE/GDP/retail dates are
+// MACRO_BUILTIN is the fallback, used for a year the feed has never completed;
+// the feed's own list replaces it. FRED adds BLS's next year late (on January 1,
+// 2027 it still had none), so BLS's published 2027 dates are listed here, checked
+// on bls.gov and against OMB's schedule of Principal Federal Economic Indicators
+// for 2027 (JOLTS is on bls.gov only). Existing home sales are NAR's own list. The
+// other lists are the old 2026 table. Note its Jan-Mar 2026 PPI/PCE/GDP/retail dates are
 // the pre-shutdown originals, which the agencies moved; the feed has the real ones.
 // S&P Global's Flash PMI has no calendar a worker may read (pmi.spglobal.com
 // refuses automated readers), so it is built-in for 2026 and AI-estimated after.
 const MACRO_BUILTIN = {
-  jobs: ['2026-01-09','2026-02-11','2026-03-06','2026-04-03','2026-05-08','2026-06-05','2026-07-02','2026-08-07','2026-09-04','2026-10-02','2026-11-06','2026-12-04'],
-  cpi:  ['2026-01-13','2026-02-13','2026-03-11','2026-04-10','2026-05-12','2026-06-10','2026-07-14','2026-08-12','2026-09-11','2026-10-14','2026-11-10','2026-12-10'],
-  ppi:  ['2026-01-15','2026-02-19','2026-03-12','2026-04-14','2026-05-14','2026-06-11','2026-07-15','2026-08-13','2026-09-10','2026-10-15','2026-11-13','2026-12-15'],
+  jobs: ['2026-01-09','2026-02-11','2026-03-06','2026-04-03','2026-05-08','2026-06-05','2026-07-02','2026-08-07','2026-09-04','2026-10-02','2026-11-06','2026-12-04',
+         '2027-01-08','2027-02-05','2027-03-05','2027-04-02','2027-05-07','2027-06-04','2027-07-02','2027-08-06','2027-09-03','2027-10-08','2027-11-05','2027-12-03'],
+  cpi:  ['2026-01-13','2026-02-13','2026-03-11','2026-04-10','2026-05-12','2026-06-10','2026-07-14','2026-08-12','2026-09-11','2026-10-14','2026-11-10','2026-12-10',
+         '2027-01-13','2027-02-11','2027-03-10','2027-04-13','2027-05-12','2027-06-10','2027-07-14','2027-08-11','2027-09-14','2027-10-14','2027-11-10','2027-12-10'],
+  ppi:  ['2026-01-15','2026-02-19','2026-03-12','2026-04-14','2026-05-14','2026-06-11','2026-07-15','2026-08-13','2026-09-10','2026-10-15','2026-11-13','2026-12-15',
+         '2027-01-14','2027-02-12','2027-03-12','2027-04-14','2027-05-13','2027-06-11','2027-07-15','2027-08-10','2027-09-10','2027-10-15','2027-11-12','2027-12-15'],
   pce:  ['2026-01-29','2026-02-26','2026-03-27','2026-04-30','2026-05-28','2026-06-25','2026-07-30','2026-08-26','2026-09-30','2026-10-29','2026-11-25','2026-12-23'],
   gdp:  ['2026-01-29','2026-02-26','2026-03-27','2026-04-30','2026-05-28','2026-06-25','2026-07-30','2026-08-26','2026-09-30','2026-10-29','2026-11-25','2026-12-23'],
   retail: ['2026-01-16','2026-02-17','2026-03-16','2026-04-15','2026-05-15','2026-06-16','2026-07-16','2026-08-14','2026-09-16','2026-10-15','2026-11-17','2026-12-16'],
   fomc: ['2026-01-28','2026-03-18','2026-04-29','2026-06-17','2026-07-29','2026-09-16','2026-10-28','2026-12-09'],
-  jolts: ['2026-02-03','2026-05-05','2026-06-02','2026-06-30','2026-08-04','2026-09-01','2026-09-29','2026-11-03','2026-12-01'],
+  jolts: ['2026-02-03','2026-05-05','2026-06-02','2026-06-30','2026-08-04','2026-09-01','2026-09-29','2026-11-03','2026-12-01',
+          '2027-01-05','2027-02-02','2027-03-09','2027-03-30','2027-05-04','2027-06-02','2027-06-29','2027-08-03','2027-08-31','2027-10-05','2027-11-02','2027-12-01'],
+  // Existing home sales: the National Association of Realtors' release schedule.
+  existing: ['2027-01-12','2027-02-10','2027-03-09','2027-04-12','2027-05-11','2027-06-08','2027-07-12','2027-08-10','2027-09-09','2027-10-12','2027-11-09','2027-12-09'],
   // S&P Global US Flash PMI: the release weekday varies month to month (no rule).
   flashpmi: ['2026-01-23','2026-02-20','2026-03-24','2026-04-23','2026-05-21','2026-06-23','2026-07-24','2026-08-21','2026-09-23','2026-10-23','2026-11-23','2026-12-16'],
   // ECB monetary-policy decision days (Day 2 of each meeting).
@@ -2187,6 +2197,7 @@ const MS_SOURCE_DOWN_DAYS = 3;      // a source failing three days running
 const MS_REFRESH_MIN_GAP = 3600 * 1000;   // /macro-schedule?refresh=1 at most hourly
 // primary: who publishes the schedule. fred: FRED release id (rid), the
 // cross-check (or the only machine-readable copy, for BLS's releases).
+// minor: a low-impact release; a missing year is estimated without a warning.
 // perYear: the fewest releases a complete year can have. Monthly releases come
 // 12 times a year; shutdown catch-up years have MORE, never fewer than 11 (JOLTS
 // 2026 had 12 on 9 distinct months), so the floor is 11 plus first/last-month
@@ -2199,7 +2210,11 @@ const MS_SERIES = {
   pce:    { label:'PCE',          primary:'bea',    fred:54,  perYear:11, monthly:true },
   gdp:    { label:'GDP',          primary:'bea',    fred:53,  perYear:11, monthly:true },
   retail: { label:'retail sales', primary:'census', fred:9,   perYear:11, monthly:true },
-  fomc:   { label:'FOMC',         primary:'fed',              perYear:8,  monthly:false },
+  starts:   { label:'housing starts', primary:'census', perYear:11, monthly:true, minor:true },
+  newhomes: { label:'new home sales', primary:'census', perYear:11, monthly:true, minor:true },
+  durables: { label:'durable goods',  primary:'census', perYear:11, monthly:true, minor:true },
+  trade:    { label:'trade balance',  primary:'census', perYear:11, monthly:true, minor:true },
+  fomc:   { label:'FOMC',        primary:'fed',              perYear:8,  monthly:false },
   ecb:    { label:'ECB',          primary:'ecb',              perYear:8,  monthly:false, nonUS:true },
 };
 const MS_SOURCE_NAMES = { fred:'FRED (St. Louis Fed)', bea:'BEA', census:'Census', fed:'the Federal Reserve', ecb:'the ECB' };
@@ -2277,10 +2292,19 @@ function msParseBea(ics){
 
 // Census's economic-indicator calendar: a table whose date cell carries a sortable
 // key (YYYYMMDDHHMM, Eastern) and whose last column is the period covered.
+// { rows } = retail sales; { by } = each release read from this page.
+const MS_CENSUS_ROWS = [
+  ['retail', /Advance Monthly Sales for Retail/i],
+  ['starts', /New Residential Construction/i],
+  ['newhomes', /New Residential Sales/i],
+  ['durables', /Advance Report on Durable Goods/i],
+  ['trade', /U\.S\. International Trade in Goods and Services/i],
+];
 function msParseCensus(html){
-  const rows = [];
+  const by = Object.fromEntries(MS_CENSUS_ROWS.map(([s]) => [s, []])), rows = by.retail;
   for (const tr of String(html).split(/<tr\b/i).slice(1)){
-    if (!/Advance Monthly Sales for Retail/i.test(tr)) continue;
+    const hit = MS_CENSUS_ROWS.find(([, re]) => re.test(tr.replace(/\s+/g, ' ')));
+    if (!hit) continue;
     const k = /sorttable_customkey="(\d{4})(\d{2})(\d{2})/.exec(tr);
     let date = null;
     if (k && msValidIso(+k[1], +k[2], +k[3])) date = msIso(+k[1], +k[2], +k[3]);
@@ -2292,9 +2316,10 @@ function msParseCensus(html){
     if (!date) continue;
     const cells = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map(c => msDecode(c[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim());
     const per = cells.find(c => /^[A-Z][a-z]+ \d{4}$/.test(c) && MS_MONTH_IDX[c.split(' ')[0].toLowerCase()]);
-    rows.push(per ? { date, ref: per.split(' ')[0] } : { date });
+    by[hit[0]].push(per ? { date, ref: per.split(' ')[0] } : { date });
   }
-  return { rows: msUniqRows(rows) };
+  for (const s of Object.keys(by)) by[s] = msUniqRows(by[s]);
+  return { rows: by.retail, by };
 }
 
 // federalreserve.gov's FOMC calendar: one panel per year ("2027 FOMC Meetings"),
@@ -2514,12 +2539,14 @@ async function msFetchAll(nowMs, fetchImpl){
         const p = msParseFred(html, j.rid, j.y);
         if (p.truncated){ errs.push(`rid ${j.rid} ${j.y}: paged list`); return; }
         put(j.series, j.y, 'fred', p.rows);
-        if (j.y === Y && p.rows.length) okCur++;
-        if (j.y === Y && !p.rows.length) errs.push(`rid ${j.rid} ${j.y}: no dates found (page format changed?)`);
+        // FRED says so itself when it lists nothing for a year yet: an answer, not a failure.
+        const none = !p.rows.length && /No release dates are available/i.test(html);
+        if (j.y === Y && (p.rows.length || none)) okCur++;
+        else if (j.y === Y) errs.push(`rid ${j.rid} ${j.y}: no dates found (page format changed?)`);
       } catch(e){ errs.push(`rid ${j.rid} ${j.y}: ${e.message}`); }
     }));
-    // FRED answered usefully when every current-year page parsed. Next year's
-    // pages are legitimately empty until the agencies publish.
+    // FRED answered usefully when every current-year page parsed or said it has no
+    // dates yet. Next year's pages are legitimately empty until the agencies publish.
     const curPages = fredJobs.filter(j => j.y === Y).length;
     sources.fred = okCur === curPages ? { ok:true } : { ok:false, err: errs.slice(0, 3).join('; ') || 'no dates found' };
   })());
@@ -2534,7 +2561,7 @@ async function msFetchAll(nowMs, fetchImpl){
   tasks.push((async () => {
     try {
       const p = msParseCensus(await get('https://www.census.gov/economic-indicators/calendar-listview.html'));
-      for (const y of years) put('retail', y, 'primary', byYear(p.rows, y));
+      for (const [s, rows] of Object.entries(p.by)) for (const y of years) put(s, y, 'primary', byYear(rows, y));
       sources.census = p.rows.length ? { ok:true } : { ok:false, err:'no retail-sales dates found (page format changed?)' };
     } catch(e){ sources.census = { ok:false, err:e.message }; }
   })());
@@ -2586,7 +2613,7 @@ function msDatesOf(series, rec){
 }
 
 // What an AI-sourced macro name is, so its year can be checked against the
-// official lists. null = not a release we schedule (housing, durable goods,
+// official lists. null = not a release we schedule (pending home sales,
 // speeches...), which AI supplies every year.
 function macroSeriesOf(name){
   const n = String(name || '');
@@ -2610,6 +2637,11 @@ function macroSeriesOf(name){
   if (/consumer confidence/i.test(n)) return 'confidence';
   if (/michigan|consumer sentiment/i.test(n)) return 'michigan';
   if (/\bfomc\b|rate decision|fed(eral)? funds|interest rate decision/i.test(n)) return 'fomc';
+  if (/housing starts|building permits|new residential construction/i.test(n)) return 'starts';
+  if (/new home sales|new residential sales/i.test(n)) return 'newhomes';
+  if (/existing[- ]home sales/i.test(n)) return 'existing';
+  if (/durable goods/i.test(n)) return 'durables';
+  if (/trade balance|trade deficit|international trade/i.test(n) && !/advance|goods trade/i.test(n)) return 'trade';
   return null;
 }
 // Is this release on this date already supplied exactly (official list or rule)?
@@ -2620,7 +2652,7 @@ function macroCovered(series, date, rec){
     case 'ism': case 'chicago': case 'confidence': case 'michigan': case 'claims': return true;   // rules (computedMacro)
     case 'adp': return msOfficial('jobs', y, rec);
     case 'minutes': return msOfficial('fomc', addDaysIso(date, -21).slice(0,4), rec);
-    case 'flashpmi': return msOfficial('flashpmi', y, rec);
+    case 'flashpmi': case 'existing': return msOfficial(series, y, rec);
     case 'jackson': return FED_CHAIR_EVENTS.some(e => e.date.slice(0,4) === y && /jackson/i.test(e.name));
     case 'testimony': return FED_CHAIR_EVENTS.some(e => e.date.slice(0,4) === y && /testimony/i.test(e.name));
     default: return MS_SERIES[series] ? msOfficial(series, y, rec) : false;
@@ -2628,7 +2660,7 @@ function macroCovered(series, date, rec){
 }
 // Every release that has a schedule (official or rule). An AI event of one of
 // these in a year without an official list is shown, flagged (approx).
-const MS_SCHEDULED = new Set([...Object.keys(MS_SERIES), 'flashpmi', 'adp', 'minutes', 'jackson', 'testimony']);
+const MS_SCHEDULED = new Set([...Object.keys(MS_SERIES), 'existing', 'flashpmi', 'adp', 'minutes', 'jackson', 'testimony']);
 
 // ── What Catalysts should say. Pure: the record, the time, and the window.
 // Returns { warnings:[{code, level:'warn'|'info', text}], official:{series:[years]},
@@ -2663,12 +2695,13 @@ function macroScheduleStatus(rec, nowMs, windowDays){
   // 3. Releases in the next 30 days with no official date (shown as Est.).
   const yearsInWindow = [...new Set([today.slice(0,4), toD.slice(0,4)])];
   const official = {};
+  const watched = Object.keys(MS_SERIES).filter(s => !MS_SERIES[s].minor);
   for (const s of Object.keys(MS_SERIES)) official[s] = Object.keys(msYearsOf(s, rec)).sort();
   for (const y of yearsInWindow){
     // Only the part of the window inside year y matters.
     const from = y === today.slice(0,4) ? today : `${y}-01-01`;
     const to = y === toD.slice(0,4) ? toD : `${y}-12-31`;
-    const missing = Object.keys(MS_SERIES).filter(s => !official[s].includes(y) && msExpectedIn(s, from, to));
+    const missing = watched.filter(s => !official[s].includes(y) && msExpectedIn(s, from, to));
     if (missing.length) warnings.push({ code:'window-estimated', level:'warn', year:y, series:missing,
       text:`${list(missing.map(label))} ${y} ${missing.length === 1 ? 'date isn\'t' : 'dates aren\'t'} published by the agencies yet (waiting on ${list([...new Set(missing.map(s => MS_AWAIT[MS_SERIES[s].primary]))])}), so ${missing.length === 1 ? 'it shows' : 'they show'} as Est. AI estimates until the official list arrives — that switch is automatic.` });
   }
@@ -2678,7 +2711,7 @@ function macroScheduleStatus(rec, nowMs, windowDays){
   if ((M === 11 && D >= 15) || M === 12){
     const ny = String(Y + 1);
     const warned = new Set(warnings.filter(w => w.code === 'window-estimated' && w.year === ny).flatMap(w => w.series));
-    const missing = Object.keys(MS_SERIES).filter(s => !official[s].includes(ny) && !warned.has(s));
+    const missing = watched.filter(s => !official[s].includes(ny) && !warned.has(s));
     if (missing.length) warnings.push({ code:'next-year-pending', level:'info', year:ny, series:missing,
       text:`${ny} schedule not out yet for ${list(missing.map(label))} (waiting on ${list([...new Set(missing.map(s => MS_AWAIT[MS_SERIES[s].primary]))])}). It's picked up automatically the day it's published.` });
   }
@@ -2696,7 +2729,7 @@ function macroScheduleStatus(rec, nowMs, windowDays){
       warnings.push({ code:'shrank', level:'warn', series:i.series, text:`${label(i.series)} ${i.year}: ${MS_SOURCE_NAMES[i.src] || i.src} now lists ${i.reason.replace(/^only /, 'only ')} — a release may have been postponed. The previous schedule is kept; check the agency's site.` });
     } else if (i.code === 'rejected'){
       warnings.push({ code:'rejected', level:'warn', series:i.series, text:`${label(i.series)} ${i.year}: ${MS_SOURCE_NAMES[i.src] || i.src}'s list was not used (${i.reason}).` });
-    } else if (i.code === 'incomplete' && !official[i.series].includes(String(i.year)) && (+i.year === Y || (+i.year === Y + 1 && M >= 10))){
+    } else if (i.code === 'incomplete' && watched.includes(i.series) && !official[i.series].includes(String(i.year)) && (+i.year === Y || (+i.year === Y + 1 && M >= 10))){
       // Only while that year has no official list from anywhere (the built-in
       // table covers 2026's ECB, whose page lists only what is still ahead).
       warnings.push({ code:'incomplete', level:'info', series:i.series, text:`${label(i.series)} ${i.year}: ${MS_SOURCE_NAMES[i.src] || i.src} lists part of the year so far (${i.reason}); waiting for the full list.` });
@@ -2848,6 +2881,12 @@ function authoritativeMacro(fromD, toD, rec){
   for (const { date:d, ref } of msDatesOf('pce', rec))    add(d, `${ref || prevMonthLabel(d)} PCE Report`, 'inflation', 'pce');
   for (const { date:d, ref } of msDatesOf('gdp', rec))    add(d, `${ref || gdpQuarterLabel(d)} GDP`, 'growth', 'gdp');
   for (const { date:d, ref } of msDatesOf('retail', rec)) add(d, `${ref || prevMonthLabel(d)} Retail Sales`, 'growth', 'retail');
+  for (const { date:d, ref } of msDatesOf('starts', rec))   add(d, `${ref || prevMonthLabel(d)} Housing Starts`, 'housing', 'starts');
+  for (const { date:d, ref } of msDatesOf('newhomes', rec)) add(d, `${ref || prevMonthLabel(d)} New Home Sales`, 'housing', 'newhomes');
+  for (const { date:d, ref } of msDatesOf('existing', rec)) add(d, `${ref || prevMonthLabel(d)} Existing Home Sales`, 'housing', 'existing');
+  for (const { date:d, ref } of msDatesOf('durables', rec)) add(d, `${ref || prevMonthLabel(d)} Durable Goods Orders`, 'growth', 'durables');
+  // Trade covers the second month before its release.
+  for (const { date:d, ref } of msDatesOf('trade', rec))    add(d, `${ref || prevMonthLabel(addDaysIso(d.slice(0,8) + '01', -1))} Trade Balance`, 'trade', 'trade');
   for (const { date:d } of msDatesOf('fomc', rec))        add(d, 'FOMC Rate Decision', 'fed', 'fomc');
   // JOLTS — released ~5-6 weeks after its reference month; label that month.
   for (const { date:d } of msDatesOf('jolts', rec))       add(d, `${MON_NAMES[+addDaysIso(d,-38).slice(5,7)-1]} JOLTS Job Openings`, 'jobs', 'jolts');
@@ -2867,7 +2906,7 @@ function authoritativeMacro(fromD, toD, rec){
 // that schedule covers (the real date wins) and KEPT, flagged "(approx)", in a
 // year it doesn't yet (e.g. next year before the agency publishes) — so the
 // calendar still has the release, visibly not yet verified. Releases nobody
-// schedules (durable goods, housing, home sales, trade balance, speeches) come
+// schedules (pending home sales, speeches) come
 // from AI every year, unflagged. Returns the AI events to add.
 function mergeAiMacro(authMacro, aiMacro, rec){
   const authKey = new Set(authMacro.map(e => e.category + '|' + e.date));
@@ -2893,7 +2932,7 @@ function mergeAiMacro(authMacro, aiMacro, rec){
 // FOMC Minutes follow the jobs and FOMC lists they are derived from.
 function macroOfficialYears(rec){
   const o = {};
-  for (const s of [...Object.keys(MS_SERIES), 'flashpmi']) o[s] = Object.keys(msYearsOf(s, rec)).sort();
+  for (const s of [...Object.keys(MS_SERIES), 'existing', 'flashpmi']) o[s] = Object.keys(msYearsOf(s, rec)).sort();
   o.adp = o.jobs;
   o.minutes = o.fomc;
   return o;
