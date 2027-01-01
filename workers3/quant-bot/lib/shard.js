@@ -6,7 +6,8 @@ import { paperBroker } from './alpaca.js';
 import { candidate, exitReason, trailFor, scaleFor, usesDaySetup, htfOf } from './evaluate.js';
 import { timeframesOf } from '../core/strategy.js';
 import { leaderOf } from '../core/leader.js';
-import { loadBars, loadVolume, objects } from './market.js';
+import { loadBars, loadLongWeeks, loadVolume, objects, KEEP } from './market.js';
+import { longestDays } from '../core/timeframes.js';
 import { usesForecast } from '../core/market-forecast.js';
 import { leanNow } from './forecasts.js';
 import { usesEarnings } from '../core/earnings-facts.js';
@@ -33,7 +34,8 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   // D6: a strategy's leader is read on its own timeframe, so its bars join that timeframe's group (one read per tick).
   const leaders = (frame) => all.filter(({ spec }) => spec.timeframe === frame && leaderOf(spec)).map(({ spec }) => leaderOf(spec));
   const groups = await Promise.all([...tf].map(async (frame) => {
-    const bars = await loadBars(broker, [...symbols, 'SPY', ...leaders(frame)], frame, now, session, cache);
+    const group = [...symbols, 'SPY', ...leaders(frame)], long = frame === '1w' && all.some(({ spec }) => longestDays(spec) > 5 * (KEEP['1w'] - 5));
+    const bars = long ? await loadLongWeeks(broker, group, now, session, cache) : await loadBars(broker, group, frame, now, session, cache);
     return [frame, Object.fromEntries(Object.entries(bars).map(([symbol, values]) => [symbol, objects(values)]))];
   }));
   const volumeSymbols = symbols.filter((symbol) => all.some(({ spec }) => spec.universe.symbols.includes(symbol) && usesDaySetup(spec)));

@@ -133,3 +133,22 @@ test('a SOXX-led strategy: the bot reads the leader from the same timeframe grou
   assert.ok(fired && !fired.skip, JSON.stringify(fired));
   assert.equal(candidate(row, 'INTC', { bars: { '5m': { INTC: intc, SOXX: soxx.slice(0, -1) } } }, { now, session: sess }), null, 'the leader\'s newest bar missing: no signal');
 });
+
+test('a 200-week average gets its years of weeks, read once a week; other weekly rules keep the built ones', async () => {
+  const { loadLongWeeks, LONG_WEEKS } = await market, { inspectShard } = await shard, { longestDays } = await import('../workers3/quant-bot/core/timeframes.js');
+  const now = at('2026-12-08', '09:31'), calls = [], W = 7 * 86_400_000, mon = Date.parse('2026-12-07T05:00:00Z');
+  const broker = { bars: async (g, tf, start, end) => { calls.push(tf); if (tf !== '1w') return Object.fromEntries(g.map((s) => [s, []]));
+    return Object.fromEntries(g.map((s) => [s, Array.from({ length: 300 }, (_, i) => [mon - (299 - i) * W, 100, 101, 99, 100, 10])])); } };
+  const cache = memoryCache(), got = await loadLongWeeks(broker, ['AAA'], now, session('2026-12-08', 571), cache);
+  assert.equal(got.AAA.length, LONG_WEEKS);
+  assert.equal(got.AAA.at(-1)[0], mon - W, 'this week is not over, so it is left out');
+  await loadLongWeeks(broker, ['AAA'], now + 86_400_000, session('2026-12-09', 571), cache);
+  assert.deepEqual(calls, ['1w']);
+  const sp = (n) => ({ timeframe: '1d', universe: { symbols: ['AAA'] }, entry: { all: [{ ind: 'low', op: 'crossesBelow', than: { ind: 'sma', args: [n], tf: '1w' } }] }, exit: { any: [{ stop: 'atr', value: 12 }, { bars: 250 }] } });
+  assert.equal(longestDays(sp(200)), 1000); assert.equal(longestDays(sp(40)), 200);
+  for (const [n, direct] of [[200, true], [40, false]]) {
+    calls.length = 0;
+    await inspectShard({ DB: null }, ['AAA'], [{ id: 'x', version: 1, spec: sp(n) }], now, session('2026-12-08', 571), { cache: memoryCache(), broker });
+    assert.equal(calls.includes('1w'), direct, n + ' weeks');
+  }
+});

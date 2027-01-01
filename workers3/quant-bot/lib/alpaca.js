@@ -4,7 +4,7 @@
 export const SIP_DELAY = 16 * 60_000;
 export const ALPACA_PAPER = 'https://paper-api.alpaca.markets';
 export const ALPACA_DATA = 'https://data.alpaca.markets';
-export const BROKER_TF = { '1m': '1Min', '5m': '5Min', '15m': '15Min', '30m': '30Min', '1h': '1Hour', '1d': '1Day' };
+export const BROKER_TF = { '1m': '1Min', '5m': '5Min', '15m': '15Min', '30m': '30Min', '1h': '1Hour', '1d': '1Day', '1w': '1Week' };
 const SYMBOL = /^[A-Z][A-Z0-9.-]{0,9}$/;
 
 export class AlpacaError extends Error {
@@ -107,13 +107,13 @@ export function alpacaBroker({ key, secret, trade }, fetchFn = fetch) {
     },
     async bars(symbols, tf, start, end, feedOverride = null) {   // feedOverride: 'sip' for the overnight guard (lib/night-guard.js)
       if (!symbols.length || symbols.length > 40 || symbols.some((symbol) => !SYMBOL.test(symbol)) || !Object.hasOwn(BROKER_TF, tf) || start >= end) throw new Error('Invalid bars request');
-      const daily = tf === '1d';
+      const daily = tf === '1d' || tf === '1w';
       if (daily) end = Math.min(end, Date.now() - SIP_DELAY);
       const bars = Object.fromEntries(symbols.map((symbol) => [symbol, []]));
       if (start >= end) return bars;
       const q = new URLSearchParams({
         symbols: symbols.join(','), timeframe: BROKER_TF[tf], start: new Date(start).toISOString(), end: new Date(end).toISOString(),
-        feed: feedOverride === 'sip' ? 'sip' : daily ? 'sip' : 'iex', adjustment: 'split', limit: '10000',
+        feed: feedOverride === 'sip' ? 'sip' : daily ? 'sip' : 'iex', adjustment: tf === '1w' ? 'split,spin-off' : 'split', limit: '10000',   // years of weeks: a spin-off inside them is not a price fall
       });
       for (let page = 0; page < 16; page++) {
         const body = await send(ALPACA_DATA, '/v2/stocks/bars?' + q);

@@ -8,7 +8,7 @@ import { finnhub, publicCom, tiingo } from '../providers/others.js';
 import * as cryptoData from '../providers/crypto.js';
 import { isCrypto } from './crypto.js';
 import { ProviderError } from './net.js';
-import { getSplits, resplit } from './splits.js';
+import { getSplits, resplit, smallSplits, SPLITS_BACK_DAYS } from './splits.js';
 import { BASE_TF, INTRADAY, mergeBars, toTimeframe, within } from './bars.js';
 import { isTracker, isYield, yieldBars, yieldQuotes } from '../providers/trackers.js';
 import { gapBars } from '../providers/tracker-gap.js';
@@ -216,19 +216,23 @@ export async function getBars(L, env, sym, tf, from, to, adj, now, { night = fal
     }
     return { symbol: sym, tf, bars: toTimeframe(within(bars, from, to), tf, { crypto: true }), provider, complete: !clipped, tried };
   }
+  // The splits back to the range's start (one list, kept 6 h), and each stretch's small ones put in before sources are mixed.
+  let splits = [];
+  if (adj) { const y = (now - from) / (365.25 * 86_400_000); try { splits = await getSplits(L, env, sym, now, { years: y * 365.25 > SPLITS_BACK_DAYS ? Math.min(16, 5 * Math.ceil(y / 5)) : 0 }); } catch (e) { if (!(e instanceof ProviderError)) throw e; } }
+  const small = (s) => { if (s && s.bars) s.bars = smallSplits(s.bars, splits, s.provider); return s; };
   if (INTRADAY.has(base)) {
-    const s = await stretch(L, env, CHAIN.intraday, sym, base, from, to, adj, now, tried);
+    const s = small(await stretch(L, env, CHAIN.intraday, sym, base, from, to, adj, now, tried));
     if (s) parts.push(s);
     else return null;
     if (s.provider === 'alpaca' && edge) await fillEdge(L, env, sym, base, s, adj, now, tried);
   } else {
     // Older than Alpaca's start: Yahoo, then Tiingo. From then on: Alpaca first.
     if (from < ALPACA_START) {
-      const s = await stretch(L, env, CHAIN.old, sym, base, from, Math.min(to, ALPACA_START - 1), adj, now, tried);
+      const s = small(await stretch(L, env, CHAIN.old, sym, base, from, Math.min(to, ALPACA_START - 1), adj, now, tried));
       parts.push(s || { failed: true });
     }
     if (to >= ALPACA_START) {
-      const s = await stretch(L, env, CHAIN.daily, sym, base, Math.max(from, ALPACA_START), to, adj, now, tried);
+      const s = small(await stretch(L, env, CHAIN.daily, sym, base, Math.max(from, ALPACA_START), to, adj, now, tried));
       parts.push(s || { failed: true });
       if (s && s.provider !== 'yahoo') await fillHoles(L, env, sym, s, now, tried);
     }
@@ -245,7 +249,7 @@ export async function getBars(L, env, sym, tf, from, to, adj, now, { night = fal
   let base0 = within(mergeBars(...ok.map((p) => p.bars)), from, to);
   // A provider still on the old share basis after a split (Alpaca's history lags the ex-date): the
   // split events from the sources put it right (lib/splits.js; a split already applied is left alone).
-  if (adj && base0.length > 1) { try { base0 = resplit(base0, await getSplits(L, env, sym, now)); } catch (e) { if (!(e instanceof ProviderError)) throw e; } }
+  if (adj && base0.length > 1) base0 = resplit(base0, splits);
   let bars = toTimeframe(base0, tf), nightStatus;
   if (night && INTRADAY.has(base)) {
     try {

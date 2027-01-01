@@ -53,6 +53,17 @@ const mod = (f) => import(pathToFileURL(path.join(__dirname, '..', f)).href);
   const crash = [bar(ex - D, 100), bar(ex, 60)];
   ok('a big move that is not the ratio (−40% on an 8-for-1 day) is not "a split"', S.resplit(crash, splits) === crash);
 
+  // 2027-01-01, SCCO: a 1% stock dividend shows no seam, so the source decides, and it is never taken off twice.
+  const div = [{ t: ex, ratio: 1.01, ex: '2026-11-20', only: 1 }], rawDiv = [bar(ex - 2 * D, 101), bar(ex - D, 101), bar(ex, 100)], adjDiv = [bar(ex - 2 * D, 100), bar(ex - D, 100), bar(ex, 100)];
+  const both = (b, list, p) => S.resplit(S.smallSplits(b, list, p), list);
+  ok('a stock dividend only Yahoo names is taken off Alpaca\'s raw bars once', Math.abs(both(rawDiv, div, 'alpaca')[1].c - 100) < 1e-9 && both(rawDiv, div, 'alpaca')[2] === rawDiv[2]);
+  ok('...and never off Yahoo\'s, which already carry it', both(adjDiv, div, 'yahoo') === adjDiv);
+  ok('...also in a range that ends before its ex-date', Math.abs(both(rawDiv.slice(0, 2), div, 'alpaca')[1].c - 100) < 1e-9);
+  const spin = [{ t: ex, ratio: 1.323, ex: '2026-11-20', only: 1 }];
+  ok('a spin-off (1.323) the same way', both(adjDiv, spin, 'yahoo') === adjDiv && Math.abs(both(rawDiv, spin, 'alpaca')[0].c - 101 / 1.323) < 1e-9);
+  const up = [bar(ex - D, 106), bar(ex, 100)];
+  ok('an adjusted 3:2 split with a 6% drop on its ex-date is not taken for a raw one', S.resplit(up, s32) === up);
+
   console.log('the sources');
   const alp = { corporate_actions: { forward_splits: [{ symbol: 'SNDK', new_rate: 8, old_rate: 1, ex_date: '2026-11-20', process_date: '2026-11-20' }], reverse_splits: [{ symbol: 'XYZ', new_rate: 1, old_rate: 10, ex_date: '2026-01-05' }] } };
   ok('Alpaca: forward split new_rate / old_rate, only the symbol asked', JSON.stringify(S.fromAlpaca(alp, 'SNDK')) === JSON.stringify([{ ex: '2026-11-20', ratio: 8 }]));
@@ -88,7 +99,7 @@ const mod = (f) => import(pathToFileURL(path.join(__dirname, '..', f)).href);
   } finally { globalThis.fetch = realFetch; }
   const fs = require('fs');
   const data = fs.readFileSync(path.join(__dirname, '..', 'workers2/quant-api/lib/data.js'), 'utf8'), worker = fs.readFileSync(path.join(__dirname, '..', 'workers2/quant-api/worker.js'), 'utf8');
-  ok('every adjusted /bars answer goes through resplit with the sources\' splits', /if \(adj && base0\.length > 1\) \{ try \{ base0 = resplit\(base0, await getSplits\(/.test(data));
+  ok('every adjusted /bars answer goes through the sources\' splits: the small ones by source, the rest by their seam', /if \(adj && base0\.length > 1\) base0 = resplit\(base0, splits\)/.test(data) && (data.match(/small\(await stretch\(/g) || []).length === 3);
   ok('GET /splits is behind the key (after auth)', worker.indexOf("p === '/splits'") > worker.indexOf('await auth(req, env);'));
 
   console.log('holes in daily bars (Tony 2026-11-30: Alpaca had no SNDK daily bars for Nov 20-27 after the split)');

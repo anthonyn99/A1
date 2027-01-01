@@ -125,6 +125,19 @@ export async function loadBars(broker, symbols, tf, now, session, cache) {
   return result;
 }
 
+/** Weekly bars for a rule that looks back further than KEEP['1w'] (a 200-week average): Alpaca's own weeks, LONG_WEEKS of them,
+ *  read once a week. Until 2027-01-01 such a rule had 60 weeks here and could never have fired. */
+export const LONG_WEEKS = 260;
+export async function loadLongWeeks(broker, symbols, now, session, cache) {
+  const group = [...new Set(symbols)].sort(), thisWeek = mondayOf(nyMidnight(session.date));
+  const key = cacheKey('bars/1w-long/' + encodeURIComponent(group.join(','))), kept = await read(cache, key);
+  if (kept?.week === thisWeek) return kept.bars;
+  const rows = await broker.bars(group, '1w', thisWeek - (LONG_WEEKS + 2) * 7 * DAY, thisWeek), bars = {};
+  for (const symbol of group) bars[symbol] = (rows[symbol] || []).filter((b) => mondayOf(b[0]) < thisWeek).slice(-LONG_WEEKS);
+  if (Object.values(bars).some((b) => b.length)) await put(cache, key, { week: thisWeek, bars }, 8 * 24 * 3600);
+  return bars;
+}
+
 /** Weekly bars from the cached daily ones: only weeks before this one (a week is complete once it is over). */
 function weekly(daily, session) {
   const thisWeek = mondayOf(nyMidnight(session.date)), out = {};

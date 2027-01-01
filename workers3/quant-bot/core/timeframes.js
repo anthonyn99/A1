@@ -26,6 +26,19 @@ export const TF_WORDS = Object.freeze({ '1m': '1-minute bars', '2m': '2-minute b
 /** Is `hi` a strictly higher timeframe than `lo`? */
 export const higherTf = (hi, lo) => TF_MIN[hi] != null && TF_MIN[lo] != null && TF_MIN[hi] > TF_MIN[lo];
 
+/** The daily bars a spec's longest daily or weekly indicator reaches back (a 200-week average: 1,000), to load enough history. */
+export function longestDays(spec) {
+  let most = 0;
+  const walk = (x, tf) => {
+    if (!x || typeof x !== 'object') return;
+    const t = x.tf || tf, per = t === '1w' ? 5 : t === '1d' ? 1 : 0;
+    if (x.ind && Array.isArray(x.args)) for (const a of x.args) if (Number(a) > 0) most = Math.max(most, a * per);
+    for (const y of Object.values(x)) walk(y, t);
+  };
+  if (spec) { walk(spec.entry, spec.timeframe); walk(spec.exit, spec.timeframe); }
+  return most;
+}
+
 /** Finer bars (oldest first) → bars of `tf`: intraday buckets on the 09:30 grid, Monday weeks for 1w (daily bars are
  *  returned as they are). A built bar: first open, highest high, lowest low, last close, summed volume, stamped at its
  *  bucket's start. */
