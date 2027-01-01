@@ -24,6 +24,7 @@ import { nyClock } from './clock.js';
 import { earningsOf, daysToEarnings, earningsFact, KNOWN_FOR, SCHEDULE_DAYS } from './earnings-facts.js';   // Batch 22 HE3
 import { prepSwing, levelsAsOf, detectSwing, SWING_SETUPS as SCANNER_SWING } from './detect-swing.js';
 import { demandZones } from './supply-demand.js';
+import { priceAction, PA_SETUPS } from './price-action.js';   // 2027-01-01: fair value gaps, a sweep then a broken high, the golden pocket
 /** Swing setups a rule may name: the Scanner's, plus rule-only ones the Scanner does not show (2026-12-05 evening: the
  *  supply and demand zones of Tony's YouTube playlist, core/supply-demand.js). */
 export const RULE_SWING_SETUPS = [...SCANNER_SWING, 'demand-zone'];
@@ -86,7 +87,7 @@ export const INDICATORS = {
 };
 export const OPS = ['>', '<', 'crossesAbove', 'crossesBelow', 'between', 'rising', 'falling', 'is'];
 export const OP_TEXT = { '>': 'is above', '<': 'is below', crossesAbove: 'crosses above', crossesBelow: 'crosses below', between: 'is between', rising: 'is rising', falling: 'is falling', is: 'is' };
-export const SETUPS = [...DAY_SETUPS, ...SWING_SETUPS];
+export const SETUPS = [...DAY_SETUPS, ...SWING_SETUPS, ...PA_SETUPS];
 export const LEVEL_STEP = 5;   // daily levels for level.* are worked out again every 5 bars (always as of a past bar)
 
 /**
@@ -177,7 +178,12 @@ export function setupSeries(S, name, dir = 'long') {
   if (S.cache.has(key)) return S.cache.get(key);
   const out = new Uint8Array(S.bars.length), inv = new Float64Array(S.bars.length).fill(NaN);
   const mark = (i, c) => { if (c.setup === name && c.dir === dir) { out[i] = 1; const v = c.structure && c.structure.invalid; if (Number.isFinite(v)) inv[i] = v; } };
-  if (name === 'demand-zone' && S.tf === '1d') {
+  if (PA_SETUPS.includes(name)) {   // any timeframe; the three are found together, once a side
+    const k = 'pa:' + dir;
+    if (!S.cache.has(k)) S.cache.set(k, priceAction(S.bars, dir, S.tf));
+    const p = S.cache.get(k)[name];
+    out.set(p.fire); inv.set(p.invalid);
+  } else if (name === 'demand-zone' && S.tf === '1d') {
     const z = demandZones(S.bars, dir);
     for (let i = S.lastSetupOnly ? Math.max(1, S.bars.length - 1) : 1; i < S.bars.length; i++) if (z.fire[i]) mark(i, { setup: name, dir, structure: { invalid: z.invalid[i] } });
   } else if (SWING_SETUPS.includes(name) && S.tf === '1d') {
@@ -296,6 +302,7 @@ export function checkRule(rule, tf = '1d') {
     if (rule.tf != null || rule.src != null) return ['a setup runs on the strategy\'s own bars and timeframe'];
     if (SWING_SETUPS.includes(rule.setup) && tf !== '1d') return [`the ${rule.setup} setup runs on daily bars`];
     if (DAY_SETUPS.includes(rule.setup) && tf !== '5m') return [`the ${rule.setup} setup runs on 5-minute bars`];
+    if (PA_SETUPS.includes(rule.setup) && tf === '1w') return [`the ${rule.setup} setup runs on daily bars or shorter`];
     return [];
   }
   const bad = checkRef(rule, tf);
