@@ -174,6 +174,8 @@ const PAGE_SETUP = `(() => {
     ok(`${w} px: no sideways scroll, nothing spills out of the card`, f.sw <= f.iw && f.over === 0, fit);
     await js(`document.querySelector('.ctl-status').scrollIntoView({block:'start'}); 1`); await sleep(300);
     await shot('quant-status-' + w);
+    await js(`document.querySelector('[data-qs-orca]').scrollIntoView({block:'center'}); 1`); await sleep(300);
+    await shot('quant-status-orca-' + w);
   }
   await size(1280, 900);
 
