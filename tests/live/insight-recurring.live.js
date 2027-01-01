@@ -162,7 +162,9 @@ const mock = {
   console.log('missing bill');
   await press(btn('#recAuto', 'Crunchyroll', 'dismiss'));
   ok('"No, remove" goes to Removed too', !(await names('#recAuto')).includes('Crunchyroll') && (await trashLabel()) === 'Removed (2)', await trashLabel());
-  await press(bin); await press(btn('#trashList', 'Crunchyroll', 'restore'));
+  await press(bin);
+  ok('and says it returns if charged again', /returns if charged again/.test(await js(`return (${row('#trashList', 'Crunchyroll')}).textContent;`)));
+  await press(btn('#trashList', 'Crunchyroll', 'restore'));
   ok('restoring one keeps the popup open for the rest', (await isOpen('trashModal')) && (await names('#trashList')).join() === 'Spotify');
   await press("document.getElementById('trashClose')");
   ok('Close closes it', !(await isOpen('trashModal')));
