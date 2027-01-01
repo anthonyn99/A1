@@ -27,7 +27,7 @@ import { leanNow } from './forecasts.js';
 import { stampEntries } from './outlook.js';
 import { tapeCanLift } from '../core/desk-tape.js';
 import { styleOf } from '../core/scalp.js';
-import { BAR_MINUTES, riskPctOf } from '../core/live-signal.js';
+import { BAR_MINUTES, DAILY_BAND, riskPctOf } from '../core/live-signal.js';
 import { liveInput, liveOn, liveRoster, unionHeld } from './live.js';
 import { readSettings } from './state.js';
 
@@ -69,9 +69,11 @@ export function trustedCandidate(c, rows, now) {
   if (long ? !(stop < price) : !(stop > price)) return { refuse: `${c.strategy}: the stop is on the wrong side of the price` };
   if (Math.abs(price - stop) / price > 0.2) return { refuse: `${c.strategy}: a stop over 20% away` };
   if (target != null && (long ? !(target > price) : !(target < price))) return { refuse: `${c.strategy}: the target is on the wrong side of the price` };
+  // The price Helios decided at, kept so the fill is measured against it (lib/orders.js benchOf); one far from the limit is dropped.
+  const signal = num(c.signal), decided = signal > 0 && Math.abs(signal - price) / price <= DAILY_BAND;
   const liquidity = c.liquidity && typeof c.liquidity === 'object' ? c.liquidity : null;
   return { symbol: c.symbol, strategy: row.id, version: row.version, stage: row.stage, side: spec.side, style,
-    price, stop, target, why: (text(c.why, 600) || 'Entry conditions met') + ' (Live Desk)', thesis: spec.thesis || null, barTime,
+    price, ...(decided ? { signal } : {}), stop, target, why: (text(c.why, 600) || 'Entry conditions met') + ' (Live Desk)', thesis: spec.thesis || null, barTime,
     window: spec.window, flattenBy: spec.flattenBy, maxPositions: spec.maxPositions, riskPct: riskPctOf(spec, row.conviction),
     ...(row.sizeX < 1 ? { sizeX: row.sizeX } : {}), liquidity, live: true };
 }
