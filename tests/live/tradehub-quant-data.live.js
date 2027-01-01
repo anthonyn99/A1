@@ -74,7 +74,7 @@ const worker = {
     }
     if (p === '/trade/alpaca/account') return { json: { ok: true, account: { equity: 5000 } } };
     if (p === '/trade/webull/account') return { status: 502, json: { ok: false, error: 'Webull paper refused the account list' } };
-    if (p === '/corrections') return { json: { ok: true, corrections: [{ id: 1, at: Date.now() - 60000, kind: 'quote', symbol: 'NVDA', field: 'price', old_v: '190', new_v: '168.9', source: 'finnhub', note: 'outlier' }] } };
+    if (p === '/corrections') return { json: { ok: true, corrections: [{ id: 1, at: Date.now() - 60000, kind: 'quote', symbol: 'NVDA', field: 'price', old_v: '190', new_v: '168.9', source: 'finnhub', note: 'outlier' }, ...Array.from({ length: 30 }, (x, i) => ({ id: i + 2, at: Date.now() - 120000, kind: 'quote', symbol: 'T' + i, field: 'price', old_v: '1', new_v: '2', source: 'yahoo' }))] } };
     if (p === '/stream-keys') return { json: { ok: true, alpaca: { key: 'AK', secret: 'AS' }, finnhub: { key: 'FK' } } };
     if (p === '/quotes') return { status: 503, json: { ok: false, error: 'no provider answered', missing: {} } };
     return { status: 404, json: { ok: false } };
@@ -173,6 +173,12 @@ const PAGE_SETUP = `(() => {
   ok('Orca: answers, the PC asleep, the cloud ready with its use, and the last report made in the cloud', await until(`(function(){ var s={}; document.querySelectorAll('[data-qs-orca] [data-orca]').forEach(function(e){ s[e.dataset.orca]=e; });
     return Object.keys(s).length===6 && s.orca.dataset.state==='Connected' && s.pc.dataset.state==='Off or asleep' && s.cloud.dataset.state==='Ready' && /2 \\/ 10 runs today/.test(s.cloud.innerText) && !!s.cloud.querySelector('.qs-bar i') && s.daily.dataset.state==='Done' && /in the cloud/.test(s.daily.innerText) && s.weekly.dataset.state==='None yet'; })()`, 15000),
     await js(`return (document.querySelector('[data-qs-orca]')||{}).innerText;`));
+
+  const scrolled = `[...document.querySelectorAll('*')].reduce(function(a,e){ return Math.max(a, e.scrollTop); }, 0)`;
+  await js(`document.querySelector('[data-qs-corr-more]').scrollIntoView({block:'center'}); window.__y=${scrolled}; document.querySelector('[data-qs-corr-more]').click(); 1`); await sleep(400);
+  ok('Show all corrections: opens them, and the page stays where it was', await js(`return window.__y>100 && Math.abs(${scrolled}-window.__y)<3 && document.querySelectorAll('[data-qs-corrections]>div').length===31;`), await js(`return window.__y+' -> '+${scrolled};`));
+  await js(`document.querySelector('[data-qs-corr-more]').scrollIntoView({block:'center'}); window.__y=${scrolled}; document.querySelector('[data-qs-corr-more]').click(); 1`); await sleep(400);
+  ok('...and Show fewer never goes to the top', await js(`return ${scrolled}>100 && document.querySelectorAll('[data-qs-corrections]>div').length===3;`), await js(`return window.__y+' -> '+${scrolled};`));
 
   console.log('\nLayouts');
   for (const [w, h] of [[1280, 900], [820, 1180], [390, 844]]) {
