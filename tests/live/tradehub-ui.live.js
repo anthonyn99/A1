@@ -193,11 +193,12 @@ const worker = {
     ok(`switching to ${to} fades the list in`, /cat-weeks/.test(moved), moved);
   }
   await js(`Element.prototype.animate=window.__real; delete window.__real; delete window.__moves; 1`);
-  await btn('#tradeboard-root .tbx-actions', 'DEBRIEF');
-  ok('Debrief opens its settings under the header', await until(`[...document.querySelectorAll('#tradeboard-root .cat-debrief')].length===1`, 3000));
-  ok('its unit rows name each person’s MAGI', await js(`return [...document.querySelectorAll('#tradeboard-root .dbf-name')].map(x=>x.innerText).join('|')==="Tony’s MAGI|Veda’s MAGI";`));
+  await js(`document.querySelector('#tradeboard-root .cat-dgear').click(); 1`);
+  ok('the gear opens Debrief settings in a popup', await until(`document.querySelectorAll('#tradeboard-root .dbf-modal .cat-debrief').length===1`, 3000));
+  ok('its unit rows name who answers for each person', await js(`return [...document.querySelectorAll('#tradeboard-root .dbf-name')].map(x=>x.innerText).join('|')==="Tony · Orca|Veda · MAGI";`));
   await sleep(300); await shot('tradehub-debrief');
-  await btn('#tradeboard-root .tbx-actions', 'DEBRIEF');
+  await js(`document.querySelector('#tradeboard-root .dbf-modal').parentElement.click(); 1`); 
+  ok('a click outside closes it', await until(`!document.querySelector('#tradeboard-root .dbf-modal')`, 3000));
 
   console.log('\nNews');
   await tab('news');
@@ -213,8 +214,8 @@ const worker = {
 
   console.log('\nAnalysis');
   await tab('analysis');
-  ok('Launch and Deploy sit in the header', await until(`(function(){ var h=document.querySelector('#tradeboard-root .ana-page .tbx-head'); return !!h && /launch analysis/i.test(h.innerText) && /deploy auto launch/i.test(h.innerText); })()`, 6000));
-  ok('the prompt pills, the preview, Send to and Searches render', await js(`return document.querySelectorAll('#tradeboard-root .ana-pchip').length>=2 && !!document.querySelector('#tradeboard-root .ana-preview-doc') && /send to/i.test(document.querySelector('#tradeboard-root .ana-grid').innerText) && /searches/i.test(document.querySelector('#tradeboard-root .ana-grid').innerText);`));
+  ok('Launch and Deploy sit above the prompts', await until(`(function(){ var h=document.querySelector('#tradeboard-root .ana-page .ana-actions'); return !!h && /launch analysis/i.test(h.innerText) && /deploy auto launch/i.test(h.innerText); })()`, 6000));
+  ok('the prompt pills, the preview and Send to render', await js(`return document.querySelectorAll('#tradeboard-root .ana-pchip').length>=2 && !!document.querySelector('#tradeboard-root .ana-preview-doc') && /send to/i.test(document.querySelector('#tradeboard-root .ana-grid').innerText);`));
   await shot('tradehub-analysis');
   // Tap Morning Macro: it lights and its preview shows, in place (the prompts are edited here since 2026-12-11).
   await js(`[...document.querySelectorAll('#tradeboard-root .ana-pchip')].find(x=>/Morning Macro/.test(x.innerText)).click(); 1`); await sleep(400);
@@ -230,10 +231,10 @@ const worker = {
     ok(id + ': nothing scrolls sideways', await js(`return document.documentElement.scrollWidth <= window.innerWidth + 1 && [...document.querySelectorAll('#tradeboard-root .tbx-page')].every(p=>p.scrollWidth<=p.clientWidth+1);`), await js(`return document.documentElement.scrollWidth;`));
     await shot(name);
     if (id === 'catalysts') {
-      await btn('#tradeboard-root .tbx-actions', 'DEBRIEF');
+      await js(`document.querySelector('#tradeboard-root .cat-dgear').click(); 1`);
       ok('the debrief panel fits a phone', await until(`!!document.querySelector('#tradeboard-root .dbf') && document.documentElement.scrollWidth <= window.innerWidth + 1 && document.querySelector('#tradeboard-root .dbf').scrollWidth <= document.querySelector('#tradeboard-root .dbf').clientWidth + 1`, 3000));
       await sleep(300); await shot('tradehub-debrief-phone');
-      await btn('#tradeboard-root .tbx-actions', 'DEBRIEF');
+      await js(`[...document.querySelectorAll('#tradeboard-root .dbf-modal button')].find(b=>/close/i.test(b.getAttribute('aria-label')||b.title||'')).click(); 1`); await sleep(300);
     }
   }
   await tab('analysis'); await sleep(600);

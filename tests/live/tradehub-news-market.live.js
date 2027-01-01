@@ -224,9 +224,11 @@ const worker = {
   ok('Positions: Day % from the live quote, not a fake +0.00%', await until(`${dayCell}.some(s=>/^NVDA.* \\+2\\.29%$/.test(s))`, 8000),
     await js(`return ${dayCell}.join();`));
   await js(`var b=[...document.querySelectorAll('#tradeboard-root button[role=tab]')].find(x=>/^Activity/.test(x.textContent)); b.click(); 1`);
+  // It opens on Year to date, which is rightly empty in the first days of January: 1Y always holds the mock's rows.
+  const year = async () => { await until(`document.querySelector('.tb-act-bar')`, 8000); await js(`var b=[...document.querySelectorAll('.tb-act-bar .tbx-seg button')].find(x=>x.textContent==='1Y'); if(b) b.click(); 1`); };
+  await year();
   ok('it loads Webull\'s cash activity', await until(`document.querySelector('.tb-act-table')`, 8000));
   const tiles = () => js(`return [...document.querySelectorAll('.tb-act-tile')].map(t=>t.innerText.replace(/\\s+/g,' ')).join(' | ')`);
-  await js(`[...document.querySelectorAll('.tb-act-bar .tbx-seg button')].find(x=>x.textContent==='1Y').click(); 1`); await sleep(300);
   const t1 = await tiles();
   ok('1Y totals: dividends, net deposits, interest, fees & tax', /Dividends \+\$4\.20/i.test(t1) && /Net deposits \+\$300\.00/i.test(t1) && /Interest \+\$0\.80/i.test(t1) && /Fees & tax -\$0\.35/i.test(t1), t1);
   ok('every row in the table, newest first', await js(`return [...document.querySelectorAll('.tb-act-table tbody tr')].map(r=>r.children[1].textContent).join()==='Interest,Dividend,Deposit,Fee,Withdrawal'`), await js(`return [...document.querySelectorAll('.tb-act-table tbody tr')].map(r=>r.children[1].textContent).join()`));
@@ -259,6 +261,7 @@ const worker = {
   ok('Activity says what failed, with a retry', await until(`/did not return account activity/.test((document.querySelector('.tb-act-empty.is-err')||{}).innerText||'') && document.querySelector('.tb-act-empty.is-err button')`, 8000));
   S.activityFails = false;
   await js(`document.querySelector('.tb-act-empty.is-err button').click(); 1`);
+  await year();
   ok('…and the retry loads it', await until(`document.querySelector('.tb-act-table')`, 8000));
   ok('Webull is not asked for quotes again within 6 h', S.wbMarket === 1, S.wbMarket);
 
