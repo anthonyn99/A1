@@ -246,6 +246,9 @@ here in full and wins over any older doc:
 - **Lock in profit** ("lock in profit", selling and buying back an open Helios position; Batch 28, 2026-12-29): the button in an open
   position's window; one trade, same stop, target and expiry; Tony's alone, Iris only reads it. Read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\lock-profit.md`; artifact chapter `#lockprofit` (chapter 50) + the repo copy.
+- **Catalysts from the reports** ("events from my briefs", CES, a keynote on the calendar; Batch 30, 2027-01-01): each new Daily
+  Report and Next Week is read once for dated events, checked on the official pages it links, else Est.; Helios never sees them. Read §0 of
+  `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\report-catalysts.md`; artifact chapter `#reportcats` (chapter 55) + the repo copy. **COMPLETE 2027-01-01.**
 - **A new PC** ("I switched PCs", "set up TradeHub here"; rulebook 21): clone A1 and A1-Priv side by side, then run
   `C:\Users\antho\Desktop\A1-Priv\tools\pc-setup.ps1`; what stays local and why is A1-Priv
   `docs/TradeHub/new-pc.md` (keep it true: anything new that lives only on a PC joins it in the same change).
