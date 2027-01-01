@@ -144,12 +144,12 @@ export async function feedEvents(env, now = Date.now()) {
   const st = statements(db, b, now);
   st.push(db.prepare('INSERT INTO bot_meta (k, v, at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at').bind(EVENTS_KEY, String(results[results.length - 1].id), now));
   await db.batch(st);
-  deskChanged();
+  deskChanged(b.brain.length > 0);
   return { events: results.length, tasks: b.tasks.length, graveyard: b.brain.length };
 }
 
 /** One agent's line, at most one changed message every 15 minutes (a changed status is written at once). */
 export async function feedAgent(env, a, now = Date.now()) {
   await agentStmt(env.DB, a, now, FEED_GAP_MS).run();
-  deskChanged();
+  deskChanged(false);
 }

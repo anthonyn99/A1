@@ -169,7 +169,7 @@ export function batchStatements(db, b, now) {
   return st;
 }
 /** Written by the feed (lib/desk-feed.js): the next GET /desk reads fresh. */
-export const deskChanged = () => { held = null; };
+export const deskChanged = (counts = true) => { held = null; if (counts) counted = null; };   // counts false: only an agent's line or an order moved
 
 /** One job run's report: agents, tasks and brain entries in one D1 batch. Nothing to write → no write. */
 export async function postBatch(env, b, now = Date.now()) {
@@ -178,7 +178,7 @@ export async function postBatch(env, b, now = Date.now()) {
   const st = batchStatements(env.DB, b, now);
   if (!st.length) return json({ ok: true, wrote: 0 });
   await env.DB.batch(st);
-  held = null;
+  deskChanged((b.brain || []).length > 0);
   return json({ ok: true, wrote: st.length });
 }
 
@@ -349,6 +349,6 @@ export async function postHandoff(env, b, now = Date.now()) {
   const run = String(b.run || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64), id = 'ho:' + (run || now) + ':' + String(Number(b.i) || 0);
   await env.DB.prepare("INSERT INTO desk_tasks (id, agent, kind, subject, source, status, created, role) VALUES (?, ?, 'handoff', ?, ?, 'queued', ?, ?) ON CONFLICT(id) DO NOTHING")
     .bind(id, scoutOf(b.role), note, scoutOf(b.from), now, b.role).run();
-  held = null;
+  deskChanged();
   return json({ ok: true, id });
 }

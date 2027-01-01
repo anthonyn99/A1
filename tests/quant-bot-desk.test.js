@@ -223,6 +223,14 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   const sx = d.tasks.find((t) => /MU/.test(t.subject));
   ok('Batch 7: an order goes to the Trader of its strategy\'s desk, tagged with the desk', sx && sx.agent === 'trader-scalp' && sx.role === 'scalp' && /Exited buy 5 MU/.test(ag2(d, 'trader-scalp').lastMsg));
 
+  // 2027-01-01: a strategy stopped today still traded today; its desk's P&L counts it.
+  e3.DB.sql.prepare("INSERT INTO bot_order_intents (client_id,symbol,strategy,version,side,style,qty,entry_price,stop,target,bar_time,requested,status,why,spec) VALUES ('nc-x','INTC','dead-a',1,'long','day',10,50,49,NULL,1,?,'closed','t','{}')").run(now);
+  const fl = e3.DB.sql.prepare('INSERT INTO bot_fills (fill_id, client_id, ts, qty, price, side) VALUES (?,?,?,?,?,?)');
+  fl.run('f1', 'nc-x', now - 2, 10, 50, 'buy'); fl.run('f2', 'nc-x', now - 1, 10, 46, 'sell');
+  D.dropDeskCache();
+  const dx = (await j(await call(W, e3, 'GET', '/desk'))).desks.find((x) => x.id === 'day');
+  ok('a strategy stopped today still counts in its desk\'s P&L today, and holds no slot', dx.pnl === -40 && dx.trades === 1 && dx.live === 0, JSON.stringify(dx));
+
   console.log('\nMigration 0019: the old Scout and Trader tasks move to their desks');
   {
     const { DatabaseSync } = require('node:sqlite');
