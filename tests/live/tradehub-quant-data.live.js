@@ -219,7 +219,9 @@ const PAGE_SETUP = `(() => {
 
   console.log('\nSide effects');
   const used = asked.reduce((m, a) => { m[a.p] = (m[a.p] || 0) + 1; return m; }, {});
-  ok('a minute on the card costs a handful of quant-api requests', asked.length <= 8, JSON.stringify(used));
+  // Other parts of TradeHub (Paper's fills, the brief's snapshot) may start in the same window: they are not the card's.
+  const own = Object.keys(used).filter((p) => !/activities$|^\/snapshot/.test(p));
+  ok('a minute on the card costs a handful of quant-api requests, none asked twice', own.length <= 8 && Object.values(used).every((n) => n === 1), JSON.stringify(used));
   ok('no page errors', errs.length === 0, errs.join(' | '));
 
   console.log(`\n${pass} passed, ${fail} failed`);
