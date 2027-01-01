@@ -109,8 +109,8 @@ export function eventsReport(events, { specs = new Map() } = {}) {
       else if (stage === 'killed' || stage === 'retired') {
         t = { agent: 'librarian', kind: 'lesson', status: 'done', subject: `${name} ${stage}` };
         const s = specs.get(e.strategy + ':' + e.version);
-        // A newer version taking over is not a death.
-        if (s && s.spec && !/^Superseded/i.test(String(e.why || ''))) {
+        // A newer version taking over is not a death (lib/lifecycle.js words it both ways), so its family may still be tried.
+        if (s && s.spec && !/^(Superseded|Replaced) by version/i.test(String(e.why || ''))) {
           out.brain.push({ kind: 'graveyard', hash: familyHash(s.spec), family: familyOf(s.spec), title: name, source: /shadow/i.test(e.why || '') ? 'shadow' : 'paper', desk: roleOf(s.spec),
             body: `${stage === 'killed' ? 'Killed' : 'Retired'}: ${String(e.why || '').slice(0, 400)}`, metrics: { day: e.day, id: e.strategy, version: e.version } });
         }

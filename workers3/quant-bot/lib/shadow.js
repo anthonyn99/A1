@@ -261,7 +261,7 @@ export async function getShadowTrades({ DB }, url) {
   }
   const open = [];
   if (!before) {
-    const { results } = await DB.prepare('SELECT o.id, o.version, o.at, o.body, s.name, s.spec FROM shadow_open o LEFT JOIN strategies s ON s.id = o.id AND s.version = o.version').all();
+    const { results } = await DB.prepare('SELECT o.id, o.version, o.at, o.body, s.name, s.spec FROM shadow_open o JOIN strategies s ON s.id = o.id AND s.version = o.version WHERE s.stage IN (' + SHADOW_STAGES.map(() => '?').join(',') + ')').bind(...SHADOW_STAGES).all();   // a stopped strategy's last row is never written again: not open
     for (const r of results) {
       let list = null; try { list = JSON.parse(r.body); } catch (e) { continue; }
       const hold = r.spec ? holdOf(r.spec) : null;   // when it runs out of time (2026-12-28)

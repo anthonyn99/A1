@@ -19,12 +19,12 @@ const URL_RE = /^https:\/\/[^\s]{4,500}$/;
 
 export async function getKnowledge({ DB }, now = Date.now()) {
   const { results } = await DB.prepare('SELECT * FROM bot_knowledge ORDER BY updated DESC LIMIT 500').all();
-  const { results: specs } = await DB.prepare("SELECT id, version, stage, updated, spec FROM strategies WHERE spec LIKE '%\"sources\"%' ORDER BY updated DESC LIMIT 200").all();
+  const { results: specs } = await DB.prepare("SELECT id, version, stage, updated, json_extract(spec, '$.sources') AS src FROM strategies WHERE spec LIKE '%\"sources\"%' ORDER BY updated DESC").all();
   const by = new Map();
   for (const s of specs) {
     let src = [];
-    try { src = JSON.parse(s.spec).sources || []; } catch { /* bad row: skipped */ }
-    for (const k of src) { const a = by.get(k) || []; a.push({ id: s.id, version: s.version, stage: s.stage, updated: s.updated }); by.set(k, a); }
+    try { src = JSON.parse(s.src) || []; } catch { /* bad row: skipped */ }
+    if (Array.isArray(src)) for (const k of src) { const a = by.get(k) || []; a.push({ id: s.id, version: s.version, stage: s.stage, updated: s.updated }); by.set(k, a); }
   }
   // AQ10: last confirmed = its own update or a living strategy built from it (core/lesson-age.js); no new write.
   return json({ ok: true, items: results.map((r) => ({ ...lessonAge(r, by.get(r.id) || [], now), id: r.id, title: r.title, lesson: r.lesson, hypothesis: r.hypothesis, tags: r.tags ? r.tags.split(',') : [],
@@ -130,10 +130,10 @@ export async function getSources({ DB }) {
   const dn = await DB.prepare("SELECT v FROM bot_meta WHERE k = 'sources:done'").first();
   let done = {}; try { done = JSON.parse(dn?.v || '{}') || {}; } catch { /* none yet */ }
   const { results: kn } = await DB.prepare("SELECT id, tags FROM bot_knowledge WHERE tags LIKE '%web-%' LIMIT 500").all();
-  const { results: specs } = await DB.prepare("SELECT id, version, stage, spec FROM strategies WHERE spec LIKE '%\"sources\"%' ORDER BY updated DESC LIMIT 300").all();
+  const { results: specs } = await DB.prepare("SELECT id, version, stage, json_extract(spec, '$.sources') AS src FROM strategies WHERE spec LIKE '%\"sources\"%' ORDER BY updated DESC").all();
   const lessonsOf = new Map(), stratOf = new Map();
   for (const k of kn) for (const t of String(k.tags || '').split(',')) if (t.startsWith('web-')) { const a = lessonsOf.get(t.slice(4)) || []; a.push(k.id); lessonsOf.set(t.slice(4), a); }
-  for (const s of specs) { let src = []; try { src = JSON.parse(s.spec).sources || []; } catch { /* skipped */ } for (const k of src) { const a = stratOf.get(k) || []; a.push({ id: s.id, version: s.version, stage: s.stage }); stratOf.set(k, a); } }
+  for (const s of specs) { let src = []; try { src = JSON.parse(s.src) || []; } catch { /* skipped */ } if (Array.isArray(src)) for (const k of src) { const a = stratOf.get(k) || []; a.push({ id: s.id, version: s.version, stage: s.stage }); stratOf.set(k, a); } }
   return json({ ok: true, sources: (results || []).map((r) => { const ls = lessonsOf.get(r.id) || [], strats = ls.flatMap((k) => stratOf.get(k) || []);
     return { id: r.id, name: r.name, url: r.url, terms: r.terms, every: r.every_days, lastFetch: r.last_fetch, lastOk: r.last_ok, lastStatus: r.last_status, lastNew: r.last_new, queued: r.queued,
       studied: r.studied, lessons: Math.max(r.lessons || 0, ls.length), strategies: strats, error: r.error, done: done[r.id] || [], at: r.at }; }) });

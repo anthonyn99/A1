@@ -7,7 +7,7 @@
 //   GET  /brain?kind=&q=&limit=        the brain, newest first (the Funnel's searchable graveyard; Scout's digest)
 //   (Tony's ideas: lib/tony-ideas.js)
 // Writes skip what did not change (an agent row whose status and message are the same is not rewritten; rulebook 22).
-// GET /desk is held 30 s per isolate and answers 304 to a matching If-None-Match, so an open tab costs almost nothing.
+// GET /desk is held 30 s per isolate (its whole-table counts 5 min) and answers 304 to a matching If-None-Match, so an open tab costs little.
 import { json } from './lab.js';
 import { nyClock, nyMidnight } from '../core/clock.js';
 import { ROLES, roleOf, scoutName, traderName } from '../core/roles.js';
@@ -102,7 +102,9 @@ const text = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n)
 const parse = (s) => { try { return s == null ? null : JSON.parse(s); } catch { return null; } };
 
 let held = null;   // { at, etag, body }: this isolate's last GET /desk
-export const dropDeskCache = () => { held = null; };
+let counted = null;   // { at, day, brain, fun, chan }: the counts that read whole tables (funnel, brain, channels), kept 5 min
+export const COUNTS_TTL_MS = 5 * 60_000;
+export const dropDeskCache = () => { held = null; counted = null; };
 
 /** Every reason a batch is refused, in words, or null. */
 export function checkBatch(b) {
@@ -180,16 +182,18 @@ export async function postBatch(env, b, now = Date.now()) {
   return json({ ok: true, wrote: st.length });
 }
 
-/** The research funnel (the Scanner's paper lanes are not research and are left out): tested (backtests run), passed (stored strategies, i.e. Gate passes), flagged (by the Critic),
- *  shadow, paper, active, dead (killed, retired, graveyard), each with today's change (New York date). Batch 7 F10: each
+/** The research funnel (the Scanner's paper lanes are not research and are left out): tested (backtests run), passed (strategies whose stored Gate
+ *  passed; one that failed it may still run in shadow), flagged (by the Critic), shadow, paper, active, dead (killed or retired, plus the
+ *  graveyard's ideas that never became a strategy: a stopped one has a graveyard row too, counted once), each with today's change (New York date). Batch 7 F10: each
  *  stage also carries `by` {day, swing, invest, scalp} (a strategy's desk is roleOf its spec, a run's its `role`; a run
  *  from before the desks, and a graveyard row, has none), and `died` says who ended the graveyard's ideas, by source. */
 export async function funnel(db, now = Date.now()) {
   const day = nyClock(now).date, start = nyMidnight(day);
   const [tested, stages, dead] = await Promise.all([
     db.prepare('SELECT role, COALESCE(SUM(trials), 0) AS n, COALESCE(SUM(CASE WHEN day = ? THEN trials ELSE 0 END), 0) AS today FROM lab_runs GROUP BY role').bind(day).all(),
-    db.prepare("SELECT stage, json_extract(spec, '$.style') AS style, json_extract(spec, '$.horizon') AS horizon, COUNT(*) AS n, SUM(CASE WHEN updated >= ? THEN 1 ELSE 0 END) AS moved, SUM(CASE WHEN created >= ? THEN 1 ELSE 0 END) AS made, SUM(CASE WHEN gate LIKE '%\"critic\":{\"pass\":false%' THEN 1 ELSE 0 END) AS flagged, SUM(CASE WHEN gate LIKE '%\"critic\":{\"pass\":false%' AND updated >= ? THEN 1 ELSE 0 END) AS flaggedToday FROM strategies WHERE COALESCE(json_extract(spec, '$.source'), '') <> 'scanner' GROUP BY stage, style, horizon").bind(start, start, start).all(),
-    db.prepare("SELECT source, COUNT(*) AS n, SUM(CASE WHEN at >= ? THEN 1 ELSE 0 END) AS today FROM brain WHERE kind = 'graveyard' GROUP BY source").bind(start).all(),
+    db.prepare("SELECT stage, json_extract(spec, '$.style') AS style, json_extract(spec, '$.horizon') AS horizon, COUNT(*) AS n, SUM(CASE WHEN updated >= ? THEN 1 ELSE 0 END) AS moved, SUM(CASE WHEN json_extract(gate, '$.pass') = 1 THEN 1 ELSE 0 END) AS passed, SUM(CASE WHEN json_extract(gate, '$.pass') = 1 AND created >= ? THEN 1 ELSE 0 END) AS made, SUM(CASE WHEN gate LIKE '%\"critic\":{\"pass\":false%' THEN 1 ELSE 0 END) AS flagged, SUM(CASE WHEN gate LIKE '%\"critic\":{\"pass\":false%' AND updated >= ? THEN 1 ELSE 0 END) AS flaggedToday FROM strategies WHERE COALESCE(json_extract(spec, '$.source'), '') <> 'scanner' GROUP BY stage, style, horizon").bind(start, start, start).all(),
+    db.prepare("SELECT source, COUNT(*) AS n, SUM(at >= ?) AS today, SUM(NOT own) AS idea, SUM(at >= ? AND NOT own) AS ideaToday FROM " +
+      "(SELECT b.source, b.at, EXISTS (SELECT 1 FROM strategies s WHERE s.id = CASE WHEN json_valid(b.metrics) THEN json_extract(b.metrics, '$.id') END) AS own FROM brain b WHERE b.kind = 'graveyard') GROUP BY source").bind(start, start).all(),
   ]);
   const zero = () => Object.fromEntries(ROLES.map((r) => [r, 0]));
   const stage = () => ({ n: 0, today: 0, by: zero() });
@@ -198,13 +202,13 @@ export async function funnel(db, now = Date.now()) {
   for (const r of tested.results || []) add(t, r.role, Number(r.n || 0), Number(r.today || 0));
   for (const r of stages.results || []) {
     const role = roleOf({ style: r.style, horizon: r.horizon }), n = Number(r.n || 0), moved = Number(r.moved || 0);
-    add(passed, role, n, Number(r.made || 0));
+    add(passed, role, Number(r.passed || 0), Number(r.made || 0));
     add(fl, role, Number(r.flagged || 0), Number(r.flaggedToday || 0));
     const into = r.stage === 'shadow' || r.stage === 'gated' ? sh : r.stage === 'paper' ? pa : r.stage === 'active' ? ac : r.stage === 'killed' || r.stage === 'retired' ? de : null;
     if (into) add(into, role, n, moved);
   }
   const died = (dead.results || []).map((r) => ({ source: r.source || 'other', n: Number(r.n || 0), today: Number(r.today || 0) })).filter((x) => x.n).sort((a, b) => b.n - a.n);
-  for (const d of died) add(de, null, d.n, d.today);
+  for (const r of dead.results || []) add(de, null, Number(r.idea || 0), Number(r.ideaToday || 0));
   const row = (id, label, x) => ({ id, label, ...x });
   return {
     day,
@@ -257,15 +261,29 @@ async function etagOf(s) {
   return '"' + [...new Uint8Array(b)].slice(0, 10).map((x) => x.toString(16).padStart(2, '0')).join('') + '"';
 }
 
+/** The counts that read whole tables (the brain by kind and source, the funnel, the idea channels), at most every 5 minutes: they move a few times a day. */
+async function deskCounts(db, now) {
+  const day = nyClock(now).date;
+  if (counted && counted.day === day && now >= counted.at && now - counted.at < COUNTS_TTL_MS) return counted;
+  const [brain, fun, chan] = await Promise.all([
+    db.prepare('SELECT kind, source, COUNT(*) AS n, MAX(at) AS last FROM brain GROUP BY kind, source').all(),   // E9: by source too (the channels)
+    funnel(db, now),
+    // Batch 11 E9: the idea channels' other counts, one statement (lib/desk.js channelsOf).
+    db.prepare("SELECT (SELECT COUNT(*) FROM bot_knowledge) AS know, (SELECT COUNT(*) FROM bot_knowledge WHERE tags LIKE '%web%') AS web, (SELECT COUNT(*) FROM bot_content_studied) AS studied, " +
+      "(SELECT COUNT(*) FROM bot_sources) AS sources, (SELECT COALESCE(SUM(queued), 0) FROM bot_sources) AS waiting, (SELECT COUNT(*) FROM research_requests WHERE kind = 'idea') AS ideas, " +
+      "(SELECT COUNT(*) FROM desk_tasks WHERE kind = 'handoff') AS handoffs").first().catch(() => null),
+  ]);
+  return (counted = { at: now, day, brain, fun, chan });
+}
+
 export async function getDesk(req, env, now = Date.now()) {
   if (!held || now - held.at > DESK_TTL_MS) {
     const db = env.DB, start = nyMidnight(nyClock(now).date);
-    const [agents, tasks, counts, brain, fun, strats, meta, settings, trades, locks, iss, chan] = await Promise.all([
+    const [agents, tasks, counts, { brain, fun, chan }, strats, meta, settings, trades, locks, iss] = await Promise.all([
       db.prepare('SELECT id, status, last_run, last_msg FROM desk_agents').all(),
       db.prepare('SELECT id, agent, kind, subject, source, status, created, finished, result, link, role FROM desk_tasks ORDER BY created DESC LIMIT ?').bind(TASKS_SHOWN).all(),
       db.prepare("SELECT agent, SUM(CASE WHEN status = 'done' AND finished >= ? THEN 1 ELSE 0 END) AS done, SUM(CASE WHEN status IN ('queued','running') THEN 1 ELSE 0 END) AS open FROM desk_tasks WHERE created >= ? OR status IN ('queued','running') GROUP BY agent").bind(start, start - 7 * 86_400_000).all(),
-      db.prepare('SELECT kind, source, COUNT(*) AS n, MAX(at) AS last FROM brain GROUP BY kind, source').all(),   // E9: by source too (the channels)
-      funnel(db, now),
+      deskCounts(db, now),
       db.prepare("SELECT id, stage, spec FROM strategies WHERE stage IN ('shadow','gated','paper','active','paused')").all(),
       db.prepare("SELECT k, v, at FROM bot_meta WHERE k >= 'host' AND k < 'hosu'").all(),
       readSettings(db),
@@ -274,11 +292,10 @@ export async function getDesk(req, env, now = Date.now()) {
       // Batch 11 E3/E4: the issues open now and those resolved in the last 30 days (lib/issues.js), for the rooms and agents.
       db.prepare('SELECT id, k, agent, desk, severity, title, detail, opened, seen, hits, resolved, resolution FROM issues WHERE resolved IS NULL OR resolved >= ? ORDER BY COALESCE(resolved, seen) DESC LIMIT ?')
         .bind(now - ISSUE_DAYS * 86_400_000, ISSUES_SHOWN).all().catch(() => ({ results: [] })),
-      // Batch 11 E9: the idea channels' other counts, one statement (lib/desk.js channelsOf).
-      db.prepare("SELECT (SELECT COUNT(*) FROM bot_knowledge) AS know, (SELECT COUNT(*) FROM bot_knowledge WHERE tags LIKE '%web%') AS web, (SELECT COUNT(*) FROM bot_content_studied) AS studied, " +
-        "(SELECT COUNT(*) FROM bot_sources) AS sources, (SELECT COALESCE(SUM(queued), 0) FROM bot_sources) AS waiting, (SELECT COUNT(*) FROM research_requests WHERE kind = 'idea') AS ideas, " +
-        "(SELECT COUNT(*) FROM desk_tasks WHERE kind = 'handoff') AS handoffs").first().catch(() => null),
     ]);
+    // A strategy stopped today still traded today: its desk's P&L needs its spec too (deskNumbers counts it in no slot).
+    const known = new Set((strats.results || []).map((x) => x.id)), gone = [...new Set([...trades, ...locks].map((t) => t.strategy))].filter((id) => id && !known.has(id)).slice(0, 50);
+    const stopped = gone.length ? (await db.prepare(`SELECT id, stage, spec FROM strategies WHERE id IN (${gone.map(() => '?').join(',')})`).bind(...gone).all()).results || [] : [];
     const beats = {};
     let cutover = [];
     for (const r of meta.results || []) {
@@ -289,22 +306,23 @@ export async function getDesk(req, env, now = Date.now()) {
     const row = new Map((agents.results || []).map((r) => [r.id, r])), cnt = new Map((counts.results || []).map((r) => [r.agent, r]));
     const issues = (iss.results || []).map(issueOut), byAgent = new Map();
     for (const x of issues) { const c = byAgent.get(x.agent) || { open: 0, resolved: 0 }; c[x.resolved == null ? 'open' : 'resolved']++; byAgent.set(x.agent, c); }
-    const body = JSON.stringify({
-      ok: true, at: now, groups: GROUPS.map(([id, label]) => ({ id, label })),
+    const made = {
+      ok: true, groups: GROUPS.map(([id, label]) => ({ id, label })),
       agents: AGENTS.map((a) => {
         const r = row.get(a.id) || {}, c = cnt.get(a.id) || {};
         return { ...a, status: r.status || 'idle', lastRun: r.last_run || null, lastMsg: r.last_msg || null, done: Number(c.done || 0), open: Number(c.open || 0), host: hostOfAgent(a, hosts, now),
           issues: byAgent.get(a.id) || { open: 0, resolved: 0 } };
       }),
-      desks: deskNumbers(strats.results || [], lifeSettings(settings.settings.lifecycle).slots, trades, locks),
+      desks: deskNumbers([...stopped, ...(strats.results || [])], lifeSettings(settings.settings.lifecycle).slots, trades, locks),
       hosts,
       tasks: (tasks.results || []).map((t) => ({ ...t })),
       funnel: fun,
       brain: brainTotals(brain.results || []),
       channels: channelsOf(brain.results || [], fun, chan || {}),
       issues: { open: issues.filter((x) => x.resolved == null), recent: issues.filter((x) => x.resolved != null), days: ISSUE_DAYS },
-    });
-    held = { at: now, body, etag: await etagOf(body) };
+    };
+    // The tag is of the facts alone: with the clock in it no two polls matched, and every one sent the whole desk again.
+    held = { at: now, body: JSON.stringify({ ...made, at: now }), etag: await etagOf(JSON.stringify(made)) };
   }
   const hdr = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', etag: held.etag };
   if (req && req.headers && req.headers.get('if-none-match') === held.etag) return new Response(null, { status: 304, headers: hdr });

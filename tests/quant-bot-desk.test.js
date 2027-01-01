@@ -83,14 +83,15 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   const ins = e.DB.sql.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?)');
   ins.run('a', 1, 'h1', 'A', 'shadow', '{}', '{"pass":true}', '[]', now, now);
   ins.run('b', 1, 'h2', 'B', 'paper', '{}', '{"pass":true,"critic":{"pass":false,"cause":"walk-forward"}}', '[]', 1, 1);
-  ins.run('c', 1, 'h3', 'C', 'retired', '{}', '{"pass":true}', '[]', 1, now);
+  ins.run('c', 1, 'h3', 'C', 'retired', '{}', '{"pass":false}', '[]', 1, now);   // failed the Gate, ran in shadow, stopped
+  e.DB.sql.prepare("INSERT INTO brain (id, kind, hash, title, body, source, first_at, at, metrics) VALUES ('graveyard:hc', 'graveyard', 'hc', 'C', 'Retired: weak', 'shadow', 1, ?, '{\"id\":\"c\"}')").run(now);   // the feed's row for the same death
   D.dropDeskCache();
   d = await j(await call(W, e, 'GET', '/desk'));
   const s = Object.fromEntries(d.funnel.stages.map((x) => [x.id, x]));
   ok('tested = backtests run, with today', s.tested.n === 65 && s.tested.today === 25);
-  ok('passed = stored strategies; today = made today', s.passed.n === 3 && s.passed.today === 1);
+  ok('passed = strategies whose Gate passed (one that failed it may still run in shadow); today = made today', s.passed.n === 2 && s.passed.today === 1);
   ok('flagged by the Critic is read from the gate record', s.flagged.n === 1);
-  ok('shadow / paper / dead counted, dead includes the graveyard', s.shadow.n === 1 && s.paper.n === 1 && s.dead.n === 2 && s.dead.today === 2);
+  ok('shadow / paper / dead counted; dead adds the graveyard\'s ideas, and a stopped strategy with a graveyard row of its own counts once', s.shadow.n === 1 && s.paper.n === 1 && s.dead.n === 2 && s.dead.today === 2);
   // F10: by desk. A run's desk is its role; a strategy's is roleOf its spec; a run or spec without one counts in the total only.
   e.DB.sql.exec(`INSERT INTO lab_runs (id, session, day, started, outcome, trials, role) VALUES ('r3','midday','${today}',${now},'ok',10,'scalp')`);
   ins.run('d', 1, 'h4', 'D', 'shadow', '{"style":"scalp","horizon":"day","timeframe":"2m"}', '{"pass":true}', '[]', now, now);
@@ -99,7 +100,7 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   d = await j(await call(W, e, 'GET', '/desk'));
   const s2 = Object.fromEntries(d.funnel.stages.map((x) => [x.id, x]));
   ok('F10: each stage splits by desk (runs by role, strategies by roleOf their spec)', s2.tested.n === 75 && s2.tested.by.scalp === 10 && s2.tested.by.day === 0
-    && s2.shadow.n === 2 && s2.shadow.by.scalp === 1 && s2.paper.by.swing === 1 && s2.passed.by.scalp === 1 && s2.passed.n === 5, JSON.stringify(s2));
+    && s2.shadow.n === 2 && s2.shadow.by.scalp === 1 && s2.paper.by.swing === 1 && s2.passed.by.scalp === 1 && s2.passed.n === 4, JSON.stringify(s2));
   ok('F10: died says who ended the graveyard\'s ideas, by source', Array.isArray(d.funnel.died) && d.funnel.died.every((x) => x.source && x.n > 0), JSON.stringify(d.funnel.died));
 
   console.log('\nBatch 7 F9: the four desks and where each agent runs');
@@ -124,6 +125,8 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   const r1 = await call(W, e, 'GET', '/desk'), tag = r1.headers.get('etag');
   ok('an etag comes with the desk', /^"[0-9a-f]{20}"$/.test(tag || ''));
   ok('If-None-Match with it → 304, no body', (await call(W, e, 'GET', '/desk', null, { 'if-none-match': tag })).status === 304);
+  D.dropDeskCache(); await new Promise((r) => setTimeout(r, 5));
+  ok('read again later with nothing changed: still 304 (the clock is not in the tag)', (await call(W, e, 'GET', '/desk', null, { 'if-none-match': tag })).status === 304);
   e.DB.sql.exec("INSERT INTO desk_tasks (id, agent, kind, subject, status, created) VALUES ('sneak','scout-day','idea','x','queued'," + now + ')');
   ok('within 30 s the held answer is served (no reads)', (await j(await call(W, e, 'GET', '/desk'))).tasks.length === 1);
 
@@ -202,9 +205,10 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   ev.run('stage-orb-a-1-paper-' + now, now, today, 'stage', null, null, null, null, 'orb-a', 1, 'shadow record earned it');
   ev.run('stage-dead-a-1-retired-' + now, now, today, 'stage', null, null, null, null, 'dead-a', 1, 'Stopped in shadow: PF 0.7 after 12 sessions');
   ev.run('stage-old-1-retired-' + now, now, today, 'stage', null, null, null, null, 'dead-a', 1, 'Superseded by version 2 before it ran on paper');
+  ev.run('stage-old-2-retired-' + now, now, today, 'stage', null, null, null, null, 'dead-a', 1, 'Replaced by version 2; its open positions keep their own stop and exits');
   ev.run('brief-1', now, today, 'brief', null, null, null, null, null, null, 'brief ready');
   const fe = await F.feedEvents(e3, now);
-  ok('six events → six tasks; one real death in the graveyard (a superseded version is not a death)', fe.events === 6 && fe.tasks === 6 && fe.graveyard === 1, JSON.stringify(fe));
+  ok('seven events → seven tasks; one real death in the graveyard (a superseded or replaced version is not a death)', fe.events === 7 && fe.tasks === 7 && fe.graveyard === 1, JSON.stringify(fe));
   d = await j(await call(W, e3, 'GET', '/desk'));
   const ag = (id) => d.agents.find((a) => a.id === id);
   ok('Trader, Guardian, Librarian and Reporter carry their latest line', /Entered buy 10 INTC at \$55.20/.test(ag('trader-day').lastMsg) && /promoted to paper/.test(ag('guardian').lastMsg) && ag('reporter').lastMsg === 'Daily brief for ' + today && ag('librarian').status === 'ok');
