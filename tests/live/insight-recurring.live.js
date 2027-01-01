@@ -43,9 +43,10 @@ const merge = (a, b) => { for (const k in b) { if (isMap(b[k]) && isMap(a[k])) m
 const subs = [];
 window.__db = DB;
 export const initializeApp = () => ({});
-export const getAuth = () => ({});
-export const signInAnonymously = () => Promise.resolve({ user: { uid: 't' } });
-export const onAuthStateChanged = (a, cb) => { setTimeout(() => cb({ uid: 't' }), 0); return () => {}; };
+const U = { uid: 'a1-tony', isAnonymous: false };
+export const getAuth = () => ({ currentUser: U });
+export const signInWithCustomToken = () => Promise.resolve({ user: U });
+export const onAuthStateChanged = (a, cb) => { setTimeout(() => cb(U), 0); return () => {}; };
 export const initializeAppCheck = () => ({});
 export class ReCaptchaV3Provider {}
 export const initializeFirestore = () => ({});
