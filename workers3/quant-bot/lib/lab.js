@@ -3,7 +3,7 @@
 //
 //   GET  /lab/runs?day&session&limit    newest first (results left out unless &full=1)
 //   POST /lab/runs                      one run (insert, or complete the same id)
-//   GET  /strategies?stage              the newest version of each strategy (all stages unless asked)
+//   GET  /strategies?stage|id           the newest version of each strategy (all stages unless asked), or of one
 //   POST /strategies                    a gated spec: the Gate runs AGAIN here (clamp must change nothing, the bot
 //                                       check must pass, its gate must say pass); a stored version never changes
 //   POST /research/request { note, role? } ask for a run now (Control's "Research now", N6); role = which desk's Scout
@@ -66,15 +66,20 @@ export async function postRun(env, b) {
   return json({ ok: true, id: b.id });
 }
 
+export const STOPPED_FULL = 100;
 export async function getStrategies(env, url) {
   const stage = url.searchParams.get('stage');
-  // Each strategy's newest version: every one still in play, uncapped (2026-12-08: a hidden page size once dropped shadow
-  // strategies), and the newest 200 stopped ones; ?stage= one stage.
+  // One strategy (2027-01-01): its window on the page used to download all of them (2 MB) for one set of rules.
+  const id = url.searchParams.get('id');
+  if (id) { const r = await env.DB.prepare('SELECT * FROM strategies WHERE id = ? ORDER BY version DESC LIMIT 1').bind(id).first(); return json({ ok: true, strategies: r ? [stratRow(r)] : [] }); }
+  // Each strategy's newest version, none left out: a hidden page size once dropped shadow strategies (2026-12-08), and the cap of
+  // 200 stopped ones would have let a run publish version 1 of an old id again, which is refused. Stopped ones past the newest
+  // STOPPED_FULL come without their report, gate and edits (their id, version, hash and rules stay), so the answer stays small.
   const q = `SELECT s.* FROM strategies s JOIN (SELECT id, MAX(version) v FROM strategies GROUP BY id) m ON m.id = s.id AND m.v = s.version ${stage ? 'WHERE s.stage = ?' : ''} ORDER BY s.updated DESC`;
   const { results } = await (stage ? env.DB.prepare(q).bind(stage) : env.DB.prepare(q)).all();
   let stopped = 0;
-  const kept = results.filter((r) => !['killed', 'retired'].includes(r.stage) || ++stopped <= 200);
-  return json({ ok: true, strategies: kept.map(stratRow) });
+  const rows = results.map((r) => (!['killed', 'retired'].includes(r.stage) || ++stopped <= STOPPED_FULL ? r : { ...r, report: null, gate: '{}', edits: '[]' }));
+  return json({ ok: true, strategies: rows.map(stratRow) });
 }
 
 /** The Gate's second run, on receipt: the stored spec must already be inside the limits and pass the bot check. */

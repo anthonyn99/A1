@@ -202,10 +202,10 @@ const SESSIONS = 90, WINDOW_DAYS = 132;   // 90 sessions of days, read through t
 
 export async function getShadow({ DB }, req = null, now = Date.now()) {
   const cutoff = new Date(now - WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
-  // The tab asks every 30 s while it is open: a 304 when nothing it shows has changed (a write moves shadow_open.at; a
-  // stage move, strategies.updated).
-  const t = await DB.prepare('SELECT (SELECT MAX(at) FROM shadow_open) AS a, (SELECT COUNT(*) FROM shadow_open) AS n, (SELECT MAX(updated) FROM strategies) AS u, (SELECT COUNT(*) FROM strategies) AS s').first();
-  const etag = `"sh-${t?.a || 0}-${t?.n || 0}-${t?.u || 0}-${t?.s || 0}-${cutoff}"`;
+  // The tab asks again while it is open: a 304 when nothing it shows has changed (a write moves shadow_open.at; a new strategy
+  // or a stage move, strategies.updated). Two index reads (migration 0040); counting both tables read every row each time.
+  const t = await DB.prepare('SELECT (SELECT MAX(at) FROM shadow_open) AS a, (SELECT MAX(updated) FROM strategies) AS u').first();
+  const etag = `"sh-${t?.a || 0}-${t?.u || 0}-${cutoff}"`;
   const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache', etag };
   if (sameTag(req, etag)) return new Response(null, { status: 304, headers });
   // The shadow stage, and the twins: the newest version on test that the PC has written a record for.

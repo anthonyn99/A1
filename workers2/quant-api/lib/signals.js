@@ -108,11 +108,16 @@ export async function postSignals(env, req, after) {
   const list = Array.isArray(b && b.signals) ? b.signals : null;
   if (!list || !list.length) throw fail(400, 'signals is empty');
   if (list.length > SIGNALS_PER_CALL) throw fail(400, 'at most ' + SIGNALS_PER_CALL + ' signals a call');
-  const rows = list.map(checkSignal), by = b.by === 'runner' ? 'runner' : 'page', now = Date.now();
+  // One bad or oversized signal is left out and named; the rest of the batch is stored (2027-01-01: it used to refuse all 100).
+  const rows = [], skipped = [];
+  for (const s of list) { try { rows.push(checkSignal(s)); } catch (e) { if (!rows.length && skipped.length === list.length - 1) throw e; skipped.push({ id: String((s && s.id) || '').slice(0, 20), error: e.message }); } }
+  if (skipped.length) console.warn('signals left out:', JSON.stringify(skipped).slice(0, 600));
+  const left = skipped.length ? { skipped } : {};
+  const by = b.by === 'runner' ? 'runner' : 'page', now = Date.now();
   // Only rows not stored yet count against the cap (a stored id is ignored and writes nothing).
   const have = new Set(((await env.DB.prepare('SELECT id FROM signals WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(rows.map((x) => x.id))).all()).results || []).map((x) => x.id));
   const fresh = rows.filter((x) => !have.has(x.id));
-  if (!fresh.length) return json({ ok: true, sent: rows.length, added: 0 });
+  if (!fresh.length) return json({ ok: true, sent: rows.length, added: 0, ...left });
   // `at >= ?` first, so the count walks the `at` index over the last few days only; `created` has no index, and alone it
   // read the whole table on every post (2026-12-11, D1 rows read). A signal is posted within hours of its bar, so the
   // three-day `at` window holds every row stored in the last 24 hours.
@@ -126,7 +131,7 @@ export async function postSignals(env, req, after) {
     const byId = new Map(list.map((x) => [String(x.id), x]));
     await after(fresh.map((x) => { const s = byId.get(x.id) || {}; return { id: x.id, symbol: x.symbol, setup: x.setup, horizon: x.horizon, dir: x.dir, verdict: x.verdict, entry: s.entry, stop: s.stop, ...(s.helios && s.helios.name ? { name: String(s.helios.name).slice(0, 80) } : {}) }; }));
   }
-  return json({ ok: true, sent: rows.length, added: fresh.length });
+  return json({ ok: true, sent: rows.length, added: fresh.length, ...left });
 }
 
 /** POST /grades: one batch of updates; a row already done is not touched.

@@ -10,7 +10,7 @@ import { HORIZONS, weightOf, SCORE_SINCE } from '../core/market-forecast.js';
 import { json } from './lab.js';
 
 const VIEW = 'forecast:view', REPLAY = 'forecast:replay', SCORES = 'forecast:scores';
-export const ROWS_MAX = 2000, OPEN_DAYS = 60, LEAN_KEEP = 10, LOG_DAYS = 30;
+export const ROWS_MAX = 2000, OPEN_DAYS = 60, LEAN_KEEP = 10, LOG_DAYS = 30, OPEN_PAGE = 3000;
 /** The rows a track record counts: written live, or worked out later from that day's stored snapshot (never the seven-year test). */
 const COUNTED = "src IN ('live','backfill')";
 const DAY = /^\d{4}-\d{2}-\d{2}$/, SYM = /^\^?[A-Z0-9][A-Z0-9.\-]{0,11}$/, KEY = /^[A-Za-z0-9^.\-]{1,24}$/;
@@ -115,8 +115,8 @@ async function buildView(db, now) {
 export async function getForecasts({ DB: db }, url, now = Date.now()) {
   if (url.searchParams.get('open')) {
     const from = new Date(now - OPEN_DAYS * 86_400_000).toISOString().slice(0, 10);
-    const r = await db.prepare(`SELECT id, day, kind, key, sym, a1, a5, a20 FROM market_forecasts WHERE ${COUNTED} AND day >= ? AND a20 IS NULL ORDER BY day LIMIT 3000`).bind(from).all();
-    return json({ ok: true, rows: r.results || [] });
+    const r = await db.prepare(`SELECT id, day, kind, key, sym, a1, a5, a20 FROM market_forecasts WHERE ${COUNTED} AND day >= ? AND a20 IS NULL ORDER BY day, id LIMIT ? OFFSET ?`).bind(from, OPEN_PAGE, Math.max(0, Math.floor(Number(url.searchParams.get('skip')) || 0))).all();
+    return json({ ok: true, rows: r.results || [], ...((r.results || []).length === OPEN_PAGE ? { more: true } : {}) });   // `more`: ask again with skip
   }
   if (url.searchParams.get('scores')) return json({ ok: true, scores: await meta(db, SCORES) });
   if (url.searchParams.get('series')) return json({ ok: true, lean: toLean((await leanRows(db, 4000)).results) });

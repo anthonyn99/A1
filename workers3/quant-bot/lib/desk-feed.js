@@ -135,9 +135,9 @@ export async function feedEvents(env, now = Date.now()) {
   // Every strategy the events name, once each (the deaths' graveyard; Batch 7: which desk's Trader an order belongs to).
   const named = [...new Map(results.filter((e) => e.strategy).map((e) => [e.strategy + ':' + e.version, e])).values()];
   const specs = new Map();
-  const keys = named.slice(0, 60).map((e) => e.strategy + ':' + e.version);
+  const keys = named.map((e) => [e.strategy, Number(e.version)]);
   if (keys.length) {
-    const { results: rows } = await db.prepare(`SELECT id, version, spec, name FROM strategies WHERE (id || ':' || version) IN (${keys.map(() => '?').join(',')})`).bind(...keys).all().catch(() => ({ results: [] }));
+    const { results: rows } = await db.prepare("SELECT s.id, s.version, s.spec, s.name FROM json_each(?) j CROSS JOIN strategies s ON s.id = json_extract(j.value, '$[0]') AND s.version = json_extract(j.value, '$[1]')").bind(JSON.stringify(keys)).all().catch(() => ({ results: [] }));
     for (const r of rows || []) { let spec = null; try { spec = JSON.parse(r.spec); } catch { /* bad row */ } specs.set(r.id + ':' + r.version, { spec, name: r.name }); }
   }
   const b = eventsReport(results, { specs });
