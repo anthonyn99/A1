@@ -189,7 +189,7 @@
 
   /* When the event came out, in epoch ms, or null for one that never
    * "comes out" (a market holiday; an event from a report, kind 'event':
-   * CES, a keynote. Nothing to debrief, so no ▶ and no automatic run). `macroET` is the caller's release-time
+   * CES, a keynote. Nothing to debrief, so no button and no automatic run). `macroET` is the caller's release-time
    * table ({hh,mm} or null) — index.html's mcMacroET, TradeHub's tbMacroET —
    * so this file does not grow a third copy of that list. */
   function releaseAt(ev, macroET) {
