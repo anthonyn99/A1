@@ -97,7 +97,7 @@ test('Batch 12 AQ10: each lesson says when it was last confirmed and whether it 
   const DAY = 86_400_000, now = Date.parse('2026-12-12T12:00:00Z');
   const rows = [{ id: 'k-old', title: 'Old', lesson: 'L', status: 'active', author: 'claude', created: 1, updated: now - 200 * DAY },
     { id: 'k-kept', title: 'Kept', lesson: 'L', status: 'active', author: 'claude', created: 1, updated: now - 200 * DAY }];
-  const specs = [{ id: 's1', version: 1, stage: 'paper', updated: now - 2 * DAY, spec: JSON.stringify({ sources: ['k-kept'] }) }];
+  const specs = [{ id: 's1', version: 1, stage: 'paper', updated: now - 2 * DAY, src: JSON.stringify(['k-kept']) }];
   const DB = { prepare: (q) => ({ all: async () => ({ results: /FROM bot_knowledge/.test(q) ? rows : specs }) }) };
   const items = (await (await K.getKnowledge({ DB }, now)).json()).items;
   const by = Object.fromEntries(items.map((x) => [x.id, x]));
