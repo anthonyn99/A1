@@ -46,7 +46,7 @@ const NDX = { id: 'ndx', name: 'Nasdaq 100', bench: 'QQQ', n: 101, have: 101,
 
   console.log('\nWhat the tab measures');
   await size(DESK_W, 900);
-  await boot({ quant: true });
+  await boot();
   await tab('market');
   ok('the picker sits above the cards, on the S&P 100 by default', await until(`document.querySelector('[data-mk-score]') && document.querySelector('[data-mk-universe]') && document.querySelector('[data-mk-universe]').value === 'sp100'`, 15000));
   ok('...grouped Watchlist / Indexes / S&P 500 sectors, 15 choices', await js(`var s=document.querySelector('[data-mk-universe]'); return s.options.length === 15 && [...s.querySelectorAll('optgroup')].map(function(g){return g.label;}).join() === 'Watchlist,Indexes,S&P 500 sectors';`));

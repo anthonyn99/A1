@@ -33,7 +33,7 @@ const ok = (name, cond, extra) => {
   try {
     console.log('\n1. The tab and its cards (1280)');
     await size(1280 + 224, 900);
-    await boot({ quant: true });
+    await boot();
     ok('the sidebar has Helios', await until(`!![...document.querySelectorAll('.tb-navtab[data-navid="cortex"]')].find(function(b){return b.offsetParent;})`, 10000));
     await tab('cortex');
     // D9: sub-tabs, each a static page; only the one on screen is drawn.

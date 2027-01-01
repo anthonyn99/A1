@@ -69,7 +69,7 @@ function fakeBot() {
     for (const w of [1280, 820, 390]) {
       console.log(`\n${w}px`);
       await size(w + (w > 1000 ? 224 : 0), 900);
-      await boot({ quant: true });
+      await boot();
       await js(`import('./TradeHub/iris/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
       ok('Iris is up', await until(`window.__tbNeoApp && window.__tbNeoApp.session && window.__tbNeoApp.registry.get('cortex')`, 15000));
       if (w === 1280) {

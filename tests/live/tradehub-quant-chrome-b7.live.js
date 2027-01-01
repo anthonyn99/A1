@@ -37,7 +37,7 @@ const ok = (name, cond, extra) => {
   };
 
   await size(1504, 900);
-  await boot({ quant: true });
+  await boot();
   await until(`window.__tbClearbox || document.querySelector('[data-tb-clearbox-x]')`, 15000);
 
   console.log('\n[11] the × on every text box');

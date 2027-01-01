@@ -109,7 +109,7 @@ const MEASURE = (touch, scope) => `
       await c.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 0 });
       await c.send('Emulation.setEmitTouchEventsForMouse', { enabled: touch, configuration: touch ? 'mobile' : 'desktop' });
       const e0 = errs.length;
-      await boot({ quant: true });
+      await boot();
       await js(`try { localStorage.removeItem('tradehub_cortex_sub'); localStorage.removeItem('tradehub_cortex_jkind'); } catch (e) {} return 1;`);
       ok(`${key}: html[data-dev="${dev}"]`, (await js(`return document.documentElement.dataset.dev;`)) === dev);
       await tab('cortex');

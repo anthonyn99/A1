@@ -91,7 +91,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
 
   console.log('\nNothing before a press');
   await size(1280, 900);
-  await boot({ quant: true });
+  await boot();
   await goTab('market');
   ok('the mic button is there beside the Halo launcher', await until(`document.querySelector('[data-nq-mic]') && !document.querySelector('[data-nq-mic]').hidden`, 15000));
   ok('no microphone, no hearing, no voice asked for before a press', (await js(`return window.__gum.length;`)) === 0 && hear().length === 0 && speech().length === 0);

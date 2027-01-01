@@ -31,7 +31,7 @@ const MIC = `;(function(){ var md=navigator.mediaDevices; if(!md) return; window
   await c.send('Page.enable'); await c.send('Runtime.enable');
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP + MIC });
   const { js, until, size, boot, tab } = driver(c);
-  await size(1400, 950); await boot({ quant: true, watchlist: ['NVDA', 'AMD'] }); await tab('market');
+  await size(1400, 950); await boot({ watchlist: ['NVDA', 'AMD'] }); await tab('market');
   ok('the page is up with Iris on it', await until(`document.querySelector('[data-nq-mic]')`, 9000));
   await js(`import('./TradeHub/iris/voice.js').then(async function(m){ var a=(await import('./TradeHub/iris/app.js')).getNeoApp(); var v=m.getVoice(a); window.__v=v; window.__voice=v.speaker; v.settings.set({chimes:false}); }); return 1;`);
   await until(`!!window.__v`, 4000);

@@ -42,7 +42,7 @@ const PROBE = `(() => {
     console.log((bad ? '  FAIL ' : '  ok   ') + label.padEnd(36) + ` waits=${waits} ins=${ins} riseBursts=${bursts}` + (bad ? '  ' + JSON.stringify(mv.map((m) => m.k === 'a' ? m.t + ':' + m.n + '.' + m.c : m.t + ':[' + m.s + ']')).slice(0, 700) : ''));
   };
   await size(1500, 950);
-  await boot({ quant: true });
+  await boot();
   await until(`[...document.querySelectorAll('.tb-navtab[data-navid]')].some(b=>b.offsetParent && b.dataset.navid==='analysis')`, 30000); await sleep(4000);
   await js(`window.__mv=[]; 1`);
   const navs = JSON.parse(await js(`return JSON.stringify([...document.querySelectorAll('.tb-navtab[data-navid]')].filter(b=>b.offsetParent).map(b=>b.dataset.navid));`));

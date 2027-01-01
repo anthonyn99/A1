@@ -21,7 +21,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
     for (const [name, w, h] of [['desktop', 1600, 900], ['phone', 390, 844]]) {
       console.log('\n' + name);
       await size(w, h);
-      await boot({ quant: true, ls: { tradehub_layout: '{}' } });
+      await boot({ ls: { tradehub_layout: '{}' } });
       ok('the backdrop is up on one of its scenes', await until(`/^(aurora|nebula)$/.test((document.querySelector('.tbx-live-bg')||{dataset:{}}).dataset.scene||'')`, 15000));
       ok('its canvas shows and covers the shell', await js(`var v=document.querySelector('.tbx-live-bg>canvas'), r=v&&v.getBoundingClientRect(), s=document.querySelector('.tb-shell').getBoundingClientRect(); return !!v && getComputedStyle(v).visibility==='visible' && Math.abs(r.width-s.width)<2 && Math.abs(r.height-s.height)<2;`));
       await js(`window.__bg=0; return 1;`); await sleep(1000);

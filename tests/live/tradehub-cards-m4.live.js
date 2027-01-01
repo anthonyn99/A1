@@ -35,7 +35,7 @@ const ok = (name, cond, extra) => {
 
   console.log('\n1. Phone (390)');
   await set(390, 844, true);
-  await boot({ quant: true }); await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(1200);
+  await boot(); await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(1200);
   const first = await js(`return document.querySelector('[data-mk] .lay-card').getAttribute('data-card');`);
   const CARD = `[data-mk] .lay-card[data-card="${first}"]`;
   const t1 = await tools(CARD);
@@ -85,7 +85,7 @@ const ok = (name, cond, extra) => {
 
   console.log('\n2. Tablet (820)');
   await set(820, 1180, true);
-  await boot({ quant: true }); await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(1200);
+  await boot(); await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(1200);
   // look-v2-refine.css section 8: a card narrower than 560 px shows the "..." menu at any width, so a full-width card
   // (Sectors, 8 of 8 columns) is the one that keeps its three tools, 32 px on a tablet.
   const t2 = await tools('[data-mk] .lay-card[data-card="sectors"]');
@@ -95,7 +95,7 @@ const ok = (name, cond, extra) => {
 
   console.log('\n3. Desktop (1280)');
   await set(1280, 800, false);
-  await boot({ quant: true }); await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(1200);
+  await boot(); await tab('market'); await until(`document.querySelectorAll('[data-mk] .lay-card').length > 3`, 10000); await sleep(1200);
   const t3 = await tools('[data-mk] .lay-card[data-card="macro"]');   // a wide card (12 of 12): a narrow one shows "..." (section 8)
   const coarse = await js(`return matchMedia('(pointer: coarse)').matches;`);   // the emulator's finger can linger after the touch screens
   ok('no "..." menu; collapse, group and remove as they were (26 px, 34 with a finger)', !t3.more && t3.fold && t3.group && t3.hide && t3.size === (coarse ? 34 : 26), JSON.stringify(t3) + ' coarse ' + coarse);

@@ -75,7 +75,7 @@ const bot = (req) => {
   try {
     for (const [w, h, tag] of [[1504, 900, 'pc'], [880, 1180, 'tablet'], [390, 844, 'phone']]) {
       console.log('\n' + tag);
-      await size(w, h); await boot({ quant: true });
+      await size(w, h); await boot();
       ok('Analysis shows its settings button', await toAnalysis());
       ok('...which opens the meters and the cloud settings', await open(), await js(`return (document.querySelector('.stp-box')||{}).innerText;`));
       await sleep(350); await shot('ana-' + tag);
@@ -87,7 +87,7 @@ const bot = (req) => {
     }
 
     console.log('\nAnalysis: each change is saved');
-    await size(1504, 900); await boot({ quant: true }); await toAnalysis();
+    await size(1504, 900); await boot(); await toAnalysis();
     orca.calls.length = 0; await open();
     ok('opening reads each once', orca.calls.filter((x) => x.p.startsWith('/claude')).length === 1 && orca.calls.filter((x) => x.p === '/cloud').length === 1, orca.calls.map((x) => x.m + x.p));
     await type(A + '[data-cu-field="claude.analysis.session"]', 30);
@@ -114,7 +114,7 @@ const bot = (req) => {
 
     console.log('\nHelios settings');
     for (const [w, h, tag] of [[390, 844, 'phone'], [1504, 900, 'pc']]) {
-      await size(w, h); await boot({ quant: true });
+      await size(w, h); await boot();
       await js(`dispatchEvent(new CustomEvent('tb-nav',{detail:{page:'cortex'}})); 1`); await tab('cortex');
       await until(`document.querySelector('[data-ncx-settings-btn]')`, 12000);
       await js(`document.querySelector('[data-ncx-settings-btn]').click(); 1`);

@@ -27,7 +27,7 @@ const CH = `document.querySelector('[data-charts]').__charts.active()`;
   try {
     console.log('\n1. The menu and a daily chart (1600)');
     await size(1600, 1000);
-    await boot({ quant: true });
+    await boot();
     await tab('charts');
     await until(`document.querySelector('[data-charts]') && ${CH} && ${CH}.info().bars > 50`, 20000);
     await js(`var b=document.querySelector('[data-ch-ind]'); b && b.click(); return 1;`);

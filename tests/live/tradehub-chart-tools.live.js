@@ -24,7 +24,7 @@ const SIZES = (process.env.SIZES || '1440x900,884x1104,390x844').split(',').map(
   for (const [w, h] of SIZES) {
     console.log(`\n${w} px`);
     api.state.drawings = {};
-    await size(w, h); await boot({ quant: true }); await js(`localStorage.removeItem('tradehub_drawings'); 1`); await tab('charts'); await ready(); await sleep(1200);
+    await size(w, h); await boot(); await js(`localStorage.removeItem('tradehub_drawings'); 1`); await tab('charts'); await ready(); await sleep(1200);
     await js(`${CH}.set({ range: '1D', tf: '5m', indicators: [] }); 1`); await sleep(1200);
     await click('[data-ch-drawbtn]'); await sleep(200);
     await js(`document.querySelector('[data-ch-main]').scrollIntoView({ block: 'start' }); 1`); await sleep(400);
@@ -55,7 +55,7 @@ const SIZES = (process.env.SIZES || '1440x900,884x1104,390x844').split(',').map(
     await click('[data-ch-ink="pink"]'); await sleep(80);
     ok('a color goes on the selected drawing and shows on its button', (await list())[2].color === 'pink' && await jj(`document.querySelector('[data-ch-inkbtn]').dataset.chInkbtn === 'pink'`));
     ok('saved for every device', await until('true', 50) && await (async () => { for (let i = 0; i < 45; i++) { const l = api.state.drawings[WATCHLIST[0]]; if (l && l.length === 4 && l[2].color === 'pink') return true; await sleep(100); } return false; })(), JSON.stringify(api.state.drawings));
-    await boot({ quant: true, keep: true }); await tab('charts'); await ready();
+    await boot({ keep: true }); await tab('charts'); await ready();
     ok('the same after a reload', await until(`${CH}.draw().get().length === 4 && ${CH}.draw().get()[2].color === 'pink'`, 6000) && await jj(`!${CH}.draw().canUndo()`));
     await js(`${CH}.set({ range: '5D', tf: '1h' }); 1`); await sleep(1500); await shot(w + '-1h');
     ok('and on another interval', (await list()).length === 4 && await jj(`document.querySelector('[data-ch-main] [data-ch-note]').hidden`));

@@ -38,7 +38,7 @@ const W = (sym) => `document.querySelector('.cpw-scrim[data-cpw="${sym}"]')`;
 
   console.log('\n1. Market ▸ ticker panel ▸ Full chart');
   await size(1280 + 224, 1000);
-  await boot({ quant: true });
+  await boot();
   await tab('market');
   await until(`window._tbOps.market && window._tbOps.market.open`, 15000);
   await js(`window._tbOps.market.open('NVDA'); 1`);

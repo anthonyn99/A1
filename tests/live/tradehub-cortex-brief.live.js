@@ -74,7 +74,7 @@ function fakeBot() {
   try {
     console.log('\n1. The Daily brief card (1280)');
     await size(1280 + 224, 900);
-    await boot({ quant: true });
+    await boot();
     await tab('cortex');
     await until(`!!document.querySelector('[data-ncx-sub="brief"]')`, 10000); await js(`document.querySelector('[data-ncx-sub="brief"]').click(); 1`);   // D9: the whole brief is its own sub-tab
     ok('the brief: Ready, the day\'s P&L against SPY, trades, risk used', await until(`${card('brief')} && /Ready/i.test(${card('brief')}.innerText) && /\\+\\$84\\.20/.test(${card('brief')}.innerText) && /SPY \\+0\\.41%/.test(${card('brief')}.innerText) && /\\$1,940\\.00/.test(${card('brief')}.innerText)`, 10000), await js(`return ${card('brief')} && ${card('brief')}.innerText;`));

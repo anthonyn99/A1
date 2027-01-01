@@ -56,7 +56,7 @@ const botStub = (req) => {
   for (const W of WIDTHS) {
     const H = W <= 400 ? 844 : 900, touch = W <= 400;
     await size(W, H);
-    await boot({ quant: true, ...(bigJournal ? { journal: bigJournal(60) } : {}) });
+    await boot({ ...(bigJournal ? { journal: bigJournal(60) } : {}) });
     for (const t of TABS) {
       const found = await js(`return !![...document.querySelectorAll('.tb-navtab[data-navid="${t}"]')].find(function(b){return b.offsetParent;});`);
       if (!found) { console.log(`  (skip ${t} at ${W}: no such tab shown)`); continue; }

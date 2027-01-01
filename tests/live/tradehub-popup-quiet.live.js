@@ -20,7 +20,7 @@ const ok = (n, c, x) => { c ? pass++ : fail++; console.log((c ? '  ok   ' : '  F
     var a=new MutationObserver(function(){var x=document.documentElement.classList; if(x.contains('tb-css-wait')) window.__pq.cls.push('wait'); if(x.contains('tb-css-in')) window.__pq.cls.push('in');}); a.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
     var cv=p.querySelector('canvas'); var b=new MutationObserver(function(rs){rs.forEach(function(r){r.removedNodes.forEach(function(n){ if(n.nodeType===1&&(n===cv||(n.contains&&cv&&n.contains(cv)))) window.__pq.gone++; });});}); b.observe(p,{childList:true,subtree:true}); window.__pqO=[a,b]; return 1;`);
   const quiet = async (name, at, open, there) => {
-    await boot({ quant: true, watchlist: ['NVDA', 'AMD'] }); await tab(at); await sleep(2500); await watch();
+    await boot({ watchlist: ['NVDA', 'AMD'] }); await tab(at); await sleep(2500); await watch();
     const cold = await js(`return document.getElementById('tbq-memory-css') ? 'already in' : 'cold';`);
     await js(open + '; return 1;');
     const up = await until(there, 9000); await sleep(1200);
@@ -31,7 +31,7 @@ const ok = (n, c, x) => { c ? pass++ : fail++; console.log((c ? '  ok   ' : '  F
   const iris = `(async function(){ var m=await import('./TradeHub/iris/ui/prefs.js'), a=(await import('./TradeHub/iris/app.js')).getNeoApp(); m.openNeoSettings({ app:a, hooks:{} }); })()`;
   const irisUp = `(function(){var e=document.querySelector('[data-nq-settings-pop]'); return e && getComputedStyle(e.closest('.stp-scrim')).visibility==='visible' && e.querySelector('.nqp-pane') && e.querySelector('.nqp-pane').children.length;})()`;
   for (const at of ['cortex', 'charts', 'scanner']) {
-    if (!(await js(`return !!document.querySelector('.tb-navtab[data-navid="${at}"]');`)) && at !== 'cortex') await boot({ quant: true });
+    if (!(await js(`return !!document.querySelector('.tb-navtab[data-navid="${at}"]');`)) && at !== 'cortex') await boot();
     const cold = await quiet('Iris settings over ' + at, at, iris, irisUp);
     ok('...with its stylesheets loading for the first time', cold === 'cold', cold);
     if (at === 'cortex') await shot('iris-settings-quiet');

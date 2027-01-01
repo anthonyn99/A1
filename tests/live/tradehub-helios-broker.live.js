@@ -27,7 +27,7 @@ const ok = (name, cond, extra) => {
   const { js, until, size, boot, tab, shot } = driver(c);
   try {
     await size(1600, 1000);
-    await boot({ quant: true });
+    await boot();
     for (const [W, H, label] of [[1600, 1000, 'desktop'], [820, 1100, 'tablet'], [390, 844, 'phone']]) {
       console.log('\n' + label + ' (' + W + ')');
       await size(W, H);

@@ -7,7 +7,7 @@
 //      hours, mute a ticker, the rules list, a new rule, delete asks first, Send test names
 //      the devices
 //   3. a notification's link (#alert=market) opens the Market tab and leaves the address clean
-//   4. the catalysts are sent at most once (they did not change); with Quant off there is no bell
+//   4. the catalysts are sent at most once (they did not change)
 //   5. no sideways scroll at any width
 //
 // Run: CDP_PORT=93xx node tests/live/tradehub-quant-alerts.live.js   (SHOTS_DIR=… for screenshots)
@@ -61,7 +61,7 @@ const ok = (name, cond, extra) => {
     console.log(`\n${w} px: the bell`);
     seedState();
     await size(w, w < 600 ? 844 : 900);
-    await boot({ quant: true });
+    await boot();
     const bell = bellSel(w);
     ok('the bell is drawn' + (w < 600 ? ' in the phone bar' : ' in the sidebar\'s foot'), await until(`(function(){var b=document.querySelector('${bell}'); return b && b.offsetParent; })()`, 15000));
     ok('… with the unseen count (2)', await until(`(function(){var n=document.querySelector('${bell} [data-tal-count]'); return n && !n.hidden && n.textContent==='2'; })()`, 8000),
@@ -146,7 +146,7 @@ const ok = (name, cond, extra) => {
   console.log('\nControl ▸ Alerts (1280)');
   seedState();
   await size(1280, 900);
-  await boot({ quant: true });
+  await boot();
   await js(`window.tbControlShow('alerts'); 1`);   // R9: Control ▸ Alerts is its own section
   await tab('prompt');
   ok('the card is there', await until(`document.querySelector('[data-tal-control] [data-tal-group]')`, 15000));
@@ -206,11 +206,6 @@ const ok = (name, cond, extra) => {
   ok('… and the address is clean again', await until(`location.hash === ''`, 3000));
   // Every boot above cleared the site's storage (so its "sent" mark): at most one send a boot, never more.
   ok('the catalysts: at most one send a visit (5 fresh visits so far)', (api.posted.catalysts || []).length <= 5, (api.posted.catalysts || []).length);
-
-  console.log('\nQuant off');
-  await boot({ quant: false });
-  await sleep(1500);
-  ok('no bell, no alerts requests', await js(`return !document.querySelector('[data-tal-bell]');`));
 
   ok('no page errors', !errs.length, errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);

@@ -38,7 +38,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
 
   console.log('\n1. Rotation, the S&P 100');
   await size(DESK_W, 900);
-  await boot({ quant: true });
+  await boot();
   await tab('market');
   ok('the card draws the 12 sector funds against SPY', await until(`${R} && ${R}.querySelectorAll('.mk-rot-s').length === 12 && /sector funds against SPY/.test(${R}.querySelector('[data-mk-rot-of]').innerText)`, 15000),
     await js(`return ${R} ? ${R}.innerText.slice(0, 200) : 'no card';`));

@@ -80,12 +80,10 @@ function seed(id, verdict, o = {}) {
   const { js, until, size, boot, tab, shot } = driver(c);
   const asked = (p, method) => api.asked.filter((x) => x.p === p && (!method || x.method === method)).length;
 
-  console.log('\nThe switch and the scan');
+  console.log('\nThe tab and the scan');
   await size(1280, 900);
-  await boot({ quant: false });
-  ok('switch off: no Scanner tab', await js(`return !document.querySelector('.tb-navtab[data-navid="scanner"]');`));
-  await boot({ quant: true });
-  ok('switch on: the Scanner tab is there', await js(`return [...document.querySelectorAll('.tb-navtab[data-navid="scanner"]')].some(function(b){return b.offsetParent;});`));
+  await boot();
+  ok('the Scanner tab is there', await js(`return [...document.querySelectorAll('.tb-navtab[data-navid="scanner"]')].some(function(b){return b.offsetParent;});`));
   api.asked.length = 0;
   await tab('scanner');
   ok('the tab mounts and the scan finishes', await until(`document.querySelector('[data-scanner]') && /seconds? ago|minutes? ago/.test(document.querySelector('[data-sc-meta]').textContent)`, 30000),
@@ -234,7 +232,7 @@ function seed(id, verdict, o = {}) {
   api.state.watchlist = WL;
   api.state.signals = Array.from({ length: 600 }, (_, i) => seed('sfull' + (1000 + i), ['GO', 'WATCH', 'NO-GO'][i % 3], { symbol: WL[i % WL.length], horizon: i % 4 === 3 ? 'swing' : 'day', at: CLOCK - (3 + i % 200) * MIN, score: 50 + i % 40, ...(i < 90 ? {} : { expires: CLOCK - MIN, status: 'expired', done: true, r: 0.3 }) }));
   await size(1280, 900);
-  await boot({ quant: true, watchlist: WL });
+  await boot({ watchlist: WL });
   await tab('scanner');
   await until(`document.querySelectorAll('[data-sc-sig]').length >= 90 && /ago/.test(document.querySelector('[data-sc-meta]').textContent)`, 45000);
   await sleep(1500);

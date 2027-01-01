@@ -34,7 +34,7 @@ const calendar = {
     const zoneShown = (zone) => until(`[...document.querySelectorAll('[data-tb-local-zone]')].some(el=>el.offsetParent&&el.dataset.tbLocalZone===${JSON.stringify(zone)})`);
     await size(1280, 900);
     await changeZone('America/Denver', false);
-    await boot({ quant: true, docs: { 'dashboards/tradeboard_journal': journal, 'dashboards/market_calendar': calendar } });
+    await boot({ docs: { 'dashboards/tradeboard_journal': journal, 'dashboards/market_calendar': calendar } });
     assert(await zoneShown('America/Denver'), 'Portfolio has a visible device zone');
 
     await tab('journal');

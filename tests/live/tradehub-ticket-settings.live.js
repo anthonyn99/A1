@@ -36,7 +36,7 @@ const ok = (name, cond, extra) => {
     for (const w of [1280, 390]) {
       console.log(`\n${w} px`);
       await size(w, w < 600 ? 844 : 900);
-      await boot({ quant: true, ls: { tradehub_layout: '{}' } });
+      await boot({ ls: { tradehub_layout: '{}' } });
       await tab('trading');
       await until(`!!document.querySelector('[data-trade-new]')`, 6000);
       ok('New order opens the ticket with an outlined gear in its head', await openNew()
@@ -74,7 +74,7 @@ const ok = (name, cond, extra) => {
       ok('the Trade card has the same gear', await js(`return !!(${CARD}||{querySelector:function(){}}).querySelector('[data-ot-settings]');`) || await js(`return !document.querySelector('[data-trading-tab] .lay-card[data-card="trade"]');`));
 
       // Reload: the defaults came back from the layout document.
-      await boot({ quant: true, keep: true });
+      await boot({ keep: true });
       await tab('trading'); await until(`!!document.querySelector('[data-trade-new]')`, 6000);
       ok('after a reload a new ticket still starts Short, Limit, 25', await openNew() && await js(`var t=${OT}; return t.querySelector('[data-ot-side="short"]').classList.contains('is-on') && t.querySelector('[data-ot-size]').value==='25';`));
 

@@ -542,15 +542,14 @@ function driver(c) {
   const js = (e) => evalJs(c, e);
   const until = async (expr, ms) => { for (let i = 0; i < (ms || 10000) / 100; i++) { if (await js(`return !!(${expr});`)) return true; await sleep(100); } return false; };
   const size = (w, h) => c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
-  /** Open TradeHub fresh. quant: the switch; docs: Firestore docs to seed; ls: extra localStorage. */
-  const boot = async ({ quant = true, key = KEY, watchlist = WATCHLIST, docs = {}, ls = {}, keep = false } = {}) => {
+  /** Open TradeHub fresh. docs: Firestore docs to seed; ls: extra localStorage. */
+  const boot = async ({ key = KEY, watchlist = WATCHLIST, docs = {}, ls = {}, keep = false } = {}) => {
     if (!keep) {
       await c.send('Storage.clearDataForOrigin', { origin: ORIGIN, storageTypes: 'all' });
       await c.send('Page.navigate', { url: ORIGIN + '/A1/Shared/tni.js' }); await sleep(400);
       const seed = Object.assign({ 'dashboards/tradeboard_watchlist': { tickers: watchlist, trash: [] } }, docs);
       await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('a1_sweep_day:tradehub', new Date().toISOString().slice(0,10));
         ${key ? `localStorage.setItem('tradehub.orcaKey', ${JSON.stringify(key)});` : ''}
-        localStorage.setItem('tradehub_quant', '${quant ? '1' : '0'}');
         localStorage.setItem('td6_watchlist', ${JSON.stringify(JSON.stringify(watchlist))});
         var extra = ${JSON.stringify(ls)}; Object.keys(extra).forEach(function(k){ localStorage.setItem(k, extra[k]); });
         sessionStorage.setItem('__fakefs_docs', ${JSON.stringify(JSON.stringify(seed))}); 1`);

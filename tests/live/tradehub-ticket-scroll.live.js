@@ -21,7 +21,7 @@ const ok = (name, cond, extra) => {
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, size, boot, tab } = driver(c);
   await size(1280, 760);   // short: the Trade card scrolls
-  await boot({ quant: true });
+  await boot();
   await tab('trading');
   const T = `document.querySelector('.lay-card[data-card="trade"] [data-order-ticket]')`;
   // The Trade card: Add card ▸ Trade (when the layout does not have it yet).

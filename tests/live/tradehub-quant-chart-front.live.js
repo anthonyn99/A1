@@ -36,7 +36,7 @@ const TAB = `document.querySelector('[data-charts]').__charts`, CH = `${TAB}.act
 
   for (const [w, h] of [[1504, 900], [820, 1100], [390, 844]]) {
     await size(w, h);
-    await boot({ quant: true });
+    await boot();
     await tab('charts');
     await until(`(document.querySelector('[data-charts]') || {}).__charts && ${CH}`, 20000); await settled();
     console.log(`\n${w} px (opens on ${fmt(await info())})`);
@@ -106,7 +106,7 @@ const TAB = `document.querySelector('[data-charts]').__charts`, CH = `${TAB}.act
     const last = F['5m'][F['5m'].length - 1].c;   // the new basis (~$81)
     await size(1504, 900);
     for (const round of [1, 2]) {   // round 2 = the device's month store already holds SNDK (Tony's "loading again")
-      await boot({ quant: true });
+      await boot();
       await tab('charts');
       await until(`(document.querySelector('[data-charts]') || {}).__charts && ${CH}`, 20000); await settled();
       for (const tf of ['5m', '1h', '4h', '1d']) {

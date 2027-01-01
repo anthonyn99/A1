@@ -33,8 +33,8 @@ const BLOCKS = 'VERDICT: WATCH. Semis lead [F1].\nWHY: Three things:\n- semis le
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, size, boot } = driver(c);
   await size(1400, 950);
-  await boot({ quant: true });
-  ok('the app is up with Quant on', await until(`document.querySelector('.tbq-on')`, 10000));
+  await boot();
+  ok('the app is up', await until(`document.querySelector('.tb-shell')`, 10000));
   await js(`import('./TradeHub/iris/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
   await until(`window.__tbNeoApp && window.__tbNeoApp.session`, 8000);
   await js(`window.__ws && window.__ws.auto(100); 1`);

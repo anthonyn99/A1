@@ -53,7 +53,7 @@ function fakeBot() {
     for (const w of [390, 1280]) {
       console.log(`\n${w}: a fresh open from the push (the link in the address)`);
       await size(w < 600 ? w : w + 224, 860);
-      await boot({ quant: true });
+      await boot();
       for (const [route, card] of [['lab', 'lab'], ['brief:2026-11-30', 'brief'], ['strategies', 'strategies']]) {
         await c.send('Page.navigate', { url: 'about:blank' }); await sleep(200);
         await c.send('Page.navigate', { url: PAGE + '#alert=cortex:' + route });
@@ -71,7 +71,7 @@ function fakeBot() {
     }
     console.log('\n390: Display Mode on (it hides Helios): the tap asks first');
     await size(390, 860);
-    await boot({ quant: true, ls: { tradehub_display_mode: '1' } });
+    await boot({ ls: { tradehub_display_mode: '1' } });
     await c.send('Page.navigate', { url: PAGE + '#alert=cortex:lab' });
     await until("document.querySelector('.tb-navtab')", 20000);
     ok('an in-page question, not a silent jump to Portfolio', await until(`!!document.getElementById('uim-overlay') && getComputedStyle(document.getElementById('uim-overlay')).display !== 'none' && document.getElementById('uim-overlay').getBoundingClientRect().width > 0 && /Display Mode/.test(document.getElementById('uim-overlay').innerText) && /Show Helios/i.test(document.getElementById('uim-ok').innerText)`, 12000), await where());

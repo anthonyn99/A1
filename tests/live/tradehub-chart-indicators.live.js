@@ -36,7 +36,7 @@ const NEW = ['structure', 'zones', 'sessionProfile', 'prior', 'helios', 'agree',
   for (const [w, h] of SIZES) {
     console.log(`\n${w} px`);
     await size(w, h); trades = []; asked = 0;
-    await boot({ quant: true }); await js('localStorage.removeItem("chart_prefs"); 1'); await tab('charts'); await ready(); await sleep(1500);
+    await boot(); await js('localStorage.removeItem("chart_prefs"); 1'); await tab('charts'); await ready(); await sleep(1500);
     await set({ range: '5D', tf: '5m', indicators: [] }); await sleep(1800); await ready();
     ok('off: nothing drawn, no strip, Helios\'s trades never asked for', asked === 0 && await jj(`(() => { const i = ${CH}.info(); return i.series.length === 0 && i.structure === undefined && i.agreement === undefined && document.querySelector('[data-ch-main] [data-ch-agree]').hidden; })()`), asked);
     const B = await jj(`(() => { const b = ${CH}.geo.bars(), n = b.length; return [b[n - 150], b[n - 90], b[n - 40]]; })()`);

@@ -27,7 +27,7 @@ const ok = (name, cond, extra) => {
     { id: 'to1', at: CLOCK - 86400000, role: 'q', text: 'AMD into earnings?', tickers: ['AMD'] },
     { id: 'to2', at: CLOCK - 86400000 + 4000, role: 'a', text: 'VERDICT: WAIT until the report.', verdict: 'WAIT', tickers: ['AMD'] }] }];
   await size(1504, 900);
-  await boot({ quant: true }); await tab('market');
+  await boot(); await tab('market');
   await openDock();
   ok('the dock has the conversation sidebar, open on a desktop, with New conversation', await js(`var s=${D}.querySelector('[data-nq-side]'); return !!s && !s.hidden && !!s.querySelector('[data-nq-newconv]');`));
   const w0 = Number(await js(`return ${D}.getBoundingClientRect().width;`));

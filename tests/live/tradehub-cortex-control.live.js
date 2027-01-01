@@ -84,7 +84,7 @@ const FRESH = () => { const now = Date.now(), x = (id, name, cap, used, o = {}) 
   try {
     console.log('\n1. Helios ▸ Settings (a popup on its tab since 2026-11-29, was Control ▸ Helios) and its groups (1280)');
     await size(1280 + 224, 900);
-    await boot({ quant: true });
+    await boot();
     await tab('prompt');
     ok('Control has no Helios section any more', await until(`!!document.querySelector('[data-ctl-sub="alerts"]') && !document.querySelector('[data-ctl-sub="cortex"]')`, 10000));
     await tab('cortex');

@@ -57,7 +57,7 @@ const ok = (name, cond, extra) => {
 
   console.log('\nThe dock on every tab');
   await size(1280, 900);
-  await boot({ quant: true });
+  await boot();
   await tab('market');
   ok('the Halo launcher is there on the Market tab', await until(`document.querySelector('[data-nq-launch]') && !document.querySelector('[data-nq-launch]').hidden`, 15000));
   ok('the nav has no Iris tab (the dock only, since 2026-12-08)', await js(`return !document.querySelector('.tb-navtab[data-navid="neo"]');`));

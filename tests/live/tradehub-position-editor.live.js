@@ -75,7 +75,7 @@ const D = 86400000;
       book = {}; refuse = null; state = 'closed'; lockState = 'locked'; sent.length = 0;
       await size(w, phone ? 844 : 950);
       if (touch) await c.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-      await boot({ quant: true, ls: { tradehub_journal_view: 'trades' } });
+      await boot({ ls: { tradehub_journal_view: 'trades' } });
       const Q = JSON.parse(await js("var m=await import(new URL('TradeHub/data/quant.js', location.href).href), r=await m.getQuant().gateway.quotes(['NVDA','AMD','AAPL']); return JSON.stringify(r.quotes);"));
       for (const s of ['NVDA', 'AMD', 'AAPL']) last[s] = Math.round(Q[s].price * 100) / 100;
       const at = (s, k) => Math.round(last[s] * k * 100) / 100;

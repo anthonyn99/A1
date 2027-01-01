@@ -91,7 +91,7 @@ const DOSSIER = {
 
   console.log('\nThe horizon switch');
   await size(1280, 900);
-  await boot({ quant: true, ls: { tradehub_scanner_view: JSON.stringify({ view: 'board', horizon: 'all' }) } });
+  await boot({ ls: { tradehub_scanner_view: JSON.stringify({ view: 'board', horizon: 'all' }) } });
   await tab('scanner');
   ok('the Scanner mounts', await until(`document.querySelector('[data-scanner]')`, 20000));
   ok('Day / Swing / Invest (and All) on the horizon switch', (await js(`return [...document.querySelectorAll('[data-sc-horizon]')].map(function(b){return b.textContent;}).join();`)) === 'All,Day,Swing,Invest');

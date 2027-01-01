@@ -49,7 +49,7 @@ const PROBE = `(() => {
     return { heapMB: +(g('JSHeapUsedSize') / 1048576).toFixed(1), nodes: g('Nodes'), listeners: g('JSEventListeners') };
   };
 
-  await size(1440, 900); await boot({ quant: true });
+  await size(1440, 900); await boot();
   const t0 = Date.now(); await tab('charts');
   await until(`document.querySelector('[data-charts]') && ${CH} && ${CH}.info().bars > 0`, 20000);
   out.openMs = Date.now() - t0; await sleep(1500);

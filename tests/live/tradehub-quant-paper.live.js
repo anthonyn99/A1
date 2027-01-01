@@ -50,7 +50,7 @@ const MIN = 60000;
 
   console.log('\nThe Paper tab');
   await size(1280, 900);
-  await boot({ quant: true });
+  await boot();
   // TradeHub installs its own in-page dialogs after boot: answer them here instead.
   const stubDialogs = () => js(`window.uiConfirm=function(){return Promise.resolve(true);}; window.uiPrompt=function(t,o){return Promise.resolve(window.__promptAnswer!=null?window.__promptAnswer:(o&&o.value)||'');}; 1`);
   await stubDialogs();

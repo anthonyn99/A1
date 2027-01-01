@@ -50,7 +50,7 @@ const TAB = `document.querySelector('[data-charts]').__charts`, CH = `${TAB}.act
   const note = () => js(`var n=document.querySelector('[data-ch-main] [data-ch-note]'); return n && !n.hidden ? n.textContent : '';`);
 
   await size(1504, 900);
-  await boot({ quant: true });
+  await boot();
   await tab('charts');
   await until(`${TAB} && ${CH}`, 20000); await settled();
   const start = await info();

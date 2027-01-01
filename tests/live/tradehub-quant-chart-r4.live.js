@@ -82,7 +82,7 @@ const PROMPT = `window.__prompts=[]; window.uiPrompt=function(m,o){ window.__pro
   const savedKinds = () => (api.posted.drawings || []).slice(-1).map((d) => d.drawings.map((x) => x.kind + (x.extend != null ? ':' + x.extend : '') + (x.size ? ':' + x.size : '')).join()).join();
 
   await size(DESK_W, 900);
-  await boot({ quant: true });
+  await boot();
   await tab('charts');
   ok('the Charts tab is up', await ready());
   await js(PROMPT);
@@ -173,7 +173,7 @@ const PROMPT = `window.__prompts=[]; window.uiPrompt=function(m,o){ window.__pro
   console.log('\n5. Saved, and back after a reload');
   await pick('ray'); await drag(P(s, 0.6, 0.6), P(s, 0.7, 0.7));
   ok('both saved (text with its size, ray finite)', await (async () => { for (let i = 0; i < 40; i++) { const k = savedKinds(); if (/text:2\d/.test(k) && /ray:false/.test(k)) return true; await sleep(100); } return false; })(), savedKinds());
-  await boot({ quant: true, keep: true });
+  await boot({ keep: true });
   await tab('charts'); await ready(); await js(PROMPT);
   ok('after a reload the text keeps its size and the ray stays finite', await until(`${DR}.get().length === 2`, 8000) && await js(`var l=${DR}.get(); return l.some(function(d){return d.kind==='text'&&d.size>=22;}) && l.some(function(d){return d.kind==='ray'&&d.extend===false;});`), JSON.stringify(await list()).slice(0, 300));
   // A drawing saved before R4 (no extend, no size) looks as it did: the ray infinite, the text 11 px.

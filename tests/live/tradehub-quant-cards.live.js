@@ -82,7 +82,7 @@ const ok = (name, cond, extra) => {
   for (const [w, h] of [[1280, 900], [820, 1180], [390, 844]]) {
     console.log(`\n${w} px: the drop preview is the landing`);
     await size(w === 1280 ? 1504 : w, h);
-    await boot({ quant: true });
+    await boot();
     await open();
     if (w === 390) {
       // The phone stack: A1Drag reorders it, and the preview is the landing.
@@ -195,7 +195,7 @@ const ok = (name, cond, extra) => {
 
   console.log('\n1280 px: resize from every edge and corner');
   await size(1504, 900);
-  await boot({ quant: true });
+  await boot();
   await open();
   ok('eight handles on every card, the se one a labelled button', await js(`return [...document.querySelectorAll('[data-mk] .lay-card')].every(function(e){ return e.querySelectorAll(':scope > .a1-edge').length === 8; }) && document.querySelector('[data-mk] .a1-edge[data-edge="se"]').tagName==='BUTTON';`));
   const unit = await js(`var g=${G}; return JSON.stringify({ x:(g.clientWidth-14*11)/12+14, y:58 });`).then(JSON.parse);
@@ -263,7 +263,7 @@ const ok = (name, cond, extra) => {
   await menu('mine'); await sleep(500);
   ok('Reset to my default: the saved layout again', (await order()) === mineOrder && (await span('breadth')) === mineSpan && !(await js(`return !!document.querySelector('[data-mk] .lay-card[data-card="volume"]');`)));
   await sleep(1800);
-  await boot({ quant: true, keep: true }); await open();
+  await boot({ keep: true }); await open();
   ok('after a reload my default can still be restored', await js(`return !document.querySelector('[data-mk] [data-lay-reset] option[value="mine"]').disabled;`));
 
   console.log('\nA "?" on every card of every card tab');

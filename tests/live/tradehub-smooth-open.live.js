@@ -54,7 +54,7 @@ const PROBE = `(() => {
   const tabs = (process.env.TABS || 'market,trading,charts,cortex,portfolio,journal,news,catalysts,analysis,prompt').split(',');
   try {
     await size(+process.env.W || 1500, +process.env.H || 950);
-    await boot({ quant: true, docs: DOCS }); await sleep(600);
+    await boot({ docs: DOCS }); await sleep(600);
     for (const mode of ['first time', 'again']) {
       console.log('\n' + mode);
       for (const id of tabs) {

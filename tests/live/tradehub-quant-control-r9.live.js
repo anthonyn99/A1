@@ -32,7 +32,7 @@ const DESK_W = 1280 + 224;
 
   console.log('\n1. Control\'s sub-tabs');
   await size(DESK_W, 900);
-  await boot({ quant: true });
+  await boot();
   await tab('prompt');
   ok('three sub-tabs: Watchlists, Data & AI, Alerts (Quant renamed Data & AI; Rules went in TR7; Iris and Helios moved to their own tabs 2026-11-29; Prompts moved to Analysis ▸ Launch 2026-12-11)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Data & AI|Alerts'`, 10000),
     await js(`return [...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|');`));
@@ -42,10 +42,7 @@ const DESK_W = 1280 + 224;
     ok(`"${id}" shows only its section, its tab pressed`, (await shown()) === want && await js(`return document.querySelector('[data-ctl-sub="${id}"]').getAttribute('aria-selected') === 'true';`), await shown());
   }
   await js(`document.querySelector('[data-ctl-sub="quant"]').click(); 1`); await sleep(900); await shot('control-quant-1280');
-  ok('Quant: the switch and the data status together', await js(`var p=document.querySelector('[data-ctl-pane="quant"]'); return !!p.querySelector('.ctl-quant') && !!p.querySelector('.ctl-status');`));
-  ok('Quant: a pill switch, not a checkbox', await js(`var i=document.querySelector('.ctl-quant input'); return !!i && i.classList.contains('tb-sw') && i.getAttribute('role') === 'switch' && getComputedStyle(i).appearance === 'none';`));
-  await js(`document.querySelector('.ctl-quant .ctl-quant-txt').click(); 1`); await sleep(300);
-  ok('...pressing the card\'s words does not flip it (only the switch itself does)', await js(`return document.querySelector('.ctl-quant input').checked === true && !!document.querySelector('[data-ctl-sub="alerts"]');`));
+  ok('Data & AI: the data status, and no Market Suite switch (removed 2027-01-01)', await js(`var p=document.querySelector('[data-ctl-pane="quant"]'); return !!p.querySelector('.ctl-status') && !p.querySelector('input[type=checkbox]');`));
   await js(`document.querySelector('[data-ctl-sub="alerts"]').click(); 1`); await sleep(300);
   // 2026-11-27: masonry columns (no hole beside a tall section): two columns, and sections in both.
   ok('Alerts: its sections in two masonry columns on a wide screen', await js(`var c=document.querySelector('[data-ctl-pane="alerts"] .tal-card'); var xs=[...c.querySelectorAll(':scope>.tal-sec')].map(function(s){return Math.round(s.getBoundingClientRect().left);}); return getComputedStyle(c).columnCount === '2' && new Set(xs).size === 2;`), await js(`var c=document.querySelector('[data-ctl-pane="alerts"] .tal-card'); return getComputedStyle(c).columnCount;`));
@@ -89,14 +86,10 @@ const DESK_W = 1280 + 224;
   const nb = await js(`var r=await fetch('/A1/Notebook/notebook.css'); return await r.text();`);
   ok('Notebook (both sides): the primary button, Trash\'s "Restore selected" included, has a hover and a press', /\.docx-btn\.pri:not\(:disabled\):hover \{ filter: brightness\(1\.1\)/.test(nb) && /\.docx-btn\.pri:not\(:disabled\):active \{[^}]*translateY\(1px\)/.test(nb));
 
-  console.log('\n4. Phone, and Quant off');
+  console.log('\n4. Phone');
   await size(390, 844); await sleep(900); await tab('prompt'); await sleep(600);
   ok('390 px: the sub-tabs fit, or scroll sideways inside their row; the page does not', await js(`var s=document.querySelector('.ctl-subs'); return getComputedStyle(s).overflowX === 'auto' && document.documentElement.scrollWidth <= innerWidth + 1;`));
   ok('390 px: each sub-tab is big enough for a finger (32 px)', await js(`return [...document.querySelectorAll('[data-ctl-sub]')].every(function(b){ return b.getBoundingClientRect().height >= 32; });`));
-  await size(DESK_W, 900);
-  await boot({ quant: false }); await tab('prompt');
-  ok('Quant off: Watchlists, Data & AI and Alerts (no Iris, no Helios)', await until(`[...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|') === 'Watchlists|Data & AI|Alerts'`, 10000),
-    await js(`return [...document.querySelectorAll('[data-ctl-sub]')].map(function(b){return b.textContent;}).join('|');`));
 
   ok('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);

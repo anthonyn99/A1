@@ -127,7 +127,6 @@ async function census(c) {
   await size(1504, 900);
   try {
     await boot({
-      quant: true,
       ...(REAL ? { watchlist: MAIN35 } : {}),
       ...(SOAK_MIN > 0 ? { docs: { 'dashboards/tradeboard_journal': bigJournal(800) } } : {}),
     });
@@ -136,7 +135,7 @@ async function census(c) {
     throw error;
   }
   if (REAL) console.log(`  (REAL: ${MAIN35.length} tickers on the watchlist)`);
-  ok('the app is up with Quant on', await until(`document.querySelector('.tbq-on')`, 10000));
+  ok('the app is up', await until(`document.querySelector('.tb-shell')`, 10000));
   await js(`window.__ws.auto(100); 1`);
 
   if (SOAK_MIN > 0) {

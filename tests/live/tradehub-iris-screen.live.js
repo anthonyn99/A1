@@ -30,7 +30,7 @@ const TABS = ['portfolio', 'journal', 'playbook', 'prompt', 'catalysts', 'news',
 
   console.log('\nThe census: every visible control has a name');
   for (const [w, h] of [[1500, 1000], [820, 1180], [390, 844]]) {
-    await size(w, h); await boot({ quant: true }); await sleep(1200);
+    await size(w, h); await boot(); await sleep(1200);
     const bad = [];
     for (const id of TABS) {
       await tab(id); await sleep(1800);
@@ -42,7 +42,7 @@ const TABS = ['portfolio', 'journal', 'playbook', 'prompt', 'catalysts', 'news',
     ok(`${w} px: every tab's visible buttons, tabs and switches are named (${TABS.length} tabs)`, !bad.length, bad.join(' | '));
   }
 
-  await size(1500, 1000); await boot({ quant: true }); await sleep(1500);
+  await size(1500, 1000); await boot(); await sleep(1500);
   await js(`import('./TradeHub/iris/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
   await until(`window.__tbNeoApp && window.__tbNeoApp.session`, 8000);
   const run = (id, args) => js(`const r = await window.__tbNeoApp.session.actions.run(${JSON.stringify(id)}, ${JSON.stringify(args)}, { who: 'tony' }); return JSON.stringify(r);`).then(JSON.parse);

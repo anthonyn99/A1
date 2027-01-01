@@ -39,7 +39,7 @@ const still = (r) => Object.entries(r).every(([, v]) => v.length <= 2);
   const { js, until, size, boot, tab } = driver(c);
   const D = `document.querySelector('[data-nq-dock]')`;
   await size(1504, 900);
-  await boot({ quant: true }); await tab('market');
+  await boot(); await tab('market');
   await js(`if(${D}.hidden) document.querySelector('[data-nq-launch]').click(); 1`);
   await until(`!${D}.hidden && ${D}.querySelector('[data-nq-side-btn]')`, 8000); await sleep(800);
   const isOpen = (scope) => js(`return ${scope}.querySelector('[data-nq-side-btn]').getAttribute('aria-expanded')==='true';`);

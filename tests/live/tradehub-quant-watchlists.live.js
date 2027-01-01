@@ -97,7 +97,7 @@ const WB = [
   // 2026-12-03 (Tony: "sometimes my Watchlist doesn't load the info"): a failed bars read used to leave the row's
   // change and sparkline blank until a reload. SNDK's bars fail at first here, then come back.
   api.state.barsFail = ['SNDK'];
-  await boot({ quant: true, docs: R2_DOC() });
+  await boot({ docs: R2_DOC() });
   await tab('charts');
   const sndk = `(function(){var r=document.querySelector('[data-ch-rail] [data-sym="SNDK"]'); return r ? r.querySelector('[data-ch-chg]').textContent + '|' + r.querySelectorAll('svg *').length : 'none';})()`;
   ok('a ticker whose bars fail shows no change yet (the others do)', await until(`/^—|/.test(${sndk}) && /%/.test(document.querySelector('[data-ch-rail] [data-sym="NVDA"] [data-ch-chg]').textContent)`, 15000), await js(`return ${sndk};`));
@@ -228,25 +228,18 @@ const WB = [
   webullDown = true;
   await js(`localStorage.removeItem('tb_wb_watchlists'); 1`);
   const fBefore = await followed();
-  await boot({ quant: true, keep: true });
+  await boot({ keep: true });
   await tab('prompt');
   await until(`document.querySelector('[data-wlm-meta]') && /could not be read/.test(document.querySelector('[data-wlm-meta]').textContent)`, 10000);
   ok('Webull down: the manager says so', await js(`return /could not be read/.test(document.querySelector('[data-wlm-meta]').textContent);`), await js(`return (document.querySelector('[data-wlm-meta]')||{}).textContent;`));
   ok('...and the followed list is unchanged (Main is followed but not loaded: the last good list is kept)', (await followed()) === fBefore, await followed());
   ok('...the followed-lists note says it is waiting', await js(`return /Waiting for Webull/.test(document.querySelector('[data-wlm-followed]').textContent);`));
   webullDown = false;
-  await js(`localStorage.setItem('tradehub_quant','0'); 1`);   // keep: the saved followed copy (with SNDK) stays
-  await boot({ quant: false, keep: true });
-  await sleep(1500);
-  ok('TradeHub Quant off: News and the workers use the TradeHub list (as before Phase 1), not the saved followed copy', await until(`tbGetWatchlist().indexOf('SNDK')<0 && tbGetWatchlist().length>0`, 6000) && /SNDK/.test(fBefore), await js(`return tbGetWatchlist().join();`));
-  await tab('prompt');
-  // The shared clock, Beacon and the title screen (ui/intro.js, 2026-12-04) run on the base page even when Quant modules are off.
-  ok('...and Control has the old single-list editor, no Quant tab or Iris module loads', await until(`document.querySelector('.ctl-wl .ctl-tk')`, 8000) && await js(`return !document.querySelector('[data-wlm]') && !performance.getEntriesByType('resource').some(function(r){return /\\/TradeHub\\/(iris\\/(dock|chat|voice)[\\w-]*|ui\\/(watchlists-panel|market|charts|scanner|trading|cortex)[\\w-]*)\\.js/.test(r.name);});`), await js(`return [!!document.querySelector('.ctl-wl .ctl-tk'), !!document.querySelector('[data-wlm]'), performance.getEntriesByType('resource').map(r=>r.name.split('/TradeHub/')[1]).filter(x=>x&&!x.endsWith('.css')).slice(8)].join();`));
 
   for (const [w, hgt] of [[820, 1000], [390, 844]]) {
     console.log(`\n${w}: the rail and the manager`);
     await size(w, hgt);
-    await boot({ quant: true, docs: R2_DOC() });
+    await boot({ docs: R2_DOC() });
     await tab('charts');
     ok(`${w}: the rail shows Main`, await until(`[...document.querySelectorAll('[data-ch-rail] .ch-row')].map(function(e){return e.dataset.sym;}).join()==='NVDA,SNDK,AMD'`, 15000), await rail());
     ok(`${w}: the picker is on screen and inside the card`, await js(`var s=document.querySelector('[data-ch-list]'), c=s.closest('.lay-card'); var a=s.getBoundingClientRect(), b=c.getBoundingClientRect(); return !s.hidden && a.width>0 && a.left>=b.left-1 && a.right<=b.right+1;`));

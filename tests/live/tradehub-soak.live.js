@@ -1,5 +1,5 @@
 // TradeHub Quant's soak (quant Phase 15, step 8): hours of live ticks in the
-// real page with Quant on, an 800-trade Journal, a tab change every 3 s and
+// real page, with an 800-trade Journal, a tab change every 3 s and
 // fake trades 10 times a second on every streamed symbol. Every SAMPLE_MIN
 // minutes it forces a garbage collection and records the JS heap, DOM nodes
 // and listeners. Passes when the heap after GC at the end is within 10% of
@@ -44,8 +44,8 @@ const PROBE = `(() => {
   });
   const { js, until, size, boot } = driver(c);
   await size(1280, 900);
-  await boot({ quant: true, docs: { 'dashboards/tradeboard_journal': bigJournal(800) } });
-  ok('the app is up with Quant on', await until(`document.querySelector('.tbq-on')`, 10000));
+  await boot({ docs: { 'dashboards/tradeboard_journal': bigJournal(800) } });
+  ok('the app is up', await until(`document.querySelector('.tb-shell')`, 10000));
   for (const id of TABS) { await js(`window.__go('${id}'); 1`); await sleep(900); }
 
   // Always sampled on the same tab: DOM nodes differ by tab (2,300 to 4,200), so samples taken

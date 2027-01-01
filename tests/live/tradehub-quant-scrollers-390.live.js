@@ -24,7 +24,7 @@ const TABS = (process.env.TABS || 'market,charts,scanner,trading,portfolio,journ
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, size, boot, tab } = driver(c);
   await size(390, 844);
-  await boot({ quant: true, ...(bigJournal ? { journal: bigJournal(60) } : {}) });
+  await boot({ ...(bigJournal ? { journal: bigJournal(60) } : {}) });
   let seenAny = 0;
   for (const t of TABS) {
     try { await tab(t); } catch (e) { console.log(`  (skip ${t}: ${e.message || e})`); continue; }

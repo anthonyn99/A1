@@ -39,7 +39,7 @@ const WB = [
   for (const [w, h, name] of [[1504, 900, 'desktop'], [820, 1100, 'tablet'], [390, 844, 'phone']]) {
     console.log(`\n${name} (${w === 1504 ? 1280 : w} px)`);
     await size(w, h);
-    await boot({ quant: true, watchlist: ['NVDA', 'TSLA', 'PLTR'] });
+    await boot({ watchlist: ['NVDA', 'TSLA', 'PLTR'] });
     console.log('  the one-time switch to Webull\'s Main');
     ok('on the first real Webull read the TradeHub list becomes Main, in Main\'s order', await until(`${DOC}.tickers && ${DOC}.tickers.join()==='NVDA,MU,SNDK,BTCUSD'`, 15000), await js(`return JSON.stringify(${DOC}.tickers);`));
     ok('...what Main lacks (TSLA, PLTR) is in the TradeHub Trash, restorable', await js(`return JSON.stringify((${DOC}.trash||[]).map(function(x){return x.t;}).sort())==='["PLTR","TSLA"]';`), await js(`return JSON.stringify(${DOC}.trash);`));

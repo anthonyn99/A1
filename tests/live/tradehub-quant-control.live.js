@@ -81,7 +81,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
 
   console.log('\nA spoken session across every tab (no reload)');
   await size(1280, 900);
-  await boot({ quant: true });
+  await boot();
   ok('Iris\'s hooks are up: TradeHub\'s own and the open tab\'s', await until(`window._tbOps && window._tbOps.app && window._tbOps.portfolio`, 15000));
   await until(`document.querySelector('[data-nq-mic]') && !document.querySelector('[data-nq-mic]').hidden`, 15000);
   await js(`window.__neo = function(){ return window.__tbNeoApp; }; 1`);
@@ -192,7 +192,7 @@ const untilNode = async (f, ms = 15000) => { const t = Date.now(); while (Date.n
   api.state.ai.plan.push({ text: 'DO: canvas.show type=table reader=portfolio.risk where=risk' });
   await js(`window.__tbNeoApp.session.say('show my risk as a table'); 1`);
   ok('a risk card belongs on Portfolio, which has no grid: it is drawn in the dock', await until(`document.querySelector('[data-nq-dock] [data-nq-cv-docked] [data-nq-cv="table"], [data-nq-dock] [data-nq-cv-docked] [data-nq-cv="note"]')`, 10000));
-  await boot({ quant: true, keep: true });
+  await boot({ keep: true });
   await js(`import('./TradeHub/iris/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
   await js(`window.__tbNeoApp && window.__tbNeoApp.session && window.__tbNeoApp.session.say('go to charts'); 1`);
   await until(`window.__tbNeoApp && window.__tbNeoApp.session`, 10000);

@@ -23,7 +23,7 @@ const SPY = `(() => { const real = Element.prototype.animate; window.__moves = [
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
   const { js, until, size, boot, tab, shot } = driver(c);
   await size(2200, 950);
-  await boot({ quant: true });
+  await boot();
 
   console.log('\nThe chart toolbar');
   await tab('charts');

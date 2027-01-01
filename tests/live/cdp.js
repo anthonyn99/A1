@@ -296,15 +296,7 @@ async function servePagesFromWorkingCopy(ws, send, mock) {
       return;
     }
     // Range, as GitHub Pages answers it: audio and video can only seek with it.
-    let all = fs.readFileSync(file);
-    // TradeHub Quant is ON by default since Phase 15 (2026-11-17; no tradehub_quant key = on).
-    // The pre-Quant TradeHub tests are the rollback drill's "old TradeHub" and must
-    // run with it OFF, so a page that never set the key gets '0' before anything
-    // runs; Quant tests set '1' themselves (quant-mock.js boot). CDP_QUANT_DEFAULT=1
-    // leaves the key alone, to see the real default.
-    if (served === 'tradehub.html' && !process.env.CDP_QUANT_DEFAULT) {
-      all = Buffer.from(all.toString('utf8').replace('<head>', `<head><script>try{if(localStorage.getItem('tradehub_quant')===null)localStorage.setItem('tradehub_quant','0')}catch(e){}</script>`));
-    }
+    const all = fs.readFileSync(file);
     const range = /^bytes=(\d+)-(\d*)$/.exec((request.headers && (request.headers.Range || request.headers.range)) || '');
     if (range) {
       const a = Number(range[1]), b = Math.min(all.length - 1, range[2] ? Number(range[2]) : all.length - 1);

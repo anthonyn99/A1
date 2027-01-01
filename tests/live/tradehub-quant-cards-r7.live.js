@@ -48,7 +48,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
 
   console.log('\n1. Charts');
   await size(DESK_W, 1000);
-  await boot({ quant: true });
+  await boot();
   await tab('charts');
   ok('Analysis and Key Stats are on the tab', await until(`${A} && ${K}`, 15000));
   ok('Analysis: Strong Buy, 24 analysts, the five buckets', await until(`${A}.querySelector('[data-sk-rec="strong_buy"]') && ${A}.querySelectorAll('[data-sk-bucket]').length === 5 && /24 analysts/.test(${A}.innerText)`, 15000),

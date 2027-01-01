@@ -48,7 +48,7 @@ const ok = (name, cond, extra) => {
   /* ── phone ── */
   console.log('\n1. Phone (390)');
   await set(390, 844, true);
-  await boot({ quant: true }); await scanner();
+  await boot(); await scanner();
   const head = JSON.parse(await js(`var t=document.querySelector('[data-scanner] .tbx-title').getBoundingClientRect(), r=document.querySelector('[data-scanner] [data-sc-refresh]').getBoundingClientRect(); return JSON.stringify({ tt: Math.round(t.top), tb: Math.round(t.bottom), rt: Math.round(r.top), rr: Math.round(r.right), iw: innerWidth });`));
   ok('Scanner: the refresh sits beside the title, at the right, not on a row of its own', head.rt < head.tb && head.rr > head.iw - 40, JSON.stringify(head));
   const filt = JSON.parse(await js(`${VIS} var f=document.querySelector('[data-sc-filters]'), s=f.querySelector('.sc-subf'), kids=[...s.children].filter(vis);

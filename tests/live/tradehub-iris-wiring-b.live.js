@@ -25,7 +25,7 @@ const ok = (name, cond, extra) => {
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
   const { js, until, size, boot, tab } = driver(c);
   await size(1500, 1000);
-  await boot({ quant: true }); await sleep(1500);
+  await boot(); await sleep(1500);
   await js(`import('./TradeHub/iris/app.js').then(function(m){ window.__tbNeoApp = m.getNeoApp(); }); 1`);
   await until(`window.__tbNeoApp && window.__tbNeoApp.session`, 8000);
   const run = (id, args, yes) => js(`const r = await window.__tbNeoApp.session.actions.run(${JSON.stringify(id)}, ${JSON.stringify(args)}, { who: 'tony'${yes ? ', yes: true' : ''} }); return JSON.stringify(r);`).then(JSON.parse);

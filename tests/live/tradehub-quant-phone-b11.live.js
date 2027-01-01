@@ -24,7 +24,7 @@ const ok = (name, cond, extra) => {
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, size, boot, tab } = driver(c);
   await size(390, 844);
-  await boot({ quant: true }); await tab('market'); await sleep(2500);
+  await boot(); await tab('market'); await sleep(2500);
   const rect = (sel) => js(`var b=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return JSON.stringify({t:b.top,b:b.bottom,h:b.height,x:b.left+b.width/2});`).then(JSON.parse);
   const touchDrag = async (from, to, steps = 10) => {
     await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from.x, y: from.y, id: 1 }] });

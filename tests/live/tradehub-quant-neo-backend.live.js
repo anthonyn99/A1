@@ -29,7 +29,7 @@ const ok = (name, cond, extra) => {
   const askTyped = async (q) => js(`var i=${D}.querySelector('[data-nq-input]'); i.value=${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); ${D}.querySelector('[data-nq-send]').click(); 1`);
 
   await size(1280 + 224, 900);
-  await boot({ quant: true }); await tab('market');
+  await boot(); await tab('market');
   await openDock();
 
   console.log('\n1. The chip and its menu');

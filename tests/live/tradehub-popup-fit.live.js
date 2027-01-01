@@ -43,7 +43,7 @@ const POPUPS = [
       const [w, h] = size.split('x').map(Number);
       console.log('\n' + size);
       await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, screenWidth: w, screenHeight: h, deviceScaleFactor: 1, mobile: true });
-      await boot({ quant: true });
+      await boot();
       let on = null;
       for (const [name, t, open, scrim, card] of POPUPS) {
         if (t && t !== on) { await tab(t); await sleep(t === 'cortex' ? 2200 : 1300); on = t; }

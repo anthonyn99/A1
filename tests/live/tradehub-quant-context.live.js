@@ -67,7 +67,7 @@ const SAMPLER = `(() => {
   await size(1504, 900);
   // A CPI release in two days and NVDA's report next week, so the strip has a next catalyst.
   const dayAt = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
-  await boot({ quant: true, docs: { 'dashboards/market_calendar': { events: [{ date: dayAt(2), time: '08:30', name: 'CPI (Oct)', kind: 'macro', importance: 'high' }, { date: dayAt(6), kind: 'earnings', ticker: 'NVDA', name: 'NVDA earnings', when: 'amc' }], savedAt: Date.now() } } });
+  await boot({ docs: { 'dashboards/market_calendar': { events: [{ date: dayAt(2), time: '08:30', name: 'CPI (Oct)', kind: 'macro', importance: 'high' }, { date: dayAt(6), kind: 'earnings', ticker: 'NVDA', name: 'NVDA earnings', when: 'amc' }], savedAt: Date.now() } } });
   await tab('market');
   await until(`document.querySelector('[data-nq-launch]') && !document.querySelector('[data-nq-launch]').hidden`, 15000);
   await until(`document.querySelectorAll('#tradeboard-root .lay-card').length >= 6`, 8000);

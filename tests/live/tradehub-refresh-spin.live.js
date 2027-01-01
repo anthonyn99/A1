@@ -20,7 +20,7 @@ const ok = (name, cond, extra) => {
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, size, boot, tab } = driver(c);
   await size(1400, 900);
-  await boot({ quant: true });
+  await boot();
 
   // Press, then read the state in the same turn (before the read can finish).
   const press = (sel) => js(`var b=document.querySelector('${sel}'); b.click(); return JSON.stringify({busy:b.classList.contains('is-busy'), disabled:b.disabled, title:b.title, aria:b.getAttribute('aria-busy'), spin:getComputedStyle(b.querySelector('.tb-ico-r'),'::after').animationPlayState});`);

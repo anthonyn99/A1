@@ -29,7 +29,7 @@ const PRICES = { 'BTC-USD': 58243.61, 'ETH-USD': 1595.76, 'SOL-USD': 67.28, 'AVA
 
   // Ask 43 + 16: the Cryptos list on a desktop rail narrowed to 205 px (Tony's card was ~235 px wide).
   await size(1700, 950);
-  await boot({ quant: true, watchlist: COINS });
+  await boot({ watchlist: COINS });
   await tab('charts');
   await until(`document.querySelectorAll('[data-ch-rail] .ch-row').length > 5`, 20000); await sleep(1200);
   for (const [k, v] of Object.entries(PRICES)) await js(`window.__ws.cbTick('${k}', ${v}, ${v * 1.06}); 1`);
@@ -50,7 +50,7 @@ const PRICES = { 'BTC-USD': 58243.61, 'ETH-USD': 1595.76, 'SOL-USD': 67.28, 'AVA
   ok('no slanted grip drawn in any card corner (ask 30), and the corner still resizes', cardsN > 0 && hatch === 0 && (await js(`return document.querySelectorAll('.lay-card > .a1-edge[data-edge="se"]').length;`)) > 0, `${hatch} of ${cardsN}`);
 
   // Asks 15/19: footers leave the card face and are read into its "?" (Charts' Key Stats and Analysis follow a stock).
-  await boot({ quant: true }); await tab('charts');
+  await boot(); await tab('charts');
   await until(`document.querySelector('.lay-card[data-card="stats"] .sk-src, .lay-card[data-card="analysis"] .sk-src')`, 20000); await sleep(800);
   const shown = await js(`return [].slice.call(document.querySelectorAll('.lay-card .lay-body .sk-src, .lay-card .lay-body [data-help-note]')).filter(function(e){ return e.offsetParent !== null; }).length;`);
   ok('no source or "updated" footer is shown on any Charts card (ask 19)', shown === 0, shown);

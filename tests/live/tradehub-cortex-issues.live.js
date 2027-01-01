@@ -34,7 +34,7 @@ const ok = (name, cond, extra) => {
   try {
     console.log('\n1. The Helios strip (1600)');
     await size(1600, 1000);
-    await boot({ quant: true });
+    await boot();
     await tab('cortex');
     await until(`document.querySelector('[data-ncx-sub]')`, 15000);
     await js(`var b=document.querySelector('[data-ncx-sub="overview"]'); b && b.click(); return 1;`);

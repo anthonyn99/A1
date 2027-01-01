@@ -28,7 +28,7 @@ const ok = (name, cond, extra) => {
   const openMap = async () => { await until(BTN, 15000); await js(`${BTN}.click(); 1`); return until(`${BOX} && ${BOX}.dataset.lvmReady === '1'`, 20000); };
 
   await size(1280 + 224, 900);
-  await boot({ quant: true }); await tab('charts');
+  await boot(); await tab('charts');
   ok('the full-chart button is in the Levels card\'s header, just left of ↑, the four corners alone (no words)', await until(`${BTN} && document.querySelectorAll('[data-ch-levels] [data-ch-level]').length > 0`, 20000)
     && await js(`var b=${BTN}, own=b.closest('.lay-own')||b, up=own.parentElement.querySelector('[data-act="collapse"]'); return !!up && own.nextElementSibling === up && b.textContent.trim() === '' && !!b.querySelector('svg') && /Full chart/.test(b.getAttribute('aria-label'));`),   // layout.js holds a card's own head buttons in .lay-own (2026-12-20)
     await js(`var b=${BTN}; return b ? b.parentElement.outerHTML.slice(0, 300) : 'no button';`));

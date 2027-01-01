@@ -50,7 +50,7 @@ const ok = (name, cond, extra) => {
   try {
     console.log('\n1. Trading: only the pills swap');
     await size(1440, 900);
-    await boot({ quant: true });
+    await boot();
     await tab('trading');
     ok('Trading is up with PAPER', await until(`document.querySelector('${T} [data-mode-badge]') && document.querySelector('${T} [data-mode-badge]').textContent === 'PAPER'`, 15000));
     const posV = () => js(`return JSON.stringify([...document.querySelectorAll('${T} .lay-card')].slice(0,4).map(function(e){var r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height];}));`);

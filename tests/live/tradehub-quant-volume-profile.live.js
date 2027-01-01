@@ -15,7 +15,7 @@ const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
     const { js, until, size, boot, tab } = driver(c);
     for (const width of [1280,820,390]) {
       await size(width, 900);
-      await boot({ quant: true });
+      await boot();
       await tab('charts');
       const ch = "document.querySelector('[data-charts]').__charts.active()";
       assert.ok(await until("document.querySelector('[data-charts]')?.__charts?.active()?.info().bars > 0", 30000), 'chart loaded');

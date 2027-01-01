@@ -33,7 +33,7 @@ const MIN = 60000;
   };
 
   await size(1280, 900);
-  await boot({ quant: true });
+  await boot();
 
   async function round() {
     await tab('scanner');

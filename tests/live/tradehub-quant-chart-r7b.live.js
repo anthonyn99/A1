@@ -61,7 +61,7 @@ const DESK_W = 1280 + 224, TAB_W = 820 + 224;
   console.log('\n1. The phone layout (390 px)');
   await size(390, 844);
   await c.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await boot({ quant: true });
+  await boot();
   await tab('charts');
   await until(`document.querySelector('[data-charts]') && document.querySelector('[data-charts]').__charts.active() && ${CH}.info().bars > 50`, 20000);
   await js(`window._tbOps.charts.set({ indicators: [{ type: 'vwap' }, { type: 'ema', n: 9 }, { type: 'rsi' }] }); 1`);

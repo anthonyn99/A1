@@ -1,15 +1,15 @@
-// TradeHub Quant, Phase 3: the switch and the Market tab in the real page
+// TradeHub Quant, Phase 3: the Market tab in the real page
 // (A1-Priv tradehub.html + TradeHub/ui/market.js), with quant-api and the
 // providers' WebSockets played here (quant-mock.js).
 //
-//   1. switch off ('0'; on is the default since Phase 15): no Market tab, no TradeHub module fetched, no quant-api call
-//   2. ticking the switch in Control brings the tab, on this device and in the dash doc
+//   1. a device, and a cloud copy, that had the old Market Suite switch off still get every tab, Iris and the bell
+//   2. Control has no such switch (removed 2027-01-01)
 //   3. every card draws from the snapshot, for at most 3 quant-api requests (+ the Macro card's own, Phase 13)
 //   4. it fits at 1280, 820 and 390 px, each with its own grid
 //   5. a live tick moves a sector tile; a ticker opens the shared panel
 //   6. a layout change is kept across a reload and written once to ONE Firestore doc
 //   7. no snapshot stored: the page builds it in the Web Worker and posts it
-//   8. with the switch on, the morning check has the snapshot ready with no clicks
+//   8. the morning check has the snapshot ready with no clicks
 //
 // Run: node tests/live/tradehub-quant-market.live.js   (SHOTS_DIR=… for screenshots)
 'use strict';
@@ -47,32 +47,18 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
   const modules = () => js(`return performance.getEntriesByType('resource').map(function(r){return r.name;}).filter(function(n){return /\\/A1\\/TradeHub\\//.test(n);}).length;`);
   const paths = () => api.asked.map((a) => a.p);
 
-  console.log('\nSwitch off (the default)');
+  console.log('\nA device that had the old switch off');
   await size(DESK_W, 900);
-  await boot({ quant: false });
-  ok('no Market tab', await js(`return !document.querySelector('.tb-navtab[data-navid="market"]');`));
+  await boot({ ls: { tradehub_quant: '0' }, docs: { 'dashboards/tradeboard_dashboard': { quant: false } } });
+  const gone = await js(`return ['market','charts','scanner','cortex','trading'].filter(function(id){return ![...document.querySelectorAll('.tb-navtab[data-navid="'+id+'"]')].some(function(b){return b.offsetParent;});}).join();`);
+  ok('every tab is there', gone === '', gone);
+  ok('...and so are Iris and the alert bell', await until(`document.querySelector('[data-nq-launch]') && document.querySelector('[data-tal-bell]')`, 15000));
   await tab('prompt');
-  ok('Control has the switch, unticked', await until(`document.querySelector('.ctl-quant input[type=checkbox]') && !document.querySelector('.ctl-quant input[type=checkbox]').checked`, 8000));
-  ok('...and no data status card', await js(`return !document.querySelector('.ctl-status');`));
-  await sleep(1500);
-  // The page's own helpers, the Journals and Analysis load modules whether or not Quant is on. A Quant screen must not.
-  const offMods = await js(`return performance.getEntriesByType('resource').map(function(r){return r.name;}).filter(function(n){return /\\/TradeHub\\/ui\\/(market|chart|scanner|cortex|trading|home)[a-z0-9-]*\\.js/.test(n);}).join(' ');`);
-  ok('no Quant screen was loaded', offMods === '', offMods);
-  // The Journals read the brokers' fills whether or not Quant is on; stylesheets are linked by the page itself.
-  const offCalls = paths().filter((p) => !/^\/trade\/(alpaca|webull)\/activities/.test(p));
-  ok('no quant-api call was made beyond the Journals fills', offCalls.length === 0, offCalls.join());
-  ok('tabs change with no motion class on the app', await js(`return !document.querySelector('.tbq-on');`));
-
-  console.log('\nTurning it on');
-  await js(`document.querySelector('.ctl-quant input[type=checkbox]').click(); 1`);
-  ok('the Market tab appears', await until(`[...document.querySelectorAll('.tb-navtab[data-navid="market"]')].some(function(b){return b.offsetParent;})`, 5000));
-  ok('the switch is kept on this device', await js(`return localStorage.getItem('tradehub_quant') === '1';`));
-  ok('...and in the dash doc, as a merge', await until(`window.__fakeFs.docs['dashboards/tradeboard_dashboard'] && window.__fakeFs.docs['dashboards/tradeboard_dashboard'].quant === true`, 5000));
-  ok('the data status card comes with it', await until(`document.querySelector('.ctl-status [data-qs]')`, 10000));
+  ok('Control has the list manager and the data status, and no switch', await until(`document.querySelector('[data-wlm]') && document.querySelector('.ctl-status [data-qs]') && !document.querySelector('.ctl-pane-quant input[type=checkbox]')`, 15000));
 
   console.log('\nThe Market tab');
   api.asked.length = 0;
-  await boot({ quant: true });
+  await boot();
   // The morning check reads the snapshot once at start; count the visit on its own.
   await until(`localStorage.getItem('tb_morning_market_slot')`, 15000);
   const before = api.asked.length;
@@ -208,7 +194,7 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
 
   console.log('\nNo snapshot stored: the page builds it');
   api.state.snapshot = null; api.asked.length = 0; api.posted.claims = 0; api.posted.snapshots.length = 0; api.posted.watchlists.length = 0; api.state.watchlist = null;
-  await boot({ quant: true });
+  await boot();
   ok('the morning check starts the build with no click', await until(`1`, 100) && await (async () => { for (let i = 0; i < 300; i++) { if (api.posted.snapshots.length) return true; await sleep(200); } return false; })(), paths().slice(0, 12).join());
   const built = api.posted.snapshots[0] || {};
   ok('what it posts is a snapshot for the slot due, built on the page', built.day === FIXTURE.day && built.slot === FIXTURE.slot && built.by === 'page' && built.rows && built.rows.SPY && built.regime && built.breadth && built.breadth.members >= 100, JSON.stringify({ day: built.day, slot: built.slot, by: built.by }));
@@ -229,20 +215,14 @@ const CARDS = ['regime', 'breadth', 'sectors', 'rotation', 'streaks', 'strength'
   ok('...without building again (only the Macro card\'s SPY bars, never the universe\'s)', api.asked.slice(n0).every((a) => a.p !== '/bars' || /symbol=SPY&tf=1d/.test(a.q || '')) && api.asked.slice(n0).filter((a) => a.p === '/bars').length <= 2 && api.posted.snapshots.length === 1, api.asked.slice(n0).map((a) => a.p + (a.p === '/bars' ? a.q.slice(0, 22) : '')).join());
   api.state.snapshot = FIXTURE; api.state.watchlist = WATCHLIST;
 
-  console.log('\nNo key, and turning it off');
+  console.log('\nNo key');
   api.asked.length = 0;
-  await boot({ quant: true, key: '' });
+  await boot({ key: '' });
   await tab('market');
   ok('without the Orca key the tab says where to paste it, and asks quant-api nothing', await until(`/Orca key/.test((document.querySelector('[data-mk-error]')||{}).innerText||'')`, 15000) && api.asked.length === 0, paths().join());
-  await boot({ quant: true });
-  await tab('market'); await until(`document.querySelector('[data-mk-score]')`, 10000);
-  await js(`window.__fakeFs.remote('dashboards/tradeboard_dashboard', { quant: false }, { merge: true }); 1`);
-  await sleep(9000);   // the page ignores its own echo for 8 s after a save of that doc
-  await js(`window.__fakeFs.remote('dashboards/tradeboard_dashboard', { quant: false, bump: 1 }, { merge: true }); 1`);
-  ok('switched off on another device: the tab goes and Portfolio shows', await until(`!document.querySelector('.tb-navtab[data-navid="market"]') && !document.querySelector('[data-mk]') && localStorage.getItem('tradehub_quant') === '0'`, 6000));   // off is '0' since Phase 15 (no key = on)
 
   console.log('\nThe track record in a group');
-  await boot({ quant: true }); await tab('market');
+  await boot(); await tab('market');
   await until(`document.querySelectorAll('[data-mk-score-btn]').length === 2 && document.querySelector('[data-mk-analogs]')`, 15000);
   // Grouped as tabs, the header's button is the open tab's own.
   await size(DESK_W, 900); await sleep(500);

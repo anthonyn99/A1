@@ -29,7 +29,7 @@ const ok = (name, cond, extra) => {
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const { js, until, size, boot } = driver(c);
   await size(1280, 900);
-  await boot({ quant: true });
+  await boot();
   const setDisplay = (on) => js(`document.documentElement.classList.toggle('tb-privacy', ${on}); window.dispatchEvent(new Event('tb-display-mode')); 1`);
   const bell = '.tb-side-bell [data-tal-bell]';
   await until(`document.querySelector('${bell}')`, 15000);

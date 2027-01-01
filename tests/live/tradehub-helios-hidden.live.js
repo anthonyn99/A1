@@ -45,7 +45,7 @@ const TRADES = [...OPEN, ...later, trade('d7b', 'SHOP', DEC7 + 12 * H, -30), tra
     return out.join(' | ');`);
   try {
     await size(1440, 1000);
-    await boot({ quant: true });
+    await boot();
     console.log('\nDisplay Mode, every tab');
     await display(true);
     const ids = JSON.parse(await js(`return JSON.stringify([...new Set([...document.querySelectorAll('.tb-navtab')].filter(function(b){return b.offsetParent;}).map(function(b){return b.dataset.navid;}))]);`));

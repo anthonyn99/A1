@@ -48,7 +48,7 @@ const ok = (name, cond, extra) => {
   /* ── phone ── */
   console.log('\n1. Phone (390)');
   await set(390, 844, true);
-  await boot({ quant: true });
+  await boot();
   await tab('prompt'); await until(`!!document.querySelector('.ctl-subs')`, 10000); await sleep(800);
   const subs = JSON.parse(await js(`${VIS} var s=document.querySelector('.ctl-subs'); return JSON.stringify({ h: [...s.querySelectorAll('.tbx-ib, [role="tab"]')].filter(vis).map(function(b){ return Math.round(b.getBoundingClientRect().height); }), scrolls: getComputedStyle(s).overflowX, more: s.scrollWidth > s.clientWidth });`));
   ok('Control: the sub-tabs are 40 px and scroll sideways', subs.h.length >= 4 && subs.h.every((x) => x >= 40) && subs.scrolls === 'auto', JSON.stringify(subs));

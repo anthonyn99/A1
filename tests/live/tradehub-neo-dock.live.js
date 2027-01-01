@@ -40,7 +40,7 @@ const ok = (name, cond, extra) => {
 
   console.log('\nDesktop');
   await size(1504, 900);
-  await boot({ quant: true }); await tab('market');
+  await boot(); await tab('market');
   ok('there is no Iris tab', await js(`return !document.querySelector('.tb-navtab[data-navid="neo"]') && !document.querySelector('[data-neo-tab]');`));
   const before = await pageRect();
   ok('the launcher opens the dock', await openDock());
@@ -113,7 +113,7 @@ const ok = (name, cond, extra) => {
   for (const [label, w, h] of [['Tablet', 900, 1180], ['Phone', 390, 844]]) {
     console.log('\n' + label);
     await size(w, h); await sleep(700);
-    await boot({ quant: true, keep: true }); await tab('market'); await sleep(400);
+    await boot({ keep: true }); await tab('market'); await sleep(400);
     const b2 = await pageRect();
     ok(`${label}: the dock opens inside the screen, no sideways scroll`, await openDock() && (await sleep(500), await inView()));
     ok(`${label}: over a dimmed page that does not move`, await js(`return !document.querySelector('[data-nq-scrim]').hidden;`) && (await pageRect()) === b2);

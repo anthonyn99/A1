@@ -23,7 +23,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
     return new Promise(function(r){ (function f(){ seen.push(x()); if(performance.now()-t0<450) requestAnimationFrame(f); else { var n=q(); r(JSON.stringify({was:was,now:n&&n.checked,role:n&&n.getAttribute('role'),sw:n&&n.classList.contains('tb-sw'),w:n&&n.offsetWidth,moving:seen.filter(function(v){return v>0.5&&v<15.5;}).length,end:x(),word:(n&&n.parentElement.querySelector('.nqx-sw-t')||{}).textContent})); } })(); });`));
   const slides = (name, r) => ok(name + ': a switch that slides', r.sw && r.role === 'switch' && r.w === 36 && r.now === !r.was && r.moving > 0 && Math.abs(r.end - (r.now ? 16 : 0)) < 0.5, JSON.stringify(r));
   try {
-    await size(1600, 1000); await boot({ quant: true }); await tab('market'); await sleep(800);
+    await size(1600, 1000); await boot(); await tab('market'); await sleep(800);
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true})); 1`);
     await until(`document.querySelector('[data-nq-dock]') && !document.querySelector('[data-nq-dock]').hidden`, 8000);
     const P = `document.querySelector('[data-nq-settings-pop]')`;

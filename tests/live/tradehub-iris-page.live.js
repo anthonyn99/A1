@@ -52,7 +52,7 @@ const TABS = ['portfolio', 'journal', 'playbook', 'prompt', 'catalysts', 'news',
     if (DUMP && name) { fs.mkdirSync(DUMP, { recursive: true }); fs.writeFileSync(path.join(DUMP, name + '.txt'), r.text); }
     return r;
   };
-  await size(1500, 1000); await boot({ quant: true }); await sleep(1500);
+  await size(1500, 1000); await boot(); await sleep(1500);
 
   console.log('\nEvery tab');
   for (const id of TABS) {

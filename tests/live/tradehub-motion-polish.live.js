@@ -20,7 +20,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
     await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
     const { js, until, size, boot, tab } = driver(c);
     await size(1280, 900);
-    await boot({ quant: true, ls: { tradehub_layout: '{}' } });
+    await boot({ ls: { tradehub_layout: '{}' } });
     await tab('trading'); await sleep(1500);
 
     console.log('\n1. The first Alerts of a visit, its stylesheet 700 ms late');

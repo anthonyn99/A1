@@ -49,7 +49,7 @@ const BAR = `var bars=[...document.querySelectorAll('#tradeboard-root [role=tabl
     return JSON.stringify({ dev: document.documentElement.dataset.dev, tab: cur ? cur.dataset.navid : '', sub: picked ? btns.indexOf(picked) + ":" + label(picked) : "", side: document.scrollingElement.scrollWidth - innerWidth, bar: barOn });`));
 
   await set(344, 882, true);
-  await boot({ quant: true }); await sleep(1500);
+  await boot(); await sleep(1500);
   ok('folded Fold boots as a phone', (await js(`return document.documentElement.dataset.dev;`)) === 'phone');
 
   for (const id of TABS) {

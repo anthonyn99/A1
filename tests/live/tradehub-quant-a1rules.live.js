@@ -56,7 +56,7 @@ const ok = (name, cond, extra) => {
   for (const [w, h] of [[1280, 900], [820, 1180], [390, 844]]) {
     console.log(`\n${w} px`);
     await size(w === 1280 ? 1504 : w, h);
-    await boot({ quant: true });
+    await boot();
     await open();
     ok('A1\'s scrollbar is running', await js(`return !!(window.A1Scrollbar && window.A1Scrollbar.active());`));
     const sc = JSON.parse(await js(`var bad=[], n=0; document.querySelectorAll('[data-mk] *').forEach(function(e){ var cs=getComputedStyle(e); if(!/auto|scroll/.test(cs.overflowY+cs.overflowX)) return; n++;

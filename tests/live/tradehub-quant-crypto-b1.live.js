@@ -33,7 +33,7 @@ const TAB = `document.querySelector('[data-charts]').__charts`, CH = `${TAB}.act
   for (const [w, h, name] of [[1504, 900, 'desktop'], [820, 1100, 'tablet'], [390, 844, 'phone']]) {
     console.log(`\n${name} (${w === 1504 ? 1280 : w} px)`);
     await size(w, h);
-    await boot({ quant: true, watchlist: [...WATCHLIST.slice(0, 6), 'BTCUSD', 'BTC-USD', 'SUIUSD'] });
+    await boot({ watchlist: [...WATCHLIST.slice(0, 6), 'BTCUSD', 'BTC-USD', 'SUIUSD'] });
     await tab('charts');
     await until(`${TAB} && ${CH} && ${CH}.info().bars > 0`, 20000);
     ok('the coin is a full rail row, not a "no data" row', await until(`${row('BTCUSD')} && !${row('BTCUSD')}.classList.contains('is-nodata')`, 8000), await js(`var r=${row('BTCUSD')}; return r ? r.className + ' ' + r.textContent : 'none';`));

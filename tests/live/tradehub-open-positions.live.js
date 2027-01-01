@@ -44,7 +44,7 @@ const journal = { savedAt: CLOCK - 3600000,
     for (const w of process.env.W ? [Number(process.env.W)] : [1504, 1024, 390]) {
       console.log('\n' + w + ' px');
       await size(w, w < 600 ? 844 : 950);
-      await boot({ quant: true, docs: { 'dashboards/tradeboard_journal': journal }, ls: { tradehub_journal_view: 'trades' } });
+      await boot({ docs: { 'dashboards/tradeboard_journal': journal }, ls: { tradehub_journal_view: 'trades' } });
       await tab('journal');
       ok('Live Trades: one card for the two NVDA lots, priced', await until(`${S} && ${ops}.open === 1 && ${ops}.withoutPrice === 0`));
       let g = await js(`return ${ops};`);
@@ -92,7 +92,7 @@ const journal = { savedAt: CLOCK - 3600000,
     api.state.splits = { AMD: [{ t: CLOCK - 2 * D, ratio: 8, ex: '2026-11-10' }] };
     const old = { savedAt: CLOCK - 3600000, t_9: { id: '9', source: 'webull', ticker: 'AMD', createdAt: CLOCK - 9 * D, status: 'OPEN', legs: [leg('z', 'BUY', CLOCK - 9 * D, 1, 4800)] } };
     await size(W, W < 600 ? 844 : 950);
-    await boot({ quant: true, docs: { 'dashboards/tradeboard_journal': old }, ls: { tradehub_journal_view: 'trades' } });
+    await boot({ docs: { 'dashboards/tradeboard_journal': old }, ls: { tradehub_journal_view: 'trades' } });
     await tab('journal');
     ok('1 share at $4,800 before an 8-for-1 is 8 at $600', await until(`${S} && ${ops}.open === 1 && ${ops}.positions[0].shares === 8 && ${ops}.positions[0].entry === 600 && ${ops}.withoutPrice === 0`), await js(`return ${S} && ${ops};`));
     const one = await js(`return ${ops}.positions[0];`);

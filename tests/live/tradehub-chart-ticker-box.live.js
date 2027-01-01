@@ -28,7 +28,7 @@ const TAB = `document.querySelector('[data-charts]').__charts`, CH = `${TAB}.act
 
   for (const [w, h] of [[1504, 900], [390, 844]]) {
     await size(w, h);
-    await boot({ quant: true });
+    await boot();
     await tab('charts');
     await until(`${TAB} && ${CH} && document.querySelector('[data-charts] [data-ch-sym]')`, 20000); await sleep(800);
     const start = await js(`return ${CH}.get().symbol;`);

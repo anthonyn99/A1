@@ -27,7 +27,7 @@ const SIZES = (process.env.SIZES || '1440x900,884x1104,390x844').split(',').map(
     return { n: b.length, last: b.at(-1).t, until: r.until(), late: len ? b.filter((x) => x.t + len * 60000 > r.until()).length : b.filter((x) => x.t >= r.until()).length, left: i.replay && i.replay.left, levels: i.levels.length, tags: [...document.querySelectorAll('${MAIN} .ch-tag')].map((t) => t.textContent), px: document.querySelector('${MAIN} .ch-px')?.textContent }; })()`);
   for (const [w, h] of SIZES) {
     console.log(`\n${w} px`);
-    await size(w, h); await boot({ quant: true }); await js('localStorage.removeItem("chart_prefs"); 1'); await tab('charts'); await ready(); await sleep(1500);
+    await size(w, h); await boot(); await js('localStorage.removeItem("chart_prefs"); 1'); await tab('charts'); await ready(); await sleep(1500);
     await set({ range: '5D', tf: '5m', indicators: [{ type: 'ema', n: 21 }, { type: 'vwap' }, { type: 'structure' }, { type: 'agree' }] }, 1800);
     await js(`document.querySelector('${MAIN}').scrollIntoView({ block: 'start' }); 1`);
     const live = await jj(`(() => { const i = ${CH}.info(); return { bars: i.bars, levels: i.levels.length, px: document.querySelector('${MAIN} .ch-px')?.textContent }; })()`);
@@ -74,7 +74,7 @@ const SIZES = (process.env.SIZES || '1440x900,884x1104,390x844').split(',').map(
     if (DIR) fs.writeFileSync(DIR + '/' + w + '-image.png', Buffer.from(P.url.split(',')[1], 'base64'));
     await set({ count: false });
   }
-  await size(1440, 900); await boot({ quant: true }); await tab('charts'); await ready();
+  await size(1440, 900); await boot(); await tab('charts'); await ready();
   console.log('\nLinked crosshairs, 1440 px');
   await js(`const A = (await import('./TradeHub/iris/actions.js')).createActions(); await A.run('workspaces.create', { name: 'Four' }); await A.run('workspaces.addCharts', { symbols: 'NVDA,AMD,SPY,QQQ' }); return 1;`);
   await until(`document.querySelectorAll('[data-cw-workspace] .ch-box').length >= 4`, 15000); await sleep(3500);

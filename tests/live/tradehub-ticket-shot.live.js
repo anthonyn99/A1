@@ -26,7 +26,7 @@ const ok = (name, cond, extra) => {
   for (const w of [1280, 390]) {
     console.log(`\n${w} px`);
     await size(w, w < 600 ? 844 : 960);
-    await boot({ quant: true });
+    await boot();
     await tab('trading');
     await until(`document.querySelector('[data-pp-new]')`, 15000);
     await js(`document.querySelector('[data-pp-new]').click(); 1`);
@@ -53,7 +53,7 @@ const ok = (name, cond, extra) => {
   // Batch 5 D2 (the 23-hour market): Webull's ticket offers Regular | Extended | Overnight | 24 hours on a limit day order;
   // Overnight / 24 hours drop the Stop loss and Take profit (a plain limit order there) and fit at phone width.
   for (const w of [1280, 390]) {
-    await size(w, w < 600 ? 844 : 960); await boot({ quant: true }); await tab('trading');
+    await size(w, w < 600 ? 844 : 960); await boot(); await tab('trading');
     await until(`document.querySelector('[data-trade-broker]') && document.querySelector('[data-pp-new]')`, 15000);
     await js(`var s=document.querySelector('[data-trade-broker]'); s.value='webull'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
     await sleep(600);
@@ -72,7 +72,7 @@ const ok = (name, cond, extra) => {
   }
   // The narrow Trade card (Tony 2026-12-01: "the narrow version is completely unoptimized"): the ticket lays out by its
   // own width, so a 340 px and a 300 px ticket on a wide screen get the compact layout.
-  await size(1280, 960); await boot({ quant: true }); await tab('trading');
+  await size(1280, 960); await boot(); await tab('trading');
   await until(`document.querySelector('[data-trading-tab] [data-lay-add]')`, 15000);
   const C = `document.querySelector('.lay-card[data-card="trade"] [data-order-ticket]')`;
   await js(`if(!${C}){ var s=document.querySelector('[data-trading-tab] [data-lay-add]'); s.value='trade'; s.dispatchEvent(new Event('change',{bubbles:true})); } 1`);

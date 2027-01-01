@@ -27,7 +27,7 @@ const TAB = `document.querySelector('[data-charts]').__charts`, CH = `${TAB}.act
   for (const [w, h, name] of [[1504, 900, 'desktop'], [390, 844, 'phone']]) {
     console.log(`\n${name}`);
     await size(w, h);
-    await boot({ quant: true });
+    await boot();
     await tab('charts');
     await until(`${TAB} && ${CH} && ${CH}.info().symbol === 'NVDA' && ${CH}.info().bars > 0 && document.querySelector('[data-ch-main] [data-ch-note]').hidden`, 20000);
     await sleep(600);

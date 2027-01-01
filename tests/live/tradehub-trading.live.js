@@ -83,7 +83,7 @@ async function n10a({ js, until, tab }) {
         { id: 'a-tr5', at: CLOCK - 86396000, role: 'a', text: 'VERDICT: WAIT for the report.', verdict: 'WAIT' },
       ],
     }];
-    try { await boot({ quant: true, ls: want('TR7') ? { tradehub_control_sub: 'rules' } : {} }); }
+    try { await boot({ ls: want('TR7') ? { tradehub_control_sub: 'rules' } : {} }); }
     catch (error) { if (errors.length) console.error(errors.slice(0, 3).join('\n')); throw error; }
     if (ONLY.length === 1 && want('N10A')) { await n10a({ js, until, tab, shot }, w); continue; }
 
@@ -277,7 +277,7 @@ async function n10a({ js, until, tab }) {
       ok('TR7', 'Iris can still read Edge (Risk removed 2026-12-04) with the manual rule actions gone', await js("const {Registry}=await import('./TradeHub/iris/reg/index.js'); return !!Registry.reader('edge.edge') && !Registry.reader('risk.now') && !Registry.reader('risk.rules') && !Registry.action('risk.openRules');"));
     }
 
-    if (['TR5', 'TR6', 'TR7'].some(want) && ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'TR1', 'TR2', 'TR3', 'TR4'].some(want)) await boot({ quant: true });
+    if (['TR5', 'TR6', 'TR7'].some(want) && ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'TR1', 'TR2', 'TR3', 'TR4'].some(want)) await boot();
     // T2: the Trading tab
     ok('T2', 'the nav says "Trading" (no "Paper" tab left)', await js(`return !!document.querySelector('.tb-navtab[data-navid="trading"]') && !document.querySelector('.tb-navtab[data-navid="paper"]');`));
     await tab('trading');
@@ -299,7 +299,7 @@ async function n10a({ js, until, tab }) {
         await js(`return (document.querySelector('[data-pp-account]')||{}).textContent;`));
       ok('T2', '...and nothing was read from Alpaca after the switch', (api.posted.pp || []).length === alpacaBefore, JSON.stringify((api.posted.pp || []).slice(alpacaBefore)));
       ok('T2', '...every read went to /trade/webull/', (api.posted.wb && api.posted.wb.pp || []).length > 0, JSON.stringify(api.asked.slice(-6)));
-      await boot({ quant: true, keep: true }); await tab('trading');
+      await boot({ keep: true }); await tab('trading');
       ok('T2', 'the broker is remembered on this device after a reload', await until(`(document.querySelector('[data-trade-broker]')||{}).value==='webull' && (document.querySelector('[data-pp-equity]')||{}).textContent==='$1,000,000.00'`, 8000));
       await js(`var s=document.querySelector('[data-trade-broker]'); s.value='alpaca'; s.dispatchEvent(new Event('change',{bubbles:true})); 1`);
       ok('T2', 'back to Alpaca: its account again', await until(`(document.querySelector('[data-pp-equity]')||{}).textContent==='$100,000.00' && !!document.querySelector('[data-pp-pos="NVDA"]')`, 6000));
@@ -1018,7 +1018,7 @@ async function n10a({ js, until, tab }) {
       ok('T9', '...each added card shows its home tab\'s title', await js(`var c=document.querySelector('[data-card="x-charts-levels"]'); return /Levels/.test(c.querySelector('.lay-title').textContent);`));
       await js(`document.querySelectorAll('.ot-scrim').forEach(function(s){s.remove();}); document.querySelector('[data-card="x-charts-levels"]').scrollIntoView({block:'start'}); 1`); await new Promise((r) => setTimeout(r, 1500));
       await shot('t9-cards-' + w);
-      await boot({ quant: true, keep: true }); await tab('trading');
+      await boot({ keep: true }); await tab('trading');
       ok('T9', 'after a reload the cards from other tabs are still there (saved with the layout)', await until(`!!document.querySelector('[data-trading-tab] .lay-card[data-card="x-charts-levels"]') && !!document.querySelector('[data-trading-tab] .lay-card[data-card="x-charts-chart"]')`, 10000));
       await js(`var b=document.querySelector('[data-card="x-charts-levels"] [data-act="hide"]'); b.click(); 1`);
       ok('T9', '× takes a card from another tab off this tab (gone, not parked)', await until(`!document.querySelector('[data-card="x-charts-levels"]')`, 3000));

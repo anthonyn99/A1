@@ -18,6 +18,20 @@
   },
   "items": [
     {
+      "id": "tradehub-quant-switch",
+      "store": "localStorage",
+      "program": "tradehub",
+      "category": "unused",
+      "capDays": 0,
+      "exact": [
+        "tradehub_quant"
+      ],
+      "owner": "tradehub.html Control, the Market Suite switch",
+      "reason": "Whether Market, Charts, Scanner, Helios, Trading and Iris were on for this device. The switch was removed 2027-01-01: they are always on, and nothing reads the key.",
+      "delete": true,
+      "approved": "2027-01-01: Tony asked to remove the switch so they always stay on"
+    },
+    {
       "id": "tradehub-widgets-tab-leftovers",
       "store": "localStorage",
       "program": "tradehub",

@@ -58,7 +58,7 @@ const PLAYBOOK = { savedAt: CLOCK - MIN, pages: [
 
   console.log('\nThe Playbook through Notebook\'s API');
   await size(1280, 900);
-  await boot({ quant: true, docs: { 'dashboards/tradeboard_playbook': PLAYBOOK } });
+  await boot({ docs: { 'dashboards/tradeboard_playbook': PLAYBOOK } });
   await tab('playbook');
   ok('the Playbook opens (Notebook instance pb)', await until(`document.querySelectorAll('#pb-entries-list .entry-item').length > 0`, 20000));
   await js(`document.querySelector('#pb-entries-list .entry-item[data-entry-id="pb_rules"] .entry-item-title').click(); 1`);

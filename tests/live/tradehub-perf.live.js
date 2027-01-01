@@ -1,5 +1,5 @@
 // TradeHub's speed budgets, old tabs and new (quant-plan §1 rule 10;
-// quant/phase-03.md), measured in the real page with TradeHub Quant on:
+// quant/phase-03.md), measured in the real page:
 //
 //   1. a tab switch puts the new tab on screen in under 150 ms, every tab
 //   2. during a scripted minute (live ticks 10 times a second on every
@@ -65,8 +65,7 @@ const PROBE = `(() => {
   const median = (xs) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
   await size(1280, 900);
-  await boot({ quant: true, docs: { 'dashboards/tradeboard_journal': bigJournal(800) } });
-  ok('the app is marked for Quant\'s motion', await until(`document.querySelector('.tbq-on')`, 10000));
+  await boot({ docs: { 'dashboards/tradeboard_journal': bigJournal(800) } });
   ok('long tasks can be observed here', !(await js(`return !!window.__perf.unsupported;`)));
   // Visit every tab once so each has loaded what it loads on first open.
   for (const id of TABS) { await js(`return window.__switch('${id}');`); await sleep(900); }
@@ -113,7 +112,7 @@ const PROBE = `(() => {
   // The slowed run uses the usual test data. An 800-trade Journal at 4x is a
   // known limit (about 650 ms to open, the layout of the whole table), recorded
   // in quant-plan.md §0 with its fix, a virtualised table.
-  await boot({ quant: true });
+  await boot();
   for (const id of TABS) { await js(`return window.__switch('${id}');`); await sleep(600); }
   await c.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await switches('throttled', 450);
@@ -147,7 +146,7 @@ const PROBE = `(() => {
   await c.send('Emulation.setEmulatedMedia', { features: [] });
 
   console.log('\nThe Journal, 800 trades');
-  await boot({ quant: true, docs: { 'dashboards/tradeboard_journal': bigJournal(800) } });
+  await boot({ docs: { 'dashboards/tradeboard_journal': bigJournal(800) } });
   await sleep(1500);
   await js(`return window.__switch('portfolio');`); await sleep(500);
   const jt = [];

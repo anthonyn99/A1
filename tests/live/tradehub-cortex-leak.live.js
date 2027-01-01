@@ -61,7 +61,7 @@ const ROUNDS = Math.max(4, Number(process.env.ROUNDS) || 12);
   try {
     console.log('\n1. Warm up (two rounds through every sub-tab), then measure');
     await size(1600, 1000);
-    await boot({ quant: true });
+    await boot();
     await tab('cortex');
     ok('Helios opens with its sub-tabs', await until(`document.querySelectorAll('[data-ncx-sub]').length >= 6`, 15000));
     const ids = await subs();

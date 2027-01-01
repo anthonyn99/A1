@@ -101,7 +101,7 @@ const CLICK_SUB = (i) => `
     await c.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 0 });
     await c.send('Emulation.setEmitTouchEventsForMouse', { enabled: touch, configuration: touch ? 'mobile' : 'desktop' });
     const e0 = errs.length;
-    await boot({ quant: true });
+    await boot();
     await sleep(1500);
     const ids = JSON.parse(await js(`return JSON.stringify([...new Set([...document.querySelectorAll('.tb-navtab')].map(function(b){return b.dataset.navid;}))]);`)).filter((t) => !SKIP_TABS.has(t));
     ok(`${key}: every tab is in the nav (${ids.length})`, ids.length >= 11, ids.join(','));

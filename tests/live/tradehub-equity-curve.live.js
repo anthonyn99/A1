@@ -31,7 +31,7 @@ ages.forEach((a, i) => {
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
   const { js, until, size, boot, tab } = driver(c);
   await size(1500, 1000);
-  await boot({ quant: true, docs: { 'dashboards/tradeboard_journal': doc } }); await sleep(1500);
+  await boot({ docs: { 'dashboards/tradeboard_journal': doc } }); await sleep(1500);
   await tab('journal');
   ok('the curve draws every trade', await until(`/45 closed trades/.test((document.querySelector('.tb-eq')||{}).textContent||'')`, 10000));
   await sleep(1200);

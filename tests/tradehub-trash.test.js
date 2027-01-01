@@ -270,10 +270,8 @@ check('TBPromptManager never writes Firestore itself', !/_fbSaveTBPrompts/.test(
 check('its delete goes to the trash', /onTrash\(/.test(promptPage));
 
 
-const wlEditor = slice('function TBWatchlistEditor(', '/* ── Watchlists ──');
-check('removing a ticker goes to the trash (the editor, Quant off)', wlEditor.length > 500 && /onTrashTickers/.test(wlEditor), wlEditor.length + ' chars');
 const wlManager = slice('function TBWatchlistManager(', '/* ── Control Page');
-check('...and in the list manager (Quant on): the TradeHub list\'s remove is handed onTrashTickers',
+check('removing a ticker goes to the trash: the TradeHub list\'s remove is handed onTrashTickers',
       /onTrashTickers:\(l,next\)=>P\(\)\.onTrashTickers/.test(wlManager), wlManager.length + ' chars');
 
 /* The three persist* helpers in TBApp are the only writers, and each is handed

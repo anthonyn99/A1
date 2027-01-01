@@ -41,7 +41,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
     for (const w of [1280, 390]) {
       console.log('\n' + w + ' px');
       await size(w, w < 600 ? 844 : 900);
-      await boot({ quant: true, ls: { tradehub_layout: '{}' } });
+      await boot({ ls: { tradehub_layout: '{}' } });
       await tab('trading');
       // The first opening of a visit is the hard one: the popup's stylesheet arrives after it.
       await run('Order ticket settings', `import(${U}ticket-settings.js').then(function(m){m.openTicketSettings();}); return 1;`, '.stp-box', '.stp-scrim');

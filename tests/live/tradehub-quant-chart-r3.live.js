@@ -60,7 +60,7 @@ const sat = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16), r = (n >
   const doc = `(window.__fakeFs.docs['dashboards/tradehub_layout']||{})`;
 
   await size(DESK_W, 900);
-  await boot({ quant: true, ls: { tradehub_charts_view: JSON.stringify({ view: 'grid', n: 4, g: 4 }) } });
+  await boot({ ls: { tradehub_charts_view: JSON.stringify({ view: 'grid', n: 4, g: 4 }) } });
   await tab('charts');
   ok('the tab mounts with one chart (a saved grid view falls back to one chart)', await ready() && await js(`return document.querySelectorAll('[data-ch-main] [data-ch-box]').length === 1 && !document.querySelector('.ch-grid');`));
   ok('no 2 / 4 chart or grid buttons', await js(`return !document.querySelector('[data-ch-view],[data-ch-layout],[data-ch-grid]');`));
@@ -239,12 +239,12 @@ const sat = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16), r = (n >
   // B7 (ask 10): the chart reports to TradeHub's ONE pill (under the title), not a pill of its own.
   ok('a setting change: the one sync pill says Syncing, then Synced', await until(`(function(){var p=[].slice.call(document.querySelectorAll('.a1-sync')).find(function(e){return e.offsetParent;}); return p && p.getAttribute('data-sync')==='ok' && /Synced/.test(p.textContent);})()`, 5000), await js(`var p=document.querySelector('[data-ch-sync]'); return p ? p.outerHTML.slice(0,200) : 'no pill';`));
   ok('...kept in the layout doc: type, interval, range, compare per symbol', await until(`${doc}.chart_prefs && ${doc}.chart_prefs.type === 'bars' && ${doc}.chart_prefs.tf === '5m' && ${doc}.chart_prefs.range === '5D' && ${doc}.chart_prefs.compareBy && ${doc}.chart_prefs.compareBy['${A}'] === 'QQQ'`, 5000), await js(`return JSON.stringify(${doc}.chart_prefs);`));
-  await boot({ quant: true, keep: true });
+  await boot({ keep: true });
   await tab('charts'); await ready();
   I = await info();
   ok('after a reload: exactly as left (bars, 5D, 5m, compare QQQ on ' + A + ')', I.type === 'bars' && I.range === '5D' && I.tf === '5m' && (await js(`return ${CH}.get().compare;`)) === 'QQQ', JSON.stringify(await js(`return JSON.stringify(${CH}.get());`)).slice(0, 300));
   // Another device's settings, only in the cloud (this device has none yet): the pulled copy lands after the mount.
-  await boot({ quant: true, docs: { 'dashboards/tradehub_layout': { chart_prefs: { range: '1M', tf: '15m', type: 'line' } } } });
+  await boot({ docs: { 'dashboards/tradehub_layout': { chart_prefs: { range: '1M', tf: '15m', type: 'line' } } } });
   await tab('charts'); await ready(); await sleep(800);
   I = await info();
   ok('a cloud copy of the settings (another device) is what the chart shows', I.range === '1M' && I.tf === '15m' && I.type === 'line', I.range + ' ' + I.tf + ' ' + I.type);

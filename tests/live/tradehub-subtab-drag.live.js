@@ -32,7 +32,7 @@ const BARS = [
   const mouse = (type, x, y, buttons) => c.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons: buttons ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 });
   try {
     await size(1504, 900);
-    await boot({ quant: true });
+    await boot();
     for (const B of BARS) {
       console.log('\n' + B.name);
       await tab(B.tab);

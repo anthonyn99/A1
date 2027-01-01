@@ -26,7 +26,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
   const VIS = `var v=function(e){ var r=e.getBoundingClientRect(), o=e; if(!r.width||!r.height||getComputedStyle(e).visibility==='hidden') return false; for(;o&&o!==document.body;o=o.parentElement) if(getComputedStyle(o).opacity==='0') return false; return true; };`;
   try {
     console.log('\n1. TradeHub tabs');
-    await size(1440, 900); await boot({ quant: true });
+    await size(1440, 900); await boot();
     for (const t of ['market', 'trading', 'charts']) {
       slow = 1500; await tab(t);
       const held = await until(`document.querySelector('.tb-hold')`, 4000);
@@ -38,7 +38,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
 
     console.log('\n2. Helios sub-tabs');
     for (const s of ['overview', 'board', 'funnel', 'strategies', 'journal']) {
-      slow = 0; await boot({ quant: true }); await js(`localStorage.setItem('tradehub_cortex_sub','${s}'); localStorage.setItem('tradehub_cortex_okind','overview'); return 1;`);
+      slow = 0; await boot(); await js(`localStorage.setItem('tradehub_cortex_sub','${s}'); localStorage.setItem('tradehub_cortex_okind','overview'); return 1;`);
       slow = 4000; await tab('cortex'); await until(`document.querySelector('[data-ncx-loading]')`, 8000); await sleep(3000);
       const st = JSON.parse(await js(`${VIS} var p=document.querySelector('.nc-view'); return JSON.stringify({ rings:[...p.querySelectorAll('.tb-loading,.nc-skel')].filter(v).length, cards:[...p.querySelectorAll('.nc-card,.nc-col,.tbt-card,.tbj-top,.nc-row')].filter(v).length });`));
       ok(s + ': three seconds in, one ring and no card under it', st.rings === 1 && st.cards === 0, JSON.stringify(st));
@@ -47,7 +47,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
 
     console.log('\n3. Journal, Control, Playbook');
     for (const [W, H] of [[1440, 900], [390, 844]]) {
-      await size(W, H); await boot({ quant: true }); await js(`localStorage.setItem('tradehub_cortex_sub','journal'); localStorage.setItem('tradehub_cortex_jkind','paper'); return 1;`);
+      await size(W, H); await boot(); await js(`localStorage.setItem('tradehub_cortex_sub','journal'); localStorage.setItem('tradehub_cortex_jkind','paper'); return 1;`);
       await tab('cortex'); await until(`document.querySelector('.nc-journal:not(.nc-staged) [data-journal-view]')`, 12000);
       const h = JSON.parse(await js(`var a=document.querySelector('.nc-journal .nc-jseg').getBoundingClientRect(), b=document.querySelector('.nc-journal .nc-deskpills').getBoundingClientRect(); return JSON.stringify([a.top,a.height,b.top,b.height]);`));
       if (W > 600) ok('Live | Shadow | Paper and the desks: one line, one height', Math.abs(h[0] - h[2]) < 1 && Math.abs(h[1] - h[3]) < 1, h.join());

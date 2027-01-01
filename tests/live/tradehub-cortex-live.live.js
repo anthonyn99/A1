@@ -33,7 +33,7 @@ const ok = (name, cond, extra) => {
   try {
     console.log('\n1. The sub-tab (1600)');
     await size(1600, 1000);
-    await boot({ quant: true });
+    await boot();
     await tab('cortex');
     await until(`document.querySelector('[data-ncx-sub]')`, 15000);
     ok('Overview has a Live | Paper | Shadow switch; neither side has a pill of its own (Tony 2026-12-14)', await js(`document.querySelector('[data-ncx-sub="overview"]').click(); var b=[...document.querySelectorAll('[data-ncx-okind]')]; return b.map(function(x){return x.textContent;}).join('|')==='Live|Paper|Shadow' && !document.querySelector('[data-ncx-sub="shadow"]') && b[0].offsetWidth>0 && !document.querySelector('[data-ncx-sub="live"]');`));

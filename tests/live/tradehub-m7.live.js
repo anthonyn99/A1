@@ -37,7 +37,7 @@ const ok = (name, cond, extra) => {
   /* ── phone ── */
   console.log('\n1. Phone (390)');
   await set(390, 844, true);
-  await boot({ quant: true });
+  await boot();
   await tab('catalysts'); await until(`!!document.querySelector('[aria-label="Refresh the catalysts"]')`, 10000); await sleep(600);
   const rf = JSON.parse(await js(`var r=document.querySelector('[aria-label="Refresh the catalysts"]').getBoundingClientRect(); return JSON.stringify({ w: Math.round(r.width), h: Math.round(r.height) });`));
   ok('Catalysts: the icon-only refresh is a square, at least 40 px', Math.abs(rf.w - rf.h) <= 2 && rf.h >= 40, JSON.stringify(rf));

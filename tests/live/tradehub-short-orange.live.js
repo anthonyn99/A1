@@ -27,7 +27,7 @@ const held = [{ id: 'p1', strategy: 'gap-fade', version: 1, symbol: 'AMD', side:
     const css = (sel, prop) => js(`var e=document.querySelector(${JSON.stringify(sel)}); return e ? getComputedStyle(e)[${JSON.stringify(prop)}] : null;`);
     const is = async (name, sel, prop) => { const v = await css(sel, prop); ok(name, v === ORANGE, v); };
     await size(1504, 950);
-    await boot({ quant: true, docs: { 'dashboards/tradeboard_journal': journal }, ls: { tradehub_journal_view: 'trades' } });
+    await boot({ docs: { 'dashboards/tradeboard_journal': journal }, ls: { tradehub_journal_view: 'trades' } });
     await tab('journal');
     await until("document.querySelector('.tbop-c .side')");
     await is('the open position\'s Short', '.tbop-c .side', 'color');

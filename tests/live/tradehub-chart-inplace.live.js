@@ -24,7 +24,7 @@ const P1 = process.env.PART !== '2', P2 = process.env.PART !== '1';
     if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'warning') { const t = m.params.args.map((a) => a.value || a.description).join(' '); if (/chart/i.test(t)) errs.push(t); } });
   const { js, until, size, boot, tab } = driver(c);
-  await size(1440, 900); await boot({ quant: true }); await tab('charts');
+  await size(1440, 900); await boot(); await tab('charts');
   await until(`document.querySelector('[data-charts]') && ${CH} && ${CH}.info().bars > 0`, 20000); await sleep(1200);
   await js(`window.__dump = () => { const ch = ${CH}.chart(); return ch.panes().map((p) => p.getSeries().map((s) => { const o = s.options(); return { k: s.seriesType(), col: o.color || '', st: o.lineStyle, lv: o.lastValueVisible, f: o.priceFormat && o.priceFormat.type, guides: s.priceLines().map((l) => l.options().price), d: s.data() }; })); };
     window.__shape = () => ${CH}.chart().panes().map((p) => { const q = p.getSeries()[0], v = q.priceScale().getVisibleRange(); return [p.getHeight(), v && v.from, v && v.to]; });

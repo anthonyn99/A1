@@ -24,7 +24,7 @@ const { quantApi, driver, PAGE_SETUP, CLOCK, FIXTURE } = require('./quant-mock.j
       const day = new Date(CLOCK + 86400000).toISOString().slice(0, 10);
       api.state.snapshot = FIXTURE;
       await size(width, 900);
-      await boot({ quant: true });
+      await boot();
       await tab('portfolio');
       await js("window.dispatchEvent(new CustomEvent('fb-tb-marketcal-remote',{detail:{generatedAt:Date.now(),events:[{name:'Test CPI release',date:" + JSON.stringify(day) + ",kind:'macro',time:'08:30'}]}})); 1");
       await until("document.querySelector('[data-nq-launch]')", 10000);

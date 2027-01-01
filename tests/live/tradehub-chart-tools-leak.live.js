@@ -12,7 +12,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ok   ' + n); } else { 
   const c = await connect({ mock: quantApi().mock });
   await c.send('Page.enable'); await c.send('Runtime.enable'); await c.send('Performance.enable'); await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
   const { js, until, size, boot, tab } = driver(c);
-  await size(1440, 900); await boot({ quant: true }); await tab('charts'); await until(`${CH} && ${CH}.info().ready`, 20000); await sleep(1500);
+  await size(1440, 900); await boot(); await tab('charts'); await until(`${CH} && ${CH}.info().ready`, 20000); await sleep(1500);
   const now = async () => { for (let i = 0; i < 3; i++) { await c.send('HeapProfiler.collectGarbage'); await sleep(250); } const m = Object.fromEntries((await c.send('Performance.getMetrics')).result.metrics.map((x) => [x.name, x.value])); return { mb: +(m.JSHeapUsedSize / 1048576).toFixed(1), nodes: m.Nodes, listeners: m.JSEventListeners }; };
   const ALL = ['structure', 'zones', 'sessionProfile', 'prior', 'agree', 'adx', 'squeeze'].map((type) => ({ type }));
   const round = () => js(`const ch = ${CH}, w = (n) => new Promise((r) => setTimeout(r, n)); ch.set({ indicators: ${JSON.stringify(ALL)}, count: true }); await w(80); ch.replay.start(ch.geo.t(ch.geo.width() / 2)); for (let i = 0; i < 5; i++) ch.replay.step(1); ch.replay.play(); await w(60); await ch.image(); ch.replay.stop(); for (const s of ['[data-ch-display]', '[data-ch-ind]']) { document.querySelector(s).click(); await w(30); document.querySelector(s).click(); } ch.set({ indicators: [], count: false }); await w(150); return 1;`);

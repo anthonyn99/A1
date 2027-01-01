@@ -43,7 +43,7 @@ const ok = (name, cond, extra) => {
   /* ── phone ── */
   console.log('\n1. Phone (390)');
   await set(390, 844, true);
-  await boot({ quant: true });
+  await boot();
   // Iris is the dock since 2026-12-08 (no Iris tab): open it from its launcher.
   await until(`[...document.querySelectorAll('[data-nq-launch]')].some(function(x){ return x.getClientRects().length; })`, 15000);
   await js(`var d=document.querySelector('[data-nq-dock]'); if (!d || d.hidden) { var l=[...document.querySelectorAll('[data-nq-launch]')].find(function(x){ return x.getClientRects().length; }); if (l) l.click(); } return 1;`);

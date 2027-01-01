@@ -140,7 +140,7 @@ here in full and wins over any older doc:
 - **TradeHub Quant / Iris** ("continue Quant", "next Quant phase", the
   AI quant, Market / Charts / Scanner / Iris tabs): TradeHub is in
   A1-Priv, and so is the plan. **All phases built; Phase 15 (the final test)
-  run 2026-11-17; the switch is on by default.** **Refinements Batch 1
+  run 2026-11-17; its on/off switch was removed 2027-01-01, always on.** **Refinements Batch 1
   (2026-11-18, phases R0-R10 plus R7B, R8 removed by Tony 2026-11-19):** **COMPLETE
   2026-11-19** (§0 of `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\quant-refine-1.md`
   and `quant/r1-10.md` list what is left with Tony). Refinements Batch 2

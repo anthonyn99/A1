@@ -58,7 +58,7 @@ function made() {
   const text = (sel) => js(`var e=document.querySelector(${JSON.stringify(sel)}); return e ? e.innerText : '';`);
   const journal = (d) => until(`document.querySelector('[data-db-journal="${d}"] [data-sc-lrow], [data-db-journal="${d}"] .sc-lempty')`, 8000);
 
-  await size(1280, 1000); await boot({ quant: true }); await tab('scanner');
+  await size(1280, 1000); await boot(); await tab('scanner');
   await until(`document.querySelector('[data-sc-view="debrief"]')`, 20000);
   // First, a record that cannot be read.
   api.state.signalDaysDown = true; await click('[data-sc-view="debrief"]');
