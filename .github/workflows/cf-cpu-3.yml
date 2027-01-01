@@ -1,0 +1,21 @@
+# CPU time per call of Cloudflare account 3's workers (tools/cf-cpu.mjs, read only). Runs by hand, or when the script changes.
+name: Cloudflare CPU (account 3)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/cf-cpu.mjs', '.github/workflows/cf-cpu-3.yml']
+permissions:
+  contents: read
+jobs:
+  cpu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tools/cf-cpu.mjs 4
+        env:
+          CF_TOKEN: ${{ secrets.CF_API_TOKEN_3 }}
+          CF_ACCOUNT: ${{ secrets.CF_ACCOUNT_ID_3 }}
