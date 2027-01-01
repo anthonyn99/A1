@@ -4449,7 +4449,7 @@ async function handleContentSync(req, body, env) {
 // id (MAGI's run id), so every later view and every other device reads the
 // cached copy. TradeHub warms it in the background the moment a new run lands,
 // so it is usually ready before the tab is opened. Body:
-//   { kind: 'daily'|'movers'|'weekly', id, text, peek?, model? }
+//   { kind: 'daily'|'movers'|'weekly'|'debrief'|'events', id, text, peek?, model? }
 //   peek  → answer from the cache only (never spends a call)
 //   model → pin one model (comparison runs); its result is never cached
 // The chain leads with Gemini (Tony's key), with Cloudflare's Workers AI in the
@@ -4595,6 +4595,29 @@ const REPORT_KINDS = {
     ],
     ok: (d) => !!(d && d.headline && (d.figures.length || d.meaning.length)),
   },
+  // The dated events a daily or weekly report names beside the releases and earnings Catalysts already has (Batch 30,
+  // 2027-01-01). `text` is the verdict and every unit's dated lines; checkEvents then looks the dates up.
+  events: {
+    maxOut: 6144, stagger: 12000, deadline: 50000,
+    intro: 'You read a trading report (its verdict, then notes from the separate analysts behind it) and list the upcoming scheduled events a stock trader should have on a calendar.',
+    schema: ROBJ({
+      read: RS,
+      events: RARR(14, {
+        name: RS, type: { type: 'STRING', enum: ['other', 'conference', 'keynote', 'company', 'policy', 'treasury', 'energy', 'global'] },
+        company: RS, date: RS, endDate: RS, time: RS, tz: RS, impact: { type: 'STRING', enum: ['high', 'medium', 'low'] }, tickers: RSTRS(6),
+      }, ['name', 'type', 'date', 'impact']),
+    }, ['read', 'events']),
+    guide: [
+      'read: the period the report covers, in a few words.',
+      'events: each event with a known calendar date after the report was written, once. WANTED: trade shows and industry conferences (CES, GTC), keynotes, product launches, investor days and shareholder meetings of large companies, monthly or quarterly sales and delivery figures (TSMC monthly revenue, Tesla deliveries), dated government or court decisions, tariffs and export rules, large Treasury auctions (10-year and 30-year), OPEC meetings, other central banks\' decisions, index rebalances.',
+      'LEAVE OUT, they are on the calendar already: US economic releases (jobs, JOLTS, ADP, CPI, PPI, PCE, GDP, ISM, PMI, retail sales, claims, housing, sentiment, trade, oil inventories), Fed and ECB meetings, minutes and speeches, company EARNINGS reports, market holidays. Also leave out anything ongoing, vague ("early January", "this week") or already past.',
+      'name: short and specific, without its dates (a year stays when it is part of the name): "CES 2027", "AMD keynote at CES", "TSMC December revenue", "10-year Treasury auction". company: the stock ticker of the company whose event it is, blank for an industry or government event.',
+      'date: the first day as YYYY-MM-DD, worked out from the day the report was written. endDate: the last day, blank for one day. A trade show runs from its opening day, not from the press days before it. When the notes disagree, take the date that cites the organizer\'s own schedule, else the one most notes give.',
+      'time: the start as HH:MM on a 24-hour clock exactly where the report gives one, blank otherwise; never guess. tz: the time zone written with it (ET, CT, MT, PT, GMT, CET, Taiwan, Japan...), blank if none.',
+      'impact: high (can move the whole market or its biggest sector), medium (moves some large stocks), low. tickers: the US-listed stocks it touches most.',
+    ],
+    ok: (d) => !!(d && (d.read || d.events.length)),
+  },
 };
 
 // Report text as the model reads it: links, bare URLs and MAGI's ANSWER / NOTES
@@ -4661,7 +4684,7 @@ const REPORT_SCHEMA_MODE = 'lite';   // 'full' | 'lite' | 'none' (benchmarked 20
 function reportPrompt(kind, text, mode = REPORT_SCHEMA_MODE) {
   const K = REPORT_KINDS[kind];
   return [
-    'You turn a long trading report into the data for a compact, glanceable dashboard.',
+    K.intro || 'You turn a long trading report into the data for a compact, glanceable dashboard.',
     'Rules: use ONLY what the report says; never invent a number, date, ticker or event. Copy numbers exactly as written.',
     'Every text field is one short phrase or sentence (at most about 110 characters): no markdown, no emoji, no source names such as "Reuters+3".',
     'If the report has nothing for a field, give an empty string or an empty list.',
@@ -4674,6 +4697,67 @@ function reportPrompt(kind, text, mode = REPORT_SCHEMA_MODE) {
     prepReportText(text),
     '"""',
   ].join('\n');
+}
+
+// The events' dates, looked up (Google Search grounding, which takes no schema: the answer is JSON in text). One call per
+// report, the next model only when one fails. Each event gets `check`:
+//   confirmed | moved (the official date is another one) | canceled | unknown, with `official` { date, endDate, time, tz, source }.
+// → true when the look-up ran; the report's own dates stay beside it either way, and the page decides (A1-Priv
+// TradeHub/data/report-events.js).
+const EVENT_CHECK_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash'];
+const CHECKS = ['confirmed', 'moved', 'canceled', 'unknown'];
+export function eventCheckPrompt(events, today) {
+  return [
+    `Today is ${today}. Use Google Search to check when each of these events takes place.`,
+    'Use the organizer\'s, company\'s or government\'s own page or calendar first, then press coverage that quotes it. Search for each event; do not answer from memory.',
+    'A trade show runs from its opening day to its last day, without the press days before it. For a keynote give the day and the start time.',
+    '',
+    ...events.map((e, i) => `${i + 1}. ${e.name}${e.company ? ' (' + e.company + ')' : ''}: a report says ${e.date}${e.endDate ? ' to ' + e.endDate : ''}${e.time ? ' at ' + e.time + ' ' + (e.tz || '') : ''}`),
+    '',
+    'Answer with ONLY a JSON array, one object per event, in the same order:',
+    '[{"n":1,"check":"confirmed|moved|canceled|unknown","date":"YYYY-MM-DD","endDate":"YYYY-MM-DD or blank","time":"HH:MM on a 24-hour clock, or blank","tz":"the time zone of that time: ET, CT, MT, PT, GMT, CET, Taiwan, Japan...","source":"the site that says so, like ces.tech"}]',
+    'check: "confirmed" when a page you found gives that date, "moved" when it gives another date, "canceled" when it says so, "unknown" when no page you found gives the date. time: only when a page states it. Never guess.',
+  ].join('\n');
+}
+export function readEventChecks(text, n) {
+  const a = String(text || '').indexOf('['), b = String(text || '').lastIndexOf(']');
+  let list = null;
+  try { list = a >= 0 && b > a ? JSON.parse(text.slice(a, b + 1)) : null; } catch (e) { list = null; }
+  if (!Array.isArray(list)) return null;
+  const s = (v, max) => cleanReportText(v, max);
+  const out = Array.from({ length: n }, () => null);
+  for (const x of list) {
+    const i = x && Number(x.n) - 1;
+    if (!(i >= 0 && i < n) || out[i] || !CHECKS.includes(x.check)) continue;
+    out[i] = { check: x.check, official: { date: s(x.date, 10), endDate: s(x.endDate, 10), time: s(x.time, 5), tz: s(x.tz, 20), source: s(x.source, 60).replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0] } };
+  }
+  return out.some(Boolean) ? out : null;
+}
+async function checkEvents(events, key, ms = 42000) {
+  if (!events.length) return true;
+  if (!key) return false;
+  const end = Date.now() + ms, today = new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const prompt = eventCheckPrompt(events, today);
+  for (const model of EVENT_CHECK_MODELS) {
+    const left = end - Date.now();
+    if (left < 4000) break;
+    try {
+      const tc = thinkingConfig(model);
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(Math.min(28000, left)),
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0, maxOutputTokens: 4096, ...(tc ? { thinkingConfig: tc } : {}) } }),
+      });
+      if (!r.ok) continue;
+      const c = ((await r.json()).candidates || [])[0], g = c && c.groundingMetadata;
+      // An answer that searched nothing is the model's memory, not a check.
+      if (!g || !((g.webSearchQueries || []).length || (g.groundingChunks || []).length)) continue;
+      const got = readEventChecks(((c.content && c.content.parts) || []).filter((p) => p && !p.thought).map((p) => p.text || '').join(''), events.length);
+      if (!got) continue;
+      events.forEach((e, i) => Object.assign(e, got[i] || { check: 'unknown' }));
+      return true;
+    } catch (e) { /* timed out or unreachable: the next model */ }
+  }
+  return false;
 }
 
 async function handleReport(body, env) {
@@ -4705,7 +4789,7 @@ async function handleReport(body, env) {
   try {
     const base = {
       env, maxOutputTokens: K.maxOut,
-      deadlineMs: 85000, timeoutMs: 45000, staggerMs: K.stagger, maxLive: 2,
+      deadlineMs: K.deadline || 85000, timeoutMs: 45000, staggerMs: K.stagger, maxLive: 2,
       validate: (v) => K.ok(normalizeReport(v, K.schema)),
     };
     const forms = {};
@@ -4722,8 +4806,10 @@ async function handleReport(body, env) {
     // A "soft" answer failed the check (no drivers, ...): never shown as a dashboard, never cached.
     if (r.soft) return json({ ok: false, error: 'no model returned a usable dashboard', detail: (r.errs || []).slice(-3).join(' | '), tried: r.tried || [] }, 503);
     const digest = normalizeReport(r.value, K.schema);
+    if (kind === 'events') digest.checked = await checkEvents(digest.events, keyFor(env, 'tony'));
     const out = JSON.stringify({ ok: true, kind, id, digest, model: r.model, ms: Date.now() - t0, builtAt: Date.now() });
-    if (!pin && kv) await kv.put(key, out, { expirationTtl: REPORT_TTL }).catch(() => {});
+    // Events nobody could look up are kept an hour, so the page's next visit tries again.
+    if (!pin && kv) await kv.put(key, out, { expirationTtl: digest.checked === false ? 3600 : REPORT_TTL }).catch(() => {});
     return new Response(out, { headers: { 'Content-Type': 'application/json', 'X-Cache': 'MISS', ...cors() } });
   } catch (e) {
     return json({ ok: false, error: 'no model returned a usable dashboard', detail: String((e && e.message) || e).slice(0, 300), tried: (e && e.tried) || [] }, 503);
@@ -4742,8 +4828,8 @@ export default {
       return json({
         ok: true,
         service: 'personal-ai',
-        version: 58, // bump when verifying a deploy went live
-        features: ['tradehub-report', 'tradehub-debrief', 'content-new','list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
+        version: 59, // bump when verifying a deploy went live
+        features: ['tradehub-report', 'tradehub-debrief', 'tradehub-events', 'content-new','list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
         quoteModels: { orca: QUOTE_ORCA_MODELS, gemini: QUOTE_GEMINI_MODELS },
         fuelModels: { orcaVision: FUEL_ORCA_VISION, orca: FUEL_ORCA_TEXT, gemini: FUEL_GEMINI_MODELS },
         orcaKey: !!env.TONY_ORCA_KEY,
