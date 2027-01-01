@@ -118,11 +118,17 @@ export async function postSources({ DB }, b, now = Date.now()) {
       'last_status = excluded.last_status, last_new = excluded.last_new, queued = excluded.queued, studied = excluded.studied, lessons = excluded.lessons, error = excluded.error, at = excluded.at')
       .bind(s.id, text(s.name, 80), s.url || null, TERMS.includes(s.terms) ? s.terms : null, int(s.every), int(s.lastFetch), int(s.lastOk), int(s.lastStatus), int(s.lastNew) || 0, int(s.queued) || 0, int(s.studied) || 0, int(s.lessons) || 0, text(s.error, 200), now));
   }
+  // What became of each source's latest ideas (2027-01-01): one row, written only when the PC's numbers change.
+  const done = Object.fromEntries(list.map((s) => [s.id, (Array.isArray(s.done) ? s.done : []).slice(0, 12).map((d) => ({ title: text(d && d.title, 140), url: d && URL_RE.test(String(d.url)) ? d.url : null, at: int(d && d.at),
+    why: text(d && d.why, 300), lessons: (Array.isArray(d && d.lessons) ? d.lessons : []).slice(0, 4).map((x) => text(x, 60)).filter(Boolean) })).filter((d) => d.title)]));
+  if (list.some((s) => Array.isArray(s.done))) st.push(DB.prepare("INSERT INTO bot_meta (k, v, at) VALUES ('sources:done', ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at").bind(JSON.stringify(done), now));
   await DB.batch(st);
-  return json({ ok: true, n: st.length });
+  return json({ ok: true, n: list.length });
 }
 export async function getSources({ DB }) {
   const { results } = await DB.prepare('SELECT * FROM bot_sources ORDER BY id LIMIT 20').all();
+  const dn = await DB.prepare("SELECT v FROM bot_meta WHERE k = 'sources:done'").first();
+  let done = {}; try { done = JSON.parse(dn?.v || '{}') || {}; } catch { /* none yet */ }
   const { results: kn } = await DB.prepare("SELECT id, tags FROM bot_knowledge WHERE tags LIKE '%web-%' LIMIT 500").all();
   const { results: specs } = await DB.prepare("SELECT id, version, stage, spec FROM strategies WHERE spec LIKE '%\"sources\"%' ORDER BY updated DESC LIMIT 300").all();
   const lessonsOf = new Map(), stratOf = new Map();
@@ -130,5 +136,5 @@ export async function getSources({ DB }) {
   for (const s of specs) { let src = []; try { src = JSON.parse(s.spec).sources || []; } catch { /* skipped */ } for (const k of src) { const a = stratOf.get(k) || []; a.push({ id: s.id, version: s.version, stage: s.stage }); stratOf.set(k, a); } }
   return json({ ok: true, sources: (results || []).map((r) => { const ls = lessonsOf.get(r.id) || [], strats = ls.flatMap((k) => stratOf.get(k) || []);
     return { id: r.id, name: r.name, url: r.url, terms: r.terms, every: r.every_days, lastFetch: r.last_fetch, lastOk: r.last_ok, lastStatus: r.last_status, lastNew: r.last_new, queued: r.queued,
-      studied: r.studied, lessons: Math.max(r.lessons || 0, ls.length), strategies: strats, error: r.error, at: r.at }; }) });
+      studied: r.studied, lessons: Math.max(r.lessons || 0, ls.length), strategies: strats, error: r.error, done: done[r.id] || [], at: r.at }; }) });
 }
