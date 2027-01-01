@@ -3769,6 +3769,9 @@ async function handleFuel(body, env) {
 // playlist's Refresh button) skips the cached answer and stores the new one.
 // `partial: true`: a later page did not answer (asked twice), so videos are missing
 // from the end; the reader keeps those it holds, and the answer is not cached.
+// Since December 2026 the page names two next pages: the list's own and the tab's, which is empty. Only the last was
+// followed, so every playlist stopped at 100 and said that was all (2027-01-01: TradingLab Strats, 166). Every token is
+// tried now, and a full page with YouTube's own count still above it is `partial`, never "no more".
 const YT_MAX = 500;
 const YT_CACHE_S = 600;
 const YT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
@@ -3792,9 +3795,30 @@ export function ytWalk(o, out) {
     out.videos.push({ id: p.videoId, title: String(t || '').slice(0, 120) });
     return out;
   }
-  if (o.continuationCommand && o.continuationCommand.token) out.next = o.continuationCommand.token;
+  const c = o.continuationCommand, t = c && (c.token || (c.innertubeCommand && c.innertubeCommand.continuationCommand && c.innertubeCommand.continuationCommand.token));
+  if (t) { (out.tokens ||= []).push(t); return out; }
   for (const k in o) ytWalk(o[k], out);
   return out;
+}
+/** How many videos YouTube says the playlist holds (its header, "166 videos"), or 0 when it does not say. */
+export function ytStated(d) {
+  const s = JSON.stringify((d && (d.header || d.sidebar)) ? [d.header, d.sidebar] : []), m = s.match(/"([\d,]+) videos?"/) || s.match(/"text":"([\d,]+)"\},\{"text":" videos?"/);
+  return m ? Number(m[1].replace(/,/g, '')) : 0;
+}
+/** Every video after the page's own: each next page it names, and those they name. `ask(token)` → its parsed answer, or
+ *  null for none. → { videos, partial } (a page that failed twice, or a stop at a full page with more to come). */
+export async function ytRest(first, { ask, max = YT_MAX, stated = 0 }) {
+  const videos = [...first.videos], queue = [...(first.tokens || [])], asked = new Set(); let partial = false;
+  while (queue.length && videos.length < max) {
+    const token = queue.shift(); if (asked.has(token)) continue; asked.add(token);
+    const j = (await ask(token)) || (await ask(token));
+    if (!j) { partial = true; continue; }
+    const got = ytWalk(j.onResponseReceivedActions, { videos: [], tokens: [] });
+    videos.push(...got.videos); queue.push(...got.tokens);
+  }
+  const seen = new Set(), own = videos.filter((v) => !seen.has(v.id) && seen.add(v.id));
+  if (own.length && own.length % 100 === 0 && stated > own.length && own.length < max) partial = true;
+  return { videos: own, partial };
 }
 async function handleYtPlaylist(url, ctx) {
   const list = url.searchParams.get('list') || '';
@@ -3809,28 +3833,21 @@ async function handleYtPlaylist(url, ctx) {
     page = await r.text();
   } catch (e) { return json({ ok: false, error: 'unreachable' }); }
   const d = ytInitialData(page);
-  const out = ytWalk(d && d.contents, { videos: [], next: null });
+  const out = ytWalk(d && d.contents, { videos: [], tokens: [] });
   if (!d || !out.videos.length) return json({ ok: false, error: 'unavailable' });
   const md = d.metadata && d.metadata.playlistMetadataRenderer;
   const key = (page.match(/"INNERTUBE_API_KEY":"([^"]+)"/) || [])[1], ver = (page.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/) || [])[1];
-  let partial = !!(out.next && !ver), missed = 0;
-  while (out.next && out.videos.length < YT_MAX && ver) {
-    if (missed > 1) { partial = true; break; }
-    const token = out.next, before = out.videos.length;
+  const ask = async (token) => {
     try {
       const r = await fetch('https://www.youtube.com/youtubei/v1/browse?prettyPrint=false' + (key ? '&key=' + key : ''), {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': YT_UA },
         body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: ver, hl: 'en' } }, continuation: token }) });
-      if (!r.ok) { missed++; continue; }
-      const j = await r.json(), got = ytWalk(j.onResponseReceivedActions, { videos: [], next: null });
-      if (!got.videos.length && !got.next) break;   // the end (YouTube names a last page that is empty)
-      if (got.next === token) { missed++; continue; }
-      out.videos.push(...got.videos); out.next = got.next; missed = 0;
-      if (out.videos.length === before) { missed++; }
-    } catch (e) { missed++; }
-  }
-  const seen = new Set(), videos = out.videos.filter((v) => !seen.has(v.id) && seen.add(v.id)).slice(0, YT_MAX);
-  const body = JSON.stringify({ ok: true, list, title: String((md && md.title) || '').slice(0, 120), videos, more: partial || out.videos.length > YT_MAX || (!!out.next && out.videos.length >= YT_MAX), ...(partial ? { partial: true } : {}) });
+      return r.ok ? await r.json() : null;
+    } catch (e) { return null; }
+  };
+  const all = ver ? await ytRest(out, { ask, stated: ytStated(d) }) : { videos: out.videos, partial: out.tokens.length > 0 };
+  const videos = all.videos.slice(0, YT_MAX), partial = all.partial;
+  const body = JSON.stringify({ ok: true, list, title: String((md && md.title) || '').slice(0, 120), videos, more: partial || all.videos.length >= YT_MAX, ...(partial ? { partial: true } : {}) });
   if (ctx && !partial) ctx.waitUntil(cache.put(ckey, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + YT_CACHE_S } })));
   return new Response(body, { headers: { 'Content-Type': 'application/json', ...cors() } });
 }

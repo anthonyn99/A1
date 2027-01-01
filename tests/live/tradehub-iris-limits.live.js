@@ -56,6 +56,7 @@ function fakeOrca() {
 
   console.log('\nThe view');
   ok('Iris settings has a Limits tab; it shows four cards in two groups', await open(), await js(`return ${P} ? ${P}.innerText.slice(0, 400) : 'no popup';`));
+  ok('No stop is the sliding switch', await js(`return [...${L}.querySelectorAll('[data-nql-off]')].length === 2 && [...${L}.querySelectorAll('[data-nql-off]')].every(function(i){return i.classList.contains('tb-sw') && i.getAttribute('role')==='switch';});`));
   const v = await js(`var q=function(w){return ${L}.querySelector('[data-nql="'+w+'"]');}; return JSON.stringify({ s: q('session').querySelector('.nql-v').textContent, w: q('week').querySelector('.nql-v').textContent, d: q('perDay').querySelector('.nql-n').value, l: q('light').querySelector('.nql-n').value, groups: [...${L}.querySelectorAll('.nql-g h3')].map(function(x){return x.textContent;}), use: q('session').querySelector('.nql-use').textContent, light: q('light').querySelector('.nql-use').textContent, tick: !!q('session').querySelector('.nql-now') });`).then(JSON.parse);
   ok('each limit as saved: 85%, 90%, 40 a day, 30 steps', v.s === '85%' && v.w === '90%' && v.d === '40' && v.l === '30', JSON.stringify(v));
   ok('...the groups: Claude on your PC, PC off', v.groups.join('|') === 'Claude on your PC|PC off: lighter model', v.groups.join('|'));

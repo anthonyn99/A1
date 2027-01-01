@@ -1,4 +1,4 @@
-// Every on/off in TradeHub is the sliding switch (Tony 2027-01-01), in the real page: Iris settings ▸ Voice and Limits,
+// Every on/off in TradeHub is the sliding switch (Tony 2027-01-01), in the real page: Iris settings ▸ Voice (Limits: its own test),
 // Control ▸ Alerts, and a chart's indicators. Each: drawn as the pill, really slides (the knob is caught between its two
 // ends, a redraw included), its On/Off word follows, and the choice is still there after a reload.
 // Run: CDP_PORT=9516 node tests/live/tradehub-toggles.live.js   (SHOTS_DIR for screenshots)
@@ -33,7 +33,6 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ok   ' + 
     await shot('toggles-voice');
     const k = await flip('[data-nq-wake]'); ok('Wake phrase: a switch', k.sw && k.role === 'switch' && k.word === (k.now ? 'On' : 'Off'), JSON.stringify(k));
     if (k.now) await flip('[data-nq-wake]');
-    if (await view('limits', '[data-nql-off]')) slides('Limits ▸ No stop', await flip('[data-nql-off]')); else ok('Limits opens', false);
     ok('no plain checkbox is left in Iris settings', await js(`return ![...${P}.querySelectorAll('input[type=checkbox]')].some(function(i){return !i.classList.contains('tb-sw');});`));
     await boot({ keep: true }); await tab('market'); await sleep(600);
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true})); 1`); await until(`document.querySelector('[data-nq-dock]') && !document.querySelector('[data-nq-dock]').hidden`, 8000);
