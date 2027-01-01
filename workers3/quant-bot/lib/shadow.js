@@ -14,7 +14,7 @@
 //   GET  /shadow        every shadow record (shadow stage first, then the twins): summary, open positions, last 90
 //                       sessions; 304 when nothing changed
 //   GET  /shadow/trades every shadow trade, a page of whole days at a time (the Helios journal's Shadow sub-tab)
-import { json } from './lab.js';
+import { json, sameTag } from './lab.js';
 import { holdOf } from './hold.js';
 import { feedAgent } from './desk-feed.js';
 import { readWatchlist } from './watchlist.js';
@@ -207,7 +207,7 @@ export async function getShadow({ DB }, req = null, now = Date.now()) {
   const t = await DB.prepare('SELECT (SELECT MAX(at) FROM shadow_open) AS a, (SELECT COUNT(*) FROM shadow_open) AS n, (SELECT MAX(updated) FROM strategies) AS u, (SELECT COUNT(*) FROM strategies) AS s').first();
   const etag = `"sh-${t?.a || 0}-${t?.n || 0}-${t?.u || 0}-${t?.s || 0}-${cutoff}"`;
   const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache', etag };
-  if (req && req.headers && req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
+  if (sameTag(req, etag)) return new Response(null, { status: 304, headers });
   // The shadow stage, and the twins: the newest version on test that the PC has written a record for.
   const { results: strategies } = await DB.prepare("SELECT s.id, s.version, s.name, s.stage, s.spec, s.report, s.updated, l.since, l.trial_from, l.why, o.at AS as_of, o.live, o.body AS open, o.summary, " +
     "o.days AS t_days, o.trades AS t_trades, o.wins AS t_wins, o.gross_win, o.gross_loss, o.pnl AS t_pnl FROM strategies s " +

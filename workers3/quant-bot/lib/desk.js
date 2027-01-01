@@ -8,7 +8,7 @@
 //   (Tony's ideas: lib/tony-ideas.js)
 // Writes skip what did not change (an agent row whose status and message are the same is not rewritten; rulebook 22).
 // GET /desk is held 30 s per isolate (its whole-table counts 5 min) and answers 304 to a matching If-None-Match, so an open tab costs little.
-import { json } from './lab.js';
+import { json, sameTag } from './lab.js';
 import { nyClock, nyMidnight } from '../core/clock.js';
 import { ROLES, roleOf, scoutName, traderName } from '../core/roles.js';
 import { readSettings } from './state.js';
@@ -325,7 +325,7 @@ export async function getDesk(req, env, now = Date.now()) {
     held = { at: now, body: JSON.stringify({ ...made, at: now }), etag: await etagOf(JSON.stringify(made)) };
   }
   const hdr = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', etag: held.etag };
-  if (req && req.headers && req.headers.get('if-none-match') === held.etag) return new Response(null, { status: 304, headers: hdr });
+  if (sameTag(req, held.etag)) return new Response(null, { status: 304, headers: hdr });
   return new Response(held.body, { status: 200, headers: hdr });
 }
 

@@ -17,6 +17,9 @@ import { ROLES } from '../core/roles.js';
 import { noteRun } from './issues.js';
 import { settleRun } from './tony-ideas.js';
 
+/** True when the reader already holds the answer `tag` names. Cloudflare compresses what it sends a browser and turns the
+ *  tag into a weak one (W/"…"), so an exact match never came true there and every 304 was sent whole until 2027-01-01. */
+export const sameTag = (req, tag) => String((req && req.headers && req.headers.get('if-none-match')) || '').split(',').some((x) => x.trim().replace(/^W\//, '') === tag);
 export const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const bad = (message, status = 400) => json({ ok: false, error: message }, status);
 const parse = (s, d = null) => { try { return s == null ? d : JSON.parse(s); } catch { return d; } };

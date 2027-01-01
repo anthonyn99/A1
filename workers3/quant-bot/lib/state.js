@@ -1,6 +1,6 @@
 import { LIMITS, tighten, checkLimits, DAILY_ACTIONS } from '../core/risk-book.js';
 import { nyClock } from '../core/clock.js';
-import { json } from './lab.js';
+import { json, sameTag } from './lab.js';
 import { LIFE_DEFAULTS, lifeSettings, patchLife } from './life-rules.js';
 
 const FAMILIES = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -139,7 +139,7 @@ export async function getToday(req, { DB }, url, now = Date.now()) {
   const newest = await DB.prepare('SELECT MAX(id) AS id FROM bot_events WHERE day = ? AND ts >= ?').bind(day, since).first();
   const etag = '"neo-' + day + '-' + since + '-' + (newest.id || 0) + (kinds.length ? '-' + kinds.join('.') : '') + (counts ? '-c' : '') + '"';
   const headers = { 'cache-control': 'no-cache', 'content-type': 'application/json; charset=utf-8', etag };
-  if (req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
+  if (sameTag(req, etag)) return new Response(null, { status: 304, headers });
   const only = kinds.length ? ' AND kind IN (' + kinds.map(() => '?').join(', ') + ')' : '';
   const { results } = await DB.prepare("SELECT id, ts, kind, symbol AS sym, side, qty, price, strategy, version, why, thesis, " +
     "CASE WHEN event_key LIKE 'conviction-%' THEN 'conviction' WHEN event_key LIKE 'settings-%' THEN 'settings' ELSE NULL END AS tag " +

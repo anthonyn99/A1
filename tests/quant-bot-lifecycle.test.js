@@ -952,7 +952,7 @@ test('shadow writes (2026-12-08): one request a pass, only changed days written,
   const body = await r1.json(), tag = r1.headers.get('etag');
   const one = body.strategies.find((s) => s.id === 'sa-one');
   assert.equal(one.summary.pnl, 13); assert.equal(one.summary.days, 1); assert.equal(one.days.length, 1); assert.equal(body.cap, 400);   // the summary the PC sent
-  assert.equal((await get(tag)).status, 304);
+  assert.equal((await get(tag)).status, 304); assert.equal((await get('W/' + tag)).status, 304);   // weak: what a browser gets back once Cloudflare compressed it
   await batch([{ id: 'sa-two', version: 1, days: [day(MON, 2)], open: [], asOf: ny(MON, '15:45') }]);
   assert.equal((await get(tag)).status, 200);
   // GET /shadow/list: every twin and the shadow strategies, oldest first, with specs

@@ -125,6 +125,7 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   const r1 = await call(W, e, 'GET', '/desk'), tag = r1.headers.get('etag');
   ok('an etag comes with the desk', /^"[0-9a-f]{20}"$/.test(tag || ''));
   ok('If-None-Match with it → 304, no body', (await call(W, e, 'GET', '/desk', null, { 'if-none-match': tag })).status === 304);
+  ok('...also as Cloudflare hands it to a browser, marked weak by compression', (await call(W, e, 'GET', '/desk', null, { 'if-none-match': 'W/' + tag })).status === 304);
   D.dropDeskCache(); await new Promise((r) => setTimeout(r, 5));
   ok('read again later with nothing changed: still 304 (the clock is not in the tag)', (await call(W, e, 'GET', '/desk', null, { 'if-none-match': tag })).status === 304);
   e.DB.sql.exec("INSERT INTO desk_tasks (id, agent, kind, subject, status, created) VALUES ('sneak','scout-day','idea','x','queued'," + now + ')');

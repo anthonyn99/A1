@@ -155,6 +155,7 @@ test('journal deduplicates events, filters by time and honors ETags', async (t) 
   const tag = first.headers.get('etag');
   assert.deepEqual((await first.json()).events.map((e) => e.sym), ['NVDA']);
   assert.equal((await request(url, { headers: { 'If-None-Match': tag } })).status, 304);
+  assert.equal((await request(url, { headers: { 'If-None-Match': 'W/' + tag } })).status, 304);   // weak: what a browser gets back once Cloudflare compressed it
   await logEvent(DB, { ...entry, key: 'older', ts: now - 60000, symbol: 'AMD' });
   assert.equal((await request(url, { headers: { 'If-None-Match': tag } })).status, 304);
   await logEvent(DB, { ...entry, key: 'newer', ts: now + 60000, symbol: 'AMD' });
