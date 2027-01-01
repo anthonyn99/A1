@@ -156,9 +156,9 @@ const PAGE_SETUP = `(() => {
   const st = await js(`var o={}; document.querySelectorAll('[data-provider]').forEach(function(r){ o[r.dataset.provider]=r.dataset.state; }); return JSON.stringify(o);`);
   const s = JSON.parse(st);
   ok('each provider\'s chip: Working, Down, At its cap, Slow, No key', s.alpaca === 'Working' && s.finnhub === 'Down' && s.yahoo === 'At its cap' && s.groq === 'Slow' && s.public === 'No key' && s.tiingo === 'No key', st);
-  ok('FRED and ALFRED: ALFRED working with its calls today and no bar; FRED refused', s.alfred === 'Working' && s.fred === 'Refused' && await js(`var r=document.querySelector('[data-provider="alfred"]'); return /17 today/.test(r.innerText) && !r.querySelector('.qs-bar') && /140 ms/.test(r.innerText);`), st);
+  ok('FRED and ALFRED: ALFRED working with its calls today and no bar; FRED refused', s.alfred === 'Working' && s.fred === 'Refused' && await js(`var r=document.querySelector('[data-provider="alfred"]'); return /17 today/.test(r.innerText) && !r.querySelector('.qs-bar') && /140 ms/.test(r.title);`), st);
   ok('today\'s calls against the cap, with a thin bar', await js(`var r=document.querySelector('[data-provider="alpaca"]'); return /120 \\/ 30,000 today/.test(r.innerText) && !!r.querySelector('.qs-bar i');`));
-  ok('median answer time shown', await js(`return /180 ms/.test(document.querySelector('[data-provider="alpaca"]').innerText);`));
+  ok('median answer time shown', await js(`return /180 ms/.test(document.querySelector('[data-provider="alpaca"]').title);`));
   ok('the corrections log', await js(`return /NVDA price: 190 → 168.9 \\(finnhub, outlier\\)/.test(document.querySelector('.ctl-status').innerText);`));
   ok('the Alpaca stream authenticated and subscribed SPY and QQQ first', await until(`window.__ws.state.sent.some(function(m){ return m.action==='subscribe' && m.trades[0]==='SPY' && m.trades[1]==='QQQ'; })`, 8000));
   ok('SPY shows a price from the stream, labelled LIVE', await until(`(document.querySelector('[data-qs-prices] [data-sym="SPY"]')||{}).dataset && document.querySelector('[data-qs-prices] [data-sym="SPY"]').dataset.label === 'LIVE'`, 8000));
