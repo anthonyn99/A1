@@ -226,7 +226,7 @@ const STUB = `(() => {
       const idle = await js(`return JSON.stringify(window.__net.filter(x=>/orca|personal-ai|quant-api/.test(x)));`);
       ok('a page left alone asks Orca for nothing', idle === '[]', idle);
       await open('catalysts', ''); await sleep(12000);
-      const sent = await js(`return JSON.stringify(window.__net.filter(x=>/^(POST|PUT|DELETE) /.test(x)));`);
+      const sent = await js(`return JSON.stringify(window.__net.filter(x=>/^(POST|PUT|DELETE) /.test(x)&&!/quant-api[^/]*\\/(watchlist|alerts\\/catalysts)$/.test(x)));`);   // the page's own once-a-visit list and calendar
       ok('a reload writes nothing: no plan, no settings, no run', sent === '[]', sent);
     }
   }

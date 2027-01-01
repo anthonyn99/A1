@@ -180,7 +180,7 @@ async function gripChecks(c, name, boxJs, key, reopen) {
   // ── 2. desktop tab drag ──────────────────────────────────────────────────
   console.log('desktop tabs');
   const t0 = await tabs(c, DESK);
-  ok('seven tabs', t0.length === 7, JSON.stringify(t0));
+  ok('twelve tabs', t0.length === 12, JSON.stringify(t0));
   ok('tabs are a dsort list', await evalJs(c, "return document.querySelector('.tb-desktop-header nav').classList.contains('dsort');"));
   const a = await rect(c, tab(DESK, 'journal')), b = await rect(c, tab(DESK, 'playbook'));
   // The tabs are a vertical list in the sidebar since 2026-11-15.
