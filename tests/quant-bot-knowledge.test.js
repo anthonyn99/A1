@@ -10,6 +10,20 @@ const { DatabaseSync } = require('node:sqlite');
 const worker = import('../workers3/quant-bot/worker.js');
 const key = 'orca_sk_fixture_knowledge';
 
+test('a source keeps what became of its latest ideas: capped, https links only, and a post without them changes nothing', async (t) => {
+  const { app, env } = await fixture(t);
+  const call = (m, body) => app.fetch(new Request('https://q.test/sources', { method: m, headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }), env, { waitUntil() {} }).then((r) => r.json());
+  const row = { id: 'alvarez', name: 'Alvarez', url: 'https://a.test/', terms: 'open', every: 7, studied: 2 };
+  const done = Array.from({ length: 20 }, (_, i) => ({ title: 'Idea ' + i, url: i ? 'https://a.test/' + i : 'javascript:x', at: 5, why: 'No rule', lessons: i ? [] : ['k-a'] }));
+  assert.equal((await call('POST', { sources: [{ ...row, done }] })).n, 1);
+  const s = (await call('GET')).sources[0];
+  assert.equal(s.done.length, 12);
+  assert.deepEqual(s.done[0], { title: 'Idea 0', url: null, at: 5, why: 'No rule', lessons: ['k-a'] });
+  await call('POST', { sources: [{ ...row, studied: 3 }] });
+  const s2 = (await call('GET')).sources[0];
+  assert.equal(s2.studied, 3); assert.equal(s2.done.length, 12, 'an older PC that sends none keeps them');
+});
+
 async function fixture(t) {
   const conn = new DatabaseSync(':memory:');
   t.after(() => conn.close());
