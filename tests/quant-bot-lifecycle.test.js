@@ -523,7 +523,7 @@ test('shadow: a buy-at-the-close strategy goes to shadow, gets its daily record,
   assert.equal(one.twin, false); assert.equal(one.live, true); assert.equal(one.asOf, ny(MON, '15:56')); assert.equal(one.entryAt, 'close'); assert.equal(one.exitAtOpen, true);
   assert.deepEqual(one.days.map((d) => [d.day, d.trades, d.wins, d.pnl]), [[MON, 0, 0, 0], [FRI, 2, 1, 7.5]]);   // newest first
   assert.deepEqual(one.open.map((p) => [p.symbol, p.mark, p.pnl]), [['AMD', 106, 9]]);
-  assert.deepEqual(one.recent.map((x) => x.symbol), ['AMD', 'MU']);
+  assert.deepEqual(one.days[1].list.map((x) => x.symbol), ['AMD', 'MU']); assert.equal(one.recent, undefined);   // sent once, in its day
   assert.equal(one.summary.pnl, 7.5); assert.equal(one.summary.trades, 2); assert.equal(one.summary.pf, 2.5); assert.equal(one.summary.upDays, 1);
   assert.equal(one.summary.open, 1); assert.equal(one.summary.openPnl, 9); assert.equal(one.summary.total, 16.5);
   assert.equal(one.backtest.trades, 40956);

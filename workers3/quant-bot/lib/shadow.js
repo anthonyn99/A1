@@ -229,13 +229,12 @@ export async function getShadow({ DB }, req = null, now = Date.now()) {
     let kept = null; try { kept = s.summary ? JSON.parse(s.summary) : null; } catch (e) { kept = null; }
     const sum = kept && s.t_days != null ? { ...kept, days: s.t_days, trades: s.t_trades, wins: s.t_wins, grossWin: s.gross_win, grossLoss: s.gross_loss, pnl: s.t_pnl }
       : recordSummary(days.map((d) => ({ day: d.day, pnl: d.pnl, trades: d.list })));
-    const recent = days.flatMap((d) => d.list).sort((a, b) => (b.exitT || 0) - (a.exitT || 0)).slice(0, 100);
     out.push({ id: s.id, version: s.version, name: s.name, stage: s.stage, twin: s.stage !== 'shadow', since: s.stage === 'shadow' ? s.since ?? s.updated : s.trial_from ?? s.since ?? s.updated,
       why: s.why || null, thesis: spec.thesis || null, style: spec.horizon || null, side: spec.side || null, timeframe: spec.timeframe || null,
       entryAt: spec.entryAt || 'open', exitAtOpen: ((spec.exit && spec.exit.any) || []).some((x) => x && x.bars != null && x.at === 'open'),
       asOf: s.as_of || null, live: !!s.live,
       backtest: s.report ? (({ trades, winRate, profitFactor, expectancy, cagr, maxDD }) => ({ trades, winRate, pf: profitFactor, expectancy, cagr, maxDD }))(JSON.parse(s.report)) : null,
-      summary: viewSummary(sum, open), open, recent, days: days.reverse() });
+      summary: viewSummary(sum, open), open, days: days.reverse() });   // its newest trades are in `days` (the page lists them: A1-Priv data/cortex.js withRecent)
   }
   return new Response(JSON.stringify({ ok: true, strategies: out, cap: SHADOW_CAP }), { status: 200, headers });
 }
