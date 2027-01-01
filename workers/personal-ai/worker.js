@@ -3818,7 +3818,7 @@ export async function ytRest(first, { ask, max = YT_MAX, stated = 0 }) {
   }
   const seen = new Set(), own = videos.filter((v) => !seen.has(v.id) && seen.add(v.id));
   if (own.length && own.length % 100 === 0 && stated > own.length && own.length < max) partial = true;
-  return { videos: own, partial };
+  return { videos: own, partial, more: partial || queue.length > 0 || own.length > max };
 }
 async function handleYtPlaylist(url, ctx) {
   const list = url.searchParams.get('list') || '';
@@ -3845,9 +3845,9 @@ async function handleYtPlaylist(url, ctx) {
       return r.ok ? await r.json() : null;
     } catch (e) { return null; }
   };
-  const all = ver ? await ytRest(out, { ask, stated: ytStated(d) }) : { videos: out.videos, partial: out.tokens.length > 0 };
+  const all = ver ? await ytRest(out, { ask, stated: ytStated(d) }) : { videos: out.videos, partial: out.tokens.length > 0, more: out.tokens.length > 0 };
   const videos = all.videos.slice(0, YT_MAX), partial = all.partial;
-  const body = JSON.stringify({ ok: true, list, title: String((md && md.title) || '').slice(0, 120), videos, more: partial || all.videos.length >= YT_MAX, ...(partial ? { partial: true } : {}) });
+  const body = JSON.stringify({ ok: true, list, title: String((md && md.title) || '').slice(0, 120), videos, more: all.more, ...(partial ? { partial: true } : {}) });
   if (ctx && !partial) ctx.waitUntil(cache.put(ckey, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + YT_CACHE_S } })));
   return new Response(body, { headers: { 'Content-Type': 'application/json', ...cors() } });
 }
@@ -4223,7 +4223,7 @@ export function contentYouTube(list, match) {
     if (h !== 'youtube.com' && h !== 'youtu.be' && h !== 'music.youtube.com') continue;
     const list = u.searchParams.get('list'), sh = u.pathname.match(/^\/(?:shorts|embed|live)\/([A-Za-z0-9_-]{11})/);
     const video = h === 'youtu.be' ? (u.pathname.match(/^\/([A-Za-z0-9_-]{11})/) || [])[1] || null : sh ? sh[1] : /^[A-Za-z0-9_-]{11}$/.test(u.searchParams.get('v') || '') ? u.searchParams.get('v') : null;
-    const okList = /^[A-Za-z0-9_-]{10,64}$/.test(list || '') ? list : null;
+    const okList = /^[A-Za-z0-9_-]{10,64}$/.test(list || '') && !/^(RD|UL|LL|WL)/.test(list) ? list : null;   // a Mix or a private list cannot be read: its one video is
     if (okList || video) out.push({ title: String(it.title || it.name || '').slice(0, 120), list: okList, video: okList ? null : video });
   }
   return out;
