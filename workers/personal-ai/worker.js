@@ -4599,6 +4599,9 @@ const REPORT_KINDS = {
   // 2027-01-01). `text` is the verdict and every unit's dated lines; checkEvents then looks the dates up.
   events: {
     maxOut: 6144, stagger: 12000, deadline: 50000,
+    // No schema on any model: with one, 3.5-flash-lite and 2.5-flash both returned an empty list for a report naming CES, AMD's
+    // keynote and TSMC's revenue; with the shape in the prompt all three Gemini models found them (2027-01-01).
+    models: ['gemini-3.5-flash-lite~none', 'gemini-3.1-flash-lite~none', 'gemini-2.5-flash~none', '@cf/meta/llama-4-scout-17b-16e-instruct~none'],
     intro: 'You read a trading report (its verdict, then notes from the separate analysts behind it) and list the upcoming scheduled events a stock trader should have on a calendar.',
     schema: ROBJ({
       read: RS,
@@ -4733,9 +4736,9 @@ export function readEventChecks(text, n) {
   }
   return out.some(Boolean) ? out : null;
 }
-async function checkEvents(events, key, ms = 42000) {
+async function checkEvents(events, key, why, ms = 42000) {
   if (!events.length) return true;
-  if (!key) return false;
+  if (!key) { why.push('no key'); return false; }
   const end = Date.now() + ms, today = new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   const prompt = eventCheckPrompt(events, today);
   for (const model of EVENT_CHECK_MODELS) {
@@ -4747,15 +4750,15 @@ async function checkEvents(events, key, ms = 42000) {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(Math.min(28000, left)),
         body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0, maxOutputTokens: 4096, ...(tc ? { thinkingConfig: tc } : {}) } }),
       });
-      if (!r.ok) continue;
+      if (!r.ok) { why.push(model + ': ' + r.status + ' ' + (await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 220)); continue; }
       const c = ((await r.json()).candidates || [])[0], g = c && c.groundingMetadata;
       // An answer that searched nothing is the model's memory, not a check.
-      if (!g || !((g.webSearchQueries || []).length || (g.groundingChunks || []).length)) continue;
+      if (!g || !((g.webSearchQueries || []).length || (g.groundingChunks || []).length)) { why.push(model + ': did not search'); continue; }
       const got = readEventChecks(((c.content && c.content.parts) || []).filter((p) => p && !p.thought).map((p) => p.text || '').join(''), events.length);
-      if (!got) continue;
+      if (!got) { why.push(model + ': unreadable answer'); continue; }
       events.forEach((e, i) => Object.assign(e, got[i] || { check: 'unknown' }));
       return true;
-    } catch (e) { /* timed out or unreachable: the next model */ }
+    } catch (e) { why.push(model + ': ' + ((e && e.name) || 'error')); }
   }
   return false;
 }
@@ -4800,14 +4803,15 @@ async function handleReport(body, env) {
       const [name, own] = id.split('~');
       return [name, { ...base, ...formFor(pin ? mode : (['full', 'lite', 'none'].includes(own) ? own : mode)) }];
     };
-    const r = await runStaggered(pin ? [pin] : REPORT_MODELS, keyFor(env, 'tony'), base);
+    const r = await runStaggered(pin ? [pin] : K.models || REPORT_MODELS, keyFor(env, 'tony'), base);
     // The id names the model that answered, without its schema form.
     if (r.model) r.model = String(r.model).split('~')[0];
     // A "soft" answer failed the check (no drivers, ...): never shown as a dashboard, never cached.
     if (r.soft) return json({ ok: false, error: 'no model returned a usable dashboard', detail: (r.errs || []).slice(-3).join(' | '), tried: r.tried || [] }, 503);
     const digest = normalizeReport(r.value, K.schema);
-    if (kind === 'events') digest.checked = await checkEvents(digest.events, keyFor(env, 'tony'));
-    const out = JSON.stringify({ ok: true, kind, id, digest, model: r.model, ms: Date.now() - t0, builtAt: Date.now() });
+    const why = [];
+    if (kind === 'events') digest.checked = await checkEvents(digest.events, keyFor(env, 'tony'), why);
+    const out = JSON.stringify({ ok: true, kind, id, digest, model: r.model, ms: Date.now() - t0, builtAt: Date.now(), ...(why.length ? { unchecked: why } : {}) });
     // Events nobody could look up are kept an hour, so the page's next visit tries again.
     if (!pin && kv) await kv.put(key, out, { expirationTtl: digest.checked === false ? 3600 : REPORT_TTL }).catch(() => {});
     return new Response(out, { headers: { 'Content-Type': 'application/json', 'X-Cache': 'MISS', ...cors() } });
@@ -4828,7 +4832,7 @@ export default {
       return json({
         ok: true,
         service: 'personal-ai',
-        version: 59, // bump when verifying a deploy went live
+        version: 60, // bump when verifying a deploy went live
         features: ['tradehub-report', 'tradehub-debrief', 'tradehub-events', 'content-new','list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
         quoteModels: { orca: QUOTE_ORCA_MODELS, gemini: QUOTE_GEMINI_MODELS },
         fuelModels: { orcaVision: FUEL_ORCA_VISION, orca: FUEL_ORCA_TEXT, gemini: FUEL_GEMINI_MODELS },
