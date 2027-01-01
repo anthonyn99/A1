@@ -14,19 +14,30 @@ export const SEC_RATE = 27.80 / 1e6;      // dollars per dollar sold
 export const TAF_PER_SHARE = 0.000166;    // dollars per share sold
 export const TAF_MAX = 8.30;              // per trade
 
+/* ── a cent on split-adjusted bars (Tony 2027-01-01) ────────────────────────────────────────────────────────────
+ * Old bars are divided by every split since, so a stock that traded at $800 before an 8-for-1 reads $100: one real cent a
+ * share is an eighth of a cent there, and each real share is eight. Charging a whole cent made old trades in stocks that
+ * split look dearer than they were (and cheaper after a reverse split). `splits` = quant-api's [{ ex, ratio }]. */
+/** What one real cent (and one real share's fee) is worth on `date`'s split-adjusted price: 1 when nothing split since. */
+export function centOn(splits, date) {
+  let r = 1;
+  for (const s of splits || []) if (s && s.ratio > 0 && s.ex > date) r *= s.ratio;
+  return 1 / r;
+}
+
 /** The regulatory fees on one fill: `SEC_RATE·value + min(TAF·shares, TAF_MAX)`
- *  on a sell, nothing on a buy. */
-export function feesOf(side, shares, price) {
+ *  on a sell, nothing on a buy. `cent` = centOn(...): the shares that really traded that day are `shares · cent`. */
+export function feesOf(side, shares, price, cent = 1) {
   if (side !== 'sell' || !(shares > 0) || !(price > 0)) return 0;
-  return SEC_RATE * shares * price + Math.min(TAF_PER_SHARE * shares, TAF_MAX);
+  return SEC_RATE * shares * price + Math.min(TAF_PER_SHARE * shares * cent, TAF_MAX);
 }
 
 /** A round trip's cost per share, entry and exit together: slippage both ways
  *  plus the sell side's fees at `price` (the cap ignored: it binds only past
  *  50,000 shares). */
-export function roundTripPerShare(price, { slippageCents = SLIPPAGE_CENTS, fees = 'webull' } = {}) {
-  const slip = 2 * slippageCents / 100;
-  return slip + (fees === 'webull' ? SEC_RATE * price + TAF_PER_SHARE : 0);
+export function roundTripPerShare(price, { slippageCents = SLIPPAGE_CENTS, fees = 'webull', cent = 1 } = {}) {
+  const slip = 2 * slippageCents / 100 * cent;
+  return slip + (fees === 'webull' ? SEC_RATE * price + TAF_PER_SHARE * cent : 0);
 }
 
 /** A round trip's cost in R: the cost per share over the risk per share. */
@@ -55,7 +66,7 @@ export function liquidityOf(daily, days = LIQ_DAYS) {
 
 /** Dollars a share one fill gives up: the half-spread plus the impact of `notional` dollars, never under the floor. */
 export function slipPerShare(price, liq, { slippageCents = SLIPPAGE_CENTS, notional = 1000 } = {}) {
-  const floor = Math.max(0, slippageCents) / 100;
+  const floor = Math.max(0, slippageCents) / 100 * ((liq && liq.cent) || 1);
   if (!(price > 0) || !liq || !(liq.adv > 0)) return floor;
   const impactBps = IMPACT_ETA * (liq.sigma || 0.02) * Math.sqrt(Math.max(0, notional) / liq.adv) * 1e4;
   return Math.max(floor, price * (liq.halfSpreadBps + impactBps) / 1e4);
@@ -88,23 +99,29 @@ export function liquiditySeries(daily, days = LIQ_DAYS) {
   seriesMemo.set(daily, { days, n: daily.length, s });
   return s;
 }
-/** { SYM: liquiditySeries(daily[SYM]) } for every symbol with daily bars (simulate's point-in-time `liquidity`). */
-export function liquiditySeriesMap(dailyBySym) {
+/** { SYM: liquiditySeries(daily[SYM]) } for every symbol with daily bars (simulate's point-in-time `liquidity`).
+ *  `splits` = { SYM: [{ ex, ratio }] }: each fill's cent is then that day's real one (centOn). */
+export function liquiditySeriesMap(dailyBySym, splits = null) {
   const out = {};
-  for (const [s, d] of Object.entries(dailyBySym || {})) { const l = liquiditySeries(d); if (l.dates.length) out[s] = l; }
+  for (const [s, d] of Object.entries(dailyBySym || {})) { const l = liquiditySeries(d); if (l.dates.length) out[s] = splits && splits[s] && splits[s].length ? { ...l, splits: splits[s] } : l; }
   return out;
 }
+/** The New York date of a fill at `t` (`daily`: `t` is a daily bar's time). */
+export const fillDay = (t, daily) => (daily ? dayOfDaily(t) : nyClock(t).date);
+/** One real cent at `t` for a series of liquiditySeriesMap (1 without splits). */
+export const centAt = (liq, t, { daily = false } = {}) => (liq && liq.splits ? centOn(liq.splits, fillDay(t, daily)) : 1);
 /** The liquidity a fill at `t` may use: a series' value through the session before the fill's date (null when there
  *  are not yet enough sessions), or a single liquidityOf value as it is. `daily`: `t` is a daily bar's time. */
 export function liquidityAt(liq, t, { daily = false } = {}) {
   if (!liq || !Array.isArray(liq.dates)) return liq || null;
-  const d = daily ? dayOfDaily(t) : nyClock(t).date, ds = liq.dates;
+  const d = fillDay(t, daily), ds = liq.dates, cent = liq.splits ? centOn(liq.splits, d) : 1;
   let lo = 0, hi = ds.length - 1, hit = -1;
   while (lo <= hi) { const mid = (lo + hi) >> 1; if (ds[mid] < d) { hit = mid; lo = mid + 1; } else hi = mid - 1; }
-  return hit < 0 ? null : liq.vals[hit];
+  const v = hit < 0 ? null : liq.vals[hit];
+  return cent === 1 ? v : { ...(v || { adv: 0, sigma: 0, halfSpreadBps: 0 }), cent };   // too few sessions yet: the floor alone, on that day's cent
 }
 /** A liquidity (single or series) with its spread and volatility `x` times worse: the cost stress. */
 export function scaleLiquidity(liq, x) {
   const one = (l) => (l ? { ...l, halfSpreadBps: l.halfSpreadBps * x, sigma: l.sigma * x } : l);
-  return liq && Array.isArray(liq.dates) ? { dates: liq.dates, vals: liq.vals.map(one) } : one(liq);
+  return liq && Array.isArray(liq.dates) ? { ...liq, vals: liq.vals.map(one) } : one(liq);
 }

@@ -199,7 +199,7 @@ async function route(req, env, url, ctx) {
   if (m === 'GET' && p === '/bars/many') return barsMany(env, url, ctx);
   if (m === 'GET' && p === '/splits') {   // the page joins bars from different reads by these (lib/splits.js)
     const sym = String(url.searchParams.get('symbol') || '').trim().toUpperCase(), now = Date.now(), L = await Ledger.load(env, now);
-    try { return json({ ok: true, symbol: sym, splits: await getSplits(L, env, sym, now) }); } finally { await later(ctx, L.flush(ctx)); }
+    try { return json({ ok: true, symbol: sym, splits: await getSplits(L, env, sym, now, { years: Math.max(0, Math.min(15, Math.floor(Number(url.searchParams.get('years')) || 0))) }) }); } finally { await later(ctx, L.flush(ctx)); }
   }
   if (m === 'GET' && p === '/stream-keys') {
     return json({

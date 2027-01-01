@@ -72,7 +72,7 @@ export function recycler({ rc, pos, wait, pendOut, trades, lastClose, sectorOf, 
     const px = long ? Math.max(b.o, cp) : Math.min(b.o, cp);
     q.step++;
     if (rc.back === 'hold') { q.raise = long ? px - q.riskPS : px + q.riskPS; return false; }
-    const fill = long ? sell(px, sym) : buy(px, sym), fee = long ? feeOf('sell', q.shares, fill) : 0;
+    const fill = long ? sell(px, sym) : buy(px, sym), fee = long ? feeOf('sell', q.shares, fill, sym) : 0;
     pay(long ? q.shares * fill - fee : -q.shares * fill);
     q.realized += (long ? fill - q.entry : q.entry - fill) * q.shares - fee - q.entryFee; q.entryFee = 0;
     q.entry0 ??= q.entry; q.legs ??= 1; q.hi0 = Math.max(q.hi0 ?? q.hi, q.hi, px); q.lo0 = Math.min(q.lo0 ?? q.lo, q.lo, px);
@@ -87,7 +87,7 @@ export function recycler({ rc, pos, wait, pendOut, trades, lastClose, sectorOf, 
   function rebuy(sym, px) {
     const q = wait.get(sym), long = q.side === 'long', fill = long ? buy(px, sym) : sell(px, sym);
     if ((long ? fill >= q.target : fill <= q.target) || (!uncapped && q.shares * fill * 0.95 > free())) return false;
-    q.entryFee = long ? 0 : feeOf('sell', q.shares, fill);
+    q.entryFee = long ? 0 : feeOf('sell', q.shares, fill, sym);
     pay(long ? -q.shares * fill : q.shares * fill - q.entryFee);
     Object.assign(q, { entry: fill, stop: long ? fill - q.riskPS : fill + q.riskPS, hi: fill, lo: fill, legs: q.legs + 1, again: false });
     wait.delete(sym); pos.set(sym, q); lastClose.set(sym, px);

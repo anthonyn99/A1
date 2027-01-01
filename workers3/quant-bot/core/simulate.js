@@ -14,7 +14,7 @@
 // exit `at: 'open'` leaves at the open N bars after the entry bar: { bars: 1, at: 'open' } is the overnight hold.
 import { seriesContext, evalRule, mirrorRule, marginOf, series, setupInvalid, setupOf } from './strategy-rules.js';
 import { atr } from './indicators.js';
-import { feesOf, slipPerShare, liquidityAt } from './costs.js';
+import { feesOf, slipPerShare, liquidityAt, centAt } from './costs.js';
 import { nyClock, OPEN, tradeDate } from './clock.js';
 import { mondayOf } from './weekly.js'; import { leanOn } from './market-forecast.js';
 import { CAPITAL, DAY_WINDOW, STRATEGY_V2, hhmm, isStop, isTarget, isTime, riskValueOf, sessionsOf } from './strategy.js';
@@ -200,12 +200,13 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
   const slipCents = (spec.costs && spec.costs.slippageCents) || 0, notional = uncapped ? uncapped.notional : capital / Math.max(1, spec.maxPositions || 1);
   // D6: a scalp pays every fill's slippage x1.5 (core/scalp.js costXOf), as the Gate judges it.
   const costX = costXOf(spec), slipOf = (sym, px) => { const l = liquidity && liquidity[sym] ? liquidityAt(liquidity[sym], tNow, { daily: !intraday }) : null; return costX * xNow * (l ? slipPerShare(px, l, { slippageCents: slipCents, notional }) : slip); };
+  const feeOf = (side, k, px, sym) => feesOf(side, k, px, centAt(liquidity && liquidity[sym], tNow, { daily: !intraday }));
   const buy = (px, sym) => px + slipOf(sym, px), sell = (px, sym) => Math.max(0.0001, px - slipOf(sym, px));
 
   function close(sym, px, t, reason) {
     const q = pos.get(sym), long = q.side === 'long';
     const fill = long ? sell(px, sym) : buy(px, sym);
-    const fee = long ? (fees ? feesOf('sell', q.shares, fill) : 0) : 0;
+    const fee = long ? (fees ? feeOf('sell', q.shares, fill, sym) : 0) : 0;
     if (long) cash += q.shares * fill - fee; else cash -= q.shares * fill;
     const pnl = (long ? fill - q.entry : q.entry - fill) * q.shares - fee - q.entryFee + q.realized;
     if (q.legs) return void (pos.delete(sym), pendOut.delete(sym), record(sym, q, fill, t, reason, pnl));
@@ -217,7 +218,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     pos.delete(sym);
     pendOut.delete(sym);
   }
-  const { record, bank, endWait, waitBar, idle, raise } = recycler({ rc, pos, wait, pendOut, trades, lastClose, sectorOf, buy, sell, uncapped, feeOf: fees ? feesOf : () => 0, pay: (x) => { cash += x; }, free: () => free(), intrabar: (...a) => intrabar(...a) });
+  const { record, bank, endWait, waitBar, idle, raise } = recycler({ rc, pos, wait, pendOut, trades, lastClose, sectorOf, buy, sell, uncapped, feeOf: fees ? feeOf : () => 0, pay: (x) => { cash += x; }, free: () => free(), intrabar: (...a) => intrabar(...a) });
   function targetShares(px, riskPS, eq) {
     if (uncapped) return Math.max(1, Math.floor(uncapped.notional / px));
     const k = spec.sizing.kind, v = riskValueOf(spec.sizing);
@@ -255,7 +256,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     if (!uncapped) shares = Math.min(shares, Math.floor(free() / px));
     if (caps && caps.maxDeployed > 0) { let used = 0; for (const q of pos.values()) used += q.shares * q.entry; shares = Math.min(shares, Math.floor(Math.max(0, caps.maxDeployed - used) / px)); }   // E1e: the deployed cap
     if (shares < 1) return false;
-    const entryFee = !long && fees ? feesOf('sell', shares, px) : 0;
+    const entryFee = !long && fees ? feeOf('sell', shares, px, sym) : 0;
     if (long) cash -= shares * px; else cash += shares * px - entryFee;
     const reg = p.S.regime && p.S.regime.label ? p.S.regime.label[iSig] : null;
     lastClose.set(sym, at);   // marked at its fill until this bar closes
@@ -275,7 +276,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     if (capLo < q.lo) q.lo = capLo;
     if (q.stop != null && (long ? b.o <= q.stop : b.o >= q.stop)) return close(sym, b.o, b.t, 'stop');
     if (q.stop != null && (long ? b.l <= q.stop : b.h >= q.stop)) return close(sym, q.stop, b.t, 'stop');
-    if (so && !q.full) { const k = scaleStep(q, b, so, long ? (px) => sell(px, sym) : (px) => buy(px, sym), fees ? feesOf : null); if (k) cash += long ? k.k * k.fill - k.fee : -k.k * k.fill; }   // AQ7
+    if (so && !q.full) { const k = scaleStep(q, b, so, long ? (px) => sell(px, sym) : (px) => buy(px, sym), fees ? (x, k, px) => feeOf(x, k, px, sym) : null); if (k) cash += long ? k.k * k.fill - k.fee : -k.k * k.fill; }   // AQ7
     if (q.levels && bank(sym, b)) return;   // exit.recycle: the checkpoint, before the target
     if (q.target != null && (long ? b.o >= q.target : b.o <= q.target)) return close(sym, b.o, b.t, 'target');
     if (q.target != null && (long ? b.h >= q.target : b.l <= q.target)) return close(sym, q.target, b.t, 'target');
@@ -305,7 +306,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
         if (!diff || want < 1) continue;
         const long = q.side === 'long', grow = diff > 0, px = long === grow ? buy(b.o, sym) : sell(b.o, sym), k = Math.abs(diff);
         if (grow && k * px > free()) continue;
-        const fee = (long && !grow) || (!long && grow) ? (fees ? feesOf('sell', k, px) : 0) : 0;
+        const fee = (long && !grow) || (!long && grow) ? (fees ? feeOf('sell', k, px, sym) : 0) : 0;
         if (long) cash += grow ? -k * px : k * px - fee; else cash += grow ? k * px - fee : -k * px;
         if (grow) { q.entry = (q.entry * q.shares + px * k) / (q.shares + k); q.entryFee += fee; }
         else q.realized += (long ? px - q.entry : q.entry - px) * k - fee;   // the trimmed shares' result stays on the trade

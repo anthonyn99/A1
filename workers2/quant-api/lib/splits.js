@@ -40,12 +40,12 @@ const shape = (list) => {
   return [...seen.values()].sort((a, b) => (a.ex < b.ex ? -1 : 1)).map((s) => ({ t: nyMidnight(s.ex), ratio: s.ratio, ex: s.ex }));
 };
 
-export async function getSplits(L, env, sym, now = Date.now(), { cache = globalThis.caches && globalThis.caches.default } = {}) {
+export async function getSplits(L, env, sym, now = Date.now(), { years = 0, cache = globalThis.caches && globalThis.caches.default } = {}) {
   sym = String(sym || '').toUpperCase();
   if (!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(sym)) return [];
-  const key = `https://quant-api.cache/splits?s=${encodeURIComponent(sym)}&d=${nyDate(now)}`;
+  const key = `https://quant-api.cache/splits?s=${encodeURIComponent(sym)}&d=${nyDate(now)}${years ? '&y=' + years : ''}`, back = years ? Math.ceil(years * 365.25) : SPLITS_BACK_DAYS;
   if (cache) { try { const hit = await cache.match(key); if (hit) return await hit.json(); } catch (e) { /* ask again */ } }
-  const start = nyDate(now - SPLITS_BACK_DAYS * DAY), end = nyDate(now + 30 * DAY);
+  const start = nyDate(now - back * DAY), end = nyDate(now + 30 * DAY);
   // Tony 2026-11-20 (SNDK's 8-for-1, "loading SNDK again loaded back the chart BEFORE the price cut"): Alpaca's
   // corporate actions can answer with NO split for days after one goes ex, and an empty answer used to stop
   // here (Yahoo never asked, the empty list cached 6 h), so the chart stayed on the old basis. Both sources are
@@ -54,7 +54,7 @@ export async function getSplits(L, env, sym, now = Date.now(), { cache = globalT
   const [a, y] = await Promise.all([
     env.ALPACA_KEY && env.ALPACA_SECRET ? ask(async () => fromAlpaca(await call(L, 'alpaca', `https://data.alpaca.markets/v1/corporate-actions?symbols=${encodeURIComponent(sym)}&types=forward_split,reverse_split&start=${start}&end=${end}&limit=1000`,
       { headers: { 'APCA-API-KEY-ID': env.ALPACA_KEY, 'APCA-API-SECRET-KEY': env.ALPACA_SECRET, accept: 'application/json' } }), sym)) : null,
-    ask(async () => fromYahoo(await call(L, 'yahoo', `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooP.ysym(sym))}?period1=${Math.floor((now - SPLITS_BACK_DAYS * DAY) / 1000)}&period2=${Math.ceil(now / 1000)}&interval=1d&events=split`,
+    ask(async () => fromYahoo(await call(L, 'yahoo', `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooP.ysym(sym))}?period1=${Math.floor((now - back * DAY) / 1000)}&period2=${Math.ceil(now / 1000)}&interval=1d&events=split`,
       { headers: { 'user-agent': UA_BROWSER, accept: 'application/json' } }))),
   ]);
   if (!a && !y) return [];
