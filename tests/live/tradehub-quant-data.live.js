@@ -174,11 +174,9 @@ const PAGE_SETUP = `(() => {
     return Object.keys(s).length===6 && s.orca.dataset.state==='Connected' && s.pc.dataset.state==='Off or asleep' && s.cloud.dataset.state==='Ready' && /2 \\/ 10 runs today/.test(s.cloud.innerText) && !!s.cloud.querySelector('.qs-bar i') && s.daily.dataset.state==='Done' && /in the cloud/.test(s.daily.innerText) && s.weekly.dataset.state==='None yet'; })()`, 15000),
     await js(`return (document.querySelector('[data-qs-orca]')||{}).innerText;`));
 
-  const scrolled = `[...document.querySelectorAll('*')].reduce(function(a,e){ return Math.max(a, e.scrollTop); }, 0)`;
-  await js(`document.querySelector('[data-qs-corr-more]').scrollIntoView({block:'center'}); window.__y=${scrolled}; document.querySelector('[data-qs-corr-more]').click(); 1`); await sleep(400);
-  ok('Show all corrections: opens them, and the page stays where it was', await js(`return window.__y>100 && Math.abs(${scrolled}-window.__y)<3 && document.querySelectorAll('[data-qs-corrections]>div').length===31;`), await js(`return window.__y+' -> '+${scrolled};`));
-  await js(`document.querySelector('[data-qs-corr-more]').scrollIntoView({block:'center'}); window.__y=${scrolled}; document.querySelector('[data-qs-corr-more]').click(); 1`); await sleep(400);
-  ok('...and Show fewer never goes to the top', await js(`return ${scrolled}>100 && document.querySelectorAll('[data-qs-corrections]>div').length===3;`), await js(`return window.__y+' -> '+${scrolled};`));
+  ok('Corrections: every one listed, in an outlined box that scrolls inside', await js(`var e=document.querySelector('[data-qs-corrections]'); return e.children.length===31 && e.scrollHeight>e.clientHeight+50 && e.clientHeight<=300 && getComputedStyle(e).overflowY==='auto' && getComputedStyle(e.closest('.qs-box')).borderTopWidth==='1px';`));
+  await js(`document.querySelector('[data-qs-corrections]').scrollTop=80; document.querySelector('.qs-top .tb-refresh').click(); 1`); await sleep(1500);
+  ok('...and a refresh keeps the reader\'s place in it', await js(`return document.querySelector('[data-qs-corrections]').scrollTop===80;`));
 
   console.log('\nLayouts');
   for (const [w, h] of [[1280, 900], [820, 1180], [390, 844]]) {
@@ -194,6 +192,8 @@ const PAGE_SETUP = `(() => {
     await shot('quant-status-orca-' + w);
     await js(`document.querySelector('[data-qs-market]').scrollIntoView({block:'start'}); 1`); await sleep(300);
     await shot('quant-status-feeds-' + w);
+    await js(`document.querySelector('.qs-box').scrollIntoView({block:'end'}); 1`); await sleep(300);
+    await shot('quant-status-corr-' + w);
   }
   await size(1280, 900);
   await js(`document.querySelector('[data-qs-show="look"]').click(); 1`);
