@@ -11,6 +11,7 @@
 import { agentStmt, taskStmt, brainStmt, deskChanged, scoutOf, traderOf } from './desk.js';
 import { familyHash, familyOf } from '../core/strategy.js';
 import { ROLES, roleOf } from '../core/roles.js';
+import { leftPaper } from './life-rules.js';
 
 export const LABEL = { premarket: 'Pre-market', midday: 'Midday', postclose: 'Post-close', now: 'On-demand', study: 'Content study', sweep: 'Library sweep' };
 export const EVENTS_KEY = 'desk:events', EVENTS_MAX = 200, FEED_GAP_MS = 15 * 60_000;
@@ -103,7 +104,7 @@ export function eventsReport(events, { specs = new Map() } = {}) {
       t = { agent: 'reporter', kind: 'brief', status: 'done', subject: `Daily brief for ${e.day}` };
     } else if (e.kind === 'stage') {
       const stage = stageOfKey(e.event_key), name = (specs.get(e.strategy + ':' + e.version) || {}).name || e.strategy;
-      if (stage === 'shadow') t = { agent: 'shadow', kind: 'shadow', status: 'done', subject: `${name} into shadow` };
+      if (stage === 'shadow') t = { agent: 'shadow', kind: 'shadow', status: 'done', subject: leftPaper(stage, e.why) ? `${name} off paper, back in shadow` : `${name} into shadow` };
       else if (stage === 'paper' || stage === 'active') t = { agent: 'guardian', kind: 'review', status: 'done', subject: `${name} promoted to ${stage}` };
       else if (stage === 'paused') t = { agent: 'guardian', kind: 'review', status: 'blocked', subject: `${name} paused` };
       else if (stage === 'killed' || stage === 'retired') {

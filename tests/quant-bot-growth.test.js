@@ -56,15 +56,18 @@ test('shadow: an unchanged list costs two index reads, and a reactivation still 
   assert.equal((await ask('W/' + tag)).status, 304);
   const q = f.seen.find((x) => /MAX\(updated\)/.test(x)), plan = f.plan(q, 0);
   assert.match(plan, /shadow_open_at/); assert.match(plan, /strategies_updated/); assert.doesNotMatch(q, /COUNT/);
-  // Stopped, then back: between the stage move and the old record's delete a poll may have stored the move's stamp.
+  // Stopped, then back: the move and the old record's delete are one batch, so no poll can store a stamp between them.
   const key = 'orca_sk_fixture_growth', env = { ...f.env, ALLOWED_KEYS: await sha256Hex(key) };
   const stage = (body) => app.fetch(new Request('https://x/strategies/stage', { method: 'POST', headers: { authorization: 'Bearer ' + key }, body: JSON.stringify({ id: ID, author: 'tony', why: 'fixture', ...body }) }), env);
   assert.equal((await stage({ stage: 'retired' })).status, 200);
-  let between = null; const batch = env.DB.batch;
-  env.DB.batch = async (l) => { const out = await batch(l); if (!between) between = (await ask()).headers.get('etag'); return out; };
+  const stopped = (await ask()).headers.get('etag');
+  const batches = [], batch = env.DB.batch;
+  env.DB.batch = async (l) => { batches.push(l.length); return batch(l); };
   const back = await stage({ stage: 'reactivate' });
   assert.equal(back.status, 200, await back.clone().text());
-  assert.ok(between); assert.notEqual((await ask()).headers.get('etag'), between, 'the delete moves the stamp too');
+  assert.equal(batches.length, 1, 'one batch: all of it or none');
+  assert.equal(f.sql.prepare('SELECT COUNT(*) AS n FROM shadow_open').get().n, 0);
+  assert.notEqual((await ask()).headers.get('etag'), stopped, 'the stamp moves with it');
 });
 
 test('forecasts: open ones come in pages, every row once', async (t) => {

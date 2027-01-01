@@ -11,8 +11,14 @@
 // 40%), or the average R's 90% upper bound below zero, after 15 trades. A kept strategy that stops working (its last
 // `recentN` trades average under `recentMinR`) is stopped too. A stopped strategy is inactive, never deleted: Tony
 // reactivates it for a fresh trial (lib/lifecycle.js postStage 'reactivate'), and the PC re-tests inactive ones weekly.
+// 2027-01-01 (Tony): a strategy these rules take off paper goes back to shadow with a fresh record and can earn its place
+// again (lib/lifecycle.js offPaper); `trialMaxSessions` (too rare to judge) never applies to an invest strategy.
 // Batch 7 F4 (docs/TradeHub/quant-roles.md): each desk's Trader has its own strategy slots (`slots`, inside maxLive):
 // a desk's shadow strategy takes a paper slot only from its own desk, and makes room only by bumping a trial of its own desk.
+/** How the reason of a strategy taken off paper ends (lib/lifecycle.js offPaper); alerts, the Desk and the brief read it. */
+export const BACK_IN_SHADOW = '; back in shadow with a fresh record, and it can earn its paper place again';
+/** Was this stage move a strategy taken off paper and put back in shadow? */
+export const leftPaper = (stage, why) => stage === 'shadow' && String(why || '').endsWith(BACK_IN_SHADOW);
 export const LIFE_DEFAULTS = Object.freeze({
   maxLive: 12, trialMaxSessions: 25, bumpAfter: 8,
   // Batch 12 AQ5: 1 = conviction from the calibrated win chance and payoff (core/forecast.js calibratedConviction, which

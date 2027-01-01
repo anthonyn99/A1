@@ -170,7 +170,7 @@ test('Batch 7 F4: each desk has its own slots; a full desk waits or bumps only i
   earn(conn, 'day-b', { pf: 3 });
   assert.deepEqual((await admit(env, ny(FRI, '10:00'))).filter((m) => m[2] !== 'shadow'), [], 'the Day desk is full: day-b waits, though the pool has room');
   conn.prepare("UPDATE strategy_life SET paper_days = 8, conviction = 0").run();
-  assert.deepEqual(await admit(env, ny(MON, '10:00')), [['day-a', 1, 'retired'], ['day-b', 1, 'paper']], 'it bumps the Day trial, not the Swing one');
+  assert.deepEqual(await admit(env, ny(MON, '10:00')), [['day-a', 1, 'shadow'], ['day-b', 1, 'paper']], 'it bumps the Day trial, not the Swing one');
   assert.equal(stageOf(conn, 'swing-a'), 'paper');
   addStrategy(conn, 'inv-a', { at: 103, extra: { ...daily, horizon: 'invest' } });
   await admit(env, ny(MON, '10:05')); earn(conn, 'inv-a', { pf: 3 });
@@ -195,7 +195,7 @@ test('admission: a full book makes room for an earned shadow record, only after 
   conn.prepare("UPDATE strategy_life SET paper_days = 8 WHERE id IN ('run-0', 'run-1')").run();
   conn.prepare("UPDATE strategy_life SET conviction = 0.2 WHERE id = 'run-0'").run();   // run-0 has a measured edge: kept
   const moved = await admit(env, ny(MON, '10:00'));
-  assert.deepEqual(moved, [['run-1', 1, 'retired'], ['better', 1, 'paper']]);
+  assert.deepEqual(moved, [['run-1', 1, 'shadow'], ['better', 1, 'paper']]);
   assert.match(conn.prepare("SELECT why FROM bot_events WHERE strategy = 'run-1' AND why LIKE 'Made room%'").get().why, /Made room for better: 0 paper trades in 8 sessions/);
   assert.equal(stageOf(conn, 'run-0'), 'paper');
   // a shadow record that has not earned it never bumps anyone
@@ -227,7 +227,7 @@ test('replay: drift kills a paper strategy, a partly evaluated or errored day ju
   ] } });
   assert.equal(res.status, 200);
   assert.equal(stageOf(conn, 'good-one'), 'paper');
-  assert.equal(stageOf(conn, 'bad-one'), 'killed');
+  assert.equal(stageOf(conn, 'bad-one'), 'shadow');
   assert.equal((await request('/lifecycle/replay', { method: 'POST', body: { day: FRI, results: [{ id: 'good-one', version: 1, signals: 0, matched: 0, missedLive: 0, extraLive: 0 }] } })).results[0].already, true);
   cover(conn, MON);
   conn.prepare("INSERT INTO bot_events (event_key, ts, day, kind, why) VALUES ('broker-guard-2026-11-30-1', 1, ?, 'guard', 'three errors')").run(MON);
@@ -250,9 +250,9 @@ test('review: keep, stop, the evidence-based stops, conviction logged, once a da
   const out = await review(env, ny(FRI, '13:06'));
   assert.equal(out.strategies.filter((x) => !x.id.startsWith('scanner-')).length, 5);   // + the 4 Scanner lanes, judged the same way
   assert.equal(stageOf(conn, 'keeper'), 'active');
-  assert.equal(stageOf(conn, 'loser'), 'retired');
-  assert.equal(stageOf(conn, 'coldhand'), 'killed');
-  assert.equal(stageOf(conn, 'deepdd'), 'killed');
+  assert.equal(stageOf(conn, 'loser'), 'shadow');
+  assert.equal(stageOf(conn, 'coldhand'), 'shadow');
+  assert.equal(stageOf(conn, 'deepdd'), 'shadow');
   assert.equal(stageOf(conn, 'drifter'), 'active');
   assert.equal(await review(env, ny(FRI, '13:30')), null);   // once a day
   const keeper = conn.prepare("SELECT * FROM strategy_life WHERE id = 'keeper'").get();
@@ -271,13 +271,13 @@ test('review: keep, stop, the evidence-based stops, conviction logged, once a da
   // the drift rule: an active strategy whose live decisions disagree on over 35% of 15+ signals
   cover(conn, FRI, 14);
   await request('/lifecycle/replay', { method: 'POST', body: { day: FRI, results: [{ id: 'drifter', version: 1, signals: 20, matched: 12, missedLive: 8, extraLive: 0 }] } });
-  assert.equal(stageOf(conn, 'drifter'), 'killed');
+  assert.equal(stageOf(conn, 'drifter'), 'shadow');
   const view = await request('/lifecycle');
   const k = view.strategies.find((s) => s.id === 'keeper');
   assert.equal(k.sizeX, 0.5);   // D8b: the view carries its size factor
   assert.equal(k.trades, 20); assert.ok(Math.abs(k.winRate - 0.65) < 1e-9); assert.ok(Math.abs(k.pf - 130 / 35) < 0.01); assert.equal(k.backtest.expectancyR, 0.3);
-  assert.equal(view.strategies.find((s) => s.id === 'loser').inactive, true);
-  assert.equal(view.strategies.find((s) => s.id === 'loser').canReactivate, true);
+  assert.equal(view.strategies.find((s) => s.id === 'loser').inactive, false);
+  assert.equal(view.strategies.find((s) => s.id === 'loser').stage, 'shadow');
   assert.equal(view.review.day, FRI);
   assert.ok(view.setups.length >= 1);
 });
@@ -610,8 +610,10 @@ test('reactivate: only an inactive strategy, a fresh trial from that moment; Ton
   addStrategy(conn, 'comeback', { stage: 'paper' });
   for (let i = 0; i < 15; i++) addTrade(conn, 'comeback', i, i < 1 ? 5 : -2);
   await review(env, ny(FRI, '13:06'));
-  assert.equal(stageOf(conn, 'comeback'), 'killed');
+  assert.equal(stageOf(conn, 'comeback'), 'shadow');
   const stage = (author, s = 'reactivate') => request('/strategies/stage', { method: 'POST', body: { id: 'comeback', stage: s, why: 'fixture', author } });
+  assert.equal((await stage('tony', 'killed')).status, 200);          // a stop by hand is a real stop
+  assert.equal(stageOf(conn, 'comeback'), 'killed');
   assert.equal((await stage('claude')).status, 403);
   const r = await stage('tony');
   assert.equal(r.stage, 'shadow');                                    // shadow first, as every new strategy
@@ -1075,7 +1077,7 @@ test('E6: a new version that fails hands the slot back to the version it replace
   for (let i = 0; i < 20; i++) addTrade(conn, 'rev-a', 100 + i, i % 2 ? 5 : -10, { version: 2, at: ny(MON, '10:00') });
   const out = await review(env, ny(MON, '16:10'), { force: true });
   const v2 = out.strategies.find((s) => s.id === 'rev-a' && s.version === 2);
-  assert.ok(['retired', 'killed'].includes(v2.stage), JSON.stringify(v2));
+  assert.equal(v2.stage, 'shadow', JSON.stringify(v2));
   assert.deepEqual(v2.reverted, { id: 'rev-a', version: 1, stage: 'paper' });
   assert.equal(stageOf(conn, 'rev-a', 1), 'paper');
   const l1 = conn.prepare("SELECT trial_from, prior_stage FROM strategy_life WHERE id = 'rev-a' AND version = 1").get();
@@ -1157,4 +1159,53 @@ test('2026-12-31: the page counts a trade as soon as it closes, a stopped strate
   const row = conn.prepare("SELECT trades, wins, pnl FROM strategy_life WHERE id = 'gone'").get();
   assert.deepEqual([row.trades, row.wins, row.pnl], [1, 1, 1.89]);
   assert.equal(stageOf(conn, 'gone'), 'retired');
+});
+
+test('Off paper, back in shadow (Tony 2027-01-01): a fresh record, open trades left alone, and the paper place is earned again on new trades only', async (t) => {
+  const { conn, env } = await fixture(t);
+  const { admit, review } = await life;
+  setMode(conn, 'paper');
+  const one = (sql, ...a) => conn.prepare(sql).get(...a);
+  addStrategy(conn, 'returner', { stage: 'paper' });
+  for (let i = 0; i < 20; i++) addTrade(conn, 'returner', i, i < 8 ? 5 : -5);
+  // its uncapped twin looks great: that record must not carry it straight back
+  earn(conn, 'returner', { pf: 4 });
+  conn.prepare("INSERT INTO shadow_days (id, version, day, at, trades, wins, pnl, equity, body) VALUES ('returner', 1, ?, 1, 3, 3, 30, 30, '{}')").run(FRI);
+  const out = (await review(env, ny(FRI, '13:06'))).strategies.find((x) => x.id === 'returner');
+  assert.equal(out.stage, 'shadow'); assert.equal(out.offPaper, true);
+  const l = one("SELECT * FROM strategy_life WHERE id = 'returner'");
+  assert.match(l.why, /^Stopped: the trial did not earn its place: .*20 trades.*; back in shadow with a fresh record, and it can earn its paper place again$/);
+  assert.deepEqual([l.stage, l.trades, l.signals, l.paper_days, l.conviction, l.size_x, l.trial_from, l.since], ['shadow', 0, 0, 0, 0, 1, null, ny(FRI, '13:06')]);
+  assert.equal(one("SELECT COUNT(*) AS n FROM shadow_open WHERE id = 'returner'").n + one("SELECT COUNT(*) AS n FROM shadow_days WHERE id = 'returner'").n, 0);
+  assert.equal(one("SELECT COUNT(*) AS n FROM bot_order_intents WHERE strategy = 'returner'").n, 20, 'its paper trades stay in the Journal');
+  assert.deepEqual(await admit(env, ny(MON, '09:05')), [], 'nothing new earned: it does not bounce back');
+  earn(conn, 'returner', { pf: 2 });
+  assert.ok((await admit(env, ny(MON, '09:10'))).some((m) => m[0] === 'returner' && m[2] === 'paper'), 'new shadow trades earn its place again');
+  cover(conn, MON);
+  const again = (await review(env, ny(MON, '16:06'))).strategies.find((x) => x.id === 'returner');
+  assert.equal(again.stage, 'paper'); assert.equal(again.trades, 0, 'the old losing trades no longer count');
+});
+test('Off paper: a strategy with a newer version waiting in shadow stops, and the newer one carries on; a plain Scanner lane stops as before', async (t) => {
+  const { conn, env } = await fixture(t);
+  const { review } = await life;
+  setMode(conn, 'paper');
+  addStrategy(conn, 'older', { stage: 'paper' }); addStrategy(conn, 'older', { version: 2, stage: 'shadow', at: 900 });
+  for (let i = 0; i < 20; i++) addTrade(conn, 'older', i, i < 8 ? 5 : -5);
+  await review(env, ny(FRI, '13:06'));
+  assert.equal(stageOf(conn, 'older', 1), 'retired'); assert.equal(stageOf(conn, 'older', 2), 'shadow');
+  assert.match(conn.prepare("SELECT why FROM strategy_life WHERE id = 'older' AND version = 1").get().why, /; version 2 carries on in shadow$/);
+  const { reactivateTo } = await life;
+  assert.equal(reactivateTo({ source: 'scanner' }), 'paper');
+});
+test('A paper trial with few trades: an invest strategy is never stopped as too rare; every other desk is; a losing one still is', async () => {
+  const { trialVerdict } = await life, { LIFE_DEFAULTS: L } = await import('../workers3/quant-bot/lib/life-rules.js');
+  const few = { trades: 3, wins: 1, winRate: 0.33, pf: 1, meanR: 0 };
+  assert.equal(trialVerdict(few, 500, L, { horizon: 'invest', timeframe: '1w' }), null);
+  assert.match(trialVerdict(few, 60, L, { horizon: 'swing', timeframe: '1d' }).why, /too rare/);
+  assert.equal(trialVerdict({ trades: 20, wins: 6, winRate: 0.3, pf: 0.7, meanR: -0.2 }, 90, L, { horizon: 'invest', timeframe: '1w' }).stage, 'retired');
+});
+test('Off paper reads as such in the alerts and on the Desk, never as a new shadow strategy', async () => {
+  const { leftPaper, BACK_IN_SHADOW } = await import('../workers3/quant-bot/lib/life-rules.js');
+  assert.equal(leftPaper('shadow', 'Made room for x: 0 paper trades' + BACK_IN_SHADOW), true);
+  assert.equal(leftPaper('shadow', 'Into shadow on 2027-01-04'), false); assert.equal(leftPaper('retired', BACK_IN_SHADOW), false);
 });

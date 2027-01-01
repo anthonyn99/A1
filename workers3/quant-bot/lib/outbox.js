@@ -7,6 +7,7 @@
 import { nyClock } from '../core/clock.js';
 import { issueItems, markSent } from './issues.js';
 import { liveConfigured } from './live.js';
+import { leftPaper } from './life-rules.js';
 
 export const QUANT_API = 'https://quant-api.av1-2.workers.dev';
 export const READ_MAX = 200, RUN_LOOKBACK = 6 * 3_600_000;
@@ -60,6 +61,7 @@ export function eventItem(e) {
     const stage = e.kind === 'edit' ? 'edited' : stageOf(e.event_key);
     // D9b: a promotion (earned paper, kept after its trial) and a strategy stopped (retired, killed) have their own switches.
     if (PROMOTED.has(stage)) return { key: 'ev:' + e.id, type: 'promote', ts: e.ts, title: clip(`Helios: ${e.strategy || 'a strategy'} ${stage === 'paper' ? 'promoted to paper' : 'kept after its trial'}`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
+    if (leftPaper(stage, e.why)) return { key: 'ev:' + e.id, type: 'stopped', ts: e.ts, title: clip(`Helios: ${e.strategy || 'a strategy'} off paper, back in shadow`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
     if (STOPPED.has(stage)) return { key: 'ev:' + e.id, type: 'stopped', ts: e.ts, title: clip(`Helios: ${e.strategy || 'a strategy'} stopped (${stage})`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
     return { key: 'ev:' + e.id, type: 'changes', ts: e.ts, title: clip(`Helios: ${e.strategy || 'a strategy'} ${stage === 'edited' ? 'edited' : '→ ' + stage}`, 140), body: clip(e.why, 400), route: 'cortex:strategies' };
   }

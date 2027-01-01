@@ -30,7 +30,7 @@ import { BOT_MAX_SYMBOLS, checkStrategy, describe, rulesOf, sessionsOf } from '.
 import { json, regate } from './lab.js';
 import { holdOf } from './hold.js';
 import { logEvent, readSettings } from './state.js';
-import { lifeSettings } from './life-rules.js';
+import { lifeSettings, BACK_IN_SHADOW } from './life-rules.js';
 import { following, readWatchlist } from './watchlist.js';
 import { followWatchlist } from '../core/strategy.js';
 import { feedAgent } from './desk-feed.js';
@@ -207,6 +207,30 @@ async function move(db, row, stage, why, at, life) {
   return res[0].meta.changes === 1;
 }
 
+/** A clean start at stage `to` after a move there at `at`: counters, size and the shadow record go, so only new trades count.
+ *  Every statement waits for that move (a lost race changes nothing); the last one moves the shadow list's stamp (lib/shadow.js). */
+function freshStart(db, row, to, at) {
+  const ok = ' AND EXISTS (SELECT 1 FROM strategies g WHERE g.id = ? AND g.version = ? AND g.stage = ? AND g.updated = ?)', k = [row.id, row.version], g = [...k, to, at];
+  return [
+    db.prepare('UPDATE strategy_life SET signals = 0, matched = 0, trades = 0, wins = 0, gross_win = 0, gross_loss = 0, sum_r = 0, r_trades = 0, pnl = 0, peak = 0, size_x = 1, updated = ? WHERE id = ? AND version = ?' + ok).bind(at, ...k, ...g),
+    db.prepare('DELETE FROM shadow_days WHERE id = ? AND version = ?' + ok).bind(...k, ...g),
+    db.prepare('DELETE FROM shadow_open WHERE id = ? AND version = ?' + ok).bind(...k, ...g),
+    db.prepare('UPDATE strategies SET updated = updated + 1 WHERE id = ? AND version = ? AND stage = ? AND updated = ?').bind(...g),
+  ];
+}
+/** A strategy the rules take off paper (Tony 2027-01-01: "make sure paper trials stopped still trade in shadow and can regain
+ *  spot"): back to shadow with a fresh record, so it earns paper again on new trades only, never on the ones already judged.
+ *  It stops for good (`stage`) only when it cannot run in shadow (a plain Scanner lane, a spec that fails the checks) or a
+ *  newer version of it already waits there. Its open positions keep their own stop and exits either way, and their trades
+ *  stay in the Journal under the old trial. → the stage it went to, or null when it had already moved. */
+async function offPaper(db, row, stage, why, at) {
+  const newer = reactivateTo(row.spec) !== 'shadow' ? null
+    : await db.prepare("SELECT MAX(version) AS v FROM strategies WHERE id = ? AND version > ? AND stage IN ('gated','shadow')").bind(row.id, row.version).first();
+  if (!newer || newer.v) return (await move(db, row, stage, why + (newer ? `; version ${newer.v} carries on in shadow` : ''), at)) ? stage : null;
+  const res = await db.batch([...moveStatements(db, row, 'shadow', why + BACK_IN_SHADOW, at, { prior_stage: null, paper_days: 0, last_day: null, conviction: 0, trial_from: null }), ...freshStart(db, row, 'shadow', at)]);
+  return res[0].meta.changes === 1 ? 'shadow' : null;
+}
+
 /** A shadow record's totals (shadow_open, written by the PC) → its numbers. */
 export function shadowStats(t) {
   const trades = Number(t?.trades) || 0, wins = Number(t?.wins) || 0, gw = Number(t?.gross_win) || 0, gl = Number(t?.gross_loss) || 0;
@@ -301,7 +325,7 @@ async function shadowTotals(db) {
 
 /** Admission (2026-12-05 night): every new strategy goes into shadow (no slot, no orders, uncapped); a shadow strategy
  *  whose own shadow record earns it moves to a paper trial while slots are free (best shadow profit factor first); when
- *  full, it takes the slot of a trial with no measured edge after `bumpAfter` sessions; a newer version replaces the older
+ *  full, it takes the slot of a trial with no measured edge after `bumpAfter` sessions (which goes back to shadow); a newer version replaces the older
  *  one when it is promoted. Idempotent; one read when idle. Batch 7 F4: each desk has its own slots (life.slots): a
  *  strategy waits while its desk is full, and makes room only by bumping a trial of its own desk. */
 export async function admit(env, at) {
@@ -363,9 +387,10 @@ export async function admit(env, at) {
         && !(Number(o.conviction) > 0) && (!deskFull || deskOf.get(o.id) === desk)).sort((a, b) => btR(a) - btR(b))[0];
       if (!weak) continue;
       const n = Number(weak.life_trades) || 0;
-      if (!(await move(db, weak, 'retired', `Made room for ${r.id}: ${n} paper trade${n === 1 ? '' : 's'} in ${weak.paper_days} sessions and no measured edge yet; its open positions keep their own stop and exits`, at))) continue;
-      holding.delete(weak.id); symbolsBy.delete(weak.id); weak.stage = 'retired'; bumps++;
-      moved.push([weak.id, weak.version, 'retired']);
+      const to = await offPaper(db, weak, 'retired', `Made room for ${r.id}: ${n} paper trade${n === 1 ? '' : 's'} in ${weak.paper_days} sessions and no measured edge yet; its open positions keep their own stop and exits`, at);
+      if (!to) continue;
+      holding.delete(weak.id); symbolsBy.delete(weak.id); weak.stage = to; bumps++;
+      moved.push([weak.id, weak.version, to]);
     }
     for (const o of older) {
       // Batch 11 E6: its stage is kept (prior_stage) so it can come back if the new version does not hold up (revertParent).
@@ -504,7 +529,7 @@ export async function revertParent(db, child, at) {
  *  the win rate's 90% upper bound under its own backtest's win rate less 10 points (and under kill.wilsonUpper), the
  *  average R's 90% upper bound under zero, the sleeve's drawdown, live-vs-backtest drift, and (a kept strategy) its
  *  last kill.recentN trades averaging under kill.recentMinR, or (Batch 11 E6) clearly worse than its earlier trades
- *  (gotWorse) with the recent ones no longer paying. Stopped = inactive: Tony can reactivate it. */
+ *  (gotWorse) with the recent ones no longer paying. Stopped = off paper and back in shadow (offPaper). */
 export function killReason(st, row, life, limits) {
   const k = life.kill;
   if (st.trades >= k.minTrades) {
@@ -533,8 +558,9 @@ export function killReason(st, row, life, limits) {
 }
 
 /** The keep rule at the end of a trial → { stage, why } or null (still on trial). Judged on 20 trades, or 10 sessions
- *  and 10 trades; kept on its profit factor and average R, with a win rate floor that only catches the absurd. */
-export function trialVerdict(st, paperDays, life) {
+ *  and 10 trades; kept on its profit factor and average R, with a win rate floor that only catches the absurd. An invest
+ *  strategy is never "too rare" (Tony 2027-01-01; it trades rarely and holds for months), as in shadow (shadowVerdict). */
+export function trialVerdict(st, paperDays, life, spec = null) {
   const k = life.keep;
   const judged = st.trades >= k.minTrades || (paperDays >= k.minSessions && st.trades >= 10);
   const nums = `win rate ${st.winRate == null ? 'n/a' : pct(st.winRate)}, PF ${st.pf == null ? 'n/a' : st.pf === Infinity ? 'no losses' : st.pf.toFixed(2)}, `
@@ -545,7 +571,7 @@ export function trialVerdict(st, paperDays, life) {
       ? { stage: 'active', why: `Kept after its trial: ${nums} (${needs})` }
       : { stage: 'retired', why: `Stopped: the trial did not earn its place: ${nums} (${needs})` };
   }
-  if (paperDays >= life.trialMaxSessions && st.trades < 10) return { stage: 'retired', why: `Stopped: too rare to judge: ${st.trades} trades in ${paperDays} sessions` };
+  if (styleOf(spec) !== 'invest' && paperDays >= life.trialMaxSessions && st.trades < 10) return { stage: 'retired', why: `Stopped: too rare to judge: ${st.trades} trades in ${paperDays} sessions` };
   return null;
 }
 
@@ -592,9 +618,11 @@ export async function review(env, at, { force = false } = {}) {
     const cur = { ...row, paper_days: paperDays, last_day: tradedToday ? day : row.last_day, conviction: conv.conviction };
     const killed = row.stage === 'paused' || waiting.length ? null : killReason(st, row, life, limits);
     let verdict = killed ? { stage: 'killed', why: killed } : null;
-    if (!verdict && row.stage === 'paper' && !waiting.length) verdict = trialVerdict(st, paperDays, life);
-    const back = verdict && (await move(db, cur, verdict.stage, verdict.why, at)) && INACTIVE.includes(verdict.stage) ? await revertParent(db, row, at) : null;
-    out.push({ id: row.id, version: row.version, stage: verdict ? verdict.stage : row.stage, ...(back ? { reverted: back } : {}), ...(({ rs, sdR, ...x }) => x)(st), pf: st.pf === Infinity ? null : st.pf, paperDays, conviction: conv.conviction, why: verdict?.why || null, ...(waiting.length ? { held: 'accounting', waiting: waiting.length } : {}) });
+    if (!verdict && row.stage === 'paper' && !waiting.length) verdict = trialVerdict(st, paperDays, life, row.spec);
+    const off = verdict && INACTIVE.includes(verdict.stage) ? await offPaper(db, cur, verdict.stage, verdict.why, at) : null;
+    if (verdict && !INACTIVE.includes(verdict.stage)) await move(db, cur, verdict.stage, verdict.why, at);
+    const back = off ? await revertParent(db, row, at) : null;
+    out.push({ id: row.id, version: row.version, stage: off || (verdict ? verdict.stage : row.stage), ...(off ? { offPaper: true } : {}), ...(back ? { reverted: back } : {}), ...(({ rs, sdR, ...x }) => x)(st), pf: st.pf === Infinity ? null : st.pf, paperDays, conviction: conv.conviction, why: verdict?.why || null, ...(waiting.length ? { held: 'accounting', waiting: waiting.length } : {}) });
   }
   await recordStopped(db, at);
   // Shadow records (2026-12-05 night): stopped only on evidence (shadowVerdict); the promotions happen in admit.
@@ -674,8 +702,8 @@ export async function postReplay(env, body, at = Date.now()) {
       const cur = { ...row, signals: (Number(row.signals) || 0) + r.signals, matched: (Number(row.matched) || 0) + r.matched };
       const k = life.kill, sig = cur.signals;
       if (sig >= k.driftMinSignals && (sig - cur.matched) / sig * 100 > k.driftBand) {
-        const back = (await move(db, cur, 'killed', `Stopped: live decisions disagreed with the backtest on ${sig - cur.matched} of ${sig} signals (over ${k.driftBand}%)`, at)) ? await revertParent(db, row, at) : null;
-        out.push({ id: r.id, version: r.version, stage: 'killed', ...(back ? { reverted: back } : {}) });
+        const off = await offPaper(db, cur, 'killed', `Stopped: live decisions disagreed with the backtest on ${sig - cur.matched} of ${sig} signals (over ${k.driftBand}%)`, at), back = off ? await revertParent(db, row, at) : null;
+        out.push({ id: r.id, version: r.version, stage: off || row.stage, ...(back ? { reverted: back } : {}) });
       } else out.push({ id: r.id, version: r.version, stage: row.stage });
       continue;
     }
@@ -745,13 +773,9 @@ async function reactivate(db, body, version, at) {
   if (!to) return bad(`${body.id} no longer passes the strategy checks: it cannot run again as written`, 409);
   const why = `Reactivated (${WHO_NAME[body.author]}: ${body.why.trim().slice(0, 300)}): ` + (to === 'paper' ? 'a fresh paper trial starts now' : 'back in shadow first, then paper when its shadow record earns it');
   const r = { ...row, spec };
-  const ok = await move(db, r, to, why, at, { prior_stage: null, paper_days: 0, last_day: null, conviction: 0, trial_from: to === 'paper' ? at : null });
-  if (!ok) return bad('the strategy changed, reload and retry', 409);
-  await db.prepare('UPDATE strategy_life SET signals = 0, matched = 0, trades = 0, wins = 0, gross_win = 0, gross_loss = 0, sum_r = 0, r_trades = 0, pnl = 0, peak = 0, updated = ? WHERE id = ? AND version = ?')
-    .bind(at, row.id, row.version).run();
   // A fresh trial or shadow starts a fresh shadow record (the twin of a trial included).
-  await db.batch([db.prepare('DELETE FROM shadow_days WHERE id = ? AND version = ?').bind(row.id, row.version), db.prepare('DELETE FROM shadow_open WHERE id = ? AND version = ?').bind(row.id, row.version),
-    db.prepare('UPDATE strategies SET updated = updated + 1 WHERE id = ? AND version = ?').bind(row.id, row.version)]);   // the shadow list's stamp moves with the delete (lib/shadow.js getShadow)
+  const res = await db.batch([...moveStatements(db, r, to, why, at, { prior_stage: null, paper_days: 0, last_day: null, conviction: 0, trial_from: to === 'paper' ? at : null }), ...freshStart(db, r, to, at)]);
+  if (res[0].meta.changes !== 1) return bad('the strategy changed, reload and retry', 409);
   return json({ ok: true, id: row.id, version: row.version, stage: to });
 }
 
