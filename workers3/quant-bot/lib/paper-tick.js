@@ -1,7 +1,7 @@
 import { nyClock } from '../core/clock.js';
 import { isTradingDay } from '../core/holidays.js';
 import { paperBroker } from './alpaca.js';
-import { shardsFor } from './evaluate.js';
+import { shardsFor, usesDaySetup } from './evaluate.js';
 import { marketClock } from './market.js';
 import { liveIntents, scaledOf } from './orders.js';
 import { stagedStrategies, due } from './shard.js';
@@ -25,7 +25,9 @@ export const PACK = 8;
 export function packsOf(groups, rows, held, session) {
   const on = rows.filter((row) => due(session, row.spec.timeframe));
   if (on.length <= PACK) return groups.map((group) => [group, rows, held]);
-  const sorted = [...on].sort((a, b) => (a.spec.timeframe < b.spec.timeframe ? -1 : a.spec.timeframe > b.spec.timeframe ? 1 : 0)), packs = [];
+  // The ones that read a volume baseline side by side: it is one Alpaca read a symbol, once a day (200 requests a minute allowed).
+  const keyOf = ({ spec }) => spec.timeframe + (usesDaySetup(spec) ? '0' : '1');
+  const sorted = [...on].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0)), packs = [];
   for (let i = 0; i < sorted.length; i += PACK) packs.push(sorted.slice(i, i + PACK));
   return groups.flatMap((group) => packs.map((pack, i) => [group, pack, i ? [] : held]));
 }

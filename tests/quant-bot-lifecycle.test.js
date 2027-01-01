@@ -1228,7 +1228,7 @@ test('32 strategies (Tony 2027-01-01: Day 10, Swing 10, Scalp 10, Invest 2): all
 });
 test('32 strategies: a busy minute goes out in packs of 8, each strategy once a group, held positions once; a quiet one as before', async () => {
   const { packsOf, PACK } = await import('../workers3/quant-bot/lib/paper-tick.js');
-  const rows = Array.from({ length: 30 }, (_, i) => ({ id: 'p' + i, spec: { timeframe: i < 10 ? '1d' : ['1m', '5m', '5m', '15m'][i % 4] } })), held = [{ id: 'h' }], groups = [['A'], ['B'], ['C'], ['D']];
+  const rows = Array.from({ length: 30 }, (_, i) => ({ id: 'p' + i, spec: { timeframe: i < 10 ? '1d' : ['1m', '5m', '5m', '15m'][i % 4], entry: { all: [{ ind: 'close', op: '>', value: 1 }] }, exit: { any: [{ stop: 'atr', value: 2 }] } } })), held = [{ id: 'h' }], groups = [['A'], ['B'], ['C'], ['D']];
   const at = (m) => ({ date: FRI, minutes: m, openMin: 570 });
   const busy = packsOf(groups, rows, held, at(631)), A = busy.filter(([g]) => g[0] === 'A');
   assert.equal(PACK, 8); assert.ok(busy.length <= 16); assert.ok(busy.every(([, pack]) => pack.length <= PACK));
