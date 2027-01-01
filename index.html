@@ -14247,6 +14247,8 @@ function fmtNotif(iso){if(!iso)return '';const d=new Date(iso);return d.toLocale
 // mcMacroET: standard US-macro release time in ET, keyed off name/category. null → unknown.
 function mcMacroET(e){
   if(!e||e.kind==='earnings'||e.kind==='holiday')return null;
+  // An event from TradeHub's reports (CES, a keynote): its own clock, or none.
+  if(e.kind==='event'){const own=e.dateOnly?null:/^(\d{1,2}):(\d{2})/.exec(e.time||'');return own&&+own[1]<24&&+own[2]<60?{hh:+own[1],mm:+own[2]}:null;}
   const n=((e.title||e.name||'')+' '+(e.category||'')).toLowerCase();
   // ECB FIRST — "ECB Rate Decision" contains "rate decision" and must NOT fall to
   // the Fed's 2:00 PM ET branch below. ECB announces its monetary-policy decision
@@ -16911,7 +16913,7 @@ function App(){
 
   // ── Macro banners (from TradeHub Catalysts, shared market_calendar doc).
   //    Grouped by day, today-onward. Display only — notifications removed. ──
-  const mcByDay=useMemo(()=>{const g={};const todayK=dkey(new Date().getFullYear(),new Date().getMonth(),new Date().getDate());(marketCal||[]).forEach(ev=>{if(!ev||!ev.date)return;(g[ev.date]=g[ev.date]||[]).push({id:ev.id,_mc:true,kind:ev.kind,title:ev.name,category:ev.category,importance:ev.importance,date:ev.date,ticker:ev.ticker||null,when:ev.when||null,epsEst:ev.epsEst==null?null:ev.epsEst,_past:ev.date<todayK});});return g;},[marketCal]);
+  const mcByDay=useMemo(()=>{const g={};const todayK=dkey(new Date().getFullYear(),new Date().getMonth(),new Date().getDate());(marketCal||[]).forEach(ev=>{if(!ev||!ev.date)return;(g[ev.date]=g[ev.date]||[]).push({id:ev.id,_mc:true,kind:ev.kind,...(ev.kind==="event"?{time:ev.time||null,dateOnly:!!ev.dateOnly}:null),title:ev.name,category:ev.category,importance:ev.importance,date:ev.date,ticker:ev.ticker||null,when:ev.when||null,epsEst:ev.epsEst==null?null:ev.epsEst,_past:ev.date<todayK});});return g;},[marketCal]);
   // ── Debrief ▶ (catdebrief.js) ── the same button as Tony's, in Veda's
   // profile: MAGI opens as Veda and convenes her units. Drawn exactly like the
   // StudyOS ▶ on her study cards. mcDueTick re-renders on the minute the next

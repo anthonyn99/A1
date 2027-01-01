@@ -188,11 +188,12 @@
   }
 
   /* When the event came out, in epoch ms, or null for one that never
-   * "comes out" (a market holiday). `macroET` is the caller's release-time
+   * "comes out" (a market holiday; an event from a report, kind 'event':
+   * CES, a keynote. Nothing to debrief, so no ▶ and no automatic run). `macroET` is the caller's release-time
    * table ({hh,mm} or null) — index.html's mcMacroET, TradeHub's tbMacroET —
    * so this file does not grow a third copy of that list. */
   function releaseAt(ev, macroET) {
-    if (!ev || !ev.date || !/^\d{4}-\d{2}-\d{2}$/.test(ev.date) || ev.kind === 'holiday') return null;
+    if (!ev || !ev.date || !/^\d{4}-\d{2}-\d{2}$/.test(ev.date) || ev.kind === 'holiday' || ev.kind === 'event') return null;
     var t = isEarn(ev) ? (EARN_ET[ev.when] || EARN_ET.amc) : (macroET || LATE_ET);
     try { return nyTs(ev.date, t.hh, t.mm); } catch (e) { return null; }
   }
@@ -237,7 +238,7 @@
       if (isEarn(ev)) return;
       var t = ev.kind === 'holiday' ? null : (macroETof ? macroETof(ev) : null);
       var x = { ev: ev, i: i, m: t ? t.hh * 60 + t.mm : null };
-      if (t && gm > 0) timed.push(x); else solo.push(x);
+      if (t && gm > 0 && ev.kind !== 'event') timed.push(x); else solo.push(x);   // an event from a report is its own card
     });
     timed.sort(function (a, b) { return a.m - b.m || a.i - b.i; });
     var runs = [], cur = null;
@@ -439,7 +440,7 @@
     if (cfg.tony.engine !== 'orca' || !cfg.tony.auto) return [];
     var day0 = Math.floor(now / 864e5) * 864e5, from = day0 - KEEP_LATE * 864e5, to = day0 + (PLAN_DAYS + 1) * 864e5;
     var days = {};
-    (events || []).forEach(function (ev) { if (ev && ev.date && ev.kind !== 'holiday') (days[ev.date] = days[ev.date] || []).push(ev); });
+    (events || []).forEach(function (ev) { if (ev && ev.date && ev.kind !== 'holiday' && ev.kind !== 'event') (days[ev.date] = days[ev.date] || []).push(ev); });
     var out = [];
     Object.keys(days).forEach(function (d) {
       groups(days[d], macroETof, cfg.groupMin).forEach(function (g) {
