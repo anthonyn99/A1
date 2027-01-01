@@ -4451,7 +4451,7 @@ async function handleContentSync(req, body, env) {
 // so it is usually ready before the tab is opened. Body:
 //   { kind: 'daily'|'movers'|'weekly'|'debrief'|'events', id, text, peek?, model? }
 //   peek  → answer from the cache only (never spends a call)
-//   links → (events) the pages the text marks as L1, L2...
+//   links → (events) the pages the report links: [{ url, label, line }]
 //   model → pin one model (comparison runs); its result is never cached
 // The chain leads with Gemini (Tony's key), with Cloudflare's Workers AI in the
 // middle so a Google-wide outage still gets an answer.
@@ -4608,18 +4608,17 @@ const REPORT_KINDS = {
       read: RS,
       events: RARR(14, {
         name: RS, type: { type: 'STRING', enum: ['other', 'conference', 'keynote', 'company', 'policy', 'treasury', 'energy', 'global'] },
-        company: RS, date: RS, endDate: RS, time: RS, tz: RS, impact: { type: 'STRING', enum: ['high', 'medium', 'low'] }, tickers: RSTRS(6), links: RSTRS(3),
+        company: RS, date: RS, endDate: RS, time: RS, tz: RS, impact: { type: 'STRING', enum: ['high', 'medium', 'low'] }, tickers: RSTRS(6),
       }, ['name', 'type', 'date', 'impact']),
     }, ['read', 'events']),
     guide: [
       'read: the period the report covers, in a few words.',
       'events: each event with a known calendar date after the report was written, once. WANTED: trade shows and industry conferences (CES, GTC), keynotes, product launches, investor days and shareholder meetings of large companies, monthly or quarterly sales and delivery figures (TSMC monthly revenue, Tesla deliveries), dated government or court decisions, tariffs and export rules, large Treasury auctions (10-year and 30-year), OPEC meetings, other central banks\' decisions, index rebalances.',
-      'LEAVE OUT, they are on the calendar already: US economic releases (jobs, JOLTS, ADP, CPI, PPI, PCE, GDP, ISM, PMI, retail sales, claims, housing, sentiment, trade, oil inventories), Fed and ECB meetings, minutes and speeches, company EARNINGS reports, market holidays. Also leave out anything ongoing, vague ("early January", "this week") or already past.',
+      'LEAVE OUT, they are on the calendar already: US economic releases (jobs, JOLTS, ADP, CPI, PPI, PCE, GDP, ISM, PMI, retail sales, claims, housing, sentiment, trade, oil inventories), Fed and ECB meetings, minutes and speeches, company EARNINGS reports, market holidays. Also leave out a company merely taking part in a trade show (its keynote counts), and anything ongoing, vague ("early January", "this week") or already past.',
       'name: short and specific, without its dates (a year stays when it is part of the name): "CES 2027", "AMD keynote at CES", "TSMC December revenue", "10-year Treasury auction". company: the stock ticker of the company whose event it is, blank for an industry or government event.',
       'date: the first day as YYYY-MM-DD, worked out from the day the report was written. endDate: the last day, blank for one day. A trade show runs from its opening day, not from the press days before it. When the notes disagree, take the date that cites the organizer\'s own schedule, else the one most notes give.',
       'time: the start as HH:MM on a 24-hour clock exactly where the report gives one, blank otherwise; never guess. tz: the time zone written with it (ET, CT, MT, PT, GMT, CET, Taiwan, Japan...), blank if none.',
       'impact: high (can move the whole market or its biggest sector), medium (moves some large stocks), low. tickers: the US-listed stocks it touches most.',
-      'links: the text marks links as L1, L2...: up to 3 of them whose page would state this event\'s date, the organizer\'s or company\'s own page first (ces.tech for CES). Empty when none would.',
     ],
     ok: (d) => !!(d && (d.read || d.events.length)),
   },
@@ -4770,14 +4769,28 @@ export function readEventChecks(list, n, pages) {
   }
   return any ? out : null;
 }
-async function checkEvents(events, links, env, why) {
-  const pick = [];
-  // Each event's first link before anyone's second one.
-  for (let k = 0; k < 3; k++) for (const e of events) {
-    const m = /^L?(\d{1,3})$/i.exec(String((e.links || [])[k] || '').trim()), u = m && publicPage(links[Number(m[1]) - 1]);
-    if (u && !pick.some((x) => x.href === u.href) && pick.length < EVENT_PAGES) pick.push(u);
+// The report's links that look like an event's own page: its name in the site's name counts most (ces.tech, amd.com), then
+// in the address or the link's words, then in the line it stands on. links = [{ url, label, line }].
+const EVENT_WORDS_OUT = new Set('the and for with from keynote exhibition conference monthly revenue sales results auction treasury meeting decision deadline annual shareholder event launch day year december january february march april may june july august september october november'.split(' '));
+export function linksFor(e, links) {
+  const words = (String(e.name) + ' ' + String(e.company || '')).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !/^\d+$/.test(w) && !EVENT_WORDS_OUT.has(w));
+  const parts = (t) => String(t || '').toLowerCase().split(/[^a-z0-9]+/), out = [];
+  for (const l of links || []) {
+    const u = l && publicPage(l.url);
+    if (!u) continue;
+    const host = parts(u.hostname), near = new Set([...parts(u.pathname), ...parts(l.label)]), line = new Set(parts(l.line));
+    let n = 0;
+    for (const w of new Set(words)) n += host.includes(w) ? 4 : near.has(w) ? 2 : line.has(w) ? 1 : 0;
+    if (n && /official|investor|calendar|schedule/i.test(l.label + ' ' + u.hostname + u.pathname)) n += 1;
+    if (n >= 2) out.push([n, u]);
   }
-  events.forEach((e) => { delete e.links; e.check = 'unknown'; });
+  return out.sort((a, b) => b[0] - a[0]).slice(0, 3).map((x) => x[1]);
+}
+async function checkEvents(events, links, env, why) {
+  const pick = [], ranked = events.map((e) => linksFor(e, links));
+  // Each event's best link before anyone's second one.
+  for (let k = 0; k < 3; k++) for (const r of ranked) if (r[k] && !pick.some((x) => x.href === r[k].href) && pick.length < EVENT_PAGES) pick.push(r[k]);
+  events.forEach((e) => { e.check = 'unknown'; });
   if (!pick.length) return true;
   const months = [...new Set(events.flatMap((e) => [e.date, e.endDate]).map((d) => Number(String(d).slice(5, 7))).filter((m) => m >= 1 && m <= 12))];
   const pages = (await Promise.all(pick.map(async (u) => {
@@ -4873,7 +4886,7 @@ export default {
       return json({
         ok: true,
         service: 'personal-ai',
-        version: 61, // bump when verifying a deploy went live
+        version: 62, // bump when verifying a deploy went live
         features: ['tradehub-report', 'tradehub-debrief', 'tradehub-events', 'content-new','list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
         quoteModels: { orca: QUOTE_ORCA_MODELS, gemini: QUOTE_GEMINI_MODELS },
         fuelModels: { orcaVision: FUEL_ORCA_VISION, orca: FUEL_ORCA_TEXT, gemini: FUEL_GEMINI_MODELS },
