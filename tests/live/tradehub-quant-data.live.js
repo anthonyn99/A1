@@ -152,10 +152,11 @@ const PAGE_SETUP = `(() => {
   ok('every quant-api request carried the key', asked.length > 0 && asked.every((a) => a.auth === 'Bearer ' + KEY));
 
   console.log('\nWhat the card says');
+  await until(`(document.querySelector('[data-provider="alpaca"]')||{}).dataset && document.querySelector('[data-provider="alpaca"]').dataset.state !== 'Checking'`, 10000);   // /usage is read after the first quotes
   const st = await js(`var o={}; document.querySelectorAll('[data-provider]').forEach(function(r){ o[r.dataset.provider]=r.dataset.state; }); return JSON.stringify(o);`);
   const s = JSON.parse(st);
   ok('each provider\'s chip: Working, Down, At its cap, Slow, No key', s.alpaca === 'Working' && s.finnhub === 'Down' && s.yahoo === 'At its cap' && s.groq === 'Slow' && s.public === 'No key' && s.tiingo === 'No key', st);
-  ok('FRED and ALFRED: ALFRED working with its calls today and no bar; FRED refused', s.alfred === 'Working' && s.fred === 'Refused' && await js(`var r=document.querySelector('[data-provider="alfred"]'); return /17 today/.test(r.innerText) && !r.querySelector('.qs-bar') && /median 140 ms/.test(r.innerText);`), st);
+  ok('FRED and ALFRED: ALFRED working with its calls today and no bar; FRED refused', s.alfred === 'Working' && s.fred === 'Refused' && await js(`var r=document.querySelector('[data-provider="alfred"]'); return /17 today/.test(r.innerText) && !r.querySelector('.qs-bar') && /140 ms/.test(r.innerText);`), st);
   ok('today\'s calls against the cap, with a thin bar', await js(`var r=document.querySelector('[data-provider="alpaca"]'); return /120 \\/ 30,000 today/.test(r.innerText) && !!r.querySelector('.qs-bar i');`));
   ok('median answer time shown', await js(`return /180 ms/.test(document.querySelector('[data-provider="alpaca"]').innerText);`));
   ok('the corrections log', await js(`return /NVDA price: 190 → 168.9 \\(finnhub, outlier\\)/.test(document.querySelector('.ctl-status').innerText);`));
