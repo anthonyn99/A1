@@ -70,7 +70,9 @@ function fakeDb() {
       if (/^SELECT \* FROM alerts WHERE active = 1 AND kind = \?/.test(sql)) return { results: [] };
       if (/^SELECT \* FROM signals WHERE at >= \?/.test(sql)) {
         let k = 1, rows = [...signals.values()].filter((x) => x.at >= args[0]);
-        if (/AND done = \?/.test(sql)) { const d = args[k++]; rows = rows.filter((x) => x.done === d); }
+        const dn = /AND done = ([01])/.exec(sql), hz = /AND horizon = '(\w+)'/.exec(sql);
+        if (dn) rows = rows.filter((x) => x.done === Number(dn[1]));
+        if (hz) rows = rows.filter((x) => x.horizon === hz[1]);
         if (/AND symbol = \?/.test(sql)) { const sy = args[k++]; rows = rows.filter((x) => x.symbol === sy); }
         return { results: rows.sort((a, b) => b.at - a.at).slice(0, args[k]).map((x) => ({ ...x })) };
       }
@@ -742,6 +744,8 @@ globalThis.fetch = async (url, init = {}) => {
   ok('...and a finished grade is never changed again', env.DB.signals.get('sabc123').status === 'target1' && env.DB.signals.get('sabc123').r === 1.5);
   r = await call(env, '/signals?status=open', { key: GOOD });
   ok('status=open lists only what is still running', r.body.signals.length === 1 && r.body.signals[0].id === 'sdef456');
+  r = await call(env, '/signals?status=open&horizon=invest', { key: GOOD });
+  ok('horizon=invest lists only the invest ones, and an unknown horizon is refused', r.status === 200 && r.body.signals.length === 0 && (await call(env, "/signals?horizon=x'--", { key: GOOD })).status === 400);
   r = await call(env, '/signals?status=done', { key: GOOD });
   ok('status=done lists the finished, with the grade merged in', r.body.signals.length === 1 && r.body.signals[0].mfe === 1.8 && r.body.signals[0].status === 'target1');
   ok('a grade without mfe0 stores none (only stopped signals carry it)', !('mfe0' in r.body.signals[0]));

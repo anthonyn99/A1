@@ -60,7 +60,10 @@ export async function getSignals(env, url) {
   const args = [since];
   const before = Number(q.get('before'));
   if (before > 0) { sql += ' AND at < ?'; args.push(before); }
-  if (status !== 'all') { sql += ' AND done = ?'; args.push(status === 'done' ? 1 : 0); }
+  // Written out, not bound: SQLite only uses the small indexes of migration 0020 (signals still open; the invest ones) for a literal.
+  if (status !== 'all') sql += status === 'done' ? ' AND done = 1' : ' AND done = 0';
+  const horizon = q.get('horizon');
+  if (horizon) { if (!HORIZONS.includes(horizon)) throw fail(400, 'horizon must be ' + HORIZONS.join(', ')); sql += ` AND horizon = '${horizon}'`; }
   if (q.get('symbol')) { sql += ' AND symbol = ?'; args.push(symOf(q.get('symbol'))); }
   sql += ' ORDER BY at DESC LIMIT ?';
   args.push(limit);

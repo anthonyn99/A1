@@ -69,9 +69,11 @@ const MEASURE = (touch, scope) => `
     if ((vr > W + 1 || vl < -1) && !scrollsX(e)) over.push(label(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + '/' + W);
     // a checkbox is hit through its label; A1's resize grip (Shared/resizegrip.js) is 38 px everywhere, a corner handle
     // TradeHub's "?" (tbHelpTip, .tbv2-help) is a 20-24 px circle hit through its ::after, 10 px out on every side
-    const pad = e.classList.contains('tbv2-help') ? 20 : 0;
+    // and so are TradeHub's switch (input.tb-sw, its ::before) and the Helios logo beside the title (.nc-logo, its ::after): the box the finger hits
+    const side = (v) => -Math.min(0, parseFloat(v) || 0), reach = (ps) => { const c = getComputedStyle(e, ps); return c.content === 'none' || c.position !== 'absolute' ? [0, 0] : [side(c.left) + side(c.right), side(c.top) + side(c.bottom)]; };
+    const pad = e.classList.contains('tbv2-help') ? [20, 20] : e.classList.contains('tb-sw') ? reach('::before') : e.classList.contains('nc-logo') ? reach('::after') : [0, 0];
     const hit0 = /^(checkbox|radio)$/.test(e.type) && e.closest('label') ? e.closest('label').getBoundingClientRect() : r;
-    const hit = { width: hit0.width + pad, height: hit0.height + pad };
+    const hit = { width: hit0.width + pad[0], height: hit0.height + pad[1] };
     if (${touch} && ctl && !e.classList.contains('a1-grip') && e.type !== 'hidden' && e.type !== 'range' && (hit.width < (e.closest(THIN) ? 30 : ${SMALL}) || hit.height < (e.closest(THIN) ? 30 : ${SMALL}))) {
       const k = label(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height);
       if (seen.has(k)) return; seen.add(k);
