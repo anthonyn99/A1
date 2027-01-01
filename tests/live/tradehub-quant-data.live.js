@@ -28,10 +28,22 @@ const ok = (name, cond, extra) => {
 };
 
 const asked = [];
+const ORCA = 'https://orca.vedapatel05.workers.dev';
+/** Orca with the PC asleep: the cloud made today's Daily Report. */
+function orcaAnswer(url) {
+  const p = new global.URL(url).pathname, at = '2026-11-10T13:00:00Z';
+  const run = { id: 'd1', kind: 'daily', status: 'complete', where: 'cloud', title: 'Daily Report', created_at: at, ended_at: at };
+  if (p.endsWith('/cloud')) return { json: { settings: { mode: 'off', claude: {} }, keys: { gemini: true, openrouter: true, exa: true }, use: { runs: 2 }, caps: { runs: 10 } } };
+  if (p.endsWith('/deliberations/units')) return { status: 503, json: { error: { kind: 'pc_offline', message: 'The PC is not answering' } } };
+  if (p.endsWith('/deliberations/d1')) return { json: { ...run, answers: [], units: [] } };
+  if (p.endsWith('/deliberations')) return { json: { deliberations: [run] } };
+  return { json: { ok: true } };
+}
 const worker = {
-  patterns: ['https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*', 'https://quant-api.av1-2.workers.dev/*', 'https://quant-bot.anthony-account-3.workers.dev/*'],
+  patterns: ['https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*', 'https://quant-api.av1-2.workers.dev/*', 'https://quant-bot.anthony-account-3.workers.dev/*', ORCA + '/*'],
   handle(req) {
     if (req.method === 'OPTIONS') return { status: 204, text: '' };
+    if (req.url.startsWith(ORCA)) return orcaAnswer(req.url);
     if (req.url.includes('/api/health')) return { json: { ok: true, configured: true, tokenStatus: 'NORMAL' } };
     if (req.url.includes('quant-bot')) return { json: { ok: true, configured: true } };
     if (!req.url.includes('quant-api')) return { json: { ok: true } };
@@ -147,6 +159,10 @@ const PAGE_SETUP = `(() => {
   ok('the connected accounts: six, three of them Alpaca, each with its role and state', await until(`(function(){ var r=[...document.querySelectorAll('[data-qs-accounts] [data-account]')], s={}; r.forEach(function(e){ s[e.dataset.account]=e.dataset.state; });
     return r.length===6 && r.filter(function(e){ return /^Alpaca · /.test(e.innerText); }).length===3 && s.webull==='Connected' && s['alpaca-helios']==='Connected' && s['alpaca-data']==='Connected' && s['webull-paper']==='Not answering' && s.public==='No key'; })()`, 8000),
     await js(`return document.querySelector('[data-qs-accounts]').innerText;`));
+
+  ok('Orca: answers, the PC asleep, the cloud ready with its use, and the last report made in the cloud', await until(`(function(){ var s={}; document.querySelectorAll('[data-qs-orca] [data-orca]').forEach(function(e){ s[e.dataset.orca]=e; });
+    return Object.keys(s).length===6 && s.orca.dataset.state==='Connected' && s.pc.dataset.state==='Off or asleep' && s.cloud.dataset.state==='Ready' && /2 \\/ 10 runs today/.test(s.cloud.innerText) && !!s.cloud.querySelector('.qs-bar i') && s.daily.dataset.state==='Done' && /in the cloud/.test(s.daily.innerText) && s.weekly.dataset.state==='None yet'; })()`, 15000),
+    await js(`return (document.querySelector('[data-qs-orca]')||{}).innerText;`));
 
   console.log('\nLayouts');
   for (const [w, h] of [[1280, 900], [820, 1180], [390, 844]]) {
