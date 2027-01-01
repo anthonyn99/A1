@@ -137,7 +137,7 @@ test('a SOXX-led strategy: the bot reads the leader from the same timeframe grou
 test('a 200-week average gets its years of weeks, read once a week; other weekly rules keep the built ones', async () => {
   const { loadLongWeeks, LONG_WEEKS } = await market, { inspectShard } = await shard, { longestDays } = await import('../workers3/quant-bot/core/timeframes.js');
   const now = at('2026-12-08', '09:31'), calls = [], W = 7 * 86_400_000, mon = Date.parse('2026-12-07T05:00:00Z');
-  const broker = { bars: async (g, tf, start, end) => { calls.push(tf); if (tf !== '1w') return Object.fromEntries(g.map((s) => [s, []]));
+  const broker = { bars: async (g, tf, start, end) => { calls.push(tf); assert.ok(Number.isFinite(start) && Number.isFinite(end) && start < end, tf + ' asks for real times'); if (tf !== '1w') return Object.fromEntries(g.map((s) => [s, []]));
     return Object.fromEntries(g.map((s) => [s, Array.from({ length: 300 }, (_, i) => [mon - (299 - i) * W, 100, 101, 99, 100, 10])])); } };
   const cache = memoryCache(), got = await loadLongWeeks(broker, ['AAA'], now, session('2026-12-08', 571), cache);
   assert.equal(got.AAA.length, LONG_WEEKS);

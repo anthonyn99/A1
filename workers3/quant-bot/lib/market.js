@@ -132,7 +132,7 @@ export async function loadLongWeeks(broker, symbols, now, session, cache) {
   const group = [...new Set(symbols)].sort(), thisWeek = mondayOf(nyMidnight(session.date));
   const key = cacheKey('bars/1w-long/' + encodeURIComponent(group.join(','))), kept = await read(cache, key);
   if (kept?.week === thisWeek) return kept.bars;
-  const rows = await broker.bars(group, '1w', thisWeek - (LONG_WEEKS + 2) * 7 * DAY, thisWeek), bars = {};
+  const rows = await broker.bars(group, '1w', nyMidnight(thisWeek) - (LONG_WEEKS + 2) * 7 * DAY, nyMidnight(thisWeek)), bars = {};   // mondayOf is a date
   for (const symbol of group) bars[symbol] = (rows[symbol] || []).filter((b) => mondayOf(b[0]) < thisWeek).slice(-LONG_WEEKS);
   if (Object.values(bars).some((b) => b.length)) await put(cache, key, { week: thisWeek, bars }, 8 * 24 * 3600);
   return bars;
