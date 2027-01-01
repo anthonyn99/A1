@@ -17,6 +17,7 @@
 //      (approx) where it doesn't, untouched for releases nobody schedules
 //   6. macroScheduleStatus: every warning, and silence when all is well
 //   7. wiring + budget: the 06:20 tick, ~19 fetches, ONE KV write per refresh
+//   8. 2027 as published: every release official, no warning all year
 //
 // Run: node tests/newshub-macro-schedule.test.js
 'use strict';
@@ -43,11 +44,18 @@ const between = (a, b) => { const i = SRC.indexOf(a), j = SRC.indexOf(b, i); if 
 const code = between('function mktDow(', 'function mktComputeYear(')
   + between('// ── AUTHORITATIVE macro release calendar', '// Today / +N days as YYYY-MM-DD')
   + '\nmodule.exports = { MACRO_BUILTIN, MS_SERIES, MS_KEY, MS_UA, msParseFred, msParseBea, msParseCensus, msParseFomc, msParseEcb, msCheckList, msMergeRun, msFetchAll, refreshMacroSchedule, msYearsOf, msOfficial, macroSeriesOf, macroCovered, macroScheduleStatus, authoritativeMacro, computedMacro, mergeAiMacro, macroOfficialYears, fedHolidaySet, msEtDate };';
+const load = () => {
 const sb = { module: { exports: {} }, Intl, Date, Math, JSON, Promise, AbortSignal, console, Object, Set, Map, Array, String, Number, RegExp, Error };
 vm.createContext(sb);
 vm.runInContext(code, sb);
-const M = sb.module.exports;
+return sb.module.exports;
+};
+const M = load();
 const B = M.MACRO_BUILTIN;
+// Sections 1-6 play November 2026, before BLS's 2027 dates were listed in the worker:
+// the state every next year is in until its dates are out. Section 8 uses the real table.
+for (const s of ['cpi', 'ppi', 'jobs', 'jolts']) B[s] = B[s].filter(d => d < '2027');
+B.existing = [];
 const ET = (iso) => Date.parse(iso);          // instants given in UTC
 const y = (rows, yr) => rows.filter(r => r.date.startsWith(String(yr))).map(r => r.date);
 
@@ -129,7 +137,7 @@ function realFetched(over){
   for (const yr of [2026, 2027]){
     put('pce', yr, 'primary', bea.by.pce.filter(r => r.date.startsWith(String(yr))));
     put('gdp', yr, 'primary', bea.by.gdp.filter(r => r.date.startsWith(String(yr))));
-    put('retail', yr, 'primary', cen.rows.filter(r => r.date.startsWith(String(yr))));
+    for (const [s, rows] of Object.entries(cen.by)) put(s, yr, 'primary', rows.filter(r => r.date.startsWith(String(yr))));
     put('fomc', yr, 'primary', fomc.rows.filter(r => r.date.startsWith(String(yr))));
     put('ecb', yr, 'primary', ecb.rows.filter(r => r.date.startsWith(String(yr))));
   }
@@ -218,7 +226,7 @@ const ai = (name, date, category) => ({ kind:'macro', ticker:null, name, date, c
 const auth27 = M.authoritativeMacro('2027-01-25', '2027-02-24', r1);
 const aiList = [
   ai('January CPI Report', '2027-02-10'), ai('December Jobs Report (NFP)', '2027-02-05', 'jobs'), ai('January ISM Manufacturing PMI', '2027-02-01', 'growth'),
-  ai('Housing Starts', '2027-02-17', 'housing'), ai('Fed Governor Waller Speech', '2027-01-27', 'fed'), ai('ECB Rate Decision', '2027-02-04', 'fed'),
+  ai('Housing Starts', '2027-02-17', 'housing'), ai('Pending Home Sales', '2027-01-28', 'housing'), ai('Fed Governor Waller Speech', '2027-01-27', 'fed'), ai('ECB Rate Decision', '2027-02-04', 'fed'),
   ai('FOMC Minutes', '2027-02-17', 'fed'), ai('Fed Chair Warsh Testimony', '2027-02-24', 'fed'), ai('Semiannual Monetary Policy Report to Congress', '2027-02-23', 'fed'),
   ai('January Retail Sales', '2027-02-18', 'growth'), ai('January S&P Global Flash PMI', '2027-02-19', 'growth'), ai('PCE Price Index', '2027-01-28'),
 ];
@@ -227,7 +235,8 @@ const byName = Object.fromEntries(merged.map(e => [e.name.replace(' (approx)', '
 ok('CPI 2027 not official → AI kept, flagged (approx), series cpi', byName['January CPI Report'] && byName['January CPI Report'].approx && byName['January CPI Report'].name === 'January CPI Report (approx)' && byName['January CPI Report'].series === 'cpi');
 ok('jobs 2027 not official → AI kept (approx)', byName['December Jobs Report (NFP)'] && byName['December Jobs Report (NFP)'].approx);
 ok('ISM is a rule → AI dropped in any year', !byName['January ISM Manufacturing PMI']);
-ok('housing (unscheduled) → kept, not flagged', byName['Housing Starts'] && !byName['Housing Starts'].approx);
+ok('pending home sales (unscheduled) → kept, not flagged', byName['Pending Home Sales'] && !byName['Pending Home Sales'].approx);
+ok('housing starts 2027 official (Census) → AI dropped', !byName['Housing Starts']);
 ok('a Fed speech on FOMC day → kept, not flagged', byName['Fed Governor Waller Speech'] && !byName['Fed Governor Waller Speech'].approx);
 ok('ECB 2027 official → AI dropped (it used to land as a duplicate "fed" event)', !byName['ECB Rate Decision']);
 ok('FOMC 2027 official → AI minutes dropped', !byName['FOMC Minutes']);
@@ -347,6 +356,29 @@ ok('the old once-a-year switch is gone (HARDCODED_YEARS, MACRO_RELEASES_2026)', 
   const rf = await M.refreshMacroSchedule({ NEWSHUB_CACHE: { get: async () => JSON.stringify(rec), put: async () => {} } }, now + 86400000, fredBroken);
   ok('FRED pages that parse to nothing count as FRED failing (format changed), not as "no releases"', !rf.sources.fred.okAt || rf.sources.fred.okAt === now, rf.sources.fred);
   ok('...and CPI 2026 is kept', eq(rf.series.cpi['2026'], rec.series.cpi['2026']));
+
+  // ───────────────────────────────────────────────────────────────────────────
+  console.log('\n8. 2027 as published');
+  const R = load(), T = R.MACRO_BUILTIN, in27 = (s) => T[s].filter(d => d.startsWith('2027'));
+  ok('the listed 2027 dates are believable years of 12', ['cpi','ppi','jobs','jolts'].every(s => in27(s).length === 12 && R.msCheckList(s, 2027, in27(s)).ok));
+  ok('existing home sales 2027: 12 working days', in27('existing').length === 12 && in27('existing').every(d => ![0, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay()) && !R.fedHolidaySet(2027).has(d)));
+  // January 1, 2027: FRED has no 2027 page content, everyone else has the year.
+  const jan1 = ET('2027-01-01T13:20:00Z');
+  const rec27 = await R.refreshMacroSchedule({ NEWSHUB_CACHE: { get: async () => JSON.stringify(rec), put: async () => {} } }, jan1, fakeFetch);
+  ok('FRED saying it has no dates for the new year yet is an answer, not a source that is down', rec27.sources.fred.okAt === jan1 && !rec27.sources.fred.err, rec27.sources.fred);
+  let noisy = [];
+  for (let d = jan1; d < ET('2027-11-14T13:20:00Z'); d += 86400000) noisy.push(...R.macroScheduleStatus({ ...rec27, checkedAt: d }, d, 30).warnings.map(w => w.code));
+  ok('no estimated-date warning on any day of 2027', noisy.length === 0, [...new Set(noisy)]);
+  const all27 = R.authoritativeMacro('2027-01-01', '2027-12-31', rec27), n27 = (s) => all27.filter(e => e.series === s).length;
+  ok('2027 holds every release, all year', ['cpi','ppi','jobs','jolts','adp','pce','gdp','retail','starts','newhomes','existing','durables','trade'].every(s => n27(s) === 12) && n27('fomc') === 8 && n27('ecb') === 8,
+    Object.fromEntries([...new Set(all27.map(e => e.series))].map(s => [s, n27(s)])));
+  const nm = all27.map(e => e.date + ' ' + e.name);
+  ok('each is named for the month it covers', ['2027-01-05 November JOLTS Job Openings','2027-01-07 November Trade Balance','2027-01-08 December Jobs Report (NFP)','2027-01-06 December ADP Employment','2027-01-12 December Existing Home Sales',
+    '2027-01-13 December CPI Report','2027-01-14 December PPI Report','2027-01-20 December Housing Starts','2027-01-27 December New Home Sales','2027-01-27 December Durable Goods Orders','2027-03-30 February JOLTS Job Openings'].every(x => nm.includes(x)), nm.slice(0, 20));
+  const fredMoves = async (url) => /rid=10&y=2027/.test(url) ? { ok:true, status:200, text: async () => in27('cpi').map(d => d === '2027-06-10' ? '2027-06-11' : d)
+    .map(d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone:'UTC', weekday:'long', month:'long', day:'numeric', year:'numeric' }) + ' <a href="/release?rid=10">CPI</a>').join('\n') } : fakeFetch(url);
+  const recF = await R.refreshMacroSchedule({ NEWSHUB_CACHE: { get: async () => JSON.stringify(rec27), put: async () => {} } }, jan1 + 86400000, fredMoves);
+  ok('once FRED lists 2027, its dates replace the listed ones', R.authoritativeMacro('2027-06-01', '2027-06-30', recF).some(e => e.series === 'cpi' && e.date === '2027-06-11') && !R.authoritativeMacro('2027-06-01', '2027-06-30', recF).some(e => e.series === 'cpi' && e.date === '2027-06-10'));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
