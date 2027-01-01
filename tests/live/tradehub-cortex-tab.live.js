@@ -250,7 +250,7 @@ const ok = (name, cond, extra) => {
     ok('...2027-01-01: and what became of its latest ideas, a lesson or why not, each linked when it has a page', await js(`var d=document.querySelector('[data-ncx-source-done]'), r=d?[...d.children]:[];
       return r.length===2 && /Lesson/.test(r[0].innerText) && /earnings weeks/.test(r[0].innerText) && !!r[0].querySelector('a[rel~="noopener"]') && /No rule to test/.test(r[1].innerText) && !r[1].querySelector('a');`),
       await js(`var d=document.querySelector('[data-ncx-source-done]'); return d ? d.innerText.slice(0,300) : 'none';`));
-    if (process.env.SHOTS_DIR) await c.send('Page.captureScreenshot', { format: 'png' }).then((s) => require('fs').writeFileSync(process.env.SHOTS_DIR + '/source-open.png', Buffer.from(s.data, 'base64')));
+    if (process.env.SHOTS_DIR) await c.send('Page.captureScreenshot', { format: 'png' }).then((s) => require('fs').writeFileSync(process.env.SHOTS_DIR + '/source-open.png', Buffer.from((s.result || s).data, 'base64')));
     await js(`var x=document.querySelector('[data-ncx-drawer] [data-ncx="close"]'); if (x) x.click(); 1`);
     await until(`!document.querySelector('[data-ncx-drawer]')`, 3000);
     await js(`document.querySelector('[data-ncx-brain-kind="graveyard"]').click(); 1`);
