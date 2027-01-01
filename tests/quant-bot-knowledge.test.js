@@ -11,8 +11,8 @@ const worker = import('../workers3/quant-bot/worker.js');
 const key = 'orca_sk_fixture_knowledge';
 
 test('a source keeps what became of its latest ideas: capped, https links only, and a post without them changes nothing', async (t) => {
-  const { app, env } = await fixture(t);
-  const call = (m, body) => app.fetch(new Request('https://q.test/sources', { method: m, headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }), env, { waitUntil() {} }).then((r) => r.json());
+  const { request } = await fixture(t);
+  const call = (method, body) => request('/sources', { method, body });
   const row = { id: 'alvarez', name: 'Alvarez', url: 'https://a.test/', terms: 'open', every: 7, studied: 2 };
   const done = Array.from({ length: 20 }, (_, i) => ({ title: 'Idea ' + i, url: i ? 'https://a.test/' + i : 'javascript:x', at: 5, why: 'No rule', lessons: i ? [] : ['k-a'] }));
   assert.equal((await call('POST', { sources: [{ ...row, done }] })).n, 1);
