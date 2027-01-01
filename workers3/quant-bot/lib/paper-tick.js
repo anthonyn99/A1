@@ -4,7 +4,7 @@ import { paperBroker } from './alpaca.js';
 import { shardsFor } from './evaluate.js';
 import { marketClock } from './market.js';
 import { liveIntents, scaledOf } from './orders.js';
-import { stagedStrategies } from './shard.js';
+import { stagedStrategies, due } from './shard.js';
 import { notePaperFailure } from './paper-cycle.js';
 import { scannerLanes, scannerOutcomes } from './scanner.js';
 import { todayRegime } from './regime.js';
@@ -16,6 +16,19 @@ import { liveFresh, LIVE_STYLES } from './live-intent.js';
 import { unionHeld } from './live.js';
 import { stampEntries } from './outlook.js';
 
+/** Strategies one shard call may evaluate: about what the 12-strategy cap asked of it, so 32 stay as light a call (CPU is
+ *  counted per call). At most 4 symbol groups x 4 packs = 16 calls a minute, half of what one run may make. */
+export const PACK = 8;
+/** This minute's calls: [group, strategies, held]. Up to PACK due strategies go as one call a group, as before; more go out in
+ *  packs of one timeframe beside the other (each timeframe's bars are then read by as few calls as possible). Held
+ *  positions go with the first pack only, so an exit is looked at once. */
+export function packsOf(groups, rows, held, session) {
+  const on = rows.filter((row) => due(session, row.spec.timeframe));
+  if (on.length <= PACK) return groups.map((group) => [group, rows, held]);
+  const sorted = [...on].sort((a, b) => (a.spec.timeframe < b.spec.timeframe ? -1 : a.spec.timeframe > b.spec.timeframe ? 1 : 0)), packs = [];
+  for (let i = 0; i < sorted.length; i += PACK) packs.push(sorted.slice(i, i + PACK));
+  return groups.flatMap((group) => packs.map((pack, i) => [group, pack, i ? [] : held]));
+}
 const PREOPEN = new Set([562, 567]);   // 9:22 and 9:27
 
 export async function runPaper(env, now, inspect, execute, { broker = paperBroker(env), cache = globalThis.caches?.default, fetchFn = fetch, liveHeld = [] } = {}) {
@@ -59,7 +72,7 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
   // means no lane entry this minute; it is never a data error for the rule strategies.
   const lanes = session.open ? await scannerLanes(env.DB).catch(() => []) : [];
   const [inspected, scanned] = await Promise.all([
-    session.open ? Promise.allSettled(groups.map((group) => inspect(group, entryRows, now, entrySession, held))) : [],
+    session.open ? Promise.allSettled(packsOf(groups, entryRows, held, entrySession).map(([group, pack, own]) => inspect(group, pack, now, entrySession, own))) : [],
     scannerOutcomes(env, lanes, now, entrySession, { broker, fetchFn }),
   ]);
   if (scanned.error) console.warn('Helios Scanner lanes:', scanned.error);

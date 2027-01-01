@@ -176,7 +176,7 @@ test('Batch 7 F4: each desk has its own slots; a full desk waits or bumps only i
   await admit(env, ny(MON, '10:05')); earn(conn, 'inv-a', { pf: 3 });
   assert.deepEqual((await admit(env, ny(MON, '10:06'))).filter((m) => m[2] !== 'shadow'), [], 'a desk with no slots never takes paper or bumps another desk');
   const { lifeSettings, patchLife } = await import('../workers3/quant-bot/lib/life-rules.js');
-  assert.deepEqual(lifeSettings({}).slots, { day: 4, swing: 3, invest: 2, scalp: 3 }, 'defaults: twelve slots over four desks');
+  assert.deepEqual(lifeSettings({}).slots, { day: 10, swing: 10, invest: 2, scalp: 10 }, 'defaults: 32 slots over four desks');
   assert.equal(patchLife({}, { slots: { scalp: 5 } }).slots.scalp, 5);
   assert.throws(() => patchLife({}, { slots: { crypto: 2 } }), /unknown lifecycle setting: slots\.crypto/);
   assert.throws(() => patchLife({}, { slots: { day: 13 } }), /from 0 to 12/);
@@ -308,7 +308,7 @@ test('settings: Tony changes the lifecycle rules inside their ranges; Claude can
   assert.equal(before.settings.lifecycle.keep.minPF, 1.15);
   assert.equal(before.settings.lifecycle.keep.minExpectancyR, 0.05);
   assert.equal(before.settings.lifecycle.kill.recentN, 20);
-  assert.equal((await put('tony', { maxLive: 13 }, 0)).status, 400);
+  assert.equal((await put('tony', { maxLive: 33 }, 0)).status, 400);
   assert.equal((await put('tony', { shadowSessions: 2, matchMin: 90 }, 0)).status, 200);   // retired settings: ignored, never an error
   assert.equal((await request('/settings')).settings.lifecycle.shadowSessions, undefined);
   assert.equal((await put('tony', { keep: { minTrades: 2.5 } }, 1)).status, 400);
@@ -1208,4 +1208,32 @@ test('Off paper reads as such in the alerts and on the Desk, never as a new shad
   const { leftPaper, BACK_IN_SHADOW } = await import('../workers3/quant-bot/lib/life-rules.js');
   assert.equal(leftPaper('shadow', 'Made room for x: 0 paper trades' + BACK_IN_SHADOW), true);
   assert.equal(leftPaper('shadow', 'Into shadow on 2027-01-04'), false); assert.equal(leftPaper('retired', BACK_IN_SHADOW), false);
+});
+
+test('32 strategies (Tony 2027-01-01: Day 10, Swing 10, Scalp 10, Invest 2): all run, and the review costs the same few queries as for 7', async (t) => {
+  const counted = async (n) => {
+    const { conn, env } = await fixture(t), { review, liveStrategies, MAX_LIVE } = await life;
+    setMode(conn, 'paper');
+    for (let i = 0; i < n; i++) { addStrategy(conn, 'many-' + i, { stage: 'paper', at: i + 1 }); for (let k = 0; k < 3; k++) addTrade(conn, 'many-' + i, i * 10 + k, k ? 5 : -5); }
+    assert.equal(MAX_LIVE, 32);
+    assert.equal((await liveStrategies(env.DB)).length, n);
+    let q = 0; const DB = { prepare: (x) => { q++; return env.DB.prepare(x); }, batch: env.DB.batch };
+    const out = await review({ ...env, DB }, ny(FRI, '13:06'));
+    assert.equal(out.strategies.filter((x) => x.id.startsWith('many-') && x.trades === 3).length, n);
+    assert.equal(conn.prepare("SELECT COUNT(*) AS n FROM strategy_life WHERE id LIKE 'many-%' AND trades = 3 AND paper_days = 1 AND last_day = ?").get(FRI).n, n);
+    return q;
+  };
+  const few = await counted(7), many = await counted(32);
+  assert.equal(many, few); assert.ok(many < 25, many + ' queries');
+});
+test('32 strategies: a busy minute goes out in packs of 8, each strategy once a group, held positions once; a quiet one as before', async () => {
+  const { packsOf, PACK } = await import('../workers3/quant-bot/lib/paper-tick.js');
+  const rows = Array.from({ length: 30 }, (_, i) => ({ id: 'p' + i, spec: { timeframe: i < 10 ? '1d' : ['1m', '5m', '5m', '15m'][i % 4] } })), held = [{ id: 'h' }], groups = [['A'], ['B'], ['C'], ['D']];
+  const at = (m) => ({ date: FRI, minutes: m, openMin: 570 });
+  const busy = packsOf(groups, rows, held, at(631)), A = busy.filter(([g]) => g[0] === 'A');
+  assert.equal(PACK, 8); assert.ok(busy.length <= 16); assert.ok(busy.every(([, pack]) => pack.length <= PACK));
+  assert.deepEqual(A.flatMap(([, pack]) => pack.map((r) => r.id)).sort(), rows.slice(10).map((r) => r.id).sort());
+  assert.deepEqual(A.map(([, , own]) => own.length), [1, 0, 0]);
+  const quiet = packsOf(groups, rows, held, at(633));
+  assert.equal(quiet.length, 4); assert.equal(quiet[0][1], rows); assert.equal(quiet[0][2], held);
 });

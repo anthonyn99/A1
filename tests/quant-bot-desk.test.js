@@ -104,7 +104,7 @@ const ag2 = (d, id) => d.agents.find((a) => a.id === id);
   ok('F10: died says who ended the graveyard\'s ideas, by source', Array.isArray(d.funnel.died) && d.funnel.died.every((x) => x.source && x.n > 0), JSON.stringify(d.funnel.died));
 
   console.log('\nBatch 7 F9: the four desks and where each agent runs');
-  ok('GET /desk carries the four desks with their slots, and a host on every agent', d.desks.map((x) => x.id).join() === 'day,swing,invest,scalp' && d.desks[0].slots === 4 && d.agents.every((a) => ['vm', 'pc', 'live', 'bot'].includes(a.host)) && d.hosts && Array.isArray(d.hosts.cutover));
+  ok('GET /desk carries the four desks with their slots, and a host on every agent', d.desks.map((x) => x.id).join() === 'day,swing,invest,scalp' && d.desks[0].slots === 10 && d.agents.every((a) => ['vm', 'pc', 'live', 'bot'].includes(a.host)) && d.hosts && Array.isArray(d.hosts.cutover));
   const T0 = 1_000_000_000_000, fresh = { cutover: ['scout', 'web'], beats: { vm: { at: T0 - 60_000 }, live: { at: T0 - 30_000 } } };
   const A = (id) => D.AGENTS.find((a) => a.id === id);
   ok('a Scout runs on the VM once scout is cut over and the VM beats; on the PC otherwise', D.hostOfAgent(A('scout-day'), fresh, T0) === 'vm' && D.hostOfAgent(A('scout-day'), { ...fresh, cutover: [] }, T0) === 'pc' && D.hostOfAgent(A('scout-day'), { ...fresh, beats: { vm: { at: T0 - 21 * 60_000 } } }, T0) === 'pc');

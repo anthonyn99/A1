@@ -4,7 +4,7 @@ import { scaleShares } from '../core/trail.js';
 import { scaleShares as stepShares } from '../core/size-learn.js';
 import { checkCandidate } from './evaluate.js';
 import { fractionalOK, floorFraction, MIN_NOTIONAL } from '../core/risk-book.js';
-import { logEvent, readBotState, readSettings } from './state.js';
+import { logEvent, logEvents, readBotState, readSettings } from './state.js';
 import { earningsGuard } from './context.js';
 import { weekOf } from './live-guard.js';
 
@@ -682,19 +682,23 @@ export function checkNote(quote, now, readFailed = false) {
 
 export async function paperEntries(db, broker, outcomes, rows, exposure, calendar, session, now) {
   const byId = new Map(rows.filter((row) => ['paper', 'active'].includes(row.stage)).map((row) => [row.id, row]));
-  let quotes = null, readFailed = false;
-  for (const p of outcomes) {
+  let quotes = null, readFailed = false, now0 = null;
+  // Skips are kept and written in one query at the end, and the settings are read again only when an entry passes every check
+  // (a pause or the kill switch still stops it), so a minute with many refused signals costs a few queries, not three each.
+  const skips = [], stopped = (c, s) => c.mode !== 'paper' || c.paused || s.halted || s.killPending || s.errors >= 3;
+  const controlsNow = async () => { const [a, b] = await Promise.all([readSettings(db), readBotState(db)]); return { controls: a.settings, status: b }; };
+  try { for (const p of outcomes) {
     const row = byId.get(p.strategy);
     if (!row || p.version !== row.version) continue;
     if (p.skip) {
       const bar = p.barTime || Math.floor(now / (15 * MIN));
-      await logEvent(db, { key: 'skip-' + clientId({ ...p, barTime: bar }), ts: now, kind: 'skip', symbol: p.symbol,
+      skips.push({ key: 'skip-' + clientId({ ...p, barTime: bar }), ts: now, kind: 'skip', symbol: p.symbol,
         strategy: p.strategy, version: p.version, why: p.skip, barTime: p.barTime, fired: !!p.fired });
       continue;
     }
-    const [settings, status] = await Promise.all([readSettings(db), readBotState(db)]);
-    const controls = settings.settings;
-    if (controls.mode !== 'paper' || controls.paused || status.halted || status.killPending || status.errors >= 3) return;
+    now0 = now0 || await controlsNow();
+    const { controls } = now0;
+    if (stopped(controls, now0.status)) return;
     const earnings = earningsGuard(calendar, p.symbol, session.date, now);
     let verdict = checkCandidate(p, exposure, controls.limits, { session, earningsSoon: earnings.soon });
     // 2026-12-22 (Tony: "Helios can trade under 1 share"): where whole shares fall under one share (the risk, or a Live step), a Day or Scalp long on a fractionable stock in the regular session takes a fraction instead. One
@@ -729,6 +733,13 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
       skip = preOrderCheck(p, quotes[p.symbol], now);
     }
     if (!skip) {
+      const fresh = await controlsNow(), same = JSON.stringify(fresh.controls.limits) === JSON.stringify(controls.limits);
+      now0 = fresh;
+      if (stopped(fresh.controls, fresh.status)) return;
+      // Tony changed a limit in this very minute: nothing goes out on the old one; the next signal reads the new.
+      if (!same) skip = 'The limits changed while this entry was being checked';
+    }
+    if (!skip) {
       const check = quotes ? checkNote(quotes[p.symbol], now, readFailed) : null;
       const placed = await submitEntry(db, broker, p, row, qty, now, check);
       if (placed.ok || placed.uncertain) {
@@ -737,7 +748,7 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
       }
       if (!placed.ok) skip = placed.why;
     }
-    if (skip) await logEvent(db, { key: 'skip-' + clientId(p), ts: now, kind: 'skip', symbol: p.symbol, side: p.side,
+    if (skip) skips.push({ key: 'skip-' + clientId(p), ts: now, kind: 'skip', symbol: p.symbol, side: p.side,
       strategy: p.strategy, version: p.version, why: skip, barTime: p.barTime, fired: true });
-  }
+  } } finally { await logEvents(db, skips); }
 }

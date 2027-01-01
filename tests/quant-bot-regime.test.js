@@ -76,7 +76,7 @@ for (let i = 260; i >= 1; i--) { px *= 1.001 + (i % 2 ? 0.002 : -0.002); spy.pus
   ok('paper-tick inspects entries for strategies today\'s regime allows, plus Day/Scalp the session may open', /entryRows = active\.filter\(\(row\) => \(regimeAllows\(row\.spec, regime\.label\) \|\| tapeCanLift\(row\.spec\)\)( && [^\n]*)?\);/.test(src)
     && src.includes('const entrySession = { ...session, regime: regime.label || null, tape: read ? read.tape : null, fundTapes: read ? read.fundTapes : {} };')
     && /todayTape\(env, now, session, \{ broker, cache, regime: regime\.label, symbols: /.test(src)
-    && /inspect\(group, entryRows, now, entrySession, held\)/.test(src) && typeof T.runPaper === 'function');
+    && /packsOf\(groups, entryRows, held, entrySession\)\.map\(\(\[group, pack, own\]\) => inspect\(group, pack, now, entrySession, own\)\)/.test(src) && typeof T.runPaper === 'function');
   ok('held positions still reach the shards for exits (held is passed whole)', /shardsFor\(active, held\)/.test(src));
 
   console.log(`\nquant-bot-regime: ${pass} passed, ${fail} failed`);

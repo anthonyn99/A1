@@ -106,6 +106,17 @@ export async function putSettings({ DB }, body, now = Date.now()) {
   return json({ ok: true, version, at: now, author, reason, settings: next });
 }
 
+/** Many events in one statement (json_each), so a busy minute or review costs one query however many strategies run. */
+export async function logEvents(db, list) {
+  if (!list.length) return null;
+  const rows = list.map((e) => {
+    if (!e?.key || !KINDS.has(e.kind) || !e.why || !Number.isFinite(e.ts)) throw new Error('invalid bot event');
+    return [e.key, e.ts, nyClock(e.ts).date, e.kind, e.symbol ?? null, e.side ?? null, e.qty ?? null, e.price ?? null, e.strategy ?? null, e.version ?? null, e.why, e.thesis ?? null,
+      Number.isFinite(e.barTime) ? e.barTime : null, e.fired == null ? null : e.fired ? 1 : 0];
+  });
+  return db.prepare('INSERT OR IGNORE INTO bot_events (event_key, ts, day, kind, symbol, side, qty, price, strategy, version, why, thesis, bar_time, fired) SELECT ' +
+    rows[0].map((_, i) => `json_extract(j.value, '$[${i}]')`).join(', ') + ' FROM json_each(?) j ORDER BY j.key').bind(JSON.stringify(rows)).run();
+}
 export async function logEvent(db, e) {
   if (!e?.key || !KINDS.has(e.kind) || !e.why || !Number.isFinite(e.ts)) throw new Error('invalid bot event');
   return db.prepare('INSERT OR IGNORE INTO bot_events (event_key, ts, day, kind, symbol, side, qty, price, strategy, version, why, thesis, bar_time, fired) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')

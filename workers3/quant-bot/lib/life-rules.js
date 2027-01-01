@@ -15,16 +15,18 @@
 // again (lib/lifecycle.js offPaper); `trialMaxSessions` (too rare to judge) never applies to an invest strategy.
 // Batch 7 F4 (docs/TradeHub/quant-roles.md): each desk's Trader has its own strategy slots (`slots`, inside maxLive):
 // a desk's shadow strategy takes a paper slot only from its own desk, and makes room only by bumping a trial of its own desk.
+// 2027-01-01 (Tony): Day 10, Swing 10, Scalp 10, Invest stays 2, so 32 in all (was 4/3/3/2 in 12). What made it fit the free
+// plan: a minute's due strategies go out in packs (lib/paper-tick.js), and the review and the entry step write in one query.
 /** How the reason of a strategy taken off paper ends (lib/lifecycle.js offPaper); alerts, the Desk and the brief read it. */
 export const BACK_IN_SHADOW = '; back in shadow with a fresh record, and it can earn its paper place again';
 /** Was this stage move a strategy taken off paper and put back in shadow? */
 export const leftPaper = (stage, why) => stage === 'shadow' && String(why || '').endsWith(BACK_IN_SHADOW);
 export const LIFE_DEFAULTS = Object.freeze({
-  maxLive: 12, trialMaxSessions: 25, bumpAfter: 8,
+  maxLive: 32, trialMaxSessions: 25, bumpAfter: 8,
   // Batch 12 AQ5: 1 = conviction from the calibrated win chance and payoff (core/forecast.js calibratedConviction, which
   // beat the expected-R rule on the held-back shadow trades: A1-Priv docs/TradeHub/quant/alleq-sizing.json); 0 = the old rule.
   calibratedSizing: 1,
-  slots: Object.freeze({ day: 4, swing: 3, invest: 2, scalp: 3 }),
+  slots: Object.freeze({ day: 10, swing: 10, invest: 2, scalp: 10 }),
   keep: Object.freeze({ minTrades: 20, minSessions: 10, minWinRate: 30, minPF: 1.15, minExpectancyR: 0.05 }),
   kill: Object.freeze({ wilsonUpper: 40, minTrades: 15, sleeveDD: 10, driftBand: 35, driftMinSignals: 15, recentN: 20, recentMinR: -0.1 }),
   // 2026-12-05 night (Tony: "ensure all new strats are tried on shadow first before moving to paper ... test anything and
@@ -46,7 +48,7 @@ export const LIFE_DEFAULTS = Object.freeze({
 });
 // [min, max, whole number?] for each setting Tony may change (N6's Control).
 export const LIFE_RANGES = {
-  maxLive: [1, 12, true], trialMaxSessions: [3, 60, true], bumpAfter: [1, 20, true], calibratedSizing: [0, 1, true],
+  maxLive: [1, 32, true], trialMaxSessions: [3, 60, true], bumpAfter: [1, 20, true], calibratedSizing: [0, 1, true],
   'slots.day': [0, 12, true], 'slots.swing': [0, 12, true], 'slots.invest': [0, 12, true], 'slots.scalp': [0, 12, true],
   'keep.minTrades': [5, 100, true], 'keep.minSessions': [1, 30, true], 'keep.minWinRate': [0, 100, false], 'keep.minPF': [0.5, 5, false],
   'keep.minExpectancyR': [-1, 2, false],

@@ -1,13 +1,13 @@
 // Cloudflare entrypoint. The HTTP API remains independently testable with Node.
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
-import api from './worker.js';
+import api, { sha256Hex } from './worker.js';
 import { inspectShard } from './lib/shard.js';
 import { paperBroker } from './lib/alpaca.js';
 import { loadVolume } from './lib/market.js';
 import { readSettings } from './lib/state.js';
 import { flattenPaper, recheckKill } from './lib/kill.js';
 import { paperCycle } from './lib/paper-cycle.js';
-import { runPaper } from './lib/paper-tick.js';
+import { runPaper, packsOf } from './lib/paper-tick.js';
 import { liveBroker, liveConfigured, liveEnv, liveInput, liveOn, liveRoster } from './lib/live.js';
 import { liveReviewTick } from './lib/live-review.js';
 import { admit, review, closeOf } from './lib/lifecycle.js';
@@ -28,6 +28,12 @@ export class CortexShard extends WorkerEntrypoint {
     return inspectShard(this.env, symbols, strategies, now, session, {
       managed, volumeOf: (symbol, date) => this.ctx.exports.CortexShard.volume(symbol, date),
     });
+  }
+
+  // TEMPORARY load probe (2027-01-01, removed the same day): its own cache, no orders, nothing written to D1.
+  async probe(symbols, rows, now, session) {
+    const cache = await caches.open('probe'), broker = paperBroker(this.env);
+    return (await inspectShard(this.env, symbols, rows, now, session, { cache, volumeOf: (symbol, date) => loadVolume(broker, [symbol], date, cache) })).length;
   }
 
   volume(symbol, date) {
@@ -136,6 +142,14 @@ async function step(results, k, fn, label) {
 
 export default {
   ...api,
+  async fetch(req, env, ctx) {
+    if (new URL(req.url).pathname !== '/probe/packs') return api.fetch(req, env, ctx);
+    const hash = await sha256Hex((req.headers.get('authorization') || '').replace(/^Bearer /, ''));
+    if (req.method !== 'POST' || !String(env.ALLOWED_KEYS || '').toLowerCase().split(',').map((x) => x.trim()).includes(hash)) return new Response('no', { status: 401 });
+    const b = await req.json(), calls = b.whole ? b.groups.map((g) => [g, b.rows, []]) : packsOf(b.groups, b.rows, [], b.session);
+    const out = await Promise.allSettled(calls.map(([g, rows]) => ctx.exports.CortexShard.probe(g, rows, b.now, b.session)));
+    return Response.json({ calls: calls.length, signals: out.reduce((n, x) => n + (x.value || 0), 0), failed: out.filter((x) => x.status === 'rejected').map((x) => String(x.reason?.message || x.reason).slice(0, 160)) });
+  },
   async scheduled(controller, env, ctx) {
     const at = controller.scheduledTime, results = {};
     // D9: the overnight runs (00:00-09:59 UTC, every 5 minutes) do only the overnight mental stop, and nothing else.

@@ -29,7 +29,7 @@ import { isTradingDay, nyseHalfDays } from '../core/holidays.js';
 import { BOT_MAX_SYMBOLS, checkStrategy, describe, rulesOf, sessionsOf } from '../core/strategy.js';
 import { json, regate } from './lab.js';
 import { holdOf } from './hold.js';
-import { logEvent, readSettings } from './state.js';
+import { logEvent, logEvents, readSettings } from './state.js';
 import { lifeSettings, BACK_IN_SHADOW } from './life-rules.js';
 import { following, readWatchlist } from './watchlist.js';
 import { followWatchlist } from '../core/strategy.js';
@@ -52,7 +52,7 @@ export const isLane = (spec) => !!spec && spec.source === 'scanner';
 export const shadowsItself = (spec) => isLane(spec) && !!spec.record;
 const HOLDS_SLOT = ['paper', 'active', 'paused'];
 /** At most this many strategies are evaluated a tick (lifecycle maxLive's ceiling). */
-export const MAX_LIVE = 12;
+export const MAX_LIVE = 32;
 /** At most this many trials make room for newcomers in one day (no churn). */
 const BUMPS_A_DAY = 3;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -94,17 +94,22 @@ export function calibratedOf(trades = [], report = null) {
 export const sleeveOf = (spec, limits) => limits.maxDeployed * (limits.styleShare?.[spec.horizon] ?? 1);
 
 /** Closed paper trades of one strategy version, from its order intents and fills, oldest first. */
-export async function tradesOf(db, id, version, from = 0) {
+export const tradesOf = async (db, id, version, from = 0) => (await tradesFor(db, [{ id, version, trial_from: from }])).get(id + ':' + version) || [];
+/** The same for many strategy versions in ONE read: [{ id, version, trial_from }] → Map 'id:version' → trades. */
+export async function tradesFor(db, rows) {
   // Only trades of the current trial (trial_from: admitted to paper, or reactivated): an old record never judges a new one.
   const { results } = await db.prepare(
     // R is measured against the stop the order OPENED with (stop0): a trailed stop moved `stop` (D5), which once shrank the
     // risk and inflated R (D8 found it).
-    "SELECT o.client_id, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.status, " + LOCKS_SQL + ", f.side AS fside, f.qty, f.price, f.ts FROM bot_order_intents o JOIN bot_fills f ON f.client_id = o.client_id " +
-    "WHERE o.strategy = ? AND o.version = ? AND o.status = 'closed' AND o.requested >= ? ORDER BY f.ts").bind(id, version, Number(from) || 0).all();
+    "SELECT o.strategy, o.version, o.client_id, o.side, o.entry_price, COALESCE(o.stop0, o.stop) AS stop, o.status, " + LOCKS_SQL + ", f.side AS fside, f.qty, f.price, f.ts FROM json_each(?) j JOIN bot_order_intents o ON o.strategy = json_extract(j.value, '$.id') AND o.version = json_extract(j.value, '$.v') " +
+    "JOIN bot_fills f ON f.client_id = o.client_id WHERE o.status = 'closed' AND o.requested >= json_extract(j.value, '$.from') ORDER BY f.ts")
+    .bind(JSON.stringify(rows.map((r) => ({ id: r.id, v: r.version, from: Number(r.trial_from) || 0 })))).all();
+  const fills = new Map();
+  for (const f of results) { const k = f.strategy + ':' + f.version; if (!fills.has(k)) fills.set(k, []); fills.get(k).push(f); }
   // Audit 2026-12-22 (finding 1, lib/ledger.js): only trades whose fills balance are graded; one still waiting on its
   // closing fill is left out of every number until it does.
-  return [...settle(results).values()].filter((t) => t.final).sort((a, b) => a.at - b.at)
-    .map((t) => ({ id: t.id, at: t.at, pnl: r2(t.cash), r: rOf(t) }));
+  return new Map([...fills].map(([k, list]) => [k, [...settle(list).values()].filter((t) => t.final).sort((a, b) => a.at - b.at)
+    .map((t) => ({ id: t.id, at: t.at, pnl: r2(t.cash), r: rOf(t) }))]));
 }
 
 /** Every closed trade whose fills balance, as one row each: { strategy, version, requested, at, pnl } (2026-12-31). */
@@ -127,8 +132,9 @@ async function openBook(db) {
 async function recordStopped(db, at) {
   const { results } = await db.prepare("SELECT s.id, s.version, l.trial_from, l.trades FROM strategies s JOIN strategy_life l ON l.id = s.id AND l.version = s.version " +
     "WHERE s.stage IN ('killed','retired') AND EXISTS (SELECT 1 FROM bot_order_intents o WHERE o.strategy = s.id AND o.version = s.version AND o.status = 'closed')").all();
+  const trades = results.length ? await tradesFor(db, results) : new Map();   // one read, however many have ever stopped
   for (const r of results) {
-    const st = statsOf(await tradesOf(db, r.id, r.version, r.trial_from));
+    const st = statsOf(trades.get(r.id + ':' + r.version) || []);
     if (st.trades <= (Number(r.trades) || 0)) continue;
     await db.prepare('UPDATE strategy_life SET trades = ?, wins = ?, gross_win = ?, gross_loss = ?, sum_r = ?, r_trades = ?, pnl = ?, peak = ?, updated = ? WHERE id = ? AND version = ?')
       .bind(st.trades, st.wins, st.grossWin, st.grossLoss, st.sumR, st.rTrades, st.pnl, st.peak, at, r.id, r.version).run();
@@ -415,7 +421,7 @@ export async function liveStrategies(db, limit = MAX_LIVE) {
   const { results } = await db.prepare(
     "SELECT s.id, s.version, s.stage, s.spec, s.report, l.conviction, l.size_x, l.trades, l.wins, l.r_trades, l.sum_r, a.sessions AS approved FROM strategies s JOIN (SELECT id, MAX(version) AS version FROM strategies WHERE stage IN ('paper','active') GROUP BY id) latest " +
     "ON latest.id = s.id AND latest.version = s.version LEFT JOIN strategy_life l ON l.id = s.id AND l.version = s.version LEFT JOIN strategy_approvals a ON a.id = s.id " +
-    "ORDER BY s.updated DESC, s.id LIMIT 50").all();
+    "ORDER BY s.updated DESC, s.id LIMIT 60").all();
   const out = [];
   for (const row of results) {
     const spec = JSON.parse(row.spec);
@@ -575,6 +581,9 @@ export function trialVerdict(st, paperDays, life, spec = null) {
   return null;
 }
 
+const SAVE_NUMBERS = 'INSERT INTO strategy_life (id, version, stage, since, trades, wins, gross_win, gross_loss, sum_r, r_trades, pnl, peak, paper_days, last_day, conviction, size_x, updated) SELECT ' +
+  ['id', 'v', 'stage', 'since', 'n', 'w', 'gw', 'gl', 'sr', 'rt', 'pnl', 'peak', 'pd', 'ld', 'cv', 'sx'].map((k) => `json_extract(j.value, '$.${k}')`).join(', ') + ', ?2 FROM json_each(?1) j WHERE 1 ' +
+  'ON CONFLICT(id, version) DO UPDATE SET ' + ['trades', 'wins', 'gross_win', 'gross_loss', 'sum_r', 'r_trades', 'pnl', 'peak', 'paper_days', 'last_day', 'conviction', 'size_x', 'updated'].map((k) => `${k} = excluded.${k}`).join(', ');
 /** The daily review, once per session from the close + 5 minutes (n4-05.md). → the summary, or null when not due. */
 export async function review(env, at, { force = false } = {}) {
   const db = env.DB, { date: day, minutes } = nyClock(at);
@@ -589,8 +598,11 @@ export async function review(env, at, { force = false } = {}) {
   // older than LEDGER_HOLD_DAYS stops holding (it stays out of every number, and lib/orders.js repairFills raises it as an
   // incident), so one unrepairable record cannot freeze a strategy for good.
   const unsettled = await pendingByVersion(db, at - LEDGER_HOLD_DAYS * 86_400_000);
+  // Everything is worked out first, then written in two statements (numbers, journal), so a review costs the same few queries
+  // for 7 strategies or 32; only then do the stages move.
+  const closed = await tradesFor(db, rows), numbers = [], events = [], moves = [];
   for (const row of rows) {
-    const trades = await tradesOf(db, row.id, row.version, row.trial_from), st = statsOf(trades);
+    const trades = closed.get(row.id + ':' + row.version) || [], st = statsOf(trades);
     const waiting = (unsettled.get(row.id + ':' + row.version) || []).filter((t) => t.requested >= (Number(row.trial_from) || 0));
     const sx = waiting.length ? { x: Number(row.size_x) || 1, why: null } : sizeFactor(trades.map((t) => t.r));   // D8b: smaller after a losing streak, back up a win at a time
     const tradedToday = row.stage !== 'paused' && (row.since == null || row.since < nyMidnight(day) + closeOf(day) * 60000) && row.last_day !== day;
@@ -599,18 +611,17 @@ export async function review(env, at, { force = false } = {}) {
     const conv = waiting.length ? { conviction: before, pWin: null, e: 0, ePaper: null, n: trades.length }
       : life.calibratedSizing ? calibratedOf(trades, row.report) : convictionOf(st, row.report?.expectancyR);
     if (waiting.length) {
-      await logEvent(db, { key: ['ledger-hold', row.id, row.version, day].join('-'), ts: at, kind: 'guard', strategy: row.id, version: row.version,
+      events.push({ key: ['ledger-hold', row.id, row.version, day].join('-'), ts: at, kind: 'guard', strategy: row.id, version: row.version,
         why: `Review held: ${waiting.length} closed trade${waiting.length === 1 ? '' : 's'} still wait${waiting.length === 1 ? 's' : ''} on ${waiting.length === 1 ? 'its' : 'their'} closing fills (${waiting.slice(0, 3).map((t) => t.id).join(', ')}), so no stage, size or conviction change today` });
     }
-    await db.prepare('INSERT INTO strategy_life (id, version, stage, since, updated) VALUES (?,?,?,?,?) ON CONFLICT(id, version) DO NOTHING').bind(row.id, row.version, row.stage, row.updated, at).run();
-    await db.prepare('UPDATE strategy_life SET trades = ?, wins = ?, gross_win = ?, gross_loss = ?, sum_r = ?, r_trades = ?, pnl = ?, peak = ?, paper_days = ?, last_day = ?, conviction = ?, size_x = ?, updated = ? WHERE id = ? AND version = ?')
-      .bind(st.trades, st.wins, st.grossWin, st.grossLoss, st.sumR, st.rTrades, st.pnl, st.peak, paperDays, tradedToday ? day : row.last_day, conv.conviction, sx.x, at, row.id, row.version).run();
+    numbers.push({ id: row.id, v: row.version, stage: row.stage, since: row.updated, n: st.trades, w: st.wins, gw: st.grossWin, gl: st.grossLoss, sr: st.sumR, rt: st.rTrades, pnl: st.pnl, peak: st.peak,
+      pd: paperDays, ld: (tradedToday ? day : row.last_day) ?? null, cv: conv.conviction, sx: sx.x });
     if (sx.x !== (Number(row.size_x) || 1)) {
-      await logEvent(db, { key: ['size', row.id, row.version, day].join('-'), ts: at, kind: 'stage', strategy: row.id, version: row.version,
+      events.push({ key: ['size', row.id, row.version, day].join('-'), ts: at, kind: 'stage', strategy: row.id, version: row.version,
         why: sx.x < (Number(row.size_x) || 1) ? `Trading smaller from tomorrow: ${sx.why}` : `Size back up: ${sx.why}` });
     }
     if (Math.abs(conv.conviction - before) >= 0.05) {
-      await logEvent(db, { key: ['conviction', row.id, row.version, day].join('-'), ts: at, kind: 'stage', strategy: row.id, version: row.version,
+      events.push({ key: ['conviction', row.id, row.version, day].join('-'), ts: at, kind: 'stage', strategy: row.id, version: row.version,
         why: conv.pWin != null
           ? `Conviction ${before.toFixed(2)} → ${conv.conviction.toFixed(2)}: ${conv.n} paper trades, calibrated win chance ${Math.round(conv.pWin * 100)}% at ${conv.payoff == null ? 'n/a' : conv.payoff.toFixed(2)} R won per R lost`
           : `Conviction ${before.toFixed(2)} → ${conv.conviction.toFixed(2)}: ${st.rTrades} paper trades at ${conv.ePaper == null ? 'n/a' : conv.ePaper.toFixed(2)} R, backtest ${Number.isFinite(row.report?.expectancyR) ? row.report.expectancyR.toFixed(2) : 'n/a'} R, shrunk to ${conv.e.toFixed(2)} R` });
@@ -619,6 +630,11 @@ export async function review(env, at, { force = false } = {}) {
     const killed = row.stage === 'paused' || waiting.length ? null : killReason(st, row, life, limits);
     let verdict = killed ? { stage: 'killed', why: killed } : null;
     if (!verdict && row.stage === 'paper' && !waiting.length) verdict = trialVerdict(st, paperDays, life, row.spec);
+    moves.push({ row, cur, verdict, st, paperDays, conv, waiting });
+  }
+  if (numbers.length) await db.prepare(SAVE_NUMBERS).bind(JSON.stringify(numbers), at).run();
+  await logEvents(db, events);
+  for (const { row, cur, verdict, st, paperDays, conv, waiting } of moves) {
     const off = verdict && INACTIVE.includes(verdict.stage) ? await offPaper(db, cur, verdict.stage, verdict.why, at) : null;
     if (verdict && !INACTIVE.includes(verdict.stage)) await move(db, cur, verdict.stage, verdict.why, at);
     const back = off ? await revertParent(db, row, at) : null;
