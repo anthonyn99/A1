@@ -15,11 +15,16 @@ const SRC = process.env.PAI_WORKER || new URL('../workers/personal-ai/worker.js'
 writeFileSync(SP + '/_w.mjs', readFileSync(SRC, 'utf8'));
 
 const CALLS = [];
-let GEMINI = null, CF = null;
+let GEMINI = null, CF = null, PAGES = null;
 const resp = (status, body) => ({ ok: status >= 200 && status < 300, status, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) });
 globalThis.fetch = async (url, opts) => {
   const u = String(url);
-  if (!u.startsWith('https://generativelanguage.googleapis.com/')) throw new Error('unexpected fetch ' + u);
+  if (!u.startsWith('https://generativelanguage.googleapis.com/')) {
+    if (!PAGES) throw new Error('unexpected fetch ' + u);
+    CALLS.push({ to: 'page', url: u, ua: opts.headers['User-Agent'] });
+    const pg = PAGES[u]; if (pg === undefined) throw new Error('no such page');
+    return { ok: typeof pg === 'string', status: typeof pg === 'string' ? 200 : pg, headers: { get: () => 'text/html; charset=utf-8' }, text: async () => pg };
+  }
   const model = u.split('/models/')[1].split(':')[0];
   const body = JSON.parse(opts.body);
   CALLS.push({ to: 'gemini', model, prompt: body.contents[0].parts[0].text, schema: body.generationConfig.responseSchema });
@@ -45,7 +50,7 @@ const post = async (body, env = ENV, pass = true) => {
 
 let pass = 0, fail = 0;
 const t = async (name, fn) => {
-  CALLS.length = 0; GEMINI = CF = null; kvStore.clear();
+  CALLS.length = 0; GEMINI = CF = PAGES = null; kvStore.clear();
   try { await fn(); pass++; console.log('  ok  ', name); }
   catch (e) { fail++; console.log('  FAIL', name, '\n       ', e.message); }
 };
@@ -156,6 +161,38 @@ await t('weekly and movers schemas carry their own fields', async () => {
   const s = (k) => { GEMINI = says({ headline: 'h', top: [{ title: 'FOMC', impact: 'Extreme', when: 'Wed', watch: ['dots'], bull: [], bear: [] }], drivers: [{ title: 'a', stance: 'bull', detail: 'b' }] }); return post({ kind: k, id: 'r' + k, text: REPORT }); };
   const w = await s('weekly'); eq(w.status, 200); eq(w.body.digest.risk, 'moderate', 'missing enum → its middle value'); eq(w.body.digest.top[0].title, 'FOMC');
   const m = await s('movers'); eq(m.status, 200); eq(m.body.digest.tone, 'mixed');
+});
+// Kind 'events' (Batch 30): the dated events a report names, each checked on the pages the report links.
+const DAY_ = 86400000, isoDay = (n) => new Date(Date.now() + n * DAY_).toISOString().slice(0, 10), said = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' });
+const D1 = isoDay(5), D2 = isoDay(6);
+const EVENTS = { read: 'next week', events: [{ name: 'CES 2027', type: 'conference', company: '', date: D1, endDate: '', time: '', tz: '', impact: 'high', tickers: ['NVDA'] }] };
+const LINKS = [{ url: 'https://www.ces.tech/', label: 'ces.tech', line: 'CES opens' }];
+const evPost = (id, links = LINKS) => post({ kind: 'events', id, text: REPORT, links });
+const twoSteps = (check) => (m, b) => ({ text: JSON.stringify(/CES 2027/.test(b.contents[0].parts[0].text) && /ces\.tech/.test(b.contents[0].parts[0].text) && /\bcheck\b/.test(b.contents[0].parts[0].text) ? check : EVENTS) });
+await t('events: the page the report links corrects the date, and it is kept for two weeks', async () => {
+  PAGES = { 'https://www.ces.tech/': `<html><body><h1>CES</h1><p>Join us in Las Vegas, ${said(D2)}, ${D2.slice(0, 4)}</p></body></html>` };
+  GEMINI = twoSteps([{ n: 1, check: 'moved', date: D2, source: 'ces.tech' }]);
+  const r = await evPost('ev1'); eq(r.status, 200); eq(r.body.digest.checked, true);
+  const e = r.body.digest.events[0]; eq(e.check, 'moved'); eq(e.official.date, D2); eq(e.official.source, 'ces.tech');
+  ok(CALLS.filter((c) => c.to === 'gemini').every((c) => !c.schema), 'a schema makes the models answer with an empty list');
+  ok(CALLS.filter((c) => c.to === 'page').every((c) => !/@/.test(c.ua)), 'a generic client name, no address');
+  const n = CALLS.length; await evPost('ev1'); eq(CALLS.length, n, 'asked once per report');
+});
+await t('events: a date the model claims but the page does not hold is not believed', async () => {
+  PAGES = { 'https://www.ces.tech/': `<p>CES is on ${said(D1)}</p>` };
+  GEMINI = twoSteps([{ n: 1, check: 'moved', date: D2, source: 'ces.tech' }]);
+  const e = (await evPost('ev2')).body.digest.events[0]; eq(e.check, 'unknown'); ok(!e.official);
+  GEMINI = twoSteps([{ n: 1, check: 'canceled', date: D1, source: 'ces.tech' }]);
+  eq((await evPost('ev2b')).body.digest.events[0].check, 'unknown', 'nor a cancellation it does not mention');
+});
+await t('events: no links, or pages that refuse, leave the report\'s own date, unconfirmed', async () => {
+  PAGES = { 'https://www.ces.tech/': 403 }; GEMINI = () => ({ text: JSON.stringify(EVENTS) });
+  for (const [id, l] of [['ev3', []], ['ev4', LINKS]]) { const r = await evPost(id, l); eq(r.status, 200); eq(r.body.digest.events[0].check, 'unknown'); eq(r.body.digest.events[0].date, D1); eq(r.body.digest.checked, true); }
+});
+await t('events: only public web pages are opened', async () => {
+  PAGES = {}; GEMINI = () => ({ text: JSON.stringify(EVENTS) });
+  await evPost('ev5', ['http://127.0.0.1/ces', 'http://localhost/ces', 'https://10.0.0.1/ces', 'file:///ces', 'http://[::1]/ces', 'https://ces.local/ces'].map((url) => ({ url, label: 'CES 2027', line: 'CES' })));
+  eq(CALLS.filter((c) => c.to === 'page').map((c) => c.url), []);
 });
 await t('/health lists the report chain', async () => {
   const r = await W.default.fetch(new Request('https://personal-ai.av1.workers.dev/health'), ENV);

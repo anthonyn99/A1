@@ -146,6 +146,21 @@ console.log('\nReleases that come out together share one card and one debrief');
   ok('sharedImportance: one tag when all agree, null when they differ or one has none', D.sharedImportance([cook, jeff, ham]) === 'medium'
     && D.sharedImportance([cook, { ...jeff, importance: 'high' }]) === null && D.sharedImportance([cook, { ...jeff, importance: undefined }]) === null && D.sharedImportance([]) === null);
   ok('a 30-minute window takes 10:00 and 10:30 together', D.groups([umich, eia], met, 30).length === 1);
+  // Kind 'event' (TradeHub Batch 30: CES, a keynote): a card of its own in time order, never a ▶, never a planned debrief.
+  {
+    const e = (title, hh) => ({ id: title, kind: 'event', category: 'keynote', title, name: title, date: gdp.date, _h: hh });
+    const at = (x) => (x.kind === 'event' ? x._h || null : met(x));
+    const g = D.groups([e('Keynote', { hh: 8, mm: 30 }), pce, gdp, e('CES')], at).map((x) => x.map((v) => v.title).join('+'));
+    ok('an event from a report is never grouped with releases at its time, and an untimed one goes last', g.length === 3 && g.includes('Keynote') && g[2] === 'CES', g.join(' | '));
+    ok('...it has no debrief, ever', D.releaseAt(e('x'), { hh: 8, mm: 30 }) === null && D.debriefable([e('x')], () => ({ hh: 8, mm: 30 }), Date.now() + 9e11) === null);
+  }
+  // Both TaskHubs read an event's own clock or show none; Veda's cards for everything else are as they were.
+  {
+    const fns = INDEX.split('function mcMacroET(e){').slice(1).map((s) => vm.runInNewContext('(function(e){' + s.slice(0, s.indexOf('\n}')) + '\n})'));
+    const ev = (x) => ({ kind: 'event', category: 'conference', title: 'AMD CES keynote', ...x });
+    ok('both TaskHubs: 13:00 is 1:00 PM ET, a day without a time has none', fns.length === 2 && fns.every((f) => { const t = f(ev({ time: '13:00', dateOnly: false })); return t.hh === 13 && t.mm === 0 && f(ev({ time: null, dateOnly: true })) === null && f(ev({ category: 'energy' })) === null; }));
+    ok('Veda\'s calendar passes an event\'s clock on, and only an event\'s', /ev\.kind==="event"\?\{time:ev\.time\|\|null,dateOnly:!!ev\.dateOnly\}:null/.test(INDEX));
+  }
   ok('0 turns grouping off', D.groups([pce, gdp], met, 0).length === 2);
   ok('different days never share a card', D.groups([pce, { ...gdp, date: '2026-10-30' }], met).length === 2);
   ok('the window comes from TradeHub’s settings', D.normalize({ groupMin: 30 }).groupMin === 30 && D.normalize(null).groupMin === 15
