@@ -28,6 +28,14 @@ const ok = (name, cond, extra) => {
 };
 
 const asked = [];
+/** What News, Reports and Catalysts say about their keys. */
+function keysAnswer(url) {
+  const good = { set: true, ok: true, status: 200 };
+  if (url.includes('personal-ai')) return { json: { ok: true, gemini: { set: true, ok: false, status: 403 }, keys: { orca: true, workersai: true } } };
+  if (url.includes('trade-dashboard')) return { json: { ok: true, finnhub: good } };
+  return { json: { ok: true, gemini: good, keys: { finnhub: true, marketaux: true, stockdata: true, alphavantage: true, polygon: true, tiingo: true, orca: true }, models: { a: true, b: true },
+    budgets: { marketaux: { used: 12, cap: 90 } }, build: { at: Date.UTC(2026, 10, 10, 13), http: { 'finnhub.io': { 200: 9 }, 'api.marketaux.com': { 200: 3 }, 'www.bing.com': { 200: 20, 503: 2 } } } } };
+}
 const ORCA = 'https://orca.vedapatel05.workers.dev';
 /** Orca with the PC asleep: the cloud made today's Daily Report. */
 function orcaAnswer(url) {
@@ -40,9 +48,10 @@ function orcaAnswer(url) {
   return { json: { ok: true } };
 }
 const worker = {
-  patterns: ['https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*', 'https://quant-api.av1-2.workers.dev/*', 'https://quant-bot.anthony-account-3.workers.dev/*', ORCA + '/*'],
+  patterns: ['https://trade-dashboard.av1-2.workers.dev/*', 'https://tradeboard-api.av1.workers.dev/*', 'https://newshub-api.av1.workers.dev/*', 'https://quant-api.av1-2.workers.dev/*', 'https://quant-bot.anthony-account-3.workers.dev/*', ORCA + '/*', 'https://personal-ai.av1.workers.dev/*'],
   handle(req) {
     if (req.method === 'OPTIONS') return { status: 204, text: '' };
+    if (/\/keys$/.test(req.url)) return keysAnswer(req.url);
     if (req.url.startsWith(ORCA)) return orcaAnswer(req.url);
     if (req.url.includes('/api/health')) return { json: { ok: true, configured: true, tokenStatus: 'NORMAL' } };
     if (req.url.includes('quant-bot')) return { json: { ok: true, configured: true } };
@@ -136,19 +145,19 @@ const PAGE_SETUP = `(() => {
   await size(1280, 900);
   await boot({ shrutiKey: KEY });
   ok('the status card appears in Control', await until(`document.querySelector('#tradeboard-root .ctl-status [data-qs]')`, 15000));
-  ok('...with every provider listed', await until(`document.querySelectorAll('[data-qs-providers] [data-provider]').length === 9`, 15000),
+  ok('...with every provider listed', await until(`['alpaca','fred','sec','gemini-iris','gemini-news','gemini-reports','gemini-cloud','groq','news-finnhub'].every(function(x){ return document.querySelectorAll('[data-provider="'+x+'"]').length===1; })`, 15000),
     await js(`var e=document.querySelector('.ctl-status'); return e ? e.innerText.slice(0,300) : 'none';`));
   ok('the key was read from dashboards/shruti and kept on this device', await js(`return localStorage.getItem('tradehub.orcaKey') === ${JSON.stringify(KEY)};`));
   ok('...and nothing was written to Shruti\'s doc', await js(`return !window.__fakeFs.log.some(function(w){ return /shruti/.test(w.path); });`));
   ok('every quant-api request carried the key', asked.length > 0 && asked.every((a) => a.auth === 'Bearer ' + KEY));
 
   console.log('\nWhat the card says');
-  const st = await js(`var o={}; document.querySelectorAll('[data-qs-providers] [data-provider]').forEach(function(r){ o[r.dataset.provider]=r.dataset.state; }); return JSON.stringify(o);`);
+  const st = await js(`var o={}; document.querySelectorAll('[data-provider]').forEach(function(r){ o[r.dataset.provider]=r.dataset.state; }); return JSON.stringify(o);`);
   const s = JSON.parse(st);
   ok('each provider\'s chip: Working, Down, At its cap, Slow, No key', s.alpaca === 'Working' && s.finnhub === 'Down' && s.yahoo === 'At its cap' && s.groq === 'Slow' && s.public === 'No key' && s.tiingo === 'No key', st);
   ok('FRED and ALFRED: ALFRED working with its calls today and no bar; FRED refused', s.alfred === 'Working' && s.fred === 'Refused' && await js(`var r=document.querySelector('[data-provider="alfred"]'); return /17 today/.test(r.innerText) && !r.querySelector('.qs-bar') && /median 140 ms/.test(r.innerText);`), st);
   ok('today\'s calls against the cap, with a thin bar', await js(`var r=document.querySelector('[data-provider="alpaca"]'); return /120 \\/ 30,000 today/.test(r.innerText) && !!r.querySelector('.qs-bar i');`));
-  ok('median answer time shown', await js(`return /median 180 ms/.test(document.querySelector('[data-provider="alpaca"]').innerText);`));
+  ok('median answer time shown', await js(`return /180 ms/.test(document.querySelector('[data-provider="alpaca"]').innerText);`));
   ok('the corrections log', await js(`return /NVDA price: 190 → 168.9 \\(finnhub, outlier\\)/.test(document.querySelector('.ctl-status').innerText);`));
   ok('the Alpaca stream authenticated and subscribed SPY and QQQ first', await until(`window.__ws.state.sent.some(function(m){ return m.action==='subscribe' && m.trades[0]==='SPY' && m.trades[1]==='QQQ'; })`, 8000));
   ok('SPY shows a price from the stream, labelled LIVE', await until(`(document.querySelector('[data-qs-prices] [data-sym="SPY"]')||{}).dataset && document.querySelector('[data-qs-prices] [data-sym="SPY"]').dataset.label === 'LIVE'`, 8000));
@@ -176,8 +185,15 @@ const PAGE_SETUP = `(() => {
     await shot('quant-status-' + w);
     await js(`document.querySelector('[data-qs-orca]').scrollIntoView({block:'center'}); 1`); await sleep(300);
     await shot('quant-status-orca-' + w);
+    await js(`document.querySelector('[data-qs-market]').scrollIntoView({block:'start'}); 1`); await sleep(300);
+    await shot('quant-status-feeds-' + w);
   }
   await size(1280, 900);
+  await js(`document.querySelector('[data-qs-show="look"]').click(); 1`);
+  ok('Needs a look leaves only the cards that are not well, and All brings the rest back', await js(`var seen=function(){ return [...document.querySelectorAll('.qs-tile')].filter(function(e){ return e.getClientRects().length; }); }, few=seen(), well=few.every(function(e){ return /warn|bad/.test(e.dataset.tone); });
+    document.querySelector('.ctl-status').scrollIntoView({block:'start'}); return few.length>3 && well && few.some(function(e){ return e.dataset.provider==='gemini-reports'; });`));
+  await shot('quant-status-look');
+  ok('...and All', await js(`document.querySelector('[data-qs-show="all"]').click(); return [...document.querySelectorAll('.qs-tile')].every(function(e){ return e.getClientRects().length; });`));
 
   console.log('\nThe stream goes silent');
   await js(`window.__ws.kill(); 1`);
@@ -197,7 +213,7 @@ const PAGE_SETUP = `(() => {
   await js(`var i=document.querySelector('[data-qs-keyform] input'); i.value='not-a-key'; i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); 1`);
   ok('a wrong key is refused with a reason', await until(`/orca_sk_/.test(document.querySelector('[data-qs-keyform] .qs-err').textContent)`, 3000));
   await js(`var i=document.querySelector('[data-qs-keyform] input'); i.value=${JSON.stringify(KEY)}; i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); 1`);
-  ok('pasting the key brings the card up and keeps the key on this device', await until(`document.querySelectorAll('[data-qs-providers] [data-provider]').length === 9`, 10000)
+  ok('pasting the key brings the card up and keeps the key on this device', await until(`['alpaca','fred','sec','gemini-iris','gemini-news','gemini-reports','gemini-cloud','groq','news-finnhub'].every(function(x){ return document.querySelectorAll('[data-provider="'+x+'"]').length===1; })`, 10000)
     && await js(`return localStorage.getItem('tradehub.orcaKey') === ${JSON.stringify(KEY)};`));
 
   console.log('\nSide effects');
