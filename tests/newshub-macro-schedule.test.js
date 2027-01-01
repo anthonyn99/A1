@@ -205,7 +205,7 @@ ok('Jan 2027 retail from Census, named for its period ("December Retail Sales", 
 ok('Jan 2027 GDP/PCE from BEA (Jan 28: Q4 2026 GDP, December PCE Report)', names(win).includes('2027-01-28 Q4 2026 GDP') && names(win).includes('2027-01-28 December PCE Report'));
 ok('Jan 2027 FOMC decision (Jan 27) and its minutes from Dec 9 2026 (Dec 30)', names(win).includes('2027-01-27 FOMC Rate Decision') && names(win).includes('2026-12-30 FOMC Minutes'));
 ok('no 2027 CPI / jobs / ADP until FRED publishes them (AI fills in, Est.)', !win.some(e => e.date >= '2027-01-01' && ['cpi','jobs','adp','ppi','jolts'].includes(e.series)));
-ok('rule-based releases now exist for 2027 too (ISM Jan 4, Michigan prelim Jan 8)', names(win).includes('2027-01-04 December ISM Manufacturing PMI') && names(win).includes('2027-01-08 January Michigan Sentiment (Prelim)'), names(win).filter(n => /ISM|Michigan/.test(n)));
+ok('rule-based releases now exist for 2027 too (ISM Jan 5, Michigan prelim Jan 8)', names(win).includes('2027-01-05 December ISM Manufacturing PMI') && names(win).includes('2027-01-08 January Michigan Sentiment (Prelim)'), names(win).filter(n => /ISM|Michigan/.test(n)));
 const mich = (a, b) => M.computedMacro(a, b, null).filter(e => e.series === 'michigan').map(e => e.date);
 ok('Michigan: the survey\'s own dates (December 2026 final on the 18th, not Christmas Day; March 2027 final on a Thursday)', eq(mich('2026-12-01', '2027-01-31'), ['2026-12-04','2026-12-18','2027-01-08','2027-01-22']) && mich('2027-03-01', '2027-03-31').includes('2027-03-25'));
 ok('Michigan: a year not listed yet is estimated on Fridays, never on a holiday', mich('2028-01-01', '2028-12-31').length === 24 && mich('2028-01-01', '2028-12-31').every(d => !M.fedHolidaySet(2028).has(d)));
@@ -375,6 +375,11 @@ ok('the old once-a-year switch is gone (HARDCODED_YEARS, MACRO_RELEASES_2026)', 
   const nm = all27.map(e => e.date + ' ' + e.name);
   ok('each is named for the month it covers', ['2027-01-05 November JOLTS Job Openings','2027-01-07 November Trade Balance','2027-01-08 December Jobs Report (NFP)','2027-01-06 December ADP Employment','2027-01-12 December Existing Home Sales',
     '2027-01-13 December CPI Report','2027-01-14 December PPI Report','2027-01-20 December Housing Starts','2027-01-27 December New Home Sales','2027-01-27 December Durable Goods Orders','2027-03-30 February JOLTS Job Openings'].every(x => nm.includes(x)), nm.slice(0, 20));
+  const ism27 = (re) => all27.filter(e => e.series === 'ism' && re.test(e.name)).map(e => e.date);
+  ok('ISM: the 1st and 3rd business days, January the 2nd and 4th (January 5 and 7, 2027; January 5 and 7, 2026)',
+    eq(ism27(/Manuf/), ['2027-01-05','2027-02-01','2027-03-01','2027-04-01','2027-05-03','2027-06-01','2027-07-01','2027-08-02','2027-09-01','2027-10-01','2027-11-01','2027-12-01'])
+    && eq(ism27(/Services/), ['2027-01-07','2027-02-03','2027-03-03','2027-04-05','2027-05-05','2027-06-03','2027-07-06','2027-08-04','2027-09-03','2027-10-05','2027-11-03','2027-12-03'])
+    && eq(R.computedMacro('2026-01-01', '2026-01-31', null).filter(e => e.series === 'ism').map(e => e.date), ['2026-01-05','2026-01-07']), [ism27(/Manuf/), ism27(/Services/)]);
   const fredMoves = async (url) => /rid=10&y=2027/.test(url) ? { ok:true, status:200, text: async () => in27('cpi').map(d => d === '2027-06-10' ? '2027-06-11' : d)
     .map(d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone:'UTC', weekday:'long', month:'long', day:'numeric', year:'numeric' }) + ' <a href="/release?rid=10">CPI</a>').join('\n') } : fakeFetch(url);
   const recF = await R.refreshMacroSchedule({ NEWSHUB_CACHE: { get: async () => JSON.stringify(rec27), put: async () => {} } }, jan1 + 86400000, fredMoves);

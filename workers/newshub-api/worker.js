@@ -2841,8 +2841,9 @@ function computedMacro(fromD, toD, rec){
     for (let M=m0; M<=m1; M++){
       const lbl = MON_NAMES[M-1];
       const prevLbl = MON_NAMES[(M+10)%12];
-      add(nthBusinessDay(Y,M,1), `${prevLbl} ISM Manufacturing PMI`, 'growth', 'ism');  // 1st business day
-      add(nthBusinessDay(Y,M,3), `${prevLbl} ISM Services PMI`,      'growth', 'ism');  // 3rd business day
+      // ISM: the 1st and 3rd business days of the month; in January, the 2nd and 4th.
+      add(nthBusinessDay(Y,M, M===1 ? 2 : 1), `${prevLbl} ISM Manufacturing PMI`, 'growth', 'ism');
+      add(nthBusinessDay(Y,M, M===1 ? 4 : 3), `${prevLbl} ISM Services PMI`,      'growth', 'ism');
       add(mktIso(Y,M,mktLastDow(Y,M,2)), `${lbl} Consumer Confidence`, 'sentiment', 'confidence'); // last Tue
       const [prelim, final] = michiganDates(Y, M);
       add(prelim, `${lbl} Michigan Sentiment (Prelim)`, 'sentiment', 'michigan');
