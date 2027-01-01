@@ -4754,7 +4754,7 @@ export function eventCheckPrompt(events, pages, today) {
     'check: "confirmed" when a page gives that date for that event, "moved" when a page gives another date for it, "canceled" when a page says so, "unknown" when none gives it. time: only when a page states this event\'s start. Never guess.',
   ].join('\n');
 }
-export function readEventChecks(list, n, pages) {
+export function readEventChecks(list, n, pages, why = []) {
   if (!Array.isArray(list)) return null;
   const s = (v, max) => cleanReportText(v, max), out = Array.from({ length: n }, () => ({ check: 'unknown' }));
   let any = false;
@@ -4764,7 +4764,10 @@ export function readEventChecks(list, n, pages) {
     any = true;
     const source = s(x.source, 60).replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].toLowerCase();
     const page = pages.find((p) => p.host === source);
-    if (x.check === 'canceled' ? !page || !/cancel|postpon/i.test(page.text) : !page || !holdsDay(page.text, x.date)) continue;
+    if (x.check === 'canceled' ? !page || !/cancel|postpon/i.test(page.text) : !page || !holdsDay(page.text, x.date)) {
+      if (x.check !== 'unknown') why.push(`${i + 1}: ${x.check} ${s(x.date, 10)} by ${source || 'no page'}, not on that page`);
+      continue;
+    }
     out[i] = { check: x.check, official: { date: s(x.date, 10), endDate: holdsDay(page.text, x.endDate) ? s(x.endDate, 10) : '', time: s(x.time, 5), tz: s(x.tz, 20), source } };
   }
   return any ? out : null;
@@ -4779,9 +4782,9 @@ export function linksFor(e, links) {
     const u = l && publicPage(l.url);
     if (!u) continue;
     const host = parts(u.hostname), near = new Set([...parts(u.pathname), ...parts(l.label)]), line = new Set(parts(l.line));
-    let n = 0;
-    for (const w of new Set(words)) n += host.includes(w) ? 4 : near.has(w) ? 2 : line.has(w) ? 1 : 0;
-    if (n && /official|investor|calendar|schedule/i.test(l.label + ' ' + u.hostname + u.pathname)) n += 1;
+    let n = 0, own = false;
+    for (const w of new Set(words)) { const k = host.includes(w) ? 4 : near.has(w) ? 2 : line.has(w) ? 1 : 0; n += k; own = own || k > 1; }
+    if (own && /official|investor|calendar|schedule/i.test(l.label + ' ' + u.hostname + u.pathname)) n += 1;
     if (n >= 2) out.push([n, u]);
   }
   return out.sort((a, b) => b[0] - a[0]).slice(0, 3).map((x) => x[1]);
@@ -4810,8 +4813,8 @@ async function checkEvents(events, links, env, why) {
       env, prompt: eventCheckPrompt(events, pages, today), maxOutputTokens: 4096, deadlineMs: 28000, timeoutMs: 20000, staggerMs: 9000, maxLive: 2,
       validate: (v) => !!readEventChecks(v, events.length, pages),
     });
-    const got = readEventChecks(r.value, events.length, pages);
-    if (got) { events.forEach((e, i) => Object.assign(e, got[i])); return true; }
+    const got = readEventChecks(r.value, events.length, pages, why);
+    if (got) { events.forEach((e, i) => Object.assign(e, got[i])); why.push('read ' + pages.map((p) => p.host).join(', ')); return true; }
     why.push('unreadable answer');
   } catch (e) { why.push(String((e && e.message) || e).slice(0, 200)); }
   return false;
@@ -4886,7 +4889,7 @@ export default {
       return json({
         ok: true,
         service: 'personal-ai',
-        version: 62, // bump when verifying a deploy went live
+        version: 63, // bump when verifying a deploy went live
         features: ['tradehub-report', 'tradehub-debrief', 'tradehub-events', 'content-new','list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
         quoteModels: { orca: QUOTE_ORCA_MODELS, gemini: QUOTE_GEMINI_MODELS },
         fuelModels: { orcaVision: FUEL_ORCA_VISION, orca: FUEL_ORCA_TEXT, gemini: FUEL_GEMINI_MODELS },
