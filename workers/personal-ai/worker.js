@@ -4451,6 +4451,7 @@ async function handleContentSync(req, body, env) {
 // so it is usually ready before the tab is opened. Body:
 //   { kind: 'daily'|'movers'|'weekly'|'debrief'|'events', id, text, peek?, model? }
 //   peek  → answer from the cache only (never spends a call)
+//   links → (events) the pages the text marks as L1, L2...
 //   model → pin one model (comparison runs); its result is never cached
 // The chain leads with Gemini (Tony's key), with Cloudflare's Workers AI in the
 // middle so a Google-wide outage still gets an answer.
@@ -4607,7 +4608,7 @@ const REPORT_KINDS = {
       read: RS,
       events: RARR(14, {
         name: RS, type: { type: 'STRING', enum: ['other', 'conference', 'keynote', 'company', 'policy', 'treasury', 'energy', 'global'] },
-        company: RS, date: RS, endDate: RS, time: RS, tz: RS, impact: { type: 'STRING', enum: ['high', 'medium', 'low'] }, tickers: RSTRS(6),
+        company: RS, date: RS, endDate: RS, time: RS, tz: RS, impact: { type: 'STRING', enum: ['high', 'medium', 'low'] }, tickers: RSTRS(6), links: RSTRS(3),
       }, ['name', 'type', 'date', 'impact']),
     }, ['read', 'events']),
     guide: [
@@ -4618,6 +4619,7 @@ const REPORT_KINDS = {
       'date: the first day as YYYY-MM-DD, worked out from the day the report was written. endDate: the last day, blank for one day. A trade show runs from its opening day, not from the press days before it. When the notes disagree, take the date that cites the organizer\'s own schedule, else the one most notes give.',
       'time: the start as HH:MM on a 24-hour clock exactly where the report gives one, blank otherwise; never guess. tz: the time zone written with it (ET, CT, MT, PT, GMT, CET, Taiwan, Japan...), blank if none.',
       'impact: high (can move the whole market or its biggest sector), medium (moves some large stocks), low. tickers: the US-listed stocks it touches most.',
+      'links: the text marks links as L1, L2...: up to 3 of them whose page would state this event\'s date, the organizer\'s or company\'s own page first (ces.tech for CES). Empty when none would.',
     ],
     ok: (d) => !!(d && (d.read || d.events.length)),
   },
@@ -4702,64 +4704,103 @@ function reportPrompt(kind, text, mode = REPORT_SCHEMA_MODE) {
   ].join('\n');
 }
 
-// The events' dates, looked up (Google Search grounding, which takes no schema: the answer is JSON in text). One call per
-// report, the next model only when one fails. Each event gets `check`:
-//   confirmed | moved (the official date is another one) | canceled | unknown, with `official` { date, endDate, time, tz, source }.
-// → true when the look-up ran; the report's own dates stay beside it either way, and the page decides (A1-Priv
-// TradeHub/data/report-events.js).
-const EVENT_CHECK_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash'];
+// The events' dates, checked on the pages the report itself links (ces.tech, amd.com...): the worker opens them, cuts out
+// the parts that hold a date, and one more model call reads those. (Google Search grounding was tried first: its free
+// allowance is zero on every model, 2027-01-01.) Each event gets `check`:
+//   confirmed | moved (the page gives another date) | canceled | unknown, with `official` { date, endDate, time, tz, source }.
+// A date the page's text does not hold is thrown away, whatever the model says. → true when the pages were read (or there
+// was none to read); the report's own dates stay beside it, and the page decides (A1-Priv TradeHub/data/report-events.js).
+const EVENT_PAGES = 7, EVENT_PAGE_BYTES = 600000, EVENT_PAGE_TEXT = 2200;
 const CHECKS = ['confirmed', 'moved', 'canceled', 'unknown'];
-export function eventCheckPrompt(events, today) {
+const MON3 = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+export const publicPage = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && !x.port && !x.username && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(x.hostname) && !/\.(local|internal|localhost|workers\.dev|pages\.dev)$/i.test(x.hostname) ? x : null; } catch (e) { return null; } };
+/** The parts of a page around the dates of the given months ([1, 2]), as plain text. */
+export function datedParts(html, months, max = EVENT_PAGE_TEXT) {
+  const src = String(html || '').replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
+  const names = months.map((m) => MON3[m - 1]).join('|'), nums = months.map((m) => '0?' + m).join('|');
+  const re = new RegExp(`\\b(?:${names})[a-z]*\\.?(?:\\s|&nbsp;|<[^>]{0,80}>){0,4}\\d{1,2}\\b|\\b\\d{1,2}(?:\\s?[-\u2013]\\s?\\d{1,2})?\\s(?:${names})[a-z]*\\b|\\b20\\d\\d-(?:${nums})-\\d{2}\\b|\\b(?:${nums})/\\d{1,2}/20\\d\\d`, 'gi');
+  const cuts = [];
+  for (let m; (m = re.exec(src)) && cuts.length < 40;) {
+    const a = Math.max(0, m.index - 420), b = Math.min(src.length, m.index + 420), last = cuts[cuts.length - 1];
+    if (last && a <= last[1]) last[1] = b; else cuts.push([a, b]);
+  }
+  const out = [];
+  let n = 0;
+  for (const [a, b] of cuts) {
+    const t = src.slice(a, b).replace(/^[^<]*>/, '').replace(/<[^>]*>?/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/&(ndash|#8211);/g, '-').replace(/&amp;/g, '&').replace(/&#?\w+;/g, ' ').replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim();
+    if (!t || out.includes(t)) continue;
+    out.push(t.slice(0, max - n)); n += t.length;
+    if (n >= max) break;
+  }
+  return out.join(' ... ');
+}
+/** Does the text hold this day (2027-01-06), written any usual way, a range's first or last day included? */
+export function holdsDay(text, iso) {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  if (!y || !m || !d) return false;
+  const mon = MON3[m - 1] + '[a-z]*\\.?', dd = '0?' + d;
+  return new RegExp(`\\b${mon}\\s?(?:\\d{1,2}\\s?(?:-|to|through|and)\\s?)?${dd}\\b|\\b${dd}(?:st|nd|rd|th)?(?:\\s?-\\s?\\d{1,2})?\\s${mon}|\\b${iso}\\b|\\b0?${m}/${dd}/${y}`, 'i').test(String(text || ''));
+}
+export function eventCheckPrompt(events, pages, today) {
   return [
-    `Today is ${today}. Use Google Search to check when each of these events takes place.`,
-    'Use the organizer\'s, company\'s or government\'s own page or calendar first, then press coverage that quotes it. Search for each event; do not answer from memory.',
-    'A trade show runs from its opening day to its last day, without the press days before it. For a keynote give the day and the start time.',
+    `Today is ${today}. A report names the events below. Check each one's date and start time against the web pages under them, and use only those pages.`,
+    'A trade show runs from its opening day to its last day, without the press days before it. Mind the year: pages also list past years.',
     '',
-    ...events.map((e, i) => `${i + 1}. ${e.name}${e.company ? ' (' + e.company + ')' : ''}: a report says ${e.date}${e.endDate ? ' to ' + e.endDate : ''}${e.time ? ' at ' + e.time + ' ' + (e.tz || '') : ''}`),
+    ...events.map((e, i) => `${i + 1}. ${e.name}${e.company ? ' (' + e.company + ')' : ''}: the report says ${e.date}${e.endDate ? ' to ' + e.endDate : ''}${e.time ? ' at ' + e.time + ' ' + (e.tz || '') : ''}`),
+    '',
+    ...pages.map((p) => `PAGE ${p.host}\n"""\n${p.text}\n"""`),
     '',
     'Answer with ONLY a JSON array, one object per event, in the same order:',
-    '[{"n":1,"check":"confirmed|moved|canceled|unknown","date":"YYYY-MM-DD","endDate":"YYYY-MM-DD or blank","time":"HH:MM on a 24-hour clock, or blank","tz":"the time zone of that time: ET, CT, MT, PT, GMT, CET, Taiwan, Japan...","source":"the site that says so, like ces.tech"}]',
-    'check: "confirmed" when a page you found gives that date, "moved" when it gives another date, "canceled" when it says so, "unknown" when no page you found gives the date. time: only when a page states it. Never guess.',
+    '[{"n":1,"check":"confirmed|moved|canceled|unknown","date":"YYYY-MM-DD","endDate":"YYYY-MM-DD or blank","time":"HH:MM on a 24-hour clock, or blank","tz":"the time zone of that time: ET, CT, MT, PT, GMT, CET, Taiwan, Japan...","source":"the page that says so, like ces.tech"}]',
+    'check: "confirmed" when a page gives that date for that event, "moved" when a page gives another date for it, "canceled" when a page says so, "unknown" when none gives it. time: only when a page states this event\'s start. Never guess.',
   ].join('\n');
 }
-export function readEventChecks(text, n) {
-  const a = String(text || '').indexOf('['), b = String(text || '').lastIndexOf(']');
-  let list = null;
-  try { list = a >= 0 && b > a ? JSON.parse(text.slice(a, b + 1)) : null; } catch (e) { list = null; }
+export function readEventChecks(list, n, pages) {
   if (!Array.isArray(list)) return null;
-  const s = (v, max) => cleanReportText(v, max);
-  const out = Array.from({ length: n }, () => null);
+  const s = (v, max) => cleanReportText(v, max), out = Array.from({ length: n }, () => ({ check: 'unknown' }));
+  let any = false;
   for (const x of list) {
     const i = x && Number(x.n) - 1;
-    if (!(i >= 0 && i < n) || out[i] || !CHECKS.includes(x.check)) continue;
-    out[i] = { check: x.check, official: { date: s(x.date, 10), endDate: s(x.endDate, 10), time: s(x.time, 5), tz: s(x.tz, 20), source: s(x.source, 60).replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0] } };
+    if (!(i >= 0 && i < n) || !CHECKS.includes(x.check)) continue;
+    any = true;
+    const source = s(x.source, 60).replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].toLowerCase();
+    const page = pages.find((p) => p.host === source);
+    if (x.check === 'canceled' ? !page || !/cancel|postpon/i.test(page.text) : !page || !holdsDay(page.text, x.date)) continue;
+    out[i] = { check: x.check, official: { date: s(x.date, 10), endDate: holdsDay(page.text, x.endDate) ? s(x.endDate, 10) : '', time: s(x.time, 5), tz: s(x.tz, 20), source } };
   }
-  return out.some(Boolean) ? out : null;
+  return any ? out : null;
 }
-async function checkEvents(events, key, why, ms = 42000) {
-  if (!events.length) return true;
-  if (!key) { why.push('no key'); return false; }
-  const end = Date.now() + ms, today = new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-  const prompt = eventCheckPrompt(events, today);
-  for (const model of EVENT_CHECK_MODELS) {
-    const left = end - Date.now();
-    if (left < 4000) break;
-    try {
-      const tc = thinkingConfig(model);
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(Math.min(28000, left)),
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0, maxOutputTokens: 4096, ...(tc ? { thinkingConfig: tc } : {}) } }),
-      });
-      if (!r.ok) { why.push(model + ': ' + r.status + ' ' + (await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 220)); continue; }
-      const c = ((await r.json()).candidates || [])[0], g = c && c.groundingMetadata;
-      // An answer that searched nothing is the model's memory, not a check.
-      if (!g || !((g.webSearchQueries || []).length || (g.groundingChunks || []).length)) { why.push(model + ': did not search'); continue; }
-      const got = readEventChecks(((c.content && c.content.parts) || []).filter((p) => p && !p.thought).map((p) => p.text || '').join(''), events.length);
-      if (!got) { why.push(model + ': unreadable answer'); continue; }
-      events.forEach((e, i) => Object.assign(e, got[i] || { check: 'unknown' }));
-      return true;
-    } catch (e) { why.push(model + ': ' + ((e && e.name) || 'error')); }
+async function checkEvents(events, links, env, why) {
+  const pick = [];
+  // Each event's first link before anyone's second one.
+  for (let k = 0; k < 3; k++) for (const e of events) {
+    const m = /^L?(\d{1,3})$/i.exec(String((e.links || [])[k] || '').trim()), u = m && publicPage(links[Number(m[1]) - 1]);
+    if (u && !pick.some((x) => x.href === u.href) && pick.length < EVENT_PAGES) pick.push(u);
   }
+  events.forEach((e) => { delete e.links; e.check = 'unknown'; });
+  if (!pick.length) return true;
+  const months = [...new Set(events.flatMap((e) => [e.date, e.endDate]).map((d) => Number(String(d).slice(5, 7))).filter((m) => m >= 1 && m <= 12))];
+  const pages = (await Promise.all(pick.map(async (u) => {
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    try {
+      const r = await fetch(u.href, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; calendar-check)', Accept: 'text/html' }, signal: AbortSignal.timeout(9000) });
+      if (!r.ok || !/html|text/.test(r.headers.get('content-type') || 'html')) { why.push(host + ': ' + r.status); return null; }
+      const text = datedParts((await r.text()).slice(0, EVENT_PAGE_BYTES), months);
+      if (!text) why.push(host + ': no date on it');
+      return text ? { host, text } : null;
+    } catch (e) { why.push(host + ': ' + ((e && e.name) || 'error')); return null; }
+  }))).filter(Boolean);
+  if (!pages.length) return true;
+  const today = new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  try {
+    const r = await runStaggered(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'], keyFor(env, 'tony'), {
+      env, prompt: eventCheckPrompt(events, pages, today), maxOutputTokens: 4096, deadlineMs: 28000, timeoutMs: 20000, staggerMs: 9000, maxLive: 2,
+      validate: (v) => !!readEventChecks(v, events.length, pages),
+    });
+    const got = readEventChecks(r.value, events.length, pages);
+    if (got) { events.forEach((e, i) => Object.assign(e, got[i])); return true; }
+    why.push('unreadable answer');
+  } catch (e) { why.push(String((e && e.message) || e).slice(0, 200)); }
   return false;
 }
 
@@ -4810,8 +4851,8 @@ async function handleReport(body, env) {
     if (r.soft) return json({ ok: false, error: 'no model returned a usable dashboard', detail: (r.errs || []).slice(-3).join(' | '), tried: r.tried || [] }, 503);
     const digest = normalizeReport(r.value, K.schema);
     const why = [];
-    if (kind === 'events') digest.checked = await checkEvents(digest.events, keyFor(env, 'tony'), why);
-    const out = JSON.stringify({ ok: true, kind, id, digest, model: r.model, ms: Date.now() - t0, builtAt: Date.now(), ...(why.length ? { unchecked: why } : {}) });
+    if (kind === 'events') digest.checked = await checkEvents(digest.events, Array.isArray(body.links) ? body.links.slice(0, 80) : [], env, why);
+    const out = JSON.stringify({ ok: true, kind, id, digest, model: r.model, ms: Date.now() - t0, builtAt: Date.now(), ...(why.length ? { notes: why } : {}) });
     // Events nobody could look up are kept an hour, so the page's next visit tries again.
     if (!pin && kv) await kv.put(key, out, { expirationTtl: digest.checked === false ? 3600 : REPORT_TTL }).catch(() => {});
     return new Response(out, { headers: { 'Content-Type': 'application/json', 'X-Cache': 'MISS', ...cors() } });
@@ -4832,7 +4873,7 @@ export default {
       return json({
         ok: true,
         service: 'personal-ai',
-        version: 60, // bump when verifying a deploy went live
+        version: 61, // bump when verifying a deploy went live
         features: ['tradehub-report', 'tradehub-debrief', 'tradehub-events', 'content-new','list', 'recipe', 'taskhub', 'taskprep', 'journal', 'refine', 'quote', 'quote-buddhist', 'fuel', 'yt-playlist', 'ig-media', 'ig-thumb', 'ig-px', 'ig-sync', 'ig-posts', 'link-preview', 'link-parse'],
         quoteModels: { orca: QUOTE_ORCA_MODELS, gemini: QUOTE_GEMINI_MODELS },
         fuelModels: { orcaVision: FUEL_ORCA_VISION, orca: FUEL_ORCA_TEXT, gemini: FUEL_GEMINI_MODELS },
