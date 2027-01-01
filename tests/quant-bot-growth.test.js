@@ -42,17 +42,29 @@ test('strategies: one by id reads only that one; no stopped strategy is ever lef
 });
 
 test('shadow: an unchanged list costs two index reads, and a reactivation still changes the stamp', async (t) => {
-  const f = fixture(t), S = await load('lib/shadow.js'), life = await load('lib/lifecycle.js');
-  f.add('a', 1, 'shadow', 50);
-  const ask = (tag) => S.getShadow(f.env, new URL('https://x/shadow'), new Request('https://x/shadow', tag ? { headers: { 'If-None-Match': tag } } : {}));
+  const f = fixture(t), S = await load('lib/shadow.js'), { default: app, sha256Hex } = await load('worker.js');
+  const ID = 'overnight-x', spec = { v: 2, id: ID, version: 1, name: 'Overnight', thesis: 'fixture', horizon: 'day', timeframe: '5m', side: 'long', maxPositions: 2, universe: { symbols: ['AMD'] },
+    entry: { all: [{ ind: 'close', op: '>', than: { ind: 'vwap' } }] }, exit: { any: [{ stop: 'atr', value: 1.5 }, { target: 'r', value: 2 }] }, sizing: { kind: 'conviction', min: 0.25, max: 1 },
+    window: { start: '09:35', end: '15:30' }, flattenBy: null, earningsBlackout: true, from: 'max', to: '2026-11-27', rebalance: 'none', costs: { slippageCents: 1, fees: 'webull' }, benchmark: 'SPY' };
+  f.add(ID, 1, 'shadow', 50); f.sql.prepare('UPDATE strategies SET spec = ?').run(JSON.stringify(spec));
+  f.sql.prepare("INSERT INTO shadow_open (id, version, at, live, body, days) VALUES (?, 1, 60, 0, '[]', 0)").run(ID);
+  const ask = (tag) => S.getShadow(f.env, new Request('https://x/shadow', tag ? { headers: { 'If-None-Match': tag } } : {}), Date.parse('2026-12-17T22:00:00Z'));
   const r = await ask(), tag = r.headers.get('etag');
   assert.equal(r.status, 200);
   f.seen.length = 0;
   assert.equal((await ask(tag)).status, 304);
-  const q = f.seen.find((x) => /MAX\(updated\)/.test(x));
-  const plan = f.plan(q, 0);
+  assert.equal((await ask('W/' + tag)).status, 304);
+  const q = f.seen.find((x) => /MAX\(updated\)/.test(x)), plan = f.plan(q, 0);
   assert.match(plan, /shadow_open_at/); assert.match(plan, /strategies_updated/); assert.doesNotMatch(q, /COUNT/);
-  assert.ok(life);   // the reactivation itself: quant-bot-lifecycle.test.js
+  // Stopped, then back: between the stage move and the old record's delete a poll may have stored the move's stamp.
+  const key = 'orca_sk_fixture_growth', env = { ...f.env, ALLOWED_KEYS: await sha256Hex(key) };
+  const stage = (body) => app.fetch(new Request('https://x/strategies/stage', { method: 'POST', headers: { authorization: 'Bearer ' + key }, body: JSON.stringify({ id: ID, author: 'tony', why: 'fixture', ...body }) }), env);
+  assert.equal((await stage({ stage: 'retired' })).status, 200);
+  let between = null; const batch = env.DB.batch;
+  env.DB.batch = async (l) => { const out = await batch(l); if (!between) between = (await ask()).headers.get('etag'); return out; };
+  const back = await stage({ stage: 'reactivate' });
+  assert.equal(back.status, 200, await back.clone().text());
+  assert.ok(between); assert.notEqual((await ask()).headers.get('etag'), between, 'the delete moves the stamp too');
 });
 
 test('forecasts: open ones come in pages, every row once', async (t) => {
@@ -70,10 +82,8 @@ test('forecasts: open ones come in pages, every row once', async (t) => {
 test('the Desk names every strategy in a busy batch, found by key', async (t) => {
   const f = fixture(t), D = await load('lib/desk-feed.js');
   f.sql.exec('DELETE FROM bot_events; DELETE FROM bot_meta');
-  const cols = f.sql.prepare('PRAGMA table_info(bot_events)').all().map((c) => c.name);
   for (let i = 0; i < 80; i++) { f.add('s' + i, 2, 'retired'); f.sql.prepare("INSERT INTO bot_events (event_key, ts, day, kind, symbol, strategy, version, why) VALUES (?,?,?,?,?,?,?,?)").run('e' + i, i + 1, '2026-12-17', 'retire', 'AMD', 's' + i, 2, 'why'); }
-  assert.ok(cols.includes('strategy'));
-  f.sql.prepare("INSERT INTO bot_meta (k, v, at) VALUES (?, '0', 1)").run(D.EVENTS_KEY || 'deskEventsFrom');
+  f.sql.prepare("INSERT INTO bot_meta (k, v, at) VALUES (?, '0', 1)").run(D.EVENTS_KEY);
   await D.feedEvents(f.env, 1000);
   const q = f.seen.find((x) => /json_each/.test(x));
   const plan = f.plan(q, 1);
