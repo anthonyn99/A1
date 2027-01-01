@@ -33,7 +33,7 @@ const mock = {
   const errs = [];
   c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(((m.params.exceptionDetails.exception || {}).description || m.params.exceptionDetails.text || '').slice(0, 300)); });
   const js = (e) => evalJs(c, e);
-  const until = async (e, ms = 6000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(120)) if (await js('return !!(' + e + ')')) return true; return false; };
+  const until = async (e, ms = 6000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(120)) if (await js('return !!(' + e + ');')) return true; return false; };
   await c.send('Emulation.setDeviceMetricsOverride', { width: 1300, height: 900, deviceScaleFactor: 1, mobile: false });
   await c.send('Page.navigate', { url: BASE + 'LifeHub/lifehub.js' }); await sleep(300);
   await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('gd.pass', 'x.' + btoa(JSON.stringify({ o: 'tony' })).split('=').join('').split('+').join('-').split('/').join('_') + '.test'); return 1;`);
