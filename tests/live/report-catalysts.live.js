@@ -86,7 +86,8 @@ const STUB = `(() => {
   await js(`[...document.querySelectorAll('${P} .tbx-seg button')].find(b=>/^Events/.test(b.textContent)).click(); 1`); await sleep(300);
   ok('Events shows the three and nothing else', await js(`return [...document.querySelectorAll('${P} .cat-card')].filter(x=>x.offsetParent).length;`) === 3); await shot('tradehub-events');
   await size(390, 844); await sleep(500);
-  ok('the four views fit a phone', await js(`var s=document.querySelector('${P} .tbx-seg').getBoundingClientRect(); return s.right<=innerWidth+1 && document.documentElement.scrollWidth<=innerWidth+1 && [...document.querySelectorAll('${P} .tbx-seg button')].every(b=>b.getBoundingClientRect().right<=innerWidth);`)); await shot('tradehub-phone'); await size(1440, 950);
+  for (const w of [390, 360]) { await size(w, 844); await sleep(400);
+    ok('the four views fit a ' + w + 'px phone, two-digit counts too', await js(`var s=document.querySelector('${P} .tbx-seg'), r=s.getBoundingClientRect(); s.querySelectorAll('.n').forEach(n=>{n.firstChild.nodeValue='28';}); return s.scrollWidth<=s.clientWidth+1 && r.right<=innerWidth && [...s.querySelectorAll('button')].every(b=>b.getBoundingClientRect().right<=r.right+.5&&b.scrollWidth<=b.clientWidth+1);`), await js(`var s=document.querySelector('${P} .tbx-seg'); return s.scrollWidth+'/'+s.clientWidth+' '+[...s.querySelectorAll('button')].map(b=>b.scrollWidth+'/'+b.clientWidth).join(' ');`)); } await shot('tradehub-phone'); await size(1440, 950);
   ok('no event is planned for a debrief', await js(`return !(window.__plans||[]).some(p=>/CES|TSMC/.test(p));`));
   ok('a reload asks and writes nothing', await open() && (await sleep(5000), await js(`return window.__ev.length===0 && ${CALDOC}.events.length===5;`)) && await js(`return ${WRITES};`) === 0, await js(`return window.__ev.length+' '+${WRITES};`));
   const docs = await js(`return JSON.stringify(${CALDOC});`);
