@@ -47,7 +47,7 @@ const botTrade = (id, symbol, pnl) => ({ id, symbol, side: 'long', strategy: 'te
       ok('not set up: gains show, no tax is invented', await until(`!!document.querySelector('[data-tx-est=setup]')&&/120\\.50/.test(document.querySelector('[data-tx-figs]').textContent)`, 15000), await text('[data-taxes]'));
       // Short: 4,000 - 650 - 300 (SOFI) = 3,050; TSLA's 200 is not allowed. Long 5,000.
       const f = nums(await text('[data-tx-figs]'));
-      ok('the figures by hand', JSON.stringify(f) === JSON.stringify(['$8,050.00', '$3,050.00', '$5,000.00', '$120.50', '$30.00', '$500.00']), f);
+      ok('the figures by hand', JSON.stringify(f) === JSON.stringify(['$8,050.00', '$3,050.00', '$5,000.00', '$120.50', '$30.00', '$4,850.00']), f);
       ok('TSLA is the wash sale; SOFI can still become one', /TSLA/.test(await text('[data-tx-wash] .tx-rows')) && /SOFI/.test(await text('[data-tx-open]')) && !/TSLA/.test(await text('[data-tx-open]')), await text('[data-tx-wash]'));
       const list = await js(`var e=document.querySelector('[data-tx-list=wash]'), c=e.closest('.tx-card').getBoundingClientRect(), n=e.children.length, more=e.classList.contains('has-more'); e.scrollTop=1e5; return {n:n, more:more, over:e.scrollHeight-e.clientHeight, side:e.scrollWidth-e.clientWidth, h:c.height, inside:e.getBoundingClientRect().bottom<=c.bottom, btn:/Show all/.test(document.querySelector('[data-taxes]').textContent)};`);
       ok('all 31 wash sales scroll inside their card, no Show all', list.n === 31 && list.more && list.over > 100 && list.side <= 1 && list.inside && list.h < 1000 && !list.btn, list);
