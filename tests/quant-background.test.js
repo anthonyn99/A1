@@ -68,7 +68,7 @@ const utcDay = (d) => Date.parse(d + 'T05:00:00Z') / 1000;
   for (let i = 2; i < 40; i++) await B.tick(env, t0 + i * 30 * 60_000, { fetchFn });
   have = await B.stored(env);
   const night = ny('2027-01-05', 12);
-  ok('the put/call history fills to its length, then only a new day is asked', B.missingPc(have['mkt:pc'], ny('2027-01-04', 12)).length === 0 && have['mkt:pc'].rows.length >= B.KEEP_PC - 2, have['mkt:pc'].rows.length);
+  ok('the put/call history fills to its length, then only a new day is asked', B.missingPc(have['mkt:pc'], t0 + 39 * 30 * 60_000).length === 0 && have['mkt:pc'].rows.length >= B.KEEP_PC - 2, have['mkt:pc'].rows.length);
   bad.add('finance.yahoo'); const before = (await B.stored(env))['mkt:ff'];
   r = await B.tick(env, night, { fetchFn }); have = await B.stored(env);
   ok('a source that fails keeps its rows and the time they are from, and says so', /503/.test(r.failed['mkt:ff']) && have['mkt:ff'].px['2027-01'].length === 3 && have['mkt:ff'].at === before.at && /503/.test(have['mkt:ff'].err), [r, have['mkt:ff'] && have['mkt:ff'].at, before.at]);
