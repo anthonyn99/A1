@@ -168,6 +168,15 @@ function fakeChain(sym) {
 }
 function contextRoutes(state, u, p) {
   if (p === '/options') { const sym = u.searchParams.get('symbol'); state.optionsAsked = (state.optionsAsked || 0) + 1; return { json: { ok: true, chain: fakeChain(sym), ivLog: [{ day: '2026-11-10', iv: 0.3 }], calls: 1, cached: false, label: '15 min delayed' } }; }
+  if (p === '/background') {   // Batch 31: a raise likely at the next meeting, a calm VIX curve, usual put/call, auctions ahead
+    const iso = (n) => new Date(CLOCK + n * 86400000).toISOString().slice(0, 10), days = []; for (let n = 41; n >= 0; n--) { const d = new Date(CLOCK - n * 86400000).getUTCDay(); if (d && d < 6) days.push(iso(-n)); }
+    const month = (k) => new Date(Date.UTC(new Date(CLOCK).getUTCFullYear(), new Date(CLOCK).getUTCMonth() + k, 1)).toISOString().slice(0, 7);
+    const px = Object.fromEntries([95.86, 95.8, 95.66, 95.6, 95.5, 95.45, 95.44, 95.43].map((v, k) => [month(k), days.map((_, i) => v + (k ? (days.length - 1 - i) * 0.003 : 0))]));
+    const cot = (a, b) => Array.from({ length: 60 }, (_, i) => [iso(-7 * (60 - i)), a + i * 900, a * 2, b + i * 500, b / 3, 2200000]);
+    return { json: { ok: true, ff: { at: CLOCK, rows: days, px }, effr: { at: CLOCK, rows: days.map((d) => [d, 4.14, 4, 4.25]) }, fomc: { at: CLOCK, rows: [1, 3, 4].map((k) => month(k) + '-17') },
+      vol: { at: CLOCK, rows: days.map((d, i) => [d, 15 + i * 0.01, 17.6 - i * 0.02, 19.8]) }, pc: { at: CLOCK, rows: days.map((d, i) => [d, 0.9 + (i % 3) * 0.02, 1.1, 0.6]) },
+      cot: { at: CLOCK, rows: { sp: cot(180000, 1100000), nq: cot(40000, 150000) } }, auc: { at: CLOCK, rows: [[iso(1), 10, 1], [iso(1), 3, 0], [iso(6), 20, 0], [iso(12), 2, 0]] } } };
+  }
   if (p === '/macro') {
     const ser = (base, slope) => Array.from({ length: 40 }, (_, i) => [new Date(CLOCK - (40 - i) * 86400000).toISOString().slice(0, 10), +(base + slope * i).toFixed(3)]);
     return { json: { ok: true, at: CLOCK - 3600000, names: {}, series: { DGS2: ser(3.6, 0), DGS10: ser(4.1, 0.002), DGS3MO: ser(4.3, 0), DFII10: ser(1.9, 0), BAMLH0A0HYM2: ser(3.1, 0.004), DTWEXBGS: ser(121, 0.05), DCOILWTICO: ser(64, -0.1),
