@@ -30,13 +30,14 @@ const BOXES = '.ncx-drawer,.stp-box,.tkp-box,.cpk,.cpw-box,.lvm-box,.tal-box,.ot
 // In the page: the top popup, its faults, and the longer words.
 const LIB = `
   window.__ptop=function(){ return [...document.querySelectorAll(${JSON.stringify(BOXES)})].filter(function(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>120&&r.height>60&&s.visibility!=='hidden'&&!e.closest('.nq-scrim,.nq-panel,[data-nq-dock],.hlv');}).pop()||null; };
-  window.__pfault=function(B){
-    var out=[], seen={}, add=function(k,e,t,by){ var id=k+'|'+(e.className&&e.className.baseVal===undefined?e.className:e.tagName)+'|'+e.tagName; if(seen[id]) return; seen[id]=1; out.push(k+' '+Math.round(by)+'px <'+e.tagName.toLowerCase()+' '+String(e.className&&e.className.baseVal===undefined?e.className:'').slice(0,60)+'> "'+t.trim().slice(0,50)+'"'); };
-    [B,...B.querySelectorAll('*')].forEach(function(e){ var s=getComputedStyle(e); if(/auto|scroll/.test(s.overflowX)&&e.scrollWidth>e.clientWidth+1&&e.clientWidth>0&&!e.closest('[data-sb-strip]')&&s.scrollbarWidth!=='x'&&!/INPUT|TEXTAREA|SELECT/.test(e.tagName)) add('sideways',e,e.textContent,e.scrollWidth-e.clientWidth); });
+  window.__press=function(b){ if(b.click) b.click(); else b.dispatchEvent(new MouseEvent('click',{bubbles:true})); };
+  window.__pfault=function(B){   // STRIP: pills that scroll sideways on purpose
+    var STRIP='[data-sb-strip],.tac-filters,.ncx-tabs,.ch-seg', out=[], seen={}, add=function(k,e,t,by){ var id=k+'|'+(e.className&&e.className.baseVal===undefined?e.className:e.tagName)+'|'+e.tagName; if(seen[id]) return; seen[id]=1; out.push(k+' '+Math.round(by)+'px <'+e.tagName.toLowerCase()+' '+String(e.className&&e.className.baseVal===undefined?e.className:'').slice(0,60)+'> "'+t.trim().slice(0,50)+'"'); };
+    [B,...B.querySelectorAll('*')].forEach(function(e){ var s=getComputedStyle(e); if(/auto|scroll/.test(s.overflowX)&&e.scrollWidth>e.clientWidth+1&&e.clientWidth>0&&!e.closest(STRIP)&&!/INPUT|TEXTAREA|SELECT/.test(e.tagName)) add('sideways',e,e.textContent,e.scrollWidth-e.clientWidth); });
     var w=document.createTreeWalker(B,NodeFilter.SHOW_TEXT), n;
     while(n=w.nextNode()){
-      if(!n.data.trim()||!n.parentElement||n.parentElement.closest('svg,script,style,[data-sb-strip],option,select')) continue;
-      if(getComputedStyle(n.parentElement).visibility==='hidden') continue;
+      if(!n.data.trim()||!n.parentElement||n.parentElement.closest('svg,script,style,option,select,'+STRIP)) continue;
+      var ps=getComputedStyle(n.parentElement); if(ps.visibility==='hidden'||ps.clip==='rect(0px, 0px, 0px, 0px)'||ps.clipPath==='inset(50%)') continue;
       var g=document.createRange(); g.selectNodeContents(n); var rs=[...g.getClientRects()].filter(function(r){return r.width>1&&r.height>4;}); if(!rs.length) continue;
       var R=Math.max.apply(null,rs.map(function(r){return r.right;})), L=Math.min.apply(null,rs.map(function(r){return r.left;})), T=Math.min.apply(null,rs.map(function(r){return r.top;})), D=Math.max.apply(null,rs.map(function(r){return r.bottom;}));
       if(n.parentElement.closest('.sr-only,[aria-hidden="true"]')) continue;
@@ -93,7 +94,7 @@ const LIB = `
       const crawl = async (where, back) => {
         const tried = new Set();
         for (let i = 0; i < 70; i++) {
-          const k = await js(`var t=${JSON.stringify([...tried])}; var b=__pbtns().find(function(x){return t.indexOf(__pkey(x))<0;}); if(!b) return ''; var k=__pkey(b); b.scrollIntoView({block:'center'}); b.click(); return k||'?';`);
+          const k = await js(`var t=${JSON.stringify([...tried])}; var b=__pbtns().find(function(x){return t.indexOf(__pkey(x))<0;}); if(!b) return ''; var k=__pkey(b); b.scrollIntoView({block:'center'}); __press(b); return k||'?';`);
           if (!k) break;
           tried.add(k); await sleep(420);
           if (!(await check(where))) { if (!(await js(back.test))) await back.go(); }
