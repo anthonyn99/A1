@@ -15,7 +15,7 @@ const s = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').repl
 let fail = 0;
 const ok = (name, cond) => { console.log((cond ? '  ok   ' : '  FAIL ') + name); if (!cond) fail++; };
 
-ok("shared dialogs keep Tony's old values", s.includes('const TH_DLG_TONY={BG:"#1B1C1E",S1:"#26272A",BDL:"#4A4B51",TX:"#ECECEE",TXD:"#AFB0B5",RED:"#f85149",R:4,R2:5,F1:10,F2:12,LS:1.5,W6:600,W7:700};'));
+ok("shared dialogs carry Tony's own values", s.includes('const TH_DLG_TONY={BG:"#17151c",S1:"#232129",BDL:"#4c4857",TX:"#f4f2f7",TXD:"#c6c2cf",RED:"#e59a8c",R:8,R2:8,F1:10,F2:12,LS:1.5,W6:600,W7:700};'));
 ok('DatePicker and ConfirmDeleteModal pick by T', (s.match(/const P=T\?TH_DLG_TONY:VD_DLG;/g) || []).length === 2);
 ok("Veda's own calls never pass T to them", !/RC\((DatePicker|ConfirmDeleteModal),\{[^}]*[,{]T[,:}]/.test(s));
 

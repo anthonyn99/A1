@@ -82,7 +82,7 @@ if (rootsAttr) {
 // The theme overhaul (docs/Theme/theme-overhaul-plan.md) moves programs onto MAGI's
 // hover mode one phase at a time. Each phase that ships adds its marker here,
 // so a later edit cannot quietly drop a program back to the measured hover.
-ok('index.html: Tony\'s TaskHub root is magi', /<div id="root" data-hoverfx="magi">/.test(idx));
+ok('index.html: Tony\'s TaskHub root is magi', /<div id="root" data-hoverfx="magi"[ >]/.test(idx));
 ok('index.html: <body> turns magi only for Tony (goTony → _markProfile)',
    /_markProfile\("tony"\)/.test(idx) && /who==="tony"\)\{ b\.setAttribute\("data-hoverfx","magi"\)/.test(idx));
 // Until MyJournal's own phase (2) it must opt back out of the magi <body>.

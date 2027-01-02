@@ -113,7 +113,7 @@ section('Gemini (2026-10-15)');
   const html2 = html;
   const both = ['function Modal({open,onClose,onSave,initial,dateLabel,startDateKey}){', 'function ItemModal('];
   t('both editors offer Gemini', (html2.match(/\["gemini","Gemini"\]/g) || []).length === 2);
-  t('both editors use the A1 grip note box', /RC\(VdPrepNote,\{gripKey:"vd\.prepnote"/.test(html2) && /React\.createElement\(ThPrepNote,\{gripKey:"th\.prepnote"/.test(html2) && both.every((x) => html2.includes(x)));
+  t('both editors use the A1 grip note box', /RC\(VdPrepNote,\{gripKey:"vd\.prepnote"/.test(html2) && /tkE\(ThPrepNote,\{gripKey:"th\.prepnote"/.test(html2) && both.every((x) => html2.includes(x)));
   t('both panels carry the paste hint and the pop-up hint', (html2.match(/data-prep-paste/g) || []).length === 2 && (html2.match(/data-prep-tabs-blocked/g) || []).length === 2);
   t("both panels list the kit's sites through _xxPrepKitSites", /window\._vdPrepKitSites\(kit\)\.map\(\(s,i\)/.test(html2) && /window\._thPrepKitSites\(kit\)\.map\(\(s,i\)/.test(html2));
 }
@@ -381,8 +381,8 @@ section('request');
     t('task item build carries the AI fields', (tModal.match(/\.\.\.aiF,\n/g) || []).length === 1, 'found ' + (tModal.match(/\.\.\.aiF,\n/g) || []).length);
     t('a saved flagged task is prepped with Tony\'s request, never Veda\'s', tModal.includes('window._thPrepRequest(item,startDateKey)') && !/_vdPrep/.test(tModal));
     t('the panel is Tony\'s own', html.includes('function ThPrepPanel({item,dateKey,onClose,T})') && !/_vd/.test(html.slice(html.indexOf('function ThPrepPanel('), html.indexOf('function PlanCheck('))));
-    t('rows show ✦ on his flagged items, both week layouts', (tony.match(/[te]\.aiPrep&&![te]\._sosId&&thHide\(edit,thPrepBtn\([te],k\)\)/g) || []).length === 4);
-    t('the panel is mounted', tony.includes('React.createElement(ThPrepPanel,{T,'));
+    t('rows show ✦ on his flagged items, tasks and events', /const prep=\(t,k\)=>t\.aiPrep&&!t\._sosId&&tkE\("span",\{className:"tk-prep"\},thHide\(edit,thPrepBtn\(t,k\)\)\)/.test(tony) && tony.includes('prep(t,k),') && tony.includes('prep(e,k),'));
+    t('the panel is mounted', tony.includes('tkE(ThPrepPanel,{T,'));
     t('the background run reads Tony\'s data', tony.includes('window._thPrepRun(stateRef.current.data,'));
   }
 

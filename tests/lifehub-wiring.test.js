@@ -9,9 +9,10 @@
 //  2. A host's data-lock selector stops matching its lock screen (renamed id)
 //     — the launcher then shows over a locked program. The selector is checked
 //     against the file it lives in.
-//  3. It creeps into a place it was never meant to be: Wellness, or a
-//     launcher in Index (Index uses it headless: Tony's External Links ARE
-//     his LifeHub list, shown as header buttons, since 2026-10-12).
+//  3. It creeps into a place it was never meant to be: Wellness, or Veda's
+//     side of Index. Tony's External Links ARE his LifeHub list, shown as
+//     header buttons since 2026-10-12; since 2027-01-01 his bar also holds
+//     one launcher, shown only when the buttons don't fit.
 //     Every host must say whose LifeHub it mounts: data-profile="tony" or
 //     "veda" for a one-person program, data-profile-attr for one with both
 //     profiles. Without it MAGI showed Veda Tony's list (until 2026-10-29).
@@ -165,7 +166,11 @@ console.log("\nIndex: Tony's External Links are his LifeHub list");
   const tags = idx.match(tagRe) || [];
   ok('index.html loads LifeHub/lifehub.js exactly once, deferred, Guardian lock',
     tags.length === 1 && /\bdefer\b/.test(tags[0]) && /data-lock="guardian"/.test(tags[0]), tags.join(' '));
-  ok('…headless: no <a1-lifehub> launcher (the header buttons are the display)', !/<a1-lifehub\b/.test(idx));
+  const bar = idx.slice(idx.indexOf('<nav id="tony-app-nav"') >= 0 ? idx.indexOf('<nav id="tony-app-nav"') : idx.indexOf('id="tony-app-nav"'), idx.indexOf('<div id="root"'));
+  ok("…one launcher, in Tony's bar only, hidden while the buttons fit",
+    (idx.match(/<a1-lifehub\b/g) || []).length === 1 && /<a1-lifehub\b/.test(bar) &&
+    /#tony-app-nav:not\(:has\(\.tn-force-lh\)\) a1-lifehub\{display:none;\}/.test(idx));
+  ok("…and it is Tony's list", tags.length === 1 && /\bdata-profile="tony"/.test(tags[0]));
   ok("its header follows LifeHub.watch('tony') and opens through LifeHub.launch",
     /LH\.watch\('tony', _lhApply\)/.test(idx) && /LH\.launch\('tony', id\)/.test(idx));
   ok('Settings edits go to LifeHub (add / update / remove / reorder)',

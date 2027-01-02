@@ -105,6 +105,7 @@ async function scan(c, label, scope) {
   // ── index.html: Tony's TaskHub + chrome, MyJournal ─────────────────────
   console.log('index.html (Tony)');
   await load(c, 'index.html', { mainDash: 'tony', wait: 9000 });
+  for (let i = 0; i < 30 && (await evalJs(c, "document.body.getAttribute('data-th-profile')")) !== 'tony'; i++) await new Promise((r) => setTimeout(r, 500));
   ok('index: Tony profile marked', (await evalJs(c, "document.body.getAttribute('data-th-profile')")) === 'tony');
   await bodyTabular(c, 'index Tony');
   for (const [sel, html] of [
@@ -115,7 +116,7 @@ async function scan(c, label, scope) {
     ok('index MyJournal ' + html.match(/class="([^"]+)"/)[1] + ' is Inter 500 tabular', isNum(r), JSON.stringify(r));
   }
   const plan = await evalJs(c, 'typeof PLAN_PAL_TONY!=="undefined" ? PLAN_PAL_TONY.MONO : "(none)"');
-  ok("index: Tony's Plans figures face is Inter", /^'Inter'/.test(plan), plan);
+  ok("index: Tony's Plans figures face is his page's (Geist, docs/TaskHub/tony-look.md)", /^'Geist'/.test(plan), plan);
   await scan(c, 'index Tony', '#root');
 
   console.log('index.html (Veda, unchanged)');

@@ -200,7 +200,7 @@ html:has(#tj-page-area.nbtw-window) #tony-app-nav{visibility:hidden!important;po
   padding:10px clamp(12px,3vw,24px) 10px 0;
   pointer-events:none;position:relative;
 }
-#tony-app-nav .tn-btn,#tony-app-nav .tn-star,#tn-mobile-select,#tn-settings-btn,#tn-dd-trigger{pointer-events:auto;}
+#tony-app-nav .tn-btn,#tony-app-nav .tn-star,#tony-app-nav a1-lifehub,#tn-settings-btn{pointer-events:auto;}
 /* ── Chrome buttons: MAGI's .btn recipe (magi.html .btn / .navitem) ────────
    Theme overhaul, phase 1 (docs/Theme/theme-overhaul-plan.md). Transparent fill,
    purple label, a quiet --bdl hairline. Hover lifts (brightness 1.15) and the
@@ -235,17 +235,19 @@ html:has(#tj-page-area.nbtw-window) #tony-app-nav{visibility:hidden!important;po
   transition:all .15s;flex-shrink:0;display:inline-flex;align-items:center;
 }
 #tony-app-nav .tn-star:hover,#tony-app-nav #tn-settings-btn:hover{color:var(--tn-ac,#c0aeea);border-color:var(--tn-ac,#c0aeea);filter:brightness(1.15);}
-#tony-app-nav .tn-btn:active,#tony-app-nav .tn-star:active,#tony-app-nav #tn-settings-btn:active,#tn-mobile-select:active,#tn-dd-trigger:active{filter:brightness(.94);transform:translateY(1px);}
-#tony-app-nav .tn-btn:focus-visible,#tony-app-nav .tn-star:focus-visible,#tony-app-nav #tn-settings-btn:focus-visible,#tn-mobile-select:focus-visible,#tn-dd-trigger:focus-visible{outline:2px solid var(--tn-ac,#c0aeea);outline-offset:1px;}
-@media (prefers-reduced-motion:reduce){#tony-app-nav .tn-btn:active,#tony-app-nav .tn-star:active,#tony-app-nav #tn-settings-btn:active,#tn-mobile-select:active,#tn-dd-trigger:active{transform:none;}}
-/* Mobile: hide buttons, show select */
-#tn-mobile-select{display:none;background:transparent;border:1px solid var(--tn-bd,#45454c);border-radius:6px;color:var(--tn-ac,#c0aeea);font-size:10px;font-weight:600;letter-spacing:.3px;padding:0 8px;height:28px;box-sizing:border-box;font-family:'Inter',system-ui,-apple-system,sans-serif;outline:none;cursor:pointer;transition:all .15s;}
-#tn-mobile-select:hover{color:var(--tn-ac,#c0aeea);border-color:var(--tn-ac,#c0aeea);filter:brightness(1.15);}
-#tn-mobile-select option{background:#232327;color:#f4f3f0;text-transform:none;}
+#tony-app-nav .tn-btn:active,#tony-app-nav .tn-star:active,#tony-app-nav #tn-settings-btn:active{filter:brightness(.94);transform:translateY(1px);}
+#tony-app-nav .tn-btn:focus-visible,#tony-app-nav .tn-star:focus-visible,#tony-app-nav #tn-settings-btn:focus-visible{outline:2px solid var(--tn-ac,#c0aeea);outline-offset:1px;}
+@media (prefers-reduced-motion:reduce){#tony-app-nav .tn-btn:active,#tony-app-nav .tn-star:active,#tony-app-nav #tn-settings-btn:active{transform:none;}}
+/* Compressed (a phone, or .tn-force-lh when the row doesn't fit): LifeHub's launcher
+   replaces the program buttons; only the two that live in this page stay. */
+#tony-app-nav:not(:has(.tn-force-lh)) a1-lifehub{display:none;}
+#tony-app-nav-inner.tn-force-lh .tn-btn:not(.tn-core){display:none;}
 @media(max-width:900px){
-  #tony-app-nav .tn-btn{display:none;}
-  #tn-mobile-select{display:inline-flex;align-items:center;}
+  #tony-app-nav a1-lifehub:not([hidden]){display:inline-flex!important;}
+  #tony-app-nav .tn-btn:not(.tn-core){display:none;}
 }
+/* A phone has no room for the page you are already on. */
+@media(max-width:560px){#tony-app-nav .tn-btn.tn-active{display:none;}}
 /* ── TaskHub popups (both sides) ──────────────────────────────────────────
    Tony, 2026-11-05: opening a confirmed plan stretched the Plans popup up into
    the header on his phone. Two causes, fixed for every TaskHub popup:
@@ -2885,7 +2887,11 @@ function Widget(props){
       'aria-label':'Weather forecast'+(d.place?' for '+d.place:'')},head,body));
 }
 
-window.THWX={Widget:Widget,refresh:function(){return load(true);}};
+window.THWX={Widget:Widget,refresh:function(){return load(true);},
+  // Today's sunrise and sunset (ms) where the weather is, or null before it loads.
+  sun:function(){var d=S.data,y=d&&d.daily;if(!y||!y.sunrise||!y.sunset)return null;
+    var i=(y.time||[]).indexOf(locStamp(d,10)),off=(d.utc_offset_seconds||0)*1000;if(i<0)return null;
+    var r=Date.parse(y.sunrise[i]+'Z')-off,t=Date.parse(y.sunset[i]+'Z')-off;return r&&t&&t>r?{rise:r,set:t}:null;}};
 })();
 </script>
 <!-- ══════════════════════════════════════════════════════════════════════════
@@ -6165,18 +6171,17 @@ try{ if(localStorage.getItem('td6_mainDash')==='veda') document.getElementById('
 @keyframes th-boot-spin{to{transform:rotate(360deg);}}
 #th-boot-loader.th-boot-hide{opacity:0;pointer-events:none;}
 </style>
+<!-- Tony's TaskHub look (docs/TaskHub/tony-look.md). After every <style> above, which it overrides. -->
+<link rel="stylesheet" href="TaskHub/tony-look.css?v=20270101a">
 <!-- ── Shared Tony App Nav Bar ── -->
 <div id="tony-app-nav">
   <div id="tony-app-nav-inner">
-  <select id="tn-mobile-select" onchange="if(this.value==='warroom'){window._wrClick&&window._wrClick();this.value=window._tnCurApp||'taskhub';}else if(this.value==='tradeboard'){window._thubClick&&window._thubClick();this.value=window._tnCurApp||'taskhub';}else if(this.value==='keychain'){window._vaultClick&&window._vaultClick();this.value=window._tnCurApp||'taskhub';}else if(this.value.indexOf('custom:')===0){window._navOpenLink&&window._navOpenLink('tony',this.value.slice(7));this.value=window._tnCurApp||'taskhub';}else{window._tonyNav&&window._tonyNav(this.value);}this.blur();">
-    <option value="taskhub">Tony's TaskHub</option>
-    <option value="brainstormjournal">Notebook</option>
-    <option value="tradeboard">TradeHub</option>
-    <option value="keychain">Vault</option>
-    <option value="warroom">RiftIQ</option>
-  </select>
-  <button class="tn-btn" data-app="taskhub" onclick="window._tonyNav&&window._tonyNav('taskhub')">TaskHub</button>
-  <button class="tn-btn" data-app="brainstormjournal" onclick="window._tonyNav&&window._tonyNav('brainstormjournal')">Notebook</button>
+  <!-- When the program buttons don't fit (a phone, or a crowded row), LifeHub's
+       launcher stands in for them, like in every other program; TaskHub and
+       Notebook live in this page, so they keep their buttons (.tn-core). -->
+  <a1-lifehub style="--lh-size:30px;--lh-ac:#c0aeea"></a1-lifehub>
+  <button class="tn-btn tn-core" data-app="taskhub" onclick="window._tonyNav&&window._tonyNav('taskhub')">TaskHub</button>
+  <button class="tn-btn tn-core" data-app="brainstormjournal" onclick="window._tonyNav&&window._tonyNav('brainstormjournal')">Notebook</button>
   <!-- The External Links buttons are Tony's LifeHub list (dashboards/lifehub,
        LifeHub/lifehub.js). ensureTonyCustomBtns() injects one <button> per app here. -->
   <button id="tn-settings-btn" onclick="window._openSettings&&window._openSettings('tony')" title="Settings" style="padding:0 7px;justify-content:center;touch-action:manipulation;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -6304,7 +6309,7 @@ try{ if(localStorage.getItem('td6_mainDash')==='veda') document.getElementById('
   };
 })();
 </script>
-<div id="root" data-hoverfx="magi"></div>
+<div id="root" data-hoverfx="magi" data-hoverfx-fill=""></div>
 <div id="wr-root" style="position:fixed;inset:0;overflow:hidden;display:none;background:var(--bg,#1a1a1d);"></div>
 <script type="text/babel">
 const {useState,useCallback,useMemo,useEffect,useRef} = React;
@@ -6510,13 +6515,14 @@ const TH_SEL=()=>"none";
 
 
 const THEMES = {
-  // MAGI's palette (magi.html :root) since the theme overhaul, phase 1
-  // (docs/Theme/theme-overhaul-plan.md): purple is the identity, GOLD the kept accent.
-  dark:{BG:"#1a1a1d",S1:"#232327",S2:"#2c2c31",S3:"#34343a",BD:"#34343a",BDL:"#45454c",TX:"#f4f3f0",TXD:"#adadb2",TXM:"#8d8d94",TXDONE:"#8d8d94",AC:"#c0aeea",ACL:"#dbd0f5",ACD:"#9a86c9",ACG:"rgba(192,174,234,0.12)",SEL:TH_SEL,GOLD:"#e0b874",GRN:"#a4b986",ERR:"#d68a7c",BLUE:"#8fa6d8",SHADOW:"rgba(0,0,0,0.5)",TODAYBG:"#2c2c31",TODAYBD:"#45454c"},
+  // Tony's palette since 2027-01-01 (docs/TaskHub/tony-look.md): violet-gray
+  // surfaces, lavender the accent, the two pinks beside it. Hex only: code
+  // appends an alpha to these.
+  dark:{BG:"#17151c",S1:"#232129",S2:"#2d2a35",S3:"#383442",BD:"#37343f",BDL:"#4c4857",TX:"#f4f2f7",TXD:"#c6c2cf",TXM:"#a19daa",TXDONE:"#a19daa",AC:"#c0aeea",ACL:"#dbd0f5",ACD:"#9a86c9",ACG:"rgba(192,174,234,0.12)",PINK:"#F0B3CB",PINKL:"#F7D3E1",SEL:TH_SEL,GOLD:"#e8cf9a",GRN:"#b0c692",ERR:"#e59a8c",BLUE:"#9db3e2",SHADOW:"rgba(0,0,0,0.5)"},
 };
 // Task-category colors. Dark = soft pastels (light text on dark bg). Light = deeper
 // dusty pastels that still read on the light theme. Macro-catalyst keys keep their hues.
-const CC_DARK  = {work:"#6FBFA8",personal:"#8FB8E8",health:"#93CFA0",urgent:"#f85149",study:"#BFA6E0",finance:"#E7A7BE",other:"#B4AEC0",earnings:"#b0566e",inflation:"#9c7838",fed:"#8466a8",jobs:"#4c7a98",growth:"#4a9268",energy:"#a86838",holiday:"#6b7a99"};
+const CC_DARK  = {work:"#8fcab8",personal:"#9db3e2",health:"#b0c692",urgent:"#e59a8c",study:"#c8b6ee",finance:"#F0B3CB",other:"#bdb9c6",earnings:"#b0566e",inflation:"#9c7838",fed:"#8466a8",jobs:"#4c7a98",growth:"#4a9268",energy:"#a86838",holiday:"#6b7a99"};
 
 // Legacy class colors → soft pastel equivalents.
 //
@@ -6920,7 +6926,74 @@ function ThPrepNote({gripKey,tint,style,label,...rest}){
     React.createElement("textarea",{ref:ta,...rest,style:{...style,display:"block",resize:"none"}}));
 }
 
-function ItemModal({open,onClose,onSave,initial,dateLabel,startDateKey,T}){
+// ── Tony's own pieces (classes in TaskHub/tony-look.css) ───────────────────
+// tk-prefixed: this file's two text/babel blocks share one scope.
+const tkE=React.createElement;
+function tkIc(svg,cls){return tkE("span",{className:cls||"tk-ic","aria-hidden":"true",dangerouslySetInnerHTML:{__html:svg}});}
+// Every tk- control answers the cursor in its own CSS, so hoverfx leaves it be.
+function tkBtn(p,...kids){return tkE("button",{type:"button","data-no-hoverfx":"",...p,className:"tk-btn"+(p.className?" "+p.className:"")},...kids);}
+function tkChip(on,label,onClick,p){return tkE("button",{type:"button","data-no-hoverfx":"","aria-pressed":!!on,...(p||{}),onClick,className:"tk-chip"+(p&&p.className?" "+p.className:"")+(on?" on":"")},p&&p.dot?tkE("i",null):null,label);}
+// A checkbox that is always there: ticking only flips a class, so it can animate.
+function tkTick(on,onClick,o){o=o||{};
+  return tkE("div",{role:"checkbox",tabIndex:0,"aria-checked":!!on,"aria-label":o.label,className:"tk-ck"+(o.round?" round":"")+(o.now?" now":"")+(on?" on":""),style:o.c?{"--c":o.c}:undefined,onClick,
+    onKeyDown:e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();onClick(e);}}},
+    tkE("svg",{viewBox:"0 0 12 12",fill:"none","aria-hidden":"true"},tkE("path",{d:"M2 6.5L5 9.5L10 3",stroke:"#17151c",strokeWidth:2.2,strokeLinecap:"round",strokeLinejoin:"round"})));}
+const tkCalm=()=>!!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);
+// Rows glide to their new places when a tick re-sorts a list: remember where
+// each row is, let React draw, then play the difference.
+function tkFlipGrab(list){
+  if(!list||tkCalm())return null;
+  const at=new Map();[...list.children].forEach(n=>{if(n.dataset&&n.dataset.dkey)at.set(n.dataset.dkey,n.getBoundingClientRect().top);});
+  return{list,at};
+}
+function tkFlipPlay(f){
+  [...f.list.children].forEach(n=>{const was=n.dataset&&f.at.get(n.dataset.dkey);if(was==null||!n.animate)return;
+    const dy=was-n.getBoundingClientRect().top;if(Math.abs(dy)<1)return;
+    n.animate([{transform:"translateY("+dy+"px)"},{transform:"none"}],{duration:230,easing:"cubic-bezier(.2,.8,.2,1)"});});
+}
+// "Friday, January 1", and with a time "Friday, January 1, 1:48 PM" (the year only when it is not this one).
+function tkDate(d,time){
+  const o={weekday:"long",month:"long",day:"numeric"};if(d.getFullYear()!==new Date().getFullYear())o.year="numeric";
+  return d.toLocaleDateString("en-US",o)+(time?", "+d.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"}):"");
+}
+function tkKeyDate(k){const p=String(k||"").split("-").map(Number);return p.length===3&&p[0]?new Date(p[0],p[1]-1,p[2]):null;}
+function tkISO(d){const p=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());}
+
+// The Front Range behind the top of the page, with the sun where it really is
+// (Denver-ish 6:30 to 18:00 until the weather has loaded). Redrawn by the
+// page's own once-a-minute tick; nothing here runs by itself.
+function TkScene(){
+  const now=Date.now(),day=864e5,mid=new Date();mid.setHours(0,0,0,0);
+  const s=(window.THWX&&window.THWX.sun&&window.THWX.sun())||{rise:mid.getTime()+6.5*36e5,set:mid.getTime()+18*36e5};
+  const up=now>=s.rise&&now<s.set;
+  const t=up?(now-s.rise)/(s.set-s.rise):(()=>{const from=now>=s.set?s.set:s.set-day,to=now>=s.set?s.rise+day:s.rise;return Math.max(0,Math.min(1,(now-from)/(to-from)));})();
+  // Up quickly, then a long flat top in the open strip under the title row:
+  // a round arc would spend the day behind the cards.
+  const arc=p=>72+185*Math.pow(Math.abs(2*p-1),4);
+  const path=useMemo(()=>{let d="";for(let i=0;i<=60;i++)d+=(i?"L":"M")+(90+25*i)+" "+arc(i/60).toFixed(1);return d;},[]);
+  return tkE(React.Fragment,null,
+    tkE("div",{className:"tk-base","aria-hidden":"true"}),
+    tkE("div",{className:"tk-scene"+(up?"":" tk-night"),"aria-hidden":"true"},
+      tkE("div",{className:"tk-stars"}),
+      tkE("svg",{className:"tk-arc",viewBox:"0 0 1680 470",preserveAspectRatio:"none"},
+        tkE("path",{d:path,fill:"none",stroke:"#F7D3E1",strokeOpacity:.35,strokeDasharray:"3 7",vectorEffect:"non-scaling-stroke"})),
+      tkE("div",{className:"tk-sun",style:{left:((90+1500*t)/16.8)+"%",top:arc(t).toFixed(1)+"px"}}),
+      tkE("div",{className:"tk-ridges"})));
+}
+
+// A popup stays on screen for the length of its closing animation, showing what
+// it showed when it was open.
+function tkLinger(open,ms){
+  const[on,setOn]=useState(!!open);
+  useEffect(()=>{if(open){setOn(true);return;}const t=setTimeout(()=>setOn(false),ms);return()=>clearTimeout(t);},[open,ms]);
+  return open||on;
+}
+
+function ItemModal(props){
+  const{open,onClose,onSave,T}=props;
+  const shown=tkLinger(open,130),last=useRef(props);
+  if(open)last.current=props;
+  const{initial,startDateKey}=open?props:last.current;
   const CC=CC_DARK;
   const[type,setType]=useState("task");const[title,setTitle]=useState("");const[cat,setCat]=useState("");
   const[time,setTime]=useState("");const[repeat,setRepeat]=useState("none");
@@ -6930,7 +7003,7 @@ function ItemModal({open,onClose,onSave,initial,dateLabel,startDateKey,T}){
   const[notifyRepeat,setNotifyRepeat]=useState("none");const[notifyRepeatDays,setNotifyRepeatDays]=useState([]);
   // AI prep (the TH-PREP block): same fields as Veda's, on the item itself.
   const[aiPrep,setAiPrep]=useState(false);const[aiNote,setAiNote]=useState("");const[aiSite,setAiSite]=useState("");
-
+  const[sec,setSec]=useState("");   // which row of details is open: repeat | remind
   // Seeded in a LAYOUT effect, before the browser paints: as a plain effect
   // the window first drew with the last tab it showed (Task) and switched to
   // Plan a beat later, and the other way round (Tony, 2026-11-06).
@@ -6959,9 +7032,10 @@ function ItemModal({open,onClose,onSave,initial,dateLabel,startDateKey,T}){
       const clamped=ed>maxEnd?maxEnd:ed;
       setEndDate({month:clamped.getMonth(),day:clamped.getDate(),year:clamped.getFullYear()});
     } else {setEndDate({month:now2.getMonth(),day:now2.getDate(),year:now2.getFullYear()});}
+    setSec("");
   },[open,initial,startDateKey]);
   useScrollLock(open);
-  if(!open)return null;
+  if(!shown)return null;
   const save=()=>{
     if(!title.trim())return;
     if(repeat==="span"&&(!Number.isInteger(Number(spanDays))||Number(spanDays)<2||Number(spanDays)>730)){alert("Choose 2 to 730 days.");return;}
@@ -7011,74 +7085,85 @@ function ItemModal({open,onClose,onSave,initial,dateLabel,startDateKey,T}){
     // ("this day only" gives the row a new id; the background run catches it).
     if(item.aiPrep&&!(titleChanged||typeChanged||notifyChanged)&&window._thPrepRequest){const _g=window._thPrepKitFor(item,startDateKey);if(!_g||!_g.fresh)setTimeout(()=>window._thPrepRequest(item,startDateKey),0);}
   };
-  const mi={background:T.S2,border:"1px solid "+T.BDL,borderRadius:4,color:T.TX,fontSize:13,padding:"9px 12px",fontFamily:"inherit",fontWeight:500,outline:"none",width:"100%",boxSizing:"border-box"};
-  const lbl={fontSize:10,color:T.TXD,fontWeight:700,textTransform:"uppercase",letterSpacing:1.5,marginBottom:6};
-  const tb=(active,danger)=>({fontWeight:600,padding:"7px 18px",borderRadius:6,cursor:"pointer",fontSize:12,fontFamily:"inherit",transition:"all .15s",background:"transparent",color:active?(danger?T.ERR:T.ACL):T.TXD,border:active?"1px solid "+(danger?T.ERR:T.AC):"1px solid "+T.BDL,...(active?{boxShadow:(T.SEL||GLOW)(danger?T.ERR:T.AC)}:{})});
-  // Plan is a third kind of thing you can add to a day, so it is a third Type —
+  // Plan is a third kind of thing you can add to a day, so it is a third tab —
   // but only when ADDING. Editing an existing task or event can never turn it
   // into a shared commitment, and a confirmed plan is edited in the panel
   // itself, so the tab is hidden once `initial` carries an id.
-  const canPlan=!initial?.id;
-  const isPlan=canPlan&&type==="plan";
-  return React.createElement("div",{style:{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",backdropFilter:"blur(7px) saturate(.9)",WebkitBackdropFilter:"blur(7px) saturate(.9)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:2000},onClick:onClose},
-    React.createElement("div",{style:{background:T.S1,border:"1px solid "+T.BDL,borderRadius:isPlan?10:6,padding:isPlan?"clamp(16px,3.5vw,28px)":28,width:isPlan?860:460,maxWidth:"94vw",maxHeight:"92vh",overflowY:"auto",overscrollBehavior:"contain",boxShadow:"0 30px 80px "+T.SHADOW},onClick:e=>e.stopPropagation()},
-      React.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginBottom:20}},
-        React.createElement("div",{style:{fontFamily:"'Manrope',system-ui,sans-serif",fontSize:16,fontWeight:700,color:T.AC}},isPlan?"Plans":((initial?.id?"Edit":"New")+" — "+dateLabel)),
-        isPlan&&React.createElement("button",{type:"button",title:"Close",onClick:onClose,style:{background:"transparent",border:"1px solid "+T.BD,borderRadius:4,color:T.TXM,cursor:"pointer",padding:"4px 10px",fontSize:11,fontWeight:700,fontFamily:"inherit"}},"Close")),
-      React.createElement("div",{style:{marginBottom:isPlan?18:14}},React.createElement("div",{style:lbl},"Type"),React.createElement("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},React.createElement("button",{type:"button",style:tb(type==="task",false),onClick:()=>setType("task")},"Task"),React.createElement("button",{type:"button",style:tb(type==="event",false),onClick:()=>{setType("event");if(repeat==="span")setRepeat("none");}},"Event"),canPlan&&React.createElement("button",{type:"button",style:tb(isPlan,false),onClick:()=>setType("plan")},"Plan"))),
-      isPlan?React.createElement(PlanPanel,{P:PLAN_PAL_TONY,startDateKey,focusId:initial&&initial._focusPlan}):React.createElement(React.Fragment,null,
-      React.createElement("div",{style:{marginBottom:14}},React.createElement("div",{style:lbl},"Title"),
-        React.createElement(window.ThAutoGrowTitle,{style:mi,value:title,autoFocus:true,placeholder:"Enter title...",onChange:e=>setTitle(e.target.value),onSubmit:()=>{if(repeat==="none")save();}})),
-      React.createElement("div",{style:{marginBottom:14}},React.createElement("div",{style:lbl},"Category"),React.createElement("select",{style:{...mi,width:"auto",cursor:"pointer"},value:cat,onChange:e=>setCat(e.target.value)},React.createElement("option",{value:""},"— None —"),...CL.map(c=>React.createElement("option",{key:c,value:c},c.charAt(0).toUpperCase()+c.slice(1))))),
-      type==="event"&&React.createElement("div",{style:{marginBottom:14}},React.createElement("div",{style:lbl},"Event Time"),React.createElement(TimePicker,{value:time,onChange:setTime,T})),
-      React.createElement("div",{style:{marginBottom:14,borderTop:"1px solid "+T.BD,paddingTop:14,marginTop:4}},
-        React.createElement("div",{style:lbl},"Repeat"),
-        initial?.repeatId&&initial?.repeat&&initial.repeat!=="none"&&React.createElement("div",{style:{fontSize:11,color:T.ERR,fontWeight:600,marginBottom:10,padding:"7px 12px",background:T.ERR+"14",borderRadius:4,border:"1px solid "+T.ERR+"30"}},"⚠ Repeating task — 'No Repeat' will cancel future occurrences."),
-        React.createElement("div",{style:{display:"flex",gap:6,marginBottom:12,flexWrap:"wrap"}},
-          React.createElement("button",{type:"button",style:tb(repeat==="none",!!initial?.repeatId),onClick:()=>setRepeat("none")},"No repeat"),
-          React.createElement("button",{type:"button",style:tb(repeat==="daily",false),onClick:()=>setRepeat("daily")},"Every day"),
-          React.createElement("button",{type:"button",style:tb(repeat==="weekly",false),onClick:()=>setRepeat("weekly")},"Specific days"),
-          React.createElement("button",{type:"button",style:tb(repeat==="monthly",false),onClick:()=>setRepeat("monthly")},"Monthly"),
-          React.createElement("button",{type:"button",style:tb(repeat==="annually",false),onClick:()=>setRepeat("annually")},"Annually"),
-          type==="task"&&React.createElement("button",{type:"button",style:tb(repeat==="span",false),onClick:()=>setRepeat("span")},"Next X days")),
-        repeat==="weekly"&&React.createElement("div",{style:{marginBottom:12}},React.createElement("div",{style:lbl},"Repeat on"),React.createElement(DayPicker,{selected:repeatDays,onChange:setRepeatDays,T})),
-        repeat==="span"&&React.createElement("div",{style:{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:12,padding:"11px 12px",border:"1px solid "+T.BDL,borderRadius:6,background:T.S2}},
-          React.createElement("label",{htmlFor:"th-span-days",style:{fontSize:12,fontWeight:600,color:T.TX}},"Repeat for"),
-          React.createElement("input",{id:"th-span-days",type:"number",min:2,max:730,step:1,value:spanDays,onChange:e=>setSpanDays(e.target.value),style:{...mi,width:78,padding:"6px 8px",textAlign:"center"}}),
-          React.createElement("span",{style:{fontSize:12,color:T.TXD}},"days, starting "+dateLabel+" (including the first day)")),
-        (repeat==="monthly"||repeat==="annually")&&startDateKey&&React.createElement("div",{style:{fontSize:11,color:T.TXD,marginBottom:10,lineHeight:1.5}},repeat==="monthly"?("Repeats on day "+startDateKey.split("-")[2].replace(/^0/,"")+" of each month (clamped to the last day for shorter months)."):("Repeats every year on "+MOS[parseInt(startDateKey.split("-")[1])-1]+" "+startDateKey.split("-")[2].replace(/^0/,"")+".")),
-        (repeat==="daily"||repeat==="weekly"||repeat==="monthly"||repeat==="annually")&&React.createElement(DatePicker,{value:endDate,onChange:setEndDate,label:"Until (max "+thRepeatMaxYears(repeat)+(thRepeatMaxYears(repeat)===1?" year":" years")+")",T,maxYears:thRepeatMaxYears(repeat)})),
-
-      React.createElement("div",{style:{marginBottom:14,borderTop:"1px solid "+T.BD,paddingTop:14,marginTop:4}},
-        React.createElement("label",{style:{...lbl,display:"flex",alignItems:"center",gap:7,cursor:"pointer",marginBottom:aiPrep?10:0}},
-          React.createElement("input",{type:"checkbox",checked:aiPrep,onChange:e=>setAiPrep(e.target.checked),style:{accentColor:T.AC,margin:0,cursor:"pointer"}}),
-          React.createElement("span",{style:{width:14,height:14,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.sparkle}}),"AI prep"),
-        aiPrep&&React.createElement(React.Fragment,null,
-          React.createElement("div",{style:{fontSize:11,color:T.TXD,marginBottom:8,lineHeight:1.5}},"An AI gets this ready ahead of time: a draft, the sites and apps you’ll need, and a prompt for your assistant. Press ✦ on the task to open it all. Nothing is ever sent for you."),
-          React.createElement(ThPrepNote,{gripKey:"th.prepnote",tint:{ac:T.AC,tx:T.TX,txd:T.TXD},style:{...mi,minHeight:64,lineHeight:1.45},value:aiNote,onChange:e=>setAiNote(e.target.value),placeholder:"Details for the AI: who it’s for, email address, what to say, links…"}),
-          React.createElement("div",{style:{display:"flex",gap:6,marginTop:10,flexWrap:"wrap",alignItems:"center"}},
-            React.createElement("span",{style:{fontSize:11,color:T.TXD,fontWeight:700,marginRight:2}},"Assistant"),
-            [["","Default"],["perplexity","Perplexity"],["chatgpt","ChatGPT"],["claude","Claude"],["gemini","Gemini"]].map(([v,l])=>React.createElement("button",{key:v||"def",type:"button",onClick:()=>setAiSite(v),style:tb(aiSite===v,false)},l))))),
-
-      React.createElement("div",{style:{marginBottom:14,borderTop:"1px solid "+T.BD,paddingTop:14,marginTop:4}},
-        React.createElement("div",{style:{...lbl,display:"flex",alignItems:"center",gap:6}},React.createElement("span",{style:{width:14,height:14,display:"inline-flex"},dangerouslySetInnerHTML:{__html:TNI.bell}})," Remind me"),
-        React.createElement("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},
-          React.createElement("input",{type:"date",style:{...mi,width:"auto",cursor:"pointer",flex:"1 1 120px"},value:notifyDate,onChange:e=>setNotifyDate(e.target.value),min:(()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");})()}),
-          React.createElement("input",{type:"time",style:{...mi,width:"auto",cursor:"pointer",flex:"1 1 100px"},value:notifyTime,onChange:e=>setNotifyTime(e.target.value)}),
-          (notifyDate||notifyTime)&&React.createElement("button",{type:"button",style:{background:"transparent",border:"1px solid "+T.BDL,borderRadius:4,padding:"8px 12px",fontSize:11,fontWeight:700,color:T.TXD,cursor:"pointer"},onClick:()=>{setNotifyDate("");setNotifyTime("");}},"\u00d7 Clear")),
-        notifyDate&&notifyTime&&React.createElement("div",{style:{fontSize:11,color:T.AC,marginTop:6,fontWeight:600}},"Push notification on "+new Date(notifyDate+"T"+notifyTime+":00").toLocaleString(undefined,{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})),
-        notifyDate&&notifyTime&&React.createElement("div",{style:{marginTop:10,borderTop:"1px solid "+T.BD,paddingTop:10}},
-          React.createElement("div",{style:{...lbl,marginBottom:6}},"Repeat notification"),
-          React.createElement("div",{style:{display:"flex",gap:5,flexWrap:"wrap"}},
-            [["none","Once"],["daily","Every day"],["weekly","Specific days"],["monthly","Monthly"],["annually","Annually"]].map(([v,l])=>React.createElement("button",{key:v,type:"button",style:{fontSize:11,fontWeight:700,padding:"4px 12px",borderRadius:4,cursor:"pointer",fontFamily:"inherit",background:"transparent",color:notifyRepeat===v?T.ACL:T.TXD,border:"1px solid "+(notifyRepeat===v?T.AC:T.BDL),transition:"all .15s"},onClick:()=>setNotifyRepeat(v)},l))),
-          (notifyRepeat==="monthly"||notifyRepeat==="annually")&&React.createElement("div",{style:{fontSize:10,color:T.TXD,marginTop:6,lineHeight:1.4}},notifyRepeat==="monthly"?"Fires on this day each month at this time.":"Fires on this date each year at this time."),
-          notifyRepeat==="weekly"&&React.createElement("div",{style:{marginTop:8}},
-            React.createElement("div",{style:{...lbl,marginBottom:5}},"Notify on"),
-            React.createElement(DayPicker,{selected:notifyRepeatDays,onChange:setNotifyRepeatDays,T})))),
-
-      React.createElement("div",{style:{display:"flex",gap:10,marginTop:18}},
-        React.createElement("button",{type:"button",style:{background:"transparent",color:T.ACL,border:"1px solid "+T.AC,boxShadow:(T.SEL||GLOW)(T.AC),borderRadius:4,padding:"10px 28px",fontSize:13,fontWeight:700,cursor:"pointer"},onClick:save},"Save"),
-        React.createElement("button",{type:"button",style:{background:T.S2,border:"1px solid "+T.BDL,borderRadius:4,padding:"10px 20px",fontSize:13,fontWeight:600,color:T.TXD,cursor:"pointer"},onClick:onClose},"Cancel")))));
+  const canPlan=!initial?.id,isPlan=canPlan&&type==="plan";
+  const day=tkKeyDate(startDateKey),today=new Date();today.setHours(0,0,0,0);
+  const dayName=day?tkDate(day):"";
+  const wasSeries=!!(initial?.repeatId&&initial?.repeat&&initial.repeat!=="none");
+  const maxY=thRepeatMaxYears(repeat),maxEnd=new Date(today.getFullYear()+maxY,today.getMonth(),today.getDate());
+  const until=endDate?new Date(endDate.year,endDate.month,endDate.day):null;
+  const pickUntil=v=>{let d=tkKeyDate(v);if(!d)return;if(d<today)d=new Date(today);if(d>maxEnd)d=maxEnd;setEndDate({month:d.getMonth(),day:d.getDate(),year:d.getFullYear()});};
+  const names=a=>a.length?a.map(i=>DS[i]).join(", "):"Specific days";
+  const repeatText=repeat==="none"?"Never":repeat==="span"?"For "+(spanDays||"?")+" days":
+    ({daily:"Every day",weekly:names(repeatDays),monthly:"Monthly",annually:"Annually"})[repeat]+(until?" until "+MOS[until.getMonth()]+" "+until.getDate()+(until.getFullYear()!==today.getFullYear()?", "+until.getFullYear():""):"");
+  // Reminder presets: on the day itself for a task, counted back from the start for an event.
+  const rDay=day&&day>=today?day:today;
+  const at=(h,m)=>{const d=new Date(rDay);d.setHours(h,m,0,0);return d;};
+  const presets=type==="event"&&time?(()=>{const[h,m]=time.split(":").map(Number);return[["At the start",at(h,m)],["30 min before",at(h,m-30)],["1 hour before",at(h-1,m)],["1 day before",at(h-24,m)]];})()
+    :[["9 AM",at(9,0)],["12 PM",at(12,0)],["5 PM",at(17,0)],["8 PM",at(20,0)]];
+  const rSet=!!(notifyDate&&notifyTime),hm=d=>String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+  const clearR=()=>{setNotifyDate("");setNotifyTime("");setNotifyRepeat("none");setNotifyRepeatDays([]);};
+  const days=(sel,set)=>tkE("div",{className:"tk-chips"},DS.map((d,i)=>tkE(React.Fragment,{key:d},tkChip(sel.includes(i),d,()=>set(sel.includes(i)?sel.filter(x=>x!==i):[...sel,i].sort()),{className:"day"}))));
+  const chev=tkE("svg",{className:"chev",viewBox:"0 0 12 12",fill:"none",stroke:"currentColor",strokeWidth:1.6,strokeLinecap:"round",strokeLinejoin:"round","aria-hidden":"true"},tkE("path",{d:"M2.5 4.5L6 8l3.5-3.5"}));
+  // One line of details: its name and what it is set to; a press opens it.
+  const line=(id,icon,name,value,set,body)=>{const on=sec===id;return tkE("div",{key:id,className:"tk-it"+(on?" open":"")},
+    tkE("button",{type:"button",className:"tk-ih","data-no-hoverfx":"","data-sec":id,"aria-expanded":on,onClick:()=>setSec(on?"":id)},tkIc(icon),name,tkE("span",{className:"v"+(set?" set":"")},value),chev),
+    tkE("div",{className:"tk-fold"},tkE("div",null,tkE("div",null,body))));};
+  const tabs=[["task","Task"],["event","Event"]].concat(canPlan?[["plan","Plan"]]:[]);
+  return tkE("div",{className:"tk-scrim"+(open?"":" out"),inert:open?undefined:"",onClick:onClose},
+    tkE("div",{className:"tk-sheet"+(isPlan?" wide":""),role:"dialog","aria-modal":"true","aria-label":(initial?.id?"Edit":"New")+" "+type,onClick:e=>e.stopPropagation(),
+        onKeyDown:e=>{if(e.key==="Escape"&&!isPlan){e.stopPropagation();onClose();}else if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)&&!isPlan){e.preventDefault();save();}}},
+      tkE("div",{className:"tk-sh"},
+        tkE("div",{className:"tk-seg",role:"tablist",style:{"--n":tabs.length,"--i":Math.max(0,tabs.findIndex(x=>x[0]===type))}},tkE("i",null),
+          tabs.map(([v,l])=>tkE("button",{key:v,type:"button",role:"tab","aria-selected":type===v,"data-no-hoverfx":"",className:type===v?"on":"",onClick:()=>{setType(v);if(v==="event"&&repeat==="span")setRepeat("none");}},l))),
+        tkE("div",{className:"sp"}),
+        tkBtn({className:"icon",title:"Close","aria-label":"Close",onClick:onClose},tkIc(TNI.x,"ic"))),
+      isPlan?tkE("div",{className:"tk-sb"},tkE(PlanPanel,{P:PLAN_PAL_TONY,startDateKey,focusId:initial&&initial._focusPlan}))
+      :tkE(React.Fragment,null,tkE("div",{className:"tk-sb"},
+        tkE("div",{className:"tk-when"},(initial?.id?"Edit":"New")+" "+type+", "+dayName),
+        tkE(window.ThAutoGrowTitle,{className:"tk-title",value:title,autoFocus:true,placeholder:"Enter title...",onChange:e=>setTitle(e.target.value),onSubmit:()=>{if(repeat==="none")save();}}),
+        tkE("div",{className:"tk-chips",role:"group","aria-label":"Category",style:{marginTop:14}},
+          tkChip(!cat,"None",()=>setCat("")),
+          CL.map(c=>tkE(React.Fragment,{key:c},tkChip(cat===c,c.charAt(0).toUpperCase()+c.slice(1),()=>setCat(cat===c?"":c),{dot:true,"data-cat":c,style:{"--c":CC[c]||T.AC}})))),
+        tkE("div",{className:"tk-acc"},
+          type==="event"&&tkE("div",{className:"tk-it"},tkE("div",{className:"tk-ih",style:{cursor:"default"}},tkIc(TNI.clock),"Time",
+            tkE("span",{className:"v"}),
+            time&&tkBtn({className:"sm icon",title:"Clear the time","aria-label":"Clear the time",onClick:()=>setTime("")},tkIc(TNI.x,"ic")),
+            tkE("input",{type:"time",className:"tk-inp","aria-label":"Event time",style:{width:122,flex:"none"},value:time,onChange:e=>setTime(e.target.value)}))),
+          line("repeat",TNI.refresh,"Repeat",repeatText,repeat!=="none",tkE(React.Fragment,null,
+            tkE("div",{className:"tk-chips"},
+              [["none","No repeat"],["daily","Every day"],["weekly","Specific days"],["monthly","Monthly"],["annually","Annually"]].concat(type==="task"?[["span","Next X days"]]:[]).map(([v,l])=>tkE(React.Fragment,{key:v},tkChip(repeat===v,l,()=>setRepeat(v))))),
+            wasSeries&&repeat==="none"&&tkE("p",{className:"tk-note warn"},"Saving with no repeat cancels the future ones."),
+            repeat==="weekly"&&days(repeatDays,setRepeatDays),
+            repeat==="span"&&tkE("div",{className:"tk-line"},tkE("label",{htmlFor:"th-span-days"},"Repeat for"),
+              tkE("input",{id:"th-span-days",type:"number",className:"tk-inp",min:2,max:730,step:1,value:spanDays,onChange:e=>setSpanDays(e.target.value)}),"days, counting "+dayName),
+            (repeat==="monthly"||repeat==="annually")&&day&&tkE("p",{className:"tk-note"},repeat==="monthly"?"On day "+day.getDate()+" of each month, or the last day of a shorter one.":"Every year on "+MO[day.getMonth()]+" "+day.getDate()+"."),
+            repeat!=="none"&&repeat!=="span"&&tkE("div",{className:"tk-line"},"Until",
+              tkE("input",{type:"date",className:"tk-inp","aria-label":"Repeat until",min:tkISO(today),max:tkISO(maxEnd),value:until?tkISO(until):"",onChange:e=>pickUntil(e.target.value)}),
+              "up to "+maxY+(maxY===1?" year":" years")))),
+          line("remind",TNI.bell,"Remind me",rSet?tkDate(new Date(notifyDate+"T"+notifyTime+":00"),true):"Never",rSet,tkE(React.Fragment,null,
+            tkE("div",{className:"tk-chips"},tkChip(!rSet,"Never",clearR),
+              presets.map(([l,d])=>tkE(React.Fragment,{key:l},tkChip(rSet&&notifyDate===tkISO(d)&&notifyTime===hm(d),l,()=>{setNotifyDate(tkISO(d));setNotifyTime(hm(d));},{disabled:d<new Date()})))),
+            tkE("div",{className:"tk-line"},
+              tkE("input",{type:"date",className:"tk-inp","aria-label":"Reminder date",value:notifyDate,min:tkISO(today),onChange:e=>setNotifyDate(e.target.value)}),
+              tkE("input",{type:"time",className:"tk-inp","aria-label":"Reminder time",value:notifyTime,onChange:e=>{setNotifyTime(e.target.value);if(!notifyDate&&e.target.value)setNotifyDate(tkISO(rDay));}})),
+            rSet&&tkE(React.Fragment,null,
+              tkE("div",{className:"tk-note"},"Repeat this reminder"),
+              tkE("div",{className:"tk-chips"},[["none","Once"],["daily","Every day"],["weekly","Specific days"],["monthly","Monthly"],["annually","Annually"]].map(([v,l])=>tkE(React.Fragment,{key:v},tkChip(notifyRepeat===v,l,()=>setNotifyRepeat(v))))),
+              notifyRepeat==="weekly"&&days(notifyRepeatDays,setNotifyRepeatDays)))),
+          tkE("div",{className:"tk-it"+(aiPrep?" open":"")},
+            tkE("label",{className:"tk-ih"},tkIc(TNI.sparkle),"AI prep",tkE("span",{className:"v"}),
+              tkE("span",{className:"tk-sw"},tkE("input",{type:"checkbox","data-a1-native":"",checked:aiPrep,onChange:e=>setAiPrep(e.target.checked)}),tkE("i",null))),
+            tkE("div",{className:"tk-fold"},tkE("div",null,aiPrep&&tkE("div",null,
+              tkE("p",{className:"tk-note"},"An AI gets this ready ahead of time: a draft, the sites and apps you’ll need, and a prompt for your assistant. Press the sparkle on the task to open it all. Nothing is ever sent for you."),
+              tkE(ThPrepNote,{gripKey:"th.prepnote",tint:{ac:T.AC,tx:T.TX,txd:T.TXD},className:"tk-inp",style:{height:"auto",minHeight:68,lineHeight:1.45,padding:"9px 11px"},value:aiNote,onChange:e=>setAiNote(e.target.value),placeholder:"Details for the AI: who it’s for, email address, what to say, links…"}),
+              tkE("div",{className:"tk-chips"},[["","Default"],["perplexity","Perplexity"],["chatgpt","ChatGPT"],["claude","Claude"],["gemini","Gemini"]].map(([v,l])=>tkE(React.Fragment,{key:v||"def"},tkChip(aiSite===v,l,()=>setAiSite(v)))))))))) ),
+        tkE("div",{className:"tk-sf"},
+          tkBtn({onClick:onClose},"Cancel"),
+          tkBtn({className:"solid",disabled:!title.trim(),title:"Save (Ctrl+Enter)",onClick:save},"Save")))));
 }
 
 // ── PLAN PANEL ──────────────────────────────────────────────────────────────
@@ -7099,7 +7184,7 @@ function ItemModal({open,onClose,onSave,initial,dateLabel,startDateKey,T}){
 // (#5DAF6D) is a punchy grass that fights her muted mauve, so hers is a sage at
 // the same low saturation as the rest of her palette — it reads as finished
 // without shouting next to the purple.
-const PLAN_GRN_TONY="#a4b986";
+const PLAN_GRN_TONY="#b0c692";
 const PLAN_GRN_VEDA="#a3cda9";
 // Overdue is the ONE place a plan shouts, so it borrows the red the "urgent"
 // category tag already uses — the same value in both profiles' CC maps. Not
@@ -7196,16 +7281,18 @@ function PlanCheck({size=13,color="#a4b986",strokeWidth=2.4}){
 }
 
 const PLAN_PAL_TONY={
-  BG:"#1a1a1d",S1:"#232327",S2:"#2c2c31",S3:"#26262b",BD:"#34343a",BDL:"#45454c",
-  TX:"#f4f3f0",TXD:"#adadb2",TXM:"#8d8d94",TXF:"#71717a",
-  AC:"#c0aeea",ACINK:"#1a1a1d",OK:PLAN_GRN_TONY,WARN:"#d9a863",BAD:"#d68a7c",
-  FONT:"'Inter',system-ui,-apple-system,sans-serif",
-  MONO:"'Inter',system-ui,-apple-system,sans-serif"};
+  BG:"#1b1920",S1:"#232129",S2:"#2d2a35",S3:"#282530",BD:"#37343f",BDL:"#4c4857",
+  TX:"#f4f2f7",TXD:"#c6c2cf",TXM:"#a19daa",TXF:"#8f8b99",
+  AC:"#c0aeea",ACINK:"#17151c",OK:PLAN_GRN_TONY,WARN:"#e8cf9a",BAD:"#e59a8c",
+  FONT:"'Geist','Inter',system-ui,-apple-system,sans-serif",
+  MONO:"'Geist','Inter',system-ui,-apple-system,sans-serif"};
 // Passed as an Add-dialog's `initial` to open it straight on the Plan tab (the
 // Weekly header chip does this). It must be ONE stable object: the dialogs key
 // their reset effect on `initial`, so a fresh literal per render would re-seed
 // the form on every repaint.
 const PLAN_SEED={type:"plan"};
+const TK_G=d=>'<svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>',
+  TK_PLUS=TK_G("M7 2v10M2 7h10"),TK_PREV=TK_G("M8.8 3L4.8 7l4 4"),TK_NEXT=TK_G("M5.2 3l4 4-4 4");
 const PLAN_PAL_VEDA={
   BG:"#17161b",S1:"#1f1f21",S2:"#28282b",S3:"#2d2d30",BD:"#363638",BDL:"#77777d",
   TX:"#f3f0e5",TXD:"#b1b1a7",TXM:"#97979a",TXF:"#97979a",
@@ -8221,14 +8308,14 @@ function HabitModal({open,onClose,onSave,initial,T,titleFont}){
 // dusty rose #d68a7c (darker, pinker), appointment's tan #d9b38f (duller, more
 // yellow) and the danger red #f85149, so no two card kinds in a weekly cell
 // share a color.
-const OI_COLOR={coupon:"#8d8d94",package:"#f7a48b",bill:"#d68a7c",subscription:"#b8a6d0",travel:"#7fc4b8",appointment:"#d9b38f"};
+const OI_COLOR={coupon:"#a8a4b1",package:"#eebd9f",bill:"#F0B3CB",subscription:"#F0B3CB",travel:"#8fcab8",appointment:"#e8cf9a"};
 // Every OneInbox card fills with the SAME soft grey gradient the macro-catalyst
 // cards use (wkCatalystCard below reads this constant too). The kind's color
 // still carries the left bar, the outline, the header, the amount and the
 // buttons — what it no longer does is wash the whole box orange or pink. A week
 // with three parcels, a bill and a subscription used to read as a paint swatch
 // next to the neutral catalyst rows sitting in the same cell.
-const OI_CARD_BG="#232327";   // solid: no gradient fills on Tony's side
+
 
 // ── One parcel, one card ────────────────────────────────────────────────────
 // The worker owns this: a parcel's card id is derived from its tracking number
@@ -8395,24 +8482,24 @@ function OI_pretty(iso){
 function OI_couponRow(c,T,edit){
   const col=OI_COLOR.coupon;
   const btn=(label,fn,primary)=>React.createElement("button",{type:"button",onClick:fn,style:{
-    background:primary?T.BDL:"transparent",color:primary?T.TX:T.TXD,
-    border:"1px solid "+(primary?T.BDL:T.BD),borderRadius:4,
-    fontSize:9.5,fontWeight:700,letterSpacing:0.4,padding:"3px 7px",cursor:"pointer",
-    fontFamily:"'Inter',system-ui,-apple-system,sans-serif",whiteSpace:"nowrap"}},label);
+    background:primary?T.S3:"transparent",color:primary?T.TX:T.TXD,
+    border:"1px solid "+T.BDL,borderRadius:6,
+    fontSize:11,fontWeight:500,padding:"3px 8px",cursor:"pointer",
+    fontFamily:"inherit",whiteSpace:"nowrap"}},label);
   // Header row = name, discount, buttons; meta line gets the full width below.
   // Wraps the buttons onto their own row only when the row genuinely cannot fit.
   return React.createElement("div",{key:c.id,style:{
-      border:"1px solid "+T.BD,borderLeft:"3px solid "+col,borderRadius:5,
-      background:OI_CARD_BG,padding:"6px 9px",marginBottom:5}},
+      border:"1px solid "+col+"40",borderRadius:8,
+      background:col+"14",padding:"7px 10px",marginBottom:6}},
     React.createElement("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",columnGap:8,rowGap:4}},
-      React.createElement("div",{style:{flex:"1 1 auto",minWidth:0,fontSize:11.5,fontWeight:700,color:T.TX,letterSpacing:0.2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},c.merchant||"Offer"),
+      React.createElement("div",{style:{flex:"1 1 auto",minWidth:0,fontSize:13,fontWeight:500,color:T.TX,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},c.merchant||"Offer"),
       React.createElement("div",{style:{display:"flex",alignItems:"center",gap:5,marginLeft:"auto",flexWrap:"wrap",justifyContent:"flex-end",maxWidth:"100%"}},
-        c.discount&&React.createElement("span",{style:{fontSize:11.5,fontWeight:800,color:T.TXD,whiteSpace:"nowrap",marginRight:2}},c.discount),
+        c.discount&&React.createElement("span",{style:{fontSize:13,fontWeight:600,color:T.TXD,whiteSpace:"nowrap",marginRight:2}},c.discount),
         c.code&&btn("Copy Code",e=>OI_copy(e,c.code),true),
         c.storeUrl&&btn("Open Store",()=>{try{window.open(c.storeUrl,"_blank","noopener");}catch(e){}}),
         OI_lastBtn(edit,btn("View Email",()=>OI_openEmail(c)),OI_delBtn(c,T)))),
-    React.createElement("div",{style:{fontSize:9.5,color:T.TXM,lineHeight:1.45,marginTop:3,wordBreak:"break-word"}},
-      c.code&&React.createElement("span",{style:{fontFamily:"ui-monospace,SFMono-Regular,Menlo,monospace",fontSize:10.5,fontWeight:700,color:T.TXD,letterSpacing:0.8}},c.code),
+    React.createElement("div",{style:{fontSize:12,color:T.TXM,lineHeight:1.45,marginTop:3,wordBreak:"break-word"}},
+      c.code&&React.createElement("span",{style:{fontFamily:"ui-monospace,SFMono-Regular,Menlo,monospace",fontSize:12,fontWeight:600,color:T.TXD,letterSpacing:0.4}},c.code),
       c.code&&" · ",
       c.expires?("Expires "+OI_pretty(c.expires)):"No expiry listed",
       c.restrictions?(" · "+c.restrictions):""));
@@ -8422,7 +8509,7 @@ function OI_couponRow(c,T,edit){
 // and date. Always shown; edit mode also keeps its full-width "+ Add" at the
 // bottom of the day. Grey, not the accent, so it stays quiet (but its border is the lighter
 // grey, so it still reads on today's lighter card); 30px square so a
-// finger finds it. Both TaskHubs; c = {tx, txHi, bd, bdHi, radius}.
+// finger finds it. Veda's TaskHub; c = {tx, txHi, bd, bdHi, radius}.
 function thDayAddBtn(c,onClick){
   // data-no-hoverfx: its own quiet outline hover is the whole answer, no lift on top.
   return React.createElement("button",{type:"button",title:"Add a task or event","aria-label":"Add a task or event",onClick:onClick,"data-no-hoverfx":"",
@@ -8499,7 +8586,7 @@ function thHide(on,el){
 function OI_weekCard(c,T,dayTX,edit){
   const col=OI_COLOR[c.kind]||OI_COLOR.package;
   const isPkg=c.kind==="package";
-  const head=isPkg?((c.carrier||"Package")+(c.delivered?" · DELIVERED":"")):c.kind.toUpperCase();
+  const head=isPkg?((c.carrier||"Package")+(c.delivered?" · delivered":"")):c.kind.charAt(0).toUpperCase()+c.kind.slice(1);
   // For most parcels the carrier IS the merchant — an Amazon shipment gives
   // carrier "Amazon" and merchant "Amazon", which drew the name twice, once
   // as the uppercase header and again as the title under it. Only show the
@@ -8513,9 +8600,9 @@ function OI_weekCard(c,T,dayTX,edit){
     :c.kind==="travel"||c.kind==="appointment"?(c.location||c.confirmation||"")
     :(c.orderNumber||"");
   const btn=(label,fn)=>React.createElement("button",{type:"button",onClick:fn,style:{
-    background:"transparent",color:col,border:"1px solid "+col+"55",borderRadius:4,
-    fontSize:9,fontWeight:700,letterSpacing:0.4,padding:"2px 6px",cursor:"pointer",
-    fontFamily:"'Inter',system-ui,-apple-system,sans-serif",whiteSpace:"nowrap"}},label);
+    background:"transparent",color:col,border:"1px solid "+col+"55",borderRadius:6,
+    fontSize:11,fontWeight:500,padding:"2px 7px",cursor:"pointer",
+    fontFamily:"inherit",whiteSpace:"nowrap"}},label);
   // A parcel with no second line is only a label, a reference and its buttons —
   // tighten it further so a day with three deliveries still fits its cell.
   const tight=isPkg&&!line2;
@@ -8527,17 +8614,17 @@ function OI_weekCard(c,T,dayTX,edit){
   // one line (a long "Carrier · DELIVERED" in a narrow cell) the buttons drop to
   // their own right-aligned row rather than clipping the label to nothing.
   return React.createElement("div",{key:c.id,style:{
-      border:"1px solid "+col+"33",borderLeft:"2px solid "+col,borderRadius:5,
-      background:OI_CARD_BG,padding:tight?"4px 7px":"5px 8px",marginBottom:4,opacity:c.delivered?0.62:1}},
+      border:"1px solid "+col+"42",borderRadius:8,
+      background:col+"1a",padding:tight?"5px 8px":"6px 9px",marginBottom:5,opacity:c.delivered?0.62:1}},
     React.createElement("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",columnGap:6,rowGap:3}},
-      React.createElement("div",{style:{flex:"1 1 auto",minWidth:0,fontSize:9,fontWeight:800,letterSpacing:0.9,textTransform:"uppercase",color:col,lineHeight:"16px",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},head),
+      React.createElement("div",{style:{flex:"1 1 auto",minWidth:0,fontSize:12,fontWeight:500,color:col,lineHeight:"18px",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},head),
       React.createElement("div",{style:{display:"flex",alignItems:"center",gap:3,marginLeft:"auto",flexWrap:"wrap",justifyContent:"flex-end",maxWidth:"100%"}},
-        amt&&React.createElement("span",{style:{fontSize:11,fontWeight:800,color:col,lineHeight:"16px",whiteSpace:"nowrap",marginRight:2}},amt),
+        amt&&React.createElement("span",{style:{fontSize:12.5,fontWeight:600,color:col,lineHeight:"18px",whiteSpace:"nowrap",marginRight:2}},amt),
         isPkg&&c.trackUrl&&btn("Track",()=>{try{window.open(c.trackUrl,"_blank","noopener");}catch(e){}}),
         isPkg&&c.tracking&&btn("Copy #",e=>OI_copy(e,c.tracking)),
         OI_lastBtn(edit,btn("Email",()=>OI_openEmail(c)),OI_delBtn(c,T)))),
-    line2&&React.createElement("div",{style:{fontSize:12,fontWeight:700,color:dayTX,lineHeight:1.25,marginTop:2,wordBreak:"break-word"}},line2),
-    detail&&React.createElement("div",{style:{fontSize:9.5,color:T.TXM,marginTop:tight?2:1,lineHeight:1.3,fontFamily:isPkg?"ui-monospace,SFMono-Regular,Menlo,monospace":"inherit",wordBreak:"break-all"}},detail));
+    line2&&React.createElement("div",{style:{fontSize:13,fontWeight:500,color:dayTX,lineHeight:1.35,marginTop:2,wordBreak:"break-word"}},line2),
+    detail&&React.createElement("div",{style:{fontSize:11,color:T.TXM,marginTop:tight?2:1,lineHeight:1.35,fontFamily:isPkg?"ui-monospace,SFMono-Regular,Menlo,monospace":"inherit",wordBreak:"break-all"}},detail));
 }
 
 // Group the non-coupon cards by the day they belong on, so a weekly cell is one
@@ -8786,7 +8873,7 @@ function CR_rows(list,o){
     let time=d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
     try{const z=typeof thTzAbbr==="function"?thTzAbbr(d):"";if(z)time+=" "+z;}catch(e){}
     return React.createElement("div",{key:r.id,title:CR_SUB[r.kind]+" · from ORCA"+(r.notify?" · notifies at "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):""),
-        style:{...(o.card||{}),borderLeft:"3px solid "+CR_COLOR,display:"flex",alignItems:"flex-start",gap:7,marginBottom:4,opacity:o.dim==null?1:o.dim,cursor:"default"}},
+        style:{...(o.card||{}),...(o.flat?{}:{borderLeft:"3px solid "+CR_COLOR}),display:"flex",alignItems:"flex-start",gap:7,marginBottom:4,opacity:o.dim==null?1:o.dim,cursor:"default"}},
       React.createElement("div",{style:{width:6,height:6,borderRadius:"50%",background:CR_COLOR,marginTop:5,flexShrink:0}}),
       React.createElement("div",{style:{flex:1,minWidth:0,display:"flow-root"}},
         // Edit mode hides the time and bell IN PLACE and puts the ✕ over them,
@@ -8851,7 +8938,7 @@ function QA_rows(list,o){
     return React.createElement("div",{key:x.id,role:o.edit?undefined:"link",tabIndex:o.edit?undefined:0,"data-qa-card":x.kind||"",title:(x.body||x.title)+" · TradeHub alert · open in TradeHub",
         onClick:()=>{if(!o.edit)window.open(url,"_blank","noopener");},
         onKeyDown:e=>{if(!o.edit&&(e.key==="Enter"||e.key===" ")){e.preventDefault();window.open(url,"_blank","noopener");}},
-        style:{...(o.card||{}),borderLeft:"3px solid "+QA_COLOR,display:"flex",alignItems:"flex-start",gap:7,marginBottom:4,opacity:o.dim==null?1:o.dim,cursor:o.edit?"default":"pointer"}},
+        style:{...(o.card||{}),...(o.flat?{}:{borderLeft:"3px solid "+QA_COLOR}),display:"flex",alignItems:"flex-start",gap:7,marginBottom:4,opacity:o.dim==null?1:o.dim,cursor:o.edit?"default":"pointer"}},
       React.createElement("div",{style:{width:6,height:6,borderRadius:"50%",background:QA_COLOR,marginTop:5,flexShrink:0}}),
       React.createElement("div",{style:{flex:1,minWidth:0,display:"flow-root"}},
         React.createElement("div",{style:{float:"right",marginLeft:5,position:"relative",minHeight:20,visibility:o.edit?"hidden":"visible"}},
@@ -8879,8 +8966,8 @@ function App(){
   // TradeHub alerts that asked for a TaskHub card.
   const qaByDay=QA_useCards();
   useEffect(()=>{
-    document.body.style.background="#1a1a1d";
-    document.documentElement.style.background="#1a1a1d";
+    document.body.style.background="#121116";
+    document.documentElement.style.background="#121116";
   },[]);
 
 
@@ -10176,47 +10263,8 @@ function App(){
       crossMove(t.zone,tgt?tgt.id:null,t.dayKey);
       dragInfo.current=null;
     }};
-  // ── Weekly item cards: events keep filled cards, tasks are outline-only (match Veda's TaskHub) ──
-  // Padding is deliberately tight on the horizontal axis: every pixel spent on
-  // side padding is a pixel the title can't use, and a 7-column grid makes titles
-  // wrap after two or three words. Vertical padding is untouched.
-  const wkTaskCard=(done,today)=>({background:"transparent",border:"1px solid "+(today?T.BDL:T.BD),borderRadius:6,padding:isMobile?"4px 10px":"3px 6px"});
-  // ── Mirrored plan card ────────────────────────────────────────────────────
-  // A confirmed shared plan is not an ordinary task and must not look like one:
-  // it is owned by dashboards/plans, cannot be ticked, edited or deleted here,
-  // and both people are holding each other to it. It is marked by an accent
-  // spine and a "PLAN" header instead of the category chip a normal task would
-  // carry. Deliberately NO fill: the tint made a row of plans read as a block of
-  // highlighted noise next to the transparent task cards, so identity comes from
-  // the spine alone. Veda's TaskHub has the matching helper in her own palette.
-  const wkPlanCard=(today,over)=>({background:"transparent",
-    border:"1px solid "+(over?PLAN_OVERDUE_RED+"55":T.AC+"3d"),
-    borderLeft:"2px solid "+(over?PLAN_OVERDUE_RED:T.AC),borderRadius:6,
-    padding:isMobile?"5px 10px":"4px 7px"});
-  const wkPlanTag={fontSize:8,fontWeight:800,letterSpacing:.9,textTransform:"uppercase",
-    color:T.AC,opacity:.9,lineHeight:1,whiteSpace:"nowrap"};
-  // ── Overdue plan ──────────────────────────────────────────────────────────
-  // A shared plan whose day has gone by without both of you finishing it is the
-  // one thing on a past day that is still owed, so it is the one thing that must
-  // NOT recede with the rest of that day (see wkDim). Full strength plus a red
-  // label — the same red the "urgent" category tag uses — instead of a fade,
-  // which would say "settled" about the exact opposite.
-  const wkPlanOverdue=(t,k)=>!!(t&&!t.done&&k<tk);
-  const wkOverTag={fontSize:8,fontWeight:800,letterSpacing:.9,textTransform:"uppercase",
-    color:PLAN_OVERDUE_RED,background:PLAN_OVERDUE_RED+"1f",
-    border:"1px solid "+PLAN_OVERDUE_RED+"4d",borderRadius:6,padding:"1px 4px",
-    lineHeight:1.25,whiteSpace:"nowrap"};
-  // Only TODAY is at full strength. Every other day — past or upcoming — recedes
-  // as a whole: title, category chip, reminder bell and event time all fade by the
-  // same factor so a day reads as one unit instead of a half-dimmed patchwork.
-  const wkDim=(td)=>td?1:0.55;
-  // Title metrics tuned for narrow columns: break long words rather than pushing
-  // the column wider, and hyphenate so "Put in trash bins" fills the line it has.
+  // Long words break rather than pushing a narrow column wider.
   const wkTitleFit={wordBreak:"break-word",overflowWrap:"anywhere",hyphens:"auto",WebkitHyphens:"auto"};
-  // The theme's ACD/ACL/AC are all the same gold, so the old two-stop "gradient"
-  // rendered as a flat bar. Give the in-progress fill real left-to-right depth.
-  const wkBarFill=T.GOLD;   // solid: no gradient fills on Tony's side
-  const wkEventCard=(cat,passed)=>({background:(passed?"#1e1e22":"#232327"),border:"1px solid "+((passed?"#2a2a2f":"#34343a")),borderLeft:"3px solid "+(passed?("#45454c"):((CC&&CC[cat])||T.ACL)),borderRadius:10,padding:isMobile?"4px 12px":"3px 10px",boxShadow:"0 1px 2px rgba(0,0,0,0.35)"});
   // An event has "passed" (and should fade) once the LATER of its event time and notification time is in the past.
   const wkEvtPassed=(e,k)=>{let latest=0;if(e.time){const[hh,mm]=e.time.split(":").map(Number);let ts;if(e.tz){try{ts=thZonedTs(k,hh,mm,e.tz);}catch(_){ts=new Date(k+"T"+e.time+":00").getTime();}}else{ts=new Date(k+"T"+e.time+":00").getTime();}if(ts)latest=Math.max(latest,ts);}if(e.notifyAt){const nt=new Date(e.notifyAt).getTime();if(nt)latest=Math.max(latest,nt);}if(!latest){latest=new Date(k+"T23:59:59").getTime();}return latest<Date.now();};
   const MC_PASTEL={earnings:"#e7a6b4",inflation:"#e3c794",fed:"#c9b3ec",jobs:"#a6c8e6",growth:"#a6dcb2",macro:"#c0c6cd",rates:"#c9b3ec",gdp:"#a6dcb2",retail:"#a6dcb2",housing:"#a3dcc6",sentiment:"#e3cb98",trade:"#edb2a6",oil:"#e3bd96",holiday:"#b0b9cc"};
@@ -10224,7 +10272,7 @@ function App(){
   // Category chip label: true acronyms all-caps (ECB, GDP), everything else Title-case
   // (so "ecb"→"ECB", never "Ecb"; "fed"→"Fed"; "growth"→"Growth").
   const mcCatLabel=c=>{c=String(c||"");const U={ecb:"ECB",gdp:"GDP"};return U[c.toLowerCase()]||(c?c.charAt(0).toUpperCase()+c.slice(1):c);};
-  const wkCatalystCard=cat=>({background:OI_CARD_BG,border:"1px solid "+("#34343a"),borderLeft:"3px solid "+("#8d8d94"),borderRadius:10,padding:isMobile?"3px 11px":"2px 9px",boxShadow:"0 1px 2px rgba(0,0,0,0.35)"});
+  const wkCatalystCard={background:"rgba(255,255,255,.035)",border:"1px solid rgba(255,255,255,.12)",borderRadius:8,padding:"6px 8px"};
 
   // ── CROSS-LIST DRAG (Weekly ↔ Daily Habits ↔ Long-Term Goals) ──
   // dragInfo holds {zone, id, dayKey} for the current drag (set on dragstart/touchstart)
@@ -10302,15 +10350,7 @@ function App(){
   // so this session's own ticks are also kept in window._wkDoneAt (by id).
   const wkDoneKey=t=>Math.max(t.doneAt||0,(window._wkDoneAt||{})[t.id]||0);
   const wkSortTasks=ts=>ts.map((t,i)=>[t,i]).sort((a,b)=>(!!a[0].done-!!b[0].done)||(a[0].done?wkDoneKey(b[0])-wkDoneKey(a[0]):0)||(a[1]-b[1])).map(x=>x[0]);
-  const prog=k=>{const t=(data[k]||[]).filter(x=>x.type==="task");if(!t.length)return 0;return Math.round(t.filter(x=>x.done).length/t.length*100);};
   const lft=k=>(data[k]||[]).filter(x=>x.type==="task"&&!x.done).length;
-  const dayDomColor=k=>{
-    const ts=(data[k]||[]).filter(x=>x.type==="task");if(!ts.length)return T.AC;
-    const counts={};ts.forEach(t=>{counts[t.category]=(counts[t.category]||0)+1;});
-    const top=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0];
-    return CC[top[0]]||T.AC;
-  };
-
   const[isMobile,setIsMobile]=useState(()=>window.innerWidth<=1200);
   const[isNarrow,setIsNarrow]=useState(()=>window.innerWidth>1200&&window.innerWidth<=1600);
   useEffect(()=>{const fn=()=>{setIsMobile(window.innerWidth<=1200);setIsNarrow(window.innerWidth>1200&&window.innerWidth<=1600);};window.addEventListener("resize",fn);return()=>window.removeEventListener("resize",fn);},[]); useEffect(()=>{if(tgShowAll){const prev=document.body.style.overflow;document.body.style.overflow="hidden";return()=>{document.body.style.overflow=prev;}};},[tgShowAll]);
@@ -10322,12 +10362,7 @@ function App(){
   const _nwd=wd.slice(_ns,_ns+5);
   const _hi=[...wd.slice(0,_ns).map((_,ii)=>ii),...wd.slice(_ns+5).map((_,ii)=>_ns+5+ii)];
   const hbtn=active=>({background:"transparent",border:"1px solid "+(active?T.AC:T.BDL),...(active?{boxShadow:(T.SEL||GLOW)(T.AC)}:{}),borderRadius:6,padding:"0 10px",height:"28px",boxSizing:"border-box",fontSize:12,fontWeight:800,color:active?T.ACL:T.AC,cursor:"pointer",fontFamily:"'Inter',system-ui,-apple-system,sans-serif",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:4,transition:"all .15s",whiteSpace:"nowrap",flexShrink:0});
-  // MAGI's card (.side-sec) and panel title (.sheet-hd): s1 on a hairline, r=8;
-  // Manrope 800, uppercase, tracked, in the light accent.
-  const sec={background:T.S1,border:"1px solid rgba(255,255,255,0.06)",borderRadius:8,padding:"12px 16px"};
-  const stt={fontFamily:"'Manrope',system-ui,sans-serif",fontSize:11.5,fontWeight:800,color:T.ACL,marginBottom:10,borderBottom:"1px solid "+T.BD,paddingBottom:8,letterSpacing:1.6,textTransform:"uppercase"};
   const inp={background:T.S2,border:"1px solid "+T.BDL,borderRadius:6,color:T.TX,fontSize:14,fontWeight:600,padding:"7px 11px",fontFamily:"inherit",outline:"none",width:"100%",boxSizing:"border-box"};
-  const dbtn={background:"transparent",border:"none",color:T.ERR,cursor:"pointer",fontSize:15,padding:"0 4px",lineHeight:1,fontFamily:"inherit",fontWeight:700};
   // Add / edit form for the All Quotes popup: a plain function (not a component)
   // so React keeps the same inputs — and focus — across re-renders.
   const tgQForm=()=>{
@@ -10339,7 +10374,6 @@ function App(){
         React.createElement("button",{type:"button",onClick:()=>setTgEdit(null),style:{...hbtn(false),color:T.TXM,border:"1px solid "+T.BD},onMouseEnter:e=>e.currentTarget.style.borderColor=T.AC,onMouseLeave:e=>e.currentTarget.style.borderColor=T.BD},"Cancel"),
         React.createElement("button",{type:"button",disabled:!ok,onClick:tgSaveEdit,style:{...hbtn(false),background:T.AC,color:T.BG,border:"1px solid "+T.AC,opacity:ok?1:0.4,cursor:ok?"pointer":"default"}},"Save")));
   };
-  const ebtn={background:"transparent",border:"none",color:T.TXD,cursor:"pointer",fontSize:12,padding:"0 3px",lineHeight:1,fontFamily:"inherit"};
   // AI prep ✦ on a flagged row (the same button as Veda's, in Tony's colors): opens
   // the assistant with the kit's prompt and the Prep panel. Dim until ready.
   const thPrepBtn=(t,k)=>{const g=window._thPrepKitFor?window._thPrepKitFor(t,k):null;const ready=!!(g&&g.fresh);
@@ -10347,16 +10381,6 @@ function App(){
     return React.createElement("button",{type:"button","data-th-prep-btn":t.id,title:busy?"AI prep: preparing…":ready?"AI prep ready — opens "+nm+" with everything prepared":"AI prep: opens "+nm+" (kit not ready yet)",
       style:{background:"transparent",border:"none",color:T.AC,cursor:"pointer",padding:0,width:22,height:22,display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0,lineHeight:0,fontFamily:"inherit",borderRadius:6,opacity:ready?1:.5,transition:"opacity .15s"},
       onClick:ev=>{ev.stopPropagation();window._thPrepLaunch&&window._thPrepLaunch(t,k);}},React.createElement("span",{"aria-hidden":true,style:{fontSize:13,lineHeight:1,display:"inline-flex"}},"✦"));};
-  // Today and the day you are standing on are both marked with a bright
-  // outline. In this theme T.ACL and T.AC are the SAME gold, so marking both in
-  // the accent made them pixel-identical — with the 21st selected and the 30th
-  // being today you could not tell which was which. Today keeps the gold: it is
-  // the fixed landmark. The cursor takes the neutral parchment, the same color
-  // the CSS --glow-neutral token uses, so the two never read as the same state.
-  // On today the two collapse and gold wins, which is right — it is both.
-  const CURSOR=T.TX, GLOW_CURSOR=(T.SEL||GLOW)(T.TX), GLOW_AC=(T.SEL||GLOW)(T.AC);
-  const sbtn={background:"transparent",color:T.ACL,border:"1px solid "+T.AC,borderRadius:6,padding:"6px 14px",fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"'Inter',system-ui,-apple-system,sans-serif"};
-  const ctag=c=>({fontSize:9,color:CC[c]||T.TXD,background:(CC[c]||T.TXD)+"1a",borderRadius:6,padding:"1px 5px",marginLeft:2,textTransform:"capitalize",fontWeight:700,whiteSpace:"nowrap",flexShrink:0,border:"1px solid "+(CC[c]||T.TXD)+"30"});
   const mcByDay=useMemo(()=>{const g={};const todayK=dkey(new Date().getFullYear(),new Date().getMonth(),new Date().getDate());(marketCal||[]).forEach(ev=>{if(!ev||!ev.date)return;(g[ev.date]=g[ev.date]||[]).push({id:ev.id,type:"event",_mc:true,kind:ev.kind,title:ev.name,category:ev.category,importance:ev.importance,date:ev.date,time:ev.time||null,dateOnly:!!ev.dateOnly,notifyAt:ev.notifyAt||null,ticker:ev.ticker||null,when:ev.when||null,epsEst:ev.epsEst==null?null:ev.epsEst,_past:ev.date<todayK});});return g;},[marketCal]);
   // ── Debrief ▶ (catdebrief.js) ── once a catalyst is out (macro: ten minutes after) its
   // card offers a debrief: in Orca, in the background (debriefruns.js), read in TradeHub. A grouped earnings card
@@ -10399,16 +10423,16 @@ function App(){
   // Two-row card: pills (time · category · impact) on top, then icon + full-width title
   // below — so long names ("June PCE Report") stretch the whole box instead of wrapping
   // into a narrow column beside the pills.
-  const mcChip=(e,tone)=>{const tm=mcTimeLocal(e)||mcEarnWhen(e),cc=mcChipC(e,T.TXM),tt=mcTitleC(tone,T.TX,"#cfced2");return React.createElement("div",{key:e.id,style:{...wkCatalystCard(e.category||e.kind),display:"flex",flexDirection:"column",gap:4,marginBottom:isMobile?4:3,cursor:"default",opacity:e._past?0.5:1}},
+  const mcChip=(e,tone)=>{const tm=mcTimeLocal(e)||mcEarnWhen(e),cc=mcChipC(e,T.TXM),tt=mcTitleC(tone,T.TX,"#cfced2");return React.createElement("div",{key:e.id,style:{...wkCatalystCard,display:"flex",flexDirection:"column",gap:4,marginBottom:5,cursor:"default",opacity:e._past?0.5:1}},
     React.createElement("div",{style:{display:"flex",alignItems:"center",gap:5,flexWrap:"nowrap",minWidth:0}},
       /* Catalysts-pushed events use a neutral GRAY category chip here (Tony's TaskHub),
          to match Veda's. The colorful category chips stay in the Catalysts tab only. */
-      React.createElement("span",{style:{fontSize:9.5,color:cc,background:cc+"1a",borderRadius:6,padding:"1px 6px",textTransform:"none",fontWeight:700,whiteSpace:"nowrap",flexShrink:0,border:"1px solid "+cc+(cc===T.TXM?"30":"55")}},mcCatLabel(e.category)),
-      tm?React.createElement("span",{title:"Release time (your local zone)",style:{fontSize:9.5,fontWeight:800,letterSpacing:.3,color:T.TXM,whiteSpace:"nowrap",flexShrink:0}},tm):null,
-      e.importance&&MC_IMP[e.importance]?React.createElement("span",{title:"Market impact: "+e.importance,style:{fontSize:9.5,fontWeight:800,letterSpacing:.4,color:MC_IMP[e.importance].c,background:MC_IMP[e.importance].c+"1a",borderRadius:6,padding:"1px 6px",whiteSpace:"nowrap",flexShrink:0,marginLeft:"auto",border:"1px solid "+MC_IMP[e.importance].c+"40"}},MC_IMP[e.importance].t):null),
+      React.createElement("span",{style:{fontSize:10.5,color:cc,background:cc+"1a",borderRadius:6,padding:"1px 6px",textTransform:"none",fontWeight:500,whiteSpace:"nowrap",flexShrink:0,border:"1px solid "+cc+(cc===T.TXM?"30":"55")}},mcCatLabel(e.category)),
+      tm?React.createElement("span",{title:"Release time (your local zone)",style:{fontSize:10.5,fontWeight:500,color:T.TXM,whiteSpace:"nowrap",flexShrink:0}},tm):null,
+      e.importance&&MC_IMP[e.importance]?React.createElement("span",{title:"Market impact: "+e.importance,style:{fontSize:10.5,fontWeight:500,color:MC_IMP[e.importance].c,background:MC_IMP[e.importance].c+"1a",borderRadius:6,padding:"1px 6px",whiteSpace:"nowrap",flexShrink:0,marginLeft:"auto",border:"1px solid "+MC_IMP[e.importance].c+"40"}},MC_IMP[e.importance].t):null),
     React.createElement("div",{style:{display:"flex",alignItems:"flex-start",gap:6}},
       React.createElement("span",{style:{width:13,height:13,flexShrink:0,marginTop:2,display:"inline-flex"},dangerouslySetInnerHTML:{__html:e.kind==="earnings"?TNI.chartUp:e.kind==="holiday"?TNI.bank:TNI.calendar}}),
-      React.createElement("span",{style:{fontSize:11,fontWeight:700,color:tt,lineHeight:1.35,flex:1,minWidth:0,wordBreak:"break-word"}},mcCardTitle(e)),
+      React.createElement("span",{style:{fontSize:12.5,fontWeight:500,color:tt,lineHeight:1.35,flex:1,minWidth:0,wordBreak:"break-word"}},mcCardTitle(e)),
       mcDebriefBtn(e)));};   // on the name's first line, so the top row never wraps (Tony 2026-12-11)
   // Grouped releases (A1Debrief.groups: same day, within TradeHub's window of
   // the first): ONE card, ONE ▶. Top row = "N releases" and the ▶; below,
@@ -10416,17 +10440,17 @@ function App(){
   const mcGroupChip=(g,tone)=>{const lead=mcLead(g),tms=g.map(mcTimeLocal),D=window.A1Debrief;
     // Untimed Fed events of one day (A1Debrief.isFedGroup): "Fed" once, ONE impact tag when they share it, else each line its own.
     const fed=!!(D&&D.isFedGroup&&D.isFedGroup(g,mcMacroET)),shared=fed&&D.sharedImportance?D.sharedImportance(g):null;
-    const impTag=(v,auto)=>v&&MC_IMP[v]?React.createElement("span",{title:"Market impact: "+v,style:{fontSize:9.5,fontWeight:800,letterSpacing:.4,color:MC_IMP[v].c,background:MC_IMP[v].c+"1a",borderRadius:6,padding:"1px 6px",whiteSpace:"nowrap",flexShrink:0,marginLeft:auto?"auto":0,border:"1px solid "+MC_IMP[v].c+"40"}},MC_IMP[v].t):null;
-    return React.createElement("div",{key:"grp-"+g.map(e=>e.id).join("-"),"data-mc-group":g.length,style:{...wkCatalystCard(lead.category||lead.kind),display:"flex",flexDirection:"column",gap:4,marginBottom:isMobile?4:3,cursor:"default",opacity:g.every(e=>e._past)?0.5:1}},
+    const impTag=(v,auto)=>v&&MC_IMP[v]?React.createElement("span",{title:"Market impact: "+v,style:{fontSize:10.5,fontWeight:500,color:MC_IMP[v].c,background:MC_IMP[v].c+"1a",borderRadius:6,padding:"1px 6px",whiteSpace:"nowrap",flexShrink:0,marginLeft:auto?"auto":0,border:"1px solid "+MC_IMP[v].c+"40"}},MC_IMP[v].t):null;
+    return React.createElement("div",{key:"grp-"+g.map(e=>e.id).join("-"),"data-mc-group":g.length,style:{...wkCatalystCard,display:"flex",flexDirection:"column",gap:4,marginBottom:5,cursor:"default",opacity:g.every(e=>e._past)?0.5:1}},
       React.createElement("div",{style:{display:"flex",alignItems:"center",gap:5,flexWrap:"nowrap",minWidth:0}},
-        React.createElement("span",{style:{fontSize:9.5,color:T.TXM,background:T.TXM+"1a",borderRadius:6,padding:"1px 6px",fontWeight:700,whiteSpace:"nowrap",flexShrink:0,border:"1px solid "+T.TXM+"30"}},fed?mcCatLabel("fed"):g.length+" releases"),
+        React.createElement("span",{style:{fontSize:10.5,color:T.TXM,background:T.TXM+"1a",borderRadius:6,padding:"1px 6px",fontWeight:500,whiteSpace:"nowrap",flexShrink:0,border:"1px solid "+T.TXM+"30"}},fed?mcCatLabel("fed"):g.length+" releases"),
         React.createElement("span",{style:{marginLeft:"auto",display:"inline-flex",alignItems:"center",gap:6,flexShrink:0}},
           impTag(shared,false),mcDebriefBtn({_group:g}))),   // the group's one ▶, on its own short top row
       g.map((e,i)=>React.createElement("div",{key:e.id||i,style:{display:"flex",alignItems:"flex-start",gap:6}},
         React.createElement("span",{style:{width:13,height:13,flexShrink:0,marginTop:2,display:"inline-flex"},dangerouslySetInnerHTML:{__html:TNI.calendar}}),
         React.createElement("div",{style:{flex:1,minWidth:0}},
-          React.createElement("div",{style:{fontSize:11,fontWeight:700,color:mcTitleC(tone,T.TX,"#cfced2"),lineHeight:1.35,wordBreak:"break-word"}},e.title),
-          React.createElement("div",{style:{fontSize:9.5,fontWeight:700,color:T.TXM,lineHeight:1.3,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},
+          React.createElement("div",{style:{fontSize:12.5,fontWeight:500,color:mcTitleC(tone,T.TX,"#cfced2"),lineHeight:1.35,wordBreak:"break-word"}},e.title),
+          React.createElement("div",{style:{fontSize:10.5,fontWeight:500,color:T.TXM,lineHeight:1.3,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},
             fed?null:[mcCatLabel(e.category),tms[i]].filter(Boolean).join(" · "))),
         shared?null:impTag(e.importance,true))));};
   // Render a day's catalysts in A1Debrief.groups order: 2+ earnings collapse into ONE
@@ -10454,20 +10478,20 @@ function App(){
   // which wraps between words. Always VS, live or not.
   const pvTeams=(e,tone,c,sz)=>{
     const logo=(src,key)=>src&&React.createElement("img",{key,src,style:{width:sz,height:sz,objectFit:"contain",borderRadius:2,flexShrink:0},onError:ev=>ev.target.style.display="none"});
-    const name=(t,al,key)=>React.createElement("span",{key,style:{fontSize:c?12:14,fontWeight:800,color:tone,lineHeight:1.1,textAlign:al,overflowWrap:"break-word",minWidth:0}},t);
+    const name=(t,al,key)=>React.createElement("span",{key,style:{fontSize:c?13:14,fontWeight:600,color:tone,lineHeight:1.1,textAlign:al,overflowWrap:"break-word",minWidth:0}},t);
     const side=(kids,right)=>React.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:right?"flex-end":"flex-start",gap:c?4:6,minWidth:0}},kids);
     return React.createElement("div",{style:{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto minmax(0,1fr)",alignItems:"center",columnGap:c?6:10,minWidth:0}},
       side([logo(e.team1Img,"i"),name(e.team1Code||e.team1||"TBD","left","n")],false),
-      React.createElement("span",{style:{fontSize:c?10:11,fontWeight:900,letterSpacing:.5,color:"#8d8d94",lineHeight:1}},"VS"),
+      React.createElement("span",{style:{fontSize:c?10:11,fontWeight:500,color:T.TXM,lineHeight:1}},"VS"),
       side([name(e.team2Code||e.team2||"TBD","right","n"),logo(e.team2Img,"i")],true));
   };
   const pvRender=(list,k,tone,c)=>{
     if(!list||!list.length)return null;
     const by={},order=[];
     list.forEach(e=>{const lg=String(e.league||"");if(!by[lg]){by[lg]=[];order.push(lg);}by[lg].push(e);});
-    const box={border:"1px solid rgba(184,166,208,0.34)",borderLeft:"3px solid #b8a6d0",borderRadius:c?5:6,background:"rgba(184,166,208,0.08)",padding:c?"5px 7px":"6px 10px",flex:1,minWidth:0};
-    const lgS={fontSize:c?10:12,fontWeight:800,letterSpacing:1,textTransform:"uppercase",color:"#c2b1dc",lineHeight:1};
-    const tmS={fontSize:c?10:12,fontWeight:700,color:T.TXD,opacity:.95,marginLeft:"auto",whiteSpace:"nowrap"};
+    const box={border:"1px solid rgba(192,174,234,.24)",borderRadius:8,background:"rgba(192,174,234,.09)",padding:c?"6px 8px":"8px 11px",flex:1,minWidth:0};
+    const lgS={fontSize:c?11.5:12.5,fontWeight:500,color:"#cfc0ef",lineHeight:1};
+    const tmS={fontSize:c?11.5:12.5,fontWeight:400,color:T.TXD,opacity:.95,marginLeft:"auto",whiteSpace:"nowrap"};
     const sz=c?20:26;
     // No ✕ in edit mode (Tony, 2026-11-01): RiftIQ writes these from the live
     // schedule, so a card is never removed by hand here.
@@ -10483,7 +10507,7 @@ function App(){
         React.createElement("div",{style:{...box,display:"flex",flexDirection:"column",gap:c?5:6}},
           React.createElement("div",{style:{display:"flex",alignItems:"center",gap:c?4:5,minWidth:0}},
             React.createElement("span",{style:lgS},lg),
-            React.createElement("span",{style:{fontSize:9.5,color:T.TXD,background:T.TXD+"1a",borderRadius:6,padding:"1px 6px",fontWeight:700,whiteSpace:"nowrap",flexShrink:0,border:"1px solid "+T.TXD+"30",marginLeft:"auto"}},g.length+" matches")),
+            React.createElement("span",{style:{fontSize:10.5,color:T.TXD,background:T.TXD+"1a",borderRadius:6,padding:"1px 6px",fontWeight:500,whiteSpace:"nowrap",flexShrink:0,border:"1px solid "+T.TXD+"30",marginLeft:"auto"}},g.length+" matches")),
           g.map(e=>React.createElement("div",{key:e.id,style:{display:"flex",flexDirection:"column",gap:c?3:4}},
             e.time&&React.createElement("div",{style:{display:"flex",alignItems:"center",gap:4}},
               React.createElement("span",{style:{...tmS,marginLeft:0}},fmt12h(e.time,k,e.tz))),
@@ -10491,15 +10515,7 @@ function App(){
     });
   };
 
-  // `today` draws a pair of hairline rules down both sides of the current
-  // weekday's column, from the header through the last habit row — a quiet
-  // "you are here" gutter that doesn't compete with the checked-off circles.
-  const habTodayRule="1px solid "+T.TXM+"66";
-  const habCell=(ch,onClick,today)=>React.createElement("td",{style:{textAlign:"center",paddingTop:5,paddingBottom:5,borderBottom:"1px solid "+T.BD+"44",width:28,minWidth:28,borderLeft:today?habTodayRule:undefined,borderRight:today?habTodayRule:undefined}},
-    /* Habits are streaks, not deadlines — they mark completion in the suite's
-       soft green (T.GRN) so they read apart from the gold task chrome. */
-    React.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"center",width:16,height:16,margin:"0 auto",borderRadius:"50%",cursor:"pointer",transition:"background .15s, border-color .15s",border:ch?"2px solid "+T.GRN:"2px solid "+T.BDL,background:ch?T.GRN:"transparent"},onClick},
-      ch&&React.createElement(Chk,{s:7,col:T.BG})));
+  const habCell=(i,on,onClick,name)=>tkE("td",{key:i,className:"d"},tkTick(on,onClick,{round:true,now:i===_tIdx,label:name+", "+DOW[i]}));
 
   // ── Voice bridge (re-bound every render so getState/actions are always current) ──
   window._thVoice={profile:"tony",uid:uid,
@@ -10543,50 +10559,112 @@ function App(){
     canUndo:()=>{const h=vxHist.current;return h.past.length>0||(h.base!=null&&vxSnap()!==h.base);},
     canRedo:()=>vxHist.current.future.length>0};
 
-  return React.createElement("div",{style:{background:T.BG,minHeight:"100%",color:T.TX,fontFamily:"'Inter',system-ui,-apple-system,sans-serif",fontSize:15}},
-    // Sticky header bar
-    React.createElement("div",{"data-sb-top":"1",style:{position:"sticky",top:0,left:0,right:0,zIndex:200,background:T.BG,borderBottom:"1px solid "+T.BD,transition:"background .4s,border-color .4s"}},
-      React.createElement("div",{id:"th-main-header-row",style:{maxWidth:2000,margin:"0 auto",padding:"calc(env(safe-area-inset-top, 0px) + 10px) clamp(12px,3vw,24px) 10px",display:"flex",flexDirection:"column",gap:6,minWidth:0,width:"100%"}},
-        React.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,minWidth:0,minHeight:30}},
-          React.createElement("div",{style:{display:"flex",flexDirection:"column",alignItems:"flex-start",gap:2,minWidth:0,position:"relative"}},
-            React.createElement("div",{style:{display:"flex",alignItems:"center",gap:8}},
-              // Main/Un-main now live in Settings → Profile Lock → Tony's Suite
-              // (see renderMainDeviceRow), not the header — same ids, same
-              // window._updateMainDashBtn/_thUnsetMainDash wiring, just moved.
-              React.createElement("div",{className:"suite-title th-wordmark",style:{whiteSpace:"nowrap"}},window.A1Head&&React.createElement(window.A1Head.AppIcon,{app:"taskhub"}),"Tony's TaskHub")),
-            window.A1Head&&React.createElement(window.A1Head.SyncPill,{status:syncStatus,style:{position:"absolute",top:"100%",left:0,marginTop:2,padding:0}})),
-          React.createElement("div",{style:{display:"flex",alignItems:"center",gap:4,flexShrink:0}})),
-        React.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"flex-end",gap:6,minWidth:0,width:"100%",flexWrap:"wrap"}},
+  // ── One day of the week, the same card on every width (`big` = the phone's single day) ──
+  const rowC={tx:T.TXD,del:T.ERR,bd:"rgba(255,255,255,.2)",bdHi:"rgba(255,255,255,.45)",radius:6};
+  const flip=useRef(null);
+  const tick=(k,id)=>e=>{flip.current=tkFlipGrab(e.currentTarget.closest("[data-thz]"));tog(k,id);};
+  React.useLayoutEffect(()=>{const f=flip.current;if(f){flip.current=null;tkFlipPlay(f);}});
+  const openItem=(x,k)=>{setEi(x);setMdt(k);setMo(true);};
+  const bell=(t)=>tkE(React.Fragment,null,tkIc(TNI.bellFill),tkE("span",{title:"Reminder: "+tkDate(new Date(t.notifyAt),true)},fmtNotif(t.notifyAt)));
+  const meta=(t,k)=>(t.time||t.notifyAt)?tkE("div",{className:"tk-meta"},t.time&&tkE("span",null,fmt12h(t.time,k,t.tz)),t.notifyAt&&bell(t)):null;
+  const side=(t,k)=>tkE("div",{className:edit?"th-side ed":"th-side"},thRowEditP(edit,rowC,()=>openItem(t,k),()=>del(k,t.id)),
+    t.category&&tkE("span",{className:"tk-tag",style:{"--c":CC[t.category]}},t.category));
+  /* A shared plan is owned by dashboards/plans, so its CONTENT is inert here: no
+     checkbox and no delete — the next reconcile would revert them. Edit mode
+     swaps its time for a pencil that opens the Plans page on this plan. Its
+     place in the day is yours: it drags, and the reconcile keeps its slot. A
+     plan whose day has gone by unfinished is still owed, so it says so. */
+  const planRow=(t,k)=>{const over=!t.done&&k<tk;return tkE("div",{key:t.id,"data-dkey":t.id,...thRowData(t),className:"tk-row col plan"+(over?" over":"")+(t.done?" done":"")},
+    tkE("div",{className:"top"},t.done&&tkE(PlanCheck,{size:11,color:T.GRN}),tkE("span",{className:"tk-plan"},"Plan"),over&&tkE("span",{className:"tk-over"},"Overdue"),
+      thPlanSlot(edit,rowC,t.time&&tkE("span",{className:"tk-tag"},fmt12h(t.time,k,t.tz)),()=>openItem({type:"plan",_focusPlan:t._planId},k))),
+    tkE("span",{className:"tk-t"},t.title));};
+  const prep=(t,k)=>t.aiPrep&&!t._sosId&&tkE("span",{className:"tk-prep"},thHide(edit,thPrepBtn(t,k)));
+  const taskRow=(t,k)=>t._planId?planRow(t,k):tkE("div",{key:t.id,"data-dkey":t.id,...thRowData(t),className:"tk-row"+(t.done?" done":"")},
+    tkTick(t.done,tick(k,t.id),{c:CC[t.category],label:t.title}),
+    tkE("div",{className:"tk-b"},side(t,k),prep(t,k),tkE("span",{className:"tk-t"},t.title),meta(t,k)));
+  const eventRow=(e,k)=>tkE("div",{key:e.id,"data-dkey":e.id,...thRowData(e),className:"tk-row ev"+(wkEvtPassed(e,k)?" past":""),style:CC[e.category]?{"--c":CC[e.category]}:undefined},
+    tkE("div",{className:"tk-b"},side(e,k),prep(e,k),tkE("span",{className:"tk-t"},e.title),meta(e,k)));
+  const dayCard=(i,big)=>{
+    const w=wd[i],k=dkey(w.year,w.month,w.day),td=k===tk,dayTX=td?T.TX:"#d6d3de";
+    const all=(data[k]||[]).filter(x=>!x._mc),tasks=wkSortTasks(all.filter(x=>x.type==="task")),events=all.filter(x=>x.type==="event");
+    const mc=mcByDay[k]||[],oi=oiByDay[k]||[],pv=ecByDay[k]||[],cr=crByDay[k]||[],qa=qaByDay[k]||[];
+    const done=tasks.filter(t=>t.done).length,add=()=>openItem(null,k);
+    const card={box:rowC,edit,flat:true,tx:T.PINKL,ac:T.PINK,fit:wkTitleFit,compact:!big,card:{background:"rgba(240,179,203,.1)",border:"1px solid rgba(240,179,203,.25)",borderRadius:8,padding:"5px 8px"}};
+    return tkE("div",{key:big?k:i,className:"tk-day"+(td?" today":"")+(big?" big tk-in":"")},
+      tkE("div",{className:"tk-dh"},
+        tkE("div",{style:{minWidth:0}},tkE("h3",null,big?DOW[i]:DS[i]),
+          tkE("p",null,(big?MO:MOS)[w.month]+" "+w.day+(tasks.length?" · "+done+" of "+tasks.length:""))),
+        tkBtn({className:"sm icon",title:"Add a task or event","aria-label":"Add a task or event",onClick:add},tkIc(TK_PLUS,"ic"))),
+      tasks.length>0&&tkE("div",{className:"tk-bar"},tkE("i",{style:{transform:"scaleX("+done/tasks.length+")"}})),
+      mcRender(mc,dayTX),
+      /* OneInbox packages / bills / travel due on THIS day. Each card is keyed by
+         the shipment or the obligation, not by the email, so a revised ETA moves
+         the card to its new day instead of leaving a stale one behind. */
+      oi.map(c=>OI_weekCard(c,T,dayTX,edit)),
+      pvRender(pv,k,dayTX,!big),
+      CR_rows(cr,{...card,profile:"tony"}),
+      QA_rows(qa,card),
+      tkE("div",{ref:thDragRef("tony","week:"+k,thDrag),style:thDragList},
+        !all.length&&!mc.length&&!cr.length&&!qa.length&&!pv.length&&!oi.length&&!edit&&tkE("div",{className:"tk-empty"},"Nothing planned"),
+        tasks.map(t=>taskRow(t,k)),events.map(e=>eventRow(e,k))),
+      tkE(EditPop,{show:edit},tkBtn({className:"tk-add",onClick:add},"+ Add")));
+  };
+  // Folding the week glides its height; the box keeps its geometry in both states.
+  const weekBox=useRef(null),weekWas=useRef(0);
+  const foldWeek=()=>{weekWas.current=weekBox.current?weekBox.current.offsetHeight:0;toggleWeekCollapsed();};
+  React.useLayoutEffect(()=>{const el=weekBox.current,a=weekWas.current;weekWas.current=0;if(!el||!a||!el.animate||tkCalm())return;
+    const b=el.offsetHeight;if(Math.abs(a-b)>2)el.animate([{height:a+"px",maxHeight:a+"px"},{height:b+"px",maxHeight:b+"px"}],{duration:240,easing:"cubic-bezier(.2,.8,.2,1)"});},[weekCollapsed]);
+  // The header is clear at the top of the page and solid once something scrolls under it.
+  const topMark=useRef(null),[stuck,setStuck]=useState(false);
+  useEffect(()=>{if(!topMark.current||!window.IntersectionObserver)return;const o=new IntersectionObserver(l=>{const e=l[l.length-1];if(e.rootBounds===null||e.boundingClientRect.width)setStuck(!e.isIntersecting);});o.observe(topMark.current);return()=>o.disconnect();},[]);
+
+  const wk0=wd[0],wk6=wd[6],wkAll=wd.reduce((n,w)=>n+(data[dkey(w.year,w.month,w.day)]||[]).filter(x=>x.type==="task").length,0),
+    wkDone=wd.reduce((n,w)=>n+(data[dkey(w.year,w.month,w.day)]||[]).filter(x=>x.type==="task"&&x.done).length,0);
+  const leftToday=lft(tk),hadToday=(data[tk]||[]).some(x=>x.type==="task");
+  const single=isMobile||(isNarrow&&narrowSingleDay);
+  const shownDays=isNarrow?_nwd.map((_,i)=>_ns+i):wd.map((_,i)=>i);
+  const hideDone=goalTab==="short"?goalPrefs.hideShort:goalPrefs.hideLong;
+  const widgetT={BG:T.BG,S1:T.S1,S2:T.S2,BD:T.BD,BDL:T.BDL,TX:T.TX,TXD:T.TXD,TXM:T.TXM,AC:T.AC,ACG:T.ACG,hov:T.S2,radius:12,font:"'Geist','Inter',system-ui,-apple-system,sans-serif"};
+
+  return tkE("div",{className:"tk-app"},
+    tkE(TkScene,null),
+    tkE("div",{ref:topMark,className:"tk-sentinel","aria-hidden":"true"}),
+    tkE("div",{"data-sb-top":"1",className:"tk-hdr"+(stuck?" stuck":"")},
+      tkE("div",{id:"th-main-header-row"},
+        // The program bar (#tony-app-nav, fixed) sits on this row's right.
+        tkE("div",{className:"suite-title th-wordmark"},window.A1Head&&tkE(window.A1Head.AppIcon,{app:"taskhub"}),"Tony's TaskHub"),
+        tkE("div",{className:"tk-date"},tkE("span",null,tkDate(new Date())+(leftToday?" · "+leftToday+" left today":hadToday?" · all done today":"")),
+          window.A1Head&&tkE(window.A1Head.SyncPill,{status:syncStatus,style:{padding:0}})),
+        tkE("div",{className:"tk-tools"},
           /* Tony's Neo AI (TaskHub/tony-neo.js), three ways in. Talk: speak to Neo now,
              no wake phrase (tap again to send); red while it listens. */
-          React.createElement("button",{type:"button",key:"vx-talk",className:"th-neo-talk"+(neoMode==="capture"?" rec":""),title:neoMode==="capture"?"Listening \u2014 tap to send":"Talk to Neo","aria-label":"Talk to Neo","aria-pressed":neoMode==="capture",style:{...hbtn(false),background:neoMode==="capture"?T.ERR:T.AC,color:T.BG,border:"1px solid "+(neoMode==="capture"?T.ERR:T.AC),fontWeight:800,boxShadow:(T.SEL||GLOW)(neoMode==="capture"?T.ERR:T.AC)},onClick:()=>window._thNeo&&window._thNeo.talk()},React.createElement("svg",{width:14,height:14,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round",strokeLinejoin:"round"},React.createElement("path",{d:"M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"}),React.createElement("path",{d:"M19 10v2a7 7 0 0 1-14 0v-2"}),React.createElement("line",{x1:12,y1:19,x2:12,y2:23}),React.createElement("line",{x1:8,y1:23,x2:16,y2:23}))),
-          /* Type: the same requests, typed (Neo's composer). Plain chrome beside the mic. */
-          React.createElement("button",{type:"button",key:"vx-text",title:"Type to Neo","aria-label":"Type to Neo",style:{...hbtn(false),background:"transparent",color:T.AC,border:"1px solid "+T.BD},onMouseEnter:e=>e.currentTarget.style.borderColor=T.AC,onMouseLeave:e=>e.currentTarget.style.borderColor=T.BD,onClick:()=>window._thNeo&&window._thNeo.openAsk()},React.createElement("svg",{width:14,height:14,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round",strokeLinejoin:"round"},React.createElement("path",{d:"M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"}),React.createElement("line",{x1:8.5,y1:10,x2:15.5,y2:10}),React.createElement("line",{x1:8.5,y1:13.5,x2:13,y2:13.5}))),
-          /* The NEO switch: hands-free ("Hey Neo"). Lit while it listens for the wake phrase.
-             Microphone and voice: Settings \u2192 Tony's Neo AI. */
-          React.createElement("button",{type:"button",key:"vx-neo",className:"th-neo-btn"+(neoOn?" on":"")+(/^(capture|thinking|speaking|loading)$/.test(neoMode)?" busy":""),title:neoOn?"Neo is listening \u2014 say \"Hey Neo\" (tap to turn off)":"Turn on Neo (hands-free: say \"Hey Neo\")","aria-label":"Neo assistant","aria-pressed":neoOn,style:{...hbtn(false),background:neoOn?T.AC:"transparent",color:neoOn?T.BG:T.AC,border:"1px solid "+(neoOn?T.AC:T.BD),gap:6,fontSize:10,fontWeight:700,letterSpacing:1,textTransform:"uppercase"},onMouseEnter:e=>{if(!neoOn)e.currentTarget.style.borderColor=T.AC;},onMouseLeave:e=>{if(!neoOn)e.currentTarget.style.borderColor=T.BD;},onClick:()=>window._thNeo&&window._thNeo.toggle()},
-            React.createElement("svg",{className:"tnb",viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeLinecap:"round"},
-              React.createElement("g",{className:"r1"},React.createElement("circle",{cx:12,cy:12,r:10,strokeWidth:1.6,strokeDasharray:"9.5 3.6"})),
-              React.createElement("circle",{cx:12,cy:12,r:6,strokeWidth:1.2,opacity:.75}),
-              React.createElement("circle",{className:"c",cx:12,cy:12,r:2.8,fill:"currentColor",stroke:"none"})),"Neo"),
-          vxUndo&&React.createElement("button",{type:"button",key:"vx-undo",title:"Undo",style:{...hbtn(false),color:T.AC,border:"1px solid "+T.BD,fontSize:15,fontWeight:800},onMouseEnter:e=>e.currentTarget.style.borderColor=T.AC,onMouseLeave:e=>e.currentTarget.style.borderColor=T.BD,onClick:()=>window._THV&&window._THV.undo()},React.createElement("span",{style:{width:14,height:14,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.undo}})),
-          vxRedo&&React.createElement("button",{type:"button",key:"vx-redo",title:"Redo",style:{...hbtn(false),color:T.AC,border:"1px solid "+T.BD,fontSize:15,fontWeight:800},onMouseEnter:e=>e.currentTarget.style.borderColor=T.AC,onMouseLeave:e=>e.currentTarget.style.borderColor=T.BD,onClick:()=>window._THV&&window._THV.redo()},React.createElement("span",{style:{width:14,height:14,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.redo}})),
-          /* Timer: the whole chip lights up when the timer panel is open — an
-             active control reads as a filled state, not a recoloured glyph. */
-          React.createElement("button",{type:"button",title:"Timer",style:{...hbtn(false),background:showPomo?T.AC:"transparent",color:showPomo?T.BG:T.AC,border:"1px solid "+(showPomo?T.AC:T.BD),...(showPomo?{boxShadow:(T.SEL||GLOW)(T.AC)}:{})},onMouseEnter:e=>e.currentTarget.style.borderColor=T.AC,onMouseLeave:e=>e.currentTarget.style.borderColor=showPomo?T.AC:T.BD,onClick:()=>setShowPomo(p=>!p)},React.createElement("span",{style:{width:14,height:14,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.clock}})),
-          React.createElement("div",{role:"button",tabIndex:0,"aria-pressed":edit,title:edit?"Switch to view mode":"Switch to edit mode",style:{...hbtn(false),cursor:"pointer",userSelect:"none",border:"1px solid "+T.BD},onMouseEnter:e=>e.currentTarget.style.borderColor=T.AC,onMouseLeave:e=>e.currentTarget.style.borderColor=T.BD,onClick:()=>setEdit(e=>!e)},
-            React.createElement("div",{style:{width:26,height:14,borderRadius:7,background:edit?T.AC:T.BD,position:"relative",transition:"background .25s",flexShrink:0}},
-              React.createElement("div",{style:{width:10,height:10,borderRadius:"50%",background:edit?"#fff":T.TXD,position:"absolute",top:"50%",transform:"translateY(-50%)",left:edit?13:2,transition:"left .25s",boxShadow:"0 1px 3px rgba(0,0,0,.25)"}})),
-            React.createElement("span",{style:{color:T.AC,whiteSpace:"nowrap",lineHeight:1,width:16,height:16,display:"inline-flex",alignItems:"center",justifyContent:"center"}},edit?React.createElement("span",{style:{fontSize:12,fontWeight:800}},RC("span",{style:{width:12,height:12,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.pencil}})):React.createElement("svg",{width:14,height:14,viewBox:"0 0 14 14",fill:"none",xmlns:"http://www.w3.org/2000/svg"},React.createElement("ellipse",{cx:7,cy:7,rx:5.5,ry:3.5,stroke:"currentColor",strokeWidth:1.3}),React.createElement("circle",{cx:7,cy:7,r:1.8,fill:"currentColor"}))))))),
+          tkBtn({key:"vx-talk",className:"icon th-neo-talk "+(neoMode==="capture"?"rec":"on"),title:neoMode==="capture"?"Listening — tap to send":"Talk to Neo","aria-label":"Talk to Neo","aria-pressed":neoMode==="capture",onClick:()=>window._thNeo&&window._thNeo.talk()},tkE("svg",{width:15,height:15,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round",strokeLinejoin:"round"},tkE("path",{d:"M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"}),tkE("path",{d:"M19 10v2a7 7 0 0 1-14 0v-2"}),tkE("line",{x1:12,y1:19,x2:12,y2:23}),tkE("line",{x1:8,y1:23,x2:16,y2:23}))),
+          /* Type: the same requests, typed (Neo's composer). */
+          tkBtn({key:"vx-text",className:"icon",title:"Type to Neo","aria-label":"Type to Neo",onClick:()=>window._thNeo&&window._thNeo.openAsk()},tkE("svg",{width:15,height:15,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round",strokeLinejoin:"round"},tkE("path",{d:"M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"}),tkE("line",{x1:8.5,y1:10,x2:15.5,y2:10}),tkE("line",{x1:8.5,y1:13.5,x2:13,y2:13.5}))),
+          /* The Neo switch: hands-free ("Hey Neo"). Lit while it listens for the wake phrase.
+             Microphone and voice: Settings → Tony's Neo AI. */
+          tkBtn({key:"vx-neo",className:"th-neo-btn"+(neoOn?" on":"")+(/^(capture|thinking|speaking|loading)$/.test(neoMode)?" busy":""),title:neoOn?"Neo is listening — say \"Hey Neo\" (tap to turn off)":"Turn on Neo (hands-free: say \"Hey Neo\")","aria-label":"Neo assistant","aria-pressed":neoOn,onClick:()=>window._thNeo&&window._thNeo.toggle()},
+            tkE("svg",{className:"tnb",viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeLinecap:"round"},
+              tkE("g",{className:"r1"},tkE("circle",{cx:12,cy:12,r:10,strokeWidth:1.6,strokeDasharray:"9.5 3.6"})),
+              tkE("circle",{cx:12,cy:12,r:6,strokeWidth:1.2,opacity:.75}),
+              tkE("circle",{className:"c",cx:12,cy:12,r:2.8,fill:"currentColor",stroke:"none"})),"Neo"),
+          vxUndo&&tkBtn({key:"vx-undo",className:"icon",title:"Undo","aria-label":"Undo",onClick:()=>window._THV&&window._THV.undo()},tkIc(TNI.undo,"ic")),
+          vxRedo&&tkBtn({key:"vx-redo",className:"icon",title:"Redo","aria-label":"Redo",onClick:()=>window._THV&&window._THV.redo()},tkIc(TNI.redo,"ic")),
+          tkBtn({key:"timer",className:"icon"+(showPomo?" on":""),title:"Timer","aria-label":"Timer","aria-pressed":showPomo,onClick:()=>setShowPomo(p=>!p)},tkIc(TNI.clock,"ic")),
+          tkE("div",{key:"edit",role:"button",tabIndex:0,"aria-pressed":edit,"aria-label":"Edit mode","data-no-hoverfx":"",title:edit?"Switch to view mode":"Switch to edit mode",className:"tk-btn tk-edit"+(edit?" ed":""),onClick:()=>setEdit(e=>!e),
+              onKeyDown:e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setEdit(v=>!v);}}},
+            tkE("span",{className:"track"},tkE("span",{className:"knob"})),
+            tkE("span",{className:"pair","aria-hidden":"true"},
+              tkE("span",{className:"e"},tkE("svg",{width:16,height:16,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round",strokeLinejoin:"round"},tkE("path",{d:"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"}),tkE("circle",{cx:12,cy:12,r:3}))),
+              tkE("span",{className:"p"},tkE("svg",{width:15,height:15,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2,strokeLinecap:"round",strokeLinejoin:"round"},tkE("path",{d:"M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"})))))))),
 
-    // Content wrapper
-    React.createElement("div",{style:{maxWidth:2200,margin:"0 auto",padding:"clamp(8px,1.8vw,16px) clamp(10px,2vw,22px) clamp(8px,1.8vw,16px)",boxSizing:"border-box",lineHeight:1.5,display:"flex",flexDirection:"column",gap:"clamp(6px,1.2vw,10px)",overflowX:"hidden"}},
+    tkE("div",{className:"tk-main"},
 
     // Inspirational Quote + View All Modal
     tgShowAll&&React.createElement("div",{"data-modal-open":"1",onClick:e=>{ if(e.target===e.currentTarget) setTgShowAll(false); },style:{position:"fixed",inset:0,zIndex:9999,background:"rgba(0,0,0,.62)",backdropFilter:"blur(7px) saturate(.9)",WebkitBackdropFilter:"blur(7px) saturate(.9)",animation:"thwx-fade .15s ease-out",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",paddingTop:"calc(env(safe-area-inset-top, 0px) + 72px)",paddingBottom:"calc(env(safe-area-inset-bottom, 0px) + clamp(16px,4vw,24px))",paddingLeft:"clamp(10px,3vw,24px)",paddingRight:"clamp(10px,3vw,24px)",boxSizing:"border-box",overflow:"hidden"}},
-      React.createElement("div",{onClick:e=>e.stopPropagation(),style:{background:T.BG,border:"1px solid "+T.BD,borderRadius:12,width:"100%",maxWidth:640,boxSizing:"border-box",flex:1,minHeight:0,display:"flex",flexDirection:"column",overflow:"hidden",wordBreak:"break-word",overflowWrap:"break-word"}},
-        React.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"clamp(14px,3vw,20px) clamp(16px,4vw,28px)",borderBottom:"1px solid "+T.BD,flexShrink:0,background:T.BG,borderRadius:"12px 12px 0 0"}},
-          React.createElement("span",{style:{fontFamily:"'Manrope',system-ui,sans-serif",fontSize:"clamp(15px,1.6vw,18px)",fontWeight:700,color:T.TX,letterSpacing:0.3}},"All Quotes"),
+      React.createElement("div",{onClick:e=>e.stopPropagation(),style:{background:T.S1,border:"1px solid rgba(255,255,255,.12)",borderRadius:14,width:"100%",maxWidth:640,boxSizing:"border-box",flex:1,minHeight:0,display:"flex",flexDirection:"column",overflow:"hidden",wordBreak:"break-word",overflowWrap:"break-word"}},
+        React.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"clamp(14px,3vw,20px) clamp(16px,4vw,28px)",borderBottom:"1px solid "+T.BD,flexShrink:0}},
+          React.createElement("span",{style:{fontFamily:"inherit",fontSize:"clamp(15px,1.6vw,18px)",fontWeight:700,color:T.TX,letterSpacing:0.3}},"All Quotes"),
           React.createElement("span",{style:{marginLeft:10,fontSize:11,fontWeight:700,color:T.TXD,letterSpacing:.4,border:"1px solid "+T.BD,borderRadius:999,padding:"1px 8px"}},tgQuotes.length),
           window.A1Head&&React.createElement(window.A1Head.SyncPill,{status:syncStatus,style:{marginLeft:10,marginRight:"auto"}}),
           React.createElement("button",{type:"button",onClick:()=>setTgEdit({id:"new",text:"",author:""}),title:"Add a quote",style:{...hbtn(false),marginRight:8,color:T.AC,border:"1px solid "+T.BD},onMouseEnter:e=>e.currentTarget.style.borderColor=T.AC,onMouseLeave:e=>e.currentTarget.style.borderColor=T.BD},"+ Add"),
@@ -10598,315 +10676,132 @@ function App(){
             React.createElement("div",{ref:tgListRef},
               tgQuotes.map(q=>tgEdit&&tgEdit.id===q.id
                 ?React.createElement("div",{key:q.id,className:"tgq-row","data-editing":"1"},tgQForm())
-                :React.createElement("div",{key:q.id,className:"tgq-row",style:{padding:"14px 14px 14px 18px",margin:"0 0 8px",background:T.S1,border:"1px solid rgba(255,255,255,0.06)",borderLeft:"2px solid "+T.AC+"55",borderRadius:10,display:"flex",alignItems:"flex-start",gap:12,userSelect:"none",WebkitUserSelect:"none",WebkitTouchCallout:"none"}},
+                :React.createElement("div",{key:q.id,className:"tgq-row",style:{padding:"14px 14px 14px 18px",margin:"0 0 8px",background:"rgba(255,255,255,.035)",border:"1px solid rgba(255,255,255,.1)",borderRadius:10,display:"flex",alignItems:"flex-start",gap:12,userSelect:"none",WebkitUserSelect:"none",WebkitTouchCallout:"none"}},
                   React.createElement("div",{style:{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:6}},
                     React.createElement("p",{style:{fontFamily:"var(--font-accent)",fontSize:"clamp(14px,1.3vw,15.5px)",color:T.TX,lineHeight:1.7,margin:0}},"“"+q.text+"”"),
-                    q.author?React.createElement("span",{style:{fontFamily:"'Manrope',system-ui,sans-serif",fontSize:11,fontWeight:600,color:T.TXM,letterSpacing:0.4,alignSelf:"flex-start"}},"— "+q.author):null),
+                    q.author?React.createElement("span",{style:{fontFamily:"inherit",fontSize:11,fontWeight:600,color:T.TXM,letterSpacing:0.4,alignSelf:"flex-start"}},"— "+q.author):null),
                   React.createElement("div",{className:"tgq-act",style:{display:"flex",flexDirection:"row",gap:4,flexShrink:0}},
                     [["edit","Edit quote",TNI.pencil,T.AC,()=>setTgEdit({id:q.id,text:q.text,author:q.author||""})],["del","Delete quote",TNI.trash,T.ERR,()=>tgDelete(q)]].map(b=>
                       React.createElement("button",{key:b[0],type:"button",title:b[1],"aria-label":b[1],onClick:b[4],style:{width:28,height:28,display:"inline-flex",alignItems:"center",justifyContent:"center",background:"transparent",border:"1px solid transparent",borderRadius:7,cursor:"pointer",color:T.TXD,padding:0,transition:"all .15s"},onMouseEnter:e=>{e.currentTarget.style.borderColor=b[3];e.currentTarget.style.color=b[3];},onMouseLeave:e=>{e.currentTarget.style.borderColor="transparent";e.currentTarget.style.color=T.TXD;}},React.createElement("span",{style:{width:14,height:14,display:"inline-flex"},dangerouslySetInnerHTML:{__html:b[2]}}))))))),
             !tgQuotes.length&&!tgEdit&&React.createElement("p",{style:{color:T.TXD,fontSize:13,textAlign:"center",margin:"28px 0"}},"No quotes yet — tap + Add to write one."))),
         React.createElement("div",{style:{height:"clamp(8px,2vw,16px)",flexShrink:0}}))),
 
-    // Weather bar + Quote Banner + Tesla card share ONE horizontal band, so the
-    // compact views cost no vertical space above Weekly. Weather anchors the
-    // left, Tesla the right, quote centered between them. Under 1080px the quote
-    // drops to its own row; under 780px all three stack. The extra thts-band
-    // class is what retires the band's phantom right-hand column (see the Tesla
-    // widget's stylesheet) — Veda's band keeps the phantom and is untouched.
-    React.createElement("div",{className:"thwx-band thts-band"},
-      window.THWX&&React.createElement(window.THWX.Widget,{key:"wx",t:{
-        BG:T.BG,S1:T.S1,BD:T.BD,BDL:T.BDL,TX:T.TX,TXD:T.TXD,TXM:T.TXM,AC:T.AC,ACG:T.ACG,
-        hov:T.S2,radius:8,font:"'Inter',system-ui,-apple-system,sans-serif"}}),
-    React.createElement("div",{className:"thwx-bq",style:{flexDirection:"column",justifyContent:"center",alignItems:"stretch",position:"relative"}},
-      React.createElement("p",{className:"thwx-bq-line",style:{color:T.TXD}},tgLesson?"“"+tgLesson.text+"”":""),
-      // Attribution and controls sit centered directly beneath the quote. They
-      // used to be flushed right, which parked them under the Tesla card rather
-      // than under the line they belong to.
-      React.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"center",marginTop:2,gap:4}},
-        React.createElement("span",{style:{fontFamily:"var(--font-accent)",fontSize:11,color:T.TXM,letterSpacing:0.3,textAlign:"center"}},tgLesson&&tgLesson.author?"— "+tgLesson.author:""),
-        React.createElement("button",{type:"button",onClick:tgNext,title:"Next quote",style:{background:"transparent",border:"1px solid "+T.BD,borderRadius:6,cursor:"pointer",padding:"1px 7px",color:T.TXM,fontSize:10,fontWeight:700,lineHeight:"18px",letterSpacing:0.5,opacity:0.6,transition:"all .15s",fontFamily:"inherit"},onMouseEnter:function(e){e.currentTarget.style.opacity="1";e.currentTarget.style.borderColor=T.AC;e.currentTarget.style.color=T.AC;},onMouseLeave:function(e){e.currentTarget.style.opacity="0.6";e.currentTarget.style.borderColor=T.BD;e.currentTarget.style.color=T.TXM;}},React.createElement("span",{style:{width:13,height:13,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.refresh}})),
-        React.createElement("button",{type:"button",onClick:()=>setTgShowAll(true),title:"View all quotes",style:{background:"transparent",border:"1px solid "+T.BD,borderRadius:6,cursor:"pointer",padding:"1px 7px",color:T.TXM,fontSize:10,fontWeight:700,lineHeight:"18px",fontFamily:"inherit",letterSpacing:0.5,opacity:0.6,transition:"all .15s"},onMouseEnter:function(e){e.currentTarget.style.opacity="1";e.currentTarget.style.borderColor=T.AC;e.currentTarget.style.color=T.AC;},onMouseLeave:function(e){e.currentTarget.style.opacity="0.6";e.currentTarget.style.borderColor=T.BD;e.currentTarget.style.color=T.TXM;}},React.createElement("span",{style:{width:13,height:13,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.notes}})))),
-      // Tesla — Tony's only. Same token contract the weather widget takes, so
-      // the card inherits this TaskHub's palette, radius and type instead of
-      // carrying colors of its own.
-      window.THTS&&React.createElement(window.THTS.Widget,{key:"ts",t:{
-        BG:T.BG,S1:T.S1,S2:T.S2,BD:T.BD,BDL:T.BDL,TX:T.TX,TXD:T.TXD,TXM:T.TXM,AC:T.AC,ACG:T.ACG,
-        hov:T.S2,radius:8,font:"'Inter',system-ui,-apple-system,sans-serif"}})),
+    // Weather, quote, car: three cards in one row. Under 1080px the quote takes
+    // its own row; on a phone all three stack, the quote first. Neo's panel
+    // docks over the quote (.thwx-bq) while it talks.
+    tkE("div",{className:"thwx-band thts-band"},
+      window.THWX&&tkE(window.THWX.Widget,{key:"wx",t:widgetT}),
+      tkE("div",{className:"thwx-bq"},
+        tkE("div",{className:"tk-q"},tgLesson&&tkE("div",{key:tgLesson.id||tgLesson.text,className:"tk-q-in"},tkE("p",{title:tgLesson.text},"“"+tgLesson.text+"”"),tgLesson.author&&tkE("span",null,tgLesson.author))),
+        tkE("div",{className:"tk-q-b"},
+          tkBtn({className:"sm icon",title:"Next quote","aria-label":"Next quote",onClick:tgNext},tkIc(TNI.refresh,"ic")),
+          tkBtn({className:"sm icon",title:"View all quotes","aria-label":"View all quotes",onClick:()=>setTgShowAll(true)},tkIc(TNI.notes,"ic")))),
+      // Tesla: Tony's only, on the same token contract as the weather.
+      window.THTS&&tkE(window.THTS.Widget,{key:"ts",t:widgetT})),
 
     // Weekly
-    React.createElement("div",{style:{...sec,flexShrink:0}},
-      React.createElement("div",{style:{...stt,display:"flex",justifyContent:"space-between",alignItems:"center"}},
-        React.createElement("span",null,"Weekly — "+MO[wd[0].month]+" "+wd[0].day+"–"+wd[6].day),
-        React.createElement("div",{style:{display:"flex",alignItems:"center",gap:6}},
+    tkE("section",null,
+      tkE("div",{className:"tk-h"},
+        tkE("h2",null,tkE("span",{className:"wide"},"Week of "),MO[wk0.month]+" "+wk0.day+" to "+(wk6.month!==wk0.month?MO[wk6.month]+" ":"")+wk6.day),
+        wkAll>0&&tkE("span",{className:"n"},wkDone+" of "+wkAll,tkE("span",{className:"wide"}," done")),
+        tkE("div",{className:"sp"}),
         // A shared plan waiting on you is the one thing in Plans you cannot
         // afford to miss, so it gets a way in from the week itself rather than
         // living only behind Add → Plan. Absent entirely at zero.
-        planWaiting>0&&React.createElement("button",{type:"button",title:planWaiting+" plan"+(planWaiting===1?"":"s")+" waiting on you",onClick:()=>{setEi(PLAN_SEED);setMdt(tk);setMo(true);},style:{background:T.AC,border:"1px solid "+T.AC,boxShadow:(T.SEL||GLOW)(T.AC),borderRadius:6,color:T.BG,cursor:"pointer",padding:"3px 9px",display:"inline-flex",alignItems:"center",gap:5,fontSize:10,fontWeight:800,fontFamily:"'Inter',system-ui,-apple-system,sans-serif",letterSpacing:.3,textTransform:"none",transition:"filter .15s"},onMouseEnter:e=>{e.currentTarget.style.filter="brightness(1.09)";},onMouseLeave:e=>{e.currentTarget.style.filter="";}},"Plans",React.createElement("span",{style:{display:"inline-flex",alignItems:"center",justifyContent:"center",minWidth:14,height:14,padding:"0 4px",borderRadius:999,background:T.BG,color:T.AC,fontSize:9,fontWeight:800,lineHeight:1}},planWaiting)),
-        React.createElement("button",{type:"button",title:weekCollapsed?"Expand week":"Collapse week",onClick:toggleWeekCollapsed,style:{background:"transparent",border:"1px solid "+T.BD,borderRadius:6,color:T.TXM,cursor:"pointer",padding:"3px 8px",display:"inline-flex",alignItems:"center",gap:4,fontSize:10,fontWeight:700,fontFamily:"'Inter',system-ui,-apple-system,sans-serif",letterSpacing:0.3,transition:"all .15s"},onMouseEnter:e=>{e.currentTarget.style.borderColor=T.AC;e.currentTarget.style.color=T.AC;},onMouseLeave:e=>{e.currentTarget.style.borderColor=T.BD;e.currentTarget.style.color=T.TXM;}},
-          React.createElement("span",{style:{width:11,height:11,display:"inline-flex",flexShrink:0,transform:weekCollapsed?"rotate(180deg)":"none",transition:"transform .2s"},dangerouslySetInnerHTML:{__html:TNI.arrowUp}}),
-          weekCollapsed?"Expand":"Collapse"))),
-      // Same box geometry in both states — only maxHeight changes. Staying a scroll
-      // container with a stable gutter is what stops the week jumping sideways by the
-      // scrollbar's width each time it's collapsed or expanded.
-      React.createElement("div",{style:{maxHeight:weekCollapsed?"clamp(240px,42vh,460px)":"none",overflowY:"auto",overflowX:"hidden",paddingRight:4,scrollbarGutter:"stable"}},
-      (isMobile||(isNarrow&&narrowSingleDay))?
-        // ── Mobile/narrow: day-tab strip + single day card ──
-        React.createElement("div",null,
-          isNarrow&&narrowSingleDay&&React.createElement("button",{type:"button",onClick:()=>setNarrowSingleDay(false),style:{fontSize:11,fontWeight:700,color:T.AC,background:"transparent",border:"1px solid "+T.BD,borderRadius:6,padding:"5px 12px",cursor:"pointer",fontFamily:"inherit",display:"inline-block",marginBottom:8}},"← Back to week"),
-          React.createElement("div",{style:{display:"flex",gap:3,overflowX:"auto",WebkitOverflowScrolling:"touch",paddingBottom:4,marginBottom:8,scrollbarWidth:"none",msOverflowStyle:"none"},className:"th-mob-day-strip"},
-            wd.map((w,i)=>{
-              const k=dkey(w.year,w.month,w.day),td=k===tk,sel2=mobDayIdx===i,cur=sel2&&!td;
-              return React.createElement("button",{key:k,type:"button","data-day-tab":k,ref:thDragRef("tony","week:"+k,thDrag),onClick:()=>setMobDayIdx(i),style:{...thDragVars,flexShrink:0,padding:"5px 9px",borderRadius:6,cursor:"pointer",fontFamily:"inherit",fontSize:11,fontWeight:700,transition:"all .15s",background:"transparent",color:cur?CURSOR:td?T.AC:T.TXD,border:cur?"1px solid "+CURSOR:td?"1px solid "+T.AC:"1px solid "+T.BD,...(cur?{boxShadow:GLOW_CURSOR}:td?{boxShadow:GLOW_AC}:{}),whiteSpace:"nowrap"}},DS[i]+" "+w.day);
-            })),
-          (()=>{
-            const w=wd[mobDayIdx],k=dkey(w.year,w.month,w.day),td=k===tk;
-            // Only TODAY is live; every other day — past or upcoming — recedes one
-            // step so the week reads as "here is now, the rest is context".
-            const dayTX=td?T.TX:T.TXD;
-            const dimA=wkDim(td);
-            const p=prog(k);
-            const allItems=(data[k]||[]).filter(i=>!i._mc);
-            const mcDay=mcByDay[k]||[];
-            const tasks=wkSortTasks(allItems.filter(i=>i.type==="task"));
-            const pvMatches=ecByDay[k]||[];
-            const events=allItems.filter(i=>i.type==="event");
-            return React.createElement("div",{style:{background:td?(T.TODAYBG||T.S2):T.BG,border:td?"1.5px solid "+(T.TODAYBD||T.AC+"60"):"1px solid "+T.BD,borderRadius:6,padding:12,minHeight:80,display:"flex",flexDirection:"column"}},
-              React.createElement("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:tasks.length>0?6:10,gap:4}},
-                React.createElement("div",{style:{minWidth:0}},
-                  React.createElement("div",{style:{fontFamily:td?"var(--font-accent)":"'Manrope',system-ui,sans-serif",fontSize:14,fontWeight:700,color:td?T.AC:T.TXD,whiteSpace:"nowrap"}},DOW[mobDayIdx]),
-                  React.createElement("div",{style:{fontSize:12,fontWeight:500,color:T.TXM,marginTop:2,whiteSpace:"nowrap"}},w.day+" "+MO[w.month])),
-                thDayAddBtn({tx:T.TXD,txHi:T.TX,bd:T.BDL,bdHi:T.TXM,radius:6},()=>{setEi(null);setMdt(k);setMo(true);})),
-              tasks.length>0&&React.createElement("div",{style:{width:"100%",height:3,background:T.BD,borderRadius:2,marginBottom:10,overflow:"hidden"}},React.createElement("div",{style:{width:p+"%",height:"100%",background:p===100?T.GRN:wkBarFill,borderRadius:2,transition:"width .35s"}})),
-              mcRender(mcDay,dayTX),
-              /* OneInbox packages / bills / travel due on THIS day. Each card is
-                 keyed by the shipment or the obligation, not by the email, so a
-                 revised ETA moves the existing card to its new day instead of
-                 leaving a stale one behind. */
-              (oiByDay[k]||[]).map(c=>OI_weekCard(c,T,dayTX,edit)),
-              pvRender(pvMatches,k,dayTX,false),
-              /* ORCA resets sit below the ProView cards. */
-              CR_rows(crByDay[k],{card:wkEventCard(null,false),profile:"tony",edit:edit,box:{del:T.ERR,bd:T.BDL,bdHi:T.TXM,radius:5},tx:T.TXD,ac:T.AC,dim:dimA,fit:wkTitleFit}),
-              QA_rows(qaByDay[k],{card:wkEventCard(null,false),edit:edit,box:{del:T.ERR,bd:T.BDL,bdHi:T.TXM,radius:5},tx:T.TXD,dim:dimA,fit:wkTitleFit}),
-              React.createElement("div",{ref:thDragRef("tony","week:"+k,thDrag),style:thDragList},
-              !tasks.length&&!events.length&&!mcDay.length&&!(crByDay[k]||[]).length&&!(qaByDay[k]||[]).length&&!pvMatches.length&&!(oiByDay[k]||[]).length&&!edit&&React.createElement("div",{style:{fontSize:11,fontWeight:500,color:T.TXM,textAlign:"center",padding:"24px 0"}},"—"),
-              tasks.map(t=>t._planId
-              /* ── Shared plan ──────────────────────────────────────────────
-                 Owned by dashboards/plans, so its CONTENT is inert here: no
-                 checkbox and no delete — the next reconcile would revert them.
-                 Edit mode swaps its time for a ✎ that opens the Plans page
-                 on this plan, where it is edited. It gets a "Plan"
-                 header instead of a category chip, because it is a commitment you
-                 both made, not a task you filed.
-                 Position is the exception, and it is not content: where a plan
-                 sits in YOUR day lives in your own dashboard doc, so it is yours
-                 to drag and it survives the reconcile (which now preserves the
-                 slot of a plan it already knows about). */
-              ?React.createElement("div",{key:t.id,"data-dkey":t.id,...thRowData(t),style:({...wkPlanCard(td,wkPlanOverdue(t,k)),display:"flex",flexDirection:"column",gap:2,marginBottom:4,opacity:t.done?dimA*0.72:(wkPlanOverdue(t,k)?1:dimA),cursor:"grab"})},
-                React.createElement("div",{style:{display:"flex",alignItems:"center",gap:6}},
-                  t.done&&React.createElement(PlanCheck,{size:11,color:T.GRN}),
-                  React.createElement("span",{style:wkPlanTag},"Plan"),
-                  wkPlanOverdue(t,k)&&React.createElement("span",{style:wkOverTag},"Overdue"),
-                  thPlanSlot(edit,{tx:T.TXD,bd:T.BDL,bdHi:T.TXM,radius:5},t.time&&React.createElement("span",{style:{fontSize:10,fontWeight:700,color:T.AC,opacity:.85,whiteSpace:"nowrap"}},fmt12h(t.time,k,t.tz)),()=>{setEi({type:"plan",_focusPlan:t._planId});setMdt(k);setMo(true);})),
-                React.createElement("span",{style:{fontSize:14,fontWeight:t.done?500:700,color:t.done?T.TXDONE:(wkPlanOverdue(t,k)?T.TX:dayTX),opacity:t.done?0.55:1,textDecoration:t.done?"line-through":"none",lineHeight:1.4,...wkTitleFit}},t.title))
-              :React.createElement("div",{key:t.id,"data-dkey":t.id,...thRowData(t),style:({...wkTaskCard(t.done,td),display:"flex",alignItems:"flex-start",gap:6,marginBottom:4,opacity:t.done?0.85:1,cursor:"grab"})},
-                                /* Completed box takes the task's category color so a
-                                   finished row still says what kind of work it was;
-                                   uncategorised tasks fall back to gold. */
-                                React.createElement("div",{onClick:()=>tog(k,t.id),style:{width:20,height:20,minWidth:20,borderRadius:6,border:"2px solid "+(t.done?(CC[t.category]||T.AC):T.BDL),background:t.done?(CC[t.category]||T.AC):"transparent",opacity:t.done?0.5:1,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",marginTop:-0.5,flexShrink:0,transition:"all .15s"}},t.done&&React.createElement(Chk,{s:10,col:T.BG})),
-                React.createElement("div",{style:{flex:1,minWidth:0,display:"flow-root"}},
-                React.createElement("div",{className:edit?"th-side ed":"th-side",style:{float:"right",display:"flex",flexDirection:"column",alignItems:"flex-end",gap:2,position:"relative",minWidth:44,minHeight:20,marginLeft:6,marginBottom:2}},thRowEditP(edit,{tx:T.TXD,del:T.ERR,bd:T.BDL,bdHi:T.TXM,radius:5},()=>{setEi(t);setMdt(k);setMo(true);},()=>del(k,t.id)),
-                  /* A mirrored plan carries a real time. Render it as its own chip
-                     (never spliced into the title, which would wrap under the
-                     floated category tag) and convert it to THIS reader's zone. */
-                  t.time&&React.createElement("span",{style:{fontSize:10,fontWeight:700,color:T.AC,opacity:(t.done?0.4:0.9)*dimA,whiteSpace:"nowrap"}},fmt12h(t.time,k,t.tz)),
-                  t.category&&React.createElement("span",{style:{...ctag(t.category),opacity:(t.done?0.6:1)*dimA}},t.category),
-                  t.notifyAt&&React.createElement("span",{style:{display:"inline-flex",alignItems:"center",gap:2,fontSize:10,fontWeight:700,color:T.AC,opacity:(t.done?0.4:0.85)*dimA,whiteSpace:"nowrap"},title:"Reminder: "+new Date(t.notifyAt).toLocaleString()},React.createElement("span",{style:{width:13,height:13,fontSize:13,lineHeight:0,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.bellFill}}),"\u202f"+fmtNotif(t.notifyAt))),
-                React.createElement("span",{style:{fontSize:14,fontWeight:t.done?500:700,color:t.done?T.TXDONE:dayTX,opacity:t.done?0.5:1,textDecoration:t.done?"line-through":"none",lineHeight:1.4,...wkTitleFit}},t.title)),
-                t.aiPrep&&!t._sosId&&thHide(edit,thPrepBtn(t,k)),
-                null)),
-              events.map(e=>React.createElement("div",{key:e.id,"data-dkey":e.id,...thRowData(e),style:({...wkEventCard(e.category,wkEvtPassed(e,k)),display:"flex",alignItems:"flex-start",gap:7,marginBottom:4,opacity:wkEvtPassed(e,k)?0.5:dimA,cursor:"grab"})},
-                                React.createElement("div",{style:{width:6,height:6,borderRadius:"50%",background:CC[e.category]||T.ACL,marginTop:5,flexShrink:0}}),
-                React.createElement("div",{style:{flex:1,minWidth:0,display:"flow-root"}},
-                React.createElement("div",{className:edit?"th-side ed":"th-side",style:{float:"right",display:"flex",flexDirection:"column",alignItems:"flex-end",gap:2,position:"relative",minWidth:44,minHeight:20,marginLeft:6,marginBottom:2}},thRowEditP(edit,{tx:T.TXD,del:T.ERR,bd:T.BDL,bdHi:T.TXM,radius:5},()=>{setEi(e);setMdt(k);setMo(true);},()=>del(k,e.id)),
-                  e.time&&React.createElement("span",{style:{fontSize:11,fontWeight:600,color:T.TXD,opacity:0.65,whiteSpace:"nowrap"}},fmt12h(e.time,k,e.tz)),
-                  e.notifyAt&&React.createElement("span",{style:{display:"inline-flex",alignItems:"center",gap:2,fontSize:10,fontWeight:700,color:T.AC,opacity:0.85,whiteSpace:"nowrap"},title:"Reminder: "+new Date(e.notifyAt).toLocaleString()},React.createElement("span",{style:{width:13,height:13,fontSize:13,lineHeight:0,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.bellFill}})," "+fmtNotif(e.notifyAt))),
-                React.createElement("span",{style:{fontSize:14,fontWeight:600,color:T.TXD,lineHeight:1.4,...wkTitleFit}},e.title)),
-                e.aiPrep&&!e._sosId&&thHide(edit,thPrepBtn(e,k)),
-                null))),
-              React.createElement(EditPop,{show:edit},React.createElement("button",{type:"button",style:{fontSize:11,fontWeight:700,color:T.AC,background:"transparent",border:"1px solid "+T.AC,borderRadius:6,padding:"9px 0",width:"100%",cursor:"pointer",marginTop:8,fontFamily:"inherit"},onClick:()=>{setEi(null);setMdt(k);setMo(true);}},"+ Add")));
-          })())
-        :
-        // ── 5-day narrow or 7-day desktop ──
-        React.createElement("div",{style:{display:"grid",gridTemplateColumns:"repeat("+(isNarrow?5:7)+",minmax(0,1fr))",gap:"clamp(4px,0.8vw,8px)"}},
-          isNarrow&&_hi.length>0&&React.createElement("div",{style:{gridColumn:"1/-1",display:"flex",gap:6,marginBottom:4,flexWrap:"wrap",alignItems:"center"}},
-            React.createElement("span",{style:{fontSize:10,fontWeight:700,color:T.TXM,textTransform:"uppercase",letterSpacing:1,marginRight:2}},"Also:"),
-            _hi.map(idx=>{const _dw=wd[idx],_dk=dkey(_dw.year,_dw.month,_dw.day),_dTd=_dk===tk;return React.createElement("button",{key:_dk,type:"button",onClick:()=>{setMobDayIdx(idx);setNarrowSingleDay(true);},style:{flexShrink:0,padding:"4px 10px",borderRadius:6,cursor:"pointer",fontFamily:"inherit",fontSize:11,fontWeight:700,transition:"all .15s",background:"transparent",color:_dTd?T.AC:T.TXD,border:_dTd?"1px solid "+T.AC:"1px solid "+T.BD,...(_dTd?{boxShadow:(T.SEL||GLOW)(T.AC)}:{}),whiteSpace:"nowrap"}},DS[idx]+" "+_dw.day);})),
-          (isNarrow?_nwd:wd).map((w,_i)=>{const i=isNarrow?_ns+_i:_i;
-            const k=dkey(w.year,w.month,w.day),td=k===tk;
-            // Only TODAY is live; every other day — past or upcoming — recedes one
-            // step so the week reads as "here is now, the rest is context".
-            const dayTX=td?T.TX:T.TXD;
-            const dimA=wkDim(td);
-            const p=prog(k);
-            const allItems=(data[k]||[]).filter(i=>!i._mc);
-            const mcDay=mcByDay[k]||[];
-            const tasks=wkSortTasks(allItems.filter(i=>i.type==="task"));
-            const pvMatches=ecByDay[k]||[];
-            const events=allItems.filter(i=>i.type==="event");
-            return React.createElement("div",{key:k,style:({background:td?(T.TODAYBG||T.S2):T.BG,border:td?"1.5px solid "+(T.TODAYBD||T.AC+"60"):"1px solid "+T.BD,borderRadius:6,padding:"clamp(8px,1.2vw,12px)",minHeight:"clamp(200px,22vh,280px)",display:"flex",flexDirection:"column"})},
-              React.createElement("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:tasks.length>0?4:10,gap:4}},
-                React.createElement("div",{style:{minWidth:0}},
-                  React.createElement("div",{style:{fontFamily:td?"var(--font-accent)":"'Manrope',system-ui,sans-serif",fontSize:13,fontWeight:700,color:td?T.AC:T.TXD,whiteSpace:"nowrap",textTransform:"none"}},DS[i]),
-                  React.createElement("div",{style:{fontSize:11,fontWeight:500,color:T.TXM,marginTop:2,whiteSpace:"nowrap"}},w.day+" "+MO[w.month].slice(0,3))),
-                thDayAddBtn({tx:T.TXD,txHi:T.TX,bd:T.BDL,bdHi:T.TXM,radius:6},()=>{setEi(null);setMdt(k);setMo(true);})),
-              tasks.length>0&&React.createElement("div",{style:{width:"100%",height:3,background:T.BD,borderRadius:2,marginBottom:8,overflow:"hidden"}},React.createElement("div",{style:{width:p+"%",height:"100%",background:p===100?T.GRN:wkBarFill,borderRadius:2,transition:"width .35s"}})),
-              mcRender(mcDay,dayTX),
-              /* OneInbox packages / bills / travel due on THIS day. Each card is
-                 keyed by the shipment or the obligation, not by the email, so a
-                 revised ETA moves the existing card to its new day instead of
-                 leaving a stale one behind. */
-              (oiByDay[k]||[]).map(c=>OI_weekCard(c,T,dayTX,edit)),
-              pvRender(pvMatches,k,dayTX,true),
-              CR_rows(crByDay[k],{card:wkEventCard(null,false),profile:"tony",edit:edit,box:{del:T.ERR,bd:T.BDL,bdHi:T.TXM,radius:5},tx:T.TXD,ac:T.AC,dim:dimA,fit:wkTitleFit,compact:true}),
-              QA_rows(qaByDay[k],{card:wkEventCard(null,false),edit:edit,box:{del:T.ERR,bd:T.BDL,bdHi:T.TXM,radius:5},tx:T.TXD,dim:dimA,fit:wkTitleFit,compact:true}),
-              React.createElement("div",{ref:thDragRef("tony","week:"+k,thDrag),style:thDragList},
-              !tasks.length&&!events.length&&!mcDay.length&&!(crByDay[k]||[]).length&&!(qaByDay[k]||[]).length&&!pvMatches.length&&!(oiByDay[k]||[]).length&&!edit&&React.createElement("div",{style:{fontSize:10,fontWeight:500,color:T.TXM,textAlign:"center",padding:"32px 0"}},"—"),
-              tasks.map(t=>t._planId
-              /* Shared plan — content inert, position draggable; same rule as the
-                 wide grid above. */
-              ?React.createElement("div",{key:t.id,"data-dkey":t.id,...thRowData(t),style:({...wkPlanCard(td,wkPlanOverdue(t,k)),display:"flex",flexDirection:"column",gap:2,marginBottom:3,opacity:t.done?dimA*0.72:(wkPlanOverdue(t,k)?1:dimA),cursor:"grab"})},
-                React.createElement("div",{style:{display:"flex",alignItems:"center",gap:5,flexWrap:"wrap"}},
-                  t.done&&React.createElement(PlanCheck,{size:10,color:T.GRN}),
-                  React.createElement("span",{style:wkPlanTag},"Plan"),
-                  wkPlanOverdue(t,k)&&React.createElement("span",{style:wkOverTag},"Overdue"),
-                  thPlanSlot(edit,{tx:T.TXD,bd:T.BDL,bdHi:T.TXM,radius:5},t.time&&React.createElement("span",{style:{fontSize:9,fontWeight:700,color:T.AC,opacity:.85,whiteSpace:"nowrap"}},fmt12h(t.time,k,t.tz)),()=>{setEi({type:"plan",_focusPlan:t._planId});setMdt(k);setMo(true);})),
-                React.createElement("span",{style:{fontSize:13,fontWeight:t.done?500:700,color:t.done?T.TXDONE:(wkPlanOverdue(t,k)?T.TX:dayTX),opacity:t.done?0.55:1,textDecoration:t.done?"line-through":"none",lineHeight:1.35,whiteSpace:"normal",...wkTitleFit}},t.title))
-              :React.createElement("div",{key:t.id,"data-dkey":t.id,...thRowData(t),style:({...wkTaskCard(t.done,td),display:"flex",alignItems:"flex-start",gap:4,marginBottom:3,opacity:t.done?0.85:1,cursor:"grab"})},
-                                React.createElement("div",{onClick:()=>tog(k,t.id),style:{width:16,height:16,minWidth:16,borderRadius:3,border:"2px solid "+(t.done?(CC[t.category]||T.AC):T.BDL),background:t.done?(CC[t.category]||T.AC):"transparent",opacity:t.done?0.5:1,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",marginTop:1,flexShrink:0,transition:"all .15s"}},t.done&&React.createElement(Chk,{s:8,col:T.BG})),
-                React.createElement("div",{style:{flex:1,minWidth:0,display:"flow-root"}},
-                React.createElement("div",{className:edit?"th-side ed":"th-side",style:{float:"right",display:"flex",flexDirection:"column",alignItems:"flex-end",gap:2,position:"relative",minWidth:44,minHeight:20,marginLeft:5,marginBottom:1}},thRowEditP(edit,{tx:T.TXD,del:T.ERR,bd:T.BDL,bdHi:T.TXM,radius:5},()=>{setEi(t);setMdt(k);setMo(true);},()=>del(k,t.id)),
-                  /* A mirrored plan carries a real time. Render it as its own chip
-                     (never spliced into the title, which would wrap under the
-                     floated category tag) and convert it to THIS reader's zone. */
-                  t.time&&React.createElement("span",{style:{fontSize:10,fontWeight:700,color:T.AC,opacity:(t.done?0.4:0.9)*dimA,whiteSpace:"nowrap"}},fmt12h(t.time,k,t.tz)),
-                  t.category&&React.createElement("span",{style:{...ctag(t.category),opacity:(t.done?0.6:1)*dimA}},t.category),
-                  t.notifyAt&&React.createElement("span",{style:{display:"inline-flex",alignItems:"center",gap:2,fontSize:10,fontWeight:700,color:T.AC,opacity:(t.done?0.4:0.85)*dimA,whiteSpace:"nowrap"},title:"Reminder: "+new Date(t.notifyAt).toLocaleString()},React.createElement("span",{style:{width:13,height:13,fontSize:13,lineHeight:0,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.bellFill}}),"\u202f"+fmtNotif(t.notifyAt))),
-                React.createElement("span",{style:{fontSize:13,fontWeight:t.done?500:700,color:t.done?T.TXDONE:dayTX,opacity:t.done?0.5:1,textDecoration:t.done?"line-through":"none",lineHeight:1.35,whiteSpace:"normal",...wkTitleFit}},t.title)),
-                t.aiPrep&&!t._sosId&&thHide(edit,thPrepBtn(t,k)),
-                null)),
-              events.map(e=>React.createElement("div",{key:e.id,"data-dkey":e.id,...thRowData(e),style:({...wkEventCard(e.category,wkEvtPassed(e,k)),display:"flex",alignItems:"flex-start",gap:5,marginBottom:3,opacity:wkEvtPassed(e,k)?0.5:dimA,cursor:"grab"})},
-                                React.createElement("div",{style:{width:5,height:5,borderRadius:"50%",background:CC[e.category]||T.ACL,marginTop:5,flexShrink:0}}),
-                React.createElement("div",{style:{flex:1,minWidth:0,display:"flow-root"}},
-                React.createElement("div",{className:edit?"th-side ed":"th-side",style:{float:"right",display:"flex",flexDirection:"column",alignItems:"flex-end",gap:2,position:"relative",minWidth:44,minHeight:20,marginLeft:5,marginBottom:1}},thRowEditP(edit,{tx:T.TXD,del:T.ERR,bd:T.BDL,bdHi:T.TXM,radius:5},()=>{setEi(e);setMdt(k);setMo(true);},()=>del(k,e.id)),
-                  e.time&&React.createElement("span",{style:{fontSize:10,fontWeight:600,color:T.TXD,opacity:0.65,whiteSpace:"nowrap"}},fmt12h(e.time,k,e.tz)),
-                  e.notifyAt&&React.createElement("span",{style:{display:"inline-flex",alignItems:"center",gap:2,fontSize:10,fontWeight:700,color:T.AC,opacity:0.85,whiteSpace:"nowrap"},title:"Reminder: "+new Date(e.notifyAt).toLocaleString()},React.createElement("span",{style:{width:13,height:13,fontSize:13,lineHeight:0,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.bellFill}})," "+fmtNotif(e.notifyAt))),
-                React.createElement("span",{style:{fontSize:13,fontWeight:600,color:T.TXD,lineHeight:1.35,whiteSpace:"normal",...wkTitleFit}},e.title)),
-                e.aiPrep&&!e._sosId&&thHide(edit,thPrepBtn(e,k)),
-                null))),
-              React.createElement(EditPop,{show:edit},React.createElement("button",{type:"button",style:{fontSize:10,fontWeight:700,color:T.AC,background:"transparent",border:"1px solid "+T.AC,borderRadius:6,padding:"5px 0",width:"100%",cursor:"pointer",marginTop:8,fontFamily:"inherit",transition:"all .15s"},onClick:()=>{setEi(null);setMdt(k);setMo(true);}},"+ Add")));
-          })))),
+        planWaiting>0&&tkBtn({className:"sm on",title:planWaiting+" plan"+(planWaiting===1?"":"s")+" waiting on you",onClick:()=>openItem(PLAN_SEED,tk)},planWaiting+(planWaiting===1?" plan":" plans")),
+        tkBtn({className:"sm",title:weekCollapsed?"Expand week":"Collapse week","aria-expanded":!weekCollapsed,onClick:foldWeek},
+          tkE("span",{className:"ic",style:{transform:weekCollapsed?"rotate(180deg)":"none",transition:"transform .24s cubic-bezier(.2,.8,.2,1)"},dangerouslySetInnerHTML:{__html:TNI.arrowUp}}),
+          weekCollapsed?"Expand":"Collapse")),
+      tkE("div",{ref:weekBox,className:"tk-week",style:{maxHeight:weekCollapsed?"clamp(240px,42vh,460px)":"none"}},
+        single?tkE("div",null,
+          isNarrow&&narrowSingleDay&&tkBtn({className:"sm",style:{marginBottom:8},onClick:()=>setNarrowSingleDay(false)},"Back to the week"),
+          tkE("div",{className:"tk-strip th-mob-day-strip"},
+            wd.map((w,i)=>{const k=dkey(w.year,w.month,w.day);
+              return tkBtn({key:k,"data-day-tab":k,ref:thDragRef("tony","week:"+k,thDrag),"aria-pressed":mobDayIdx===i,onClick:()=>setMobDayIdx(i),style:thDragVars,className:(k===tk?"now":"")+(mobDayIdx===i?" on":"")},tkE("span",null,DS[i])," ",tkE("span",null,w.day));})),
+          dayCard(mobDayIdx,true))
+        :tkE("div",null,
+          isNarrow&&_hi.length>0&&tkE("div",{className:"tk-chips",style:{marginBottom:8}},
+            _hi.map(i=>tkBtn({key:i,className:"sm",style:{backgroundColor:"var(--tk-card)"},onClick:()=>{setMobDayIdx(i);setNarrowSingleDay(true);}},DS[i]+" "+wd[i].day))),
+          tkE("div",{className:"tk-days",style:{gridTemplateColumns:shownDays.map(i=>i===_tIdx?"minmax(0,1.16fr)":"minmax(0,1fr)").join(" ")}},
+            shownDays.map(i=>dayCard(i,false)))))),
 
-    React.createElement("div",{style:{display:"grid",gridTemplateColumns:isMobile?"1fr":"minmax(0,4fr) minmax(0,2.4fr) minmax(0,4fr)",gap:"clamp(6px,1vw,10px)",flexShrink:0,alignItems:"start"}},
+    tkE("div",{className:"tk-low"},
 
-      React.createElement("div",{style:{...sec}},
-        React.createElement("div",{style:{...stt,display:"flex",justifyContent:"space-between",alignItems:"center"}},
-          React.createElement("span",null,"Daily Habits"),
-          React.createElement("span",{style:{fontSize:9,fontWeight:500,color:T.TXM,fontStyle:"normal",fontFamily:"var(--font-accent)",textTransform:"none"}},"Resets every Monday")),
-        React.createElement(EditPop,{show:edit},React.createElement("div",{style:{display:"flex",gap:6,marginBottom:8}},
-          React.createElement("input",{style:{...inp,flex:1},placeholder:"New habit...",value:nht,onChange:e=>setNht(e.target.value),onKeyDown:e=>{if(e.key==="Enter")addH();}}),
-          React.createElement("button",{type:"button",style:sbtn,onClick:addH},"+"))),
-        React.createElement("div",{style:{width:"100%"}},
-          React.createElement("table",{style:{width:"100%",borderCollapse:"collapse",tableLayout:"auto"}},
-            React.createElement("thead",null,
-              React.createElement("tr",null,
-                React.createElement("th",{style:{textAlign:"left",fontSize:12,color:T.TX,fontWeight:700,textTransform:"uppercase",letterSpacing:1,paddingBottom:6,paddingLeft:4,borderBottom:"1px solid "+T.BD+"44",width:"100%"}},"Habit"),
-                ...DS.map((d,di)=>{const isTd=dkey(wd[di].year,wd[di].month,wd[di].day)===tk;return React.createElement("th",{key:d,style:{textAlign:"center",fontSize:11,color:isTd?T.TX:T.TXD,fontWeight:700,paddingBottom:6,width:28,borderBottom:"1px solid "+T.BD+"44",borderLeft:isTd?habTodayRule:undefined,borderRight:isTd?habTodayRule:undefined}},d.charAt(0));}),
-                // The edit column is always there (empty in view mode), so a habit's
-                // name keeps the same lines in both modes.
-                React.createElement("th",{style:{width:50,minWidth:50,padding:0,borderBottom:"1px solid "+T.BD+"44"}}))),
-            React.createElement("tbody",{ref:thDragRef("tony","habit",thDrag),style:thDragVars},
-              // Everwell's Prayer: its own row, ticks in dashboards/everwell_prayer
-              // (Phase 5). Not a habit in `habits`: no edit, no delete. It drags
-              // WITHIN Daily Habits only (habRows / setHabRows, crossMove refuses it).
-              habRows.map(h=>h._ewPrayer?React.createElement("tr",{key:EWP_ID,"data-ew-prayer":"1","data-dkey":EWP_ID,"data-kind":"habit","data-stay":"1",style:{cursor:"grab"}},
-                React.createElement("td",{style:{fontSize:13,fontWeight:700,color:T.TX,paddingLeft:4,paddingTop:7,paddingBottom:7,wordBreak:"break-word",whiteSpace:"normal",borderBottom:"1px solid "+T.BD+"22",width:"100%"},title:"From Everwell: tick it here or in Everwell's Prayer tab"},
-                  "Prayer",
-                  React.createElement("span",{"aria-label":"from Everwell",style:{display:"inline-flex",width:20,height:20,marginLeft:7,verticalAlign:"-5px",color:T.AC},dangerouslySetInnerHTML:{__html:'<svg viewBox="0 0 96 96" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M48 30C38 43 38 59 48 72 58 59 58 43 48 30Z"/><path d="M48 72C34 70 24 59 22 47 36 49 44 58 48 72Z"/><path d="M48 72C62 70 72 59 74 47 60 49 52 58 48 72Z"/></g><circle cx="48" cy="14" r="9" fill="currentColor"/></svg>'}})),
-                ...wd.map((w2,di)=>{const k=dkey(w2.year,w2.month,w2.day),ch=!!ewPrayer[k];return habCell(ch,()=>{if(window._fbEwPrayerSet)window._fbEwPrayerSet(k,!ch);},k===tk);}),
-                // The same edit cell as a habit's, empty (no edit, no delete), so the
-                // columns line up and the row is a habit row's height in both modes.
-                React.createElement("td",{"aria-hidden":"true",style:{paddingTop:7,paddingBottom:7,borderBottom:"1px solid "+T.BD+"22",width:50,paddingRight:2,paddingLeft:4}},thRowEditSpacer()))
-              :React.createElement("tr",{key:h.id,"data-dkey":h.id,"data-kind":"habit",style:{cursor:"grab"}},
-                React.createElement("td",{style:{fontSize:13,fontWeight:700,color:T.TX,paddingLeft:4,paddingTop:7,paddingBottom:7,wordBreak:"break-word",whiteSpace:"normal",borderBottom:"1px solid "+T.BD+"22",width:"100%"}},
-                                    h.title,
-                  h.notifyAt&&React.createElement("span",{style:{display:"inline-flex",alignItems:"center",gap:2,fontSize:10,fontWeight:700,color:T.AC,opacity:0.85,whiteSpace:"nowrap",marginLeft:6},title:habReminderLabel(h)},React.createElement("span",{style:{width:12,height:12,fontSize:12,lineHeight:0,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.bellFill}})," "+habTimeLabel(h))),
-                ...wd.map((w2,di)=>{const hk=`${h.id}-${w2.year}-${w2.month}-${w2.day}`,ch=!!hc[hk];return habCell(ch,()=>togH(h.id,di),dkey(w2.year,w2.month,w2.day)===tk);}),
-                React.createElement("td",{style:{textAlign:"right",paddingTop:7,paddingBottom:7,borderBottom:"1px solid "+T.BD+"22",width:50,paddingRight:2,paddingLeft:4,whiteSpace:"nowrap"}},
-                  thRowEditP(edit,{tx:T.TXD,del:T.ERR,bd:T.BDL,bdHi:T.TXM,radius:5},()=>setEditingHabit(h),()=>delH(h.id),true,true))))))),
-        ),
+      tkE("section",{className:"tk-card"},
+        tkE("div",{className:"tk-h"},tkE("h2",null,"Daily habits"),tkE("div",{className:"sp"}),tkE("span",{className:"n"},"Resets every Monday")),
+        tkE(EditPop,{show:edit},tkE("div",{className:"tk-form"},
+          tkE("input",{className:"tk-inp",placeholder:"New habit...","aria-label":"New habit",value:nht,onChange:e=>setNht(e.target.value),onKeyDown:e=>{if(e.key==="Enter")addH();}}),
+          tkBtn({title:"Add this habit","aria-label":"Add this habit",style:{height:34},onClick:addH},"+"))),
+        tkE("table",{className:"tk-hab"},
+          tkE("thead",null,tkE("tr",null,tkE("th",null,"Habit"),
+            DS.map((d,i)=>tkE("th",{key:d,className:i===_tIdx?"now":""},d.charAt(0)))
+)),
+          tkE("tbody",{ref:thDragRef("tony","habit",thDrag),style:thDragVars},
+            // Everwell's Prayer: its own row, ticks in dashboards/everwell_prayer
+            // (Phase 5). Not a habit in `habits`: no edit, no delete. It drags
+            // WITHIN Daily Habits only (habRows / setHabRows, crossMove refuses it).
+            habRows.map(h=>h._ewPrayer?tkE("tr",{key:EWP_ID,"data-ew-prayer":"1","data-dkey":EWP_ID,"data-kind":"habit","data-stay":"1",style:{cursor:"grab"}},
+              tkE("td",{className:"nm",title:"From Everwell: tick it here or in Everwell's Prayer tab"},tkE("div",null,tkE("span",null,"Prayer",
+                tkE("span",{"aria-label":"from Everwell",style:{display:"inline-flex",width:20,height:20,marginLeft:7,verticalAlign:"-5px",color:T.AC},dangerouslySetInnerHTML:{__html:'<svg viewBox="0 0 96 96" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M48 30C38 43 38 59 48 72 58 59 58 43 48 30Z"/><path d="M48 72C34 70 24 59 22 47 36 49 44 58 48 72Z"/><path d="M48 72C62 70 72 59 74 47 60 49 52 58 48 72Z"/></g><circle cx="48" cy="14" r="9" fill="currentColor"/></svg>'}})),thRowEditSpacer())),
+              wd.map((w,i)=>{const k=dkey(w.year,w.month,w.day),ch=!!ewPrayer[k];return habCell(i,ch,()=>{if(window._fbEwPrayerSet)window._fbEwPrayerSet(k,!ch);},"Prayer");}))
+            :tkE("tr",{key:h.id,"data-dkey":h.id,"data-kind":"habit",style:{cursor:"grab"}},
+              tkE("td",{className:"nm"},tkE("div",null,tkE("span",null,h.title,
+                h.notifyAt&&tkE("span",{className:"tk-meta",style:{display:"inline-flex",margin:"0 0 0 8px",verticalAlign:"bottom"},title:habReminderLabel(h)},tkIc(TNI.bellFill),habTimeLabel(h))),
+                // A slot of its own in both modes, so the name keeps its lines.
+                tkE("span",{className:"slot"},thRowEditP(edit,rowC,()=>setEditingHabit(h),()=>delH(h.id),true)))),
+              wd.map((w,i)=>habCell(i,!!hc[`${h.id}-${w.year}-${w.month}-${w.day}`],()=>togH(h.id,i),h.title))))))),
 
-      React.createElement("div",{style:{...sec,display:"flex",flexDirection:"column"}},
-        React.createElement("div",{style:stt},"Calendar"),
-        React.createElement("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8,gap:4}},
-          React.createElement("button",{type:"button",style:{background:T.S2,border:"1px solid "+T.BDL,borderRadius:6,color:T.TXD,cursor:"pointer",fontSize:12,fontWeight:700,padding:"2px 8px",fontFamily:"inherit",flexShrink:0},onClick:pm},"‹"),
-          React.createElement("div",{style:{display:"flex",gap:4,flex:1,justifyContent:"center"}},
-            React.createElement("select",{value:vm,style:{background:T.S2,border:"1px solid "+T.BDL,borderRadius:6,color:T.AC,fontSize:11,fontWeight:700,padding:"3px 5px",fontFamily:"'Manrope',system-ui,sans-serif",outline:"none",cursor:"pointer",maxWidth:64},onChange:e=>setVm(parseInt(e.target.value))},MOS.map((m,i)=>React.createElement("option",{key:i,value:i},m))),
-            React.createElement("select",{value:vy,style:{background:T.S2,border:"1px solid "+T.BDL,borderRadius:6,color:T.AC,fontSize:11,fontWeight:700,padding:"3px 5px",fontFamily:"'Manrope',system-ui,sans-serif",outline:"none",cursor:"pointer",minWidth:62,paddingRight:2},onChange:e=>setVy(parseInt(e.target.value))},calYears.map(y=>React.createElement("option",{key:y,value:y},y)))),
-          React.createElement("button",{type:"button",style:{background:T.S2,border:"1px solid "+T.BDL,borderRadius:6,color:T.TXD,cursor:"pointer",fontSize:12,fontWeight:700,padding:"2px 8px",fontFamily:"inherit",flexShrink:0},onClick:nm},"›")),
-        React.createElement("div",{style:{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:2,textAlign:"center",marginBottom:3}},DS.map(d=>React.createElement("div",{key:d,style:{fontSize:8,color:T.TXM,fontWeight:700,padding:"1px 0"}},d.charAt(0)))),
-        React.createElement("div",{style:{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:2,textAlign:"center"}},
+      tkE("section",{className:"tk-card"},
+        tkE("div",{className:"tk-h"},tkE("h2",null,"Calendar"),tkE("div",{className:"sp"}),
+          tkBtn({className:"sm icon",title:"Previous month","aria-label":"Previous month",onClick:pm},tkIc(TK_PREV,"ic")),
+          tkE("select",{className:"tk-sel","aria-label":"Month",value:vm,onChange:e=>setVm(parseInt(e.target.value))},MOS.map((m,i)=>tkE("option",{key:i,value:i},m))),
+          tkE("select",{className:"tk-sel","aria-label":"Year",value:vy,onChange:e=>setVy(parseInt(e.target.value))},calYears.map(y=>tkE("option",{key:y,value:y},y))),
+          tkBtn({className:"sm icon",title:"Next month","aria-label":"Next month",onClick:nm},tkIc(TK_NEXT,"ic"))),
+        tkE("div",{className:"tk-cal"},
+          DS.map(d=>tkE("span",{key:d},d.charAt(0))),
           calcCells.map((day,i)=>{
-            if(day===null)return React.createElement("div",{key:"e"+i});
-            const k=dkey(vy,vm,day);
-            const isSel=sel.year===vy&&sel.month===vm&&sel.day===day;
-            const has=!!(data[k]&&data[k].length>0);
-            const isToday=vy===now.getFullYear()&&vm===now.getMonth()&&day===now.getDate();
-            const cur=isSel&&!isToday;
-            return React.createElement("button",{key:i,type:"button",style:{fontSize:10,fontWeight:isSel||isToday?700:500,padding:"3px 0",borderRadius:5,cursor:"pointer",fontFamily:"inherit",transition:"all .15s",background:"transparent",color:cur?CURSOR:isToday?T.AC:has?T.ACL:T.TXD,border:cur?"1px solid "+CURSOR:isToday?"1px solid "+T.AC:"1px solid transparent",...(cur?{boxShadow:GLOW_CURSOR}:isToday?{boxShadow:GLOW_AC}:{})},onClick:()=>{setSel({year:vy,month:vm,day});const _dw=new Date(vy,vm,day).getDay();setMobDayIdx(_dw===0?6:_dw-1);}},day);
+            if(day===null)return tkE("div",{key:"e"+i});
+            const k=dkey(vy,vm,day),col=i%7,inWk=wd.some(w=>w.year===vy&&w.month===vm&&w.day===day),isT=k===tk;
+            const isSel=sel.year===vy&&sel.month===vm&&sel.day===day&&!isT,last=day===dimM(vy,vm);
+            const cls=(isT?"now ":"")+(isSel?"sel ":"")+((data[k]||[]).length?"has ":"")+(inWk?"wk"+(col===0||day===1?" a":"")+(col===6||last?" z":""):"");
+            return tkE("button",{key:i,type:"button","data-no-hoverfx":"",className:cls.trim(),"aria-label":tkDate(new Date(vy,vm,day)),"aria-pressed":isSel||isT&&sel.day===day,onClick:()=>{setSel({year:vy,month:vm,day});setMobDayIdx(col);}},day);
           }))),
 
-      React.createElement("div",{style:{...sec}},
-
-        React.createElement("div",{style:{...stt,display:"flex",gap:16,alignItems:"center"}},
-          React.createElement("span",{"data-goal-tab":"short",ref:thDragRef("tony","goalm",thDrag),onClick:()=>goalTabOpen("short"),style:{...thDragVars,cursor:"pointer",color:goalTab==="short"?T.TX:T.TXM,borderBottom:goalTab==="short"?"2px solid "+T.AC:"2px solid transparent",paddingBottom:2,transition:"all .15s"}},"Short-Term Goals"),
-          React.createElement("span",{"data-goal-tab":"long",ref:thDragRef("tony","goal",thDrag),onClick:()=>goalTabOpen("long"),style:{...thDragVars,cursor:"pointer",color:goalTab==="long"?T.TX:T.TXM,borderBottom:goalTab==="long"?"2px solid "+T.AC:"2px solid transparent",paddingBottom:2,transition:"all .15s"}},"Long-Term Goals"),
-          React.createElement("button",{type:"button",title:(goalTab==="short"?goalPrefs.hideShort:goalPrefs.hideLong)?"Show completed goals":"Hide completed goals",onClick:()=>{const key=goalTab==="short"?"hideShort":"hideLong";setGoalPrefs(p=>({...p,[key]:!p[key]}));},style:{marginLeft:"auto",background:"transparent",border:"1px solid "+T.BD,borderRadius:6,color:T.TXM,fontSize:10,fontWeight:700,letterSpacing:0.3,padding:"3px 8px",cursor:"pointer",fontFamily:"'Inter',system-ui,-apple-system,sans-serif",whiteSpace:"nowrap",textTransform:"none",transition:"all .15s"}},(goalTab==="short"?goalPrefs.hideShort:goalPrefs.hideLong)?"Show Completed":"Hide Completed")),
-
-        React.createElement(EditPop,{show:edit},React.createElement("div",{style:{display:"flex",gap:6,marginBottom:8}},
-          React.createElement("input",{style:{...inp,flex:1},placeholder:goalTab==="short"?"New short-term goal...":"New long-term goal...",value:goalTab==="short"?nmmt:nmt,onChange:e=>(goalTab==="short"?setNmmt:setNmt)(e.target.value),onKeyDown:e=>{if(e.key==="Enter")(goalTab==="short"?addMM:addM)();}}),
-          React.createElement("button",{type:"button",style:sbtn,onClick:goalTab==="short"?addMM:addM},"+"))),
-
-        ["short","long"].map(tab=>React.createElement("div",{key:tab,ref:thDragRef("tony",tab==="short"?"goalm":"goal",thDrag),style:{...thDragVars,...goalListStyle(tab,{minHeight:(Math.max(mg.length,mgMonthly.length)*37)+"px"})}},
+      tkE("section",{className:"tk-card"},
+        tkE("div",{className:"tk-h",style:{flexWrap:"wrap"}},
+          tkE("div",{className:"tk-seg",style:{"--n":2,"--i":goalTab==="long"?1:0}},tkE("i",null),
+            [["short","Short-term goals","goalm"],["long","Long-term goals","goal"]].map(([v,l,z])=>tkE("button",{key:v,type:"button","data-no-hoverfx":"","data-goal-tab":v,"aria-pressed":goalTab===v,ref:thDragRef("tony",z,thDrag),onClick:()=>goalTabOpen(v),style:thDragVars,className:goalTab===v?"on":""},l))),
+          tkE("div",{className:"sp"}),
+          tkBtn({className:"sm",title:hideDone?"Show completed goals":"Hide completed goals",onClick:()=>{const key=goalTab==="short"?"hideShort":"hideLong";setGoalPrefs(p=>({...p,[key]:!p[key]}));}},hideDone?"Show done":"Hide done")),
+        tkE(EditPop,{show:edit},tkE("div",{className:"tk-form"},
+          tkE("input",{className:"tk-inp","aria-label":"New goal",placeholder:goalTab==="short"?"New short-term goal...":"New long-term goal...",value:goalTab==="short"?nmmt:nmt,onChange:e=>(goalTab==="short"?setNmmt:setNmt)(e.target.value),onKeyDown:e=>{if(e.key==="Enter")(goalTab==="short"?addMM:addM)();}}),
+          tkBtn({title:"Add this goal","aria-label":"Add this goal",style:{height:34},onClick:goalTab==="short"?addMM:addM},"+"))),
+        ["short","long"].map(tab=>{const gl=tab==="short"?mgMonthly:mg,open=gl.filter(g=>!g.done),hide=tab==="short"?goalPrefs.hideShort:goalPrefs.hideLong;
+          return tkE("div",{key:tab,ref:thDragRef("tony",tab==="short"?"goalm":"goal",thDrag),className:tab===goalTab?"tk-in":"",style:{...thDragVars,...goalListStyle(tab,{minHeight:(Math.max(mg.length,mgMonthly.length)*35)+"px"})}},
           /* OneInbox coupons ride ABOVE the hand-written goals: they are
              time-boxed (they expire) so they need to be seen first, and they
              live in OneInbox's own collection rather than in `mgMonthly`, so
              they never interfere with reordering, editing or drag-and-drop of
              the real goals below. */
           tab==="short"&&oiCoupons.map(c=>OI_couponRow(c,T,edit)),
-          (()=>{const _gl=tab==="short"?mgMonthly:mg,_act=_gl.filter(g=>!g.done);return (tab==="short"?goalPrefs.hideShort:goalPrefs.hideLong)?_act:[..._act,..._gl.filter(g=>g.done)];})().map(g=>g._planId
+          (hide?open:[...open,...gl.filter(g=>g.done)]).map(g=>g._planId
           /* An undated confirmed plan mirrors here. Owned by dashboards/plans:
              inert, and labeled "Plan" so it is not mistaken for a goal Tony
              wrote himself. */
-          ?React.createElement("div",{key:g.id,style:{...wkPlanCard(true),display:"flex",flexDirection:"column",gap:2,marginBottom:5,opacity:g.done?0.62:1,cursor:"default"}},
-            React.createElement("div",{style:{display:"flex",alignItems:"center",gap:5}},
-              g.done&&React.createElement(PlanCheck,{size:11,color:T.GRN}),
-              React.createElement("span",{style:wkPlanTag},"Plan")),
-            React.createElement("span",{style:{fontSize:13,fontWeight:g.done?500:700,color:g.done?T.TXDONE:T.TX,textDecoration:g.done?"line-through":"none",lineHeight:1.4,wordBreak:"break-word",whiteSpace:"normal"}},g.title))
-          :React.createElement("div",{key:g.id,"data-dkey":g.id,...thRowData(g,"goal"),style:({display:"flex",alignItems:"flex-start",gap:5,padding:"6px 0",opacity:g.done?0.72:1,borderBottom:"1px solid "+T.BD+"33",cursor:"grab"})},
-                        React.createElement("div",{onClick:()=>(tab==="short"?togMM:togM)(g.id),style:{width:17,height:17,minWidth:17,borderRadius:3,cursor:"pointer",border:"2px solid "+(g.done?T.AC:T.BDL),background:g.done?T.AC:"transparent",display:"flex",alignItems:"center",justifyContent:"center",marginTop:1,flexShrink:0,transition:"all .15s"}},g.done&&React.createElement(Chk,{s:9,col:T.BG})),
-            React.createElement("span",{style:{fontSize:13,fontWeight:g.done?500:700,color:g.done?T.TXDONE:T.TX,textDecoration:g.done?"line-through":"none",lineHeight:1.4,flex:1,wordBreak:"break-word",whiteSpace:"normal"}},g.title),
+          ?tkE("div",{key:g.id,className:"tk-row col plan"+(g.done?" done":""),style:{cursor:"default"}},
+            tkE("div",{className:"top"},g.done&&tkE(PlanCheck,{size:11,color:T.GRN}),tkE("span",{className:"tk-plan"},"Plan")),
+            tkE("span",{className:"tk-t"},g.title))
+          :tkE("div",{key:g.id,"data-dkey":g.id,...thRowData(g,"goal"),className:"tk-goal"+(g.done?" done":"")},
+            tkTick(g.done,e=>{flip.current=tkFlipGrab(e.currentTarget.closest("[data-thz]"));(tab==="short"?togMM:togM)(g.id);},{label:g.title}),
+            tkE("span",{className:"tk-t"},g.title),
             // A slot of its own in both modes, so the title keeps its lines.
-            React.createElement("span",{style:{width:44,minHeight:20,flexShrink:0}},
-              thRowEditP(edit,{tx:T.TXD,del:T.ERR,bd:T.BDL,bdHi:T.TXM,radius:5},()=>(tab==="short"?setEditingGoalM:setEditingGoal)({id:g.id,title:g.title}),()=>(tab==="short"?delMM:delM)(g.id),true)))))),
-
-)),
+            tkE("span",{className:"slot"},thRowEditP(edit,rowC,()=>(tab==="short"?setEditingGoalM:setEditingGoal)({id:g.id,title:g.title}),()=>(tab==="short"?delMM:delM)(g.id),true)))));}))),
 
       // Plans is reached from the top nav bar (#tony-app-nav) like every other
       // program, not from a hidden edit-mode link down here.
 
-        thPrepOpen&&React.createElement(ThPrepPanel,{T,item:(data[thPrepOpen.dateKey]||[]).find(x=>x.id===thPrepOpen.id),dateKey:thPrepOpen.dateKey,onClose:()=>setThPrepOpen(null)}),
-      React.createElement(ItemModal,{open:mo,onClose:()=>{setMo(false);setEi(null);},onSave:savItem,initial:ei,startDateKey:mdt,T,dateLabel:mdt?(()=>{const p=mdt.split("-");return MOS[parseInt(p[1])-1]+" "+parseInt(p[2]);})():""}),
+    thPrepOpen&&tkE(ThPrepPanel,{T,item:(data[thPrepOpen.dateKey]||[]).find(x=>x.id===thPrepOpen.id),dateKey:thPrepOpen.dateKey,onClose:()=>setThPrepOpen(null)}),
+    tkE(ItemModal,{open:mo,onClose:()=>{setMo(false);setEi(null);},onSave:savItem,initial:ei,startDateKey:mdt,T}),
 
     React.createElement(ConfirmDeleteModal,{open:!!delConfirm,onClose:()=>setDelConfirm(null),onConfirm:delAllFuture,onThis:delThisOnly,T,isAltSeq:!!(delConfirm?.item?.altSeqId)}),
     React.createElement(ConfirmEditTitleModal,{open:!!titleEditConfirm,onClose:()=>setTitleEditConfirm(null),onThisOnly:titleEditThisOnly,onAllFuture:titleEditAllFuture,T,isAltSeq:!!(titleEditConfirm?.isAltSeq)}),
@@ -15213,7 +15108,7 @@ return{data:loadJ(SK.data,{}),habits:loadJ(SK.habits,[]),hc:hcD,goals:loadJ(SK.g
 // shared scope), so his TaskHub renders these too. He always passes `T` (Chk: `col`);
 // that picks TH_DLG_TONY, the look they have always had on his side.
 const VD_DLG={BG:VD_FLD,S1:S1,BDL:BDL,TX:TX,TXD:TXD,RED:VD_RED,R:0,R2:0,F1:12,F2:12,LS:0,W6:500,W7:500};
-const TH_DLG_TONY={BG:"#1B1C1E",S1:"#26272A",BDL:"#4A4B51",TX:"#ECECEE",TXD:"#AFB0B5",RED:"#f85149",R:4,R2:5,F1:10,F2:12,LS:1.5,W6:600,W7:700};
+const TH_DLG_TONY={BG:"#17151c",S1:"#232129",BDL:"#4c4857",TX:"#f4f2f7",TXD:"#c6c2cf",RED:"#e59a8c",R:8,R2:8,F1:10,F2:12,LS:1.5,W6:600,W7:700};
 const Chk=({s=9,col})=>React.createElement("svg",{width:s,height:s,viewBox:"0 0 12 12",fill:"none"},React.createElement("path",{d:"M2 6.5L5 9.5L10 3",stroke:col?TH_DLG_TONY.BG:BG,strokeWidth:"2.5",strokeLinecap:"round",strokeLinejoin:"round"}));
 function DatePicker({value,onChange,label,T,maxYears=1}){const P=T?TH_DLG_TONY:VD_DLG;const now=new Date(),curY=now.getFullYear();const maxDate=new Date(curY+maxYears,now.getMonth(),now.getDate());const years=[];for(let y=curY;y<=curY+maxYears;y++)years.push(y);const selY=value?.year||curY,selM=value?.month!=null?value.month:now.getMonth(),selD=value?.day||1;const maxD=dimM(selY,selM);const days=[];for(let d=1;d<=maxD;d++)days.push(d);const sel={background:P.BG,border:"1px solid "+P.BDL,borderRadius:P.R,color:P.TX,fontSize:12,fontWeight:P.W6,padding:"5px 5px",fontFamily:"inherit",outline:"none",cursor:"pointer"};const update=(f,v)=>{const nv={month:selM,day:selD,year:selY,...(value||{}),[f]:parseInt(v)};const mx=dimM(nv.year,nv.month);if(nv.day>mx)nv.day=mx;if(new Date(nv.year,nv.month,nv.day)>maxDate){nv.year=maxDate.getFullYear();nv.month=maxDate.getMonth();nv.day=maxDate.getDate();}onChange(nv);};return React.createElement("div",null,React.createElement("div",{style:{fontSize:P.F1,color:P.TXD,fontWeight:P.W7,textTransform:"uppercase",letterSpacing:P.LS,marginBottom:5}},label),React.createElement("div",{style:{display:"flex",gap:5,alignItems:"center"}},React.createElement("select",{style:{...sel,minWidth:72},value:selM,onChange:e=>update("month",e.target.value)},MOS.map((m,i)=>React.createElement("option",{key:i,value:i},m))),React.createElement("select",{style:{...sel,minWidth:50},value:selD,onChange:e=>update("day",e.target.value)},days.map(d=>React.createElement("option",{key:d,value:d},d))),React.createElement("select",{style:{...sel,minWidth:66},value:selY,onChange:e=>update("year",e.target.value)},years.map(y=>React.createElement("option",{key:y,value:y},y)))));}
 function VedaDayPicker({selected,onChange}){const toggle=i=>{if(selected.includes(i))onChange(selected.filter(x=>x!==i));else onChange([...selected,i].sort());};return React.createElement("div",{style:{display:"flex",gap:5,flexWrap:"wrap"}},DS.map((d,i)=>React.createElement("button",{key:i,onClick:()=>toggle(i),style:{fontSize:12,fontWeight:500,padding:"5px 10px",borderRadius:0,cursor:"pointer",fontFamily:"inherit",background:selected.includes(i)?VD_TILE:BG,color:selected.includes(i)?VD_ONT:TXD,border:selected.includes(i)?"1px solid "+VD_TILE:"1px solid "+BDL,transition:"all .15s"}},d)));}
@@ -17477,7 +17372,7 @@ ReactDOM.render(RC(App),document.getElementById("vr-root"));
     const vr=document.getElementById("veda-root");
     if(vr){vr.style.display="none";vr.style.position="";vr.style.top="";vr.style.left="";vr.style.right="";vr.style.bottom="";vr.style.width="";vr.style.height="";vr.style.zIndex="";vr.style.paddingBottom="";}
     // Restore Tony's body bg
-    document.body.style.background="#1a1a1d";document.documentElement.style.background="#1a1a1d"; // light mode removed — always dark
+    document.body.style.background="#121116";document.documentElement.style.background="#121116"; // always dark
   }
 
   // Which profile is on screen, for CSS and hoverfx. The theme overhaul
@@ -17538,7 +17433,7 @@ ReactDOM.render(RC(App),document.getElementById("vr-root"));
     const root=document.getElementById("root");
     if(root)root.style.display="";
     // Restore Tony body bg from saved theme
-    document.body.style.background="#1a1a1d";document.documentElement.style.background="#1a1a1d"; // light mode removed — always dark
+    document.body.style.background="#121116";document.documentElement.style.background="#121116"; // always dark
     // Show Tony nav bar
     if(window._updateTonyNavActive)window._updateTonyNavActive('taskhub');
     // Security gate: if TaskHub is locked on this device, hide + prompt
@@ -17695,7 +17590,7 @@ ReactDOM.render(RC(App),document.getElementById("vr-root"));
   // paints its own CSS custom properties and needs a nudge when it becomes
   // visible. TradeHub and Vault call the same name from their own pages.
   window._syncAllThemes=function(){
-    const bg="#1a1a1d";
+    const bg="#121116";
     document.body.style.background=bg;
     document.documentElement.style.background=bg;
     var tnav=document.getElementById('tony-app-nav');
@@ -19794,12 +19689,7 @@ window._updateTonyNavActive = function(app) {
   nav.style.setProperty('--tn-bg', '#232327');
   var star = nav.querySelector('.tn-star');
   if(star) { star.style.removeProperty('color'); star.style.removeProperty('border-color'); }
-  var sel = document.getElementById('tn-mobile-select');
   var navKey = app;
-  if(sel) {
-    sel.style.removeProperty('color'); sel.style.removeProperty('border-color');
-    sel.value = navKey;
-  }
   var btns = nav.querySelectorAll('.tn-btn');
   btns.forEach(function(btn) {
     btn.classList.toggle('tn-active', btn.dataset.app === navKey);
@@ -20966,12 +20856,12 @@ window._THV={
      .sheet-hd) since the theme overhaul (docs/Theme/theme-overhaul-plan.md). Veda's
      dialogs keep everything above. */
   + 'body[data-th-profile="tony"] #uim-overlay{background:rgba(0,0,0,.62);backdrop-filter:blur(7px) saturate(.9);-webkit-backdrop-filter:blur(7px) saturate(.9);}'
-  + 'body[data-th-profile="tony"] #uim-box{background:#232327;border-color:rgba(255,255,255,.06);border-radius:8px;box-shadow:0 18px 48px rgba(0,0,0,.5);}'
-  + 'body[data-th-profile="tony"] #uim-title{font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:#dbd0f5;}'
+  + 'body[data-th-profile="tony"] #uim-box{background:#232129;border-color:rgba(255,255,255,.12);border-radius:14px;box-shadow:0 30px 80px rgba(0,0,0,.5);}'
+  + 'body[data-th-profile="tony"] #uim-title{font-size:16px;font-weight:600;letter-spacing:-.01em;text-transform:none;color:#f4f2f7;}'
   + 'body[data-th-profile="tony"] .uim-label{font-size:9px;font-weight:700;color:#8d8d94;}'
   + 'body[data-th-profile="tony"] .uim-input{background:#1a1a1d;}'
   + 'body[data-th-profile="tony"] .uim-input:focus{border-color:#c0aeea;box-shadow:0 0 0 3px rgba(192,174,234,.16);}'
-  + 'body[data-th-profile="tony"] #uim-btns button{height:28px;padding:0 12px;font-size:10px;font-weight:700;letter-spacing:1px;transition:all .15s;}'
+  + 'body[data-th-profile="tony"] #uim-btns button{height:34px;padding:0 14px;border-radius:8px;font-size:13px;font-weight:500;letter-spacing:0;text-transform:none;transition:all .15s;}'
   + 'body[data-th-profile="tony"] #uim-ok:not(.uim-danger){background:#c0aeea!important;border-color:#c0aeea!important;color:#1a1a1d!important;}'
   + 'body[data-th-profile="tony"] #uim-ok:not(.uim-danger):hover{box-shadow:0 0 0 3px rgba(192,174,234,.22);}'
   + 'body[data-th-profile="tony"] #uim-cancel{color:#c0aeea;}'
@@ -23076,11 +22966,6 @@ var TONY_DEFAULT = [
   {app:'taskhub',           label:'TaskHub'},
   {app:'brainstormjournal', label:'Notebook'},
 ];
-var TONY_SELECT_LABELS = {
-  taskhub:"Tony's TaskHub",
-  brainstormjournal:'Notebook'
-};
-
 var VEDA_DEFAULT = [
   {app:'taskhub',  label:'TaskHub'},
   {app:'gita',     label:'Gita'},
@@ -23407,8 +23292,7 @@ window._navIsLegacyLockId = _isLegacyLockId;
 function registerLinks(){
   Object.keys(tonyMap).forEach(function(k){ if(_isCustom(k)) delete tonyMap[k]; });
   Object.keys(vedaMap).forEach(function(k){ if(_isCustom(k)) delete vedaMap[k]; });
-  Object.keys(TONY_SELECT_LABELS).forEach(function(k){ if(_isCustom(k)) delete TONY_SELECT_LABELS[k]; });
-  tonyLinks.forEach(function(l){ tonyMap[_ck(l.id)] = l.label; TONY_SELECT_LABELS[_ck(l.id)] = l.label; });
+  tonyLinks.forEach(function(l){ tonyMap[_ck(l.id)] = l.label; });
   vedaLinks.forEach(function(l){ vedaMap[_ck(l.id)] = l.label; });
   tonyLinks.forEach(function(l){ if(tonyOrder.indexOf(_ck(l.id))===-1) tonyOrder.push(_ck(l.id)); });
   vedaLinks.forEach(function(l){ if(vedaOrder.indexOf(_ck(l.id))===-1) vedaOrder.push(_ck(l.id)); });
@@ -23496,21 +23380,8 @@ function renderTonyNav() {
     btn._tnPlaced=true;
   });
   tonyNavDragInit(inner);
-  syncTonySelectOrder();
   _applying=false;
   recheckOverflow();
-}
-
-function syncTonySelectOrder(){
-  var sel=document.getElementById('tn-mobile-select'); if(!sel) return;
-  var cur=sel.value, ex={};
-  Array.prototype.slice.call(sel.options).forEach(function(o){ ex[o.value]=o; });
-  tonyOrder.forEach(function(app){ if(ex[app]) sel.removeChild(ex[app]); });
-  tonyOrder.forEach(function(app){
-    var o=ex[app]||document.createElement('option');
-    o.value=app; o.textContent=TONY_SELECT_LABELS[app]||tonyMap[app]; sel.appendChild(o);
-  });
-  if(cur) sel.value=cur;
 }
 
 // MAGI's drag (dragsort.js, theme overhaul phase 1b): a mouse takes a button
@@ -23533,94 +23404,11 @@ function moveTony(src,tgt){
   // The links' own order lives in LifeHub: tell it the new sequence.
   var LH=_lh();
   if(LH&&(_isCustom(src)||_isCustom(tgt))) LH.reorder('tony',tonyOrder.filter(_isCustom).map(function(k){ return k.slice(7); }));
-  pulseSync('tony'); renderTonyNav(); renderTonyDropdownPanel(); saveNavOrder('tony');
+  pulseSync('tony'); renderTonyNav(); saveNavOrder('tony');
   if(window._thsetRefreshOrder) window._thsetRefreshOrder();
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// TONY DROPDOWN
-// ════════════════════════════════════════════════════════════════════════════
-var _ddPanel=null, _ddOpen=false;
 
-function buildTonyDropdown(){
-  var sel=document.getElementById('tn-mobile-select'); if(!sel) return;
-  if(document.getElementById('tn-dd-trigger')) return;
-  var trigger=document.createElement('button');
-  trigger.id='tn-dd-trigger'; trigger.type='button';
-  trigger.style.cssText='display:none;align-items:center;gap:6px;background:transparent;border:1px solid var(--tn-bd,#45454c);border-radius:6px;color:var(--tn-ac,#c0aeea);font-size:10px;font-weight:600;letter-spacing:.3px;padding:0 8px;height:28px;box-sizing:border-box;font-family:\'Inter\',system-ui,-apple-system,sans-serif;outline:none;cursor:pointer;transition:all .15s;white-space:nowrap;pointer-events:auto;';
-  trigger.innerHTML='<span id="tn-dd-label">Menu</span><span style="font-size:8px;opacity:.7;">▼</span>';
-  trigger.addEventListener('click',function(e){ e.stopPropagation(); _ddOpen?closeTonyDD():openTonyDD(); });
-  sel.parentNode.insertBefore(trigger,sel);
-  _ddPanel=document.createElement('div'); _ddPanel.id='tn-dd-panel';
-  tonyDDDragInit(_ddPanel);
-  _ddPanel.style.cssText='display:none;position:fixed;z-index:10005;min-width:200px;max-height:70vh;overflow-y:auto;overscroll-behavior:contain;background:var(--tn-bg,#232327);border:1px solid var(--tn-bd,#45454c);border-radius:8px;padding:6px;box-shadow:0 8px 28px rgba(0,0,0,.5);pointer-events:auto;-webkit-overflow-scrolling:touch;';
-  document.body.appendChild(_ddPanel);
-  document.addEventListener('click',function(){ if(_ddOpen) closeTonyDD(); });
-  document.addEventListener('touchstart',function(e){ if(_ddOpen&&!_ddPanel.contains(e.target)&&e.target.id!=='tn-dd-trigger'&&!e.target.closest('#tn-dd-trigger')) closeTonyDD(); },{passive:true});
-  injectTonyDropdownCSS();
-  renderTonyDropdownPanel();
-}
-
-function injectTonyDropdownCSS(){
-  if(document.getElementById('tn-dd-css')) return;
-  var st=document.createElement('style'); st.id='tn-dd-css';
-  st.textContent=
-    '@media(max-width:900px){#tn-mobile-select{display:none!important;}#tn-dd-trigger{display:inline-flex!important;}}'+
-    '#tony-app-nav-inner.tn-force-dd .tn-btn{display:none!important;}'+
-    '#tony-app-nav-inner.tn-force-dd #tn-mobile-select{display:none!important;}'+
-    '#tony-app-nav-inner.tn-force-dd #tn-dd-trigger{display:inline-flex!important;}'+
-    '#tn-dd-panel .tn-dd-item{display:flex;align-items:center;gap:8px;padding:11px 12px;border-radius:6px;cursor:pointer;color:#adadb2;font-family:\'Inter\',system-ui,-apple-system,sans-serif;font-size:13px;font-weight:600;user-select:none;-webkit-user-select:none;touch-action:pan-y;transition:all .12s;border:1px solid transparent;}'+
-    '#tn-dd-panel .tn-dd-item .dd-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}'+
-    /* MAGI's .side-item: hover steps the fill up a surface, the current app is a 16% accent tint. */
-    '#tn-dd-panel .tn-dd-item:hover{background:#34343a;color:#f4f3f0;}'+
-    '#tn-dd-panel .tn-dd-item.tn-dd-active{background:color-mix(in srgb,#c0aeea 20%,#2c2c31);color:#dbd0f5;}'+
-    '#tn-dd-panel .tn-dd-item:active{filter:brightness(.94);transform:translateY(1px);}';
-  document.head.appendChild(st);
-}
-
-function renderTonyDropdownPanel(){
-  if(!_ddPanel) return;
-  if(window.A1Drag&&A1Drag.active){ A1Drag.later(renderTonyDropdownPanel); return; }
-  var cur=window._tnCurApp||'taskhub';
-  _ddPanel.innerHTML='';
-  tonyOrder.forEach(function(app){
-    var item=document.createElement('div');
-    item.className='tn-dd-item'+(app===cur?' tn-dd-active':'');
-    item.setAttribute('data-dd-app',app); item.setAttribute('data-dkey',app);
-    var _lbl=document.createElement('span'); _lbl.className='dd-text'; _lbl.textContent=TONY_SELECT_LABELS[app]||tonyMap[app];
-    item.appendChild(_lbl);
-    item.addEventListener('click',function(e){
-      e.stopPropagation();
-      if(app.indexOf('custom:')===0){ openLink('tony',app.slice(7)); }
-      else{if(window._tonyNav)window._tonyNav(app);}
-      closeTonyDD();
-    });
-    _ddPanel.appendChild(item);
-  });
-  var lbl=document.getElementById('tn-dd-label');
-  if(lbl) lbl.textContent=TONY_SELECT_LABELS[cur]||tonyMap[cur]||'Menu';
-}
-
-// The dropdown's rows: a mouse takes it anywhere, a finger after a 300ms hold (no grip: Tony, 2026-10-02).
-function tonyDDDragInit(panel){
-  if(!window.A1Drag) return;
-  function apps(){ return Array.prototype.map.call(panel.querySelectorAll('.tn-dd-item'),function(n){ return n.getAttribute('data-dd-app'); }); }
-  A1Drag.sort(panel,{row:'.tn-dd-item',hold:300,
-    onDrop:function(from,to){ var a=apps(); moveTony(a[from],a[to]); }});
-}
-
-function openTonyDD(){
-  if(!_ddPanel) return;
-  renderTonyDropdownPanel();
-  var trigger=document.getElementById('tn-dd-trigger');
-  var r=trigger.getBoundingClientRect();
-  _ddPanel.style.display='block';
-  var pw=_ddPanel.offsetWidth||180;
-  var left=Math.max(8,Math.min(r.right-pw,window.innerWidth-pw-8));
-  _ddPanel.style.left=left+'px'; _ddPanel.style.top=(r.bottom+6)+'px';
-  _ddOpen=true;
-}
-function closeTonyDD(){ if(_ddPanel) _ddPanel.style.display='none'; _ddOpen=false; }
 
 // ════════════════════════════════════════════════════════════════════════════
 // VEDA HEADER BUTTONS
@@ -24049,7 +23837,7 @@ function applyRemote(data){
     vedaLinks.forEach(function(l){ if(newV.indexOf(_ck(l.id))===-1) newV.push(_ck(l.id)); });
     if(vedaOrder.join(',')!==newV.join(',')){ vedaOrder=newV; changed=true; }
   }
-  if(changed){ ensureTonyCustomBtns(); renderTonyNav(); renderTonyDropdownPanel(); renderAllVedaNavs(); recheckOverflow(); }
+  if(changed){ ensureTonyCustomBtns(); renderTonyNav(); renderAllVedaNavs(); recheckOverflow(); }
   if(needsMigrationPush) saveNavOrder('tony');
   if(window._thsetRefreshLinks) window._thsetRefreshLinks();
   if(window._thsetRefreshOrder) window._thsetRefreshOrder();
@@ -24059,7 +23847,7 @@ function applyRemote(data){
 // ── Public custom-link API (used by the Settings module) ──────────────────────
 function applyLinks(){
   registerLinks(); ensureTonyCustomBtns();
-  renderTonyNav(); renderTonyDropdownPanel(); renderAllVedaNavs(); recheckOverflow();
+  renderTonyNav(); renderAllVedaNavs(); recheckOverflow();
 }
 window._navApplyLinks=applyLinks;
 // Tony: every LifeHub app, hidden ones too, in LifeHub's order (Settings lists them all).
@@ -24120,7 +23908,7 @@ window._navReorderCustom=function(p,idArray){
   // fill any custom keys missing from idArray at the end (safety)
   ord.forEach(function(k){ if(_isCustom(k)&&seq.indexOf(k)===-1) seq.push(k); });
   slots.forEach(function(slotIdx,n){ ord[slotIdx]=seq[n]; });
-  pulseSync(p); ensureTonyCustomBtns(); renderTonyNav(); renderTonyDropdownPanel(); renderAllVedaNavs(); recheckOverflow(); saveNavOrder(p);
+  pulseSync(p); ensureTonyCustomBtns(); renderTonyNav(); renderAllVedaNavs(); recheckOverflow(); saveNavOrder(p);
   if(window._thsetRefreshLinks) window._thsetRefreshLinks();
   if(window._thsetRefreshOrder) window._thsetRefreshOrder();
 };
@@ -24150,32 +23938,32 @@ function scheduleReapply(){
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// OVERFLOW AUTO-DETECT — when header buttons no longer fit, fall back to the
-// dropdown menu (even on wide screens). Measures with buttons shown, then
+// OVERFLOW AUTO-DETECT — when header buttons no longer fit, fall back (even on
+// wide screens) to LifeHub's launcher on Tony's side, the dropdown on Veda's. Measures with buttons shown, then
 // toggles a force class. Never relies only on fixed media-query breakpoints.
 // ════════════════════════════════════════════════════════════════════════════
 // Right edge (viewport X) of the left-hand program title that the program
-// buttons must never overlap. Set as main used to sit beside the title and was
-// measured here; it lives in Settings now, and measuring it there (Settings
-// open near the top) forced the dropdown at random until the next resize
-// (Tony, 2026-10-29). Nothing but the title shares the row any more.
+// buttons must never overlap: TaskHub's own title is measured (nothing but the
+// title shares that row), Notebook's is a fixed width.
 function tonyLeftZoneRight(){
-  return (window._tnCurApp==='taskhub')?210:185;
+  if(window._tnCurApp!=='taskhub') return 185;
+  var t=document.querySelector('#root .th-wordmark'),r=t&&t.getBoundingClientRect();
+  return r&&r.width?r.right+16:260;
 }
 function checkTonyOverflow(){
   var inner=document.getElementById('tony-app-nav-inner'); if(!inner) return;
-  if(window.innerWidth<=900){ inner.classList.remove('tn-force-dd'); return; } // media query collapses
+  if(window.innerWidth<=900){ inner.classList.remove('tn-force-lh'); return; } // media query collapses
   // A hidden bar (lock, profile picker, mid-switch) measures every button at
   // x=0, which reads as "doesn't fit": leave it as it is; showing the bar
   // rechecks (_updateTonyNavActive).
   if(!inner.getBoundingClientRect().width) return;
-  var wasForced=inner.classList.contains('tn-force-dd');
-  inner.classList.remove('tn-force-dd');                 // expand to measure (synchronous → no paint)
+  var wasForced=inner.classList.contains('tn-force-lh');
+  inner.classList.remove('tn-force-lh');                 // expand to measure (synchronous → no paint)
   // leftmost SHOWN button = first in DOM order (right-aligned row preserves L→R order)
   var first=null,btns=inner.querySelectorAll('.tn-btn');
   for(var i=0;i<btns.length&&!first;i++){ if(btns[i].getBoundingClientRect().width) first=btns[i]; }
-  if(!first){ if(wasForced) inner.classList.add('tn-force-dd'); return; }
-  if(first.getBoundingClientRect().left < tonyLeftZoneRight()) inner.classList.add('tn-force-dd');
+  if(!first){ if(wasForced) inner.classList.add('tn-force-lh'); return; }
+  if(first.getBoundingClientRect().left < tonyLeftZoneRight()) inner.classList.add('tn-force-lh');
 }
 function checkVedaOverflow(){
   document.querySelectorAll('.veda-hbtns').forEach(function(row){
@@ -24210,7 +23998,6 @@ if(document.fonts&&document.fonts.ready){ document.fonts.ready.then(recheckOverf
 // ════════════════════════════════════════════════════════════════════════════
 function init(){
   if(!window._vdCurApp) window._vdCurApp='taskhub';
-  buildTonyDropdown();
   registerLinks();
   ensureTonyCustomBtns();
   renderTonyNav();
@@ -24241,7 +24028,6 @@ function init(){
   var _origUTNA=window._updateTonyNavActive;
   window._updateTonyNavActive=function(app){
     if(_origUTNA) _origUTNA.apply(this,arguments);
-    renderTonyDropdownPanel();
     recheckOverflow();
     setTimeout(recheckOverflow,120);
   };
@@ -24250,7 +24036,7 @@ function init(){
 window.addEventListener('navorder-tony-saving',function(){ window.dispatchEvent(new CustomEvent('fb-saving')); });
 window.addEventListener('navorder-veda-saving',function(){ window.dispatchEvent(new CustomEvent('fb-vd-saving')); });
 
-window._navOrderModule={ applyRemote:applyRemote, render:function(){ renderTonyNav(); renderTonyDropdownPanel(); renderAllVedaNavs(); } };
+window._navOrderModule={ applyRemote:applyRemote, render:function(){ renderTonyNav(); renderAllVedaNavs(); } };
 
 if(document.readyState==='loading'){
   document.addEventListener('DOMContentLoaded',function(){ setTimeout(init,120); });
@@ -25232,8 +25018,8 @@ document.addEventListener('visibilitychange',function(){ if(!document.hidden) sw
 <script src="TaskHub/tony-neo.js" defer></script>
 <script src="TaskHub/neo-programs.js" defer></script>
 <script src="TaskHub/neo-connectors.js" defer></script>
-<!-- LifeHub, headless: Tony's External Links are its list (the nav module's
-     TONY'S EXTERNAL LINKS). No launcher element here; the header buttons are the display. -->
-<script src="LifeHub/lifehub.js" defer data-lock="guardian"></script>
+<!-- LifeHub: Tony's External Links are its list (the nav module's TONY'S EXTERNAL
+     LINKS), shown as header buttons, or as its launcher when they don't fit. -->
+<script src="LifeHub/lifehub.js" defer data-lock="guardian" data-profile="tony"></script>
 <script src="Shared/sweep.js" data-program="index" defer></script>
 <script src="Shared/hoverfx.js" data-roots="#root,#veda-root,#tj-root,#bj-root,#wr-root,#thset-overlay,#uim-overlay,#profile-overlay,#thv-txt-overlay,#thv-dev-overlay"></script>

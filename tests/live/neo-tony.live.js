@@ -63,7 +63,7 @@ const FAR = key(far);
     savedAt: Date.now(), rev: 1,
   };
   // Veda's Neo is switched on on this device; Tony's is not. Typed replies on screen only (no voice in a test).
-  await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('td6_mainDash','tony'); localStorage.setItem('a1b_disabled','1'); localStorage.setItem('vd_neo_on','1');
+  await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('td6_mainDash','tony'); localStorage.setItem('gd.pass', 'x.' + btoa(JSON.stringify({ o: 'tony', exp: 4e9 })).split('=').join('') + '.test'); localStorage.setItem('a1b_disabled','1'); localStorage.setItem('vd_neo_on','1');
     localStorage.setItem('th_neo_settings', JSON.stringify({voice:'en-GB-RyanNeural', micLabel:'', speakTyped:false, at:1}));
     sessionStorage.setItem('__fakefs_docs', JSON.stringify({ 'dashboards/main': ${JSON.stringify(dash)} })); 1`);
   await c.send('Page.navigate', { url: ORIGIN + '/A1/index.html' });

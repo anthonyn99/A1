@@ -89,7 +89,7 @@ const APPS = [{ id: 'app_word', name: 'Microsoft Word' }, { id: 'app_zoom', name
   await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await c.send('Storage.clearDataForOrigin', { origin: ORIGIN, storageTypes: 'all' });
   await c.send('Page.navigate', { url: ORIGIN + '/A1/Shared/tni.js' }); await sleep(400);
-  await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('td6_mainDash','tony'); localStorage.setItem('td6_lastDash','tony'); localStorage.setItem('a1b_disabled','1');
+  await js(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('td6_mainDash','tony'); localStorage.setItem('gd.pass', 'x.' + btoa(JSON.stringify({ o: 'tony', exp: 4e9 })).split('=').join('') + '.test'); localStorage.setItem('td6_lastDash','tony'); localStorage.setItem('a1b_disabled','1');
     localStorage.setItem('a1_sweep_day:index', ${JSON.stringify(TODAY)});
     sessionStorage.setItem('__fakefs_docs', JSON.stringify({ 'dashboards/main': ${JSON.stringify(MAIN)}, 'dashboards/vedasdash': ${JSON.stringify(VEDA)}, 'dashboards/tony_pc_apps': { apps: ${JSON.stringify(APPS.slice(0, 1))}, savedAt: 1 } })); 1`);
   await c.send('Page.navigate', { url: ORIGIN + '/A1/index.html' });
@@ -147,9 +147,9 @@ const APPS = [{ id: 'app_word', name: 'Microsoft Word' }, { id: 'app_zoom', name
   ok('it shows his summary, the email draft and the sites', /KIT FOR Tony/.test(panelTxt) && /Lease renewal/.test(panelTxt) && /I would like to renew/.test(panelTxt) && /Lease portal/i.test(panelTxt), panelTxt);
   ok('…and the app by name, from his own list', /Microsoft Word/.test(panelTxt));
   ok("the panel's Gmail draft link is the direct one too", await js(`const a = [...document.querySelectorAll('[data-th-prep-panel] a')].find(x => /Gmail/.test(x.textContent)); return !!a && a.href.startsWith('https://mail.google.com/mail/u/0/?fs=1&tf=cm&') && /%0A%0A/.test(a.href);`));
-  ok('MAGI look: solid purple primary button, s1 box, radius 8', await js(`const p = document.querySelector('[data-th-prep-panel]'); const s = getComputedStyle(p);
+  ok('The new look: solid lavender primary button, his sheet, radius 14', await js(`const p = document.querySelector('[data-th-prep-panel]'); const s = getComputedStyle(p);
     const prim = [...p.querySelectorAll('button')].find(b => /Open in Claude/i.test(b.textContent)); const ps = getComputedStyle(prim);
-    return s.backgroundColor === 'rgb(35, 35, 39)' && s.borderRadius === '8px' && ps.backgroundColor === 'rgb(192, 174, 234)' && ps.color === 'rgb(26, 26, 29)';`));
+    return s.backgroundColor === 'rgb(35, 33, 41)' && s.borderRadius === '14px' && ps.backgroundColor === 'rgb(192, 174, 234)' && ps.color === 'rgb(23, 21, 28)';`), await js(`const p = document.querySelector('[data-th-prep-panel]'); const s = getComputedStyle(p); const ps = getComputedStyle([...p.querySelectorAll('button')].find(b => /Open in Claude/i.test(b.textContent))); return [s.backgroundColor, s.borderRadius, ps.backgroundColor, ps.color].join(' ');`));
   ok('no Veda names in it', !/Veda/.test(panelTxt));
   for (const [w, h] of [[1280, 900], [390, 844]]) {
     await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 700 });
@@ -204,7 +204,7 @@ const APPS = [{ id: 'app_word', name: 'Microsoft Word' }, { id: 'app_zoom', name
   ok("Veda's doc never got Tony's task", !JSON.stringify(d['dashboards/vedasdash']).includes('Book the dentist') && !JSON.stringify(d['dashboards/veda_taskprep']).includes('Book the dentist'));
 
   // Edit it again: unflag.
-  await js(`const row = [...document.querySelectorAll('#root [title="Edit"]')].find(b => b.parentElement && b.parentElement.innerText.includes('Book the dentist')); row.click(); 1`);
+  await js(`const row = [...document.querySelectorAll('#root [title="Edit"]')].find(b => b.closest('.tk-row') && b.closest('.tk-row').textContent.includes('Book the dentist')); row.click(); 1`);
   await sleep(800);
   ok('re-opening shows it flagged, with its note', await js(`const cb = [...document.querySelectorAll('#root label')].find(l => /AI prep/.test(l.textContent)).querySelector('input'); return cb.checked && document.querySelector('#root textarea[placeholder^="Details for the AI"]').value === 'Dr Lee, any weekday morning';`));
   await js(`[...document.querySelectorAll('#root label')].find(l => /AI prep/.test(l.textContent)).querySelector('input').click(); 1`);

@@ -52,7 +52,7 @@ program to `HOSTS` in `tests/lifehub-wiring.test.js` with its `mounts`
 
 | LifeHub | Firestore | Mounted by |
 |---|---|---|
-| **LifeHub – Tony** | `dashboards/lifehub` | TradeHub, Insight, Vault, Everwell, RiftIQ, OneInbox (`data-profile="tony"`); TaskHub's External Links (headless); Tony's profile in MAGI, MyList, Shield, Shruti, ORCA |
+| **LifeHub – Tony** | `dashboards/lifehub` | TradeHub, Insight, Vault, Everwell, RiftIQ, OneInbox (`data-profile="tony"`); TaskHub (`data-profile="tony"`: its External Links are the list, and the launcher stands in when they don't fit); Tony's profile in MAGI, MyList, Shield, Shruti, ORCA |
 | **LifeHub – Veda** | `dashboards/lifehub_veda` | StudyOS (`data-profile="veda"`); Veda's profile in MAGI, MyList, Shield, Shruti, ORCA |
 
 A Veda profile in any program shows the same list as StudyOS, because it is the
@@ -125,6 +125,10 @@ batched transaction as the panel, so an edit on either side shows on the other.
 | `LifeHub.remove(p, id)` / `LifeHub.reorder(p, ids)` | as the panel's delete and drag |
 | `LifeHub.reconnect()` | the host replaced its Firestore (TaskHub does when backgrounded) |
 | `LifeHub.normUrl`, `isLocalPath`, `canLocal` | the panel's own link rules |
+
+When the buttons don't fit (a phone, or a crowded row) TaskHub hides them and shows
+the `<a1-lifehub>` launcher in their place; TaskHub and Notebook, which live in the
+page itself, keep their buttons.
 
 TaskHub's header leaves out an app switched off with "Show in LifeHub", and a program
 on the PC where this device can't start one. Those buttons have no App Lock (each

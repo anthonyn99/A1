@@ -4,10 +4,9 @@
 //
 //   1. desktop: mouse-drag a program-nav button sideways
 //   2. desktop: the nav sits still under the cursor, and a plain click navigates
-//   3. phone width: a held finger drags a dropdown row (no grips: Tony, 2026-10-02)
-//   4. phone width: a quick swipe on a dropdown row does not drag
-//   5. Settings → External links: mouse-drag a row
-//   6. Veda's program dropdown still carries her own grip (untouched); her
+//   3. phone width: LifeHub's launcher stands in for the program buttons
+//   4. Settings → External links: mouse-drag a row
+//   5. Veda's program dropdown still carries her own grip (untouched); her
 //      TaskHub's lists use A1Drag since 2026-10-27
 //
 // Run: node tests/live/index-drag.live.js
@@ -32,16 +31,6 @@ async function mouseDrag(c, x, y, dx, dy, steps = 16) {
     await sleep(16);
   }
   await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + dx, y: y + dy, button: 'left', clickCount: 1 });
-  await sleep(400);
-}
-async function touchDrag(c, x, y, dy, steps = 16, holdMs = 0) {
-  await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-  if (holdMs) await sleep(holdMs);
-  for (let i = 1; i <= steps; i++) {
-    await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + (dy * i) / steps }] });
-    await sleep(16);
-  }
-  await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await sleep(400);
 }
 async function load(c, who, w, h, mobile) {
@@ -95,25 +84,18 @@ async function load(c, who, w, h, mobile) {
   await sleep(1200);
   ok('a plain click on MyJournal opens MyJournal', (await evalJs(c, 'return window._tnCurApp;')) === 'brainstormjournal', await evalJs(c, 'return window._tnCurApp;'));
 
-  console.log('\nPhone width: the dropdown');
+  console.log('\nPhone width: LifeHub stands in for the program buttons');
   await load(c, 'tony', 390, 844, true);
-  await evalJs(c, "document.getElementById('tn-dd-trigger').click(); 1");
-  await sleep(400);
-  ok('dropdown rows show no grip', await evalJs(c, "return document.querySelectorAll('#tn-dd-panel .tn-dd-item').length>3 && !document.querySelector('#tn-dd-panel .dsort-grip');"));
-  const o1 = await order(c);
-  const r1 = await rect(c, "document.querySelectorAll('#tn-dd-panel .tn-dd-item')[1]");
-  // a quick swipe on the row: the list scrolls, nothing moves
-  const l0 = await rect(c, "document.querySelector('#tn-dd-panel .tn-dd-item .dd-text')");
-  await touchDrag(c, l0.x, l0.y, r1.h * 2);
-  ok('a quick swipe on a row does not reorder', JSON.stringify(await order(c)) === JSON.stringify(o1));
-  if (!(await evalJs(c, "return getComputedStyle(document.getElementById('tn-dd-panel')).display!=='none';"))) {
-    await evalJs(c, "document.getElementById('tn-dd-trigger').click(); 1"); await sleep(400);
-  }
-  await touchDrag(c, l0.x, l0.y, r1.h * 2 + 4, 16, 400);
-  const o2 = await order(c);
-  const e2 = o1.slice(); const m = e2.splice(0, 1)[0]; e2.splice(2, 0, m);
-  ok('a held finger: row 0 dragged two rows down lands at 2 (saved order)', JSON.stringify(o2) === JSON.stringify(e2), JSON.stringify({ o1, o2 }));
-  await c.send('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(shotPath('p1b-dd-after'), Buffer.from(r.result.data, 'base64')));
+  for (let i = 0; i < 20 && !(await evalJs(c, "return !!document.querySelector('#tony-app-nav a1-lifehub').offsetWidth;")); i++) await sleep(500);
+  const shown = JSON.parse(await evalJs(c, `return JSON.stringify([...document.querySelectorAll('#tony-app-nav-inner .tn-btn')].filter(b => b.offsetWidth).map(b => b.getAttribute('data-app')));`));
+  ok('only the programs inside this page keep a button', shown.length && shown.every((a) => a === 'taskhub' || a === 'brainstormjournal'), shown);
+  const lh = await rect(c, "document.querySelector('#tony-app-nav a1-lifehub')");
+  ok('the LifeHub launcher is in the bar', lh.w >= 28 && lh.x > 0 && lh.x < 390, JSON.stringify(lh));
+  await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: lh.x, y: lh.y }] });
+  await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(900);
+  ok('a tap opens LifeHub', await evalJs(c, "const h = document.getElementById('a1-lifehub-panel'); return !!h && getComputedStyle(h).display !== 'none' && h.shadowRoot.textContent.includes('Insight');"));
+  await c.send('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(shotPath('p1b-lifehub'), Buffer.from(r.result.data, 'base64')));
 
   console.log('\nSettings: external link rows');
   await load(c, 'tony', 1440, 900, false);
@@ -136,6 +118,7 @@ async function load(c, who, w, h, mobile) {
 
   console.log('\nVeda: untouched');
   await load(c, 'veda', 390, 844, true);
+  for (let i = 0; i < 20 && !(await evalJs(c, "return [].some.call(document.querySelectorAll('#vd-dd-trigger'), (x) => x.offsetParent);")); i++) await sleep(500);
   // Her TaskHub's own lists drag with A1Drag since 2026-10-27 (both
   // TaskHubs); what stays hers is the program dropdown, with its own drag.
   await evalJs(c, "var t = [].find.call(document.querySelectorAll('#vd-dd-trigger'), function (x) { return x.offsetParent; }); if (t) t.click(); return 1;");

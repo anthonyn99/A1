@@ -1,0 +1,44 @@
+# Tony's TaskHub look
+
+Since 2027-01-01. Tony's side only; Veda's is untouched and must stay so.
+
+## Where it lives
+
+| Piece | Where |
+|---|---|
+| Every color, size and animation | `TaskHub/tony-look.css`, loaded after index.html's own styles. Bump its `?v=` in index.html when it changes. |
+| The page itself | the **first** `App()` in `index.html` (`tk` helpers just above it: `tkE`, `tkBtn`, `tkTick`, `tkChip`, `tkIc`) |
+| The add and edit popup | `ItemModal` in the same script: one sheet for Task, Event and Plan |
+| The mountains | `TkScene`, fixed behind the page |
+
+Selectors start with `.tk-` or sit under `#root` / `#tony-app-nav`, so none can reach
+Veda's side. Functions both sides call (`CR_rows`, `QA_rows`, `thDayAddBtn`, the weather
+bar) keep their old output unless Tony's side passes an option (`flat`).
+
+## The layout
+
+1. Title and the program bar; then the date, what is left today, and the tools.
+2. Weather, quote and Tesla: three cards with space between them.
+3. The week: one card per day, today wider and lavender. One day at a time on a phone.
+4. Daily habits, calendar, goals.
+
+## The program bar when it is tight
+
+When the buttons don't fit, `tn-force-lh` (or the phone media query) hides them and shows
+LifeHub's launcher. Only the programs inside this page (`.tn-core`: TaskHub and Notebook)
+keep a button. The old apps dropdown is gone.
+
+## The background
+
+`TkScene` draws the Front Range with the sun by day and the moon by night. Where it stands
+on the arc comes from `THWX.sun()` (today's sunrise and sunset from the weather already
+loaded, so it makes no request of its own). It is placed again whenever the page's
+one-minute refresh runs, with no timer of its own, and nothing in it animates forever. Below 900px wide the sun and arc are left out.
+
+## Rules to keep
+
+- Switching between View and Edit never moves a row: edit controls sit in space that is
+  always reserved (`tests/live/taskhub-edit-toggle.live.js`).
+- Motion is short (about .15 to .25 s), on `transform` and `opacity` where possible, and off
+  with reduced motion.
+- Every button has an outline. Pink marks today and what is urgent, never a main fill.

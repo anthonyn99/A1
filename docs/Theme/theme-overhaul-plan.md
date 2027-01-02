@@ -150,7 +150,7 @@ scrim, the tab-strip fade mask, rune/rank colours.
 - **Program-nav labels are lighter and NOT all caps:** weight 600, tracking
   .3px, mixed case (MAGI's .btn is 700/1px uppercase). The row holds a dozen
   programs; Tony wanted it narrower, then the names as written. That covers
-  the buttons, `#tn-mobile-select` and `#tn-dd-trigger`.
+  the buttons.
 
 **What phase 1 left for later (deliberately)**
 - **The dead cooking CSS (index.html `<style>` right after the Veda header
@@ -435,8 +435,6 @@ covers the jsdom behaviour and checks that every copy is byte-identical
 - `function App(){` appears twice. Tony's is the FIRST. Range-limit edits
   between `function App(){` and
   `ReactDOM.render(React.createElement(Root),document.getElementById("root"));`.
-- The program-nav dropdown panel (`#tn-dd-panel`) is appended to `<body>`, so
-  it does NOT inherit `--tn-*` from the nav. Its fallbacks are the real colours.
 - Python one-off edit scripts: write them with the Write tool, not a bash
   heredoc. Heredocs mangle `\u` escapes (memory `heredoc-mangles-escapes`).
 

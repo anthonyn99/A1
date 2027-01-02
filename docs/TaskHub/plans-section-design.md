@@ -222,7 +222,7 @@ Five integration points. Keep changes to existing code minimal and surgical.
 1. **Root div** — add `<div id="plans-root" style="display:none">` alongside the
    other roots, with its own `<script>` block.
 2. **Tony's nav** — add a `.tn-btn` with `data-app="plans"` in `#tony-app-nav`
-   (line ~4843), plus a matching `<option>` in `#tn-mobile-select`. Add a `plans`
+   (line ~4843), with the class `tn-core` if it opens inside this page. Add a `plans`
    branch to `window._tonyNav` (line ~26872).
 3. **Veda's nav** — add a button to the Veda header row (the `veda-hbtns` block,
    line ~12574) calling `window._vedaNav('plans')`, and add a `plans` branch to

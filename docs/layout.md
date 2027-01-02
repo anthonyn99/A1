@@ -68,7 +68,7 @@ reason) live outside it.
 | `Shared/` | Files every program loads: `scrollbar.js`, `popups.js`, `controls.js`, `dragsort.js`, `resizegrip.js`, `hoverfx.js`, `apphead.js`, `profilepick.js`, `tabsync.js`, `sweep.js`, `tni.js`, `catdebrief.js`, `debriefruns.js`, `feedcache.js` (a collection cached on the device, only changes read: Insight, Finance, Wellness), `magibrief.js` (generated from magi.html by `tools/build-magibrief.js`; never edit it). A1-Priv and StudyOS load them by URL (`https://anthonyn99.github.io/A1/Shared/...`). |
 | `Shield/` | The Shield desktop agent in `desktop/` (Tauri; its installer workflow builds from there). |
 | `Shruti/` | Everything of Shruti but its page: its modules in `app/`, books, media, tools, tests, docs, worker. |
-| `TaskHub/` | TaskHub's own scripts (`taskhub-merge.js`). |
+| `TaskHub/` | TaskHub's own scripts and styles (`taskhub-merge.js`; `tony-look.css`, the look of Tony's side). |
 | `tests/` | Every A1 test suite; `tests/live/` drives a real browser. `node tests/run-all.js` runs them all. |
 | `tools/` | Scripts run by hand or by a scheduled task, e.g. `tools/trading-auto-launch/launch.py` (the TradingAutoLaunch and TradingDailyAnalysis tasks). |
 | `V1/` | Veda's programs (below). |
