@@ -55,7 +55,7 @@ const LIB = `
   };
   window.__plong=function(B){ var w=document.createTreeWalker(B,NodeFilter.SHOW_TEXT), n, a=[]; while(n=w.nextNode()) a.push(n);
     a.forEach(function(n){ var t=n.data.trim(), p=n.parentElement; if(t.length<12||!/[a-z]{3}.* /i.test(t)||!p||p.closest('button,summary,th,svg,option,select,label,textarea,[contenteditable],time,[class*=pill],[class*=badge],[role=tab]')||/\\d{1,2}:\\d\\d|\\bago\\b/.test(t)) return; n.data=t+' '+t+' '+t; }); };
-  window.__pclose=function(){ for(var i=0;i<6;i++){ var B=__ptop(); if(!B) return 1; var x=[...B.querySelectorAll('button')].find(function(k){return k.getClientRects().length&&/^(close|cancel|not now|no\\b|×|✕)/i.test((k.getAttribute('aria-label')||k.textContent).trim());}); if(x) x.click(); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); } return !__ptop(); };
+  window.__pclose=function(){ for(var i=0;i<6;i++){ var B=__ptop(); if(!B) return 1; var x=[...B.querySelectorAll('button')].find(function(k){return k.getClientRects().length&&/^(close|cancel|not now|no\\b|×|✕)/i.test((k.getAttribute('aria-label')||k.textContent).trim());}); if(x) x.click(); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); if(__ptop()===B&&B.parentElement) ['pointerdown','mousedown','pointerup','mouseup','click'].forEach(function(k){ B.parentElement.dispatchEvent(new MouseEvent(k,{bubbles:true})); }); } return !__ptop(); };
   window.__pkey=function(b){ return [...b.attributes].filter(function(a){return /^data-/.test(a.name)&&!/hover|help/.test(a.name);}).map(function(a){return a.name;}).sort().join(',')+'|'+String(b.className).replace(/is-[\\w-]+|active|on\\b/g,'').trim()+'|'+(b.attributes.length<4?(b.getAttribute('aria-label')||b.textContent).trim().slice(0,18):''); };
   window.__pbtns=function(){ var R=document.querySelector('#tradeboard-root'); return [...R.querySelectorAll('button,[role=button],a[data-ticker],tr[tabindex],[data-ncx-event],[data-ncx-strat]')].filter(function(b){ return b.getClientRects().length&&!b.disabled&&!b.closest('.tb-side,.tb-sidebar,nav,.nq-launch,.nq-panel,.nq-scrim,.a1-edge,.tb-bottomnav,[data-nq-dock],#nbk,.nbk')&&!/^(a1-edge|nq-)/.test(String(b.className))&&!b.matches('[role=tab],[data-navid],[data-lay-help],[data-tb-help],[data-act],[data-nq-launch],[data-nq-mic]')&&!/lock|delete|remove|sign out|download|export|fullscreen|full screen/i.test((b.getAttribute('aria-label')||'')+' '+b.textContent.slice(0,40)); }); };`;
 
@@ -71,11 +71,10 @@ const LIB = `
       console.log('\n' + w + ' px');
       await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, screenWidth: w, screenHeight: h, deviceScaleFactor: 1, mobile: touch });
       await c.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: 5 });
-      await boot(); await js(LIB + ' return 1;');
-      const done = new Set(); let n = 0;
+      await boot(); await js(LIB + ` var i=document.querySelector('.tbi-scrim,.tbi'); if(i) i.remove(); return 1;`);
+      const done = new Set(); let n = 0, stuck = false;
       const check = async (where) => {
-        if (process.env.DEBUG) { const o = await js(`var B=__ptop(); return B&&!B.className?B.outerHTML.slice(0,300)+' IN '+(B.parentElement||{}).className:'';`); if (o) console.log('  odd popup: ' + o); }
-        const key = await js(`var B=__ptop(); return B?(B.className+'|'+[...B.attributes].filter(function(a){return /^data-/.test(a.name);}).map(function(a){return a.name;}).join()+'|'+((B.querySelector('.ncx-dtitle,h2,h3,b')||{}).textContent||'').slice(0,24)):'';`);
+        const key = await js(`var B=__ptop(); return B?((B.className||B.id||(B.parentElement||{}).className)+'|'+[...B.attributes].filter(function(a){return /^data-/.test(a.name);}).map(function(a){return a.name;}).join()+'|'+((B.querySelector('.ncx-dtitle,h2,h3,b')||B).textContent||'').slice(0,24)):'';`);
         if (!key) return false;
         if (!done.has(key)) {
           done.add(key); n++;
@@ -89,16 +88,18 @@ const LIB = `
           if (uniq.length) { fail++; console.log(`  FAIL ${where}: ${key.slice(0, 90)}`); for (const x of uniq.slice(0, 14)) console.log('         ' + x); } else { pass++; console.log(`  ok   ${where}: ${key.slice(0, 90)}`); }
         }
         await js('return __pclose();'); await sleep(260);
-        if (await js('return !!__ptop();')) { await sleep(400); await js('return __pclose();'); }
+        if (await js('return !!__ptop();')) { await sleep(400); await js('return __pclose();'); await sleep(300); }
+        if (await js('return !!__ptop();')) { console.log('       would not close, the page starts again: ' + key.slice(0, 70)); stuck = true; }
         return true;
       };
-      const crawl = async (where, back) => {
+      const fresh = async (t) => { await boot(); await js(LIB + ` var i=document.querySelector('.tbi-scrim,.tbi'); if(i) i.remove(); return 1;`); await tab(t); await sleep(t === 'cortex' ? 2200 : 1300); };
+      const crawl = async (where, back, t0) => {
         const tried = new Set();
         for (let i = 0; i < 70; i++) {
           const k = await js(`var t=${JSON.stringify([...tried])}; var b=__pbtns().find(function(x){return t.indexOf(__pkey(x))<0;}); if(!b) return ''; var k=__pkey(b); b.scrollIntoView({block:'center'}); __press(b); return k||'?';`);
           if (!k) break;
           tried.add(k); await sleep(420);
-          if (!(await check(where))) { if (!(await js(back.test))) await back.go(); }
+          if (!(await check(where)) || stuck) { if (stuck || !(await js(back.test))) { if (stuck) { stuck = false; await fresh(t0); } await back.go(); } }
         }
       };
       for (const t of process.env.TAB ? [process.env.TAB] : ['cortex', 'portfolio', 'market', 'charts', 'scanner', 'trading', 'journal', 'catalysts', 'control', 'news', 'analysis']) {
@@ -106,8 +107,8 @@ const LIB = `
         for (const [name, open] of EXTRA[t] || []) { await js(open); if (await until('!!__ptop()', 6000)) { await sleep(700); await check(name); } else { fail++; console.log('  FAIL ' + name + ' did not open'); } }
         if (t === 'cortex') {
           const subs = await js(`return [...document.querySelectorAll('[data-ncx-sub]')].map(function(b){return b.dataset.ncxSub;});`);
-          for (const s of subs) { const go = async () => { await js(`var b=document.querySelector('[data-ncx-sub="${s}"]'); if(b) b.click(); return 1;`); await sleep(1100); }; await go(); await crawl('Helios ' + s, { test: `return !!document.querySelector('[data-ncx-sub="${s}"].is-on');`, go }); }
-        } else await crawl(t, { test: `return !!document.querySelector('.tb-navtab[data-navid="${t}"]');`, go: async () => { await boot(); await js(LIB + ' return 1;'); await tab(t); await sleep(1300); } });
+          for (const s of subs) { const go = async () => { if (!(await js('return !!document.querySelector("[data-ncx-sub]");'))) await fresh(t); await js(`var b=document.querySelector('[data-ncx-sub="${s}"]'); if(b) b.click(); return 1;`); await sleep(1100); }; await go(); await crawl('Helios ' + s, { test: `return !!document.querySelector('[data-ncx-sub="${s}"].is-on');`, go }, t); }
+        } else await crawl(t, { test: `return !!document.querySelector('.tb-navtab[data-navid="${t}"]');`, go: () => fresh(t) }, t);
       }
       console.log(`  ${n} popups read`);
     }
