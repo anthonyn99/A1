@@ -13,20 +13,21 @@ export const CAPS = {
   coinbase: 5000,   // crypto candles and 24-hour stats, no key (B1)
   public: 5000,
   yahoo: 5000,
-  'yahoo-crumb': 2000,   // R7's cookie + crumb routes (lib/stock.js): their own line, so a refusal there never skips the bars chain
-  cboe: 500,
+  // This worker's own tries at two sites that refuse Cloudflare (2027-01-02): their own lines, so 'yahoo-crumb' and 'nasdaq'
+  // say how the PC that reads them for everyone is doing (lib/macro.js noteCalls). Control does not list these two.
+  'yahoo-direct': 2000,
+  'nasdaq-direct': 2000,
+  'alpaca-options': 4000, // option chains, about 20 calls each, at most twice a symbol a day; its failure must never inhibit the main feed
   'debrief-news': 500,
   'debrief-bing': 500,
-  'debrief-gdelt': 150,
   treasury: 500,    // official daily yield CSV; used when FRED has not published the latest rates
   'treasury-month': 500, // separate current-month file when the annual archive is unavailable
   'widget-rows': 700, // the phone widget's open route (lib/widget-rows.js): each build is about 5 calls, edge-cached 60 s
   'cnbc-chart': 4000, // the futures', dollar's and VIX's minutes while Yahoo has none (2026-12-24), edge-cached 60 s a symbol
   cnbc: 3000,       // live 2- and 10-year yields (Tradeweb, no key; 2026-12-03), edge-cached 60 s: about one call a minute at most
   sec: 2000,
-  nasdaq: 2000,     // the dossier's analyst pages (no key)
   alphavantage: 20, // free: 25 a day
-  tiingo: 400,      // free: 1,000 a day
+  tiingo: 400,      // free: 1,000 a day and 50 an hour (providers/others.js HOUR_CAP)
   groq: 90,         // free: 100 a day (its own header says so; 1,000 until late 2026)
   // Iris's other fast-lane providers (lib/ai.js); each is skipped without its key.
   openrouter: 40,   // free models: 50 a day without credits

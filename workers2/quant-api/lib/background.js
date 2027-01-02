@@ -15,6 +15,7 @@
 import { json } from './http.js';
 import { nyClock } from './time.js';
 import { isTradingDay, addDays } from './holidays.js';
+import { Ledger } from './ledger.js';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 export const IDS = ['mkt:ff', 'mkt:effr', 'mkt:fomc', 'mkt:vol', 'mkt:pc', 'mkt:cot', 'mkt:auc'];
@@ -139,6 +140,9 @@ export function missingPc(b, now) {
   return sessionsBack(now, KEEP_PC).filter((d) => !have.has(d));
 }
 
+/** Each part's source as Control ▸ Data & AI lists it (A1-Priv TradeHub/data/feeds.js). */
+export const SOURCE = { 'mkt:ff': 'yahoo-futures', 'mkt:effr': 'nyfed', 'mkt:fomc': 'fed-calendar', 'mkt:vol': 'cboe', 'mkt:pc': 'cboe', 'mkt:cot': 'cftc', 'mkt:auc': 'treasury-auctions' };
+
 /* ── reading ── */
 async function get(url, as, fetchFn) {
   const r = await fetchFn(url, { headers: { 'user-agent': UA, accept: as === 'json' ? 'application/json' : '*/*' }, signal: AbortSignal.timeout(12_000) });
@@ -173,18 +177,27 @@ export async function stored(env) {
   const rows = (await env.DB.prepare("SELECT id, at, body FROM macro_series WHERE id LIKE 'mkt:%'").all()).results || [];
   return Object.fromEntries(rows.map((r) => [r.id, { at: null, ...parse(r.body, {}), try: r.at }]));
 }
+/** What was asked, counted and noted like every other source's calls; a source with two parts is as good as its worse one. */
+async function report(env, asked, now) {
+  if (!asked.length) return;
+  const L = await Ledger.load(env, now);
+  for (const x of asked.sort((a, b) => b.ok - a.ok)) { if (x.n) L.spend(x.p, x.n); L.note(x.p, x.ok, x.status, x.ok ? x.ms / Math.max(1, x.n) : null, x.why); }
+  await L.flush();
+}
 /** The cron's work. → null on the minutes it does not look, else { asked, failed }. */
 export async function tick(env, now = Date.now(), { fetchFn = fetch, force = false } = {}) {
   if (!force && new Date(now).getUTCMinutes() % 30 !== 7) return null;
   const have = await stored(env), ids = due(have, now), failed = {};
-  const put = [];
+  const put = [], asked = [];
   await Promise.all(ids.map(async (id) => {
-    const had = have[id] || null, { try: _t, ...kept } = had || {};
-    let body;
-    try { body = { ...(await READ[id](now, had, fetchFn)), at: now }; } catch (e) { failed[id] = e.message || String(e); body = { ...kept, err: failed[id].slice(0, 120) }; }
+    const had = have[id] || null, { try: _t, ...kept } = had || {}, t0 = Date.now();
+    let body, n = 0, status = 200;
+    try { body = { ...(await READ[id](now, had, (...a) => { n++; return fetchFn(...a); })), at: now }; } catch (e) { failed[id] = e.message || String(e); status = e.status || null; body = { ...kept, err: failed[id].slice(0, 120) }; }
+    asked.push({ p: SOURCE[id], n, ok: !failed[id], status, ms: Date.now() - t0, why: failed[id] });
     put.push(env.DB.prepare('INSERT INTO macro_series (id, at, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, body = excluded.body').bind(id, now, JSON.stringify(body)));
   }));
   if (put.length) await env.DB.batch(put);
+  await report(env, asked, now).catch(() => {});
   return { asked: ids.sort(), failed };
 }
 

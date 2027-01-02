@@ -95,8 +95,8 @@ export function cleanRows(id, list) {
   const ok = list.every((r, i) => Array.isArray(r) && r.length === 2 && isDay(r[0]) && Number.isFinite(r[1]) && (!i || r[0] > list[i - 1][0]));
   return ok ? list : null;
 }
-/** The sites the courier reads and reports its calls to (POST /macro `calls`). */
-export const CALLERS = ['fred', 'alfred'];
+/** The sites the PC (or GitHub) reads and reports its calls to, in POST /macro, /summary and /earnings/days (`calls`). */
+export const CALLERS = ['fred', 'alfred', 'nasdaq', 'yahoo-crumb'];
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 /** The courier's calls as ledger entries: counted, each good answer time sampled, the last answer kept as the health row. */
 export async function noteCalls(env, calls, now = Date.now()) {

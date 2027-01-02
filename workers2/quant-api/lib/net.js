@@ -1,13 +1,14 @@
 // Calling an outside provider: the ledger first (skip window, cap), a
-// timeout, one retry on 429 honouring Retry-After up to 2 s, and the answer
+// timeout, one retry on 429 honoring Retry-After up to 2 s, and the answer
 // recorded in provider health. Throws a ProviderError on any failure so the
 // chain moves to the next source.
 
 export const UA_BROWSER = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
+export const NO_HINT_S = 0.8;
 export const QUOTE_TIMEOUT = 4000, BARS_TIMEOUT = 10000;
 
 export class ProviderError extends Error {
-  constructor(provider, message, status) { super(message); this.provider = provider; this.status = status; }
+  constructor(provider, message, status) { super(message); this.provider = String(provider).replace(/-direct$/, ''); this.status = status; }
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -27,7 +28,7 @@ export async function call(L, provider, url, { headers, timeout = QUOTE_TIMEOUT,
       r = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(timeout) });
       status = r.status;
       if (r.status !== 429 || attempt) break;
-      const ra = Number(r.headers.get('retry-after'));
+      const h = r.headers.get('retry-after'), ra = h == null || h === '' ? NO_HINT_S : Number(h);   // Coinbase sends none
       if (!(ra >= 0 && ra <= 2)) break;
       await wait(ra * 1000);
     }

@@ -110,17 +110,21 @@ export async function insiders(L, env, sym, now) {
 }
 
 /* ── Nasdaq (no key) ─────────────────────────────────────────────────────── */
-const nq = (L, path) => call(L, 'nasdaq', `${NQ}/${path}`, { headers: NQ_HEADERS });
+const nq = (L, path) => call(L, 'nasdaq-direct', `${NQ}/${path}`, { headers: NQ_HEADERS });
 
 /** analyst/{sym}/targetprice → low / mean / high target and the buy / hold / sell counts. */
 export async function target(L, sym) {
-  const j = await nq(L, `${enc(sym)}/targetprice`);
+  const f = targetFacts(await nq(L, `${enc(sym)}/targetprice`));
+  if (!f) throw noteBad(L, 'nasdaq-direct', 'no target for ' + sym);
+  return f;
+}
+/** Nasdaq's targetprice answer → its facts, or null without one (the PC posts the same answer: lib/stock.js). */
+export function targetFacts(j) {
   const c = j && j.data && j.data.consensusOverview;
-  if (!c) throw noteBad(L, 'nasdaq', 'no target for ' + sym);
-  return {
+  return c ? {
     targetLow: num(c.lowPriceTarget), targetMean: num(c.priceTarget), targetHigh: num(c.highPriceTarget),
     ratings: [c.buy, c.hold, c.sell].every((x) => num(x) != null) ? { buy: num(c.buy), hold: num(c.hold), sell: num(c.sell) } : null,
-  };
+  } : null;
 }
 /** analyst/{sym}/earnings-date → the next report's date (parsed from its sentence). */
 export async function earningsDate(L, sym) {
@@ -133,7 +137,9 @@ export async function earningsDate(L, sym) {
 }
 /** analyst/{sym}/estimate-momentum → revisions over four weeks and the year's consensus a month ago vs now. */
 export async function estimates(L, sym) {
-  const j = await nq(L, `${enc(sym)}/estimate-momentum`);
+  return estimatesFacts(await nq(L, `${enc(sym)}/estimate-momentum`));
+}
+export function estimatesFacts(j) {
   const d = j && j.data;
   if (!d || !d.estimatesChanged) return { revisions: null };
   const e = d.estimatesChanged, c = d.changeInConsensus || {};

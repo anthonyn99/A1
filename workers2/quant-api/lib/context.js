@@ -1,8 +1,8 @@
 // Phase 13 (A1-Priv docs/TradeHub/quant/phase-13.md): the options and earnings
 // context (the macro figures are lib/macro.js). All in D1 (migrations/0012_context.sql).
 //
-//   GET  /options?symbol=X     { chain, ivLog, calls, cached, label }   CBOE's delayed chain, compact;
-//                              at most 2 CBOE calls a symbol a New York day (MAX_CALLS), and a fetch
+//   GET  /options?symbol=X     { chain, ivLog, calls, cached, label }   Alpaca's delayed chain, compact;
+//                              at most 2 reads a symbol a New York day (MAX_CALLS), and a fetch
 //                              only when the cached one is older than REFRESH_MS; the 30-day IV is
 //                              logged once a day (iv_log)
 //   GET  /earnings?symbols=A,B { reports: { SYM: [{ day, time, eps, est }] } }   no outside call
@@ -18,6 +18,7 @@ import { fail, json } from './http.js';
 import { Ledger } from './ledger.js';
 import { ProviderError } from './net.js';
 import { bodyOf, symOf } from './charts.js';
+import { noteCalls } from './macro.js';
 import { nyDate, nyClock } from './time.js';
 import * as O from '../providers/options.js';
 import { parseEarnings } from '../providers/macro.js';
@@ -38,7 +39,7 @@ const batch = (env, stmts) => (env.DB.batch ? env.DB.batch(stmts) : (async () =>
 const parse = (s) => { try { return JSON.parse(s); } catch (e) { return null; } };
 
 /** Whether a cached chain is used as it is: fetched today (New York) and either
- *  fresh enough or at today's CBOE allowance. */
+ *  fresh enough or at today's allowance. */
 export function useCached(row, now) {
   if (!row) return false;
   if (row.day !== nyDate(now)) return false;
@@ -53,9 +54,9 @@ export async function getOptions(env, url) {
   const row = await guarded(env.DB.prepare('SELECT * FROM options_cache WHERE symbol = ?').bind(sym).first());
   const readLog = async () => ((await env.DB.prepare('SELECT day, iv FROM iv_log WHERE symbol = ? ORDER BY day DESC LIMIT ?').bind(sym, IV_KEEP).all()).results || []).reverse();
   if (useCached(row, now)) return json({ ok: true, chain: parse(row.body), ivLog: await readLog(), calls: row.calls, cached: true, label: LABEL });
-  if (!O.canAsk(sym)) return json({ ok: true, chain: row ? parse(row.body) : null, ivLog: await readLog(), calls: 0, cached: !!row, label: LABEL, note: 'CBOE options are not asked for this symbol' });
+  if (!O.canAsk(sym)) return json({ ok: true, chain: row ? parse(row.body) : null, ivLog: await readLog(), calls: 0, cached: !!row, label: LABEL, note: 'Options are not asked for this symbol' });
   // Reserve the call first, in one statement: two requests at once cannot both pass the cap, and a
-  // failed fetch still uses its call (and waits REFRESH_MS), so a ticker CBOE cannot answer costs at most 2 a day.
+  // failed fetch still uses its call (and waits REFRESH_MS), so a ticker without options costs at most 2 a day.
   const won = await env.DB.prepare("INSERT INTO options_cache (symbol, day, at, calls, body) VALUES (?, ?, ?, 1, 'null') ON CONFLICT (symbol) DO UPDATE SET "
     + 'calls = CASE WHEN options_cache.day = excluded.day THEN options_cache.calls + 1 ELSE 1 END, day = excluded.day, at = excluded.at '
     + 'WHERE options_cache.day <> excluded.day OR (options_cache.calls < ? AND options_cache.at <= ?)').bind(sym, today, now, MAX_CALLS, now - REFRESH_MS).run();
@@ -66,8 +67,8 @@ export async function getOptions(env, url) {
   const calls = row && row.day === today ? row.calls + 1 : 1;
   const L = await Ledger.load(env, now);
   let chain = null, note = null;
-  try { chain = await O.chain(L, sym, now); }
-  catch (e) { if (!(e instanceof ProviderError)) throw e; note = 'CBOE: ' + e.message; }
+  try { chain = await O.chain(L, env, sym, now); }
+  catch (e) { if (!(e instanceof ProviderError)) throw e; note = 'Alpaca options: ' + e.message; }
   await L.flush();
   if (!chain) return json({ ok: true, chain: row ? parse(row.body) : null, ivLog: await readLog(), calls, cached: !!(row && parse(row.body)), stale: !!(row && parse(row.body)), label: LABEL, note });
   const stmts = [env.DB.prepare('UPDATE options_cache SET body = ? WHERE symbol = ?').bind(JSON.stringify(chain), sym)];
@@ -145,5 +146,6 @@ export async function postEarningsDays(env, req) {
     stored += rows.length; days.push(d.day);
   }
   if (stmts.length) await guarded(batch(env, stmts));
+  if (days.length) await noteCalls(env, { nasdaq: { n: days.length, last: { ok: true } } }, now);
   return json({ ok: true, stored, days, refused });
 }

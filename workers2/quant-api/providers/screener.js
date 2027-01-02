@@ -49,9 +49,9 @@ export async function shares(L, cache, now = Date.now(), env = null) {
   if (hit && hit.at && now - hit.at < WEIGHTS_S * 1000 && hit.map) return hit.map;
   const kept = env && await held(env);
   if (kept) { if (cache) await cache.put(KEY, { at: now, map: kept }, HELD_S); return kept; }
-  const j = await call(L, 'nasdaq', SHARES_URL, { headers: { 'user-agent': UA_BROWSER, accept: 'application/json' }, timeout: 15000 });
+  const j = await call(L, 'nasdaq-direct', SHARES_URL, { headers: { 'user-agent': UA_BROWSER, accept: 'application/json' }, timeout: 15000 });
   const rows = j && j.data && (j.data.rows || (j.data.table && j.data.table.rows));
-  if (!Array.isArray(rows) || !rows.length) throw noteBad(L, 'nasdaq', 'the screener had no rows');
+  if (!Array.isArray(rows) || !rows.length) throw noteBad(L, 'nasdaq-direct', 'the screener had no rows');
   const map = sharesFrom(rows);
   if (cache) await cache.put(KEY, { at: now, map }, WEIGHTS_S);
   return map;

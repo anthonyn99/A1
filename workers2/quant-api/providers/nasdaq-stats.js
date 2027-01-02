@@ -60,7 +60,7 @@ export function statsFrom({ summary, info, forecast, short, metric } = {}) {
 
 /** One symbol's stats from the free routes (≤ 5 calls). Each route that fails is left out. */
 export async function stats(L, env, sym) {
-  const get = (path) => call(L, 'nasdaq', `${NQ}/${path}`, { headers: H }).then((j) => (j && j.data) || null).catch(() => null);
+  const get = (path) => call(L, 'nasdaq-direct', `${NQ}/${path}`, { headers: H }).then((j) => (j && j.data) || null).catch(() => null);
   const [summary, info, forecast, short, metric] = await Promise.all([
     get(`quote/${enc(sym)}/summary?assetclass=stocks`), get(`quote/${enc(sym)}/info?assetclass=stocks`),
     get(`analyst/${enc(sym)}/earnings-forecast`), get(`quote/${enc(sym)}/short-interest?assetClass=stocks`),

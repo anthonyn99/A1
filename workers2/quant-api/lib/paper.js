@@ -32,6 +32,8 @@ import { nyClock } from './time.js';
 import { isTradingDay } from './holidays.js';
 
 export const PAPER_HOST = 'https://paper-api.alpaca.markets';
+/** The list of option contracts, read only (providers/options.js GETs it for the open interest). */
+export const CONTRACTS = PAPER_HOST + '/v2/options/contracts';
 export const TYPES = ['market', 'limit', 'stop', 'stop_limit', 'trailing_stop'], SIDES = ['buy', 'sell'], TIFS = ['day', 'gtc'], CLASSES = ['simple', 'bracket', 'oco', 'oto'];
 export const WHO = ['tony', 'neo'];
 export const ORDER_SESSIONS = ['night', 'all_day'];   // Webull's NIGHT and ALL_DAY (Batch 5 D2); Alpaca refuses them in place()

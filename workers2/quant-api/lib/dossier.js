@@ -25,7 +25,8 @@ import * as F from '../providers/fundamentals.js';
 
 const HOUR = 3600_000, DAY = 24 * HOUR;
 export const DOSSIER_CALLS = 6, FUND_MAX = 25, IDEAS_KEEP = 30, IDEAS_BYTES = 200_000, SHORT_MAX = 3000, SHORT_KEEP_DAYS = 60;
-export const TTL = { calendar: 6 * HOUR, metric: DAY, target: DAY, recommendation: DAY, surprises: DAY, insiders: DAY, estimates: DAY, sec: 7 * DAY };
+// Targets and estimates are Nasdaq's, which refuses Cloudflare: the PC brings them about every 20 hours (lib/stock.js).
+export const TTL = { calendar: 6 * HOUR, metric: DAY, target: 2 * DAY, recommendation: DAY, surprises: DAY, insiders: DAY, estimates: 2 * DAY, sec: 7 * DAY };
 export const FUND_TTL = 7 * DAY;
 // The order parts are refreshed in when the call budget runs short: what changes most first.
 export const PART_ORDER = ['calendar', 'metric', 'target', 'recommendation', 'surprises', 'insiders', 'estimates', 'sec'];

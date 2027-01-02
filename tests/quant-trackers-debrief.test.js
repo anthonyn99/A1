@@ -133,19 +133,19 @@ test('Bing items name their real outlet and address, not bing.com', async () => 
   assert.equal(s.url, 'https://www.reuters.com/markets/mu-1');
 });
 
-test('a failed Google News read falls back to Bing RSS before GDELT', async (t) => {
+test('a failed Bing read falls back to Google News, and nothing after it', async (t) => {
   const { fetchSources } = await load('lib/debrief-search.js');
   const called = [];
   t.mock.method(globalThis, 'fetch', async (raw) => {
     const host = new URL(raw).hostname;
     called.push(host);
-    if (host === 'news.google.com') throw new Error('timeout');
-    assert.equal(host, 'www.bing.com');
+    if (host === 'www.bing.com') throw new Error('timeout');
+    assert.equal(host, 'news.google.com');
     return new Response('<rss>' + article('Morning shipping report - Wire', 'https://example.com/morning', new Date().toUTCString()) + '</rss>');
   });
   const rows = await fetchSources(ledger(), 'Morning shipping', Date.now());
   assert.equal(rows.length, 1);
-  assert.deepEqual(called, ['news.google.com', 'www.bing.com']);
+  assert.deepEqual(called, ['www.bing.com', 'news.google.com']);
 });
 
 test('overlapping Debrief requests share one refresh and subsequent reads use the cache', async (t) => {
@@ -162,7 +162,7 @@ test('overlapping Debrief requests share one refresh and subsequent reads use th
   let calls = 0, respond, started;
   const gate = new Promise((resolve) => { started = resolve; });
   t.mock.method(globalThis, 'fetch', async (url) => {
-    assert.match(url, /^https:\/\/news\.google\.com\/rss\/search\?/);
+    assert.match(url, /^https:\/\/www\.bing\.com\/news\/search\?/);
     calls++;
     started();
     return new Promise((resolve) => { respond = resolve; });

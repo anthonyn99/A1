@@ -10,7 +10,7 @@
 //
 // A refused crumb (401 / 403) is read again once, then the call fails as a
 // ProviderError like any other source (the page falls back to Nasdaq / Finnhub).
-// Ledger line `yahoo-crumb` (lib/ledger.js CAPS), apart from `yahoo`: a refusal here
+// Ledger line `yahoo-direct` (lib/ledger.js CAPS), apart from `yahoo`: a refusal here
 // (Yahoo blocking a route, an unknown symbol) never puts the bars chain in its skip window.
 import { call as call0, noteBad as noteBad0, ProviderError, UA_BROWSER, BARS_TIMEOUT } from '../lib/net.js';
 import { ysym } from './yahoo.js';
@@ -21,7 +21,7 @@ const Q2 = 'https://query2.finance.yahoo.com';
 const SESSION_KEY = 'https://quant-api.cache/yahoo-session';
 const H = { 'user-agent': UA_BROWSER, accept: 'application/json' };
 const enc = encodeURIComponent;
-export const PROVIDER = 'yahoo-crumb';
+export const PROVIDER = 'yahoo-direct';
 const call = (L, _p, url, o) => call0(L, PROVIDER, url, o);
 const noteBad = (L, _p, msg) => noteBad0(L, PROVIDER, msg);
 

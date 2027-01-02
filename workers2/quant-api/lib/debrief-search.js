@@ -51,37 +51,23 @@ export function readNewsRss(xml, now) {
   }), now);
 }
 
+/** Bing's news feed, then Google's. Google turns Cloudflare away most of the time (HTTP 503, 2027-01-02), so it only backs
+ *  Bing up. GDELT, the third, never answered once (one request every 5 seconds for all of Cloudflare) and is gone. */
+const FEEDS = [
+  ['debrief-bing', (query) => 'https://www.bing.com/news/search?' + new URLSearchParams({ q: query, format: 'rss' })],
+  ['debrief-news', (query) => 'https://news.google.com/rss/search?' + new URLSearchParams({ q: query + ' when:3d', hl: 'en-US', gl: 'US', ceid: 'US:en' })],
+];
 export async function fetchSources(L, query, now) {
-  const p = new URLSearchParams({ q: query + ' when:3d', hl: 'en-US', gl: 'US', ceid: 'US:en' });
   let answered = false;
-  try {
-    const xml = await call(L, 'debrief-news', 'https://news.google.com/rss/search?' + p, { text: true, timeout: 8000 });
-    const rows = readNewsRss(xml, now);
-    if (rows.length) return rows;
-    answered = true;
-  } catch {}
-  try {
-    const p = new URLSearchParams({ q: query, format: 'rss' });
-    const xml = await call(L, 'debrief-bing', 'https://www.bing.com/news/search?' + p, { text: true, timeout: 8000 });
-    const rows = readNewsRss(xml, now);
-    if (rows.length) return rows;
-    answered = true;
-  } catch {}
-  // GDELT's date is when it indexed the story. Never present it as publication time.
-  try {
-    const keywords = query.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/)
-      .filter((s) => !/^(latest|updates?|news|today|recent)$/i.test(s)).slice(0, 12).join(' ');
-    if (!keywords) return [];
-    const params = new URLSearchParams({ query: keywords + ' sourcelang:english', mode: 'artlist', format: 'json', maxrecords: '20', timespan: '3d', sort: 'HybridRel' });
-    const data = await call(L, 'debrief-gdelt', 'https://api.gdeltproject.org/api/v2/doc/doc?' + params, { timeout: 8000 });
-    return selectSources((data.articles || []).map((a) => ({
-      title: a.title, url: a.url, publisher: a.domain, indexed: true,
-      at: Date.parse(String(a.seendate || '').replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, '$1-$2-$3T$4:$5:$6Z')),
-    })), now);
-  } catch {
-    if (answered) return [];
-    throw new Error('News feeds unavailable');
+  for (const [id, url] of FEEDS) {
+    try {
+      const rows = readNewsRss(await call(L, id, url(query), { text: true, timeout: 8000 }), now);
+      if (rows.length) return rows;
+      answered = true;
+    } catch {}
   }
+  if (answered) return [];
+  throw new Error('News feeds unavailable');
 }
 
 // A title that says whether someone still holds a post must come from a cited headline, never from the model's memory

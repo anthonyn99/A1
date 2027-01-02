@@ -12,6 +12,7 @@
 // A halt is one key, ticker + minute, so the same halt never alerts twice and the next pause of that stock does.
 import { configOf, fire, standingRules, ruleOf, push, pageUrl } from './alerts.js';
 import { nyClock } from './time.js';
+import { noteHealth } from './ledger.js';
 
 export const NASDAQ_URL = 'https://www.nasdaqtrader.com/rss.aspx?feed=tradehalts';
 export const NYSE_URL = 'https://www.nyse.com/api/trade-halts/current/download';
@@ -131,12 +132,22 @@ export async function currentHalts(env, now = Date.now()) {
   try { const r = await env.DB.prepare("SELECT v FROM meta WHERE k = 'halts'").first(); return r ? activeOf(parse(r.v, {}).list, now) : {}; } catch (e) { return {}; }
 }
 
+/** How the feed answered, for Control ▸ Data & AI: when that changed, else every half hour (it is read every minute). */
+export const TOLD_MS = 30 * 60_000;
+let said = { ok: null, at: 0 };
+async function told(env, ok, why, now) {
+  if (said.ok === ok && now - said.at < TOLD_MS) return;
+  said = { ok, at: now };
+  await noteHealth(env, 'nasdaq-halts', ok, ok ? 200 : null, null, why, now).catch(() => {});
+}
+
 /** The cron's work → { error } or { from, halts, changed, learned, fired }. */
 export async function watch(env, now = Date.now(), { send = push, fetchFn = fetch } = {}) {
   const meta = new Map(((await env.DB.prepare("SELECT k, v FROM meta WHERE k IN ('alert_cfg', 'halts')").all()).results || []).map((r) => [r.k, r.v]));
   const cfg = configOf(parse(meta.get('alert_cfg'), {})), on = cfg.kinds.halt !== false, had = parse(meta.get('halts'), null);
   let got;
-  try { got = await readFeed(fetchFn, now); } catch (e) { return { error: e.message || String(e) }; }   // the last list stays
+  try { got = await readFeed(fetchFn, now); } catch (e) { await told(env, false, e.message, now); return { error: e.message || String(e) }; }   // the last list stays
+  await told(env, true, null, now);
   const list = got.rows.sort((a, b) => b.at - a.at || (a.s < b.s ? -1 : 1)), events = [];
   for (const r of list) { const k = keyOf(r); events.push({ key: k, kind: 'halt', r }); if (r.resume != null) events.push({ key: k + ':r', kind: 'resume', r }); }
   // Learned quietly: the first run, and the first one after the alert was switched back on (no burst of old halts).

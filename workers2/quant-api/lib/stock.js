@@ -11,7 +11,9 @@
 //        and Finnhub alone left most of Key Stats empty): a copy it brought serves PC_TTL, and an older one still fills
 //        the fields the free routes lack.
 //   GET /summary/want  { want: [SYM…] }   what the PC should read now: tickers looked at in 14 days with no copy under PC_DUE
-//   POST /summary      { items: { SYM: quoteSummary's result }, none: [SYM…] } → { stored }   (A1-Priv tools/stats-feed.mjs)
+//   POST /summary      { items: { SYM: quoteSummary's result }, none: [SYM…], nasdaq: { SYM: { target, estimates } }, calls }
+//                      → { stored }   (A1-Priv tools/stats-feed.mjs). `nasdaq`: Nasdaq's two analyst answers, kept as the
+//                      dossier's parts; `calls`: how the PC's own reads went (lib/macro.js noteCalls)
 //   GET /heatmap?symbols=A,B,…[&fresh=1]  { items: { SYM: { cap, chg, price, t, name } }, asOf, src, missing }
 //        The Heat Map: up to HEAT_MAX symbols. Today's price and change from Alpaca's stock snapshots
 //        (200 a call), the share count from Nasdaq's screener (read daily by the PC, providers/screener.js),
@@ -28,6 +30,8 @@ import * as Y from '../providers/yahoo-session.js';
 import * as A from '../providers/alpaca.js';
 import { shares as screenerShares } from '../providers/screener.js';
 import { stats as freeStats } from '../providers/nasdaq-stats.js';
+import { targetFacts, estimatesFacts } from '../providers/fundamentals.js';
+import { noteCalls } from './macro.js';
 
 const HOUR = 3600_000;
 export const PC_TTL = 26 * HOUR, PC_DUE = 20 * HOUR, PC_KEEP = 10 * 24 * HOUR, WANT_MAX = 90, POST_MAX = 12;
@@ -112,7 +116,18 @@ export async function postSummary(env, req) {
   }
   for (const k of none.slice(0, WANT_MAX)) stmts.push(env.DB.prepare("INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, 'yahoo', 0, 'yahoo-pc', '{}', 'none', ?) "
     + "ON CONFLICT (symbol, part) DO UPDATE SET src = 'yahoo-pc', error = excluded.error, err_at = excluded.err_at").bind(symOf(k), now));
+  for (const [k, x] of Object.entries((b && b.nasdaq) || {}).slice(0, POST_MAX)) {
+    for (const [part, f] of [['target', targetFacts(x && x.target)], ['estimates', x && x.estimates ? estimatesFacts(x.estimates) : null]]) {
+      if (!x || !x[part]) continue;
+      // Nasdaq answered without one (a fund has no target): remembered like the dossier's own empty answers.
+      stmts.push(f ? env.DB.prepare("INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, ?, ?, 'nasdaq', ?, NULL, NULL) "
+        + 'ON CONFLICT (symbol, part) DO UPDATE SET at = excluded.at, src = excluded.src, body = excluded.body, error = NULL, err_at = NULL').bind(symOf(k), part, now, JSON.stringify(f))
+        : env.DB.prepare("INSERT INTO dossier_parts (symbol, part, at, src, body, error, err_at) VALUES (?, ?, 0, 'nasdaq', '{}', ?, ?) "
+          + 'ON CONFLICT (symbol, part) DO UPDATE SET error = excluded.error, err_at = excluded.err_at').bind(symOf(k), part, 'nodata: nasdaq: no target for ' + symOf(k), now));
+    }
+  }
   if (stmts.length) await env.DB.batch(stmts);
+  if (b.calls) await noteCalls(env, b.calls, now);
   return json({ ok: true, stored });
 }
 

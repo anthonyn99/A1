@@ -202,7 +202,8 @@ globalThis.fetch = async (url, o = {}) => {
     let q = await call(env2, '/summary/want');
     ok('the tickers due are listed, indexes left out', q.status === 200 && q.body.want.join() === 'AMD' && env2.DB.wantArgs.length === 4, JSON.stringify(q.body));
     ok('...and posting needs the key', (await call(env2, '/summary', { key: null, post: { items: {} } })).status === 401);
-    q = await call(env2, '/summary', { post: { items: { MU: SNDK, BAD: {} }, none: ['ZZZZ'] } });
+    q = await call(env2, '/summary', { post: { items: { MU: SNDK, BAD: {} }, none: ['ZZZZ'], calls: { 'yahoo-crumb': { n: 3, ms: [90], last: { ok: true } }, other: { n: 9 } } } });
+    ok('the PC\'s own reads are counted under the source\'s name', env2.DB.usage.get('yahoo-crumb') === 3 && !env2.DB.usage.has('other'), JSON.stringify([...env2.DB.usage]));
     ok('what the PC read is kept; an empty answer is not', q.body.stored.join() === 'MU' && env2.DB.parts.get('MU').src === 'yahoo-pc' && env2.DB.parts.get('ZZZZ').error === 'none', JSON.stringify(q.body));
     q = await call(env2, '/summary?symbol=MU');
     ok('the card gets float, average volume and forward P/E, with no call to Yahoo', q.body.src === 'yahoo' && !q.body.failed && q.body.facts.stats.float === 140.39e6 && q.body.facts.stats.avgVol3m === 10560000 && q.body.facts.stats.peFwd === 2.67 && Y.calls.length === 0, JSON.stringify(q.body).slice(0, 300));
@@ -270,7 +271,7 @@ globalThis.fetch = async (url, o = {}) => {
   Y.down = true; EDGE.clear(); await call(env2, '/heatmap?symbols=CCC'); Y.reset();
   r = await call(env2, '/heatmap?symbols=CCC');
   ok('...and Yahoo is not asked again within the hour', r.status === 503 && Y.calls.length === 0 && /resting/.test(r.body.error), JSON.stringify([Y.calls.length, r.body.error]));
-  ok('every Yahoo call is counted on its own ledger line (yahoo-crumb), never the bars chain\'s yahoo', (env.DB.usage.get('yahoo-crumb') || 0) > 0 && !env.DB.usage.has('yahoo'), JSON.stringify([...env.DB.usage]));
+  ok('every Yahoo call is counted on its own ledger line (yahoo-direct), never the bars chain\'s yahoo', (env.DB.usage.get('yahoo-direct') || 0) > 0 && !env.DB.usage.has('yahoo'), JSON.stringify([...env.DB.usage]));
   AP.down = false;
 
   console.log(`\n${pass} passed, ${fail} failed`);

@@ -1,6 +1,6 @@
 // quant-api, Phase 13 (A1-Priv docs/TradeHub/quant/phase-13.md): the options,
-// macro and earnings context. CBOE's chain compacted (same shape A1-Priv
-// core/options.js reads), cached, AT MOST 2 CBOE calls a symbol a New York day,
+// macro and earnings context. Alpaca's chain compacted (same shape A1-Priv
+// core/options.js reads), cached, AT MOST 2 reads a symbol a New York day,
 // the 30-day IV logged once a day; FRED's CSV (no key) refreshed at most every
 // 6 hours; Nasdaq's earnings calendar by date, resumable, never asking a day
 // twice, only companies of $5B+; before migration 0012 a 503 that names it;
@@ -36,23 +36,29 @@ function realD1({ skip = [] } = {}) {
   return { sql, prepare: (q) => stmt(q), async batch(list) { for (const s of list) await s.run(); return []; } };
 }
 
-// A CBOE answer: spot 100, contracts on 3 expiries + one too far out and strikes outside ±30%.
+// Alpaca's answers: spot 100, contracts on 3 expiries + one too far out and strikes outside ±20%.
 const ymd = (t) => new Date(t).toISOString().slice(2, 10).replace(/-/g, '');
-function cboe(sym, now, iv30 = 31.5) {
-  const ex = [4, 32, 60, 200].map((d) => now + d * 86400000), options = [];
-  for (const t of ex) for (const k of [60, 90, 95, 100, 105, 110, 140]) for (const cp of ['C', 'P']) {
-    options.push({ option: `${sym}${ymd(t)}${cp}${String(k * 1000).padStart(8, '0')}`, bid: 1.1, ask: 1.3, iv: 0.3, open_interest: 100, volume: 10, delta: cp === 'C' ? 0.5 : -0.5, gamma: 0.05 });
+const occOf = (root, day, cp, k) => root + day.slice(2).replace(/-/g, '') + cp + String(k * 1000).padStart(8, '0');
+function alpacaOptions(u, now) {
+  const q = new URL(u).searchParams, lo = Number(q.get('strike_price_gte')), hi = Number(q.get('strike_price_lte')), day = q.get('expiration_date');
+  const from = day || q.get('expiration_date_gte'), to = day || q.get('expiration_date_lte'), sym = /snapshots\/([^?]+)/.exec(u) ? /snapshots\/([^?]+)/.exec(u)[1] : q.get('underlying_symbols');
+  const days = (W.days || [4, 32, 60, 200].map((d) => new Date(now + d * 86400000).toISOString().slice(0, 10))).filter((d) => d >= from && d <= to), list = [], snaps = {};
+  for (const d of days) for (const k of [60, 90, 95, 100, 105, 110, 140]) for (const cp of ['C', 'P']) {
+    if (k < lo || k > hi) continue;
+    const s = occOf(sym.replace('.', ''), d, cp, k);
+    list.push({ id: 'x' + list.length, symbol: s, name: 'n', open_interest: '100', strike_price: String(k) });
+    snaps[s] = { latestQuote: { bp: 1.1, ap: 1.3 }, impliedVolatility: d < new Date(now + 20 * 86400000).toISOString().slice(0, 10) ? 0.4 : 0.3, dailyBar: { v: 10 }, greeks: { delta: cp === 'C' ? 0.5 : -0.5, gamma: 0.05 } };
   }
-  return { timestamp: 'x', data: { symbol: sym, current_price: 100, iv30, options } };
+  return /paper-api/.test(u) ? { option_contracts: list, next_page_token: null } : { snapshots: snaps, next_page_token: null };
 }
-const W = { calls: [], down: new Set(), cboeNow: Date.now() };
+const W = { calls: [], down: new Set(), optNow: Date.now(), days: null };
 const res = (body, status = 200, text = false) => new Response(text ? body : JSON.stringify(body), { status, headers: { 'content-type': text ? 'text/csv' : 'application/json' } });
 globalThis.fetch = async (url) => {
   const u = String(url);
   W.calls.push(u);
-  const h = /cboe\.com/.test(u) ? 'cboe' : /stlouisfed/.test(u) ? 'fred' : /nasdaq\.com/.test(u) ? 'nasdaq' : 'other';
+  const h = /alpaca\.markets/.test(u) ? 'alpaca' : /stlouisfed/.test(u) ? 'fred' : /nasdaq\.com/.test(u) ? 'nasdaq' : 'other';
   if (W.down.has(h)) return res({ error: 'down' }, 500);
-  if (h === 'cboe') { const sym = /options\/([A-Z.]+)\.json/.exec(u)[1]; return res(cboe(sym, W.cboeNow)); }
+  if (h === 'alpaca') return /trades\/latest/.test(u) ? res({ trade: { p: 100 } }) : res(alpacaOptions(u, W.optNow));
   return res({ error: 'no' }, 404);
 };
 
@@ -68,78 +74,69 @@ globalThis.fetch = async (url) => {
     let j = null; try { j = JSON.parse(await r.text()); } catch (e) {}
     return { status: r.status, body: j };
   };
-  const env = { DB: realD1(), ALLOWED_KEYS: hash(KEY) };
-  const cboeCalls = () => W.calls.filter((u) => /cboe/.test(u)).length;
+  const env = { DB: realD1(), ALLOWED_KEYS: hash(KEY), ALPACA_KEY: 'k', ALPACA_SECRET: 's' };
+  const reads = () => W.calls.filter((u) => /trades\/latest/.test(u)).length;   // one price a chain
 
   console.log('\nthe compact chain');
-  const now = Date.UTC(2026, 10, 16, 15);
-  const cc = O.compactChain(cboe('AAPL', now), now);
+  const now = Date.UTC(2026, 10, 16, 15), quiet = { blocked: () => '', spend: () => true, note() {} };
+  W.optNow = now;
+  const cc = await O.chain(quiet, env, 'AAPL', now);
   ok('expiries within 120 days only (3 of 4), sorted', cc.expiries.length === 3 && cc.expiries[0].exp < cc.expiries[1].exp, cc.expiries.map((e) => e.exp));
-  ok('strikes within ±20% of spot (60 and 140 dropped), each side by strike', cc.expiries.every((e) => e.c.map((r) => r[0]).join() === '90,95,100,105,110' && e.p.length === 5));
-  ok('row = [k, bid, ask, iv, oi, vol, delta, gamma]', JSON.stringify(cc.expiries[0].c[2]) === JSON.stringify([100, 1.1, 1.3, 0.3, 100, 10, 0.5, 0.05]), JSON.stringify(cc.expiries[0].c[2]));
-  ok('iv30 31.5 (percent) → 0.315; spot, delayed', cc.iv30 === 0.315 && cc.spot === 100 && cc.delayed === true && cc.symbol === 'AAPL');
+  ok('strikes: ±20% of spot for a far expiry, ±9% for one 4 days off', cc.expiries[2].c.map((r) => r[0]).join() === '90,95,100,105,110' && cc.expiries[0].p.map((r) => r[0]).join() === '95,100,105', JSON.stringify(cc.expiries.map((e) => e.c.map((r) => r[0]))));
+  ok('row = [k, bid, ask, iv, oi, vol, delta, gamma]', JSON.stringify(cc.expiries[1].c[2]) === JSON.stringify([100, 1.1, 1.3, 0.3, 100, 10, 0.5, 0.05]), JSON.stringify(cc.expiries[1].c[2]));
+  ok('spot, delayed, and a 30-day IV between the two expiries around it', cc.spot === 100 && cc.delayed === true && cc.symbol === 'AAPL' && cc.iv30 >= 0.3 && cc.iv30 < 0.31, cc.iv30);
+  ok('iv30: one expiry alone gives its own, none gives null', O.iv30Of([cc.expiries[0]], 100, now) === 0.4 && O.iv30Of([], 100, now) === null);
   ok('OCC symbols parsed', JSON.stringify(O.parseOcc('AAPL261116C00275000')) === JSON.stringify({ root: 'AAPL', exp: '2026-11-16', type: 'C', k: 275 }) && O.parseOcc('junk') === null);
-  const raw = cboe('AAPL', now);
-  raw.data.options.push({ option: 'B1AAPL261120C00100000', bid: 9, ask: 9.5, iv: 0.3, open_interest: 5, volume: 5, delta: 0.5, gamma: 0.01 });
-  const spaced = JSON.stringify(raw).replace(/":/g, '": ').replace(/,"/g, ', "');   // CBOE writes "key": value, with spaces
-  const ct = O.compactText(spaced, 'AAPL', now);
-  ok('the text scan gives exactly the parsed result (CBOE\'s spacing)', JSON.stringify(ct) === JSON.stringify(O.compactChain(raw, now)), JSON.stringify(ct).slice(0, 200));
-  ok('another root in the same chain ("B1AAPL…") is left out', ct.expiries.every((e) => e.c.length === 5));
-  ok('no price in the text → null', O.compactText('{"data":{"options":[]}}', 'AAPL', now) === null);
-  // A SPY-like chain: an expiry every weekday for 130 days, so the 6 nearest then the monthlies are picked,
-  // and the text scan JUMPS to each monthly; the June-like monthly sits on the Thursday before a holiday Friday.
-  const many = { timestamp: 'x', data: { symbol: 'SPYX', current_price: 100, iv30: 20, options: [] } };
-  const t0 = Date.UTC(2026, 10, 16, 15);
-  for (let n = 0; n <= 130; n++) {
-    const t = t0 + n * 86400000, w = new Date(t).getUTCDay();
-    if (w === 0 || w === 6) continue;
-    const day = new Date(t).toISOString().slice(0, 10);
-    if (day === '2027-01-15') continue;   // the third Friday of January "a holiday": its monthly is Thursday the 14th
-    for (const k of [85, 100, 115]) for (const cp of ['C', 'P']) many.data.options.push({ option: `SPYX${ymd(t)}${cp}${String(k * 1000).padStart(8, '0')}`, bid: 1, ask: 1.2, iv: 0.2, open_interest: 10, volume: 1, delta: cp === 'C' ? 0.5 : -0.5, gamma: 0.03 });
-  }
-  const mc = O.compactChain(many, t0), mt = O.compactText(JSON.stringify(many).replace(/":/g, '": ').replace(/,"/g, ', "'), 'SPYX', t0);
-  const exps = mc.expiries.map((e) => e.exp);
-  ok('daily expiries: the 6 nearest, then the monthlies (third Fridays) to 120 days, 10 at most', exps.length <= 10 && exps.slice(0, 6).join() === '2026-11-16,2026-11-17,2026-11-18,2026-11-19,2026-11-20,2026-11-23' && exps.includes('2026-12-18') && exps.includes('2027-02-19'), JSON.stringify(exps));
+  ok('open interest read from the list\'s text, spaced or not, missing = 0', JSON.stringify(O.openInterest('{"option_contracts":[{"id": "a","symbol": "X270115C00100000","open_interest": "42"},{"id":"b","symbol":"X270115P00100000","open_interest":null}]}')) === '{"X270115C00100000":42,"X270115P00100000":0}');
+  const brk = await O.chain(quiet, env, 'BRK.B', now);
+  ok('a class share, whose contracts are written BRKB', brk.symbol === 'BRK.B' && brk.expiries.length === 3);
+  // A SPY-like chain: an expiry every weekday for 130 days; the third Friday of January "a holiday", so its monthly is Thursday the 14th.
+  W.days = [];
+  for (let n = 0; n <= 130; n++) { const t = now + n * 86400000, w = new Date(t).getUTCDay(), d = new Date(t).toISOString().slice(0, 10); if (w !== 0 && w !== 6 && d !== '2027-01-15') W.days.push(d); }
+  W.calls.length = 0;
+  const exps = (await O.chain(quiet, env, 'SPYX', now)).expiries.map((e) => e.exp);
+  ok('daily expiries: the 6 nearest, then the monthlies to 120 days, 10 at most', exps.length <= 10 && exps.slice(0, 6).join() === '2026-11-16,2026-11-17,2026-11-18,2026-11-19,2026-11-20,2026-11-23' && exps.includes('2026-12-18'), JSON.stringify(exps));
   ok('a monthly whose Friday is a holiday: the Thursday before it (Jan 14)', exps.includes('2027-01-14') && !exps.includes('2027-01-15'), JSON.stringify(exps));
-  ok('the text scan (with its jumps) gives exactly the parsed result', JSON.stringify(mt) === JSON.stringify(mc), JSON.stringify(mt && mt.expiries.map((e) => e.exp)));
+  ok('at most 22 calls a chain, only reads, never an order path', W.calls.length <= 22 && W.calls.every((u) => /trades\/latest|options\/contracts|options\/snapshots/.test(u)), W.calls.length);
+  W.days = []; ok('a ticker without options: an empty chain, not a failure', (await O.chain(quiet, env, 'NOOPT', now)).expiries.length === 0); W.days = null; W.calls.length = 0;
   ok('monthly(): third Fridays, and the Thursday before one only when that Friday has no expiry', O.monthly('2026-12-18') && O.monthly('2027-01-14') && !O.monthly('2026-12-17', (d) => d === '2026-12-18') && !O.monthly('2026-12-11'));
   ok('index symbols are not asked (their chains are 10+ MB)', !O.canAsk('^VIX') && !O.canAsk('_SPX') && O.canAsk('BRK.B'));
 
-  console.log('\n/options: cached, at most 2 CBOE calls a symbol a day');
-  W.cboeNow = Date.now();
+  console.log('\n/options: cached, at most 2 reads a symbol a day');
+  W.optNow = Date.now();
   let r = await call(env, 'GET', '/options?symbol=NVDA');
   ok('first ask: fetched, labelled "15 min delayed"', r.status === 200 && r.body.chain && r.body.cached === false && r.body.calls === 1 && r.body.label === '15 min delayed', JSON.stringify(r.body).slice(0, 300));
-  ok('one CBOE call, counted in the ledger', cboeCalls() === 1 && env.DB.sql.prepare("SELECT n FROM usage WHERE service='cboe'").get().n === 1);
-  ok('the 30-day IV logged for today', r.body.ivLog.length === 1 && r.body.ivLog[0].iv === 0.315);
+  ok('one read, counted in the ledger', reads() === 1 && env.DB.sql.prepare("SELECT n FROM usage WHERE service='alpaca-options'").get().n === 8);
+  ok('the 30-day IV logged for today', r.body.ivLog.length === 1 && r.body.ivLog[0].iv === r.body.chain.iv30);
   r = await call(env, 'GET', '/options?symbol=NVDA');
-  ok('asked again within 3 hours: the cache, no call', r.body.cached === true && cboeCalls() === 1);
+  ok('asked again within 3 hours: the cache, no call', r.body.cached === true && reads() === 1);
   // 4 hours later: a second (last) call; then never a third that day.
   env.DB.sql.prepare("UPDATE options_cache SET at = at - 4*3600000 WHERE symbol='NVDA'").run();
-  W.cboeNow = Date.now(); r = await call(env, 'GET', '/options?symbol=NVDA');
-  ok('4 hours on: refreshed once more (calls 2)', r.body.cached === false && r.body.calls === 2 && cboeCalls() === 2, JSON.stringify(r.body).slice(0, 200));
+  W.optNow = Date.now(); r = await call(env, 'GET', '/options?symbol=NVDA');
+  ok('4 hours on: refreshed once more (calls 2)', r.body.cached === false && r.body.calls === 2 && reads() === 2, JSON.stringify(r.body).slice(0, 200));
   ok('the IV log keeps the day\'s first value (one row a day)', env.DB.sql.prepare("SELECT COUNT(*) n FROM iv_log WHERE symbol='NVDA'").get().n === 1);
   env.DB.sql.prepare("UPDATE options_cache SET at = at - 8*3600000 WHERE symbol='NVDA'").run();
   for (let i = 0; i < 5; i++) await call(env, 'GET', '/options?symbol=NVDA');
-  ok('at 2 calls: never a third that day, however old (≤ 2 per symbol per day)', cboeCalls() === 2);
+  ok('at 2 calls: never a third that day, however old (≤ 2 per symbol per day)', reads() === 2);
   ok('useCached: another day → fetch again', C.useCached({ day: '2000-01-01', calls: 2, at: Date.now() }, Date.now()) === false);
-  W.down.add('cboe');
+  W.down.add('alpaca');
   r = await call(env, 'GET', '/options?symbol=AMD');
-  ok('CBOE down and nothing cached: no chain, the reason said', r.status === 200 && r.body.chain === null && /CBOE/.test(r.body.note || ''), JSON.stringify(r.body));
-  const amd1 = cboeCalls();
+  ok('Alpaca down and nothing cached: no chain, the reason said', r.status === 200 && r.body.chain === null && /Alpaca options/.test(r.body.note || ''), JSON.stringify(r.body));
+  const amd1 = reads();
   for (let i = 0; i < 4; i++) await call(env, 'GET', '/options?symbol=AMD');
-  ok('a failed fetch still uses its call: asked again at once, CBOE is not called', cboeCalls() === amd1, cboeCalls() - amd1);
+  ok('a failed fetch still uses its call: asked again at once, nothing is called', reads() === amd1, reads() - amd1);
   env.DB.sql.prepare("UPDATE options_cache SET at = at - 4*3600000 WHERE symbol='AMD'").run();
   for (let i = 0; i < 4; i++) { await call(env, 'GET', '/options?symbol=AMD'); env.DB.sql.prepare("UPDATE options_cache SET at = at - 4*3600000 WHERE symbol='AMD'").run(); }
-  ok('a ticker CBOE cannot answer costs at most 2 calls a day', cboeCalls() - amd1 === 1, cboeCalls() - amd1);
-  W.down.delete('cboe');
+  ok('a ticker that cannot be answered costs at most 2 calls a day', reads() - amd1 === 1, reads() - amd1);
+  W.down.delete('alpaca');
   // Two requests at once: one reservation wins, the other reads the cache.
-  W.cboeNow = Date.now();
-  const before2 = cboeCalls();
+  W.optNow = Date.now();
+  const before2 = reads();
   await Promise.all([call(env, 'GET', '/options?symbol=MSFT'), call(env, 'GET', '/options?symbol=MSFT')]);
-  ok('two requests at once: one CBOE call, calls = 1', cboeCalls() - before2 === 1 && env.DB.sql.prepare("SELECT calls FROM options_cache WHERE symbol='MSFT'").get().calls === 1, cboeCalls() - before2);
-  const bIdx0 = cboeCalls();
+  ok('two requests at once: one read, calls = 1', reads() - before2 === 1 && env.DB.sql.prepare("SELECT calls FROM options_cache WHERE symbol='MSFT'").get().calls === 1, reads() - before2);
+  const bIdx0 = reads();
   r = await call(env, 'GET', '/options?symbol=%5EVIX');
-  ok('an index symbol: no CBOE call, says it is not asked', r.status === 200 && r.body.chain === null && /not asked/.test(r.body.note) && cboeCalls() === bIdx0, JSON.stringify(r.body));
+  ok('an index symbol: no call, says it is not asked', r.status === 200 && r.body.chain === null && /not asked/.test(r.body.note) && reads() === bIdx0, JSON.stringify(r.body));
   r = await call(env, 'GET', '/options');
   ok('no symbol → 400', r.status === 400);
 
@@ -183,12 +180,12 @@ globalThis.fetch = async (url) => {
     ok('listed: not late; not read for three weeks: late', X.lateOf([...base(FEB), ...dates(FEB, 0)], FEB).length === 0 && X.lateOf([...base(FEB), ...dates(FEB - 22 * 24 * HR, 0)], FEB).length === kinds);
     ok('the share counts after four days', X.lateOf([...base(JAN).slice(0, 2), { id: 'shares:us', at: JAN - 5 * 24 * HR, empty: 0 }], JAN).join() === 'shares:us');
   }
-  r = await call(env, 'POST', '/macro', { calls: { alfred: { n: 3, ms: [80, 120, 100], last: { ok: true } }, fred: { n: 2, ms: [90], last: { ok: false, status: 403, detail: 'HTTP 403' } }, nasdaq: { n: 9 } } });
+  r = await call(env, 'POST', '/macro', { calls: { alfred: { n: 3, ms: [80, 120, 100], last: { ok: true } }, fred: { n: 2, ms: [90], last: { ok: false, status: 403, detail: 'HTTP 403' } }, nope: { n: 9 } } });
   ok('the courier\'s own calls: posted without rows, counted and kept as health', r.status === 200 && !r.body.stored.length, JSON.stringify(r.body));
   r = await call(env, 'GET', '/usage');
   const uOf = (s) => (r.body.usage.find((u) => u.service === s) || {}).n, hOf = (s) => r.body.health.find((h) => h.provider === s) || {};
   ok('/usage: ALFRED 3 calls, answering, median 100 ms; FRED 2 calls, last refused (403); a site it does not read is ignored',
-    uOf('alfred') === 3 && uOf('fred') === 2 && !uOf('nasdaq') && hOf('alfred').ok === 1 && hOf('alfred').median_ms === 100 && hOf('fred').ok === 0 && hOf('fred').status === 403 && r.body.keys.fred && r.body.keys.alfred, JSON.stringify(r.body.health).slice(0, 300));
+    uOf('alfred') === 3 && uOf('fred') === 2 && !uOf('nope') && hOf('alfred').ok === 1 && hOf('alfred').median_ms === 100 && hOf('fred').ok === 0 && hOf('fred').status === 403 && r.body.keys.fred && r.body.keys.alfred, JSON.stringify(r.body.health).slice(0, 300));
   r = await call(env, 'POST', '/macro', { nope: 1 });
   ok('no rows → 400', r.status === 400);
   r = await call(env, 'GET', '/macro/dates');
@@ -237,9 +234,9 @@ globalThis.fetch = async (url) => {
   // D1 allows 100,000 rows written a day: a re-read that brings nothing new writes no report, and the backfill has a day's cap.
   const changes = () => env.DB.sql.prepare('SELECT total_changes() n').get().n;
   let c0 = changes(); await post([dLate]);
-  ok('a day read again unchanged writes only its own mark, no report', changes() - c0 === 1, changes() - c0);
+  ok('a day read again unchanged writes only its own mark and the courier\'s counter, no report', changes() - c0 === 2, changes() - c0);
   c0 = changes(); await post([dLate], '$1.30');
-  ok('a corrected EPS is still stored, alone', changes() - c0 === 2 && env.DB.sql.prepare("SELECT eps FROM earnings WHERE symbol='BIG' AND day=?").get(dLate).eps === 1.3, changes() - c0);
+  ok('a corrected EPS is still stored, alone', changes() - c0 === 3 && env.DB.sql.prepare("SELECT eps FROM earnings WHERE symbol='BIG' AND day=?").get(dLate).eps === 1.3, changes() - c0);
   ok('no index on the report day (nothing reads by it)', !env.DB.sql.prepare("SELECT 1 FROM sqlite_master WHERE name='earnings_day'").get());
   const mark = env.DB.sql.prepare('INSERT INTO earnings_days (day, at, n) VALUES (?, ?, 0)');
   for (let i = 0; i < C.BACKFILL_A_DAY - 8; i++) mark.run('1990-' + String(i).padStart(5, '0'), Date.now());

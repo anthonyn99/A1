@@ -82,7 +82,18 @@ export const publicCom = {
   },
 };
 
-/* ── Tiingo: daily history (free: 1,000 calls a day) ──────────────────────── */
+/* ── Tiingo: daily history (free: 1,000 calls a day, 50 an hour) ──────────── */
+// 53 calls in one burst passed the hour's 50 on 2027-01-01 and every later one was refused: the hour is counted in D1 (meta
+// `hour:tiingo`), a few under it, and past it the next source is used without asking.
+export const HOUR_CAP = 45;
+async function hourRoom(env, service, cap, now = Date.now()) {
+  const hour = now - (now % 3_600_000);
+  try {
+    const r = await env.DB.prepare("INSERT INTO meta (k, v, at) VALUES (?, '1', ?) ON CONFLICT (k) DO UPDATE SET v = CASE WHEN meta.at = excluded.at THEN CAST(CAST(meta.v AS INTEGER) + 1 AS TEXT) ELSE '1' END, at = excluded.at "
+      + 'WHERE meta.at <> excluded.at OR CAST(meta.v AS INTEGER) < ?').bind('hour:' + service, hour, cap).run();
+    return !r || !r.meta || r.meta.changes !== 0;
+  } catch (e) { return true; }   // the count is a courtesy: without it the site's own limit still holds
+}
 export const tiingo = {
   has: (env) => !!env.TIINGO_KEY,
   /** Daily bars. Tiingo's plain prices are raw; split-adjusting walks back from
@@ -112,6 +123,7 @@ export const tiingo = {
 };
 async function tiingoRows(L, env, sym, from, to) {
   const d = (ms) => new Date(ms).toISOString().slice(0, 10);
+  if (!(await hourRoom(env, 'tiingo', HOUR_CAP))) throw new ProviderError('tiingo', 'at its hourly limit');
   const j = await call(L, 'tiingo', `https://api.tiingo.com/tiingo/daily/${encodeURIComponent(sym.replace(/\./g, '-').toLowerCase())}/prices?startDate=${d(from)}&endDate=${d(to)}&token=${encodeURIComponent(env.TIINGO_KEY)}`,
     { timeout: BARS_TIMEOUT });
   if (!Array.isArray(j)) throw noteBad(L, 'tiingo', 'bars in an unknown shape');
