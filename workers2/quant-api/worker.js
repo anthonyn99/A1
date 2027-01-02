@@ -55,7 +55,7 @@
 //   GET  /ai/models, GET/POST /ai/evals    the model table and the graded question set's scores
 //   GET/POST /brief                the daily brief and "What changed?" (lib/brief.js)
 //   GET/POST/DELETE /wanted        what Iris was asked for and cannot do yet (lib/wanted.js)
-//   GET  /options?symbol=X         CBOE's delayed chain (compact) + our IV log; ≤ 2 CBOE calls a symbol a day (lib/context.js)
+//   GET  /options?symbol=X         Alpaca's free delayed chain (compact) + our IV log (lib/context.js)
 //   GET  /macro                    rates, credit, the dollar and oil from FRED (no key), refreshed ≤ every 6 h
 //   GET  /background               fed funds futures, VIX curve, put/call, futures positions (lib/background.js; the cron reads them)
 //   GET  /macro/dates              past release days per kind (FRED's release calendar, 2025 on) for the event studies
