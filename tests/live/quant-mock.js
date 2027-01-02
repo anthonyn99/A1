@@ -292,11 +292,11 @@ function memoryRoutes(state, posted, req, u, p) {
  */
 // quant-api's default alert config (workers2/quant-api/lib/alerts.js DEFAULT_CFG).
 const ALERT_CFG = () => ({
-  kinds: { price: true, signal: true, graded: true, regime: true, catalyst: true, data: true, order: true },
+  kinds: { price: true, signal: true, graded: true, regime: true, catalyst: true, halt: true, data: true, order: true },
   trading: { filled: true, partial: true, canceled: false, rejected: true, alpaca: true, webull: true },
   quiet: { on: false, from: '22:00', to: '07:00', tz: 'America/Denver' },
-  marketOnly: { price: true, signal: false, graded: false, regime: false, catalyst: false, data: true },
-  mute: {}, cards: { price: false, signal: false, graded: true, regime: false, catalyst: true, data: false }, speak: true,
+  marketOnly: { price: true, signal: false, graded: false, regime: false, catalyst: false, halt: false, data: true },
+  mute: {}, cards: { price: false, signal: false, graded: true, regime: false, catalyst: true, halt: false, data: false }, speak: true,
 });
 function quantApi({ forecasts = null, marks = null } = {}) {   // marks (HR7): what quant-bot GET /scanner/marks answers, [{ symbol, at, did, why }]
   // forecasts (Batch 16 HR5): what quant-bot GET /forecasts answers (null = quant-bot is not played here)
@@ -403,7 +403,7 @@ function quantApi({ forecasts = null, marks = null } = {}) {   // marks (HR7): w
         const live = (state.alertFires || []).filter((f) => !f.cleared).sort((a, b) => b.id - a.id);
         const rows = live.filter((f) => f.id < before && (!ks.length || ks.includes(f.kind)) && (!cx.length || (f.kind === 'cortex' && cx.includes(f.cx))) && (q.get('unread') !== '1' || !f.seen));
         (posted.firesAsked = posted.firesAsked || []).push(u.search);
-        return { json: { ok: true, fires: rows.slice(0, n).map((f) => ({ ...f, test: f.rule_id === 'test' })), more: rows.length > n, unseen: live.filter((f) => !f.seen).length, unseenCx: live.filter((f) => !f.seen && f.kind === 'cortex').length, config: state.alertCfg || ALERT_CFG() } };
+        return { json: { ok: true, fires: rows.slice(0, n).map((f) => ({ ...f, test: f.rule_id === 'test' })), more: rows.length > n, unseen: live.filter((f) => !f.seen).length, unseenCx: live.filter((f) => !f.seen && f.kind === 'cortex').length, halts: state.halts || {}, config: state.alertCfg || ALERT_CFG() } };
       }
       if (p === '/alerts/seen') {
         const b = req.postData ? JSON.parse(req.postData) : {};

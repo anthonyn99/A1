@@ -3,7 +3,7 @@
 //   1. the bell: in the sidebar's foot (1280, 820) and the phone bar (390), with the unseen
 //      count; it opens the list of recent alerts (who received each, or why not); opening it
 //      marks them seen; a press on one opens what it is about (#alert=chart:NVDA → its chart window on this screen, 2026-12-11)
-//   2. Control ▸ Alerts: the eight kinds (Batch 4 T7 added "Your paper orders", N8 "Helios") with "market hours only" and "TaskHub card", quiet
+//   2. Control ▸ Alerts: the nine kinds (Batch 31 added trading halts, Batch 4 T7 added "Your paper orders", N8 "Helios") with "market hours only" and "TaskHub card", quiet
 //      hours, mute a ticker, the rules list, a new rule, delete asks first, Send test names
 //      the devices
 //   3. a notification's link (#alert=market) opens the Market tab and leaves the address clean
@@ -150,7 +150,7 @@ const ok = (name, cond, extra) => {
   await js(`window.tbControlShow('alerts'); 1`);   // R9: Control ▸ Alerts is its own section
   await tab('prompt');
   ok('the card is there', await until(`document.querySelector('[data-tal-control] [data-tal-group]')`, 15000));
-  ok('eight kinds (T7: your paper orders, N8: Helios), each with "market hours only" and "TaskHub card"', await js(`return document.querySelectorAll('[data-tal-kind]').length === 8 && document.querySelectorAll('[data-tal-market]').length === 8 && document.querySelectorAll('[data-tal-card]').length === 8;`));
+  ok('nine kinds (Batch 31: trading halts, T7: your paper orders, N8: Helios), each with "market hours only" and "TaskHub card"', await js(`return document.querySelectorAll('[data-tal-kind]').length === 9 && document.querySelectorAll('[data-tal-market]').length === 9 && document.querySelectorAll('[data-tal-card]').length === 9;`));
   ok('the defaults: TaskHub cards on for "took hit target or stop" and catalysts', await js(`return document.querySelector('[data-tal-card="graded"]').checked && document.querySelector('[data-tal-card="catalyst"]').checked && !document.querySelector('[data-tal-card="price"]').checked;`));
   const rules = await js(`return [...document.querySelectorAll('[data-tal-rule]')].map(function(r){return r.innerText.split('\\n')[0];}).join(' | ');`);
   ok('the rules in plain words, in order', /^NVDA crosses above 170\.60, holds two checks \| AMD crosses R1 150\.25 \| A new GO \((?:orb|Opening range breakout)\)/.test(rules), rules);
