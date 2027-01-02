@@ -214,8 +214,9 @@ const STUB = `(() => {
 
     // The impact badges: Critical is a deeper red than Very high, never gray (Tony 2027-01-02).
     {
+      await js(`if(!document.querySelector('link[href*="ui/report.css"]')){ var l=document.createElement('link'); l.rel='stylesheet'; l.href=new URL('TradeHub/ui/report.css', location.href).href; return new Promise(function(r){ l.onload=l.onerror=function(){ r(1); }; document.head.append(l); }); } return 1;`);
       const bd = await js(`return import(new URL('TradeHub/ui/report-brief.js', location.href).href).then(function(m){
-        var box=document.createElement('div'); box.id='zz-impact'; document.querySelector('${R} [data-ana-pane="weekly"]').prepend(box);
+        var box=document.createElement('div'); box.id='zz-impact'; box.className='rp'; document.querySelector('${R} [data-ana-pane="weekly"]').prepend(box);
         var one=function(i){ return { title:'An event', when:'Monday open', impact:i, watch:[], bull:[], bear:[], names:[] }; };
         box.append(m.weeklyView({ risk:'extreme', keyDays:'Monday', stance:'Defensive', dayRisk:[], headline:'x', week:'', top:['Critical','Extreme','Very high','High','Moderate'].map(one), calendar:[], bullish:[], bearish:[], takeaway:'' }));
         box.querySelector('.rp-prios').scrollIntoView({block:'center'});
