@@ -476,6 +476,7 @@ async function usage(env) {
   const d = day();
   const rows = (await env.DB.prepare('SELECT service, n FROM usage WHERE day = ? ORDER BY service').bind(d).all()).results || [];
   const health = (await env.DB.prepare('SELECT * FROM provider_health ORDER BY provider').all()).results || [];
+  health.push(...await background.lastReads(env, health).catch(() => []));
   const lat = await readLatency(env);
   for (const h of health) h.median_ms = median(lat[h.provider]);
   return json({

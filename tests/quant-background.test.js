@@ -85,6 +85,8 @@ const utcDay = (d) => Date.parse(d + 'T05:00:00Z') / 1000;
   ok('a weekend is quiet: no futures every half hour, no Cboe', (() => { const w = { ...have, 'mkt:ff': { ...have['mkt:ff'], try: ny('2027-01-09', 9) }, 'mkt:vol': { rows: [['2027-01-08', 1, 1, 1]], try: 1 } }; const d = B.due(w, ny('2027-01-09', 12)); return !d.includes('mkt:ff') && !d.includes('mkt:vol'); })());
   const told = Object.fromEntries((await env.DB.prepare('SELECT provider, ok FROM provider_health').all()).results.map((r) => [r.provider, r.ok])), n = (await env.DB.prepare("SELECT SUM(n) n FROM usage WHERE service = 'cboe'").all()).results[0].n;
   ok('every source is reported to Control ▸ Data & AI, with its calls', Object.values(B.SOURCE).every((p) => p in told) && B.IDS.every((id) => B.SOURCE[id]) && n >= 4, JSON.stringify([told, n]));
+  const gaps = await B.lastReads(env, [{ provider: 'cboe' }]);
+  ok('a source without a health row yet shows its last real read; with one, nothing is added', gaps.length === 5 && gaps.every((g) => g.ok === 1 && g.ok_at > 0) && !gaps.some((g) => g.provider === 'cboe') && (await B.lastReads(env, Object.values(B.SOURCE).map((provider) => ({ provider })))).length === 0, JSON.stringify(gaps));
   const j = await (await B.getBackground(env)).json();
   ok('GET /background: every part with when it was read', j.ok && ['ff', 'effr', 'fomc', 'vol', 'pc', 'cot', 'auc'].every((k) => j[k] && j[k].at > 0 && j[k].rows) && !!j.ff.px, Object.keys(j));
   const M = await import(pathToFileURL(path.join(QA, 'lib', 'macro.js')).href);

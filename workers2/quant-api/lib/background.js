@@ -201,6 +201,18 @@ export async function tick(env, now = Date.now(), { fetchFn = fetch, force = fal
   return { asked: ids.sort(), failed };
 }
 
+/** A source that is asked once a day or a week and has not been since the health rows began: its last real read, as kept with
+ *  its figures, in the shape of a health row (GET /usage). Nothing is read once each source has its own row. */
+export async function lastReads(env, health) {
+  const told = new Set(health.map((h) => h.provider)), out = {};
+  if (Object.values(SOURCE).every((p) => told.has(p))) return [];
+  for (const [id, b] of Object.entries(await stored(env))) {
+    const p = SOURCE[id];
+    if (p && !told.has(p) && b.at && !(out[p] && out[p].at > b.try)) out[p] = { provider: p, ok: b.err ? 0 : 1, status: null, latency_ms: null, detail: b.err || null, at: b.try, ok_at: b.at, fails: b.err ? 1 : 0, skip_until: null };
+  }
+  return Object.values(out);
+}
+
 /** GET /background: everything the two cards draw from, each part with when it was last read. */
 export async function getBackground(env) {
   const have = await stored(env), part = (id) => { const b = have[id]; return b && b.rows ? { at: b.at, rows: b.rows, ...(b.px ? { px: b.px } : {}), ...(b.err ? { err: b.err } : {}) } : null; };
