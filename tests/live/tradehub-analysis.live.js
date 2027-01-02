@@ -212,6 +212,18 @@ const STUB = `(() => {
       ok(`...Key days read short and all seven fit the tile whole: one line, or two at the 13px floor, never smaller (${tag})`, kd && kd.text === 'Mon, Tue, Wed, Thu, Fri, Sat and Sun' && kd.fits && parseFloat(kd.font) >= 13 && (kd.lines === 1 || (kd.lines === 2 && parseFloat(kd.font) < 13.5)), JSON.stringify(kd));
     }
 
+    // The impact badges: Critical is a deeper red than Very high, never gray (Tony 2027-01-02).
+    {
+      const bd = await js(`return import(new URL('TradeHub/ui/report-brief.js', location.href).href).then(function(m){
+        var box=document.createElement('div'); box.id='zz-impact'; document.querySelector('${R} [data-ana-pane="weekly"]').prepend(box);
+        var one=function(i){ return { title:'An event', when:'Monday open', impact:i, watch:[], bull:[], bear:[], names:[] }; };
+        box.append(m.weeklyView({ risk:'extreme', keyDays:'Monday', stance:'Defensive', dayRisk:[], headline:'x', week:'', top:['Critical','Extreme','Very high','High','Moderate'].map(one), calendar:[], bullish:[], bearish:[], takeaway:'' }));
+        box.querySelector('.rp-prios').scrollIntoView({block:'center'});
+        return [...box.querySelectorAll('.rp-prio .rp-pill')].map(function(p){ var s=getComputedStyle(p); return [p.textContent, p.className.split(' ').pop(), s.backgroundColor, s.color]; }); });`);
+      await shot(`analysis-${tag}-impact`); await js(`document.getElementById('zz-impact').remove(); 1`);
+      ok(`...Critical and Extreme wear the deep red, Very high the lighter one (${tag})`, bd && bd.map((x) => x[1]).join() === 'is-crit,is-crit,is-bear,is-warn,is-flat' && bd[0][2] === 'rgb(122, 38, 32)', JSON.stringify(bd));
+    }
+
     // Daily Report: the starred prompt's run.
     await sub('magi');
     ok('Daily Report shows its prompt\'s run', await until(`(document.querySelector('${R} [data-ana-pane="magi"] .ana-orig')||{}).textContent?.includes('units responded')`, 8000));
