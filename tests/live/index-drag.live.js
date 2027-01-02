@@ -110,7 +110,7 @@ async function load(c, who, w, h, mobile) {
   await load(c, 'tony', 1440, 900, false);
   const same = JSON.parse(await evalJs(c, `const w=ms=>new Promise(r=>setTimeout(r,ms));
     const bar=()=>[...document.querySelectorAll('#tony-app-nav-inner button')].filter(b=>b.offsetWidth).map(b=>{const r=b.getBoundingClientRect();return [r.left,r.top,r.width].map(Math.round).join('/')}).join(' ');
-    await w(400); const a=bar(); window._tonyNav('brainstormjournal'); await w(700); const b=bar(); window._tonyNav('taskhub'); await w(500); return JSON.stringify({a,b});`));
+    for(let i=0;i<50&&!bar();i++)await w(100); await w(400); const a=bar(); window._tonyNav('brainstormjournal'); await w(700); const b=bar(); window._tonyNav('taskhub'); await w(500); return JSON.stringify({a,b});`));
   ok('the program bar is the same in TaskHub and Notebook', !!same.a && same.a === same.b, JSON.stringify(same));
   await evalJs(c, "window._openSettings('tony', 'programs'); 1");
   await sleep(800);

@@ -1061,6 +1061,7 @@
     if (ui.open) close(true);
     var ac = accentFor(p, null);
     if (ac) ui.host.style.setProperty('--lh-ac', ac); else ui.host.style.removeProperty('--lh-ac');
+    ui.host.toggleAttribute('data-veda', p === 'veda');
     Object.keys(ui.tiles).forEach(function (id) { var t = ui.tiles[id]; if (t.parentNode) t.parentNode.removeChild(t); });
     ui.tiles = {};
     setStatus(S, S.status);
@@ -1250,7 +1251,7 @@
     '.lbl{font-size:10.5px;font-weight:600;letter-spacing:1.1px;text-transform:uppercase;color:var(--dim)}' +
     '.in{all:unset;box-sizing:border-box;width:100%;background:var(--in);border:1px solid var(--bd);border-radius:10px;color:var(--tx);' +
     'padding:10px 12px;font-size:14px;line-height:1.3;transition:border-color .15s;cursor:text;user-select:text;-webkit-user-select:text}' +
-    '.in:focus{border-color:var(--ac)}.in.err{border-color:var(--bad)}' +
+    '.in:focus{border-color:var(--ac)}:host(:not([data-veda])) .in:focus{border-color:rgba(240,179,203,.42)}.in.err{border-color:var(--bad)}' +
     '.msg{font-size:11.5px;color:var(--bad);min-height:0}' +
     '.note{font-size:11.5px;color:var(--dim);line-height:1.35}' +
     '.chips{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}' +
@@ -1306,6 +1307,7 @@
       : 'position:fixed;inset:0;z-index:2147482600;display:none;pointer-events:none;';
     var ac0 = accentFor(AP, null);
     if (ac0) host.style.setProperty('--lh-ac', ac0);
+    host.toggleAttribute('data-veda', AP === 'veda');
     var root = host.attachShadow({ mode: 'open' });
     root.innerHTML = '<style>' + PANEL_CSS + '</style>' +
       '<div class="wrap' + (into ? ' pg' : '') + '">' +

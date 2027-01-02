@@ -24,6 +24,7 @@ Since 2026-11-02 no A1 program shows a control drawn by the browser. Tony asked 
 - **A popover's clicks and keys stay inside it.** Pointer, click and key events stop at the popover. Keys the list handles (arrows, Enter) stop at the window. Without this, a tap that rebuilds or closes the popover reaches the modal as an "outside" click: Clear or a day closed the whole Add-task window (2026-11-02), and Enter in a list could reach a modal's Enter-to-save. Popovers also opt out of `hoverfx.js` and harden their buttons against page button rules.
 - **Nothing in a picker scrolls or moves under the pointer.** The clock shows the time, hour and minute grids, and AM/PM all at once.
 - **A ticked box shows a tick mark**, a fixed-px masked check. A percentage size collapses to 0 inside the grid box.
+- **A box being typed in shows one thin pink line** (`rgba(240,179,203,.42)`, `--a1c-focus`): its own border, no ring, no glow. Tony's default everywhere since 2027-01-01, as in TradeHub. This file sets it with `!important`, so a page needs no focus rule for its boxes; a frame drawn around a borderless box turns `var(--a1c-focus)` itself on `:focus-within`. Guardian, Beacon, LifeHub and Vault draw the same line in their own styles. Veda's side keeps hers.
 - **Opt out** with `data-native` on an element or a subtree.
 
 ## Per-page tags

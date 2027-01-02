@@ -49,6 +49,9 @@ for (const name of PAGES) {
   ok(name + ': before any React render', at < Math.min.apply(null, firstRender));
   if (VEDA_ONLY.includes(name)) ok(name + ': tagged as Veda\'s', /data-profile=["']veda["']/.test(m[0]), m[0]);
 }
+// A box being typed in: one thin pink line, Tony's side only (docs/Shared/controls.md).
+ok('the focus line: no ring, TradeHub\'s pink, never on Veda\'s side', /--a1c-focus:rgba\(240,179,203,\.42\)/.test(code) && /outline:none!important;box-shadow:none!important;border-color:var\(--a1c-focus\)!important/.test(code) && /\[data-th-profile=veda\],#veda-root/.test(code) && /vedaOnly \|\| scopeSel \? '' : FOCUS/.test(code));
+for (const f of ['Guardian/guardian.js', 'Beacon/beacon-ui.js', 'LifeHub/lifehub.js']) ok(f + ' draws the same line in its own panel', /focus\{border-color:rgba\(240,179,203,\.42\)/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
 const studyos = fs.readFileSync(path.join(ROOT, 'V1/studyos.html'), 'utf8');
 ok('StudyOS limits it to V\'s Notebook', /controls\.js"[^>]*data-scope="\.sos-nb-host,\.sos-nb-modal-host"/.test(studyos));
 if (M.has('vault.html')) ok('Vault does not load it', !TAG.test(M.read('vault.html')));

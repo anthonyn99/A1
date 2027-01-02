@@ -198,6 +198,8 @@ var CSS = [
 '.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);max-width:calc(100% - 32px);padding:10px 15px;border-radius:11px;background:var(--s3);color:var(--tx);font:500 13px/1.4 var(--f);box-shadow:0 12px 34px rgba(0,0,0,.45),inset 0 0 0 1px var(--bdl);pointer-events:none;z-index:2}',
 '.toast.bad{box-shadow:0 12px 34px rgba(0,0,0,.45),inset 0 0 0 1px var(--red)}',
 'button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}',
+/* Tony's text boxes: A1's one thin pink line (Shared/controls.js). */
+'.ov[data-theme=tony] input:focus{border-color:rgba(240,179,203,.42);box-shadow:none;outline:none}',
 '@media (hover:hover) and (pointer:fine){',
 '  .ib:hover{color:var(--tx);background:var(--s2)}',
 '  .seg button:hover:not([aria-pressed=true]){color:var(--tx)}',

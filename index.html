@@ -2888,11 +2888,7 @@ function Widget(props){
       'aria-label':'Weather forecast'+(d.place?' for '+d.place:'')},head,body));
 }
 
-window.THWX={Widget:Widget,refresh:function(){return load(true);},
-  // Today's sunrise and sunset (ms) where the weather is, or null before it loads.
-  sun:function(){var d=S.data,y=d&&d.daily;if(!y||!y.sunrise||!y.sunset)return null;
-    var i=(y.time||[]).indexOf(locStamp(d,10)),off=(d.utc_offset_seconds||0)*1000;if(i<0)return null;
-    var r=Date.parse(y.sunrise[i]+'Z')-off,t=Date.parse(y.sunset[i]+'Z')-off;return r&&t&&t>r?{rise:r,set:t}:null;}};
+window.THWX={Widget:Widget,refresh:function(){return load(true);}};
 })();
 </script>
 <!-- ══════════════════════════════════════════════════════════════════════════
@@ -6173,7 +6169,7 @@ try{ if(localStorage.getItem('td6_mainDash')==='veda') document.getElementById('
 #th-boot-loader.th-boot-hide{opacity:0;pointer-events:none;}
 </style>
 <!-- Tony's TaskHub look (docs/TaskHub/tony-look.md). After every <style> above, which it overrides. -->
-<link rel="stylesheet" href="TaskHub/tony-look.css?v=20270101d">
+<link rel="stylesheet" href="TaskHub/tony-look.css?v=20270101e">
 <!-- ── Shared Tony App Nav Bar ── -->
 <div id="tony-app-nav">
   <div id="tony-app-nav-inner">
@@ -7029,26 +7025,11 @@ function tkDate(d,time){
 function tkKeyDate(k){const p=String(k||"").split("-").map(Number);return p.length===3&&p[0]?new Date(p[0],p[1]-1,p[2]):null;}
 function tkISO(d){const p=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());}
 
-// The Front Range behind the top of the page, with the sun where it really is
-// (Denver-ish 6:30 to 18:00 until the weather has loaded). Redrawn by the
-// page's own once-a-minute tick; nothing here runs by itself.
+// The Front Range behind the top of the page.
 function TkScene(){
-  const now=Date.now(),day=864e5,mid=new Date();mid.setHours(0,0,0,0);
-  const s=(window.THWX&&window.THWX.sun&&window.THWX.sun())||{rise:mid.getTime()+6.5*36e5,set:mid.getTime()+18*36e5};
-  const up=now>=s.rise&&now<s.set;
-  const t=up?(now-s.rise)/(s.set-s.rise):(()=>{const from=now>=s.set?s.set:s.set-day,to=now>=s.set?s.rise+day:s.rise;return Math.max(0,Math.min(1,(now-from)/(to-from)));})();
-  // Up quickly, then a long flat top in the open strip under the title row:
-  // a round arc would spend the day behind the cards.
-  const arc=p=>72+185*Math.pow(Math.abs(2*p-1),4);
-  const path=useMemo(()=>{let d="";for(let i=0;i<=60;i++)d+=(i?"L":"M")+(90+25*i)+" "+arc(i/60).toFixed(1);return d;},[]);
   return tkE(React.Fragment,null,
     tkE("div",{className:"tk-base","aria-hidden":"true"}),
-    tkE("div",{className:"tk-scene"+(up?"":" tk-night"),"aria-hidden":"true"},
-      tkE("div",{className:"tk-stars"}),
-      tkE("svg",{className:"tk-arc",viewBox:"0 0 1680 470",preserveAspectRatio:"none"},
-        tkE("path",{d:path,fill:"none",stroke:"#F7D3E1",strokeOpacity:.35,strokeDasharray:"3 7",vectorEffect:"non-scaling-stroke"})),
-      tkE("div",{className:"tk-sun",style:{left:((90+1500*t)/16.8)+"%",top:arc(t).toFixed(1)+"px"}}),
-      tkE("div",{className:"tk-ridges"})));
+    tkE("div",{className:"tk-scene","aria-hidden":"true"},tkE("div",{className:"tk-stars"}),tkE("div",{className:"tk-ridges"})));
 }
 
 // A popup stays on screen for the length of its closing animation, showing what
@@ -19751,7 +19732,7 @@ import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com
      OurJournal) and their Firestore adapters, loaded in place by notebook.js.
      MyJournal itself still lives below until Phase 3
      (docs/Notebook/plan.md). ── -->
-<script src="Notebook/notebook.js?v=8a8e7873d2"></script>
+<script src="Notebook/notebook.js?v=b1510b554a"></script>
 
 <!-- ── Brainstorm Journal: Notebook's brainstorm app (Notebook/apps/brainstorm.*). ── -->
 <script>Notebook.mount({ profile: 'veda' });</script>

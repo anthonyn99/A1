@@ -586,6 +586,8 @@ var CSS = [
 '.pw input{padding-right:46px}',
 'input.big{text-align:center;letter-spacing:3px;padding:13px 46px}',
 'input:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--ring)}',
+/* Tony's: A1's one thin pink line (Shared/controls.js). */
+'.ov[data-theme=tony] input:focus{border-color:rgba(240,179,203,.42);box-shadow:none}',
 'input.bad{border-color:var(--red)}',
 /* Edge/WebView2 draws its own black reveal eye inside a password field, next
    to ours (seen in the Shield agent window). Ours is the only one. */

@@ -514,6 +514,8 @@ input, select, textarea, button { font-variant-numeric: tabular-nums; }
   border-color: var(--ac);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ac) 16%, transparent);
 }
+/* Tony's: A1's one thin pink line (Shared/controls.js). */
+:root:not([data-profile="veda"]) .qbar:focus-within { border-color: var(--a1c-focus); box-shadow: none; }
 .qbar.drag {
   border-color: var(--ac); border-style: dashed;
   background: color-mix(in srgb, var(--ac) 6%, var(--s2));

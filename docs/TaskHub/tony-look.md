@@ -37,10 +37,9 @@ the longer title, Tony's TaskHub, in both.
 
 ## The background
 
-`TkScene` draws the Front Range with the sun by day and the moon by night. Where it stands
-on the arc comes from `THWX.sun()` (today's sunrise and sunset from the weather already
-loaded, so it makes no request of its own). It is placed again whenever the page's
-one-minute refresh runs, with no timer of its own, and nothing in it animates forever. Below 900px wide the sun and arc are left out.
+`TkScene` draws the Front Range under a few stars. It is a still picture: no clock, no
+timer, no requests. (It had a sun and moon on a dotted path until Tony took them out,
+2027-01-01.)
 
 ## Settings
 

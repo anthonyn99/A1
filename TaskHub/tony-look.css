@@ -38,15 +38,7 @@ body[data-th-profile="tony"]{background:transparent!important;}
   background:linear-gradient(#221f30 0,#55466b 180px,#b58aa6 312px,#F0B3CB 400px);
   -webkit-mask-image:linear-gradient(#000 290px,transparent);mask-image:linear-gradient(#000 290px,transparent);}
 .tk-stars,.tk-ridges{position:absolute;inset:0;}
-.tk-stars{opacity:.45;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1680' height='140'%3E%3Cg fill='%23F7D3E1'%3E%3Ccircle cx='460' cy='40' r='1.4'/%3E%3Ccircle cx='330' cy='92' r='1.4'/%3E%3Ccircle cx='520' cy='30' r='1.4'/%3E%3Ccircle cx='700' cy='78' r='1.4'/%3E%3Ccircle cx='905' cy='34' r='1.4'/%3E%3Ccircle cx='1090' cy='96' r='1.4'/%3E%3Ccircle cx='1240' cy='48' r='1.4'/%3E%3Ccircle cx='1420' cy='100' r='1.4'/%3E%3Ccircle cx='1580' cy='36' r='1.4'/%3E%3Ccircle cx='60' cy='110' r='1.4'/%3E%3Ccircle cx='820' cy='120' r='1.4'/%3E%3C/g%3E%3C/svg%3E") repeat-x 0 0;}
-.tk-night .tk-stars{opacity:.9;}
-.tk-arc{position:absolute;left:0;top:0;width:100%;height:470px;}
-/* The sun (the moon after dark) sits where it really is between sunrise and
-   sunset. The disc is drawn once; only its place changes, once a minute. */
-.tk-sun{position:absolute;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;background:#F7D3E1;
-  box-shadow:0 0 0 19px rgba(247,211,225,.16);}
-.tk-night .tk-sun{width:30px;height:30px;margin:-15px 0 0 -15px;background:#e9e4f6;box-shadow:0 0 0 12px rgba(219,208,245,.12);}
-@media (max-width:900px){.tk-sun,.tk-arc{display:none;}}   /* no open sky left between the rows */
+.tk-stars{opacity:.9;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1680' height='140'%3E%3Cg fill='%23F7D3E1'%3E%3Ccircle cx='460' cy='40' r='1.4'/%3E%3Ccircle cx='330' cy='92' r='1.4'/%3E%3Ccircle cx='520' cy='30' r='1.4'/%3E%3Ccircle cx='700' cy='78' r='1.4'/%3E%3Ccircle cx='905' cy='34' r='1.4'/%3E%3Ccircle cx='1090' cy='96' r='1.4'/%3E%3Ccircle cx='1240' cy='48' r='1.4'/%3E%3Ccircle cx='1420' cy='100' r='1.4'/%3E%3Ccircle cx='1580' cy='36' r='1.4'/%3E%3Ccircle cx='60' cy='110' r='1.4'/%3E%3Ccircle cx='820' cy='120' r='1.4'/%3E%3C/g%3E%3C/svg%3E") repeat-x 0 0;}
 .tk-ridges{background-repeat:repeat-x;background-position:0 0,-240px 0,0 0;
   background-size:max(1300px,min(100vw,2300px)) 470px,max(1200px,min(100vw,1900px)) 470px,max(1100px,min(100vw,2100px)) 470px;
   background-image:
@@ -107,7 +99,7 @@ body[data-th-profile="tony"]{background:transparent!important;}
   .tk-tools{margin-top:4px;}
   .tk-hdr.stuck .tk-date{display:none;}
 }
-/* Solid enough that the sun passes behind them, not through them. */
+/* Solid, so the stars never show through them. */
 .tk-tools .tk-btn:not(.on):not(.rec){background-color:#322b40;}
 @media (hover:hover){.tk-tools .tk-btn:not(.on):not(.rec):hover{background-color:#453c57;}}
 @media (max-width:380px){.tk-h h2+.n{display:none;}}
@@ -280,7 +272,6 @@ body[data-th-profile="tony"]>.dsort-ghost.tk-row.ev{background:color-mix(in srgb
 .tk-form{display:flex;gap:6px;margin-bottom:10px;}
 .tk-form .tk-inp{flex:1;}
 .tk-inp{width:100%;min-width:0;height:34px;box-sizing:border-box;padding:0 11px;border:1px solid var(--tk-btn);border-radius:8px;background-color:rgba(0,0,0,.18);color:var(--tk-tx);font-size:13.5px;outline:none;transition:border-color .14s ease-out,background-color .14s ease-out;}
-.tk-inp:focus{border-color:var(--tk-ac);}
 .tk-inp::placeholder,.tk-sheet textarea::placeholder{color:#8f8b99;}
 .tk-cal{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px;text-align:center;}
 .tk-cal span{font-size:12px;color:var(--tk-txm);padding-bottom:4px;}
@@ -330,7 +321,6 @@ body[data-th-profile="tony"]>.dsort-ghost.tk-row.ev{background:color-mix(in srgb
 .tk-sb{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 18px 16px;}
 .tk-when{font-size:13px;color:var(--tk-txm);}
 .tk-sheet textarea.tk-title{width:100%;box-sizing:border-box;margin:2px 0 0;padding:4px 0 8px;border:0;border-bottom:1px solid rgba(255,255,255,.1);border-radius:0;background:transparent;color:var(--tk-tx);font-size:21px;font-weight:600;letter-spacing:-.01em;outline:none;transition:border-color .14s ease-out;}
-.tk-sheet textarea.tk-title:focus{border-color:var(--tk-ac);}
 .tk-chips{display:flex;flex-wrap:wrap;gap:6px;}
 .tk-chip{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border:1px solid var(--tk-btn);border-radius:8px;background-color:transparent;color:var(--tk-tx2);font-size:13px;font-weight:500;cursor:pointer;
   transition:background-color .14s ease-out,border-color .14s ease-out,color .14s ease-out,opacity .14s ease-out,transform .14s var(--tk-ease);}
@@ -423,14 +413,13 @@ body[data-th-profile="tony"]>.dsort-ghost.tk-row.ev{background:color-mix(in srgb
   .set .thset-mini.danger:hover{background-color:rgba(229,154,140,.16);border-color:rgba(229,154,140,.5);color:#f0b3a8;}
 }
 .set :is(.thset-pill,.thset-mini):active{transform:scale(.96);}
-.set :is(button,a,input,select):focus-visible{outline:2px solid var(--tk-ac);outline-offset:2px;}
+.set :is(button,a):focus-visible{outline:2px solid var(--tk-ac);outline-offset:2px;}
 .set .tk-tgl,.set .tns-sw{position:relative;flex:0 0 auto;width:36px;height:22px;padding:0;border:0;border-radius:11px;background-color:rgba(255,255,255,.16);cursor:pointer;transition:background-color .18s ease-out;}
 .set .tk-tgl::after,.set .tns-sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#efeaf8;transition:transform .24s var(--tk-spring);}
 .set .tk-tgl::before,.set .tns-sw::before{content:"";position:absolute;inset:-9px -6px;}   /* a finger's worth of room */
 .set :is(.tk-tgl,.tns-sw)[aria-checked="true"]{background-color:var(--tk-ac);}
 .set :is(.tk-tgl,.tns-sw)[aria-checked="true"]::after{transform:translateX(14px);background:#efeaf8;}
 .set .thset-input{height:34px;padding:0 11px;border:1px solid var(--tk-btn);border-radius:8px;background-color:rgba(0,0,0,.18);color:var(--tk-tx);font-size:13.5px;font-weight:400;transition:border-color .14s ease-out;}
-.set .thset-input:focus{border-color:var(--tk-ac);}
 .set .thset-input::placeholder{color:#8f8b99;}
 /* Neo */
 .set .tns{gap:0;}

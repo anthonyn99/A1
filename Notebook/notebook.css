@@ -35,9 +35,10 @@ body:is([data-th-profile="tony"],[data-nb-side="tony"]:not([data-th-profile])) .
 body:is([data-th-profile="tony"],[data-nb-side="tony"]:not([data-th-profile])) .docx-find button:hover { background: transparent; border-color: #c0aeea; }
 body:is([data-th-profile="tony"],[data-nb-side="tony"]:not([data-th-profile])) .docx-find .x, body:is([data-th-profile="tony"],[data-nb-side="tony"]:not([data-th-profile])) .docx-find .x:hover { border: none; background: transparent; }
 body:is([data-th-profile="tony"],[data-nb-side="tony"]:not([data-th-profile])) .docx-find .f-rall, body:is([data-th-profile="tony"],[data-nb-side="tony"]:not([data-th-profile])) .docx-find .f-rall:hover { background: #c0aeea; border-color: #c0aeea; color: #1a1a1d; }
-/* Fields: an accent border plus a 3px ring at 16%. */
+/* A field in use: A1's one thin pink line (Shared/controls.js); the hex box is a frame around its input. */
 body:is([data-th-profile="tony"],[data-nb-side="tony"]:not([data-th-profile])) :is(.docx-pop input[type="text"], .docx-pop input[type="search"], .docx-find input[type="text"],
-  .docx-prompt-ta, .docx-ait-name, .docx-matheditor-ta, .docx-ps-row select):focus { border-color: #c0aeea; box-shadow: 0 0 0 3px rgba(192,174,234,.16); }
+  .docx-prompt-ta, .docx-ait-name, .docx-matheditor-ta, .docx-ps-row select):focus,
+body:is([data-th-profile="tony"],[data-nb-side="tony"]:not([data-th-profile])) .docx-cpick .docx-cp-hexwrap:focus-within { border-color: var(--a1c-focus, rgba(240,179,203,.42)); box-shadow: none; }
 /* Buttons: MAGI's .btn. The primary is a solid accent with a dark label. */
 body:is([data-th-profile="tony"],[data-nb-side="tony"]:not([data-th-profile])) .docx-btn { background: transparent; border-color: #45454c; border-radius: 6px; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
 body:is([data-th-profile="tony"],[data-nb-side="tony"]:not([data-th-profile])) .docx-btn:hover { background: rgba(192,174,234,.08); border-color: #c0aeea; color: #fff; box-shadow: none; }

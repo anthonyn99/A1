@@ -64,6 +64,19 @@
   };
   var CHEV_PATH = 'M6 9l6 6 6-6';
 
+  // ── a box being typed in: one thin pink line ──────────────────────────────
+  // Tony's default since 2027-01-01 (TradeHub's look): the box's own border turns
+  // pink, with no ring or glow around it, whatever the page's focus rule says.
+  // Veda's pages and her side of a shared page keep their own.
+  var FOCUS = (function () {
+    var hers = ':not(:is(.a1c-veda,[data-profile=veda],[data-th-profile=veda],#veda-root,#bj-root,.veda) *)';
+    var box = ':is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=button],[type=submit],[type=reset],[type=file],[type=image]),textarea)';
+    var pick = ':is(select,.a1c-trig)';
+    return ':root{--a1c-focus:rgba(240,179,203,.42)}' +
+      ':is(' + box + ',' + pick + '):is(:focus,:focus-visible)' + hers + '{outline:none!important;box-shadow:none!important;border-color:var(--a1c-focus)!important}' +
+      pick + ':focus-visible' + hers + '{outline:1px solid var(--a1c-focus)!important;outline-offset:-1px!important}';   // a borderless list still shows where the keyboard is
+  })();
+
   // ── styles ─────────────────────────────────────────────────────────────────
   var CSS = [
     ':root{--a1c-side-ac:#c0aeea;--a1c-side-on:#1a1a1d}',
@@ -228,7 +241,7 @@
   }
   function injectStyles() {
     if (doc.getElementById('a1c-styles')) return;
-    var s = doc.createElement('style'); s.id = 'a1c-styles'; s.textContent = CSS;
+    var s = doc.createElement('style'); s.id = 'a1c-styles'; s.textContent = CSS + (vedaOnly || scopeSel ? '' : FOCUS);
     (doc.head || root).appendChild(s);
     root.style.setProperty('--a1c-chev-mask', chevUri('#000'));
     root.style.setProperty('--a1c-tick', 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>') + '")');
