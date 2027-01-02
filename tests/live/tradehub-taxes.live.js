@@ -85,7 +85,7 @@ const botTrade = (id, symbol, pnl) => ({ id, symbol, side: 'long', strategy: 'te
         // Rulebook 22: opened and closed again and again, settings popup included, nothing stays behind.
         const view = (v) => js(`window._tbOps.journal.view('${v}'); 1`);
         const round = async () => { await view('taxes'); await sleep(70); await js(`window._tbOps.taxes&&window._tbOps.taxes.settings(); 1`); await sleep(40); await js(`var x=document.querySelector('[data-stp-close]'); x&&x.click(); 1`); await view('trades'); await sleep(70); };
-        const count = async () => { await sleep(400); await c.send('HeapProfiler.collectGarbage'); await c.send('HeapProfiler.collectGarbage'); const m = (await c.send('Performance.getMetrics')).metrics, g = (k) => m.find((x) => x.name === k).value; return { nodes: g('Nodes'), listeners: g('JSEventListeners'), mb: g('JSHeapUsedSize') / 1e6 }; };
+        const count = async () => { await sleep(400); await c.send('HeapProfiler.collectGarbage'); await c.send('HeapProfiler.collectGarbage'); const r = await c.send('Performance.getMetrics'), m = r.metrics || r.result.metrics, g = (k) => m.find((x) => x.name === k).value; return { nodes: g('Nodes'), listeners: g('JSEventListeners'), mb: g('JSHeapUsedSize') / 1e6 }; };
         await c.send('Performance.enable'); for (let i = 0; i < 6; i++) await round(); const m1 = await count(); for (let i = 0; i < 30; i++) await round(); const m2 = await count();
         ok('30 more openings keep nothing', m2.nodes - m1.nodes < 150 && m2.listeners - m1.listeners < 30 && m2.mb - m1.mb < 3, [m1, m2]); console.log('       ', JSON.stringify([m1, m2]));
         await js(`document.getElementById('tbj-tab-paper').click(); 1`);
