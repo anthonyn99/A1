@@ -54,6 +54,8 @@ const worker = {
     if (/\/keys$/.test(req.url)) return keysAnswer(req.url);
     if (req.url.startsWith(ORCA)) return orcaAnswer(req.url);
     if (req.url.includes('/api/health')) return { json: { ok: true, configured: true, tokenStatus: 'NORMAL' } };
+    if (/quant-bot.*\/host$/.test(req.url)) return { json: { ok: true, beats: { pc: { at: Date.UTC(2026, 10, 10, 14, 58), jobs: [] } } } };
+    if (/quant-bot.*\/sources$/.test(req.url)) return { json: { ok: true, content: { instagram: Date.UTC(2026, 10, 10, 12), youtube: null }, sources: [{ id: 'quantpedia', name: 'Quantpedia', every: 3, lastOk: Date.UTC(2026, 10, 9), studied: 4 }] } };
     if (req.url.includes('quant-bot')) return { json: { ok: true, configured: true } };
     if (!req.url.includes('quant-api')) return { json: { ok: true } };
     const p = new global.URL(req.url).pathname;
@@ -172,6 +174,10 @@ const PAGE_SETUP = `(() => {
   ok('Orca: answers, the PC asleep, the cloud ready with its use, and the last report made in the cloud', await until(`(function(){ var s={}; document.querySelectorAll('[data-qs-orca] [data-orca]').forEach(function(e){ s[e.dataset.orca]=e; });
     return Object.keys(s).length===6 && s.orca.dataset.state==='Connected' && s.pc.dataset.state==='Off or asleep' && s.cloud.dataset.state==='Ready' && /2 \\/ 10 runs today/.test(s.cloud.innerText) && !!s.cloud.querySelector('.qs-bar i') && s.daily.dataset.state==='Done' && /in the cloud/.test(s.daily.innerText) && s.weekly.dataset.state==='None yet'; })()`, 15000),
     await js(`return (document.querySelector('[data-qs-orca]')||{}).innerText;`));
+
+  ok('every server and service, and the sites Helios reads, each with its state', await until(`(function(){ var s={}; document.querySelectorAll('[data-qs-services] [data-provider],[data-qs-research] [data-provider]').forEach(function(e){ s[e.dataset.provider]=e.dataset.state; });
+    return Object.keys(s).length===19 && s['quant-bot']==='Connected' && s['host-pc']==='Working' && s['host-vm']==='Not running' && s['web-quantpedia']==='Working' && s['content-instagram']==='Working' && s.guardian==='Loaded' && s.react===undefined; })()`, 15000),
+    await js(`return (document.querySelector('[data-qs-services]')||{}).innerText+(document.querySelector('[data-qs-research]')||{}).innerText;`));
 
   ok('Corrections: every one listed, in an outlined box that scrolls inside', await js(`var e=document.querySelector('[data-qs-corrections]'); return e.children.length===31 && e.scrollHeight>e.clientHeight+50 && e.clientHeight<=300 && getComputedStyle(e).overflowY==='auto' && getComputedStyle(e.closest('.qs-box')).borderTopWidth==='1px';`));
   await js(`document.querySelector('[data-qs-corrections]').scrollTop=80; document.querySelector('.qs-top .tb-refresh').click(); 1`); await sleep(1500);
