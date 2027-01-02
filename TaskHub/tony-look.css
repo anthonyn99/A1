@@ -130,7 +130,8 @@ body[data-th-profile="tony"]{background:transparent!important;}
 #root .thwx-band{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:12px;}
 #root .thwx-band>.thwx,#root .thwx-band>.thts{max-width:none;}
 #root .thwx-band>.thwx,#root .thwx-band>.thts,#root .thwx-band>.thwx-bq{background:var(--tk-card);border:1px solid var(--tk-line);border-radius:12px;min-width:0;}
-#root .thwx-band>.thwx-bq{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 18px;position:relative;}
+/* Same room on both sides, so the quote centers on the card, not on what the buttons leave. */
+#root .thwx-band>.thwx-bq{display:flex;align-items:center;padding:10px 82px;position:relative;}
 #root :is(.thwx-compact,.thts-compact){padding:11px 16px;gap:13px;min-height:62px;}
 #root :is(.thwx-compact,.thts-compact):hover{background:rgba(255,255,255,.035);}
 #root :is(.thwx-now,.thts-now){flex-direction:column;align-items:flex-start;gap:1px;}
@@ -142,11 +143,11 @@ body[data-th-profile="tony"]{background:transparent!important;}
 #root .thwx-hl b,#root .thts-hl b{font-weight:500;color:var(--tk-tx2);}
 #root .thts-glyph:not(:has(.thts-mini-car)){width:24px!important;}   /* not linked: a small icon, not the drawn car */
 #root .thts-edge{left:12px;right:12px;}
-.tk-q{flex:1;min-width:0;}
+.tk-q{flex:1;min-width:0;text-align:center;}
 .tk-q p{margin:0;font-size:13.5px;line-height:1.45;color:var(--tk-tx);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
 .tk-q span{display:block;margin-top:2px;font-size:12px;color:var(--tk-txm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .tk-q-in{animation:tk-up .22s var(--tk-ease);}
-.tk-q-b{display:flex;gap:6px;flex-shrink:0;}
+.tk-q-b{display:flex;gap:6px;position:absolute;right:12px;top:50%;transform:translateY(-50%);}
 @media (max-width:1080px) and (min-width:781px){
   #root .thwx-band{grid-template-columns:repeat(2,minmax(0,1fr));}
   #root .thwx-band>.thwx-bq{grid-column:1/-1;order:3;}
@@ -154,6 +155,7 @@ body[data-th-profile="tony"]{background:transparent!important;}
 @media (max-width:780px){
   #root .thwx-band{grid-template-columns:minmax(0,1fr);gap:10px;}
   #root :is(.thwx-compact,.thts-compact){min-height:54px;padding:8px 14px;}
+  .tk-q p{-webkit-line-clamp:4;}   /* the centered column is narrow on a phone */
 }
 
 /* ── Section heads ────────────────────────────────────────────────────── */
