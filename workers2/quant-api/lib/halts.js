@@ -35,7 +35,7 @@ export function reasonOf(code) {
 }
 
 const nyFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
-/** A New York day ('12/31/2026' or '2026-12-31') and time ('10:12:04.560') → ms, or null. */
+/** A New York day ('12/31/2026' or '2026-12-31') and time ('9:42:04.560') → ms, or null. */
 export function nyMs(day, time) {
   const a = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(day || ''), b = /^\s*(\d{4})-(\d{2})-(\d{2})/.exec(day || ''), t = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(time || '');
   if ((!a && !b) || !t) return null;

@@ -42,6 +42,12 @@ const utcDay = (d) => Date.parse(d + 'T05:00:00Z') / 1000;
   const cot = [['2026-12-28', 'E-MINI S&P 500'], ['2026-12-28', 'NASDAQ MINI'], ['2026-12-21', 'E-MINI S&P 500'], ['2026-12-21', 'NASDAQ MINI']].map(([d, n]) => ({ d: d + 'T00:00:00.000', n, ll: '122685', ls: '558609', al: '1137376', ash: '198185', oi: '1874501' }));
   ok('CFTC: two markets, oldest first', B.parseCot(cot).sp.map((r) => r[0]).join() === '2026-12-21,2026-12-28' && B.parseCot(cot).nq[1][2] === 558609 && B.parseCot([]) === null && B.parseCot({ error: true }) === null);
 
+  const au = (term, type, d, re = 'N', tips = 'N', frn = 'N') => `<AuctionCalendarDate>\n<SecurityTermWeekYear>${term}</SecurityTermWeekYear>\n<SecurityType>${type}</SecurityType><ReOpeningIndicator>${re}</ReOpeningIndicator><TIPS>${tips}</TIPS><FloatingRate>${frn}</FloatingRate><AnnouncementDate>2027-01-07</AnnouncementDate><AuctionDate>${d}</AuctionDate></AuctionCalendarDate>`;
+  // January 2027 as the Treasury lists it, with a TIPS, a floating-rate note, bills and an empty block among them.
+  const auc = '<?xml version="1.0"?><AuctionCalendar>' + [au('10-Year', 'NOTE', '2027-01-12', 'Y'), au('3-Year', 'NOTE', '2027-01-11'), au('30-Year', 'BOND', '2027-01-13', 'Y'), au('20-Year', 'BOND', '2027-01-20', 'Y'), au('10-Year', 'NOTE', '2027-01-21', 'N', 'Y'), au('2-Year', 'NOTE', '2027-01-25'), au('5-Year', 'NOTE', '2027-01-26'), au('2-Year', 'NOTE', '2027-01-27', 'N', 'N', 'Y'), au('7-Year', 'NOTE', '2027-01-28'), au('4-Week', 'BILL', '2027-01-07', ''), '<AuctionCalendarDate></AuctionCalendarDate>'].join('') + '</AuctionCalendar>';
+  ok('the Treasury: notes and bonds only, in order, reopenings marked', JSON.stringify(B.parseAuctions(auc)) === '[["2027-01-11",3,0],["2027-01-12",10,1],["2027-01-13",30,1],["2027-01-20",20,1],["2027-01-25",2,0],["2027-01-26",5,0],["2027-01-28",7,0]]', B.parseAuctions(auc));
+  ok('...an error page or a nearly empty file is refused', B.parseAuctions('<html>') === null && B.parseAuctions(au('3-Year', 'NOTE', '2027-01-11')) === null);
+
   console.log('\nthe cron');
   const asked = [], bad = new Set();
   const fetchFn = async (url) => {
@@ -53,6 +59,7 @@ const utcDay = (d) => Date.parse(d + 'T05:00:00Z') / 1000;
     if (url.includes('macro-schedule')) return re(fomc);
     if (url.includes('VIX9D')) return re(csv([['12/31/2026', '15.28']])); if (url.includes('VIX3M')) return re(csv([['12/31/2026', '19.8']])); if (url.includes('VIX_')) return re(csv([['12/31/2026', '17.69']]));
     if (url.includes('cftc')) return re(cot);
+    if (url.includes('treasury.gov')) return re(auc);
     if (url.includes('2026-12-30_daily')) return { ok: false, status: 403 };
     if (url.includes('_daily_options')) return re(pcFile);
     throw new Error('unexpected ' + url);
@@ -60,7 +67,7 @@ const utcDay = (d) => Date.parse(d + 'T05:00:00Z') / 1000;
   const env = { DB: realD1() }, t0 = ny('2027-01-04', 10);
   ok('between its two minutes an hour it does nothing at all', (await B.tick(env, t0 + 60_000, { fetchFn })) === null && env.DB.reads === 0);
   let r = await B.tick(env, t0, { fetchFn });
-  ok('the first pass reads every source, put/call a few days at a time', r.asked.length === 6 && !Object.keys(r.failed).length && asked.length === 1 + 1 + 1 + 3 + 1 + B.PC_PER_PASS, [r, asked.length]);
+  ok('the first pass reads every source, put/call a few days at a time', r.asked.length === 7 && !Object.keys(r.failed).length && asked.length === 1 + 1 + 1 + 3 + 1 + 1 + B.PC_PER_PASS, [r, asked.length]);
   let have = await B.stored(env);
   ok('...a past day Cboe has no file for (December 30) is not asked for ever', have['mkt:pc'].rows.length === B.PC_PER_PASS - 1 && have['mkt:pc'].none.join() === '2026-12-30', have['mkt:pc']);
   asked.length = 0; r = await B.tick(env, t0 + 30 * 60_000, { fetchFn });
@@ -77,7 +84,7 @@ const utcDay = (d) => Date.parse(d + 'T05:00:00Z') / 1000;
   ok('the CFTC is asked again once the next report can be out, not before', !B.due(have, ny('2027-01-07', 10)).includes('mkt:cot') && B.due(have, ny('2027-01-08', 16)).includes('mkt:cot'));
   ok('a weekend is quiet: no futures every half hour, no Cboe', (() => { const w = { ...have, 'mkt:ff': { ...have['mkt:ff'], try: ny('2027-01-09', 9) }, 'mkt:vol': { rows: [['2027-01-08', 1, 1, 1]], try: 1 } }; const d = B.due(w, ny('2027-01-09', 12)); return !d.includes('mkt:ff') && !d.includes('mkt:vol'); })());
   const j = await (await B.getBackground(env)).json();
-  ok('GET /background: every part with when it was read', j.ok && ['ff', 'effr', 'fomc', 'vol', 'pc', 'cot'].every((k) => j[k] && j[k].at > 0 && j[k].rows) && !!j.ff.px, Object.keys(j));
+  ok('GET /background: every part with when it was read', j.ok && ['ff', 'effr', 'fomc', 'vol', 'pc', 'cot', 'auc'].every((k) => j[k] && j[k].at > 0 && j[k].rows) && !!j.ff.px, Object.keys(j));
   const M = await import(pathToFileURL(path.join(QA, 'lib', 'macro.js')).href);
   ok('GET /macro and the courier\'s list never see these rows', Object.keys((await (await M.getMacro(env)).json()).series).length === 0);
   const w = fs.readFileSync(path.join(QA, 'worker.js'), 'utf8');

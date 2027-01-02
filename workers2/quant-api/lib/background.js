@@ -6,6 +6,7 @@
 //   mkt:fomc  the decision days (newshub's /macro-schedule, which reads the Fed's own calendar daily)
 //   mkt:vol   VIX 9-day, VIX and VIX 3-month closes (Cboe's daily files; only their last lines are parsed)
 //   mkt:pc    put/call ratios (Cboe's file per day; filled back a few days a pass until KEEP_PC sessions are in)
+//   mkt:auc   the Treasury's own schedule of note and bond auctions, about six months ahead (Catalysts shows them)
 //   mkt:cot   S&P 500 and Nasdaq-100 futures, funds' and asset managers' longs and shorts (CFTC, weekly)
 //
 // Kept in D1 `macro_series` as { rows, … } (getMacro skips ids with a colon). The cron calls `tick` every minute, but it looks
@@ -16,7 +17,7 @@ import { nyClock } from './time.js';
 import { isTradingDay, addDays } from './holidays.js';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-export const IDS = ['mkt:ff', 'mkt:effr', 'mkt:fomc', 'mkt:vol', 'mkt:pc', 'mkt:cot'];
+export const IDS = ['mkt:ff', 'mkt:effr', 'mkt:fomc', 'mkt:vol', 'mkt:pc', 'mkt:cot', 'mkt:auc'];
 export const MONTHS = 14, KEEP_FF = 30, KEEP_VOL = 260, KEEP_PC = 120, PC_PER_PASS = 5, KEEP_COT = 156;
 const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
 const num = (x) => { const n = typeof x === 'string' && !x.trim() ? NaN : Number(x); return Number.isFinite(n) ? n : null; };
@@ -98,6 +99,20 @@ export function parseCot(list) {
   return out.sp.length && out.nq.length ? out : null;
 }
 
+export const AUC_URL = 'https://home.treasury.gov/system/files/221/Tentative-Auction-Schedule.xml';
+/** The Treasury's schedule → [[day, years, reopening 0 | 1]…], soonest first: 2- to 30-year notes and bonds, without bills,
+ *  TIPS and floating-rate notes. */
+export function parseAuctions(xml) {
+  const out = new Map();
+  for (const b of String(xml || '').split('<AuctionCalendarDate>').slice(1)) {
+    const g = (t) => ((new RegExp(`<${t}>([^<]*)</${t}>`).exec(b) || [])[1] || '').trim();
+    const term = /^(2|3|5|7|10|20|30)-Year$/.exec(g('SecurityTermWeekYear')), day = g('AuctionDate');
+    if (!term || !isDay(day) || !/^(NOTE|BOND)$/.test(g('SecurityType')) || g('TIPS') === 'Y' || g('FloatingRate') === 'Y') continue;
+    out.set(day + term[1], [day, Number(term[1]), g('ReOpeningIndicator') === 'Y' ? 1 : 0]);
+  }
+  return out.size >= 5 ? [...out.values()].sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] < b[0] ? -1 : 1)) : null;
+}
+
 /* ── when each is asked ── */
 const last = (b) => { const r = b && (Array.isArray(b.rows) ? b.rows : b.rows && b.rows.sp); return r && r.length ? (Array.isArray(r[r.length - 1]) ? r[r.length - 1][0] : r[r.length - 1]) : null; };
 /** The ids worth asking now. `have` = { id: { at, try, rows } } as stored. */
@@ -109,6 +124,7 @@ export function due(have, now = Date.now()) {
   if (wait('mkt:ff', open && c.minutes >= 480 && c.minutes < 1050 ? 30 * MIN : 12 * HOUR)) out.push('mkt:ff');
   if (wait('mkt:effr', open && c.minutes >= 540 && last(have['mkt:effr']) < addDays(c.date, -1) ? 2 * HOUR : 12 * HOUR)) out.push('mkt:effr');
   if (wait('mkt:fomc', DAY)) out.push('mkt:fomc');
+  if (wait('mkt:auc', DAY)) out.push('mkt:auc');
   const [newest] = sessionsBack(now, 1);
   if (!(last(have['mkt:vol']) >= newest) && wait('mkt:vol', 2 * HOUR)) out.push('mkt:vol');
   if (missingPc(have['mkt:pc'], now).length && wait('mkt:pc', (have['mkt:pc'] && !(last(have['mkt:pc']) >= newest)) ? 2 * HOUR : 25 * MIN)) out.push('mkt:pc');
@@ -149,6 +165,7 @@ const READ = {
     const from = sessionsBack(now, KEEP_PC).at(-1);
     return { rows: [...rows.values()].filter((r) => r[0] >= from).sort((x, y) => (x[0] < y[0] ? -1 : 1)), none: [...none].filter((d) => d >= from).sort() };
   },
+  async 'mkt:auc'(now, had, f) { return { rows: need(parseAuctions(await get(AUC_URL, 'text', f)), 'the Treasury') }; },
   async 'mkt:cot'(now, had, f) { return { rows: need(parseCot(await get(COT_URL, 'json', f)), 'the CFTC') }; },
 };
 
@@ -174,5 +191,5 @@ export async function tick(env, now = Date.now(), { fetchFn = fetch, force = fal
 /** GET /background: everything the two cards draw from, each part with when it was last read. */
 export async function getBackground(env) {
   const have = await stored(env), part = (id) => { const b = have[id]; return b && b.rows ? { at: b.at, rows: b.rows, ...(b.px ? { px: b.px } : {}), ...(b.err ? { err: b.err } : {}) } : null; };
-  return json({ ok: true, ff: part('mkt:ff'), effr: part('mkt:effr'), fomc: part('mkt:fomc'), vol: part('mkt:vol'), pc: part('mkt:pc'), cot: part('mkt:cot') });
+  return json({ ok: true, ff: part('mkt:ff'), effr: part('mkt:effr'), fomc: part('mkt:fomc'), vol: part('mkt:vol'), pc: part('mkt:pc'), cot: part('mkt:cot'), auc: part('mkt:auc') });
 }
