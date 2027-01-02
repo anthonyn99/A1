@@ -2,7 +2,7 @@
 // same detailed lines as the Watchlist in TradeHub"). The widget cannot hold a key, so this one route is open; it gives
 // only prices, never anything of Tony's, answers from the edge cache for WIDGET_TTL seconds and builds at most the
 // ledger's `widget-rows` cap a day. newshub's /watchlist/rows passes it on (the widget may only call that host).
-//   → { ok, asOf, rows: [{ s, c, ref, dp, up, y, yield?, coin? }] }
+//   → { ok, asOf, rows: [{ s, c, ref, dp, up, y, yield?, coin?, halt? }] }   halt = why it is halted now (Batch 31)
 // c = the live price (pre-market, after hours and overnight too), ref = the close its change is measured from, dp the
 // change in percent, up = the line's own direction (its color), y = the line itself, one character a point: its height
 // from 0 (lowest) to LEVELS - 1 (highest), written by packLine. The points are TradeHub's own (lib/day-line.js).
@@ -14,6 +14,7 @@ import { isCrypto } from './crypto.js';
 import { isTracker, isYield } from '../providers/trackers.js';
 import { ProviderError } from './net.js';
 import { nyClock, nyMidnight } from './time.js';
+import { currentHalts } from './halts.js';
 
 export const WIDGET_MAX = 40, WIDGET_TTL = 60, LEVELS = 91, DAILY_MS = 50 * 86_400_000;
 const CHARS = Array.from({ length: 92 }, (_, i) => String.fromCharCode(35 + i)).filter((c) => c !== '\\').join('');   // '#' to '~', no backslash
@@ -38,7 +39,8 @@ export async function widgetRows(L, env, symbols, now) {
   const syms = parseSymbols(symbols).slice(0, WIDGET_MAX);
   const stocks = syms.filter((s) => !isCrypto(s) && !isTracker(s) && alpaca.canQuote(s)), others = syms.filter((s) => isCrypto(s) || isTracker(s));
   const got = {};
-  const [q, daily, intra] = await Promise.all([
+  const [halted, q, daily, intra] = await Promise.all([
+    currentHalts(env, now),
     getQuotes(L, env, [...stocks, ...others], now),
     stocks.length ? quiet(alpaca.dailyMany(L, env, stocks, now - DAILY_MS, now)) : null,
     stocks.length ? quiet(alpaca.barsMany(L, env, stocks, '15m', barsFrom(now), now, true, now)) : null,
@@ -52,7 +54,7 @@ export async function widgetRows(L, env, symbols, now) {
     if (!(c > 0)) continue;
     const ref = (quote && (quote.open24 || quote.prevClose)) || r.prevClose, line = sparkLine(r, c, ref, now);
     rows.push({ s, c: sixDigits(c), ref: ref > 0 ? sixDigits(ref) : null, dp: ref > 0 ? Number(((c / ref - 1) * 100).toFixed(3)) : null,
-      up: line.length > 1 ? line[line.length - 1] >= line[0] : true, y: packLine(line), ...(isYield(s) ? { yield: true } : {}), ...(coin ? { coin: true } : {}) });
+      up: line.length > 1 ? line[line.length - 1] >= line[0] : true, y: packLine(line), ...(isYield(s) ? { yield: true } : {}), ...(coin ? { coin: true } : {}), ...(halted[s] ? { halt: halted[s].why } : {}) });
   }
   return { ok: true, asOf: now, rows };
 }

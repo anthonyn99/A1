@@ -36,19 +36,20 @@ import { Ledger, CAPS, day as utcDay, countUsage } from './ledger.js';
 export const ALERT_COUNT_EVERY = 10;
 import { getQuotes } from './data.js';
 import { overnightSession } from './night-watch.js';
+import { currentHalts } from './halts.js';
 
-export const KINDS = ['price', 'signal', 'graded', 'regime', 'catalyst', 'data', 'order', 'cortex'];   // N8: cortex = Helios (quant-bot's outbox, lib/cortex-alerts.js). T7: order = a paper order filled, partly filled, canceled or rejected (lib/order-watch.js)
+export const KINDS = ['price', 'signal', 'graded', 'regime', 'catalyst', 'data', 'order', 'halt', 'cortex'];   // halt = a held or watched stock halted or resuming (lib/halts.js, Batch 31). N8: cortex = Helios (quant-bot's outbox, lib/cortex-alerts.js). T7: order = a paper order filled, partly filled, canceled or rejected (lib/order-watch.js)
 export const DIRS = ['above', 'below', 'cross', 'enter'];
 export const ALERTS_MAX = 200, COOLDOWN_MIN = 30, HYST_ATR = 0.3, ATR_GUESS = 0.01, FIRES_MAX = 200;
 export const PUSH_URL = 'https://taskhub-reminders.av1.workers.dev';
 export const PAGE_URL = 'https://a1-priv.av1.workers.dev/tradehub.html';
 export const DEFAULT_CFG = Object.freeze({
-  kinds: { price: true, signal: true, graded: true, regime: true, catalyst: true, data: true, order: true, cortex: true },
+  kinds: { price: true, signal: true, graded: true, regime: true, catalyst: true, data: true, order: true, halt: true, cortex: true },
   quiet: { on: false, from: '22:00', to: '07:00', tz: 'America/Denver' },
   // "Market hours only": outside a New York session the alert is listed in the bell, not pushed.
-  marketOnly: { price: true, signal: false, graded: false, regime: false, catalyst: false, data: true, order: false, cortex: false },
+  marketOnly: { price: true, signal: false, graded: false, regime: false, catalyst: false, data: true, order: false, halt: false, cortex: false },
   mute: {},                              // { SYM: until ms (0 = until unmuted) }
-  cards: { price: false, signal: false, graded: true, regime: false, catalyst: true, data: false, order: false, cortex: false },
+  cards: { price: false, signal: false, graded: true, regime: false, catalyst: true, data: false, order: false, halt: false, cortex: false },
   // T7: which order events and which brokers alert (Control ▸ Alerts ▸ Trading). His own cancels stay quiet by default.
   trading: { filled: true, partial: true, canceled: false, rejected: true, alpaca: true, webull: true },
   // N8: which Helios alerts are pushed (Control ▸ Alerts ▸ Helios); all on by default. D9b added overnight,
@@ -322,8 +323,9 @@ export async function getFires(env, url) {
     // id order is arrival order (AUTOINCREMENT), so before= pages cleanly even when two fires share a millisecond.
     const rows = (await env.DB.prepare('SELECT * FROM alert_fires WHERE ' + where.join(' AND ') + ' ORDER BY id DESC LIMIT ?').bind(...args, n + 1).all()).results || [];
     const u = await env.DB.prepare(UNSEEN_SQL).first();
-    // The settings ride along (one row), so an open page shows another device's ticks within its next bell check.
-    return json({ ok: true, fires: rows.slice(0, n).map(fireOut), ...unseenOut(u), more: rows.length > n, config: await readCfg(env) });
+    // The settings ride along (one row), so an open page shows another device's ticks within its next bell check. So do
+    // the halts on now (one row): the Halted labels need no request of their own.
+    return json({ ok: true, fires: rows.slice(0, n).map(fireOut), ...unseenOut(u), more: rows.length > n, config: await readCfg(env), halts: await currentHalts(env) });
   } catch (e) { if (noTable(e)) return json({ ok: true, fires: [], unseen: 0, unseenCx: 0, more: false, missing: true }); throw e; }
 }
 const idsOf = (b) => (Array.isArray(b && b.ids) ? b.ids.map(Number).filter((x) => Number.isInteger(x) && x > 0).slice(0, 500) : null);
@@ -376,7 +378,7 @@ export async function putConfig(env, req) {
   return json({ ok: true, config: c });
 }
 /** PUT /alerts/catalysts { items: [{ id, t, title, symbols, impact }] }: the next
- *  high-impact releases for held or watched tickers (the page filters them; it
+ *  high-impact releases for held or watched tickers, and `held`, the tickers he holds (the page filters them; it
  *  sends only when the list changed). Past ones and more than 14 days out are dropped. */
 export const CATALYSTS_MAX = 60;
 export async function putCatalysts(env, req) {
@@ -387,7 +389,10 @@ export async function putCatalysts(env, req) {
     .map((x) => ({ id: clip(x.id, 80) || String(Math.round(Number(x.t))) + ':' + clip(x.title, 40), t: Math.round(Number(x.t)), title: clip(x.title, 120),
       symbols: Array.isArray(x.symbols) ? x.symbols.map((s) => String(s).toUpperCase()).filter((s) => /^\^?[A-Z0-9][A-Z0-9.\-=]{0,14}$/.test(s)).slice(0, 20) : [],
       impact: x.impact === 'high' ? 'high' : 'medium' }));
-  await putMeta(env, 'alert_catalysts', JSON.stringify(items), now).run();
+  const save = [putMeta(env, 'alert_catalysts', JSON.stringify(items), now)];
+  // The tickers he holds ride along: with the watchlist, the stocks whose halts alert (lib/halts.js).
+  if (Array.isArray(b.held)) save.push(putMeta(env, 'alert_held', JSON.stringify([...new Set(b.held.map((s) => String(s).toUpperCase()))].filter((s) => /^[A-Z][A-Z0-9.\-]{0,11}$/.test(s)).slice(0, 200)), now));
+  if (env.DB.batch) await env.DB.batch(save); else for (const x of save) await x.run();
   return json({ ok: true, n: items.length });
 }
 
@@ -465,6 +470,7 @@ export const TEST_KINDS = [
   { kind: 'data', what: 'a data provider down', title: 'alpaca is down for 12 min', body: 'TradeHub Quant falls through to the next source.', url: 'status' },
   { kind: 'data', what: 'a budget past 70%', title: 'groq at 72% of today\'s budget', body: '72 of 100 calls', url: 'status' },
   { kind: 'order', what: 'a paper order filled (T7)', title: 'Filled: Buy 10 NVDA at 164.20', body: 'Alpaca paper · limit order', url: 'trading:alpaca' },
+  { kind: 'halt', what: 'a stock halted', title: 'NVDA halted: news pending', body: 'Halted at 10:12 AM · no resume time yet. Orders and stops cannot fill until it reopens.', url: 'chart:NVDA' },
   { kind: 'cortex', what: 'Helios brief ready (N8)', title: 'Helios brief ready', body: 'Up $84.20 (+1.68%) vs SPY +0.41% · 7 trades, 5 won.', url: 'cortex:brief:2026-11-30' },
 ];
 /** POST /alerts/test-all: B10's "Send every kind once" in Control ▸ Alerts. Each goes through the real push route to
@@ -595,7 +601,7 @@ async function retryStanding(env, now, send) {
 // "On" and no rules (Tony's screen) no signal, graded, regime, catalyst or data alert could ever reach him. Now a kind
 // that is On and has no rule of Tony's gets a standing one, for every ticker, with the defaults. It lives only in the
 // run (never written to the table); its fires are kept under its own id (`std:<kind>`), so each event still pushes once.
-export const STANDING = { signal: null, graded: null, regime: null, catalyst: { minutes: 15 }, data: { downMin: 10, budgetPct: 70 }, order: null, cortex: null };
+export const STANDING = { signal: null, graded: null, regime: null, catalyst: { minutes: 15 }, data: { downMin: 10, budgetPct: 70 }, order: null, halt: null, cortex: null };
 export function standingRules(cfg, rules, kinds = Object.keys(STANDING)) {
   const have = new Set(rules.map((r) => r.kind));
   return kinds.filter((k) => k in STANDING && cfg.kinds[k] !== false && !have.has(k))
