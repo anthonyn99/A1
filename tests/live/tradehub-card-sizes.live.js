@@ -23,7 +23,7 @@ const paper = { desktop: {
     const card = `document.querySelector('.lay-card[data-card=positions]')`;
     const height = () => js(`var e=${card}; return e ? Number(e.dataset.h) : 0;`);
     const cloud = () => js(`return JSON.parse(sessionStorage.getItem('__fakefs_docs'))['dashboards/tradehub_layout'];`);
-    api.state.paper.log = [{ id: 'l1', who: 'tony', at: CLOCK - 3600e3, symbol: 'INTC', status: 'canceled', reason: 'A test order', body: null }];
+    api.state.pp.log = [{ id: 'l1', who: 'tony', at: CLOCK - 3600e3, symbol: 'INTC', status: 'canceled', reason: 'A test order', body: null }];
     await size(1600, 1100);
     await boot({ docs: { 'dashboards/tradehub_layout': { paper, market_prefs: { universe: { keep: 1 }, sort: 'x' }, savedAt: 1 } } });
     await tab('trading');
