@@ -294,6 +294,12 @@ body[data-th-profile="tony"]>.dsort-ghost.tk-row.ev{background:color-mix(in srgb
 .tk-seg>:is(button,span){position:relative;display:flex;align-items:center;justify-content:center;height:28px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:var(--tk-txm);font-size:13px;font-weight:500;white-space:nowrap;cursor:pointer;transition:color .16s ease-out;}
 .tk-seg>.on{color:var(--tk-tx);}
 @media (hover:hover){.tk-seg>:is(button,span):hover{color:var(--tk-tx);}}
+/* Goals: Show done and Hide done share one spot at the right. The tabs give up
+   room on a narrow phone, so the button never drops to a line of its own. */
+.tk-goalh .tk-seg{min-width:0;}
+.tk-goalh>.tk-btn{margin-left:auto;min-width:83px;}
+@media (max-width:380px){.tk-goalh .tk-seg>button{padding:0 3px;font-size:12px;}}
+@media (max-width:359px){.tk-goalh .tk-seg>button{height:32px;line-height:1.15;white-space:normal;}}
 .tk-goal{display:flex;align-items:flex-start;gap:9px;padding:7px 0;border-top:1px solid rgba(255,255,255,.06);cursor:grab;}
 .tk-goal .tk-t{flex:1;min-width:0;color:var(--tk-tx);font-size:13.5px;}
 .tk-goal .tk-ck{--c:rgba(255,255,255,.3);margin-top:2px;}

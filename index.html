@@ -6169,7 +6169,7 @@ try{ if(localStorage.getItem('td6_mainDash')==='veda') document.getElementById('
 #th-boot-loader.th-boot-hide{opacity:0;pointer-events:none;}
 </style>
 <!-- Tony's TaskHub look (docs/TaskHub/tony-look.md). After every <style> above, which it overrides. -->
-<link rel="stylesheet" href="TaskHub/tony-look.css?v=20270102a">
+<link rel="stylesheet" href="TaskHub/tony-look.css?v=20270102b">
 <!-- ── Shared Tony App Nav Bar ── -->
 <div id="tony-app-nav">
   <div id="tony-app-nav-inner">
@@ -10854,10 +10854,9 @@ function App(){
           }))),
 
       tkE("section",{className:"tk-card"},
-        tkE("div",{className:"tk-h",style:{flexWrap:"wrap"}},
+        tkE("div",{className:"tk-h tk-goalh"},
           tkE("div",{className:"tk-seg",style:{"--n":2,"--i":goalTab==="long"?1:0}},tkE("i",null),
             [["short","Short-term goals","goalm"],["long","Long-term goals","goal"]].map(([v,l,z])=>tkE("button",{key:v,type:"button","data-no-hoverfx":"","data-goal-tab":v,"aria-pressed":goalTab===v,ref:thDragRef("tony",z,thDrag),onClick:()=>goalTabOpen(v),style:thDragVars,className:goalTab===v?"on":""},l))),
-          tkE("div",{className:"sp"}),
           tkBtn({className:"sm",title:hideDone?"Show completed goals":"Hide completed goals",onClick:()=>{const key=goalTab==="short"?"hideShort":"hideLong";setGoalPrefs(p=>({...p,[key]:!p[key]}));}},hideDone?"Show done":"Hide done")),
         tkE(EditPop,{show:edit},tkE("div",{className:"tk-form"},
           tkE("input",{className:"tk-inp","aria-label":"New goal",placeholder:goalTab==="short"?"New short-term goal...":"New long-term goal...",value:goalTab==="short"?nmmt:nmt,onChange:e=>(goalTab==="short"?setNmmt:setNmt)(e.target.value),onKeyDown:e=>{if(e.key==="Enter")(goalTab==="short"?addMM:addM)();}}),
