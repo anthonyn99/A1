@@ -62,7 +62,7 @@ const worker = {
     asked.push({ p, auth: (req.headers.Authorization || req.headers.authorization || '') });
     if (!/Bearer orca_sk_livetest/.test(req.headers.Authorization || req.headers.authorization || '')) return { status: 401, json: { ok: false, error: 'an Orca key is needed' } };
     if (p === '/usage') {
-      const t = Date.now();
+      const t = Date.UTC(2026, 10, 10, 15);   // the page's own clock (PAGE_SETUP)
       return { json: { ok: true, day: '2026-11-10', usage: [{ service: 'alpaca', n: 120, cap: 30000 }, { service: 'yahoo', n: 5000, cap: 5000 }, { service: 'alfred', n: 17, cap: null }, { service: 'fred', n: 1, cap: null }],
         caps: { alpaca: 30000, public: 5000, finnhub: 20000, yahoo: 5000, tiingo: 400, groq: 800 },
         keys: { alpaca: true, public: false, finnhub: true, yahoo: true, fred: true, alfred: true, tiingo: false, groq: true },
