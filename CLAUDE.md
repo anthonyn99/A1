@@ -253,7 +253,7 @@ here in full and wins over any older doc:
 - **Catalysts from the reports** ("events from my briefs", CES, a keynote on the calendar; Batch 30, 2027-01-01): each new Daily
   Report and Next Week is read once for dated events, checked on the official pages it links, else Est.; Helios never sees them. Read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\report-catalysts.md`; artifact chapter `#reportcats` (chapter 55) + the repo copy. **COMPLETE 2027-01-01.**
-- **Halts, market data and taxes** ("halted", Fed odds, "my taxes", wash sales; Batch 31, 2027-01-01, TH0-TH7): halt alerts and labels, two
+- **Halts, market data and taxes** ("halted", Fed odds, "my taxes", wash sales; Batch 31, 2027-01-01, TH0-TH10): halt alerts and labels, two
   background cards on Market, Treasury auctions on Catalysts, Journal ▸ Taxes and wash sale warnings. Read §0 of
   `C:\Users\antho\Desktop\A1-Priv\docs\TradeHub\tax-halts.md`; artifact chapter `#taxhalts` (chapter 56) + the repo copy. Each January the new
   year's IRS table joins `core/tax-estimate.js`. His tax answers never go in a repo.

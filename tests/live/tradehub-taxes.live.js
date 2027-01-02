@@ -53,6 +53,9 @@ const botTrade = (id, symbol, pnl) => ({ id, symbol, side: 'long', strategy: 'te
       ok('all 31 wash sales scroll inside their card, no Show all', list.n === 31 && list.more && list.over > 100 && list.side <= 1 && list.inside && list.h < 1000 && !list.btn, list);
       await js(`window._tbOps.taxes.year(${year}); 1`);
       ok('a redraw keeps the place', await js(`return document.querySelector('[data-tx-list=wash]').scrollTop>100;`));
+      const bar = await js(`var e=document.querySelector('[data-tx-list=wash]'), r=e.getBoundingClientRect(), t=Math.max.apply(null,[...e.querySelectorAll('.tx-row')].map(function(x){return x.lastElementChild.getBoundingClientRect().right;})); return {text:t, free:r.right-t, card:e.closest('.tx-card').getBoundingClientRect().right-r.right};`);
+      ok('the scrollbar runs beside the figures, inside the card', bar.free >= 12 && bar.card >= 0, bar);
+      if (w > 1000) { await js(`document.querySelector('[data-tx-wash]')?.scrollIntoView({block:'center'}); 1`); const at = await js(`var r=document.querySelector('[data-tx-list=wash]').getBoundingClientRect(); return {x:r.right-5,y:r.top+r.height/2};`); await c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x - 60, y: at.y, deltaX: 0, deltaY: -80 }); await sleep(250); await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); await sleep(250); await shot('taxes-bar-' + w); }
       await js(`document.querySelector('[data-tx-list=wash]').scrollTop=0; 1`);
       ok('the option is listed and not counted', /SPY/.test(await text('[data-tx-check]')) && /\$400\.00/.test(await text('[data-tx-check]')));
       ok('it checks itself against the Journal', await js(`return !!document.querySelector('[data-tx-self=ok]');`), await text('.tx-foot'));
