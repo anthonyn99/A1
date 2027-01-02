@@ -11,6 +11,7 @@
 //
 // A halt is one key, ticker + minute, so the same halt never alerts twice and the next pause of that stock does.
 import { configOf, fire, standingRules, ruleOf, push, pageUrl } from './alerts.js';
+import { nyClock } from './time.js';
 
 export const NASDAQ_URL = 'https://www.nasdaqtrader.com/rss.aspx?feed=tradehalts';
 export const NYSE_URL = 'https://www.nyse.com/api/trade-halts/current/download';
@@ -34,20 +35,15 @@ export function reasonOf(code) {
   return /^[A-Za-z][A-Za-z ,/()-]{5,60}$/.test(c) ? c.toLowerCase() : 'halted by the exchange';
 }
 
-const nyFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
 /** A New York day ('12/31/2026' or '2026-12-31') and time ('9:42:04.560') → ms, or null. */
 export function nyMs(day, time) {
   const a = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(day || ''), b = /^\s*(\d{4})-(\d{2})-(\d{2})/.exec(day || ''), t = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(time || '');
   if ((!a && !b) || !t) return null;
   const [y, mo, d] = a ? [+a[3], +a[1], +a[2]] : [+b[1], +b[2], +b[3]];
   if (mo < 1 || mo > 12 || d < 1 || d > 31 || +t[1] > 23 || +t[2] > 59) return null;
-  const want = Date.UTC(y, mo - 1, d, +t[1], +t[2], +(t[3] || 0));
-  let ms = want + 5 * 3_600_000;
-  for (let i = 0; i < 2; i++) {   // settle on the offset that reads back as the same wall clock (EST or EDT)
-    const p = Object.fromEntries(nyFmt.formatToParts(ms).map((x) => [x.type, +x.value]));
-    ms += want - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
-  }
-  return ms;
+  // New York is five hours behind UTC, four in summer time: then the first guess reads back an hour late.
+  const ms = Date.UTC(y, mo - 1, d, +t[1] + 5, +t[2], +(t[3] || 0));
+  return nyClock(ms).minutes === +t[1] * 60 + +t[2] ? ms : ms - 3_600_000;
 }
 const unXml = (s) => s.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const symOf = (s) => { const v = String(s || '').trim().toUpperCase().replace(/[ /]/g, '.'); return /^[A-Z][A-Z0-9.-]{0,11}$/.test(v) ? v : null; };
