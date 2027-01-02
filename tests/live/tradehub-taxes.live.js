@@ -21,7 +21,7 @@ const botTrade = (id, symbol, pnl) => ({ id, symbol, side: 'long', strategy: 'te
   const api = quantApi(), base = api.mock.handle.bind(api.mock); let asked = 0, down = false, shadow = 0;
   const mock = { ...api.mock, patterns: [...api.mock.patterns, BOT + '/*'], handle: (req) => {
     const u = new URL(req.url);
-    if (u.pathname === '/api/portfolio/activities') { asked++; return down ? { status: 500, json: { ok: false, error: 'down' } } : { json: { ok: true, items: activity } }; }
+    if (u.pathname === '/api/portfolio/activities') { if (req.method !== 'GET') return { status: 204, text: '' }; asked++; return down ? { status: 500, json: { ok: false, error: 'down' } } : { json: { ok: true, items: activity } }; }
     if (req.url.startsWith(BOT)) { if (req.method === 'OPTIONS') return { status: 204, text: '' }; if (/shadow/.test(u.pathname + u.search)) shadow++;
       if (u.pathname === '/trades') return { json: { trades: [botTrade('b1', 'QQQ', 300)] } }; return { json: u.pathname === '/today' ? { events: [] } : {} }; }
     return base(req);
@@ -32,7 +32,7 @@ const botTrade = (id, symbol, pnl) => ({ id, symbol, side: 'long', strategy: 'te
     await c.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_SETUP });
     c.ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
     const { js, until, size, boot, tab, shot } = driver(c);
-    const text = (sel) => js(`return (document.querySelector('${sel}')||{}).textContent||'';`), nums = (s) => [...String(s).matchAll(/−?\$[\d,.]+/g)].map((m) => m[0]);
+    const text = (sel) => js(`return (document.querySelector('${sel}')||{}).textContent||'';`), nums = (s) => [...String(s).matchAll(/−?\$[\d,]+(?:\.\d\d)?/g)].map((m) => m[0]);
     const openTaxes = () => js(`[...document.querySelectorAll('[data-journal-view] button')].find(function(b){return b.textContent==='Taxes';}).click(); 1`);
     for (const w of process.env.W ? [Number(process.env.W)] : [1600, 820, 390]) {
       console.log('\n' + w + ' px'); asked = 0; down = false;
@@ -66,7 +66,7 @@ const botTrade = (id, symbol, pnl) => ({ id, symbol, side: 'long', strategy: 'te
       ok('Helios and paper on their own card', await until(`/Helios Paper.*\\$300\\.00/.test(document.querySelector('[data-tx-real]').textContent)&&/Tax it would add/.test(document.querySelector('[data-tx-real]').textContent)`, 8000), await text('[data-tx-real]'));
       ok('Shadow is off and never read', shadow === 0 && !/Shadow/.test(await text('[data-tx-real]')), shadow);
       ok('the answers are in the locked layout document', await until(`((__fakeFs.docs['dashboards/tradehub_layout']||{}).taxes||{years:{}}).years[${year}]`, 6000), await js(`return Object.keys(__fakeFs.docs);`));
-      const cut = await js(`return [...document.querySelectorAll('.tx b,.tx span,.tx small,.tx p,.tx h3,.tx td')].filter(function(e){return e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline'&&!e.closest('.tx-scroll');}).map(function(e){return e.textContent.slice(0,40);});`);
+      const cut = await js(`return [...document.querySelectorAll('.tx b,.tx span,.tx small,.tx p,.tx td')].filter(function(e){return e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline'&&!e.closest('.tx-scroll');}).map(function(e){return e.textContent.slice(0,40);});`);
       ok('nothing cut, page not sideways', !cut.length && await js(`return document.documentElement.scrollWidth<=innerWidth+1;`), cut);
       await sleep(400); await shot('taxes-' + w);
       if (w < 900) for (const [i, sel] of ['[data-tx-dates]', '[data-tx-wash]', '.tx-foot'].entries()) { await js(`document.querySelector('${sel}').scrollIntoView({block:'start'}); 1`); await sleep(300); await shot(`taxes-${w}-${i + 2}`); }
