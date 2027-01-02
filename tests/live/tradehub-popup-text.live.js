@@ -74,6 +74,7 @@ const LIB = `
       await boot(); await js(LIB + ' return 1;');
       const done = new Set(); let n = 0;
       const check = async (where) => {
+        if (process.env.DEBUG) { const o = await js(`var B=__ptop(); return B&&!B.className?B.outerHTML.slice(0,300)+' IN '+(B.parentElement||{}).className:'';`); if (o) console.log('  odd popup: ' + o); }
         const key = await js(`var B=__ptop(); return B?(B.className+'|'+[...B.attributes].filter(function(a){return /^data-/.test(a.name);}).map(function(a){return a.name;}).join()+'|'+((B.querySelector('.ncx-dtitle,h2,h3,b')||{}).textContent||'').slice(0,24)):'';`);
         if (!key) return false;
         if (!done.has(key)) {
