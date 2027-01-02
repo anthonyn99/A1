@@ -85,7 +85,9 @@ test('E7: /sources keeps each source\'s numbers, refuses bad rows, and counts th
   conn.prepare('INSERT INTO strategies (id, version, hash, name, stage, spec, gate, edits, report, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run('earn-season', 1, 'h1', 'Earn', 'shadow', JSON.stringify({ id: 'earn-season', sources: ['k-earnings-season-spy'] }), '{}', '[]', '{}', 1, 1);
   const g = await request('/sources');
   const q = g.sources.find((s) => s.id === 'quantocracy'), a = g.sources.find((s) => s.id === 'arxiv-tr');
-  assert.equal(g.sources.length, 2);
+  assert.equal(g.sources.length, 2); assert.deepEqual(g.content, { instagram: null, youtube: null });
+  for (const [url, at] of [['https://www.instagram.com/p/A/', 5], ['https://www.instagram.com/p/B/', 9], ['https://www.youtube.com/watch?v=C', 7]]) conn.prepare('INSERT INTO bot_content_studied (url, title, studied, lessons, note) VALUES (?, ?, ?, 0, ?)').run(url, 't', at, '');
+  assert.deepEqual((await request('/sources')).content, { instagram: 9, youtube: 7 }, 'the newest studied post of each site');
   assert.equal(q.lessons, 1, 'counted from the lessons tagged web-quantocracy'); assert.deepEqual(q.strategies, [{ id: 'earn-season', version: 1, stage: 'shadow' }]);
   assert.equal(a.lastStatus, 304); assert.equal(a.error, 'timed out'); assert.equal(a.terms, null, 'an unknown terms word is not kept');
   await request('/sources', { method: 'POST', body: { sources: [row('quantocracy', { queued: 0, studied: 3 })] } });

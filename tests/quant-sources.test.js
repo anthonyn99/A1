@@ -40,3 +40,14 @@ test('Nasdaq\'s targets and estimates as the PC read them become the dossier\'s 
   assert.match(row('XLV', 'target').error, /^nodata: /); assert.equal(row('XLV', 'estimates'), undefined);
   assert.equal(env.DB.sql.prepare("SELECT ok FROM provider_health WHERE provider = 'nasdaq'").get().ok, 1);
 });
+test('/usage\'s extra facts: the last send (never one held back), the last GitHub job, FINRA\'s newest day; a missing table costs only its part', async () => {
+  const { usageMore } = await load('lib/usage-more.js'), env = { DB: d1() }, Q = (q, ...a) => env.DB.sql.prepare(q).run(...a);
+  assert.deepEqual(await usageMore(env), { push: null, job: null, finra: null });
+  const fire = (key, at, pushed, why, dev) => Q("INSERT INTO alert_fires (rule_id, trigger_key, at, kind, title, body, url, pushed, why, devices) VALUES (1, ?, ?, 'price', 't', 'b', 'u', ?, ?, ?)", key, at, pushed, why, dev);
+  fire('a', 1000, 1, null, '["Windows","Android"]'); fire('b', 2000, null, 'quiet hours', null);
+  Q("INSERT INTO meta (k, v, at) VALUES ('dispatch:2027-01-04:premarket', 'asked', 50), ('dispatch:2027-01-04:h1030', 'asked', 90)");
+  Q("INSERT INTO short_volume (symbol, day, short, total) VALUES ('SPY', '2026-12-30', 1, 2), ('SPY', '2026-12-31', 1, 2)");
+  assert.deepEqual(await usageMore(env), { push: { at: 1000, ok: true, why: null, devices: 2 }, job: { at: 90, name: 'h1030' }, finra: '2026-12-31' });
+  fire('c', 3000, 0, 'HTTP 500', '[]'); Q('DROP TABLE short_volume');
+  assert.deepEqual(await usageMore(env), { push: { at: 3000, ok: false, why: 'HTTP 500', devices: 0 }, job: { at: 90, name: 'h1030' }, finra: null });
+});

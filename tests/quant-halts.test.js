@@ -118,6 +118,8 @@ const CSV = 'Halt Date,Halt Time,Symbol,Name,Exchange,Reason,Resume Date,NYSE Re
   }
   world.feed = null; world.csv = CSV; r = await run(env, T0 + 56 * MIN);
   ok('Nasdaq down: NYSE\'s file answers, and a halt already told is not told again', r.from === 'nyse' && !sent.slice(4).some((m) => /NVDA/.test(m.title)), { r, sent: sent.slice(4) });
+  const health = Object.fromEntries(env.DB.sql.prepare("SELECT provider, ok FROM provider_health WHERE provider LIKE '%-halts'").all().map((h) => [h.provider, h.ok]));
+  ok('...and Control ▸ Data & AI is told which of the two answered', health['nasdaq-halts'] === 0 && health['nyse-halts'] === 1, health);
 
   sent.length = 0; env = mk({ alert_cfg: { kinds: { halt: false } } });
   world.feed = rss(T0, { s: 'NVDA', t: '10:12:04' }); await run(env, T0); await run(env, T0 + MIN);

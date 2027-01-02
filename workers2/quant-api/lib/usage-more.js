@@ -8,7 +8,7 @@ export async function usageMore(env) {
   const [p, j, f] = await Promise.all([
     // pushed: 1 = sent, 0 = the send failed, NULL = held back on purpose (quiet hours, switched off): not a send.
     one(env, 'SELECT at, pushed, why, devices FROM alert_fires WHERE pushed IS NOT NULL ORDER BY id DESC LIMIT 1'),
-    one(env, "SELECT k, at FROM meta WHERE k >= 'dispatch:' AND k < 'dispatch;' ORDER BY k DESC LIMIT 1"),
+    one(env, "SELECT k, at FROM meta WHERE k >= 'dispatch:' AND k < 'dispatch;' ORDER BY at DESC LIMIT 1"),
     one(env, "SELECT day FROM short_volume WHERE symbol = 'SPY' ORDER BY day DESC LIMIT 1"),
   ]);
   let devices = 0;
