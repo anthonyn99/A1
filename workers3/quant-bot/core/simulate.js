@@ -23,7 +23,7 @@ import { nyseHalfDays } from './holidays.js'; import { reportSoon, dailyDate } f
 import { regimeAt } from './desk-regime.js';
 import { tapeOf, entryCheck } from './desk-tape.js';
 import { nextStop, extremes, scaleStep, insideBar } from './trail.js'; import { recycleLevels, recycler } from './recycle.js';
-import { TF_MIN, isIntraday, sessionCut, barSessions } from './timeframes.js';
+import { TF_MIN, isIntraday, sessionCut, barSessions } from './timeframes.js'; import { holdEnd, clockHeld } from './hold-clock.js';
 /** D8: a fill outside regular hours gives up a wider spread (pre and post x2, overnight x4, D2's probe: overnight quotes are wide). */
 export const EXT_SPREAD = Object.freeze({ pre: 2, post: 2, overnight: 4 });
 import { costXOf } from './scalp.js'; import { chartTargetAt } from './chart-target.js';
@@ -143,7 +143,7 @@ const periodOf = (t, kind, intraday) => (kind === 'weekly' ? mondayOf(t) : nyClo
 export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf = Infinity, sectorOf = {}, capital = CAPITAL, onProgress = null, uncapped = null, liquidity = null, deskRegime = null, deskTape = null, caps = null } = {}) {
   const syms = Object.keys(contexts), intraday = isIntraday(spec.timeframe), day = spec.horizon === 'day';
   const shortDay = spec.v === STRATEGY_V2 && day && spec.side === 'short' && intraday;
-  const barMinutes = TF_MIN[spec.timeframe];
+  const barMinutes = TF_MIN[spec.timeframe], barMs = barMinutes * 60_000;
   const { start: entryStart, end: entryEnd } = spec.window || DAY_WINDOW;
   const windowStart = hhmm(entryStart), windowEnd = hhmm(entryEnd);
   const halfDays = new Map(), clocks = new Map();
@@ -170,6 +170,10 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
   const ext = intraday && sessionsOf(spec).some((x) => x !== 'regular');   // D8: extended sessions: limit-only, wider spread
   // D8: the entry window binds every intraday entry (the bot's risk book refuses one outside it, long or short), at the fill.
   const winOn = intraday && !!spec.window, inWindow = (t) => { const m = nyClock(t).minutes; return m >= windowStart && m < windowEnd; };
+  // 2027-01-02: an intraday time limit is kept by the clock, as the bot keeps it (core/hold-clock.js): a stock that skips bars
+  // is sold on time, at the first price after it. Bars outside a regular session (extended hours) are counted, as before.
+  const limited = timeX && clockHeld(spec);
+  const dueOf = (t, inside) => { if (!limited) return null; const m = nyClock(t).minutes - OPEN; return holdEnd(spec.timeframe, timeX.bars, inside ? t + barMs : t, { first: OPEN + ((m % barMinutes) + barMinutes) % barMinutes, strict: !inside }); };
   let xNow = 1, tNow = -Infinity;   // the spread multiplier and the time of the bar being filled
 
   // Per symbol: entries per side, exit rules per side, ATR, the session's last bar.
@@ -203,7 +207,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
   const feeOf = (side, k, px, sym) => feesOf(side, k, px, centAt(liquidity && liquidity[sym], tNow, { daily: !intraday }));
   const buy = (px, sym) => px + slipOf(sym, px), sell = (px, sym) => Math.max(0.0001, px - slipOf(sym, px));
 
-  function close(sym, px, t, reason) {
+  function close(sym, px, t, reason, late = false) {
     const q = pos.get(sym), long = q.side === 'long';
     const fill = long ? sell(px, sym) : buy(px, sym);
     const fee = long ? (fees ? feeOf('sell', q.shares, fill, sym) : 0) : 0;
@@ -211,7 +215,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     const pnl = (long ? fill - q.entry : q.entry - fill) * q.shares - fee - q.entryFee + q.realized;
     if (q.legs) return void (pos.delete(sym), pendOut.delete(sym), record(sym, q, fill, t, reason, pnl));
     trades.push({ symbol: sym, sector: sectorOf[sym] || null, side: q.side, entryT: q.entryT, entry: q.entry, exitT: t, exit: fill, shares: q.shares,
-      pnl, ret: pnl / (q.entry * (q.full || q.shares)), r: q.riskPS > 0 ? pnl / (q.riskPS * (q.full || q.shares)) : null, bars: q.bars, reason, ...(q.full ? { part: q.full - q.shares, partAt: q.partAt } : {}), regime: q.regime, deskRegime: q.deskRegime, deskTape: q.deskTape, stop: q.stop, stop0: q.stop0, target: q.target,
+      pnl, ret: pnl / (q.entry * (q.full || q.shares)), r: q.riskPS > 0 ? pnl / (q.riskPS * (q.full || q.shares)) : null, bars: q.bars, reason, ...(late ? { late } : {}), ...(q.full ? { part: q.full - q.shares, partAt: q.partAt } : {}), regime: q.regime, deskRegime: q.deskRegime, deskTape: q.deskTape, stop: q.stop, stop0: q.stop0, target: q.target,
       // Q3: the worst and best the trade saw while open, in R (MAE/MFE; null with no stop).
       maeR: q.riskPS > 0 ? Math.max(0, (long ? q.entry - q.lo : q.hi - q.entry) / q.riskPS) : null,
       mfeR: q.riskPS > 0 ? Math.max(0, (long ? q.hi - q.entry : q.entry - q.lo) / q.riskPS) : null });
@@ -260,7 +264,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
     if (long) cash -= shares * px; else cash += shares * px - entryFee;
     const reg = p.S.regime && p.S.regime.label ? p.S.regime.label[iSig] : null;
     lastClose.set(sym, at);   // marked at its fill until this bar closes
-    pos.set(sym, { side, shares, entry: px, entryT: b.t, ie: iBar, stop, target, riskPS, bars: 0, entryFee: long ? 0 : entryFee, realized: 0, regime: reg, deskRegime: dreg, deskTape: dtape ? dtape.label : null, hi: px, lo: px, stop0: stop, ...(rc && stop != null && target != null ? { step: 0, levels: recycleLevels({ side, entry: px, stop, target }, rc) } : {}) });
+    pos.set(sym, { side, shares, entry: px, entryT: b.t, ie: iBar, due: dueOf(b.t, false), stop, target, riskPS, bars: 0, entryFee: long ? 0 : entryFee, realized: 0, regime: reg, deskRegime: dreg, deskTape: dtape ? dtape.label : null, hi: px, lo: px, stop0: stop, ...(rc && stop != null && target != null ? { step: 0, levels: recycleLevels({ side, entry: px, stop, target }, rc) } : {}) });
     return true;
   }
   /** Stop and target inside bar b (the stop first; a gap through either fills at the open). `inside` (F13, trail.js insideBar): filled inside b, only its stop. */
@@ -319,8 +323,8 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
       const b = P[sym].S.bars[i], q = pos.get(sym);
       xNow = P[sym].xs ? P[sym].xs[i] : 1;
       if (q && pendOut.has(sym)) close(sym, b.o, T, 'rule');
-      else if (q && outAtOpen && i - q.ie >= timeX.bars) close(sym, b.o, T, 'time');
-      else if (wait.has(sym)) waitBar(sym, b);
+      else if (q && (q.due != null ? T >= q.due : outAtOpen && i - q.ie >= timeX.bars)) close(sym, b.o, T, 'time', true);
+      else if (wait.has(sym)) { if (wait.get(sym).due != null && T >= wait.get(sym).due) endWait(sym); else waitBar(sym, b); }
       else intrabar(sym, b);
     }
     // Entries signalled at the last close, the strongest first.
@@ -336,7 +340,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
       let at = b.o;
       xNow = P[c.sym].xs ? P[c.sym].xs[c.i] : 1;
       if (xNow > 1) { const lim = P[c.sym].S.c[c.iSig]; if (c.side === 'long' ? b.l > lim : b.h < lim) continue; at = c.side === 'long' ? Math.min(b.o, lim) : Math.max(b.o, lim); }
-      if (open(c.sym, c.side, b, c.iSig, eqPrev, c.i, at)) { const inside = at !== b.o; if (inside) pos.get(c.sym).inside = b.t; intrabar(c.sym, b, inside); }
+      if (open(c.sym, c.side, b, c.iSig, eqPrev, c.i, at)) { const inside = at !== b.o; if (inside) Object.assign(pos.get(c.sym), { inside: b.t, due: dueOf(b.t, true) }); intrabar(c.sym, b, inside); }
     }
     const atCloseIn = [];
     // The close: time and session exits, then tomorrow's signals.
@@ -345,7 +349,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
       xNow = p.xs ? p.xs[i] : 1;
       lastClose.set(sym, b.c);
       if (shortBar) lastShortMark.set(sym, shortBar.end);
-      if (wait.has(sym)) { idle(sym, { due: timeX ? timeX.bars : Infinity, end: shortBar ? shortBar.last : day && p.lastOfSession[i], exit: p.exitR, entry: p.entry, i }); p.ptr++; continue; }   // exit.recycle: sold, waiting
+      if (wait.has(sym)) { idle(sym, { due: timeX ? timeX.bars : Infinity, by: T + barMs, end: shortBar ? shortBar.last : day && p.lastOfSession[i], exit: p.exitR, entry: p.entry, i }); p.ptr++; continue; }   // exit.recycle: sold, waiting
       const q = pos.get(sym);
       if (q) {
         const unread = q.inside === T;   // F13: the bar it filled inside is not read (trail.js afterFill): no bar of hold, trail or exit signal
@@ -353,7 +357,7 @@ export function simulate(spec, { contexts, from = -Infinity, to = Infinity, asOf
         // D5: the trail moves the stop at this close, from this bar; it applies from the next bar (core/trail.js).
         if (!unread && trail && q.stop != null && q.riskPS > 0) { const n = nextStop({ side: q.side, entry: q.entry, risk: q.riskPS, stop: q.stop, hi: q.hi, lo: q.lo }, trail, { atr: p.atr[i], hiN: p.hiN && p.hiN[i], loN: p.loN && p.loN[i] }, b.c); if (n.why) q.stop = n.stop; }
         if (q.raise != null) raise(q, b.c);   // exit.recycle 'hold'
-        if (timeX && !outAtOpen && q.bars >= timeX.bars) close(sym, b.c, shortBar?.end ?? T, 'time');
+        if (timeX && !outAtOpen && (q.due != null ? T + barMs >= q.due : q.bars >= timeX.bars)) close(sym, b.c, shortBar?.end ?? T, 'time');
         else if (shortBar?.last) close(sym, b.c, shortBar.end, 'session');
         else if (shortBar?.cutoffPassed && (i + 1 >= p.S.t.length || p.S.t[i + 1] >= to ||
           shortClock(p.S.t[i + 1]).date !== shortBar.date || !shortClock(p.S.t[i + 1]).usable)) {

@@ -37,7 +37,7 @@ import { checkRecycle, recycleText } from './recycle.js';
 import { ALL_TFS, TF_WORDS, TF_MIN, isIntraday } from './timeframes.js';
 import { checkStyle, scalpHold } from './scalp.js';
 import { checkLeader, leaderOf } from './leader.js';
-import { PROSE_MAX } from './prose.js';
+import { PROSE_MAX } from './prose.js'; import { holdText } from './hold-clock.js';
 
 export const STRATEGY_V = 1, STRATEGY_V2 = 2;
 export const SESSIONS = ['regular', 'pre', 'post', 'overnight'];
@@ -324,10 +324,10 @@ export function ruleText(r) {
 }
 const joinWords = (list, word) => (list.length <= 1 ? list.join('') : list.slice(0, -1).join(', ') + ` ${word} ` + list[list.length - 1]);
 const groupText = (list, word) => joinWords(list.map((r) => (r.any ? '(' + joinWords(r.any.map(ruleText), 'or') + ')' : r.all ? '(' + joinWords(r.all.map(ruleText), 'and') + ')' : ruleText(r))), word);
-function exitText(x) {
+function exitText(x, tf) {
   if (isStop(x)) return x.stop === 'atr' ? `a ${fmtNum(x.value)} ATR stop` : x.stop === 'percent' ? `a ${fmtNum(x.value)}% stop` : x.stop === 'setup' ? 'a stop where the setup is proven wrong' : 'a stop under the nearest support';
   if (isTarget(x)) return x.target === 'r' ? `a ${fmtNum(x.value)} R target` : x.target === 'percent' ? `a ${fmtNum(x.value)}% target` : 'a target at the nearest resistance';
-  if (isTime(x)) return x.at === 'open' ? (x.bars === 1 ? 'the next open' : `the open ${x.bars} bars later`) : `after ${x.bars} bar${x.bars === 1 ? '' : 's'}`;
+  if (isTime(x)) return x.at === 'open' ? (x.bars === 1 ? 'the next open' : `the open ${x.bars} bars later`) : `after ${x.bars} bar${x.bars === 1 ? '' : 's'}` + (holdText(tf, x.bars) ? ` (${holdText(tf, x.bars)})` : '');
   return 'when ' + ruleText(x);
 }
 /** The whole spec as one paragraph a person can check. */
@@ -342,7 +342,7 @@ export function describeParts(spec) {
   if (en.all && en.all.length) parts.push(groupText(en.all, 'and'));
   if (en.any && en.any.length) parts.push((en.all && en.all.length ? 'and any of: ' : '') + groupText(en.any, 'or'));
   const verb = (spec.side === 'short' ? 'sell short' : 'buy') + (spec.entryAt === 'close' ? ' at the close' : '');
-  const ex = ((spec.exit && spec.exit.any) || []).map(exitText);
+  const ex = ((spec.exit && spec.exit.any) || []).map((x) => exitText(x, spec.timeframe));
   const s = spec.sizing || {};
   const size = s.kind === 'conviction' ? `Risk ${fmtNum(s.min)}% to ${fmtNum(s.max)}% of the book a trade, more as measured conviction rises`
     : s.kind === 'fixedRisk' ? `Risk ${fmtNum(s.value)}% of the account a trade` : s.kind === 'percent' ? `Put ${fmtNum(s.value)}% of the account in each trade` : 'Split the account equally';
@@ -366,7 +366,7 @@ export function nudges(spec, { pct = 0.2, max = 8 } = {}) {
   const visit = (rule, where) => {
     if (!rule || rule.setup != null) return;
     if (rule.stop != null || rule.target != null) { if (rule.value > 0) found.push({ label: exitText(rule), get: (s) => s, path: [...where, 'value'], int: false }); return; }
-    if (rule.bars != null && rule.ind == null) { found.push({ label: exitText(rule), path: [...where, 'bars'], int: true }); return; }
+    if (rule.bars != null && rule.ind == null) { found.push({ label: exitText(rule, spec.timeframe), path: [...where, 'bars'], int: true }); return; }
     if (!INDICATORS[rule.ind]) return;
     const a = argsOf(rule.ind, rule.args);
     INDICATORS[rule.ind].args.forEach((d, k) => { if (d.type === 'number') found.push({ label: `${refText(rule)}: ${d.name}`, path: [...where, 'args', k], int: d.name === 'length' || d.name === 'fast' || d.name === 'slow' || d.name === 'signal', fill: a }); });

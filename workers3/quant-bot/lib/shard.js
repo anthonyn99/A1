@@ -16,6 +16,7 @@ import { readMarketContext, reportsFrom } from './context.js';
 // `due` (is a strategy's bar just closed) lives in core/live-signal.js (Batch 7 F8), shared with the Live Desk.
 export { due } from '../core/live-signal.js';
 import { due, exitDue } from '../core/live-signal.js';
+import { holdOver, holdWhy } from '../core/hold-clock.js';
 
 /** What the bot evaluates: the newest paper or active version of each strategy (lib/lifecycle.js). */
 export const stagedStrategies = (db) => liveStrategies(db);
@@ -27,8 +28,12 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   if (!symbols.length || symbols.length > 10) throw new Error('A shard needs one to ten symbols');
   const work = rows.filter(({ spec }) => entryDue(session, spec.timeframe) && spec.universe.symbols.some((s) => symbols.includes(s)));
   const exits = managed.filter((row) => symbols.includes(row.sym) && exitDue(session, row.spec.timeframe));
+  // 2027-01-02: an intraday time limit is kept by the clock (core/hold-clock.js), so a position whose limit is up is sold the
+  // next minute, not at its timeframe's next bar, and without reading a bar (a quiet or halted stock has none).
+  const timedOut = session.open === false ? [] : managed.filter((row) => symbols.includes(row.sym) && !exits.includes(row) && holdOver(row, row.spec, now))
+    .map((row) => ({ exit: true, id: row.id, book: row.book, why: holdWhy(row.spec) }));
   const all = [...work, ...exits];
-  if (!all.length) return [];
+  if (!all.length) return timedOut;
   const tf = new Set(all.map(({ spec }) => spec.timeframe));
   const er = all.some(({ spec }) => usesEarnings(spec));   // Batch 22 HE3: the reports, and the daily bars that show the gap
   if (all.some(({ spec }) => usesDaySetup(spec) || spec.timeframe === '1w') || er) tf.add('1d');   // a weekly strategy's liquidity reads daily bars
@@ -45,7 +50,7 @@ export async function inspectShard(env, symbols, rows, now, session, { cache = g
   // HR5: SPY's forecast lean, only when a rule here reads it (`forecast.market`).
   const data = { bars: Object.fromEntries(groups), volume, lean: all.some(({ spec }) => usesForecast(spec)) ? await leanNow(env.DB, now) : null,
     earnings: er ? reportsFrom(await readMarketContext(env.CONTEXT_DB || env.DB).catch(() => ({})), symbols, now) : null };
-  const outcomes = [];
+  const outcomes = timedOut;
   for (const row of work) {
     for (const symbol of symbols) {
       if (!row.spec.universe.symbols.includes(symbol)) continue;

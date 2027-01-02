@@ -13,6 +13,7 @@ import { liquidityOf } from './costs.js';
 import { flattenDue } from './risk-book.js';
 import { isStop, isTarget, isTime, riskValueOf, ruleText, rulesOf, timeframesOf } from './strategy.js';
 import { isIntraday } from './timeframes.js';
+import { holdOver, holdWhy, clockHeld } from './hold-clock.js';
 import { styleOf } from './scalp.js';
 import { leaderOf } from './leader.js';
 import { evalRule, series } from './strategy-rules.js';
@@ -234,15 +235,18 @@ export function trailFor(position, spec, bars, { now, session } = {}) {
 }
 
 /** Why a held position should close on this bar (flatten, time exit, its exit signal), or null. Only a bar starting at
- *  or after the fill is read (core/trail.js afterFill), as the trail and the scale-out read them. */
+ *  or after the fill is read (core/trail.js afterFill), as the trail and the scale-out read them. 2027-01-02: an intraday
+ *  time limit is kept by the clock (core/hold-clock.js), so it needs no fresh bar: a quiet stock is sold on time too. */
 export function exitReason(position, spec, bars, { now, session, daily, bench, volume, htf = null, lead = null, lean = null, earnings = null } = {}) {
   if (flattenDue(position, session.minutes, { half: session.half, flattenBy: spec.flattenBy })) return 'Session flatten due';
   const raw = bars || [], last = raw.at(-1);
-  if (!isFresh(last, spec.timeframe, now, session) || !afterFill(last, position.opened)) return null;
+  const fresh = isFresh(last, spec.timeframe, now, session) && afterFill(last, position.opened);
   // AQ7: once part is taken at T1 the rest's take-profit order is gone (only a stop protects it), so the target is the bot's.
   // 2026-12-22: a fractional position has no take-profit order either (Alpaca puts no bracket on a fraction): same rule.
-  if ((position.scaled || position.legless) && position.target > 0 && (position.side === 'short' ? last.l <= position.target : last.h >= position.target)) return (position.scaled ? 'TP hit on the rest at $' : 'TP hit at $') + Number(position.target).toFixed(2);
-  const maxBars = spec.exit.any.find(isTime)?.bars;
+  if (fresh && (position.scaled || position.legless) && position.target > 0 && (position.side === 'short' ? last.l <= position.target : last.h >= position.target)) return (position.scaled ? 'TP hit on the rest at $' : 'TP hit at $') + Number(position.target).toFixed(2);
+  if (holdOver(position, spec, now)) return holdWhy(spec);
+  if (!fresh) return null;
+  const maxBars = clockHeld(spec) ? 0 : spec.exit.any.find(isTime)?.bars;
   if (maxBars && raw.filter((bar) => afterFill(bar, position.opened)).length >= maxBars) return 'Maximum hold of ' + maxBars + ' bars reached';
   const dayVolume = usesDaySetup(spec), input = dayVolume && volume ? withVolume(raw, session.date, volume) : raw;
   if ((dayVolume && input.at(-1).closedRvol == null) || input.length < SHORT_FLOOR) return null;

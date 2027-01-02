@@ -111,10 +111,10 @@ export function recycler({ rc, pos, wait, pendOut, trades, lastClose, sectorOf, 
     if (long ? b.h >= q.target : b.l <= q.target) endWait(sym);
   }
   /** A bar's close while waiting: the expiry, the session's end or an exit rule ends the trade; a fresh entry signal buys it back next. */
-  function idle(sym, { due, end, exit, entry, i }) {
+  function idle(sym, { due, by, end, exit, entry, i }) {
     const q = wait.get(sym);
     q.bars++;
-    if (q.bars >= due || end || (exit[q.side] && exit[q.side][i])) endWait(sym);
+    if ((q.due != null ? by >= q.due : q.bars >= due) || end || (exit[q.side] && exit[q.side][i])) endWait(sym);
     else if (rc.back === 'signal' && entry[q.side][i]) q.again = true;
   }
   /** 'hold': the stop goes where the re-entry's would sit, a cent inside the close at most, never back. */
