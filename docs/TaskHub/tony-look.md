@@ -19,13 +19,16 @@ bar) keep their old output unless Tony's side passes an option (`flat`).
 
 1. Title and the program bar; then the date, what is left today, and the tools.
 2. Weather, quote and Tesla: three cards with space between them.
-3. The week: one card per day, today wider and lavender. One day at a time on a phone.
+3. The week: one card per day, all the same width. Today is lavender and full strength;
+   every other day is slightly faded, and finished tasks there further still (`.far`). One day at a time on a phone.
 4. Daily habits, calendar, goals.
 
 ## The program bar when it is tight
 
-When the buttons don't fit, `tn-force-lh` (or the phone media query) hides them and shows
-LifeHub's launcher. Only the programs inside this page (`.tn-core`: TaskHub and Notebook)
+At 900px and under the buttons are hidden and the page's own name (Tony's TaskHub, T's
+Notebook) opens LifeHub; there is no separate launcher button (Tony, 2027-01-01). On a
+wider screen every program stays laid out: a long row first tightens (`tn-tight`, then
+`tn-tighter`), and only when that can't fit does `tn-force-lh` show LifeHub's launcher. Only the programs inside this page (`.tn-core`: TaskHub and Notebook)
 keep a button. The old apps dropdown is gone.
 
 ## The background

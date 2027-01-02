@@ -35,6 +35,11 @@ and the `_XDRAG` registry on both sides.
   it is dropped into, so nothing lands where the next redraw would sort it
   straight back out.
 
+- **Tony's side (2027-01-01):** the lifted card keeps its own size (`grow: false`, no
+  1.06) and its own color (`--ds-s2`, set per day in `TaskHub/tony-look.css`). Every
+  day is the same width, so a card is the same size wherever it lands, and the week's
+  height glides to its new size.
+
 ## What can go where
 
 All of a profile's lists are one A1Drag group (`th-tony` / `th-veda`):

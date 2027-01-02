@@ -7,7 +7,8 @@
    Motion: 120-240ms, transform and opacity wherever it can be, nothing that
    runs forever, and all of it off under prefers-reduced-motion.
    ══════════════════════════════════════════════════════════════════════════ */
-#root,#tony-app-nav{
+/* <body> too: a dragged row floats there, outside #root. */
+#root,#tony-app-nav,body[data-th-profile="tony"]{
   --tk-ac:#c0aeea;--tk-acl:#dbd0f5;--tk-pink:#F0B3CB;--tk-pinkl:#F7D3E1;
   --tk-tx:#f4f2f7;--tk-tx2:#d6d3de;--tk-txm:#a8a4b1;--tk-ink:#17151c;
   --tk-line:rgba(255,255,255,.085);--tk-btn:rgba(255,255,255,.14);--tk-fill:rgba(255,255,255,.035);
@@ -75,6 +76,12 @@ body[data-th-profile="tony"]{background:transparent!important;}
   height:30px;border-color:var(--tk-btn);background:rgba(50,43,64,.82);color:var(--tk-tx2);border-radius:8px;
   font-family:var(--tk-font);transition:background-color .14s ease-out,border-color .14s ease-out,color .14s ease-out,transform .14s var(--tk-ease);}
 #tony-app-nav .tn-btn{font-size:12.5px;font-weight:500;letter-spacing:0;padding:0 10px;}
+/* A long list of programs: closer and smaller first (checkTonyOverflow). */
+#tony-app-nav-inner.tn-tight{gap:4px;}
+#tony-app-nav-inner.tn-tight .tn-btn{font-size:12px;padding:0 7px;}
+#tony-app-nav-inner.tn-tighter{gap:3px;}
+#tony-app-nav-inner.tn-tighter .tn-btn{font-size:11px;padding:0 5px;}
+#tony-app-nav-inner.tn-measure *{transition:none!important;}
 #tony-app-nav .tn-star{color:var(--tk-ac);}
 @media (hover:hover){#tony-app-nav :is(.tn-btn,.tn-star,#tn-settings-btn):hover{filter:none;background:#453c57;border-color:rgba(255,255,255,.2);color:var(--tk-tx);}}
 #tony-app-nav :is(.tn-btn,.tn-star,#tn-settings-btn):active{filter:none;transform:scale(.96);}
@@ -103,6 +110,14 @@ body[data-th-profile="tony"]{background:transparent!important;}
 @media (hover:hover){.tk-tools .tk-btn:not(.on):not(.rec):hover{background-color:#453c57;}}
 @media (max-width:380px){.tk-h h2+.n{display:none;}}
 @media (max-width:400px){#root .th-wordmark .a1-app-ic{display:none;}}
+/* 900px and under, the page's name opens LifeHub: a small arrow says so. */
+@media (max-width:900px){
+  :is(#root,#tj-nav-title) .th-wordmark{position:relative;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;transition:transform .14s var(--tk-ease,ease-out),opacity .14s ease-out;}
+  :is(#root,#tj-nav-title) .th-wordmark::before{content:"";position:absolute;inset:-6px -8px;}   /* a finger's worth of room */
+  :is(#root,#tj-nav-title) .th-wordmark::after{content:"";display:inline-block;flex-shrink:0;width:6px;height:6px;margin:0 3px 0 9px;vertical-align:.22em;border:solid #c0aeea;border-width:0 2px 2px 0;border-radius:1px;transform:rotate(45deg);}
+  :is(#root,#tj-nav-title) .th-wordmark:active{transform:scale(.97);opacity:.8;}
+  :is(#root,#tj-nav-title) .th-wordmark:focus-visible{outline:2px solid #c0aeea;outline-offset:4px;border-radius:6px;}
+}
 /* View / edit: a knob that slides, an eye that turns into a pencil. */
 .tk-edit{gap:8px;padding:0 9px;}
 .tk-edit .track{width:30px;height:18px;border-radius:9px;background-color:rgba(255,255,255,.16);position:relative;flex-shrink:0;transition:background-color .18s ease-out;}
@@ -118,7 +133,7 @@ body[data-th-profile="tony"]{background:transparent!important;}
 .tk-main{max-width:2000px;margin:0 auto;box-sizing:border-box;padding:8px clamp(12px,3vw,24px) 28px;display:flex;flex-direction:column;gap:18px;line-height:1.5;overflow-x:clip;}
 
 /* ── Weather, quote, car: three cards with air between them ─────────────── */
-#root .thwx-band{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:16px;}
+#root .thwx-band{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:12px;}
 #root .thwx-band>.thwx,#root .thwx-band>.thts{max-width:none;}
 #root .thwx-band>.thwx,#root .thwx-band>.thts,#root .thwx-band>.thwx-bq{background:var(--tk-card);border:1px solid var(--tk-line);border-radius:12px;min-width:0;}
 #root .thwx-band>.thwx-bq{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 18px;position:relative;}
@@ -158,10 +173,11 @@ body[data-th-profile="tony"]{background:transparent!important;}
 
 /* ── The week ─────────────────────────────────────────────────────────── */
 .tk-week{overflow-x:hidden;overflow-y:auto;border-radius:12px;}
-.tk-days{display:grid;gap:9px;}
-.tk-day{display:flex;flex-direction:column;min-width:0;min-height:clamp(200px,22vh,280px);box-sizing:border-box;padding:12px 10px 10px;
+/* Every day is the same width, so a card keeps its size in whichever it lands. */
+.tk-days{display:grid;gap:12px;}
+.tk-day{display:flex;flex-direction:column;min-width:0;min-height:clamp(240px,26vh,360px);box-sizing:border-box;padding:12px;--ds-s2:#323039;
   background:var(--tk-card);border:1px solid var(--tk-line);border-radius:12px;}
-.tk-day.today{background:rgba(70,62,87,.95);border-color:rgba(192,174,234,.5);}
+.tk-day.today{--ds-s2:#3c3649;background:rgba(48,43,61,.97);border-color:rgba(192,174,234,.42);}
 .tk-day.big{min-height:120px;padding:14px;}
 .tk-dh{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;margin-bottom:10px;}
 .tk-dh h3{margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em;line-height:1.2;color:var(--tk-tx2);white-space:nowrap;}
@@ -173,16 +189,16 @@ body[data-th-profile="tony"]{background:transparent!important;}
 .today .tk-bar i{background:var(--tk-pink);}
 .tk-empty{font-size:12px;color:var(--tk-txm);text-align:center;padding:30px 0;}
 
-.tk-row{display:flex;align-items:flex-start;gap:8px;box-sizing:border-box;margin-bottom:5px;padding:5px 8px;border-radius:8px;
+.tk-row{display:flex;align-items:flex-start;gap:8px;box-sizing:border-box;min-height:34px;margin-bottom:6px;padding:6px 8px;border-radius:8px;font-size:13px;
   border:1px solid rgba(255,255,255,.13);background-color:rgba(255,255,255,.055);cursor:grab;
   transition:background-color .16s ease-out,border-color .16s ease-out;}
 @media (hover:hover){.tk-row:hover{border-color:rgba(255,255,255,.22);}}
 .tk-row.done{border-color:rgba(255,255,255,.055);background-color:rgba(255,255,255,.012);}
 .tk-b{flex:1;min-width:0;display:flow-root;}
-.tk-t{font-size:13px;font-weight:500;line-height:1.4;color:var(--tk-tx2);overflow-wrap:anywhere;word-break:break-word;hyphens:auto;-webkit-hyphens:auto;transition:color .18s ease-out;}
+.tk-t{font-size:inherit;font-weight:500;line-height:1.4;color:var(--tk-tx2);overflow-wrap:anywhere;word-break:break-word;hyphens:auto;-webkit-hyphens:auto;transition:color .18s ease-out;}
 .today .tk-t{color:var(--tk-tx);}
 .done .tk-t{color:#a19daa!important;font-weight:400;text-decoration:line-through;text-decoration-color:rgba(161,157,170,.55);}
-.big .tk-t{font-size:14px;}
+.big .tk-row{font-size:14px;}
 .tk-row .th-side{float:right;display:flex;flex-direction:column;align-items:flex-end;position:relative;min-width:44px;min-height:20px;margin:0 0 1px 6px;}
 .tk-tag{font-size:12px;line-height:18px;color:var(--c,var(--tk-txm));text-transform:capitalize;white-space:nowrap;}
 .done .tk-tag{opacity:.6;}
@@ -193,7 +209,21 @@ body[data-th-profile="tony"]{background:transparent!important;}
 /* An event is a filled card, a task an outlined one. */
 .tk-row.ev{--c:#c0aeea;border-color:color-mix(in srgb,var(--c) 26%,transparent);background-color:color-mix(in srgb,var(--c) 11%,transparent);}
 .ev .tk-t{color:#e4dcf6;}
-.tk-row.past{opacity:.62;}
+.tk-row.past>*{opacity:.62;}
+/* Every day but today steps back a little, and what is finished there further
+   still, so today reads first. A phone's single day is the one you are reading:
+   it stays full. (.far rides on the row, so a lifted copy keeps it.) */
+.tk-row.far{border-color:rgba(255,255,255,.1);background-color:rgba(255,255,255,.035);}
+.tk-row.ev.far{border-color:color-mix(in srgb,var(--c) 18%,transparent);background-color:color-mix(in srgb,var(--c) 7%,transparent);}
+.tk-row.done.far{border-color:rgba(255,255,255,.04);background-color:rgba(255,255,255,.01);}
+.tk-row.far>*,.tk-day:not(.today):not(.big)>:not([data-thz]){opacity:.76;}
+.tk-row.past.far>*{opacity:.52;}
+.tk-row.done.far>*{opacity:.5;}
+.big .tk-row.far:not(.done):not(.past)>*{opacity:1;}
+/* The copy you hold while dragging: the row's own color, solid, since it floats
+   over other cards (--ds-s2 is that color, set on the day it was lifted from). */
+body[data-th-profile="tony"]>.dsort-ghost.tk-row{background:var(--ds-s2)!important;}
+body[data-th-profile="tony"]>.dsort-ghost.tk-row.ev{background:color-mix(in srgb,var(--c) 14%,var(--ds-s2))!important;}
 .tk-row.plan{border-color:rgba(192,174,234,.34);background-color:transparent;}
 .tk-row.plan.over{border-color:rgba(229,154,140,.5);}
 .tk-row.col{flex-direction:column;gap:2px;}
@@ -205,7 +235,8 @@ body[data-th-profile="tony"]{background:transparent!important;}
 .tk-ck{width:16px;height:16px;flex-shrink:0;margin-top:1px;box-sizing:border-box;border-radius:5px;border:1.5px solid var(--c,rgba(255,255,255,.3));
   display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;
   transition:background-color .15s ease-out,border-color .15s ease-out,opacity .15s ease-out,transform .15s var(--tk-ease);}
-.tk-prep{float:right;height:20px;display:flex;align-items:center;margin-left:4px;}
+.tk-prep{float:right;height:20px;display:flex;align-items:center;}
+.tk-prep button{width:16px!important;}
 .tk-ck::after{content:"";position:absolute;inset:-7px;}   /* a finger's worth of room */
 .tk-ck:active{transform:scale(.86);}
 .tk-ck:focus-visible{outline:2px solid var(--tk-ac);outline-offset:2px;}
@@ -237,13 +268,13 @@ body[data-th-profile="tony"]{background:transparent!important;}
 .tk-hab th{padding:0 0 8px;font-size:12px;font-weight:400;color:var(--tk-txm);text-align:center;}
 .tk-hab th.now{color:var(--tk-pink);font-weight:500;}
 .tk-hab th:first-child{text-align:left;}
-.tk-hab td{padding:7px 0;border-top:1px solid rgba(255,255,255,.06);}
-.tk-hab .nm{width:100%;padding-right:8px;font-size:13px;font-weight:500;line-height:1.4;color:var(--tk-tx);overflow-wrap:anywhere;}
-.tk-hab .d{width:32px;min-width:32px;text-align:center;}
-.tk-hab .nm>div{display:flex;align-items:flex-start;gap:8px;min-height:20px;}
-.tk-hab .nm>div>span:first-child{flex:1;min-width:0;}
-.tk-hab .slot{width:44px;min-height:20px;flex-shrink:0;}
-@media (max-width:480px){.tk-hab .d{width:28px;min-width:28px;}}
+:is(.tk-hab,[data-th-profile="tony"]>table.dsort-ghost) td{padding:7px 0;border-top:1px solid rgba(255,255,255,.06);}
+:is(.tk-hab,[data-th-profile="tony"]>table.dsort-ghost) .nm{width:100%;padding-right:8px;font-size:13px;font-weight:500;line-height:1.4;color:var(--tk-tx);overflow-wrap:anywhere;}
+:is(.tk-hab,[data-th-profile="tony"]>table.dsort-ghost) .d{width:32px;min-width:32px;text-align:center;}
+:is(.tk-hab,[data-th-profile="tony"]>table.dsort-ghost) .nm>div{display:flex;align-items:flex-start;gap:8px;min-height:20px;}
+:is(.tk-hab,[data-th-profile="tony"]>table.dsort-ghost) .nm>div>span:first-child{flex:1;min-width:0;}
+:is(.tk-hab,[data-th-profile="tony"]>table.dsort-ghost) .slot{width:44px;min-height:20px;flex-shrink:0;}
+@media (max-width:480px){:is(.tk-hab,[data-th-profile="tony"]>table.dsort-ghost) .d{width:28px;min-width:28px;}}
 .tk-form{display:flex;gap:6px;margin-bottom:10px;}
 .tk-form .tk-inp{flex:1;}
 .tk-inp{width:100%;min-width:0;height:34px;box-sizing:border-box;padding:0 11px;border:1px solid var(--tk-btn);border-radius:8px;background-color:rgba(0,0,0,.18);color:var(--tk-tx);font-size:13.5px;outline:none;transition:border-color .14s ease-out,background-color .14s ease-out;}
@@ -251,12 +282,12 @@ body[data-th-profile="tony"]{background:transparent!important;}
 .tk-inp::placeholder,.tk-sheet textarea::placeholder{color:#8f8b99;}
 .tk-cal{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px;text-align:center;}
 .tk-cal span{font-size:12px;color:var(--tk-txm);padding-bottom:4px;}
-.tk-cal button{position:relative;height:32px;padding:0;border:1px solid transparent;border-radius:8px;background-color:transparent;color:var(--tk-tx2);font-size:13px;cursor:pointer;transition:background-color .14s ease-out,border-color .14s ease-out,color .14s ease-out,transform .14s var(--tk-ease);}
+.tk-cal button{position:relative;height:34px;padding:0;border:1px solid transparent;border-radius:8px;background-color:transparent;color:var(--tk-tx2);font-size:13px;cursor:pointer;transition:background-color .14s ease-out,border-color .14s ease-out,color .14s ease-out,transform .14s var(--tk-ease);}
 @media (hover:hover){.tk-cal button:hover{background-color:rgba(255,255,255,.08);}}
 .tk-cal button:active{transform:scale(.92);}
 .tk-cal .wk{background-color:rgba(192,174,234,.08);border-radius:0;}
 .tk-cal .wk.a{border-radius:8px 0 0 8px;}.tk-cal .wk.z{border-radius:0 8px 8px 0;}
-.tk-cal .has::after{content:"";position:absolute;left:50%;bottom:4px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--tk-ac);opacity:.75;}
+.tk-cal .has::after{content:"";position:absolute;left:50%;bottom:2px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--tk-ac);opacity:.75;}
 .tk-cal .sel{border-color:var(--tk-tx2);border-radius:8px;}
 .tk-cal .now{background-color:var(--tk-ac)!important;color:var(--tk-ink);font-weight:600;border-radius:8px!important;}
 .tk-cal .now::after{background:var(--tk-ink);}

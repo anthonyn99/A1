@@ -12,7 +12,7 @@
 //  3. It creeps into a place it was never meant to be: Wellness, or Veda's
 //     side of Index. Tony's External Links ARE his LifeHub list, shown as
 //     header buttons since 2026-10-12; since 2027-01-01 his bar also holds
-//     one launcher, shown only when the buttons don't fit.
+//     one launcher, shown only on a desktop row that doesn't fit.
 //     Every host must say whose LifeHub it mounts: data-profile="tony" or
 //     "veda" for a one-person program, data-profile-attr for one with both
 //     profiles. Without it MAGI showed Veda Tony's list (until 2026-10-29).

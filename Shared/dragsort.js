@@ -18,6 +18,7 @@
  *
  *   A1Drag.sort(list, {
  *     row,                 selector for the rows: DIRECT children of `list`
+ *     grow,                false = a lifted row keeps its own size (no 1.06)
  *     grip,                selector for the grips (default ".dsort-grip")
  *     axis,                "y" (default), "x", or "grid" (wrapping rows)
  *     hold,                ms a touch must stay still on a row with no grip
@@ -490,7 +491,7 @@
       };
       var still = function (r) { nudge(r, 0, 0); };
       var flat = false;   // lifted inside a clip: see .dsort-flat
-      var lift = function (t) { return ax !== 'y' && !flat ? t + ' scale(1.06)' : t; };   // the lifted row only
+      var lift = function (t) { return ax !== 'y' && !flat && me.o.grow !== false ? t + ' scale(1.06)' : t; };   // the lifted row only
 
       // Where the dragged row would sit, list-relative, unclamped.
       var drag = function () {

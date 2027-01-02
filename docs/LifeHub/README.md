@@ -126,8 +126,9 @@ batched transaction as the panel, so an edit on either side shows on the other.
 | `LifeHub.reconnect()` | the host replaced its Firestore (TaskHub does when backgrounded) |
 | `LifeHub.normUrl`, `isLocalPath`, `canLocal` | the panel's own link rules |
 
-When the buttons don't fit (a phone, or a crowded row) TaskHub hides them and shows
-the `<a1-lifehub>` launcher in their place; TaskHub and Notebook, which live in the
+When the buttons don't fit, TaskHub hides them: at 900px and under a tap on the page's
+name opens LifeHub (`LifeHub.open(title)`), on a crowded desktop row the `<a1-lifehub>`
+launcher stands in; TaskHub and Notebook, which live in the
 page itself, keep their buttons.
 
 TaskHub's header leaves out an app switched off with "Show in LifeHub", and a program

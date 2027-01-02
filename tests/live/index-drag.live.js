@@ -4,7 +4,7 @@
 //
 //   1. desktop: mouse-drag a program-nav button sideways
 //   2. desktop: the nav sits still under the cursor, and a plain click navigates
-//   3. phone width: LifeHub's launcher stands in for the program buttons
+//   3. phone width: a tap on the page's name opens LifeHub (no launcher button)
 //   4. Settings → External links: mouse-drag a row
 //   5. Veda's program dropdown still carries her own grip (untouched); her
 //      TaskHub's lists use A1Drag since 2026-10-27
@@ -84,18 +84,27 @@ async function load(c, who, w, h, mobile) {
   await sleep(1200);
   ok('a plain click on MyJournal opens MyJournal', (await evalJs(c, 'return window._tnCurApp;')) === 'brainstormjournal', await evalJs(c, 'return window._tnCurApp;'));
 
-  console.log('\nPhone width: LifeHub stands in for the program buttons');
+  console.log('\nPhone width: the name opens LifeHub');
   await load(c, 'tony', 390, 844, true);
-  for (let i = 0; i < 20 && !(await evalJs(c, "return !!document.querySelector('#tony-app-nav a1-lifehub').offsetWidth;")); i++) await sleep(500);
+  for (let i = 0; i < 20 && !(await evalJs(c, "return !!document.querySelector('#root .th-wordmark[role=button]') && !!window.LifeHub;")); i++) await sleep(500);
   const shown = JSON.parse(await evalJs(c, `return JSON.stringify([...document.querySelectorAll('#tony-app-nav-inner .tn-btn')].filter(b => b.offsetWidth).map(b => b.getAttribute('data-app')));`));
   ok('only the programs inside this page keep a button', shown.length && shown.every((a) => a === 'taskhub' || a === 'brainstormjournal'), shown);
-  const lh = await rect(c, "document.querySelector('#tony-app-nav a1-lifehub')");
-  ok('the LifeHub launcher is in the bar', lh.w >= 28 && lh.x > 0 && lh.x < 390, JSON.stringify(lh));
-  await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: lh.x, y: lh.y }] });
-  await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await sleep(900);
-  ok('a tap opens LifeHub', await evalJs(c, "const h = document.getElementById('a1-lifehub-panel'); return !!h && getComputedStyle(h).display !== 'none' && h.shadowRoot.textContent.includes('Insight');"));
+  ok('no separate LifeHub button', await evalJs(c, "return !document.querySelector('#tony-app-nav a1-lifehub').offsetWidth;"));
+  const lh = await rect(c, "document.querySelector('#root .th-wordmark')");
+  const tap = async (r) => {
+    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x, y: r.y }] });
+    await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(900);
+  };
+  await tap(lh);
+  ok('a tap on the name opens LifeHub', await evalJs(c, "const h = document.getElementById('a1-lifehub-panel'); return !!h && getComputedStyle(h).display !== 'none' && h.shadowRoot.textContent.includes('Insight');"));
   await c.send('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(shotPath('p1b-lifehub'), Buffer.from(r.result.data, 'base64')));
+  await evalJs(c, 'window.LifeHub.close(); window._tonyNav("brainstormjournal"); return 1;');
+  for (let i = 0; i < 30 && !(await evalJs(c, "return !!document.querySelector('#tj-nav-title .th-wordmark[role=button]');")); i++) await sleep(300);
+  await sleep(500);
+  await tap(await rect(c, "document.querySelector('#tj-nav-title .th-wordmark')"));
+  ok("…and so does T's Notebook's", await evalJs(c, "const h = document.getElementById('a1-lifehub-panel'); return !!h && getComputedStyle(h).display !== 'none' && h.shadowRoot.textContent.includes('Insight');"));
+  await c.send('Page.captureScreenshot', { format: 'png' }).then((r) => fs.writeFileSync(shotPath('p1b-lifehub-nb'), Buffer.from(r.result.data, 'base64')));
 
   console.log('\nSettings: external link rows');
   await load(c, 'tony', 1440, 900, false);

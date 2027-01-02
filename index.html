@@ -238,12 +238,13 @@ html:has(#tj-page-area.nbtw-window) #tony-app-nav{visibility:hidden!important;po
 #tony-app-nav .tn-btn:active,#tony-app-nav .tn-star:active,#tony-app-nav #tn-settings-btn:active{filter:brightness(.94);transform:translateY(1px);}
 #tony-app-nav .tn-btn:focus-visible,#tony-app-nav .tn-star:focus-visible,#tony-app-nav #tn-settings-btn:focus-visible{outline:2px solid var(--tn-ac,#c0aeea);outline-offset:1px;}
 @media (prefers-reduced-motion:reduce){#tony-app-nav .tn-btn:active,#tony-app-nav .tn-star:active,#tony-app-nav #tn-settings-btn:active{transform:none;}}
-/* Compressed (a phone, or .tn-force-lh when the row doesn't fit): LifeHub's launcher
-   replaces the program buttons; only the two that live in this page stay. */
+/* Compressed: only the two programs that live in this page keep a button. The rest
+   are in LifeHub, opened by its launcher when a desktop row doesn't fit
+   (.tn-force-lh), and by tapping the page's own name at 900px and under
+   (tonyTitleOpensLifeHub; its look is in TaskHub/tony-look.css). */
 #tony-app-nav:not(:has(.tn-force-lh)) a1-lifehub{display:none;}
 #tony-app-nav-inner.tn-force-lh .tn-btn:not(.tn-core){display:none;}
 @media(max-width:900px){
-  #tony-app-nav a1-lifehub:not([hidden]){display:inline-flex!important;}
   #tony-app-nav .tn-btn:not(.tn-core){display:none;}
 }
 /* A phone has no room for the page you are already on. */
@@ -6172,13 +6173,13 @@ try{ if(localStorage.getItem('td6_mainDash')==='veda') document.getElementById('
 #th-boot-loader.th-boot-hide{opacity:0;pointer-events:none;}
 </style>
 <!-- Tony's TaskHub look (docs/TaskHub/tony-look.md). After every <style> above, which it overrides. -->
-<link rel="stylesheet" href="TaskHub/tony-look.css?v=20270101a">
+<link rel="stylesheet" href="TaskHub/tony-look.css?v=20270101c">
 <!-- ── Shared Tony App Nav Bar ── -->
 <div id="tony-app-nav">
   <div id="tony-app-nav-inner">
-  <!-- When the program buttons don't fit (a phone, or a crowded row), LifeHub's
-       launcher stands in for them, like in every other program; TaskHub and
-       Notebook live in this page, so they keep their buttons (.tn-core). -->
+  <!-- When the program buttons don't fit a desktop row, LifeHub's launcher stands
+       in for them (on a phone or tablet the page's name opens it instead); TaskHub
+       and Notebook live in this page, so they keep their buttons (.tn-core). -->
   <a1-lifehub style="--lh-size:30px;--lh-ac:#c0aeea"></a1-lifehub>
   <button class="tn-btn tn-core" data-app="taskhub" onclick="window._tonyNav&&window._tonyNav('taskhub')">TaskHub</button>
   <button class="tn-btn tn-core" data-app="brainstormjournal" onclick="window._tonyNav&&window._tonyNav('brainstormjournal')">Notebook</button>
@@ -6331,7 +6332,7 @@ window.thDragRef=function(who,zone,h){
   return function(el){
     if(!el||!window.A1Drag)return;
     el.dataset.thz=zone;el._thDrag=h;
-    A1Drag.sort(el,{row:"[data-dkey]",hold:300,group:"th-"+who,free:true,onDrop:thDragDrop,
+    A1Drag.sort(el,{row:"[data-dkey]",hold:300,group:"th-"+who,free:true,grow:who!=="tony",onDrop:thDragDrop,
       segment:function(row,list){return thDragRank(who,row,list);},canMoveTo:thDragCanMove});
   };
 };
@@ -8615,7 +8616,7 @@ function OI_weekCard(c,T,dayTX,edit){
   // their own right-aligned row rather than clipping the label to nothing.
   return React.createElement("div",{key:c.id,style:{
       border:"1px solid "+col+"42",borderRadius:8,
-      background:col+"1a",padding:tight?"5px 8px":"6px 9px",marginBottom:5,opacity:c.delivered?0.62:1}},
+      background:col+"1a",padding:tight?"5px 8px":"6px 9px",marginBottom:6,opacity:c.delivered?0.62:1}},
     React.createElement("div",{style:{display:"flex",flexWrap:"wrap",alignItems:"center",columnGap:6,rowGap:3}},
       React.createElement("div",{style:{flex:"1 1 auto",minWidth:0,fontSize:12,fontWeight:500,color:col,lineHeight:"18px",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},head),
       React.createElement("div",{style:{display:"flex",alignItems:"center",gap:3,marginLeft:"auto",flexWrap:"wrap",justifyContent:"flex-end",maxWidth:"100%"}},
@@ -8873,18 +8874,20 @@ function CR_rows(list,o){
     let time=d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
     try{const z=typeof thTzAbbr==="function"?thTzAbbr(d):"";if(z)time+=" "+z;}catch(e){}
     return React.createElement("div",{key:r.id,title:CR_SUB[r.kind]+" · from ORCA"+(r.notify?" · notifies at "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):""),
-        style:{...(o.card||{}),...(o.flat?{}:{borderLeft:"3px solid "+CR_COLOR}),display:"flex",alignItems:"flex-start",gap:7,marginBottom:4,opacity:o.dim==null?1:o.dim,cursor:"default"}},
+        style:{...(o.card||{}),...(o.flat?{}:{borderLeft:"3px solid "+CR_COLOR}),display:"flex",alignItems:"flex-start",gap:o.flat?8:7,marginBottom:o.flat?6:4,opacity:o.dim==null?1:o.dim,cursor:"default"}},
       React.createElement("div",{style:{width:6,height:6,borderRadius:"50%",background:CR_COLOR,marginTop:5,flexShrink:0}}),
       React.createElement("div",{style:{flex:1,minWidth:0,display:"flow-root"}},
         // Edit mode hides the time and bell IN PLACE and puts the ✕ over them,
         // the same as a task's pills: the title keeps its lines.
-        React.createElement("div",{style:{float:"right",display:"flex",flexDirection:"column",alignItems:"flex-end",gap:2,marginLeft:5,marginBottom:1,position:"relative",minHeight:20,visibility:o.edit?"hidden":"visible"}},
+        React.createElement("div",{style:{float:"right",display:"flex",flexDirection:"column",alignItems:"flex-end",gap:2,marginLeft:5,marginBottom:1,position:"relative",minHeight:20,minWidth:o.flat?20:0,visibility:o.edit?"hidden":"visible"}},
           o.box&&React.createElement(ThPop,{show:!!o.edit},React.createElement("span",{style:{position:"absolute",top:0,right:0,visibility:"visible",zIndex:1}},
             thIconBtn(o.box,"Remove this reset"+(r.notify?" and its notification":""),o.box.del,()=>CR_remove(o.profile,r.agent,r.id),TH_X))),
-          React.createElement("span",{style:{fontSize:o.compact?10:11,fontWeight:600,color:o.tx,opacity:0.65,whiteSpace:"nowrap"}},time),
-          r.notify&&React.createElement("span",{style:{display:"inline-flex",alignItems:"center",fontSize:10,color:o.ac,opacity:0.85},"aria-label":"Notifies at reset"},
+          !o.flat&&React.createElement("span",{style:{fontSize:o.compact?10:11,fontWeight:600,color:o.tx,opacity:0.65,whiteSpace:"nowrap"}},time),
+          !o.flat&&r.notify&&React.createElement("span",{style:{display:"inline-flex",alignItems:"center",fontSize:10,color:o.ac,opacity:0.85},"aria-label":"Notifies at reset"},
             React.createElement("span",{style:{width:13,height:13,fontSize:13,lineHeight:0,display:"inline-flex",flexShrink:0},dangerouslySetInnerHTML:{__html:TNI.bellFill}}))),
-        React.createElement("span",{style:{fontSize:o.compact?13:14,fontWeight:600,color:o.tx,lineHeight:o.compact?1.35:1.4,...(o.fit||{})}},title)));
+        React.createElement("span",{style:{fontSize:o.compact?13:14,fontWeight:o.flat?500:600,color:o.tx,lineHeight:o.compact?1.35:1.4,...(o.fit||{})}},title),
+        // Tony: the time sits under the title, as on a task.
+        o.flat&&React.createElement("div",{className:"tk-meta"},r.notify&&React.createElement("span",{className:"tk-ic",role:"img","aria-label":"Notifies at reset",dangerouslySetInnerHTML:{__html:TNI.bellFill}}),React.createElement("span",null,time))));
       // The ✕ (above) hides this one reset and cancels its push; the next reset
       // arrives as usual (see _crDismiss).
   });
@@ -8938,14 +8941,15 @@ function QA_rows(list,o){
     return React.createElement("div",{key:x.id,role:o.edit?undefined:"link",tabIndex:o.edit?undefined:0,"data-qa-card":x.kind||"",title:(x.body||x.title)+" · TradeHub alert · open in TradeHub",
         onClick:()=>{if(!o.edit)window.open(url,"_blank","noopener");},
         onKeyDown:e=>{if(!o.edit&&(e.key==="Enter"||e.key===" ")){e.preventDefault();window.open(url,"_blank","noopener");}},
-        style:{...(o.card||{}),...(o.flat?{}:{borderLeft:"3px solid "+QA_COLOR}),display:"flex",alignItems:"flex-start",gap:7,marginBottom:4,opacity:o.dim==null?1:o.dim,cursor:o.edit?"default":"pointer"}},
+        style:{...(o.card||{}),...(o.flat?{}:{borderLeft:"3px solid "+QA_COLOR}),display:"flex",alignItems:"flex-start",gap:o.flat?8:7,marginBottom:o.flat?6:4,opacity:o.dim==null?1:o.dim,cursor:o.edit?"default":"pointer"}},
       React.createElement("div",{style:{width:6,height:6,borderRadius:"50%",background:QA_COLOR,marginTop:5,flexShrink:0}}),
       React.createElement("div",{style:{flex:1,minWidth:0,display:"flow-root"}},
-        React.createElement("div",{style:{float:"right",marginLeft:5,position:"relative",minHeight:20,visibility:o.edit?"hidden":"visible"}},
-          React.createElement("span",{style:{fontSize:o.compact?10:11,fontWeight:600,color:o.tx,opacity:0.65,whiteSpace:"nowrap"}},time),
+        React.createElement("div",{style:{float:"right",marginLeft:5,position:"relative",minHeight:20,minWidth:o.flat?20:0,visibility:o.edit?"hidden":"visible"}},
+          !o.flat&&React.createElement("span",{style:{fontSize:o.compact?10:11,fontWeight:600,color:o.tx,opacity:0.65,whiteSpace:"nowrap"}},time),
           o.edit&&React.createElement("span",{style:{position:"absolute",top:0,right:0,visibility:"visible"}},
             thIconBtn(o.box,"Remove this TradeHub alert",o.box.del,e=>{e.stopPropagation();QA_remove(x);},TH_X))),
-        React.createElement("span",{style:{fontSize:o.compact?13:14,fontWeight:600,color:o.tx,lineHeight:o.compact?1.35:1.4,...(o.fit||{})}},x.title)));
+        React.createElement("span",{style:{fontSize:o.compact?13:14,fontWeight:o.flat?500:600,color:o.tx,lineHeight:o.compact?1.35:1.4,...(o.fit||{})}},x.title),
+        o.flat&&React.createElement("div",{className:"tk-meta"},React.createElement("span",null,time))));
   });
 }
 
@@ -10221,7 +10225,7 @@ function App(){
 
   // ── Drag and drop: the handlers behind thDragRef (one A1Drag group) ──
   const thDragVars={"--ds-ac":T.AC,"--ds-s2":T.S2,"--ds-tx":T.TX,"--ds-txm":T.TXM};
-  const thDragList={...thDragVars,display:"flex",flexDirection:"column",flexGrow:1};
+  const thDragList={...thDragVars,"--ds-s2":undefined,display:"flex",flexDirection:"column",flexGrow:1};   // the day sets --ds-s2 (tony-look.css)
   // Goals: both tabs' lists are always mounted. Holding a row over the other
   // tab opens it (thDragRef's tab watcher clicks it) and the drag goes on into
   // that list, as before the A1Drag rebuild; the list a goal was lifted from
@@ -10253,6 +10257,7 @@ function App(){
         // would drag it straight back. Refuse it up front instead of letting the
         // card sit in the wrong day until it silently jumps home.
         if(_plGuard(stateRef.current.data[f.dayKey],id,'This is a shared plan — change its date in Add → Plan.'))return;
+        weekGlide();
         setData(prev=>{const sa=[...(prev[f.dayKey]||[])],da=[...(prev[t.dayKey]||[])];const si=sa.findIndex(x=>String(x.id)===id);if(si<0)return prev;const[it]=sa.splice(si,1);const ti=beforeId==null?-1:da.findIndex(x=>String(x.id)===beforeId);if(ti<0)da.push(it);else da.splice(ti,0,it);return{...prev,[f.dayKey]:sa,[t.dayKey]:da};});
         return;
       }
@@ -10423,7 +10428,7 @@ function App(){
   // Two-row card: pills (time · category · impact) on top, then icon + full-width title
   // below — so long names ("June PCE Report") stretch the whole box instead of wrapping
   // into a narrow column beside the pills.
-  const mcChip=(e,tone)=>{const tm=mcTimeLocal(e)||mcEarnWhen(e),cc=mcChipC(e,T.TXM),tt=mcTitleC(tone,T.TX,"#cfced2");return React.createElement("div",{key:e.id,style:{...wkCatalystCard,display:"flex",flexDirection:"column",gap:4,marginBottom:5,cursor:"default",opacity:e._past?0.5:1}},
+  const mcChip=(e,tone)=>{const tm=mcTimeLocal(e)||mcEarnWhen(e),cc=mcChipC(e,T.TXM),tt=mcTitleC(tone,T.TX,"#cfced2");return React.createElement("div",{key:e.id,style:{...wkCatalystCard,display:"flex",flexDirection:"column",gap:4,marginBottom:6,cursor:"default",opacity:e._past?0.5:1}},
     React.createElement("div",{style:{display:"flex",alignItems:"center",gap:5,flexWrap:"nowrap",minWidth:0}},
       /* Catalysts-pushed events use a neutral GRAY category chip here (Tony's TaskHub),
          to match Veda's. The colorful category chips stay in the Catalysts tab only. */
@@ -10441,7 +10446,7 @@ function App(){
     // Untimed Fed events of one day (A1Debrief.isFedGroup): "Fed" once, ONE impact tag when they share it, else each line its own.
     const fed=!!(D&&D.isFedGroup&&D.isFedGroup(g,mcMacroET)),shared=fed&&D.sharedImportance?D.sharedImportance(g):null;
     const impTag=(v,auto)=>v&&MC_IMP[v]?React.createElement("span",{title:"Market impact: "+v,style:{fontSize:10.5,fontWeight:500,color:MC_IMP[v].c,background:MC_IMP[v].c+"1a",borderRadius:6,padding:"1px 6px",whiteSpace:"nowrap",flexShrink:0,marginLeft:auto?"auto":0,border:"1px solid "+MC_IMP[v].c+"40"}},MC_IMP[v].t):null;
-    return React.createElement("div",{key:"grp-"+g.map(e=>e.id).join("-"),"data-mc-group":g.length,style:{...wkCatalystCard,display:"flex",flexDirection:"column",gap:4,marginBottom:5,cursor:"default",opacity:g.every(e=>e._past)?0.5:1}},
+    return React.createElement("div",{key:"grp-"+g.map(e=>e.id).join("-"),"data-mc-group":g.length,style:{...wkCatalystCard,display:"flex",flexDirection:"column",gap:4,marginBottom:6,cursor:"default",opacity:g.every(e=>e._past)?0.5:1}},
       React.createElement("div",{style:{display:"flex",alignItems:"center",gap:5,flexWrap:"nowrap",minWidth:0}},
         React.createElement("span",{style:{fontSize:10.5,color:T.TXM,background:T.TXM+"1a",borderRadius:6,padding:"1px 6px",fontWeight:500,whiteSpace:"nowrap",flexShrink:0,border:"1px solid "+T.TXM+"30"}},fed?mcCatLabel("fed"):g.length+" releases"),
         React.createElement("span",{style:{marginLeft:"auto",display:"inline-flex",alignItems:"center",gap:6,flexShrink:0}},
@@ -10574,22 +10579,22 @@ function App(){
      swaps its time for a pencil that opens the Plans page on this plan. Its
      place in the day is yours: it drags, and the reconcile keeps its slot. A
      plan whose day has gone by unfinished is still owed, so it says so. */
-  const planRow=(t,k)=>{const over=!t.done&&k<tk;return tkE("div",{key:t.id,"data-dkey":t.id,...thRowData(t),className:"tk-row col plan"+(over?" over":"")+(t.done?" done":"")},
+  const planRow=(t,k)=>{const over=!t.done&&k<tk;return tkE("div",{key:t.id,"data-dkey":t.id,...thRowData(t),className:"tk-row col plan"+(over?" over":"")+(t.done?" done":"")+(k===tk||over?"":" far")},
     tkE("div",{className:"top"},t.done&&tkE(PlanCheck,{size:11,color:T.GRN}),tkE("span",{className:"tk-plan"},"Plan"),over&&tkE("span",{className:"tk-over"},"Overdue"),
       thPlanSlot(edit,rowC,t.time&&tkE("span",{className:"tk-tag"},fmt12h(t.time,k,t.tz)),()=>openItem({type:"plan",_focusPlan:t._planId},k))),
     tkE("span",{className:"tk-t"},t.title));};
   const prep=(t,k)=>t.aiPrep&&!t._sosId&&tkE("span",{className:"tk-prep"},thHide(edit,thPrepBtn(t,k)));
-  const taskRow=(t,k)=>t._planId?planRow(t,k):tkE("div",{key:t.id,"data-dkey":t.id,...thRowData(t),className:"tk-row"+(t.done?" done":"")},
+  const taskRow=(t,k)=>t._planId?planRow(t,k):tkE("div",{key:t.id,"data-dkey":t.id,...thRowData(t),className:"tk-row"+(t.done?" done":"")+(k===tk?"":" far")},
     tkTick(t.done,tick(k,t.id),{c:CC[t.category],label:t.title}),
     tkE("div",{className:"tk-b"},side(t,k),prep(t,k),tkE("span",{className:"tk-t"},t.title),meta(t,k)));
-  const eventRow=(e,k)=>tkE("div",{key:e.id,"data-dkey":e.id,...thRowData(e),className:"tk-row ev"+(wkEvtPassed(e,k)?" past":""),style:CC[e.category]?{"--c":CC[e.category]}:undefined},
+  const eventRow=(e,k)=>tkE("div",{key:e.id,"data-dkey":e.id,...thRowData(e),className:"tk-row ev"+(wkEvtPassed(e,k)?" past":"")+(k===tk?"":" far"),style:CC[e.category]?{"--c":CC[e.category]}:undefined},
     tkE("div",{className:"tk-b"},side(e,k),prep(e,k),tkE("span",{className:"tk-t"},e.title),meta(e,k)));
   const dayCard=(i,big)=>{
     const w=wd[i],k=dkey(w.year,w.month,w.day),td=k===tk,dayTX=td?T.TX:"#d6d3de";
     const all=(data[k]||[]).filter(x=>!x._mc),tasks=wkSortTasks(all.filter(x=>x.type==="task")),events=all.filter(x=>x.type==="event");
     const mc=mcByDay[k]||[],oi=oiByDay[k]||[],pv=ecByDay[k]||[],cr=crByDay[k]||[],qa=qaByDay[k]||[];
     const done=tasks.filter(t=>t.done).length,add=()=>openItem(null,k);
-    const card={box:rowC,edit,flat:true,tx:T.PINKL,ac:T.PINK,fit:wkTitleFit,compact:!big,card:{background:"rgba(240,179,203,.1)",border:"1px solid rgba(240,179,203,.25)",borderRadius:8,padding:"5px 8px"}};
+    const card={box:rowC,edit,flat:true,tx:T.PINKL,ac:T.PINK,fit:wkTitleFit,compact:!big,card:{background:"rgba(240,179,203,.1)",border:"1px solid rgba(240,179,203,.25)",borderRadius:8,padding:"6px 8px"}};
     return tkE("div",{key:big?k:i,className:"tk-day"+(td?" today":"")+(big?" big tk-in":"")},
       tkE("div",{className:"tk-dh"},
         tkE("div",{style:{minWidth:0}},tkE("h3",null,big?DOW[i]:DS[i]),
@@ -10611,9 +10616,10 @@ function App(){
   };
   // Folding the week glides its height; the box keeps its geometry in both states.
   const weekBox=useRef(null),weekWas=useRef(0);
-  const foldWeek=()=>{weekWas.current=weekBox.current?weekBox.current.offsetHeight:0;toggleWeekCollapsed();};
+  const weekGlide=()=>{weekWas.current=weekBox.current?weekBox.current.offsetHeight:0;};   // also when a card changes days (thDrag.move)
+  const foldWeek=()=>{weekGlide();toggleWeekCollapsed();};
   React.useLayoutEffect(()=>{const el=weekBox.current,a=weekWas.current;weekWas.current=0;if(!el||!a||!el.animate||tkCalm())return;
-    const b=el.offsetHeight;if(Math.abs(a-b)>2)el.animate([{height:a+"px",maxHeight:a+"px"},{height:b+"px",maxHeight:b+"px"}],{duration:240,easing:"cubic-bezier(.2,.8,.2,1)"});},[weekCollapsed]);
+    const b=el.offsetHeight;if(Math.abs(a-b)>2)el.animate([{height:a+"px",maxHeight:a+"px"},{height:b+"px",maxHeight:b+"px"}],{duration:240,easing:"cubic-bezier(.2,.8,.2,1)"});});
   // The header is clear at the top of the page and solid once something scrolls under it.
   const topMark=useRef(null),[stuck,setStuck]=useState(false);
   useEffect(()=>{if(!topMark.current||!window.IntersectionObserver)return;const o=new IntersectionObserver(l=>{const e=l[l.length-1];if(e.rootBounds===null||e.boundingClientRect.width)setStuck(!e.isIntersecting);});o.observe(topMark.current);return()=>o.disconnect();},[]);
@@ -10722,7 +10728,7 @@ function App(){
         :tkE("div",null,
           isNarrow&&_hi.length>0&&tkE("div",{className:"tk-chips",style:{marginBottom:8}},
             _hi.map(i=>tkBtn({key:i,className:"sm",style:{backgroundColor:"var(--tk-card)"},onClick:()=>{setMobDayIdx(i);setNarrowSingleDay(true);}},DS[i]+" "+wd[i].day))),
-          tkE("div",{className:"tk-days",style:{gridTemplateColumns:shownDays.map(i=>i===_tIdx?"minmax(0,1.16fr)":"minmax(0,1fr)").join(" ")}},
+          tkE("div",{className:"tk-days",style:{gridTemplateColumns:"repeat("+shownDays.length+",minmax(0,1fr))"}},
             shownDays.map(i=>dayCard(i,false)))))),
 
     tkE("div",{className:"tk-low"},
@@ -23950,20 +23956,50 @@ function tonyLeftZoneRight(){
   var t=document.querySelector('#root .th-wordmark'),r=t&&t.getBoundingClientRect();
   return r&&r.width?r.right+16:260;
 }
+// 900px and under, the page's name (Tony's TaskHub, T's Notebook) opens LifeHub.
+// Tony, 2027-01-01: no separate launcher button there.
+function tonyTitle(el){
+  return window.innerWidth<=900&&el&&el.closest?el.closest('#root .th-wordmark,#tj-nav-title .th-wordmark'):null;
+}
+function tonyTitleOpensLifeHub(e){
+  var t=tonyTitle(e.target); if(!t||!window.LifeHub) return;
+  if(e.type==='keydown'){ if(e.key!=='Enter'&&e.key!==' ') return; e.preventDefault(); }
+  window.LifeHub.open(t);
+}
+document.addEventListener('click',tonyTitleOpensLifeHub);
+document.addEventListener('keydown',tonyTitleOpensLifeHub);
+// A button to a keyboard and a screen reader only while it acts as one.
+function markTonyTitles(){
+  document.querySelectorAll('#root .th-wordmark,#tj-nav-title .th-wordmark').forEach(function(t){
+    if(tonyTitle(t)){ t.setAttribute('role','button'); t.tabIndex=0; t.setAttribute('aria-haspopup','dialog'); t.title='Open LifeHub'; }
+    else if(t.hasAttribute('role')) ['role','tabindex','aria-haspopup','title'].forEach(function(a){ t.removeAttribute(a); });
+  });
+}
 function checkTonyOverflow(){
   var inner=document.getElementById('tony-app-nav-inner'); if(!inner) return;
+  markTonyTitles();
   if(window.innerWidth<=900){ inner.classList.remove('tn-force-lh'); return; } // media query collapses
   // A hidden bar (lock, profile picker, mid-switch) measures every button at
   // x=0, which reads as "doesn't fit": leave it as it is; showing the bar
   // rechecks (_updateTonyNavActive).
   if(!inner.getBoundingClientRect().width) return;
-  var wasForced=inner.classList.contains('tn-force-lh');
-  inner.classList.remove('tn-force-lh');                 // expand to measure (synchronous → no paint)
+  // A wide screen always shows every program: a row that runs out of room first
+  // draws its buttons closer and smaller (tn-tight, tn-tighter), and folds into
+  // LifeHub only when even that can't fit.
+  var was=['tn-tight','tn-tighter','tn-force-lh'].filter(function(k){ return inner.classList.contains(k); });
+  inner.classList.add('tn-measure');                     // no transitions: a size mid-change measures wrong
+  inner.classList.remove('tn-tight','tn-tighter','tn-force-lh');   // (synchronous → no paint)
   // leftmost SHOWN button = first in DOM order (right-aligned row preserves L→R order)
   var first=null,btns=inner.querySelectorAll('.tn-btn');
   for(var i=0;i<btns.length&&!first;i++){ if(btns[i].getBoundingClientRect().width) first=btns[i]; }
-  if(!first){ if(wasForced) inner.classList.add('tn-force-lh'); return; }
-  if(first.getBoundingClientRect().left < tonyLeftZoneRight()) inner.classList.add('tn-force-lh');
+  if(!first) was.forEach(function(k){ inner.classList.add(k); });
+  else{
+    var edge=tonyLeftZoneRight(),over=function(){ return first.getBoundingClientRect().left<edge; };
+    if(over()){ inner.classList.add('tn-tight');
+      if(over()){ inner.classList.add('tn-tighter');
+        if(over()){ inner.classList.remove('tn-tight','tn-tighter'); inner.classList.add('tn-force-lh'); } } }
+  }
+  void inner.offsetWidth; inner.classList.remove('tn-measure');
 }
 function checkVedaOverflow(){
   document.querySelectorAll('.veda-hbtns').forEach(function(row){
