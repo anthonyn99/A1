@@ -13,7 +13,7 @@
 // fails keeps its last rows and is asked again on a later pass; `at` is the last good read, `try` the last attempt.
 import { json } from './http.js';
 import { nyClock } from './time.js';
-import { isHoliday } from './holidays.js';
+import { isTradingDay, addDays } from './holidays.js';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 export const IDS = ['mkt:ff', 'mkt:effr', 'mkt:fomc', 'mkt:vol', 'mkt:pc', 'mkt:cot'];
@@ -21,15 +21,12 @@ export const MONTHS = 14, KEEP_FF = 30, KEEP_VOL = 260, KEEP_PC = 120, PC_PER_PA
 const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
 const num = (x) => { const n = typeof x === 'string' && !x.trim() ? NaN : Number(x); return Number.isFinite(n) ? n : null; };
 const parse = (s, d) => { try { const v = JSON.parse(s); return v == null ? d : v; } catch (e) { return d; } };
-const addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * DAY).toISOString().slice(0, 10);
-const weekday = (d) => new Date(d + 'T12:00:00Z').getUTCDay();
-export const isSession = (d) => weekday(d) % 6 !== 0 && !isHoliday(d);
 
 /** The sessions whose closing files are out by `now` (Cboe posts them in the evening), newest first. */
 export function sessionsBack(now, n) {
   const c = nyClock(now), out = [];
   let d = c.minutes >= 18 * 60 + 30 ? c.date : addDays(c.date, -1);
-  for (let i = 0; out.length < n && i < n * 2 + 20; i++, d = addDays(d, -1)) if (isSession(d)) out.push(d);
+  for (let i = 0; out.length < n && i < n * 2 + 20; i++, d = addDays(d, -1)) if (isTradingDay(d)) out.push(d);
   return out;
 }
 
@@ -105,7 +102,7 @@ export function parseCot(list) {
 const last = (b) => { const r = b && (Array.isArray(b.rows) ? b.rows : b.rows && b.rows.sp); return r && r.length ? (Array.isArray(r[r.length - 1]) ? r[r.length - 1][0] : r[r.length - 1]) : null; };
 /** The ids worth asking now. `have` = { id: { at, try, rows } } as stored. */
 export function due(have, now = Date.now()) {
-  const c = nyClock(now), out = [], open = c.dow >= 1 && c.dow <= 5 && !isHoliday(c.date);
+  const c = nyClock(now), out = [], open = isTradingDay(c.date);
   const since = (id, k = 'try') => (have[id] && have[id][k] ? now - have[id][k] : Infinity);
   const wait = (id, ms) => since(id) > ms - 5 * MIN;   // the cron's own minute may drift
   // Futures trade nearly around the clock; they are read while New York works, and once more in the evening.
@@ -117,7 +114,7 @@ export function due(have, now = Date.now()) {
   if (missingPc(have['mkt:pc'], now).length && wait('mkt:pc', (have['mkt:pc'] && !(last(have['mkt:pc']) >= newest)) ? 2 * HOUR : 25 * MIN)) out.push('mkt:pc');
   // Tuesday's positions come out on Friday at 3:30 PM, later in a holiday week.
   const cot = last(have['mkt:cot']);
-  if (!cot || (now > Date.parse(cot + 'T20:30:00Z') + 10 * DAY ? wait('mkt:cot', 3 * HOUR) : false)) { if (wait('mkt:cot', HOUR)) out.push('mkt:cot'); }
+  if ((!cot || now > Date.parse(cot + 'T20:30:00Z') + 10 * DAY) && wait('mkt:cot', 3 * HOUR)) out.push('mkt:cot');
   return out;
 }
 /** Sessions without a put/call row, newest first (`none`: days Cboe answered it has no file for). */

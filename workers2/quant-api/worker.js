@@ -57,6 +57,7 @@
 //   GET/POST/DELETE /wanted        what Iris was asked for and cannot do yet (lib/wanted.js)
 //   GET  /options?symbol=X         CBOE's delayed chain (compact) + our IV log; ≤ 2 CBOE calls a symbol a day (lib/context.js)
 //   GET  /macro                    rates, credit, the dollar and oil from FRED (no key), refreshed ≤ every 6 h
+//   GET  /background               fed funds futures, VIX curve, put/call, futures positions (lib/background.js; the cron reads them)
 //   GET  /macro/dates              past release days per kind (FRED's release calendar, 2025 on) for the event studies
 //   GET  /earnings?symbols=A,B     earnings history from D1; GET /earnings/want + POST /earnings/days fill it (A1-Priv tools/earnings-feed.mjs reads Nasdaq)
 //   GET  /summary?symbol=X         Yahoo's analysts, targets and key stats (R7's Analysis and Key Stats cards; lib/stock.js)
@@ -100,6 +101,7 @@ import * as webull from './lib/brokers/webull.js';
 import { getBrief, postBrief } from './lib/brief.js';
 import { getOptions, getEarnings, getEarningsWant, postEarningsDays } from './lib/context.js';
 import { getMacro, getMacroDates, getMacroWant, postMacro } from './lib/macro.js';
+import * as background from './lib/background.js';   // Batch 31 TH2
 import { DRAWINGS_KEEP_MS, getDrawings, putDrawings } from './lib/charts.js';
 import * as alerts from './lib/alerts.js';
 import * as orderWatch from './lib/order-watch.js';
@@ -147,6 +149,8 @@ export default {
     ctx.waitUntil(tellCouncil(env, t).then((r) => { if (r) console.log('report due:', JSON.stringify(r)); }).catch((e) => console.warn('report due:', e.message || e)));
     // The paper account's daily record after the close (was the evening paper runner, retired 2026-12-11): a clock test each minute, two Alpaca reads a day.
     if (paper.recordDue(t)) ctx.waitUntil(paper.dailyRecord(env, t).then((r) => { if (r && (r.day || r.error)) console.log('paper record:', JSON.stringify(r)); }).catch((e) => console.warn('paper record:', e.message || e)));
+    // Batch 31 TH2: the Market background figures, looked at twice an hour and read only when one can be new.
+    ctx.waitUntil(background.tick(env, t).then((r) => { if (r && Object.keys(r.failed).length) console.warn('background:', JSON.stringify(r.failed)); }).catch((e) => console.warn('background:', e.message || e)));
     if (!alerts.inSession(t)) {
       // Batch 5 D2: overnight, the order watch runs only while an order placed for the night may still fill; it disarms
       // once every broker it read shows no open order.
@@ -299,6 +303,9 @@ async function route(req, env, url, ctx) {
   if (p === '/macro/dates' && m === 'GET') return getMacroDates(env);
   if (p === '/macro/want' && m === 'GET') return getMacroWant(env);
   if (p === '/macro' && m === 'POST') return postMacro(env, req);
+  // Batch 31 TH2: fed funds futures, the VIX curve, put/call and futures positions, for two Market cards (context only).
+  if (p === '/background' && m === 'GET') return background.getBackground(env);
+  if (p === '/background/read' && m === 'POST') return json({ ok: true, ...(await background.tick(env, Date.now(), { force: true })) });   // what is due, now
   if (p === '/earnings' && m === 'GET') return getEarnings(env, url);
   // R7: the Analysis, Key Stats and Heat Map cards (lib/stock.js, Yahoo).
   if (p === '/summary/want' && m === 'GET') return getSummaryWant(env);
