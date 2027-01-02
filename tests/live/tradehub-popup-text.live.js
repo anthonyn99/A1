@@ -71,7 +71,7 @@ const LIB = `
       console.log('\n' + w + ' px');
       await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, screenWidth: w, screenHeight: h, deviceScaleFactor: 1, mobile: touch });
       await c.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: 5 });
-      await boot(); await js(LIB + ` var i=document.querySelector('.tbi-scrim,.tbi'); if(i) i.remove(); return 1;`);
+      await boot(); await js(LIB + ` var i=document.querySelector('#tb-intro'); if(i) i.remove(); return 1;`);
       const done = new Set(); let n = 0, stuck = false;
       const check = async (where) => {
         const key = await js(`var B=__ptop(); return B?((B.className||B.id||(B.parentElement||{}).className)+'|'+[...B.attributes].filter(function(a){return /^data-/.test(a.name);}).map(function(a){return a.name;}).join()+'|'+((B.querySelector('.ncx-dtitle,h2,h3,b')||B).textContent||'').slice(0,24)):'';`);
@@ -92,7 +92,7 @@ const LIB = `
         if (await js('return !!__ptop();')) { console.log('       would not close, the page starts again: ' + key.slice(0, 70)); stuck = true; }
         return true;
       };
-      const fresh = async (t) => { await boot(); await js(LIB + ` var i=document.querySelector('.tbi-scrim,.tbi'); if(i) i.remove(); return 1;`); await tab(t); await sleep(t === 'cortex' ? 2200 : 1300); };
+      const fresh = async (t) => { await boot(); await js(LIB + ` var i=document.querySelector('#tb-intro'); if(i) i.remove(); return 1;`); await tab(t); await sleep(t === 'cortex' ? 2200 : 1300); };
       const crawl = async (where, back, t0) => {
         const tried = new Set();
         for (let i = 0; i < 70; i++) {
