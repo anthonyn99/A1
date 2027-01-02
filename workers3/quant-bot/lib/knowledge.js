@@ -131,10 +131,13 @@ export async function getSources({ DB }) {
   let done = {}; try { done = JSON.parse(dn?.v || '{}') || {}; } catch { /* none yet */ }
   const { results: kn } = await DB.prepare("SELECT id, tags FROM bot_knowledge WHERE tags LIKE '%web-%' LIMIT 500").all();
   const { results: specs } = await DB.prepare("SELECT id, version, stage, json_extract(spec, '$.sources') AS src FROM strategies WHERE spec LIKE '%\"sources\"%' ORDER BY updated DESC").all();
+  // Tony's saved posts and videos, studied on the PC: the newest of each site (Control ▸ Data & AI).
+  const newest = async (like) => (await DB.prepare('SELECT MAX(studied) AS at FROM bot_content_studied WHERE url LIKE ?').bind(like).first().catch(() => null))?.at || null;
+  const content = { instagram: await newest('%instagram.com/%'), youtube: await newest('%youtu%') };
   const lessonsOf = new Map(), stratOf = new Map();
   for (const k of kn) for (const t of String(k.tags || '').split(',')) if (t.startsWith('web-')) { const a = lessonsOf.get(t.slice(4)) || []; a.push(k.id); lessonsOf.set(t.slice(4), a); }
   for (const s of specs) { let src = []; try { src = JSON.parse(s.src) || []; } catch { /* skipped */ } if (Array.isArray(src)) for (const k of src) { const a = stratOf.get(k) || []; a.push({ id: s.id, version: s.version, stage: s.stage }); stratOf.set(k, a); } }
-  return json({ ok: true, sources: (results || []).map((r) => { const ls = lessonsOf.get(r.id) || [], strats = ls.flatMap((k) => stratOf.get(k) || []);
+  return json({ ok: true, content, sources: (results || []).map((r) => { const ls = lessonsOf.get(r.id) || [], strats = ls.flatMap((k) => stratOf.get(k) || []);
     return { id: r.id, name: r.name, url: r.url, terms: r.terms, every: r.every_days, lastFetch: r.last_fetch, lastOk: r.last_ok, lastStatus: r.last_status, lastNew: r.last_new, queued: r.queued,
       studied: r.studied, lessons: Math.max(r.lessons || 0, ls.length), strategies: strats, error: r.error, done: done[r.id] || [], at: r.at }; }) });
 }

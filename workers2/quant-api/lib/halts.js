@@ -112,14 +112,14 @@ export function wordsOf(r, kind, now, tz) {
   return { title: `${r.s} halted: ${reasonOf(r.code)}`, body: back ? `Halted ${at} · resumes ${back}` : `Halted ${at} · no resume time yet. Orders and stops cannot fill until it reopens.` };
 }
 
-/** The feed now: Nasdaq's, else NYSE's → { from, rows }; throws when neither answers. */
+/** The feed now: Nasdaq's, else NYSE's → { from, rows, why: what Nasdaq's said when NYSE's answered }; throws when neither answers. */
 export async function readFeed(fetchFn = fetch, now = Date.now()) {
   const errs = [];
   for (const [name, url, parse] of [['nasdaq', NASDAQ_URL, parseNasdaq], ['nyse', NYSE_URL, parseNyse]]) {
     try {
       const r = await fetchFn(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(8000) });
       const rows = r.ok ? parse(await r.text(), now) : null;
-      if (rows) return { from: name, rows };
+      if (rows) return { from: name, rows, why: errs.join('; ') || null };
       errs.push(name + ' ' + (r.ok ? 'sent something else' : r.status));
     } catch (e) { errs.push(name + ' ' + (e.message || e)); }
   }
@@ -134,11 +134,14 @@ export async function currentHalts(env, now = Date.now()) {
 
 /** How the feed answered, for Control ▸ Data & AI: when that changed, else every half hour (it is read every minute). */
 export const TOLD_MS = 30 * 60_000;
-let said = { ok: null, at: 0 };
-async function told(env, ok, why, now) {
-  if (said.ok === ok && now - said.at < TOLD_MS) return;
-  said = { ok, at: now };
-  await noteHealth(env, 'nasdaq-halts', ok, ok ? 200 : null, null, why, now).catch(() => {});
+let said = { from: '', at: 0 };
+/** from: 'nasdaq' | 'nyse' (the backup, asked because Nasdaq's had nothing) | null (neither). */
+async function told(env, from, why, now) {
+  if (said.from === from && now - said.at < TOLD_MS) return;
+  said = { from, at: now };
+  const note = (id, ok) => noteHealth(env, id, ok, ok ? 200 : null, null, ok ? null : why, now).catch(() => {});
+  await note('nasdaq-halts', from === 'nasdaq');
+  if (from !== 'nasdaq') await note('nyse-halts', from === 'nyse');
 }
 
 /** The cron's work → { error } or { from, halts, changed, learned, fired }. */
@@ -146,8 +149,8 @@ export async function watch(env, now = Date.now(), { send = push, fetchFn = fetc
   const meta = new Map(((await env.DB.prepare("SELECT k, v FROM meta WHERE k IN ('alert_cfg', 'halts')").all()).results || []).map((r) => [r.k, r.v]));
   const cfg = configOf(parse(meta.get('alert_cfg'), {})), on = cfg.kinds.halt !== false, had = parse(meta.get('halts'), null);
   let got;
-  try { got = await readFeed(fetchFn, now); } catch (e) { await told(env, false, e.message, now); return { error: e.message || String(e) }; }   // the last list stays
-  await told(env, true, null, now);
+  try { got = await readFeed(fetchFn, now); } catch (e) { await told(env, null, e.message, now); return { error: e.message || String(e) }; }   // the last list stays
+  await told(env, got.from, got.why, now);
   const list = got.rows.sort((a, b) => b.at - a.at || (a.s < b.s ? -1 : 1)), events = [];
   for (const r of list) { const k = keyOf(r); events.push({ key: k, kind: 'halt', r }); if (r.resume != null) events.push({ key: k + ':r', kind: 'resume', r }); }
   // Learned quietly: the first run, and the first one after the alert was switched back on (no burst of old halts).

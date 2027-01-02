@@ -101,6 +101,7 @@ import * as webull from './lib/brokers/webull.js';
 import { getBrief, postBrief } from './lib/brief.js';
 import { getOptions, getEarnings, getEarningsWant, postEarningsDays } from './lib/context.js';
 import { getMacro, getMacroDates, getMacroWant, postMacro } from './lib/macro.js';
+import { usageMore } from './lib/usage-more.js';
 import * as background from './lib/background.js';   // Batch 31 TH2
 import { DRAWINGS_KEEP_MS, getDrawings, putDrawings } from './lib/charts.js';
 import * as alerts from './lib/alerts.js';
@@ -477,12 +478,13 @@ async function usage(env) {
   const rows = (await env.DB.prepare('SELECT service, n FROM usage WHERE day = ? ORDER BY service').bind(d).all()).results || [];
   const health = (await env.DB.prepare('SELECT * FROM provider_health ORDER BY provider').all()).results || [];
   health.push(...await background.lastReads(env, health).catch(() => []));
-  const lat = await readLatency(env);
+  const [lat, more] = await Promise.all([readLatency(env), usageMore(env)]);
   for (const h of health) h.median_ms = median(lat[h.provider]);
   return json({
     ok: true, day: d, now: Date.now(),
     usage: rows.map((r) => ({ service: r.service, n: r.n, cap: CAPS[r.service.split(':')[0]] || null })),
     health,
+    more,
     caps: CAPS,
     keys: { alpaca: alpaca.has(env), 'alpaca-boats': alpaca.has(env), 'alpaca-options': alpaca.has(env), public: publicCom.has(env), finnhub: finnhub.has(env), yahoo: true, fred: true, alfred: true, tiingo: tiingo.has(env), alphavantage: !!env.ALPHAVANTAGE_KEY, ...ai.keysSet(env), gemini: !!env.GEMINI_KEY, github: !!env.GH_DISPATCH_TOKEN },
   });
