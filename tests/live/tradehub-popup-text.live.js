@@ -3,7 +3,7 @@
 // twice: as it is, with everything unfolded, then with its words made three times longer. Text may not cross the edge of a
 // box it sits in, and no popup may scroll sideways (a strip of pills marked data-sb-strip may).
 //
-// Run: CDP_PORT=93xx [W=390] [TAB=cortex] node tests/live/tradehub-popup-text.live.js   (SHOTS_DIR=... keeps pictures of the faults)
+// Run: CDP_PORT=93xx [W=390] [TAB=cortex,market] node tests/live/tradehub-popup-text.live.js   (SHOTS_DIR=... keeps pictures of the faults)
 'use strict';
 const { connect, sleep } = require('./cdp.js');
 const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
@@ -102,7 +102,7 @@ const LIB = `
           if (!(await check(where)) || stuck) { if (stuck || !(await js(back.test))) { if (stuck) { stuck = false; await fresh(t0); } await back.go(); } }
         }
       };
-      for (const t of process.env.TAB ? [process.env.TAB] : ['cortex', 'portfolio', 'market', 'charts', 'scanner', 'trading', 'journal', 'catalysts', 'control', 'news', 'analysis']) {
+      for (const t of process.env.TAB ? process.env.TAB.split(',') : ['cortex', 'portfolio', 'market', 'charts', 'scanner', 'trading', 'journal', 'catalysts', 'control', 'news', 'analysis']) {
         await tab(t); await sleep(t === 'cortex' ? 2200 : 1400);
         for (const [name, open] of EXTRA[t] || []) { await js(open); if (await until('!!__ptop()', 6000)) { await sleep(700); await check(name); } else { fail++; console.log('  FAIL ' + name + ' did not open'); } }
         if (t === 'cortex') {
