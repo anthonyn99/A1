@@ -3,7 +3,7 @@
 // twice: as it is, with everything unfolded, then with its words made three times longer. Text may not cross the edge of a
 // box it sits in, and no popup may scroll sideways (a strip of pills marked data-sb-strip may).
 //
-// Run: CDP_PORT=93xx [W=390] [TAB=cortex,market] node tests/live/tradehub-popup-text.live.js   (SHOTS_DIR=... keeps pictures of the faults)
+// Run: CDP_PORT=93xx [W=390] [TAB=cortex,market] node tests/live/tradehub-popup-text.live.js   (SHOTS_DIR=... keeps pictures of the faults, with PICS=1 of every popup)
 'use strict';
 const { connect, sleep } = require('./cdp.js');
 const { quantApi, driver, PAGE_SETUP } = require('./quant-mock.js');
@@ -80,7 +80,7 @@ const LIB = `
           done.add(key); n++;
           const faults = [];
           const read = async (tag) => { const f = await js(`var B=__ptop(); if(!B) return []; B.querySelectorAll('details').forEach(function(d){d.open=true;}); return __pfault(B);`); for (const x of f || []) faults.push(tag + x); if ((f || []).length) { await js(`document.querySelectorAll('#tb-intro').forEach(function(x){x.remove();}); return 1;`); await sleep(120); } if ((f || []).length) await shot(`text-${w}-${n}${tag ? '-long' : ''}`); };
-          await read('');
+          await read(''); if (process.env.PICS) { await js(`document.querySelectorAll('#tb-intro').forEach(function(x){x.remove();}); return 1;`); await sleep(150); await shot(`pic-${w}-${n}`); }
           const tabs = await js(`var B=__ptop(); return B?B.querySelectorAll('[role=tab]').length:0;`);
           for (let i = 0; i < Math.min(tabs, 10); i++) { await js(`var t=__ptop()&&__ptop().querySelectorAll('[role=tab]')[${i}]; if(t) t.click(); return 1;`); await sleep(350); await read('tab ' + (i + 1) + ': '); }
           await js(`var B=__ptop(); if(B) __plong(B); return 1;`); await sleep(80); await read('long: ');
