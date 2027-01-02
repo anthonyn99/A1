@@ -43,7 +43,7 @@ const LIB = `
       if(n.parentElement.closest('.sr-only,[aria-hidden="true"]')) continue;
       for(var e=n.parentElement;e;e=e.parentElement){
         var s=getComputedStyle(e), q=e.getBoundingClientRect(), by=Math.max(R-q.right,q.left-L);
-        if(s.display==='inline'){ if(e===B) break; continue; }
+        if(s.display==='inline'||s.display==='contents'){ if(e===B) break; continue; }
         if(by>1.5&&s.textOverflow==='ellipsis'&&s.overflowX!=='visible') break;
         var boxed=e===B||parseFloat(s.borderRightWidth)>0||s.overflowX!=='visible';
         if(boxed&&by>1.5){ add('out',e,n.data,by); break; }
@@ -79,7 +79,7 @@ const LIB = `
         if (!done.has(key)) {
           done.add(key); n++;
           const faults = [];
-          const read = async (tag) => { const f = await js(`var B=__ptop(); if(!B) return []; B.querySelectorAll('details').forEach(function(d){d.open=true;}); return __pfault(B);`); for (const x of f || []) faults.push(tag + x); if ((f || []).length) await shot(`text-${w}-${n}${tag ? '-long' : ''}`); };
+          const read = async (tag) => { const f = await js(`var B=__ptop(); if(!B) return []; B.querySelectorAll('details').forEach(function(d){d.open=true;}); return __pfault(B);`); for (const x of f || []) faults.push(tag + x); if ((f || []).length) { await js(`document.querySelectorAll('#tb-intro').forEach(function(x){x.remove();}); return 1;`); await sleep(120); } if ((f || []).length) await shot(`text-${w}-${n}${tag ? '-long' : ''}`); };
           await read('');
           const tabs = await js(`var B=__ptop(); return B?B.querySelectorAll('[role=tab]').length:0;`);
           for (let i = 0; i < Math.min(tabs, 10); i++) { await js(`var t=__ptop()&&__ptop().querySelectorAll('[role=tab]')[${i}]; if(t) t.click(); return 1;`); await sleep(350); await read('tab ' + (i + 1) + ': '); }
