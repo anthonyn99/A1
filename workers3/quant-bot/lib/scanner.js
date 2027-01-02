@@ -116,9 +116,10 @@ export function readPlan(now, session, lanes) {
 }
 
 /** Fresh GO / WATCH signals from quant-api → the lanes' candidates (and skips worth a journal line). Never throws: a failed
- *  read is { error } and the rule strategies trade on. */
+ *  read is { error } and the rule strategies trade on; `read` says the ledger answered. */
 export async function scannerOutcomes(env, lanes, now, session, { broker, fetchFn = fetch } = {}) {
-  if (!lanes.length || !session.open || !env.CORTEX_SECRET) return { outcomes: [] };
+  if (!lanes.length || !session.open) return { outcomes: [] };
+  if (!env.CORTEX_SECRET) return { outcomes: [], error: 'CORTEX_SECRET is not set on quant-bot' };
   let signals;
   try {
     const plan = readPlan(now, session, lanes);
@@ -140,7 +141,7 @@ export async function scannerOutcomes(env, lanes, now, session, { broker, fetchF
     const why = tight || againstSession(lane, c);
     (why ? refused : picks).push(why ? { ...c, skip: why } : c);
   }
-  if (!picks.length) return { outcomes: refused };
+  if (!picks.length) return { outcomes: refused, read: true };
   // Already past its stop or target 1 (the signal waited for a ledger write): no chase, one journal line.
   let last = {};
   try { last = broker && broker.latest ? await broker.latest([...new Set(picks.map((p) => p.symbol))].slice(0, 40)) : {}; } catch { last = {}; }
@@ -151,5 +152,5 @@ export async function scannerOutcomes(env, lanes, now, session, { broker, fetchF
     }
     return p;
   });
-  return { outcomes: outcomes.concat(refused) };
+  return { outcomes: outcomes.concat(refused), read: true };
 }

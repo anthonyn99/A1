@@ -4,7 +4,8 @@ import { paperBroker } from './alpaca.js';
 import { shardsFor, usesDaySetup } from './evaluate.js';
 import { marketClock } from './market.js';
 import { liveIntents, scaledOf } from './orders.js';
-import { stagedStrategies, due } from './shard.js';
+import { stagedStrategies, entryDue } from './shard.js';
+import { EXIT_LATE_MIN } from '../core/live-signal.js';
 import { notePaperFailure } from './paper-cycle.js';
 import { scannerLanes, scannerOutcomes } from './scanner.js';
 import { todayRegime } from './regime.js';
@@ -23,7 +24,7 @@ export const PACK = 8;
  *  packs of one timeframe beside the other (each timeframe's bars are then read by as few calls as possible). Held
  *  positions go with the first pack only, so an exit is looked at once. */
 export function packsOf(groups, rows, held, session) {
-  const on = rows.filter((row) => due(session, row.spec.timeframe));
+  const on = rows.filter((row) => entryDue(session, row.spec.timeframe));
   if (on.length <= PACK) return groups.map((group) => [group, rows, held]);
   // The ones that read a volume baseline side by side: it is one Alpaca read a symbol, once a day (200 requests a minute allowed).
   const keyOf = ({ spec }) => spec.timeframe + (usesDaySetup(spec) ? '0' : '1');
@@ -32,6 +33,16 @@ export function packsOf(groups, rows, held, session) {
   return groups.flatMap((group) => packs.map((pack, i) => [group, pack, i ? [] : held]));
 }
 const PREOPEN = new Set([562, 567]);   // 9:22 and 9:27
+
+/** 2027-01-02: the daily and weekly strategies look for entries in one minute, 9:31 ET. When that minute's cycle failed (Alpaca
+ *  or the data did not answer, or a stop was still being confirmed), the day's daily entries were lost. The cycle notes the
+ *  session's first checkpoint once its entries went through (lib/paper-cycle.js); until it is there, they are looked at
+ *  again, for EXIT_LATE_MIN minutes. One read a minute, only then. */
+export async function dailyMissed(db, session, rows) {
+  const m = session.minutes - session.openMin;
+  if (!session.open || m < 2 || m > EXIT_LATE_MIN || !rows.some((row) => ['1d', '1w'].includes(row.spec.timeframe))) return false;
+  return !(await db.prepare('SELECT 1 AS done FROM bot_session_slots WHERE day = ? AND slot = 0').bind(session.date).first());
+}
 
 export async function runPaper(env, now, inspect, execute, { broker = paperBroker(env), cache = globalThis.caches?.default, fetchFn = fetch, liveHeld = [] } = {}) {
   const clock = nyClock(now);
@@ -69,21 +80,28 @@ export async function runPaper(env, now, inspect, execute, { broker = paperBroke
   const entryRows = active.filter((row) => (regimeAllows(row.spec, regime.label) || tapeCanLift(row.spec)) && !(live && LIVE_STYLES.includes(styleOf(row.spec))));
   // Each ticker's session is read on its own funds (SPY, QQQ, its sector fund): every fund the entry rows' tickers need, one read.
   const read = session.open ? await todayTape(env, now, session, { broker, cache, regime: regime.label, symbols: [...new Set(entryRows.flatMap((row) => row.spec.universe?.symbols || []))] }).catch(() => null) : null;
+  const late = await dailyMissed(env.DB, session, active).catch(() => false);
   const entrySession = { ...session, regime: regime.label || null, tape: read ? read.tape : null, fundTapes: read ? read.fundTapes : {} };
+  if (late) entrySession.daily = true;
   // The Scanner lanes (lib/scanner.js): candidates from the signal ledger, beside the shards. A failed ledger read only
   // means no lane entry this minute; it is never a data error for the rule strategies.
-  const lanes = session.open ? await scannerLanes(env.DB).catch(() => []) : [];
+  let laneError = null;
+  const lanes = session.open ? await scannerLanes(env.DB).catch((e) => { laneError = e.message || String(e); return []; }) : [];
   const [inspected, scanned] = await Promise.all([
     session.open ? Promise.allSettled(packsOf(groups, entryRows, held, entrySession).map(([group, pack, own]) => inspect(group, pack, now, entrySession, own))) : [],
     scannerOutcomes(env, lanes, now, entrySession, { broker, fetchFn }),
   ]);
-  if (scanned.error) console.warn('Helios Scanner lanes:', scanned.error);
+  // 2027-01-02: a failed read is an issue (service.js step 'lanes'), not only a console line: it could last a whole morning unseen.
+  laneError = scanned.error || laneError;
+  if (laneError) console.warn('Helios Scanner lanes:', laneError);
+  const lanesRead = laneError || (scanned.read ? null : undefined);   // null = read fine, undefined = nothing to read this minute
   const outcomes = inspected.flatMap((part) => part.status === 'fulfilled' ? part.value : []);
   const failed = inspected.find((part) => part.status === 'rejected');
   // HR6: each entry carries the fresh news on its stock and a release close ahead, so the record can say whether they matter.
   const fresh = failed ? [] : outcomes.filter((result) => !result.exit && !result.trail && !result.scale).concat(scanned.outcomes);
   const entries = await stampEntries(env.DB, fresh, now).catch(() => fresh);
-  return execute({ now, session, rows: [...active, ...lanes], dataError: failed ? String(failed.reason?.message || failed.reason) : null,
+  const done = await execute({ now, session: late ? { ...session, daily: true } : session, rows: [...active, ...lanes], dataError: failed ? String(failed.reason?.message || failed.reason) : null,
     outcomes: entries, exits: outcomes.filter((result) => result.exit),
     trails: failed ? [] : outcomes.filter((result) => result.trail), scales: failed ? [] : outcomes.filter((result) => result.scale) });
+  return lanesRead === undefined ? done : { ...done, lanes: lanesRead };
 }

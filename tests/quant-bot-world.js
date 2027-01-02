@@ -36,7 +36,7 @@ function world(t, { side = 'long', qty = 4, kind = 'bracket', entry = 100, stop 
   const view = (o) => { const { next, ...x } = o; return { ...x }; };
   a.orders = orders; a.exits = () => [...orders.values()].filter((o) => o !== parent && live(o) && o.status !== 'pending_replace').map((o) => o.type + '@' + (o.stop_price || o.limit_price || 'mkt')).sort().join();
   const pos = () => (a.held ? { symbol: 'AAA', side, qty: String(side === 'long' ? a.held : -a.held), current_price: String(a.px), avg_entry_price: String(a.avg ?? entry), ...(a.last ? { lastday_price: String(a.last) } : {}), qty_available: [...orders.values()].some((o) => o.side === out && live(o)) ? '0' : String(a.held), unrealized_pl: '0', market_value: String(a.held * a.px) } : null);
-  a.fill = (o, price) => { o.status = 'filled'; o.filled_qty = o.qty; a.fills.push({ id: 'f' + a.fills.length, order_id: o.id, symbol: 'AAA', side: out, qty: String(a.held), price: String(price), transaction_time: new Date(a.now).toISOString() }); a.held = 0; for (const x of orders.values()) if (x !== o && live(x)) x.status = 'canceled'; };
+  a.fill = (o, price) => { o.status = 'filled'; o.filled_qty = o.qty ?? String(a.held); o.filled_avg_price = String(price); o.filled_at = new Date(a.now).toISOString(); a.fills.push({ id: 'f' + a.fills.length, order_id: o.id, symbol: 'AAA', side: out, qty: String(a.held), price: String(price), transaction_time: new Date(a.now).toISOString() }); a.held = 0; for (const x of orders.values()) if (x !== o && live(x)) x.status = 'canceled'; };
   a.now = NOON;
   /** `n` shares of a market order fill at `price`. */
   a.exec = (o, n, price) => {
@@ -73,6 +73,7 @@ function world(t, { side = 'long', qty = 4, kind = 'bracket', entry = 100, stop 
     orders: async () => { a.calls.push('orders'); settle(); return [...orders.values()].filter((o) => o !== parent && live(o) && o.status !== 'held').map(view); },   // the held stop is not in it
     orderWithLegs: async (id) => { settle(); const o = orders.get(id); return o ? { ...view(o), legs: o === parent ? (a.hideLegs ? [] : legs().map(view)) : [...orders.values()].filter((x) => x.of === id).map(view) } : null; },
     orderByClient: async (id) => { const o = [...orders.values()].find((x) => x.client_order_id === id); return o ? a.broker.orderWithLegs(o.id) : null; },
+    ended: async () => [...orders.values()].filter((o) => o !== parent && !live(o)).map(view),
     asset: async () => ({ tradable: true, shortable: true, easy_to_borrow: true, ...a.asset }),
     fills: async () => a.fills, latestTrades: async () => (a.quote ? { AAA: { price: a.quote, at: a.now } } : {}),
     cancel: async (id) => { a.calls.push('cancel ' + id); const o = orders.get(id); o.status = 'pending_cancel'; if (o.group_id || kind === 'bracket' || o.type === 'market') for (const x of orders.values()) if (x !== parent && x !== o && live(x) && (o.type !== 'market' || x.of === o.id)) x.status = 'pending_cancel'; if (!a.settle) a.settle = 1; },

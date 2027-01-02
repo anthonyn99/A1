@@ -22,12 +22,22 @@ async function dayRows(db, now, source = null, all = false) {
   const q = `SELECT ${COLS} FROM refreshes WHERE day = ?${source ? ' AND source = ?' : ''}${all ? '' : " AND state != 'void'"} ORDER BY id DESC LIMIT 60`;
   const rows = (await db.prepare(q).bind(...(source ? [nyClock(now).date, source] : [nyClock(now).date])).all()).results || [];
   // One the PC never took (it was off) lapses with its lease and does not use the day's count.
-  return rows.filter((r) => !(r.state === 'queued' && SOURCES[r.source] && now - r.asked >= SOURCES[r.source].lease * 60_000));
+  return rows.filter((r) => !lapsed(r, now));
+}
+const SILENT = 'It started and never reported back.';
+const lapsed = (r, now) => r.state === 'queued' && !!SOURCES[r.source] && now - r.asked >= SOURCES[r.source].lease * 60_000;
+/** 2027-01-02: what lapsed is written down as not run (`void`: not counted), and a run that never reported as failed, so the
+ *  history never holds one that looks as if it were still waiting. Run on the PC's beat, which reads these rows anyway. */
+async function closeLapsed(db, rows, now) {
+  const over = rows.filter((r) => SOURCES[r.source] && now - (r.started || r.asked) >= SOURCES[r.source].lease * 60_000);
+  for (const r of over) await db.prepare("UPDATE refreshes SET state = ?, ended = ?, note = ? WHERE id = ? AND state = ?")
+    .bind(r.state === 'queued' ? 'void' : 'failed', now, r.state === 'queued' ? 'The PC did not take it in time.' : SILENT, r.id, r.state).run();
 }
 
 /** The rows the PC should work on or finish: queued, and running ones whose report may have landed. */
 export async function openRefreshes(db, now = Date.now()) {
-  const { results = [] } = await db.prepare(`SELECT ${COLS} FROM refreshes WHERE state IN ('queued', 'running') AND asked > ? ORDER BY id LIMIT 10`).bind(now - 6 * 3_600_000).all();
+  const { results = [] } = await db.prepare(`SELECT ${COLS} FROM refreshes WHERE state IN ('queued', 'running') ORDER BY id LIMIT 20`).all();
+  await closeLapsed(db, results, now);
   return results.filter((r) => SOURCES[r.source] && now - (r.started || r.asked) < SOURCES[r.source].lease * 60_000);
 }
 
@@ -62,8 +72,8 @@ export async function takeRefresh(env, b, now = Date.now()) {
 export async function doneRefresh(env, b, now = Date.now()) {
   if (!b || !Number.isInteger(b.id) || typeof b.ok !== 'boolean') return bad('id and ok (true or false)');
   const state = b.unused === true ? 'void' : b.ok ? 'done' : 'failed';
-  const r = await env.DB.prepare("UPDATE refreshes SET state = ?, ended = ?, data_at = ?, note = ? WHERE id = ? AND state IN ('queued', 'running')")
-    .bind(state, now, time(b.at, now), clip(b.note, 300), b.id).run();
+  const r = await env.DB.prepare("UPDATE refreshes SET state = ?, ended = ?, data_at = ?, note = ? WHERE id = ? AND (state IN ('queued', 'running') OR (state = 'failed' AND note = ?))")   // a report after its lease still counts
+    .bind(state, now, time(b.at, now), clip(b.note, 300), b.id, SILENT).run();
   return json({ ok: true, changed: r.meta.changes === 1 });
 }
 

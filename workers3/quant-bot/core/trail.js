@@ -108,14 +108,17 @@ export const minMove = (atr) => Math.max(TICK, Number.isFinite(atr) && atr > 0 ?
  * → { stop, why, bar } (bar = the index of the last bar that moved it, why its rule). bars = [{ t, h, l, c }] oldest first,
  * the first bar the position may read first (afterFill: in the backtest the entry bar, filled at its open; live the first
  * bar starting at or after the fill); atrs / hiN / loN = per-bar values lined up on `bars` (null where unknown).
+ * `held` (2027-01-02): Alpaca still holds the position, so no stop was ever hit, whatever the bars say. The bot moves its
+ * stop a minute into the next bar, and a move can be refused: a dip through the new level in between ended the replay here,
+ * and the stop then never moved again for the rest of the trade. With `held` the replay goes on past such a bar.
  */
-export function replayTrail(bars, { side, entry, stop }, trail, { atrs = [], hiN = [], loN = [] } = {}) {
+export function replayTrail(bars, { side, entry, stop }, trail, { atrs = [], hiN = [], loN = [], held = false } = {}) {
   const long = side !== 'short', risk = Math.abs(entry - stop);
   const pos = { side, entry, risk, stop, hi: entry, lo: entry };
   let why = null, bar = -1;
   for (let i = 0; i < bars.length; i++) {
     const b = bars[i];
-    if (long ? b.l <= pos.stop : b.h >= pos.stop) return { stop: pos.stop, why, bar, stopped: i };   // the stop was hit: nothing to trail
+    if (!held && (long ? b.l <= pos.stop : b.h >= pos.stop)) return { stop: pos.stop, why, bar, stopped: i };   // the stop was hit: nothing to trail
     if (b.h > pos.hi) pos.hi = b.h;
     if (b.l < pos.lo) pos.lo = b.l;
     const n = nextStop(pos, trail, { atr: atrs[i], hiN: hiN[i], loN: loN[i] }, b.c);

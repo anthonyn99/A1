@@ -167,10 +167,12 @@ export default {
           const done = await env.EXECUTION.getByName('account').cycle(input);
           if (live) await step(results, 'live', async () => {
             const o = await env.EXECUTION.getByName('live').liveCycle(liveInput(input, roster.enrolled, undefined, { paused: settings.paused === true }));
-            return o?.reason ? o.reason : o?.checked ? null : undefined;
+            return o?.reason || o?.problem || (o?.checked ? null : undefined);
           }, 'Live');
           return done;
         }, { liveHeld: live ? roster.intents : [] });
+        if (outcome && outcome.lanes !== undefined) results.lanes = outcome.lanes;   // the Scanner's signals, read or not (lib/issues.js 'lanes')
+        if (outcome?.checked) results.positions = outcome.problem || null;
         if (outcome?.reason) console.warn('Helios:', outcome.reason);
         if (outcome?.skipped === 'market-unavailable') return 'the market clock could not be read' + (outcome.reason ? ': ' + outcome.reason : '');
         // Audit 2026-12-22 (finding 7): a cycle the broker or the market data stopped is an issue until a cycle really runs.

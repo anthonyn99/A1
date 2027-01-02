@@ -183,6 +183,9 @@ export async function failedTries(db, day, until = null) {
   return { failed: results.length, at: results[0].started, why: String(last.summary || '').replace(/^Strategist did not run:?\s*/i, '').replace(/\s*It tries again within.*$/, '').slice(0, 200) };
 }
 
+/** When the brief stops waiting for Claude's run: 5:15 PM New York, 2:15 PM on a half day. */
+const deadlineWords = (day) => { const m = (DAY_RE.test(day || '') ? closeOf(day) : 960) + CLAUDE_DEADLINE, h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'} New York time`; };
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Claude's post-close run → { commentary, lineup, retired, claude }, or the template's when it failed or never came.
  *  `fails` (failedTries): the tries that failed first; with a good run the brief says it came on a later try. */
 export function mergeRun(body, run, fails = null) {
@@ -192,7 +195,7 @@ export function mergeRun(body, run, fails = null) {
       lineup: res.filter((x) => x.pass).map((x) => ({ id: x.id, name: x.name || x.id })).slice(0, 12),
       retired: res.filter((x) => x.retire).map((x) => ({ id: x.retire, why: x.why })).slice(0, 6) };
   }
-  const why = run && run.outcome === 'failed' ? String(run.summary || 'Strategist did not run.').replace(/^Strategist did not run:?\s*/i, '') : 'no post-close run reached the bot by 5:15 PM (the PC was off or Claude\'s limit was reached)';
+  const why = run && run.outcome === 'failed' ? String(run.summary || 'Strategist did not run.').replace(/^Strategist did not run:?\s*/i, '') : `no post-close run reached the bot by ${deadlineWords(body.day)} (the PC was off or Claude's limit was reached)`;
   return { ...body, claude: false, tries: fails, commentary: `Strategist did not run (${why}). ${body.headline} Approved strategies keep their current settings tomorrow.` };
 }
 

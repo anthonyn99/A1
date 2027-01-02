@@ -336,6 +336,17 @@ globalThis.fetch = async (url, opts = {}) => {
     await call(e, 'POST', '/snapshot', snap('open30', 'Constructive'));
     ok('the same regime label at the next snapshot: no alert', W.pushes.length === n0 + 2);
     await call(e, 'POST', '/snapshot', snap('midday', 'Choppy'));
+    {
+      // 2027-01-02: it flips back and there again, and each change rings once: the close says where the day ended.
+      const e6 = mkEnv(), k = W.pushes.length, titles = () => W.pushes.slice(k).map((p) => p.body.title).join(' | ');
+      for (const [slot, l] of [['premarket', 'Choppy'], ['open30', 'Risk-off'], ['midday', 'Choppy'], ['h1400', 'Risk-off']]) await call(e6, 'POST', '/snapshot', snap(slot, l));
+      ok('a label that flips to and fro rings once each way', titles() === 'Regime: Choppy → Risk-off | Regime: Risk-off → Choppy', titles());
+      await call(e6, 'POST', '/snapshot', snap('close', 'Risk-off'));
+      ok('the close corrects a last alert that says the opposite', titles().endsWith(' | Regime: Choppy → Risk-off') && W.pushes.length === k + 3, titles());
+      await call(e6, 'POST', '/snapshot', snap('close', 'Risk-off'));
+      ok('...once', W.pushes.length === k + 3, titles());
+      W.pushes.length = k;
+    }
     ok('the label changed: "Regime: Constructive → Choppy"', W.pushes.length === n0 + 3 && W.pushes[n0 + 2].body.title === 'Regime: Constructive → Choppy');
   }
 
@@ -709,6 +720,14 @@ globalThis.fetch = async (url, opts = {}) => {
     const beforeOff = W.pushes.length;
     await A.check(e4, MON_10 + 60_000);
     ok('unticked after a failed send: the retry never goes out', W.pushes.length === beforeOff && get('ev:late').why === 'alerts switched off');
+    // 2027-01-02: a guard whose first send failed was read off its link as a trade, so with Trades off it was dropped.
+    W.pushFail = true;
+    await CX.cortexAlerts(e4, new Request('https://quant-api.test/alerts/cortex', {
+      method: 'POST', headers: { 'x-cortex-secret': e4.CORTEX_SECRET }, body: JSON.stringify({ items: [it('ev:stop', 'guards')] }),
+    }), MON_10 + 120_000);
+    W.pushFail = false;
+    await A.check(e4, MON_10 + 180_000);
+    ok('a guard\'s retry goes out with Trades off', W.pushes.length > beforeOff && get('ev:stop').pushed === 1, JSON.stringify(get('ev:stop')));
     await call(e4, 'PUT', '/alerts/config', { patch: { cortex: { brief: false } } });
     const merged = (await call(e4, 'GET', '/alerts/config')).body.config.cortex;
     ok('a patch changes only its own tick (two devices never overwrite each other)', merged.trades === false && merged.brief === false && merged.guards === true);

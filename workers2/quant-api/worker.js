@@ -423,7 +423,11 @@ async function putSnapshot(env, req, ctx) {
   }
   let was = null;
   if (before) { try { was = regimeLabel(JSON.parse(before.body).regime); } catch (e) {} }
-  if (label && was && was !== label) await later(ctx, alerts.raise(env, 'regime', [{ from: was, to: label, day: s.day, slot: s.slot, when: slotText(s.slot) }]).catch((e) => console.warn('regime alerts:', e.message || e)));
+  const when = slotText(s.slot), ring = async () => {
+    if (was && was !== label) await alerts.raise(env, 'regime', [{ from: was, to: label, day: s.day, slot: s.slot, when }]);
+    if (s.slot === 'close') await alerts.regimeAtClose(env, { day: s.day, label, when });
+  };
+  if (label && ((was && was !== label) || s.slot === 'close')) await later(ctx, ring().catch((e) => console.warn('regime alerts:', e.message || e)));
   return json({ ok: true, day: s.day, slot: s.slot });
 }
 /** A snapshot's regime label ('Risk-on', …), from its regime object or string. */

@@ -140,6 +140,7 @@ export async function getState({ DB }) {
 // those kinds (so a busy shadow day cannot push the trades out); counts=1 adds the whole day's count by kind. A row's
 // tag marks bookkeeping that is not a strategy change: 'conviction' (the nightly update) or 'settings' (a settings save).
 export const SKIPS_MAX = 200, TODAY_MAX = 700;
+const SENT = "(kind = 'exit' AND (event_key LIKE 'close-%' OR event_key LIKE 'night-stop-%'))";
 export async function getToday(req, { DB }, url, now = Date.now()) {
   const day = url.searchParams.get('day') || nyClock(now).date;
   const since = Number(url.searchParams.get('since') || 0);
@@ -153,12 +154,13 @@ export async function getToday(req, { DB }, url, now = Date.now()) {
   if (sameTag(req, etag)) return new Response(null, { status: 304, headers });
   const only = kinds.length ? ' AND kind IN (' + kinds.map(() => '?').join(', ') + ')' : '';
   const { results } = await DB.prepare("SELECT id, ts, kind, symbol AS sym, side, qty, price, strategy, version, why, thesis, " +
-    "CASE WHEN event_key LIKE 'conviction-%' THEN 'conviction' WHEN event_key LIKE 'settings-%' THEN 'settings' ELSE NULL END AS tag " +
+    // 'sent': an exit order Alpaca took. The sale itself is its fill's own row, so this one is never counted as an exit.
+    "CASE WHEN event_key LIKE 'conviction-%' THEN 'conviction' WHEN event_key LIKE 'settings-%' THEN 'settings' WHEN " + SENT + " THEN 'sent' ELSE NULL END AS tag " +
     'FROM bot_events WHERE day = ? AND ts >= ? AND id <= ?' + only + " AND (kind NOT IN ('skip','shadow') OR id IN (SELECT id FROM bot_events WHERE day = ? AND kind IN ('skip','shadow') ORDER BY id DESC LIMIT " + SKIPS_MAX + '))' +
     ' ORDER BY ts DESC, id DESC LIMIT ' + TODAY_MAX).bind(day, since, newest.id || 0, ...kinds, day).all();
   const body = { ok: true, day, events: results };
   if (counts) {
-    const c = await DB.prepare('SELECT kind, COUNT(*) AS n FROM bot_events WHERE day = ? AND ts >= ? AND id <= ? GROUP BY kind').bind(day, since, newest.id || 0).all();
+    const c = await DB.prepare('SELECT kind, COUNT(*) AS n FROM bot_events WHERE day = ? AND ts >= ? AND id <= ? AND NOT ' + SENT + ' GROUP BY kind').bind(day, since, newest.id || 0).all();
     body.counts = Object.fromEntries(c.results.map((r) => [r.kind, r.n]));
   }
   return new Response(JSON.stringify(body), { headers });

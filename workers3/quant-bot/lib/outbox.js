@@ -5,6 +5,7 @@
 // CORTEX_SECRET on both workers). quant-api owns the switches (Control ▸ Alerts ▸ Helios), quiet hours, the bell and
 // the push to Tony's devices. Nothing new = reads only; the cursor moves only after quant-api answered.
 import { nyClock } from '../core/clock.js';
+import { isTradingDay, nyseHalfDays } from '../core/holidays.js';
 import { issueItems, markSent } from './issues.js';
 import { liveConfigured } from './live.js';
 import { leftPaper } from './life-rules.js';
@@ -21,14 +22,16 @@ export function stageOf(key) {
   return m ? m[1] : 'changed';
 }
 
-/** A time outside the regular session (9:30 AM to 4 PM New York, Monday to Friday): pre-market, after hours, overnight. */
+/** A time outside the regular session (9:30 AM to 4 PM New York, 1 PM on a half day, never on a weekend or a market
+ *  holiday): pre-market, after hours, overnight. */
 export function offHours(ms) {
   const c = nyClock(ms);
-  return c.dow === 0 || c.dow === 6 || c.minutes < 570 || c.minutes >= 960;
+  return !isTradingDay(c.date) || c.minutes < 570 || c.minutes >= (nyseHalfDays(Number(c.date.slice(0, 4))).has(c.date) ? 780 : 960);
 }
 const PROMOTED = new Set(['paper', 'active']), STOPPED = new Set(['killed', 'retired']);
 
-/** Lock in profit (lib/lock.js): what did not go as asked, in a title; null for any other row. */
+/** Lock in profit (lib/lock.js): what did not go as asked, in a title; null for any other row. It is a guard, not a trade
+ *  (2027-01-02): with the Trades alerts off, a position sold and not bought back said nothing. */
 const LOCK_TITLES = { sold: ['sold, not bought back', 'covered, not sold short again'], kept: ['profit not locked in'], not: ['profit not locked in'], part: ['only partly sold', 'only partly covered'], done: ['only partly bought back', 'only partly sold short again'] };
 function lockTitle(e) {
   const m = /^lock-(sold|kept|not|part|done)-/.exec(String(e.event_key || '')), t = m && LOCK_TITLES[m[1]];
@@ -67,9 +70,9 @@ export function eventItem(e) {
   }
   if (e.kind === 'guard') {
     const lock = lockTitle(e);
-    if (lock) return { key: 'ev:' + e.id, type: 'trades', ts: e.ts, symbol: e.symbol || null, title: clip('Helios: ' + lock, 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
+    if (lock) return { key: 'ev:' + e.id, type: 'guards', ts: e.ts, symbol: e.symbol || null, title: clip('Helios: ' + lock, 140), body: clip(e.why, 400), route: 'cortex:today:' + nyClock(e.ts).date + ':' + e.id };
     const kill = String(e.event_key || '').startsWith('kill-');
-    return { key: 'ev:' + e.id, type: 'guards', ts: e.ts, title: kill ? 'Helios: kill switch pressed' : 'Helios: guard', body: clip(e.why, 400), route: 'cortex:status' };
+    return { key: 'ev:' + e.id, type: 'guards', ts: e.ts, symbol: e.symbol || null, title: kill ? 'Helios: kill switch pressed' : clip(`Helios: ${e.symbol ? e.symbol + ' ' : ''}guard`, 140), body: clip(e.why, 400), route: 'cortex:status' };
   }
   return null;
 }
@@ -84,8 +87,8 @@ export function liveItem(e) {
     return { key, type: k.startsWith('live-auto-') ? 'guards' : 'changes', ts: e.ts, title: clip('Helios Live: ' + (e.strategy || 'a strategy') + ' ' + what, 140), body: clip(e.why, 400), route };
   }
   if (e.kind === 'guard' && k.startsWith('hand-')) return null;   // his own doing (lib/lock.js)
-  if (e.kind === 'guard' && lockTitle(e)) return { key, type: 'trades', ts: e.ts, symbol: e.symbol || null, title: clip('Helios Live: ' + lockTitle(e), 140), body: clip(e.why, 400), route };
-  if (e.kind === 'guard') return { key, type: 'guards', ts: e.ts, title: k.startsWith('kill-') ? 'Helios Live: kill switch pressed' : 'Helios Live: guard', body: clip(e.why, 400), route };
+  if (e.kind === 'guard' && lockTitle(e)) return { key, type: 'guards', ts: e.ts, symbol: e.symbol || null, title: clip('Helios Live: ' + lockTitle(e), 140), body: clip(e.why, 400), route };
+  if (e.kind === 'guard') return { key, type: 'guards', ts: e.ts, symbol: e.symbol || null, title: k.startsWith('kill-') ? 'Helios Live: kill switch pressed' : clip(`Helios Live: ${e.symbol ? e.symbol + ' ' : ''}guard`, 140), body: clip(e.why, 400), route };
   const item = eventItem(e);
   return item ? { ...item, key, title: item.title.replace(/^Helios/, 'Helios Live'), route } : null;
 }

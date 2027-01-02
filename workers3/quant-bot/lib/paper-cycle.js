@@ -2,7 +2,7 @@ import { flattenDue, lossCloses } from '../core/risk-book.js';
 import { dayStyle } from '../core/scalp.js';
 import { nyClock } from '../core/clock.js';
 import { reconcile, deployedOf } from './reconcile.js';
-import { clientId, closeIntent, confirmMoves, exitDueOf, handOf, liveIntents, lockOf, nightDue, paperEntries, repairFills, restoreProtection, scaleOutIntent, splitsOf, syncIntents, trailIntent } from './orders.js';
+import { clientId, closeIntent, confirmMoves, exitDueOf, handOf, keepExitDue, liveIntents, lockOf, nightDue, paperEntries, repairFills, restoreProtection, scaleOutIntent, settlePart, splitsOf, syncIntents, trailIntent } from './orders.js';
 import { logEvent, readBotState, readSettings } from './state.js';
 import { readMarketContext } from './context.js';
 import { noteSlot } from './lifecycle.js';
@@ -104,8 +104,10 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
     const week = weekly && !split.waiting.size ? await weekly(db, scheduledAt, book.equity) : null;
     const weekHit = !!week?.hit;
     const lossWhy = L.dailyLossAction === 'close-all' ? 'The daily loss limit was hit; closing every position (Settings: close everything)' : 'The daily loss limit was hit; closing Day and Scalp positions (Settings: close day trades)';
-    for (const row of refreshed) {
-      if (split.waiting.has(row.client_id)) continue;
+    // One trade's check. 2027-01-02: each is on its own, so an order Alpaca refuses on one position no longer ends the
+    // minute for every position after it (their exits and end-of-day closes were never sent, and nothing said so).
+    const check = async (row) => {
+      if (split.waiting.has(row.client_id)) return;
       if (split.applied.has(row.client_id) || (newShares(row) && /^(Signal exit|TP hit)/.test(exitReasons.get(row.client_id) || ''))) exitReasons.delete(row.client_id);
       if (newShares(row)) { trailTo.delete(row.client_id); scaleTo.delete(row.client_id); }
       // A split trade's stop never trails to the price or past it: bars still in the old shares would put it there.
@@ -122,8 +124,10 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
       // Lock in profit (lib/lock.js) first: a trade being sold and bought back is left alone by everything below, and whatever
       // would close it now means it is not bought back.
       if (lockOf(row) && row.status === 'held') {
+        // An exit that falls due while the lock runs is kept on the trade: a daily one is worked out in one minute only.
+        if (why && session.open && !time) await keepExitDue(db, row, why, scheduledAt);
         const lock = await lockTick(db, broker, row, scheduledAt, { why: why || (lossHit ? 'the daily loss limit was hit' : weekHit ? "the week's loss limit was hit" : null), position: raw.get(row.symbol), open: session.open, pause: opts.pause });
-        if (lock) { if (!lock.protected) protective = false; status.recount = 1; continue; }
+        if (lock) { if (!lock.protected) protective = false; status.recount = 1; return; }
       }
       const pending = working.get(row.client_id);
       // An unfilled entry works for 30 minutes from when it was PLACED. It counted from the signal bar until 2026-12-04:
@@ -136,13 +140,15 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
           Number(pending.qty) > Number(pending.filled_qty || 0) && pending.id) {
         try { if (pending.status !== 'pending_cancel') await broker.cancel(pending.id); }
         catch (error) {
-          if (row.side !== 'short') throw error;
+          if (row.side !== 'short') { if (![404, 422].includes(error.status)) throw error; }   // Alpaca ended it already
+          else {
           protective = false;
           await logEvent(db, { key: 'short-cancel-' + row.client_id + '-' + Math.floor(scheduledAt / (15 * MIN)),
             ts: scheduledAt, kind: 'guard', symbol: row.symbol, side: row.side, strategy: row.strategy, version: row.version,
             why: 'Could not cancel the remaining short entry: ' + error.message });
+          }
         }
-        if (row.side === 'short' && why) { protective = false; continue; } // confirm the remainder is gone before covering
+        if (row.side === 'short' && why) { protective = false; return; } // confirm the remainder is gone before covering
         if (!why && !(Number(pending.filled_qty) > 0)) {
           await logEvent(db, { key: 'unfilled-' + row.client_id, ts: scheduledAt, kind: 'skip', symbol: row.symbol, side: row.side,
             strategy: row.strategy, version: row.version, barTime: row.bar_time, fired: true,
@@ -168,12 +174,22 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
         // D5: protected this tick, so the stop may move toward profit (a trailing stop or breakeven).
         // One Tony set by hand stays where he put it (lib/by-hand.js).
         if (row.status === 'held') await confirmMoves(db, broker, row, scheduledAt);   // a move Alpaca had not confirmed
+        if (row.status === 'held') await settlePart(db, broker, row, raw.get(row.symbol), scheduledAt);   // a partial exit that was still selling
         if (trailTo.has(row.client_id) && row.status === 'held' && !handOf(row)?.stop) await trailIntent(db, broker, row, trailTo.get(row.client_id), scheduledAt, orders);
       } else if (raw.has(row.symbol)) {
         protective = false;
         await logEvent(db, { key: 'pending-stop-' + row.client_id + '-' + Math.floor(scheduledAt / (15 * MIN)),
           ts: scheduledAt, kind: 'guard', symbol: row.symbol, side: row.side, strategy: row.strategy, version: row.version,
           why: 'Waiting to confirm a protective stop for the full Alpaca position. New entries remain paused.' });
+      }
+    };
+    const problems = [];
+    for (const row of refreshed) {
+      try { await check(row); }
+      catch (error) {
+        protective = false;
+        console.warn('Helios check of ' + row.symbol + ':', error.message);
+        problems.push(row.symbol + ': ' + error.message);   // an issue when it lasts (service.js step 'positions'), never an alert for one slow answer
       }
     }
     // Finding 2: the book is marked (its snapshot, the daily-loss pause, the guard) even when a data shard failed; the
@@ -189,7 +205,9 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
     const managed = new Set(refreshed.map((row) => row.symbol));
     if (marketCurrent && protective && !weekHit && !status.halted && !config.settings.paused && book.risk.state === 'ok' &&
         positions.every((row) => managed.has(row.symbol))) {
-      await paperEntries(db, broker, outcomes, rows, { ...book, positions: [...book.positions, ...book.pending] }, calendar, session, scheduledAt);
+      const fresh = session.daily ? await notYet(db, outcomes, scheduledAt) : outcomes;
+      await paperEntries(db, broker, fresh, rows, { ...book, positions: [...book.positions, ...book.pending] }, calendar, session, scheduledAt, clock);
+      if (rows.length && session.daily) await noteSlot(db, session.date, 0);
       if (rows.length && (session.minutes - session.openMin) % 15 === 1) await noteSlot(db, session.date, Math.floor((session.minutes - session.openMin) / 15));
     } else {
       await noteHeldBack(db, outcomes, scheduledAt, !marketCurrent ? 'The minute had passed before Live could place it'
@@ -197,11 +215,21 @@ export async function paperCycle(env, input, broker, clock = Date.now, opts = {}
         : book.risk.state !== 'ok' ? 'Live was past a loss limit (' + book.risk.state + ')'
         : 'Live was waiting on a protective stop or held a position it does not manage');
     }
-    return { checked: true, ...(week ? { week } : {}) };
+    return { checked: true, ...(problems.length ? { problem: problems.slice(0, 3).join('; ') } : {}), ...(week ? { week } : {}) };
   } catch (error) {
     await failure(db, status, scheduledAt, error.message);
     return { skipped: 'broker', reason: error.message };
   }
+}
+
+/** The daily look taken again (lib/paper-tick.js dailyMissed): what the first try already sent or skipped stays as it is. */
+async function notYet(db, outcomes, at) {
+  const day = nyClock(at).date;
+  const [sent, skipped] = await Promise.all([
+    db.prepare('SELECT client_id AS id FROM bot_order_intents WHERE requested >= ?').bind(at - 20 * MIN).all(),
+    db.prepare("SELECT event_key AS id FROM bot_events WHERE day = ? AND kind = 'skip'").bind(day).all()]);
+  const done = new Set([...sent.results, ...skipped.results].map((r) => r.id));
+  return outcomes.filter((p) => !p.barTime || (!done.has(clientId(p)) && !done.has('skip-' + clientId(p))));
 }
 
 /** Audit 2026-12-14: an entry the live book held back for a book-wide reason (a stop, a pause, a loss limit, a late

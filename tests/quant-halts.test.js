@@ -74,6 +74,11 @@ const CSV = 'Halt Date,Halt Time,Symbol,Name,Exchange,Reason,Resume Date,NYSE Re
   ok('NYSE: anything else is refused', H.parseNyse('<html>') === null && H.parseNyse('') === null);
 
   console.log('\nWhat is halted now');
+  {
+    const FRI = H.nyMs('01/08/2027', '15:50:00'), MON = H.nyMs('01/11/2027', '09:45:00'), h = { s: 'NVDA', at: FRI, code: 'T1', resume: MON };
+    const a = H.wordsOf(h, 'resume', FRI + MIN, 'America/Denver'), b = H.wordsOf(h, 'resume', MON + MIN, 'America/Denver');
+    ok('a halt over a weekend names the day (2027-01-02)', a.title === 'NVDA resumes Monday at 7:45 AM' && /halted at 1:50 PM$/.test(a.body) && /halted Friday at 1:50 PM, resumed at 7:45 AM$/.test(b.body), [a, b]);
+  }
   const act = H.activeOf([...two, { s: 'MU', at: T0 - 9 * MIN, code: 'LUDP', resume: T0 + 2 * MIN }, { s: 'AMD', at: T0 - 90 * MIN, code: 'T1', resume: null }], T0 + MIN);
   ok('no resume time = on; a future one = on until then; one that passed = over, even with an older open row', Object.keys(act).sort().join() === 'MU,NVDA' && act.NVDA.why === 'news pending', act);
   ok('...and it ends by the clock, with no new read', !H.activeOf([{ s: 'MU', at: T0, code: 'LUDP', resume: T0 + 2 * MIN }], T0 + 2 * MIN).MU);

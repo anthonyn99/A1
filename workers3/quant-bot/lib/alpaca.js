@@ -50,6 +50,11 @@ export function alpacaBroker({ key, secret, trade }, fetchFn = fetch) {
     positions: () => send(trade, '/v2/positions'),
     orders: () => send(trade, '/v2/orders?status=open&nested=true&limit=500'),
     submit: (body) => send(trade, '/v2/orders', { method: 'POST', body }),
+    /** One symbol's finished orders placed since `after`, newest first (lib/orders.js repairFills: an exit whose answer was lost). */
+    ended: (symbol, after) => {
+      if (!SYMBOL.test(symbol)) throw new Error('Invalid order symbol');
+      return send(trade, '/v2/orders?' + new URLSearchParams({ status: 'closed', symbols: symbol, after: new Date(after).toISOString(), direction: 'desc', limit: '50' }));
+    },
     orderWithLegs: (id) => send(trade, '/v2/orders/' + encodeURIComponent(id) + '?nested=true')
       .catch((e) => { if (e.status === 404) return null; throw e; }),
     orderByClient: (id) => send(trade, '/v2/orders:by_client_order_id?client_order_id=' + encodeURIComponent(id)).catch((e) => { if (e.status === 404) return null; throw e; }),

@@ -118,3 +118,15 @@ test('refused: an unknown source, no name, no reason, no key', async () => {
   const r = await W.default.fetch(new Request('https://quant-bot.test/refresh', { headers: { authorization: 'Bearer ' + KEY } }), f.env);
   assert.equal(r.status, 200); assert.equal((await r.json()).sources.length, 7);
 });
+
+test('a refresh nobody took, or that never reported, does not stay open forever (2027-01-02)', async () => {
+  const f = await fixture(), now = ny(THU, '12:20'), old = now - 60 * MIN, row = (id) => f.sql.prepare('SELECT state, note FROM refreshes WHERE id = ?').get(id);
+  const q = await f.ask('market', old, now, { queue: true }), r = await f.ask('scanner', old, now);
+  assert.equal((await f.F.openRefreshes(f.env.DB, now + MIN)).length, 2);
+  const later = now + 9 * 60 * MIN;
+  assert.deepEqual(await f.F.openRefreshes(f.env.DB, later), []);
+  assert.equal(row(q.id).state, 'void'); assert.match(row(q.id).note, /did not take it/);
+  assert.equal(row(r.id).state, 'failed'); assert.match(row(r.id).note, /never reported back/);
+  assert.equal((await f.done(r.id, later)).changed, true, 'a late report still counts'); assert.equal(row(r.id).state, 'done');
+  assert.equal((await f.done(q.id, later)).changed, false);
+});

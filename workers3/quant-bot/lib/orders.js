@@ -194,6 +194,32 @@ export async function syncIntents(db, broker, rows, held, open, now) {
   return active;
 }
 
+/** 2027-01-02: the orders that closed this trade although their answer never came back (a timeout on the close, or on a stop put
+ *  back): nothing of theirs was kept, so the trade stayed out of every result. Asked only when the orders it knows do not
+ *  add up. One counts when it closed this symbol after this trade opened and before the next one on it, sells no more than
+ *  is missing, and is either a stop under this trade's own name or a market order. */
+async function lostExits(db, broker, row, known) {
+  if (!broker.ended || splitsOf(row).length) return [];
+  const of = (side) => [...known.values()].filter((o) => FILL_SIDE[o.side] === side).reduce((s, o) => s + (Number(o.filled_qty) || 0), 0);
+  const out = OPEN_ACTION[row.side] === 'buy' ? 'sell' : 'buy', from = row.opened || row.requested;
+  let gap = of(out === 'sell' ? 'buy' : 'sell') - of(out);
+  if (!(gap > 0.000001)) return [];
+  const next = (await db.prepare('SELECT MIN(requested) AS at FROM bot_order_intents WHERE symbol = ? AND client_id <> ? AND requested > ?').bind(row.symbol, row.client_id, row.requested).first())?.at || Infinity;
+  const found = [];
+  for (const o of (await broker.ended(row.symbol, from - MIN)).sort((a, b) => Date.parse(a.filled_at) - Date.parse(b.filled_at))) {
+    const at = Date.parse(o.filled_at), qty = Number(o.filled_qty), name = String(o.client_order_id || '');
+    if (known.has(o.id) || !isClose(o, row) || !(qty > 0) || !(at >= from) || at >= next || qty > gap + 0.000001) continue;
+    if (o.type !== 'market' && !name.startsWith('stop-' + row.client_id + '-')) continue;
+    gap -= qty;
+    found.push(o);
+  }
+  if (found.length) {   // kept with the trade, so the reason of its exit reads as any other's
+    const h = JSON.parse(row.order_body || '{}');
+    row.order_body = JSON.stringify({ ...h, legs: [...(h.legs || []), ...found] });
+    await db.prepare('UPDATE bot_order_intents SET order_body = ? WHERE client_id = ?').bind(row.order_body, row.client_id).run();
+  }
+  return found;
+}
 /** Closed trades whose buys and sells do not match (2026-12-14): a fill Alpaca reported after its trade was marked closed
  *  was never read again, so the trade fell out of every result (AAPL short, Dec 7). Its own orders say what filled; what
  *  bot_fills lacks on a side is added once, as one fill. At most REPAIR_PER_CALL trades a call, none when every trade matches.
@@ -230,6 +256,7 @@ export async function repairFills(db, broker, now) {
           orders.set(o.id, f === 1 ? o : { ...o, filled_qty: Number(o.filled_qty) * f, filled_avg_price: Number(o.filled_avg_price) / f });
         }
       }
+      for (const o of await lostExits(db, broker, row, orders)) orders.set(o.id, o);
       for (const side of ['buy', 'sell']) {
         const filled = [...orders.values()].filter((o) => FILL_SIDE[o.side] === side && Number(o.filled_qty) > 0 && Number(o.filled_avg_price) > 0);
         const qty = filled.reduce((s, o) => s + Number(o.filled_qty), 0) - row[side + '_qty'];
@@ -339,7 +366,7 @@ export async function restoreProtection(db, broker, row, at, position, orders, s
   const parent = orders.find((order) => order.client_order_id === row.client_id && Number(order.qty) > Number(order.filled_qty || 0));
   let partial = null;
   if (parent) {
-    if (parent.status !== 'pending_cancel') await broker.cancel(parent.id);
+    if (parent.status !== 'pending_cancel') try { await broker.cancel(parent.id); } catch (e) { if (![404, 422].includes(e.status)) throw e; }   // it ended a moment ago: read it back
     // A partly filled entry (2026-12-14, TSLA 1 of 3): Alpaca holds the bracket's stop until the whole entry fills, so
     // the filled shares had no stop until the NEXT minute's check. Read the entry back once: when the cancel has
     // landed, its legs are gone and the stop goes on the shares held in this same check.
@@ -379,7 +406,9 @@ export async function restoreProtection(db, broker, row, at, position, orders, s
       type: 'stop', time_in_force: Number.isInteger(qty) ? 'gtc' : 'day', stop_price: Number(row.stop).toFixed(2), client_order_id: cid });   // a fraction's stop can only be DAY
   } catch (error) {
     if (quantityHeld(error)) return false;
-    throw error;
+    // 2027-01-02: a lost answer can still have placed it, and a stop whose id is not kept fills without a record.
+    placed = error.status >= 400 && error.status < 500 ? null : await broker.orderByClient(cid).catch(() => null);
+    if (!placed) throw error;
   }
   if (!placed.id) throw new Error('Alpaca did not confirm the replacement stop');
   history.legs = [...(history.legs || []), placed];
@@ -557,6 +586,21 @@ export async function scaleOutIntent(db, broker, row, s, at, orders, position, o
   return !!sold;
 }
 
+/** 2027-01-02: a part that was still selling when it was recorded (scaled.pending) is read again each minute until its order
+ *  ends; once the whole part is out, the rest's stop moves to breakeven, as it does at once when the sale is quick. */
+export async function settlePart(db, broker, row, position, at) {
+  const s = scaledInfo(row);
+  if (!s?.pending || !s.id) return;
+  const o = await broker.orderWithLegs(s.id);
+  if (!o || !(o.status === 'filled' || ENDED.has(o.status))) return;
+  const h = JSON.parse(row.order_body), qty = Math.min(s.asked, Number(o.filled_qty) || 0), entry = Number(position?.avg_entry_price) || Number(row.entry_price), whole = qty >= s.asked;
+  h.scaled = { ...s, qty }; delete h.scaled.pending;
+  h.legs = [...(h.legs || []).filter((x) => x.id !== o.id), o];
+  row.order_body = JSON.stringify(h);
+  await db.prepare('UPDATE bot_order_intents SET order_body = ? WHERE client_id = ?').bind(row.order_body, row.client_id).run();
+  if (whole && s.then === 'breakeven' && !handOf(row)?.stop) await trailIntent(db, broker, row, { stop: entry, why: 'breakeven' }, at);
+}
+
 /** The part's market order as Alpaca reports it once it settles (about 1 s at most): filled, or what has filled so far. */
 async function partFilled(broker, sold, tries = 4, pause = 300) {
   if (sold.status === 'filled' || !broker.orderWithLegs) return sold;
@@ -594,11 +638,31 @@ export function exitDueOf(row, at) {
 }
 const clearExitDue = (db, row) => db.prepare("UPDATE bot_order_intents SET order_body = json_remove(order_body, '$.exitDue') WHERE client_id = ? AND json_extract(order_body, '$.exitDue') IS NOT NULL").bind(row.client_id).run();
 
+/** An exit that falls due while something else has the trade (a lock being sold and bought back) is kept the same way. */
+export async function keepExitDue(db, row, why, at) {
+  if (exitDueOf(row, at)) return;
+  const h = JSON.parse(row.order_body || '{}');
+  h.exitDue = { at, why: String(why).slice(0, 200) };
+  row.order_body = JSON.stringify(h);
+  await db.prepare('UPDATE bot_order_intents SET order_body = ? WHERE client_id = ?').bind(row.order_body, row.client_id).run();
+}
+/** Alpaca took this trade's exit: its order and its reason are kept. */
+async function tookClose(db, row, id, reason) {
+  const h = row.order_body ? JSON.parse(row.order_body) : {};
+  h.closeWhy = String(reason).slice(0, 200);   // the fill says why it closed (exitWhy), not just that Alpaca filled it
+  if (h.night) h.night.done = true;
+  await db.prepare("UPDATE bot_order_intents SET status = 'closing', close_id = ?, order_body = ? WHERE client_id = ?").bind(id, JSON.stringify(h), row.client_id).run();
+}
+
 /** -> true when this trade's exit is accepted or already working; false when it is not (the caller holds new entries). */
 export async function closeIntent(db, broker, row, reason, at, orders) {
   const live = orders.flatMap(legs);
   const workingClose = live.find((o) => isClose(o, row) && ((o.id === row.close_id && !nightDue(row)) || o.type === 'market'));
-  if (workingClose) return true;   // an exit is already working: never a second competing close
+  if (workingClose) {   // an exit is already working: never a second competing close
+    // 2027-01-02: one whose answer was lost is taken on as this trade's own, or its fill would never be recorded.
+    if (workingClose.type === 'market' && !idsFor(row).has(workingClose.id)) await tookClose(db, row, workingClose.id, reason);
+    return true;
+  }
   try {
     let result;
     try { result = await broker.close(row.symbol); }
@@ -634,15 +698,13 @@ export async function closeIntent(db, broker, row, reason, at, orders) {
       }
     }
     if (!result.id) throw new Error('Alpaca did not return the exit order ID');
-    const h = row.order_body ? JSON.parse(row.order_body) : {};
-    h.closeWhy = String(reason).slice(0, 200);   // the fill says why it closed (exitWhy), not just that Alpaca filled it
-    if (h.night) h.night.done = true;
-    await db.prepare("UPDATE bot_order_intents SET status = 'closing', close_id = ?, order_body = ? WHERE client_id = ?").bind(result.id, JSON.stringify(h), row.client_id).run();
+    await tookClose(db, row, result.id, reason);
     await logEvent(db, { key: 'close-' + result.id, ts: at, kind: 'exit', strategy: row.strategy, version: row.version,
       symbol: row.symbol, side: row.side, why: reason + '. Alpaca accepted the exit.' });
     return true;
   } catch (e) {
-    await clearExitDue(db, row).catch(() => {});
+    // No answer (a timeout, a 5xx) is not a no: the next minute takes up the order if Alpaca got it, or asks again.
+    await (e.status >= 400 && e.status < 500 ? clearExitDue(db, row) : keepExitDue(db, row, reason, at)).catch(() => {});
     await logEvent(db, { key: 'close-error-' + row.client_id + '-' + Math.floor(at / (15 * MIN)), ts: at, kind: 'guard',
       symbol: row.symbol, side: row.side, strategy: row.strategy, version: row.version,
       why: reason + '. Alpaca could not accept the exit: ' + e.message });
@@ -680,9 +742,11 @@ export function checkNote(quote, now, readFailed = false) {
   return { ran: true, price: quote.price, ageS };
 }
 
-export async function paperEntries(db, broker, outcomes, rows, exposure, calendar, session, now) {
+/** `clock`: the real time. 2027-01-02: `now` is the minute the cron was due, and the quotes are read several seconds into it, so a
+ *  trade printed 6 seconds into the minute read as one from the future and the check was skipped (NET and PLTR, Dec 31). */
+export async function paperEntries(db, broker, outcomes, rows, exposure, calendar, session, now, clock = () => now) {
   const byId = new Map(rows.filter((row) => ['paper', 'active'].includes(row.stage)).map((row) => [row.id, row]));
-  let quotes = null, readFailed = false, now0 = null;
+  let quotes = null, quotedAt = now, readFailed = false, now0 = null;
   // Skips are kept and written in one query at the end, and the settings are read again only when an entry passes every check
   // (a pause or the kill switch still stops it), so a minute with many refused signals costs a few queries, not three each.
   const skips = [], stopped = (c, s) => c.mode !== 'paper' || c.paused || s.halted || s.killPending || s.errors >= 3;
@@ -729,8 +793,9 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
       if (!quotes) {
         const syms = [...new Set(outcomes.filter((o) => !o.skip && byId.get(o.strategy)?.version === o.version).map((o) => o.symbol))].slice(0, 40);
         try { quotes = await broker.latestTrades(syms); } catch (e) { quotes = {}; readFailed = true; }
+        quotedAt = Math.max(now, clock());
       }
-      skip = preOrderCheck(p, quotes[p.symbol], now);
+      skip = preOrderCheck(p, quotes[p.symbol], quotedAt);
     }
     if (!skip) {
       const fresh = await controlsNow(), same = JSON.stringify(fresh.controls.limits) === JSON.stringify(controls.limits);
@@ -740,7 +805,7 @@ export async function paperEntries(db, broker, outcomes, rows, exposure, calenda
       if (!same) skip = 'The limits changed while this entry was being checked';
     }
     if (!skip) {
-      const check = quotes ? checkNote(quotes[p.symbol], now, readFailed) : null;
+      const check = quotes ? checkNote(quotes[p.symbol], quotedAt, readFailed) : null;
       const placed = await submitEntry(db, broker, p, row, qty, now, check);
       if (placed.ok || placed.uncertain) {
         exposure.buyingPower -= needed;

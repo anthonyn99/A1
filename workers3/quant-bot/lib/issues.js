@@ -11,11 +11,11 @@
 // was, so a one-off blip that fixes itself on the next run is kept in the history and never pushed.
 // Usage (rulebook 20): the beat reads the open rows once (a handful); the cron keeps the open keys in isolate memory
 // for OPEN_TTL_MS and writes only when something changed; a repeating failure rewrites its row at most every SEEN_EVERY_MS.
-import { nyClock } from '../core/clock.js';
+import { nyClock, nyMidnight } from '../core/clock.js';
 import { isTradingDay } from '../core/holidays.js';
 
 export const CONFIRM_HITS = 2, SEEN_EVERY_MS = 5 * 60_000, OPEN_TTL_MS = 10 * 60_000;
-export const STALE_EVERY = 15, STALE_MS = 20 * 60_000, KEEP_MS = 90 * 86_400_000, KEEP_ROWS = 500, LIST_MAX = 200;
+export const STALE_EVERY = 15, STALE_MS = 40 * 60_000, STALE_FROM = 8 * 60, KEEP_MS = 90 * 86_400_000, KEEP_ROWS = 500, LIST_MAX = 200;
 
 // Every job that can raise an issue: which Desk agent it belongs to (lib/desk.js AGENTS; null = a process of its own),
 // its words, and how bad a failure is. Scout runs are 'scout-<desk>'.
@@ -44,6 +44,8 @@ export const JOBS = {
   lifecycle: { agent: 'guardian', label: 'Promotions and reviews', severity: 'error', what: 'strategies were not admitted or reviewed' },
   trading: { agent: null, label: 'Trading tick', severity: 'error', what: 'the paper trading tick did not run' },
   'live-review': { agent: 'guardian', label: 'Live review', severity: 'error', what: 'Live was not held against paper after the close (no ramp, no drift check)' },
+  positions: { agent: 'guardian', label: 'Position check', severity: 'error', what: 'a held position could not be fully checked, so new entries wait' },   // 2027-01-02 (lib/paper-cycle.js)
+  lanes: { agent: 'scanner', label: 'Scanner signals', severity: 'error', what: 'the Scanner\'s signals could not be read, so its paper trades are not opened' },   // 2027-01-02 (lib/paper-tick.js)
   live: { agent: null, label: 'Live tick', severity: 'error', what: 'the Live book was not checked this minute' },   // Batch 13 (lib/live.js)
   brief: { agent: 'reporter', label: 'Daily brief', severity: 'warn', what: 'the brief was not written' },
   outbox: { agent: 'reporter', label: 'Alerts', severity: 'error', what: 'Helios\'s alerts could not be handed to TradeHub' },
@@ -157,14 +159,23 @@ export async function noteRun(env, run, now = Date.now()) {
   return (k !== 'scout-run' && await noteOk(env.DB, 'scout-run', fine)) || ok;
 }
 
-/** Every STALE_EVERY minutes of a trading day's cron: has the PC's beat gone quiet for STALE_MS? → the step's result. */
+/** Every STALE_EVERY minutes of a trading day's cron: has the PC's beat gone quiet for STALE_MS? → the step's result.
+ *  2027-01-02: 40 minutes, as the healer and the host table count it (it was 20), and only minutes since STALE_FROM (8 AM New
+ *  York) count: a PC asleep overnight that wakes for the morning raised an alert at 6:15 AM Denver every time. One still
+ *  quiet at 9 AM is told before the open. */
 export async function staleBeat(env, at) {
   const { date, minutes } = nyClock(at);
   if (minutes % STALE_EVERY !== 0 || !isTradingDay(date)) return undefined;
   const row = await env.DB.prepare("SELECT at FROM bot_meta WHERE k = 'host:pc'").first();
   if (!row) return undefined;   // no PC has ever beaten: nothing to miss
-  const quiet = at - Number(row.at);
-  return quiet > STALE_MS ? `Its last report was ${Math.round(quiet / 60_000)} minutes ago.` : null;
+  const quiet = at - Number(row.at), watched = at - Math.max(Number(row.at), nyMidnight(date) + STALE_FROM * 60_000);
+  return watched >= STALE_MS ? `Its last report was ${ago(quiet)} ago.` : null;
+}
+
+/** A wait in words: "40 minutes", "1 hour", "about 9 hours", "2 days". */
+export function ago(ms) {
+  const min = Math.round(ms / 60_000), h = Math.round(min / 60), d = Math.round(h / 24);
+  return min < 60 ? `${min} minute${min === 1 ? '' : 's'}` : min < 90 ? 'about an hour' : h < 36 ? `about ${h} hours` : `about ${d} days`;
 }
 
 /** The outbox's items: confirmed issues not alerted yet, and resolutions of ones that were. → { items, ids }. */
@@ -172,7 +183,7 @@ export async function issueItems(db) {
   const { results = [] } = await db.prepare(`SELECT id, k, agent, desk, severity, title, detail, opened, seen, hits, resolved, resolution, sent FROM issues
     WHERE sent < 2 AND ((sent = 0 AND resolved IS NULL AND hits >= ?) OR (sent = 1 AND resolved IS NOT NULL)) ORDER BY id LIMIT 30`).bind(CONFIRM_HITS).all();
   const items = results.map((r) => r.resolved == null
-    ? { key: 'iss:' + r.id + ':open', type: 'issues', ts: r.seen, title: clip(`Helios issue: ${r.title}`, 140), body: clip(`${r.detail || ''} (failed ${r.hits} times in a row)`, 400), route: 'cortex:issues:' + r.id }
+    ? { key: 'iss:' + r.id + ':open', type: 'issues', ts: r.seen, title: clip(`Helios issue: ${r.title}`, 140), body: clip(r.k === 'pc-beat' ? r.detail : `${r.detail || ''} (failed ${r.hits} times in a row)`, 400), route: 'cortex:issues:' + r.id }
     : { key: 'iss:' + r.id + ':fixed', type: 'issues', ts: r.resolved, title: clip(`Helios issue resolved: ${(jobOf(r.k) || { label: r.k }).label}`, 140), body: clip(r.resolution, 400), route: 'cortex:issues:' + r.id });
   return { items, rows: results };
 }

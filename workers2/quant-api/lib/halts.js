@@ -95,17 +95,20 @@ export function activeOf(list, now = Date.now()) {
   for (const r of newest.values()) if (r.resume == null || r.resume > now) out[r.s] = { at: r.at, code: r.code, why: reasonOf(r.code), resume: r.resume };
   return out;
 }
-const clockIn = (ms, tz) => {
-  const f = (z) => new Date(ms).toLocaleTimeString('en-US', { timeZone: z, hour: 'numeric', minute: '2-digit' }).replace(/\u202f/g, ' ');
+/** "at 9:45 AM" in his zone, with the day in front when that is not today: "Monday at 9:45 AM" (2027-01-02: a halt over a
+ *  night or a weekend read as today's). */
+const clockIn = (ms, tz, now = ms) => {
+  const say = (t, o, z) => new Date(t).toLocaleString('en-US', { timeZone: z, ...o }).replace(/\u202f/g, ' '), ymd = { year: 'numeric', month: 'numeric', day: 'numeric' };
+  const f = (z) => (say(ms, ymd, z) === say(now, ymd, z) ? '' : say(ms, { weekday: 'long' }, z) + ' ') + 'at ' + say(ms, { hour: 'numeric', minute: '2-digit' }, z);
   try { return f(tz); } catch (e) { return f('America/New_York') + ' New York'; }
 };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** The alert's words, times in his own time zone. kind: 'halt' | 'resume'. */
 export function wordsOf(r, kind, now, tz) {
-  const at = clockIn(r.at, tz), back = r.resume == null ? null : clockIn(r.resume, tz), why = cap(reasonOf(r.code)), over = r.resume != null && r.resume <= now;
-  if (kind === 'resume') return { title: over ? `${r.s} is trading again` : `${r.s} resumes at ${back}`, body: `${why} · halted at ${at}${over ? ', resumed at ' + back : ''}` };
-  if (over) return { title: `${r.s} was halted, now trading`, body: `${why} · halted at ${at}, resumed at ${back}` };
-  return { title: `${r.s} halted: ${reasonOf(r.code)}`, body: back ? `Halted at ${at} · resumes at ${back}` : `Halted at ${at} · no resume time yet. Orders and stops cannot fill until it reopens.` };
+  const at = clockIn(r.at, tz, now), back = r.resume == null ? null : clockIn(r.resume, tz, now), why = cap(reasonOf(r.code)), over = r.resume != null && r.resume <= now;
+  if (kind === 'resume') return { title: over ? `${r.s} is trading again` : `${r.s} resumes ${back}`, body: `${why} · halted ${at}${over ? ', resumed ' + back : ''}` };
+  if (over) return { title: `${r.s} was halted, now trading`, body: `${why} · halted ${at}, resumed ${back}` };
+  return { title: `${r.s} halted: ${reasonOf(r.code)}`, body: back ? `Halted ${at} · resumes ${back}` : `Halted ${at} · no resume time yet. Orders and stops cannot fill until it reopens.` };
 }
 
 /** The feed now: Nasdaq's, else NYSE's → { from, rows }; throws when neither answers. */

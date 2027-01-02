@@ -124,12 +124,23 @@ const T0 = Date.UTC(2026, 11, 9, 15, 30);
   console.log('\nThe PC gone quiet');
   e = mkEnv(); I._forgetOpen();
   ok('no PC has ever beaten: nothing to miss', (await I.staleBeat(e, T0)) === undefined);
-  e.DB.sql.prepare("INSERT INTO bot_meta (k, v, at) VALUES ('host:pc', '{}', ?)").run(T0 - 30 * MIN);
+  e.DB.sql.prepare("INSERT INTO bot_meta (k, v, at) VALUES ('host:pc', '{}', ?)").run(T0 - 45 * MIN);
   ok('only every 15 minutes', (await I.staleBeat(e, T0 + MIN)) === undefined);
-  ok('a beat 30 minutes old on a trading day is a failure, saying how old', /30 minutes ago/.test(await I.staleBeat(e, T0)));
+  ok('a beat 45 minutes old on a trading day is a failure, saying how old', /45 minutes ago/.test(await I.staleBeat(e, T0)));
   ok('not on a weekend', (await I.staleBeat(e, Date.UTC(2026, 11, 12, 15, 30))) === undefined);
   e.DB.sql.prepare("UPDATE bot_meta SET at = ? WHERE k = 'host:pc'").run(T0 - 5 * MIN);
   ok('a fresh beat is fine', (await I.staleBeat(e, T0)) === null);
+  // 2027-01-02: a PC asleep overnight. Only minutes since 8 AM New York count; still quiet at 9 AM, it is told before the open.
+  e.DB.sql.prepare("UPDATE bot_meta SET at = ? WHERE k = 'host:pc'").run(T0 - 12 * 60 * MIN);   // 10:30 PM the night before
+  const eight = T0 - 150 * MIN;
+  ok('a PC asleep since last night is no fault at 8:15 or 8:30 AM New York', (await I.staleBeat(e, eight + 15 * MIN)) === null && (await I.staleBeat(e, eight + 30 * MIN)) === null);
+  ok('...and is one from 8:45, in hours', /^Its last report was about 10 hours ago\.$/.test(await I.staleBeat(e, eight + 45 * MIN)), await I.staleBeat(e, eight + 45 * MIN));
+  ok('a wait in words', I.ago(MIN) === '1 minute' && I.ago(75 * MIN) === 'about an hour' && I.ago(120 * MIN) === 'about 2 hours' && I.ago(3 * 1440 * MIN) === 'about 3 days');
+  { const e3 = mkEnv(); I._forgetOpen();
+    await I.noteSteps(e3, { 'pc-beat': 'Its last report was about 9 hours ago.' }, T0); await I.noteSteps(e3, { 'pc-beat': 'Its last report was about 9 hours ago.' }, T0 + 15 * MIN);
+    await I.noteSteps(e3, { brief: 'boom' }, T0); await I.noteSteps(e3, { brief: 'boom' }, T0 + 15 * MIN);
+    const it = (await I.issueItems(e3.DB)).items.map((x) => x.body);
+    ok('the PC\'s alert does not say it "failed 2 times"; a job\'s does', it.length === 2 && it[0] === 'Its last report was about 9 hours ago.' && it[1] === 'boom (failed 2 times in a row)', JSON.stringify(it)); I._forgetOpen(); }
   await I.noteSteps(e, { 'pc-beat': 'Its last report was 30 minutes ago.' }, T0);
   b = await j(await call(W, e, 'POST', '/host/beat', { host: 'pc' }));
   ok('the PC\'s next beat resolves "stopped reporting"', b.issues && b.issues.resolved.join() === 'pc-beat' && /reporting again/.test(rows(e)[0].resolution));

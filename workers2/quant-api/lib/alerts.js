@@ -430,10 +430,11 @@ export const pageUrl = (route) => PAGE_URL + '#alert=' + route;
 function deliveryHold(cfg, item, rule, now) {
   if (!rule.enabled || cfg.kinds[item.kind] === false) return 'alerts switched off';
   if (item.kind === 'cortex') {
-    // Existing failed sends have only the trigger key and link. New items also carry their original subtype.
+    // A failed send has only its trigger key and link. The key names the type (cx:<type>:…); reading it off the link made a
+    // trailed stop or a guard count as a trade, so with Trades off its one retry was dropped (2027-01-02).
     const key = item.key.split(':')[1];
     const route = (item.url || '').split('#alert=cortex:')[1]?.split(':')[0];
-    const type = item.type || ({ run: 'research', brief: 'brief', sum: 'trades' }[key]) ||
+    const type = item.type || (key in cfg.cortex ? key : null) || ({ run: 'research', brief: 'brief', sum: 'trades' }[key]) ||
       ({ today: 'trades', strategies: 'changes', status: 'guards', lab: 'research', brief: 'brief' }[route]);
     if (cfg.cortex[type] === false) return 'alerts switched off';
   }
@@ -746,11 +747,21 @@ export async function raise(env, kind, events, now = Date.now(), { send = push }
     } else if (kind === 'regime') {
       // One alert per change per day (2026-12-08): with a build every half hour a label near a boundary could flip
       // back and forth, and each flip would ring again.
-      items.push({ rule: r, key: 'rg:' + e.day + ':' + e.from + '>' + e.to, kind, symbol: null, title: `Regime: ${e.from} → ${e.to}`,
+      items.push({ rule: r, key: 'rg:' + e.day + ':' + (e.close ? 'close:' : '') + e.from + '>' + e.to, kind, symbol: null, title: `Regime: ${e.from} → ${e.to}`,
         body: `At the ${e.when || e.slot} snapshot`, url: pageUrl('market') });
     }
   }
   return fire(env, items, cfg, now, { send });
+}
+/** The close's word on the regime (2027-01-02). Each change rings once a day, so a label that flipped there, back and there
+ *  again ended the day with an alert that said the opposite. At the close snapshot, when the day's last regime alert does not
+ *  name the label the day closed on, one more says it. → what fired. */
+export async function regimeAtClose(env, { day, label, when }, now = Date.now(), { send = push } = {}) {
+  let last;
+  try { last = await env.DB.prepare("SELECT trigger_key FROM alert_fires WHERE kind = 'regime' AND trigger_key LIKE ? ORDER BY id DESC LIMIT 1").bind('rg:' + day + ':%').first(); }
+  catch (e) { if (noTable(e)) return []; throw e; }
+  const said = last && last.trigger_key.split('>').pop();
+  return said && said !== label ? raise(env, 'regime', [{ from: said, to: label, day, when, close: true }], now, { send }) : [];
 }
 /** POST /alerts/check[?force=1]: the cron's work, on demand. */
 export async function checkRoute(env, url) {

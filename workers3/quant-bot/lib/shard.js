@@ -15,16 +15,18 @@ import { readMarketContext, reportsFrom } from './context.js';
 
 // `due` (is a strategy's bar just closed) lives in core/live-signal.js (Batch 7 F8), shared with the Live Desk.
 export { due } from '../core/live-signal.js';
-import { due } from '../core/live-signal.js';
+import { due, exitDue } from '../core/live-signal.js';
 
 /** What the bot evaluates: the newest paper or active version of each strategy (lib/lifecycle.js). */
 export const stagedStrategies = (db) => liveStrategies(db);
 
-/** Called as a named Worker entrypoint, with at most ten symbols and no broker writes. */
+/** Called as a named Worker entrypoint, with at most ten symbols and no broker writes. `session.daily` (2027-01-02): this
+ *  morning's 9:31 look at the daily and weekly strategies did not finish, so it is taken now (lib/paper-tick.js). */
+export const entryDue = (session, tf) => due(session, tf) || (!!session.daily && (tf === '1d' || tf === '1w') && exitDue(session, tf));
 export async function inspectShard(env, symbols, rows, now, session, { cache = globalThis.caches?.default, broker = paperBroker(env), volumeOf, managed = [] } = {}) {
   if (!symbols.length || symbols.length > 10) throw new Error('A shard needs one to ten symbols');
-  const work = rows.filter(({ spec }) => due(session, spec.timeframe) && spec.universe.symbols.some((s) => symbols.includes(s)));
-  const exits = managed.filter((row) => symbols.includes(row.sym) && due(session, row.spec.timeframe));
+  const work = rows.filter(({ spec }) => entryDue(session, spec.timeframe) && spec.universe.symbols.some((s) => symbols.includes(s)));
+  const exits = managed.filter((row) => symbols.includes(row.sym) && exitDue(session, row.spec.timeframe));
   const all = [...work, ...exits];
   if (!all.length) return [];
   const tf = new Set(all.map(({ spec }) => spec.timeframe));

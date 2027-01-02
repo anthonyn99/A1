@@ -4,7 +4,8 @@
 // while every request asked all 15 again). So this worker never calls FRED. Tony's PC reads it, every MACRO_TTL, and the
 // snapshot runner on GitHub does when the PC is off (A1-Priv tools/macro-feed.mjs):
 //
-//   GET  /macro        { series: { ID: [[day, v]…] }, names, at, stale }   at = the OLDEST read; stale = ids past STALE_MS
+//   GET  /macro        { series: { ID: [[day, v]…] }, names, at, stale, late }   at = the OLDEST read; stale = ids past STALE_MS;
+//                      late = the rest of what the courier reads, once it is long overdue (lateOf)
 //   GET  /macro/dates  { dates: { kind: [day…] } }   past release days (FRED's calendar, 2025 on)
 //   GET  /macro/want   { want: [{ id, url }] }   what is due now: each series every MACRO_TTL, this year's release dates
 //                      weekly (a past year is final once read after it ended), the yields' whole history daily
@@ -43,7 +44,18 @@ export async function getMacro(env, now = Date.now()) {
     at = at == null ? r.at : Math.min(at, r.at);
     if (now - r.at <= STALE_MS) stale.delete(r.id);
   }
-  return json({ ok: true, series, names: M.SERIES, at, stale: [...stale] });
+  const kept = (await guarded(env.DB.prepare("SELECT id, at, length(body) < 3 AS empty FROM macro_series WHERE id LIKE '%:%'").all())).results || [];
+  return json({ ok: true, series, names: M.SERIES, at, stale: [...stale], late: lateOf(kept, now) });
+}
+
+/** What is long overdue beside the series (2027-01-02): this year's release dates, which FRED lists some time in January, still
+ *  missing in February or not read for three weeks; the yields' history and the share counts after four days. */
+export function lateOf(rows, now = Date.now()) {
+  const have = new Map(rows.map((r) => [r.id, r])), day = nyDate(now), year = day.slice(0, 4), late = [];
+  const old = (id, ms) => !have.has(id) || now - have.get(id).at > ms;
+  if (day >= year + '-02-01') for (const kind of Object.keys(M.RIDS)) { const id = `dates:${kind}:${year}`; if (have.get(id)?.empty || old(id, 21 * DAY)) late.push(id); }
+  for (const id of [...Object.keys(HIST), SHARES_ID]) if (old(id, 4 * DAY)) late.push(id);
+  return late;
 }
 
 export async function getMacroDates(env) {
@@ -108,11 +120,11 @@ export async function postMacro(env, req, now = Date.now()) {
   const b = await bodyOf(req, 1_500_000), rows = (b && b.rows) || (b && isObj(b.calls) ? {} : null);
   if (!rows || typeof rows !== 'object' || Array.isArray(rows)) throw fail(400, 'rows is needed');
   await noteCalls(env, b.calls, now);
-  const stored = [], refused = [], stmts = [];
+  const stored = [], refused = [], stmts = [];   // an empty year never replaces days already listed
   for (const [id, list] of Object.entries(rows).slice(0, 60)) {
     const clean = cleanRows(id, list);
     if (!clean) { refused.push(id.slice(0, 40)); continue; }
-    stmts.push(env.DB.prepare('INSERT INTO macro_series (id, at, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, body = excluded.body').bind(id, now, JSON.stringify(clean)));
+    stmts.push(env.DB.prepare('INSERT INTO macro_series (id, at, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, body = CASE WHEN length(excluded.body) < 3 THEN macro_series.body ELSE excluded.body END').bind(id, now, JSON.stringify(clean)));
     stored.push(id);
   }
   if (stmts.length) await guarded(env.DB.batch ? env.DB.batch(stmts) : (async () => { for (const s of stmts) await s.run(); })());

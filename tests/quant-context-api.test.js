@@ -172,6 +172,17 @@ globalThis.fetch = async (url) => {
   ok('a series two days old is named stale, and `at` is the oldest read, not the newest', r.body.stale.join() === 'DGS10' && Date.now() - r.body.at > 40 * HR);
   r = await call(env, 'POST', '/macro', { rows: { DGS2: [], DGS10: [['2026-11-14', 3], ['2026-11-12', 3]], UNRATE: [['2026-11-01', null]] } });
   ok('an empty, disordered or valueless list never replaces what is stored', r.body.refused.length === 3 && !r.body.stored.length);
+  // 2027-01-02: each January FRED has no days for the new year yet. An empty answer is kept (asked again weekly), never over days there are.
+  r = await call(env, 'POST', '/macro', { rows: { 'dates:cpi:2026': [] } });
+  ok('an empty year never replaces the days already listed', JSON.parse(env.DB.sql.prepare("SELECT body FROM macro_series WHERE id = 'dates:cpi:2026'").get().body).length > 0 && r.body.stored.includes('dates:cpi:2026'));
+  {
+    const JAN = Date.parse('2027-01-20T15:00:00Z'), FEB = Date.parse('2027-02-02T15:00:00Z'), base = (at) => ['hist:DGS2', 'hist:DGS10', 'shares:us'].map((id) => ({ id, at, empty: 0 }));
+    const dates = (at, empty) => Object.keys(M.RIDS).map((k) => ({ id: `dates:${k}:2027`, at, empty }));
+    ok('the new year\'s dates missing in January are not late', X.lateOf(base(JAN), JAN).length === 0);
+    ok('still missing in February: late', X.lateOf([...base(FEB), ...dates(FEB, 1)], FEB).length === kinds && X.lateOf(base(FEB), FEB).length === kinds);
+    ok('listed: not late; not read for three weeks: late', X.lateOf([...base(FEB), ...dates(FEB, 0)], FEB).length === 0 && X.lateOf([...base(FEB), ...dates(FEB - 22 * 24 * HR, 0)], FEB).length === kinds);
+    ok('the share counts after four days', X.lateOf([...base(JAN).slice(0, 2), { id: 'shares:us', at: JAN - 5 * 24 * HR, empty: 0 }], JAN).join() === 'shares:us');
+  }
   r = await call(env, 'POST', '/macro', { calls: { alfred: { n: 3, ms: [80, 120, 100], last: { ok: true } }, fred: { n: 2, ms: [90], last: { ok: false, status: 403, detail: 'HTTP 403' } }, nasdaq: { n: 9 } } });
   ok('the courier\'s own calls: posted without rows, counted and kept as health', r.status === 200 && !r.body.stored.length, JSON.stringify(r.body));
   r = await call(env, 'GET', '/usage');

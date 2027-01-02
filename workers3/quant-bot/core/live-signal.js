@@ -95,6 +95,14 @@ export const due = (session, tf) => {
   return k > width && (width === 1 || k % width === 1);
 };
 
+/** 2027-01-02: a daily or weekly strategy looks at its bars once, at 9:31 ET. When Alpaca or the data failed in that one
+ *  minute, an exit that was due then was dropped without a word. So a HELD position's daily check stays due for
+ *  EXIT_LATE_MIN minutes: once its exit went, closeIntent sends no second one. */
+export const EXIT_LATE_MIN = 10;
+/** Is this held position's exit check due now? */
+export const exitDue = (session, tf) => due(session, tf) ||
+  ((tf === '1d' || tf === '1w') && session.minutes > session.openMin + 1 && session.minutes <= session.openMin + EXIT_LATE_MIN && (tf === '1d' || firstDayOfWeek(session.date)));
+
 function firstDayOfWeek(date) {
   for (let d = addDays(date, -1); mondayOf(nyMidnight(d)) === mondayOf(nyMidnight(date)); d = addDays(d, -1)) if (isTradingDay(d)) return false;
   return true;
@@ -218,9 +226,10 @@ export function trailFor(position, spec, bars, { now, session } = {}) {
   if (i0 < 0) return null;
   const A = atr(raw, 14), ch = trail.find((t) => t.kind === 'chandelier'), x = ch ? extremes(raw, ch.length || 22) : null;
   const r = replayTrail(raw.slice(i0), { side: position.side, entry: position.entry, stop: position.stop0 > 0 ? position.stop0 : position.stop }, trail,
-    { atrs: A.slice(i0), hiN: x ? x.hi.slice(i0) : [], loN: x ? x.lo.slice(i0) : [] });
-  if (r.stopped != null || !r.why) return null;   // already through its stop (the broker's stop handles it), or nothing to move
-  const long = position.side !== 'short', better = long ? r.stop - position.stop : position.stop - r.stop;
+    { atrs: A.slice(i0), hiN: x ? x.hi.slice(i0) : [], loN: x ? x.lo.slice(i0) : [], held: true });
+  const long = position.side !== 'short';
+  if (!r.why || (long ? last.c <= r.stop : last.c >= r.stop)) return null;   // nothing to move, or the price is through the stop: the broker's own handles it, and none can rest there
+  const better = long ? r.stop - position.stop : position.stop - r.stop;
   return better >= minMove(A.at(-1)) - 1e-9 ? { stop: r.stop, why: r.why } : null;
 }
 
