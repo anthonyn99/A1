@@ -179,6 +179,8 @@ export const getCountFromServer = (q) => Promise.resolve({ data: () => ({ count:
 export const startAt = () => ({}); export const startAfter = () => ({}); export const endAt = () => ({}); export const endBefore = () => ({});
 export const documentId = () => '__name__';
 export const deleteField = () => DEL;
+/** A field path by its parts (the fake's paths are dotted: no dots inside a part). */
+export class FieldPath { constructor(...keys) { this.keys = keys; } }
 export const arrayUnion = (...items) => ({ __fake: 'arrayUnion', items });
 export const arrayRemove = (...items) => ({ __fake: 'arrayRemove', items });
 export const increment = (n) => ({ __fake: 'increment', n });
@@ -190,7 +192,7 @@ function doSet(ref, data, opts) {
   write(opts && (opts.merge || opts.mergeFields) ? 'setMerge' : 'set', ref.path, data, () => {
     if (Array.isArray(opts?.mergeFields)) {
       const target = fs.docs[ref.path] ||= {};
-      for (const path of opts.mergeFields) setPath(target, path, path.split('.').reduce((part, key) => part?.[key], data));
+      for (const path of opts.mergeFields) { const keys = path instanceof FieldPath ? path.keys : path.split('.'); setPath(target, keys.join('.'), keys.reduce((part, key) => part?.[key], data)); }
     }
     else if (opts && opts.merge) { if (!fs.docs[ref.path]) fs.docs[ref.path] = {}; mergeInto(fs.docs[ref.path], data); }
     else fs.docs[ref.path] = resolve(clone(data)) || {};
