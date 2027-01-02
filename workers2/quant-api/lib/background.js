@@ -1,5 +1,5 @@
 // Market background (Batch 31 TH2, A1-Priv docs/TradeHub/tax-halts.md): what the Market tab's "Fed odds" and "Fear and
-// positioning" cards are made of. Context only: nothing here reaches Helios, the Scanner or a signal.
+// positioning" cards are made of. Context only: no signal, score or Scanner rule uses it; Helios's Scouts read it as text.
 //
 //   mkt:ff    30-day fed funds futures, this month and the next 13 (Yahoo's spark, one request), closes of the last 30 sessions
 //   mkt:effr  the effective fed funds rate and its target range (New York Fed), last 40 days
