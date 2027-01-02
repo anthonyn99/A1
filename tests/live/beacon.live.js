@@ -89,7 +89,7 @@ const panel = (c) => evalJs(c, `const R=${SR}; if(!R) return 'null';
 // Settings, open and drawn (a late cloud render can close it right after boot).
 async function openSettings(c, who) {
   for (let i = 0; i < 3; i++) {
-    await evalJs(c, "var x=document.querySelector('.thset-close'); if(x&&document.getElementById('thset-overlay').style.display!=='none') x.click(); window._openSettings('" + who + "'); 1");
+    await evalJs(c, "var x=document.querySelector('.thset-close'); if(x&&document.getElementById('thset-overlay').style.display!=='none') x.click(); window._openSettings('" + who + "', 'general'); 1");
     for (let j = 0; j < 12; j++) {
       await sleep(250);
       if (await evalJs(c, "return !!document.getElementById('thset-dev-go') && document.getElementById('thset-overlay').style.display!=='none';")) return true;

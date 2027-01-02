@@ -102,7 +102,7 @@ gone.<id> = t                    a Remove waiting for that device
 
 On A1's origin, **TaskHub's main decides**. That is the one link A1 already keeps between a device and a person:
 - main `tony` or `veda`: that person's device;
-- main `none` (Settings ▸ Un-main): a **neutral** device.
+- main `none` (Settings: Main device off, or Un-main on Veda's side): a **neutral** device.
 
 A device TaskHub never claimed belongs to whoever first used it there (cached in `a1.beacon.owner`); StudyOS's origin is always Veda's. When the main changes, the record moves documents at the next check-in.
 

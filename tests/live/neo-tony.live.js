@@ -167,7 +167,7 @@ const FAR = key(far);
   await sleep(800);
 
   console.log('\nSettings → Tony\'s Neo AI');
-  await js(`_thNeo.cancel(); window._openSettings('tony'); 1`);
+  await js(`_thNeo.cancel(); window._openSettings('tony', 'neo'); 1`);
   ok('the section is there: microphone, voice, typed replies', await until(`document.getElementById('tns-mic') && document.getElementById('tns-voice') && document.getElementById('tns-typed')`, 3000));
   ok('…with Shruti\'s voices, his current one selected', await js(`var s=document.getElementById('tns-voice'); return s.options.length === 20 && s.value === 'en-GB-RyanNeural';`));
   await js(`var s=document.getElementById('tns-voice'); s.value='en-GB-SoniaNeural'; s.dispatchEvent(new Event('change',{bubbles:true})); document.getElementById('tns-typed').click(); 1`);

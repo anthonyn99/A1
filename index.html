@@ -6173,7 +6173,7 @@ try{ if(localStorage.getItem('td6_mainDash')==='veda') document.getElementById('
 #th-boot-loader.th-boot-hide{opacity:0;pointer-events:none;}
 </style>
 <!-- Tony's TaskHub look (docs/TaskHub/tony-look.md). After every <style> above, which it overrides. -->
-<link rel="stylesheet" href="TaskHub/tony-look.css?v=20270101c">
+<link rel="stylesheet" href="TaskHub/tony-look.css?v=20270101d">
 <!-- ── Shared Tony App Nav Bar ── -->
 <div id="tony-app-nav">
   <div id="tony-app-nav-inner">
@@ -6625,6 +6625,75 @@ function thSeriesNotifyEdit(data,rid,cutoffKey,item){
   });
   return{next,definer,seriesId};
 }
+// The dates a repeat rule lands on, after `fromKey` and through `end` (a Date).
+// anchorDay keeps a monthly or yearly repeat on its own day (Jan 31 → Feb 28 → Mar 31).
+function thRuleDates(rule,fromKey,end,anchorDay){
+  const [y0,m0,d0]=fromKey.split("-").map(Number),out=[];
+  const add=dt=>{const k=dkey(dt.getFullYear(),dt.getMonth(),dt.getDate());if(k>fromKey&&dt<=end)out.push(k);};
+  if(rule.mode==="daily"||rule.mode==="weekly"){
+    for(const c=new Date(y0,m0-1,d0+1);c<=end;c.setDate(c.getDate()+1))if(rule.mode==="daily"||(rule.days||[]).includes(toMonIdx(c.getDay())))add(c);
+  } else if(rule.mode==="monthly"||rule.mode==="annually"){
+    const step=rule.mode==="monthly"?1:12;
+    for(let i=step;i<=600;i+=step){const y=y0+Math.floor((m0-1+i)/12),m=(m0-1+i)%12,dt=new Date(y,m,Math.min(anchorDay||d0,dimM(y,m)));if(dt>end)break;add(dt);}
+  }
+  return out;
+}
+const thSeriesKeys=(data,rid)=>Object.keys(data||{}).filter(k=>/^\d{4}-\d{2}-\d{2}$/.test(k)&&Array.isArray(data[k])&&data[k].some(t=>t&&t.repeatId===rid)).sort();
+const thAnchorDay=(keys)=>Math.max(...keys.map(k=>Number(k.slice(8))));
+// When a series really ends: its stored "until", unless dates before that are
+// missing at the end (rows were never made, or "all future" was deleted); then
+// its last date. The editor shows this, so what it says is what the days hold.
+function thSeriesEnd(data,item){
+  if(!item||!item.repeatId||!item.repeatEndDate)return item&&item.repeatEndDate||null;
+  const keys=thSeriesKeys(data,item.repeatId);if(!keys.length)return item.repeatEndDate;
+  const last=keys[keys.length-1],row=data[last].find(t=>t&&t.repeatId===item.repeatId),e=row.repeatEndDate||item.repeatEndDate;
+  const gap=thRuleDates({mode:row.repeat,days:row.repeatDays},last,new Date(e.year,e.month,e.day),thAnchorDay(keys)).length;
+  if(!gap)return e;
+  const [y,m,d]=last.split("-").map(Number);return{year:y,month:m-1,day:d};
+}
+// Change a repeating item's rule (its end date, or how often) from `fromKey` on.
+// Dates it still falls on keep their row as it is (done, place, id); dates it no
+// longer falls on lose theirs unless done; new dates get a copy of `item`. Moving
+// only the end adds dates only after the last one, so a date deleted on purpose
+// stays deleted. Pure: returns {next, definer (the reminder's row, or null)}.
+function thSeriesRuleEdit(data,rid,fromKey,item,rule){
+  const next={...data},keys=thSeriesKeys(next,rid),end=new Date(rule.endDate.year,rule.endDate.month,rule.endDate.day);
+  const had=keys.length?thAnchorDay(keys):0,anchor=rule.changed?0:had;
+  const spec={repeat:rule.mode,repeatDays:rule.days,repeatEndDate:rule.endDate};
+  const want=thRuleDates(rule,fromKey,end,anchor),wanted=new Set(want);
+  const endKey=dkey(end.getFullYear(),end.getMonth(),end.getDate());
+  keys.forEach(k=>{
+    if(k<fromKey)return;
+    const keep=k===fromKey||(rule.changed?wanted.has(k):k<=endKey);
+    const arr=next[k].filter(t=>!t||t.repeatId!==rid||keep||t.done).map(t=>t&&t.repeatId===rid?{...t,...spec,repeatSpanDays:undefined}:t);
+    if(arr.length)next[k]=arr;else delete next[k];
+  });
+  const last=keys.length?keys[keys.length-1]:fromKey,have=new Set(keys);
+  const at=item.notifyAt?new Date(item.notifyAt):null;
+  want.forEach(k=>{
+    if(have.has(k)||(!rule.changed&&k<last))return;
+    const [y,m,d]=k.split("-").map(Number);
+    const row={...item,...spec,id:uid(),repeatId:rid,done:false,notifyRepeat:"none",notifyRepeatDays:[],notifyRepeatId:null};
+    delete row._notifyView;
+    if(at){row.notifyAt=new Date(y,m-1,d,at.getHours(),at.getMinutes(),0,0).toISOString();row._notifyView=true;}   // a badge: the series rings (see pushOcc)
+    next[k]=[...(next[k]||[]),row];
+  });
+  // The reminder: the series' own row carries it, and it follows a new cadence.
+  let definer=null;
+  if(at){
+    const all=thSeriesKeys(next,rid),isDef=t=>t&&t.repeatId===rid&&t.notifyAt&&t.notifyRepeat&&t.notifyRepeat!=="none"&&!t._notifyView;
+    let dk=null;all.forEach(k=>{if(next[k].some(isDef)&&(dk===null||k<=fromKey))dk=k;});
+    const lost=dk===null;if(lost)dk=all.find(k=>k>=fromKey)||null;
+    if(dk)next[dk]=next[dk].map(t=>{
+      if(!t||t.repeatId!==rid||(lost?definer:!isDef(t)))return t;
+      const nt={...t};delete nt._notifyView;
+      if(lost||rule.changed){nt.notifyRepeat=rule.mode;nt.notifyRepeatDays=rule.mode==="weekly"?rule.days:[];}
+      nt.notifyRepeatId=nt.notifyRepeatId||findSeriesNotifyId(data,item)||uid();
+      definer=nt;return nt;
+    });
+  }
+  return{next,definer};
+}
 // Max "Until" horizon per repeat mode (years from today). Daily is capped at 2yr
 // because every occurrence is pre-expanded into the single Firestore dashboard
 // doc (1 MiB limit) — 3yr of daily risks overflow. Weekly/monthly (few hundred /
@@ -6994,7 +7063,7 @@ function ItemModal(props){
   const{open,onClose,onSave,T}=props;
   const shown=tkLinger(open,130),last=useRef(props);
   if(open)last.current=props;
-  const{initial,startDateKey}=open?props:last.current;
+  const{initial,startDateKey,data}=open?props:last.current;
   const CC=CC_DARK;
   const[type,setType]=useState("task");const[title,setTitle]=useState("");const[cat,setCat]=useState("");
   const[time,setTime]=useState("");const[repeat,setRepeat]=useState("none");
@@ -7004,6 +7073,7 @@ function ItemModal(props){
   const[notifyRepeat,setNotifyRepeat]=useState("none");const[notifyRepeatDays,setNotifyRepeatDays]=useState([]);
   // AI prep (the TH-PREP block): same fields as Veda's, on the item itself.
   const[aiPrep,setAiPrep]=useState(false);const[aiNote,setAiNote]=useState("");const[aiSite,setAiSite]=useState("");
+  const openEnd=React.useRef(null);   // the end date the editor opened with
   const[sec,setSec]=useState("");   // which row of details is open: repeat | remind
   // Seeded in a LAYOUT effect, before the browser paints: as a plain effect
   // the window first drew with the last tab it showed (Task) and switched to
@@ -7022,6 +7092,7 @@ function ItemModal(props){
     const now2=new Date();
     const _my=thRepeatMaxYears(initial?.altSeqId?"altSeq":(initial?.repeat||"daily"));
     const maxEnd=new Date(now2.getFullYear()+_my,now2.getMonth(),now2.getDate());
+    openEnd.current=null;
     if(startDateKey&&!initial?.repeatEndDate){
       const p=startDateKey.split("-");const sd=new Date(parseInt(p[0]),parseInt(p[1])-1,parseInt(p[2]));
       sd.setDate(sd.getDate()+14);
@@ -7029,9 +7100,11 @@ function ItemModal(props){
       setEndDate({month:def.getMonth(),day:def.getDate(),year:def.getFullYear()});
     } else if(initial?.repeatEndDate){
       // Clamp existing end date to this mode's max horizon when re-opening
-      const ed=new Date(initial.repeatEndDate.year,initial.repeatEndDate.month,initial.repeatEndDate.day);
+      const e0=initial.repeatSpanDays?initial.repeatEndDate:thSeriesEnd(data,initial);
+      const ed=new Date(e0.year,e0.month,e0.day);
       const clamped=ed>maxEnd?maxEnd:ed;
-      setEndDate({month:clamped.getMonth(),day:clamped.getDate(),year:clamped.getFullYear()});
+      openEnd.current={month:clamped.getMonth(),day:clamped.getDate(),year:clamped.getFullYear()};
+      setEndDate(openEnd.current);
     } else {setEndDate({month:now2.getMonth(),day:now2.getDate(),year:now2.getFullYear()});}
     setSec("");
   },[open,initial,startDateKey]);
@@ -7062,6 +7135,13 @@ function ItemModal(props){
     // the series kept ringing at the old time on every other date.
     const _hm=iso=>{if(!iso)return"";const d=new Date(iso);return d.getHours()+":"+d.getMinutes();};
     const notifyChanged=!!(initial?.id&&wasRepeating&&isNowRepeating&&!wasAltSeq&&_hm(item.notifyAt)!==_hm(initial.notifyAt));
+    // A new end date, or a new "how often", on a repeating task: the days follow it
+    // from this one on (thSeriesRuleEdit).
+    const cadenceChanged=repeatMode!==initial?.repeat||(repeatMode==="weekly"&&[...repeatDays].sort().join()!==[...(initial?.repeatDays||[])].sort().join());
+    const _oe=openEnd.current;
+    const rule=initial?.id&&wasRepeating&&isNowRepeating&&!wasAltSeq&&repeat!=="span"&&!initial.repeatSpanDays&&repeatEnd&&
+      (cadenceChanged||!_oe||_oe.year!==repeatEnd.year||_oe.month!==repeatEnd.month||_oe.day!==repeatEnd.day)
+      ?{ruleEdit:true,changed:cadenceChanged,mode:repeatMode,days:repeatDays,endDate:repeatEnd}:null;
     // Untouched, a later occurrence's reminder stays a display-only badge of the
     // series — re-saving it must not turn it into a second, one-off push.
     if(initial?._notifyView&&!notifyChanged&&item.notifyAt){item._notifyView=true;item.notifyRepeat="none";item.notifyRepeatDays=[];item.notifyRepeatId=null;}
@@ -7072,7 +7152,9 @@ function ItemModal(props){
     } else if(initial?.id&&wasRepeating&&((repeat==="span"&&initial.repeatSpanDays!==Number(spanDays))||(initial.repeatSpanDays&&repeat!=="span"))){
       onSave(startDateKey,item,{mode:repeatMode,days:repeatDays,endDate:repeatEnd,replaceSeries:true});onClose();
     } else if(titleChanged||typeChanged||notifyChanged){
-      onSave(startDateKey,notifyChanged?{...item,_notifyEdit:true}:item,"titleEditChoice");
+      onSave(startDateKey,{...item,...(notifyChanged?{_notifyEdit:true}:{}),...(rule?{_rule:rule}:{})},"titleEditChoice");
+    } else if(rule){
+      onSave(startDateKey,item,rule);onClose();
     } else if(!isNowRepeating||!repeatEnd){
       onSave(startDateKey,item,null);onClose();
     } else if(initial?.id&&wasRepeating){
@@ -10023,6 +10105,14 @@ function App(){
       setMo(false);setEi(null);
       return;
     }
+    if(ri&&ri.ruleEdit){
+      const put=d=>thSeriesRuleEdit({...d,[dk2]:(d[dk2]||[]).map(t=>t&&t.id===item.id?item:t)},item.repeatId,dk2,item,ri);
+      setData(prev=>put(prev).next);
+      // Same inputs, same answer: the updater above may not have run yet.
+      const{definer}=put((stateRef.current&&stateRef.current.data)||{});
+      if(definer&&window.thScheduleNotif)window.thScheduleNotif({...definer,dashboard:'tony'});
+      return;
+    }
     // Effective reminder cadence for a repeating-task expansion. A repeating task
     // must keep its reminder on EVERY future occurrence, not just the first. The
     // reminder recurs together with the task: if the user set an explicit notify
@@ -10131,14 +10221,16 @@ function App(){
       } else {
         // Detach this occurrence: new id, strip repeat group membership
         const detached={...item,id:_newId,repeat:"none",repeatId:undefined,repeatDays:undefined,repeatEndDate:undefined};
+        delete detached._notifyEdit;delete detached._rule;
         if(item._notifyEdit){
           // Its reminder becomes a one-off for this day; the series is untouched.
-          delete detached._notifyEdit;delete detached._notifyView;
+          delete detached._notifyView;
           detached.notifyRepeat="none";detached.notifyRepeatDays=[];detached.notifyRepeatId=null;
         }
         if(idx>=0)arr[idx]=detached;else arr.push(detached);
       }
-      const out={...prev,[dateKey]:arr};
+      let out={...prev,[dateKey]:arr};
+      if(item._rule&&_old&&!isAltSeq)out=thSeriesRuleEdit(out,_old.repeatId,dateKey,_old,item._rule).next;   // the other days still follow the new repeat
       return _wasDef?thSeriesNotifyEdit(out,_old.repeatId,_ndKey,_old).next:out;
     });
     if(item._notifyEdit&&!isAltSeq){
@@ -10166,6 +10258,9 @@ function App(){
     const cutoff=new Date(dateKey);
     const _t=new Date(),_tk=dkey(_t.getFullYear(),_t.getMonth(),_t.getDate());
     const _ncut=dateKey<_tk?dateKey:_tk;
+    // A new repeat rule saved together with the title or the reminder time.
+    const ruleEdit=d=>{const row=item._rule&&item.repeatId&&(d[dateKey]||[]).find(t=>t&&t.id===item.id);return row?thSeriesRuleEdit(d,item.repeatId,dateKey,row,item._rule):{next:d,definer:null};};
+    const withRule=d=>ruleEdit(d).next;
     setData(prev=>{
       const next={...prev};
       if(isAltSeq){
@@ -10203,16 +10298,20 @@ function App(){
         // A changed reminder moves the whole series from this date on — from
         // today when the edited date is ahead, since the cloud series has no end:
         // the dates in between would otherwise be left with no reminder at all.
-        if(item._notifyEdit&&rid)return thSeriesNotifyEdit(next,rid,_ncut,item).next;
+        const ruled=withRule(next);
+        return item._notifyEdit&&rid?thSeriesNotifyEdit(ruled,rid,_ncut,item).next:ruled;
       }
       return next;
     });
     // Arm (or cancel) the moved series. Computed again from the ref because the
     // updater above may not have run yet; same inputs, same answer.
     if(!isAltSeq&&item._notifyEdit&&item.repeatId){
-      const r=thSeriesNotifyEdit((stateRef.current&&stateRef.current.data)||{},item.repeatId,_ncut,item);
+      const r=thSeriesNotifyEdit(withRule((stateRef.current&&stateRef.current.data)||{}),item.repeatId,_ncut,item);
       if(r.definer&&window.thScheduleNotif)window.thScheduleNotif({...r.definer,dashboard:'tony'});
       else if(!r.definer&&r.seriesId&&window.thCancelNotif){try{window.thCancelNotif(item.id,r.seriesId);}catch(e){}}
+    } else if(!isAltSeq&&item._rule){
+      const{definer}=ruleEdit((stateRef.current&&stateRef.current.data)||{});
+      if(definer&&window.thScheduleNotif)window.thScheduleNotif({...definer,title:item.title,dashboard:'tony'});
     }
     setTitleEditConfirm(null);
   },[titleEditConfirm,setData]);
@@ -10807,7 +10906,7 @@ function App(){
       // program, not from a hidden edit-mode link down here.
 
     thPrepOpen&&tkE(ThPrepPanel,{T,item:(data[thPrepOpen.dateKey]||[]).find(x=>x.id===thPrepOpen.id),dateKey:thPrepOpen.dateKey,onClose:()=>setThPrepOpen(null)}),
-    tkE(ItemModal,{open:mo,onClose:()=>{setMo(false);setEi(null);},onSave:savItem,initial:ei,startDateKey:mdt,T}),
+    tkE(ItemModal,{open:mo,onClose:()=>{setMo(false);setEi(null);},onSave:savItem,initial:ei,startDateKey:mdt,data,T}),
 
     React.createElement(ConfirmDeleteModal,{open:!!delConfirm,onClose:()=>setDelConfirm(null),onConfirm:delAllFuture,onThis:delThisOnly,T,isAltSeq:!!(delConfirm?.item?.altSeqId)}),
     React.createElement(ConfirmEditTitleModal,{open:!!titleEditConfirm,onClose:()=>setTitleEditConfirm(null),onThisOnly:titleEditThisOnly,onAllFuture:titleEditAllFuture,T,isAltSeq:!!(titleEditConfirm?.isAltSeq)}),
@@ -17560,20 +17659,9 @@ ReactDOM.render(RC(App),document.getElementById("vr-root"));
     const main=localStorage.getItem("td6_mainDash");
     const thBtn=document.getElementById("th-setmain-btn");
     const vdBtn=document.getElementById("vd-setmain-btn");
-    const thUn=document.getElementById("th-unmain-btn");
     const vdUn=document.getElementById("vd-unmain-btn");
-    if(thUn)thUn.style.display=main==="tony"?"inline-flex":"none";
     if(vdUn)vdUn.style.display=main==="veda"?"inline-flex":"none";
-    const thBd="#45454c";
-    const thAc="#c0aeea";   // MAGI purple (theme overhaul, docs/Theme/theme-overhaul-plan.md)
-    if(thBtn){
-      thBtn.textContent=main==="tony"?"Main":"Set as main";
-      const isTony=main==="tony";
-      // MAGI's selected state: a 16% accent wash with the light accent label.
-      thBtn.style.background=isTony?"rgba(192,174,234,0.16)":"transparent";
-      thBtn.style.color=isTony?"#dbd0f5":thAc;
-      thBtn.style.borderColor=isTony?thAc:thBd;
-    }
+    if(thBtn)thBtn.setAttribute("aria-checked",main==="tony"?"true":"false");   // a switch in Settings
     if(vdBtn){
       const isVeda=main==="veda";
       vdBtn.textContent=isVeda?"Main":"Set as main";
@@ -19746,7 +19834,7 @@ window.showTonyJournal = function() {
   if(tni && !document.getElementById('tj-nav-title')) {
     var titleEl = document.createElement('div');
     titleEl.id = 'tj-nav-title';
-    titleEl.style.cssText = 'position:absolute;left:clamp(12px,3vw,24px);top:50%;transform:translateY(-50%);white-space:nowrap;pointer-events:none;line-height:1.2;';
+    titleEl.style.cssText = 'position:absolute;left:clamp(12px,3vw,24px);top:10px;pointer-events:none;';
     titleEl.innerHTML = '<span class="suite-title th-wordmark"><span class="a1-app-ic" data-a1-app="journal"></span>T&#39;s Notebook</span>'; if (window.A1Head) A1Head.fill(titleEl);
     tni.insertBefore(titleEl, tni.firstChild);
   }
@@ -23948,13 +24036,15 @@ function scheduleReapply(){
 // wide screens) to LifeHub's launcher on Tony's side, the dropdown on Veda's. Measures with buttons shown, then
 // toggles a force class. Never relies only on fixed media-query breakpoints.
 // ════════════════════════════════════════════════════════════════════════════
-// Right edge (viewport X) of the left-hand program title that the program
-// buttons must never overlap: TaskHub's own title is measured (nothing but the
-// title shares that row), Notebook's is a fixed width.
+// Right edge (viewport X) the program buttons must never pass: the end of the
+// title "Tony's TaskHub", in Notebook too (its own title is shorter). One edge for
+// both, so the buttons keep the same size and place when he switches.
+var _titleEnd=261;   // from the bar's left side; measured whenever TaskHub is on screen
 function tonyLeftZoneRight(){
-  if(window._tnCurApp!=='taskhub') return 185;
+  var left=document.getElementById('tony-app-nav-inner').getBoundingClientRect().left;
   var t=document.querySelector('#root .th-wordmark'),r=t&&t.getBoundingClientRect();
-  return r&&r.width?r.right+16:260;
+  if(r&&r.width) _titleEnd=r.right-left;
+  return left+_titleEnd+16;
 }
 // 900px and under, the page's name (Tony's TaskHub, T's Notebook) opens LifeHub.
 // Tony, 2027-01-01: no separate launcher button there.
@@ -24170,44 +24260,11 @@ if(document.readyState==='loading'){
 .thset-grip{flex:0 0 auto;cursor:grab;color:#7a7a88;opacity:.6;font-size:14px;line-height:1;letter-spacing:-3px;padding:4px 2px;touch-action:none;user-select:none;-webkit-user-select:none;}
 .thset-grip:active{cursor:grabbing;}
 #thset-box.veda .thset-grip{color:#8D769A;}
-/* Tony's settings: MAGI's sheet (magi.html .sheet-box / .sheet-hd / .sheet-in).
-   Scoped to :not(.veda) so Veda's box keeps every rule above. */
-#thset-overlay:has(#thset-box:not(.veda)){background:rgba(0,0,0,.62);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);}
-#thset-box:not(.veda){border-color:rgba(255,255,255,.06);border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.5);}
-#thset-box:not(.veda) .thset-hdr{border-bottom-color:rgba(255,255,255,.06);}
-#thset-box:not(.veda) .thset-title{font-family:'Manrope',system-ui,sans-serif;font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:#dbd0f5;}
-#thset-box:not(.veda) .thset-sec + .thset-sec{border-top-color:rgba(255,255,255,.06);}
-/* Section headers stand out (Tony, 2026-11-09: "bolder, more standout"): MAGI panel
-   titles in Manrope 800, his light purple, with a short accent bar. Veda's (asked the
-   same day) keep her font, in her mauve. */
-#thset-box:not(.veda) .thset-sec-title{display:flex;align-items:center;gap:8px;font-family:'Manrope','Inter',system-ui,sans-serif;font-size:11.5px;font-weight:800;letter-spacing:2px;opacity:1;color:#dbd0f5;margin-bottom:14px;}
-#thset-box:not(.veda) .thset-sec-title::before{content:'';flex:0 0 auto;width:3px;height:13px;border-radius:2px;background:#c0aeea;}
+/* Tony's Settings: #thset-box.set in TaskHub/tony-look.css. */
 #thset-box.veda .thset-sec-title{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:800;letter-spacing:2px;opacity:1;color:#C9B3D9;margin-bottom:14px;}
 #thset-box.veda .thset-sec-title::before{content:'';flex:0 0 auto;width:3px;height:13px;border-radius:2px;background:#8D769A;}
-#thset-box:not(.veda) .thset-row{border-radius:6px;border-color:rgba(255,255,255,.06);background:#2c2c31;}
-#thset-box:not(.veda) .thset-pill.locked{background:color-mix(in srgb,#c0aeea 16%,transparent);color:#dbd0f5;border-color:#c0aeea;}
-#thset-box:not(.veda) .thset-pill.unlocked{background:transparent;color:#8d8d94;border-color:#45454c;}
-#thset-box:not(.veda) .thset-mini{border-color:#45454c;color:#c0aeea;border-radius:6px;font-size:10px;letter-spacing:1px;text-transform:uppercase;}
-#thset-box:not(.veda) .thset-mini:hover{border-color:#c0aeea;color:#c0aeea;}
-#thset-box:not(.veda) .thset-mini.danger{color:#d68a7c;}
-#thset-box:not(.veda) .thset-mini.danger:hover{border-color:#d68a7c;}
-#thset-box:not(.veda) .thset-input{background:#1a1a1d;border-color:#45454c;border-radius:6px;}
-#thset-box:not(.veda) .thset-input:focus{border-color:#c0aeea;box-shadow:0 0 0 3px rgba(192,174,234,.16);}
-#thset-box:not(.veda) .thset-btn{border-radius:6px;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;}
-#thset-box:not(.veda) .thset-btn:hover{opacity:1;box-shadow:0 0 0 3px rgba(192,174,234,.22);}
-#thset-box:not(.veda) .thset-close:hover{background:#34343a;}
 /* action cluster wraps below the label on narrow rows instead of overflowing */
 .thset-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
-/* Tony's External Links (LifeHub): Shown / Hidden pill, dimmed hidden rows */
-.thset-sec-note{font-size:11px;font-weight:500;color:#8d8d94;margin:-6px 0 12px;line-height:1.4;}
-.thset-vis{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:5px 10px;border-radius:6px;
-  cursor:pointer;border:1px solid #45454c;background:transparent;color:#8d8d94;white-space:nowrap;flex-shrink:0;
-  display:inline-flex;align-items:center;gap:5px;font-family:inherit;transition:border-color .15s,color .15s;}
-.thset-vis.on{color:#dbd0f5;border-color:color-mix(in srgb,#c0aeea 55%,#45454c);}
-.thset-vis:hover{border-color:#c0aeea;color:#dbd0f5;}
-.thset-vis:focus-visible{outline:2px solid #c0aeea;outline-offset:2px;}
-.thset-link-row.thset-off .thset-label,.thset-link-row.thset-off .thset-url{opacity:.45;}
-@media(pointer:coarse){.thset-vis,#thset-box:not(.veda) .thset-mini{min-height:34px;padding-left:12px;padding-right:12px;}}
 .thset-link-row{flex-wrap:wrap;row-gap:8px;}
 /* Backup — one row that opens into this device's backup stats. The card IS a
    .thset-row, so it takes each side's row look (Tony's MAGI rows, Veda's). */
@@ -24351,6 +24408,11 @@ function suiteApp(profile){
 }
 
 // ── Modal builders ──
+// Tony's row: a name, a line under it, and its control at the right.
+function setRow(name,sub,control){
+  return '<div class="thset-row"><div class="set-txt"><span class="thset-label">'+name+'</span>'+
+    (sub?'<span class="set-sub">'+sub+'</span>':'')+'</div>'+control+'</div>';
+}
 var _curProfile='tony';
 var _lockPoll=null;
 
@@ -24394,21 +24456,31 @@ function renderSuiteLock(container,profile){
 }
 
 // ── "Main device" row — the header's old Main/Un-main pair, now living here ──
-// Same ids (th-setmain-btn/th-unmain-btn for Tony, vd-setmain-btn/vd-unmain-btn
-// for Veda) as before the move, so window._updateMainDashBtn (which paints
+// Tony's is one switch (th-setmain-btn); Veda's keeps its two buttons
+// (vd-setmain-btn/vd-unmain-btn), with the same ids as before the move, so window._updateMainDashBtn (which paints
 // these purely by id, on every "Set as main"/"Un-main" click and on load) keeps
 // driving them with zero changes. Only their home moved — into Settings, next
 // to the suite lock they now sit beside — not their wiring.
 function renderMainDeviceRow(container,profile){
   container.innerHTML='';
-  var isTony=profile==='tony';
+  if(profile==='tony'){
+    container.innerHTML=setRow('Main device','Reminders and plan notifications arrive on this device.',
+      '<button type="button" class="tk-tgl" id="th-setmain-btn" role="switch" aria-checked="false" aria-label="Main device"></button>');
+    document.getElementById('th-setmain-btn').addEventListener('click',function(){
+      if(localStorage.getItem('td6_mainDash')==='tony'){ if(window._thUnsetMainDash) window._thUnsetMainDash(); return; }   // asks first
+      localStorage.setItem('td6_mainDash','tony');
+      if(window._updateMainDashBtn) window._updateMainDashBtn();
+    });
+    if(window._updateMainDashBtn) window._updateMainDashBtn();
+    return;
+  }
   var accent=ACCENT[profile];
   var row=document.createElement('div'); row.className='thset-row';
   var lab=document.createElement('div'); lab.className='thset-label'; lab.textContent='Main device';
   var wrap=document.createElement('div'); wrap.style.cssText='display:flex;align-items:center;gap:6px;flex-shrink:0;';
 
   var setBtn=document.createElement('button');
-  setBtn.type='button'; setBtn.id=isTony?'th-setmain-btn':'vd-setmain-btn';
+  setBtn.type='button'; setBtn.id='vd-setmain-btn';
   setBtn.style.cssText='border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.5px;padding:5px 11px;height:auto;box-sizing:border-box;cursor:pointer;font-family:inherit;white-space:nowrap;transition:all .15s;background:transparent;border:1px solid #2a2a34;color:'+accent+';';
   setBtn.addEventListener('mouseenter',function(){ setBtn.style.borderColor=accent; });
   setBtn.addEventListener('mouseleave',function(){ setBtn.style.borderColor=localStorage.getItem('td6_mainDash')===profile?accent:'#2a2a34'; });
@@ -24418,7 +24490,7 @@ function renderMainDeviceRow(container,profile){
   });
 
   var unBtn=document.createElement('button');
-  unBtn.type='button'; unBtn.id=isTony?'th-unmain-btn':'vd-unmain-btn';
+  unBtn.type='button'; unBtn.id='vd-unmain-btn';
   unBtn.title='Stop using this device as a main TaskHub device';
   unBtn.textContent='Un-main';
   unBtn.style.cssText='display:none;align-items:center;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.5px;padding:5px 11px;height:auto;box-sizing:border-box;cursor:pointer;font-family:inherit;white-space:nowrap;transition:all .15s;background:transparent;border:1px solid #2a2a34;color:#7a7a88;';
@@ -24431,34 +24503,32 @@ function renderMainDeviceRow(container,profile){
   container.appendChild(row);
   if(window._updateMainDashBtn) window._updateMainDashBtn();
 
-  // Veda-only: marks this device as one of Veda's own, so the daily rules gate
+  // Marks this device as one of Veda's own, so the daily rules gate
   // (maybeShowDaily) will run here. Deliberately a manual tap, never an
   // auto-claim like td6_mainDash above — auto-claiming this one is exactly
   // what let Tony's device trigger Veda's gate by opening her profile view.
   // Plain localStorage, outside SK/buildVdPayload, so it never syncs and can
   // never be set from another device.
-  if(!isTony){
-    var ownRow=document.createElement('div'); ownRow.className='thset-row';
-    var ownLab=document.createElement('div'); ownLab.className='thset-label'; ownLab.textContent='Rules gate device';
-    var ownBtn=document.createElement('button');
-    ownBtn.type='button'; ownBtn.id='vd-owndevice-btn';
-    ownBtn.style.cssText='border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.5px;padding:5px 11px;height:auto;box-sizing:border-box;cursor:pointer;font-family:inherit;white-space:nowrap;transition:all .15s;border:1px solid #2a2a34;';
-    var paintOwnBtn=function(){
-      var mine=localStorage.getItem('td6_vedaOwnDevice')==='1';
-      ownBtn.textContent=mine?'This is my device':'Mark as my device';
-      ownBtn.style.background=mine?accent:'transparent';
-      ownBtn.style.color=mine?'#fff':accent;
-      ownBtn.style.borderColor=mine?accent:'#2a2a34';
-    };
-    ownBtn.addEventListener('click',function(){
-      var mine=localStorage.getItem('td6_vedaOwnDevice')==='1';
-      localStorage.setItem('td6_vedaOwnDevice',mine?'0':'1');
-      paintOwnBtn();
-    });
+  var ownRow=document.createElement('div'); ownRow.className='thset-row';
+  var ownLab=document.createElement('div'); ownLab.className='thset-label'; ownLab.textContent='Rules gate device';
+  var ownBtn=document.createElement('button');
+  ownBtn.type='button'; ownBtn.id='vd-owndevice-btn';
+  ownBtn.style.cssText='border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.5px;padding:5px 11px;height:auto;box-sizing:border-box;cursor:pointer;font-family:inherit;white-space:nowrap;transition:all .15s;border:1px solid #2a2a34;';
+  var paintOwnBtn=function(){
+    var mine=localStorage.getItem('td6_vedaOwnDevice')==='1';
+    ownBtn.textContent=mine?'This is my device':'Mark as my device';
+    ownBtn.style.background=mine?accent:'transparent';
+    ownBtn.style.color=mine?'#fff':accent;
+    ownBtn.style.borderColor=mine?accent:'#2a2a34';
+  };
+  ownBtn.addEventListener('click',function(){
+    var mine=localStorage.getItem('td6_vedaOwnDevice')==='1';
+    localStorage.setItem('td6_vedaOwnDevice',mine?'0':'1');
     paintOwnBtn();
-    ownRow.appendChild(ownLab); ownRow.appendChild(ownBtn);
-    container.appendChild(ownRow);
-  }
+  });
+  paintOwnBtn();
+  ownRow.appendChild(ownLab); ownRow.appendChild(ownBtn);
+  container.appendChild(ownRow);
 }
 
 function renderLockList(container,profile){
@@ -24471,7 +24541,7 @@ function renderLockList(container,profile){
 
 // Custom buttons in the SAME order as the header (live), each with a drag grip
 // and edit/delete. Veda's carry a lock pill (lockable like programs). Tony's
-// are his LifeHub list, in LifeHub's order, with a Shown/Hidden pill instead:
+// are his LifeHub list, in LifeHub's order, with a show/hide switch instead:
 // they have no lock (each program has its own).
 function orderedLinks(profile){
   var links=(window._navGetLinks?window._navGetLinks(profile):[]);
@@ -24507,22 +24577,32 @@ function renderLinkList(container,profile){
     var lab=document.createElement('div'); lab.className='thset-label'; lab.textContent=l.label;
     if(l.color) lab.style.color=l.color;
     var url=document.createElement('div'); url.className='thset-url'; url.textContent=l.url; url.style.overflow='hidden'; url.style.textOverflow='ellipsis'; url.style.whiteSpace='nowrap';
+    if(profile==='tony'){
+      col.className='set-txt'; col.style.cssText=''; lab.style.color='';
+      if(l.color){ var dot=document.createElement('i'); dot.className='set-dot'; dot.style.background=l.color; lab.insertBefore(dot,lab.firstChild); }
+    }
     col.appendChild(lab); col.appendChild(url);
 
     var pill=null;
     if(profile==='tony'){
-      // Shown / Hidden: LifeHub's "Show in LifeHub" switch, which also decides
+      // The switch is LifeHub's "Show in LifeHub" switch, which also decides
       // whether the button is in this header. A program on the PC is shown
       // only where it can start (Windows), so say so on other devices.
       if(l.hidden) row.classList.add('thset-off');
       pill=document.createElement('button'); pill.type='button';
-      pill.className='thset-vis '+(l.hidden?'off':'on');
-      pill.setAttribute('aria-pressed',l.hidden?'false':'true');
-      pill.innerHTML=eyeSvg(!l.hidden)+'<span>'+(l.hidden?'Hidden':'Shown')+'</span>';
+      pill.className='tk-tgl';
+      pill.setAttribute('role','switch');
+      pill.setAttribute('aria-checked',l.hidden?'false':'true');
+      pill.setAttribute('aria-label','Show '+l.label);
       pill.title=l.hidden?'Show in the header and in LifeHub':'Hide from the header and from LifeHub';
       pill.addEventListener('click',function(e){
         e.stopPropagation();
-        if(window._navUpdateLink) window._navUpdateLink(profile,l.id,{hidden:!l.hidden});
+        var hide=pill.getAttribute('aria-checked')==='true';
+        pill.setAttribute('aria-checked',hide?'false':'true'); row.classList.toggle('thset-off',hide);
+        // Saving redraws the rows, so it waits for the switch to finish sliding.
+        clearTimeout(pill._t); pill._t=setTimeout(function(){
+          if(window._navUpdateLink) window._navUpdateLink(profile,l.id,{hidden:hide});
+        },220);
       });
       if(!l.hidden&&!l.inHeader){ var note=document.createElement('div'); note.className='thset-url'; note.textContent='Opens on a Windows PC only'; col.appendChild(note); }
     } else {
@@ -24547,6 +24627,9 @@ function renderLinkList(container,profile){
 
     var edit=document.createElement('button'); edit.className='thset-mini'; edit.textContent='Edit';
     var del=document.createElement('button'); del.className='thset-mini danger'; del.textContent='Delete';
+    if(profile==='tony'&&window.TNI) [[edit,'pencil','Edit '],[del,'trash','Delete ']].forEach(function(b){
+      b[0].innerHTML=TNI[b[1]]; b[0].title=b[2].trim(); b[0].setAttribute('aria-label',b[2]+l.label);
+    });
     edit.addEventListener('click',function(e){ e.stopPropagation(); startEdit(row,profile,l); });
     del.addEventListener('click',async function(e){
       e.stopPropagation();
@@ -24557,7 +24640,7 @@ function renderLinkList(container,profile){
     });
 
     var actions=document.createElement('div'); actions.className='thset-actions';
-    actions.appendChild(pill); actions.appendChild(edit); actions.appendChild(del);
+    (profile==='tony'?[edit,del,pill]:[pill,edit,del]).forEach(function(b){ actions.appendChild(b); });
 
     if(grip) row.appendChild(grip);
     row.appendChild(col); row.appendChild(actions);
@@ -24631,7 +24714,7 @@ function attachSettingsDrag(grip,row,container,profile){
 
 function startEdit(row,profile,l){
   row.innerHTML='';
-  row.classList.remove('thset-off');
+  row.classList.remove('thset-off'); row.classList.add('set-editing');
   row.style.flexDirection='column'; row.style.alignItems='stretch'; row.style.gap='8px';
   var isLegacy=profile==='veda'&&!!(window._navLegacyProgram&&window._navLegacyProgram(l.id));
   var li=document.createElement('input'); li.className='thset-input'; li.value=l.label; li.placeholder='Button name'; li.maxLength=40;
@@ -24663,13 +24746,6 @@ function startEdit(row,profile,l){
   btns.appendChild(cancel); btns.appendChild(save);
   row.appendChild(li); row.appendChild(ui); row.appendChild(btns);
   li.focus();
-}
-
-function eyeSvg(open){
-  return '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
-    (open?'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'
-         :'<path d="M17.9 17.9A10.4 10.4 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.1-5.9M9.9 5.2A9.1 9.1 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.2 3.2"/><path d="M2 2l20 20"/>')+
-    '</svg>';
 }
 
 function normalizeUrl(u){
@@ -24850,7 +24926,7 @@ async function refreshBackup(){
     if(st.device) html+='<div class="thset-bk-foot">This device · '+bkEsc(st.device)+'</div>';
   }
   if(sum.canSetUp&&window.A1Backup&&A1Backup.setup){
-    html+='<button type="button" class="thset-btn thset-bk-on" style="background:'+ACCENT[_curProfile]+';color:'+'#1a1a1d'+';">Turn on backups</button>';
+    html+='<button type="button" class="'+(_curProfile==='tony'?'tk-btn solid':'thset-btn')+' thset-bk-on"'+(_curProfile==='tony'?'':' style="background:'+ACCENT[_curProfile]+';color:#1a1a1d;"')+'>Turn on backups</button>';
   }
   body.innerHTML=html;
   var on=body.querySelector('.thset-bk-on');
@@ -24866,6 +24942,11 @@ async function refreshBackup(){
 function renderRestoreRow(container,profile){
   var href='backup-restore.html?profile='+profile;
   try{ if(window.A1Backup&&A1Backup.device) href+='&device='+encodeURIComponent(A1Backup.device()); }catch(e){}
+  if(profile==='tony'){
+    container.innerHTML=setRow('Restore','Put TaskHub back to an earlier backup, or undo a restore.',
+      '<a class="tk-btn" id="thset-rs-go" href="'+bkEsc(href)+'">Open</a>');
+    return;
+  }
   container.innerHTML='<div class="thset-row thset-rs">'+
     '<div class="thset-rs-txt"><span class="thset-label">Restore</span>'+
     '<span class="thset-rs-sub">Put your TaskHub back to an earlier backup, or undo a restore.</span></div>'+
@@ -24877,7 +24958,8 @@ function renderRestoreRow(container,profile){
 // with each one's lock state; rename, lock or remove from there. The panel is
 // Beacon's own: nothing of it is built here.
 function renderDevicesRow(container,profile){
-  container.innerHTML='<div class="thset-row thset-rs">'+
+  container.innerHTML=profile==='tony'?setRow('All devices','Every device TaskHub runs on or notifies. Rename, lock or remove one.',
+    '<button type="button" class="tk-btn" id="thset-dev-go">Manage</button>'):'<div class="thset-row thset-rs">'+
     '<div class="thset-rs-txt"><span class="thset-label">Devices</span>'+
     '<span class="thset-rs-sub">Every device TaskHub runs on or sends notifications to, and whether it is locked. Rename, lock or remove one.</span></div>'+
     '<button type="button" class="thset-btn" id="thset-dev-go" style="background:'+ACCENT[profile]+';color:'+'#1a1a1d'+';">Manage</button>'+
@@ -24891,16 +24973,14 @@ window.addEventListener('a1backup:change',function(){
   if(_overlay.style.display!=='none') refreshBackup();
 });
 
-function openSettings(profile){
-  _curProfile=profile;
-  var accent=ACCENT[profile];
-  _box.className=(profile==='veda'?'veda':'');
-  _box.innerHTML=''+
+function vedaSettingsHtml(){
+  var accent=ACCENT.veda;
+  return ''+
     '<div class="thset-hdr">'+
       '<span style="color:'+accent+';display:inline-flex;">'+GEAR_SVG+'</span>'+
       '<div style="display:flex;flex-direction:column;">'+
         '<span class="thset-title">Settings</span>'+
-        '<span class="thset-sub">'+(profile==='veda'?"Veda's suite":"Tony's suite")+'</span>'+
+        '<span class="thset-sub">Veda\'s suite</span>'+
       '</div>'+
       '<button class="thset-close" title="Close">&times;</button>'+
     '</div>'+
@@ -24913,10 +24993,6 @@ function openSettings(profile){
       '<div class="thset-sec-title">Devices</div>'+
       '<div id="thset-devices"></div>'+
     '</div>'+
-    (profile==='tony'?'<div class="thset-sec">'+
-      '<div class="thset-sec-title">Tony\'s Neo AI</div>'+
-      '<div id="thset-neo"></div>'+
-    '</div>':'')+
     '<div class="thset-sec">'+
       '<div class="thset-sec-title">Backup</div>'+
       '<div id="thset-backup"></div>'+
@@ -24928,16 +25004,73 @@ function openSettings(profile){
     '</div>'+
     '<div class="thset-sec">'+
       '<div class="thset-sec-title">External Links</div>'+
-      (profile==='tony'?'<div class="thset-sec-note">From LifeHub. Changes here show in LifeHub in every program, and back.</div>':'')+
       '<div id="thset-linklist"></div>'+
       '<div class="thset-addrow" style="margin-top:6px;">'+
         '<div class="thset-add-fields">'+
           '<input id="thset-new-label" class="thset-input" placeholder="Button name" maxlength="40">'+
           '<input id="thset-new-url" class="thset-input" placeholder="https://… or file link" autocomplete="off" spellcheck="false" autocapitalize="off">'+
         '</div>'+
-        '<button id="thset-add-btn" class="thset-btn" style="background:'+accent+';color:'+'#1a1a1d'+';">'+(profile==='tony'?'+ Add link':'+ Add header button')+'</button>'+
+        '<button id="thset-add-btn" class="thset-btn" style="background:'+accent+';color:'+'#1a1a1d'+';">+ Add header button</button>'+
       '</div>'+
     '</div>';
+}
+// Tony's: four short pages instead of one long list. All four are in the page;
+// only the chosen one shows. tony-look.css lays the names out at the left, or as
+// a row on a phone.
+var SET_TABS=[['general','General','shield'],['neo','Neo','sparkle'],['backup','Backup','cloud'],['programs','Programs','folder']];
+var _setTab='general';
+function setCard(title,rows,note){
+  return '<div class="thset-sec"><div class="thset-sec-title">'+title+'</div>'+(note?'<p class="set-note">'+note+'</p>':'')+'<div class="set-card">'+rows+'</div></div>';
+}
+function tonySettingsHtml(){
+  var page={
+    general:setCard('This profile','<div id="thset-suitelock"></div>')+
+      setCard('Devices','<div id="thset-mainrow"></div><div id="thset-devices"></div>'),
+    neo:setCard('Tony\'s Neo AI','<div id="thset-neo"></div>'),
+    backup:setCard('This device','<div id="thset-backup"></div><div id="thset-restore"></div>'),
+    programs:setCard('Locks','<div id="thset-locklist"></div>')+
+      setCard('LifeHub programs','<div id="thset-linklist"></div>'+
+        '<div class="set-add"><input id="thset-new-label" class="thset-input" placeholder="Name" aria-label="Name" maxlength="40">'+
+        '<input id="thset-new-url" class="thset-input" placeholder="https://… or file link" aria-label="Link" autocomplete="off" spellcheck="false" autocapitalize="off">'+
+        '<button type="button" id="thset-add-btn" class="tk-btn solid">Add</button></div>',
+        'The programs in the header and in LifeHub everywhere. Drag a row to move it.')
+  };
+  return '<div class="thset-hdr"><span class="thset-title">Settings</span>'+
+      '<button type="button" class="tk-btn icon thset-close" title="Close" aria-label="Close">'+TNI.x+'</button></div>'+
+    '<div class="set-main"><div class="set-tabs" role="tablist" aria-label="Settings"><i></i>'+SET_TABS.map(function(x){
+      return '<button type="button" role="tab" id="set-tab-'+x[0]+'" data-set-tab="'+x[0]+'" aria-controls="set-page-'+x[0]+'">'+TNI[x[2]]+'<span>'+x[1]+'</span></button>';
+    }).join('')+'</div>'+SET_TABS.map(function(x){
+      return '<div class="set-page" role="tabpanel" id="set-page-'+x[0]+'" aria-labelledby="set-tab-'+x[0]+'" hidden>'+page[x[0]]+'</div>';
+    }).join('')+'</div>';
+}
+function showSetTab(id){
+  _setTab=id;
+  SET_TABS.forEach(function(x,i){
+    var b=document.getElementById('set-tab-'+x[0]),on=x[0]===id;
+    b.setAttribute('aria-selected',on?'true':'false'); b.tabIndex=on?0:-1;
+    if(on) b.parentNode.style.setProperty('--i',i);
+    document.getElementById('set-page-'+x[0]).hidden=!on;
+  });
+}
+
+// tab: which of Tony's pages to open on (the last one he used otherwise).
+function openSettings(profile,tab){
+  _curProfile=profile;
+  clearTimeout(_closeT); _overlay.classList.remove('out');
+  _box.className=(profile==='veda'?'veda':'set');
+  _box.toggleAttribute('data-no-hoverfx',profile==='tony');   // his fill on hover (tony-look.css)
+  _box.innerHTML=profile==='veda'?vedaSettingsHtml():tonySettingsHtml();
+  if(profile==='tony'){
+    var tabs=_box.querySelector('.set-tabs');
+    tabs.addEventListener('click',function(e){ var b=e.target.closest('[data-set-tab]'); if(b) showSetTab(b.getAttribute('data-set-tab')); });
+    tabs.addEventListener('keydown',function(e){
+      var d={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key]; if(!d) return;
+      e.preventDefault();
+      var i=SET_TABS.findIndex(function(x){ return x[0]===_setTab; }), n=SET_TABS[(i+d+SET_TABS.length)%SET_TABS.length][0];
+      showSetTab(n); document.getElementById('set-tab-'+n).focus();
+    });
+    showSetTab(SET_TABS.some(function(x){ return x[0]===tab; })?tab:_setTab);
+  }
 
   _box.querySelector('.thset-close').addEventListener('click',closeSettings);
   renderSuiteLock(document.getElementById('thset-suitelock'),profile);
@@ -24949,7 +25082,7 @@ function openSettings(profile){
     if(window._thNeo&&window._thNeo.renderSettings) window._thNeo.renderSettings(neoBox);
     else neoBox.innerHTML='<div class="thset-empty">Neo is still loading. Close and reopen Settings in a moment.</div>';
   }
-  _bkOpen=false;
+  _bkOpen=profile==='tony';   // his has a page of its own: open from the start
   renderBackupRow(document.getElementById('thset-backup'),profile);
   renderRestoreRow(document.getElementById('thset-restore'),profile);
   renderLockList(document.getElementById('thset-locklist'),profile);
@@ -24993,8 +25126,14 @@ function unlockBgScroll(){
   document.body.style.overflow=_bgPrevBody;
 }
 
+var _closeT=null;
 function closeSettings(){
-  _overlay.style.display='none';
+  // Tony's sinks away first (tony-look.css); everything else stops right now.
+  clearTimeout(_closeT);
+  if(_curProfile==='tony'){
+    _overlay.classList.add('out');
+    _closeT=setTimeout(function(){ _overlay.style.display='none'; _overlay.classList.remove('out'); _box.innerHTML=''; },130);
+  } else _overlay.style.display='none';
   unlockBgScroll();
   clearInterval(_lockPoll); _lockPoll=null;
   clearInterval(_bkTimer); _bkTimer=null;

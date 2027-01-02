@@ -254,7 +254,7 @@ function makePage(opts) {
     const b0 = html.indexOf('window._thVoice={profile:"tony"'), b1 = html.indexOf('canRedo:', b0);
     const tb = html.slice(b0, b1);
     t('his bridge uses HIS Neo\'s ops (_thNeoOps, _thNeoLaunch, _thNeoClose, _thNeoCloseAll), never Veda\'s', /window\._thNeoOps/.test(tb) && /window\._thNeoLaunch/.test(tb) && /window\._thNeoCloseAll/.test(tb) && !/_vdNeo/.test(tb));
-    t('Settings has a Tony\'s Neo AI section, drawn by his Neo', /Tony\\'s Neo AI/.test(html) && /window\._thNeo\.renderSettings\(neoBox\)/.test(html) && /\(profile==='tony'\?'<div class="thset-sec">'/.test(html));
+    t('Settings has a Tony\'s Neo AI section, drawn by his Neo', /Tony\\'s Neo AI/.test(html) && /window\._thNeo\.renderSettings\(neoBox\)/.test(html) && /neo:setCard\('Tony\\'s Neo AI'/.test(html));
     t('his settings sync through dashboards/neo_tony only, written only from his side', /_fbSaveNeoTony = async \(o\) => \{\n\s*if \(window\._activeProfile !== 'tony'/.test(html) && /setDoc\(doc\(db, 'dashboards\/neo_tony'\), o, \{ merge: true \}\)/.test(html) && /onSnapshot\(doc\(db, 'dashboards\/neo_tony'\)/.test(html) && /'th-neo-remote'/.test(html));
     t('tony-neo.js is loaded after veda-neo.js, both deferred', html.indexOf('<script src="TaskHub/veda-neo.js" defer></script>') > 0 && html.indexOf('<script src="TaskHub/tony-neo.js" defer></script>') > html.indexOf('<script src="TaskHub/veda-neo.js" defer></script>'));
     t('Veda\'s header is untouched: her mic, text and device buttons remain', /RC\("button",\{key:"vx-voice"/.test(html) && /RC\("button",\{key:"vx-dev"/.test(html) && /RC\("button",\{key:"vx-text"/.test(html));

@@ -59,9 +59,12 @@ async function run(c, w, h, mobile) {
   ok('no floating chip on the page', await evalJs(c, "return !document.getElementById('a1b-chip');"));
 
   for (const who of ['tony', 'veda']) {
-    await evalJs(c, `window._openSettings('${who}'); 1`); await sleep(700);
+    await evalJs(c, `window._openSettings('${who}', 'backup'); 1`); await sleep(700);
     let s = await state(c);
-    ok(`${who}: Backup row present, collapsed`, s && s.expanded === 'false' && s.hidden && !s.shown, JSON.stringify(s));
+    // Tony's has a page of its own and starts open; Veda's is a folded row in her list.
+    const own = who === 'tony';
+    ok(`${who}: Backup row present, ${own ? 'open' : 'collapsed'}`, s && s.expanded === String(own) && s.hidden === !own && s.shown === own, JSON.stringify(s));
+    if (own) { await click(c, '#thset-bk .thset-bk-head'); s = await state(c); ok('tony: a click folds it', s.expanded === 'false' && !s.shown, JSON.stringify(s)); }
     ok(`${who}: off state says so`, s.state === 'off' && /Backups off/.test(s.sum), JSON.stringify(s));
     await click(c, '#thset-bk .thset-bk-head');
     s = await state(c);
@@ -76,8 +79,7 @@ async function run(c, w, h, mobile) {
 
   // Set up, nothing captured yet: a real problem state.
   await evalJs(c, "return A1Backup.unlock('test-pass-123').then(()=>1,()=>0);");
-  await evalJs(c, "window._openSettings('tony'); 1"); await sleep(800);
-  await click(c, '#thset-bk .thset-bk-head'); await sleep(300);
+  await evalJs(c, "window._openSettings('tony', 'backup'); 1"); await sleep(800);
   let s = await state(c);
   ok('set up but never saved -> problem', s.state === 'warn' && /Problem/.test(s.msg), JSON.stringify(s));
 

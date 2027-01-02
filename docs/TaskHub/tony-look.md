@@ -31,12 +31,33 @@ wider screen every program stays laid out: a long row first tightens (`tn-tight`
 `tn-tighter`), and only when that can't fit does `tn-force-lh` show LifeHub's launcher. Only the programs inside this page (`.tn-core`: TaskHub and Notebook)
 keep a button. The old apps dropdown is gone.
 
+The bar is the same in TaskHub and in Notebook: same title style and place, same button
+sizes and positions (Tony, 2027-01-01). `tonyLeftZoneRight()` therefore measures against
+the longer title, Tony's TaskHub, in both.
+
 ## The background
 
 `TkScene` draws the Front Range with the sun by day and the moon by night. Where it stands
 on the arc comes from `THWX.sun()` (today's sunrise and sunset from the weather already
 loaded, so it makes no request of its own). It is placed again whenever the page's
 one-minute refresh runs, with no timer of its own, and nothing in it animates forever. Below 900px wide the sun and arc are left out.
+
+## Settings
+
+`tonySettingsHtml()` in index.html draws four pages: General, Neo, Backup, Programs
+(`openSettings('tony', page)` opens on one; otherwise the last one used). Names at the
+left, or a row of four on a phone. A setting is a row (`setRow`) in a card (`setCard`);
+on/off is the `.tk-tgl` switch. Styles: `.set` rules in `tony-look.css`. Veda's Settings
+are `vedaSettingsHtml()`, unchanged.
+
+## Changing a repeat
+
+A new end date or a new "how often" on a repeating task changes its days from the edited
+one on (`thSeriesRuleEdit`): days it still falls on keep their row, days it no longer falls
+on lose theirs unless done, new days are added. A later end adds days only after the last
+one, so a day deleted on purpose stays deleted. The editor shows the day the series really
+ends (`thSeriesEnd`). Test: `tests/tony-repeat-edit.test.js`. Veda's editor still saves a
+new end date on the one row only.
 
 ## Rules to keep
 
